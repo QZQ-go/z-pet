@@ -6,6 +6,7 @@ export type PetContextMenuActionId =
 	| "close-chat"
 	| "open-settings"
 	| "resize"
+	| "adjust-chat-stage"
 	| "hide-pet"
 	| "show-pet"
 	| "close-window";
@@ -62,6 +63,11 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 	{
 		label: "Pet settings",
 		actions: [
+			{
+				id: "adjust-chat-stage",
+				chatDockedLabel: "调整聊天舞台",
+				surfaces: ["chatDocked"],
+			},
 			{
 				id: "open-settings",
 				desktopLabel: "打开控制台",

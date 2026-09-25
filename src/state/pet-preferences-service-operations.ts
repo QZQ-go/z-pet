@@ -48,6 +48,7 @@ import type {
   PetSuite,
   PetSuiteAvatar,
 } from './pet-preferences-types';
+import type { PetChatStageProfile } from './pet-chat-stage-profile';
 
 /**
  * 旧 `PetPreferencesService` 方法到 repository 提交路径的操作层（ZP-2026-0067 Wave 2）。
@@ -99,6 +100,7 @@ export interface PetPreferencesOperations {
   setGallerySystemItemName(itemId: string, name: string): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuitePersona(aiPersona: PetAiPersona): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuiteAvatar(avatar: PetSuiteAvatar | undefined): Promise<PetPreferencesSubmitOutcome>;
+  setActiveSuiteChatStage(chatStage: PetChatStageProfile | undefined, suiteId?: string): Promise<PetPreferencesSubmitOutcome>;
   resetSurfaceEditablePreferences(): Promise<PetPreferencesSubmitOutcome>;
 }
 
@@ -687,6 +689,18 @@ export function createPetPreferencesOperations(
       return activeSuitePlan('set-active-suite-avatar', { avatar: avatar ?? null }, (current) =>
         updateActiveSuite(current, { avatar }),
       );
+    },
+
+    setActiveSuiteChatStage(chatStage, suiteId = requireActiveSuiteId()) {
+      const profile = chatStage ? { ...chatStage } : undefined;
+      return submit({
+        kind: 'suite-field',
+        targetSuiteId: suiteId,
+        fingerprintSource: { operation: 'set-active-suite-chat-stage', suiteId, chatStage: profile ?? null },
+        recompute(current) {
+          return updateSuiteById(current, suiteId, { chatStage: profile });
+        },
+      });
     },
 
     resetSurfaceEditablePreferences() {

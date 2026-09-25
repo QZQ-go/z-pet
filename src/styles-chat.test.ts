@@ -195,7 +195,7 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-companion-menu', [
       /left:\s*min\(var\(--pet-chat-history-menu-x,\s*0px\),\s*calc\(100vw\s*-\s*168px\)\);/,
-      /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*132px\)\);/,
+      /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*202px\)\);/,
       /z-index:\s*48;/,
     ]);
     expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+minmax\(200px,\s*26vh\);/);
@@ -289,7 +289,7 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-companion-menu', [
       /left:\s*min\(var\(--pet-chat-history-menu-x,\s*0px\),\s*calc\(100vw\s*-\s*168px\)\);/,
-      /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*132px\)\);/,
+      /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*202px\)\);/,
       /z-index:\s*48;/,
     ]);
     expectNoRule('.pet-chat-history__menu-trigger');
@@ -491,7 +491,7 @@ describe('chat styles contract', () => {
     ]);
     expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__top');
     expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__brand');
-    expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__actions');
+    expectRuleContainsFrom(chatStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__actions', [/grid-area:\s*1\s*\/\s*1;/]);
     expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__action');
     expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__action-icon');
     expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__action-label');
@@ -509,7 +509,7 @@ describe('chat styles contract', () => {
       /left:\s*var\(--pet-chat-companion-floor-x,\s*50%\);/,
       /top:\s*var\(--pet-chat-companion-floor-y,\s*calc\(100%\s*-\s*57px\)\);/,
       /bottom:\s*auto;/,
-      /width:\s*min\(calc\(var\(--pet-chat-companion-fit-width,\s*320px\)\s*\*\s*0\.66\),\s*86%\);/,
+      /width:\s*min\(calc\(var\(--pet-chat-companion-visual-width,\s*190px\)\s*\*\s*1\.1\),\s*86%\);/,
       /height:\s*var\(--pet-chat-companion-floor-height,\s*clamp\(38px,\s*calc\(var\(--pet-chat-companion-fit-height,\s*440px\)\s*\*\s*0\.1\),\s*72px\)\);/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage][data-chat-companion-stage-mode="compact"] .pet-chat-companion-stage__floor', [
@@ -544,8 +544,8 @@ describe('chat styles contract', () => {
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage,\n.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-subject-frame', [
       /width:\s*var\(--pet-subject-frame-width\);/,
       /height:\s*var\(--pet-subject-frame-height\);/,
-      /max-width:\s*100%;/,
-      /max-height:\s*100%;/,
+      /max-width:\s*none;/,
+      /max-height:\s*none;/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage', [
       /justify-self:\s*start;/,

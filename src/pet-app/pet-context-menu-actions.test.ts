@@ -42,6 +42,7 @@ describe("pet context menu action model", () => {
 		expect(flattenIds("chatDocked")).toEqual([
 			"open-story",
 			"close-chat",
+			"adjust-chat-stage",
 			"open-settings",
 			"hide-pet",
 			"close-window",
@@ -49,6 +50,7 @@ describe("pet context menu action model", () => {
 		expect(flattenLabels("chatDocked")).toEqual([
 			"异闻簿",
 			"关闭聊天",
+			"调整聊天舞台",
 			"打开控制台",
 			"折叠桌宠",
 			"关闭桌宠",
@@ -59,6 +61,7 @@ describe("pet context menu action model", () => {
 		expect(flattenIds("chatDocked", { chatPresenceFolded: true })).toEqual([
 			"open-story",
 			"close-chat",
+			"adjust-chat-stage",
 			"open-settings",
 			"show-pet",
 			"close-window",

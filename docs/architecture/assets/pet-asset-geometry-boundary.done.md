@@ -120,7 +120,7 @@ interface PetAssetGeometrySnapshot {
 - `pending` 不允许隐藏 resize UI；消费方应保留上一帧或使用 fallback。
 - `failed` 是诊断状态，不直接决定 UI 隐藏。
 
-`PetStageViewport` 消费的是 `geometry.bounds` 的 ratio 形状和 `status` 摘要，而不是图片 URL 或 resolver 内部来源。聊天 `rail-stage` 已接入当前 idle 素材的真实几何（ZP-2026-0075）：挂载先用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback fit，随后通过 resolver（含 installed metadata cache）异步解析 idle 素材透明边界，ready 后以 `geometry-update` reason 重算 fit；pending / failed / fallback 保持默认几何，不隐藏舞台。聊天侧参考几何固定为挂载时 idle 素材，动作切换不重算，避免舞台跳动；suite 级展示覆盖由 `PetSuite.chatStage` 在 `resolvePetStageViewportProfileLayout()` 中于 auto fit 之后应用。
+`PetStageViewport` 消费的是 `geometry.bounds` 的 ratio 形状和 `status` 摘要，而不是图片 URL 或 resolver 内部来源。聊天 `rail-stage` 已接入当前 idle 素材的真实几何（ZP-2026-0075）：挂载先用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback fit，随后通过 resolver（含 installed metadata cache）异步解析 idle 素材透明边界，ready 后先通过 `resolveContainedImageRect()` 把 source-image alpha bounds 映射到 320×440 subject frame（包含 `object-fit: contain` 的留白），再以 `geometry-update` reason 重算 fit；pending / failed / fallback 保持默认几何，不隐藏舞台。聊天侧参考几何固定为挂载时 idle 素材，动作切换不重算，避免舞台跳动；切换套组则以 suite ID 重建 runtime 和几何基线。CSS 保留算法给出的完整 frame 尺寸，允许透明画布越界，不用 max-width/max-height 二次压缩；floor 宽度取最终 visualRect。suite 级展示覆盖由 `PetSuite.chatStage` 在 `resolvePetStageViewportProfileLayout()` 中于 auto fit 之后应用。
 
 ## Geometry Resolver / Cache
 

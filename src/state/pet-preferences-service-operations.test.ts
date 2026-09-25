@@ -54,6 +54,38 @@ function addSecondSuite(preferences: PetPreferences): PetPreferences {
 }
 
 describe('createPetPreferencesOperations', () => {
+  it('persists chat stage only on the captured suite and clears it without changing desktop scale', async () => {
+    const { repository, operations, service } = await createMountedOperations();
+    await operations.submitPlan({ kind: 'library-restore', fingerprintSource: 'seed-stage', recompute: addSecondSuite });
+    const original = service.getSnapshot()!;
+    const target = original.suiteLibrary.activeSuiteId;
+    await operations.setActiveSuiteId('second-suite');
+    const profile = { schemaVersion: 1 as const, scaleMultiplier: 0.75, offsetX: 0.1, offsetY: -0.2 };
+    const saving = operations.setActiveSuiteChatStage(profile, target);
+    profile.scaleMultiplier = 2;
+    expect((await saving).status).toBe('committed');
+    const stored = repository.readDecodedEnvelope()!.preferences;
+    expect(stored.suiteLibrary.activeSuiteId).toBe('second-suite');
+    expect(stored.suiteLibrary.suites.find((suite) => suite.id === target)?.chatStage?.scaleMultiplier).toBe(0.75);
+    expect(stored.suiteLibrary.suites.find((suite) => suite.id === 'second-suite')?.chatStage).toBeUndefined();
+    expect(stored).not.toHaveProperty('chatStage');
+    expect(service.getSnapshot()!.petScale).toBe(original.petScale);
+    const reloaded = createPetPreferencesRepositoryService({ repository });
+    await reloaded.mount();
+    expect(reloaded.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === target)?.chatStage?.offsetY).toBe(-0.2);
+    expect((await operations.setActiveSuiteChatStage(undefined, target)).status).toBe('committed');
+    expect(repository.readDecodedEnvelope()!.preferences.suiteLibrary.suites.find((suite) => suite.id === target)?.chatStage).toBeUndefined();
+    reloaded.unmount();
+    service.unmount();
+  });
+
+  it('rejects a chat stage save when the editing suite no longer exists', async () => {
+    const { operations, service } = await createMountedOperations();
+    const outcome = await operations.setActiveSuiteChatStage({ schemaVersion: 1, scaleMultiplier: 1.2, offsetX: 0, offsetY: 0 }, 'deleted-suite');
+    expect(outcome).toMatchObject({ status: 'conflict', reason: 'target-suite-missing' });
+    service.unmount();
+  });
+
   it('commits app-field mutations and strips legacy restConfig from the stored value', async () => {
     const { repository, operations } = await createMountedOperations();
 

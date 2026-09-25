@@ -14,7 +14,7 @@ import {
 	createPetAssetGeometryResolver,
 	PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD,
 } from "../asset-store/pet-asset-geometry";
-import { loadPetVisualGeometry } from "../asset-store/pet-geometry";
+import { loadPetVisualGeometry, resolveContainedImageRect, type PetVisualGeometry } from "../asset-store/pet-geometry";
 import { createPetAppAppearanceSnapshotFromPreferences } from "../pet-app/appearance-snapshot";
 import {
 	createPetRuntimeProjectionFromPreferences,
@@ -65,6 +65,8 @@ export interface PetChatCompanionStageController {
 	getAvailableActionTokens(): readonly string[];
 	getTriggerBindings(): PetRuntimeTriggerBindings;
 	copyStageDiagnostics(): string;
+	setChatStageProfile(profile: PetChatStageProfile): void;
+	getLayout(): PetStageViewportLayout | undefined;
 	destroy(): void;
 }
 
@@ -282,6 +284,7 @@ function readStageCssVariables(stage: HTMLElement, stageShell: HTMLElement | nul
 	for (const name of [
 		"--pet-chat-companion-fit-width",
 		"--pet-chat-companion-fit-height",
+		"--pet-chat-companion-visual-width",
 		"--pet-chat-companion-fit-scale",
 		"--pet-chat-companion-floor-x",
 		"--pet-chat-companion-floor-y",
@@ -317,6 +320,8 @@ function createCompanionStageFitController(
 	let visualBounds: PetStageViewportVisualBounds = DEFAULT_PET_VISUAL_GEOMETRY.bounds;
 	let visualGeometryStatus: PetStageViewportVisualGeometryStatus = "fallback";
 	let destroyed = false;
+	let currentChatStage = chatStage;
+	let currentLayout: PetStageViewportLayout | undefined;
 
 	function applyFit(reason: PetStageFitTraceReason = lastFitReason): void {
 		if (destroyed) {
@@ -330,12 +335,13 @@ function createCompanionStageFitController(
 			containerHeight: rect.height,
 			visualBounds,
 			visualGeometryStatus,
-			chatStage,
+			chatStage: currentChatStage,
 		});
 
 		if (!fit) {
 			return;
 		}
+		currentLayout = fit.layout;
 
 		stage.style.setProperty("--pet-scale", fit.scale.toFixed(3));
 		stage.style.setProperty("--pet-subject-frame-width", `${fit.subjectFrameWidth}px`);
@@ -344,6 +350,7 @@ function createCompanionStageFitController(
 		stage.style.setProperty("--pet-stage-offset-y", `${fit.layout.offsetY.toFixed(3)}px`);
 		fitStyleTarget.style.setProperty("--pet-chat-companion-fit-width", `${fit.subjectFrameWidth}px`);
 		fitStyleTarget.style.setProperty("--pet-chat-companion-fit-height", `${fit.subjectFrameHeight}px`);
+		fitStyleTarget.style.setProperty("--pet-chat-companion-visual-width", `${fit.layout.visualRect.width}px`);
 		fitStyleTarget.style.setProperty("--pet-chat-companion-fit-scale", fit.scale.toFixed(3));
 		const floorOffsetRect = stageShell?.getBoundingClientRect();
 		const floorOffsetX = floorOffsetRect ? rect.x - floorOffsetRect.x : 0;
@@ -412,10 +419,18 @@ function createCompanionStageFitController(
 		applyFit("window-resize");
 	}
 
+	function setChatStageProfile(profile: PetChatStageProfile): void {
+		currentChatStage = { ...profile };
+		applyFit("profile-update");
+	}
+	const getLayout = () => currentLayout;
+
 	if (typeof ResizeObserver === "undefined") {
 		window.addEventListener("resize", handleWindowResize);
 		return {
 			applyVisualGeometry,
+			setChatStageProfile,
+			getLayout,
 			destroy() {
 				destroyed = true;
 				window.removeEventListener("resize", handleWindowResize);
@@ -432,6 +447,8 @@ function createCompanionStageFitController(
 
 	return {
 		applyVisualGeometry,
+		setChatStageProfile,
+		getLayout,
 		destroy() {
 			destroyed = true;
 			observer.disconnect();
@@ -472,6 +489,18 @@ function resolveActiveSuiteChatStage(preferences: PetPreferences): PetChatStageP
  * the stage jump between per-frame bounds. Failures keep the fallback
  * geometry instead of hiding the stage.
  */
+export function resolvePetChatStageVisualBounds(geometry: PetVisualGeometry): PetStageViewportVisualBounds {
+	// Asset bounds are normalized to the source image. CSS object-fit: contain
+	// first letterboxes that image inside the 320 × 440 subject frame.
+	const image = resolveContainedImageRect({ width: PET_STAGE_BASE_WIDTH_PX, height: PET_STAGE_BASE_HEIGHT_PX }, geometry.imageSize);
+	return {
+		left: (image.left + geometry.bounds.left * image.width) / PET_STAGE_BASE_WIDTH_PX,
+		right: (image.left + geometry.bounds.right * image.width) / PET_STAGE_BASE_WIDTH_PX,
+		top: (image.top + geometry.bounds.top * image.height) / PET_STAGE_BASE_HEIGHT_PX,
+		bottom: (image.top + geometry.bounds.bottom * image.height) / PET_STAGE_BASE_HEIGHT_PX,
+	};
+}
+
 function upgradeStageVisualGeometry({
 	fitController,
 	imageUrl,
@@ -498,8 +527,9 @@ function upgradeStageVisualGeometry({
 		metadata: resolveInstalledAssetGeometryMetadata(imageUrl, installedAssetRegistry),
 	})
 		.then((geometrySnapshot) => {
+			if (geometrySnapshot.status !== 'ready') return;
 			fitController.applyVisualGeometry({
-				bounds: geometrySnapshot.geometry.bounds,
+				bounds: resolvePetChatStageVisualBounds(geometrySnapshot.geometry),
 				status: geometrySnapshot.status,
 			});
 		})
@@ -615,6 +645,8 @@ export async function mountPetChatCompanionStage(
 
 		return {
 			runtime,
+			setChatStageProfile: fitController.setChatStageProfile,
+			getLayout: fitController.getLayout,
 			emitReady: emitStageReady,
 			getAvailableActionTokens() {
 				return runtimeProjection.availableActionGroupModes;

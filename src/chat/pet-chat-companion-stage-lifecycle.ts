@@ -19,6 +19,8 @@ import {
 	type PetChatCompanionRuntimeBridge,
 } from './pet-chat-companion-stage-runtime-bridge';
 import type { AiChatTraceStore } from './pet-chat-observability';
+import type { PetChatStageProfile } from '../state/pet-chat-stage-profile';
+import type { PetStageViewportLayout } from '../runtime/pet-stage-viewport';
 
 export interface PetChatCompanionStageLifecycleController {
 	getMountKey(snapshot: PetChatCompanionStageSnapshot | undefined): string;
@@ -26,6 +28,9 @@ export interface PetChatCompanionStageLifecycleController {
 	sync(snapshot: PetChatCompanionStageSnapshot | undefined, mountKey: string): Promise<void>;
 	waitForMount(): Promise<void>;
 	getRuntimeBridge(): PetChatCompanionRuntimeBridge | null;
+	setChatStageProfile(profile: PetChatStageProfile): void;
+	getLayout(): PetStageViewportLayout | undefined;
+	dispose(): void;
 	ensureStageRequestListener(snapshot: PetChatCompanionStageSnapshot | undefined): void;
 	ensurePresenceCommandListener(snapshot: PetChatCompanionStageSnapshot | undefined): void;
 }
@@ -50,6 +55,8 @@ export function createPetChatCompanionStageLifecycleController({
 	onPresenceFoldedChange,
 }: CreatePetChatCompanionStageLifecycleControllerOptions): PetChatCompanionStageLifecycleController {
 	let stageController: PetChatCompanionStageController | null = null;
+	let disposed = false;
+	let previewProfile: PetChatStageProfile | undefined;
 	let runtimeBridge: PetChatCompanionRuntimeBridge | null = null;
 	let mountKey = '';
 	let stageHost: HTMLElement | null = null;
@@ -74,6 +81,7 @@ export function createPetChatCompanionStageLifecycleController({
 		snapshot: PetChatCompanionStageSnapshot | undefined,
 		nextMountKey: string,
 	): Promise<void> {
+		if (disposed) return;
 		const host = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
 		const runtimeHost = host?.querySelector<HTMLElement>('[data-chat-companion-stage-runtime]') ?? null;
 
@@ -130,6 +138,7 @@ export function createPetChatCompanionStageLifecycleController({
 		mountInFlightKey = '';
 		mountInFlightHost = null;
 		stageController = mountedController;
+		if (previewProfile) stageController?.setChatStageProfile(previewProfile);
 		runtimeBridge = stageController
 			? createPetChatCompanionRuntimeBridge({
 					getAvailableActionTokens: () => stageController?.getAvailableActionTokens() ?? [],
@@ -152,9 +161,24 @@ export function createPetChatCompanionStageLifecycleController({
 	}
 
 	return {
-		getMountKey(snapshot) {
-			return snapshot ? snapshot.handoffId ?? 'static-companion-stage' : '';
+		dispose() {
+			disposed = true;
+			mountInFlightPromise = null;
+			stageController?.destroy();
+			stageController = null;
+			runtimeBridge = null;
+			stageRequestUnlisten?.();
+			presenceCommandUnlisten?.();
 		},
+		getMountKey(snapshot) {
+			return snapshot ? `${snapshot.handoffId ?? 'static-companion-stage'}:${snapshot.preferences.suiteLibrary.activeSuiteId}` : '';
+		},
+
+		setChatStageProfile(profile) {
+			previewProfile = { ...profile };
+			stageController?.setChatStageProfile(previewProfile);
+		},
+		getLayout() { return stageController?.getLayout(); },
 
 		getPreservedHost(snapshot, nextMountKey) {
 			return snapshot && stageHost && mountKey === nextMountKey
@@ -190,7 +214,8 @@ export function createPetChatCompanionStageLifecycleController({
 					.catch(() => {});
 			})
 				.then((unlisten) => {
-					stageRequestUnlisten = unlisten;
+					if (disposed) unlisten();
+					else stageRequestUnlisten = unlisten;
 				})
 				.catch(() => {});
 		},
@@ -217,7 +242,8 @@ export function createPetChatCompanionStageLifecycleController({
 				onPresenceFoldedChange(nextFolded);
 			})
 				.then((unlisten) => {
-					presenceCommandUnlisten = unlisten;
+					if (disposed) unlisten();
+					else presenceCommandUnlisten = unlisten;
 				})
 				.catch(() => {});
 		},

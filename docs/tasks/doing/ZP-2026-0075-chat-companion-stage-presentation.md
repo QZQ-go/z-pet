@@ -1,10 +1,10 @@
 ID: ZP-2026-0075
-Kind: research
+Kind: feature
 Priority: P1
 Title: 聊天桌宠舞台的套组级大小与位置配置
 Owner: qzq
 Created: 2026-09-24
-Updated: 2026-09-24
+Updated: 2026-09-25
 Scope: chat, companion-stage, asset-geometry, suite, preferences, package, ui
 Source: user-request（调查聊天舞台中不同素材规模与构图差异，并设计可随桌宠包分享的调整方案）
 Parent: -
@@ -18,6 +18,10 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠套组�
 
 ## 当前交接摘要
 
+2026-09-25：复核 Phase 0–3 后完成 Phase 4 实现。数据归属、profile 契约、包透传和 viewport 变换方向正确；发现并补齐异步 repository operations、切套组重挂载、图片宽高比到 frame 的边界换算，以及 CSS 对透明画布二次压缩、窄窗口裁切等实际缺口。聊天态右键「调整聊天舞台」已支持滑杆、拖动、键盘微调、保存、取消和恢复默认；提交失败保留草稿，切套组不串写，编辑原位保留 runtime。
+
+自动化阶段：全量 260 文件、2845 项通过、1 项既有跳过；生产构建、文档检查和子模块检查通过。真实素材已取得流萤、鲸鱼娘与极端透明边界 QA 副本；浏览器最终视觉验收进行中，完成后补证据并收尾。下方 2026-09-24 记录保留为基础建设历史。
+
 2026-09-24（第二轮）：维护者确认方向后转入 `doing`，Phase 0-3 基础建设已实现并通过 `npm test`（259 文件 / 2836 项）与 `npm run build`：
 
 - Phase 0 契约：新增 `src/state/pet-chat-stage-profile.ts`（`PetChatStageProfile` schemaVersion 1：`scaleMultiplier` [0.5, 2]、`offsetX/offsetY` [-1, 1] 归一化，结构错误整体拒绝、数值 clamp）；`PetSuite` / `PetPortableSuite` 增加 `chatStage?`；sanitize、portable 投影、`cloneSuite`、`createPortableSuite`、service `setActiveSuiteChatStage()` 全链路接入。chatStage 只存在于 suite，不投影到顶层 preferences。
@@ -25,7 +29,7 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠套组�
 - Phase 2 运行时变换：`src/runtime/pet-stage-viewport.ts` 新增 `resolvePetStageViewportProfileLayout()`（auto fit → multiplier → normalized offset → clamp）；舞台可用矩形为硬约束（主体不超舞台、offset 平移被 clamp 回界、`minProfileScale` 兜底 hidden 阈值 0.36）；identity profile 精确等价原 auto fit；unfit 布局不应用 profile。聊天 fit 两次计算均带 profile，floor/stageMode/diagnostics 基于最终 layout（`isConstrainedBy` 新增 `"profile"`）。最终变换继续通过既有 `--pet-stage-offset-x/y` CSS 变量作用在 `.pet-central-stage` 层，不碰图片 / motion / flip 层。
 - Phase 3 分享包：manifest sanitize/export/import 均透传 `chatStage`（数值 clamp、结构错误回退 identity 不拒包）；旧 `.zpet` 包无字段时使用 identity 默认。round-trip 测试覆盖 suite 持久化、export archive、import archive。
 
-Phase 4（调整 UI 与视觉验收）尚未开始：聊天态右键菜单入口、拖动 / 滑杆 / 保存 / 取消 / 恢复默认，以及多素材真实页面对比验收。写入基础已就绪（`setActiveSuiteChatStage`）。
+当时待办（已由 2026-09-25 实现接续）：聊天态右键菜单入口、拖动 / 滑杆 / 保存 / 取消 / 恢复默认，以及多素材真实页面对比验收。写入基础已就绪（`setActiveSuiteChatStage`）。
 
 2026-09-24（第一轮）：完成聊天舞台、素材几何、偏好设置和 `.zpet` 分享边界调查。本任务当时只记录问题事实、推荐架构和后续开发计划。
 
@@ -33,7 +37,7 @@ Phase 4（调整 UI 与视觉验收）尚未开始：聊天态右键菜单入口
 
 1. `chatStage` 字段名与参考系：按建议采用 `{ schemaVersion: 1, scaleMultiplier, offsetX, offsetY }`；offset 参考系 = 舞台 availableRect（fit 后可用矩形）的宽高比例。
 2. 稳定参考几何：采用挂载时 idle 素材几何（一次解析，动作切换不重算）；union bounds 如未来需要再评估。
-3. 调整入口：属于 Phase 4，未实施。
+3. 调整入口：聊天态本体右键菜单「调整聊天舞台」，无常驻工具按钮。
 4. 极端放大：允许突破自动 fit 的 `maxScale`（1.6），但舞台可用矩形为硬约束（containVisualScale 上限）；缩小受 `minProfileScale = 0.36` 兜底，低于 contain 时仍尊重 contain。
 
 ## 目标
@@ -171,7 +175,7 @@ interface PetChatStageProfile {
 
 实现：`src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`。
 
-### Phase 4：调整 UI 与视觉验收（未开始）
+### Phase 4：调整 UI 与视觉验收（实现完成，视觉验收中）
 
 - 在聊天态右键菜单接入调整入口。
 - 实现拖动、缩放、保存、取消和恢复默认。
@@ -229,7 +233,24 @@ interface PetChatStageProfile {
 
 1. ~~`chatStage` 的最终字段名及 normalized offset 参考系~~（已决策，见上）。
 2. ~~稳定参考几何采用 idle / working，还是主要动作素材的 union bounds~~（已决策：idle 挂载基线）。
-3. 调整入口是否只放聊天态右键菜单，或同时提供舞台内的轻量按钮（Phase 4 时裁决）。
+3. 调整入口仅放聊天态右键菜单；编辑面板浮于窗口右下角，不新增常驻舞台按钮。
 4. ~~是否允许 profile 在极端情况下把主体放大到自动 fit 上限之外~~（已决策：允许超 maxScale，舞台可用范围为硬约束）。
 
-Phase 0-3 基础建设完成；Phase 4 UI 与视觉验收完成后，按验收标准核对真实页面表现再转入 `verifying`。
+Phase 0–4 代码已完成；最终真实页面验收和收尾证据见当前交接摘要。
+
+## 基础建设复核与补齐（2026-09-25）
+
+- 保留原方案：`chatStage` 是 suite-owned、portable 的归一化展示配置；不复用桌面 `petScale`。已有 sanitize、克隆与 `.zpet` archive round-trip 测试继续通过。
+- 生产写入缺口：旧 `PetPreferencesService.setActiveSuiteChatStage()` 不等于实际运行的 repository operations 已可写。新增异步 `PetPreferencesOperations.setActiveSuiteChatStage(profile, suiteId)`，聊天 bootstrap 注入它；目标 suite 固定，提交失败不退出编辑。
+- 套组生命周期：原 mount key 只有 handoff ID，切套组可能继续保留旧素材和 runtime。补 activeSuiteId；profile 预览则原位更新，避免动作重启。关闭时释放 runtime、observer 和监听。
+- 图片参考系：resolver 的 bounds 属于原始图片，不能直接乘 320×440 frame。补 `object-fit: contain` 的宽高比/留白映射，方形、横向画布有回归测试。geometry 解析失败保留原 fallback。
+- CSS 边界：移除 rail frame 的 max-width/max-height 二次压缩；floor 改跟最终 visual width，窄窗口仍保持中心对齐。窄窗口舞台与操作区并排、舞台内部可缩到 0，消除父级裁切；编辑面板在 shell 独立承载。
+- 测试：新增 `pet-chat-stage-adjustment.test.ts`，通过真实 app + repository fake 验证预览不持久化、取消/恢复默认、拖动、键盘、失败重试和切套组延迟响应；operations 测试覆盖 reload、suite 隔离、删除目标冲突和 `petScale` 不变。
+
+## 长期结论回填
+
+- `docs/design/chat-window-ui-design.md`：调整交互、视觉承载与窄窗口规则。
+- `docs/design/context-menu-ui-design.md`：聊天态菜单入口。
+- `docs/product/AI桌宠聊天产品说明.md`：套组级展示调整能力及分享边界。
+- `docs/architecture/assets/pet-asset-geometry-boundary.done.md`：图片 bounds 到 frame 的转换与 CSS 边界。
+- `docs/architecture/state/pet-suite-profile-boundary.done.md`：预览、异步提交与套组隔离。

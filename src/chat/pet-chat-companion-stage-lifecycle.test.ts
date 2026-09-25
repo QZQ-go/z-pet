@@ -50,6 +50,31 @@ function createSnapshot(handoffId = "handoff-1") {
 }
 
 describe("pet-chat-companion-stage-lifecycle", () => {
+	it('remounts on suite changes, applies pending preview, and cleans up on disposal', async () => {
+		const root = createRoot();
+		const host = root.querySelector<HTMLElement>('[data-chat-companion-stage-runtime]')!;
+		vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 500));
+		const controller = createPetChatCompanionStageLifecycleController({ root, traceStore: createAiChatTraceStore(), emit: vi.fn(async () => undefined), getIsPresenceFolded: () => false, onPresenceFoldedChange: vi.fn() });
+		const snapshot = createSnapshot();
+		controller.setChatStageProfile({ schemaVersion: 1, scaleMultiplier: 0.7, offsetX: 0, offsetY: -0.1 });
+		const firstKey = controller.getMountKey(snapshot);
+		await controller.sync(snapshot, firstKey);
+		const firstRuntime = host.querySelector('.pet-stage');
+		const firstScale = controller.getLayout()!.scale;
+		controller.setChatStageProfile({ schemaVersion: 1, scaleMultiplier: 0.8, offsetX: 0, offsetY: -0.1 });
+		expect(host.querySelector('.pet-stage')).toBe(firstRuntime);
+		expect(controller.getLayout()!.scale).toBeGreaterThan(firstScale);
+		snapshot.preferences.suiteLibrary.activeSuiteId = 'other-suite';
+		expect(controller.getMountKey(snapshot)).not.toBe(firstKey);
+		await controller.sync(snapshot, controller.getMountKey(snapshot));
+		expect(host.querySelector('.pet-stage')).not.toBe(firstRuntime);
+		controller.dispose();
+		expect(host.innerHTML).toBe('');
+		expect(controller.getRuntimeBridge()).toBeNull();
+		await controller.sync(snapshot, controller.getMountKey(snapshot));
+		expect(host.innerHTML).toBe('');
+	});
+
 	it("mounts the companion stage and preserves the host for the same mount key", async () => {
 		const root = createRoot();
 		const emit = vi.fn(async () => undefined);

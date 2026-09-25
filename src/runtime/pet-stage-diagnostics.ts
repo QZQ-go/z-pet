@@ -17,6 +17,7 @@ export type PetStageFitTraceReason =
 	| "window-resize"
 	| "visibility-change"
 	| "geometry-update"
+	| "profile-update"
 	| "manual-debug";
 
 export type PetStageCssVariableName =

@@ -10,6 +10,7 @@ import {
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 
@@ -18,6 +19,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	const handoffId = new URL(window.location.href).searchParams.get("handoffId") ?? undefined;
 	let companionStageSnapshot: PetChatCompanionStageSnapshot | undefined;
 	let preferencesRepositoryService: PetPreferencesRepositoryService | undefined;
+	let preferencesOperations: PetPreferencesOperations | undefined;
 	let installedAssetRegistry: InstalledAssetRegistry | undefined;
 
 	try {
@@ -29,6 +31,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 
 		if (preferencesBootstrap.status === "ready") {
 			preferencesRepositoryService = preferencesBootstrap.service;
+			preferencesOperations = preferencesBootstrap.operations;
 			const preferences: PetPreferences | null =
 				preferencesBootstrap.service.getSnapshot();
 
@@ -60,6 +63,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	await mountDefaultPetChatApp(root, {
 		companionStageSnapshot,
 		petPreferencesRepositoryService: preferencesRepositoryService,
+		petPreferencesOperations: preferencesOperations,
 		installedAssetRegistry,
 		onPetActionSuggested(event) {
 			return emitPetChatActionSuggested(event)

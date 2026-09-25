@@ -7,8 +7,10 @@ import { createPetStageDiagnosticsStore } from "../runtime/pet-stage-diagnostics
 import {
 	mountPetChatCompanionStage,
 	resolvePetChatCompanionStageFit,
+	resolvePetChatStageVisualBounds,
 } from "./pet-chat-companion-stage";
 import { PET_CHAT_COMPANION_STAGE_READY_EVENT } from "../shell/pet-chat-handoff";
+import * as petGeometry from '../asset-store/pet-geometry';
 
 function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
@@ -34,6 +36,30 @@ function createTestAppearance() {
 }
 
 describe("pet-chat-companion-stage", () => {
+	it('keeps the original fallback fit if transparent bounds cannot be resolved', async () => {
+		const load = vi.spyOn(petGeometry, 'loadPetVisualGeometry').mockResolvedValue(null);
+		const host = document.createElement('div');
+		vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 500));
+		const controller = await mountPetChatCompanionStage(host, { snapshot: { appearance: createTestAppearance(), preferences: loadPetPreferences({ getItem: () => null }) } });
+		await Promise.resolve();
+		expect(controller?.getLayout()).toEqual(resolvePetChatCompanionStageFit({ containerWidth: 300, containerHeight: 500 })?.layout);
+		controller?.destroy();
+		load.mockRestore();
+	});
+
+	it("projects square and wide image alpha bounds through object-fit before fitting the subject", () => {
+		const square = resolvePetChatStageVisualBounds({ imageSize: { width: 1024, height: 1024 }, bounds: { left: 0.25, top: 0.1, right: 0.75, bottom: 0.9 } });
+		expect(square.left).toBe(0.25);
+		expect(square.top).toBeCloseTo((60 + 32) / 440);
+		expect(square.bottom).toBeCloseTo((60 + 288) / 440);
+		const wide = resolvePetChatStageVisualBounds({ imageSize: { width: 2048, height: 1024 }, bounds: { left: 0, top: 0, right: 1, bottom: 1 } });
+		expect(wide.top).toBeCloseTo(140 / 440);
+		expect(wide.bottom).toBeCloseTo(300 / 440);
+		const fit = resolvePetChatCompanionStageFit({ containerWidth: 300, containerHeight: 500, visualBounds: square, visualGeometryStatus: 'ready' })!;
+		expect(fit.layout.visualRect.height).toBeCloseTo(256 * fit.scale);
+		expect(fit.floor.visualBottom).toBeCloseTo(fit.layout.offsetY + square.bottom * 440 * fit.scale);
+	});
+
 	it("fits the embedded pet frame to the available chat rail stage area", () => {
 		const containerHeight = 820;
 		const fit = resolvePetChatCompanionStageFit({

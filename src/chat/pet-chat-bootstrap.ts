@@ -27,6 +27,7 @@ import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companio
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
@@ -50,6 +51,7 @@ export interface MountDefaultPetChatAppOptions {
 	/** 注入的 preferences 读取上下文（测试用）；缺省走 bootstrapPetPreferences。 */
 	petPreferencesStorage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 	petPreferencesRepositoryService?: PetPreferencesRepositoryService;
+	petPreferencesOperations?: Pick<PetPreferencesOperations, 'setActiveSuiteChatStage'>;
 	/** Installed user assets used to resolve suite-owned avatar refs. */
 	installedAssetRegistry?: InstalledAssetRegistry;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
@@ -184,9 +186,9 @@ async function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOpti
  */
 async function resolveDefaultPreferencesContext(
 	options: MountDefaultPetChatAppOptions,
-): Promise<PetPreferencesRepositoryService | undefined> {
+): Promise<{ service: PetPreferencesRepositoryService; operations?: Pick<PetPreferencesOperations, 'setActiveSuiteChatStage'> } | undefined> {
 	if (options.petPreferencesRepositoryService) {
-		return options.petPreferencesRepositoryService;
+		return { service: options.petPreferencesRepositoryService, operations: options.petPreferencesOperations };
 	}
 
 	try {
@@ -199,7 +201,7 @@ async function resolveDefaultPreferencesContext(
 				})
 			: await bootstrapPetPreferences();
 
-		return bootstrap.status === "ready" ? bootstrap.service : undefined;
+		return bootstrap.status === "ready" ? { service: bootstrap.service, operations: bootstrap.operations } : undefined;
 	} catch {
 		return undefined;
 	}
@@ -232,6 +234,7 @@ function subscribeDefaultCompanionIdentity(
 	installedAssetRegistry: InstalledAssetRegistry = {},
 ): () => void {
 	return preferencesService.subscribe((nextPreferences) => {
+		controller.setCompanionStagePreferences(nextPreferences);
 		const companionIdentity = resolveCompanionIdentityFromSnapshot(nextPreferences, installedAssetRegistry);
 
 		if (companionIdentity) {
@@ -265,7 +268,8 @@ export async function mountDefaultPetChatApp(
 	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
 	const aiSettingsStore = await resolveDefaultAiSettingsStore(options);
 	const titleGenerator = options.titleGenerator ?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore);
-	const preferencesService = await resolveDefaultPreferencesContext(options);
+	const preferencesContext = await resolveDefaultPreferencesContext(options);
+	const preferencesService = preferencesContext?.service;
 	const dynamicCreateResponder: PetChatResponderFactory = async (settings) => {
 		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
 		return options.createResponder
@@ -289,6 +293,7 @@ export async function mountDefaultPetChatApp(
 		titleGenerator,
 		attachmentStorage,
 		companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
+		petPreferencesOperations: options.petPreferencesOperations ?? preferencesContext?.operations,
 	});
 	if (preferencesService) {
 		subscribeDefaultCompanionIdentity(preferencesService, controller, options.installedAssetRegistry);

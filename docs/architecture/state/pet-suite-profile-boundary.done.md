@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-24（新增 suite-scoped `chatStage` 聊天舞台展示覆盖）
+> 最后更新：2026-09-25（补齐 `chatStage` 编辑、异步持久化与切套组隔离）
 > 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、头像展示身份、AI 配置或敏感凭据边界变化
 
 ## 职责
@@ -344,3 +344,7 @@ AI 能力必须拆分为两类配置：
 - `docs/architecture/ai/ai-pet-persona.done.md`
 - `docs/architecture/ai/ai-credential-boundary.done.md`
 - `docs/architecture/ai/ai-chat-runtime-events.done.md`
+
+### 聊天舞台编辑提交边界
+
+`pet-chat-app.ts` 持有本窗口 preview draft；预览通过 companion stage controller 原位更新 fit，不写共享 snapshot。保存使用 `PetPreferencesOperations.setActiveSuiteChatStage(profile, capturedSuiteId)` 经 repository 提交，成功才退出，失败保留草稿。目标套组被删除返回 `target-suite-missing`，切换套组不会重定向已发起的提交。identity 保存为字段缺省；旧同步 service setter 保留兼容，但生产聊天入口使用异步 operations。
