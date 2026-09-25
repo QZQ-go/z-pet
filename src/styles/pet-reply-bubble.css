@@ -1,0 +1,60 @@
+/* ZP-2026-0076 Wave 3: desktop reply bubble host.
+ * Functional baseline only; visual design and interactive overlay layout
+ * land with the UI workflow pass. */
+
+.pet-reply-bubble-host {
+	position: fixed;
+	right: 12px;
+	bottom: 12px;
+	z-index: 40;
+	display: none;
+	max-width: 300px;
+	box-sizing: border-box;
+	padding: 8px 10px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 10px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	box-shadow: var(--pet-ui-shadow-soft);
+	font-family: var(--pet-ui-font-body);
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.pet-reply-bubble-host:not([hidden]) {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+}
+
+.pet-reply-bubble__status {
+	flex-shrink: 0;
+	color: var(--pet-ui-accent);
+	font-weight: 600;
+}
+
+.pet-reply-bubble-host[data-pet-reply-bubble-outcome="failed"] .pet-reply-bubble__status,
+.pet-reply-bubble-host[data-pet-reply-bubble-outcome="cancelled"] .pet-reply-bubble__status {
+	color: var(--pet-ui-danger);
+}
+
+.pet-reply-bubble__text {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	white-space: normal;
+	word-break: break-word;
+}
+
+.pet-reply-bubble__close {
+	flex-shrink: 0;
+	border: none;
+	background: transparent;
+	color: var(--pet-ui-text-muted);
+	font-size: 14px;
+	line-height: 1;
+	cursor: pointer;
+}

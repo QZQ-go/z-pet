@@ -146,6 +146,11 @@ export interface PetChatCompanionIdentity {
   suiteId?: string;
 }
 
+export interface PetChatLocateTarget {
+  sessionId: string;
+  messageId?: string;
+}
+
 export interface MountPetChatAppOptions {
   assistantClient?: AssistantClient;
   onOpenAssistantSpace?: (identity: PetAssistantSpaceIdentity) => Promise<void>;
@@ -165,6 +170,8 @@ export interface MountPetChatAppOptions {
   attachmentStorage?: ChatAttachmentStorageDriver;
   layoutVariant?: PetChatLayoutVariant;
   traceStore?: AiChatTraceStore;
+  /** Switch to this session / message after the initial history hydration. */
+  initialFocusTarget?: PetChatLocateTarget;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	petPreferencesOperations?: Pick<PetPreferencesOperations, 'setActiveSuiteChatStage'>;
 	companionStageEmit?: PetChatHandoffEmit;
@@ -177,6 +184,8 @@ export interface PetChatAppController {
   setCompanionStagePreferences(preferences: PetPreferences): void;
   setCompanionIdentity(companionIdentity: PetChatCompanionIdentity): void;
   cancelReply(): void;
+  /** Switch to a session and bring a message into view (quick input bubble entry). */
+  locateMessage(target: PetChatLocateTarget): Promise<void>;
   dispose(): void;
 }
 
@@ -1844,14 +1853,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function activateSession(sessionId: string, options: {
 		closeSearchDialog?: boolean;
-	} = {}): void {
-		if (historyMutation) return;
+	} = {}): Promise<void> {
+		if (historyMutation) return Promise.resolve();
 		if (!sessionId || sessionId === activeSessionId) {
 			if (options.closeSearchDialog) {
 				closeSessionSearchDialog({ clearQuery: true });
 				render();
 			}
-			return;
+			return Promise.resolve();
 		}
 
 		activeSessionId = sessionId;
@@ -1871,14 +1880,33 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		if (conversationStore && session && !session.isHydrated) {
 			historyLoadStatus = 'loading';
 			render();
-			void hydrateSessionOnDemand(sessionId).then((loaded) => {
+			return hydrateSessionOnDemand(sessionId).then((loaded) => {
 				historyLoadStatus = loaded ? 'ready' : 'failed';
 				render();
 			});
-			return;
 		}
 
 		render();
+		return Promise.resolve();
+	}
+
+	/**
+	 * Quick input entry point (ZP-2026-0076): bring an already persisted
+	 * session / message into view without creating turns or duplicating work.
+	 */
+	async function locateMessage(target: PetChatLocateTarget): Promise<void> {
+		if (readinessDisposed || !target.sessionId) return;
+		if (!getSessionById(target.sessionId)) return;
+		if (target.sessionId !== activeSessionId) {
+			if (thinkingSessionId) return;
+			await activateSession(target.sessionId, { closeSearchDialog: true });
+		}
+		if (readinessDisposed) return;
+		if (!target.messageId) {
+			scrollMessagesToLatest();
+			return;
+		}
+		findRenderedMessage(target.messageId)?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
 	}
 
 	function bindHistory(): void {
@@ -2690,7 +2718,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   handleViewportChange();
   void assistant.refresh();
   void refreshReadiness();
-  void hydrateFromConversationStore();
+  if (options.initialFocusTarget) {
+    void hydrateFromConversationStore().then(() => locateMessage(options.initialFocusTarget!));
+  } else {
+    void hydrateFromConversationStore();
+  }
 
   return {
     setCompanionStagePreferences(preferences) {
@@ -2741,6 +2773,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       void assistant.stopActive();
       feedbackPresentation.interrupt('cancelled');
     },
+    locateMessage,
     dispose() {
       handlePageHide();
       root.ownerDocument.defaultView?.removeEventListener('pagehide', handlePageHide);

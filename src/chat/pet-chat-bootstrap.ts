@@ -9,6 +9,7 @@ import { createTauriAppScopedAiSettingsStore } from "../ai/ai-settings-persisten
 import {
 	mountPetChatApp,
 	type PetChatAppController,
+	type PetChatLocateTarget,
 	type PetChatResponder,
 	type PetChatResponderFactory,
 	type PetChatRouteCapability,
@@ -55,10 +56,13 @@ export interface MountDefaultPetChatAppOptions {
 	/** Installed user assets used to resolve suite-owned avatar refs. */
 	installedAssetRegistry?: InstalledAssetRegistry;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
+	/** Locate this session / message after mount (quick input bubble entry). */
+	initialFocusTarget?: PetChatLocateTarget;
 }
 
 export interface MountDefaultPetChatAppResult {
 	mode: PetChatBootstrapMode;
+	controller?: PetChatAppController;
 }
 
 	async function createLazyDefaultPetChatAiResponder(
@@ -294,9 +298,10 @@ export async function mountDefaultPetChatApp(
 		attachmentStorage,
 		companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
 		petPreferencesOperations: options.petPreferencesOperations ?? preferencesContext?.operations,
+		initialFocusTarget: options.initialFocusTarget,
 	});
 	if (preferencesService) {
 		subscribeDefaultCompanionIdentity(preferencesService, controller, options.installedAssetRegistry);
 	}
-	return { mode: "ai" };
+	return { mode: "ai", controller };
 }

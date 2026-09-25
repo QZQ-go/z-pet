@@ -151,7 +151,7 @@ describe('pet chat bootstrap', () => {
       ]);
     });
 
-    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toMatchObject({ mode: 'ai' });
 
     expect(createResponder).not.toHaveBeenCalled();
     expect(root.querySelector('[data-chat-header-summary], [data-chat-preview-mode]')).toBeNull();
@@ -219,7 +219,7 @@ describe('pet chat bootstrap', () => {
     await expect(mountDefaultPetChatApp(root, {
       createResponder,
       petPreferencesStorage: storage,
-    })).resolves.toEqual({ mode: 'ai' });
+    })).resolves.toMatchObject({ mode: 'ai' });
 
     expect(root.querySelector('[data-chat-companion-name]')?.textContent).toContain('阿桃');
     expect(root.querySelector('[data-chat-workspace]')?.getAttribute('aria-label')).toBe('与阿桃聊天');
@@ -256,7 +256,7 @@ describe('pet chat bootstrap', () => {
     await expect(mountDefaultPetChatApp(root, {
       createResponder,
       petPreferencesStorage: storage,
-    })).resolves.toEqual({ mode: 'ai' });
+    })).resolves.toMatchObject({ mode: 'ai' });
 
     expect(root.querySelector('[data-chat-companion-name]')?.textContent).toContain('Q版流萤');
     expect(root.querySelector('[data-chat-workspace]')?.getAttribute('aria-label')).toBe('与Q版流萤聊天');
@@ -293,7 +293,7 @@ describe('pet chat bootstrap', () => {
       ]),
     );
 
-    await expect(mountDefaultPetChatApp(root, { createResponder, onPetActionSuggested })).resolves.toEqual({ mode: 'ai' });
+    await expect(mountDefaultPetChatApp(root, { createResponder, onPetActionSuggested })).resolves.toMatchObject({ mode: 'ai' });
 
     await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
@@ -349,7 +349,7 @@ describe('pet chat bootstrap', () => {
       ]),
     );
 
-    await expect(mountDefaultPetChatApp(root, { createResponder, onPresenceFeedback })).resolves.toEqual({ mode: 'ai' });
+    await expect(mountDefaultPetChatApp(root, { createResponder, onPresenceFeedback })).resolves.toMatchObject({ mode: 'ai' });
 
     await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
@@ -377,7 +377,7 @@ describe('pet chat bootstrap', () => {
     const root = document.createElement('div');
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
 
-    await expect(mountDefaultPetChatApp(root, { createResponder, routeCapability: 'text-only' })).resolves.toEqual({ mode: 'ai' });
+    await expect(mountDefaultPetChatApp(root, { createResponder, routeCapability: 'text-only' })).resolves.toMatchObject({ mode: 'ai' });
 
     expect(root.querySelector('[data-chat-header-summary], [data-chat-preview-mode]')).toBeNull();
     expect(root.querySelector('[data-chat-composer-capability]')).toBeNull();
@@ -393,7 +393,7 @@ describe('pet chat bootstrap', () => {
       apiFormat: 'ai-sdk-adapter-fallback',
     });
 
-    await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toEqual({ mode: 'ai' });
+    await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toMatchObject({ mode: 'ai' });
 
     expect(root.querySelector('[data-chat-header-summary], [data-chat-preview-mode]')).toBeNull();
     expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('claude-sonnet-4-5');
@@ -438,7 +438,7 @@ describe('pet chat bootstrap', () => {
       ]);
     });
 
-    await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toEqual({ mode: 'ai' });
+    await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toMatchObject({ mode: 'ai' });
 
     expect(root.querySelector('[data-chat-provider-switch]')).toBeNull();
     expect(root.querySelector('[data-chat-provider-option]')).toBeNull();
@@ -468,7 +468,7 @@ describe('pet chat bootstrap', () => {
   it('keeps responder initialization failures in real chat without simulated replies', async () => {
     const root = document.createElement('div');
     const createResponder = vi.fn(async () => { throw new Error('Unavailable'); });
-    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toMatchObject({ mode: 'ai' });
     await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
     input.value = 'hello';
@@ -506,7 +506,7 @@ describe('pet chat bootstrap', () => {
     Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
     storage.setItem(OBSOLETE_PET_CHAT_HISTORY_KEY, JSON.stringify({ schemaVersion: 1, sessions: [{ id: 'old', title: 'obsolete history', messages: [] }] }));
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
-    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toMatchObject({ mode: 'ai' });
     await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith('chat_list_sessions', { input: { limit: 100, offset: 0 } }));
     expect(storage.getItem(OBSOLETE_PET_CHAT_HISTORY_KEY)).toBeNull();
     expect((await store.listSessions()).every((session) => session.id !== 'old' && session.messageCount === 0)).toBe(true);

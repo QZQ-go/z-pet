@@ -15,6 +15,8 @@ import {
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 /** Emitted by the Rust host shell when the quick input shortcut should focus the chat composer. */
 export const PET_CHAT_FOCUS_COMPOSER_EVENT = 'z-pet://chat/focus-composer';
+/** Broadcast when an already-open chat window should locate a session / message (ZP-2026-0076). */
+export const PET_CHAT_LOCATE_MESSAGE_EVENT = 'z-pet://chat/locate-message';
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH = 1040;
 const PET_CHAT_WINDOW_DEFAULT_HEIGHT = 640;
@@ -26,9 +28,16 @@ const PET_CHAT_WINDOW_SMALL_SCREEN_WIDTH_RATIO = 0.92;
 const PET_CHAT_WINDOW_TARGET_ASPECT_RATIO = 1.625;
 const PET_CHAT_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
+export interface PetChatFocusTarget {
+	sessionId: string;
+	messageId?: string;
+}
+
 export interface OpenPetChatWindowOptions {
 	handoffController?: Pick<PetChatHandoffController, "beginHandoff">;
 	createHandoffId?: () => string;
+	/** Locate this session / message after the chat window opens (ZP-2026-0076). */
+	focusTarget?: PetChatFocusTarget;
 }
 
 function clampWindowDimension(value: number, min: number, max: number): number {
@@ -45,12 +54,18 @@ function resolveAvailableWindowDimension(...values: Array<number | undefined>): 
   return null;
 }
 
-function buildPetChatUrl(handoffId?: string): string {
+function buildPetChatUrl(handoffId?: string, focusTarget?: PetChatFocusTarget): string {
   const chatUrl = new URL(window.location.href);
   chatUrl.searchParams.set('view', 'chat');
 	chatUrl.searchParams.set(PET_CHAT_LAYOUT_QUERY_PARAM, DEFAULT_PET_CHAT_LAYOUT_VARIANT);
 	if (handoffId) {
 		chatUrl.searchParams.set('handoffId', handoffId);
+	}
+	if (focusTarget?.sessionId) {
+		chatUrl.searchParams.set('focusSessionId', focusTarget.sessionId);
+		if (focusTarget.messageId) {
+			chatUrl.searchParams.set('focusMessageId', focusTarget.messageId);
+		}
 	}
   return chatUrl.toString();
 }
@@ -113,7 +128,7 @@ function defaultCreateHandoffId(): string {
 async function beginCompanionStageHandoff(
 	chatWindow: PetChatHandoffChatWindow | null,
 	handoffId: string,
-	options: Required<OpenPetChatWindowOptions>,
+	options: Required<Pick<OpenPetChatWindowOptions, 'handoffController' | 'createHandoffId'>>,
 ): Promise<void> {
 	await options.handoffController.beginHandoff({
 		handoffId,
@@ -140,7 +155,7 @@ async function refreshSystemPresenceMenu(): Promise<void> {
 }
 
 export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}): Promise<void> {
-	const handoffOptions: Required<OpenPetChatWindowOptions> = {
+	const handoffOptions: Required<Pick<OpenPetChatWindowOptions, 'handoffController' | 'createHandoffId'>> = {
 		handoffController: options.handoffController ?? defaultPetChatHandoffController,
 		createHandoffId: options.createHandoffId ?? defaultCreateHandoffId,
 	};
@@ -152,6 +167,12 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
     if (existingWindow) {
       await existingWindow.show();
       await existingWindow.setFocus();
+      if (options.focusTarget?.sessionId) {
+        await existingWindow.emit(PET_CHAT_LOCATE_MESSAGE_EVENT, {
+          sessionId: options.focusTarget.sessionId,
+          messageId: options.focusTarget.messageId,
+        });
+      }
       await beginCompanionStageHandoff(existingWindow, handoffId, handoffOptions);
       await refreshSystemPresenceMenu();
       return;
@@ -160,7 +181,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
     const initialSize = resolvePetChatWindowSize();
 
     const chatWindow = new WebviewWindow(PET_CHAT_WINDOW_LABEL, {
-      url: buildPetChatUrl(handoffId),
+      url: buildPetChatUrl(handoffId, options.focusTarget),
       title: 'z-pet Chat',
       width: initialSize.width,
       height: initialSize.height,

@@ -2,7 +2,7 @@ import {
 	emitPetChatActionSuggested,
 	emitPetChatPresenceFeedback,
 } from "../chat/pet-chat-action-events";
-import { PET_CHAT_FOCUS_COMPOSER_EVENT } from "../shell/pet-chat-window";
+import { PET_CHAT_FOCUS_COMPOSER_EVENT, PET_CHAT_LOCATE_MESSAGE_EVENT } from "../shell/pet-chat-window";
 import type { PetChatCompanionStageSnapshot } from "../chat/pet-chat-companion-stage";
 import {
 	createAiChatRoundTraceId,
@@ -18,6 +18,11 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 export async function mountChatView(root: HTMLElement): Promise<void> {
 	const { mountDefaultPetChatApp } = await import("../chat/pet-chat-bootstrap");
 	const handoffId = new URL(window.location.href).searchParams.get("handoffId") ?? undefined;
+	const focusSessionId = new URL(window.location.href).searchParams.get("focusSessionId") ?? undefined;
+	const focusMessageId = new URL(window.location.href).searchParams.get("focusMessageId") ?? undefined;
+	const initialFocusTarget = focusSessionId
+		? { sessionId: focusSessionId, messageId: focusMessageId }
+		: undefined;
 
 	// ZP-2026-0076 Wave 2: when the quick input shortcut finds the full chat
 	// window already open, the host shell focuses it and asks the composer to
@@ -73,7 +78,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		});
 	}
 
-	await mountDefaultPetChatApp(root, {
+	const mounted = await mountDefaultPetChatApp(root, {
 		companionStageSnapshot,
 		petPreferencesRepositoryService: preferencesRepositoryService,
 		petPreferencesOperations: preferencesOperations,
@@ -145,5 +150,22 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 					});
 				});
 		},
+		initialFocusTarget,
 	});
+
+	// ZP-2026-0076 Wave 3: an already-open chat window receives locate requests
+	// from the quick input bubble entry without recreating turns.
+	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+		const { listen } = await import("@tauri-apps/api/event");
+		void listen<{ sessionId?: string; messageId?: string }>(PET_CHAT_LOCATE_MESSAGE_EVENT, (event) => {
+			const payload = event.payload;
+			if (!payload || typeof payload.sessionId !== "string") {
+				return;
+			}
+			void mounted.controller?.locateMessage({
+				sessionId: payload.sessionId,
+				messageId: typeof payload.messageId === "string" ? payload.messageId : undefined,
+			});
+		});
+	}
 }
