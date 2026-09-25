@@ -321,6 +321,41 @@ describe("createCompanionTurnCoordinator", () => {
 		expect(session?.messages).toHaveLength(2);
 	});
 
+	it("associates the native work request id with the persisted assistant message", async () => {
+		const conversationStore = createMemoryConversationStore();
+		const harness = createCoordinatorHarness({
+			conversationStore,
+			respond: (input) => {
+				const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+				return (async function* () {
+					// The production responder reports the native request id through
+					// the shared runner-dispatch trace before streaming.
+					input.appendTrace?.({
+						traceId: `trace-${ids.messageId}`,
+						step: "runner-dispatch",
+						conversationId: ids.conversationId,
+						messageId: ids.messageId,
+						payloadSummary: { requestId: "chat-work-1" },
+						result: "ok",
+					});
+					yield { type: "chat-started", ...ids, suiteId: "mock", providerId: "mock", modelId: "mock" };
+					yield { type: "chat-text-delta", ...ids, delta: "带工作记录的回复" };
+					yield { type: "chat-completed", ...ids };
+				})();
+			},
+		});
+
+		const submission = await harness.coordinator.submit({ text: "整理一下桌面", entryPoint: "quick-input" });
+		expect(submission.status).toBe("submitted");
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		expect(harness.settled[0]!.workRequestId).toBe("chat-work-1");
+
+		const activeSessionId = await conversationStore.getActiveSessionId();
+		const session = await conversationStore.getSession({ sessionId: activeSessionId! });
+		const assistantMessage = session?.messages.find((message) => message.role === "assistant");
+		expect(assistantMessage?.metadata?.workRequestId).toBe("chat-work-1");
+	});
+
 	it("allows a new turn after the previous one settled", async () => {
 		const harness = createCoordinatorHarness();
 		await harness.coordinator.submit({ text: "第一轮" });
