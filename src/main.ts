@@ -35,6 +35,14 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 		return mountChatView;
 	}
 
+	if (view === "quick-input") {
+		const { mountQuickInputView } = await import("./bootstrap/quick-input-view");
+
+		return (root) => {
+			void mountQuickInputView(root);
+		};
+	}
+
 	if (view === "assistant-space") {
 		const { mountAssistantSpaceView } = await import("./bootstrap/assistant-space-view");
 		return mountAssistantSpaceView;

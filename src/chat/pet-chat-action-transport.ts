@@ -266,6 +266,10 @@ export async function emitPetChatTransportEvent<TPayload>({
 			clearTimeout(timeoutId);
 		}
 		unlistenAck?.();
+		// A synchronous emit/listen failure rejects the ack promise before it
+		// is ever awaited. Attach a no-op handler so the failure surfaces only
+		// through the thrown error instead of an unhandled rejection.
+		void ackPromise?.catch(() => undefined);
 	}
 }
 

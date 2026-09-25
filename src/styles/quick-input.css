@@ -1,0 +1,65 @@
+/* ZP-2026-0076 Wave 2: quick companion input surface.
+ * Functional baseline only; visual design lands with the UI workflow pass. */
+
+.quick-input-surface {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	box-sizing: border-box;
+	width: 100vw;
+	height: 100vh;
+	padding: 10px 12px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	font-family: var(--pet-ui-font-body);
+}
+
+.quick-input-surface__label {
+	font-size: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.quick-input-surface__textarea {
+	flex: 1;
+	box-sizing: border-box;
+	width: 100%;
+	resize: none;
+	border: none;
+	outline: none;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.quick-input-surface__footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.quick-input-surface__status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.quick-input-surface__status [data-quick-input-action] {
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 6px;
+	background: var(--pet-ui-surface-soft);
+	color: var(--pet-ui-text);
+	padding: 1px 8px;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.quick-input-surface__hint {
+	flex-shrink: 0;
+	color: var(--pet-ui-text-subtle);
+}

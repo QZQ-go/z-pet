@@ -13,6 +13,8 @@ import {
 } from "./pet-chat-handoff";
 
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
+/** Emitted by the Rust host shell when the quick input shortcut should focus the chat composer. */
+export const PET_CHAT_FOCUS_COMPOSER_EVENT = 'z-pet://chat/focus-composer';
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH = 1040;
 const PET_CHAT_WINDOW_DEFAULT_HEIGHT = 640;

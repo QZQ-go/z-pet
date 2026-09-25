@@ -123,6 +123,14 @@ pub fn run() {
                 );
                 eprintln!("Failed to register system presence shortcut: {error}");
             }
+            if let Err(error) = platform::shortcuts::register_quick_input_shortcut(app) {
+                diagnostics::append_native_diagnostic_event(
+                    "quick-input-shortcut-register",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to register quick input shortcut: {error}");
+            }
             if should_run_chat_transport_smoke() {
                 if let Some(main_window) = app.get_webview_window("main") {
                     main_window.navigate(chat_transport_smoke_url())?;

@@ -9,6 +9,7 @@ export type LocalDiagnosticSurface =
 	| "gallery-preview"
 	| "lab"
 	| "playground"
+	| "quick-input"
 	| "unknown";
 
 export type LocalDiagnosticPayloadValue = string | number | boolean | null;
@@ -439,7 +440,8 @@ export function resolveDiagnosticSurfaceFromView(
 		view === "gallery-preview" ||
 		view === "lab" ||
 		view === "playground" ||
-		view === "pet-resize-editor"
+		view === "pet-resize-editor" ||
+		view === "quick-input"
 	) {
 		return view === "pet-resize-editor" ? "main" : view;
 	}

@@ -27,6 +27,7 @@
 @import "./styles/lab.css";
 @import "./styles/chat.css";
 @import "./styles/chat-assistant.css";
+@import "./styles/quick-input.css";
 @import "./styles/assistant-space.css";
 @import "./styles/chat-story.css";
 @import "./styles/story-window.css";

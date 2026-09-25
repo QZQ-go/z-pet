@@ -2,6 +2,7 @@ import {
 	emitPetChatActionSuggested,
 	emitPetChatPresenceFeedback,
 } from "../chat/pet-chat-action-events";
+import { PET_CHAT_FOCUS_COMPOSER_EVENT } from "../shell/pet-chat-window";
 import type { PetChatCompanionStageSnapshot } from "../chat/pet-chat-companion-stage";
 import {
 	createAiChatRoundTraceId,
@@ -17,6 +18,18 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 export async function mountChatView(root: HTMLElement): Promise<void> {
 	const { mountDefaultPetChatApp } = await import("../chat/pet-chat-bootstrap");
 	const handoffId = new URL(window.location.href).searchParams.get("handoffId") ?? undefined;
+
+	// ZP-2026-0076 Wave 2: when the quick input shortcut finds the full chat
+	// window already open, the host shell focuses it and asks the composer to
+	// take over so only one input surface has focus.
+	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+		const { listen } = await import("@tauri-apps/api/event");
+		void listen(PET_CHAT_FOCUS_COMPOSER_EVENT, () => {
+			const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+			input?.focus({ preventScroll: false });
+		});
+	}
+
 	let companionStageSnapshot: PetChatCompanionStageSnapshot | undefined;
 	let preferencesRepositoryService: PetPreferencesRepositoryService | undefined;
 	let preferencesOperations: PetPreferencesOperations | undefined;

@@ -7,6 +7,7 @@ import {
 	type PetChatTransportEmitResult,
 	type PetChatTransportListen,
 	type PetChatTransportReceipt,
+	type PetChatTransportWindowLabel,
 } from './pet-chat-action-transport';
 
 export const PET_CHAT_ACTION_SUGGESTED_EVENT = 'z-pet://chat/pet-action-suggested';
@@ -20,6 +21,8 @@ export interface EmitPetChatActionSuggestedOptions {
 	ackTimeoutMs?: number;
 	createTransportId?: () => string;
 	now?: () => Date;
+	sourceWindow?: PetChatTransportWindowLabel;
+	targetWindow?: PetChatTransportWindowLabel;
 }
 
 export interface EmitPetChatPresenceFeedbackOptions {
@@ -28,6 +31,8 @@ export interface EmitPetChatPresenceFeedbackOptions {
 	ackTimeoutMs?: number;
 	createTransportId?: () => string;
 	now?: () => Date;
+	sourceWindow?: PetChatTransportWindowLabel;
+	targetWindow?: PetChatTransportWindowLabel;
 }
 
 export interface ListenToPetChatActionSuggestionsOptions {
@@ -57,6 +62,8 @@ export function emitPetChatActionSuggested(
 		ackTimeoutMs: options.ackTimeoutMs,
 		createTransportId: options.createTransportId,
 		now: options.now,
+		sourceWindow: options.sourceWindow,
+		targetWindow: options.targetWindow,
 	});
 }
 
@@ -73,6 +80,8 @@ export function emitPetChatPresenceFeedback(
 		ackTimeoutMs: options.ackTimeoutMs,
 		createTransportId: options.createTransportId,
 		now: options.now,
+		sourceWindow: options.sourceWindow,
+		targetWindow: options.targetWindow,
 	});
 }
 

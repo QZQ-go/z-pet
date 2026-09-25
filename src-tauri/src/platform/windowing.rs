@@ -9,11 +9,13 @@ const MAIN_WINDOW_LABEL: &str = "main";
 const PET_CHAT_WINDOW_LABEL: &str = "pet-chat";
 const PET_CONSOLE_WINDOW_LABEL: &str = "pet-console";
 const PET_RESIZE_EDITOR_WINDOW_LABEL: &str = "pet-resize-editor";
+pub(crate) const PET_QUICK_INPUT_WINDOW_LABEL: &str = "pet-quick-input";
 const PET_CONSOLE_NAVIGATE_EVENT: &str = "pet-console:navigate-section";
 const PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT: &str = "z-pet://chat/companion-stage-requested";
 const PET_CHAT_COMPANION_STAGE_READY_EVENT: &str = "z-pet://chat/companion-stage-ready";
 const PET_CHAT_COMPANION_STAGE_FAILED_EVENT: &str = "z-pet://chat/companion-stage-failed";
 const PET_CHAT_COMPANION_STAGE_CLOSING_EVENT: &str = "z-pet://chat/companion-stage-closing";
+pub(crate) const PET_CHAT_FOCUS_COMPOSER_EVENT: &str = "z-pet://chat/focus-composer";
 const PET_CHAT_HANDOFF_ID_QUERY_KEY: &str = "handoffId";
 const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
 const PET_VISIBILITY_CHANGED_EVENT: &str = "z-pet://presence/visibility-changed";
@@ -31,6 +33,9 @@ const PET_CONSOLE_WINDOW_MIN_WIDTH: u32 = 960;
 const PET_CONSOLE_WINDOW_MIN_HEIGHT: u32 = 600;
 const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1280;
 const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 860;
+
+const PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH: u32 = 480;
+const PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT: u32 = 180;
 
 pub(crate) fn handle_page_load<R: Runtime>(
     webview: &tauri::Webview<R>,
@@ -116,6 +121,7 @@ pub(crate) enum ShellPresenceAction {
 pub(crate) enum ToolWindowKind {
     Chat,
     Console,
+    QuickInput,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -140,6 +146,8 @@ pub(crate) struct ToolWindowConfig {
     pub(crate) traffic_light_y: f64,
     pub(crate) transparent: bool,
     pub(crate) focus: bool,
+    pub(crate) always_on_top: bool,
+    pub(crate) skip_taskbar: bool,
 }
 
 impl ToolWindowKind {
@@ -166,6 +174,8 @@ impl ToolWindowKind {
                 traffic_light_y: 18.0,
                 transparent: false,
                 focus: true,
+                always_on_top: false,
+                skip_taskbar: false,
             },
             Self::Console => ToolWindowConfig {
                 label: PET_CONSOLE_WINDOW_LABEL,
@@ -188,6 +198,35 @@ impl ToolWindowKind {
                 traffic_light_y: 18.0,
                 transparent: false,
                 focus: true,
+                always_on_top: false,
+                skip_taskbar: false,
+            },
+            // Quick input is a lightweight keyboard-first overlay: it must
+            // never run the chat companion handoff, so the desktop pet stays
+            // visible while the user types (ZP-2026-0076 Wave 2).
+            Self::QuickInput => ToolWindowConfig {
+                label: PET_QUICK_INPUT_WINDOW_LABEL,
+                view: "quick-input",
+                handoff_id: None,
+                section: None,
+                title: "z-pet Quick Input",
+                default_width: PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH,
+                default_height: PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT,
+                min_width: PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH,
+                min_height: PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT,
+                max_width: PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH,
+                max_height: PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT,
+                center: true,
+                resizable: false,
+                decorations: false,
+                title_bar_overlay: false,
+                hidden_title: false,
+                traffic_light_x: 0.0,
+                traffic_light_y: 0.0,
+                transparent: false,
+                focus: true,
+                always_on_top: true,
+                skip_taskbar: true,
             },
         }
     }
@@ -425,6 +464,22 @@ pub(crate) fn clear_chat_handoff_visibility_reason<R: Runtime>(manager: &impl Ma
     if get_pet_visibility_reason(manager) == PetVisibilityReason::HiddenByChatHandoff {
         set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
     }
+}
+
+/// ZP-2026-0076 Wave 2: the global quick input entry focuses the full chat
+/// composer when the chat window is already open (single input focus),
+/// otherwise it opens or focuses the lightweight quick input overlay. It
+/// never runs the chat companion handoff, so the desktop pet stays visible.
+pub(crate) fn open_quick_input_surface<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+    if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
+        show_and_focus_webview_window(manager, &chat_window)?;
+        chat_window
+            .emit(PET_CHAT_FOCUS_COMPOSER_EVENT, ())
+            .map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+
+    open_or_focus_tool_window(manager, ToolWindowKind::QuickInput)
 }
 
 pub(crate) fn open_or_focus_tool_window<R: Runtime>(
@@ -794,6 +849,8 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
         .resizable(config.resizable)
         .decorations(config.decorations)
         .transparent(config.transparent)
+        .always_on_top(config.always_on_top)
+        .skip_taskbar(config.skip_taskbar)
         .focused(config.focus);
 
     apply_platform_tool_window_style(builder, config)
@@ -886,6 +943,43 @@ mod tests {
         assert_eq!(config.traffic_light_y, 18.0);
         assert!(!config.transparent);
         assert!(config.focus);
+        assert!(!config.always_on_top);
+        assert!(!config.skip_taskbar);
+    }
+
+    #[test]
+    fn quick_input_window_config_matches_frontend_helper_contract() {
+        let config = ToolWindowKind::QuickInput.config();
+
+        assert_eq!(config.label, "pet-quick-input");
+        assert_eq!(config.view, "quick-input");
+        assert_eq!(config.handoff_id, None);
+        assert_eq!(config.section, None);
+        assert_eq!(config.title, "z-pet Quick Input");
+        assert_eq!(config.default_width, 480);
+        assert_eq!(config.default_height, 180);
+        assert_eq!(config.min_width, 480);
+        assert_eq!(config.min_height, 180);
+        assert_eq!(config.max_width, 480);
+        assert_eq!(config.max_height, 180);
+        assert!(config.center);
+        assert!(!config.resizable);
+        assert!(!config.decorations);
+        assert!(!config.title_bar_overlay);
+        assert!(!config.transparent);
+        assert!(config.focus);
+        assert!(config.always_on_top);
+        assert!(config.skip_taskbar);
+    }
+
+    #[test]
+    fn quick_input_tool_window_url_uses_quick_input_view_query() {
+        let config = ToolWindowKind::QuickInput.config();
+
+        assert_eq!(
+            tool_window_url(&config),
+            WebviewUrl::App("index.html?view=quick-input".into()),
+        );
     }
 
     #[test]
