@@ -4,6 +4,7 @@ import { createTauriAppScopedAiSettingsStore } from "../ai/ai-settings-persisten
 import { createStorageAiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAssistantClient, isAssistantDesktopAvailable, isAssistantTaskActive, type AssistantClient } from "../assistant/assistant-client";
 import { emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
+import { emitPetQuickTurnSettled } from "../chat/pet-quick-turn-events";
 import {
 	createCompanionTurnCoordinator,
 	type CompanionTurnDescriptor,
@@ -136,9 +137,26 @@ export async function mountQuickInputView(
 	}
 
 	function defaultOnTurnSettled(event: CompanionTurnSettledEvent): void {
-		// Wave 3 wires the desktop reply bubble; keep the settle observable
-		// through diagnostics until then.
-		console.debug("[quick-input] turn settled", event.outcome, event.turn.sessionId);
+		// The desktop reply bubble consumes this low-sensitivity projection;
+		// delivery is best effort and never duplicates the chat record.
+		try {
+			void emitPetQuickTurnSettled(
+				{
+					sessionId: event.turn.sessionId,
+					userMessageId: event.turn.userMessageId,
+					assistantMessageId: event.assistantMessageId,
+					outcome: event.outcome,
+					suiteId: event.turn.suiteId,
+					summaryText: event.assistantText,
+					settledAt: event.settledAt,
+				},
+				{ sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL },
+			).catch(() => {
+				// Bubble delivery failure keeps the result in chat history.
+			});
+		} catch {
+			// A missing Tauri runtime (tests, browser fallback) must not break the turn.
+		}
 	}
 
 	const coordinator = conversationStore
