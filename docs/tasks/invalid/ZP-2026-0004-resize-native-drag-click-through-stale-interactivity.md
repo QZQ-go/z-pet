@@ -4,7 +4,7 @@ Priority: P2
 Title: Resize Native Drag Leaves Click-through Temporarily Stale
 Owner: qzq
 Created: 2026-06-09
-Updated: 2026-09-04
+Updated: 2026-09-26
 Scope: resize
 Source: issue-migration
 Parent: -
@@ -12,11 +12,11 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/architecture/state/control-surface.done.md、docs/tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md
+Related: docs/architecture/state/control-surface.done.md、docs/tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md、docs/tasks/doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md、docs/tasks/done/ZP-2026-0077-pet-click-through-hit-test-hardening.md
 
 # Resize Native Drag Leaves Click-through Temporarily Stale
 
-> 当前判断：暂缓本轮修复，后续应按 native drag / click-through 状态同步问题处理；验证顺序见"后续修复方向"
+> 当前判断：前提已被后续架构取代，未单独修复即关闭归档（2026-09-26）；原因与重启条件见文末「归档记录」
 
 ## 现象
 
@@ -83,3 +83,14 @@ windowController.startDragging()
 - resize 控制面板、保存和取消按钮仍可 hover / click。
 - 在 resize 编辑态拖拽桌宠并松手后，不需要额外点击后层窗口，后层窗口 hover 能自动恢复。
 - 不能引入拖拽过程中窗口突然穿透、拖拽中断或保存 / 取消按钮再次点击穿透的问题。
+
+## 归档记录（2026-09-26）
+
+未单独实施修复，按"前提证伪"关闭并移入 invalid：
+
+- 默认 resize 入口已于 2026-06-13 统一为独立 `pet-resize-editor`（见 [ZP-2026-0003](../deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md) 与 control-surface.done.md）：主桌宠不再默认进入本任务描述的主窗口内联 resize 编辑态，该路径仅作为 `main-window-corner-handles-experiment` 显式 override 保留，不构成默认体验承诺。
+- 独立编辑器已具备本任务"后续修复方向"第 3 条的受控清理：`src/resize-editor/app.ts` 的 pointer release grace（`RESIZE_EDITOR_POINTER_RELEASE_GRACE_MS`）与 `handleWindowBlur` 失焦去交互。
+- [ZP-2026-0077](../done/ZP-2026-0077-pet-click-through-hit-test-hardening.md) 重构了本任务初步判断指向的 interactivity 同步机制（`syncInteractivityFromCursor` 请求代次 + watchdog 轮询），2026-09-26 原生拖拽与 resize 已通过用户人工验收。
+- 维护者确认已在 Windows 实机测试当前默认 resize 流程，未再复现本任务描述的穿透短暂失效。
+
+重启条件：若主窗口四角拉伸实验路径被重新提升为默认体验并复现同样症状，新建任务并在 Related 关联本任务。

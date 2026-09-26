@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/tasks/ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md
+Related: docs/tasks/invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md
 
 # Pet Resize Interaction Strategy Unification
 
@@ -47,7 +47,7 @@ Related: docs/tasks/ready/ZP-2026-0004-resize-native-drag-click-through-stale-in
 相关问题记录：
 
 - `docs/issue/closed/2026-06-08-windows-resize-dual-window-preview-route.md`
-- `docs/tasks/ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md`
+- `docs/tasks/invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md`
 - `docs/issue/closed/2026-06-08-pet-resize-scale-config-boundary.md`
 
 相关代码入口：

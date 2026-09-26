@@ -10,7 +10,7 @@
 
 - [Windows Rust 测试 Unix API 未门控](../tasks/ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md)（ZP-2026-0009，ready）
 - [Resize 交互策略统一](../tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md)（ZP-2026-0003，deferred）
-- [Resize 拖拽后 click-through 短暂失效](../tasks/ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md)（ZP-2026-0004，ready）
+- [Resize 拖拽后 click-through 短暂失效](../tasks/invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md)（ZP-2026-0004，invalid）
 
 ## Closed
 

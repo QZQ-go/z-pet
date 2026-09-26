@@ -34,7 +34,6 @@
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
 | [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-09-14 |
-| [ZP-2026-0004](./ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize Native Drag Leaves Click-through Temporarily Stale | 2026-09-04 |
 
 ## proposed
 
@@ -114,6 +113,12 @@
 | [ZP-2026-0013](./done/ZP-2026-0013-action-group-canonical-writes.md) | 动作组 V2 写入与投影收敛 | 2026-09-08 |
 | [ZP-2026-0014](./done/ZP-2026-0014-blueprint-independent-action-nodes.md) | 蓝图独立动作节点与素材总览退场 | 2026-09-08 |
 | [ZP-2026-0011](./done/ZP-2026-0011-docs-governance-v2.md) | 文档治理：AI 协作项目文档范式 v2.0 落地 | 2026-09-04 |
+
+## invalid
+
+| ID | 任务 | 更新 |
+| --- | --- | --- |
+| [ZP-2026-0004](./invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize Native Drag Leaves Click-through Temporarily Stale | 2026-09-26 |
 
 ## 历史区（迁移前存量）
 

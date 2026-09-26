@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: medium
 Depends-On: -
-Related: docs/tasks/ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md、docs/architecture/host-shell-windowing.done.md、docs/architecture/assets/pet-image-manager-design.done.md
+Related: docs/tasks/invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md、docs/architecture/host-shell-windowing.done.md、docs/architecture/assets/pet-image-manager-design.done.md
 
 # 桌宠透明区域点击穿透与命中测试加固
 
