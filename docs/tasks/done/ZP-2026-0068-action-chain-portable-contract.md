@@ -217,7 +217,7 @@ type PetSuitePackageManifestV2 = {
 
 - [动作链路开发指南（已落地）](../../architecture/runtime/pet-action-chain-development.done.md)
 - [动作组 canonical contract](../../architecture/runtime/pet-action-group-contract.done.md)
-- [开放 zpet v1 路线](../doing/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md)
+- [开放 zpet v1 路线](../done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md)
 - [素材身份与导入修复回执](../../material/reports/whale-suite-material-binding-fix-handoff-2026-09-21.md)
 - `src/suite/pet-action-group-v2.ts`
 - `src/suite/pet-action-routes.ts`

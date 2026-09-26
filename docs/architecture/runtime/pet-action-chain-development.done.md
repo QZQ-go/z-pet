@@ -235,4 +235,4 @@ node ops/convert-legacy-zpet.mjs <input> --output <v2-output> --report <report.j
 - [动作编排器](./pet-orchestrator-design.done.md)
 - [动作调度器](./pet-scheduler-design.done.md)
 - [套组包与素材仓](../assets/pet-suite-package-and-asset-store.done.md)
-- [开放 zpet v1 迁移路线](../../tasks/doing/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md)
+- [开放 zpet v1 迁移路线](../../tasks/done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md)

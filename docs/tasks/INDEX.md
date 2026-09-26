@@ -23,7 +23,6 @@
 | [ZP-2026-0019](./doing/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-13 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-09-04 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-09-04 |
-| [ZP-2026-0005](./doing/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 Migration Roadmap | 2026-09-04 |
 | [ZP-2026-0006](./doing/ZP-2026-0006-dcomp-revival-roadmap.md) | DComp Revival Roadmap | 2026-09-04 |
 | [ZP-2026-0008](./doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md) | DComp 与高自由度动画双会话总工作计划 | 2026-09-04 |
 
@@ -58,6 +57,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0005](./done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 Migration Roadmap | 2026-09-26 |
 | [ZP-2026-0022](./done/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-26 |
 | [ZP-2026-0030](./done/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-26 |
 | [ZP-2026-0071](./done/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-26 |

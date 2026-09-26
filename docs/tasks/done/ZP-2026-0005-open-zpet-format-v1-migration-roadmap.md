@@ -4,7 +4,7 @@ Priority: P2
 Title: Open Zpet Format v1 Migration Roadmap
 Owner: qzq
 Created: 2026-06-10
-Updated: 2026-09-04
+Updated: 2026-09-26
 Scope: package-format
 Source: docs/development/deferred/2026-06-10-open-zpet-package-format-roadmap.md
 Parent: -
@@ -16,7 +16,7 @@ Related: docs/product/开放桌宠包格式.md
 
 # Open Zpet Format v1 Migration Roadmap
 
-> 进展：主应用 v1 迁移、目录 / `.zip` / `.zpet` 导入与审阅体验，以及 `tools/z-pet-tool` 创作者 CLI 已落地；示例包与公开 authoring 说明仍待推进
+> 进展：主应用 v1 迁移、目录 / `.zip` / `.zpet` 导入与审阅体验，以及 `tools/z-pet-tool` 创作者 CLI 已落地；Wave 3 示例包未单独交付，2026-09-26 用户决定收尾关闭（见收尾记录）
 > 结论：新的开放桌宠包格式只维护一套 authoring directory 结构；目录、`.zip` 和 `.zpet` 是同一结构的不同载体，其中 `.zpet` 是 Z-Pet branded zip extension。v1 移除 `sha256`、允许重复导入创建新副本、保留 PNG/WebP 白名单，并通过工具链处理打包、校验、预览和旧格式转换。主应用和 Hatch package builder 必须同步切换到 v1，不能留下主应用只认新格式而 Hatch 仍写旧格式的中间状态。
 
 ## 背景
@@ -370,6 +370,8 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 
 ### Wave 3：示例包与公开说明
 
+实现状态：未单独交付，随任务收尾关闭（2026-09-26）。公开 authoring 说明由 `docs/product/开放桌宠包格式.md`（active）承担；`examples/zpet-packages/` 示例目录未创建，后续如需要另开新任务并在 `Related` 关联本任务。
+
 - 新增 `examples/zpet-packages/<name>/` 示例目录。
 - 示例 README 说明如何替换图片、修改 metadata、打包和导入。
 - 增加最小 schema / authoring 文档，说明必填、可选、工具生成字段、未知字段策略和敏感字段禁区。
@@ -411,3 +413,11 @@ Wave 1 实现后已同步核对：
 - `docs/development/deferred/2026-06-10-hatch-skill-and-mcp-route.md`
 
 旧文档如与 v1 冲突，应注明“历史路线 / 已被 v1 migration roadmap 取代”，而不是静默改写历史决策。
+
+## 收尾记录
+
+2026-09-26，用户决定直接收尾关闭本任务。事实依据：
+
+- Wave 0 / 1 / 2 已完成，Wave 4（普通导入复用审阅体验）已落地；开放 v1 格式在主应用导入 / 导出 / 审阅、Hatch 与 `tools/z-pet-tool` CLI 中长期使用。
+- 格式已被后续工作实际依赖：ZP-2026-0068 便携动作链契约、ZP-2026-0074 角色知识 Skill 的 `.zpet` 分享、ZP-2026-0066 素材打包均建立在该格式之上。
+- 剩余的 Wave 3（`examples/zpet-packages/` 示例包）不再作为本任务交付推进；公开 authoring 说明由 `docs/product/开放桌宠包格式.md` 承担。未来需要示例包时另开新任务，并在 `Related` 关联本任务。
