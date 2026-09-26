@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import type { PetSuite } from "../state/pet-preferences";
+import { sanitizePetPreferences, type PetSuite } from "../state/pet-preferences";
 import { createDefaultTemplateSeededSuite } from "../state/pet-system-suite-template";
 import {
 	formatSuiteImportedAt,
@@ -40,7 +40,7 @@ describe("projectPetSuiteCardSummary", () => {
 		});
 
 		expect(summary.primaryPreviewSrc).toBe("/src/assets/pet-xiaoz-idle.webp");
-		expect(summary.imageCount).toBe(18);
+		expect(summary.imageCount).toBe(23);
 		expect(summary.galleryItemCount).toBe(18);
 		expect(summary.completeness).toMatchObject({
 			configured: 6,
@@ -48,6 +48,35 @@ describe("projectPetSuiteCardSummary", () => {
 			label: "6 / 6 核心素材",
 			tone: "success",
 		});
+	});
+
+	it("keeps image counts stable after persistence resolves duplicate source URLs", () => {
+		const suite = createDefaultTemplateSeededSuite();
+		const persisted = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: suite.id, suites: [suite] } });
+		const summary = projectPetSuiteCardSummary({ suite: persisted.suiteLibrary.suites[0], activeSuiteId: suite.id });
+
+		expect(Object.keys(persisted.suiteLibrary.suites[0].appearanceSources).length).toBeGreaterThan(0);
+		expect(summary.imageCount).toBe(23);
+		expect(summary.actionGroupCount).toBe(17);
+	});
+
+	it("counts active V2 groups and pool-only images without reviving removed legacy groups", () => {
+		const template = createDefaultTemplateSeededSuite();
+		const active = structuredClone(template.actionGroupsV2!.groups[0]);
+		active.visual.materialPool.materials = [{
+			id: "pool-only", assetRef: { type: "user", assetId: "user:upload/pool-only" }, enabled: true,
+		}];
+		const removed = structuredClone(template.actionGroupsV2!.groups[1]);
+		removed.lifecycle.state = "removed";
+		const suite = createSuite({
+			actionGroupsV2: { version: 2, groups: [active, removed] },
+			actionGroups: template.actionGroups,
+			actionEditorActionGroupSettings: template.actionEditorActionGroupSettings,
+		});
+		const summary = projectPetSuiteCardSummary({ suite, activeSuiteId: suite.id });
+
+		expect(summary.actionGroupCount).toBe(1);
+		expect(summary.imageCount).toBe(1);
 	});
 
 	it("flags suites that carry a knowledge skill", () => {
@@ -181,7 +210,7 @@ describe("projectPetSuiteCardSummary", () => {
 			"blob:idle",
 			"data:image/webp;base64,alt",
 		]);
-		expect(summary.imageCount).toBe(4);
+		expect(summary.imageCount).toBe(3);
 		expect(summary.galleryItemCount).toBe(2);
 		expect(summary.createdActionGroupCount).toBe(1);
 		expect(summary.totalAssetBytes).toBe(2048);

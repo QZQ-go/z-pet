@@ -365,9 +365,22 @@ function renderSuitePreview(
 
 function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 	return `
-		<p class="pet-console-suite-card__meta" aria-label="${escapeHtml(summary.name)} 套组时间">
-			${escapeHtml(summary.importedAt ? `导入于 ${summary.importedAt}` : "内置套组")}
+		<p class="pet-console-suite-card__metrics" aria-label="${escapeHtml(summary.name)} 套组摘要">
+			${escapeHtml(summary.provenanceLabel)} · ${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
 		</p>
+		<div class="pet-console-suite-card__coverage" aria-label="${escapeHtml(summary.name)} 状态覆盖">
+			<span class="pet-console-suite-card__coverage-label">核心状态</span>
+			<span class="pet-console-suite-card__coverage-track" aria-hidden="true">
+				<span
+					class="pet-console-suite-card__coverage-fill"
+					data-completeness-tone="${summary.completeness.tone}"
+					style="width: ${Math.round(summary.completeness.ratio * 100)}%"
+				></span>
+			</span>
+			<span class="pet-console-suite-card__coverage-value">${summary.completeness.configured}/${summary.completeness.expected}</span>
+			<span class="pet-console-suite-card__coverage-divider" aria-hidden="true">·</span>
+			<span class="pet-console-suite-card__coverage-gallery">图库 ${summary.galleryItemCount} 项</span>
+		</div>
 	`.trim();
 }
 
@@ -554,29 +567,29 @@ export function renderPetSuitePanel({
 									${renderSuitePreview(summary, menuMarkup)}
 									<div class="pet-console-suite-card__content">
 										<div class="pet-console-suite-card__title-row">
-											<h3 ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
-											${isActiveSuite ? '<span class="pet-console-suite-card__status-sr">当前使用</span>' : ""}
+											<h3 title="${suiteName}" ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
+											${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-card__status">当前使用</span>` : ""}
 										</div>
 										${renderSuiteMetadata(summary)}
-										</div>
-										<div class="pet-console-suite-card__actions">
-											<button
-												class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-suite-card__details"
-												type="button"
-												data-suite-details="${suiteId}"
-												aria-label="查看${suiteName}套组详情"
-											>
-												套组详情
+									</div>
+									<div class="pet-console-suite-card__actions">
+										<button
+											class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-suite-card__details"
+											type="button"
+											data-suite-details="${suiteId}"
+											aria-label="查看${suiteName}套组详情"
+										>
+											套组详情
+										</button>
+										${isActiveSuite ? `
+											<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-suite-card__active-action" type="button" disabled aria-label="${suiteName}正在使用">
+												正在使用
 											</button>
-										${isActiveSuite ? "" : `
-											<button
-												class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}"
-												type="button"
-												data-suite-switch="${suiteId}"
-											>
+										` : `
+											<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-switch="${suiteId}">
 												切换
 											</button>
-										`.trim()}
+										`}
 									</div>
 									${renderSuiteDetailsDialog(summary)}
 								</article>

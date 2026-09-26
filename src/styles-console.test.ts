@@ -61,7 +61,7 @@ describe('console styles contract', () => {
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card', [
 			/--pet-ui-card-radius:\s*8px;/,
 			/display:\s*grid;/,
-			/grid-template-rows:\s*auto\s+minmax\(84px,\s*auto\)\s+auto;/,
+			/grid-template-rows:\s*auto\s+1fr\s+auto;/,
 			/overflow:\s*hidden;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card[data-suite-active="true"]', [
@@ -70,21 +70,17 @@ describe('console styles contract', () => {
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__preview', [
 			/width:\s*100%;/,
-			/height:\s*clamp\(220px,\s*22vw,\s*300px\);/,
+			/height:\s*clamp\(220px,\s*21vw,\s*280px\);/,
 			/box-shadow:\s*none;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__content', [
 			/display:\s*grid;/,
-			/align-content:\s*center;/,
+			/align-content:\s*start;/,
 			/min-width:\s*0;/,
-			/min-height:\s*84px;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__title-row h3', [
-			/-webkit-line-clamp:\s*2;/,
-			/white-space:\s*normal;/,
+			/white-space:\s*nowrap;/,
 			/text-align:\s*left;/,
-			/min-height:\s*2\.24em;/,
-			/overflow-wrap:\s*anywhere;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-details-modal[hidden]', [
 			/display:\s*none;/,

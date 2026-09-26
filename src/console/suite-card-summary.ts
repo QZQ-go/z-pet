@@ -67,7 +67,7 @@ export function projectPetSuiteCardSummary({
 }): PetSuiteCardSummary {
 	const configuredSlots = collectConfiguredSlots(suite);
 	const previewSources = collectPreviewSources(suite, installedAssetRegistry);
-	const imageCount = collectImageKeys(suite).size;
+	const imageCount = collectImageKeys(suite, installedAssetStoreIndex, installedAssetRegistry).size;
 	const assetStats = projectInstalledAssetStats(suite, installedAssetStoreIndex);
 	const createdActionGroupCount = suite.createdActionGroups.length;
 	const configuredCoreSlotLabels = PET_SUITE_CARD_CORE_APPEARANCE_SLOTS
@@ -188,39 +188,67 @@ function resolveAppearanceRefSource(
 	return entry.src;
 }
 
-function collectImageKeys(suite: PetSuite): Set<string> {
+function collectImageKeys(
+	suite: PetSuite,
+	installedAssetStoreIndex: InstalledAssetStoreIndex,
+	installedAssetRegistry: InstalledAssetRegistry,
+): Set<string> {
+	// A persisted suite can carry both an asset reference and its resolved URL.
+	// Use one identity across appearances, the gallery and action materials.
+	const assetIdBySrc = new Map<string, string>();
+	const sourceByAssetId = new Map<string, string>();
+	for (const asset of [
+		...Object.values(BUILT_IN_ASSET_REGISTRY),
+		...Object.values(installedAssetRegistry),
+		...installedAssetStoreIndex.assets,
+		...suite.galleryItems,
+	]) {
+		if (asset.src?.trim() && asset.assetId?.trim()) {
+			assetIdBySrc.set(asset.src.trim(), asset.assetId.trim());
+			if (!sourceByAssetId.has(asset.assetId.trim())) {
+				sourceByAssetId.set(asset.assetId.trim(), asset.src.trim());
+			}
+		}
+	}
 	const imageKeys = new Set<string>();
-
-	Object.values(suite.appearanceRefs).forEach((ref) => {
-		if (ref) {
-			imageKeys.add(`${ref.type}:${ref.assetId}`);
-		}
-	});
-
-	Object.values(suite.appearanceSources).forEach((src) => {
+	const assetKey = (assetId: string): string => {
+		const src = sourceByAssetId.get(assetId);
+		return src ? `src:${src}` : `asset:${assetId}`;
+	};
+	const addAsset = (assetId: string | undefined): void => {
+		if (assetId?.trim()) imageKeys.add(assetKey(assetId.trim()));
+	};
+	const addSource = (src: string | undefined): void => {
 		const normalizedSrc = src?.trim();
-		if (normalizedSrc) {
-			imageKeys.add(`src:${normalizedSrc}`);
-		}
-	});
-
+		if (!normalizedSrc) return;
+		const assetId = assetIdBySrc.get(normalizedSrc);
+		imageKeys.add(assetId ? assetKey(assetId) : `src:${normalizedSrc}`);
+	};
+	Object.values(suite.appearanceRefs).forEach((ref) => addAsset(ref?.assetId));
+	Object.values(suite.appearanceSources).forEach(addSource);
 	suite.galleryItems.forEach((item) => {
-		if (item.assetId?.startsWith("default-pet/")) {
-			imageKeys.add(`system:${item.assetId}`);
-			return;
-		}
-
-		if (item.assetId?.trim()) {
-			imageKeys.add(`gallery-asset:${item.assetId.trim()}`);
-			return;
-		}
-
-		const normalizedSrc = item.src.trim();
-		if (normalizedSrc) {
-			imageKeys.add(`gallery-src:${normalizedSrc}`);
-		}
+		if (item.assetId?.trim()) addAsset(item.assetId);
+		else addSource(item.src);
 	});
 
+	if (suite.actionGroupsV2) {
+		for (const group of suite.actionGroupsV2.groups) {
+			if (group.lifecycle.state === "removed") continue;
+			group.visual.materialPool.materials.forEach((material) => addAsset(material.assetRef.assetId));
+		}
+	} else {
+		const removedIds = new Set(suite.removedActionEditorActionGroupIds);
+		for (const group of [...(suite.actionGroups ?? []), ...suite.createdActionGroups]) {
+			if (removedIds.has(group.id)) continue;
+			addAsset(group.assetRef?.assetId);
+			addSource(group.imageSrc);
+		}
+		for (const pool of suite.actionGroupMaterialPools ?? []) {
+			if (removedIds.has(pool.actionGroupId)) continue;
+			addAsset(pool.coverAssetRef?.assetId);
+			pool.materialRefs.forEach((material) => addAsset(material.assetRef.assetId));
+		}
+	}
 	return imageKeys;
 }
 
@@ -331,11 +359,16 @@ function formatInstalledAssetMime(mime: InstalledUserAssetEntry["mime"]): string
 }
 
 function countActionGroups(suite: PetSuite): number {
+	if (suite.actionGroupsV2) {
+		return suite.actionGroupsV2.groups.filter((group) => group.lifecycle.state === "active").length;
+	}
+	const removedIds = new Set(suite.removedActionEditorActionGroupIds);
 	return new Set([
-		...Object.keys(suite.actionEditorActionGroupSettings),
-		...(suite.actionGroups ?? []).map((group) => group.id),
+		...(suite.actionGroups !== undefined
+			? suite.actionGroups.map((group) => group.id)
+			: Object.keys(suite.actionEditorActionGroupSettings)),
 		...suite.createdActionGroups.map((group) => group.id),
-	]).size;
+	].filter((id) => !removedIds.has(id))).size;
 }
 
 function projectCoreCompleteness(configured: number): PetSuiteCardSummary["completeness"] {

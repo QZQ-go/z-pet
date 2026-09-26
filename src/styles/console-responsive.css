@@ -87,10 +87,6 @@
   .pet-console-suite-card__actions {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .pet-console-suite-card[data-suite-active="true"] .pet-console-suite-card__actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 420px) {
