@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-10
-> 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain
+> 最后更新：2026-09-26
+> 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
 
 ## 职责
 
@@ -95,7 +95,9 @@ Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、pr
 
 `zpet-hatch bgremove --run-dir /path/to/run --resume` 读取 `jobs.json` 的 raw / transparent / final 相对路径，默认使用 `isnet-anime` 模型把 raw 图导出为 2K WebP transparent / final assets。
 
-Bgremove 阶段会写回低敏 job 状态：`bgremove_attempts`、`transparent_exists`、`final_exists`、final 图片尺寸 / 体积 / 格式、normalize 策略和下一步 repair 建议。成功后 `repair.suggested_action` 会推进到 `qa`；缺 raw 或处理失败时只写 `missing-raw-asset`、`background-removal-failed` 等粗粒度错误。它不写 run 绝对路径、provider payload、prompt 原文或凭据。
+导出前会把 `alpha <= 阈值`（默认 8，`--alpha-threshold` 可配，0-255）的近透明像素归零，消除 rembg mask 在背景上留下的低 alpha 稀疏尾部与边框杂散点；归一化在缩放之后应用，保证导出字节内不存在不可见前景像素。通用 `zpet-bgremove` CLI 默认不做该归一化，保持原字节行为。
+
+Bgremove 阶段会写回低敏 job 状态：`bgremove_attempts`、`transparent_exists`、`final_exists`、final 图片尺寸 / 体积 / 格式、normalize 策略（实际使用的 `target_max` / `format` / `alpha_threshold`）和下一步 repair 建议。成功后 `repair.suggested_action` 会推进到 `qa`；缺 raw 或处理失败时只写 `missing-raw-asset`、`background-removal-failed` 等粗粒度错误。它不写 run 绝对路径、provider payload、prompt 原文或凭据。
 
 ## Slot Profile
 
@@ -150,7 +152,7 @@ qa/run-summary.json
 - 尺寸上限；
 - alpha channel；
 - 全透明 / 全不透明；
-- transparent bounds 是否贴边；
+- transparent bounds 是否贴边（以 `alpha > 阈值` 的像素为前景，默认阈值 8，与 bgremove 归一化默认一致，`--alpha-threshold` 可配；`asset-review.json` 会记录本次使用的阈值）；
 - raw / transparent / final 输出路径是否可从 job 追溯。
 
 QA 只检查文件与几何事实。角色一致性、画风稳定性和动作语义是否正确仍需要人工或更高层 Agent review。

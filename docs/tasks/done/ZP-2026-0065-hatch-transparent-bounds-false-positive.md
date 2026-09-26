@@ -4,7 +4,7 @@ Priority: P1
 Title: Hatch 抠图产物被透明边界判定误判为贴边
 Owner: qzq
 Created: 2026-09-21
-Updated: 2026-09-21
+Updated: 2026-09-26
 Scope: tooling,hatch-authoring
 Source: 乌尔比安套组 authoring，2026-09-21
 Parent: -
@@ -91,3 +91,18 @@ uv run zpet-hatch qa --run-dir <run>
 
 - run 目录：`/Users/qzq/Desktop/z-pet-乌尔比安/hatch-run`（含 `qa/asset-review.json`、`qa/run-summary.json`、`qa/contact-sheet.png`）。属本机临时证据，不入 Git；上表中的数值与复现命令足以在任意 run 上重放。
 - 取证使用的未归一化 rembg 输出与合成图位于 `/tmp/zpet-repro`，为临时文件。
+
+## 收尾记录（2026-09-26）
+
+采用修复候选 3（两侧都做）：
+
+- **bgremove 归一化**：`core.render_output_bytes` 新增可选 `alpha_threshold`，在缩放之后把 `alpha <= 阈值` 归零；hatch `bgremove` 默认阈值 8（`core.DEFAULT_ALPHA_THRESHOLD`），并把实际 normalize 策略（`target_max` / `format` / `alpha_threshold`）写回 `jobs.json`。通用 `zpet-bgremove` CLI 不传阈值，字节行为不变。
+- **QA 阈值判定**：`_review_job_asset` 的 transparent bounds 改为 `alpha > 阈值` 的像素 bbox（替换 `alpha.getbbox()`），阈值与 bgremove 共用同一默认值和 `--alpha-threshold` CLI 参数，`asset-review.json` 记录本次阈值。QA 其余检查项不变。
+
+### 验收证据
+
+- 子模块 `uv run pytest`：54 通过，新增回归用例覆盖四条验收线——低 alpha 尾部（含边框 alpha=1）不再误判（`test_qa_run_treats_low_alpha_tail_as_transparent`）、真实贴边高 alpha 前景仍被拦截（`test_qa_run_flags_solid_foreground_touching_edge`）、阈值可配置（`test_qa_run_alpha_threshold_is_configurable`）、导出 final 字节确实归一化且 `jobs.json` 可见 normalize 策略（`test_bgremove_run_normalizes_final_alpha_and_records_strategy`、`test_process_image_zeroes_low_alpha_tail`）。
+- 端到端重放：以 1152×1536 画布、固定边框 alpha=1 杂散点与画面内 alpha 1-8 尾部的合成 rembg 输出走默认 `prepare -> bgremove -> qa -> package` 链路，得到 `qa status=pass assets=18/18 required=17/17`、final 字节 alpha 1-8 计数为 0、package 正常产出 `.zpet`（18 assets）。临时脚本位于 `/tmp/zp0065-e2e`，不入库。
+- 子模块提交：`tools/z-pet-tool` master `4c8bd96`（已推送）。
+- 主仓库验证：`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过（见任务提交说明）。
+- 2026-09-21 乌尔比安套组使用的外部 `normalize_alpha.py` 绕过脚本随本任务作废；后续套组直接走默认链路。
