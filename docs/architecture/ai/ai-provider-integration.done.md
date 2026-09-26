@@ -84,7 +84,8 @@ Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作�
 - `ai_stream_text_chat` 继续通过 Tauri Channel 发出 `started`、`text-delta`、`completed` / `cancelled`。原生 registry 管理身份和取消；等待首包或后续数据时也响应取消。流必须收到 SDK 终态且有可见文本；空响应、截断、解析失败不会被当作成功。
 - `ai_complete_text_chat` 也使用 SDK，保留旧非流式路径的 reasoning-only 文本 fallback 和凭据轮换行为。新 transport 的单次请求总时限为 120 秒，流式路径使用原有外层总超时。
 - SDK 的 HTTP 状态（包括流式嵌套错误）映射到既有错误种类与状态码。普通错误摘要不格式化或保存 SDK 原始错误；debug 流式请求的独立详细日志提取可识别的 HTTP status / body 及 SDK 错误详情，并经过凭据脱敏、图片省略和限额处理。
-- 工具开启、`::` 模型，以及 OpenAI / Gemini 路线中以 reasoning-effort 关键词（`none`/`low`/`medium`/`high`/`xhigh`/`max`/`minimal`，Gemini 另含 `zero`）结尾的模型 ID 不进入新路线：上游会为 MiniMax 改用 Anthropic、去除模型 namespace，并把 `model-<effort>` 裁剪成短名加 reasoning 选项，这些都偏离 z-pet 的显式协议行为；Anthropic 路线不裁剪模型名，不受后一条限制。其他服务商的连接测试、模型发现继续由原实现负责。
+- 工具开启、`::` 模型，以及 OpenAI / Gemini / Responses 路线中以 reasoning-effort 关键词（`none`/`low`/`medium`/`high`/`xhigh`/`max`/`minimal`，Gemini 另含 `zero`）结尾的模型 ID 不进入新路线：上游会为 MiniMax 改用 Anthropic、去除模型 namespace，并把 `model-<effort>` 裁剪成短名加 reasoning 选项，这些都偏离 z-pet 的显式协议行为；Anthropic 路线不裁剪模型名，不受后一条限制。
+- 旧 native HTTP adapter（`providers/` 四文件与流式 `build_request` 分支）保留，继续承接：工具请求（仅非流式；流式从不发送工具 schema）、上述 SDK 改写形状、隐式默认 endpoint（wecodemaster 兜底，本机凭据失效未验证）。连接测试与模型发现是独立的最小请求实现，不经过聊天 transport。删除旧实现的裁决条件见 [ZP-2026-0019](../../tasks/doing/ZP-2026-0019-rust-genai-chat-transport.md) 的"旧实现保留边界"。
 
 自 2026-09-26 起，z-pet 自有的全部 native HTTP 响应读取由 `src-tauri/src/commands/ai/response_budget.rs` 统一限制（`MAX_RESPONSE_BODY_BYTES = 4 MiB`）：native provider 成功 / 错误响应、Responses SSE 累积、连接测试与模型发现先校验 `Content-Length` 再按 chunk 累计，超限返回 `response-byte-limit` causeCode 或退回状态码分类，不保留完整响应内容（见 [ZP-2026-0017](../../tasks/done/ZP-2026-0017-native-ai-response-budget.md)）。genai 层的解析内容预算仍为 4 MiB；但 `genai` SDK 内部原始 HTTP body、错误 body 的读取仍缺乏前置字节上限。SDK 使用 `reqwest 0.13`，现有 native adapter 仍使用 `0.12`，暂时共存；新增 TLS / 压缩依赖需纳入后续打包验证。
 
