@@ -56,7 +56,7 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 `pi_runtime.rs` 使用 Tauri resource directory；release、macOS debug `.app` 和移出 Cargo 开发输出目录的 Windows debug 应用均不允许源码回退。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、协议版本、SDK 版本、entrypoint、文件长度和 SHA-256；JSONL ready 再确认协议与 SDK 版本。Windows 的 Node 探测与 worker 使用隐藏子进程，不弹出终端窗口。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
 
-第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行需要维护者审阅，见 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
+第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行前的维护者审阅已于 2026-09-26 通过，见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 
 ## 请求与进程生命周期
 
@@ -93,7 +93,7 @@ worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provide
 - `ops/pi/build-runtime.mjs`：可复现资源、实际分发依赖和许可输出。
 - `ops/pi/prepare-node-runtime.mjs`、`node-runtime.lock.json`：构建期私有 Node 准备与版本锁。
 
-分发验收与仍待人工确认的事项记录在 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
+分发验收与维护者人工审阅结论（2026-09-26 通过）记录在 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 
 助理 v1 的文件、权限、UI 与隔离资料验收见 [ZP-2026-0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md)。
 

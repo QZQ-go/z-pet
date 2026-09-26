@@ -4,7 +4,7 @@ Priority: P1
 Title: Pi 执行层正式集成
 Owner: qzq
 Created: 2026-09-13
-Updated: 2026-09-21
+Updated: 2026-09-26
 Scope: ai, packaging, licensing, lifecycle
 Source: user-request（确认纳入 Pi，推进下一步并先提交当前阶段）
 Related: ZP-2026-0018, ZP-2026-0019, ZP-2026-0020, ZP-2026-0021, ZP-2026-0023
@@ -12,13 +12,12 @@ Evidence: ../../material/reports/openbitfun-macos-javascript-runtime-distributio
 
 # Pi 执行层正式集成
 
-## 当前交接摘要（2026-09-17）
+## 当前交接摘要（2026-09-26）
 
-- 技术实现、本机安装包与已选路线验收已完成；项目代码 / 素材许可证已于 9 月 14 日由维护者确认并落地，不再等待许可证选择。
-- 本任务保持 verifying，只剩公开发行前的许可、凭据和权限边界审阅；尚未公开发行。
-- 9 月 21 日发行许可交付已补齐：安装包资源包含 z-pet MIT、角色素材 CC BY-NC-SA 4.0 和分发声明，控制台高级页可查看版本并定位完整许可文件；Pi / Node 既有第三方清单继续随包分发。全应用依赖范围审计仍属于公开发行前审阅，不因本次项目 / 素材许可落包而自动关闭。
-- 下方“当前事实”描述本任务 9 月 14 日的集成验收范围；后续助理工作能力和权限扩展由 [ZP-2026-0030](../done/ZP-2026-0030-companion-assistant-v1.md) 承接，最新执行范围见 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)。
-- 9 月 17 日用户确认开箱即用要求，后续 [ZP-2026-0039](../done/ZP-2026-0039-bundled-node-runtime.md) 已将私有 Node 24 纳入安装包；下方用户自行准备 Node 的取舍保留为历史，不再是当前分发目标。正式发行审阅需包含新增的最小 JIT entitlement（Tauri 同时应用于宿主和 Node）、macOS 13.5 最低系统要求及完整 Node 许可。
+- 技术实现、本机安装包验收与许可落地均已完成（详见下方分步验收与 2026-09-14 回执）；最新执行范围见 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)。
+- 2026-09-26 qzq 完成公开发行前审阅：长期实际使用 Pi 后端未见问题，许可、凭据与权限边界确认通过，分步验收全部勾选，任务关闭。
+- 正式公开发行动作（签名、分发渠道、发布推送）不在本任务范围内；后续助理能力扩展由 [ZP-2026-0030](./ZP-2026-0030-companion-assistant-v1.md) 承接。
+- 历史阶段记录保留在下方正文：9 月 14 日集成验收范围、9 月 17 日开箱即用决定（内置 Node 24 已由 [ZP-2026-0039](./ZP-2026-0039-bundled-node-runtime.md) 落地）、9 月 21 日许可资源与控制台入口复核。
 
 ## 目标与边界
 
@@ -29,7 +28,7 @@ Pi 负责模型调用、流式响应和 Agent 工具循环；z-pet 继续拥有�
 ## 当前事实
 
 - `@earendil-works/pi-ai` / `@earendil-works/pi-agent-core` 锁定 0.85.1，作为构建输入生成独立 worker，不要求安装后的用户准备 npm、node_modules 或源码 checkout。每请求启动一个可信 Node 进程，仍仅匹配既有 OpenCode Go 窄路由。
-- macOS debug / release 均可显式选择 Pi；默认 native，Windows / Linux 不启用。受限文件工具仍仅在 macOS debug 显式开启，权限没有扩大，见 [ZP-2026-0021](../done/ZP-2026-0021-pi-file-tool-experiment.md)。
+- macOS debug / release 均可显式选择 Pi；默认 native，Windows / Linux 不启用。受限文件工具仍仅在 macOS debug 显式开启，权限没有扩大，见 [ZP-2026-0021](./ZP-2026-0021-pi-file-tool-experiment.md)。
 - 安装包 `Contents/Resources/pi/` 包含 worker、版本 / SHA-256 manifest、9 个实际分发依赖的来源清单、版权声明和完整许可文本。Pi 上游发布包缺失的全文取自锁定 v0.85.1；OpenAI 及其内嵌组件的许可一并记录。范围和核对依据见 [第三方许可清单](../../../ops/pi/third-party/README.md)。
 - Node 由用户自行准备，不随包再分发。第三方清单仅覆盖新增 Pi 执行资源；项目自身代码、其他既有依赖和角色素材不因此获得授权。仓库根 `LICENSE` 已于 2026-09-14 由维护者确认落地：代码与文档 MIT，角色素材 CC BY-NC-SA 4.0（`src/assets/LICENSE.md`），子模块与第三方许可文本不在根 MIT 范围。
 - 长期配置、错误诊断、能力分工与进程边界已回填 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)、Provider Integration、AI Gateway 与自有聊天框架。
@@ -51,7 +50,7 @@ Pi 负责模型调用、流式响应和 Agent 工具循环；z-pet 继续拥有�
 - [x] macOS arm64 `.app` 和选定 Go 文本路由已验收；Windows / Linux 明确禁用 Pi。
 - [x] 文本聊天和标题由同一 Pi 流承接；图片在请求前选 native / genai，结构化桌宠工具明确拒绝，emoji 反馈、连接测试、模型发现继续由 z-pet 拥有。关闭 Pi 保留 native 回退；不对 Pi 已覆盖的请求执行双栈重试。
 - [x] 仓库测试、构建、文档和子模块检查通过。
-- [ ] 公开发行前由维护者审阅许可、凭据和权限边界。本轮只生成本机测试 `.app`，未签名发布、推送或提交 PR。
+- [x] 公开发行前由维护者审阅许可、凭据和权限边界。2026-09-26 qzq 审阅通过：长期实际使用未见问题，边界确认（详见收尾记录）。早期回执中的“本轮只生成本机测试 `.app`，未签名发布、推送或提交 PR”保留为当时事实；发行动作不属于本任务验收范围。
 - [x] 项目 MIT、角色素材 CC BY-NC-SA 4.0 与分发声明进入应用资源目录，控制台提供可发现入口，并由配置测试锁定映射与必要署名。2026-09-21 浏览器三视口（1100×760 / 820×620 / 560×420，DPR 1，`?view=console&section=advanced`）复核关于区块：无横向溢出、按钮与文案无重叠、版本与署名齐全，浏览器环境点击「打开许可证目录」按预期给出降级 toast。
 
 ## 2026-09-14 验收回执
@@ -65,9 +64,16 @@ Pi 负责模型调用、流式响应和 Agent 工具循环；z-pet 继续拥有�
 - UI 仅新增五类环境错误在既有气泡中的修复提示，没有布局 / 样式变化；错误与历史恢复测试验证类别保真和原始路径 / 敏感字段丢弃。本轮没有重复进行整套桌面聊天手工点击，既有真实 UI 证据沿用 0020 / 0021，新增安装包验证使用真实二进制自检及真实 native / worker 网络链路。
 - 复核修正：本机 Pi 错误标为 `native-runner`，不归因到 provider 响应；显式动作工具保持拒绝，避免现有 legacy 流式 builder 忽略 tools。此限制已写入能力矩阵。
 
-## 剩余人工决定
+## 剩余人工决定（已全部关闭）
 
-项目自身许可证和代码 / 素材边界已于 2026-09-14 确认并落地（代码 MIT、角色素材 CC BY-NC-SA 4.0，见 [ADR 0002](../../KB/decisions/0002-project-and-asset-licenses.md)），本任务的许可决定项已关闭。剩余人工项仅为公开发行前由维护者审阅许可、凭据和权限边界（含现有素材和全应用依赖范围；Pi 清单不能被当作全应用许可审计），任务继续留在 verifying，发行启动时处理。
+项目自身许可证和代码 / 素材边界已于 2026-09-14 确认并落地（代码 MIT、角色素材 CC BY-NC-SA 4.0，见 [ADR 0002](../../KB/decisions/0002-project-and-asset-licenses.md)）。最后一项“公开发行前由维护者审阅许可、凭据和权限边界”已于 2026-09-26 由 qzq 审阅通过（见收尾记录），本任务无剩余人工决定。
+
+## 收尾记录（2026-09-26）
+
+- qzq 作为维护者完成公开发行前审阅：自 2026-09 集成验收以来长期日常使用 Pi 后端（macOS，含内置 Node 24 分发），未发现问题；许可、凭据与权限边界按当前交付形态确认通过。
+- 审阅口径：以本任务落地的第三方许可清单、ADR 0002 许可边界、2026-09-14 验收回执与长期真实使用为依据整体确认；Pi 清单不等同全应用许可审计，后续若启动正式签名发行，发行流程自行承担发布级检查（签名、公证、分发渠道），不再回挂本任务。
+- 技术事实与执行范围已回填 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)；后续能力扩展在 [ZP-2026-0030](./ZP-2026-0030-companion-assistant-v1.md) 及其后续任务推进。
+- 任务由 verifying 移入 done，`Updated` 同步为 2026-09-26。
 
 ## 风险与回滚
 

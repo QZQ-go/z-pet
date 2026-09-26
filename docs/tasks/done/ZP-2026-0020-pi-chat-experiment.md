@@ -73,7 +73,7 @@ Related: ZP-2026-0012, ZP-2026-0017, ZP-2026-0019, ZP-2026-0022
 
 这版先比较接入稳定性、首段等待、子进程启动成本和维护量，不把同模型回复的随机差异当成 Pi 的效果提升。若继续采用，应先明确 Node 随包分发、升级、安全检查与常驻/按请求进程策略，再决定旧 AI SDK / 原生 transport 哪些退场；不可长期默认维护三套同能力栈。
 
-2026-09-13 决策回执：qzq 确认“已经非常值得把 pi 进行纳入”，要求继续推进并先提交本阶段。采用方向已回填 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，许可与分发等后续验收进入 [ZP-2026-0022](../verifying/ZP-2026-0022-pi-integration-readiness.md)。本阶段不改变发布版默认后端、不选择项目许可证、不扩大工具范围；涉及写权限的合并仍需维护者人工确认。
+2026-09-13 决策回执：qzq 确认“已经非常值得把 pi 进行纳入”，要求继续推进并先提交本阶段。采用方向已回填 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，许可与分发等后续验收进入 [ZP-2026-0022](../done/ZP-2026-0022-pi-integration-readiness.md)。本阶段不改变发布版默认后端、不选择项目许可证、不扩大工具范围；涉及写权限的合并仍需维护者人工确认。
 
 ## 验证记录
 
@@ -108,4 +108,4 @@ Related: ZP-2026-0012, ZP-2026-0017, ZP-2026-0019, ZP-2026-0022
 
 ## 2026-09-14 审阅归档
 
-维护者 qzq 确认接受风险模型（应用级 allowlist 而非 OS 沙箱、Node 子进程为可信应用代码），授权通过人工审阅门槛；一致性核对由 Agent 执行。逐项结论：路由门控（`debug_assertions` + `ZPET_AI_BACKEND=pi` + 窄路由，图片 / 工具请求明确拒绝不静默回退）、子进程隔离（`env_clear` 仅保留 OS 路径与临时目录变量、stderr 丢弃、kill-on-drop、120 秒总超时）、JSONL 严格 shape（`deny_unknown_fields`、单帧 64 KiB、累计 4 MiB / 32768 帧、请求 512 KiB / 128 消息）、错误白名单与终态校验均与本文边界声明一致。文件工具实现的详细核对见 [ZP-2026-0021](./ZP-2026-0021-pi-file-tool-experiment.md) 审阅记录。跨平台、分发与旧实现收敛继续由 [ZP-2026-0022](../verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪。收尾：任务归档 done。
+维护者 qzq 确认接受风险模型（应用级 allowlist 而非 OS 沙箱、Node 子进程为可信应用代码），授权通过人工审阅门槛；一致性核对由 Agent 执行。逐项结论：路由门控（`debug_assertions` + `ZPET_AI_BACKEND=pi` + 窄路由，图片 / 工具请求明确拒绝不静默回退）、子进程隔离（`env_clear` 仅保留 OS 路径与临时目录变量、stderr 丢弃、kill-on-drop、120 秒总超时）、JSONL 严格 shape（`deny_unknown_fields`、单帧 64 KiB、累计 4 MiB / 32768 帧、请求 512 KiB / 128 消息）、错误白名单与终态校验均与本文边界声明一致。文件工具实现的详细核对见 [ZP-2026-0021](./ZP-2026-0021-pi-file-tool-experiment.md) 审阅记录。跨平台、分发与旧实现收敛继续由 [ZP-2026-0022](../done/ZP-2026-0022-pi-integration-readiness.md) 跟踪。收尾：任务归档 done。

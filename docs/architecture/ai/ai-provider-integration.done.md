@@ -72,7 +72,7 @@ Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 0.85.1，A
 
 macOS debug 模式可通过 `--pi-file-tools` 为 `pet-chat` 窗口的 Pi 请求启用唯一 `create_text_file`：Pi Agent 调度、Rust broker 执行，目录固定为宿主 Desktop 下的 `z-pet-pi-test`。只允许新建至多 16 KiB 的单层 ASCII `.txt`，每轮最多 3 次工具 / 4 次模型调用，不覆盖或读取已有文件，不执行终端。双向 JSONL v2 严格校验工具 ID 和固定结果；工具 lifecycle 进入低敏 native diagnostics，不进入 Pet Runtime 或动作建议表。实现、风险与实测见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。启动开关是开发者对该受限范围的授权，不是逐工具批准 UI 或 OS 沙箱。
 
-Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作为 Tauri 资源交付，不进入 WebView bundle。Windows / Linux 未启用；默认仍为 native，显式选择 Pi 后才替换匹配文本能力。许可边界、安装包与验收记录见 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)，早期真实聊天证据见 [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md)。
+Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作为 Tauri 资源交付，不进入 WebView bundle。Windows / Linux 未启用；默认仍为 native，显式选择 Pi 后才替换匹配文本能力。许可边界、安装包与验收记录见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)，早期真实聊天证据见 [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md)。
 
 ### rust-genai Native Transport
 

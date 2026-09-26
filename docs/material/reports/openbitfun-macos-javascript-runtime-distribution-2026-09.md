@@ -4,7 +4,7 @@
 - 调查对象：[GCWing/OpenBitFun](https://github.com&#47;GCWing&#47;OpenBitFun)（原 BitFun）
 - 重点版本：[v1.0.0-beta](https://github.com&#47;GCWing&#47;OpenBitFun&#47;releases&#47;tag&#47;v1.0.0-beta)，发布于 2026-09-10
 - 证据范围：官方仓库源码、发布工作流及 `OpenBitFun_1.0.0-beta_darwin-aarch64.app.tar.gz`
-- 关联任务：[ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)
+- 关联任务：[ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)
 
 ## 调查问题
 

@@ -3,7 +3,7 @@
 > 类型：外部方案调查
 > 状态：调查材料，不构成已批准的架构决策
 > 调查日期：2026-09-14
-> 关联背景：[ZP-2026-0022 Pi 执行层正式集成](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)
+> 关联背景：[ZP-2026-0022 Pi 执行层正式集成](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)
 
 ## 调查问题
 
