@@ -95,7 +95,7 @@ worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provide
 
 分发验收与仍待人工确认的事项记录在 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
 
-助理 v1 的文件、权限、UI 与隔离资料验收见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)。
+助理 v1 的文件、权限、UI 与隔离资料验收见 [ZP-2026-0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md)。
 
 通用操作基线、命令权限及七工具端到端验收见 [ZP-2026-0049](../../tasks/done/ZP-2026-0049-assistant-pi-operation-baseline.md)。
 

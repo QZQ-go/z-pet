@@ -17,7 +17,7 @@ Evidence: ../../material/reports/openbitfun-macos-javascript-runtime-distributio
 - 技术实现、本机安装包与已选路线验收已完成；项目代码 / 素材许可证已于 9 月 14 日由维护者确认并落地，不再等待许可证选择。
 - 本任务保持 verifying，只剩公开发行前的许可、凭据和权限边界审阅；尚未公开发行。
 - 9 月 21 日发行许可交付已补齐：安装包资源包含 z-pet MIT、角色素材 CC BY-NC-SA 4.0 和分发声明，控制台高级页可查看版本并定位完整许可文件；Pi / Node 既有第三方清单继续随包分发。全应用依赖范围审计仍属于公开发行前审阅，不因本次项目 / 素材许可落包而自动关闭。
-- 下方“当前事实”描述本任务 9 月 14 日的集成验收范围；后续助理工作能力和权限扩展由 [ZP-2026-0030](./ZP-2026-0030-companion-assistant-v1.md) 承接，最新执行范围见 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)。
+- 下方“当前事实”描述本任务 9 月 14 日的集成验收范围；后续助理工作能力和权限扩展由 [ZP-2026-0030](../done/ZP-2026-0030-companion-assistant-v1.md) 承接，最新执行范围见 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)。
 - 9 月 17 日用户确认开箱即用要求，后续 [ZP-2026-0039](../done/ZP-2026-0039-bundled-node-runtime.md) 已将私有 Node 24 纳入安装包；下方用户自行准备 Node 的取舍保留为历史，不再是当前分发目标。正式发行审阅需包含新增的最小 JIT entitlement（Tauri 同时应用于宿主和 Node）、macOS 13.5 最低系统要求及完整 Node 许可。
 
 ## 目标与边界

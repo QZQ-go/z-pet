@@ -13,7 +13,6 @@
 | [ZP-2026-0072](./verifying/ZP-2026-0072-avatar-crop-editor-ux.md) | 头像裁切编辑器全图与裁切框交互优化 | 2026-09-24 |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-21 |
 | [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
-| [ZP-2026-0030](./verifying/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-15 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | Data integrity and resource loading review fixes | 2026-09-08 |
 
 ## doing
@@ -63,6 +62,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0030](./done/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-26 |
 | [ZP-2026-0049](./done/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-25 |
 | [ZP-2026-0075](./done/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-09-25 |
 | [ZP-2026-0079](./done/ZP-2026-0079-suite-persona-projection-leak-repair.md) | 套组人设跨套组污染修复与本机数据修复 | 2026-09-25 |

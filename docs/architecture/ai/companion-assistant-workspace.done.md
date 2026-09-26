@@ -83,7 +83,7 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 - `src/assistant/assistant-space-app.ts`、`src/bootstrap/assistant-space-view.ts`、`src/shell/pet-assistant-space-window.ts`：独立文件浏览、身份同步和窗口生命周期。
 - `src/state/pet-suite-local-id.ts`：本机新身份；suite 导入导出仍采用既有字段白名单。
 
-真实临时目录测试覆盖权限、拒绝、竞态、取消、备份、重启及预算。`streaming/pi/assistant_integration.rs` 使用实际打包 SDK、loopback 模型协议服务器与原生 broker 验证旧五工具闭环、七种通用工具、中文文件真实重命名、命令错误返回、任务终端授权复用、拒绝和取消；不访问真实用户笔记或远端模型。v1 验收见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)，通用操作基线见 [ZP-2026-0049](../../tasks/done/ZP-2026-0049-assistant-pi-operation-baseline.md)。
+真实临时目录测试覆盖权限、拒绝、竞态、取消、备份、重启及预算。`streaming/pi/assistant_integration.rs` 使用实际打包 SDK、loopback 模型协议服务器与原生 broker 验证旧五工具闭环、七种通用工具、中文文件真实重命名、命令错误返回、任务终端授权复用、拒绝和取消；不访问真实用户笔记或远端模型。v1 验收见 [ZP-2026-0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md)，通用操作基线见 [ZP-2026-0049](../../tasks/done/ZP-2026-0049-assistant-pi-operation-baseline.md)。
 
 Windows 验收见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assistant.md)：上述三个 loopback 集成测试通过；真实 WebView 默认 auto 路由经 OpenCode Go `deepseek-flash` 完成 read / write / edit / bash / grep / find / ls / web_search 共九次操作，验证中文空格文件创建、读取、编辑备份、搜索、PowerShell 重命名与真实 Exa 来源。默认需审批策略保持不变。
 

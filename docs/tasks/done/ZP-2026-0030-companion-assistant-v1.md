@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠助理 v1：文件与笔记
 Owner: qzq
 Created: 2026-09-15
-Updated: 2026-09-15
+Updated: 2026-09-26
 Scope: assistant, chat, native-file-tools
 Related: docs/product/桌宠助理产品说明.md
 
@@ -86,3 +86,12 @@ Anti-pattern to avoid: 项目选择前置、日志工作台、模型文字冒充
 `tauri build --bundles app --no-sign --ci` 完成 macOS release 应用，包内 `--check-pi-runtime` 在 Node 24 下返回 `ok: true`、SDK 0.85.1。产物位于 `src-tauri/target/release/bundle/macos/z-pet.app`，仅本机未签名构建，不是正式发布。测试使用临时准备的 Node 24，不改写用户运行环境配置。
 
 审阅分支 `codex/assistant-v1` 基于任务开始时的 `codex/interaction-blueprint-polish-v3`，避免将已有的 27 个开发提交混入本次审阅 diff。公开合并仍由维护者确认。尚未验证 Windows 助理运行、真实模型对任意任务的完成质量、应用签名和发布流程。
+
+## 收尾记录
+
+2026-09-26 归档：
+
+- 用户确认助理文件与笔记能力自交付后长期日常真实使用，无问题；真实使用覆盖了当时隔离资料验收未触达的范围。
+- 维护者人工审阅通过，本任务保留的公开合并权限审阅门槛视为解除。
+- Windows 助理侧验收由 [ZP-2026-0061](./ZP-2026-0061-windows-pi-assistant.md) 承接完成；操作能力扩展见 [ZP-2026-0049](./ZP-2026-0049-assistant-pi-operation-baseline.md)。
+- 应用签名与正式发布流程不属于本任务范围，随后续发布任务处理。

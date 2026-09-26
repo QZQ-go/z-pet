@@ -6,7 +6,7 @@ Owner: qzq
 Created: 2026-09-18
 Updated: 2026-09-25
 Scope: assistant, native-tools, pi, chat
-Related: docs/tasks/verifying/ZP-2026-0030-companion-assistant-v1.md
+Related: docs/tasks/done/ZP-2026-0030-companion-assistant-v1.md
 
 # 桌宠助理 Pi 操作能力基线
 

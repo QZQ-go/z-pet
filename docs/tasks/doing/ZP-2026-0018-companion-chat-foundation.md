@@ -15,7 +15,7 @@ Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
 
 - 已完成：native 增量与取消、会话 suite 身份、基础上下文预算和 persona 快照已有实现；当前调用链与边界以[聊天框架架构](../../architecture/ai/companion-chat-framework.doing.md)为准。
 - 对标：Agent 产品与架构优先参考 OpenBitFun、OpenClaw、OpenCode，具体分工见 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)；Cherry Studio / Open WebUI 只保留为局部聊天密度和设置 IA 参考。
-- 分工：Pi 集成由 [ZP-2026-0022](../verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪；文件 / 笔记助理 v1 已实现，由 [ZP-2026-0030](../verifying/ZP-2026-0030-companion-assistant-v1.md) 等待权限改动审阅。不能再把 F4 整体理解成“尚未开始”。
+- 分工：Pi 集成由 [ZP-2026-0022](../verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪；文件 / 笔记助理 v1 已实现并通过维护者人工审阅，见 [ZP-2026-0030](../done/ZP-2026-0030-companion-assistant-v1.md)。不能再把 F4 整体理解成“尚未开始”。
 - 剩余：上下文摘要与更细预算策略、尚未记录完成的真实 provider / 关闭窗口回归；自动长期记忆及持续任务仍需独立切片。已有专项验收优先查关联任务，避免重复要求用户确认。
 - 以下保留 9 月 12 日基线和后续阶段记录；其中“本次”“尚未实现”有时间边界，不能替代本摘要与当前架构。
 
