@@ -105,14 +105,25 @@ mod tests {
     fn window_close_cancels_only_its_requests_and_host_exit_cancels_every_window() {
         let registry = Registry::default();
         let chat = registry.register("pet-chat", "chat-1").unwrap();
+        let quick = registry.register("pet-quick-input", "quick-1").unwrap();
         let other = registry.register("console", "chat-1").unwrap();
         registry.cancel_window("pet-chat");
         assert!(*chat.receiver.borrow());
+        assert!(
+            !*quick.receiver.borrow(),
+            "destroying another window must not cancel quick input"
+        );
         assert!(!*other.receiver.borrow());
         assert!(!registry.cancel("pet-chat", "chat-1"));
+        registry.cancel_window("pet-quick-input");
+        assert!(
+            *quick.receiver.borrow(),
+            "destroying quick input cancels its stream"
+        );
         registry.cancel_all();
         assert!(*other.receiver.borrow());
         drop(chat);
+        drop(quick);
         drop(other);
         assert!(registry.0.lock().unwrap().is_empty());
     }

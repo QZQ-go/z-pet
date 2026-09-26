@@ -889,3 +889,9 @@ fn commit_authorization_covers_editing_windows_and_rejects_read_only_windows() {
         );
     }
 }
+
+#[test]
+fn quick_input_can_load_preferences_but_cannot_commit_them() {
+    assert!(super::authorize_load("pet-quick-input").is_ok());
+    assert!(super::authorize_commit("pet-quick-input").is_err());
+}

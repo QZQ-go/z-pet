@@ -88,7 +88,9 @@ pub(crate) async fn stream_chat(
             base_url.clone(),
         );
     let normalized_format = resolve_native_ai_api_format(&normalized_provider, normalized_format);
-    let assistant_candidate = owner == "pet-chat"
+    // The quick input is a first-class assistant entry point. It uses the
+    // same suite-scoped task store and permission policy as the full chat.
+    let assistant_candidate = matches!(owner.as_str(), "pet-chat" | "pet-quick-input")
         && suite_id.is_some()
         && super::pi_runtime::assistant_allowed()
         && super::pi_transport::supports_route(

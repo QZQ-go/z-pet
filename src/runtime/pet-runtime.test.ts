@@ -233,6 +233,7 @@ function createRuntimeHarness() {
     isResizeEditing: vi.fn(() => false),
     consumeSuppressedClick: vi.fn(() => false),
     syncPointerProtection: vi.fn(),
+    isInteractiveOverlayAt: vi.fn((_point: { x: number; y: number }) => false),
   };
 
   return {
@@ -2460,6 +2461,34 @@ describe("pet-runtime", () => {
       cursorInsidePet: false,
     });
     expect(harness.windowController.setInteractiveCalls).toEqual([true]);
+  });
+
+  it("keeps a visible desktop reply overlay clickable while the pet pixels stay click-through", async () => {
+    const harness = createRuntimeHarness();
+    harness.windowController.cursorPosition = { x: 220, y: 120 };
+    harness.controlSurface.isInteractiveOverlayAt.mockImplementation(({ x, y }) =>
+      x >= 200 && x <= 340 && y >= 90 && y <= 160,
+    );
+
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+    });
+
+    await runtime.syncInteractivityFromCursor();
+    expect(harness.windowController.setInteractiveCalls).toEqual([true]);
+
+    harness.windowController.cursorPosition = { x: 500, y: 500 };
+    await runtime.syncInteractivityFromCursor();
+    expect(harness.windowController.setInteractiveCalls).toEqual([true, false]);
   });
 
   it("uses the updated mode for hit testing after a flip", async () => {

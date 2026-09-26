@@ -165,7 +165,7 @@ pub(super) async fn execute(
                 _ = cancel.changed() => { cancelled = true; break None; }
                 _ = &mut deadline => { timed_out = true; break None; }
                 _ = policy_tick.tick() => {
-                    let permitted = state.lock().ok().is_some_and(|s| s.live(task_id) && s.active.get(task_id).is_some_and(|a| !a.shell_denied && !a.search_denied && a.denials.is_empty() && (s.permission == "full" || a.shell_granted)));
+                    let permitted = state.lock().ok().is_some_and(|s| s.live(task_id) && s.active.get(task_id).is_some_and(|a| !a.shell_denied && !a.search_denied && a.denials.is_empty() && (s.permission == "full" || super::is_quick_input_owner(&a.owner) || a.shell_granted)));
                     if !permitted { policy_changed = true; break None; }
                 }
                 result = &mut startup, if starting => {

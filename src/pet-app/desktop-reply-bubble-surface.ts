@@ -20,6 +20,7 @@ import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-produc
  */
 export interface AttachDesktopReplyBubbleSurfaceOptions {
 	openChat?: (target: { sessionId: string; messageId: string | undefined }) => void;
+	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 	listen?: (handler: (payload: unknown) => void) => Promise<() => void>;
 	createController?: () => PetDesktopReplyBubbleController;
 	ownerDocument?: Document;
@@ -29,6 +30,7 @@ const BUBBLE_HOST_CLASS = "pet-reply-bubble-host";
 
 export function attachDesktopReplyBubbleSurface({
 	openChat,
+	onInteractiveOverlayChange,
 	listen = (handler) => listenToPetQuickTurnSettled((payload) => handler(payload)),
 	createController,
 	ownerDocument = document,
@@ -39,6 +41,8 @@ export function attachDesktopReplyBubbleSurface({
 	const host = ownerDocument.createElement("div");
 	host.className = BUBBLE_HOST_CLASS;
 	host.setAttribute("data-pet-reply-bubble-host", "");
+	host.setAttribute("role", "status");
+	host.setAttribute("aria-live", "polite");
 	host.hidden = true;
 
 	const controller = createController
@@ -57,6 +61,7 @@ export function attachDesktopReplyBubbleSurface({
 			controller.dismiss();
 			return;
 		}
+		if (!(event.target instanceof Element) || !event.target.closest("[data-pet-reply-bubble-open]")) return;
 		openChat?.({ sessionId: bubble.sessionId, messageId: bubble.assistantMessageId ?? bubble.userMessageId });
 		controller.dismiss();
 	});
@@ -85,11 +90,13 @@ export function attachDesktopReplyBubbleSurface({
 	});
 
 	ownerDocument.body.appendChild(host);
+	onInteractiveOverlayChange?.(host);
 
 	return () => {
 		detached = true;
 		unlisten?.();
 		controller.dispose();
+		onInteractiveOverlayChange?.(null);
 		host.remove();
 	};
 }
@@ -110,11 +117,17 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	const text = host.ownerDocument.createElement("span");
 	text.className = "pet-reply-bubble__text";
 	text.textContent = bubble.summary || "打开聊天查看完整内容。";
+	const open = host.ownerDocument.createElement("button");
+	open.type = "button";
+	open.className = "pet-reply-bubble__open";
+	open.dataset.petReplyBubbleOpen = "true";
+	open.setAttribute("aria-label", "打开聊天查看这条回复");
+	open.append(status, text);
 	const close = host.ownerDocument.createElement("button");
 	close.type = "button";
 	close.className = "pet-reply-bubble__close";
 	close.setAttribute("aria-label", "关闭气泡");
 	close.dataset.petReplyBubbleClose = "true";
 	close.textContent = "×";
-	host.replaceChildren(status, text, close);
+	host.replaceChildren(open, close);
 }

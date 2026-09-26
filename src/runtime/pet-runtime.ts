@@ -80,6 +80,7 @@ interface PetRuntimeControlSurface {
     y: number;
     cursorInsidePet: boolean;
   }): void;
+  isInteractiveOverlayAt?(point: { x: number; y: number }): boolean;
 }
 
 interface CreatePetRuntimeOptions {
@@ -821,12 +822,13 @@ export function createPetRuntime({
         cardRect: card.getBoundingClientRect(),
         point: viewportPoint,
       });
+      const cursorInsideOverlay = controlSurface.isInteractiveOverlayAt?.(viewportPoint) ?? false;
 
       if (controlSurface.isContextMenuOpen()) {
         controlSurface.syncPointerProtection({
           x: viewportPoint.x,
           y: viewportPoint.y,
-          cursorInsidePet,
+          cursorInsidePet: cursorInsidePet || cursorInsideOverlay,
         });
         await setInteractiveState(true);
         return;
@@ -837,13 +839,13 @@ export function createPetRuntime({
           controlSurface.isResizeInteractiveAt?.({
             x: viewportPoint.x,
             y: viewportPoint.y,
-            cursorInsidePet,
-          }) ?? cursorInsidePet,
+            cursorInsidePet: cursorInsidePet || cursorInsideOverlay,
+          }) ?? (cursorInsidePet || cursorInsideOverlay),
         );
         return;
       }
 
-      await setInteractiveState(cursorInsidePet);
+      await setInteractiveState(cursorInsidePet || cursorInsideOverlay);
     } finally {
       cursorPollInFlight = false;
     }

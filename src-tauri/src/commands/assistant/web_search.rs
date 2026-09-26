@@ -312,7 +312,10 @@ fn check_permission(state: &Suite, id: &str) -> Result<(), &'static str> {
     if active.search_denied {
         return Err("permission-denied");
     }
-    if state.permission != "full" && !active.search_granted {
+    if state.permission != "full"
+        && !super::is_quick_input_owner(&active.owner)
+        && !active.search_granted
+    {
         return Err("permission-changed");
     }
     Ok(())
@@ -384,12 +387,13 @@ impl TaskGuard {
         }
         let (args, operation_id, revision, waiting) = {
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
-            let full = state.permission == "full";
+            let configured_full = state.permission == "full";
             let active = state
                 .active
                 .get_mut(&self.id)
                 .filter(|active| !active.cancelled)
                 .ok_or_else(|| fail("cancelled"))?;
+            let full = configured_full || super::is_quick_input_owner(&active.owner);
             active.attempts += 1;
             active.search_attempts += 1;
             if active.attempts > MAX_OPERATIONS {
@@ -431,12 +435,13 @@ impl TaskGuard {
         if let Some(receiver) = waiting {
             let allowed = tokio::select! { biased; _ = cancel.changed() => { self.finish("cancelled"); return Err(fail("cancelled")); }, answer = receiver => answer.unwrap_or(false) };
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
-            let full = state.permission == "full";
+            let configured_full = state.permission == "full";
             let active = state
                 .active
                 .get_mut(&self.id)
                 .filter(|active| !active.cancelled)
                 .ok_or_else(|| fail("cancelled"))?;
+            let full = configured_full || super::is_quick_input_owner(&active.owner);
             active.pending = None;
             active.search_denied |= !allowed;
             let changed = active.search_permission_revision != revision && !full;

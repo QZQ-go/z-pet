@@ -190,10 +190,13 @@ export function createCompanionTurnCoordinator({
 		}
 	}
 
-	function findActiveTurnEntryByConversation(conversationId: string | undefined): ActiveTurnEntry | undefined {
+	function findActiveTurnEntryByConversation(
+		conversationId: string | undefined,
+		includeTerminal = false,
+	): ActiveTurnEntry | undefined {
 		if (!conversationId) return undefined;
 		for (const entry of activeTurns.values()) {
-			if (entry.terminal === undefined && entry.turn.sessionId === conversationId) {
+			if ((includeTerminal || entry.terminal === undefined) && entry.turn.sessionId === conversationId) {
 				return entry;
 			}
 		}
@@ -226,7 +229,10 @@ export function createCompanionTurnCoordinator({
 	}
 
 	function routePresenceFeedback(event: AiChatEvent): void {
-		const turn = findActiveTurnEntryByConversation(event.conversationId)?.turn;
+		const isTerminal = event.type === 'chat-completed'
+			|| event.type === 'chat-failed'
+			|| event.type === 'chat-cancelled';
+		const turn = findActiveTurnEntryByConversation(event.conversationId, isTerminal)?.turn;
 		const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
 		presenceFeedbackState = result.state;
 
@@ -341,7 +347,7 @@ export function createCompanionTurnCoordinator({
 		render: () => {},
 	});
 
-	function settleTurn(turn: CompanionTurnDescriptor): void {
+	async function settleTurn(turn: CompanionTurnDescriptor): Promise<void> {
 		const entry = activeTurns.get(suiteKey(turn.suiteId));
 		if (!entry || entry.turn.turnId !== turn.turnId) return;
 		const outcome = entry.terminal ?? 'failed';
@@ -352,6 +358,9 @@ export function createCompanionTurnCoordinator({
 		const assistantMessage = session && userIndex >= 0
 			? [...session.messages.slice(userIndex + 1)].reverse().find((message) => message.role === 'pet')
 			: undefined;
+		// The settled projection can open the main window immediately. Make sure
+		// the user and assistant messages are durable before emitting it.
+		await persistence.flush().catch(() => undefined);
 
 		onTurnSettled?.({
 			turn,

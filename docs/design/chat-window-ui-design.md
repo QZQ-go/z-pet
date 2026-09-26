@@ -309,3 +309,11 @@ Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控
 读取配置或凭据失败时提供“重试”；配置完整且必需凭据存在时恢复普通 composer。就绪后撤下缺项提示，不增加“AI 已配置”常驻摘要，也不把 responder 已初始化等同于服务已连接。状态行复用 shared button、13px 文本与 8px gap，窄窗口允许换行，不添加独立设置卡片或 provider 表单。
 
 低于正式最小尺寸的 `720px` 宽 / `560px` 高窗口中，未就绪状态缩减 rail-stage 主区重复 titlebar 留白并保留单行 composer toolbar，保证配置入口和发送按钮留在视口内；折叠侧栏时仍保留真正的 titlebar 安全区。
+
+## 快捷输入与桌面回复气泡（ZP-2026-0076）
+
+快捷输入是紧凑的 companion composer，不扩展成设置面板或工作台：顶部显示当前桌宠名和关闭按钮，中间保留可增长的 14px 输入区，底部提供键盘提示与青绿色发送按钮。输入窗口尺寸固定为 480×180 时，提示可在窄宽度隐藏，发送和关闭控件必须保持可见；`focus-visible`、忙碌态和配置缺失入口沿用 shared token。
+
+2026-09-26 视觉收尾：`pet-quick-input` 窗口改为透明无原生阴影，前端 `.quick-input-surface` 以 12px 透明边距渲染为 16px 圆角悬浮卡片，柔和双层投影与 hairline 边界由卡片承接。头部是青绿 presence 圆点 + “快速陪伴” eyebrow + 当前桌宠名；关闭按钮为无边框幽灵按钮，hover 才出现弱底。输入区是无边框内嵌浅底字段，聚焦时转为白底、青绿细边与共享 focus ring，`caret-color` 取强调色。发送按钮为青绿胶囊，hover 加深并加重轻投影；忙碌 / 配置缺失入口为胶囊形次级按钮。hover / focus 过渡使用 `--pet-ui-motion-fast`，`prefers-reduced-motion: reduce` 时关闭。
+
+桌面回复气泡使用灰白 surface、青绿色状态色和低噪音边界，正文最多三行并允许长词换行。主消息按钮与关闭按钮分别可通过键盘聚焦；气泡只在终态出现，关闭不打开聊天，点击消息按钮打开完整聊天并定位原消息。透明主窗口的 click-through 命中测试把气泡矩形并入可交互区域，其他空白仍穿透。

@@ -8,7 +8,18 @@ import type { ConversationStore } from "../chat/conversation-store";
 import type { PetChatResponderInput } from "../chat/pet-chat-reply-controller";
 import type { CompanionTurnDescriptor, CompanionTurnSettledEvent } from "../chat/companion-turn-coordinator";
 import { buildPetQuickInputUrl, PET_QUICK_INPUT_VIEW, PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import type { PetPreferences } from "../state/pet-preferences-types";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { mountQuickInputView, type QuickInputViewController } from "./quick-input-view";
+
+const { createDefaultPetChatAiResponderMock } = vi.hoisted(() => ({
+	createDefaultPetChatAiResponderMock: vi.fn(),
+}));
+
+vi.mock("../chat/pet-chat-ai-responder", () => ({
+	createDefaultPetChatAiResponder: createDefaultPetChatAiResponderMock,
+}));
 
 async function* completingResponder(input: PetChatResponderInput): AsyncIterable<AiChatEvent> {
 	const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
@@ -25,6 +36,41 @@ interface ViewHarness {
 	submitted: CompanionTurnDescriptor[];
 	settled: CompanionTurnSettledEvent[];
 	openChat: ReturnType<typeof vi.fn>;
+}
+
+function createPreferencesServiceHarness(initial = createDefaultPetPreferences()): {
+	service: PetPreferencesRepositoryService;
+	publish: (next: ReturnType<typeof createDefaultPetPreferences>) => void;
+	listenerCount: () => number;
+	reload: ReturnType<typeof vi.fn>;
+	unmount: ReturnType<typeof vi.fn>;
+} {
+	let snapshot = initial;
+	const listeners = new Set<(next: typeof snapshot) => void>();
+	const reload = vi.fn(async () => undefined);
+	const unmount = vi.fn();
+	const service = {
+		getSnapshot: () => snapshot,
+		getRevision: () => 0,
+		subscribe: (listener: (next: typeof snapshot) => void) => {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		},
+		mount: vi.fn(async () => ({ status: "ready" as const })),
+		unmount,
+		reload,
+		submit: vi.fn(),
+	} as unknown as PetPreferencesRepositoryService;
+	return {
+		service,
+		publish(next) {
+			snapshot = next;
+			for (const listener of listeners) listener(next);
+		},
+		listenerCount: () => listeners.size,
+		reload,
+		unmount,
+	};
 }
 
 function createTestAiSettingsStore() {
@@ -84,6 +130,8 @@ describe("quick input window contract", () => {
 describe("mountQuickInputView", () => {
 	beforeEach(() => {
 		document.body.replaceChildren();
+		createDefaultPetChatAiResponderMock.mockReset();
+		createDefaultPetChatAiResponderMock.mockResolvedValue(completingResponder);
 	});
 
 	it("focuses the composer on mount", async () => {
@@ -109,6 +157,19 @@ describe("mountQuickInputView", () => {
 			["user", "帮我看一下桌面上的新文件"],
 			["assistant", "好的，交给我。"],
 		]);
+	});
+
+	it("supports visible send and collapse buttons alongside keyboard shortcuts", async () => {
+		const harness = await mountView();
+		const input = harness.controller.getInput()!;
+		input.value = "通过按钮发送";
+		harness.root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")?.click();
+		await vi.waitFor(() => expect(harness.submitted).toHaveLength(1));
+		expect(harness.hidden).toHaveLength(1);
+
+		const second = await mountView();
+		second.root.querySelector<HTMLButtonElement>("[data-quick-input-close]")?.click();
+		expect(second.hidden).toHaveLength(1);
 	});
 
 	it("does not submit an empty draft or a Shift+Enter newline", async () => {
@@ -190,5 +251,95 @@ describe("mountQuickInputView", () => {
 		input.value = "没发出去的草稿";
 		pressKey(input, "Escape");
 		expect(input.value).toBe("没发出去的草稿");
+	});
+
+	it("renders the current companion name and updates it from the canonical preference subscription", async () => {
+		const preferences = createDefaultPetPreferences();
+		preferences.suiteLibrary.suites[0]!.aiPersona = {
+			...preferences.suiteLibrary.suites[0]!.aiPersona!,
+			identity: { ...preferences.suiteLibrary.suites[0]!.aiPersona!.identity, name: "初始桌宠" },
+		};
+		const harness = createPreferencesServiceHarness(preferences);
+		const root = document.createElement("div");
+		document.body.appendChild(root);
+		const view = await mountQuickInputView(root, {
+			conversationStore: createMemoryConversationStore(),
+			createResponder: async () => completingResponder,
+			aiSettingsStore: createTestAiSettingsStore(),
+			preferencesService: harness.service,
+			installedAssetRegistry: {},
+			hideWindow: vi.fn(),
+		});
+
+		expect(root.querySelector(".quick-input-surface__label")?.textContent).toBe("初始桌宠");
+		const next = createDefaultPetPreferences();
+		next.suiteLibrary.suites[0]!.aiPersona = {
+			...next.suiteLibrary.suites[0]!.aiPersona!,
+			identity: { ...next.suiteLibrary.suites[0]!.aiPersona!.identity, name: "切换后的桌宠" },
+		};
+		harness.publish(next);
+		expect(root.querySelector(".quick-input-surface__label")?.textContent).toBe("切换后的桌宠");
+		expect(harness.listenerCount()).toBe(1);
+		view.dispose();
+		expect(harness.listenerCount()).toBe(0);
+		expect(harness.unmount).not.toHaveBeenCalled();
+	});
+
+	it("reloads canonical preferences when the hidden window becomes visible", async () => {
+		const harness = createPreferencesServiceHarness();
+		const root = document.createElement("div");
+		document.body.appendChild(root);
+		const controller = await mountQuickInputView(root, {
+			conversationStore: createMemoryConversationStore(),
+			createResponder: async () => completingResponder,
+			aiSettingsStore: createTestAiSettingsStore(),
+			preferencesService: harness.service,
+			hideWindow: vi.fn(),
+		});
+		Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+		document.dispatchEvent(new Event("visibilitychange"));
+		expect(harness.reload).toHaveBeenCalledTimes(1);
+		controller.dispose();
+	});
+
+	it("captures suite identity and registry before a request can observe a later suite switch", async () => {
+		const first = createDefaultPetPreferences();
+		first.suiteLibrary.suites[0]!.name = "第一套组";
+		first.suiteLibrary.suites[0]!.aiPersona = {
+			...first.suiteLibrary.suites[0]!.aiPersona!,
+			identity: { ...first.suiteLibrary.suites[0]!.aiPersona!.identity, name: "第一套组" },
+		};
+		const second = createDefaultPetPreferences();
+		second.suiteLibrary.suites[0]!.name = "第二套组";
+		second.suiteLibrary.suites[0]!.aiPersona = {
+			...second.suiteLibrary.suites[0]!.aiPersona!,
+			identity: { ...second.suiteLibrary.suites[0]!.aiPersona!.identity, name: "第二套组" },
+		};
+		const preferences = createPreferencesServiceHarness(first);
+		let releaseResponder!: () => void;
+		let capturedResponderInput: { suiteId?: string; petPreferencesSnapshot?: PetPreferences } | undefined;
+		const responderReady = new Promise<void>((resolve) => { releaseResponder = resolve; });
+		createDefaultPetChatAiResponderMock.mockImplementation(async (input: unknown) => {
+			capturedResponderInput = input as typeof capturedResponderInput;
+			await responderReady;
+			return completingResponder;
+		});
+		const root = document.createElement("div");
+		document.body.appendChild(root);
+		const store = createMemoryConversationStore();
+		const controller = await mountQuickInputView(root, {
+			conversationStore: store,
+			aiSettingsStore: createTestAiSettingsStore(),
+			preferencesService: preferences.service,
+			installedAssetRegistry: {},
+			hideWindow: vi.fn(),
+		});
+		controller.getInput()!.value = "保留第一套组人设";
+		void controller.submitCurrentDraft();
+		await vi.waitFor(() => expect(createDefaultPetChatAiResponderMock).toHaveBeenCalledTimes(1));
+		preferences.publish(second);
+		releaseResponder();
+		await vi.waitFor(() => expect(capturedResponderInput?.petPreferencesSnapshot?.suiteLibrary.suites[0]?.name).toBe("第一套组"));
+		controller.dispose();
 	});
 });

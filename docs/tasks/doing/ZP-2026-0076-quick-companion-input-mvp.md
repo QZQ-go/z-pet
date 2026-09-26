@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠快捷输入与桌面陪伴回复 MVP
 Owner: qzq
 Created: 2026-09-24
-Updated: 2026-09-25
+Updated: 2026-09-26
 Scope: chat, companion, host-shell, assistant, desktop-pet
 Source: user-request（快捷键唤起轻量输入、桌面陪伴工作与回复气泡）
 Parent: -
@@ -18,21 +18,25 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠助理�
 
 ## 当前交接摘要
 
-2026-09-25：Wave 1-3 基础设施已完成并分三次提交（协调器 / Host Shell 快捷输入 / 气泡与定位），`npm test`（2886 通过）、`npm run build`、`cargo test`（330 通过）、`npm run docs:check`、`npm run check:submodules` 全绿。已实现：
+2026-09-26：快捷输入浮层视觉收尾为透明悬浮卡片。`pet-quick-input` 窗口开启 `transparent: true` 并关闭原生阴影（`ToolWindowConfig` 新增 `shadow` 字段，chat / console 保持 `shadow: true`）；前端 `.quick-input-surface` 以 12px 透明边距渲染 16px 圆角卡片，承接柔和投影与 hairline 边界。头部为青绿 presence 圆点 + eyebrow + 桌宠名，关闭改为无边框幽灵按钮；输入区为内嵌浅底字段，聚焦转白底 + 青绿细边 + 共享 focus ring， caret 取强调色；发送为青绿胶囊按钮，状态入口为胶囊次级按钮。DOM 契约（`data-quick-input-*`、`.quick-input-surface__label`）未变。浏览器 fallback 验证：`?view=quick-input` 在 480×180 / 1100×760 / 820×620 / 560×420（DPR 1，headless Chrome 截图 + ego-browser CDP 度量）无横向 / 纵向溢出，发送与关闭均在视口内，textarea 初始聚焦；焦点仿真下 `:focus` 计算样式为白底、45% 强调色细边、3px 共享 ring；blocked 态显示危险色状态与“打开 AI 设置”胶囊入口且保留草稿。透明窗口在真实 Tauri 运行态（尤其 Windows WebView2）的呈现仍需原生实测。
 
-- Wave 1 `src/chat/companion-turn-coordinator.ts`：headless 轮次协调器，复用 reply controller / persistence controller / presence router / observability 同一请求链路；套组感知会话解析（空会话仅在 store 无套组意见或匹配时收养，无套组改写 API，不匹配一律新建）；单活动任务冲突（协调器活动轮 / 提交在途 / 原生工作任务探测）；无终态流防御性兜底 settle；`entryPoint` 仅进 `turn-submitted` 低敏 trace（`AiChatTraceStep`/`AiChatTraceSourceWindow` 扩展 `turn-submitted` / `quick-input`），未进入消息 schema 与数据库。
+2026-09-26：完成基础设施审阅与 UI 收尾。快捷输入在提交边界刷新当前套组快照，原生 `pet-quick-input` 任务使用任务级 full 权限但不改持久套组权限；气泡矩形已注册到主窗口透明层命中测试，隐藏空白继续穿透；quick input 与回复气泡完成正式视觉、按钮、焦点和键盘交互。视觉收尾后 `pet-quick-input` 原生窗口改为透明并关闭原生阴影（`ToolWindowConfig` 新增 `shadow` 字段，`transparent: true` / `shadow: false`），圆角卡片与柔和投影由前端 `.quick-input-surface` 承接（原生阴影会描出整个透明矩形）；用户已在真实 Tauri 窗口日常使用并确认可用。Wave 1-3 基础设施原有事实如下：
+
+- Wave 1 `src/chat/companion-turn-coordinator.ts`：headless 轮次协调器，复用 reply controller / persistence controller / presence router / observability 模块；普通聊天保留 UI 专属装配，快捷入口使用这套 headless 编排；套组感知会话解析（空会话仅在 store 无套组意见或匹配时收养，无套组改写 API，不匹配一律新建）；单活动任务冲突（协调器活动轮 / 提交在途 / 原生工作任务探测）；无终态流防御性兜底 settle；`entryPoint` 仅进 `turn-submitted` 低敏 trace（`AiChatTraceStep`/`AiChatTraceSourceWindow` 扩展 `turn-submitted` / `quick-input`），未进入消息 schema 与数据库。
 - Wave 2：Rust 注册 `CommandOrControl+Shift+Space`（`QUICK_INPUT_SHORTCUT`，注册失败记 `quick-input-shortcut-register` 诊断）；聊天窗口已打开时快捷键聚焦聊天窗口并发 `z-pet://chat/focus-composer`；否则打开/聚焦 `pet-quick-input`（480×180 无边框置顶、跳过任务栏、固定尺寸、不执行 handoff，`ToolWindowConfig` 新增 `always_on_top`/`skip_taskbar` 字段）。前端 `quick-input` 视图（Enter/Shift+Enter/Esc、空输入不提交、初始焦点、提交后隐藏不取消、busy 显示“当前正在处理”+查看详情）；presence 以 `pet-quick-input` 来源发给主窗口；transport emit 新增 `sourceWindow`/`targetWindow` 选项并修复同步 emit 失败的未处理 rejection；capability 增加 `pet-quick-input`；高级设置“快捷键”组按平台展示快捷输入组合（`data-quick-input-shortcut` 行）。
 - Wave 3：`pet-quick-turn-events.ts` 终态低敏投影（120 字摘要上限）经既有 transport 发主窗口；`pet-desktop-reply-bubble.ts` 气泡控制器（identity 去重、Markdown 摘要清洗、45s 过期、superseded/dismiss、openActive，内存态不跨重启）；主窗口 `desktop-reply-bubble-surface` 接线渲染最小气泡宿主，点击经 `openPetChatWindow({ focusTarget })` 定位；聊天窗口支持 `focusSessionId`/`focusMessageId` URL 参数与 `z-pet://chat/locate-message` 事件，`pet-chat-app` 新增 `locateMessage`/`initialFocusTarget`，`activateSession` 返回可等待的 hydration Promise。
 
 尚未完成（后续工作）：
 
-- UI 设计与视觉验证：quick-input 浮层与气泡的正式视觉、在主窗口的交互面（interactive overlay 布局与点击穿透处理——当前气泡宿主渲染在主窗口 body，click-through 模式下可能不可点击，恢复入口仍是聊天历史）、多分辨率视觉 QA（1100×760 / 820×620 / 560×420）。
+- 主窗口气泡交互层已由 runtime overlay hit-test 覆盖，透明空白保持穿透；本地 Vite fallback 主桌宠视图可正常渲染，气泡终态与原生 click-through 仍需真实 Tauri 窗口确认。
+- UI 视觉验收记录：已在本地 Vite WebView fallback 完成 `?view=quick-input` 的 480×180 / 1100×760 / 820×620 / 560×420 四档检查（悬浮卡片形态、无溢出、控件可见、焦点与 blocked 态度量见交接摘要）。仍需在真实 Tauri WebView 运行态确认透明窗口的实际呈现（圆角、投影、Windows WebView2 透明表现）。
 - Wave 4 真实场景验收（真实快捷键实测含输入法环境、真实模型闲聊/文件工作/连续任务/详情回看/运行中重复唤起）。
 - 快捷输入窗口被操作系统真正销毁（非隐藏）时 turn 会随 `ai::cancel_streams_for_window` 取消；MVP 只保证“隐藏/Escape 不取消”。
+- 收尾验证：`npm test` 通过（268 个测试文件，2920 passed、1 skipped），`npm run build`、`npm run docs:check`、`npm run check:submodules`、`cargo test --manifest-path src-tauri/Cargo.toml --lib`（333 passed、7 ignored）均通过；真实 Tauri 主桌宠窗口已启动并渲染，快捷输入全局键和气泡 click-through 仍需人工 / 原生窗口验收。
 
 2026-09-24：用户确认先验证“快捷输入 → 桌宠留在桌面工作 → 完成后气泡回复”的完整体验。MVP 快捷输入路径默认使用完全开放权限，不在小输入框或回复气泡中引入审批；普通聊天现有的“需审批 / 完全开放”选择保持不变。
 
-下一步应先实现共享的 Companion Turn Coordinator，再接入快捷键、轻量输入窗口和桌面回复气泡。快捷输入不是第二套 Agent，也不按每次任务创建新会话。
+快捷输入已接入 Companion Turn Coordinator；完整聊天窗口继续保留自身面向 UI 的提交装配，但与快捷入口复用 reply controller、persistence、presence、AI responder 和原生 Assistant 任务边界。快捷输入不是第二套 Agent，也不按每次任务创建新会话。
 
 ## 目标
 
@@ -128,7 +132,7 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠助理�
 - 从 `pet-chat-app.ts` 抽出可被窗口 UI 调用的 headless turn coordinator。
 - 统一 suite identity、活动会话解析、消息写入、回复启动、任务关联和终态事件。
 - 增加快捷入口来源元数据与单活动任务冲突处理。
-- 覆盖普通聊天和快捷入口共用同一条请求链路的单元测试。
+- 补充普通聊天 UI 装配与 headless 快捷入口的跨入口回归证据，确认两者继续消费相同的 reply / persistence / presence / responder 模块。
 
 ### Wave 2：Host Shell 与快捷输入
 

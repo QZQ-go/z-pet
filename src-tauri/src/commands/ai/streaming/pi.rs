@@ -13,7 +13,7 @@ mod assistant_integration;
 pub(super) fn pet_feedback_enabled(owner: &str) -> bool {
     cfg!(debug_assertions)
         && super::super::pi_runtime::supported_platform()
-        && owner == "pet-chat"
+        && matches!(owner, "pet-chat" | "pet-quick-input")
         && std::env::var("ZPET_AI_BACKEND").as_deref() == Ok("pi")
         && std::env::var("ZPET_PI_PET_FEEDBACK").as_deref() == Ok("1")
 }

@@ -225,7 +225,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
         view: 'chat',
       },
     });
-    window.open(buildPetChatUrl(), '_blank', 'noopener,noreferrer');
+    window.open(buildPetChatUrl(undefined, options.focusTarget), '_blank', 'noopener,noreferrer');
   }
 }
 

@@ -22,6 +22,7 @@ const PREFERENCES_READ_WINDOW_LABELS: &[&str] = &[
     "main",
     "pet-console",
     "pet-chat",
+    "pet-quick-input",
     "pet-story",
     "pet-gallery-preview",
     "pet-lab",

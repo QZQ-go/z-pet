@@ -145,6 +145,7 @@ pub(crate) struct ToolWindowConfig {
     pub(crate) traffic_light_x: f64,
     pub(crate) traffic_light_y: f64,
     pub(crate) transparent: bool,
+    pub(crate) shadow: bool,
     pub(crate) focus: bool,
     pub(crate) always_on_top: bool,
     pub(crate) skip_taskbar: bool,
@@ -173,6 +174,7 @@ impl ToolWindowKind {
                 traffic_light_x: 16.0,
                 traffic_light_y: 18.0,
                 transparent: false,
+                shadow: true,
                 focus: true,
                 always_on_top: false,
                 skip_taskbar: false,
@@ -197,13 +199,17 @@ impl ToolWindowKind {
                 traffic_light_x: 16.0,
                 traffic_light_y: 18.0,
                 transparent: false,
+                shadow: true,
                 focus: true,
                 always_on_top: false,
                 skip_taskbar: false,
             },
             // Quick input is a lightweight keyboard-first overlay: it must
             // never run the chat companion handoff, so the desktop pet stays
-            // visible while the user types (ZP-2026-0076 Wave 2).
+            // visible while the user types (ZP-2026-0076 Wave 2). The window is
+            // transparent so the frontend renders a floating rounded card; the
+            // native shadow is disabled because it would outline the whole
+            // transparent rectangle instead of the card (ZP-2026-0076 视觉收尾).
             Self::QuickInput => ToolWindowConfig {
                 label: PET_QUICK_INPUT_WINDOW_LABEL,
                 view: "quick-input",
@@ -223,7 +229,8 @@ impl ToolWindowKind {
                 hidden_title: false,
                 traffic_light_x: 0.0,
                 traffic_light_y: 0.0,
-                transparent: false,
+                transparent: true,
+                shadow: false,
                 focus: true,
                 always_on_top: true,
                 skip_taskbar: true,
@@ -849,6 +856,7 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
         .resizable(config.resizable)
         .decorations(config.decorations)
         .transparent(config.transparent)
+        .shadow(config.shadow)
         .always_on_top(config.always_on_top)
         .skip_taskbar(config.skip_taskbar)
         .focused(config.focus);
@@ -916,6 +924,7 @@ mod tests {
         assert_eq!(config.traffic_light_x, 16.0);
         assert_eq!(config.traffic_light_y, 18.0);
         assert!(!config.transparent);
+        assert!(config.shadow);
         assert!(config.focus);
     }
 
@@ -942,6 +951,7 @@ mod tests {
         assert_eq!(config.traffic_light_x, 16.0);
         assert_eq!(config.traffic_light_y, 18.0);
         assert!(!config.transparent);
+        assert!(config.shadow);
         assert!(config.focus);
         assert!(!config.always_on_top);
         assert!(!config.skip_taskbar);
@@ -966,7 +976,8 @@ mod tests {
         assert!(!config.resizable);
         assert!(!config.decorations);
         assert!(!config.title_bar_overlay);
-        assert!(!config.transparent);
+        assert!(config.transparent);
+        assert!(!config.shadow);
         assert!(config.focus);
         assert!(config.always_on_top);
         assert!(config.skip_taskbar);

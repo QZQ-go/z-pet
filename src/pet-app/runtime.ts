@@ -29,6 +29,7 @@ interface CreateMountedPetRuntimeOptions {
 	performanceProfile: PetPerformanceProfile;
 	getControlSurface: () => PetControlSurface;
 	getActiveHitTester: () => PetHitTester;
+	getInteractiveOverlays?: () => readonly HTMLElement[];
 	onModeChanged: (mode: PetMode) => void;
 	onAnimationProjectionChanged?: Parameters<typeof createPetRuntime>[0]["onAnimationProjectionChanged"];
 }
@@ -43,6 +44,7 @@ export function createMountedPetRuntime({
 	performanceProfile,
 	getControlSurface,
 	getActiveHitTester,
+	getInteractiveOverlays,
 	onModeChanged,
 	onAnimationProjectionChanged,
 }: CreateMountedPetRuntimeOptions): PetRuntime {
@@ -61,6 +63,13 @@ export function createMountedPetRuntime({
 				getControlSurface().isResizeInteractiveAt(pointer),
 			syncPointerProtection: (pointer) =>
 				getControlSurface().syncPointerProtection(pointer),
+			isInteractiveOverlayAt: (point) =>
+				(getInteractiveOverlays?.() ?? []).some((element) => {
+					if (element.hidden || element.getAttribute("aria-hidden") === "true") return false;
+					const rect = element.getBoundingClientRect();
+					return point.x >= rect.left && point.x <= rect.right
+						&& point.y >= rect.top && point.y <= rect.bottom;
+				}),
 		},
 		hitTester: {
 			isInteractiveAt(args) {

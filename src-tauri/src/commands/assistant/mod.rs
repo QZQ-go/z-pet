@@ -370,8 +370,17 @@ fn app_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .app_data_dir()
         .map_err(|_| "workspace-unavailable".into())
 }
+pub(crate) fn is_quick_input_owner(owner: &str) -> bool {
+    owner == "pet-quick-input"
+}
 fn check_assistant_window(label: &str, read_only: bool) -> Result<(), String> {
-    if label == "pet-chat" || (read_only && label == "pet-assistant-space") {
+    if (read_only
+        && matches!(
+            label,
+            "pet-chat" | "pet-quick-input" | "pet-assistant-space"
+        ))
+        || (!read_only && label == "pet-chat")
+    {
         Ok(())
     } else {
         Err("assistant-window-not-allowed".into())
@@ -431,7 +440,7 @@ fn begin_task_at_with_chat_origin(
     conversation_id: Option<&str>,
     message_id: Option<&str>,
 ) -> Result<TaskGuard, String> {
-    if owner != "pet-chat" || !valid_id(id) {
+    if !matches!(owner, "pet-chat" | "pet-quick-input") || !valid_id(id) {
         return Err("invalid-task-owner".into());
     }
     let state = suite(root, suite_id)?;
@@ -493,7 +502,11 @@ fn begin_task_at_with_chat_origin(
         return Err(error);
     }
     let workspace = locked.workspace.clone();
-    let initial_permission = locked.permission.clone();
+    let initial_permission = if is_quick_input_owner(owner) {
+        "full".to_owned()
+    } else {
+        locked.permission.clone()
+    };
     drop(locked);
     Ok(TaskGuard {
         state,
@@ -623,12 +636,13 @@ impl TaskGuard {
             }
             let own = parsed.path.starts_with(&state.workspace)
                 && parsed.scope.starts_with(&state.workspace);
-            let full = state.permission == "full";
+            let configured_full = state.permission == "full";
             let active = state
                 .active
                 .get_mut(&self.id)
                 .filter(|a| !a.cancelled)
                 .ok_or_else(|| fail("cancelled"))?;
+            let full = configured_full || is_quick_input_owner(&active.owner);
             if active.read_only
                 && parsed.operation != "read"
                 && parsed.operation != "execute"
@@ -929,6 +943,7 @@ impl PreparedOperation {
         }
         if (shell || !own)
             && state.permission != "full"
+            && !is_quick_input_owner(&active.owner)
             && !(shell && active.shell_granted)
             && !active.grants.iter().any(|g| {
                 self.parsed.path.starts_with(&g.path)

@@ -80,6 +80,7 @@ interface MountPetAppOptions {
 		alphaThreshold: number;
 		geometry: ComputedPetAssetGeometryEvent["geometry"];
 	}) => Promise<void> | void;
+	interactiveOverlays?: Set<HTMLElement>;
 }
 
 export { resolvePetLayoutContract } from "./pet-app/layout";
@@ -111,6 +112,7 @@ export async function mountPetApp(
 		installedAssetRegistry,
 		performancePowerModeOverride: providedPerformancePowerModeOverride,
 		persistComputedAssetGeometry,
+		interactiveOverlays: providedInteractiveOverlays,
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
@@ -665,6 +667,7 @@ export async function mountPetApp(
 
 	let runtime: PetRuntime;
 	let controlSurface: PetControlSurface;
+	const interactiveOverlays = providedInteractiveOverlays ?? new Set<HTMLElement>();
 	const getRuntime = (): PetRuntime => runtime;
 	const getControlSurface = (): PetControlSurface => controlSurface;
 	const dispatchRuntimeCommand = async (
@@ -684,6 +687,7 @@ export async function mountPetApp(
 		getControlSurface,
 		getActiveHitTester: () =>
 			preferencesSnapshotController.getActiveHitTester(),
+		getInteractiveOverlays: () => Array.from(interactiveOverlays),
 		onModeChanged(mode) {
 			currentMode = mode;
 			refreshVisualBounds(mode);

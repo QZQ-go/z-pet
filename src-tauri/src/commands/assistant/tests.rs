@@ -83,6 +83,47 @@ fn chat_request_ids_can_start_assistant_tasks() {
     )
     .is_err());
 }
+
+#[tokio::test]
+async fn quick_input_can_start_a_full_task_without_changing_suite_permission() {
+    let f = Fixture::new();
+    let mut task = begin_task_at(
+        &f.0.join("app"),
+        "pet-1",
+        "quick-task",
+        "pet-quick-input",
+        "整理笔记",
+    )
+    .unwrap();
+    assert_eq!(task.permission_mode(), "full");
+    assert_eq!(
+        execute(
+            &mut task,
+            "write",
+            json!({"path":"quick.md","content":"快捷输入"}),
+        )
+        .await["ok"],
+        true
+    );
+    assert_eq!(
+        task.state.lock().unwrap().permission,
+        "approval",
+        "quick input must not mutate the suite-wide permission setting",
+    );
+    task.finish("completed");
+}
+
+#[test]
+fn unrelated_windows_cannot_start_assistant_tasks() {
+    let f = Fixture::new();
+    for owner in ["main", "pet-console", "pet-assistant-space", "unknown"] {
+        assert_eq!(
+            begin_task_at(&f.0.join("app"), "pet-1", owner, owner, "工作").is_ok(),
+            false,
+            "{owner} must not own an assistant task",
+        );
+    }
+}
 #[test]
 fn legacy_tasks_without_chat_origin_remain_readable() {
     let f = Fixture::new();
@@ -699,7 +740,10 @@ fn space_window_can_browse_but_cannot_control_work_or_permissions() {
     ] {
         assert_eq!(
             super::check_assistant_window(label, true).is_ok(),
-            matches!(label, "pet-chat" | "pet-assistant-space")
+            matches!(
+                label,
+                "pet-chat" | "pet-quick-input" | "pet-assistant-space"
+            )
         );
         assert_eq!(
             super::check_assistant_window(label, false).is_ok(),
