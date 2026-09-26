@@ -263,9 +263,16 @@ async fn completion_preserves_history_images_headers_and_reasoning_fallback() {
             ],
         },
     ];
-    let response = complete_text_chat(vec!["test-key".into()], "kimi-k3", &server.url, messages)
-        .await
-        .unwrap();
+    let response = complete_text_chat(
+        vec!["test-key".into()],
+        "openai-compatible",
+        "openai-chat-completions",
+        "kimi-k3",
+        Some(server.url.as_str()),
+        messages,
+    )
+    .await
+    .unwrap();
     assert_eq!(response.text, "OK");
     assert!(response.pet_action_suggestions.is_empty());
     let (headers, body) = server.request.recv().unwrap();
@@ -310,8 +317,10 @@ async fn stream_is_incremental_and_retains_repeated_utf8_deltas() {
         write!(socket, "{}{}", delta("你好"), end()).unwrap();
     });
     let mut stream = start_text_stream(
+        "openai-compatible",
+        "openai-chat-completions",
         "deepseek-flash",
-        &server.url,
+        Some(server.url.as_str()),
         "test-key".into(),
         vec![message("hello")],
     )
@@ -366,8 +375,10 @@ async fn keyless_completion_omits_authorization_and_session_headers() {
     });
     let response = complete_text_chat(
         vec![String::new()],
+        "openai-compatible",
+        "openai-chat-completions",
         "llama-3.2",
-        &server.url,
+        Some(server.url.as_str()),
         vec![message("hello")],
     )
     .await
@@ -389,8 +400,10 @@ async fn keyless_stream_omits_authorization_header() {
         write!(socket, "{}{}", delta("OK"), end()).unwrap();
     });
     let mut stream = start_text_stream(
+        "openai-compatible",
+        "openai-chat-completions",
         "llama-3.2",
-        &server.url,
+        Some(server.url.as_str()),
         String::new(),
         vec![message("hello")],
     )
@@ -418,8 +431,10 @@ async fn stream_rejects_truncation_malformed_and_empty_responses() {
             socket.write_all(body.as_bytes()).unwrap();
         });
         let mut stream = start_text_stream(
+            "openai-compatible",
+            "openai-chat-completions",
             "deepseek-flash",
-            &server.url,
+            Some(server.url.as_str()),
             "test-key".into(),
             vec![message("hello")],
         )
@@ -451,8 +466,10 @@ async fn http_errors_keep_classification_and_redact_nested_bodies() {
             });
             let error = if streaming {
                 let mut stream = start_text_stream(
+                    "openai-compatible",
+                    "openai-chat-completions",
                     "deepseek-flash",
-                    &server.url,
+                    Some(server.url.as_str()),
                     "test-key".into(),
                     vec![message("hello")],
                 )
@@ -462,8 +479,10 @@ async fn http_errors_keep_classification_and_redact_nested_bodies() {
             } else {
                 complete_text_chat(
                     vec!["test-key".into()],
+                    "openai-compatible",
+                    "openai-chat-completions",
                     "deepseek-flash",
-                    &server.url,
+                    Some(server.url.as_str()),
                     vec![message("hello")],
                 )
                 .await
@@ -500,6 +519,332 @@ fn message_projection_rejects_invalid_images_and_empty_input() {
     );
 }
 
+#[test]
+fn route_matches_anthropic_and_gemini_native_formats() {
+    let eligible =
+        |provider, model, format, base, tools| supports_route(provider, model, format, base, tools);
+    for (provider, model, format, base) in [
+        (
+            "anthropic",
+            "claude-haiku-max",
+            "anthropic-messages",
+            None,
+        ),
+        (
+            "anthropic",
+            "claude-sonnet-4-5",
+            "anthropic-messages",
+            Some("https://api.anthropic.com/v1"),
+        ),
+        (
+            "openai-compatible",
+            "claude-sonnet-4-5",
+            "anthropic-messages",
+            Some("https://proxy.example.com/v1"),
+        ),
+        (
+            "gemini",
+            "gemini-2.5-flash",
+            "gemini-generate-content",
+            None,
+        ),
+        (
+            "gemini",
+            "gemini-2.5-flash",
+            "gemini-generate-content",
+            Some("https://generativelanguage.googleapis.com/v1beta"),
+        ),
+    ] {
+        assert!(eligible(provider, model, format, base, false));
+    }
+    for (provider, model, format, base, tools) in [
+        (
+            "anthropic",
+            "claude-sonnet-4-5",
+            "ai-sdk-adapter-fallback",
+            None,
+            false,
+        ),
+        (
+            "gemini",
+            "gemini-2.5-flash",
+            "ai-sdk-adapter-fallback",
+            None,
+            false,
+        ),
+        ("openai", "gpt-4o-mini", "ai-sdk-adapter-fallback", None, false),
+        (
+            "anthropic",
+            "claude-sonnet-4-5",
+            "anthropic-messages",
+            None,
+            true,
+        ),
+        (
+            "gemini",
+            "gemini-2.5-flash",
+            "gemini-generate-content",
+            None,
+            true,
+        ),
+        (
+            "gemini",
+            "gemini-2.5-pro-high",
+            "gemini-generate-content",
+            None,
+            false,
+        ),
+        (
+            "gemini",
+            "gemini-3-zero",
+            "gemini-generate-content",
+            None,
+            false,
+        ),
+        (
+            "anthropic",
+            "set::claude",
+            "anthropic-messages",
+            None,
+            false,
+        ),
+    ] {
+        assert!(!eligible(provider, model, format, base, tools));
+    }
+}
+
+#[tokio::test]
+async fn anthropic_completion_maps_system_images_and_max_tokens() {
+    let server = serve(|socket| {
+        let body = json!({
+            "id":"msg_1","type":"message","role":"assistant",
+            "content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn"
+        })
+        .to_string();
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .unwrap();
+    });
+    let messages = vec![
+        AiTextOnlyChatMessage {
+            role: "system".into(),
+            content: "persona".into(),
+            parts: Vec::new(),
+        },
+        AiTextOnlyChatMessage {
+            role: "user".into(),
+            content: "look".into(),
+            parts: vec![
+                AiChatMessagePart::Text {
+                    text: "look".into(),
+                },
+                AiChatMessagePart::Image {
+                    attachment_id: "image-1".into(),
+                    media_type: "image/png".into(),
+                    name: "test.png".into(),
+                    size_bytes: 3,
+                    width: None,
+                    height: None,
+                    data_url: Some("data:image/png;base64,YWJj".into()),
+                },
+            ],
+        },
+    ];
+    let response = complete_text_chat(
+        vec!["test-key".into()],
+        "anthropic",
+        "anthropic-messages",
+        "claude-sonnet-4-5",
+        Some(server.url.as_str()),
+        messages,
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.text, "OK");
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/messages "));
+    assert!(headers.contains("x-api-key: test-key"));
+    assert!(headers.contains("anthropic-version: 2023-06-01"));
+    assert!(headers.contains("user-agent: z-pet/"));
+    assert!(!headers.contains("authorization"));
+    assert_eq!(body["model"], "claude-sonnet-4-5");
+    assert_eq!(body["max_tokens"], 1024);
+    assert_eq!(body["system"], "persona");
+    assert_eq!(body["messages"][0]["role"], "user");
+    assert_eq!(body["messages"][0]["content"][0], json!({"type":"text","text":"look"}));
+    assert_eq!(body["messages"][0]["content"][1]["type"], "image");
+    assert_eq!(body["messages"][0]["content"][1]["source"]["type"], "base64");
+    assert_eq!(body["messages"][0]["content"][1]["source"]["media_type"], "image/png");
+    assert_eq!(body["messages"][0]["content"][1]["source"]["data"], "YWJj");
+    assert!(body.get("tools").is_none());
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn anthropic_stream_parses_text_deltas() {
+    let server = serve(|socket| {
+        sse_headers(socket);
+        write!(
+            socket,
+            "event: content_block_start\ndata: {}\n\nevent: content_block_delta\ndata: {}\n\nevent: message_stop\ndata: {}\n\n",
+            json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
+            json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"OK"}}),
+            json!({"type":"message_stop"}),
+        )
+        .unwrap();
+    });
+    let mut stream = start_text_stream(
+        "anthropic",
+        "anthropic-messages",
+        "claude-sonnet-4-5",
+        Some(server.url.as_str()),
+        "test-key".into(),
+        vec![message("hello")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+    assert!(stream.next_text().await.unwrap().is_none());
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/messages "));
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["max_tokens"], 1024);
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn gemini_completion_maps_contents_system_instruction_and_max_tokens() {
+    let server = serve(|socket| {
+        let body = json!({
+            "candidates":[{"content":{"parts":[{"text":"OK"}],"role":"model"},"finishReason":"STOP"}]
+        })
+        .to_string();
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .unwrap();
+    });
+    let messages = vec![
+        AiTextOnlyChatMessage {
+            role: "system".into(),
+            content: "persona".into(),
+            parts: Vec::new(),
+        },
+        AiTextOnlyChatMessage {
+            role: "user".into(),
+            content: "look".into(),
+            parts: vec![
+                AiChatMessagePart::Text {
+                    text: "look".into(),
+                },
+                AiChatMessagePart::Image {
+                    attachment_id: "image-1".into(),
+                    media_type: "image/png".into(),
+                    name: "test.png".into(),
+                    size_bytes: 3,
+                    width: None,
+                    height: None,
+                    data_url: Some("data:image/png;base64,YWJj".into()),
+                },
+            ],
+        },
+    ];
+    let response = complete_text_chat(
+        vec!["test-key".into()],
+        "gemini",
+        "gemini-generate-content",
+        "gemini-2.5-flash",
+        Some(server.url.as_str()),
+        messages,
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.text, "OK");
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/models/gemini-2.5-flash:generatecontent "));
+    assert!(headers.contains("x-goog-api-key: test-key"));
+    assert!(headers.contains("user-agent: z-pet/"));
+    assert_eq!(body["systemInstruction"], json!({"parts":[{"text":"persona"}]}));
+    assert_eq!(body["contents"][0]["role"], "user");
+    assert_eq!(body["contents"][0]["parts"][0], json!({"text":"look"}));
+    assert_eq!(body["contents"][0]["parts"][1]["inline_data"]["mime_type"], "image/png");
+    assert_eq!(body["contents"][0]["parts"][1]["inline_data"]["data"], "YWJj");
+    assert_eq!(body["generationConfig"]["maxOutputTokens"], 1024);
+    assert!(body.get("tools").is_none());
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn gemini_stream_parses_sse_chunks() {
+    let server = serve(|socket| {
+        sse_headers(socket);
+        write!(
+            socket,
+            "data: {}\n\ndata: {}\n\n",
+            json!({"candidates":[{"content":{"parts":[{"text":"OK"}],"role":"model"}}]}),
+            json!({"candidates":[{"content":{"parts":[{}],"role":"model"},"finishReason":"STOP"}]}),
+        )
+        .unwrap();
+    });
+    let mut stream = start_text_stream(
+        "gemini",
+        "gemini-generate-content",
+        "gemini-2.5-flash",
+        Some(server.url.as_str()),
+        "test-key".into(),
+        vec![message("hello")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+    assert!(stream.next_text().await.unwrap().is_none());
+    let (headers, _body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/models/gemini-2.5-flash:streamgeneratecontent"));
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn anthropic_and_gemini_without_credentials_fail_before_request() {
+    for (provider, format, model) in [
+        ("anthropic", "anthropic-messages", "claude-sonnet-4-5"),
+        ("gemini", "gemini-generate-content", "gemini-2.5-flash"),
+    ] {
+        let error = complete_text_chat(
+            Vec::new(),
+            provider,
+            format,
+            model,
+            Some("https://api.example.com"),
+            vec![message("hello")],
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind, "missing-credential");
+        assert_eq!(error.failure_stage, "credential");
+        let error = match start_text_stream(
+            provider,
+            format,
+            model,
+            Some("https://api.example.com"),
+            String::new(),
+            vec![message("hello")],
+        )
+        .await
+        {
+            Ok(_) => panic!("keyless {provider} stream must fail before the request"),
+            Err(error) => error,
+        };
+        assert_eq!(error.kind, "missing-credential");
+    }
+}
+
 #[tokio::test]
 async fn hidden_reasoning_counts_toward_the_stream_content_budget() {
     let server = serve(|socket| {
@@ -513,8 +858,10 @@ async fn hidden_reasoning_counts_toward_the_stream_content_budget() {
         .unwrap();
     });
     let mut stream = start_text_stream(
+        "openai-compatible",
+        "openai-chat-completions",
         "deepseek-flash",
-        &server.url,
+        Some(server.url.as_str()),
         "test-key".into(),
         vec![message("hello")],
     )
@@ -535,8 +882,10 @@ async fn reasoning_is_not_forwarded_as_visible_text() {
         write!(socket, "data: {{\"choices\":[{{\"delta\":{{\"reasoning_content\":\"private reasoning\"}}}}]}}\n\n{}{}", delta("OK"), end()).unwrap();
     });
     let mut stream = start_text_stream(
+        "openai-compatible",
+        "openai-chat-completions",
         "deepseek-flash",
-        &server.url,
+        Some(server.url.as_str()),
         "test-key".into(),
         vec![message("hello")],
     )
@@ -554,9 +903,16 @@ async fn live_local_keyless_chat() {
         .expect("set the local service API root, e.g. http://127.0.0.1:11434/v1");
     let model = std::env::var("ZPET_GENAI_LIVE_LOCAL_MODEL").expect("set a model served locally");
     let run = async {
-        let mut stream = start_text_stream(&model, &base_url, String::new(), vec![message("Reply with exactly OK.")])
-            .await
-            .unwrap();
+        let mut stream = start_text_stream(
+            "openai-compatible",
+            "openai-chat-completions",
+            &model,
+            Some(base_url.as_str()),
+            String::new(),
+            vec![message("Reply with exactly OK.")],
+        )
+        .await
+        .unwrap();
         let mut text = String::new();
         while let Some(delta) = stream.next_text().await.unwrap() {
             text.push_str(&delta);
@@ -564,8 +920,10 @@ async fn live_local_keyless_chat() {
         println!("{model}: streamed reply length {}", text.len());
         let response = complete_text_chat(
             vec![String::new()],
+            "openai-compatible",
+            "openai-chat-completions",
             &model,
-            &base_url,
+            Some(base_url.as_str()),
             vec![message("Reply with exactly OK.")],
         )
         .await
@@ -591,8 +949,10 @@ async fn live_opencode_go_chat() {
         let started = std::time::Instant::now();
         let run = async {
             let mut stream = start_text_stream(
+                "openai-compatible",
+                "openai-chat-completions",
                 model,
-                super::super::types::OPENCODE_GO_BASE_URL,
+                Some(super::super::types::OPENCODE_GO_BASE_URL),
                 key.clone(),
                 vec![message("Reply with exactly OK.")],
             )
@@ -613,8 +973,10 @@ async fn live_opencode_go_chat() {
             );
             let response = complete_text_chat(
                 vec![key.clone()],
+                "openai-compatible",
+                "openai-chat-completions",
                 model,
-                super::super::types::OPENCODE_GO_BASE_URL,
+                Some(super::super::types::OPENCODE_GO_BASE_URL),
                 vec![message("Reply with exactly OK.")],
             )
             .await

@@ -3,7 +3,8 @@ use super::messages::{
     validate_ai_chat_image_limits,
 };
 use super::routing::{
-    map_ai_http_status, normalize_openai_compatible_base_url, opencode_go_session_header,
+    map_ai_http_status, normalize_anthropic_messages_base_url, normalize_gemini_generate_content_base_url,
+    normalize_openai_compatible_base_url, opencode_go_session_header,
 };
 use super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
@@ -20,6 +21,27 @@ use std::time::Duration;
 
 const CHAT_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_CONTENT_BYTES: usize = 4 * 1024 * 1024;
+/// Legacy native adapters capped Anthropic Messages and Gemini GenerateContent
+/// output at 1024 tokens; the SDK would otherwise guess model-specific maxima.
+const LEGACY_MAX_OUTPUT_TOKENS: u32 = 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RouteKind {
+    OpenAiChat,
+    AnthropicMessages,
+    GeminiGenerateContent,
+}
+
+fn route_kind(provider: &str, format: &str) -> Option<RouteKind> {
+    match (provider, format) {
+        ("openai-compatible", "openai-chat-completions") => Some(RouteKind::OpenAiChat),
+        ("anthropic", "anthropic-messages") | ("openai-compatible", "anthropic-messages") => {
+            Some(RouteKind::AnthropicMessages)
+        }
+        ("gemini", "gemini-generate-content") => Some(RouteKind::GeminiGenerateContent),
+        _ => None,
+    }
+}
 
 pub(super) fn supports_route(
     provider: &str,
@@ -28,25 +50,49 @@ pub(super) fn supports_route(
     base_url: Option<&str>,
     tools: bool,
 ) -> bool {
-    // Only explicit user-configured roots take the SDK route; the implicit
-    // default endpoint stays on the legacy adapter until validated as well.
-    base_url.is_some_and(|url| !url.trim().is_empty())
-        && provider == "openai-compatible"
-        && format == "openai-chat-completions"
-        // genai strips namespaces and sends MiniMax through Anthropic. Preserve our explicit route.
+    let Some(kind) = route_kind(provider, format) else {
+        return false;
+    };
+    // genai splits `namespace::model` and would send only the tail; keep our explicit IDs.
+    !tools
         && !model.contains("::")
-        && !model.to_ascii_lowercase().starts_with("minimax-")
-        // The OpenAI adapter rewrites `model-<effort>` names (e.g. qwen3-max)
-        // into a trimmed model plus reasoning_effort; keep explicit IDs intact.
-        && !model_has_reasoning_effort_suffix(model)
-        && !tools
+        // The Go adapter sends MiniMax models through Anthropic on its own.
+        && !(kind == RouteKind::OpenAiChat
+            && model.to_ascii_lowercase().starts_with("minimax-"))
+        // OpenAI and Gemini adapters rewrite `model-<effort>` names (and Gemini
+        // also `model-zero`) into a trimmed model plus reasoning options.
+        && !model_has_sdk_rewrite_suffix(model, kind)
+        && match kind {
+            // Only explicit user-configured roots take the SDK route; the
+            // implicit default endpoint stays on the legacy adapter.
+            RouteKind::OpenAiChat => base_url.is_some_and(|url| !url.trim().is_empty()),
+            RouteKind::AnthropicMessages | RouteKind::GeminiGenerateContent => true,
+        }
 }
 
-fn model_has_reasoning_effort_suffix(model: &str) -> bool {
+fn model_has_sdk_rewrite_suffix(model: &str, kind: RouteKind) -> bool {
+    if kind == RouteKind::AnthropicMessages {
+        return false;
+    }
     const EFFORT_KEYWORDS: [&str; 7] = ["none", "low", "medium", "high", "xhigh", "max", "minimal"];
-    model
-        .rsplit_once('-')
-        .is_some_and(|(_, suffix)| EFFORT_KEYWORDS.contains(&suffix))
+    model.rsplit_once('-').is_some_and(|(_, suffix)| {
+        EFFORT_KEYWORDS.contains(&suffix)
+            || (kind == RouteKind::GeminiGenerateContent && suffix == "zero")
+    })
+}
+
+fn normalized_base_url(kind: RouteKind, base_url: Option<&str>) -> String {
+    match kind {
+        RouteKind::OpenAiChat => {
+            normalize_openai_compatible_base_url(base_url.map(str::to_string))
+        }
+        RouteKind::AnthropicMessages => {
+            normalize_anthropic_messages_base_url(base_url.map(str::to_string))
+        }
+        RouteKind::GeminiGenerateContent => {
+            normalize_gemini_generate_content_base_url(base_url.map(str::to_string))
+        }
+    }
 }
 
 fn request(messages: Vec<AiTextOnlyChatMessage>) -> Result<ChatRequest, AiNativeChatError> {
@@ -111,10 +157,11 @@ fn request(messages: Vec<AiTextOnlyChatMessage>) -> Result<ChatRequest, AiNative
     Ok(ChatRequest::new(output))
 }
 
-fn target(model: &str, base_url: &str, key: String) -> ServiceTarget {
-    let normalized = normalize_openai_compatible_base_url(Some(base_url.to_string()));
-    let go_endpoint = opencode_go_session_header(&normalized).is_some();
-    let auth = if key.trim().is_empty() {
+fn target(kind: RouteKind, model: &str, base_url: Option<&str>, key: String) -> ServiceTarget {
+    let normalized = normalized_base_url(kind, base_url);
+    let go_endpoint =
+        kind == RouteKind::OpenAiChat && opencode_go_session_header(&normalized).is_some();
+    let auth = if key.trim().is_empty() && kind == RouteKind::OpenAiChat {
         // No-key local services must not receive an empty "Authorization: Bearer "
         // header. A request override replaces the adapter url and headers entirely.
         AuthData::RequestOverride {
@@ -124,17 +171,16 @@ fn target(model: &str, base_url: &str, key: String) -> ServiceTarget {
     } else {
         AuthData::from_single(key)
     };
+    let adapter_kind = match kind {
+        RouteKind::OpenAiChat if go_endpoint => AdapterKind::OpenCodeGo,
+        RouteKind::OpenAiChat => AdapterKind::OpenAI,
+        RouteKind::AnthropicMessages => AdapterKind::Anthropic,
+        RouteKind::GeminiGenerateContent => AdapterKind::Gemini,
+    };
     ServiceTarget {
         endpoint: Endpoint::from_owned(format!("{normalized}/")),
         auth,
-        model: genai::ModelIden::new(
-            if go_endpoint {
-                AdapterKind::OpenCodeGo
-            } else {
-                AdapterKind::OpenAI
-            },
-            model,
-        ),
+        model: genai::ModelIden::new(adapter_kind, model),
     }
 }
 
@@ -146,25 +192,38 @@ fn extra_header_pairs(go_endpoint: bool) -> Vec<(&'static str, &'static str)> {
     headers
 }
 
-fn options(base_url: &str) -> ChatOptions {
-    let normalized = normalize_openai_compatible_base_url(Some(base_url.to_string()));
-    ChatOptions::default()
+fn options(kind: RouteKind, base_url: Option<&str>) -> ChatOptions {
+    let normalized = normalized_base_url(kind, base_url);
+    let mut options = ChatOptions::default()
         .with_extra_headers(extra_header_pairs(
-            opencode_go_session_header(&normalized).is_some(),
+            kind == RouteKind::OpenAiChat
+                && opencode_go_session_header(&normalized).is_some(),
         ))
         .with_capture_content(false)
         .with_capture_reasoning_content(false)
         .with_capture_tool_calls(false)
-        .with_capture_raw_body(false)
+        .with_capture_raw_body(false);
+    if kind != RouteKind::OpenAiChat {
+        options = options.with_max_tokens(LEGACY_MAX_OUTPUT_TOKENS);
+    }
+    options
 }
 
 pub(super) async fn complete_text_chat(
     credentials: Vec<String>,
+    provider: &str,
+    format: &str,
     model: &str,
-    base_url: &str,
+    base_url: Option<&str>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
-    if credentials.is_empty() {
+    let kind = route_kind(provider, format).ok_or_else(|| {
+        AiNativeChatError::with_stage("unsupported-capability", "request-build")
+    })?;
+    if credentials.is_empty()
+        || (kind != RouteKind::OpenAiChat
+            && credentials.iter().all(|key| key.trim().is_empty()))
+    {
         return Err(AiNativeChatError::with_stage(
             "missing-credential",
             "credential",
@@ -172,13 +231,13 @@ pub(super) async fn complete_text_chat(
     }
     let request = request(messages)?;
     let client = Client::default();
-    let options = options(base_url);
+    let options = options(kind, base_url);
     let mut last_error = AiNativeChatError::new("invalid-credential");
     for key in credentials {
         let response = tokio::time::timeout(
             CHAT_TIMEOUT,
             client.exec_chat(
-                target(model, base_url, key),
+                target(kind, model, base_url, key),
                 request.clone(),
                 Some(&options),
             ),
@@ -219,14 +278,29 @@ pub(super) struct TextStream {
 }
 
 pub(super) async fn start_text_stream(
+    provider: &str,
+    format: &str,
     model: &str,
-    base_url: &str,
+    base_url: Option<&str>,
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<TextStream, AiNativeChatError> {
+    let kind = route_kind(provider, format).ok_or_else(|| {
+        AiNativeChatError::with_stage("unsupported-capability", "request-build")
+    })?;
+    if key.trim().is_empty() && kind != RouteKind::OpenAiChat {
+        return Err(AiNativeChatError::with_stage(
+            "missing-credential",
+            "credential",
+        ));
+    }
     let request = request(messages)?;
     let response = Client::default()
-        .exec_chat_stream(target(model, base_url, key), request, Some(&options(base_url)))
+        .exec_chat_stream(
+            target(kind, model, base_url, key),
+            request,
+            Some(&options(kind, base_url)),
+        )
         .await
         .map_err(|error| map_error(&error))?;
     Ok(TextStream {

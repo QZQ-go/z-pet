@@ -435,8 +435,10 @@ async fn stream_request(
             cancel,
             channel,
             request_id,
+            provider,
+            format,
             model,
-            &normalize_openai_compatible_base_url(base.map(str::to_string)),
+            base,
             key,
             messages,
         )

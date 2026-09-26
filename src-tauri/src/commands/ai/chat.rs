@@ -135,8 +135,10 @@ pub(crate) async fn ai_complete_text_chat(
     ) {
         return super::genai_transport::complete_text_chat(
             credentials,
+            &provider_id,
+            &resolved_api_format,
             &model_id,
-            &normalize_openai_compatible_base_url(base_url.clone()),
+            base_url.as_deref(),
             messages,
         )
         .await
