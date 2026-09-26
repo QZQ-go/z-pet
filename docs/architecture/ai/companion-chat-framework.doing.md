@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-26（快捷输入套组快照、任务级 full 权限与桌面气泡交互层，ZP-2026-0076）
+> 最后更新：2026-09-26（快捷输入 MVP 经用户验收归档，ZP-2026-0076；此前更新：套组快照、任务级 full 权限与桌面气泡交互层）
 
 ## 方向与事实源
 
@@ -123,3 +123,4 @@ flowchart TD
 
 自动验证覆盖进程内边界、默认 responder、native registry / parser、execution reducer、working / thinking trigger、active surface 仲裁、结构化动作与取消 UI。Go 的 genai / Pi 网络切片已有独立真实调用验证；Pi 另外已通过 macOS 真实桌宠窗口的发送、流式回复、多轮历史、等待首段时停止和执行进程故障恢复验收。显式启用的受限文件实验也已验证真实 tool call、创建 / 写入、拒绝覆盖 / 越界和停止前未写入，见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。0022 补齐了真实进程的窗口 / 宿主取消、套组切换无迟到持久化、macOS 安装资源及 Node 22 / 24 自检。0024 的 D01-D18 确定性证据、真实 Pi transport 回归与真实 Tauri 成功 / 失败轮的完整 `thinking -> working -> thinking -> expression -> idle` 视觉链路均已验收归档；取消场景以确定性 D09 为事实源。macOS 正式工具权限 UX 与隔离验收见 [ZP-2026-0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md)，Windows 助理工具链已启用并经真实 WebView 验收，见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assistant.md)；公开发行前的许可审阅已于 2026-09-26 通过（[ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)），这些证据不代表模型回复质量已验收。
 
+快捷输入入口（quick input / 桌面回复气泡）已于 2026-09-26 由用户在真实 Tauri 运行态完成场景验收：快捷键唤起、提交后桌宠桌面 presence 工作、气泡展示与点击定位详情确认可用；Windows WebView2 透明表现与输入法环境留待该平台日常使用确认。任务证据与遗留边界见 [ZP-2026-0076](../../tasks/done/ZP-2026-0076-quick-companion-input-mvp.md)。
