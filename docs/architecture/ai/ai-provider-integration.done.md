@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-18
+> 最后更新：2026-09-26
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -86,7 +86,7 @@ Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作�
 - SDK 的 HTTP 状态（包括流式嵌套错误）映射到既有错误种类与状态码。普通错误摘要不格式化或保存 SDK 原始错误；debug 流式请求的独立详细日志提取可识别的 HTTP status / body 及 SDK 错误详情，并经过凭据脱敏、图片省略和限额处理。
 - 工具开启、`minimax-` 前缀和带 `::` 的模型不进入首轮新路线：上游 Go adapter 会自动为 MiniMax 改用 Anthropic，且会去除模型 namespace；在支持矩阵验证前保留既有显式协议行为。其他服务商、连接测试、模型发现继续由原实现负责。
 
-当前预算只约束解析后的累计文本 / reasoning 内容（4 MiB）及总时间。SDK 内部原始 HTTP body、错误 body 和未完整 SSE 帧仍缺乏读取前字节上限，不能把这一切片当作 [ZP-2026-0017](../../tasks/ready/ZP-2026-0017-native-ai-response-budget.md) 已完成；扩大到任意自定义 endpoint 前需统一解决该边界。SDK 使用 `reqwest 0.13`，现有 native adapter 仍使用 `0.12`，暂时共存；新增 TLS / 压缩依赖需纳入后续打包验证。
+自 2026-09-26 起，z-pet 自有的全部 native HTTP 响应读取由 `src-tauri/src/commands/ai/response_budget.rs` 统一限制（`MAX_RESPONSE_BODY_BYTES = 4 MiB`）：native provider 成功 / 错误响应、Responses SSE 累积、连接测试与模型发现先校验 `Content-Length` 再按 chunk 累计，超限返回 `response-byte-limit` causeCode 或退回状态码分类，不保留完整响应内容（见 [ZP-2026-0017](../../tasks/done/ZP-2026-0017-native-ai-response-budget.md)）。genai 层的解析内容预算仍为 4 MiB；但 `genai` SDK 内部原始 HTTP body、错误 body 的读取仍缺乏前置字节上限。SDK 使用 `reqwest 0.13`，现有 native adapter 仍使用 `0.12`，暂时共存；新增 TLS / 压缩依赖需纳入后续打包验证。
 
 ### 开发环境请求证据
 

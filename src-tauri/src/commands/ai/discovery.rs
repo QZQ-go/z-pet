@@ -159,7 +159,9 @@ pub(crate) async fn discover_openai_models(
 
     let status = response.status();
     let status_code = Some(status.as_u16());
-    let body = response.text().await.unwrap_or_default();
+    let body = super::response_budget::read_bounded_response_body(response)
+        .await
+        .unwrap_or_default();
 
     if !status.is_success() {
         return AiModelDiscoveryResult {

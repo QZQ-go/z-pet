@@ -2334,6 +2334,211 @@ struct CapturedRequest {
     body: Value,
 }
 
+#[test]
+fn response_budget_fails_before_reading_oversized_content_length() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request_without_body(&mut stream);
+        let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\n{}";
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    });
+
+    let response = tauri::async_runtime::block_on(async {
+        reqwest::Client::new()
+            .get(format!("{}/v1/models", base_url))
+            .send()
+            .await
+            .expect("request should succeed")
+    });
+
+    let error =
+        tauri::async_runtime::block_on(read_bounded_response_body_with_limit(response, 16))
+            .expect_err("oversized content-length should fail the bounded read");
+    assert_eq!(error.kind, "response-byte-limit");
+    assert_eq!(error.failure_stage, "response-read");
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn response_budget_fails_when_streamed_body_exceeds_limit() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request_without_body(&mut stream);
+        let header = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n";
+        stream
+            .write_all(header.as_bytes())
+            .expect("response header should be written");
+        stream
+            .write_all(&[b'x'; 64])
+            .expect("response body should be written");
+    });
+
+    let response = tauri::async_runtime::block_on(async {
+        reqwest::Client::new()
+            .get(format!("{}/v1/models", base_url))
+            .send()
+            .await
+            .expect("request should succeed")
+    });
+
+    let error =
+        tauri::async_runtime::block_on(read_bounded_response_body_with_limit(response, 16))
+            .expect_err("streamed body over the limit should fail the bounded read");
+    assert_eq!(error.kind, "response-byte-limit");
+    assert_eq!(error.failure_stage, "response-read");
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn response_budget_returns_normal_utf8_bodies_unmodified() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let body = r#"{"content":"你好，桌宠"}"#;
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request_without_body(&mut stream);
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    });
+
+    let response = tauri::async_runtime::block_on(async {
+        reqwest::Client::new()
+            .get(format!("{}/v1/models", base_url))
+            .send()
+            .await
+            .expect("request should succeed")
+    });
+
+    let read = tauri::async_runtime::block_on(read_bounded_response_body_with_limit(
+        response,
+        1024,
+    ))
+    .expect("normal response body should be readable");
+    assert_eq!(read, body);
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn response_budget_keeps_status_classification_for_oversized_error_bodies() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request_without_body(&mut stream);
+        let response = "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 8388608\r\nConnection: close\r\n\r\n{\"error\":\"api key invalid\"}";
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    });
+
+    let response = tauri::async_runtime::block_on(async {
+        reqwest::Client::new()
+            .get(format!("{}/v1/models", base_url))
+            .send()
+            .await
+            .expect("request should succeed")
+    });
+
+    let error = tauri::async_runtime::block_on(read_provider_response_body(response))
+        .expect_err("oversized error body should fail the bounded read");
+    assert_eq!(error.kind, "invalid-credential");
+    assert_eq!(error.status_code, Some(401));
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn openai_responses_body_rejects_sse_accumulation_over_budget() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request_without_body(&mut stream);
+        let header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+        stream
+            .write_all(header.as_bytes())
+            .expect("response header should be written");
+        let event = b"data: {\"type\":\"response.output_text.delta\",\"delta\":\"x\"}\n\n";
+        let mut written = 0usize;
+        while written <= MAX_RESPONSE_BODY_BYTES + event.len() {
+            if stream.write_all(event).is_err() {
+                break;
+            }
+            written += event.len();
+        }
+    });
+
+    let response = tauri::async_runtime::block_on(async {
+        reqwest::Client::new()
+            .get(format!("{}/v1/responses", base_url))
+            .send()
+            .await
+            .expect("request should succeed")
+    });
+
+    let error = tauri::async_runtime::block_on(read_openai_responses_body(response))
+        .expect_err("SSE accumulation over the budget should fail");
+    assert_eq!(error.kind, "response-byte-limit");
+    assert_eq!(error.failure_stage, "response-read");
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn openai_chat_completions_error_body_over_budget_keeps_status_classification() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request(&mut stream);
+        let response = "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 8388608\r\nConnection: close\r\n\r\n{\"error\":\"api key invalid\"}";
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    });
+
+    let result = tauri::async_runtime::block_on(
+        complete_openai_chat_completions_text_chat_at_base_url(
+            "test-key".to_string(),
+            "test-model".to_string(),
+            base_url,
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "你好".to_string(),
+                parts: Vec::new(),
+            }],
+            false,
+        ),
+    );
+
+    let error = result.expect_err("oversized error body should fail the request");
+    assert_eq!(error.kind, "invalid-credential");
+    assert_eq!(error.status_code, Some(401));
+    server.join().expect("test server should finish");
+}
+
 fn respond_to_chat_request(
     listener: &TcpListener,
     status: u16,

@@ -4,7 +4,7 @@ Priority: P1
 Title: rust-genai 聊天传输迁移
 Owner: qzq
 Created: 2026-09-13
-Updated: 2026-09-13
+Updated: 2026-09-26
 Scope: ai, chat, tauri
 Source: user-request（将 AI 聊天执行能力从自研协议实现剥离到可替换的开源组件）
 Depends-On: ZP-2026-0018
@@ -40,6 +40,7 @@ Related: ZP-2026-0012, ZP-2026-0017
 - [x] 添加 route、消息转换、header、流式事件和错误映射测试。
 - [x] 完成真实服务与仓库全量验证，记录首轮迁移结果。
 - [x] 根据首轮结果确定后续迁移顺序。
+- [x] 2026-09-26：与 ZP-2026-0017 完成响应体读取预算统一（`response_budget.rs` 覆盖全部自有 native HTTP 读取与 SSE 累积；任务归档），为扩展通用 endpoint 扫清前置条件。
 - [ ] 逐个验收其他协议、连接测试和模型发现，再删除对应旧实现。
 
 原定下一阶段顺序：先与 ZP-2026-0017 统一响应体读取预算，再扩展通用 Chat Completions（包括无密钥本地服务）；随后迁移 Anthropic / Gemini；最后迁移有特殊 reasoning、模型名重试和终态行为的 Responses。2026-09-13 用户追加了 [Pi 接入实验](../done/ZP-2026-0020-pi-chat-experiment.md)，当前先完成对照，不因为上游支持众多供应商就全面扩展。最终保留哪些底层实现，应在实验后重新确认。连接测试和模型发现应随对应 provider 一并验收；旧实现只有在对应能力和错误样本通过后才删除。
@@ -55,7 +56,7 @@ Related: ZP-2026-0012, ZP-2026-0017
 
 主要风险是消息投影差异、SSE 终态差异、错误分类变化和依赖体积增加。新 transport 通过窄 route 开关接入；发生回归时可移除该分支，立即回到现有 OpenAI-compatible 实现，不涉及用户数据迁移。
 
-已确认的剩余限制：`genai` 使用 `reqwest 0.13`，当前旧实现是 `0.12`，两版本暂时共存。新层限制解析后的累计文本 / reasoning 为 4 MiB，但 SDK 原始 HTTP / 错误正文和未完成 SSE 帧的读取没有前置字节上限，不能声称已解决 ZP-2026-0017；扩大到任意 endpoint 前应先完成该任务。尚未执行 Windows 打包或桌面窗口关闭的人工验收。
+已确认的剩余限制：`genai` 使用 `reqwest 0.13`，当前旧实现是 `0.12`，两版本暂时共存。2026-09-26 起 z-pet 自有的全部 native HTTP 读取（主请求、错误响应、连接测试、模型发现、Responses SSE 累积）已由 `response_budget.rs` 统一限制为 4 MiB（见 ZP-2026-0017）；但 `genai` SDK 内部的原始 HTTP / 错误正文读取仍没有前置字节上限，扩大到任意 endpoint 前应继续评估该边界。尚未执行 Windows 打包或桌面窗口关闭的人工验收。
 
 ## 验证记录
 

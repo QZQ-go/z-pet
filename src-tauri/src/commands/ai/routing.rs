@@ -323,7 +323,7 @@ pub(crate) fn is_openai_responses_stream_complete(body: &str) -> bool {
 
 pub(crate) async fn read_openai_responses_body(
     response: reqwest::Response,
-) -> Result<String, String> {
+) -> Result<String, AiNativeChatError> {
     let is_event_stream = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -332,13 +332,20 @@ pub(crate) async fn read_openai_responses_body(
         .unwrap_or(false);
 
     if !is_event_stream {
-        return response.text().await.map_err(map_ai_transport_error);
+        return super::response_budget::read_provider_response_body(response).await;
     }
 
     let mut response = response;
     let mut body = String::new();
+    let mut received_bytes = 0usize;
 
-    while let Some(chunk) = response.chunk().await.map_err(map_ai_transport_error)? {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        AiNativeChatError::new(map_ai_transport_error(error))
+    })? {
+        received_bytes = received_bytes.saturating_add(chunk.len());
+        if received_bytes > super::response_budget::MAX_RESPONSE_BODY_BYTES {
+            return Err(super::response_budget::byte_limit_error());
+        }
         body.push_str(&String::from_utf8_lossy(&chunk));
 
         if is_openai_responses_stream_complete(&body) {

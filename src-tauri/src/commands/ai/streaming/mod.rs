@@ -27,8 +27,8 @@ use tauri::ipc::Channel;
 use tauri::{Manager, Window};
 use tokio::time::timeout;
 
-const MAX_STREAM_BYTES: usize = 4 * 1024 * 1024;
 const STREAM_TIMEOUT: Duration = Duration::from_secs(120);
+const MAX_STREAM_BYTES: usize = super::response_budget::MAX_RESPONSE_BODY_BYTES;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
