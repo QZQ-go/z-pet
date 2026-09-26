@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-26（快捷输入 MVP 经用户验收归档，ZP-2026-0076；此前更新：套组快照、任务级 full 权限与桌面气泡交互层）
+> 最后更新：2026-09-26（rust-genai 四格式纯文本迁移与响应体预算统一；此前更新：快捷输入 MVP 归档）
 
 ## 方向与事实源
 
@@ -110,9 +110,9 @@ flowchart TD
 
 ## 尚待实现的能力
 
-`rust-genai` 迁移由 [ZP-2026-0019](../../tasks/doing/ZP-2026-0019-rust-genai-chat-transport.md) 跟踪。首轮采用 `genai 0.6.5`，只迁移官方 OpenCode Go 根地址上的 Chat Completions 聊天，包含文本和现有图片输入。工具调用、MiniMax（上游自动改走 Anthropic）和带 `::` 命名空间的模型仍走原 adapter；连接测试和模型发现尚未迁移。具体 route、超时、错误与预算边界见 [Provider Integration](./ai-provider-integration.done.md#rust-genai-native-transport)。
+`rust-genai` 迁移由 [ZP-2026-0019](../../tasks/done/ZP-2026-0019-rust-genai-chat-transport.md) 跟踪并于 2026-09-26 归档。genai 已承接四条 native 聊天格式的纯文本请求：任意显式根地址的 Chat Completions（含无密钥本地服务，Go 根地址用上游 Go adapter）、显式根地址的 Responses、Anthropic Messages（含 openai-compatible 单模型覆盖）与 Gemini GenerateContent，含图片输入与既有取消 / 超时 / 错误分类 / 4 MiB 内容预算。工具请求、SDK 改写形状（`::`、Go minimax、effort 后缀）与隐式默认 endpoint 仍走旧 adapter；连接测试和模型发现为独立实现已随任务验收。旧实现删除的裁决由 [ZP-2026-0080](../../tasks/proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 承接。
 
-1. 补齐 native 流协议的真实 provider 回归（尤其 Responses / Gemini 事件样本）并将预算策略与 ZP-2026-0017 完整合并。
+1. 响应体预算策略已于 2026-09-26 与 ZP-2026-0017 完全合并（`response_budget.rs` 覆盖全部自有 native HTTP 读取）；仍需补齐 Anthropic / Gemini / Responses 的真实 provider 回归（当前服务限流或凭据缺失）。
 2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。
 3. `ConversationSession.suiteId` 已贯穿当前 UI session 的创建、持久化和历史恢复；旧记录归属、套组切换失效和迁移仍需独立评审。
 4. 更细的上下文预算、消息 / 附件选择策略、persona 开轮快照与自动记忆分层。角色知识 Skill 已有独立按段召回预算（2026-09-24，[Character Knowledge Skill](./character-knowledge-skill.done.md)）；通用消息预算与自动记忆仍未完成。

@@ -221,7 +221,9 @@ pub(crate) async fn test_anthropic_messages_connection(
         };
     }
 
-    let response_body = response.text().await.unwrap_or_default();
+    let response_body = super::response_budget::read_bounded_response_body(response)
+        .await
+        .unwrap_or_default();
     AiConnectionDiagnostic {
         ok: false,
         provider_id,
@@ -319,7 +321,9 @@ pub(crate) async fn test_gemini_generate_content_connection(
         };
     }
 
-    let response_body = response.text().await.unwrap_or_default();
+    let response_body = super::response_budget::read_bounded_response_body(response)
+        .await
+        .unwrap_or_default();
     AiConnectionDiagnostic {
         ok: false,
         provider_id,
@@ -405,7 +409,9 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
     };
 
     let status = response.status();
-    let response_body = response.text().await.unwrap_or_default();
+    let response_body = super::response_budget::read_bounded_response_body(response)
+        .await
+        .unwrap_or_default();
     if status.is_success() {
         let has_assistant_text =
             serde_json::from_str::<OpenAiChatCompletionsResponse>(&response_body)
@@ -529,7 +535,9 @@ pub(crate) async fn test_openai_compatible_connection(
             };
         }
 
-        let response_body = response.text().await.unwrap_or_default();
+        let response_body = super::response_budget::read_bounded_response_body(response)
+            .await
+            .unwrap_or_default();
         let error_kind = map_ai_http_status(status, &response_body);
         last_status_code = Some(status.as_u16());
         last_error_kind = Some(error_kind.clone());

@@ -53,4 +53,4 @@ Related: docs/architecture/ai/ai-provider-integration.done.md; docs/architecture
 # 收尾记录
 
 - 结果：完成。两项生产依赖漏洞已在当前主版本范围内升级修复，`npm audit --omit=dev` 清零，完整测试、构建、文档和子模块门禁通过。
-- 遗留：审计同时确认 Tauri native AI 路径仍有未设上限的响应体读取；该风险不由 npm 依赖升级覆盖，已单独登记为 [ZP-2026-0017](../ready/ZP-2026-0017-native-ai-response-budget.md)。
+- 遗留：审计同时确认 Tauri native AI 路径仍有未设上限的响应体读取；该风险不由 npm 依赖升级覆盖，已单独登记为 [ZP-2026-0017](../done/ZP-2026-0017-native-ai-response-budget.md)（2026-09-26 完成归档）。

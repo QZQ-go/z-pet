@@ -26,7 +26,7 @@ z-pet 拥有桌宠聊天框架的产品与应用层：会话、轮次、人格�
 - 先完成可验证的聊天闭环，后续通过窄 adapter 评估可复用组件；通用工具不得直接控制 Pet Runtime。
 - 外部研究材料保留其日期和版本，不把历史调查中的未实现清单照搬为当前待办。
 
-2026-09-13 后续落实：用户确认推进 `rust-genai` 方向，首轮以稳定版 `genai 0.6.5` 替换 OpenCode Go native 聊天传输，见 [ZP-2026-0019](../../tasks/doing/ZP-2026-0019-rust-genai-chat-transport.md)。这落实了本决策允许复用底层 SDK 的边界；会话、人格、轮次、凭据和桌宠动作策略继续由 z-pet 拥有。
+2026-09-13 后续落实：用户确认推进 `rust-genai` 方向，首轮以稳定版 `genai 0.6.5` 替换 OpenCode Go native 聊天传输，见 [ZP-2026-0019](../../tasks/done/ZP-2026-0019-rust-genai-chat-transport.md)。这落实了本决策允许复用底层 SDK 的边界；会话、人格、轮次、凭据和桌宠动作策略继续由 z-pet 拥有。
 
 ## Alternatives
 

@@ -97,9 +97,7 @@ pub(crate) async fn complete_openai_compatible_text_chat(
                 .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
 
             if response.status().is_success() {
-                let body = read_openai_responses_body(response)
-                    .await
-                    .map_err(AiNativeChatError::from)?;
+                let body = read_openai_responses_body(response).await?;
                 let text = extract_openai_responses_stream_text(&body).or_else(|| {
                     serde_json::from_str::<OpenAiResponsesResponse>(&body)
                         .ok()
@@ -130,7 +128,11 @@ pub(crate) async fn complete_openai_compatible_text_chat(
             }
 
             let status = response.status();
-            let response_body = response.text().await.unwrap_or_default();
+            let response_body = super::super::response_budget::read_bounded_response_body(
+                response,
+            )
+            .await
+            .unwrap_or_default();
             let status_error = map_ai_http_status(status, &response_body);
             last_status_error =
                 AiNativeChatError::with_status(status_error.clone(), status.as_u16());

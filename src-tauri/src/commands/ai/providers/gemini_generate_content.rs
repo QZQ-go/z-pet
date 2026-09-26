@@ -6,9 +6,7 @@ use super::super::pet_actions::{
     create_suggest_pet_action_gemini_tool, extract_gemini_generate_content_stream_text,
     extract_gemini_generate_content_text, extract_gemini_pet_action_suggestions,
 };
-use super::super::routing::{
-    map_ai_http_status, map_ai_transport_error, normalize_gemini_generate_content_base_url,
-};
+use super::super::routing::{map_ai_http_status, normalize_gemini_generate_content_base_url};
 use super::super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, GeminiContent,
     GeminiGenerateContentRequest, GeminiGenerateContentResponse, GeminiGenerationConfig,
@@ -92,11 +90,7 @@ pub(crate) async fn complete_gemini_generate_content_text_chat(
             .await
             .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .map_err(map_ai_transport_error)
-            .map_err(AiNativeChatError::from)?;
+        let body = super::super::response_budget::read_provider_response_body(response).await?;
 
         if !status.is_success() {
             let status_error = map_ai_http_status(status, &body);

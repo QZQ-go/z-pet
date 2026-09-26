@@ -7,17 +7,20 @@ pub(super) async fn stream_request(
     cancel: &mut watch::Receiver<bool>,
     channel: &Channel<AiStreamEvent>,
     request_id: &str,
+    provider: &str,
+    format: &str,
     model: &str,
-    base_url: &str,
+    base_url: Option<&str>,
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
     }
-    let mut stream = genai_transport::start_text_stream(model, base_url, key, messages)
-        .await
-        .map_err(StreamError::Native)?;
+    let mut stream =
+        genai_transport::start_text_stream(provider, format, model, base_url, key, messages)
+            .await
+            .map_err(StreamError::Native)?;
     loop {
         // A stopped request must drop the network stream even while the provider is silent.
         let delta = tokio::select! {
@@ -85,8 +88,10 @@ mod tests {
             &mut cancel,
             &channel,
             "request-1",
+            "openai-compatible",
+            "openai-chat-completions",
             "kimi-k3",
-            &server.url,
+            Some(server.url.as_str()),
             "test-key".into(),
             vec![message("hello")],
         )
@@ -130,8 +135,10 @@ mod tests {
                 &mut cancel,
                 &channel,
                 "request-1",
+                "openai-compatible",
+                "openai-chat-completions",
                 "kimi-k3",
-                &server.url,
+                Some(server.url.as_str()),
                 "test-key".into(),
                 vec![message("hello")],
             );

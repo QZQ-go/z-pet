@@ -6,9 +6,7 @@ use super::super::pet_actions::{
     create_suggest_pet_action_anthropic_tool, extract_anthropic_messages_stream_text,
     extract_anthropic_messages_text, extract_anthropic_pet_action_suggestions,
 };
-use super::super::routing::{
-    map_ai_http_status, map_ai_transport_error, normalize_anthropic_messages_base_url,
-};
+use super::super::routing::{map_ai_http_status, normalize_anthropic_messages_base_url};
 use super::super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, AnthropicContentPart,
     AnthropicImageSource, AnthropicMessage, AnthropicMessagesRequest, AnthropicMessagesResponse,
@@ -90,11 +88,7 @@ pub(crate) async fn complete_anthropic_messages_text_chat(
             .await
             .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .map_err(map_ai_transport_error)
-            .map_err(AiNativeChatError::from)?;
+        let body = super::super::response_budget::read_provider_response_body(response).await?;
 
         if !status.is_success() {
             let status_error = map_ai_http_status(status, &body);

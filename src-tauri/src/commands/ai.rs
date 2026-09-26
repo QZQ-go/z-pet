@@ -9,6 +9,7 @@ mod pet_actions;
 mod pi_runtime;
 mod pi_transport;
 mod providers;
+mod response_budget;
 mod routing;
 mod streaming;
 mod types;
@@ -395,8 +396,8 @@ fn classify_ai_command_error(error: &str) -> &'static str {
 
 #[cfg(test)]
 pub(crate) use self::{
-    connection_tests::*, credentials::*, discovery::*, pet_actions::*, providers::*, routing::*,
-    types::*,
+    connection_tests::*, credentials::*, discovery::*, pet_actions::*, providers::*,
+    response_budget::*, routing::*, types::*,
 };
 
 #[cfg(test)]
