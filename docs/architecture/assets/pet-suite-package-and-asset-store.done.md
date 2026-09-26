@@ -547,7 +547,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 当前仍需关注的长期代码边界包括：
 
 - `.zpet` import 流水线中的 package 级 staging 事务：当前是每个 asset install 各自 staging + commit，并在导入失败时删除本次已 commit 的 imported asset；长期可进一步升级为整包资源先全部写入同一个 staging 事务，再批量 commit。
-- 头像独立资产已经纳入 suite package：`PetSuite.avatar` 的成品与 source refs 参与导出收集、package ref 重写、导入安装和 GC 引用统计；旧 `identity.avatarSrc` 只由迁移层处理。实现记录见 [ZP-2026-0071](../../tasks/verifying/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
+- 头像独立资产已经纳入 suite package：`PetSuite.avatar` 的成品与 source refs 参与导出收集、package ref 重写、导入安装和 GC 引用统计；旧 `identity.avatarSrc` 只由迁移层处理。实现记录见 [ZP-2026-0071](../../tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
 
 ## Non-goals
 

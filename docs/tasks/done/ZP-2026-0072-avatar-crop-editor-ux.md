@@ -4,10 +4,10 @@ Priority: P1
 Title: 头像裁切编辑器全图与裁切框交互优化
 Owner: qzq
 Created: 2026-09-23
-Updated: 2026-09-24
+Updated: 2026-09-26
 Scope: console-traits, ui, avatar
 Source: ZP-2026-0071 验收复核
-Related: ../verifying/ZP-2026-0071-suite-avatar-crop-and-portability.md
+Related: ZP-2026-0071
 
 # 头像裁切编辑器全图与裁切框交互优化
 
@@ -71,3 +71,7 @@ ZP-2026-0071 当前的裁切窗口可以保存 1:1 成品，但交互模型不�
 2026-09-24 复核补充：仅当当前默认 `idle` 的 asset ref 与已保存 source ref 一致时恢复旧 crop，避免套用到另一张默认图；自定义套组仍使用自身的默认 `idle` 来源。
 
 2026-09-24 最终验证：255 个测试文件通过，2759 项测试通过、1 项跳过；构建、文档与子模块检查通过。上述 URL、DPR 1 下三档窗口的 footer 底边依次为 666、546、403 px，均在 viewport 内，dialog / body 的 scrollWidth 均不超过 clientWidth。560×420 时内容区可纵向滚动，保存 / 取消固定可见。方向键可移动裁切框，Escape 关闭后焦点回到“编辑头像”，背景 inert 已清除。当前套组来源回归测试覆盖自定义甘雨 idle 图；截图接口仍超时，未宣称完成截图视觉验收。
+
+## 收尾记录
+
+2026-09-26：维护者本机原生验收通过，包括沿用 ZP-2026-0071 的原生 WebView 文件落盘往返门禁；此前"截图接口超时，未宣称完成截图视觉验收"的缺口由维护者人工目检覆盖。任务迁入 `done/`。

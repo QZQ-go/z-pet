@@ -9,8 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0071](./verifying/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-25 |
-| [ZP-2026-0072](./verifying/ZP-2026-0072-avatar-crop-editor-ux.md) | 头像裁切编辑器全图与裁切框交互优化 | 2026-09-24 |
 | [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | Data integrity and resource loading review fixes | 2026-09-08 |
 
@@ -18,7 +16,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0076](./doing/ZP-2026-0076-quick-companion-input-mvp.md) | 桌宠快捷输入与桌面陪伴回复 MVP | 2026-09-26 |
 | [ZP-2026-0073](./doing/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用控制面与桌宠包导入闭环 | 2026-09-24 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-20 |
 | [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
@@ -63,6 +60,9 @@
 | --- | --- | --- |
 | [ZP-2026-0022](./done/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-26 |
 | [ZP-2026-0030](./done/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-26 |
+| [ZP-2026-0071](./done/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-26 |
+| [ZP-2026-0072](./done/ZP-2026-0072-avatar-crop-editor-ux.md) | 头像裁切编辑器全图与裁切框交互优化 | 2026-09-26 |
+| [ZP-2026-0076](./done/ZP-2026-0076-quick-companion-input-mvp.md) | 桌宠快捷输入与桌面陪伴回复 MVP | 2026-09-26 |
 | [ZP-2026-0049](./done/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-25 |
 | [ZP-2026-0075](./done/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-09-25 |
 | [ZP-2026-0079](./done/ZP-2026-0079-suite-persona-projection-leak-repair.md) | 套组人设跨套组污染修复与本机数据修复 | 2026-09-25 |

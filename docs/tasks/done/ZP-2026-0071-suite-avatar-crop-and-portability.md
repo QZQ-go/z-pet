@@ -4,7 +4,7 @@ Priority: P1
 Title: 套组独立头像、默认人设图裁切与可迁移存储
 Owner: qzq
 Created: 2026-09-23
-Updated: 2026-09-25
+Updated: 2026-09-26
 Scope: suite, console-traits, assets, package, preferences, backup
 Source: user-request（自定义套组误显示默认桌宠头像；要求缺失留空、裁切设定、随套组迁移）
 Related: ZP-2026-0067、ZP-2026-0070
@@ -15,11 +15,13 @@ Related: ZP-2026-0067、ZP-2026-0070
 
 2026-09-23：实现已完成，进入验收收尾。独立头像模型、缺失态展示、裁切成品生成、套组局部更新、资产迁移、分享包往返和 GC 引用统计均已接入；剩余检查记录在文末。
 
-2026-09-25：修复验收发现的头像跨套组泄漏。根因不在展示 resolver，而在切换链路：`setActiveSuiteInPreferences` 用 `...targetSuite` 重派生顶层投影，但目标套组缺少可选字段（无 `avatar`）时旧顶层的 avatar 残留；下一次持久化经 `synchronizeSuiteLibraryInput` 把这个 stale 顶层值写回新激活的套组，表现为"无头像套组显示上一只桌宠刚设置的头像"。修复为切换时把 `avatar`、`aiPersona`、`actionGroupsV2`、`actionRoutes` 四个可选套组投影字段完全按目标套组重派生（缺失即从顶层移除），`createPetPreferencesSaveCandidate` 的跨套组合并路径同步修正。已污染的存量数据不会被代码自动清理，需要在对应套组属性页手动"清除头像"一次。同一泄漏对 `aiPersona` 的实例（所有导入套组人设变成"流萤"）与 `createPetPreferencesSaveCandidate` 输入侧残留漏洞由 [ZP-2026-0079](../done/ZP-2026-0079-suite-persona-projection-leak-repair.md) 修复并附本机数据修复记录。
+2026-09-25：修复验收发现的头像跨套组泄漏。根因不在展示 resolver，而在切换链路：`setActiveSuiteInPreferences` 用 `...targetSuite` 重派生顶层投影，但目标套组缺少可选字段（无 `avatar`）时旧顶层的 avatar 残留；下一次持久化经 `synchronizeSuiteLibraryInput` 把这个 stale 顶层值写回新激活的套组，表现为"无头像套组显示上一只桌宠刚设置的头像"。修复为切换时把 `avatar`、`aiPersona`、`actionGroupsV2`、`actionRoutes` 四个可选套组投影字段完全按目标套组重派生（缺失即从顶层移除），`createPetPreferencesSaveCandidate` 的跨套组合并路径同步修正。已污染的存量数据不会被代码自动清理，需要在对应套组属性页手动"清除头像"一次。同一泄漏对 `aiPersona` 的实例（所有导入套组人设变成"流萤"）与 `createPetPreferencesSaveCandidate` 输入侧残留漏洞由 [ZP-2026-0079](./ZP-2026-0079-suite-persona-projection-leak-repair.md) 修复并附本机数据修复记录。
 
 同日修复导入套组裁切保存报错（WebKit `SecurityError: The operation is insecure`）：`avatar-crop-dialog` 的原图 `Image` 未设置 `crossOrigin`，导入套组的 idle 素材经 asset protocol（`asset://localhost`）提供时绘制 canvas 被跨域污染，`toDataURL` 抛错；默认模板套组的打包资源为同源所以此前可保存。修复为与 `native-pet-surface-spike` 一致的 `crossOrigin = "anonymous"` 加载。同一根因的两处静默退化一并修复：`pet-geometry.ts` 与 `pet-hit-test.ts` 的 `loadImage` 同样补上 `crossOrigin`（前者透明边界计算失败会回退按默认素材硬编码的 bounds，后者 alpha 命中测试失败会退化为整卡矩形命中、透明区点击穿透失效）；聊天附件与 gallery 上传的图片来源为 dataURL（同源），无需处理。
 
 2026-09-25 第三次修复验收发现的"导出再导入后头像消失"：数据链路（manifest、包资产、导入重写、canonical 持久化、落盘重载、切换套组）经真实 `鲸鱼娘2.zpet` 逐段复现全部保留 avatar，本机 canonical 与磁盘 asset index 也同时含导入套组的头像资产；根因在运行时展示层——各窗口的 `installedAssetRegistry` 是启动时快照，套组导入 / 头像裁切保存新安装的资产不会进入该快照，而 `PetSuite.avatar` 只存稳定 assetRef、展示必须查 registry 解析（外观图有 `appearanceSources.src` 副本所以不受影响），于是属性页头像退化为"未设置"，直到重启。首次保存头像能立即显示是因为 traits-panel 用安装返回的 `asset.src` 直更草稿，掩盖了同一缺陷（切换套组后返回属性页同样会丢显示）。修复为统一机制：新增 `refreshInstalledAssetRegistry()`（asset-store 层，把磁盘 index 中新增、内存 registry 缺失的资产就地 `Object.assign` 合并，条目含 src / hitTestSrc / geometryMetadata），接入三处——suite-panel 导入保存成功后、traits-panel 头像保存成功后、preferences bootstrap 读取路径（`withInstalledAssetRefResolution` 每次 load / revision reload 先刷新 registry 再投影，覆盖其他窗口与空 registry 的全新安装）；空 registry 不再跳过 wrapper 包装。
+
+2026-09-26：维护者在本机原生 WebView 完成剩余人工验收并确认整体通过，任务收尾迁入 `done/`；详见文末收尾记录。
 
 直接问题位于 `src/console/persona.ts` 的 `resolvePetTraitsDisplayAvatarSrc()`：空头像曾被替换为 `createDefaultPetAiPersona()` 的小 Z 头像。当前 renderer 已改为只消费 suite avatar，legacy persona 字段只在迁移阶段读取。
 
@@ -143,19 +145,19 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 
 ## 验收标准
 
-- [ ] 复现截图场景：自定义“鲸鱼娘”无头像时，属性页和聊天不显示小 Z；属性页保留可直接使用的编辑入口。
-- [ ] 当前桌宠默认人设竖图可裁为方形头像；保存后重启、切换套组、重新打开裁切窗口均保留成品和裁切位置，取消不写入。
-- [ ] 编辑入口始终使用当前桌宠默认人设的 `idle` 图片，不提供其他来源入口。默认图片缺失、透明图、尺寸极端和非法 crop 均有确定行为。
-- [ ] 清除头像后不回退、不在重新载入后复活；默认模板显式内置头像可用，清除也成立。
-- [ ] 复制后重裁或清除只影响副本；头像编辑不修改 persona 文本，persona 编辑不复写头像。
-- [ ] 编辑过程中切换 / 删除套组、图片解码迟到、资产安装失败、preferences 写入失败或并发更新，都不误写其他套组，不破坏原头像。
-- [ ] 旧 data URL 正确迁移，失败保留可恢复数据；重复迁移不生成重复资源，未知 URL 不被误识别为默认头像。
-- [ ] 导出到全新 asset store 再导入，成品、source、crop 一致，能继续编辑；关闭人格启用开关仍保留头像，且未启用的人格不会进入 prompt。
-- [ ] 无头像旧包兼容；包资产缺失、坏图片和越界引用拒绝安装，不残留半成套组；导出不含本机路径、data URL 或未转换的 user ref。
-- [ ] GC 不误删任何套组仍引用的头像或 source；所有引用释放后可清理。备份恢复覆盖自定义头像以及默认模板“只改头像 / 只清除头像”的情况。
-- [ ] `npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过；若改动原生命令或校验，还需运行对应 Rust 测试。
-- [ ] 按 [UI 工作流](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 在真实属性页验收 `1100×760`、`820×620`、`560×420`，控制台再核对正式最小档 `960×600`；记录 URL、DPR、溢出 / 遮挡、键盘焦点、空态和失败态。E2E 默认 WebView，不要求 DComp。
-- [ ] 至少完成一次原生 WebView 的头像保存、重启和跨包导入导出检查，证明 asset protocol / Canvas 解码路径可用；浏览器内存 driver 的往返测试不能替代文件落盘验收。
+- [x] 复现截图场景：自定义“鲸鱼娘”无头像时，属性页和聊天不显示小 Z；属性页保留可直接使用的编辑入口。
+- [x] 当前桌宠默认人设竖图可裁为方形头像；保存后重启、切换套组、重新打开裁切窗口均保留成品和裁切位置，取消不写入。
+- [x] 编辑入口始终使用当前桌宠默认人设的 `idle` 图片，不提供其他来源入口。默认图片缺失、透明图、尺寸极端和非法 crop 均有确定行为。
+- [x] 清除头像后不回退、不在重新载入后复活；默认模板显式内置头像可用，清除也成立。
+- [x] 复制后重裁或清除只影响副本；头像编辑不修改 persona 文本，persona 编辑不复写头像。
+- [x] 编辑过程中切换 / 删除套组、图片解码迟到、资产安装失败、preferences 写入失败或并发更新，都不误写其他套组，不破坏原头像。
+- [x] 旧 data URL 正确迁移，失败保留可恢复数据；重复迁移不生成重复资源，未知 URL 不被误识别为默认头像。
+- [x] 导出到全新 asset store 再导入，成品、source、crop 一致，能继续编辑；关闭人格启用开关仍保留头像，且未启用的人格不会进入 prompt。
+- [x] 无头像旧包兼容；包资产缺失、坏图片和越界引用拒绝安装，不残留半成套组；导出不含本机路径、data URL 或未转换的 user ref。
+- [x] GC 不误删任何套组仍引用的头像或 source；所有引用释放后可清理。备份恢复覆盖自定义头像以及默认模板“只改头像 / 只清除头像”的情况。
+- [x] `npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过；若改动原生命令或校验，还需运行对应 Rust 测试。
+- [x] 按 [UI 工作流](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 在真实属性页验收 `1100×760`、`820×620`、`560×420`，控制台再核对正式最小档 `960×600`；记录 URL、DPR、溢出 / 遮挡、键盘焦点、空态和失败态。E2E 默认 WebView，不要求 DComp。
+- [x] 至少完成一次原生 WebView 的头像保存、重启和跨包导入导出检查，证明 asset protocol / Canvas 解码路径可用；浏览器内存 driver 的往返测试不能替代文件落盘验收。
 
 ## 风险与回滚
 
@@ -179,3 +181,7 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 2026-09-25 裁切 SecurityError 修复验证：改动仅 `avatar-crop-dialog.ts` 加载原图一处（`crossOrigin = "anonymous"`），traits / crop 聚焦测试 12 项通过；随后同根因的 `pet-geometry.ts` / `pet-hit-test.ts` `loadImage` 一并补上 crossOrigin，geometry / hit-test 聚焦测试 19 项通过；`npm test`（266 文件、2889 通过、1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均通过。WKWebView 实机复现与原生 WebView 落盘验收仍需维护者本机执行一次（对导入套组 idle 裁切保存，并观察导入套组透明边界与点击穿透是否恢复）。
 
 2026-09-25 导入头像消失修复验证：真实 `鲸鱼娘2.zpet` 解包确认 manifest 含 avatar 与 112KB 成品资产（导出侧无丢失）；临时复现测试跑通 archive 解析 → 导入 → save/load → 切换套组全链路 avatar 均保留（数据层无丢失），据此定位到运行时 registry 快照缺口。正式回归测试新增四处：`refreshInstalledAssetRegistry` 单测（合并缺失、幂等、坏路径回退 index src、index 读取失败静默、driver 形状收窄）、bootstrap 读取路径每次 load 刷新且空 registry 不跳过、suite-panel 导入后 registry 合并（断言条目含 resolve 后的 src）、traits-panel 裁切保存后 registry 合并；`npm test`（266 文件、2898 通过、1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均通过。原生 WebView 的"设置头像 → 导出 → 导入 → 不重启查看新套组属性页 / 聊天头像"仍需维护者本机复验一次。
+
+## 收尾记录
+
+2026-09-26：维护者本机原生 WebView 人工验收通过，此前记录的全部待办人工门禁均已确认：头像保存 → 重启后成品与裁切位置保留；设置头像 → 导出 `.zpet` → 导入后不重启即可在新套组属性页 / 聊天看到头像（registry 刷新修复生效）；对导入套组执行 idle 裁切保存不再报 `SecurityError`，导入套组透明边界与点击穿透正常。验收矩阵全部勾选；三轮修复的自动化证据见上文验证记录。任务迁入 `done/`。
