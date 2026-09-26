@@ -28,13 +28,25 @@ pub(super) fn supports_route(
     base_url: Option<&str>,
     tools: bool,
 ) -> bool {
-    provider == "openai-compatible"
+    // Only explicit user-configured roots take the SDK route; the implicit
+    // default endpoint stays on the legacy adapter until validated as well.
+    base_url.is_some_and(|url| !url.trim().is_empty())
+        && provider == "openai-compatible"
         && format == "openai-chat-completions"
-        && base_url.is_some_and(|url| opencode_go_session_header(url).is_some())
-        && !tools
         // genai strips namespaces and sends MiniMax through Anthropic. Preserve our explicit route.
         && !model.contains("::")
         && !model.to_ascii_lowercase().starts_with("minimax-")
+        // The OpenAI adapter rewrites `model-<effort>` names (e.g. qwen3-max)
+        // into a trimmed model plus reasoning_effort; keep explicit IDs intact.
+        && !model_has_reasoning_effort_suffix(model)
+        && !tools
+}
+
+fn model_has_reasoning_effort_suffix(model: &str) -> bool {
+    const EFFORT_KEYWORDS: [&str; 7] = ["none", "low", "medium", "high", "xhigh", "max", "minimal"];
+    model
+        .rsplit_once('-')
+        .is_some_and(|(_, suffix)| EFFORT_KEYWORDS.contains(&suffix))
 }
 
 fn request(messages: Vec<AiTextOnlyChatMessage>) -> Result<ChatRequest, AiNativeChatError> {
@@ -100,22 +112,46 @@ fn request(messages: Vec<AiTextOnlyChatMessage>) -> Result<ChatRequest, AiNative
 }
 
 fn target(model: &str, base_url: &str, key: String) -> ServiceTarget {
+    let normalized = normalize_openai_compatible_base_url(Some(base_url.to_string()));
+    let go_endpoint = opencode_go_session_header(&normalized).is_some();
+    let auth = if key.trim().is_empty() {
+        // No-key local services must not receive an empty "Authorization: Bearer "
+        // header. A request override replaces the adapter url and headers entirely.
+        AuthData::RequestOverride {
+            url: format!("{normalized}/chat/completions"),
+            headers: extra_header_pairs(go_endpoint).into(),
+        }
+    } else {
+        AuthData::from_single(key)
+    };
     ServiceTarget {
-        endpoint: Endpoint::from_owned(format!(
-            "{}/",
-            normalize_openai_compatible_base_url(Some(base_url.into()))
-        )),
-        auth: AuthData::from_single(key),
-        model: genai::ModelIden::new(AdapterKind::OpenCodeGo, model),
+        endpoint: Endpoint::from_owned(format!("{normalized}/")),
+        auth,
+        model: genai::ModelIden::new(
+            if go_endpoint {
+                AdapterKind::OpenCodeGo
+            } else {
+                AdapterKind::OpenAI
+            },
+            model,
+        ),
     }
 }
 
-fn options() -> ChatOptions {
+fn extra_header_pairs(go_endpoint: bool) -> Vec<(&'static str, &'static str)> {
+    let mut headers = vec![("user-agent", AI_HTTP_USER_AGENT)];
+    if go_endpoint {
+        headers.push(("x-opencode-session", OPENCODE_GO_SESSION));
+    }
+    headers
+}
+
+fn options(base_url: &str) -> ChatOptions {
+    let normalized = normalize_openai_compatible_base_url(Some(base_url.to_string()));
     ChatOptions::default()
-        .with_extra_headers([
-            ("x-opencode-session", OPENCODE_GO_SESSION),
-            ("user-agent", AI_HTTP_USER_AGENT),
-        ])
+        .with_extra_headers(extra_header_pairs(
+            opencode_go_session_header(&normalized).is_some(),
+        ))
         .with_capture_content(false)
         .with_capture_reasoning_content(false)
         .with_capture_tool_calls(false)
@@ -136,7 +172,7 @@ pub(super) async fn complete_text_chat(
     }
     let request = request(messages)?;
     let client = Client::default();
-    let options = options();
+    let options = options(base_url);
     let mut last_error = AiNativeChatError::new("invalid-credential");
     for key in credentials {
         let response = tokio::time::timeout(
@@ -190,7 +226,7 @@ pub(super) async fn start_text_stream(
 ) -> Result<TextStream, AiNativeChatError> {
     let request = request(messages)?;
     let response = Client::default()
-        .exec_chat_stream(target(model, base_url, key), request, Some(&options()))
+        .exec_chat_stream(target(model, base_url, key), request, Some(&options(base_url)))
         .await
         .map_err(|error| map_error(&error))?;
     Ok(TextStream {

@@ -110,20 +110,34 @@ pub(crate) fn end() -> &'static str {
 fn route_preserves_explicit_protocol_and_non_go_connections() {
     let eligible =
         |provider, model, format, base, tools| supports_route(provider, model, format, base, tools);
-    assert!(eligible(
-        "openai-compatible",
-        "deepseek-flash",
-        "openai-chat-completions",
-        Some("https://opencode.ai/zen/go/v1"),
-        false
-    ));
-    assert!(eligible(
-        "openai-compatible",
-        "kimi-k3",
-        "openai-chat-completions",
-        Some("https://opencode.ai/zen/go/v1/chat/completions/"),
-        false
-    ));
+    for (provider, model, format, base) in [
+        (
+            "openai-compatible",
+            "deepseek-flash",
+            "openai-chat-completions",
+            Some("https://opencode.ai/zen/go/v1"),
+        ),
+        (
+            "openai-compatible",
+            "kimi-k3",
+            "openai-chat-completions",
+            Some("https://opencode.ai/zen/go/v1/chat/completions/"),
+        ),
+        (
+            "openai-compatible",
+            "llama-3.2",
+            "openai-chat-completions",
+            Some("http://127.0.0.1:11434/v1"),
+        ),
+        (
+            "openai-compatible",
+            "glm-5.1",
+            "openai-chat-completions",
+            Some("https://api.example.com/v1/chat/completions"),
+        ),
+    ] {
+        assert!(eligible(provider, model, format, base, false));
+    }
     for (provider, model, format, base, tools) in [
         (
             "openai",
@@ -143,14 +157,14 @@ fn route_preserves_explicit_protocol_and_non_go_connections() {
             "openai-compatible",
             "deepseek-flash",
             "openai-chat-completions",
-            Some("https://opencode.ai/zen/v1"),
+            None,
             false,
         ),
         (
             "openai-compatible",
             "deepseek-flash",
             "openai-chat-completions",
-            None,
+            Some("  "),
             false,
         ),
         (
@@ -172,6 +186,34 @@ fn route_preserves_explicit_protocol_and_non_go_connections() {
             "other::kimi-k3",
             "openai-chat-completions",
             Some("https://opencode.ai/zen/go/v1"),
+            false,
+        ),
+        (
+            "openai-compatible",
+            "qwen3-max",
+            "openai-chat-completions",
+            Some("http://127.0.0.1:11434/v1"),
+            false,
+        ),
+        (
+            "openai-compatible",
+            "gpt-5.1-low",
+            "openai-chat-completions",
+            Some("http://127.0.0.1:11434/v1"),
+            false,
+        ),
+        (
+            "openai-compatible",
+            "mimo-v2-xhigh",
+            "openai-chat-completions",
+            Some("http://127.0.0.1:11434/v1"),
+            false,
+        ),
+        (
+            "openai-compatible",
+            "o4-minimal",
+            "openai-chat-completions",
+            Some("http://127.0.0.1:11434/v1"),
             false,
         ),
     ] {
@@ -229,7 +271,7 @@ async fn completion_preserves_history_images_headers_and_reasoning_fallback() {
     let (headers, body) = server.request.recv().unwrap();
     assert!(headers.starts_with("post /v1/chat/completions "));
     assert!(headers.contains("authorization: bearer test-key"));
-    assert!(headers.contains("x-opencode-session: z-pet"));
+    assert!(!headers.contains("x-opencode-session"));
     assert!(headers.contains("user-agent: z-pet/"));
     assert_eq!(body["model"], "kimi-k3");
     assert_eq!(body["stream"], false);
@@ -285,7 +327,81 @@ async fn stream_is_incremental_and_retains_repeated_utf8_deltas() {
     assert!(stream.next_text().await.unwrap().is_none());
     assert!(stream.next_text().await.unwrap().is_none());
     let (headers, body) = server.request.recv().unwrap();
-    assert!(headers.contains("x-opencode-session: z-pet"));
+    assert!(!headers.contains("x-opencode-session"));
+    assert!(headers.contains("user-agent: z-pet/"));
+    assert_eq!(body["stream"], true);
+    server.finish().await;
+}
+
+#[test]
+fn session_header_pair_is_scoped_to_the_go_root() {
+    let go = normalize_openai_compatible_base_url(Some("https://opencode.ai/zen/go/v1".into()));
+    assert!(opencode_go_session_header(&go).is_some());
+    assert!(extra_header_pairs(true).contains(&("x-opencode-session", OPENCODE_GO_SESSION)));
+    for root in [
+        "http://127.0.0.1:11434/v1",
+        "https://api.example.com/v1",
+        "https://opencode.ai/zen/v1",
+    ] {
+        let normalized = normalize_openai_compatible_base_url(Some(root.to_string()));
+        assert!(opencode_go_session_header(&normalized).is_none());
+        assert!(
+            !extra_header_pairs(false).contains(&("x-opencode-session", OPENCODE_GO_SESSION)),
+            "generic root {root} must not carry the OpenCode Go session header"
+        );
+    }
+}
+
+#[tokio::test]
+async fn keyless_completion_omits_authorization_and_session_headers() {
+    let server = serve(|socket| {
+        let body = json!({"model":"llama-3.2","choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}).to_string();
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .unwrap();
+    });
+    let response = complete_text_chat(
+        vec![String::new()],
+        "llama-3.2",
+        &server.url,
+        vec![message("hello")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.text, "OK");
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/chat/completions "));
+    assert!(!headers.contains("authorization"));
+    assert!(!headers.contains("x-opencode-session"));
+    assert!(headers.contains("user-agent: z-pet/"));
+    assert_eq!(body["model"], "llama-3.2");
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn keyless_stream_omits_authorization_header() {
+    let server = serve(|socket| {
+        sse_headers(socket);
+        write!(socket, "{}{}", delta("OK"), end()).unwrap();
+    });
+    let mut stream = start_text_stream(
+        "llama-3.2",
+        &server.url,
+        String::new(),
+        vec![message("hello")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+    assert!(stream.next_text().await.unwrap().is_none());
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(!headers.contains("authorization"));
+    assert!(!headers.contains("x-opencode-session"));
+    assert_eq!(body["model"], "llama-3.2");
     assert_eq!(body["stream"], true);
     server.finish().await;
 }
@@ -429,6 +545,34 @@ async fn reasoning_is_not_forwarded_as_visible_text() {
     assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
     assert!(stream.next_text().await.unwrap().is_none());
     server.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs a real keyless local OpenAI-compatible service, e.g. Ollama"]
+async fn live_local_keyless_chat() {
+    let base_url = std::env::var("ZPET_GENAI_LIVE_LOCAL_BASE_URL")
+        .expect("set the local service API root, e.g. http://127.0.0.1:11434/v1");
+    let model = std::env::var("ZPET_GENAI_LIVE_LOCAL_MODEL").expect("set a model served locally");
+    let run = async {
+        let mut stream = start_text_stream(&model, &base_url, String::new(), vec![message("Reply with exactly OK.")])
+            .await
+            .unwrap();
+        let mut text = String::new();
+        while let Some(delta) = stream.next_text().await.unwrap() {
+            text.push_str(&delta);
+        }
+        println!("{model}: streamed reply length {}", text.len());
+        let response = complete_text_chat(
+            vec![String::new()],
+            &model,
+            &base_url,
+            vec![message("Reply with exactly OK.")],
+        )
+        .await
+        .unwrap();
+        println!("{model}: non-streaming reply length {}", response.text.len());
+    };
+    tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
 }
 
 #[tokio::test]
