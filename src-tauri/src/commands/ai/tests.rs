@@ -110,18 +110,137 @@ fn openai_compatible_base_url_accepts_full_endpoint_urls() {
         normalize_openai_compatible_base_url(Some(
             "https://api.example.com/v1/chat/completions".to_string()
         )),
-        "https://api.example.com/v1"
+        Some("https://api.example.com/v1".to_string())
     );
     assert_eq!(
         normalize_openai_compatible_base_url(Some(
             "https://api.example.com/v1/responses/".to_string()
         )),
-        "https://api.example.com/v1"
+        Some("https://api.example.com/v1".to_string())
     );
     assert_eq!(
         normalize_openai_compatible_base_url(Some("https://api.example.com/v1/models".to_string())),
-        "https://api.example.com/v1"
+        Some("https://api.example.com/v1".to_string())
     );
+}
+
+#[test]
+fn openai_compatible_base_url_requires_an_explicit_root() {
+    assert_eq!(normalize_openai_compatible_base_url(None), None);
+    assert_eq!(normalize_openai_compatible_base_url(Some("".to_string())), None);
+    assert_eq!(
+        normalize_openai_compatible_base_url(Some("   ".to_string())),
+        None
+    );
+    assert_eq!(redact_ai_connection_base_url(None), None);
+    assert_eq!(resolve_ai_models_base_url("openai", None).as_deref(), Some("https://api.openai.com/v1"));
+    assert_eq!(
+        resolve_ai_models_base_url("openrouter", None).as_deref(),
+        Some("https://openrouter.ai/api/v1")
+    );
+    assert_eq!(resolve_ai_models_base_url("openai-compatible", None), None);
+}
+
+#[test]
+fn openai_compatible_route_missing_base_url_guard_covers_both_openai_formats() {
+    for api_format in ["openai-chat-completions", "openai-responses"] {
+        assert!(openai_compatible_route_missing_base_url(
+            "openai-compatible",
+            api_format,
+            None
+        ));
+        assert!(openai_compatible_route_missing_base_url(
+            "openai-compatible",
+            api_format,
+            Some("   ")
+        ));
+        assert!(!openai_compatible_route_missing_base_url(
+            "openai-compatible",
+            api_format,
+            Some("https://api.example.com/v1")
+        ));
+    }
+    // Other routes keep their own official defaults and are not affected.
+    assert!(!openai_compatible_route_missing_base_url(
+        "openai-compatible",
+        "anthropic-messages",
+        None
+    ));
+    assert!(!openai_compatible_route_missing_base_url(
+        "anthropic",
+        "anthropic-messages",
+        None
+    ));
+    assert!(!openai_compatible_route_missing_base_url(
+        "gemini",
+        "gemini-generate-content",
+        None
+    ));
+}
+
+#[test]
+fn native_chat_without_openai_base_url_fails_with_missing_base_url() {
+    for api_format in ["openai-chat-completions", "openai-responses"] {
+        let result = tauri::async_runtime::block_on(ai_complete_text_chat(
+            "openai-compatible".to_string(),
+            "llama3.2".to_string(),
+            Some(api_format.to_string()),
+            None,
+            Some("none".to_string()),
+            None,
+            Some(false),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+                ..Default::default()
+            }],
+        ));
+
+        let error = result.expect_err("missing root should fail before any request");
+        assert_eq!(error.kind, "missing-base-url");
+        assert_eq!(error.source, "native-runner");
+        assert_eq!(
+            error.diagnostic_summary.cause_code,
+            Some("missing-base-url".to_string())
+        );
+        assert_eq!(error.diagnostic_summary.base_url_origin, None);
+    }
+}
+
+#[test]
+fn connection_test_without_openai_base_url_reports_missing_base_url() {
+    for api_format in ["openai-chat-completions", "openai-responses"] {
+        let diagnostic = tauri::async_runtime::block_on(ai_test_connection(
+            "openai-compatible".to_string(),
+            "llama3.2".to_string(),
+            Some(api_format.to_string()),
+            None,
+            Some("none".to_string()),
+            None,
+        ))
+        .expect("connection test should return a diagnostic");
+
+        assert!(!diagnostic.ok);
+        assert_eq!(diagnostic.error_kind, Some("missing-base-url".to_string()));
+        assert_eq!(diagnostic.status_code, None);
+        assert_eq!(diagnostic.base_url, None);
+    }
+}
+
+#[test]
+fn model_discovery_without_openai_compatible_base_url_reports_missing_base_url() {
+    let result = tauri::async_runtime::block_on(discover_openai_models(
+        String::new(),
+        "openai-compatible".to_string(),
+        "openai-chat-completions".to_string(),
+        None,
+        "/models".to_string(),
+    ));
+
+    assert!(!result.ok);
+    assert_eq!(result.error_kind, Some("missing-base-url".to_string()));
+    assert_eq!(result.status_code, None);
+    assert_eq!(result.models.len(), 0);
 }
 
 #[test]
@@ -1236,7 +1355,7 @@ fn native_chat_rejects_too_many_image_parts_before_provider_request() {
         None,
         None,
         None,
-        None,
+        Some("https://api.example.com/v1".to_string()),
         Some(false),
         vec![message],
     ));

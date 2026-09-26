@@ -12,7 +12,8 @@ use super::providers::{
 };
 use super::routing::{
     create_ai_chat_command_error, map_ai_http_status, map_ai_transport_error,
-    normalize_legacy_ai_provider_input, normalize_openai_compatible_base_url,
+    missing_openai_base_url_error, normalize_legacy_ai_provider_input,
+    normalize_openai_compatible_base_url, openai_compatible_route_missing_base_url,
     opencode_go_session_header, resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
@@ -310,6 +311,9 @@ async fn stream_impl(
             "request-build",
         )));
     }
+    if openai_compatible_route_missing_base_url(&provider_id, &resolved, base_url.as_deref()) {
+        return Err(StreamError::Native(missing_openai_base_url_error()));
+    }
     let required = is_ai_credential_required(credential_policy.as_deref());
     let creds = if credential_policy.as_deref() == Some("none") {
         vec![String::new()]
@@ -579,20 +583,22 @@ fn build_request(
     let mut headers = Vec::new();
     let (url, body) = match format {
         "openai-responses" => {
+            let Some(normalized_base_url) =
+                normalize_openai_compatible_base_url(base.map(str::to_string))
+            else {
+                return Err(missing_openai_base_url_error());
+            };
             let (ins, input) = create_openai_responses_instructions_and_input(messages)
                 .map_err(AiNativeChatError::from)?;
             let body = serde_json::json!({"model":model,"instructions":ins,"input":input,"reasoning":{"effort":"high"},"store":false,"stream":true});
-            (
-                format!(
-                    "{}/responses",
-                    normalize_openai_compatible_base_url(base.map(str::to_string))
-                ),
-                body,
-            )
+            (format!("{}/responses", normalized_base_url), body)
         }
         "openai-chat-completions" => {
-            let normalized_base_url =
-                normalize_openai_compatible_base_url(base.map(str::to_string));
+            let Some(normalized_base_url) =
+                normalize_openai_compatible_base_url(base.map(str::to_string))
+            else {
+                return Err(missing_openai_base_url_error());
+            };
             let msgs = create_openai_chat_completions_messages(messages)
                 .map_err(AiNativeChatError::from)?;
             if let Some(session_id) = opencode_go_session_header(&normalized_base_url) {

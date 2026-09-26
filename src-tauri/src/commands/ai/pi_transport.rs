@@ -44,16 +44,16 @@ pub(super) fn supports_route(
     matches!(provider, "openai-compatible" | "openai" | "openrouter")
         && format == "openai-chat-completions"
         && !model.trim().is_empty()
-        && reqwest::Url::parse(&normalize_openai_compatible_base_url(
-            base.map(str::to_string),
-        ))
-        .is_ok_and(|url| {
-            matches!(url.scheme(), "https" | "http")
-                && url.username().is_empty()
-                && url.password().is_none()
-                && url.query().is_none()
-                && url.fragment().is_none()
-        })
+        && normalize_openai_compatible_base_url(base.map(str::to_string))
+            .as_deref()
+            .and_then(|base| reqwest::Url::parse(base).ok())
+            .is_some_and(|url| {
+                matches!(url.scheme(), "https" | "http")
+                    && url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            })
 }
 
 pub(super) const FILE_TOOL_NAMES: &[&str] = &[
@@ -116,8 +116,11 @@ fn request(
             "request-build",
         ));
     }
+    let Some(base_url) = normalize_openai_compatible_base_url(base.map(str::to_string)) else {
+        return Err(unavailable());
+    };
     let bytes = serde_json::to_vec(&json!({
-        "version": 5, "model": model, "baseUrl": normalize_openai_compatible_base_url(base.map(str::to_string)), "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback,
+        "version": 5, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback,
     })).map_err(|_| unavailable())?;
     if bytes.len() > MAX_REQUEST_BYTES {
         return Err(AiNativeChatError::with_stage(

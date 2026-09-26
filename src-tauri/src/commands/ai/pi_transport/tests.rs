@@ -180,6 +180,19 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         data_url: None,
     });
     assert!(!supports_request(false, &[image]));
+    // Without an explicit root there is no implicit default endpoint to send to.
+    assert!(!supports_route(
+        "openai-compatible",
+        "kimi-k3",
+        "openai-chat-completions",
+        None
+    ));
+    assert!(!supports_route(
+        "openai-compatible",
+        "kimi-k3",
+        "openai-chat-completions",
+        Some("   ")
+    ));
     assert!(supports_route(
         "openai-compatible",
         "kimi-k3",
@@ -606,7 +619,7 @@ fn request_v5_only_advertises_search_for_owned_assistant_tasks() {
                 false,
                 enabled,
                 false,
-                None,
+                Some("https://api.example.com/v1"),
                 "",
             )
             .unwrap(),

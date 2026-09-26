@@ -110,7 +110,19 @@ pub(crate) async fn discover_openai_models(
     base_url: Option<String>,
     discovery_path: String,
 ) -> AiModelDiscoveryResult {
-    let normalized_base_url = resolve_ai_models_base_url(&provider_id, base_url);
+    let Some(normalized_base_url) = resolve_ai_models_base_url(&provider_id, base_url) else {
+        return AiModelDiscoveryResult {
+            ok: false,
+            provider_id,
+            base_url: None,
+            api_format,
+            endpoint_path: Some(format!("GET {}", discovery_path)),
+            models: Vec::new(),
+            last_seen_at: None,
+            status_code: None,
+            error_kind: Some("missing-base-url".to_string()),
+        };
+    };
     let redacted_base_url = redact_url_origin(&normalized_base_url);
     let endpoint_path = Some(format!("GET {}", discovery_path));
     let client = match reqwest::Client::builder()

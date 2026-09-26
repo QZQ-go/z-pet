@@ -383,7 +383,8 @@ async fn stream_is_incremental_and_retains_repeated_utf8_deltas() {
 
 #[test]
 fn session_header_pair_is_scoped_to_the_go_root() {
-    let go = normalize_openai_compatible_base_url(Some("https://opencode.ai/zen/go/v1".into()));
+    let go = normalize_openai_compatible_base_url(Some("https://opencode.ai/zen/go/v1".into()))
+        .expect("explicit go root must normalize");
     assert!(opencode_go_session_header(&go).is_some());
     assert!(extra_header_pairs(true).contains(&("x-opencode-session", OPENCODE_GO_SESSION)));
     for root in [
@@ -391,7 +392,8 @@ fn session_header_pair_is_scoped_to_the_go_root() {
         "https://api.example.com/v1",
         "https://opencode.ai/zen/v1",
     ] {
-        let normalized = normalize_openai_compatible_base_url(Some(root.to_string()));
+        let normalized = normalize_openai_compatible_base_url(Some(root.to_string()))
+            .expect("explicit generic root must normalize");
         assert!(opencode_go_session_header(&normalized).is_none());
         assert!(
             !extra_header_pairs(false).contains(&("x-opencode-session", OPENCODE_GO_SESSION)),

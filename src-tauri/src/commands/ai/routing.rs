@@ -83,18 +83,36 @@ pub(crate) fn map_ai_transport_error(error: reqwest::Error) -> String {
     }
 }
 
-pub(crate) fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
-    strip_known_ai_endpoint_suffixes(
-        base_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("https://api.wecodemaster.com/v1"),
-    )
+/// OpenAI-compatible roots must be configured explicitly; there is no implicit
+/// default endpoint. `None` means the request must fail with `missing-base-url`.
+pub(crate) fn normalize_openai_compatible_base_url(base_url: Option<String>) -> Option<String> {
+    base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(strip_known_ai_endpoint_suffixes)
+}
+
+pub(crate) fn missing_openai_base_url_error() -> AiNativeChatError {
+    AiNativeChatError::with_stage("missing-base-url", "request-build")
+}
+
+/// OpenAI-family chat routes (chat completions / responses) have no implicit
+/// default endpoint; a request without an explicit root must fail with
+/// `missing-base-url` instead of silently hitting a bundled fallback.
+pub(crate) fn openai_compatible_route_missing_base_url(
+    provider_id: &str,
+    api_format: &str,
+    base_url: Option<&str>,
+) -> bool {
+    provider_id == "openai-compatible"
+        && matches!(api_format, "openai-chat-completions" | "openai-responses")
+        && normalize_openai_compatible_base_url(base_url.map(str::to_string)).is_none()
 }
 
 pub(crate) fn opencode_go_session_header(base_url: &str) -> Option<&'static str> {
-    (normalize_openai_compatible_base_url(Some(base_url.to_string())) == OPENCODE_GO_BASE_URL)
+    normalize_openai_compatible_base_url(Some(base_url.to_string()))
+        .is_some_and(|normalized| normalized == OPENCODE_GO_BASE_URL)
         .then_some(OPENCODE_GO_SESSION)
 }
 
@@ -146,7 +164,7 @@ pub(crate) fn redact_url_origin(url: &str) -> Option<String> {
 }
 
 pub(crate) fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
-    redact_url_origin(&normalize_openai_compatible_base_url(base_url))
+    normalize_openai_compatible_base_url(base_url).and_then(|url| redact_url_origin(&url))
 }
 
 pub(crate) fn redact_anthropic_messages_base_url(base_url: Option<String>) -> Option<String> {
@@ -258,10 +276,13 @@ pub(crate) fn create_ai_chat_command_error(
     }
 }
 
-pub(crate) fn resolve_ai_models_base_url(provider_id: &str, base_url: Option<String>) -> String {
+pub(crate) fn resolve_ai_models_base_url(
+    provider_id: &str,
+    base_url: Option<String>,
+) -> Option<String> {
     match provider_id {
-        "openai" => "https://api.openai.com/v1".to_string(),
-        "openrouter" => "https://openrouter.ai/api/v1".to_string(),
+        "openai" => Some("https://api.openai.com/v1".to_string()),
+        "openrouter" => Some("https://openrouter.ai/api/v1".to_string()),
         _ => normalize_openai_compatible_base_url(base_url),
     }
 }

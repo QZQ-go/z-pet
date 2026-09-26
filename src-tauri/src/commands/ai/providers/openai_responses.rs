@@ -4,8 +4,8 @@ use super::super::pet_actions::{
     extract_openai_responses_stream_text, extract_openai_responses_text,
 };
 use super::super::routing::{
-    map_ai_http_status, normalize_openai_compatible_base_url, read_openai_responses_body,
-    wecode_model_candidates,
+    map_ai_http_status, missing_openai_base_url_error, normalize_openai_compatible_base_url,
+    read_openai_responses_body, wecode_model_candidates,
 };
 use super::super::types::{
     AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult, OpenAiResponsesReasoning,
@@ -56,10 +56,10 @@ pub(crate) async fn complete_openai_compatible_text_chat(
     messages: Vec<AiTextOnlyChatMessage>,
     enable_pet_action_tools: bool,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
-    let request_url = format!(
-        "{}/responses",
-        normalize_openai_compatible_base_url(base_url)
-    );
+    let Some(base_url) = normalize_openai_compatible_base_url(base_url) else {
+        return Err(missing_openai_base_url_error());
+    };
+    let request_url = format!("{}/responses", base_url);
     let client = reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .build()

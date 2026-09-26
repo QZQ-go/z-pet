@@ -70,8 +70,8 @@ pub(super) fn supports_route(
         // options; Anthropic keeps model names verbatim.
         && !model_has_sdk_rewrite_suffix(model, kind)
         && match kind {
-            // Only explicit user-configured roots take the SDK route; the
-            // implicit default endpoint stays on the legacy adapter.
+            // OpenAI-family routes require an explicit root; requests without
+            // one are rejected with `missing-base-url` before routing.
             RouteKind::OpenAiChat | RouteKind::OpenAiResponses => {
                 base_url.is_some_and(|url| !url.trim().is_empty())
             }
@@ -93,7 +93,9 @@ fn model_has_sdk_rewrite_suffix(model: &str, kind: RouteKind) -> bool {
 fn normalized_base_url(kind: RouteKind, base_url: Option<&str>) -> String {
     match kind {
         RouteKind::OpenAiChat | RouteKind::OpenAiResponses => {
+            // `supports_route` guarantees an explicit, non-empty root here.
             normalize_openai_compatible_base_url(base_url.map(str::to_string))
+                .unwrap_or_default()
         }
         RouteKind::AnthropicMessages => {
             normalize_anthropic_messages_base_url(base_url.map(str::to_string))

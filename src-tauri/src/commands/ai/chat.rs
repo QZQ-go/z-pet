@@ -8,8 +8,9 @@ use super::providers::{
     supports_openai_chat_completions_pet_action_tools,
 };
 use super::routing::{
-    create_ai_chat_command_error, normalize_legacy_ai_provider_input,
-    normalize_openai_compatible_base_url, resolve_native_ai_api_format, validate_ai_provider_id,
+    create_ai_chat_command_error, missing_openai_base_url_error,
+    normalize_legacy_ai_provider_input, openai_compatible_route_missing_base_url,
+    resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
     is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
@@ -41,6 +42,17 @@ pub(crate) async fn ai_complete_text_chat(
         .to_string();
     let resolved_api_format = resolve_native_ai_api_format(&provider_id, api_format);
     let credential_required = is_ai_credential_required(credential_policy.as_deref());
+
+    if openai_compatible_route_missing_base_url(&provider_id, &resolved_api_format, base_url.as_deref())
+    {
+        return Err(create_ai_chat_command_error(
+            &provider_id,
+            &model_id,
+            &resolved_api_format,
+            base_url.as_deref(),
+            missing_openai_base_url_error(),
+        ));
+    }
 
     if model_id.trim().is_empty() || messages.is_empty() {
         return Err(create_ai_chat_command_error(
@@ -177,7 +189,7 @@ pub(crate) async fn ai_complete_text_chat(
         return complete_openai_chat_completions_text_chat_with_credentials(
             credentials,
             model_id.clone(),
-            normalize_openai_compatible_base_url(base_url.clone()),
+            base_url.clone(),
             messages,
             enable_pet_action_tools
                 && supports_openai_chat_completions_pet_action_tools(&provider_id, &model_id),

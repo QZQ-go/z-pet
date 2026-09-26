@@ -24,6 +24,7 @@ export interface PetChatRuntimeStatus {
 
 export const PET_CHAT_ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
 	'missing-credential': '需要先补充本机 AI 连接设置，然后我就能继续陪你聊天。',
+	'missing-base-url': '这条 AI 连接还没有配置 API 地址，请先在设置里补充根地址。',
 	'invalid-credential': '当前 AI 连接设置没有通过验证，请检查后再试。',
 	'provider-unavailable': '现在暂时连不上 AI 服务，稍后再试一次吧。',
 	'model-unavailable': '当前模型暂时不可用，可以换一个模型后再试。',

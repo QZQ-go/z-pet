@@ -9,9 +9,9 @@ use super::routing::{
     endpoint_kind_for_api_format, map_ai_http_status, map_ai_transport_error,
     normalize_anthropic_messages_base_url, normalize_gemini_generate_content_base_url,
     normalize_legacy_ai_provider_input, normalize_openai_compatible_base_url,
-    opencode_go_session_header, redact_ai_connection_base_url, redact_native_ai_base_url,
-    redact_url_origin, resolve_native_ai_api_format, strip_known_ai_endpoint_suffixes,
-    validate_ai_provider_id, wecode_model_candidates,
+    openai_compatible_route_missing_base_url, opencode_go_session_header,
+    redact_native_ai_base_url, redact_url_origin, resolve_native_ai_api_format,
+    strip_known_ai_endpoint_suffixes, validate_ai_provider_id, wecode_model_candidates,
 };
 use super::types::{
     is_ai_credential_required, AiConnectionDiagnostic, AnthropicContentPart, AnthropicMessage,
@@ -36,6 +36,16 @@ pub(crate) async fn ai_test_connection(
     let credential_required = is_ai_credential_required(credential_policy.as_deref());
     let endpoint_kind = endpoint_kind_for_api_format(&api_format);
     let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
+
+    if openai_compatible_route_missing_base_url(&provider_id, &api_format, base_url.as_deref()) {
+        return Ok(missing_base_url_diagnostic(
+            provider_id,
+            model_id,
+            api_format,
+            endpoint_kind,
+            redacted_base_url,
+        ));
+    }
 
     if provider_id != "openai-compatible" && provider_id != "anthropic" && provider_id != "gemini" {
         return Ok(AiConnectionDiagnostic {
@@ -129,11 +139,20 @@ pub(crate) async fn ai_test_connection(
     }
 
     if api_format == "openai-chat-completions" {
+        let Some(base) = normalize_openai_compatible_base_url(base_url) else {
+            return Ok(missing_base_url_diagnostic(
+                provider_id,
+                model_id,
+                api_format,
+                endpoint_kind,
+                redacted_base_url,
+            ));
+        };
         return Ok(test_openai_chat_completions_connection_at_base_url(
             api_key,
             provider_id.clone(),
             model_id,
-            &normalize_openai_compatible_base_url(base_url),
+            &base,
         )
         .await);
     }
@@ -449,16 +468,42 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
     }
 }
 
+fn missing_base_url_diagnostic(
+    provider_id: String,
+    model_id: String,
+    api_format: String,
+    endpoint_kind: String,
+    base_url: Option<String>,
+) -> AiConnectionDiagnostic {
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url,
+        api_format,
+        endpoint_kind,
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: None,
+        error_kind: Some("missing-base-url".to_string()),
+    }
+}
+
 pub(crate) async fn test_openai_compatible_connection(
     api_key: String,
     provider_id: String,
     model_id: String,
     base_url: Option<String>,
 ) -> AiConnectionDiagnostic {
-    let request_url = format!(
-        "{}/responses",
-        normalize_openai_compatible_base_url(base_url.clone())
-    );
+    let Some(base_url) = normalize_openai_compatible_base_url(base_url) else {
+        return missing_base_url_diagnostic(
+            provider_id,
+            model_id,
+            "openai-responses".to_string(),
+            "responses".to_string(),
+            None,
+        );
+    };
+    let request_url = format!("{}/responses", base_url);
     let client = match reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .timeout(AI_CONNECTION_TEST_TIMEOUT)
@@ -470,7 +515,7 @@ pub(crate) async fn test_openai_compatible_connection(
                 ok: false,
                 provider_id,
                 model_id,
-                base_url: redact_ai_connection_base_url(base_url),
+                base_url: redact_url_origin(&base_url),
                 api_format: "openai-responses".to_string(),
                 endpoint_kind: "responses".to_string(),
                 credential_source: "z-pet-local-file".to_string(),
@@ -510,7 +555,7 @@ pub(crate) async fn test_openai_compatible_connection(
                     ok: false,
                     provider_id,
                     model_id,
-                    base_url: redact_ai_connection_base_url(base_url),
+                    base_url: redact_url_origin(&base_url),
                     api_format: "openai-responses".to_string(),
                     endpoint_kind: "responses".to_string(),
                     credential_source: "z-pet-local-file".to_string(),
@@ -526,7 +571,7 @@ pub(crate) async fn test_openai_compatible_connection(
                 ok: true,
                 provider_id,
                 model_id,
-                base_url: redact_ai_connection_base_url(base_url),
+                base_url: redact_url_origin(&base_url),
                 api_format: "openai-responses".to_string(),
                 endpoint_kind: "responses".to_string(),
                 credential_source: "z-pet-local-file".to_string(),
@@ -551,7 +596,7 @@ pub(crate) async fn test_openai_compatible_connection(
         ok: false,
         provider_id,
         model_id,
-        base_url: redact_ai_connection_base_url(base_url),
+        base_url: redact_url_origin(&base_url),
         api_format: "openai-responses".to_string(),
         endpoint_kind: "responses".to_string(),
         credential_source: "z-pet-local-file".to_string(),
