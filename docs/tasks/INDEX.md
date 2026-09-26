@@ -16,7 +16,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0019](./doing/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-26 |
 | [ZP-2026-0073](./doing/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用控制面与桌宠包导入闭环 | 2026-09-24 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-20 |
 | [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
@@ -44,6 +43,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0080](./proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) | 旧 native AI 聊天 adapter 退场裁决 | 2026-09-26 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
 
@@ -58,6 +58,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0017](./done/ZP-2026-0017-native-ai-response-budget.md) | Native AI provider response body budget | 2026-09-26 |
+| [ZP-2026-0019](./done/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-26 |
 | [ZP-2026-0022](./done/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-26 |
 | [ZP-2026-0030](./done/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-26 |
 | [ZP-2026-0071](./done/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-26 |

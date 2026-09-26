@@ -110,7 +110,7 @@ flowchart TD
 
 ## 尚待实现的能力
 
-`rust-genai` 迁移由 [ZP-2026-0019](../../tasks/doing/ZP-2026-0019-rust-genai-chat-transport.md) 跟踪。截至 2026-09-26，genai 已承接四条 native 聊天格式的纯文本请求：任意显式根地址的 Chat Completions（含无密钥本地服务，Go 根地址用上游 Go adapter）、显式根地址的 Responses、Anthropic Messages（含 openai-compatible 单模型覆盖）与 Gemini GenerateContent，含图片输入与既有取消 / 超时 / 错误分类 / 4 MiB 内容预算。工具请求、SDK 改写形状（`::`、Go minimax、effort 后缀）与隐式默认 endpoint 仍走旧 adapter；连接测试和模型发现为独立实现已随任务验收。旧实现删除的裁决条件见该任务"旧实现保留边界"。
+`rust-genai` 迁移由 [ZP-2026-0019](../../tasks/done/ZP-2026-0019-rust-genai-chat-transport.md) 跟踪并于 2026-09-26 归档。genai 已承接四条 native 聊天格式的纯文本请求：任意显式根地址的 Chat Completions（含无密钥本地服务，Go 根地址用上游 Go adapter）、显式根地址的 Responses、Anthropic Messages（含 openai-compatible 单模型覆盖）与 Gemini GenerateContent，含图片输入与既有取消 / 超时 / 错误分类 / 4 MiB 内容预算。工具请求、SDK 改写形状（`::`、Go minimax、effort 后缀）与隐式默认 endpoint 仍走旧 adapter；连接测试和模型发现为独立实现已随任务验收。旧实现删除的裁决由 [ZP-2026-0080](../../tasks/proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 承接。
 
 1. 响应体预算策略已于 2026-09-26 与 ZP-2026-0017 完全合并（`response_budget.rs` 覆盖全部自有 native HTTP 读取）；仍需补齐 Anthropic / Gemini / Responses 的真实 provider 回归（当前服务限流或凭据缺失）。
 2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。

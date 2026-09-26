@@ -52,4 +52,4 @@ Related: ZP-2026-0016; ZP-2026-0019; docs/architecture/ai/ai-provider-integratio
 
 # 遗留边界
 
-rust-genai SDK 内部的原始 HTTP / 错误 body 读取不由本任务的 helper 约束，仍属 [ZP-2026-0019](../doing/ZP-2026-0019-rust-genai-chat-transport.md) 的已记录风险；扩大 genai 路由范围前需继续评估。
+rust-genai SDK 内部的原始 HTTP / 错误 body 读取不由本任务的 helper 约束，仍属 [ZP-2026-0019](./ZP-2026-0019-rust-genai-chat-transport.md) 的已记录风险；扩大 genai 路由范围前需继续评估。
