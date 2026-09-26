@@ -9,6 +9,7 @@ import {
 } from "../runtime/pet-runtime-contract";
 import {
 	commitSandboxPreferencesFromAnotherWindow,
+	createHitTesterSpy,
 	createStorageStub,
 	createTestAppearance,
 	createWindowControllerSpy,
@@ -141,6 +142,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -184,6 +186,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -233,6 +236,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -260,6 +264,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -289,6 +294,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -317,7 +323,7 @@ describe("pet-app window layout", () => {
 			resolvePosition = resolve;
 		}));
 		windowController.loadSavedWindowOuterPosition = loadSavedWindowOuterPosition;
-		const mounted = mountPetApp(root, { appearance: createTestAppearance(), storage, windowController });
+		const mounted = mountPetApp(root, { hitTester: createHitTesterSpy(), appearance: createTestAppearance(), storage, windowController });
 		await vi.waitFor(() => {
 			expect(loadSavedWindowOuterPosition).toHaveBeenCalled();
 		});
@@ -339,7 +345,7 @@ describe("pet-app window layout", () => {
 		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		await mountPetApp(root, { appearance: createTestAppearance(), storage, windowController });
+		await mountPetApp(root, { hitTester: createHitTesterSpy(), appearance: createTestAppearance(), storage, windowController });
 		const canonicalBefore = storage.getItem("z-pet:preferences:sandbox");
 		vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("Storage full"); });
 		await windowController.triggerMove({ x: 320, y: 240 });
@@ -364,6 +370,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -455,6 +462,7 @@ describe("pet-app window layout", () => {
 			.windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -531,6 +539,7 @@ describe("pet-app window layout", () => {
 			.windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -623,6 +632,7 @@ describe("pet-app window layout", () => {
 			.windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -691,6 +701,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -743,6 +754,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -782,6 +794,7 @@ describe("pet-app window layout", () => {
 		};
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -825,6 +838,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -855,6 +869,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -890,6 +905,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -932,6 +948,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -981,6 +998,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1030,6 +1048,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1064,6 +1083,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1108,6 +1128,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1138,6 +1159,7 @@ describe("pet-app window layout", () => {
 		vi.spyOn(Math, "random").mockReturnValue(0);
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1172,6 +1194,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -1201,6 +1224,7 @@ describe("pet-app window layout", () => {
 
 		const remountRoot = document.createElement("div");
 		await mountPetApp(remountRoot, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -1219,6 +1243,7 @@ describe("pet-app window layout", () => {
 		const externallyUpdatedScale = 0.8;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -1271,6 +1296,7 @@ describe("pet-app window layout", () => {
 			const windowController = createWindowControllerSpy();
 
 			await mountPetApp(root, {
+				hitTester: createHitTesterSpy(),
 				appearance: createTestAppearance(),
 				storage: createStorageStub(),
 				windowController,
@@ -1298,6 +1324,7 @@ describe("pet-app window layout", () => {
 		vi.stubGlobal("localStorage", storage);
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -1342,6 +1369,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,

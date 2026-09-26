@@ -2,7 +2,7 @@ import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-mode
 import type { PetActionGroupMaterialProjection } from "../suite/pet-action-editor-model";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { resolvePetFeedbackTarget } from "./pet-feedback-target";
-import type { PetHitTester } from "./pet-hit-test";
+import type { PetHitTestArgs, PetHitTester } from "./pet-hit-test";
 import {
   createPetImageManager,
   type PetResolvedAppearanceSnapshot,
@@ -173,7 +173,9 @@ export function createPetRuntime({
       DEFAULT_PET_SCHEDULER_CONFIG.freeActivityDelayJitterMs,
   };
   let isInteractive: boolean | null = null;
-  let cursorPollInFlight = false;
+  let interactivityRequest = 0;
+  let attached = false;
+  let renderingActive = true;
   let interactiveStateOperation: Promise<void> = Promise.resolve();
   let feedbackReturnTimeoutId: number | null = null;
   let activePreviewPlaybackMode: "once" | "loop" | null = null;
@@ -556,7 +558,11 @@ export function createPetRuntime({
     resolveDisabledLoopEffectPresets: () =>
       activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
     syncIdleAnimation: idleAnimationDriver.sync,
-    onVisualTransitionComplete,
+    onVisualTransitionComplete() {
+      // Construction also renders synchronously, before the control surface exists.
+      if (attached) void syncInteractivityFromCursor();
+      onVisualTransitionComplete?.();
+    },
   });
 
   function isRestCycleEligible(): boolean {
@@ -773,14 +779,12 @@ export function createPetRuntime({
     contextMenuPoseReturnTimeoutId = null;
   }
 
-  async function setInteractiveState(nextInteractive: boolean): Promise<void> {
+  async function setInteractiveState(nextInteractive: boolean, request = ++interactivityRequest): Promise<void> {
     const operation = interactiveStateOperation
       .catch(() => {})
       .then(async () => {
-        if (nextInteractive === isInteractive) {
-          return;
-        }
-
+        // Check inside the native write queue as well as after decoding.
+        if (request !== interactivityRequest || nextInteractive === isInteractive) return;
         await windowController.setInteractive(nextInteractive);
         isInteractive = nextInteractive;
       });
@@ -788,67 +792,112 @@ export function createPetRuntime({
     await operation;
   }
 
-  async function syncInteractivityFromCursor(): Promise<void> {
-    if (cursorPollInFlight) {
-      return;
-    }
+  function createHitTestArgs(point: { x: number; y: number }): PetHitTestArgs {
+    const visual = renderer.getHitTestVisual();
+    return {
+      mode: state.mode,
+      cardRect: card.getBoundingClientRect(),
+      point,
+      snapshot: visual.snapshot,
+      image: visual.image,
+      transitioning: visual.transitioning,
+    };
+  }
 
-    cursorPollInFlight = true;
-
+  async function syncInteractivityFromCursor(point?: { x: number; y: number }): Promise<void> {
+    const request = ++interactivityRequest;
     try {
+      if (!renderingActive) return;
       if (controlSurface.hasActivePointerGesture()) {
-        await setInteractiveState(true);
+        await setInteractiveState(true, request);
         return;
       }
-
-      const [cursorPosition, windowOuterPosition, scaleFactor] =
-        await Promise.all([
+      let viewportPoint = point;
+      if (!viewportPoint) {
+        const [cursorPosition, windowOuterPosition, scaleFactor] = await Promise.all([
           windowController.getCursorPosition(),
           windowController.getWindowOuterPosition(),
           windowController.getScaleFactor(),
         ]);
-
-      if (!cursorPosition || !windowOuterPosition) {
-        return;
+        if (request !== interactivityRequest) return;
+        if (!cursorPosition || !windowOuterPosition || !Number.isFinite(scaleFactor) || scaleFactor <= 0) return;
+        viewportPoint = {
+          x: (cursorPosition.x - windowOuterPosition.x) / scaleFactor,
+          y: (cursorPosition.y - windowOuterPosition.y) / scaleFactor,
+        };
       }
 
-      const viewportPoint = {
-        x: (cursorPosition.x - windowOuterPosition.x) / scaleFactor,
-        y: (cursorPosition.y - windowOuterPosition.y) / scaleFactor,
-      };
-
-      const cursorInsidePet = await hitTester.isInteractiveAt({
-        mode: state.mode,
-        cardRect: card.getBoundingClientRect(),
-        point: viewportPoint,
-      });
-      const cursorInsideOverlay = controlSurface.isInteractiveOverlayAt?.(viewportPoint) ?? false;
-
-      if (controlSurface.isContextMenuOpen()) {
-        controlSurface.syncPointerProtection({
-          x: viewportPoint.x,
-          y: viewportPoint.y,
-          cursorInsidePet: cursorInsidePet || cursorInsideOverlay,
-        });
-        await setInteractiveState(true);
+      const visualRevision = renderer.getHitTestVisual().revision;
+      const args = createHitTestArgs(viewportPoint);
+      const pendingHit = hitTester.isInteractiveAt(args);
+      const settledHit = hitTester.isInteractiveAtSettled?.(args);
+      // Loading/failure must release a previously interactive transparent card
+      // immediately, while independent controls retain their own hit regions.
+      if (settledHit !== undefined) await applyCursorInteractivity(viewportPoint, settledHit, request);
+      const cursorInsidePet = await pendingHit;
+      if (request !== interactivityRequest) return;
+      if (visualRevision !== renderer.getHitTestVisual().revision) {
+        // Decode belonged to a replaced material. Refresh using the global cursor.
+        void syncInteractivityFromCursor();
         return;
       }
-
-      if (controlSurface.isResizeEditing()) {
-        await setInteractiveState(
-          controlSurface.isResizeInteractiveAt?.({
-            x: viewportPoint.x,
-            y: viewportPoint.y,
-            cursorInsidePet: cursorInsidePet || cursorInsideOverlay,
-          }) ?? (cursorInsidePet || cursorInsideOverlay),
-        );
-        return;
+      await applyCursorInteractivity(viewportPoint, cursorInsidePet, request);
+    } catch {
+      // Shell failures must not become unhandled watchdog rejections. Keep active
+      // gestures/menu usable, otherwise fail safely until the next cursor sample.
+      if (request === interactivityRequest) {
+        await setInteractiveState(controlSurface.hasActivePointerGesture() || controlSurface.isContextMenuOpen(), request).catch(() => {});
       }
-
-      await setInteractiveState(cursorInsidePet || cursorInsideOverlay);
-    } finally {
-      cursorPollInFlight = false;
     }
+  }
+
+  async function applyCursorInteractivity(viewportPoint: { x: number; y: number }, cursorInsidePet: boolean, request: number): Promise<void> {
+    if (request !== interactivityRequest) return;
+    // A gesture can start while cursor retrieval or image decode is pending.
+    if (controlSurface.hasActivePointerGesture()) {
+      await setInteractiveState(true, request);
+      return;
+    }
+    const cursorInsideOverlay = controlSurface.isInteractiveOverlayAt?.(viewportPoint) ?? false;
+    if (controlSurface.isContextMenuOpen()) {
+      controlSurface.syncPointerProtection({ ...viewportPoint, cursorInsidePet: cursorInsidePet || cursorInsideOverlay });
+      await setInteractiveState(true, request);
+      return;
+    }
+    if (controlSurface.isResizeEditing()) {
+      await setInteractiveState(
+        controlSurface.isResizeInteractiveAt?.({ ...viewportPoint, cursorInsidePet: cursorInsidePet || cursorInsideOverlay })
+          ?? (cursorInsidePet || cursorInsideOverlay), request,
+      );
+      return;
+    }
+    await setInteractiveState(cursorInsidePet || cursorInsideOverlay, request);
+  }
+
+  function handlePointerMove(event: PointerEvent): void {
+    void syncInteractivityFromCursor({ x: event.clientX, y: event.clientY });
+  }
+
+  function handleImageLoad(): void {
+    hitTester.invalidate?.('image-load');
+    void syncInteractivityFromCursor();
+  }
+
+  function handleVisibilityChange(): void {
+    interactivityRequest += 1;
+    if (document.visibilityState !== 'hidden') handleImageLoad();
+  }
+
+  function guardCardPointerEvent(event: MouseEvent): boolean {
+    // Gesture completion and resize controls retain their existing route.
+    if (controlSurface.hasActivePointerGesture() || controlSurface.isResizeEditing()) return true;
+    if (hitTester.isInteractiveAtSettled?.(createHitTestArgs({ x: event.clientX, y: event.clientY })) === false) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void syncInteractivityFromCursor({ x: event.clientX, y: event.clientY });
+      return false;
+    }
+    return true;
   }
 
   function isClickFeedbackMode(
@@ -1117,6 +1166,14 @@ export function createPetRuntime({
   }
 
   function handleCardClick(event: MouseEvent): void {
+    // Enter/Space button activation has no pointer coordinates to alpha-test.
+    const isKeyboardActivation = event.detail === 0 && event.clientX === 0 && event.clientY === 0;
+    if (!isKeyboardActivation && !guardCardPointerEvent(event)) {
+      // This click already ended a drag's suppression window, even though its
+      // transparent point must not dispatch feedback.
+      controlSurface.consumeSuppressedClick();
+      return;
+    }
     event.preventDefault();
     void runtime.dispatchClickAtPoint({
       x: event.clientX,
@@ -1182,13 +1239,27 @@ export function createPetRuntime({
 
   const runtime: PetRuntime = {
     attach(): void {
+      attached = true;
       idleAnimationDriver.attach();
+      window.addEventListener("pointermove", handlePointerMove, { passive: true });
+      card.addEventListener("load", handleImageLoad, true);
+      card.addEventListener("mousedown", guardCardPointerEvent, true);
+      card.addEventListener("contextmenu", guardCardPointerEvent, true);
+      document.addEventListener("visibilitychange", handleVisibilityChange);
       if (enableCardClickFeedback) {
         card.addEventListener("click", handleCardClick);
       }
       scheduler.refresh();
     },
     detach(): void {
+      attached = false;
+      renderingActive = false;
+      interactivityRequest += 1;
+      window.removeEventListener("pointermove", handlePointerMove);
+      card.removeEventListener("load", handleImageLoad, true);
+      card.removeEventListener("mousedown", guardCardPointerEvent, true);
+      card.removeEventListener("contextmenu", guardCardPointerEvent, true);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (enableCardClickFeedback) {
         card.removeEventListener("click", handleCardClick);
       }
@@ -1498,6 +1569,8 @@ export function createPetRuntime({
       }
 
       if (command.type === "update-appearance") {
+        interactivityRequest += 1;
+        hitTester.invalidate?.("appearance");
         imageManager?.updateAppearance(command.appearance);
         motionLifecycle.syncAppliedAction(renderedAppliedAction);
         renderer.render({
@@ -1534,7 +1607,13 @@ export function createPetRuntime({
       });
     },
     setRenderingActive(active: boolean): void {
+      renderingActive = active;
+      interactivityRequest += 1;
       idleAnimationDriver.setRenderingActive(active);
+      if (active) {
+        hitTester.invalidate?.("window-visible");
+        if (attached) void syncInteractivityFromCursor();
+      }
     },
     syncInteractivityFromCursor,
   };

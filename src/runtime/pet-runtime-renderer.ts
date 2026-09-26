@@ -56,6 +56,15 @@ export function createPetRuntimeRenderer({
 	let flipTransitionMode: PetMode | null = null;
 	let flipTransitionGeneration = 0;
 	let disposed = false;
+	const faceSnapshots = new Map<PetFaceSide, PetResolvedAppearanceSnapshot>();
+	let visualRevision = 0;
+
+	function syncFace(side: PetFaceSide, snapshot: PetResolvedAppearanceSnapshot): void {
+		const faceImage = getFaceImage(side);
+		if (!faceImage) return;
+		syncImageSrc(faceImage, snapshot.src);
+		faceSnapshots.set(side, { ...snapshot });
+	}
 
 	function getFaceImage(side: PetFaceSide): HTMLImageElement | null {
 		return side === 'front' ? frontImage : backImage;
@@ -184,35 +193,20 @@ export function createPetRuntimeRenderer({
 			return;
 		}
 
-		const visibleImage = getFaceImage(visibleFaceSide);
-		const hiddenImage = getFaceImage(getHiddenFaceSide());
-
-		if (visibleImage) {
-			syncImageSrc(visibleImage, snapshot.src);
-		}
-
-		if (hiddenImage && flipTransitionTimeoutId === null) {
-			syncImageSrc(hiddenImage, snapshot.src);
-		}
+		syncFace(visibleFaceSide, snapshot);
+		if (flipTransitionTimeoutId === null) syncFace(getHiddenFaceSide(), snapshot);
 	}
 
 	function completeFlipTransition(): void {
 		const snapshot = resolveSnapshot(getCurrentMode());
 
 		if (snapshot) {
-			const visibleImage = getFaceImage(visibleFaceSide);
-			const hiddenImage = getFaceImage(getHiddenFaceSide());
-
-			if (visibleImage) {
-				syncImageSrc(visibleImage, snapshot.src);
-			}
-
-			if (hiddenImage) {
-				syncImageSrc(hiddenImage, snapshot.src);
-			}
+			syncFace(visibleFaceSide, snapshot);
+			syncFace(getHiddenFaceSide(), snapshot);
 		}
 
 		clearFlipClasses();
+		visualRevision += 1;
 		onVisualTransitionComplete?.();
 	}
 
@@ -221,16 +215,8 @@ export function createPetRuntimeRenderer({
 		const nextFlipClass = nextVisibleFaceSide === 'back'
 			? PET_FLIP_TO_WORKING_CLASS
 			: PET_FLIP_TO_IDLE_CLASS;
-		const nextVisibleImage = getFaceImage(nextVisibleFaceSide);
-		const currentVisibleImage = getFaceImage(visibleFaceSide);
-
-		if (nextVisibleImage && snapshot) {
-			syncImageSrc(nextVisibleImage, snapshot.src);
-		}
-
-		if (mode === 'idle' && currentVisibleImage && snapshot) {
-			syncImageSrc(currentVisibleImage, snapshot.src);
-		}
+		if (snapshot) syncFace(nextVisibleFaceSide, snapshot);
+		if (mode === 'idle' && snapshot) syncFace(visibleFaceSide, snapshot);
 
 		clearFlipTransitionTimeout();
 		clearFlipClasses();
@@ -250,6 +236,15 @@ export function createPetRuntimeRenderer({
 	}
 
 	return {
+		/** The same immutable material snapshot that was assigned to this face. */
+		getHitTestVisual() {
+			return {
+				revision: visualRevision,
+				snapshot: faceSnapshots.get(visibleFaceSide) ?? null,
+				image: getFaceImage(visibleFaceSide),
+				transitioning: disposed || flipTransitionMode !== null,
+			};
+		},
 		shouldAnimateFlip(): boolean {
 			return shouldAnimateFlip;
 		},
@@ -257,6 +252,7 @@ export function createPetRuntimeRenderer({
 			if (disposed) {
 				return;
 			}
+			visualRevision += 1;
 			const snapshot = resolveSnapshot(visualSlot);
 			syncIdleAnimation?.({ mode, appliedAction });
 

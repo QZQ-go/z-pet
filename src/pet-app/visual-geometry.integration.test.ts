@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
 import type { PetVisualGeometry } from '../asset-store/pet-geometry';
-import { seedSandboxPreferences } from './test-helpers';
+import { createHitTesterSpy, seedSandboxPreferences } from './test-helpers';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 
 const loadPetVisualGeometryMock = vi.hoisted(() => vi.fn<(imageUrl: string, alphaThreshold: number) => Promise<PetVisualGeometry | null>>(async () => null));
@@ -143,6 +143,7 @@ describe('pet-app visual geometry', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController: createWindowControllerStub(),
     });
@@ -157,6 +158,7 @@ describe('pet-app visual geometry', () => {
     loadPetVisualGeometryMock.mockImplementation(() => geometryGate.promise);
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -197,6 +199,7 @@ describe('pet-app visual geometry', () => {
     loadPetVisualGeometryMock.mockImplementation(() => geometryGate.promise);
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -246,6 +249,7 @@ describe('pet-app visual geometry', () => {
     loadPetVisualGeometryMock.mockImplementation(() => geometryGate.promise);
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -320,6 +324,7 @@ describe('pet-app visual geometry', () => {
     });
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -367,6 +372,7 @@ describe('pet-app visual geometry', () => {
     loadPetVisualGeometryMock.mockResolvedValue(null);
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       storage,
       windowController: createWindowControllerStub(),
@@ -425,6 +431,7 @@ describe('pet-app visual geometry', () => {
     loadPetVisualGeometryMock.mockResolvedValue(null);
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       installedAssetRegistry,
       storage,
@@ -485,6 +492,7 @@ describe('pet-app visual geometry', () => {
     loadPetVisualGeometryMock.mockResolvedValue(geometry);
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       installedAssetRegistry,
       persistComputedAssetGeometry,

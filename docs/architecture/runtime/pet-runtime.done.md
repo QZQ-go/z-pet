@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-21
-> 更新触发：工作态按实际 preset 时长交接基础动效，呼吸从中性姿态平滑起步
+> 最后更新：2026-09-26
+> 更新触发：WebView 透明像素命中、素材快照和输入同步加固（ZP-2026-0077）
 
 ## 职责
 
@@ -37,7 +37,8 @@
 - `src/asset-store/pet-appearance.ts`：按模式解析素材；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export
 - `src/runtime/pet-feedback-target.ts`：点击反馈语义判断
 - `src/runtime/pet-stage.ts`：把运行时结果渲染到舞台
-- `src/runtime/pet-hit-test.ts`：按透明度判断是否命中桌宠
+- `src/runtime/pet-hit-test.ts`：alpha raster 缓存、失败诊断与重试、同步和异步命中查询
+- `src/runtime/pet-hit-test-geometry.ts`：可见图片的二维逆变换与保守几何校验
 - `src/asset-store/pet-geometry.ts`：视觉边界和缩放相关几何数据
 - `src/pet-app/runtime-projection.ts`：把 suite / preferences / action editor model 投影成 runtime 可消费的 action groups、trigger bindings 与 selected applied actions
 - native-renderer-frame-projection（2026-08-28 已剔除）：把 runtime projection 与 image manager snapshot 转成 Windows native renderer 可缓存的 idle / once / loop frame plan 与低敏 manifest
@@ -110,6 +111,16 @@
 当前 `src/runtime/pet-runtime.ts` 已经收敛为运行时核心：它继续装配调度器、编排器、applied action lifecycle、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/runtime/pet-runtime-renderer.ts`，把 once action 完成计时收敛到了 `src/runtime/pet-motion-lifecycle.ts`，把点击区域解释收敛到了 `src/runtime/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约、scheduler、orchestrator 或 lifecycle helper，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
 
 基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入单一 `--pet-idle-transform` motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。driver 必须同时响应 DOM `visibilitychange` 与 shell-level rendering-active 信号：前者覆盖浏览器 / WebView 页面可见性，后者覆盖 Tauri 原生 `window.hide()`、托盘和快捷键路径。`setRenderingActive(false)` 只清理 idle frame 与 CSS 变量，不清空 scheduler / mode / applied action 语义；恢复为 true 后，如果仍处于可见基础 idle 条件，则继续按 profile 调度。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。用户可通过 `PetPreferences.performancePowerMode` 请求低功耗；主桌宠装配层用 `createPetPerformanceProfile(platform, { powerMode })` 解析最终 profile，并在偏好变化时通过 `runtime.setPerformanceProfile(profile)` 即时更新 idle driver policy 与当前 applied action 渲染。Windows production 测量可以通过 Host Shell 暴露的本次启动诊断 override 临时请求 `low-power`，但这个 override 只影响装配层传入的最终 profile，不写入 `PetPreferences`，控制面仍显示用户真实保存的性能模式。Windows 与 Mac 会实际进入 `low-power`：Windows 降到 `15fps` 和更低 idle 幅度；Mac 首版实验降到 `30fps` 和较低 idle 幅度，并允许 dev-only `VITE_ZPET_IDLE_EXPERIMENT=continuous-24fps` 做 24fps 对照采样。两端都会通过装配层写入 `.pet-stage` 的 `data-pet-performance-power-mode` / `data-pet-visual-effects` 触发主桌宠表面的轻量视觉降级；默认路径不进入低功耗，也不把平台识别逻辑下放给 runtime。
+
+### WebView 透明像素命中与输入同步
+
+2026-09-26（ZP-2026-0077）起，`pet-hit-test.ts` 以 renderer 当前可见 face 保存的 `{ assetKey, src, hitTestSrc }` 快照作为 raster 身份，不按 mode 重新随机解析 action-group material。图片未就绪、翻牌中、来源不一致或无法可靠映射几何时返回未命中；解码完成后再次核对图片和实时几何。`pet-hit-test-geometry.ts` 将可逆的二维位移、缩放、倾斜旋转及落定背面的镜像映射回图片内容框；部分 3D 翻牌、透视、裁剪或 mask 等不支持的情况保守穿透，并计入祖先透明度。
+
+alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、尺寸未就绪、Canvas context / draw / getImageData 与 SecurityError 分别诊断，失败不回退为整卡矩形。临时失败以 1 秒到 30 秒退避重试，稳定不支持等待显式失效；appearance 更新、图片 load、页面恢复可见或 shell rendering-active 恢复会使失败可立即重试。成功 raster 继续缓存。持久诊断只记录素材身份指纹、来源种类和失败阶段，不保存原始 URL、本机路径或浏览器错误正文；可选内存 observer 接收原始 snapshot 供调试。
+
+运行时保留 100ms native cursor watchdog，并用 `pointermove` 即时刷新。每轮采样、异步解码与串行原生写入队列都检查请求代次；可见素材 revision 改变时重新采样，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 仍按各自控制面命中规则参与交互。
+
+卡片 pointer click 在派发反馈前调用 `isInteractiveAtSettled()`，透明或未解析点不能利用旧 native interactive 状态触发摸头；mousedown / contextmenu 捕获阶段也执行相同保护。键盘 Enter/Space 激活和 `dispatchClickAtPoint()` 命令入口保持既有语义；拒绝拖拽末尾的透明 click 时消费该次 click suppression，避免吞掉下一次主体点击。这些保护不承诺将已经被原生窗口截获的同一次 click 重放给后层应用。
 
 当前 `PetMode` 由 `src/runtime/pet-state.ts` 定义，覆盖：
 

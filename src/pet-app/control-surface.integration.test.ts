@@ -112,6 +112,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -169,6 +170,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -202,6 +204,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -235,6 +238,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -261,6 +265,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -281,6 +286,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -298,6 +304,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -313,6 +320,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -329,6 +337,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -345,6 +354,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -360,6 +370,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -417,6 +428,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -434,6 +446,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -490,6 +503,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -550,6 +564,7 @@ describe("pet-app control surface", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -568,6 +583,7 @@ describe("pet-app control surface", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -586,6 +602,7 @@ describe("pet-app control surface", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,

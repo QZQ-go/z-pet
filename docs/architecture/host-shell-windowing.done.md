@@ -117,6 +117,8 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 - 显示隐藏启动的主窗口
 - 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
 
+WebView 主桌宠仍通过整窗 `setIgnoreCursorEvents` 切换交互性，不是原生逐像素窗口。2026-09-26 起 runtime 以当前可见素材 alpha 和实时几何决定命中：读取失败保守穿透、pointermove 即时刷新、100ms native watchdog 在窗口穿透后负责重新捕获主体，所有异步原生写入按请求代次防止旧状态覆盖。同步 DOM click guard 只阻止透明点触发反馈，不能把已截获的系统点击重放给后层窗口；详细契约见 [Pet Runtime](./runtime/pet-runtime.done.md#webview-透明像素命中与输入同步)。此轮不改变 DComp 原生表面或 `.zpet` 资产格式。
+
 主窗口 resize / scale factor change 回调只表达宿主窗口观察到的运行时事实。它们可以触发当前 effective scale 重新应用、resize 草稿预览更新、视觉几何刷新或窗口尺寸纠偏，但不能把观察到的窗口尺寸或屏幕约束值直接持久化为 `PetPreferences.petScale`。桌宠大小配置的保存资格属于 App State / Preferences 的 configured scale 写入入口，只有用户明确保存 resize 或控制台明确保存大小设置时才写入。
 
 主窗口尺寸同步还必须保留前端传入的 layout mode 语义。普通 idle 尺寸收缩是长期透明合成面积优化；打开右键菜单、本地 settings panel 或 resize chrome 时可以临时扩窗，避免 Web 浮层被透明窗口边界裁切。scale factor change、native resize echo 和离屏 fallback 都应使用对应模式的 layout contract 计算锚点，而不是假设单一全局 safe inset。

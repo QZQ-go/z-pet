@@ -75,6 +75,13 @@ export function createMountedPetRuntime({
 			isInteractiveAt(args) {
 				return getActiveHitTester().isInteractiveAt(args);
 			},
+			get isInteractiveAtSettled() {
+				const tester = getActiveHitTester();
+				return tester.isInteractiveAtSettled?.bind(tester);
+			},
+			invalidate(reason) {
+				getActiveHitTester().invalidate?.(reason);
+			},
 		},
 		windowController,
 		state,

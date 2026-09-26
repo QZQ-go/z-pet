@@ -30,7 +30,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0077](./ready/ZP-2026-0077-pet-click-through-hit-test-hardening.md) | 桌宠透明区域点击穿透与命中测试加固 | 2026-09-25 |
 | [ZP-2026-0078](./ready/ZP-2026-0078-story-first-replaceable-participant.md) | 异闻篇章解绑定与可替换同行角色 | 2026-09-25 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
@@ -63,6 +62,7 @@
 | [ZP-2026-0071](./done/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-26 |
 | [ZP-2026-0072](./done/ZP-2026-0072-avatar-crop-editor-ux.md) | 头像裁切编辑器全图与裁切框交互优化 | 2026-09-26 |
 | [ZP-2026-0076](./done/ZP-2026-0076-quick-companion-input-mvp.md) | 桌宠快捷输入与桌面陪伴回复 MVP | 2026-09-26 |
+| [ZP-2026-0077](./done/ZP-2026-0077-pet-click-through-hit-test-hardening.md) | 桌宠透明区域点击穿透与命中测试加固 | 2026-09-26 |
 | [ZP-2026-0049](./done/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-25 |
 | [ZP-2026-0075](./done/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-09-25 |
 | [ZP-2026-0079](./done/ZP-2026-0079-suite-persona-projection-leak-repair.md) | 套组人设跨套组污染修复与本机数据修复 | 2026-09-25 |

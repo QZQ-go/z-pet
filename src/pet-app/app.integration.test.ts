@@ -130,6 +130,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -180,6 +181,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -206,6 +208,7 @@ describe('pet-app', () => {
     });
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       storage,
       windowController: createWindowControllerSpy(),
@@ -224,6 +227,7 @@ describe('pet-app', () => {
     const storage = createStorageStub();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       performancePowerModeOverride: 'low-power',
       storage,
@@ -251,6 +255,7 @@ describe('pet-app', () => {
     });
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       storage,
       windowController: createWindowControllerSpy(),
@@ -293,6 +298,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -328,6 +334,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -350,6 +357,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
@@ -375,6 +383,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });

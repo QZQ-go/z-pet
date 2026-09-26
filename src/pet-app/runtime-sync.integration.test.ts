@@ -10,6 +10,7 @@ import {
 } from "../runtime/pet-runtime-contract";
 import {
 	commitSandboxPreferencesFromAnotherWindow,
+	createHitTesterSpy,
 	createStorageStub,
 	createTestAppearance,
 	createWindowControllerSpy,
@@ -96,6 +97,7 @@ describe("pet-app runtime sync", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -127,6 +129,7 @@ describe("pet-app runtime sync", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -176,6 +179,7 @@ describe("pet-app runtime sync", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -234,6 +238,7 @@ describe("pet-app runtime sync", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -289,6 +294,7 @@ describe("pet-app runtime sync", () => {
 			.mockReturnValue(0.5);
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -333,6 +339,7 @@ describe("pet-app runtime sync", () => {
 			.mockReturnValue(0.5);
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -395,6 +402,7 @@ describe("pet-app runtime sync", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -459,6 +467,7 @@ describe("pet-app runtime sync", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -489,6 +498,7 @@ describe("pet-app runtime sync", () => {
 
 		const remountRoot = document.createElement("div");
 		await mountPetApp(remountRoot, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
