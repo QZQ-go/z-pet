@@ -28,62 +28,108 @@ impl Server {
 }
 
 pub(crate) fn serve(handler: impl FnOnce(&mut TcpStream) + Send + 'static) -> Server {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/v1", listener.local_addr().unwrap());
-    listener.set_nonblocking(true).unwrap();
-    let (tx, request) = mpsc::channel();
+    let (listener, sender, request) = bind_test_server();
+    let url = test_server_url(&listener);
     let worker = thread::spawn(move || {
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        let mut socket = loop {
-            match listener.accept() {
-                Ok((socket, _)) => break socket,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "client should connect"
-                    );
-                    thread::sleep(Duration::from_millis(5));
-                }
-                Err(error) => panic!("accept failed: {error}"),
-            }
-        };
-        socket.set_nonblocking(false).unwrap();
-        socket
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        socket
-            .set_write_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        let mut bytes = Vec::new();
-        let mut chunk = [0; 4096];
-        loop {
-            let count = socket.read(&mut chunk).unwrap();
-            assert!(count > 0, "request should not be truncated");
-            bytes.extend_from_slice(&chunk[..count]);
-            if let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
-                let headers = String::from_utf8(bytes[..end].to_vec()).unwrap();
-                let length = headers
-                    .lines()
-                    .filter_map(|line| line.split_once(':'))
-                    .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-                    .unwrap()
-                    .1
-                    .trim()
-                    .parse::<usize>()
-                    .unwrap();
-                if bytes.len() >= end + 4 + length {
-                    let body = serde_json::from_slice(&bytes[end + 4..end + 4 + length]).unwrap();
-                    tx.send((headers.to_ascii_lowercase(), body)).unwrap();
-                    break;
-                }
-            }
-        }
+        let mut socket = accept_request(&listener);
+        let (headers, body) = read_json_request(&mut socket);
+        sender.send((headers, body)).unwrap();
         handler(&mut socket);
     });
     Server {
         url,
         request,
         worker,
+    }
+}
+
+/// Serves `count` sequential requests (one connection each; responses should
+/// send `Connection: close` so the client opens a fresh connection per request).
+pub(crate) fn serve_requests(
+    count: usize,
+    handler: impl Fn(usize, &mut TcpStream) + Send + 'static,
+) -> Server {
+    let (listener, sender, request) = bind_test_server();
+    let url = test_server_url(&listener);
+    let worker = thread::spawn(move || {
+        for index in 0..count {
+            let mut socket = accept_request(&listener);
+            let (headers, body) = read_json_request(&mut socket);
+            sender.send((headers, body)).unwrap();
+            handler(index, &mut socket);
+        }
+    });
+    Server {
+        url,
+        request,
+        worker,
+    }
+}
+
+fn bind_test_server() -> (
+    TcpListener,
+    mpsc::Sender<(String, Value)>,
+    mpsc::Receiver<(String, Value)>,
+) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let (sender, request) = mpsc::channel();
+    (listener, sender, request)
+}
+
+fn test_server_url(listener: &TcpListener) -> String {
+    format!("http://{}/v1", listener.local_addr().unwrap())
+}
+
+fn accept_request(listener: &TcpListener) -> TcpStream {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        match listener.accept() {
+            Ok((socket, _)) => {
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                socket
+                    .set_write_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                return socket;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "client should connect"
+                );
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(error) => panic!("accept failed: {error}"),
+        }
+    }
+}
+
+fn read_json_request(socket: &mut TcpStream) -> (String, Value) {
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 4096];
+    loop {
+        let count = socket.read(&mut chunk).unwrap();
+        assert!(count > 0, "request should not be truncated");
+        bytes.extend_from_slice(&chunk[..count]);
+        if let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+            let headers = String::from_utf8(bytes[..end].to_vec()).unwrap();
+            let length = headers
+                .lines()
+                .filter_map(|line| line.split_once(':'))
+                .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                .unwrap()
+                .1
+                .trim()
+                .parse::<usize>()
+                .unwrap();
+            if bytes.len() >= end + 4 + length {
+                let body = serde_json::from_slice(&bytes[end + 4..end + 4 + length]).unwrap();
+                return (headers.to_ascii_lowercase(), body);
+            }
+        }
     }
 }
 
@@ -143,13 +189,6 @@ fn route_preserves_explicit_protocol_and_non_go_connections() {
             "openai",
             "deepseek-flash",
             "openai-chat-completions",
-            Some("https://opencode.ai/zen/go/v1"),
-            false,
-        ),
-        (
-            "openai-compatible",
-            "deepseek-flash",
-            "openai-responses",
             Some("https://opencode.ai/zen/go/v1"),
             false,
         ),
@@ -500,7 +539,9 @@ async fn http_errors_keep_classification_and_redact_nested_bodies() {
 #[test]
 fn message_projection_rejects_invalid_images_and_empty_input() {
     assert_eq!(
-        request(vec![message(" ")]).unwrap_err().failure_stage,
+        request(RouteKind::OpenAiChat, vec![message(" ")])
+            .unwrap_err()
+            .failure_stage,
         "request-build"
     );
     let mut invalid = message("hello");
@@ -514,7 +555,7 @@ fn message_projection_rejects_invalid_images_and_empty_input() {
         data_url: Some("https://example.com/image.png".into()),
     });
     assert_eq!(
-        request(vec![invalid]).unwrap_err().kind,
+        request(RouteKind::OpenAiChat, vec![invalid]).unwrap_err().kind,
         "unsupported-capability"
     );
 }
@@ -896,6 +937,192 @@ async fn reasoning_is_not_forwarded_as_visible_text() {
     server.finish().await;
 }
 
+#[test]
+fn route_matches_openai_responses_format() {
+    let eligible = |model, base| {
+        supports_route(
+            "openai-compatible",
+            model,
+            "openai-responses",
+            base,
+            false,
+        )
+    };
+    assert!(eligible("gpt-5.4-mini", Some("https://api.example.com/v1")));
+    assert!(eligible("openai/gpt-5.5", Some("https://api.example.com/v1")));
+    assert!(!eligible("gpt-5.4-mini", None));
+    assert!(!eligible("gpt-5.5-low", Some("https://api.example.com/v1")));
+    assert!(!eligible("team::gpt-x", Some("https://api.example.com/v1")));
+    assert!(!supports_route(
+        "openai-compatible",
+        "gpt-5.4-mini",
+        "openai-responses",
+        Some("https://api.example.com/v1"),
+        true
+    ));
+    assert!(!supports_route(
+        "openai",
+        "gpt-4o-mini",
+        "openai-responses",
+        Some("https://api.openai.com/v1"),
+        false
+    ));
+}
+
+#[tokio::test]
+async fn responses_completion_maps_instructions_reasoning_and_images() {
+    let server = serve(|socket| {
+        let body = json!({
+            "id":"resp_1","object":"response","status":"completed","model":"gpt-5.4-mini",
+            "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}]
+        })
+        .to_string();
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .unwrap();
+    });
+    let messages = vec![
+        AiTextOnlyChatMessage {
+            role: "system".into(),
+            content: "persona".into(),
+            parts: Vec::new(),
+        },
+        AiTextOnlyChatMessage {
+            role: "user".into(),
+            content: "look".into(),
+            parts: vec![
+                AiChatMessagePart::Text {
+                    text: "look".into(),
+                },
+                AiChatMessagePart::Image {
+                    attachment_id: "image-1".into(),
+                    media_type: "image/png".into(),
+                    name: "test.png".into(),
+                    size_bytes: 3,
+                    width: None,
+                    height: None,
+                    data_url: Some("data:image/png;base64,YWJj".into()),
+                },
+            ],
+        },
+    ];
+    let response = complete_text_chat(
+        vec!["test-key".into()],
+        "openai-compatible",
+        "openai-responses",
+        "gpt-5.4-mini",
+        Some(server.url.as_str()),
+        messages,
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.text, "OK");
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/responses "));
+    assert!(headers.contains("authorization: bearer test-key"));
+    assert!(headers.contains("user-agent: z-pet/"));
+    assert!(!headers.contains("x-opencode-session"));
+    assert_eq!(body["model"], "gpt-5.4-mini");
+    assert_eq!(body["instructions"], "persona");
+    assert_eq!(body["store"], false);
+    assert_eq!(body["stream"], false);
+    assert_eq!(body["reasoning"]["effort"], "high");
+    assert_eq!(body["input"][0]["role"], "user");
+    assert_eq!(
+        body["input"][0]["content"][0],
+        json!({"type":"input_text","text":"look"})
+    );
+    assert_eq!(body["input"][0]["content"][1]["type"], "input_image");
+    assert_eq!(
+        body["input"][0]["content"][1]["image_url"],
+        "data:image/png;base64,YWJj"
+    );
+    assert!(body.get("tools").is_none());
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn responses_completion_retries_alternate_model_candidate() {
+    let server = serve_requests(2, |index, socket| {
+        if index == 0 {
+            let body = r#"{"error":{"message":"The model `gpt-5.5` does not exist"}}"#;
+            write!(
+                socket,
+                "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+        } else {
+            let body = json!({
+                "id":"resp_2","object":"response","status":"completed","model":"openai/gpt-5.5",
+                "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}]
+            })
+            .to_string();
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+        }
+    });
+    let response = complete_text_chat(
+        vec!["test-key".into()],
+        "openai-compatible",
+        "openai-responses",
+        "gpt-5.5",
+        Some(server.url.as_str()),
+        vec![message("hello")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.text, "OK");
+    let (first_headers, first_body) = server.request.recv().unwrap();
+    assert!(first_headers.starts_with("post /v1/responses "));
+    assert_eq!(first_body["model"], "gpt-5.5");
+    let (_second_headers, second_body) = server.request.recv().unwrap();
+    assert_eq!(second_body["model"], "openai/gpt-5.5");
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn responses_stream_parses_output_deltas() {
+    let server = serve(|socket| {
+        sse_headers(socket);
+        write!(
+            socket,
+            "data: {}\n\ndata: {}\n\n",
+            json!({"type":"response.output_text.delta","delta":"OK"}),
+            json!({"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"gpt-5.4-mini","output":[]}}),
+        )
+        .unwrap();
+    });
+    let mut stream = start_text_stream(
+        "openai-compatible",
+        "openai-responses",
+        "gpt-5.4-mini",
+        Some(server.url.as_str()),
+        "test-key".into(),
+        vec![message("hello")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+    assert!(stream.next_text().await.unwrap().is_none());
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/responses "));
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["reasoning"]["effort"], "high");
+    assert_eq!(body["instructions"], LEGACY_RESPONSES_DEFAULT_INSTRUCTIONS);
+    server.finish().await;
+}
+
 #[tokio::test]
 #[ignore = "needs a real keyless local OpenAI-compatible service, e.g. Ollama"]
 async fn live_local_keyless_chat() {
@@ -922,6 +1149,55 @@ async fn live_local_keyless_chat() {
             vec![String::new()],
             "openai-compatible",
             "openai-chat-completions",
+            &model,
+            Some(base_url.as_str()),
+            vec![message("Reply with exactly OK.")],
+        )
+        .await
+        .unwrap();
+        println!("{model}: non-streaming reply length {}", response.text.len());
+    };
+    tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "uses a configured OpenAI-compatible Responses credential and consumes quota"]
+async fn live_openai_responses_chat() {
+    let credential_ref = std::env::var("ZPET_GENAI_LIVE_RESPONSES_CREDENTIAL_REF")
+        .expect("set a local credential reference, not a key");
+    let base_url =
+        std::env::var("ZPET_GENAI_LIVE_RESPONSES_BASE_URL").expect("set the API root URL");
+    let model = std::env::var("ZPET_GENAI_LIVE_RESPONSES_MODEL").expect("set a model id");
+    let key = super::super::credentials::ai_get_local_credential_for_ref(
+        Some(credential_ref),
+        "openai-compatible".into(),
+        None,
+    )
+    .unwrap()
+    .expect("configured credential");
+    let run = async {
+        let mut stream = start_text_stream(
+            "openai-compatible",
+            "openai-responses",
+            &model,
+            Some(base_url.as_str()),
+            key.clone(),
+            vec![message("Reply with exactly OK.")],
+        )
+        .await
+        .unwrap();
+        let started = std::time::Instant::now();
+        let mut first = None;
+        let mut text = String::new();
+        while let Some(delta) = stream.next_text().await.unwrap() {
+            first.get_or_insert(started.elapsed());
+            text.push_str(&delta);
+        }
+        println!("{model}: streamed reply length {}, first={first:?}", text.len());
+        let response = complete_text_chat(
+            vec![key],
+            "openai-compatible",
+            "openai-responses",
             &model,
             Some(base_url.as_str()),
             vec![message("Reply with exactly OK.")],

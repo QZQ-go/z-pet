@@ -4,7 +4,7 @@ use super::messages::{
 };
 use super::routing::{
     map_ai_http_status, normalize_anthropic_messages_base_url, normalize_gemini_generate_content_base_url,
-    normalize_openai_compatible_base_url, opencode_go_session_header,
+    normalize_openai_compatible_base_url, opencode_go_session_header, wecode_model_candidates,
 };
 use super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
@@ -28,13 +28,19 @@ const LEGACY_MAX_OUTPUT_TOKENS: u32 = 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RouteKind {
     OpenAiChat,
+    OpenAiResponses,
     AnthropicMessages,
     GeminiGenerateContent,
 }
 
+/// Legacy Responses requests fall back to this instruction when the projected
+/// history has no system message, mirroring `create_openai_responses_instructions_and_input`.
+const LEGACY_RESPONSES_DEFAULT_INSTRUCTIONS: &str = "You are a z-pet assistant.";
+
 fn route_kind(provider: &str, format: &str) -> Option<RouteKind> {
     match (provider, format) {
         ("openai-compatible", "openai-chat-completions") => Some(RouteKind::OpenAiChat),
+        ("openai-compatible", "openai-responses") => Some(RouteKind::OpenAiResponses),
         ("anthropic", "anthropic-messages") | ("openai-compatible", "anthropic-messages") => {
             Some(RouteKind::AnthropicMessages)
         }
@@ -59,13 +65,16 @@ pub(super) fn supports_route(
         // The Go adapter sends MiniMax models through Anthropic on its own.
         && !(kind == RouteKind::OpenAiChat
             && model.to_ascii_lowercase().starts_with("minimax-"))
-        // OpenAI and Gemini adapters rewrite `model-<effort>` names (and Gemini
-        // also `model-zero`) into a trimmed model plus reasoning options.
+        // OpenAI-family and Gemini adapters rewrite `model-<effort>` names
+        // (and Gemini also `model-zero`) into a trimmed model plus reasoning
+        // options; Anthropic keeps model names verbatim.
         && !model_has_sdk_rewrite_suffix(model, kind)
         && match kind {
             // Only explicit user-configured roots take the SDK route; the
             // implicit default endpoint stays on the legacy adapter.
-            RouteKind::OpenAiChat => base_url.is_some_and(|url| !url.trim().is_empty()),
+            RouteKind::OpenAiChat | RouteKind::OpenAiResponses => {
+                base_url.is_some_and(|url| !url.trim().is_empty())
+            }
             RouteKind::AnthropicMessages | RouteKind::GeminiGenerateContent => true,
         }
 }
@@ -83,7 +92,7 @@ fn model_has_sdk_rewrite_suffix(model: &str, kind: RouteKind) -> bool {
 
 fn normalized_base_url(kind: RouteKind, base_url: Option<&str>) -> String {
     match kind {
-        RouteKind::OpenAiChat => {
+        RouteKind::OpenAiChat | RouteKind::OpenAiResponses => {
             normalize_openai_compatible_base_url(base_url.map(str::to_string))
         }
         RouteKind::AnthropicMessages => {
@@ -95,10 +104,14 @@ fn normalized_base_url(kind: RouteKind, base_url: Option<&str>) -> String {
     }
 }
 
-fn request(messages: Vec<AiTextOnlyChatMessage>) -> Result<ChatRequest, AiNativeChatError> {
+fn request(
+    kind: RouteKind,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<ChatRequest, AiNativeChatError> {
     validate_ai_chat_image_limits(&messages)
         .map_err(|kind| AiNativeChatError::with_stage(kind, "request-build"))?;
     let mut output = Vec::new();
+    let mut system_texts = Vec::new();
     for message in messages {
         let role = match message.role.as_str() {
             "system" => ChatRole::System,
@@ -113,7 +126,13 @@ fn request(messages: Vec<AiTextOnlyChatMessage>) -> Result<ChatRequest, AiNative
         if !has_image {
             let text = ai_chat_message_text_content(&message);
             if !text.is_empty() {
-                output.push(ChatMessage::new(role, text));
+                if role == ChatRole::System && kind == RouteKind::OpenAiResponses {
+                    // The legacy Responses adapter hoists system messages into
+                    // the top-level `instructions` field, not the input array.
+                    system_texts.push(text);
+                } else {
+                    output.push(ChatMessage::new(role, text));
+                }
             }
             continue;
         }
@@ -154,7 +173,16 @@ fn request(messages: Vec<AiTextOnlyChatMessage>) -> Result<ChatRequest, AiNative
             "request-build",
         ));
     }
-    Ok(ChatRequest::new(output))
+    let mut request = ChatRequest::new(output);
+    if kind == RouteKind::OpenAiResponses {
+        let system = if system_texts.is_empty() {
+            LEGACY_RESPONSES_DEFAULT_INSTRUCTIONS.to_string()
+        } else {
+            system_texts.join("\n\n")
+        };
+        request = request.with_system(system);
+    }
+    Ok(request)
 }
 
 fn target(kind: RouteKind, model: &str, base_url: Option<&str>, key: String) -> ServiceTarget {
@@ -174,6 +202,7 @@ fn target(kind: RouteKind, model: &str, base_url: Option<&str>, key: String) -> 
     let adapter_kind = match kind {
         RouteKind::OpenAiChat if go_endpoint => AdapterKind::OpenCodeGo,
         RouteKind::OpenAiChat => AdapterKind::OpenAI,
+        RouteKind::OpenAiResponses => AdapterKind::OpenAIResp,
         RouteKind::AnthropicMessages => AdapterKind::Anthropic,
         RouteKind::GeminiGenerateContent => AdapterKind::Gemini,
     };
@@ -203,8 +232,15 @@ fn options(kind: RouteKind, base_url: Option<&str>) -> ChatOptions {
         .with_capture_reasoning_content(false)
         .with_capture_tool_calls(false)
         .with_capture_raw_body(false);
-    if kind != RouteKind::OpenAiChat {
+    if matches!(
+        kind,
+        RouteKind::AnthropicMessages | RouteKind::GeminiGenerateContent
+    ) {
         options = options.with_max_tokens(LEGACY_MAX_OUTPUT_TOKENS);
+    }
+    if kind == RouteKind::OpenAiResponses {
+        // Legacy Responses requests always ask for high reasoning effort.
+        options = options.with_reasoning_effort(genai::chat::ReasoningEffort::High);
     }
     options
 }
@@ -229,43 +265,55 @@ pub(super) async fn complete_text_chat(
             "credential",
         ));
     }
-    let request = request(messages)?;
+    let request = request(kind, messages)?;
     let client = Client::default();
     let options = options(kind, base_url);
+    // The legacy Responses adapter retries the alternate WeCode-style model id
+    // (`gpt-5.5` <-> `openai/gpt-5.5`) after a model-unavailable response.
+    let candidates = if kind == RouteKind::OpenAiResponses {
+        wecode_model_candidates(model)
+    } else {
+        vec![model.to_string()]
+    };
     let mut last_error = AiNativeChatError::new("invalid-credential");
-    for key in credentials {
-        let response = tokio::time::timeout(
-            CHAT_TIMEOUT,
-            client.exec_chat(
-                target(kind, model, base_url, key),
-                request.clone(),
-                Some(&options),
-            ),
-        )
-        .await
-        .map_err(|_| AiNativeChatError::new("request-timeout"))?;
-        let response = match response {
-            Ok(response) => response,
-            Err(error) => {
-                let error = map_error(&error);
-                if error.kind == "invalid-credential" {
-                    last_error = error;
-                    continue;
+    'credentials: for key in credentials {
+        for (index, candidate) in candidates.iter().enumerate() {
+            let response = tokio::time::timeout(
+                CHAT_TIMEOUT,
+                client.exec_chat(
+                    target(kind, candidate, base_url, key.clone()),
+                    request.clone(),
+                    Some(&options),
+                ),
+            )
+            .await
+            .map_err(|_| AiNativeChatError::new("request-timeout"))?;
+            let response = match response {
+                Ok(response) => response,
+                Err(error) => {
+                    let error = map_error(&error);
+                    if error.kind == "invalid-credential" {
+                        last_error = error;
+                        continue 'credentials;
+                    }
+                    if error.kind == "model-unavailable" && index + 1 < candidates.len() {
+                        continue;
+                    }
+                    return Err(error);
                 }
-                return Err(error);
+            };
+            let mut text = response.texts().join("");
+            if text.trim().is_empty() {
+                text = response.reasoning_content.unwrap_or_default();
             }
-        };
-        let mut text = response.texts().join("");
-        if text.trim().is_empty() {
-            text = response.reasoning_content.unwrap_or_default();
+            if text.trim().is_empty() || text.len() > MAX_CONTENT_BYTES {
+                return Err(AiNativeChatError::new("provider-unavailable"));
+            }
+            return Ok(OpenAiCompatibleChatResult {
+                text,
+                pet_action_suggestions: Vec::new(),
+            });
         }
-        if text.trim().is_empty() || text.len() > MAX_CONTENT_BYTES {
-            return Err(AiNativeChatError::new("provider-unavailable"));
-        }
-        return Ok(OpenAiCompatibleChatResult {
-            text,
-            pet_action_suggestions: Vec::new(),
-        });
     }
     Err(last_error)
 }
@@ -294,7 +342,7 @@ pub(super) async fn start_text_stream(
             "credential",
         ));
     }
-    let request = request(messages)?;
+    let request = request(kind, messages)?;
     let response = Client::default()
         .exec_chat_stream(
             target(kind, model, base_url, key),

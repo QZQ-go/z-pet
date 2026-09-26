@@ -43,7 +43,8 @@ Related: ZP-2026-0012, ZP-2026-0017
 - [x] 2026-09-26：与 ZP-2026-0017 完成响应体读取预算统一（`response_budget.rs` 覆盖全部自有 native HTTP 读取与 SSE 累积；任务归档），为扩展通用 endpoint 扫清前置条件。
 - [x] 2026-09-26：第二切片——genai 路由扩展到任意显式配置的 OpenAI-compatible Chat Completions 根地址（含无密钥本地服务）。OpenCode Go 根地址继续用内置 Go adapter 与 `x-opencode-session`；其他根地址走 `AdapterKind::OpenAI`，无密钥请求通过 `AuthData::RequestOverride` 完全省略 Authorization header。模型名以 `-none/-low/-medium/-high/-xhigh/-max/-minimal` 结尾的请求保留旧路线（上游会裁剪模型名并注入 reasoning_effort）；未显式配置根地址的默认 endpoint 也暂留旧路线。新增 route 矩阵、session header 作用域、无密钥流式 / 非流式 header 与模型保持回归。
 - [x] 2026-09-26：第三切片——Anthropic Messages 与 Gemini GenerateContent 的纯文本聊天（含图片输入）迁移到 genai。Anthropic 走上游 `AdapterKind::Anthropic`（`x-api-key` + `anthropic-version`、`{base}/messages`、system 提升与 base64 image source），Gemini 走 `AdapterKind::Gemini`（`x-goog-api-key`、`streamGenerateContent?alt=sse`、systemInstruction 与 inline_data）；两者沿用旧实现的 1024 输出 token 上限。`openai-compatible + anthropic-messages` 单模型覆盖路线同样进入 genai。工具请求、`::` 模型与带 SDK 改写后缀的模型 ID（Gemini 另含 `-zero`）保留旧路线；Anthropic / Gemini 当前无本机凭据，真实服务验证待凭据补齐后执行，loopback 回归已覆盖 URL、header、payload、SSE 与错误分类。
-- [ ] 逐个验收剩余协议（Responses）、连接测试和模型发现，再删除对应旧实现。
+- [x] 2026-09-26：第四切片——`openai-compatible + openai-responses` 的显式根地址聊天迁移到 genai（`AdapterKind::OpenAIResp`）。system 消息按旧实现提升为顶层 `instructions`（无 system 时回填默认指令），始终携带 `reasoning.effort: high` 与 `store: false`；非流式保留 `gpt-5.5` ↔ `openai/gpt-5.5` 模型名重试；`::` 模型与 effort 后缀模型保留旧路线，隐式默认 endpoint 也暂留旧路线。新增路由矩阵、instructions / input_text / input_image / reasoning 映射、模型重试与 SSE 流式回归；`live_openai_responses_chat` 真实入口已备。
+- [ ] 逐个验收连接测试和模型发现，再删除对应旧实现。
 
 原定下一阶段顺序：先与 ZP-2026-0017 统一响应体读取预算，再扩展通用 Chat Completions（包括无密钥本地服务）；随后迁移 Anthropic / Gemini；最后迁移有特殊 reasoning、模型名重试和终态行为的 Responses。2026-09-13 用户追加了 [Pi 接入实验](../done/ZP-2026-0020-pi-chat-experiment.md)，当前先完成对照，不因为上游支持众多供应商就全面扩展。最终保留哪些底层实现，应在实验后重新确认。连接测试和模型发现应随对应 provider 一并验收；旧实现只有在对应能力和错误样本通过后才删除。
 
@@ -61,6 +62,11 @@ Related: ZP-2026-0012, ZP-2026-0017
 已确认的剩余限制：`genai` 使用 `reqwest 0.13`，当前旧实现是 `0.12`，两版本暂时共存。2026-09-26 起 z-pet 自有的全部 native HTTP 读取（主请求、错误响应、连接测试、模型发现、Responses SSE 累积）已由 `response_budget.rs` 统一限制为 4 MiB（见 ZP-2026-0017）；但 `genai` SDK 内部的原始 HTTP / 错误正文读取仍没有前置字节上限，扩大到任意 endpoint 前应继续评估该边界。尚未执行 Windows 打包或桌面窗口关闭的人工验收。
 
 ## 验证记录
+
+### 2026-09-26 第四切片（Responses）
+
+- `cargo test --manifest-path src-tauri/Cargo.toml`：352 通过 / 9 个 live 用例默认忽略；新增 Responses 路由矩阵、instructions / input_text / input_image / reasoning.effort 映射、WeCode 模型名 404 重试、SSE 流式与默认指令回填回归；测试夹具支持顺序多请求。
+- 真实验证：ICU（`rehdasu.cn/v1`，openai-responses）当前上游限流，直连同形状请求同样返回 429（"Upstream rate limit exceeded"），服务侧状态而非本切片代码问题；`live_openai_responses_chat` 入口与凭据 ref 已备，待限流解除后补跑。OpenCode Go 订阅同日持续 429。
 
 ### 2026-09-26 第三切片（Anthropic / Gemini）
 
