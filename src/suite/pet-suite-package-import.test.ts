@@ -289,6 +289,7 @@ describe("pet-suite-package-import", () => {
 		expect(importedPreferences?.suiteLibrary.suites[1]).toMatchObject({
 			id: "suite-1",
 			name: "Imported Archive Pet",
+			importedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
 			appearanceRefs: {
 				idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
 				working: { type: "system", assetId: "default-pet/working" },

@@ -12,6 +12,7 @@ import {
 export interface PetSuiteCardSummary {
 	suiteId: string;
 	name: string;
+	importedAt: string | null;
 	isActive: boolean;
 	provenanceLabel: string;
 	previewSources: string[];
@@ -77,6 +78,7 @@ export function projectPetSuiteCardSummary({
 	return {
 		suiteId: suite.id,
 		name: suite.name,
+		importedAt: formatSuiteImportedAt(suite.importedAt),
 		isActive: suite.id === activeSuiteId,
 		provenanceLabel: formatSuiteProvenanceLabel(suite),
 		previewSources,
@@ -93,6 +95,24 @@ export function projectPetSuiteCardSummary({
 		configuredCoreSlotLabels,
 		completeness,
 	};
+}
+
+export function formatSuiteImportedAt(value: string | undefined): string | null {
+	if (!value || !Number.isFinite(Date.parse(value))) {
+		return null;
+	}
+
+	const date = new Date(value);
+	const parts = [
+		date.getFullYear().toString().padStart(4, "0"),
+		(date.getMonth() + 1).toString().padStart(2, "0"),
+		date.getDate().toString().padStart(2, "0"),
+	];
+	const time = [
+		date.getHours().toString().padStart(2, "0"),
+		date.getMinutes().toString().padStart(2, "0"),
+	].join(":");
+	return `${parts.join("-")} ${time}`;
 }
 
 export function formatSuiteSizeLabel(totalAssetBytes: number | null): string {

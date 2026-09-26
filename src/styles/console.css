@@ -512,6 +512,23 @@
   -webkit-backdrop-filter: none;
 }
 
+.pet-console-workspace-actions__trigger--text {
+  width: auto;
+  min-width: 0;
+  min-height: 34px;
+  padding-inline: 14px;
+  border: 1px solid var(--pet-console-border-strong);
+  border-radius: 10px;
+  background: var(--pet-console-surface-soft);
+  box-shadow: 0 1px 2px rgba(29, 29, 31, 0.06);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pet-console-workspace-actions__label {
+  white-space: nowrap;
+}
+
 .pet-console-workspace-actions__trigger:hover {
   border-color: transparent;
   background: color-mix(in srgb, var(--pet-ui-text) 7%, transparent);
@@ -522,6 +539,19 @@
   border-color: transparent;
   background: color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
   color: var(--pet-ui-accent-hover);
+}
+
+.pet-console-workspace-actions__trigger--text:hover {
+  border-color: var(--pet-console-border-strong);
+  background: var(--pet-console-surface-strong);
+}
+
+.pet-console-workspace-actions__trigger--text:focus-visible,
+.pet-console-workspace-actions__trigger--text[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--pet-console-accent) 42%, var(--pet-console-border-strong));
+  background: color-mix(in srgb, var(--pet-console-accent) 10%, var(--pet-console-surface));
+  color: var(--pet-console-accent-hover);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-console-accent) 12%, transparent);
 }
 
 .pet-console-workspace-actions__gear {

@@ -4,7 +4,7 @@ import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 export interface ConsoleWorkspaceHeaderAction {
 	label: string;
 	title?: string;
-	icon?: "gear" | "back";
+	icon?: "gear" | "back" | null;
 	attributes?: Record<string, string | null | undefined>;
 	ariaExpanded?: boolean;
 	ariaControls?: string;
@@ -40,7 +40,10 @@ function renderAttributes(
 		.join("");
 }
 
-function renderHeaderActionIcon(icon: "gear" | "back" = "gear"): string {
+function renderHeaderActionIcon(icon: "gear" | "back" | null = "gear"): string {
+	if (icon === null) {
+		return "";
+	}
 	if (icon === "back") {
 		return `<span class="pet-console-workspace-actions__back-icon" aria-hidden="true">&#8592;</span>`;
 	}
@@ -69,13 +72,13 @@ export function renderConsoleWorkspaceHeaderAction({
 
 	return `
 		<button
-			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-workspace-actions__trigger"
+			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-workspace-actions__trigger${icon === null ? " pet-console-workspace-actions__trigger--text" : ""}"
 			type="button"
 			aria-label="${escapeHtml(label)}"
 			title="${escapeHtml(title)}"
 			${controlsAttribute}${expandedAttribute}${renderAttributes(attributes)}
 		>
-			${renderHeaderActionIcon(icon)}
+			${icon === null ? `<span class="pet-console-workspace-actions__label">${escapeHtml(label)}</span>` : renderHeaderActionIcon(icon)}
 		</button>
 	`.trim();
 }
@@ -106,6 +109,7 @@ export function renderConsoleFloatingAction({
 export function renderConsoleWorkspaceHeaderMenuAction({
 	label,
 	title = label,
+	icon = "gear",
 	attributes,
 	ariaExpanded = false,
 	menuId,
@@ -117,6 +121,7 @@ export function renderConsoleWorkspaceHeaderMenuAction({
 			${renderConsoleWorkspaceHeaderAction({
 				label,
 				title,
+				icon,
 				attributes: {
 					...attributes,
 					"aria-haspopup": "menu",

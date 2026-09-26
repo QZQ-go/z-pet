@@ -146,6 +146,7 @@ export function mountSuitePanelInteractions({
 }: MountSuitePanelInteractionsOptions): void {
 	let hatchPackageReview: HatchPackageReviewState | null = null;
 	let isToolbarMenuOpen = false;
+	let openSuiteDetailsId: string | null = null;
 
 	const saveImportedSuite = async (before: PetPreferences, imported: PetPreferences, importedSuiteId?: string): Promise<PetSuite> => {
 		const suite = resolveNewImportedSuite(before, imported, importedSuiteId);
@@ -242,11 +243,85 @@ export function mountSuitePanelInteractions({
 		updateSuiteMenuPosition();
 	};
 
+	const closeSuiteDetails = (restoreFocus = true): void => {
+		if (!openSuiteDetailsId) {
+			return;
+		}
+
+		const trigger = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-suite-details]"),
+		).find((candidate) => candidate.dataset.suiteDetails === openSuiteDetailsId);
+		const dialog = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-suite-details-dialog]"),
+		).find((candidate) => candidate.dataset.suiteDetailsDialog === openSuiteDetailsId);
+		if (dialog) {
+			dialog.hidden = true;
+		}
+		openSuiteDetailsId = null;
+		if (restoreFocus) {
+			trigger?.focus();
+		}
+	};
+
+	const openSuiteDetails = (suiteId: string): void => {
+		closeSuiteDetails(false);
+		const dialog = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-suite-details-dialog]"),
+		).find((candidate) => candidate.dataset.suiteDetailsDialog === suiteId);
+		const dialogPanel = dialog?.querySelector<HTMLElement>("[role='dialog']");
+		if (!dialog || !dialogPanel) {
+			return;
+		}
+
+		dialog.hidden = false;
+		openSuiteDetailsId = suiteId;
+		dialogPanel.focus();
+	};
+
 	root.addEventListener("scroll", updateSuiteMenuPosition, {
 		capture: true,
 		signal,
 	});
 	window.addEventListener("resize", updateSuiteMenuPosition, { signal });
+
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Tab" || openSuiteDetailsId === null) {
+				return;
+			}
+
+			const dialog = Array.from(
+				root.querySelectorAll<HTMLElement>("[data-suite-details-dialog]"),
+			).find((candidate) => candidate.dataset.suiteDetailsDialog === openSuiteDetailsId)
+				?.querySelector<HTMLElement>("[role='dialog']");
+			if (!dialog) {
+				return;
+			}
+
+			const controls = Array.from(
+				dialog.querySelectorAll<HTMLElement>(
+					'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
+				),
+			).filter((control) => control.getClientRects().length > 0 && !control.matches("[aria-hidden='true']"));
+			const first = controls[0];
+			const last = controls[controls.length - 1];
+			if (!first || !last) {
+				event.preventDefault();
+				dialog.focus();
+				return;
+			}
+
+			if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+				event.preventDefault();
+				first.focus();
+			}
+		},
+		{ capture: true, signal },
+	);
 
 	root.addEventListener(
 		"click",
@@ -288,6 +363,11 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			if (openSuiteDetailsId !== null) {
+				closeSuiteDetails();
+				return;
+			}
+
 			if (getPendingDeleteSuiteId() !== null) {
 				setPendingDeleteSuiteId(null);
 				syncMarkup();
@@ -301,6 +381,30 @@ export function mountSuitePanelInteractions({
 			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(null);
 			syncSuiteMenuState();
+		},
+		{ signal },
+	);
+
+	root.addEventListener(
+		"click",
+		(event) => {
+			const target = event.target;
+			if (!(target instanceof Element)) {
+				return;
+			}
+
+			const detailsTrigger = target.closest<HTMLButtonElement>("[data-suite-details]");
+			if (detailsTrigger) {
+				const suiteId = detailsTrigger.dataset.suiteDetails;
+				if (suiteId) {
+					openSuiteDetails(suiteId);
+				}
+				return;
+			}
+
+			if (target.closest("[data-suite-details-close]")) {
+				closeSuiteDetails();
+			}
 		},
 		{ signal },
 	);

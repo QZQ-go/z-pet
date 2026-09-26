@@ -67,6 +67,7 @@ export function importPetSuitePackage(
   const importedSuite: PetSuite = {
     id: importedSuiteId,
     ...portableSuiteWithoutPersona,
+    importedAt: new Date().toISOString(),
     name: resolveImportedSuiteName(
       portableSuiteWithoutPersona.name,
       preferences.suiteLibrary.suites,

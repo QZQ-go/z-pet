@@ -3,6 +3,7 @@ import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import type { PetSuite } from "../state/pet-preferences";
 import { createDefaultTemplateSeededSuite } from "../state/pet-system-suite-template";
 import {
+	formatSuiteImportedAt,
 	formatSuiteSizeLabel,
 	projectPetSuiteCardSummary,
 } from "./suite-card-summary";
@@ -27,6 +28,11 @@ function createSuite(overrides: Partial<PetSuite> = {}): PetSuite {
 }
 
 describe("projectPetSuiteCardSummary", () => {
+	it("formats a local suite import timestamp for the card summary", () => {
+		expect(formatSuiteImportedAt("2026-09-25T14:01:00.000Z")).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+		expect(formatSuiteImportedAt(undefined)).toBeNull();
+	});
+
 	it("summarizes the default template suite as a complete system-backed suite", () => {
 		const summary = projectPetSuiteCardSummary({
 			suite: createDefaultTemplateSeededSuite(),

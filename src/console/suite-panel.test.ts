@@ -2395,32 +2395,39 @@ describe("suite-panel", () => {
 			bunnyCard.querySelector<HTMLImageElement>("[data-suite-preview-frame]")
 				?.getAttribute("src"),
 		).toBe("data:image/png;base64,bunny-idle");
-		expect(bunnyCard.textContent).toContain("当前使用");
-		expect(bunnyCard.textContent).toContain("3 张");
-		expect(bunnyCard.textContent).toContain("图片");
-		expect(bunnyCard.textContent).toContain("1 项");
-		expect(bunnyCard.textContent).toContain("图库");
-		expect(bunnyCard.textContent).toContain("1 个");
-		expect(bunnyCard.textContent).toContain("新动作");
-		expect(bunnyCard.textContent).toContain("本地创建");
-		expect(bunnyCard.textContent).not.toContain("核心素材");
+		expect(bunnyCard.querySelector(".pet-console-suite-card__status")).toBeNull();
+		expect(bunnyCard.querySelector(".pet-console-suite-card__status-sr")?.textContent).toBe("当前使用");
+		const bunnyContent = bunnyCard.querySelector<HTMLElement>(".pet-console-suite-card__content");
+		expect(bunnyContent?.textContent).not.toContain("本地创建");
+		expect(bunnyContent?.textContent).not.toContain("3 张");
+		expect(bunnyContent?.textContent).not.toContain("PNG");
 		expect(bunnyCard.querySelector(".pet-console-suite-card__chips")).toBeNull();
 		expect(
 			bunnyCard.querySelector(".pet-console-suite-card__completeness"),
 		).toBeNull();
-		expect(bunnyCard.textContent).toContain("2 KB");
-		expect(bunnyCard.textContent).toContain("PNG");
-		expect(bunnyCard.textContent).toContain("最大 256px");
 		expect(
 			bunnyCard.querySelector<HTMLButtonElement>(
 				'[data-suite-switch="suite-bunny"]',
 			),
 		).toBeNull();
-		expect(foxCard.textContent).toContain("导入包");
-		expect(foxCard.textContent).not.toContain("核心素材");
-		expect(foxCard.textContent).toContain("4 KB");
-		expect(foxCard.textContent).toContain("WebP");
-		expect(foxCard.textContent).toContain("最大 512px");
+		const detailsTrigger = bunnyCard.querySelector<HTMLButtonElement>("[data-suite-details]");
+		const detailsDialog = bunnyCard.querySelector<HTMLElement>("[data-suite-details-dialog]");
+		expect(detailsTrigger).not.toBeNull();
+		expect(detailsDialog?.hidden).toBe(true);
+		expect(detailsDialog?.textContent).toContain("3 张");
+		expect(detailsDialog?.textContent).toContain("2 KB");
+		expect(detailsDialog?.textContent).toContain("最大 256px");
+		detailsTrigger?.click();
+		expect(detailsDialog?.hidden).toBe(false);
+		root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(detailsDialog?.hidden).toBe(true);
+		const foxContent = foxCard.querySelector<HTMLElement>(".pet-console-suite-card__content");
+		expect(foxContent?.textContent).not.toContain("导入包");
+		expect(foxContent?.textContent).not.toContain("WebP");
+		const foxDetailsDialog = foxCard.querySelector<HTMLElement>("[data-suite-details-dialog]");
+		expect(foxDetailsDialog?.textContent).toContain("4 KB");
+		expect(foxDetailsDialog?.textContent).toContain("WebP");
+		expect(foxDetailsDialog?.textContent).toContain("最大 512px");
 
 		root
 			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-fox"]')
@@ -2456,6 +2463,24 @@ describe("suite-panel", () => {
 			message: "夜巡狐",
 			tone: "success",
 		});
+
+		// Switching rebuilds the suite cards. Details controls must continue to
+		// work on the freshly rendered card instead of only the initial markup.
+		const rerenderedFoxCard = root.querySelector<HTMLElement>(
+			'[data-suite-card="suite-fox"]',
+		);
+		const rerenderedFoxDetailsTrigger = rerenderedFoxCard?.querySelector<HTMLButtonElement>(
+			"[data-suite-details]",
+		);
+		const rerenderedFoxDetailsDialog = rerenderedFoxCard?.querySelector<HTMLElement>(
+			"[data-suite-details-dialog]",
+		);
+		expect(rerenderedFoxDetailsTrigger).not.toBeNull();
+		expect(rerenderedFoxDetailsDialog?.hidden).toBe(true);
+		rerenderedFoxDetailsTrigger?.click();
+		expect(rerenderedFoxDetailsDialog?.hidden).toBe(false);
+		root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(rerenderedFoxDetailsDialog?.hidden).toBe(true);
 
 		root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
 		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="name"]')?.value).toBe("夜巡狐");

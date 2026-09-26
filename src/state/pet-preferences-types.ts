@@ -40,6 +40,8 @@ export interface PetPreferences {
 export interface PetSuite {
   id: string;
   name: string;
+  /** Local timestamp for when this suite was imported into the current app. */
+  importedAt?: string;
   provenance?: PetSuiteProvenance;
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;

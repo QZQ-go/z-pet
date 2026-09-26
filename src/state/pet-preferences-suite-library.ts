@@ -621,6 +621,7 @@ function sanitizeSuite(
   );
   const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(candidate.actionGroupsV2);
   const provenance = sanitizePetSuiteProvenance(candidate.provenance, id);
+  const importedAt = sanitizeSuiteImportedAt(candidate.importedAt);
   const shouldBackfillDefaultSystemAssets = options.backfillDefaultSystemAssets !== false &&
     isDefaultTemplateSeededSuite(provenance);
   const nextAppearanceRefs = shouldBackfillDefaultSystemAssets
@@ -700,6 +701,7 @@ function sanitizeSuite(
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : fallback.name,
+    ...(importedAt ? { importedAt } : {}),
     provenance: nextProvenance,
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     restConfig: sanitizeRestConfig(candidate.restConfig),
@@ -731,6 +733,17 @@ function sanitizeSuite(
     ...(nextChatStage ? { chatStage: nextChatStage } : {}),
     ...(nextKnowledgeSkill ? { knowledgeSkill: nextKnowledgeSkill } : {}),
   });
+}
+
+function sanitizeSuiteImportedAt(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= 40 && Number.isFinite(Date.parse(normalized))
+    ? normalized
+    : undefined;
 }
 
 export function attachLegacyGalleryItemsToSuites(

@@ -538,7 +538,8 @@ function renderConsoleWorkspaceHeaderActions({
 	return `
 		<div data-suite-library>
 			${renderConsoleWorkspaceHeaderMenuAction({
-				label: "套组操作",
+				label: "管理套组",
+				icon: null,
 				menuId: "suite-toolbar-menu",
 				menuDataAttribute: "data-suite-toolbar-menu",
 				attributes: {
