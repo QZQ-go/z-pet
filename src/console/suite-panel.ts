@@ -312,10 +312,12 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+			const activeElement = document.activeElement;
+			const focusOutsideControls = activeElement === dialog || !dialog.contains(activeElement);
+			if (event.shiftKey && (activeElement === first || focusOutsideControls)) {
 				event.preventDefault();
 				last.focus();
-			} else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+			} else if (!event.shiftKey && (activeElement === last || focusOutsideControls)) {
 				event.preventDefault();
 				first.focus();
 			}

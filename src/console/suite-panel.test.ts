@@ -96,6 +96,53 @@ describe("suite-panel", () => {
 		document.body.replaceChildren();
 	});
 
+	it("keeps keyboard focus inside suite details from the initial dialog focus", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const trigger = root.querySelector<HTMLButtonElement>("[data-suite-details]")!;
+		trigger.click();
+		const modal = root.querySelector<HTMLElement>("[data-suite-details-dialog]:not([hidden])")!;
+		const dialog = modal.querySelector<HTMLElement>("[role='dialog']")!;
+		const controls = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button"));
+		for (const control of controls) {
+			// jsdom has no layout; both close buttons are visible in the real dialog.
+			const rect = control.getBoundingClientRect();
+			vi.spyOn(control, "getClientRects").mockReturnValue(
+				Object.assign([rect], { item: () => rect }),
+			);
+		}
+		const pressTab = (shiftKey = false): void => {
+			document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+				key: "Tab", shiftKey, bubbles: true, cancelable: true,
+			}));
+		};
+
+		expect(document.activeElement).toBe(dialog);
+		pressTab(true);
+		expect(document.activeElement).toBe(controls[controls.length - 1]);
+		pressTab();
+		expect(document.activeElement).toBe(controls[0]);
+		pressTab(true);
+		expect(document.activeElement).toBe(controls[controls.length - 1]);
+		dialog.focus();
+		pressTab();
+		expect(document.activeElement).toBe(controls[0]);
+		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Escape", bubbles: true,
+		}));
+		expect(modal.hidden).toBe(true);
+		expect(document.activeElement).toBe(trigger);
+	});
+
 	it("shows suite management actions from suite policy", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
