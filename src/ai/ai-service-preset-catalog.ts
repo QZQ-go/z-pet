@@ -392,14 +392,20 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     providerId: "openai-compatible",
     credentialPolicy: "required",
     defaultModelId: "deepseek-flash",
-    recommendedModelIds: ["deepseek-flash", "kimi-k3"],
+    recommendedModelIds: [
+      "deepseek-flash",
+      "deepseek-v4.1-flash",
+      "deepseek-v4-flash-vision-exp",
+      "kimi-k3",
+      "glm-5.3-flash",
+    ],
     defaultApiFormat: "openai-chat-completions",
     supportedApiFormats: ["openai-chat-completions"],
     defaultBaseURL: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
     modelDiscovery: { type: "openai-models" },
     baseURLPlaceholder: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
-    helpURL: "https://opencode.ai/",
-    note: "Go 订阅当前推荐 deepseek-flash 与 kimi-k3；远端模型列表可能包含订阅范围外的模型，启用前请核对计费通道。",
+    helpURL: "https://opencode.ai/docs/go/",
+    note: "deepseek-flash 是旧别名（同 V4.1 Flash 一代）；官方标注的视觉实验模型是 deepseek-v4-flash-vision-exp，发图前需在模型上勾选“支持视觉”。远端模型列表可能包含订阅范围外的模型，启用前请核对计费通道。",
   },
 }
 

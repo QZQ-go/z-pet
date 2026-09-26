@@ -1052,9 +1052,9 @@ describe("ai-settings-panel", () => {
 		expect(baseUrlInput?.value).toBe("https://opencode.ai/zen/go/v1");
 		expect(root.textContent).toContain("API 地址");
 		expect(root.textContent).toContain("填写服务地址，留空恢复默认。");
-		expect(root.textContent).toContain("Go 订阅当前推荐 deepseek-flash 与 kimi-k3");
+		expect(root.textContent).toContain("官方标注的视觉实验模型是 deepseek-v4-flash-vision-exp");
 		expect(root.textContent).toContain("远端模型列表可能包含订阅范围外的模型");
-		expect(root.querySelector('a[href="https://opencode.ai/"]')?.textContent).toContain("查看服务文档");
+		expect(root.querySelector('a[href="https://opencode.ai/docs/go/"]')?.textContent).toContain("查看服务文档");
 		expect(
 			root.querySelector("[data-ai-api-address-row]")?.textContent,
 		).not.toContain("POST /chat/completions");

@@ -1,4 +1,5 @@
 use super::*;
+use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -1264,4 +1265,141 @@ async fn live_opencode_go_chat() {
         };
         tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
     }
+}
+
+/// Real-endpoint vision check for the OpenCode Go route: sends a 128x64 PNG
+/// (left half olive, right half violet) through the full genai transport and
+/// asserts the model describes both colors. Spatial + uncommon colors cannot
+/// be answered without actually seeing the image.
+#[tokio::test]
+#[ignore = "uses a configured local OpenCode Go credential and consumes subscription quota"]
+async fn live_opencode_go_image_chat() {
+    let credential_ref = std::env::var("ZPET_GENAI_LIVE_CREDENTIAL_REF")
+        .expect("set a local credential reference, not a key");
+    let key = super::super::credentials::ai_get_local_credential_for_ref(
+        Some(credential_ref),
+        "openai-compatible".into(),
+        None,
+    )
+    .unwrap()
+    .expect("configured credential");
+    const OLIVE_VIOLET_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAIAAABdtOgoAAAA3ElEQVR4nO3RQQnAQADEwJN+Iuqshiqij2EhEAWTc++Z7jnvdF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEdswHBesAHbccEGeMQGDOcFG7AdF2yAR2zAcF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEdswHBesAHbccEGeMQGDOcFG7AdF2yAR2zAcF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEdswHBesAHbccEGeMQGDOcFG7AdF2yAR2zAcF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEdswHBesAHbccEGeMQGDOcFG7AdF2yAR2zAcF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEf80we1rHI7JQfavAAAAABJRU5ErkJggg==";
+    let run = async {
+        let mut stream = start_text_stream(
+            "openai-compatible",
+            "openai-chat-completions",
+            "deepseek-flash",
+            Some(super::super::types::OPENCODE_GO_BASE_URL),
+            key,
+            vec![
+                AiTextOnlyChatMessage {
+                    role: "system".into(),
+                    content: "You are the current desktop pet in z-pet.".into(),
+                    parts: Vec::new(),
+                },
+                AiTextOnlyChatMessage {
+                    role: "user".into(),
+                    content: String::new(),
+                    parts: vec![
+                        AiChatMessagePart::Text {
+                            text: "图中有左右两个色块。请分别说出左边色块和右边色块的颜色名称。".into(),
+                        },
+                        AiChatMessagePart::Image {
+                            attachment_id: "image-live-1".into(),
+                            media_type: "image/png".into(),
+                            name: "olive-violet.png".into(),
+                            size_bytes: 277,
+                            width: Some(128),
+                            height: Some(64),
+                            data_url: Some(format!(
+                                "data:image/png;base64,{OLIVE_VIOLET_PNG_BASE64}"
+                            )),
+                        },
+                    ],
+                },
+            ],
+        )
+        .await
+        .unwrap();
+        let mut text = String::new();
+        while let Some(delta) = stream.next_text().await.unwrap() {
+            text.push_str(&delta);
+        }
+        println!("live image reply: {text}");
+        let normalized = text.to_lowercase();
+        let left_ok = normalized.contains("橄榄") || normalized.contains("olive");
+        let right_ok = normalized.contains("紫") || normalized.contains("purple") || normalized.contains("violet");
+        assert!(
+            left_ok && right_ok,
+            "model did not see the image; reply: {text}"
+        );
+    };
+    tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
+}
+
+#[tokio::test]
+async fn opencode_go_adapter_stream_preserves_image_parts() {
+    let server = serve(|socket| {
+        sse_headers(socket);
+        socket.write_all(delta("ok").as_bytes()).unwrap();
+        socket.write_all(end().as_bytes()).unwrap();
+    });
+    let messages = vec![
+        AiTextOnlyChatMessage {
+            role: "system".into(),
+            content: "persona".into(),
+            parts: Vec::new(),
+        },
+        AiTextOnlyChatMessage {
+            role: "user".into(),
+            content: String::new(),
+            parts: vec![
+                AiChatMessagePart::Text {
+                    text: "你能看到这张图嘛".into(),
+                },
+                AiChatMessagePart::Image {
+                    attachment_id: "image-1".into(),
+                    media_type: "image/png".into(),
+                    name: "test.png".into(),
+                    size_bytes: 3,
+                    width: None,
+                    height: None,
+                    data_url: Some("data:image/png;base64,YWJj".into()),
+                },
+            ],
+        },
+    ];
+    let chat_request = request(RouteKind::OpenAiChat, messages).unwrap();
+    let target = ServiceTarget {
+        endpoint: Endpoint::from_owned(format!("{}/", server.url)),
+        auth: AuthData::from_single("test-key"),
+        model: genai::ModelIden::new(AdapterKind::OpenCodeGo, "deepseek-flash"),
+    };
+    let stream_options = options(RouteKind::OpenAiChat, Some(server.url.as_str()));
+    let response = Client::default()
+        .exec_chat_stream(target, chat_request, Some(&stream_options))
+        .await;
+    let mut response = match response {
+        Ok(response) => response,
+        Err(error) => panic!("exec_chat_stream error: {error:?}"),
+    };
+    // The HTTP request fires lazily; consume events until the stream ends.
+    while let Some(event) = response.stream.next().await {
+        assert!(event.is_ok(), "stream event failed: {event:?}");
+    }
+    drop(response);
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(
+        headers.starts_with("post /v1/chat/completions "),
+        "unexpected request line: {headers}"
+    );
+    let content = &body["messages"][1]["content"];
+    assert!(content.is_array(), "user content should be multipart: {body}");
+    assert_eq!(content[1]["type"], "image_url", "body: {body}");
+    assert_eq!(
+        content[1]["image_url"]["url"],
+        "data:image/png;base64,YWJj",
+        "body: {body}"
+    );
+    server.finish().await;
 }
