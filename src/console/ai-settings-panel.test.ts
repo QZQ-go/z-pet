@@ -2951,6 +2951,12 @@ describe("ai-settings-panel", () => {
 		expect(modelItem.textContent).not.toContain("结构化动作");
 		expect(apiFormatSelect.closest(".pet-ai-config-model-item__actions")).toBeNull();
 		expect(apiFormatSelect.value).toBe("");
+		expect(
+			apiFormatSelect.querySelector('option[value="anthropic-messages"]'),
+		).not.toBeNull();
+		expect(
+			apiFormatSelect.querySelector('option[value="gemini-generate-content"]'),
+		).not.toBeNull();
 
 		apiFormatSelect.value = "anthropic-messages";
 		apiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));

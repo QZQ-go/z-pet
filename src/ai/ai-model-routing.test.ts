@@ -46,6 +46,21 @@ describe("AI model routing", () => {
     })
   })
 
+  test("allows a model-level route to override custom endpoints to Gemini GenerateContent", () => {
+    expect(resolveAiModelRoute({
+      providerId: "openai-compatible",
+      modelId: "gemini-3-flash",
+      apiFormat: "openai-chat-completions",
+      model: { apiFormat: "gemini-generate-content" },
+    })).toMatchObject({
+      apiFormat: "gemini-generate-content",
+      transport: "native-gemini-generate-content",
+      endpointKind: "generate-content",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
+    })
+  })
+
   test("routes Anthropic Messages API through the native credential boundary by default", () => {
     expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5")).toMatchObject({
       apiFormat: "anthropic-messages",

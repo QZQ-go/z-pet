@@ -587,6 +587,12 @@ fn route_matches_anthropic_and_gemini_native_formats() {
             Some("https://proxy.example.com/v1"),
         ),
         (
+            "openai-compatible",
+            "gemini-3-flash",
+            "gemini-generate-content",
+            Some("https://proxy.example.com/v1"),
+        ),
+        (
             "gemini",
             "gemini-2.5-flash",
             "gemini-generate-content",
@@ -630,6 +636,20 @@ fn route_matches_anthropic_and_gemini_native_formats() {
             "gemini-generate-content",
             None,
             true,
+        ),
+        (
+            "openai-compatible",
+            "gemini-3-flash",
+            "gemini-generate-content",
+            Some("https://proxy.example.com/v1"),
+            true,
+        ),
+        (
+            "openai-compatible",
+            "gemini-3-flash-high",
+            "gemini-generate-content",
+            Some("https://proxy.example.com/v1"),
+            false,
         ),
         (
             "gemini",
@@ -1208,6 +1228,118 @@ async fn live_openai_responses_chat() {
         .await
         .unwrap();
         println!("{model}: non-streaming reply length {}", response.text.len());
+    };
+    tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "uses a configured Anthropic Messages credential and consumes quota"]
+async fn live_anthropic_messages_chat() {
+    let credential_ref = std::env::var("ZPET_GENAI_LIVE_ANTHROPIC_CREDENTIAL_REF")
+        .expect("set a local credential reference, not a key");
+    let base_url =
+        std::env::var("ZPET_GENAI_LIVE_ANTHROPIC_BASE_URL").expect("set the API root URL");
+    let model = std::env::var("ZPET_GENAI_LIVE_ANTHROPIC_MODEL").expect("set a model id");
+    let key = super::super::credentials::ai_get_local_credential_for_ref(
+        Some(credential_ref),
+        "openai-compatible".into(),
+        None,
+    )
+    .unwrap()
+    .expect("configured credential");
+    let run = async {
+        let mut stream = start_text_stream(
+            "openai-compatible",
+            "anthropic-messages",
+            &model,
+            Some(base_url.as_str()),
+            key.clone(),
+            vec![message("Reply with exactly OK.")],
+        )
+        .await
+        .unwrap();
+        let started = std::time::Instant::now();
+        let mut first = None;
+        let mut text = String::new();
+        let mut chunks = 0;
+        while let Some(delta) = stream.next_text().await.unwrap() {
+            first.get_or_insert(started.elapsed());
+            text.push_str(&delta);
+            chunks += 1;
+        }
+        assert!(text.contains("OK"), "expected a short OK reply, got: {text}");
+        println!(
+            "{model}: stream chunks={chunks}, first={first:?}, total={:?}",
+            started.elapsed()
+        );
+        let response = complete_text_chat(
+            vec![key],
+            "openai-compatible",
+            "anthropic-messages",
+            &model,
+            Some(base_url.as_str()),
+            vec![message("Reply with exactly OK.")],
+        )
+        .await
+        .unwrap();
+        assert!(response.text.contains("OK"));
+        println!("{model}: non-streaming OK");
+    };
+    tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "uses a configured Gemini GenerateContent credential and consumes quota"]
+async fn live_gemini_generate_content_chat() {
+    let credential_ref = std::env::var("ZPET_GENAI_LIVE_GEMINI_CREDENTIAL_REF")
+        .expect("set a local credential reference, not a key");
+    let base_url =
+        std::env::var("ZPET_GENAI_LIVE_GEMINI_BASE_URL").expect("set the API root URL");
+    let model = std::env::var("ZPET_GENAI_LIVE_GEMINI_MODEL").expect("set a model id");
+    let key = super::super::credentials::ai_get_local_credential_for_ref(
+        Some(credential_ref),
+        "openai-compatible".into(),
+        None,
+    )
+    .unwrap()
+    .expect("configured credential");
+    let run = async {
+        let mut stream = start_text_stream(
+            "openai-compatible",
+            "gemini-generate-content",
+            &model,
+            Some(base_url.as_str()),
+            key.clone(),
+            vec![message("Reply with exactly OK.")],
+        )
+        .await
+        .unwrap();
+        let started = std::time::Instant::now();
+        let mut first = None;
+        let mut text = String::new();
+        let mut chunks = 0;
+        while let Some(delta) = stream.next_text().await.unwrap() {
+            first.get_or_insert(started.elapsed());
+            text.push_str(&delta);
+            chunks += 1;
+        }
+        assert!(text.contains("OK"), "expected a short OK reply, got: {text}");
+        println!(
+            "{model}: stream chunks={chunks}, first={first:?}, total={:?}",
+            started.elapsed()
+        );
+        let response = complete_text_chat(
+            vec![key],
+            "openai-compatible",
+            "gemini-generate-content",
+            &model,
+            Some(base_url.as_str()),
+            vec![message("Reply with exactly OK.")],
+        )
+        .await
+        .unwrap();
+        assert!(response.text.contains("OK"));
+        println!("{model}: non-streaming OK");
     };
     tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
 }

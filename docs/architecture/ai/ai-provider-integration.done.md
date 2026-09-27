@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-26
+> 最后更新：2026-09-27（openai-compatible 单模型 Gemini 覆盖路线）
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -78,7 +78,7 @@ Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作�
 
 自 2026-09-13 起，native transport 开始迁移到稳定版 `genai = 0.6.5`（MIT OR Apache-2.0）。第一切片见 [ZP-2026-0019](../../tasks/done/ZP-2026-0019-rust-genai-chat-transport.md)，代码位于 `src-tauri/src/commands/ai/genai_transport/`。
 
-- 路由匹配 `openai-compatible + openai-chat-completions` 的任意用户显式配置根地址（含无密钥本地服务预设）、`openai-compatible + openai-responses` 的显式根地址、`anthropic + anthropic-messages`（含 `openai-compatible` 的单模型 Anthropic 覆盖路线）与 `gemini + gemini-generate-content`；OpenAI 家族路线没有隐式默认 endpoint，未配置根地址的请求在路由前以 `missing-base-url` 显式失败（[ZP-2026-0080](../../tasks/proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决，2026-09-26 起生效，同样覆盖连接测试、模型发现与 Pi 路线选择；Anthropic / Gemini / openai / openrouter 官方默认不受影响）。OpenCode Go 根地址延续完整 endpoint 规整规则并使用上游 Go adapter，`deepseek-flash`、`kimi-k3` 等推荐模型进入新 transport。Responses 路线把 system 消息提升为顶层 `instructions`（无 system 时回填旧默认指令），始终携带 `reasoning.effort: high` 与 `store: false`，并保留 `gpt-5.5` ↔ `openai/gpt-5.5` 的模型名重试。
+- 路由匹配 `openai-compatible + openai-chat-completions` 的任意用户显式配置根地址（含无密钥本地服务预设）、`openai-compatible + openai-responses` 的显式根地址、`anthropic + anthropic-messages`（含 `openai-compatible` 的单模型 Anthropic 覆盖路线）与 `gemini + gemini-generate-content`（含 `openai-compatible` 的单模型 Gemini 覆盖路线，2026-09-27 起生效）；OpenAI 家族路线没有隐式默认 endpoint，未配置根地址的请求在路由前以 `missing-base-url` 显式失败（[ZP-2026-0080](../../tasks/proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决，2026-09-26 起生效，同样覆盖连接测试、模型发现与 Pi 路线选择；Anthropic / Gemini / openai / openrouter 官方默认不受影响）。OpenCode Go 根地址延续完整 endpoint 规整规则并使用上游 Go adapter，`deepseek-flash`、`kimi-k3` 等推荐模型进入新 transport。Responses 路线把 system 消息提升为顶层 `instructions`（无 system 时回填旧默认指令），始终携带 `reasoning.effort: high` 与 `store: false`，并保留 `gpt-5.5` ↔ `openai/gpt-5.5` 的模型名重试。
 - 使用显式 `ServiceTarget` 提供 adapter、endpoint 和已有凭据，避免通过环境变量或模型名推断供应商。OpenCode Go 根地址由本项目通过 `ChatOptions.extra_headers` 附带 `x-opencode-session: z-pet`（上游内置 Go adapter 本身不补此 header）；其他根地址不带该 header。无密钥请求通过 `AuthData::RequestOverride` 替换 adapter 的 url / header，完全省略 Authorization header，本地服务不会收到空 `Bearer`。Anthropic / Gemini 路线沿用旧实现的 1024 输出 token 上限，避免 SDK 按模型名猜测更大的默认值。
 - 沿用现有文本优先级、角色过滤、图片 metadata 和 data URL 校验，再生成 SDK 的 `ChatRequest` / `ContentPart`。图片能力是否对用户开放仍由 Gateway 的模型 metadata 决定，SDK 支持不等于模型支持。
 - `ai_stream_text_chat` 继续通过 Tauri Channel 发出 `started`、`text-delta`、`completed` / `cancelled`。原生 registry 管理身份和取消；等待首包或后续数据时也响应取消。流必须收到 SDK 终态且有可见文本；空响应、截断、解析失败不会被当作成功。
@@ -156,7 +156,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 - `openai-responses`：OpenAI-compatible Responses 路线，Tauri native command 请求 `/v1/responses`
 - `openai-chat-completions`：OpenAI-compatible `chat/completions` 路线，Tauri native command 请求 `/chat/completions`
 - `anthropic-messages`：Anthropic 官方 provider 默认路线，或 OpenAI-compatible 单模型覆盖路线；Tauri native command 请求当前 base URL 的 `/messages`；请求使用 `x-api-key`、`anthropic-version`、顶层 `system` 和 `messages`，仅在 `enablePetActionTools` 显式开启时携带 `tools[].input_schema` 并解析 `tool_use`
-- `gemini-generate-content`：Gemini 官方 provider 默认路线，Tauri native command 请求 `/v1beta/models/{model}:streamGenerateContent?alt=sse`；请求使用 `x-goog-api-key`、`contents`、`systemInstruction` 和 `generationConfig`，仅在 `enablePetActionTools` 显式开启时携带 `tools[].functionDeclarations` 并解析 `functionCall.args`
+- `gemini-generate-content`：Gemini 官方 provider 默认路线，或 OpenAI-compatible 单模型覆盖路线；Tauri native command 请求 `/v1beta/models/{model}:streamGenerateContent?alt=sse`；请求使用 `x-goog-api-key`、`contents`、`systemInstruction` 和 `generationConfig`，仅在 `enablePetActionTools` 显式开启时携带 `tools[].functionDeclarations` 并解析 `functionCall.args`
 - `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线。该格式按 route 保留动作能力矩阵，但只有 product runtime policy 显式开启时才会注入 `suggest_pet_action` tools 并解析 SDK `tool-call` part；Anthropic / Gemini 显式 fallback 仍保持仅文本兼容
 
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。

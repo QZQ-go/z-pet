@@ -4,19 +4,20 @@ Priority: P1
 Title: 自有桌宠聊天框架：现状基线与分阶段建设
 Owner: qzq
 Created: 2026-09-12
-Updated: 2026-09-20
+Updated: 2026-09-27
 Scope: product, ai, chat, runtime
 Source: user-request（综合 DeepSeek / Pi Harness 调研，自行构建桌宠聊天框架）
 Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
 
 # 自有桌宠聊天框架：现状基线与分阶段建设
 
-## 当前交接摘要（2026-09-20）
+## 当前交接摘要（2026-09-27）
 
+- 2026-09-27 新增切片：接入 OpenCode Zen 多协议网关补齐真实 provider 回归。genai transport 新增 `openai-compatible + gemini-generate-content` 单模型覆盖路线（对齐既有 Anthropic 覆盖模式），Rust live 测试新增 `live_anthropic_messages_chat` / `live_gemini_generate_content_chat`；四条格式（Chat Completions / Responses / Anthropic Messages / Gemini GenerateContent）在 `https://opencode.ai/zen/v1` 真实端点的流式 + 非流式回归全部通过，首字 1.5-3.1s。本机 dev 应用已种入 OpenCode Zen 连接（gpt-6-luna + claude-haiku-4-5[anthropic] + gemini-3-flash[gemini]）；桌面窗口关闭与套组切换的实机取消验收仍待执行。
 - 已完成：native 增量与取消、会话 suite 身份、基础上下文预算和 persona 快照已有实现；当前调用链与边界以[聊天框架架构](../../architecture/ai/companion-chat-framework.doing.md)为准。
 - 对标：Agent 产品与架构优先参考 OpenBitFun、OpenClaw、OpenCode，具体分工见 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)；Cherry Studio / Open WebUI 只保留为局部聊天密度和设置 IA 参考。
 - 分工：Pi 集成由 [ZP-2026-0022](../done/ZP-2026-0022-pi-integration-readiness.md) 跟踪；文件 / 笔记助理 v1 已实现并通过维护者人工审阅，见 [ZP-2026-0030](../done/ZP-2026-0030-companion-assistant-v1.md)。不能再把 F4 整体理解成“尚未开始”。
-- 剩余：上下文摘要与更细预算策略、尚未记录完成的真实 provider / 关闭窗口回归；自动长期记忆及持续任务仍需独立切片。已有专项验收优先查关联任务，避免重复要求用户确认。
+- 剩余：上下文摘要与更细预算策略、桌面窗口关闭 / 套组切换 / 真实网络请求的实机取消验收；自动长期记忆及持续任务仍需独立切片。已有专项验收优先查关联任务，避免重复要求用户确认。
 - 以下保留 9 月 12 日基线和后续阶段记录；其中“本次”“尚未实现”有时间边界，不能替代本摘要与当前架构。
 
 ## 方向和阅读入口
@@ -101,7 +102,7 @@ F1 已完成代码切片，真实 provider / 桌面关闭验收作为后续回�
 
 - [x] 梳理当前实现、既有调查与未落地草稿，确立自有框架方向。
 - [x] 现有 Gateway 接入最小轮次边界，保留 persona、图片、历史与诊断。
-- [x] F1：打通 native 增量传输、取消及关闭释放；真实 provider 网络验收仍待补充。
+- [x] F1：打通 native 增量传输、取消及关闭释放；四条格式经 OpenCode Zen 真实端点的流式回归已于 2026-09-27 通过，桌面窗口关闭 / 套组切换的实机验收仍待补充。
 - [~] F2：已接通 suiteId 的 session 创建、恢复、持久化、切换失效与旧会话隔离；每轮上下文已有消息数/字符预算，responder 会在创建时固定 persona 快照；摘要与更细的预算策略仍待实现。
 - [x] 工作能力产品方针已由 ADR 0004 确认，记忆按阶段定义；F4 具体工程切片与自动长期记忆仍待后续任务。
 
@@ -115,6 +116,19 @@ F1 已完成代码切片，真实 provider / 桌面关闭验收作为后续回�
 - 新增回归覆盖：增量不被 bridge 缓冲、相同文本 delta 保留、错误身份过滤、首个终态与 iterator 释放、异常 / 空流 / 截断失败、未知字段移除、诊断保留，以及默认 responder 的 persona / 多轮消息 / 图片 / trace 贯通。
 
 仍需独立桌面验收的范围：真实 provider 的首字延迟、窗口关闭和各协议 SSE 样本；图片重启加载见 ZP-2026-0015。不得用 mock runner 或浏览器测试替代这些结论。F0/F1 代码切片已完成，任务保持 doing 以跟踪后续 Chat Runtime 建设。
+
+2026-09-27，OpenCode Zen 真网回归切片在当前工作区完成：
+
+- `npm test`：270 个测试文件、3,016 项通过（含新增 openai-compatible 单模型 Gemini 覆盖的路由 / 存储 / 面板用例）；`cargo test genai_transport` 22 项通过、6 项 live 测试按设计保持 ignored。
+- `npm run build`、`npm run check:submodules` 通过。
+- 真网证据（`https://opencode.ai/zen/v1`，凭据经本机 credential store 引用解析，未在命令行出现明文 key）：
+  - `live_anthropic_messages_chat`（claude-haiku-4-5）：流式 chunks=1、首字 1.49s、非流式 OK。
+  - `live_gemini_generate_content_chat`（gemini-3-flash）：流式 chunks=1、首字 2.30s、非流式 OK。
+  - `live_openai_responses_chat`（gpt-6-luna）：流式首字 1.86s、非流式 OK。
+  - `live_opencode_go_chat`（deepseek-flash / kimi-k3，Go 通道）：流式首字 3.11s / 1.85s、非流式 OK。
+- Zen 端点鉴权形状与本仓 genai 四 adapter 实际发送的头逐一核对并经最小 curl 冒烟验证（Bearer / x-api-key + anthropic-version / x-goog-api-key 均被接受，Gemini 流式 `:streamGenerateContent?alt=sse` 可用）。
+- UI：`?view=console-smoke&section=ai` 验证模型高级设置下拉新增 "Gemini GenerateContent" 选项、选择后保存持久化；`1100x760` / `820x620` / `560x420`、DPR 1 无页面横向溢出。
+- 本机 dev 应用已停机种入 OpenCode Zen 连接（gpt-6-luna 默认 + claude-haiku-4-5[anthropic-messages] + gemini-3-flash[gemini-generate-content]，凭据走 provider 级回退）并重启；桌面窗口关闭 / 套组切换 / 聊天窗内停止按钮的实机取消验收仍待维护者执行。
 
 ## 变更风险与回退
 

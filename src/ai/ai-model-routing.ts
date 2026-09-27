@@ -111,6 +111,10 @@ export function resolveAiModelRoute(
     return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, getNativeRouteVisionCapability(routeModelId, input.model))
   }
 
+  if (apiFormat === "gemini-generate-content" && providerId === "openai-compatible") {
+    return createAiModelRoute(providerId, routeModelId, "gemini-generate-content", "native-gemini-generate-content", "generate-content", true, getNativeRouteVisionCapability(routeModelId, input.model))
+  }
+
   if (apiFormat === "anthropic-messages" && providerId === "anthropic") {
     return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, getNativeRouteVisionCapability(routeModelId, input.model))
   }

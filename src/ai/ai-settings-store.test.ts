@@ -738,6 +738,12 @@ describe("AI settings store", () => {
           source: "manual",
           apiFormat: "anthropic-messages",
         },
+        {
+          id: "gemini-3-flash",
+          enabled: true,
+          source: "manual",
+          apiFormat: "gemini-generate-content",
+        },
       ],
     })
 
@@ -746,6 +752,12 @@ describe("AI settings store", () => {
       enabled: true,
       source: "manual",
       apiFormat: "anthropic-messages",
+    })
+    expect(configuration.models).toContainEqual({
+      id: "gemini-3-flash",
+      enabled: true,
+      source: "manual",
+      apiFormat: "gemini-generate-content",
     })
     expect(withoutCredentialRefs(store.getSnapshot())).toMatchObject({
       providerId: "openai-compatible",

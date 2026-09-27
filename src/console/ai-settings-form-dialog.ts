@@ -244,7 +244,8 @@ function renderAiSettingsModelEditor({
 									${modelApiFormatOptions.map((format) => `<option value="${escapeHtml(format)}" ${format === modelApiFormat ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel(format))}</option>`).join("")}
 									${
 										aiSettings.providerId === "openai-compatible"
-											? `<option value="anthropic-messages" ${modelApiFormat === "anthropic-messages" ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel("anthropic-messages"))}</option>`
+											? `<option value="anthropic-messages" ${modelApiFormat === "anthropic-messages" ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel("anthropic-messages"))}</option>
+									<option value="gemini-generate-content" ${modelApiFormat === "gemini-generate-content" ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel("gemini-generate-content"))}</option>`
 											: ""
 									}
 								</select>

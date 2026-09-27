@@ -44,7 +44,10 @@ fn route_kind(provider: &str, format: &str) -> Option<RouteKind> {
         ("anthropic", "anthropic-messages") | ("openai-compatible", "anthropic-messages") => {
             Some(RouteKind::AnthropicMessages)
         }
-        ("gemini", "gemini-generate-content") => Some(RouteKind::GeminiGenerateContent),
+        ("gemini", "gemini-generate-content")
+        | ("openai-compatible", "gemini-generate-content") => {
+            Some(RouteKind::GeminiGenerateContent)
+        }
         _ => None,
     }
 }

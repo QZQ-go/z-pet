@@ -192,7 +192,10 @@ function sanitizeAiModelApiFormat(providerId: AiTextStreamProviderId, value: unk
     return undefined
   }
 
-  if (providerId === "openai-compatible" && value === "anthropic-messages") {
+  if (
+    providerId === "openai-compatible"
+    && (value === "anthropic-messages" || value === "gemini-generate-content")
+  ) {
     return value
   }
 
