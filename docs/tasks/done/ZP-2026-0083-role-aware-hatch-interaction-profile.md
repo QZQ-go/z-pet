@@ -42,11 +42,16 @@ Related: ../../architecture/assets/zpet-hatch-authoring-pipeline.done.md, ../../
 
 ## 验收标准
 
-- [ ] `pet.hatch.start` 可接收并校验有界 interaction profile；未知字段、过长文本和互相冲突的路由会被拒绝或标为需审阅。
-- [ ] 生成与打包结果能证明 profile 中允许 / 禁用的路由已经应用，或明确报告无法应用的项；不能只依据 prompt 文本宣称成功。
-- [ ] package preview 在安装前显示角色互动摘要、绑定来源和风险；用户可在安装确认前停止。
-- [ ] 高冷男性角色样例不会因下半身点击自动生成害羞、因上半身点击自动生成摸头，除非用户明确选择这些行为。
-- [ ] `npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 和必要的 hatch / package 测试通过。
+- [x] `pet.hatch.start` 可接收并校验有界 interaction profile；未知字段、过长文本和互相冲突的路由会被拒绝或标为需审阅。
+  证据：`ops/pi/app-tools.test.mjs`（未知字段 / 超长 / 未知枚举 / 重复 / 路由-禁用冲突 / 空对象全部拒绝）、`app_tools/tests.rs` `parses_and_validates_hatch_interaction_profiles`、`hatch_tasks/tests.rs` `hatch_task_create_rejects_invalid_interaction_profiles`、子模块 `test_prepare_run_rejects_invalid_interaction_profiles`。
+- [x] 生成与打包结果能证明 profile 中允许 / 禁用的路由已经应用，或明确报告无法应用的项；不能只依据 prompt 文本宣称成功。
+  证据：子模块 `test_qa_run_writes_interaction_application_report`（applied/unapplied + 逐路由 source）、`test_package_run_applies_role_aware_routes_for_high_cold_male_character`（actionRoutes 断言）、status/inspect/preview 的 `interaction` / `interactionOrigin` / `interactionRoutes` 投影。
+- [x] package preview 在安装前显示角色互动摘要、绑定来源和风险；用户可在安装确认前停止。
+  证据：`assistant-app-tools.test.ts` hatch v2 全链路测试（inspect/preview 路由 + `interaction-forbidden-states-unbound` 风险码）、`pet-chat-assistant-controller.test.ts` 安装卡展示实际路由与来源；取消按钮沿用既有宿主卡 decline 流。
+- [x] 高冷男性角色样例不会因下半身点击自动生成害羞、因上半身点击自动生成摸头，除非用户明确选择这些行为。
+  证据：子模块 `test_package_run_applies_role_aware_routes_for_high_cold_male_character`（head → rest-looking、无 body 路由、无 ai.expression.shy 路由）与 `test_package_run_supports_non_humanoid_profile_without_click_reactions`。
+- [x] `npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 和必要的 hatch / package 测试通过。
+  证据：2026-09-28 实跑——`npm test` 3127 通过、`cargo test --lib` 408 通过、子模块 61 pytest 通过、`npm run build` / `docs:check` / `check:submodules` / `git diff --check` 通过。
 
 ## 非目标与边界
 
@@ -57,3 +62,9 @@ Related: ../../architecture/assets/zpet-hatch-authoring-pipeline.done.md, ../../
 ## 交付顺序
 
 先固定 schema 与工具边界，再实现 profile 到 package slot / binding 的映射，最后补充预览、QA 和角色样例验收。每个阶段都要回填架构事实，并在确认 profile 未被应用时保留可追溯的失败或风险信息。
+
+## 收尾记录
+
+- 交付提交：主仓库 `e7331fc5`（三层契约 + v2 包映射 + 子模块指针 `4f1938b`）、`0fcdfcc2`（fixture 全链路测试 + 文档回填）；子模块 `tools/z-pet-tool` `4f1938b` 已推送 master。
+- 顺带修复：hatch 包 `metadata.version` 为空串时被应用工具结果校验器拒绝的既有缺陷（执行器现规范为 null）。
+- 验证缺口（如实记录）：GUI 实机验收（真实窗口确认卡交互、真实模型经 profile 生成 `.zpet`）未在本任务执行；自动化验收 = 单元 / 集成测试 + hatch v2 manifest 全链路 fixture。后续日常使用中如遇 profile 未按预期写入包路由，优先核对 `qa/interaction-profile.json` 与安装预览 `interactionRoutes`。
