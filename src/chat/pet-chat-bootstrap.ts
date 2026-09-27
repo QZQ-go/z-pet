@@ -32,6 +32,7 @@ import type { PetPreferencesOperations } from "../state/pet-preferences-service-
 import type { PetPreferences } from "../state/pet-preferences";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
+import type { PetChatSkillsSnapshot } from "../skills/pet-skill-contract";
 
 export type PetChatBootstrapMode = "ai";
 
@@ -74,12 +75,32 @@ export interface MountDefaultPetChatAppResult {
 		const { createDefaultPetChatAiResponder } = await import(
 			"./pet-chat-ai-responder"
 		);
+		const petPreferencesSnapshot = preferencesService?.getSnapshot() ?? undefined;
+		const suiteId = petPreferencesSnapshot?.suiteLibrary.activeSuiteId;
 
 		return createDefaultPetChatAiResponder({
 			aiSettings,
-			petPreferencesSnapshot: preferencesService?.getSnapshot() ?? undefined,
+			petPreferencesSnapshot,
 			installedAssetRegistry,
+			// Send boundary: capture the enabled-skill snapshot once per turn.
+			// Failures never block the chat — the turn simply runs without
+			// skills, mirroring the knowledge-skill degradation path.
+			skillsSnapshot: await resolveDefaultSkillsSnapshot(suiteId),
 		});
+	}
+
+	async function resolveDefaultSkillsSnapshot(
+		suiteId: string | undefined,
+	): Promise<PetChatSkillsSnapshot | undefined> {
+		if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) {
+			return undefined;
+		}
+		try {
+			const { createTauriSkillRegistryClient } = await import("../skills/pet-skill-registry-client");
+			return await createTauriSkillRegistryClient().chatSnapshot(suiteId);
+		} catch {
+			return undefined;
+		}
 	}
 
 async function createLazyDefaultConversationTitleGenerator(

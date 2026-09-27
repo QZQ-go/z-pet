@@ -45,8 +45,7 @@ async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChat
 }
 
 describe('pet chat AI responder', () => {
-  it('uses the captured conversation account even when another account is the global default', async () => {
-    const settings = createMemoryAiSettingsStore();
+  it('uses the captured conversation account even when another account is the global default', async () => {    const settings = createMemoryAiSettingsStore();
     const first = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'First', modelId: 'shared', baseURL: 'https://first.example/v1' });
     const selected = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'Selected', modelId: 'shared', baseURL: 'https://selected.example/v1' });
     settings.setDefaultChatModel({ configurationId: first.id, modelId: 'shared' });
@@ -686,6 +685,109 @@ describe('pet chat AI responder', () => {
       runTextStream,
     })).rejects.toThrow('not configured');
     expect(runTextStream).not.toHaveBeenCalled();
+  });
+
+  it('injects auto skill metadata and loads explicit $name bodies with traces', async () => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const appendTrace = vi.fn();
+    const responder = await createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'local-model' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'key' }),
+      suiteId: 'suite-1',
+      skillsSnapshot: {
+        format: 'z-pet-skills-chat-snapshot',
+        version: 1,
+        skills: [
+          {
+            skillId: 'import/banana-image-gen',
+            name: 'banana-image-gen',
+            description: 'Generate images locally.',
+            invocation: 'explicit',
+            fingerprint: 'a'.repeat(64),
+            body: 'Banana workflow body.',
+            bodyTruncated: false,
+          },
+          {
+            skillId: 'global:agents/notes',
+            name: 'notes',
+            description: 'Note helpers.',
+            invocation: 'auto',
+            fingerprint: 'b'.repeat(64),
+            body: 'Notes body.',
+            bodyTruncated: false,
+          },
+        ],
+      },
+      runTextStream(request) { runnerRequests.push(request); return textDeltas('ok'); },
+    });
+
+    await collectEvents(responder({
+      conversationId: 'session-1', messageId: 'user-1', traceId: 'trace-1', appendTrace,
+      messages: [{ role: 'user', content: '用 $banana-image-gen 帮我出图' }],
+    }));
+
+    const systemPrompt = runnerRequests[0].messages[0].content;
+    // Auto metadata lists only auto skills.
+    expect(systemPrompt).toContain('BEGIN Z-PET SKILL INDEX');
+    expect(systemPrompt).toContain('- notes: Note helpers.');
+    expect(systemPrompt).not.toContain('Generate images locally.');
+    // Explicit invocation loads the body inside declared boundaries.
+    expect(systemPrompt).toContain('BEGIN Z-PET SKILL GUIDE');
+    expect(systemPrompt).toContain('Banana workflow body.');
+    expect(systemPrompt).not.toContain('Notes body.');
+    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'skill-auto-metadata',
+      result: 'ok',
+      payloadSummary: expect.objectContaining({ skillCount: 1 }),
+    }));
+    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'skill-load',
+      result: 'ok',
+      payloadSummary: expect.objectContaining({
+        skillId: 'import/banana-image-gen',
+        fingerprint: 'a'.repeat(64),
+        sourceKind: 'import',
+        loaded: true,
+        truncated: false,
+      }),
+    }));
+  });
+
+  it('never consults skills for suppressPersona requests or without a snapshot', async () => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const appendTrace = vi.fn();
+    const options = {
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'local-model' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'key' }),
+      runTextStream(request: Parameters<AiTextStreamRunner>[0]) { runnerRequests.push(request); return textDeltas('ok'); },
+    } as const;
+    const snapshot = {
+      format: 'z-pet-skills-chat-snapshot' as const,
+      version: 1 as const,
+      skills: [{
+        skillId: 'global:agents/notes', name: 'notes', description: 'Note helpers.',
+        invocation: 'auto' as const, fingerprint: 'b'.repeat(64), body: 'Notes body.', bodyTruncated: false,
+      }],
+    };
+    const suppressed = await createDefaultPetChatAiResponder({
+      ...options,
+      skillsSnapshot: snapshot,
+      suppressPersona: true,
+    });
+    await collectEvents(suppressed({
+      conversationId: 's', messageId: 'm', traceId: 't', appendTrace,
+      messages: [{ role: 'user', content: '用 $notes 记录' }],
+    }));
+    expect(runnerRequests[0].messages[0].role).toBe('user');
+    expect(appendTrace).not.toHaveBeenCalledWith(expect.objectContaining({ step: 'skill-load' }));
+
+    runnerRequests.length = 0;
+    const withoutSnapshot = await createDefaultPetChatAiResponder(options);
+    await collectEvents(withoutSnapshot({
+      conversationId: 's', messageId: 'm', traceId: 't', appendTrace,
+      messages: [{ role: 'user', content: '用 $notes 记录' }],
+    }));
+    expect(runnerRequests[0].messages[0].content).not.toContain('Z-PET SKILL INDEX');
   });
 });
 

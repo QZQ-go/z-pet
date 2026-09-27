@@ -3,6 +3,8 @@ export type AiChatTraceSourceWindow = "chat" | "main" | "tauri" | "quick-input" 
 export type AiChatTraceStep =
   | "request-assembly"
   | "knowledge-recall"
+  | "skill-auto-metadata"
+  | "skill-load"
   | "route-resolution"
   | "gateway-preflight"
   | "runner-dispatch"
@@ -17,7 +19,7 @@ export type AiChatTraceStep =
   | "render-snapshot"
   | "diagnostic-export";
 
-export type AiChatTraceResult = "ok" | "ignored" | "rejected" | "failed";
+export type AiChatTraceResult = "ok" | "ignored" | "rejected" | "failed" | "skipped";
 
 export type AiChatTracePayloadPrimitive = string | number | boolean | null;
 export type AiChatTracePayloadValue =

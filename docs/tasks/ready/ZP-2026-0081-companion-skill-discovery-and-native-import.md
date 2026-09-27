@@ -16,7 +16,7 @@ Related: ../../architecture/ai/character-knowledge-skill.done.md, ../../architec
 
 ## 当前交接摘要
 
-进度（2026-09-27）：Phase 0–2 已落地。Phase 0 固定 TS 契约（`src/skills/pet-skill-contract.ts`）；Phase 1 落地原生 registry（`src-tauri/src/commands/skills/`：默认外部发现关闭且全局根零扫描、suite 级 invocation 绑定、builtin/import 实时扫描、global 缓存发现、发送边界 `skills_chat_snapshot`）。Phase 2 落地：`skills_import` / `skills_remove_import`（copy 有界快照 / symlink 跟随原目录，移除只删链接）、控制台「助理 Skill」设置页（外部源开关、导入、搜索、逐 Skill off/explicit/auto、移除导入）、assistant app tools `skills.list`（本地只读投影）与 `skills.set_invocation` / `skills.set_external_discovery`（宿主确认卡，Rust + worker 契约 + 前端执行器三层镜像）。待办：Phase 3 聊天装配、Phase 4 hatch-pet、Phase 5 验收与文档回填。
+进度（2026-09-27）：Phase 0–3 已落地。Phase 0 契约、Phase 1 原生 registry（默认外部关闭零扫描、suite 绑定、发送边界 chat snapshot）、Phase 2 导入/设置页/app tools 已提交。Phase 3 落地：`src/skills/pet-skill-chat-assembly.ts`（auto metadata 预算装配、`$name` 显式调用解析、正文边界声明与截断标记）、`pet-chat-ai-responder` 每轮装配（suppressPersona 不查阅）、`skill-auto-metadata` / `skill-load` 低敏 trace（不记正文与 Token）、`pet-chat-bootstrap` 在发送边界按轮捕获 skills snapshot（失败降级为无 Skill 继续）。显式调用采用 `$skill-name` 路径；composer 图形化 Skill 选择器列为后续 UX 改进项（非验收必需）。待办：Phase 4 hatch-pet、Phase 5 验收与文档回填。
 
 2026-09-27 已确认本任务的产品边界和第一版路线。桌宠应能读取并调用可复用的 `SKILL.md` 工作流，但普通桌宠用户不应因为机器上存在全局 Agent Skill 仓库而被动消耗上下文或暴露个人操作能力。
 
