@@ -30,7 +30,10 @@ function snapshot(overrides: Partial<PetSkillRegistrySnapshot> = {}): PetSkillRe
 					entryBytes: 100,
 					updatedAt: 1,
 					hasScripts: false,
-					unknownFrontmatter: {},
+					unknownFrontmatter: {
+						'x-zpet-display-name-zh-CN': '创建桌宠',
+						'x-zpet-display-description-zh-CN': '从一张参考图生成桌宠，包含交互澄清、生成、抠图、质检、打包、预览和安装确认。',
+					},
 				},
 				diagnostic: 'ready',
 			},
@@ -116,6 +119,9 @@ describe('assistant skills console panel', () => {
 		expect(selects).toHaveLength(2);
 		expect(selects[0].value).toBe('explicit');
 		expect(selects[1].value).toBe('off');
+		expect(root.textContent).toContain('创建桌宠');
+		expect(root.textContent).toContain('$hatch-pet');
+		expect(root.textContent).not.toContain('Hatch a new pet.');
 		expect(root.textContent).toContain('banana-image-gen');
 		expect(root.textContent).toContain('复制快照');
 		expect(root.textContent).toContain('全局目录当前关闭');
@@ -155,6 +161,10 @@ describe('assistant skills console panel', () => {
 		const list = root.querySelector('[data-skills-list]');
 		expect(list?.textContent).toContain('banana-image-gen');
 		expect(list?.textContent).not.toContain('hatch-pet');
+		search!.value = '创建桌宠';
+		search!.dispatchEvent(new Event('input'));
+		expect(list?.textContent).toContain('创建桌宠');
+		expect(list?.textContent).not.toContain('banana-image-gen');
 		cleanup();
 	});
 

@@ -268,6 +268,7 @@
 }
 
 .pet-assistant-skills__skill-title h3 {
+  min-width: 0;
   overflow: hidden;
   margin: 0;
   color: var(--pet-console-text);
@@ -277,6 +278,15 @@
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pet-assistant-skills__skill-token {
+  flex: 0 0 auto;
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .pet-assistant-skills__skill-source {
@@ -437,4 +447,3 @@
     min-width: min(240px, 100%);
   }
 }
-

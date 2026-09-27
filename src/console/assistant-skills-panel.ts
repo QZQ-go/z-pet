@@ -9,6 +9,7 @@ import {
 	type PetSkillRegistrySkill,
 } from '../skills/pet-skill-contract';
 import type { PetSkillRegistryClient } from '../skills/pet-skill-registry-client';
+import { resolvePetSkillDisplay } from '../skills/pet-skill-display';
 
 interface AssistantSkillsPanelState {
 	snapshot: PetSkillRegistrySnapshot | null;
@@ -358,9 +359,16 @@ function renderSkillRows(state: AssistantSkillsPanelState): string {
 	if (!snapshot) return '';
 	const query = state.search.trim().toLowerCase();
 	const rows = snapshot.skills
-		.filter((skill) => !query
-			|| skill.descriptor.name.toLowerCase().includes(query)
-			|| skill.descriptor.description.toLowerCase().includes(query));
+		.filter((skill) => {
+			if (!query) return true;
+			const display = resolvePetSkillDisplay(skill.descriptor);
+			return [
+				display.name,
+				display.description,
+				skill.descriptor.name,
+				skill.descriptor.description,
+			].some((value) => value.toLowerCase().includes(query));
+		});
 	if (rows.length === 0) {
 		return '<p class="pet-backup-note">没有匹配的 Skill。可开启外部源或导入原生目录。</p>';
 	}
@@ -375,6 +383,7 @@ function renderSkillRow(
 	state: AssistantSkillsPanelState,
 ): string {
 	const descriptor = skill.descriptor;
+	const display = resolvePetSkillDisplay(descriptor);
 	const invocation = snapshot.invocationBySkill?.[descriptor.skillId] ?? 'off';
 	const canInvoke = skill.diagnostic === 'ready';
 	const diagnosticLabel = DIAGNOSTIC_LABELS[skill.diagnostic] ?? skill.diagnostic;
@@ -410,8 +419,8 @@ function renderSkillRow(
 		<article class="pet-assistant-skills__skill-row${canInvoke && invocation !== 'off' ? ' is-active' : ''}">
 			<div class="pet-assistant-skills__skill-mark" aria-hidden="true">${escapeHtml(descriptor.name.slice(0, 1).toUpperCase())}</div>
 			<div class="pet-assistant-skills__skill-copy">
-				<div class="pet-assistant-skills__skill-title"><h3>${escapeHtml(descriptor.name)}</h3><span class="pet-assistant-skills__skill-source">${SOURCE_LABELS[descriptor.sourceKind] ?? descriptor.sourceKind}</span></div>
-				<p>${escapeHtml(descriptor.description)}</p>
+				<div class="pet-assistant-skills__skill-title"><h3>${escapeHtml(display.name)}</h3><code class="pet-assistant-skills__skill-token">$${escapeHtml(descriptor.name)}</code><span class="pet-assistant-skills__skill-source">${SOURCE_LABELS[descriptor.sourceKind] ?? descriptor.sourceKind}</span></div>
+				<p title="${escapeHtml(descriptor.description)}">${escapeHtml(display.description)}</p>
 				<div class="pet-assistant-skills__skill-meta"><span>${escapeHtml(diagnosticLabel)}</span>${descriptor.hasScripts ? '<span>含脚本</span>' : ''}${importMeta ? `<span>${importMeta}</span>` : ''}</div>
 			</div>
 			<div class="pet-assistant-skills__skill-actions">

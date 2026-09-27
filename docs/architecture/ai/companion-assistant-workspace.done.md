@@ -78,6 +78,8 @@ Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/
 
 聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获启用 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮只把 auto Skill 的短描述装配进 system prompt（预算内），`$skill-name` 显式调用才加载正文，`suppressPersona` 内部请求不查阅；`skill-auto-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文。设置页位于控制台「助理 Skill」；桌宠经 `skills.list` / `skills.set_invocation` / `skills.set_external_discovery` 协助启停，写入全部走确认卡。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
 
+Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，绝不改变 `$name` 调用 token 或发送给模型的 canonical metadata。
+
 `pet.hatch.*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`status` / `cancel` 本地执行回低敏快照投影；`prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 preview / install 确认流。随应用发布的内置 `hatch-pet` Skill 位于 `src-tauri/resources/skills/`，默认 explicit 且不受外部源开关影响。
 
 错误码统一 kebab-case。设计边界与验收见 [ZP-2026-0073](../../tasks/done/ZP-2026-0073-agent-friendly-app-control-plan.md)（P2 AI 配置导入与 P3 外部 skill / MCP 中的 skill 部分由 ZP-2026-0081 落地）；MCP 导入仍为后续独立切片。

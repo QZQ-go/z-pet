@@ -1,6 +1,8 @@
 ---
 name: hatch-pet
 description: Hatch a new desktop pet from one reference image through role-aware interaction clarification, generation, background removal, QA, packaging, preview and separate install confirmation.
+x-zpet-display-name-zh-CN: 创建桌宠
+x-zpet-display-description-zh-CN: 从一张参考图生成桌宠，包含交互澄清、生成、抠图、质检、打包、预览和安装确认。
 ---
 
 # Hatch a new desktop pet (hatch-pet)
