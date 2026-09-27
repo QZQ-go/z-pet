@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-26
+> 最后更新：2026-09-27（ZP-2026-0081：内置 hatch-pet Skill 与 pet.hatch.* 应用工具接入既有 facade）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
 
 ## 职责
@@ -285,6 +285,14 @@ open .zpet
 ## 执行形态决策
 
 当前 App 内 Lab 产品入口已冻结。短期选择继续把 `zpet-hatch` CLI executor 作为外部 Agent skill / toolchain 的事实来源，而不是继续扩展 App 内任务 UI、长期驻留 sidecar 服务或 MCP 平台。
+
+2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"事实来源落为应用内置的 `hatch-pet` Skill：随应用发布在 `src-tauri/resources/skills/hatch-pet/SKILL.md`，描述「需求澄清 → 生成 → 抠图 → QA → 打包 → 预览 → 安装」工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。桌宠助理经四个 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
+
+- `pet.hatch.start`：宿主确认卡（名称 / 描述 / 风格 / 参考图绝对路径与额度提示）→ pet-chat 前端执行器调用既有 `hatch_task_create` + `hatch_task_start_pipeline`，只向模型回 opaque `taskId` 与初始状态；
+- `pet.hatch.status` / `pet.hatch.cancel`：Rust 本地执行，经 root-explicit 桥接助手（`hatch_tasks.rs` 的 `app_tool_*`，任务目录解析含逃逸防护）返回低敏 snapshot 投影（taskId / status / phase / petName / progress / failure / artifact），不带 run dir、prompt 或 provider payload；
+- `pet.hatch.prepare_install`：校验任务 `package.zpet` 后经 assistant inbox 投递，返回 requestId / SHA-256，衔接既有 `suite.package.preview_install` / `install` 确认流；安装与切换 active 保持分离。
+
+生成任务继续使用现有 `hatch_tasks` 的取消、状态、低敏 snapshot 和 package 产物边界；`tools/z-pet-tool` 仍是独立 authoring 工具链，不被前端 runtime 依赖。对没有图像连接或依赖不满足的用户，失败经 status snapshot 的 `failure` 如实上报，不伪造生图成功。
 
 原因是当前稳定契约已经足够覆盖 `.zpet` authoring 输出与 App 导入边界：
 

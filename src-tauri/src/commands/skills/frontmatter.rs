@@ -80,10 +80,16 @@ pub(crate) fn parse_skill_frontmatter(markdown: &str) -> ParsedFrontmatter {
             break;
         }
 
+        // Top-level keys only: indented lines belong to nested YAML
+        // structures outside the supported flat-scalar subset and are
+        // skipped, mirroring the TypeScript contract parser.
+        if line.starts_with(' ') || line.starts_with('\t') {
+            continue;
+        }
         let Some(colon) = line.find(':') else {
             continue;
         };
-        let key = line[..colon].trim();
+        let key = &line[..colon];
         if !valid_key(key) {
             continue;
         }

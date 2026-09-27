@@ -28,7 +28,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0081](./ready/ZP-2026-0081-companion-skill-discovery-and-native-import.md) | 桌宠 Agent Skill 发现、启停与原生导入 | 2026-09-27 |
 | [ZP-2026-0078](./ready/ZP-2026-0078-story-first-replaceable-participant.md) | 异闻篇章解绑定与可替换同行角色 | 2026-09-25 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
@@ -54,6 +53,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0073](./done/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用工具契约与桌宠包 Inbox 导入闭环 | 2026-09-27 |
+| [ZP-2026-0081](./done/ZP-2026-0081-companion-skill-discovery-and-native-import.md) | 桌宠 Agent Skill 发现、启停与原生导入 | 2026-09-27 |
 | [ZP-2026-0005](./done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 Migration Roadmap | 2026-09-26 |
 | [ZP-2026-0017](./done/ZP-2026-0017-native-ai-response-budget.md) | Native AI provider response body budget | 2026-09-26 |
 | [ZP-2026-0019](./done/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-26 |

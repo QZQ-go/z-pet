@@ -449,6 +449,93 @@ fn read_entry_capped_reports_truncation() {
     assert!(truncated);
 }
 
+/// Phase 5 acceptance against the real local skill repository
+/// (`~/.agents/skills/banana-image-gen`): copy/symlink import semantics,
+/// script preservation, nested-YAML tolerance and default-off isolation.
+#[test]
+#[ignore = "acceptance: requires the real ~/.agents/skills/banana-image-gen directory"]
+fn real_directory_acceptance_banana_image_gen() {
+    let origin = std::path::Path::new("/Users/qzq/.agents/skills/banana-image-gen");
+    if !origin.join(SKILL_ENTRY_FILE).is_file() {
+        // Presence is machine-specific; absence skips instead of failing.
+        return;
+    }
+
+    // Discovery reports the real skill as ready with scripts present.
+    let scanned = discovery::scan_skill_directory(origin, "global:agents/banana-image-gen", KIND_GLOBAL, "agents")
+        .expect("real skill should scan");
+    assert_eq!(scanned.diagnostic, "ready");
+    assert_eq!(scanned.row["name"], json!("banana-image-gen"));
+    assert_eq!(scanned.row["hasScripts"], json!(true));
+    let description = scanned.row["description"].as_str().expect("description");
+    assert!(description.contains("Banana Pro"));
+
+    // Copy import keeps scripts and nested content as an independent snapshot.
+    let global_root = origin.parent().expect("global root").to_path_buf();
+    let (root, env) = env_with(None, vec![("agents".to_owned(), global_root.clone())]);
+    let mut state = SkillsState::default();
+    let copied = super::import::import_skill_directory(&mut state, &root, origin, "copy")
+        .expect("copy import should succeed");
+    assert_eq!(copied.skill_id, "import/banana-image-gen");
+    assert!(root
+        .join(IMPORT_DIRECTORY)
+        .join("banana-image-gen")
+        .join("scripts")
+        .is_dir());
+
+    // Symlink import follows later edits in the origin.
+    let linked = super::import::import_skill_directory(&mut state, &root, origin, "symlink")
+        .expect("symlink import should succeed");
+    assert_eq!(linked.skill_id, "import/banana-image-gen-2");
+
+    // With the default (off) policy, the snapshot lists imports but no
+    // global rows and never reports the global source as scanned.
+    let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
+    let ids: Vec<&str> = snapshot["skills"]
+        .as_array()
+        .expect("skills")
+        .iter()
+        .filter_map(|skill| skill["descriptor"]["skillId"].as_str())
+        .collect();
+    assert!(ids.contains(&"import/banana-image-gen"));
+    assert!(!ids.iter().any(|id| id.starts_with("global:")));
+    let agents_source = snapshot["sources"]
+        .as_array()
+        .expect("sources")
+        .iter()
+        .find(|source| source["sourceId"] == json!("global:agents"))
+        .expect("agents source");
+    assert_eq!(agents_source["state"], json!("disabled"));
+
+    // Enabling discovery with the real global root finds the real skill.
+    let (root2, env2) = env_with(None, vec![("agents".to_owned(), global_root)]);
+    let mut state2 = SkillsState::default();
+    state2.policy.external_discovery = true;
+    refresh_locked(&env2, &mut state2);
+    let snapshot2 = assemble_snapshot(&env2, &state2, Some("suite-1"));
+    assert!(snapshot2["skills"]
+        .as_array()
+        .expect("skills")
+        .iter()
+        .any(|skill| skill["descriptor"]["skillId"] == json!("global:agents/banana-image-gen")));
+
+    // The chat snapshot loads the real body only when enabled.
+    state2.set_binding("suite-1", "global:agents/banana-image-gen", INVOCATION_EXPLICIT);
+    let chat = build_chat_snapshot(&env2, &state2, Some("suite-1"));
+    let row = chat["skills"]
+        .as_array()
+        .expect("chat skills")
+        .iter()
+        .find(|skill| skill["skillId"] == json!("global:agents/banana-image-gen"))
+        .expect("banana chat row");
+    let body = row["body"].as_str().expect("body");
+    assert!(!body.is_empty());
+    assert!(!body.contains("---\nname: banana-image-gen"));
+
+    let _ = std::fs::remove_dir_all(root);
+    let _ = std::fs::remove_dir_all(root2);
+}
+
 #[test]
 fn snapshot_includes_invocation_map_only_for_valid_suite() {
     let (_root, env) = env_with(None, vec![]);

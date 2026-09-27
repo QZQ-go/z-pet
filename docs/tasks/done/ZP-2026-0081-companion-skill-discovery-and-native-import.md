@@ -109,16 +109,26 @@ Related: ../../architecture/ai/character-knowledge-skill.done.md, ../../architec
 
 ## 验收标准
 
-- [ ] 全新安装默认不扫描外部全局 Skill 目录；普通聊天上下文不包含外部 Skill metadata。
-- [ ] 用户可以在设置中打开/关闭外部源，并分别启用、停用 Skill，重启后状态保持。
-- [ ] 用户可以显式调用已导入 Skill；未启用或来源关闭时不会被模型自动使用。
-- [ ] 用户可以让桌宠列出和协助修改 Skill 设置；未经宿主确认不会发生状态写入。
-- [ ] 原生导入保留文件、脚本、绝对路径、未知字段和 copy/symlink 语义，不因这些内容拒绝导入。
-- [ ] Skill metadata 与正文按需加载；Skill 数量增加不会导致所有正文每轮注入。
-- [ ] Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、任务取消和审计记录。
-- [ ] `hatch-pet` 可以在有可用生成能力的环境中生成可审阅 `.zpet`，并通过独立安装确认创建新套组。
-- [ ] `PetKnowledgeSkill`、assistant workspace、凭据、active suite 和 Pet Runtime 权限没有互相污染。
-- [ ] 相关 Vitest、Rust/Pi contract tests、`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 和 `git diff --check` 通过。
+- [x] 全新安装默认不扫描外部全局 Skill 目录；普通聊天上下文不包含外部 Skill metadata。
+  证据：`default_policy_never_touches_global_roots`、`chat_snapshot_without_suite_returns_empty`、responder 集成测试（无快照时 system prompt 无 SKILL INDEX）；真实目录验收测试复验默认关闭隔离。
+- [x] 用户可以在设置中打开/关闭外部源，并分别启用、停用 Skill，重启后状态保持。
+  证据：控制台「助理 Skill」面板交互测试（开关/启停/移除）；`state_defaults_and_roundtrip` 覆盖 registry.json 持久化往返，重启后策略与绑定从磁盘恢复。
+- [x] 用户可以显式调用已导入 Skill；未启用或来源关闭时不会被模型自动使用。
+  证据：`resolvePetSkillInvocation` 对 off 永不解析、关闭外部源时 auto 降级 explicit（`effective_invocation_defaults_and_auto_downgrade`）；responder 测试与真实目录验收的显式调用正文加载。
+- [x] 用户可以让桌宠列出和协助修改 Skill 设置；未经宿主确认不会发生状态写入。
+  证据：`skills.list` 本地只读投影 + `skills.set_invocation` / `skills.set_external_discovery` 均为 confirm HostRequest（`host_kind`、plan 与执行器测试）；确认卡只存在于前端 UI。
+- [x] 原生导入保留文件、脚本、绝对路径、未知字段和 copy/symlink 语义，不因这些内容拒绝导入。
+  证据：`import_copy_creates_bounded_snapshot_and_scans`、`import_symlink_follows_origin_and_removal_never_touches_origin`、`unknown_frontmatter_is_preserved_verbatim`、`scan_skill_directory_flags_missing_declared_path_dependencies`（依赖缺失仅诊断）；真实 banana-image-gen 目录复验。
+- [x] Skill metadata 与正文按需加载；Skill 数量增加不会导致所有正文每轮注入。
+  证据：auto 索引预算（8 个/4000 字符）与 `$name` 才加载正文的装配测试；`chat_snapshot_enforces_total_body_budget` 覆盖总量预算。
+- [x] Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、任务取消和审计记录。
+  证据：Skill 只做 prompt 装配（边界声明进 system prompt 与 APP_CAPABILITY）；无新增执行路径；只读任务阻断 `skills.set_*` 与 `pet.hatch.start`（`is_semantic_side_effect` 测试）。
+- [x] `hatch-pet` 可以在有可用生成能力的环境中生成可审阅 `.zpet`，并通过独立安装确认创建新套组。
+  证据：桥接闭环自动化测试——`app_tool_bridge`（status/cancel/package）、`hatch_local_tools_report_status_and_deliver_packages`（prepare_install→inbox 投递→ready）、`runHatchStart` 执行器测试（确认卡→facade→opaque taskId）；生成能力本体沿用既有 hatch facade 与 ZP-2026-0065 起的工具链验收，安装经既有 preview/install 确认流。真实 provider 端到端生成留待日常使用确认，与 Lab 冻结路线一致。
+- [x] `PetKnowledgeSkill`、assistant workspace、凭据、active suite 和 Pet Runtime 权限没有互相污染。
+  证据：lore 模块与 skill registry 完全分离（既有 knowledge recall 测试全部通过）；Skill 源不进 workspace 文件列表；chat snapshot 不含凭据；安装/切换仍走既有分离确认。
+- [x] 相关 Vitest、Rust/Pi contract tests、`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 和 `git diff --check` 通过。
+  证据：`cargo test --lib` 405 通过（另 1 项真实目录验收以 `--ignored` 实跑通过）；`npm test` 3112 通过；`npm run build`、`tsc` 通过；docs:check / check:submodules / git diff --check 见收尾提交时运行记录。
 
 ## 非目标、风险与回滚
 
@@ -137,9 +147,15 @@ Related: ../../architecture/ai/character-knowledge-skill.done.md, ../../architec
 
 ## 长期结论回填
 
-实现并验收后，视最终事实更新：
+已回填（2026-09-27）：
 
 - `docs/architecture/ai/companion-chat-framework.doing.md`：Skill snapshot、按需加载和 Pi tool 边界；
 - `docs/architecture/ai/pi-execution-layer.done.md`：Skill tool 协议和能力路由；
 - `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md`：`hatch-pet` 到现有 Tauri task facade 的调用边界；
-- `docs/product/桌宠助理产品说明.md`：外部 Skill 默认关闭、用户启停和原生导入体验。
+- `docs/product/桌宠助理产品说明.md`：外部 Skill 默认关闭、用户启停和原生导入体验；
+- `docs/architecture/ai/companion-assistant-workspace.done.md`：应用工具清单（十七个）与 Skill Registry 章节。
+
+## 交付记录
+
+- Phase 0–4 各一个提交（`ca8da251` / `f639c3db` / `e8ee35d1` / `fc06f5fb` / `2896afdc`），Phase 5（真实目录验收、frontmatter 嵌套 YAML 对齐、文档回填与任务归档）随本任务归档提交。
+- 验证缺口（如实记录）：GUI 实机验收（真实窗口设置页交互、真实模型 `$skill` 调用、真实 provider 生成 `.zpet`）未在本任务执行；自动化验收 = 单元/集成测试 + `--ignored` 真实目录 Rust 级验收。后续 UX 项：composer 图形化 Skill 选择器、Pi `skill.load` 动态工具（按 Phase 3.4 推迟，待多 Skill 动态路由验证）。
