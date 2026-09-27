@@ -38,6 +38,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0083](./proposed/ZP-2026-0083-role-aware-hatch-interaction-profile.md) | Role-Aware Hatch Interaction Profile | 2026-09-27 |
 | [ZP-2026-0080](./proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) | 旧 native AI 聊天 adapter 退场裁决 | 2026-09-26 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
