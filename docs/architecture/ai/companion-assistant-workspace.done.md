@@ -80,7 +80,7 @@ Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/
 
 Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，绝不改变 `$name` 调用 token 或发送给模型的 canonical metadata。
 
-`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 `hatch-pet` Skill 位于 `src-tauri/resources/skills/`，默认 explicit 且不受外部源开关影响。
+`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 `hatch-pet` 与 `character-context` Skill 位于 `src-tauri/resources/skills/`，默认 explicit 且不受外部源开关影响；后者只整理角色研究与审阅输入，不把 lore 当作可执行权限。
 
 错误码统一 kebab-case。设计边界与验收见 [ZP-2026-0073](../../tasks/done/ZP-2026-0073-agent-friendly-app-control-plan.md)（P2 AI 配置导入与 P3 外部 skill / MCP 中的 skill 部分由 ZP-2026-0081 落地）；MCP 导入仍为后续独立切片。
 
