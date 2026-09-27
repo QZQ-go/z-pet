@@ -144,46 +144,12 @@
   box-shadow: none;
 }
 
-.pet-console-traits-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-  min-height: 30px;
-}
-
 .pet-console-traits-actions__controls {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   min-width: 0;
-}
-
-.pet-console-traits-actions .pet-console-button {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 4px 10px;
-  --pet-ui-button-radius: 8px;
-  --pet-ui-button-font-size: 13px;
-  --pet-ui-button-font-weight: 600;
-  box-sizing: border-box;
-}
-
-.pet-console-traits-actions [data-traits-mode-action="done"] {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 4px 10px;
-  --pet-ui-button-radius: 8px;
-  --pet-ui-button-font-size: 13px;
-  --pet-ui-button-font-weight: 600;
-  box-sizing: border-box;
-  --pet-ui-button-color: #fff;
-  --pet-ui-button-bg: color-mix(in srgb, var(--pet-console-text) 88%, transparent);
-  --pet-ui-button-border: transparent;
-  --pet-ui-button-hover-color: #fff;
-  --pet-ui-button-hover-bg: var(--pet-console-text);
-  --pet-ui-button-focus-bg: var(--pet-console-text);
-  --pet-ui-button-focus-border: transparent;
-  --pet-ui-button-focus-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-console-text) 12%, transparent);
 }
 
 .pet-console-traits-fields {

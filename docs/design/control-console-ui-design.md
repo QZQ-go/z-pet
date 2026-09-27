@@ -86,6 +86,7 @@
 - 从蓝图进入内部动作创作子 route 时，普通 workspace 页头必须提供“返回交互蓝图”，全局导航继续高亮交互蓝图。返回后恢复状态组、所选动作、缩放和局部滚动；试演保持静息。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
 - `.pet-console-workspace__header` 是每个 section 必选的当前对象区，使用单一页面标题和同一行的主操作；窗口较小时允许换行。不重复英文 eyebrow 和导航已说明的摘要。属性页的复制人设 / 编辑操作也由此承接，正文从统一间距开始。
+- 页头文字操作和文字菜单入口统一使用轻量色块胶囊：默认 32px 高、999px 圆角、`5px 12px` 内边距，操作组间距为 8px；纯图标菜单入口使用 32×32 点击区域。`添加连接`、`复制人设`、`编辑`、`完成`、`管理套组` 与 `图片库操作` 等页头动作只通过文案和菜单行为表达语义，不再以硬边框、齿轮图标或页面专属阴影制造视觉分叉；悬停和展开时使用青绿色弱强调。主色按钮保留给正文主流程和对话框 footer 等需要强调的动作。窗口缩小时保留操作顺序并允许换行。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
 - `.pet-console-workspace__body` 承接 section 自己的业务结构；`preview / inspector`、`list / detail`、`row group / disclosure` 只是可选模式，不能为了统一而把原本自然的全宽列表、表单或资源行硬拆成两半。
 - 所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。

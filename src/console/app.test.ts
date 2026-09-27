@@ -145,6 +145,9 @@ describe("console app", () => {
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-ai-settings-form-open=\"create\"]"),
 		).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-ai-settings-form-open=\"create\"].pet-console-workspace-actions__button"),
+		).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
 		expect(root.querySelector('[data-console-nav="ai"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
@@ -161,6 +164,16 @@ describe("console app", () => {
 		).not.toBeNull();
 
 		root
+			.querySelector<HTMLElement>("[data-console-nav='traits']")
+			?.click();
+		expect(
+			root.querySelector("[data-console-workspace-header] .pet-console-traits-actions.pet-console-workspace-actions"),
+		).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-traits-copy-persona].pet-console-workspace-actions__button"),
+		).not.toBeNull();
+
+		root
 			.querySelector<HTMLElement>("[data-console-nav='gallery']")
 			?.click();
 
@@ -168,6 +181,9 @@ describe("console app", () => {
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-gallery-toolbar-menu-trigger]"),
 		).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger].pet-console-workspace-actions__trigger--text")?.textContent?.trim(),
+		).toBe("图片库操作");
 	});
 
 	it("renders action assets with a single workspace title", async () => {

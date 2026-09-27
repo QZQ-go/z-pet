@@ -514,13 +514,14 @@ function renderConsoleWorkspaceHeaderActions({
 
 	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
 		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
-			<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-ai-settings-form-open="create">添加连接</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.button} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
 		</div>`;
 	}
 
 	if (activeSection === "gallery") {
 		return renderConsoleWorkspaceHeaderMenuAction({
 			label: "图片库操作",
+			icon: null,
 			menuId: "gallery-toolbar-menu",
 			menuDataAttribute: "data-gallery-toolbar-menu",
 			attributes: {
