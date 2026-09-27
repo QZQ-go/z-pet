@@ -119,6 +119,8 @@ describe('assistant skills console panel', () => {
 		expect(root.textContent).toContain('banana-image-gen');
 		expect(root.textContent).toContain('复制快照');
 		expect(root.textContent).toContain('全局目录当前关闭');
+		expect(root.querySelector('.pet-assistant-skills__skill-list')).not.toBeNull();
+		expect(root.textContent).not.toContain('/Users/x/.agents/skills/banana-image-gen');
 		cleanup();
 	});
 

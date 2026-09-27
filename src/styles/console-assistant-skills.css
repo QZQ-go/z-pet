@@ -1,0 +1,440 @@
+/* Assistant Skill management keeps the console's quiet, row-based tool density. */
+.pet-assistant-skills {
+  display: grid;
+  gap: 20px;
+  width: min(100%, 1120px);
+  min-width: 0;
+}
+
+.pet-assistant-skills__lead {
+  min-height: 20px;
+}
+
+.pet-assistant-skills__lead-copy {
+  margin: 0;
+  color: var(--pet-console-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-assistant-skills__body {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.pet-assistant-skills__status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  padding: 13px 16px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pet-console-surface) 86%, transparent);
+}
+
+.pet-assistant-skills__status-copy {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pet-assistant-skills__status-copy > span {
+  color: var(--pet-console-subtle);
+  font-size: 11px;
+}
+
+.pet-assistant-skills__status-copy strong {
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.pet-assistant-skills__status-copy small {
+  flex-basis: 100%;
+  color: var(--pet-console-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.pet-assistant-skills__status-count {
+  flex: 0 0 auto;
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pet-assistant-skills__section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.pet-assistant-skills__section-heading h2 {
+  margin: 0;
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.pet-assistant-skills__section-heading h2 span {
+  color: var(--pet-console-subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pet-assistant-skills__settings-block,
+.pet-assistant-skills__skill-list {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 10px;
+  background: var(--pet-console-surface);
+}
+
+.pet-assistant-skills__setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 11px 14px;
+}
+
+.pet-assistant-skills__setting-row + .pet-assistant-skills__setting-row {
+  border-top: 1px solid var(--pet-console-border);
+}
+
+.pet-assistant-skills__setting-row.is-enabled {
+  background: color-mix(in srgb, var(--pet-console-accent) 3%, var(--pet-console-surface));
+}
+
+.pet-assistant-skills__setting-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pet-assistant-skills__setting-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pet-assistant-skills__setting-title strong {
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.pet-assistant-skills__setting-copy > span {
+  overflow: hidden;
+  color: var(--pet-console-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-assistant-skills__setting-copy code {
+  font-family: var(--pet-console-font-mono);
+  font-size: 11px;
+}
+
+.pet-assistant-skills__status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  box-sizing: border-box;
+  padding: 0 7px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: var(--pet-ui-radius-pill);
+  background: var(--pet-console-surface-soft);
+  color: var(--pet-console-subtle);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.pet-assistant-skills__setting-row.is-enabled .pet-assistant-skills__status {
+  border-color: color-mix(in srgb, var(--pet-console-accent) 24%, var(--pet-console-border));
+  background: color-mix(in srgb, var(--pet-console-accent) 10%, var(--pet-console-surface));
+  color: var(--pet-console-accent-hover);
+}
+
+.pet-assistant-skills__source-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.pet-assistant-skills__source-actions .pet-console-button,
+.pet-assistant-skills__setting-row > .pet-console-button {
+  white-space: nowrap;
+}
+
+.pet-assistant-skills__notice {
+  margin: -9px 0 0;
+  color: var(--pet-console-subtle);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.pet-assistant-skills__registry-heading {
+  align-items: center;
+  margin-top: 4px;
+}
+
+.pet-assistant-skills__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: min(100%, 280px);
+}
+
+.pet-assistant-skills__search svg {
+  position: absolute;
+  left: 12px;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--pet-console-subtle);
+  stroke-linecap: round;
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+
+.pet-assistant-skills__search .pet-console-text-input {
+  min-height: 36px;
+  padding-left: 34px;
+  border-radius: 9px;
+}
+
+.pet-assistant-skills__skill-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 68px;
+  padding: 11px 14px;
+  background: var(--pet-console-surface);
+}
+
+.pet-assistant-skills__skill-row + .pet-assistant-skills__skill-row {
+  border-top: 1px solid var(--pet-console-border);
+}
+
+.pet-assistant-skills__skill-row.is-active {
+  background: color-mix(in srgb, var(--pet-console-accent) 3%, var(--pet-console-surface));
+}
+
+.pet-assistant-skills__skill-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pet-console-border-strong);
+}
+
+.pet-assistant-skills__skill-row.is-active .pet-assistant-skills__skill-mark {
+  background: var(--pet-console-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-console-accent) 12%, transparent);
+}
+
+.pet-assistant-skills__skill-copy {
+  min-width: 0;
+}
+
+.pet-assistant-skills__skill-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-assistant-skills__skill-title h3 {
+  overflow: hidden;
+  margin: 0;
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-assistant-skills__skill-source {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  box-sizing: border-box;
+  padding: 0 7px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: var(--pet-ui-radius-pill);
+  background: var(--pet-console-surface-soft);
+  color: var(--pet-console-subtle);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.pet-assistant-skills__skill-copy > p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 3px 0 0;
+  color: var(--pet-console-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pet-assistant-skills__skill-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  margin-top: 5px;
+  color: var(--pet-console-subtle);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.pet-assistant-skills__skill-meta span + span::before {
+  content: "·";
+  margin-right: 10px;
+  color: var(--pet-console-border-strong);
+}
+
+.pet-assistant-skills__skill-meta span:last-child {
+  font-family: var(--pet-console-font-mono);
+  font-size: 10px;
+}
+
+.pet-assistant-skills__skill-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pet-assistant-skills__invocation {
+  display: grid;
+  gap: 4px;
+  min-width: 146px;
+}
+
+.pet-assistant-skills__invocation span {
+  color: var(--pet-console-subtle);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.pet-assistant-skills__invocation .pet-console-select {
+  min-height: 32px;
+  font-size: 12px;
+}
+
+.pet-assistant-skills__skill-actions > .pet-console-button {
+  white-space: nowrap;
+}
+
+.pet-assistant-skills .pet-backup-note {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--pet-console-border-strong);
+  border-radius: 9px;
+  color: var(--pet-console-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 900px) {
+  .pet-assistant-skills__setting-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pet-assistant-skills__skill-row {
+    grid-template-columns: 8px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .pet-assistant-skills__skill-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 620px) {
+  .pet-assistant-skills {
+    gap: 16px;
+  }
+
+  .pet-assistant-skills__body {
+    gap: 16px;
+  }
+
+  .pet-assistant-skills__status-strip,
+  .pet-assistant-skills__section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pet-assistant-skills__status-count {
+    white-space: normal;
+  }
+
+  .pet-assistant-skills__setting-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+  }
+
+  .pet-assistant-skills__setting-copy > span {
+    white-space: normal;
+  }
+
+  .pet-assistant-skills__source-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .pet-assistant-skills__search {
+    width: 100%;
+  }
+
+  .pet-assistant-skills__skill-actions {
+    flex-wrap: wrap;
+  }
+
+  .pet-assistant-skills__invocation {
+    min-width: min(240px, 100%);
+  }
+}
+

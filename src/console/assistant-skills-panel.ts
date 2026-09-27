@@ -20,12 +20,14 @@ interface AssistantSkillsPanelState {
 
 export function renderAssistantSkillsPanel(): string {
 	return `
-		<section class="pet-console-advanced-group" data-assistant-skills-root>
-			<div class="pet-console-advanced-group__header"><h2>助理 Skill</h2></div>
-			<div class="pet-console-advanced-block" data-assistant-skills-body>
+		<div class="pet-assistant-skills" data-assistant-skills-root>
+			<div class="pet-assistant-skills__lead">
+				<p class="pet-assistant-skills__lead-copy">管理助理可以发现、调用和执行的工作流。每个 Skill 都沿用现有的权限与审批流程。</p>
+			</div>
+			<div class="pet-assistant-skills__body" data-assistant-skills-body>
 				<p class="pet-backup-note">正在读取 Skill 注册表…</p>
 			</div>
-		</section>
+		</div>
 	`.trim();
 }
 
@@ -298,37 +300,56 @@ function renderBody(
 	}
 	const snapshot = state.snapshot;
 	const external = snapshot.policy.externalDiscovery;
+	const enabledCount = snapshot.skills.filter(
+		(skill) => skill.diagnostic === 'ready'
+			&& (snapshot.invocationBySkill?.[skill.descriptor.skillId] ?? 'off') !== 'off',
+	).length;
 	const globalCount = snapshot.skills.filter((skill) => skill.descriptor.sourceKind === 'global').length;
-	const suiteHint = context.hasSuite
-		? `启停设置应用于当前桌宠${context.activeSuiteName ? `「${escapeHtml(context.activeSuiteName)}」` : ''}`
-		: '未找到当前桌宠套组，启停设置暂不可用';
+	const activeSuiteName = context.activeSuiteName ? `「${escapeHtml(context.activeSuiteName)}」` : '未找到当前桌宠套组';
+	const suiteHint = context.hasSuite ? `调用方式仅影响当前桌宠${context.activeSuiteName ? `「${escapeHtml(context.activeSuiteName)}」` : ''}` : '未找到当前桌宠套组，调用设置暂不可用';
 
 	return `
-		<div class="pet-console-advanced-row">
-			<div class="pet-console-advanced-row__copy">
-				<strong>外部全局 Skill 源</strong>
-				<span>开启后扫描 ~/.agents、~/.codex、~/.zcode、~/.openclaw、~/.claude 的 skills 目录；默认关闭且不读取任何外部目录。</span>
+		<div class="pet-assistant-skills__status-strip">
+			<div class="pet-assistant-skills__status-copy">
+				<span>当前桌宠</span><strong>${activeSuiteName}</strong><small>${suiteHint}；来源设置对所有桌宠生效。</small>
 			</div>
-			<div class="pet-console-advanced-row__actions">
-				<button class="${ui.buttonGhost}" type="button" data-skills-toggle-external ${state.busy ? 'disabled' : ''}>${external ? '关闭外部源' : '开启外部源'}</button>
+			<div class="pet-assistant-skills__status-count">${snapshot.skills.length} 个 Skill · ${enabledCount} 个已启用</div>
+		</div>
+
+		<div class="pet-assistant-skills__section-heading">
+			<h2>来源</h2>
+			<button class="${ui.buttonGhost}" type="button" data-skills-refresh ${state.busy ? 'disabled' : ''}>重新扫描</button>
+		</div>
+		<div class="pet-assistant-skills__settings-block">
+			<div class="pet-assistant-skills__setting-row${external ? ' is-enabled' : ''}">
+				<div class="pet-assistant-skills__setting-copy">
+					<div class="pet-assistant-skills__setting-title"><strong>扫描外部 Skill</strong><span class="pet-assistant-skills__status">${external ? `已开启 · ${globalCount} 个` : '已关闭'}</span></div>
+					<span>扫描 <code>~/.agents</code>、<code>~/.codex</code> 等目录；${external ? `当前发现 ${globalCount} 个外部 Skill。` : '全局目录当前关闭，不会读取任何外部目录。'}</span>
+				</div>
+				<button class="${external ? ui.buttonPrimary : ui.buttonGhost}" type="button" data-skills-toggle-external ${state.busy ? 'disabled' : ''}>${external ? '关闭外部源' : '开启外部源'}</button>
+			</div>
+			<div class="pet-assistant-skills__setting-row">
+				<div class="pet-assistant-skills__setting-copy">
+					<div class="pet-assistant-skills__setting-title"><strong>导入原生 Skill</strong><span class="pet-assistant-skills__status">保留目录结构</span></div>
+					<span>复制生成独立快照，链接跟随原目录变化。</span>
+				</div>
+				<div class="pet-assistant-skills__source-actions">
+					<button class="${ui.buttonPrimary}" type="button" data-skills-import-copy ${state.busy ? 'disabled' : ''}>导入副本</button>
+					<button class="${ui.buttonGhost}" type="button" data-skills-import-symlink ${state.busy ? 'disabled' : ''}>导入链接</button>
+				</div>
 			</div>
 		</div>
-		<div class="pet-console-advanced-row">
-			<div class="pet-console-advanced-row__copy">
-				<strong>导入原生 Skill 目录</strong>
-				<span>保留目录、脚本与绝对路径；复制是独立快照，链接跟随原目录变化。${escapeHtml(suiteHint)}。</span>
-			</div>
-			<div class="pet-console-advanced-row__actions">
-				<button class="${ui.buttonGhost}" type="button" data-skills-import-copy ${state.busy ? 'disabled' : ''}>导入副本</button>
-				<button class="${ui.buttonGhost}" type="button" data-skills-import-symlink ${state.busy ? 'disabled' : ''}>导入链接</button>
-				<button class="${ui.buttonGhost}" type="button" data-skills-refresh ${state.busy ? 'disabled' : ''}>重新扫描</button>
-			</div>
+		<p class="pet-assistant-skills__notice">原生 Skill 不是隔离环境，工作流仍受现有助理权限与审批控制。</p>
+
+		<div class="pet-assistant-skills__section-heading pet-assistant-skills__registry-heading">
+			<h2>已注册 Skill <span>${snapshot.skills.length}</span></h2>
+			<label class="pet-assistant-skills__search">
+				<span class="sr-only">搜索 Skill</span>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+				<input class="${ui.textInput}" type="search" placeholder="搜索名称或描述" value="${escapeHtml(state.search)}" data-skills-search ${state.busy ? 'disabled' : ''}>
+			</label>
 		</div>
-		<p class="pet-backup-note">原生 Skill 可包含脚本、命令与外部依赖；启用后其工作流经由现有助理权限与审批执行，不是隔离环境。全局目录当前${external ? `已开启（发现 ${globalCount} 个）` : '关闭'}。</p>
-		<div class="pet-console-advanced-row">
-			<input class="${ui.textInput}" type="search" placeholder="搜索 Skill…" value="${escapeHtml(state.search)}" data-skills-search ${state.busy ? 'disabled' : ''}>
-		</div>
-		<div data-skills-list>${renderSkillRows(state)}</div>
+		<div class="pet-assistant-skills__skill-list" data-skills-list>${renderSkillRows(state)}</div>
 	`;
 }
 
@@ -355,6 +376,7 @@ function renderSkillRow(
 ): string {
 	const descriptor = skill.descriptor;
 	const invocation = snapshot.invocationBySkill?.[descriptor.skillId] ?? 'off';
+	const canInvoke = skill.diagnostic === 'ready';
 	const diagnosticLabel = DIAGNOSTIC_LABELS[skill.diagnostic] ?? skill.diagnostic;
 	const isImport = descriptor.sourceKind === 'import';
 	const importRecord = isImport
@@ -363,11 +385,14 @@ function renderSkillRow(
 	const confirming = state.confirmRemoveSkillId === descriptor.skillId;
 
 	const invocationSelect = `
-		<select class="${ui.textInput}" data-skill-invocation data-skill-id="${escapeHtml(descriptor.skillId)}" ${state.busy ? 'disabled' : ''} aria-label="调用模式">
+		<label class="pet-assistant-skills__invocation">
+			<span>调用模式</span>
+			<select class="${ui.select}" data-skill-invocation data-skill-id="${escapeHtml(descriptor.skillId)}" ${state.busy || !canInvoke ? 'disabled' : ''} aria-label="${escapeHtml(descriptor.name)} 的调用模式">
 			<option value="off" ${invocation === 'off' ? 'selected' : ''}>${INVOCATION_LABELS.off}</option>
 			<option value="explicit" ${invocation === 'explicit' ? 'selected' : ''}>${INVOCATION_LABELS.explicit}</option>
 			<option value="auto" ${invocation === 'auto' ? 'selected' : ''}>${INVOCATION_LABELS.auto}</option>
-		</select>
+			</select>
+		</label>
 	`;
 
 	const removeControls = isImport
@@ -378,21 +403,21 @@ function renderSkillRow(
 		: '';
 
 	const importMeta = importRecord
-		? `<span class="pet-backup-note">来源：${escapeHtml(importRecord.originPath)}（${importRecord.mode === 'copy' ? '复制快照' : '链接'}）</span>`
+		? `导入 · ${importRecord.mode === 'copy' ? '复制快照' : '链接'}`
 		: '';
 
 	return `
-		<div class="pet-console-advanced-row">
-			<div class="pet-console-advanced-row__copy">
-				<strong>${escapeHtml(descriptor.name)}</strong>
-				<span>${escapeHtml(descriptor.description)}</span>
-				<span class="pet-backup-note">${SOURCE_LABELS[descriptor.sourceKind] ?? descriptor.sourceKind} · ${escapeHtml(diagnosticLabel)}${descriptor.hasScripts ? ' · 含脚本' : ''}</span>
-				${importMeta}
+		<article class="pet-assistant-skills__skill-row${canInvoke && invocation !== 'off' ? ' is-active' : ''}">
+			<div class="pet-assistant-skills__skill-mark" aria-hidden="true">${escapeHtml(descriptor.name.slice(0, 1).toUpperCase())}</div>
+			<div class="pet-assistant-skills__skill-copy">
+				<div class="pet-assistant-skills__skill-title"><h3>${escapeHtml(descriptor.name)}</h3><span class="pet-assistant-skills__skill-source">${SOURCE_LABELS[descriptor.sourceKind] ?? descriptor.sourceKind}</span></div>
+				<p>${escapeHtml(descriptor.description)}</p>
+				<div class="pet-assistant-skills__skill-meta"><span>${escapeHtml(diagnosticLabel)}</span>${descriptor.hasScripts ? '<span>含脚本</span>' : ''}${importMeta ? `<span>${importMeta}</span>` : ''}</div>
 			</div>
-			<div class="pet-console-advanced-row__actions">
+			<div class="pet-assistant-skills__skill-actions">
 				${invocationSelect}
 				${removeControls}
 			</div>
-		</div>
+		</article>
 	`;
 }
