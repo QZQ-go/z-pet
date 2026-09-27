@@ -1538,6 +1538,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function syncCompanionPresenceFoldedState(): void {
 		if (isCompanionPresenceFolded) cancelChatStageAdjustment();
+		// Folding removes the stage menu from the DOM. Clear its source state too
+		// so the trigger cannot keep an expanded visual state with no menu target.
+		if (isCompanionPresenceFolded) {
+			openCompanionMenu = undefined;
+		}
 		const shell = root.querySelector<HTMLElement>('[data-chat-companion-presence-folded]');
 		const stage = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
 		const railStagePanel = root.querySelector<HTMLElement>('[data-chat-rail-stage-panel]');
@@ -1580,6 +1585,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			toggle.setAttribute('aria-label', toggleAriaLabel);
 		});
 		root.querySelector('[data-chat-companion-menu]')?.remove();
+		if (isCompanionPresenceFolded) {
+			const menuButton = root.querySelector<HTMLButtonElement>('[data-chat-companion-menu-button]');
+			menuButton?.setAttribute('aria-expanded', 'false');
+			menuButton?.removeAttribute('aria-controls');
+		}
 		if (!isCompanionPresenceFolded && isRailStageLayout) {
 			companionStageLifecycle.refreshLayout();
 		}
@@ -1796,9 +1806,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		const companionMenuButton = root.querySelector<HTMLButtonElement>('[data-chat-companion-menu-button]');
 		if (companionMenuButton) {
-			const isMenuOpen = Boolean(openCompanionMenu);
-			companionMenuButton.setAttribute('aria-expanded', isMenuOpen ? 'true' : 'false');
-			if (isMenuOpen) {
+			// The pet context menu shares its actions with this button, but it
+			// does not expand the button's anchored menu or activate its styling.
+			const isButtonMenuOpen = Boolean(openCompanionMenu?.trigger);
+			companionMenuButton.setAttribute('aria-expanded', isButtonMenuOpen ? 'true' : 'false');
+			if (isButtonMenuOpen) {
 				companionMenuButton.setAttribute('aria-controls', COMPANION_MENU_ID);
 			} else {
 				companionMenuButton.removeAttribute('aria-controls');
@@ -1808,7 +1820,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					return;
 				}
 
-				if (openCompanionMenu) {
+				if (openCompanionMenu?.trigger) {
 					openCompanionMenu = undefined;
 					render();
 					return;

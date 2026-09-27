@@ -3106,6 +3106,12 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
 		});
+		const menuButton = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-button]");
+		menuButton?.click();
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).not.toBeNull();
+			expect(menuButton?.getAttribute("aria-expanded")).toBe("true");
+		});
 
 		if (!presenceCommandHandler) {
 			throw new Error("Expected presence command listener to be registered");
@@ -3126,6 +3132,9 @@ describe("pet-chat-app", () => {
 			expect(stage?.getAttribute("aria-hidden")).toBe("true");
 			expect(stage?.hasAttribute("inert")).toBe(true);
 			expect(stage?.getAttribute("data-chat-companion-stage-folded")).toBe("true");
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
+			expect(menuButton?.hasAttribute("aria-controls")).toBe(false);
 		});
 
 		presenceCommandHandler({
@@ -3294,6 +3303,60 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("false");
 		});
 
+		root.remove();
+	});
+
+	it("keeps pet context-menu state separate from the stage menu button", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const controller = mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences({ getItem: vi.fn(() => null) }),
+			},
+			companionStageEmit: async () => undefined,
+		});
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+		const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]")!;
+		const menuButton = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-button]")!;
+		const openPetMenu = (): void => {
+			stage.dispatchEvent(new MouseEvent("contextmenu", {
+				bubbles: true, cancelable: true, clientX: 120, clientY: 220,
+			}));
+		};
+		const expectPetMenu = (): void => {
+			const menu = root.querySelector<HTMLElement>("[data-chat-companion-menu]");
+			expect(menu).not.toBeNull();
+			expect(menu?.style.left).toBe("120px");
+			expect(menu?.style.top).toBe("220px");
+			expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+			expect(menuButton.hasAttribute("aria-controls")).toBe(false);
+			expect(document.activeElement).not.toBe(menuButton);
+		};
+
+		openPetMenu();
+		expectPetMenu();
+
+		// The visible entry takes over the open menu at its own anchor; it must
+		// not toggle closed a menu that was opened from the pet.
+		vi.spyOn(menuButton, "getBoundingClientRect").mockReturnValue(new DOMRect(190, 30, 28, 28));
+		menuButton.click();
+		expect(root.querySelector<HTMLElement>("[data-chat-companion-menu]")?.style.top).toBe("64px");
+		expect(menuButton.getAttribute("aria-expanded")).toBe("true");
+		expect(menuButton.getAttribute("aria-controls")).toBe("pet-chat-companion-menu");
+
+		// Switching back to a pet context menu clears only the button's open state.
+		openPetMenu();
+		expectPetMenu();
+
+		stage.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "F10", shiftKey: true }));
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-companion-action]"));
+		expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+		expect(menuButton.hasAttribute("aria-controls")).toBe(false);
+
+		controller.dispose();
 		root.remove();
 	});
 
