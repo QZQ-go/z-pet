@@ -43,8 +43,11 @@ pub(crate) async fn ai_complete_text_chat(
     let resolved_api_format = resolve_native_ai_api_format(&provider_id, api_format);
     let credential_required = is_ai_credential_required(credential_policy.as_deref());
 
-    if openai_compatible_route_missing_base_url(&provider_id, &resolved_api_format, base_url.as_deref())
-    {
+    if openai_compatible_route_missing_base_url(
+        &provider_id,
+        &resolved_api_format,
+        base_url.as_deref(),
+    ) {
         return Err(create_ai_chat_command_error(
             &provider_id,
             &model_id,

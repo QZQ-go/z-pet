@@ -360,9 +360,11 @@ pub(crate) async fn read_openai_responses_body(
     let mut body = String::new();
     let mut received_bytes = 0usize;
 
-    while let Some(chunk) = response.chunk().await.map_err(|error| {
-        AiNativeChatError::new(map_ai_transport_error(error))
-    })? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| AiNativeChatError::new(map_ai_transport_error(error)))?
+    {
         received_bytes = received_bytes.saturating_add(chunk.len());
         if received_bytes > super::response_budget::MAX_RESPONSE_BODY_BYTES {
             return Err(super::response_budget::byte_limit_error());

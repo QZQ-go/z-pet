@@ -44,8 +44,7 @@ fn copy_directory_bounded(source: &Path, destination: &Path) -> Result<(), Strin
         if depth > IMPORT_MAX_DEPTH {
             return Err("import-too-deep".to_owned());
         }
-        std::fs::create_dir_all(destination)
-            .map_err(|_| "import-copy-failed".to_owned())?;
+        std::fs::create_dir_all(destination).map_err(|_| "import-copy-failed".to_owned())?;
         let entries = std::fs::read_dir(source).map_err(|_| "import-copy-failed".to_owned())?;
         for entry in entries.flatten() {
             let from = entry.path();
@@ -159,8 +158,7 @@ pub(crate) fn import_skill_directory(
         _ => create_directory_symlink(origin, &destination)?,
     }
 
-    let name = read_skill_name(origin)
-        .unwrap_or_else(|| unique_slug.clone());
+    let name = read_skill_name(origin).unwrap_or_else(|| unique_slug.clone());
     let record = ImportRecord {
         skill_id,
         name,

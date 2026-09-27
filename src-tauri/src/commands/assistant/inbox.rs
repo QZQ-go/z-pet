@@ -120,7 +120,11 @@ fn hash_directory(path: &Path) -> Result<(String, u64), String> {
         }
         let mut names = fs::read_dir(&directory)
             .map_err(|_| "io-error".to_owned())?
-            .map(|entry| entry.map_err(|_| "io-error".to_owned()).map(|e| e.file_name().to_string_lossy().into_owned()))
+            .map(|entry| {
+                entry
+                    .map_err(|_| "io-error".to_owned())
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+            })
             .collect::<Result<Vec<_>, _>>()?;
         names.sort();
         for name in names {
@@ -230,14 +234,11 @@ pub(crate) fn deliver(workspace: &Path, source: &Path) -> Result<InboxRequest, S
         }
         let payload = directory.join(format!("payload.{extension}"));
         fs::copy(source, &payload).map_err(|_| "io-error".to_owned())?;
-        let bytes = fs::metadata(&payload).map_err(|_| "io-error".to_owned())?.len();
+        let bytes = fs::metadata(&payload)
+            .map_err(|_| "io-error".to_owned())?
+            .len();
         let hash = hash_file(&payload)?;
-        (
-            format!("payload.{extension}"),
-            extension,
-            hash,
-            bytes,
-        )
+        (format!("payload.{extension}"), extension, hash, bytes)
     } else {
         let _ = fs::remove_dir_all(&directory);
         return Err("unsupported-file-type".to_owned());
@@ -280,7 +281,10 @@ pub(crate) fn read_request(workspace: &Path, request_id: &str) -> Result<InboxRe
         || request.payload.is_empty()
         || !matches!(request.source_kind.as_str(), "zpet" | "zip" | "directory")
         || request.payload_sha256.len() != 64
-        || !request.payload_sha256.chars().all(|c| c.is_ascii_hexdigit())
+        || !request
+            .payload_sha256
+            .chars()
+            .all(|c| c.is_ascii_hexdigit())
         || request.payload.contains("..")
         || request.payload.contains('/')
         || request.payload.contains('\\')
@@ -391,11 +395,10 @@ pub(crate) fn remove_request(workspace: &Path, request_id: &str) -> Result<(), S
     if !super::valid_id(request_id) {
         return Err("invalid-request-id".to_owned());
     }
-    let receipt = read_receipt(workspace, request_id)
-        .ok_or_else(|| "request-not-found".to_owned())?;
+    let receipt =
+        read_receipt(workspace, request_id).ok_or_else(|| "request-not-found".to_owned())?;
     if !matches!(receipt.status.as_str(), "installed" | "rejected" | "failed") {
         return Err("request-not-finished".to_owned());
     }
-    fs::remove_dir_all(request_directory(workspace, request_id))
-        .map_err(|_| "io-error".to_owned())
+    fs::remove_dir_all(request_directory(workspace, request_id)).map_err(|_| "io-error".to_owned())
 }

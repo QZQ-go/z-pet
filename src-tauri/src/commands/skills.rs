@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value};
 use tauri::Manager;
 
 use constants::*;
-use discovery::{KIND_BUILTIN, KIND_GLOBAL, KIND_IMPORT, SourceScanState, ScannedSkill};
+use discovery::{ScannedSkill, SourceScanState, KIND_BUILTIN, KIND_GLOBAL, KIND_IMPORT};
 use state::{registry_lock, registry_root, SkillsState};
 
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -81,7 +81,10 @@ fn import_scans(state: &SkillsState, env: &SkillsEnv) -> (Vec<Value>, Vec<Scanne
     let mut statuses = Vec::new();
     let mut skills = Vec::new();
     for record in &state.imports {
-        let dir = env.root.join(IMPORT_DIRECTORY).join(import_dir_name(record));
+        let dir = env
+            .root
+            .join(IMPORT_DIRECTORY)
+            .join(import_dir_name(record));
         let (scan_state, skill) = if dir.is_dir() {
             match discovery::scan_skill_directory(&dir, &record.skill_id, KIND_IMPORT, "import") {
                 Some(skill) => (SourceScanState::Ready, Some(skill)),
@@ -116,11 +119,7 @@ fn import_dir_name(record: &state::ImportRecord) -> String {
 /// Snapshot never rescans external global roots. It reads the persisted
 /// discovery cache for them; builtin and import sources are bounded live
 /// reads so symlinked imports keep following their origin.
-fn assemble_snapshot(
-    env: &SkillsEnv,
-    state: &SkillsState,
-    suite_id: Option<&str>,
-) -> Value {
+fn assemble_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&str>) -> Value {
     let (builtin_status, mut skills) = builtin_scan(env);
     let (import_status_rows, import_skills) = import_scans(state, env);
     skills.extend(import_skills);
@@ -188,12 +187,7 @@ fn assemble_snapshot(
             if let Some(detail) = &skill.detail {
                 row.insert(
                     "detail".to_owned(),
-                    Value::String(
-                        detail
-                            .chars()
-                            .take(DETAIL_MAX_CHARS)
-                            .collect::<String>(),
-                    ),
+                    Value::String(detail.chars().take(DETAIL_MAX_CHARS).collect::<String>()),
                 );
             }
             Value::Object(row)
@@ -233,7 +227,8 @@ fn refresh_locked(env: &SkillsEnv, state: &mut SkillsState) {
         let mut rows = Vec::new();
         let mut sources = Vec::new();
         for (eco, root) in &env.global_roots {
-            let scan = discovery::scan_source_root(root, &format!("global:{}", eco), KIND_GLOBAL, eco);
+            let scan =
+                discovery::scan_source_root(root, &format!("global:{}", eco), KIND_GLOBAL, eco);
             sources.push(discovery::source_status(
                 &format!("global:{}", eco),
                 eco,
@@ -277,7 +272,9 @@ pub(crate) fn skills_registry_snapshot(
 ) -> Result<Value, String> {
     let env = SkillsEnv::from_app(&app_handle)?;
     let suite_id = suite_id.filter(|id| valid_suite_id(id));
-    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let _guard = registry_lock()
+        .lock()
+        .map_err(|_| "skills-locked".to_string())?;
     let state = load_state(&env);
     Ok(assemble_snapshot(&env, &state, suite_id.as_deref()))
 }
@@ -285,7 +282,9 @@ pub(crate) fn skills_registry_snapshot(
 #[tauri::command]
 pub(crate) fn skills_refresh(app_handle: tauri::AppHandle) -> Result<Value, String> {
     let env = SkillsEnv::from_app(&app_handle)?;
-    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let _guard = registry_lock()
+        .lock()
+        .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
     refresh_locked(&env, &mut state);
     state
@@ -300,7 +299,9 @@ pub(crate) fn skills_set_external_discovery(
     enabled: bool,
 ) -> Result<Value, String> {
     let env = SkillsEnv::from_app(&app_handle)?;
-    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let _guard = registry_lock()
+        .lock()
+        .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
     state.policy.external_discovery = enabled;
     refresh_locked(&env, &mut state);
@@ -320,23 +321,28 @@ pub(crate) fn skills_set_invocation(
     if !valid_suite_id(&suite_id) {
         return Err("invalid-suite-id".to_string());
     }
-    if skill_id.is_empty() || skill_id.len() > 192 || !skill_id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_')) {
+    if skill_id.is_empty()
+        || skill_id.len() > 192
+        || !skill_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_'))
+    {
         return Err("invalid-skill-id".to_string());
     }
     if !valid_invocation(&invocation) {
         return Err("invalid-invocation".to_string());
     }
     let env = SkillsEnv::from_app(&app_handle)?;
-    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let _guard = registry_lock()
+        .lock()
+        .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
     let snapshot = assemble_snapshot(&env, &state, Some(&suite_id));
-    let known = snapshot["skills"]
-        .as_array()
-        .is_some_and(|skills| {
-            skills
-                .iter()
-                .any(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id.as_str()))
-        });
+    let known = snapshot["skills"].as_array().is_some_and(|skills| {
+        skills
+            .iter()
+            .any(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id.as_str()))
+    });
     if !known {
         return Err("skill-not-found".to_string());
     }
@@ -374,7 +380,10 @@ fn build_chat_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&s
             break;
         }
         let descriptor = &skill["descriptor"];
-        let skill_id = descriptor["skillId"].as_str().unwrap_or_default().to_owned();
+        let skill_id = descriptor["skillId"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         let invocation = snapshot["invocationBySkill"]
             .get(skill_id.as_str())
             .and_then(Value::as_str)
@@ -385,18 +394,19 @@ fn build_chat_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&s
         }
         let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
         let entry_path = std::path::Path::new(directory).join(SKILL_ENTRY_FILE);
-        let (body, truncated) = match discovery::read_entry_capped(&entry_path, CHAT_BODY_MAX_BYTES as u64) {
-            Ok((bytes, _total, read_truncated)) => {
-                let markdown = String::from_utf8_lossy(&bytes).into_owned();
-                let stripped = frontmatter::strip_frontmatter_body(&markdown);
-                let budget = CHAT_TOTAL_BODY_BYTES.saturating_sub(total_body);
-                let body = truncate_utf8(stripped, budget);
-                let truncated = read_truncated || body.len() < stripped.len();
-                total_body += body.len();
-                (body, truncated)
-            }
-            Err(_) => (String::new(), true),
-        };
+        let (body, truncated) =
+            match discovery::read_entry_capped(&entry_path, CHAT_BODY_MAX_BYTES as u64) {
+                Ok((bytes, _total, read_truncated)) => {
+                    let markdown = String::from_utf8_lossy(&bytes).into_owned();
+                    let stripped = frontmatter::strip_frontmatter_body(&markdown);
+                    let budget = CHAT_TOTAL_BODY_BYTES.saturating_sub(total_body);
+                    let body = truncate_utf8(stripped, budget);
+                    let truncated = read_truncated || body.len() < stripped.len();
+                    total_body += body.len();
+                    (body, truncated)
+                }
+                Err(_) => (String::new(), true),
+            };
         rows.push(json!({
             "skillId": skill_id,
             "name": descriptor["name"],
@@ -422,7 +432,9 @@ pub(crate) fn skills_chat_snapshot(
 ) -> Result<Value, String> {
     let env = SkillsEnv::from_app(&app_handle)?;
     let suite_id = suite_id.filter(|id| valid_suite_id(id));
-    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let _guard = registry_lock()
+        .lock()
+        .map_err(|_| "skills-locked".to_string())?;
     let state = load_state(&env);
     Ok(build_chat_snapshot(&env, &state, suite_id.as_deref()))
 }
@@ -437,9 +449,12 @@ pub(crate) fn skills_import(
         return Err("invalid-import-path".to_string());
     }
     let env = SkillsEnv::from_app(&app_handle)?;
-    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let _guard = registry_lock()
+        .lock()
+        .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
-    let record = import::import_skill_directory(&mut state, &env.root, std::path::Path::new(&path), &mode)?;
+    let record =
+        import::import_skill_directory(&mut state, &env.root, std::path::Path::new(&path), &mode)?;
     state
         .save(&env.root)
         .map_err(|_| "skills-state-write-failed".to_string())?;
@@ -462,7 +477,9 @@ pub(crate) fn skills_remove_import(
         return Err("invalid-skill-id".to_string());
     }
     let env = SkillsEnv::from_app(&app_handle)?;
-    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let _guard = registry_lock()
+        .lock()
+        .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
     import::remove_import(&mut state, &env.root, &skill_id)?;
     state

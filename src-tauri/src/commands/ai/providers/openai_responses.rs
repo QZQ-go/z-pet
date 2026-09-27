@@ -128,11 +128,9 @@ pub(crate) async fn complete_openai_compatible_text_chat(
             }
 
             let status = response.status();
-            let response_body = super::super::response_budget::read_bounded_response_body(
-                response,
-            )
-            .await
-            .unwrap_or_default();
+            let response_body = super::super::response_budget::read_bounded_response_body(response)
+                .await
+                .unwrap_or_default();
             let status_error = map_ai_http_status(status, &response_body);
             last_status_error =
                 AiNativeChatError::with_status(status_error.clone(), status.as_u16());

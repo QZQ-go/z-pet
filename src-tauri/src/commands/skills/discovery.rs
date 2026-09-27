@@ -188,7 +188,8 @@ pub(crate) fn scan_skill_directory(
     if !entry_path.is_file() {
         return None;
     }
-    let (bytes, total_len, _truncated) = read_entry_capped(&entry_path, ENTRY_READ_CAP_BYTES).ok()?;
+    let (bytes, total_len, _truncated) =
+        read_entry_capped(&entry_path, ENTRY_READ_CAP_BYTES).ok()?;
     let markdown = String::from_utf8_lossy(&bytes).into_owned();
     let parsed = parse_skill_frontmatter(&markdown);
     let dir_name = dir.file_name()?.to_string_lossy().into_owned();
@@ -278,7 +279,8 @@ pub(crate) fn scan_source_root(
     }
 
     let mut skills = Vec::new();
-    let mut seen_names: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut seen_names: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
     for dir in candidates.iter().take(MAX_SKILLS_PER_SOURCE) {
         let dir_name = dir
             .file_name()
@@ -340,7 +342,10 @@ pub(crate) fn apply_name_conflicts(skills: &mut [ScannedSkill]) {
         if scanned.diagnostic != "ready" {
             continue;
         }
-        let skill_id = scanned.row["skillId"].as_str().unwrap_or_default().to_owned();
+        let skill_id = scanned.row["skillId"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         match winners.get(&scanned.name) {
             Some(winner) => {
                 if *winner != skill_id {

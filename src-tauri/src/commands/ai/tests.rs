@@ -127,13 +127,19 @@ fn openai_compatible_base_url_accepts_full_endpoint_urls() {
 #[test]
 fn openai_compatible_base_url_requires_an_explicit_root() {
     assert_eq!(normalize_openai_compatible_base_url(None), None);
-    assert_eq!(normalize_openai_compatible_base_url(Some("".to_string())), None);
+    assert_eq!(
+        normalize_openai_compatible_base_url(Some("".to_string())),
+        None
+    );
     assert_eq!(
         normalize_openai_compatible_base_url(Some("   ".to_string())),
         None
     );
     assert_eq!(redact_ai_connection_base_url(None), None);
-    assert_eq!(resolve_ai_models_base_url("openai", None).as_deref(), Some("https://api.openai.com/v1"));
+    assert_eq!(
+        resolve_ai_models_base_url("openai", None).as_deref(),
+        Some("https://api.openai.com/v1")
+    );
     assert_eq!(
         resolve_ai_models_base_url("openrouter", None).as_deref(),
         Some("https://openrouter.ai/api/v1")
@@ -1796,16 +1802,23 @@ fn legacy_opencode_go_connection_test_routes_through_openai_compatible_preset() 
 
     // Legacy normalization fixes the public endpoint; test that mapping without
     // reading local credentials or issuing a request to the real provider.
-    let (provider, format, preset_base, legacy) = super::routing::normalize_legacy_ai_provider_input(
-        "opencode-go".into(), None, Some(base_url.clone()),
-    );
+    let (provider, format, preset_base, legacy) =
+        super::routing::normalize_legacy_ai_provider_input(
+            "opencode-go".into(),
+            None,
+            Some(base_url.clone()),
+        );
     assert_eq!(provider, "openai-compatible");
     assert_eq!(format.as_deref(), Some("openai-chat-completions"));
     assert_eq!(preset_base.as_deref(), Some(OPENCODE_GO_BASE_URL));
     assert_eq!(legacy.as_deref(), Some("opencode-go"));
-    let diagnostic = tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
-        "test-key".into(), provider, "deepseek-v4-flash".into(), &base_url,
-    ));
+    let diagnostic =
+        tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+            "test-key".into(),
+            provider,
+            "deepseek-v4-flash".into(),
+            &base_url,
+        ));
 
     assert!(diagnostic.ok);
     assert_eq!(diagnostic.provider_id, "openai-compatible");
@@ -1918,18 +1931,35 @@ fn local_credential_lookup_falls_back_to_legacy_opencode_go_provider_key() {
 fn imported_connection_never_borrows_legacy_credentials() {
     let root = create_test_root();
     let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
-    write_local_credentials_file(&path, HashMap::from([
-        ("openai-compatible".into(), "provider-fixture".into()),
-        ("opencode-go".into(), "legacy-fixture".into()),
-        ("ai-connection:backup-saved".into(), "explicit-fixture".into()),
-    ])).unwrap();
+    write_local_credentials_file(
+        &path,
+        HashMap::from([
+            ("openai-compatible".into(), "provider-fixture".into()),
+            ("opencode-go".into(), "legacy-fixture".into()),
+            (
+                "ai-connection:backup-saved".into(),
+                "explicit-fixture".into(),
+            ),
+        ]),
+    )
+    .unwrap();
     for (reference, expected) in [
         ("ai-connection:backup-missing", None),
-        ("ai-connection:backup-saved", Some("explicit-fixture".to_string())),
+        (
+            "ai-connection:backup-saved",
+            Some("explicit-fixture".to_string()),
+        ),
     ] {
-        assert_eq!(ai_get_local_credential_for_ref_from_file(
-            &path, Some(reference.into()), "openai-compatible".into(), Some("opencode-go".into()),
-        ).unwrap(), expected);
+        assert_eq!(
+            ai_get_local_credential_for_ref_from_file(
+                &path,
+                Some(reference.into()),
+                "openai-compatible".into(),
+                Some("opencode-go".into()),
+            )
+            .unwrap(),
+            expected
+        );
     }
     let _ = fs::remove_dir_all(root);
 }
@@ -2476,9 +2506,8 @@ fn response_budget_fails_before_reading_oversized_content_length() {
             .expect("request should succeed")
     });
 
-    let error =
-        tauri::async_runtime::block_on(read_bounded_response_body_with_limit(response, 16))
-            .expect_err("oversized content-length should fail the bounded read");
+    let error = tauri::async_runtime::block_on(read_bounded_response_body_with_limit(response, 16))
+        .expect_err("oversized content-length should fail the bounded read");
     assert_eq!(error.kind, "response-byte-limit");
     assert_eq!(error.failure_stage, "response-read");
     server.join().expect("test server should finish");
@@ -2493,7 +2522,8 @@ fn response_budget_fails_when_streamed_body_exceeds_limit() {
             .accept()
             .expect("test server should accept request");
         let _ = read_http_request_without_body(&mut stream);
-        let header = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n";
+        let header =
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n";
         stream
             .write_all(header.as_bytes())
             .expect("response header should be written");
@@ -2510,9 +2540,8 @@ fn response_budget_fails_when_streamed_body_exceeds_limit() {
             .expect("request should succeed")
     });
 
-    let error =
-        tauri::async_runtime::block_on(read_bounded_response_body_with_limit(response, 16))
-            .expect_err("streamed body over the limit should fail the bounded read");
+    let error = tauri::async_runtime::block_on(read_bounded_response_body_with_limit(response, 16))
+        .expect_err("streamed body over the limit should fail the bounded read");
     assert_eq!(error.kind, "response-byte-limit");
     assert_eq!(error.failure_stage, "response-read");
     server.join().expect("test server should finish");
@@ -2546,11 +2575,9 @@ fn response_budget_returns_normal_utf8_bodies_unmodified() {
             .expect("request should succeed")
     });
 
-    let read = tauri::async_runtime::block_on(read_bounded_response_body_with_limit(
-        response,
-        1024,
-    ))
-    .expect("normal response body should be readable");
+    let read =
+        tauri::async_runtime::block_on(read_bounded_response_body_with_limit(response, 1024))
+            .expect("normal response body should be readable");
     assert_eq!(read, body);
     server.join().expect("test server should finish");
 }
@@ -2594,7 +2621,8 @@ fn openai_responses_body_rejects_sse_accumulation_over_budget() {
             .accept()
             .expect("test server should accept request");
         let _ = read_http_request_without_body(&mut stream);
-        let header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+        let header =
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
         stream
             .write_all(header.as_bytes())
             .expect("response header should be written");
@@ -2638,8 +2666,8 @@ fn openai_chat_completions_error_body_over_budget_keeps_status_classification() 
             .expect("response should be written");
     });
 
-    let result = tauri::async_runtime::block_on(
-        complete_openai_chat_completions_text_chat_at_base_url(
+    let result =
+        tauri::async_runtime::block_on(complete_openai_chat_completions_text_chat_at_base_url(
             "test-key".to_string(),
             "test-model".to_string(),
             base_url,
@@ -2649,8 +2677,7 @@ fn openai_chat_completions_error_body_over_budget_keeps_status_classification() 
                 parts: Vec::new(),
             }],
             false,
-        ),
-    );
+        ));
 
     let error = result.expect_err("oversized error body should fail the request");
     assert_eq!(error.kind, "invalid-credential");

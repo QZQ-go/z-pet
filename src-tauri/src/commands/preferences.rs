@@ -6,8 +6,8 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use super::diagnostics;
 
-mod store;
 pub(crate) mod imports;
+mod store;
 #[cfg(test)]
 mod tests;
 
@@ -126,7 +126,6 @@ pub(crate) fn suite_exists(app_data_root: &std::path::Path, suite_id: &str) -> b
     }
 }
 
-
 fn preferences_store_root(app_handle: &AppHandle) -> Result<PathBuf, String> {
     app_handle
         .path()
@@ -155,16 +154,11 @@ fn emit_revision_changed(app_handle: &AppHandle, command: &str, revision: u64) {
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
 pub(crate) enum PreferencesLoadOutcome {
-    Ready {
-        revision: u64,
-        preferences: Value,
-    },
+    Ready { revision: u64, preferences: Value },
     NotInitialized,
     RecoveryRequired,
     CorruptNoRecovery,
-    UnsupportedSchema {
-        schema_version: u64,
-    },
+    UnsupportedSchema { schema_version: u64 },
     StorageFailure,
 }
 
@@ -181,9 +175,9 @@ impl From<LoadStatus> for PreferencesLoadOutcome {
             LoadStatus::NotInitialized => Self::NotInitialized,
             LoadStatus::RecoveryRequired => Self::RecoveryRequired,
             LoadStatus::CorruptNoRecovery => Self::CorruptNoRecovery,
-            LoadStatus::UnsupportedSchema { schema_version } => Self::UnsupportedSchema {
-                schema_version,
-            },
+            LoadStatus::UnsupportedSchema { schema_version } => {
+                Self::UnsupportedSchema { schema_version }
+            }
             LoadStatus::StorageFailure => Self::StorageFailure,
         }
     }
@@ -304,11 +298,7 @@ pub(crate) async fn preferences_commit(
                 max_bytes,
             },
             CommitOutcome::StorageFailure => {
-                record_preferences_failure(
-                    "preferences_commit",
-                    started_at,
-                    "storage-failure",
-                );
+                record_preferences_failure("preferences_commit", started_at, "storage-failure");
                 PreferencesCommitOutcomeDto::StorageFailure
             }
         })
@@ -330,9 +320,7 @@ pub(crate) struct PreferencesInitializeDefaultInput {
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
 pub(crate) enum PreferencesInitializeDefaultOutcomeDto {
-    Ready {
-        revision: u64,
-    },
+    Ready { revision: u64 },
     StorageFailure,
 }
 
@@ -465,27 +453,29 @@ pub(crate) async fn preferences_import_legacy_candidate(
         let root = preferences_store_root(&app_handle)?;
         let store = PreferencesStore::new(&root);
 
-        Ok(match store.register_manual_import_candidate(&input.raw, origin_note) {
-            ManualImportOutcome::Archived { summary } => {
-                PreferencesImportLegacyCandidateOutcomeDto::Archived { summary }
-            }
-            ManualImportOutcome::AlreadyArchived { summary } => {
-                PreferencesImportLegacyCandidateOutcomeDto::AlreadyArchived { summary }
-            }
-            ManualImportOutcome::InvalidRequest { reason } => {
-                PreferencesImportLegacyCandidateOutcomeDto::InvalidRequest {
-                    reason: reason.to_string(),
+        Ok(
+            match store.register_manual_import_candidate(&input.raw, origin_note) {
+                ManualImportOutcome::Archived { summary } => {
+                    PreferencesImportLegacyCandidateOutcomeDto::Archived { summary }
                 }
-            }
-            ManualImportOutcome::StorageFailure => {
-                record_preferences_failure(
-                    "preferences_import_legacy_candidate",
-                    started_at,
-                    "storage-failure",
-                );
-                PreferencesImportLegacyCandidateOutcomeDto::StorageFailure
-            }
-        })
+                ManualImportOutcome::AlreadyArchived { summary } => {
+                    PreferencesImportLegacyCandidateOutcomeDto::AlreadyArchived { summary }
+                }
+                ManualImportOutcome::InvalidRequest { reason } => {
+                    PreferencesImportLegacyCandidateOutcomeDto::InvalidRequest {
+                        reason: reason.to_string(),
+                    }
+                }
+                ManualImportOutcome::StorageFailure => {
+                    record_preferences_failure(
+                        "preferences_import_legacy_candidate",
+                        started_at,
+                        "storage-failure",
+                    );
+                    PreferencesImportLegacyCandidateOutcomeDto::StorageFailure
+                }
+            },
+        )
     })();
 
     if let Err(error) = &result {
@@ -602,7 +592,11 @@ pub(crate) async fn preferences_imports_mark_assets_installed(
     })();
 
     if let Err(error) = &result {
-        record_preferences_failure("preferences_imports_mark_assets_installed", started_at, error);
+        record_preferences_failure(
+            "preferences_imports_mark_assets_installed",
+            started_at,
+            error,
+        );
     }
 
     result

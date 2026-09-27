@@ -840,7 +840,13 @@ impl TaskGuard {
             }
             let parsed = ParsedAppTool::new(name, args).map_err(fail)?;
             let attempt = active.attempts;
-            let plan = app_tools::plan(&mut state, &self.id, attempt, &parsed, self.preferences_root.as_deref())?;
+            let plan = app_tools::plan(
+                &mut state,
+                &self.id,
+                attempt,
+                &parsed,
+                self.preferences_root.as_deref(),
+            )?;
             if let AppToolPlan::Host { request, .. } = &plan {
                 let task = state.task_mut(&self.id).map_err(fail)?;
                 task.status = "waiting-host".into();
@@ -868,7 +874,13 @@ impl TaskGuard {
                     .preferences_root
                     .as_deref()
                     .map(crate::commands::hatch_tasks::hatch_task_root_for_app_data),
-                platform: if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" },
+                platform: if cfg!(windows) {
+                    "win32"
+                } else if cfg!(target_os = "macos") {
+                    "darwin"
+                } else {
+                    "linux"
+                },
                 app_version: env!("CARGO_PKG_VERSION"),
             }),
         })

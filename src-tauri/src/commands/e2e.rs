@@ -9,10 +9,7 @@ use tauri::AppHandle;
 /// 输出只含 E2E view 自己采集的低敏摘要（revision、套组数、activeSuiteId、
 /// 提交结果状态），不打印绝对路径、正文或凭据。
 #[tauri::command]
-pub(crate) fn e2e_report_result(
-    app_handle: AppHandle,
-    payload: String,
-) {
+pub(crate) fn e2e_report_result(app_handle: AppHandle, payload: String) {
     println!("ZPET_E2E_RESULT:{}", payload);
 
     if std::env::var("ZPET_E2E_EXIT").as_deref() == Ok("1") {

@@ -255,15 +255,25 @@ fn select_credentials(
         connections: HashMap::new(),
     };
     for connection in connections {
-        let isolated = connection.credential_ref.as_deref()
+        let isolated = connection
+            .credential_ref
+            .as_deref()
             .is_some_and(|reference| reference.starts_with("ai-connection:backup-"));
         let value = connection
             .credential_ref
             .as_ref()
             .and_then(|reference| local.get(reference))
-            .or_else(|| if isolated { None } else { local.get(&connection.provider_id) })
             .or_else(|| {
-                if isolated { return None; }
+                if isolated {
+                    None
+                } else {
+                    local.get(&connection.provider_id)
+                }
+            })
+            .or_else(|| {
+                if isolated {
+                    return None;
+                }
                 connection
                     .legacy_provider_id
                     .as_ref()

@@ -558,7 +558,9 @@ fn message_projection_rejects_invalid_images_and_empty_input() {
         data_url: Some("https://example.com/image.png".into()),
     });
     assert_eq!(
-        request(RouteKind::OpenAiChat, vec![invalid]).unwrap_err().kind,
+        request(RouteKind::OpenAiChat, vec![invalid])
+            .unwrap_err()
+            .kind,
         "unsupported-capability"
     );
 }
@@ -568,12 +570,7 @@ fn route_matches_anthropic_and_gemini_native_formats() {
     let eligible =
         |provider, model, format, base, tools| supports_route(provider, model, format, base, tools);
     for (provider, model, format, base) in [
-        (
-            "anthropic",
-            "claude-haiku-max",
-            "anthropic-messages",
-            None,
-        ),
+        ("anthropic", "claude-haiku-max", "anthropic-messages", None),
         (
             "anthropic",
             "claude-sonnet-4-5",
@@ -622,7 +619,13 @@ fn route_matches_anthropic_and_gemini_native_formats() {
             None,
             false,
         ),
-        ("openai", "gpt-4o-mini", "ai-sdk-adapter-fallback", None, false),
+        (
+            "openai",
+            "gpt-4o-mini",
+            "ai-sdk-adapter-fallback",
+            None,
+            false,
+        ),
         (
             "anthropic",
             "claude-sonnet-4-5",
@@ -739,10 +742,19 @@ async fn anthropic_completion_maps_system_images_and_max_tokens() {
     assert_eq!(body["max_tokens"], 1024);
     assert_eq!(body["system"], "persona");
     assert_eq!(body["messages"][0]["role"], "user");
-    assert_eq!(body["messages"][0]["content"][0], json!({"type":"text","text":"look"}));
+    assert_eq!(
+        body["messages"][0]["content"][0],
+        json!({"type":"text","text":"look"})
+    );
     assert_eq!(body["messages"][0]["content"][1]["type"], "image");
-    assert_eq!(body["messages"][0]["content"][1]["source"]["type"], "base64");
-    assert_eq!(body["messages"][0]["content"][1]["source"]["media_type"], "image/png");
+    assert_eq!(
+        body["messages"][0]["content"][1]["source"]["type"],
+        "base64"
+    );
+    assert_eq!(
+        body["messages"][0]["content"][1]["source"]["media_type"],
+        "image/png"
+    );
     assert_eq!(body["messages"][0]["content"][1]["source"]["data"], "YWJj");
     assert!(body.get("tools").is_none());
     server.finish().await;
@@ -835,11 +847,20 @@ async fn gemini_completion_maps_contents_system_instruction_and_max_tokens() {
     assert!(headers.starts_with("post /v1/models/gemini-2.5-flash:generatecontent "));
     assert!(headers.contains("x-goog-api-key: test-key"));
     assert!(headers.contains("user-agent: z-pet/"));
-    assert_eq!(body["systemInstruction"], json!({"parts":[{"text":"persona"}]}));
+    assert_eq!(
+        body["systemInstruction"],
+        json!({"parts":[{"text":"persona"}]})
+    );
     assert_eq!(body["contents"][0]["role"], "user");
     assert_eq!(body["contents"][0]["parts"][0], json!({"text":"look"}));
-    assert_eq!(body["contents"][0]["parts"][1]["inline_data"]["mime_type"], "image/png");
-    assert_eq!(body["contents"][0]["parts"][1]["inline_data"]["data"], "YWJj");
+    assert_eq!(
+        body["contents"][0]["parts"][1]["inline_data"]["mime_type"],
+        "image/png"
+    );
+    assert_eq!(
+        body["contents"][0]["parts"][1]["inline_data"]["data"],
+        "YWJj"
+    );
     assert_eq!(body["generationConfig"]["maxOutputTokens"], 1024);
     assert!(body.get("tools").is_none());
     server.finish().await;
@@ -962,17 +983,13 @@ async fn reasoning_is_not_forwarded_as_visible_text() {
 
 #[test]
 fn route_matches_openai_responses_format() {
-    let eligible = |model, base| {
-        supports_route(
-            "openai-compatible",
-            model,
-            "openai-responses",
-            base,
-            false,
-        )
-    };
+    let eligible =
+        |model, base| supports_route("openai-compatible", model, "openai-responses", base, false);
     assert!(eligible("gpt-5.4-mini", Some("https://api.example.com/v1")));
-    assert!(eligible("openai/gpt-5.5", Some("https://api.example.com/v1")));
+    assert!(eligible(
+        "openai/gpt-5.5",
+        Some("https://api.example.com/v1")
+    ));
     assert!(!eligible("gpt-5.4-mini", None));
     assert!(!eligible("gpt-5.5-low", Some("https://api.example.com/v1")));
     assert!(!eligible("team::gpt-x", Some("https://api.example.com/v1")));
@@ -1178,7 +1195,10 @@ async fn live_local_keyless_chat() {
         )
         .await
         .unwrap();
-        println!("{model}: non-streaming reply length {}", response.text.len());
+        println!(
+            "{model}: non-streaming reply length {}",
+            response.text.len()
+        );
     };
     tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
 }
@@ -1216,7 +1236,10 @@ async fn live_openai_responses_chat() {
             first.get_or_insert(started.elapsed());
             text.push_str(&delta);
         }
-        println!("{model}: streamed reply length {}, first={first:?}", text.len());
+        println!(
+            "{model}: streamed reply length {}, first={first:?}",
+            text.len()
+        );
         let response = complete_text_chat(
             vec![key],
             "openai-compatible",
@@ -1227,7 +1250,10 @@ async fn live_openai_responses_chat() {
         )
         .await
         .unwrap();
-        println!("{model}: non-streaming reply length {}", response.text.len());
+        println!(
+            "{model}: non-streaming reply length {}",
+            response.text.len()
+        );
     };
     tokio::time::timeout(CHAT_TIMEOUT, run).await.unwrap();
 }
@@ -1267,7 +1293,10 @@ async fn live_anthropic_messages_chat() {
             text.push_str(&delta);
             chunks += 1;
         }
-        assert!(text.contains("OK"), "expected a short OK reply, got: {text}");
+        assert!(
+            text.contains("OK"),
+            "expected a short OK reply, got: {text}"
+        );
         println!(
             "{model}: stream chunks={chunks}, first={first:?}, total={:?}",
             started.elapsed()
@@ -1293,8 +1322,7 @@ async fn live_anthropic_messages_chat() {
 async fn live_gemini_generate_content_chat() {
     let credential_ref = std::env::var("ZPET_GENAI_LIVE_GEMINI_CREDENTIAL_REF")
         .expect("set a local credential reference, not a key");
-    let base_url =
-        std::env::var("ZPET_GENAI_LIVE_GEMINI_BASE_URL").expect("set the API root URL");
+    let base_url = std::env::var("ZPET_GENAI_LIVE_GEMINI_BASE_URL").expect("set the API root URL");
     let model = std::env::var("ZPET_GENAI_LIVE_GEMINI_MODEL").expect("set a model id");
     let key = super::super::credentials::ai_get_local_credential_for_ref(
         Some(credential_ref),
@@ -1323,7 +1351,10 @@ async fn live_gemini_generate_content_chat() {
             text.push_str(&delta);
             chunks += 1;
         }
-        assert!(text.contains("OK"), "expected a short OK reply, got: {text}");
+        assert!(
+            text.contains("OK"),
+            "expected a short OK reply, got: {text}"
+        );
         println!(
             "{model}: stream chunks={chunks}, first={first:?}, total={:?}",
             started.elapsed()
@@ -1434,7 +1465,8 @@ async fn live_opencode_go_image_chat() {
                     content: String::new(),
                     parts: vec![
                         AiChatMessagePart::Text {
-                            text: "图中有左右两个色块。请分别说出左边色块和右边色块的颜色名称。".into(),
+                            text: "图中有左右两个色块。请分别说出左边色块和右边色块的颜色名称。"
+                                .into(),
                         },
                         AiChatMessagePart::Image {
                             attachment_id: "image-live-1".into(),
@@ -1460,7 +1492,9 @@ async fn live_opencode_go_image_chat() {
         println!("live image reply: {text}");
         let normalized = text.to_lowercase();
         let left_ok = normalized.contains("橄榄") || normalized.contains("olive");
-        let right_ok = normalized.contains("紫") || normalized.contains("purple") || normalized.contains("violet");
+        let right_ok = normalized.contains("紫")
+            || normalized.contains("purple")
+            || normalized.contains("violet");
         assert!(
             left_ok && right_ok,
             "model did not see the image; reply: {text}"
@@ -1526,11 +1560,13 @@ async fn opencode_go_adapter_stream_preserves_image_parts() {
         "unexpected request line: {headers}"
     );
     let content = &body["messages"][1]["content"];
-    assert!(content.is_array(), "user content should be multipart: {body}");
+    assert!(
+        content.is_array(),
+        "user content should be multipart: {body}"
+    );
     assert_eq!(content[1]["type"], "image_url", "body: {body}");
     assert_eq!(
-        content[1]["image_url"]["url"],
-        "data:image/png;base64,YWJj",
+        content[1]["image_url"]["url"], "data:image/png;base64,YWJj",
         "body: {body}"
     );
     server.finish().await;

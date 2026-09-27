@@ -3,8 +3,9 @@ use super::messages::{
     validate_ai_chat_image_limits,
 };
 use super::routing::{
-    map_ai_http_status, normalize_anthropic_messages_base_url, normalize_gemini_generate_content_base_url,
-    normalize_openai_compatible_base_url, opencode_go_session_header, wecode_model_candidates,
+    map_ai_http_status, normalize_anthropic_messages_base_url,
+    normalize_gemini_generate_content_base_url, normalize_openai_compatible_base_url,
+    opencode_go_session_header, wecode_model_candidates,
 };
 use super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
@@ -97,8 +98,7 @@ fn normalized_base_url(kind: RouteKind, base_url: Option<&str>) -> String {
     match kind {
         RouteKind::OpenAiChat | RouteKind::OpenAiResponses => {
             // `supports_route` guarantees an explicit, non-empty root here.
-            normalize_openai_compatible_base_url(base_url.map(str::to_string))
-                .unwrap_or_default()
+            normalize_openai_compatible_base_url(base_url.map(str::to_string)).unwrap_or_default()
         }
         RouteKind::AnthropicMessages => {
             normalize_anthropic_messages_base_url(base_url.map(str::to_string))
@@ -230,8 +230,7 @@ fn options(kind: RouteKind, base_url: Option<&str>) -> ChatOptions {
     let normalized = normalized_base_url(kind, base_url);
     let mut options = ChatOptions::default()
         .with_extra_headers(extra_header_pairs(
-            kind == RouteKind::OpenAiChat
-                && opencode_go_session_header(&normalized).is_some(),
+            kind == RouteKind::OpenAiChat && opencode_go_session_header(&normalized).is_some(),
         ))
         .with_capture_content(false)
         .with_capture_reasoning_content(false)
@@ -258,12 +257,10 @@ pub(super) async fn complete_text_chat(
     base_url: Option<&str>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
-    let kind = route_kind(provider, format).ok_or_else(|| {
-        AiNativeChatError::with_stage("unsupported-capability", "request-build")
-    })?;
+    let kind = route_kind(provider, format)
+        .ok_or_else(|| AiNativeChatError::with_stage("unsupported-capability", "request-build"))?;
     if credentials.is_empty()
-        || (kind != RouteKind::OpenAiChat
-            && credentials.iter().all(|key| key.trim().is_empty()))
+        || (kind != RouteKind::OpenAiChat && credentials.iter().all(|key| key.trim().is_empty()))
     {
         return Err(AiNativeChatError::with_stage(
             "missing-credential",
@@ -338,9 +335,8 @@ pub(super) async fn start_text_stream(
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<TextStream, AiNativeChatError> {
-    let kind = route_kind(provider, format).ok_or_else(|| {
-        AiNativeChatError::with_stage("unsupported-capability", "request-build")
-    })?;
+    let kind = route_kind(provider, format)
+        .ok_or_else(|| AiNativeChatError::with_stage("unsupported-capability", "request-build"))?;
     if key.trim().is_empty() && kind != RouteKind::OpenAiChat {
         return Err(AiNativeChatError::with_stage(
             "missing-credential",

@@ -121,18 +121,8 @@ impl SkillsState {
         }
         next.discovery = DiscoveryCache {
             scanned_at: raw.discovery.scanned_at.min(4_102_444_800_000),
-            global_rows: raw
-                .discovery
-                .global_rows
-                .into_iter()
-                .take(512)
-                .collect(),
-            global_sources: raw
-                .discovery
-                .global_sources
-                .into_iter()
-                .take(64)
-                .collect(),
+            global_rows: raw.discovery.global_rows.into_iter().take(512).collect(),
+            global_sources: raw.discovery.global_sources.into_iter().take(64).collect(),
         };
         next
     }

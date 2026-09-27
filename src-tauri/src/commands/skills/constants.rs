@@ -26,13 +26,14 @@ pub(crate) const CHAT_TOTAL_BODY_BYTES: usize = 256 * 1024;
 
 /// Known external global ecosystems. Discovery only touches these roots when
 /// the app-level external-source policy is on; the default is off.
-pub(crate) const GLOBAL_SOURCE_ECOSYSTEMS: &[&str] = &["agents", "codex", "zcode", "openclaw", "claude"];
+pub(crate) const GLOBAL_SOURCE_ECOSYSTEMS: &[&str] =
+    &["agents", "codex", "zcode", "openclaw", "claude"];
 
 /// Top-level script markers reported as diagnostics. Informational only:
 /// scripts never block import and never grant execution by themselves.
 pub(crate) const SCRIPT_EXTENSIONS: &[&str] = &[
-    "sh", "bash", "zsh", "fish", "py", "pyw", "rb", "pl", "mjs", "cjs", "js", "ts", "ps1",
-    "bat", "cmd",
+    "sh", "bash", "zsh", "fish", "py", "pyw", "rb", "pl", "mjs", "cjs", "js", "ts", "ps1", "bat",
+    "cmd",
 ];
 
 pub(crate) const INVOCATION_OFF: &str = "off";
@@ -40,5 +41,8 @@ pub(crate) const INVOCATION_EXPLICIT: &str = "explicit";
 pub(crate) const INVOCATION_AUTO: &str = "auto";
 
 pub(crate) fn valid_invocation(value: &str) -> bool {
-    matches!(value, INVOCATION_OFF | INVOCATION_EXPLICIT | INVOCATION_AUTO)
+    matches!(
+        value,
+        INVOCATION_OFF | INVOCATION_EXPLICIT | INVOCATION_AUTO
+    )
 }

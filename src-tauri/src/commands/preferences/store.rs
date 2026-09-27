@@ -134,16 +134,11 @@ struct ArchivedCandidateRecord {
 
 #[derive(Debug)]
 pub(crate) enum LoadStatus {
-    Ready {
-        revision: u64,
-        preferences: Value,
-    },
+    Ready { revision: u64, preferences: Value },
     NotInitialized,
     RecoveryRequired,
     CorruptNoRecovery,
-    UnsupportedSchema {
-        schema_version: u64,
-    },
+    UnsupportedSchema { schema_version: u64 },
     StorageFailure,
 }
 
@@ -181,24 +176,16 @@ pub(crate) struct InitializeDefaultRequest<'a> {
 
 #[derive(Debug)]
 pub(crate) enum InitializeDefaultOutcome {
-    Ready {
-        revision: u64,
-    },
+    Ready { revision: u64 },
     StorageFailure,
 }
 
 /// 控制台候选文件导入（manual-import）结果：只登记留档，不初始化 canonical。
 #[derive(Debug)]
 pub(crate) enum ManualImportOutcome {
-    Archived {
-        summary: LegacyCandidateSummary,
-    },
-    AlreadyArchived {
-        summary: LegacyCandidateSummary,
-    },
-    InvalidRequest {
-        reason: &'static str,
-    },
+    Archived { summary: LegacyCandidateSummary },
+    AlreadyArchived { summary: LegacyCandidateSummary },
+    InvalidRequest { reason: &'static str },
     StorageFailure,
 }
 
@@ -278,10 +265,7 @@ fn write_file_atomically(path: &Path, contents: &str) -> Result<(), ()> {
         return Err(());
     }
 
-    temporary
-        .persist(path)
-        .map(|_| ())
-        .map_err(|_| ())
+    temporary.persist(path).map(|_| ()).map_err(|_| ())
 }
 
 impl PreferencesStore {
@@ -344,7 +328,9 @@ impl PreferencesStore {
         }
 
         if envelope.schema_version > PREFERENCES_SCHEMA_VERSION {
-            return Err(CanonicalReadError::UnsupportedSchema(envelope.schema_version));
+            return Err(CanonicalReadError::UnsupportedSchema(
+                envelope.schema_version,
+            ));
         }
 
         if envelope
@@ -362,7 +348,10 @@ impl PreferencesStore {
     }
 
     fn read_canonical(&self) -> Result<Option<(PreferencesEnvelope, String)>, CanonicalReadError> {
-        let raw = Self::read_raw_bounded(&self.canonical_path(), self.limits.envelope_max_bytes as u64)?;
+        let raw = Self::read_raw_bounded(
+            &self.canonical_path(),
+            self.limits.envelope_max_bytes as u64,
+        )?;
 
         match raw {
             None => Ok(None),
@@ -374,7 +363,11 @@ impl PreferencesStore {
     }
 
     fn read_last_good(&self) -> Option<PreferencesEnvelope> {
-        let raw = Self::read_raw_bounded(&self.last_good_path(), self.limits.envelope_max_bytes as u64).ok()??;
+        let raw = Self::read_raw_bounded(
+            &self.last_good_path(),
+            self.limits.envelope_max_bytes as u64,
+        )
+        .ok()??;
         Self::decode_envelope(&raw).ok()
     }
 
@@ -393,12 +386,12 @@ impl PreferencesStore {
                 revision: envelope.revision,
                 preferences: envelope.preferences,
             },
-            Err(CanonicalReadError::UnsupportedSchema(version)) => {
-                LoadStatus::UnsupportedSchema {
-                    schema_version: version,
-                }
+            Err(CanonicalReadError::UnsupportedSchema(version)) => LoadStatus::UnsupportedSchema {
+                schema_version: version,
+            },
+            Err(CanonicalReadError::Corrupt) | Err(CanonicalReadError::Io) => {
+                self.classify_corrupt()
             }
-            Err(CanonicalReadError::Corrupt) | Err(CanonicalReadError::Io) => self.classify_corrupt(),
         }
     }
 
@@ -681,7 +674,10 @@ impl PreferencesStore {
         byte_length: u64,
     ) -> LegacyCandidateSummary {
         LegacyCandidateSummary {
-            candidate_id: format!("v{}-{}-{}-{}", PREFERENCES_LEGACY_MIGRATION_VERSION, source_category, parse_status, byte_length),
+            candidate_id: format!(
+                "v{}-{}-{}-{}",
+                PREFERENCES_LEGACY_MIGRATION_VERSION, source_category, parse_status, byte_length
+            ),
             source_category: source_category.to_string(),
             content_hash: format!("unavailable:{}:{}", parse_status, byte_length),
             byte_length,
@@ -766,7 +762,12 @@ impl PreferencesStore {
             };
         }
 
-        self.install_initial_envelope(request.install_preferences, None, "initialize:defaults", "defaults")
+        self.install_initial_envelope(
+            request.install_preferences,
+            None,
+            "initialize:defaults",
+            "defaults",
+        )
     }
 
     /// canonical 已存在时，新发现且内容不同的 legacy 候选只留档并记录
@@ -883,7 +884,9 @@ impl PreferencesStore {
 
         // 未知 schema 不能误判为损坏并回退旧备份。
         if let Err(CanonicalReadError::UnsupportedSchema(version)) = self.read_canonical() {
-            return LoadStatus::UnsupportedSchema { schema_version: version };
+            return LoadStatus::UnsupportedSchema {
+                schema_version: version,
+            };
         }
 
         let Some(last_good) = self.read_last_good() else {

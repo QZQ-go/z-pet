@@ -17,16 +17,28 @@ pub(super) const INTERACTION_PROFILE_KEYS: &[&str] = &[
 ];
 pub(super) const INTERACTION_RELATIONSHIP_MAX_CHARS: usize = 200;
 pub(super) const INTERACTION_ROUTE_CHOICES: &[&str] = &[
-    "greet", "observe", "head-pat", "shy", "phone-call", "angry", "confused", "smug", "none",
+    "greet",
+    "observe",
+    "head-pat",
+    "shy",
+    "phone-call",
+    "angry",
+    "confused",
+    "smug",
+    "none",
 ];
-pub(super) const INTERACTION_FREE_ACTIVITY_CHOICES: &[&str] = &[
-    "rest-phone",
-    "rest-tiptoe",
-    "rest-popsicle",
-    "rest-looking",
-];
+pub(super) const INTERACTION_FREE_ACTIVITY_CHOICES: &[&str] =
+    &["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"];
 pub(super) const INTERACTION_FORBIDDEN_STATE_CHOICES: &[&str] = &[
-    "shy", "star-eyes", "singing", "crying", "angry", "happy", "sleepy", "smug", "confused",
+    "shy",
+    "star-eyes",
+    "singing",
+    "crying",
+    "angry",
+    "happy",
+    "sleepy",
+    "smug",
+    "confused",
 ];
 const INTERACTION_ROUTE_STATE_CONFLICTS: &[(&str, &str)] = &[
     ("shy", "shy"),
@@ -103,10 +115,9 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
         if !INTERACTION_ROUTE_CHOICES.contains(&route) {
             return Err(invalid());
         }
-        if let Some((_, state)) =
-            INTERACTION_ROUTE_STATE_CONFLICTS
-                .iter()
-                .find(|(conflict_route, _)| *conflict_route == route)
+        if let Some((_, state)) = INTERACTION_ROUTE_STATE_CONFLICTS
+            .iter()
+            .find(|(conflict_route, _)| *conflict_route == route)
         {
             if forbidden_states.iter().any(|seen| seen.as_str() == *state) {
                 return Err(invalid());
@@ -123,9 +134,7 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
         let mut seen: Vec<&str> = Vec::new();
         for behavior in behaviors {
             let behavior = behavior.as_str().ok_or_else(invalid)?;
-            if !INTERACTION_FREE_ACTIVITY_CHOICES.contains(&behavior)
-                || seen.contains(&behavior)
-            {
+            if !INTERACTION_FREE_ACTIVITY_CHOICES.contains(&behavior) || seen.contains(&behavior) {
                 return Err(invalid());
             }
             seen.push(behavior);
@@ -155,7 +164,10 @@ pub(super) fn interaction_snapshot(request: &Value) -> Option<Value> {
         .as_object()
         .filter(|profile| !profile.is_empty())?;
     let mut snapshot = Map::new();
-    snapshot.insert("origin".to_string(), Value::String("hatch-profile".to_owned()));
+    snapshot.insert(
+        "origin".to_string(),
+        Value::String("hatch-profile".to_owned()),
+    );
     for key in INTERACTION_PROFILE_KEYS {
         if let Some(value) = interaction.get(*key) {
             snapshot.insert((*key).to_string(), value.clone());

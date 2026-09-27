@@ -24,7 +24,10 @@ fn write_skill(dir: &std::path::Path, markdown: &str) {
     std::fs::write(dir.join(SKILL_ENTRY_FILE), markdown).expect("write SKILL.md");
 }
 
-fn env_with(builtin_root: Option<PathBuf>, global_roots: Vec<(String, PathBuf)>) -> (PathBuf, SkillsEnv) {
+fn env_with(
+    builtin_root: Option<PathBuf>,
+    global_roots: Vec<(String, PathBuf)>,
+) -> (PathBuf, SkillsEnv) {
     let root = temp_dir("skills-env");
     std::fs::create_dir_all(&root).expect("root");
     let env = SkillsEnv {
@@ -73,7 +76,10 @@ fn frontmatter_drops_invalid_names_and_over_long_descriptions() {
 
 #[test]
 fn body_extraction_strips_frontmatter() {
-    assert_eq!(strip_frontmatter_body("---\nname: x\n---\nbody here"), "body here");
+    assert_eq!(
+        strip_frontmatter_body("---\nname: x\n---\nbody here"),
+        "body here"
+    );
     assert_eq!(strip_frontmatter_body("---\n---\n"), "");
     assert_eq!(strip_frontmatter_body("no block"), "no block");
 }
@@ -103,7 +109,9 @@ fn scan_skill_directory_reports_ready_with_scripts_flag() {
     assert_eq!(scanned.row["hasScripts"], json!(true));
     assert_eq!(scanned.row["name"], json!("banana-image-gen"));
     assert_eq!(scanned.row["entryBytes"], json!(64));
-    assert!(scanned.row["fingerprint"].as_str().is_some_and(|hash| hash.len() == 64));
+    assert!(scanned.row["fingerprint"]
+        .as_str()
+        .is_some_and(|hash| hash.len() == 64));
 }
 
 #[test]
@@ -126,10 +134,13 @@ fn scan_skill_directory_flags_missing_declared_path_dependencies() {
         &dir,
         "---\nname: dep-skill\ndescription: Needs tools.\nrequires: /definitely/not/here/tool.sh\n---\nBody",
     );
-    let scanned = scan_skill_directory(&dir, "import/dep-skill", KIND_IMPORT, "import")
-        .expect("scanned");
+    let scanned =
+        scan_skill_directory(&dir, "import/dep-skill", KIND_IMPORT, "import").expect("scanned");
     assert_eq!(scanned.diagnostic, "missing-dependency");
-    assert!(scanned.detail.as_deref().is_some_and(|detail| detail.contains("/definitely/not/here/tool.sh")));
+    assert!(scanned
+        .detail
+        .as_deref()
+        .is_some_and(|detail| detail.contains("/definitely/not/here/tool.sh")));
 }
 
 #[test]
@@ -238,30 +249,51 @@ fn state_sanitizes_corrupt_payloads() {
 fn effective_invocation_defaults_and_auto_downgrade() {
     let mut state = SkillsState::default();
     // Defaults: builtin=explicit, everything else off.
-    assert_eq!(state.effective_invocation("s", "builtin/x", true), INVOCATION_EXPLICIT);
-    assert_eq!(state.effective_invocation("s", "global:agents/x", false), INVOCATION_OFF);
+    assert_eq!(
+        state.effective_invocation("s", "builtin/x", true),
+        INVOCATION_EXPLICIT
+    );
+    assert_eq!(
+        state.effective_invocation("s", "global:agents/x", false),
+        INVOCATION_OFF
+    );
 
     state.policy.external_discovery = true;
     state.set_binding("s", "global:agents/x", INVOCATION_AUTO);
-    assert_eq!(state.effective_invocation("s", "global:agents/x", false), INVOCATION_AUTO);
+    assert_eq!(
+        state.effective_invocation("s", "global:agents/x", false),
+        INVOCATION_AUTO
+    );
 
     // External policy off pauses auto routing but keeps explicit calls.
     state.policy.external_discovery = false;
-    assert_eq!(state.effective_invocation("s", "global:agents/x", false), INVOCATION_EXPLICIT);
+    assert_eq!(
+        state.effective_invocation("s", "global:agents/x", false),
+        INVOCATION_EXPLICIT
+    );
     // Builtin auto stays auto regardless of the external policy.
     state.set_binding("s", "builtin/x", INVOCATION_AUTO);
-    assert_eq!(state.effective_invocation("s", "builtin/x", true), INVOCATION_AUTO);
+    assert_eq!(
+        state.effective_invocation("s", "builtin/x", true),
+        INVOCATION_AUTO
+    );
 
     // An explicit `off` binding persists and disables a builtin skill.
     state.set_binding("s", "builtin/x", INVOCATION_OFF);
-    assert_eq!(state.effective_invocation("s", "builtin/x", true), INVOCATION_OFF);
+    assert_eq!(
+        state.effective_invocation("s", "builtin/x", true),
+        INVOCATION_OFF
+    );
 }
 
 #[test]
 fn default_policy_never_touches_global_roots() {
     let base = temp_dir("zero-scan");
     let global_root = base.join("home/.agents/skills");
-    write_skill(&global_root.join("banana-image-gen"), "---\nname: banana-image-gen\ndescription: Gen.\n---\nB");
+    write_skill(
+        &global_root.join("banana-image-gen"),
+        "---\nname: banana-image-gen\ndescription: Gen.\n---\nB",
+    );
     let (_root, env) = env_with(None, vec![("agents".to_owned(), global_root)]);
 
     let state = SkillsState::default();
@@ -279,14 +311,22 @@ fn default_policy_never_touches_global_roots() {
     assert_eq!(agents_source["state"], json!("disabled"));
     // Nothing was scanned, so no skill from the global root is listed even
     // though the directory exists and is readable.
-    assert_eq!(snapshot["invocationBySkill"].as_object().map(|map| map.len()), Some(0));
+    assert_eq!(
+        snapshot["invocationBySkill"]
+            .as_object()
+            .map(|map| map.len()),
+        Some(0)
+    );
 }
 
 #[test]
 fn refresh_with_policy_on_discovers_globals_and_disabling_pauses() {
     let base = temp_dir("refresh");
     let global_root = base.join("home/.codex/skills");
-    write_skill(&global_root.join("codex-skill"), "---\nname: codex-skill\ndescription: C.\n---\nBody C");
+    write_skill(
+        &global_root.join("codex-skill"),
+        "---\nname: codex-skill\ndescription: C.\n---\nBody C",
+    );
     let (root, env) = env_with(None, vec![("codex".to_owned(), global_root)]);
 
     let mut state = SkillsState::default();
@@ -297,8 +337,14 @@ fn refresh_with_policy_on_discovers_globals_and_disabling_pauses() {
     let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
     let skills = snapshot["skills"].as_array().expect("skills");
     assert_eq!(skills.len(), 1);
-    assert_eq!(skills[0]["descriptor"]["skillId"], json!("global:codex/codex-skill"));
-    assert_eq!(snapshot["invocationBySkill"]["global:codex/codex-skill"], json!(INVOCATION_OFF));
+    assert_eq!(
+        skills[0]["descriptor"]["skillId"],
+        json!("global:codex/codex-skill")
+    );
+    assert_eq!(
+        snapshot["invocationBySkill"]["global:codex/codex-skill"],
+        json!(INVOCATION_OFF)
+    );
 
     // Disabling the policy keeps the state file but pauses listing.
     let mut state = SkillsState::load(&root);
@@ -313,30 +359,49 @@ fn refresh_with_policy_on_discovers_globals_and_disabling_pauses() {
 fn builtin_skills_scan_live_and_default_explicit() {
     let base = temp_dir("builtin");
     let builtin_root = base.join("builtin-skills");
-    write_skill(&builtin_root.join("hatch-pet"), "---\nname: hatch-pet\ndescription: Hatch a pet.\n---\nSteps");
+    write_skill(
+        &builtin_root.join("hatch-pet"),
+        "---\nname: hatch-pet\ndescription: Hatch a pet.\n---\nSteps",
+    );
     let (_root, env) = env_with(Some(builtin_root), vec![]);
 
     let state = SkillsState::default();
     let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
     let skills = snapshot["skills"].as_array().expect("skills");
     assert_eq!(skills.len(), 1);
-    assert_eq!(skills[0]["descriptor"]["skillId"], json!("builtin/hatch-pet"));
-    assert_eq!(snapshot["invocationBySkill"]["builtin/hatch-pet"], json!(INVOCATION_EXPLICIT));
+    assert_eq!(
+        skills[0]["descriptor"]["skillId"],
+        json!("builtin/hatch-pet")
+    );
+    assert_eq!(
+        snapshot["invocationBySkill"]["builtin/hatch-pet"],
+        json!(INVOCATION_EXPLICIT)
+    );
 }
 
 #[test]
 fn chat_snapshot_loads_enabled_bodies_and_skips_disabled() {
     let base = temp_dir("chat");
     let builtin_root = base.join("builtin-skills");
-    write_skill(&builtin_root.join("hatch-pet"), "---\nname: hatch-pet\ndescription: Hatch.\n---\n## Workflow steps");
+    write_skill(
+        &builtin_root.join("hatch-pet"),
+        "---\nname: hatch-pet\ndescription: Hatch.\n---\n## Workflow steps",
+    );
     let global_root = base.join("home/.agents/skills");
-    write_skill(&global_root.join("banana-image-gen"), "---\nname: banana-image-gen\ndescription: Gen.\n---\nBanana workflow");
+    write_skill(
+        &global_root.join("banana-image-gen"),
+        "---\nname: banana-image-gen\ndescription: Gen.\n---\nBanana workflow",
+    );
     let (_root, env) = env_with(Some(builtin_root), vec![("agents".to_owned(), global_root)]);
 
     let mut state = SkillsState::default();
     state.policy.external_discovery = true;
     refresh_locked(&env, &mut state);
-    state.set_binding("suite-1", "global:agents/banana-image-gen", INVOCATION_EXPLICIT);
+    state.set_binding(
+        "suite-1",
+        "global:agents/banana-image-gen",
+        INVOCATION_EXPLICIT,
+    );
 
     let snapshot = build_chat_snapshot(&env, &state, Some("suite-1"));
     assert_eq!(snapshot["format"], json!("z-pet-skills-chat-snapshot"));
@@ -391,7 +456,10 @@ fn chat_snapshot_enforces_total_body_budget() {
 fn chat_snapshot_without_suite_returns_empty() {
     let base = temp_dir("chat-nosuite");
     let builtin_root = base.join("builtin-skills");
-    write_skill(&builtin_root.join("hatch-pet"), "---\nname: hatch-pet\ndescription: H.\n---\nB");
+    write_skill(
+        &builtin_root.join("hatch-pet"),
+        "---\nname: hatch-pet\ndescription: H.\n---\nB",
+    );
     let (_root, env) = env_with(Some(builtin_root), vec![]);
 
     let state = SkillsState::default();
@@ -403,7 +471,10 @@ fn chat_snapshot_without_suite_returns_empty() {
 fn import_sources_scan_live_and_follow_records() {
     let (root, env) = env_with(None, vec![]);
     let import_dir = root.join(IMPORT_DIRECTORY).join("banana-image-gen");
-    write_skill(&import_dir, "---\nname: banana-image-gen\ndescription: Gen.\n---\nImported body");
+    write_skill(
+        &import_dir,
+        "---\nname: banana-image-gen\ndescription: Gen.\n---\nImported body",
+    );
 
     let mut state = SkillsState::default();
     state.imports.push(ImportRecord {
@@ -418,7 +489,10 @@ fn import_sources_scan_live_and_follow_records() {
     let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
     let skills = snapshot["skills"].as_array().expect("skills");
     assert_eq!(skills.len(), 1);
-    assert_eq!(skills[0]["descriptor"]["skillId"], json!("import/banana-image-gen"));
+    assert_eq!(
+        skills[0]["descriptor"]["skillId"],
+        json!("import/banana-image-gen")
+    );
     let import_source = snapshot["sources"]
         .as_array()
         .expect("sources")
@@ -431,7 +505,8 @@ fn import_sources_scan_live_and_follow_records() {
 
 #[test]
 fn unknown_frontmatter_is_preserved_verbatim() {
-    let parsed = parse_skill_frontmatter("---\nname: s\ndescription: d\nzcode-extra: keep me\n---\n");
+    let parsed =
+        parse_skill_frontmatter("---\nname: s\ndescription: d\nzcode-extra: keep me\n---\n");
     let mut unknown = BTreeMap::new();
     unknown.insert("zcode-extra".to_owned(), "keep me".to_owned());
     assert_eq!(parsed.unknown, unknown);
@@ -462,8 +537,13 @@ fn real_directory_acceptance_banana_image_gen() {
     }
 
     // Discovery reports the real skill as ready with scripts present.
-    let scanned = discovery::scan_skill_directory(origin, "global:agents/banana-image-gen", KIND_GLOBAL, "agents")
-        .expect("real skill should scan");
+    let scanned = discovery::scan_skill_directory(
+        origin,
+        "global:agents/banana-image-gen",
+        KIND_GLOBAL,
+        "agents",
+    )
+    .expect("real skill should scan");
     assert_eq!(scanned.diagnostic, "ready");
     assert_eq!(scanned.row["name"], json!("banana-image-gen"));
     assert_eq!(scanned.row["hasScripts"], json!(true));
@@ -520,7 +600,11 @@ fn real_directory_acceptance_banana_image_gen() {
         .any(|skill| skill["descriptor"]["skillId"] == json!("global:agents/banana-image-gen")));
 
     // The chat snapshot loads the real body only when enabled.
-    state2.set_binding("suite-1", "global:agents/banana-image-gen", INVOCATION_EXPLICIT);
+    state2.set_binding(
+        "suite-1",
+        "global:agents/banana-image-gen",
+        INVOCATION_EXPLICIT,
+    );
     let chat = build_chat_snapshot(&env2, &state2, Some("suite-1"));
     let row = chat["skills"]
         .as_array()
@@ -542,7 +626,12 @@ fn snapshot_includes_invocation_map_only_for_valid_suite() {
     let state = SkillsState::default();
     let snapshot = assemble_snapshot(&env, &state, None);
     assert!(snapshot.get("invocationBySkill").is_some());
-    assert_eq!(snapshot["invocationBySkill"].as_object().map(|map| map.len()), Some(0));
+    assert_eq!(
+        snapshot["invocationBySkill"]
+            .as_object()
+            .map(|map| map.len()),
+        Some(0)
+    );
     let _ = Value::Null; // keep serde_json::Value import meaningful
 }
 
@@ -550,7 +639,10 @@ fn snapshot_includes_invocation_map_only_for_valid_suite() {
 fn import_copy_creates_bounded_snapshot_and_scans() {
     let base = temp_dir("import-copy");
     let origin = base.join("banana-image-gen");
-    write_skill(&origin, "---\nname: banana-image-gen\ndescription: Gen.\n---\nOrigin body");
+    write_skill(
+        &origin,
+        "---\nname: banana-image-gen\ndescription: Gen.\n---\nOrigin body",
+    );
     std::fs::create_dir_all(origin.join("scripts")).expect("scripts dir");
     std::fs::write(origin.join("scripts/run.sh"), "#!/bin/sh\necho hi\n").expect("script");
     std::fs::create_dir_all(origin.join("refs")).expect("refs");
@@ -558,8 +650,8 @@ fn import_copy_creates_bounded_snapshot_and_scans() {
 
     let (root, env) = env_with(None, vec![]);
     let mut state = SkillsState::default();
-    let record = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
-        .expect("import");
+    let record =
+        super::import::import_skill_directory(&mut state, &root, &origin, "copy").expect("import");
     assert_eq!(record.skill_id, "import/banana-image-gen");
     assert_eq!(record.mode, "copy");
     assert_eq!(state.imports.len(), 1);
@@ -573,7 +665,10 @@ fn import_copy_creates_bounded_snapshot_and_scans() {
     let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
     let skills = snapshot["skills"].as_array().expect("skills");
     assert_eq!(skills.len(), 1);
-    assert_eq!(skills[0]["descriptor"]["skillId"], json!("import/banana-image-gen"));
+    assert_eq!(
+        skills[0]["descriptor"]["skillId"],
+        json!("import/banana-image-gen")
+    );
     assert_eq!(skills[0]["descriptor"]["hasScripts"], json!(true));
     assert_eq!(skills[0]["diagnostic"], json!("ready"));
 }
@@ -583,7 +678,10 @@ fn import_copy_creates_bounded_snapshot_and_scans() {
 fn import_symlink_follows_origin_and_removal_never_touches_origin() {
     let base = temp_dir("import-symlink");
     let origin = base.join("live-skill");
-    write_skill(&origin, "---\nname: live-skill\ndescription: Live.\n---\nLive body");
+    write_skill(
+        &origin,
+        "---\nname: live-skill\ndescription: Live.\n---\nLive body",
+    );
 
     let (root, env) = env_with(None, vec![]);
     let mut state = SkillsState::default();
@@ -592,8 +690,11 @@ fn import_symlink_follows_origin_and_removal_never_touches_origin() {
     assert_eq!(record.mode, "symlink");
 
     // Edits in the origin flow into scans (symlink follows the source).
-    std::fs::write(origin.join(SKILL_ENTRY_FILE), "---\nname: live-skill\ndescription: Live v2.\n---\nUpdated")
-        .expect("update");
+    std::fs::write(
+        origin.join(SKILL_ENTRY_FILE),
+        "---\nname: live-skill\ndescription: Live v2.\n---\nUpdated",
+    )
+    .expect("update");
     let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
     assert_eq!(
         snapshot["skills"][0]["descriptor"]["description"],
@@ -623,10 +724,10 @@ fn import_rejects_non_skill_directories_and_duplicates_slugs() {
     // Same directory name imported twice gets a deduplicated slug.
     let origin = base.join("dupe");
     write_skill(&origin, "---\nname: dupe\ndescription: D.\n---\nB");
-    let first = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
-        .expect("first");
-    let second = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
-        .expect("second");
+    let first =
+        super::import::import_skill_directory(&mut state, &root, &origin, "copy").expect("first");
+    let second =
+        super::import::import_skill_directory(&mut state, &root, &origin, "copy").expect("second");
     assert_eq!(first.skill_id, "import/dupe");
     assert_eq!(second.skill_id, "import/dupe-2");
     assert!(root.join(IMPORT_DIRECTORY).join("dupe").is_dir());
@@ -641,8 +742,8 @@ fn remove_import_deletes_copies_and_cleans_bindings() {
 
     let (root, _env) = env_with(None, vec![]);
     let mut state = SkillsState::default();
-    let record = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
-        .expect("import");
+    let record =
+        super::import::import_skill_directory(&mut state, &root, &origin, "copy").expect("import");
     state.set_binding("suite-1", &record.skill_id, INVOCATION_AUTO);
     state.set_binding("suite-2", "builtin/other", INVOCATION_EXPLICIT);
 

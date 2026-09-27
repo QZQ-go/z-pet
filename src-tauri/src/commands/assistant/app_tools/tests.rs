@@ -5,12 +5,18 @@ fn arguments(name: &str) -> Value {
         "app.explain_workflow" => json!({"workflow": "import-pet-package"}),
         "suite.package.select" => json!({}),
         "suite.package.inspect" | "suite.package.preview_install" => json!({"requestId": "req-1"}),
-        "suite.package.install" => json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)}),
+        "suite.package.install" => {
+            json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)})
+        }
         "suite.activate" => json!({"suiteId": "firefly"}),
         "skills.set_invocation" => json!({"skillId": "builtin/hatch-pet", "invocation": "auto"}),
         "skills.set_external_discovery" => json!({"enabled": true}),
-        "pet.hatch.start" => json!({"petName": "小宠", "description": "温柔", "style": "Q版", "referencePath": "/tmp/ref.png"}),
-        "pet.hatch.status" | "pet.hatch.cancel" | "pet.hatch.prepare_install" => json!({"taskId": "hatch-abc123"}),
+        "pet.hatch.start" => {
+            json!({"petName": "小宠", "description": "温柔", "style": "Q版", "referencePath": "/tmp/ref.png"})
+        }
+        "pet.hatch.status" | "pet.hatch.cancel" | "pet.hatch.prepare_install" => {
+            json!({"taskId": "hatch-abc123"})
+        }
         _ => json!({}),
     }
 }
@@ -25,20 +31,16 @@ fn parses_every_application_tool_strictly() {
     assert!(ParsedAppTool::new("suite.list", &json!({"extra": 1})).is_err());
     assert!(ParsedAppTool::new("suite.activate", &json!({"suiteId": ""})).is_err());
     assert!(ParsedAppTool::new("suite.activate", &json!({})).is_err());
-    assert!(
-        ParsedAppTool::new("suite.package.install", &json!({"requestId": "req-1"})).is_err()
-    );
+    assert!(ParsedAppTool::new("suite.package.install", &json!({"requestId": "req-1"})).is_err());
     assert!(ParsedAppTool::new(
         "suite.package.install",
         &json!({"requestId": "req-1", "previewFingerprint": "xyz"})
     )
     .is_err());
     assert!(ParsedAppTool::new("app.explain_workflow", &json!({"workflow": "reset"})).is_err());
-    assert!(ParsedAppTool::new(
-        "suite.package.select",
-        &json!({"path": "/tmp/\u{0}.zpet"})
-    )
-    .is_err());
+    assert!(
+        ParsedAppTool::new("suite.package.select", &json!({"path": "/tmp/\u{0}.zpet"})).is_err()
+    );
     // Skill setting tools reject unknown invocation modes and missing flags.
     assert!(ParsedAppTool::new(
         "skills.set_invocation",
@@ -47,11 +49,9 @@ fn parses_every_application_tool_strictly() {
     .is_err());
     assert!(ParsedAppTool::new("skills.set_invocation", &json!({"skillId": "builtin/x"})).is_err());
     assert!(ParsedAppTool::new("skills.set_external_discovery", &json!({})).is_err());
-    assert!(ParsedAppTool::new(
-        "skills.set_external_discovery",
-        &json!({"enabled": "yes"})
-    )
-    .is_err());
+    assert!(
+        ParsedAppTool::new("skills.set_external_discovery", &json!({"enabled": "yes"})).is_err()
+    );
     // Hatch tools reject malformed ids and missing names; reference path
     // syntax is permissive here and the facade's staging step enforces
     // absoluteness with its own clear error.
@@ -134,13 +134,22 @@ fn validates_success_and_failure_result_contracts() {
     });
     assert!(valid_result("app.list_capabilities", &capabilities));
     assert!(!valid_result("suite.list", &capabilities));
-    assert!(valid_result("suite.list", &json!({"ok": false, "code": "user-read-only"})));
+    assert!(valid_result(
+        "suite.list",
+        &json!({"ok": false, "code": "user-read-only"})
+    ));
     assert!(!valid_result(
         "suite.list",
         &json!({"ok": false, "code": "user-read-only", "suites": []})
     ));
-    assert!(!valid_result("suite.list", &json!({"ok": true, "code": "listed", "suites": []})));
-    assert!(!valid_result("suite.list", &json!({"ok": true, "code": "ok", "suites": [], "extra": 1})));
+    assert!(!valid_result(
+        "suite.list",
+        &json!({"ok": true, "code": "listed", "suites": []})
+    ));
+    assert!(!valid_result(
+        "suite.list",
+        &json!({"ok": true, "code": "ok", "suites": [], "extra": 1})
+    ));
     assert!(valid_result(
         "suite.package.select",
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "sourceKind": "zpet", "payloadBytes": 8, "payloadSha256": "a".repeat(64)})
@@ -161,7 +170,10 @@ fn validates_success_and_failure_result_contracts() {
         "suite.package.inspect",
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "packageName": null, "packageId": "sha256-abc", "author": null, "version": null, "assetCount": 1, "routeCount": 1, "personaSummary": null, "interactionOrigin": "user-profile", "interactionRoutes": [], "warnings": []})
     ));
-    assert!(!valid_result("app.restart", &json!({"ok": true, "code": "ok"})));
+    assert!(!valid_result(
+        "app.restart",
+        &json!({"ok": true, "code": "ok"})
+    ));
     assert!(valid_result(
         "skills.list",
         &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "builtin/hatch-pet", "name": "hatch-pet", "description": "Hatch.", "sourceKind": "builtin", "diagnostic": "ready", "invocation": "explicit", "hasScripts": false}], "sources": [{"sourceId": "builtin", "label": "builtin", "kind": "builtin", "path": "", "enabled": true, "state": "ready"}]})
@@ -316,22 +328,36 @@ fn hatch_local_tools_report_status_and_deliver_packages() {
     };
 
     // prepare_install delivers the finished package into this pet's inbox.
-    let prepared = execute_local(&LocalExecution::HatchPrepareInstall("hatch-abc123".to_owned()), &context);
+    let prepared = execute_local(
+        &LocalExecution::HatchPrepareInstall("hatch-abc123".to_owned()),
+        &context,
+    );
     assert_eq!(prepared["ok"], json!(true));
     assert_eq!(prepared["sourceKind"], json!("zpet"));
-    let request_id = prepared["requestId"].as_str().expect("request id").to_owned();
+    let request_id = prepared["requestId"]
+        .as_str()
+        .expect("request id")
+        .to_owned();
     let statuses = inbox::status(context.workspace.as_path());
-    assert!(statuses.iter().any(|status| status.request_id == request_id && status.ready));
+    assert!(statuses
+        .iter()
+        .any(|status| status.request_id == request_id && status.ready));
 
     // The fabricated task has no run directory, so status fails with a
     // stable code instead of leaking the facade error text.
-    let status = execute_local(&LocalExecution::HatchStatus("hatch-abc123".to_owned()), &context);
+    let status = execute_local(
+        &LocalExecution::HatchStatus("hatch-abc123".to_owned()),
+        &context,
+    );
     assert_eq!(status["ok"], json!(false));
     assert_eq!(status["code"], json!("hatch-task-not-found"));
 
     // A missing package reports the not-ready code.
     std::fs::remove_file(&package).expect("remove package");
-    let not_ready = execute_local(&LocalExecution::HatchPrepareInstall("hatch-abc123".to_owned()), &context);
+    let not_ready = execute_local(
+        &LocalExecution::HatchPrepareInstall("hatch-abc123".to_owned()),
+        &context,
+    );
     assert_eq!(not_ready["ok"], json!(false));
     assert_eq!(not_ready["code"], json!("hatch-package-not-ready"));
 }
@@ -347,7 +373,10 @@ fn hatch_local_tools_without_root_fail_closed() {
         platform: "darwin",
         app_version: "0.1.0",
     };
-    let result = execute_local(&LocalExecution::HatchStatus("hatch-abc123".to_owned()), &context);
+    let result = execute_local(
+        &LocalExecution::HatchStatus("hatch-abc123".to_owned()),
+        &context,
+    );
     assert_eq!(result["ok"], json!(false));
     assert_eq!(result["code"], json!("hatch-unavailable"));
 }
@@ -409,7 +438,10 @@ fn inbox_deliver_status_verify_and_receipt_roundtrip() {
 
     // Tampering with the payload must break verification.
     std::fs::write(
-        workspace.join("inbox").join(&request.request_id).join("payload.zpet"),
+        workspace
+            .join("inbox")
+            .join(&request.request_id)
+            .join("payload.zpet"),
         b"swapped-bytes",
     )
     .unwrap();
@@ -532,7 +564,11 @@ async fn host_tool_parks_task_until_the_chat_window_resolves_it() {
         let mut cancel = cancel.clone();
         tokio::spawn(async move {
             let prepared = guard
-                .authorize_app_tool("suite.activate", &json!({"suiteId": "firefly"}), &mut cancel)
+                .authorize_app_tool(
+                    "suite.activate",
+                    &json!({"suiteId": "firefly"}),
+                    &mut cancel,
+                )
                 .await
                 .unwrap();
             let result = prepared.execute_async(&mut cancel).await;
@@ -600,7 +636,11 @@ async fn read_only_tasks_reject_semantic_app_side_effects() {
     let (_send, mut cancel) = tokio::sync::watch::channel(false);
     let outcome = fixture
         .guard()
-        .authorize_app_tool("suite.activate", &json!({"suiteId": "firefly"}), &mut cancel)
+        .authorize_app_tool(
+            "suite.activate",
+            &json!({"suiteId": "firefly"}),
+            &mut cancel,
+        )
         .await;
     let result = match outcome {
         Ok(_) => panic!("read-only task must reject activate"),
@@ -620,8 +660,14 @@ async fn quick_input_owner_cannot_use_application_tools() {
             .as_nanos()
     ));
     std::fs::create_dir_all(&root).unwrap();
-    let mut guard = begin_task_at(&root, "pet-1", "quick-app", "pet-quick-input", "quick request")
-        .unwrap();
+    let mut guard = begin_task_at(
+        &root,
+        "pet-1",
+        "quick-app",
+        "pet-quick-input",
+        "quick request",
+    )
+    .unwrap();
     let (_send, mut cancel) = tokio::sync::watch::channel(false);
     let outcome = guard
         .authorize_app_tool("inbox.status", &json!({}), &mut cancel)
@@ -674,7 +720,8 @@ async fn install_verifies_payload_bytes_against_the_ready_request() {
     let delivered = inbox::deliver(&task_workspace, &package).unwrap();
 
     let (_send, mut cancel) = tokio::sync::watch::channel(false);
-    let arguments = json!({"requestId": delivered.request_id, "previewFingerprint": "a".repeat(64)});
+    let arguments =
+        json!({"requestId": delivered.request_id, "previewFingerprint": "a".repeat(64)});
     let mut guard = fixture.guard.take().unwrap();
     let job = {
         let mut cancel = cancel.clone();
@@ -704,7 +751,10 @@ async fn install_verifies_payload_bytes_against_the_ready_request() {
     .await
     .unwrap();
     assert_eq!(host_request.tool, "suite.package.install");
-    assert_eq!(host_request.request_id.as_deref(), Some(delivered.request_id.as_str()));
+    assert_eq!(
+        host_request.request_id.as_deref(),
+        Some(delivered.request_id.as_str())
+    );
     let inbox_facts = host_request.inbox.clone().unwrap();
     assert_eq!(inbox_facts.payload_sha256, delivered.payload_sha256);
     assert_eq!(inbox_facts.source_kind, "zpet");
@@ -734,4 +784,3 @@ async fn install_verifies_payload_bytes_against_the_ready_request() {
     guard.finish("completed");
     let _ = std::fs::remove_dir_all(&package_root);
 }
-

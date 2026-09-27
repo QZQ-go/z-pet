@@ -295,13 +295,13 @@ mod reference_staging {
         .expect("task with valid profile should be created");
 
         assert_eq!(snapshot["interaction"]["origin"], "hatch-profile");
-        assert_eq!(snapshot["interaction"]["relationship"], "高冷的男性守夜人，公事公办");
+        assert_eq!(
+            snapshot["interaction"]["relationship"],
+            "高冷的男性守夜人，公事公办"
+        );
         assert_eq!(snapshot["interaction"]["upperBodyClick"], "observe");
         assert_eq!(snapshot["interaction"]["lowerBodyClick"], "none");
-        assert_eq!(
-            snapshot["interaction"]["forbiddenStates"],
-            json!(["shy"])
-        );
+        assert_eq!(snapshot["interaction"]["forbiddenStates"], json!(["shy"]));
 
         let task_id = snapshot["taskId"]
             .as_str()

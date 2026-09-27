@@ -42,9 +42,7 @@ pub(crate) fn valid_skill_name(value: &str) -> bool {
 fn bounded_text(value: &str, max_chars: usize) -> bool {
     !value.is_empty()
         && value.len() <= max_chars
-        && !value
-            .chars()
-            .any(|c| c.is_control() && !matches!(c, '\t'))
+        && !value.chars().any(|c| c.is_control() && !matches!(c, '\t'))
 }
 
 fn valid_key(key: &str) -> bool {
@@ -110,9 +108,7 @@ pub(crate) fn parse_skill_frontmatter(markdown: &str) -> ParsedFrontmatter {
             && result.unknown.len() < UNKNOWN_FIELD_MAX_COUNT
             && bounded_text(value, UNKNOWN_FIELD_MAX_CHARS)
         {
-            result
-                .unknown
-                .insert(key.to_owned(), value.to_owned());
+            result.unknown.insert(key.to_owned(), value.to_owned());
         }
     }
 
@@ -137,7 +133,10 @@ pub(crate) fn strip_frontmatter_body(markdown: &str) -> &str {
         let line_len = line.len();
         if line.trim() == "---" {
             let body_start = consumed + line_len;
-            return markdown.get(body_start..).map(str::trim_start).unwrap_or("");
+            return markdown
+                .get(body_start..)
+                .map(str::trim_start)
+                .unwrap_or("");
         }
         consumed += line_len + 1;
     }

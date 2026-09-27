@@ -1,8 +1,10 @@
+use super::imports::{
+    ImportReconciliationResult, ImportTransaction, ImportTransactionStage, ImportTransactionStore,
+};
 use super::store::{
     CommitOutcome, CommitRequest, InitializeDefaultOutcome, InitializeDefaultRequest, LoadStatus,
     ManualImportOutcome, PreferencesLimits, PreferencesMutationIdentity, PreferencesStore,
 };
-use super::imports::{ImportReconciliationResult, ImportTransaction, ImportTransactionStage, ImportTransactionStore};
 use serde_json::{json, Value};
 
 fn valid_preferences() -> Value {
@@ -103,9 +105,15 @@ fn initialize_creates_canonical_at_revision_zero_and_survives_restart() {
     // 模拟重启：新 store 实例读同一 root。
     let reopened = PreferencesStore::new(root.path());
     match reopened.load() {
-        LoadStatus::Ready { revision, preferences } => {
+        LoadStatus::Ready {
+            revision,
+            preferences,
+        } => {
             assert_eq!(revision, 1);
-            assert_eq!(preferences["suiteLibrary"]["activeSuiteId"], "default-suite");
+            assert_eq!(
+                preferences["suiteLibrary"]["activeSuiteId"],
+                "default-suite"
+            );
         }
         other => panic!("expected ready load, got {other:?}"),
     }
@@ -131,7 +139,10 @@ fn concurrent_commits_on_same_revision_allow_exactly_one_winner() {
         store.commit(&commit_request(0, "thread-b", "fp-b", &preferences))
     });
 
-    let outcomes = [first.join().expect("thread-a"), second.join().expect("thread-b")];
+    let outcomes = [
+        first.join().expect("thread-a"),
+        second.join().expect("thread-b"),
+    ];
     let committed = outcomes
         .iter()
         .filter(|outcome| matches!(outcome, CommitOutcome::Committed { .. }))
@@ -160,7 +171,10 @@ fn duplicate_operation_id_returns_original_receipt_without_bumping_revision() {
     let preferences = valid_preferences();
     let request = commit_request(0, "op-1", "fp-1", &preferences);
 
-    assert!(matches!(store.commit(&request), CommitOutcome::Committed { .. }));
+    assert!(matches!(
+        store.commit(&request),
+        CommitOutcome::Committed { .. }
+    ));
     commit_ok(&store, 1, "op-2");
 
     match store.commit(&request) {
@@ -181,7 +195,10 @@ fn operation_id_reuse_with_different_identity_is_rejected() {
 
     let preferences = valid_preferences();
     let first = commit_request(0, "op-1", "fp-1", &preferences);
-    assert!(matches!(store.commit(&first), CommitOutcome::Committed { .. }));
+    assert!(matches!(
+        store.commit(&first),
+        CommitOutcome::Committed { .. }
+    ));
 
     let mismatch = commit_request(0, "op-1", "fp-other", &preferences);
     assert!(matches!(
@@ -286,7 +303,10 @@ fn archived_candidates_do_not_block_default_initialization() {
     ));
 
     assert_eq!(initialize_default(&store), 0);
-    assert!(matches!(store.load(), LoadStatus::Ready { revision: 0, .. }));
+    assert!(matches!(
+        store.load(),
+        LoadStatus::Ready { revision: 0, .. }
+    ));
     assert_eq!(store.list_legacy_candidates().len(), 1);
 }
 
@@ -312,7 +332,11 @@ fn corrupt_canonical_reports_recovery_required_and_restore_invalidates_cas() {
     initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
-    std::fs::write(root.path().join("state/preferences.json"), "{\"schemaVersion\":1,").expect("corrupt write");
+    std::fs::write(
+        root.path().join("state/preferences.json"),
+        "{\"schemaVersion\":1,",
+    )
+    .expect("corrupt write");
 
     assert!(matches!(store.load(), LoadStatus::RecoveryRequired));
 
@@ -450,7 +474,8 @@ fn commit_failure_leaves_canonical_unchanged_and_survives_temp_residue() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o700)).expect("restore perm");
+        std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o700))
+            .expect("restore perm");
     }
 
     assert!(matches!(outcome, CommitOutcome::StorageFailure));
@@ -528,7 +553,9 @@ fn oversized_manual_import_only_archives_summary() {
 
     assert!(matches!(
         store.register_manual_import_candidate(&legacy_raw_with_suites(5), None),
-        ManualImportOutcome::InvalidRequest { reason: "oversized" }
+        ManualImportOutcome::InvalidRequest {
+            reason: "oversized"
+        }
     ));
 
     assert!(matches!(store.load(), LoadStatus::NotInitialized));
@@ -547,8 +574,9 @@ fn revision_watermark_file_tracks_committed_revision() {
     initialize_default(&store);
     let revision = commit_ok(&store, 0, "op-1");
 
-    let watermark = std::fs::read_to_string(root.path().join("state/preferences.revision-watermark"))
-        .expect("watermark");
+    let watermark =
+        std::fs::read_to_string(root.path().join("state/preferences.revision-watermark"))
+            .expect("watermark");
     assert_eq!(watermark.trim().parse::<u64>().expect("u64"), revision);
 }
 
@@ -605,20 +633,27 @@ fn manual_import_rejects_empty_and_oversized_raw() {
 
     assert!(matches!(
         store.register_manual_import_candidate("   ", None),
-        ManualImportOutcome::InvalidRequest { reason: "empty-raw" }
+        ManualImportOutcome::InvalidRequest {
+            reason: "empty-raw"
+        }
     ));
 
     let oversized = "x".repeat(9 * 1024 * 1024);
     assert!(matches!(
         store.register_manual_import_candidate(&oversized, None),
-        ManualImportOutcome::InvalidRequest { reason: "oversized" }
+        ManualImportOutcome::InvalidRequest {
+            reason: "oversized"
+        }
     ));
 
     // 超限候选只留档摘要（无正文）。
     let listed = store.list_legacy_candidates();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].parse_status, "oversized");
-    assert_eq!(store.read_legacy_candidate_raw(&listed[0].candidate_id), None);
+    assert_eq!(
+        store.read_legacy_candidate_raw(&listed[0].candidate_id),
+        None
+    );
 }
 
 #[test]
@@ -761,7 +796,10 @@ fn kill_after_assets_before_cas_is_cleaned_as_stale() {
     let results = imports.reconcile();
     assert_eq!(results.len(), 1);
     match &results[0] {
-        ImportReconciliationResult::StaleWithAssets { transaction_id, asset_ids } => {
+        ImportReconciliationResult::StaleWithAssets {
+            transaction_id,
+            asset_ids,
+        } => {
             assert_eq!(transaction_id, "txn-1");
             assert_eq!(asset_ids, &["user:imported/pkg-1/asset".to_string()]);
         }
@@ -788,12 +826,18 @@ fn kill_after_cas_before_notify_is_committed_via_operation_receipt() {
     // CAS 已提交：envelope 回执包含 op-imports-2（journal 停在 assets-installed）。
     let updated = valid_preferences();
     let request = commit_request(0, "op-imports-2", "fp-2", &updated);
-    assert!(matches!(preferences.commit(&request), CommitOutcome::Committed { .. }));
+    assert!(matches!(
+        preferences.commit(&request),
+        CommitOutcome::Committed { .. }
+    ));
 
     let results = imports.reconcile();
     assert_eq!(results.len(), 1);
     match &results[0] {
-        ImportReconciliationResult::Committed { transaction_id, operation_id } => {
+        ImportReconciliationResult::Committed {
+            transaction_id,
+            operation_id,
+        } => {
             assert_eq!(transaction_id, "txn-2");
             assert_eq!(operation_id, "op-imports-2");
         }
@@ -814,7 +858,9 @@ fn kill_after_legacy_apply_before_journal_is_committed_by_stage() {
     imports
         .mark_assets_installed("txn-3", vec![])
         .expect("mark assets");
-    imports.mark_preferences_committed("txn-3").expect("mark committed");
+    imports
+        .mark_preferences_committed("txn-3")
+        .expect("mark committed");
 
     let results = imports.reconcile();
     match &results[0] {
@@ -862,7 +908,9 @@ fn imports_journal_rejects_unsafe_transaction_ids_and_enforces_capacity() {
     for index in 0..64 {
         begin_import(&imports, &format!("txn-{index}"), &format!("op-{index}"));
     }
-    assert!(imports.begin(import_transaction("txn-overflow", "op-x")).is_err());
+    assert!(imports
+        .begin(import_transaction("txn-overflow", "op-x"))
+        .is_err());
 }
 
 #[test]

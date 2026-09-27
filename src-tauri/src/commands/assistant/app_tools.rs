@@ -131,7 +131,10 @@ impl ParsedAppTool {
             return Err("unsupported-tool");
         }
         let fields: &[&str] = match name {
-            "app.list_capabilities" | "suite.list" | "ai.connection.list" | "inbox.status"
+            "app.list_capabilities"
+            | "suite.list"
+            | "ai.connection.list"
+            | "inbox.status"
             | "skills.list" => &[],
             "app.explain_workflow" => &["workflow"],
             "suite.package.select" => &["path"],
@@ -140,7 +143,13 @@ impl ParsedAppTool {
             "suite.activate" => &["suiteId"],
             "skills.set_invocation" => &["skillId", "invocation"],
             "skills.set_external_discovery" => &["enabled"],
-            "pet.hatch.start" => &["petName", "description", "style", "referencePath", "interactionProfile"],
+            "pet.hatch.start" => &[
+                "petName",
+                "description",
+                "style",
+                "referencePath",
+                "interactionProfile",
+            ],
             "pet.hatch.status" | "pet.hatch.cancel" | "pet.hatch.prepare_install" => &["taskId"],
             _ => return Err("unsupported-tool"),
         };
@@ -162,9 +171,9 @@ impl ParsedAppTool {
                 Some(Value::String(value))
                     if !value.is_empty()
                         && value.len() <= 192
-                        && value.chars().all(|c| {
-                            c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_')
-                        }) =>
+                        && value
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_')) =>
                 {
                     Ok(Some(value.clone()))
                 }
@@ -182,24 +191,25 @@ impl ParsedAppTool {
                     _ => Err("invalid-arguments"),
                 }
             };
-        let bounded_hatch_text = |value: Option<&Value>, max: usize| -> Result<Option<String>, &'static str> {
-            match value {
-                None | Some(Value::Null) => Ok(None),
-                Some(Value::String(value)) => {
-                    let trimmed = value.trim();
-                    if trimmed.chars().any(|c| c.is_control()) || trimmed.len() > max {
-                        Err("invalid-arguments")
-                    } else if trimmed.is_empty() {
-                        // Optional hatch texts collapse to absent; required
-                        // fields reject absence at the required-argument gate.
-                        Ok(None)
-                    } else {
-                        Ok(Some(value.clone()))
+        let bounded_hatch_text =
+            |value: Option<&Value>, max: usize| -> Result<Option<String>, &'static str> {
+                match value {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(value)) => {
+                        let trimmed = value.trim();
+                        if trimmed.chars().any(|c| c.is_control()) || trimmed.len() > max {
+                            Err("invalid-arguments")
+                        } else if trimmed.is_empty() {
+                            // Optional hatch texts collapse to absent; required
+                            // fields reject absence at the required-argument gate.
+                            Ok(None)
+                        } else {
+                            Ok(Some(value.clone()))
+                        }
                     }
+                    _ => Err("invalid-arguments"),
                 }
-                _ => Err("invalid-arguments"),
-            }
-        };
+            };
         let request_id = valid_id_arg(args.get("requestId"))?;
         let suite_id = valid_id_arg(args.get("suiteId"))?;
         let skill_id = valid_skill_id_arg(args.get("skillId"))?;
@@ -210,9 +220,7 @@ impl ParsedAppTool {
         let payload_path = match args.get("path") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
-                if !value.trim().is_empty()
-                    && !value.contains('\0')
-                    && value.len() <= 4096 =>
+                if !value.trim().is_empty() && !value.contains('\0') && value.len() <= 4096 =>
             {
                 Some(value.clone())
             }
@@ -221,9 +229,7 @@ impl ParsedAppTool {
         let reference_path = match args.get("referencePath") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
-                if !value.trim().is_empty()
-                    && !value.contains('\0')
-                    && value.len() <= 4096 =>
+                if !value.trim().is_empty() && !value.contains('\0') && value.len() <= 4096 =>
             {
                 Some(value.clone())
             }
@@ -247,9 +253,7 @@ impl ParsedAppTool {
         };
         let invocation = match args.get("invocation") {
             None | Some(Value::Null) => None,
-            Some(Value::String(value))
-                if matches!(value.as_str(), "off" | "explicit" | "auto") =>
-            {
+            Some(Value::String(value)) if matches!(value.as_str(), "off" | "explicit" | "auto") => {
                 Some(value.clone())
             }
             _ => return Err("invalid-arguments"),
@@ -390,8 +394,7 @@ fn inbox_facts(
     verify: bool,
     preferences_root: Option<&std::path::Path>,
 ) -> Result<InboxFacts, Value> {
-    let request = inbox::read_request(&state.workspace, request_id)
-        .map_err(|code| fail(&code))?;
+    let request = inbox::read_request(&state.workspace, request_id).map_err(|code| fail(&code))?;
     if verify {
         inbox::verify_payload(&state.workspace, &request).map_err(|code| fail(&code))?;
     }
@@ -470,7 +473,10 @@ pub(crate) fn plan(
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite.package.inspect" | "suite.package.preview_install" => {
-            let request_id = parsed.request_id.clone().ok_or_else(|| fail("invalid-arguments"))?;
+            let request_id = parsed
+                .request_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?;
             // Previews bind the preferences revision so an install can detect
             // that the library changed between preview and confirmation.
             let revision_root = if parsed.name == "suite.package.preview_install" {
@@ -483,7 +489,10 @@ pub(crate) fn plan(
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite.package.install" => {
-            let request_id = parsed.request_id.clone().ok_or_else(|| fail("invalid-arguments"))?;
+            let request_id = parsed
+                .request_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?;
             if parsed.preview_fingerprint.is_none() {
                 return Err(fail("invalid-arguments"));
             }
@@ -492,7 +501,10 @@ pub(crate) fn plan(
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite.activate" => {
-            let suite_id = parsed.suite_id.clone().ok_or_else(|| fail("invalid-arguments"))?;
+            let suite_id = parsed
+                .suite_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?;
             if let Some(root) = preferences_root {
                 if !crate::commands::preferences::suite_exists(root, &suite_id) {
                     return Err(fail("suite-not-found"));
@@ -523,13 +535,22 @@ pub(crate) fn plan(
             Ok(AppToolPlan::Host { request, receiver })
         }
         "pet.hatch.status" => Ok(AppToolPlan::Local(LocalExecution::HatchStatus(
-            parsed.hatch_task_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+            parsed
+                .hatch_task_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
         "pet.hatch.cancel" => Ok(AppToolPlan::Local(LocalExecution::HatchCancel(
-            parsed.hatch_task_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+            parsed
+                .hatch_task_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
         "pet.hatch.prepare_install" => Ok(AppToolPlan::Local(LocalExecution::HatchPrepareInstall(
-            parsed.hatch_task_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+            parsed
+                .hatch_task_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
         _ => Err(fail("unsupported-tool")),
     }
@@ -688,18 +709,66 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("suite.list", "none", "none", false, true),
         capability_entry("ai.connection.list", "none", "none", false, true),
         capability_entry("inbox.status", "none", "none", false, true),
-        capability_entry("suite.package.select", "approval", "inbox-write", true, true),
+        capability_entry(
+            "suite.package.select",
+            "approval",
+            "inbox-write",
+            true,
+            true,
+        ),
         capability_entry("suite.package.inspect", "none", "none", false, true),
         capability_entry("suite.package.preview_install", "none", "none", false, true),
-        capability_entry("suite.package.install", "approval", "install-new-suite", true, true),
-        capability_entry("suite.activate", "approval", "switch-active-suite", true, true),
+        capability_entry(
+            "suite.package.install",
+            "approval",
+            "install-new-suite",
+            true,
+            true,
+        ),
+        capability_entry(
+            "suite.activate",
+            "approval",
+            "switch-active-suite",
+            true,
+            true,
+        ),
         capability_entry("skills.list", "none", "none", false, true),
-        capability_entry("skills.set_invocation", "approval", "change-skill-setting", true, true),
-        capability_entry("skills.set_external_discovery", "approval", "change-skill-setting", true, true),
-        capability_entry("pet.hatch.start", "approval", "start-generation-task", true, false),
+        capability_entry(
+            "skills.set_invocation",
+            "approval",
+            "change-skill-setting",
+            true,
+            true,
+        ),
+        capability_entry(
+            "skills.set_external_discovery",
+            "approval",
+            "change-skill-setting",
+            true,
+            true,
+        ),
+        capability_entry(
+            "pet.hatch.start",
+            "approval",
+            "start-generation-task",
+            true,
+            false,
+        ),
         capability_entry("pet.hatch.status", "none", "none", false, true),
-        capability_entry("pet.hatch.cancel", "none", "cancel-generation-task", false, true),
-        capability_entry("pet.hatch.prepare_install", "none", "inbox-write", false, true),
+        capability_entry(
+            "pet.hatch.cancel",
+            "none",
+            "cancel-generation-task",
+            false,
+            true,
+        ),
+        capability_entry(
+            "pet.hatch.prepare_install",
+            "none",
+            "inbox-write",
+            false,
+            true,
+        ),
     ]
 }
 
@@ -731,9 +800,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
     let valid_code = !code.is_empty()
         && code.len() <= 64
         && code.chars().enumerate().all(|(index, c)| {
-            c.is_ascii_lowercase()
-                || c.is_ascii_digit()
-                || (index > 0 && c == '-')
+            c.is_ascii_lowercase() || c.is_ascii_digit() || (index > 0 && c == '-')
         })
         && code.starts_with(|c: char| c.is_ascii_lowercase());
     if !valid_code || ok.is_none() {
@@ -758,36 +825,76 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
     }
     let allowed: &[&str] = match name {
         "app.list_capabilities" => &[
-            "ok", "code", "toolVersion", "appVersion", "platform", "capabilities",
+            "ok",
+            "code",
+            "toolVersion",
+            "appVersion",
+            "platform",
+            "capabilities",
         ],
         "app.explain_workflow" => &["ok", "code", "workflow", "steps"],
         "suite.list" => &["ok", "code", "suites"],
         "ai.connection.list" => &["ok", "code", "connections"],
         "inbox.status" => &["ok", "code", "requests"],
         "suite.package.select" => &[
-            "ok", "code", "requestId", "sourceKind", "payloadBytes", "payloadSha256",
+            "ok",
+            "code",
+            "requestId",
+            "sourceKind",
+            "payloadBytes",
+            "payloadSha256",
         ],
         "suite.package.inspect" => &[
-            "ok", "code", "requestId", "packageName", "packageId", "author", "version",
-            "assetCount", "routeCount", "personaSummary", "interactionOrigin", "interactionRoutes",
+            "ok",
+            "code",
+            "requestId",
+            "packageName",
+            "packageId",
+            "author",
+            "version",
+            "assetCount",
+            "routeCount",
+            "personaSummary",
+            "interactionOrigin",
+            "interactionRoutes",
             "warnings",
         ],
         "suite.package.preview_install" => &[
-            "ok", "code", "requestId", "suiteId", "suiteName", "assetCount", "routeCount",
-            "personaImported", "knowledgeSkillImported", "interactionOrigin", "interactionRoutes",
-            "risks", "previewFingerprint",
+            "ok",
+            "code",
+            "requestId",
+            "suiteId",
+            "suiteName",
+            "assetCount",
+            "routeCount",
+            "personaImported",
+            "knowledgeSkillImported",
+            "interactionOrigin",
+            "interactionRoutes",
+            "risks",
+            "previewFingerprint",
         ],
-        "suite.package.install" => &["ok", "code", "requestId", "suiteId", "suiteName", "assetCount"],
+        "suite.package.install" => &[
+            "ok",
+            "code",
+            "requestId",
+            "suiteId",
+            "suiteName",
+            "assetCount",
+        ],
         "suite.activate" => &["ok", "code", "suiteId", "previousSuiteId"],
         "skills.list" => &["ok", "code", "externalDiscovery", "skills", "sources"],
         "skills.set_invocation" => &["ok", "code", "skillId", "invocation"],
         "skills.set_external_discovery" => &["ok", "code", "externalDiscovery"],
         "pet.hatch.start" => &["ok", "code", "taskId", "status", "phase", "petName"],
-        "pet.hatch.status" | "pet.hatch.cancel" => &[
-            "ok", "code", "task",
-        ],
+        "pet.hatch.status" | "pet.hatch.cancel" => &["ok", "code", "task"],
         "pet.hatch.prepare_install" => &[
-            "ok", "code", "requestId", "sourceKind", "payloadBytes", "payloadSha256",
+            "ok",
+            "code",
+            "requestId",
+            "sourceKind",
+            "payloadBytes",
+            "payloadSha256",
         ],
         _ => return false,
     };
@@ -804,9 +911,8 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 .as_str()
                 .is_some_and(|text| !text.is_empty() && text.len() <= max)
     };
-    let count = |field: &str| -> bool {
-        value[field].as_u64().is_some_and(|count| count <= 100_000)
-    };
+    let count =
+        |field: &str| -> bool { value[field].as_u64().is_some_and(|count| count <= 100_000) };
     let array = |field: &str, max: usize| -> bool {
         value[field]
             .as_array()
@@ -828,9 +934,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                         })
                 })
         }
-        "app.explain_workflow" => {
-            value["workflow"].is_string() && array("steps", 16)
-        }
+        "app.explain_workflow" => value["workflow"].is_string() && array("steps", 16),
         "suite.list" => array("suites", MAX_ARRAY_ITEMS),
         "ai.connection.list" => array("connections", 32),
         "inbox.status" => array("requests", 16),
@@ -853,7 +957,10 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && bounded("personaSummary", 1000)
                 && count("assetCount")
                 && count("routeCount")
-                && valid_interaction_routes_result(&value["interactionOrigin"], &value["interactionRoutes"])
+                && valid_interaction_routes_result(
+                    &value["interactionOrigin"],
+                    &value["interactionRoutes"],
+                )
                 && array("warnings", 16)
         }
         "suite.package.preview_install" => {
@@ -864,7 +971,10 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && value["knowledgeSkillImported"].is_boolean()
                 && count("assetCount")
                 && count("routeCount")
-                && valid_interaction_routes_result(&value["interactionOrigin"], &value["interactionRoutes"])
+                && valid_interaction_routes_result(
+                    &value["interactionOrigin"],
+                    &value["interactionRoutes"],
+                )
                 && array("risks", 16)
                 && value["previewFingerprint"].as_str().is_some_and(|hash| {
                     hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
@@ -929,20 +1039,26 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                                 && interaction.values().all(|field| {
                                     field.is_string()
                                         || field.is_null()
-                                        || field
-                                            .as_array()
-                                            .is_some_and(|items| items.len() <= 20)
+                                        || field.as_array().is_some_and(|items| items.len() <= 20)
                                 })
                         })
                 }))
-                && (task.get("progress").map_or(true, |v| v.is_null() || v.is_object()))
-                && (task.get("failure").map_or(true, |v| v.is_null() || v.is_object()))
-                && (task.get("artifact").map_or(true, |v| v.is_null() || v.is_object()))
+                && (task
+                    .get("progress")
+                    .map_or(true, |v| v.is_null() || v.is_object()))
+                && (task
+                    .get("failure")
+                    .map_or(true, |v| v.is_null() || v.is_object()))
+                && (task
+                    .get("artifact")
+                    .map_or(true, |v| v.is_null() || v.is_object()))
         }),
         "pet.hatch.prepare_install" => {
             value["requestId"].is_string()
                 && value["sourceKind"].as_str() == Some("zpet")
-                && value["payloadBytes"].as_u64().is_some_and(|bytes| bytes > 0)
+                && value["payloadBytes"]
+                    .as_u64()
+                    .is_some_and(|bytes| bytes > 0)
                 && value["payloadSha256"].as_str().is_some_and(|hash| {
                     hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
                 })
@@ -998,7 +1114,10 @@ pub(crate) struct PreparedAppOperation {
 }
 
 impl PreparedAppOperation {
-    pub(crate) async fn execute_async(self, cancel: &mut tokio::sync::watch::Receiver<bool>) -> Value {
+    pub(crate) async fn execute_async(
+        self,
+        cancel: &mut tokio::sync::watch::Receiver<bool>,
+    ) -> Value {
         let Self {
             state,
             task_id,

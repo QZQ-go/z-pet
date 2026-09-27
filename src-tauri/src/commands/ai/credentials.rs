@@ -290,11 +290,14 @@ fn write_local_credentials_file_unlocked(
     // This also keeps a failed backup merge from producing an unreadable oversized store.
     let mut temporary = tempfile::NamedTempFile::new_in(root).map_err(|error| error.to_string())?;
     set_private_file_permissions(temporary.path())?;
-    temporary.write_all(text.as_bytes())
+    temporary
+        .write_all(text.as_bytes())
         .and_then(|_| temporary.write_all(b"\n"))
         .and_then(|_| temporary.as_file().sync_all())
         .map_err(|error| error.to_string())?;
-    temporary.persist(path).map_err(|error| error.error.to_string())?;
+    temporary
+        .persist(path)
+        .map_err(|error| error.error.to_string())?;
     Ok(())
 }
 

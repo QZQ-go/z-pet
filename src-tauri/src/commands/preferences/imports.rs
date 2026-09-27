@@ -49,7 +49,11 @@ pub(crate) struct ImportTransaction {
 // tag 用 kebab-case；字段必须序列化为 camelCase，与 TS 域层
 // `ImportReconciliationOutcome` 契约一致（snake_case 会让 bootstrap 的
 // reconciliation 处理抛 TypeError，见 docs/records 对应修复记录）。
-#[serde(tag = "outcome", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "outcome",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
 pub(crate) enum ImportReconciliationResult {
     /// envelope 已含成功回执：事务闭环。调用方确认后 finish 删除 journal 条目。
     Committed {
@@ -76,9 +80,7 @@ pub(crate) struct ImportTransactionStore {
 impl ImportTransactionStore {
     pub(crate) fn new(app_data_root: &std::path::Path) -> Self {
         Self {
-            directory: app_data_root
-                .join("state")
-                .join(IMPORTS_DIRECTORY_NAME),
+            directory: app_data_root.join("state").join(IMPORTS_DIRECTORY_NAME),
             preferences: PreferencesStore::new(app_data_root),
         }
     }
@@ -138,7 +140,10 @@ impl ImportTransactionStore {
     }
 
     /// 登记导入意图：先落盘意图，再开始安装资产。
-    pub(crate) fn begin(&self, mut transaction: ImportTransaction) -> Result<ImportTransaction, ()> {
+    pub(crate) fn begin(
+        &self,
+        mut transaction: ImportTransaction,
+    ) -> Result<ImportTransaction, ()> {
         transaction.stage = ImportTransactionStage::Prepared;
         transaction.created_at = now_rfc3339();
         transaction.updated_at = transaction.created_at.clone();
@@ -196,7 +201,9 @@ impl ImportTransactionStore {
         // 已确认 preferences-committed，或 envelope 回执已含 operationId
         // （"CAS 后、通知前"强杀）：metadata 已落盘，保留资产。
         if transaction.stage == ImportTransactionStage::PreferencesCommitted
-            || self.preferences.has_committed_operation(&transaction.operation_id)
+            || self
+                .preferences
+                .has_committed_operation(&transaction.operation_id)
         {
             return ImportReconciliationResult::Committed {
                 transaction_id: transaction.transaction_id,

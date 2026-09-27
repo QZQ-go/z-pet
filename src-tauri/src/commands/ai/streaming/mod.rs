@@ -445,15 +445,7 @@ async fn stream_request(
     if super::genai_transport::supports_route(provider, model, format, base, tools) {
         chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"genai"}));
         return genai::stream_request(
-            cancel,
-            channel,
-            request_id,
-            provider,
-            format,
-            model,
-            base,
-            key,
-            messages,
+            cancel, channel, request_id, provider, format, model, base, key, messages,
         )
         .await;
     }

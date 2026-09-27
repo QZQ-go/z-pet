@@ -477,7 +477,9 @@ pub(crate) fn clear_chat_handoff_visibility_reason<R: Runtime>(manager: &impl Ma
 /// composer when the chat window is already open (single input focus),
 /// otherwise it opens or focuses the lightweight quick input overlay. It
 /// never runs the chat companion handoff, so the desktop pet stays visible.
-pub(crate) fn open_quick_input_surface<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+pub(crate) fn open_quick_input_surface<R: Runtime>(
+    manager: &impl Manager<R>,
+) -> Result<(), String> {
     if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
         show_and_focus_webview_window(manager, &chat_window)?;
         chat_window
