@@ -284,6 +284,7 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
             false,
             Some(&mut guard),
             false,
+            false,
             Some(&provider.base),
         )
         .await;
@@ -413,6 +414,7 @@ async fn scenario(root: &Path, outcome: &str) {
             }],
             false,
             Some(&mut guard),
+            false,
             false,
             Some(&provider.base),
         )
@@ -587,6 +589,7 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
             }],
             false,
             Some(&mut guard),
+            false,
             false,
             Some(&provider.base),
         )

@@ -72,7 +72,7 @@ interface RawMutationPlan {
 export interface PetPreferencesOperations {
   submitPlan(plan: PetPreferencesMutationPlan): Promise<PetPreferencesSubmitOutcome>;
   replacePreferences(preferences: PetPreferences, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
-  appendImportedSuite(suite: PetSuite): Promise<PetPreferencesSubmitOutcome>;
+  appendImportedSuite(suite: PetSuite, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuiteId(suiteId: string): Promise<PetPreferencesSubmitOutcome>;
   createSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
   addDefaultSuiteFromTemplate(): Promise<PetPreferencesSubmitOutcome>;
@@ -259,9 +259,10 @@ export function createPetPreferencesOperations(
       });
     },
 
-    appendImportedSuite(suite) {
+    appendImportedSuite(suite, options) {
       return submit({
         kind: 'suite-import',
+        ...(options?.operationId ? { operationId: options.operationId } : {}),
         fingerprintSource: {
           operation: 'append-imported-suite',
           suiteId: suite.id,

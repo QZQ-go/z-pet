@@ -52,7 +52,8 @@ export interface MountDefaultPetChatAppOptions {
 	/** 注入的 preferences 读取上下文（测试用）；缺省走 bootstrapPetPreferences。 */
 	petPreferencesStorage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 	petPreferencesRepositoryService?: PetPreferencesRepositoryService;
-	petPreferencesOperations?: Pick<PetPreferencesOperations, 'setActiveSuiteChatStage'>;
+	/** 完整 operations 才启用聊天窗口的宿主应用工具（ZP-2026-0073）。 */
+	petPreferencesOperations?: PetPreferencesOperations;
 	/** Installed user assets used to resolve suite-owned avatar refs. */
 	installedAssetRegistry?: InstalledAssetRegistry;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
@@ -190,7 +191,7 @@ async function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOpti
  */
 async function resolveDefaultPreferencesContext(
 	options: MountDefaultPetChatAppOptions,
-): Promise<{ service: PetPreferencesRepositoryService; operations?: Pick<PetPreferencesOperations, 'setActiveSuiteChatStage'> } | undefined> {
+): Promise<{ service: PetPreferencesRepositoryService; operations?: PetPreferencesOperations } | undefined> {
 	if (options.petPreferencesRepositoryService) {
 		return { service: options.petPreferencesRepositoryService, operations: options.petPreferencesOperations };
 	}
@@ -298,6 +299,8 @@ export async function mountDefaultPetChatApp(
 		attachmentStorage,
 		companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
 		petPreferencesOperations: options.petPreferencesOperations ?? preferencesContext?.operations,
+		petPreferencesRepositoryService: preferencesService ?? undefined,
+		installedAssetRegistry: options.installedAssetRegistry,
 		initialFocusTarget: options.initialFocusTarget,
 	});
 	if (preferencesService) {

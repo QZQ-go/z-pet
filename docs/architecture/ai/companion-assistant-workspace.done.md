@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-09-20
+> 最后更新：2026-09-27
 
 ## 所有权与入口
 
@@ -64,9 +64,19 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 免费入口受服务商额度和网络约束；首版不静默转投其他服务。研究与实现验收见 [ZP-2026-0052](../../tasks/done/ZP-2026-0052-companion-web-search.md)。
 
+## 应用工具与桌宠包导入
+
+协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十个工具的模型契约：`app.list_capabilities`、`app.explain_workflow`、`suite.list`、`ai.connection.list`、`inbox.status` 为只读，`suite.package.select / inspect / preview_install / install` 与 `suite.activate` 产生副作用。
+
+只读工具（含脱敏后的 `ai.connection.list`，仅连接名、协议、模型与能力状态，不含凭据）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
+
+桌宠包导入走 workspace inbox 数据面：`workspace/inbox/<requestId>/payload.zpet|payload.zip|package/` 加 Agent 最后写入的 `request.json` ready marker 和应用写入的 `receipt.json` 持久回执。`assistant/inbox.rs` 负责投递、hash / 大小 / ready 校验、状态查询与回执；上限 16 个并发 request，满则 `inbox-full`。install 前端先复验 file 类 payload hash，Rust 安装前再次 `verify_payload`；preview 指纹绑定 payloadSha256、requestId、operationId、preferencesRevision 与计划套组身份，revision 变化报 `preview-expired`，hash 不符报 `preview-mismatch`。安装复用既有 importer 与 `appendImportedSuite({operationId})` 接入 `state/imports` journal，默认不覆盖既有套组、不切换当前桌宠、不导入凭据；`suite.activate` 是单独确认的显式切换。Inbox 是输入队列不是第二份应用状态：preferences、asset index、聊天库与凭据不经过 inbox，仍由各自唯一写入者拥有。
+
+错误码统一 kebab-case。设计边界与验收见 [ZP-2026-0073](../../tasks/done/ZP-2026-0073-agent-friendly-app-control-plan.md)；P2 AI 配置导入与 P3 外部 skill / MCP 是后续独立切片。
+
 ## 任务与用户界面
 
-每次原生请求生成新的 `chat-<UUID>`，重试不复用历史 task ID。任务 ID 遵守原生入口的 1–160 位 ASCII 字母、数字、`-`、`_`、`.` 白名单；带冒号的观测 trace ID 不能充当 task ID。任务状态为 running / waiting-approval / completed / failed / cancelled / interrupted。每只桌宠同一时间仅一个活动任务；任务结束清除临时授权。审批等待不消耗模型的活跃超时预算。
+每次原生请求生成新的 `chat-<UUID>`，重试不复用历史 task ID。任务 ID 遵守原生入口的 1–160 位 ASCII 字母、数字、`-`、`_`、`.` 白名单；带冒号的观测 trace ID 不能充当 task ID。任务状态为 running / waiting-approval / waiting-host / completed / failed / cancelled / interrupted。每只桌宠同一时间仅一个活动任务；任务结束清除临时授权。审批等待与宿主确认等待都不消耗模型的活跃超时预算。
 
 原生快照是权限、审批、目标与结果事实源。聊天标题行右侧通过“空间”入口打开 `pet-assistant-space` 单例非模态窗口；权限选择仍在 composer，审批展示真实范围与远端模型内容说明，工作过程按轮次插入用户消息与回复之间，活动步骤展开、结束收起，手动选择优先。空间文件与跨对话最近任务列表属于当前桌宠，在独立空间回看；聊天仅投影当前会话可见消息所关联的工作过程与成果。Tauri 打开成果只接受当前空间中的常规文件或该桌宠记录中的实际产物 / 备份；命令只把 outputPath 当作输出文件，cwd 不作为成果；控制台仅额外获得打开保留空间的入口。空间窗口通过专用 capability 取得自身基本窗口操作；聊天额外取得恢复最小化窗口能力。Rust `reader` 只允许空间窗读取快照和打开 / 定位验证过的结果，`owner` 继续把权限修改、审批、停止和资料选择限制在 `pet-chat`。空间窗关闭只清理自己的轮询，不取消聊天任务。窗口间仅同步显式选择的 suite ID 与名称，空间快照由新窗口直接读取原生事实源；切换 suite 丢弃旧请求结果。
 
@@ -77,9 +87,10 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 ## 代码与验收
 
 - `src-tauri/src/commands/assistant/{mod.rs,files.rs,native.rs,shell.rs}`：持久状态、审批、文件执行与结果入口；`shell/windows.rs`：PowerShell 与 Job Object 生命周期。
+- `src-tauri/src/commands/assistant/{app_tools.rs,inbox.rs}`：应用工具解析、只读执行、宿主转发与结果校验；inbox 投递 / 校验 / 回执协议。
 - `src-tauri/src/commands/ai/streaming/{mod.rs,pi.rs}`：任务创建、审批桥、取消及工作事件。
-- `ops/pi/file-tools.mjs`：公开参数契约与模型能力提示，不直接访问文件。
-- `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts`：类型桥、聊天权限 / 审批与工作状态投影。
+- `ops/pi/file-tools.mjs`：公开参数契约与模型能力提示，不直接访问文件；`ops/pi/app-tools.mjs`：应用工具模型契约与结果校验。
+- `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts`：类型桥、聊天权限 / 审批与工作状态投影；`src/assistant/assistant-app-tools.ts`：宿主侧应用工具执行器（确认卡、preview / install / activate、inbox 投递与 receipt）。
 - `src/assistant/assistant-space-app.ts`、`src/bootstrap/assistant-space-view.ts`、`src/shell/pet-assistant-space-window.ts`：独立文件浏览、身份同步和窗口生命周期。
 - `src/state/pet-suite-local-id.ts`：本机新身份；suite 导入导出仍采用既有字段白名单。
 

@@ -13,12 +13,14 @@ Related: ZP-2026-0018, ZP-2026-0023, ZP-2026-0030, ZP-2026-0049, ZP-2026-0057
 
 ## 当前交接摘要（2026-09-27）
 
-- 已完成：只读审计确认现有 Pi 文件 / 搜索助理、任务级审批、工作记录、开放桌宠包格式、控制台导入事务和 `state/imports` journal 已经可用。
-- 已确认方向：Agent 可以操作当前桌宠的 assistant workspace，但不能直接写 `AppLocalData/state/preferences.json`、asset index、聊天库、凭据或其他桌宠空间。
-- 架构修订：不新增独立、带状态的 App Control Broker；采用 workspace inbox 作为投递数据面，由薄的 Inbox Adapter 调用现有 package importer、Preferences Service、asset store 和 imports journal。
-- 关键语义：Inbox 是输入队列，不是第二份应用状态；导入预览和用户确认仍是必需步骤，即使任务处于 `full` 权限；安装和 `activate` 仍然分开。
-- 当前状态：本任务仍只记录计划和边界，尚未实现 Inbox Adapter 或 Agent 应用工具。
-- 下一步：先实现版本化能力目录与 `suite.list`，再实现 Inbox 导入的 inspect / preview / confirm / install / receipt 闭环；AI 配置继续作为独立切片。
+- 已完成 P0 + P1 实现：能力目录（`app.list_capabilities` / `app.explain_workflow` / `suite.list` / `ai.connection.list` / `inbox.status`）与桌宠包 Inbox 导入闭环（`suite.package.select` → `inspect` → `preview_install` → 用户确认卡 → `install`，可选 `suite.activate`）全部落地。
+- 链路：Pi worker（`ops/pi/app-tools.mjs`，协议 v6 新增 `appTools` 能力位）→ Rust transport（`StreamItem::AppToolCall`）→ TaskGuard `authorize_app_tool` → 宿主前端执行器（`src/assistant/assistant-app-tools.ts`，pet-chat 窗口装配）。只读工具在 Rust 本地执行；副作用工具把任务置为 `waiting-host`，由聊天确认卡经 `assistant_resolve_app_tool` command 回传，Rust 侧按 per-tool 严格 schema 校验后才回给模型。
+- Inbox 协议落地：`workspace/inbox/<requestId>/payload.<ext>|package/` + `request.json`（ready marker）+ `receipt.json`（持久回执，installed/rejected）。`assistant/inbox.rs` 负责 deliver / verify_payload（hash + 大小上限 + ready marker）/ status / write_receipt；上限 16 个 request，满则 `inbox-full`。
+- 安装语义按计划执行：默认不覆盖、不切换 active、不导凭据；preview 指纹绑定 `payloadSha256|requestId|operationId|preferencesRevision|plannedSuiteId`，install 时 revision 变化报 `preview-expired`，hash 不符报 `preview-mismatch`；前端复验 file 类 payload hash，Rust install 前再次 `verify_payload`；install 走既有 importer + `appendImportedSuite({operationId})` 接入 `state/imports` journal（begin/mark/finish + asset registry 刷新 + receipt）；`full` 权限也不能绕过确认卡。
+- 错误码统一 kebab-case（如 `preview-expired`、`user-declined`、`inbox-full`、`package-not-ready`）。
+- 验证状态：`npm test`（3057 通过，含 `ops/pi` 160 项与新增 executor 7 项 / controller host-request 3 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`cargo test --lib`（369 通过）、`npm run build:pi`（manifest protocolVersion 6）全部通过。
+- 遗留切片：P2 AI 配置导入、P3 外部 Agent skill/MCP、控制台导入路径接 imports journal、inbox bounded retention 自动清理（当前仅数量上限）、目录 payload 的前端 hash 复刻（Rust 侧已覆盖）。
+- 下一步：本任务 P0+P1 验收完成；P2/P3 另立任务推进。
 
 ## 目标
 
@@ -201,3 +203,11 @@ API Key、OAuth 或其他 secret 只能通过前台安全输入、已有 credent
 
 - v1（2026-09-24）：完成现状审计、目标契约、App Control Broker 边界、桌宠包导入首片、AI 配置后续片和验收矩阵；尚未实现 broker 代码。
 - v2（2026-09-27）：根据维护者确认，取消独立 App Control Broker 作为实现层；改为当前桌宠 assistant workspace 下的 Inbox Adapter。明确 canonical AppLocalData 单一写入者、request / receipt 协议、显式语义确认、无常驻 watcher、现有 importer / CAS / imports journal 复用和回滚边界；尚未实现代码。
+- v3（2026-09-27）：P0 + P1 实现落地并通过全套验证。协议 v6 新增 `appTools` 能力位；10 个应用工具经 worker → Rust transport → TaskGuard → pet-chat 前端执行器链路；只读工具 Rust 本地执行，副作用工具走 `waiting-host` 确认卡 + `assistant_resolve_app_tool` 回传 + per-tool schema 校验；inbox request/receipt 协议、preview 指纹绑定与 install 事务（importer + imports journal + receipt）按 v2 边界实现。P2（AI 配置）、P3（外部 skill/MCP）与控制台导入 journal 接入留作后续任务。
+
+## 收尾记录
+
+- 2026-09-27：P0 + P1 验收完成，任务迁移 `done/`。实现提交：`bf083ab8`（feat(assistant): ZP-2026-0073 应用控制面与桌宠包 Inbox 导入闭环）。验证证据：`npm test`（272 文件 / 3057 通过，含 `ops/pi` 协议 v6 与 app-tools 160 项、前端执行器 7 项、controller host-request 3 项）、`cargo test --lib`（369 通过）、`npm run build`（tsc + vite）、`npm run build:pi`（manifest `protocolVersion: 6`）、`npm run docs:check`、`npm run check:submodules` 全部通过。
+- 落地内容：`ops/pi/app-tools.mjs`（10 工具契约）、`agent.mjs` 协议 v6、Rust `assistant/{app_tools.rs,inbox.rs}` + `assistant_resolve_app_tool` / `assistant_deliver_inbox_payload` / `assistant_write_inbox_status` 命令、前端执行器 `src/assistant/assistant-app-tools.ts` 与确认卡（`pet-chat-assistant-controller.ts`）、`appendImportedSuite({operationId})` journal 证据链。
+- 长期回填落点：[桌宠助理操作与工作空间架构](../../architecture/ai/companion-assistant-workspace.done.md)（新增「应用工具与桌宠包导入」小节）、[Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)（协议版本）、`ops/pi/README.md`。
+- 遗留边界：P2 AI 配置导入、P3 外部 Agent skill / MCP、控制台导入路径接 imports journal、inbox bounded retention 自动清理（现为 16 request 数量上限）、目录 payload 的前端 hash 复刻（Rust install 前已覆盖）留待后续任务；浏览器端确认卡人工视觉验收未在本轮执行（E2E 默认仅 WebView 模式），后续日常使用中确认。

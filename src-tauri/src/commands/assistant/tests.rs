@@ -180,6 +180,7 @@ async fn chat_origin_survives_work_completion_and_restart() {
             "整理笔记",
             Some("conversation-1"),
             Some(&message_id),
+            None,
         )
         .unwrap();
         let started = test_snapshot(&root, "pet-1");

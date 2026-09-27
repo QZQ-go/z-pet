@@ -9,6 +9,7 @@ pub(in crate::commands::ai) async fn fixture(mode: &str) -> TextStream {
         &serde_json::to_vec(&json!({"mode":mode})).unwrap(),
         false,
         false,
+        false,
     )
     .await
     .unwrap()
@@ -46,6 +47,7 @@ pub(in crate::commands::ai) async fn tool_fixture(
         &serde_json::to_vec(&json!({"mode":mode,"args":arguments})).unwrap(),
         enabled,
         false,
+        false,
     )
     .await
     .unwrap()
@@ -58,6 +60,7 @@ pub(in crate::commands::ai) async fn pet_action_fixture(arguments: Value) -> Tex
         &serde_json::to_vec(&json!({"mode":"pet-action","args":arguments})).unwrap(),
         false,
         true,
+        false,
     )
     .await
     .unwrap()
@@ -229,6 +232,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
             false,
             false,
             false,
+            false,
             Some("https://opencode.ai/zen/go/v1"),
             "",
         )
@@ -243,6 +247,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         true,
         false,
         false,
+        false,
         None,
         ""
     )
@@ -251,6 +256,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         "kimi-k3",
         "test-key".into(),
         vec![message(&"x".repeat(MAX_REQUEST_BYTES))],
+        false,
         false,
         false,
         false,
@@ -440,6 +446,7 @@ async fn development_journal_captures_real_worker_http_failure_and_survives_proc
         false,
         false,
         false,
+        false,
         Some(&server.url),
         "",
     )
@@ -451,6 +458,7 @@ async fn development_journal_captures_real_worker_http_failure_and_survives_proc
                 &node,
                 &Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi/worker.mjs"),
                 &bytes,
+                false,
                 false,
                 false,
             )
@@ -512,6 +520,7 @@ async fn worker_spawn_error_has_native_cause_and_stage() {
         b"{}",
         false,
         false,
+        false,
     )
     .await
     .err()
@@ -536,7 +545,7 @@ async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::pa
         r#"
 import {createInterface} from 'node:readline';
 const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();
-const emit=event=>process.stdout.write(JSON.stringify({version:5,event})+'\n');
+const emit=event=>process.stdout.write(JSON.stringify({version:6,event})+'\n');
 emit({type:'ready',sdk:'0.85.1',node:'24.0.0'});
 const args=JSON.parse((await lines.next()).value);
 for(let i=1;i<=9;i++){
@@ -552,6 +561,7 @@ emit({type:'text-delta',delta:'done'});emit({type:'completed'});process.stdin.de
         &script,
         &serde_json::to_vec(&arguments).unwrap(),
         enabled,
+        false,
         false,
     )
     .await
@@ -609,9 +619,9 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 #[test]
-fn request_v5_only_advertises_search_for_owned_assistant_tasks() {
+fn request_v6_advertises_tool_families_for_owned_assistant_tasks() {
     for enabled in [false, true] {
-        let request: Value = serde_json::from_slice(
+        let parsed: Value = serde_json::from_slice(
             &request(
                 "model",
                 "key".into(),
@@ -619,14 +629,33 @@ fn request_v5_only_advertises_search_for_owned_assistant_tasks() {
                 false,
                 enabled,
                 false,
+                false,
                 Some("https://api.example.com/v1"),
                 "",
             )
             .unwrap(),
         )
         .unwrap();
-        assert_eq!(request["version"], 5);
-        assert_eq!(request["webSearch"], enabled);
-        assert_eq!(request["fileTools"], enabled);
+        assert_eq!(parsed["version"], 6);
+        assert_eq!(parsed["webSearch"], enabled);
+        assert_eq!(parsed["fileTools"], enabled);
+        assert_eq!(parsed["appTools"], false);
+        let app: Value = serde_json::from_slice(
+            &request(
+                "model",
+                "key".into(),
+                vec![message("hi")],
+                false,
+                enabled,
+                false,
+                true,
+                Some("https://api.example.com/v1"),
+                "",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(app["appTools"], true);
+        assert_eq!(app["petFeedback"], false);
     }
 }

@@ -17,7 +17,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-27 |
-| [ZP-2026-0073](./doing/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用工具契约与桌宠包 Inbox 导入闭环 | 2026-09-27 |
 | [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-09-04 |
@@ -53,6 +52,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0073](./done/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用工具契约与桌宠包 Inbox 导入闭环 | 2026-09-27 |
 | [ZP-2026-0005](./done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 Migration Roadmap | 2026-09-26 |
 | [ZP-2026-0017](./done/ZP-2026-0017-native-ai-response-budget.md) | Native AI provider response body budget | 2026-09-26 |
 | [ZP-2026-0019](./done/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-26 |

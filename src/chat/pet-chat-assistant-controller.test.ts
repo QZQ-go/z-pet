@@ -534,3 +534,117 @@ describe('assistant chat state and authorization', () => {
     expect(root.textContent).not.toContain('总结 Windows 运维记录');
   });
 });
+
+describe('assistant application tool host requests', () => {
+  function hostWaitingTask(tool: string, extra: Record<string, unknown> = {}): AssistantTask {
+    return {
+      ...waitingTask(),
+      status: 'waiting-host',
+      approval: null,
+      hostRequest: {
+        id: 'host-1', taskId: 'task-pet-a', tool, kind: 'confirm', createdAt: 1, ...extra,
+      },
+    };
+  }
+
+  function mountWithTools(appTools: unknown, task: AssistantTask) {
+    const f = createClient(fixture('pet-a', [task]));
+    const root = document.createElement('div');
+    document.body.append(root);
+    const controller = createPetChatAssistantController({
+      client: f.client, suiteId: 'pet-a', companionName: '小 Z',
+      onOpenSpace: vi.fn(async () => {}), onStopReply: vi.fn(), onResourceSelected: vi.fn(),
+      appTools: appTools as never,
+    });
+    root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}`;
+    controller.bind(root);
+    cleanups.push(() => controller.dispose());
+    return { root, controller, client: f.client, set: f.set };
+  }
+
+  it('renders a select card with picker and path actions and forwards declines', async () => {
+    const decline = vi.fn(async () => {
+      // The native side clears the host request after resolve.
+    });
+    const appTools = { observe: vi.fn(), isHandled: vi.fn(() => false), decline };
+    const { root, controller, set } = mountWithTools(appTools, hostWaitingTask('suite.package.select', { payloadPath: '/Downloads/foo.zpet' }));
+    await controller.refresh();
+    expect(root.textContent).toContain('选择要导入的桌宠包');
+    expect(root.textContent).toContain('/Downloads/foo.zpet');
+    // Confirm requests are observed once (registration only); the card waits for the user.
+    expect(appTools.observe).toHaveBeenCalledTimes(1);
+    click(root, '[data-assistant-host-decline]');
+    await vi.waitFor(() => expect(decline).toHaveBeenCalledTimes(1));
+    set(fixture('pet-a', [{ ...hostWaitingTask('suite.package.select'), status: 'running', hostRequest: null }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-host]')).toBeNull();
+  });
+
+  it('renders an install card bound to the preview summary and confirms through the executor', async () => {
+    const runInstall = vi.fn(async (_request: unknown, _options: unknown) => {});
+    const appTools = {
+      observe: vi.fn(),
+      isHandled: vi.fn(() => false),
+      decline: vi.fn(),
+      runInstall,
+      previewSummary: vi.fn(() => ({
+        requestId: 'req-1', fingerprint: 'a'.repeat(64), revision: 3, suiteName: 'Firefly',
+        assetCount: 5, routeCount: 2, packageName: 'Firefly', hasPersona: true, hasKnowledgeSkill: false,
+      })),
+      suiteNameOf: vi.fn(() => 'Firefly'),
+      activeSuiteId: vi.fn(() => 'pet-a'),
+      runActivate: vi.fn(),
+    };
+    const { root, controller } = mountWithTools(appTools, hostWaitingTask('suite.package.install', {
+      requestId: 'req-1', previewFingerprint: 'a'.repeat(64),
+    }));
+    await controller.refresh();
+    expect(root.textContent).toContain('确认安装桌宠包');
+    expect(root.textContent).toContain('Firefly');
+    const personaToggle = root.querySelector<HTMLInputElement>('[data-assistant-host-trust-persona]')!;
+    personaToggle.checked = true;
+    personaToggle.dispatchEvent(new Event('change', { bubbles: true }));
+    click(root, '[data-assistant-host-confirm]');
+    await vi.waitFor(() => expect(runInstall).toHaveBeenCalledTimes(1));
+    expect(runInstall.mock.calls[0][1]).toEqual({ trustPersona: true, trustKnowledgeSkill: false });
+  });
+
+  it('auto-executes auto host requests once per request id and renders an activate card', async () => {
+    const observe = vi.fn();
+    const appTools = {
+      observe,
+      isHandled: vi.fn(() => false),
+      decline: vi.fn(),
+      runActivate: vi.fn(async () => {}),
+      suiteNameOf: vi.fn(() => 'Firefly'),
+      activeSuiteId: vi.fn(() => 'pet-a'),
+    };
+    const autoTask: AssistantTask = {
+      ...hostWaitingTask('suite.package.inspect', { requestId: 'req-1', kind: 'auto' }),
+    };
+    const { controller } = mountWithTools(appTools, autoTask);
+    await controller.refresh();
+    expect(observe).toHaveBeenCalledTimes(1);
+    await controller.refresh();
+    expect(observe).toHaveBeenCalledTimes(1);
+    // Confirm cards replace the generic placeholder once a confirm request arrives.
+    const activate = hostWaitingTask('suite.activate', { suiteId: 'suite-2' });
+    const f2 = { client: createClient(fixture('pet-a', [activate])).client };
+    controller.dispose();
+    const root2 = document.createElement('div');
+    document.body.append(root2);
+    const controller2 = createPetChatAssistantController({
+      client: f2.client, suiteId: 'pet-a', companionName: '小 Z',
+      onOpenSpace: vi.fn(async () => {}), onStopReply: vi.fn(), onResourceSelected: vi.fn(),
+      appTools: appTools as never,
+    });
+    root2.innerHTML = `${controller2.toolbarHtml()}${controller2.activityHtml()}`;
+    controller2.bind(root2);
+    cleanups.push(() => controller2.dispose());
+    await controller2.refresh();
+    expect(root2.textContent).toContain('确认切换');
+    expect(root2.textContent).toContain('Firefly');
+    click(root2, '[data-assistant-host-confirm]');
+    await vi.waitFor(() => expect(appTools.runActivate).toHaveBeenCalledTimes(1));
+  });
+});

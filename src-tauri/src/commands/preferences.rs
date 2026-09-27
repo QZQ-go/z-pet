@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -61,6 +61,71 @@ fn authorize_console(label: &str) -> Result<(), String> {
         Err("preferences-window-not-allowed".to_string())
     }
 }
+
+// ---- Assistant app-tool read projections (ZP-2026-0073) ----
+// Read-only views over the canonical store for the native app-tool broker.
+// They never widen window authorization: only the broker calls them.
+
+pub(crate) fn store_revision(app_data_root: &std::path::Path) -> Option<u64> {
+    match PreferencesStore::new(app_data_root).load() {
+        LoadStatus::Ready { revision, .. } => Some(revision),
+        _ => None,
+    }
+}
+
+fn suite_entry(suite: &Value, active_suite_id: &str) -> Value {
+    let id = suite["id"].as_str().unwrap_or_default();
+    let asset_count = suite["appearanceSources"]
+        .as_object()
+        .map(|sources| {
+            sources
+                .values()
+                .filter(|value| value.as_str().is_some_and(|source| !source.is_empty()))
+                .count()
+        })
+        .unwrap_or(0);
+    json!({
+        "suiteId": id,
+        "name": suite["name"].as_str().unwrap_or(id),
+        "active": id == active_suite_id,
+        "source": if suite["importedAt"].is_string() { "imported" } else { "builtin" },
+        "assetCount": asset_count,
+    })
+}
+
+pub(crate) fn suite_library(app_data_root: &std::path::Path) -> Option<Value> {
+    let preferences = match PreferencesStore::new(app_data_root).load() {
+        LoadStatus::Ready { preferences, .. } => preferences,
+        _ => return None,
+    };
+    let library = &preferences["suiteLibrary"];
+    let active_suite_id = library["activeSuiteId"].as_str().unwrap_or_default();
+    let suites = library["suites"]
+        .as_array()
+        .map(|suites| {
+            suites
+                .iter()
+                .take(128)
+                .map(|suite| suite_entry(suite, active_suite_id))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    Some(json!(suites))
+}
+
+pub(crate) fn suite_exists(app_data_root: &std::path::Path, suite_id: &str) -> bool {
+    match PreferencesStore::new(app_data_root).load() {
+        LoadStatus::Ready { preferences, .. } => preferences["suiteLibrary"]["suites"]
+            .as_array()
+            .is_some_and(|suites| {
+                suites
+                    .iter()
+                    .any(|suite| suite["id"].as_str() == Some(suite_id))
+            }),
+        _ => false,
+    }
+}
+
 
 fn preferences_store_root(app_handle: &AppHandle) -> Result<PathBuf, String> {
     app_handle

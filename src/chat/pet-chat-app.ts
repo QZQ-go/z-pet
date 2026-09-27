@@ -50,10 +50,13 @@ import {
 	type PetChatStageProfile,
 } from '../state/pet-chat-stage-profile';
 import type { PetPreferencesOperations } from '../state/pet-preferences-service-operations';
+import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
+import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { escapeHtml } from './chat-html';
 import { createMessageCopyFeedback } from './pet-chat-message-actions';
-import { createTauriAssistantClient, isAssistantDesktopAvailable, type AssistantClient } from '../assistant/assistant-client';
+import { createTauriAssistantClient, isAssistantDesktopAvailable, type AssistantAppToolClient, type AssistantClient } from '../assistant/assistant-client';
+import { createAssistantAppToolExecutor } from '../assistant/assistant-app-tools';
 import { openPetAssistantSpaceWindow, type PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 import { createPetChatAssistantController } from './pet-chat-assistant-controller';
 import { openPetStoryWindow } from '../shell/pet-story-window';
@@ -173,7 +176,10 @@ export interface MountPetChatAppOptions {
   /** Switch to this session / message after the initial history hydration. */
   initialFocusTarget?: PetChatLocateTarget;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
-	petPreferencesOperations?: Pick<PetPreferencesOperations, 'setActiveSuiteChatStage'>;
+	/** Full operations enable the host-executed application tools (ZP-2026-0073). */
+	petPreferencesOperations?: PetPreferencesOperations;
+	petPreferencesRepositoryService?: PetPreferencesRepositoryService;
+	installedAssetRegistry?: InstalledAssetRegistry;
 	companionStageEmit?: PetChatHandoffEmit;
 	companionStageRequestListen?: PetChatHandoffListen;
 	presenceCommandListen?: PetChatHandoffListen;
@@ -601,8 +607,29 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		finishStreamingMessage,
     render,
   });
+  // Host-executed application tools (ZP-2026-0073) run only with the full chat
+  // window's preferences service, operations and app-tool command surface.
+  let assistantWorkspacePath: string | undefined;
+  const assistantClient = options.assistantClient ?? (isAssistantDesktopAvailable() ? createTauriAssistantClient() : undefined);
+  const appToolClient = assistantClient
+    && typeof (assistantClient as Partial<AssistantAppToolClient>).resolveAppTool === 'function'
+    && typeof (assistantClient as Partial<AssistantAppToolClient>).deliverInboxPayload === 'function'
+    && typeof (assistantClient as Partial<AssistantAppToolClient>).writeInboxStatus === 'function'
+    ? (assistantClient as AssistantAppToolClient)
+    : undefined;
+  const appToolsExecutor = appToolClient && options.petPreferencesOperations && options.petPreferencesRepositoryService
+    ? createAssistantAppToolExecutor({
+      client: appToolClient,
+      aiSettingsStore: options.aiSettingsStore,
+      preferencesService: options.petPreferencesRepositoryService,
+      preferencesOperations: options.petPreferencesOperations,
+      installedAssetRegistry: options.installedAssetRegistry,
+      getSuiteId: () => companionIdentity.suiteId,
+      getWorkspacePath: () => assistantWorkspacePath,
+    })
+    : undefined;
   const assistant = createPetChatAssistantController({
-    client: options.assistantClient ?? (isAssistantDesktopAvailable() ? createTauriAssistantClient() : undefined),
+    client: assistantClient,
     suiteId: companionIdentity.suiteId,
     companionName: companionIdentity.name,
     onOpenSpace: options.onOpenAssistantSpace ?? openPetAssistantSpaceWindow,
@@ -616,11 +643,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         input.focus();
       }
     },
+    appTools: appToolsExecutor,
+    onWorkspacePath: (path) => { assistantWorkspacePath = path; },
     onStatusChange: (status) => {
       const typing = root.querySelector('[data-chat-typing] .pet-chat-message__bubble');
-      if (typing) typing.textContent = status === 'waiting-approval' ? '正在等你授权…' : status === 'running' ? '正在处理你的任务…' : '正在想怎么回答…';
+      if (typing) typing.textContent = status === 'waiting-approval' ? '正在等你授权…' : status === 'waiting-host' ? '正在等你确认应用操作…' : status === 'running' ? '正在处理你的任务…' : '正在想怎么回答…';
       const round = presenceFeedbackState.activeRound;
-      feedbackPresentation.setApprovalWaiting(status === 'waiting-approval' && Boolean(round), round?.activePresence ? {
+      feedbackPresentation.setApprovalWaiting((status === 'waiting-approval' || status === 'waiting-host') && Boolean(round), round?.activePresence ? {
         type: 'presence-started', slot: round.activePresence, conversationId: round.conversationId, messageId: round.messageId,
       } : undefined);
     },

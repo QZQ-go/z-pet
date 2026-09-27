@@ -59,7 +59,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 5`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 6`,
 `sdkVersion: "0.85.1"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
@@ -81,7 +81,7 @@ runtime lookup paths. There are no build timestamps or machine paths, so the
 same target, lockfile and input bytes produce identical output.
 
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
-Protocol v5 declares `fileTools`, `webSearch`, `assistantContext`, and `petFeedback` independently.
+Protocol v6 declares `fileTools`, `webSearch`, `assistantContext`, `petFeedback`, and `appTools` independently.
 The host supplies the current suite workspace and permission context; this never
 comes from imported persona or file contents. The primary operations match Pi's
 `read`, `write`, `edit`, `bash`, `grep`, `find`, and `ls` surface. Native owns
@@ -138,6 +138,21 @@ budget bounds model/worker work; waiting for the native tool broker pauses the
 worker clock, and native approval waits consume no model deadline. EOF, window
 closure and cancellation still terminate the worker. Approval does not start
 an execution lifecycle; only a prepared native operation does.
+
+## Application Tools
+
+When the host enables `appTools` (pet-chat chat window only), the worker exposes
+ten read-only and host-confirmed application tools owned by `app-tools.mjs`:
+`app.list_capabilities`, `app.explain_workflow`, `suite.list`,
+`ai.connection.list`, `inbox.status`, `suite.package.select`,
+`suite.package.inspect`, `suite.package.preview_install`,
+`suite.package.install`, and `suite.activate`. Read-only tools execute in the
+Rust host; side-effect tools pause the task in `waiting-host` and are resolved
+by the chat window's confirmation card through `assistant_resolve_app_tool`.
+Host results are validated against a strict per-tool schema before reaching the
+model, so a malformed host reply cannot be presented as success. The worker
+shares the 64-call work budget; these tools never carry credentials, absolute
+private paths, or raw package bytes.
 
 ## Public Web Search
 

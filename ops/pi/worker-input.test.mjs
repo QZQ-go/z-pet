@@ -6,12 +6,12 @@ import { validatePetActionResult, validateToolResult } from "./agent.mjs";
 import { MAX_TOOL_READ_BYTES, MAX_TOOL_RESULT_FRAME_BYTES } from "./file-tools.mjs";
 
 const request = (fileTools = true) => ({
-  version: 5, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "user", content: "Create a file." }],
 });
 const args = { path: "hello.txt", content: "hello" };
 const success = { ok: true, code: "created", bytes: 5 };
-const reply = (id = "tool-1", result = success) => ({ version: 5, type: "tool-result", id, result });
+const reply = (id = "tool-1", result = success) => ({ version: 6, type: "tool-result", id, result });
 const send = (input, value) => input.write(`${JSON.stringify(value)}\n`);
 const channel = () => {
   const input = new PassThrough();
@@ -168,5 +168,37 @@ describe("search tool RPC", () => {
     }
     await expect(reader.executeTool("web_search", { query: "Tauri" }, controller.signal)).rejects.toThrow("tool-unavailable");
     reader.dispose();
+  });
+});
+
+describe("app tool RPC", () => {
+  const capabilities = { ok: true, code: "ok", toolVersion: 1, appVersion: "0.1.0", platform: "darwin", capabilities: [] };
+
+  it("routes app tool RPCs with their own result contract and budget", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(false), appTools: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("app.list_capabilities", {}, controller.signal);
+    send(input, reply("tool-1", capabilities));
+    expect(await pending).toEqual(capabilities);
+    // File tools stay disabled for an app-only request.
+    await expect(reader.executeTool("create_text_file", args, controller.signal)).rejects.toThrow("tool-unavailable");
+    reader.dispose();
+  });
+
+  it("rejects app tool RPCs when appTools is disabled and fails on unexpected payload fields", async () => {
+    const { input, controller, reader } = channel();
+    send(input, request());
+    await reader.readRequest();
+    await expect(reader.executeTool("app.list_capabilities", {}, controller.signal)).rejects.toThrow("tool-unavailable");
+    const { input: on, controller: enabled, reader: open } = channel();
+    send(on, { ...request(false), appTools: true });
+    await open.readRequest();
+    const pending = open.executeTool("suite.list", {}, enabled.signal);
+    send(on, reply("tool-1", { ok: true, code: "ok", suites: [], preferences: "private" }));
+    await expect(pending).rejects.toThrow("tool-unavailable");
+    expect(enabled.signal.aborted).toBe(true);
+    reader.dispose();
+    open.dispose();
   });
 });

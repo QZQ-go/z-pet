@@ -1,0 +1,317 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
+
+const openDialogMock = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: openDialogMock }));
+
+const memoryDriver = vi.hoisted(() => ({
+	readIndexJson: vi.fn(async () => null as string | null),
+	writeIndexJson: vi.fn(async (json: string) => { memoryDriver.__index = json; }),
+	writeAssetFile: vi.fn(async (path: string) => path),
+	deleteAssetFile: vi.fn(async (path: string) => path),
+	assetPathToSrc: (path: string) => `asset://local/${path}`,
+	__index: null as string | null,
+}));
+vi.mock('../asset-store/pet-tauri-app-data-asset-store', () => ({
+	createTauriAppDataAssetStoreDriver: () => memoryDriver,
+}));
+
+import { createAssistantAppToolExecutor, type AssistantAppToolExecutorOptions } from './assistant-app-tools';
+import type { AssistantAppToolClient, AssistantHostRequest } from './assistant-client';
+import { serializePetSuitePackageArchive } from '../suite/pet-suite-package-archive';
+import type { PetSuitePackageBundle } from '../suite/pet-suite-package-bundle';
+import {
+	createFixtureActionGroup,
+	createFixtureActionRoute,
+	createPetSuitePackageManifestFixture,
+	createSanitizedFixtureActionRoutes,
+	createSingleMaterial,
+} from '../suite/pet-suite-package-manifest-fixture';
+import { sanitizePetPreferences } from '../state/pet-preferences';
+
+function createWebpBytes(): Uint8Array {
+	// Minimal lossless WebP container accepted by the package parser.
+	return new Uint8Array([
+		0x52, 0x49, 0x46, 0x46,
+		0x16, 0x00, 0x00, 0x00,
+		0x57, 0x45, 0x42, 0x50,
+		0x56, 0x50, 0x38, 0x58,
+		0x0a, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00,
+	]);
+}
+
+function createBundle(): PetSuitePackageBundle {
+	const idleBytes = createWebpBytes();
+	return {
+		manifest: createPetSuitePackageManifestFixture({
+			metadata: { id: 'inbox-pet', name: 'Inbox Pet' },
+			suiteName: 'Inbox Pet',
+			actionGroups: {
+				version: 2,
+				groups: [
+					createFixtureActionGroup({
+						id: 'idle',
+						stateGroupId: 'idle',
+						slotRef: 'idle',
+						materials: [createSingleMaterial({ type: 'package', assetId: 'idle' })],
+						source: 'system',
+						returnTarget: 'idle',
+						durationMs: 5000,
+					}),
+				],
+			},
+			actionRoutes: createSanitizedFixtureActionRoutes([
+				createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'idle' }, 'previous'),
+			]),
+		}),
+		assets: {
+			idle: { path: 'assets/idle.webp', mime: 'image/webp', size: idleBytes.byteLength, bytes: idleBytes },
+		},
+	};
+}
+
+const sha256Hex = async (bytes: Uint8Array): Promise<string> => {
+	const digest = await crypto.subtle.digest('SHA-256', bytes as unknown as ArrayBuffer);
+	return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+};
+
+function createHarness(overrides: Partial<AssistantAppToolExecutorOptions> = {}) {
+	const resolved: Array<{ requestId: string; result: Record<string, unknown> }> = [];
+	const receipts: Array<Record<string, unknown>> = [];
+	const client = {
+		resolveAppTool: vi.fn(async (_suite: string, _task: string, requestId: string, result: Record<string, unknown>) => {
+			resolved.push({ requestId, result });
+		}),
+		deliverInboxPayload: vi.fn(),
+		writeInboxStatus: vi.fn(async (_suite: string, request: Record<string, unknown>) => {
+			receipts.push(request);
+		}),
+		snapshot: vi.fn(),
+		setPermission: vi.fn(),
+		resolveApproval: vi.fn(),
+		stopTask: vi.fn(),
+		openWorkspace: vi.fn(),
+		openResult: vi.fn(),
+		revealResult: vi.fn(),
+		chooseResource: vi.fn(),
+	};
+	const snapshot = sanitizePetPreferences({});
+	let revision = 7;
+	const preferencesService = {
+		getSnapshot: () => snapshot,
+		getRevision: () => revision,
+		subscribe: () => () => {},
+	};
+	const appendImportedSuite = vi.fn(async (_suite: unknown, _options?: { operationId?: string }) => ({ status: 'committed' as const, snapshot }));
+	const setActiveSuiteId = vi.fn(async () => ({ status: 'committed' as const, snapshot }));
+	const executor = createAssistantAppToolExecutor({
+		client: client as unknown as AssistantAppToolClient,
+		preferencesService: preferencesService as never,
+		preferencesOperations: { appendImportedSuite, setActiveSuiteId } as never,
+		getSuiteId: () => 'pet-1',
+		getWorkspacePath: () => '/workspace',
+		...overrides,
+	});
+	return {
+		executor, client, resolved, receipts, snapshot,
+		setRevision: (next: number) => { revision = next; },
+		appendImportedSuite, setActiveSuiteId,
+	};
+}
+
+function hostRequest(overrides: Partial<AssistantHostRequest> = {}): AssistantHostRequest {
+	return {
+		id: 'host-1',
+		taskId: 'task-1',
+		tool: 'suite.package.inspect',
+		kind: 'auto',
+		requestId: 'req-test1',
+		createdAt: 1,
+		...overrides,
+	};
+}
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+	await vi.waitFor(() => { if (!condition()) throw new Error('pending'); }, { timeout: 2000 });
+}
+
+describe('assistant app tool executor', () => {
+	beforeEach(() => {
+		invokeMock.mockReset();
+		openDialogMock.mockReset();
+		memoryDriver.readIndexJson.mockClear();
+		memoryDriver.writeIndexJson.mockClear();
+		memoryDriver.writeAssetFile.mockClear();
+		memoryDriver.__index = null;
+	});
+
+	it('inspects a delivered archive and returns a low-sensitive summary', async () => {
+		const archive = await serializePetSuitePackageArchive(createBundle());
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'read_suite_package_file') return archive;
+			return undefined;
+		});
+		const harness = createHarness();
+		harness.executor.observe(hostRequest({
+			inbox: {
+				sourceKind: 'zpet',
+				payloadSha256: await sha256Hex(archive),
+				payloadBytes: archive.byteLength,
+				operationId: 'op-test',
+			},
+		}));
+		await waitUntil(() => harness.resolved.length > 0);
+		const result = harness.resolved[0].result;
+		expect(result).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', packageName: 'Inbox Pet', assetCount: 1, routeCount: 1 });
+		expect(String(result.personaSummary)).toBe('null');
+	});
+
+	it('rejects a swapped archive payload with the stable mismatch code and a receipt', async () => {
+		const archive = await serializePetSuitePackageArchive(createBundle());
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'read_suite_package_file') return archive;
+			return undefined;
+		});
+		const harness = createHarness();
+		harness.executor.observe(hostRequest({
+			inbox: {
+				sourceKind: 'zpet',
+				payloadSha256: 'a'.repeat(64),
+				payloadBytes: archive.byteLength,
+				operationId: 'op-test',
+			},
+		}));
+		await waitUntil(() => harness.resolved.length > 0);
+		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'payload-hash-mismatch' });
+		await waitUntil(() => harness.receipts.length > 0);
+		expect(harness.receipts[0]).toMatchObject({ requestId: 'req-test1', status: 'failed', errorCode: 'payload-hash-mismatch' });
+	});
+
+	it('previews with a bound fingerprint and installs through the journal after confirmation', async () => {
+		const archive = await serializePetSuitePackageArchive(createBundle());
+		const payloadSha256 = await sha256Hex(archive);
+		const commands: string[] = [];
+		invokeMock.mockImplementation(async (command: string) => {
+			commands.push(command);
+			if (command === 'read_suite_package_file') return archive;
+			return undefined;
+		});
+		const harness = createHarness();
+		const facts = {
+			sourceKind: 'zpet' as const,
+			payloadSha256,
+			payloadBytes: archive.byteLength,
+			operationId: 'op-install',
+			preferencesRevision: 7,
+		};
+		harness.executor.observe(hostRequest({ tool: 'suite.package.preview_install', inbox: facts }));
+		await waitUntil(() => harness.resolved.length > 0);
+		const preview = harness.resolved[0].result;
+		expect(preview).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', suiteName: 'Inbox Pet' });
+		expect(String(preview.previewFingerprint)).toMatch(/^[a-f0-9]{64}$/);
+		await waitUntil(() => harness.receipts.some((receipt) => receipt.status === 'previewed'));
+
+		// Install without a matching preview is rejected; the confirmed install
+		// goes through the imports journal with the bound operation id.
+		await harness.executor.runInstall(hostRequest({
+			id: 'host-install-1',
+			tool: 'suite.package.install',
+			kind: 'confirm',
+			previewFingerprint: 'b'.repeat(64),
+			inbox: facts,
+		}), { trustPersona: false, trustKnowledgeSkill: false });
+		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({ ok: false, code: 'preview-mismatch' });
+
+		await harness.executor.runInstall(hostRequest({
+			id: 'host-install-2',
+			tool: 'suite.package.install',
+			kind: 'confirm',
+			previewFingerprint: String(preview.previewFingerprint),
+			inbox: facts,
+		}), { trustPersona: false, trustKnowledgeSkill: false });
+		const installed = harness.resolved[harness.resolved.length - 1].result;
+		expect(installed).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', suiteName: 'Inbox Pet', assetCount: 1 });
+		expect(String(installed?.suiteId)).toMatch(/^(suite|imported)-/);
+		await waitUntil(() => harness.receipts.some((receipt) => receipt.status === 'installed'));
+		expect(commands).toContain('preferences_imports_begin');
+		expect(commands).toContain('preferences_imports_finish');
+		expect(harness.appendImportedSuite).toHaveBeenCalledTimes(1);
+		const [suite, options] = harness.appendImportedSuite.mock.calls[0] as [{ name?: string }, { operationId?: string }];
+		expect(suite.name).toBe('Inbox Pet');
+		expect(options).toEqual({ operationId: 'op-install' });
+	});
+
+	it('expires a preview when the preferences revision moved on', async () => {
+		const archive = await serializePetSuitePackageArchive(createBundle());
+		const payloadSha256 = await sha256Hex(archive);
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'read_suite_package_file') return archive;
+			return undefined;
+		});
+		const harness = createHarness();
+		const facts = {
+			sourceKind: 'zpet' as const,
+			payloadSha256,
+			payloadBytes: archive.byteLength,
+			operationId: 'op-expire',
+			preferencesRevision: 7,
+		};
+		harness.executor.observe(hostRequest({ tool: 'suite.package.preview_install', inbox: facts }));
+		await waitUntil(() => harness.resolved.length > 0);
+		const fingerprint = String(harness.resolved[0].result.previewFingerprint);
+		await harness.executor.runInstall(hostRequest({
+			id: 'host-expire-1',
+			tool: 'suite.package.install',
+			kind: 'confirm',
+			previewFingerprint: fingerprint,
+			inbox: { ...facts, preferencesRevision: 9 },
+		}), { trustPersona: false, trustKnowledgeSkill: false });
+		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({ ok: false, code: 'preview-expired' });
+	});
+
+	it('declines with user-declined and a rejected receipt', async () => {
+		const harness = createHarness();
+		await harness.executor.decline(hostRequest({ kind: 'confirm', tool: 'suite.package.install' }));
+		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'user-declined' });
+		await waitUntil(() => harness.receipts.length > 0);
+		expect(harness.receipts[0]).toMatchObject({ status: 'rejected' });
+	});
+
+	it('activates a suite after confirmation and reports the previous suite', async () => {
+		const harness = createHarness();
+		await harness.executor.runActivate(hostRequest({
+			tool: 'suite.activate',
+			kind: 'confirm',
+			suiteId: harness.snapshot.suiteLibrary.activeSuiteId,
+		}));
+		expect(harness.setActiveSuiteId).toHaveBeenCalledTimes(1);
+		expect(harness.resolved[harness.resolved.length - 1].result).toMatchObject({ ok: true, code: 'ok' });
+		expect(harness.resolved[harness.resolved.length - 1].result.previousSuiteId).toBe(harness.snapshot.suiteLibrary.activeSuiteId);
+	});
+
+	it('lists AI connections without exposing credential material', async () => {
+		const harness = createHarness({
+			aiSettingsStore: {
+				getConfigurations: () => [
+					// Minimal shape used by the projection.
+					{ id: 'conn-1', providerId: 'openai-compatible', modelId: 'kimi-k3', serviceName: 'OpenCode', credentialRef: { kind: 'ai-connection', connectionId: 'conn-1' } },
+					{ id: 'conn-2', providerId: 'openai-compatible', modelId: 'deepseek-flash', serviceName: 'Local' },
+				],
+			} as never,
+		});
+		harness.executor.observe(hostRequest({ tool: 'ai.connection.list' }));
+		await waitUntil(() => harness.resolved.length > 0);
+		const result = harness.resolved[0].result;
+		expect(result.ok).toBe(true);
+		const connections = result.connections as Array<Record<string, unknown>>;
+		expect(connections).toHaveLength(2);
+		expect(connections[0]).toMatchObject({ connectionId: 'conn-1', name: 'OpenCode', credentialPresent: true });
+		expect(connections[1]).toMatchObject({ connectionId: 'conn-2', credentialPresent: false });
+		expect(JSON.stringify(result)).not.toContain('ai-connection');
+	});
+});

@@ -71,6 +71,20 @@ pub(super) const FILE_TOOL_NAMES: &[&str] = &[
     "update_text_file",
 ];
 
+pub(super) const APP_TOOL_NAMES: &[&str] = &[
+    "app.list_capabilities",
+    "app.explain_workflow",
+    "suite.list",
+    "ai.connection.list",
+    "inbox.status",
+    "suite.package.select",
+    "suite.package.inspect",
+    "suite.package.preview_install",
+    "suite.package.install",
+    "suite.activate",
+];
+const MAX_APP_CALLS: usize = 16;
+
 fn unavailable() -> AiNativeChatError {
     AiNativeChatError::with_stage("provider-unavailable", "chat-request")
 }
@@ -82,6 +96,7 @@ fn request(
     tools: bool,
     file_tools: bool,
     pet_feedback: bool,
+    app_tools: bool,
     base: Option<&str>,
     assistant_context: &str,
 ) -> Result<Vec<u8>, AiNativeChatError> {
@@ -120,7 +135,7 @@ fn request(
         return Err(unavailable());
     };
     let bytes = serde_json::to_vec(&json!({
-        "version": 5, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback,
+        "version": 6, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools,
     })).map_err(|_| unavailable())?;
     if bytes.len() > MAX_REQUEST_BYTES {
         return Err(AiNativeChatError::with_stage(
@@ -176,6 +191,11 @@ pub(super) enum StreamItem {
         id: String,
         suggestion: Option<super::types::OpenAiPetActionSuggestion>,
     },
+    AppToolCall {
+        id: String,
+        name: String,
+        arguments: Value,
+    },
 }
 
 #[derive(Debug)]
@@ -183,6 +203,7 @@ enum PendingToolKind {
     Work,
     Search,
     PetAction,
+    App,
 }
 
 #[derive(Debug)]
@@ -284,6 +305,21 @@ fn valid_tool_result(kind: &PendingToolKind, value: &Value) -> bool {
                 && ((value["ok"] == true && value["code"] == "accepted")
                     || (value["ok"] == false && value["code"] == "rejected"))
         }
+        PendingToolKind::App => {
+            // Per-tool payload schemas are enforced at the host resolve boundary; the
+            // transport only proves the shared envelope before the frame reaches the worker.
+            value["ok"].is_boolean()
+                && value["code"]
+                    .as_str()
+                    .is_some_and(|code| !code.is_empty() && code.len() <= 64)
+                && (value["ok"] == true
+                    || (object
+                        .keys()
+                        .filter(|key| key.as_str() != "recordWarning")
+                        .count()
+                        == 2))
+                && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_TOOL_RESULT_BYTES)
+        }
     }
 }
 
@@ -294,10 +330,12 @@ pub(super) struct TextStream {
     stdin: Option<ChildStdin>,
     file_tools: bool,
     pet_feedback: bool,
+    app_tools: bool,
     tool_count: usize,
     file_tool_count: usize,
     pet_action_tool_count: usize,
     search_tool_count: usize,
+    app_tool_count: usize,
     pending_tool: Option<PendingTool>,
     has_text: bool,
     bytes: usize,
@@ -312,8 +350,9 @@ impl TextStream {
         request: &[u8],
         file_tools: bool,
         pet_feedback: bool,
+        app_tools: bool,
     ) -> Result<Self, AiNativeChatError> {
-        let mut stream = Self::launch(node, script, file_tools, pet_feedback).await?;
+        let mut stream = Self::launch(node, script, file_tools, pet_feedback, app_tools).await?;
         let stdin = stream.stdin.as_mut().ok_or_else(unavailable)?;
         stdin.write_all(request).await.map_err(|_| unavailable())?;
         stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
@@ -326,6 +365,7 @@ impl TextStream {
         script: &Path,
         file_tools: bool,
         pet_feedback: bool,
+        app_tools: bool,
     ) -> Result<Self, AiNativeChatError> {
         let mut command = super::pi_runtime::clean_command(node);
         command
@@ -364,10 +404,12 @@ impl TextStream {
             stdin: Some(stdin),
             file_tools,
             pet_feedback,
+            app_tools,
             tool_count: 0,
             file_tool_count: 0,
             pet_action_tool_count: 0,
             search_tool_count: 0,
+            app_tool_count: 0,
             pending_tool: None,
             has_text: false,
             bytes: 0,
@@ -429,7 +471,7 @@ impl TextStream {
                 "worker-protocol",
             ));
         }
-        if frame.version != 5 {
+        if frame.version != 6 {
             return Err(AiNativeChatError::with_stage(
                 "pi-protocol-version",
                 "worker-protocol",
@@ -520,6 +562,27 @@ impl TextStream {
                     suggestion: parse_pet_action_suggestion(arguments),
                 }))
             }
+            Event::ToolCall {
+                id,
+                name,
+                arguments,
+            } if id == format!("tool-{}", self.tool_count + 1)
+                && APP_TOOL_NAMES.contains(&name.as_str())
+                && self.app_tools
+                && self.app_tool_count < MAX_APP_CALLS =>
+            {
+                self.tool_count += 1;
+                self.app_tool_count += 1;
+                self.pending_tool = Some(PendingTool {
+                    id: id.clone(),
+                    kind: PendingToolKind::App,
+                });
+                Ok(Some(StreamItem::AppToolCall {
+                    id,
+                    name,
+                    arguments,
+                }))
+            }
             Event::Completed if self.has_text => {
                 self.stdin.take();
                 // Completion requires a clean process exit and no extra protocol output.
@@ -579,7 +642,7 @@ impl TextStream {
             return Err(unavailable());
         }
         let mut bytes =
-            serde_json::to_vec(&json!({"version":5,"type":"tool-result","id":id,"result":result}))
+            serde_json::to_vec(&json!({"version":6,"type":"tool-result","id":id,"result":result}))
                 .map_err(|_| unavailable())?;
         if bytes.len() > MAX_TOOL_RESULT_BYTES + 1024 {
             return Err(unavailable());
@@ -623,7 +686,7 @@ impl Drop for TextStream {
 pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
     tokio::time::timeout(Duration::from_secs(5), async {
         let (node, script) = super::pi_runtime::resolve().await?;
-        let mut stream = TextStream::launch(&node, &script, false, false).await?;
+        let mut stream = TextStream::launch(&node, &script, false, false, false).await?;
         stream.cancel().await;
         Ok(())
     })
@@ -638,7 +701,7 @@ pub(super) async fn start_text_stream(
     tools: bool,
     base: Option<&str>,
 ) -> Result<TextStream, AiNativeChatError> {
-    start_stream(model, key, messages, tools, false, false, base, "").await
+    start_stream(model, key, messages, tools, false, false, false, base, "").await
 }
 
 pub(super) async fn start_stream(
@@ -648,6 +711,7 @@ pub(super) async fn start_stream(
     tools: bool,
     file_tools: bool,
     pet_feedback: bool,
+    app_tools: bool,
     base: Option<&str>,
     assistant_context: &str,
 ) -> Result<TextStream, AiNativeChatError> {
@@ -658,11 +722,12 @@ pub(super) async fn start_stream(
         tools,
         file_tools,
         pet_feedback,
+        app_tools,
         base,
         assistant_context,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
-    TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback).await
+    TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
 }
 
 pub(super) async fn complete_text_chat(

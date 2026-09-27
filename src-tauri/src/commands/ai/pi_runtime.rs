@@ -269,7 +269,7 @@ fn read_manifest(directory: &Path) -> Result<Manifest, AiNativeChatError> {
         serde_json::from_slice(&std::fs::read(manifest_path).map_err(|_| invalid())?)
             .map_err(|_| invalid())?;
     if manifest.schema_version != 1
-        || manifest.protocol_version != 5
+        || manifest.protocol_version != 6
         || manifest.sdk_version != "0.85.1"
         || manifest.entrypoint != "worker.mjs"
     {
@@ -547,7 +547,7 @@ mod tests {
         std::fs::create_dir_all(&resources).unwrap();
         std::fs::create_dir_all(node.parent().unwrap()).unwrap();
         let manifest = serde_json::json!({
-            "schemaVersion": 1, "protocolVersion": 5, "sdkVersion": "0.85.1",
+            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": "0.85.1",
             "entrypoint": "worker.mjs", "files": {},
             "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": binary_name }
         });

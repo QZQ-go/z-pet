@@ -1,10 +1,13 @@
 //! Local assistant spaces, task-scoped approval and auditable text operations.
+mod app_tools;
 mod files;
+mod inbox;
 mod native;
 mod shell;
 #[cfg(test)]
 mod tests;
 pub(crate) mod web_search;
+use app_tools::{AppToolPlan, HostRequest, LocalContext, ParsedAppTool, PreparedAppOperation};
 use files::{Directory, Identity};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -85,6 +88,8 @@ pub(crate) struct Task {
     started_at: u64,
     finished_at: Option<u64>,
     approval: Option<Approval>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    host_request: Option<HostRequest>,
     operations: Vec<Operation>,
 }
 #[derive(Clone, Debug, Serialize)]
@@ -183,6 +188,7 @@ struct Active {
     grants: Vec<Scope>,
     denials: Vec<Scope>,
     pending: Option<(String, oneshot::Sender<bool>)>,
+    pending_host: Option<(String, oneshot::Sender<Value>)>,
     attempts: usize,
     read_only: bool,
     cancelled: bool,
@@ -193,6 +199,7 @@ struct Active {
     search_denied: bool,
     search_attempts: usize,
     search_permission_revision: u64,
+    app_tool_calls: usize,
 }
 struct Suite {
     id: String,
@@ -248,10 +255,14 @@ impl Suite {
     fn finish(&mut self, id: &str, outcome: &str) {
         self.active.remove(id);
         if let Ok(task) = self.task_mut(id) {
-            if matches!(task.status.as_str(), "running" | "waiting-approval") {
+            if matches!(
+                task.status.as_str(),
+                "running" | "waiting-approval" | "waiting-host"
+            ) {
                 task.status = outcome.into();
                 task.finished_at = Some(now());
                 task.approval = None;
+                task.host_request = None;
             }
         }
         let _ = self.persist();
@@ -338,10 +349,14 @@ fn suite(root: &Path, id: &str) -> Result<Shared, String> {
         return Err("state-invalid".into());
     }
     for task in &mut stored.tasks {
-        if matches!(task.status.as_str(), "running" | "waiting-approval") {
+        if matches!(
+            task.status.as_str(),
+            "running" | "waiting-approval" | "waiting-host"
+        ) {
             task.status = "interrupted".into();
             task.finished_at = Some(now());
             task.approval = None;
+            task.host_request = None;
         }
     }
     let state = Suite {
@@ -397,6 +412,7 @@ pub(crate) struct TaskGuard {
     state: Shared,
     id: String,
     workspace: PathBuf,
+    preferences_root: Option<PathBuf>,
     initial_permission: String,
     #[cfg(test)]
     search_endpoint: Option<String>,
@@ -419,6 +435,7 @@ pub(crate) fn begin_task(
         user_request,
         conversation_id,
         message_id,
+        app.path().app_local_data_dir().ok(),
     )
 }
 #[cfg(test)]
@@ -429,7 +446,9 @@ pub(crate) fn begin_task_at(
     owner: &str,
     request: &str,
 ) -> Result<TaskGuard, String> {
-    begin_task_at_with_chat_origin(root, suite_id, id, owner, request, None, None)
+    begin_task_at_with_chat_origin(
+        root, suite_id, id, owner, request, None, None, None,
+    )
 }
 fn begin_task_at_with_chat_origin(
     root: &Path,
@@ -439,6 +458,7 @@ fn begin_task_at_with_chat_origin(
     request: &str,
     conversation_id: Option<&str>,
     message_id: Option<&str>,
+    preferences_root: Option<PathBuf>,
 ) -> Result<TaskGuard, String> {
     if !matches!(owner, "pet-chat" | "pet-quick-input") || !valid_id(id) {
         return Err("invalid-task-owner".into());
@@ -472,6 +492,7 @@ fn begin_task_at_with_chat_origin(
             grants: Vec::new(),
             denials: Vec::new(),
             pending: None,
+            pending_host: None,
             attempts: 0,
             read_only,
             cancelled: false,
@@ -482,6 +503,7 @@ fn begin_task_at_with_chat_origin(
             search_denied: false,
             search_attempts: 0,
             search_permission_revision: 0,
+            app_tool_calls: 0,
         },
     );
     locked.tasks.push(Task {
@@ -494,6 +516,7 @@ fn begin_task_at_with_chat_origin(
         started_at: now(),
         finished_at: None,
         approval: None,
+        host_request: None,
         operations: Vec::new(),
     });
     if let Err(error) = locked.persist() {
@@ -512,6 +535,7 @@ fn begin_task_at_with_chat_origin(
         state,
         id: id.into(),
         workspace,
+        preferences_root,
         initial_permission,
         #[cfg(test)]
         search_endpoint: None,
@@ -735,6 +759,108 @@ impl TaskGuard {
             parsed,
             scope_identity: identity,
             target_identity,
+        })
+    }
+
+    /// Validates and plans a host-owned application tool call. Local read-only
+    /// tools execute natively; host tools park the task in `waiting-host` until
+    /// the chat window resolves the request (ZP-2026-0073).
+    pub(crate) async fn authorize_app_tool(
+        &mut self,
+        name: &str,
+        args: &Value,
+        cancel: &mut watch::Receiver<bool>,
+    ) -> Result<PreparedAppOperation, Value> {
+        let result = self.authorize_app_tool_inner(name, args, cancel).await;
+        if let Err(error) = &result {
+            if let Ok(mut state) = self.state.lock() {
+                let attempt = state.active.get(&self.id).map_or(0, |a| a.attempts);
+                if let Ok(task) = state.task_mut(&self.id) {
+                    if task.operations.len() < MAX_OPERATIONS {
+                        task.operations.push(Operation {
+                            id: format!("rejected-{}-{}", self.id, attempt),
+                            tool: name.chars().take(80).collect(),
+                            path: args["requestId"]
+                                .as_str()
+                                .or_else(|| args["suiteId"].as_str())
+                                .unwrap_or_default()
+                                .to_owned(),
+                            code: error["code"].as_str().unwrap_or("invalid-arguments").into(),
+                            ok: false,
+                            at: now(),
+                            bytes: None,
+                            backup_path: None,
+                            command: None,
+                            query: None,
+                            exit_code: None,
+                            output_path: None,
+                        });
+                    }
+                }
+                let _ = state.persist();
+            }
+        }
+        result
+    }
+
+    async fn authorize_app_tool_inner(
+        &mut self,
+        name: &str,
+        args: &Value,
+        cancel: &mut watch::Receiver<bool>,
+    ) -> Result<PreparedAppOperation, Value> {
+        if *cancel.borrow() {
+            self.finish("cancelled");
+            return Err(fail("cancelled"));
+        }
+        let (plan, attempt) = {
+            let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
+            let active = state
+                .active
+                .get_mut(&self.id)
+                .filter(|a| !a.cancelled)
+                .ok_or_else(|| fail("cancelled"))?;
+            if !matches!(active.owner.as_str(), "pet-chat") {
+                return Err(fail("unsupported-capability"));
+            }
+            active.attempts += 1;
+            if active.attempts > MAX_OPERATIONS {
+                return Err(fail("tool-budget-exceeded"));
+            }
+            active.app_tool_calls += 1;
+            if active.app_tool_calls > app_tools::max_app_tool_calls() {
+                return Err(fail("app-tool-budget-exceeded"));
+            }
+            if active.read_only && app_tools::is_semantic_side_effect(name) {
+                return Err(fail("user-read-only"));
+            }
+            let parsed = ParsedAppTool::new(name, args).map_err(fail)?;
+            let attempt = active.attempts;
+            let plan = app_tools::plan(&mut state, &self.id, attempt, &parsed, self.preferences_root.as_deref())?;
+            if let AppToolPlan::Host { request, .. } = &plan {
+                let task = state.task_mut(&self.id).map_err(fail)?;
+                task.status = "waiting-host".into();
+                task.host_request = Some(request.clone());
+                state.persist().map_err(|_| fail("state-write-failed"))?;
+            }
+            (plan, attempt)
+        };
+        if *cancel.borrow() {
+            self.finish("cancelled");
+            return Err(fail("cancelled"));
+        }
+        Ok(PreparedAppOperation {
+            state: self.state.clone(),
+            task_id: self.id.clone(),
+            tool: name.to_owned(),
+            operation_id: format!("operation-{}-{}", self.id, attempt),
+            plan,
+            local: Some(LocalContext {
+                workspace: self.workspace.clone(),
+                preferences_root: self.preferences_root.clone(),
+                platform: if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" },
+                app_version: env!("CARGO_PKG_VERSION"),
+            }),
         })
     }
 }
@@ -1337,6 +1463,130 @@ pub(crate) async fn assistant_choose_resource(
             .map_err(str::to_owned)
     })
     .transpose()
+}
+
+/// Returns the pending host request result from the chat window. The result
+/// must satisfy the strict per-tool schema before it reaches the model.
+#[tauri::command]
+pub(crate) fn assistant_resolve_app_tool(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    task_id: String,
+    request_id: String,
+    result: Value,
+) -> Result<(), String> {
+    owner(&window)?;
+    resolve_app_tool(
+        &suite(&app_root(&app)?, &suite_id)?,
+        &task_id,
+        &request_id,
+        result,
+        window.label(),
+    )
+}
+
+fn resolve_app_tool(
+    state: &Shared,
+    task_id: &str,
+    request_id: &str,
+    result: Value,
+    owner: &str,
+) -> Result<(), String> {
+    let mut state = state.lock().map_err(|_| "state-unavailable".to_owned())?;
+    let tool = state
+        .tasks
+        .iter()
+        .find(|task| task.id == task_id)
+        .and_then(|task| task.host_request.as_ref())
+        .map(|request| request.tool.clone())
+        .ok_or("host-request-not-pending".to_owned())?;
+    let active = state
+        .active
+        .get_mut(task_id)
+        .filter(|a| !a.cancelled && a.owner == owner)
+        .ok_or("task-not-active".to_owned())?;
+    if active
+        .pending_host
+        .as_ref()
+        .map(|pending| pending.0.as_str())
+        != Some(request_id)
+    {
+        return Err("host-request-not-pending".to_owned());
+    }
+    if !app_tools::valid_result(&tool, &result) {
+        return Err("invalid-result".to_owned());
+    }
+    let (_, sender) = active
+        .pending_host
+        .take()
+        .ok_or("host-request-not-pending".to_owned())?;
+    sender
+        .send(result)
+        .map_err(|_| "host-request-expired".to_owned())
+}
+
+#[cfg(test)]
+pub(crate) fn resolve_app_tool_for_test(
+    state: &Shared,
+    task_id: &str,
+    request_id: &str,
+    result: Value,
+    owner: &str,
+) -> Result<(), String> {
+    resolve_app_tool(state, task_id, request_id, result, owner)
+}
+
+/// Copies a user-approved package file or directory into the pet inbox and
+/// writes the ready request marker. Called by the chat window's select card.
+#[tauri::command]
+pub(crate) fn assistant_deliver_inbox_payload(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    path: String,
+) -> Result<inbox::InboxRequest, String> {
+    owner(&window)?;
+    let state = suite(&app_root(&app)?, &suite_id)?;
+    let locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
+    locked.validate_workspace().map_err(str::to_owned)?;
+    let source = files::absolute(&path, &locked.workspace).map_err(str::to_owned)?;
+    inbox::deliver(&locked.workspace, &source)
+}
+
+/// Persists a low-sensitive inbox receipt after a host-executed install,
+/// rejection or failure. Receipts never carry package contents or secrets.
+#[tauri::command]
+pub(crate) fn assistant_write_inbox_status(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    request_id: String,
+    status: String,
+    summary: String,
+    error_code: Option<String>,
+    preview_fingerprint: Option<String>,
+    recovery: Option<String>,
+) -> Result<(), String> {
+    owner(&window)?;
+    if !matches!(
+        status.as_str(),
+        "delivered" | "previewed" | "installed" | "failed" | "rejected"
+    ) {
+        return Err("invalid-status".to_owned());
+    }
+    let state = suite(&app_root(&app)?, &suite_id)?;
+    let locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
+    inbox::write_receipt(
+        &locked.workspace,
+        &request_id,
+        &status,
+        &summary,
+        error_code,
+        preview_fingerprint,
+        recovery,
+    )
+    .map(|_| ())
 }
 
 #[cfg(test)]

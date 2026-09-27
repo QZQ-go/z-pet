@@ -1,0 +1,656 @@
+//! Host-owned application tools: versioned capability manifest, local
+//! read-only execution and host-forwarded app operations (ZP-2026-0073).
+//!
+//! The native broker owns validation, budgets, audit records and the waiting
+//! state; the pet chat window executes the app-facing half through the resolve
+//! command after its own checks and any required user confirmation.
+use super::inbox;
+use super::{fail, valid_id, Suite};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use tokio::sync::oneshot;
+
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 1;
+const MAX_RESULT_BYTES: usize = 64 * 1024;
+const MAX_ARRAY_ITEMS: usize = 128;
+const MAX_INBOX_TOOL_CALLS: usize = 16;
+
+pub(crate) const APP_TOOL_NAMES: &[&str] = &[
+    "app.list_capabilities",
+    "app.explain_workflow",
+    "suite.list",
+    "ai.connection.list",
+    "inbox.status",
+    "suite.package.select",
+    "suite.package.inspect",
+    "suite.package.preview_install",
+    "suite.package.install",
+    "suite.activate",
+];
+
+/// Low-sensitive projection of one pending host-executed app tool call.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HostRequest {
+    pub id: String,
+    pub task_id: String,
+    pub tool: String,
+    /// `auto` executes without user interaction; `confirm` renders a host card.
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suite_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox: Option<InboxFacts>,
+    pub created_at: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InboxFacts {
+    pub source_kind: String,
+    pub payload_sha256: String,
+    pub payload_bytes: u64,
+    pub operation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferences_revision: Option<u64>,
+}
+
+pub(crate) enum AppToolPlan {
+    Local(LocalExecution),
+    Host {
+        request: HostRequest,
+        receiver: oneshot::Receiver<Value>,
+    },
+}
+
+pub(crate) enum LocalExecution {
+    Capabilities,
+    Workflow(&'static str),
+    SuiteList,
+    InboxStatus,
+}
+
+pub(crate) struct ParsedAppTool {
+    pub name: String,
+    pub request_id: Option<String>,
+    pub suite_id: Option<String>,
+    pub payload_path: Option<String>,
+    pub preview_fingerprint: Option<String>,
+    pub workflow: Option<&'static str>,
+}
+
+impl ParsedAppTool {
+    pub(crate) fn new(name: &str, args: &Value) -> Result<Self, &'static str> {
+        let object = args.as_object().ok_or("invalid-arguments")?;
+        if !APP_TOOL_NAMES.contains(&name) {
+            return Err("unsupported-tool");
+        }
+        let fields: &[&str] = match name {
+            "app.list_capabilities" | "suite.list" | "ai.connection.list" | "inbox.status" => &[],
+            "app.explain_workflow" => &["workflow"],
+            "suite.package.select" => &["path"],
+            "suite.package.inspect" | "suite.package.preview_install" => &["requestId"],
+            "suite.package.install" => &["requestId", "previewFingerprint"],
+            "suite.activate" => &["suiteId"],
+            _ => return Err("unsupported-tool"),
+        };
+        if object.keys().any(|key| !fields.contains(&key.as_str())) {
+            return Err("invalid-arguments");
+        }
+        let valid_id_arg = |value: Option<&Value>| -> Result<Option<String>, &'static str> {
+            match value {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::String(value)) if valid_id(value) => Ok(Some(value.clone())),
+                _ => Err("invalid-arguments"),
+            }
+        };
+        let request_id = valid_id_arg(args.get("requestId"))?;
+        let suite_id = valid_id_arg(args.get("suiteId"))?;
+        let payload_path = match args.get("path") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if !value.trim().is_empty()
+                    && !value.contains('\0')
+                    && value.len() <= 4096 =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let preview_fingerprint = match args.get("previewFingerprint") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()) =>
+            {
+                Some(value.to_ascii_lowercase())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let workflow = match name {
+            "app.explain_workflow" => match args.get("workflow").and_then(Value::as_str) {
+                Some("import-pet-package") => Some("import-pet-package"),
+                Some("activate-suite") => Some("activate-suite"),
+                _ => return Err("invalid-arguments"),
+            },
+            _ => None,
+        };
+        // Required arguments are enforced here so the plan stage only sees
+        // structurally complete calls, mirroring the worker contract.
+        match name {
+            "suite.package.inspect" | "suite.package.preview_install" => {
+                if request_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "suite.package.install" => {
+                if request_id.is_none() || preview_fingerprint.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "suite.activate" => {
+                if suite_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            _ => {}
+        }
+        Ok(Self {
+            name: name.to_owned(),
+            request_id,
+            suite_id,
+            payload_path,
+            preview_fingerprint,
+            workflow,
+        })
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+/// Which tools are read-only versus semantic side effects inside a task.
+pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
+    matches!(
+        name,
+        "suite.package.install" | "suite.activate"
+    )
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn is_host_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "ai.connection.list"
+            | "suite.package.select"
+            | "suite.package.inspect"
+            | "suite.package.preview_install"
+            | "suite.package.install"
+            | "suite.activate"
+    )
+}
+
+pub(crate) fn host_kind(name: &str) -> &'static str {
+    match name {
+        "suite.package.select" | "suite.package.install" | "suite.activate" => "confirm",
+        _ => "auto",
+    }
+}
+
+/// Facts the host needs to execute an inbox-backed tool. Verifies the request
+/// exists; `verify` additionally re-hashes the payload against request.json.
+fn inbox_facts(
+    state: &Suite,
+    request_id: &str,
+    verify: bool,
+    preferences_root: Option<&std::path::Path>,
+) -> Result<InboxFacts, Value> {
+    let request = inbox::read_request(&state.workspace, request_id)
+        .map_err(|code| fail(&code))?;
+    if verify {
+        inbox::verify_payload(&state.workspace, &request).map_err(|code| fail(&code))?;
+    }
+    let preferences_revision = preferences_root
+        .and_then(|root| crate::commands::preferences::store_revision(root))
+        .or(Some(0));
+    Ok(InboxFacts {
+        source_kind: request.source_kind,
+        payload_sha256: request.payload_sha256,
+        payload_bytes: request.payload_bytes,
+        operation_id: request.operation_id,
+        preferences_revision,
+    })
+}
+
+fn host_request(
+    state: &mut Suite,
+    task_id: &str,
+    attempt: usize,
+    parsed: &ParsedAppTool,
+    inbox: Option<InboxFacts>,
+) -> (HostRequest, oneshot::Receiver<Value>) {
+    let id = format!("host-{}-{}", task_id, attempt);
+    let (sender, receiver) = oneshot::channel();
+    let request = HostRequest {
+        id: id.clone(),
+        task_id: task_id.to_owned(),
+        tool: parsed.name.clone(),
+        kind: host_kind(&parsed.name).to_owned(),
+        request_id: parsed.request_id.clone(),
+        suite_id: parsed.suite_id.clone(),
+        payload_path: parsed.payload_path.clone(),
+        preview_fingerprint: parsed.preview_fingerprint.clone(),
+        inbox,
+        created_at: now_ms(),
+    };
+    if let Some(active) = state.active.get_mut(task_id) {
+        active.pending_host = Some((id, sender));
+    }
+    (request, receiver)
+}
+
+/// Builds the execution plan after argument validation. Host tools leave the
+/// task in `waiting-host` until the chat window resolves the request.
+pub(crate) fn plan(
+    state: &mut Suite,
+    task_id: &str,
+    attempt: usize,
+    parsed: &ParsedAppTool,
+    preferences_root: Option<&std::path::Path>,
+) -> Result<AppToolPlan, Value> {
+    match parsed.name.as_str() {
+        "app.list_capabilities" => Ok(AppToolPlan::Local(LocalExecution::Capabilities)),
+        "app.explain_workflow" => Ok(AppToolPlan::Local(LocalExecution::Workflow(
+            parsed.workflow.unwrap_or("import-pet-package"),
+        ))),
+        "suite.list" => Ok(AppToolPlan::Local(LocalExecution::SuiteList)),
+        "inbox.status" => Ok(AppToolPlan::Local(LocalExecution::InboxStatus)),
+        "ai.connection.list" | "suite.package.select" => {
+            if parsed.name == "suite.package.select" && parsed.payload_path.is_none() {
+                // A picker-based select still needs the confirm card (the user
+                // picks the file); path-based delivery shows the path to approve.
+            }
+            let inbox = None;
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, inbox);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "suite.package.inspect" | "suite.package.preview_install" => {
+            let request_id = parsed.request_id.clone().ok_or_else(|| fail("invalid-arguments"))?;
+            // Previews bind the preferences revision so an install can detect
+            // that the library changed between preview and confirmation.
+            let revision_root = if parsed.name == "suite.package.preview_install" {
+                preferences_root
+            } else {
+                None
+            };
+            let facts = inbox_facts(state, &request_id, false, revision_root)?;
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "suite.package.install" => {
+            let request_id = parsed.request_id.clone().ok_or_else(|| fail("invalid-arguments"))?;
+            if parsed.preview_fingerprint.is_none() {
+                return Err(fail("invalid-arguments"));
+            }
+            let facts = inbox_facts(state, &request_id, true, preferences_root)?;
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "suite.activate" => {
+            let suite_id = parsed.suite_id.clone().ok_or_else(|| fail("invalid-arguments"))?;
+            if let Some(root) = preferences_root {
+                if !crate::commands::preferences::suite_exists(root, &suite_id) {
+                    return Err(fail("suite-not-found"));
+                }
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        _ => Err(fail("unsupported-tool")),
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct LocalContext {
+    pub workspace: std::path::PathBuf,
+    pub preferences_root: Option<PathBuf>,
+    pub platform: &'static str,
+    pub app_version: &'static str,
+}
+
+pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) -> Value {
+    match execution {
+        LocalExecution::Capabilities => json!({
+            "ok": true, "code": "ok",
+            "toolVersion": APP_TOOL_CONTRACT_VERSION,
+            "appVersion": context.app_version,
+            "platform": context.platform,
+            "capabilities": capability_manifest(),
+        }),
+        LocalExecution::Workflow(workflow) => json!({
+            "ok": true, "code": "ok",
+            "workflow": workflow,
+            "steps": workflow_steps(workflow),
+        }),
+        LocalExecution::SuiteList => match context
+            .preferences_root
+            .as_deref()
+            .and_then(crate::commands::preferences::suite_library)
+        {
+            Some(library) => json!({"ok": true, "code": "ok", "suites": library}),
+            None => fail("preferences-unavailable"),
+        },
+        LocalExecution::InboxStatus => json!({
+            "ok": true, "code": "ok",
+            "requests": inbox::status(&context.workspace),
+        }),
+    }
+}
+
+fn capability_entry(
+    name: &str,
+    permissions: &str,
+    side_effects: &str,
+    user_choice: bool,
+    reversible: bool,
+) -> Value {
+    json!({
+        "name": name, "available": true, "reason": null,
+        "permissions": permissions, "sideEffects": side_effects,
+        "userChoice": user_choice, "reversible": reversible,
+    })
+}
+
+fn capability_manifest() -> Vec<Value> {
+    vec![
+        capability_entry("file-tools", "approval", "workspace-write", true, true),
+        capability_entry("web_search", "approval", "none", true, true),
+        capability_entry("app.list_capabilities", "none", "none", false, true),
+        capability_entry("app.explain_workflow", "none", "none", false, true),
+        capability_entry("suite.list", "none", "none", false, true),
+        capability_entry("ai.connection.list", "none", "none", false, true),
+        capability_entry("inbox.status", "none", "none", false, true),
+        capability_entry("suite.package.select", "approval", "inbox-write", true, true),
+        capability_entry("suite.package.inspect", "none", "none", false, true),
+        capability_entry("suite.package.preview_install", "none", "none", false, true),
+        capability_entry("suite.package.install", "approval", "install-new-suite", true, true),
+        capability_entry("suite.activate", "approval", "switch-active-suite", true, true),
+    ]
+}
+
+fn workflow_steps(workflow: &str) -> Vec<Value> {
+    match workflow {
+        "activate-suite" => vec![
+            json!({"name": "list", "description": "Call suite.list to show installed suites and identify the target suiteId.", "userAction": null}),
+            json!({"name": "confirm", "description": "Call suite.activate with that suiteId; the host shows a switch confirmation card.", "userAction": "Confirm the active pet switch in the chat card."}),
+            json!({"name": "report", "description": "Report the new active suite from the tool result; a declined confirmation is user-declined.", "userAction": null}),
+        ],
+        _ => vec![
+            json!({"name": "select", "description": "Call suite.package.select; the user picks a .zpet/.zip file or package directory in a host dialog, or approves a supplied path.", "userAction": "Pick or approve the package file."}),
+            json!({"name": "inspect", "description": "Call suite.package.inspect with the returned requestId for a low-sensitive package summary.", "userAction": null}),
+            json!({"name": "preview", "description": "Call suite.package.preview_install to get the install plan, risks and previewFingerprint.", "userAction": null}),
+            json!({"name": "install", "description": "Call suite.package.install with the requestId and previewFingerprint; the host shows an install confirmation card.", "userAction": "Confirm the install in the chat card."}),
+            json!({"name": "activate", "description": "Optionally call suite.activate separately; installing never switches the active pet by itself.", "userAction": "Confirm the switch in another chat card."}),
+        ],
+    }
+}
+
+/// Strict result validation mirrored from the worker contract. The resolve
+/// boundary rejects anything the model must not read back.
+pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    let ok = value["ok"].as_bool();
+    let code = value["code"].as_str().unwrap_or_default();
+    let valid_code = !code.is_empty()
+        && code.len() <= 64
+        && code.chars().enumerate().all(|(index, c)| {
+            c.is_ascii_lowercase()
+                || c.is_ascii_digit()
+                || (index > 0 && c == '-')
+        })
+        && code.starts_with(|c: char| c.is_ascii_lowercase());
+    if !valid_code || ok.is_none() {
+        return false;
+    }
+    if serde_json::to_vec(value).map_or(true, |bytes| bytes.len() > MAX_RESULT_BYTES) {
+        return false;
+    }
+    let keys: Vec<&str> = object
+        .keys()
+        .map(|key| key.as_str())
+        .filter(|key| *key != "recordWarning")
+        .collect();
+    if object
+        .get("recordWarning")
+        .is_some_and(|warning| warning != &json!("state-write-failed"))
+    {
+        return false;
+    }
+    if ok == Some(false) {
+        return keys.len() == 2;
+    }
+    let allowed: &[&str] = match name {
+        "app.list_capabilities" => &[
+            "ok", "code", "toolVersion", "appVersion", "platform", "capabilities",
+        ],
+        "app.explain_workflow" => &["ok", "code", "workflow", "steps"],
+        "suite.list" => &["ok", "code", "suites"],
+        "ai.connection.list" => &["ok", "code", "connections"],
+        "inbox.status" => &["ok", "code", "requests"],
+        "suite.package.select" => &[
+            "ok", "code", "requestId", "sourceKind", "payloadBytes", "payloadSha256",
+        ],
+        "suite.package.inspect" => &[
+            "ok", "code", "requestId", "packageName", "packageId", "author", "version",
+            "assetCount", "routeCount", "personaSummary", "warnings",
+        ],
+        "suite.package.preview_install" => &[
+            "ok", "code", "requestId", "suiteId", "suiteName", "assetCount", "routeCount",
+            "personaImported", "knowledgeSkillImported", "risks", "previewFingerprint",
+        ],
+        "suite.package.install" => &["ok", "code", "requestId", "suiteId", "suiteName", "assetCount"],
+        "suite.activate" => &["ok", "code", "suiteId", "previousSuiteId"],
+        _ => return false,
+    };
+    if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
+        return false;
+    }
+    // Success payloads always use the shared ok code and bounded scalars.
+    if value["code"] != "ok" {
+        return false;
+    }
+    let bounded = |field: &str, max: usize| -> bool {
+        value[field].is_null()
+            || value[field]
+                .as_str()
+                .is_some_and(|text| !text.is_empty() && text.len() <= max)
+    };
+    let count = |field: &str| -> bool {
+        value[field].as_u64().is_some_and(|count| count <= 100_000)
+    };
+    let array = |field: &str, max: usize| -> bool {
+        value[field]
+            .as_array()
+            .is_some_and(|items| items.len() <= max)
+    };
+    match name {
+        "app.list_capabilities" => {
+            value["toolVersion"].as_u64().is_some_and(|v| v > 0)
+                && value["capabilities"].as_array().is_some_and(|items| {
+                    items.len() <= 32
+                        && items.iter().all(|entry| {
+                            entry["name"].is_string()
+                                && entry["available"].is_boolean()
+                                && entry["permissions"].is_string()
+                                && entry["sideEffects"].is_string()
+                                && entry["userChoice"].is_boolean()
+                                && entry["reversible"].is_boolean()
+                                && (entry["reason"].is_null() || entry["reason"].is_string())
+                        })
+                })
+        }
+        "app.explain_workflow" => {
+            value["workflow"].is_string() && array("steps", 16)
+        }
+        "suite.list" => array("suites", MAX_ARRAY_ITEMS),
+        "ai.connection.list" => array("connections", 32),
+        "inbox.status" => array("requests", 16),
+        "suite.package.select" => {
+            value["requestId"].is_string()
+                && value["sourceKind"]
+                    .as_str()
+                    .is_some_and(|kind| matches!(kind, "zpet" | "zip" | "directory"))
+                && value["payloadBytes"].as_u64().is_some_and(|v| v > 0)
+                && value["payloadSha256"].as_str().is_some_and(|hash| {
+                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
+                })
+        }
+        "suite.package.inspect" => {
+            value["requestId"].is_string()
+                && value["packageId"].is_string()
+                && bounded("packageName", 200)
+                && bounded("author", 200)
+                && bounded("version", 64)
+                && bounded("personaSummary", 1000)
+                && count("assetCount")
+                && count("routeCount")
+                && array("warnings", 16)
+        }
+        "suite.package.preview_install" => {
+            value["requestId"].is_string()
+                && value["suiteId"].is_string()
+                && value["suiteName"].is_string()
+                && value["personaImported"].is_boolean()
+                && value["knowledgeSkillImported"].is_boolean()
+                && count("assetCount")
+                && count("routeCount")
+                && array("risks", 16)
+                && value["previewFingerprint"].as_str().is_some_and(|hash| {
+                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
+                })
+        }
+        "suite.package.install" => {
+            value["requestId"].is_string()
+                && value["suiteId"].is_string()
+                && value["suiteName"].is_string()
+                && count("assetCount")
+        }
+        "suite.activate" => value["suiteId"].is_string() && value["previousSuiteId"].is_string(),
+        _ => false,
+    }
+}
+
+pub(crate) fn max_app_tool_calls() -> usize {
+    MAX_INBOX_TOOL_CALLS
+}
+
+/// One authorized application tool execution. Local tools run inline; host
+/// tools await the chat window's resolve result while the task shows
+/// `waiting-host`.
+pub(crate) struct PreparedAppOperation {
+    pub(super) state: super::Shared,
+    pub(super) task_id: String,
+    pub(super) tool: String,
+    pub(super) operation_id: String,
+    pub(super) plan: AppToolPlan,
+    pub(super) local: Option<LocalContext>,
+}
+
+impl PreparedAppOperation {
+    pub(crate) async fn execute_async(self, cancel: &mut tokio::sync::watch::Receiver<bool>) -> Value {
+        let Self {
+            state,
+            task_id,
+            tool,
+            operation_id,
+            plan,
+            local,
+        } = self;
+        let result = match plan {
+            AppToolPlan::Local(execution) => {
+                let context = local.unwrap_or(LocalContext {
+                    workspace: std::path::PathBuf::new(),
+                    preferences_root: None,
+                    platform: "unknown",
+                    app_version: env!("CARGO_PKG_VERSION"),
+                });
+                execute_local(&execution, &context)
+            }
+            AppToolPlan::Host { receiver, .. } => {
+                let result = tokio::select! {
+                    biased;
+                    _ = cancel.changed() => fail("cancelled"),
+                    value = receiver => value.unwrap_or_else(|_| fail("host-unavailable")),
+                };
+                // Whatever the outcome, the task no longer waits on the host.
+                if let Ok(mut locked) = state.lock() {
+                    if let Some(active) = locked.active.get_mut(&task_id) {
+                        active.pending_host = None;
+                    }
+                    if let Ok(task) = locked.task_mut(&task_id) {
+                        if task.status == "waiting-host" {
+                            task.status = "running".into();
+                            task.host_request = None;
+                        }
+                    }
+                    let _ = locked.persist();
+                }
+                result
+            }
+        };
+        record_app_result(&state, &task_id, &tool, &operation_id, result)
+    }
+}
+
+fn record_app_result(
+    state: &super::Shared,
+    task_id: &str,
+    tool: &str,
+    operation_id: &str,
+    mut result: Value,
+) -> Value {
+    if serde_json::to_vec(&result).map_or(true, |bytes| bytes.len() > MAX_RESULT_BYTES) {
+        result = fail("result-too-large");
+    }
+    let Ok(mut locked) = state.lock() else {
+        return fail("state-unavailable");
+    };
+    let operation = super::Operation {
+        id: operation_id.to_owned(),
+        tool: tool.to_owned(),
+        path: String::new(),
+        code: result["code"].as_str().unwrap_or("io-error").into(),
+        ok: result["ok"] == true,
+        at: now_ms(),
+        bytes: result["payloadBytes"].as_u64(),
+        backup_path: None,
+        command: None,
+        query: None,
+        exit_code: None,
+        output_path: None,
+    };
+    if let Ok(task) = locked.task_mut(task_id) {
+        if task.operations.len() < super::MAX_OPERATIONS {
+            task.operations.push(operation);
+        }
+    }
+    if locked.persist().is_err() {
+        result["recordWarning"] = json!("state-write-failed");
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests;

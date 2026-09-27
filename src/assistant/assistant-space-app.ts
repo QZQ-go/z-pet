@@ -3,7 +3,7 @@ import { escapeHtml } from '../chat/chat-html';
 import type { PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 
 const FILE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 2.5h6l4 4v11H5Zm6 0v4h4M7.5 10h5m-5 3h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-const TASK_LABELS: Record<AssistantTask['status'], string> = { running: '正在处理', 'waiting-approval': '等待授权', completed: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' };
+const TASK_LABELS: Record<AssistantTask['status'], string> = { running: '正在处理', 'waiting-approval': '等待授权', 'waiting-host': '等待应用操作', completed: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' };
 const TOOL_LABELS = ASSISTANT_TOOL_LABELS;
 
 export interface AssistantSpaceAppOptions {

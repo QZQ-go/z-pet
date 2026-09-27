@@ -1,0 +1,204 @@
+// Application tools expose host-owned app operations. The native broker validates,
+// authorizes and executes them; the worker only declares the contract.
+export const APP_TOOL_NAMES = [
+  "app.list_capabilities",
+  "app.explain_workflow",
+  "suite.list",
+  "ai.connection.list",
+  "inbox.status",
+  "suite.package.select",
+  "suite.package.inspect",
+  "suite.package.preview_install",
+  "suite.package.install",
+  "suite.activate",
+];
+export const MAX_APP_TOOL_CALLS = 16;
+export const APP_TOOL_CONTRACT_VERSION = 1;
+export const MAX_APP_TOOL_RESULT_BYTES = 64 * 1024;
+
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/;
+const HEX64_PATTERN = /^[a-f0-9]{64}$/;
+const WORKFLOWS = new Set(["import-pet-package", "activate-suite"]);
+
+const argumentFields = {
+  "app.list_capabilities": new Set(),
+  "app.explain_workflow": new Set(["workflow"]),
+  "suite.list": new Set(),
+  "ai.connection.list": new Set(),
+  "inbox.status": new Set(),
+  "suite.package.select": new Set(["path"]),
+  "suite.package.inspect": new Set(["requestId"]),
+  "suite.package.preview_install": new Set(["requestId"]),
+  "suite.package.install": new Set(["requestId", "previewFingerprint"]),
+  "suite.activate": new Set(["suiteId"]),
+};
+
+export function validateAppToolArguments(name, value) {
+  if (!APP_TOOL_NAMES.includes(name) || !value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid-arguments");
+  const keys = Object.keys(value);
+  if (keys.some((key) => !argumentFields[name].has(key))) throw new Error("invalid-arguments");
+  if (name === "app.explain_workflow" && (!WORKFLOWS.has(value.workflow))) throw new Error("invalid-arguments");
+  if (name === "suite.package.select" && value.path !== undefined
+    && (typeof value.path !== "string" || !value.path.trim() || value.path.includes("\0") || Buffer.byteLength(value.path) > 4096)) throw new Error("invalid-arguments");
+  if (["suite.package.inspect", "suite.package.preview_install", "suite.package.install"].includes(name)
+    && (typeof value.requestId !== "string" || !ID_PATTERN.test(value.requestId))) throw new Error("invalid-arguments");
+  if (name === "suite.package.install" && (typeof value.previewFingerprint !== "string" || !HEX64_PATTERN.test(value.previewFingerprint))) throw new Error("invalid-arguments");
+  if (name === "suite.activate" && (typeof value.suiteId !== "string" || !ID_PATTERN.test(value.suiteId))) throw new Error("invalid-arguments");
+  return value;
+}
+
+function boundedString(value, maxBytes) {
+  return typeof value === "string" && value.length > 0 && Buffer.byteLength(value) <= maxBytes && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value);
+}
+
+function boundedArray(value, maxItems) {
+  return Array.isArray(value) && value.length <= maxItems;
+}
+
+function objectWithFields(value, allowed) {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    && Object.keys(value).length === allowed.size
+    && Object.keys(value).every((key) => allowed.has(key));
+}
+
+const CAPABILITY_ENTRY = new Set(["name", "available", "reason", "permissions", "sideEffects", "userChoice", "reversible"]);
+const WORKFLOW_STEP = new Set(["name", "description", "userAction"]);
+const SUITE_ENTRY = new Set(["suiteId", "name", "active", "source", "assetCount"]);
+const CONNECTION_ENTRY = new Set(["connectionId", "name", "provider", "defaultModel", "credentialPresent", "available", "reason"]);
+const INBOX_ENTRY = new Set(["requestId", "sourceKind", "payloadBytes", "ready", "status"]);
+
+function validResultPayload(name, value) {
+  if (!boundedString(value.code, 64) || value.code !== "ok") return false;
+  if (name === "app.list_capabilities") {
+    return Number.isSafeInteger(value.toolVersion) && value.toolVersion > 0
+      && boundedString(value.appVersion, 64) && boundedString(value.platform, 32)
+      && boundedArray(value.capabilities, 32) && value.capabilities.every((entry) => objectWithFields(entry, CAPABILITY_ENTRY)
+        && boundedString(entry.name, 64) && typeof entry.available === "boolean"
+        && (entry.reason === null || boundedString(entry.reason, 64))
+        && boundedString(entry.permissions, 32) && boundedString(entry.sideEffects, 32)
+        && typeof entry.userChoice === "boolean" && typeof entry.reversible === "boolean");
+  }
+  if (name === "app.explain_workflow") {
+    return WORKFLOWS.has(value.workflow) && boundedArray(value.steps, 16)
+      && value.steps.every((step) => objectWithFields(step, WORKFLOW_STEP)
+        && boundedString(step.name, 64) && boundedString(step.description, 500)
+        && (step.userAction === null || boundedString(step.userAction, 200)));
+  }
+  if (name === "suite.list") {
+    return boundedArray(value.suites, 128) && value.suites.every((suite) => objectWithFields(suite, SUITE_ENTRY)
+      && boundedString(suite.suiteId, 160) && boundedString(suite.name, 200)
+      && typeof suite.active === "boolean" && boundedString(suite.source, 32)
+      && Number.isSafeInteger(suite.assetCount) && suite.assetCount >= 0);
+  }
+  if (name === "ai.connection.list") {
+    return boundedArray(value.connections, 32) && value.connections.every((connection) => objectWithFields(connection, CONNECTION_ENTRY)
+      && boundedString(connection.connectionId, 160) && boundedString(connection.name, 200)
+      && boundedString(connection.provider, 64)
+      && (connection.defaultModel === null || boundedString(connection.defaultModel, 256))
+      && typeof connection.credentialPresent === "boolean" && typeof connection.available === "boolean"
+      && (connection.reason === null || boundedString(connection.reason, 64)));
+  }
+  if (name === "inbox.status") {
+    return boundedArray(value.requests, 16) && value.requests.every((request) => objectWithFields(request, INBOX_ENTRY)
+      && boundedString(request.requestId, 160)
+      && ["zpet", "zip", "directory"].includes(request.sourceKind)
+      && Number.isSafeInteger(request.payloadBytes) && request.payloadBytes >= 0
+      && typeof request.ready === "boolean" && boundedString(request.status, 32));
+  }
+  if (name === "suite.package.select") {
+    return boundedString(value.requestId, 160) && ["zpet", "zip", "directory"].includes(value.sourceKind)
+      && Number.isSafeInteger(value.payloadBytes) && value.payloadBytes > 0
+      && HEX64_PATTERN.test(value.payloadSha256);
+  }
+  if (name === "suite.package.inspect") {
+    return boundedString(value.requestId, 160)
+      && (value.packageName === null || boundedString(value.packageName, 200))
+      && boundedString(value.packageId, 160)
+      && (value.author === null || boundedString(value.author, 200))
+      && (value.version === null || boundedString(value.version, 64))
+      && Number.isSafeInteger(value.assetCount) && value.assetCount >= 0
+      && Number.isSafeInteger(value.routeCount) && value.routeCount >= 0
+      && (value.personaSummary === null || boundedString(value.personaSummary, 1000))
+      && boundedArray(value.warnings, 16) && value.warnings.every((warning) => boundedString(warning, 200));
+  }
+  if (name === "suite.package.preview_install") {
+    return boundedString(value.requestId, 160) && boundedString(value.suiteId, 160) && boundedString(value.suiteName, 200)
+      && Number.isSafeInteger(value.assetCount) && value.assetCount >= 0
+      && Number.isSafeInteger(value.routeCount) && value.routeCount >= 0
+      && typeof value.personaImported === "boolean" && typeof value.knowledgeSkillImported === "boolean"
+      && boundedArray(value.risks, 16) && value.risks.every((risk) => boundedString(risk, 200))
+      && HEX64_PATTERN.test(value.previewFingerprint);
+  }
+  if (name === "suite.package.install") {
+    return boundedString(value.requestId, 160) && boundedString(value.suiteId, 160) && boundedString(value.suiteName, 200)
+      && Number.isSafeInteger(value.assetCount) && value.assetCount >= 0;
+  }
+  if (name === "suite.activate") {
+    return boundedString(value.suiteId, 160) && boundedString(value.previousSuiteId, 160);
+  }
+  return false;
+}
+
+const successFields = {
+  "app.list_capabilities": new Set(["ok", "code", "toolVersion", "appVersion", "platform", "capabilities"]),
+  "app.explain_workflow": new Set(["ok", "code", "workflow", "steps"]),
+  "suite.list": new Set(["ok", "code", "suites"]),
+  "ai.connection.list": new Set(["ok", "code", "connections"]),
+  "inbox.status": new Set(["ok", "code", "requests"]),
+  "suite.package.select": new Set(["ok", "code", "requestId", "sourceKind", "payloadBytes", "payloadSha256"]),
+  "suite.package.inspect": new Set(["ok", "code", "requestId", "packageName", "packageId", "author", "version", "assetCount", "routeCount", "personaSummary", "warnings"]),
+  "suite.package.preview_install": new Set(["ok", "code", "requestId", "suiteId", "suiteName", "assetCount", "routeCount", "personaImported", "knowledgeSkillImported", "risks", "previewFingerprint"]),
+  "suite.package.install": new Set(["ok", "code", "requestId", "suiteId", "suiteName", "assetCount"]),
+  "suite.activate": new Set(["ok", "code", "suiteId", "previousSuiteId"]),
+};
+
+export function validateAppToolResult(name, value) {
+  const fields = Object.hasOwn(successFields, name) ? successFields[name] : undefined;
+  if (!fields || !value || typeof value !== "object" || Array.isArray(value)
+    || typeof value.ok !== "boolean"
+    || !boundedString(value.code, 64) || !/^[a-z][a-z0-9-]{0,63}$/.test(value.code)
+    || Buffer.byteLength(JSON.stringify(value)) > MAX_APP_TOOL_RESULT_BYTES
+    || (value.recordWarning !== undefined && value.recordWarning !== "state-write-failed")) throw new Error("invalid-tool-result");
+  const keys = Object.keys(value).filter((key) => key !== "recordWarning");
+  if (value.ok) {
+    if (keys.length !== fields.size || keys.some((key) => !fields.has(key)) || !validResultPayload(name, value)) throw new Error("invalid-tool-result");
+  } else if (keys.length !== 2) throw new Error("invalid-tool-result");
+  return value;
+}
+
+export const APP_CAPABILITY = `Application tools (version ${APP_TOOL_CONTRACT_VERSION}) let you operate this z-pet app through the host instead of guessing UI or writing app-private data. Discovery: app.list_capabilities reports what this instance supports and why something is unavailable; app.explain_workflow returns the steps of import-pet-package or activate-suite. State: suite.list lists installed pet suites; ai.connection.list lists configured AI connections with credential presence only (never keys); inbox.status summarizes this pet's pending package delivery requests under the workspace inbox directory. Package import: suite.package.select delivers a .zpet/.zip file or package directory into the pet inbox (the user picks a file in a host dialog, or approves a path you supply); suite.package.inspect returns a low-sensitive package summary; suite.package.preview_install produces the install plan and previewFingerprint; suite.package.install requires that fingerprint plus a separate user confirmation in the host UI and imports a NEW suite without switching the active pet. suite.activate switches the active pet and also needs its own user confirmation. Never claim an install, activation or delivery happened unless the tool result says ok; a denied or missing confirmation is user-declined, not a failure to retry silently. Install and activate are never merged. Do not write app state files directly; the host owns preferences, asset stores and credentials.`;
+
+const toolDescriptions = {
+  "app.list_capabilities": "List this app instance's supported agent tools with version, availability and reason codes. Read-only.",
+  "app.explain_workflow": "Explain the structured steps, inputs and user actions of import-pet-package or activate-suite. Read-only.",
+  "suite.list": "List installed pet suites with ids, names, source and asset counts. Read-only.",
+  "ai.connection.list": "List configured AI connections with provider, default model and credential presence; never returns keys. Read-only.",
+  "inbox.status": "Summarize pending package delivery requests and receipts in this pet's workspace inbox. Read-only.",
+  "suite.package.select": "Deliver a pet package (.zpet/.zip file or directory) into this pet's inbox. Opens a host file dialog, or asks the user to approve a path you supply. Returns a requestId.",
+  "suite.package.inspect": "Inspect a delivered inbox package: name, author, version, asset and route counts, persona summary and warning codes. Read-only.",
+  "suite.package.preview_install": "Build the install plan for a delivered inbox package: new suite identity, asset scope, persona options, risks and the previewFingerprint required by install. Read-only.",
+  "suite.package.install": "Install a previewed inbox package as a NEW suite. Requires the previewFingerprint and an explicit user confirmation in the host UI; never switches the active pet.",
+  "suite.activate": "Switch the active pet suite after an explicit user confirmation in the host UI.",
+};
+
+const toolParameters = {
+  "app.list_capabilities": { properties: {} },
+  "app.explain_workflow": { properties: { workflow: { type: "string", enum: [...WORKFLOWS], description: "Workflow to explain." } }, required: ["workflow"] },
+  "suite.list": { properties: {} },
+  "ai.connection.list": { properties: {} },
+  "inbox.status": { properties: {} },
+  "suite.package.select": { properties: { path: { type: "string", maxLength: 4096, description: "Optional absolute package path to deliver instead of opening a file dialog." } } },
+  "suite.package.inspect": { properties: { requestId: { type: "string", maxLength: 160, description: "Inbox request id returned by suite.package.select." } }, required: ["requestId"] },
+  "suite.package.preview_install": { properties: { requestId: { type: "string", maxLength: 160, description: "Inbox request id to plan." } }, required: ["requestId"] },
+  "suite.package.install": { properties: { requestId: { type: "string", maxLength: 160, description: "Inbox request id to install." }, previewFingerprint: { type: "string", maxLength: 64, description: "Fingerprint from suite.package.preview_install." } }, required: ["requestId", "previewFingerprint"] },
+  "suite.activate": { properties: { suiteId: { type: "string", maxLength: 160, description: "Installed suite to activate." } }, required: ["suiteId"] },
+};
+
+export function appTools(execute) {
+  return APP_TOOL_NAMES.map((name) => ({
+    name, label: name.replaceAll(".", " "), description: toolDescriptions[name], executionMode: "sequential", replay: "never",
+    parameters: { type: "object", ...toolParameters[name], additionalProperties: false },
+    prepareArguments: (value) => validateAppToolArguments(name, value),
+    execute: (_id, args, signal) => execute(name, validateAppToolArguments(name, args), signal),
+  }));
+}

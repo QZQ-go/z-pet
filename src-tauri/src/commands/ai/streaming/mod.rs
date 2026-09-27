@@ -105,6 +105,9 @@ pub(crate) async fn stream_chat(
             &messages,
         );
     let pet_feedback = pi::pet_feedback_enabled(&owner);
+    // Application tools need the full chat window's host UI (pickers, confirm
+    // cards, preferences service); quick input keeps the plain work tools only.
+    let app_tools = owner == "pet-chat";
     let registration = registry::registry()
         .register(&owner, &request_id)
         .map_err(|e| {
@@ -191,6 +194,7 @@ pub(crate) async fn stream_chat(
         messages,
         task.as_mut(),
         pet_feedback,
+        app_tools && has_task,
     );
     // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
     let result = if has_task {
@@ -300,6 +304,7 @@ async fn stream_impl(
     messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
+    app_tools: bool,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
@@ -343,6 +348,7 @@ async fn stream_impl(
             messages,
             task.as_deref_mut(),
             pet_feedback,
+            app_tools,
         )
         .await;
     }
@@ -367,6 +373,7 @@ async fn stream_impl(
             messages.clone(),
             task.as_deref_mut(),
             pet_feedback,
+            app_tools,
         )
         .await
         {
@@ -398,6 +405,7 @@ async fn stream_request(
     messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
+    app_tools: bool,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -429,6 +437,7 @@ async fn stream_request(
             tools,
             task.as_deref_mut(),
             pet_feedback,
+            app_tools,
             base,
         )
         .await;
