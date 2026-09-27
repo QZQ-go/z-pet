@@ -27,6 +27,9 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "suite.package.preview_install",
     "suite.package.install",
     "suite.activate",
+    "skills.list",
+    "skills.set_invocation",
+    "skills.set_external_discovery",
 ];
 
 /// Low-sensitive projection of one pending host-executed app tool call.
@@ -46,6 +49,12 @@ pub(crate) struct HostRequest {
     pub payload_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invocation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox: Option<InboxFacts>,
     pub created_at: u64,
@@ -75,6 +84,7 @@ pub(crate) enum LocalExecution {
     Workflow(&'static str),
     SuiteList,
     InboxStatus,
+    SkillList,
 }
 
 pub(crate) struct ParsedAppTool {
@@ -84,6 +94,9 @@ pub(crate) struct ParsedAppTool {
     pub payload_path: Option<String>,
     pub preview_fingerprint: Option<String>,
     pub workflow: Option<&'static str>,
+    pub skill_id: Option<String>,
+    pub invocation: Option<String>,
+    pub enabled: Option<bool>,
 }
 
 impl ParsedAppTool {
@@ -93,12 +106,15 @@ impl ParsedAppTool {
             return Err("unsupported-tool");
         }
         let fields: &[&str] = match name {
-            "app.list_capabilities" | "suite.list" | "ai.connection.list" | "inbox.status" => &[],
+            "app.list_capabilities" | "suite.list" | "ai.connection.list" | "inbox.status"
+            | "skills.list" => &[],
             "app.explain_workflow" => &["workflow"],
             "suite.package.select" => &["path"],
             "suite.package.inspect" | "suite.package.preview_install" => &["requestId"],
             "suite.package.install" => &["requestId", "previewFingerprint"],
             "suite.activate" => &["suiteId"],
+            "skills.set_invocation" => &["skillId", "invocation"],
+            "skills.set_external_discovery" => &["enabled"],
             _ => return Err("unsupported-tool"),
         };
         if object.keys().any(|key| !fields.contains(&key.as_str())) {
@@ -111,8 +127,26 @@ impl ParsedAppTool {
                 _ => Err("invalid-arguments"),
             }
         };
+        // Skill ids carry a source prefix (`builtin/`, `import/`, `global:<eco>/`)
+        // so they need their own bounded charset instead of the shared id rule.
+        let valid_skill_id_arg = |value: Option<&Value>| -> Result<Option<String>, &'static str> {
+            match value {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::String(value))
+                    if !value.is_empty()
+                        && value.len() <= 192
+                        && value.chars().all(|c| {
+                            c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_')
+                        }) =>
+                {
+                    Ok(Some(value.clone()))
+                }
+                _ => Err("invalid-arguments"),
+            }
+        };
         let request_id = valid_id_arg(args.get("requestId"))?;
         let suite_id = valid_id_arg(args.get("suiteId"))?;
+        let skill_id = valid_skill_id_arg(args.get("skillId"))?;
         let payload_path = match args.get("path") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
@@ -131,6 +165,20 @@ impl ParsedAppTool {
             {
                 Some(value.to_ascii_lowercase())
             }
+            _ => return Err("invalid-arguments"),
+        };
+        let invocation = match args.get("invocation") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if matches!(value.as_str(), "off" | "explicit" | "auto") =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let enabled = match args.get("enabled") {
+            None | Some(Value::Null) => None,
+            Some(Value::Bool(value)) => Some(*value),
             _ => return Err("invalid-arguments"),
         };
         let workflow = match name {
@@ -159,6 +207,16 @@ impl ParsedAppTool {
                     return Err("invalid-arguments");
                 }
             }
+            "skills.set_invocation" => {
+                if skill_id.is_none() || invocation.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "skills.set_external_discovery" => {
+                if enabled.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
             _ => {}
         }
         Ok(Self {
@@ -168,6 +226,9 @@ impl ParsedAppTool {
             payload_path,
             preview_fingerprint,
             workflow,
+            skill_id,
+            invocation,
+            enabled,
         })
     }
 }
@@ -183,7 +244,10 @@ fn now_ms() -> u64 {
 pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
     matches!(
         name,
-        "suite.package.install" | "suite.activate"
+        "suite.package.install"
+            | "suite.activate"
+            | "skills.set_invocation"
+            | "skills.set_external_discovery"
     )
 }
 
@@ -197,12 +261,18 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
             | "suite.package.preview_install"
             | "suite.package.install"
             | "suite.activate"
+            | "skills.set_invocation"
+            | "skills.set_external_discovery"
     )
 }
 
 pub(crate) fn host_kind(name: &str) -> &'static str {
     match name {
-        "suite.package.select" | "suite.package.install" | "suite.activate" => "confirm",
+        "suite.package.select"
+        | "suite.package.install"
+        | "suite.activate"
+        | "skills.set_invocation"
+        | "skills.set_external_discovery" => "confirm",
         _ => "auto",
     }
 }
@@ -250,6 +320,9 @@ fn host_request(
         suite_id: parsed.suite_id.clone(),
         payload_path: parsed.payload_path.clone(),
         preview_fingerprint: parsed.preview_fingerprint.clone(),
+        skill_id: parsed.skill_id.clone(),
+        invocation: parsed.invocation.clone(),
+        enabled: parsed.enabled,
         inbox,
         created_at: now_ms(),
     };
@@ -275,6 +348,7 @@ pub(crate) fn plan(
         ))),
         "suite.list" => Ok(AppToolPlan::Local(LocalExecution::SuiteList)),
         "inbox.status" => Ok(AppToolPlan::Local(LocalExecution::InboxStatus)),
+        "skills.list" => Ok(AppToolPlan::Local(LocalExecution::SkillList)),
         "ai.connection.list" | "suite.package.select" => {
             if parsed.name == "suite.package.select" && parsed.payload_path.is_none() {
                 // A picker-based select still needs the confirm card (the user
@@ -316,6 +390,20 @@ pub(crate) fn plan(
             let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
             Ok(AppToolPlan::Host { request, receiver })
         }
+        "skills.set_invocation" => {
+            if parsed.skill_id.is_none() || parsed.invocation.is_none() {
+                return Err(fail("invalid-arguments"));
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "skills.set_external_discovery" => {
+            if parsed.enabled.is_none() {
+                return Err(fail("invalid-arguments"));
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
         _ => Err(fail("unsupported-tool")),
     }
 }
@@ -324,6 +412,8 @@ pub(crate) fn plan(
 pub(crate) struct LocalContext {
     pub workspace: std::path::PathBuf,
     pub preferences_root: Option<PathBuf>,
+    pub skills_env: Option<crate::commands::skills::SkillsEnv>,
+    pub suite_id: Option<String>,
     pub platform: &'static str,
     pub app_version: &'static str,
 }
@@ -354,6 +444,12 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
             "ok": true, "code": "ok",
             "requests": inbox::status(&context.workspace),
         }),
+        LocalExecution::SkillList => match &context.skills_env {
+            Some(env) => {
+                crate::commands::skills::project_skill_list(env, context.suite_id.as_deref())
+            }
+            None => fail("skills-unavailable"),
+        },
     }
 }
 
@@ -385,6 +481,9 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("suite.package.preview_install", "none", "none", false, true),
         capability_entry("suite.package.install", "approval", "install-new-suite", true, true),
         capability_entry("suite.activate", "approval", "switch-active-suite", true, true),
+        capability_entry("skills.list", "none", "none", false, true),
+        capability_entry("skills.set_invocation", "approval", "change-skill-setting", true, true),
+        capability_entry("skills.set_external_discovery", "approval", "change-skill-setting", true, true),
     ]
 }
 
@@ -462,6 +561,9 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         ],
         "suite.package.install" => &["ok", "code", "requestId", "suiteId", "suiteName", "assetCount"],
         "suite.activate" => &["ok", "code", "suiteId", "previousSuiteId"],
+        "skills.list" => &["ok", "code", "externalDiscovery", "skills", "sources"],
+        "skills.set_invocation" => &["ok", "code", "skillId", "invocation"],
+        "skills.set_external_discovery" => &["ok", "code", "externalDiscovery"],
         _ => return false,
     };
     if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
@@ -548,6 +650,31 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && count("assetCount")
         }
         "suite.activate" => value["suiteId"].is_string() && value["previousSuiteId"].is_string(),
+        "skills.list" => {
+            value["externalDiscovery"].is_boolean()
+                && value["skills"].as_array().is_some_and(|items| {
+                    items.len() <= 512
+                        && items.iter().all(|entry| {
+                            entry["skillId"].is_string()
+                                && entry["name"].is_string()
+                                && entry["description"].is_string()
+                                && entry["sourceKind"].is_string()
+                                && entry["diagnostic"].is_string()
+                                && entry["invocation"]
+                                    .as_str()
+                                    .is_some_and(|mode| matches!(mode, "off" | "explicit" | "auto"))
+                                && entry["hasScripts"].is_boolean()
+                        })
+                })
+                && array("sources", 32)
+        }
+        "skills.set_invocation" => {
+            value["skillId"].is_string()
+                && value["invocation"]
+                    .as_str()
+                    .is_some_and(|mode| matches!(mode, "off" | "explicit" | "auto"))
+        }
+        "skills.set_external_discovery" => value["externalDiscovery"].is_boolean(),
         _ => false,
     }
 }
@@ -583,6 +710,8 @@ impl PreparedAppOperation {
                 let context = local.unwrap_or(LocalContext {
                     workspace: std::path::PathBuf::new(),
                     preferences_root: None,
+                    skills_env: None,
+                    suite_id: None,
                     platform: "unknown",
                     app_version: env!("CARGO_PKG_VERSION"),
                 });

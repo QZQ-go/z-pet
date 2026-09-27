@@ -36,6 +36,9 @@ export interface AssistantHostRequest {
   suiteId?: string;
   payloadPath?: string;
   previewFingerprint?: string;
+  skillId?: string;
+  invocation?: 'off' | 'explicit' | 'auto';
+  enabled?: boolean;
   inbox?: AssistantInboxFacts;
   createdAt: number;
 }
@@ -77,6 +80,8 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'suite.package.select': '投递桌宠包', 'suite.package.inspect': '检查桌宠包',
   'suite.package.preview_install': '生成安装计划', 'suite.package.install': '安装桌宠包',
   'suite.activate': '切换当前桌宠',
+  'skills.list': '查看 Skill 列表', 'skills.set_invocation': '调整 Skill 启停',
+  'skills.set_external_discovery': '调整外部 Skill 源',
 };
 
 /** Keep provider failures readable without exposing their raw responses. */

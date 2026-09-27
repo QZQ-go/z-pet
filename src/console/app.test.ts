@@ -86,7 +86,7 @@ describe("console app", () => {
 		).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
 		expect(root.querySelector("[data-console-sidebar-toggle]")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-main-scroll]")?.tagName,
@@ -147,7 +147,7 @@ describe("console app", () => {
 		).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
 		expect(root.querySelector('[data-console-nav="ai"]')?.getAttribute("aria-current")).toBe("page");
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
 
 		root
 			.querySelector<HTMLElement>("[data-console-nav='suite']")
@@ -248,7 +248,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(6);
+		expect(navItems).toHaveLength(7);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -257,6 +257,7 @@ describe("console app", () => {
 			"桌宠属性",
 			"桌宠套组",
 			"AI 设置",
+			"助理 Skill",
 			"图片库",
 			"交互蓝图",
 			"高级",

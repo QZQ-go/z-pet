@@ -72,33 +72,54 @@ pub(crate) fn read_entry_capped(path: &Path, cap: u64) -> std::io::Result<(Vec<u
     Ok((bytes, total, total > read_len))
 }
 
+/// Top-level (plus one nested level for common `scripts/` layouts) script
+/// markers, bounded to 128 entries per directory so hostile skill folders
+/// cannot stall discovery. Informational only.
 fn has_script_markers(dir: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    for entry in entries.flatten() {
-        let Ok(file_type) = entry.file_type() else {
-            continue;
+    fn directory_has_scripts(dir: &Path, budget: &mut usize) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
         };
-        if !file_type.is_file() {
-            continue;
-        }
-        if let Some(extension) = entry.path().extension().and_then(|ext| ext.to_str()) {
-            if SCRIPT_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()) {
-                return true;
+        let mut subdirectories = Vec::new();
+        for entry in entries.flatten() {
+            if *budget == 0 {
+                return false;
             }
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if let Ok(metadata) = entry.metadata() {
-                if metadata.permissions().mode() & 0o111 != 0 {
+            *budget -= 1;
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() {
+                if subdirectories.len() < 16 {
+                    subdirectories.push(entry.path());
+                }
+                continue;
+            }
+            if !file_type.is_file() && !entry.path().is_symlink() {
+                continue;
+            }
+            if let Some(extension) = entry.path().extension().and_then(|ext| ext.to_str()) {
+                if SCRIPT_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()) {
                     return true;
                 }
             }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if let Ok(metadata) = std::fs::metadata(entry.path()) {
+                    if metadata.permissions().mode() & 0o111 != 0 {
+                        return true;
+                    }
+                }
+            }
         }
+        subdirectories
+            .into_iter()
+            .any(|sub| directory_has_scripts(&sub, budget))
     }
-    false
+
+    let mut budget = 128usize;
+    directory_has_scripts(dir, &mut budget)
 }
 
 fn sanitize_fallback_name(dir_name: &str) -> Option<String> {

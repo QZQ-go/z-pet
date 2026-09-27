@@ -181,6 +181,7 @@ async fn chat_origin_survives_work_completion_and_restart() {
             Some("conversation-1"),
             Some(&message_id),
             None,
+            None,
         )
         .unwrap();
         let started = test_snapshot(&root, "pet-1");

@@ -50,6 +50,7 @@ import {
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { renderAiSettingsPanel } from "./ai-settings";
+import { renderAssistantSkillsPanel } from "./assistant-skills-panel";
 import { renderBackupSettingsGroup } from "./backup-panel";
 import { renderLegacyRecoverySettingsGroup } from "./legacy-recovery-panel";
 import {
@@ -705,6 +706,8 @@ export function renderConsoleMarkup({
 									actionEditorPickerCurrentItemId,
 									customActionGroupDraft,
 								})
+							: activeSection === "assistant-skills"
+								? renderAssistantSkillsPanel()
 							: activeSection === "gallery"
 								? renderGalleryPanel({
 										systemItems: galleryPanelSystemItems,

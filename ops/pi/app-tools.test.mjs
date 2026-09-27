@@ -16,6 +16,9 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("suite.package.preview_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite.package.install", { requestId: "req-1", previewFingerprint: HEX64 })).toEqual({ requestId: "req-1", previewFingerprint: HEX64 });
     expect(validateAppToolArguments("suite.activate", { suiteId: "firefly" })).toEqual({ suiteId: "firefly" });
+    expect(validateAppToolArguments("skills.list", {})).toEqual({});
+    expect(validateAppToolArguments("skills.set_invocation", { skillId: "builtin/hatch-pet", invocation: "auto" })).toEqual({ skillId: "builtin/hatch-pet", invocation: "auto" });
+    expect(validateAppToolArguments("skills.set_external_discovery", { enabled: true })).toEqual({ enabled: true });
   });
 
   it.each([
@@ -29,6 +32,10 @@ describe("app tool arguments", () => {
     ["null args", "suite.list", null],
     ["array args", "suite.list", []],
     ["bad workflow", "app.explain_workflow", { workflow: "reinstall" }],
+    ["bad invocation mode", "skills.set_invocation", { skillId: "builtin/x", invocation: "always" }],
+    ["missing skill id", "skills.set_invocation", { invocation: "auto" }],
+    ["missing enabled flag", "skills.set_external_discovery", {}],
+    ["string enabled flag", "skills.set_external_discovery", { enabled: "yes" }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolArguments(name, value)).toThrow("invalid-arguments");
   });
@@ -45,6 +52,13 @@ describe("app tool results", () => {
       ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2,
       personaImported: false, knowledgeSkillImported: false, risks: ["new-suite"], previewFingerprint: HEX64,
     })).toMatchObject({ previewFingerprint: HEX64 });
+    expect(validateAppToolResult("skills.list", {
+      ok: true, code: "ok", externalDiscovery: false,
+      skills: [{ skillId: "builtin/hatch-pet", name: "hatch-pet", description: "Hatch.", sourceKind: "builtin", diagnostic: "ready", invocation: "explicit", hasScripts: false }],
+      sources: [{ sourceId: "builtin", label: "builtin", kind: "builtin", path: "", enabled: true, state: "ready" }],
+    })).toMatchObject({ externalDiscovery: false });
+    expect(validateAppToolResult("skills.set_invocation", { ok: true, code: "ok", skillId: "builtin/hatch-pet", invocation: "auto" })).toMatchObject({ invocation: "auto" });
+    expect(validateAppToolResult("skills.set_external_discovery", { ok: true, code: "ok", externalDiscovery: true })).toMatchObject({ externalDiscovery: true });
   });
 
   it.each([
@@ -57,6 +71,8 @@ describe("app tool results", () => {
     ["bad entry shape", "suite.list", { ok: true, code: "ok", suites: [{ suiteId: "a" }] }],
     ["bad hash", "suite.package.select", { ok: true, code: "ok", requestId: "req-1", sourceKind: "zpet", payloadBytes: 1, payloadSha256: "zz" }],
     ["non-object", "suite.list", "ok"],
+    ["bad skill invocation mode", "skills.list", { ok: true, code: "ok", externalDiscovery: false, skills: [{ skillId: "x", name: "x", description: "d", sourceKind: "builtin", diagnostic: "ready", invocation: "sometimes", hasScripts: false }], sources: [] }],
+    ["skill set without boolean flag", "skills.set_external_discovery", { ok: true, code: "ok", externalDiscovery: "yes" }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolResult(name, value)).toThrow("invalid-tool-result");
   });

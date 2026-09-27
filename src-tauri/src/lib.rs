@@ -250,6 +250,8 @@ pub fn run() {
         skills::skills_set_external_discovery,
         skills::skills_set_invocation,
         skills::skills_chat_snapshot,
+        skills::skills_import,
+        skills::skills_remove_import,
             chat_database::initialize_chat_database,
             chat_database::chat_list_sessions,
             chat_database::chat_get_session,

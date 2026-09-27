@@ -7,6 +7,8 @@ fn arguments(name: &str) -> Value {
         "suite.package.inspect" | "suite.package.preview_install" => json!({"requestId": "req-1"}),
         "suite.package.install" => json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)}),
         "suite.activate" => json!({"suiteId": "firefly"}),
+        "skills.set_invocation" => json!({"skillId": "builtin/hatch-pet", "invocation": "auto"}),
+        "skills.set_external_discovery" => json!({"enabled": true}),
         _ => json!({}),
     }
 }
@@ -33,6 +35,19 @@ fn parses_every_application_tool_strictly() {
     assert!(ParsedAppTool::new(
         "suite.package.select",
         &json!({"path": "/tmp/\u{0}.zpet"})
+    )
+    .is_err());
+    // Skill setting tools reject unknown invocation modes and missing flags.
+    assert!(ParsedAppTool::new(
+        "skills.set_invocation",
+        &json!({"skillId": "builtin/hatch-pet", "invocation": "always"})
+    )
+    .is_err());
+    assert!(ParsedAppTool::new("skills.set_invocation", &json!({"skillId": "builtin/x"})).is_err());
+    assert!(ParsedAppTool::new("skills.set_external_discovery", &json!({})).is_err());
+    assert!(ParsedAppTool::new(
+        "skills.set_external_discovery",
+        &json!({"enabled": "yes"})
     )
     .is_err());
 }
@@ -65,24 +80,100 @@ fn validates_success_and_failure_result_contracts() {
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "suiteId": "imported-1", "suiteName": "F", "assetCount": 1, "routeCount": 1, "personaImported": false, "knowledgeSkillImported": false, "risks": ["new-suite"], "previewFingerprint": "b".repeat(64)})
     ));
     assert!(!valid_result("app.restart", &json!({"ok": true, "code": "ok"})));
+    assert!(valid_result(
+        "skills.list",
+        &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "builtin/hatch-pet", "name": "hatch-pet", "description": "Hatch.", "sourceKind": "builtin", "diagnostic": "ready", "invocation": "explicit", "hasScripts": false}], "sources": [{"sourceId": "builtin", "label": "builtin", "kind": "builtin", "path": "", "enabled": true, "state": "ready"}]})
+    ));
+    assert!(!valid_result(
+        "skills.list",
+        &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "x", "name": "x", "description": "d", "sourceKind": "builtin", "diagnostic": "ready", "invocation": "sometimes", "hasScripts": false}], "sources": []})
+    ));
+    assert!(valid_result(
+        "skills.set_invocation",
+        &json!({"ok": true, "code": "ok", "skillId": "builtin/hatch-pet", "invocation": "auto"})
+    ));
+    assert!(!valid_result(
+        "skills.set_invocation",
+        &json!({"ok": true, "code": "ok", "skillId": "builtin/hatch-pet", "invocation": "always"})
+    ));
+    assert!(valid_result(
+        "skills.set_external_discovery",
+        &json!({"ok": true, "code": "ok", "externalDiscovery": true})
+    ));
 }
 
 #[test]
 fn classifies_side_effects_and_host_execution() {
     assert!(is_semantic_side_effect("suite.package.install"));
     assert!(is_semantic_side_effect("suite.activate"));
+    assert!(is_semantic_side_effect("skills.set_invocation"));
+    assert!(is_semantic_side_effect("skills.set_external_discovery"));
     assert!(!is_semantic_side_effect("suite.package.select"));
     assert!(!is_semantic_side_effect("suite.package.inspect"));
     assert!(!is_semantic_side_effect("app.list_capabilities"));
+    assert!(!is_semantic_side_effect("skills.list"));
     assert!(is_host_tool("ai.connection.list"));
+    assert!(is_host_tool("skills.set_invocation"));
+    assert!(is_host_tool("skills.set_external_discovery"));
     assert!(!is_host_tool("inbox.status"));
+    assert!(!is_host_tool("skills.list"));
     assert_eq!(host_kind("suite.package.select"), "confirm");
     assert_eq!(host_kind("suite.package.install"), "confirm");
     assert_eq!(host_kind("suite.activate"), "confirm");
+    assert_eq!(host_kind("skills.set_invocation"), "confirm");
+    assert_eq!(host_kind("skills.set_external_discovery"), "confirm");
     assert_eq!(host_kind("suite.package.inspect"), "auto");
 }
 
 // ---- Inbox protocol ----
+
+#[test]
+fn skill_list_executes_locally_from_the_registry_environment() {
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let root = temp.path().join("skills");
+    let builtin_root = temp.path().join("builtin");
+    std::fs::create_dir_all(builtin_root.join("hatch-pet")).expect("builtin dir");
+    std::fs::write(
+        builtin_root.join("hatch-pet/SKILL.md"),
+        "---\nname: hatch-pet\ndescription: Hatch a pet.\n---\nSteps",
+    )
+    .expect("skill md");
+    let env = crate::commands::skills::SkillsEnv {
+        root,
+        builtin_root: Some(builtin_root),
+        global_roots: Vec::new(),
+    };
+    let context = LocalContext {
+        workspace: PathBuf::new(),
+        preferences_root: None,
+        skills_env: Some(env),
+        suite_id: Some("pet-1".to_owned()),
+        platform: "darwin",
+        app_version: "0.1.0",
+    };
+    let parsed = ParsedAppTool::new("skills.list", &json!({})).unwrap();
+    assert_eq!(parsed.name, "skills.list");
+    assert!(!is_host_tool("skills.list"));
+    let result = execute_local(&LocalExecution::SkillList, &context);
+    assert_eq!(result["ok"], json!(true));
+    assert_eq!(result["externalDiscovery"], json!(false));
+    let skills = result["skills"].as_array().expect("skills");
+    assert_eq!(skills.len(), 1);
+    assert_eq!(skills[0]["skillId"], json!("builtin/hatch-pet"));
+    assert_eq!(skills[0]["invocation"], json!("explicit"));
+
+    let unavailable = LocalContext {
+        workspace: PathBuf::new(),
+        preferences_root: None,
+        skills_env: None,
+        suite_id: None,
+        platform: "darwin",
+        app_version: "0.1.0",
+    };
+    let failed = execute_local(&LocalExecution::SkillList, &unavailable);
+    assert_eq!(failed["ok"], json!(false));
+    assert_eq!(failed["code"], json!("skills-unavailable"));
+}
 
 use super::super::inbox;
 use serde_json::json;

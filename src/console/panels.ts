@@ -143,6 +143,14 @@ export const PET_CONSOLE_SECTIONS = [
 		summary: "管理聊天使用的服务与模型。",
 	},
 	{
+		id: "assistant-skills",
+		group: "regular",
+		visibleInNavigation: true,
+		title: "助理 Skill",
+		eyebrow: "Skills",
+		summary: "管理助理可用的 Agent Skill 来源、导入与启停。",
+	},
+	{
 		id: "blueprint",
 		group: "action-editor",
 		visibleInNavigation: true,
@@ -979,6 +987,7 @@ function renderConsoleNavigationIcon(section: PetConsoleSection): string {
 		traits: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
 		suite: '<rect x="4" y="3" width="12" height="14" rx="2"/><path d="M9 21h9a2 2 0 0 0 2-2V8"/>',
 		ai: '<rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 10h.01M15 10h.01M9 14h6"/>',
+		"assistant-skills": '<path d="M12 3l7 4v5c0 4.4-3 8.5-7 9-4-.5-7-4.6-7-9V7z"/><path d="M9.5 12l1.8 1.8L15 10"/>',
 		blueprint: '<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M6 9v6a3 3 0 0 0 3 3h6M9 6h6a3 3 0 0 1 3 3v2"/>',
 		gallery: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m21 15-5-5L5 21"/>',
 		advanced: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',

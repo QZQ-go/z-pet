@@ -20,7 +20,7 @@ const PET_CONSOLE_WINDOW_TARGET_ASPECT_RATIO = 1.6389;
 const PET_CONSOLE_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetConsoleWindowOptions {
-  section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'gallery' | 'divider';
+  section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'gallery' | 'divider';
 }
 
 async function refreshSystemPresenceMenu(): Promise<void> {

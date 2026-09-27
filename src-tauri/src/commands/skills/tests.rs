@@ -401,7 +401,6 @@ fn chat_snapshot_without_suite_returns_empty() {
 
 #[test]
 fn import_sources_scan_live_and_follow_records() {
-    let base = temp_dir("imports");
     let (root, env) = env_with(None, vec![]);
     let import_dir = root.join(IMPORT_DIRECTORY).join("banana-image-gen");
     write_skill(&import_dir, "---\nname: banana-image-gen\ndescription: Gen.\n---\nImported body");
@@ -458,4 +457,129 @@ fn snapshot_includes_invocation_map_only_for_valid_suite() {
     assert!(snapshot.get("invocationBySkill").is_some());
     assert_eq!(snapshot["invocationBySkill"].as_object().map(|map| map.len()), Some(0));
     let _ = Value::Null; // keep serde_json::Value import meaningful
+}
+
+#[test]
+fn import_copy_creates_bounded_snapshot_and_scans() {
+    let base = temp_dir("import-copy");
+    let origin = base.join("banana-image-gen");
+    write_skill(&origin, "---\nname: banana-image-gen\ndescription: Gen.\n---\nOrigin body");
+    std::fs::create_dir_all(origin.join("scripts")).expect("scripts dir");
+    std::fs::write(origin.join("scripts/run.sh"), "#!/bin/sh\necho hi\n").expect("script");
+    std::fs::create_dir_all(origin.join("refs")).expect("refs");
+    std::fs::write(origin.join("refs/notes.md"), "notes").expect("notes");
+
+    let (root, env) = env_with(None, vec![]);
+    let mut state = SkillsState::default();
+    let record = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
+        .expect("import");
+    assert_eq!(record.skill_id, "import/banana-image-gen");
+    assert_eq!(record.mode, "copy");
+    assert_eq!(state.imports.len(), 1);
+
+    // The snapshot keeps scripts and nested references verbatim.
+    let copied = root.join(IMPORT_DIRECTORY).join("banana-image-gen");
+    assert!(copied.join("SKILL.md").is_file());
+    assert!(copied.join("scripts/run.sh").is_file());
+    assert!(copied.join("refs/notes.md").is_file());
+
+    let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
+    let skills = snapshot["skills"].as_array().expect("skills");
+    assert_eq!(skills.len(), 1);
+    assert_eq!(skills[0]["descriptor"]["skillId"], json!("import/banana-image-gen"));
+    assert_eq!(skills[0]["descriptor"]["hasScripts"], json!(true));
+    assert_eq!(skills[0]["diagnostic"], json!("ready"));
+}
+
+#[cfg(unix)]
+#[test]
+fn import_symlink_follows_origin_and_removal_never_touches_origin() {
+    let base = temp_dir("import-symlink");
+    let origin = base.join("live-skill");
+    write_skill(&origin, "---\nname: live-skill\ndescription: Live.\n---\nLive body");
+
+    let (root, env) = env_with(None, vec![]);
+    let mut state = SkillsState::default();
+    let record = super::import::import_skill_directory(&mut state, &root, &origin, "symlink")
+        .expect("import");
+    assert_eq!(record.mode, "symlink");
+
+    // Edits in the origin flow into scans (symlink follows the source).
+    std::fs::write(origin.join(SKILL_ENTRY_FILE), "---\nname: live-skill\ndescription: Live v2.\n---\nUpdated")
+        .expect("update");
+    let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
+    assert_eq!(
+        snapshot["skills"][0]["descriptor"]["description"],
+        json!("Live v2.")
+    );
+
+    // Removing the import deletes only the link.
+    super::import::remove_import(&mut state, &root, &record.skill_id).expect("remove");
+    assert!(!root.join(IMPORT_DIRECTORY).join("live-skill").exists());
+    assert!(origin.join(SKILL_ENTRY_FILE).is_file());
+    assert!(state.imports.is_empty());
+}
+
+#[test]
+fn import_rejects_non_skill_directories_and_duplicates_slugs() {
+    let base = temp_dir("import-reject");
+    let not_skill = base.join("plain-dir");
+    std::fs::create_dir_all(&not_skill).expect("dir");
+    std::fs::write(not_skill.join("readme.txt"), "no skill here").expect("write");
+
+    let (root, _env) = env_with(None, vec![]);
+    let mut state = SkillsState::default();
+    let error = super::import::import_skill_directory(&mut state, &root, &not_skill, "copy")
+        .expect_err("not a skill");
+    assert_eq!(error, "not-a-skill-directory");
+
+    // Same directory name imported twice gets a deduplicated slug.
+    let origin = base.join("dupe");
+    write_skill(&origin, "---\nname: dupe\ndescription: D.\n---\nB");
+    let first = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
+        .expect("first");
+    let second = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
+        .expect("second");
+    assert_eq!(first.skill_id, "import/dupe");
+    assert_eq!(second.skill_id, "import/dupe-2");
+    assert!(root.join(IMPORT_DIRECTORY).join("dupe").is_dir());
+    assert!(root.join(IMPORT_DIRECTORY).join("dupe-2").is_dir());
+}
+
+#[test]
+fn remove_import_deletes_copies_and_cleans_bindings() {
+    let base = temp_dir("import-remove");
+    let origin = base.join("gone-skill");
+    write_skill(&origin, "---\nname: gone-skill\ndescription: G.\n---\nB");
+
+    let (root, _env) = env_with(None, vec![]);
+    let mut state = SkillsState::default();
+    let record = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
+        .expect("import");
+    state.set_binding("suite-1", &record.skill_id, INVOCATION_AUTO);
+    state.set_binding("suite-2", "builtin/other", INVOCATION_EXPLICIT);
+
+    super::import::remove_import(&mut state, &root, &record.skill_id).expect("remove");
+    assert!(!root.join(IMPORT_DIRECTORY).join("gone-skill").exists());
+    assert!(origin.join(SKILL_ENTRY_FILE).is_file());
+    assert!(state.bindings.get("suite-1").is_none());
+    assert_eq!(
+        state.bindings.get("suite-2").map(Vec::len),
+        Some(1),
+        "unrelated bindings survive"
+    );
+}
+
+#[test]
+fn import_copy_enforces_size_bounds() {
+    let base = temp_dir("import-bounds");
+    let origin = base.join("big-skill");
+    write_skill(&origin, "---\nname: big-skill\ndescription: B.\n---\nB");
+    std::fs::write(origin.join("blob.bin"), vec![0u8; 600 * 1024 * 1024]).expect("blob");
+
+    let (root, _env) = env_with(None, vec![]);
+    let mut state = SkillsState::default();
+    let error = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
+        .expect_err("too large");
+    assert_eq!(error, "import-too-large");
 }

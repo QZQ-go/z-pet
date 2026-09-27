@@ -16,7 +16,7 @@ Related: ../../architecture/ai/character-knowledge-skill.done.md, ../../architec
 
 ## 当前交接摘要
 
-进度（2026-09-27）：Phase 0 与 Phase 1 已落地。`src/skills/pet-skill-contract.ts` 固定了 SkillDescriptor / RegistrySnapshot / ChatSkillsSnapshot 契约、frontmatter 兼容子集与边界 sanitizer；`src-tauri/src/commands/skills/` 实现原生 registry：app 级 source policy（默认外部发现关闭，关闭时全局根目录零扫描）、suite 级 invocation 绑定（builtin 默认 explicit、其余默认 off、关闭外部源时 auto 降级为 explicit）、builtin/import 有界实时扫描、global 缓存式发现（`skills_refresh`）、发送边界 `skills_chat_snapshot`（启用 Skill 的 bounded 正文快照）。TS 侧 `pet-skill-registry-client.ts` 封装 invoke。待办：Phase 2 导入入口与设置页、Phase 3 聊天装配、Phase 4 hatch-pet、Phase 5 验收与文档回填。
+进度（2026-09-27）：Phase 0–2 已落地。Phase 0 固定 TS 契约（`src/skills/pet-skill-contract.ts`）；Phase 1 落地原生 registry（`src-tauri/src/commands/skills/`：默认外部发现关闭且全局根零扫描、suite 级 invocation 绑定、builtin/import 实时扫描、global 缓存发现、发送边界 `skills_chat_snapshot`）。Phase 2 落地：`skills_import` / `skills_remove_import`（copy 有界快照 / symlink 跟随原目录，移除只删链接）、控制台「助理 Skill」设置页（外部源开关、导入、搜索、逐 Skill off/explicit/auto、移除导入）、assistant app tools `skills.list`（本地只读投影）与 `skills.set_invocation` / `skills.set_external_discovery`（宿主确认卡，Rust + worker 契约 + 前端执行器三层镜像）。待办：Phase 3 聊天装配、Phase 4 hatch-pet、Phase 5 验收与文档回填。
 
 2026-09-27 已确认本任务的产品边界和第一版路线。桌宠应能读取并调用可复用的 `SKILL.md` 工作流，但普通桌宠用户不应因为机器上存在全局 Agent Skill 仓库而被动消耗上下文或暴露个人操作能力。
 

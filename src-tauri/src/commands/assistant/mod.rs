@@ -411,8 +411,10 @@ fn reader(window: &WebviewWindow) -> Result<(), String> {
 pub(crate) struct TaskGuard {
     state: Shared,
     id: String,
+    suite_id: String,
     workspace: PathBuf,
     preferences_root: Option<PathBuf>,
+    skills_env: Option<crate::commands::skills::SkillsEnv>,
     initial_permission: String,
     #[cfg(test)]
     search_endpoint: Option<String>,
@@ -436,6 +438,7 @@ pub(crate) fn begin_task(
         conversation_id,
         message_id,
         app.path().app_local_data_dir().ok(),
+        crate::commands::skills::SkillsEnv::from_app(app).ok(),
     )
 }
 #[cfg(test)]
@@ -446,9 +449,7 @@ pub(crate) fn begin_task_at(
     owner: &str,
     request: &str,
 ) -> Result<TaskGuard, String> {
-    begin_task_at_with_chat_origin(
-        root, suite_id, id, owner, request, None, None, None,
-    )
+    begin_task_at_with_chat_origin(root, suite_id, id, owner, request, None, None, None, None)
 }
 fn begin_task_at_with_chat_origin(
     root: &Path,
@@ -459,6 +460,7 @@ fn begin_task_at_with_chat_origin(
     conversation_id: Option<&str>,
     message_id: Option<&str>,
     preferences_root: Option<PathBuf>,
+    skills_env: Option<crate::commands::skills::SkillsEnv>,
 ) -> Result<TaskGuard, String> {
     if !matches!(owner, "pet-chat" | "pet-quick-input") || !valid_id(id) {
         return Err("invalid-task-owner".into());
@@ -534,8 +536,10 @@ fn begin_task_at_with_chat_origin(
     Ok(TaskGuard {
         state,
         id: id.into(),
+        suite_id: suite_id.into(),
         workspace,
         preferences_root,
+        skills_env,
         initial_permission,
         #[cfg(test)]
         search_endpoint: None,
@@ -858,6 +862,8 @@ impl TaskGuard {
             local: Some(LocalContext {
                 workspace: self.workspace.clone(),
                 preferences_root: self.preferences_root.clone(),
+                skills_env: self.skills_env.clone(),
+                suite_id: Some(self.suite_id.clone()),
                 platform: if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" },
                 app_version: env!("CARGO_PKG_VERSION"),
             }),

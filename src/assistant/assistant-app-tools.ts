@@ -5,6 +5,8 @@ import type { AiSettingsStore } from '../ai/ai-settings-store';
 import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
 import type { PetPreferencesOperations } from '../state/pet-preferences-service-operations';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
+import type { PetSkillRegistryClient } from '../skills/pet-skill-registry-client';
+import { createTauriSkillRegistryClient } from '../skills/pet-skill-registry-client';
 import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
 import { loadAppDataAssetStoreIndex } from '../asset-store/pet-app-data-asset-store';
 import { buildInstalledUserAssetRegistry } from '../asset-store/pet-installed-asset-store';
@@ -36,6 +38,7 @@ export interface AssistantAppToolExecutorOptions {
 	preferencesService?: PetPreferencesRepositoryService;
 	preferencesOperations?: PetPreferencesOperations;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	skillsClient?: PetSkillRegistryClient;
 	getSuiteId(): string | undefined;
 	getWorkspacePath(): string | undefined;
 	sha256Hex?: (bytes: Uint8Array) => Promise<string>;
@@ -68,6 +71,7 @@ function normalizeTauriBytes(bytes: ArrayBuffer | number[]): Uint8Array {
 export function createAssistantAppToolExecutor(options: AssistantAppToolExecutorOptions) {
 	const { client } = options;
 	const sha256Hex = options.sha256Hex ?? webcryptoSha256Hex;
+	const skillsClient = options.skillsClient ?? createTauriSkillRegistryClient();
 	const driver = createTauriAppDataAssetStoreDriver();
 	const bundles = new Map<string, PetSuitePackageBundle>();
 	const previews = new Map<string, InboxPreviewSummary>();
@@ -524,6 +528,50 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				return;
 			}
 			await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'activate-failed');
+		},
+		/** Applies a skill invocation change after the user confirmed the card. */
+		async runSkillInvocation(request: AssistantHostRequest): Promise<void> {
+			if (handled.has(request.id)) return;
+			running.add(request.id);
+			const suiteId = options.getSuiteId();
+			const skillId = request.skillId;
+			const invocation = request.invocation;
+			if (!suiteId || !skillId || !invocation) {
+				await failTool(request, 'invalid-arguments');
+				return;
+			}
+			try {
+				const ack = await skillsClient.setInvocation(suiteId, skillId, invocation as 'off' | 'explicit' | 'auto');
+				if (!ack) {
+					await failTool(request, 'skill-set-failed');
+					return;
+				}
+				await resolveTool(request, { ok: true, code: 'ok', skillId: ack.skillId, invocation: ack.invocation });
+			} catch (error) {
+				const code = typeof error === 'string' ? error : 'skill-set-failed';
+				await failTool(request, code);
+			}
+		},
+		/** Toggles the external skill source policy after the user confirmed the card. */
+		async runSkillExternalDiscovery(request: AssistantHostRequest): Promise<void> {
+			if (handled.has(request.id)) return;
+			running.add(request.id);
+			const enabled = request.enabled;
+			if (typeof enabled !== 'boolean') {
+				await failTool(request, 'invalid-arguments');
+				return;
+			}
+			try {
+				const ack = await skillsClient.setExternalDiscovery(enabled);
+				if (!ack) {
+					await failTool(request, 'skill-set-failed');
+					return;
+				}
+				await resolveTool(request, { ok: true, code: 'ok', externalDiscovery: ack.externalDiscovery });
+			} catch (error) {
+				const code = typeof error === 'string' ? error : 'skill-set-failed';
+				await failTool(request, code);
+			}
 		},
 	};
 }

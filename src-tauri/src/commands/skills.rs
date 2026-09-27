@@ -8,6 +8,7 @@
 mod constants;
 mod discovery;
 mod frontmatter;
+mod import;
 mod state;
 
 use std::path::PathBuf;
@@ -19,6 +20,9 @@ use constants::*;
 use discovery::{KIND_BUILTIN, KIND_GLOBAL, KIND_IMPORT, SourceScanState, ScannedSkill};
 use state::{registry_lock, registry_root, SkillsState};
 
+const MAX_ARRAY_ITEMS: usize = 128;
+
+#[derive(Clone)]
 pub(crate) struct SkillsEnv {
     pub(crate) root: PathBuf,
     pub(crate) builtin_root: Option<PathBuf>,
@@ -26,7 +30,7 @@ pub(crate) struct SkillsEnv {
 }
 
 impl SkillsEnv {
-    fn from_app(app_handle: &tauri::AppHandle) -> Result<Self, String> {
+    pub(crate) fn from_app(app_handle: &tauri::AppHandle) -> Result<Self, String> {
         let app_data_root = app_handle
             .path()
             .app_local_data_dir()
@@ -202,24 +206,12 @@ fn assemble_snapshot(
         "policy": { "externalDiscovery": state.policy.external_discovery },
         "sources": sources,
         "skills": skill_rows,
-        "imports": state.imports.iter().map(import_record_value).collect::<Vec<_>>(),
+        "imports": state.imports.iter().map(import::import_record_value).collect::<Vec<_>>(),
         "scannedAt": state.discovery.scanned_at,
         "invocationBySkill": invocation_by_skill,
     })
 }
 
-fn import_record_value(record: &state::ImportRecord) -> Value {
-    json!({
-        "skillId": record.skill_id,
-        "name": record.name,
-        "originPath": record.origin_path,
-        "mode": record.mode,
-        "importedAt": record.imported_at,
-    })
-}
-
-/// Rebuilds a `ScannedSkill` from a persisted global discovery row. Cached
-/// rows carry the descriptor flat inside `descriptor`.
 fn cached_global_skill(row: &Value) -> Option<ScannedSkill> {
     let descriptor = row.get("descriptor")?;
     let name = descriptor["name"].as_str()?.to_owned();
@@ -435,6 +427,50 @@ pub(crate) fn skills_chat_snapshot(
     Ok(build_chat_snapshot(&env, &state, suite_id.as_deref()))
 }
 
+#[tauri::command]
+pub(crate) fn skills_import(
+    app_handle: tauri::AppHandle,
+    path: String,
+    mode: String,
+) -> Result<Value, String> {
+    if path.trim().is_empty() || path.len() > 1024 || path.contains('\0') {
+        return Err("invalid-import-path".to_string());
+    }
+    let env = SkillsEnv::from_app(&app_handle)?;
+    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let mut state = load_state(&env);
+    let record = import::import_skill_directory(&mut state, &env.root, std::path::Path::new(&path), &mode)?;
+    state
+        .save(&env.root)
+        .map_err(|_| "skills-state-write-failed".to_string())?;
+    Ok(json!({
+        "ok": true,
+        "code": "ok",
+        "skillId": record.skill_id,
+        "name": record.name,
+        "mode": record.mode,
+        "originPath": record.origin_path,
+    }))
+}
+
+#[tauri::command]
+pub(crate) fn skills_remove_import(
+    app_handle: tauri::AppHandle,
+    skill_id: String,
+) -> Result<Value, String> {
+    if skill_id.is_empty() || skill_id.len() > 192 {
+        return Err("invalid-skill-id".to_string());
+    }
+    let env = SkillsEnv::from_app(&app_handle)?;
+    let _guard = registry_lock().lock().map_err(|_| "skills-locked".to_string())?;
+    let mut state = load_state(&env);
+    import::remove_import(&mut state, &env.root, &skill_id)?;
+    state
+        .save(&env.root)
+        .map_err(|_| "skills-state-write-failed".to_string())?;
+    Ok(json!({ "ok": true, "code": "ok", "skillId": skill_id }))
+}
+
 fn truncate_utf8(value: &str, max_bytes: usize) -> String {
     if value.len() <= max_bytes {
         return value.to_owned();
@@ -444,6 +480,46 @@ fn truncate_utf8(value: &str, max_bytes: usize) -> String {
         end -= 1;
     }
     value[..end].to_owned()
+}
+
+/// Read-only projection for the assistant `skills.list` app tool: the
+/// registry snapshot minus bulky fields (paths stay out of model results;
+/// the console UI remains the place that shows them).
+pub(crate) fn project_skill_list(env: &SkillsEnv, suite_id: Option<&str>) -> Value {
+    let state = load_state(env);
+    let snapshot = assemble_snapshot(env, &state, suite_id);
+    let skills: Vec<Value> = snapshot["skills"]
+        .as_array()
+        .map(|skills| {
+            skills
+                .iter()
+                .take(MAX_ARRAY_ITEMS)
+                .map(|skill| {
+                    let descriptor = &skill["descriptor"];
+                    let skill_id = descriptor["skillId"].as_str().unwrap_or_default();
+                    json!({
+                        "skillId": skill_id,
+                        "name": descriptor["name"],
+                        "description": descriptor["description"],
+                        "sourceKind": descriptor["sourceKind"],
+                        "diagnostic": skill["diagnostic"],
+                        "invocation": snapshot["invocationBySkill"]
+                            .get(skill_id)
+                            .cloned()
+                            .unwrap_or(Value::String(INVOCATION_OFF.to_owned())),
+                        "hasScripts": descriptor["hasScripts"],
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({
+        "ok": true,
+        "code": "ok",
+        "externalDiscovery": state.policy.external_discovery,
+        "skills": skills,
+        "sources": snapshot["sources"],
+    })
 }
 
 #[cfg(test)]

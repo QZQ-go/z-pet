@@ -59,6 +59,8 @@ import { mountTraitsPanelInteractions } from "./traits-panel";
 import { createDefaultBackupService } from "../backup/backup-service";
 import { mountBackupPanelInteractions } from "./backup-panel";
 import { mountLegacyRecoveryPanelInteractions } from "./legacy-recovery-panel";
+import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
+import { createTauriSkillRegistryClient } from "../skills/pet-skill-registry-client";
 
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
@@ -79,6 +81,7 @@ export interface MountedConsoleSectionInteractions {
 	actionBlueprintCleanup: (() => void) | null;
 	backupPanelCleanup: (() => void) | null;
 	legacyRecoveryCleanup: (() => void) | null;
+	assistantSkillsCleanup: (() => void) | null;
 }
 
 export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
@@ -93,6 +96,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		actionBlueprintCleanup: null,
 		backupPanelCleanup: null,
 		legacyRecoveryCleanup: null,
+		assistantSkillsCleanup: null,
 	};
 }
 
@@ -109,6 +113,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.actionBlueprintCleanup?.();
 	mounted.backupPanelCleanup?.();
 	mounted.legacyRecoveryCleanup?.();
+	mounted.assistantSkillsCleanup?.();
 
 	mounted.aiRootEventsController = null;
 	mounted.galleryRootEventsController = null;
@@ -120,6 +125,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.actionBlueprintCleanup = null;
 	mounted.backupPanelCleanup = null;
 	mounted.legacyRecoveryCleanup = null;
+	mounted.assistantSkillsCleanup = null;
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -266,6 +272,26 @@ export function mountActiveConsoleSectionInteractions({
 	preferencesStorage,
 }: MountActiveConsoleSectionInteractionsOptions): MountedConsoleSectionInteractions {
 	const mounted = createEmptyMountedConsoleSectionInteractions();
+
+	if (activeSection === "assistant-skills") {
+		mounted.assistantSkillsCleanup = mountAssistantSkillsPanelInteractions({
+			root,
+			client: createTauriSkillRegistryClient(),
+			toastController,
+			getActiveSuiteId: () => {
+				const preferences = getPreferences();
+				return preferences.suiteLibrary.suites.find(
+					(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+				)?.id;
+			},
+			getActiveSuiteName: () => {
+				const preferences = getPreferences();
+				return preferences.suiteLibrary.suites.find(
+					(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+				)?.name;
+			},
+		});
+	}
 
 	if (activeSection === "advanced") {
 		mounted.backupPanelCleanup = mountBackupPanelInteractions({

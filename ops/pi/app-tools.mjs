@@ -11,12 +11,17 @@ export const APP_TOOL_NAMES = [
   "suite.package.preview_install",
   "suite.package.install",
   "suite.activate",
+  "skills.list",
+  "skills.set_invocation",
+  "skills.set_external_discovery",
 ];
 export const MAX_APP_TOOL_CALLS = 16;
 export const APP_TOOL_CONTRACT_VERSION = 1;
 export const MAX_APP_TOOL_RESULT_BYTES = 64 * 1024;
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/;
+// Skill ids carry source prefixes (`builtin/`, `import/`, `global:<eco>/`).
+const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_-]{0,191}$/;
 const HEX64_PATTERN = /^[a-f0-9]{64}$/;
 const WORKFLOWS = new Set(["import-pet-package", "activate-suite"]);
 
@@ -26,11 +31,14 @@ const argumentFields = {
   "suite.list": new Set(),
   "ai.connection.list": new Set(),
   "inbox.status": new Set(),
+  "skills.list": new Set(),
   "suite.package.select": new Set(["path"]),
   "suite.package.inspect": new Set(["requestId"]),
   "suite.package.preview_install": new Set(["requestId"]),
   "suite.package.install": new Set(["requestId", "previewFingerprint"]),
   "suite.activate": new Set(["suiteId"]),
+  "skills.set_invocation": new Set(["skillId", "invocation"]),
+  "skills.set_external_discovery": new Set(["enabled"]),
 };
 
 export function validateAppToolArguments(name, value) {
@@ -44,6 +52,9 @@ export function validateAppToolArguments(name, value) {
     && (typeof value.requestId !== "string" || !ID_PATTERN.test(value.requestId))) throw new Error("invalid-arguments");
   if (name === "suite.package.install" && (typeof value.previewFingerprint !== "string" || !HEX64_PATTERN.test(value.previewFingerprint))) throw new Error("invalid-arguments");
   if (name === "suite.activate" && (typeof value.suiteId !== "string" || !ID_PATTERN.test(value.suiteId))) throw new Error("invalid-arguments");
+  if (name === "skills.set_invocation"
+    && (typeof value.skillId !== "string" || !SKILL_ID_PATTERN.test(value.skillId) || !["off", "explicit", "auto"].includes(value.invocation))) throw new Error("invalid-arguments");
+  if (name === "skills.set_external_discovery" && typeof value.enabled !== "boolean") throw new Error("invalid-arguments");
   return value;
 }
 
@@ -66,6 +77,8 @@ const WORKFLOW_STEP = new Set(["name", "description", "userAction"]);
 const SUITE_ENTRY = new Set(["suiteId", "name", "active", "source", "assetCount"]);
 const CONNECTION_ENTRY = new Set(["connectionId", "name", "provider", "defaultModel", "credentialPresent", "available", "reason"]);
 const INBOX_ENTRY = new Set(["requestId", "sourceKind", "payloadBytes", "ready", "status"]);
+const SKILL_ENTRY = new Set(["skillId", "name", "description", "sourceKind", "diagnostic", "invocation", "hasScripts"]);
+const SKILL_SOURCE_ENTRY = new Set(["sourceId", "label", "kind", "path", "enabled", "state"]);
 
 function validResultPayload(name, value) {
   if (!boundedString(value.code, 64) || value.code !== "ok") return false;
@@ -136,6 +149,24 @@ function validResultPayload(name, value) {
   if (name === "suite.activate") {
     return boundedString(value.suiteId, 160) && boundedString(value.previousSuiteId, 160);
   }
+  if (name === "skills.list") {
+    return typeof value.externalDiscovery === "boolean"
+      && boundedArray(value.skills, 512) && value.skills.every((entry) => objectWithFields(entry, SKILL_ENTRY)
+        && boundedString(entry.skillId, 192) && boundedString(entry.name, 96)
+        && boundedString(entry.description, 1024) && boundedString(entry.sourceKind, 16)
+        && boundedString(entry.diagnostic, 32) && ["off", "explicit", "auto"].includes(entry.invocation)
+        && typeof entry.hasScripts === "boolean")
+      && boundedArray(value.sources, 32) && value.sources.every((entry) => objectWithFields(entry, SKILL_SOURCE_ENTRY)
+        && boundedString(entry.sourceId, 192) && boundedString(entry.label, 64)
+        && boundedString(entry.kind, 16) && (entry.path === "" || boundedString(entry.path, 1024))
+        && typeof entry.enabled === "boolean" && boundedString(entry.state, 32));
+  }
+  if (name === "skills.set_invocation") {
+    return boundedString(value.skillId, 192) && ["off", "explicit", "auto"].includes(value.invocation);
+  }
+  if (name === "skills.set_external_discovery") {
+    return typeof value.externalDiscovery === "boolean";
+  }
   return false;
 }
 
@@ -150,6 +181,9 @@ const successFields = {
   "suite.package.preview_install": new Set(["ok", "code", "requestId", "suiteId", "suiteName", "assetCount", "routeCount", "personaImported", "knowledgeSkillImported", "risks", "previewFingerprint"]),
   "suite.package.install": new Set(["ok", "code", "requestId", "suiteId", "suiteName", "assetCount"]),
   "suite.activate": new Set(["ok", "code", "suiteId", "previousSuiteId"]),
+  "skills.list": new Set(["ok", "code", "externalDiscovery", "skills", "sources"]),
+  "skills.set_invocation": new Set(["ok", "code", "skillId", "invocation"]),
+  "skills.set_external_discovery": new Set(["ok", "code", "externalDiscovery"]),
 };
 
 export function validateAppToolResult(name, value) {
@@ -166,7 +200,7 @@ export function validateAppToolResult(name, value) {
   return value;
 }
 
-export const APP_CAPABILITY = `Application tools (version ${APP_TOOL_CONTRACT_VERSION}) let you operate this z-pet app through the host instead of guessing UI or writing app-private data. Discovery: app.list_capabilities reports what this instance supports and why something is unavailable; app.explain_workflow returns the steps of import-pet-package or activate-suite. State: suite.list lists installed pet suites; ai.connection.list lists configured AI connections with credential presence only (never keys); inbox.status summarizes this pet's pending package delivery requests under the workspace inbox directory. Package import: suite.package.select delivers a .zpet/.zip file or package directory into the pet inbox (the user picks a file in a host dialog, or approves a path you supply); suite.package.inspect returns a low-sensitive package summary; suite.package.preview_install produces the install plan and previewFingerprint; suite.package.install requires that fingerprint plus a separate user confirmation in the host UI and imports a NEW suite without switching the active pet. suite.activate switches the active pet and also needs its own user confirmation. Never claim an install, activation or delivery happened unless the tool result says ok; a denied or missing confirmation is user-declined, not a failure to retry silently. Install and activate are never merged. Do not write app state files directly; the host owns preferences, asset stores and credentials.`;
+export const APP_CAPABILITY = `Application tools (version ${APP_TOOL_CONTRACT_VERSION}) let you operate this z-pet app through the host instead of guessing UI or writing app-private data. Discovery: app.list_capabilities reports what this instance supports and why something is unavailable; app.explain_workflow returns the steps of import-pet-package or activate-suite. State: suite.list lists installed pet suites; ai.connection.list lists configured AI connections with credential presence only (never keys); inbox.status summarizes this pet's pending package delivery requests under the workspace inbox directory. Package import: suite.package.select delivers a .zpet/.zip file or package directory into the pet inbox (the user picks a file in a host dialog, or approves a path you supply); suite.package.inspect returns a low-sensitive package summary; suite.package.preview_install produces the install plan and previewFingerprint; suite.package.install requires that fingerprint plus a separate user confirmation in the host UI and imports a NEW suite without switching the active pet. suite.activate switches the active pet and also needs its own user confirmation. Skills: skills.list reports agent skills with their per-suite invocation state (off / explicit / auto); skills.set_invocation and skills.set_external_discovery change those settings only after the user confirms a host card — never claim a setting changed unless the tool result says ok, and never edit skill state files directly. Never claim an install, activation, delivery or setting change happened unless the tool result says ok; a denied or missing confirmation is user-declined, not a failure to retry silently. Install and activate are never merged. Do not write app state files directly; the host owns preferences, asset stores and credentials.`;
 
 const toolDescriptions = {
   "app.list_capabilities": "List this app instance's supported agent tools with version, availability and reason codes. Read-only.",
@@ -179,6 +213,9 @@ const toolDescriptions = {
   "suite.package.preview_install": "Build the install plan for a delivered inbox package: new suite identity, asset scope, persona options, risks and the previewFingerprint required by install. Read-only.",
   "suite.package.install": "Install a previewed inbox package as a NEW suite. Requires the previewFingerprint and an explicit user confirmation in the host UI; never switches the active pet.",
   "suite.activate": "Switch the active pet suite after an explicit user confirmation in the host UI.",
+  "skills.list": "List agent skills visible to this pet with source kind, diagnostic state and per-suite invocation mode (off / explicit / auto). Read-only.",
+  "skills.set_invocation": "Enable, disable or change a skill's invocation mode for the current pet. Shows a host confirmation card; nothing changes until the user confirms.",
+  "skills.set_external_discovery": "Turn the external global skill sources on or off. Shows a host confirmation card; nothing changes until the user confirms.",
 };
 
 const toolParameters = {
@@ -187,11 +224,14 @@ const toolParameters = {
   "suite.list": { properties: {} },
   "ai.connection.list": { properties: {} },
   "inbox.status": { properties: {} },
+  "skills.list": { properties: {} },
   "suite.package.select": { properties: { path: { type: "string", maxLength: 4096, description: "Optional absolute package path to deliver instead of opening a file dialog." } } },
   "suite.package.inspect": { properties: { requestId: { type: "string", maxLength: 160, description: "Inbox request id returned by suite.package.select." } }, required: ["requestId"] },
   "suite.package.preview_install": { properties: { requestId: { type: "string", maxLength: 160, description: "Inbox request id to plan." } }, required: ["requestId"] },
   "suite.package.install": { properties: { requestId: { type: "string", maxLength: 160, description: "Inbox request id to install." }, previewFingerprint: { type: "string", maxLength: 64, description: "Fingerprint from suite.package.preview_install." } }, required: ["requestId", "previewFingerprint"] },
   "suite.activate": { properties: { suiteId: { type: "string", maxLength: 160, description: "Installed suite to activate." } }, required: ["suiteId"] },
+  "skills.set_invocation": { properties: { skillId: { type: "string", maxLength: 192, description: "Skill id from skills.list." }, invocation: { type: "string", enum: ["off", "explicit", "auto"], description: "New invocation mode for the current pet." } }, required: ["skillId", "invocation"] },
+  "skills.set_external_discovery": { properties: { enabled: { type: "boolean", description: "Whether external global skill sources may be scanned." } }, required: ["enabled"] },
 };
 
 export function appTools(execute) {
