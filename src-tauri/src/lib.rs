@@ -2,9 +2,9 @@ mod commands;
 mod platform;
 
 use commands::{
-    ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database,
-    e2e, gallery_import, hatch_tasks, native_pet_surface, preferences, presence, skills,
-    suite_package, window,
+    ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database, e2e,
+    gallery_import, hatch_tasks, native_pet_surface, preferences, presence, skills, suite_package,
+    window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -107,6 +107,10 @@ pub fn run() {
                 eprintln!("Failed to initialize diagnostics database: {error}");
             }
             platform::windowing::init_visibility_state(app);
+            // 诊断库初始化之后启动 dev server 看门狗：孤儿 dev 实例会在
+            // devUrl 持续不可达达阈值后记录事件并自动退出（生产构建内
+            // 部直接返回，不产生任何行为）。
+            platform::dev_server_watchdog::spawn_for_app(app.handle());
             if let Err(error) = platform::tray::setup_system_presence_tray_for_app(app) {
                 diagnostics::append_native_diagnostic_event(
                     "system-presence-tray-setup",
@@ -245,13 +249,13 @@ pub fn run() {
             hatch_tasks::hatch_task_retry,
             hatch_tasks::hatch_task_open_package,
             hatch_tasks::hatch_task_cancel,
-        skills::skills_registry_snapshot,
-        skills::skills_refresh,
-        skills::skills_set_external_discovery,
-        skills::skills_set_invocation,
-        skills::skills_chat_snapshot,
-        skills::skills_import,
-        skills::skills_remove_import,
+            skills::skills_registry_snapshot,
+            skills::skills_refresh,
+            skills::skills_set_external_discovery,
+            skills::skills_set_invocation,
+            skills::skills_chat_snapshot,
+            skills::skills_import,
+            skills::skills_remove_import,
             chat_database::initialize_chat_database,
             chat_database::chat_list_sessions,
             chat_database::chat_get_session,
