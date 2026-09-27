@@ -78,6 +78,8 @@ export interface PetSkillRegistrySnapshot {
 	skills: PetSkillRegistrySkill[];
 	imports: PetSkillImportRecord[];
 	scannedAt: number;
+	/** Effective invocation per skill for the requested suite, when provided. */
+	invocationBySkill?: Readonly<Record<string, PetSkillInvocationMode>>;
 }
 
 export interface PetChatSkillSnapshotSkill {
@@ -381,6 +383,18 @@ export function sanitizePetSkillRegistrySnapshot(value: unknown): PetSkillRegist
 	const scannedAt = typeof candidate.scannedAt === 'number' && Number.isSafeInteger(candidate.scannedAt) && candidate.scannedAt >= 0
 		? candidate.scannedAt
 		: 0;
+	const invocationRaw = typeof candidate.invocationBySkill === 'object' && candidate.invocationBySkill !== null && !Array.isArray(candidate.invocationBySkill)
+		? candidate.invocationBySkill as Record<string, unknown>
+		: undefined;
+	const invocationBySkill: Record<string, PetSkillInvocationMode> = {};
+	if (invocationRaw) {
+		for (const [skillId, mode] of Object.entries(invocationRaw)) {
+			const invocation = sanitizePetSkillInvocationMode(mode);
+			if (invocation !== undefined && skillId.length <= 192) {
+				invocationBySkill[skillId] = invocation;
+			}
+		}
+	}
 	return {
 		format: 'z-pet-skills-registry',
 		version: 1,
@@ -389,6 +403,7 @@ export function sanitizePetSkillRegistrySnapshot(value: unknown): PetSkillRegist
 		skills,
 		imports,
 		scannedAt,
+		...(Object.keys(invocationBySkill).length > 0 ? { invocationBySkill } : {}),
 	};
 }
 
@@ -453,6 +468,7 @@ export function clonePetSkillRegistrySnapshot(snapshot: PetSkillRegistrySnapshot
 			descriptor: { ...skill.descriptor, unknownFrontmatter: { ...skill.descriptor.unknownFrontmatter } },
 		})),
 		imports: snapshot.imports.map((record) => ({ ...record })),
+		...(snapshot.invocationBySkill !== undefined ? { invocationBySkill: { ...snapshot.invocationBySkill } } : {}),
 	};
 }
 

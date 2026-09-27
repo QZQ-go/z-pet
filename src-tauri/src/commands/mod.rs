@@ -11,5 +11,6 @@ pub mod hatch_tasks;
 pub mod native_pet_surface;
 pub mod preferences;
 pub mod presence;
+pub mod skills;
 pub mod suite_package;
 pub mod window;

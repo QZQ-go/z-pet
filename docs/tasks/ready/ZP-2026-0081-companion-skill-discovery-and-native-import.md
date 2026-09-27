@@ -16,7 +16,9 @@ Related: ../../architecture/ai/character-knowledge-skill.done.md, ../../architec
 
 ## 当前交接摘要
 
-2026-09-27 已确认本任务的产品边界和第一版路线，尚未修改运行时代码。桌宠应能读取并调用可复用的 `SKILL.md` 工作流，但普通桌宠用户不应因为机器上存在全局 Agent Skill 仓库而被动消耗上下文或暴露个人操作能力。
+进度（2026-09-27）：Phase 0 与 Phase 1 已落地。`src/skills/pet-skill-contract.ts` 固定了 SkillDescriptor / RegistrySnapshot / ChatSkillsSnapshot 契约、frontmatter 兼容子集与边界 sanitizer；`src-tauri/src/commands/skills/` 实现原生 registry：app 级 source policy（默认外部发现关闭，关闭时全局根目录零扫描）、suite 级 invocation 绑定（builtin 默认 explicit、其余默认 off、关闭外部源时 auto 降级为 explicit）、builtin/import 有界实时扫描、global 缓存式发现（`skills_refresh`）、发送边界 `skills_chat_snapshot`（启用 Skill 的 bounded 正文快照）。TS 侧 `pet-skill-registry-client.ts` 封装 invoke。待办：Phase 2 导入入口与设置页、Phase 3 聊天装配、Phase 4 hatch-pet、Phase 5 验收与文档回填。
+
+2026-09-27 已确认本任务的产品边界和第一版路线。桌宠应能读取并调用可复用的 `SKILL.md` 工作流，但普通桌宠用户不应因为机器上存在全局 Agent Skill 仓库而被动消耗上下文或暴露个人操作能力。
 
 第一版采用“外部源发现默认关闭、Skill 启用独立控制、Skill 显式调用优先”的方案。导入遵循原生 Skill 语义，保留目录结构、脚本、绝对路径、未知字段和外部依赖；不因为 Skill 含可执行文件或用户路径而拒绝，也不在第一版增加独立的 Skill 沙箱。现有 assistant 的 `approval / full` 权限、任务生命周期和工具契约继续生效。
 

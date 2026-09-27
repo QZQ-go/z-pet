@@ -3,8 +3,8 @@ mod platform;
 
 use commands::{
     ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database,
-    e2e, gallery_import, hatch_tasks, native_pet_surface, preferences, presence, suite_package,
-    window,
+    e2e, gallery_import, hatch_tasks, native_pet_surface, preferences, presence, skills,
+    suite_package, window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -245,6 +245,11 @@ pub fn run() {
             hatch_tasks::hatch_task_retry,
             hatch_tasks::hatch_task_open_package,
             hatch_tasks::hatch_task_cancel,
+        skills::skills_registry_snapshot,
+        skills::skills_refresh,
+        skills::skills_set_external_discovery,
+        skills::skills_set_invocation,
+        skills::skills_chat_snapshot,
             chat_database::initialize_chat_database,
             chat_database::chat_list_sessions,
             chat_database::chat_get_session,
