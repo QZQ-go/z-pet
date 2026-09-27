@@ -173,6 +173,94 @@ describe('assistant app tool executor', () => {
 		expect(result.interactionRoutes).toEqual([{ token: 'pet-click.body', actionGroupId: 'idle' }]);
 	});
 
+	it('inspects and previews a hatch v2 package with role-aware routes end to end', async () => {
+		// Mirrors what tools/z-pet-tool package_run writes for a high-cold
+		// profile (upper body -> rest-looking, lower body unbound, shy
+		// forbidden): v2 portable groups plus profile-derived actionRoutes.
+		const manifest = createPetSuitePackageManifestFixture({
+			metadata: { id: 'hatch-guard', name: '守夜人', author: 'Z-Pet Hatch', version: '' },
+			suiteName: '守夜人',
+			appearanceRefs: {
+				idle: { type: 'package', assetId: 'idle' },
+				'rest-looking': { type: 'package', assetId: 'rest-looking' },
+				'feedback-shy': { type: 'package', assetId: 'feedback-shy' },
+			},
+			actionGroups: {
+				version: 2,
+				groups: [
+					createFixtureActionGroup({
+						id: 'idle', stateGroupId: 'idle', slotRef: 'idle',
+						materials: [createSingleMaterial({ type: 'package', assetId: 'idle' })],
+						source: 'imported', returnTarget: 'idle', durationMs: 5000,
+					}),
+					createFixtureActionGroup({
+						id: 'rest-looking', stateGroupId: 'free-activity', slotRef: 'rest-looking',
+						materials: [createSingleMaterial({ type: 'package', assetId: 'rest-looking' })],
+						source: 'imported', returnTarget: 'idle', durationMs: 5000,
+					}),
+					createFixtureActionGroup({
+						id: 'feedback-shy', stateGroupId: 'user-feedback', slotRef: 'feedback-shy',
+						materials: [createSingleMaterial({ type: 'package', assetId: 'feedback-shy' })],
+						source: 'imported', returnTarget: 'previous', durationMs: 5000,
+					}),
+				],
+			},
+			actionRoutes: createSanitizedFixtureActionRoutes([
+				createFixtureActionRoute('pet-click.head', { type: 'single', actionGroupId: 'rest-looking' }, 'previous'),
+				createFixtureActionRoute('scheduler.free-activity', {
+					type: 'pool', actionGroupIds: ['rest-looking'], policy: 'shuffle-bag', avoidImmediateRepeat: true,
+				}, 'idle'),
+			]),
+			interactionProfile: {
+				origin: 'hatch-profile',
+				relationship: '高冷的男性守夜人，公事公办',
+				forbiddenStates: ['shy'],
+			},
+			assets: {
+				idle: { path: 'assets/idle.webp', mime: 'image/webp', size: 30 },
+				'rest-looking': { path: 'assets/rest-looking.webp', mime: 'image/webp', size: 30 },
+				'feedback-shy': { path: 'assets/feedback-shy.webp', mime: 'image/webp', size: 30 },
+			},
+		});
+		const lookingBytes = createWebpBytes();
+		const shyBytes = createWebpBytes();
+		const archive = await serializePetSuitePackageArchive({
+			manifest,
+			assets: {
+				idle: { path: 'assets/idle.webp', mime: 'image/webp', size: 30, bytes: createWebpBytes() },
+				'rest-looking': { path: 'assets/rest-looking.webp', mime: 'image/webp', size: lookingBytes.byteLength, bytes: lookingBytes },
+				'feedback-shy': { path: 'assets/feedback-shy.webp', mime: 'image/webp', size: shyBytes.byteLength, bytes: shyBytes },
+			},
+		});
+		const payloadSha256 = await sha256Hex(archive);
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'read_suite_package_file') return archive;
+			return undefined;
+		});
+		const harness = createHarness();
+		const facts = {
+			sourceKind: 'zpet' as const,
+			payloadSha256,
+			payloadBytes: archive.byteLength,
+			operationId: 'op-hatch',
+		};
+		harness.executor.observe(hostRequest({ tool: 'suite.package.inspect', inbox: facts }));
+		await waitUntil(() => harness.resolved.length > 0);
+		const inspected = harness.resolved[0].result;
+		expect(inspected).toMatchObject({ ok: true, code: 'ok', packageName: '守夜人', assetCount: 3 });
+		expect(inspected.interactionOrigin).toBe('hatch-profile');
+		expect(inspected.interactionRoutes).toContainEqual({ token: 'pet-click.head', actionGroupId: 'rest-looking' });
+		expect(inspected.interactionRoutes).not.toContainEqual(expect.objectContaining({ token: 'pet-click.body' }));
+		expect(inspected.interactionRoutes).not.toContainEqual(expect.objectContaining({ token: 'ai.expression.shy' }));
+
+		harness.executor.observe(hostRequest({ id: 'host-2', tool: 'suite.package.preview_install', inbox: facts }));
+		await waitUntil(() => harness.resolved.length > 1);
+		const preview = harness.resolved[1].result;
+		expect(preview).toMatchObject({ ok: true, code: 'ok', suiteName: '守夜人' });
+		expect(preview.interactionOrigin).toBe('hatch-profile');
+		expect(preview.risks).toContain('interaction-forbidden-states-unbound');
+	});
+
 	it('rejects a swapped archive payload with the stable mismatch code and a receipt', async () => {		const archive = await serializePetSuitePackageArchive(createBundle());
 		invokeMock.mockImplementation(async (command: string) => {
 			if (command === 'read_suite_package_file') return archive;

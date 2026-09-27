@@ -16,17 +16,13 @@ Related: ../../architecture/assets/zpet-hatch-authoring-pipeline.done.md, ../../
 
 ## 当前交接摘要
 
-进度（2026-09-28）：schema 与三层工具边界、映射实现、宿主卡与结果投影已落地。已完成：
+进度（2026-09-28 收尾）：schema、三层工具边界、映射实现、宿主卡、结果投影、回归样例与文档回填均已完成。待最终验收核对后归档：
 
-- `tools/z-pet-tool`（子模块提交 `4f1938b`，已推送）：有界 interaction profile 校验（点击路由 / 空闲池 / 禁用 AI 状态 / 冲突拒绝）、`prepare` 持久化 `pet.interaction`、QA 写 `qa/interaction-profile.json`（applied/unapplied + 每路由来源）、包输出升级 `.zpet` v2（actionGroups v2 + actionRoutes + `interactionProfile` 来源块；修复 v1 输出与现行导入器不兼容的缺口）、`rest-looking` 补 action group、悬空 `ai.presence.thinking` 如实不绑定；61 个 pytest 通过，含高冷男性 / 非人形回归样例。
-- 主仓库 Rust（`cargo test --lib` 408 通过）：新增 `hatch_tasks/interaction.rs`；create 请求解析并持久化 profile；snapshot 带 bounded `interaction` 并合并 QA 报告；`pet.hatch.start` 接受 `interactionProfile`（三层白名单 + 校验 + HostRequest 携带）；inspect/preview 结果校验器扩展 `interactionOrigin`/`interactionRoutes`。
-- 主仓库 Node/前端（`tsc` 通过；ops 48 测试通过）：`ops/pi/app-tools.mjs` 全镜像校验与工具 schema；manifest schema 增 `interactionProfile` 字段与 sanitize；`runHatchStart` 透传；inspect/preview 带互动路由与风险码；生成前宿主卡展示 profile 摘要、无 profile 时明示默认公式，安装前宿主卡展示实际路由与来源；`hatch-generation-task` 契约支持；SKILL.md 改写为新契约。顺带修复 hatch 包空 `metadata.version` 被结果校验器拒绝的既有缺陷。
-
-剩余（下一轮）：
-
-1. `pet-suite-package-manifest-fixture.ts` 加 `interactionProfile` 选项，补 hatch v2 manifest 走 sanitize→inspect→preview 全链路测试；
-2. 全量验证：`npm test` / `npm run build` / `npm run docs:check` / `npm run check:submodules`（主仓库子模块指针随本次整理提交更新）；
-3. 文档回填：architecture（profile 契约 + v2 包事实）、产品说明、records，`docs:index`。
+- 子模块 `4f1938b`（已推送）：有界 profile 校验、`pet.interaction` 持久化、QA applied/unapplied 报告、`.zpet` v2 包输出（actionGroups v2 + actionRoutes + 来源块）、高冷男性 / 非人形回归样例，61 pytest 通过。
+- 主仓库：三层 `interactionProfile` 契约与校验、快照 `interaction` 投影、inspect/preview `interactionOrigin`/`interactionRoutes`、生成与安装确认卡展示、manifest `interactionProfile` sanitize、fixture 与 hatch v2 manifest 全链路测试、SKILL.md 改写；修复 hatch 包空 `metadata.version` 既有缺陷。
+- 文档：architecture（interaction profile 章节、v2 Package Builder、验证证据）、产品说明、records 2026-09-28 已回填。
+- 验证：子模块 61 pytest；`cargo test --lib` 408；`npm test` / `build` / `docs:check` / `check:submodules` 通过。阶段提交 `e7331fc5`。
+- 已知边界（如实记录）：profile 只决定包内路由与绑定来源，不改变 slot 集合与生成 prompt；GUI 实机验收（真实模型调用、真实窗口确认卡交互）未在本任务执行，自动化验收 = 单元 / 集成测试 + manifest 全链路 fixture。
 
 ## 目标
 

@@ -255,6 +255,100 @@ describe("hatch generation task contract", () => {
 		});
 	});
 
+	it("parses the requested interaction profile from snapshots and flags sensitive relationship text", () => {
+		const result = parseHatchGenerationTaskSnapshot({
+			format: "z-pet-hatch-task-snapshot",
+			version: 1,
+			taskId: "hatch-guard1",
+			status: "running",
+			phase: "generate",
+			profileId: "single-image-suite",
+			petName: "守夜人",
+			interaction: {
+				origin: "hatch-profile",
+				relationship: "高冷的男性守夜人，公事公办",
+				upperBodyClick: "observe",
+				lowerBodyClick: "none",
+				freeActivity: ["rest-tiptoe", "rest-looking"],
+				forbiddenStates: ["shy"],
+			},
+			progress: null,
+			cleanup: {
+				canCleanIntermediates: true,
+				canDeleteTask: true,
+				retention: "delete-transient-artifacts",
+			},
+		});
+
+		expect(result).toMatchObject({
+			status: "parsed",
+			snapshot: {
+				request: {
+					petName: "守夜人",
+					interaction: {
+						relationship: "高冷的男性守夜人，公事公办",
+						upperBodyClick: "observe",
+						lowerBodyClick: "none",
+						freeActivity: ["rest-tiptoe", "rest-looking"],
+						forbiddenStates: ["shy"],
+					},
+				},
+			},
+		});
+		expect(findHatchGenerationLowSensitivityViolations(result.status === "parsed" ? result.snapshot : {
+			taskId: "",
+			status: "queued",
+			request: { profileId: "single-image-suite", petName: "" },
+			retryActions: [],
+			cleanup: { status: "not-started", retention: "delete-transient-artifacts" },
+		})).toEqual([]);
+
+		const sensitive = parseHatchGenerationTaskSnapshot({
+			format: "z-pet-hatch-task-snapshot",
+			version: 1,
+			taskId: "hatch-leak1",
+			status: "queued",
+			phase: "prepare",
+			profileId: "single-image-suite",
+			petName: "小Z",
+			interaction: {
+				origin: "hatch-profile",
+				relationship: "密码在 https://example.test/secret",
+			},
+			cleanup: {
+				canCleanIntermediates: true,
+				canDeleteTask: true,
+				retention: "delete-transient-artifacts",
+			},
+		});
+		expect(sensitive.status).toBe("parsed");
+		if (sensitive.status === "parsed") {
+			expect(findHatchGenerationLowSensitivityViolations(sensitive.snapshot)).toContain(
+				"request.interaction.relationship",
+			);
+		}
+
+		// Default-origin or applied-report projections do not claim a profile.
+		expect(parseHatchGenerationTaskSnapshot({
+			format: "z-pet-hatch-task-snapshot",
+			version: 1,
+			taskId: "hatch-default1",
+			status: "running",
+			phase: "qa",
+			profileId: "single-image-suite",
+			petName: "小Z",
+			interaction: { origin: "hatch-default", appliedRoutes: [], unapplied: [] },
+			cleanup: {
+				canCleanIntermediates: true,
+				canDeleteTask: true,
+				retention: "delete-transient-artifacts",
+			},
+		})).toMatchObject({
+			status: "parsed",
+			snapshot: { request: { interaction: undefined } },
+		});
+	});
+
 	it("maps missing required slot snapshots to retryable QA failures", () => {
 		const result = parseHatchGenerationTaskSnapshot({
 			format: "z-pet-hatch-task-snapshot",

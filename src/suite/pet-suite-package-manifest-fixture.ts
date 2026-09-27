@@ -14,6 +14,7 @@ import type {
 	PetSuitePackageActionGroup,
 	PetSuitePackageActionGroupMaterial,
 	PetSuitePackageAssetRef,
+	PetSuitePackageInteractionProfile,
 	PetSuiteActionGroupsV2Portable,
 } from './pet-suite-package-manifest';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
@@ -42,6 +43,7 @@ export interface PetSuitePackageManifestFixtureOptions {
 	appearanceRefs?: Partial<Record<PetVisualSlot, PetSuitePackageAssetRef>>;
 	actionGroups?: PetSuiteActionGroupsV2Portable;
 	actionRoutes?: PetActionRoutesV1;
+	interactionProfile?: PetSuitePackageInteractionProfile;
 	galleryItems?: Array<{
 		id: string;
 		name: string;
@@ -110,6 +112,7 @@ export function createPetSuitePackageManifestFixture(
 			actionGroups,
 			actionRoutes,
 			galleryItems,
+			...(options.interactionProfile ? { interactionProfile: options.interactionProfile } : {}),
 			...(options.knowledgeSkill ? { knowledgeSkill: options.knowledgeSkill } : {}),
 			...(options.chatStage ? { chatStage: options.chatStage } : {}),
 		},
