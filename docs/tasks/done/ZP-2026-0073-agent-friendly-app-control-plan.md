@@ -207,7 +207,7 @@ API Key、OAuth 或其他 secret 只能通过前台安全输入、已有 credent
 
 ## 收尾记录
 
-- 2026-09-27：P0 + P1 验收完成，任务迁移 `done/`。实现提交：`bf083ab8`（feat(assistant): ZP-2026-0073 应用控制面与桌宠包 Inbox 导入闭环）。验证证据：`npm test`（272 文件 / 3057 通过，含 `ops/pi` 协议 v6 与 app-tools 160 项、前端执行器 7 项、controller host-request 3 项）、`cargo test --lib`（369 通过）、`npm run build`（tsc + vite）、`npm run build:pi`（manifest `protocolVersion: 6`）、`npm run docs:check`、`npm run check:submodules` 全部通过。
+- 2026-09-27：P0 + P1 验收完成，任务迁移 `done/`。实现提交：`2675c89f`（feat(assistant): ZP-2026-0073 应用控制面与桌宠包 Inbox 导入闭环）。验证证据：`npm test`（272 文件 / 3057 通过，含 `ops/pi` 协议 v6 与 app-tools 160 项、前端执行器 7 项、controller host-request 3 项）、`cargo test --lib`（369 通过）、`npm run build`（tsc + vite）、`npm run build:pi`（manifest `protocolVersion: 6`）、`npm run docs:check`、`npm run check:submodules` 全部通过。
 - 落地内容：`ops/pi/app-tools.mjs`（10 工具契约）、`agent.mjs` 协议 v6、Rust `assistant/{app_tools.rs,inbox.rs}` + `assistant_resolve_app_tool` / `assistant_deliver_inbox_payload` / `assistant_write_inbox_status` 命令、前端执行器 `src/assistant/assistant-app-tools.ts` 与确认卡（`pet-chat-assistant-controller.ts`）、`appendImportedSuite({operationId})` journal 证据链。
 - 长期回填落点：[桌宠助理操作与工作空间架构](../../architecture/ai/companion-assistant-workspace.done.md)（新增「应用工具与桌宠包导入」小节）、[Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)（协议版本）、`ops/pi/README.md`。
 - 遗留边界：P2 AI 配置导入、P3 外部 Agent skill / MCP、控制台导入路径接 imports journal、inbox bounded retention 自动清理（现为 16 request 数量上限）、目录 payload 的前端 hash 复刻（Rust install 前已覆盖）留待后续任务；浏览器端确认卡人工视觉验收未在本轮执行（E2E 默认仅 WebView 模式），后续日常使用中确认。
