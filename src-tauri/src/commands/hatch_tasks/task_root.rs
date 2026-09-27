@@ -198,11 +198,20 @@ pub(super) fn resolve_hatch_task_dir_for_task_id(
     app_handle: &tauri::AppHandle,
     task_id: &str,
 ) -> Result<PathBuf, String> {
+    let root = hatch_task_root(app_handle)?;
+    resolve_hatch_task_dir_in_root(&root, task_id)
+}
+
+/// Root-explicit variant used by the assistant app-tool broker, which holds
+/// the app data root instead of an `AppHandle`.
+pub(super) fn resolve_hatch_task_dir_in_root(
+    root: &Path,
+    task_id: &str,
+) -> Result<PathBuf, String> {
     if !is_safe_hatch_task_id(task_id) {
         return Err("Invalid hatch task id".to_string());
     }
 
-    let root = hatch_task_root(app_handle)?;
     let task_dir = root.join(task_id);
     let metadata = task_dir
         .symlink_metadata()

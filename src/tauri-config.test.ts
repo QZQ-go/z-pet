@@ -77,6 +77,7 @@ describe('Pi runtime resource config', () => {
     expect(tauriConfig.build.beforeBuildCommand).toBe('npm run build');
     expect(tauriConfig.bundle.resources).toEqual({
       'resources/pi/': 'pi/',
+      'resources/skills/': 'skills/',
       '../NOTICE.md': 'licenses/NOTICE.txt',
       '../LICENSE': 'licenses/z-pet-MIT.txt',
       '../src/assets/LICENSE.md': 'licenses/character-assets-CC-BY-NC-SA-4.0.txt',

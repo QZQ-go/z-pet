@@ -374,4 +374,61 @@ describe('assistant app tool executor', () => {
 			externalDiscovery: true,
 		});
 	});
+
+	it('starts a hatch generation task through the facade after confirmation', async () => {
+		invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+			if (command === 'hatch_task_create') {
+				return { taskId: 'hatch-abc123', status: 'queued', phase: 'prepare', petName: '小宠' };
+			}
+			if (command === 'hatch_task_start_pipeline') {
+				expect(args?.taskId).toBe('hatch-abc123');
+				return { taskId: 'hatch-abc123', status: 'running', phase: 'generate', petName: '小宠' };
+			}
+			return undefined;
+		});
+		const harness = createHarness();
+		await harness.executor.runHatchStart(hostRequest({
+			tool: 'pet.hatch.start',
+			kind: 'confirm',
+			petName: '小宠',
+			description: '温柔',
+			style: 'Q版',
+			referencePath: '/tmp/refs/ref.png',
+		}));
+		const createCall = invokeMock.mock.calls.find(([command]) => command === 'hatch_task_create');
+		expect(createCall?.[1]).toMatchObject({
+			request: {
+				profileId: 'single-image-suite',
+				petName: '小宠',
+				description: '温柔',
+				style: 'Q版',
+				reference: { kind: 'image', sourcePath: '/tmp/refs/ref.png', displayName: 'ref.png' },
+			},
+		});
+		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({
+			ok: true,
+			code: 'ok',
+			taskId: 'hatch-abc123',
+			status: 'running',
+			phase: 'generate',
+			petName: '小宠',
+		});
+	});
+
+	it('reports a failed hatch start without inventing a task id', async () => {
+		invokeMock.mockImplementation(async () => {
+			throw 'Hatch task pet name is required';
+		});
+		const harness = createHarness();
+		await harness.executor.runHatchStart(hostRequest({
+			tool: 'pet.hatch.start',
+			kind: 'confirm',
+			petName: '小宠',
+			referencePath: '/tmp/refs/ref.png',
+		}));
+		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({
+			ok: false,
+			code: 'Hatch task pet name is required',
+		});
+	});
 });

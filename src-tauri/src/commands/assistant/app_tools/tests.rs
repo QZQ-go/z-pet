@@ -9,6 +9,8 @@ fn arguments(name: &str) -> Value {
         "suite.activate" => json!({"suiteId": "firefly"}),
         "skills.set_invocation" => json!({"skillId": "builtin/hatch-pet", "invocation": "auto"}),
         "skills.set_external_discovery" => json!({"enabled": true}),
+        "pet.hatch.start" => json!({"petName": "小宠", "description": "温柔", "style": "Q版", "referencePath": "/tmp/ref.png"}),
+        "pet.hatch.status" | "pet.hatch.cancel" | "pet.hatch.prepare_install" => json!({"taskId": "hatch-abc123"}),
         _ => json!({}),
     }
 }
@@ -48,6 +50,22 @@ fn parses_every_application_tool_strictly() {
     assert!(ParsedAppTool::new(
         "skills.set_external_discovery",
         &json!({"enabled": "yes"})
+    )
+    .is_err());
+    // Hatch tools reject malformed ids and missing names; reference path
+    // syntax is permissive here and the facade's staging step enforces
+    // absoluteness with its own clear error.
+    assert!(ParsedAppTool::new("pet.hatch.status", &json!({"taskId": "task-1"})).is_err());
+    assert!(ParsedAppTool::new("pet.hatch.status", &json!({})).is_err());
+    assert!(ParsedAppTool::new("pet.hatch.start", &json!({"petName": "x"})).is_err());
+    assert!(ParsedAppTool::new(
+        "pet.hatch.start",
+        &json!({"petName": "x", "referencePath": "relative.png"})
+    )
+    .is_ok());
+    assert!(ParsedAppTool::new(
+        "pet.hatch.start",
+        &json!({"petName": " ".repeat(81).trim_start(), "referencePath": "/tmp/a.png"})
     )
     .is_err());
 }
@@ -100,6 +118,26 @@ fn validates_success_and_failure_result_contracts() {
         "skills.set_external_discovery",
         &json!({"ok": true, "code": "ok", "externalDiscovery": true})
     ));
+    assert!(valid_result(
+        "pet.hatch.start",
+        &json!({"ok": true, "code": "ok", "taskId": "hatch-abcd", "status": "queued", "phase": "prepare", "petName": "小宠"})
+    ));
+    assert!(!valid_result(
+        "pet.hatch.start",
+        &json!({"ok": true, "code": "ok", "taskId": "task-1", "status": "queued", "phase": "prepare", "petName": "小宠"})
+    ));
+    assert!(valid_result(
+        "pet.hatch.status",
+        &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd", "status": "running", "phase": "generate", "petName": "小宠", "progress": {"stage": "generate"}, "failure": null, "artifact": {"kind": "zpet-package", "available": false, "hasPreview": false}}})
+    ));
+    assert!(!valid_result(
+        "pet.hatch.status",
+        &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd"}})
+    ));
+    assert!(valid_result(
+        "pet.hatch.prepare_install",
+        &json!({"ok": true, "code": "ok", "requestId": "req-1", "sourceKind": "zpet", "payloadBytes": 9, "payloadSha256": "a".repeat(64)})
+    ));
 }
 
 #[test]
@@ -108,21 +146,29 @@ fn classifies_side_effects_and_host_execution() {
     assert!(is_semantic_side_effect("suite.activate"));
     assert!(is_semantic_side_effect("skills.set_invocation"));
     assert!(is_semantic_side_effect("skills.set_external_discovery"));
+    assert!(is_semantic_side_effect("pet.hatch.start"));
     assert!(!is_semantic_side_effect("suite.package.select"));
     assert!(!is_semantic_side_effect("suite.package.inspect"));
     assert!(!is_semantic_side_effect("app.list_capabilities"));
     assert!(!is_semantic_side_effect("skills.list"));
+    assert!(!is_semantic_side_effect("pet.hatch.status"));
+    assert!(!is_semantic_side_effect("pet.hatch.cancel"));
+    assert!(!is_semantic_side_effect("pet.hatch.prepare_install"));
     assert!(is_host_tool("ai.connection.list"));
     assert!(is_host_tool("skills.set_invocation"));
     assert!(is_host_tool("skills.set_external_discovery"));
+    assert!(is_host_tool("pet.hatch.start"));
     assert!(!is_host_tool("inbox.status"));
     assert!(!is_host_tool("skills.list"));
+    assert!(!is_host_tool("pet.hatch.status"));
     assert_eq!(host_kind("suite.package.select"), "confirm");
     assert_eq!(host_kind("suite.package.install"), "confirm");
     assert_eq!(host_kind("suite.activate"), "confirm");
     assert_eq!(host_kind("skills.set_invocation"), "confirm");
     assert_eq!(host_kind("skills.set_external_discovery"), "confirm");
+    assert_eq!(host_kind("pet.hatch.start"), "confirm");
     assert_eq!(host_kind("suite.package.inspect"), "auto");
+    assert_eq!(host_kind("pet.hatch.cancel"), "auto");
 }
 
 // ---- Inbox protocol ----
@@ -148,6 +194,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         preferences_root: None,
         skills_env: Some(env),
         suite_id: Some("pet-1".to_owned()),
+        hatch_root: None,
         platform: "darwin",
         app_version: "0.1.0",
     };
@@ -167,12 +214,70 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         preferences_root: None,
         skills_env: None,
         suite_id: None,
+        hatch_root: None,
         platform: "darwin",
         app_version: "0.1.0",
     };
     let failed = execute_local(&LocalExecution::SkillList, &unavailable);
     assert_eq!(failed["ok"], json!(false));
     assert_eq!(failed["code"], json!("skills-unavailable"));
+}
+
+#[test]
+fn hatch_local_tools_report_status_and_deliver_packages() {
+    let fixture = InboxFixture::new();
+    let workspace = fixture.workspace().to_path_buf();
+    let hatch_root = workspace.parent().unwrap().join("hatch-tasks");
+    let task_dir = hatch_root.join("hatch-abc123");
+    std::fs::create_dir_all(&task_dir).expect("task dir");
+    let package = task_dir.join("package.zpet");
+    std::fs::write(&package, b"finished-zpet-bytes").expect("package");
+
+    let context = LocalContext {
+        workspace,
+        preferences_root: None,
+        skills_env: None,
+        suite_id: Some("pet-1".to_owned()),
+        hatch_root: Some(hatch_root),
+        platform: "darwin",
+        app_version: "0.1.0",
+    };
+
+    // prepare_install delivers the finished package into this pet's inbox.
+    let prepared = execute_local(&LocalExecution::HatchPrepareInstall("hatch-abc123".to_owned()), &context);
+    assert_eq!(prepared["ok"], json!(true));
+    assert_eq!(prepared["sourceKind"], json!("zpet"));
+    let request_id = prepared["requestId"].as_str().expect("request id").to_owned();
+    let statuses = inbox::status(context.workspace.as_path());
+    assert!(statuses.iter().any(|status| status.request_id == request_id && status.ready));
+
+    // The fabricated task has no run directory, so status fails with a
+    // stable code instead of leaking the facade error text.
+    let status = execute_local(&LocalExecution::HatchStatus("hatch-abc123".to_owned()), &context);
+    assert_eq!(status["ok"], json!(false));
+    assert_eq!(status["code"], json!("hatch-task-not-found"));
+
+    // A missing package reports the not-ready code.
+    std::fs::remove_file(&package).expect("remove package");
+    let not_ready = execute_local(&LocalExecution::HatchPrepareInstall("hatch-abc123".to_owned()), &context);
+    assert_eq!(not_ready["ok"], json!(false));
+    assert_eq!(not_ready["code"], json!("hatch-package-not-ready"));
+}
+
+#[test]
+fn hatch_local_tools_without_root_fail_closed() {
+    let context = LocalContext {
+        workspace: PathBuf::new(),
+        preferences_root: None,
+        skills_env: None,
+        suite_id: None,
+        hatch_root: None,
+        platform: "darwin",
+        app_version: "0.1.0",
+    };
+    let result = execute_local(&LocalExecution::HatchStatus("hatch-abc123".to_owned()), &context);
+    assert_eq!(result["ok"], json!(false));
+    assert_eq!(result["code"], json!("hatch-unavailable"));
 }
 
 use super::super::inbox;

@@ -19,6 +19,10 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("skills.list", {})).toEqual({});
     expect(validateAppToolArguments("skills.set_invocation", { skillId: "builtin/hatch-pet", invocation: "auto" })).toEqual({ skillId: "builtin/hatch-pet", invocation: "auto" });
     expect(validateAppToolArguments("skills.set_external_discovery", { enabled: true })).toEqual({ enabled: true });
+    expect(validateAppToolArguments("pet.hatch.start", { petName: "小宠", referencePath: "/tmp/ref.png" })).toEqual({ petName: "小宠", referencePath: "/tmp/ref.png" });
+    expect(validateAppToolArguments("pet.hatch.start", { petName: "小宠", description: "温柔", style: "Q版", referencePath: "/tmp/ref.png" })).toMatchObject({ petName: "小宠" });
+    expect(validateAppToolArguments("pet.hatch.status", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
+    expect(validateAppToolArguments("pet.hatch.prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
   });
 
   it.each([
@@ -36,6 +40,11 @@ describe("app tool arguments", () => {
     ["missing skill id", "skills.set_invocation", { invocation: "auto" }],
     ["missing enabled flag", "skills.set_external_discovery", {}],
     ["string enabled flag", "skills.set_external_discovery", { enabled: "yes" }],
+    ["hatch start without name", "pet.hatch.start", { referencePath: "/tmp/a.png" }],
+    ["hatch start with relative path only", "pet.hatch.start", { petName: "x" }],
+    ["hatch status with non-hatch id", "pet.hatch.status", { taskId: "task-1" }],
+    ["hatch status without id", "pet.hatch.status", {}],
+    ["hatch prepare with bad id", "pet.hatch.prepare_install", { taskId: "hatch-XYZ" }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolArguments(name, value)).toThrow("invalid-arguments");
   });
@@ -59,6 +68,14 @@ describe("app tool results", () => {
     })).toMatchObject({ externalDiscovery: false });
     expect(validateAppToolResult("skills.set_invocation", { ok: true, code: "ok", skillId: "builtin/hatch-pet", invocation: "auto" })).toMatchObject({ invocation: "auto" });
     expect(validateAppToolResult("skills.set_external_discovery", { ok: true, code: "ok", externalDiscovery: true })).toMatchObject({ externalDiscovery: true });
+    expect(validateAppToolResult("pet.hatch.start", { ok: true, code: "ok", taskId: "hatch-abc123", status: "queued", phase: "prepare", petName: "小宠" })).toMatchObject({ taskId: "hatch-abc123" });
+    expect(validateAppToolResult("pet.hatch.status", {
+      ok: true, code: "ok",
+      task: { taskId: "hatch-abc123", status: "running", phase: "generate", petName: "小宠", progress: { stage: "generate" }, failure: null, artifact: { kind: "zpet-package", available: false, hasPreview: false } },
+    })).toMatchObject({ ok: true });
+    expect(validateAppToolResult("pet.hatch.prepare_install", {
+      ok: true, code: "ok", requestId: "req-1", sourceKind: "zpet", payloadBytes: 4096, payloadSha256: HEX64,
+    })).toMatchObject({ requestId: "req-1" });
   });
 
   it.each([
@@ -73,6 +90,9 @@ describe("app tool results", () => {
     ["non-object", "suite.list", "ok"],
     ["bad skill invocation mode", "skills.list", { ok: true, code: "ok", externalDiscovery: false, skills: [{ skillId: "x", name: "x", description: "d", sourceKind: "builtin", diagnostic: "ready", invocation: "sometimes", hasScripts: false }], sources: [] }],
     ["skill set without boolean flag", "skills.set_external_discovery", { ok: true, code: "ok", externalDiscovery: "yes" }],
+    ["hatch start with non-hatch task id", "pet.hatch.start", { ok: true, code: "ok", taskId: "task-1", status: "queued", phase: "prepare", petName: "x" }],
+    ["hatch status with thin task", "pet.hatch.status", { ok: true, code: "ok", task: { taskId: "hatch-a" } }],
+    ["hatch prepare with wrong kind", "pet.hatch.prepare_install", { ok: true, code: "ok", requestId: "r", sourceKind: "zip", payloadBytes: 1, payloadSha256: HEX64 }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolResult(name, value)).toThrow("invalid-tool-result");
   });

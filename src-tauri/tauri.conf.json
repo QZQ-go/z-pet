@@ -42,6 +42,7 @@
     "targets": ["app", "dmg", "nsis"],
     "resources": {
       "resources/pi/": "pi/",
+      "resources/skills/": "skills/",
       "../NOTICE.md": "licenses/NOTICE.txt",
       "../LICENSE": "licenses/z-pet-MIT.txt",
       "../src/assets/LICENSE.md": "licenses/character-assets-CC-BY-NC-SA-4.0.txt"

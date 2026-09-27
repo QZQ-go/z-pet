@@ -14,6 +14,10 @@ export const APP_TOOL_NAMES = [
   "skills.list",
   "skills.set_invocation",
   "skills.set_external_discovery",
+  "pet.hatch.start",
+  "pet.hatch.status",
+  "pet.hatch.cancel",
+  "pet.hatch.prepare_install",
 ];
 export const MAX_APP_TOOL_CALLS = 16;
 export const APP_TOOL_CONTRACT_VERSION = 1;
@@ -22,6 +26,8 @@ export const MAX_APP_TOOL_RESULT_BYTES = 64 * 1024;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/;
 // Skill ids carry source prefixes (`builtin/`, `import/`, `global:<eco>/`).
 const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_-]{0,191}$/;
+// Hatch task ids are opaque `hatch-<hex>` tokens from the facade.
+const HATCH_TASK_ID_PATTERN = /^hatch-[0-9a-f]{1,90}$/;
 const HEX64_PATTERN = /^[a-f0-9]{64}$/;
 const WORKFLOWS = new Set(["import-pet-package", "activate-suite"]);
 
@@ -39,6 +45,10 @@ const argumentFields = {
   "suite.activate": new Set(["suiteId"]),
   "skills.set_invocation": new Set(["skillId", "invocation"]),
   "skills.set_external_discovery": new Set(["enabled"]),
+  "pet.hatch.start": new Set(["petName", "description", "style", "referencePath"]),
+  "pet.hatch.status": new Set(["taskId"]),
+  "pet.hatch.cancel": new Set(["taskId"]),
+  "pet.hatch.prepare_install": new Set(["taskId"]),
 };
 
 export function validateAppToolArguments(name, value) {
@@ -55,6 +65,18 @@ export function validateAppToolArguments(name, value) {
   if (name === "skills.set_invocation"
     && (typeof value.skillId !== "string" || !SKILL_ID_PATTERN.test(value.skillId) || !["off", "explicit", "auto"].includes(value.invocation))) throw new Error("invalid-arguments");
   if (name === "skills.set_external_discovery" && typeof value.enabled !== "boolean") throw new Error("invalid-arguments");
+  if (name === "pet.hatch.start") {
+    if (typeof value.petName !== "string" || !value.petName.trim() || Buffer.byteLength(value.petName) > 80
+      || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value.petName)) throw new Error("invalid-arguments");
+    for (const field of ["description", "style"]) {
+      if (value[field] !== undefined
+        && (typeof value[field] !== "string" || Buffer.byteLength(value[field]) > (field === "description" ? 500 : 240)
+          || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value[field]))) throw new Error("invalid-arguments");
+    }
+    if (typeof value.referencePath !== "string" || !value.referencePath.trim() || value.referencePath.includes("\0") || Buffer.byteLength(value.referencePath) > 4096) throw new Error("invalid-arguments");
+  }
+  if (["pet.hatch.status", "pet.hatch.cancel", "pet.hatch.prepare_install"].includes(name)
+    && (typeof value.taskId !== "string" || !HATCH_TASK_ID_PATTERN.test(value.taskId))) throw new Error("invalid-arguments");
   return value;
 }
 
@@ -167,6 +189,25 @@ function validResultPayload(name, value) {
   if (name === "skills.set_external_discovery") {
     return typeof value.externalDiscovery === "boolean";
   }
+  if (name === "pet.hatch.start") {
+    return HATCH_TASK_ID_PATTERN.test(value.taskId)
+      && boundedString(value.status, 32) && boundedString(value.phase, 64) && boundedString(value.petName, 80);
+  }
+  if (name === "pet.hatch.status" || name === "pet.hatch.cancel") {
+    return value.task !== null && typeof value.task === "object" && !Array.isArray(value.task)
+      && Object.keys(value.task).length <= 8
+      && typeof value.task.taskId === "string" && HATCH_TASK_ID_PATTERN.test(value.task.taskId)
+      && boundedString(value.task.status, 32) && boundedString(value.task.phase, 64)
+      && (value.task.petName === undefined || boundedString(value.task.petName, 80))
+      && (value.task.progress === undefined || (value.task.progress !== null && typeof value.task.progress === "object" && !Array.isArray(value.task.progress)))
+      && (value.task.failure === undefined || value.task.failure === null || (typeof value.task.failure === "object" && !Array.isArray(value.task.failure)))
+      && (value.task.artifact === undefined || value.task.artifact === null || (typeof value.task.artifact === "object" && !Array.isArray(value.task.artifact)));
+  }
+  if (name === "pet.hatch.prepare_install") {
+    return boundedString(value.requestId, 160) && value.sourceKind === "zpet"
+      && Number.isSafeInteger(value.payloadBytes) && value.payloadBytes > 0
+      && HEX64_PATTERN.test(value.payloadSha256);
+  }
   return false;
 }
 
@@ -184,6 +225,10 @@ const successFields = {
   "skills.list": new Set(["ok", "code", "externalDiscovery", "skills", "sources"]),
   "skills.set_invocation": new Set(["ok", "code", "skillId", "invocation"]),
   "skills.set_external_discovery": new Set(["ok", "code", "externalDiscovery"]),
+  "pet.hatch.start": new Set(["ok", "code", "taskId", "status", "phase", "petName"]),
+  "pet.hatch.status": new Set(["ok", "code", "task"]),
+  "pet.hatch.cancel": new Set(["ok", "code", "task"]),
+  "pet.hatch.prepare_install": new Set(["ok", "code", "requestId", "sourceKind", "payloadBytes", "payloadSha256"]),
 };
 
 export function validateAppToolResult(name, value) {
@@ -200,7 +245,7 @@ export function validateAppToolResult(name, value) {
   return value;
 }
 
-export const APP_CAPABILITY = `Application tools (version ${APP_TOOL_CONTRACT_VERSION}) let you operate this z-pet app through the host instead of guessing UI or writing app-private data. Discovery: app.list_capabilities reports what this instance supports and why something is unavailable; app.explain_workflow returns the steps of import-pet-package or activate-suite. State: suite.list lists installed pet suites; ai.connection.list lists configured AI connections with credential presence only (never keys); inbox.status summarizes this pet's pending package delivery requests under the workspace inbox directory. Package import: suite.package.select delivers a .zpet/.zip file or package directory into the pet inbox (the user picks a file in a host dialog, or approves a path you supply); suite.package.inspect returns a low-sensitive package summary; suite.package.preview_install produces the install plan and previewFingerprint; suite.package.install requires that fingerprint plus a separate user confirmation in the host UI and imports a NEW suite without switching the active pet. suite.activate switches the active pet and also needs its own user confirmation. Skills: skills.list reports agent skills with their per-suite invocation state (off / explicit / auto); skills.set_invocation and skills.set_external_discovery change those settings only after the user confirms a host card — never claim a setting changed unless the tool result says ok, and never edit skill state files directly. Never claim an install, activation, delivery or setting change happened unless the tool result says ok; a denied or missing confirmation is user-declined, not a failure to retry silently. Install and activate are never merged. Do not write app state files directly; the host owns preferences, asset stores and credentials.`;
+export const APP_CAPABILITY = `Application tools (version ${APP_TOOL_CONTRACT_VERSION}) let you operate this z-pet app through the host instead of guessing UI or writing app-private data. Discovery: app.list_capabilities reports what this instance supports and why something is unavailable; app.explain_workflow returns the steps of import-pet-package or activate-suite. State: suite.list lists installed pet suites; ai.connection.list lists configured AI connections with credential presence only (never keys); inbox.status summarizes this pet's pending package delivery requests under the workspace inbox directory. Package import: suite.package.select delivers a .zpet/.zip file or package directory into the pet inbox (the user picks a file in a host dialog, or approves a path you supply); suite.package.inspect returns a low-sensitive package summary; suite.package.preview_install produces the install plan and previewFingerprint; suite.package.install requires that fingerprint plus a separate user confirmation in the host UI and imports a NEW suite without switching the active pet. suite.activate switches the active pet and also needs its own user confirmation. Skills: skills.list reports agent skills with their per-suite invocation state (off / explicit / auto); skills.set_invocation and skills.set_external_discovery change those settings only after the user confirms a host card — never claim a setting changed unless the tool result says ok, and never edit skill state files directly. Pet hatching: pet.hatch.start launches a new pet generation from one user-approved reference image (separate confirmation, real provider quota); pet.hatch.status polls the low-sensitive task snapshot; pet.hatch.cancel stops a task; pet.hatch.prepare_install delivers a finished .zpet into the inbox so the normal suite.package preview/install flow applies. Never claim an install, activation, delivery, setting change or generation happened unless the tool result says ok; a denied or missing confirmation is user-declined, not a failure to retry silently. Install and activate are never merged. Do not write app state files directly; the host owns preferences, asset stores and credentials.`;
 
 const toolDescriptions = {
   "app.list_capabilities": "List this app instance's supported agent tools with version, availability and reason codes. Read-only.",
@@ -216,6 +261,10 @@ const toolDescriptions = {
   "skills.list": "List agent skills visible to this pet with source kind, diagnostic state and per-suite invocation mode (off / explicit / auto). Read-only.",
   "skills.set_invocation": "Enable, disable or change a skill's invocation mode for the current pet. Shows a host confirmation card; nothing changes until the user confirms.",
   "skills.set_external_discovery": "Turn the external global skill sources on or off. Shows a host confirmation card; nothing changes until the user confirms.",
+  "pet.hatch.start": "Start generating a new pet from one reference image (name, optional description/style, absolute image path). The user confirms a host card first; generation consumes real provider quota. Returns an opaque taskId.",
+  "pet.hatch.status": "Read the low-sensitive snapshot of a hatch generation task: status, phase, progress, failure and package availability. Read-only.",
+  "pet.hatch.cancel": "Request cancellation of a running hatch generation task. Stopping is protective; the task snapshot reports the cancelled state.",
+  "pet.hatch.prepare_install": "Deliver a finished hatch package (.zpet) into this pet's inbox and get the requestId for suite.package.inspect / preview_install / install. Read-only for user data.",
 };
 
 const toolParameters = {
@@ -232,6 +281,10 @@ const toolParameters = {
   "suite.activate": { properties: { suiteId: { type: "string", maxLength: 160, description: "Installed suite to activate." } }, required: ["suiteId"] },
   "skills.set_invocation": { properties: { skillId: { type: "string", maxLength: 192, description: "Skill id from skills.list." }, invocation: { type: "string", enum: ["off", "explicit", "auto"], description: "New invocation mode for the current pet." } }, required: ["skillId", "invocation"] },
   "skills.set_external_discovery": { properties: { enabled: { type: "boolean", description: "Whether external global skill sources may be scanned." } }, required: ["enabled"] },
+  "pet.hatch.start": { properties: { petName: { type: "string", maxLength: 80, description: "Name for the new pet." }, description: { type: "string", maxLength: 500, description: "Optional personality and look description." }, style: { type: "string", maxLength: 240, description: "Optional art style note." }, referencePath: { type: "string", maxLength: 4096, description: "Absolute path of the reference image (PNG/JPG/WebP) the user provided or approved." } }, required: ["petName", "referencePath"] },
+  "pet.hatch.status": { properties: { taskId: { type: "string", maxLength: 96, description: "Hatch task id from pet.hatch.start." } }, required: ["taskId"] },
+  "pet.hatch.cancel": { properties: { taskId: { type: "string", maxLength: 96, description: "Hatch task id to cancel." } }, required: ["taskId"] },
+  "pet.hatch.prepare_install": { properties: { taskId: { type: "string", maxLength: 96, description: "Finished hatch task whose package should be delivered." } }, required: ["taskId"] },
 };
 
 export function appTools(execute) {

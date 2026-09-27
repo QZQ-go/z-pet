@@ -16,7 +16,7 @@ Related: ../../architecture/ai/character-knowledge-skill.done.md, ../../architec
 
 ## 当前交接摘要
 
-进度（2026-09-27）：Phase 0–3 已落地。Phase 0 契约、Phase 1 原生 registry（默认外部关闭零扫描、suite 绑定、发送边界 chat snapshot）、Phase 2 导入/设置页/app tools 已提交。Phase 3 落地：`src/skills/pet-skill-chat-assembly.ts`（auto metadata 预算装配、`$name` 显式调用解析、正文边界声明与截断标记）、`pet-chat-ai-responder` 每轮装配（suppressPersona 不查阅）、`skill-auto-metadata` / `skill-load` 低敏 trace（不记正文与 Token）、`pet-chat-bootstrap` 在发送边界按轮捕获 skills snapshot（失败降级为无 Skill 继续）。显式调用采用 `$skill-name` 路径；composer 图形化 Skill 选择器列为后续 UX 改进项（非验收必需）。待办：Phase 4 hatch-pet、Phase 5 验收与文档回填。
+进度（2026-09-27）：Phase 0–4 已落地。Phase 0 契约、Phase 1 原生 registry、Phase 2 导入/设置页/app tools、Phase 3 聊天装配（auto metadata、`$name` 显式调用、发送边界快照与低敏 trace）均已提交。Phase 4 落地：随应用发布的内置 `hatch-pet` Skill（`src-tauri/resources/skills/`，默认 explicit、不受外部源开关影响）、`pet.hatch.start`（宿主确认卡 → 前端执行器经既有 hatch facade 创建并启动，只回 opaque taskId）、`pet.hatch.status` / `pet.hatch.cancel`（Rust 本地低敏快照投影）、`pet.hatch.prepare_install`（复用 inbox 投递，衔接既有 preview_install / install 确认流）；Rust broker、worker 契约与前端三层 schema 镜像并有两侧测试。待办：Phase 5 真实目录验收与长期文档回填。
 
 2026-09-27 已确认本任务的产品边界和第一版路线。桌宠应能读取并调用可复用的 `SKILL.md` 工作流，但普通桌宠用户不应因为机器上存在全局 Agent Skill 仓库而被动消耗上下文或暴露个人操作能力。
 

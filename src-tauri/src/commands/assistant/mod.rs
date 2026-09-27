@@ -864,6 +864,10 @@ impl TaskGuard {
                 preferences_root: self.preferences_root.clone(),
                 skills_env: self.skills_env.clone(),
                 suite_id: Some(self.suite_id.clone()),
+                hatch_root: self
+                    .preferences_root
+                    .as_deref()
+                    .map(crate::commands::hatch_tasks::hatch_task_root_for_app_data),
                 platform: if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" },
                 app_version: env!("CARGO_PKG_VERSION"),
             }),

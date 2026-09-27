@@ -39,6 +39,11 @@ export interface AssistantHostRequest {
   skillId?: string;
   invocation?: 'off' | 'explicit' | 'auto';
   enabled?: boolean;
+  petName?: string;
+  description?: string;
+  style?: string;
+  referencePath?: string;
+  hatchTaskId?: string;
   inbox?: AssistantInboxFacts;
   createdAt: number;
 }
@@ -82,6 +87,8 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'suite.activate': '切换当前桌宠',
   'skills.list': '查看 Skill 列表', 'skills.set_invocation': '调整 Skill 启停',
   'skills.set_external_discovery': '调整外部 Skill 源',
+  'pet.hatch.start': '开始生成桌宠', 'pet.hatch.status': '查看生成任务',
+  'pet.hatch.cancel': '取消生成任务', 'pet.hatch.prepare_install': '投递生成包',
 };
 
 /** Keep provider failures readable without exposing their raw responses. */

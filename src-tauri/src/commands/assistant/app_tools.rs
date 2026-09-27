@@ -30,6 +30,10 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "skills.list",
     "skills.set_invocation",
     "skills.set_external_discovery",
+    "pet.hatch.start",
+    "pet.hatch.status",
+    "pet.hatch.cancel",
+    "pet.hatch.prepare_install",
 ];
 
 /// Low-sensitive projection of one pending host-executed app tool call.
@@ -55,6 +59,16 @@ pub(crate) struct HostRequest {
     pub invocation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pet_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hatch_description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hatch_task_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox: Option<InboxFacts>,
     pub created_at: u64,
@@ -85,6 +99,9 @@ pub(crate) enum LocalExecution {
     SuiteList,
     InboxStatus,
     SkillList,
+    HatchStatus(String),
+    HatchCancel(String),
+    HatchPrepareInstall(String),
 }
 
 pub(crate) struct ParsedAppTool {
@@ -97,6 +114,11 @@ pub(crate) struct ParsedAppTool {
     pub skill_id: Option<String>,
     pub invocation: Option<String>,
     pub enabled: Option<bool>,
+    pub pet_name: Option<String>,
+    pub hatch_description: Option<String>,
+    pub style: Option<String>,
+    pub reference_path: Option<String>,
+    pub hatch_task_id: Option<String>,
 }
 
 impl ParsedAppTool {
@@ -115,6 +137,8 @@ impl ParsedAppTool {
             "suite.activate" => &["suiteId"],
             "skills.set_invocation" => &["skillId", "invocation"],
             "skills.set_external_discovery" => &["enabled"],
+            "pet.hatch.start" => &["petName", "description", "style", "referencePath"],
+            "pet.hatch.status" | "pet.hatch.cancel" | "pet.hatch.prepare_install" => &["taskId"],
             _ => return Err("unsupported-tool"),
         };
         if object.keys().any(|key| !fields.contains(&key.as_str())) {
@@ -144,10 +168,54 @@ impl ParsedAppTool {
                 _ => Err("invalid-arguments"),
             }
         };
+        // Hatch task ids are opaque `hatch-<hex>` tokens from the facade.
+        let valid_hatch_task_id_arg =
+            |value: Option<&Value>| -> Result<Option<String>, &'static str> {
+                match value {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(value)) if valid_hatch_task_id(value) => {
+                        Ok(Some(value.clone()))
+                    }
+                    _ => Err("invalid-arguments"),
+                }
+            };
+        let bounded_hatch_text = |value: Option<&Value>, max: usize| -> Result<Option<String>, &'static str> {
+            match value {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::String(value)) => {
+                    let trimmed = value.trim();
+                    if trimmed.chars().any(|c| c.is_control()) || trimmed.len() > max {
+                        Err("invalid-arguments")
+                    } else if trimmed.is_empty() {
+                        // Optional hatch texts collapse to absent; required
+                        // fields reject absence at the required-argument gate.
+                        Ok(None)
+                    } else {
+                        Ok(Some(value.clone()))
+                    }
+                }
+                _ => Err("invalid-arguments"),
+            }
+        };
         let request_id = valid_id_arg(args.get("requestId"))?;
         let suite_id = valid_id_arg(args.get("suiteId"))?;
         let skill_id = valid_skill_id_arg(args.get("skillId"))?;
+        let pet_name = bounded_hatch_text(args.get("petName"), 80)?;
+        let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
+        let style = bounded_hatch_text(args.get("style"), 240)?;
+        let hatch_task_id = valid_hatch_task_id_arg(args.get("taskId"))?;
         let payload_path = match args.get("path") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if !value.trim().is_empty()
+                    && !value.contains('\0')
+                    && value.len() <= 4096 =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let reference_path = match args.get("referencePath") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
                 if !value.trim().is_empty()
@@ -217,6 +285,16 @@ impl ParsedAppTool {
                     return Err("invalid-arguments");
                 }
             }
+            "pet.hatch.start" => {
+                if pet_name.is_none() || reference_path.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "pet.hatch.status" | "pet.hatch.cancel" | "pet.hatch.prepare_install" => {
+                if hatch_task_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
             _ => {}
         }
         Ok(Self {
@@ -229,8 +307,21 @@ impl ParsedAppTool {
             skill_id,
             invocation,
             enabled,
+            pet_name,
+            hatch_description,
+            style,
+            reference_path,
+            hatch_task_id,
         })
     }
+}
+
+/// Hatch task ids are opaque `hatch-<hex>` tokens shared by the parser and
+/// the result validator.
+fn valid_hatch_task_id(task_id: &str) -> bool {
+    task_id.len() <= 96
+        && task_id.starts_with("hatch-")
+        && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
 fn now_ms() -> u64 {
@@ -248,6 +339,7 @@ pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
             | "suite.activate"
             | "skills.set_invocation"
             | "skills.set_external_discovery"
+            | "pet.hatch.start"
     )
 }
 
@@ -263,6 +355,7 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
             | "suite.activate"
             | "skills.set_invocation"
             | "skills.set_external_discovery"
+            | "pet.hatch.start"
     )
 }
 
@@ -272,7 +365,8 @@ pub(crate) fn host_kind(name: &str) -> &'static str {
         | "suite.package.install"
         | "suite.activate"
         | "skills.set_invocation"
-        | "skills.set_external_discovery" => "confirm",
+        | "skills.set_external_discovery"
+        | "pet.hatch.start" => "confirm",
         _ => "auto",
     }
 }
@@ -323,6 +417,11 @@ fn host_request(
         skill_id: parsed.skill_id.clone(),
         invocation: parsed.invocation.clone(),
         enabled: parsed.enabled,
+        pet_name: parsed.pet_name.clone(),
+        hatch_description: parsed.hatch_description.clone(),
+        style: parsed.style.clone(),
+        reference_path: parsed.reference_path.clone(),
+        hatch_task_id: parsed.hatch_task_id.clone(),
         inbox,
         created_at: now_ms(),
     };
@@ -404,6 +503,22 @@ pub(crate) fn plan(
             let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
             Ok(AppToolPlan::Host { request, receiver })
         }
+        "pet.hatch.start" => {
+            if parsed.pet_name.is_none() || parsed.reference_path.is_none() {
+                return Err(fail("invalid-arguments"));
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "pet.hatch.status" => Ok(AppToolPlan::Local(LocalExecution::HatchStatus(
+            parsed.hatch_task_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
+        "pet.hatch.cancel" => Ok(AppToolPlan::Local(LocalExecution::HatchCancel(
+            parsed.hatch_task_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
+        "pet.hatch.prepare_install" => Ok(AppToolPlan::Local(LocalExecution::HatchPrepareInstall(
+            parsed.hatch_task_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
         _ => Err(fail("unsupported-tool")),
     }
 }
@@ -414,8 +529,89 @@ pub(crate) struct LocalContext {
     pub preferences_root: Option<PathBuf>,
     pub skills_env: Option<crate::commands::skills::SkillsEnv>,
     pub suite_id: Option<String>,
+    pub hatch_root: Option<PathBuf>,
     pub platform: &'static str,
     pub app_version: &'static str,
+}
+
+/// Bounded projection of a hatch task snapshot for model-facing tool
+/// results: opaque ids, status machine facts and low-sensitive summaries
+/// only — never run paths, prompts or provider payloads.
+fn project_hatch_snapshot(snapshot: &Value) -> Value {
+    json!({
+        "taskId": snapshot["taskId"],
+        "status": snapshot["status"],
+        "phase": snapshot["phase"],
+        "petName": snapshot["petName"],
+        "progress": snapshot["progress"],
+        "failure": snapshot["failure"],
+        "artifact": snapshot["artifact"],
+    })
+}
+
+fn execute_hatch_local(execution: &LocalExecution, context: &LocalContext) -> Value {
+    let Some(hatch_root) = context.hatch_root.as_deref() else {
+        return fail("hatch-unavailable");
+    };
+    let task_id = match execution {
+        LocalExecution::HatchStatus(task_id)
+        | LocalExecution::HatchCancel(task_id)
+        | LocalExecution::HatchPrepareInstall(task_id) => task_id,
+        _ => return fail("invalid-arguments"),
+    };
+    match execution {
+        LocalExecution::HatchStatus(_) => {
+            match crate::commands::hatch_tasks::app_tool_hatch_status(hatch_root, task_id) {
+                Ok(snapshot) => json!({
+                    "ok": true, "code": "ok",
+                    "task": project_hatch_snapshot(&snapshot),
+                }),
+                Err(error) => fail(&hatch_error_code(&error)),
+            }
+        }
+        LocalExecution::HatchCancel(_) => {
+            match crate::commands::hatch_tasks::app_tool_hatch_cancel(hatch_root, task_id) {
+                Ok(snapshot) => json!({
+                    "ok": true, "code": "ok",
+                    "task": project_hatch_snapshot(&snapshot),
+                }),
+                Err(error) => fail(&hatch_error_code(&error)),
+            }
+        }
+        LocalExecution::HatchPrepareInstall(_) => {
+            let package = match crate::commands::hatch_tasks::app_tool_hatch_package_path(
+                hatch_root, task_id,
+            ) {
+                Ok(package) => package,
+                Err(error) => return fail(&hatch_error_code(&error)),
+            };
+            match inbox::deliver(&context.workspace, &package) {
+                Ok(request) => json!({
+                    "ok": true, "code": "ok",
+                    "requestId": request.request_id,
+                    "sourceKind": request.source_kind,
+                    "payloadBytes": request.payload_bytes,
+                    "payloadSha256": request.payload_sha256,
+                }),
+                Err(code) => fail(&code),
+            }
+        }
+        _ => fail("invalid-arguments"),
+    }
+}
+
+/// Maps facade error sentences onto kebab-case tool codes.
+fn hatch_error_code(error: &str) -> String {
+    let lowered = error.to_lowercase();
+    if lowered.contains("not found") {
+        "hatch-task-not-found".to_owned()
+    } else if lowered.contains("package is not ready") {
+        "hatch-package-not-ready".to_owned()
+    } else if lowered.contains("invalid hatch task id") {
+        "invalid-arguments".to_owned()
+    } else {
+        "hatch-command-failed".to_owned()
+    }
 }
 
 pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) -> Value {
@@ -450,6 +646,9 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
             }
             None => fail("skills-unavailable"),
         },
+        LocalExecution::HatchStatus(_)
+        | LocalExecution::HatchCancel(_)
+        | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
     }
 }
 
@@ -484,6 +683,10 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("skills.list", "none", "none", false, true),
         capability_entry("skills.set_invocation", "approval", "change-skill-setting", true, true),
         capability_entry("skills.set_external_discovery", "approval", "change-skill-setting", true, true),
+        capability_entry("pet.hatch.start", "approval", "start-generation-task", true, false),
+        capability_entry("pet.hatch.status", "none", "none", false, true),
+        capability_entry("pet.hatch.cancel", "none", "cancel-generation-task", false, true),
+        capability_entry("pet.hatch.prepare_install", "none", "inbox-write", false, true),
     ]
 }
 
@@ -564,6 +767,13 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         "skills.list" => &["ok", "code", "externalDiscovery", "skills", "sources"],
         "skills.set_invocation" => &["ok", "code", "skillId", "invocation"],
         "skills.set_external_discovery" => &["ok", "code", "externalDiscovery"],
+        "pet.hatch.start" => &["ok", "code", "taskId", "status", "phase", "petName"],
+        "pet.hatch.status" | "pet.hatch.cancel" => &[
+            "ok", "code", "task",
+        ],
+        "pet.hatch.prepare_install" => &[
+            "ok", "code", "requestId", "sourceKind", "payloadBytes", "payloadSha256",
+        ],
         _ => return false,
     };
     if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
@@ -675,6 +885,32 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                     .is_some_and(|mode| matches!(mode, "off" | "explicit" | "auto"))
         }
         "skills.set_external_discovery" => value["externalDiscovery"].is_boolean(),
+        "pet.hatch.start" => {
+            value["taskId"]
+                .as_str()
+                .is_some_and(|task_id| valid_hatch_task_id(task_id))
+                && bounded("status", 32)
+                && bounded("phase", 64)
+                && bounded("petName", 80)
+        }
+        "pet.hatch.status" | "pet.hatch.cancel" => value["task"].as_object().is_some_and(|task| {
+            task.len() <= 8
+                && task.get("taskId").is_some_and(Value::is_string)
+                && task.get("status").is_some_and(Value::is_string)
+                && task.get("phase").is_some_and(Value::is_string)
+                && (task.get("petName").is_none() || task["petName"].is_string())
+                && (task.get("progress").map_or(true, |v| v.is_null() || v.is_object()))
+                && (task.get("failure").map_or(true, |v| v.is_null() || v.is_object()))
+                && (task.get("artifact").map_or(true, |v| v.is_null() || v.is_object()))
+        }),
+        "pet.hatch.prepare_install" => {
+            value["requestId"].is_string()
+                && value["sourceKind"].as_str() == Some("zpet")
+                && value["payloadBytes"].as_u64().is_some_and(|bytes| bytes > 0)
+                && value["payloadSha256"].as_str().is_some_and(|hash| {
+                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
+                })
+        }
         _ => false,
     }
 }
@@ -712,6 +948,7 @@ impl PreparedAppOperation {
                     preferences_root: None,
                     skills_env: None,
                     suite_id: None,
+                    hatch_root: None,
                     platform: "unknown",
                     app_version: env!("CARGO_PKG_VERSION"),
                 });

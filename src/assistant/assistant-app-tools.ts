@@ -573,6 +573,53 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				await failTool(request, code);
 			}
 		},
+		/**
+		 * Starts a hatch generation task after the user confirmed the card.
+		 * Reuses the existing hatch task facade commands; the model only ever
+		 * sees the opaque taskId and the low-sensitive snapshot projection.
+		 */
+		async runHatchStart(request: AssistantHostRequest): Promise<void> {
+			if (handled.has(request.id)) return;
+			running.add(request.id);
+			const petName = request.petName;
+			const referencePath = request.referencePath;
+			if (!petName || !referencePath) {
+				await failTool(request, 'invalid-arguments');
+				return;
+			}
+			const displayName = referencePath.split(/[\\/]/).pop() ?? 'reference';
+			try {
+				const createRequest = {
+					profileId: 'single-image-suite',
+					petName,
+					...(request.description ? { description: request.description } : {}),
+					...(request.style ? { style: request.style } : {}),
+					reference: {
+						kind: 'image' as const,
+						sourcePath: referencePath,
+						displayName,
+					},
+				};
+				const created = await invoke<Record<string, unknown>>('hatch_task_create', { request: createRequest });
+				const taskId = typeof created.taskId === 'string' ? created.taskId : undefined;
+				if (!taskId) {
+					await failTool(request, 'hatch-command-failed');
+					return;
+				}
+				const started = await invoke<Record<string, unknown>>('hatch_task_start_pipeline', { taskId });
+				await resolveTool(request, {
+					ok: true,
+					code: 'ok',
+					taskId,
+					status: typeof started.status === 'string' ? started.status : 'unknown',
+					phase: typeof started.phase === 'string' ? started.phase : 'unknown',
+					petName: typeof started.petName === 'string' ? started.petName : petName,
+				});
+			} catch (error) {
+				const code = typeof error === 'string' ? error : 'hatch-command-failed';
+				await failTool(request, code);
+			}
+		},
 	};
 }
 

@@ -1414,3 +1414,73 @@ mod diagnostics_contract {
         let _ = fs::remove_dir_all(root);
     }
 }
+
+mod app_tool_bridge {
+    use super::*;
+
+    #[test]
+    fn app_tool_status_reports_low_sensitive_snapshot() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({"profileId": "single-image-suite", "petName": "桥接小宠"}),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"].as_str().expect("task id").to_owned();
+
+        let status = app_tool_hatch_status(&root, &task_id).expect("status should load");
+        assert_eq!(status["taskId"], json!(task_id));
+        assert_eq!(status["status"], json!("queued"));
+        assert!(status.get("runDir").is_none() || status["runDir"].is_null());
+
+        let missing = app_tool_hatch_status(&root, "hatch-doesnotexist");
+        assert!(missing.is_err());
+        let invalid = app_tool_hatch_status(&root, "../escape");
+        assert!(invalid.is_err());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn app_tool_cancel_writes_the_marker_and_reports_cancelled() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({"profileId": "single-image-suite", "petName": "取消小宠"}),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"].as_str().expect("task id").to_owned();
+
+        let snapshot = app_tool_hatch_cancel(&root, &task_id).expect("cancel should succeed");
+        assert_eq!(snapshot["status"], json!("cancelled"));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn app_tool_package_path_requires_a_finished_package() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({"profileId": "single-image-suite", "petName": "打包小宠"}),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"].as_str().expect("task id").to_owned();
+
+        let early = app_tool_hatch_package_path(&root, &task_id);
+        assert!(early.is_err());
+
+        let package = root.join(&task_id).join(HATCH_TASK_PACKAGE_FILE_NAME);
+        fs::write(&package, b"fake-zpet-bytes").expect("package should be written");
+        let resolved = app_tool_hatch_package_path(&root, &task_id).expect("package resolves");
+        assert!(resolved.ends_with(HATCH_TASK_PACKAGE_FILE_NAME));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_root_for_app_data_joins_the_directory() {
+        let root = hatch_task_root_for_app_data(std::path::Path::new("/app-data"));
+        assert_eq!(root, std::path::PathBuf::from("/app-data/hatch-tasks"));
+    }
+}

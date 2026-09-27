@@ -389,5 +389,38 @@ fn read_optional_run_json(run_dir: &Path, relative_path: &str) -> Result<Option<
         .map_err(|_| "Hatch task JSON is invalid".to_string())
 }
 
+// ---- Assistant app-tool bridge (ZP-2026-0081 Phase 4) ----
+// Thin root-explicit wrappers so the app-tool broker can reuse the task
+// facade without an AppHandle. The broker only ever sees opaque task ids
+// and the low-sensitive snapshot projection.
+
+pub(crate) fn hatch_task_root_for_app_data(app_data_root: &Path) -> std::path::PathBuf {
+    app_data_root.join(HATCH_TASK_ROOT_DIRECTORY)
+}
+
+pub(crate) fn app_tool_hatch_status(task_root: &Path, task_id: &str) -> Result<Value, String> {
+    let task_dir = task_root::resolve_hatch_task_dir_in_root(task_root, task_id)?;
+    get_hatch_task_status_from_resolved_task_dir(&task_dir)
+}
+
+pub(crate) fn app_tool_hatch_cancel(task_root: &Path, task_id: &str) -> Result<Value, String> {
+    let task_dir = task_root::resolve_hatch_task_dir_in_root(task_root, task_id)?;
+    cancel_hatch_task_from_resolved_task_dir(&task_dir)
+}
+
+/// Returns the task's finished `package.zpet` path after verifying it
+/// exists as a regular file inside the task directory.
+pub(crate) fn app_tool_hatch_package_path(
+    task_root: &Path,
+    task_id: &str,
+) -> Result<std::path::PathBuf, String> {
+    let task_dir = task_root::resolve_hatch_task_dir_in_root(task_root, task_id)?;
+    let package = resolve_hatch_task_package_output(&task_dir)?;
+    if !package.is_file() {
+        return Err("Hatch package is not ready".to_string());
+    }
+    Ok(package)
+}
+
 #[cfg(test)]
 mod tests;
