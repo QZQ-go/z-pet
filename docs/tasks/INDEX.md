@@ -37,6 +37,16 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0084](./proposed/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-09-27 |
+| [ZP-2026-0085](./proposed/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-09-27 |
+| [ZP-2026-0086](./proposed/ZP-2026-0086-ai-first-run-setup-and-preview-route.md) | AI 首次启动配置向导与无配置体验路径 | 2026-09-27 |
+| [ZP-2026-0087](./proposed/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-09-27 |
+| [ZP-2026-0088](./proposed/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-09-27 |
+| [ZP-2026-0089](./proposed/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-09-27 |
+| [ZP-2026-0090](./proposed/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-27 |
+| [ZP-2026-0091](./proposed/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-09-27 |
+| [ZP-2026-0092](./proposed/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md) | AI Provider 开源对标与长期文档基线 | 2026-09-27 |
+| [ZP-2026-0093](./proposed/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-09-27 |
 | [ZP-2026-0080](./proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) | 旧 native AI 聊天 adapter 退场裁决 | 2026-09-26 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |

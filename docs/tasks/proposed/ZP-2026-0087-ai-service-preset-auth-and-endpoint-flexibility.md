@@ -1,0 +1,46 @@
+ID: ZP-2026-0087
+Kind: feature
+Priority: P1
+Title: AI 服务预设认证模式与 API 地址灵活性
+Owner: qzq
+Created: 2026-09-27
+Updated: 2026-09-27
+Scope: ai, console, provider
+Source: 2026-09-27 AI 模型配置开源发行审计
+Depends-On: ZP-2026-0084
+Related: ZP-2026-0036
+
+# AI 服务预设认证模式与 API 地址灵活性
+
+## 目标
+
+让服务预设准确表达认证、协议和 endpoint，而不是把所有服务都压缩成“必填 API Key + 隐藏默认地址”。
+
+## 当前事实与入口
+
+- [service preset catalog](../../../src/ai/ai-service-preset-catalog.ts) 将自定义 OpenAI-compatible 固定为 `required` Key。
+- [render utils](../../../src/console/ai-settings-render-utils.ts) 对多数必填 Key 的云服务隐藏 API 地址输入。
+- [settings panel](../../../src/console/ai-settings-panel.ts) 只对 custom 空地址做测试阻断。
+- 智谱 Coding Plan、区域 endpoint、企业网关和无鉴权内网服务都无法被同一套表单自然表达。
+
+## 计划分步交付
+
+1. 把认证模式建模为 `required / optional / none`，允许自定义服务选择认证模式。
+2. 让所有支持自定义 endpoint 的服务都能在不丢失 service preset 语义的情况下编辑地址。
+3. 增加 URL 规范化、协议、origin、路径和 endpoint 组合的保存前校验。
+4. 将服务商账号类型、协议格式、API 地址和 Key 输入组织成连续的连接步骤。
+5. 对无 Key 本地服务、代理服务、区域地址和错误路径增加测试。
+
+## 验收标准
+
+- [ ] 自定义无鉴权 OpenAI-compatible 服务可以保存、发现模型和聊天。
+- [ ] 用户可以为云服务修改区域、代理或企业网关地址，并看到当前生效地址摘要。
+- [ ] 空地址、错误协议、错误 endpoint 后缀和不支持的组合在保存或测试前被明确指出。
+- [ ] 切换 service preset 时旧地址和旧 Key 不会被静默复用到不兼容服务。
+- [ ] 表单仍能隐藏高级字段，但存在明确的“修改 API 地址 / 认证方式”入口。
+
+## 非目标、风险与回滚
+
+- 不在本任务中维护每个 Provider 的全部私有参数；只建立通用认证和 endpoint contract。
+- 服务端仍可能要求额外 header 或特殊协议，需通过兼容模式或自定义配置表达并在诊断中说明。
+
