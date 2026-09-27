@@ -6,6 +6,7 @@ mod cleanup;
 mod constants;
 mod diagnostics;
 mod executor;
+pub(crate) mod interaction;
 mod markers;
 mod package;
 mod pipeline;
@@ -323,6 +324,7 @@ fn load_task_snapshot_from_run(
         .ok_or_else(|| "Hatch task jobs manifest is invalid".to_string())?;
     let coverage = read_optional_run_json(&run_dir, "qa/slot-coverage.json")?;
     let summary = read_optional_run_json(&run_dir, "qa/run-summary.json")?;
+    let interaction_report = read_optional_run_json(&run_dir, "qa/interaction-profile.json")?;
     let package_has_preview = package_available
         && resolve_optional_run_file(&run_dir, PACKAGE_PREVIEW_RUN_PATH)?.is_some();
     let pipeline_state = read_hatch_task_pipeline_state(task_dir)?;
@@ -357,7 +359,7 @@ fn load_task_snapshot_from_run(
             })
     };
 
-    Ok(build_task_snapshot_with_status_override(
+    let mut snapshot = build_task_snapshot_with_status_override(
         &request,
         jobs,
         coverage.as_ref(),
@@ -368,7 +370,16 @@ fn load_task_snapshot_from_run(
         cleanup_state,
         status_override,
         progress_override,
-    ))
+    );
+    if let Some(report) = interaction_report.as_ref() {
+        if let Some(snapshot_object) = snapshot.as_object_mut() {
+            snapshot_object.insert(
+                "interaction".to_string(),
+                interaction::interaction_report_snapshot(report),
+            );
+        }
+    }
+    Ok(snapshot)
 }
 
 fn read_required_run_json(run_dir: &Path, relative_path: &str) -> Result<Value, String> {

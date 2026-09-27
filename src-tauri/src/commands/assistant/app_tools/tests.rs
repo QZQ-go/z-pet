@@ -71,6 +71,62 @@ fn parses_every_application_tool_strictly() {
 }
 
 #[test]
+fn parses_and_validates_hatch_interaction_profiles() {
+    let parsed = ParsedAppTool::new(
+        "pet.hatch.start",
+        &json!({
+            "petName": "守夜人",
+            "referencePath": "/tmp/ref.png",
+            "interactionProfile": {
+                "relationship": "  高冷的男性守夜人  ",
+                "upperBodyClick": "observe",
+                "lowerBodyClick": "none",
+                "freeActivity": ["rest-tiptoe", "rest-looking"],
+                "forbiddenStates": ["shy"],
+            },
+        }),
+    )
+    .expect("valid interaction profile should parse");
+    let profile = parsed
+        .interaction_profile
+        .expect("profile should be carried");
+    assert_eq!(profile["relationship"], "高冷的男性守夜人");
+    assert_eq!(profile["upperBodyClick"], "observe");
+    assert_eq!(profile["lowerBodyClick"], "none");
+    assert_eq!(profile["forbiddenStates"], json!(["shy"]));
+
+    let invalid_profiles = [
+        json!({"salute": "always"}),
+        json!({"upperBodyClick": "flirt"}),
+        json!({"relationship": "长".repeat(201)}),
+        json!({"relationship": "see https://example.test"}),
+        json!({"freeActivity": []}),
+        json!({"forbiddenStates": []}),
+        json!({"forbiddenStates": ["shy", "shy"]}),
+        json!({}),
+        json!({"lowerBodyClick": "shy", "forbiddenStates": ["shy"]}),
+        json!({"upperBodyClick": "confused", "forbiddenStates": ["confused"]}),
+    ];
+    for profile in invalid_profiles {
+        assert!(
+            ParsedAppTool::new(
+                "pet.hatch.start",
+                &json!({"petName": "x", "referencePath": "/tmp/a.png", "interactionProfile": profile})
+            )
+            .is_err(),
+            "expected profile to be rejected: {profile}"
+        );
+    }
+    // The interaction profile key itself is rejected on tools that do not
+    // accept it.
+    assert!(ParsedAppTool::new(
+        "pet.hatch.status",
+        &json!({"taskId": "hatch-abc123", "interactionProfile": {}})
+    )
+    .is_err());
+}
+
+#[test]
 fn validates_success_and_failure_result_contracts() {
     let capabilities = json!({
         "ok": true, "code": "ok", "toolVersion": 1, "appVersion": "0.1.0", "platform": "darwin",
@@ -95,7 +151,15 @@ fn validates_success_and_failure_result_contracts() {
     ));
     assert!(valid_result(
         "suite.package.preview_install",
-        &json!({"ok": true, "code": "ok", "requestId": "req-1", "suiteId": "imported-1", "suiteName": "F", "assetCount": 1, "routeCount": 1, "personaImported": false, "knowledgeSkillImported": false, "risks": ["new-suite"], "previewFingerprint": "b".repeat(64)})
+        &json!({"ok": true, "code": "ok", "requestId": "req-1", "suiteId": "imported-1", "suiteName": "F", "assetCount": 1, "routeCount": 1, "personaImported": false, "knowledgeSkillImported": false, "interactionOrigin": "hatch-profile", "interactionRoutes": [{"token": "pet-click.body", "actionGroupId": null}], "risks": ["new-suite"], "previewFingerprint": "b".repeat(64)})
+    ));
+    assert!(valid_result(
+        "suite.package.inspect",
+        &json!({"ok": true, "code": "ok", "requestId": "req-1", "packageName": null, "packageId": "sha256-abc", "author": null, "version": null, "assetCount": 1, "routeCount": 1, "personaSummary": null, "interactionOrigin": null, "interactionRoutes": [], "warnings": []})
+    ));
+    assert!(!valid_result(
+        "suite.package.inspect",
+        &json!({"ok": true, "code": "ok", "requestId": "req-1", "packageName": null, "packageId": "sha256-abc", "author": null, "version": null, "assetCount": 1, "routeCount": 1, "personaSummary": null, "interactionOrigin": "user-profile", "interactionRoutes": [], "warnings": []})
     ));
     assert!(!valid_result("app.restart", &json!({"ok": true, "code": "ok"})));
     assert!(valid_result(
@@ -129,6 +193,14 @@ fn validates_success_and_failure_result_contracts() {
     assert!(valid_result(
         "pet.hatch.status",
         &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd", "status": "running", "phase": "generate", "petName": "小宠", "progress": {"stage": "generate"}, "failure": null, "artifact": {"kind": "zpet-package", "available": false, "hasPreview": false}}})
+    ));
+    assert!(valid_result(
+        "pet.hatch.status",
+        &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd", "status": "running", "phase": "qa", "petName": "守夜人", "interaction": {"origin": "hatch-profile", "upperBodyClick": "observe", "forbiddenStates": ["shy"], "appliedRoutes": [{"token": "pet-click.body", "actionGroupId": null, "source": "profile"}]}, "progress": null, "failure": null, "artifact": null}})
+    ));
+    assert!(!valid_result(
+        "pet.hatch.status",
+        &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd", "status": "running", "phase": "qa", "interaction": {"origin": "user-profile"}}})
     ));
     assert!(!valid_result(
         "pet.hatch.status",

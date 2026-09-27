@@ -169,6 +169,8 @@ describe('assistant app tool executor', () => {
 		const result = harness.resolved[0].result;
 		expect(result).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', packageName: 'Inbox Pet', assetCount: 1, routeCount: 1 });
 		expect(String(result.personaSummary)).toBe('null');
+		expect(result.interactionOrigin).toBeNull();
+		expect(result.interactionRoutes).toEqual([{ token: 'pet-click.body', actionGroupId: 'idle' }]);
 	});
 
 	it('rejects a swapped archive payload with the stable mismatch code and a receipt', async () => {		const archive = await serializePetSuitePackageArchive(createBundle());
@@ -412,6 +414,46 @@ describe('assistant app tool executor', () => {
 			status: 'running',
 			phase: 'generate',
 			petName: '小宠',
+		});
+	});
+
+	it('forwards the confirmed interaction profile into the hatch create request', async () => {
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'hatch_task_create') {
+				return { taskId: 'hatch-def456', status: 'queued', phase: 'prepare', petName: '守夜人' };
+			}
+			if (command === 'hatch_task_start_pipeline') {
+				return { taskId: 'hatch-def456', status: 'running', phase: 'generate', petName: '守夜人' };
+			}
+			return undefined;
+		});
+		const harness = createHarness();
+		await harness.executor.runHatchStart(hostRequest({
+			tool: 'pet.hatch.start',
+			kind: 'confirm',
+			petName: '守夜人',
+			referencePath: '/tmp/refs/guard.png',
+			interactionProfile: {
+				relationship: '高冷的男性守夜人，公事公办',
+				upperBodyClick: 'observe',
+				lowerBodyClick: 'none',
+				freeActivity: ['rest-tiptoe', 'rest-looking'],
+				forbiddenStates: ['shy'],
+			},
+		}));
+		const createCall = invokeMock.mock.calls.find(([command]) => command === 'hatch_task_create');
+		expect(createCall?.[1]).toMatchObject({
+			request: {
+				profileId: 'single-image-suite',
+				petName: '守夜人',
+				interactionProfile: {
+					relationship: '高冷的男性守夜人，公事公办',
+					upperBodyClick: 'observe',
+					lowerBodyClick: 'none',
+					freeActivity: ['rest-tiptoe', 'rest-looking'],
+					forbiddenStates: ['shy'],
+				},
+			},
 		});
 	});
 

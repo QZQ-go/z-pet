@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -20,6 +20,7 @@ pub(super) struct HatchCreateRequest {
     pub(super) pet_name: String,
     pub(super) description: String,
     pub(super) style: String,
+    pub(super) interaction: Option<Value>,
     reference: Option<HatchCreateReference>,
 }
 
@@ -48,12 +49,20 @@ pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequ
 
     let description = optional_hatch_create_text(value.get("description"), 500)?;
     let style = optional_hatch_create_text(value.get("style"), 240)?;
+    let interaction = match value.get("interactionProfile") {
+        None | Some(Value::Null) => None,
+        Some(profile) => Some(
+            super::interaction::validate_interaction_profile(profile)
+                .map_err(|_| "Invalid hatch task interaction profile".to_string())?,
+        ),
+    };
     let reference = read_hatch_create_reference(value.get("reference"))?;
 
     Ok(HatchCreateRequest {
         pet_name,
         description,
         style,
+        interaction,
         reference,
     })
 }
@@ -119,14 +128,21 @@ pub(super) fn write_prepared_hatch_run(
     }
     let reference_manifest = stage_hatch_reference(run_dir, request.reference.as_ref())?;
 
+    let pet_manifest = {
+        let mut pet = Map::new();
+        pet.insert("name".to_string(), json!(request.pet_name));
+        pet.insert("description".to_string(), json!(request.description));
+        pet.insert("style".to_string(), json!(request.style));
+        if let Some(interaction) = request.interaction.as_ref() {
+            pet.insert("interaction".to_string(), interaction.clone());
+        }
+        Value::Object(pet)
+    };
+
     let request_manifest = json!({
         "format": "z-pet-hatch-run",
         "version": TASK_SNAPSHOT_VERSION,
-        "pet": {
-            "name": request.pet_name,
-            "description": request.description,
-            "style": request.style,
-        },
+        "pet": pet_manifest,
         "profile": {
             "id": DEFAULT_PROFILE_ID,
             "asset_mode": "single-image",
@@ -304,7 +320,7 @@ fn sha256_file_hex(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
-fn contains_sensitive_hatch_task_text(value: &str) -> bool {
+pub(super) fn contains_sensitive_hatch_task_text(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     lower.contains("api key")
         || lower.contains("authorization")

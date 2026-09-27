@@ -21,6 +21,10 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("skills.set_external_discovery", { enabled: true })).toEqual({ enabled: true });
     expect(validateAppToolArguments("pet.hatch.start", { petName: "小宠", referencePath: "/tmp/ref.png" })).toEqual({ petName: "小宠", referencePath: "/tmp/ref.png" });
     expect(validateAppToolArguments("pet.hatch.start", { petName: "小宠", description: "温柔", style: "Q版", referencePath: "/tmp/ref.png" })).toMatchObject({ petName: "小宠" });
+    expect(validateAppToolArguments("pet.hatch.start", {
+      petName: "守夜人", referencePath: "/tmp/ref.png",
+      interactionProfile: { relationship: "高冷同事", upperBodyClick: "observe", lowerBodyClick: "none", freeActivity: ["rest-tiptoe"], forbiddenStates: ["shy"] },
+    })).toMatchObject({ interactionProfile: { upperBodyClick: "observe" } });
     expect(validateAppToolArguments("pet.hatch.status", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("pet.hatch.prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
   });
@@ -42,6 +46,15 @@ describe("app tool arguments", () => {
     ["string enabled flag", "skills.set_external_discovery", { enabled: "yes" }],
     ["hatch start without name", "pet.hatch.start", { referencePath: "/tmp/a.png" }],
     ["hatch start with relative path only", "pet.hatch.start", { petName: "x" }],
+    ["hatch profile with unknown field", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { salute: "always" } }],
+    ["hatch profile with empty object", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: {} }],
+    ["hatch profile with unknown route", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { upperBodyClick: "flirt" } }],
+    ["hatch profile with overlong relationship", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { relationship: "长".repeat(201) } }],
+    ["hatch profile with duplicated forbidden state", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { forbiddenStates: ["shy", "shy"] } }],
+    ["hatch profile with empty forbidden states", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { forbiddenStates: [] } }],
+    ["hatch profile with unknown free activity", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { freeActivity: ["rest-dance"] } }],
+    ["hatch profile with conflicting route and forbidden state", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { lowerBodyClick: "shy", forbiddenStates: ["shy"] } }],
+    ["hatch profile as array", "pet.hatch.start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: ["shy"] }],
     ["hatch status with non-hatch id", "pet.hatch.status", { taskId: "task-1" }],
     ["hatch status without id", "pet.hatch.status", {}],
     ["hatch prepare with bad id", "pet.hatch.prepare_install", { taskId: "hatch-XYZ" }],
@@ -59,8 +72,14 @@ describe("app tool results", () => {
     })).toMatchObject({ requestId: "req-1", sourceKind: "zpet" });
     expect(validateAppToolResult("suite.package.preview_install", {
       ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2,
-      personaImported: false, knowledgeSkillImported: false, risks: ["new-suite"], previewFingerprint: HEX64,
+      personaImported: false, knowledgeSkillImported: false, interactionOrigin: "hatch-profile",
+      interactionRoutes: [{ token: "pet-click.body", actionGroupId: null }],
+      risks: ["new-suite"], previewFingerprint: HEX64,
     })).toMatchObject({ previewFingerprint: HEX64 });
+    expect(validateAppToolResult("suite.package.inspect", {
+      ok: true, code: "ok", requestId: "req-1", packageName: "Firefly", packageId: "sha256-abc", author: "Z-Pet Hatch", version: null,
+      assetCount: 17, routeCount: 14, personaSummary: null, interactionOrigin: "hatch-default", interactionRoutes: [], warnings: [],
+    })).toMatchObject({ assetCount: 17 });
     expect(validateAppToolResult("skills.list", {
       ok: true, code: "ok", externalDiscovery: false,
       skills: [{ skillId: "builtin/hatch-pet", name: "hatch-pet", description: "Hatch.", sourceKind: "builtin", diagnostic: "ready", invocation: "explicit", hasScripts: false }],
@@ -71,7 +90,7 @@ describe("app tool results", () => {
     expect(validateAppToolResult("pet.hatch.start", { ok: true, code: "ok", taskId: "hatch-abc123", status: "queued", phase: "prepare", petName: "小宠" })).toMatchObject({ taskId: "hatch-abc123" });
     expect(validateAppToolResult("pet.hatch.status", {
       ok: true, code: "ok",
-      task: { taskId: "hatch-abc123", status: "running", phase: "generate", petName: "小宠", progress: { stage: "generate" }, failure: null, artifact: { kind: "zpet-package", available: false, hasPreview: false } },
+      task: { taskId: "hatch-abc123", status: "running", phase: "generate", petName: "小宠", interaction: { origin: "hatch-profile", upperBodyClick: "observe", forbiddenStates: ["shy"] }, progress: { stage: "generate" }, failure: null, artifact: { kind: "zpet-package", available: false, hasPreview: false } },
     })).toMatchObject({ ok: true });
     expect(validateAppToolResult("pet.hatch.prepare_install", {
       ok: true, code: "ok", requestId: "req-1", sourceKind: "zpet", payloadBytes: 4096, payloadSha256: HEX64,
@@ -92,6 +111,9 @@ describe("app tool results", () => {
     ["skill set without boolean flag", "skills.set_external_discovery", { ok: true, code: "ok", externalDiscovery: "yes" }],
     ["hatch start with non-hatch task id", "pet.hatch.start", { ok: true, code: "ok", taskId: "task-1", status: "queued", phase: "prepare", petName: "x" }],
     ["hatch status with thin task", "pet.hatch.status", { ok: true, code: "ok", task: { taskId: "hatch-a" } }],
+    ["hatch status with bad interaction origin", "pet.hatch.status", { ok: true, code: "ok", task: { taskId: "hatch-a", status: "running", phase: "qa", interaction: { origin: "user-profile" } } }],
+    ["preview without interaction fields", "suite.package.preview_install", { ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2, personaImported: false, knowledgeSkillImported: false, risks: [], previewFingerprint: HEX64 }],
+    ["inspect with bad interaction route entry", "suite.package.inspect", { ok: true, code: "ok", requestId: "req-1", packageName: null, packageId: "sha256-abc", author: null, version: null, assetCount: 1, routeCount: 1, personaSummary: null, interactionOrigin: null, interactionRoutes: [{ token: "pet-click.head" }], warnings: [] }],
     ["hatch prepare with wrong kind", "pet.hatch.prepare_install", { ok: true, code: "ok", requestId: "r", sourceKind: "zip", payloadBytes: 1, payloadSha256: HEX64 }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolResult(name, value)).toThrow("invalid-tool-result");

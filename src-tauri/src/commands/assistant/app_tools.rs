@@ -68,6 +68,8 @@ pub(crate) struct HostRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interaction_profile: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hatch_task_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox: Option<InboxFacts>,
@@ -118,6 +120,7 @@ pub(crate) struct ParsedAppTool {
     pub hatch_description: Option<String>,
     pub style: Option<String>,
     pub reference_path: Option<String>,
+    pub interaction_profile: Option<Value>,
     pub hatch_task_id: Option<String>,
 }
 
@@ -137,7 +140,7 @@ impl ParsedAppTool {
             "suite.activate" => &["suiteId"],
             "skills.set_invocation" => &["skillId", "invocation"],
             "skills.set_external_discovery" => &["enabled"],
-            "pet.hatch.start" => &["petName", "description", "style", "referencePath"],
+            "pet.hatch.start" => &["petName", "description", "style", "referencePath", "interactionProfile"],
             "pet.hatch.status" | "pet.hatch.cancel" | "pet.hatch.prepare_install" => &["taskId"],
             _ => return Err("unsupported-tool"),
         };
@@ -226,6 +229,13 @@ impl ParsedAppTool {
             }
             _ => return Err("invalid-arguments"),
         };
+        let interaction_profile = match args.get("interactionProfile") {
+            None | Some(Value::Null) => None,
+            Some(profile) => Some(
+                crate::commands::hatch_tasks::interaction::validate_interaction_profile(profile)
+                    .map_err(|_| "invalid-arguments")?,
+            ),
+        };
         let preview_fingerprint = match args.get("previewFingerprint") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
@@ -311,6 +321,7 @@ impl ParsedAppTool {
             hatch_description,
             style,
             reference_path,
+            interaction_profile,
             hatch_task_id,
         })
     }
@@ -421,6 +432,7 @@ fn host_request(
         hatch_description: parsed.hatch_description.clone(),
         style: parsed.style.clone(),
         reference_path: parsed.reference_path.clone(),
+        interaction_profile: parsed.interaction_profile.clone(),
         hatch_task_id: parsed.hatch_task_id.clone(),
         inbox,
         created_at: now_ms(),
@@ -543,6 +555,7 @@ fn project_hatch_snapshot(snapshot: &Value) -> Value {
         "status": snapshot["status"],
         "phase": snapshot["phase"],
         "petName": snapshot["petName"],
+        "interaction": snapshot["interaction"],
         "progress": snapshot["progress"],
         "failure": snapshot["failure"],
         "artifact": snapshot["artifact"],
@@ -756,11 +769,13 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         ],
         "suite.package.inspect" => &[
             "ok", "code", "requestId", "packageName", "packageId", "author", "version",
-            "assetCount", "routeCount", "personaSummary", "warnings",
+            "assetCount", "routeCount", "personaSummary", "interactionOrigin", "interactionRoutes",
+            "warnings",
         ],
         "suite.package.preview_install" => &[
             "ok", "code", "requestId", "suiteId", "suiteName", "assetCount", "routeCount",
-            "personaImported", "knowledgeSkillImported", "risks", "previewFingerprint",
+            "personaImported", "knowledgeSkillImported", "interactionOrigin", "interactionRoutes",
+            "risks", "previewFingerprint",
         ],
         "suite.package.install" => &["ok", "code", "requestId", "suiteId", "suiteName", "assetCount"],
         "suite.activate" => &["ok", "code", "suiteId", "previousSuiteId"],
@@ -838,6 +853,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && bounded("personaSummary", 1000)
                 && count("assetCount")
                 && count("routeCount")
+                && valid_interaction_routes_result(&value["interactionOrigin"], &value["interactionRoutes"])
                 && array("warnings", 16)
         }
         "suite.package.preview_install" => {
@@ -848,6 +864,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && value["knowledgeSkillImported"].is_boolean()
                 && count("assetCount")
                 && count("routeCount")
+                && valid_interaction_routes_result(&value["interactionOrigin"], &value["interactionRoutes"])
                 && array("risks", 16)
                 && value["previewFingerprint"].as_str().is_some_and(|hash| {
                     hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
@@ -899,6 +916,25 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && task.get("status").is_some_and(Value::is_string)
                 && task.get("phase").is_some_and(Value::is_string)
                 && (task.get("petName").is_none() || task["petName"].is_string())
+                && (task.get("interaction").map_or(true, |interaction| {
+                    interaction.is_null()
+                        || interaction.as_object().is_some_and(|interaction| {
+                            interaction.len() <= 7
+                                && interaction
+                                    .get("origin")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|origin| {
+                                        origin == "hatch-profile" || origin == "hatch-default"
+                                    })
+                                && interaction.values().all(|field| {
+                                    field.is_string()
+                                        || field.is_null()
+                                        || field
+                                            .as_array()
+                                            .is_some_and(|items| items.len() <= 20)
+                                })
+                        })
+                }))
                 && (task.get("progress").map_or(true, |v| v.is_null() || v.is_object()))
                 && (task.get("failure").map_or(true, |v| v.is_null() || v.is_object()))
                 && (task.get("artifact").map_or(true, |v| v.is_null() || v.is_object()))
@@ -917,6 +953,36 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
 
 pub(crate) fn max_app_tool_calls() -> usize {
     MAX_INBOX_TOOL_CALLS
+}
+
+/// Bounded check for the interaction summary fields host executors attach to
+/// package inspect/preview results (ZP-2026-0083).
+fn valid_interaction_routes_result(origin: &Value, routes: &Value) -> bool {
+    let origin_ok = origin.is_null()
+        || origin
+            .as_str()
+            .is_some_and(|origin| origin == "hatch-profile" || origin == "hatch-default");
+    let routes_ok = routes.as_array().is_some_and(|entries| {
+        entries.len() <= 16
+            && entries.iter().all(|entry| {
+                let object = entry.as_object();
+                object.is_some_and(|object| {
+                    object.len() == 2
+                        && object
+                            .get("token")
+                            .and_then(Value::as_str)
+                            .is_some_and(|token| !token.is_empty() && token.len() <= 32)
+                        && match object.get("actionGroupId") {
+                            Some(Value::Null) => true,
+                            Some(Value::String(action_group_id)) => {
+                                !action_group_id.is_empty() && action_group_id.len() <= 128
+                            }
+                            _ => false,
+                        }
+                })
+            })
+    });
+    origin_ok && routes_ok
 }
 
 /// One authorized application tool execution. Local tools run inline; host

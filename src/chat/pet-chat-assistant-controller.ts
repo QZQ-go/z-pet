@@ -213,6 +213,21 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       const summary = preview
         ? `<p class="pet-chat-assistant__path">将安装新套组「${escapeHtml(preview.suiteName)}」 · ${preview.assetCount} 项素材 · ${preview.routeCount} 条动作路由</p>`
         : '<p class="pet-chat-assistant__path">安装前需要先生成预览；若预览已过期会要求重新预览。</p>';
+      const interactionTokenLabels: Record<string, string> = {
+        'pet-click.head': '上半身点击',
+        'pet-click.body': '下半身点击',
+        'context-menu.feedback': '菜单反馈',
+        'scheduler.free-activity': '空闲行为',
+      };
+      const interactionLines = (preview?.interactionRoutes ?? [])
+        .filter((route) => interactionTokenLabels[route.token])
+        .map((route) => `· ${interactionTokenLabels[route.token]} → ${route.actionGroupId === 'scheduler.free-activity.pool' ? '空闲轮换池' : route.actionGroupId ?? '未绑定'}`);
+      const originLine = preview?.interactionOrigin
+        ? `<p class="pet-chat-assistant__path">互动绑定来源：${preview.interactionOrigin === 'hatch-profile' ? '生成时的角色互动设定' : '默认公式'}</p>`
+        : '';
+      const interactionSummary = preview && interactionLines?.length
+        ? `${originLine}<p class="pet-chat-assistant__path">实际路由：</p>${interactionLines.map((line) => `<p class="pet-chat-assistant__path">${escapeHtml(line)}</p>`).join('')}`
+        : '';
       const trust = hostTrustChoices.get(request.id) ?? { persona: false, knowledgeSkill: false };
       const personaLine = preview?.hasPersona
         ? `<label class="pet-chat-assistant__permission"><input type="checkbox" data-assistant-host-trust-persona="${id}"${trust.persona ? ' checked' : ''}>同时导入包附带的人格（${escapeHtml(preview.packageName ?? '')}）</label>`
@@ -223,6 +238,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认安装桌宠包">
         <p class="pet-chat-assistant__target">确认安装桌宠包</p>
         ${summary}
+        ${interactionSummary}
         <p class="pet-chat-assistant__notice">安装会创建新套组并写入素材；当前桌宠保持不变，切换需要另行确认。</p>
         ${personaLine}${knowledgeLine}
         <div class="pet-chat-assistant__actions">
@@ -275,11 +291,50 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       </section>`;
     }
     if (request.tool === 'pet.hatch.start') {
+      const profile = request.interactionProfile;
+      const routeLabels: Record<string, string> = {
+        greet: '打招呼',
+        observe: '观察回应',
+        'head-pat': '摸头',
+        shy: '害羞',
+        'phone-call': '接电话',
+        angry: '生气',
+        confused: '疑惑',
+        smug: '得意',
+        none: '无反应',
+      };
+      const freeActivityLabels: Record<string, string> = {
+        'rest-phone': '玩手机',
+        'rest-tiptoe': '踮脚观察',
+        'rest-popsicle': '吃冰棍',
+        'rest-looking': '张望',
+      };
+      const forbiddenLabels: Record<string, string> = {
+        shy: '害羞',
+        'star-eyes': '星星眼',
+        singing: '唱歌',
+        crying: '大哭',
+        angry: '生气',
+        happy: '开心',
+        sleepy: '困倦',
+        smug: '得意',
+        confused: '疑惑',
+      };
+      const profileLines = profile
+        ? [
+            profile.relationship ? `关系与边界：${profile.relationship}` : '',
+            profile.upperBodyClick ? `上半身点击：${routeLabels[profile.upperBodyClick] ?? profile.upperBodyClick}` : '',
+            profile.lowerBodyClick ? `下半身点击：${routeLabels[profile.lowerBodyClick] ?? profile.lowerBodyClick}` : '',
+            profile.freeActivity?.length ? `空闲行为：${profile.freeActivity.map((behavior) => freeActivityLabels[behavior] ?? behavior).join('、')}` : '',
+            profile.forbiddenStates?.length ? `禁用 AI 状态：${profile.forbiddenStates.map((state) => forbiddenLabels[state] ?? state).join('、')}` : '',
+          ].filter(Boolean)
+        : [];
       return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认开始生成桌宠">
         <p class="pet-chat-assistant__target">开始生成新桌宠「${escapeHtml(request.petName ?? '')}」</p>
         ${request.description ? `<p class="pet-chat-assistant__path">描述：${escapeHtml(request.description)}</p>` : ''}
         ${request.style ? `<p class="pet-chat-assistant__path">风格：${escapeHtml(request.style)}</p>` : ''}
         <p class="pet-chat-assistant__path">参考图：${escapeHtml(request.referencePath ?? '')}</p>
+        ${profileLines.length ? `<p class="pet-chat-assistant__path">互动设定（将写入生成包的动作路由）：</p>${profileLines.map((line) => `<p class="pet-chat-assistant__path">· ${escapeHtml(line)}</p>`).join('')}` : '<p class="pet-chat-assistant__notice">未提供互动设定时，生成包会沿用默认公式（上半身点击摸头、下半身点击害羞）；可在安装预览时检查实际路由。</p>'}
         <p class="pet-chat-assistant__notice">生成会调用已配置的图像服务并消耗额度；完成后先进入包预览，安装为套组与切换当前桌宠都需要另行确认。</p>
         <div class="pet-chat-assistant__actions">
           <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-hatch-start="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认生成</button>

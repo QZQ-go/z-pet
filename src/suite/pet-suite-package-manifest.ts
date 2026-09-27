@@ -80,6 +80,18 @@ export interface PetSuiteActionGroupsV2Portable {
   groups: PetSuitePackageActionGroup[];
 }
 
+/**
+ * Bounded authoring summary carried by hatch-generated packages so install
+ * previews can show where the interaction bindings came from (ZP-2026-0083).
+ * The routes themselves live in `actionRoutes`; this block only records the
+ * origin and the constraints the author applied.
+ */
+export interface PetSuitePackageInteractionProfile {
+  origin: 'hatch-profile' | 'hatch-default';
+  relationship?: string;
+  forbiddenStates?: string[];
+}
+
 export interface PetSuitePackageManifestAsset {
   path: string;
   mime: PetSuitePackageAssetMime;
@@ -118,6 +130,7 @@ export interface PetSuitePackageManifestSuite
   actionRoutes: PetActionRoutesV1;
   galleryItems: PetSuitePackageManifestGalleryItem[];
   avatar?: PetSuitePackageAvatar;
+  interactionProfile?: PetSuitePackageInteractionProfile;
 }
 
 export interface PetSuitePackageManifest {
@@ -391,6 +404,11 @@ function sanitizeManifestSuite(
   const avatar = sanitizeManifestAvatar(candidate.avatar, assets);
   if (candidate.avatar !== undefined && !avatar) return null;
 
+  // A declared but invalid interaction profile summary is dropped instead of
+  // refusing the package: the routes stay authoritative, this block is
+  // display provenance for install previews.
+  const interactionProfile = sanitizeManifestInteractionProfile(candidate.interactionProfile);
+
   // A declared but structurally invalid chat stage profile falls back to the
   // identity default instead of refusing the package: it is a shareable
   // presentation preference, not package lore.
@@ -409,10 +427,55 @@ function sanitizeManifestSuite(
     actionRoutes,
     galleryItems,
     ...(avatar ? { avatar } : {}),
+    ...(interactionProfile ? { interactionProfile } : {}),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
     ...(chatStage ? { chatStage } : {}),
     ...(knowledgeSkill ? { knowledgeSkill } : {}),
   };
+}
+
+function sanitizeManifestInteractionProfile(
+  value: unknown,
+): PetSuitePackageInteractionProfile | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const candidate = value as Partial<PetSuitePackageInteractionProfile>;
+  if (candidate.origin !== 'hatch-profile' && candidate.origin !== 'hatch-default') {
+    return undefined;
+  }
+
+  const relationship = candidate.relationship === undefined
+    ? undefined
+    : sanitizePortableBoundedText(candidate.relationship, 200);
+  const forbiddenStates = Array.isArray(candidate.forbiddenStates)
+    && candidate.forbiddenStates.length > 0
+    && candidate.forbiddenStates.length <= 9
+    && candidate.forbiddenStates.every(
+      (state) => typeof state === 'string'
+        && state.length > 0
+        && state.length <= 24
+        && /^[a-z-]+$/.test(state),
+    )
+    ? [...candidate.forbiddenStates]
+    : undefined;
+
+  return {
+    origin: candidate.origin,
+    ...(relationship ? { relationship } : {}),
+    ...(forbiddenStates ? { forbiddenStates } : {}),
+  };
+}
+
+function sanitizePortableBoundedText(value: unknown, maxLength: number): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const text = value.trim();
+  return text.length > 0 && text.length <= maxLength && !containsUnsafePortableText(text)
+    ? text
+    : undefined;
 }
 
 function sanitizeManifestAvatar(

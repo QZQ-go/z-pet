@@ -276,6 +276,88 @@ mod reference_staging {
     use super::*;
 
     #[test]
+    fn hatch_task_create_persists_interaction_profile() {
+        let root = create_test_root();
+        let snapshot = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "守夜人",
+                "interactionProfile": {
+                    "relationship": "  高冷的男性守夜人，公事公办  ",
+                    "upperBodyClick": "observe",
+                    "lowerBodyClick": "none",
+                    "freeActivity": ["rest-tiptoe", "rest-looking"],
+                    "forbiddenStates": ["shy"],
+                },
+            }),
+        )
+        .expect("task with valid profile should be created");
+
+        assert_eq!(snapshot["interaction"]["origin"], "hatch-profile");
+        assert_eq!(snapshot["interaction"]["relationship"], "高冷的男性守夜人，公事公办");
+        assert_eq!(snapshot["interaction"]["upperBodyClick"], "observe");
+        assert_eq!(snapshot["interaction"]["lowerBodyClick"], "none");
+        assert_eq!(
+            snapshot["interaction"]["forbiddenStates"],
+            json!(["shy"])
+        );
+
+        let task_id = snapshot["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let run_dir = root
+            .join(task_id)
+            .join("run")
+            .canonicalize()
+            .expect("run dir should resolve");
+        let request =
+            read_required_run_json(&run_dir, "zpet_request.json").expect("request should read");
+        assert_eq!(request["pet"]["interaction"]["upperBodyClick"], "observe");
+        assert_eq!(request["pet"]["interaction"]["lowerBodyClick"], "none");
+        assert_eq!(
+            request["pet"]["interaction"]["forbiddenStates"],
+            json!(["shy"])
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_create_rejects_invalid_interaction_profiles() {
+        let root = create_test_root();
+        let invalid_profiles = [
+            json!({"salute": "always"}),
+            json!({"relationship": "长".repeat(201)}),
+            json!({"upperBodyClick": "flirt"}),
+            json!({"relationship": "see https://example.test/key"}),
+            json!({"freeActivity": []}),
+            json!({"freeActivity": ["rest-phone", "rest-phone"]}),
+            json!({"forbiddenStates": []}),
+            json!({"forbiddenStates": ["shy", "shy"]}),
+            json!({}),
+            json!({"lowerBodyClick": "shy", "forbiddenStates": ["shy"]}),
+            json!({"upperBodyClick": "smug", "forbiddenStates": ["smug"]}),
+        ];
+        for profile in invalid_profiles {
+            let result = create_hatch_task_in_root(
+                &root,
+                &json!({
+                    "profileId": "single-image-suite",
+                    "petName": "小Z",
+                    "interactionProfile": profile,
+                }),
+            );
+            assert!(
+                result.is_err(),
+                "expected profile to be rejected: {profile}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn hatch_task_create_prepares_queued_run_without_paths() {
         let root = create_test_root();
         let snapshot = create_hatch_task_in_root(

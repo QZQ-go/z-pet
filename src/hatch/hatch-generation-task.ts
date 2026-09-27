@@ -84,12 +84,22 @@ export interface HatchGenerationReferenceInput extends HatchGenerationReferenceS
 	sourcePath: string;
 }
 
+/** Bounded role-aware interaction decisions (ZP-2026-0083). */
+export interface HatchGenerationInteractionProfile {
+	relationship?: string;
+	upperBodyClick?: string;
+	lowerBodyClick?: string;
+	freeActivity?: string[];
+	forbiddenStates?: string[];
+}
+
 export interface HatchGenerationTaskRequest {
 	profileId: HatchGenerationProfileId;
 	petName: string;
 	description?: string;
 	style?: string;
 	reference?: HatchGenerationReferenceSummary;
+	interaction?: HatchGenerationInteractionProfile;
 }
 
 export interface HatchGenerationTaskCreateRequest
@@ -255,6 +265,7 @@ export function createDefaultHatchGenerationTaskRequest(
 		description?: string;
 		style?: string;
 		reference?: HatchGenerationReferenceSummary | HatchGenerationReferenceInput;
+		interaction?: HatchGenerationInteractionProfile;
 	},
 ): HatchGenerationTaskCreateRequest {
 	return {
@@ -285,6 +296,7 @@ function createHatchGenerationTaskRequestSummary(input: {
 	description?: string;
 	style?: string;
 	reference?: HatchGenerationReferenceSummary;
+	interaction?: HatchGenerationInteractionProfile;
 }): HatchGenerationTaskRequest {
 	return {
 		profileId: HATCH_SINGLE_IMAGE_PROFILE_ID,
@@ -295,6 +307,15 @@ function createHatchGenerationTaskRequestSummary(input: {
 			? {
 					...input.reference,
 					displayName: normalizeHatchTaskText(input.reference.displayName),
+				}
+			: undefined,
+		interaction: input.interaction
+			? {
+					relationship: normalizeOptionalHatchTaskText(input.interaction.relationship),
+					upperBodyClick: input.interaction.upperBodyClick,
+					lowerBodyClick: input.interaction.lowerBodyClick,
+					freeActivity: input.interaction.freeActivity,
+					forbiddenStates: input.interaction.forbiddenStates,
 				}
 			: undefined,
 	};
@@ -327,6 +348,7 @@ export function parseHatchGenerationTaskSnapshot(
 			request: createHatchGenerationTaskRequestSummary({
 				petName: readString(value.petName) || "Hatch 桌宠",
 				reference: parseToolReference(value.reference),
+				interaction: parseToolInteraction(value.interaction),
 			}),
 			progress: parseToolTaskProgress(value.progress, value.phase),
 			failure: parseToolTaskFailure(value.failure),
@@ -399,6 +421,7 @@ export function findHatchGenerationLowSensitivityViolations(
 		["request.description", snapshot.request.description],
 		["request.style", snapshot.request.style],
 		["request.reference.displayName", snapshot.request.reference?.displayName],
+		["request.interaction.relationship", snapshot.request.interaction?.relationship],
 		["progress.message", snapshot.progress?.message],
 		["failure.message", snapshot.failure?.message],
 		["packageResult.packageId", snapshot.packageResult?.packageId],
@@ -517,6 +540,27 @@ function parseToolTaskProgress(
 			? normalizeOptionalHatchTaskText(readString(value.message))
 			: undefined,
 	};
+}
+
+function parseToolInteraction(value: unknown): HatchGenerationInteractionProfile | undefined {
+	if (!isRecord(value) || value.origin !== "hatch-profile") {
+		return undefined;
+	}
+	const freeActivity = readStringArray(value.freeActivity);
+	const forbiddenStates = readStringArray(value.forbiddenStates);
+	return {
+		relationship: normalizeOptionalHatchTaskText(readString(value.relationship)),
+		upperBodyClick: readString(value.upperBodyClick),
+		lowerBodyClick: readString(value.lowerBodyClick),
+		...(freeActivity.length ? { freeActivity } : {}),
+		...(forbiddenStates.length ? { forbiddenStates } : {}),
+	};
+}
+
+function readStringArray(value: unknown): string[] {
+	return Array.isArray(value)
+		? value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
+		: [];
 }
 
 function parseToolReference(value: unknown): HatchGenerationReferenceSummary | undefined {

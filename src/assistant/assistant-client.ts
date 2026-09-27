@@ -26,6 +26,39 @@ export interface AssistantInboxFacts {
   preferencesRevision?: number;
 }
 
+/** Bounded role-aware hatch interaction profile (ZP-2026-0083). */
+export interface AssistantHatchInteractionProfile {
+  relationship?: string;
+  upperBodyClick?: HatchInteractionRoute;
+  lowerBodyClick?: HatchInteractionRoute;
+  freeActivity?: HatchFreeActivityBehavior[];
+  forbiddenStates?: HatchForbiddenState[];
+}
+
+export type HatchInteractionRoute =
+  | 'greet'
+  | 'observe'
+  | 'head-pat'
+  | 'shy'
+  | 'phone-call'
+  | 'angry'
+  | 'confused'
+  | 'smug'
+  | 'none';
+
+export type HatchFreeActivityBehavior = 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking';
+
+export type HatchForbiddenState =
+  | 'shy'
+  | 'star-eyes'
+  | 'singing'
+  | 'crying'
+  | 'angry'
+  | 'happy'
+  | 'sleepy'
+  | 'smug'
+  | 'confused';
+
 /** A pending application tool call executed by this chat window (ZP-2026-0073). */
 export interface AssistantHostRequest {
   id: string;
@@ -43,6 +76,7 @@ export interface AssistantHostRequest {
   description?: string;
   style?: string;
   referencePath?: string;
+  interactionProfile?: AssistantHatchInteractionProfile;
   hatchTaskId?: string;
   inbox?: AssistantInboxFacts;
   createdAt: number;

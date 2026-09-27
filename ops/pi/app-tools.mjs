@@ -30,6 +30,12 @@ const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_-]{0,191}$/;
 const HATCH_TASK_ID_PATTERN = /^hatch-[0-9a-f]{1,90}$/;
 const HEX64_PATTERN = /^[a-f0-9]{64}$/;
 const WORKFLOWS = new Set(["import-pet-package", "activate-suite"]);
+// Bounded role-aware interaction profile vocabulary (ZP-2026-0083); must
+// mirror the Rust broker and tools/z-pet-tool validation.
+const HATCH_INTERACTION_ROUTE_CHOICES = new Set(["greet", "observe", "head-pat", "shy", "phone-call", "angry", "confused", "smug", "none"]);
+const HATCH_INTERACTION_FREE_ACTIVITY_CHOICES = new Set(["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"]);
+const HATCH_INTERACTION_FORBIDDEN_STATE_CHOICES = new Set(["shy", "star-eyes", "singing", "crying", "angry", "happy", "sleepy", "smug", "confused"]);
+const HATCH_INTERACTION_ROUTE_STATE_CONFLICTS = new Map([["shy", "shy"], ["angry", "angry"], ["confused", "confused"], ["smug", "smug"]]);
 
 const argumentFields = {
   "app.list_capabilities": new Set(),
@@ -45,11 +51,40 @@ const argumentFields = {
   "suite.activate": new Set(["suiteId"]),
   "skills.set_invocation": new Set(["skillId", "invocation"]),
   "skills.set_external_discovery": new Set(["enabled"]),
-  "pet.hatch.start": new Set(["petName", "description", "style", "referencePath"]),
+  "pet.hatch.start": new Set(["petName", "description", "style", "referencePath", "interactionProfile"]),
   "pet.hatch.status": new Set(["taskId"]),
   "pet.hatch.cancel": new Set(["taskId"]),
   "pet.hatch.prepare_install": new Set(["taskId"]),
 };
+
+function validateHatchInteractionProfile(value) {
+  if (value === undefined || value === null) return;
+  if (typeof value !== "object" || Array.isArray(value)) throw new Error("invalid-arguments");
+  const keys = Object.keys(value);
+  const allowed = new Set(["relationship", "upperBodyClick", "lowerBodyClick", "freeActivity", "forbiddenStates"]);
+  if (keys.length === 0 || keys.some((key) => !allowed.has(key))) throw new Error("invalid-arguments");
+
+  const forbiddenStates = value.forbiddenStates;
+  if (forbiddenStates !== undefined) {
+    if (!Array.isArray(forbiddenStates) || forbiddenStates.length === 0
+      || new Set(forbiddenStates).size !== forbiddenStates.length
+      || forbiddenStates.some((state) => typeof state !== "string" || !HATCH_INTERACTION_FORBIDDEN_STATE_CHOICES.has(state))) throw new Error("invalid-arguments");
+  }
+  if (value.relationship !== undefined
+    && (typeof value.relationship !== "string" || Buffer.byteLength(value.relationship) > 200
+      || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value.relationship))) throw new Error("invalid-arguments");
+  for (const field of ["upperBodyClick", "lowerBodyClick"]) {
+    if (value[field] === undefined) continue;
+    if (typeof value[field] !== "string" || !HATCH_INTERACTION_ROUTE_CHOICES.has(value[field])) throw new Error("invalid-arguments");
+    const conflictState = HATCH_INTERACTION_ROUTE_STATE_CONFLICTS.get(value[field]);
+    if (conflictState !== undefined && Array.isArray(forbiddenStates) && forbiddenStates.includes(conflictState)) throw new Error("invalid-arguments");
+  }
+  if (value.freeActivity !== undefined) {
+    if (!Array.isArray(value.freeActivity) || value.freeActivity.length === 0
+      || new Set(value.freeActivity).size !== value.freeActivity.length
+      || value.freeActivity.some((behavior) => typeof behavior !== "string" || !HATCH_INTERACTION_FREE_ACTIVITY_CHOICES.has(behavior))) throw new Error("invalid-arguments");
+  }
+}
 
 export function validateAppToolArguments(name, value) {
   if (!APP_TOOL_NAMES.includes(name) || !value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid-arguments");
@@ -74,6 +109,7 @@ export function validateAppToolArguments(name, value) {
           || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value[field]))) throw new Error("invalid-arguments");
     }
     if (typeof value.referencePath !== "string" || !value.referencePath.trim() || value.referencePath.includes("\0") || Buffer.byteLength(value.referencePath) > 4096) throw new Error("invalid-arguments");
+    validateHatchInteractionProfile(value.interactionProfile);
   }
   if (["pet.hatch.status", "pet.hatch.cancel", "pet.hatch.prepare_install"].includes(name)
     && (typeof value.taskId !== "string" || !HATCH_TASK_ID_PATTERN.test(value.taskId))) throw new Error("invalid-arguments");
@@ -101,6 +137,13 @@ const CONNECTION_ENTRY = new Set(["connectionId", "name", "provider", "defaultMo
 const INBOX_ENTRY = new Set(["requestId", "sourceKind", "payloadBytes", "ready", "status"]);
 const SKILL_ENTRY = new Set(["skillId", "name", "description", "sourceKind", "diagnostic", "invocation", "hasScripts"]);
 const SKILL_SOURCE_ENTRY = new Set(["sourceId", "label", "kind", "path", "enabled", "state"]);
+const INTERACTION_ROUTE_ENTRY = new Set(["token", "actionGroupId"]);
+
+function validInteractionRoutes(value) {
+  return boundedArray(value, 16) && value.every((entry) => objectWithFields(entry, INTERACTION_ROUTE_ENTRY)
+    && boundedString(entry.token, 32)
+    && (entry.actionGroupId === null || boundedString(entry.actionGroupId, 128)));
+}
 
 function validResultPayload(name, value) {
   if (!boundedString(value.code, 64) || value.code !== "ok") return false;
@@ -154,6 +197,8 @@ function validResultPayload(name, value) {
       && Number.isSafeInteger(value.assetCount) && value.assetCount >= 0
       && Number.isSafeInteger(value.routeCount) && value.routeCount >= 0
       && (value.personaSummary === null || boundedString(value.personaSummary, 1000))
+      && (value.interactionOrigin === null || ["hatch-profile", "hatch-default"].includes(value.interactionOrigin))
+      && validInteractionRoutes(value.interactionRoutes)
       && boundedArray(value.warnings, 16) && value.warnings.every((warning) => boundedString(warning, 200));
   }
   if (name === "suite.package.preview_install") {
@@ -161,6 +206,8 @@ function validResultPayload(name, value) {
       && Number.isSafeInteger(value.assetCount) && value.assetCount >= 0
       && Number.isSafeInteger(value.routeCount) && value.routeCount >= 0
       && typeof value.personaImported === "boolean" && typeof value.knowledgeSkillImported === "boolean"
+      && (value.interactionOrigin === null || ["hatch-profile", "hatch-default"].includes(value.interactionOrigin))
+      && validInteractionRoutes(value.interactionRoutes)
       && boundedArray(value.risks, 16) && value.risks.every((risk) => boundedString(risk, 200))
       && HEX64_PATTERN.test(value.previewFingerprint);
   }
@@ -199,6 +246,12 @@ function validResultPayload(name, value) {
       && typeof value.task.taskId === "string" && HATCH_TASK_ID_PATTERN.test(value.task.taskId)
       && boundedString(value.task.status, 32) && boundedString(value.task.phase, 64)
       && (value.task.petName === undefined || boundedString(value.task.petName, 80))
+      && (value.task.interaction === undefined || value.task.interaction === null
+        || (typeof value.task.interaction === "object" && !Array.isArray(value.task.interaction)
+          && Object.keys(value.task.interaction).length <= 7
+          && ["hatch-profile", "hatch-default"].includes(value.task.interaction.origin)
+          && Object.values(value.task.interaction).every((field) => typeof field === "string" || field === null
+            || (Array.isArray(field) && field.length <= 20))))
       && (value.task.progress === undefined || (value.task.progress !== null && typeof value.task.progress === "object" && !Array.isArray(value.task.progress)))
       && (value.task.failure === undefined || value.task.failure === null || (typeof value.task.failure === "object" && !Array.isArray(value.task.failure)))
       && (value.task.artifact === undefined || value.task.artifact === null || (typeof value.task.artifact === "object" && !Array.isArray(value.task.artifact)));
@@ -218,8 +271,8 @@ const successFields = {
   "ai.connection.list": new Set(["ok", "code", "connections"]),
   "inbox.status": new Set(["ok", "code", "requests"]),
   "suite.package.select": new Set(["ok", "code", "requestId", "sourceKind", "payloadBytes", "payloadSha256"]),
-  "suite.package.inspect": new Set(["ok", "code", "requestId", "packageName", "packageId", "author", "version", "assetCount", "routeCount", "personaSummary", "warnings"]),
-  "suite.package.preview_install": new Set(["ok", "code", "requestId", "suiteId", "suiteName", "assetCount", "routeCount", "personaImported", "knowledgeSkillImported", "risks", "previewFingerprint"]),
+  "suite.package.inspect": new Set(["ok", "code", "requestId", "packageName", "packageId", "author", "version", "assetCount", "routeCount", "personaSummary", "interactionOrigin", "interactionRoutes", "warnings"]),
+  "suite.package.preview_install": new Set(["ok", "code", "requestId", "suiteId", "suiteName", "assetCount", "routeCount", "personaImported", "knowledgeSkillImported", "interactionOrigin", "interactionRoutes", "risks", "previewFingerprint"]),
   "suite.package.install": new Set(["ok", "code", "requestId", "suiteId", "suiteName", "assetCount"]),
   "suite.activate": new Set(["ok", "code", "suiteId", "previousSuiteId"]),
   "skills.list": new Set(["ok", "code", "externalDiscovery", "skills", "sources"]),
@@ -245,7 +298,7 @@ export function validateAppToolResult(name, value) {
   return value;
 }
 
-export const APP_CAPABILITY = `Application tools (version ${APP_TOOL_CONTRACT_VERSION}) let you operate this z-pet app through the host instead of guessing UI or writing app-private data. Discovery: app.list_capabilities reports what this instance supports and why something is unavailable; app.explain_workflow returns the steps of import-pet-package or activate-suite. State: suite.list lists installed pet suites; ai.connection.list lists configured AI connections with credential presence only (never keys); inbox.status summarizes this pet's pending package delivery requests under the workspace inbox directory. Package import: suite.package.select delivers a .zpet/.zip file or package directory into the pet inbox (the user picks a file in a host dialog, or approves a path you supply); suite.package.inspect returns a low-sensitive package summary; suite.package.preview_install produces the install plan and previewFingerprint; suite.package.install requires that fingerprint plus a separate user confirmation in the host UI and imports a NEW suite without switching the active pet. suite.activate switches the active pet and also needs its own user confirmation. Skills: skills.list reports agent skills with their per-suite invocation state (off / explicit / auto); skills.set_invocation and skills.set_external_discovery change those settings only after the user confirms a host card — never claim a setting changed unless the tool result says ok, and never edit skill state files directly. Pet hatching: pet.hatch.start launches a new pet generation from one user-approved reference image (separate confirmation, real provider quota); pet.hatch.status polls the low-sensitive task snapshot; pet.hatch.cancel stops a task; pet.hatch.prepare_install delivers a finished .zpet into the inbox so the normal suite.package preview/install flow applies. Never claim an install, activation, delivery, setting change or generation happened unless the tool result says ok; a denied or missing confirmation is user-declined, not a failure to retry silently. Install and activate are never merged. Do not write app state files directly; the host owns preferences, asset stores and credentials.`;
+export const APP_CAPABILITY = `Application tools (version ${APP_TOOL_CONTRACT_VERSION}) let you operate this z-pet app through the host instead of guessing UI or writing app-private data. Discovery: app.list_capabilities reports what this instance supports and why something is unavailable; app.explain_workflow returns the steps of import-pet-package or activate-suite. State: suite.list lists installed pet suites; ai.connection.list lists configured AI connections with credential presence only (never keys); inbox.status summarizes this pet's pending package delivery requests under the workspace inbox directory. Package import: suite.package.select delivers a .zpet/.zip file or package directory into the pet inbox (the user picks a file in a host dialog, or approves a path you supply); suite.package.inspect returns a low-sensitive package summary; suite.package.preview_install produces the install plan and previewFingerprint; suite.package.install requires that fingerprint plus a separate user confirmation in the host UI and imports a NEW suite without switching the active pet. suite.activate switches the active pet and also needs its own user confirmation. Skills: skills.list reports agent skills with their per-suite invocation state (off / explicit / auto); skills.set_invocation and skills.set_external_discovery change those settings only after the user confirms a host card — never claim a setting changed unless the tool result says ok, and never edit skill state files directly. Pet hatching: pet.hatch.start launches a new pet generation from one user-approved reference image (separate confirmation, real provider quota) and accepts an optional bounded interactionProfile (click routes, free-activity pool, forbidden AI states) that is structurally applied to the package routes — never claim a role decision changed bindings unless the profile was passed here; pet.hatch.status polls the low-sensitive task snapshot; pet.hatch.cancel stops a task; pet.hatch.prepare_install delivers a finished .zpet into the inbox so the normal suite.package preview/install flow applies. Never claim an install, activation, delivery, setting change or generation happened unless the tool result says ok; a denied or missing confirmation is user-declined, not a failure to retry silently. Install and activate are never merged. Do not write app state files directly; the host owns preferences, asset stores and credentials.`;
 
 const toolDescriptions = {
   "app.list_capabilities": "List this app instance's supported agent tools with version, availability and reason codes. Read-only.",
@@ -261,8 +314,8 @@ const toolDescriptions = {
   "skills.list": "List agent skills visible to this pet with source kind, diagnostic state and per-suite invocation mode (off / explicit / auto). Read-only.",
   "skills.set_invocation": "Enable, disable or change a skill's invocation mode for the current pet. Shows a host confirmation card; nothing changes until the user confirms.",
   "skills.set_external_discovery": "Turn the external global skill sources on or off. Shows a host confirmation card; nothing changes until the user confirms.",
-  "pet.hatch.start": "Start generating a new pet from one reference image (name, optional description/style, absolute image path). The user confirms a host card first; generation consumes real provider quota. Returns an opaque taskId.",
-  "pet.hatch.status": "Read the low-sensitive snapshot of a hatch generation task: status, phase, progress, failure and package availability. Read-only.",
+  "pet.hatch.start": "Start generating a new pet from one reference image (name, optional description/style, absolute image path, optional bounded interactionProfile with click routes, free-activity pool and forbidden AI states). The user confirms a host card first; generation consumes real provider quota. Returns an opaque taskId.",
+  "pet.hatch.status": "Read the low-sensitive snapshot of a hatch generation task: status, phase, progress, failure, package availability and the applied interaction origin. Read-only.",
   "pet.hatch.cancel": "Request cancellation of a running hatch generation task. Stopping is protective; the task snapshot reports the cancelled state.",
   "pet.hatch.prepare_install": "Deliver a finished hatch package (.zpet) into this pet's inbox and get the requestId for suite.package.inspect / preview_install / install. Read-only for user data.",
 };
@@ -281,7 +334,7 @@ const toolParameters = {
   "suite.activate": { properties: { suiteId: { type: "string", maxLength: 160, description: "Installed suite to activate." } }, required: ["suiteId"] },
   "skills.set_invocation": { properties: { skillId: { type: "string", maxLength: 192, description: "Skill id from skills.list." }, invocation: { type: "string", enum: ["off", "explicit", "auto"], description: "New invocation mode for the current pet." } }, required: ["skillId", "invocation"] },
   "skills.set_external_discovery": { properties: { enabled: { type: "boolean", description: "Whether external global skill sources may be scanned." } }, required: ["enabled"] },
-  "pet.hatch.start": { properties: { petName: { type: "string", maxLength: 80, description: "Name for the new pet." }, description: { type: "string", maxLength: 500, description: "Optional personality and look description." }, style: { type: "string", maxLength: 240, description: "Optional art style note." }, referencePath: { type: "string", maxLength: 4096, description: "Absolute path of the reference image (PNG/JPG/WebP) the user provided or approved." } }, required: ["petName", "referencePath"] },
+  "pet.hatch.start": { properties: { petName: { type: "string", maxLength: 80, description: "Name for the new pet." }, description: { type: "string", maxLength: 500, description: "Optional personality and look description." }, style: { type: "string", maxLength: 240, description: "Optional art style note." }, referencePath: { type: "string", maxLength: 4096, description: "Absolute path of the reference image (PNG/JPG/WebP) the user provided or approved." }, interactionProfile: { type: "object", additionalProperties: false, description: "Optional bounded role-aware interaction decisions the user accepted; applied to the generated package's action routes and install preview.", properties: { relationship: { type: "string", maxLength: 200, description: "Short relationship / boundary summary." }, upperBodyClick: { type: "string", enum: [...HATCH_INTERACTION_ROUTE_CHOICES], description: "Upper-body click reaction: greet, observe, head-pat, shy, phone-call, angry, confused, smug or none. Only choose head-pat/shy when the user explicitly picked them." }, lowerBodyClick: { type: "string", enum: [...HATCH_INTERACTION_ROUTE_CHOICES], description: "Lower-body click reaction; same vocabulary as upperBodyClick. Do not default to shy." }, freeActivity: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: [...HATCH_INTERACTION_FREE_ACTIVITY_CHOICES] }, description: "Idle free-activity pool slots." }, forbiddenStates: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: [...HATCH_INTERACTION_FORBIDDEN_STATE_CHOICES] }, description: "AI emotion states that must stay unbound for this character." } } } }, required: ["petName", "referencePath"] },
   "pet.hatch.status": { properties: { taskId: { type: "string", maxLength: 96, description: "Hatch task id from pet.hatch.start." } }, required: ["taskId"] },
   "pet.hatch.cancel": { properties: { taskId: { type: "string", maxLength: 96, description: "Hatch task id to cancel." } }, required: ["taskId"] },
   "pet.hatch.prepare_install": { properties: { taskId: { type: "string", maxLength: 96, description: "Finished hatch task whose package should be delivered." } }, required: ["taskId"] },

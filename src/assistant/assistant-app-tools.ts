@@ -55,6 +55,8 @@ export interface InboxPreviewSummary {
 	packageName: string | null;
 	hasPersona: boolean;
 	hasKnowledgeSkill: boolean;
+	interactionOrigin: 'hatch-profile' | 'hatch-default' | null;
+	interactionRoutes: readonly { token: string; actionGroupId: string | null }[];
 }
 
 type AppToolResult = Record<string, unknown>;
@@ -163,6 +165,26 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		}
 	}
 
+	const SCHEDULER_POOL_SENTINEL = 'scheduler.free-activity.pool';
+
+	function bundleInteractionFacts(bundle: PetSuitePackageBundle): {
+		interactionOrigin: 'hatch-profile' | 'hatch-default' | null;
+		interactionRoutes: { token: string; actionGroupId: string | null }[];
+	} {
+		const routes = bundle.manifest.suite.actionRoutes?.routes ?? [];
+		return {
+			interactionOrigin: bundle.manifest.suite.interactionProfile?.origin ?? null,
+			interactionRoutes: routes.slice(0, 16).map((route) => ({
+				token: route.trigger.token,
+				actionGroupId: route.selection.type === 'single'
+					? route.selection.actionGroupId
+					: route.selection.actionGroupIds.length > 1
+						? SCHEDULER_POOL_SENTINEL
+						: route.selection.actionGroupIds[0] ?? null,
+			})),
+		};
+	}
+
 	function bundleFacts(bundle: PetSuitePackageBundle, facts: AssistantInboxFacts) {
 		const metadata = bundle.manifest.metadata;
 		const routes = bundle.manifest.suite.actionRoutes;
@@ -173,7 +195,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			packageName: metadata.name,
 			packageId: `sha256-${facts.payloadSha256.slice(0, 32)}`,
 			author: metadata.author,
-			version: metadata.version,
+			version: metadata.version || null,
 			assetCount: Object.keys(bundle.assets).length,
 			routeCount,
 			personaSummary: persona ? persona.identity.name : null,
@@ -211,6 +233,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				}
 				bundles.set(request.id, outcome.bundle);
 				const facts = bundleFacts(outcome.bundle, request.inbox!);
+				const interaction = bundleInteractionFacts(outcome.bundle);
 				await resolveTool(request, {
 					ok: true,
 					code: 'ok',
@@ -222,6 +245,8 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 					assetCount: facts.assetCount,
 					routeCount: facts.routeCount,
 					personaSummary: facts.personaSummary,
+					interactionOrigin: interaction.interactionOrigin,
+					interactionRoutes: interaction.interactionRoutes,
 					warnings: [
 						...(facts.hasPersona ? ['persona-requires-trust'] : []),
 						...(facts.hasKnowledgeSkill ? ['knowledge-skill-requires-trust'] : []),
@@ -242,6 +267,8 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				}
 				const snapshot = preferences();
 				const facts = bundleFacts(bundle, request.inbox!);
+				const interaction = bundleInteractionFacts(bundle);
+				const interactionProfile = bundle.manifest.suite.interactionProfile ?? null;
 				const suiteName = facts.packageName || facts.packageId;
 				const plannedSuiteId = snapshot
 					? createNextImportedSuiteId(snapshot.suiteLibrary.suites)
@@ -262,6 +289,8 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 					packageName: facts.packageName,
 					hasPersona: facts.hasPersona,
 					hasKnowledgeSkill: facts.hasKnowledgeSkill,
+					interactionOrigin: interaction.interactionOrigin,
+					interactionRoutes: interaction.interactionRoutes,
 				};
 				previews.set(request.requestId!, summary);
 				const suiteId = options.getSuiteId();
@@ -285,11 +314,19 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 					routeCount: facts.routeCount,
 					personaImported: false,
 					knowledgeSkillImported: false,
+					interactionOrigin: interaction.interactionOrigin,
+					interactionRoutes: interaction.interactionRoutes,
 					risks: [
 						'creates-a-new-suite',
 						'active-pet-unchanged',
 						...(facts.hasPersona ? ['persona-not-imported-by-default'] : []),
 						...(facts.hasKnowledgeSkill ? ['knowledge-skill-not-imported-by-default'] : []),
+						...(interactionProfile === null
+							? ['interaction-bindings-unknown']
+							: interactionProfile.origin === 'hatch-default'
+								? ['interaction-defaults-applied']
+								: []),
+						...(interactionProfile?.forbiddenStates?.length ? ['interaction-forbidden-states-unbound'] : []),
 					],
 					previewFingerprint: fingerprint,
 				});
@@ -594,6 +631,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 					petName,
 					...(request.description ? { description: request.description } : {}),
 					...(request.style ? { style: request.style } : {}),
+					...(request.interactionProfile ? { interactionProfile: request.interactionProfile } : {}),
 					reference: {
 						kind: 'image' as const,
 						sourcePath: referencePath,

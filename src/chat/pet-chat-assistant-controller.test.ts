@@ -590,6 +590,11 @@ describe('assistant application tool host requests', () => {
       previewSummary: vi.fn(() => ({
         requestId: 'req-1', fingerprint: 'a'.repeat(64), revision: 3, suiteName: 'Firefly',
         assetCount: 5, routeCount: 2, packageName: 'Firefly', hasPersona: true, hasKnowledgeSkill: false,
+        interactionOrigin: 'hatch-profile',
+        interactionRoutes: [
+          { token: 'pet-click.head', actionGroupId: 'rest-looking' },
+          { token: 'pet-click.body', actionGroupId: null },
+        ],
       })),
       suiteNameOf: vi.fn(() => 'Firefly'),
       activeSuiteId: vi.fn(() => 'pet-a'),
@@ -601,6 +606,9 @@ describe('assistant application tool host requests', () => {
     await controller.refresh();
     expect(root.textContent).toContain('确认安装桌宠包');
     expect(root.textContent).toContain('Firefly');
+    expect(root.textContent).toContain('互动绑定来源：生成时的角色互动设定');
+    expect(root.textContent).toContain('· 上半身点击 → rest-looking');
+    expect(root.textContent).toContain('· 下半身点击 → 未绑定');
     const personaToggle = root.querySelector<HTMLInputElement>('[data-assistant-host-trust-persona]')!;
     personaToggle.checked = true;
     personaToggle.dispatchEvent(new Event('change', { bubbles: true }));
