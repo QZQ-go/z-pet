@@ -192,7 +192,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function hostRequestHtml(request: AssistantHostRequest): string {
     const id = escapeHtml(request.id);
-    if (request.tool === 'suite.package.select') {
+    if (request.tool === 'suite_package_select') {
       const pathLine = request.payloadPath
         ? `<p class="pet-chat-assistant__path">包路径：${escapeHtml(request.payloadPath)}</p>`
         : '';
@@ -208,7 +208,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         </div>
       </section>`;
     }
-    if (request.tool === 'suite.package.install') {
+    if (request.tool === 'suite_package_install') {
       const preview = appTools?.previewSummary(request.requestId);
       const summary = preview
         ? `<p class="pet-chat-assistant__path">将安装新套组「${escapeHtml(preview.suiteName)}」 · ${preview.assetCount} 项素材 · ${preview.routeCount} 条动作路由</p>`
@@ -247,7 +247,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         </div>
       </section>`;
     }
-    if (request.tool === 'suite.activate') {
+    if (request.tool === 'suite_activate') {
       const target = appTools?.suiteNameOf(request.suiteId) ?? request.suiteId ?? '目标套组';
       const current = appTools?.activeSuiteId();
       const currentName = current ? appTools?.suiteNameOf(current) ?? current : null;
@@ -261,7 +261,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         </div>
       </section>`;
     }
-    if (request.tool === 'skills.set_invocation') {
+    if (request.tool === 'skills_set_invocation') {
       const invocationLabels: Record<string, string> = {
         off: '停用',
         explicit: '显式调用',
@@ -278,7 +278,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         </div>
       </section>`;
     }
-    if (request.tool === 'skills.set_external_discovery') {
+    if (request.tool === 'skills_set_external_discovery') {
       return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认修改外部 Skill 源">
         <p class="pet-chat-assistant__target">${request.enabled ? '开启' : '关闭'}外部全局 Skill 源</p>
         <p class="pet-chat-assistant__notice">${request.enabled
@@ -290,7 +290,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         </div>
       </section>`;
     }
-    if (request.tool === 'pet.hatch.start') {
+    if (request.tool === 'pet_hatch_start') {
       const profile = request.interactionProfile;
       const routeLabels: Record<string, string> = {
         greet: '打招呼',
@@ -678,12 +678,12 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm]').forEach((button) => {
       listen(button, 'click', () => {
         void handleHostAction(button.dataset.assistantHostConfirm!, (request) => {
-          if (request.tool === 'suite.package.install') {
+          if (request.tool === 'suite_package_install') {
             const trust = hostTrustChoices.get(request.id) ?? { persona: false, knowledgeSkill: false };
             return appTools!.runInstall(request, { trustPersona: trust.persona, trustKnowledgeSkill: trust.knowledgeSkill });
           }
           return appTools!.runActivate(request);
-        }, (request) => request.tool === 'suite.package.install' ? '安装未能完成，请重试或改用控制台导入。' : '切换未能完成，请重试。');
+        }, (request) => request.tool === 'suite_package_install' ? '安装未能完成，请重试或改用控制台导入。' : '切换未能完成，请重试。');
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-skill-invocation]').forEach((button) => {

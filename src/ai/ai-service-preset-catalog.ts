@@ -391,9 +391,9 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     displayName: "OpenCode Go",
     providerId: "openai-compatible",
     credentialPolicy: "required",
-    defaultModelId: "deepseek-flash",
+    defaultModelId: "deepseek-v4-flash",
     recommendedModelIds: [
-      "deepseek-flash",
+      "deepseek-v4-flash",
       "deepseek-v4.1-flash",
       "deepseek-v4-flash-vision-exp",
       "kimi-k3",
@@ -405,7 +405,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     modelDiscovery: { type: "openai-models" },
     baseURLPlaceholder: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
     helpURL: "https://opencode.ai/docs/go/",
-    note: "deepseek-flash 是旧别名（同 V4.1 Flash 一代）；官方标注的视觉实验模型是 deepseek-v4-flash-vision-exp，发图前需在模型上勾选“支持视觉”。远端模型列表可能包含订阅范围外的模型，启用前请核对计费通道。",
+    note: "默认使用官方模型表中的 deepseek-v4-flash；deepseek-flash 是同代旧别名，已不在官方 Go 模型表中，仅在远端 /models 里保留，遇到间歇性 400 时优先改用 deepseek-v4-flash。官方标注的视觉实验模型是 deepseek-v4-flash-vision-exp，发图前需在模型上勾选“支持视觉”。远端模型列表可能包含订阅范围外的模型，启用前请核对计费通道。",
   },
 }
 

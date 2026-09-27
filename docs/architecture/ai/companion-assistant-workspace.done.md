@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-09-27（ZP-2026-0081 Agent Skill 注册表与 pet.hatch 应用工具接入）
+> 最后更新：2026-09-27（应用工具改为下划线命名，契约版本 2）
 
 ## 所有权与入口
 
@@ -66,21 +66,21 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 ## 应用工具与桌宠包导入
 
-协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十七个工具的模型契约：`app.list_capabilities`、`app.explain_workflow`、`suite.list`、`ai.connection.list`、`inbox.status`、`skills.list`、`pet.hatch.status`、`pet.hatch.cancel`、`pet.hatch.prepare_install` 为只读或宿主内执行，`suite.package.select / inspect / preview_install / install`、`suite.activate`、`skills.set_invocation`、`skills.set_external_discovery` 与 `pet.hatch.start` 产生副作用或需用户确认。
+协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十七个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行，`suite_package_select`、`suite_package_inspect`、`suite_package_preview_install`、`suite_package_install`、`suite_activate`、`skills_set_invocation`、`skills_set_external_discovery` 与 `pet_hatch_start` 产生副作用或需用户确认。工具名（2026-09-27 起为契约版本 2）只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。改名只在 worker / Rust broker / 前端执行器 / `hatch-pet` Skill 四处同步，模型侧行为与确认卡语义不变。
 
-只读工具（含脱敏后的 `ai.connection.list`，仅连接名、协议、模型与能力状态，不含凭据；`skills.list` 只回 id、名称、描述、来源、诊断与 invocation，不回本机路径；`pet.hatch.status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
+只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 只回 id、名称、描述、来源、诊断与 invocation，不回本机路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
 
-桌宠包导入走 workspace inbox 数据面：`workspace/inbox/<requestId>/payload.zpet|payload.zip|package/` 加 Agent 最后写入的 `request.json` ready marker 和应用写入的 `receipt.json` 持久回执。`assistant/inbox.rs` 负责投递、hash / 大小 / ready 校验、状态查询与回执；上限 16 个并发 request，满则 `inbox-full`。install 前端先复验 file 类 payload hash，Rust 安装前再次 `verify_payload`；preview 指纹绑定 payloadSha256、requestId、operationId、preferencesRevision 与计划套组身份，revision 变化报 `preview-expired`，hash 不符报 `preview-mismatch`。安装复用既有 importer 与 `appendImportedSuite({operationId})` 接入 `state/imports` journal，默认不覆盖既有套组、不切换当前桌宠、不导入凭据；`suite.activate` 是单独确认的显式切换。Inbox 是输入队列不是第二份应用状态：preferences、asset index、聊天库与凭据不经过 inbox，仍由各自唯一写入者拥有。
+桌宠包导入走 workspace inbox 数据面：`workspace/inbox/<requestId>/payload.zpet|payload.zip|package/` 加 Agent 最后写入的 `request.json` ready marker 和应用写入的 `receipt.json` 持久回执。`assistant/inbox.rs` 负责投递、hash / 大小 / ready 校验、状态查询与回执；上限 16 个并发 request，满则 `inbox-full`。install 前端先复验 file 类 payload hash，Rust 安装前再次 `verify_payload`；preview 指纹绑定 payloadSha256、requestId、operationId、preferencesRevision 与计划套组身份，revision 变化报 `preview-expired`，hash 不符报 `preview-mismatch`。安装复用既有 importer 与 `appendImportedSuite({operationId})` 接入 `state/imports` journal，默认不覆盖既有套组、不切换当前桌宠、不导入凭据；`suite_activate` 是单独确认的显式切换。Inbox 是输入队列不是第二份应用状态：preferences、asset index、聊天库与凭据不经过 inbox，仍由各自唯一写入者拥有。
 
 ## Agent Skill 注册表（ZP-2026-0081）
 
 Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/src/commands/skills/`）拥有发现、持久化与发送边界快照：app 级外部源开关默认关闭，关闭时 `~/.agents`、`~/.codex`、`~/.zcode`、`~/.openclaw`、`~/.claude` 的 skills 目录零扫描；suite 级 invocation 绑定（builtin 默认 explicit、其余默认 off）保存在 `<app-data>/skills/registry.json`；builtin 与 import 源有界实时扫描，global 源经 `skills_refresh` 缓存发现。导入支持 copy（独立快照，512 MiB / 4096 文件 / 24 层上限）与 symlink（跟随原目录）两种语义，保留脚本、绝对路径与未知 frontmatter；移除 symlink 导入只删链接。关闭外部源时 auto 降级为 explicit：暂停自动路由，不删内容。
 
-聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获启用 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮只把 auto Skill 的短描述装配进 system prompt（预算内），`$skill-name` 显式调用才加载正文，`suppressPersona` 内部请求不查阅；`skill-auto-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文。设置页位于控制台「助理 Skill」；桌宠经 `skills.list` / `skills.set_invocation` / `skills.set_external_discovery` 协助启停，写入全部走确认卡。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
+聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获启用 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮只把 auto Skill 的短描述装配进 system prompt（预算内），`$skill-name` 显式调用才加载正文，`suppressPersona` 内部请求不查阅；`skill-auto-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文。设置页位于控制台「助理 Skill」；桌宠经 `skills_list` / `skills_set_invocation` / `skills_set_external_discovery` 协助启停，写入全部走确认卡。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
 
 Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，绝不改变 `$name` 调用 token 或发送给模型的 canonical metadata。
 
-`pet.hatch.*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`status` / `cancel` 本地执行回低敏快照投影；`prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 preview / install 确认流。随应用发布的内置 `hatch-pet` Skill 位于 `src-tauri/resources/skills/`，默认 explicit 且不受外部源开关影响。
+`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 `hatch-pet` Skill 位于 `src-tauri/resources/skills/`，默认 explicit 且不受外部源开关影响。
 
 错误码统一 kebab-case。设计边界与验收见 [ZP-2026-0073](../../tasks/done/ZP-2026-0073-agent-friendly-app-control-plan.md)（P2 AI 配置导入与 P3 外部 skill / MCP 中的 skill 部分由 ZP-2026-0081 落地）；MCP 导入仍为后续独立切片。
 

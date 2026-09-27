@@ -26,7 +26,7 @@ You are guiding the user through creating a brand-new pet suite (.zpet package) 
 
 Use the character's role, temperament, relationship and source material to choose reactions. A high-cold or self-possessed character may acknowledge, inspect, warn, tease, ignore or object; a brisk or masculine character does not become shy merely because the user clicks the lower body. A warm character may welcome contact, but that still needs the user's approval. Avoid mapping anatomy to emotion.
 
-Use this short review table before `pet.hatch.start`:
+Use this short review table before `pet_hatch_start`:
 
 | Decision | Ask | Reject when |
 | --- | --- | --- |
@@ -36,24 +36,24 @@ Use this short review table before `pet.hatch.start`:
 | AI states | Which emotions or action states are allowed? | A state is used only because the character is female, cute or humanoid. |
 | Boundaries | Which interactions must never appear? | The plan leaves a known uncomfortable behavior implicit. |
 
-The plan can guide the name, description and style passed to the hatch task, and its routing decisions belong in the structured `interactionProfile` argument of `pet.hatch.start`: `relationship` (short summary), `upperBodyClick` / `lowerBodyClick` (one of `greet`, `observe`, `head-pat`, `shy`, `phone-call`, `angry`, `confused`, `smug`, `none`), `freeActivity` (a subset of `rest-phone`, `rest-tiptoe`, `rest-popsicle`, `rest-looking`), and `forbiddenStates` (a subset of `shy`, `star-eyes`, `singing`, `crying`, `angry`, `happy`, `sleepy`, `smug`, `confused`). Choose `head-pat` or `shy` only when the user explicitly picked them; a route that demands a state the same profile forbids is rejected. The profile is applied structurally: package action routes, the install preview (`suite.package.inspect` / `preview_install` report `interactionOrigin` and `interactionRoutes`) and the task snapshot carry what was actually applied. Slots outside the vocabulary (a salute pose, custom animations) are still out of scope — report them as unsupported instead of promising them through description text.
+The plan can guide the name, description and style passed to the hatch task, and its routing decisions belong in the structured `interactionProfile` argument of `pet_hatch_start`: `relationship` (short summary), `upperBodyClick` / `lowerBodyClick` (one of `greet`, `observe`, `head-pat`, `shy`, `phone-call`, `angry`, `confused`, `smug`, `none`), `freeActivity` (a subset of `rest-phone`, `rest-tiptoe`, `rest-popsicle`, `rest-looking`), and `forbiddenStates` (a subset of `shy`, `star-eyes`, `singing`, `crying`, `angry`, `happy`, `sleepy`, `smug`, `confused`). Choose `head-pat` or `shy` only when the user explicitly picked them; a route that demands a state the same profile forbids is rejected. The profile is applied structurally: package action routes, the install preview (`suite_package_inspect` / `suite_package_preview_install` report `interactionOrigin` and `interactionRoutes`) and the task snapshot carry what was actually applied. Slots outside the vocabulary (a salute pose, custom animations) are still out of scope — report them as unsupported instead of promising them through description text.
 
 ## Workflow
 
 1. **Clarify** name, description, style, reference image and the role-first interaction plan as above.
-2. **Start** the hatch task with `pet.hatch.start` (petName, description, style, referencePath, and the accepted `interactionProfile` for the routing decisions). The user confirms a host card that shows the profile summary before anything runs; the result returns an opaque `taskId` and the initial snapshot. Generation costs real quota — ask before retrying.
-3. **Monitor** with `pet.hatch.status` (taskId). Statuses move queued -> running (generate / background-removal / qa / package) -> needs-review or failed. Poll patiently instead of spamming; each call is cheap but only tells you the snapshot.
+2. **Start** the hatch task with `pet_hatch_start` (petName, description, style, referencePath, and the accepted `interactionProfile` for the routing decisions). The user confirms a host card that shows the profile summary before anything runs; the result returns an opaque `taskId` and the initial snapshot. Generation costs real quota — ask before retrying.
+3. **Monitor** with `pet_hatch_status` (taskId). Statuses move queued -> running (generate / background-removal / qa / package) -> needs-review or failed. Poll patiently instead of spamming; each call is cheap but only tells you the snapshot.
 4. **On failure**: read `failure` (stage, reason, message, retryable) from the status snapshot. Explain it to the user in plain language. Only retry via a new confirmed start or the documented retry actions; do not invent repair commands.
 5. **Review**: when status is `needs-review`, the package (.zpet) is ready for inspection. Compare the preview with the accepted role and interaction plan. Flag any blush, head-pat, flirtation or other default-looking reaction that conflicts with the plan. Verify routing structurally: the status snapshot's `interaction` and the install preview's `interactionOrigin` / `interactionRoutes` are the proof that allowed or forbidden routes were applied — never infer it from the prompt text alone.
-6. **Deliver for install**: call `pet.hatch.prepare_install` (taskId). It moves the finished package into this pet's inbox and returns a `requestId` with its SHA-256.
-7. **Preview**: call `suite.package.inspect` and `suite.package.preview_install` with that requestId to show the planned suite, assets, interaction routes (`interactionRoutes` with their `interactionOrigin`) and risks. The install host card repeats the actual routes before the user confirms.
-8. **Install**: call `suite.package.install` with the requestId and previewFingerprint. The user confirms a separate host card; installing never switches the active pet.
-9. **Activate (optional)**: if the user explicitly wants the new pet now, call `suite.activate` — another separate confirmation.
+6. **Deliver for install**: call `pet_hatch_prepare_install` (taskId). It moves the finished package into this pet's inbox and returns a `requestId` with its SHA-256.
+7. **Preview**: call `suite_package_inspect` and `suite_package_preview_install` with that requestId to show the planned suite, assets, interaction routes (`interactionRoutes` with their `interactionOrigin`) and risks. The install host card repeats the actual routes before the user confirms.
+8. **Install**: call `suite_package_install` with the requestId and previewFingerprint. The user confirms a separate host card; installing never switches the active pet.
+9. **Activate (optional)**: if the user explicitly wants the new pet now, call `suite_activate` — another separate confirmation.
 
 ## Boundaries
 
-- Only use the `pet.hatch.*`, `suite.package.*` and `suite.activate` app tools for this workflow. Do not read or write the hatch run directories, task state files or package files directly.
+- Only use the `pet_hatch_*`, `suite_package_*` and `suite_activate` app tools for this workflow. Do not read or write the hatch run directories, task state files or package files directly.
 - Do not promise costs, timing or quality; the provider decides. Report the snapshot facts.
-- Cancelling a wrong start: call `pet.hatch.cancel` (taskId) as soon as the user asks.
+- Cancelling a wrong start: call `pet_hatch_cancel` (taskId) as soon as the user asks.
 - Keep the role and boundary summary in the conversation or task review; do not invent a private file format or direct filesystem write to make the current tools appear more capable.
 - Routing vocabulary is bounded to the existing slot set. If the user needs a reaction outside it (a salute pose, custom animation, novel expression), say the current profile cannot express it and record it as a review constraint instead of promising a binding.

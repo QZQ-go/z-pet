@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-18
-> 更新触发：开发环境聊天详细日志、请求关联与只读排障入口
+> 最后更新：2026-09-27
+> 更新触发：Pi 失败请求新增脱敏响应头摘要
 
 ## 边界定义
 
@@ -126,7 +126,7 @@ Tauri command 边界暴露：
 | 后端 | 可用正文证据 | 解释边界 |
 | --- | --- | --- |
 | legacy native HTTP | 组装输入、实际 `request-body`、HTTP 失败正文、归一化回复 / 响应正文 | JSON 经过脱敏与限额处理，不保存原始网络字节 |
-| Pi | 组装输入、worker stderr 中 `provider.request` 的实际 SDK 请求、HTTP 状态 / 错误预览、worker 异常和工具上下文 | 原生外层事件为 `worker-diagnostic`，具体 worker 阶段在 data.stage；stdout 继续只传业务协议 |
+| Pi | 组装输入、worker stderr 中 `provider.request` 的实际 SDK 请求、HTTP 状态 / 错误预览与脱敏响应头摘要、worker 异常和工具上下文 | 原生外层事件为 `worker-diagnostic`，具体 worker 阶段在 data.stage；stdout 继续只传业务协议。响应头摘要只保留 `content-type`、`server`、`via`、`date`、`retry-after`、`request-id` / `x-request-id` / `x-trace-id`、`cf-*`、`x-opencode-*`、`x-ratelimit-*`、`x-zen-*` 这类定位字段，最多 16 项、每项 200 字符；名称含 auth / cookie / token / secret / key / credential / session 的头一律丢弃 |
 | rust-genai | 组装输入、可提取的 HTTP 错误正文、归一化回复及 SDK 错误详情 | 不承诺 SDK 内部最终 wire request 或原始 SSE，可见组装输入不等于实际网络请求 |
 
 凭据按已解析 key 和敏感字段 / 值脱敏，URL 去除用户信息、query 与 fragment；图片二进制与 data URL 省略。脱敏后的 prompt、回复、工具结果和错误预览仍可能包含私人内容。普通 SQLite 只收到显式枚举、ID、状态码等摘要，`request-assembled`、`request-body`、`response-body`、stream 与 worker 详情不进入普通导出。控制台“清除诊断记录”沿用低敏通道范围，独立日志按自身保留规则维护。

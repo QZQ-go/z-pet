@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-27（ZP-2026-0081：内置 hatch-pet Skill 与 pet.hatch.* 应用工具接入既有 facade）
+> 最后更新：2026-09-27（ZP-2026-0081：内置 hatch-pet Skill 与 pet_hatch_* 应用工具接入既有 facade）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
 
 ## 职责
@@ -135,7 +135,7 @@ Required active slot 缺失会阻断 package；optional gallery candidate 缺失
 
 ## Interaction Profile
 
-`pet.hatch.start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）使用同一词表：
+`pet_hatch_start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）使用同一词表：
 
 - `relationship`：≤200 字符的关系 / 边界摘要，走与 description 相同的低敏文本检查；
 - `upperBodyClick` / `lowerBodyClick`：`greet | observe | head-pat | shy | phone-call | angry | confused | smug | none`，只允许映射到既有 single-image-suite action group（`none` 表示该触发不绑定）；
@@ -301,9 +301,9 @@ open .zpet
 
 2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"事实来源落为应用内置的 `hatch-pet` Skill：随应用发布在 `src-tauri/resources/skills/hatch-pet/SKILL.md`，描述「角色气质与互动边界澄清 → 需求澄清 → 生成 → 抠图 → QA → 打包 → 预览 → 安装」工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。Skill 在生成前要求审阅角色化的点击、空闲与 AI 情绪含义，避免把性别、身体区域或“可爱”直接推导为摸头 / 害羞。桌宠助理经四个 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
 
-- `pet.hatch.start`：宿主确认卡（名称 / 描述 / 风格 / 参考图绝对路径 / 可选互动设定摘要与额度提示）→ pet-chat 前端执行器调用既有 `hatch_task_create` + `hatch_task_start_pipeline`，只向模型回 opaque `taskId` 与初始状态；2026-09-28 起（ZP-2026-0083）接受有界 `interactionProfile`（关系摘要、上下半身点击路由、空闲行为池、禁用 AI 状态），三层同词表校验后由 create adapter 持久化进 run manifest；
-- `pet.hatch.status` / `pet.hatch.cancel`：Rust 本地执行，经 root-explicit 桥接助手（`hatch_tasks.rs` 的 `app_tool_*`，任务目录解析含逃逸防护）返回低敏 snapshot 投影（taskId / status / phase / petName / interaction / progress / failure / artifact），不带 run dir、prompt 或 provider payload；
-- `pet.hatch.prepare_install`：校验任务 `package.zpet` 后经 assistant inbox 投递，返回 requestId / SHA-256，衔接既有 `suite.package.preview_install` / `install` 确认流；安装与切换 active 保持分离。`suite.package.inspect` / `preview_install` 结果带 `interactionOrigin` 与 `interactionRoutes`（实际路由，含空闲池 sentinel），安装确认卡在用户确认前展示实际路由与绑定来源。
+- `pet_hatch_start`：宿主确认卡（名称 / 描述 / 风格 / 参考图绝对路径 / 可选互动设定摘要与额度提示）→ pet-chat 前端执行器调用既有 `hatch_task_create` + `hatch_task_start_pipeline`，只向模型回 opaque `taskId` 与初始状态；2026-09-28 起（ZP-2026-0083）接受有界 `interactionProfile`（关系摘要、上下半身点击路由、空闲行为池、禁用 AI 状态），三层同词表校验后由 create adapter 持久化进 run manifest；
+- `pet_hatch_status` / `pet_hatch_cancel`：Rust 本地执行，经 root-explicit 桥接助手（`hatch_tasks.rs` 的 `app_tool_*`，任务目录解析含逃逸防护）返回低敏 snapshot 投影（taskId / status / phase / petName / interaction / progress / failure / artifact），不带 run dir、prompt 或 provider payload；
+- `pet_hatch_prepare_install`：校验任务 `package.zpet` 后经 assistant inbox 投递，返回 requestId / SHA-256，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流；安装与切换 active 保持分离。`suite_package_inspect` / `suite_package_preview_install` 结果带 `interactionOrigin` 与 `interactionRoutes`（实际路由，含空闲池 sentinel），安装确认卡在用户确认前展示实际路由与绑定来源。
 
 生成任务继续使用现有 `hatch_tasks` 的取消、状态、低敏 snapshot 和 package 产物边界；`tools/z-pet-tool` 仍是独立 authoring 工具链，不被前端 runtime 依赖。对没有图像连接或依赖不满足的用户，失败经 status snapshot 的 `failure` 如实上报，不伪造生图成功。
 

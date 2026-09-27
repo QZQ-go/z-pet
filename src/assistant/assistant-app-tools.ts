@@ -208,7 +208,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	async function runAuto(request: AssistantHostRequest): Promise<void> {
 		if (handled.has(request.id) || !running.has(request.id)) return;
 		try {
-			if (request.tool === 'ai.connection.list') {
+			if (request.tool === 'ai_connection_list') {
 				const configurations = options.aiSettingsStore?.getConfigurations() ?? [];
 				await resolveTool(request, {
 					ok: true,
@@ -225,7 +225,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				});
 				return;
 			}
-			if (request.tool === 'suite.package.inspect') {
+			if (request.tool === 'suite_package_inspect') {
 				const outcome = await loadBundle(request);
 				if ('code' in outcome) {
 					await failTool(request, outcome.code, true);
@@ -254,7 +254,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				});
 				return;
 			}
-			if (request.tool === 'suite.package.preview_install') {
+			if (request.tool === 'suite_package_preview_install') {
 				let bundle = bundles.get(request.id);
 				if (!bundle) {
 					const outcome = await loadBundle(request);

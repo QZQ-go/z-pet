@@ -567,7 +567,7 @@ describe('assistant application tool host requests', () => {
       // The native side clears the host request after resolve.
     });
     const appTools = { observe: vi.fn(), isHandled: vi.fn(() => false), decline };
-    const { root, controller, set } = mountWithTools(appTools, hostWaitingTask('suite.package.select', { payloadPath: '/Downloads/foo.zpet' }));
+    const { root, controller, set } = mountWithTools(appTools, hostWaitingTask('suite_package_select', { payloadPath: '/Downloads/foo.zpet' }));
     await controller.refresh();
     expect(root.textContent).toContain('选择要导入的桌宠包');
     expect(root.textContent).toContain('/Downloads/foo.zpet');
@@ -575,7 +575,7 @@ describe('assistant application tool host requests', () => {
     expect(appTools.observe).toHaveBeenCalledTimes(1);
     click(root, '[data-assistant-host-decline]');
     await vi.waitFor(() => expect(decline).toHaveBeenCalledTimes(1));
-    set(fixture('pet-a', [{ ...hostWaitingTask('suite.package.select'), status: 'running', hostRequest: null }]));
+    set(fixture('pet-a', [{ ...hostWaitingTask('suite_package_select'), status: 'running', hostRequest: null }]));
     await controller.refresh();
     expect(root.querySelector('[data-assistant-host]')).toBeNull();
   });
@@ -600,7 +600,7 @@ describe('assistant application tool host requests', () => {
       activeSuiteId: vi.fn(() => 'pet-a'),
       runActivate: vi.fn(),
     };
-    const { root, controller } = mountWithTools(appTools, hostWaitingTask('suite.package.install', {
+    const { root, controller } = mountWithTools(appTools, hostWaitingTask('suite_package_install', {
       requestId: 'req-1', previewFingerprint: 'a'.repeat(64),
     }));
     await controller.refresh();
@@ -628,7 +628,7 @@ describe('assistant application tool host requests', () => {
       activeSuiteId: vi.fn(() => 'pet-a'),
     };
     const autoTask: AssistantTask = {
-      ...hostWaitingTask('suite.package.inspect', { requestId: 'req-1', kind: 'auto' }),
+      ...hostWaitingTask('suite_package_inspect', { requestId: 'req-1', kind: 'auto' }),
     };
     const { controller } = mountWithTools(appTools, autoTask);
     await controller.refresh();
@@ -636,7 +636,7 @@ describe('assistant application tool host requests', () => {
     await controller.refresh();
     expect(observe).toHaveBeenCalledTimes(1);
     // Confirm cards replace the generic placeholder once a confirm request arrives.
-    const activate = hostWaitingTask('suite.activate', { suiteId: 'suite-2' });
+    const activate = hostWaitingTask('suite_activate', { suiteId: 'suite-2' });
     const f2 = { client: createClient(fixture('pet-a', [activate])).client };
     controller.dispose();
     const root2 = document.createElement('div');

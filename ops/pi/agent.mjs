@@ -3,7 +3,7 @@ import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearc
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { diagnosticBody, diagnosticEndpoint, diagnosticResponsePreview } from "./diagnostics.mjs";
+import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 
 export const PROTOCOL_VERSION = 6;
 export const MAX_REQUEST_BYTES = 512 * 1024;
@@ -265,7 +265,9 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
             status = response.status;
             diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
             return boundedResponse(response, MAX_RESPONSE_BYTES, capture && !response.ok
-              ? (detail) => diagnose("provider.response.error_body", { modelTurn: turn, status: response.status, ...detail }) : undefined);
+              ? (detail) => diagnose("provider.response.error_body", {
+                modelTurn: turn, status: response.status, responseHeaders: diagnosticResponseHeaders(response.headers), ...detail,
+              }) : undefined);
           } catch (error) {
             diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
             throw error;

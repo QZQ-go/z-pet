@@ -172,13 +172,13 @@ describe("search tool RPC", () => {
 });
 
 describe("app tool RPC", () => {
-  const capabilities = { ok: true, code: "ok", toolVersion: 1, appVersion: "0.1.0", platform: "darwin", capabilities: [] };
+  const capabilities = { ok: true, code: "ok", toolVersion: 2, appVersion: "0.1.0", platform: "darwin", capabilities: [] };
 
   it("routes app tool RPCs with their own result contract and budget", async () => {
     const { input, controller, reader } = channel();
     send(input, { ...request(false), appTools: true });
     await reader.readRequest();
-    const pending = reader.executeTool("app.list_capabilities", {}, controller.signal);
+    const pending = reader.executeTool("app_list_capabilities", {}, controller.signal);
     send(input, reply("tool-1", capabilities));
     expect(await pending).toEqual(capabilities);
     // File tools stay disabled for an app-only request.
@@ -190,11 +190,11 @@ describe("app tool RPC", () => {
     const { input, controller, reader } = channel();
     send(input, request());
     await reader.readRequest();
-    await expect(reader.executeTool("app.list_capabilities", {}, controller.signal)).rejects.toThrow("tool-unavailable");
+    await expect(reader.executeTool("app_list_capabilities", {}, controller.signal)).rejects.toThrow("tool-unavailable");
     const { input: on, controller: enabled, reader: open } = channel();
     send(on, { ...request(false), appTools: true });
     await open.readRequest();
-    const pending = open.executeTool("suite.list", {}, enabled.signal);
+    const pending = open.executeTool("suite_list", {}, enabled.signal);
     send(on, reply("tool-1", { ok: true, code: "ok", suites: [], preferences: "private" }));
     await expect(pending).rejects.toThrow("tool-unavailable");
     expect(enabled.signal.aborted).toBe(true);

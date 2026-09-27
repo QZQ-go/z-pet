@@ -52,7 +52,7 @@ describe("ai-settings-wiring", () => {
 			"openai-chat-completions",
 			"opencode-go",
 		)).toEqual([
-			"deepseek-flash",
+			"deepseek-v4-flash",
 			"deepseek-v4.1-flash",
 			"deepseek-v4-flash-vision-exp",
 			"kimi-k3",

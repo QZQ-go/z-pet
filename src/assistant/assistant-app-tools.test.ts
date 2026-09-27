@@ -128,7 +128,7 @@ function hostRequest(overrides: Partial<AssistantHostRequest> = {}): AssistantHo
 	return {
 		id: 'host-1',
 		taskId: 'task-1',
-		tool: 'suite.package.inspect',
+		tool: 'suite_package_inspect',
 		kind: 'auto',
 		requestId: 'req-test1',
 		createdAt: 1,
@@ -244,7 +244,7 @@ describe('assistant app tool executor', () => {
 			payloadBytes: archive.byteLength,
 			operationId: 'op-hatch',
 		};
-		harness.executor.observe(hostRequest({ tool: 'suite.package.inspect', inbox: facts }));
+		harness.executor.observe(hostRequest({ tool: 'suite_package_inspect', inbox: facts }));
 		await waitUntil(() => harness.resolved.length > 0);
 		const inspected = harness.resolved[0].result;
 		expect(inspected).toMatchObject({ ok: true, code: 'ok', packageName: '守夜人', assetCount: 3 });
@@ -253,7 +253,7 @@ describe('assistant app tool executor', () => {
 		expect(inspected.interactionRoutes).not.toContainEqual(expect.objectContaining({ token: 'pet-click.body' }));
 		expect(inspected.interactionRoutes).not.toContainEqual(expect.objectContaining({ token: 'ai.expression.shy' }));
 
-		harness.executor.observe(hostRequest({ id: 'host-2', tool: 'suite.package.preview_install', inbox: facts }));
+		harness.executor.observe(hostRequest({ id: 'host-2', tool: 'suite_package_preview_install', inbox: facts }));
 		await waitUntil(() => harness.resolved.length > 1);
 		const preview = harness.resolved[1].result;
 		expect(preview).toMatchObject({ ok: true, code: 'ok', suiteName: '守夜人' });
@@ -298,7 +298,7 @@ describe('assistant app tool executor', () => {
 			operationId: 'op-install',
 			preferencesRevision: 7,
 		};
-		harness.executor.observe(hostRequest({ tool: 'suite.package.preview_install', inbox: facts }));
+		harness.executor.observe(hostRequest({ tool: 'suite_package_preview_install', inbox: facts }));
 		await waitUntil(() => harness.resolved.length > 0);
 		const preview = harness.resolved[0].result;
 		expect(preview).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', suiteName: 'Inbox Pet' });
@@ -309,7 +309,7 @@ describe('assistant app tool executor', () => {
 		// goes through the imports journal with the bound operation id.
 		await harness.executor.runInstall(hostRequest({
 			id: 'host-install-1',
-			tool: 'suite.package.install',
+			tool: 'suite_package_install',
 			kind: 'confirm',
 			previewFingerprint: 'b'.repeat(64),
 			inbox: facts,
@@ -318,7 +318,7 @@ describe('assistant app tool executor', () => {
 
 		await harness.executor.runInstall(hostRequest({
 			id: 'host-install-2',
-			tool: 'suite.package.install',
+			tool: 'suite_package_install',
 			kind: 'confirm',
 			previewFingerprint: String(preview.previewFingerprint),
 			inbox: facts,
@@ -350,12 +350,12 @@ describe('assistant app tool executor', () => {
 			operationId: 'op-expire',
 			preferencesRevision: 7,
 		};
-		harness.executor.observe(hostRequest({ tool: 'suite.package.preview_install', inbox: facts }));
+		harness.executor.observe(hostRequest({ tool: 'suite_package_preview_install', inbox: facts }));
 		await waitUntil(() => harness.resolved.length > 0);
 		const fingerprint = String(harness.resolved[0].result.previewFingerprint);
 		await harness.executor.runInstall(hostRequest({
 			id: 'host-expire-1',
-			tool: 'suite.package.install',
+			tool: 'suite_package_install',
 			kind: 'confirm',
 			previewFingerprint: fingerprint,
 			inbox: { ...facts, preferencesRevision: 9 },
@@ -365,7 +365,7 @@ describe('assistant app tool executor', () => {
 
 	it('declines with user-declined and a rejected receipt', async () => {
 		const harness = createHarness();
-		await harness.executor.decline(hostRequest({ kind: 'confirm', tool: 'suite.package.install' }));
+		await harness.executor.decline(hostRequest({ kind: 'confirm', tool: 'suite_package_install' }));
 		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'user-declined' });
 		await waitUntil(() => harness.receipts.length > 0);
 		expect(harness.receipts[0]).toMatchObject({ status: 'rejected' });
@@ -374,7 +374,7 @@ describe('assistant app tool executor', () => {
 	it('activates a suite after confirmation and reports the previous suite', async () => {
 		const harness = createHarness();
 		await harness.executor.runActivate(hostRequest({
-			tool: 'suite.activate',
+			tool: 'suite_activate',
 			kind: 'confirm',
 			suiteId: harness.snapshot.suiteLibrary.activeSuiteId,
 		}));
@@ -393,7 +393,7 @@ describe('assistant app tool executor', () => {
 				],
 			} as never,
 		});
-		harness.executor.observe(hostRequest({ tool: 'ai.connection.list' }));
+		harness.executor.observe(hostRequest({ tool: 'ai_connection_list' }));
 		await waitUntil(() => harness.resolved.length > 0);
 		const result = harness.resolved[0].result;
 		expect(result.ok).toBe(true);
@@ -414,7 +414,7 @@ describe('assistant app tool executor', () => {
 		});
 		const harness = createHarness();
 		await harness.executor.runSkillInvocation(hostRequest({
-			tool: 'skills.set_invocation',
+			tool: 'skills_set_invocation',
 			kind: 'confirm',
 			skillId: 'builtin/hatch-pet',
 			invocation: 'auto',
@@ -436,7 +436,7 @@ describe('assistant app tool executor', () => {
 		invokeMock.mockImplementation(async () => undefined);
 		const harness = createHarness();
 		await harness.executor.runSkillInvocation(hostRequest({
-			tool: 'skills.set_invocation',
+			tool: 'skills_set_invocation',
 			kind: 'confirm',
 			skillId: 'builtin/hatch-pet',
 			invocation: 'auto',
@@ -453,7 +453,7 @@ describe('assistant app tool executor', () => {
 		});
 		const harness = createHarness();
 		await harness.executor.runSkillExternalDiscovery(hostRequest({
-			tool: 'skills.set_external_discovery',
+			tool: 'skills_set_external_discovery',
 			kind: 'confirm',
 			enabled: true,
 		}));
@@ -478,7 +478,7 @@ describe('assistant app tool executor', () => {
 		});
 		const harness = createHarness();
 		await harness.executor.runHatchStart(hostRequest({
-			tool: 'pet.hatch.start',
+			tool: 'pet_hatch_start',
 			kind: 'confirm',
 			petName: '小宠',
 			description: '温柔',
@@ -517,7 +517,7 @@ describe('assistant app tool executor', () => {
 		});
 		const harness = createHarness();
 		await harness.executor.runHatchStart(hostRequest({
-			tool: 'pet.hatch.start',
+			tool: 'pet_hatch_start',
 			kind: 'confirm',
 			petName: '守夜人',
 			referencePath: '/tmp/refs/guard.png',
@@ -551,7 +551,7 @@ describe('assistant app tool executor', () => {
 		});
 		const harness = createHarness();
 		await harness.executor.runHatchStart(hostRequest({
-			tool: 'pet.hatch.start',
+			tool: 'pet_hatch_start',
 			kind: 'confirm',
 			petName: '小宠',
 			referencePath: '/tmp/refs/ref.png',

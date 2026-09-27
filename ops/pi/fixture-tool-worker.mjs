@@ -11,7 +11,7 @@ if (mode === "cancel-before-tool") {
   // Allow the receiver to request cancellation before the tool frame exists.
   await pause(100);
 }
-const name = mode === "wrong-tool" ? "shell" : mode.startsWith("pet-action") ? "suggest_pet_action" : mode.startsWith("app-tool") ? "app.list_capabilities" : "create_text_file";
+const name = mode === "wrong-tool" ? "shell" : mode.startsWith("pet-action") ? "suggest_pet_action" : mode.startsWith("app-tool") ? "app_list_capabilities" : "create_text_file";
 emit({ type: "tool-call", id: mode === "wrong-id" ? "tool-2" : "tool-1", name, arguments: args });
 const result = JSON.parse((await lines.next()).value);
 if (result.version !== 6 || result.type !== "tool-result" || result.id !== "tool-1") process.exit(1);

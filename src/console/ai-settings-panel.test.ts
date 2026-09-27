@@ -359,7 +359,7 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "opencode-go",
 			providerId: "openai-compatible",
-			modelId: "deepseek-flash",
+			modelId: "deepseek-v4-flash",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: true,
 		},
@@ -2090,7 +2090,7 @@ describe("ai-settings-panel", () => {
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "opencode-go",
-				modelId: "deepseek-flash",
+				modelId: "deepseek-v4-flash",
 				apiFormat: "openai-chat-completions",
 				baseURL: "https://opencode.ai/zen/go/v1",
 			}),

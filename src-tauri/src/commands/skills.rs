@@ -499,7 +499,7 @@ fn truncate_utf8(value: &str, max_bytes: usize) -> String {
     value[..end].to_owned()
 }
 
-/// Read-only projection for the assistant `skills.list` app tool: the
+/// Read-only projection for the assistant `skills_list` app tool: the
 /// registry snapshot minus bulky fields (paths stay out of model results;
 /// the console UI remains the place that shows them).
 pub(crate) fn project_skill_list(env: &SkillsEnv, suite_id: Option<&str>) -> Value {

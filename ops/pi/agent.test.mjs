@@ -35,6 +35,8 @@ describe("Pi executor", () => {
     expect(events.find((event) => event.stage === "provider.response").detail).toMatchObject({ status: 400, modelTurn: 1 });
     expect(events.find((event) => event.stage === "provider.response.error_body").detail.body.error)
       .toEqual({ message: "Provider rejected [redacted]", code: "invalid_model" });
+    expect(events.find((event) => event.stage === "provider.response.error_body").detail.responseHeaders)
+      .toEqual({ "content-type": "text/plain;charset=UTF-8" });
     expect(events.find((event) => event.stage === "agent.failed").detail.errorMessage).toContain("Provider rejected");
     expect(lines.join("")).not.toContain("test-key");
     expect(lines.join("")).not.toContain('"headers"');
@@ -431,28 +433,28 @@ describe("Pi web search loop", () => {
 
 describe("Pi app tool loop", () => {
   const appInput = () => ({ ...input(), appTools: true });
-  const capabilities = () => ({ ok: true, code: "ok", toolVersion: 1, appVersion: "0.1.0", platform: "darwin", capabilities: [] });
+  const capabilities = () => ({ ok: true, code: "ok", toolVersion: 2, appVersion: "0.1.0", platform: "darwin", capabilities: [] });
   const appResponse = (name, args) => toolResponse([{ name, arguments: JSON.stringify(args) }]);
 
   it("registers application tools and feeds a host result into the final reply", async () => {
     const executeTool = vi.fn(async () => capabilities());
     const fetchImpl = vi.fn(async (_url, init) => {
       const body = JSON.parse(init.body);
-      expect(body.tools.map((tool) => tool.function.name)).toContain("app.list_capabilities");
+      expect(body.tools.map((tool) => tool.function.name)).toContain("app_list_capabilities");
       expect(body.messages[0].content).toContain("Application tools");
-      if (fetchImpl.mock.calls.length === 1) return appResponse("app.list_capabilities", {});
+      if (fetchImpl.mock.calls.length === 1) return appResponse("app_list_capabilities", {});
       expect(body.messages.at(-1)).toMatchObject({ role: "tool", content: JSON.stringify(capabilities()) });
       return response(delta("This instance supports the import workflow.") + done);
     });
     expect(await runTurn(appInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
-    expect(executeTool).toHaveBeenCalledWith("app.list_capabilities", {}, expect.any(AbortSignal));
+    expect(executeTool).toHaveBeenCalledWith("app_list_capabilities", {}, expect.any(AbortSignal));
   });
 
   it.each([
     ["unknown app tool", "app.restart", "{}"],
-    ["extra fields", "suite.activate", '{"suiteId":"firefly","force":true}'],
-    ["missing fingerprint", "suite.package.install", '{"requestId":"req-1"}'],
-    ["bad workflow", "app.explain_workflow", '{"workflow":"delete-everything"}'],
+    ["extra fields", "suite_activate", '{"suiteId":"firefly","force":true}'],
+    ["missing fingerprint", "suite_package_install", '{"requestId":"req-1"}'],
+    ["bad workflow", "app_explain_workflow", '{"workflow":"delete-everything"}'],
   ])("never executes %s", async (_label, name, args) => {
     const executeTool = vi.fn();
     expect((await runTurn(appInput(), () => {}, { executeTool, fetchImpl: async () => toolResponse([{ name, arguments: args }]) })).type).toBe("error");
@@ -462,8 +464,8 @@ describe("Pi app tool loop", () => {
   it("does not register or execute application tools when disabled", async () => {
     const executeTool = vi.fn();
     const fetchImpl = vi.fn(async (_url, init) => {
-      expect((JSON.parse(init.body).tools ?? []).map((tool) => tool.function.name)).not.toContain("app.list_capabilities");
-      return appResponse("app.list_capabilities", {});
+      expect((JSON.parse(init.body).tools ?? []).map((tool) => tool.function.name)).not.toContain("app_list_capabilities");
+      return appResponse("app_list_capabilities", {});
     });
     expect((await runTurn(toolInput(), () => {}, { executeTool, fetchImpl })).type).toBe("error");
     expect(executeTool).not.toHaveBeenCalled();
@@ -471,7 +473,7 @@ describe("Pi app tool loop", () => {
 
   it("returns a denied app tool result to the model as a failed operation", async () => {
     const fetchImpl = vi.fn(async (_url, init) => {
-      if (fetchImpl.mock.calls.length === 1) return appResponse("suite.package.install", { requestId: "req-1", previewFingerprint: "a".repeat(64) });
+      if (fetchImpl.mock.calls.length === 1) return appResponse("suite_package_install", { requestId: "req-1", previewFingerprint: "a".repeat(64) });
       expect(JSON.parse(init.body).messages.at(-1)).toMatchObject({ role: "tool", content: "user-declined" });
       return response(delta("The user declined this install; nothing was changed.") + done);
     });

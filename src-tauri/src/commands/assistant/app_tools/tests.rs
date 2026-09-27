@@ -2,19 +2,19 @@ use super::*;
 
 fn arguments(name: &str) -> Value {
     match name {
-        "app.explain_workflow" => json!({"workflow": "import-pet-package"}),
-        "suite.package.select" => json!({}),
-        "suite.package.inspect" | "suite.package.preview_install" => json!({"requestId": "req-1"}),
-        "suite.package.install" => {
+        "app_explain_workflow" => json!({"workflow": "import-pet-package"}),
+        "suite_package_select" => json!({}),
+        "suite_package_inspect" | "suite_package_preview_install" => json!({"requestId": "req-1"}),
+        "suite_package_install" => {
             json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)})
         }
-        "suite.activate" => json!({"suiteId": "firefly"}),
-        "skills.set_invocation" => json!({"skillId": "builtin/hatch-pet", "invocation": "auto"}),
-        "skills.set_external_discovery" => json!({"enabled": true}),
-        "pet.hatch.start" => {
+        "suite_activate" => json!({"suiteId": "firefly"}),
+        "skills_set_invocation" => json!({"skillId": "builtin/hatch-pet", "invocation": "auto"}),
+        "skills_set_external_discovery" => json!({"enabled": true}),
+        "pet_hatch_start" => {
             json!({"petName": "小宠", "description": "温柔", "style": "Q版", "referencePath": "/tmp/ref.png"})
         }
-        "pet.hatch.status" | "pet.hatch.cancel" | "pet.hatch.prepare_install" => {
+        "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => {
             json!({"taskId": "hatch-abc123"})
         }
         _ => json!({}),
@@ -28,43 +28,43 @@ fn parses_every_application_tool_strictly() {
         assert_eq!(parsed.name, *name);
     }
     assert!(ParsedAppTool::new("app.restart", &json!({})).is_err());
-    assert!(ParsedAppTool::new("suite.list", &json!({"extra": 1})).is_err());
-    assert!(ParsedAppTool::new("suite.activate", &json!({"suiteId": ""})).is_err());
-    assert!(ParsedAppTool::new("suite.activate", &json!({})).is_err());
-    assert!(ParsedAppTool::new("suite.package.install", &json!({"requestId": "req-1"})).is_err());
+    assert!(ParsedAppTool::new("suite_list", &json!({"extra": 1})).is_err());
+    assert!(ParsedAppTool::new("suite_activate", &json!({"suiteId": ""})).is_err());
+    assert!(ParsedAppTool::new("suite_activate", &json!({})).is_err());
+    assert!(ParsedAppTool::new("suite_package_install", &json!({"requestId": "req-1"})).is_err());
     assert!(ParsedAppTool::new(
-        "suite.package.install",
+        "suite_package_install",
         &json!({"requestId": "req-1", "previewFingerprint": "xyz"})
     )
     .is_err());
-    assert!(ParsedAppTool::new("app.explain_workflow", &json!({"workflow": "reset"})).is_err());
+    assert!(ParsedAppTool::new("app_explain_workflow", &json!({"workflow": "reset"})).is_err());
     assert!(
-        ParsedAppTool::new("suite.package.select", &json!({"path": "/tmp/\u{0}.zpet"})).is_err()
+        ParsedAppTool::new("suite_package_select", &json!({"path": "/tmp/\u{0}.zpet"})).is_err()
     );
     // Skill setting tools reject unknown invocation modes and missing flags.
     assert!(ParsedAppTool::new(
-        "skills.set_invocation",
+        "skills_set_invocation",
         &json!({"skillId": "builtin/hatch-pet", "invocation": "always"})
     )
     .is_err());
-    assert!(ParsedAppTool::new("skills.set_invocation", &json!({"skillId": "builtin/x"})).is_err());
-    assert!(ParsedAppTool::new("skills.set_external_discovery", &json!({})).is_err());
+    assert!(ParsedAppTool::new("skills_set_invocation", &json!({"skillId": "builtin/x"})).is_err());
+    assert!(ParsedAppTool::new("skills_set_external_discovery", &json!({})).is_err());
     assert!(
-        ParsedAppTool::new("skills.set_external_discovery", &json!({"enabled": "yes"})).is_err()
+        ParsedAppTool::new("skills_set_external_discovery", &json!({"enabled": "yes"})).is_err()
     );
     // Hatch tools reject malformed ids and missing names; reference path
     // syntax is permissive here and the facade's staging step enforces
     // absoluteness with its own clear error.
-    assert!(ParsedAppTool::new("pet.hatch.status", &json!({"taskId": "task-1"})).is_err());
-    assert!(ParsedAppTool::new("pet.hatch.status", &json!({})).is_err());
-    assert!(ParsedAppTool::new("pet.hatch.start", &json!({"petName": "x"})).is_err());
+    assert!(ParsedAppTool::new("pet_hatch_status", &json!({"taskId": "task-1"})).is_err());
+    assert!(ParsedAppTool::new("pet_hatch_status", &json!({})).is_err());
+    assert!(ParsedAppTool::new("pet_hatch_start", &json!({"petName": "x"})).is_err());
     assert!(ParsedAppTool::new(
-        "pet.hatch.start",
+        "pet_hatch_start",
         &json!({"petName": "x", "referencePath": "relative.png"})
     )
     .is_ok());
     assert!(ParsedAppTool::new(
-        "pet.hatch.start",
+        "pet_hatch_start",
         &json!({"petName": " ".repeat(81).trim_start(), "referencePath": "/tmp/a.png"})
     )
     .is_err());
@@ -73,7 +73,7 @@ fn parses_every_application_tool_strictly() {
 #[test]
 fn parses_and_validates_hatch_interaction_profiles() {
     let parsed = ParsedAppTool::new(
-        "pet.hatch.start",
+        "pet_hatch_start",
         &json!({
             "petName": "守夜人",
             "referencePath": "/tmp/ref.png",
@@ -110,7 +110,7 @@ fn parses_and_validates_hatch_interaction_profiles() {
     for profile in invalid_profiles {
         assert!(
             ParsedAppTool::new(
-                "pet.hatch.start",
+                "pet_hatch_start",
                 &json!({"petName": "x", "referencePath": "/tmp/a.png", "interactionProfile": profile})
             )
             .is_err(),
@@ -120,7 +120,7 @@ fn parses_and_validates_hatch_interaction_profiles() {
     // The interaction profile key itself is rejected on tools that do not
     // accept it.
     assert!(ParsedAppTool::new(
-        "pet.hatch.status",
+        "pet_hatch_status",
         &json!({"taskId": "hatch-abc123", "interactionProfile": {}})
     )
     .is_err());
@@ -129,45 +129,45 @@ fn parses_and_validates_hatch_interaction_profiles() {
 #[test]
 fn validates_success_and_failure_result_contracts() {
     let capabilities = json!({
-        "ok": true, "code": "ok", "toolVersion": 1, "appVersion": "0.1.0", "platform": "darwin",
-        "capabilities": [{"name": "suite.list", "available": true, "reason": null, "permissions": "none", "sideEffects": "none", "userChoice": false, "reversible": true}],
+        "ok": true, "code": "ok", "toolVersion": 2, "appVersion": "0.1.0", "platform": "darwin",
+        "capabilities": [{"name": "suite_list", "available": true, "reason": null, "permissions": "none", "sideEffects": "none", "userChoice": false, "reversible": true}],
     });
-    assert!(valid_result("app.list_capabilities", &capabilities));
-    assert!(!valid_result("suite.list", &capabilities));
+    assert!(valid_result("app_list_capabilities", &capabilities));
+    assert!(!valid_result("suite_list", &capabilities));
     assert!(valid_result(
-        "suite.list",
+        "suite_list",
         &json!({"ok": false, "code": "user-read-only"})
     ));
     assert!(!valid_result(
-        "suite.list",
+        "suite_list",
         &json!({"ok": false, "code": "user-read-only", "suites": []})
     ));
     assert!(!valid_result(
-        "suite.list",
+        "suite_list",
         &json!({"ok": true, "code": "listed", "suites": []})
     ));
     assert!(!valid_result(
-        "suite.list",
+        "suite_list",
         &json!({"ok": true, "code": "ok", "suites": [], "extra": 1})
     ));
     assert!(valid_result(
-        "suite.package.select",
+        "suite_package_select",
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "sourceKind": "zpet", "payloadBytes": 8, "payloadSha256": "a".repeat(64)})
     ));
     assert!(!valid_result(
-        "suite.package.select",
+        "suite_package_select",
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "sourceKind": "exe", "payloadBytes": 8, "payloadSha256": "a".repeat(64)})
     ));
     assert!(valid_result(
-        "suite.package.preview_install",
+        "suite_package_preview_install",
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "suiteId": "imported-1", "suiteName": "F", "assetCount": 1, "routeCount": 1, "personaImported": false, "knowledgeSkillImported": false, "interactionOrigin": "hatch-profile", "interactionRoutes": [{"token": "pet-click.body", "actionGroupId": null}], "risks": ["new-suite"], "previewFingerprint": "b".repeat(64)})
     ));
     assert!(valid_result(
-        "suite.package.inspect",
+        "suite_package_inspect",
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "packageName": null, "packageId": "sha256-abc", "author": null, "version": null, "assetCount": 1, "routeCount": 1, "personaSummary": null, "interactionOrigin": null, "interactionRoutes": [], "warnings": []})
     ));
     assert!(!valid_result(
-        "suite.package.inspect",
+        "suite_package_inspect",
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "packageName": null, "packageId": "sha256-abc", "author": null, "version": null, "assetCount": 1, "routeCount": 1, "personaSummary": null, "interactionOrigin": "user-profile", "interactionRoutes": [], "warnings": []})
     ));
     assert!(!valid_result(
@@ -175,84 +175,84 @@ fn validates_success_and_failure_result_contracts() {
         &json!({"ok": true, "code": "ok"})
     ));
     assert!(valid_result(
-        "skills.list",
+        "skills_list",
         &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "builtin/hatch-pet", "name": "hatch-pet", "description": "Hatch.", "sourceKind": "builtin", "diagnostic": "ready", "invocation": "explicit", "hasScripts": false}], "sources": [{"sourceId": "builtin", "label": "builtin", "kind": "builtin", "path": "", "enabled": true, "state": "ready"}]})
     ));
     assert!(!valid_result(
-        "skills.list",
+        "skills_list",
         &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "x", "name": "x", "description": "d", "sourceKind": "builtin", "diagnostic": "ready", "invocation": "sometimes", "hasScripts": false}], "sources": []})
     ));
     assert!(valid_result(
-        "skills.set_invocation",
+        "skills_set_invocation",
         &json!({"ok": true, "code": "ok", "skillId": "builtin/hatch-pet", "invocation": "auto"})
     ));
     assert!(!valid_result(
-        "skills.set_invocation",
+        "skills_set_invocation",
         &json!({"ok": true, "code": "ok", "skillId": "builtin/hatch-pet", "invocation": "always"})
     ));
     assert!(valid_result(
-        "skills.set_external_discovery",
+        "skills_set_external_discovery",
         &json!({"ok": true, "code": "ok", "externalDiscovery": true})
     ));
     assert!(valid_result(
-        "pet.hatch.start",
+        "pet_hatch_start",
         &json!({"ok": true, "code": "ok", "taskId": "hatch-abcd", "status": "queued", "phase": "prepare", "petName": "小宠"})
     ));
     assert!(!valid_result(
-        "pet.hatch.start",
+        "pet_hatch_start",
         &json!({"ok": true, "code": "ok", "taskId": "task-1", "status": "queued", "phase": "prepare", "petName": "小宠"})
     ));
     assert!(valid_result(
-        "pet.hatch.status",
+        "pet_hatch_status",
         &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd", "status": "running", "phase": "generate", "petName": "小宠", "progress": {"stage": "generate"}, "failure": null, "artifact": {"kind": "zpet-package", "available": false, "hasPreview": false}}})
     ));
     assert!(valid_result(
-        "pet.hatch.status",
+        "pet_hatch_status",
         &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd", "status": "running", "phase": "qa", "petName": "守夜人", "interaction": {"origin": "hatch-profile", "upperBodyClick": "observe", "forbiddenStates": ["shy"], "appliedRoutes": [{"token": "pet-click.body", "actionGroupId": null, "source": "profile"}]}, "progress": null, "failure": null, "artifact": null}})
     ));
     assert!(!valid_result(
-        "pet.hatch.status",
+        "pet_hatch_status",
         &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd", "status": "running", "phase": "qa", "interaction": {"origin": "user-profile"}}})
     ));
     assert!(!valid_result(
-        "pet.hatch.status",
+        "pet_hatch_status",
         &json!({"ok": true, "code": "ok", "task": {"taskId": "hatch-abcd"}})
     ));
     assert!(valid_result(
-        "pet.hatch.prepare_install",
+        "pet_hatch_prepare_install",
         &json!({"ok": true, "code": "ok", "requestId": "req-1", "sourceKind": "zpet", "payloadBytes": 9, "payloadSha256": "a".repeat(64)})
     ));
 }
 
 #[test]
 fn classifies_side_effects_and_host_execution() {
-    assert!(is_semantic_side_effect("suite.package.install"));
-    assert!(is_semantic_side_effect("suite.activate"));
-    assert!(is_semantic_side_effect("skills.set_invocation"));
-    assert!(is_semantic_side_effect("skills.set_external_discovery"));
-    assert!(is_semantic_side_effect("pet.hatch.start"));
-    assert!(!is_semantic_side_effect("suite.package.select"));
-    assert!(!is_semantic_side_effect("suite.package.inspect"));
-    assert!(!is_semantic_side_effect("app.list_capabilities"));
-    assert!(!is_semantic_side_effect("skills.list"));
-    assert!(!is_semantic_side_effect("pet.hatch.status"));
-    assert!(!is_semantic_side_effect("pet.hatch.cancel"));
-    assert!(!is_semantic_side_effect("pet.hatch.prepare_install"));
-    assert!(is_host_tool("ai.connection.list"));
-    assert!(is_host_tool("skills.set_invocation"));
-    assert!(is_host_tool("skills.set_external_discovery"));
-    assert!(is_host_tool("pet.hatch.start"));
-    assert!(!is_host_tool("inbox.status"));
-    assert!(!is_host_tool("skills.list"));
-    assert!(!is_host_tool("pet.hatch.status"));
-    assert_eq!(host_kind("suite.package.select"), "confirm");
-    assert_eq!(host_kind("suite.package.install"), "confirm");
-    assert_eq!(host_kind("suite.activate"), "confirm");
-    assert_eq!(host_kind("skills.set_invocation"), "confirm");
-    assert_eq!(host_kind("skills.set_external_discovery"), "confirm");
-    assert_eq!(host_kind("pet.hatch.start"), "confirm");
-    assert_eq!(host_kind("suite.package.inspect"), "auto");
-    assert_eq!(host_kind("pet.hatch.cancel"), "auto");
+    assert!(is_semantic_side_effect("suite_package_install"));
+    assert!(is_semantic_side_effect("suite_activate"));
+    assert!(is_semantic_side_effect("skills_set_invocation"));
+    assert!(is_semantic_side_effect("skills_set_external_discovery"));
+    assert!(is_semantic_side_effect("pet_hatch_start"));
+    assert!(!is_semantic_side_effect("suite_package_select"));
+    assert!(!is_semantic_side_effect("suite_package_inspect"));
+    assert!(!is_semantic_side_effect("app_list_capabilities"));
+    assert!(!is_semantic_side_effect("skills_list"));
+    assert!(!is_semantic_side_effect("pet_hatch_status"));
+    assert!(!is_semantic_side_effect("pet_hatch_cancel"));
+    assert!(!is_semantic_side_effect("pet_hatch_prepare_install"));
+    assert!(is_host_tool("ai_connection_list"));
+    assert!(is_host_tool("skills_set_invocation"));
+    assert!(is_host_tool("skills_set_external_discovery"));
+    assert!(is_host_tool("pet_hatch_start"));
+    assert!(!is_host_tool("inbox_status"));
+    assert!(!is_host_tool("skills_list"));
+    assert!(!is_host_tool("pet_hatch_status"));
+    assert_eq!(host_kind("suite_package_select"), "confirm");
+    assert_eq!(host_kind("suite_package_install"), "confirm");
+    assert_eq!(host_kind("suite_activate"), "confirm");
+    assert_eq!(host_kind("skills_set_invocation"), "confirm");
+    assert_eq!(host_kind("skills_set_external_discovery"), "confirm");
+    assert_eq!(host_kind("pet_hatch_start"), "confirm");
+    assert_eq!(host_kind("suite_package_inspect"), "auto");
+    assert_eq!(host_kind("pet_hatch_cancel"), "auto");
 }
 
 // ---- Inbox protocol ----
@@ -282,9 +282,9 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         platform: "darwin",
         app_version: "0.1.0",
     };
-    let parsed = ParsedAppTool::new("skills.list", &json!({})).unwrap();
-    assert_eq!(parsed.name, "skills.list");
-    assert!(!is_host_tool("skills.list"));
+    let parsed = ParsedAppTool::new("skills_list", &json!({})).unwrap();
+    assert_eq!(parsed.name, "skills_list");
+    assert!(!is_host_tool("skills_list"));
     let result = execute_local(&LocalExecution::SkillList, &context);
     assert_eq!(result["ok"], json!(true));
     assert_eq!(result["externalDiscovery"], json!(false));
@@ -538,7 +538,7 @@ async fn local_inbox_status_tool_executes_and_records_an_operation() {
     let (_send, mut cancel) = tokio::sync::watch::channel(false);
     let prepared = fixture
         .guard()
-        .authorize_app_tool("inbox.status", &json!({}), &mut cancel)
+        .authorize_app_tool("inbox_status", &json!({}), &mut cancel)
         .await
         .unwrap();
     let result = prepared.execute_async(&mut cancel).await;
@@ -551,7 +551,7 @@ async fn local_inbox_status_tool_executes_and_records_an_operation() {
         .clone();
     assert!(operations
         .iter()
-        .any(|operation| operation["tool"] == "inbox.status" && operation["ok"] == true));
+        .any(|operation| operation["tool"] == "inbox_status" && operation["ok"] == true));
 }
 
 #[tokio::test]
@@ -565,7 +565,7 @@ async fn host_tool_parks_task_until_the_chat_window_resolves_it() {
         tokio::spawn(async move {
             let prepared = guard
                 .authorize_app_tool(
-                    "suite.activate",
+                    "suite_activate",
                     &json!({"suiteId": "firefly"}),
                     &mut cancel,
                 )
@@ -592,7 +592,7 @@ async fn host_tool_parks_task_until_the_chat_window_resolves_it() {
     })
     .await
     .unwrap();
-    assert_eq!(host_request.tool, "suite.activate");
+    assert_eq!(host_request.tool, "suite_activate");
     assert_eq!(host_request.kind, "confirm");
     assert_eq!(host_request.suite_id.as_deref(), Some("firefly"));
     assert_eq!(
@@ -637,7 +637,7 @@ async fn read_only_tasks_reject_semantic_app_side_effects() {
     let outcome = fixture
         .guard()
         .authorize_app_tool(
-            "suite.activate",
+            "suite_activate",
             &json!({"suiteId": "firefly"}),
             &mut cancel,
         )
@@ -670,7 +670,7 @@ async fn quick_input_owner_cannot_use_application_tools() {
     .unwrap();
     let (_send, mut cancel) = tokio::sync::watch::channel(false);
     let outcome = guard
-        .authorize_app_tool("inbox.status", &json!({}), &mut cancel)
+        .authorize_app_tool("inbox_status", &json!({}), &mut cancel)
         .await;
     let result = match outcome {
         Ok(_) => panic!("quick input must not use application tools"),
@@ -688,7 +688,7 @@ async fn install_requires_an_existing_verified_inbox_request() {
     let outcome = fixture
         .guard()
         .authorize_app_tool(
-            "suite.package.install",
+            "suite_package_install",
             &json!({"requestId": "req-none", "previewFingerprint": "a".repeat(64)}),
             &mut cancel,
         )
@@ -727,7 +727,7 @@ async fn install_verifies_payload_bytes_against_the_ready_request() {
         let mut cancel = cancel.clone();
         tokio::spawn(async move {
             let prepared = guard
-                .authorize_app_tool("suite.package.install", &arguments, &mut cancel)
+                .authorize_app_tool("suite_package_install", &arguments, &mut cancel)
                 .await
                 .unwrap();
             let result = prepared.execute_async(&mut cancel).await;
@@ -750,7 +750,7 @@ async fn install_verifies_payload_bytes_against_the_ready_request() {
     })
     .await
     .unwrap();
-    assert_eq!(host_request.tool, "suite.package.install");
+    assert_eq!(host_request.tool, "suite_package_install");
     assert_eq!(
         host_request.request_id.as_deref(),
         Some(delivered.request_id.as_str())
