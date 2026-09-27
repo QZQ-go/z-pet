@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | Data integrity and resource loading review fixes | 2026-09-08 |
 
 ## doing
@@ -53,6 +52,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0083](./done/ZP-2026-0083-role-aware-hatch-interaction-profile.md) | Role-Aware Hatch Interaction Profile | 2026-09-28 |
+| [ZP-2026-0033](./done/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-27 |
 | [ZP-2026-0073](./done/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用工具契约与桌宠包 Inbox 导入闭环 | 2026-09-27 |
 | [ZP-2026-0081](./done/ZP-2026-0081-companion-skill-discovery-and-native-import.md) | 桌宠 Agent Skill 发现、启停与原生导入 | 2026-09-27 |
 | [ZP-2026-0005](./done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 Migration Roadmap | 2026-09-26 |

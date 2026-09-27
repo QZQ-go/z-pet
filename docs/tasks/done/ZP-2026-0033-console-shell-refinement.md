@@ -2,7 +2,7 @@ ID: ZP-2026-0033
 Kind: maintenance
 Title: 控制台公共外壳首轮优化
 Created: 2026-09-16
-Updated: 2026-09-16
+Updated: 2026-09-27
 Scope: console sidebar, workspace header, compact navigation
 Related: docs/tasks/done/ZP-2026-0032-ui-reference-refresh.md
 
@@ -45,8 +45,10 @@ Related: docs/tasks/done/ZP-2026-0032-ui-reference-refresh.md
 - macOS CSS 模拟（非原生窗口验收）：560×420 下左侧保留 84px 标题栏空间，隐藏品牌后六个导航均可见；高级项焦点范围 x=461.05–509.05，未越界。
 - 本地证据：`/tmp/zpet-shell-qa.json`、`/tmp/zpet-shell-interaction-qa.json` 与 `zpet-shell-*.png`。首轮三档截图已检查；后续 Ego `Page.captureScreenshot` surface 模式超时，使用 DOM 度量与非 surface 截图复核，未发现产品运行故障。
 
-## 后续与边界
+## 收尾确认
 
-实现完成后交维护者看效果。本轮尚未成为 `ui-reference-surfaces.md` 中新的用户认可基线。未改造图库内部上传 / 筛选 / 分页等信息结构；后续独立处理。
+2026-09-27，维护者确认本轮控制台公共外壳和页头操作样式作为当前 UI 基调。页头文字操作统一采用浅色实心胶囊：32px 高、999px 圆角、`5px 12px` 内边距；悬停和展开使用青绿色弱强调。该确认只覆盖控制台页头操作区，正文主流程按钮和图库内部上传 / 筛选 / 分页信息结构继续按各自规则处理。
+
+本轮最终验证：`npm test`（277 个文件、3130 个测试通过，1 skipped）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 均通过；1100×760、820×620、560×420 三档浏览器验收中，页头按钮尺寸与状态统一，页面和主滚动域横向溢出均为 0。
 
 长期结构已同步 [控制台设计](../../design/control-console-ui-design.md)。

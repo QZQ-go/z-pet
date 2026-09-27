@@ -69,7 +69,7 @@
   dialog / toast / confirmation hosts
 ```
 
-公共外壳首轮优化的实现与验收见 [ZP-2026-0033](../tasks/verifying/ZP-2026-0033-console-shell-refinement.md)；本轮视觉偏好待维护者审阅，不自动升级为新的用户认可基线。
+公共外壳首轮优化的实现与验收见 [ZP-2026-0033](../tasks/done/ZP-2026-0033-console-shell-refinement.md)；2026-09-27，维护者确认本轮页头操作区视觉作为当前控制台 UI 基调。
 
 要求：
 
