@@ -69,7 +69,8 @@ function withoutSnapshotModelMetadata<T>(value: T): T {
 		const next: Record<string, unknown> = {};
 
 		for (const [key, item] of Object.entries(value)) {
-			if (key !== "credentialRef" && key !== "models") {
+			// ZP-2026-0088：discovery 记录属于模型目录 metadata，同样不计入快照形状断言。
+			if (key !== "credentialRef" && key !== "models" && key !== "discovery") {
 				next[key] = withoutSnapshotModelMetadata(item);
 			}
 		}
@@ -3367,7 +3368,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-connection-diagnostic-copy]")).toBeNull();
 	});
 
-	it("refreshes remote models in model management and preserves manual models", async () => {
+	it("refreshes remote models as candidates in model management without enabling them (ZP-2026-0088)", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -3428,12 +3429,33 @@ describe("ai-settings-panel", () => {
 				modelDiscovery: { type: "openai-models" },
 			}),
 		]);
+		// 刷新只产生候选：远端模型不进入启用列表，手动模型保持不变。
 		expect(
 			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
 				item.getAttribute("data-ai-model-list-item"),
 			),
-		).toEqual(["manual-model", "remote-alpha"]);
-		expect(root.querySelector("[data-ai-model-metadata]")?.textContent).toContain("远端");
+		).toEqual(["manual-model"]);
+		const remoteAlphaInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-discovered-model="remote-alpha"]',
+		);
+		expect(remoteAlphaInput?.checked).toBe(false);
+		expect(
+			root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-enable-all]")
+				?.textContent,
+		).toContain("启用全部候选（1）");
+
+		// 逐项勾选后才启用。
+		if (remoteAlphaInput) {
+			remoteAlphaInput.checked = true;
+		}
+		remoteAlphaInput?.dispatchEvent(new Event("change", { bubbles: true }));
+		await vi.waitFor(() => {
+			expect(
+				Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
+					item.getAttribute("data-ai-model-list-item"),
+				),
+			).toEqual(["manual-model", "remote-alpha"]);
+		});
 
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
@@ -3445,7 +3467,8 @@ describe("ai-settings-panel", () => {
 				baseURL: "https://api.example.com/v1",
 			}),
 		);
-		expect(withoutCredentialRefs(aiSettingsStore.getConfigurations()[0])).toMatchObject({
+		const savedConfiguration = withoutCredentialRefs(aiSettingsStore.getConfigurations()[0]);
+		expect(savedConfiguration).toMatchObject({
 			modelIds: ["manual-model", "remote-alpha"],
 			models: [
 				{
@@ -3462,7 +3485,68 @@ describe("ai-settings-panel", () => {
 					lastSeenAt: "2026-05-18T00:00:00.000Z",
 				},
 			],
+			// ZP-2026-0088：连接级发现记录随保存持久化（目录版本、时间、数量与状态码）。
+			discovery: {
+				lastSeenAt: "2026-05-18T00:00:00.000Z",
+				lastRefreshAt: "2026-05-18T00:00:00.000Z",
+				modelCount: 2,
+				statusCode: 200,
+				catalogVersion: expect.stringMatching(/^catalog:2:/),
+			},
 		});
+	});
+
+	it("enables all remote candidates at once with the batch action (ZP-2026-0088)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "manual-model",
+			modelIds: ["manual-model"],
+			baseURL: "https://api.example.com/v1",
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer(input) {
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					baseURL: "https://api.example.com",
+					apiFormat: "openai-responses",
+					models: [
+						{ id: "remote-alpha", source: "remote" },
+						{ id: "remote-beta", source: "remote" },
+					],
+					lastSeenAt: "2026-05-18T00:00:00.000Z",
+					statusCode: 200,
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
+
+		await vi.waitFor(() => {
+			expect(
+				root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-enable-all]"),
+			).not.toBeNull();
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-enable-all]")?.click();
+
+		expect(
+			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
+				item.getAttribute("data-ai-model-list-item"),
+			),
+		).toEqual(["manual-model", "remote-alpha", "remote-beta"]);
+		expect(
+			root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-enable-all]"),
+		).toBeNull();
 	});
 
 	it("keeps per-model compatibility overrides in advanced model settings", async () => {
@@ -3693,14 +3777,30 @@ describe("ai-settings-panel", () => {
 
 		dialogBody.scrollTop = 320;
 		dialogBody.scrollLeft = 8;
-		remoteModel.checked = false;
+		// ZP-2026-0088：候选默认未勾选——先启用再取消，验证两个方向都保留滚动位置。
+		remoteModel.checked = true;
 		remoteModel.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const enabledDialogBody = root.querySelector<HTMLElement>(
+			"[data-ai-settings-dialog] .pet-ai-config-dialog__body",
+		);
+		expect(enabledDialogBody?.scrollTop).toBe(320);
+		expect(enabledDialogBody?.scrollLeft).toBe(8);
+
+		const enabledRemoteModel = root.querySelector<HTMLInputElement>(
+			'[data-ai-discovered-model="remote-alpha"]',
+		);
+		if (!enabledRemoteModel) {
+			throw new Error("Expected rerendered remote model controls to mount");
+		}
+		enabledRemoteModel.checked = false;
+		enabledRemoteModel.dispatchEvent(new Event("change", { bubbles: true }));
 
 		const updatedDialogBody = root.querySelector<HTMLElement>(
 			"[data-ai-settings-dialog] .pet-ai-config-dialog__body",
 		);
 
-		expect(updatedDialogBody).not.toBe(dialogBody);
+		expect(updatedDialogBody).not.toBe(enabledDialogBody);
 		expect(updatedDialogBody?.scrollTop).toBe(320);
 		expect(updatedDialogBody?.scrollLeft).toBe(8);
 		expect(
@@ -3745,7 +3845,7 @@ describe("ai-settings-panel", () => {
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-				"刷新失败，已有模型和手动模型会保留。",
+				"Key 被服务商拒绝（可能过期或无权访问模型列表），更换 Key 后重试。已保存模型保持不变。",
 			);
 		});
 		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
@@ -3760,5 +3860,161 @@ describe("ai-settings-panel", () => {
 				item.getAttribute("data-ai-model-list-item"),
 			),
 		).toEqual(["manual-model"]);
+	});
+
+	it("keeps persisted remote candidates and the last discovery time visible on reopen (ZP-2026-0088)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "kept-model",
+			modelIds: ["kept-model"],
+			baseURL: "https://api.example.com/v1",
+			models: [
+				{ id: "kept-model", enabled: true, source: "manual" },
+				{
+					id: "remote-alpha",
+					enabled: false,
+					source: "remote",
+					lastSeenAt: "2026-05-18T00:00:00.000Z",
+				},
+			],
+			discovery: {
+				lastSeenAt: "2026-05-18T00:00:00.000Z",
+				modelCount: 1,
+				catalogVersion: "catalog:1:00ff00ff",
+			},
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+
+		// 未刷新也能看到上次留下的候选、目录版本与最近发现时间。
+		const discoverySection = root.querySelector("[data-ai-model-discovery]");
+		expect(discoverySection?.textContent).toContain("上次刷新：2026-05-18");
+		expect(discoverySection?.textContent).toContain("目录 catalog:1:00ff00ff");
+		const candidate = root.querySelector<HTMLInputElement>(
+			'[data-ai-discovered-model="remote-alpha"]',
+		);
+		expect(candidate?.checked).toBe(false);
+		expect(candidate?.closest("label")?.textContent).toContain("发现于 2026-05-18");
+		expect(
+			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
+				item.getAttribute("data-ai-model-list-item"),
+			),
+		).toEqual(["kept-model"]);
+
+		// 重新勾选即可启用，无需重新刷新。
+		if (candidate) {
+			candidate.checked = true;
+		}
+		candidate?.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(
+			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
+				item.getAttribute("data-ai-model-list-item"),
+			),
+		).toEqual(["kept-model", "remote-alpha"]);
+	});
+
+	it("explains an empty remote model list with a recoverable hint (ZP-2026-0088)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "manual-model",
+			modelIds: ["manual-model"],
+			baseURL: "https://api.example.com/v1",
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer(input) {
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					baseURL: "https://api.example.com",
+					apiFormat: "openai-responses",
+					models: [],
+					lastSeenAt: "2026-05-18T00:00:00.000Z",
+					statusCode: 200,
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+				"远端返回了空列表：服务端当前没有可见模型，可手动添加模型 ID。",
+			);
+		});
+		expect(
+			root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-enable-all]"),
+		).toBeNull();
+	});
+
+	it("persists the failed refresh reason on the connection record (ZP-2026-0088)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "manual-model",
+			modelIds: ["manual-model"],
+			baseURL: "https://api.example.com/v1",
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer() {
+				return Promise.resolve({
+					ok: false,
+					providerId: "openai-compatible",
+					baseURL: "https://api.example.com",
+					apiFormat: "openai-responses",
+					models: [],
+					errorKind: "rate-limited",
+					statusCode: 429,
+					lastSeenAt: undefined,
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+				"服务商正在限流（HTTP 429），稍后重试即可。已保存模型保持不变。",
+			);
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
+
+		await vi.waitFor(() => {
+			expect(withoutCredentialRefs(aiSettingsStore.getConfigurations()[0]).discovery).toMatchObject({
+				errorKind: "rate-limited",
+				statusCode: 429,
+			});
+		});
+		// 失败刷新不产生成功事实，也不删除手动模型。
+		const saved = withoutCredentialRefs(aiSettingsStore.getConfigurations()[0]);
+		expect(saved.discovery?.lastSeenAt).toBeUndefined();
+		expect(saved.modelIds).toEqual(["manual-model"]);
 	});
 });

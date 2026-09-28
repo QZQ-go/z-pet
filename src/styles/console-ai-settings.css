@@ -912,6 +912,22 @@ button.pet-ai-first-run__choice:focus-visible {
   gap: 4px;
 }
 
+/* ZP-2026-0088：批量启用候选与刷新动作并排，窄宽度换行。 */
+.pet-ai-config-discovery__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pet-ai-config-model-catalog-note {
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .pet-ai-config-discovery__diagnostic summary {
   width: fit-content;
   cursor: pointer;

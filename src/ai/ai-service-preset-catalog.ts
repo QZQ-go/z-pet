@@ -31,6 +31,16 @@ export const AI_SERVICE_PRESET_IDS = [
 export type AiServicePresetId = (typeof AI_SERVICE_PRESET_IDS)[number]
 export type AiCredentialPolicy = "required" | "optional" | "none"
 
+/**
+ * ZP-2026-0088：内置推荐模型目录的发布版本（随目录内容更新递增）。
+ * 推荐项是静态快照，不代表账号当前可用；UI 必须把它展示为"未逐一验证"。
+ */
+export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-09-28.1"
+
+export function getAiRecommendedModelCatalogRevision(): string {
+  return AI_RECOMMENDED_MODEL_CATALOG_REVISION
+}
+
 export function isAiCredentialPolicy(value: unknown): value is AiCredentialPolicy {
   return value === "required" || value === "optional" || value === "none"
 }

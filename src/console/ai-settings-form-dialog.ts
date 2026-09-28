@@ -2,13 +2,24 @@ import { type AiConnectionDiagnostic, formatAiConnectionEndpointPath, redactAiCo
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
-import { listAiServicePresets, resolveAiServicePresetCredentialPolicy, type AiCredentialPolicy } from "../ai/ai-service-preset-catalog";
-import type { AiConnectionModel, AiConnectionModelSource } from "../ai/ai-settings-store";
+import {
+	AI_RECOMMENDED_MODEL_CATALOG_REVISION,
+	listAiServicePresets,
+	resolveAiServicePresetCredentialPolicy,
+	type AiCredentialPolicy,
+} from "../ai/ai-service-preset-catalog";
+import type {
+	AiConnectionDiscoveryRecord,
+	AiConnectionModel,
+	AiConnectionModelSource,
+} from "../ai/ai-settings-store";
 import type { ConsoleAiSettingsFormDraft, ConsoleAiSettingsFormMode, ConsoleAiSettingsFormStage } from "./ai-settings-state";
 import {
 	formatAiApiFormatLabel,
+	formatAiModelLastSeenLabel,
 	getAiApiFormatOptions,
 	getAiConnectionModelMetadata,
+	getAiModelDiscoveryStatusMessage,
 	getAiServiceName,
 	getAiSettingsModelRoute,
 	getDefaultApiBaseURLForSettings,
@@ -36,6 +47,10 @@ function formatAiConnectionModelSource(source: AiConnectionModelSource): string 
 	return "旧配置";
 }
 
+/**
+ * ZP-2026-0088：能力标签显式区分“已知支持 / 已知不支持 / 未知”。
+ * 未知时不从模型名猜测，也不默认放行图片或工具请求。
+ */
 function formatAiConnectionModelCapabilityTags(
 	model: AiConnectionModel | null,
 ): string[] {
@@ -43,10 +58,22 @@ function formatAiConnectionModelCapabilityTags(
 
 	if (model?.supportsVision === true) {
 		tags.push("视觉");
+	} else if (model?.supportsVision === false) {
+		tags.push("不支持视觉");
+	} else {
+		tags.push("视觉未知");
+	}
+
+	if (model?.supportsToolCalls === true) {
+		tags.push("工具");
+	} else if (model?.supportsToolCalls !== false) {
+		tags.push("工具未知");
 	}
 
 	if (model?.contextWindowTokens) {
 		tags.push(`上下文 ${model.contextWindowTokens}`);
+	} else {
+		tags.push("上下文未知");
 	}
 
 	if (model?.maxOutputTokens) {
@@ -59,10 +86,14 @@ function formatAiConnectionModelCapabilityTags(
 function renderAiConnectionModelBadges(
 	model: AiConnectionModel | null,
 ): string {
+	const lastSeenLabel = formatAiModelLastSeenLabel(model?.lastSeenAt);
+	// 远端报告过 lastSeenAt 即视为“上次被服务端列表确认”；推荐/手动模型在测试通过前保持未验证。
+	const unverified = model && model.source !== "legacy" && !lastSeenLabel;
 	const badges = [
 		model ? formatAiConnectionModelSource(model.source) : "旧配置",
 		...formatAiConnectionModelCapabilityTags(model),
-		...(model?.lastSeenAt ? [`发现 ${model.lastSeenAt}`] : []),
+		...(unverified ? ["未验证"] : []),
+		...(lastSeenLabel ? [`发现于 ${lastSeenLabel}`] : []),
 	];
 
 	return `
@@ -294,6 +325,7 @@ function renderAiSettingsModelEditor({
 				<ul class="pet-ai-config-model-list" data-ai-model-list>${modelRows}</ul>
 				<details class="pet-ai-model-sources" data-ai-model-sources><summary>添加模型</summary>
 				<div class="pet-ai-config-recommended-models" data-ai-recommended-models>
+					<small class="pet-ai-config-model-catalog-note">内置推荐 · 目录 ${escapeHtml(AI_RECOMMENDED_MODEL_CATALOG_REVISION)} · 未逐一验证，以服务端实际可用为准。</small>
 					${renderAiRecommendedModelOptions({
 						aiModelOptions,
 						modelIds,
@@ -306,10 +338,13 @@ function renderAiSettingsModelEditor({
 					currentModelId: aiSettings.modelId,
 					isDiscoveringAiModels,
 					modelDiscovery,
+					modelMetadata: aiSettings.models,
+					discovery: aiSettings.discovery,
 				})}
 				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
 				<details class="pet-ai-config-manual-models" data-ai-manual-models>
 					<summary>手动添加模型 ID</summary>
+					<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未验证”状态，可用连接测试确认真实可用性。</small>
 					<div class="pet-ai-config-model-entry">
 						<textarea id="console-ai-model-entry" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-add>添加</button>
@@ -321,41 +356,137 @@ function renderAiSettingsModelEditor({
 	`.trim();
 }
 
+type AiDiscoveredModelCandidate = {
+	id: string;
+	displayName?: string;
+	lastSeenAt?: string;
+};
+
+/**
+ * ZP-2026-0088：合并“本次刷新结果”与“已持久化的远端候选”。
+ * 刷新后未启用的远端模型保存为候选 metadata，下次打开仍可见、可勾选；
+ * 已启用的模型不在候选区重复出现（模型列表已有对应行）。
+ */
+function collectAiDiscoveredModelCandidates({
+	aiModelDiscoveryResult,
+	modelIds,
+	modelMetadata,
+}: {
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	modelIds: readonly string[];
+	modelMetadata: readonly AiConnectionModel[];
+}): AiDiscoveredModelCandidate[] {
+	const candidates: AiDiscoveredModelCandidate[] = [];
+	const seenModelIds = new Set<string>();
+
+	if (aiModelDiscoveryResult?.ok) {
+		aiModelDiscoveryResult.models.forEach((model) => {
+			if (!model.id || seenModelIds.has(model.id)) {
+				return;
+			}
+
+			seenModelIds.add(model.id);
+			candidates.push({
+				id: model.id,
+				...(model.displayName ? { displayName: model.displayName } : {}),
+				...(aiModelDiscoveryResult.lastSeenAt ? { lastSeenAt: aiModelDiscoveryResult.lastSeenAt } : {}),
+			});
+		});
+	}
+
+	modelMetadata.forEach((model) => {
+		if (
+			model.source !== "remote"
+			|| !model.id
+			|| seenModelIds.has(model.id)
+			|| modelIds.includes(model.id)
+		) {
+			return;
+		}
+
+		seenModelIds.add(model.id);
+		candidates.push({
+			id: model.id,
+			...(model.displayName ? { displayName: model.displayName } : {}),
+			...(model.lastSeenAt ? { lastSeenAt: model.lastSeenAt } : {}),
+		});
+	});
+
+	return candidates;
+}
+
+function formatAiDiscoveryHeaderSummary({
+	aiModelDiscoveryResult,
+	discovery,
+}: {
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	discovery: AiConnectionDiscoveryRecord | undefined;
+}): string {
+	if (aiModelDiscoveryResult) {
+		const lastSeenLabel = formatAiModelLastSeenLabel(
+			aiModelDiscoveryResult.lastSeenAt ?? discovery?.lastSeenAt,
+		);
+		const status = getAiModelDiscoveryStatusMessage(aiModelDiscoveryResult);
+		return lastSeenLabel ? `${status}上次刷新：${lastSeenLabel}。` : status;
+	}
+
+	if (discovery) {
+		const lastSeenLabel = formatAiModelLastSeenLabel(discovery.lastSeenAt);
+		const parts = [
+			lastSeenLabel ? `上次刷新：${lastSeenLabel}` : "",
+			discovery.catalogVersion ? `目录 ${discovery.catalogVersion}` : "",
+			typeof discovery.modelCount === "number" ? `${discovery.modelCount} 个模型` : "",
+			discovery.errorKind ? `上次失败：${discovery.errorKind}` : "",
+		].filter(Boolean);
+		return parts.length > 0 ? `${parts.join(" · ")}。` : "";
+	}
+
+	return "";
+}
+
 function renderAiDiscoveredModelOptions({
 	aiModelDiscoveryResult,
 	modelIds,
 	currentModelId,
 	isDiscoveringAiModels,
 	modelDiscovery,
+	modelMetadata,
+	discovery,
 }: {
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	modelIds: readonly string[];
 	currentModelId: string;
 	isDiscoveringAiModels: boolean;
 	modelDiscovery: ConsoleAiSettingsFormDraft["modelDiscovery"];
+	modelMetadata: readonly AiConnectionModel[];
+	discovery: AiConnectionDiscoveryRecord | undefined;
 }): string {
-	const discoveredModels = aiModelDiscoveryResult?.ok
-		? aiModelDiscoveryResult.models
-		: [];
 	const discoveryUnsupported = modelDiscovery?.type === "none";
 	const discoveryEndpointPath = aiModelDiscoveryResult?.endpointPath;
-	const discoverySummary = aiModelDiscoveryResult
-		? aiModelDiscoveryResult.ok
-			? `上次刷新：${aiModelDiscoveryResult.lastSeenAt ?? "刚刚"}，发现 ${discoveredModels.length} 个模型。`
-			: "刷新失败，已有模型和手动模型会保留。"
+	const candidates = collectAiDiscoveredModelCandidates({
+		aiModelDiscoveryResult,
+		modelIds,
+		modelMetadata,
+	});
+	const uncheckedCandidateCount = candidates.filter(
+		(candidate) => !modelIds.includes(candidate.id),
+	).length;
+	const discoverySummary = aiModelDiscoveryResult || discovery
+		? formatAiDiscoveryHeaderSummary({ aiModelDiscoveryResult, discovery })
 		: discoveryUnsupported
 			? "可选择推荐模型或手动添加。"
 			: "";
-	const modelOptions = discoveredModels
-		.map((model) => {
-			const escapedModelId = escapeHtml(model.id);
-			const checked = modelIds.includes(model.id) ? "checked" : "";
-			const isDefault = model.id === currentModelId;
+	const modelOptions = candidates
+		.map((candidate) => {
+			const escapedModelId = escapeHtml(candidate.id);
+			const checked = modelIds.includes(candidate.id) ? "checked" : "";
+			const isDefault = candidate.id === currentModelId;
+			const lastSeenLabel = formatAiModelLastSeenLabel(candidate.lastSeenAt);
 
 			return `
 				<label class="pet-ai-config-discovered-model">
 					<input type="checkbox" data-ai-discovered-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
-					<span>${escapeHtml(model.displayName ?? model.id)}${isDefault ? " · 默认" : ""}</span>
+					<span>${escapeHtml(candidate.displayName ?? candidate.id)}${isDefault ? " · 默认" : ""}${lastSeenLabel ? ` · 发现于 ${escapeHtml(lastSeenLabel)}` : ""}</span>
 				</label>
 			`;
 		})
@@ -382,12 +513,24 @@ function renderAiDiscoveredModelOptions({
 								? `<small>Error kind：${escapeHtml(aiModelDiscoveryResult.errorKind)}</small>`
 								: ""
 						}
+						${
+							typeof aiModelDiscoveryResult?.statusCode === "number"
+								? `<small>HTTP：${escapeHtml(String(aiModelDiscoveryResult.statusCode))}</small>`
+								: ""
+						}
 					</details>
 					`
 							: ""
 					}
 				</div>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动管理" : "刷新模型"}</button>
+				<div class="pet-ai-config-discovery__actions">
+					${
+						uncheckedCandidateCount > 0 && !isDiscoveringAiModels && !discoveryUnsupported
+							? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-enable-all>启用全部候选（${uncheckedCandidateCount}）</button>`
+							: ""
+					}
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动管理" : "刷新模型"}</button>
+				</div>
 			</div>
 			${
 				modelOptions

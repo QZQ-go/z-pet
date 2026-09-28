@@ -1002,4 +1002,64 @@ describe("conversation model selections", () => {
     clone.connectionTest!.ok = false
     expect(reloaded.getConfigurations()[0].connectionTest?.ok).toBe(true)
   })
+
+  // ZP-2026-0088：连接级 discovery 记录——目录版本、最近发现时间与失效原因随连接持久化。
+  test("sanitizes and persists the connection discovery record", () => {
+    const storage = createStorageStub()
+    const store = createStorageAiSettingsStore(storage)
+    const saved = store.saveConfiguration({
+      providerId: "openai-compatible",
+      modelId: "kept-model",
+      baseURL: "https://api.example.com/v1",
+      discovery: {
+        lastSeenAt: "2026-09-27T08:00:00.000Z",
+        lastRefreshAt: "2026-09-27T08:05:00.000Z",
+        errorKind: "rate-limited",
+        statusCode: 429,
+        modelCount: 12,
+        catalogVersion: "catalog:12:1a2b3c4d",
+      },
+    })
+
+    expect(saved.discovery).toEqual({
+      lastSeenAt: "2026-09-27T08:00:00.000Z",
+      lastRefreshAt: "2026-09-27T08:05:00.000Z",
+      errorKind: "rate-limited",
+      statusCode: 429,
+      modelCount: 12,
+      catalogVersion: "catalog:12:1a2b3c4d",
+    })
+    expect(createStorageAiSettingsStore(storage).getConfigurations()[0].discovery).toEqual(saved.discovery)
+
+    // 非法字段被丢弃：未知错误类别、越界状态码、负数量与空字符串都不落盘。
+    const dirty = createMemoryAiSettingsStore({
+      configurations: [{
+        ...saved,
+        discovery: {
+          lastSeenAt: "  ",
+          errorKind: "not-an-error",
+          statusCode: 99999,
+          modelCount: -3,
+          catalogVersion: "",
+          lastRefreshAt: "2026-09-27T09:00:00.000Z",
+        },
+      }],
+    })
+    expect(dirty.getConfigurations()[0].discovery).toEqual({
+      lastRefreshAt: "2026-09-27T09:00:00.000Z",
+    })
+  })
+
+  test("keeps discovery record fields when the snapshot round-trips", () => {
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai",
+      modelId: "gpt-4o-mini",
+      discovery: { lastSeenAt: "2026-09-27T08:00:00.000Z", modelCount: 3, catalogVersion: "catalog:3:abcd0000" },
+    }).discovery).toEqual({
+      lastSeenAt: "2026-09-27T08:00:00.000Z",
+      modelCount: 3,
+      catalogVersion: "catalog:3:abcd0000",
+    })
+    expect(sanitizeAiSettingsSnapshot({ providerId: "openai", modelId: "gpt-4o-mini", discovery: {} }).discovery).toBeUndefined()
+  })
 })
