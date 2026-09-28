@@ -270,6 +270,15 @@ fn model_discovery_without_openai_compatible_base_url_reports_missing_base_url()
 }
 
 #[test]
+fn model_discovery_timestamps_use_iso8601_utc() {
+    // ZP-2026-0088：lastSeenAt 使用 ISO 8601 UTC；前端不再需要理解 "unix:" 前缀。
+    let stamp = current_timestamp_string();
+    assert!(stamp.ends_with(".000Z"));
+    assert_eq!(stamp.len(), "yyyy-mm-ddThh:mm:ss.mmmZ".len());
+    assert!(stamp.starts_with("20"));
+}
+
+#[test]
 fn openai_models_response_parser_dedupes_and_keeps_safe_metadata() {
     let body = serde_json::json!({
         "data": [

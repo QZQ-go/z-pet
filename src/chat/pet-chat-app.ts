@@ -1449,6 +1449,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
 				readinessMessage: readiness.status === 'ready' ? undefined : readiness.message,
+				// ZP-2026-0088：ready 时显示非阻断验证提示，区分"结构已配置"与"已验证可用"。
+				readinessNote: readiness.status === 'ready' ? readiness.note : undefined,
 				isReadinessChecking: readiness.status === 'checking',
 				isReadinessRetryable: readiness.retryable,
 				attachmentDraftsHtml: renderAttachmentDrafts(attachmentDrafts),

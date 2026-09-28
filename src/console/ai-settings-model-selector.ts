@@ -1,6 +1,6 @@
 import { type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { ConsoleAiSettingsFormDraft } from "./ai-settings-state";
-import { getAiConnectionModelMetadata } from "./ai-settings-render-utils";
+import { getAiConnectionModelMetadata, getAiModelDiscoveryStatusMessage } from "./ai-settings-render-utils";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
@@ -74,6 +74,17 @@ function collectDefaultModelOptions({
 			});
 		});
 	}
+
+	// ZP-2026-0088：上次刷新留下的未启用远端候选保持可选，不必重新刷新。
+	aiSettings.models
+		.filter((model) => model.source === "remote" && !model.enabled)
+		.forEach((model) => {
+			addDefaultModelOption(options.remote, seenModelIds, {
+				id: model.id,
+				displayName: model.displayName,
+				source: "remote",
+			});
+		});
 
 	aiModelOptions.forEach((modelId) => {
 		addDefaultModelOption(options.recommended, seenModelIds, {
@@ -214,14 +225,9 @@ export function renderAiDefaultModelSelector({
 		aiModelOptions,
 		aiModelDiscoveryResult,
 	});
-	const discoveredModels = aiModelDiscoveryResult?.ok
-		? aiModelDiscoveryResult.models
-		: [];
 	const discoveryUnsupported = modelDiscovery?.type === "none";
 	const discoverySummary = aiModelDiscoveryResult
-		? aiModelDiscoveryResult.ok
-			? `已更新 ${discoveredModels.length} 个模型`
-			: "刷新失败，可选择已有模型或手动输入。"
+		? getAiModelDiscoveryStatusMessage(aiModelDiscoveryResult)
 		: "";
 	const optionMarkup = [
 		renderDefaultModelOptGroup("当前连接模型", modelOptions.enabled, aiSettings.modelId),
@@ -258,6 +264,7 @@ export function renderAiDefaultModelSelector({
 				${renderAiModelFieldFeedback(fieldFeedback)}
 				<details class="pet-ai-config-manual-models" data-ai-default-model-manual>
 					<summary>手动输入模型 ID</summary>
+					<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未验证”状态，可用连接测试确认。</small>
 					<div class="pet-ai-config-model-entry">
 						<input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-default-model-manual-input type="text" placeholder="例如：gpt-4o-mini" />
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-default-model-manual-add>使用</button>

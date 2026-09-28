@@ -356,8 +356,6 @@ export function mountAiSettingsPanelInteractions({
 	const aiSettingsForm = root.querySelector<HTMLFormElement>(
 		"[data-ai-settings-form]",
 	);
-	const isModelManagementForm =
-		root.querySelector("[data-ai-model-management-section]") !== null;
 	const editConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-edit]"),
 	);
@@ -575,6 +573,7 @@ export function mountAiSettingsPanelInteractions({
 			),
 			authPolicySelect,
 			baseUrlInput,
+			discovery: aiSettingsFormDraft.discovery,
 		});
 		modelItems = [...aiSettingsFormDraft.modelIds];
 		setAiSettingsFormDraft(aiSettingsFormDraft);
@@ -718,7 +717,6 @@ export function mountAiSettingsPanelInteractions({
 	const modelDiscoveryController = createAiSettingsModelDiscoveryController({
 		initialAiModelDiscoveryResult,
 		initialIsDiscoveringAiModels,
-		isModelManagementForm,
 		aiModelDiscoverer,
 		getDiscoverySnapshot: () => {
 			if (!providerSelect || !modelInput) {
@@ -735,15 +733,23 @@ export function mountAiSettingsPanelInteractions({
 				apiFormatSelect,
 				authPolicySelect,
 				baseUrlInput,
+				discovery: aiSettingsFormDraft.discovery,
 			});
 		},
 		getDraftApiKey: readDraftApiKey,
 		getModelInput: () => modelInput,
 		getModelItems: () => modelItems,
-		setModelItems: (nextModelItems) => {
-			modelItems = nextModelItems;
-		},
 		ensureModelMetadata,
+		// ZP-2026-0088：连接级发现记录由面板持有并随草稿透传；undefined 清除。
+		setDiscoveryRecord: (record) => {
+			if (record) {
+				aiSettingsFormDraft = { ...aiSettingsFormDraft, discovery: record };
+			} else {
+				const { discovery: _cleared, ...restDraft } = aiSettingsFormDraft;
+				aiSettingsFormDraft = restDraft;
+			}
+			setAiSettingsFormDraft(aiSettingsFormDraft);
+		},
 		updateFormDraft,
 		setAiModelDiscoveryResult,
 		setIsDiscoveringAiModels,
@@ -1260,6 +1266,31 @@ export function mountAiSettingsPanelInteractions({
 			modelDiscoveryController.trigger("manual");
 		});
 
+		// ZP-2026-0088：远端候选默认不启用；批量启用是显式动作，逐项勾选仍可用。
+		const enableAllDiscoveredModelsAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-model-discovery-enable-all]",
+		);
+		enableAllDiscoveredModelsAction?.addEventListener("click", () => {
+			const candidateInputs = Array.from(
+				root.querySelectorAll<HTMLInputElement>("[data-ai-discovered-model]"),
+			).filter((input) => input.value && !input.checked);
+
+			if (!candidateInputs.length) {
+				return;
+			}
+
+			candidateInputs.forEach((input) => {
+				syncSelectedModel(input.value, true, "remote");
+			});
+
+			if (!modelInput.value.trim()) {
+				modelInput.value = modelItems[0] ?? "";
+			}
+
+			updateTestSaveControls();
+			syncMarkupPreservingDialogScroll();
+		});
+
 		addManualDefaultModelAction?.addEventListener("click", () => {
 			const changed = selectDefaultModel(
 				manualDefaultModelInput?.value ?? "",
@@ -1388,6 +1419,7 @@ export function mountAiSettingsPanelInteractions({
 				apiFormatSelect,
 				authPolicySelect,
 				baseUrlInput,
+				discovery: aiSettingsFormDraft.discovery,
 			}),
 			readApiKey: () => apiKeyInput?.value.trim() ?? "",
 			clearApiKeyInput: () => {

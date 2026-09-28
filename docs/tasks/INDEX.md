@@ -12,6 +12,7 @@
 | [ZP-2026-0084](./verifying/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-09-28 |
 | [ZP-2026-0085](./verifying/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-09-28 |
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-09-28 |
+| [ZP-2026-0088](./verifying/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-09-28 |
 
 ## doing
 
@@ -40,7 +41,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0088](./proposed/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-09-27 |
 | [ZP-2026-0089](./proposed/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-09-27 |
 | [ZP-2026-0090](./proposed/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-27 |
 | [ZP-2026-0091](./proposed/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-09-27 |

@@ -4,6 +4,7 @@ import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
 import { resolveAiServicePresetCredentialPolicy } from "../ai/ai-service-preset-catalog";
 import {
 	formatAiBasicEmotionFeedbackCapability,
+	formatAiModelLastSeenLabel,
 	getAiConnectionModelMetadata,
 	getAiServiceName,
 	getAiSettingsModelRoute,
@@ -168,6 +169,13 @@ function formatAiConfigurationOverviewRows({
 		: credentialPolicy === "optional" ? "密钥可选" : "待填写密钥";
 	const route = getAiSettingsModelRoute(configuration);
 	const model = getAiConnectionModelMetadata(configuration.models, configuration.modelId);
+	// ZP-2026-0088：连接级模型目录状态——最近刷新、目录版本与上次失效原因。
+	const lastDiscoveryLabel = formatAiModelLastSeenLabel(configuration.discovery?.lastSeenAt);
+	const discoveryLabel = [
+		lastDiscoveryLabel ? `上次刷新 ${lastDiscoveryLabel}` : "尚未刷新",
+		configuration.discovery?.catalogVersion,
+		configuration.discovery?.errorKind ? `上次失败：${configuration.discovery.errorKind}` : undefined,
+	].filter(Boolean).join(" · ");
 
 	return [
 		["连接名称", serviceName],
@@ -176,6 +184,7 @@ function formatAiConfigurationOverviewRows({
 		["凭据状态", credentialStatusLabel],
 		["测试模型", model?.displayName ?? configuration.modelId],
 		["模型数量", `${modelIds.length} 个模型`],
+		["模型目录", discoveryLabel],
 		["最近测试", [formatConnectionTest(configuration).label, formatConnectionTest(configuration).detail].filter(Boolean).join(" · ")],
 		["基础表情反馈", formatAiBasicEmotionFeedbackCapability()],
 		["结构化动作建议", route.toolCalls ? "当前路线支持" : "当前路线不支持"],

@@ -2448,7 +2448,55 @@ describe("pet-chat-app", () => {
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 	});
 
-	it("allows GPT multimodal image drafts even when discovered metadata omits vision", async () => {
+	it("keeps image drafts blocked for multimodal-looking model ids without verified vision metadata (ZP-2026-0088)", async () => {
+		const root = document.createElement("div");
+		const respond = vi.fn(() => streamEvents([]));
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "openai-compatible-gpt-55",
+			configurations: [
+				{
+					id: "openai-compatible-gpt-55",
+					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
+					modelId: "gpt-5.5",
+					apiFormat: "openai-responses",
+					models: [
+						{
+							id: "gpt-5.5",
+							enabled: true,
+							source: "remote",
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			respond,
+		});
+
+		await selectChatAttachment(root, [
+			new File(["first"], "first.png", { type: "image/png" }),
+		]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "这张图怎么处理？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		// 能力未知（远端发现未报告 supportsVision）不再按模型名猜测放行图片。
+		expect(send.disabled).toBe(true);
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("当前模型还不能看图");
+		send.click();
+		expect(respond).not.toHaveBeenCalled();
+	});
+
+	it("sends image drafts once discovery metadata verifies vision support (ZP-2026-0088)", async () => {
 		const root = document.createElement("div");
 		const submittedMessages: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -2465,6 +2513,7 @@ describe("pet-chat-app", () => {
 							id: "gpt-5.5",
 							enabled: true,
 							source: "remote",
+							supportsVision: true,
 						},
 					],
 				},

@@ -3,10 +3,15 @@ import {
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import {
+	createAiConnectionDiscoveryRecordFromResult,
 	formatSafeAiModelDiscoveryEndpointPath,
 	type AiModelDiscoveryResult,
 } from "../ai/ai-model-discovery";
-import type { AiConnectionModel, AiSettingsSnapshot } from "../ai/ai-settings-store";
+import type {
+	AiConnectionDiscoveryRecord,
+	AiConnectionModel,
+	AiSettingsSnapshot,
+} from "../ai/ai-settings-store";
 import {
 	getCredentialPolicyForSnapshot,
 	getModelDiscoveryForSnapshot,
@@ -21,14 +26,13 @@ export interface AiSettingsModelDiscoveryController {
 export function createAiSettingsModelDiscoveryController({
 	initialAiModelDiscoveryResult,
 	initialIsDiscoveringAiModels,
-	isModelManagementForm,
 	aiModelDiscoverer,
 	getDiscoverySnapshot,
 	getDraftApiKey,
 	getModelInput,
 	getModelItems,
-	setModelItems,
 	ensureModelMetadata,
+	setDiscoveryRecord,
 	updateFormDraft,
 	setAiModelDiscoveryResult,
 	setIsDiscoveringAiModels,
@@ -36,7 +40,6 @@ export function createAiSettingsModelDiscoveryController({
 }: {
 	initialAiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	initialIsDiscoveringAiModels: boolean;
-	isModelManagementForm: boolean;
 	aiModelDiscoverer: (
 		input: AiSettingsSnapshot,
 	) => Promise<AiModelDiscoveryResult>;
@@ -44,11 +47,12 @@ export function createAiSettingsModelDiscoveryController({
 	getDraftApiKey: () => string | undefined;
 	getModelInput: () => HTMLInputElement | null;
 	getModelItems: () => string[];
-	setModelItems: (modelItems: string[]) => void;
 	ensureModelMetadata: (
 		modelId: string,
 		metadata?: Partial<AiConnectionModel>,
 	) => void;
+	/** ZP-2026-0088：把连接级发现状态写进表单草稿，随保存持久化；undefined 表示清除。 */
+	setDiscoveryRecord: (record: AiConnectionDiscoveryRecord | undefined) => void;
 	updateFormDraft: () => void;
 	setAiModelDiscoveryResult: (
 		aiModelDiscoveryResult: AiModelDiscoveryResult | null,
@@ -62,6 +66,8 @@ export function createAiSettingsModelDiscoveryController({
 	const resetForConnectionChange = (): void => {
 		hasAutoDiscoveredDefaultModels = false;
 		setAiModelDiscoveryResult(null);
+		// ZP-2026-0088：端点 / 凭据 / 协议变化后，旧刷新状态不再描述当前连接，清除草稿记录。
+		setDiscoveryRecord(undefined);
 	};
 
 	const trigger = (mode: "manual" | "auto"): void => {
@@ -121,38 +127,39 @@ export function createAiSettingsModelDiscoveryController({
 		void aiModelDiscoverer(discoveryRequest)
 			.then((result) => {
 				setAiModelDiscoveryResult(result);
+				// ZP-2026-0088：无论成败都记录这次刷新；失败不清除既有模型与历史目录版本。
+				setDiscoveryRecord(createAiConnectionDiscoveryRecordFromResult(result));
 				if (!result.ok) {
 					return;
 				}
 
 				const previousModelCount = getModelItems().length;
-				let nextModelItems = getModelItems();
 				let updatedModelMetadata = false;
 				result.models.forEach((model) => {
-					if (model.id && isModelManagementForm && !nextModelItems.includes(model.id)) {
-						nextModelItems = [...nextModelItems, model.id];
+					if (!model.id) {
+						return;
 					}
-					if (model.id) {
-						updatedModelMetadata = true;
-						ensureModelMetadata(model.id, {
-							displayName: model.displayName,
-							enabled: isModelManagementForm || nextModelItems.includes(model.id),
-							source: "remote",
-							contextWindowTokens: model.contextWindowTokens,
-							maxOutputTokens: model.maxOutputTokens,
-							supportsToolCalls: model.supportsToolCalls,
-							supportsVision: model.supportsVision,
-							lastSeenAt: result.lastSeenAt,
-						});
-					}
+
+					// ZP-2026-0088：远端结果一律先成为候选——不加入启用列表，
+					// enabled 保持既有状态（新模型为未启用），由用户勾选或批量启用。
+					updatedModelMetadata = true;
+					ensureModelMetadata(model.id, {
+						displayName: model.displayName,
+						enabled: getModelItems().includes(model.id),
+						source: "remote",
+						contextWindowTokens: model.contextWindowTokens,
+						maxOutputTokens: model.maxOutputTokens,
+						supportsToolCalls: model.supportsToolCalls,
+						supportsVision: model.supportsVision,
+						lastSeenAt: result.lastSeenAt,
+					});
 				});
-				setModelItems(nextModelItems);
 
 				if (!modelInput.value.trim()) {
-					modelInput.value = nextModelItems[0] ?? "";
+					modelInput.value = getModelItems()[0] ?? "";
 				}
 
-				if (updatedModelMetadata || nextModelItems.length !== previousModelCount) {
+				if (updatedModelMetadata || getModelItems().length !== previousModelCount) {
 					updateFormDraft();
 				}
 			})
@@ -173,6 +180,9 @@ export function createAiSettingsModelDiscoveryController({
 					errorKind: "provider-unavailable",
 				};
 				setAiModelDiscoveryResult(failedResult);
+				setDiscoveryRecord(
+					createAiConnectionDiscoveryRecordFromResult(failedResult),
+				);
 			})
 			.finally(() => {
 				isDiscoveringAiModels = false;

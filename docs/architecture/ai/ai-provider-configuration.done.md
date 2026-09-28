@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28
+> 最后更新：2026-09-28（ZP-2026-0088：模型候选发现、目录记录、能力 unknown 与 readiness 验证区分）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -37,6 +37,8 @@ Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置�
 Catalog 必须提供 provider preset 的 `defaultApiFormat` 和 `supportedApiFormats`，设置页和 settings store 以它作为格式选项与保存校验的事实来源。模型推荐也可以按 `apiFormat` 细分，例如 OpenAI-compatible Responses 与 chat-completions 推荐不同模型 ID 形态。它仍不等于最终运行时路线；最终 `apiFormat` 和动作能力应由 provider、model、baseURL 和兼容规则解析得到。
 
 当前结构化动作能力的事实来源是 `resolveAiModelRoute(...).toolCalls`，当前产品运行时是否真正发送 / 消费 provider tool-call 的事实来源是 `AI_PET_ACTION_TOOL_CALLS_ENABLED`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时不能自动继承 native 能力，必须按 route 结果展示。当前 OpenAI 官方 provider 与 OpenRouter 的默认 SDK fallback route 保留结构化 AI 动作能力，Anthropic / Gemini 显式 SDK fallback 仍显示为不支持结构化动作建议。MVP 前基础表情反馈优先通过 assistant emoji 情绪路由实现，因此 route-level `toolCalls: false` 不应被解释为“桌宠完全不会有表情”，而只是“当前连接不支持结构化 tool-call 动作建议”；route-level `toolCalls: true` 也应叠加显示“运行时暂未启用”。
+
+route-level 视觉能力（ZP-2026-0088）同样只承认显式事实：`resolveAiModelRoute(...).vision` 为 true 的唯一依据是连接模型 metadata 的 `supportsVision === true`（远端发现或等价的显式确认）。z-pet 不再从模型名（如 `gpt-4o` / `gpt-4.1` / `gpt-5` 前缀）推断视觉能力；能力未知一律保守解析为 false，图片附件保持阻断与可恢复提示。上游 `/models` 列表本身也不代表账号权限或真实可用，模型 ID、权限、上下文与工具能力的 unknown 状态必须在 UI 显式表达，不能为了让发送顺利而静默放行图片或工具请求。
 
 ### App-scoped Provider Settings
 
@@ -78,7 +80,10 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
 2. 服务选择：新建连接先从 service preset catalog 中选择用户可理解的服务商，再进入连接表单；编辑已有连接直接进入连接表单。底层 provider preset、默认 endpoint 和默认请求格式由该服务预设填充。高级用户仍可选择“自定义 OpenAI-compatible endpoint”。
-3. Model 选择与管理：模型属于当前连接下的可选项。新建 / 编辑连接主路径只展示一个“测试模型”选择器，候选来源合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开选择器或点击刷新时，可以按当前草稿 provider/baseURL/apiFormat/credentialRef 触发一次远端发现。完整模型启停、推荐模型 checkbox、远端模型刷新、手动添加 Model ID、测试模型选择和模型级兼容模式保留在独立“管理模型”表面。当内置服务商模板按兼容模式提供不同推荐时，表单应随兼容模式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表显示一个连接卡片、模型数量与简短摘要、“管理模型”入口和行内测试按钮，不在卡片上选择聊天默认模型，也不提供互斥的“使用 / 使用中 / 停止使用”状态。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理主层展示模型来源、文本 / 视觉 / 工具 / 支持结构化动作建议 / 仅文本等能力标签；单模型 `apiFormat` 覆盖放在“高级模型设置”折叠区，以“兼容模式”展示，刷新 endpoint 和错误类别放入“刷新诊断”。远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
+3. Model 选择与管理：模型属于当前连接下的可选项。新建 / 编辑连接主路径只展示一个“测试模型”选择器，候选来源合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开选择器或点击刷新时，可以按当前草稿 provider/baseURL/apiFormat/credentialRef 触发一次远端发现。完整模型启停、推荐模型 checkbox、远端模型刷新、手动添加 Model ID、测试模型选择和模型级兼容模式保留在独立“管理模型”表面。当内置服务商模板按兼容模式提供不同推荐时，表单应随兼容模式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表显示一个连接卡片、模型数量与简短摘要、“管理模型”入口和行内测试按钮，不在卡片上选择聊天默认模型，也不提供互斥的“使用 / 使用中 / 停止使用”状态。
+   ZP-2026-0088 起，远端发现结果是候选而不是启用事实：刷新成功只把远端模型写成 `source: "remote"` 的候选 metadata（`enabled: false`），不加入启用列表、不自动选中测试模型；用户逐项勾选或用“启用全部候选（N）”批量启用。刷新不删除、不禁用任何已保存模型（手动 / 推荐 / 旧配置均保留），服务端列表消失的模型仍留在连接里。未启用的远端候选持久化在连接 metadata 中，重开模型管理或测试模型选择器时无需重新刷新仍可见、可勾选。刷新失败按错误类别给出可恢复提示（Key 被拒 / 接口不存在 / 限流 / 超时 / 空列表等），并明确“已保存模型保持不变”。
+   连接级 `discovery` 记录（`AiConnectionDiscoveryRecord`）保存最近一次刷新事实：`lastSeenAt` / `lastRefreshAt`、失败 `errorKind` 与 `statusCode`、`modelCount` 和按排序去重模型 ID 计算的 `catalogVersion`（FNV-1a 摘要，仅用于对比目录是否变化）；成功刷新更新全部字段并清除失败原因，失败只追加原因与时间不清成功事实，端点 / 凭据 / 协议变化时草稿记录整体清除。该记录是“上次刷新发生了什么”，不代表服务端当前目录；连接总览以“模型目录”行展示最近刷新、目录版本与上次失败原因。内置推荐目录携带发布版本 `AI_RECOMMENDED_MODEL_CATALOG_REVISION` 并在推荐区声明“未逐一验证，以服务端实际可用为准”。
+   模型能力展示显式区分已知与未知：模型行能力标签对视觉 / 工具 / 上下文输出“未知 | 不支持 | 已知”三态，来源标签（推荐 / 远端 / 手动 / 旧配置）、“未验证”标记与“发现于 <时间>”一并展示；`lastSeenAt` 时间由 `formatAiModelLastSeenLabel` 统一格式化（兼容旧 `unix:<seconds>` 持久化）。远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
 4. API 地址设置：所有 `requiresBaseUrl` 服务（OpenAI-compatible 与 Anthropic）在主表单显示“API 地址”摘要行与“修改 API 地址”入口；内建服务商使用默认地址时保持摘要 + 入口的折叠形态，展开后地址输入预填默认地址并显示随输入更新的“当前生效”摘要，已保存自定义地址的连接直接显示输入（ZP-2026-0087）。地址在保存与测试前经 `validateAiApiBaseURLInput` 校验：不可解析、非 http/https 协议或缺少主机名的地址禁用“测试并保存”并阻断“仅保存”（不落盘）；粘贴 `/chat/completions`、`/responses`、`/messages` 或 `/models` 完整 endpoint 或尾斜杠时，以非阻断说明告知会规整为 API 根地址，保存和 native 请求前完成规整。
 5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。表单展示必须遵循解析后的 credential policy（自定义服务叠加连接级 `authPolicy` 覆盖）：`required` 表示 API key 必填，`optional` 表示可填但允许空值，`none` 表示主表单不展示密钥输入且 native 请求不得发送空 Authorization header。自定义 OpenAI-compatible 服务在主表单提供“认证方式”选择，用于表达无鉴权内网网关、本地兼容服务或带鉴权代理。切换 service preset / provider 时草稿 credentialRef 与已输入 Key 被清理，不会静默复用到新服务；编辑已有连接时切换预设会分离为新建连接，原连接与其已保存 Key 保持不变。
 6. 测试连接：主动作是“测试并保存”，用当前 provider/model/baseURL/credentialRef 和当前 service preset 推导出的 credential policy 发起最小请求，并返回脱敏诊断；“仅保存”允许跳过测试。测试按钮禁用态和测试失败结果应映射回 API Key、API 地址、测试模型或高级兼容设置等可修正位置；无需密钥的本地服务不能因为 API key 为空而阻止测试或保存。保存、编辑和测试不切换已有会话的模型，也不把测试成功作为聊天门禁。
@@ -101,7 +106,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 `src/ai/ai-settings-store.ts` 的 `resolveAiModelSelection` 按会话的 `{ configurationId, modelId }` 解析聊天配置，并从该连接继承地址、凭据引用和模型 metadata。显式引用的连接被删除、模型被移除或禁用时返回 `undefined`，聊天提示“此会话的模型已不可用，请重新选择”，不得静默改走其他连接或账号。`getActive*` 等旧接口仅作为最近使用选择的兼容入口，不再形成连接激活门禁。`getSnapshot` / `createDefaultAiSettingsSnapshot` 保留为设置表单和旧配置编辑 API 的默认值，不得作为运行时“已配置”的证据；保存表单应使用 `saveConfiguration` 返回的连接刷新自身，不得用该默认快照代替保存结果。
 
-`src/ai/ai-chat-readiness.ts` 统一解析所选连接、启用模型、地址与凭据存在性，输出 `ready / checking / blocked` 和用户可修正的短状态。正式 bootstrap 延迟到请求时创建 responder，失败不回退模拟回复；模拟 responder 只留给直接挂载的测试 / demo 表面。模型选择器汇总所有连接的 `models.filter(enabled)`，每项身份包含连接与模型；切换时一起切换凭据引用和模型元数据。连接是否测通不决定候选可见性或聊天就绪状态。
+`src/ai/ai-chat-readiness.ts` 统一解析所选连接、启用模型、地址与凭据存在性，输出 `ready / checking / blocked` 和用户可修正的短状态。ZP-2026-0088 起 ready 状态可携带非阻断 `note`：所选模型没有匹配的成功 `connectionTest` 时提示“尚未验证”，上次测试失败时给出错误类别——区分“结构上已配置”与“已验证模型可用”，聊天 composer 以状态行展示但不阻断发送。正式 bootstrap 延迟到请求时创建 responder，失败不回退模拟回复；模拟 responder 只留给直接挂载的测试 / demo 表面。模型选择器汇总所有连接的 `models.filter(enabled)`，每项身份包含连接与模型；切换时一起切换凭据引用和模型元数据。连接是否测通不决定候选可见性或聊天就绪状态。
 
 Native `ai_has_chat_credential` 复用当前聊天的本机连接级凭据 / 旧 provider key fallback 查找，只返回 boolean，读取失败只返回固定错误；不读取其他账号密钥给 UI、不联网测试、不返回 key 或原始异常。当前 native 路径的存在性检查与实际本机凭据解析一致；服务预设 `optional / none` 不要求凭据存在。发送、重试、重新生成和编辑重发共用前置检查，在写入消息与触发 thinking 前阻断已知不可用配置。
 
@@ -214,8 +219,9 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/console/ai-settings-configuration-save-flow.ts`：连接保存 / 测试并保存流程，含 API 地址硬校验拦截、凭据失败回滚与落盘失败提示
 - `src/console/ai-settings-render-utils.ts`：连接表单的地址可见性、生效地址解析、保存/测试前 URL 校验与预设辅助（ZP-2026-0087）
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
-- `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约
+- `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约；`computeAiModelCatalogVersion` / `createAiConnectionDiscoveryRecordFromResult` 派生连接级目录版本与刷新记录（ZP-2026-0088）
 - `src/ai/ai-tauri-model-discovery-runner.ts`：连接级远端模型发现 runner
+- `src/console/ai-settings-model-discovery-controller.ts`：发现候选化控制器——刷新结果落为未启用候选、写入连接级 discovery 记录、端点变化清除记录（ZP-2026-0088）
 - `src/ai/ai-credential-store.ts`：credential store 抽象
 - `src/ai/ai-tauri-credential-persistence.ts`：Tauri local file credential persistence 与 legacy keychain persistence
 - `src/ai/ai-tauri-connection-test-runner.ts`：OpenAI-compatible native 连接测试 runner
