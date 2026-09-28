@@ -126,7 +126,7 @@ App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊
 
 ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` 的三组契约统一表达，设置表面不得各自拼装：
 
-- **probe 风险披露**（`describeAiConnectionTestRisk`）：当前所有路线的连接测试都是一次最小生成 probe（固定一句话 prompt，native 路线输出上限 16 token，常量 `AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS` 与 runner 实现绑定）。`/models` 只用于模型发现，不能证明所选模型可生成，因此不作为连接测试终态证据；未来免生成 probe 以 `AiConnectionTestProbeKind` 扩展。设置表面必须在触发前展示披露文案：连接表单页脚常驻披露行（`data-ai-connection-test-risk`）、连接卡片测试按钮 tooltip，触发时 toast 重复披露“真实请求 / 可能消耗额度 / 计入限流”。
+- **probe 风险披露**（`describeAiConnectionTestRisk`）：当前所有路线的连接测试都是一次最小生成 probe（固定一句话 prompt，native 路线输出上限 16 token，SDK fallback 路线以请求级 `maxOutputTokens` 同样封顶；常量 `AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS` 与 runner 实现绑定）。`/models` 只用于模型发现，不能证明所选模型可生成，因此不作为连接测试终态证据；未来免生成 probe 以 `AiConnectionTestProbeKind` 扩展。设置表面必须在触发前展示披露文案：连接表单页脚常驻披露行（`data-ai-connection-test-risk`）、连接卡片测试按钮 tooltip，触发时 toast 重复披露“真实请求 / 可能消耗额度 / 计入限流”。
 - **连接验证状态**（`resolveAiConnectionVerification`）：五态互斥契约——`saved`（必填 Key 未保存且无测试记录）/ `unverified` / `verified` / `recent-failure` / `credential-unreadable`，优先级为凭据不可读 > 最近测试失败 > 已验证 > 缺 Key 已保存 > 未验证。测试是历史事实，凭据缺失不掩盖它（可用性由凭据行与 readiness 表达）；同步凭据检查只有 configured/missing，异步读取失败（凭据不可读）由聊天 readiness 的 blocked+可重试表达。连接卡片测试状态行消费该契约输出标签。
 - **失败修复方向**（`resolveAiConnectionFailureRecovery`）：每条失败诊断映射到一个主要修复方向（`api-key` / `base-url` / `model` / `permission` / `api-format` / `network`）与次要方向、脱敏指引文案；403 的 `invalid-credential` 归账号权限，401 归 Key 本身，限流归账号额度侧。连接测试 toast 建议、诊断详情与复制摘要都从该契约取文案与“修复方向”行，控制台不得再各自维护一套错误文案。
 
@@ -136,7 +136,7 @@ ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` �
 - 使用当前 provider settings、当前连接 credential ref 和 credential store。
 - 使用当前 service preset 推导出的 credential policy 判断是否必须提供密钥；无需密钥的本地兼容服务可以跳过 credential lookup 并继续执行 native 诊断。
 - 请求 payload 尽量小，避免消耗大量 token。
-- 测试成功必须等到请求终态：SDK fallback 路线消费流式响应到结束，首块之后立即失败不能被上报为成功（ZP-2026-0089）；native 路线使用非流式最小请求。
+- 测试成功必须等到请求终态：SDK fallback 路线消费流式响应到结束，首块之后立即失败不能被上报为成功（ZP-2026-0089）；native 路线使用非流式最小请求。SDK 路线的排空有 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）兜底，超时按 `request-timeout` 上报，不让“测试中”状态因失联 endpoint 永久挂起；native 请求时限仍由 Rust 侧 `AI_CONNECTION_TEST_TIMEOUT`（10s）约束。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
 - 控制台第一层只展示普通摘要和下一步建议，例如“连接正常”“缺少 API Key”“API Key 无效”“模型不可用”“服务暂不可用”“请求超时”；provider、model、兼容模式、endpoint、credential source 和 HTTP status 放入折叠诊断详情。
 - 诊断详情可展示由应用生成的脱敏结构化摘要，字段只能来自下列允许清单和桌宠能力摘要，不能展示 provider 原始响应或任何 secret；复制 / 导出动作统一由控制台诊断页的 `导出诊断` 承接，普通 AI 设置页不保留局部复制按钮。

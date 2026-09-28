@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest"
 
+import { AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS } from "./ai-connection-test-semantics"
 import { AiTextStreamError, type AiTextStreamRunner } from "./ai-gateway"
 import { createAiSdkConnectionTestRunner } from "./ai-sdk-connection-test-runner"
 
@@ -136,5 +137,50 @@ describe("AI SDK connection test runner", () => {
       apiKey: "test-key",
     })).resolves.toMatchObject({ ok: true })
     expect(yielded).toEqual(["he", "llo", "!"])
+  })
+
+  // ZP-2026-0089：费用披露声称"输出上限 16 token"，SDK 路线必须以请求级上限兑现，
+  // 并且排空循环要有超时兜底，避免失联 endpoint 把"测试中"状态永久挂起。
+  test("caps the probe output tokens and passes a timeout-bound abort signal", async () => {
+    const calls: unknown[] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return textStream("ok")
+    }
+    const runner = createAiSdkConnectionTestRunner({ runTextStream, probeTimeoutMs: 1_000 })
+
+    await expect(runner({
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
+      apiKey: "test-key",
+    })).resolves.toMatchObject({ ok: true })
+
+    expect(calls[0]).toMatchObject({
+      maxOutputTokens: AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS,
+    })
+    expect(typeof (calls[0] as { signal?: AbortSignal }).signal?.aborted).toBe("boolean")
+  })
+
+  test("reports request-timeout when the stream stalls past the probe deadline", async () => {
+    const runTextStream: AiTextStreamRunner = async function* stalledStream() {
+      yield "he"
+      // 模拟首块之后连接挂起：既不结束也不报错。
+      await new Promise<never>(() => {})
+    }
+    const runner = createAiSdkConnectionTestRunner({ runTextStream, probeTimeoutMs: 20 })
+
+    await expect(runner({
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
+      apiKey: "test-key",
+    })).resolves.toEqual({
+      ok: false,
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
+      apiFormat: "ai-sdk-adapter-fallback",
+      endpointKind: "sdk-adapter",
+      credentialSource: "stored",
+      errorKind: "request-timeout",
+    })
   })
 })
