@@ -101,6 +101,8 @@ export interface MountSuitePanelInteractionsOptions {
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExporting: boolean) => void;
 	refreshPreferences: () => Promise<PetPreferences>;
+	openAiSetup?: () => void;
+	shouldOfferAiSetup?: () => boolean;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 }
@@ -141,6 +143,8 @@ export function mountSuitePanelInteractions({
 	getIsExportingSuitePackage,
 	setIsExportingSuitePackage,
 	refreshPreferences,
+	openAiSetup,
+	shouldOfferAiSetup,
 	installedAssetRegistry,
 	appDataAssetStoreDriver,
 }: MountSuitePanelInteractionsOptions): void {
@@ -524,6 +528,14 @@ export function mountSuitePanelInteractions({
 						)
 					: copy.successMessage,
 				tone: "success",
+				...(importedSuite?.aiPersona && openAiSetup && (shouldOfferAiSetup?.() ?? true)
+					? {
+							action: {
+								label: "补充 AI 配置",
+								onClick: openAiSetup,
+							},
+					  }
+					: {}),
 			});
 		} catch {
 			toastController.show({
@@ -674,6 +686,14 @@ export function mountSuitePanelInteractions({
 						)
 					: copy.successMessage,
 				tone: "success",
+				...(importedSuite?.aiPersona && openAiSetup && (shouldOfferAiSetup?.() ?? true)
+					? {
+						action: {
+								label: "补充 AI 配置",
+								onClick: openAiSetup,
+							},
+					  }
+					: {}),
 			});
 		} catch {
 			toastController.show({

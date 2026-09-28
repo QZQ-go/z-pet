@@ -61,6 +61,8 @@ import { mountBackupPanelInteractions } from "./backup-panel";
 import { mountLegacyRecoveryPanelInteractions } from "./legacy-recovery-panel";
 import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
 import { createTauriSkillRegistryClient } from "../skills/pet-skill-registry-client";
+import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
+import { hasAnyAiConnection } from "../ai/ai-first-run-setup";
 
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
@@ -159,6 +161,9 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 		reason: string;
 		retry: () => void;
 	};
+	aiFirstRunSetupRecordStore?: AiFirstRunSetupRecordStore;
+	aiFirstRunSetupView: import("./ai-settings-state").ConsoleAiFirstRunSetupView | null;
+	setAiFirstRunSetupView: (view: import("./ai-settings-state").ConsoleAiFirstRunSetupView | null) => void;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
@@ -236,6 +241,9 @@ export function mountActiveConsoleSectionInteractions({
 	aiConnectionTester,
 	aiModelDiscoverer,
 	aiPersistenceFailure,
+	aiFirstRunSetupRecordStore,
+	aiFirstRunSetupView,
+	setAiFirstRunSetupView,
 	aiSettingsFormDraft,
 	aiSettingsFormStage,
 	aiSettingsPage,
@@ -458,6 +466,9 @@ export function mountActiveConsoleSectionInteractions({
 				initialIsTestingAiConnection: isTestingAiConnection,
 				initialIsDiscoveringAiModels: isDiscoveringAiModels,
 				initialAiSettingsFormEditingApiAddress,
+				aiFirstRunSetupView,
+				aiFirstRunSetupRecordStore,
+				setAiFirstRunSetupView,
 				setAiSettings,
 				setAiSettingsFormDraft,
 				setAiSettingsFormMode,
@@ -575,6 +586,12 @@ export function mountActiveConsoleSectionInteractions({
 			getIsExportingSuitePackage,
 			setIsExportingSuitePackage,
 			refreshPreferences,
+			openAiSetup: () => {
+				void import("../shell/pet-console-window").then(({ openPetConsoleWindow }) =>
+					openPetConsoleWindow({ section: "ai", aiSetup: "first-run" }),
+				);
+			},
+			shouldOfferAiSetup: () => !hasAnyAiConnection(aiSettingsStore),
 			installedAssetRegistry,
 			appDataAssetStoreDriver,
 		});

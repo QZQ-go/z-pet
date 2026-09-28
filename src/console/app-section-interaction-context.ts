@@ -12,6 +12,7 @@ import {
 	type ActionEditorPanelState,
 } from "./action-editor-panel";
 import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
+import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import type {
 	PetConsoleAiConnectionTester,
 	PetConsoleAiModelDiscoverer,
@@ -46,6 +47,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 		retry: () => void;
 	};
 	aiSettingsState: ConsoleAiSettingsStateController;
+	aiFirstRunSetupRecordStore?: AiFirstRunSetupRecordStore;
 	surfaceState: ConsoleSurfaceStateController;
 	actionEditorPanelState: ActionEditorPanelState;
 	suitePackageExporter: PetSuitePackageExporter;
@@ -71,6 +73,7 @@ export function createConsoleSectionInteractionMountOptions({
 	aiModelDiscoverer,
 	aiPersistenceFailure,
 	aiSettingsState,
+	aiFirstRunSetupRecordStore,
 	surfaceState,
 	actionEditorPanelState,
 	suitePackageExporter,
@@ -106,6 +109,9 @@ export function createConsoleSectionInteractionMountOptions({
 		aiModelDiscoverer,
 		aiPersistenceFailure,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
+		aiFirstRunSetupView: aiState.aiFirstRunSetupView,
+		setAiFirstRunSetupView: aiSettingsState.setAiFirstRunSetupView,
+		aiFirstRunSetupRecordStore,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,
 		aiSettingsPage: aiState.aiSettingsPage,
 		openAiConfigurationMenuId: aiState.openAiConfigurationMenuId,

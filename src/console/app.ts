@@ -72,6 +72,8 @@ import {
 } from "../diagnostics/local-diagnostics-copy";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
+import { createDefaultAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
+import { hasAnyAiConnection } from "../ai/ai-first-run-setup";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
@@ -216,6 +218,9 @@ export async function mountPetConsoleApp(
 	let aiCredentialStore: AiCredentialStore | undefined;
 	let aiPersistenceFailureReason: string | undefined;
 	let aiWiring: ReturnType<typeof resolveConsoleAiSettingsWiring> | undefined;
+	const aiFirstRunSetupRecordStore = await createDefaultAiFirstRunSetupRecordStore({
+		browserStorage: preferencesStorage,
+	});
 
 	function applyReadyAiPersistence(ready: {
 		aiSettingsStore: AiSettingsStore;
@@ -286,6 +291,10 @@ export async function mountPetConsoleApp(
 	let aiSettingsState = createConsoleAiSettingsState(
 		aiSettingsStore?.getSnapshot() ?? createMemoryAiSettingsStore().getSnapshot(),
 	);
+	const requestedAiFirstRunSetup = url.searchParams.get("aiSetup") === "first-run";
+	if (requestedAiFirstRunSetup && !hasAnyAiConnection(aiSettingsStore)) {
+		aiSettingsState.setAiFirstRunSetupView("landing");
+	}
 	/** 晚到 ready / 手动重试成功后重建 AI wiring 与状态并刷新。 */
 	function restoreAiPersistence(ready: AiPersistenceReady): void {
 		if (aiSettingsStore === ready.aiSettingsStore) {
@@ -355,6 +364,9 @@ export async function mountPetConsoleApp(
 	);
 
 	function renderCurrentConsoleMarkup(): string {
+		if (aiSettingsStore && hasAnyAiConnection(aiSettingsStore)) {
+			aiSettingsState.setAiFirstRunSetupView(null);
+		}
 		windowShell.setSection(surfaceState.getSnapshot().activeSection);
 		return renderConsoleMarkup({
 			windowShell: windowShell.getSnapshot(),
@@ -420,7 +432,8 @@ export async function mountPetConsoleApp(
 								aiPersistenceBootstrap.retry();
 							},
 						}
-					: undefined,
+						: undefined,
+				aiFirstRunSetupRecordStore,
 				aiSettingsState,
 				surfaceState,
 				actionEditorPanelState,
@@ -535,9 +548,17 @@ export async function mountPetConsoleApp(
 							const section = event.payload?.section;
 
 							if (
-								!isPetConsoleSection(section) ||
-								section === surfaceState.getSnapshot().activeSection
+								!isPetConsoleSection(section)
 							) {
+								return;
+							}
+							const sectionChanged = section !== surfaceState.getSnapshot().activeSection;
+							if (event.payload?.aiSetup === "first-run" && section === "ai") {
+								aiSettingsState.setAiFirstRunSetupView(
+									hasAnyAiConnection(aiSettingsStore) ? null : "landing",
+								);
+							}
+							if (!sectionChanged && event.payload?.aiSetup !== "first-run") {
 								return;
 							}
 

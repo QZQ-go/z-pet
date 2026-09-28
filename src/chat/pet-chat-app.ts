@@ -2681,7 +2681,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       void assistant.stopActive();
     });
     root.querySelector<HTMLButtonElement>('[data-chat-configure-ai]')?.addEventListener('click', () => {
-      void openPetConsoleWindow({ section: 'ai' });
+      void openPetConsoleWindow({ section: 'ai', aiSetup: 'first-run' });
     });
     root.querySelector<HTMLButtonElement>('[data-chat-recheck-ai]')?.addEventListener('click', () => {
       if (options.aiPersistenceFailure?.retry) {

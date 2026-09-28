@@ -6,6 +6,7 @@ import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model";
 export type ConsoleAiSettingsFormStage = "provider-selection" | "connection-form";
 export type ConsoleAiSettingsPage = "connections" | "advanced";
+export type ConsoleAiFirstRunSetupView = "landing" | "account";
 
 export type ConsoleAiSettingsFormDraft = AiSettingsSnapshot & {
 	modelIds: string[];
@@ -18,6 +19,7 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
@@ -42,6 +44,7 @@ export interface ConsoleAiSettingsStateController {
 	): void;
 	setAiSettingsFormStage(aiSettingsFormStage: ConsoleAiSettingsFormStage): void;
 	setAiSettingsPage(aiSettingsPage: ConsoleAiSettingsPage): void;
+	setAiFirstRunSetupView(view: ConsoleAiFirstRunSetupView | null): void;
 	setOpenAiConfigurationMenuId(openAiConfigurationMenuId: string | null): void;
 	setAiConfigurationOverviewId(aiConfigurationOverviewId: string | null): void;
 	/** ZP-2026-0085：待确认删除的连接——确认框提供“同时删除本机凭据”语义。 */
@@ -119,6 +122,7 @@ export function createConsoleAiSettingsState(
 	let aiSettingsFormMode: ConsoleAiSettingsFormMode = "closed";
 	let aiSettingsFormStage: ConsoleAiSettingsFormStage = "connection-form";
 	let aiSettingsPage: ConsoleAiSettingsPage = "connections";
+	let aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null = null;
 	let openAiConfigurationMenuId: string | null = null;
 	let aiConfigurationOverviewId: string | null = null;
 	let pendingDeleteAiConfigurationId: string | null = null;
@@ -139,6 +143,7 @@ export function createConsoleAiSettingsState(
 				aiSettingsFormMode,
 				aiSettingsFormStage,
 				aiSettingsPage,
+				aiFirstRunSetupView,
 				openAiConfigurationMenuId,
 				aiConfigurationOverviewId,
 				pendingDeleteAiConfigurationId,
@@ -176,6 +181,9 @@ export function createConsoleAiSettingsState(
 			openAiConfigurationMenuId = null;
 			aiConfigurationOverviewId = null;
 			pendingDeleteAiConfigurationId = null;
+		},
+		setAiFirstRunSetupView(nextView) {
+			aiFirstRunSetupView = nextView;
 		},
 		setOpenAiConfigurationMenuId(nextOpenAiConfigurationMenuId) {
 			openAiConfigurationMenuId = nextOpenAiConfigurationMenuId;

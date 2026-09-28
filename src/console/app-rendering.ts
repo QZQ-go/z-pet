@@ -11,6 +11,7 @@ import type {
 	ConsoleAiSettingsFormMode,
 	ConsoleAiSettingsFormStage,
 	ConsoleAiSettingsPage,
+	ConsoleAiFirstRunSetupView,
 } from "./ai-settings-state";
 import {
 	createDesktopPetActionEditorModel,
@@ -126,6 +127,7 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
@@ -589,6 +591,7 @@ export function renderConsoleMarkup({
 	aiSettingsFormMode,
 	aiSettingsFormStage,
 	aiSettingsPage,
+	aiFirstRunSetupView,
 	openAiConfigurationMenuId,
 	aiConfigurationOverviewId,
 	pendingDeleteAiConfigurationId,
@@ -676,6 +679,7 @@ export function renderConsoleMarkup({
 							aiSettingsFormMode,
 							aiSettingsFormStage,
 							aiSettingsPage,
+							aiFirstRunSetupView,
 							openAiConfigurationMenuId,
 							aiConfigurationOverviewId,
 							pendingDeleteAiConfigurationId,

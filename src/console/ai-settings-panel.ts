@@ -48,6 +48,9 @@ import {
 } from "./ai-credential-storage-notice";
 import { createSelectMenuController } from "./select-menu";
 import type { PetConsoleToastController } from "./pet-console-toast";
+import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
+import type { ConsoleAiFirstRunSetupView } from "./ai-settings-state";
+import { openPetChatWindow } from "../shell/pet-chat-window";
 
 export interface MountAiSettingsPanelInteractionsOptions {
 	root: HTMLElement;
@@ -70,6 +73,9 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	initialIsTestingAiConnection: boolean;
 	initialIsDiscoveringAiModels: boolean;
 	initialAiSettingsFormEditingApiAddress: boolean;
+	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
+	aiFirstRunSetupRecordStore?: AiFirstRunSetupRecordStore;
+	setAiFirstRunSetupView: (view: ConsoleAiFirstRunSetupView | null) => void;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
 	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: (
@@ -118,6 +124,8 @@ export function mountAiSettingsPanelInteractions({
 	initialIsTestingAiConnection,
 	initialIsDiscoveringAiModels,
 	initialAiSettingsFormEditingApiAddress,
+	aiFirstRunSetupRecordStore,
+	setAiFirstRunSetupView,
 	setAiSettings,
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
@@ -222,6 +230,78 @@ export function mountAiSettingsPanelInteractions({
 			?? root.querySelector<HTMLElement>('[data-ai-settings-dialog] [role="dialog"] button');
 		target?.focus();
 	};
+
+	const openFirstRunProviderSelection = (): void => {
+		setAiFirstRunSetupView(null);
+		setAiSettingsFormMode("create");
+		aiSettingsFormStage = "provider-selection";
+		setAiSettingsFormStage(aiSettingsFormStage);
+		setAiConnectionDiagnostic(null);
+		setAiSettingsFormHasDraftApiKey(false);
+		setAiModelDiscoveryResult(null);
+		syncMarkup();
+		focusFormEntry();
+	};
+
+	const openFirstRunLocalPreset = (presetId: string): void => {
+		if (!isAiServicePresetId(presetId)) return;
+		const preset = getAiServicePreset(presetId);
+		aiSettingsFormDraft = createConsoleAiSettingsFormDraft({
+			serviceName: preset.displayName,
+			providerId: preset.providerId,
+			servicePresetId: preset.id,
+			modelId: preset.defaultModelId,
+			apiFormat: preset.defaultApiFormat,
+			baseURL: preset.defaultBaseURL,
+			modelDiscovery: preset.modelDiscovery,
+		});
+		modelItems = [...aiSettingsFormDraft.modelIds];
+		modelMetadata = preset.recommendedModelIds.map((modelId) => ({
+			id: modelId,
+			enabled: modelId === preset.defaultModelId,
+			source: "recommended" as const,
+		}));
+		if (!modelMetadata.some((model) => model.id === preset.defaultModelId)) {
+			modelMetadata.unshift({ id: preset.defaultModelId, enabled: true, source: "recommended" });
+		}
+		aiSettingsFormDraft = { ...aiSettingsFormDraft, models: modelMetadata };
+		setAiSettingsFormDraft(aiSettingsFormDraft);
+		setAiFirstRunSetupView(null);
+		setAiSettingsFormMode("create");
+		aiSettingsFormStage = "connection-form";
+		setAiSettingsFormStage(aiSettingsFormStage);
+		setAiConnectionDiagnostic(null);
+		setAiSettingsFormHasDraftApiKey(false);
+		setAiModelDiscoveryResult(null);
+		syncMarkup();
+		focusFormEntry();
+	};
+
+	root.querySelector<HTMLButtonElement>("[data-ai-first-run-api-key]")?.addEventListener("click", openFirstRunProviderSelection);
+	root.querySelector<HTMLButtonElement>("[data-ai-first-run-open-provider]")?.addEventListener("click", openFirstRunProviderSelection);
+	root.querySelector<HTMLButtonElement>("[data-ai-first-run-account]")?.addEventListener("click", () => {
+		setAiFirstRunSetupView("account");
+		syncMarkup();
+	});
+	root.querySelector<HTMLButtonElement>("[data-ai-first-run-back]")?.addEventListener("click", () => {
+		setAiFirstRunSetupView("landing");
+		syncMarkup();
+	});
+	root.querySelectorAll<HTMLButtonElement>("[data-ai-first-run-local-preset]").forEach((action) => {
+		action.addEventListener("click", () => openFirstRunLocalPreset(action.dataset.aiFirstRunLocalPreset ?? ""));
+	});
+	root.querySelector<HTMLButtonElement>("[data-ai-first-run-later]")?.addEventListener("click", () => {
+		const record = aiFirstRunSetupRecordStore?.defer();
+		setAiFirstRunSetupView(null);
+		syncMarkup();
+		toastController.show({
+			title: "已稍后设置",
+			message: record ? "你仍可从 AI 设置或聊天空态恢复配置。" : "你仍可从 AI 设置恢复配置。",
+		});
+	});
+	root.querySelector<HTMLButtonElement>("[data-ai-first-run-open-demo]")?.addEventListener("click", () => {
+		void openPetChatWindow({ demoMode: true });
+	});
 
 	// ZP-2026-0087：切换服务商/预设或重开表单时收起“修改 API 地址”编辑态。
 	const collapseApiAddressEditing = (): void => {

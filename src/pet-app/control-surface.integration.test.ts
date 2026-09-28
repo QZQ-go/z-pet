@@ -296,7 +296,7 @@ describe("pet-app control surface", () => {
 		await Promise.resolve();
 
 		expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
-		expect(openPetConsoleWindowMock).toHaveBeenCalledWith();
+		expect(openPetConsoleWindowMock).toHaveBeenCalledWith({ section: "ai", aiSetup: "first-run" });
 		expect(root.querySelector(".pet-settings-panel")).toBeNull();
 	});
 

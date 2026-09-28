@@ -115,7 +115,7 @@ export async function mountStoryView(
         aiSettingsStore: settingsStore, aiSettings: preparedSettings,
         suiteId: submissionCompanion.saveSuiteId, aiPersona: submissionCompanion.aiPersona, purpose,
       }),
-      onConfigure: () => { void openPetConsoleWindow({ section: 'ai' }); },
+      onConfigure: () => { void openPetConsoleWindow({ section: 'ai', aiSetup: 'first-run' }); },
     });
     if (disposed || currentRevision !== revision) { app.dispose(); return; }
     mounted = app;

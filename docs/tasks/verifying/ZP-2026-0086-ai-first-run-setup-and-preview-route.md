@@ -12,9 +12,9 @@ Related: ZP-2026-0026, ZP-2026-0029
 
 # AI 首次启动配置向导与无配置体验路径
 
-## 当前交接摘要（2026-09-28，进入 doing：代码层完成，向导 UI 未做）
+## 当前交接摘要（2026-09-28，前端交付完成，进入 verifying）
 
-本轮按约定跳过 UI 部分，完成全部代码基础设施并全量验证通过；分支 `ZP-2026-0086-ai-first-run-setup`（worktree `.worktrees/ZP-2026-0086-ai-first-run-setup`）。核心交付：
+本轮完成首启向导前端、入口接线和视觉验收；核心交付：
 
 - **首启向导状态机** `src/ai/ai-first-run-setup.ts`：`offer / resume / configured` 三态决策（以"是否已有连接"为唯一配置事实），四条路径（API Key / 账号 / 本地模型 / 稍后）的退出与恢复语义表 `AI_FIRST_RUN_SETUP_PATH_SEMANTICS`，`deferAiFirstRunSetup` 推迟记录。
 - **记录持久化** `src/ai/ai-first-run-setup-persistence.ts`：记录存 `ai-settings.json` app store 的独立 `firstRunSetup` key；显式 browser-local 与内存实现供 demo / 测试；读取失败 fail-open（最多向导重新提供一次），不影响任何连接事实。
@@ -23,9 +23,12 @@ Related: ZP-2026-0026, ZP-2026-0029
 - **配置完成自动恢复**：演示实例订阅 settings store，出现启用模型即重建真实实例并保留输入草稿（`getDraftText` / `initialDraftText`，同样用于 ZP-2026-0084 恢复路径）。
 - **入口接线**：quick-input 未配置（零连接）阻断态提供"开始配置"（`openPetConsoleWindow({section:'ai', aiSetup:'first-run'})`）与"试试演示模式"（`openPetChatWindow({demoMode:true})`）；console 导航事件与 URL 透传 `aiSetup=first-run`。
 
-验证：`npm test` 286 文件 3241 例零失败（新增 33 例：决策 / 记录 / 演示 responder / bootstrap 演示四场景 / quick-input 首启两场景 / runtime-status）；`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过。
+验证：`npm test` 286 文件、3247 例通过（1 skipped；新增首启向导交互回归）；`npm run build`、`npm run docs:check`、`npm run check:submodules` 和 `git diff --check` 通过。
 
-剩余（下轮）：向导 UI 面板（console AI 面板消费 `aiSetup=first-run`，四路径表单与"稍后"写 `defer()`）、平台/网络最小化推荐、桌宠首屏向导入口、三档 WebView 视觉验收。代码层验收项已满足，UI 验收项待向导落地后统一验收。
+- **首启向导 UI** `src/console/ai-settings.ts` / `ai-settings-panel.ts`：API Key、账号 / 套餐、本地 Ollama / LM Studio / llama.cpp、稍后设置四条路径；账号路径返回服务商认证选择，稍后路径写入 `defer()`。
+- **平台 / 网络建议**：向导按浏览器预览、桌面端和离线状态给出最小下一步建议，不展示完整 Provider 矩阵。
+- **入口与导入补配置**：桌宠设置、聊天配置、故事入口统一透传 `aiSetup=first-run`；带 AI 人设的套组导入成功通知提供“补充 AI 配置”动作。
+- **视觉验收**：本地 WebView 在 `1100x760`、`820x620`、`560x420` 三档检查通过；窄屏由控制台主滚动区承载纵向内容，无横向溢出。
 
 ## 目标
 
@@ -47,17 +50,16 @@ Related: ZP-2026-0026, ZP-2026-0029
 
 ## 进度
 
-- 2026-09-28 代码层交付（本轮，UI 按约定跳过）：步骤 1 的状态机与记录持久化（`src/ai/ai-first-run-setup.ts` / `ai-first-run-setup-persistence.ts`）；步骤 3 演示路线全链路（`pet-chat-demo-responder.ts` + bootstrap 演示挂载 + `?demo=1` 入口 + quick-input 演示动作）；步骤 4 自动回原入口与草稿保留（bootstrap 订阅重建 + `initialDraftText` / `getDraftText`）；步骤 5 向导不重复弹出的决策逻辑（有连接即 `configured`）。四路径退出/恢复语义落在 `AI_FIRST_RUN_SETUP_PATH_SEMANTICS`。
-- 待做：向导 UI 面板与四路径表单、平台/网络最小化推荐、桌宠首屏入口、套组导入缺凭据的补配置入口、三档 WebView 视觉验收。
+- 2026-09-28 前端交付：步骤 1 的向导 UI 与四路径入口、步骤 2 平台 / 网络建议、步骤 5 桌宠首屏与套组导入补配置入口完成；步骤 3、4 继续沿用前一轮演示模式和自动恢复实现。三档 WebView 尺寸验收已完成。
 
 ## 验收标准
 
-- [ ] 全新安装从桌宠或聊天入口都能在 1 个明确入口进入配置向导。（代码层：quick-input 已提供向导入口动作 + console `aiSetup=first-run` 透传；向导面板 UI 待做）
+- [x] 全新安装从桌宠或聊天入口都能在 1 个明确入口进入配置向导。（桌宠设置、聊天配置、故事入口与 console `aiSetup=first-run` 均已接线）
 - [x] 没有 Key 的用户能完成离线演示，并能清楚看到“演示模式”状态。（代码层：`?demo=1` / quick-input 演示入口 → 演示实例；runtime status `demo` + 预览角标 + 回复披露；bootstrap 测试覆盖）
-- [x] API Key、账号连接、本地模型和稍后设置四条路径的退出与恢复语义明确。（`AI_FIRST_RUN_SETUP_PATH_SEMANTICS` + 单测；表单 UI 待做）
+- [x] API Key、账号连接、本地模型和稍后设置四条路径的退出与恢复语义明确。（状态机 + 向导交互 + 单测）
 - [x] 配置完成后自动回到原入口；失败后草稿、错误原因和下一步动作保留。（bootstrap 订阅重建 + 草稿保留测试；原有 blocked 语义保留草稿）
 - [x] 不影响已配置用户的多连接、会话选模和历史会话。（已配置用户忽略 `requestDemoMode`，演示只在零连接时生效；全量回归通过）
-- [ ] 三档 WebView 尺寸验收，`npm test`、`npm run build`、文档和子模块检查通过。（四门禁通过；视觉验收随向导 UI 一并做）
+- [x] 三档 WebView 尺寸验收，`npm test`、`npm run build`、文档和子模块检查通过。（`1100x760`、`820x620`、`560x420` 视觉与溢出检查通过）
 
 ## 非目标、风险与回滚
 

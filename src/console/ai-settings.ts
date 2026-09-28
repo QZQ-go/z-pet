@@ -12,6 +12,7 @@ import type {
 	ConsoleAiSettingsFormMode,
 	ConsoleAiSettingsPage,
 	ConsoleAiSettingsFormStage,
+	ConsoleAiFirstRunSetupView,
 } from "./ai-settings-state";
 import {
 	getAiServiceName,
@@ -74,6 +75,66 @@ export function renderAiPersistenceFailureSurface(reason: string): string {
 			<p>${escapeHtml(copy.detail)}</p>
 			<p><button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-persistence-retry>重试加载</button></p>
 		</div>
+	`.trim();
+}
+
+function renderAiFirstRunSetup(view: ConsoleAiFirstRunSetupView): string {
+	const isOnline = typeof navigator === "undefined" || navigator.onLine !== false;
+	const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+	const recommendation = !isOnline
+		? "当前看起来处于离线状态：优先选择本地模型或演示聊天，联网后再补云端连接。"
+		: isDesktop
+			? "桌面端推荐：有 API Key 就先连接云端；不想托管凭据时，选择本地模型。"
+			: "浏览器预览推荐：先用演示聊天确认体验，再连接云端或本机模型。";
+
+	if (view === "account") {
+		return `
+			<section class="pet-ai-first-run" data-ai-first-run-setup aria-labelledby="ai-first-run-title">
+				<div class="pet-ai-first-run__heading">
+					<p class="pet-console-section__eyebrow">首次设置</p>
+					<h2 id="ai-first-run-title">连接你的 AI 账号</h2>
+					<p>当前版本通过服务商连接完成账号认证。选择一个云端服务商，按页面要求填写 API Key 或账号信息。</p>
+				</div>
+				<div class="pet-ai-first-run__actions">
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-ai-first-run-open-provider>选择云端服务</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-first-run-back>返回</button>
+				</div>
+			</section>
+		`.trim();
+	}
+
+	return `
+		<section class="pet-ai-first-run" data-ai-first-run-setup aria-labelledby="ai-first-run-title">
+			<div class="pet-ai-first-run__heading">
+				<p class="pet-console-section__eyebrow">首次设置</p>
+				<h2 id="ai-first-run-title">让桌宠开口</h2>
+				<p>选一种开始方式。你也可以先用本地演示回复，再回来完成配置。</p>
+				<p class="pet-ai-first-run__recommendation" data-ai-first-run-recommendation>${escapeHtml(recommendation)}</p>
+			</div>
+			<div class="pet-ai-first-run__choices" role="list" aria-label="AI 配置方式">
+				<button class="pet-ai-first-run__choice" type="button" data-ai-first-run-api-key>
+					<strong>使用 API Key</strong><span>连接 OpenAI、DeepSeek、智谱等云端服务。</span>
+				</button>
+				<button class="pet-ai-first-run__choice" type="button" data-ai-first-run-account>
+					<strong>连接账号 / 套餐</strong><span>选择支持的服务商，按其认证方式继续。</span>
+				</button>
+				<div class="pet-ai-first-run__choice pet-ai-first-run__choice--local" role="listitem">
+					<strong>使用本地模型</strong><span>连接已经运行的 Ollama、LM Studio 或兼容服务。</span>
+					<div class="pet-ai-first-run__local-actions">
+						<button type="button" data-ai-first-run-local-preset="ollama">Ollama</button>
+						<button type="button" data-ai-first-run-local-preset="lm-studio">LM Studio</button>
+						<button type="button" data-ai-first-run-local-preset="llama-cpp">llama.cpp</button>
+					</div>
+				</div>
+				<button class="pet-ai-first-run__choice pet-ai-first-run__choice--later" type="button" data-ai-first-run-later>
+					<strong>稍后设置</strong><span>保留入口，先试试离线演示模式。</span>
+				</button>
+			</div>
+			<div class="pet-ai-first-run__footer">
+				<span>已配置连接后，向导不会再次自动出现。</span>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-first-run-open-demo>打开演示聊天</button>
+			</div>
+		</section>
 	`.trim();
 }
 
@@ -152,6 +213,7 @@ export function renderAiSettingsPanel({
 	aiSettingsFormMode,
 	aiSettingsFormStage,
 	aiSettingsPage,
+	aiFirstRunSetupView,
 	openAiConfigurationMenuId,
 	aiConfigurationOverviewId,
 	pendingDeleteAiConfigurationId,
@@ -172,6 +234,7 @@ export function renderAiSettingsPanel({
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
@@ -250,6 +313,7 @@ export function renderAiSettingsPanel({
 
 	return `
 		<section class="pet-console-panel" data-console-panel="ai">
+			${aiFirstRunSetupView ? renderAiFirstRunSetup(aiFirstRunSetupView) : ""}
 			${navigation}
 			<div class="pet-ai-provider-workspace" data-ai-provider-workspace>
 				<div class="pet-ai-config-list" data-ai-configuration-list aria-label="AI 连接配置">

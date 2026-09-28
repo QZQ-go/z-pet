@@ -86,6 +86,132 @@
   margin-bottom: 0;
 }
 
+.pet-ai-first-run {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 22px;
+  padding: 22px;
+  border: 1px solid var(--pet-ai-accent-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pet-ai-accent-softer) 72%, var(--pet-ui-surface) 28%);
+}
+
+.pet-ai-first-run__heading {
+  display: grid;
+  gap: 7px;
+  max-width: 620px;
+}
+
+.pet-ai-first-run__heading h2,
+.pet-ai-first-run__heading p {
+  margin: 0;
+}
+
+.pet-ai-first-run__heading h2 {
+  font-size: 22px;
+}
+
+.pet-ai-first-run__heading > p:last-child,
+.pet-ai-first-run__footer {
+  color: var(--pet-console-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-ai-first-run__recommendation {
+  padding: 9px 11px;
+  border-left: 3px solid var(--pet-ai-accent-border-strong);
+  background: var(--pet-ai-accent-softer);
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-ai-first-run__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pet-ai-first-run__choice {
+  display: grid;
+  gap: 7px;
+  min-height: 92px;
+  padding: 14px 15px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.pet-ai-first-run__choice:hover,
+button.pet-ai-first-run__choice:focus-visible {
+  border-color: var(--pet-ai-accent-border-strong);
+  background: var(--pet-ai-accent-softer);
+}
+
+.pet-ai-first-run__choice strong {
+  font-size: 14px;
+}
+
+.pet-ai-first-run__choice span {
+  color: var(--pet-console-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pet-ai-first-run__choice--local {
+  cursor: default;
+}
+
+.pet-ai-first-run__local-actions,
+.pet-ai-first-run__actions,
+.pet-ai-first-run__footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pet-ai-first-run__local-actions button {
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 999px;
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pet-ai-first-run__local-actions button:hover,
+.pet-ai-first-run__local-actions button:focus-visible {
+  border-color: var(--pet-ui-accent);
+  color: var(--pet-ui-accent-hover);
+}
+
+.pet-ai-first-run__footer {
+  justify-content: space-between;
+  padding-top: 2px;
+}
+
+@media (max-width: 680px) {
+  .pet-ai-first-run {
+    padding: 16px;
+  }
+
+  .pet-ai-first-run__choices {
+    grid-template-columns: 1fr;
+  }
+
+  .pet-ai-first-run__footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .pet-ai-settings-nav button {
   padding: 8px 0 10px;
   border: 0;

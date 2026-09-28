@@ -5,6 +5,7 @@ import {
 	createMemoryAiCredentialStore,
 	type AiCredentialStore,
 } from "../ai/ai-credential-store";
+import { AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY } from "../ai/ai-first-run-setup-persistence";
 import {
 	AI_SETTINGS_KEY,
 	createMemoryAiSettingsStore,
@@ -91,6 +92,42 @@ describe("ai-settings-panel", () => {
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("renders the first-run wizard and keeps all four setup paths actionable", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai&aiSetup=first-run");
+
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(root.querySelector("[data-ai-first-run-setup]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-first-run-recommendation]")?.textContent).toContain("浏览器预览推荐");
+		expect(root.querySelectorAll("[data-ai-first-run-setup] button")).toHaveLength(7);
+
+		root.querySelector<HTMLButtonElement>("[data-ai-first-run-account]")?.click();
+		expect(root.querySelector("[data-ai-first-run-setup]")?.textContent).toContain("连接你的 AI 账号");
+		root.querySelector<HTMLButtonElement>("[data-ai-first-run-back]")?.click();
+		expect(root.querySelector("[data-ai-first-run-setup]")?.textContent).toContain("让桌宠开口");
+
+		root.querySelector<HTMLButtonElement>("[data-ai-first-run-local-preset='ollama']")?.click();
+		expect(root.querySelector("[data-ai-first-run-setup]")).toBeNull();
+		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="servicePresetId"]')?.value).toBe("ollama");
+
+		cleanup();
+		root.replaceChildren();
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai&aiSetup=first-run");
+		const secondCleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		root.querySelector<HTMLButtonElement>("[data-ai-first-run-later]")?.click();
+		expect(root.querySelector("[data-ai-first-run-setup]")).toBeNull();
+		expect(JSON.parse(storage.getItem(AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY) ?? "{}").status).toBe("deferred");
+		secondCleanup();
 	});
 
 	it("starts new AI connections with a service provider chooser", async () => {
