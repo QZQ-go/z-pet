@@ -152,6 +152,77 @@ describe('assistant skills console panel', () => {
 		cleanup();
 	});
 
+	it('keeps the invocation menu functional after filtering and restores focus after saving', async () => {
+		const snap = snapshot();
+		const client = createMockClient(snap);
+		vi.mocked(client.setInvocation).mockImplementation(async (_suiteId, skillId, invocation) => {
+			snap.invocationBySkill = { ...snap.invocationBySkill, [skillId]: invocation };
+			return { skillId, invocation };
+		});
+		const { root, cleanup } = await mountPanel(client);
+		document.body.append(root);
+		try {
+			const search = root.querySelector<HTMLInputElement>('[data-skills-search]')!;
+			search.value = 'banana';
+			search.dispatchEvent(new Event('input'));
+			const trigger = root.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+			trigger.focus();
+			trigger.click();
+			expect(trigger.getAttribute('aria-expanded')).toBe('true');
+			root.querySelector<HTMLButtonElement>('[data-select-menu-value="auto"]')!.click();
+			await vi.waitFor(() => {
+				expect(client.setInvocation).toHaveBeenCalledWith('suite-1', 'import/banana-image-gen', 'auto');
+				const updated = root.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+				expect(updated.textContent).toContain('自动路由');
+				expect(updated.disabled).toBe(false);
+				expect(document.activeElement).toBe(updated);
+			});
+			expect(root.querySelector('[data-select-menu-value="auto"]')?.getAttribute('aria-selected')).toBe('true');
+		} finally {
+			cleanup();
+			root.remove();
+		}
+	});
+
+	it('supports keyboard navigation, Escape and outside dismissal for invocation menus', async () => {
+		const { root, cleanup } = await mountPanel(createMockClient(snapshot()));
+		document.body.append(root);
+		try {
+			const trigger = root.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+			trigger.focus();
+			trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+			expect((document.activeElement as HTMLElement).dataset.selectMenuValue).toBe('explicit');
+			document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+			expect((document.activeElement as HTMLElement).dataset.selectMenuValue).toBe('auto');
+			document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+			expect((document.activeElement as HTMLElement).dataset.selectMenuValue).toBe('off');
+			document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+			expect(trigger.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(trigger);
+			trigger.click();
+			document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		} finally {
+			cleanup();
+			root.remove();
+		}
+	});
+
+	it('retains diagnostic failures and disables their invocation controls', async () => {
+		const snap = snapshot();
+		snap.skills[0].diagnostic = 'missing-dependency';
+		const client = createMockClient(snap);
+		const { root, cleanup } = await mountPanel(client);
+		const row = root.querySelector('.pet-assistant-skills__skill-row')!;
+		expect(row.textContent).toContain('声明的依赖路径缺失');
+		const trigger = row.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+		expect(trigger.disabled).toBe(true);
+		trigger.click();
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(client.setInvocation).not.toHaveBeenCalled();
+		cleanup();
+	});
+
 	it('searching filters the visible skill rows', async () => {
 		const { root, cleanup } = await mountPanel(createMockClient(snapshot()));
 		const search = root.querySelector<HTMLInputElement>('[data-skills-search]');
