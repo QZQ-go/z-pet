@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28（ZP-2026-0088：模型候选发现、目录记录、能力 unknown 与 readiness 验证区分）
+> 最后更新：2026-09-28（ZP-2026-0089：连接测试终态语义、probe 风险披露、验证状态与失败修复方向契约）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -124,12 +124,19 @@ App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊
 
 每条连接独立保存最近一次 `connectionTest`：`modelId`、`testedAt`、`ok` 和可选 `errorKind`。卡片展示未测试、测试通过或测试失败等短状态、所测模型与时间；它是对某个模型的一次历史记录，不代表该连接全部模型永久可用。每次保存连接都会递增 `testRevision` 并清除旧记录，覆盖地址、模型、兼容模式和凭据替换等变更；测试完成后通过 `recordConnectionTest(configurationId, result, expectedRevision)` 写入，版本不符、连接已删除或所测模型已不可用时丢弃结果，避免异步旧测试覆盖新配置。测试失败不自动禁用连接或模型。
 
+ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` 的三组契约统一表达，设置表面不得各自拼装：
+
+- **probe 风险披露**（`describeAiConnectionTestRisk`）：当前所有路线的连接测试都是一次最小生成 probe（固定一句话 prompt，native 路线输出上限 16 token，常量 `AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS` 与 runner 实现绑定）。`/models` 只用于模型发现，不能证明所选模型可生成，因此不作为连接测试终态证据；未来免生成 probe 以 `AiConnectionTestProbeKind` 扩展。设置表面必须在触发前展示披露文案：连接表单页脚常驻披露行（`data-ai-connection-test-risk`）、连接卡片测试按钮 tooltip，触发时 toast 重复披露“真实请求 / 可能消耗额度 / 计入限流”。
+- **连接验证状态**（`resolveAiConnectionVerification`）：五态互斥契约——`saved`（必填 Key 未保存且无测试记录）/ `unverified` / `verified` / `recent-failure` / `credential-unreadable`，优先级为凭据不可读 > 最近测试失败 > 已验证 > 缺 Key 已保存 > 未验证。测试是历史事实，凭据缺失不掩盖它（可用性由凭据行与 readiness 表达）；同步凭据检查只有 configured/missing，异步读取失败（凭据不可读）由聊天 readiness 的 blocked+可重试表达。连接卡片测试状态行消费该契约输出标签。
+- **失败修复方向**（`resolveAiConnectionFailureRecovery`）：每条失败诊断映射到一个主要修复方向（`api-key` / `base-url` / `model` / `permission` / `api-format` / `network`）与次要方向、脱敏指引文案；403 的 `invalid-credential` 归账号权限，401 归 Key 本身，限流归账号额度侧。连接测试 toast 建议、诊断详情与复制摘要都从该契约取文案与“修复方向”行，控制台不得再各自维护一套错误文案。
+
 测试请求要求：
 
 - 通过 AI Gateway 或 Tauri native command 发起，不能从 UI 直接拼 provider 请求。
 - 使用当前 provider settings、当前连接 credential ref 和 credential store。
 - 使用当前 service preset 推导出的 credential policy 判断是否必须提供密钥；无需密钥的本地兼容服务可以跳过 credential lookup 并继续执行 native 诊断。
 - 请求 payload 尽量小，避免消耗大量 token。
+- 测试成功必须等到请求终态：SDK fallback 路线消费流式响应到结束，首块之后立即失败不能被上报为成功（ZP-2026-0089）；native 路线使用非流式最小请求。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
 - 控制台第一层只展示普通摘要和下一步建议，例如“连接正常”“缺少 API Key”“API Key 无效”“模型不可用”“服务暂不可用”“请求超时”；provider、model、兼容模式、endpoint、credential source 和 HTTP status 放入折叠诊断详情。
 - 诊断详情可展示由应用生成的脱敏结构化摘要，字段只能来自下列允许清单和桌宠能力摘要，不能展示 provider 原始响应或任何 secret；复制 / 导出动作统一由控制台诊断页的 `导出诊断` 承接，普通 AI 设置页不保留局部复制按钮。
@@ -219,6 +226,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/console/ai-settings-configuration-save-flow.ts`：连接保存 / 测试并保存流程，含 API 地址硬校验拦截、凭据失败回滚与落盘失败提示
 - `src/console/ai-settings-render-utils.ts`：连接表单的地址可见性、生效地址解析、保存/测试前 URL 校验与预设辅助（ZP-2026-0087）
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
+- `src/ai/ai-connection-test-semantics.ts`：连接测试语义契约——probe 风险披露、五态连接验证状态与失败修复方向映射（ZP-2026-0089）
 - `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约；`computeAiModelCatalogVersion` / `createAiConnectionDiscoveryRecordFromResult` 派生连接级目录版本与刷新记录（ZP-2026-0088）
 - `src/ai/ai-tauri-model-discovery-runner.ts`：连接级远端模型发现 runner
 - `src/console/ai-settings-model-discovery-controller.ts`：发现候选化控制器——刷新结果落为未启用候选、写入连接级 discovery 记录、端点变化清除记录（ZP-2026-0088）

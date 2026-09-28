@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import {
   AI_SETTINGS_KEY,
+  type AiSettingsConfiguration,
   createDefaultAiSettingsSnapshot,
   createMemoryAiSettingsStore,
   createStorageAiSettingsStore,
@@ -1001,6 +1002,28 @@ describe("conversation model selections", () => {
     const clone = reloaded.getConfigurations()[0]
     clone.connectionTest!.ok = false
     expect(reloaded.getConfigurations()[0].connectionTest?.ok).toBe(true)
+  })
+
+  // ZP-2026-0089：编辑模型、地址或协议后，旧测试记录必须立即失效——
+  // 历史测试不能被误读为当前配置的可用性证据。
+  test.each([
+    ["model set", (configuration: AiSettingsConfiguration) => ({ ...configuration, models: [{ id: "second", enabled: true, source: "manual" }] })],
+    ["base url", (configuration: AiSettingsConfiguration) => ({ ...configuration, providerId: "openai-compatible", baseURL: "https://moved.example.com/v1" })],
+    ["api format", (configuration: AiSettingsConfiguration) => ({ ...configuration, providerId: "openai-compatible", apiFormat: "openai-chat-completions", baseURL: "https://example.com/v1" })],
+  ])("invalidates the recorded test after editing the %s", (_name, edit) => {
+    const store = createMemoryAiSettingsStore()
+    const original = store.saveConfiguration({
+      providerId: "openai-compatible", serviceName: "Probe", modelId: "first", baseURL: "https://example.com/v1", apiFormat: "openai-responses",
+      models: [{ id: "first", enabled: true, source: "manual" }],
+    })
+    expect(store.recordConnectionTest(original.id, { modelId: "first", ok: true, testedAt: "2026-09-27T10:00:00.000Z" }, original.testRevision)).toBe(true)
+
+    const edited = store.saveConfiguration(edit(original))
+    expect(edited.testRevision).toBeGreaterThan(original.testRevision)
+    expect(edited.connectionTest).toBeUndefined()
+    expect(store.getConfigurations().find((item) => item.id === original.id)?.connectionTest).toBeUndefined()
+    // 旧 revision 的在途测试结果也不能再写入。
+    expect(store.recordConnectionTest(original.id, { modelId: "first", ok: true, testedAt: "2026-09-27T10:05:00.000Z" }, original.testRevision)).toBe(false)
   })
 
   // ZP-2026-0088：连接级 discovery 记录——目录版本、最近发现时间与失效原因随连接持久化。

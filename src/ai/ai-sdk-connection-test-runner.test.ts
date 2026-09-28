@@ -96,4 +96,45 @@ describe("AI SDK connection test runner", () => {
       errorKind: "rate-limited",
     })
   })
+
+  // ZP-2026-0089：流式首块之后立即失败不能被上报为成功——必须等到终态。
+  test("reports failure when the stream errors right after the first chunk", async () => {
+    const runTextStream: AiTextStreamRunner = async function* failingAfterFirstChunk() {
+      yield "he"
+      throw new AiTextStreamError("provider-unavailable")
+    }
+    const runner = createAiSdkConnectionTestRunner({ runTextStream })
+
+    await expect(runner({
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
+      apiKey: "test-key",
+    })).resolves.toEqual({
+      ok: false,
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
+      apiFormat: "ai-sdk-adapter-fallback",
+      endpointKind: "sdk-adapter",
+      credentialSource: "stored",
+      errorKind: "provider-unavailable",
+    })
+  })
+
+  test("consumes multi-chunk streams fully before declaring success", async () => {
+    const yielded: string[] = []
+    const runTextStream: AiTextStreamRunner = async function* multiChunkRunner() {
+      for (const chunk of ["he", "llo", "!"]) {
+        yielded.push(chunk)
+        yield chunk
+      }
+    }
+    const runner = createAiSdkConnectionTestRunner({ runTextStream })
+
+    await expect(runner({
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
+      apiKey: "test-key",
+    })).resolves.toMatchObject({ ok: true })
+    expect(yielded).toEqual(["he", "llo", "!"])
+  })
 })

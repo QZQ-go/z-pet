@@ -4,6 +4,10 @@ import {
 	formatAiConnectionEndpointPath,
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
+import {
+	formatAiConnectionRepairTargetLabel,
+	resolveAiConnectionFailureRecovery,
+} from "../ai/ai-connection-test-semantics";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiApiFormat } from "../ai/ai-model-routing";
 import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
@@ -66,34 +70,21 @@ export function formatAiConnectionDiagnosticToastTitle(
 	return formatAiConnectionDiagnosticTitle(diagnostic);
 }
 
+/**
+ * ZP-2026-0089：失败指引统一来自 recovery 契约——每条失败都映射到一个
+ * 主要修复方向（Key / 地址 / 模型 / 权限 / 协议 / 网络），文案保持脱敏。
+ */
 function formatAiConnectionDiagnosticAdvice(
 	diagnostic: AiConnectionDiagnostic,
 ): string {
 	if (diagnostic.ok) {
 		return "所选模型已通过本次连接测试。";
 	}
-	if (diagnostic.errorKind === "missing-credential") {
-		return "请先填写并保存这条连接的 API Key。";
-	}
-	if (diagnostic.errorKind === "invalid-credential") {
-		return "请检查 API Key 是否正确，或重新生成后保存。";
-	}
-	if (diagnostic.errorKind === "model-unavailable") {
-		return "请确认模型 ID 可用，或切换为服务商推荐模型后再试。";
-	}
-	if (diagnostic.errorKind === "provider-unavailable") {
-		return "请检查 API 地址和服务商状态，稍后再测试。";
-	}
-	if (diagnostic.errorKind === "request-timeout") {
-		return "服务响应超时，请稍后重试或检查网络连接。";
-	}
-	if (diagnostic.errorKind === "rate-limited") {
-		return "服务当前限流，请稍等后再试。";
-	}
-	if (diagnostic.errorKind === "unsupported-capability") {
-		return "当前连接无法完成这项测试，请查看诊断详情确认兼容模式。";
-	}
-	return "请查看诊断详情确认服务商、模型、兼容模式和 API 地址。";
+
+	return resolveAiConnectionFailureRecovery({
+		errorKind: diagnostic.errorKind,
+		statusCode: diagnostic.statusCode,
+	}).message;
 }
 
 export function formatAiConnectionDiagnosticToastMessage(
@@ -119,7 +110,18 @@ export function formatAiConnectionDiagnosticClipboardSummary(
 		["Credential", diagnostic.credentialSource],
 		...(redactedBaseURL ? [["API 地址", redactedBaseURL]] : []),
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
-		...(diagnostic.ok ? [] : [["错误类别", diagnostic.errorKind]]),
+		...(diagnostic.ok
+			? []
+			: [
+				["错误类别", diagnostic.errorKind],
+				// ZP-2026-0089：修复方向随脱敏摘要一起导出，便于排障对齐。
+				["修复方向", formatAiConnectionRepairTargetLabel(
+					resolveAiConnectionFailureRecovery({
+						errorKind: diagnostic.errorKind,
+						statusCode: diagnostic.statusCode,
+					}).primaryTarget,
+				)],
+			]),
 	];
 
 	return rows
@@ -230,6 +232,16 @@ export function renderAiConnectionDiagnostic(
 		["Credential", diagnostic.credentialSource],
 		...(redactedBaseURL ? [["API 地址", redactedBaseURL]] : []),
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
+		// ZP-2026-0089：失败时给出主要修复方向（Key / 地址 / 模型 / 权限 / 协议 / 网络）。
+		...(diagnostic.ok ? [] : [[
+			"修复方向",
+			formatAiConnectionRepairTargetLabel(
+				resolveAiConnectionFailureRecovery({
+					errorKind: diagnostic.errorKind,
+					statusCode: diagnostic.statusCode,
+				}).primaryTarget,
+			),
+		]]),
 	];
 
 	return `

@@ -54,6 +54,8 @@ export function createAiSdkConnectionTestRunner(
     const credentialSource = request.apiKey ? "stored" : "missing"
 
     try {
+      // ZP-2026-0089：消费到流的终态再判定成功。流式响应在首块之后仍可能立即
+      // 失败（中断、限流、解析错误），只收到流开始不构成"连接可用"的证据。
       for await (const _chunk of runTextStream({
         providerId: request.providerId,
         modelId: request.modelId,
@@ -63,7 +65,7 @@ export function createAiSdkConnectionTestRunner(
         baseURL: request.baseURL,
         messages: [{ role: "user", content: "z-pet connection test" }],
       })) {
-        break
+        // Drain until the stream completes; any throw lands in the catch below.
       }
 
       return {
