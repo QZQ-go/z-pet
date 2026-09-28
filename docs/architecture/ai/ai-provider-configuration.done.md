@@ -107,6 +107,12 @@ Native `ai_has_chat_credential` 复用当前聊天的本机连接级凭据 / 旧
 
 App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊天在返回窗口和提交前刷新。旧异步凭据检查用 revision 隔离；配置失效时保留草稿与历史。已有 app store 的空配置是用户事实，不再从遗留 localStorage 复活连接；旧 `activeConfigurationId` 迁移为最近使用选择，旧显式未选择状态也须保留。删除连接或模型时清理失效的 app 默认 / 最近使用 / 标题模型引用，已有会话仍保留原引用并提示重选，不能自动复活或替换该选择。
 
+### 首启向导状态与离线演示路线（ZP-2026-0086）
+
+`src/ai/ai-first-run-setup.ts` 决定首启配置向导的可见性：本机已有任何连接 → `configured`（永不弹出）；未配置且从未交互 → `offer`（首启 / 首次打开聊天可自动提供）；未配置但选过"稍后设置" → `resume`（不自动弹出，入口可恢复）。四条向导路径（API Key、账号连接、本地模型、稍后设置）的退出与恢复语义由 `AI_FIRST_RUN_SETUP_PATH_SEMANTICS` 统一描述：前三条以已保存连接为持久事实（退出即真实聊天可用、演示让位），"稍后"写推迟记录并保持向导可恢复。推迟记录由 `src/ai/ai-first-run-setup-persistence.ts` 持久化在 `ai-settings.json` app store 的独立 `firstRunSetup` key（浏览器 demo 走显式 browser-local，测试用内存实现）；记录读取失败 fail-open，最多导致向导重新提供一次，不影响任何连接或凭据事实。
+
+无配置用户的离线演示路线由 `src/chat/pet-chat-demo-responder.ts` 与 chat bootstrap 的演示挂载承接：`requestDemoMode`（chat 窗口 `?demo=1` 或 quick-input 演示入口）只在"持久化 ready 且零启用模型"时生效，已配置用户与存储 degraded 场景不进入演示。演示实例以 `respond` 直注确定性本地 responder（FNV-1a 哈希选回复，情绪/动作建议 source 为 `local-rule`），每条回复自带"【演示回复】"披露，runtime status 为 `demo`（"演示模式"），不接 conversationStore / attachmentStorage / titleGenerator，演示历史只存在于窗口内存。演示实例订阅 settings store，出现启用模型即自动重建真实实例并经 `getDraftText` / `initialDraftText` 保留输入草稿；该草稿保留机制同样用于 ZP-2026-0084 的晚到恢复重建。向导入口透传：`openPetConsoleWindow({ section: 'ai', aiSetup: 'first-run' })` 写入 URL 与 `PET_CONSOLE_NAVIGATE_EVENT` payload，由控制台 AI 面板消费。
+
 ## 连接测试
 
 连接测试是 z-pet AI 配置的核心能力，应独立于实际聊天。
@@ -200,6 +206,10 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析；支持连接默认与模型级 metadata 覆盖
 - `src/ai/ai-settings-store.ts`：app-scoped AI provider settings、默认 / 最近使用选择、版本化测试记录和显式模型引用解析；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata，包括可选模型级 `apiFormat`
 - `src/ai/ai-settings-persistence.ts`：app-scoped 设置的 Tauri app store 持久化、best-effort 写入队列和 `flush()` 落盘结果暴露
+- `src/ai/ai-first-run-setup.ts`：首启向导可见性决策（offer / resume / configured）、四路径退出与恢复语义、推迟记录模型（ZP-2026-0086）
+- `src/ai/ai-first-run-setup-persistence.ts`：向导推迟记录的持久化（`ai-settings.json` 独立 key、显式 browser-local、内存实现与 fail-open 解析）
+- `src/chat/pet-chat-demo-responder.ts`：无配置用户的离线演示 responder（确定性回复 + local-rule 动作建议 + 演示披露）
+- `src/chat/pet-chat-bootstrap.ts`：演示模式挂载与配置完成自动恢复（草稿保留）；`src/bootstrap/quick-input-view.ts`：首启决策驱动的向导 / 演示入口
 - `src/ai/ai-persistence-bootstrap.ts`：AI 配置持久化统一 bootstrap（ZP-2026-0084）——settings 与 credential store 的 `ready` / `degraded`（`timeout` / `load-failed`）状态机、晚到结果恢复、`retry()`、窗口级共享实例 `getDefaultAiPersistenceBootstrap()` 和显式 browser-local 通道；控制台 / 聊天 / 快速输入 / 故事 / 默认 responder 兜底都从这里解析，生产路径不回退 WebView localStorage 或内存实现
 - `src/console/ai-settings-configuration-save-flow.ts`：连接保存 / 测试并保存流程，含 API 地址硬校验拦截、凭据失败回滚与落盘失败提示
 - `src/console/ai-settings-render-utils.ts`：连接表单的地址可见性、生效地址解析、保存/测试前 URL 校验与预设辅助（ZP-2026-0087）

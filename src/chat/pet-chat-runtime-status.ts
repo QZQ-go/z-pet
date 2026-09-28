@@ -9,6 +9,7 @@ export type PetChatRouteCapability = 'pet-actions' | 'text-only';
 export type PetChatRuntimeStatusKind =
 	| 'connected'
 	| 'mock'
+	| 'demo'
 	| 'text-only'
 	| 'thinking'
 	| 'streaming'
@@ -59,10 +60,17 @@ export function getPetChatErrorMessage(error: AiChatErrorKind): string {
 export function getIdleRuntimeStatus({
 	hasResponder,
 	routeCapability,
+	demoMode = false,
 }: {
 	hasResponder: boolean;
 	routeCapability: PetChatRouteCapability;
+	/** ZP-2026-0086：离线演示模式优先于普通空闲状态，明确标记非真实模型。 */
+	demoMode?: boolean;
 }): PetChatRuntimeStatus {
+	if (demoMode) {
+		return getDemoModeRuntimeStatus();
+	}
+
 	if (!hasResponder) {
 		return {
 			kind: 'mock',
@@ -83,6 +91,15 @@ export function getIdleRuntimeStatus({
 		kind: 'connected',
 		label: 'AI 连接',
 		detail: '当前连接可回复文本，也可以建议桌宠动作。',
+	};
+}
+
+/** ZP-2026-0086：无配置用户的离线演示模式；确定性本地回复，非真实 AI。 */
+export function getDemoModeRuntimeStatus(): PetChatRuntimeStatus {
+	return {
+		kind: 'demo',
+		label: '演示模式',
+		detail: '当前是本地离线演示回复，未连接真实模型；完成 AI 配置后自动恢复真实聊天。',
 	};
 }
 

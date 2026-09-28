@@ -20,6 +20,8 @@ export interface PetChatLayoutModel {
   historySummary: string;
   companionName: string;
   isLocalPreview: boolean;
+  /** ZP-2026-0086：预览角标文案；缺省沿用"本地模拟 · 未连接 AI"。 */
+  localPreviewText?: string;
   assistantToolbarHtml?: string;
   assistantCapabilityHtml?: string;
   assistantActivityHtml?: string;
@@ -180,7 +182,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             ${!model.isReadinessChecking ? `<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}` : ''}
           </div>` : ''}
           ${model.assistantCapabilityHtml ?? ''}
-          ${model.isLocalPreview ? '<p class="pet-chat-composer__preview" data-chat-preview-mode role="status">本地模拟 · 未连接 AI</p>' : ''}
+          ${model.isLocalPreview ? `<p class="pet-chat-composer__preview" data-chat-preview-mode role="status">${escapeHtml(model.localPreviewText ?? "本地模拟 · 未连接 AI")}</p>` : ''}
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
           ${model.attachmentDraftsHtml}
           ${model.attachmentNotice ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}

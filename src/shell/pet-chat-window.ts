@@ -38,6 +38,8 @@ export interface OpenPetChatWindowOptions {
 	createHandoffId?: () => string;
 	/** Locate this session / message after the chat window opens (ZP-2026-0076). */
 	focusTarget?: PetChatFocusTarget;
+	/** ZP-2026-0086：以离线演示模式打开聊天窗口；已配置用户自动忽略。 */
+	demoMode?: boolean;
 }
 
 function clampWindowDimension(value: number, min: number, max: number): number {
@@ -54,7 +56,11 @@ function resolveAvailableWindowDimension(...values: Array<number | undefined>): 
   return null;
 }
 
-function buildPetChatUrl(handoffId?: string, focusTarget?: PetChatFocusTarget): string {
+function buildPetChatUrl(
+	handoffId?: string,
+	focusTarget?: PetChatFocusTarget,
+	demoMode?: boolean,
+): string {
   const chatUrl = new URL(window.location.href);
   chatUrl.searchParams.set('view', 'chat');
 	chatUrl.searchParams.set(PET_CHAT_LAYOUT_QUERY_PARAM, DEFAULT_PET_CHAT_LAYOUT_VARIANT);
@@ -66,6 +72,9 @@ function buildPetChatUrl(handoffId?: string, focusTarget?: PetChatFocusTarget): 
 		if (focusTarget.messageId) {
 			chatUrl.searchParams.set('focusMessageId', focusTarget.messageId);
 		}
+	}
+	if (demoMode) {
+		chatUrl.searchParams.set('demo', '1');
 	}
   return chatUrl.toString();
 }
@@ -181,7 +190,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
     const initialSize = resolvePetChatWindowSize();
 
     const chatWindow = new WebviewWindow(PET_CHAT_WINDOW_LABEL, {
-      url: buildPetChatUrl(handoffId, options.focusTarget),
+      url: buildPetChatUrl(handoffId, options.focusTarget, options.demoMode),
       title: 'z-pet Chat',
       width: initialSize.width,
       height: initialSize.height,
@@ -222,7 +231,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
         view: 'chat',
       },
     });
-    window.open(buildPetChatUrl(undefined, options.focusTarget), '_blank', 'noopener,noreferrer');
+    window.open(buildPetChatUrl(undefined, options.focusTarget, options.demoMode), '_blank', 'noopener,noreferrer');
   }
 }
 

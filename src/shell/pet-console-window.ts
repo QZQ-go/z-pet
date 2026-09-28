@@ -21,6 +21,8 @@ const PET_CONSOLE_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetConsoleWindowOptions {
   section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'gallery' | 'divider';
+  /** ZP-2026-0086：AI 面板以首启配置向导形态打开（面向无配置用户）。 */
+  aiSetup?: 'first-run';
 }
 
 async function refreshSystemPresenceMenu(): Promise<void> {
@@ -108,7 +110,7 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       if (options.section) {
         await existingWindow.emit<PetConsoleNavigateEventPayload>(
           PET_CONSOLE_NAVIGATE_EVENT,
-          { section: options.section },
+          { section: options.section, ...(options.aiSetup ? { aiSetup: options.aiSetup } : {}) },
         );
       }
       await existingWindow.show();
@@ -121,6 +123,9 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
     consoleUrl.searchParams.set('view', 'console');
     if (options.section) {
       consoleUrl.searchParams.set('section', options.section);
+    }
+    if (options.aiSetup) {
+      consoleUrl.searchParams.set('aiSetup', options.aiSetup);
     }
 
     const initialSize = resolvePetConsoleWindowSize();
@@ -172,6 +177,9 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
     fallbackUrl.searchParams.set('view', 'console');
     if (options.section) {
       fallbackUrl.searchParams.set('section', options.section);
+    }
+    if (options.aiSetup) {
+      fallbackUrl.searchParams.set('aiSetup', options.aiSetup);
     }
     window.open(fallbackUrl.toString(), '_blank', 'noopener,noreferrer');
   }
