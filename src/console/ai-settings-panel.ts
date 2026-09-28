@@ -36,6 +36,9 @@ import { showAiConnectionTestResultToast } from "./ai-settings-connection-test-t
 import { createAiSettingsModelManagerController } from "./ai-settings-model-manager-interactions";
 import { createAiSettingsModelDiscoveryController } from "./ai-settings-model-discovery-controller";
 import { mountAiServicePresetSearch } from "./ai-settings-provider-picker";
+import {
+	createDefaultAiCredentialStorageNoticeReader,
+} from "./ai-credential-storage-notice";
 import { createSelectMenuController } from "./select-menu";
 import type { PetConsoleToastController } from "./pet-console-toast";
 
@@ -118,6 +121,7 @@ export function mountAiSettingsPanelInteractions({
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let aiSettingsFormStage = initialAiSettingsFormStage;
 	let aiSettingsPage = initialAiSettingsPage;
+	const readAiCredentialStorageNotice = createDefaultAiCredentialStorageNoticeReader();
 	let openAiConfigurationMenuId = initialOpenAiConfigurationMenuId;
 	let aiConfigurationOverviewId = initialAiConfigurationOverviewId;
 	let pendingDeleteAiConfigurationId = initialPendingDeleteAiConfigurationId;
@@ -128,8 +132,39 @@ export function mountAiSettingsPanelInteractions({
 		setAiModelDiscoveryResult(initialAiModelDiscoveryResult);
 	}
 
-	const syncMarkupPreservingDialogScroll = (): void => {
-		const dialogBody = root.querySelector<HTMLElement>(
+	// ZP-2026-0085：高级页"本机凭据存储"提示——桌面读原生健康检查（无
+	// secret），浏览器 demo 显示显式沙箱语义。syncMarkup 会重建整段 HTML，
+	// 切回高级页后重新填充（结果缓存）。
+	let credentialStorageNoticeText: string | undefined;
+	const fillCredentialStorageNotice = (): void => {
+		const target = root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]");
+		if (!target) {
+			return;
+		}
+
+		if (credentialStorageNoticeText !== undefined) {
+			target.textContent = credentialStorageNoticeText;
+			return;
+		}
+
+		void readAiCredentialStorageNotice()
+			.then((notice) => {
+				credentialStorageNoticeText = notice;
+				const pending = root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]");
+				if (pending) {
+					pending.textContent = notice;
+				}
+			})
+			.catch(() => {
+				credentialStorageNoticeText = "暂时无法读取本机存储策略；凭据仍按平台默认策略保存。";
+				const pending = root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]");
+				if (pending) {
+					pending.textContent = credentialStorageNoticeText;
+				}
+			});
+	};
+
+	const syncMarkupPreservingDialogScroll = (): void => {		const dialogBody = root.querySelector<HTMLElement>(
 			"[data-ai-settings-dialog] .pet-ai-config-dialog__body",
 		);
 		const scrollTop = dialogBody?.scrollTop;
@@ -1236,6 +1271,7 @@ export function mountAiSettingsPanelInteractions({
 		aiSettingsPage = "advanced";
 		setAiSettingsPage(aiSettingsPage);
 		syncMarkup();
+		fillCredentialStorageNotice();
 		root.querySelector<HTMLElement>('.pet-ai-settings-nav [aria-current="page"]')?.focus();
 	});
 
@@ -1370,4 +1406,7 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
+	if (aiSettingsPage === "advanced") {
+		fillCredentialStorageNotice();
+	}
 }

@@ -965,6 +965,105 @@ fn credential_commands_authorize_only_intended_windows() {
 }
 
 #[test]
+fn credential_storage_health_reports_platform_policy_and_unix_permissions() {
+    let root = create_test_root();
+    let credential_root = root.join(AI_LOCAL_CREDENTIALS_DIRECTORY);
+    fs::create_dir_all(&credential_root).expect("credential root should be created");
+    fs::write(
+        credential_root.join(AI_LOCAL_CREDENTIALS_FILE),
+        r#"{"version":1,"providers":{"openai":{"type":"apiKey","value":"k"}}}"#,
+    )
+    .expect("credentials fixture should be written");
+
+    let health =
+        credential_storage_health_at(&credential_root).expect("storage health should be readable");
+
+    assert_eq!(health.platform, std::env::consts::OS);
+    assert_eq!(health.policy, credential_storage_policy());
+    assert_eq!(health.risk_notice, credential_storage_risk_notice());
+    if cfg!(unix) {
+        use std::os::unix::fs::PermissionsExt;
+
+        // 健康检查必须如实报告实测权限（fixture 未经过应用收紧路径），
+        // 而不是静默乐观。
+        let actual_directory_mode = fs::metadata(&credential_root)
+            .expect("credential root metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        let actual_file_mode = fs::metadata(credential_root.join(AI_LOCAL_CREDENTIALS_FILE))
+            .expect("credentials file metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(
+            health.directory_private,
+            Some(actual_directory_mode == 0o700)
+        );
+        assert_eq!(health.file_private, Some(actual_file_mode == 0o600));
+
+        // 经过应用写路径后权限被强制收紧为 0700/0600。
+        write_local_credentials_file(
+            &credential_root.join(AI_LOCAL_CREDENTIALS_FILE),
+            HashMap::from([("openai".to_string(), "k".to_string())]),
+        )
+        .expect("credentials should be written through the app path");
+        let tightened = credential_storage_health_at(&credential_root).unwrap();
+        assert_eq!(tightened.directory_private, Some(true));
+        assert_eq!(tightened.file_private, Some(true));
+    } else {
+        assert_eq!(health.directory_private, None);
+        assert_eq!(health.file_private, None);
+        assert_eq!(health.policy, "windows-user-profile-acl");
+        assert_eq!(health.risk_notice, "windows-user-profile-acl-plaintext-risk");
+    }
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn credential_migration_prefers_connection_ref_and_falls_back_to_legacy_provider_key() {
+    let root = create_test_root();
+    let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+    write_local_credentials_file(
+        &path,
+        HashMap::from([
+            ("ai-connection:icu".to_string(), "connection-key".to_string()),
+            ("openai-compatible".to_string(), "legacy-provider-key".to_string()),
+        ]),
+    )
+    .expect("credentials should be written");
+
+    // 连接级 ref 优先于旧 provider id key。
+    let resolved = ai_get_local_credential_for_ref_from_file(
+        &path,
+        Some("ai-connection:icu".to_string()),
+        "openai-compatible".to_string(),
+        None,
+    )
+    .expect("credential should resolve");
+    assert_eq!(resolved.as_deref(), Some("connection-key"));
+
+    // 未保存连接级 key 时回退到旧 provider id key（迁移期语义）。
+    let fallback = ai_get_local_credential_for_ref_from_file(
+        &path,
+        Some("ai-connection:work".to_string()),
+        "openai-compatible".to_string(),
+        None,
+    )
+    .expect("credential should resolve via fallback");
+    assert_eq!(fallback.as_deref(), Some("legacy-provider-key"));
+
+    // 显式删除连接级 ref + legacy key 后，两者都不再可用。
+    ai_delete_local_credential_from_file(&path, "ai-connection:icu", Some("openai-compatible"))
+        .expect("credential deletion should succeed");
+    let after_delete = read_local_credentials_file(&path).expect("credentials should be read");
+    assert!(after_delete.is_empty());
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn wecode_model_candidates_try_prefixed_and_direct_model_ids() {
     assert_eq!(
         wecode_model_candidates("openai/gpt-5.5"),

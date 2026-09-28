@@ -219,6 +219,15 @@ export function renderAiSettingsPanel({
 				${navigation}
 				<div class="pet-ai-advanced-list">
 					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel })}
+					<section class="pet-ai-advanced-section" data-ai-credential-storage-notice aria-labelledby="ai-credential-storage-heading">
+						<h3 id="ai-credential-storage-heading">本机凭据存储</h3>
+						<div class="pet-ai-advanced-setting-row">
+							<div class="pet-ai-advanced-setting-row__copy">
+								<label>存储策略</label>
+								<p data-ai-credential-storage-notice-text>正在读取本机存储策略…</p>
+							</div>
+						</div>
+					</section>
 				</div>
 				${renderAiSettingsFormDialog({
 					aiSettings,

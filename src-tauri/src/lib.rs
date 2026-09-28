@@ -318,6 +318,7 @@ pub fn run() {
             ai::ai_list_local_credential_refs,
             ai::ai_resolve_local_credential,
             ai::ai_has_chat_credential,
+            ai::ai_get_credential_storage_health,
             ai::ai_discover_models,
             ai::ai_test_connection,
             ai::ai_complete_text_chat,

@@ -115,6 +115,76 @@ pub(crate) fn local_credentials_file_path() -> Result<PathBuf, String> {
     Ok(local_credentials_root_path()?.join(AI_LOCAL_CREDENTIALS_FILE))
 }
 
+/// ZP-2026-0085：凭据存储策略（按平台编译期固定）。
+/// - macOS / Linux：用户目录下凭据文件，目录 0700 / 文件 0600；
+/// - Windows：无 Unix 权限模型，依赖用户 profile 的 NTFS ACL，
+///   同一用户下的进程可读取明文（风险提示必须明示）。
+/// 系统钥匙串（Keychain / Credential Manager / Secret Service）经评估
+/// 不作为默认后端：Linux 无 Secret Service 的环境会直接不可用，且无确认
+/// 的批量迁移违反本任务的可回滚约束；评估记录见
+/// docs/architecture/ai/ai-credential-boundary.done.md。
+pub(crate) fn credential_storage_policy() -> &'static str {
+    if cfg!(unix) {
+        "unix-user-file-0600"
+    } else {
+        "windows-user-profile-acl"
+    }
+}
+
+pub(crate) fn credential_storage_risk_notice() -> &'static str {
+    if cfg!(unix) {
+        "unix-user-file-shared-user-risk"
+    } else {
+        "windows-user-profile-acl-plaintext-risk"
+    }
+}
+
+#[cfg(unix)]
+fn credential_path_is_private(path: &Path, expected_mode: u32) -> Option<bool> {
+    use std::os::unix::fs::PermissionsExt;
+
+    fs::metadata(path)
+        .ok()
+        .map(|metadata| metadata.permissions().mode() & 0o777 == expected_mode)
+}
+
+#[cfg(not(unix))]
+fn credential_path_is_private(_path: &Path, _expected_mode: u32) -> Option<bool> {
+    // Windows 分支没有 Unix 权限位可比对；策略与风险由
+    // credential_storage_policy / credential_storage_risk_notice 明示。
+    None
+}
+
+#[derive(Serialize)]
+pub(crate) struct AiCredentialStorageHealth {
+    pub(crate) platform: String,
+    pub(crate) policy: String,
+    pub(crate) risk_notice: String,
+    /// Unix：目录权限是否为 0700；文件不存在或非 Unix 平台为 None。
+    pub(crate) directory_private: Option<bool>,
+    /// Unix：凭据文件权限是否为 0600；文件不存在或非 Unix 平台为 None。
+    pub(crate) file_private: Option<bool>,
+}
+
+/// 只读健康检查：不返回任何 secret，不修改权限（收紧发生在正常读写路径）。
+pub(crate) fn credential_storage_health() -> Result<AiCredentialStorageHealth, String> {
+    credential_storage_health_at(&local_credentials_root_path()?)
+}
+
+pub(crate) fn credential_storage_health_at(
+    root: &Path,
+) -> Result<AiCredentialStorageHealth, String> {
+    let file = root.join(AI_LOCAL_CREDENTIALS_FILE);
+
+    Ok(AiCredentialStorageHealth {
+        platform: std::env::consts::OS.to_string(),
+        policy: credential_storage_policy().to_string(),
+        risk_notice: credential_storage_risk_notice().to_string(),
+        directory_private: credential_path_is_private(root, 0o700),
+        file_private: credential_path_is_private(&file, 0o600),
+    })
+}
+
 #[cfg(unix)]
 pub(crate) fn set_private_directory_permissions(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;

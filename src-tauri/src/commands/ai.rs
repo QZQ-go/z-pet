@@ -260,6 +260,27 @@ pub(crate) fn ai_has_chat_credential(
         .map_err(|_| "credential-unavailable".to_string())
 }
 
+/// ZP-2026-0085：只读存储健康检查——平台策略、权限实测与风险提示 key。
+/// 不返回任何 secret，也不修改权限。
+#[tauri::command]
+pub(crate) fn ai_get_credential_storage_health()
+-> Result<credentials::AiCredentialStorageHealth, String> {
+    let started_at = Instant::now();
+    let result = credentials::credential_storage_health();
+
+    if let Err(error) = &result {
+        record_ai_string_command_diagnostic(
+            "ai_get_credential_storage_health",
+            started_at,
+            error,
+            classify_ai_command_error(error),
+            None,
+        );
+    }
+
+    result
+}
+
 /// ZP-2026-0085：单项保存凭据（intent API）。空白值等价删除该 ref。
 /// 只允许设置表面窗口调用；诊断 payload 不包含凭据值。
 #[tauri::command]
