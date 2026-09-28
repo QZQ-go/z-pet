@@ -36,7 +36,7 @@
 
 窗口参数由 `src/shell/window-chrome-policy.ts` 统一决定。macOS 保留原生装饰、overlay、隐藏标题文字和交通灯安全区。Windows 使用 `decorations: false`、原生阴影与 resize，`src/shell/windows-window-chrome.ts` 提供独立于页面重渲染的 40px 定制顶栏；左侧为侧栏 / 新对话图标，右侧为各宽 46px 的最小化、最大化 / 还原和关闭按钮，保留 ARIA 名称、键盘焦点与关闭前的既有处理。classic 布局的舞台入口位于窗口按钮左侧安全区。
 
-顶栏空白区域交给 Tauri 拖动与双击最大化，按钮退出拖动区域；最大化 / 失焦状态由真实窗口事件同步。页面只占顶栏下方剩余高度，窄短窗口抽屉也从该处开始，顶部入口始终可点击；再次点击侧栏按钮或按 Escape 可关闭抽屉，焦点不遗留在隐藏内容里。Windows 最大化不受紧凑初始尺寸上限约束。自绘最大化按钮尚未接入 Windows `HTMAXBUTTON`，悬停弹出 Snap Layout 菜单不在当前支持范围；不能把原生拖拽吸附和悬停菜单混为一项。实现与验收范围见 [ZP-2026-0085](../tasks/done/ZP-2026-0085-windows-custom-titlebar.md)。
+顶栏空白区域交给 Tauri 拖动与双击最大化，按钮退出拖动区域；最大化 / 失焦状态由真实窗口事件同步。页面只占顶栏下方剩余高度，窄短窗口抽屉也从该处开始，顶部入口始终可点击；再次点击侧栏按钮或按 Escape 可关闭抽屉，焦点不遗留在隐藏内容里。Windows 最大化不受紧凑初始尺寸上限约束。自绘最大化按钮尚未接入 Windows `HTMAXBUTTON`，悬停弹出 Snap Layout 菜单不在当前支持范围；不能把原生拖拽吸附和悬停菜单混为一项。实现与验收范围见 [ZP-2026-0095](../tasks/done/ZP-2026-0095-windows-custom-titlebar.md)。
 
 默认 `rail-stage` 聊天布局可通过 `?view=chat&chatLayout=rail-stage` 显式进入，也会作为普通 `?view=chat` 的默认解析结果。该 variant 不渲染右侧 companion stage 栏，而是把同一个 embedded companion stage 放入左侧会话栏原本承载历史列表的位置；左侧内容区由常驻的“桌宠舞台 / 聊天记录”Tab 切换。
 

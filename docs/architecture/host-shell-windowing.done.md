@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-09-28
-> 更新触发：Windows 工具窗口定制顶栏（ZP-2026-0085）
+> 更新触发：Windows 工具窗口定制顶栏（ZP-2026-0095）
 
 ## 职责
 
@@ -139,7 +139,7 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 
 `src-tauri/capabilities/windows-tool-chrome.json` 仅对 Windows 的 `pet-chat`、`pet-console`、`pet-story`、`pet-assistant-space`、`pet-gallery-preview`、`pet-lab` 增加 minimize、toggle-maximize、is-maximized、is-focused；沿用既有 close、start-dragging、core/event 权限，不授予远程页面或主桌宠新权限。此能力范围变更随 PR 明示并由维护者确认后合并。
 
-Tauri 2.10.3 / Tao 0.34.8 的无装饰窗口仍走原生边缘 resize、标题区拖动和最大化工作区路径；HTML 的 `data-tauri-drag-region` 触发拖动与双击最大化，交互按钮必须退出该区域。自绘最大化按钮没有 `HTMAXBUTTON` 原生命中区，因此当前不支持悬停弹出 Snap Layout 菜单。Win+Z、拖拽吸附和跨显示器 DPI 属于单独的系统行为验收项，不能因浏览器预览通过就宣称全部支持。依据与实测范围见 [ZP-2026-0085](../tasks/done/ZP-2026-0085-windows-custom-titlebar.md)。
+Tauri 2.10.3 / Tao 0.34.8 的无装饰窗口仍走原生边缘 resize、标题区拖动和最大化工作区路径；HTML 的 `data-tauri-drag-region` 触发拖动与双击最大化，交互按钮必须退出该区域。自绘最大化按钮没有 `HTMAXBUTTON` 原生命中区，因此当前不支持悬停弹出 Snap Layout 菜单。Win+Z、拖拽吸附和跨显示器 DPI 属于单独的系统行为验收项，不能因浏览器预览通过就宣称全部支持。依据与实测范围见 [ZP-2026-0095](../tasks/done/ZP-2026-0095-windows-custom-titlebar.md)。
 
 ### 4. 系统级常驻入口
 

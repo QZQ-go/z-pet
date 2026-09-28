@@ -4,11 +4,11 @@
 
 范围：Windows 下的聊天窗口、控制台窗口、Tauri 窗体 chrome 与侧栏入口
 
-状态：历史调研；2026-09-28 用户选择定制顶栏，原生标题栏建议已被取代（ZP-2026-0085）。
+状态：历史调研；2026-09-28 用户选择定制顶栏，原生标题栏建议已被取代（ZP-2026-0095）。
 
 ## 2026-09-28 方向修订
 
-用户以 Codex 桌面版和 OpenBitFun 的 Windows 截图明确要求与页面融合的定制窗口。当前决策采用 Windows 无原生标题栏 + 40px 应用顶栏：左侧为导航 / 新建 / 页面工具，右侧为各宽 46px 的最小化、最大化 / 还原、关闭；保留 z-pet 自己的灰白与青绿视觉语言。macOS 继续原有交通灯布局。实现与证据见 [ZP-2026-0085](../../tasks/done/ZP-2026-0085-windows-custom-titlebar.md)，长期事实见 [Host Shell](../../architecture/host-shell-windowing.done.md)。
+用户以 Codex 桌面版和 OpenBitFun 的 Windows 截图明确要求与页面融合的定制窗口。当前决策采用 Windows 无原生标题栏 + 40px 应用顶栏：左侧为导航 / 新建 / 页面工具，右侧为各宽 46px 的最小化、最大化 / 还原、关闭；保留 z-pet 自己的灰白与青绿视觉语言。macOS 继续原有交通灯布局。实现与证据见 [ZP-2026-0095](../../tasks/done/ZP-2026-0095-windows-custom-titlebar.md)，长期事实见 [Host Shell](../../architecture/host-shell-windowing.done.md)。
 
 OpenBitFun 的 caption 尺寸与命中区、OpenCode 的平台策略分层仍可借鉴；不照搬品牌、React 组件或无关产品导航。Tauri 2.10.3 的 [定制窗口文档](https://tauri.app/learn/window-customization/) 与本机 Tao 0.34.8 源码确认无边框工具窗口仍可保留原生 resize、shadow、拖动及最大化路径。最大化悬停菜单需要额外原生命中区；[Microsoft 指导](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-snap-layout-menu) 指出自定义 Win32 caption 必须返回 `HTMAXBUTTON`。本次提供自绘按钮和基础窗口行为，明确保留这项差异，不能把 Win+Z / 拖拽吸附与悬停菜单混为一项。
 

@@ -1,4 +1,4 @@
-ID: ZP-2026-0085
+ID: ZP-2026-0095
 Kind: feature
 Priority: P1
 Title: Windows 定制顶栏与一体化工具窗口
@@ -7,13 +7,13 @@ Created: 2026-09-28
 Updated: 2026-09-28
 Scope: windows-window-chrome
 Source: 用户提供 Codex 与 OpenBitFun 截图并明确选择定制窗口
-Related: docs/tasks/done/ZP-2026-0084-windows-window-chrome-refactor.md
+Related: docs/tasks/done/ZP-2026-0094-windows-window-chrome-refactor.md
 
 # Windows 定制顶栏与一体化工具窗口
 
 ## 决策与范围
 
-用户明确否定上一版保留 Windows 原生标题栏的视觉方案，要求应用自身绘制、与页面融合的窗口外观。本任务替代 ZP-2026-0084 的视觉方向，沿用已有平台策略、侧栏行为与研究结果；旧完成任务保留作历史。
+用户明确否定上一版保留 Windows 原生标题栏的视觉方案，要求应用自身绘制、与页面融合的窗口外观。本任务替代 ZP-2026-0094 的视觉方向，沿用已有平台策略、侧栏行为与研究结果；旧完成任务保留作历史。
 
 Windows 工具窗口统一为 40px 应用顶栏，左侧放导航 / 新建 / 页面工具，右侧为宽 46px 的最小化、最大化 / 还原、关闭；保持项目灰白与青绿配色。macOS 保留交通灯布局，其他系统保持已有原生框。桌宠主窗口、快捷输入、缩放编辑器不纳入工具窗口顶栏。
 
