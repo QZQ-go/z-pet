@@ -10,7 +10,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0084](./verifying/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-09-28 |
-| [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | Data integrity and resource loading review fixes | 2026-09-08 |
 
 ## doing
 
@@ -64,6 +63,7 @@
 | [ZP-2026-0083](./done/ZP-2026-0083-role-aware-hatch-interaction-profile.md) | Role-Aware Hatch Interaction Profile | 2026-09-28 |
 | [ZP-2026-0094](./done/ZP-2026-0094-windows-window-chrome-refactor.md) | Windows 窗体总体重构 | 2026-09-28 |
 | [ZP-2026-0095](./done/ZP-2026-0095-windows-custom-titlebar.md) | Windows 定制顶栏与一体化工具窗口 | 2026-09-28 |
+| [ZP-2026-0015](./done/ZP-2026-0015-data-integrity-review-fixes.md) | Data integrity and resource loading review fixes | 2026-09-27 |
 | [ZP-2026-0033](./done/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-27 |
 | [ZP-2026-0073](./done/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用工具契约与桌宠包 Inbox 导入闭环 | 2026-09-27 |
 | [ZP-2026-0081](./done/ZP-2026-0081-companion-skill-discovery-and-native-import.md) | 桌宠 Agent Skill 发现、启停与原生导入 | 2026-09-27 |
