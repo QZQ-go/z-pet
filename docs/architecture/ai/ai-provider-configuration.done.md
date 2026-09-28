@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28（ZP-2026-0088：模型候选发现、目录记录、能力 unknown 与 readiness 验证区分）
+> 最后更新：2026-09-29（ZP-2026-0092：ZCode 对标边界、当前实现与 0089/0090/0091/0093 目标区分）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -188,6 +188,39 @@ z-pet 不应依赖 OpenCode 的这些运行时事实：
 
 如果未来提供“从 OpenCode 复制配置”的能力，它应是用户显式触发的一次性导入或表单填充，并且必须让用户确认后保存到 z-pet 自己的 settings / credential store。
 
+## 与 ZCode 的关系
+
+智谱 ZCode 是 provider 账号连接维度的对标对象（[ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 2026-09-29 增补），外部事实固定在 [ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。
+
+z-pet 可以借鉴 ZCode 的这些设计（按 z-pet 自有概念重述）：
+
+- 「编程套餐 / 通用 API」作为两个显式服务模式，endpoint 与账号类型绑定展示，不让用户靠隐藏字段猜测地址
+- 账号 / 远端返回的模型权限只作为候选事实，默认不启用订阅外模型；其 fail-closed 权益 overlay 与本文档的模型候选化（ZP-2026-0088）方向一致
+- 图片能力「支持 / 不支持 / 能力未知」三态与请求前拦截策略，与 route-level vision 的保守解析互相印证
+- Coding endpoint 不能与通用 endpoint 互换、同名模型在不同协议下能力判定可能不同，这两条进入连接诊断与错误提示语料
+
+z-pet 不应把 ZCode 的这些事实当作运行时依赖或隐式承诺：
+
+- OAuth / 账号授权窗口与编程套餐绑定：z-pet 当前没有 OAuth；是否引入由 [ZP-2026-0090](../../tasks/proposed/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 单独决策记录确认，不因 API Key 路线实现而隐式承诺
+- 套餐购买、额度展示、团队席位管理：智谱账号服务与商业能力，不属于 z-pet provider settings
+- `~/.zcode/v2/config.json` 等 ZCode 本机配置与运行时状态：不是 z-pet 的配置或凭据来源
+- 服务端统一下发 Coding Plan 内置模型上下文窗口的机制：z-pet 不运营模型服务，模型 metadata 只能来自远端发现与显式确认
+
+当前 z-pet 的智谱路线事实：`zhipu-glm` service preset 只面向通用智谱开放平台 API（默认 `https://open.bigmodel.cn/api/paas/v4` + `openai-chat-completions`），内置静态推荐模型，`modelDiscovery` 为 `none`；Z.ai 海外地址与 Coding Plan 专属 endpoint 均未内置预设，只能由用户以自定义 OpenAI-compatible 服务表达。BigModel / Z.ai 双服务模式、Coding Plan endpoint 与账号权限模型候选是 ZP-2026-0090 的 proposed 目标，不是当前实现。
+
+## 当前实现与目标任务的边界
+
+本文档主体描述已落地事实。以下能力在 2026-09 AI 模型配置发行审计后立项为目标，尚未实现，引用时不得写成当前能力：
+
+| 目标任务 | 目标状态 | 与当前实现的差异 |
+| --- | --- | --- |
+| [ZP-2026-0089](../../tasks/proposed/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | 连接测试语义细分为已保存 / 未验证 / 已验证 / 最近失败 / 凭据不可读，廉价 capability probe、费用提示与字段级修复 | 当前只有 `testRevision` 与最近一次 `connectionTest` 历史记录；ZP-2026-0088 的 readiness `note` 已区分“结构已配置 / 尚未验证 / 上次失败类别”，但没有 probe 策略、费用与限流提示或字段级修复动作 |
+| [ZP-2026-0090](../../tasks/proposed/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 BigModel / Z.ai 双服务模式、Coding Plan 与通用 endpoint 区分、账号权限驱动的模型候选 | 当前 `zhipu-glm` 是单一通用 API 预设（见上节）；无 OAuth、无 Coding endpoint 内置预设，OAuth 是否引入未决 |
+| [ZP-2026-0091](../../tasks/proposed/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | 首配界面简化：短列表推荐路径、渐进式连接步骤、连接卡片“开始聊天 / 修复连接”主动作 | 当前 provider picker 首屏展示全量分组目录，连接表单同时承载连接、模型管理与高级兼容设置 |
+| [ZP-2026-0093](../../tasks/proposed/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置发行 E2E 硬门禁（loopback provider fixture、Tauri 临时 profile、脱敏验收报告） | 当前没有该门禁；既有验证是单元 / 面板测试与存量 E2E，发行矩阵未覆盖冷启动、权限失败与跨窗口刷新全链路 |
+
+正文中的 ZP-2026-0084 至 0088 相关描述是当前代码事实（对应任务处于 verifying，等待实机验收）；上表四个任务仍是 proposed 目标。
+
 ## Error Handling
 
 AI 配置和聊天都必须使用同一套错误类别：
@@ -257,3 +290,5 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `docs/architecture/ai/ai-chat-runtime-events.done.md`
 - `docs/architecture/state/preferences-state.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`
+- `docs/KB/decisions/0006-agent-product-benchmark-baseline.md`（对标基线，含 ZCode 增补）
+- `docs/material/reports/zcode-provider-connection-research-2026-09-28.md`（ZCode 外部事实）

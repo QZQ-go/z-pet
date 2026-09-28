@@ -16,9 +16,9 @@
 
 ## 当前对标基线
 
-[ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md) 将 OpenBitFun、OpenClaw、OpenCode 定为 Agent 产品与架构的一级开源对标。分别重点观察桌面 Agent 工作台与会话投影、长驻 Gateway / 工作空间 / 权限与后台任务、Agent loop / 持久化 / 日志和终端工作流。涉及流式性能、工具生命周期、恢复或诊断时，优先从这三类实现中取证。
+[ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md)（2026-09-29 增补）将 OpenBitFun、OpenClaw、OpenCode、智谱 ZCode 定为 Agent 产品与架构的一级开源对标。分别重点观察桌面 Agent 工作台与会话投影、长驻 Gateway / 工作空间 / 权限与后台任务、Agent loop / 持久化 / 日志和终端工作流、provider 账号连接 / 订阅与通用 endpoint 区分 / 首启配置与远端模型权限。涉及流式性能、工具生命周期、恢复或诊断时，优先从前三类实现取证；涉及 provider 账号连接与订阅 endpoint 时优先从 ZCode 取证。
 
-Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、provider 设置 IA 和管理界面等局部问题，但报告必须写明适用表面，不得将局部 UI 参考扩张为整体 Agent 架构结论。
+Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、provider 设置 IA 和管理界面等局部问题，但报告必须写明适用表面，不得将局部 UI 参考扩张为整体 Agent 架构结论。各对标对象的不可照搬边界见 ADR 0006 Decision 一节；ZCode 的细化边界见 [ZCode 连接与 Provider 配置调查](./reports/zcode-provider-connection-research-2026-09-28.md)。
 
 ## 入库规则
 
@@ -35,6 +35,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 - [AI 角色陪伴与角色扮演](./topics/ai-character-companion/README.md)：角色卡、剧情模式、世界书、故事记忆、市场机会、z-pet 适配度与拟人化互动安全合规。
 
 ## 调查报告
+
+- [智谱 ZCode 连接与 Provider 配置调查](./reports/zcode-provider-connection-research-2026-09-28.md)：固定官方文档与 v3.14.3 开源仓库，核对首启三入口、Coding Plan / 通用 endpoint 区分、账号权益模型候选与能力未知三态；落地边界归 ZP-2026-0090。
 
 - [桌宠角色百科与独立空间调查](./reports/character-knowledge-workspace-research-2026-09-24.md)：调查角色百科、world book / lorebook、每只桌宠独立空间与现有助理工作区的边界，提出三层数据模型和按需检索 MVP。
 
