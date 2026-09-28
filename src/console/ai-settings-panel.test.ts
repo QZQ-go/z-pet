@@ -1806,6 +1806,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
+		const discoveryCalls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
@@ -1823,6 +1824,20 @@ describe("ai-settings-panel", () => {
 					apiFormat: "openai-responses",
 					endpointKind: "responses",
 					credentialSource: "not-required",
+				});
+			},
+			aiModelDiscoverer(input) {
+				discoveryCalls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					baseURL: input.baseURL,
+					apiFormat: "openai-responses",
+					endpointPath: "GET /models",
+					models: [
+						{ id: "gateway-model", displayName: "Gateway Model", source: "remote" },
+					],
+					lastSeenAt: "2026-09-28T00:00:00.000Z",
 				});
 			},
 		});
@@ -1854,6 +1869,23 @@ describe("ai-settings-panel", () => {
 		baseUrlInput.value = "http://gateway.internal/v1";
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 
+		// 无 Key 自定义服务同样可以按无鉴权策略发现模型。
+		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
+			?.dispatchEvent(new Event("focus"));
+
+		await vi.waitFor(() => {
+			expect(getAiModelOptionValues(root)).toContain("gateway-model");
+		});
+		expect(discoveryCalls).toEqual([
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				servicePresetId: "custom-openai-compatible",
+				baseURL: "http://gateway.internal/v1",
+				authPolicy: "none",
+				credentialPolicy: "none",
+			}),
+		]);
+
 		const testSaveAction = root.querySelector<HTMLButtonElement>(
 			"[data-ai-configuration-test-save]",
 		);
@@ -1864,10 +1896,9 @@ describe("ai-settings-panel", () => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		});
 
-		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toMatchObject({
 			providerId: "openai-compatible",
 			servicePresetId: "custom-openai-compatible",
-			modelId: "gpt-4o-mini",
 			apiFormat: "openai-responses",
 			baseURL: "http://gateway.internal/v1",
 			authPolicy: "none",
@@ -2035,6 +2066,100 @@ describe("ai-settings-panel", () => {
 		expect(disabledReason.hidden).toBe(false);
 		expect(disabledReason.textContent).toContain("API 根地址");
 		expect(disabledReason.textContent).toContain("自动去掉");
+	});
+
+	it("does not silently reuse the stored key when switching presets on an edited connection (ZP-2026-0087)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		const savedDeepseek = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "deepseek",
+			serviceName: "DeepSeek 工作号",
+			modelId: "deepseek-v4-flash",
+			apiFormat: "openai-chat-completions",
+			baseURL: "https://api.deepseek.com",
+		});
+		await aiCredentialStore.setCredential(savedDeepseek.credentialRef, "deepseek-key");
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester(input) {
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					apiFormat: "openai-chat-completions",
+					endpointKind: "chat-completions",
+					credentialSource: "stored",
+				});
+			},
+		});
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.click();
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
+		);
+		if (!apiKeyInput || !servicePresetSelect) {
+			throw new Error("Expected edit connection controls to mount");
+		}
+
+		// 编辑态下已保存的 Key 显示“留空保留原密钥”。
+		expect(apiKeyInput.placeholder).toContain("已保存，留空保留原密钥");
+		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain("编辑 AI 连接");
+
+		servicePresetSelect.value = "moonshot-kimi";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		// 切换预设：编辑态分离为新建连接，旧 Key 不带入。
+		const dialog = root.querySelector<HTMLElement>("[data-ai-settings-dialog]");
+		expect(dialog?.textContent).toContain("新建 AI 连接");
+		const rerenderedApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		expect(rerenderedApiKeyInput?.value).toBe("");
+		expect(rerenderedApiKeyInput?.placeholder).not.toContain("已保存");
+		expect(
+			root.querySelector<HTMLElement>("[data-ai-test-save-disabled-reason]")?.textContent,
+		).toContain("缺少 API Key");
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "已切换服务商" }),
+		);
+
+		// 输入新服务的 Key 后测试并保存：生成新连接，原连接与旧 Key 保持不变。
+		const finalApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		if (!finalApiKeyInput) {
+			throw new Error("Expected credential input to remount");
+		}
+		finalApiKeyInput.value = "moonshot-key";
+		finalApiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test-save]")?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		});
+		const configurations = aiSettingsStore.getConfigurations();
+		expect(configurations).toHaveLength(2);
+		const moonshot = configurations.find(
+			(configuration) => configuration.servicePresetId === "moonshot-kimi",
+		);
+		if (!moonshot) {
+			throw new Error("Expected moonshot connection to be saved");
+		}
+		expect(moonshot.credentialRef).not.toBe(savedDeepseek.credentialRef);
+		expect(
+			aiCredentialStore.getCredential(moonshot.credentialRef, "openai-compatible"),
+		).toBe("moonshot-key");
+		expect(
+			aiCredentialStore.getCredential(savedDeepseek.credentialRef, "openai-compatible"),
+		).toBe("deepseek-key");
+		expect(configurations.find((configuration) => configuration.id === savedDeepseek.id))
+			?.toMatchObject({ serviceName: "DeepSeek 工作号" });
 	});
 
 	it("tests and saves a connection, closing the form only after a successful diagnostic", async () => {

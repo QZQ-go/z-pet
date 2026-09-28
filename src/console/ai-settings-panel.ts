@@ -1041,6 +1041,12 @@ export function mountAiSettingsPanelInteractions({
 			if (nextProvider && nextProvider.id !== aiSettingsFormDraft.providerId) {
 				modelDiscoveryController.resetForConnectionChange();
 				collapseApiAddressEditing();
+				// ZP-2026-0087：切换 provider 同样不复用旧 credentialRef / 已输入 Key。
+				modelInput.dataset.aiCredentialRef = "";
+				if (apiKeyInput) {
+					apiKeyInput.value = "";
+				}
+				setAiSettingsFormHasDraftApiKey(false);
 				const currentServiceName = serviceNameInput?.value.trim() ?? "";
 				const previousServiceName =
 					previousProvider?.displayName ?? aiSettingsFormDraft.providerId;
@@ -1096,6 +1102,29 @@ export function mountAiSettingsPanelInteractions({
 			const currentServiceName = serviceNameInput?.value.trim() ?? "";
 
 			providerSelect.value = nextPreset.providerId;
+
+			// ZP-2026-0087：切换服务预设即切换服务——旧连接的 credentialRef 与
+			// 已输入的 Key 不复用到新服务；编辑态分离为新建连接，原连接保持不变。
+			if (nextPreset.id !== previousPreset?.id) {
+				modelInput.dataset.aiCredentialRef = "";
+				if (apiKeyInput) {
+					apiKeyInput.value = "";
+				}
+				setAiSettingsFormHasDraftApiKey(false);
+
+				if (editingConfigurationId) {
+					setAiSettingsFormMode("create");
+					aiSettingsFormStage = "connection-form";
+					setAiSettingsFormStage(aiSettingsFormStage);
+					if (serviceNameInput) {
+						serviceNameInput.value = nextPreset.displayName;
+					}
+					toastController.show({
+						title: "已切换服务商",
+						message: "将保存为新的 AI 连接；原连接与已保存的 API Key 保持不变，请重新填写新服务的 Key。",
+					});
+				}
+			}
 
 			if (
 				serviceNameInput &&
