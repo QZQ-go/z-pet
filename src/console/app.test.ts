@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
-import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
+import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
+import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
 import { loadPetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
@@ -1150,6 +1151,114 @@ describe("console app", () => {
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
+	describe("AI persistence bootstrap consistency (ZP-2026-0084)", () => {
+		function createDeferredCanonicalStores() {
+			let resolveSettings!: (value: ReturnType<typeof createMemoryAiSettingsStore>) => void;
+			let resolveCredentials!: (value: ReturnType<typeof createMemoryAiCredentialStore>) => void;
+			let rejectSettings!: (reason?: unknown) => void;
+			const settings = new Promise<ReturnType<typeof createMemoryAiSettingsStore>>((resolve, reject) => {
+				resolveSettings = resolve;
+				rejectSettings = reject;
+			});
+			const credentials = new Promise<ReturnType<typeof createMemoryAiCredentialStore>>((resolve) => {
+				resolveCredentials = resolve;
+			});
+			return {
+				promise: { settings, credentials },
+				resolveSettings,
+				resolveCredentials,
+				rejectSettings,
+			};
+		}
+
+		async function mountDegradedConsole(createCanonicalStores: () => { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> }) {
+			vi.stubGlobal("localStorage", createStorageStub());
+			const handle = bootstrapAiPersistence({
+				isTauri: () => true,
+				createCanonicalStores,
+				timeoutMs: 60_000,
+			});
+			await handle.whenSettled();
+			expect(handle.getOutcome()).toMatchObject({ status: "degraded" });
+
+			const root = document.createElement("div");
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				aiPersistenceBootstrap: handle,
+			});
+			return { handle, root, cleanup };
+		}
+
+		it("renders a read-only AI failure surface instead of silently falling back", async () => {
+			const stores = createDeferredCanonicalStores();
+			stores.rejectSettings(new Error("canonical read failed"));
+			const { root, cleanup } = await mountDegradedConsole(() => stores.promise);
+
+			const failureSurface = root.querySelector("[data-ai-persistence-failure]");
+			expect(failureSurface).not.toBeNull();
+			expect(failureSurface?.getAttribute("data-ai-persistence-failure-reason")).toBe("load-failed");
+			// 降级状态下没有配置列表、表单入口或隐式 memory store 的“正常空面板”。
+			expect(root.querySelector("[data-ai-configuration-list]")).toBeNull();
+			expect(root.querySelector('[data-ai-settings-form-open="create"]')).toBeNull();
+
+			cleanup();
+		});
+
+		it("recovers the full AI panel when the retry succeeds", async () => {
+			const failing = createDeferredCanonicalStores();
+			failing.rejectSettings(new Error("canonical read failed"));
+			const createCanonicalStores = vi.fn(() => failing.promise);
+			const { root, cleanup } = await mountDegradedConsole(createCanonicalStores);
+			expect(root.querySelector("[data-ai-persistence-failure]")).not.toBeNull();
+
+			const settingsStore = createMemoryAiSettingsStore({
+				providerId: "openai-compatible",
+				serviceName: "Recovered endpoint",
+				modelId: "recovered-model",
+				baseURL: "http://localhost:11434/v1",
+			});
+			settingsStore.saveConfiguration({
+				providerId: "openai-compatible",
+				serviceName: "Recovered endpoint",
+				modelId: "recovered-model",
+				baseURL: "http://localhost:11434/v1",
+			});
+			createCanonicalStores.mockReturnValue({
+				settings: Promise.resolve(settingsStore),
+				credentials: Promise.resolve(createMemoryAiCredentialStore()),
+			});
+
+			root.querySelector<HTMLButtonElement>("[data-ai-persistence-retry]")?.click();
+			await flushMicrotasks(10);
+
+			expect(root.querySelector("[data-ai-persistence-failure]")).toBeNull();
+			expect(root.querySelector("[data-ai-configuration-list]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-configuration-list]")?.textContent).toContain(
+				"Recovered endpoint",
+			);
+
+			cleanup();
+		});
+
+		it("keeps AI settings read-only when no store, storage, or bootstrap is provided", async () => {
+			vi.stubGlobal("localStorage", createStorageStub());
+			const root = document.createElement("div");
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+			});
+
+			// 无隐式 memory fallback：缺注入时 AI 面板只读降级，控制台其余部分正常。
+			expect(root.querySelector("[data-ai-persistence-failure]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-configuration-list]")).toBeNull();
+			expect(root.querySelector('[data-console-nav="traits"]')).not.toBeNull();
+
+			cleanup();
+		});
 	});
 
 });

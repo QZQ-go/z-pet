@@ -1,30 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
-import {
-	AI_SETTINGS_KEY,
-	createMemoryAiSettingsStore,
-} from "../ai/ai-settings-store";
-import { createStorageStub } from "./test-helpers";
+import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import {
 	getConsoleAiModelOptions,
 	resolveConsoleAiSettingsWiring,
 } from "./ai-settings-wiring";
-
-function withoutCredentialRefs<T>(value: T): T {
-	if (value && typeof value === "object" && !Array.isArray(value)) {
-		const next: Record<string, unknown> = {};
-
-		for (const [key, item] of Object.entries(value)) {
-			if (key !== "credentialRef") {
-				next[key] = item;
-			}
-		}
-
-		return next as T;
-	}
-
-	return value;
-}
 
 describe("ai-settings-wiring", () => {
 	it("returns provider model recommendations for console AI rendering", () => {
@@ -142,7 +122,6 @@ describe("ai-settings-wiring", () => {
 		const aiModelDiscoverer = vi.fn();
 
 		const wiring = resolveConsoleAiSettingsWiring({
-			preferencesStorage: createStorageStub(),
 			aiSettingsStore,
 			aiCredentialStore: createMemoryAiCredentialStore(),
 			aiConnectionTester,
@@ -154,35 +133,9 @@ describe("ai-settings-wiring", () => {
 		expect(wiring.aiModelDiscoverer).toBe(aiModelDiscoverer);
 	});
 
-	it("creates a storage-backed AI settings store when none is injected", () => {
-		const storage = createStorageStub();
-		storage.setItem(
-			AI_SETTINGS_KEY,
-			JSON.stringify({
-				configurations: [
-					{
-						providerId: "openrouter",
-						modelId: "openai/gpt-4o-mini",
-					},
-				],
-				activeConfigurationId: "openrouter__openai%2Fgpt-4o-mini__",
-			}),
-		);
-
-		const wiring = resolveConsoleAiSettingsWiring({
-			preferencesStorage: storage,
-			aiCredentialStore: createMemoryAiCredentialStore(),
-		});
-
-		expect(withoutCredentialRefs(wiring.aiSettingsStore.getSnapshot())).toEqual({
-			providerId: "openrouter",
-			modelId: "openai/gpt-4o-mini",
-		});
-	});
-
 	it("creates a default connection tester through the AI gateway service", async () => {
 		const wiring = resolveConsoleAiSettingsWiring({
-			preferencesStorage: createStorageStub(),
+			aiSettingsStore: createMemoryAiSettingsStore(),
 			aiCredentialStore: createMemoryAiCredentialStore(),
 		});
 

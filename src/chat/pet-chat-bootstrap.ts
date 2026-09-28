@@ -1,11 +1,15 @@
 import { readAiCredentialStatus, type AiCredentialStatusReader } from '../ai/ai-chat-readiness';
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
+import type { AiCredentialStore } from "../ai/ai-credential-store";
 import {
-	createStorageAiSettingsStore,
-	type AiSettingsSnapshot,
-	type AiSettingsStore,
+	bootstrapAiPersistence,
+	type AiPersistenceBootstrapHandle,
+	type AiPersistenceOutcome,
+} from "../ai/ai-persistence-bootstrap";
+import type {
+	AiSettingsSnapshot,
+	AiSettingsStore,
 } from "../ai/ai-settings-store";
-import { createTauriAppScopedAiSettingsStore } from "../ai/ai-settings-persistence";
 import {
 	mountPetChatApp,
 	type PetChatAppController,
@@ -43,6 +47,8 @@ export interface MountDefaultPetChatAppOptions {
 	readCredentialStatus?: AiCredentialStatusReader;
 	routeCapability?: PetChatRouteCapability;
 	aiSettingsStore?: AiSettingsStore;
+	/** 测试 / 宿主注入的 AI 持久化 bootstrap；缺省走 bootstrapAiPersistence（ZP-2026-0084）。 */
+	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
 	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
@@ -105,35 +111,23 @@ export interface MountDefaultPetChatAppResult {
 
 async function createLazyDefaultConversationTitleGenerator(
 	aiSettingsStore: AiSettingsStore | undefined,
+	aiCredentialStore: AiCredentialStore | undefined,
 ): Promise<ConversationTitleGenerator | undefined> {
-	if (!aiSettingsStore) {
+	// ZP-2026-0084：标题生成复用 bootstrap 已解析的同一 credential store，
+	// 不再另行创建第二份 Tauri 凭据持久化（避免双窗口读到不同事实）。
+	if (!aiSettingsStore || !aiCredentialStore) {
 		return undefined;
 	}
 
-	const [
-		{ createAiConversationTitleGenerator },
-		{ createPersistentAiCredentialStore },
-		{ createTauriLocalFileAiCredentialPersistence },
-		{ createTauriAiTextStreamRunner },
-	] = await Promise.all([
-		import("./conversation-title-generator"),
-		import("../ai/ai-credential-store"),
-		import("../ai/ai-tauri-credential-persistence"),
-		import("../ai/ai-tauri-text-chat-runner"),
-	]);
-	let credentialStore;
-
-	try {
-		credentialStore = await createPersistentAiCredentialStore(
-			createTauriLocalFileAiCredentialPersistence(),
-		);
-	} catch {
-		return undefined;
-	}
+	const [{ createAiConversationTitleGenerator }, { createTauriAiTextStreamRunner }] =
+		await Promise.all([
+			import("./conversation-title-generator"),
+			import("../ai/ai-tauri-text-chat-runner"),
+		]);
 
 	return createAiConversationTitleGenerator({
 		aiSettingsStore,
-		credentialStore,
+		credentialStore: aiCredentialStore,
 		runTextStream: createTauriAiTextStreamRunner(),
 	});
 }
@@ -182,26 +176,41 @@ function createDefaultChatAttachmentStorage(): ChatAttachmentStorageDriver | und
 	return createTauriChatAttachmentStorageDriver();
 }
 
-async function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOptions): Promise<AiSettingsStore | undefined> {
+/**
+ * ZP-2026-0084：聊天窗口 AI 持久化解析。
+ * - 注入 aiSettingsStore（测试）→ 直接使用（凭据缺省为 undefined，由调用方控制）；
+ * - 生产 → 统一 bootstrapAiPersistence：Tauri canonical ready/degraded、
+ *   浏览器 demo 显式 browser-local。degraded 时不再回退 WebView localStorage。
+ */
+async function resolveDefaultAiPersistence(options: MountDefaultPetChatAppOptions): Promise<{
+	bootstrap?: AiPersistenceBootstrapHandle;
+	aiSettingsStore?: AiSettingsStore;
+	aiCredentialStore?: AiCredentialStore;
+	aiPersistenceFailure?: { reason: "timeout" | "load-failed" };
+}> {
 	if (options.aiSettingsStore) {
-		return options.aiSettingsStore;
+		return { aiSettingsStore: options.aiSettingsStore };
 	}
 
 	if (typeof window === "undefined") {
-		return undefined;
+		return {};
 	}
 
-	if ("__TAURI_INTERNALS__" in window || "__TAURI__" in window) {
-		try {
-			return await createTauriAppScopedAiSettingsStore({
-				legacyStorage: window.localStorage,
-			});
-		} catch {
-			// Fall back to WebView-local settings when the app-scoped store is unavailable.
-		}
+	const bootstrap = options.aiPersistenceBootstrap ?? bootstrapAiPersistence();
+	const outcome = await bootstrap.whenSettled();
+
+	if (outcome.status === "ready") {
+		return {
+			bootstrap,
+			aiSettingsStore: outcome.aiSettingsStore,
+			aiCredentialStore: outcome.aiCredentialStore,
+		};
 	}
 
-	return createStorageAiSettingsStore(window.localStorage);
+	return {
+		bootstrap,
+		aiPersistenceFailure: { reason: outcome.reason },
+	};
 }
 
 /**
@@ -292,8 +301,11 @@ export async function mountDefaultPetChatApp(
 		?? await createDefaultConversationStore()
 		?? createFallbackConversationStore(fallbackChatHistoryStore);
 	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
-	const aiSettingsStore = await resolveDefaultAiSettingsStore(options);
-	const titleGenerator = options.titleGenerator ?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore);
+	const aiPersistence = await resolveDefaultAiPersistence(options);
+	let aiSettingsStore = aiPersistence.aiSettingsStore;
+	let aiCredentialStore = aiPersistence.aiCredentialStore;
+	let titleGenerator = options.titleGenerator
+		?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
 	const preferencesContext = await resolveDefaultPreferencesContext(options);
 	const preferencesService = preferencesContext?.service;
 	const dynamicCreateResponder: PetChatResponderFactory = async (settings) => {
@@ -302,30 +314,112 @@ export async function mountDefaultPetChatApp(
 			? options.createResponder(settings)
 			: createLazyDefaultPetChatAiResponder(settings, preferencesService, options.installedAssetRegistry);
 	};
-	const controller = mountPetChatApp(root, {
-		createResponder: dynamicCreateResponder,
-		aiSettingsStore,
-		requireAiConfiguration: true,
-		readCredentialStatus: options.readCredentialStatus ?? readAiCredentialStatus,
-		routeCapability: options.routeCapability,
-		companionIdentity: resolveCompanionIdentityFromSnapshot(
-			preferencesService?.getSnapshot() ?? null,
-			options.installedAssetRegistry,
-		),
-		onPetEmotionSuggested: options.onPetEmotionSuggested,
-		onPetActionSuggested: options.onPetActionSuggested,
-		onPresenceFeedback: options.onPresenceFeedback,
-		conversationStore,
-		titleGenerator,
-		attachmentStorage,
-		companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
-		petPreferencesOperations: options.petPreferencesOperations ?? preferencesContext?.operations,
-		petPreferencesRepositoryService: preferencesService ?? undefined,
-		installedAssetRegistry: options.installedAssetRegistry,
-		initialFocusTarget: options.initialFocusTarget,
-	});
-	if (preferencesService) {
-		subscribeDefaultCompanionIdentity(preferencesService, controller, options.installedAssetRegistry);
+
+	function mountChatInstance(): PetChatAppController {
+		return mountPetChatApp(root, {
+			createResponder: dynamicCreateResponder,
+			aiSettingsStore,
+			requireAiConfiguration: true,
+			...(aiPersistence.bootstrap
+				? {
+						aiPersistenceFailure: resolveAiPersistenceFailureInput(aiPersistence.bootstrap, aiSettingsStore),
+					}
+				: {}),
+			readCredentialStatus: options.readCredentialStatus ?? readAiCredentialStatus,
+			routeCapability: options.routeCapability,
+			companionIdentity: resolveCompanionIdentityFromSnapshot(
+				preferencesService?.getSnapshot() ?? null,
+				options.installedAssetRegistry,
+			),
+			onPetEmotionSuggested: options.onPetEmotionSuggested,
+			onPetActionSuggested: options.onPetActionSuggested,
+			onPresenceFeedback: options.onPresenceFeedback,
+			conversationStore,
+			titleGenerator,
+			attachmentStorage,
+			companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
+			petPreferencesOperations: options.petPreferencesOperations ?? preferencesContext?.operations,
+			petPreferencesRepositoryService: preferencesService ?? undefined,
+			installedAssetRegistry: options.installedAssetRegistry,
+			initialFocusTarget: options.initialFocusTarget,
+		});
 	}
-	return { mode: "ai", controller };
+
+	function resolveAiPersistenceFailureInput(
+		bootstrap: AiPersistenceBootstrapHandle,
+		currentSettingsStore: AiSettingsStore | undefined,
+	): { reason: "timeout" | "load-failed"; retry: () => void } | undefined {
+		if (currentSettingsStore) {
+			return undefined;
+		}
+		const outcome = bootstrap.getOutcome();
+		const reason = outcome?.status === "degraded" ? outcome.reason : "load-failed";
+		return {
+			reason,
+			retry: () => {
+				bootstrap.retry();
+			},
+		};
+	}
+
+	let activeController: PetChatAppController | undefined = mountChatInstance();
+	let disposed = false;
+	if (preferencesService) {
+		subscribeDefaultCompanionIdentity(preferencesService, activeController, options.installedAssetRegistry);
+	}
+
+	// ZP-2026-0084：晚到的成功结果或重试成功后重建聊天实例，恢复完整 AI 能力；
+	// 期间聊天 UI 以 blocked readiness 显示存储不可用，不回退 localStorage。
+	aiPersistence.bootstrap?.subscribe((outcome: AiPersistenceOutcome) => {
+		if (disposed) {
+			return;
+		}
+		if (outcome.status === "ready" && !aiSettingsStore) {
+			aiSettingsStore = outcome.aiSettingsStore;
+			aiCredentialStore = outcome.aiCredentialStore;
+			void createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore)
+				.then((generator) => {
+					titleGenerator = options.titleGenerator ?? generator;
+					remountActiveController();
+				});
+			return;
+		}
+		if (outcome.status === "degraded" && aiSettingsStore) {
+			// 重试后仍失败：回到只读 blocked 状态。
+			aiSettingsStore = undefined;
+			aiCredentialStore = undefined;
+			titleGenerator = options.titleGenerator ?? undefined;
+			remountActiveController();
+		}
+	});
+
+	function remountActiveController(): void {
+		const previous = activeController;
+		activeController = mountChatInstance();
+		if (preferencesService) {
+			subscribeDefaultCompanionIdentity(preferencesService, activeController, options.installedAssetRegistry);
+		}
+		previous?.dispose();
+	}
+
+	const stableController: PetChatAppController = {
+		setCompanionStagePreferences(preferences) {
+			activeController?.setCompanionStagePreferences(preferences);
+		},
+		setCompanionIdentity(companionIdentity) {
+			activeController?.setCompanionIdentity(companionIdentity);
+		},
+		cancelReply() {
+			activeController?.cancelReply();
+		},
+		locateMessage(target) {
+			return activeController?.locateMessage(target) ?? Promise.resolve();
+		},
+		dispose() {
+			disposed = true;
+			activeController?.dispose();
+			activeController = undefined;
+		},
+	};
+	return { mode: "ai", controller: stableController };
 }

@@ -10,13 +10,29 @@ import type { RenderConsoleMarkupOptions } from "./app-rendering";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
 
+/**
+ * degraded 占位：AI 持久化不可用时 render 模型仍需要满足类型，
+ * 但该分支只渲染失败表面，不会消费任何凭据状态。
+ */
+function createNoopAiCredentialStore(): AiCredentialStore {
+	return {
+		getCredential: () => undefined,
+		setCredential: () => undefined,
+		deleteCredential: () => undefined,
+		getCredentialStatus: () => ({ status: "missing" }),
+		getSnapshot: () => ({}),
+	};
+}
+
 export interface CreateConsoleRenderModelOptions {
 	preferencesState: ConsolePreferencesStateController;
 	aiSettingsState: ConsoleAiSettingsStateController;
 	surfaceState: ConsoleSurfaceStateController;
 	actionEditorPanelState: ActionEditorPanelState;
-	aiSettingsStore: AiSettingsStore;
-	aiCredentialStore: AiCredentialStore;
+	/** AI 持久化 ready 时必有；degraded 时缺省并传 aiPersistenceFailureReason。 */
+	aiSettingsStore?: AiSettingsStore;
+	aiCredentialStore?: AiCredentialStore;
+	aiPersistenceFailureReason?: string;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
@@ -29,6 +45,7 @@ export function createConsoleRenderModel({
 	actionEditorPanelState,
 	aiSettingsStore,
 	aiCredentialStore,
+	aiPersistenceFailureReason,
 	bundledGalleryItems,
 	installedAssetStoreIndex,
 	installedAssetRegistry,
@@ -68,10 +85,11 @@ export function createConsoleRenderModel({
 			aiState.aiSettingsFormDraft.apiFormat,
 			aiState.aiSettingsFormDraft.servicePresetId,
 		),
-		aiConfigurations: aiSettingsStore.getConfigurations(),
-		defaultChatModel: aiSettingsStore.getDefaultChatModel(),
-		titleTaskModel: aiSettingsStore.getTitleTaskModel(),
-		aiCredentialStore,
+		aiConfigurations: aiSettingsStore?.getConfigurations() ?? [],
+		defaultChatModel: aiSettingsStore?.getDefaultChatModel() ?? null,
+		titleTaskModel: aiSettingsStore?.getTitleTaskModel() ?? null,
+		aiCredentialStore: aiCredentialStore ?? createNoopAiCredentialStore(),
+		aiPersistenceFailureReason,
 		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
 		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
 		isTestingAiConnection: aiState.isTestingAiConnection,

@@ -1,8 +1,13 @@
+import type { AiCredentialStore } from "../ai/ai-credential-store";
 import {
-	type AiCredentialStore,
-	createMemoryAiCredentialStore,
-} from "../ai/ai-credential-store";
-import type { AiSettingsStore } from "../ai/ai-settings-store";
+	createBrowserLocalAiPersistenceOutcome,
+	type AiPersistenceBootstrapHandle,
+	type AiPersistenceReady,
+} from "../ai/ai-persistence-bootstrap";
+import {
+	createMemoryAiSettingsStore,
+	type AiSettingsStore,
+} from "../ai/ai-settings-store";
 import {
 	createConversationStoreFromPetChatHistoryStore,
 } from "../chat/conversation-history-store-adapter";
@@ -85,8 +90,15 @@ function hasTauriRuntime(): boolean {
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
 	storage?: Storage;
+	/** 测试显式注入（ready 前提下的 store）；生产路径改传 aiPersistenceBootstrap。 */
 	aiSettingsStore?: AiSettingsStore;
 	aiCredentialStore?: AiCredentialStore;
+	/**
+	 * 生产 AI 持久化 bootstrap（ZP-2026-0084）：ready 提供 canonical stores，
+	 * degraded 渲染只读失败表面并支持重试 / 晚到恢复。未注入 stores 且未
+	 * 注入 storage 时必传；缺省时 AI 设置按降级只读处理，不回退内存实现。
+	 */
+	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
 	aiFailureDiagnosticsProvider?: () => Promise<readonly AiFailureDiagnosticSummary[]>;
@@ -134,7 +146,8 @@ export async function mountPetConsoleApp(
 		appearance,
 		storage,
 		aiSettingsStore: aiSettingsStoreOption,
-		aiCredentialStore = createMemoryAiCredentialStore(),
+		aiCredentialStore: aiCredentialStoreOption,
+		aiPersistenceBootstrap,
 		aiConnectionTester: aiConnectionTesterOption,
 		aiModelDiscoverer: aiModelDiscovererOption,
 		aiFailureDiagnosticsProvider,
@@ -193,14 +206,62 @@ export async function mountPetConsoleApp(
 	}
 
 	const { service: preferencesRepositoryService, operations: preferencesService } = bootstrap;
-	const { aiSettingsStore, aiConnectionTester, aiModelDiscoverer } =
-		resolveConsoleAiSettingsWiring({
-			preferencesStorage,
-			aiSettingsStore: aiSettingsStoreOption,
-			aiCredentialStore,
+
+	// AI 持久化解析（ZP-2026-0084）：
+	// 1. 显式注入 stores（测试）→ 直接使用；
+	// 2. 注入 storage（浏览器 demo / 测试）→ 显式 browser-local，不是桌面事实源；
+	// 3. 生产 bootstrap handle → canonical ready / degraded；
+	// 4. 其余情况（调用方缺参）→ AI 设置只读降级，绝不隐式回退内存实现。
+	let aiSettingsStore: AiSettingsStore | undefined;
+	let aiCredentialStore: AiCredentialStore | undefined;
+	let aiPersistenceFailureReason: string | undefined;
+	let aiWiring: ReturnType<typeof resolveConsoleAiSettingsWiring> | undefined;
+
+	function applyReadyAiPersistence(ready: {
+		aiSettingsStore: AiSettingsStore;
+		aiCredentialStore: AiCredentialStore;
+	}): void {
+		aiSettingsStore = ready.aiSettingsStore;
+		aiCredentialStore = ready.aiCredentialStore;
+		aiPersistenceFailureReason = undefined;
+		aiWiring = resolveConsoleAiSettingsWiring({
+			aiSettingsStore: ready.aiSettingsStore,
+			aiCredentialStore: ready.aiCredentialStore,
 			aiConnectionTester: aiConnectionTesterOption,
 			aiModelDiscoverer: aiModelDiscovererOption,
 		});
+	}
+
+	if (aiSettingsStoreOption && aiCredentialStoreOption) {
+		applyReadyAiPersistence({
+			aiSettingsStore: aiSettingsStoreOption,
+			aiCredentialStore: aiCredentialStoreOption,
+		});
+	} else if (storage && !aiPersistenceBootstrap) {
+		// 注入 storage = 浏览器 demo / 测试语义：缺省的 store 显式取
+		// browser-local（易失，非桌面事实源），已注入的 store 保持不变。
+		const browserLocal = createBrowserLocalAiPersistenceOutcome(preferencesStorage);
+		applyReadyAiPersistence({
+			aiSettingsStore: aiSettingsStoreOption ?? browserLocal.aiSettingsStore,
+			aiCredentialStore: aiCredentialStoreOption ?? browserLocal.aiCredentialStore,
+		});
+	} else {
+		const outcome = aiPersistenceBootstrap?.getOutcome();
+		if (outcome?.status === "ready") {
+			applyReadyAiPersistence(outcome);
+		} else {
+			aiPersistenceFailureReason =
+				outcome?.status === "degraded" ? outcome.reason : "load-failed";
+			recordRendererDiagnostic({
+				surface: "console",
+				category: "ai-persistence-bootstrap-degraded",
+				severity: "warn",
+				message: "console AI persistence bootstrap degraded; AI settings stay read-only",
+				payload: { reason: aiPersistenceFailureReason },
+			});
+		}
+	}
+
 	const consoleMarkupHost = document.createElement("div");
 	const consoleToastHost = document.createElement("div");
 	consoleMarkupHost.dataset.consoleMarkupHost = "true";
@@ -221,9 +282,39 @@ export async function mountPetConsoleApp(
 		preferences: preferencesRepositoryService.getSnapshot()!,
 		installedAssetRegistry,
 	});
-	const aiSettingsState = createConsoleAiSettingsState(
-		aiSettingsStore.getSnapshot(),
+	// degraded 时用默认空快照建状态：AI 面板只渲染失败表面，不消费该状态。
+	let aiSettingsState = createConsoleAiSettingsState(
+		aiSettingsStore?.getSnapshot() ?? createMemoryAiSettingsStore().getSnapshot(),
 	);
+	/** 晚到 ready / 手动重试成功后重建 AI wiring 与状态并刷新。 */
+	function restoreAiPersistence(ready: AiPersistenceReady): void {
+		if (aiSettingsStore === ready.aiSettingsStore) {
+			return;
+		}
+		applyReadyAiPersistence(ready);
+		aiSettingsState = createConsoleAiSettingsState(ready.aiSettingsStore.getSnapshot());
+		recordRendererDiagnostic({
+			surface: "console",
+			category: "ai-persistence-bootstrap-recovered",
+			severity: "info",
+			message: "console AI persistence became ready; AI settings re-enabled",
+			payload: { origin: ready.origin },
+		});
+		syncMarkup();
+	}
+
+	const unsubscribeAiPersistence = aiPersistenceBootstrap?.subscribe((outcome) => {
+		if (outcome.status === "ready") {
+			restoreAiPersistence(outcome);
+		} else if (aiSettingsStore) {
+			// 重试后仍失败：回到只读失败表面。
+			aiSettingsStore = undefined;
+			aiCredentialStore = undefined;
+			aiWiring = undefined;
+			aiPersistenceFailureReason = outcome.reason;
+			syncMarkup();
+		}
+	});
 	const surfaceState = createConsoleSurfaceState({ initialSection });
 	const windowShell = createConsoleWindowShell({ root, storage: preferencesStorage, initialSection: surfaceState.getSnapshot().activeSection });
 	const actionEditorPanelState = createDefaultActionEditorPanelState();
@@ -274,6 +365,7 @@ export async function mountPetConsoleApp(
 				actionEditorPanelState,
 				aiSettingsStore,
 				aiCredentialStore,
+				aiPersistenceFailureReason,
 				bundledGalleryItems,
 				installedAssetStoreIndex,
 				installedAssetRegistry,
@@ -319,8 +411,16 @@ export async function mountPetConsoleApp(
 				preferencesState,
 				aiSettingsStore,
 				aiCredentialStore,
-				aiConnectionTester,
-				aiModelDiscoverer,
+				aiConnectionTester: aiWiring?.aiConnectionTester,
+				aiModelDiscoverer: aiWiring?.aiModelDiscoverer,
+				aiPersistenceFailure: aiPersistenceBootstrap
+					? {
+							reason: aiPersistenceFailureReason ?? "load-failed",
+							retry: () => {
+								aiPersistenceBootstrap.retry();
+							},
+						}
+					: undefined,
 				aiSettingsState,
 				surfaceState,
 				actionEditorPanelState,
@@ -394,8 +494,14 @@ export async function mountPetConsoleApp(
 							aiSettingsState.getSnapshot().aiConnectionDiagnostic,
 						aiFailureDiagnostics,
 						savedConfigurationDiagnostics: createSavedAiConfigurationDiagnostics({
-							aiConfigurations: aiSettingsStore.getConfigurations(),
-							aiCredentialStore,
+							aiConfigurations: aiSettingsStore?.getConfigurations() ?? [],
+							aiCredentialStore: aiCredentialStore ?? {
+								getCredential: () => undefined,
+								setCredential: () => undefined,
+								deleteCredential: () => undefined,
+								getCredentialStatus: () => ({ status: "missing" }),
+								getSnapshot: () => ({}),
+							},
 						}),
 					}),
 				)
@@ -463,6 +569,7 @@ export async function mountPetConsoleApp(
 		void consoleNavigationRequestUnlisten.then((unlisten) => {
 			unlisten?.();
 		});
+		unsubscribeAiPersistence?.();
 		unsubscribePreferences();
 		preferencesRepositoryService.unmount();
 		cleanupPersistenceErrors();

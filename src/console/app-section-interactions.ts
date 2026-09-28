@@ -149,10 +149,16 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 			typeof import("./persona").createPetTraitsDraftFromPersona
 		>,
 	) => void;
-	aiSettingsStore: AiSettingsStore;
-	aiCredentialStore: AiCredentialStore;
-	aiConnectionTester: PetConsoleAiConnectionTester;
-	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
+	/** AI 持久化 ready 时必有；degraded 时缺省并挂载 aiPersistenceFailure 重试表面。 */
+	aiSettingsStore?: AiSettingsStore;
+	aiCredentialStore?: AiCredentialStore;
+	aiConnectionTester?: PetConsoleAiConnectionTester;
+	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
+	aiPersistenceFailure?: {
+		reason: string;
+		retry: () => void;
+	};
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
@@ -225,6 +231,7 @@ export function mountActiveConsoleSectionInteractions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiPersistenceFailure,
 	aiSettingsFormDraft,
 	aiSettingsFormStage,
 	aiSettingsPage,
@@ -413,36 +420,50 @@ export function mountActiveConsoleSectionInteractions({
 
 	if (activeSection === "ai") {
 		mounted.aiRootEventsController = new AbortController();
-		mountAiSettingsPanelInteractions({
-			root,
-			signal: mounted.aiRootEventsController.signal,
-			aiSettingsStore,
-			aiCredentialStore,
-			aiConnectionTester,
-			aiModelDiscoverer,
-			initialAiSettingsFormDraft: aiSettingsFormDraft,
-			initialAiSettingsFormStage: aiSettingsFormStage,
-			initialAiSettingsPage: aiSettingsPage,
-			initialOpenAiConfigurationMenuId: openAiConfigurationMenuId,
-			initialAiConfigurationOverviewId: aiConfigurationOverviewId,
-			initialAiModelDiscoveryResult: aiModelDiscoveryResult,
-			initialIsTestingAiConnection: isTestingAiConnection,
-			initialIsDiscoveringAiModels: isDiscoveringAiModels,
-			setAiSettings,
-			setAiSettingsFormDraft,
-			setAiSettingsFormMode,
-			setAiSettingsFormStage,
-			setAiSettingsPage,
-			setOpenAiConfigurationMenuId,
-			setAiConfigurationOverviewId,
-			setAiSettingsFormHasDraftApiKey,
-			setAiConnectionDiagnostic,
-			setAiModelDiscoveryResult,
-			setIsTestingAiConnection,
-			setIsDiscoveringAiModels,
-			syncMarkup,
-			toastController,
-		});
+		if (aiPersistenceFailure || !aiSettingsStore || !aiCredentialStore) {
+			// degraded：AI 设置保持只读，只提供重试，不装配任何编辑交互。
+			const retryAction = root.querySelector<HTMLButtonElement>(
+				"[data-ai-persistence-retry]",
+			);
+			retryAction?.addEventListener(
+				"click",
+				() => {
+					aiPersistenceFailure?.retry();
+				},
+				{ signal: mounted.aiRootEventsController.signal },
+			);
+		} else {
+			mountAiSettingsPanelInteractions({
+				root,
+				signal: mounted.aiRootEventsController.signal,
+				aiSettingsStore,
+				aiCredentialStore,
+				aiConnectionTester: aiConnectionTester!,
+				aiModelDiscoverer: aiModelDiscoverer!,
+				initialAiSettingsFormDraft: aiSettingsFormDraft,
+				initialAiSettingsFormStage: aiSettingsFormStage,
+				initialAiSettingsPage: aiSettingsPage,
+				initialOpenAiConfigurationMenuId: openAiConfigurationMenuId,
+				initialAiConfigurationOverviewId: aiConfigurationOverviewId,
+				initialAiModelDiscoveryResult: aiModelDiscoveryResult,
+				initialIsTestingAiConnection: isTestingAiConnection,
+				initialIsDiscoveringAiModels: isDiscoveringAiModels,
+				setAiSettings,
+				setAiSettingsFormDraft,
+				setAiSettingsFormMode,
+				setAiSettingsFormStage,
+				setAiSettingsPage,
+				setOpenAiConfigurationMenuId,
+				setAiConfigurationOverviewId,
+				setAiSettingsFormHasDraftApiKey,
+				setAiConnectionDiagnostic,
+				setAiModelDiscoveryResult,
+				setIsTestingAiConnection,
+				setIsDiscoveringAiModels,
+				syncMarkup,
+				toastController,
+			});
+		}
 	}
 
 	if (activeSection === "suite") {

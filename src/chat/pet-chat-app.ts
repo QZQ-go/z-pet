@@ -161,6 +161,12 @@ export interface MountPetChatAppOptions {
   createResponder?: PetChatResponderFactory;
   aiSettingsStore?: AiSettingsStore;
   requireAiConfiguration?: boolean;
+  /** ZP-2026-0084：AI 持久化 degraded 时提供，readiness 显示存储不可用而非“尚未配置”。 */
+  aiPersistenceFailure?: {
+    reason: 'timeout' | 'load-failed';
+    /** 重试加载 AI 持久化（由 bootstrap 层提供 remount）；缺省回退 readiness 刷新。 */
+    retry?: () => void;
+  };
   readCredentialStatus?: AiCredentialStatusReader;
   routeCapability?: PetChatRouteCapability;
   modelLabel?: string;
@@ -505,6 +511,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function getReadiness(): AiChatReadiness {
     if (!requiresConfiguration) return { status: 'ready', message: '' }; // Explicitly injected/demo surface.
+    if (options.aiPersistenceFailure) {
+      // 存储级降级优先于“尚未配置”：不能把读取失败误报成配置缺失。
+      return {
+        status: 'blocked',
+        message: options.aiPersistenceFailure.reason === 'timeout'
+          ? 'AI 配置存储加载超时，正在后台继续读取；也可稍后重试。'
+          : 'AI 配置存储暂不可用，无法读取本机设置与凭据；请重试或检查本机存储权限。',
+        retryable: true,
+      };
+    }
     if (settingsRefreshFailed) return { status: 'blocked', message: '暂时无法读取 AI 配置，请重试', retryable: true };
     const settings = getCurrentAiSettings();
     if (!settings && getSessionById(activeSessionId)?.modelSelection) return { status: 'blocked', message: '此会话的模型已不可用，请重新选择' };
@@ -2655,6 +2671,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       void openPetConsoleWindow({ section: 'ai' });
     });
     root.querySelector<HTMLButtonElement>('[data-chat-recheck-ai]')?.addEventListener('click', () => {
+      if (options.aiPersistenceFailure?.retry) {
+        options.aiPersistenceFailure.retry();
+        return;
+      }
       void refreshReadiness(true);
     });
     root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.addEventListener('click', (event) => {

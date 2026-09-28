@@ -137,6 +137,7 @@
 - `src/ai/ai-credential-store.ts`
 - `src/ai/ai-tauri-credential-persistence.ts`
 - `src/ai/ai-settings-store.ts`
+- `src/ai/ai-persistence-bootstrap.ts`：AI settings / credential store 的统一 bootstrap 状态机（ready / degraded、晚到恢复、retry、窗口级共享与显式 browser-local 通道，ZP-2026-0084）
 - `src/chat/pet-chat-ai-responder.ts`
 - `src/chat/pet-chat-history-store.ts`
 - `src/chat/conversation-store.ts`
@@ -161,7 +162,7 @@
 
 ### 入口与装配
 
-- `src/main.ts`：只做 `view` 路由，把主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 分派到对应 `src/bootstrap/*-view.ts`
+- `src/main.ts`：只做 `view` 路由，把主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 分派到对应 `src/bootstrap/*-view.ts`，并含 preferences / AI 持久化隔离 E2E view 分发
 - `src/bootstrap/*.ts`：入口装配层，收口 view 路由后的延迟加载、共享上下文与辅助参数
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
 - `src/console/app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责跨面板状态串联、偏好设置订阅与控制台各 panel helper 的组合

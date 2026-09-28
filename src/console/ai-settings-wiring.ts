@@ -16,12 +16,7 @@ import {
 	getAiServicePreset,
 	type AiServicePresetId,
 } from "../ai/ai-service-preset-catalog";
-import {
-	type AiSettingsSnapshot,
-	type AiSettingsStore,
-	type AiSettingsStorage,
-	createStorageAiSettingsStore,
-} from "../ai/ai-settings-store";
+import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "../ai/ai-tauri-text-chat-runner";
 
 export type PetConsoleAiConnectionTester = (
@@ -33,8 +28,8 @@ export type PetConsoleAiModelDiscoverer = (
 ) => Promise<AiModelDiscoveryResult>;
 
 export interface ResolveConsoleAiSettingsWiringOptions {
-	preferencesStorage: AiSettingsStorage;
-	aiSettingsStore?: AiSettingsStore;
+	/** 必传：由调用方显式解析（生产走 ai-persistence-bootstrap，测试显式注入）。 */
+	aiSettingsStore: AiSettingsStore;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
@@ -79,14 +74,11 @@ export function getConsoleAiModelOptions(
 }
 
 export function resolveConsoleAiSettingsWiring({
-	preferencesStorage,
 	aiSettingsStore,
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
 }: ResolveConsoleAiSettingsWiringOptions): ConsoleAiSettingsWiring {
-	const resolvedAiSettingsStore =
-		aiSettingsStore ?? createStorageAiSettingsStore(preferencesStorage);
 	const resolvedAiConnectionTester =
 		aiConnectionTester ??
 		((input) => createAiGatewayService({
@@ -102,7 +94,7 @@ export function resolveConsoleAiSettingsWiring({
 		aiModelDiscoverer ?? createTauriAiModelDiscoveryRunner();
 
 	return {
-		aiSettingsStore: resolvedAiSettingsStore,
+		aiSettingsStore,
 		aiConnectionTester: resolvedAiConnectionTester,
 		aiModelDiscoverer: resolvedAiModelDiscoverer,
 	};

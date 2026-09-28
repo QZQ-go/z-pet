@@ -47,6 +47,35 @@ function getEnabledAiConfigurationModels(
 	}));
 }
 
+const AI_PERSISTENCE_FAILURE_COPY: Record<
+	string,
+	{ title: string; detail: string }
+> = {
+	timeout: {
+		title: "AI 配置存储加载超时",
+		detail: "本机 AI 设置与凭据尚未读取完成，暂时无法查看或保存。可重试加载；超时不会影响其他控制台功能。",
+	},
+	"load-failed": {
+		title: "AI 配置存储读取失败",
+		detail: "无法读取本机 AI 设置与凭据。请检查本机存储权限后重试；在此期间不会写入任何配置。",
+	},
+};
+
+/**
+ * AI 持久化 degraded 表面（ZP-2026-0084）：canonical 加载失败/超时时，
+ * AI 设置保持只读 + 可重试，不回退 localStorage 或内存实现伪装可用。
+ */
+export function renderAiPersistenceFailureSurface(reason: string): string {
+	const copy = AI_PERSISTENCE_FAILURE_COPY[reason] ?? AI_PERSISTENCE_FAILURE_COPY["load-failed"];
+	return `
+		<div class="pet-ui-empty pet-ai-config-empty" data-ai-persistence-failure data-ai-persistence-failure-reason="${escapeHtml(reason)}">
+			<p><strong>${escapeHtml(copy.title)}</strong></p>
+			<p>${escapeHtml(copy.detail)}</p>
+			<p><button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-persistence-retry>重试加载</button></p>
+		</div>
+	`.trim();
+}
+
 function renderAiTitleTaskModelSetting({
 	aiConfigurations,
 	titleTaskModel,

@@ -1,7 +1,6 @@
 import { resolveAiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
+import { getDefaultAiPersistenceBootstrap } from "../ai/ai-persistence-bootstrap";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
-import { createTauriAppScopedAiSettingsStore } from "../ai/ai-settings-persistence";
-import { createStorageAiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAssistantClient, isAssistantDesktopAvailable, isAssistantTaskActive, type AssistantClient } from "../assistant/assistant-client";
 import { emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
 import { emitPetQuickTurnSettled } from "../chat/pet-quick-turn-events";
@@ -73,15 +72,10 @@ async function resolveDefaultAiSettingsStore(): Promise<AiSettingsStore | undefi
 		return undefined;
 	}
 
-	if ("__TAURI_INTERNALS__" in window || "__TAURI__" in window) {
-		try {
-			return await createTauriAppScopedAiSettingsStore({ legacyStorage: window.localStorage });
-		} catch {
-			// Fall back to WebView-local settings below.
-		}
-	}
-
-	return createStorageAiSettingsStore(window.localStorage);
+	// ZP-2026-0084：窗口级共享 bootstrap；degraded 时快速输入保持“未就绪”，
+	// 不回退 WebView localStorage 事实源。
+	const outcome = await getDefaultAiPersistenceBootstrap().whenSettled();
+	return outcome.status === "ready" ? outcome.aiSettingsStore : undefined;
 }
 
 interface QuickInputSuiteIdentity {

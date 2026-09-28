@@ -70,6 +70,16 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 		};
 	}
 
+	if (view === "e2e-ai-persistence") {
+		const { mountE2eAiPersistenceView } = await import(
+			"./bootstrap/e2e-ai-persistence-view"
+		);
+
+		return (root) => {
+			void mountE2eAiPersistenceView(root);
+		};
+	}
+
 	if (view === "lab") {
 		const { mountLabView } = await import("./bootstrap/lab-view");
 

@@ -1,7 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { readAiCredentialStatus, resolveAiChatReadiness, type AiChatReadiness } from '../ai/ai-chat-readiness';
-import { createTauriAppScopedAiSettingsStore } from '../ai/ai-settings-persistence';
-import { createStorageAiSettingsStore, resolveAiModelSelection, type AiSettingsSnapshot, type AiSettingsStore } from '../ai/ai-settings-store';
+import { createBrowserLocalAiPersistenceOutcome, getDefaultAiPersistenceBootstrap } from '../ai/ai-persistence-bootstrap';
+import { createMemoryAiSettingsStore, resolveAiModelSelection, type AiSettingsSnapshot, type AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { createBrowserSandboxPreferencesRepository } from '../state/pet-preferences-browser-sandbox-repository';
@@ -24,6 +24,8 @@ export async function mountStoryView(
   let readiness: AiChatReadiness = { status: 'checking', message: '正在检查 AI 配置…' };
   let preparedSettings: AiSettingsSnapshot | undefined;
   let settingsStore: AiSettingsStore;
+  // ZP-2026-0084：AI 持久化统一 bootstrap；degraded 时故事保持可开但 AI 阻塞。
+  let aiPersistenceDegraded: 'timeout' | 'load-failed' | undefined;
   // 注入 storage 时（预览 / 测试）preferences 也走同一 storage 的 sandbox；
   // 生产路径由 bootstrapPetPreferences 按 Tauri/浏览器选择 canonical。
   const preferencesBootstrap = storage === window.localStorage
@@ -55,6 +57,17 @@ export async function mountStoryView(
     if (changed) mounted?.refresh();
   }
   async function refreshReadiness(): Promise<boolean> {
+    if (aiPersistenceDegraded) {
+      // 存储级降级优先于“尚未配置”：不能把读取失败误报成配置缺失（ZP-2026-0084）。
+      setReadiness({
+        status: 'blocked',
+        message: aiPersistenceDegraded === 'timeout'
+          ? 'AI 配置存储加载超时，请稍后重试。'
+          : 'AI 配置存储暂不可用，请重试或检查本机存储权限。',
+        retryable: true,
+      });
+      return false;
+    }
     try { await settingsStore.refresh?.(); } catch {
       setReadiness({ status: 'blocked', message: '暂时无法读取 AI 配置，请稍后重试', retryable: true });
       return false;
@@ -108,9 +121,19 @@ export async function mountStoryView(
   }
   function onFocus() { void checkCompanion(); }
   try {
-    settingsStore = native
-      ? await createTauriAppScopedAiSettingsStore({ legacyStorage: storage })
-      : createStorageAiSettingsStore(storage);
+    if (native) {
+      // 生产：窗口级共享 bootstrap（canonical ready / degraded），不回退 localStorage。
+      const outcome = await getDefaultAiPersistenceBootstrap().whenSettled();
+      if (outcome.status === 'ready') {
+        settingsStore = outcome.aiSettingsStore;
+      } else {
+        aiPersistenceDegraded = outcome.reason;
+        settingsStore = createMemoryAiSettingsStore();
+      }
+    } else {
+      // 注入 storage（预览 / 测试）：显式 browser-local，不是桌面事实源。
+      settingsStore = createBrowserLocalAiPersistenceOutcome(storage).aiSettingsStore;
+    }
     window.addEventListener('beforeunload', onBeforeUnload);
     window.addEventListener('focus', onFocus);
     // preferences 变更（canonical revision）经 repository 订阅驱动 companion 复查。

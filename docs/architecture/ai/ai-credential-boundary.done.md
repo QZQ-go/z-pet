@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-20
+> 最后更新：2026-09-28
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -67,6 +67,10 @@ credential store 的职责是：
 - 给设置表面提供连接状态，例如已连接、缺少凭据、凭据无效
 - 支持凭据更新后通知 AI Gateway 刷新连接状态
 - 避免把明文 key 传给不需要它的模块
+
+### Bootstrap 与降级语义（ZP-2026-0084）
+
+settings store 与 credential store 的解析统一由 `src/ai/ai-persistence-bootstrap.ts` 承接：Tauri 桌面读取 AppLocalData canonical（`ai-settings.json` + `~/.zpet/credentials.json`），加载失败或超时进入显式 degraded（`timeout` / `load-failed`），各消费表面（控制台 AI 设置、聊天就绪、故事就绪、备份的 AI 部分）显示只读 / 可重试状态，不得静默回退 WebView localStorage 或内存实现伪装可用；超时后的晚到成功结果会恢复 ready 并通知订阅者。纯浏览器 demo 走显式 browser-local（localStorage 设置 + 内存凭据，易失），不是桌面事实源。生产代码路径禁止隐式创建内存 credential store，由 `src/ai/ai-persistence-boundary.test.ts` 静态边界检查守护。窗口内各消费者通过 `getDefaultAiPersistenceBootstrap()` 共享同一组已解析的 store，不再各自创建第二份持久化实例。
 
 Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_local_credentials`、`ai_write_local_credentials`。前端模块只应调用“保存 / 删除 / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key。`ai_get_credential`、`ai_set_credential`、`ai_delete_credential` 是 legacy keychain command，仅用于后续迁移或兼容场景。
 
@@ -170,6 +174,7 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 - 错误展示和日志必须使用脱敏后的错误类别
 - credential store 是 AI Gateway 的依赖，不是 UI 的全局变量
 - native chat 凭据来自应用保存到 `~/.zpet/credentials.json` 的连接级 `ai-connection:<connectionId>` key，并兼容旧 provider id key；OpenCode `auth.json` 不应作为 z-pet 默认运行时凭据来源
+- canonical 加载失败或超时必须显式降级（只读 + 可重试），不得隐式回退内存实现或 WebView localStorage（ZP-2026-0084）
 
 ## Related Docs
 

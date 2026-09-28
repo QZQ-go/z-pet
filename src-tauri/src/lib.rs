@@ -49,6 +49,26 @@ fn preferences_e2e_url() -> Url {
     Url::parse(&format!("{}?{}", base, query)).expect("preferences e2e URL must be valid")
 }
 
+/// ZP-2026-0084：AI 持久化隔离 E2E——`ZPET_AI_PERSISTENCE_E2E=1` 时主窗口
+/// 导航到 e2e-ai-persistence view（save/read → `e2e_report_result`）。
+/// 凭据文件跟随进程 HOME，由编排脚本指向隔离目录。
+fn should_run_ai_persistence_e2e() -> bool {
+    std::env::var("ZPET_AI_PERSISTENCE_E2E").as_deref() == Ok("1")
+}
+
+fn ai_persistence_e2e_url() -> Url {
+    let action =
+        std::env::var("ZPET_AI_PERSISTENCE_E2E_ACTION").unwrap_or_else(|_| "read".into());
+    let query = format!("view=e2e-ai-persistence&action={}", urlencode(&action));
+
+    let base = if cfg!(dev) {
+        "http://127.0.0.1:1420/"
+    } else {
+        "tauri://localhost/index.html"
+    };
+    Url::parse(&format!("{}?{}", base, query)).expect("ai persistence e2e URL must be valid")
+}
+
 fn urlencode(value: &str) -> String {
     value
         .chars()
@@ -152,6 +172,14 @@ pub fn run() {
             if should_run_preferences_e2e() {
                 if let Some(main_window) = app.get_webview_window("main") {
                     main_window.navigate(preferences_e2e_url())?;
+                    let _ = main_window.set_always_on_top(false);
+                    let _ = main_window.set_decorations(true);
+                    let _ = main_window.show();
+                }
+            }
+            if should_run_ai_persistence_e2e() {
+                if let Some(main_window) = app.get_webview_window("main") {
+                    main_window.navigate(ai_persistence_e2e_url())?;
                     let _ = main_window.set_always_on_top(false);
                     let _ = main_window.set_decorations(true);
                     let _ = main_window.show();

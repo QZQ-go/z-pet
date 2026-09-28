@@ -3,8 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiChatEvent } from '../ai/ai-chat-events';
+import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from '../ai/ai-settings-store';
+import { createMemoryAiCredentialStore } from '../ai/ai-credential-store';
 import { seedSandboxPreferences } from '../pet-app/test-helpers';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import type {
@@ -541,5 +543,67 @@ describe('pet chat bootstrap', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('Only new history'));
     expect(root.textContent).not.toContain('obsolete history');
     expect(storage.getItem(OBSOLETE_PET_CHAT_HISTORY_KEY)).toBeNull();
+  });
+
+  describe('AI persistence bootstrap consistency (ZP-2026-0084)', () => {
+    it('does not fall back to WebView localStorage when the canonical store fails in Tauri', async () => {
+      const root = document.createElement('div');
+      const storage = createStorageStub();
+      vi.stubGlobal('localStorage', storage);
+      // WebView localStorage 中存在旧 AI 设置；canonical 加载必须失败而不是回退读取它。
+      storage.setItem(AI_SETTINGS_KEY, JSON.stringify({ providerId: 'openai', modelId: 'gpt-4o-mini' }));
+      installMemoryTauriChatDatabase();
+      Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+      const createResponder = vi.fn(async () => () => streamEvents([]));
+
+      await mountDefaultPetChatApp(root, { createResponder });
+
+      // 聊天 UI 正常挂载，但 readiness 显示存储级错误，不误报“尚未配置”。
+      await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('AI 配置存储'));
+      expect(root.querySelector('[data-chat-model-label]')?.textContent ?? '').not.toContain('gpt-4o-mini');
+      // 未回退 localStorage 事实源：旧设置未被消费、未被改写。
+      expect(storage.getItem(AI_SETTINGS_KEY)).toBe(JSON.stringify({ providerId: 'openai', modelId: 'gpt-4o-mini' }));
+      expect(createResponder).not.toHaveBeenCalled();
+    });
+
+    it('remounts with full AI capability after a degraded bootstrap recovers', async () => {
+      const root = document.createElement('div');
+      const settingsStore = createMemoryAiSettingsStore();
+      settingsStore.saveConfiguration({
+        providerId: 'openai',
+        serviceName: 'Recovered',
+        modelId: 'gpt-4o-mini',
+        modelIds: ['gpt-4o-mini'],
+      });
+      settingsStore.setLastUsedModel({ configurationId: settingsStore.getConfigurations()[0].id, modelId: 'gpt-4o-mini' });
+
+      const createCanonicalStores = vi.fn<() => {
+        settings: Promise<typeof settingsStore>;
+        credentials: Promise<ReturnType<typeof createMemoryAiCredentialStore>>;
+      }>(() => ({
+        settings: Promise.reject(new Error('canonical read failed')),
+        credentials: Promise.reject(new Error('canonical read failed')),
+      }));
+      const handle = bootstrapAiPersistence({
+        isTauri: () => true,
+        createCanonicalStores,
+        timeoutMs: 60_000,
+      });
+      await handle.whenSettled();
+      expect(handle.getOutcome()).toMatchObject({ status: 'degraded', reason: 'load-failed' });
+
+      const createResponder = vi.fn(async () => () => streamEvents([]));
+      await mountDefaultPetChatApp(root, { createResponder, aiPersistenceBootstrap: handle });
+      await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('AI 配置存储'));
+
+      // 晚到 / 重试成功：同一 handle 转为 ready，聊天实例重建并恢复模型选择。
+      createCanonicalStores.mockReturnValue({
+        settings: Promise.resolve(settingsStore),
+        credentials: Promise.resolve(createMemoryAiCredentialStore({ openai: 'recovered-key' })),
+      });
+      handle.retry();
+      await vi.waitFor(() => expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('gpt-4o-mini'));
+      expect(root.querySelector('[data-chat-readiness]')).toBeNull();
+    });
   });
 });
