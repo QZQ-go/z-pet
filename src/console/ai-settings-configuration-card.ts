@@ -1,11 +1,15 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import {
 	describeAiConnectionTestRisk,
+	formatAiConnectionRepairTargetLabel,
+	resolveAiConnectionFailureRecovery,
 	resolveAiConnectionVerification,
+	type AiConnectionRepairTarget,
 } from "../ai/ai-connection-test-semantics";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
 import { resolveAiServicePresetCredentialPolicy } from "../ai/ai-service-preset-catalog";
+import { getAiZhipuEndpointMismatch } from "../ai/ai-zhipu-route";
 import {
 	formatAiBasicEmotionFeedbackCapability,
 	formatAiModelLastSeenLabel,
@@ -22,6 +26,88 @@ export type AiConfigurationCardGroup = {
 	serviceName: string;
 	configurations: AiSettingsConfiguration[];
 };
+
+/** ZP-2026-0091：修复动作聚焦到的表单位置；"summary" 表示无单一可修正字段。 */
+export type AiConnectionRepairField = "credential" | "baseURL" | "modelId" | "api-format" | "summary";
+
+function mapAiRepairTargetToFormField(target: AiConnectionRepairTarget): AiConnectionRepairField {
+	if (target === "api-key") {
+		return "credential";
+	}
+	if (target === "base-url") {
+		return "baseURL";
+	}
+	if (target === "model") {
+		return "modelId";
+	}
+	if (target === "api-format") {
+		return "api-format";
+	}
+	return "summary";
+}
+
+export type AiConnectionRepairAction = {
+	field: AiConnectionRepairField;
+	label: string;
+	/** 就地提示行；文案来自 0089 / 0090 的脱敏契约，不在此复制状态分类。 */
+	message: string;
+	/** 是否在卡片上渲染提示行：地址错配与最近失败需要解释，缺 Key 由摘要行与主动作表达。 */
+	showHint: boolean;
+};
+
+/**
+ * ZP-2026-0091：把连接的当前状态映射为“下一步该做什么”。
+ * 状态本身仍由 `resolveAiConnectionVerification`（ZP-2026-0089）与
+ * `getAiZhipuEndpointMismatch`（ZP-2026-0090）裁决；这里只决定卡片动作与提示行。
+ */
+export function resolveAiConnectionCardRepair({
+	configuration,
+	credentialStatus,
+}: {
+	configuration: AiSettingsConfiguration;
+	credentialStatus: "configured" | "missing";
+}): AiConnectionRepairAction | null {
+	const verification = resolveAiConnectionVerification({
+		configuration,
+		credentialStatus,
+	});
+
+	const routeMismatch = getAiZhipuEndpointMismatch({
+		servicePresetId: configuration.servicePresetId,
+		baseURL: configuration.baseURL,
+	});
+	if (routeMismatch) {
+		return {
+			field: "baseURL",
+			label: "修复地址",
+			message: `地址错误：${routeMismatch.message}`,
+			showHint: true,
+		};
+	}
+
+	if (verification.status === "saved") {
+		return {
+			field: "credential",
+			label: "填写 API Key",
+			message: verification.message,
+			showHint: false,
+		};
+	}
+
+	if (verification.status === "recent-failure") {
+		const recovery = resolveAiConnectionFailureRecovery({
+			errorKind: verification.connectionTest?.errorKind,
+		});
+		return {
+			field: mapAiRepairTargetToFormField(recovery.primaryTarget),
+			label: "修复连接",
+			message: `修复方向：${formatAiConnectionRepairTargetLabel(recovery.primaryTarget)} · ${recovery.message}`,
+			showHint: true,
+		};
+	}
+
+	return null;
+}
 
 export function groupAiConfigurations(
 	configurations: AiSettingsConfiguration[],
@@ -116,6 +202,14 @@ export function renderAiConfigurationCard({
 		: credentialPolicy === "optional" ? "密钥可选" : "待填写密钥";
 	const presetName = servicePreset.displayName || providerName;
 	const overviewLabel = [presetName === group.serviceName ? "" : presetName, credentialLabel].filter(Boolean).join(" · ");
+	// ZP-2026-0091：状态驱动的“下一步”动作——可聊天走开始聊天，可修正状态走修复连接。
+	const repair = resolveAiConnectionCardRepair({ configuration, credentialStatus });
+	const primaryAction = repair
+		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-repair="${escapedConfigurationId}" data-ai-configuration-repair-field="${repair.field}" aria-label="修复 ${escapedServiceName}">${escapeHtml(repair.label)}</button>`
+		: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-chat="${escapedConfigurationId}" aria-label="用 ${escapedServiceName} 开始聊天">开始聊天</button>`;
+	const issueRow = repair?.showHint
+		? `<p class="pet-ai-config-card__issue"${repair.field === "baseURL" ? ' data-ai-connection-address-error="true"' : ""} data-ai-connection-repair-hint title="${escapeHtml(repair.message)}">${escapeHtml(repair.message)}</p>`
+		: "";
 
 	return `
 		<div class="pet-ai-config-card-set">
@@ -133,8 +227,10 @@ export function renderAiConfigurationCard({
 				<div class="pet-ai-config-card__model-heading"><span>${modelIds.length} 个模型</span><button type="button" data-ai-configuration-add-model="${escapedConfigurationId}" aria-label="管理 ${escapedServiceName} 的模型">管理模型</button></div>
 				<p class="pet-ai-config-card__model-summary" title="${escapeHtml(modelSummary)}">${escapeHtml(modelSummary)}</p>
 				<p class="pet-ai-config-card__test" data-ai-connection-test-status="${connectionTest.status}" role="status" title="${escapeHtml(connectionTest.detail)}"><span class="pet-ai-config-card__test-label">${escapeHtml(connectionTest.label)}</span>${connectionTest.model ? `<span class="pet-ai-config-card__test-model">${escapeHtml(connectionTest.model)}</span><time datetime="${escapeHtml(connectionTest.testedAt)}">${escapeHtml(connectionTest.time)}</time>` : ""}</p>
+				${issueRow}
 			</div>
 			<div class="pet-ai-config-card__actions">
+				${primaryAction}
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-test="${escapedConfigurationId}" title="${escapeHtml(describeAiConnectionTestRisk().summary)}" ${isTestingAiConnection ? "disabled" : ""}>测试</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-edit="${escapedConfigurationId}" aria-label="编辑 ${escapedServiceName}">编辑</button>
 				<span class="pet-ai-config-menu-wrap">
@@ -154,8 +250,9 @@ export function renderAiConfigurationCard({
 						role="menu"
 						${isMenuOpen ? "" : "hidden"}
 					>
+						${repair ? `<button class="pet-context-menu__action" type="button" role="menuitem" data-ai-configuration-chat="${escapedConfigurationId}">开始聊天</button>` : ""}
 						<button class="pet-context-menu__action" type="button" role="menuitem" data-ai-configuration-overview="${escapedConfigurationId}">查看概览</button>
-						<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-ai-configuration-delete="${escapedConfigurationId}">删除</button>
+						<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-ai-configuration-delete="${escapedConfigurationId}">删除并清除本机 Key</button>
 					</div>
 				</span>
 			</div>
