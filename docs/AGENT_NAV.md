@@ -37,7 +37,7 @@ rg "关键词" \
 | 查事件留痕与审计 | [records/README.md](./records/README.md) | `rg "ZP-2026-NNNN" docs/records/` |
 | 查全局决策（ADR） | [KB/decisions/README.md](./KB/decisions/README.md) | - |
 | 查外部调查与原始物料 | [material/README.md](./material/README.md)（存量调查见 [navigation/](./navigation/README.md)） | - |
-| Agent 产品对标、工作流、权限、持久化、诊断或流式性能 | [KB/decisions/0006-agent-product-benchmark-baseline.md](./KB/decisions/0006-agent-product-benchmark-baseline.md)、[material/README.md](./material/README.md) | 先按问题选择 OpenBitFun / OpenClaw / OpenCode 的相关模块并固定版本；Cherry Studio / Open WebUI 只作局部 UI 参考 |
+| Agent 产品对标、工作流、权限、持久化、诊断或流式性能 | [KB/decisions/0006-agent-product-benchmark-baseline.md](./KB/decisions/0006-agent-product-benchmark-baseline.md)、[material/README.md](./material/README.md) | 先按问题选择 OpenBitFun / OpenClaw / OpenCode / 智谱 ZCode 的相关模块并固定版本；provider 账号连接、订阅 endpoint 与首启配置优先查 [ZCode 调查](./material/reports/zcode-provider-connection-research-2026-09-28.md)；Cherry Studio / Open WebUI 只作局部 UI 参考 |
 
 ## 按任务查找
 

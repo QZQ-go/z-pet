@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28（ZP-2026-0085 凭据 IPC 收敛与存储策略加固）
+> 最后更新：2026-09-29（ZP-2026-0092：ZCode 账号连接对标边界与 OAuth 非承诺声明）
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -110,6 +110,10 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 
 聊天就绪预检使用 `ai_has_chat_credential`，复用相同连接级 / 旧 provider 本机查找，只返回 boolean；异常统一为 `credential-unavailable`。它不联网、不证明 Key 有效，也不把明文凭据返回聊天 UI。无需 Key 或可选 Key 的服务由预设策略跳过必需凭据判断。
 
+### 外部账号服务与 OAuth 边界（ZP-2026-0092）
+
+对标资料不自动扩大 credential boundary。智谱 ZCode 的首启账号连接（OAuth 授权窗口、编程套餐绑定、团队席位）是 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 增补的对标事实，不是 z-pet 的当前能力或既定目标：z-pet 的智谱路线当前只有 API key（连接级 credential ref + 本机凭据文件），没有 access token、refresh token 或账号绑定流程。ZCode 源码把账号权益 overlay 与凭据分离（overlay 只保存模型权益约束，Token / API Key / Header 不写入配置）与本文档“返回状态枚举而不是明文”的方向一致，可作为参考；外部事实固定在 [ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。但其账号后端、授权窗口与套餐 / 席位管理不属于 z-pet credential boundary。是否为任何 provider 引入 OAuth 由 [ZP-2026-0090](../../tasks/verifying/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 单独决策记录确认；在此之前，本机凭据文件与环境变量仍是唯一凭据来源，任何对标调查不得把 OAuth 写成已承诺路线。
+
 ## Access Rules
 
 长期访问规则如下：
@@ -194,6 +198,7 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 - 多设备密钥同步
 - 团队账号、组织级 provider 管理
 - OpenClaw 或外部 agent gateway 的 token 协议
+- ZCode / 智谱 BigModel / Z.ai 的 OAuth 账号协议、套餐与席位服务（对标边界见上文；是否引入由 ZP-2026-0090 裁决）
 
 ## Invariants
 
@@ -218,3 +223,5 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 - `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/architecture/state/preferences-state.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`
+- `docs/KB/decisions/0006-agent-product-benchmark-baseline.md`（对标基线，含 ZCode 增补）
+- `docs/material/reports/zcode-provider-connection-research-2026-09-28.md`（ZCode 外部事实）
