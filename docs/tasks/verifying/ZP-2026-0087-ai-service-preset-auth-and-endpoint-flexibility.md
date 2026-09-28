@@ -37,14 +37,15 @@ Related: ZP-2026-0036
 - 2026-09-28 步骤 2 完成：连接表单为支持自定义 endpoint 的服务（`requiresBaseUrl`）显示“API 地址”摘要行与“修改 API 地址”入口，展开后地址输入预填默认地址并显示“当前生效”摘要（随输入就地更新）；`aiSettingsFormEditingApiAddress` 编辑态进入 ConsoleAiSettingsState 并在切换服务商 / 重开表单时复位；切换 preset 后地址替换为新预设默认且不沿用旧值。视觉 QA（`?view=console-smoke&section=ai`，DPR 2）：1100x760 / 820x620 / 560x420 均无水平溢出，地址输入宽度 532/517/425px，对话框正文纵向滚动为设计行为；ego-browser 截图在本环境超时不可用，以 DOM 度量为证。注：`?view=console` 普通浏览器视图的 AI 区交互在基线同样不生效（非本任务引入），QA 走 console-smoke 表面。
 - 2026-09-28 步骤 3 完成：`validateAiApiBaseURLInput` 在保存/测试前校验协议（仅 http/https）、URL 可解析性与主机名，错误地址禁用“测试并保存”、阻断“仅保存”（toast + 字段反馈，不落盘）；端点后缀/尾斜杠以非阻断说明展示（按原始输入校验，草稿地址已规范化）；测试覆盖错误路径与规范化说明。
 - 2026-09-28 步骤 4/5 完成：连接表单字段序为 服务商 → 认证方式 → Key → API 地址 → 模型（高级兼容折叠）；切换 service preset / provider 时清理草稿 credentialRef 与已输入 Key，编辑态下切换预设分离为新建连接（toast 明确说明），原连接与已保存 Key 保持不变；自定义无鉴权服务补齐模型发现断言（credentialPolicy none 全链路）。测试覆盖区域地址、无 Key 本地/代理服务、preset 切换与错误路径。
+- 2026-09-28 实现完成进入 verifying：`npm test`（3207+ 通过）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全绿；架构事实回填 `docs/architecture/ai/ai-provider-configuration.done.md`（自定义服务 authPolicy 覆盖、地址入口与校验、编辑切换预设分离语义、代码位置）与 `docs/product/AI桌宠聊天产品说明.md`（首配流表述）。
 
 ## 验收标准
 
-- [ ] 自定义无鉴权 OpenAI-compatible 服务可以保存、发现模型和聊天。
-- [ ] 用户可以为云服务修改区域、代理或企业网关地址，并看到当前生效地址摘要。
-- [ ] 空地址、错误协议、错误 endpoint 后缀和不支持的组合在保存或测试前被明确指出。
-- [ ] 切换 service preset 时旧地址和旧 Key 不会被静默复用到不兼容服务。
-- [ ] 表单仍能隐藏高级字段，但存在明确的“修改 API 地址 / 认证方式”入口。
+- [x] 自定义无鉴权 OpenAI-compatible 服务可以保存、发现模型和聊天。（面板测试：authPolicy none 保存 + 发现请求 credentialPolicy none + 无 Key 凭据存储为空；readiness 测试：无 Key ready 且不触发凭据读取；聊天链路与 ollama 同走 credentialPolicy none 的 Rust 分支，真机 E2E 留待 ZP-2026-0093 门禁）
+- [x] 用户可以为云服务修改区域、代理或企业网关地址，并看到当前生效地址摘要。（面板测试 + console-smoke 视觉 QA）
+- [x] 空地址、错误协议、错误 endpoint 后缀和不支持的组合在保存或测试前被明确指出。（面板测试：缺协议/错误协议禁用测试并保存、仅保存被拦截不落盘、端点后缀非阻断说明）
+- [x] 切换 service preset 时旧地址和旧 Key 不会被静默复用到不兼容服务。（面板测试：地址替换为新预设默认；编辑切换预设分离为新连接，旧 Key 原样保留、新 Key 独立）
+- [x] 表单仍能隐藏高级字段，但存在明确的“修改 API 地址 / 认证方式”入口。（云服务摘要行 + 修改按钮；自定义服务认证方式选择；高级兼容保持折叠）
 
 ## 非目标、风险与回滚
 
