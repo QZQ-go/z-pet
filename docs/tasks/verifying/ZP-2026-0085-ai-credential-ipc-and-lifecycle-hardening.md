@@ -25,6 +25,13 @@ Related: ZP-2026-0057, ZP-2026-0036
 
 验证基线（2026-09-28，dev 分支）：`npm test` 282 文件 3200 例零失败；`npm run build`、`npm run docs:check`、`npm run check:submodules`、`cargo test --lib`（424 通过）全绿；桌面重启 E2E `npm run ops:ai-persistence-e2e` 在新 intent 命令路径下 `ALL CHECKS PASSED`（save 进程走 main 窗口单项保存，冷启动读回同一 credentialRef / 模型 / 状态 configured / 原生凭据可用）。
 
+## 本轮维护者预验收（2026-09-28）
+
+- 已修复清除旧 Key 与保存新 Key 的异步竞态：清除 pending 期间锁定 save/test-save/clear，锁跨表单重挂载保留，成功、失败和同步异常都会解锁。
+- 已修复 `legacy_provider_id` 可注入任意凭据表 key 的边界漏洞；低层读取现在强制验证 provider id，并有回归测试。
+- 自动证据：凭据相关 Rust 测试 30/30、credential boundary 28/28、完整 `npm test` 283 文件 3214 passed、Rust `cargo test --lib` 427 passed、13 ignored；构建、文档、子模块、持久化 E2E 全通过。
+- 待维护者裁决/实机确认：是否接受移除 keychain/keyring 作为默认后端；Windows 明文文件 + ACL 风险文案；`pet-lab` 凭据 mutation 白名单；Windows ACL、installer/runtime smoke 与 Linux 权限路径尚未在本机实测，Windows 交叉检查还缺 bundled `zpet-node-x86_64-pc-windows-gnu.exe`。
+
 待维护者裁决的风险点：keychain 后端与 keyring 依赖的移除（凭据安全决策）、Windows 平台明文文件 + ACL 风险提示策略、pet-lab 进入凭据 mutation 白名单（hatch provider 账号凭据只写不读）。
 
 ## 目标

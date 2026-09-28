@@ -163,6 +163,24 @@ export function validateAiApiBaseURLInput(
     };
   }
 
+  // API roots are joined with a provider endpoint path by the native runners.
+  // Credentials in userinfo/query and fragments would either leak into the
+  // persisted app settings or turn that path join into a different request
+  // URL, so reject them before the draft can be saved.
+  if (url.username || url.password) {
+    return {
+      severity: "error",
+      message: "API 地址不能包含用户名或密码，请把认证信息填写到 Key 字段。",
+    };
+  }
+
+  if (url.search || url.hash) {
+    return {
+      severity: "error",
+      message: "API 地址不能包含查询参数或片段，请填写不带 ? 或 # 的 API 根地址。",
+    };
+  }
+
   if (trimmed !== normalizeAiServiceBaseURL(trimmed)) {
     return {
       severity: "note",

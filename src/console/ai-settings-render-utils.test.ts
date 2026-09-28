@@ -15,6 +15,9 @@ describe("ai-settings-render-utils", () => {
 		expect(validateAiApiBaseURLInput("api.example.com/v1")?.severity).toBe("error");
 		expect(validateAiApiBaseURLInput("ftp://api.example.com/v1")?.severity).toBe("error");
 		expect(validateAiApiBaseURLInput("file:///tmp/model")?.severity).toBe("error");
+		expect(validateAiApiBaseURLInput("https://user:pass@api.example.com/v1")?.severity).toBe("error");
+		expect(validateAiApiBaseURLInput("https://api.example.com/v1?api_key=secret")?.severity).toBe("error");
+		expect(validateAiApiBaseURLInput("https://api.example.com/v1#responses")?.severity).toBe("error");
 		expect(
 			validateAiApiBaseURLInput("https://api.example.com/v1/chat/completions"),
 		).toMatchObject({

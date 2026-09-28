@@ -437,6 +437,9 @@ pub(crate) fn ai_get_local_credential_for_ref_from_file(
     legacy_provider_id: Option<String>,
 ) -> Result<Option<String>, String> {
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
+    let legacy_provider_id = legacy_provider_id
+        .map(|value| validate_ai_provider_id(&value).map(str::to_string))
+        .transpose()?;
     let mut credentials = read_local_credentials_file(path)?;
     let normalized_ref = credential_ref
         .map(|value| value.trim().to_string())
@@ -456,6 +459,8 @@ pub(crate) fn ai_get_local_credential_for_ref_from_file(
     }
 
     Ok(credentials.remove(&provider_id).or_else(|| {
-        legacy_provider_id.and_then(|legacy_provider_id| credentials.remove(&legacy_provider_id))
+        legacy_provider_id
+            .as_deref()
+            .and_then(|legacy_provider_id| credentials.remove(legacy_provider_id))
     }))
 }

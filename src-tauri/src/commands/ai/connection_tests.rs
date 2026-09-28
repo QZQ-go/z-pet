@@ -87,7 +87,10 @@ pub(crate) async fn ai_test_connection(
         Some(api_key) => api_key,
         None if !credential_required
             && provider_id == "openai-compatible"
-            && api_format == "openai-chat-completions" =>
+            && matches!(
+                api_format.as_str(),
+                "openai-chat-completions" | "openai-responses"
+            ) =>
         {
             String::new()
         }
@@ -542,13 +545,14 @@ pub(crate) async fn test_openai_compatible_connection(
             stream: false,
         };
 
-        let response = match client
-            .post(&request_url)
-            .bearer_auth(&api_key)
-            .json(&request_body)
-            .send()
-            .await
-        {
+        let response = {
+            let mut request = client.post(&request_url).json(&request_body);
+            if !api_key.trim().is_empty() {
+                request = request.bearer_auth(&api_key);
+            }
+            request.send().await
+        };
+        let response = match response {
             Ok(response) => response,
             Err(error) => {
                 return AiConnectionDiagnostic {

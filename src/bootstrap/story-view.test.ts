@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { bootstrapAiPersistence, resetDefaultAiPersistenceBootstrapForTests } from '../ai/ai-persistence-bootstrap';
+import { createMemoryAiCredentialStore, type AiCredentialStore } from '../ai/ai-credential-store';
+import { createMemoryAiSettingsStore, type AiSettingsStore } from '../ai/ai-settings-store';
 import { mountStoryView } from './story-view';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
 import { PREFERENCES_KEY } from '../state/pet-preferences';
@@ -11,6 +14,18 @@ import { createStoryRun } from '../story/pet-story-model';
 import { createPetStoryStore } from '../story/pet-story-store';
 import { commitSandboxPreferencesFromAnotherWindow, flushMicrotasks, readSandboxPreferences, seedSandboxPreferences } from "../pet-app/test-helpers";
 import { createStorageStub } from "../console/test-helpers";
+
+const { currentWindowMock } = vi.hoisted(() => ({
+  currentWindowMock: {
+    show: vi.fn(async () => undefined),
+    setFocus: vi.fn(async () => undefined),
+    onCloseRequested: vi.fn(async () => () => undefined),
+  },
+}));
+
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => currentWindowMock }));
+vi.mock('../shell/pet-story-window', () => ({ activatePetStoryWindow: vi.fn(async () => undefined) }));
+vi.mock('../shell/pet-console-window', () => ({ openPetConsoleWindow: vi.fn(async () => undefined) }));
 
 vi.mock('../ai/ai-chat-readiness', () => ({
   readAiCredentialStatus: vi.fn(async () => 'available'),
@@ -62,6 +77,8 @@ afterEach(() => {
   window.dispatchEvent(new Event('beforeunload'));
   document.body.replaceChildren();
   Object.defineProperty(window, 'localStorage', { value: createStorageStub(), configurable: true });
+  Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+  resetDefaultAiPersistenceBootstrapForTests();
 });
 
 describe('story-owned companion in the real window bootstrap', () => {
@@ -73,6 +90,41 @@ describe('story-owned companion in the real window bootstrap', () => {
     await mountStoryView(root, storage); startJourney();
     expect(read).not.toHaveBeenCalled(); expect(writeSpy).not.toHaveBeenCalled();
     expect(createAdventureStore(storage, 'default-suite').read()).toHaveLength(1);
+  });
+
+  it('rebinds the canonical settings store after a native persistence bootstrap recovers', async () => {
+    const failing = vi.fn((): { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> } => ({
+      settings: Promise.reject(new Error('canonical read failed')),
+      credentials: Promise.reject(new Error('canonical read failed')),
+    }));
+    const bootstrap = bootstrapAiPersistence({
+      isTauri: () => true,
+      createCanonicalStores: failing,
+      timeoutMs: 60_000,
+    });
+    await bootstrap.whenSettled();
+    const browserStorage = createStorageStub();
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+
+    await mountStoryView(root, browserStorage, { aiPersistenceBootstrap: bootstrap });
+    click('[data-story-book="adventure"]');
+    click('[data-adventure-action="start"]');
+    write('恢复前不可发送');
+    expect(root.querySelector<HTMLButtonElement>('[data-adventure-send]')?.disabled).toBe(true);
+    expect(root.textContent).toContain('AI 配置存储暂不可用');
+
+    const recovered = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    failing.mockReturnValue({
+      settings: Promise.resolve(recovered),
+      credentials: Promise.resolve(createMemoryAiCredentialStore()),
+    });
+    bootstrap.retry();
+    await vi.waitFor(() => expect(root.textContent).not.toContain('AI 配置存储暂不可用'));
+
+    write('恢复后可以发送');
+    expect(root.querySelector<HTMLButtonElement>('[data-adventure-send]')?.disabled).toBe(false);
+    send();
+    await vi.waitFor(() => expect(turn).toHaveBeenCalled());
   });
 
   it('preserves keyboard focus when the window is refocused with unchanged AI readiness', async () => {

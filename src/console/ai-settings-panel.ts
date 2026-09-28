@@ -97,6 +97,10 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	toastController: PetConsoleToastController;
 }
 
+// A credential clear can outlive a markup refresh. Keep the lock by root so a
+// remounted interaction surface cannot save a new key before the old one is gone.
+const aiCredentialClearLocks = new WeakMap<HTMLElement, boolean>();
+
 export function mountAiSettingsPanelInteractions({
 	root,
 	signal,
@@ -141,6 +145,7 @@ export function mountAiSettingsPanelInteractions({
 	let aiConfigurationOverviewId = initialAiConfigurationOverviewId;
 	let pendingDeleteAiConfigurationId = initialPendingDeleteAiConfigurationId;
 	let isTestingAiConnection = initialIsTestingAiConnection;
+	let isClearingStoredCredential = aiCredentialClearLocks.get(root) === true;
 	let modelItems = [...aiSettingsFormDraft.modelIds];
 	let modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 	if (initialAiModelDiscoveryResult) {
@@ -415,6 +420,20 @@ export function mountAiSettingsPanelInteractions({
 	const editingConfigurationId = root.querySelector<HTMLElement>(
 		"[data-ai-settings-dialog]",
 	)?.dataset.aiEditingConfiguration ?? null;
+
+	const applyCredentialClearLock = (locked: boolean): void => {
+		isClearingStoredCredential = locked;
+		if (!locked) {
+			aiCredentialClearLocks.delete(root);
+			return;
+		}
+		aiCredentialClearLocks.set(root, true);
+		if (saveConfigurationAction) saveConfigurationAction.disabled = locked;
+		if (testSaveConfigurationAction) testSaveConfigurationAction.disabled = locked;
+		if (clearStoredCredentialAction) clearStoredCredentialAction.disabled = locked;
+	};
+
+	applyCredentialClearLock(isClearingStoredCredential);
 
 	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
 		menus: modelSelectMenus,
@@ -1405,16 +1424,25 @@ export function mountAiSettingsPanelInteractions({
 
 		aiSettingsForm?.addEventListener("submit", (event) => {
 			event.preventDefault();
+			if (isClearingStoredCredential) {
+				return;
+			}
 			configurationSaveFlow.testAndSaveConfiguration();
 		});
 
 		saveConfigurationAction?.addEventListener("click", (event) => {
 			event.preventDefault();
+			if (isClearingStoredCredential) {
+				return;
+			}
 			void configurationSaveFlow.saveConfiguration({ closeForm: true, showToast: true });
 		});
 
 		testSaveConfigurationAction?.addEventListener("click", (event) => {
 			event.preventDefault();
+			if (isClearingStoredCredential) {
+				return;
+			}
 			configurationSaveFlow.testAndSaveConfiguration();
 		});
 	}
@@ -1483,6 +1511,10 @@ export function mountAiSettingsPanelInteractions({
 	// ZP-2026-0085：换 Key 场景下显式清除本机旧 Key（含旧 provider id
 	// fallback key），不必先删除连接。
 	clearStoredCredentialAction?.addEventListener("click", () => {
+		if (isClearingStoredCredential) {
+			return;
+		}
+
 		const editingId = root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration;
 		const configuration = editingId
 			? aiSettingsStore.getConfigurations().find((candidate) => candidate.id === editingId)
@@ -1492,9 +1524,9 @@ export function mountAiSettingsPanelInteractions({
 			return;
 		}
 
-		void Promise.resolve(
-			aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId),
-		)
+		applyCredentialClearLock(true);
+		void Promise.resolve()
+			.then(() => aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId))
 			.then(() => {
 				toastController.show({
 					title: "本机 Key 已清除",
@@ -1509,6 +1541,7 @@ export function mountAiSettingsPanelInteractions({
 				});
 			})
 			.finally(() => {
+				applyCredentialClearLock(false);
 				syncMarkup();
 			});
 	});

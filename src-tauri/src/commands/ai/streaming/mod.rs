@@ -333,7 +333,10 @@ async fn stream_impl(
     if creds.is_empty()
         && !required
         && provider_id == "openai-compatible"
-        && resolved == "openai-chat-completions"
+        && matches!(
+            resolved.as_str(),
+            "openai-chat-completions" | "openai-responses"
+        )
     {
         return stream_request(
             cancel,

@@ -1,5 +1,9 @@
 import { resolveAiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
-import { getDefaultAiPersistenceBootstrap } from "../ai/ai-persistence-bootstrap";
+import {
+	getDefaultAiPersistenceBootstrap,
+	type AiPersistenceBootstrapHandle,
+	type AiPersistenceOutcome,
+} from "../ai/ai-persistence-bootstrap";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAssistantClient, isAssistantDesktopAvailable, isAssistantTaskActive, type AssistantClient } from "../assistant/assistant-client";
 import { emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
@@ -33,6 +37,8 @@ export interface MountQuickInputViewOptions {
 	conversationStore?: ConversationStore;
 	createResponder?: PetChatResponderFactory;
 	aiSettingsStore?: AiSettingsStore;
+	/** 测试 / 宿主注入的 AI 持久化 bootstrap；缺省复用窗口级共享实例。 */
+	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
 	readCredentialStatus?: AiCredentialStatusReader;
 	suiteId?: string;
 	preferencesService?: PetPreferencesRepositoryService;
@@ -67,15 +73,20 @@ async function createDefaultConversationStore(): Promise<ConversationStore | und
 	}
 }
 
-async function resolveDefaultAiSettingsStore(): Promise<AiSettingsStore | undefined> {
+async function resolveDefaultAiPersistence(
+	bootstrapOption?: AiPersistenceBootstrapHandle,
+): Promise<{ bootstrap: AiPersistenceBootstrapHandle; aiSettingsStore?: AiSettingsStore }> {
 	if (typeof window === "undefined") {
-		return undefined;
+		return { bootstrap: bootstrapOption ?? getDefaultAiPersistenceBootstrap() };
 	}
 
 	// ZP-2026-0084：窗口级共享 bootstrap；degraded 时快速输入保持“未就绪”，
 	// 不回退 WebView localStorage 事实源。
-	const outcome = await getDefaultAiPersistenceBootstrap().whenSettled();
-	return outcome.status === "ready" ? outcome.aiSettingsStore : undefined;
+	const bootstrap = bootstrapOption ?? getDefaultAiPersistenceBootstrap();
+	const outcome = await bootstrap.whenSettled();
+	return outcome.status === "ready"
+		? { bootstrap, aiSettingsStore: outcome.aiSettingsStore }
+		: { bootstrap };
 }
 
 interface QuickInputSuiteIdentity {
@@ -154,7 +165,19 @@ export async function mountQuickInputView(
 	options: MountQuickInputViewOptions = {},
 ): Promise<QuickInputViewController> {
 	const conversationStore = options.conversationStore ?? await createDefaultConversationStore();
-	const aiSettingsStore = options.aiSettingsStore ?? await resolveDefaultAiSettingsStore();
+	const aiPersistence = options.aiSettingsStore
+		? { bootstrap: undefined, aiSettingsStore: options.aiSettingsStore }
+		: await resolveDefaultAiPersistence(options.aiPersistenceBootstrap);
+	let aiSettingsStore = aiPersistence.aiSettingsStore;
+	const initialAiPersistenceOutcome = aiPersistence.bootstrap?.getOutcome();
+	let aiPersistenceFailure: Extract<AiPersistenceOutcome, { status: "degraded" }> | undefined =
+		aiSettingsStore ? undefined : {
+			status: "degraded",
+			origin: "app-local-data",
+			reason: (initialAiPersistenceOutcome?.status === "degraded"
+				? initialAiPersistenceOutcome.reason
+				: "load-failed"),
+		};
 	const defaultPreferencesState = options.preferencesService
 		? {
 			service: options.preferencesService,
@@ -172,28 +195,30 @@ export async function mountQuickInputView(
 		?? (isAssistantDesktopAvailable() ? createTauriAssistantClient() : undefined);
 	const pendingResponderSnapshots: QuickInputResponderSnapshot[] = [];
 
-	const lazyCreateResponder: PetChatResponderFactory | undefined = options.createResponder
-		?? (aiSettingsStore
-			? async (settings) => {
-					const { createDefaultPetChatAiResponder } = await import("../chat/pet-chat-ai-responder");
-					// The coordinator starts the responder immediately after accepting a
-					// turn. Consume the snapshot captured before that submit so a suite
-					// switch cannot make an in-flight request adopt a new persona.
-					const snapshot = pendingResponderSnapshots.shift() ?? {
-						identity: currentIdentity,
-						installedAssetRegistry,
-					};
-					const identity = snapshot.identity;
-					return createDefaultPetChatAiResponder({
-						aiSettings: settings,
-						suiteId: identity.suiteId,
-						aiPersona: identity.aiPersona,
-						knowledgeSkill: identity.knowledgeSkill,
-						petPreferencesSnapshot: identity.petPreferencesSnapshot,
-						installedAssetRegistry: cloneInstalledAssetRegistry(snapshot.installedAssetRegistry),
-					});
-				}
-			: undefined);
+	let lazyCreateResponder: PetChatResponderFactory | undefined = options.createResponder;
+	function createDefaultResponderFactory(): void {
+		if (lazyCreateResponder || !aiSettingsStore) return;
+		lazyCreateResponder = async (settings) => {
+			const { createDefaultPetChatAiResponder } = await import("../chat/pet-chat-ai-responder");
+			// The coordinator starts the responder immediately after accepting a
+			// turn. Consume the snapshot captured before that submit so a suite
+			// switch cannot make an in-flight request adopt a new persona.
+			const snapshot = pendingResponderSnapshots.shift() ?? {
+				identity: currentIdentity,
+				installedAssetRegistry,
+			};
+			const identity = snapshot.identity;
+			return createDefaultPetChatAiResponder({
+				aiSettings: settings,
+				suiteId: identity.suiteId,
+				aiPersona: identity.aiPersona,
+				knowledgeSkill: identity.knowledgeSkill,
+				petPreferencesSnapshot: identity.petPreferencesSnapshot,
+				installedAssetRegistry: cloneInstalledAssetRegistry(snapshot.installedAssetRegistry),
+			});
+		};
+	}
+	createDefaultResponderFactory();
 
 	const hideWindow = options.hideWindow ?? (() => { void hidePetQuickInputWindow(); });
 	const onOpenChat = options.onOpenChat ?? (() => { void openPetChatWindow(); });
@@ -231,28 +256,32 @@ export async function mountQuickInputView(
 		}
 	}
 
-	const coordinator = conversationStore
-		? createCompanionTurnCoordinator({
-				conversationStore,
-				getSuiteId: () => currentIdentity.suiteId,
-				createResponder: lazyCreateResponder,
-				getAiSettings: (session) => resolveCurrentAiSettings(aiSettingsStore, session?.modelSelection),
-				isActiveWorkTask: assistantClient
-					? async () => {
-							const activeSuiteId = currentIdentity.suiteId;
-							if (!activeSuiteId) return false;
-							try {
-								const snapshot = await assistantClient.snapshot(activeSuiteId);
-								return snapshot.tasks.some(isAssistantTaskActive);
-							} catch {
-								return false;
-							}
+	let coordinator: ReturnType<typeof createCompanionTurnCoordinator> | undefined;
+
+	function createCoordinator(): void {
+		if (coordinator || !conversationStore || !lazyCreateResponder) return;
+		coordinator = createCompanionTurnCoordinator({
+			conversationStore,
+			getSuiteId: () => currentIdentity.suiteId,
+			createResponder: lazyCreateResponder,
+			getAiSettings: (session) => resolveCurrentAiSettings(aiSettingsStore, session?.modelSelection),
+			isActiveWorkTask: assistantClient
+				? async () => {
+						const activeSuiteId = currentIdentity.suiteId;
+						if (!activeSuiteId) return false;
+						try {
+							const snapshot = await assistantClient.snapshot(activeSuiteId);
+							return snapshot.tasks.some(isAssistantTaskActive);
+						} catch {
+							return false;
 						}
-					: undefined,
-				onPresenceSignal: options.onPresenceSignal ?? ((signal) => defaultOnPresenceSignal(signal)),
-				onTurnSettled: options.onTurnSettled ?? defaultOnTurnSettled,
-			})
-		: undefined;
+					}
+				: undefined,
+			onPresenceSignal: options.onPresenceSignal ?? ((signal) => defaultOnPresenceSignal(signal)),
+			onTurnSettled: options.onTurnSettled ?? defaultOnTurnSettled,
+		});
+	}
+	createCoordinator();
 
 	root.innerHTML = `
 		<div class="quick-input-surface" data-quick-input-surface>
@@ -289,12 +318,12 @@ export async function mountQuickInputView(
 		labelElement.textContent = currentIdentity.companionName ?? "当前桌宠";
 	}
 
+	let disposed = false;
+	let submitting = false;
+
 	const unsubscribePreferences = suiteIdOverride === undefined
 		? preferencesService?.subscribe(applyPreferencesSnapshot)
 		: undefined;
-
-	let disposed = false;
-	let submitting = false;
 
 	function setStatus(
 		message: string,
@@ -317,12 +346,50 @@ export async function mountQuickInputView(
 		}
 	}
 
+	const unsubscribeAiPersistence = aiPersistence.bootstrap?.subscribe((outcome) => {
+		if (disposed) return;
+		if (outcome.status === "ready") {
+			aiSettingsStore = outcome.aiSettingsStore;
+			aiPersistenceFailure = undefined;
+			createDefaultResponderFactory();
+			createCoordinator();
+			if (statusElement.dataset.state === "blocked") setStatus("");
+			return;
+		}
+
+		aiSettingsStore = undefined;
+		aiPersistenceFailure = outcome;
+		setStatus(
+			outcome.reason === "timeout"
+				? "AI 配置存储加载超时，请稍后重试。"
+				: "AI 配置存储暂不可用，请重试。",
+			{
+				label: "重试加载",
+				run: () => aiPersistence.bootstrap?.retry(),
+			},
+			"blocked",
+		);
+	});
+
 	function focusInput(): void {
 		input.focus({ preventScroll: true });
 		input.setSelectionRange(input.value.length, input.value.length);
 	}
 
 	function checkReadiness(): boolean {
+		if (aiPersistenceFailure) {
+			setStatus(
+				aiPersistenceFailure.reason === "timeout"
+					? "AI 配置存储加载超时，请稍后重试。"
+					: "AI 配置存储暂不可用，请重试。",
+				{
+					label: "重试加载",
+					run: () => aiPersistence.bootstrap?.retry(),
+				},
+				"blocked",
+			);
+			return false;
+		}
 		if (!coordinator || !lazyCreateResponder) {
 			setStatus("还没有可用的聊天配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
 			return false;
@@ -449,6 +516,7 @@ export async function mountQuickInputView(
 			window.removeEventListener("focus", focusListener);
 			document.removeEventListener("visibilitychange", visibilityListener);
 			unsubscribePreferences?.();
+			unsubscribeAiPersistence?.();
 			pendingResponderSnapshots.length = 0;
 			if (defaultPreferencesState.ownedService) {
 				preferencesService?.unmount();

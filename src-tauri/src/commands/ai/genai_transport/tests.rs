@@ -436,6 +436,49 @@ async fn keyless_completion_omits_authorization_and_session_headers() {
 }
 
 #[tokio::test]
+async fn keyless_responses_completion_omits_authorization_header() {
+    let server = serve(|socket| {
+        let body = json!({
+            "id": "resp_keyless",
+            "object": "response",
+            "status": "completed",
+            "model": "llama-3.2",
+            "output": [{
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": "OK"}]
+            }]
+        })
+        .to_string();
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .unwrap();
+    });
+    let response = complete_text_chat(
+        vec![String::new()],
+        "openai-compatible",
+        "openai-responses",
+        "llama-3.2",
+        Some(server.url.as_str()),
+        vec![message("hello")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.text, "OK");
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/responses "));
+    assert!(!headers.contains("authorization"));
+    assert!(headers.contains("user-agent: z-pet/"));
+    assert_eq!(body["model"], "llama-3.2");
+    assert_eq!(body["stream"], false);
+    server.finish().await;
+}
+
+#[tokio::test]
 async fn keyless_stream_omits_authorization_header() {
     let server = serve(|socket| {
         sse_headers(socket);

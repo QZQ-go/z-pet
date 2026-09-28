@@ -90,6 +90,14 @@ pub(crate) fn normalize_openai_compatible_base_url(base_url: Option<String>) -> 
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
+        .filter(|value| {
+            reqwest::Url::parse(value).is_ok_and(|url| {
+                url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            })
+        })
         .map(strip_known_ai_endpoint_suffixes)
 }
 

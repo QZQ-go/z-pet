@@ -99,8 +99,10 @@ pub(crate) async fn ai_complete_text_chat(
     let credentials = if credentials.is_empty()
         && !credential_required
         && provider_id == "openai-compatible"
-        && resolved_api_format == "openai-chat-completions"
-    {
+        && matches!(
+            resolved_api_format.as_str(),
+            "openai-chat-completions" | "openai-responses"
+        ) {
         vec![String::new()]
     } else {
         credentials

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiChatEvent } from '../ai/ai-chat-events';
-import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
+import { bootstrapAiPersistence, resetDefaultAiPersistenceBootstrapForTests } from '../ai/ai-persistence-bootstrap';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createMemoryAiCredentialStore } from '../ai/ai-credential-store';
@@ -128,6 +128,7 @@ describe('pet chat bootstrap', () => {
 
   afterEach(() => {
     Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+    resetDefaultAiPersistenceBootstrapForTests();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });

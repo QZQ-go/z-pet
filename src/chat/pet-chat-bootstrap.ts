@@ -2,7 +2,7 @@ import { readAiCredentialStatus, type AiCredentialStatusReader } from '../ai/ai-
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import {
-	bootstrapAiPersistence,
+	getDefaultAiPersistenceBootstrap,
 	type AiPersistenceBootstrapHandle,
 	type AiPersistenceOutcome,
 } from "../ai/ai-persistence-bootstrap";
@@ -77,6 +77,7 @@ export interface MountDefaultPetChatAppResult {
 		aiSettings: AiSettingsSnapshot,
 		preferencesService?: PetPreferencesRepositoryService,
 		installedAssetRegistry?: InstalledAssetRegistry,
+		credentialStore?: AiCredentialStore,
 	): Promise<PetChatResponder> {
 		const { createDefaultPetChatAiResponder } = await import(
 			"./pet-chat-ai-responder"
@@ -86,6 +87,7 @@ export interface MountDefaultPetChatAppResult {
 
 		return createDefaultPetChatAiResponder({
 			aiSettings,
+			credentialStore,
 			petPreferencesSnapshot,
 			installedAssetRegistry,
 			// Send boundary: capture the enabled-skill snapshot once per turn.
@@ -196,7 +198,7 @@ async function resolveDefaultAiPersistence(options: MountDefaultPetChatAppOption
 		return {};
 	}
 
-	const bootstrap = options.aiPersistenceBootstrap ?? bootstrapAiPersistence();
+	const bootstrap = options.aiPersistenceBootstrap ?? getDefaultAiPersistenceBootstrap();
 	const outcome = await bootstrap.whenSettled();
 
 	if (outcome.status === "ready") {
@@ -312,7 +314,12 @@ export async function mountDefaultPetChatApp(
 		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
 		return options.createResponder
 			? options.createResponder(settings)
-			: createLazyDefaultPetChatAiResponder(settings, preferencesService, options.installedAssetRegistry);
+			: createLazyDefaultPetChatAiResponder(
+					settings,
+					preferencesService,
+					options.installedAssetRegistry,
+					aiCredentialStore,
+				);
 	};
 
 	function mountChatInstance(): PetChatAppController {

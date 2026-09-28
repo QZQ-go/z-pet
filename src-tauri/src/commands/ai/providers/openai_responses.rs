@@ -88,13 +88,16 @@ pub(crate) async fn complete_openai_compatible_text_chat(
                 store: false,
                 stream: true,
             };
-            let response = client
-                .post(&request_url)
-                .bearer_auth(&api_key)
-                .json(&request_body)
-                .send()
-                .await
-                .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
+            let response = {
+                let mut request = client.post(&request_url).json(&request_body);
+                if !api_key.trim().is_empty() {
+                    request = request.bearer_auth(&api_key);
+                }
+                request
+                    .send()
+                    .await
+                    .map_err(|_| AiNativeChatError::new("provider-unavailable"))?
+            };
 
             if response.status().is_success() {
                 let body = read_openai_responses_body(response).await?;

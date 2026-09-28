@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
+import {
+	createMemoryAiCredentialStore,
+	type AiCredentialStore,
+} from "../ai/ai-credential-store";
 import {
 	AI_SETTINGS_KEY,
 	createMemoryAiSettingsStore,
@@ -1646,6 +1649,83 @@ describe("ai-settings-panel", () => {
 		expect(aiConnectionTester).not.toHaveBeenCalled();
 	});
 
+	it("blocks saving a replacement key until clearing the old key finishes", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai",
+			modelId: "gpt-4.1-mini",
+		});
+		const baseCredentialStore = createMemoryAiCredentialStore({
+			[configuration.credentialRef]: "old-key",
+		});
+		let releaseDeletion!: () => void;
+		const deletion = new Promise<void>((resolve) => {
+			releaseDeletion = resolve;
+		});
+		const setCredential = vi.fn(baseCredentialStore.setCredential);
+		const deleteCredential = vi.fn<AiCredentialStore["deleteCredential"]>(async (credentialRef, legacyProviderId) => {
+			await deletion;
+			await baseCredentialStore.deleteCredential(credentialRef, legacyProviderId);
+		});
+		const aiCredentialStore: AiCredentialStore = {
+			...baseCredentialStore,
+			setCredential,
+			deleteCredential,
+		};
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.click();
+
+		const clearAction = root.querySelector<HTMLButtonElement>("[data-ai-credential-clear]");
+		const form = root.querySelector<HTMLFormElement>("[data-ai-settings-form]");
+		const apiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		if (!clearAction || !form || !apiKeyInput) {
+			throw new Error("Expected credential clear controls to mount");
+		}
+
+		clearAction.click();
+		await Promise.resolve();
+		expect(deleteCredential).toHaveBeenCalledTimes(1);
+		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.disabled).toBe(true);
+		// A refresh while the IPC is pending must preserve the lock on the remounted form.
+		root.querySelector<HTMLButtonElement>("[data-ai-settings-page-open=\"advanced\"]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-settings-page-back]")?.click();
+		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.disabled).toBe(true);
+		const pendingApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		const pendingForm = root.querySelector<HTMLFormElement>("[data-ai-settings-form]");
+		if (!pendingApiKeyInput || !pendingForm) {
+			throw new Error("Expected remounted credential controls to stay available");
+		}
+		pendingApiKeyInput.value = "replacement-key";
+		pendingForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		await Promise.resolve();
+		expect(setCredential).not.toHaveBeenCalled();
+
+		releaseDeletion();
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-credential-clear]")).toBeNull();
+			expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.disabled).toBe(false);
+		});
+
+		const nextApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		const nextSaveAction = root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]");
+		if (!nextApiKeyInput || !nextSaveAction) {
+			throw new Error("Expected unlocked credential save controls to mount");
+		}
+		nextApiKeyInput.value = "replacement-key";
+		nextSaveAction.click();
+		await vi.waitFor(() => expect(setCredential).toHaveBeenCalledTimes(1));
+	});
+
 	it("explains why test-and-save is disabled in the connection form", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -2046,6 +2126,16 @@ describe("ai-settings-panel", () => {
 		typeInvalidAddress("ftp://api.example.com/v1");
 		expect(testSaveAction.disabled).toBe(true);
 		expect(disabledReason.textContent).toContain("仅支持 http/https");
+
+		// 凭据不能藏在地址的 userinfo、query 或 fragment 中；仅保存也必须被拦截。
+		for (const invalidAddress of [
+			"https://user:pass@api.example.com/v1",
+			"https://api.example.com/v1?api_key=secret",
+			"https://api.example.com/v1#responses",
+		]) {
+			typeInvalidAddress(invalidAddress);
+			expect(testSaveAction.disabled).toBe(true);
+		}
 
 		// 仅保存同样被拦截，且连接不落盘。
 		typeInvalidAddress("ftp://api.example.com/v1");

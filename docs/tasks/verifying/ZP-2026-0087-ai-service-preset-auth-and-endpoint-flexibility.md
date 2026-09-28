@@ -39,6 +39,13 @@ Related: ZP-2026-0036
 - 2026-09-28 步骤 4/5 完成：连接表单字段序为 服务商 → 认证方式 → Key → API 地址 → 模型（高级兼容折叠）；切换 service preset / provider 时清理草稿 credentialRef 与已输入 Key，编辑态下切换预设分离为新建连接（toast 明确说明），原连接与已保存 Key 保持不变；自定义无鉴权服务补齐模型发现断言（credentialPolicy none 全链路）。测试覆盖区域地址、无 Key 本地/代理服务、preset 切换与错误路径。
 - 2026-09-28 实现完成进入 verifying：`npm test`（3207+ 通过）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全绿；架构事实回填 `docs/architecture/ai/ai-provider-configuration.done.md`（自定义服务 authPolicy 覆盖、地址入口与校验、编辑切换预设分离语义、代码位置）与 `docs/product/AI桌宠聊天产品说明.md`（首配流表述）。
 
+## 本轮维护者预验收（2026-09-28）
+
+- 已补齐自定义 OpenAI-compatible 无 Key 的 Responses 连接测试、聊天和流式请求，确认不会发送空 `Authorization`。
+- API 地址校验已在前端和 Rust native 层同时拒绝 userinfo、query、fragment，旧配置或导入数据不能绕过 UI 校验进入错误请求。
+- 自动证据：Rust genai transport 23 passed、6 ignored；AI 命令相关 79 passed；前端 console 地址/面板测试 81 passed；完整 `npm test` 283 文件 3214 passed、1 skipped；构建、文档、子模块、持久化 E2E 全通过。
+- 待维护者实机确认：真实无鉴权 Responses 服务上的桌面保存、模型发现和聊天；真实区域/代理网关的可达性。Basic/custom headers 仍属于本任务明确排除的 provider 私有参数范围。
+
 ## 验收标准
 
 - [x] 自定义无鉴权 OpenAI-compatible 服务可以保存、发现模型和聊天。（面板测试：authPolicy none 保存 + 发现请求 credentialPolicy none + 无 Key 凭据存储为空；readiness 测试：无 Key ready 且不触发凭据读取；聊天链路与 ollama 同走 credentialPolicy none 的 Rust 分支，真机 E2E 留待 ZP-2026-0093 门禁）
@@ -51,4 +58,3 @@ Related: ZP-2026-0036
 
 - 不在本任务中维护每个 Provider 的全部私有参数；只建立通用认证和 endpoint contract。
 - 服务端仍可能要求额外 header 或特殊协议，需通过兼容模式或自定义配置表达并在诊断中说明。
-

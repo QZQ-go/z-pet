@@ -1,6 +1,11 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { readAiCredentialStatus, resolveAiChatReadiness, type AiChatReadiness } from '../ai/ai-chat-readiness';
-import { createBrowserLocalAiPersistenceOutcome, getDefaultAiPersistenceBootstrap } from '../ai/ai-persistence-bootstrap';
+import {
+  createBrowserLocalAiPersistenceOutcome,
+  getDefaultAiPersistenceBootstrap,
+  type AiPersistenceBootstrapHandle,
+  type AiPersistenceOutcome,
+} from '../ai/ai-persistence-bootstrap';
 import { createMemoryAiSettingsStore, resolveAiModelSelection, type AiSettingsSnapshot, type AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
@@ -15,6 +20,7 @@ import { openPetConsoleWindow } from '../shell/pet-console-window';
 export async function mountStoryView(
   root: HTMLElement,
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = window.localStorage,
+  options: { aiPersistenceBootstrap?: AiPersistenceBootstrapHandle } = {},
 ): Promise<void> {
   const native = '__TAURI_INTERNALS__' in window;
   let disposed = false;
@@ -24,6 +30,7 @@ export async function mountStoryView(
   let readiness: AiChatReadiness = { status: 'checking', message: '正在检查 AI 配置…' };
   let preparedSettings: AiSettingsSnapshot | undefined;
   let settingsStore: AiSettingsStore;
+  let aiPersistenceBootstrap: AiPersistenceBootstrapHandle | undefined;
   // ZP-2026-0084：AI 持久化统一 bootstrap；degraded 时故事保持可开但 AI 阻塞。
   let aiPersistenceDegraded: 'timeout' | 'load-failed' | undefined;
   // 注入 storage 时（预览 / 测试）preferences 也走同一 storage 的 sandbox；
@@ -39,10 +46,13 @@ export async function mountStoryView(
   const preferencesService: PetPreferencesRepositoryService = preferencesBootstrap.service;
   const readPreferences = () => preferencesService.getSnapshot() ?? createDefaultPetPreferences();
   const unlisten: Array<() => void> = [];
+  let unsubscribeSettingsStore: (() => void) | undefined;
   function dispose() {
     if (disposed) return;
     disposed = true; revision++; mounted?.dispose();
     unlisten.splice(0).forEach((stop) => stop());
+    unsubscribeSettingsStore?.();
+    unsubscribeSettingsStore = undefined;
     preferencesService.unmount();
     window.removeEventListener('beforeunload', onBeforeUnload);
     window.removeEventListener('focus', onFocus);
@@ -123,7 +133,8 @@ export async function mountStoryView(
   try {
     if (native) {
       // 生产：窗口级共享 bootstrap（canonical ready / degraded），不回退 localStorage。
-      const outcome = await getDefaultAiPersistenceBootstrap().whenSettled();
+      aiPersistenceBootstrap = options.aiPersistenceBootstrap ?? getDefaultAiPersistenceBootstrap();
+      const outcome = await aiPersistenceBootstrap.whenSettled();
       if (outcome.status === 'ready') {
         settingsStore = outcome.aiSettingsStore;
       } else {
@@ -138,7 +149,34 @@ export async function mountStoryView(
     window.addEventListener('focus', onFocus);
     // preferences 变更（canonical revision）经 repository 订阅驱动 companion 复查。
     unlisten.push(preferencesService.subscribe(() => { void checkCompanion(); }));
-    if (settingsStore.subscribe) unlisten.push(settingsStore.subscribe(() => { if (!mounted?.isBusy()) void refreshReadiness(); }));
+    const subscribeSettingsStore = () => {
+      unsubscribeSettingsStore?.();
+      unsubscribeSettingsStore = settingsStore.subscribe?.(() => {
+        if (!mounted?.isBusy()) void refreshReadiness();
+      });
+    };
+    subscribeSettingsStore();
+    if (aiPersistenceBootstrap) {
+      unlisten.push(aiPersistenceBootstrap.subscribe((outcome: AiPersistenceOutcome) => {
+        if (disposed) return;
+        if (outcome.status === 'ready') {
+          aiPersistenceDegraded = undefined;
+          settingsStore = outcome.aiSettingsStore;
+          preparedSettings = undefined;
+          subscribeSettingsStore();
+          void refreshReadiness();
+          mounted?.refresh();
+          return;
+        }
+
+        aiPersistenceDegraded = outcome.reason;
+        preparedSettings = undefined;
+        settingsStore = createMemoryAiSettingsStore();
+        subscribeSettingsStore();
+        void refreshReadiness();
+        mounted?.refresh();
+      }));
+    }
     if (native) {
       unlisten.push(await getCurrentWindow().onCloseRequested((event) => {
         if (mounted?.hasUnsavedChanges()) { event.preventDefault(); mounted.refresh(); }

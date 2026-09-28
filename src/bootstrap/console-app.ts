@@ -1,4 +1,4 @@
-import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
+import { getDefaultAiPersistenceBootstrap } from "../ai/ai-persistence-bootstrap";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
@@ -23,7 +23,7 @@ export async function mountDefaultPetConsoleApp(
 	root: HTMLElement,
 	options: MountDefaultPetConsoleAppOptions,
 ): Promise<void> {
-	const aiPersistenceBootstrap = bootstrapAiPersistence();
+	const aiPersistenceBootstrap = getDefaultAiPersistenceBootstrap();
 	await aiPersistenceBootstrap.whenSettled();
 
 	await mountPetConsoleApp(root, {

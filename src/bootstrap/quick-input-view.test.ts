@@ -2,7 +2,9 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiChatEvent } from "../ai/ai-chat-events";
-import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
+import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
+import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { createMemoryConversationStore } from "../chat/conversation-memory-store";
 import type { ConversationStore } from "../chat/conversation-store";
 import type { PetChatResponderInput } from "../chat/pet-chat-reply-controller";
@@ -251,6 +253,40 @@ describe("mountQuickInputView", () => {
 		input.value = "没发出去的草稿";
 		pressKey(input, "Escape");
 		expect(input.value).toBe("没发出去的草稿");
+	});
+
+	it("re-enables the coordinator when the shared persistence bootstrap recovers", async () => {
+		const failing = vi.fn((): { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> } => ({
+			settings: Promise.reject(new Error("canonical read failed")),
+			credentials: Promise.reject(new Error("canonical read failed")),
+		}));
+		const bootstrap = bootstrapAiPersistence({
+			isTauri: () => true,
+			createCanonicalStores: failing,
+			timeoutMs: 60_000,
+		});
+		await bootstrap.whenSettled();
+
+		const harness = await mountView({
+			aiSettingsStore: undefined,
+			aiPersistenceBootstrap: bootstrap,
+		});
+		const input = harness.controller.getInput()!;
+		input.value = "先不要发送";
+		pressKey(input, "Enter");
+		await vi.waitFor(() => expect(harness.controller.getStatusText()).toContain("AI 配置存储"));
+		expect(harness.submitted).toHaveLength(0);
+
+		failing.mockReturnValue({
+			settings: Promise.resolve(createTestAiSettingsStore()),
+			credentials: Promise.resolve(createMemoryAiCredentialStore()),
+		});
+		bootstrap.retry();
+		await vi.waitFor(() => expect(harness.controller.getStatusText()).toBe(""));
+
+		input.value = "恢复后发送";
+		pressKey(input, "Enter");
+		await vi.waitFor(() => expect(harness.submitted).toHaveLength(1));
 	});
 
 	it("renders the current companion name and updates it from the canonical preference subscription", async () => {

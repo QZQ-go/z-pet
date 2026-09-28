@@ -148,6 +148,21 @@ fn openai_compatible_base_url_requires_an_explicit_root() {
 }
 
 #[test]
+fn openai_compatible_base_url_rejects_embedded_credentials_and_url_suffixes() {
+    for value in [
+        "https://user:pass@api.example.com/v1",
+        "https://api.example.com/v1?api_key=secret",
+        "https://api.example.com/v1#responses",
+    ] {
+        assert_eq!(
+            normalize_openai_compatible_base_url(Some(value.to_string())),
+            None,
+            "unsafe API root must be rejected: {value}"
+        );
+    }
+}
+
+#[test]
 fn openai_compatible_route_missing_base_url_guard_covers_both_openai_formats() {
     for api_format in ["openai-chat-completions", "openai-responses"] {
         assert!(openai_compatible_route_missing_base_url(
@@ -924,7 +939,9 @@ fn credential_intent_save_rejects_unsupported_refs() {
 
     assert!(ai_save_local_credential_to_file(&path, "ai-connection:", "key").is_err());
     assert!(ai_save_local_credential_to_file(&path, "not a ref!", "key").is_err());
-    assert!(read_local_credentials_file(&path).expect("credentials file").is_empty());
+    assert!(read_local_credentials_file(&path)
+        .expect("credentials file")
+        .is_empty());
 
     let _ = fs::remove_dir_all(root);
 }
@@ -960,7 +977,10 @@ fn credential_commands_authorize_only_intended_windows() {
         "pet-assistant-space",
         "remote",
     ] {
-        assert!(authorize_ai_credential_resolution(label).is_err(), "{label}");
+        assert!(
+            authorize_ai_credential_resolution(label).is_err(),
+            "{label}"
+        );
     }
 }
 
@@ -1015,7 +1035,10 @@ fn credential_storage_health_reports_platform_policy_and_unix_permissions() {
         assert_eq!(health.directory_private, None);
         assert_eq!(health.file_private, None);
         assert_eq!(health.policy, "windows-user-profile-acl");
-        assert_eq!(health.risk_notice, "windows-user-profile-acl-plaintext-risk");
+        assert_eq!(
+            health.risk_notice,
+            "windows-user-profile-acl-plaintext-risk"
+        );
     }
 
     let _ = fs::remove_dir_all(root);
@@ -1028,8 +1051,14 @@ fn credential_migration_prefers_connection_ref_and_falls_back_to_legacy_provider
     write_local_credentials_file(
         &path,
         HashMap::from([
-            ("ai-connection:icu".to_string(), "connection-key".to_string()),
-            ("openai-compatible".to_string(), "legacy-provider-key".to_string()),
+            (
+                "ai-connection:icu".to_string(),
+                "connection-key".to_string(),
+            ),
+            (
+                "openai-compatible".to_string(),
+                "legacy-provider-key".to_string(),
+            ),
         ]),
     )
     .expect("credentials should be written");
@@ -1060,6 +1089,30 @@ fn credential_migration_prefers_connection_ref_and_falls_back_to_legacy_provider
     let after_delete = read_local_credentials_file(&path).expect("credentials should be read");
     assert!(after_delete.is_empty());
 
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn credential_lookup_rejects_non_provider_legacy_fallback_refs() {
+    let root = create_test_root();
+    let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+    write_local_credentials_file(
+        &path,
+        HashMap::from([(
+            "ai-connection:other".to_string(),
+            "other-connection-key".to_string(),
+        )]),
+    )
+    .expect("credentials should be written");
+
+    let result = ai_get_local_credential_for_ref_from_file(
+        &path,
+        None,
+        "openai-compatible".to_string(),
+        Some("ai-connection:other".to_string()),
+    );
+
+    assert_eq!(result, Err("Unsupported AI provider".to_string()));
     let _ = fs::remove_dir_all(root);
 }
 

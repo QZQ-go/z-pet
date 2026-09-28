@@ -25,6 +25,14 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 
 验证基线（2026-09-28，分支 `ZP-2026-0084-ai-bootstrap`）：`npm test` 279 文件 3147 例零失败；`npm run build`、`npm run docs:check`、`npm run check:submodules`、`cargo check` 通过；E2E 输出 `ALL CHECKS PASSED`。
 
+## 本轮维护者预验收（2026-09-28）
+
+- 已补齐 quick-input / story 的 degraded → ready 晚到恢复：恢复后重新绑定 canonical settings、responder 和 coordinator，并清理旧订阅。
+- 已统一 console / chat 默认使用窗口级 bootstrap；聊天 responder 显式复用同一 credential store，注入 bootstrap 时不再回查全局实例。
+- 自动证据：`npm test` 283 文件、3214 passed、1 skipped；Rust `cargo test --lib` 427 passed、13 ignored；`npm run build`、`npm run docs:check`、`npm run check:submodules`、`npm run ops:ai-persistence-e2e`（`ALL CHECKS PASSED`）和 `git diff --check` 全部通过。
+- 已完成 console-smoke 的 1100x760、820x620、560x420@2x DOM 溢出检查；三种尺寸无横向/纵向溢出。
+- 待维护者实机确认：真实 Tauri 多窗口同时打开 console/chat/quick/story 时，模拟 AppLocalData 超时、重试和晚到恢复；重启应用后再次确认 settings、credentialRef、model 一致。当前没有在本机伪造 Tauri 权限失败或跨平台运行时。
+
 ## 目标
 
 消除 AI 设置、凭据和聊天窗口之间的静默降级。应用必须明确知道配置处于加载中、已持久化、降级或不可用状态；用户不能在只写入内存或 localStorage 时看到正常保存成功。
@@ -59,4 +67,3 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 - 本任务不决定最终使用系统 Keychain 还是加密文件；只先保证状态和持久化语义可靠。
 - 若真实设备的持久化加载普遍超过 1500ms，应延长为可观测的异步加载，而不是继续缩短超时。
 - 回滚可保留现有 fallback，但必须恢复显式 degraded 状态和阻断保存。
-

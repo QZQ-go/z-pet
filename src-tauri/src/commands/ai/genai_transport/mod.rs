@@ -194,12 +194,19 @@ fn target(kind: RouteKind, model: &str, base_url: Option<&str>, key: String) -> 
     let normalized = normalized_base_url(kind, base_url);
     let go_endpoint =
         kind == RouteKind::OpenAiChat && opencode_go_session_header(&normalized).is_some();
-    let auth = if key.trim().is_empty() && kind == RouteKind::OpenAiChat {
+    let auth = if key.trim().is_empty()
+        && matches!(kind, RouteKind::OpenAiChat | RouteKind::OpenAiResponses)
+    {
         // No-key local services must not receive an empty "Authorization: Bearer "
         // header. A request override replaces the adapter url and headers entirely.
+        let path = if kind == RouteKind::OpenAiResponses {
+            "responses"
+        } else {
+            "chat/completions"
+        };
         AuthData::RequestOverride {
-            url: format!("{normalized}/chat/completions"),
-            headers: extra_header_pairs(go_endpoint).into(),
+            url: format!("{normalized}/{path}"),
+            headers: extra_header_pairs(go_endpoint && kind == RouteKind::OpenAiChat).into(),
         }
     } else {
         AuthData::from_single(key)
@@ -260,7 +267,8 @@ pub(super) async fn complete_text_chat(
     let kind = route_kind(provider, format)
         .ok_or_else(|| AiNativeChatError::with_stage("unsupported-capability", "request-build"))?;
     if credentials.is_empty()
-        || (kind != RouteKind::OpenAiChat && credentials.iter().all(|key| key.trim().is_empty()))
+        || (!matches!(kind, RouteKind::OpenAiChat | RouteKind::OpenAiResponses)
+            && credentials.iter().all(|key| key.trim().is_empty()))
     {
         return Err(AiNativeChatError::with_stage(
             "missing-credential",
