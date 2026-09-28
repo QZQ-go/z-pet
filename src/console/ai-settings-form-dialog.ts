@@ -2,6 +2,7 @@ import { type AiConnectionDiagnostic, formatAiConnectionEndpointPath, redactAiCo
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
+import { getAiZhipuRouteRepairAdvice } from "../ai/ai-zhipu-route";
 import {
 	AI_RECOMMENDED_MODEL_CATALOG_REVISION,
 	listAiServicePresets,
@@ -121,7 +122,19 @@ function renderAiFieldFeedback(
 
 function getAiConnectionFormFeedback(
 	diagnostic: AiConnectionDiagnostic | null,
+	routeContext: Pick<ConsoleAiSettingsFormDraft, "servicePresetId" | "baseURL"> = {},
 ): AiConnectionFormFeedback {
+	// ZP-2026-0090：智谱通用 / Coding Plan 路线优先给出具体修复建议；
+	// 无诊断时也提示已知的端点错配（错误 endpoint 场景），其余服务保持通用文案。
+	const zhipuAdvice = getAiZhipuRouteRepairAdvice({
+		errorKind: diagnostic?.ok ? undefined : diagnostic?.errorKind,
+		servicePresetId: routeContext.servicePresetId,
+		baseURL: getEffectiveAiApiBaseURL(routeContext.baseURL, undefined),
+	});
+	if (zhipuAdvice && (diagnostic || zhipuAdvice.field === "baseURL")) {
+		return { [zhipuAdvice.field]: zhipuAdvice.message };
+	}
+
 	if (!diagnostic) {
 		return {};
 	}
@@ -641,6 +654,11 @@ export function renderAiSettingsFormDialog({
 			});
 	const fieldFeedback = getAiConnectionFormFeedback(
 		aiSettingsFormMode === "add-model" ? null : aiConnectionDiagnostic,
+		{
+			servicePresetId: aiSettings.servicePresetId,
+			// 地址输入折叠 / 留空时按预设默认地址解析，保证错配提示基于实际生效端点。
+			baseURL: getEffectiveAiApiBaseURL(aiSettings.baseURL, defaultApiBaseURL),
+		},
 	);
 	const baseUrlPlaceholder = shouldShowApiAddressField
 		? (servicePreset.baseURLPlaceholder ?? defaultApiBaseURL ?? "https://api.example.com/v1")

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28（ZP-2026-0080 兼容层裁决、Gemini 命令入口与模型保真边界）
+> 最后更新：2026-09-28（ZP-2026-0090：智谱 BigModel / Z.ai 通用与 Coding Plan 端点经 service preset 接入 openai-compatible 路线）
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -30,7 +30,7 @@
 
 ## 默认 Provider 与 OpenAI-compatible 配置
 
-当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`，2026-09-27 起内置默认与推荐 `deepseek-v4-flash`（官方模型表 ID）、`deepseek-v4.1-flash`、`deepseek-v4-flash-vision-exp`（官方标注的视觉实验模型）、`kimi-k3` 与 `glm-5.3-flash`；订阅清单随官方文档更新，旧别名 `deepseek-flash` 已不在官方模型表中、仅由 `/models` 保留，因此不再作为默认或推荐项（2026-09-27 实测该别名会间歇性返回不带原因的 HTTP 400）。OpenCode Go 的原生请求、连接测试和模型发现还会附带固定的 `x-opencode-session: z-pet` 会话头，这是该订阅入口要求的非敏感协议兼容字段。远端 `/models` 可能返回订阅范围外的更宽模型目录，设置界面因此只把供应商事实源明确列出的订阅模型作为内置推荐。Ollama、LM Studio、llama.cpp 和 vLLM 这类本地服务也不新增 provider id，而是作为用户可见 service preset 映射到 `openai-compatible + localhost API 根路径 + openai-chat-completions`，并由 service preset catalog 的 credential policy 表达无需或可选 API key。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint；用户粘贴完整 `/chat/completions`、`/messages`、`/responses` 或 `/models` 时会规整为 API 根路径。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，而 OpenCode Go 的推荐模型都继承 `openai-chat-completions`。
+当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`，2026-09-27 起内置默认与推荐 `deepseek-v4-flash`（官方模型表 ID）、`deepseek-v4.1-flash`、`deepseek-v4-flash-vision-exp`（官方标注的视觉实验模型）、`kimi-k3` 与 `glm-5.3-flash`；订阅清单随官方文档更新，旧别名 `deepseek-flash` 已不在官方模型表中、仅由 `/models` 保留，因此不再作为默认或推荐项（2026-09-27 实测该别名会间歇性返回不带原因的 HTTP 400）。OpenCode Go 的原生请求、连接测试和模型发现还会附带固定的 `x-opencode-session: z-pet` 会话头，这是该订阅入口要求的非敏感协议兼容字段。远端 `/models` 可能返回订阅范围外的更宽模型目录，设置界面因此只把供应商事实源明确列出的订阅模型作为内置推荐。智谱 GLM 同样不新增 provider id（ZP-2026-0090）：BigModel 通用（`https://open.bigmodel.cn/api/paas/v4`）、BigModel Coding Plan（`https://open.bigmodel.cn/api/coding/paas/v4`）、Z.ai 通用（`https://api.z.ai/api/paas/v4`）与 Z.ai Coding Plan（`https://api.z.ai/api/coding/paas/v4`）四个 service preset 全部落到 `openai-compatible + 各自官方根地址 + openai-chat-completions`，复用既有 genai / native transport、连接测试与 `/models` 发现（端点存在性经 2026-09-28 无凭据探测确认，证据见 [material 报告](../../material/reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md)）；z-pet 不实现 ZCode 式账号登录，也不读取 ZCode 本地配置。Ollama、LM Studio、llama.cpp 和 vLLM 这类本地服务也不新增 provider id，而是作为用户可见 service preset 映射到 `openai-compatible + localhost API 根路径 + openai-chat-completions`，并由 service preset catalog 的 credential policy 表达无需或可选 API key。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint；用户粘贴完整 `/chat/completions`、`/messages`、`/responses` 或 `/models` 时会规整为 API 根路径。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，而 OpenCode Go 的推荐模型都继承 `openai-chat-completions`。
 
 凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。服务预设的 credential policy 只决定当前连接是否必须有 key；`none` 的本地兼容路线不读取本机凭据，也不发送 Authorization header，`optional` 的路线有 key 则使用、无 key 也允许继续。OpenCode 本机配置文件和 auth store 不作为 z-pet 运行时依赖；OpenCode Go service preset 只提供 z-pet 自己保存的默认 base URL、请求格式和模型推荐。
 
@@ -242,7 +242,7 @@ API key、access token、refresh token、账号凭据和私有代理认证必须
 Provider Integration 层应把错误分成应用可理解的类别：
 
 - `missing-credential`：当前 provider 或 service preset 需要本机凭据，但当前连接缺少可用 key
-- `invalid-credential`：key 存在但 provider 拒绝
+- `invalid-credential`：key 存在但 provider 拒绝；账号被服务商拒绝的计费类错误（余额不足 / 402 / insufficient balance body，ZP-2026-0090）也归入此类
 - `provider-unavailable`：provider 或网络不可用
 - `model-unavailable`：模型不存在、下线或当前账号不可用
 - `rate-limited`：provider 返回限流
