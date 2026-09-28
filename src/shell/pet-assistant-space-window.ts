@@ -109,7 +109,6 @@ async function openNativeWindow(options: OpenPetAssistantSpaceWindowOptions): Pr
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     resizable: true,
-    decorations: true,
     ...resolveNativeToolWindowChrome(),
     transparent: false,
     focus: true,

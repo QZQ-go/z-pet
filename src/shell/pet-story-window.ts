@@ -31,7 +31,7 @@ export function openPetStoryWindow(): Promise<void> {
     const storyWindow = new WebviewWindow(PET_STORY_WINDOW_LABEL, {
       url: buildPetStoryUrl(), title: '小Z的异闻簿',
       width: 1180, height: 760, minWidth: 760, minHeight: 560,
-      center: true, resizable: true, decorations: true,
+      center: true, resizable: true,
       ...resolveNativeToolWindowChrome(),
       transparent: false, visible: false, focus: false,
     });

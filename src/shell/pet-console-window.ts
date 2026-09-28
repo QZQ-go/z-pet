@@ -134,7 +134,6 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       minHeight: PET_CONSOLE_WINDOW_MIN_HEIGHT,
       center: true,
       resizable: true,
-      decorations: true,
       ...resolveNativeToolWindowChrome(),
       transparent: false,
       focus: true,

@@ -4,6 +4,7 @@ import {
 	resolveDiagnosticSurfaceFromView,
 } from "./diagnostics/local-diagnostics";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
+import { mountWindowsWindowChrome } from "./shell/windows-window-chrome";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
@@ -103,6 +104,10 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 
 void (async () => {
 	const view = new URL(window.location.href).searchParams.get("view");
+	if (import.meta.env.DEV && new URL(window.location.href).searchParams.get("windowChrome") === "windows") {
+		app.dataset.os = "windows";
+	}
+	mountWindowsWindowChrome({ root: app, view: view === "console-smoke" ? "console" : view });
 	installRendererDiagnostics({
 		surface: resolveDiagnosticSurfaceFromView(view),
 	});

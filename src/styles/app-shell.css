@@ -40,10 +40,10 @@
   --pet-console-titlebar-controls-height: 32px;
 }
 
-/* Windows keeps the native frame, so the WebView starts below the titlebar. */
+/* Windows has one shared custom titlebar outside the surface root. */
 #app[data-os="windows"] .pet-console-shell {
   --pet-console-titlebar-controls-left: 14px;
-  --pet-console-titlebar-controls-height: 40px;
+  --pet-console-titlebar-controls-height: 0px;
   grid-template-rows: var(--pet-console-titlebar-controls-height) minmax(0, 1fr);
 }
 

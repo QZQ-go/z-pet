@@ -1,0 +1,175 @@
+/* Windows owns a single app-colored titlebar; native resize and shadow stay
+   with Tauri. macOS continues to use its native traffic-light overlay. */
+:root {
+  --pet-window-titlebar-height: 40px;
+  --pet-window-caption-width: 46px;
+  --pet-window-caption-safe-width: 138px;
+}
+
+#app[data-window-chrome="custom"] {
+  margin-top: var(--pet-window-titlebar-height);
+  height: calc(100% - var(--pet-window-titlebar-height));
+}
+
+.pet-window-titlebar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--pet-window-titlebar-height);
+  background: var(--pet-ui-bg);
+  border-bottom: 1px solid var(--pet-ui-border);
+  color: var(--pet-ui-text-muted);
+  font: 12px/1 var(--pet-ui-font-system);
+  user-select: none;
+}
+
+.pet-window-titlebar__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0 16px 0 104px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.pet-window-titlebar__captions {
+  display: flex;
+  flex: 0 0 var(--pet-window-caption-safe-width);
+  align-self: stretch;
+}
+
+.pet-window-titlebar:not([data-window-view="chat"]):not([data-window-view="console"]) .pet-window-titlebar__title {
+  padding-left: 16px;
+}
+
+.pet-window-caption {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  width: var(--pet-window-caption-width);
+  height: var(--pet-window-titlebar-height);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--pet-ui-text);
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+
+.pet-window-caption svg { width: 12px; height: 12px; pointer-events: none; }
+.pet-window-caption:hover:not(:disabled) { background: var(--pet-ui-surface-soft); }
+.pet-window-caption:active:not(:disabled) { background: var(--pet-ui-border); }
+.pet-window-caption--close:hover:not(:disabled) { background: #c42b1c; color: white; }
+.pet-window-caption--close:active:not(:disabled) { background: #a82418; color: white; }
+.pet-window-caption:focus-visible { outline: var(--pet-ui-focus-outline); outline-offset: -3px; }
+html[data-window-inactive="true"] .pet-window-caption { color: var(--pet-ui-text-muted); }
+html[data-window-inactive="true"] .pet-window-caption--close:hover { color: white; }
+
+/* These remain inside their original surfaces so rerenders, delegated events,
+   sidebar focus recovery and blueprint slots retain their owners. */
+#app[data-window-chrome="custom"] .pet-chat-window-controls,
+#app[data-window-chrome="custom"] .pet-console-window-toolbar {
+  position: fixed;
+  top: 0;
+  left: 12px;
+  z-index: 41;
+  height: var(--pet-window-titlebar-height);
+  gap: 4px;
+  margin: 0;
+  pointer-events: auto;
+  transform: none;
+}
+
+#app[data-window-chrome="custom"] .pet-chat-titlebar-toolbar__button,
+#app[data-window-chrome="custom"] .pet-console-window-toolbar__toggle {
+  --pet-ui-icon-button-size: 30px;
+  --pet-ui-icon-button-color: var(--pet-ui-text-muted);
+}
+
+#app[data-window-chrome="custom"] .pet-chat-titlebar-toolbar--presence {
+  right: calc(var(--pet-window-caption-safe-width) + 12px);
+  left: auto;
+}
+
+#app[data-window-chrome="custom"] .pet-chat-workspace,
+#app[data-window-chrome="custom"] .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-workspace {
+  padding-top: 12px;
+}
+
+#app[data-window-chrome="custom"] .pet-console-blueprint-titlebar {
+  position: fixed;
+  top: 0;
+  right: calc(var(--pet-window-caption-safe-width) + 8px);
+  left: max(56px, calc(var(--pet-console-navigation-width) + 12px));
+  z-index: 41;
+  height: var(--pet-window-titlebar-height);
+  padding: 0;
+  transition: left var(--pet-ui-motion-sidebar);
+}
+
+body:has(#app[data-window-chrome="custom"] .pet-console-blueprint-titlebar) .pet-window-titlebar__title {
+  visibility: hidden;
+}
+
+#app[data-window-chrome="custom"] .pet-console-shell[data-console-sidebar-overlay="true"][data-console-sidebar-collapsed="false"] > .pet-console-blueprint-titlebar {
+  visibility: hidden;
+}
+
+#app[data-window-chrome="custom"] :is(.pet-story-window, .pet-assistant-space) {
+  height: 100%;
+}
+
+/* Space already has a compact title and menu; reuse that row as chrome. */
+body:has(#app[data-window-chrome="custom"] .pet-assistant-space__header) .pet-window-titlebar__title {
+  visibility: hidden;
+}
+
+#app[data-window-chrome="custom"] .pet-assistant-space__header {
+  position: fixed;
+  inset: 0 calc(var(--pet-window-caption-safe-width) + 8px) auto 0;
+  z-index: 41;
+  box-sizing: border-box;
+  height: var(--pet-window-titlebar-height);
+  padding: 0 8px 0 16px;
+  border: 0;
+}
+
+#app[data-window-chrome="custom"] .pet-assistant-space__header h1 {
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+#app[data-window-chrome="custom"] [data-space-close] { display: none; }
+
+#app[data-window-chrome="custom"] .pet-gallery-preview-window {
+  top: var(--pet-window-titlebar-height);
+}
+
+/* Internal preview/lab views use the same shell when opened on Windows. */
+#app[data-window-chrome="custom"] .pet-lab-shell > .pet-shell-titlebar-drag-region { display: none; }
+#app[data-window-chrome="custom"] .pet-playground-shell { min-height: 100%; }
+#app[data-window-chrome="custom"] .pet-playground-shell[data-playground-frame="standalone"] .pet-playground-stage { padding-top: 0; }
+#app[data-window-chrome="custom"] .pet-playground-titlebar__back { margin-left: 12px; }
+body:has(#app[data-window-chrome="custom"] .pet-playground-titlebar) .pet-window-titlebar__title { visibility: hidden; }
+#app[data-window-chrome="custom"] .pet-playground-titlebar {
+  position: fixed;
+  z-index: 41;
+  top: 0;
+  right: var(--pet-window-caption-safe-width);
+  height: var(--pet-window-titlebar-height);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app[data-window-chrome="custom"] .pet-console-blueprint-titlebar { transition: none; }
+}

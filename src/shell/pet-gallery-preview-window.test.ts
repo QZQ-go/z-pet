@@ -118,7 +118,23 @@ function openGalleryDetailWindow(options: GalleryDetailWindowOptions): Promise<v
 		vi.stubGlobal('Image', MockImage as unknown as typeof Image);
 		imageDimensionsBySrc.clear();
 		vi.resetAllMocks();
+		document.body.innerHTML = '<div id="app" data-os="other"></div>';
 		window.history.replaceState({}, '', 'http://localhost:3000/?view=console&section=gallery');
+	});
+
+	it.each(['windows', 'mac'] as const)('uses the %s gallery frame without introducing a macOS overlay', async (os) => {
+		document.querySelector<HTMLElement>('#app')!.dataset.os = os;
+		getByLabelMock.mockResolvedValue(null);
+		await openGalleryDetailWindow({
+			itemId: 'idle', src: '/idle.webp', title: '待机默认', fallbackTitle: '待机默认',
+			originalImageName: 'idle.webp', editable: true,
+		});
+		const options = webviewWindowConstructorMock.mock.calls[0][1];
+		expect(options.decorations).toBe(os !== 'windows');
+		if (os === 'windows') expect(options.shadow).toBe(true);
+		expect(options).not.toHaveProperty('titleBarStyle');
+		expect(options).not.toHaveProperty('hiddenTitle');
+		expect(options).not.toHaveProperty('trafficLightPosition');
 	});
 
 	it('focuses an existing preview window, updates its payload, and resizes it to portrait bounds', async () => {

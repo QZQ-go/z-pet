@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-09-28
-> 更新触发：Windows 工具窗口 chrome 分平台重构（ZP-2026-0084）
+> 更新触发：Windows 工具窗口定制顶栏（ZP-2026-0085）
 
 ## 职责
 
@@ -133,7 +133,13 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 
 聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff、presence command 和恢复为止。它不是窗口级 recovery surface，也不拥有舞台专属动作集、控制台导航或桌宠配置入口；但作为同一只当前桌宠的 `chatDocked` Presence，它可以承接桌宠本体右键菜单、打开同一菜单的舞台常驻入口按钮和触摸反馈。主桌宠找回和全局恢复仍由系统级常驻入口、桌宠本体右键菜单与独立控制台承接。
 
-控制台和聊天这类长期工具窗口按平台选择 chrome。macOS 保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部；Windows 保留 `decorations: true` 的系统标题栏、caption buttons、拖拽、Snap Layout 与系统菜单语义，不把 macOS 的 overlay 参数传给前端 helper。前端 `src/shell/window-chrome-policy.ts` 是聊天、控制台、异闻簿和助手空间创建 helper 的统一策略入口，Rust `apply_platform_tool_window_style` 继续只在 macOS 应用 overlay 参数。Windows 聊天把窗口级折叠 / 新建入口放入内容 header，控制台把导航入口放入主内容工具行；这两个表面都移除网页层的 macOS 顶部安全区。这个选择不同于主桌宠窗口的完全无边框透明壳层：工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
+控制台和聊天这类长期工具窗口按平台选择 chrome。macOS 保留原生装饰和交通灯按钮，使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`；图库预览继续使用既有 macOS 原生标题栏。Windows 使用 `decorations: false`、原生 shadow / resize 和与应用表面同色的定制顶栏。前端 `src/shell/window-chrome-policy.ts` 是聊天、控制台、异闻簿、助手空间和图库预览 helper 的统一策略入口；Rust `ToolWindowKind::Chat / Console` 使用同一平台决策，`apply_platform_tool_window_style` 仅在 macOS 应用 overlay 参数。Windows 可调整工具窗口不设原生最大尺寸约束，紧凑初始尺寸上限不限制最大化。
+
+`src/main.ts` 在页面挂载前调用 `src/shell/windows-window-chrome.ts`，顶栏作为 `#app` 的兄弟节点存活，页面重渲染不替换它。`src/styles/window-chrome.css` 统一保留 40px 顶栏高度及右侧 138px caption 安全区；现有侧栏 / 新建 / 蓝图工具保留原事件归属，仅通过 CSS 对齐到顶栏。最小化、最大化 / 还原、关闭调用当前 Tauri window，关闭使用 `close()` 保留既有 close-request、聊天 handoff 和未保存工作处理；异步 resize / focus 状态回写图标和失焦样式，卸载清理监听。主桌宠、缩放编辑器、快捷输入不挂此顶栏。浏览器默认不模拟桌面外壳，开发预览可追加 `windowChrome=windows`，窗口按钮禁用。
+
+`src-tauri/capabilities/windows-tool-chrome.json` 仅对 Windows 的 `pet-chat`、`pet-console`、`pet-story`、`pet-assistant-space`、`pet-gallery-preview`、`pet-lab` 增加 minimize、toggle-maximize、is-maximized、is-focused；沿用既有 close、start-dragging、core/event 权限，不授予远程页面或主桌宠新权限。此能力范围变更随 PR 明示并由维护者确认后合并。
+
+Tauri 2.10.3 / Tao 0.34.8 的无装饰窗口仍走原生边缘 resize、标题区拖动和最大化工作区路径；HTML 的 `data-tauri-drag-region` 触发拖动与双击最大化，交互按钮必须退出该区域。自绘最大化按钮没有 `HTMAXBUTTON` 原生命中区，因此当前不支持悬停弹出 Snap Layout 菜单。Win+Z、拖拽吸附和跨显示器 DPI 属于单独的系统行为验收项，不能因浏览器预览通过就宣称全部支持。依据与实测范围见 [ZP-2026-0085](../tasks/done/ZP-2026-0085-windows-custom-titlebar.md)。
 
 ### 4. 系统级常驻入口
 
@@ -230,7 +236,7 @@ Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id �
 - 系统级常驻入口打开聊天、控制台或 AI 设置时，应复用与前端 helper 等价的 label、入口 URL 和关键窗口配置；Rust native window helper 只拥有窗口创建 / 聚焦，不拥有窗口内部业务状态。
 - 主桌宠窗口的透明、无边框、置顶形态应由 `tauri.conf.json` 约束；临时调试形态不能悄悄变成长期默认。
 - 控制台、聊天与图库预览这类工具窗口默认应保持普通工具窗口语义，除非有明确产品和架构理由。当前控制台和聊天的例外只是在 macOS 上隐藏原生标题文字并使用 overlay titlebar；它们仍保留原生装饰和交通灯按钮，不应升级成完全自绘的无边框窗口。
-- Windows 不应把网页按钮放在原生标题栏旁模拟交通灯；窗口级入口必须落在内容 header / 工具行，并保留明确的非拖拽命中区。平台差异通过 `#app[data-os]` 与 `WindowChromePolicy` 表达，不能在业务组件中复制系统判断。
+- Windows 定制顶栏独占最顶部一行，窗口级入口与右侧 caption buttons 保持安全间距，并保留明确的非拖拽命中区。平台差异通过 `#app[data-os]`、`WindowChromePolicy` 与共享顶栏表达，不能在业务组件中复制系统判断。
 
 ## 依赖规则
 

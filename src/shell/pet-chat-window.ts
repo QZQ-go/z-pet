@@ -189,7 +189,6 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
       minHeight: PET_CHAT_WINDOW_MIN_HEIGHT,
       center: true,
       resizable: true,
-      decorations: true,
       ...resolveNativeToolWindowChrome(),
       transparent: false,
       focus: true,

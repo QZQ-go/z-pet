@@ -376,34 +376,6 @@
   display: none;
 }
 
-#app[data-os="windows"] .pet-console-window-toolbar {
-  top: 4px;
-  left: calc(var(--pet-console-navigation-width) + 14px);
-  height: 32px;
-  pointer-events: auto;
-  transition: left var(--pet-ui-motion-sidebar);
-}
-
-#app[data-os="windows"] .pet-console-window-toolbar__toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-width: 76px;
-  padding: 0 10px;
-  gap: 7px;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 7px;
-  background: var(--pet-console-surface);
-  color: var(--pet-console-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-#app[data-os="windows"] .pet-console-window-toolbar__label {
-  display: inline;
-}
-
 .pet-console-window-toolbar svg {
   width: 18px;
   height: 18px;
@@ -420,16 +392,6 @@
   height: var(--pet-console-titlebar-controls-height);
   padding: 0 12px;
   pointer-events: none;
-}
-
-#app[data-os="windows"] .pet-console-blueprint-titlebar {
-  height: 40px;
-  padding: 0 12px 0 104px;
-}
-
-#app[data-os="windows"] .pet-console-shell[data-console-sidebar-collapsed="true"] > .pet-console-blueprint-titlebar,
-#app[data-os="windows"] .pet-console-shell[data-console-sidebar-overlay="true"] > .pet-console-blueprint-titlebar {
-  padding-left: 104px;
 }
 
 .pet-console-blueprint-toolbar {
@@ -476,15 +438,11 @@
 }
 
 #app[data-os="windows"] .pet-console-shell[data-console-sidebar-overlay="true"] > .pet-console-sidebar {
-  padding-top: 40px;
+  padding-top: 0;
 }
 
 #app[data-os="windows"] .pet-console-shell[data-console-sidebar-overlay="true"][data-console-sidebar-collapsed="false"] > .pet-console-main {
   z-index: 0;
-}
-
-#app[data-os="windows"] .pet-console-shell[data-console-sidebar-overlay="true"][data-console-sidebar-collapsed="false"] > .pet-console-blueprint-titlebar {
-  z-index: 2;
 }
 
 .pet-console-shell[data-console-sidebar-overlay="true"][data-console-sidebar-collapsed="false"] > .pet-console-sidebar-scrim {

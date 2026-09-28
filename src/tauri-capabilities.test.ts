@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import capabilityConfig from '../src-tauri/capabilities/default.json';
+import windowsToolChrome from '../src-tauri/capabilities/windows-tool-chrome.json';
 
 interface TauriCapabilityConfig {
   windows: string[];
@@ -7,6 +8,16 @@ interface TauriCapabilityConfig {
 }
 
 describe('tauri capability config', () => {
+  it('limits custom caption permissions to Windows tool windows', () => {
+    expect(windowsToolChrome.platforms).toEqual(['windows']);
+    expect(windowsToolChrome.windows).toEqual([
+      'pet-chat', 'pet-console', 'pet-story', 'pet-assistant-space', 'pet-gallery-preview', 'pet-lab',
+    ]);
+    expect(windowsToolChrome.permissions).toEqual([
+      'core:window:allow-minimize', 'core:window:allow-toggle-maximize',
+      'core:window:allow-is-maximized', 'core:window:allow-is-focused',
+    ]);
+  });
   it('allows the desktop pet to toggle click-through, drag, resize, close, open the console window, and use suite package dialogs', () => {
     const config = capabilityConfig as TauriCapabilityConfig;
 

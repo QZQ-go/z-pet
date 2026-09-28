@@ -81,6 +81,15 @@ afterEach(() => {
 });
 
 describe('independent assistant space window', () => {
+  it('creates a custom shadowed Windows frame for the shared titlebar', async () => {
+    document.querySelector<HTMLElement>('#app')!.dataset.os = 'windows';
+    await launcher.openPetAssistantSpaceWindow(identity);
+    const options = construct.mock.calls[0][1];
+    expect(options).toMatchObject({ decorations: false, shadow: true });
+    expect(options).not.toHaveProperty('titleBarStyle');
+    expect(options).not.toHaveProperty('trafficLightPosition');
+  });
+
   it('uses a clean route, shares only identity and opens beside chat on a Retina screen', async () => {
     history.replaceState(null, '', '/?view=chat&handoffId=old&section=ai#chat');
     await launcher.openPetAssistantSpaceWindow(identity);

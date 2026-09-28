@@ -124,13 +124,14 @@ describe('pet-console-window', () => {
     });
   });
 
-  it('keeps macOS titlebar options out of decorated Windows windows', async () => {
+  it('uses custom Windows chrome without macOS titlebar options', async () => {
     document.querySelector<HTMLElement>('#app')?.setAttribute('data-os', 'windows');
     getByLabelMock.mockResolvedValue(null);
 
     await openPetConsoleWindow();
 
     const options = webviewWindowConstructorMock.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(options).toMatchObject({ decorations: false, shadow: true });
     expect(options).not.toHaveProperty('titleBarStyle');
     expect(options).not.toHaveProperty('hiddenTitle');
     expect(options).not.toHaveProperty('trafficLightPosition');

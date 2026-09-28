@@ -74,7 +74,7 @@
 要求：
 
 - 所有 section 使用同一套左侧导航，分组、顺序、图标与当前项保持一致；不再将蓝图或窄窗口的全局导航切成横栏。侧栏顶部保留品牌与当前套组入口。
-- 窗口级导航入口按平台落在合适的内容 chrome：macOS 放在系统红绿灯右侧、与其垂直中心对齐并退出拖拽区域；Windows 保留原生标题栏，把带“导航”标签的入口放到主内容工具行，不在左上角模拟红绿灯旁的孤立图标。展开 / 折叠时入口保持可见、可聚焦，侧栏设置 `aria-hidden` / `inert`；导航内容单独滚动，工具行不随侧栏内容滚动。
+- 窗口级导航入口按平台落在合适的 chrome：macOS 放在系统红绿灯右侧、与其垂直中心对齐并退出拖拽区域；Windows 放在与页面同色的定制顶栏左侧，与右侧窗口按钮共用一行，不叠加原生标题栏。展开 / 折叠时入口保持可见、可聚焦，侧栏设置 `aria-hidden` / `inert`；导航内容单独滚动，工具行不随侧栏内容滚动。
 - 普通设置默认展开并记住手动选择。每次从其他一级页面进入蓝图创作，或直接打开创作窗口时，侧栏自动折叠；不读取过去保存的创作展开状态。本次创作中可以手动展开，内部子流程与页面更新延续本次选择，离开后再进入重新折叠；切到普通页恢复普通页偏好。进入蓝图时允许短折叠过渡，尊重 reduced motion。
 - 蓝图使用全幅画布与按需 inspector 卡。“交互蓝图 ▾”标题菜单与状态组选择器靠左融入窗口控件所在行，新增动作、重置及预览折叠收进菜单；不保留右上角主色新增按钮或额外菜单栏行（见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)）。侧栏展开时工具位于分隔线右侧，收起后让出红绿灯和开关的位置；保留可拖动空白，交互控件不作为窗口拖动热区。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
 - 蓝图顶部工具区兼顾平台安全区和紧凑操作高度；画布紧接其下，不叠加独立画布工具栏行、空白行或内容上边距。缩放与重置位于画布角落，不再提供输入方式菜单；滚动平移，Ctrl/⌘＋滚动或捏合缩放。预览与属性固定于画布视口，不占右侧布局列；预览可折叠，属性仅在选中对象时出现。完整边界见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)。
@@ -339,6 +339,6 @@ AI 设置的“高级设置 / 会话”提供彼此独立的“新会话默认�
 
 ## 窗口顶部
 
-控制台窗口顶部按平台处理。macOS 上应使用系统交通灯按钮 + overlay titlebar，让控制台自身的侧栏和主内容表面延伸到窗口最上方；Windows 保留原生标题栏和系统 caption buttons，网页内容从标题栏下方开始，并在主内容工具行提供带文本的“导航”入口。这样既保留系统窗口行为，也避免网页按钮与系统按钮形成一组语义不明的双层 chrome。
+控制台窗口顶部按平台处理。macOS 上使用系统交通灯按钮 + overlay titlebar，让侧栏和主内容表面延伸到窗口最上方；Windows 使用 40px 定制顶栏，左侧导航图标、蓝图工具栏与右侧三枚窗口按钮共用一行。窗口按钮各宽 46px，右侧 138px 为固定安全区，关闭按钮触达窗口右边缘。普通设置页显示轻量窗口标题；蓝图页由自身工具栏占用标题位置。
 
-这部分的实现事实以 `src/shell/pet-console-window.ts`、`src/shell/window-chrome-policy.ts` 和 `src/styles/console.css` 为准：保留 `decorations: true`；仅 macOS 通过 `titleBarStyle: "overlay"`、`hiddenTitle: true` 与 `trafficLightPosition` 调整顶部观感，Windows 保留系统 chrome 并把网页导航入口移到内容工具行。不要为了视觉统一而改成完全自绘系统按钮，除非后续同时补齐拖拽、关闭、最小化、最大化、无障碍和跨平台退化策略。
+创建参数由 `src/shell/pet-console-window.ts`、`src/shell/window-chrome-policy.ts` 和 Rust windowing 保持一致：Windows 为 `decorations: false`、原生阴影与 resize，macOS 仍为 `decorations: true` + overlay。共享 `src/shell/windows-window-chrome.ts` 承接拖拽、最小化、最大化 / 还原、关闭及状态监听，`src/styles/window-chrome.css` 负责内容高度与工具栏安全区。蓝图工具栏仍在原 DOM slot 内，以保留事件与焦点；窄窗口抽屉展开时暂时隐藏蓝图工具栏，导航和窗口按钮仍可用。自绘按钮暂不支持悬停 Snap Layout 菜单，原生验收边界见 [ZP-2026-0085](../tasks/done/ZP-2026-0085-windows-custom-titlebar.md)。

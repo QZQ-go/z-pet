@@ -10,9 +10,25 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: class {
   once(event: string, callback: () => void) { if (event === 'tauri://created') queueMicrotask(callback); return Promise.resolve(() => {}); }
 } }));
 import { activatePetStoryWindow, buildPetStoryUrl, openPetStoryWindow } from './pet-story-window';
-beforeEach(() => { vi.clearAllMocks(); Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} }); });
-afterEach(() => { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; });
+beforeEach(() => {
+  vi.clearAllMocks();
+  document.body.innerHTML = '<div id="app" data-os="mac"></div>';
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+});
+afterEach(() => {
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+  document.body.replaceChildren();
+});
 describe('independent story window', () => {
+  it('uses the shared Windows custom frame without changing its hidden startup', async () => {
+    document.querySelector<HTMLElement>('#app')!.dataset.os = 'windows';
+    getByLabel.mockResolvedValue(null);
+    await openPetStoryWindow();
+    const options = construct.mock.calls[0][1];
+    expect(options).toMatchObject({ decorations: false, shadow: true, visible: false, focus: false });
+    expect(options).not.toHaveProperty('titleBarStyle');
+  });
+
   it('creates one hidden native window before the workspace is ready and joins simultaneous opens', async () => {
     getByLabel.mockResolvedValue(null);
     await Promise.all([openPetStoryWindow(), openPetStoryWindow()]);

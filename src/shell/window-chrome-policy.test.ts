@@ -13,16 +13,28 @@ describe("window chrome policy", () => {
 
     expect(resolveWindowChromeOs()).toBe("mac");
     expect(resolveNativeToolWindowChrome()).toMatchObject({
+      decorations: true,
       titleBarStyle: "overlay",
       hiddenTitle: true,
       trafficLightPosition: { x: 16, y: 18 },
     });
   });
 
-  it.each(["windows", "other"] as const)("keeps %s windows on native chrome", (os) => {
-    document.querySelector<HTMLElement>("#app")?.setAttribute("data-os", os);
+  it("uses a shadowed custom frame on Windows", () => {
+    document.querySelector<HTMLElement>("#app")?.setAttribute("data-os", "windows");
 
-    expect(resolveWindowChromeOs()).toBe(os);
-    expect(resolveNativeToolWindowChrome()).toEqual({});
+    expect(resolveWindowChromeOs()).toBe("windows");
+    expect(resolveNativeToolWindowChrome()).toEqual({ decorations: false, shadow: true });
+    expect(resolveNativeToolWindowChrome({ macTitleBar: 'native' })).toEqual({ decorations: false, shadow: true });
+  });
+
+  it("keeps native decorations on other platforms", () => {
+    expect(resolveWindowChromeOs()).toBe("other");
+    expect(resolveNativeToolWindowChrome()).toEqual({ decorations: true });
+  });
+
+  it("lets gallery previews retain native macOS chrome", () => {
+    document.querySelector<HTMLElement>("#app")?.setAttribute("data-os", "mac");
+    expect(resolveNativeToolWindowChrome({ macTitleBar: 'native' })).toEqual({ decorations: true });
   });
 });

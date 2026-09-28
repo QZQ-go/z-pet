@@ -168,7 +168,7 @@ impl ToolWindowKind {
                 max_height: PET_CHAT_WINDOW_MAX_HEIGHT,
                 center: true,
                 resizable: true,
-                decorations: true,
+                decorations: !cfg!(target_os = "windows"),
                 title_bar_overlay: true,
                 hidden_title: true,
                 traffic_light_x: 16.0,
@@ -193,7 +193,7 @@ impl ToolWindowKind {
                 max_height: PET_CONSOLE_WINDOW_MAX_HEIGHT,
                 center: true,
                 resizable: true,
-                decorations: true,
+                decorations: !cfg!(target_os = "windows"),
                 title_bar_overlay: true,
                 hidden_title: true,
                 traffic_light_x: 16.0,
@@ -853,7 +853,6 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
         .title(config.title)
         .inner_size(config.default_width as f64, config.default_height as f64)
         .min_inner_size(config.min_width as f64, config.min_height as f64)
-        .max_inner_size(config.max_width as f64, config.max_height as f64)
         .center()
         .resizable(config.resizable)
         .decorations(config.decorations)
@@ -863,7 +862,20 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
         .skip_taskbar(config.skip_taskbar)
         .focused(config.focus);
 
+    // Windows custom chrome keeps the native resize, maximize and Snap paths.
+    // The compact launch size must not cap a maximized/snapped tool window;
+    // the frontend window helpers likewise set no maximum size constraint.
+    let builder = if uses_tool_window_max_size(config) {
+        builder.max_inner_size(config.max_width as f64, config.max_height as f64)
+    } else {
+        builder
+    };
+
     apply_platform_tool_window_style(builder, config)
+}
+
+fn uses_tool_window_max_size(config: &ToolWindowConfig) -> bool {
+    !cfg!(target_os = "windows") || !config.resizable
 }
 
 #[cfg(target_os = "macos")]
@@ -920,7 +932,7 @@ mod tests {
         assert_eq!(config.max_height, 780);
         assert!(config.center);
         assert!(config.resizable);
-        assert!(config.decorations);
+        assert_eq!(config.decorations, !cfg!(target_os = "windows"));
         assert!(config.title_bar_overlay);
         assert!(config.hidden_title);
         assert_eq!(config.traffic_light_x, 16.0);
@@ -928,6 +940,10 @@ mod tests {
         assert!(!config.transparent);
         assert!(config.shadow);
         assert!(config.focus);
+        assert_eq!(
+            uses_tool_window_max_size(&config),
+            !cfg!(target_os = "windows")
+        );
     }
 
     #[test]
@@ -947,7 +963,7 @@ mod tests {
         assert_eq!(config.max_height, 860);
         assert!(config.center);
         assert!(config.resizable);
-        assert!(config.decorations);
+        assert_eq!(config.decorations, !cfg!(target_os = "windows"));
         assert!(config.title_bar_overlay);
         assert!(config.hidden_title);
         assert_eq!(config.traffic_light_x, 16.0);
@@ -957,6 +973,10 @@ mod tests {
         assert!(config.focus);
         assert!(!config.always_on_top);
         assert!(!config.skip_taskbar);
+        assert_eq!(
+            uses_tool_window_max_size(&config),
+            !cfg!(target_os = "windows")
+        );
     }
 
     #[test]
@@ -981,6 +1001,7 @@ mod tests {
         assert!(config.transparent);
         assert!(!config.shadow);
         assert!(config.focus);
+        assert!(uses_tool_window_max_size(&config));
         assert!(config.always_on_top);
         assert!(config.skip_taskbar);
     }
