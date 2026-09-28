@@ -6,6 +6,7 @@ import {
 	type AiConnectionDiagnostic,
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
+import { describeAiConnectionTestRisk } from "../ai/ai-connection-test-semantics";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import {
 	type AiModelDiscoveryResult,
@@ -1676,9 +1677,10 @@ export function mountAiSettingsPanelInteractions({
 
 			isTestingAiConnection = true;
 			setIsTestingAiConnection(true);
+			// ZP-2026-0089：触发时再次披露真实请求 / 额度 / 限流风险（按钮 tooltip 与表单已提前展示）。
 			toastController.show({
 				title: "正在测试 AI 连接",
-				message: `${configuration.providerId} / ${configuration.modelId}`,
+				message: `${configuration.providerId} / ${configuration.modelId} · ${describeAiConnectionTestRisk().summary}`,
 				durationMs: 2200,
 			});
 			syncMarkup();

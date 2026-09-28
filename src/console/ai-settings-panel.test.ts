@@ -644,7 +644,8 @@ describe("ai-settings-panel", () => {
 		expect(cards[0]?.querySelector("[data-ai-configuration-activate]")).toBeNull();
 		expect(cards[0]?.textContent).toContain("gpt-5.4");
 		expect(cards[0]?.textContent).toContain("gpt-5.5");
-		expect(cards[0]?.textContent).toContain("未测试");
+		// ZP-2026-0089：未测试且缺必填 Key 的连接显示“已保存 · 待填写 API Key”而非“未测试”。
+		expect(cards[0]?.textContent).toContain("已保存 · 待填写 API Key");
 		expect(root.textContent).not.toContain("https://rehdasu.cn/v1");
 
 		const addModelAction = root.querySelector<HTMLButtonElement>(
@@ -676,6 +677,95 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector('[data-ai-setting="providerId"]')).toBeNull();
 		expect(root.querySelector('[data-ai-setting="baseURL"]')).toBeNull();
 		expect(root.querySelector('[data-ai-setting="apiFormat"]')).toBeNull();
+	});
+
+	// ZP-2026-0089：连接卡片用统一 verification 契约区分五种状态。
+	it("distinguishes saved / unverified / verified / recent-failure on connection cards", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		const withKey = aiSettingsStore.saveConfiguration({ providerId: "openai", serviceName: "With Key", modelId: "model-a" });
+		const noKey = aiSettingsStore.saveConfiguration({ providerId: "anthropic", serviceName: "No Key", modelId: "model-b" });
+		await aiCredentialStore.setCredential(withKey.credentialRef, "stored-key");
+		// 有 Key、测试失败 → 最近测试失败（连接不禁用）。
+		const failedRevision = aiSettingsStore.getConfigurations().find((item) => item.id === withKey.id)!.testRevision;
+		aiSettingsStore.recordConnectionTest(withKey.id, { modelId: "model-a", testedAt: "2026-09-27T08:00:00.000Z", ok: false, errorKind: "invalid-credential" }, failedRevision);
+
+		let nextResultOk = false;
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester: (input) => Promise.resolve({
+				ok: nextResultOk,
+				providerId: input.providerId,
+				modelId: input.modelId,
+				apiFormat: "openai-responses",
+				endpointKind: "responses",
+				credentialSource: "stored",
+				statusCode: nextResultOk ? 200 : 401,
+				...(nextResultOk ? {} : { errorKind: "invalid-credential" as const }),
+			}),
+		});
+
+		openAiPanel(root);
+
+		const findCard = (id: string): HTMLElement | undefined =>
+			Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+				.find((card) => card.dataset.aiConfigurationCard === id);
+		const cardLabel = (id: string): string =>
+			findCard(id)?.querySelector<HTMLElement>("[data-ai-connection-test-status]")?.textContent ?? "";
+		expect(cardLabel(withKey.id)).toContain("最近测试失败");
+		expect(cardLabel(noKey.id)).toContain("已保存 · 待填写 API Key");
+
+		// 测试失败不禁用连接：测试按钮仍可用。
+		expect(findCard(withKey.id)?.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.disabled).toBe(false);
+
+		// 重测通过 → 已验证（走面板真实测试动作，验证 DOM 状态刷新）。
+		nextResultOk = true;
+		findCard(withKey.id)?.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.click();
+		await vi.waitFor(() => expect(cardLabel(withKey.id)).toContain("已验证"));
+
+		// 编辑并保存连接后旧测试记录立即失效，回到未验证。
+		findCard(withKey.id)?.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(cardLabel(withKey.id)).toContain("未验证");
+		});
+	});
+
+	// ZP-2026-0089：费用 / 限流 / 真实请求风险在触发前可见。
+	it("discloses the real-request, quota and rate-limit risk before triggering a test", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "gpt-4o-mini" });
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		// 连接卡片：测试按钮 tooltip 在触发前披露风险。
+		const cardTestAction = root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]");
+		expect(cardTestAction?.title).toContain("真实请求");
+		expect(cardTestAction?.title).toContain("额度");
+		expect(cardTestAction?.title).toContain("限流");
+
+		// 连接表单：页脚常驻披露，先于任何测试动作可见。
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.click();
+		const formRisk = root.querySelector<HTMLElement>("[data-ai-connection-test-risk]");
+		expect(formRisk?.textContent).toContain("真实请求");
+		expect(formRisk?.textContent).toContain("额度");
+		expect(formRisk?.textContent).toContain("限流");
 	});
 
 	it("keeps new-session defaults, title models and recent chat selection independent", async () => {
@@ -3049,15 +3139,17 @@ describe("ai-settings-panel", () => {
 			expect(calls).toHaveLength(1);
 		});
 		expect(aiSettingsStore.getLastUsedModel()).toEqual(previousSelection);
-		await vi.waitFor(() => expect(findConfigurationCard()?.textContent).toContain("测试通过"));
+		await vi.waitFor(() => expect(findConfigurationCard()?.textContent).toContain("已验证"));
 		expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === anthropicConfig.id)?.connectionTest).toMatchObject({ ok: true, modelId: "claude-sonnet-4-5", testedAt: expect.any(String) });
 		expect(findConfigurationCard()?.textContent).not.toContain("secret");
 		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "正在测试 AI 连接",
-			message: "anthropic / claude-sonnet-4-5",
-			durationMs: 2200,
-		});
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "正在测试 AI 连接",
+				message: expect.stringContaining("anthropic / claude-sonnet-4-5"),
+				durationMs: 2200,
+			}),
+		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith(
 			expect.objectContaining({
 				title: "连接正常",
@@ -3321,11 +3413,17 @@ describe("ai-settings-panel", () => {
 			expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.disabled).toBe(false);
 		});
 		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
+		// ZP-2026-0089：触发测试时同步披露真实请求 / 额度 / 限流风险。
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "正在测试 AI 连接",
-			message: "openai-compatible / gpt-4o-mini",
+			message: expect.stringContaining("openai-compatible / gpt-4o-mini"),
 			durationMs: 2200,
 		});
+		expect(
+			toastControllerShowMock.mock.calls
+				.map((call) => (call as unknown as [PetConsoleToastOptions])[0])
+				.find((options) => options.title === "正在测试 AI 连接")?.message,
+		).toContain("真实请求");
 		const toastOptions = toastControllerShowMock.mock.calls
 			.map((call) => (call as unknown as [PetConsoleToastOptions])[0]);
 		const resultToast = toastOptions

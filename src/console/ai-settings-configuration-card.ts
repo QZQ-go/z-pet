@@ -1,4 +1,8 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import {
+	describeAiConnectionTestRisk,
+	resolveAiConnectionVerification,
+} from "../ai/ai-connection-test-semantics";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
 import { resolveAiServicePresetCredentialPolicy } from "../ai/ai-service-preset-catalog";
@@ -29,19 +33,43 @@ export function groupAiConfigurations(
 	}));
 }
 
-function formatConnectionTest(configuration: AiSettingsConfiguration) {
-	const result = configuration.connectionTest;
-	if (!result) return { label: "未测试", detail: "", status: "untested", model: "", time: "" };
+/**
+ * ZP-2026-0089：连接卡片的测试状态行消费统一 verification 契约，
+ * 区分“已保存（待补 Key）/ 未验证 / 已验证 / 最近测试失败 / 凭据不可读”。
+ * credentialStatus 来自同步凭据存在性检查；异步读取失败（凭据不可读）由
+ * readiness / 诊断层表达。
+ */
+function formatConnectionTest(
+	configuration: AiSettingsConfiguration,
+	credentialStatus: "configured" | "missing",
+) {
+	const verification = resolveAiConnectionVerification({
+		configuration,
+		credentialStatus,
+	});
+	const result = verification.connectionTest;
+	if (!result) {
+		return {
+			label: verification.label,
+			detail: verification.message,
+			status: "untested",
+			model: "",
+			time: "",
+			testedAt: "",
+		};
+	}
 	const model = getAiConnectionModelMetadata(configuration.models, result.modelId);
 	const testedAt = new Date(result.testedAt).toLocaleString("zh-CN", {
 		month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
 	});
 	return {
-		label: result.ok ? "测试通过" : "测试失败",
+		label: verification.label,
 		detail: `${model?.displayName ?? result.modelId} · ${testedAt}`,
-		status: result.ok ? "success" : "failure",
+		status: verification.status === "verified" ? "success"
+			: verification.status === "recent-failure" ? "failure" : "untested",
 		model: model?.displayName ?? result.modelId,
 		time: testedAt,
+		testedAt: result.testedAt,
 	};
 }
 
@@ -73,7 +101,7 @@ export function renderAiConfigurationCard({
 		? configuration.modelIds
 		: [configuration.modelId];
 	const modelSummary = modelIds.map((modelId) => getAiConnectionModelMetadata(configuration.models, modelId)?.displayName ?? modelId).join("、");
-	const connectionTest = formatConnectionTest(configuration);
+	const connectionTest = formatConnectionTest(configuration, credentialStatus);
 	const isMenuOpen = openMenuId === configuration.id;
 	const menuId = `ai-configuration-menu-${escapedConfigurationId}`;
 	// ZP-2026-0087：自定义服务按连接级认证模式覆盖显示凭据状态。
@@ -104,10 +132,10 @@ export function renderAiConfigurationCard({
 			<div class="pet-ai-config-card__model">
 				<div class="pet-ai-config-card__model-heading"><span>${modelIds.length} 个模型</span><button type="button" data-ai-configuration-add-model="${escapedConfigurationId}" aria-label="管理 ${escapedServiceName} 的模型">管理模型</button></div>
 				<p class="pet-ai-config-card__model-summary" title="${escapeHtml(modelSummary)}">${escapeHtml(modelSummary)}</p>
-				<p class="pet-ai-config-card__test" data-ai-connection-test-status="${connectionTest.status}" role="status" title="${escapeHtml(connectionTest.detail)}"><span class="pet-ai-config-card__test-label">${connectionTest.label}</span>${connectionTest.detail ? `<span class="pet-ai-config-card__test-model">${escapeHtml(connectionTest.model)}</span><time datetime="${escapeHtml(configuration.connectionTest!.testedAt)}">${escapeHtml(connectionTest.time)}</time>` : ""}</p>
+				<p class="pet-ai-config-card__test" data-ai-connection-test-status="${connectionTest.status}" role="status" title="${escapeHtml(connectionTest.detail)}"><span class="pet-ai-config-card__test-label">${escapeHtml(connectionTest.label)}</span>${connectionTest.model ? `<span class="pet-ai-config-card__test-model">${escapeHtml(connectionTest.model)}</span><time datetime="${escapeHtml(connectionTest.testedAt)}">${escapeHtml(connectionTest.time)}</time>` : ""}</p>
 			</div>
 			<div class="pet-ai-config-card__actions">
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>测试</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-test="${escapedConfigurationId}" title="${escapeHtml(describeAiConnectionTestRisk().summary)}" ${isTestingAiConnection ? "disabled" : ""}>测试</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-edit="${escapedConfigurationId}" aria-label="编辑 ${escapedServiceName}">编辑</button>
 				<span class="pet-ai-config-menu-wrap">
 					<button
@@ -169,6 +197,7 @@ function formatAiConfigurationOverviewRows({
 		: credentialPolicy === "optional" ? "密钥可选" : "待填写密钥";
 	const route = getAiSettingsModelRoute(configuration);
 	const model = getAiConnectionModelMetadata(configuration.models, configuration.modelId);
+	const connectionTest = formatConnectionTest(configuration, credentialStatus);
 	// ZP-2026-0088：连接级模型目录状态——最近刷新、目录版本与上次失效原因。
 	const lastDiscoveryLabel = formatAiModelLastSeenLabel(configuration.discovery?.lastSeenAt);
 	const discoveryLabel = [
@@ -185,7 +214,7 @@ function formatAiConfigurationOverviewRows({
 		["测试模型", model?.displayName ?? configuration.modelId],
 		["模型数量", `${modelIds.length} 个模型`],
 		["模型目录", discoveryLabel],
-		["最近测试", [formatConnectionTest(configuration).label, formatConnectionTest(configuration).detail].filter(Boolean).join(" · ")],
+		["最近测试", [connectionTest.label, connectionTest.model ? `${connectionTest.model} · ${connectionTest.time}` : ""].filter(Boolean).join(" · ")],
 		["基础表情反馈", formatAiBasicEmotionFeedbackCapability()],
 		["结构化动作建议", route.toolCalls ? "当前路线支持" : "当前路线不支持"],
 	];

@@ -1,4 +1,5 @@
 import { type AiConnectionDiagnostic, formatAiConnectionEndpointPath, redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
+import { describeAiConnectionTestRisk } from "../ai/ai-connection-test-semantics";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
@@ -910,6 +911,8 @@ export function renderAiSettingsFormDialog({
 				</div>
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
 					${fieldFeedback.summary ? `<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} pet-ai-config-dialog__footer-note">${escapeHtml(fieldFeedback.summary)}</p>` : ""}
+					${/* ZP-2026-0089：触发前披露连接测试的真实请求 / 额度 / 限流风险。 */""}
+					<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} pet-ai-config-dialog__footer-note" data-ai-connection-test-risk>${escapeHtml(describeAiConnectionTestRisk().summary)}</p>
 					${
 						aiSettingsFormMode === "create"
 							? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-service-preset-back>更换服务商</button>`

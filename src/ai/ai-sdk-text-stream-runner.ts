@@ -28,6 +28,8 @@ export type AiSdkStreamTextInput<TModel> = {
   messages: readonly AiTextOnlyChatMessage[]
   abortSignal?: AbortSignal
   tools?: AiSdkToolSet
+  /** ZP-2026-0089：请求级输出上限，连接测试 probe 用它限制费用暴露。 */
+  maxOutputTokens?: number
 }
 
 export type AiSdkStreamPart = {
@@ -72,6 +74,7 @@ export function createAiSdkTextStreamRunner<TModel>(
       model,
       messages: toAiTextOnlyChatMessages(request.messages),
       ...(request.signal ? { abortSignal: request.signal } : {}),
+      ...(request.maxOutputTokens ? { maxOutputTokens: request.maxOutputTokens } : {}),
     }
 
     const enablePetActionTools = !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route)
@@ -250,6 +253,7 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
       model,
       messages: toAiTextOnlyChatMessages(request.messages),
       ...(request.signal ? { abortSignal: request.signal } : {}),
+      ...(request.maxOutputTokens ? { maxOutputTokens: request.maxOutputTokens } : {}),
       ...(enablePetActionTools ? { tools: await createAiSdkPetActionTools() } : {}),
     }
 
@@ -263,9 +267,8 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
       }
 
       yield* streamAiSdkTextResult(streamText({
-        model,
-        messages: toAiTextOnlyChatMessages(request.messages),
-      ...(request.signal ? { abortSignal: request.signal } : {}),
+        ...streamInput,
+        tools: undefined,
       }), { parsePetActionTools: false })
     }
   }
