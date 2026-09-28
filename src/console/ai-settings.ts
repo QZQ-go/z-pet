@@ -19,6 +19,7 @@ import {
 import {
 	groupAiConfigurations,
 	renderAiConfigurationCard,
+	renderAiConfigurationDeleteDialog,
 	renderAiConfigurationOverviewDialog,
 } from "./ai-settings-configuration-card";
 import { renderAiSettingsFormDialog } from "./ai-settings-form-dialog";
@@ -153,6 +154,7 @@ export function renderAiSettingsPanel({
 	aiSettingsPage,
 	openAiConfigurationMenuId,
 	aiConfigurationOverviewId,
+	pendingDeleteAiConfigurationId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
@@ -171,6 +173,7 @@ export function renderAiSettingsPanel({
 	aiSettingsPage: ConsoleAiSettingsPage;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
+	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
@@ -243,6 +246,11 @@ export function renderAiSettingsPanel({
 			</div>
 			${renderAiConfigurationOverviewDialog({
 				configurationId: aiConfigurationOverviewId,
+				aiConfigurations,
+				aiCredentialStore,
+			})}
+			${renderAiConfigurationDeleteDialog({
+				configurationId: pendingDeleteAiConfigurationId,
 				aiConfigurations,
 				aiCredentialStore,
 			})}

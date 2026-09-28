@@ -55,6 +55,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	initialAiSettingsPage: ConsoleAiSettingsPage;
 	initialOpenAiConfigurationMenuId: string | null;
 	initialAiConfigurationOverviewId: string | null;
+	initialPendingDeleteAiConfigurationId: string | null;
 	initialAiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	initialIsTestingAiConnection: boolean;
 	initialIsDiscoveringAiModels: boolean;
@@ -68,6 +69,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	setAiSettingsPage: (aiSettingsPage: ConsoleAiSettingsPage) => void;
 	setOpenAiConfigurationMenuId: (openAiConfigurationMenuId: string | null) => void;
 	setAiConfigurationOverviewId: (aiConfigurationOverviewId: string | null) => void;
+	setPendingDeleteAiConfigurationId: (pendingDeleteAiConfigurationId: string | null) => void;
 	setAiSettingsFormHasDraftApiKey: (aiSettingsFormHasDraftApiKey: boolean) => void;
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
@@ -93,6 +95,7 @@ export function mountAiSettingsPanelInteractions({
 	initialAiSettingsPage,
 	initialOpenAiConfigurationMenuId,
 	initialAiConfigurationOverviewId,
+	initialPendingDeleteAiConfigurationId,
 	initialAiModelDiscoveryResult,
 	initialIsTestingAiConnection,
 	initialIsDiscoveringAiModels,
@@ -103,6 +106,7 @@ export function mountAiSettingsPanelInteractions({
 	setAiSettingsPage,
 	setOpenAiConfigurationMenuId,
 	setAiConfigurationOverviewId,
+	setPendingDeleteAiConfigurationId,
 	setAiSettingsFormHasDraftApiKey,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
@@ -116,6 +120,7 @@ export function mountAiSettingsPanelInteractions({
 	let aiSettingsPage = initialAiSettingsPage;
 	let openAiConfigurationMenuId = initialOpenAiConfigurationMenuId;
 	let aiConfigurationOverviewId = initialAiConfigurationOverviewId;
+	let pendingDeleteAiConfigurationId = initialPendingDeleteAiConfigurationId;
 	let isTestingAiConnection = initialIsTestingAiConnection;
 	let modelItems = [...aiSettingsFormDraft.modelIds];
 	let modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
@@ -240,6 +245,9 @@ export function mountAiSettingsPanelInteractions({
 	const apiKeyInput = root.querySelector<HTMLInputElement>(
 		"[data-ai-credential-input]",
 	);
+	const clearStoredCredentialAction = root.querySelector<HTMLButtonElement>(
+		"[data-ai-credential-clear]",
+	);
 	const saveConfigurationAction = root.querySelector<HTMLButtonElement>(
 		"[data-ai-configuration-save]",
 	);
@@ -290,6 +298,12 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const deleteConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"),
+	);
+	const deleteDialogCancelActions = Array.from(
+		root.querySelectorAll<HTMLElement>("[data-ai-configuration-delete-cancel]"),
+	);
+	const deleteDialogConfirmActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete-confirm]"),
 	);
 	const testConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"),
@@ -347,6 +361,93 @@ export function mountAiSettingsPanelInteractions({
 
 		aiConfigurationOverviewId = null;
 		setAiConfigurationOverviewId(null);
+		syncMarkup();
+	};
+
+	// ZP-2026-0085：删除连接先进入确认框，再由用户决定是否同时删除本机凭据。
+	const openConfigurationDeleteDialog = (configurationId: string): void => {
+		pendingDeleteAiConfigurationId = configurationId;
+		setPendingDeleteAiConfigurationId(configurationId);
+		setOpenConfigurationMenu(null);
+		syncMarkup();
+		root.querySelector<HTMLElement>("[data-ai-configuration-delete-dialog]")?.focus();
+	};
+
+	const closeConfigurationDeleteDialog = (): void => {
+		if (!pendingDeleteAiConfigurationId) {
+			return;
+		}
+
+		pendingDeleteAiConfigurationId = null;
+		setPendingDeleteAiConfigurationId(null);
+		syncMarkup();
+	};
+
+	const confirmConfigurationDelete = (): void => {
+		const configurationId = pendingDeleteAiConfigurationId;
+		if (!configurationId) {
+			return;
+		}
+
+		const configuration = aiSettingsStore
+			.getConfigurations()
+			.find((candidate) => candidate.id === configurationId);
+		const shouldDeleteCredential = Boolean(
+			root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]")?.checked,
+		);
+
+		pendingDeleteAiConfigurationId = null;
+		setPendingDeleteAiConfigurationId(null);
+		aiSettingsStore.deleteConfiguration(configurationId);
+
+		if (!configuration) {
+			const nextAiSettings = aiSettingsStore.getSnapshot();
+			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
+			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
+			setAiSettings(nextAiSettings);
+			setAiSettingsFormDraft(aiSettingsFormDraft);
+			setAiConnectionDiagnostic(null);
+			syncMarkup();
+			return;
+		}
+
+		const serviceName = configuration.serviceName?.trim() || configuration.providerId;
+		// 连接已删除；凭据清理失败时仍完成删除，但必须把残留 key 明确告知用户。
+		if (shouldDeleteCredential) {
+			void Promise.resolve(
+				aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId),
+			)
+				.then(() => {
+					toastController.show({
+						title: "AI 连接已删除",
+						message: `「${serviceName}」与本机保存的 API Key 已一并删除。`,
+						tone: "success",
+					});
+				})
+				.catch(() => {
+					toastController.show({
+						title: "连接已删除，本机 Key 清理失败",
+						message: "该 Key 仍保留在本机凭据文件中；请检查凭据存储权限后重试删除或手动清除。",
+					});
+				})
+				.finally(() => {
+					syncMarkup();
+				});
+		} else {
+			toastController.show({
+				title: "AI 连接已删除",
+				message: "按你的选择保留了本机 API Key：它仍在本机凭据文件中，可被同一服务商的其他连接继续使用；如需彻底清除，请在对应连接中选择清除。",
+			});
+		}
+
+		const nextAiSettings = aiSettingsStore.getSnapshot();
+		aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
+		modelItems = [...aiSettingsFormDraft.modelIds];
+		modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
+		setAiSettings(nextAiSettings);
+		setAiSettingsFormDraft(aiSettingsFormDraft);
+		setAiConnectionDiagnostic(null);
 		syncMarkup();
 	};
 
@@ -698,6 +799,12 @@ export function mountAiSettingsPanelInteractions({
 				return;
 			}
 			if (event.key !== "Escape") return;
+
+			if (pendingDeleteAiConfigurationId) {
+				event.preventDefault();
+				closeConfigurationDeleteDialog();
+				return;
+			}
 
 			if (aiConfigurationOverviewId) {
 				event.preventDefault();
@@ -1162,23 +1269,59 @@ export function mountAiSettingsPanelInteractions({
 
 	deleteConfigurationActions.forEach((action) => {
 		action.addEventListener("click", () => {
-			setOpenConfigurationMenu(null);
 			const configurationId = action.dataset.aiConfigurationDelete;
 
 			if (!configurationId) {
 				return;
 			}
 
-			aiSettingsStore.deleteConfiguration(configurationId);
-			const nextAiSettings = aiSettingsStore.getSnapshot();
-			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
-			modelItems = [...aiSettingsFormDraft.modelIds];
-			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
-			setAiSettings(nextAiSettings);
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiConnectionDiagnostic(null);
-			syncMarkup();
+			openConfigurationDeleteDialog(configurationId);
 		});
+	});
+
+	deleteDialogCancelActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			closeConfigurationDeleteDialog();
+		});
+	});
+
+	deleteDialogConfirmActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			confirmConfigurationDelete();
+		});
+	});
+
+	// ZP-2026-0085：换 Key 场景下显式清除本机旧 Key（含旧 provider id
+	// fallback key），不必先删除连接。
+	clearStoredCredentialAction?.addEventListener("click", () => {
+		const editingId = root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration;
+		const configuration = editingId
+			? aiSettingsStore.getConfigurations().find((candidate) => candidate.id === editingId)
+			: undefined;
+
+		if (!configuration) {
+			return;
+		}
+
+		void Promise.resolve(
+			aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId),
+		)
+			.then(() => {
+				toastController.show({
+					title: "本机 Key 已清除",
+					message: "已删除该连接保存在本机的 API Key（含旧版共享 Key）。保存新 Key 前连接将不可用。",
+					tone: "success",
+				});
+			})
+			.catch(() => {
+				toastController.show({
+					title: "本机 Key 清除失败",
+					message: "请检查凭据存储权限后重试。",
+				});
+			})
+			.finally(() => {
+				syncMarkup();
+			});
 	});
 
 	testConfigurationActions.forEach((action) => {

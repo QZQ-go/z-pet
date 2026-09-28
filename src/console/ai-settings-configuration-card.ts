@@ -167,6 +167,82 @@ function formatAiConfigurationOverviewRows({
 	];
 }
 
+/**
+ * ZP-2026-0085：删除连接确认框。默认勾选“同时删除本机 API Key”，并同步
+ * 清理旧 provider id fallback key；保留时明确显示保留原因。
+ */
+export function renderAiConfigurationDeleteDialog({
+	configurationId,
+	aiConfigurations,
+	aiCredentialStore,
+}: {
+	configurationId: string | null;
+	aiConfigurations: readonly AiSettingsConfiguration[];
+	aiCredentialStore: AiCredentialStore;
+}): string {
+	if (!configurationId) {
+		return "";
+	}
+
+	const configuration = aiConfigurations.find(
+		(candidate) => candidate.id === configurationId,
+	);
+
+	if (!configuration) {
+		return "";
+	}
+
+	const serviceName = getAiServiceName(
+		configuration.providerId,
+		configuration.servicePresetId,
+		configuration.serviceName,
+	);
+	const provider = listAiProviders().find(
+		(candidate) => candidate.id === configuration.providerId,
+	);
+	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		configuration.credentialRef,
+		configuration.providerId,
+	).status;
+	const hasStoredCredential = credentialStatus === "configured";
+	const providerName = provider?.displayName ?? configuration.providerId;
+	const escapedConfigurationId = escapeHtml(configuration.id);
+	const escapedServiceName = escapeHtml(serviceName);
+
+	return `
+		<div class="pet-ui-modal pet-ai-overview-modal" data-ai-configuration-delete-modal>
+			<div class="pet-ui-modal__scrim pet-ai-overview-modal__scrim" data-ai-configuration-delete-cancel></div>
+			<div class="pet-ui-dialog pet-ai-overview-dialog" data-ai-configuration-delete-dialog role="dialog" aria-modal="true" aria-labelledby="ai-configuration-delete-title" tabindex="-1">
+				<div class="pet-ui-dialog__header">
+					<div class="pet-ui-dialog__copy">
+						<p class="pet-ui-dialog__eyebrow">删除 AI 连接</p>
+						<h3 id="ai-configuration-delete-title">删除「${escapedServiceName}」？</h3>
+					</div>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-delete-cancel>取消</button>
+				</div>
+				<div class="pet-ui-dialog__body">
+					<p>此操作会从本机移除「${escapedServiceName}」的连接配置（${escapeHtml(providerName)}）。</p>
+					${
+						hasStoredCredential
+							? `
+						<label class="pet-ai-config-delete-credential-option">
+							<input type="checkbox" data-ai-configuration-delete-credential checked />
+							<span>同时删除本机保存的 API Key（含该服务商的旧版共享 Key）</span>
+						</label>
+						<p class="pet-ai-config-delete-credential-note" data-ai-configuration-delete-note>不勾选时会保留本机 Key：它仍存储在本机凭据文件中，可被同一服务商的其他连接或旧版本继续使用；如需彻底清除，请勾选后再删除。</p>
+						`
+							: `<p>该连接没有已保存的本机 API Key。</p>`
+					}
+				</div>
+				<div class="pet-ai-config-delete-actions">
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-delete-cancel>取消</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-ai-configuration-delete-confirm="${escapedConfigurationId}">确认删除</button>
+				</div>
+			</div>
+		</div>
+	`.trim();
+}
+
 export function renderAiConfigurationOverviewDialog({
 	configurationId,
 	aiConfigurations,

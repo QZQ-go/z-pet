@@ -164,6 +164,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiSettingsPage: ConsoleAiSettingsPage;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
+	pendingDeleteAiConfigurationId: string | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -174,6 +175,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiSettingsPage: ConsoleAiSettingsStateController["setAiSettingsPage"];
 	setOpenAiConfigurationMenuId: ConsoleAiSettingsStateController["setOpenAiConfigurationMenuId"];
 	setAiConfigurationOverviewId: ConsoleAiSettingsStateController["setAiConfigurationOverviewId"];
+	setPendingDeleteAiConfigurationId: ConsoleAiSettingsStateController["setPendingDeleteAiConfigurationId"];
 	setAiSettingsFormHasDraftApiKey: ConsoleAiSettingsStateController["setAiSettingsFormHasDraftApiKey"];
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
@@ -237,6 +239,7 @@ export function mountActiveConsoleSectionInteractions({
 	aiSettingsPage,
 	openAiConfigurationMenuId,
 	aiConfigurationOverviewId,
+	pendingDeleteAiConfigurationId,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
@@ -247,6 +250,7 @@ export function mountActiveConsoleSectionInteractions({
 	setAiSettingsPage,
 	setOpenAiConfigurationMenuId,
 	setAiConfigurationOverviewId,
+	setPendingDeleteAiConfigurationId,
 	setAiSettingsFormHasDraftApiKey,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
@@ -445,6 +449,7 @@ export function mountActiveConsoleSectionInteractions({
 				initialAiSettingsPage: aiSettingsPage,
 				initialOpenAiConfigurationMenuId: openAiConfigurationMenuId,
 				initialAiConfigurationOverviewId: aiConfigurationOverviewId,
+				initialPendingDeleteAiConfigurationId: pendingDeleteAiConfigurationId,
 				initialAiModelDiscoveryResult: aiModelDiscoveryResult,
 				initialIsTestingAiConnection: isTestingAiConnection,
 				initialIsDiscoveringAiModels: isDiscoveringAiModels,
@@ -455,6 +460,7 @@ export function mountActiveConsoleSectionInteractions({
 				setAiSettingsPage,
 				setOpenAiConfigurationMenuId,
 				setAiConfigurationOverviewId,
+				setPendingDeleteAiConfigurationId,
 				setAiSettingsFormHasDraftApiKey,
 				setAiConnectionDiagnostic,
 				setAiModelDiscoveryResult,

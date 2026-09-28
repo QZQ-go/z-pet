@@ -642,6 +642,11 @@ export function renderAiSettingsFormDialog({
 											<span class="pet-ai-config-form-row__label">${escapeHtml(formatAiCredentialPolicyLabel(credentialPolicy))}</span>
 											<span class="pet-ai-config-form-row__control">
 												<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="${aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured" ? "已保存，留空保留原密钥" : "输入 API Key"}" />
+												${
+													aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured"
+														? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-config-credential-clear" type="button" data-ai-credential-clear>清除已保存的 Key</button>`
+														: ""
+												}
 												<small>${escapeHtml(credentialPolicyHelp)}</small>
 												${renderAiFieldFeedback("credential", fieldFeedback.credential)}
 											</span>

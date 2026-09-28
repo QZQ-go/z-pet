@@ -19,6 +19,7 @@ describe("console AI settings state", () => {
 			aiSettingsPage: "connections",
 			openAiConfigurationMenuId: null,
 			aiConfigurationOverviewId: null,
+			pendingDeleteAiConfigurationId: null,
 			aiSettingsEditingConfigurationId: null,
 			aiSettingsFormHasDraftApiKey: false,
 			aiConnectionDiagnostic: null,
@@ -81,6 +82,7 @@ describe("console AI settings state", () => {
 			aiSettingsPage: "advanced",
 			openAiConfigurationMenuId: null,
 			aiConfigurationOverviewId: null,
+			pendingDeleteAiConfigurationId: null,
 			aiSettingsEditingConfigurationId: "configuration-1",
 			aiSettingsFormHasDraftApiKey: true,
 			aiConnectionDiagnostic: diagnostic,
@@ -116,11 +118,18 @@ describe("console AI settings state", () => {
 			aiConfigurationOverviewId: "configuration-1",
 		});
 
+		controller.setPendingDeleteAiConfigurationId("configuration-1");
+		expect(controller.getSnapshot()).toMatchObject({
+			openAiConfigurationMenuId: null,
+			pendingDeleteAiConfigurationId: "configuration-1",
+		});
+
 		controller.setAiSettingsPage("connections");
 		expect(controller.getSnapshot()).toMatchObject({
 			aiSettingsPage: "connections",
 			openAiConfigurationMenuId: null,
 			aiConfigurationOverviewId: null,
+			pendingDeleteAiConfigurationId: null,
 		});
 	});
 });

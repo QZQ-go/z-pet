@@ -20,6 +20,7 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsPage: ConsoleAiSettingsPage;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
+	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -41,6 +42,8 @@ export interface ConsoleAiSettingsStateController {
 	setAiSettingsPage(aiSettingsPage: ConsoleAiSettingsPage): void;
 	setOpenAiConfigurationMenuId(openAiConfigurationMenuId: string | null): void;
 	setAiConfigurationOverviewId(aiConfigurationOverviewId: string | null): void;
+	/** ZP-2026-0085：待确认删除的连接——确认框提供“同时删除本机凭据”语义。 */
+	setPendingDeleteAiConfigurationId(pendingDeleteAiConfigurationId: string | null): void;
 	setAiSettingsFormHasDraftApiKey(aiSettingsFormHasDraftApiKey: boolean): void;
 	setAiConnectionDiagnostic(
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null,
@@ -114,6 +117,7 @@ export function createConsoleAiSettingsState(
 	let aiSettingsPage: ConsoleAiSettingsPage = "connections";
 	let openAiConfigurationMenuId: string | null = null;
 	let aiConfigurationOverviewId: string | null = null;
+	let pendingDeleteAiConfigurationId: string | null = null;
 	let aiSettingsEditingConfigurationId: string | null = null;
 	let aiSettingsFormHasDraftApiKey = false;
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
@@ -132,6 +136,7 @@ export function createConsoleAiSettingsState(
 				aiSettingsPage,
 				openAiConfigurationMenuId,
 				aiConfigurationOverviewId,
+				pendingDeleteAiConfigurationId,
 				aiSettingsEditingConfigurationId,
 				aiSettingsFormHasDraftApiKey,
 				aiConnectionDiagnostic,
@@ -163,12 +168,17 @@ export function createConsoleAiSettingsState(
 			aiSettingsPage = nextAiSettingsPage;
 			openAiConfigurationMenuId = null;
 			aiConfigurationOverviewId = null;
+			pendingDeleteAiConfigurationId = null;
 		},
 		setOpenAiConfigurationMenuId(nextOpenAiConfigurationMenuId) {
 			openAiConfigurationMenuId = nextOpenAiConfigurationMenuId;
 		},
 		setAiConfigurationOverviewId(nextAiConfigurationOverviewId) {
 			aiConfigurationOverviewId = nextAiConfigurationOverviewId;
+			openAiConfigurationMenuId = null;
+		},
+		setPendingDeleteAiConfigurationId(nextPendingDeleteAiConfigurationId) {
+			pendingDeleteAiConfigurationId = nextPendingDeleteAiConfigurationId;
 			openAiConfigurationMenuId = null;
 		},
 		setAiSettingsFormHasDraftApiKey(nextAiSettingsFormHasDraftApiKey) {

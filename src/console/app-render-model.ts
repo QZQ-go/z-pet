@@ -78,6 +78,7 @@ export function createConsoleRenderModel({
 		aiSettingsPage: aiState.aiSettingsPage,
 		openAiConfigurationMenuId: aiState.openAiConfigurationMenuId,
 		aiConfigurationOverviewId: aiState.aiConfigurationOverviewId,
+		pendingDeleteAiConfigurationId: aiState.pendingDeleteAiConfigurationId,
 		aiSettingsEditingConfigurationId: aiState.aiSettingsEditingConfigurationId,
 		aiSettingsFormHasDraftApiKey: aiState.aiSettingsFormHasDraftApiKey,
 		aiModelOptions: getConsoleAiModelOptions(

@@ -128,6 +128,7 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsPage: ConsoleAiSettingsPage;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
+	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
@@ -589,6 +590,7 @@ export function renderConsoleMarkup({
 	aiSettingsPage,
 	openAiConfigurationMenuId,
 	aiConfigurationOverviewId,
+	pendingDeleteAiConfigurationId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
@@ -674,6 +676,7 @@ export function renderConsoleMarkup({
 							aiSettingsPage,
 							openAiConfigurationMenuId,
 							aiConfigurationOverviewId,
+							pendingDeleteAiConfigurationId,
 							aiSettingsEditingConfigurationId,
 							aiSettingsFormHasDraftApiKey,
 							aiModelOptions,

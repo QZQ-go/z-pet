@@ -2602,7 +2602,87 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 		findConfigurationAction("data-ai-configuration-delete")?.click();
+
+		// ZP-2026-0085：删除先进入确认框；无已保存 Key 的连接不提供清理选项。
+		const deleteDialog = root.querySelector<HTMLElement>("[data-ai-configuration-delete-dialog]");
+		expect(deleteDialog).not.toBeNull();
+		expect(root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]")).toBeNull();
+		expect(root.textContent).toContain("没有已保存的本机 API Key");
+		// 未确认前配置仍在
+		expect(aiSettingsStore.getConfigurations()).toHaveLength(2);
+
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")?.click();
+
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
+		expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
+	});
+
+	it("deletes the local credential only when the user opts in and explains retention (ZP-2026-0085)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		const keptConnection = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "Kept key",
+			modelId: "gpt-4o-mini",
+		});
+		const removedConnection = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "Removed key",
+			modelId: "gpt-4o-mini",
+		});
+		aiCredentialStore.setCredential(keptConnection.credentialRef, "kept-key");
+		aiCredentialStore.setCredential(removedConnection.credentialRef, "removed-key");
+		// 旧 provider id fallback key：删除连接勾选清理时应一并移除。
+		aiCredentialStore.setCredential("openai-compatible", "legacy-provider-key");
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester: () => Promise.resolve({
+				ok: true,
+				providerId: "openai-compatible",
+				modelId: "gpt-4o-mini",
+				baseURL: "",
+				apiFormat: "openai-responses",
+				endpointKind: "responses",
+				credentialSource: "not-required",
+			}),
+		});
+
+		openAiPanel(root);
+
+		const deleteActionFor = (configurationId: string): HTMLButtonElement | undefined =>
+			Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"))
+				.find((action) => action.dataset.aiConfigurationDelete === configurationId);
+
+		// 保留凭据：取消勾选后确认，Key 保留并提示保留原因。
+		deleteActionFor(removedConnection.id)?.click();
+		const keepCredentialCheckbox = root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]");
+		expect(keepCredentialCheckbox).not.toBeNull();
+		keepCredentialCheckbox!.checked = false;
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")?.click();
+
+		expect(aiSettingsStore.getConfigurations().map((configuration) => configuration.id)).not.toContain(removedConnection.id);
+		expect(aiCredentialStore.getCredential(removedConnection.credentialRef)).toBe("removed-key");
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "AI 连接已删除",
+				message: expect.stringContaining("保留了本机 API Key"),
+			}),
+		);
+
+		// 清理凭据：保持勾选确认，连接级 ref 与旧 provider id key 一并删除。
+		deleteActionFor(keptConnection.id)?.click();
+		expect(root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]")?.checked).toBe(true);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")?.click();
+
+		expect(aiCredentialStore.getCredential(keptConnection.credentialRef)).toBeUndefined();
+		expect(aiCredentialStore.getCredential("openai-compatible")).toBeUndefined();
 	});
 
 	it("keeps chat action diagnostics out of the visible diagnostics page", async () => {

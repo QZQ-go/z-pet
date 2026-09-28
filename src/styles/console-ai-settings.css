@@ -347,6 +347,44 @@
   width: min(420px, calc(100vw - 40px));
 }
 
+/* ZP-2026-0085：删除连接确认框——凭据清理选项与保留原因说明。 */
+.pet-ai-config-delete-credential-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--pet-console-text);
+  cursor: pointer;
+}
+
+.pet-ai-config-delete-credential-option input[type="checkbox"] {
+  margin: 0;
+  flex: none;
+}
+
+.pet-ai-config-delete-credential-note {
+  margin: 4px 0 0;
+  color: var(--pet-console-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pet-ai-config-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.pet-ai-config-credential-clear {
+  justify-self: start;
+  margin-top: 6px;
+}
+
 .pet-ai-overview-list {
   display: grid;
   gap: 0;
