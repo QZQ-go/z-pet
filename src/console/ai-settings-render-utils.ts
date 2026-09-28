@@ -123,6 +123,56 @@ export function getEffectiveAiApiBaseURL(
     ?? normalizeAiServiceBaseURL(defaultBaseURL);
 }
 
+export type AiApiBaseURLValidation =
+  | { severity: "error"; message: string }
+  | { severity: "note"; message: string };
+
+/**
+ * ZP-2026-0087：保存/测试前的 API 地址校验。
+ * error 阻断保存与测试；note 说明保存时的规范化行为（自动去掉端点后缀/尾斜杠）。
+ */
+export function validateAiApiBaseURLInput(
+  baseURL: string | undefined,
+): AiApiBaseURLValidation | null {
+  const trimmed = baseURL?.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return {
+      severity: "error",
+      message: "API 地址无法识别：请填写以 http:// 或 https:// 开头的完整地址。",
+    };
+  }
+
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return {
+      severity: "error",
+      message: "API 地址仅支持 http/https 协议。",
+    };
+  }
+
+  if (!url.hostname) {
+    return {
+      severity: "error",
+      message: "API 地址缺少主机名。",
+    };
+  }
+
+  if (trimmed !== normalizeAiServiceBaseURL(trimmed)) {
+    return {
+      severity: "note",
+      message: "将按 API 根地址保存：结尾的端点后缀（如 /chat/completions）或多余斜杠会自动去掉。",
+    };
+  }
+
+  return null;
+}
+
 export function shouldRenderApiAddressField({
   aiSettings,
   servicePreset,

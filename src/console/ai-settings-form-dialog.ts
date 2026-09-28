@@ -15,6 +15,8 @@ import {
 	getEffectiveAiApiBaseURL,
 	getServicePresetForSettings,
 	shouldRenderApiAddressField,
+	validateAiApiBaseURLInput,
+	type AiApiBaseURLValidation,
 } from "./ai-settings-render-utils";
 import { renderAiServicePresetChooser } from "./ai-settings-provider-picker";
 import { renderAiDefaultModelSelector } from "./ai-settings-model-selector";
@@ -135,6 +137,7 @@ function getAiConnectionTestSaveBlocker({
 	defaultBaseURL,
 	hasDraftApiKey,
 	credentialPolicy,
+	baseURLValidation,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiCredentialStore: AiCredentialStore;
@@ -142,6 +145,7 @@ function getAiConnectionTestSaveBlocker({
 	defaultBaseURL: string | undefined;
 	hasDraftApiKey: boolean;
 	credentialPolicy: AiCredentialPolicy;
+	baseURLValidation: AiApiBaseURLValidation | null;
 }): AiTestSaveBlocker {
 	const credentialRef = aiSettings.credentialRef ?? aiSettings.providerId;
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
@@ -160,6 +164,14 @@ function getAiConnectionTestSaveBlocker({
 		return {
 			field: "baseURL",
 			message: "缺少 API 地址，填写服务商 API 根地址后才能测试。",
+		};
+	}
+
+	// ZP-2026-0087：协议 / 格式错误的地址在测试前明确指出。
+	if (baseURLValidation?.severity === "error") {
+		return {
+			field: "baseURL",
+			message: baseURLValidation.message,
 		};
 	}
 
@@ -468,6 +480,7 @@ export function renderAiSettingsFormDialog({
 		defaultBaseURL: defaultApiBaseURL,
 		isEditingApiAddress: editingApiAddress,
 	});
+	const baseURLValidation = validateAiApiBaseURLInput(aiSettings.baseURL);
 	const credentialPolicy = resolveAiServicePresetCredentialPolicy(
 		servicePreset,
 		aiSettings.authPolicy,
@@ -481,6 +494,7 @@ export function renderAiSettingsFormDialog({
 				defaultBaseURL: defaultApiBaseURL,
 				hasDraftApiKey,
 				credentialPolicy,
+				baseURLValidation,
 			});
 	const fieldFeedback = getAiConnectionFormFeedback(
 		aiSettingsFormMode === "add-model" ? null : aiConnectionDiagnostic,

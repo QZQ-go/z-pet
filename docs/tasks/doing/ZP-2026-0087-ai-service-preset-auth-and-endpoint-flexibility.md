@@ -35,6 +35,7 @@ Related: ZP-2026-0036
 
 - 2026-09-28 步骤 1 完成：`AiSettingsSnapshot.authPolicy` 连接级认证模式（仅 `custom-openai-compatible` 持久化非默认值），`getAiCredentialPolicyForSettings` / `resolveAiServicePresetCredentialPolicy` 解析覆盖，表单新增“认证方式”选择，readiness、网关、标题任务与连接卡片全链路生效；新增 catalog / store / panel / readiness 测试。
 - 2026-09-28 步骤 2 完成：连接表单为支持自定义 endpoint 的服务（`requiresBaseUrl`）显示“API 地址”摘要行与“修改 API 地址”入口，展开后地址输入预填默认地址并显示“当前生效”摘要（随输入就地更新）；`aiSettingsFormEditingApiAddress` 编辑态进入 ConsoleAiSettingsState 并在切换服务商 / 重开表单时复位；切换 preset 后地址替换为新预设默认且不沿用旧值。视觉 QA（`?view=console-smoke&section=ai`，DPR 2）：1100x760 / 820x620 / 560x420 均无水平溢出，地址输入宽度 532/517/425px，对话框正文纵向滚动为设计行为；ego-browser 截图在本环境超时不可用，以 DOM 度量为证。注：`?view=console` 普通浏览器视图的 AI 区交互在基线同样不生效（非本任务引入），QA 走 console-smoke 表面。
+- 2026-09-28 步骤 3 完成：`validateAiApiBaseURLInput` 在保存/测试前校验协议（仅 http/https）、URL 可解析性与主机名，错误地址禁用“测试并保存”、阻断“仅保存”（toast + 字段反馈，不落盘）；端点后缀/尾斜杠以非阻断说明展示（按原始输入校验，草稿地址已规范化）；测试覆盖错误路径与规范化说明。
 
 ## 验收标准
 

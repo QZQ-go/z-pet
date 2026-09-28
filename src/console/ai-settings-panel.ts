@@ -41,6 +41,7 @@ import {
 	getDefaultApiBaseURLForSettings,
 	getEffectiveAiApiBaseURL,
 	getServicePresetForSettings,
+	validateAiApiBaseURLInput,
 } from "./ai-settings-render-utils";
 import {
 	createDefaultAiCredentialStorageNoticeReader,
@@ -600,15 +601,31 @@ export function mountAiSettingsPanelInteractions({
 			};
 		}
 
-		if (
-			baseUrlInput
-			&& servicePresetInput?.value === "custom-openai-compatible"
-			&& !baseUrlInput.value.trim()
-		) {
-			return {
-				field: "baseURL",
-				message: "缺少 API 地址，填写服务商 API 根地址后才能测试。",
-			};
+		// ZP-2026-0087：空地址与协议/格式错误在测试前明确指出（地址栏未渲染时不适用）。
+		if (baseUrlInput) {
+			const provider = listAiProviders().find(
+				(candidate) => candidate.id === aiSettingsFormDraft.providerId,
+			);
+			const defaultBaseURL = getDefaultApiBaseURLForSettings(
+				provider,
+				getServicePresetForSettings(aiSettingsFormDraft),
+			);
+
+			if (!baseUrlInput.value.trim() && !defaultBaseURL?.trim()) {
+				return {
+					field: "baseURL",
+					message: "缺少 API 地址，填写服务商 API 根地址后才能测试。",
+				};
+			}
+
+			// 校验原始输入：草稿中的地址已经过规范化，端点后缀会被提前剥掉。
+			const baseURLValidation = validateAiApiBaseURLInput(baseUrlInput.value);
+			if (baseURLValidation?.severity === "error") {
+				return {
+					field: "baseURL",
+					message: baseURLValidation.message,
+				};
+			}
 		}
 
 		if (!modelInput.value.trim()) {
@@ -621,16 +638,34 @@ export function mountAiSettingsPanelInteractions({
 		return null;
 	};
 
+	// ZP-2026-0087：规范化说明（端点后缀/尾斜杠保存时自动去掉），不阻断但保存前可见。
+	// 草稿地址已被规范化，这里校验原始输入才能看到用户刚粘贴的端点后缀。
+	const getTestSaveNoticeMessage = (): string | null => {
+		if (!baseUrlInput) {
+			return null;
+		}
+
+		const baseURLValidation = validateAiApiBaseURLInput(baseUrlInput.value);
+		return baseURLValidation?.severity === "note" ? baseURLValidation.message : null;
+	};
+
+	// 仅保存路径的硬校验：协议/格式错误的地址不允许落盘。
+	const getBaseURLSaveError = (): string | null => {
+		const baseURLValidation = validateAiApiBaseURLInput(aiSettingsFormDraft.baseURL);
+		return baseURLValidation?.severity === "error" ? baseURLValidation.message : null;
+	};
+
 	const updateTestSaveControls = (): void => {
 		const blocker = getTestSaveBlockerMessage();
+		const notice = blocker ? null : getTestSaveNoticeMessage();
 
 		if (testSaveConfigurationAction) {
 			testSaveConfigurationAction.disabled = Boolean(blocker);
 		}
 
 		if (testSaveDisabledReason) {
-			testSaveDisabledReason.textContent = blocker?.message ?? "";
-			testSaveDisabledReason.hidden = !blocker;
+			testSaveDisabledReason.textContent = blocker?.message ?? notice ?? "";
+			testSaveDisabledReason.hidden = !blocker && !notice;
 		}
 
 		updateFieldFeedback("credential", null);
@@ -1311,6 +1346,11 @@ export function mountAiSettingsPanelInteractions({
 				if (apiKeyInput) {
 					apiKeyInput.value = "";
 				}
+			},
+			readSaveValidationError: getBaseURLSaveError,
+			onSaveValidationError: (message) => {
+				updateTestSaveControls();
+				updateFieldFeedback("baseURL", message);
 			},
 			refreshDraftFromSettings: (nextAiSettings) => {
 				aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);

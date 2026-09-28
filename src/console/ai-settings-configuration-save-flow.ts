@@ -30,6 +30,8 @@ export function createAiSettingsConfigurationSaveFlowController({
 	readDraft,
 	readApiKey,
 	clearApiKeyInput,
+	readSaveValidationError,
+	onSaveValidationError,
 	refreshDraftFromSettings,
 	hasTestSaveBlocker,
 	updateTestSaveControls,
@@ -54,6 +56,9 @@ export function createAiSettingsConfigurationSaveFlowController({
 	readDraft: () => ConsoleAiSettingsFormDraft;
 	readApiKey: () => string;
 	clearApiKeyInput: () => void;
+	/** ZP-2026-0087：仅保存路径的硬校验（如协议/格式错误的 API 地址）。 */
+	readSaveValidationError: () => string | null;
+	onSaveValidationError?: (message: string) => void;
 	refreshDraftFromSettings: (
 		aiSettings: AiSettingsSnapshot,
 	) => ConsoleAiSettingsFormDraft;
@@ -97,6 +102,17 @@ export function createAiSettingsConfigurationSaveFlowController({
 		closeForm: boolean;
 		showToast: boolean;
 	}): Promise<AiSettingsConfiguration | null> => {
+		// ZP-2026-0087：协议/格式错误的 API 地址不允许落盘，先于任何写入明确指出。
+		const saveValidationError = readSaveValidationError();
+		if (saveValidationError) {
+			onSaveValidationError?.(saveValidationError);
+			toastController.show({
+				title: "API 地址无法保存",
+				message: saveValidationError,
+			});
+			return null;
+		}
+
 		let savedConfiguration: AiSettingsConfiguration;
 
 		try {

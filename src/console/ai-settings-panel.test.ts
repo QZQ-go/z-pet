@@ -1971,6 +1971,72 @@ describe("ai-settings-panel", () => {
 		);
 	});
 
+	it("points out invalid API addresses before testing or saving (ZP-2026-0087)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		const testSaveAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-test-save]",
+		);
+		const disabledReason = root.querySelector<HTMLElement>("[data-ai-test-save-disabled-reason]");
+		if (!apiKeyInput || !testSaveAction || !disabledReason) {
+			throw new Error("Expected test-and-save controls to mount");
+		}
+
+		apiKeyInput.value = "openai-compatible-key";
+		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+		const typeInvalidAddress = (value: string): void => {
+			const input = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]');
+			if (!input) {
+				throw new Error("Expected API address input to mount");
+			}
+			input.value = value;
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		};
+
+		// 缺少协议：无法解析。
+		typeInvalidAddress("api.example.com/v1");
+		expect(testSaveAction.disabled).toBe(true);
+		expect(disabledReason.textContent).toContain("http:// 或 https://");
+
+		// 错误协议。
+		typeInvalidAddress("ftp://api.example.com/v1");
+		expect(testSaveAction.disabled).toBe(true);
+		expect(disabledReason.textContent).toContain("仅支持 http/https");
+
+		// 仅保存同样被拦截，且连接不落盘。
+		typeInvalidAddress("ftp://api.example.com/v1");
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
+		await vi.waitFor(() => {
+			expect(toastControllerShowMock).toHaveBeenCalledWith(
+				expect.objectContaining({ title: "API 地址无法保存" }),
+			);
+		});
+		expect(aiSettingsStore.getConfigurations()).toHaveLength(0);
+		expect(
+			root.querySelector<HTMLElement>('[data-ai-field-feedback="baseURL"]')?.textContent,
+		).toContain("仅支持 http/https");
+
+		// 端点后缀：不阻断，但保存前明确说明会规范化。
+		typeInvalidAddress("https://api.example.com/v1/chat/completions");
+		expect(testSaveAction.disabled).toBe(false);
+		expect(disabledReason.hidden).toBe(false);
+		expect(disabledReason.textContent).toContain("API 根地址");
+		expect(disabledReason.textContent).toContain("自动去掉");
+	});
+
 	it("tests and saves a connection, closing the form only after a successful diagnostic", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
