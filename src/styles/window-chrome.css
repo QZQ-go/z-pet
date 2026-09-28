@@ -50,6 +50,15 @@
   padding-left: 16px;
 }
 
+/* Chat and console identify themselves through their content; avoid a second
+   product title beside the left-side window tools. Keep the element so the
+   titlebar remains a continuous drag region and its accessible label remains
+   available to assistive technology. */
+.pet-window-titlebar[data-window-view="chat"] .pet-window-titlebar__title,
+.pet-window-titlebar[data-window-view="console"] .pet-window-titlebar__title {
+  visibility: hidden;
+}
+
 .pet-window-caption {
   box-sizing: border-box;
   display: inline-grid;

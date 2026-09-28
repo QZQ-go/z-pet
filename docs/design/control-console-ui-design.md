@@ -339,6 +339,6 @@ AI 设置的“高级设置 / 会话”提供彼此独立的“新会话默认�
 
 ## 窗口顶部
 
-控制台窗口顶部按平台处理。macOS 上使用系统交通灯按钮 + overlay titlebar，让侧栏和主内容表面延伸到窗口最上方；Windows 使用 40px 定制顶栏，左侧导航图标、蓝图工具栏与右侧三枚窗口按钮共用一行。窗口按钮各宽 46px，右侧 138px 为固定安全区，关闭按钮触达窗口右边缘。普通设置页显示轻量窗口标题；蓝图页由自身工具栏占用标题位置。
+控制台窗口顶部按平台处理。macOS 上使用系统交通灯按钮 + overlay titlebar，让侧栏和主内容表面延伸到窗口最上方；Windows 使用 40px 定制顶栏，左侧导航图标、蓝图工具栏与右侧三枚窗口按钮共用一行。窗口按钮各宽 46px，右侧 138px 为固定安全区，关闭按钮触达窗口右边缘。聊天和普通设置页不再显示额外的“聊天 / 控制台”标题文字；蓝图页由自身工具栏占用标题位置。
 
 创建参数由 `src/shell/pet-console-window.ts`、`src/shell/window-chrome-policy.ts` 和 Rust windowing 保持一致：Windows 为 `decorations: false`、原生阴影与 resize，macOS 仍为 `decorations: true` + overlay。共享 `src/shell/windows-window-chrome.ts` 承接拖拽、最小化、最大化 / 还原、关闭及状态监听，`src/styles/window-chrome.css` 负责内容高度与工具栏安全区。蓝图工具栏仍在原 DOM slot 内，以保留事件与焦点；窄窗口抽屉展开时暂时隐藏蓝图工具栏，导航和窗口按钮仍可用。自绘按钮暂不支持悬停 Snap Layout 菜单，原生验收边界见 [ZP-2026-0085](../tasks/done/ZP-2026-0085-windows-custom-titlebar.md)。
