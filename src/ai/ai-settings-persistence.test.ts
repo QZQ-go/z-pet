@@ -7,6 +7,7 @@ import {
 	createStoredAiSettingsState,
 } from "./ai-settings-persistence";
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from "./ai-settings-store";
+import { createPersistentAiCredentialStore } from "./ai-credential-store";
 
 function createStorageStub(): Pick<Storage, "getItem" | "setItem"> {
 	const map = new Map<string, string>();
@@ -320,5 +321,51 @@ describe("independent model choices and historical connection tests", () => {
     await reloaded.refresh!();
     expect(reloaded.getConfigurations()[0].connectionTest).toBeUndefined();
     expect(reloaded.getLastUsedModel()).toEqual({ configurationId: second.id, modelId: "second" });
+  });
+});
+
+describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
+  it("lets a chat window read the exact connection, credentialRef and model the console saved", async () => {
+    // 控制台窗口：保存连接 → 写凭据 → flush 落盘（与 ai-settings-configuration-save-flow 同序）。
+    const appStore = createAppStoreStub();
+    const consoleStore = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    const saved = consoleStore.saveConfiguration({
+      providerId: "openai",
+      serviceName: "Work endpoint",
+      modelId: "gpt-4o-mini",
+      modelIds: ["gpt-4o-mini"],
+      baseURL: "https://api.example.com/v1",
+    });
+    await consoleStore.flush?.();
+
+    // 聊天窗口：稍后打开，从同一 canonical 文件解析出同一条连接。
+    const chatStore = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    const chatConfiguration = chatStore
+      .getConfigurations()
+      .find((configuration) => configuration.id === saved.id);
+    expect(chatConfiguration).toBeDefined();
+    expect(chatConfiguration?.credentialRef).toBe(saved.credentialRef);
+    expect(chatConfiguration?.providerId).toBe("openai");
+    expect(chatConfiguration?.modelIds).toEqual(["gpt-4o-mini"]);
+  });
+
+  it("lets a chat credential store refresh read the key the console window persisted", async () => {
+    const driver = {
+      snapshot: {} as Record<string, string | undefined>,
+      async load() {
+        return { ...this.snapshot };
+      },
+      async save(snapshot: Record<string, string | undefined>) {
+        this.snapshot = { ...snapshot };
+      },
+    };
+    const consoleCredentialStore = await createPersistentAiCredentialStore(driver);
+    const chatCredentialStore = await createPersistentAiCredentialStore(driver);
+
+    await consoleCredentialStore.setCredential("ai-connection:work", "work-key");
+    await chatCredentialStore.refresh?.();
+
+    expect(chatCredentialStore.getCredential("ai-connection:work")).toBe("work-key");
+    expect(chatCredentialStore.getCredentialStatus("ai-connection:work").status).toBe("configured");
   });
 });

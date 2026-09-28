@@ -304,7 +304,8 @@ function isPristinePreferences(preferences: PetPreferences): boolean {
 
 export function createDefaultBackupService(options: {
   preferencesPort: BackupPreferencesPort;
-  aiSettingsStore: AiSettingsStore;
+  /** ZP-2026-0084：AI 持久化 degraded 时缺省；备份的 AI 部分显式失败，不静默当作空配置。 */
+  aiSettingsStore?: AiSettingsStore;
   aiCredentialStore?: AiCredentialStore;
   installedAssetRegistry?: InstalledAssetRegistry;
   onImported?: () => void;
@@ -315,7 +316,10 @@ export function createDefaultBackupService(options: {
     return invoke<T>(command, args);
   };
   const driver = createTauriAppDataAssetStoreDriver();
-  const service = createBackupService({ ...options, assetDriver: native ? driver : browserAssetDriver(),
+  const service = createBackupService({
+    ...options,
+    aiSettingsStore: options.aiSettingsStore ?? createUnavailableAiSettingsStore(),
+    assetDriver: native ? driver : browserAssetDriver(),
     credentials: native ? {
       seal: (password, context, connections) => nativeInvoke("backup_seal_credentials", { password, context, connections }),
       restore: (envelope, password, context, mappings) => nativeInvoke("backup_restore_credentials", { envelope, password, context, mappings }),
@@ -352,8 +356,40 @@ export function createDefaultBackupService(options: {
   } };
 }
 
-function openBrowserBackup(): Promise<Uint8Array | null> {
-  return new Promise((resolve, reject) => {
+/**
+ * ZP-2026-0084：AI 持久化 degraded 时的拒绝型 store。备份的 AI 部分
+ * （连接清单、设置恢复）显式失败并提示恢复路径，绝不把"读不到配置"
+ * 静默当作"没有配置"。
+ */
+function createUnavailableAiSettingsStore(): AiSettingsStore {
+  const unavailable = (): never => {
+    throw new BackupError("AI 配置存储暂不可用，请先在 AI 设置中重试恢复，再进行备份操作。");
+  };
+  return {
+    getSnapshot: unavailable,
+    subscribe: () => () => undefined,
+    refresh: unavailable,
+    flush: unavailable,
+    replaceState: unavailable,
+    setSnapshot: unavailable,
+    getConfigurations: unavailable,
+    getLastUsedModel: unavailable,
+    setLastUsedModel: unavailable,
+    getDefaultChatModel: unavailable,
+    setDefaultChatModel: unavailable,
+    hasExplicitModelSelection: unavailable,
+    recordConnectionTest: unavailable,
+    getActiveConfigurationId: unavailable,
+    getTitleTaskModel: unavailable,
+    setTitleTaskModel: unavailable,
+    saveConfiguration: unavailable,
+    activateConfiguration: unavailable,
+    deactivateConfiguration: unavailable,
+    deleteConfiguration: unavailable,
+  };
+}
+
+function openBrowserBackup(): Promise<Uint8Array | null> {  return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file"; input.accept = ".zpetbackup";
     input.addEventListener("cancel", () => resolve(null), { once: true });

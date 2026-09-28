@@ -49,7 +49,7 @@ import {
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
-import { renderAiSettingsPanel } from "./ai-settings";
+import { renderAiPersistenceFailureSurface, renderAiSettingsPanel } from "./ai-settings";
 import { renderAssistantSkillsPanel } from "./assistant-skills-panel";
 import { renderBackupSettingsGroup } from "./backup-panel";
 import { renderLegacyRecoverySettingsGroup } from "./legacy-recovery-panel";
@@ -135,6 +135,8 @@ export interface RenderConsoleMarkupOptions {
 	defaultChatModel: AiTitleTaskModelConfig | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
+	/** AI 持久化 degraded（ZP-2026-0084）：AI 面板替换为只读失败表面。 */
+	aiPersistenceFailureReason?: string;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
@@ -442,6 +444,7 @@ function renderConsoleWorkspace({
 	activeSection,
 	panelMarkup,
 	aiSettingsPage,
+	aiPersistenceFailureReason,
 	activeActionEditorAssetsPage,
 	returnToBlueprint,
 }: {
@@ -449,6 +452,7 @@ function renderConsoleWorkspace({
 	returnToBlueprint: boolean;
 	panelMarkup: string;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiPersistenceFailureReason?: string;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
@@ -463,6 +467,7 @@ function renderConsoleWorkspace({
 	const headerActions = renderConsoleWorkspaceHeaderActions({
 		activeSection,
 		aiSettingsPage,
+		aiPersistenceFailureReason,
 		returnToBlueprint,
 	});
 	const isImmersiveWorkspace = activeSection === "blueprint";
@@ -486,10 +491,12 @@ function renderConsoleWorkspace({
 function renderConsoleWorkspaceHeaderActions({
 	activeSection,
 	aiSettingsPage,
+	aiPersistenceFailureReason,
 	returnToBlueprint,
 }: {
 	activeSection: PetConsoleSection;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiPersistenceFailureReason?: string;
 	returnToBlueprint: boolean;
 }): string {
 	if (activeSection === "traits") {
@@ -512,7 +519,7 @@ function renderConsoleWorkspaceHeaderActions({
 		});
 	}
 
-	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
+	if (activeSection === "ai" && aiSettingsPage !== "advanced" && !aiPersistenceFailureReason) {
 		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
 			<button class="${PET_CONSOLE_UI_CLASSES.button} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
 		</div>`;
@@ -589,6 +596,7 @@ export function renderConsoleMarkup({
 	defaultChatModel,
 	titleTaskModel,
 	aiCredentialStore,
+	aiPersistenceFailureReason,
 	aiConnectionDiagnostic,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
@@ -653,7 +661,13 @@ export function renderConsoleMarkup({
 			: activeSection === "traits"
 				? renderPetTraitsPanel({ appearance, dividerPercent, traitsDraft })
 				: activeSection === "ai"
-					? renderAiSettingsPanel({
+					? aiPersistenceFailureReason
+						? `
+							<section class="pet-console-panel" data-console-panel="ai">
+								${renderAiPersistenceFailureSurface(aiPersistenceFailureReason)}
+							</section>
+						`.trim()
+						: renderAiSettingsPanel({
 							aiSettings: aiSettingsFormDraft,
 							aiSettingsFormMode,
 							aiSettingsFormStage,
@@ -746,6 +760,7 @@ export function renderConsoleMarkup({
 						activeSection,
 						panelMarkup,
 						aiSettingsPage,
+						aiPersistenceFailureReason,
 						activeActionEditorAssetsPage,
 						returnToBlueprint,
 	        })}

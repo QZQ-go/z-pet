@@ -35,10 +35,16 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	preferencesRepositoryService: PetPreferencesRepositoryService;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 	preferencesState: ConsolePreferencesStateController;
-	aiSettingsStore: AiSettingsStore;
-	aiCredentialStore: AiCredentialStore;
-	aiConnectionTester: PetConsoleAiConnectionTester;
-	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
+	/** AI 持久化 ready 时必有；degraded 时缺省并传 aiPersistenceFailure。 */
+	aiSettingsStore?: AiSettingsStore;
+	aiCredentialStore?: AiCredentialStore;
+	aiConnectionTester?: PetConsoleAiConnectionTester;
+	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
+	aiPersistenceFailure?: {
+		reason: string;
+		retry: () => void;
+	};
 	aiSettingsState: ConsoleAiSettingsStateController;
 	surfaceState: ConsoleSurfaceStateController;
 	actionEditorPanelState: ActionEditorPanelState;
@@ -63,6 +69,7 @@ export function createConsoleSectionInteractionMountOptions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiPersistenceFailure,
 	aiSettingsState,
 	surfaceState,
 	actionEditorPanelState,
@@ -97,6 +104,7 @@ export function createConsoleSectionInteractionMountOptions({
 		aiCredentialStore,
 		aiConnectionTester,
 		aiModelDiscoverer,
+		aiPersistenceFailure,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,
 		aiSettingsPage: aiState.aiSettingsPage,

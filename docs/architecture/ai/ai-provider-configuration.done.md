@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-20
+> 最后更新：2026-09-28
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -200,6 +200,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析；支持连接默认与模型级 metadata 覆盖
 - `src/ai/ai-settings-store.ts`：app-scoped AI provider settings、默认 / 最近使用选择、版本化测试记录和显式模型引用解析；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata，包括可选模型级 `apiFormat`
 - `src/ai/ai-settings-persistence.ts`：app-scoped 设置的 Tauri app store 持久化、best-effort 写入队列和 `flush()` 落盘结果暴露
+- `src/ai/ai-persistence-bootstrap.ts`：AI 配置持久化统一 bootstrap（ZP-2026-0084）——settings 与 credential store 的 `ready` / `degraded`（`timeout` / `load-failed`）状态机、晚到结果恢复、`retry()`、窗口级共享实例 `getDefaultAiPersistenceBootstrap()` 和显式 browser-local 通道；控制台 / 聊天 / 快速输入 / 故事 / 默认 responder 兜底都从这里解析，生产路径不回退 WebView localStorage 或内存实现
 - `src/console/ai-settings-configuration-save-flow.ts`：连接保存 / 测试并保存流程，含凭据失败回滚与落盘失败提示
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
 - `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约
@@ -224,6 +225,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - OpenCode 只能作为设计参考或显式导入来源，不能作为 z-pet 默认运行时依赖。
 - provider settings 是 app-scoped data，不属于可分享桌宠套组。
 - credentials 是 credential-scoped secrets，只能进入 z-pet credential store。
+- AI settings / credential store 的解析必须走统一 bootstrap（ZP-2026-0084）：canonical 加载失败或超时进入显式 degraded（只读 + 可重试），不得静默回退 WebView localStorage 或内存实现伪装可用；浏览器 demo 的 browser-local 实现必须显式标记且不是桌面事实源。静态边界检查 `src/ai/ai-persistence-boundary.test.ts` 守住该规则。
 - 连接保存、编辑和测试不得切换已有会话；测试模型、新会话默认、最近使用与会话当前模型必须分离。
 - 聊天模型身份必须包含连接 id 与模型 id；显式引用失效时提示重选，不静默切换连接或账号。
 - 连接测试和聊天失败必须输出脱敏诊断，避免继续用单一“连接设置没有通过验证”掩盖 root cause。

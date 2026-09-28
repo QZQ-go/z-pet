@@ -1,4 +1,4 @@
-import { type AiCredentialRef, type AiCredentialStore, createPersistentAiCredentialStore } from '../ai/ai-credential-store';
+import { type AiCredentialRef, type AiCredentialStore } from '../ai/ai-credential-store';
 import type { AiChatMessage, AiChatStreamMessage, AiTextStreamRunner } from '../ai/ai-gateway';
 import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-service';
 import { createCompanionAgentBridge } from '../ai/companion-agent-bridge';
@@ -11,10 +11,8 @@ import {
   type AiSettingsStore,
   type AiSettingsSnapshot,
   resolveAiModelSelection,
-  createStorageAiSettingsStore,
 } from '../ai/ai-settings-store';
-import { createTauriAppScopedAiSettingsStore } from '../ai/ai-settings-persistence';
-import { createTauriLocalFileAiCredentialPersistence } from '../ai/ai-tauri-credential-persistence';
+import { getDefaultAiPersistenceBootstrap } from '../ai/ai-persistence-bootstrap';
 import { createTauriAiTextStreamRunner } from '../ai/ai-tauri-text-chat-runner';
 import {
   createPetAiRuntimeCapabilityPrompt,
@@ -243,13 +241,25 @@ function createSystemAiChatMessage(systemPrompt: string): AiChatMessage {
 export async function createDefaultPetChatAiResponder(
   input: CreateDefaultPetChatAiResponderInput = {},
 ): Promise<PetChatResponder> {
-  const aiSettingsStore = input.aiSettingsStore ?? (input.aiSettings ? undefined : await resolveDefaultAiSettingsStore());
+  // ZP-2026-0084：settings / credential 兜底统一走窗口级共享 bootstrap，
+  // 不再各自创建第二份持久化实例或回退 WebView localStorage。
+  const needsDefaultStores = !input.aiSettingsStore || !input.credentialStore;
+  const persistenceOutcome = needsDefaultStores && typeof window !== 'undefined'
+    ? await getDefaultAiPersistenceBootstrap().whenSettled()
+    : undefined;
+  const aiSettingsStore = input.aiSettingsStore
+    ?? (input.aiSettings ? undefined
+      : persistenceOutcome?.status === 'ready' ? persistenceOutcome.aiSettingsStore : undefined);
   const aiSettings = input.aiSettings ?? resolveAiModelSelection(aiSettingsStore);
   if (!aiSettings || !aiSettings.models?.some((model) => model.enabled && model.id === (input.modelId ?? aiSettings.modelId))) {
     throw new Error("AI connection or model is not configured");
   }
   const credentialStore = input.credentialStore
-    ?? await createPersistentAiCredentialStore(createTauriLocalFileAiCredentialPersistence());
+    ?? (persistenceOutcome?.status === 'ready' ? persistenceOutcome.aiCredentialStore : undefined);
+  if (!credentialStore) {
+    // Fail closed：AI 持久化不可用时不创建隐式内存凭据实现。
+    throw new Error("AI credential store is unavailable");
+  }
   const service = createAiGatewayService({
     env: input.env ?? {},
     credentialStore,
@@ -278,24 +288,6 @@ export async function createDefaultPetChatAiResponder(
     suppressPersona: input.suppressPersona,
     createId: input.createId,
   });
-}
-
-async function resolveDefaultAiSettingsStore(): Promise<AiSettingsStore | undefined> {
-  if (typeof window === 'undefined') {
-    return undefined;
-  }
-
-  if ('__TAURI_INTERNALS__' in window || '__TAURI__' in window) {
-    try {
-      return await createTauriAppScopedAiSettingsStore({
-        legacyStorage: window.localStorage,
-      });
-    } catch {
-      // Fall back to WebView-local settings when the app-scoped store is unavailable.
-    }
-  }
-
-  return createStorageAiSettingsStore(window.localStorage);
 }
 
 function findAiSettingsModelMetadata(

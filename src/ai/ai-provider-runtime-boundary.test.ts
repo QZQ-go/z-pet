@@ -38,15 +38,18 @@ describe("AI provider runtime boundary", () => {
 
   test("uses the local z-pet credentials file as the default persisted AI credential backend", () => {
     const mainSource = readProjectFile("../main.ts")
-    const consoleBootstrapSource = readProjectFile("../bootstrap/console-app.ts")
+    const persistenceBootstrapSource = readProjectFile("./ai-persistence-bootstrap.ts")
     const responderSource = readProjectFile("../chat/pet-chat-ai-responder.ts")
 
     expect(mainSource).not.toContain("createTauriLocalFileAiCredentialPersistence")
     expect(mainSource).not.toContain("createPersistentAiCredentialStore")
-    expect(consoleBootstrapSource).toContain("createTauriLocalFileAiCredentialPersistence")
-    expect(consoleBootstrapSource).toContain("createPersistentAiCredentialStore")
-    expect(consoleBootstrapSource).not.toContain("createTauriKeychainAiCredentialPersistence")
-    expect(responderSource).toContain("createTauriLocalFileAiCredentialPersistence")
+    // ZP-2026-0084：canonical 凭据持久化由统一 bootstrap 模块拥有；
+    // responder 兜底复用窗口级共享 bootstrap，不再自建持久化实例。
+    expect(persistenceBootstrapSource).toContain("createTauriLocalFileAiCredentialPersistence")
+    expect(persistenceBootstrapSource).toContain("createPersistentAiCredentialStore")
+    expect(persistenceBootstrapSource).not.toContain("createTauriKeychainAiCredentialPersistence")
+    expect(responderSource).toContain("getDefaultAiPersistenceBootstrap")
+    expect(responderSource).not.toContain("createPersistentAiCredentialStore")
     expect(responderSource).not.toContain("createTauriKeychainAiCredentialPersistence")
   })
 
