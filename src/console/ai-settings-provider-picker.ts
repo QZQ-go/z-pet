@@ -1,54 +1,191 @@
-import { listAiServicePresets } from "../ai/ai-service-preset-catalog";
+import {
+	listAiServicePresets,
+	type AiCredentialPolicy,
+	type AiServicePresetDescriptor,
+} from "../ai/ai-service-preset-catalog";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 const LOCAL_PRESET_IDS = new Set(["ollama", "lm-studio", "llama-cpp", "vllm"]);
 
+/**
+ * ZP-2026-0091：服务商选择首屏只保留少量推荐路径。
+ * 完整目录通过搜索或“更多服务”进入；推荐列表是产品选择，不是能力开关。
+ */
+export const AI_PROVIDER_PICKER_RECOMMENDED_PRESET_IDS = [
+	"openai",
+	"anthropic",
+	"gemini",
+	"deepseek",
+	"zhipu-glm",
+	"ollama",
+] as const;
+
+function getAiServicePresetGroupLabel(presetId: string): string {
+	if (presetId === "custom-openai-compatible") {
+		return "自定义服务";
+	}
+	return LOCAL_PRESET_IDS.has(presetId) ? "本地模型" : "云端服务";
+}
+
+function formatAiCredentialPolicySearchLabel(policy: AiCredentialPolicy): string {
+	if (policy === "none") {
+		return "无需 api key";
+	}
+	if (policy === "optional") {
+		return "api key 可选";
+	}
+	return "api key 必填";
+}
+
+/**
+ * ZP-2026-0091：搜索索引覆盖用户可理解的事实——服务名、服务说明、推荐 /
+ * 默认模型、认证方式和本地 / 云端 / 自定义标签。
+ * 不包含 provider id、preset id、endpoint 地址或任何敏感字段。
+ */
+export function buildAiServicePresetSearchText(
+	preset: AiServicePresetDescriptor,
+): string {
+	return [
+		preset.displayName,
+		getAiServicePresetGroupLabel(preset.id),
+		formatAiCredentialPolicySearchLabel(preset.credentialPolicy),
+		preset.defaultModelId,
+		...preset.recommendedModelIds,
+		preset.note ?? "",
+	]
+		.join(" ")
+		.toLowerCase();
+}
+
+function renderAiServicePresetCard(
+	preset: AiServicePresetDescriptor,
+	searchText: string,
+): string {
+	return `
+		<button class="pet-ai-service-preset-card" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}" data-ai-service-preset-search-text="${escapeHtml(searchText)}">
+			<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(preset.displayName.slice(0, 1).toUpperCase())}</span>
+			<span>${escapeHtml(preset.displayName)}</span>
+			<span class="pet-ai-service-preset-card__arrow" aria-hidden="true">›</span>
+		</button>
+	`;
+}
+
 export function renderAiServicePresetChooser(): string {
 	const presets = listAiServicePresets();
+	const recommendedIds = new Set<string>(AI_PROVIDER_PICKER_RECOMMENDED_PRESET_IDS);
+	// 展开列表只包含推荐以外的服务，保证“更多服务（N）”的 N 与实际新增项数一致；
+	// 搜索跨推荐组 + 展开列表过滤，任一服务只会出现一次。
 	const groups = [
-		{ label: "云端服务", presets: presets.filter((preset) => !LOCAL_PRESET_IDS.has(preset.id) && preset.id !== "custom-openai-compatible") },
-		{ label: "本地模型", presets: presets.filter((preset) => LOCAL_PRESET_IDS.has(preset.id)) },
+		{ label: "云端服务", presets: presets.filter((preset) => !LOCAL_PRESET_IDS.has(preset.id) && preset.id !== "custom-openai-compatible" && !recommendedIds.has(preset.id)) },
+		{ label: "本地模型", presets: presets.filter((preset) => LOCAL_PRESET_IDS.has(preset.id) && !recommendedIds.has(preset.id)) },
 		{ label: "自定义服务", presets: presets.filter((preset) => preset.id === "custom-openai-compatible") },
 	];
+	const recommendedPresets = AI_PROVIDER_PICKER_RECOMMENDED_PRESET_IDS
+		.map((presetId) => presets.find((preset) => preset.id === presetId))
+		.filter((preset): preset is AiServicePresetDescriptor => Boolean(preset));
+	const remainingCount = presets.length - recommendedPresets.length;
 	return `
 		<section class="pet-ai-provider-picker" data-ai-service-preset-chooser>
-			<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-service-preset-search aria-label="搜索服务商" placeholder="搜索服务商…" autocomplete="off" />
-			${groups.map((group) => `
-				<section class="pet-ai-provider-picker__group" data-ai-service-preset-group aria-label="${group.label}">
-					<h4>${group.label}</h4>
-					<div class="pet-ai-service-preset-grid">
-						${group.presets.map((preset) => `
-							<button class="pet-ai-service-preset-card" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}" data-ai-service-preset-search-text="${escapeHtml(`${preset.id} ${preset.displayName} ${group.label}`.toLowerCase())}">
-								<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(preset.displayName.slice(0, 1).toUpperCase())}</span>
-								<span>${escapeHtml(preset.displayName)}</span>
-								<span class="pet-ai-service-preset-card__arrow" aria-hidden="true">›</span>
-							</button>
-						`).join("")}
-					</div>
-				</section>
-			`).join("")}
-			<p class="pet-ui-empty" data-ai-service-preset-no-results role="status" hidden>没有匹配的服务商，试试其他名称。</p>
+			<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-service-preset-search aria-label="搜索服务商" placeholder="搜索服务、模型或认证方式…" autocomplete="off" />
+			<section class="pet-ai-provider-picker__group pet-ai-provider-picker__group--recommended" data-ai-service-preset-group data-ai-service-preset-recommended-group aria-label="推荐服务">
+				<h4>推荐服务</h4>
+				<div class="pet-ai-service-preset-grid">
+					${recommendedPresets.map((preset) => renderAiServicePresetCard(preset, buildAiServicePresetSearchText(preset))).join("")}
+				</div>
+			</section>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-provider-picker__more" type="button" data-ai-service-preset-more aria-expanded="false">
+				<span data-ai-service-preset-more-label>更多服务（${remainingCount}）</span>
+			</button>
+			<div class="pet-ai-provider-picker__full" data-ai-service-preset-full-list hidden>
+				${groups.map((group) => `
+					<section class="pet-ai-provider-picker__group" data-ai-service-preset-group aria-label="${group.label}">
+						<h4>${group.label}</h4>
+						<div class="pet-ai-service-preset-grid">
+							${group.presets.map((preset) => renderAiServicePresetCard(preset, buildAiServicePresetSearchText(preset))).join("")}
+						</div>
+					</section>
+				`).join("")}
+			</div>
+			<p class="pet-ui-empty" data-ai-service-preset-no-results role="status" hidden>没有匹配的服务商，试试服务名、模型名或“本地”。</p>
 		</section>
 	`;
 }
 
+/**
+ * ZP-2026-0091：选择器的三个视图状态——
+ * 收起（默认，仅推荐）、展开（推荐 + 其余服务的分组目录，“更多服务（N）”的 N
+ * 即展开新增项数）、搜索（跨推荐组与展开列表过滤完整目录，每个服务只出现一次）。
+ * 全部就地更新 hidden 属性，不触发控制台整段重渲染；重渲染后回到收起态。
+ */
 export function mountAiServicePresetSearch(root: HTMLElement): void {
+	const section = root.querySelector<HTMLElement>("[data-ai-service-preset-chooser]");
 	const search = root.querySelector<HTMLInputElement>("[data-ai-service-preset-search]");
-	const groups = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-service-preset-group]"));
-	const empty = root.querySelector<HTMLElement>("[data-ai-service-preset-no-results]");
-	search?.addEventListener("input", () => {
+	if (!section || !search) {
+		return;
+	}
+
+	const recommendedGroup = section.querySelector<HTMLElement>("[data-ai-service-preset-recommended-group]");
+	const fullList = section.querySelector<HTMLElement>("[data-ai-service-preset-full-list]");
+	const moreToggle = section.querySelector<HTMLButtonElement>("[data-ai-service-preset-more]");
+	const moreLabel = moreToggle?.querySelector<HTMLElement>("[data-ai-service-preset-more-label]");
+	const empty = section.querySelector<HTMLElement>("[data-ai-service-preset-no-results]");
+	const fullGroups = Array.from(section.querySelectorAll<HTMLElement>("[data-ai-service-preset-full-list] [data-ai-service-preset-group]"));
+	let expanded = false;
+
+	const fullMoreLabel = moreLabel?.textContent ?? "更多服务";
+
+	const apply = (): void => {
 		const query = search.value.trim().toLowerCase();
+		// ZP-2026-0091 审核收口：搜索覆盖完整目录（推荐组 + 展开列表），
+		// 推荐服务被推荐组承载，不会因完整列表只含剩余服务而搜不到。
+		const matchesQuery = (option: HTMLElement): boolean =>
+			!query || (option.dataset.aiServicePresetSearchText?.includes(query) ?? false);
+		const showFull = expanded || query.length > 0;
 		let total = 0;
-		for (const group of groups) {
+
+		let recommendedMatches = 0;
+		recommendedGroup?.querySelectorAll<HTMLElement>("[data-ai-service-preset-search-text]").forEach((option) => {
+			const visible = matchesQuery(option);
+			option.hidden = !visible;
+			if (visible) recommendedMatches += 1;
+		});
+		if (recommendedGroup) {
+			recommendedGroup.hidden = recommendedMatches === 0;
+		}
+		total += recommendedMatches;
+
+		for (const group of fullGroups) {
 			let matches = 0;
 			for (const option of group.querySelectorAll<HTMLElement>("[data-ai-service-preset-search-text]")) {
-				option.hidden = !option.dataset.aiServicePresetSearchText?.includes(query);
-				if (!option.hidden) matches += 1;
+				const visible = showFull && matchesQuery(option);
+				option.hidden = !visible;
+				if (visible) matches += 1;
 			}
-			group.hidden = matches === 0;
+			group.hidden = !showFull || matches === 0;
 			total += matches;
 		}
-		if (empty) empty.hidden = total > 0;
+
+		if (fullList) {
+			fullList.hidden = !showFull;
+		}
+		if (moreToggle) {
+			moreToggle.hidden = Boolean(query);
+			moreToggle.setAttribute("aria-expanded", String(expanded));
+		}
+		if (moreLabel) {
+			moreLabel.textContent = expanded ? "收起推荐以外的服务" : fullMoreLabel;
+		}
+		if (empty) {
+			// 只有搜索没有命中才提示空结果；收起 / 展开态不显示。
+			empty.hidden = !(query.length > 0 && total === 0);
+		}
+	};
+
+	moreToggle?.addEventListener("click", () => {
+		expanded = !expanded;
+		apply();
 	});
+	search.addEventListener("input", apply);
+	apply();
 }

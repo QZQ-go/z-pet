@@ -233,6 +233,56 @@ export function mountAiSettingsPanelInteractions({
 		target?.focus();
 	};
 
+	/**
+	 * ZP-2026-0091：修复连接直接落到可修正字段。
+	 * 字段与 0089 的修复方向、0090 的智谱路线建议一一对应；无单一字段
+	 * （账号权限 / 网络）时回到表单默认入口。
+	 */
+	const focusConnectionRepairField = (field: string): void => {
+		if (field === "credential") {
+			const credentialInput = root.querySelector<HTMLElement>("[data-ai-credential-input]");
+			if (credentialInput) {
+				credentialInput.focus();
+				return;
+			}
+			focusFormEntry();
+			return;
+		}
+		if (field === "baseURL") {
+			const addressInput = root.querySelector<HTMLElement>("[data-ai-base-url-field]");
+			if (addressInput) {
+				addressInput.focus();
+				return;
+			}
+			const editEntry = root.querySelector<HTMLButtonElement>("[data-ai-api-address-edit]");
+			if (editEntry) {
+				editEntry.click();
+				root.querySelector<HTMLElement>("[data-ai-base-url-field]")?.focus();
+				return;
+			}
+			focusFormEntry();
+			return;
+		}
+		if (field === "modelId") {
+			const modelTrigger = root.querySelector<HTMLElement>("[data-ai-default-model-menu] [data-ai-select-menu-trigger]");
+			if (modelTrigger) {
+				modelTrigger.focus();
+				return;
+			}
+			focusFormEntry();
+			return;
+		}
+		if (field === "api-format") {
+			const advancedSection = root.querySelector<HTMLDetailsElement>("[data-ai-settings-advanced-section]");
+			if (advancedSection) {
+				advancedSection.open = true;
+				advancedSection.querySelector<HTMLElement>("summary")?.focus();
+				return;
+			}
+		}
+		focusFormEntry();
+	};
+
 	const openFirstRunProviderSelection = (): void => {
 		setAiFirstRunSetupView(null);
 		setAiSettingsFormMode("create");
@@ -893,31 +943,68 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
+	// ZP-2026-0091：编辑与“修复连接”共用同一编辑入口；修复额外聚焦可修正字段。
+	const openConnectionEditor = (
+		configurationId: string | undefined,
+		repairField?: string,
+	): void => {
+		const configuration = readConfigurationById({
+			aiSettingsStore,
+			configurationId,
+		});
+
+		if (!configuration) {
+			return;
+		}
+
+		aiSettingsFormDraft = createDraftFromConfiguration(configuration);
+		modelItems = [...aiSettingsFormDraft.modelIds];
+		modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
+		setAiSettingsFormDraft(aiSettingsFormDraft);
+		setAiSettingsFormMode("edit", configuration.id);
+		aiSettingsFormStage = "connection-form";
+		setAiSettingsFormStage(aiSettingsFormStage);
+		setAiConnectionDiagnostic(null);
+		setAiSettingsFormHasDraftApiKey(false);
+		setAiModelDiscoveryResult(null);
+		syncMarkup();
+		if (repairField) {
+			focusConnectionRepairField(repairField);
+		} else {
+			focusFormEntry();
+		}
+	};
+
 	editConfigurationActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			setOpenConfigurationMenu(null);
 			collapseApiAddressEditing();
-			const configuration = readConfigurationById({
-				aiSettingsStore,
-				configurationId: action.dataset.aiConfigurationEdit,
-			});
+			openConnectionEditor(action.dataset.aiConfigurationEdit);
+		});
+	});
 
-			if (!configuration) {
-				return;
-			}
+	// ZP-2026-0091：开始聊天只打开聊天窗口，不改写任何连接 / 会话级选模。
+	const chatActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-chat]"),
+	);
+	chatActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			setOpenConfigurationMenu(null);
+			void openPetChatWindow();
+		});
+	});
 
-			aiSettingsFormDraft = createDraftFromConfiguration(configuration);
-			modelItems = [...aiSettingsFormDraft.modelIds];
-			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiSettingsFormMode("edit", configuration.id);
-			aiSettingsFormStage = "connection-form";
-			setAiSettingsFormStage(aiSettingsFormStage);
-			setAiConnectionDiagnostic(null);
-			setAiSettingsFormHasDraftApiKey(false);
-			setAiModelDiscoveryResult(null);
-			syncMarkup();
-			focusFormEntry();
+	const repairConnectionActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-repair]"),
+	);
+	repairConnectionActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			setOpenConfigurationMenu(null);
+			collapseApiAddressEditing();
+			openConnectionEditor(
+				action.dataset.aiConfigurationRepair,
+				action.dataset.aiConfigurationRepairField,
+			);
 		});
 	});
 

@@ -354,9 +354,22 @@ button.pet-ai-first-run__choice:focus-visible {
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
-  width: 138px;
+  max-width: 348px;
   min-width: 0;
+}
+
+/* ZP-2026-0091：地址错配 / 最近失败的就地修复提示；缺 Key 状态由摘要行表达。 */
+.pet-ai-config-card__issue {
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--pet-ui-danger);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .pet-ai-config-card__model-summary,
@@ -673,6 +686,36 @@ button.pet-ai-first-run__choice:focus-visible {
   color: var(--pet-ui-text-muted);
   font-size: 12px;
   font-weight: 500;
+}
+
+/* ZP-2026-0091：更多服务是目录导航入口，按低频链接动作降权呈现。 */
+.pet-ai-provider-picker__more {
+  justify-self: start;
+  margin-top: -6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  text-align: left;
+}
+
+.pet-ai-provider-picker__more:hover,
+.pet-ai-provider-picker__more:focus-visible {
+  color: var(--pet-ui-accent-hover);
+  text-decoration: underline;
+}
+
+.pet-ai-provider-picker__full {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-ai-provider-picker__full[hidden] {
+  display: none;
 }
 
 .pet-ai-service-preset-grid {

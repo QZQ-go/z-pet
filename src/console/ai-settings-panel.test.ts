@@ -25,7 +25,7 @@ import {
 	openAiSettingsFormForPreset,
 } from "./test-helpers";
 
-const { createPetConsoleToastControllerMock, toastControllerShowMock } =
+const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetChatWindowMock } =
 	vi.hoisted(() => {
 		const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
 
@@ -37,6 +37,7 @@ const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 				destroy: vi.fn(),
 			})),
 			toastControllerShowMock,
+			openPetChatWindowMock: vi.fn(() => Promise.resolve()),
 		};
 	});
 
@@ -85,6 +86,11 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
+// ZP-2026-0091：卡片“开始聊天”动作只打开聊天窗口；测试里 mock 掉 Tauri 窗口创建。
+vi.mock("../shell/pet-chat-window", () => ({
+	openPetChatWindow: openPetChatWindowMock,
+}));
+
 describe("ai-settings-panel", () => {
 	afterEach(() => {
 		defaultAiChatTraceStore.clear();
@@ -92,6 +98,7 @@ describe("ai-settings-panel", () => {
 		vi.unstubAllGlobals();
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
+		openPetChatWindowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
@@ -131,7 +138,7 @@ describe("ai-settings-panel", () => {
 		secondCleanup();
 	});
 
-	it("starts new AI connections with a service provider chooser", async () => {
+	it("starts new AI connections from a short recommended list with the full catalog behind more and search (ZP-2026-0091)", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -151,34 +158,54 @@ describe("ai-settings-panel", () => {
 		expect(dialog?.querySelector(".pet-ui-secondary-window__header")).not.toBeNull();
 		expect(dialog?.querySelector(".pet-ui-secondary-window__body")).not.toBeNull();
 		expect(dialog?.querySelector(".pet-ui-secondary-window__footer")).not.toBeNull();
-		expect(chooser?.textContent).toContain("OpenAI");
-		expect(chooser?.textContent).toContain("Anthropic");
-		expect(chooser?.textContent).toContain("Google Gemini");
-		expect(chooser?.textContent).toContain("OpenRouter");
-		expect(chooser?.textContent).toContain("DeepSeek");
-		expect(chooser?.textContent).toContain("Qwen / DashScope");
-		expect(chooser?.textContent).toContain("Moonshot / Kimi");
-		expect(chooser?.textContent).toContain("SiliconFlow");
-		expect(chooser?.textContent).toContain("Groq");
-		expect(chooser?.textContent).toContain("Mistral AI");
-		expect(chooser?.textContent).toContain("Perplexity");
-		expect(chooser?.textContent).toContain("MiniMax");
-		expect(chooser?.textContent).toContain("xAI");
-		expect(chooser?.textContent).toContain("智谱 GLM");
-		// ZP-2026-0090：BigModel / Z.ai 与通用 / Coding Plan 模式在选择器中可分辨。
-		expect(chooser?.textContent).toContain("Coding Plan");
-		expect(chooser?.textContent).toContain("Z.ai");
-		expect(chooser?.textContent).toContain("火山方舟 / 豆包");
-		expect(chooser?.textContent).toContain("百度文心 / 千帆");
-		expect(chooser?.textContent).toContain("腾讯混元");
-		expect(chooser?.textContent).toContain("Ollama");
-		expect(chooser?.textContent).toContain("LM Studio");
-		expect(chooser?.textContent).toContain("llama.cpp");
-		expect(chooser?.textContent).toContain("vLLM");
-		expect(chooser?.textContent).toContain("自定义 OpenAI 兼容服务");
-		expect(chooser?.textContent).toContain("OpenCode Go");
+		expect(chooser?.textContent).toContain("推荐服务");
+
+		// ZP-2026-0091：首屏只呈现推荐路径，完整目录默认收起。
+		const visibleProviderIds = () => Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-service-preset-choose]"))
+			.filter((button) => !button.hidden)
+			.map((button) => button.dataset.aiServicePresetChoose);
+		expect(visibleProviderIds()).toEqual([
+			"openai",
+			"anthropic",
+			"gemini",
+			"deepseek",
+			"zhipu-glm",
+			"ollama",
+		]);
+		expect(root.querySelector<HTMLElement>("[data-ai-service-preset-full-list]")?.hidden).toBe(true);
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
 		expect(root.querySelector("[data-ai-settings-advanced-section]")).toBeNull();
+
+		const moreToggle = root.querySelector<HTMLButtonElement>("[data-ai-service-preset-more]");
+		if (!moreToggle) throw new Error("Expected provider picker more-services toggle to mount");
+		expect(moreToggle.getAttribute("aria-expanded")).toBe("false");
+		// 审核收口：标签中的数量与展开后实际新增的服务数一致（展开 = 推荐 + 剩余）。
+		const collapsedProviderIds = visibleProviderIds();
+		const moreLabelCount = Number(moreToggle.textContent?.match(/更多服务（(\d+)）/)?.[1]);
+		expect(Number.isFinite(moreLabelCount)).toBe(true);
+		expect(moreLabelCount).toBeGreaterThan(0);
+		moreToggle.click();
+
+		const expandedProviderIds = visibleProviderIds();
+		expect(expandedProviderIds).toHaveLength(collapsedProviderIds.length + moreLabelCount);
+		for (const presetId of [
+			"openai",
+			"openrouter",
+			"zhipu-glm-coding",
+			"zai-glm-coding",
+			"volcengine-doubao",
+			"vllm",
+			"custom-openai-compatible",
+			"opencode-go",
+		]) {
+			expect(expandedProviderIds).toContain(presetId);
+		}
+		// 每个服务在 DOM 中只出现一次：推荐与其余目录不重复渲染。
+		expect(new Set(expandedProviderIds).size).toBe(expandedProviderIds.length);
+		expect(moreToggle.getAttribute("aria-expanded")).toBe("true");
+		expect(moreToggle.textContent).toContain("收起");
+		moreToggle.click();
+		expect(visibleProviderIds()).toEqual(collapsedProviderIds);
 
 		chooseAiServicePreset(root, "custom-openai-compatible");
 
@@ -198,6 +225,15 @@ describe("ai-settings-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-ai-service-preset-back]")?.click();
 		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+		// 返回选择器回到收起的推荐首屏。
+		expect(visibleProviderIds()).toEqual([
+			"openai",
+			"anthropic",
+			"gemini",
+			"deepseek",
+			"zhipu-glm",
+			"ollama",
+		]);
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
 	});
 
@@ -221,7 +257,12 @@ describe("ai-settings-panel", () => {
 
 		const results = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-service-preset-choose]"))
 			.filter((button) => !button.hidden);
-		expect(results.map((button) => button.dataset.aiServicePresetChoose)).toEqual(["deepseek"]);
+		// ZP-2026-0091：搜索覆盖模型 ID——DeepSeek 服务与其模型生态（SiliconFlow / OpenCode Go 的 DeepSeek 系模型）都命中。
+		expect(results.map((button) => button.dataset.aiServicePresetChoose)).toEqual([
+			"deepseek",
+			"siliconflow",
+			"opencode-go",
+		]);
 		expect(root.querySelector<HTMLElement>("[data-ai-service-preset-no-results]")?.hidden).toBe(true);
 		expect(results[0]?.closest<HTMLElement>("[data-ai-service-preset-group]")?.hidden).toBe(false);
 		results[0]?.click();
@@ -232,7 +273,7 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getConfigurations()).toHaveLength(0);
 	});
 
-	it("shows an empty provider search result and restores all choices when cleared", async () => {
+	it("shows an empty provider search result and restores the recommended list when cleared", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -249,8 +290,15 @@ describe("ai-settings-panel", () => {
 		const visibleProviderIds = () => Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-service-preset-choose]"))
 			.filter((button) => !button.hidden)
 			.map((button) => button.dataset.aiServicePresetChoose);
-		const originalChoices = visibleProviderIds();
-		expect(originalChoices.length).toBeGreaterThan(0);
+		const recommendedChoices = visibleProviderIds();
+		expect(recommendedChoices).toEqual([
+			"openai",
+			"anthropic",
+			"gemini",
+			"deepseek",
+			"zhipu-glm",
+			"ollama",
+		]);
 
 		search.value = "no-such-ai-provider";
 		search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -258,12 +306,83 @@ describe("ai-settings-panel", () => {
 		expect(empty.hidden).toBe(false);
 		expect(empty.textContent).toContain("没有匹配的服务商");
 		expect(Array.from(root.querySelectorAll<HTMLElement>("[data-ai-service-preset-group]")).every((group) => group.hidden)).toBe(true);
+		// 搜索态接管目录，收起入口不再占位。
+		expect(root.querySelector<HTMLButtonElement>("[data-ai-service-preset-more]")?.hidden).toBe(true);
 
 		search.value = "";
 		search.dispatchEvent(new Event("input", { bubbles: true }));
-		expect(visibleProviderIds()).toEqual(originalChoices);
+		expect(visibleProviderIds()).toEqual(recommendedChoices);
 		expect(empty.hidden).toBe(true);
-		expect(Array.from(root.querySelectorAll<HTMLElement>("[data-ai-service-preset-group]")).every((group) => !group.hidden)).toBe(true);
+		expect(root.querySelector<HTMLElement>("[data-ai-service-preset-recommended-group]")?.hidden).toBe(false);
+		expect(root.querySelector<HTMLElement>("[data-ai-service-preset-full-list]")?.hidden).toBe(true);
+	});
+
+	// ZP-2026-0091：搜索覆盖描述（服务说明）、模型、认证方式与本地 / 云端标签，
+	// 不以 provider / preset id 作为可搜索内容。
+	it("searches services by description, model, auth policy and local tags without provider ids", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openAiPanel(root);
+		openAiProviderSelection(root);
+
+		const search = root.querySelector<HTMLInputElement>("[data-ai-service-preset-search]");
+		if (!search) throw new Error("Expected provider search to mount");
+		const searchProviderIds = (query: string): string[] => {
+			search.value = query;
+			search.dispatchEvent(new Event("input", { bubbles: true }));
+			return Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-service-preset-choose]"))
+				.filter((button) => !button.hidden)
+				.map((button) => button.dataset.aiServicePresetChoose)
+				.filter((id): id is string => typeof id === "string");
+		};
+
+		// 模型：推荐 / 默认模型 ID 命中对应服务。
+		expect(searchProviderIds("glm-5.3")).toEqual(expect.arrayContaining([
+			"zhipu-glm",
+			"zhipu-glm-coding",
+			"zai-glm",
+			"zai-glm-coding",
+		]));
+		expect(searchProviderIds("kimi-k2.6")).toContain("moonshot-kimi");
+		expect(searchProviderIds("sonar-pro")).toContain("perplexity");
+		// 审核收口：推荐服务由推荐组承载，搜索仍能命中（完整目录覆盖推荐 + 其余）。
+		expect(searchProviderIds("gemini-2.5-pro")).toEqual(["gemini"]);
+		expect(searchProviderIds("claude-haiku-4-5")).toEqual(["anthropic"]);
+		expect(searchProviderIds("ollama")).toEqual(["ollama"]);
+		expect(searchProviderIds("deepseek-v4-pro")).toEqual(["deepseek"]);
+		// 认证方式。
+		expect(searchProviderIds("无需")).toEqual(expect.arrayContaining([
+			"ollama",
+			"lm-studio",
+			"llama-cpp",
+		]));
+		expect(searchProviderIds("可选")).toContain("vllm");
+		// 本地 / 云端标签。
+		expect(searchProviderIds("本地")).toEqual(expect.arrayContaining([
+			"ollama",
+			"lm-studio",
+			"llama-cpp",
+			"vllm",
+		]));
+		// 描述 / 服务说明（ZP-2026-0090 智谱 Coding 套餐语义）。
+		expect(searchProviderIds("编程套餐")).toEqual(expect.arrayContaining([
+			"zhipu-glm-coding",
+			"zai-glm-coding",
+		]));
+		// 泛词命中说明（note 进入索引的取舍）：“自定义”以自定义服务为主，
+		// 服务说明里明确提到可改用自定义兼容服务的预设（如 Ollama）一并出现。
+		expect(searchProviderIds("自定义")).toEqual(expect.arrayContaining([
+			"custom-openai-compatible",
+			"ollama",
+		]));
+		// provider / preset id 不参与匹配。
+		expect(searchProviderIds("qwen-dashscope")).toEqual([]);
+		expect(searchProviderIds("custom-openai-compatible")).toEqual([]);
 	});
 
 	it.each([
@@ -760,6 +879,160 @@ describe("ai-settings-panel", () => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 			expect(cardLabel(withKey.id)).toContain("未验证");
 		});
+	});
+
+	// ZP-2026-0091：卡片动作回答“现在能不能聊、下一步做什么”，不改会话选模。
+	it("offers start-chat for chat-capable states and repair for missing keys without touching session models", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		const ready = aiSettingsStore.saveConfiguration({ providerId: "openai", serviceName: "Ready", modelId: "model-a" });
+		const missingKey = aiSettingsStore.saveConfiguration({ providerId: "anthropic", serviceName: "No Key", modelId: "model-b" });
+		await aiCredentialStore.setCredential(ready.credentialRef, "stored-key");
+
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+
+		try {
+			openAiPanel(root);
+
+			const findAction = (attributeName: string, id: string): HTMLButtonElement | undefined =>
+				Array.from(root.querySelectorAll<HTMLButtonElement>(`[${attributeName}]`))
+					.find((button) => button.getAttribute(attributeName) === id);
+			const previousSelection = aiSettingsStore.getLastUsedModel();
+
+			// 可聊天状态：开始聊天是主动作，没有修复入口。
+			expect(findAction("data-ai-configuration-chat", ready.id)).not.toBeUndefined();
+			expect(findAction("data-ai-configuration-repair", ready.id)).toBeUndefined();
+			findAction("data-ai-configuration-chat", ready.id)?.click();
+			expect(openPetChatWindowMock).toHaveBeenCalledTimes(1);
+			expect(openPetChatWindowMock).toHaveBeenCalledWith();
+			expect(aiSettingsStore.getLastUsedModel()).toEqual(previousSelection);
+			expect(aiSettingsStore.getDefaultChatModel()).toBeNull();
+
+			// 缺 Key 状态：修复动作聚焦 Key 输入，聊天降级到更多菜单。
+			const repairAction = findAction("data-ai-configuration-repair", missingKey.id);
+			expect(repairAction?.dataset.aiConfigurationRepairField).toBe("credential");
+			expect(repairAction?.textContent).toContain("填写 API Key");
+			const missingKeyCard = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+				.find((card) => card.dataset.aiConfigurationCard === missingKey.id);
+			expect(missingKeyCard?.querySelector("[data-ai-connection-repair-hint]")).toBeNull();
+			const missingKeyMenuChatAction = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-chat]"))
+				.find((button) => button.dataset.aiConfigurationChat === missingKey.id && button.closest('[role="menu"]'));
+			expect(missingKeyMenuChatAction).not.toBeUndefined();
+			repairAction?.click();
+
+			const credentialInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+			expect(credentialInput).not.toBeNull();
+			expect(document.activeElement).toBe(credentialInput);
+			expect(aiSettingsStore.getLastUsedModel()).toEqual(previousSelection);
+		} finally {
+			cleanup();
+			root.remove();
+		}
+	});
+
+	// ZP-2026-0091：智谱端点错配在卡片上作为“地址错误”就地暴露，并直达地址字段。
+	it("surfaces the zhipu endpoint mismatch as an in-place address error with a direct repair", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		const codingOnGeneral = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "zhipu-glm-coding",
+			serviceName: "Coding 错地址",
+			modelId: "glm-5.3",
+			baseURL: "https://open.bigmodel.cn/api/paas/v4",
+		});
+		await aiCredentialStore.setCredential(codingOnGeneral.credentialRef, "stored-key");
+
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+
+		try {
+			openAiPanel(root);
+
+			const card = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+				.find((candidate) => candidate.dataset.aiConfigurationCard === codingOnGeneral.id);
+			const addressError = card?.querySelector<HTMLElement>("[data-ai-connection-address-error]");
+			expect(addressError?.textContent).toContain("地址错误");
+			expect(addressError?.textContent).toContain("Coding");
+			expect(card?.querySelector<HTMLElement>("[data-ai-connection-repair-hint]")?.textContent).toContain("Coding");
+
+			const repairAction = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-repair]"))
+				.find((button) => button.dataset.aiConfigurationRepair === codingOnGeneral.id);
+			expect(repairAction?.dataset.aiConfigurationRepairField).toBe("baseURL");
+			expect(repairAction?.textContent).toContain("修复地址");
+			repairAction?.click();
+
+			const addressInput = root.querySelector<HTMLInputElement>("[data-ai-base-url-field]");
+			expect(addressInput).not.toBeNull();
+			expect(document.activeElement).toBe(addressInput);
+		} finally {
+			cleanup();
+			root.remove();
+		}
+	});
+
+	// ZP-2026-0091：最近失败的修复方向来自 ZP-2026-0089 契约，卡片不另写状态分类。
+	it("maps recent test failures to the contract repair direction on the card", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		const failed = aiSettingsStore.saveConfiguration({ providerId: "openai", serviceName: "模型失效", modelId: "model-a" });
+		await aiCredentialStore.setCredential(failed.credentialRef, "stored-key");
+		const revision = aiSettingsStore.getConfigurations().find((item) => item.id === failed.id)!.testRevision;
+		aiSettingsStore.recordConnectionTest(
+			failed.id,
+			{ modelId: "model-a", testedAt: "2026-09-27T08:00:00.000Z", ok: false, errorKind: "model-unavailable" },
+			revision,
+		);
+
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+
+		try {
+			openAiPanel(root);
+
+			const card = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+				.find((candidate) => candidate.dataset.aiConfigurationCard === failed.id);
+			expect(card?.querySelector<HTMLElement>("[data-ai-connection-test-status]")?.textContent).toContain("最近测试失败");
+			const hint = card?.querySelector<HTMLElement>("[data-ai-connection-repair-hint]");
+			expect(hint?.textContent).toContain("修复方向：模型");
+			expect(hint?.textContent).toContain("请确认模型 ID 可用");
+
+			const repairAction = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-repair]"))
+				.find((button) => button.dataset.aiConfigurationRepair === failed.id);
+			expect(repairAction?.dataset.aiConfigurationRepairField).toBe("modelId");
+			repairAction?.click();
+
+			expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
+			expect(document.activeElement?.closest("[data-ai-default-model-menu]")).not.toBeNull();
+		} finally {
+			cleanup();
+			root.remove();
+		}
 	});
 
 	// ZP-2026-0089：费用 / 限流 / 真实请求风险在触发前可见。
@@ -3209,7 +3482,7 @@ describe("ai-settings-panel", () => {
 			if (!trigger || !menu) throw new Error("Expected connection menu controls to mount");
 			const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
 			expect(items.map((item) => item.textContent?.trim())).toEqual([
-				"查看概览", "删除",
+				"查看概览", "删除并清除本机 Key",
 			]);
 			expect(menu.hidden).toBe(true);
 			trigger.focus();
