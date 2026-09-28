@@ -34,7 +34,7 @@ z-pet 需要为智谱 GLM 提供可理解的连接路径，并把 ZCode 的首�
 - **Coding Plan 专属 endpoint（OpenAI 协议）**：BigModel 为 `https://open.bigmodel.cn/api/coding/paas/v4`，Z.ai 为 `https://api.z.ai/api/coding/paas/v4`。官方明确这两个地址**不能**替换为通用 endpoint（`https://open.bigmodel.cn/api/paas/v4` / `https://api.z.ai/api/paas/v4`）。
 - **资源包 / 充值余额场景**应使用 OpenAI 协议通用 endpoint；Anthropic 接口只有在账号**从未购买过 Coding Plan** 且已获得额外加白时才会消耗余额，购买过套餐的账号（无论是否用完、是否到期）不会从余额扣费。也就是说，账号购买历史会改变同一 Anthropic 端点的计费行为，这是智谱账号体系的事实，不是协议层可探测的差异。
 - 开源仓库内置模板与文档口径存在一条值得注意的差异：v3.14.3 内置目录中 `zai-api` / `bigmodel-api`（Coding Plan，access type `zhipu-coding-plan-api-key`）绑定 `anthropic-messages` 协议与 `https://api.z.ai/api/anthropic` / `https://open.bigmodel.cn/api/anthropic`；`zai-standard-api` / `bigmodel-standard-api`（普通 API key）绑定 `openai-chat-completions` 与 `.../api/paas/v4`。即 Coding Plan 在产品内存在「账号套餐走 Anthropic 兼容端点」与「API Key 手动填写 OpenAI 兼容 coding 端点」两条官方接线，文档页描述的是后者。
-- 内置 Coding Plan 模板只附带 `GLM-5.3`、`GLM-5.3-Flash` 两个内置模型 ID；标准 API 模板附带约 23 个 GLM 系列模型 ID。同一份目录还包含 OpenCode Go / Zen 的六个模板（例如 `openai-chat-completions` + `https://opencode.ai/zen/go/v1`），说明 ZCode 也把 OpenCode 订阅入口当作普通兼容服务管理。
+- 内置 Coding Plan 模板只附带 `GLM-5.3`、`GLM-5.3-Flash` 两个内置模型 ID；标准 API 模板附带 24 个内置模型 ID（21 个 GLM 系列加 `codegeex-4`、`charglm-4`、`emohaa`，2026-09-29 复核）。同一份目录还包含 OpenCode Go / Zen 的六个模板（例如 `openai-chat-completions` + `https://opencode.ai/zen/go/v1`），说明 ZCode 也把 OpenCode 订阅入口当作普通兼容服务管理。
 
 来源：[官方配置文档](https://zcode.z.ai/cn/docs/configuration)、[zcode-builtin.json](https://github.com/zai-org/ZCode/blob/v3.14.3/config/provider/zcode-builtin.json)。
 
