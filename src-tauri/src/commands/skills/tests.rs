@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -12,11 +13,18 @@ use super::frontmatter::{parse_skill_frontmatter, strip_frontmatter_body, valid_
 use super::state::{ImportRecord, SkillsState};
 use super::{assemble_snapshot, build_chat_snapshot, refresh_locked, SkillsEnv};
 
+thread_local! {
+    // Hold the TempDir handles so they are removed when the test thread exits.
+    // `into_path()` would leak every generated directory (600MB per run for the
+    // import-bounds case), so keep ownership here instead.
+    static TEST_TEMP_DIRS: RefCell<Vec<tempfile::TempDir>> = const { RefCell::new(Vec::new()) };
+}
+
 fn temp_dir(tag: &str) -> PathBuf {
-    tempfile::tempdir_in(std::env::temp_dir())
-        .expect("tempdir")
-        .into_path()
-        .join(tag)
+    let dir = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let path = dir.path().join(tag);
+    TEST_TEMP_DIRS.with(|dirs| dirs.borrow_mut().push(dir));
+    path
 }
 
 fn write_skill(dir: &std::path::Path, markdown: &str) {
