@@ -215,4 +215,31 @@ describe("AI credential store", () => {
     const memoryStore = createMemoryAiCredentialStore({ openai: "stored-openai-key" })
     await expect(resolveAiCredentialKey(memoryStore, { providerId: "openai" })).resolves.toBe("stored-openai-key")
   })
+
+  // ZP-2026-0093：非设置窗口（pet-chat / pet-quick-input / pet-story）按
+  // ZP-2026-0085 边界拿不到 refs 枚举；窗口边界拒绝不得让持久化 bootstrap
+  // 降级，其他失败（如凭据文件不可读）仍必须抛出。
+  test("intent store tolerates window-boundary rejection when enumerating refs", async () => {
+    const driver = {
+      ...createRecordingDriver([]),
+      async listRefs() {
+        throw "ai-credential-window-not-allowed"
+      },
+    }
+
+    const store = await createIntentAiCredentialStore(driver)
+    expect(store.getCredentialStatus("ai-connection:any").status).toBe("missing")
+    await expect(store.refresh!()).resolves.toBeUndefined()
+  })
+
+  test("intent store still fails when refs enumeration fails for other reasons", async () => {
+    const driver = {
+      ...createRecordingDriver([]),
+      async listRefs() {
+        throw "credential-file-unavailable"
+      },
+    }
+
+    await expect(createIntentAiCredentialStore(driver)).rejects.toBe("credential-file-unavailable")
+  })
 })

@@ -1,0 +1,84 @@
+ID: ZP-2026-0093
+Kind: ops
+Priority: P0
+Title: AI 模型配置开源发行 E2E 门禁
+Owner: qzq
+Created: 2026-09-27
+Updated: 2026-09-28
+Scope: ai, tauri, e2e, release
+Source: 2026-09-27 AI 模型配置开源发行审计
+Depends-On: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086, ZP-2026-0087, ZP-2026-0088, ZP-2026-0089, ZP-2026-0090, ZP-2026-0091, ZP-2026-0092
+Related: ZP-2026-0023, ZP-2026-0069
+
+# AI 模型配置开源发行 E2E 门禁
+
+## 当前交接摘要（2026-09-28，进入 verifying）
+
+实现完成并在 macOS 本机全量通过（`ALL CHECKS PASSED`），等待维护者验收。核心交付：
+
+- **Loopback provider fixture**（`ops/ai-loopback-provider-fixture.mjs`，仅 127.0.0.1、动态端口、scenario 随 URL 首段切换）：最小 / 流式（SSE）响应、流式首块后中断、HTTP 401/402/403/429/5xx、`/models` 变化 / 空列表 / 额外模型 / 404、模型不存在、智谱套餐外模型与 1113 余额、挂起（超时）、坏 JSON；`guarded` 只接受固定合成 token（验证 Key 轮换），`noauth` 拒绝任何 Authorization（验证无 Key 本地服务不发空头）。观察日志只记录方法 / 路径 / 状态 / Authorization 存在性 / model id，绝不记录 secret 或聊天正文；契约由 `ops/ai-loopback-provider-fixture.test.mjs`（29 例）锁定。
+- **桌面发行 E2E**（`ops/run-ai-release-e2e.mjs`，`npm run ops:ai-release-e2e`）：隔离 identifier（`com.qzq.zpet.e2e`）+ 隔离 HOME + `ZPET_AI_BACKEND=native`，六组动作 fresh → configure → restart → cross-window → backup → cleanup；固定 native / genai 路线保证确定性。e2e view（`src/bootstrap/e2e-ai-persistence-view.ts`）在保留 0084 save/read 语义上扩展发行动作；二级窗口用真实 `pet-chat` / `pet-console` 标签运行 observe 角色（定向事件回传，`e2e_report_result` 仅 main 窗口触发退出）。
+- **发行硬门禁 + checklist**（`docs/ops/release-checklist.md`）：任何 P0 检查失败非零退出；脱敏报告写入 `local/e2e/ai-release-e2e/<ts>/report.{json,md}`（含平台 / commit / 命令 / 覆盖与未覆盖清单 / 已扫描 token id 清单），编排层额外断言 fixture 观察（Authorization 存在性、路径、旧 Key 被拒）与 secret 扫描——fixture 导出的全部合成 token（当前 Key 与轮换旧 Key）逐一扫描 app stdout、报告本身与 credentials.json 之外的隔离文件（阶段审查收口：单 token 扫描会让旧 Key 泄漏误放行）。
+- **调试与实现边界**：`--action <a1,a2>` 子集仅用于调试复用（不重置隔离数据），完整门禁必须全量运行；DNS 失败场景使用 RFC 6761 保留的 `.invalid` TLD（保证永不解析）模拟。
+- **门禁捕获并修复两个真实基线 bug**（见下节）。
+
+剩余：维护者审核与真实 Provider 显式补充验收（可选，不作唯一证据）；Windows / Linux 平台与安装器级链路未覆盖（发布说明须声明）。
+
+## 门禁捕获的基线 bug（本轮修复）
+
+1. **`ai_discover_models` IPC wire tag 不匹配**：前端与持久化统一使用 `{type:"openai-models"}`，Rust `AiModelDiscoveryConfig` 的 kebab-case 推导 tag 是 `open-ai-models`，导致真实控制台的模型发现刷新全部被反序列化拒绝（表面为 `provider-unavailable`；Rust loopback 测试直接构造枚举、前端测试 mock runner，均未覆盖 wire 层）。修复：`src-tauri/src/commands/ai/types.rs` 显式 `rename = "openai-models"` + `alias = "open-ai-models"`，新增反序列化测试。
+2. **非设置窗口的 AI 持久化 bootstrap 崩溃**：`createIntentAiCredentialStore` 构造时无条件 `await listRefs()`（`ai_list_local_credential_refs` 仅允许 pet-console / main / pet-lab），真实 `pet-chat` / `pet-quick-input` / `pet-story` 窗口会以 `load-failed` 降级、聊天被存储级错误阻断。修复：`src/ai/ai-credential-store.ts` 只吞窗口边界拒绝（`ai-credential-window-not-allowed`），其他失败仍抛出保持 0084 显性降级语义；这些窗口的凭据存在性本来就走原生 `ai_has_chat_credential` / `resolveCredential`，未扩大任何 credential IPC 权限。
+
+## 目标
+
+用真实安装 / 启动 / 重启 / 多窗口链路验证用户可以从零完成 AI 配置，并且所有失败都能恢复；把模型配置列为开源发行硬门禁。
+
+## 验收矩阵 → 实现映射
+
+- [x] 全新安装、无配置、打开聊天和快捷输入。→ `fresh` 动作（bootstrap ready、零连接、零凭据 ref、首启向导 offer、聊天 readiness blocked、无启用模型即演示模式资格）。
+- [x] API Key 推荐路径保存、重启、重新打开聊天并发送首条消息。→ `configure`（错 Key 401 → recent-failure + api-key 修复方向 → 轮换正确 Key → verified）+ `restart`（冷启动读回同一 configurationId / credentialRef / 模型，native 流式首条消息完成）。
+- [x] 无 Key 的 Ollama / 自定义本地服务路径。→ `configure` 的 nokey 连接（authPolicy none）：保存、连接测试（credential_source not-required）、readiness ready、首条消息完成；fixture `noauth` 断言未收到 Authorization。
+- [x] 智谱通用 API、Coding Plan endpoint 和模型发现路径。→ `configure`：四预设保存 + 路线 descriptor（region/mode）、Coding `/api/coding/paas/v4` `/models` 发现（套餐内 + 套餐外候选 + 目录版本记录）、Coding / 通用 endpoint 连接测试、官方 URL 端点错配检测与自定义地址不误报。
+- [x] Key 缺失、无效、过期、无权限、限流、超时、DNS 和错误 endpoint。→ `configure` 失败矩阵（401/402/403/429/500/503、模型不存在、坏 JSON、挂起→request-timeout、127.0.0.1:9 连接拒绝、`.invalid` DNS），每条映射 `resolveAiConnectionFailureRecovery` 的主要修复方向。
+- [x] 模型不存在、模型列表为空、远端返回额外模型和能力未知。→ 失败矩阵 model-not-found；发现场景空列表（可恢复）、额外模型（候选不自动启用由 0088 契约与单测锁定）、`/models` 401 / 404。
+- [ ] 持久化加载超时、凭据文件权限失败、磁盘写入失败、跨窗口设置刷新。→ 跨窗口刷新已覆盖（`cross-window`：pet-chat 标签第二窗口 refresh 读到主窗口的新选模 + 原生凭据存在 + 从该窗口连接测试）；加载超时 / 权限失败 / 磁盘写入失败由 0084 bootstrap 单测与控制台降级测试覆盖，未在桌面 E2E 实机注入（记为部分覆盖，见未覆盖清单）。
+- [x] 修改 Provider、endpoint、模型和 Key 后旧测试结果与旧凭据不会被误用。→ `configure`：重保存递增 testRevision 清除旧记录（unverified）、凭据轮换后旧 Key 被 fixture 拒绝（wrong-token 观察）、智谱套餐外模型不误用。
+- [x] 删除连接、删除凭据、备份 / 恢复和 suite 导入不泄漏 secret。→ `cleanup`（连接 + 凭据删除、refs 清空、原生存在性 false）；`backup`（pet-console 标签真实密封 / 恢复 / 提交，信封不含明文、恢复 ref 在两窗口存在性确认）；suite 导出排除凭据由 0085 既有测试锁定；编排层 secret 扫描（stdout + 隔离 HOME 内除 credentials.json 外全部文件）。
+- [x] IPC 不可读取完整凭据表；诊断和日志只含脱敏字段。→ `configure` IPC 探针（已移除批量命令不可调用、refs 列表无值、`backup_seal_credentials` 窗口边界拒绝）；静态边界测试（`ai-provider-runtime-boundary.test.ts`）继续守护命令面。
+
+## 计划分步交付
+
+1. [x] 建立 loopback provider fixture，覆盖最小响应、流式首块后失败、HTTP 状态和 `/models` 变化。
+2. [x] 建立 Tauri 临时 profile，模拟冷启动、重启、权限、跨 WebView 和文件迁移。（冷启动 / 重启 / 跨 WebView 已实现；权限失败与文件迁移注入未实机覆盖）
+3. [x] 将关键路径接入 WebView E2E；DComp 按仓库约定不作为默认门禁。
+4. [x] 输出脱敏验收报告，记录平台、版本、入口、配置状态、失败恢复和测试命令。
+5. [x] 将 E2E 纳入发布 checklist；任何 P0 场景失败都不能进入公开发行。
+
+## 验收标准
+
+- [x] 以上矩阵在支持的平台上有可重放结果，真实 Provider 只作为补充，不作为唯一证据。（macOS 全量通过；真实 Provider 留给维护者显式补充）
+- [x] 每个失败场景都有用户可见的错误类别和修复动作。（视图层逐条断言 `resolveAiConnectionFailureRecovery` / 智谱修复建议）
+- [x] 重启后状态与发送请求使用同一连接、模型和 credential ref。（`restart` 的 same-connection / same-model / same-credential-ref 断言 + fixture 首条消息观察）
+- [x] 运行 `npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules`，并保留 E2E 脱敏报告。（见证据与回执）
+
+## 非目标、风险与回滚
+
+- 默认不在测试中使用真实 API Key、真实账单或真实用户数据。
+- 真实 Provider 验收若因限流不可用，必须记录为未验证，不能用 mock 结果冒充通过。
+- 若某平台无法提供完整桌面 E2E，发布说明中必须明确未覆盖平台和剩余风险（当前：Windows / Linux、安装器链路、GUI 键盘自动化、实机故障注入）。
+- 回滚：删除 `ops/run-ai-release-e2e.mjs` 与 fixture、还原 e2e view / lib.rs / types.rs / credential store 改动即可回到基线；两个 bug 修复独立可回滚（wire tag rename 有 alias 兼容；intent store 边界容忍只影响非设置窗口的构造路径）。
+
+## 证据与回执（2026-09-28）
+
+- 桌面发行 E2E（macOS, aarch64, debug 二进制 + 隔离 profile，WebView）：`npm run ops:ai-release-e2e` → `ALL CHECKS PASSED`；fresh 6/6、configure 82/82、restart 19/19、cross-window 6/6、backup 7/7、cleanup 3/3，外加编排层检查（fixture Authorization 存在性 / 旧 Key 拒绝 / Coding 发现路径 / 逐 token secret 扫描 stdout、报告与隔离 HOME 等）。脱敏报告：`local/e2e/ai-release-e2e/<timestamp>/report.{json,md}`（本机保留，不入库）。
+- 阶段审查收口（approve_with_suggestions）：secret 扫描从单一 fixture token 扩展为 fixture 导出的全部合成 token（`AI_LOOPBACK_FIXTURE_SECRET_TOKENS`：当前 + 轮换旧 Key），并新增报告本体扫描与 `meta.secretsScanned`（只含 token id）；契约测试同步锁定（扫描循环来源、三处扫描域、token 值不出现在编排脚本、观察日志不含旧 Key）。
+- 从 scrubbed PATH 的新 shell 复跑通过（验证 cargo PATH 自修复与退出码 0）；`tauri.conf.json` 在成功、失败路径均恢复（`git status` 干净）。
+- 契约测试：`ops/ai-loopback-provider-fixture.test.mjs`（29 例，含旧 Key 不进观察日志）、`ops/run-ai-release-e2e.test.mjs`（15 例：动作顺序、失败矩阵 ↔ 0089 修复方向对齐、fixture 场景清单、逐 token 扫描与报告字段等编排脚本静态契约）；`src/ai/ai-credential-store.test.ts` 新增 2 例边界容忍。
+- Rust：`cargo test --lib` 446 passed / 13 ignored（含新增 `model_discovery_config_accepts_frontend_wire_tags`）。
+- 其余门禁（npm test / build / docs / submodules）见提交前记录。
+
+## 长期结论回填
+
+- [ai-provider-configuration.done.md](../../architecture/ai/ai-provider-configuration.done.md)：`/models` 发现 wire tag 修复与发行门禁现状。
+- [ai-credential-boundary.done.md](../../architecture/ai/ai-credential-boundary.done.md)：非设置窗口 bootstrap 对 refs 枚举边界拒绝的容忍语义。
+- [docs/ops/release-checklist.md](../../ops/release-checklist.md)：发行硬门禁与报告要求。

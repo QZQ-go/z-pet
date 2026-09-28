@@ -1,0 +1,143 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+
+import { AI_LOOPBACK_FIXTURE_SECRET_TOKENS, AI_LOOPBACK_FIXTURE_SCENARIO_IDS } from "./ai-loopback-provider-fixture.mjs";
+import { AI_RELEASE_E2E_ACTIONS } from "./run-ai-release-e2e.mjs";
+import { createE2eFailureMatrix } from "../src/bootstrap/e2e-ai-persistence-view";
+import { resolveAiConnectionFailureRecovery } from "../src/ai/ai-connection-test-semantics";
+
+// ZP-2026-0093：发行 E2E 的确定性契约测试。
+// 把 ops 编排、E2E view 的期望矩阵与 0089 的前端语义契约对齐，
+// 防止场景、期望分类与修复方向在三处漂移。
+
+const matrix = createE2eFailureMatrix("http://127.0.0.1:65530");
+
+describe("发行 E2E 动作顺序", () => {
+	test("fresh 先于 configure，restart 依赖 configure，cleanup 收尾", () => {
+		const indexOf = (action) => AI_RELEASE_E2E_ACTIONS.indexOf(action);
+		expect(indexOf("fresh")).toBeGreaterThanOrEqual(0);
+		expect(indexOf("fresh")).toBeLessThan(indexOf("configure"));
+		expect(indexOf("configure")).toBeLessThan(indexOf("restart"));
+		expect(indexOf("cleanup")).toBe(AI_RELEASE_E2E_ACTIONS.length - 1);
+	});
+
+	test("包含跨窗口与备份动作", () => {
+		expect(AI_RELEASE_E2E_ACTIONS).toContain("cross-window");
+		expect(AI_RELEASE_E2E_ACTIONS).toContain("backup");
+	});
+});
+
+describe("失败矩阵与 0089 语义契约", () => {
+	test("场景 id 唯一", () => {
+		const ids = matrix.map((scenario) => scenario.id);
+		expect(new Set(ids).size).toBe(ids.length);
+	});
+
+	test("每个期望错误类别都能映射到一个主要修复方向", () => {
+		for (const scenario of matrix) {
+			const recovery = resolveAiConnectionFailureRecovery({ errorKind: scenario.expectedKind });
+			expect(
+				typeof recovery.primaryTarget,
+				`${scenario.id} (${scenario.expectedKind}) 应有修复方向`,
+			).toBe("string");
+			expect(recovery.message.length).toBeGreaterThan(0);
+		}
+	});
+
+	test("覆盖 P0 要求的失败类别集合", () => {
+		const kinds = new Set(matrix.map((scenario) => scenario.expectedKind));
+		for (const required of [
+			"invalid-credential",
+			"rate-limited",
+			"provider-unavailable",
+			"model-unavailable",
+			"request-timeout",
+		]) {
+			expect(kinds, `失败矩阵应覆盖 ${required}`).toContain(required);
+		}
+	});
+
+	test("矩阵引用的 fixture 场景都在 fixture 支持清单内", () => {
+		const known = new Set(AI_LOOPBACK_FIXTURE_SCENARIO_IDS);
+		const fixtureOrigin = "http://127.0.0.1:65530/";
+		for (const scenario of matrix) {
+			if (!scenario.baseURL.startsWith(fixtureOrigin)) {
+				continue;
+			}
+			const scenarioId = scenario.baseURL.slice(fixtureOrigin.length).split("/")[0];
+			expect(
+				known.has(scenarioId),
+				`fixture 未实现场景 ${scenarioId}`,
+			).toBe(true);
+		}
+	});
+
+	test("超时与 DNS / 连接拒绝不依赖 fixture 场景（客户端侧错误）", () => {
+		const hang = matrix.find((scenario) => scenario.id === "timeout");
+		expect(hang.baseURL).toContain("/hang/");
+		expect(matrix.find((scenario) => scenario.id === "dns-failure").baseURL).toMatch(/\.invalid\//);
+		expect(matrix.find((scenario) => scenario.id === "connection-refused").baseURL).toBe("http://127.0.0.1:9/v1");
+	});
+});
+
+describe("编排脚本契约（静态）", () => {
+	const source = readFileSync(join(import.meta.dirname, "run-ai-release-e2e.mjs"), "utf8");
+
+	test("identifier 修改有 exit / SIGINT / SIGTERM 恢复钩子", () => {
+		expect(source).toContain('process.on("exit"');
+		expect(source).toContain('process.on("SIGINT"');
+		expect(source).toContain('process.on("SIGTERM"');
+		expect(source).toContain("restoreConf");
+	});
+
+	test("强制 native 后端，避免 Pi 资源自检差异破坏确定性", () => {
+		expect(source).toContain("ZPET_AI_BACKEND: \"native\"");
+	});
+
+	test("secret 扫描覆盖 fixture 导出的全部合成 token（stdout / 隔离 HOME / 报告）", () => {
+		// 阶段审查收口：轮换场景的“旧 Key”与“当前 Key”都要逐一扫描，
+		// 不能只扫常量中的一个 token。
+		expect(source).toContain("AI_LOOPBACK_FIXTURE_SECRET_TOKENS");
+		for (const scan of [
+			"secret:not-in-app-stdout[",
+			"secret:not-in-isolated-home-outside-credentials-file[",
+			"secret:not-in-report[",
+		]) {
+			expect(source).toContain(scan);
+		}
+		// 三个扫描域都以 fixture 导出的清单为循环源，而不是硬编码单个值。
+		expect(source.match(/for \(const secret of AI_LOOPBACK_FIXTURE_SECRET_TOKENS\)/g)?.length).toBeGreaterThanOrEqual(4);
+	});
+
+	test("fixture 合成 token 清单：id 唯一、值非空互不相同", () => {
+		expect(AI_LOOPBACK_FIXTURE_SECRET_TOKENS.length).toBeGreaterThanOrEqual(2);
+		const ids = AI_LOOPBACK_FIXTURE_SECRET_TOKENS.map((secret) => secret.id);
+		const values = AI_LOOPBACK_FIXTURE_SECRET_TOKENS.map((secret) => secret.value);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(new Set(values).size).toBe(values.length);
+		for (const value of values) {
+			expect(value.length).toBeGreaterThan(0);
+		}
+		// 值本身不得出现在编排脚本里（扫描用导入值，不复制字面量）。
+		for (const value of values) {
+			expect(source).not.toContain(value);
+		}
+	});
+
+	test("报告记录已扫描 token 的 id 清单（只含 id，不含值）", () => {
+		expect(source).toContain("secretsScanned: AI_LOOPBACK_FIXTURE_SECRET_TOKENS.map((secret) => secret.id)");
+	});
+
+	test("任何失败都以非零码退出（发行硬门禁）", () => {
+		expect(source).toContain("process.exitCode = 1");
+		expect(source).toContain("release gate must block");
+	});
+
+	test("报告写入 local/（不入库）且包含平台 / 版本 / 命令 / 未覆盖清单", () => {
+		expect(source).toContain('join(REPO_ROOT, "local", "e2e", "ai-release-e2e")');
+		expect(source).toContain("platform: platform()");
+		expect(source).toContain("commit: gitCommit()");
+		expect(source).toContain("notCovered");
+	});
+});

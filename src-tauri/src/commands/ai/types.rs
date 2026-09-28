@@ -428,6 +428,11 @@ pub(crate) struct AiDiscoveredModel {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub(crate) enum AiModelDiscoveryConfig {
+    /// ZP-2026-0093：前端与持久化设置的 wire tag 是 `openai-models`
+    /// （`AiModelDiscoveryConfig` TS 类型）；kebab-case 推导会把
+    /// `OpenAiModels` 拆成 `open-ai-models`，导致真实 IPC 调用被
+    /// 反序列化拒绝。显式 rename 对齐前端，alias 兼容旧拼写。
+    #[serde(rename = "openai-models", alias = "open-ai-models")]
     OpenAiModels { path: Option<String> },
     OpenrouterModels,
     None { reason: Option<String> },

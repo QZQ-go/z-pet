@@ -1,0 +1,527 @@
+#!/usr/bin/env node
+// ZP-2026-0093：AI 模型配置开源发行 E2E 门禁（编排脚本）。
+//
+// 在隔离 identifier（com.qzq.zpet.e2e，与 preferences / persistence e2e 共用
+// 隔离 AppLocalData 但各自清理）+ 隔离 HOME 下，结合本机 loopback provider
+// fixture（ops/ai-loopback-provider-fixture.mjs，仅 127.0.0.1、动态端口）多次
+// 启动 debug 二进制，覆盖发行矩阵：
+//   1. fresh      全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked。
+//   2. configure  API Key 推荐路径（错 Key→修复→验证）、无 Key 本地服务、
+//                 智谱四预设（Coding Plan 发现 / 套餐外模型 / 余额）、失败矩阵、
+//                 凭据轮换、旧测试结果失效、流式首块后失败→修复、IPC 边界探针。
+//   3. restart    冷启动读回连接 / 验证状态 / 凭据，并用同一连接发首条消息。
+//   4. cross-window 主窗口改设置后 pet-chat 标签第二窗口 refresh 读到新状态。
+//   5. backup     pet-console 标签第二窗口执行凭据密封 / 恢复（脱敏摘要）。
+//   6. cleanup    删除全部 e2e 连接与本机凭据。
+//
+// 全程不使用真实网络、真实 Key 或真实账单；app stdout 与隔离 HOME 内除
+// credentials.json 外的文件都会做 secret 泄漏扫描。结果写入脱敏报告
+// （local/e2e/ai-release-e2e/<timestamp>/report.{json,md}，local/ 不入库），
+// 任何 P0 检查失败都以非零码退出——发行 checklist 把它作为硬门禁。
+//
+// 用法：npm run ops:ai-release-e2e
+
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir, platform, release, arch } from "node:os";
+import { join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import {
+	AI_LOOPBACK_FIXTURE_SECRET_TOKENS,
+	startAiLoopbackProviderFixture,
+} from "./ai-loopback-provider-fixture.mjs";
+
+// cargo 不在默认 PATH 时（常见安装位置）补上，避免 tauri CLI 找不到工具链。
+const cargoBin = join(homedir(), ".cargo", "bin");
+if (cargoBin && !process.env.PATH?.includes(cargoBin)) {
+	process.env.PATH = `${cargoBin}:${process.env.PATH ?? ""}`;
+}
+
+const REPO_ROOT = resolve(new URL(".", import.meta.url).pathname, "..");
+const TAURI_CONF = join(REPO_ROOT, "src-tauri", "tauri.conf.json");
+const E2E_IDENTIFIER = "com.qzq.zpet.e2e";
+const E2E_APP_DATA = join(homedir(), "Library", "Application Support", E2E_IDENTIFIER);
+const DEBUG_BINARY = join(REPO_ROOT, "src-tauri", "target", "debug", "z-pet");
+const RESULT_PREFIX = "ZPET_E2E_RESULT:";
+const BUILD_TIMEOUT_MS = 15 * 60 * 1000;
+const RUN_TIMEOUT_MS = 240_000;
+const REPORT_ROOT = join(REPO_ROOT, "local", "e2e", "ai-release-e2e");
+/** 发行 E2E 的 app 动作顺序；fresh 必须先于 configure，restart 依赖 configure。 */
+export const AI_RELEASE_E2E_ACTIONS = ["fresh", "configure", "restart", "cross-window", "backup", "cleanup"];
+
+function log(message) {
+	console.log(`[ai-release-e2e] ${message}`);
+}
+
+function run(command, args, options = {}) {
+	return new Promise((resolveRun, rejectRun) => {
+		const child = spawn(command, args, {
+			cwd: REPO_ROOT,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: { ...process.env, ...options.env },
+		});
+		let stdout = "";
+		let stderr = "";
+		const timer = setTimeout(() => {
+			child.kill("SIGKILL");
+			rejectRun(new Error(`command timed out: ${command} ${args.join(" ")}`));
+		}, options.timeoutMs ?? RUN_TIMEOUT_MS);
+		child.stdout.on("data", (chunk) => { stdout += chunk; });
+		child.stderr.on("data", (chunk) => { stderr += chunk; });
+		child.on("error", (error) => {
+			clearTimeout(timer);
+			rejectRun(error);
+		});
+		child.on("close", (code) => {
+			clearTimeout(timer);
+			if (code === 0 || options.acceptAnyExit) {
+				resolveRun({ stdout, stderr });
+			} else {
+				rejectRun(new Error(`command failed (${code}): ${command} ${args.join(" ")}\n${stderr.slice(-2000)}`));
+			}
+		});
+	});
+}
+
+function killProcessGroup(child) {
+	try {
+		process.kill(-child.pid, "SIGTERM");
+	} catch {
+		child.kill("SIGTERM");
+	}
+}
+
+/** 启动一次 E2E app 进程并捕获全部 ZPET_E2E_RESULT 行（可能多行）。 */
+function runE2eBinary(action, e2eHome, fixtureOrigin) {
+	const env = {
+		ZPET_AI_PERSISTENCE_E2E: "1",
+		ZPET_AI_PERSISTENCE_E2E_ACTION: action,
+		ZPET_AI_E2E_FIXTURE_BASE: fixtureOrigin,
+		ZPET_E2E_EXIT: "1",
+		// 发行 E2E 固定 native / genai 路线，避免 Pi 资源自检差异引入非确定性。
+		ZPET_AI_BACKEND: "native",
+		HOME: e2eHome,
+	};
+	return new Promise((resolveRun, rejectRun) => {
+		const results = [];
+		let stdout = "";
+		const child = spawn(DEBUG_BINARY, [], {
+			cwd: REPO_ROOT,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: { ...process.env, ...env },
+		});
+		const timer = setTimeout(() => {
+			killProcessGroup(child);
+			rejectRun(new Error(`e2e run timed out: action=${action}`));
+		}, RUN_TIMEOUT_MS);
+		child.stdout.on("data", (chunk) => {
+			stdout += chunk;
+			for (const line of String(chunk).split("\n")) {
+				const marker = line.indexOf(RESULT_PREFIX);
+				if (marker >= 0) {
+					try {
+						results.push(JSON.parse(line.slice(marker + RESULT_PREFIX.length).trim()));
+					} catch {
+						// 结果行解析失败时跳过，最终按结果数断言。
+					}
+				}
+			}
+		});
+		let stderr = "";
+		child.stderr.on("data", (chunk) => { stderr += chunk; });
+		child.on("error", (error) => {
+			clearTimeout(timer);
+			rejectRun(error);
+		});
+		child.on("close", () => {
+			clearTimeout(timer);
+			resolveRun({ results, stdout, stderr });
+		});
+	});
+}
+
+function assertCheck(checks, id, ok, expected, actual) {
+	checks.push({ id, ok, ...(expected !== undefined ? { expected } : {}), ...(actual !== undefined ? { actual } : {}) });
+	if (ok) {
+		log(`ok: ${id}`);
+	} else {
+		log(`FAIL: ${id} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
+	}
+	return ok;
+}
+
+function collectFilesRecursively(root, files = [], depth = 0) {
+	if (depth > 8) {
+		return files;
+	}
+	let entries;
+	try {
+		entries = readdirSync(root, { withFileTypes: true });
+	} catch {
+		return files;
+	}
+	for (const entry of entries) {
+		const entryPath = join(root, entry.name);
+		if (entry.isDirectory()) {
+			collectFilesRecursively(entryPath, files, depth + 1);
+		} else if (entry.isFile()) {
+			try {
+				if (statSync(entryPath).size <= 8 * 1024 * 1024) {
+					files.push(entryPath);
+				}
+			} catch {
+				// 不可读文件跳过扫描。
+			}
+		}
+	}
+	return files;
+}
+
+function gitCommit() {
+	try {
+		return execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+	} catch {
+		return "unknown";
+	}
+}
+
+function summarizeObservations(observations) {
+	const summary = {};
+	for (const entry of observations) {
+		const key = `${entry.scenario} ${entry.method} ${entry.path} -> ${entry.status}${entry.outcome ? ` (${entry.outcome})` : ""}`;
+		summary[key] = (summary[key] ?? 0) + 1;
+	}
+	return summary;
+}
+
+function renderMarkdownReport(report) {
+	const lines = [];
+	lines.push(`# AI 模型配置发行 E2E 报告（${report.meta.generatedAt}）`);
+	lines.push("");
+	lines.push("## 运行环境");
+	lines.push("");
+	lines.push(`- 平台：${report.meta.platform} (${report.meta.arch}, ${report.meta.release})`);
+	lines.push(`- Node：${report.meta.node}`);
+	lines.push(`- 分支提交：${report.meta.commit}`);
+	lines.push(`- 隔离 identifier：${report.meta.identifier}`);
+	lines.push(`- fixture：${report.meta.fixture}（仅 127.0.0.1，动态端口）`);
+	lines.push(`- 已扫描的合成 token：${report.meta.secretsScanned.join(", ")}（stdout / 报告 / credentials.json 之外的隔离文件）`);
+	lines.push(`- 命令：\`${report.meta.entry}\``);
+	lines.push(`- 总体结果：**${report.outcome}**`);
+	lines.push("");
+	lines.push("## App 动作结果");
+	lines.push("");
+	for (const action of report.actions) {
+		const failed = (action.failedChecks ?? []).length > 0;
+		lines.push(`### ${action.action}: ${action.status}${failed ? `（${action.failedChecks.length} 项失败）` : "（全部通过）"}`);
+		if (failed) {
+			for (const check of action.failedChecks) {
+				lines.push(`- FAIL \`${check.id}\` expected=${JSON.stringify(check.expected)} actual=${JSON.stringify(check.actual)}`);
+			}
+		}
+	}
+	lines.push("");
+	lines.push("## 编排层检查");
+	lines.push("");
+	for (const check of report.orchestratorChecks) {
+		lines.push(`- ${check.ok ? "PASS" : "FAIL"} \`${check.id}\`${check.actual !== undefined ? ` actual=${JSON.stringify(check.actual)}` : ""}`);
+	}
+	lines.push("");
+	lines.push("## fixture 观察（脱敏：方法 / 路径 / 状态 / 是否携带 Authorization / model id）");
+	lines.push("");
+	for (const [key, count] of Object.entries(report.fixtureObservationSummary)) {
+		lines.push(`- ${key} × ${count}`);
+	}
+	lines.push("");
+	lines.push("## 覆盖范围");
+	lines.push("");
+	lines.push("已覆盖（本机 WebView 路线）：");
+	for (const item of report.coverage.covered) {
+		lines.push(`- ${item}`);
+	}
+	lines.push("");
+	lines.push("未覆盖 / 明确排除：");
+	for (const item of report.coverage.notCovered) {
+		lines.push(`- ${item}`);
+	}
+	lines.push("");
+	return lines.join("\n");
+}
+
+async function main() {
+	const filterActions = process.argv.includes("--action")
+		? String(process.argv[process.argv.indexOf("--action") + 1] ?? "").split(",").filter(Boolean)
+		: undefined;
+	if (process.argv.includes("--help")) {
+		console.log("usage: npm run ops:ai-release-e2e [--action <a1,a2,...>]");
+		console.log("       --action 只运行列出的动作（不重置隔离数据，供调试复用）；完整门禁必须全量运行。");
+		return;
+	}
+	if (platform() !== "darwin") {
+		throw new Error("ai release e2e currently targets macOS (AppLocalData layout + loopback fixture)");
+	}
+
+	const fixture = startAiLoopbackProviderFixture();
+	const { host, port } = await fixture.address();
+	const fixtureOrigin = `http://${host}:${port}`;
+	log(`loopback fixture listening on ${fixtureOrigin}`);
+
+	const originalConf = readFileSync(TAURI_CONF, "utf8");
+	let restored = false;
+	let e2eHome = null;
+	const restoreConf = () => {
+		if (!restored) {
+			restored = true;
+			writeFileSync(TAURI_CONF, originalConf);
+		}
+	};
+	const cleanup = () => {
+		restoreConf();
+		if (e2eHome && existsSync(e2eHome)) {
+			rmSync(e2eHome, { recursive: true, force: true });
+		}
+		if (existsSync(E2E_APP_DATA)) {
+			rmSync(E2E_APP_DATA, { recursive: true, force: true });
+		}
+	};
+	process.on("exit", () => { cleanup(); void fixture.close(); });
+	process.on("SIGINT", () => { cleanup(); void fixture.close(); process.exit(130); });
+	process.on("SIGTERM", () => { cleanup(); void fixture.close(); process.exit(143); });
+
+	const conf = JSON.parse(originalConf);
+	if (conf.identifier !== "com.qzq.zpet") {
+		throw new Error(`unexpected production identifier snapshot: ${conf.identifier}`);
+	}
+	writeFileSync(TAURI_CONF, JSON.stringify({ ...conf, identifier: E2E_IDENTIFIER }, null, 2));
+	log(`identifier switched to ${E2E_IDENTIFIER}`);
+
+	if (existsSync(E2E_APP_DATA)) {
+		rmSync(E2E_APP_DATA, { recursive: true, force: true });
+		log("isolated AppLocalData cleaned");
+	}
+	e2eHome = mkdtempSync(join(tmpdir(), "zpet-ai-release-e2e-home-"));
+	log(`isolated credentials HOME: ${e2eHome}`);
+
+	const actionReports = [];
+	const orchestratorChecks = [];
+	const allStdout = [];
+	let aborted = false;
+
+	try {
+		if (!existsSync(DEBUG_BINARY)) {
+			log("building debug binary (first run may take a while)...");
+		}
+		await run("npx", ["tauri", "build", "--debug", "--no-bundle"], { timeoutMs: BUILD_TIMEOUT_MS });
+		if (!existsSync(DEBUG_BINARY)) {
+			throw new Error("debug binary missing after build");
+		}
+
+		for (const action of AI_RELEASE_E2E_ACTIONS) {
+			if (filterActions && !filterActions.includes(action)) {
+				continue;
+			}
+			if (aborted) {
+				actionReports.push({ action, status: "skipped", checks: [], failedChecks: [] });
+				continue;
+			}
+			fixture.clearObservations();
+			log(`running app action: ${action}`);
+			const { results, stdout, stderr } = await runE2eBinary(action, e2eHome, fixtureOrigin);
+			allStdout.push(stdout, stderr);
+			const report = results[results.length - 1];
+			for (const trace of results.slice(0, -1)) {
+				log(`  observe line: ${trace.status} ${JSON.stringify(trace.facts ?? {})}`);
+			}
+			if (!report || typeof report.status !== "string") {
+				actionReports.push({
+					action,
+					status: "missing-result",
+					checks: [],
+					failedChecks: [{ id: `${action}:result-line`, ok: false, expected: "ZPET_E2E_RESULT json", actual: "missing" }],
+				});
+				aborted = true;
+				continue;
+			}
+			const failedChecks = (report.checks ?? []).filter((check) => !check.ok);
+			actionReports.push({
+				action,
+				status: report.status,
+				facts: report.facts ?? {},
+				checkCount: (report.checks ?? []).length,
+				failedChecks,
+				error: report.error,
+			});
+			log(`action ${action}: ${report.status} (${(report.checks ?? []).length - failedChecks.length}/${(report.checks ?? []).length} checks ok)`);
+			if (report.error) {
+				log(`action ${action} error: ${report.error}`);
+			}
+			if (failedChecks.length > 0 || typeof report.status !== "string" || !report.status.endsWith("-ok")) {
+				aborted = true;
+			}
+			if (report.error || failedChecks.length > 0) {
+				// 失败时附带进程 stderr 尾部，帮助定位二级窗口 / 原生错误。
+				const stderrTail = stderr.slice(-1500).trim();
+				if (stderrTail) {
+					log(`action ${action} stderr tail:\n${stderrTail}`);
+				}
+			}
+
+			// ---- 编排层 fixture 观察 / secret 断言 -----------------------
+			const observations = fixture.observations();
+			if (action === "configure") {
+				const guardedChats = observations.filter((entry) =>
+					entry.scenario === "guarded" && entry.method === "POST" && entry.path.endsWith("/chat/completions"));
+				assertCheck(orchestratorChecks, "fixture:guarded-chats-sent-authorization",
+					guardedChats.length > 0 && guardedChats.every((entry) => entry.authorization === "present"),
+					"present", guardedChats.length > 0 ? guardedChats[0].authorization : "no-request");
+				const staleKeyRejections = observations.filter((entry) => entry.note === "wrong-token");
+				assertCheck(orchestratorChecks, "fixture:stale-key-rejected",
+					staleKeyRejections.length > 0, ">0", staleKeyRejections.length);
+				const noauthCalls = observations.filter((entry) => entry.scenario === "noauth");
+				assertCheck(orchestratorChecks, "fixture:noauth-never-received-authorization",
+					noauthCalls.length > 0 && noauthCalls.every((entry) => entry.authorization === "absent"),
+					"absent", noauthCalls.length > 0 ? noauthCalls[0].authorization : "no-request");
+				const codingDiscovery = observations.filter((entry) =>
+					entry.scenario === "zhipu" && entry.method === "GET" && entry.path.startsWith("/api/coding/paas/v4/models"));
+				assertCheck(orchestratorChecks, "fixture:zhipu-coding-discovery-path",
+					codingDiscovery.length > 0, ">0", codingDiscovery.length);
+				const outOfPlan = observations.filter((entry) => entry.note === "out-of-plan-model");
+				assertCheck(orchestratorChecks, "fixture:zhipu-out-of-plan-model-observed",
+					outOfPlan.length > 0, ">0", outOfPlan.length);
+				const serializedObservations = JSON.stringify(observations);
+				for (const secret of AI_LOOPBACK_FIXTURE_SECRET_TOKENS) {
+					assertCheck(orchestratorChecks, `fixture:observations-never-contain-secret[${secret.id}]`,
+						serializedObservations.includes(secret.value) === false, false,
+						serializedObservations.includes(secret.value));
+				}
+			}
+			if (action === "restart") {
+				const firstMessage = observations.filter((entry) =>
+					entry.scenario === "guarded" && entry.method === "POST" && entry.path.endsWith("/chat/completions")
+					&& entry.authorization === "present" && entry.modelId === "loopback-primary");
+				assertCheck(orchestratorChecks, "fixture:restart-first-message-used-saved-credential",
+					firstMessage.length > 0, ">0", firstMessage.length);
+			}
+			if (action === "cross-window") {
+				const chatWindowTest = observations.filter((entry) =>
+					entry.scenario === "guarded" && entry.authorization === "present");
+				assertCheck(orchestratorChecks, "fixture:cross-window-test-from-second-window",
+					chatWindowTest.length > 0, ">0", chatWindowTest.length);
+			}
+		}
+
+		// ---- secret 泄漏扫描 -------------------------------------------
+		// 逐一扫描 fixture 导出的全部合成 token：轮换场景里的“旧 Key”与
+		// “当前 Key”一样，都不能进入 stdout、报告或 credentials.json 之外的
+		// 任何隔离文件（ZP-2026-0093 阶段审查收口）。
+		const allStdoutText = allStdout.join("\n");
+		for (const secret of AI_LOOPBACK_FIXTURE_SECRET_TOKENS) {
+			assertCheck(orchestratorChecks, `secret:not-in-app-stdout[${secret.id}]`,
+				allStdoutText.includes(secret.value) === false, false,
+				allStdoutText.includes(secret.value));
+		}
+		const homeFiles = collectFilesRecursively(e2eHome)
+			.filter((file) => file !== join(e2eHome, ".zpet", "credentials.json"));
+		for (const secret of AI_LOOPBACK_FIXTURE_SECRET_TOKENS) {
+			const leakedFiles = [];
+			for (const file of homeFiles) {
+				try {
+					if (readFileSync(file).includes(secret.value)) {
+						leakedFiles.push(file.replace(e2eHome, "<e2e-home>"));
+					}
+				} catch {
+					// 不可读文件跳过。
+				}
+			}
+			assertCheck(orchestratorChecks, `secret:not-in-isolated-home-outside-credentials-file[${secret.id}]`,
+				leakedFiles.length === 0, 0, leakedFiles.length);
+			if (leakedFiles.length > 0) {
+				log(`leaked files for ${secret.id} (paths sanitized): ${leakedFiles.join(", ")}`);
+			}
+		}
+
+		const report = {
+			schema: "zpet-ai-release-e2e/1",
+			meta: {
+				generatedAt: new Date().toISOString(),
+				platform: platform(),
+				release: release(),
+				arch: arch(),
+				node: process.version,
+				commit: gitCommit(),
+				identifier: E2E_IDENTIFIER,
+				fixture: fixtureOrigin,
+				entry: "npm run ops:ai-release-e2e",
+				renderer: "WebView（DComp 不在默认门禁内）",
+				/** 已扫描的合成 token 清单（只含 id，绝不写入值）。 */
+				secretsScanned: AI_LOOPBACK_FIXTURE_SECRET_TOKENS.map((secret) => secret.id),
+			},
+			outcome: "pending",
+			actions: actionReports,
+			orchestratorChecks,
+			fixtureObservationSummary: summarizeObservations(fixture.observations()),
+			coverage: {
+				covered: [
+					"全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked（fresh）",
+					"API Key 推荐路径保存→错 Key 失败→轮换修复→连接测试验证（configure）",
+					"无 Key 本地 OpenAI-compatible 服务保存、测试与首条消息（configure）",
+					"智谱 BigModel / Z.ai 通用与 Coding Plan endpoint、/models 发现与套餐外模型（configure）",
+					"HTTP 401 / 402 / 403 / 429 / 5xx / 超时 / DNS / 连接拒绝 / 坏响应（configure 失败矩阵）",
+					"保存后旧测试结果失效（testRevision）与旧 Key 不被误用（configure）",
+					"流式首块后失败→修复后完成（configure）",
+					"冷重启读回连接 / 验证状态 / 凭据并发送首条消息（restart）",
+					"跨窗口设置刷新（pet-chat 标签第二窗口 refresh，cross-window）",
+					"凭据密封 / 恢复（pet-console 标签第二窗口，脱敏摘要，backup）",
+					"删除连接与本机凭据（cleanup）",
+					"IPC 边界：批量明文命令不可调用、refs 列表无值、备份命令窗口边界（configure）",
+					"全部合成 token（当前 Key 与轮换旧 Key）不出现在 stdout / 报告 / credentials.json 之外的隔离文件",
+				],
+				notCovered: [
+					"真实 Provider（真实账号 / 真实账单）——按任务约束只可作为显式补充，未在本门禁中执行",
+					"Windows / Linux 桌面 E2E（脚本当前仅 macOS；AppLocalData 布局与权限路径未在其他平台复验）",
+					"DComp 渲染模式（按仓库约定不作为默认发行门禁）",
+					"安装器（dmg / nsis）级安装→卸载→重装链路（本门禁使用 debug 二进制 + 隔离 identifier）",
+					"聊天窗口 GUI 级输入（无 Accessibility 自动化；消息经真实 native streaming 命令发送）",
+					"持久化加载超时 / 凭据文件权限失败 / 磁盘写入失败的实机注入（由单元与 bootstrap 测试覆盖，未在桌面 E2E 中注入）",
+				],
+			},
+		};
+
+		// 报告本身也要过 secret 扫描：序列化初版 → 并入检查 → 计算终态 → 重新序列化写盘。
+		const serializedReportForScan = JSON.stringify(report);
+		for (const secret of AI_LOOPBACK_FIXTURE_SECRET_TOKENS) {
+			assertCheck(orchestratorChecks, `secret:not-in-report[${secret.id}]`,
+				serializedReportForScan.includes(secret.value) === false, false,
+				serializedReportForScan.includes(secret.value));
+		}
+
+		const overallOk = actionReports.every((entry) => (entry.failedChecks ?? []).length === 0 && String(entry.status).endsWith("-ok"))
+			&& orchestratorChecks.every((check) => check.ok);
+		report.outcome = overallOk ? "pass" : "fail";
+
+		const reportDir = join(REPORT_ROOT, report.meta.generatedAt.replace(/[:.]/g, "-"));
+		mkdirSync(reportDir, { recursive: true });
+		writeFileSync(join(reportDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+		writeFileSync(join(reportDir, "report.md"), `${renderMarkdownReport(report)}\n`);
+		log(`report written to ${reportDir.replace(REPO_ROOT + "/", "")}`);
+
+		if (!overallOk) {
+			log("FAILED: P0 scenario checks did not all pass; release gate must block");
+			process.exitCode = 1;
+		} else {
+			log("ALL CHECKS PASSED");
+		}
+	} finally {
+		cleanup();
+		await fixture.close();
+		log("isolated HOME / AppLocalData removed, fixture closed, tauri.conf.json restored");
+	}
+}
+
+const isDirectRun = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+if (isDirectRun) {
+	main().catch((error) => {
+		console.error(`[ai-release-e2e] FAILED: ${error.message}`);
+		process.exit(1);
+	});
+}
