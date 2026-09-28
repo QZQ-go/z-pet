@@ -112,6 +112,65 @@ describe("AI settings store", () => {
     })
   })
 
+  // ZP-2026-0087：自定义 OpenAI 兼容服务的连接级认证模式。
+  test("persists non-default auth policies only for custom OpenAI-compatible services", () => {
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "none",
+    })).toMatchObject({
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "none",
+    })
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "optional",
+    })).toMatchObject({ authPolicy: "optional" })
+    // "required" 是预设默认值，保持快照省略。
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "required",
+    })).not.toHaveProperty("authPolicy")
+    // 品牌预设不接受认证模式覆盖。
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "deepseek",
+      modelId: "deepseek-v4-flash",
+      authPolicy: "none",
+    })).not.toHaveProperty("authPolicy")
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "bogus",
+    })).not.toHaveProperty("authPolicy")
+  })
+
+  test("keeps the custom auth policy on the active configuration snapshot", () => {
+    const store = createMemoryAiSettingsStore()
+    const saved = store.saveConfiguration({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      serviceName: "内网网关",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "none",
+    })
+    store.setLastUsedModel({ configurationId: saved.id, modelId: "local-model" })
+
+    expect(saved.authPolicy).toBe("none")
+    expect(store.getSnapshot()).toMatchObject({ authPolicy: "none" })
+  })
+
   test("infers and migrates OpenCode Go as a service preset over OpenAI-compatible", () => {
     expect(sanitizeAiSettingsSnapshot({
       providerId: "openai-compatible",

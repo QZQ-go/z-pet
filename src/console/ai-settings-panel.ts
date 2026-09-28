@@ -277,6 +277,9 @@ export function mountAiSettingsPanelInteractions({
 	const apiFormatSelect = root.querySelector<HTMLSelectElement | HTMLInputElement>(
 		'[data-ai-setting="apiFormat"], [data-ai-model-api-format]',
 	);
+	const authPolicySelect = root.querySelector<HTMLSelectElement | HTMLInputElement>(
+		'[data-ai-setting="authPolicy"], [data-ai-model-auth-policy]',
+	);
 	const apiKeyInput = root.querySelector<HTMLInputElement>(
 		"[data-ai-credential-input]",
 	);
@@ -501,6 +504,7 @@ export function mountAiSettingsPanelInteractions({
 			apiFormatSelect: root.querySelector<HTMLSelectElement | HTMLInputElement>(
 				'[data-ai-setting="apiFormat"], [data-ai-model-api-format]',
 			),
+			authPolicySelect,
 			baseUrlInput,
 		});
 		modelItems = [...aiSettingsFormDraft.modelIds];
@@ -626,6 +630,7 @@ export function mountAiSettingsPanelInteractions({
 				modelMetadata,
 				servicePresetInput,
 				apiFormatSelect,
+				authPolicySelect,
 				baseUrlInput,
 			});
 		},
@@ -1063,6 +1068,14 @@ export function mountAiSettingsPanelInteractions({
 			updateFormDraft();
 			syncMarkup();
 		});
+		// ZP-2026-0087：自定义服务切换认证方式——Key 输入区与测试前置条件随之变化。
+		authPolicySelect?.addEventListener("change", () => {
+			modelDiscoveryController.resetForConnectionChange();
+			setAiConnectionDiagnostic(null);
+			updateFormDraft();
+			updateTestSaveControls();
+			syncMarkupPreservingDialogScroll();
+		});
 
 		recommendedModelActions.forEach((action) => {
 			action.addEventListener("change", () => {
@@ -1220,6 +1233,7 @@ export function mountAiSettingsPanelInteractions({
 				modelMetadata,
 				servicePresetInput,
 				apiFormatSelect,
+				authPolicySelect,
 				baseUrlInput,
 			}),
 			readApiKey: () => apiKeyInput?.value.trim() ?? "",

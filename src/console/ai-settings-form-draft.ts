@@ -13,6 +13,7 @@ export function readAiSettingsFormDraft({
 	servicePresetInput,
 	apiFormatSelect,
 	baseUrlInput,
+	authPolicySelect,
 }: {
 	serviceNameInput: HTMLInputElement | null;
 	providerSelect: HTMLSelectElement | HTMLInputElement;
@@ -22,6 +23,7 @@ export function readAiSettingsFormDraft({
 	servicePresetInput?: HTMLSelectElement | HTMLInputElement | null;
 	apiFormatSelect?: HTMLSelectElement | HTMLInputElement | null;
 	baseUrlInput: HTMLInputElement | null;
+	authPolicySelect?: HTMLSelectElement | HTMLInputElement | null;
 }): ConsoleAiSettingsFormDraft {
 	const snapshot = sanitizeAiSettingsSnapshot({
 		serviceName: serviceNameInput?.value,
@@ -35,6 +37,9 @@ export function readAiSettingsFormDraft({
 			? undefined
 			: apiFormatSelect?.value,
 		baseURL: baseUrlInput?.value,
+		authPolicy: authPolicySelect instanceof HTMLSelectElement && authPolicySelect.disabled
+			? undefined
+			: authPolicySelect?.value,
 	});
 
 	return createConsoleAiSettingsFormDraft(snapshot, modelItems, modelMetadata);
@@ -65,12 +70,13 @@ export function getModelDiscoveryForSnapshot(
 }
 
 export function getCredentialPolicyForSnapshot(
-	snapshot: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
+	snapshot: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL" | "authPolicy">,
 ): AiCredentialPolicy {
 	return getAiCredentialPolicyForSettings({
 		providerId: snapshot.providerId,
 		servicePresetId: snapshot.servicePresetId,
 		baseURL: snapshot.baseURL,
+		authPolicy: snapshot.authPolicy,
 	});
 }
 
@@ -109,6 +115,10 @@ export function createSnapshotFromConfiguration(
 
 	if (configuration.baseURL) {
 		snapshot.baseURL = configuration.baseURL;
+	}
+
+	if (configuration.authPolicy) {
+		snapshot.authPolicy = configuration.authPolicy;
 	}
 
 	if (configuration.modelDiscovery) {

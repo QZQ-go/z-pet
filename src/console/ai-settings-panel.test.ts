@@ -1801,6 +1801,89 @@ describe("ai-settings-panel", () => {
 		expect(JSON.stringify(aiCredentialStore.getSnapshot())).toBe("{}");
 	});
 
+	it("saves a custom OpenAI-compatible service without authentication (ZP-2026-0087)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					apiFormat: "openai-responses",
+					endpointKind: "responses",
+					credentialSource: "not-required",
+				});
+			},
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+
+		const authPolicySelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="authPolicy"]',
+		);
+		if (!authPolicySelect) {
+			throw new Error("Expected custom service auth policy select to mount");
+		}
+
+		expect(authPolicySelect.value).toBe("required");
+		expect(root.querySelector("[data-ai-credential-input]")).not.toBeNull();
+
+		authPolicySelect.value = "none";
+		authPolicySelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
+		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain("无需 API Key");
+
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		if (!baseUrlInput) {
+			throw new Error("Expected custom service API address input to mount");
+		}
+		baseUrlInput.value = "http://gateway.internal/v1";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+		const testSaveAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-test-save]",
+		);
+		expect(testSaveAction?.disabled).toBe(false);
+		testSaveAction?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		});
+
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
+			modelId: "gpt-4o-mini",
+			apiFormat: "openai-responses",
+			baseURL: "http://gateway.internal/v1",
+			authPolicy: "none",
+		});
+		expect(withoutCredentialRefs(calls)).toEqual([
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				servicePresetId: "custom-openai-compatible",
+				baseURL: "http://gateway.internal/v1",
+				credentialPolicy: "none",
+			}),
+		]);
+		expect(JSON.stringify(aiCredentialStore.getSnapshot())).toBe("{}");
+		expect(root.querySelector("[data-ai-configuration-card]")?.textContent).toContain("无需密钥");
+	});
+
 	it("tests and saves a connection, closing the form only after a successful diagnostic", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

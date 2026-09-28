@@ -17,6 +17,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0087](./doing/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-09-28 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-27 |
 | [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |
@@ -40,7 +41,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0086](./proposed/ZP-2026-0086-ai-first-run-setup-and-preview-route.md) | AI 首次启动配置向导与无配置体验路径 | 2026-09-27 |
-| [ZP-2026-0087](./proposed/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-09-27 |
 | [ZP-2026-0088](./proposed/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-09-27 |
 | [ZP-2026-0089](./proposed/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-09-27 |
 | [ZP-2026-0090](./proposed/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-27 |

@@ -6,8 +6,10 @@ import {
 import {
   getAiServicePreset,
   inferAiServicePresetId,
+  isAiCredentialPolicy,
   isAiServicePresetId,
   normalizeAiServiceBaseURL,
+  type AiCredentialPolicy,
   type AiServicePresetId,
 } from "./ai-service-preset-catalog"
 import type { AiModelDiscoveryConfig } from "./ai-model-discovery"
@@ -30,6 +32,8 @@ export type AiSettingsSnapshot = {
   modelId: string
   apiFormat?: AiApiFormat
   baseURL?: string
+  /** ZP-2026-0087：自定义 OpenAI 兼容服务的连接级认证模式覆盖；其余预设忽略。 */
+  authPolicy?: AiCredentialPolicy
   credentialRef?: AiCredentialRef
   modelDiscovery?: AiModelDiscoveryConfig
   models?: AiConnectionModel[]
@@ -242,6 +246,21 @@ function sanitizeAiServicePresetId(
 
 function sanitizeAiCredentialRef(value: unknown): AiCredentialRef | undefined {
   return isAiCredentialRef(value) ? value : undefined
+}
+
+/**
+ * ZP-2026-0087：只持久化自定义 OpenAI 兼容服务的非默认认证模式。
+ * "required" 是预设默认，保持省略以兼容既有持久化结构；其余预设忽略覆盖。
+ */
+function sanitizeAiAuthPolicy(
+  servicePresetId: AiServicePresetId | undefined,
+  value: unknown,
+): AiCredentialPolicy | undefined {
+  if (servicePresetId !== "custom-openai-compatible" || !isAiCredentialPolicy(value)) {
+    return undefined
+  }
+
+  return value === "required" ? undefined : value
 }
 
 function readRecord(value: unknown): Record<string, unknown> {
@@ -491,6 +510,11 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
 
   if (provider.requiresBaseUrl && (normalizedBaseURL || servicePreset?.defaultBaseURL || provider.defaultBaseURL)) {
     snapshot.baseURL = normalizedBaseURL || servicePreset?.defaultBaseURL || provider.defaultBaseURL
+  }
+
+  const authPolicy = sanitizeAiAuthPolicy(servicePresetId, candidate.authPolicy)
+  if (authPolicy) {
+    snapshot.authPolicy = authPolicy
   }
 
   const credentialRef = sanitizeAiCredentialRef(candidate.credentialRef)
@@ -824,6 +848,10 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
 
   if (activeConfiguration.baseURL) {
     snapshot.baseURL = activeConfiguration.baseURL
+  }
+
+  if (activeConfiguration.authPolicy) {
+    snapshot.authPolicy = activeConfiguration.authPolicy
   }
 
   if (activeConfiguration.modelDiscovery) {

@@ -2,7 +2,7 @@ import { type AiConnectionDiagnostic, formatAiConnectionEndpointPath, redactAiCo
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
-import { listAiServicePresets, type AiCredentialPolicy } from "../ai/ai-service-preset-catalog";
+import { listAiServicePresets, resolveAiServicePresetCredentialPolicy, type AiCredentialPolicy } from "../ai/ai-service-preset-catalog";
 import type { AiConnectionModel, AiConnectionModelSource } from "../ai/ai-settings-store";
 import type { ConsoleAiSettingsFormDraft, ConsoleAiSettingsFormMode, ConsoleAiSettingsFormStage } from "./ai-settings-state";
 import {
@@ -196,6 +196,18 @@ function formatAiCredentialPolicyHelp(
 	}
 
 	return "密钥仅保存在本机。";
+}
+
+function formatAiAuthPolicyOptionLabel(policy: AiCredentialPolicy): string {
+	if (policy === "none") {
+		return "无需 API Key";
+	}
+
+	if (policy === "optional") {
+		return "API Key 可选";
+	}
+
+	return "API Key（必填）";
 }
 
 function renderAiSettingsModelEditor({
@@ -452,7 +464,10 @@ export function renderAiSettingsFormDialog({
 		servicePreset,
 		defaultBaseURL: defaultApiBaseURL,
 	});
-	const credentialPolicy = servicePreset.credentialPolicy;
+	const credentialPolicy = resolveAiServicePresetCredentialPolicy(
+		servicePreset,
+		aiSettings.authPolicy,
+	);
 	const testSaveBlocker = aiSettingsFormMode === "add-model"
 		? null
 		: getAiConnectionTestSaveBlocker({
@@ -635,6 +650,23 @@ export function renderAiSettingsFormDialog({
 									<input data-ai-setting="providerId" type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
 								</span>
 							</label>
+							${
+								servicePreset.id === "custom-openai-compatible"
+									? `
+										<label class="pet-ai-config-form-row" for="console-ai-auth-policy">
+											<span class="pet-ai-config-form-row__label">认证方式</span>
+											<span class="pet-ai-config-form-row__control">
+												<select id="console-ai-auth-policy" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-setting="authPolicy" data-ai-auth-policy-field>
+													${(["required", "optional", "none"] as const)
+														.map((policy) => `<option value="${policy}" ${policy === credentialPolicy ? "selected" : ""}>${escapeHtml(formatAiAuthPolicyOptionLabel(policy))}</option>`)
+														.join("")}
+												</select>
+												<small>按服务端鉴权方式选择；内网代理或本地兼容服务通常无需 Key。</small>
+											</span>
+										</label>
+									`
+									: ""
+							}
 							${
 								shouldRenderCredentialInput
 									? `

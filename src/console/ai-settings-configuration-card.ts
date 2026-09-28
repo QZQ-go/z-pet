@@ -1,6 +1,7 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
+import { resolveAiServicePresetCredentialPolicy } from "../ai/ai-service-preset-catalog";
 import {
 	formatAiBasicEmotionFeedbackCapability,
 	getAiConnectionModelMetadata,
@@ -74,11 +75,16 @@ export function renderAiConfigurationCard({
 	const connectionTest = formatConnectionTest(configuration);
 	const isMenuOpen = openMenuId === configuration.id;
 	const menuId = `ai-configuration-menu-${escapedConfigurationId}`;
-	const needsCredential = servicePreset.credentialPolicy === "required" && credentialStatus !== "configured";
-	const credentialLabel = servicePreset.credentialPolicy === "none"
+	// ZP-2026-0087：自定义服务按连接级认证模式覆盖显示凭据状态。
+	const credentialPolicy = resolveAiServicePresetCredentialPolicy(
+		servicePreset,
+		configuration.authPolicy,
+	);
+	const needsCredential = credentialPolicy === "required" && credentialStatus !== "configured";
+	const credentialLabel = credentialPolicy === "none"
 		? "无需密钥"
 		: credentialStatus === "configured" ? "密钥已保存"
-		: servicePreset.credentialPolicy === "optional" ? "密钥可选" : "待填写密钥";
+		: credentialPolicy === "optional" ? "密钥可选" : "待填写密钥";
 	const presetName = servicePreset.displayName || providerName;
 	const overviewLabel = [presetName === group.serviceName ? "" : presetName, credentialLabel].filter(Boolean).join(" · ");
 
@@ -152,13 +158,22 @@ function formatAiConfigurationOverviewRows({
 		configuration.credentialRef,
 		configuration.providerId,
 	).status;
+	const credentialPolicy = resolveAiServicePresetCredentialPolicy(
+		servicePreset,
+		configuration.authPolicy,
+	);
+	const credentialStatusLabel = credentialPolicy === "none"
+		? "无需密钥"
+		: credentialStatus === "configured" ? "密钥已保存"
+		: credentialPolicy === "optional" ? "密钥可选" : "待填写密钥";
 	const route = getAiSettingsModelRoute(configuration);
 	const model = getAiConnectionModelMetadata(configuration.models, configuration.modelId);
 
 	return [
 		["连接名称", serviceName],
 		["服务商", servicePreset.displayName || provider?.displayName || configuration.providerId],
-		["凭据状态", servicePreset.credentialPolicy === "none" ? "无需密钥" : credentialStatus === "configured" ? "密钥已保存" : servicePreset.credentialPolicy === "optional" ? "密钥可选" : "待填写密钥"],
+		["认证方式", credentialPolicy === "none" ? "无需 API Key" : credentialPolicy === "optional" ? "API Key 可选" : "API Key（必填）"],
+		["凭据状态", credentialStatusLabel],
 		["测试模型", model?.displayName ?? configuration.modelId],
 		["模型数量", `${modelIds.length} 个模型`],
 		["最近测试", [formatConnectionTest(configuration).label, formatConnectionTest(configuration).detail].filter(Boolean).join(" · ")],

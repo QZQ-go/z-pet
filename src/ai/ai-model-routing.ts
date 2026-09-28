@@ -52,6 +52,7 @@ export type AiResolvedTitleTaskModelRoute = {
   apiFormat?: AiApiFormat
   baseURL?: string
   servicePresetId?: AiServicePresetId
+  authPolicy?: AiSettingsConfiguration["authPolicy"]
   credentialRef: AiSettingsConfiguration["credentialRef"]
   model?: AiModelRouteModelMetadata
   route: AiModelRoute
@@ -205,6 +206,9 @@ export function resolveAiTitleTaskModelRoute(input: {
   }
   if (configuration.servicePresetId) {
     resolved.servicePresetId = configuration.servicePresetId
+  }
+  if (configuration.authPolicy) {
+    resolved.authPolicy = configuration.authPolicy
   }
   if (routeModelMetadata) {
     resolved.model = routeModelMetadata

@@ -32,6 +32,20 @@ describe('chat readiness', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  // ZP-2026-0087：自定义无鉴权 OpenAI 兼容服务不需要 Key 即可聊天。
+  it('does not require a key for a custom no-auth OpenAI-compatible service', async () => {
+    const settings = connection({
+      providerId: 'openai-compatible',
+      servicePresetId: 'custom-openai-compatible',
+      baseURL: 'http://gateway.internal/v1',
+      authPolicy: 'none',
+    });
+    invoke.mockClear();
+    expect(resolveAiChatReadiness(settings, 'missing').status).toBe('ready');
+    expect(await readAiCredentialStatus(settings)).toBe('available');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it('uses only the native presence result and fails closed on read errors', async () => {
     const settings = connection();
     invoke.mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('private diagnostic'));

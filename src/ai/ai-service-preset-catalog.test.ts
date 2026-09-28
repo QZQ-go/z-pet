@@ -21,6 +21,7 @@ import {
   XAI_SERVICE_PRESET_BASE_URL,
   ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
   getAiServicePreset,
+  getAiCredentialPolicyForSettings,
   inferAiServicePresetId,
   listAiServicePresets,
   type AiServicePresetId,
@@ -393,5 +394,46 @@ describe("AI service preset catalog", () => {
     expect(getAiServicePreset("llama-cpp").credentialPolicy).toBe("none")
     expect(getAiServicePreset("vllm").credentialPolicy).toBe("optional")
     expect(getAiServicePreset("custom-openai-compatible").credentialPolicy).toBe("required")
+  })
+
+  // ZP-2026-0087：认证模式解析——只有自定义 OpenAI 兼容服务接受连接级覆盖。
+  test("resolves credential policies with custom-service auth overrides", () => {
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "none",
+    })).toBe("none")
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "optional",
+    })).toBe("optional")
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "required",
+    })).toBe("required")
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+    })).toBe("required")
+    // 未显式选择 service preset 时按 baseURL 推断，推断为自定义服务仍接受覆盖。
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "none",
+    })).toBe("none")
+    // 品牌预设忽略覆盖。
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "deepseek",
+      authPolicy: "none",
+    })).toBe("required")
+    // provider 与预设不匹配时保持失败关闭语义。
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "anthropic",
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "none",
+    })).toBe("required")
   })
 })

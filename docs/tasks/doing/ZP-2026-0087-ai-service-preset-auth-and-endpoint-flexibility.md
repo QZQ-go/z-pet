@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 服务预设认证模式与 API 地址灵活性
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-27
+Updated: 2026-09-28
 Scope: ai, console, provider
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084
@@ -30,6 +30,10 @@ Related: ZP-2026-0036
 3. 增加 URL 规范化、协议、origin、路径和 endpoint 组合的保存前校验。
 4. 将服务商账号类型、协议格式、API 地址和 Key 输入组织成连续的连接步骤。
 5. 对无 Key 本地服务、代理服务、区域地址和错误路径增加测试。
+
+## 进度
+
+- 2026-09-28 步骤 1 完成：`AiSettingsSnapshot.authPolicy` 连接级认证模式（仅 `custom-openai-compatible` 持久化非默认值），`getAiCredentialPolicyForSettings` / `resolveAiServicePresetCredentialPolicy` 解析覆盖，表单新增“认证方式”选择，readiness、网关、标题任务与连接卡片全链路生效；新增 catalog / store / panel / readiness 测试。
 
 ## 验收标准
 

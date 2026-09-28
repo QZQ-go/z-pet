@@ -31,6 +31,23 @@ export const AI_SERVICE_PRESET_IDS = [
 export type AiServicePresetId = (typeof AI_SERVICE_PRESET_IDS)[number]
 export type AiCredentialPolicy = "required" | "optional" | "none"
 
+export function isAiCredentialPolicy(value: unknown): value is AiCredentialPolicy {
+  return value === "required" || value === "optional" || value === "none"
+}
+
+/**
+ * ZP-2026-0087：仅自定义 OpenAI 兼容服务允许连接级覆盖认证模式；
+ * 其余预设的认证语义由目录统一维护，不接受快照覆盖。
+ */
+export function resolveAiServicePresetCredentialPolicy(
+  servicePreset: AiServicePresetDescriptor,
+  authPolicyOverride?: AiCredentialPolicy,
+): AiCredentialPolicy {
+  return servicePreset.id === "custom-openai-compatible" && authPolicyOverride
+    ? authPolicyOverride
+    : servicePreset.credentialPolicy
+}
+
 export type AiServicePresetDescriptor = {
   id: AiServicePresetId
   displayName: string
@@ -469,11 +486,12 @@ export function getAiCredentialPolicyForSettings(input: {
   providerId: AiTextStreamProviderId
   servicePresetId?: AiServicePresetId
   baseURL?: string
+  authPolicy?: AiCredentialPolicy
 }): AiCredentialPolicy {
   const servicePresetId = input.servicePresetId ?? inferAiServicePresetId(input)
   const servicePreset = getAiServicePreset(servicePresetId)
 
   return servicePreset.providerId === input.providerId
-    ? servicePreset.credentialPolicy
+    ? resolveAiServicePresetCredentialPolicy(servicePreset, input.authPolicy)
     : "required"
 }
