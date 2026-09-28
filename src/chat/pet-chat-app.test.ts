@@ -247,7 +247,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-rail-stage-panel]")?.contains(root.querySelector("[data-chat-companion-stage]"))).toBe(true);
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
-		).toBe("");
+		).toBe("false");
 		expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("猫娘小Z");
 		expect(
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
@@ -809,6 +809,31 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
 		titlebarToggle?.click();
 		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("true");
+	});
+
+	it("closes the compact drawer with its content-header toggle and returns keyboard focus after Escape", () => {
+		vi.stubGlobal("innerWidth", 560);
+		vi.stubGlobal("innerHeight", 420);
+		const root = document.createElement("div");
+		document.body.append(root);
+		mountPetChatApp(root, { layoutVariant: "rail-stage" });
+		const shell = root.querySelector<HTMLElement>(".pet-chat-shell")!;
+		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")!;
+		const clickToggle = () => {
+			toggle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+			toggle.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+		};
+		expect(shell.dataset.chatSidebarCollapsed).toBe("true");
+		clickToggle();
+		expect(shell.dataset.chatSidebarCollapsed).toBe("false");
+		clickToggle();
+		expect(shell.dataset.chatSidebarCollapsed).toBe("true");
+		clickToggle();
+		const sidebarAction = root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")!;
+		sidebarAction.focus();
+		sidebarAction.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(shell.dataset.chatSidebarCollapsed).toBe("true");
+		expect(document.activeElement).toBe(toggle);
 	});
 
 	it("lets users resize the conversation history sidebar within bounded widths", () => {

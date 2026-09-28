@@ -132,11 +132,37 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
 }
 
 function renderChatWorkspace(model: PetChatLayoutModel): string {
+  const includesCompanionPresenceControl = (model.variant ?? "classic") === "classic";
 
   return `
     <section class="pet-chat-workspace" data-chat-workspace aria-label="与${escapeHtml(model.companionName)}聊天">
       <div class="pet-chat-workspace__heading">
-      <header class="pet-chat-header" data-chat-header data-tauri-drag-region>
+      <header class="pet-chat-header" data-chat-header data-tauri-drag-region="false">
+        <div class="pet-chat-window-controls pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-chat-window-controls data-tauri-drag-region="false" aria-label="窗口工具">
+          <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isSidebarCollapsed ? "展开对话栏" : "折叠对话栏"}">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+              <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span class="pet-chat-window-controls__label" aria-hidden="true">侧栏</span>
+          </button>
+          <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+              <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span class="pet-chat-window-controls__label" aria-hidden="true">新对话</span>
+          </button>
+        </div>
+        ${includesCompanionPresenceControl ? `
+        <div class="pet-chat-window-controls pet-chat-titlebar-toolbar pet-chat-titlebar-toolbar--presence" data-chat-presence-toolbar data-chat-window-controls data-tauri-drag-region="false" aria-label="桌宠舞台工具">
+          <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__presence-toggle" data-chat-companion-presence-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isCompanionPresenceFolded ? "展开桌宠舞台" : "折叠桌宠舞台"}">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+              <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M12 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span class="pet-chat-window-controls__label" aria-hidden="true">舞台</span>
+          </button>
+        </div>` : ""}
         <h1 class="pet-chat-title" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>
       </header>
       ${model.assistantToolbarHtml ?? ''}
@@ -215,27 +241,6 @@ function renderClassicPetChatLayout(model: PetChatLayoutModel): string {
   return `
     <main class="pet-chat-shell" data-chat-layout-variant="${escapeHtml(variant)}" data-chat-sidebar-collapsed="${model.isSidebarCollapsed ? "true" : "false"}" data-chat-companion-presence-folded="${model.isCompanionPresenceFolded ? "true" : "false"}" data-chat-history-load-status="${model.historyLoadStatus}">
       <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-      <div class="pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-tauri-drag-region="false" aria-label="窗口工具">
-        <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isSidebarCollapsed ? "展开对话栏" : "折叠对话栏"}">
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
-            <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-        </button>
-        <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
-            <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-      <div class="pet-chat-titlebar-toolbar pet-chat-titlebar-toolbar--presence" data-chat-presence-toolbar data-tauri-drag-region="false" aria-label="桌宠舞台工具">
-        <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__presence-toggle" data-chat-companion-presence-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isCompanionPresenceFolded ? "展开桌宠舞台" : "折叠桌宠舞台"}">
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
-            <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M12 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
         ${renderHistoryControls(model)}
         ${renderHistorySection(model)}
@@ -259,19 +264,6 @@ function renderRailStagePetChatLayout(model: PetChatLayoutModel): string {
   return `
     <main class="pet-chat-shell" data-chat-layout-variant="${escapeHtml(variant)}" data-chat-sidebar-collapsed="${model.isSidebarCollapsed ? "true" : "false"}" data-chat-companion-presence-folded="${model.isCompanionPresenceFolded ? "true" : "false"}" data-chat-rail-stage-view="${isHistoryVisible ? "history" : "stage"}" data-chat-history-load-status="${model.historyLoadStatus}">
       <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-      <div class="pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-tauri-drag-region="false" aria-label="窗口工具">
-        <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isSidebarCollapsed ? "展开对话栏" : "折叠对话栏"}">
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
-            <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-        </button>
-        <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
-            <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录与桌宠舞台" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
         ${renderHistoryControls(model)}
         ${renderRailTabs(isHistoryVisible)}

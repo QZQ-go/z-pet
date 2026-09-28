@@ -1,4 +1,3 @@
-import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { invoke } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
@@ -11,6 +10,7 @@ import {
 	type PetChatHandoffController,
 	type PetChatHandoffChatWindow,
 } from "./pet-chat-handoff";
+import { resolveNativeToolWindowChrome } from "./window-chrome-policy";
 
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 /** Emitted by the Rust host shell when the quick input shortcut should focus the chat composer. */
@@ -190,9 +190,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
       center: true,
       resizable: true,
       decorations: true,
-      titleBarStyle: 'overlay',
-      hiddenTitle: true,
-      trafficLightPosition: new LogicalPosition(16, 18),
+      ...resolveNativeToolWindowChrome(),
       transparent: false,
       focus: true,
     });

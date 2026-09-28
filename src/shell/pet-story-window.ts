@@ -1,6 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { resolveNativeToolWindowChrome } from './window-chrome-policy';
 
 export const PET_STORY_WINDOW_LABEL = 'pet-story';
 
@@ -32,8 +32,7 @@ export function openPetStoryWindow(): Promise<void> {
       url: buildPetStoryUrl(), title: '小Z的异闻簿',
       width: 1180, height: 760, minWidth: 760, minHeight: 560,
       center: true, resizable: true, decorations: true,
-      titleBarStyle: 'overlay', hiddenTitle: true,
-      trafficLightPosition: new LogicalPosition(16, 18),
+      ...resolveNativeToolWindowChrome(),
       transparent: false, visible: false, focus: false,
     });
     await new Promise<void>((resolve, reject) => {

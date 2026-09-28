@@ -1,4 +1,3 @@
-import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { invoke } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
@@ -6,6 +5,7 @@ import {
 	PET_CONSOLE_NAVIGATE_EVENT,
 	type PetConsoleNavigateEventPayload,
 } from "./pet-console-navigation";
+import { resolveNativeToolWindowChrome } from "./window-chrome-policy";
 
 export const PET_CONSOLE_WINDOW_LABEL = 'pet-console';
 
@@ -135,9 +135,7 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       center: true,
       resizable: true,
       decorations: true,
-      titleBarStyle: 'overlay',
-      hiddenTitle: true,
-      trafficLightPosition: new LogicalPosition(16, 18),
+      ...resolveNativeToolWindowChrome(),
       transparent: false,
       focus: true,
     });

@@ -6,6 +6,9 @@
   background: var(--pet-ui-bg); color: var(--pet-ui-text);
 }
 .pet-story-window:not(:has([data-story-companion])) { grid-template-rows: 42px minmax(0, 1fr); }
+#app[data-os="windows"] .pet-story-window { grid-template-rows: auto minmax(0, 1fr); }
+#app[data-os="windows"] .pet-story-window:not(:has([data-story-companion])) { grid-template-rows: minmax(0, 1fr); }
+#app[data-os="windows"] .pet-story-window__titlebar { display: none; }
 .pet-story-window__companion {
   margin: 0; padding: 0 24px 8px;
   font-size: 12px; line-height: 1.5; color: var(--pet-ui-text-muted);

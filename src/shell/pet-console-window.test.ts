@@ -52,6 +52,7 @@ describe('pet-console-window', () => {
     vi.resetAllMocks();
     webviewWindowInstances.length = 0;
     invokeMock.mockResolvedValue(undefined);
+    document.body.innerHTML = '<div id="app" data-os="mac"></div>';
   });
 
   it('focuses an existing console window when one is already open', async () => {
@@ -121,6 +122,18 @@ describe('pet-console-window', () => {
         y: 18,
       }),
     });
+  });
+
+  it('keeps macOS titlebar options out of decorated Windows windows', async () => {
+    document.querySelector<HTMLElement>('#app')?.setAttribute('data-os', 'windows');
+    getByLabelMock.mockResolvedValue(null);
+
+    await openPetConsoleWindow();
+
+    const options = webviewWindowConstructorMock.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(options).not.toHaveProperty('titleBarStyle');
+    expect(options).not.toHaveProperty('hiddenTitle');
+    expect(options).not.toHaveProperty('trafficLightPosition');
   });
 
   it('keeps the console window within smaller screens without falling below the minimum size', async () => {

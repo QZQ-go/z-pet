@@ -40,6 +40,13 @@
   --pet-console-titlebar-controls-height: 32px;
 }
 
+/* Windows keeps the native frame, so the WebView starts below the titlebar. */
+#app[data-os="windows"] .pet-console-shell {
+  --pet-console-titlebar-controls-left: 14px;
+  --pet-console-titlebar-controls-height: 40px;
+  grid-template-rows: var(--pet-console-titlebar-controls-height) minmax(0, 1fr);
+}
+
 .pet-console-sidebar {
   box-sizing: border-box;
   grid-column: 1;
@@ -160,6 +167,11 @@
 .pet-lab-shell > .pet-shell-titlebar-drag-region {
   right: 0;
   height: 32px;
+}
+
+#app[data-os="windows"] .pet-console-shell > .pet-shell-titlebar-drag-region,
+#app[data-os="windows"] .pet-chat-shell > .pet-shell-titlebar-drag-region {
+  display: none;
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] {

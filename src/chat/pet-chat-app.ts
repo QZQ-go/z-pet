@@ -1529,6 +1529,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		});
 		historyPanel?.setAttribute('aria-hidden', isSidebarCollapsed ? 'true' : 'false');
 		if (isSidebarCollapsed) {
+			if (historyPanel?.contains(root.ownerDocument.activeElement)) sidebarToggles[0]?.focus();
 			historyPanel?.setAttribute('inert', '');
 		} else {
 			historyPanel?.removeAttribute('inert');
@@ -2796,6 +2797,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const dismissCompactNavigation = (event: Event) => {
     if (isChatStageAdjusting) return;
     if (!compactNavigation || isSidebarCollapsed) return;
+    if (event.type === 'pointerdown' && event.target instanceof Element && event.target.closest('[data-chat-sidebar-toggle]')) return;
     if (event instanceof KeyboardEvent ? event.key !== 'Escape' : !(event.target instanceof Element && event.target.closest('[data-chat-workspace]'))) return;
     isSidebarCollapsed = true;
     syncSidebarCollapsedState();

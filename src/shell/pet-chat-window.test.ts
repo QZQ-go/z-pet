@@ -66,6 +66,7 @@ describe('pet-chat-window', () => {
     vi.resetAllMocks();
     webviewWindowInstances.length = 0;
     createHandoffIdMock.mockReturnValue("handoff-1");
+    document.body.innerHTML = '<div id="app" data-os="mac"></div>';
   });
 
   it('focuses an existing chat window when one is already open', async () => {
@@ -137,6 +138,21 @@ describe('pet-chat-window', () => {
       chatWindow: webviewWindowInstances[0],
     });
     expect(invokeMock).toHaveBeenCalledWith("refresh_system_presence_menu");
+  });
+
+  it('keeps macOS titlebar options out of decorated Windows windows', async () => {
+    document.querySelector<HTMLElement>('#app')?.setAttribute('data-os', 'windows');
+    getByLabelMock.mockResolvedValue(null);
+
+    await openPetChatWindow({
+      handoffController: { beginHandoff: beginHandoffMock },
+      createHandoffId: createHandoffIdMock,
+    });
+
+    const options = getPetChatWindowOptions() as Record<string, unknown>;
+    expect(options).not.toHaveProperty('titleBarStyle');
+    expect(options).not.toHaveProperty('hiddenTitle');
+    expect(options).not.toHaveProperty('trafficLightPosition');
   });
 
   it('keeps the chat window within smaller screens without falling below the minimum size', async () => {

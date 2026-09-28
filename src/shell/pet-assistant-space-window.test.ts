@@ -60,7 +60,7 @@ beforeEach(async () => {
   vi.resetModules();
   listeners.clear();
   vi.stubGlobal('localStorage', createStorageStub());
-  document.body.innerHTML = '';
+  document.body.innerHTML = '<div id="app" data-os="mac"></div>';
   creation.event = 'tauri://created';
   Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
   getByLabel.mockResolvedValue(null);
