@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28
+> 最后更新：2026-09-28（ZP-2026-0085 凭据 IPC 收敛与存储策略加固）
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -68,11 +68,43 @@ credential store 的职责是：
 - 支持凭据更新后通知 AI Gateway 刷新连接状态
 - 避免把明文 key 传给不需要它的模块
 
+### 凭据 IPC 与窗口边界（ZP-2026-0085）
+
+Tauri 侧本机凭据能力只通过 intent 命令暴露，全部经参数校验（credential ref 白名单格式）与窗口 label 边界：
+
+| 命令 | 语义 | 允许窗口 |
+| --- | --- | --- |
+| `ai_save_local_credential` | 单项保存（空白值等价删除该 ref） | pet-console、main（E2E 验收视图）、pet-lab（hatch provider 账号凭据维护，只写不读） |
+| `ai_delete_local_credential` | 删除连接级 ref，可同时清理旧 provider id fallback key | 同上 |
+| `ai_list_local_credential_refs` | 列出已配置 ref，永不返回明文值 | 同上 |
+| `ai_resolve_local_credential` | 发起 provider 请求前解析单个明文（连接级 ref 优先、provider id fallback） | main、pet-chat、pet-quick-input、pet-story |
+| `ai_has_chat_credential` | 存在性 boolean 预检 | 所有窗口 |
+| `ai_get_credential_storage_health` | 只读存储策略 / 权限实测 / 风险提示 key，无 secret | 所有窗口 |
+
+已移除的命令（批量明文读取 `ai_read_local_credentials`、整表写入 `ai_write_local_credentials`、legacy keychain `ai_get_credential` / `ai_set_credential` / `ai_delete_credential`）不得回到 invoke handler；`src/ai/ai-provider-runtime-boundary.test.ts` 以静态检查守护，越权窗口调用返回 `ai-credential-window-not-allowed`。
+
+前端桌面路径使用 `createIntentAiCredentialStore`（`src/ai/ai-credential-store.ts`）：只维护"已配置 ref 集合"与写入意图，`getSnapshot` 永不暴露明文；`getCredential` 同步接口恒为 `undefined`，明文只在发起 provider 请求前按单个 ref 经 `resolveCredential`（原生实时读取）解析。AI Gateway 的 native 路径（runner 与 route 都在原生边界内）只用存在性状态，不把明文 key 读进 WebView；仅 sdk fetch 路径（openai / openrouter 预设默认 adapter fallback 等）按需解析单个明文。浏览器 demo 继续走显式 memory store（同上节 browser-local 语义）。
+
+### 存储策略与系统钥匙串评估（ZP-2026-0085）
+
+默认后端维持本机凭据文件 `~/.zpet/credentials.json` + 平台权限：
+
+- macOS / Linux：目录 `0700`、文件 `0600`，每次读写路径强制收紧（含 symlink 拒绝与原子替换写入）；健康检查命令如实报告实测权限。
+- Windows：无 Unix 权限模型，依赖用户 profile 的 NTFS ACL；同一用户下的进程可读取明文，UI（AI 设置 → 高级设置 → 本机凭据存储）明示该风险。
+
+系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service）经评估**不作为默认后端**，keyring 依赖已移除：
+
+1. Linux 无 Secret Service 的 headless 环境会直接不可用，默认迁移会造成凭据无法保存；
+2. 无用户确认的批量迁移违反本任务"必须保留旧文件备份和可回滚路径、禁止无确认删除用户已有凭据"的约束；
+3. 同一 OS 用户下本地进程的威胁模型中，keychain 与 0600 文件的差距有限（任务非目标已明确不承诺绝对隔离）。
+
+若未来要引入系统钥匙串或加密文件迁移，必须作为用户显式触发的一次性操作（保留原文件备份与回滚路径）单独立项。
+
 ### Bootstrap 与降级语义（ZP-2026-0084）
 
 settings store 与 credential store 的解析统一由 `src/ai/ai-persistence-bootstrap.ts` 承接：Tauri 桌面读取 AppLocalData canonical（`ai-settings.json` + `~/.zpet/credentials.json`），加载失败或超时进入显式 degraded（`timeout` / `load-failed`），各消费表面（控制台 AI 设置、聊天就绪、故事就绪、备份的 AI 部分）显示只读 / 可重试状态，不得静默回退 WebView localStorage 或内存实现伪装可用；超时后的晚到成功结果会恢复 ready 并通知订阅者。纯浏览器 demo 走显式 browser-local（localStorage 设置 + 内存凭据，易失），不是桌面事实源。生产代码路径禁止隐式创建内存 credential store，由 `src/ai/ai-persistence-boundary.test.ts` 静态边界检查守护。窗口内各消费者通过 `getDefaultAiPersistenceBootstrap()` 共享同一组已解析的 store，不再各自创建第二份持久化实例。
 
-Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_local_credentials`、`ai_write_local_credentials`。前端模块只应调用“保存 / 删除 / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key。`ai_get_credential`、`ai_set_credential`、`ai_delete_credential` 是 legacy keychain command，仅用于后续迁移或兼容场景。
+Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前端模块只应调用“保存 / 删除 / 列出 ref / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key；legacy keychain command 已随 ZP-2026-0085 移除（见“存储策略与系统钥匙串评估”）。
 
 第一阶段已原生拥有的 provider 请求由 Tauri-side `ai_complete_text_chat` 执行，Rust command 在发起 OpenAI Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 或 Gemini GenerateContent 请求时从 `~/.zpet/credentials.json` 读取当前连接 credential ref 对应的明文 key；如果连接级 key 缺失，才回退读取旧 provider id key。这个风险只在本机桌面应用内接受，不能扩大到 Chat UI、Control Surface、Pet Runtime、日志、套组导出或普通 preferences。Gemini native 路线通过当前连接 credential ref 取 key，并通过 `x-goog-api-key` header 发送。连接诊断和聊天失败诊断都只能返回脱敏 origin、`apiFormat`、endpoint kind、credential source、HTTP status、错误类别和失败阶段；provider 原始 body、Authorization header、API key 和完整请求 payload 不能进入 UI、聊天历史或诊断导出。后续如果 executor 迁移到 sidecar、系统 keychain 或其他隔离执行边界，credential store 的外部契约不应变化。
 
@@ -175,6 +207,9 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 - credential store 是 AI Gateway 的依赖，不是 UI 的全局变量
 - native chat 凭据来自应用保存到 `~/.zpet/credentials.json` 的连接级 `ai-connection:<connectionId>` key，并兼容旧 provider id key；OpenCode `auth.json` 不应作为 z-pet 默认运行时凭据来源
 - canonical 加载失败或超时必须显式降级（只读 + 可重试），不得隐式回退内存实现或 WebView localStorage（ZP-2026-0084）
+- 凭据 IPC 只允许单项 intent 命令 + 窗口边界；批量明文读取与整表写入命令不得回归，WebView 侧凭据 store 不得持有全表明文（ZP-2026-0085）
+- 删除连接必须提供“同时删除本机凭据”的显式语义；保留凭据时 UI 必须说明保留原因（ZP-2026-0085）
+- keyring / 系统钥匙串不作为默认凭据后端；引入系统存储或加密文件迁移必须由用户显式触发并保留回滚路径（ZP-2026-0085 评估结论）
 
 ## Related Docs
 
