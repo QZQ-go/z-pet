@@ -35,6 +35,15 @@ pub(crate) fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> Str
         || normalized_body.contains("authorization")
         || body.contains("无效")
         || body.contains("停用");
+    // ZP-2026-0090：账户被服务商拒绝的计费类错误（如智谱 1113「余额不足」，
+    // 或英文服务的 insufficient balance / credit balance）按现有 invalid-credential
+    // 类别归类（key 存在但 provider 拒绝该账号使用服务），避免落入误导性的
+    // unsupported-capability；具体修复文案由前端智谱路线建议补充。
+    let mentions_billing_rejection = body.contains("余额不足")
+        || body.contains("欠费")
+        || normalized_body.contains("insufficient balance")
+        || normalized_body.contains("credit balance")
+        || normalized_body.contains("arrears");
     let mentions_model =
         body.contains("模型") || body.contains("暂未开放") || normalized_body.contains("model");
     let mentions_unsupported_tools = normalized_body.contains("unsupported parameter: tools")
@@ -50,7 +59,7 @@ pub(crate) fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> Str
         400 => {
             if mentions_unsupported_tools {
                 "unsupported-capability".to_string()
-            } else if mentions_invalid_credential {
+            } else if mentions_invalid_credential || mentions_billing_rejection {
                 "invalid-credential".to_string()
             } else if mentions_model {
                 "model-unavailable".to_string()
@@ -59,10 +68,11 @@ pub(crate) fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> Str
             }
         }
         401 => "invalid-credential".to_string(),
+        402 => "invalid-credential".to_string(),
         403 => {
             if mentions_model {
                 "model-unavailable".to_string()
-            } else if mentions_invalid_credential {
+            } else if mentions_invalid_credential || mentions_billing_rejection {
                 "invalid-credential".to_string()
             } else {
                 "provider-unavailable".to_string()

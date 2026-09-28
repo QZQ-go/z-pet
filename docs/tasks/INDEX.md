@@ -15,6 +15,7 @@
 | [ZP-2026-0086](./verifying/ZP-2026-0086-ai-first-run-setup-and-preview-route.md) | AI 首次启动配置向导与无配置体验路径 | 2026-09-28 |
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-09-28 |
 | [ZP-2026-0088](./verifying/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-09-28 |
+| [ZP-2026-0090](./verifying/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-28 |
 
 ## doing
 
@@ -42,7 +43,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0090](./proposed/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-27 |
 | [ZP-2026-0091](./proposed/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-09-27 |
 | [ZP-2026-0092](./proposed/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md) | AI Provider 开源对标与长期文档基线 | 2026-09-27 |
 | [ZP-2026-0093](./proposed/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-09-27 |

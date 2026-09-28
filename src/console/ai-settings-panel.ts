@@ -16,6 +16,7 @@ import {
 	getAiServicePreset,
 	isAiServicePresetId,
 } from "../ai/ai-service-preset-catalog";
+import { getAiZhipuEndpointMismatch } from "../ai/ai-zhipu-route";
 import {
 	createConsoleAiSettingsFormDraft,
 	type ConsoleAiSettingsFormDraft,
@@ -332,6 +333,35 @@ export function mountAiSettingsPanelInteractions({
 		summary.textContent = redactAiConnectionBaseURL(effectiveBaseURL)
 			?? provider?.displayName
 			?? "";
+	};
+
+	// ZP-2026-0090：智谱端点错配提示随地址输入就地更新，不触发整段重渲染；
+	// 非智谱路线保持既有渲染结果，避免清掉其他服务的失败反馈。
+	const updateApiAddressZhipuMismatchFeedback = (): void => {
+		const feedback = root.querySelector<HTMLElement>('[data-ai-field-feedback="baseURL"]');
+		if (!feedback) {
+			return;
+		}
+
+		const provider = listAiProviders().find(
+			(candidate) => candidate.id === aiSettingsFormDraft.providerId,
+		);
+		const effectiveBaseURL = getEffectiveAiApiBaseURL(
+			aiSettingsFormDraft.baseURL,
+			getDefaultApiBaseURLForSettings(provider, getServicePresetForSettings(aiSettingsFormDraft)),
+		);
+		const mismatch = getAiZhipuEndpointMismatch({
+			servicePresetId: aiSettingsFormDraft.servicePresetId,
+			baseURL: effectiveBaseURL,
+		});
+		const isStaleMismatchFeedback = feedback.textContent?.includes("该连接选择了") ?? false;
+
+		if (!mismatch && !isStaleMismatchFeedback) {
+			return;
+		}
+
+		feedback.textContent = mismatch?.message ?? "";
+		feedback.hidden = !mismatch;
 	};
 
 	const closeSettingsForm = (source?: Element | null): void => {
@@ -1297,6 +1327,7 @@ export function mountAiSettingsPanelInteractions({
 			updateFormDraft();
 			updateTestSaveControls();
 			updateEffectiveApiAddressSummary();
+			updateApiAddressZhipuMismatchFeedback();
 		});
 		apiKeyInput?.addEventListener("input", () => {
 			setAiConnectionDiagnostic(null);
@@ -1690,13 +1721,27 @@ export function mountAiSettingsPanelInteractions({
 				.then((diagnostic) => {
 					aiSettingsStore.recordConnectionTest(configuration.id, { ...diagnostic, testedAt: new Date().toISOString() }, configuration.testRevision);
 					setAiConnectionDiagnostic(diagnostic);
-					showAiConnectionTestResultToast({ diagnostic, toastController });
+					showAiConnectionTestResultToast({
+						diagnostic,
+						toastController,
+						routeContext: {
+							servicePresetId: configuration.servicePresetId,
+							baseURL: configuration.baseURL,
+						},
+					});
 				})
 				.catch(() => {
 					const diagnostic = createAiSettingsConnectionTestFailureDiagnostic(configuration);
 					aiSettingsStore.recordConnectionTest(configuration.id, { ...diagnostic, testedAt: new Date().toISOString() }, configuration.testRevision);
 					setAiConnectionDiagnostic(diagnostic);
-					showAiConnectionTestResultToast({ diagnostic, toastController });
+					showAiConnectionTestResultToast({
+						diagnostic,
+						toastController,
+						routeContext: {
+							servicePresetId: configuration.servicePresetId,
+							baseURL: configuration.baseURL,
+						},
+					});
 				})
 				.finally(() => {
 					isTestingAiConnection = false;

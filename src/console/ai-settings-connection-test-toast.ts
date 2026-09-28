@@ -1,4 +1,6 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import type { AiServicePresetId } from "../ai/ai-service-preset-catalog";
+import { getAiZhipuRouteRepairAdvice } from "../ai/ai-zhipu-route";
 import {
 	formatAiConnectionDiagnosticClipboardSummary,
 	formatAiConnectionDiagnosticToastMessage,
@@ -19,17 +21,31 @@ function copyTextToClipboard(text: string): Promise<void> {
 export function showAiConnectionTestResultToast({
 	diagnostic,
 	toastController,
+	routeContext,
 }: {
 	diagnostic: AiConnectionDiagnostic;
 	toastController: PetConsoleToastController;
+	/** ZP-2026-0090：非敏感连接事实（预设 + 实际地址），用于智谱路线的具体修复建议。 */
+	routeContext?: {
+		servicePresetId?: AiServicePresetId
+		baseURL?: string
+	};
 }): void {
 	const summary = formatAiConnectionDiagnosticClipboardSummary(diagnostic);
+	// 智谱通用 / Coding Plan 路线失败时优先展示具体修复建议；其余服务保持通用文案。
+	const zhipuAdvice = diagnostic.ok
+		? undefined
+		: getAiZhipuRouteRepairAdvice({
+			errorKind: diagnostic.errorKind,
+			servicePresetId: routeContext?.servicePresetId,
+			baseURL: routeContext?.baseURL,
+		});
 
 	toastController.show({
 		title: formatAiConnectionDiagnosticToastTitle(diagnostic),
-		message: formatAiConnectionDiagnosticToastMessage(diagnostic),
+		message: zhipuAdvice?.message ?? formatAiConnectionDiagnosticToastMessage(diagnostic),
 		tone: diagnostic.ok ? "success" : "neutral",
-		durationMs: 5200,
+		durationMs: zhipuAdvice ? 7600 : 5200,
 		action: {
 			label: "复制摘要",
 			onClick() {

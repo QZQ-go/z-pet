@@ -17,6 +17,9 @@ export const AI_SERVICE_PRESET_IDS = [
   "minimax",
   "xai",
   "zhipu-glm",
+  "zhipu-glm-coding",
+  "zai-glm",
+  "zai-glm-coding",
   "volcengine-doubao",
   "baidu-qianfan",
   "tencent-hunyuan",
@@ -34,8 +37,9 @@ export type AiCredentialPolicy = "required" | "optional" | "none"
 /**
  * ZP-2026-0088：内置推荐模型目录的发布版本（随目录内容更新递增）。
  * 推荐项是静态快照，不代表账号当前可用；UI 必须把它展示为"未逐一验证"。
+ * ZP-2026-0090：智谱通用 / Coding Plan 预设拆分并刷新推荐快照。
  */
-export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-09-28.1"
+export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-09-28.2"
 
 export function getAiRecommendedModelCatalogRevision(): string {
   return AI_RECOMMENDED_MODEL_CATALOG_REVISION
@@ -85,6 +89,9 @@ export const PERPLEXITY_SERVICE_PRESET_BASE_URL = "https://api.perplexity.ai"
 export const MINIMAX_SERVICE_PRESET_BASE_URL = "https://api.minimax.io/v1"
 export const XAI_SERVICE_PRESET_BASE_URL = "https://api.x.ai/v1"
 export const ZHIPU_GLM_SERVICE_PRESET_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
+export const ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
+export const ZAI_GLM_SERVICE_PRESET_BASE_URL = "https://api.z.ai/api/paas/v4"
+export const ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL = "https://api.z.ai/api/coding/paas/v4"
 export const VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
 export const BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL = "https://qianfan.baidubce.com/v2"
 export const TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL = "https://api.hunyuan.cloud.tencent.com/v1"
@@ -273,18 +280,63 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
   },
   "zhipu-glm": {
     id: "zhipu-glm",
-    displayName: "智谱 GLM",
+    displayName: "智谱 GLM（BigModel 通用 API）",
     providerId: "openai-compatible",
     credentialPolicy: "required",
-    defaultModelId: "glm-5.1",
-    recommendedModelIds: ["glm-5.1", "glm-5", "glm-4.7", "glm-5v-turbo"],
+    defaultModelId: "glm-5.3",
+    recommendedModelIds: ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"],
     defaultApiFormat: "openai-chat-completions",
     supportedApiFormats: ["openai-chat-completions"],
     defaultBaseURL: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
-    modelDiscovery: { type: "none", reason: "智谱开放平台按模型概览和模型页维护模型 ID；使用内置推荐或手动添加模型。" },
+    modelDiscovery: { type: "openai-models" },
     baseURLPlaceholder: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
     helpURL: "https://docs.bigmodel.cn/cn/guide/develop/openai/introduction",
-    note: "GLM Coding Plan 使用专属 API 地址；本预设只面向通用智谱开放平台 GLM API。",
+    note: "通用 API 按量计费或消耗资源包 / 账户余额；GLM Coding Plan 编程套餐有专属 API 地址，请改选「智谱 GLM Coding Plan」预设，不能用本通用地址走套餐额度。海外账号请选择 Z.ai 预设。",
+  },
+  "zhipu-glm-coding": {
+    id: "zhipu-glm-coding",
+    displayName: "智谱 GLM Coding Plan（BigModel）",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "glm-5.3",
+    recommendedModelIds: ["glm-5.3", "glm-5.3-flash"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.bigmodel.cn/cn/coding-plan/quick-start",
+    note: "GLM Coding Plan 编程套餐专用 API 地址，不能替换为通用地址 open.bigmodel.cn/api/paas/v4。套餐 Key 需在 BigModel 编程套餐页面创建，团队套餐 Key 与平台其他 Key 不通用。官方文档当前列出的套餐模型为 GLM-5.3 / GLM-5.3-Flash；远端模型列表可能包含套餐外模型，启用前请核对套餐范围。海外订阅请选择 Z.ai Coding Plan 预设。",
+  },
+  "zai-glm": {
+    id: "zai-glm",
+    displayName: "智谱 GLM（Z.ai 通用 API）",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "glm-5.3",
+    recommendedModelIds: ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: ZAI_GLM_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: ZAI_GLM_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.z.ai/guides/develop/http/introduction",
+    note: "Z.ai 是智谱面向海外的开放平台，通用 API 按量计费或使用 API usage bundle；国内账号请选择 BigModel 预设。GLM Coding Plan 订阅请改选「Z.ai Coding Plan」预设，通用地址不会使用套餐额度。",
+  },
+  "zai-glm-coding": {
+    id: "zai-glm-coding",
+    displayName: "智谱 GLM Coding Plan（Z.ai）",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "glm-5.3",
+    recommendedModelIds: ["glm-5.3", "glm-5.3-flash"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.z.ai/devpack/quick-start",
+    note: "Z.ai GLM Coding Plan 编程套餐专用 API 地址，不能替换为通用地址 api.z.ai/api/paas/v4。套餐 Key 需在 Z.ai 编程套餐页面创建（团队套餐 Key 与平台其他 Key 不通用）。官方文档当前列出的套餐模型为 GLM-5.3 / GLM-5.3-Flash；远端模型列表可能包含套餐外模型，启用前请核对套餐范围。国内订阅请选择 BigModel Coding Plan 预设。",
   },
   "volcengine-doubao": {
     id: "volcengine-doubao",

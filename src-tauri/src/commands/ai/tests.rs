@@ -2406,6 +2406,238 @@ fn openai_compatible_connection_test_strips_copied_chat_completions_endpoint() {
     server.join().expect("test server should finish");
 }
 
+// ZP-2026-0090：智谱通用 / Coding Plan 两条端点路线的 loopback 覆盖。
+// Coding 根地址与通用根地址是不同的 API 入口（官方文档 2026-09-28 核对），
+// 这里验证 native 连接测试与模型发现都会把请求打到所选根地址下的
+// /chat/completions 与 /models，而不是隐式换用其他端点。
+#[test]
+fn zhipu_coding_endpoint_connection_test_posts_chat_completions_under_coding_root() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!(
+        "http://{}/api/coding/paas/v4",
+        listener
+            .local_addr()
+            .expect("test server address should resolve")
+    );
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_chat_request(
+            &listener,
+            200,
+            r#"{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"#,
+            &request_sender,
+        );
+    });
+
+    let diagnostic = tauri::async_runtime::block_on(
+        super::connection_tests::test_connection_with_credential_lookup(
+            "openai-compatible".into(),
+            "glm-5.3".into(),
+            Some("openai-chat-completions".into()),
+            Some("ai-connection:zhipu-coding-fixture".into()),
+            Some("required".into()),
+            Some(base_url),
+            |credential_ref, provider_id, legacy_provider_id| {
+                assert_eq!(
+                    credential_ref.as_deref(),
+                    Some("ai-connection:zhipu-coding-fixture")
+                );
+                assert_eq!(provider_id, "openai-compatible");
+                assert_eq!(legacy_provider_id, None);
+                Ok(Some("zhipu-coding-fixture-key".into()))
+            },
+        ),
+    )
+    .expect("zhipu coding connection test should return a diagnostic");
+
+    assert!(diagnostic.ok);
+    assert_eq!(diagnostic.provider_id, "openai-compatible");
+    assert_eq!(diagnostic.model_id, "glm-5.3");
+    assert_eq!(diagnostic.api_format, "openai-chat-completions");
+    assert_eq!(diagnostic.endpoint_kind, "chat-completions");
+    assert_eq!(diagnostic.credential_source, "z-pet-local-file".to_string());
+    let request = request_receiver.recv().expect("request should be captured");
+    assert_eq!(request.path, "/api/coding/paas/v4/chat/completions");
+    assert!(request
+        .headers
+        .contains("authorization: bearer zhipu-coding-fixture-key"));
+    assert!(!request.headers.contains("x-opencode-session"));
+    assert_eq!(request.body["model"], "glm-5.3");
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn zhipu_coding_endpoint_discovery_lists_models_under_coding_root() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!(
+        "http://{}/api/coding/paas/v4",
+        listener
+            .local_addr()
+            .expect("test server address should resolve")
+    );
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_get_request(
+            &listener,
+            200,
+            r#"{"data":[{"id":"glm-5.3"},{"id":"glm-5.3-flash"},{"id":"glm-5.2"}]}"#,
+            &request_sender,
+        );
+    });
+
+    let result = tauri::async_runtime::block_on(discover_openai_models(
+        "zhipu-coding-fixture-key".to_string(),
+        "openai-compatible".to_string(),
+        "openai-chat-completions".to_string(),
+        Some(base_url),
+        "/models".to_string(),
+    ));
+
+    assert!(result.ok);
+    let model_ids: Vec<&str> = result
+        .models
+        .iter()
+        .map(|model| model.id.as_str())
+        .collect();
+    assert_eq!(model_ids, vec!["glm-5.3", "glm-5.3-flash", "glm-5.2"]);
+    assert_eq!(result.endpoint_path.as_deref(), Some("GET /models"));
+    let request = request_receiver.recv().expect("request should be captured");
+    assert_eq!(request.path, "/api/coding/paas/v4/models");
+    assert!(request
+        .headers
+        .contains("authorization: bearer zhipu-coding-fixture-key"));
+    server.join().expect("test server should finish");
+}
+
+// 错误账号类型：Coding 专用端点拒绝通用 / 无权限 Key 时应归为 invalid-credential，
+// 供前端智谱路线建议提示「在编程套餐页面创建专用 Key」。
+#[test]
+fn zhipu_coding_endpoint_rejecting_key_maps_to_invalid_credential() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!(
+        "http://{}/api/coding/paas/v4",
+        listener
+            .local_addr()
+            .expect("test server address should resolve")
+    );
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request(&mut stream);
+        let body = r#"{"error":{"code":"1002","message":"令牌无效"}}"#;
+        let response = format!(
+            "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    });
+
+    let diagnostic =
+        tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+            "general-account-key".to_string(),
+            "openai-compatible".to_string(),
+            "glm-5.3".to_string(),
+            &base_url,
+        ));
+
+    assert!(!diagnostic.ok);
+    assert_eq!(diagnostic.status_code, Some(401));
+    assert_eq!(
+        diagnostic.error_kind,
+        Some("invalid-credential".to_string())
+    );
+    server.join().expect("test server should finish");
+}
+
+// 错误 endpoint（Coding 套餐 Key 打到通用端点）：官方 FAQ 记录该配置会按量扣余额，
+// 余额不足时返回 1113「余额不足」；应归为 invalid-credential 类（账号被拒），
+// 而不是误导性的 unsupported-capability。
+#[test]
+fn zhipu_general_endpoint_balance_error_maps_to_invalid_credential() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!(
+        "http://{}/api/paas/v4",
+        listener
+            .local_addr()
+            .expect("test server address should resolve")
+    );
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request(&mut stream);
+        let body = r#"{"error":{"code":"1113","message":"余额不足，请充值后重试"}}"#;
+        let response = format!(
+            "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    });
+
+    let diagnostic =
+        tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+            "coding-plan-key".to_string(),
+            "openai-compatible".to_string(),
+            "glm-5.3".to_string(),
+            &base_url,
+        ));
+
+    assert!(!diagnostic.ok);
+    assert_eq!(diagnostic.status_code, Some(400));
+    assert_eq!(
+        diagnostic.error_kind,
+        Some("invalid-credential".to_string())
+    );
+    server.join().expect("test server should finish");
+}
+
+// 模型无权限 / 套餐外模型：服务端明确提到模型不可用时归为 model-unavailable。
+#[test]
+fn zhipu_endpoint_model_without_permission_maps_to_model_unavailable() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!(
+        "http://{}/api/coding/paas/v4",
+        listener
+            .local_addr()
+            .expect("test server address should resolve")
+    );
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let _ = read_http_request(&mut stream);
+        let body = r#"{"error":{"code":"1214","message":"模型不存在或暂未开放"}}"#;
+        let response = format!(
+            "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    });
+
+    let diagnostic =
+        tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+            "zhipu-coding-fixture-key".to_string(),
+            "openai-compatible".to_string(),
+            "glm-4.6".to_string(),
+            &base_url,
+        ));
+
+    assert!(!diagnostic.ok);
+    assert_eq!(diagnostic.status_code, Some(400));
+    assert_eq!(diagnostic.error_kind, Some("model-unavailable".to_string()));
+    server.join().expect("test server should finish");
+}
+
 #[test]
 fn openai_compatible_connection_test_uses_minimal_responses_payload() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");

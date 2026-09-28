@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28（ZP-2026-0089：连接测试终态语义、probe 风险披露、验证状态与失败修复方向契约）
+> 最后更新：2026-09-29（ZP-2026-0089：连接测试终态语义、probe 风险披露、验证状态与失败修复方向契约；ZP-2026-0090：智谱 BigModel / Z.ai 通用与 Coding Plan 服务预设、远端发现接入与路线级修复建议契约）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -58,7 +58,9 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 这些设置不随 `.zpet` 套组导出，也不从 OpenCode 配置文件导入为运行时事实来源。未来可以提供“参考 OpenCode 填充表单”的一次性导入能力，但导入后仍由 z-pet 自己保存和展示。
 
-`servicePresetId` 是 app-scoped provider settings 的用户体验层字段，用来表达用户选择的服务模板；它不同于 provider id。当前内置 service preset 包括 OpenAI、Anthropic、Google Gemini、OpenRouter、DeepSeek、Qwen、Moonshot / Kimi、SiliconFlow、Groq、Mistral、Perplexity、MiniMax、xAI、智谱 GLM、火山方舟 / 豆包、百度文心 / 千帆、腾讯混元、自定义 OpenAI-compatible endpoint、OpenCode Go，以及 Ollama、LM Studio、llama.cpp、vLLM 等本地 OpenAI-compatible 服务。OpenCode Go 保存为 `servicePresetId: "opencode-go"`，运行时字段仍是 `providerId: "openai-compatible"`、`baseURL: "https://opencode.ai/zen/go/v1"` 和 `apiFormat: "openai-chat-completions"`。本地服务预设保存为 `providerId: "openai-compatible"`、各自 localhost API 根路径和 `apiFormat: "openai-chat-completions"`；品牌与本地服务预设的 API key 要求由 service preset catalog 的 `credentialPolicy` 推导，不接受连接级覆盖。自定义 OpenAI-compatible 服务是唯一例外（ZP-2026-0087）：连接可显式保存 `authPolicy: "optional" | "none"`，`required` 为默认值保持省略，由 `resolveAiServicePresetCredentialPolicy` / `getAiCredentialPolicyForSettings` 在 readiness、网关、标题任务和表单中解析。旧 `providerId: "opencode-go"` 或旧 `openai-compatible + https://opencode.ai/zen/go/v1` 会在读取时迁移到该 service preset。用户如果粘贴 `/chat/completions`、`/messages`、`/responses` 或 `/models` 这类完整 endpoint，设置 store 和诊断展示都会规整回 API 根路径。
+`servicePresetId` 是 app-scoped provider settings 的用户体验层字段，用来表达用户选择的服务模板；它不同于 provider id。当前内置 service preset 包括 OpenAI、Anthropic、Google Gemini、OpenRouter、DeepSeek、Qwen、Moonshot / Kimi、SiliconFlow、Groq、Mistral、Perplexity、MiniMax、xAI、智谱 GLM（BigModel 通用 / BigModel Coding Plan / Z.ai 通用 / Z.ai Coding Plan 四个预设，ZP-2026-0090）、火山方舟 / 豆包、百度文心 / 千帆、腾讯混元、自定义 OpenAI-compatible endpoint、OpenCode Go，以及 Ollama、LM Studio、llama.cpp、vLLM 等本地 OpenAI-compatible 服务。OpenCode Go 保存为 `servicePresetId: "opencode-go"`，运行时字段仍是 `providerId: "openai-compatible"`、`baseURL: "https://opencode.ai/zen/go/v1"` 和 `apiFormat: "openai-chat-completions"`。本地服务预设保存为 `providerId: "openai-compatible"`、各自 localhost API 根路径和 `apiFormat: "openai-chat-completions"`；品牌与本地服务预设的 API key 要求由 service preset catalog 的 `credentialPolicy` 推导，不接受连接级覆盖。自定义 OpenAI-compatible 服务是唯一例外（ZP-2026-0087）：连接可显式保存 `authPolicy: "optional" | "none"`，`required` 为默认值保持省略，由 `resolveAiServicePresetCredentialPolicy` / `getAiCredentialPolicyForSettings` 在 readiness、网关、标题任务和表单中解析。旧 `providerId: "opencode-go"` 或旧 `openai-compatible + https://opencode.ai/zen/go/v1` 会在读取时迁移到该 service preset。用户如果粘贴 `/chat/completions`、`/messages`、`/responses` 或 `/models` 这类完整 endpoint，设置 store 和诊断展示都会规整回 API 根路径。
+
+智谱四个预设（ZP-2026-0090）都是 `providerId: "openai-compatible"` + `openai-chat-completions` + 各自官方根地址：BigModel 通用 `https://open.bigmodel.cn/api/paas/v4`、BigModel Coding Plan `https://open.bigmodel.cn/api/coding/paas/v4`、Z.ai 通用 `https://api.z.ai/api/paas/v4`、Z.ai Coding Plan `https://api.z.ai/api/coding/paas/v4`。Coding Plan 与通用余额不是同一 API 地址，官方明确 Coding 端点不能替换为通用端点；`src/ai/ai-zhipu-route.ts` 基于非敏感连接事实（预设 + 规整后地址）提供端点错配检测与错误类别到修复建议的映射，供连接表单字段反馈与连接测试 toast 消费，也可被连接卡片重排（ZP-2026-0091）与聊天失败摘要（ZP-2026-0093）复用。四个预设的远端模型发现走 `openai-models`（`GET /models`），发现结果按 ZP-2026-0088 候选语义处理；Coding 预设的内置推荐只列官方套餐事实源模型，订阅外模型由远端候选与手动添加承接。z-pet 不实现 ZCode 式账号登录 / OAuth，也不读取 ZCode 本地配置；外部证据见 [material 报告](../../material/reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md)。
 
 波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。连接级 `apiFormat` 是默认路线，模型级 `AiConnectionModel.apiFormat` 是可选覆盖；最终请求格式按“模型级覆盖优先，连接级默认其次，provider catalog 默认兜底”解析。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；OpenCode Go 当前订阅模型固定使用 `openai-chat-completions`；其他 OpenAI-compatible 服务的单个模型仍可手动覆盖为 `anthropic-messages` 以走 `/messages`。Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
 
@@ -200,7 +202,7 @@ z-pet 不应依赖 OpenCode 的这些运行时事实：
 AI 配置和聊天都必须使用同一套错误类别：
 
 - `missing-credential`：当前连接按 credential policy 需要 key，但 z-pet credential store 和环境变量中缺少可用 key
-- `invalid-credential`：key 存在但 provider 拒绝
+- `invalid-credential`：key 存在但 provider 拒绝，包括账号被服务商拒绝的计费类错误（如智谱 1113「余额不足」、HTTP 402 或 insufficient / credit balance body；ZP-2026-0090 起由 native `map_ai_http_status` 统一归类）
 - `model-unavailable`：模型不存在、账号无权限或 endpoint 不支持该模型
 - `provider-unavailable`：网络、DNS、CORS/native transport 或 provider 服务不可用
 - `rate-limited`：provider 限流
@@ -214,7 +216,8 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 当前相关代码位置：
 
 - `src/ai/ai-provider-registry.ts`：provider catalog
-- `src/ai/ai-service-preset-catalog.ts`：用户可见 service preset、credential policy、OpenCode Go 默认值、本地服务默认值和 legacy 推断
+- `src/ai/ai-service-preset-catalog.ts`：用户可见 service preset、credential policy、OpenCode Go 默认值、本地服务默认值、智谱 BigModel / Z.ai 通用与 Coding Plan 预设（ZP-2026-0090）和 legacy 推断
+- `src/ai/ai-zhipu-route.ts`：智谱路线的非敏感描述、端点错配检测与错误类别到修复建议的映射（ZP-2026-0090）
 - `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析；支持连接默认与模型级 metadata 覆盖
 - `src/ai/ai-settings-store.ts`：app-scoped AI provider settings、默认 / 最近使用选择、版本化测试记录和显式模型引用解析；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata，包括可选模型级 `apiFormat`
 - `src/ai/ai-settings-persistence.ts`：app-scoped 设置的 Tauri app store 持久化、best-effort 写入队列和 `flush()` 落盘结果暴露

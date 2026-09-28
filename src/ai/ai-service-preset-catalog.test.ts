@@ -20,6 +20,9 @@ import {
   VLLM_SERVICE_PRESET_BASE_URL,
   XAI_SERVICE_PRESET_BASE_URL,
   ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
+  ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL,
+  ZAI_GLM_SERVICE_PRESET_BASE_URL,
+  ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL,
   getAiServicePreset,
   getAiCredentialPolicyForSettings,
   inferAiServicePresetId,
@@ -39,6 +42,9 @@ const OPENAI_COMPATIBLE_SERVICE_PRESET_IDS = [
   "minimax",
   "xai",
   "zhipu-glm",
+  "zhipu-glm-coding",
+  "zai-glm",
+  "zai-glm-coding",
   "volcengine-doubao",
   "baidu-qianfan",
   "tencent-hunyuan",
@@ -88,6 +94,9 @@ describe("AI service preset catalog", () => {
       minimax: "openai-compatible",
       xai: "openai-compatible",
       "zhipu-glm": "openai-compatible",
+      "zhipu-glm-coding": "openai-compatible",
+      "zai-glm": "openai-compatible",
+      "zai-glm-coding": "openai-compatible",
       "volcengine-doubao": "openai-compatible",
       "baidu-qianfan": "openai-compatible",
       "tencent-hunyuan": "openai-compatible",
@@ -217,15 +226,39 @@ describe("AI service preset catalog", () => {
       },
       "zhipu-glm": {
         providerId: "openai-compatible",
-        defaultModelId: "glm-5.1",
-        recommendedModelIds: ["glm-5.1", "glm-5", "glm-4.7", "glm-5v-turbo"],
+        defaultModelId: "glm-5.3",
+        recommendedModelIds: ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"],
         defaultBaseURL: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
-        modelDiscovery: {
-          type: "none",
-          reason: "智谱开放平台按模型概览和模型页维护模型 ID；使用内置推荐或手动添加模型。",
-        },
+        modelDiscovery: { type: "openai-models" },
+      },
+      "zhipu-glm-coding": {
+        providerId: "openai-compatible",
+        defaultModelId: "glm-5.3",
+        recommendedModelIds: ["glm-5.3", "glm-5.3-flash"],
+        defaultBaseURL: ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "zai-glm": {
+        providerId: "openai-compatible",
+        defaultModelId: "glm-5.3",
+        recommendedModelIds: ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"],
+        defaultBaseURL: ZAI_GLM_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "zai-glm-coding": {
+        providerId: "openai-compatible",
+        defaultModelId: "glm-5.3",
+        recommendedModelIds: ["glm-5.3", "glm-5.3-flash"],
+        defaultBaseURL: ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
       },
       "volcengine-doubao": {
         providerId: "openai-compatible",
@@ -370,6 +403,23 @@ describe("AI service preset catalog", () => {
       providerId: "openai-compatible",
       baseURL: `${XAI_SERVICE_PRESET_BASE_URL}/models`,
     })).toBe("xai")
+    // ZP-2026-0090：智谱通用 / Coding Plan 与 Z.ai 海外端点各自独立识别。
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${ZHIPU_GLM_SERVICE_PRESET_BASE_URL}/chat/completions`,
+    })).toBe("zhipu-glm")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("zhipu-glm-coding")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${ZAI_GLM_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("zai-glm")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL}/chat/completions`,
+    })).toBe("zai-glm-coding")
     expect(inferAiServicePresetId({
       providerId: "openai-compatible",
       baseURL: `${OLLAMA_SERVICE_PRESET_BASE_URL}/models`,

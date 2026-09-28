@@ -165,6 +165,9 @@ describe("ai-settings-panel", () => {
 		expect(chooser?.textContent).toContain("MiniMax");
 		expect(chooser?.textContent).toContain("xAI");
 		expect(chooser?.textContent).toContain("智谱 GLM");
+		// ZP-2026-0090：BigModel / Z.ai 与通用 / Coding Plan 模式在选择器中可分辨。
+		expect(chooser?.textContent).toContain("Coding Plan");
+		expect(chooser?.textContent).toContain("Z.ai");
 		expect(chooser?.textContent).toContain("火山方舟 / 豆包");
 		expect(chooser?.textContent).toContain("百度文心 / 千帆");
 		expect(chooser?.textContent).toContain("腾讯混元");
@@ -337,7 +340,28 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "zhipu-glm",
 			providerId: "openai-compatible",
-			modelId: "glm-5.1",
+			modelId: "glm-5.3",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "zhipu-glm-coding",
+			providerId: "openai-compatible",
+			modelId: "glm-5.3",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "zai-glm",
+			providerId: "openai-compatible",
+			modelId: "glm-5.3",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "zai-glm-coding",
+			providerId: "openai-compatible",
+			modelId: "glm-5.3",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},
@@ -2555,6 +2579,149 @@ describe("ai-settings-panel", () => {
 			apiFormat: "openai-responses",
 			baseURL: "https://api.example.com/v1",
 		});
+	});
+
+	// ZP-2026-0090：Coding Plan 端点上被拒的 Key 给出「套餐专用 Key」修复建议，
+	// 而不是停留在通用「Key 被服务商拒绝」文案。
+	it("maps a rejected coding plan key to the zhipu coding credential advice", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester(input) {
+				return Promise.resolve({
+					ok: false,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					apiFormat: "openai-chat-completions",
+					endpointKind: "chat-completions",
+					credentialSource: "stored",
+					statusCode: 401,
+					errorKind: "invalid-credential",
+				});
+			},
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "zhipu-glm-coding");
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const testSaveAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-test-save]",
+		);
+		if (!apiKeyInput || !testSaveAction) {
+			throw new Error("Expected zhipu coding form controls to mount");
+		}
+
+		apiKeyInput.value = "zhipu-coding-key";
+		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
+		testSaveAction.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector('[data-ai-field-feedback="credential"]')?.textContent).toContain(
+				"编程套餐专用 Key",
+			);
+		});
+		expect(root.querySelector('[data-ai-field-feedback="credential"]')?.textContent).toContain("不通用");
+		expect(root.textContent).not.toContain("zhipu-coding-key");
+	});
+
+	// ZP-2026-0090：已保存连接卡片上的行内测试失败时，toast 复用同一智谱修复建议契约。
+	it("shows the zhipu coding advice in the saved connection test toast", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const codingConnection = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "zhipu-glm-coding",
+			modelId: "glm-5.3",
+			baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
+		});
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		await aiCredentialStore.setCredential(codingConnection.credentialRef, "zhipu-coding-key");
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester(input) {
+				return Promise.resolve({
+					ok: false,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					apiFormat: "openai-chat-completions",
+					endpointKind: "chat-completions",
+					credentialSource: "stored",
+					statusCode: 401,
+					errorKind: "invalid-credential",
+				});
+			},
+		});
+		openAiPanel(root);
+
+		const testAction = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"))
+			.find((button) => button.dataset.aiConfigurationTest === codingConnection.id);
+		if (!testAction) {
+			throw new Error("Expected saved zhipu coding connection test action to mount");
+		}
+		testAction.click();
+
+		await vi.waitFor(() => {
+			expect(
+				aiSettingsStore.getConfigurations().find((configuration) => configuration.id === codingConnection.id)
+					?.connectionTest?.ok,
+			).toBe(false);
+		});
+		expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
+			title: "API Key 无效",
+			message: expect.stringContaining("编程套餐专用 Key"),
+		}));
+		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain("zhipu-coding-key");
+	});
+
+	// ZP-2026-0090：选择了 Coding Plan 预设却粘贴通用端点时，在测试前就提示端点错配。
+	it("flags a coding plan preset pointed at the general zhipu endpoint before testing", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore: createMemoryAiSettingsStore(),
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "zhipu-glm-coding");
+
+		// 展开地址编辑并粘贴通用端点。
+		root.querySelector<HTMLButtonElement>("[data-ai-api-address-edit]")?.click();
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		if (!baseUrlInput) {
+			throw new Error("Expected zhipu coding API address input to mount");
+		}
+		baseUrlInput.value = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+		await vi.waitFor(() => {
+			expect(root.querySelector('[data-ai-field-feedback="baseURL"]')?.textContent).toContain(
+				"Coding 套餐必须使用",
+			);
+		});
+		expect(root.querySelector('[data-ai-field-feedback="baseURL"]')?.textContent).toContain(
+			"https://open.bigmodel.cn/api/coding/paas/v4",
+		);
 	});
 
 	it("saves an explicit OpenAI-compatible chat-completions configuration", async () => {

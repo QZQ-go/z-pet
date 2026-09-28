@@ -85,7 +85,23 @@ describe("ai-settings-wiring", () => {
 			"openai-compatible",
 			"openai-chat-completions",
 			"zhipu-glm",
-		)).toEqual(["glm-5.1", "glm-5", "glm-4.7", "glm-5v-turbo"]);
+		)).toEqual(["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"]);
+		// ZP-2026-0090：Coding Plan 预设只推荐官方套餐模型，订阅外模型由远端候选承接。
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"zhipu-glm-coding",
+		)).toEqual(["glm-5.3", "glm-5.3-flash"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"zai-glm",
+		)).toEqual(["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"zai-glm-coding",
+		)).toEqual(["glm-5.3", "glm-5.3-flash"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
