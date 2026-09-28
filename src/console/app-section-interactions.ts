@@ -168,6 +168,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
+	initialAiSettingsFormEditingApiAddress: boolean;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
 	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: ConsoleAiSettingsStateController["setAiSettingsFormMode"];
@@ -177,6 +178,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiConfigurationOverviewId: ConsoleAiSettingsStateController["setAiConfigurationOverviewId"];
 	setPendingDeleteAiConfigurationId: ConsoleAiSettingsStateController["setPendingDeleteAiConfigurationId"];
 	setAiSettingsFormHasDraftApiKey: ConsoleAiSettingsStateController["setAiSettingsFormHasDraftApiKey"];
+	setAiSettingsFormEditingApiAddress: ConsoleAiSettingsStateController["setAiSettingsFormEditingApiAddress"];
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
@@ -243,6 +245,7 @@ export function mountActiveConsoleSectionInteractions({
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
+	initialAiSettingsFormEditingApiAddress,
 	setAiSettings,
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
@@ -252,6 +255,7 @@ export function mountActiveConsoleSectionInteractions({
 	setAiConfigurationOverviewId,
 	setPendingDeleteAiConfigurationId,
 	setAiSettingsFormHasDraftApiKey,
+	setAiSettingsFormEditingApiAddress,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
 	setIsTestingAiConnection,
@@ -453,6 +457,7 @@ export function mountActiveConsoleSectionInteractions({
 				initialAiModelDiscoveryResult: aiModelDiscoveryResult,
 				initialIsTestingAiConnection: isTestingAiConnection,
 				initialIsDiscoveringAiModels: isDiscoveringAiModels,
+				initialAiSettingsFormEditingApiAddress,
 				setAiSettings,
 				setAiSettingsFormDraft,
 				setAiSettingsFormMode,
@@ -462,6 +467,7 @@ export function mountActiveConsoleSectionInteractions({
 				setAiConfigurationOverviewId,
 				setPendingDeleteAiConfigurationId,
 				setAiSettingsFormHasDraftApiKey,
+				setAiSettingsFormEditingApiAddress,
 				setAiConnectionDiagnostic,
 				setAiModelDiscoveryResult,
 				setIsTestingAiConnection,

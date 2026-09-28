@@ -12,6 +12,7 @@ import {
 	getAiServiceName,
 	getAiSettingsModelRoute,
 	getDefaultApiBaseURLForSettings,
+	getEffectiveAiApiBaseURL,
 	getServicePresetForSettings,
 	shouldRenderApiAddressField,
 } from "./ai-settings-render-utils";
@@ -425,6 +426,7 @@ export function renderAiSettingsFormDialog({
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	hasDraftApiKey = false,
+	editingApiAddress = false,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiModelOptions: readonly string[];
@@ -436,6 +438,7 @@ export function renderAiSettingsFormDialog({
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	hasDraftApiKey?: boolean;
+	editingApiAddress?: boolean;
 }): string {
 	if (aiSettingsFormMode === "closed") {
 		return "";
@@ -463,6 +466,7 @@ export function renderAiSettingsFormDialog({
 		aiSettings,
 		servicePreset,
 		defaultBaseURL: defaultApiBaseURL,
+		isEditingApiAddress: editingApiAddress,
 	});
 	const credentialPolicy = resolveAiServicePresetCredentialPolicy(
 		servicePreset,
@@ -504,9 +508,12 @@ export function renderAiSettingsFormDialog({
 		`
 		: "";
 	const redactedDefaultApiBaseURL = redactAiConnectionBaseURL(defaultApiBaseURL);
+	const defaultApiAddressOwnerName = servicePreset.displayName
+		|| provider?.displayName
+		|| aiSettings.providerId;
 	const defaultApiAddressCopy = redactedDefaultApiBaseURL
-		? `使用 ${provider?.displayName ?? aiSettings.providerId} 默认 API 地址：${redactedDefaultApiBaseURL}`
-		: `使用 ${provider?.displayName ?? aiSettings.providerId} 内建默认 API 地址。`;
+		? `使用 ${defaultApiAddressOwnerName} 默认 API 地址：${redactedDefaultApiBaseURL}`
+		: `使用 ${defaultApiAddressOwnerName} 内建默认 API 地址。`;
 	const defaultApiAddressSummary = !shouldShowApiAddressField
 		? `
 			<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
@@ -701,7 +708,18 @@ export function renderAiSettingsFormDialog({
 											<span class="pet-ai-config-form-row__label">API 地址</span>
 											<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
 												<input id="console-ai-base-url" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />
-												<small>填写服务地址，留空恢复默认。</small>
+												<small>填写服务地址，留空恢复默认。当前生效：<span data-ai-effective-base-url>${escapeHtml(redactAiConnectionBaseURL(getEffectiveAiApiBaseURL(aiSettings.baseURL, defaultApiBaseURL)) ?? provider?.displayName ?? "")}</span></small>
+												${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
+											</span>
+										</div>
+									`
+									: provider?.requiresBaseUrl
+									? `
+										<div class="pet-ai-config-form-row" data-ai-api-address-summary-row>
+											<span class="pet-ai-config-form-row__label">API 地址</span>
+											<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
+												<small>${escapeHtml(defaultApiAddressCopy)}</small>
+												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-api-address-edit>修改 API 地址</button>
 												${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
 											</span>
 										</div>

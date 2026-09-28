@@ -157,6 +157,7 @@ export function renderAiSettingsPanel({
 	pendingDeleteAiConfigurationId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
+	aiSettingsFormEditingApiAddress,
 	aiModelOptions,
 	aiConfigurations,
 	defaultChatModel,
@@ -176,6 +177,7 @@ export function renderAiSettingsPanel({
 	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
+	aiSettingsFormEditingApiAddress: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	defaultChatModel: AiModelSelection | null;
@@ -240,6 +242,7 @@ export function renderAiSettingsPanel({
 					aiCredentialStore,
 					aiConnectionDiagnostic,
 					hasDraftApiKey: aiSettingsFormHasDraftApiKey,
+					editingApiAddress: aiSettingsFormEditingApiAddress,
 				})}
 			</section>
 		`.trim();
@@ -274,6 +277,7 @@ export function renderAiSettingsPanel({
 				aiCredentialStore,
 				aiConnectionDiagnostic,
 				hasDraftApiKey: aiSettingsFormHasDraftApiKey,
+				editingApiAddress: aiSettingsFormEditingApiAddress,
 			})}
 		</section>
 	`.trim();

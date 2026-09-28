@@ -1884,6 +1884,93 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-configuration-card]")?.textContent).toContain("无需密钥");
 	});
 
+	it("edits a cloud service regional API address from the explicit entry (ZP-2026-0087)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore: createMemoryAiCredentialStore(),
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "qwen-dashscope");
+
+		expect(root.querySelector('[data-ai-setting="baseURL"]')).toBeNull();
+		const summaryRow = root.querySelector<HTMLElement>("[data-ai-api-address-summary-row]");
+		expect(summaryRow?.textContent).toContain("Qwen / DashScope 默认 API 地址");
+		expect(summaryRow?.textContent).toContain("dashscope.aliyuncs.com");
+
+		root.querySelector<HTMLButtonElement>("[data-ai-api-address-edit]")?.click();
+
+		const baseUrlInput = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]');
+		if (!baseUrlInput) {
+			throw new Error("Expected API address input to mount after the explicit entry");
+		}
+		expect(baseUrlInput.value).toBe("https://dashscope.aliyuncs.com/compatible-mode/v1");
+		expect(summaryRow && root.contains(summaryRow)).toBe(false);
+
+		// 展开态在与地址无关的重渲染后保持。
+		const recommendedToggle = root.querySelector<HTMLInputElement>("[data-ai-recommended-model]");
+		recommendedToggle?.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')).not.toBeNull();
+
+		baseUrlInput.value = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(root.querySelector("[data-ai-effective-base-url]")?.textContent).toContain(
+			"dashscope-intl.aliyuncs.com",
+		);
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		if (apiKeyInput) {
+			apiKeyInput.value = "dashscope-key";
+		}
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
+
+		await vi.waitFor(() => {
+			expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
+		});
+		expect(aiSettingsStore.getConfigurations()[0]).toMatchObject({
+			providerId: "openai-compatible",
+			servicePresetId: "qwen-dashscope",
+			baseURL: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+		});
+	});
+
+	it("collapses the API address entry when switching service presets (ZP-2026-0087)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "deepseek");
+
+		root.querySelector<HTMLButtonElement>("[data-ai-api-address-edit]")?.click();
+		expect(root.querySelector('[data-ai-setting="baseURL"]')).not.toBeNull();
+
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
+		);
+		if (!servicePresetSelect) {
+			throw new Error("Expected service preset select to mount");
+		}
+		servicePresetSelect.value = "moonshot-kimi";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		// 切换后回到隐藏态，地址替换为新预设默认而不是沿用旧值。
+		expect(root.querySelector('[data-ai-setting="baseURL"]')).toBeNull();
+		expect(root.querySelector("[data-ai-api-address-summary-row]")?.textContent).toContain(
+			"api.moonshot.ai",
+		);
+	});
+
 	it("tests and saves a connection, closing the form only after a successful diagnostic", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

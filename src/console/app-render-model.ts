@@ -81,6 +81,7 @@ export function createConsoleRenderModel({
 		pendingDeleteAiConfigurationId: aiState.pendingDeleteAiConfigurationId,
 		aiSettingsEditingConfigurationId: aiState.aiSettingsEditingConfigurationId,
 		aiSettingsFormHasDraftApiKey: aiState.aiSettingsFormHasDraftApiKey,
+		aiSettingsFormEditingApiAddress: aiState.aiSettingsFormEditingApiAddress,
 		aiModelOptions: getConsoleAiModelOptions(
 			aiState.aiSettingsFormDraft.providerId,
 			aiState.aiSettingsFormDraft.apiFormat,

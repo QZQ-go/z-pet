@@ -131,6 +131,7 @@ export interface RenderConsoleMarkupOptions {
 	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
+	aiSettingsFormEditingApiAddress: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	defaultChatModel: AiTitleTaskModelConfig | null;
@@ -593,6 +594,7 @@ export function renderConsoleMarkup({
 	pendingDeleteAiConfigurationId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
+	aiSettingsFormEditingApiAddress,
 	aiModelOptions,
 	aiConfigurations,
 	defaultChatModel,
@@ -679,6 +681,7 @@ export function renderConsoleMarkup({
 							pendingDeleteAiConfigurationId,
 							aiSettingsEditingConfigurationId,
 							aiSettingsFormHasDraftApiKey,
+							aiSettingsFormEditingApiAddress,
 							aiModelOptions,
 							aiConfigurations,
 							defaultChatModel,

@@ -4,6 +4,7 @@ import type {
 } from "../ai/ai-settings-store";
 import {
 	type AiConnectionDiagnostic,
+	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import {
@@ -37,6 +38,11 @@ import { createAiSettingsModelManagerController } from "./ai-settings-model-mana
 import { createAiSettingsModelDiscoveryController } from "./ai-settings-model-discovery-controller";
 import { mountAiServicePresetSearch } from "./ai-settings-provider-picker";
 import {
+	getDefaultApiBaseURLForSettings,
+	getEffectiveAiApiBaseURL,
+	getServicePresetForSettings,
+} from "./ai-settings-render-utils";
+import {
 	createDefaultAiCredentialStorageNoticeReader,
 } from "./ai-credential-storage-notice";
 import { createSelectMenuController } from "./select-menu";
@@ -62,6 +68,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	initialAiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	initialIsTestingAiConnection: boolean;
 	initialIsDiscoveringAiModels: boolean;
+	initialAiSettingsFormEditingApiAddress: boolean;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
 	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: (
@@ -74,6 +81,9 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	setAiConfigurationOverviewId: (aiConfigurationOverviewId: string | null) => void;
 	setPendingDeleteAiConfigurationId: (pendingDeleteAiConfigurationId: string | null) => void;
 	setAiSettingsFormHasDraftApiKey: (aiSettingsFormHasDraftApiKey: boolean) => void;
+	setAiSettingsFormEditingApiAddress: (
+		aiSettingsFormEditingApiAddress: boolean,
+	) => void;
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
@@ -102,6 +112,7 @@ export function mountAiSettingsPanelInteractions({
 	initialAiModelDiscoveryResult,
 	initialIsTestingAiConnection,
 	initialIsDiscoveringAiModels,
+	initialAiSettingsFormEditingApiAddress,
 	setAiSettings,
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
@@ -111,6 +122,7 @@ export function mountAiSettingsPanelInteractions({
 	setAiConfigurationOverviewId,
 	setPendingDeleteAiConfigurationId,
 	setAiSettingsFormHasDraftApiKey,
+	setAiSettingsFormEditingApiAddress,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
 	setIsTestingAiConnection,
@@ -121,6 +133,8 @@ export function mountAiSettingsPanelInteractions({
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let aiSettingsFormStage = initialAiSettingsFormStage;
 	let aiSettingsPage = initialAiSettingsPage;
+	// ZP-2026-0087：显式展开“修改 API 地址”的编辑态；切换服务商或重开表单时复位。
+	let aiSettingsFormEditingApiAddress = initialAiSettingsFormEditingApiAddress;
 	const readAiCredentialStorageNotice = createDefaultAiCredentialStorageNoticeReader();
 	let openAiConfigurationMenuId = initialOpenAiConfigurationMenuId;
 	let aiConfigurationOverviewId = initialAiConfigurationOverviewId;
@@ -203,9 +217,41 @@ export function mountAiSettingsPanelInteractions({
 		target?.focus();
 	};
 
+	// ZP-2026-0087：切换服务商/预设或重开表单时收起“修改 API 地址”编辑态。
+	const collapseApiAddressEditing = (): void => {
+		if (!aiSettingsFormEditingApiAddress) {
+			return;
+		}
+
+		aiSettingsFormEditingApiAddress = false;
+		setAiSettingsFormEditingApiAddress(false);
+	};
+
+	// 地址输入不触发整段重渲染，生效地址摘要按最新草稿就地更新。
+	const updateEffectiveApiAddressSummary = (): void => {
+		const summary = root.querySelector<HTMLElement>("[data-ai-effective-base-url]");
+		if (!summary) {
+			return;
+		}
+
+		const provider = listAiProviders().find(
+			(candidate) => candidate.id === aiSettingsFormDraft.providerId,
+		);
+		const effectiveBaseURL = getEffectiveAiApiBaseURL(
+			aiSettingsFormDraft.baseURL,
+			getDefaultApiBaseURLForSettings(provider, getServicePresetForSettings(aiSettingsFormDraft)),
+		);
+
+		summary.textContent = redactAiConnectionBaseURL(effectiveBaseURL)
+			?? provider?.displayName
+			?? "";
+	};
+
 	const closeSettingsForm = (source?: Element | null): void => {
 		const editingId = root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration;
 		source?.closest("form")?.reset();
+		aiSettingsFormEditingApiAddress = false;
+		setAiSettingsFormEditingApiAddress(false);
 		aiSettingsFormDraft = createConsoleAiSettingsFormDraft(
 			aiSettingsStore.getSnapshot(),
 		);
@@ -297,6 +343,9 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const servicePresetBackActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-service-preset-back]"),
+	);
+	const apiAddressEditActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-api-address-edit]"),
 	);
 	const aiSettingsForm = root.querySelector<HTMLFormElement>(
 		"[data-ai-settings-form]",
@@ -652,6 +701,7 @@ export function mountAiSettingsPanelInteractions({
 	openFormActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			setOpenConfigurationMenu(null);
+			collapseApiAddressEditing();
 			const mode =
 				action.dataset.aiSettingsFormOpen === "edit" ? "edit" : "create";
 			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(
@@ -675,6 +725,7 @@ export function mountAiSettingsPanelInteractions({
 	editConfigurationActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			setOpenConfigurationMenu(null);
+			collapseApiAddressEditing();
 			const configuration = readConfigurationById({
 				aiSettingsStore,
 				configurationId: action.dataset.aiConfigurationEdit,
@@ -702,6 +753,7 @@ export function mountAiSettingsPanelInteractions({
 	addModelActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			setOpenConfigurationMenu(null);
+			collapseApiAddressEditing();
 			const configuration = readConfigurationById({
 				aiSettingsStore,
 				configurationId: action.dataset.aiConfigurationAddModel,
@@ -873,6 +925,7 @@ export function mountAiSettingsPanelInteractions({
 			}
 
 			const nextPreset = getAiServicePreset(presetId);
+			collapseApiAddressEditing();
 			aiSettingsFormDraft = createConsoleAiSettingsFormDraft({
 				serviceName: nextPreset.displayName,
 				providerId: nextPreset.providerId,
@@ -912,6 +965,7 @@ export function mountAiSettingsPanelInteractions({
 
 	servicePresetBackActions.forEach((action) => {
 		action.addEventListener("click", () => {
+			collapseApiAddressEditing();
 			aiSettingsFormStage = "provider-selection";
 			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
@@ -919,6 +973,19 @@ export function mountAiSettingsPanelInteractions({
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
 			focusFormEntry();
+		});
+	});
+
+	apiAddressEditActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			if (aiSettingsFormEditingApiAddress) {
+				return;
+			}
+
+			aiSettingsFormEditingApiAddress = true;
+			setAiSettingsFormEditingApiAddress(true);
+			syncMarkup();
+			root.querySelector<HTMLInputElement>("[data-ai-base-url-field]")?.focus();
 		});
 	});
 
@@ -938,6 +1005,7 @@ export function mountAiSettingsPanelInteractions({
 
 			if (nextProvider && nextProvider.id !== aiSettingsFormDraft.providerId) {
 				modelDiscoveryController.resetForConnectionChange();
+				collapseApiAddressEditing();
 				const currentServiceName = serviceNameInput?.value.trim() ?? "";
 				const previousServiceName =
 					previousProvider?.displayName ?? aiSettingsFormDraft.providerId;
@@ -981,6 +1049,7 @@ export function mountAiSettingsPanelInteractions({
 
 			const nextPreset = getAiServicePreset(servicePresetInput.value);
 			modelDiscoveryController.resetForConnectionChange();
+			collapseApiAddressEditing();
 			const previousPreset = aiSettingsFormDraft.servicePresetId
 				? getAiServicePreset(aiSettingsFormDraft.servicePresetId)
 				: null;
@@ -1057,6 +1126,7 @@ export function mountAiSettingsPanelInteractions({
 			modelDiscoveryController.resetForConnectionChange();
 			updateFormDraft();
 			updateTestSaveControls();
+			updateEffectiveApiAddressSummary();
 		});
 		apiKeyInput?.addEventListener("input", () => {
 			setAiConnectionDiagnostic(null);

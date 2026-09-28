@@ -23,6 +23,8 @@ export interface ConsoleAiSettingsStateSnapshot {
 	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
+	/** ZP-2026-0087：连接表单中显式展开“修改 API 地址”的编辑态。 */
+	aiSettingsFormEditingApiAddress: boolean;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
@@ -45,6 +47,8 @@ export interface ConsoleAiSettingsStateController {
 	/** ZP-2026-0085：待确认删除的连接——确认框提供“同时删除本机凭据”语义。 */
 	setPendingDeleteAiConfigurationId(pendingDeleteAiConfigurationId: string | null): void;
 	setAiSettingsFormHasDraftApiKey(aiSettingsFormHasDraftApiKey: boolean): void;
+	/** ZP-2026-0087：展开 / 收起连接表单的 API 地址编辑入口。 */
+	setAiSettingsFormEditingApiAddress(aiSettingsFormEditingApiAddress: boolean): void;
 	setAiConnectionDiagnostic(
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	): void;
@@ -120,6 +124,7 @@ export function createConsoleAiSettingsState(
 	let pendingDeleteAiConfigurationId: string | null = null;
 	let aiSettingsEditingConfigurationId: string | null = null;
 	let aiSettingsFormHasDraftApiKey = false;
+	let aiSettingsFormEditingApiAddress = false;
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
 	let aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null = null;
 	let aiModelDiscoveryResult: AiModelDiscoveryResult | null = null;
@@ -139,6 +144,7 @@ export function createConsoleAiSettingsState(
 				pendingDeleteAiConfigurationId,
 				aiSettingsEditingConfigurationId,
 				aiSettingsFormHasDraftApiKey,
+				aiSettingsFormEditingApiAddress,
 				aiConnectionDiagnostic,
 				aiFailureDiagnostics,
 				aiModelDiscoveryResult,
@@ -159,6 +165,7 @@ export function createConsoleAiSettingsState(
 			aiSettingsEditingConfigurationId =
 				nextAiSettingsFormMode === "edit" || nextAiSettingsFormMode === "add-model" ? editingConfigurationId : null;
 			aiSettingsFormHasDraftApiKey = false;
+			aiSettingsFormEditingApiAddress = false;
 			openAiConfigurationMenuId = null;
 		},
 		setAiSettingsFormStage(nextAiSettingsFormStage) {
@@ -183,6 +190,9 @@ export function createConsoleAiSettingsState(
 		},
 		setAiSettingsFormHasDraftApiKey(nextAiSettingsFormHasDraftApiKey) {
 			aiSettingsFormHasDraftApiKey = nextAiSettingsFormHasDraftApiKey;
+		},
+		setAiSettingsFormEditingApiAddress(nextAiSettingsFormEditingApiAddress) {
+			aiSettingsFormEditingApiAddress = nextAiSettingsFormEditingApiAddress;
 		},
 		setAiConnectionDiagnostic(nextAiConnectionDiagnostic) {
 			aiConnectionDiagnostic = nextAiConnectionDiagnostic;

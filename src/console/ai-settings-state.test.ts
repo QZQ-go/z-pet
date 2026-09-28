@@ -22,6 +22,7 @@ describe("console AI settings state", () => {
 			pendingDeleteAiConfigurationId: null,
 			aiSettingsEditingConfigurationId: null,
 			aiSettingsFormHasDraftApiKey: false,
+			aiSettingsFormEditingApiAddress: false,
 			aiConnectionDiagnostic: null,
 			aiFailureDiagnostics: null,
 			aiModelDiscoveryResult: null,
@@ -64,6 +65,7 @@ describe("console AI settings state", () => {
 		controller.setAiSettingsFormMode("edit", "configuration-1");
 		controller.setAiSettingsPage("advanced");
 		controller.setAiSettingsFormHasDraftApiKey(true);
+		controller.setAiSettingsFormEditingApiAddress(true);
 		controller.setAiConnectionDiagnostic(diagnostic);
 		controller.setAiFailureDiagnostics([
 			{
@@ -85,6 +87,7 @@ describe("console AI settings state", () => {
 			pendingDeleteAiConfigurationId: null,
 			aiSettingsEditingConfigurationId: "configuration-1",
 			aiSettingsFormHasDraftApiKey: true,
+			aiSettingsFormEditingApiAddress: true,
 			aiConnectionDiagnostic: diagnostic,
 			aiFailureDiagnostics: [
 				{
@@ -104,6 +107,8 @@ describe("console AI settings state", () => {
 			aiSettingsFormMode: "add-model",
 			aiSettingsFormStage: "connection-form",
 			aiSettingsEditingConfigurationId: "configuration-1",
+			// 表单模式切换会复位地址编辑态。
+			aiSettingsFormEditingApiAddress: false,
 		});
 
 		controller.setOpenAiConfigurationMenuId("configuration-1");

@@ -114,19 +114,31 @@ export function hasCustomApiBaseURL(
   return normalizedBaseURL !== normalizedDefaultBaseURL;
 }
 
+/** ZP-2026-0087：地址栏留空视为使用默认地址，摘要按此规则展示生效 endpoint。 */
+export function getEffectiveAiApiBaseURL(
+  baseURL: string | undefined,
+  defaultBaseURL: string | undefined,
+): string | undefined {
+  return normalizeAiServiceBaseURL(baseURL)
+    ?? normalizeAiServiceBaseURL(defaultBaseURL);
+}
+
 export function shouldRenderApiAddressField({
   aiSettings,
   servicePreset,
   defaultBaseURL,
+  isEditingApiAddress = false,
 }: {
   aiSettings: Pick<AiSettingsSnapshot, "baseURL">;
   servicePreset: AiServicePresetDescriptor;
   defaultBaseURL: string | undefined;
+  isEditingApiAddress?: boolean;
 }): boolean {
   return servicePreset.id === "custom-openai-compatible"
     || servicePreset.id === "opencode-go"
     || servicePreset.credentialPolicy !== "required"
-    || hasCustomApiBaseURL(aiSettings.baseURL, defaultBaseURL);
+    || hasCustomApiBaseURL(aiSettings.baseURL, defaultBaseURL)
+    || isEditingApiAddress;
 }
 
 export function getAiApiFormatOptions(
