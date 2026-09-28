@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-29（ZP-2026-0089：连接测试终态语义、probe 风险披露、验证状态与失败修复方向契约；ZP-2026-0090：智谱 BigModel / Z.ai 通用与 Coding Plan 服务预设、远端发现接入与路线级修复建议契约；ZP-2026-0092：ZCode 对标边界、当前实现与 0089/0090/0091/0093 目标区分；同日增补 ZP-2026-0091 首配界面与服务商选择简化的当前实现描述）
+> 最后更新：2026-09-28（ZP-2026-0093：发行 E2E 门禁落地——loopback fixture、六动作桌面 E2E 与 release checklist；修复 `ai_discover_models` IPC wire tag 与前端目录不一致导致的真实发现阻断。此前：2026-09-29 记录 ZP-2026-0089/0090/0091/0092 的连接测试语义、智谱路线、首配界面与对标边界回填）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -61,6 +61,8 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 `servicePresetId` 是 app-scoped provider settings 的用户体验层字段，用来表达用户选择的服务模板；它不同于 provider id。当前内置 service preset 包括 OpenAI、Anthropic、Google Gemini、OpenRouter、DeepSeek、Qwen、Moonshot / Kimi、SiliconFlow、Groq、Mistral、Perplexity、MiniMax、xAI、智谱 GLM（BigModel 通用 / BigModel Coding Plan / Z.ai 通用 / Z.ai Coding Plan 四个预设，ZP-2026-0090）、火山方舟 / 豆包、百度文心 / 千帆、腾讯混元、自定义 OpenAI-compatible endpoint、OpenCode Go，以及 Ollama、LM Studio、llama.cpp、vLLM 等本地 OpenAI-compatible 服务。OpenCode Go 保存为 `servicePresetId: "opencode-go"`，运行时字段仍是 `providerId: "openai-compatible"`、`baseURL: "https://opencode.ai/zen/go/v1"` 和 `apiFormat: "openai-chat-completions"`。本地服务预设保存为 `providerId: "openai-compatible"`、各自 localhost API 根路径和 `apiFormat: "openai-chat-completions"`；品牌与本地服务预设的 API key 要求由 service preset catalog 的 `credentialPolicy` 推导，不接受连接级覆盖。自定义 OpenAI-compatible 服务是唯一例外（ZP-2026-0087）：连接可显式保存 `authPolicy: "optional" | "none"`，`required` 为默认值保持省略，由 `resolveAiServicePresetCredentialPolicy` / `getAiCredentialPolicyForSettings` 在 readiness、网关、标题任务和表单中解析。旧 `providerId: "opencode-go"` 或旧 `openai-compatible + https://opencode.ai/zen/go/v1` 会在读取时迁移到该 service preset。用户如果粘贴 `/chat/completions`、`/messages`、`/responses` 或 `/models` 这类完整 endpoint，设置 store 和诊断展示都会规整回 API 根路径。
 
 智谱四个预设（ZP-2026-0090）都是 `providerId: "openai-compatible"` + `openai-chat-completions` + 各自官方根地址：BigModel 通用 `https://open.bigmodel.cn/api/paas/v4`、BigModel Coding Plan `https://open.bigmodel.cn/api/coding/paas/v4`、Z.ai 通用 `https://api.z.ai/api/paas/v4`、Z.ai Coding Plan `https://api.z.ai/api/coding/paas/v4`。Coding Plan 与通用余额不是同一 API 地址，官方明确 Coding 端点不能替换为通用端点；`src/ai/ai-zhipu-route.ts` 基于非敏感连接事实（预设 + 规整后地址）提供端点错配检测与错误类别到修复建议的映射，供连接表单字段反馈与连接测试 toast 消费，也可被连接卡片重排（ZP-2026-0091）与聊天失败摘要（ZP-2026-0093）复用。四个预设的远端模型发现走 `openai-models`（`GET /models`），发现结果按 ZP-2026-0088 候选语义处理；Coding 预设的内置推荐只列官方套餐事实源模型，订阅外模型由远端候选与手动添加承接。z-pet 不实现 ZCode 式账号登录 / OAuth，也不读取 ZCode 本地配置；外部证据见 [material 报告](../../material/reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md)。
+
+`ai_discover_models` 的 IPC wire tag 必须与前端目录保持一致（ZP-2026-0093 修复）：前端 `AiModelDiscoveryConfig` 与持久化统一使用 `{"type":"openai-models"}`，Rust `AiModelDiscoveryConfig` 枚举显式 `rename = "openai-models"`（`open-ai-models` 保留为 alias）。kebab-case 推导 tag 曾使真实控制台的发现刷新全部被反序列化拒绝——Rust loopback 测试直接构造枚举、前端测试 mock runner 都看不到 wire 层，这类契约由发行 E2E（`npm run ops:ai-release-e2e` 的 configure 动作对 fixture `/models` 的真实调用）守护。
 
 波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。连接级 `apiFormat` 是默认路线，模型级 `AiConnectionModel.apiFormat` 是可选覆盖；最终请求格式按“模型级覆盖优先，连接级默认其次，provider catalog 默认兜底”解析。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；OpenCode Go 当前订阅模型固定使用 `openai-chat-completions`；其他 OpenAI-compatible 服务的单个模型仍可手动覆盖为 `anthropic-messages` 以走 `/messages`。Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
 
@@ -224,7 +226,7 @@ z-pet 不应把 ZCode 的这些事实当作运行时依赖或隐式承诺：
 | 目标任务 | 目标状态 | 与当前实现的差异 |
 | --- | --- | --- |
 | [ZP-2026-0091](../../tasks/verifying/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | 首配界面简化：短列表推荐路径、渐进式连接步骤、连接卡片“开始聊天 / 修复连接”主动作 | 本地实现已完成：provider picker 推荐首屏 + 搜索 / “更多服务”目录，卡片主动作按 verification 五态与智谱端点错配推导（复用 0089 / 0090 契约，不另写状态分类），“开始聊天”不改写连接 / 会话级选模，删除菜单明确“删除并清除本机 Key”；本地单测、构建与三档真实页面 QA 已过，等待主 agent 审核 |
-| [ZP-2026-0093](../../tasks/proposed/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置发行 E2E 硬门禁（loopback provider fixture、Tauri 临时 profile、脱敏验收报告） | 当前没有该门禁；既有验证是单元 / 面板测试与存量 E2E，发行矩阵未覆盖冷启动、权限失败与跨窗口刷新全链路 |
+| [ZP-2026-0093](../../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置发行 E2E 硬门禁（loopback provider fixture、Tauri 临时 profile、脱敏验收报告） | 本地实现已完成并全量通过（macOS）：`npm run ops:ai-release-e2e` 以 loopback fixture 驱动 fresh / configure / restart / cross-window / backup / cleanup 六动作，任何 P0 检查失败即非零退出；发行要求固化在 [release checklist](../../ops/release-checklist.md)。真实 Provider 补充验收与 Windows / Linux 平台仍未覆盖，任务在 verifying 等待人工验收 |
 
 ZP-2026-0084 至 0090 的任务正文仍以 `verifying/` 作为当前状态来源；相关本地实现与单测结论已回填上述事实，但只有完成各自人工 / E2E 验收后才可移入 `done/`。
 

@@ -2,6 +2,24 @@
 
 `ops/` contains local maintenance and verification helpers for this package.
 
+## AI Release E2E Gate (ZP-2026-0093)
+
+The open-source release hard gate for AI model configuration. It starts a loopback-only provider fixture (dynamic port on `127.0.0.1`, no real network, keys, or billing), builds the debug binary with an isolated identifier, and drives six app actions (`fresh → configure → restart → cross-window → backup → cleanup`) against it:
+
+```bash
+npm run ops:ai-release-e2e
+```
+
+Any failed check exits non-zero (`release gate must block`); a sanitized report is written under `local/e2e/ai-release-e2e/<timestamp>/` (gitignored). Release requirements live in [docs/ops/release-checklist.md](../docs/ops/release-checklist.md). `--action configure,cross-window` re-runs a subset for debugging only — it does not reset isolated data and never replaces a full run as the gate. Every synthetic fixture token exported by the fixture module (current and rotated-stale) is scanned across app stdout, the report itself, and all isolated-HOME files except `credentials.json`.
+
+The fixture itself is `ops/ai-loopback-provider-fixture.mjs` (scenario is the first URL path segment, e.g. `http://127.0.0.1:<port>/guarded/v1`); it covers minimal/streaming responses, first-chunk-then-fail SSE, 401/402/403/429/5xx, `/models` variations, model-not-found, out-of-plan models, balance errors, hangs, and bad JSON. The DNS-failure scenario uses the RFC 6761 reserved `.invalid` TLD, which is guaranteed never to resolve. Observations are redacted (method, path, status, Authorization presence, model id) and never contain secrets or chat bodies. `node ops/ai-loopback-provider-fixture.mjs --self-check` verifies it standalone.
+
+The earlier persistence gate remains available:
+
+```bash
+npm run ops:ai-persistence-e2e   # save → cold-restart read-back (ZP-2026-0084)
+```
+
 ## Lore Zpet Builder
 
 Build a ready-to-import `.zpet` package that carries a user-authored plain-text character knowledge skill (lore). This is the playtest on-ramp for the suite knowledge skill MVP (ZP-2026-0074): the imported pet uses built-in system assets, and the console import review shows the lore source / spoiler level / body length before enabling it.

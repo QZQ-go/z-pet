@@ -59,7 +59,13 @@ fn should_run_ai_persistence_e2e() -> bool {
 fn ai_persistence_e2e_url() -> Url {
     let action =
         std::env::var("ZPET_AI_PERSISTENCE_E2E_ACTION").unwrap_or_else(|_| "read".into());
-    let query = format!("view=e2e-ai-persistence&action={}", urlencode(&action));
+    let mut query = format!("view=e2e-ai-persistence&action={}", urlencode(&action));
+    // ZP-2026-0093：发行 E2E 的 loopback provider fixture 根地址（仅 127.0.0.1）。
+    // 只透传 URL 本身；fixture 行为由路径中的 scenario 段决定，凭据仍走隔离
+    // HOME 下的本机凭据文件。
+    if let Ok(fixture_base) = std::env::var("ZPET_AI_E2E_FIXTURE_BASE") {
+        query.push_str(&format!("&fixture={}", urlencode(&fixture_base)));
+    }
 
     let base = if cfg!(dev) {
         "http://127.0.0.1:1420/"

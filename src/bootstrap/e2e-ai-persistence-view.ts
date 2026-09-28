@@ -1,126 +1,1386 @@
 import { invoke } from '@tauri-apps/api/core';
+import { emit, listen } from '@tauri-apps/api/event';
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
+import { readAiCredentialStatus, resolveAiChatReadiness } from '../ai/ai-chat-readiness';
+import { hasEnabledAiChatModel, resolveAiFirstRunSetupDecision } from '../ai/ai-first-run-setup';
+import {
+	resolveAiModelSelection,
+	type AiSettingsConfiguration,
+	type AiSettingsStore,
+} from '../ai/ai-settings-store';
+import type { AiCredentialRef, AiCredentialStore } from '../ai/ai-credential-store';
+import type { AiCredentialPolicy } from '../ai/ai-service-preset-catalog';
+import {
+	resolveAiConnectionFailureRecovery,
+	resolveAiConnectionVerification,
+} from '../ai/ai-connection-test-semantics';
+import type { AiConnectionDiagnostic } from '../ai/ai-connection-diagnostic';
+import { createTauriAiConnectionTestRunner } from '../ai/ai-tauri-connection-test-runner';
+import { createTauriAiModelDiscoveryRunner } from '../ai/ai-tauri-model-discovery-runner';
+import { createTauriAiTextStreamRunner } from '../ai/ai-tauri-text-chat-runner';
+import { createAiConnectionDiscoveryRecordFromResult } from '../ai/ai-model-discovery';
+import { getAiCredentialPolicyForSettings } from '../ai/ai-service-preset-catalog';
+import {
+	getAiZhipuEndpointMismatch,
+	getAiZhipuRouteRepairAdvice,
+	resolveAiZhipuRouteDescriptor,
+} from '../ai/ai-zhipu-route';
 
 /**
- * ZP-2026-0084 隔离 E2E view：`?view=e2e-ai-persistence`（Rust 侧由
- * `ZPET_AI_PERSISTENCE_E2E=1` 导航进入；编排脚本以隔离 HOME 启动，凭据
- * 只写入 e2e 专用 `~/.zpet/credentials.json`，不触碰真实用户凭据）。
+ * ZP-2026-0084 / ZP-2026-0093 隔离 E2E view：`?view=e2e-ai-persistence`
+ * （Rust 侧由 `ZPET_AI_PERSISTENCE_E2E=1` 导航进入；编排脚本以隔离 HOME 启动，
+ * 凭据只写入 e2e 专用 `~/.zpet/credentials.json`，不触碰真实用户凭据）。
  *
- * action=save 走与控制台保存流程同序的三步（saveConfiguration →
- * setCredential → flush），action=read 冷启动读回同一连接与凭据状态；
- * 结果经 `e2e_report_result` 打印（`ZPET_E2E_RESULT:` 行），用于桌面
- * 重启一致性验收。
+ * 0084 的 save/read 动作保持原语义（与控制台保存同序的三步落盘 + 冷启动读回）。
+ * 0093 在同一 view 上扩展发行门禁动作（`ZPET_AI_PERSISTENCE_E2E_ACTION`）：
+ *
+ * - `fresh`：全新安装 / 无配置状态（bootstrap ready、零连接、零凭据 ref、
+ *   首启向导 offer、聊天 readiness blocked）。
+ * - `configure`：单进程完成 API Key 推荐路径保存→测试→验证、无 Key 本地服务、
+ *   智谱四预设（含 Coding Plan 发现与套餐外模型）、失败矩阵（401/402/403/429/
+ *   5xx/超时/DNS/坏 endpoint）、凭据轮换、旧测试记录失效与恢复、流式首块后
+ *   失败→修复、IPC 边界负向探针。fixture 根地址由 `fixture` query 传入。
+ * - `restart`：冷启动读回全部连接、验证状态与凭据，并用同一连接 / 模型 /
+ *   credentialRef 发送首条流式消息。
+ * - `cross-window`：主窗口写设置后，`pet-chat` 标签的第二个真实窗口 refresh
+ *   读到同一 canonical（跨窗口刷新）。
+ * - `backup`：`pet-console` 标签的第二个真实窗口执行凭据密封 / 恢复 / 提交，
+ *   报告只含脱敏摘要（信封长度、恢复 ref、存在性）。
+ * - `cleanup`：删除全部 e2e 连接与本机凭据，验证 refs 清空。
+ *
+ * 结果统一经 `e2e_report_result` 打印（`ZPET_E2E_RESULT:` 行）；二级窗口只经
+ * Tauri event 把脱敏摘要发回主窗口，由主窗口聚合上报（避免提前退出进程）。
  */
 
 const E2E_CONNECTION_SERVICE_NAME = 'zpet-ai-persistence-e2e';
 const E2E_MODEL_ID = 'e2e-model';
 
-interface E2eAiPersistenceSummary {
-  status: string;
-  operation: string;
-  configurationId: string | null;
-  credentialRef: string | null;
-  modelId: string | null;
-  credentialStatus: string | null;
-  nativeCredentialPresent: boolean | null;
+const E2E_RELEASE_RECOMMENDED_SERVICE = 'zpet-e2e-release-recommended';
+const E2E_RELEASE_LOCAL_SERVICE = 'zpet-e2e-release-local';
+const E2E_RELEASE_STREAM_SERVICE = 'zpet-e2e-release-stream';
+const E2E_RELEASE_CROSS_WINDOW_SERVICE = 'zpet-e2e-release-cross-window';
+
+/** loopback fixture 的正确 token（合成值，仅是 fixture 行为开关）。 */
+const E2E_FIXTURE_TOKEN = 'zpet-e2e-loopback-token';
+/** 轮换前的旧 token：fixture `guarded` 场景必须拒绝它。 */
+const E2E_FIXTURE_STALE_TOKEN = 'zpet-e2e-loopback-stale-token';
+
+const OBSERVE_READY_EVENT = 'z-pet://e2e/ai-observe-ready';
+const OBSERVE_REFRESH_EVENT = 'z-pet://e2e/ai-observe-refresh';
+const OBSERVE_DONE_EVENT = 'z-pet://e2e/ai-observe-done';
+const SECONDARY_WINDOW_TIMEOUT_MS = 60_000;
+
+type E2eCheckDetail = string | number | boolean | null;
+
+type E2eCheck = {
+	id: string;
+	ok: boolean;
+	expected?: E2eCheckDetail;
+	actual?: E2eCheckDetail;
+};
+
+type E2eSummary = {
+	status: string;
+	operation: string;
+	role?: string;
+	checks: E2eCheck[];
+	facts?: Record<string, E2eCheckDetail>;
+	error?: string;
+};
+
+class E2eRecorder {
+	private readonly checks: E2eCheck[] = [];
+
+	check(id: string, ok: boolean, expected?: E2eCheckDetail, actual?: E2eCheckDetail): boolean {
+		this.checks.push({ id, ok, ...(expected !== undefined ? { expected } : {}), ...(actual !== undefined ? { actual } : {}) });
+		return ok;
+	}
+
+	equal(id: string, expected: E2eCheckDetail, actual: E2eCheckDetail): boolean {
+		return this.check(id, expected === actual, expected, actual);
+	}
+
+	allOk(): boolean {
+		return this.checks.every((check) => check.ok);
+	}
+
+	toJSON(): E2eCheck[] {
+		return this.checks;
+	}
 }
 
-async function report(root: HTMLElement, summary: E2eAiPersistenceSummary): Promise<void> {
-  root.dataset.e2eAiPersistenceStatus = summary.status;
-  try {
-    await invoke('e2e_report_result', { payload: JSON.stringify(summary) });
-  } catch {
-    // 通道失败时结果仍留在 DOM，供人工检查。
-  }
+async function report(root: HTMLElement, summary: E2eSummary): Promise<void> {
+	root.dataset.e2eAiPersistenceStatus = summary.status;
+	try {
+		await invoke('e2e_report_result', { payload: JSON.stringify(summary) });
+	} catch {
+		// 通道失败时结果仍留在 DOM，供人工检查。
+	}
 }
+
+function readViewParams(): URLSearchParams {
+	return new URL(window.location.href).searchParams;
+}
+
+function fixtureScenarioUrl(fixtureBase: string, scenario: string, pathPrefix: string): string {
+	const base = fixtureBase.replace(/\/+$/, '');
+	const prefix = pathPrefix === '/' ? '' : pathPrefix;
+	return `${base}/${scenario}${prefix.startsWith('/') ? prefix : `/${prefix}`}`;
+}
+
+function findConfigurationByServiceName(
+	store: AiSettingsStore,
+	serviceName: string,
+): AiSettingsConfiguration | undefined {
+	return store.getConfigurations().find((candidate) => candidate.serviceName === serviceName);
+}
+
+function verificationStatusFor(
+	configuration: AiSettingsConfiguration,
+	credentialStatus: 'configured' | 'missing' | 'unavailable',
+): string {
+	return resolveAiConnectionVerification({ configuration, credentialStatus }).status;
+}
+
+async function listCredentialRefs(): Promise<string[]> {
+	const refs = await invoke<unknown>('ai_list_local_credential_refs');
+	return Array.isArray(refs) ? refs.filter((ref): ref is string => typeof ref === 'string') : [];
+}
+
+async function nativeCredentialPresent(
+	providerId: string,
+	credentialRef: string | undefined,
+): Promise<boolean | null> {
+	try {
+		return await invoke<boolean>('ai_has_chat_credential', { providerId, credentialRef });
+	} catch {
+		return null;
+	}
+}
+
+function connectionTestRunner() {
+	return createTauriAiConnectionTestRunner();
+}
+
+/** 发行 E2E 失败矩阵的期望分类；供 ops/run-ai-release-e2e.test.mjs 与 0089 契约对齐。 */
+export type E2eFailureScenario = {
+	id: string;
+	baseURL: string;
+	expectedKind: string;
+};
+
+export function createE2eFailureMatrix(fixtureBase: string): E2eFailureScenario[] {
+	return [
+		{ id: 'status-401', baseURL: fixtureScenarioUrl(fixtureBase, 'status-401', '/v1'), expectedKind: 'invalid-credential' },
+		{ id: 'status-402', baseURL: fixtureScenarioUrl(fixtureBase, 'status-402', '/v1'), expectedKind: 'invalid-credential' },
+		{ id: 'status-403', baseURL: fixtureScenarioUrl(fixtureBase, 'status-403', '/v1'), expectedKind: 'invalid-credential' },
+		{ id: 'status-429', baseURL: fixtureScenarioUrl(fixtureBase, 'status-429', '/v1'), expectedKind: 'rate-limited' },
+		{ id: 'status-500', baseURL: fixtureScenarioUrl(fixtureBase, 'status-500', '/v1'), expectedKind: 'provider-unavailable' },
+		{ id: 'status-503', baseURL: fixtureScenarioUrl(fixtureBase, 'status-503', '/v1'), expectedKind: 'provider-unavailable' },
+		{ id: 'model-not-found', baseURL: fixtureScenarioUrl(fixtureBase, 'model-not-found', '/v1'), expectedKind: 'model-unavailable' },
+		{ id: 'bad-json', baseURL: fixtureScenarioUrl(fixtureBase, 'bad-json', '/v1'), expectedKind: 'provider-unavailable' },
+		{ id: 'timeout', baseURL: fixtureScenarioUrl(fixtureBase, 'hang', '/v1'), expectedKind: 'request-timeout' },
+		{ id: 'connection-refused', baseURL: 'http://127.0.0.1:9/v1', expectedKind: 'provider-unavailable' },
+		{ id: 'dns-failure', baseURL: 'http://zpet-e2e-invalid.invalid/v1', expectedKind: 'provider-unavailable' },
+	];
+}
+
+async function runConnectionTest(request: Parameters<ReturnType<typeof connectionTestRunner>>[0]): Promise<AiConnectionDiagnostic> {
+	return connectionTestRunner()(request);
+}
+
+function streamRunner() {
+	return createTauriAiTextStreamRunner();
+}
+
+async function streamFirstMessage(input: {
+	providerId: 'openai-compatible';
+	modelId: string;
+	apiFormat: 'openai-chat-completions';
+	baseURL: string;
+	credentialRef?: AiCredentialRef;
+	credentialPolicy?: AiCredentialPolicy;
+}): Promise<{ ok: boolean; text: string; errorKind?: string; sawPartialText: boolean }> {
+	let text = '';
+	try {
+		for await (const chunk of streamRunner()({
+			providerId: input.providerId,
+			modelId: input.modelId,
+			apiFormat: input.apiFormat,
+			baseURL: input.baseURL,
+			...(input.credentialRef ? { credentialRef: input.credentialRef } : {}),
+			credentialPolicy: input.credentialPolicy,
+			disablePetActionTools: true,
+			messages: [{ role: 'user', content: 'z-pet release e2e first message' }],
+		})) {
+			if (typeof chunk === 'string') {
+				text += chunk;
+			}
+		}
+		return { ok: true, text, sawPartialText: text.length > 0 };
+	} catch (error) {
+		const kind = (error as { kind?: unknown }).kind;
+		return {
+			ok: false,
+			text,
+			sawPartialText: text.length > 0,
+			errorKind: typeof kind === 'string' ? kind : 'unknown',
+		};
+	}
+}
+
+function waitForEvent<T>(event: string, timeoutMs: number): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		let unlisten: (() => void) | undefined;
+		const timer = setTimeout(() => {
+			void unlisten?.();
+			reject(new Error(`timed out waiting for ${event}`));
+		}, timeoutMs);
+		void listen<T>(event, (payload) => {
+			clearTimeout(timer);
+			void unlisten?.();
+			resolve(payload.payload);
+		}).then((stop) => {
+			unlisten = stop;
+		});
+	});
+}
+
+async function openSecondaryE2EWindow(
+	label: 'pet-chat' | 'pet-console',
+	params: Record<string, string>,
+): Promise<WebviewWindow> {
+	const url = new URL(window.location.href);
+	for (const [key, value] of Object.entries(params)) {
+		url.searchParams.set(key, value);
+	}
+	url.searchParams.set('role', label === 'pet-chat' ? 'chat' : 'backup');
+	const secondary = new WebviewWindow(label, {
+		url: url.toString(),
+		title: 'z-pet E2E',
+		width: 480,
+		height: 320,
+		resizable: false,
+		focus: false,
+	});
+	await new Promise<void>((resolve, reject) => {
+		const timer = setTimeout(() => {
+			reject(new Error(`secondary window (${label}) creation timed out`));
+		}, SECONDARY_WINDOW_TIMEOUT_MS);
+		secondary.once('tauri://created', () => {
+			clearTimeout(timer);
+			resolve();
+		});
+		secondary.once('tauri://error', (error) => {
+			clearTimeout(timer);
+			reject(new Error(`secondary window (${label}) error: ${JSON.stringify(error.payload)}`));
+		});
+	});
+	return secondary;
+}
+
+async function closeSecondaryWindow(secondary: WebviewWindow | undefined): Promise<void> {
+	if (!secondary) {
+		return;
+	}
+	try {
+		await secondary.close();
+	} catch {
+		// 进程即将退出；关闭失败不视为失败。
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 0084 原有动作：save / read（语义保持不变）
+// ---------------------------------------------------------------------------
+
+interface E2eAiPersistenceSummary {
+	status: string;
+	operation: string;
+	configurationId: string | null;
+	credentialRef: string | null;
+	modelId: string | null;
+	credentialStatus: string | null;
+	nativeCredentialPresent: boolean | null;
+}
+
+async function reportPersistenceSummary(root: HTMLElement, summary: E2eAiPersistenceSummary): Promise<void> {
+	root.dataset.e2eAiPersistenceStatus = summary.status;
+	try {
+		await invoke('e2e_report_result', { payload: JSON.stringify(summary) });
+	} catch {
+		// 通道失败时结果仍留在 DOM，供人工检查。
+	}
+}
+
+async function runSaveAction(root: HTMLElement, store: AiSettingsStore, credentialStore: AiCredentialStore, flush: (() => Promise<void>) | undefined): Promise<void> {
+	try {
+		const saved = store.saveConfiguration({
+			providerId: 'openai-compatible',
+			serviceName: E2E_CONNECTION_SERVICE_NAME,
+			modelId: E2E_MODEL_ID,
+			modelIds: [E2E_MODEL_ID],
+			baseURL: 'https://e2e.invalid/v1',
+		});
+		await credentialStore.setCredential(saved.credentialRef, 'e2e-placeholder-key');
+		await flush?.();
+		await reportPersistenceSummary(root, {
+			status: 'saved',
+			operation: 'save',
+			configurationId: saved.id,
+			credentialRef: saved.credentialRef,
+			modelId: saved.modelId,
+			credentialStatus: 'configured',
+			nativeCredentialPresent: true,
+		});
+	} catch (error) {
+		await reportPersistenceSummary(root, {
+			status: `save-failed-${error instanceof Error ? error.message : 'unknown'}`,
+			operation: 'save',
+			configurationId: null,
+			credentialRef: null,
+			modelId: null,
+			credentialStatus: null,
+			nativeCredentialPresent: null,
+		});
+	}
+}
+
+async function runReadAction(root: HTMLElement, store: AiSettingsStore, credentialStore: AiCredentialStore): Promise<void> {
+	const configuration = findConfigurationByServiceName(store, E2E_CONNECTION_SERVICE_NAME);
+	if (!configuration) {
+		await reportPersistenceSummary(root, {
+			status: 'read-missing-connection',
+			operation: 'read',
+			configurationId: null,
+			credentialRef: null,
+			modelId: null,
+			credentialStatus: null,
+			nativeCredentialPresent: null,
+		});
+		return;
+	}
+
+	const nativePresent = await nativeCredentialPresent(configuration.providerId, configuration.credentialRef);
+
+	await reportPersistenceSummary(root, {
+		status: 'read-ready',
+		operation: 'read',
+		configurationId: configuration.id,
+		credentialRef: configuration.credentialRef,
+		modelId: configuration.modelId,
+		credentialStatus: credentialStore.getCredentialStatus(configuration.credentialRef).status,
+		nativeCredentialPresent: nativePresent,
+	});
+}
+
+// ---------------------------------------------------------------------------
+// 0093 发行门禁动作
+// ---------------------------------------------------------------------------
+
+async function runFreshAction(root: HTMLElement, store: AiSettingsStore): Promise<void> {
+	const recorder = new E2eRecorder();
+	try {
+		const configurations = store.getConfigurations();
+		recorder.equal('fresh:zero-connections', 0, configurations.length);
+		const decision = resolveAiFirstRunSetupDecision({ aiSettingsStore: store, record: null });
+		recorder.equal('fresh:first-run-offer', 'offer', decision.kind);
+		recorder.equal('fresh:no-enabled-model', false, hasEnabledAiChatModel(store));
+		const selection = resolveAiModelSelection(store, undefined);
+		recorder.equal('fresh:no-model-selection', false, selection !== undefined);
+		const readiness = resolveAiChatReadiness(selection, 'available');
+		recorder.equal('fresh:chat-readiness-blocked', 'blocked', readiness.status);
+		const refs = await listCredentialRefs();
+		recorder.equal('fresh:zero-credential-refs', 0, refs.length);
+		await report(root, {
+			status: recorder.allOk() ? 'fresh-ok' : 'fresh-failed',
+			operation: 'fresh',
+			checks: recorder.toJSON(),
+			facts: {
+				firstRunDecision: decision.kind,
+				readinessStatus: readiness.status,
+				readinessMessage: readiness.message,
+			},
+		});
+	} catch (error) {
+		await report(root, {
+			status: 'fresh-error',
+			operation: 'fresh',
+			checks: recorder.toJSON(),
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
+async function runConfigureAction(
+	root: HTMLElement,
+	store: AiSettingsStore,
+	credentialStore: AiCredentialStore,
+	flush: (() => Promise<void>) | undefined,
+	fixtureBase: string,
+): Promise<void> {
+	const recorder = new E2eRecorder();
+	const facts: Record<string, E2eCheckDetail> = {};
+	try {
+		// --- IPC 边界负向探针 ---------------------------------------------
+		// 已移除的批量明文命令必须保持不可调用。命令名拆分拼接，避免把
+		// 被静态边界测试禁止的字面量重新引入前端源码。
+		const removedReadCommand = ['ai_read_local', 'credentials'].join('_');
+		const removedWriteCommand = ['ai_write_local', 'credentials'].join('_');
+		let removedReadRejected = false;
+		try {
+			await invoke(removedReadCommand);
+		} catch {
+			removedReadRejected = true;
+		}
+		recorder.check('ipc:removed-batch-read-rejected', removedReadRejected, true, removedReadRejected);
+		let removedWriteRejected = false;
+		try {
+			await invoke(removedWriteCommand, { value: {} });
+		} catch {
+			removedWriteRejected = true;
+		}
+		recorder.check('ipc:removed-batch-write-rejected', removedWriteRejected, true, removedWriteRejected);
+		let backupRejected = false;
+		try {
+			await invoke('backup_seal_credentials', {
+				connections: [],
+				password: 'e2e-backup-password',
+				context: '0'.repeat(64),
+			});
+		} catch (error) {
+			backupRejected = String(error).includes('backup-window-not-allowed');
+		}
+		recorder.check('ipc:backup-seal-rejected-for-main-window', backupRejected, true, backupRejected);
+		const refsProbe = await listCredentialRefs();
+		recorder.check('ipc:refs-list-has-no-values', JSON.stringify(refsProbe).indexOf(E2E_FIXTURE_TOKEN) < 0, true, true);
+
+		const guardedBase = fixtureScenarioUrl(fixtureBase, 'guarded', '/v1');
+		const noauthBase = fixtureScenarioUrl(fixtureBase, 'noauth', '/v1');
+
+		// --- API Key 推荐路径：错误 Key → 修复 → 验证 ----------------------
+		const recommendedFirst = store.saveConfiguration({
+			providerId: 'openai-compatible',
+			servicePresetId: 'custom-openai-compatible',
+			authPolicy: 'required',
+			serviceName: E2E_RELEASE_RECOMMENDED_SERVICE,
+			apiFormat: 'openai-chat-completions',
+			baseURL: guardedBase,
+			modelId: 'loopback-primary',
+			modelIds: ['loopback-primary'],
+			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
+		});
+		await credentialStore.setCredential(recommendedFirst.credentialRef, E2E_FIXTURE_STALE_TOKEN);
+		await flush?.();
+
+		const staleTest = await runConnectionTest({
+			providerId: 'openai-compatible',
+			modelId: 'loopback-primary',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: recommendedFirst.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: guardedBase,
+		});
+		recorder.check('recommended:stale-key-test-fails', staleTest.ok === false, false, staleTest.ok);
+		recorder.equal('recommended:stale-key-kind', 'invalid-credential', staleTest.errorKind ?? 'none');
+		const staleRecovery = resolveAiConnectionFailureRecovery(staleTest);
+		recorder.equal('recommended:stale-key-recovery-target', 'api-key', staleRecovery.primaryTarget);
+		store.recordConnectionTest(recommendedFirst.id, {
+			modelId: 'loopback-primary',
+			testedAt: new Date().toISOString(),
+			ok: staleTest.ok,
+			errorKind: staleTest.errorKind,
+		}, recommendedFirst.testRevision);
+		const afterStale = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		recorder.equal(
+			'recommended:verification-recent-failure',
+			'recent-failure',
+			afterStale ? verificationStatusFor(afterStale, 'configured') : 'missing-connection',
+		);
+
+		// 凭据轮换：同一 ref 换成正确 Key 后测试通过（旧 Key 不再可用）。
+		await credentialStore.setCredential(recommendedFirst.credentialRef, E2E_FIXTURE_TOKEN);
+		const fixedConfig = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		const fixedTest = await runConnectionTest({
+			providerId: 'openai-compatible',
+			modelId: 'loopback-primary',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: recommendedFirst.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: guardedBase,
+		});
+		recorder.check('recommended:rotated-key-test-ok', fixedTest.ok, true, fixedTest.ok);
+		if (fixedConfig) {
+			store.recordConnectionTest(fixedConfig.id, {
+				modelId: 'loopback-primary',
+				testedAt: new Date().toISOString(),
+				ok: fixedTest.ok,
+				errorKind: fixedTest.errorKind,
+			}, fixedConfig.testRevision);
+		}
+		const afterFix = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		recorder.equal(
+			'recommended:verification-verified-after-rotation',
+			'verified',
+			afterFix ? verificationStatusFor(afterFix, 'configured') : 'missing-connection',
+		);
+
+		// --- 保存使旧测试结果失效（testRevision 递增并清除记录） -----------
+		const beforeResave = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		const reSaved = store.saveConfiguration({
+			id: recommendedFirst.id,
+			providerId: 'openai-compatible',
+			servicePresetId: 'custom-openai-compatible',
+			authPolicy: 'required',
+			serviceName: E2E_RELEASE_RECOMMENDED_SERVICE,
+			apiFormat: 'openai-chat-completions',
+			baseURL: guardedBase,
+			modelId: 'loopback-primary',
+			modelIds: ['loopback-primary'],
+			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
+		});
+		recorder.check(
+			'stale-results:revision-incremented',
+			reSaved.testRevision > (beforeResave?.testRevision ?? 0),
+			beforeResave?.testRevision ?? 0,
+			reSaved.testRevision,
+		);
+		recorder.equal(
+			'stale-results:old-record-cleared',
+			'unverified',
+			verificationStatusFor(reSaved, 'configured'),
+		);
+		const retest = await runConnectionTest({
+			providerId: 'openai-compatible',
+			modelId: 'loopback-primary',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: recommendedFirst.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: guardedBase,
+		});
+		recorder.check('stale-results:retest-ok', retest.ok, true, retest.ok);
+		store.recordConnectionTest(reSaved.id, {
+			modelId: 'loopback-primary',
+			testedAt: new Date().toISOString(),
+			ok: retest.ok,
+			errorKind: retest.errorKind,
+		}, reSaved.testRevision);
+		const afterRetest = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		recorder.equal(
+			'stale-results:verified-again',
+			'verified',
+			afterRetest ? verificationStatusFor(afterRetest, 'configured') : 'missing-connection',
+		);
+		facts.recommendedCredentialRef = recommendedFirst.credentialRef;
+
+		// --- 无 Key 本地服务（Ollama 形态：无鉴权兼容端点） ----------------
+		const localSaved = store.saveConfiguration({
+			providerId: 'openai-compatible',
+			servicePresetId: 'custom-openai-compatible',
+			authPolicy: 'none',
+			serviceName: E2E_RELEASE_LOCAL_SERVICE,
+			apiFormat: 'openai-chat-completions',
+			baseURL: noauthBase,
+			modelId: 'local-model-a',
+			modelIds: ['local-model-a'],
+			models: [{ id: 'local-model-a', enabled: true, source: 'manual' }],
+		});
+		await flush?.();
+		recorder.equal('local:policy-none', 'none', getAiCredentialPolicyForSettings(localSaved));
+		const localTest = await runConnectionTest({
+			providerId: 'openai-compatible',
+			modelId: 'local-model-a',
+			apiFormat: 'openai-chat-completions',
+			credentialPolicy: 'none',
+			baseURL: noauthBase,
+		});
+		recorder.check('local:test-ok-without-credential', localTest.ok, true, localTest.ok);
+		recorder.equal('local:credential-source-not-required', 'not-required', localTest.credentialSource);
+		const localReadiness = resolveAiChatReadiness(localSaved, 'available');
+		recorder.equal('local:readiness-ready', 'ready', localReadiness.status);
+		const localChat = await streamFirstMessage({
+			providerId: 'openai-compatible',
+			modelId: 'local-model-a',
+			apiFormat: 'openai-chat-completions',
+			baseURL: noauthBase,
+			credentialPolicy: 'none',
+		});
+		recorder.check('local:first-message-ok', localChat.ok && localChat.text.length > 0, true, localChat.ok);
+
+		// --- 智谱 BigModel / Z.ai 通用与 Coding Plan 路线 -------------------
+		const zhipuGeneralBase = fixtureScenarioUrl(fixtureBase, 'zhipu', '/api/paas/v4');
+		const zhipuCodingBase = fixtureScenarioUrl(fixtureBase, 'zhipu', '/api/coding/paas/v4');
+		const zhipuPresets = [
+			{ servicePresetId: 'zhipu-glm', region: 'bigmodel', mode: 'general', baseURL: zhipuGeneralBase },
+			{ servicePresetId: 'zhipu-glm-coding', region: 'bigmodel', mode: 'coding', baseURL: zhipuCodingBase },
+			{ servicePresetId: 'zai-glm', region: 'zai', mode: 'general', baseURL: zhipuGeneralBase },
+			{ servicePresetId: 'zai-glm-coding', region: 'zai', mode: 'coding', baseURL: zhipuCodingBase },
+		] as const;
+		for (const preset of zhipuPresets) {
+			const descriptor = resolveAiZhipuRouteDescriptor({ servicePresetId: preset.servicePresetId });
+			recorder.equal(`zhipu:${preset.servicePresetId}:region`, preset.region, descriptor?.region ?? 'none');
+			recorder.equal(`zhipu:${preset.servicePresetId}:mode`, preset.mode, descriptor?.mode ?? 'none');
+			const saved = store.saveConfiguration({
+				providerId: 'openai-compatible',
+				servicePresetId: preset.servicePresetId,
+				serviceName: `zpet-e2e-release-zhipu-${preset.servicePresetId}`,
+				apiFormat: 'openai-chat-completions',
+				baseURL: preset.baseURL,
+				modelId: 'glm-5.3',
+				modelIds: ['glm-5.3'],
+				models: [{ id: 'glm-5.3', enabled: true, source: 'recommended' }],
+			});
+			await credentialStore.setCredential(saved.credentialRef, E2E_FIXTURE_TOKEN);
+		}
+		await flush?.();
+		const codingConfig = store
+			.getConfigurations()
+			.find((candidate) => candidate.serviceName === 'zpet-e2e-release-zhipu-zhipu-glm-coding');
+		recorder.check('zhipu:coding-connection-saved', codingConfig !== undefined, true, codingConfig !== undefined);
+
+		// Coding Plan endpoint 模型发现：套餐内 + 套餐外候选。
+		const discoveryRunner = createTauriAiModelDiscoveryRunner();
+		// 诊断辅助：先裸调一次命令，把原始错误（若有）记入 facts（错误串只含
+		// 错误类别 / 反序列化信息，不含 secret）。
+		try {
+			await invoke('ai_discover_models', {
+				providerId: 'openai-compatible',
+				apiFormat: 'openai-chat-completions',
+				credentialRef: codingConfig?.credentialRef,
+				credentialPolicy: 'required',
+				baseURL: zhipuCodingBase,
+				modelDiscovery: { type: 'openai-models' },
+			});
+			facts.discoveryRawError = 'none';
+		} catch (error) {
+			facts.discoveryRawError = String(error).slice(0, 200);
+		}
+		const codingDiscovery = await discoveryRunner({
+			providerId: 'openai-compatible',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: codingConfig?.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: zhipuCodingBase,
+			modelDiscovery: { type: 'openai-models' },
+		});
+		recorder.check('zhipu:coding-discovery-ok', codingDiscovery.ok, true, codingDiscovery.ok);
+		const discoveredIds = codingDiscovery.models.map((model) => model.id).sort();
+		recorder.check(
+			'zhipu:coding-discovery-includes-plan-and-extra',
+			discoveredIds.includes('glm-5.3') && discoveredIds.includes('glm-5.5-air'),
+			true,
+			discoveredIds.join(','),
+		);
+		const discoveryRecord = createAiConnectionDiscoveryRecordFromResult(codingDiscovery);
+		recorder.check(
+			'zhipu:discovery-record-count',
+			discoveryRecord.modelCount === discoveredIds.length,
+			discoveredIds.length,
+			discoveryRecord.modelCount ?? -1,
+		);
+		recorder.check(
+			'zhipu:discovery-record-catalog-version',
+			typeof discoveryRecord.catalogVersion === 'string' && discoveryRecord.catalogVersion.startsWith('catalog:'),
+			true,
+			discoveryRecord.catalogVersion ?? 'none',
+		);
+		if (codingConfig) {
+			store.saveConfiguration({
+				id: codingConfig.id,
+				providerId: 'openai-compatible',
+				servicePresetId: 'zhipu-glm-coding',
+				serviceName: codingConfig.serviceName,
+				apiFormat: 'openai-chat-completions',
+				baseURL: zhipuCodingBase,
+				modelId: 'glm-5.3',
+				modelIds: ['glm-5.3'],
+				models: [{ id: 'glm-5.3', enabled: true, source: 'recommended' }],
+				discovery: discoveryRecord,
+			});
+		}
+
+		// Coding endpoint 连接测试（套餐内模型应通过）。
+		const codingTest = await runConnectionTest({
+			providerId: 'openai-compatible',
+			modelId: 'glm-5.3',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: codingConfig?.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: zhipuCodingBase,
+		});
+		recorder.check('zhipu:coding-test-ok', codingTest.ok, true, codingTest.ok);
+		if (codingConfig) {
+			store.recordConnectionTest(codingConfig.id, {
+				modelId: 'glm-5.3',
+				testedAt: new Date().toISOString(),
+				ok: codingTest.ok,
+				errorKind: codingTest.errorKind,
+			}, store.getConfigurations().find((candidate) => candidate.id === codingConfig.id)?.testRevision ?? codingConfig.testRevision);
+		}
+
+		// 通用 endpoint 连接测试。
+		const generalConfig = store
+			.getConfigurations()
+			.find((candidate) => candidate.serviceName === 'zpet-e2e-release-zhipu-zhipu-glm');
+		const generalTest = await runConnectionTest({
+			providerId: 'openai-compatible',
+			modelId: 'glm-5.3',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: generalConfig?.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: zhipuGeneralBase,
+		});
+		recorder.check('zhipu:general-test-ok', generalTest.ok, true, generalTest.ok);
+
+		// 套餐外模型：model-unavailable + 模型修复方向。
+		const outOfPlan = await runConnectionTest({
+			providerId: 'openai-compatible',
+			modelId: 'glm-5.5-air',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: codingConfig?.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: zhipuCodingBase,
+		});
+		recorder.equal('zhipu:out-of-plan-kind', 'model-unavailable', outOfPlan.errorKind ?? 'none');
+		recorder.equal(
+			'zhipu:out-of-plan-recovery-target',
+			'model',
+			resolveAiConnectionFailureRecovery(outOfPlan).primaryTarget,
+		);
+		const outOfPlanAdvice = getAiZhipuRouteRepairAdvice({
+			errorKind: outOfPlan.errorKind,
+			servicePresetId: 'zhipu-glm-coding',
+			baseURL: zhipuCodingBase,
+		});
+		recorder.equal('zhipu:out-of-plan-advice-field', 'modelId', outOfPlanAdvice?.field ?? 'none');
+
+		// 余额不足（1113 / 402 类）与端点错配契约。
+		const balanceBase = fixtureScenarioUrl(fixtureBase, 'zhipu-balance', '/api/paas/v4');
+		const balance = await runConnectionTest({
+			providerId: 'openai-compatible',
+			modelId: 'glm-5.3',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: generalConfig?.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: balanceBase,
+		});
+		recorder.equal('zhipu:balance-kind', 'invalid-credential', balance.errorKind ?? 'none');
+		const mismatchWithOfficialUrls = getAiZhipuEndpointMismatch({
+			servicePresetId: 'zhipu-glm-coding',
+			baseURL: 'https://open.bigmodel.cn/api/paas/v4',
+		});
+		recorder.check('zhipu:endpoint-mismatch-detected', mismatchWithOfficialUrls !== undefined, true, mismatchWithOfficialUrls !== undefined);
+		const mismatchWithFixtureUrl = getAiZhipuEndpointMismatch({
+			servicePresetId: 'zhipu-glm-coding',
+			baseURL: zhipuGeneralBase,
+		});
+		recorder.check('zhipu:endpoint-mismatch-not-overreported', mismatchWithFixtureUrl === undefined, true, mismatchWithFixtureUrl === undefined);
+
+		// --- 失败矩阵：每个失败都有错误类别与修复方向 -----------------------
+		const failureMatrix = createE2eFailureMatrix(fixtureBase);
+		for (const scenario of failureMatrix) {
+			const diagnostic = await runConnectionTest({
+				providerId: 'openai-compatible',
+				modelId: 'loopback-primary',
+				apiFormat: 'openai-chat-completions',
+				credentialRef: recommendedFirst.credentialRef,
+				credentialPolicy: 'required',
+				baseURL: scenario.baseURL,
+			});
+			recorder.check(`failure:${scenario.id}:not-ok`, diagnostic.ok === false, false, diagnostic.ok);
+			recorder.equal(`failure:${scenario.id}:kind`, scenario.expectedKind, diagnostic.errorKind ?? 'none');
+			const recovery = resolveAiConnectionFailureRecovery(diagnostic);
+			recorder.check(
+				`failure:${scenario.id}:has-recovery-target`,
+				typeof recovery.primaryTarget === 'string',
+				true,
+				recovery.primaryTarget,
+			);
+		}
+
+		// /models 变化：空列表与 Key 被拒都有可恢复结果。
+		const emptyModels = await discoveryRunner({
+			providerId: 'openai-compatible',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: recommendedFirst.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: fixtureScenarioUrl(fixtureBase, 'empty-models', '/v1'),
+			modelDiscovery: { type: 'openai-models' },
+		});
+		recorder.check('discovery:empty-list-recoverable', emptyModels.ok === true && emptyModels.models.length === 0, true, `${emptyModels.ok}:${emptyModels.models.length}`);
+		const unauthorizedModels = await discoveryRunner({
+			providerId: 'openai-compatible',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: recommendedFirst.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: fixtureScenarioUrl(fixtureBase, 'models-unauthorized', '/v1'),
+			modelDiscovery: { type: 'openai-models' },
+		});
+		recorder.check('discovery:401-fails', unauthorizedModels.ok === false, false, unauthorizedModels.ok);
+		recorder.equal('discovery:401-kind', 'invalid-credential', unauthorizedModels.errorKind ?? 'none');
+		const missingModels = await discoveryRunner({
+			providerId: 'openai-compatible',
+			apiFormat: 'openai-chat-completions',
+			credentialRef: recommendedFirst.credentialRef,
+			credentialPolicy: 'required',
+			baseURL: fixtureScenarioUrl(fixtureBase, 'models-missing', '/v1'),
+			modelDiscovery: { type: 'openai-models' },
+		});
+		recorder.check('discovery:404-fails', missingModels.ok === false, false, missingModels.ok);
+		recorder.check(
+			'discovery:404-has-error-kind',
+			typeof missingModels.errorKind === 'string',
+			true,
+			missingModels.errorKind ?? 'none',
+		);
+
+		// --- 流式首块后失败 → 修复 -----------------------------------------
+		const streamSaved = store.saveConfiguration({
+			providerId: 'openai-compatible',
+			servicePresetId: 'custom-openai-compatible',
+			authPolicy: 'required',
+			serviceName: E2E_RELEASE_STREAM_SERVICE,
+			apiFormat: 'openai-chat-completions',
+			baseURL: fixtureScenarioUrl(fixtureBase, 'stream-flap', '/v1'),
+			modelId: 'loopback-primary',
+			modelIds: ['loopback-primary'],
+			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
+		});
+		await credentialStore.setCredential(streamSaved.credentialRef, E2E_FIXTURE_TOKEN);
+		await flush?.();
+		const flapChat = await streamFirstMessage({
+			providerId: 'openai-compatible',
+			modelId: 'loopback-primary',
+			apiFormat: 'openai-chat-completions',
+			baseURL: fixtureScenarioUrl(fixtureBase, 'stream-flap', '/v1'),
+			credentialRef: streamSaved.credentialRef,
+			credentialPolicy: 'required',
+		});
+		recorder.check('stream-flap:fails-after-first-chunk', flapChat.ok === false, false, flapChat.ok);
+		recorder.check('stream-flap:saw-partial-text', flapChat.sawPartialText, true, flapChat.sawPartialText);
+		// 错误必须以用户可见类别浮出（native 路线的中断流通常为
+		// provider-unavailable / request-timeout，或带 causeCode 的 unknown）。
+		recorder.check(
+			'stream-flap:error-kind-present',
+			typeof flapChat.errorKind === 'string' && flapChat.errorKind.length > 0,
+			true,
+			flapChat.errorKind ?? 'none',
+		);
+		// 修复：换回可用 endpoint 后同一连接能完成消息。
+		store.saveConfiguration({
+			id: streamSaved.id,
+			providerId: 'openai-compatible',
+			servicePresetId: 'custom-openai-compatible',
+			authPolicy: 'required',
+			serviceName: E2E_RELEASE_STREAM_SERVICE,
+			apiFormat: 'openai-chat-completions',
+			baseURL: guardedBase,
+			modelId: 'loopback-primary',
+			modelIds: ['loopback-primary'],
+			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
+		});
+		await flush?.();
+		const recoveredChat = await streamFirstMessage({
+			providerId: 'openai-compatible',
+			modelId: 'loopback-primary',
+			apiFormat: 'openai-chat-completions',
+			baseURL: guardedBase,
+			credentialRef: streamSaved.credentialRef,
+			credentialPolicy: 'required',
+		});
+		recorder.check('stream-flap:recovered-after-fix', recoveredChat.ok && recoveredChat.text.length > 0, true, recoveredChat.ok);
+
+		await flush?.();
+		await report(root, {
+			status: recorder.allOk() ? 'configure-ok' : 'configure-failed',
+			operation: 'configure',
+			checks: recorder.toJSON(),
+			facts,
+		});
+	} catch (error) {
+		await report(root, {
+			status: 'configure-error',
+			operation: 'configure',
+			checks: recorder.toJSON(),
+			facts,
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
+async function runRestartAction(
+	root: HTMLElement,
+	store: AiSettingsStore,
+	credentialStore: AiCredentialStore,
+	fixtureBase: string,
+): Promise<void> {
+	const recorder = new E2eRecorder();
+	try {
+		const recommended = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		recorder.check('restart:recommended-present', recommended !== undefined, true, recommended !== undefined);
+		if (recommended) {
+			recorder.equal('restart:credential-status', 'configured', credentialStore.getCredentialStatus(recommended.credentialRef).status);
+			recorder.equal('restart:verification-persisted', 'verified', verificationStatusFor(recommended, 'configured'));
+			const nativePresent = await nativeCredentialPresent(recommended.providerId, recommended.credentialRef);
+			recorder.equal('restart:native-credential-present', true, nativePresent);
+		}
+		for (const serviceName of [
+			'zpet-e2e-release-zhipu-zhipu-glm',
+			'zpet-e2e-release-zhipu-zhipu-glm-coding',
+			'zpet-e2e-release-zhipu-zai-glm',
+			'zpet-e2e-release-zhipu-zai-glm-coding',
+		]) {
+			const configuration = findConfigurationByServiceName(store, serviceName);
+			recorder.check(`restart:${serviceName}`, configuration !== undefined, true, configuration !== undefined);
+		}
+		const local = findConfigurationByServiceName(store, E2E_RELEASE_LOCAL_SERVICE);
+		recorder.check('restart:local-present', local !== undefined, true, local !== undefined);
+		const firstRun = resolveAiFirstRunSetupDecision({ aiSettingsStore: store, record: null });
+		recorder.equal('restart:first-run-configured', 'configured', firstRun.kind);
+
+		// 首条消息：与保存时同一连接、模型与 credentialRef。
+		const selection = resolveAiModelSelection(store, undefined);
+		recorder.check('restart:model-selection-resolves', selection !== undefined, true, selection !== undefined);
+		if (selection && recommended) {
+			recorder.equal('restart:same-connection', recommended.id, selection.id);
+			recorder.equal('restart:same-model', recommended.modelId, selection.modelId);
+			recorder.equal('restart:same-credential-ref', recommended.credentialRef, selection.credentialRef);
+			const credentialStatus = await readAiCredentialStatus(selection);
+			recorder.equal('restart:readiness-credential', 'available', credentialStatus);
+			const readiness = resolveAiChatReadiness(selection, credentialStatus);
+			recorder.equal('restart:readiness-ready', 'ready', readiness.status);
+			recorder.check('restart:verified-model-no-note', readiness.note === undefined, true, readiness.note ?? 'none');
+			const firstMessage = await streamFirstMessage({
+				providerId: 'openai-compatible',
+				modelId: selection.modelId,
+				apiFormat: 'openai-chat-completions',
+				baseURL: fixtureScenarioUrl(fixtureBase, 'guarded', '/v1'),
+				credentialRef: selection.credentialRef,
+				credentialPolicy: 'required',
+			});
+			recorder.check('restart:first-message-completes', firstMessage.ok, true, firstMessage.ok);
+			recorder.check('restart:first-message-has-text', firstMessage.text.length > 0, true, firstMessage.text.length);
+		}
+		await report(root, {
+			status: recorder.allOk() ? 'restart-ok' : 'restart-failed',
+			operation: 'restart',
+			checks: recorder.toJSON(),
+		});
+	} catch (error) {
+		await report(root, {
+			status: 'restart-error',
+			operation: 'restart',
+			checks: recorder.toJSON(),
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
+async function runCrossWindowAction(
+	root: HTMLElement,
+	store: AiSettingsStore,
+	credentialStore: AiCredentialStore,
+	flush: (() => Promise<void>) | undefined,
+	fixtureBase: string,
+): Promise<void> {
+	const recorder = new E2eRecorder();
+	let secondary: WebviewWindow | undefined;
+	try {
+		const guardedBase = fixtureScenarioUrl(fixtureBase, 'guarded', '/v1');
+		const saved = store.saveConfiguration({
+			providerId: 'openai-compatible',
+			servicePresetId: 'custom-openai-compatible',
+			authPolicy: 'required',
+			serviceName: E2E_RELEASE_CROSS_WINDOW_SERVICE,
+			apiFormat: 'openai-chat-completions',
+			baseURL: guardedBase,
+			modelId: 'loopback-primary',
+			modelIds: ['loopback-primary', 'loopback-secondary'],
+			models: [
+				{ id: 'loopback-primary', enabled: true, source: 'manual' },
+				{ id: 'loopback-secondary', enabled: true, source: 'manual' },
+			],
+		});
+		await credentialStore.setCredential(saved.credentialRef, E2E_FIXTURE_TOKEN);
+		await flush?.();
+
+		secondary = await openSecondaryE2EWindow('pet-chat', {
+			action: 'observe',
+			'target-service': E2E_RELEASE_CROSS_WINDOW_SERVICE,
+		});
+		const ready = await waitForEvent<{ modelId?: string; credentialStatus?: string }>(OBSERVE_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		recorder.equal('cross-window:initial-model', 'loopback-primary', ready.modelId ?? 'none');
+		recorder.equal('cross-window:initial-credential', 'configured', ready.credentialStatus ?? 'none');
+
+		// 主窗口改写选模（canonical 变更）并定向要求第二窗口刷新读取。
+		store.setLastUsedModel({ configurationId: saved.id, modelId: 'loopback-secondary' });
+		await flush?.();
+		await secondary.emit(OBSERVE_REFRESH_EVENT, { targetService: E2E_RELEASE_CROSS_WINDOW_SERVICE });
+		const done = await waitForEvent<{ modelId?: string; credentialStatus?: string; connectionTestOk?: boolean; nativeCredentialPresent?: boolean }>(OBSERVE_DONE_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		recorder.equal('cross-window:refreshed-model', 'loopback-secondary', done.modelId ?? 'none');
+		recorder.equal('cross-window:refreshed-credential', 'configured', done.credentialStatus ?? 'none');
+		recorder.equal('cross-window:refreshed-native-credential', true, done.nativeCredentialPresent ?? null);
+		recorder.equal('cross-window:connection-test-from-chat-window', true, done.connectionTestOk ?? null);
+		await closeSecondaryWindow(secondary);
+		secondary = undefined;
+		await report(root, {
+			status: recorder.allOk() ? 'cross-window-ok' : 'cross-window-failed',
+			operation: 'cross-window',
+			checks: recorder.toJSON(),
+		});
+	} catch (error) {
+		await closeSecondaryWindow(secondary);
+		await report(root, {
+			status: 'cross-window-error',
+			operation: 'cross-window',
+			checks: recorder.toJSON(),
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
+async function runBackupAction(
+	root: HTMLElement,
+	store: AiSettingsStore,
+): Promise<void> {
+	const recorder = new E2eRecorder();
+	let secondary: WebviewWindow | undefined;
+	try {
+		const recommended = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		recorder.check('backup:recommended-present', recommended !== undefined, true, recommended !== undefined);
+		secondary = await openSecondaryE2EWindow('pet-console', {
+			action: 'observe',
+			'target-service': E2E_RELEASE_RECOMMENDED_SERVICE,
+		});
+		const done = await waitForEvent<{
+			sealed?: boolean;
+			envelopeChars?: number;
+			envelopeContainsSecret?: boolean;
+			restoredRef?: string;
+			restoredPresent?: boolean;
+			error?: string;
+		}>(OBSERVE_DONE_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		recorder.equal('backup:sealed', true, done.sealed === true);
+		recorder.check('backup:envelope-nonempty', (done.envelopeChars ?? 0) > 0, true, done.envelopeChars ?? 0);
+		recorder.equal('backup:envelope-has-no-plaintext-secret', false, done.envelopeContainsSecret === true);
+		recorder.check('backup:restored-ref-is-backup-ref', (done.restoredRef ?? '').startsWith('ai-connection:backup-'), true, done.restoredRef ?? 'none');
+		recorder.equal('backup:restored-present-in-console-window', true, done.restoredPresent === true);
+		// 主窗口独立确认恢复出的备份 ref 在本机凭据文件中可用（存在性，不读明文）。
+		const restoredPresentInMain = await nativeCredentialPresent('openai-compatible', done.restoredRef);
+		recorder.equal('backup:restored-present-in-main-window', true, restoredPresentInMain);
+		await closeSecondaryWindow(secondary);
+		secondary = undefined;
+		await report(root, {
+			status: recorder.allOk() ? 'backup-ok' : 'backup-failed',
+			operation: 'backup',
+			checks: recorder.toJSON(),
+		});
+	} catch (error) {
+		await closeSecondaryWindow(secondary);
+		await report(root, {
+			status: 'backup-error',
+			operation: 'backup',
+			checks: recorder.toJSON(),
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
+async function runCleanupAction(
+	root: HTMLElement,
+	store: AiSettingsStore,
+	credentialStore: AiCredentialStore,
+	flush: (() => Promise<void>) | undefined,
+): Promise<void> {
+	const recorder = new E2eRecorder();
+	try {
+		const configurations = store.getConfigurations();
+		for (const configuration of configurations) {
+			store.deleteConfiguration(configuration.id);
+			if (configuration.credentialRef?.startsWith('ai-connection:')) {
+				await credentialStore.deleteCredential(configuration.credentialRef);
+			}
+		}
+		// 备份恢复引入的独立 ref 一并清理。
+		for (const ref of await listCredentialRefs()) {
+			if (ref.startsWith('ai-connection:')) {
+				await credentialStore.deleteCredential(ref as `ai-connection:${string}`);
+			}
+		}
+		await flush?.();
+		recorder.equal('cleanup:zero-connections', 0, store.getConfigurations().length);
+		const refs = await listCredentialRefs();
+		recorder.equal('cleanup:zero-credential-refs', 0, refs.length);
+		const hasCredential = await nativeCredentialPresent('openai-compatible', undefined);
+		recorder.equal('cleanup:native-credential-absent', false, hasCredential);
+		await report(root, {
+			status: recorder.allOk() ? 'cleanup-ok' : 'cleanup-failed',
+			operation: 'cleanup',
+			checks: recorder.toJSON(),
+			facts: { removedConfigurations: configurations.length },
+		});
+	} catch (error) {
+		await report(root, {
+			status: 'cleanup-error',
+			operation: 'cleanup',
+			checks: recorder.toJSON(),
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 二级窗口（pet-chat / pet-console 标签）的 observe 动作
+// ---------------------------------------------------------------------------
+
+async function findTargetConfiguration(store: AiSettingsStore, targetService: string | null): Promise<AiSettingsConfiguration | undefined> {
+	if (!targetService) {
+		return undefined;
+	}
+	await store.refresh?.();
+	return findConfigurationByServiceName(store, targetService);
+}
+
+async function runObserveRole(root: HTMLElement, fixtureBase: string | null): Promise<void> {
+	const params = readViewParams();
+	const targetService = params.get('target-service');
+	const role = params.get('role') ?? 'chat';
+	// 与生产 pet-console 导航一致：定向 emit 到目标窗口，而不是全局广播。
+	const reportToMainWindow = async (event: string, payload: unknown): Promise<void> => {
+		try {
+			const mainWindow = await WebviewWindow.getByLabel('main');
+			if (mainWindow) {
+				await mainWindow.emit(event, payload);
+				return;
+			}
+		} catch {
+			// 主窗口句柄不可用时退回全局广播。
+		}
+		await emit(event, payload);
+	};
+	try {
+		// 二级窗口的诊断行（只打印，不触发进程退出；主窗口聚合后才退出）。
+		const trace = async (stage: string, detail: E2eCheckDetail = null): Promise<void> => {
+			try {
+				await invoke('e2e_report_result', { payload: JSON.stringify({ status: `observe-${role}-${stage}`, operation: 'observe', role, checks: [], facts: { stage, detail } }) });
+			} catch {
+				// 诊断通道失败不影响流程。
+			}
+		};
+		await trace('start');
+		const bootstrap = bootstrapAiPersistence();
+		const outcome = await bootstrap.whenSettled();
+		if (outcome.status !== 'ready') {
+			await trace('bootstrap-degraded', outcome.reason);
+			await reportToMainWindow(OBSERVE_DONE_EVENT, { role, error: `bootstrap-${outcome.reason}` });
+			root.dataset.e2eAiPersistenceStatus = `observe-bootstrap-${outcome.reason}`;
+			return;
+		}
+		await trace('bootstrap-ready');
+		const { aiSettingsStore } = outcome;
+
+		if (role === 'chat') {
+			// 先注册刷新监听再宣告 ready，避免主窗口的刷新事件早于监听注册。
+			const refreshPromise = waitForEvent<unknown>(OBSERVE_REFRESH_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+			root.dataset.e2eAiPersistenceStatus = 'observe-loaded';
+			const configuration = await findTargetConfiguration(aiSettingsStore, targetService);
+			const selection = resolveAiModelSelection(aiSettingsStore, undefined);
+			const modelId = selection && selection.id === configuration?.id ? selection.modelId : configuration?.modelId;
+			// pet-chat 窗口按边界拿不到 refs 枚举；凭据存在性走原生 boolean 预检。
+			const nativePresent = configuration
+				? await nativeCredentialPresent(configuration.providerId, configuration.credentialRef)
+				: null;
+			const credentialStatus = nativePresent === true ? 'configured' : nativePresent === false ? 'missing' : 'unavailable';
+			await reportToMainWindow(OBSERVE_READY_EVENT, { role, modelId, credentialStatus });
+			await trace('ready-emitted', modelId ?? 'none');
+
+			await refreshPromise;
+			await aiSettingsStore.refresh?.();
+			await aiSettingsStore.flush?.().catch(() => undefined);
+			const refreshedConfiguration = await findTargetConfiguration(aiSettingsStore, targetService);
+			const refreshedSelection = resolveAiModelSelection(aiSettingsStore, undefined);
+			const refreshedModelId = refreshedSelection && refreshedSelection.id === refreshedConfiguration?.id
+				? refreshedSelection.modelId
+				: refreshedConfiguration?.modelId;
+			const refreshedCredentialStatus = refreshedConfiguration
+				? (await nativeCredentialPresent(refreshedConfiguration.providerId, refreshedConfiguration.credentialRef)) === true
+					? 'configured'
+					: 'missing'
+				: 'missing';
+			const refreshedNativePresent = refreshedConfiguration
+				? await nativeCredentialPresent(refreshedConfiguration.providerId, refreshedConfiguration.credentialRef)
+				: null;
+			// 从 pet-chat 窗口发起一次真实连接测试（该 label 允许凭据解析）。
+			let connectionTestOk = false;
+			if (refreshedConfiguration && fixtureBase) {
+				const diagnostic = await runConnectionTest({
+					providerId: 'openai-compatible',
+					modelId: refreshedModelId ?? refreshedConfiguration.modelId,
+					apiFormat: 'openai-chat-completions',
+					credentialRef: refreshedConfiguration.credentialRef,
+					credentialPolicy: 'required',
+					baseURL: fixtureScenarioUrl(fixtureBase, 'guarded', '/v1'),
+				});
+				connectionTestOk = diagnostic.ok;
+			}
+			await reportToMainWindow(OBSERVE_DONE_EVENT, {
+				role,
+				modelId: refreshedModelId,
+				credentialStatus: refreshedCredentialStatus,
+				nativeCredentialPresent: refreshedNativePresent,
+				connectionTestOk,
+			});
+			root.dataset.e2eAiPersistenceStatus = 'observe-done';
+			return;
+		}
+
+		if (role === 'backup') {
+			// pet-console 标签：真实密封 / 恢复 / 提交凭据，报告只含脱敏摘要。
+			const configuration = await findTargetConfiguration(aiSettingsStore, targetService);
+			if (!configuration) {
+				await reportToMainWindow(OBSERVE_DONE_EVENT, { role, error: 'target-connection-missing' });
+				root.dataset.e2eAiPersistenceStatus = 'observe-target-missing';
+				return;
+			}
+			const backupPassword = 'zpet-e2e-backup-password';
+			const backupContext = 'e2e'.padEnd(64, '0');
+			const envelope = await invoke<string>('backup_seal_credentials', {
+				connections: [{
+					id: configuration.id,
+					providerId: configuration.providerId,
+					credentialRef: configuration.credentialRef,
+				}],
+				password: backupPassword,
+				context: backupContext,
+			});
+			const envelopeContainsSecret = envelope.includes(E2E_FIXTURE_TOKEN);
+			const restoredRef = 'ai-connection:backup-e2e';
+			const transactionId = await invoke<string>('backup_restore_credentials', {
+				envelope,
+				password: backupPassword,
+				context: backupContext,
+				mappings: [{ id: configuration.id, credentialRef: restoredRef }],
+			});
+			await invoke('backup_finish_credentials', { transactionId, rollback: false });
+			const restoredPresent = await nativeCredentialPresent('openai-compatible', restoredRef);
+			await reportToMainWindow(OBSERVE_DONE_EVENT, {
+				role,
+				sealed: true,
+				envelopeChars: envelope.length,
+				envelopeContainsSecret,
+				restoredRef,
+				restoredPresent,
+			});
+			root.dataset.e2eAiPersistenceStatus = 'observe-backup-done';
+			return;
+		}
+
+		await reportToMainWindow(OBSERVE_DONE_EVENT, { role, error: 'unknown-role' });
+		root.dataset.e2eAiPersistenceStatus = 'observe-unknown-role';
+	} catch (error) {
+		await reportToMainWindow(OBSERVE_DONE_EVENT, {
+			role,
+			error: error instanceof Error ? error.message : String(error),
+		});
+		root.dataset.e2eAiPersistenceStatus = 'observe-error';
+	}
+}
+
+// ---------------------------------------------------------------------------
 
 export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void> {
-  const action = new URL(window.location.href).searchParams.get('action') ?? 'read';
-  const bootstrap = bootstrapAiPersistence();
-  const outcome = await bootstrap.whenSettled();
+	const params = readViewParams();
+	const action = params.get('action') ?? 'read';
+	const fixtureBase = params.get('fixture');
 
-  if (outcome.status !== 'ready') {
-    await report(root, {
-      status: `bootstrap-${outcome.status}-${outcome.reason}`,
-      operation: action,
-      configurationId: null,
-      credentialRef: null,
-      modelId: null,
-      credentialStatus: null,
-      nativeCredentialPresent: null,
-    });
-    return;
-  }
+	if (action === 'observe') {
+		await runObserveRole(root, fixtureBase);
+		return;
+	}
 
-  const { aiSettingsStore, aiCredentialStore } = outcome;
+	const bootstrap = bootstrapAiPersistence();
+	const outcome = await bootstrap.whenSettled();
 
-  if (action === 'save') {
-    try {
-      const saved = aiSettingsStore.saveConfiguration({
-        providerId: 'openai-compatible',
-        serviceName: E2E_CONNECTION_SERVICE_NAME,
-        modelId: E2E_MODEL_ID,
-        modelIds: [E2E_MODEL_ID],
-        baseURL: 'https://e2e.invalid/v1',
-      });
-      await aiCredentialStore.setCredential(saved.credentialRef, 'e2e-placeholder-key');
-      await aiSettingsStore.flush?.();
-      await report(root, {
-        status: 'saved',
-        operation: 'save',
-        configurationId: saved.id,
-        credentialRef: saved.credentialRef,
-        modelId: saved.modelId,
-        credentialStatus: 'configured',
-        nativeCredentialPresent: true,
-      });
-    } catch (error) {
-      await report(root, {
-        status: `save-failed-${error instanceof Error ? error.message : 'unknown'}`,
-        operation: 'save',
-        configurationId: null,
-        credentialRef: null,
-        modelId: null,
-        credentialStatus: null,
-        nativeCredentialPresent: null,
-      });
-    }
-    return;
-  }
+	if (outcome.status !== 'ready') {
+		await report(root, {
+			status: `bootstrap-${outcome.status}-${outcome.reason}`,
+			operation: action,
+			checks: [],
+		});
+		return;
+	}
 
-  const configuration = aiSettingsStore
-    .getConfigurations()
-    .find((candidate) => candidate.serviceName === E2E_CONNECTION_SERVICE_NAME);
-  if (!configuration) {
-    await report(root, {
-      status: 'read-missing-connection',
-      operation: 'read',
-      configurationId: null,
-      credentialRef: null,
-      modelId: null,
-      credentialStatus: null,
-      nativeCredentialPresent: null,
-    });
-    return;
-  }
+	const { aiSettingsStore, aiCredentialStore } = outcome;
 
-  let nativeCredentialPresent: boolean | null = null;
-  try {
-    nativeCredentialPresent = await invoke<boolean>('ai_has_chat_credential', {
-      providerId: configuration.providerId,
-      credentialRef: configuration.credentialRef,
-    });
-  } catch {
-    nativeCredentialPresent = null;
-  }
+	if (action === 'save') {
+		await runSaveAction(root, aiSettingsStore, aiCredentialStore, aiSettingsStore.flush?.bind(aiSettingsStore));
+		return;
+	}
 
-  await report(root, {
-    status: 'read-ready',
-    operation: 'read',
-    configurationId: configuration.id,
-    credentialRef: configuration.credentialRef,
-    modelId: configuration.modelId,
-    credentialStatus: aiCredentialStore.getCredentialStatus(configuration.credentialRef).status,
-    nativeCredentialPresent,
-  });
+	if (action === 'read') {
+		await runReadAction(root, aiSettingsStore, aiCredentialStore);
+		return;
+	}
+
+	if (action === 'fresh') {
+		await runFreshAction(root, aiSettingsStore);
+		return;
+	}
+
+	if (action === 'configure') {
+		if (!fixtureBase) {
+			await report(root, { status: 'configure-missing-fixture', operation: 'configure', checks: [] });
+			return;
+		}
+		await runConfigureAction(
+			root,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiSettingsStore.flush?.bind(aiSettingsStore),
+			fixtureBase,
+		);
+		return;
+	}
+
+	if (action === 'restart') {
+		if (!fixtureBase) {
+			await report(root, { status: 'restart-missing-fixture', operation: 'restart', checks: [] });
+			return;
+		}
+		await runRestartAction(root, aiSettingsStore, aiCredentialStore, fixtureBase);
+		return;
+	}
+
+	if (action === 'cross-window') {
+		if (!fixtureBase) {
+			await report(root, { status: 'cross-window-missing-fixture', operation: 'cross-window', checks: [] });
+			return;
+		}
+		await runCrossWindowAction(
+			root,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiSettingsStore.flush?.bind(aiSettingsStore),
+			fixtureBase,
+		);
+		return;
+	}
+
+	if (action === 'backup') {
+		await runBackupAction(root, aiSettingsStore);
+		return;
+	}
+
+	if (action === 'cleanup') {
+		await runCleanupAction(
+			root,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiSettingsStore.flush?.bind(aiSettingsStore),
+		);
+		return;
+	}
+
+	await report(root, { status: `unknown-action-${action}`, operation: action, checks: [] });
 }

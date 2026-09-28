@@ -66,6 +66,37 @@ fn test_image_part(index: usize) -> AiChatMessagePart {
     }
 }
 
+// ZP-2026-0093：`ai_discover_models` 的 IPC wire tag 必须与前端
+// `AiModelDiscoveryConfig` TS 类型一致（`openai-models`）；kebab-case 推导的
+// `open-ai-models` 会让真实控制台刷新全部被反序列化拒绝（发行 E2E 捕获）。
+#[test]
+fn model_discovery_config_accepts_frontend_wire_tags() {
+    let frontend = serde_json::from_str::<AiModelDiscoveryConfig>(
+        r#"{"type":"openai-models"}"#,
+    )
+    .expect("frontend wire tag must deserialize");
+    assert!(matches!(frontend, AiModelDiscoveryConfig::OpenAiModels { path: None }));
+
+    let with_path = serde_json::from_str::<AiModelDiscoveryConfig>(
+        r#"{"type":"openai-models","path":"/models"}"#,
+    )
+    .expect("frontend wire tag with path must deserialize");
+    assert!(matches!(
+        with_path,
+        AiModelDiscoveryConfig::OpenAiModels { path: Some(_) }
+    ));
+
+    let legacy = serde_json::from_str::<AiModelDiscoveryConfig>(
+        r#"{"type":"open-ai-models"}"#,
+    )
+    .expect("legacy kebab-case tag stays accepted as alias");
+    assert!(matches!(legacy, AiModelDiscoveryConfig::OpenAiModels { path: None }));
+
+    let none = serde_json::from_str::<AiModelDiscoveryConfig>(r#"{"type":"none"}"#)
+        .expect("none tag must deserialize");
+    assert!(matches!(none, AiModelDiscoveryConfig::None { reason: None }));
+}
+
 #[test]
 fn native_api_format_resolver_tracks_provider_preset_defaults() {
     let cases = [

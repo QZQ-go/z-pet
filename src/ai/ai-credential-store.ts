@@ -186,6 +186,27 @@ export function resolveAiCredentialKey(
 }
 
 /**
+ * ZP-2026-0093：窗口边界拒绝是预期结果，不是存储故障。
+ *
+ * `ai_list_local_credential_refs` 只允许设置表面窗口（pet-console / main /
+ * pet-lab）调用；聊天、快速输入、故事等窗口按 ZP-2026-0085 边界拿不到
+ * refs 枚举，它们的存在性判断走原生 `ai_has_chat_credential` /
+ * `resolveCredential`。此前 intent store 在构造时无条件 await 枚举，导致
+ * 真实 pet-chat / pet-quick-input / pet-story 窗口的整个 AI 持久化
+ * bootstrap 以 load-failed 降级（发行 E2E 捕获）。枚举的窗口边界拒绝
+ * 必须被吞掉；其他失败（如凭据文件不可读）仍然抛出，保持 0084 的
+ * 显性降级语义。
+ */
+function isCredentialWindowBoundaryRejection(error: unknown): boolean {
+  const message = typeof error === "string"
+    ? error
+    : error instanceof Error
+      ? error.message
+      : undefined
+  return message?.includes("ai-credential-window-not-allowed") ?? false
+}
+
+/**
  * ZP-2026-0085 intent credential store：桌面默认实现。只维护"已配置 ref
  * 集合"与写入意图，不把凭据表明文读进 WebView；发起 provider 请求前才按
  * 单个 ref 解析明文（`resolveCredential`）。
@@ -193,14 +214,29 @@ export function resolveAiCredentialKey(
 export async function createIntentAiCredentialStore(
   driver: AiCredentialIntentDriver,
 ): Promise<AiCredentialStore> {
-  const configuredRefs = new Set<AiCredentialStoreRef>(await driver.listRefs())
+  const configuredRefs = new Set<AiCredentialStoreRef>()
+  try {
+    for (const ref of await driver.listRefs()) {
+      configuredRefs.add(ref)
+    }
+  } catch (error) {
+    if (!isCredentialWindowBoundaryRejection(error)) {
+      throw error
+    }
+  }
 
   return {
     async refresh() {
-      const refs = await driver.listRefs()
-      configuredRefs.clear()
-      for (const ref of refs) {
-        configuredRefs.add(ref)
+      try {
+        const refs = await driver.listRefs()
+        configuredRefs.clear()
+        for (const ref of refs) {
+          configuredRefs.add(ref)
+        }
+      } catch (error) {
+        if (!isCredentialWindowBoundaryRejection(error)) {
+          throw error
+        }
       }
     },
     getCredential() {

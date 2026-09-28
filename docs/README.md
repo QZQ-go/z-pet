@@ -34,6 +34,7 @@ Agent 应在同一工作单元中同步代码位置、已验证行为和失效�
 | [KB/](./KB/README.md) | 薄桥接层：承接全局 ADR 与跨域事实，不复制上述长期正文 |
 | [material/](./material/README.md) | 外部资料、报告与证据；稳定结论提升到长期事实层 |
 | [records/](./records/README.md) | 追加式事件账本；已有任务、提交或回执足够时不重复补记 |
+| [ops/](./ops/release-checklist.md) | 发行与运维检查清单；开源发行的硬门禁与报告要求 |
 | [draft/](./draft/README.md) | 尚未确认的协作草案；确认后注明提升去向 |
 | [development/](./development/README.md)、[issue/](./issue/README.md) | 2026-09-04 前的历史区；活跃项已迁入 tasks，新任务不在旧目录新增正文 |
 | [learning/](./learning/README.md) | 历史排障线索，使用前核对当前代码 |

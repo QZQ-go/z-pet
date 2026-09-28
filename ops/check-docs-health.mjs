@@ -19,6 +19,7 @@ const activeDocRoots = [
   'docs/KB',
   'docs/material',
   'docs/records',
+  'docs/ops',
   'docs/development/README.md',
   'docs/development/done/documentation-system-refresh.md',
   'docs/issue/README.md',

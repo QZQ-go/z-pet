@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-29（ZP-2026-0092：ZCode 账号连接对标边界与 OAuth 非承诺声明）
+> 最后更新：2026-09-28（ZP-2026-0093：非设置窗口 bootstrap 对 refs 枚举窗口边界拒绝的容忍语义；此前 2026-09-29 记录 ZP-2026-0092 的 ZCode 账号连接对标边界与 OAuth 非承诺声明）
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -103,6 +103,8 @@ Tauri 侧本机凭据能力只通过 intent 命令暴露，全部经参数校验
 ### Bootstrap 与降级语义（ZP-2026-0084）
 
 settings store 与 credential store 的解析统一由 `src/ai/ai-persistence-bootstrap.ts` 承接：Tauri 桌面读取 AppLocalData canonical（`ai-settings.json` + `~/.zpet/credentials.json`），加载失败或超时进入显式 degraded（`timeout` / `load-failed`），各消费表面（控制台 AI 设置、聊天就绪、故事就绪、备份的 AI 部分）显示只读 / 可重试状态，不得静默回退 WebView localStorage 或内存实现伪装可用；超时后的晚到成功结果会恢复 ready 并通知订阅者。纯浏览器 demo 走显式 browser-local（localStorage 设置 + 内存凭据，易失），不是桌面事实源。生产代码路径禁止隐式创建内存 credential store，由 `src/ai/ai-persistence-boundary.test.ts` 静态边界检查守护。窗口内各消费者通过 `getDefaultAiPersistenceBootstrap()` 共享同一组已解析的 store，不再各自创建第二份持久化实例。
+
+非设置窗口（pet-chat / pet-quick-input / pet-story）按窗口边界拿不到 `ai_list_local_credential_refs` 枚举（该命令只允许设置表面窗口）；ZP-2026-0093 起 intent store 的构造与 refresh 只把这一边界拒绝（`ai-credential-window-not-allowed`）当作预期结果容忍（本地 refs 集合为空），其他枚举失败（如凭据文件不可读）仍然抛出并触发 0084 的显性降级。这些窗口的凭据存在性判断本来就走原生 `ai_has_chat_credential` / 按需 `resolveCredential`，不依赖本地 refs 集合，也没有因此扩大任何 credential IPC 权限；此前无条件 await 枚举会让真实聊天窗口以 `load-failed` 降级（发行 E2E 捕获）。
 
 Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前端模块只应调用“保存 / 删除 / 列出 ref / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key；legacy keychain command 已随 ZP-2026-0085 移除（见“存储策略与系统钥匙串评估”）。
 
