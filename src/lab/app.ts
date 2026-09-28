@@ -1,10 +1,10 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-	createPersistentAiCredentialStore,
+	createIntentAiCredentialStore,
 	type AiCredentialStore,
 	type HatchProviderCredentialRef,
 } from "../ai/ai-credential-store";
-import { createTauriLocalFileAiCredentialPersistence } from "../ai/ai-tauri-credential-persistence";
+import { createTauriLocalFileAiCredentialIntentDriver } from "../ai/ai-tauri-credential-persistence";
 import {
 	createDefaultSuitePackageImporter,
 	type OpenedPetSuitePackageReview,
@@ -852,8 +852,8 @@ function resolveLabCredentialStore(
 		return Promise.resolve(store);
 	}
 
-	return createPersistentAiCredentialStore(
-		createTauriLocalFileAiCredentialPersistence(),
+	return createIntentAiCredentialStore(
+		createTauriLocalFileAiCredentialIntentDriver(),
 	);
 }
 

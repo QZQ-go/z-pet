@@ -260,37 +260,28 @@ pub(crate) fn ai_has_chat_credential(
         .map_err(|_| "credential-unavailable".to_string())
 }
 
+/// ZP-2026-0085：单项保存凭据（intent API）。空白值等价删除该 ref。
+/// 只允许设置表面窗口调用；诊断 payload 不包含凭据值。
 #[tauri::command]
-pub(crate) fn ai_get_credential(provider_id: String) -> Result<Option<String>, String> {
-    let started_at = Instant::now();
-    let payload = serde_json::json!({ "providerId": provider_id });
-    let result = credentials::ai_get_credential(provider_id);
-
-    if let Err(error) = &result {
-        record_ai_string_command_diagnostic(
-            "ai_get_credential",
-            started_at,
-            error,
-            classify_ai_command_error(error),
-            Some(payload),
-        );
-    }
-
-    result
-}
-
-#[tauri::command]
-pub(crate) fn ai_set_credential(provider_id: String, credential: String) -> Result<(), String> {
+pub(crate) fn ai_save_local_credential(
+    window: tauri::Window,
+    credential_ref: String,
+    credential: String,
+) -> Result<(), String> {
     let started_at = Instant::now();
     let payload = serde_json::json!({
-        "providerId": provider_id,
-        "credentialPresent": !credential.trim().is_empty()
+        "credentialRef": credential_ref,
+        "credentialPresent": !credential.trim().is_empty(),
     });
-    let result = credentials::ai_set_credential(provider_id, credential);
+    let result = (|| {
+        credentials::authorize_ai_credential_mutation(window.label())?;
+        let path = credentials::local_credentials_file_path()?;
+        credentials::ai_save_local_credential_to_file(&path, &credential_ref, &credential)
+    })();
 
     if let Err(error) = &result {
         record_ai_string_command_diagnostic(
-            "ai_set_credential",
+            "ai_save_local_credential",
             started_at,
             error,
             classify_ai_command_error(error),
@@ -301,15 +292,31 @@ pub(crate) fn ai_set_credential(provider_id: String, credential: String) -> Resu
     result
 }
 
+/// ZP-2026-0085：删除连接级凭据，可同时清理旧 provider id fallback key。
 #[tauri::command]
-pub(crate) fn ai_delete_credential(provider_id: String) -> Result<(), String> {
+pub(crate) fn ai_delete_local_credential(
+    window: tauri::Window,
+    credential_ref: String,
+    legacy_provider_id: Option<String>,
+) -> Result<(), String> {
     let started_at = Instant::now();
-    let payload = serde_json::json!({ "providerId": provider_id });
-    let result = credentials::ai_delete_credential(provider_id);
+    let payload = serde_json::json!({
+        "credentialRef": credential_ref,
+        "hasLegacyProviderId": legacy_provider_id.is_some(),
+    });
+    let result = (|| {
+        credentials::authorize_ai_credential_mutation(window.label())?;
+        let path = credentials::local_credentials_file_path()?;
+        credentials::ai_delete_local_credential_from_file(
+            &path,
+            &credential_ref,
+            legacy_provider_id.as_deref(),
+        )
+    })();
 
     if let Err(error) = &result {
         record_ai_string_command_diagnostic(
-            "ai_delete_credential",
+            "ai_delete_local_credential",
             started_at,
             error,
             classify_ai_command_error(error),
@@ -320,15 +327,21 @@ pub(crate) fn ai_delete_credential(provider_id: String) -> Result<(), String> {
     result
 }
 
+/// ZP-2026-0085：列出已配置的 credential ref；永不返回明文值。
 #[tauri::command]
-pub(crate) fn ai_read_local_credentials(
-) -> Result<std::collections::HashMap<String, String>, String> {
+pub(crate) fn ai_list_local_credential_refs(
+    window: tauri::Window,
+) -> Result<Vec<String>, String> {
     let started_at = Instant::now();
-    let result = credentials::ai_read_local_credentials();
+    let result = (|| {
+        credentials::authorize_ai_credential_mutation(window.label())?;
+        let path = credentials::local_credentials_file_path()?;
+        credentials::ai_list_local_credential_refs_from_file(&path)
+    })();
 
     if let Err(error) = &result {
         record_ai_string_command_diagnostic(
-            "ai_read_local_credentials",
+            "ai_list_local_credential_refs",
             started_at,
             error,
             classify_ai_command_error(error),
@@ -339,17 +352,30 @@ pub(crate) fn ai_read_local_credentials(
     result
 }
 
+/// ZP-2026-0085：为发起 provider 请求的窗口解析单个明文凭据（含连接级
+/// ref 与旧 provider id fallback）。这是仅存的 secret-return 入口：
+/// 单 ref、窗口受限、与 native 请求同一解析语义。
 #[tauri::command]
-pub(crate) fn ai_write_local_credentials(
-    credentials: std::collections::HashMap<String, String>,
-) -> Result<(), String> {
+pub(crate) fn ai_resolve_local_credential(
+    window: tauri::Window,
+    provider_id: String,
+    credential_ref: Option<String>,
+    legacy_provider_id: Option<String>,
+) -> Result<Option<String>, String> {
     let started_at = Instant::now();
-    let payload = serde_json::json!({ "providerCount": credentials.len() });
-    let result = self::credentials::ai_write_local_credentials(credentials);
+    let payload = serde_json::json!({
+        "providerId": provider_id,
+        "hasCredentialRef": credential_ref.is_some(),
+        "hasLegacyProviderId": legacy_provider_id.is_some(),
+    });
+    let result = (|| {
+        credentials::authorize_ai_credential_resolution(window.label())?;
+        credentials::ai_get_local_credential_for_ref(credential_ref, provider_id, legacy_provider_id)
+    })();
 
     if let Err(error) = &result {
         record_ai_string_command_diagnostic(
-            "ai_write_local_credentials",
+            "ai_resolve_local_credential",
             started_at,
             error,
             classify_ai_command_error(error),

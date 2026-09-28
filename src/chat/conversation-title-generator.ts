@@ -5,6 +5,7 @@ import type {
 } from "../ai/ai-gateway";
 import { resolveAiCredential } from "../ai/ai-credential-boundary";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import { resolveAiCredentialKey } from "../ai/ai-credential-store";
 import {
 	resolveAiTitleTaskModelRoute,
 	type AiResolvedTitleTaskModelRoute,
@@ -197,16 +198,28 @@ async function collectTitleTextFromStream(
 ): Promise<string> {
 	const providerId = request.route.providerId;
 	const provider = getAiProvider(providerId);
-	const credential = resolveAiCredential({
-		providerId,
-		credentialRef: request.route.credentialRef,
-		storedKey: request.credentialStore.getCredential(request.route.credentialRef, providerId),
-		env: request.env,
-		envVarNames: provider.credentialEnvVars,
-	});
 	const usesNativeCredentialBoundary =
 		request.runTextStream.usesNativeCredentialBoundary
 		&& request.route.route.usesNativeCredentialBoundary;
+	// ZP-2026-0085：native 路径只用存在性；sdk fetch 路径实时解析单个明文。
+	const storedConfigured = request.credentialStore.getCredentialStatus(
+		request.route.credentialRef ?? providerId,
+		providerId,
+	).status === "configured";
+	const storedKey = usesNativeCredentialBoundary
+		? undefined
+		: await resolveAiCredentialKey(request.credentialStore, {
+			providerId,
+			...(request.route.credentialRef ? { credentialRef: request.route.credentialRef } : {}),
+		});
+	const credential = resolveAiCredential({
+		providerId,
+		credentialRef: request.route.credentialRef,
+		storedKey,
+		storedConfigured,
+		env: request.env,
+		envVarNames: provider.credentialEnvVars,
+	});
 	const chunks: string[] = [];
 
 	if (credential.status === "missing" && !usesNativeCredentialBoundary) {
@@ -228,7 +241,9 @@ async function collectTitleTextFromStream(
 			conversationId: request.sessionId,
 			messageId: "title-task",
 		},
-		...(credential.status === "available" && !usesNativeCredentialBoundary ? { apiKey: credential.key } : {}),
+		...(credential.status === "available" && !usesNativeCredentialBoundary && credential.key
+			? { apiKey: credential.key }
+			: {}),
 	})) {
 		if (typeof chunk === "string") {
 			chunks.push(chunk);

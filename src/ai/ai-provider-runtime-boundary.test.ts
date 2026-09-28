@@ -44,11 +44,15 @@ describe("AI provider runtime boundary", () => {
     expect(mainSource).not.toContain("createTauriLocalFileAiCredentialPersistence")
     expect(mainSource).not.toContain("createPersistentAiCredentialStore")
     // ZP-2026-0084：canonical 凭据持久化由统一 bootstrap 模块拥有；
-    // responder 兜底复用窗口级共享 bootstrap，不再自建持久化实例。
-    expect(persistenceBootstrapSource).toContain("createTauriLocalFileAiCredentialPersistence")
-    expect(persistenceBootstrapSource).toContain("createPersistentAiCredentialStore")
+    // ZP-2026-0085：桌面默认 intent store——只持有 ref 存在性，明文按需
+    // 单项解析，不再整表读进 WebView。
+    expect(persistenceBootstrapSource).toContain("createTauriLocalFileAiCredentialIntentDriver")
+    expect(persistenceBootstrapSource).toContain("createIntentAiCredentialStore")
+    expect(persistenceBootstrapSource).not.toContain("createTauriLocalFileAiCredentialPersistence")
+    expect(persistenceBootstrapSource).not.toContain("createPersistentAiCredentialStore")
     expect(persistenceBootstrapSource).not.toContain("createTauriKeychainAiCredentialPersistence")
     expect(responderSource).toContain("getDefaultAiPersistenceBootstrap")
+    expect(responderSource).not.toContain("createIntentAiCredentialStore")
     expect(responderSource).not.toContain("createPersistentAiCredentialStore")
     expect(responderSource).not.toContain("createTauriKeychainAiCredentialPersistence")
   })
@@ -99,7 +103,16 @@ describe("AI provider runtime boundary", () => {
     const diagnosticRunnerSource = readProjectFile("./ai-tauri-connection-test-runner.ts")
 
     expect(tauriAiCommandSource).toContain("ai_test_connection")
-    expect(tauriAiCommandSource).toContain("ai_read_local_credentials")
+    // ZP-2026-0085：批量 secret-return / 整表写入命令不再出现在 AI 命令面；
+    // 凭据 IPC 只保留单项 intent 命令。
+    expect(tauriAiCommandSource).not.toContain("ai_read_local_credentials")
+    expect(tauriAiCommandSource).not.toContain("ai_write_local_credentials")
+    expect(tauriAiCommandSource).not.toContain("fn ai_get_credential")
+    expect(tauriAiCommandSource).toContain("ai_save_local_credential")
+    expect(tauriAiCommandSource).toContain("ai_delete_local_credential")
+    expect(tauriAiCommandSource).toContain("ai_list_local_credential_refs")
+    expect(tauriAiCommandSource).toContain("authorize_ai_credential_mutation")
+    expect(tauriAiCommandSource).toContain("authorize_ai_credential_resolution")
     expect(tauriAiCommandSource).toContain("AI_LOCAL_CREDENTIALS_FILE")
     expect(tauriAiCommandSource).toContain("AiConnectionDiagnostic")
     expect(tauriAiCommandSource).toContain("AI_CONNECTION_TEST_TIMEOUT")

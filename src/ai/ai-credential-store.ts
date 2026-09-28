@@ -12,20 +12,41 @@ export type AiCredentialStoreStatus = {
   status: "configured" | "missing"
 }
 
+/** ZP-2026-0085：单项解析查询——provider id 是 fallback 键与 Rust 命令的必填参数。 */
+export type AiCredentialResolveQuery = {
+  providerId: AiTextStreamProviderId
+  credentialRef?: AiCredentialRef
+}
+
 export type AiCredentialStore = {
   refresh?: () => Promise<void>
+  /** 同步读取；desktop intent store 不持有明文，只返回已解析缓存。 */
   getCredential: (credentialRef: AiCredentialRef, legacyProviderId?: AiTextStreamProviderId) => string | undefined
+  /**
+   * ZP-2026-0085：桌面 intent store 的实时单项解析（原生按需读取单个 ref，
+   * 不把全表明文拉进 WebView）。memory / browser demo store 无此方法，
+   * 消费方经 `resolveAiCredentialKey` 统一取用。
+   */
+  resolveCredential?: (query: AiCredentialResolveQuery) => Promise<string | undefined>
   setCredential: (credentialRef: AiCredentialStoreRef, key: string) => void | Promise<void>
-  deleteCredential: (credentialRef: AiCredentialStoreRef) => void | Promise<void>
+  /** ZP-2026-0085：删除连接级 ref 时可一并清理旧 provider id fallback key。 */
+  deleteCredential: (credentialRef: AiCredentialStoreRef, legacyProviderId?: AiTextStreamProviderId) => void | Promise<void>
   getCredentialStatus: (credentialRef: AiCredentialRef, legacyProviderId?: AiTextStreamProviderId) => AiCredentialStoreStatus
+  /** 只反映"哪些 ref 已配置"；intent store 永不通过它暴露明文值。 */
   getSnapshot: () => AiMemoryCredentialStoreSeed
 }
 
 export type AiMemoryCredentialStoreSeed = Record<string, string | undefined>
 
-export type AiCredentialPersistenceDriver = {
-  load: () => Promise<AiMemoryCredentialStoreSeed | undefined>
-  save: (snapshot: AiMemoryCredentialStoreSeed) => Promise<void>
+/**
+ * ZP-2026-0085 intent driver：单项保存 / 删除、列出 ref（无值）、按需解析
+ * 单个明文。批量读取与整表写入不再存在于持久化边界。
+ */
+export type AiCredentialIntentDriver = {
+  listRefs: () => Promise<readonly AiCredentialStoreRef[]>
+  resolveCredential: (query: AiCredentialResolveQuery) => Promise<string | undefined>
+  saveCredential: (credentialRef: AiCredentialStoreRef, key: string) => Promise<void>
+  deleteCredential: (credentialRef: AiCredentialStoreRef, legacyProviderId?: AiTextStreamProviderId) => Promise<void>
 }
 
 function normalizeCredential(value: string | undefined): string | undefined {
@@ -115,8 +136,11 @@ export function createMemoryAiCredentialStore(seed: AiMemoryCredentialStoreSeed 
 
       credentials.set(credentialRef, normalized)
     },
-    deleteCredential(credentialRef) {
+    deleteCredential(credentialRef, legacyProviderId) {
       credentials.delete(credentialRef)
+      if (legacyProviderId && legacyProviderId !== credentialRef) {
+        credentials.delete(legacyProviderId)
+      }
     },
     getCredentialStatus(credentialRef, legacyProviderId) {
       const storageRef = normalizeCredentialRef(credentialRef)
@@ -144,44 +168,92 @@ export function createMemoryAiCredentialStore(seed: AiMemoryCredentialStoreSeed 
   }
 }
 
-function createSnapshot(store: AiCredentialStore): AiMemoryCredentialStoreSeed {
-  return store.getSnapshot()
+/**
+ * ZP-2026-0085：统一单项解析入口。desktop intent store 走原生按需解析；
+ * memory / browser demo store 退化为同步读取。
+ */
+export function resolveAiCredentialKey(
+  store: AiCredentialStore,
+  query: AiCredentialResolveQuery,
+): Promise<string | undefined> {
+  if (store.resolveCredential) {
+    return store.resolveCredential(query)
+  }
+
+  return Promise.resolve(
+    store.getCredential(query.credentialRef ?? query.providerId, query.providerId),
+  )
 }
 
-export async function createPersistentAiCredentialStore(
-  driver: AiCredentialPersistenceDriver,
+/**
+ * ZP-2026-0085 intent credential store：桌面默认实现。只维护"已配置 ref
+ * 集合"与写入意图，不把凭据表明文读进 WebView；发起 provider 请求前才按
+ * 单个 ref 解析明文（`resolveCredential`）。
+ */
+export async function createIntentAiCredentialStore(
+  driver: AiCredentialIntentDriver,
 ): Promise<AiCredentialStore> {
-  let store = createMemoryAiCredentialStore(await driver.load())
-  let pending = Promise.resolve()
-  const enqueue = (action: () => Promise<void>): Promise<void> => {
-    const result = pending.then(action)
-    pending = result.catch(() => undefined)
-    return result
-  }
-  const refresh = () => enqueue(async () => { store = createMemoryAiCredentialStore(await driver.load()) })
-  const mutate = (update: (current: AiCredentialStore) => void) => enqueue(async () => {
-    const current = createMemoryAiCredentialStore(await driver.load())
-    update(current)
-    await driver.save(createSnapshot(current))
-    store = current
-  })
+  const configuredRefs = new Set<AiCredentialStoreRef>(await driver.listRefs())
 
   return {
-    refresh,
-    getCredential(credentialRef, legacyProviderId) {
-      return store.getCredential(credentialRef, legacyProviderId)
+    async refresh() {
+      const refs = await driver.listRefs()
+      configuredRefs.clear()
+      for (const ref of refs) {
+        configuredRefs.add(ref)
+      }
     },
-    async setCredential(providerId, key) {
-      await mutate((current) => { current.setCredential(providerId, key) })
+    getCredential() {
+      // 意图 store 不持有明文；同步接口仅供接口兼容，恒为 undefined。
+      return undefined
     },
-    async deleteCredential(providerId) {
-      await mutate((current) => { current.deleteCredential(providerId) })
+    resolveCredential(query) {
+      return driver.resolveCredential(query)
+    },
+    async setCredential(credentialRef, key) {
+      const normalized = normalizeCredential(key)
+      if (!normalized) {
+        await driver.deleteCredential(credentialRef)
+        configuredRefs.delete(credentialRef)
+        return
+      }
+
+      await driver.saveCredential(credentialRef, normalized)
+      configuredRefs.add(credentialRef)
+    },
+    async deleteCredential(credentialRef, legacyProviderId) {
+      await driver.deleteCredential(credentialRef, legacyProviderId)
+      configuredRefs.delete(credentialRef)
+      if (legacyProviderId && legacyProviderId !== credentialRef) {
+        configuredRefs.delete(legacyProviderId)
+      }
     },
     getCredentialStatus(credentialRef, legacyProviderId) {
-      return store.getCredentialStatus(credentialRef, legacyProviderId)
+      const isConfigured = isAiCredentialStoreRef(credentialRef)
+        && configuredRefs.has(credentialRef)
+      const hasLegacyCredential = Boolean(
+        legacyProviderId
+          && credentialRef !== legacyProviderId
+          && !isBackupAiCredentialRef(credentialRef)
+          && configuredRefs.has(legacyProviderId),
+      )
+
+      if (isAiProviderCredentialRef(credentialRef)) {
+        return {
+          providerId: credentialRef,
+          status: isConfigured ? "configured" : "missing",
+        }
+      }
+
+      return {
+        credentialRef,
+        ...(legacyProviderId ? { providerId: legacyProviderId } : {}),
+        status: isConfigured || hasLegacyCredential ? "configured" : "missing",
+      }
     },
     getSnapshot() {
-      return store.getSnapshot()
+      // 只暴露 ref 存在性，值恒为 undefined，防止明文进入诊断 / 导出。
+      return Object.fromEntries([...configuredRefs].map((ref) => [ref, undefined]))
     },
   }
 }

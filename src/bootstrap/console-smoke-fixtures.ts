@@ -109,7 +109,8 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 	// Use the real save/test/discovery flows with local results, never a provider.
 	const aiConnectionTester: PetConsoleAiConnectionTester = async (input) => {
 		const required = getAiCredentialPolicyForSettings(input) === "required";
-		const configured = !!input.credentialRef && !!aiCredentialStore.getCredential(input.credentialRef);
+		const configured = !!input.credentialRef
+			&& aiCredentialStore.getCredentialStatus(input.credentialRef).status === "configured";
 		return {
 			ok: !required || configured,
 			providerId: input.providerId, modelId: input.modelId, baseURL: input.baseURL,

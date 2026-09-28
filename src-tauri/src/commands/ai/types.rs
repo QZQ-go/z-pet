@@ -6,7 +6,6 @@ pub(crate) const AI_LOCAL_CREDENTIALS_DIRECTORY: &str = ".zpet";
 pub(crate) const AI_LOCAL_CREDENTIALS_FILE: &str = "credentials.json";
 pub(crate) const AI_LOCAL_CREDENTIALS_TEMP_FILE: &str = "credentials.json.tmp";
 pub(crate) const MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES: u64 = 64 * 1024;
-pub(crate) const AI_KEYCHAIN_SERVICE: &str = "z-pet.ai";
 pub(crate) const AI_HTTP_USER_AGENT: &str = "z-pet/0.1.0";
 pub(crate) const AI_PROVIDER_IDS: [&str; 6] = [
     "openai",

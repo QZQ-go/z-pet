@@ -116,7 +116,8 @@ export function createAiSettingsConfigurationSaveFlowController({
 			// The connection is already committed. Without any usable key it would linger as a
 			// keyless "ghost" connection behind the failure toast, so roll it back; an earlier
 			// key that still works keeps the connection alive.
-			if (!aiCredentialStore.getCredential(savedConfiguration.credentialRef, savedConfiguration.providerId)) {
+			// ZP-2026-0085：回滚检查只用存在性状态，不读取明文 key。
+			if (aiCredentialStore.getCredentialStatus(savedConfiguration.credentialRef, savedConfiguration.providerId).status !== "configured") {
 				aiSettingsStore.deleteConfiguration(savedConfiguration.id);
 			}
 			showSaveFailureToast();

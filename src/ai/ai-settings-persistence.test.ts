@@ -7,7 +7,7 @@ import {
 	createStoredAiSettingsState,
 } from "./ai-settings-persistence";
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from "./ai-settings-store";
-import { createPersistentAiCredentialStore } from "./ai-credential-store";
+import { createIntentAiCredentialStore, type AiCredentialIntentDriver } from "./ai-credential-store";
 
 function createStorageStub(): Pick<Storage, "getItem" | "setItem"> {
 	const map = new Map<string, string>();
@@ -350,22 +350,44 @@ describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
   });
 
   it("lets a chat credential store refresh read the key the console window persisted", async () => {
-    const driver = {
-      snapshot: {} as Record<string, string | undefined>,
-      async load() {
-        return { ...this.snapshot };
+    // ZP-2026-0085：intent 语义——控制台单项保存后，聊天窗口 refresh 只同步
+    // ref 存在性；发起请求前经 resolveCredential 按需取单个明文。
+    const refs: import("./ai-credential-store").AiCredentialStoreRef[] = [];
+    const resolvedValues: Record<string, string | undefined> = {};
+    const driver: AiCredentialIntentDriver = {
+      async listRefs() {
+        return [...refs];
       },
-      async save(snapshot: Record<string, string | undefined>) {
-        this.snapshot = { ...snapshot };
+      async resolveCredential(query) {
+        return query.credentialRef ? resolvedValues[query.credentialRef] : undefined;
+      },
+      async saveCredential(credentialRef, key) {
+        refs.push(credentialRef);
+        resolvedValues[credentialRef] = key;
+      },
+      async deleteCredential(credentialRef) {
+        const index = refs.indexOf(credentialRef);
+        if (index >= 0) refs.splice(index, 1);
+        delete resolvedValues[credentialRef];
       },
     };
-    const consoleCredentialStore = await createPersistentAiCredentialStore(driver);
-    const chatCredentialStore = await createPersistentAiCredentialStore(driver);
+    const consoleCredentialStore = await createIntentAiCredentialStore(driver);
+    // 聊天窗口 bootstrap 早于控制台保存：初始 refs 为空。
+    const chatRefs: import("./ai-credential-store").AiCredentialStoreRef[] = [];
+    const chatCredentialStore = await createIntentAiCredentialStore({
+      ...driver,
+      listRefs: async () => [...chatRefs],
+      resolveCredential: async (query) => (query.credentialRef ? resolvedValues[query.credentialRef] : undefined),
+    });
 
     await consoleCredentialStore.setCredential("ai-connection:work", "work-key");
+    chatRefs.push("ai-connection:work");
     await chatCredentialStore.refresh?.();
 
-    expect(chatCredentialStore.getCredential("ai-connection:work")).toBe("work-key");
     expect(chatCredentialStore.getCredentialStatus("ai-connection:work").status).toBe("configured");
+    await expect(chatCredentialStore.resolveCredential?.({
+      providerId: "openai",
+      credentialRef: "ai-connection:work",
+    })).resolves.toBe("work-key");
   });
 });

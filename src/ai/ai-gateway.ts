@@ -568,7 +568,7 @@ export async function* streamAiTextChat(
       },
     }
 
-    if (input.credential.status === "available" && !isNativeOpenAiCompatibleCredentialBoundary) {
+    if (input.credential.status === "available" && !isNativeOpenAiCompatibleCredentialBoundary && input.credential.key) {
       request.apiKey = input.credential.key
     }
 

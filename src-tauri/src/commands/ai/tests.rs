@@ -833,6 +833,138 @@ fn local_credentials_read_tightens_existing_file_and_directory_permissions() {
 }
 
 #[test]
+fn credential_intent_save_writes_single_entry_and_blank_value_deletes() {
+    let root = create_test_root();
+    let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+    write_local_credentials_file(
+        &path,
+        HashMap::from([("openai".to_string(), "existing-key".to_string())]),
+    )
+    .expect("credentials should be written");
+
+    ai_save_local_credential_to_file(&path, "ai-connection:icu", " icu-key ")
+        .expect("single credential should be saved");
+
+    assert_eq!(
+        read_local_credentials_file(&path).expect("credentials should be read"),
+        HashMap::from([
+            ("openai".to_string(), "existing-key".to_string()),
+            ("ai-connection:icu".to_string(), "icu-key".to_string()),
+        ])
+    );
+
+    ai_save_local_credential_to_file(&path, "ai-connection:icu", "   ")
+        .expect("blank credential should delete the ref");
+
+    assert_eq!(
+        read_local_credentials_file(&path).expect("credentials should be read"),
+        HashMap::from([("openai".to_string(), "existing-key".to_string())])
+    );
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn credential_intent_delete_removes_connection_ref_and_legacy_provider_key() {
+    let root = create_test_root();
+    let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+    write_local_credentials_file(
+        &path,
+        HashMap::from([
+            ("ai-connection:icu".to_string(), "icu-key".to_string()),
+            ("openai-compatible".to_string(), "legacy-key".to_string()),
+            ("openai".to_string(), "unrelated-key".to_string()),
+        ]),
+    )
+    .expect("credentials should be written");
+
+    ai_delete_local_credential_from_file(&path, "ai-connection:icu", Some("openai-compatible"))
+        .expect("credential deletion should succeed");
+
+    assert_eq!(
+        read_local_credentials_file(&path).expect("credentials should be read"),
+        HashMap::from([("openai".to_string(), "unrelated-key".to_string())])
+    );
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn credential_intent_list_refs_returns_sorted_refs_without_values() {
+    let root = create_test_root();
+    let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+    write_local_credentials_file(
+        &path,
+        HashMap::from([
+            ("openai".to_string(), "openai-key".to_string()),
+            ("ai-connection:work".to_string(), "work-key".to_string()),
+            ("anthropic".to_string(), "anthropic-key".to_string()),
+        ]),
+    )
+    .expect("credentials should be written");
+
+    let refs = ai_list_local_credential_refs_from_file(&path).expect("refs should be listed");
+
+    assert_eq!(
+        refs,
+        vec![
+            "ai-connection:work".to_string(),
+            "anthropic".to_string(),
+            "openai".to_string(),
+        ]
+    );
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn credential_intent_save_rejects_unsupported_refs() {
+    let root = create_test_root();
+    let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+
+    assert!(ai_save_local_credential_to_file(&path, "ai-connection:", "key").is_err());
+    assert!(ai_save_local_credential_to_file(&path, "not a ref!", "key").is_err());
+    assert!(read_local_credentials_file(&path).expect("credentials file").is_empty());
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn credential_commands_authorize_only_intended_windows() {
+    // 保存 / 删除 / 列出只属于设置表面（控制台）、主窗口 E2E 视图与
+    // pet-lab（hatch provider 账号凭据维护，只写不读）。
+    assert!(authorize_ai_credential_mutation("pet-console").is_ok());
+    assert!(authorize_ai_credential_mutation("main").is_ok());
+    assert!(authorize_ai_credential_mutation("pet-lab").is_ok());
+    for label in [
+        "pet-chat",
+        "pet-story",
+        "pet-quick-input",
+        "pet-gallery-preview",
+        "pet-resize-editor",
+        "pet-assistant-space",
+        "remote",
+    ] {
+        assert!(authorize_ai_credential_mutation(label).is_err(), "{label}");
+    }
+
+    // 单项明文解析只属于发起 provider 请求的窗口。
+    for label in ["main", "pet-chat", "pet-quick-input", "pet-story"] {
+        assert!(authorize_ai_credential_resolution(label).is_ok(), "{label}");
+    }
+    for label in [
+        "pet-console",
+        "pet-gallery-preview",
+        "pet-lab",
+        "pet-resize-editor",
+        "pet-assistant-space",
+        "remote",
+    ] {
+        assert!(authorize_ai_credential_resolution(label).is_err(), "{label}");
+    }
+}
+
+#[test]
 fn wecode_model_candidates_try_prefixed_and_direct_model_ids() {
     assert_eq!(
         wecode_model_candidates("openai/gpt-5.5"),

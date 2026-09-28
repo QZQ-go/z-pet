@@ -1,4 +1,3 @@
-use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -10,13 +9,40 @@ use std::{
 
 use super::routing::validate_ai_provider_id;
 use super::types::{
-    AI_KEYCHAIN_SERVICE, AI_LOCAL_CREDENTIALS_DIRECTORY, AI_LOCAL_CREDENTIALS_FILE,
-    AI_LOCAL_CREDENTIALS_TEMP_FILE, MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES,
+    AI_LOCAL_CREDENTIALS_DIRECTORY, AI_LOCAL_CREDENTIALS_FILE, AI_LOCAL_CREDENTIALS_TEMP_FILE,
+    MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES,
 };
 
 pub(crate) const HATCH_PROVIDER_EMAIL_CREDENTIAL_REF: &str = "hatch-provider:email";
 pub(crate) const HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF: &str = "hatch-provider:password";
 static LOCAL_CREDENTIALS_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+/// ZP-2026-0085：允许保存 / 删除 / 列出凭据 ref 的窗口。控制台是唯一 AI
+/// 设置表面；主窗口额外承载 e2e-ai-persistence 验收视图（与控制台保存同
+/// 序）；pet-lab 维护 hatch provider 账号凭据（只写状态，不读明文）。
+/// 其余 WebView（聊天、图库、resize、assistant space 等）不得批量读取或写入。
+const AI_CREDENTIAL_MUTATE_WINDOW_LABELS: &[&str] = &["pet-console", "main", "pet-lab"];
+
+/// ZP-2026-0085：允许解析单个明文凭据的窗口——只在发起 provider 请求前
+/// 使用；任意窗口都不能枚举全部明文。
+const AI_CREDENTIAL_RESOLVE_WINDOW_LABELS: &[&str] =
+    &["main", "pet-chat", "pet-quick-input", "pet-story"];
+
+pub(crate) fn authorize_ai_credential_mutation(label: &str) -> Result<(), String> {
+    if AI_CREDENTIAL_MUTATE_WINDOW_LABELS.contains(&label) {
+        Ok(())
+    } else {
+        Err("ai-credential-window-not-allowed".to_string())
+    }
+}
+
+pub(crate) fn authorize_ai_credential_resolution(label: &str) -> Result<(), String> {
+    if AI_CREDENTIAL_RESOLVE_WINDOW_LABELS.contains(&label) {
+        Ok(())
+    } else {
+        Err("ai-credential-window-not-allowed".to_string())
+    }
+}
 
 #[derive(Deserialize, Serialize)]
 struct AiLocalCredentialsFile {
@@ -75,39 +101,6 @@ pub(crate) fn ai_get_local_credential_by_ref_from_file(
     let credential_ref = validate_ai_credential_ref(credential_ref)?.to_string();
     let mut credentials = read_local_credentials_file(path)?;
     Ok(credentials.remove(&credential_ref))
-}
-
-pub(crate) fn ai_keychain_entry(provider_id: &str) -> Result<Entry, String> {
-    Entry::new(AI_KEYCHAIN_SERVICE, validate_ai_provider_id(provider_id)?)
-        .map_err(|error| error.to_string())
-}
-
-pub(crate) fn ai_get_credential(provider_id: String) -> Result<Option<String>, String> {
-    match ai_keychain_entry(&provider_id)?.get_password() {
-        Ok(credential) => Ok(Some(credential)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(error) => Err(error.to_string()),
-    }
-}
-
-pub(crate) fn ai_set_credential(provider_id: String, credential: String) -> Result<(), String> {
-    let normalized = credential.trim();
-
-    if normalized.is_empty() {
-        return ai_delete_credential(provider_id);
-    }
-
-    ai_keychain_entry(&provider_id)?
-        .set_password(normalized)
-        .map_err(|error| error.to_string())
-}
-
-pub(crate) fn ai_delete_credential(provider_id: String) -> Result<(), String> {
-    match ai_keychain_entry(&provider_id)?.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(keyring::Error::NoEntry) => Ok(()),
-        Err(error) => Err(error.to_string()),
-    }
 }
 
 pub(crate) fn local_credentials_root_path() -> Result<PathBuf, String> {
@@ -231,6 +224,9 @@ pub(crate) fn read_local_credentials_file(path: &Path) -> Result<HashMap<String,
     Ok(credentials)
 }
 
+/// ZP-2026-0085：整表写入只保留给测试 fixture；生产写入必须走单项
+/// `mutate_local_credentials_file`，避免任何调用方重写整份凭据表。
+#[cfg(test)]
 pub(crate) fn write_local_credentials_file(
     path: &Path,
     credentials: HashMap<String, String>,
@@ -301,16 +297,53 @@ fn write_local_credentials_file_unlocked(
     Ok(())
 }
 
-pub(crate) fn ai_read_local_credentials() -> Result<HashMap<String, String>, String> {
-    let path = local_credentials_file_path()?;
-    read_local_credentials_file(&path)
+/// ZP-2026-0085：intent API 的单项保存。空白 credential 等价删除该 ref，
+/// 与旧 keychain set 语义一致；不会触碰其他条目。
+pub(crate) fn ai_save_local_credential_to_file(
+    path: &Path,
+    credential_ref: &str,
+    credential: &str,
+) -> Result<(), String> {
+    let credential_ref = validate_ai_credential_ref(credential_ref)?.to_string();
+    let normalized = credential.trim().to_string();
+    mutate_local_credentials_file(path, |credentials| {
+        if normalized.is_empty() {
+            credentials.remove(&credential_ref);
+        } else {
+            credentials.insert(credential_ref.clone(), normalized.clone());
+        }
+        Ok(())
+    })
 }
 
-pub(crate) fn ai_write_local_credentials(
-    credentials: HashMap<String, String>,
+/// ZP-2026-0085：删除连接时同步清理连接级 ref 与旧 provider id fallback key。
+pub(crate) fn ai_delete_local_credential_from_file(
+    path: &Path,
+    credential_ref: &str,
+    legacy_provider_id: Option<&str>,
 ) -> Result<(), String> {
-    let path = local_credentials_file_path()?;
-    write_local_credentials_file(&path, credentials)
+    let credential_ref = validate_ai_credential_ref(credential_ref)?.to_string();
+    let legacy_provider_id = legacy_provider_id
+        .map(validate_ai_provider_id)
+        .transpose()?
+        .map(str::to_string);
+    mutate_local_credentials_file(path, |credentials| {
+        credentials.remove(&credential_ref);
+        if let Some(legacy_provider_id) = &legacy_provider_id {
+            credentials.remove(legacy_provider_id);
+        }
+        Ok(())
+    })
+}
+
+/// ZP-2026-0085：只返回已配置的 credential ref 列表，不返回任何明文值，
+/// 供设置表面渲染"已配置 / 缺少"状态。
+pub(crate) fn ai_list_local_credential_refs_from_file(path: &Path) -> Result<Vec<String>, String> {
+    let mut refs = read_local_credentials_file(path)?
+        .into_keys()
+        .collect::<Vec<_>>();
+    refs.sort();
+    Ok(refs)
 }
 
 pub(crate) fn ai_get_local_credential_for_ref(

@@ -1,6 +1,6 @@
 import {
 	createMemoryAiCredentialStore,
-	createPersistentAiCredentialStore,
+	createIntentAiCredentialStore,
 	type AiCredentialStore,
 } from "./ai-credential-store";
 import {
@@ -8,7 +8,7 @@ import {
 	createStorageAiSettingsStore,
 } from "./ai-settings-store";
 import { createTauriAppScopedAiSettingsStore } from "./ai-settings-persistence";
-import { createTauriLocalFileAiCredentialPersistence } from "./ai-tauri-credential-persistence";
+import { createTauriLocalFileAiCredentialIntentDriver } from "./ai-tauri-credential-persistence";
 import { isTauriRuntime } from "../pet-app/runtime-environment";
 
 /**
@@ -149,8 +149,10 @@ function createDefaultCanonicalStores(): {
 		settings: createTauriAppScopedAiSettingsStore({
 			legacyStorage: resolveLegacyStorage(),
 		}),
-		credentials: createPersistentAiCredentialStore(
-			createTauriLocalFileAiCredentialPersistence(),
+		// ZP-2026-0085：桌面凭据走 intent store——只持有已配置 ref 集合，
+		// 明文只在发起 provider 请求前按单个 ref 原生解析。
+		credentials: createIntentAiCredentialStore(
+			createTauriLocalFileAiCredentialIntentDriver(),
 		),
 	};
 }
