@@ -94,6 +94,67 @@ describe('read-only development chat diagnostics', () => {
     expect((await readChatDiagnostics({ dir, session: 'missing', latest: true })).message).toContain('No failed request');
   });
 
+  test('summarizes selected backend and fixed fallback reasons without revealing provider data', async () => {
+    const dir = await fixture();
+    await journal(dir, 'legacy', [
+      event('chat-legacy', 1, 'request-start'),
+      event('chat-legacy', 2, 'backend-selected', { backend: 'native-http', fallbackReason: 'model-reasoning-suffix', body: 'private provider body' }),
+      event('chat-legacy', 3, 'request-end', { outcome: 'failed' }),
+    ]);
+    await journal(dir, 'genai', [
+      event('chat-genai', 1, 'request-start'),
+      event('chat-genai', 2, 'backend-selected', { backend: 'genai' }),
+      event('chat-genai', 3, 'request-end', { outcome: 'completed' }),
+    ]);
+    await journal(dir, 'old-legacy', [
+      event('chat-old-legacy', 1, 'request-start'),
+      event('chat-old-legacy', 2, 'backend-selected', { backend: 'native-http' }),
+      event('chat-old-legacy', 3, 'request-end', { outcome: 'completed' }),
+    ]);
+    await journal(dir, 'early-failure', [
+      event('chat-early-failure', 1, 'request-start'),
+      event('chat-early-failure', 2, 'request-end', { outcome: 'failed' }),
+    ]);
+    const listed = await readChatDiagnostics({ dir });
+    expect(listed.summary).toEqual({
+      requestCount: 4,
+      backendCounts: { 'native-http': 2, genai: 1, unrecorded: 1 },
+      fallbackReasonCounts: { 'model-reasoning-suffix': 1, unrecorded: 1 },
+    });
+    expect(listed.requests.find((request) => request.requestId === 'chat-legacy')).toMatchObject({ backend: 'native-http', fallbackReason: 'model-reasoning-suffix' });
+    expect(listed.requests.every((request) => !request.events)).toBe(true);
+    expect(formatReport(listed)).toContain('Backend: native-http | Fallback reason: model-reasoning-suffix');
+    expect(formatReport(listed)).toContain('Backends in displayed requests:');
+    expect(formatReport(listed)).not.toContain('private provider body');
+    const selected = await readChatDiagnostics({ dir, request: 'chat-legacy' });
+    expect(selected.summary).toEqual({ requestCount: 1, backendCounts: { 'native-http': 1 }, fallbackReasonCounts: { 'model-reasoning-suffix': 1 } });
+    expect(selected.requests[0].events[1].facts).toEqual({ backend: 'native-http', fallbackReason: 'model-reasoning-suffix' });
+    expect(JSON.stringify(selected)).not.toContain('private provider body');
+  });
+
+  test('accepts only known native HTTP fallback reasons on backend selection events', async () => {
+    const dir = await fixture();
+    const reasons = ['pet-action-tools', 'model-namespace', 'opencode-go-minimax', 'model-reasoning-suffix', 'format-unsupported', 'missing-base-url'];
+    const selections = [
+      ...reasons.map((fallbackReason) => ({ stage: 'backend-selected', data: { backend: 'native-http', fallbackReason }, expected: { backend: 'native-http', fallbackReason } })),
+      ...['private-provider-error', '__proto__', 'MODEL-NAMESPACE', true, { body: 'private fallback body' }].map((fallbackReason) => ({ stage: 'backend-selected', data: { backend: 'native-http', fallbackReason }, expected: { backend: 'native-http' } })),
+      { stage: 'backend-selected', data: { backend: 'genai', fallbackReason: 'model-namespace' }, expected: { backend: 'genai' } },
+      { stage: 'backend-selected', data: { backend: 'private-backend-text', fallbackReason: 'model-namespace' }, expected: undefined },
+      { stage: 'http-error', data: { backend: 'native-http', fallbackReason: 'model-namespace' }, expected: undefined },
+    ];
+    await journal(dir, 'facts', [
+      event('chat-facts', 1, 'request-start'),
+      ...selections.map(({ stage, data }, index) => event('chat-facts', index + 2, stage, data)),
+      event('chat-facts', selections.length + 2, 'request-end', { outcome: 'completed', backend: 'native-http', fallbackReason: 'model-namespace' }),
+    ]);
+    const selected = await readChatDiagnostics({ dir, request: 'chat-facts' });
+    for (const [index, { expected }] of selections.entries()) expect(selected.requests[0].events[index + 1].facts).toEqual(expected);
+    // An invalid last selection must not inherit an earlier valid backend or reason.
+    expect(selected.requests[0]).toMatchObject({ backend: null, fallbackReason: null });
+    expect(selected.summary).toEqual({ requestCount: 1, backendCounts: { unrecorded: 1 }, fallbackReasonCounts: {} });
+    expect(JSON.stringify(selected)).not.toMatch(/private-provider-error|private fallback body|private-backend-text|__proto__|MODEL-NAMESPACE/);
+  });
+
   test('reports malformed, partial and capture-truncated evidence without treating it as complete', async () => {
     const dir = await fixture();
     await journal(dir, 'a', [

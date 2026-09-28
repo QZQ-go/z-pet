@@ -54,4 +54,4 @@ Related: ZP-2026-0016; ZP-2026-0019; docs/architecture/ai/ai-provider-integratio
 
 rust-genai SDK 内部的原始 HTTP / 错误 body 读取不由本任务的 helper 约束，仍属 [ZP-2026-0019](./ZP-2026-0019-rust-genai-chat-transport.md) 的已记录风险；扩大 genai 路由范围前需继续评估。
 
-2026-09-26 补记：[ZP-2026-0019](./ZP-2026-0019-rust-genai-chat-transport.md) 已收口——四条 native 聊天格式的纯文本请求全部经 genai，本任务加固的 legacy adapter 仅余三类残余流量，去留由 [ZP-2026-0080](../proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决；连接测试与模型发现继续使用本任务的 `response_budget.rs` 有界读取。当前事实以 [ai-provider-integration.done.md](../../architecture/ai/ai-provider-integration.done.md) 为准。
+2026-09-26 补记：[ZP-2026-0019](./ZP-2026-0019-rust-genai-chat-transport.md) 已收口——四条 native 聊天格式的纯文本请求全部经 genai，本任务加固的 legacy adapter 仅余三类残余流量，去留由 [ZP-2026-0080](../done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决；连接测试与模型发现继续使用本任务的 `response_budget.rs` 有界读取。当前事实以 [ai-provider-integration.done.md](../../architecture/ai/ai-provider-integration.done.md) 为准。

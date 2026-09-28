@@ -46,7 +46,6 @@
 | [ZP-2026-0091](./proposed/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-09-27 |
 | [ZP-2026-0092](./proposed/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md) | AI Provider 开源对标与长期文档基线 | 2026-09-27 |
 | [ZP-2026-0093](./proposed/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-09-27 |
-| [ZP-2026-0080](./proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) | 旧 native AI 聊天 adapter 退场裁决 | 2026-09-26 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
 
@@ -60,6 +59,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0019](./done/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-28 |
+| [ZP-2026-0080](./done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) | 旧 native AI 聊天 adapter 退场裁决 | 2026-09-28 |
 | [ZP-2026-0083](./done/ZP-2026-0083-role-aware-hatch-interaction-profile.md) | Role-Aware Hatch Interaction Profile | 2026-09-28 |
 | [ZP-2026-0094](./done/ZP-2026-0094-windows-window-chrome-refactor.md) | Windows 窗体总体重构 | 2026-09-28 |
 | [ZP-2026-0095](./done/ZP-2026-0095-windows-custom-titlebar.md) | Windows 定制顶栏与一体化工具窗口 | 2026-09-28 |
@@ -69,7 +70,6 @@
 | [ZP-2026-0081](./done/ZP-2026-0081-companion-skill-discovery-and-native-import.md) | 桌宠 Agent Skill 发现、启停与原生导入 | 2026-09-27 |
 | [ZP-2026-0005](./done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 Migration Roadmap | 2026-09-26 |
 | [ZP-2026-0017](./done/ZP-2026-0017-native-ai-response-budget.md) | Native AI provider response body budget | 2026-09-26 |
-| [ZP-2026-0019](./done/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-26 |
 | [ZP-2026-0022](./done/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-26 |
 | [ZP-2026-0030](./done/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-26 |
 | [ZP-2026-0065](./done/ZP-2026-0065-hatch-transparent-bounds-false-positive.md) | Hatch 抠图产物被透明边界判定误判为贴边 | 2026-09-26 |

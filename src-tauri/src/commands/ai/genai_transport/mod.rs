@@ -60,35 +60,63 @@ pub(super) fn supports_route(
     base_url: Option<&str>,
     tools: bool,
 ) -> bool {
+    fallback_reason(provider, model, format, base_url, tools).is_none()
+}
+
+/// Keep eligibility and diagnostic reasons in one place. These values are fixed
+/// categories, never model IDs, endpoints or provider error messages.
+pub(super) fn fallback_reason(
+    provider: &str,
+    model: &str,
+    format: &str,
+    base_url: Option<&str>,
+    tools: bool,
+) -> Option<&'static str> {
     let Some(kind) = route_kind(provider, format) else {
-        return false;
+        return Some("format-unsupported");
     };
+    if matches!(kind, RouteKind::OpenAiChat | RouteKind::OpenAiResponses)
+        && normalize_openai_compatible_base_url(base_url.map(str::to_string)).is_none()
+    {
+        return Some("missing-base-url");
+    }
+    if tools {
+        return Some("pet-action-tools");
+    }
     // genai splits `namespace::model` and would send only the tail; keep our explicit IDs.
-    !tools
-        && !model.contains("::")
-        // The Go adapter sends MiniMax models through Anthropic on its own.
-        && !(kind == RouteKind::OpenAiChat
-            && model.to_ascii_lowercase().starts_with("minimax-"))
-        // OpenAI-family and Gemini adapters rewrite `model-<effort>` names
-        // (and Gemini also `model-zero`) into a trimmed model plus reasoning
-        // options; Anthropic keeps model names verbatim.
-        && !model_has_sdk_rewrite_suffix(model, kind)
-        && match kind {
-            // OpenAI-family routes require an explicit root; requests without
-            // one are rejected with `missing-base-url` before routing.
-            RouteKind::OpenAiChat | RouteKind::OpenAiResponses => {
-                base_url.is_some_and(|url| !url.trim().is_empty())
-            }
-            RouteKind::AnthropicMessages | RouteKind::GeminiGenerateContent => true,
-        }
+    if model.contains("::") {
+        return Some("model-namespace");
+    }
+    // Only the Go adapter switches MiniMax to Anthropic. A custom Chat
+    // Completions endpoint uses the OpenAI adapter and preserves this prefix.
+    if kind == RouteKind::OpenAiChat
+        && model.to_ascii_lowercase().starts_with("minimax-")
+        && base_url.and_then(opencode_go_session_header).is_some()
+    {
+        return Some("opencode-go-minimax");
+    }
+    if model_has_sdk_rewrite_suffix(model, kind) {
+        return Some("model-reasoning-suffix");
+    }
+    None
 }
 
 fn model_has_sdk_rewrite_suffix(model: &str, kind: RouteKind) -> bool {
-    if kind == RouteKind::AnthropicMessages {
+    // Responses explicitly sets High in options(), bypassing genai 0.6.5's
+    // suffix inference. Other adapters infer reasoning from literal model IDs.
+    if kind == RouteKind::OpenAiResponses {
         return false;
     }
     const EFFORT_KEYWORDS: [&str; 7] = ["none", "low", "medium", "high", "xhigh", "max", "minimal"];
     model.rsplit_once('-').is_some_and(|(_, suffix)| {
+        // Anthropic's spelling is deliberately case-sensitive: `None` is
+        // rewritten to low thinking, while `none` and `zero` remain literal.
+        if kind == RouteKind::AnthropicMessages {
+            return matches!(
+                suffix,
+                "None" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+            );
+        }
         EFFORT_KEYWORDS.contains(&suffix)
             || (kind == RouteKind::GeminiGenerateContent && suffix == "zero")
     })

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-27
-> 更新触发：Pi 失败请求新增脱敏响应头摘要
+> 最后更新：2026-09-28
+> 更新触发：聊天后端与固定兼容分流原因的低敏投影和 CLI 汇总
 
 ## 边界定义
 
@@ -122,6 +122,8 @@ Tauri command 边界暴露：
 可见回复先合并再脱敏，最多保留 256 KiB，在请求退出时写入；不逐 token 写入原始 SSE，以免跨片段凭据绕过脱敏或频繁文件 IO。进程异常退出可能没有回复记录和终态。
 
 三条 native 流式路线共用 `request-start`、后端选择、执行生命周期、受限的归一化回复与 `request-end`。凭据解析后才记录 `request-assembled`；此前拒绝的请求可能仅有阶段和原因。具体采集范围为：
+
+自 2026-09-28 起，`backend-selected` 的 `native-http` 选择附带固定 `fallbackReason`：`pet-action-tools`、`model-namespace`、`opencode-go-minimax`、`model-reasoning-suffix`、`format-unsupported`、`missing-base-url`。它描述请求发出前 genai 不适用的原因，不是网络失败后的重放；最后两项是 eligibility 防御分类，正常 command 会更早拒绝无效输入。原因仅在上述 stage / backend 组合中按枚举接收，未知值丢弃；低敏 SQLite 也可记录，不包含模型、endpoint 或 provider 错误文本。CLI 默认显示请求后端及原因，JSON `summary` 提供 `requestCount`、`backendCounts`、`fallbackReasonCounts`，只统计筛选后展示的请求；旧日志缺少后端或原因计入 `unrecorded`，不能推断为零流量。范围与采集缺失仍以 coverage warnings 为准。
 
 | 后端 | 可用正文证据 | 解释边界 |
 | --- | --- | --- |

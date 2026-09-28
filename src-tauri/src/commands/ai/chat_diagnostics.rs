@@ -76,6 +76,23 @@ fn code(value: &str) -> String {
         .collect()
 }
 
+fn fallback_reason<'a>(stage: &str, data: &'a Value) -> Option<&'a str> {
+    if stage != "backend-selected" || data.get("backend")?.as_str()? != "native-http" {
+        return None;
+    }
+    let reason = data.get("fallbackReason")?.as_str()?;
+    matches!(
+        reason,
+        "pet-action-tools"
+            | "model-namespace"
+            | "opencode-go-minimax"
+            | "model-reasoning-suffix"
+            | "format-unsupported"
+            | "missing-base-url"
+    )
+    .then_some(reason)
+}
+
 impl ChatTrace {
     pub(super) fn new(
         app: &tauri::AppHandle,
@@ -187,7 +204,7 @@ impl ChatTrace {
         }
     }
 
-    fn write(&self, stage: &str, data: Value, terminal: bool) {
+    fn write(&self, stage: &str, mut data: Value, terminal: bool) {
         let Ok(mut state) = self.0.lock() else { return };
         if state.terminal {
             return;
@@ -204,11 +221,18 @@ impl ChatTrace {
         event["sequence"] = json!(state.sequence);
         event["stage"] = json!(code(stage));
         event["elapsedMs"] = json!(state.started.elapsed().as_millis() as u64);
+        // This is a fixed routing fact, never provider text or an arbitrary error.
+        if fallback_reason(stage, &data).is_none() {
+            if let Some(object) = data.as_object_mut() {
+                object.remove("fallbackReason");
+            }
+        }
         // Only explicit scalar facts enter ordinary diagnostics; bodies and error text
         // remain in the independent development journal.
         let mut summary = event.clone();
         for key in [
             "backend",
+            "fallbackReason",
             "outcome",
             "causeCode",
             "failureStage",

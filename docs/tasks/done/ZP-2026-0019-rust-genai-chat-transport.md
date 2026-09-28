@@ -4,7 +4,7 @@ Priority: P1
 Title: rust-genai 聊天传输迁移
 Owner: qzq
 Created: 2026-09-13
-Updated: 2026-09-26
+Updated: 2026-09-28
 Scope: ai, chat, tauri
 Source: user-request（将 AI 聊天执行能力从自研协议实现剥离到可替换的开源组件）
 Depends-On: ZP-2026-0018
@@ -45,7 +45,7 @@ Related: ZP-2026-0012, ZP-2026-0017
 - [x] 2026-09-26：第三切片——Anthropic Messages 与 Gemini GenerateContent 的纯文本聊天（含图片输入）迁移到 genai。Anthropic 走上游 `AdapterKind::Anthropic`（`x-api-key` + `anthropic-version`、`{base}/messages`、system 提升与 base64 image source），Gemini 走 `AdapterKind::Gemini`（`x-goog-api-key`、`streamGenerateContent?alt=sse`、systemInstruction 与 inline_data）；两者沿用旧实现的 1024 输出 token 上限。`openai-compatible + anthropic-messages` 单模型覆盖路线同样进入 genai。工具请求、`::` 模型与带 SDK 改写后缀的模型 ID（Gemini 另含 `-zero`）保留旧路线；Anthropic / Gemini 当前无本机凭据，真实服务验证待凭据补齐后执行，loopback 回归已覆盖 URL、header、payload、SSE 与错误分类。
 - [x] 2026-09-26：第四切片——`openai-compatible + openai-responses` 的显式根地址聊天迁移到 genai（`AdapterKind::OpenAIResp`）。system 消息按旧实现提升为顶层 `instructions`（无 system 时回填默认指令），始终携带 `reasoning.effort: high` 与 `store: false`；非流式保留 `gpt-5.5` ↔ `openai/gpt-5.5` 模型名重试；`::` 模型与 effort 后缀模型保留旧路线，隐式默认 endpoint 也暂留旧路线。新增路由矩阵、instructions / input_text / input_image / reasoning 映射、模型重试与 SSE 流式回归；`live_openai_responses_chat` 真实入口已备。
 - [x] 2026-09-26：第五切片——连接测试与模型发现随各 provider 一并验收：四条连接测试与模型发现全部经 `response_budget.rs` 有界读取，现有回归（header、payload、脱敏、无密钥策略、endpoint 规整）在全量测试中通过；它们本就不经过聊天 transport，不需要迁移。遗留默认 endpoint（wecodemaster）本机凭据已失效（401），无法真实验证，继续留在旧路线。
-- [x] 2026-09-26：收尾裁决（qzq 确认收尾）——旧实现按上文保留边界暂留；三类残余流量（工具请求、SDK 改写形状、隐式默认 endpoint）的去向分流到 [ZP-2026-0080](../proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 独立裁决后再执行删除。本任务以"genai 承接全部四条 native 聊天格式纯文本请求 + 连接测试 / 模型发现验收"收口。
+- [x] 2026-09-26：收尾裁决（qzq 确认收尾）——旧实现按上文保留边界暂留；三类残余流量（工具请求、SDK 改写形状、隐式默认 endpoint）的去向分流到 [ZP-2026-0080](../done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 独立裁决后再执行删除。本任务以"genai 承接全部四条 native 聊天格式纯文本请求 + 连接测试 / 模型发现验收"收口。
 
 ## 旧实现保留边界（2026-09-26 盘点）
 
@@ -118,4 +118,6 @@ genai 已承接全部四条 native 聊天格式的纯文本请求（含图片输
 - 前置统一响应体读取预算并归档 [ZP-2026-0017](./ZP-2026-0017-native-ai-response-budget.md)；连接测试与模型发现随任务验收（全量回归通过，独立于聊天 transport）。
 - 全量门禁：`cargo test` 352 通过（9 个 live 用例默认忽略）、`npm test` 268 文件 / 2,922 测试、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均通过。
 - 真实服务验证：第一切片 OpenCode Go 流式 / 非流式已于 2026-09-13 真实验收；2026-09-26 复核期间 OpenCode Go 与 ICU 均持续上游 429（直连同形状请求同 429，服务侧状态，错误分类正确映射），Anthropic / Gemini 无本机凭据——本轮 live 复核由 qzq 按已记录入口自行补验，不阻塞收尾。
-- 收尾裁决（qzq 确认）：旧 native adapter 按"旧实现保留边界"暂留，三类残余流量分流 [ZP-2026-0080](../proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决后删除。
+- 收尾裁决（qzq 确认）：旧 native adapter 按"旧实现保留边界"暂留，三类残余流量分流 [ZP-2026-0080](../done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决后删除。
+
+2026-09-28 后续裁决：ZP-2026-0080 确认迁移期兼容层暂留并收紧分流；补齐 compatible Gemini 的 command resolver、非流式 fallback 与连接测试，纠正本任务早期“Anthropic 不裁剪模型名”的判断，同时解除 Responses effort 后缀与非 Go MiniMax 的过宽排除。当前模型保真矩阵以 [Provider Integration](../../architecture/ai/ai-provider-integration.done.md#rust-genai-native-transport) 为准，以上保留为历史迁移验收记录。

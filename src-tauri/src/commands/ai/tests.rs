@@ -82,6 +82,11 @@ fn native_api_format_resolver_tracks_provider_preset_defaults() {
             Some("anthropic-messages"),
             "anthropic-messages",
         ),
+        (
+            "openai-compatible",
+            Some("gemini-generate-content"),
+            "gemini-generate-content",
+        ),
         ("anthropic", None, "anthropic-messages"),
         (
             "anthropic",
@@ -2430,6 +2435,209 @@ fn gemini_generate_content_connection_test_uses_minimal_payload() {
     assert_eq!(request.body["generationConfig"]["maxOutputTokens"], 16);
     assert!(request.body.get("tools").is_none());
     server.join().expect("test server should finish");
+}
+
+fn compatible_gemini_chat_request(model_id: &str) -> CapturedRequest {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1beta", listener.local_addr().unwrap());
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_chat_request(
+            &listener,
+            200,
+            r#"{"candidates":[{"content":{"role":"model","parts":[{"text":"OK"}]},"finishReason":"STOP"}]}"#,
+            &request_sender,
+        );
+    });
+
+    let response =
+        tauri::async_runtime::block_on(super::chat::complete_text_chat_with_credential_lookup(
+            "openai-compatible".into(),
+            model_id.into(),
+            Some("gemini-generate-content".into()),
+            Some("connection:gemini-fixture".into()),
+            None,
+            Some(base_url),
+            Some(false),
+            vec![
+                AiTextOnlyChatMessage {
+                    role: "system".into(),
+                    content: "pet persona".into(),
+                    ..Default::default()
+                },
+                AiTextOnlyChatMessage {
+                    role: "user".into(),
+                    content: "hello".into(),
+                    ..Default::default()
+                },
+            ],
+            |credential_ref, provider_id, legacy_provider_id| {
+                assert_eq!(credential_ref.as_deref(), Some("connection:gemini-fixture"));
+                assert_eq!(provider_id, "openai-compatible");
+                assert_eq!(legacy_provider_id, None);
+                Ok(Some("gemini-fixture-key".into()))
+            },
+        ))
+        .expect("compatible Gemini chat should retain its requested format");
+
+    assert_eq!(response.text, "OK");
+    let request = request_receiver.recv().expect("request should be captured");
+    server.join().expect("test server should finish");
+    assert!(request
+        .headers
+        .contains("x-goog-api-key: gemini-fixture-key"));
+    assert!(!request
+        .headers
+        .to_ascii_lowercase()
+        .contains("authorization:"));
+    assert_eq!(
+        request.body["systemInstruction"]["parts"][0]["text"],
+        "pet persona"
+    );
+    assert_eq!(request.body["contents"][0]["role"], "user");
+    assert_eq!(request.body["contents"][0]["parts"][0]["text"], "hello");
+    assert_eq!(request.body["generationConfig"]["maxOutputTokens"], 1024);
+    assert!(request.body.get("tools").is_none());
+    assert!(request.body.get("input").is_none());
+    assert!(request.body.get("messages").is_none());
+    request
+}
+
+#[test]
+fn compatible_gemini_chat_command_route_uses_genai_generate_content() {
+    let request = compatible_gemini_chat_request("gemini-2.5-flash");
+    assert_eq!(
+        request.path,
+        "/v1beta/models/gemini-2.5-flash:generateContent"
+    );
+}
+
+#[test]
+fn compatible_gemini_chat_command_route_preserves_legacy_model_ids() {
+    // These model IDs must bypass SDK rewriting while retaining Gemini format.
+    for model_id in [
+        "team::gemini-2.5-flash",
+        "gemini-2.5-flash-high",
+        "gemini-2.5-flash-zero",
+    ] {
+        let request = compatible_gemini_chat_request(model_id);
+        assert_eq!(
+            request.path,
+            format!("/v1beta/models/{model_id}:streamGenerateContent?alt=sse")
+        );
+        assert!(request.body["generationConfig"]
+            .get("thinkingConfig")
+            .is_none());
+    }
+}
+
+#[test]
+fn compatible_gemini_connection_command_route_uses_generate_content() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1beta", listener.local_addr().unwrap());
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_chat_request(
+            &listener,
+            200,
+            r#"{"candidates":[{"content":{"role":"model","parts":[{"text":"OK"}]}}]}"#,
+            &request_sender,
+        );
+    });
+
+    let diagnostic = tauri::async_runtime::block_on(
+        super::connection_tests::test_connection_with_credential_lookup(
+            "openai-compatible".into(),
+            "gemini-2.5-flash".into(),
+            Some("gemini-generate-content".into()),
+            Some("connection:gemini-fixture".into()),
+            None,
+            Some(base_url),
+            |credential_ref, provider_id, legacy_provider_id| {
+                assert_eq!(credential_ref.as_deref(), Some("connection:gemini-fixture"));
+                assert_eq!(provider_id, "openai-compatible");
+                assert_eq!(legacy_provider_id, None);
+                Ok(Some("gemini-fixture-key".into()))
+            },
+        ),
+    )
+    .expect("compatible Gemini connection should return a diagnostic");
+
+    assert!(diagnostic.ok);
+    assert_eq!(diagnostic.provider_id, "openai-compatible");
+    assert_eq!(diagnostic.api_format, "gemini-generate-content");
+    assert_eq!(diagnostic.endpoint_kind, "generate-content");
+    let request = request_receiver.recv().expect("request should be captured");
+    server.join().expect("test server should finish");
+    assert_eq!(
+        request.path,
+        "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+    );
+    assert!(request
+        .headers
+        .contains("x-goog-api-key: gemini-fixture-key"));
+    assert!(!request
+        .headers
+        .to_ascii_lowercase()
+        .contains("authorization:"));
+    assert_eq!(
+        request.body["contents"][0]["parts"][0]["text"],
+        "z-pet connection test"
+    );
+    assert_eq!(request.body["generationConfig"]["maxOutputTokens"], 16);
+    assert!(request.body.get("input").is_none());
+    assert!(request.body.get("tools").is_none());
+}
+
+#[test]
+fn compatible_anthropic_chat_command_route_preserves_legacy_model_ids() {
+    for model_id in [
+        "claude-haiku-max",
+        "claude-sonnet-None",
+        "team::claude-sonnet",
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"content":[{"type":"text","text":"OK"}]}"#,
+                &request_sender,
+            );
+        });
+
+        let response =
+            tauri::async_runtime::block_on(super::chat::complete_text_chat_with_credential_lookup(
+                "openai-compatible".into(),
+                model_id.into(),
+                Some("anthropic-messages".into()),
+                None,
+                None,
+                Some(base_url),
+                Some(false),
+                vec![AiTextOnlyChatMessage {
+                    role: "user".into(),
+                    content: "hello".into(),
+                    ..Default::default()
+                }],
+                |_, _, _| Ok(Some("anthropic-fixture-key".into())),
+            ))
+            .expect("compatible Anthropic chat should preserve the explicit model ID");
+
+        assert_eq!(response.text, "OK");
+        let request = request_receiver.recv().expect("request should be captured");
+        server.join().expect("test server should finish");
+        assert_eq!(request.path, "/v1/messages");
+        assert!(request.headers.contains("x-api-key: anthropic-fixture-key"));
+        assert!(request.headers.contains("anthropic-version: 2023-06-01"));
+        assert_eq!(request.body["model"], model_id);
+        assert_eq!(request.body["messages"][0]["content"][0]["text"], "hello");
+        assert_eq!(request.body["max_tokens"], 1024);
+        assert!(request.body.get("thinking").is_none());
+        assert!(request.body.get("tools").is_none());
+    }
 }
 
 #[test]

@@ -27,6 +27,37 @@ pub(crate) async fn ai_complete_text_chat(
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
+    complete_text_chat_with_credential_lookup(
+        provider_id,
+        model_id,
+        api_format,
+        credential_ref,
+        credential_policy,
+        base_url,
+        enable_pet_action_tools,
+        messages,
+        ai_get_local_credential_for_ref,
+    )
+    .await
+}
+
+// Keep validation and transport selection shared with isolated HTTP tests;
+// only credential lookup is supplied by the native command boundary.
+pub(super) async fn complete_text_chat_with_credential_lookup(
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    credential_policy: Option<String>,
+    base_url: Option<String>,
+    enable_pet_action_tools: Option<bool>,
+    messages: Vec<AiTextOnlyChatMessage>,
+    credential_lookup: impl FnOnce(
+        Option<String>,
+        String,
+        Option<String>,
+    ) -> Result<Option<String>, String>,
+) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
     let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)
@@ -81,7 +112,7 @@ pub(crate) async fn ai_complete_text_chat(
     let credentials = if credential_policy.as_deref() == Some("none") {
         Vec::new()
     } else {
-        ai_get_local_credential_for_ref(credential_ref, provider_id.clone(), legacy_provider_id)
+        credential_lookup(credential_ref, provider_id.clone(), legacy_provider_id)
             .map_err(|error| {
                 create_ai_chat_command_error(
                     &provider_id,
@@ -231,7 +262,9 @@ pub(crate) async fn ai_complete_text_chat(
         });
     }
 
-    if provider_id == "gemini" && resolved_api_format == "gemini-generate-content" {
+    if (provider_id == "gemini" || provider_id == "openai-compatible")
+        && resolved_api_format == "gemini-generate-content"
+    {
         return complete_gemini_generate_content_text_chat_with_credentials(
             credentials,
             model_id.clone(),
