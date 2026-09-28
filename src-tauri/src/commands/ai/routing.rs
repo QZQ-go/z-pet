@@ -205,6 +205,8 @@ pub(crate) fn resolve_native_ai_api_format(
                 "openai-chat-completions".to_string()
             } else if api_format.as_deref() == Some("anthropic-messages") {
                 "anthropic-messages".to_string()
+            } else if api_format.as_deref() == Some("gemini-generate-content") {
+                "gemini-generate-content".to_string()
             } else {
                 "openai-responses".to_string()
             }

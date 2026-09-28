@@ -4,7 +4,7 @@ Priority: P1
 Title: Data integrity and resource loading review fixes
 Owner: qzq
 Created: 2026-09-08
-Updated: 2026-09-08
+Updated: 2026-09-27
 Scope: preferences, gallery, suite-package, chat-attachments
 Source: project-health-review
 
@@ -16,7 +16,7 @@ Source: project-health-review
 - [x] Uploaded gallery images must survive package export and reimport; unsupported legacy images must not disappear silently.
 - [x] Malformed ZIP64 packages must be rejected without blocking the renderer.
 - [x] Completing an asynchronous suite import must preserve settings and suites saved while installation was pending.
-- [ ] Persisted chat images must be readable after history reload, with asset access limited to the attachment directory.
+- [x] Persisted chat images must be readable after history reload, with asset access limited to the attachment directory.
 - [x] Focused regressions, npm test, npm run build, npm run docs:check, npm run check:submodules, and macOS Rust tests pass.
 
 ## Evidence
@@ -44,6 +44,6 @@ The first full run exposed an unhandled persistence failure in the pet resize fl
 
 ## Remaining Acceptance
 
-Launch the desktop app with this configuration, attach an image in chat, reload history or restart the application, and verify the stored image decodes through the asset protocol. This native end-to-end check remains pending; configuration and storage tests do not replace it. The permission change also requires maintainer review before merge.
+None. On 2026-09-27 the user completed the pending native desktop end-to-end check: attaching an image in chat, reloading history and restarting the application, with the stored image decoding through the asset protocol. The Tauri permission change shipped via `c0b2b9f5` and is already merged into `main`, so maintainer review is closed.
 
 Implementation and automated verification are complete. Independent blueprint changes were verified in the same shared working tree and are delivered as a separate commit.

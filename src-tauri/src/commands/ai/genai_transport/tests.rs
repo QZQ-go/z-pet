@@ -613,7 +613,8 @@ fn route_matches_anthropic_and_gemini_native_formats() {
     let eligible =
         |provider, model, format, base, tools| supports_route(provider, model, format, base, tools);
     for (provider, model, format, base) in [
-        ("anthropic", "claude-haiku-max", "anthropic-messages", None),
+        ("anthropic", "claude-haiku-none", "anthropic-messages", None),
+        ("anthropic", "claude-haiku-zero", "anthropic-messages", None),
         (
             "anthropic",
             "claude-sonnet-4-5",
@@ -1034,7 +1035,7 @@ fn route_matches_openai_responses_format() {
         Some("https://api.example.com/v1")
     ));
     assert!(!eligible("gpt-5.4-mini", None));
-    assert!(!eligible("gpt-5.5-low", Some("https://api.example.com/v1")));
+    assert!(eligible("gpt-5.5-low", Some("https://api.example.com/v1")));
     assert!(!eligible("team::gpt-x", Some("https://api.example.com/v1")));
     assert!(!supports_route(
         "openai-compatible",
@@ -1050,6 +1051,216 @@ fn route_matches_openai_responses_format() {
         Some("https://api.openai.com/v1"),
         false
     ));
+}
+
+#[test]
+fn compatibility_reasons_preserve_only_sdk_rewrites() {
+    let go = Some("https://opencode.ai/zen/go/v1/chat/completions/");
+    let custom = Some("https://example.com/v1");
+    for (model, format, base, tools, expected) in [
+        (
+            "plain",
+            "openai-chat-completions",
+            custom,
+            true,
+            Some("pet-action-tools"),
+        ),
+        (
+            "team::model",
+            "openai-chat-completions",
+            custom,
+            false,
+            Some("model-namespace"),
+        ),
+        (
+            "MiniMax-M2.5",
+            "openai-chat-completions",
+            go,
+            false,
+            Some("opencode-go-minimax"),
+        ),
+        (
+            "MiniMax-M2.5",
+            "openai-chat-completions",
+            custom,
+            false,
+            None,
+        ),
+        (
+            "qwen3-max",
+            "openai-chat-completions",
+            custom,
+            false,
+            Some("model-reasoning-suffix"),
+        ),
+        (
+            "qwen3-max",
+            "openai-chat-completions",
+            go,
+            false,
+            Some("model-reasoning-suffix"),
+        ),
+        ("qwen3-max", "openai-responses", custom, false, None),
+        (
+            "claude-haiku-max",
+            "anthropic-messages",
+            custom,
+            false,
+            Some("model-reasoning-suffix"),
+        ),
+        (
+            "claude-haiku-None",
+            "anthropic-messages",
+            custom,
+            false,
+            Some("model-reasoning-suffix"),
+        ),
+        (
+            "claude-haiku-none",
+            "anthropic-messages",
+            custom,
+            false,
+            None,
+        ),
+        (
+            "claude-haiku-zero",
+            "anthropic-messages",
+            custom,
+            false,
+            None,
+        ),
+        (
+            "gemini-3-zero",
+            "gemini-generate-content",
+            custom,
+            false,
+            Some("model-reasoning-suffix"),
+        ),
+        (
+            "plain",
+            "openai-responses",
+            None,
+            false,
+            Some("missing-base-url"),
+        ),
+        (
+            "plain",
+            "ai-sdk-adapter-fallback",
+            custom,
+            false,
+            Some("format-unsupported"),
+        ),
+    ] {
+        assert_eq!(
+            fallback_reason("openai-compatible", model, format, base, tools),
+            expected,
+            "{model} / {format} / {base:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn newly_eligible_models_keep_wire_id_protocol_and_reasoning() {
+    for (format, model, key) in [
+        ("openai-chat-completions", "MiniMax-M2.5", "test-key"),
+        ("openai-chat-completions", "MiniMax-M2.5", ""),
+        ("openai-responses", "gpt-5.5-low", "test-key"),
+        ("openai-responses", "qwen3-max", "test-key"),
+        ("anthropic-messages", "claude-test-none", "test-key"),
+        ("anthropic-messages", "claude-test-zero", "test-key"),
+    ] {
+        for streaming in [false, true] {
+            let responses = format == "openai-responses";
+            let anthropic = format == "anthropic-messages";
+            let server = serve(move |socket| {
+                if streaming {
+                    sse_headers(socket);
+                    if responses {
+                        write!(socket, "data: {}\n\ndata: {}\n\n",
+                            json!({"type":"response.output_text.delta","delta":"OK"}),
+                            json!({"type":"response.completed","response":{"id":"resp_1","status":"completed","model":model,"output":[]}})
+                        ).unwrap();
+                    } else if anthropic {
+                        write!(socket, "event: content_block_start\ndata: {}\n\nevent: content_block_delta\ndata: {}\n\nevent: message_stop\ndata: {}\n\n",
+                            json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
+                            json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"OK"}}),
+                            json!({"type":"message_stop"})
+                        ).unwrap();
+                    } else {
+                        write!(socket, "{}{}", delta("OK"), end()).unwrap();
+                    }
+                } else {
+                    let body = if responses {
+                        json!({"id":"resp_1","object":"response","status":"completed","model":model,
+                            "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}]})
+                    } else if anthropic {
+                        json!({"id":"msg_1","type":"message","role":"assistant","model":model,
+                            "content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn"})
+                    } else {
+                        json!({"model":model,"choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]})
+                    }.to_string();
+                    write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body).unwrap();
+                }
+            });
+            assert!(supports_route(
+                "openai-compatible",
+                model,
+                format,
+                Some(&server.url),
+                false
+            ));
+            if streaming {
+                let mut stream = start_text_stream(
+                    "openai-compatible",
+                    format,
+                    model,
+                    Some(&server.url),
+                    key.into(),
+                    vec![message("hello")],
+                )
+                .await
+                .unwrap();
+                assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+                assert!(stream.next_text().await.unwrap().is_none());
+            } else {
+                let result = complete_text_chat(
+                    vec![key.into()],
+                    "openai-compatible",
+                    format,
+                    model,
+                    Some(&server.url),
+                    vec![message("hello")],
+                )
+                .await
+                .unwrap();
+                assert_eq!(result.text, "OK");
+            }
+            let (headers, body) = server.request.recv().unwrap();
+            assert!(headers.starts_with(if responses {
+                "post /v1/responses "
+            } else if anthropic {
+                "post /v1/messages "
+            } else {
+                "post /v1/chat/completions "
+            }));
+            assert_eq!(
+                headers.contains("authorization: bearer test-key"),
+                !key.is_empty() && !anthropic
+            );
+            assert_eq!(headers.contains("x-api-key: test-key"), anthropic);
+            assert!(!headers.contains("x-opencode-session"));
+            assert_eq!(body["model"], model);
+            assert_eq!(body["stream"], streaming);
+            assert!(body.get("reasoning_effort").is_none());
+            assert!(body.get("tools").is_none());
+            assert!(body.get("thinking").is_none());
+            if responses {
+                assert_eq!(body["reasoning"]["effort"], "high");
+                assert_eq!(body["store"], false);
+            }
+            server.finish().await;
+        }
+    }
 }
 
 #[tokio::test]

@@ -68,6 +68,8 @@ thinking lifecycle、本地错误反馈和 assistant emoji 路由继续由 z-pet
 
 若 Pi 长期缺少某项 z-pet 必需能力，可以提交一个有明确范围的例外决策；不能因为单个缺口重新默认走向“所有 provider 都由 z-pet 实现”。
 
+2026-09-28 落实：[ZP-2026-0080](../../tasks/done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决旧 HTTP adapter 作为迁移期兼容层暂留。保留 SDK 会改写的模型 ID 与默认关闭的非流式桌宠动作工具，收紧过宽排除，补齐 Gemini 命令入口、固定分流原因与取消回归。此结论不将 native 升格为永久 provider 实现；后续 SDK / Pi 补齐能力或产品明确取消切片时，按实际 wire 与应用契约验收后逐项删除。
+
 ## Consequences
 
 - z-pet 接受凭据产品、安全和持久化是自身应做的基础设施，不再以“避免麻烦”为目标把它交给外部 CLI。

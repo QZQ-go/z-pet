@@ -29,6 +29,33 @@ pub(crate) async fn ai_test_connection(
     credential_policy: Option<String>,
     base_url: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
+    test_connection_with_credential_lookup(
+        provider_id,
+        model_id,
+        api_format,
+        credential_ref,
+        credential_policy,
+        base_url,
+        ai_get_local_credential_for_ref,
+    )
+    .await
+}
+
+// Exercise the same route and request preparation without touching the user's
+// credential file in loopback tests.
+pub(super) async fn test_connection_with_credential_lookup(
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    credential_policy: Option<String>,
+    base_url: Option<String>,
+    credential_lookup: impl FnOnce(
+        Option<String>,
+        String,
+        Option<String>,
+    ) -> Result<Option<String>, String>,
+) -> Result<AiConnectionDiagnostic, String> {
     let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
@@ -78,7 +105,7 @@ pub(crate) async fn ai_test_connection(
     let credential = if credential_policy.as_deref() == Some("none") {
         None
     } else {
-        ai_get_local_credential_for_ref(credential_ref, provider_id.clone(), legacy_provider_id)?
+        credential_lookup(credential_ref, provider_id.clone(), legacy_provider_id)?
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
     };
@@ -131,7 +158,9 @@ pub(crate) async fn ai_test_connection(
         );
     }
 
-    if api_format == "gemini-generate-content" && provider_id == "gemini" {
+    if api_format == "gemini-generate-content"
+        && (provider_id == "gemini" || provider_id == "openai-compatible")
+    {
         return Ok(test_gemini_generate_content_connection(
             api_key,
             provider_id,

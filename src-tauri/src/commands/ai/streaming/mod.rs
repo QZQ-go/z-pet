@@ -1,6 +1,8 @@
 mod genai;
 mod pi;
 mod registry;
+#[cfg(test)]
+mod tests;
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
 use super::messages::{
@@ -445,7 +447,9 @@ async fn stream_request(
         )
         .await;
     }
-    if super::genai_transport::supports_route(provider, model, format, base, tools) {
+    let fallback_reason =
+        super::genai_transport::fallback_reason(provider, model, format, base, tools);
+    if fallback_reason.is_none() {
         chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"genai"}));
         return genai::stream_request(
             cancel, channel, request_id, provider, format, model, base, key, messages,
@@ -454,8 +458,30 @@ async fn stream_request(
     }
     chat_diagnostics::record(
         "backend-selected",
-        serde_json::json!({"backend":"native-http"}),
+        serde_json::json!({"backend":"native-http", "fallbackReason":fallback_reason}),
     );
+    // Cancel the entire legacy network future, including silent first-byte and
+    // body reads. The parser's per-chunk checks alone cannot interrupt those.
+    let mut network_cancel = cancel.clone();
+    tokio::select! {
+        biased;
+        _ = network_cancel.changed() => Err(StreamError::Cancelled),
+        result = stream_native_http(cancel, channel, request_id, provider, model, format, base, key, tools, messages) => result,
+    }
+}
+
+async fn stream_native_http(
+    cancel: &mut tokio::sync::watch::Receiver<bool>,
+    channel: &Channel<AiStreamEvent>,
+    request_id: &str,
+    provider: &str,
+    model: &str,
+    format: &str,
+    base: Option<&str>,
+    key: String,
+    tools: bool,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<(), StreamError> {
     let (url, body, headers) = build_request(provider, model, format, base, key, tools, messages)
         .map_err(StreamError::Native)?;
     if chat_diagnostics::is_detailed() {

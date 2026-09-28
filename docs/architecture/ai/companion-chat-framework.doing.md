@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-27（ZP-2026-0081 Agent Skill 发送边界快照与按需装配；此前：OpenCode Zen 四协议真网回归与 Gemini 单模型覆盖路线）
+> 最后更新：2026-09-28（ZP-2026-0080 兼容层裁决与 Gemini 完整命令入口修复）
 
 ## 方向与事实源
 
@@ -25,9 +25,9 @@ flowchart TD
     Bridge --> Adapter[现有 Gateway Adapter]
     Adapter --> Gateway[AI Gateway：Route / 凭据边界 / Provider 归一化]
     Gateway --> Native[Tauri native 请求]
-    Native --> Genai[rust-genai：OpenCode Go 聊天传输]
-    Native --> Pi[macOS 助理路线：Pi Agent Core + Pi AI 请求进程]
-    Native --> Legacy[现有原生协议适配：其余路线]
+    Native --> Genai[rust-genai：四格式文本与图片输入]
+    Native --> Pi[受支持助理路线：Pi Agent Core + Pi AI 请求进程]
+    Native --> Legacy[旧 HTTP 兼容：模型保真与非流式动作工具]
     Gateway --> SDK[AI SDK fallback]
     Bridge --> Events[AiChatEvent]
     Events --> History[消息展示与 ConversationStore]
@@ -49,7 +49,7 @@ flowchart TD
 | `src/ai/companion-agent-bridge.ts` | 进程内请求与事件 envelope；过滤身份不匹配、空 delta、重复 start；首个终态后停止，异常 / 无终态转失败 |
 | `src/ai/companion-gateway-adapter.ts` | 当前唯一 adapter；将完整消息、suite、route、凭据引用和 trace 交给现有 Gateway，回传本轮事件 |
 | `src/ai/ai-gateway-service.ts`、`src/ai/ai-gateway.ts` | 保留 provider / credential / route、图片 capability gate、provider stream 与 emoji 的归一化责任 |
-| `src-tauri/src/commands/ai/genai_transport/` | 将 native 消息转换为 rust-genai 类型，执行符合条件的 OpenCode Go 请求，归一化文本与脱敏错误；不持有会话或桌宠策略 |
+| `src-tauri/src/commands/ai/genai_transport/` | 将 native 消息转换为 rust-genai 类型，执行符合条件的四格式请求，归一化文本与脱敏错误；不持有会话或桌宠策略 |
 | `src-tauri/src/commands/ai/streaming/genai.rs` | 将新 transport 的增量文本转换为原有 Tauri Channel 事件，消费取消信号并释放网络流 |
 | `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`streaming/pi.rs`、`ops/pi/` | macOS 助理自动选择与显式配置的 Pi 执行层；protocol v5 严格校验共享文件 / 终端 / 搜索预算与独立动作预算，把工作工具事实归一化为 execution lifecycle；动作建议只在 debug、Pi、`pet-chat` / `pet-quick-input` owner 与显式参数同时满足时开放 |
 | `src-tauri/src/commands/ai/chat_diagnostics.rs`、`ops/read-chat-diagnostics.mjs` | 每次原生流式请求的关联摘要、debug 默认详细日志与只读查询；正文独立于低敏 SQLite 和普通诊断导出 |
@@ -111,7 +111,7 @@ flowchart TD
 
 ## 尚待实现的能力
 
-`rust-genai` 迁移由 [ZP-2026-0019](../../tasks/done/ZP-2026-0019-rust-genai-chat-transport.md) 跟踪并于 2026-09-26 归档。genai 已承接四条 native 聊天格式的纯文本请求：任意显式根地址的 Chat Completions（含无密钥本地服务，Go 根地址用上游 Go adapter）、显式根地址的 Responses、Anthropic Messages（含 openai-compatible 单模型覆盖）与 Gemini GenerateContent（2026-09-27 起同样支持 openai-compatible 单模型覆盖，用于 OpenCode Zen 等多协议网关），含图片输入与既有取消 / 超时 / 错误分类 / 4 MiB 内容预算。工具请求与 SDK 改写形状（`::`、Go minimax、effort 后缀）仍走旧 adapter；隐式默认 endpoint 已于 2026-09-26 随 ZP-2026-0080 第 3 项裁决删除（缺失根地址以 `missing-base-url` 显式失败）；连接测试和模型发现为独立实现已随任务验收。旧实现删除的剩余裁决由 [ZP-2026-0080](../../tasks/proposed/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 承接。
+`rust-genai` 迁移由 [ZP-2026-0019](../../tasks/done/ZP-2026-0019-rust-genai-chat-transport.md) 跟踪并于 2026-09-26 归档。genai 支持未被 Pi 接管的四条 native 聊天格式：显式根地址的 Chat Completions（含无密钥服务，Go 使用上游 Go adapter）与 Responses、Anthropic Messages、Gemini GenerateContent，含图片输入及既有取消 / 超时 / 错误分类 / 解析内容预算。09-28 补齐 compatible Gemini 的 Rust resolver、非流式 fallback 与连接测试分派。旧 HTTP adapter 按 [ZP-2026-0080](../../tasks/done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决作为迁移期兼容层暂留，保留默认关闭的非流式桌宠动作工具与 SDK 模型改写缺口；具体后缀、namespace 与 Go MiniMax 矩阵以 [Provider Integration](./ai-provider-integration.done.md#rust-genai-native-transport) 为准。隐式默认 endpoint 已于 09-26 删除（缺失根地址显式报错），legacy 静默网络等待已支持取消。请求前选择原因进入低敏诊断与 CLI 汇总。连接测试和模型发现仍是独立最小请求；后续按 Pi / SDK 能力验收逐项删除兼容切片。
 
 1. 响应体预算策略已于 2026-09-26 与 ZP-2026-0017 完全合并（`response_budget.rs` 覆盖全部自有 native HTTP 读取）；Anthropic / Gemini / Responses 的真实 provider 回归已于 2026-09-27 通过 OpenCode Zen 网关补齐（`live_anthropic_messages_chat`、`live_gemini_generate_content_chat`、`live_openai_responses_chat` 与 `live_opencode_go_chat` 在 `https://opencode.ai/zen/v1` 真实端点流式 + 非流式全通过，首字 1.5-3.1s；本机 dev 应用已配置 OpenCode Zen 连接承载三条协议模型，桌面窗口关闭 / 套组切换的实机验收仍待执行）。
 2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。
