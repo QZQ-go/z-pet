@@ -20,6 +20,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	const handoffId = new URL(window.location.href).searchParams.get("handoffId") ?? undefined;
 	const focusSessionId = new URL(window.location.href).searchParams.get("focusSessionId") ?? undefined;
 	const focusMessageId = new URL(window.location.href).searchParams.get("focusMessageId") ?? undefined;
+	const requestDemoMode = new URL(window.location.href).searchParams.get("demo") === "1";
 	const initialFocusTarget = focusSessionId
 		? { sessionId: focusSessionId, messageId: focusMessageId }
 		: undefined;
@@ -151,6 +152,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 				});
 		},
 		initialFocusTarget,
+		requestDemoMode,
 	});
 
 	// ZP-2026-0076 Wave 3: an already-open chat window receives locate requests

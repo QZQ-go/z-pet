@@ -110,6 +110,7 @@ import {
 	type PetChatResponder,
 	type PetChatResponderFactory,
 } from './pet-chat-reply-controller';
+import { PET_CHAT_DEMO_MODE_LABEL } from './pet-chat-demo-responder';
 import {
 	applyFirstUserMessageFallbackTitle,
 	queueConversationTitleTask,
@@ -161,6 +162,10 @@ export interface MountPetChatAppOptions {
   createResponder?: PetChatResponderFactory;
   aiSettingsStore?: AiSettingsStore;
   requireAiConfiguration?: boolean;
+  /** ZP-2026-0086：离线演示模式——本地确定性回复，明确标记非真实 AI；不进入真实会话存储。 */
+  demoMode?: boolean;
+  /** ZP-2026-0086：挂载时恢复的输入框草稿（演示/恢复重建时保留用户输入）。 */
+  initialDraftText?: string;
   /** ZP-2026-0084：AI 持久化 degraded 时提供，readiness 显示存储不可用而非“尚未配置”。 */
   aiPersistenceFailure?: {
     reason: 'timeout' | 'load-failed';
@@ -198,6 +203,8 @@ export interface PetChatAppController {
   cancelReply(): void;
   /** Switch to a session and bring a message into view (quick input bubble entry). */
   locateMessage(target: PetChatLocateTarget): Promise<void>;
+  /** ZP-2026-0086：读取当前输入框草稿，供重建/模式切换时保留用户输入。 */
+  getDraftText(): string;
   dispose(): void;
 }
 
@@ -440,7 +447,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	const sessionDialogState = createPetChatSessionDialogStateController();
 	let activeSessionId = '';
   const sessions: PetChatSession[] = [];
-  let draftText = '';
+  let draftText = options.initialDraftText ?? '';
   let attachmentDrafts: ChatImageAttachmentDraft[] = [];
   let attachmentDraftNotice: string | undefined;
   let isSavingAttachments = false;
@@ -474,6 +481,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const layoutVariant = options.layoutVariant ?? resolvePetChatLayoutVariant();
   const aiSettingsStore = options.aiSettingsStore;
   const requiresConfiguration = options.requireAiConfiguration ?? Boolean(aiSettingsStore);
+  const isDemoMode = options.demoMode === true;
   let credentialStatus: AiCredentialStatus | 'checking' = options.readCredentialStatus ? 'checking' : 'available';
   let credentialSettingsKey = '';
   let readinessRevision = 0;
@@ -584,6 +592,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({
     hasResponder: Boolean(respond || createResponder),
     routeCapability: getActiveRouteCapability(),
+    demoMode: isDemoMode,
   });
   let presenceFeedbackState = createAiChatPresenceFeedbackRouterState();
   let historyLoadStatus: PetChatHistoryLoadStatus = conversationStore ? 'loading' : 'idle';
@@ -614,6 +623,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     resetRuntimeStatus: () => getIdleRuntimeStatus({
       hasResponder: Boolean(respond || createResponder),
       routeCapability: getActiveRouteCapability(),
+      demoMode: isDemoMode,
     }),
     traceChatLifecycleEvent,
     routePresenceFeedback,
@@ -1395,7 +1405,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const modelOptions = aiSettingsStore ? getModelSwitchOptions(aiSettingsStore) : [];
     const currentModelKey = activeSession.modelSelection ? getChatModelKey(activeSession.modelSelection) : '';
     const selectedModel = modelOptions.find((option) => option.key === currentModelKey);
-    const modelLabel = selectedModel ? `${selectedModel.label} · ${selectedModel.connectionName}` : activeSession.modelSelection?.modelId || (requiresConfiguration ? '选择模型' : options.modelLabel?.trim() || (isAiConnected ? '当前模型' : '预览模式'));
+    const modelLabel = selectedModel ? `${selectedModel.label} · ${selectedModel.connectionName}` : activeSession.modelSelection?.modelId || (requiresConfiguration ? '选择模型' : options.modelLabel?.trim() || (isDemoMode ? PET_CHAT_DEMO_MODE_LABEL : (isAiConnected ? '当前模型' : '预览模式')));
     const isRoutingDisabled = historyMutation || Boolean(thinkingSessionId) || historyLoadStatus === 'loading';
     const modelMenuId = 'pet-chat-model-menu';
 		const companionName = companionIdentity.name;
@@ -1427,7 +1437,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				searchDialogEmptyText: sessionSearch.query ? '没有找到匹配的会话。' : '还没有更多会话。',
 				historySummary,
 				companionName,
-				isLocalPreview: !isAiConnected && !requiresConfiguration,
+				isLocalPreview: isDemoMode || (!isAiConnected && !requiresConfiguration),
+				localPreviewText: isDemoMode ? `${PET_CHAT_DEMO_MODE_LABEL} · 本地离线回复` : undefined,
 				assistantToolbarHtml: assistant.toolbarHtml(),
         assistantCapabilityHtml: assistant.capabilityHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
@@ -2233,6 +2244,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     runtimeStatus = getIdleRuntimeStatus({
       hasResponder: Boolean(respond || createResponder),
       routeCapability: getActiveRouteCapability(),
+      demoMode: isDemoMode,
     });
   }
 
@@ -2907,6 +2919,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       feedbackPresentation.interrupt('cancelled');
     },
     locateMessage,
+    getDraftText() {
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+      return input?.value ?? draftText;
+    },
     dispose() {
       handlePageHide();
       root.ownerDocument.defaultView?.removeEventListener('pagehide', handlePageHide);

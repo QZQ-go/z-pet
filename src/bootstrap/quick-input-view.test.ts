@@ -2,6 +2,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiChatEvent } from "../ai/ai-chat-events";
+import { deferAiFirstRunSetup } from "../ai/ai-first-run-setup";
+import { createMemoryAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
 import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
@@ -377,5 +379,52 @@ describe("mountQuickInputView", () => {
 		releaseResponder();
 		await vi.waitFor(() => expect(capturedResponderInput?.petPreferencesSnapshot?.suiteLibrary.suites[0]?.name).toBe("第一套组"));
 		controller.dispose();
+	});
+
+	describe("first-run setup wiring (ZP-2026-0086)", () => {
+		it("offers the wizard and the offline demo entry for a first-run unconfigured user", async () => {
+			const onOpenDemoChat = vi.fn();
+			const harness = await mountView({
+				aiSettingsStore: createMemoryAiSettingsStore(),
+				firstRunSetupRecordStore: createMemoryAiFirstRunSetupRecordStore(),
+				onOpenDemoChat,
+			});
+			const input = harness.controller.getInput()!;
+			input.value = "还没有 Key，想先试试";
+			pressKey(input, "Enter");
+
+			const status = harness.root.querySelector<HTMLElement>("[data-quick-input-status]");
+			expect(status?.dataset.state).toBe("blocked");
+			expect(status?.textContent).toContain("还没有配置 AI");
+			const actions = [...harness.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
+			expect(actions.map((button) => button.textContent)).toEqual(["开始配置", "试试演示模式"]);
+			// 草稿保留，未提交任何回合。
+			expect(input.value).toBe("还没有 Key，想先试试");
+			expect(harness.submitted).toEqual([]);
+
+			actions.find((button) => button.textContent === "试试演示模式")?.click();
+			expect(onOpenDemoChat).toHaveBeenCalledTimes(1);
+			expect(harness.hidden).toHaveLength(1);
+			harness.controller.dispose();
+		});
+
+		it("keeps the wizard resumable instead of re-offering after the user defers", async () => {
+			const harness = await mountView({
+				aiSettingsStore: createMemoryAiSettingsStore(),
+				firstRunSetupRecordStore: createMemoryAiFirstRunSetupRecordStore(
+					deferAiFirstRunSetup("2026-09-27T10:00:00Z"),
+				),
+			});
+			const input = harness.controller.getInput()!;
+			input.value = "稍后再配";
+			pressKey(input, "Enter");
+
+			const status = harness.root.querySelector<HTMLElement>("[data-quick-input-status]");
+			expect(status?.textContent).toContain("还没完成");
+			const actions = [...harness.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
+			expect(actions.map((button) => button.textContent)).toEqual(["开始配置", "试试演示模式"]);
+			expect(input.value).toBe("稍后再配");
+			harness.controller.dispose();
+		});
 	});
 });

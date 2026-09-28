@@ -1,4 +1,6 @@
 import { resolveAiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
+import { resolveAiFirstRunSetupDecision } from "../ai/ai-first-run-setup";
+import { createDefaultAiFirstRunSetupRecordStore, type AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import {
 	getDefaultAiPersistenceBootstrap,
 	type AiPersistenceBootstrapHandle,
@@ -48,6 +50,10 @@ export interface MountQuickInputViewOptions {
 	onTurnSettled?: (event: CompanionTurnSettledEvent) => void;
 	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal, turn: CompanionTurnDescriptor) => void | Promise<void>;
 	onOpenChat?: () => void;
+	/** ZP-2026-0086：演示模式入口（缺省以 demo 参数打开聊天窗口；测试注入）。 */
+	onOpenDemoChat?: () => void;
+	/** ZP-2026-0086：首启向导记录 store（测试注入；缺省按运行环境解析）。 */
+	firstRunSetupRecordStore?: AiFirstRunSetupRecordStore;
 	hideWindow?: () => void;
 }
 
@@ -222,6 +228,11 @@ export async function mountQuickInputView(
 
 	const hideWindow = options.hideWindow ?? (() => { void hidePetQuickInputWindow(); });
 	const onOpenChat = options.onOpenChat ?? (() => { void openPetChatWindow(); });
+	const onOpenDemoChat = options.onOpenDemoChat ?? (() => { void openPetChatWindow({ demoMode: true }); });
+	// ZP-2026-0086：首启向导记录 store。记录读取失败按"从未交互"处理
+	// （fail-open），不影响发送链路；决策在使用时按当前 settings store 实时计算。
+	const firstRunSetupRecordStore = options.firstRunSetupRecordStore
+		?? await createDefaultAiFirstRunSetupRecordStore().catch(() => undefined);
 
 	function defaultOnPresenceSignal(signal: AiChatPresenceFeedbackSignal): void {
 		try {
@@ -329,19 +340,23 @@ export async function mountQuickInputView(
 		message: string,
 		action?: { label: string; run: () => void },
 		state: "idle" | "info" | "busy" | "blocked" = message ? "info" : "idle",
+		secondaryAction?: { label: string; run: () => void },
 	): void {
 		statusElement.dataset.state = state;
 		statusElement.replaceChildren();
 		if (message) {
 			statusElement.append(document.createTextNode(message));
 		}
-		statusElement.querySelector("[data-quick-input-action]")?.remove();
-		if (action) {
+		statusElement.querySelectorAll("[data-quick-input-action]").forEach((element) => element.remove());
+		for (const entry of [action, secondaryAction]) {
+			if (!entry) {
+				continue;
+			}
 			const button = document.createElement("button");
 			button.type = "button";
 			button.dataset.quickInputAction = "true";
-			button.textContent = action.label;
-			button.addEventListener("click", action.run);
+			button.textContent = entry.label;
+			button.addEventListener("click", entry.run);
 			statusElement.append(button);
 		}
 	}
@@ -376,6 +391,30 @@ export async function mountQuickInputView(
 		input.setSelectionRange(input.value.length, input.value.length);
 	}
 
+	/** ZP-2026-0086：无配置（零连接）用户的向导 + 演示入口；返回是否已渲染。 */
+	function renderFirstRunSetupStatus(): boolean {
+		// aiSettingsStore 随持久化恢复 / 降级变化，决策按当前状态实时解析。
+		if (!aiSettingsStore) {
+			return false;
+		}
+		const decision = resolveAiFirstRunSetupDecision({
+			aiSettingsStore,
+			record: firstRunSetupRecordStore?.getRecord(),
+		});
+		if (decision.kind === "configured") {
+			return false;
+		}
+		setStatus(
+			decision.kind === "offer"
+				? "还没有配置 AI；可以先完成配置向导，或先体验离线演示"
+				: "AI 配置向导还没完成，随时可以继续",
+			{ label: "开始配置", run: () => { void openPetConsoleWindow({ section: "ai", aiSetup: "first-run" }); } },
+			"blocked",
+			{ label: "试试演示模式", run: () => { hideWindow(); onOpenDemoChat(); } },
+		);
+		return true;
+	}
+
 	function checkReadiness(): boolean {
 		if (aiPersistenceFailure) {
 			setStatus(
@@ -391,14 +430,20 @@ export async function mountQuickInputView(
 			return false;
 		}
 		if (!coordinator || !lazyCreateResponder) {
-			setStatus("还没有可用的聊天配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
+			if (!renderFirstRunSetupStatus()) {
+				setStatus("还没有可用的聊天配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
+			}
 			return false;
 		}
 		if (aiSettingsStore) {
 			const settings = resolveCurrentAiSettings(aiSettingsStore, undefined);
 			const readiness = resolveAiChatReadiness(settings, "available");
 			if (readiness.status !== "ready") {
-				setStatus(readiness.message || "先完成 AI 连接配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
+				// 有连接但不可用（缺 Key / 缺地址 / 模型停用）→ 保持原设置入口；
+				// 零连接首启用户 → 向导 + 演示路径。
+				if (!renderFirstRunSetupStatus()) {
+					setStatus(readiness.message || "先完成 AI 连接配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
+				}
 				return false;
 			}
 		}

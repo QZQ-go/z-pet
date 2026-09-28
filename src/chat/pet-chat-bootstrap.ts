@@ -1,4 +1,5 @@
 import { readAiCredentialStatus, type AiCredentialStatusReader } from '../ai/ai-chat-readiness';
+import { hasEnabledAiChatModel } from '../ai/ai-first-run-setup';
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import {
@@ -37,6 +38,7 @@ import type { PetPreferences } from "../state/pet-preferences";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import type { PetChatSkillsSnapshot } from "../skills/pet-skill-contract";
+import { createPetChatDemoResponder } from "./pet-chat-demo-responder";
 
 export type PetChatBootstrapMode = "ai";
 
@@ -66,11 +68,18 @@ export interface MountDefaultPetChatAppOptions {
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	/** Locate this session / message after mount (quick input bubble entry). */
 	initialFocusTarget?: PetChatLocateTarget;
+	/**
+	 * ZP-2026-0086：请求离线演示模式（无配置体验路径）。
+	 * 仅当持久化 ready 且没有任何已启用聊天模型时生效；已配置用户忽略。
+	 */
+	requestDemoMode?: boolean;
 }
 
 export interface MountDefaultPetChatAppResult {
 	mode: PetChatBootstrapMode;
 	controller?: PetChatAppController;
+	/** ZP-2026-0086：演示模式是否生效（明确标记的离线确定性回复，非真实 AI）。 */
+	demoModeActive: boolean;
 }
 
 	async function createLazyDefaultPetChatAiResponder(
@@ -295,19 +304,29 @@ export async function mountDefaultPetChatApp(
   if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'command-approval', 'search-approval', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
     const { mountAssistantFixture } = await import('./pet-chat-assistant-fixture');
     mountAssistantFixture(root, options.companionStageSnapshot);
-    return { mode: 'ai' };
+    return { mode: 'ai', demoModeActive: false };
   }
 	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
-	const conversationStore =
-		options.conversationStore
-		?? await createDefaultConversationStore()
-		?? createFallbackConversationStore(fallbackChatHistoryStore);
-	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
 	const aiPersistence = await resolveDefaultAiPersistence(options);
 	let aiSettingsStore = aiPersistence.aiSettingsStore;
 	let aiCredentialStore = aiPersistence.aiCredentialStore;
-	let titleGenerator = options.titleGenerator
-		?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
+	// ZP-2026-0086：演示模式只为"持久化 ready 且零启用模型"的用户生效；
+	// 持久化 degraded 时保持 ZP-2026-0084 的 blocked 语义，不进入演示。
+	let demoModeActive = options.requestDemoMode === true
+		&& Boolean(aiSettingsStore)
+		&& !hasEnabledAiChatModel(aiSettingsStore);
+	let conversationStore = demoModeActive
+		? undefined
+		: options.conversationStore
+			?? await createDefaultConversationStore()
+			?? createFallbackConversationStore(fallbackChatHistoryStore);
+	let attachmentStorage = demoModeActive
+		? undefined
+		: options.attachmentStorage ?? createDefaultChatAttachmentStorage();
+	let titleGenerator = demoModeActive
+		? undefined
+		: options.titleGenerator
+			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
 	const preferencesContext = await resolveDefaultPreferencesContext(options);
 	const preferencesService = preferencesContext?.service;
 	const dynamicCreateResponder: PetChatResponderFactory = async (settings) => {
@@ -322,11 +341,12 @@ export async function mountDefaultPetChatApp(
 				);
 	};
 
-	function mountChatInstance(): PetChatAppController {
+	function mountChatInstance(initialDraftText?: string): PetChatAppController {
 		return mountPetChatApp(root, {
 			createResponder: dynamicCreateResponder,
 			aiSettingsStore,
 			requireAiConfiguration: true,
+			...(initialDraftText ? { initialDraftText } : {}),
 			...(aiPersistence.bootstrap
 				? {
 						aiPersistenceFailure: resolveAiPersistenceFailureInput(aiPersistence.bootstrap, aiSettingsStore),
@@ -369,10 +389,74 @@ export async function mountDefaultPetChatApp(
 		};
 	}
 
-	let activeController: PetChatAppController | undefined = mountChatInstance();
+	/**
+	 * ZP-2026-0086：离线演示实例。确定性本地回复 + 桌宠动作建议，
+	 * 明确标记"演示模式"；不接 conversationStore / attachmentStorage /
+	 * titleGenerator，演示历史绝不混入真实会话存储。
+	 */
+	function mountDemoChatInstance(initialDraftText?: string): PetChatAppController {
+		const demoCompanionIdentity = resolveCompanionIdentityFromSnapshot(
+			preferencesService?.getSnapshot() ?? null,
+			options.installedAssetRegistry,
+		);
+		// respond（而非 createResponder）：演示 responder 不依赖任何 AI 设置解析，
+		// 从构造上杜绝"演示模式偷偷发起真实请求"。
+		return mountPetChatApp(root, {
+			respond: createPetChatDemoResponder({ suiteId: demoCompanionIdentity?.suiteId }),
+			requireAiConfiguration: false,
+			demoMode: true,
+			routeCapability: 'pet-actions',
+			companionIdentity: demoCompanionIdentity,
+			onPetEmotionSuggested: options.onPetEmotionSuggested,
+			onPetActionSuggested: options.onPetActionSuggested,
+			onPresenceFeedback: options.onPresenceFeedback,
+			companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
+			petPreferencesOperations: options.petPreferencesOperations ?? preferencesContext?.operations,
+			petPreferencesRepositoryService: preferencesService ?? undefined,
+			installedAssetRegistry: options.installedAssetRegistry,
+			initialFocusTarget: options.initialFocusTarget,
+			...(initialDraftText ? { initialDraftText } : {}),
+		});
+	}
+
+	let activeController: PetChatAppController | undefined = demoModeActive
+		? mountDemoChatInstance()
+		: mountChatInstance();
 	let disposed = false;
 	if (preferencesService) {
 		subscribeDefaultCompanionIdentity(preferencesService, activeController, options.installedAssetRegistry);
+	}
+
+	// ZP-2026-0086：演示模式下保存了首个可用连接（含控制台向导完成）→
+	// 自动回到真实聊天实例，保留输入草稿；演示历史留在内存中不迁移。
+	const unsubscribeDemoSettings = demoModeActive
+		? aiSettingsStore?.subscribe?.(() => {
+				if (disposed || !demoModeActive) {
+					return;
+				}
+				if (hasEnabledAiChatModel(aiSettingsStore)) {
+					void exitDemoModeAfterConfiguration();
+				}
+			})
+		: undefined;
+
+	let exitingDemoMode = false;
+	async function exitDemoModeAfterConfiguration(): Promise<void> {
+		if (exitingDemoMode) {
+			return;
+		}
+		exitingDemoMode = true;
+		conversationStore ??= options.conversationStore
+			?? await createDefaultConversationStore()
+			?? createFallbackConversationStore(fallbackChatHistoryStore);
+		attachmentStorage ??= options.attachmentStorage ?? createDefaultChatAttachmentStorage();
+		titleGenerator ??= options.titleGenerator
+			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
+		if (disposed) {
+			return;
+		}
+		demoModeActive = false;
+		remountActiveController();
 	}
 
 	// ZP-2026-0084：晚到的成功结果或重试成功后重建聊天实例，恢复完整 AI 能力；
@@ -402,7 +486,10 @@ export async function mountDefaultPetChatApp(
 
 	function remountActiveController(): void {
 		const previous = activeController;
-		activeController = mountChatInstance();
+		const preservedDraft = previous?.getDraftText() ?? "";
+		activeController = demoModeActive
+			? mountDemoChatInstance(preservedDraft)
+			: mountChatInstance(preservedDraft);
 		if (preferencesService) {
 			subscribeDefaultCompanionIdentity(preferencesService, activeController, options.installedAssetRegistry);
 		}
@@ -422,11 +509,16 @@ export async function mountDefaultPetChatApp(
 		locateMessage(target) {
 			return activeController?.locateMessage(target) ?? Promise.resolve();
 		},
+		getDraftText() {
+			return activeController?.getDraftText() ?? "";
+		},
 		dispose() {
 			disposed = true;
+			unsubscribeDemoSettings?.();
 			activeController?.dispose();
 			activeController = undefined;
 		},
 	};
-	return { mode: "ai", controller: stableController };
+	// 演示模式退出（配置完成自动恢复真实聊天）后保持结果可观察。
+	return { mode: "ai", controller: stableController, get demoModeActive() { return demoModeActive; } };
 }

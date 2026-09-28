@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	getDemoModeRuntimeStatus,
 	getEmotionRuntimeStatus,
 	getErrorRuntimeStatus,
 	getIdleRuntimeStatus,
@@ -66,6 +67,21 @@ describe("pet-chat-runtime-status", () => {
 			label: "收到动作建议",
 			detail: "动作建议已交给聊天桌宠舞台处理：wave。",
 		});
+	});
+
+	it("marks offline demo mode distinctly from mock preview and real connections", () => {
+		expect(getIdleRuntimeStatus({
+			hasResponder: false,
+			routeCapability: "pet-actions",
+			demoMode: true,
+		})).toEqual(getDemoModeRuntimeStatus());
+		expect(getDemoModeRuntimeStatus()).toMatchObject({
+			kind: "demo",
+			label: "演示模式",
+		});
+		expect(getDemoModeRuntimeStatus().detail).toContain("未连接真实模型");
+		// 演示不是瞬态回复状态；完成后保持演示标记。
+		expect(shouldResetRuntimeStatusAfterReply(getDemoModeRuntimeStatus())).toBe(false);
 	});
 
 	it("resets transient reply states only", () => {
