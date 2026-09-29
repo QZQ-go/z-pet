@@ -4,6 +4,11 @@
   min-width: 0;
 }
 
+.pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace__header[data-suite-toolbar-menu-open="true"] {
+  position: relative;
+  z-index: 46;
+}
+
 .pet-console-suite-card h3 {
   margin: 0;
   font-family: var(--pet-console-font-display);

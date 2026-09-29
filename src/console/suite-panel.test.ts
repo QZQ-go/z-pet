@@ -271,6 +271,50 @@ describe("suite-panel", () => {
 		);
 	});
 
+	it("keeps the suite toolbar and card menus mutually exclusive", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const toolbarTrigger = root.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]");
+		const toolbarMenu = root.querySelector<HTMLElement>("[data-suite-toolbar-menu]");
+		const cardTrigger = root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]');
+		const cardMenu = root.querySelector<HTMLElement>('[data-suite-menu="suite-bunny"]');
+		if (!toolbarTrigger || !toolbarMenu || !cardTrigger || !cardMenu) {
+			throw new Error("Expected suite toolbar and card menu controls to mount");
+		}
+
+		toolbarTrigger.click();
+		expect(toolbarMenu.hidden).toBe(false);
+		expect(
+			root.querySelector("[data-console-workspace-header]")?.getAttribute("data-suite-toolbar-menu-open"),
+		).toBe("true");
+		expect(cardMenu.hidden).toBe(true);
+
+		cardTrigger.click();
+		expect(toolbarMenu.hidden).toBe(true);
+		expect(
+			root.querySelector("[data-console-workspace-header]")?.getAttribute("data-suite-toolbar-menu-open"),
+		).toBe("false");
+		expect(toolbarTrigger.getAttribute("aria-expanded")).toBe("false");
+		expect(cardMenu.hidden).toBe(false);
+
+		toolbarTrigger.click();
+		expect(toolbarMenu.hidden).toBe(false);
+		expect(
+			root.querySelector("[data-console-workspace-header]")?.getAttribute("data-suite-toolbar-menu-open"),
+		).toBe("true");
+		expect(cardMenu.hidden).toBe(true);
+		expect(cardTrigger.getAttribute("aria-expanded")).toBe("false");
+	});
+
 	it("resets the active template-seeded suite from the suite panel", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

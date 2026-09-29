@@ -226,6 +226,10 @@ export function mountSuitePanelInteractions({
 	};
 
 	const syncSuiteMenuState = (): void => {
+		toolbarMenu.closest<HTMLElement>("[data-console-workspace-header]")?.setAttribute(
+			"data-suite-toolbar-menu-open",
+			isToolbarMenuOpen ? "true" : "false",
+		);
 		toolbarMenuTrigger.setAttribute(
 			"aria-expanded",
 			isToolbarMenuOpen ? "true" : "false",
