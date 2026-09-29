@@ -55,7 +55,7 @@
   }
 
   .pet-ai-service-preset-card {
-    grid-template-columns: 38px minmax(0, 1fr);
+    grid-template-columns: 32px minmax(0, 1fr) auto;
   }
 
   .pet-ai-service-preset-card__actions {

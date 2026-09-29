@@ -59,11 +59,13 @@ Related: ZP-2026-0029, ZP-2026-0033
 
 入口：worktree dev server `http://127.0.0.1:1421/?view=console-smoke&scenario=<ai-empty|ai-list|ai-edit|ai-models>`（主工作区 dev server 占用 1420，QA 用 1421；CDP 驱动真实 Chrome 143 headless）。三档 viewport 均为 DPR 2：1100×760（innerHeight 673）、820×620（533）、560×420（333）。
 
-- 横向溢出：12 组页面检查 `documentElement.scrollWidth <= clientWidth` 全部 false 溢出；对话框 body（`.pet-ai-config-dialog__body`，唯一滚动域）`scrollWidth === clientWidth`（718 / 718、510 / 510），无横向溢出。窄档对话框纵向滚动归属 dialog body（如 ai-models 560 档 body 1255/169）。
+- 横向溢出：12 组页面检查 `documentElement.scrollWidth <= clientWidth` 全部通过；对话框 body（`.pet-ai-config-dialog__body`，唯一滚动域）`scrollWidth === clientWidth`（718 / 718、510 / 510），无横向溢出。窄档对话框纵向滚动归属 dialog body（如 ai-models 560 档 body 1255/169）。
 - 服务商选择器（ai-empty 三档）：默认可见 6 个推荐；搜索“本地”→ ollama / lm-studio / llama-cpp / vllm；“glm-5.3”→ 4 个智谱预设 + OpenCode Go；“更多服务（20）”展开 26 项并变为“收起推荐以外的服务”；连续 18 次 Tab 后焦点仍在对话框内；Escape 关闭且焦点回到页头“添加连接”。
 - 连接列表（ai-list 三档）：三张卡分别呈现 未验证→“开始聊天”、未验证→“开始聊天”、已保存·待填写 API Key→“填写 API Key”（更多菜单含“开始聊天 / 查看概览 / 删除并清除本机 Key”）；更多菜单打开后焦点进入首项，Escape 关闭并恢复触发按钮焦点。
 - 编辑 / 模型管理窗口（ai-edit、ai-models 三档）：Escape 关闭后焦点恢复到对应卡片的“编辑”按钮（aria-label 验证）。
 - 视觉检查（截图仅本地保留）：推荐首屏 2 列网格整齐；展开态分组可扫读、无截断；560 档连接卡动作一行排布不溢出；编辑表单窄档 label / 输入对齐、底部操作完整。
+
+窄屏复验修复（2026-09-29）：初次复查发现 `560×420` 服务商卡片的箭头因响应式规则漏掉第三列而换行到卡片左下角；`src/styles/console-responsive.css` 已恢复窄屏卡片的“图标 / 文本 / 箭头”三列。修复后在 `1100×760`、`820×620`、`560×420`（DPR 2）逐档复验，卡片高度稳定、箭头保持同一行、页面与对话框无横向溢出。
 
 ## 阶段审核收口（2026-09-29，独立审查 approve_with_suggestions）
 
