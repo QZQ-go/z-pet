@@ -119,7 +119,7 @@ motion-keyframes.css
 
 当前共享 primitive 覆盖：
 
-- button、ghost / primary / danger button。
+- button、ghost / primary / danger button。文字菜单入口使用 ghost button；`aria-haspopup="menu"` 且 `aria-expanded="true"` 时复用共享 hover 状态，键盘焦点继续走共享 focus-visible。三点图标入口使用下述 menu trigger，不与文字按钮叠加视觉类。
 - 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；AI 设置将其与字号、圆角变量一起设为紧凑表单尺寸，不影响其他 surface。
 - icon button、sidebar action、sidebar row。
 - search input、field、text input、textarea、select、compact field。

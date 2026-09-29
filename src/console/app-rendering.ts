@@ -525,7 +525,7 @@ function renderConsoleWorkspaceHeaderActions({
 
 	if (activeSection === "ai" && aiSettingsPage !== "advanced" && !aiPersistenceFailureReason) {
 		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
-			<button class="${PET_CONSOLE_UI_CLASSES.button} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
 		</div>`;
 	}
 

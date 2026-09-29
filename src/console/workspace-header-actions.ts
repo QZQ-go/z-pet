@@ -63,6 +63,10 @@ export function renderConsoleWorkspaceHeaderAction({
 	ariaExpanded,
 	ariaControls,
 }: ConsoleWorkspaceHeaderAction): string {
+	const buttonClass = icon === null
+		? PET_CONSOLE_UI_CLASSES.buttonGhost
+		: PET_CONSOLE_UI_CLASSES.button;
+	const menuTriggerClass = icon === null ? "" : ` ${PET_CONSOLE_UI_CLASSES.menuTrigger}`;
 	const expandedAttribute = ariaExpanded === undefined
 		? ""
 		: ` aria-expanded="${ariaExpanded ? "true" : "false"}"`;
@@ -72,7 +76,7 @@ export function renderConsoleWorkspaceHeaderAction({
 
 	return `
 		<button
-			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-workspace-actions__trigger${icon === null ? " pet-console-workspace-actions__trigger--text" : ""}"
+			class="${buttonClass}${menuTriggerClass} pet-console-workspace-actions__trigger${icon === null ? " pet-console-workspace-actions__trigger--text" : ""}"
 			type="button"
 			aria-label="${escapeHtml(label)}"
 			title="${escapeHtml(title)}"

@@ -105,8 +105,8 @@ export function renderPetTraitsHeaderActions(): string {
 	return `
 		<div class="pet-console-workspace-actions pet-console-traits-actions" data-traits-actions data-console-workspace-actions>
 			<div class="pet-console-traits-actions__controls">
-				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-console-workspace-actions__button" type="button" data-traits-copy-persona>复制人设</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-console-workspace-actions__button" type="button" data-traits-mode-action="edit">编辑</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-workspace-actions__button" type="button" data-traits-copy-persona>复制人设</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-workspace-actions__button" type="button" data-traits-mode-action="edit">编辑</button>
 			</div>
 		</div>
 	`.trim();

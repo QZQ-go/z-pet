@@ -12,42 +12,22 @@ import {
 } from './styles-contract-test-helper';
 
 describe('console styles contract', () => {
-	it('keeps the suite management trigger visibly actionable', () => {
-		expectRuleContainsFrom(styles, '.pet-console-workspace-actions__button', [
-			/box-sizing:\s*border-box;/,
-			/min-height:\s*var\(--pet-ui-button-min-height\);/,
-			/border:\s*1px\s+solid\s+transparent;/,
-			/background:\s*var\(--pet-console-surface-strong\);/,
-			/color:\s*var\(--pet-console-text\);/,
-			/box-shadow:\s*none;/,
+	it('leaves header text action colors and states to shared buttons', () => {
+		expectRuleOmitsFrom(styles, '.pet-console-workspace-actions__button,\n.pet-console-workspace-actions__trigger--text', [
+			/\bbackground(?:-color)?:/,
+			/\bcolor:/,
+			/\bborder(?:-color)?:/,
+			/\bbox-shadow:/,
 		]);
-		expectRuleContainsFrom(styles, '.pet-console-workspace-actions__trigger--text', [
-			/width:\s*auto;/,
-			/min-width:\s*0;/,
-		]);
-		expectRuleContainsFrom(styles, '.pet-console-workspace-actions__button,\n.pet-console-workspace-actions__trigger--text', [
-			/box-sizing:\s*border-box;/,
-			/min-height:\s*var\(--pet-ui-button-min-height\);/,
-			/border:\s*1px\s+solid\s+transparent;/,
-			/background:\s*var\(--pet-console-surface-strong\);/,
-			/padding:\s*var\(--pet-ui-button-padding\);/,
-			/border-radius:\s*var\(--pet-ui-button-radius\);/,
-			/box-shadow:\s*none;/,
-		]);
-		expectRuleContainsFrom(styles, '.pet-console-workspace-actions', [
-			/--pet-ui-button-min-height:\s*32px;/,
-			/--pet-ui-button-padding:\s*5px\s+12px;/,
-			/--pet-ui-button-radius:\s*999px;/,
-			/--pet-ui-menu-trigger-size:\s*32px;/,
-		]);
-		expectRuleContainsFrom(styles, '.pet-console-workspace-actions__trigger', [
-			/--pet-ui-menu-trigger-size:\s*32px;/,
-		]);
-		expectRuleContainsFrom(styles, '.pet-console-workspace-actions__trigger--text:hover', [
-			/border-color:\s*transparent;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*10%,\s*var\(--pet-console-surface-strong\)\);/,
-			/color:\s*var\(--pet-console-accent-hover\);/,
-		]);
+		for (const selector of [
+			'.pet-console-workspace-actions__button',
+			'.pet-console-workspace-actions__trigger',
+			'.pet-console-workspace-actions__trigger--text',
+		]) {
+			for (const state of [':hover', ':focus-visible', '[aria-expanded="true"]']) {
+				expectNoRule(`${selector}${state}`);
+			}
+		}
 	});
 
 	it('keeps pet-suite menus within the viewport', () => {

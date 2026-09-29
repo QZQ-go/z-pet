@@ -23,7 +23,8 @@
     border-color var(--pet-ui-motion-fast),
     box-shadow var(--pet-ui-motion-fast);
 }
-.pet-ui-button:hover {
+.pet-ui-button:hover,
+.pet-ui-button--ghost:where([aria-haspopup="menu"][aria-expanded="true"]) {
   color: var(--pet-ui-button-hover-color, var(--pet-ui-text));
   background: var(--pet-ui-button-hover-bg, var(--pet-ui-surface-strong));
   border-color: var(--pet-ui-button-hover-border, transparent);
