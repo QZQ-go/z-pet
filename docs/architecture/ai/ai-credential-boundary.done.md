@@ -114,7 +114,7 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 
 ### 外部账号服务与 OAuth 边界（ZP-2026-0092）
 
-对标资料不自动扩大 credential boundary。智谱 ZCode 的首启账号连接（OAuth 授权窗口、编程套餐绑定、团队席位）是 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 增补的对标事实，不是 z-pet 的当前能力或既定目标：z-pet 的智谱路线当前只有 API key（连接级 credential ref + 本机凭据文件），没有 access token、refresh token 或账号绑定流程。ZCode 源码把账号权益 overlay 与凭据分离（overlay 只保存模型权益约束，Token / API Key / Header 不写入配置）与本文档“返回状态枚举而不是明文”的方向一致，可作为参考；外部事实固定在 [ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。但其账号后端、授权窗口与套餐 / 席位管理不属于 z-pet credential boundary。是否为任何 provider 引入 OAuth 由 [ZP-2026-0090](../../tasks/verifying/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 单独决策记录确认；在此之前，本机凭据文件与环境变量仍是唯一凭据来源，任何对标调查不得把 OAuth 写成已承诺路线。
+对标资料不自动扩大 credential boundary。智谱 ZCode 的首启账号连接（OAuth 授权窗口、编程套餐绑定、团队席位）是 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 增补的对标事实，不是 z-pet 的当前能力或既定目标：z-pet 的智谱路线当前只有 API key（连接级 credential ref + 本机凭据文件），没有 access token、refresh token 或账号绑定流程。ZCode 源码把账号权益 overlay 与凭据分离（overlay 只保存模型权益约束，Token / API Key / Header 不写入配置）与本文档“返回状态枚举而不是明文”的方向一致，可作为参考；外部事实固定在 [ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。但其账号后端、授权窗口与套餐 / 席位管理不属于 z-pet credential boundary。OAuth 非目标已由已完成的 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 确认；本机凭据文件与环境变量仍是唯一凭据来源，任何对标调查不得把 OAuth 写成已承诺路线。
 
 ## Access Rules
 

@@ -2,7 +2,7 @@
 
 - 调查时间：2026-09-28（ZCode 配置文档首次核对为 2026-09-27）
 - 调查方式：官方文档网页核对 + 无凭据端点探测；未使用 ZCode 本地配置、登录态、私有运行时或真实 API Key
-- 消费方：`docs/tasks/verifying/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md`、`src/ai/ai-service-preset-catalog.ts`、`src/ai/ai-zhipu-route.ts`
+- 消费方：`docs/tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md`、`src/ai/ai-service-preset-catalog.ts`、`src/ai/ai-zhipu-route.ts`
 
 ## 一、端点事实（官方文档）
 

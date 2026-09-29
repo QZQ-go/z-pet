@@ -4,7 +4,7 @@ Priority: P1
 Title: 智谱 ZCode 对标的 BigModel / Z.ai 连接路线
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-28
+Updated: 2026-09-29
 Scope: ai, provider, console, product
 Source: 智谱 ZCode 官方模型连接文档（2026-09-27 核对）
 Depends-On: ZP-2026-0087, ZP-2026-0088
@@ -12,13 +12,13 @@ Related: ZP-2026-0012, ZP-2026-0036, ZP-2026-0091, ZP-2026-0093
 
 # 智谱 ZCode 对标的 BigModel / Z.ai 连接路线
 
-## 当前交接摘要（2026-09-28）
+## 当前交接摘要（2026-09-29）
 
-已完成：智谱连接拆成四个用户可见服务预设（BigModel 通用 / BigModel Coding Plan / Z.ai 通用 / Z.ai Coding Plan），全部走 `openai-compatible + openai-chat-completions + 显式根地址`，复用既有 service preset、credential policy、native transport 与 ZP-2026-0088 的远端模型候选机制；新增 `src/ai/ai-zhipu-route.ts` 输出端点错配 / Key 类型 / 模型权限的脱敏修复建议契约，并最小接线到连接表单字段反馈与连接测试 toast；Rust 侧补齐智谱计费类拒绝的错误归类与 5 个 loopback 测试。外部证据（官方文档 + 无凭据端点探测）见 [material 报告](../../material/reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md)。
+已完成：智谱连接拆成四个用户可见服务预设（BigModel 通用 / BigModel Coding Plan / Z.ai 通用 / Z.ai Coding Plan），全部走 `openai-compatible + openai-chat-completions + 显式根地址`，复用既有 service preset、credential policy、native transport 与 ZP-2026-0088 的远端模型候选机制；新增 `src/ai/ai-zhipu-route.ts` 输出端点错配 / Key 类型 / 模型权限的脱敏修复建议契约，并最小接线到连接表单字段反馈与连接测试 toast；Rust 侧补齐智谱计费类拒绝的错误归类与 5 个 loopback 测试。2026-09-29 使用用户提供的真实 Key 完成四条 `/models` 和五次最小聊天探针，结果与限制见 [真实联调验收报告](../../material/reports/zhipu-live-key-acceptance-2026-09-29.md)。
 
-剩余：等待人工验收 / 真实账号联调（本任务只用 loopback 与 mock 验证，未用真实智谱 Key 实测）；连接卡片大规模重排由 ZP-2026-0091 承接（本任务只提供可消费契约，见「给 0091 / 0093 的接口」）；OAuth / 账号登录维持不实现（见下）。
+收尾：真实 Key 已完成联调；当前账号未触发 1113 / 余额不足，官方兼容 API 也没有公开余额查询端点，因此耗尽余额后的处理以 loopback smoke 和发行契约测试作为可重复门禁，不伪造真实账单耗尽证据。连接卡片大规模重排由 ZP-2026-0091 承接（本任务只提供可消费契约，见「给 0091 / 0093 的接口」）；OAuth / 账号登录维持不实现（见下）。
 
-下一步：维护者按验收标准核对；若通过，回填 architecture 文档结论并移入 `done/`。
+下一步：无。任务验收已按“真实 Key 正常调用 + 合成 1113 处理 smoke”口径收口；发行级 E2E 的独立 fresh 启动问题归 ZP-2026-0093 继续处理。
 
 ## 目标
 
@@ -34,7 +34,7 @@ Related: ZP-2026-0012, ZP-2026-0036, ZP-2026-0091, ZP-2026-0093
   - 套餐 Key 在编程套餐页面创建；团队套餐 Key 与平台其他 Key 不通用。
   - 官方 FAQ 当前列出所有套餐支持的模型为 GLM-5.3 / GLM-5.3-Flash；套餐额度按每 5 小时 + 每周限额恢复，耗尽后不扣其他余额。
 - Z.ai（海外，docs.z.ai，2026-09-28 核对）：通用根地址 `https://api.z.ai/api/paas/v4`，Coding 根地址 `https://api.z.ai/api/coding/paas/v4`，账号规则与 BigModel 对应一致。
-- 实测探测（2026-09-28，无凭据 GET）：四个根地址下的 `/models` 均返回 401 而非 404，说明模型列表端点存在且需要 Key；带 Key 的响应结构未验证，因此发现结果按候选事实处理。
+- 实测探测（2026-09-28，无凭据 GET）：四个根地址下的 `/models` 均返回 401 而非 404，说明模型列表端点存在且需要 Key。2026-09-29 带用户提供的真实 Key 重测，四个地址均返回 200 和 11 个 `data[]` 模型；Coding 目录包含通用模型，不能仅凭目录判断套餐权限。
 - ZCode 首启提供 Z.ai、BigModel 账号连接和 API Key 三条入口；z-pet 不读取 ZCode 本地配置、登录态或私有运行时。
 - z-pet 实现前：`zhipu-glm` 只有一个通用预设，discovery 为 `none`，推荐目录是旧快照。
 
@@ -67,7 +67,7 @@ Related: ZP-2026-0012, ZP-2026-0036, ZP-2026-0091, ZP-2026-0093
 
 - 不复制 ZCode 的套餐购买、额度展示或账号服务。
 - 智谱 API、模型和套餐变化很快，所有内置推荐必须允许远端列表和手动模型覆盖。
-- 风险：带 Key 的 `/models` 响应结构未实测（只验证了端点存在），若服务端不按 OpenAI `data[]` 结构返回，发现会以可恢复失败呈现、已保存模型不受影响；1113 的具体 HTTP 状态码未实测（loopback 按 400 模拟，402 / 403 也已归类）。
+- 风险：当前 Key 的真实 `/models` 结构已确认是 OpenAI `data[]`，但 Coding 目录比静态套餐模型快照更宽，不能把目录当作权限证明；本次真实请求未触发 1113，且 `/usage` / `/balance` 均为 404，余额耗尽响应仍无法用该账号直接复现（loopback 按 400 模拟，402 / 403 也已归类）。
 - 回滚：删除三个新预设与 `ai-zhipu-route.ts` 即回到单一 `zhipu-glm` 通用预设；`map_ai_http_status` 的计费归类改动独立且向后兼容。
 
 ## 证据与回执
@@ -76,3 +76,12 @@ Related: ZP-2026-0012, ZP-2026-0036, ZP-2026-0091, ZP-2026-0093
 - Rust：`src-tauri/src/commands/ai/tests.rs` 五个 `zhipu_*` loopback 测试（连接测试、模型发现、401 拒 Key、1113 余额、套餐外模型）。
 - 全量：`npm test`（288 files / 3277 通过）、`cargo test --lib`（446 通过）、`npm run build`（tsc + vite + pi 资源）、`npm run docs:check`、`npm run check:submodules` 在本 worktree 通过。
 - 外部证据：[docs/material/reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md](../../material/reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md)。
+- 真实联调证据：[docs/material/reports/zhipu-live-key-acceptance-2026-09-29.md](../../material/reports/zhipu-live-key-acceptance-2026-09-29.md)。
+- 收尾 smoke：`npx vitest run ops/ai-loopback-provider-fixture.test.mjs ops/run-ai-release-e2e.test.mjs`（43 tests passed，含 `zhipu-balance` 1113 与 `invalid-credential` 归类契约）。
+
+## 收尾记录（2026-09-29）
+
+- 真实 Key 已验证四条官方 `/models`、通用 / Coding Chat Completions 和 `data[]` 响应形状；真实调用未触发余额不足。
+- 余额耗尽不是可安全构造的真实账号场景，且官方兼容 API 没有余额查询端点；采用 loopback `zhipu-balance`（HTTP 400、code `1113`、中文余额错误）和发行契约测试验证产品行为。
+- 本任务不引入 OAuth、账号登录、套餐购买或额度展示；这些仍是明确非目标。
+- 发行级 E2E 本次单独尝试在 `fresh` 阶段因缺少 `ZPET_E2E_RESULT` 失败，未产生智谱请求；该问题属于 ZP-2026-0093，不影响本任务的 0090 smoke 收口。

@@ -18,7 +18,7 @@ z-pet 已不只是带桌宠舞台的聊天客户端。当前产品边界已经�
 - **OpenBitFun** 主要用于对标桌面 Agent 工作台、个人助理、会话投影、工作时间线、交互审批和原生运行时分发；其内置 runtime 的自有 provider 矩阵与 macOS credential vault 不是 z-pet 的目标路线（见 [开源 Harness 调查](../../material/reports/open-source-harness-provider-credential-boundary-research-2026-09.md)），不对标其 Provider 协议维护方式。
 - **OpenClaw** 主要用于对标长驻 Agent / Gateway、会话与工作空间、输入排队、跨表面投影、工具生命周期、审批 / 沙箱和后台任务；不对标其云端账号 / token 协议和多表面服务端架构，这些属于 z-pet 明确的非目标。
 - **OpenCode** 主要用于对标 Agent loop、provider / model 路由、session / message / part 数据模型、工具输出保全、日志诊断和终端型工作流；不对标其本机配置文件与 auth store 的存储格式，它们只是设计参考，不是 z-pet 运行时依赖（见 [ai-provider-configuration](../../architecture/ai/ai-provider-configuration.done.md)）。
-- **智谱 ZCode** 主要用于对标首启账号连接 / API Key 三入口、Coding Plan 专属 endpoint 与通用余额 endpoint 的显式区分、账号权益驱动的模型候选与能力未知三态、兼容协议自定义供应商和设置页组织；不可照搬其 OAuth 账号服务、套餐购买与额度展示、团队席位管理、`~/.zcode` 本机配置和服务端下发模型窗口的机制。事实固定在 [ZCode 调查报告](../../material/reports/zcode-provider-connection-research-2026-09-28.md)，落地范围由 [ZP-2026-0090](../../tasks/verifying/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 裁决。
+- **智谱 ZCode** 主要用于对标首启账号连接 / API Key 三入口、Coding Plan 专属 endpoint 与通用余额 endpoint 的显式区分、账号权益驱动的模型候选与能力未知三态、兼容协议自定义供应商和设置页组织；不可照搬其 OAuth 账号服务、套餐购买与额度展示、团队席位管理、`~/.zcode` 本机配置和服务端下发模型窗口的机制。事实固定在 [ZCode 调查报告](../../material/reports/zcode-provider-connection-research-2026-09-28.md)，落地范围由已完成的 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 裁决。
 - Cherry Studio、Open WebUI 等项目降为二级专项参考，只在聊天信息密度、provider 设置 IA、列表 / 表单布局或管理界面等明确范围内使用。文档必须写明适用范围，不能再把它们表述为 z-pet 的整体产品或 Agent 架构对标。
 - “对标”不等于引入上游运行时或复制全部交互。调查必须固定上游版本或提交，先记录到 `docs/material/`，稳定结论再按性质晋升到 product、architecture、design、KB 或 task；实现仍服从 z-pet 自有框架、桌宠身份和两档权限等既有决策。对标资料不自动引入 OAuth、外部 harness 或账号服务。
 

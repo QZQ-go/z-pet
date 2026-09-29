@@ -217,7 +217,7 @@ z-pet 不应把 ZCode 的这些事实当作运行时依赖或隐式承诺：
 - `~/.zcode/v2/config.json` 等 ZCode 本机配置与运行时状态：不是 z-pet 的配置或凭据来源
 - 服务端统一下发 Coding Plan 内置模型上下文窗口的机制：z-pet 不运营模型服务，模型 metadata 只能来自远端发现与显式确认
 
-当前 z-pet 的智谱路线事实（ZP-2026-0090 已实现、仍待任务验收）：内置四个 service preset，分别覆盖 BigModel / Z.ai 的通用 API 与 Coding Plan 专用 endpoint，均使用 `openai-compatible + openai-chat-completions`；通用与 Coding Plan 的推荐模型和 `openai-models` 远端候选分开维护，候选默认不启用。错误 endpoint、Key 类型、余额 / 权限和套餐外模型的修复建议由 `src/ai/ai-zhipu-route.ts` 提供。当前仍没有 OAuth 或 ZCode 本机配置依赖；真实账号联调与发行级 E2E 仍待人工 / ZP-2026-0093 验收。
+当前 z-pet 的智谱路线事实（ZP-2026-0090 已完成，真实 Key 联调证据见任务报告）：内置四个 service preset，分别覆盖 BigModel / Z.ai 的通用 API 与 Coding Plan 专用 endpoint，均使用 `openai-compatible + openai-chat-completions`；通用与 Coding Plan 的推荐模型和 `openai-models` 远端候选分开维护，候选默认不启用。真实 Key 已确认四条官方 `/models` 都返回 OpenAI `data[]`，并完成通用 / Coding Chat Completions 最小请求；Coding 目录不能单独证明套餐权限，官方兼容 API 也没有公开余额查询端点。错误 endpoint、Key 类型、余额 / 权限和套餐外模型的修复建议由 `src/ai/ai-zhipu-route.ts` 提供；1113 余额耗尽处理由 loopback smoke 与发行契约测试作为可重复门禁。当前仍没有 OAuth 或 ZCode 本机配置依赖；发行级 E2E 是 ZP-2026-0093 的独立门禁。
 
 ## 当前实现与目标任务的边界
 
@@ -228,7 +228,7 @@ z-pet 不应把 ZCode 的这些事实当作运行时依赖或隐式承诺：
 | [ZP-2026-0091](../../tasks/verifying/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | 首配界面简化：短列表推荐路径、渐进式连接步骤、连接卡片“开始聊天 / 修复连接”主动作 | 本地实现已完成：provider picker 推荐首屏 + 搜索 / “更多服务”目录，卡片主动作按 verification 五态与智谱端点错配推导（复用 0089 / 0090 契约，不另写状态分类），“开始聊天”不改写连接 / 会话级选模，删除菜单明确“删除并清除本机 Key”；本地单测、构建与三档真实页面 QA 已过，等待主 agent 审核 |
 | [ZP-2026-0093](../../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置发行 E2E 硬门禁（loopback provider fixture、Tauri 临时 profile、脱敏验收报告） | 本地实现已完成并全量通过（macOS）：`npm run ops:ai-release-e2e` 以 loopback fixture 驱动 fresh / configure / restart / cross-window / backup / cleanup 六动作，任何 P0 检查失败即非零退出；发行要求固化在 [release checklist](../../ops/release-checklist.md)。真实 Provider 补充验收与 Windows / Linux 平台仍未覆盖，任务在 verifying 等待人工验收 |
 
-ZP-2026-0084 至 0090 的任务正文仍以 `verifying/` 作为当前状态来源；相关本地实现与单测结论已回填上述事实，但只有完成各自人工 / E2E 验收后才可移入 `done/`。
+ZP-2026-0084 至 0089 的任务正文仍以 `verifying/` 作为当前状态来源；ZP-2026-0090 已完成真实 Key 与 smoke 收口并移入 `done/`。相关本地实现与单测结论已回填上述事实；发行级 E2E 仍由 ZP-2026-0093 独立负责。
 
 ## Error Handling
 

@@ -1,6 +1,6 @@
 # 智谱 ZCode 连接与 Provider 配置调查
 
-> 类型：外部方案与产品调查；本报告是 [ZP-2026-0090](../../tasks/verifying/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 的证据输入，不构成已批准的架构决策。
+> 类型：外部方案与产品调查；本报告是 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 的证据输入，不构成已批准的架构决策。
 > 核对日期：2026-09-28（UTC+8）。所有结论来自当日获取的官方文档与固定 tag 源码，未安装 ZCode、未注册智谱账号、未发起真实账号登录或计费请求。
 
 ## 调查问题
@@ -59,7 +59,7 @@ z-pet 需要为智谱 GLM 提供可理解的连接路径，并把 ZCode 的首�
 
 ## 对 z-pet 的适配边界
 
-以下是与 [ZP-2026-0090](../../tasks/verifying/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 和 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 对齐的推论，不是 ZCode 对 z-pet 的要求。
+以下是与 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 和 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 对齐的推论，不是 ZCode 对 z-pet 的要求。
 
 可借鉴（按 z-pet 自有框架重述）：
 
