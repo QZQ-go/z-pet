@@ -36,6 +36,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 调查报告
 
+- [OpenBitFun UI 视觉架构调查与 z-pet 借鉴方案](./reports/openbitfun-ui-visual-architecture-research-2026-09-29.md)：固定 2026-09-29 官方源码，核对设计系统、语义主题、组件状态、外观运行时和防回退检查，对照当前 z-pet 的样式所有权问题并提出分步方案。
+
 - [智谱 BigModel / Z.ai API 端点外部证据](./reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md)：2026-09-28 核对官方文档的通用 / Coding Plan 端点、账号与计费规则，附无凭据 `/models` 端点探测；服务 ZP-2026-0090 连接路线。
 - [智谱 BigModel / Z.ai 真实 Key 联调验收](./reports/zhipu-live-key-acceptance-2026-09-29.md)：2026-09-29 脱敏记录带 Key 的四条 `/models`、通用 / Coding Chat Completions、余额查询边界与 OAuth 范围；服务 ZP-2026-0090。
 - [智谱 ZCode 连接与 Provider 配置调查](./reports/zcode-provider-connection-research-2026-09-28.md)：固定官方文档与 v3.14.3 开源仓库，核对首启三入口、Coding Plan / 通用 endpoint 区分、账号权益模型候选与能力未知三态；落地边界归 ZP-2026-0090。
