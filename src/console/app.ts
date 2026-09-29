@@ -425,9 +425,10 @@ export async function mountPetConsoleApp(
 				aiCredentialStore,
 				aiConnectionTester: aiWiring?.aiConnectionTester,
 				aiModelDiscoverer: aiWiring?.aiModelDiscoverer,
-				aiPersistenceFailure: aiPersistenceBootstrap
-					? {
-							reason: aiPersistenceFailureReason ?? "load-failed",
+				aiPersistenceFailure:
+					aiPersistenceBootstrap && aiPersistenceFailureReason
+						? {
+							reason: aiPersistenceFailureReason,
 							retry: () => {
 								aiPersistenceBootstrap.retry();
 							},

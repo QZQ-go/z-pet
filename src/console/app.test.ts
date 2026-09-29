@@ -1207,6 +1207,35 @@ describe("console app", () => {
 			cleanup();
 		});
 
+		it("keeps AI settings actions mounted when the production bootstrap is ready", async () => {
+			const settingsStore = createMemoryAiSettingsStore();
+			const credentialStore = createMemoryAiCredentialStore();
+			const handle = bootstrapAiPersistence({
+				isTauri: () => true,
+				createCanonicalStores: () => ({
+					settings: Promise.resolve(settingsStore),
+					credentials: Promise.resolve(credentialStore),
+				}),
+			});
+			await expect(handle.whenSettled()).resolves.toMatchObject({ status: "ready" });
+
+			const root = document.createElement("div");
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				aiPersistenceBootstrap: handle,
+			});
+
+			const openButton = root.querySelector<HTMLButtonElement>(
+				'[data-ai-settings-form-open="create"]',
+			);
+			expect(openButton).not.toBeNull();
+			openButton?.click();
+			expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+
+			cleanup();
+		});
+
 		it("recovers the full AI panel when the retry succeeds", async () => {
 			const failing = createDeferredCanonicalStores();
 			failing.rejectSettings(new Error("canonical read failed"));
