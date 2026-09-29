@@ -262,10 +262,10 @@
 }
 .pet-ui-route-chip:hover:not(:disabled),
 .pet-ui-route-chip:focus-visible {
-  border-color: var(--pet-ui-route-chip-hover-border, color-mix(in srgb, var(--pet-ui-accent) 24%, var(--pet-ui-border-strong)));
-  background: var(--pet-ui-route-chip-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, var(--pet-ui-accent) 12%));
+  border-color: var(--pet-ui-route-chip-hover-border, var(--pet-ui-border-strong));
+  background: var(--pet-ui-route-chip-hover-bg, var(--pet-ui-surface-strong));
   color: var(--pet-ui-route-chip-hover-color, var(--pet-ui-text));
-  box-shadow: var(--pet-ui-route-chip-hover-shadow, var(--pet-ui-focus-ring));
+  box-shadow: var(--pet-ui-route-chip-hover-shadow, none);
   outline: none;
 }
 .pet-ui-route-chip:disabled {
@@ -290,10 +290,10 @@
 }
 .pet-ui-pill-action:hover:not(:disabled),
 .pet-ui-pill-action:focus-visible {
-  border-color: var(--pet-ui-pill-action-hover-border, color-mix(in srgb, var(--pet-ui-accent) 28%, var(--pet-ui-border)));
-  background: var(--pet-ui-pill-action-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, var(--pet-ui-accent) 12%));
+  border-color: var(--pet-ui-pill-action-hover-border, var(--pet-ui-border-strong));
+  background: var(--pet-ui-pill-action-hover-bg, var(--pet-ui-surface-strong));
   color: var(--pet-ui-pill-action-hover-color, var(--pet-ui-text));
-  box-shadow: var(--pet-ui-pill-action-hover-shadow, var(--pet-ui-focus-ring));
+  box-shadow: var(--pet-ui-pill-action-hover-shadow, none);
   outline: none;
 }
 .pet-ui-branch-button {
@@ -314,11 +314,18 @@
 }
 .pet-ui-branch-button:hover:not(:disabled),
 .pet-ui-branch-button:focus-visible {
-  border-color: var(--pet-ui-branch-button-hover-border, color-mix(in srgb, var(--pet-ui-accent) 28%, var(--pet-ui-border)));
-  background: var(--pet-ui-branch-button-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, var(--pet-ui-accent) 12%));
+  border-color: var(--pet-ui-branch-button-hover-border, var(--pet-ui-border-strong));
+  background: var(--pet-ui-branch-button-hover-bg, var(--pet-ui-surface-strong));
   color: var(--pet-ui-branch-button-hover-color, var(--pet-ui-text));
-  box-shadow: var(--pet-ui-branch-button-hover-shadow, var(--pet-ui-focus-ring));
+  box-shadow: var(--pet-ui-branch-button-hover-shadow, none);
   outline: none;
+}
+.pet-ui-icon-button:focus-visible:not(:disabled),
+.pet-ui-route-chip:focus-visible:not(:disabled),
+.pet-ui-pill-action:focus-visible:not(:disabled),
+.pet-ui-branch-button:focus-visible:not(:disabled) {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
 }
 .pet-ui-branch-button:disabled {
   cursor: default;
@@ -588,8 +595,12 @@
 }
 .pet-ui-select-menu__option:hover,
 .pet-ui-select-menu__option:focus-visible {
-  background: color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
+  background: var(--pet-ui-surface-strong);
   outline: none;
+}
+.pet-ui-select-menu__option:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
 }
 .pet-ui-compact-field {
   display: grid;

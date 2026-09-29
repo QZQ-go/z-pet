@@ -735,7 +735,7 @@ function renderActionEditorActionGroupActions({
 
 	return `
 			<div class="pet-action-editor-gallery-row__actions">
-				<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
 				${renderActionEditorActionGroupMenu({
         actionGroupId: actionGroup.id,
         openMenuId,

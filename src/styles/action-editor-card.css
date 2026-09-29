@@ -734,15 +734,6 @@
   width: 100%;
 }
 
-.pet-action-editor-gallery-row--materials [data-action-editor-add-material] {
-  --pet-ui-button-color: var(--pet-console-accent);
-  --pet-ui-button-bg: color-mix(in srgb, var(--pet-console-accent) 9%, var(--pet-console-surface));
-  --pet-ui-button-border: color-mix(in srgb, var(--pet-console-accent) 22%, var(--pet-console-border));
-  --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-console-accent) 13%, var(--pet-console-surface));
-  --pet-ui-button-hover-border: color-mix(in srgb, var(--pet-console-accent) 34%, var(--pet-console-border-strong));
-  --pet-ui-button-font-weight: 650;
-}
-
 .pet-action-editor-gallery-row--advanced [data-action-editor-manage-materials] {
   --pet-ui-button-color: var(--pet-console-muted);
   --pet-ui-button-bg: transparent;

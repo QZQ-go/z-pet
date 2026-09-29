@@ -147,8 +147,8 @@
 
 button.pet-ai-first-run__choice:hover,
 button.pet-ai-first-run__choice:focus-visible {
-  border-color: var(--pet-ai-accent-border-strong);
-  background: var(--pet-ai-accent-softer);
+  border-color: var(--pet-ui-border-strong);
+  background: var(--pet-ui-surface-strong);
 }
 
 .pet-ai-first-run__choice strong {
@@ -231,7 +231,8 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-settings-nav button:focus-visible,
 .pet-ai-config-card__model-heading button:focus-visible,
-.pet-ai-service-preset-card:focus-visible {
+.pet-ai-service-preset-card:focus-visible,
+button.pet-ai-first-run__choice:focus-visible {
   outline: var(--pet-ui-focus-outline);
   outline-offset: 2px;
 }
@@ -746,8 +747,8 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-service-preset-card:hover {
-  border-color: var(--pet-ai-accent-border-strong);
-  background: var(--pet-ai-accent-softer);
+  border-color: var(--pet-ui-border-strong);
+  background: var(--pet-ui-surface-strong);
 }
 
 .pet-ai-service-preset-card__arrow {

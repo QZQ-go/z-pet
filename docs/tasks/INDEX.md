@@ -59,6 +59,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0090](./done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-29 |
+| [ZP-2026-0096](./done/ZP-2026-0096-neutral-hover-language.md) | 统一普通 hover 的中性视觉语言 | 2026-09-29 |
 | [ZP-2026-0019](./done/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-28 |
 | [ZP-2026-0080](./done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) | 旧 native AI 聊天 adapter 退场裁决 | 2026-09-28 |
 | [ZP-2026-0083](./done/ZP-2026-0083-role-aware-hatch-interaction-profile.md) | Role-Aware Hatch Interaction Profile | 2026-09-28 |

@@ -627,13 +627,19 @@
 .pet-console-floating-action:hover,
 .pet-console-floating-action:focus-visible,
 .pet-console-floating-action:focus-within {
-  border-color: color-mix(in srgb, var(--pet-console-accent) 34%, transparent);
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, var(--pet-console-accent) 7%);
-  color: var(--pet-console-hover);
-  box-shadow: var(--pet-ai-focus-ring), 0 10px 24px rgba(36, 36, 33, 0.12);
+  border-color: var(--pet-ui-border-strong);
+  background: var(--pet-ui-surface-strong);
+  color: var(--pet-ui-text);
+  box-shadow: 0 10px 24px rgba(36, 36, 33, 0.12);
   outline: none;
   opacity: 1;
   transform: translateY(-1px);
+}
+
+.pet-console-floating-action:focus-visible,
+.pet-console-floating-action:focus-within {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
 }
 
 .pet-console-floating-action:active {

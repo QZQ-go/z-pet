@@ -177,8 +177,8 @@
 }
 
 .quick-input-surface__status [data-quick-input-action]:hover {
-	background: color-mix(in srgb, var(--pet-ui-accent) 8%, transparent);
-	border-color: color-mix(in srgb, var(--pet-ui-accent) 32%, transparent);
+	background: var(--pet-ui-surface-strong);
+	border-color: var(--pet-ui-border-strong);
 }
 
 .quick-input-surface__actions {
