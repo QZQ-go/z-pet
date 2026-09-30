@@ -38,9 +38,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface);
+  background: var(--pet-ui-surface);
   box-shadow: var(--pet-ui-shadow-surface);
 }
 
@@ -70,8 +70,8 @@
   border: 1px solid var(--pet-ui-border-strong);
   border-radius: var(--pet-ui-radius-pill);
   background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
@@ -87,7 +87,7 @@
 
 .pet-console-divider-preview__help:hover,
 .pet-console-divider-preview__help:focus-visible {
-  color: var(--pet-console-accent);
+  color: var(--pet-ui-accent);
   border-color: color-mix(in srgb, var(--pet-ui-accent) 28%, transparent);
   outline: none;
 }
@@ -102,7 +102,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--pet-ui-code-surface) 88%, transparent);
   color: var(--pet-ui-code-text);
-  font-family: var(--pet-console-font-body);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.5;
   letter-spacing: -0.01em;
@@ -136,9 +136,9 @@
   position: relative;
   min-height: 280px;
   padding: 12px 12px 0;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
+  background: var(--pet-ui-surface-soft);
   overflow: hidden;
   isolation: isolate;
 }
@@ -231,7 +231,7 @@
 }
 
 .pet-console-divider-preview__line:focus-visible {
-  outline: 2px solid var(--pet-console-accent);
+  outline: 2px solid var(--pet-ui-accent);
   outline-offset: 8px;
 }
 
@@ -243,12 +243,12 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: var(--pet-ui-radius-pill);
   background: color-mix(in srgb, var(--pet-ui-surface) 90%, transparent);
   box-shadow: var(--pet-ui-shadow-card);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-display);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.1em;

@@ -808,7 +808,7 @@ describe('console styles contract', () => {
       /height:\s*20px;/,
     ]);
     expectRuleContains('.pet-console-divider-preview__line:focus-visible', [
-      /outline:\s*2px\s+solid\s+var\(--pet-console-accent\);/,
+      /outline:\s*2px\s+solid\s+var\(--pet-ui-accent\);/,
     ]);
     expectRuleContains('.pet-console-divider-preview__copy', [
       /border-radius:\s*var\(--pet-ui-radius-pill\);/,

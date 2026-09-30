@@ -4,9 +4,9 @@
   gap: 12px;
   min-width: 0;
   padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--pet-console-accent) 24%, var(--pet-console-border));
+  border: 1px solid color-mix(in srgb, var(--pet-ui-accent) 24%, var(--pet-ui-border));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 96%, var(--pet-console-accent) 2%);
+  background: color-mix(in srgb, var(--pet-ui-surface) 96%, var(--pet-ui-accent) 2%);
 }
 
 .pet-action-editor-gallery-row--materials[data-action-editor-preview-selected="true"] .pet-action-editor-material-preview {
@@ -53,9 +53,9 @@
   width: max-content;
   max-width: 100%;
   padding: 3px 7px;
-  border: 1px solid color-mix(in srgb, var(--pet-console-accent) 22%, var(--pet-console-border));
+  border: 1px solid color-mix(in srgb, var(--pet-ui-accent) 22%, var(--pet-ui-border));
   border-radius: var(--pet-ui-radius-pill);
-  color: var(--pet-console-accent);
+  color: var(--pet-ui-accent);
   font-size: 12px;
   font-weight: 650;
 }
@@ -63,8 +63,8 @@
 .pet-action-editor-material-preview__title-row strong {
   margin: 0;
   overflow: hidden;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-display);
   font-size: 18px;
   line-height: 1.18;
   font-weight: 650;
@@ -75,7 +75,7 @@
 .pet-action-editor-material-preview__heading p {
   margin: 0;
   overflow: hidden;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 13px;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -94,14 +94,14 @@
 
 .pet-action-editor-material-preview__rail-head span {
   flex: 0 0 auto;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
 }
 
 .pet-action-editor-material-preview__rail-head strong {
   min-width: 0;
   overflow: hidden;
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font-size: 12px;
   font-weight: 650;
   text-align: right;
@@ -126,9 +126,9 @@
   display: grid;
   place-items: center;
   min-height: 150px;
-  border: 1px dashed var(--pet-console-border);
+  border: 1px dashed var(--pet-ui-border);
   border-radius: 8px;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 13px;
 }
 
@@ -184,7 +184,7 @@
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty {
-  border-color: color-mix(in srgb, var(--pet-console-border) 70%, transparent);
+  border-color: color-mix(in srgb, var(--pet-ui-border) 70%, transparent);
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile {
@@ -202,9 +202,9 @@
   aspect-ratio: 1 / 1;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 92%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile[data-action-editor-material-cover="true"] {
@@ -222,7 +222,7 @@
   padding: 8px;
   box-sizing: border-box;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--pet-console-surface-strong) 54%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface-strong) 54%, transparent);
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb img {
@@ -269,8 +269,8 @@
   flex-basis: 92px;
   width: 92px;
   min-height: 104px;
-  border-color: var(--pet-console-border);
-  background: color-mix(in srgb, var(--pet-console-surface) 92%, transparent);
+  border-color: var(--pet-ui-border);
+  background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
 }
 
 .pet-action-editor-advanced-stage .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile--image-only {
@@ -317,9 +317,9 @@
   min-width: 0;
   overflow: hidden;
   padding: 10px 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-ui-surface) 76%, var(--pet-console-surface));
+  background: var(--pet-ui-surface);
 }
 
 .pet-action-editor-gallery-row--materials {
@@ -327,7 +327,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  background: color-mix(in srgb, var(--pet-console-surface) 90%, var(--pet-console-bg));
+  background: color-mix(in srgb, var(--pet-ui-surface) 90%, var(--pet-ui-bg));
 }
 
 .pet-action-editor-gallery-row--advanced {
@@ -339,22 +339,22 @@
   column-gap: 16px;
   row-gap: 6px;
   padding: 14px 16px;
-  border-color: color-mix(in srgb, var(--pet-console-border) 70%, transparent);
-  background: color-mix(in srgb, var(--pet-console-surface) 96%, var(--pet-console-bg));
+  border-color: color-mix(in srgb, var(--pet-ui-border) 70%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 96%, var(--pet-ui-bg));
 }
 
 .pet-action-editor-gallery-row--materials:hover,
 .pet-action-editor-gallery-row--materials:focus-within,
 .pet-action-editor-gallery-row--advanced:hover,
 .pet-action-editor-gallery-row--advanced:focus-within {
-  border-color: color-mix(in srgb, var(--pet-console-border-strong) 82%, transparent);
-  background: var(--pet-console-surface);
+  border-color: color-mix(in srgb, var(--pet-ui-border-strong) 82%, transparent);
+  background: var(--pet-ui-surface);
 }
 
 .pet-action-editor-gallery-row--materials[data-action-editor-preview-selected="true"] {
   grid-template-columns: minmax(0, 1fr);
-  border-color: color-mix(in srgb, var(--pet-console-accent) 38%, var(--pet-console-border-strong));
-  background: color-mix(in srgb, var(--pet-console-accent) 4%, var(--pet-console-surface));
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 38%, var(--pet-ui-border-strong));
+  background: color-mix(in srgb, var(--pet-ui-accent) 4%, var(--pet-ui-surface));
   overflow: visible;
 }
 
@@ -397,7 +397,7 @@
   gap: 2px;
   min-width: 0;
   overflow: hidden;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
   line-height: 1.35;
 }
@@ -412,7 +412,7 @@
 }
 
 .pet-action-editor-gallery-row__pool > strong {
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font-size: 13px;
   font-weight: 650;
 }
@@ -458,9 +458,9 @@
   width: 86px;
   min-height: 112px;
   box-sizing: border-box;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent);
 }
 
 .pet-action-editor-gallery-row--materials .pet-action-editor-gallery-row__material-tile,
@@ -469,14 +469,14 @@
   flex-basis: 82px;
   width: 82px;
   min-height: 102px;
-  background: color-mix(in srgb, var(--pet-console-surface) 96%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 96%, transparent);
 }
 
 .pet-action-editor-gallery-row__material-tile {
   position: relative;
   display: block;
   padding: 0;
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font: inherit;
   text-align: left;
 }
@@ -506,23 +506,22 @@
 }
 
 .pet-action-editor-gallery-row__material-tile[data-action-editor-material-cover="true"] {
-  border-color: color-mix(in srgb, var(--pet-console-accent) 42%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pet-console-accent) 11%, transparent);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 42%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pet-ui-accent) 11%, transparent);
 }
 
 .pet-action-editor-gallery-row__material-tile[data-action-editor-material-selected="true"] {
-  border-color: color-mix(in srgb, var(--pet-console-accent) 62%, var(--pet-console-border));
-  background: color-mix(in srgb, var(--pet-console-accent) 8%, var(--pet-console-surface));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-console-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 62%, var(--pet-ui-border));
+  background: color-mix(in srgb, var(--pet-ui-accent) 8%, var(--pet-ui-surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
 }
 
 .pet-action-editor-gallery-row__material-tile:hover,
 .pet-action-editor-gallery-row__material-tile:focus-within {
-  border-color: color-mix(in srgb, var(--pet-console-accent) 46%, var(--pet-console-border-strong));
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 46%, var(--pet-ui-border-strong));
 }
 
-.pet-action-editor-gallery-row__material-preview-button:focus-visible,
-.pet-action-editor-gallery-row__material-menu-trigger:focus-visible {
+.pet-action-editor-gallery-row__material-preview-button:focus-visible {
   outline: none;
 }
 
@@ -533,6 +532,9 @@
   z-index: 3;
 }
 
+/* ZP-2026-0097.5 批次 E：material menu trigger 只保留 26px 几何、opacity 与领域
+   transition / 可见性；border / background / color 外壳及 hover / focus / expanded
+   状态由共享 .pet-ui-menu-trigger 基线接管，focus outline 不再被页面清除。 */
 .pet-action-editor-gallery-row__material-menu-trigger {
   --pet-ui-menu-trigger-size: 26px;
   width: 26px;
@@ -540,28 +542,17 @@
   height: 26px;
   min-height: 26px;
   padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--pet-console-muted);
   opacity: 1;
   transition:
-    opacity var(--pet-console-transition-fast),
-    background var(--pet-console-transition-fast),
-    border-color var(--pet-console-transition-fast);
+    opacity var(--pet-ui-motion-fast),
+    background var(--pet-ui-motion-fast),
+    border-color var(--pet-ui-motion-fast);
 }
 
 .pet-action-editor-gallery-row__material-tile:hover .pet-action-editor-gallery-row__material-menu-trigger,
 .pet-action-editor-gallery-row__material-tile:focus-within .pet-action-editor-gallery-row__material-menu-trigger,
 .pet-action-editor-gallery-row__material-menu-trigger[aria-expanded="true"] {
   opacity: 1;
-}
-
-.pet-action-editor-gallery-row__material-menu-trigger:hover,
-.pet-action-editor-gallery-row__material-menu-trigger:focus-visible,
-.pet-action-editor-gallery-row__material-menu-trigger[aria-expanded="true"] {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--pet-console-text) 7%, transparent);
-  color: var(--pet-console-text);
 }
 
 .pet-action-editor-gallery-row__material-menu {
@@ -581,7 +572,7 @@
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 6px;
-  background: var(--pet-console-surface-strong);
+  background: var(--pet-ui-surface-strong);
 }
 
 .pet-action-editor-gallery-row__material-thumb img {
@@ -611,7 +602,7 @@
 }
 
 .pet-action-editor-gallery-row__material-meta small {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 11px;
 }
 
@@ -634,7 +625,7 @@
 }
 
 .pet-action-editor-gallery-row__material-caption small {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 11px;
 }
 
@@ -644,8 +635,8 @@
   align-content: center;
   gap: 6px;
   padding: 8px;
-  color: var(--pet-console-accent);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-accent);
+  font-family: var(--pet-ui-font-body);
   cursor: pointer;
 }
 
@@ -655,7 +646,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--pet-console-accent) 12%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
   font-size: 22px;
   line-height: 1;
 }
@@ -673,7 +664,7 @@
 
 .pet-action-editor-gallery-row__add-tile:hover,
 .pet-action-editor-gallery-row__add-tile:focus-visible {
-  border-color: color-mix(in srgb, var(--pet-console-accent) 42%, transparent);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 42%, transparent);
   outline: none;
 }
 
@@ -681,7 +672,7 @@
   display: grid;
   place-items: center;
   padding: 8px;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
   text-align: center;
   border-style: dashed;
@@ -805,7 +796,7 @@
 .pet-action-editor-action-card__copy h3 {
   margin: 0;
   overflow: hidden;
-  font-family: var(--pet-console-font-display);
+  font-family: var(--pet-ui-font-display);
   font-size: 18px;
   line-height: 1.2;
   letter-spacing: 0;
@@ -821,8 +812,8 @@
 .pet-action-editor-action-card__description {
   margin: 0;
   overflow: hidden;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.55;
   text-overflow: ellipsis;
@@ -836,8 +827,8 @@
 .pet-action-editor-action-card__summary-meta {
   margin: 0;
   overflow: hidden;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-mono);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-mono);
   font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -847,7 +838,7 @@
 }
 
 .pet-action-editor-gallery-row--materials .pet-action-editor-action-card__summary-meta {
-  font-family: var(--pet-console-font-body);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   letter-spacing: 0;
   text-transform: none;
@@ -877,7 +868,7 @@
   .pet-action-editor-advanced-inspector {
     padding-top: 12px;
     padding-left: 0;
-    border-top: 1px solid var(--pet-console-border);
+    border-top: 1px solid var(--pet-ui-border);
     border-left: 0;
   }
 
@@ -958,8 +949,8 @@
 
 .pet-action-editor-action-card__material-summary {
   margin: 8px 0 0;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.4;
   text-align: center;
@@ -975,7 +966,7 @@
 [data-action-editor-preview-actions] > button {
   border-color: var(--pet-ui-overlay-border);
   background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   box-shadow: var(--pet-ui-shadow-toast);
   backdrop-filter: blur(18px) saturate(150%);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
@@ -983,19 +974,19 @@
 
 [data-action-editor-preview-actions] > [data-action-editor-choose-library] {
   background: color-mix(in srgb, var(--pet-ui-surface) 96%, transparent);
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
 }
 
 [data-action-editor-preview-actions] > [data-action="reset-action-editor-asset"] {
   background: color-mix(in srgb, var(--pet-ui-surface) 78%, transparent);
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-text-muted);
 }
 
 [data-action-editor-preview-actions] > button:hover,
 [data-action-editor-preview-actions] > button:focus-visible {
   border-color: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
   background: var(--pet-ui-surface);
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
 }
 
 .pet-action-editor-action-card__preview-stage {
@@ -1013,9 +1004,9 @@
   display: grid;
   place-items: center;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface-strong) 64%, transparent);
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  background: color-mix(in srgb, var(--pet-ui-surface-strong) 64%, transparent);
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -1168,19 +1159,19 @@
 }
 
 .pet-action-editor-gallery-row--advanced .pet-console-field__title {
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font-size: 13px;
   font-weight: 650;
 }
 
 .pet-action-editor-gallery-row--advanced .pet-console-field__hint {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
   line-height: 1.45;
 }
 
 .pet-action-editor-gallery-row--advanced .pet-console-field output {
-  font-family: var(--pet-console-font-body);
+  font-family: var(--pet-ui-font-body);
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0;
@@ -1197,7 +1188,7 @@
 .pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target {
   min-height: 34px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 86%, var(--pet-console-surface-strong));
+  background: color-mix(in srgb, var(--pet-ui-surface) 86%, var(--pet-ui-surface-strong));
   font-size: 13px;
 }
 
@@ -1211,9 +1202,9 @@
 }
 
 .pet-action-editor-action-card__advanced {
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent);
 }
 
 .pet-action-editor-action-card__advanced-summary {
@@ -1223,7 +1214,7 @@
   gap: 12px;
   min-height: 40px;
   padding: 0 12px;
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   cursor: pointer;
   list-style: none;
 }
@@ -1254,7 +1245,7 @@
 .pet-action-editor-action-card__advanced-summary small {
   min-width: 0;
   overflow: hidden;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -1294,19 +1285,19 @@
   display: flex;
   align-items: center;
   padding: 0 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
-  color: var(--pet-console-text);
+  background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent);
+  color: var(--pet-ui-text);
 }
 
 .pet-action-editor-action-card__select {
   width: 100%;
   min-height: 38px;
   padding: 0 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
-  color: var(--pet-console-text);
+  background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent);
+  color: var(--pet-ui-text);
   font: inherit;
 }

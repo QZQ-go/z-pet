@@ -177,7 +177,9 @@ const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|chat|console|backup|legacy)-[a
 // 结构。消息内容控件（pet-chat-message*、code-block、editor）、gallery
 // caption / status / 图片 / stage 与舞台领域结构不属于已迁移 chrome，
 // 不得加入此列表。
-const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-gallery-pagination$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$/;
+// 批次 C 后续：action-editor 的隐藏原生筛选代理与材料菜单入口已复用共享
+// select/menu-trigger 状态，不再由页面定义控件外壳。
+const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-gallery-pagination$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$|^pet-action-editor-(?:list-controls__filter-select|gallery-row__material-menu-trigger)$/;
 
 // --pet-ui- 命名空间三段式：系统尺度查 tokens.css 声明；theme canonical 族
 // （content/surface/action/status/on-action/scrim/focus/field/disabled/bg/text/
@@ -833,9 +835,10 @@ describe('semantic token contract', () => {
 // console / context alias。
 // 批次 C 把 console-assistant-skills / console-divider / action-editor /
 // action-editor-card / action-editor-picker 纳入同类门禁：assistant-skills
-// 配色 / 字体 alias 实际清零（own 为空）；divider 与 action-editor 族 own
-// 是 console（stage 几何 token 与迁移途中的外壳 alias 合法），action-editor
-// 页面自身 namespace 不在跨面 alias 模式内。
+// 配色 / 字体 alias 实际清零（own 为空）；批次 E 又清零 divider / action-editor
+// 族的颜色 / 字体 alias。四张 sheet 的 own 仍是 console，仅用于 stage 几何 /
+// motion token；canonical visual gate 单独禁止旧颜色 / 字体 alias，页面自身
+// namespace 不在跨面 alias 模式内。
 // =============================================================================
 
 const RAW_COLOR_SHEET_NAMES = [
@@ -857,9 +860,9 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	// ZP-2026-0097.5 批次 C：assistant-skills 的 --pet-console-* 配色 / 字体
 	// alias 已逐项替换为 --pet-ui-* canonical / semantic，own 为空即可断言零回流。
 	['console-assistant-skills', []],
-	// divider / action-editor 族仍消费 console 外壳 token（stage 几何、迁移途中
-	// 的配色 alias），own 是 console；--pet-action-editor-* 自身 namespace 不在
-	// 跨面 alias 模式内，页面几何 token 不受影响。
+	// divider / action-editor 族仍消费少量 console 几何 token，own 暂保留
+	// 为 console；颜色 / 字体 alias 与 motion token 由下方 canonical gate 收紧。
+	// --pet-action-editor-* 自身 namespace 不在跨面 alias 模式内，页面几何 token 不受影响。
 	['console-divider', ['console']],
 	['action-editor', ['console']],
 	['action-editor-card', ['console']],
@@ -874,6 +877,7 @@ const MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES = ['console-suite', 'console-asset
 const MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES = [
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 ] as const;
+const CONSOLE_VISUAL_ALIAS_PATTERN = /^--pet-console-(?:bg|sidebar-bg|surface(?:-strong|-soft)?|border(?:-strong)?|text|muted|subtle|accent|hover|shadow|font-(?:display|body|mono|ui))(?:$|-)/;
 const PAGE_REPAINT_SHEET_NAMES = [
 	...MIGRATED_CONSOLE_PAGE_SHEET_NAMES,
 	...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES,
@@ -968,6 +972,24 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 			crossSurfaceAliasFindings(repoSheet(name), ownNamespaces));
 
 		expect(findings.map(formatBoundaryViolation), 'cross-surface alias gate findings').toEqual([]);
+	});
+
+	it('keeps console-family color and font consumers on canonical UI tokens', () => {
+		const findings: string[] = [];
+		for (const sheetName of MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES) {
+			for (const rule of repoSheet(sheetName)) {
+				for (const declaration of rule.declarations) {
+					eachValueNode(rule, declaration, (node) => {
+						const reference = firstVarName(node);
+						if (reference && CONSOLE_VISUAL_ALIAS_PATTERN.test(reference.name)) {
+							findings.push(`${sheetName} | ${rule.selector} | ${declaration.property} | ${reference.name}`);
+						}
+					});
+				}
+			}
+		}
+
+		expect(findings, 'legacy console visual aliases').toEqual([]);
 	});
 
 	it('keeps retired AI/backup/legacy/chat/console-toast/suite/gallery families out of the primitive adapter layer', () => {

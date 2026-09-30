@@ -26,8 +26,8 @@
 
 .pet-action-editor-picker-dialog__summary {
   margin: 3px 0 0;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.35;
 }
@@ -56,7 +56,7 @@
 
 .pet-action-editor-picker__header h3 {
   margin: 0;
-  font-family: var(--pet-console-font-display);
+  font-family: var(--pet-ui-font-display);
   font-size: 22px;
   line-height: 1.12;
   letter-spacing: -0.03em;
@@ -84,7 +84,7 @@
   flex: 0 0 auto;
   width: 18px;
   height: 18px;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
 }
 
 .pet-action-editor-picker [data-action-editor-picker-search] {
@@ -96,8 +96,8 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-body);
   font-size: 14px;
   line-height: 1.4;
 }
@@ -131,8 +131,8 @@
   border: 1px solid var(--pet-ui-border);
   border-radius: 18px;
   background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
@@ -179,7 +179,7 @@
   background:
     radial-gradient(circle at top, color-mix(in srgb, var(--pet-ui-accent) 10%, transparent), transparent 72%),
     linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 92%, transparent), color-mix(in srgb, var(--pet-ui-surface-soft) 86%, transparent)),
-    var(--pet-console-bg);
+    var(--pet-ui-bg);
   object-fit: contain;
   object-position: center;
 }

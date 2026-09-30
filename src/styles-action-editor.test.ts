@@ -208,9 +208,9 @@ describe('action editor styles contract', () => {
 			/justify-content:\s*space-between;/,
 			/gap:\s*12px;/,
 			/padding:\s*8px\s+10px;/,
-			/border:\s*1px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-console-border\)\s*72%,\s*transparent\);/,
+			/border:\s*1px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-ui-border\)\s*72%,\s*transparent\);/,
 			/border-radius:\s*8px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*68%,\s*transparent\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*68%,\s*transparent\);/,
 		]);
 		expectRuleContains('.pet-action-editor-list-controls__filter', [
 			/display:\s*flex;/,
@@ -227,7 +227,7 @@ describe('action editor styles contract', () => {
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
 			/gap:\s*10px;/,
-			/color:\s*var\(--pet-console-subtle\);/,
+			/color:\s*var\(--pet-ui-text-subtle\);/,
 			/font-size:\s*13px;/,
 		]);
 		expectRuleContains('.pet-action-editor-pagination', [
@@ -251,7 +251,7 @@ describe('action editor styles contract', () => {
 			/\.pet-action-editor-pagination > \.pet-ui-button:disabled\s*\{[^}]*(?:color|background|border|box-shadow|opacity):/,
 		);
 		expectRuleContains('.pet-action-editor-pagination__status', [
-			/font-family:\s*var\(--pet-console-font-body\);/,
+			/font-family:\s*var\(--pet-ui-font-body\);/,
 			/font-size:\s*13px;/,
 			/letter-spacing:\s*0;/,
 		]);
@@ -344,7 +344,7 @@ describe('action editor styles contract', () => {
       /gap:\s*12px;/,
       /overflow:\s*hidden;/,
       /padding:\s*10px\s+12px;/,
-      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+      /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /border-radius:\s*8px;/,
     ]);
     expectRuleContains('.pet-action-editor-gallery-row--materials', [
@@ -399,7 +399,7 @@ describe('action editor styles contract', () => {
     expectRuleContains('.pet-action-editor-gallery-row__add-tile', [
       /display:\s*grid;/,
       /place-items:\s*center;/,
-      /color:\s*var\(--pet-console-accent\);/,
+      /color:\s*var\(--pet-ui-accent\);/,
     ]);
     expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-action-card', [
       /--pet-ui-card-gap:\s*14px;/,
@@ -513,17 +513,17 @@ describe('action editor styles contract', () => {
     expectRuleContains('[data-action-editor-preview-actions] > button', [
       /border-color:\s*var\(--pet-ui-overlay-border\);/,
       /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+86%,\s*transparent\);/,
-      /color:\s*var\(--pet-console-text\);/,
+      /color:\s*var\(--pet-ui-text\);/,
       /box-shadow:\s*var\(--pet-ui-shadow-toast\);/,
       /backdrop-filter:\s*blur\(18px\)\s+saturate\(150%\);/,
     ]);
     expectRuleContains('[data-action-editor-preview-actions] > [data-action-editor-choose-library]', [
       /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+96%,\s*transparent\);/,
-      /color:\s*var\(--pet-console-text\);/,
+      /color:\s*var\(--pet-ui-text\);/,
     ]);
     expectRuleContains('[data-action-editor-preview-actions] > [data-action="reset-action-editor-asset"]', [
       /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+78%,\s*transparent\);/,
-      /color:\s*var\(--pet-console-muted\);/,
+      /color:\s*var\(--pet-ui-text-muted\);/,
     ]);
     expectRuleContains('[data-action-editor-preview-actions] > button:hover,\n[data-action-editor-preview-actions] > button:focus-visible', [
       /border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+86%,\s*transparent\);/,
@@ -746,10 +746,15 @@ describe('action editor styles contract', () => {
 			/width:\s*100%;/,
 			/min-height:\s*38px;/,
 			/padding:\s*0\s+12px;/,
-			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*10px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*88%,\s*transparent\);/,
-			/color:\s*var\(--pet-console-text\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*88%,\s*transparent\);/,
+			/color:\s*var\(--pet-ui-text\);/,
+		]);
+		// 批次 E：材料菜单入口保留领域 26px 几何与过渡，但 motion 直接消费 canonical token。
+		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-gallery-row__material-menu-trigger', [
+			/--pet-ui-menu-trigger-size:\s*26px;/,
+			/transition:\s*opacity\s+var\(--pet-ui-motion-fast\),\s*background\s+var\(--pet-ui-motion-fast\),\s*border-color\s+var\(--pet-ui-motion-fast\);/,
 		]);
 	});
 
@@ -798,7 +803,7 @@ describe('action editor styles contract', () => {
 			/flex:\s*0\s+0\s+auto;/,
 			/width:\s*18px;/,
 			/height:\s*18px;/,
-			/color:\s*var\(--pet-console-subtle\);/,
+			/color:\s*var\(--pet-ui-text-subtle\);/,
 		]);
 		expectRuleContains('.pet-action-editor-picker [data-action-editor-picker-search]', [
 			/flex:\s*1\s+1\s+auto;/,
@@ -828,7 +833,7 @@ describe('action editor styles contract', () => {
 			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*18px;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*88%,\s*transparent\);/,
-			/font-family:\s*var\(--pet-console-font-display\);/,
+			/font-family:\s*var\(--pet-ui-font-display\);/,
 			/font-size:\s*13px;/,
 			/font-weight:\s*500;/,
 			/line-height:\s*1\.2;/,
