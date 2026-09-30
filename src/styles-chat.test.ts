@@ -532,8 +532,8 @@ describe('chat styles contract', () => {
       /justify-items:\s*stretch;/,
       /padding:\s*8px\s+14px\s+16px;/,
       /border-left:\s*0;/,
-      /border-top:\s*1px\s+solid\s+rgba\(29,\s*29,\s*31,\s*0\.06\);/,
-      /linear-gradient\(180deg,\s*rgba\(29,\s*29,\s*31,\s*0\.035\),\s*transparent\s+22px\)/,
+      /border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+22px\)/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor', [
       /left:\s*var\(--pet-chat-companion-floor-x,\s*50%\);/,
@@ -648,5 +648,28 @@ describe('chat styles contract', () => {
       /flex:\s*0\s+0\s+16px;/,
       /text-align:\s*center;/,
     ]);
+  });
+
+  it('derives the companion stage wash, floor and rail-stage chrome from canonical tokens (ZP-2026-0097.5 批次 D)', () => {
+    // companion stage 领域视觉保留：顶部 wash、底部 floor、rail-stage 边线与渐变
+    // 只把 raw 色换成 --pet-ui-* semantic / color-mix，light/dark 自动跟随。
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage', [
+      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+70%,\s*transparent\),\s*transparent\s+42%\)/,
+      /color-mix\(in srgb,\s*var\(--pet-console-surface-soft\)\s+76%,\s*var\(--pet-console-bg\)\)/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage::before', [
+      /radial-gradient\(180px 130px at 58% 68%,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+58%,\s*transparent\),\s*transparent\s+68%\)/,
+      /linear-gradient\(90deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+28%,\s*transparent\s+72%,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+2\.5%,\s*transparent\)\)/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage__floor', [
+      /radial-gradient\(ellipse at center,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+16%,\s*transparent\)\s+0%,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+8%,\s*transparent\)\s+42%,\s*transparent\s+72%\)/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage', [
+      /border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+22px\)/,
+    ]);
+    // app-shell 不再携带 raw 色值（布局与 console/chat 外壳 alias 保持不变）。
+    expect(appShellStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(appShellStyles).not.toMatch(/rgba?\(/);
   });
 });

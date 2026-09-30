@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	styles,
 	expectRuleContains,
+	expectRuleOmits,
 	expectNoRule,
 } from './styles-contract-test-helper';
 
@@ -36,12 +37,62 @@ describe('pet surface styles contract', () => {
 		expectRuleContains(
 			'.pet-stage[data-pet-performance-power-mode="low-power"][data-pet-visual-effects="reduced"] .pet-context-menu',
 			[
-				/box-shadow:\s*0\s+8px\s+18px\s+rgba\(15,\s*23,\s*42,\s*0\.1\);/,
+				/box-shadow:\s*var\(--pet-ui-shadow-soft\);/,
 				/backdrop-filter:\s*blur\(6px\)\s+saturate\(110%\);/,
 				/-webkit-backdrop-filter:\s*blur\(6px\)\s+saturate\(110%\);/,
 			],
 		);
 		expect(styles).not.toMatch(/\.pet-stage\[data-os="windows"\]\s+\.pet-context-menu\s*{[^}]*backdrop-filter:\s*blur\(6px\)/);
+	});
+
+	it('maps the pet context-menu, resize frame and danger domain tokens onto canonical --pet-ui-* values', () => {
+		// ZP-2026-0097.5 批次 D：领域变量名保持兼容，值改为 canonical 语义映射，
+		// light/dark 跟随 :root[data-pet-theme] 的 --pet-ui-* 主题值，不再锁死固定浅色 raw 值。
+		expect(styles).toMatch(/--pet-context-menu-border:\s*var\(--pet-ui-border\);/);
+		expect(styles).toMatch(/--pet-context-menu-border-strong:\s*var\(--pet-ui-border-strong\);/);
+		expect(styles).toMatch(/--pet-context-menu-fill:\s*color-mix\(in srgb, var\(--pet-ui-surface\)\s+78%,\s*transparent\);/);
+		expect(styles).toMatch(/--pet-context-menu-hover-fill:\s*color-mix\(in srgb, var\(--pet-ui-text\)\s+6%,\s*transparent\);/);
+		expect(styles).toMatch(/--pet-context-menu-shadow:\s*var\(--pet-ui-shadow-soft\),\s*var\(--pet-ui-shadow-tooltip\);/);
+		expect(styles).toMatch(/--pet-context-menu-text:\s*var\(--pet-ui-content-primary\);/);
+		expect(styles).toMatch(/--pet-resize-frame-stroke:\s*var\(--pet-ui-border-strong\);/);
+		expect(styles).toMatch(/--pet-menu-danger:\s*var\(--pet-ui-status-danger\);/);
+		expect(styles).toMatch(/--pet-menu-danger-hover:\s*var\(--pet-ui-status-danger-hover\);/);
+		// 领域变量定义处不再出现旧 raw 浅色值（#cf2d56 / rgba(15,23,42,*) / rgba(255,255,255,*)）。
+		expect(styles).not.toMatch(/--pet-context-menu-(?:border|border-strong|fill|hover-fill|shadow|text):\s*(?:#|rgba?\()/);
+		expect(styles).not.toMatch(/--pet-resize-frame-(?:stroke|highlight):\s*(?:#|rgba?\()/);
+		expect(styles).not.toMatch(/--pet-menu-danger(?:-hover)?:\s*(?:#|rgba?\()/);
+	});
+
+	it('derives the Chrome-like menu glass, states and separator from canonical tokens', () => {
+		expectRuleContains('.pet-context-menu', [
+			/background:\s*linear-gradient\(180deg, color-mix\(in srgb, var\(--pet-ui-surface\)\s+86%,\s*transparent\),\s*color-mix\(in srgb, var\(--pet-ui-surface\)\s+62%,\s*transparent\)\),\s*var\(--pet-context-menu-fill\);/,
+		]);
+		// resize action bar 主规则：低功耗规则在文件更早处也命中 `.pet-resize-actions {`，
+		// 规则块查找会取错块，这里用整段正则定位主规则的背景声明。
+		expect(styles).toMatch(/\.pet-resize-actions\s*\{[^}]*background:\s*linear-gradient\(180deg,\s*color-mix\(in srgb, var\(--pet-ui-surface\)\s+88%,\s*transparent\),\s*color-mix\(in srgb, var\(--pet-ui-surface\)\s+64%,\s*transparent\)\),\s*var\(--pet-context-menu-fill\);/);
+		expectRuleContains('.pet-context-menu__action[role="menuitemcheckbox"]::after', [
+			/color:\s*var\(--pet-ui-accent\);/,
+		]);
+		expectRuleContains('.pet-context-menu__action:focus-visible', [
+			/background:\s*var\(--pet-ui-focus-quiet-bg\);/,
+			/box-shadow:\s*var\(--pet-ui-focus-quiet-ring\);/,
+		]);
+		expectRuleContains(/\.pet-context-menu__action\[data-destructive="true"\]:hover,\s*\.pet-context-menu__action\[data-destructive="true"\]:focus-visible/, [
+			/color:\s*var\(--pet-menu-danger-hover\);/,
+			/background:\s*var\(--pet-ui-status-danger-soft\);/,
+			/border-color:\s*var\(--pet-ui-status-danger-border\);/,
+		]);
+		expectRuleContains('.pet-context-menu__separator', [
+			/background:\s*var\(--pet-ui-border\);/,
+		]);
+		expectRuleContains('.pet-resize-scale-label__value::selection', [
+			/background:\s*color-mix\(in srgb, var\(--pet-ui-accent\)\s+18%,\s*transparent\);/,
+		]);
+		// 菜单 / resize action / frame / scale label 的颜色声明不再携带 raw rgba；
+		// hit-test 调试面、括角把手描边与桌宠卡片 focus 仍是领域自有 raw 表面。
+		expectRuleOmits('.pet-context-menu__separator', [/rgba\(/]);
+		expectRuleOmits('.pet-resize-scale-label__value::selection', [/rgba\(/]);
+		expectRuleOmits(/\.pet-context-menu__action\[data-destructive="true"\]:hover,\s*\.pet-context-menu__action\[data-destructive="true"\]:focus-visible/, [/rgba\(/]);
 	});
 
 	it('anchors the resize overlay and action bar to the centered subject frame', () => {
@@ -51,9 +102,9 @@ describe('pet surface styles contract', () => {
 		expect(styles).toMatch(/\.pet-resize-actions\s*{[^}]*position:\s*absolute;[^}]*left:\s*calc\(var\(--pet-resize-preview-offset-x,\s*0px\)\s*\+\s*\(var\(--pet-visual-left-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-left-ratio,[^)]+\)\)\)\s*\+\s*var\(--pet-visual-right-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-right-ratio,[^)]+\)\)\)\)\s*\/\s*2\);[^}]*top:\s*calc\(var\(--pet-resize-preview-anchor-offset-y,\s*0px\)\s*\+\s*var\(--pet-visual-bottom-px,\s*calc\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*\*\s*var\(--pet-visual-bottom-ratio,[^)]+\)\)\)\s*\+\s*var\(--pet-resize-frame-padding\)\s*\+\s*18px\);[^}]*bottom:\s*auto;[^}]*transform:\s*translateX\(-50%\);[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*calc\(100%\s*-\s*16px\);[^}]*gap:\s*2px;[^}]*padding:\s*4px;[^}]*border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);[^}]*border-radius:\s*8px;[^}]*background:\s*[\s\S]*var\(--pet-context-menu-fill\);[^}]*box-shadow:\s*var\(--pet-context-menu-shadow\);[^}]*backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);[^}]*pointer-events:\s*auto;/);
 		expect(styles).toMatch(/\.pet-resize-action\s*{[^}]*min-height:\s*24px;[^}]*padding:\s*3px\s+7px;[^}]*border-radius:\s*7px;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*12px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*white-space:\s*nowrap;/);
 		expect(styles).toMatch(/\.pet-resize-action:hover\s*{[^}]*background:\s*var\(--pet-context-menu-hover-fill\);[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*border-color:\s*transparent;/);
-		expect(styles).toMatch(/\.pet-resize-action:focus-visible\s*{[^}]*background:\s*rgba\(15,\s*23,\s*42,\s*0\.08\);[^}]*border-color:\s*var\(--pet-context-menu-border-strong\);[^}]*box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.12\);/);
+		expect(styles).toMatch(/\.pet-resize-action:focus-visible\s*{[^}]*background:\s*var\(--pet-ui-focus-quiet-bg\);[^}]*border-color:\s*var\(--pet-context-menu-border-strong\);[^}]*box-shadow:\s*var\(--pet-ui-focus-quiet-ring\);/);
 		expect(styles).toMatch(/\.pet-resize-scale-label\s*{[^}]*position:\s*static;[^}]*min-height:\s*24px;[^}]*transform:\s*none;[^}]*gap:\s*6px;[^}]*padding:\s*3px\s+5px\s+3px\s+7px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*12px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*pointer-events:\s*auto;[^}]*cursor:\s*text;/);
-		expect(styles).toMatch(/\.pet-resize-scale-label::after\s*{[^}]*content:\s*'\|';[^}]*color:\s*rgba\(15,\s*23,\s*42,\s*0\.28\);/);
+		expect(styles).toMatch(/\.pet-resize-scale-label::after\s*{[^}]*content:\s*'\|';[^}]*color:\s*color-mix\(in srgb, var\(--pet-ui-text\)\s+28%,\s*transparent\);/);
 		expect(styles).toMatch(/\.pet-resize-scale-label__value\s*{[^}]*display:\s*inline-block;[^}]*min-width:\s*2\.75ch;[^}]*padding:\s*0;[^}]*outline:\s*0;[^}]*text-align:\s*right;/);
 		expect(styles).toMatch(/\.pet-resize-scale-label\[data-editing\]\s+\.pet-resize-scale-label__value\s*{[^}]*min-width:\s*4ch;/);
 		expect(styles).toMatch(/\.pet-resize-hit-test-debug\s*{[^}]*position:\s*absolute;[^}]*pointer-events:\s*none;/);
@@ -84,9 +135,9 @@ describe('pet surface styles contract', () => {
 
 	it('expands the visual frame outward so it stays centered on the rendered image bounds', () => {
     expect(styles).toMatch(/--pet-resize-frame-padding:\s*10px;/);
-    expect(styles).toMatch(/--pet-resize-frame-stroke:\s*rgba\(15,\s*23,\s*42,\s*0\.16\);/);
-    expect(styles).toMatch(/--pet-resize-frame-highlight:\s*rgba\(255,\s*255,\s*255,\s*0\.22\);/);
-    expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*position:\s*absolute;[^}]*left:\s*calc\(var\(--pet-resize-preview-offset-x,\s*0px\)\s*\+\s*var\(--pet-visual-left-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-left-ratio,[^)]+\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*top:\s*calc\(var\(--pet-resize-preview-anchor-offset-y,\s*0px\)\s*\+\s*var\(--pet-visual-top-px,\s*calc\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*\*\s*var\(--pet-visual-top-ratio,[^)]+\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*right:\s*calc\(\(var\(--pet-resize-canvas-frame-width,\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\)\s*-\s*\(var\(--pet-resize-preview-offset-x,\s*0px\)\s*\+\s*var\(--pet-visual-right-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-right-ratio,[^)]+\)\)\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*bottom:\s*calc\(\(var\(--pet-resize-canvas-frame-height,\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\)\s*-\s*\(var\(--pet-resize-preview-anchor-offset-y,\s*0px\)\s*\+\s*var\(--pet-visual-bottom-px,\s*calc\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*\*\s*var\(--pet-visual-bottom-ratio,[^)]+\)\)\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*box-sizing:\s*border-box;[^}]*border:\s*1px\s+solid\s+var\(--pet-resize-frame-stroke\);[^}]*border-radius:\s*10px;[^}]*box-shadow:\s*[\s\S]*inset\s+0\s+0\s+0\s+1px\s+var\(--pet-resize-frame-highlight\),[\s\S]*0\s+12px\s+32px\s+rgba\(15,\s*23,\s*42,\s*0\.12\),[\s\S]*0\s+2px\s+8px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/);
+    expect(styles).toMatch(/--pet-resize-frame-stroke:\s*var\(--pet-ui-border-strong\);/);
+    expect(styles).toMatch(/--pet-resize-frame-highlight:\s*color-mix\(in srgb, var\(--pet-ui-surface\)\s+22%,\s*transparent\);/);
+    expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*position:\s*absolute;[^}]*left:\s*calc\(var\(--pet-resize-preview-offset-x,\s*0px\)\s*\+\s*var\(--pet-visual-left-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-left-ratio,[^)]+\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*top:\s*calc\(var\(--pet-resize-preview-anchor-offset-y,\s*0px\)\s*\+\s*var\(--pet-visual-top-px,\s*calc\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*\*\s*var\(--pet-visual-top-ratio,[^)]+\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*right:\s*calc\(\(var\(--pet-resize-canvas-frame-width,\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\)\s*-\s*\(var\(--pet-resize-preview-offset-x,\s*0px\)\s*\+\s*var\(--pet-visual-right-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-right-ratio,[^)]+\)\)\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*bottom:\s*calc\(\(var\(--pet-resize-canvas-frame-height,\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\)\s*-\s*\(var\(--pet-resize-preview-anchor-offset-y,\s*0px\)\s*\+\s*var\(--pet-visual-bottom-px,\s*calc\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*\*\s*var\(--pet-visual-bottom-ratio,[^)]+\)\)\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*box-sizing:\s*border-box;[^}]*border:\s*1px\s+solid\s+var\(--pet-resize-frame-stroke\);[^}]*border-radius:\s*10px;[^}]*box-shadow:\s*[\s\S]*inset\s+0\s+0\s+0\s+1px\s+var\(--pet-resize-frame-highlight\),[\s\S]*var\(--pet-ui-shadow-soft\),[\s\S]*var\(--pet-ui-shadow-tooltip\);/);
   });
 
 	it('keeps the resize action bar at a fixed content width without wrapping labels', () => {

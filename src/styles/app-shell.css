@@ -245,7 +245,7 @@
   padding: calc(var(--pet-chat-titlebar-safe-top) + 14px) 24px 30px;
   border-left: 1px solid var(--pet-console-border);
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.7), transparent 42%),
+    linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 70%, transparent), transparent 42%),
     color-mix(in srgb, var(--pet-console-surface-soft) 76%, var(--pet-console-bg));
   overflow: hidden;
   opacity: 1;
@@ -263,8 +263,8 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(180px 130px at 58% 68%, rgba(255, 255, 255, 0.58), transparent 68%),
-    linear-gradient(90deg, rgba(29, 29, 31, 0.035), transparent 28%, transparent 72%, rgba(29, 29, 31, 0.025));
+    radial-gradient(180px 130px at 58% 68%, color-mix(in srgb, var(--pet-ui-surface) 58%, transparent), transparent 68%),
+    linear-gradient(90deg, color-mix(in srgb, var(--pet-ui-text) 3.5%, transparent), transparent 28%, transparent 72%, color-mix(in srgb, var(--pet-ui-text) 2.5%, transparent));
   opacity: 1;
   transition: opacity var(--pet-chat-sidebar-motion);
 }
@@ -307,7 +307,7 @@
   height: 54px;
   border-radius: 999px;
   background:
-    radial-gradient(ellipse at center, rgba(29, 29, 31, 0.16) 0%, rgba(29, 29, 31, 0.08) 42%, transparent 72%);
+    radial-gradient(ellipse at center, color-mix(in srgb, var(--pet-ui-text) 16%, transparent) 0%, color-mix(in srgb, var(--pet-ui-text) 8%, transparent) 42%, transparent 72%);
   filter: blur(0.2px);
   transform: translateX(-50%);
   pointer-events: none;
@@ -336,9 +336,9 @@
   justify-items: stretch;
   padding: 8px 14px 16px;
   border-left: 0;
-  border-top: 1px solid rgba(29, 29, 31, 0.06);
+  border-top: 1px solid var(--pet-ui-border);
   background:
-    linear-gradient(180deg, rgba(29, 29, 31, 0.035), transparent 22px),
+    linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-text) 3.5%, transparent), transparent 22px),
     color-mix(in srgb, var(--pet-console-surface-soft) 76%, var(--pet-console-bg));
 }
 
