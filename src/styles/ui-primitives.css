@@ -567,6 +567,19 @@
   background: var(--pet-ui-surface-raised);
   box-shadow: var(--pet-ui-focus-ring);
 }
+/* ZP-2026-0097.5 批次 B：field 内 range / output 的最小共享基线。
+   range 只声明 canonical accent，不绘制 track / thumb（聊天舞台等自绘滑杆仍是领域 owner）；
+   output 消费 shared content / mono、tabular 数字与 12px，不引入 raw 色。 */
+.pet-ui-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--pet-ui-accent);
+}
+.pet-ui-field output {
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .pet-ui-list-toolbar {
   display: flex;
   align-items: center;

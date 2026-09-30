@@ -289,7 +289,7 @@ export function renderPetTraitsPanel({
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">身份简介</span>
 										</div>
-										<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--compact" data-traits-setting="identityBrief" rows="2" placeholder="一句话说明它是谁。">${escapedIdentityBrief}</textarea>
+										<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="identityBrief" rows="2" placeholder="一句话说明它是谁。">${escapedIdentityBrief}</textarea>
 									</label>
 								</div>
 							</section>
@@ -303,7 +303,7 @@ export function renderPetTraitsPanel({
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">灵魂设定</span>
 										</div>
-										<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--large" data-traits-setting="soulPrompt" rows="4" placeholder="性格、说话方式、和用户的关系。">${escapedSoulPrompt}</textarea>
+										<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--large" data-traits-setting="soulPrompt" rows="4" placeholder="性格、说话方式、和用户的关系。">${escapedSoulPrompt}</textarea>
 									</label>
 									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--memory" for="console-pet-traits-memory">
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
@@ -311,7 +311,7 @@ export function renderPetTraitsPanel({
 										</div>
 										<textarea
 											id="console-pet-traits-memory"
-											class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--compact"
+											class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact"
 											data-traits-setting="memorySummary"
 											rows="3"
 											placeholder="记录称呼、长期约定或偏好的互动方式。"

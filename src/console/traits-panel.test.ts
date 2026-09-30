@@ -146,6 +146,15 @@ describe("traits-panel", () => {
 			throw new Error("Expected pet traits controls to mount");
 		}
 		expect(soulInput.rows).toBe(4);
+		// ZP-2026-0097.5 批次 B：traits 编辑 textarea 直接消费共享 quiet 变体，
+		// 领域尺寸改用 traits 页面命名；旧 pet-console-textarea--* 兼容 class 退役。
+		for (const textarea of [identityInput, soulInput, preferenceInput]) {
+			expect(textarea.classList.contains("pet-ui-textarea--quiet")).toBe(true);
+			expect(textarea.className).not.toMatch(/pet-console-textarea--/);
+		}
+		expect(identityInput.classList.contains("pet-console-traits-textarea--compact")).toBe(true);
+		expect(soulInput.classList.contains("pet-console-traits-textarea--large")).toBe(true);
+		expect(preferenceInput.classList.contains("pet-console-traits-textarea--compact")).toBe(true);
 
 		nameInput.value = "阿桃";
 		identityInput.value = "一只桃子味的桌面陪伴者。";

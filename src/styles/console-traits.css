@@ -434,39 +434,23 @@
   display: none;
 }
 
+/* ZP-2026-0097.5 批次 B：外壳 / hover / focus / placeholder 由共享
+   pet-ui-textarea--quiet 提供；本层只保留 traits 的领域几何
+   （min-height / padding / 紧凑密度）与 resize 行为，不再重绘视觉。 */
 .pet-console-traits-form .pet-console-textarea {
   min-height: var(--pet-console-traits-editor-min-height, 66px);
   padding: 8px 10px;
-  border-color: transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--pet-console-muted);
-  font-size: 13px;
+  --pet-ui-control-radius: 8px;
+  --pet-ui-control-font-size: 13px;
   line-height: 1.5;
   resize: vertical;
 }
 
-.pet-console-traits-form .pet-console-textarea:hover {
-  border-color: var(--pet-console-border);
-  background: color-mix(in srgb, var(--pet-console-surface-soft) 44%, transparent);
-}
-
-.pet-console-traits-form .pet-console-textarea:focus-visible {
-  border-color: color-mix(in srgb, var(--pet-console-text) 22%, var(--pet-console-border));
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
-  outline: 2px solid color-mix(in srgb, var(--pet-console-text) 9%, transparent);
-  outline-offset: 1px;
-}
-
-.pet-console-traits-form .pet-console-textarea::placeholder {
-  color: var(--pet-console-subtle);
-}
-
-.pet-console-traits-form .pet-console-textarea.pet-console-textarea--compact {
+.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--compact {
   --pet-console-traits-editor-min-height: 66px;
 }
 
-.pet-console-traits-form .pet-console-textarea.pet-console-textarea--large {
+.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--large {
   --pet-console-traits-editor-min-height: 98px;
 }
 

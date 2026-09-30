@@ -274,11 +274,11 @@
   margin: 0;
 }
 
+/* ZP-2026-0097.5 批次 B：颜色 / mono / 12px 由共享 .pet-ui-field output 基线提供；
+   本层只保留领域几何与 tabular 数字。 */
 .pet-action-editor-create-group-page__duration-control output {
   flex: 0 0 auto;
   min-width: 4ch;
-  color: var(--pet-console-muted);
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
   text-align: right;

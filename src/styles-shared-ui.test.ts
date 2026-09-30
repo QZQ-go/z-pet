@@ -1156,6 +1156,27 @@ describe('shared UI styles contract', () => {
 		]);
 	});
 
+	it('lifts field range / output baselines into the shared layer and retires the console adapters (ZP-2026-0097.5 批次 B)', () => {
+		// range 只给 canonical accent，不自绘 track / thumb；聊天舞台等自绘滑杆仍是领域 owner。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-field input[type="range"]', [
+			/width:\s*100%;/,
+			/accent-color:\s*var\(--pet-ui-accent\);/,
+		]);
+		expect(uiPrimitivesStyles).not.toMatch(/slider-runnable-track|-moz-range-/);
+		// output 基线：shared content / mono、tabular 数字与 12px，不引入 raw 色。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-field output', [
+			/color:\s*var\(--pet-ui-content-secondary\);/,
+			/font-family:\s*var\(--pet-ui-font-mono\);/,
+			/font-size:\s*12px;/,
+			/font-variant-numeric:\s*tabular-nums;/,
+		]);
+		// adapter 退役：console field range / output 与 compact textarea 不再回到 adapter 层，
+		// 剩余消费者由 styles.test.ts 的闭合白名单锁定（仅 action-editor tag-row）。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-field input[type="range"]');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-field output');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-textarea--compact');
+	});
+
 	it('keeps business adapters thin where real DOM carries shared primitive classes', () => {
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-button,\n.pet-chat-history__load-more');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-field');

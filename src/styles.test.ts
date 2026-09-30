@@ -148,9 +148,9 @@ const CROSS_SURFACE_ALIAS_PATTERN = /^--pet-(?:console|chat|lab|ai|backup|legacy
 // ZP-2026-0097.5 退役族：AI / backup / legacy（.3）+ chat 全族与 console-toast 全族（首批）；
 // 第二批追加 suite-delete 全族、suite-menu（含 trigger）与 gallery-card menu / trigger。
 // console 只退役以上族，不能借此禁止所有 pet-console-* / pet-action-editor-* 消费者
-// （console field range / output、compact textarea 与 action-editor tag-row 仍是
-// 真实 adapter；action-editor 菜单 / trigger 与 action-card __toolbar 已退役，
-// 由下方 adapter 闭合白名单锁定当前消费者闭集）。
+//（批次 B 后 adapter 仅剩 action-editor tag-row（含 trigger tag 变体）这一真实消费者；
+// console field range / output 已上移共享 pet-ui-field 基线，compact textarea 随 traits
+// quiet 迁移退役，由下方 adapter 闭合白名单锁定当前消费者闭集）。
 const RETIRED_ADAPTER_FAMILY_PATTERN = /^pet-(?:ai|backup|legacy|chat)-|^pet-console-toast(?:$|[-_])|^pet-console-suite-delete-|^pet-console-suite-menu(?:$|[-_])|^pet-gallery-card__menu(?:$|[-_])/;
 const RETIRED_ADAPTER_PROPERTY_PATTERN = /^--pet-(?:ai|backup|legacy|chat)-|^--pet-console-toast[-_]|^--pet-console-suite-delete-|^--pet-console-suite-menu-|^--pet-gallery-card__menu-/;
 const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings|surface-card)(?:$|[-_])/;
@@ -838,15 +838,12 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 	});
 
 	it('keeps ui-primitive-adapters.css a closed whitelist of live adapter consumers', () => {
-		// ZP-2026-0097 批次 A：adapter 只允许仍有真实 renderer 消费者的选择器——
-		// console field range / output、compact textarea、action-editor tag-row
-		//（含 trigger tag 变体）。已删除的 action-card __toolbar 等无 renderer
-		// 家族不得回流；新增或退役 adapter 消费者必须同步修改这份闭集，
-		// 不允许借退役族之外的新业务视觉回到 adapter。
+		// ZP-2026-0097 批次 B：adapter 只允许 action-editor tag-row 的真实 renderer
+		// 消费者（普通 tag + trigger tag 变体，颜色直接消费 --pet-ui-* canonical）。
+		// console field range / output 已上移共享 pet-ui-field 基线，compact
+		// textarea 已随 traits quiet 迁移退役，已删除家族不得回流；新增或退役
+		// adapter 消费者必须同步修改这份闭集，不允许借退役族之外的新业务视觉回到 adapter。
 		const allowedSelectors = [
-			'.pet-console-field input[type="range"]',
-			'.pet-console-field output',
-			'.pet-console-textarea--compact',
 			'.pet-action-editor-action-card__tag-row .pet-ui-tag',
 			'.pet-action-editor-action-card__tag-row .pet-ui-tag[data-action-editor-trigger-tag]',
 		];
@@ -1019,13 +1016,12 @@ describe('UI boundary gate fixtures', () => {
 		]);
 
 		// action-editor 菜单 / trigger 已直接接入共享 primitive，action-card __toolbar
-		// 无 renderer 也已删除；console field range / output、compact textarea 与
-		// action-editor tag-row 仍是真实 adapter 消费者。
+		// 无 renderer 也已删除；ZP-2026-0097 批次 B 起 console field range / output
+		// 与 compact textarea 同步退役（上移共享 field 基线 / traits quiet 变体），
+		// action-editor tag-row 是唯一真实 adapter 消费者。
 		expect(run(retiredFamilyFindings, 'fixture:adapters-clean.css', `
-.pet-console-field input[type="range"] { accent-color: var(--pet-console-accent, var(--pet-ui-accent)); }
-.pet-console-field output { color: var(--pet-console-text, var(--pet-ui-text)); }
-.pet-console-textarea--compact { min-height: 88px; }
-.pet-action-editor-action-card__tag-row .pet-ui-tag { --pet-ui-tag-bg: var(--pet-console-surface-strong, var(--pet-ui-surface-strong)); }
+.pet-action-editor-action-card__tag-row .pet-ui-tag { --pet-ui-tag-bg: var(--pet-ui-surface-strong); }
+.pet-action-editor-action-card__tag-row .pet-ui-tag[data-action-editor-trigger-tag] { --pet-ui-tag-color: var(--pet-ui-text); }
 `)).toEqual([]);
 	});
 

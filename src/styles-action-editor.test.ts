@@ -151,6 +151,19 @@ describe('action editor styles contract', () => {
 			/min-width:\s*0;/,
 			/margin:\s*0;/,
 		]);
+		// ZP-2026-0097.5 批次 B：output 颜色 / mono / 12px 由共享 .pet-ui-field output
+		// 基线提供，页面只保留领域几何与 tabular 数字。
+		expectRuleContains('.pet-action-editor-create-group-page__duration-control output', [
+			/flex:\s*0\s+0\s+auto;/,
+			/min-width:\s*4ch;/,
+			/font-variant-numeric:\s*tabular-nums;/,
+			/line-height:\s*1\.3;/,
+			/text-align:\s*right;/,
+		]);
+		expectRuleOmits('.pet-action-editor-create-group-page__duration-control output', [
+			/\bcolor:/,
+			/(?<![\w-])font-size:/,
+		]);
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-create-group-page__stage .pet-action-editor-action-card__preview-stage > .pet-action-editor-action-card__preview', [
 			/width:\s*100%;/,
 			/height:\s*100%;/,
@@ -399,12 +412,20 @@ describe('action editor styles contract', () => {
       /letter-spacing:\s*var\(--pet-ui-tag-letter-spacing,\s*0\.16em\);/,
 	      /text-transform:\s*var\(--pet-ui-tag-text-transform,\s*uppercase\);/,
 	    ]);
-	    expectRuleContainsFrom(styles, '.pet-action-editor-action-card__tag-row .pet-ui-tag[data-action-editor-trigger-tag]', [
-	      /--pet-ui-tag-bg:\s*color-mix\(in srgb,\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\)\s+12%,\s*var\(--pet-console-surface-strong,\s*var\(--pet-ui-surface-strong\)\)\);/,
-	      /--pet-ui-tag-color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
+	    // ZP-2026-0097.5 批次 B：action tag adapter 仍是 tag-row 领域 owner，
+	    // 但颜色 fallback 改为直接消费 --pet-ui-* canonical token。
+	    expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__tag-row .pet-ui-tag', [
+	      /--pet-ui-tag-bg:\s*var\(--pet-ui-surface-strong\);/,
+	      /--pet-ui-tag-color:\s*var\(--pet-ui-text-subtle\);/,
+	      /font-family:\s*var\(--pet-ui-font-display\);/,
+	    ]);
+	    expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__tag-row .pet-ui-tag[data-action-editor-trigger-tag]', [
+	      /--pet-ui-tag-bg:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+12%,\s*var\(--pet-ui-surface-strong\)\);/,
+	      /--pet-ui-tag-color:\s*var\(--pet-ui-text\);/,
 	      /--pet-ui-tag-letter-spacing:\s*0;/,
 	      /--pet-ui-tag-text-transform:\s*none;/,
 	    ]);
+	    expect(uiPrimitiveAdaptersStyles).not.toMatch(/--pet-console-/);
     expectNoRuleIn(actionEditorStyles, /\.pet-action-editor-action-card__tag-row\s+\[data-action-editor-state-tag\]/);
     expectNoRuleIn(actionEditorStyles, /\.pet-action-editor-action-card__tag-row\s+\[data-action-editor-trigger-tag\]/);
     expectNoRule('.pet-action-editor-action-card__state-meta');
