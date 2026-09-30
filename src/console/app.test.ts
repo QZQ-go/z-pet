@@ -1208,6 +1208,7 @@ describe("console app", () => {
 		});
 
 		it("keeps AI settings actions mounted when the production bootstrap is ready", async () => {
+			vi.stubGlobal("localStorage", createStorageStub());
 			const settingsStore = createMemoryAiSettingsStore();
 			const credentialStore = createMemoryAiCredentialStore();
 			const handle = bootstrapAiPersistence({

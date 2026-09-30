@@ -32,15 +32,16 @@
 }
 .pet-ui-button:focus-visible {
   outline: none;
-  background: var(--pet-ui-button-focus-bg, rgba(15, 23, 42, 0.08));
+  background: var(--pet-ui-button-focus-bg, color-mix(in srgb, var(--pet-ui-text) 8%, transparent));
   border-color: var(--pet-ui-button-focus-border, var(--pet-ui-border-strong));
-  box-shadow: var(--pet-ui-button-focus-shadow, 0 0 0 1px rgba(15, 23, 42, 0.12));
+  box-shadow: var(--pet-ui-button-focus-shadow, 0 0 0 1px color-mix(in srgb, var(--pet-ui-text) 12%, transparent));
 }
+/* ZP-2026-0097.2：primary 上的动作文字使用语义 token，不再硬编码主题值。 */
 .pet-ui-button--primary {
-  --pet-ui-button-color: #fff;
+  --pet-ui-button-color: var(--pet-ui-on-action);
   --pet-ui-button-bg: var(--pet-ui-accent);
   --pet-ui-button-border: transparent;
-  --pet-ui-button-hover-color: #fff;
+  --pet-ui-button-hover-color: var(--pet-ui-on-action);
   --pet-ui-button-hover-bg: var(--pet-ui-accent-hover);
   --pet-ui-button-hover-border: transparent;
   --pet-ui-button-focus-bg: var(--pet-ui-accent-hover);
@@ -62,6 +63,37 @@
   --pet-ui-button-focus-bg: color-mix(in srgb, var(--pet-ui-danger-soft) 72%, transparent);
   --pet-ui-button-focus-border: var(--pet-ui-danger-border-strong);
   --pet-ui-button-focus-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-danger) 10%, transparent);
+}
+/* ZP-2026-0097.2：正文紧凑操作（AI 设置连接卡、高级设置行）的具名尺寸变体。 */
+.pet-ui-button--compact {
+  --pet-ui-button-min-height: 30px;
+  --pet-ui-button-padding: 0 10px;
+  --pet-ui-button-font-size: 12px;
+}
+/* ZP-2026-0097.2：workspace 页头文字操作的 ghost 胶囊（原 console workspace-actions 密度）。 */
+.pet-ui-button--header-pill {
+  --pet-ui-button-min-height: 32px;
+  --pet-ui-button-padding: 5px 12px;
+  --pet-ui-button-radius: 999px;
+  --pet-ui-button-font-size: 13px;
+}
+/* ZP-2026-0097.2：文字级危险动作走共享 danger 语义，不借道 context-menu token。 */
+.pet-ui-button--ghost-danger {
+  --pet-ui-button-color: var(--pet-ui-danger);
+  --pet-ui-button-bg: transparent;
+  --pet-ui-button-border: transparent;
+  --pet-ui-button-hover-color: var(--pet-ui-danger-hover);
+  --pet-ui-button-hover-bg: var(--pet-ui-danger-soft);
+  --pet-ui-button-hover-border: transparent;
+  --pet-ui-button-focus-bg: var(--pet-ui-danger-soft);
+  --pet-ui-button-focus-border: var(--pet-ui-danger-border-strong);
+  --pet-ui-button-focus-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-danger) 10%, transparent);
+}
+/* ZP-2026-0097.2：设置类表单的紧凑控件上下文（AI 设置当前密度），页面不再散落声明。 */
+.pet-ui-compact-controls {
+  --pet-ui-control-min-height: 34px;
+  --pet-ui-control-radius: 7px;
+  --pet-ui-control-font-size: 13px;
 }
 .pet-ui-button:disabled {
   opacity: 0.42;
@@ -362,6 +394,17 @@
   font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.6;
+}
+/* ZP-2026-0097.2：字段反馈基线（默认 muted 说明，danger 用于校验失败），仅在共享层定义。 */
+.pet-ui-field-feedback {
+  margin: 0;
+  color: var(--pet-ui-field-feedback-color, var(--pet-ui-text-muted));
+  font-family: var(--pet-ui-font-body);
+  font-size: var(--pet-ui-field-feedback-font-size, 12px);
+  line-height: var(--pet-ui-field-feedback-line-height, 1.35);
+}
+.pet-ui-field-feedback--danger {
+  --pet-ui-field-feedback-color: var(--pet-ui-danger);
 }
 .pet-ui-text-input,
 .pet-ui-textarea,
@@ -763,7 +806,7 @@
 .pet-ui-modal__scrim {
   position: absolute;
   inset: 0;
-  background: var(--pet-ui-modal-scrim-bg, rgba(29, 29, 31, 0.18));
+  background: var(--pet-ui-modal-scrim-bg, color-mix(in srgb, var(--pet-ui-text) 18%, transparent));
   backdrop-filter: blur(18px) saturate(145%);
   -webkit-backdrop-filter: blur(18px) saturate(145%);
 }
@@ -815,12 +858,27 @@
   justify-content: flex-end;
   gap: 10px;
 }
+/* ZP-2026-0097.2：基础 dialog 的 header / footer 结构基线，供二级窗口与业务弹窗复用。 */
+.pet-ui-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pet-ui-dialog-header-gap, 12px);
+  min-width: 0;
+}
+.pet-ui-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--pet-ui-dialog-footer-gap, 10px);
+}
 .pet-ui-secondary-window-modal {
   padding: var(--pet-ui-secondary-window-modal-padding, 24px);
 }
 .pet-ui-secondary-window-modal__scrim {
   border: 0;
-  background: var(--pet-ui-secondary-window-scrim-bg, rgba(29, 29, 31, 0.28));
+  background: var(--pet-ui-secondary-window-scrim-bg, color-mix(in srgb, var(--pet-ui-text) 28%, transparent));
   cursor: default;
 }
 .pet-ui-secondary-window {
@@ -833,6 +891,16 @@
   border-radius: var(--pet-ui-secondary-window-radius, 20px);
   background: var(--pet-ui-secondary-window-bg, var(--pet-ui-bg));
   box-shadow: var(--pet-ui-secondary-window-shadow, 0 24px 70px rgba(0, 0, 0, 0.24));
+}
+/* ZP-2026-0097.2：AI 二级窗口当前的紧凑密度具名化；业务窗口只再覆盖宽度和内容布局。 */
+.pet-ui-secondary-window--compact {
+  --pet-ui-secondary-window-width: min(720px, 100%);
+  --pet-ui-secondary-window-radius: 10px;
+  --pet-ui-secondary-window-body-padding: 16px;
+  --pet-ui-secondary-window-body-gap: 12px;
+  --pet-ui-secondary-window-bar-padding: 14px 16px;
+  --pet-ui-secondary-window-bar-gap: 8px;
+  --pet-ui-secondary-window-title-size: 18px;
 }
 .pet-ui-secondary-window__header,
 .pet-ui-secondary-window__footer {
@@ -965,6 +1033,51 @@
 .pet-ui-menu[hidden] {
   display: none;
 }
+/* ZP-2026-0097.2：菜单项结构基线；存量业务菜单仍由 pet-context-menu__action 承接，不改业务 DOM。 */
+.pet-ui-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--pet-ui-menu-item-gap, 8px);
+  width: 100%;
+  min-height: var(--pet-ui-menu-item-min-height, 28px);
+  padding: var(--pet-ui-menu-item-padding, 4px 9px);
+  border: 1px solid transparent;
+  border-radius: var(--pet-ui-menu-item-radius, 8px);
+  background: transparent;
+  color: var(--pet-ui-menu-item-color, var(--pet-ui-text));
+  font: inherit;
+  font-size: var(--pet-ui-menu-item-font-size, 13px);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+.pet-ui-menu__item:hover {
+  border-color: transparent;
+  background: var(--pet-ui-menu-item-hover-bg, var(--pet-ui-surface-strong));
+  color: var(--pet-ui-menu-item-hover-color, var(--pet-ui-text));
+}
+.pet-ui-menu__item:focus-visible {
+  border-color: transparent;
+  background: var(--pet-ui-menu-item-focus-bg, var(--pet-ui-surface-strong));
+  color: var(--pet-ui-menu-item-focus-color, var(--pet-ui-text));
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
+}
+.pet-ui-menu__item:disabled {
+  cursor: default;
+  opacity: 0.46;
+}
+.pet-ui-menu__item:disabled:hover {
+  background: transparent;
+  color: var(--pet-ui-menu-item-color, var(--pet-ui-text));
+}
+.pet-ui-menu__item--danger {
+  --pet-ui-menu-item-color: var(--pet-ui-danger);
+  --pet-ui-menu-item-hover-color: var(--pet-ui-danger-hover);
+  --pet-ui-menu-item-focus-color: var(--pet-ui-danger-hover);
+}
 .pet-ui-tag {
   display: inline-flex;
   align-items: center;
@@ -1004,7 +1117,7 @@
   border: 1px solid var(--pet-ui-border);
   border-radius: 16px;
   background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
-  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 18px 36px color-mix(in srgb, var(--pet-ui-text) 12%, transparent);
   backdrop-filter: blur(18px) saturate(145%);
   -webkit-backdrop-filter: blur(18px) saturate(145%);
 }

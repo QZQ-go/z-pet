@@ -17,8 +17,8 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 ## 当前交接摘要（2026-09-30）
 
 - 已完成 OpenBitFun 源码调查，报告确认 z-pet 的主要问题是视觉决策存在多个 owner：token、页面 CSS、adapter 和共享控件仍可分别决定同一控件的颜色、状态与尺度。
-- 当前任务只把调查建议转成可验收的改造路线，尚未批准新的长期架构，也没有改生产 UI、主题设置或偏好持久化。
-- 下一步先由维护者决定是否采用本路线；获准后按 `.1 → .2 → .3 → .4 → .5` 推进，`.6` 作为从试点开始的持续门禁。
+- 维护者已授权按本路线推进；`.1`、`.2` 的基础契约已完成首轮实现，当前进入验证与真实页面试点准备。
+- 本轮尚未实现主题选择、深色主题或偏好字段；按 `.1/.2 → .3 → .4 → .5` 推进，`.6` 从试点开始持续执行。
 
 ## 目标
 
@@ -46,17 +46,17 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 | 阶段 | 任务 | 交付结果 | 依赖 |
 | --- | --- | --- | --- |
-| 0 | [语义 token 与主题契约](./ZP-2026-0097.1-ui-semantic-token-contract.md) | 固定 token 语义、尺度角色、默认主题映射和主题覆盖矩阵 | 本任务决策 |
-| 0 | [Primitive 与组合模式 owner](./ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 固定按钮、字段、菜单、dialog、设置行、页头操作区和二级窗口的变体 / owner | `.1` |
-| A | [AI 设置纵向试点](./ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
-| B | [第二主题与跨窗口运行时](./ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
-| C | [兼容层收缩与逐面迁移](./ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
-| D | [边界检查与视觉验收门禁](./ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；在 `.3` 起持续执行 |
+| 0 | [语义 token 与主题契约](../verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | 固定 token 语义、尺度角色、默认主题映射和主题覆盖矩阵 | 本任务决策 |
+| 0 | [Primitive 与组合模式 owner](../verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 固定按钮、字段、菜单、dialog、设置行、页头操作区和二级窗口的变体 / owner | `.1` |
+| A | [AI 设置纵向试点](../proposed/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
+| B | [第二主题与跨窗口运行时](../proposed/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
+| C | [兼容层收缩与逐面迁移](../proposed/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
+| D | [边界检查与视觉验收门禁](../proposed/ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；在 `.3` 起持续执行 |
 
 ## 决策门与推进纪律
 
-1. 本任务保持 `proposed`，直到维护者确认“语义 token → primitive → 组合模式 → 页面”的责任链，以及默认浅色 / 第二深色主题作为试点范围。
-2. 决策通过后，先只将 `.1`、`.2` 提升为 `ready`；未通过 `.3` 的真实页面试点，不启动全站迁移。
+1. 维护者已确认“语义 token → primitive → 组合模式 → 页面”的责任链，并授权默认浅色 / 第二深色主题作为后续试点范围。
+2. 先验证 `.1`、`.2` 的契约，再进入 `.3` 真实页面试点；未通过 `.3` 和 `.4`，不启动全站 adapter 批量删除。
 3. `.3` 的试点通过后才进入 `.4`；第二主题切换能证明 token 覆盖完整后，才进入 `.5` 批量删除 adapter。
 4. 每一步保留可回退提交；不以提高豁免数量或新增页面例外来通过边界检查。
 
@@ -80,7 +80,12 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 ## 本次规划验证（2026-09-30）
 
-- `npm run docs:index`、`npm run docs:check`、`git diff --check`：通过。
-- `npm run build`：通过。
-- `npm run check:submodules`：通过。
-- `npm test`：3355 项中 3353 项通过、1 项失败、1 skipped；`src/console/app.test.ts` 的既有用例 “keeps AI settings actions mounted when the production bootstrap is ready” 失败。单独重跑仍以 `storage.getItem is not a function` 失败，调用栈位于 `src/state/pet-preferences-browser-sandbox-repository.ts` 第 44 行。本次仅改文档和任务索引，未改变该测试或其夹具。
+- 原路线文档阶段的 `npm run docs:index`、`npm run docs:check`、`git diff --check`、`npm run build`、`npm run check:submodules` 均通过。
+- 原路线文档阶段的 `npm test` 记录了 `src/console/app.test.ts` 中缺少 jsdom storage stub 的失败；本阶段保留最小测试夹具修正，避免将 Node 25 的残缺 `localStorage` 当作生产回归。
+
+## 当前实施记录（2026-09-30）
+
+- `.1`：`tokens.css` 增加 surface/content/action/status/scrim/focus 语义层；`styles.test.ts` 固化 key 唯一、必需 key、定义位置和跨页面 alias 依赖检查；UI 参考页读取语义 token 的 computed style。
+- `.2`：`ui-primitives.css` 增加 compact/header-pill/ghost-danger、compact controls、secondary-window compact、dialog header/footer、menu item 和 field feedback 基线；`ui-classes.ts` 提供兼容入口；共享样式契约覆盖新变体和跨 surface 依赖。
+- 默认视觉保持浅色基线；`.3` 尚未迁移 AI 页面消费者，`.4` 尚未新增主题偏好或深色值。
+- 基础阶段验证：`npx vitest run src/styles.test.ts src/styles-shared-ui.test.ts src/console/ai-settings-panel.test.ts src/console/app.test.ts` 通过；完整门禁待阶段提交后继续执行。

@@ -65,6 +65,8 @@ motion-keyframes.css
 
 这套色卡以默认灰色桌宠的灰底气质为基础，用青绿色提供轻微生命感和项目识别度。新增 shared token 或长期 surface 不应重新引入 Apple Blue 作为默认交互色。
 
+当前语义主题层位于同一 `tokens.css` 的 `:root` 中，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/quiet-hover/selected`、`on-action`、`status-danger/success/warning`、`scrim` 和 focus token。透明状态值必须从 accent、danger 或 text 语义派生；页面不得为单个主题复制配色。默认浅色仍由上表基础值提供，第二主题由后续运行时在作用域覆盖，不写入套组或 `.zpet`。
+
 普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、选择菜单、聊天快捷操作和浮动入口。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
 
 稳定 token 语义包括：
@@ -121,14 +123,14 @@ motion-keyframes.css
 
 当前共享 primitive 覆盖：
 
-- button、ghost / primary / danger button。文字菜单入口使用 ghost button；`aria-haspopup="menu"` 且 `aria-expanded="true"` 时复用共享 hover 状态，键盘焦点继续走共享 focus-visible。三点图标入口使用下述 menu trigger，不与文字按钮叠加视觉类。
-- 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；AI 设置将其与字号、圆角变量一起设为紧凑表单尺寸，不影响其他 surface。
+- button、ghost / primary / danger button，以及 `compact`、`header-pill`、`ghost-danger` 具名变体。文字菜单入口使用 ghost button；`aria-haspopup="menu"` 且 `aria-expanded="true"` 时复用共享 hover 状态，键盘焦点继续走共享 focus-visible。三点图标入口使用下述 menu trigger，不与文字按钮叠加视觉类。
+- 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；`pet-ui-compact-controls` 为 AI 设置及同密度工具窗口提供 34px / 7px / 13px 上下文，不影响其他 surface。
 - icon button、sidebar action、sidebar row。
 - search input、field、text input、textarea、select、compact field。
 - list row、status strip、disclosure、segmented control。
 - empty state、compact empty。
-- modal、dialog、secondary window、dialog title / body、toast。
-- surface card、menu trigger、menu、tag。`pet-ui-menu-trigger` 默认是低 chrome 的三点 / 更多入口：保持稳定点击热区，但不显示常驻边框或按钮底；hover、focus-visible 和展开态才显示弱背景反馈。菜单弹层本体继续保留白色 surface、边界和阴影。
+- modal、dialog、secondary window、dialog header / body / footer、toast；`pet-ui-secondary-window--compact` 表达已认可的紧凑二级窗口密度，业务层只覆盖宽度与内容布局。
+- surface card、menu trigger、menu、`menu__item`、field feedback、tag。`pet-ui-menu-trigger` 默认是低 chrome 的三点 / 更多入口：保持稳定点击热区，但不显示常驻边框或按钮底；hover、focus-visible 和展开态才显示弱背景反馈。菜单弹层本体继续保留 surface、边界和阴影。
 - composer surface、borderless textarea、route chip。
 - pill action、branch button。
 
@@ -141,7 +143,7 @@ motion-keyframes.css
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
 - `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航；已选项也应保留独立可见的键盘焦点。
 - `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。
-- `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。
+- `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。紧凑窗口使用 `pet-ui-secondary-window--compact`，不再在多个页面复制同一密度变量。
 
 以下内容不应直接进入 shared primitive：
 

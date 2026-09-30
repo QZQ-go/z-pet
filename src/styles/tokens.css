@@ -1,4 +1,5 @@
 :root {
+  /* 基础色卡：默认灰白青绿主题值。第二主题替换这里的值或语义映射，不新增同义 token。 */
   --pet-ui-bg: #f6f6f3;
   --pet-ui-sidebar-bg: #fbfbf8;
   --pet-ui-surface: #ffffff;
@@ -13,13 +14,47 @@
   --pet-ui-accent-hover: #168c81;
   --pet-ui-danger: #9f4b43;
   --pet-ui-danger-hover: #873d37;
-  --pet-ui-danger-soft: rgba(159, 75, 67, 0.06);
-  --pet-ui-danger-border: rgba(159, 75, 67, 0.16);
-  --pet-ui-danger-border-strong: rgba(159, 75, 67, 0.24);
+  --pet-ui-danger-soft: color-mix(in srgb, var(--pet-ui-danger) 6%, transparent);
+  --pet-ui-danger-border: color-mix(in srgb, var(--pet-ui-danger) 16%, transparent);
+  --pet-ui-danger-border-strong: color-mix(in srgb, var(--pet-ui-danger) 24%, transparent);
+
+  /* 语义 token：共享 UI 的最小主题契约（surface / content / action / status / overlay / focus）。
+     语义层只引用基础色卡，透明值从 accent / danger / text 派生，不引用页面 alias（--pet-console-* 等）。 */
+  --pet-ui-surface-chrome: var(--pet-ui-bg);
+  --pet-ui-surface-scene: var(--pet-ui-sidebar-bg);
+  --pet-ui-surface-raised: var(--pet-ui-surface);
+  --pet-ui-surface-hover: var(--pet-ui-surface-strong);
+  --pet-ui-surface-inset: var(--pet-ui-surface-soft);
+
+  --pet-ui-content-primary: var(--pet-ui-text);
+  --pet-ui-content-secondary: var(--pet-ui-text-muted);
+  --pet-ui-content-low: var(--pet-ui-text-subtle);
+  --pet-ui-content-disabled: color-mix(in srgb, var(--pet-ui-text) 42%, transparent);
+
+  --pet-ui-action-primary: var(--pet-ui-accent);
+  --pet-ui-action-primary-hover: var(--pet-ui-accent-hover);
+  --pet-ui-action-quiet-hover: var(--pet-ui-surface-strong);
+  --pet-ui-action-quiet-hover-border: var(--pet-ui-border-strong);
+  --pet-ui-action-selected-bg: color-mix(in srgb, var(--pet-ui-accent) 10%, var(--pet-ui-surface));
+  --pet-ui-action-selected-text: var(--pet-ui-accent-hover);
+  --pet-ui-on-action: #ffffff;
+
+  --pet-ui-status-danger: var(--pet-ui-danger);
+  --pet-ui-status-danger-hover: var(--pet-ui-danger-hover);
+  --pet-ui-status-danger-soft: var(--pet-ui-danger-soft);
+  --pet-ui-status-danger-border: var(--pet-ui-danger-border);
+  --pet-ui-status-danger-border-strong: var(--pet-ui-danger-border-strong);
+  --pet-ui-status-success: var(--pet-ui-accent-hover);
+  --pet-ui-status-warning: #a1742e;
+
+  --pet-ui-scrim: color-mix(in srgb, var(--pet-ui-text) 18%, transparent);
+  --pet-ui-scrim-strong: color-mix(in srgb, var(--pet-ui-text) 28%, transparent);
+
+  --pet-ui-focus-ring: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 10%, transparent);
+  --pet-ui-focus-outline: 2px solid var(--pet-ui-accent);
+
   --pet-ui-shadow-soft: rgba(0, 0, 0, 0.08) 0 12px 32px;
   --pet-ui-shadow-card: rgba(0, 0, 0, 0.05) 0 12px 32px;
-  --pet-ui-focus-ring: 0 0 0 3px rgba(31, 169, 154, 0.1);
-  --pet-ui-focus-outline: 2px solid var(--pet-ui-accent);
   --pet-ui-font-display: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
   --pet-ui-font-body: "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
   --pet-ui-font-mono: "SFMono-Regular", Menlo, Monaco, Consolas, monospace;

@@ -9,11 +9,13 @@ import {
 	consoleControlsStyles,
 	chatStyles,
 	labStyles,
+	getRuleBlockFrom,
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
 	expectNoRuleIn,
 	expectRuleContains,
 } from './styles-contract-test-helper';
+import { PET_CONSOLE_UI_CLASSES } from './console/ui-classes';
 
 describe('shared UI styles contract', () => {
 	it('defines the Wave 1 shared UI token baseline', () => {
@@ -399,6 +401,129 @@ describe('shared UI styles contract', () => {
 		]);
 	});
 
+	it('defines the ZP-2026-0097.2 shared button variants and density contexts', () => {
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--compact', [
+			/--pet-ui-button-min-height:\s*30px;/,
+			/--pet-ui-button-padding:\s*0\s+10px;/,
+			/--pet-ui-button-font-size:\s*12px;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--header-pill', [
+			/--pet-ui-button-min-height:\s*32px;/,
+			/--pet-ui-button-padding:\s*5px\s+12px;/,
+			/--pet-ui-button-radius:\s*999px;/,
+			/--pet-ui-button-font-size:\s*13px;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--ghost-danger', [
+			/--pet-ui-button-color:\s*var\(--pet-ui-danger\);/,
+			/--pet-ui-button-bg:\s*transparent;/,
+			/--pet-ui-button-border:\s*transparent;/,
+			/--pet-ui-button-hover-color:\s*var\(--pet-ui-danger-hover\);/,
+			/--pet-ui-button-hover-bg:\s*var\(--pet-ui-danger-soft\);/,
+			/--pet-ui-button-focus-bg:\s*var\(--pet-ui-danger-soft\);/,
+			/--pet-ui-button-focus-border:\s*var\(--pet-ui-danger-border-strong\);/,
+			/--pet-ui-button-focus-shadow:\s*0\s+0\s+0\s+3px\s*color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s+10%,\s*transparent\);/,
+		]);
+		expect(getRuleBlockFrom(uiPrimitivesStyles, '.pet-ui-button--ghost-danger')).not.toMatch(/context-menu|--pet-console-|--pet-chat-/);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-controls', [
+			/--pet-ui-control-min-height:\s*34px;/,
+			/--pet-ui-control-radius:\s*7px;/,
+			/--pet-ui-control-font-size:\s*13px;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window--compact', [
+			/--pet-ui-secondary-window-width:\s*min\(720px,\s*100%\);/,
+			/--pet-ui-secondary-window-radius:\s*10px;/,
+			/--pet-ui-secondary-window-body-padding:\s*16px;/,
+			/--pet-ui-secondary-window-body-gap:\s*12px;/,
+			/--pet-ui-secondary-window-bar-padding:\s*14px\s+16px;/,
+			/--pet-ui-secondary-window-bar-gap:\s*8px;/,
+			/--pet-ui-secondary-window-title-size:\s*18px;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-dialog__header', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/justify-content:\s*space-between;/,
+			/gap:\s*var\(--pet-ui-dialog-header-gap,\s*12px\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-dialog__footer', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/justify-content:\s*flex-end;/,
+			/flex-wrap:\s*wrap;/,
+			/gap:\s*var\(--pet-ui-dialog-footer-gap,\s*10px\);/,
+		]);
+	});
+
+	it('defines the ZP-2026-0097.2 menu item and field feedback baselines in the shared layer only', () => {
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item', [
+			/display:\s*flex;/,
+			/justify-content:\s*flex-start;/,
+			/min-height:\s*var\(--pet-ui-menu-item-min-height,\s*28px\);/,
+			/padding:\s*var\(--pet-ui-menu-item-padding,\s*4px\s+9px\);/,
+			/border-radius:\s*var\(--pet-ui-menu-item-radius,\s*8px\);/,
+			/color:\s*var\(--pet-ui-menu-item-color,\s*var\(--pet-ui-text\)\);/,
+			/text-align:\s*left;/,
+			/cursor:\s*pointer;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item:hover', [
+			/background:\s*var\(--pet-ui-menu-item-hover-bg,\s*var\(--pet-ui-surface-strong\)\);/,
+			/color:\s*var\(--pet-ui-menu-item-hover-color,\s*var\(--pet-ui-text\)\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item:focus-visible', [
+			/background:\s*var\(--pet-ui-menu-item-focus-bg,\s*var\(--pet-ui-surface-strong\)\);/,
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*-2px;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item--danger', [
+			/--pet-ui-menu-item-color:\s*var\(--pet-ui-danger\);/,
+			/--pet-ui-menu-item-hover-color:\s*var\(--pet-ui-danger-hover\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-field-feedback', [
+			/margin:\s*0;/,
+			/color:\s*var\(--pet-ui-field-feedback-color,\s*var\(--pet-ui-text-muted\)\);/,
+			/font-family:\s*var\(--pet-ui-font-body\);/,
+			/font-size:\s*var\(--pet-ui-field-feedback-font-size,\s*12px\);/,
+			/line-height:\s*var\(--pet-ui-field-feedback-line-height,\s*1\.35\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-field-feedback--danger', [
+			/--pet-ui-field-feedback-color:\s*var\(--pet-ui-danger\);/,
+		]);
+	});
+
+	it('keeps shared primitive state and scrim fallbacks on semantic tokens instead of raw slate', () => {
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-modal__scrim', [
+			/background:\s*var\(--pet-ui-modal-scrim-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*18%,\s*transparent\)\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window-modal__scrim', [
+			/background:\s*var\(--pet-ui-secondary-window-scrim-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*28%,\s*transparent\)\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-toast', [
+			/box-shadow:\s*0\s+18px\s+36px\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*12%,\s*transparent\);/,
+		]);
+		expect(uiPrimitivesStyles).not.toMatch(/rgba\(\s*15,\s*23,\s*42/);
+		expect(uiPrimitivesStyles).not.toMatch(/rgba\(\s*29,\s*29,\s*31/);
+		expect(uiPrimitivesStyles).not.toMatch(/\.pet-(?:console|chat|ai|action|gallery)-/);
+		expect(uiPrimitivesStyles).not.toMatch(/--pet-(?:console|chat|lab)-/);
+		expect(uiPrimitivesStyles).not.toMatch(/--pet-context-menu-/);
+	});
+
+	it('exposes ZP-2026-0097.2 shared variants through console ui-classes without breaking existing strings', () => {
+		expect(PET_CONSOLE_UI_CLASSES.buttonCompact).toBe('pet-ui-button pet-ui-button--compact pet-console-button');
+		expect(PET_CONSOLE_UI_CLASSES.buttonHeaderPill).toBe('pet-ui-button pet-ui-button--header-pill pet-console-button');
+		expect(PET_CONSOLE_UI_CLASSES.compactControls).toBe('pet-ui-compact-controls');
+		expect(PET_CONSOLE_UI_CLASSES.dialogHeader).toBe('pet-ui-dialog__header');
+		expect(PET_CONSOLE_UI_CLASSES.dialogFooter).toBe('pet-ui-dialog__footer');
+		expect(PET_CONSOLE_UI_CLASSES.menuItem).toBe('pet-ui-menu__item');
+		expect(PET_CONSOLE_UI_CLASSES.menuItemDanger).toBe('pet-ui-menu__item pet-ui-menu__item--danger');
+		expect(PET_CONSOLE_UI_CLASSES.fieldFeedback).toBe('pet-ui-field-feedback');
+		expect(PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger).toBe('pet-ui-field-feedback pet-ui-field-feedback--danger');
+		expect(PET_CONSOLE_UI_CLASSES.secondaryWindowCompact).toBe('pet-ui-dialog pet-ui-secondary-window pet-ui-secondary-window--compact');
+		expect(PET_CONSOLE_UI_CLASSES.buttonGhostDanger).toContain('pet-ui-button--ghost-danger');
+		expect(PET_CONSOLE_UI_CLASSES.buttonGhostDanger).toContain('pet-ui-button--ghost pet-ui-button--danger');
+		expect(PET_CONSOLE_UI_CLASSES.buttonGhostDanger).toContain('pet-console-button--ghost pet-console-button--subtle-danger');
+		expect(PET_CONSOLE_UI_CLASSES.secondaryWindow).toBe('pet-ui-dialog pet-ui-secondary-window');
+		expect(PET_CONSOLE_UI_CLASSES.button).toBe('pet-ui-button pet-console-button');
+	});
+
 	it('keeps business adapters thin where real DOM carries shared primitive classes', () => {
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-button,\n.pet-chat-history__load-more');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-field');
@@ -571,12 +696,12 @@ describe('shared UI styles contract', () => {
     ]);
     expectRuleContains('.pet-ui-button:focus-visible', [
       /outline:\s*none;/,
-      /background:\s*var\(--pet-ui-button-focus-bg,\s*rgba\(15,\s*23,\s*42,\s*0\.08\)\);/,
+      /background:\s*var\(--pet-ui-button-focus-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*8%,\s*transparent\)\);/,
       /border-color:\s*var\(--pet-ui-button-focus-border,\s*var\(--pet-ui-border-strong\)\);/,
-      /box-shadow:\s*var\(--pet-ui-button-focus-shadow,\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.12\)\);/,
+      /box-shadow:\s*var\(--pet-ui-button-focus-shadow,\s*0\s+0\s+0\s+1px\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*12%,\s*transparent\)\);/,
     ]);
     expectRuleContains('.pet-ui-button--primary', [
-      /--pet-ui-button-color:\s*#fff;/,
+      /--pet-ui-button-color:\s*var\(--pet-ui-on-action\);/,
       /--pet-ui-button-bg:\s*var\(--pet-ui-accent\);/,
       /--pet-ui-button-border:\s*transparent;/,
     ]);
