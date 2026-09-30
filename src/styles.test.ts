@@ -39,6 +39,9 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-surface-raised',
 	'--pet-ui-surface-hover',
 	'--pet-ui-surface-inset',
+	// code theme family（ZP-2026-0097.5）：聊天代码块的两主题固定深色表面对，归 canonical
+	'--pet-ui-code-surface',
+	'--pet-ui-code-text',
 	// overlay / scrim
 	'--pet-ui-overlay-surface',
 	'--pet-ui-overlay-border',
@@ -54,6 +57,9 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-action-primary',
 	'--pet-ui-action-primary-hover',
 	'--pet-ui-action-pressed',
+	'--pet-ui-action-solid',
+	'--pet-ui-action-solid-hover',
+	'--pet-ui-action-solid-pressed',
 	'--pet-ui-action-quiet-hover',
 	'--pet-ui-action-quiet-hover-border',
 	'--pet-ui-action-selected-bg',
@@ -84,17 +90,26 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-shadow-dialog',
 	'--pet-ui-shadow-secondary-window',
 	'--pet-ui-shadow-toast',
+	// 微浮层阴影（ZP-2026-0097.5）：聊天 action tooltip / 轻量提示共用
+	'--pet-ui-shadow-tooltip',
 ];
 
 // =============================================================================
-// ZP-2026-0097.6 首批边界门禁 + token 作用域解析（css-tree AST，单一解析世界）
+// ZP-2026-0097.6 边界门禁 + token 作用域解析（css-tree AST，单一解析世界）
 // -----------------------------------------------------------------------------
 // 选择器与声明值（含自定义属性 token 流）全部走 css-tree；解析错误和被降级为
 // Raw 的块内容（未支持的 nesting 等）直接失败，不静默跳过。检查是纯函数：
 // 仓库文件与内存 fixture 同一路径，输出 文件 / selector / property / 违规依赖。
-// 首批只覆盖已收敛范围（.1/.2/.3）：共享 primitive 层、adapter 层、已迁移
-// AI / backup / legacy 页面与 console 页面族；chat / lab / playground /
-// action-editor 等债务留给 ZP-2026-0097.5，不做例外账本或数值评分。
+// 首批覆盖已收敛范围（.1/.2/.3）：共享 primitive 层、adapter 层、已迁移
+// AI / backup / legacy 页面与 console 页面族。
+// ZP-2026-0097.5 首批追加：chat.css / quick-input.css 纳入 raw color、
+// 跨 surface alias 与 token 登记门禁；chat 与 console-toast 业务族从 adapter
+// 层退役；页面重绘门禁增加本批已迁移 business chrome 类别（titlebar 按钮、
+// 历史 row / menu、composer 图标 / route chip / route / attachment 菜单、
+// 发送按钮、dialog 族、伙伴菜单入口、快捷输入 close / submit / textarea、
+// console toast root / action / dismiss）。消息内容控件与舞台领域结构不属于
+// 已迁移 chrome，不进入该类别；lab / playground / action-editor 等其余债务
+// 仍留给后续批次，不做例外账本或数值评分。
 // =============================================================================
 
 interface SheetRule {
@@ -114,18 +129,28 @@ const RAW_COLOR_FUNCTIONS = new Set([
 const CSS_COLOR_SEMANTIC_KEYWORDS = new Set(['transparent', 'currentcolor']);
 
 const CROSS_SURFACE_ALIAS_PATTERN = /^--pet-(?:console|chat|lab|ai|backup|legacy|menu|context-menu)-/;
-const RETIRED_ADAPTER_FAMILY_PATTERN = /^pet-(?:ai|backup|legacy)-/;
-const RETIRED_ADAPTER_PROPERTY_PATTERN = /^--pet-(?:ai|backup|legacy)-/;
+// ZP-2026-0097.5 首批退役族：AI / backup / legacy（.3）+ chat 全族与 console-toast 全族。
+// console 只退役 toast 族，不能借此禁止所有 pet-console-* 消费者（suite modal 等仍在下一批）。
+const RETIRED_ADAPTER_FAMILY_PATTERN = /^pet-(?:ai|backup|legacy|chat)-|^pet-console-toast(?:$|[-_])/;
+const RETIRED_ADAPTER_PROPERTY_PATTERN = /^--pet-(?:ai|backup|legacy|chat)-|^--pet-console-toast[-_]/;
 const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings)(?:$|[-_])/;
 const BUSINESS_BUTTON_CLASS_PATTERN = /^pet-console-button(?:$|--)/;
-const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|console|backup|legacy)-[a-z0-9-]*(?:dialog|modal)(?:$|__|--)/;
+const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|chat|console|backup|legacy)-[a-z0-9-]*(?:dialog|modal)(?:$|__|--)/;
+// ZP-2026-0097.5 首批已迁移 business chrome：聊天 titlebar 图标按钮、历史 row / menu、
+// composer 图标按钮 / route chip / route 菜单 / 附件菜单、发送按钮（不含字形子元素）、
+// 伙伴舞台菜单入口；快捷输入 close / submit / textarea；console toast root 与子元素
+// （不含 -region 布局壳）。消息内容控件（pet-chat-message*、code-block、editor）与
+// 舞台领域结构不属于已迁移 chrome，不得加入此列表。
+const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)/;
 
 // --pet-ui- 命名空间三段式：系统尺度查 tokens.css 声明；theme canonical 族
 // （content/surface/action/status/on-action/scrim/focus/field/disabled/bg/text/
-// accent/danger/border/shadow 等）查 THEME_TOKEN_KEYS 闭集；组件参数只认
+// accent/danger/border/shadow/code 等）查 THEME_TOKEN_KEYS 闭集；组件参数只认
 // 已知 primitive 参数族，且由 ui-primitives.css 显式声明或带 fallback 的
 // var 输入登记（status-strip 是组件，其余 status-* 是 theme 族）。
-const THEME_FAMILY_PATTERN = /^--pet-ui-(?:bg|sidebar-bg|surface|border|text|accent|danger|content|action|status(?!-strip)|on-action|scrim|focus|field-bg|disabled|shadow|overlay|dialog-surface)(?:$|-)/;
+// code 族（--pet-ui-code-surface / --pet-ui-code-text）是 canonical theme key，
+// 不是组件参数。
+const THEME_FAMILY_PATTERN = /^--pet-ui-(?:bg|sidebar-bg|surface|border|text|accent|danger|content|action|status(?!-strip)|on-action|scrim|focus|field-bg|disabled|shadow|overlay|dialog-surface|code)(?:$|-)/;
 const COMPONENT_FAMILIES = [
 	'borderless-textarea', 'branch-button', 'button', 'card', 'compact-empty', 'compact-field',
 	'composer-surface', 'control', 'dialog', 'disclosure', 'field-feedback', 'icon-button',
@@ -289,9 +314,11 @@ function formatBoundaryViolation(finding: BoundaryViolation): string {
 // 及对应组件变量（--pet-ui-*(color|bg|border|shadow|outline)）；border-radius、
 // --pet-ui-button-radius、--pet-ui-menu-trigger-size 等几何上下文与
 // z-index / width / min-height / 定位 / 响应式布局属于允许的布局声明。
+// caret-color 例外：输入插入符是页面领域反馈（quick-input 等显式保留），
+// 不属于共享控件外壳状态。
 function isRejectedRestyleProperty(property: string): boolean {
 	if (property.startsWith('--pet-ui-')) return /(?:color|bg|border|shadow|outline)$/.test(property);
-	if (property === 'color' || property.endsWith('-color')) return true;
+	if (property === 'color' || (property.endsWith('-color') && property !== 'caret-color')) return true;
 	if (property.startsWith('background')) return true;
 	if (property.startsWith('border') && !property.includes('radius')) return true;
 	if (property.startsWith('outline')) return true;
@@ -329,8 +356,8 @@ function crossSurfaceAliasFindings(rules: SheetRule[], ownNamespaces: readonly s
 	return findings;
 }
 
-// 已从 adapter 层退役的 AI / backup / legacy 业务族：任何选择器位置（含祖先、
-// @media、新名字）或该族自定义属性声明都算回流。
+// 已从 adapter 层退役的 AI / backup / legacy（.3）与 chat / console-toast（.5）
+// 业务族：任何选择器位置（含祖先、@media、新名字）或该族自定义属性声明都算回流。
 function retiredFamilyFindings(rules: SheetRule[]): BoundaryViolation[] {
 	const findings: BoundaryViolation[] = [];
 	for (const rule of rules) {
@@ -345,7 +372,8 @@ function retiredFamilyFindings(rules: SheetRule[]): BoundaryViolation[] {
 	return findings;
 }
 
-// 主体是共享控件类或对应业务 button / 窗口类，却声明视觉外壳 / 状态。
+// 主体是共享控件类、对应业务 button / 窗口类，或本批已迁移 business chrome
+// 类别，却声明视觉外壳 / 状态。
 function controlRestyleFindings(rules: SheetRule[]): BoundaryViolation[] {
 	const findings: BoundaryViolation[] = [];
 	for (const rule of rules) {
@@ -353,8 +381,11 @@ function controlRestyleFindings(rules: SheetRule[]): BoundaryViolation[] {
 		const business = rule.subjects.find(
 			(name) => BUSINESS_BUTTON_CLASS_PATTERN.test(name) || BUSINESS_WINDOW_CLASS_PATTERN.test(name),
 		);
-		if (!shared && !business) continue;
-		const reason = shared ? `shared control ${shared}` : `business control ${business}`;
+		const chrome = rule.subjects.find((name) => MIGRATED_CHROME_CLASS_PATTERN.test(name));
+		if (!shared && !business && !chrome) continue;
+		const reason = shared
+			? `shared control ${shared}`
+			: business ? `business control ${business}` : `business chrome ${chrome}`;
 		for (const declaration of rule.declarations) {
 			if (isRejectedRestyleProperty(declaration.property)) {
 				findings.push(violation('page-control-restyle', rule, declaration.property, reason));
@@ -694,6 +725,7 @@ describe('semantic token contract', () => {
 			'--pet-ui-shadow-dialog',
 			'--pet-ui-shadow-secondary-window',
 			'--pet-ui-shadow-toast',
+			'--pet-ui-shadow-tooltip',
 		] as const) {
 			const value = getTokenDeclaration(theme, key);
 			expect(value, `${key} must be an independent dark color`).toMatch(/rgba\((?:0, 0, 0|29, 29, 31|15, 23, 42),/);
@@ -722,25 +754,31 @@ describe('semantic token contract', () => {
 });
 
 // =============================================================================
-// ZP-2026-0097.6 首批门禁 wiring + fixture 自测（与仓库文件同一检查路径）
+// ZP-2026-0097.6 门禁 wiring + fixture 自测（与仓库文件同一检查路径）
+// ZP-2026-0097.5 首批把 chat / quick-input 纳入 raw color、alias 与 token 登记，
+// 并把两页加入页面重绘门禁的受检 sheet。
 // =============================================================================
 
-const RAW_COLOR_SHEET_NAMES = ['ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery'] as const;
+const RAW_COLOR_SHEET_NAMES = ['ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery', 'chat', 'quick-input'] as const;
 const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['tokens', []],
 	['ui-primitives', []],
 	['console-ai-settings', ['ai']],
 	['console-backup', ['backup']],
 	['console-legacy-recovery', ['legacy']],
+	['chat', ['chat']],
+	['quick-input', []],
 ];
 const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
 	'console', 'console-controls', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
 	'console-responsive', 'responsive',
 ] as const;
+const MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES = ['chat', 'quick-input'] as const;
+const PAGE_REPAINT_SHEET_NAMES = [...MIGRATED_CONSOLE_PAGE_SHEET_NAMES, ...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES] as const;
 const repoSheet = (name: string): SheetRule[] => repoRules(`src/styles/${name}.css`);
 
 describe('UI boundary gates (ZP-2026-0097.6)', () => {
-	it('keeps shared primitives and migrated AI/backup/legacy pages free of raw colors', () => {
+	it('keeps shared primitives and migrated AI/backup/legacy/chat/quick-input pages free of raw colors', () => {
 		const findings = RAW_COLOR_SHEET_NAMES.flatMap((name) => rawColorFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'raw color gate findings').toEqual([]);
@@ -753,12 +791,12 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		expect(findings.map(formatBoundaryViolation), 'cross-surface alias gate findings').toEqual([]);
 	});
 
-	it('keeps retired AI/backup/legacy families out of the primitive adapter layer', () => {
+	it('keeps retired AI/backup/legacy/chat/console-toast families out of the primitive adapter layer', () => {
 		expect(retiredFamilyFindings(repoSheet('ui-primitive-adapters')).map(formatBoundaryViolation), 'retired family gate findings').toEqual([]);
 	});
 
-	it('keeps migrated console pages from restyling shared control shells and states', () => {
-		const findings = MIGRATED_CONSOLE_PAGE_SHEET_NAMES.flatMap((name) => controlRestyleFindings(repoSheet(name)));
+	it('keeps migrated console, chat and quick-input pages from restyling shared control shells and states', () => {
+		const findings = PAGE_REPAINT_SHEET_NAMES.flatMap((name) => controlRestyleFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'page control restyle gate findings').toEqual([]);
 	});
@@ -777,6 +815,7 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 			['ui-primitives', false],
 			['ui-primitive-adapters', false],
 			...MIGRATED_CONSOLE_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
+			...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
 		];
 		const findings = scopes.flatMap(([name, isTokensSheet]) => tokenFindings(repoSheet(name), registry, isTokensSheet));
 
@@ -836,26 +875,56 @@ describe('UI boundary gate fixtures', () => {
 			['.pet-fixture-ai-card', '--pet-fixture-ink', '--pet-chat-text'],
 		]);
 
+		// 聊天页视角（ZP-2026-0097.5）：--pet-chat-* 是自己的 namespace，
+		// 其他页面 alias（含 console / ai）仍然算回流。
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:chat-page.css', `
+.pet-chat-fixture-row { color: var(--pet-chat-titlebar-control-size); border-top: 1px solid var(--pet-console-border); background: var(--pet-ai-accent); }
+`), ['chat']))).toEqual([
+			['.pet-chat-fixture-row', 'border-top', '--pet-console-border'],
+			['.pet-chat-fixture-row', 'background', '--pet-ai-accent'],
+		]);
+
+		// 快捷输入（ZP-2026-0097.5）：没有自己的页面 namespace，只能消费 --pet-ui-*。
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:quick-input-page.css', `
+.quick-input-surface__fixture { color: var(--pet-chat-titlebar-control-size); }
+`), []))).toEqual([
+			['.quick-input-surface__fixture', 'color', '--pet-chat-titlebar-control-size'],
+		]);
+
 		expect(run((rules) => crossSurfaceAliasFindings(rules, []), 'fixture:shared-clean.css',
 			'.pet-fixture-field { color: var(--pet-ui-text); border: 1px solid var(--pet-ui-border); }')).toEqual([]);
 	});
 
 	it('retired family: flags any selector position, media nesting and family custom properties', () => {
+		// ZP-2026-0097.5：chat 全族与 console-toast 全族加入退役集合。
 		expect(run(retiredFamilyFindings, 'fixture:adapters.css', `
 .pet-ai-provider-workspace__menu { border: 1px solid var(--pet-ui-border); }
 .pet-backup-dialog__hint .pet-ui-tag { --pet-ui-tag-bg: var(--pet-ui-surface); }
 @media (max-width: 520px) { .pet-legacy-recovery-row__actions { grid-template-columns: minmax(0, 1fr); } }
-.pet-chat-dialog__panel { --pet-ai-accent-strong: var(--pet-ui-accent); }
+.pet-chat-dialog__panel { border: 1px solid var(--pet-ui-border); }
+.pet-chat-history__menu .pet-ui-menu__item { color: var(--pet-ui-text); }
+.pet-console-toast__action:hover { background: var(--pet-ui-surface-strong); }
+.pet-console-toast { padding: 14px 16px; }
+.pet-console-toast-region__announcer { position: absolute; }
+.pet-fixture-mix { --pet-chat-route-tint: var(--pet-ui-accent); --pet-console-toast-ink: var(--pet-ui-text); }
 `)).toEqual([
 			['.pet-ai-provider-workspace__menu', '(selector)', 'pet-ai-provider-workspace__menu'],
 			['.pet-backup-dialog__hint .pet-ui-tag', '(selector)', 'pet-backup-dialog__hint'],
 			['.pet-legacy-recovery-row__actions [media (max-width:520px)]', '(selector)', 'pet-legacy-recovery-row__actions'],
-			['.pet-chat-dialog__panel', '--pet-ai-accent-strong', '--pet-ai-accent-strong'],
+			['.pet-chat-dialog__panel', '(selector)', 'pet-chat-dialog__panel'],
+			['.pet-chat-history__menu .pet-ui-menu__item', '(selector)', 'pet-chat-history__menu'],
+			['.pet-console-toast__action:hover', '(selector)', 'pet-console-toast__action'],
+			['.pet-console-toast', '(selector)', 'pet-console-toast'],
+			['.pet-console-toast-region__announcer', '(selector)', 'pet-console-toast-region__announcer'],
+			['.pet-fixture-mix', '--pet-chat-route-tint', '--pet-chat-route-tint'],
+			['.pet-fixture-mix', '--pet-console-toast-ink', '--pet-console-toast-ink'],
 		]);
 
+		// 其余 pet-console-* 消费者仍在下一批（suite modal / menu 等），不能借 toast 退役一并禁止。
 		expect(run(retiredFamilyFindings, 'fixture:adapters-clean.css', `
-.pet-chat-dialog__button { --pet-ui-button-bg: var(--pet-console-surface-strong, var(--pet-ui-surface-strong)); }
-.pet-console-toast__action:hover { background: var(--pet-console-surface-strong, var(--pet-ui-surface-strong)); }
+.pet-console-suite-menu-trigger { color: var(--pet-console-text, var(--pet-ui-text)); }
+.pet-console-suite-delete-scrim { position: absolute; backdrop-filter: blur(18px) saturate(145%); }
+.pet-gallery-card__menu-trigger { color: var(--pet-console-text, var(--pet-ui-text)); }
 `)).toEqual([]);
 	});
 
@@ -906,6 +975,67 @@ describe('UI boundary gate fixtures', () => {
 			)).toEqual([[`.pet-fixture-panel .${className}:focus-visible`, 'background', `shared control ${className}`]]);
 		},
 	);
+
+	it('control restyle: flags ZP-2026-0097.5 migrated chat / quick-input / toast chrome repaints', () => {
+		expect(run(controlRestyleFindings, 'fixture:chat-page.css', `
+.pet-chat-history__row { background: var(--pet-ui-surface); }
+.pet-chat-session-search .pet-chat-history__row { --pet-ui-sidebar-row-hover-bg: var(--pet-ui-surface-strong); --pet-ui-sidebar-row-current-bg: var(--pet-ui-surface-strong); }
+.pet-chat-titlebar-toolbar__button { color: var(--pet-ui-on-action); }
+.pet-chat-composer__icon-button { background: color-mix(in srgb, var(--pet-ui-text) 7%, transparent); }
+.pet-chat-composer__route-chip[aria-expanded="true"] { background: var(--pet-ui-surface-strong); }
+.pet-chat-composer__route-menu { box-shadow: var(--pet-ui-shadow-card); }
+.pet-chat-composer__attachment-menu { border: 1px solid var(--pet-ui-border); }
+.pet-chat-send { --pet-ui-icon-button-color: var(--pet-ui-on-action); }
+.pet-chat-companion-stage__menu-trigger { background: var(--pet-ui-surface-strong); }
+.pet-chat-dialog__button { color: var(--pet-ui-text); }
+.quick-input-surface__close { background: var(--pet-ui-surface-strong); }
+.quick-input-surface__textarea { border-color: transparent; }
+.quick-input-surface__submit { --pet-ui-button-bg: var(--pet-ui-accent); }
+.pet-console-toast { box-shadow: var(--pet-ui-shadow-card); }
+.pet-console-toast__action:hover { background: var(--pet-ui-surface-strong); }
+.pet-console-toast__dismiss { color: var(--pet-ui-text-subtle); }
+`)).toEqual([
+			['.pet-chat-history__row', 'background', 'business chrome pet-chat-history__row'],
+			['.pet-chat-session-search .pet-chat-history__row', '--pet-ui-sidebar-row-hover-bg', 'business chrome pet-chat-history__row'],
+			['.pet-chat-session-search .pet-chat-history__row', '--pet-ui-sidebar-row-current-bg', 'business chrome pet-chat-history__row'],
+			['.pet-chat-titlebar-toolbar__button', 'color', 'business chrome pet-chat-titlebar-toolbar__button'],
+			['.pet-chat-composer__icon-button', 'background', 'business chrome pet-chat-composer__icon-button'],
+			['.pet-chat-composer__route-chip[aria-expanded="true"]', 'background', 'business chrome pet-chat-composer__route-chip'],
+			['.pet-chat-composer__route-menu', 'box-shadow', 'business chrome pet-chat-composer__route-menu'],
+			['.pet-chat-composer__attachment-menu', 'border', 'business chrome pet-chat-composer__attachment-menu'],
+			['.pet-chat-send', '--pet-ui-icon-button-color', 'business chrome pet-chat-send'],
+			['.pet-chat-companion-stage__menu-trigger', 'background', 'business chrome pet-chat-companion-stage__menu-trigger'],
+			['.pet-chat-dialog__button', 'color', 'business control pet-chat-dialog__button'],
+			['.quick-input-surface__close', 'background', 'business chrome quick-input-surface__close'],
+			['.quick-input-surface__textarea', 'border-color', 'business chrome quick-input-surface__textarea'],
+			['.quick-input-surface__submit', '--pet-ui-button-bg', 'business chrome quick-input-surface__submit'],
+			['.pet-console-toast', 'box-shadow', 'business chrome pet-console-toast'],
+			['.pet-console-toast__action:hover', 'background', 'business chrome pet-console-toast__action'],
+			['.pet-console-toast__dismiss', 'color', 'business chrome pet-console-toast__dismiss'],
+		]);
+
+		// 几何 / 定位 / 密度上下文与 caret-color 领域反馈允许；消息内容控件与舞台
+		// 结构（pet-chat-message*、code-block、editor、pet-chat-stop 字形）不属于
+		// 已迁移 chrome，重绘它们不在此门禁内。
+		expect(run(controlRestyleFindings, 'fixture:chat-layout.css', `
+.pet-chat-history__row { min-height: 66px; --pet-ui-sidebar-row-min-height: 38px; --pet-ui-sidebar-row-padding: 0 12px; --pet-ui-sidebar-row-radius: 8px; }
+.pet-chat-history__menu { position: fixed; left: 0; top: 0; z-index: 48; }
+.pet-chat-titlebar-toolbar__button { --pet-ui-icon-button-size: 24px; --pet-ui-icon-button-radius: 6px; }
+.pet-chat-composer__icon-button { --pet-ui-icon-button-size: 32px; }
+.pet-chat-composer__route-chip { --pet-ui-route-chip-min-height: 32px; --pet-ui-route-chip-max-width: min(320px, 38vw); --pet-ui-route-chip-font-size: 12.5px; text-align: left; }
+.pet-chat-composer__route-menu { position: absolute; right: 0; bottom: calc(100% + 6px); padding: 6px; }
+.pet-chat-composer__attachment-menu { min-width: 160px; max-height: min(240px, 60vh); overflow-y: auto; }
+.pet-chat-send { --pet-ui-icon-button-size: 32px; }
+.pet-chat-send:hover:not(:disabled) { transform: translateY(-1px); }
+.pet-chat-companion-stage__menu-trigger { position: absolute; --pet-ui-menu-trigger-size: 28px; }
+.quick-input-surface__close { --pet-ui-icon-button-size: 24px; --pet-ui-icon-button-radius: 7px; font-size: 15px; }
+.quick-input-surface__textarea { caret-color: var(--pet-ui-accent); padding: 9px 11px; resize: none; }
+.quick-input-surface__submit { --pet-ui-button-padding: 5px 14px; --pet-ui-button-font-weight: 600; --pet-ui-button-radius: var(--pet-ui-radius-pill); }
+.pet-chat-message__action { --pet-ui-pill-action-bg: transparent; --pet-ui-pill-action-hover-bg: var(--pet-ui-surface-strong); }
+.pet-chat-code-block pre { background: var(--pet-ui-code-surface); color: var(--pet-ui-code-text); }
+.pet-chat-stop__icon { background: currentcolor; }
+`)).toEqual([]);
+	});
 
 	it('token registry: primitives mutations are caught; fallbacks do not register', () => {
 		const registry = buildTokenRegistry(

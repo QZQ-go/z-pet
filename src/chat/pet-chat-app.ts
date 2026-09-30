@@ -96,7 +96,7 @@ import {
 	createPetChatSessionDialogStateController,
 	type PetChatContextMenuPosition,
 } from './pet-chat-session-dialog-state';
-import { createPetChatSessionManagementController } from './pet-chat-session-management-controller';
+import { createPetChatSessionManagementController, findSessionRowForFocus } from './pet-chat-session-management-controller';
 import { createMessageAttachmentsFromDrafts } from './pet-chat-attachment-flow';
 import {
 	getIdleRuntimeStatus,
@@ -290,7 +290,7 @@ function renderSessionRow(
 
 	return `
 		<div class="pet-chat-history__item" data-chat-session-item data-chat-session-active="${isActive ? 'true' : 'false'}">
-			<button class="pet-ui-sidebar-row pet-chat-history__row" data-chat-session-row data-chat-session-id="${escapedSessionId}" type="button" aria-haspopup="menu" aria-expanded="${isMenuOpen ? 'true' : 'false'}" aria-controls="${menuId}"${isActive ? ' aria-current="page"' : ''}>
+			<button class="pet-ui-sidebar-row pet-ui-sidebar-row--quiet pet-chat-history__row" data-chat-session-row data-chat-session-id="${escapedSessionId}" type="button" aria-haspopup="menu" aria-expanded="${isMenuOpen ? 'true' : 'false'}" aria-controls="${menuId}"${isActive ? ' aria-current="page"' : ''}>
 				<span class="pet-chat-history__row-copy">
 					<strong>${escapeHtml(title)}</strong>
 					${searchPreviewText ? `<small data-chat-session-search-preview>搜：${escapeHtml(searchPreviewText)}</small>` : ''}
@@ -311,12 +311,9 @@ function renderSessionContextMenu(session: PetChatSession | undefined, position:
 	const y = Math.round(position.y);
 
 	return `
-		<div id="${menuId}" class="pet-chat-history__menu pet-context-menu" data-chat-session-menu data-chat-session-id="${escapedSessionId}" role="menu" style="--pet-chat-history-menu-x: ${x}px; --pet-chat-history-menu-y: ${y}px;">
-			<div class="pet-context-menu__group">
-				<button class="pet-context-menu__action" data-chat-session-rename data-chat-session-id="${escapedSessionId}" type="button" role="menuitem">重命名</button>
-				<div class="pet-context-menu__separator" role="separator"></div>
-				<button class="pet-context-menu__action" data-chat-session-delete data-chat-session-id="${escapedSessionId}" data-destructive="true" type="button" role="menuitem">删除</button>
-			</div>
+		<div id="${menuId}" class="pet-chat-history__menu pet-ui-menu" data-chat-session-menu data-chat-session-id="${escapedSessionId}" role="menu" style="--pet-chat-history-menu-x: ${x}px; --pet-chat-history-menu-y: ${y}px;">
+			<button class="pet-ui-menu__item" data-chat-session-rename data-chat-session-id="${escapedSessionId}" type="button" role="menuitem">重命名</button>
+			<button class="pet-ui-menu__item pet-ui-menu__item--danger" data-chat-session-delete data-chat-session-id="${escapedSessionId}" data-destructive="true" type="button" role="menuitem">删除</button>
 		</div>
 	`.trim();
 }
@@ -398,21 +395,21 @@ function renderRenameDialog(session: PetChatSession | undefined, activeSessionId
 	const title = renameDraft || getSessionTitle(session, activeSessionId);
 
 	return `
-		<div class="pet-chat-dialog" data-chat-rename-dialog>
-			<div class="pet-chat-dialog__scrim" data-chat-rename-cancel></div>
-			<form class="pet-chat-dialog__panel" data-chat-rename-form role="dialog" aria-modal="true" aria-labelledby="pet-chat-rename-title">
-				<div class="pet-chat-dialog__copy">
-					<p class="pet-chat-dialog__eyebrow">RENAME</p>
-					<h3 id="pet-chat-rename-title">重命名对话</h3>
-					<p>给这段陪伴记录起一个更好找的名字，不会改动已有聊天消息。</p>
+		<div class="pet-ui-modal" data-chat-rename-dialog>
+			<div class="pet-ui-modal__scrim" data-chat-rename-cancel></div>
+			<form class="pet-ui-dialog" data-chat-rename-form role="dialog" aria-modal="true" aria-labelledby="pet-chat-rename-title">
+				<div class="pet-ui-dialog__copy">
+					<p class="pet-ui-dialog__eyebrow">RENAME</p>
+					<h3 id="pet-chat-rename-title" class="pet-ui-dialog__title">重命名对话</h3>
+					<p class="pet-ui-dialog__body">给这段陪伴记录起一个更好找的名字，不会改动已有聊天消息。</p>
 				</div>
-				<label class="pet-chat-dialog__field">
+				<label class="pet-ui-compact-field" for="pet-chat-rename-input">
 					<span>对话名称</span>
-					<input class="pet-chat-dialog__input" data-chat-rename-input name="title" value="${escapeHtml(title)}" maxlength="60" autocomplete="off" />
+					<input id="pet-chat-rename-input" class="pet-ui-text-input" data-chat-rename-input name="title" value="${escapeHtml(title)}" maxlength="60" autocomplete="off" />
 				</label>
-				<div class="pet-chat-dialog__actions">
-					<button class="pet-ui-button pet-chat-dialog__button" data-chat-rename-cancel type="button">取消</button>
-					<button class="pet-ui-button pet-ui-button--primary pet-chat-dialog__button pet-chat-dialog__button--primary" data-chat-rename-save type="submit">保存</button>
+				<div class="pet-ui-dialog__actions pet-ui-dialog__actions--comfortable">
+					<button class="pet-ui-button pet-ui-button--ghost" data-chat-rename-cancel type="button">取消</button>
+					<button class="pet-ui-button pet-ui-button--primary" data-chat-rename-save type="submit">保存</button>
 				</div>
 			</form>
 		</div>
@@ -425,17 +422,17 @@ function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId
 	}
 
 	return `
-		<div class="pet-chat-dialog" data-chat-delete-dialog>
-			<div class="pet-chat-dialog__scrim" data-chat-delete-cancel></div>
-			<section class="pet-chat-dialog__panel" role="dialog" aria-modal="true" aria-labelledby="pet-chat-delete-title" tabindex="-1">
-				<div class="pet-chat-dialog__copy">
-					<p class="pet-chat-dialog__eyebrow">DELETE</p>
-					<h3 id="pet-chat-delete-title">删除“${escapeHtml(getSessionTitle(session, activeSessionId))}”？</h3>
-					<p>这会永久删除该对话的本地聊天记录。删除后会自动切换到最近一段对话；如果没有剩余对话，会创建一段新的空白对话。</p>
+		<div class="pet-ui-modal" data-chat-delete-dialog>
+			<div class="pet-ui-modal__scrim" data-chat-delete-cancel></div>
+			<section class="pet-ui-dialog" role="dialog" aria-modal="true" aria-labelledby="pet-chat-delete-title" tabindex="-1">
+				<div class="pet-ui-dialog__copy">
+					<p class="pet-ui-dialog__eyebrow">DELETE</p>
+					<h3 id="pet-chat-delete-title" class="pet-ui-dialog__title">删除“${escapeHtml(getSessionTitle(session, activeSessionId))}”？</h3>
+					<p class="pet-ui-dialog__body">这会永久删除该对话的本地聊天记录。删除后会自动切换到最近一段对话；如果没有剩余对话，会创建一段新的空白对话。</p>
 				</div>
-				<div class="pet-chat-dialog__actions">
-					<button class="pet-ui-button pet-chat-dialog__button" data-chat-delete-cancel type="button">取消</button>
-					<button class="pet-ui-button pet-ui-button--danger pet-chat-dialog__button pet-chat-dialog__button--danger" data-chat-delete-confirm type="button">删除对话</button>
+				<div class="pet-ui-dialog__actions pet-ui-dialog__actions--comfortable">
+					<button class="pet-ui-button pet-ui-button--ghost" data-chat-delete-cancel type="button">取消</button>
+					<button class="pet-ui-button pet-ui-button--danger" data-chat-delete-confirm type="button">删除对话</button>
 				</div>
 			</section>
 		</div>
@@ -868,8 +865,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				historyLoadStatus = 'loading';
 				render();
 				void hydrateSessionOnDemand(activeSession.id).then((loaded) => {
+					if (readinessDisposed) return;
+					// Check before render: replacing another focused control also drops focus to body.
+					const shouldRestoreRow = activeSessionId === nextActiveSessionId
+						&& root.ownerDocument.activeElement === findSessionRowForFocus(root, nextActiveSessionId);
 					historyLoadStatus = loaded ? 'ready' : 'failed';
 					render();
+					if (shouldRestoreRow) focusSessionRow(nextActiveSessionId);
 				});
 				return;
 			}
@@ -1940,7 +1942,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 			if (
 				target instanceof Element &&
-				(target.closest('.pet-context-menu') ||
+				(target.closest('.pet-context-menu, .pet-ui-menu') ||
 					// The stage button toggles the menu itself; dismissing here
 					// would close and immediately reopen it.
 					target.closest('[data-chat-companion-menu-button]') ||
@@ -1984,10 +1986,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				return;
 			}
 			const wasModelMenuOpen = Boolean(openRoutingMenu);
+			const openMenuSessionId = root.querySelector<HTMLElement>('[data-chat-session-menu]')?.dataset.chatSessionId;
 			if (closeTransientMenus()) {
 				event.preventDefault();
 				render();
         if (wasModelMenuOpen) root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.focus();
+				else if (openMenuSessionId) focusSessionRow(openMenuSessionId);
 			}
 		}, { signal: persistentLayoutBindings?.signal });
 	}
@@ -2177,6 +2181,27 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				});
 				openRoutingMenu = undefined;
 				render();
+				focusSessionMenuFirstItem();
+			});
+
+			row.addEventListener('keydown', (event) => {
+				if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) {
+					return;
+				}
+				const sessionId = row.dataset.chatSessionId;
+				if (!sessionId || thinkingSessionId) {
+					return;
+				}
+
+				event.preventDefault();
+				const rect = row.getBoundingClientRect();
+				sessionDialogState.openMenu(sessionId, {
+					x: rect.right - 8,
+					y: rect.top + rect.height / 2,
+				});
+				openRoutingMenu = undefined;
+				render();
+				focusSessionMenuFirstItem();
 			});
 
 			row.addEventListener('click', () => {
@@ -2186,6 +2211,50 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				});
 		});
 	});
+
+		bindSessionMenuKeyboard();
+	}
+
+	/** The menu takes focus on open so arrows and Escape reach it. */
+	function focusSessionMenuFirstItem(): void {
+		root.querySelector<HTMLButtonElement>('[data-chat-session-menu] [role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+	}
+
+	function focusSessionRow(sessionId: string | undefined): void {
+		findSessionRowForFocus(root, sessionId)?.focus({ preventScroll: true });
+	}
+
+	function bindSessionMenuKeyboard(): void {
+		const menu = root.querySelector<HTMLElement>('[data-chat-session-menu]');
+		if (!menu) return;
+		const sessionId = menu.dataset.chatSessionId;
+
+		menu.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape' || event.key === 'Tab') {
+				if (event.key === 'Escape') {
+					event.preventDefault();
+					event.stopPropagation();
+				}
+				sessionDialogState.closeMenu();
+				render();
+				// Tab keeps its default focus movement from the restored row.
+				focusSessionRow(sessionId);
+				return;
+			}
+
+			const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')];
+			const index = items.indexOf(root.ownerDocument.activeElement as HTMLButtonElement);
+			let next: number;
+			switch (event.key) {
+				case 'ArrowDown': next = (index + 1) % items.length; break;
+				case 'ArrowUp': next = (index - 1 + items.length) % items.length; break;
+				case 'Home': next = 0; break;
+				case 'End': next = items.length - 1; break;
+				default: return;
+			}
+			event.preventDefault();
+			items[next]?.focus({ preventScroll: true });
+		});
 	}
 
 	function bindDocumentSessionSearchEscape(): void {
@@ -2199,6 +2268,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			}
 
 			if (!root.querySelector('[data-chat-session-search-dialog]')) {
+				return;
+			}
+
+			// The row menu and session dialogs sit above the search dialog in
+			// the interaction stack; their own handlers consume Escape first.
+			if (root.querySelector('[data-chat-session-menu], [data-chat-rename-dialog], [data-chat-delete-dialog]')) {
 				return;
 			}
 

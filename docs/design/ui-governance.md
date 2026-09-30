@@ -65,7 +65,7 @@ motion-keyframes.css
 
 这套色卡以默认灰色桌宠的灰底气质为基础，用青绿色提供轻微生命感和项目识别度。新增 shared token 或长期 surface 不应重新引入 Apple Blue 作为默认交互色。
 
-`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`on-action`、`status-danger/success/warning`、overlay / scrim、field、focus 和 shadow token。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供；`:root[data-pet-theme="dark"]` 提供同一 canonical key 闭集的暖中性深色值。深色中亮青绿用于文本与焦点，实心主操作使用独立的较深 `action-primary` 底色搭配白色 `on-action`，不能把亮色文本直接当作按钮底色。主题偏好在应用级保存，不写入套组或 `.zpet`。运行时仅改变根 `data-pet-theme`，`color-scheme` 限定 `#app` 子树，html / body / #app 背景保持透明；原生透明宿主终验与剩余 surface 的旧色迁移以 [0097.4](../tasks/verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) 和 `.5` 的验收状态为准，不能因 token 完整而宣称全站迁移完成。
+`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`action-solid/solid-hover/solid-pressed`、`on-action`、`status-danger/success/warning`、`code-surface/code-text`、overlay / scrim、field、focus 和 shadow token（含独立的 `shadow-tooltip`）。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。实心图标操作（如聊天发送 / 停止）使用 `action-solid` 三档底色搭配 `on-action` 文字；`code-surface` / `code-text` 是双主题同值的深底浅字代码配对，tooltip 阴影为独立 token，不从内容色派生。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供；`:root[data-pet-theme="dark"]` 提供同一 canonical key 闭集的暖中性深色值。深色中亮青绿用于文本与焦点，实心主操作使用独立的较深 `action-primary` 底色搭配白色 `on-action`，不能把亮色文本直接当作按钮底色。主题偏好在应用级保存，不写入套组或 `.zpet`。运行时仅改变根 `data-pet-theme`，`color-scheme` 限定 `#app` 子树，html / body / #app 背景保持透明；原生透明宿主终验与剩余 surface 的旧色迁移以 [0097.4](../tasks/verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) 和 `.5` 的验收状态为准，不能因 token 完整而宣称全站迁移完成。
 
 普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、选择菜单、聊天快捷操作和浮动入口。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
 
@@ -125,13 +125,13 @@ motion-keyframes.css
 
 - button、ghost / primary / danger button，以及 `compact`、`header-pill`、`ghost-danger` 具名变体。文字菜单入口使用 ghost button；`aria-haspopup="menu"` 且 `aria-expanded="true"` 时复用共享 hover 状态，键盘焦点继续走共享 focus-visible。三点图标入口使用下述 menu trigger，不与文字按钮叠加视觉类。
 - 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；`pet-ui-compact-controls` 为 AI 设置及同密度工具窗口提供 34px / 7px / 13px 上下文，不影响其他 surface。
-- icon button、sidebar action、sidebar row。
-- search input、field、text input、textarea、select、compact field。
+- icon button、sidebar action、sidebar row。icon button 提供具名变体 `--quiet`（低对比入口，hover 回到主文本色）与 `--solid`（`action-solid` 实心底 + `on-action` 文字，深色主题不把亮文本当底色）；sidebar row 提供 `--quiet` 变体，收窄当前项底色。
+- search input、field、text input、textarea、select、compact field。textarea 的 `--quiet` 变体默认内嵌浅底，聚焦转为 `surface-raised` 底、强调色细边与共享 focus ring，不写死白底。
 - list row、status strip、disclosure、segmented control。
 - empty state、compact empty。
-- modal、dialog、secondary window、dialog header / body / footer、toast；`pet-ui-secondary-window--compact` 表达已认可的紧凑二级窗口密度，业务层只覆盖宽度与内容布局。
+- modal、dialog、secondary window、dialog header / body / footer、toast；footer 的 `actions--comfortable` 变体提供 36px 胶囊按钮的舒适密度；toast 的 action / dismiss 子元素复用共享 button，子元素样式只覆盖按钮几何参数（高度、圆角、字号、padding），不自建独立外壳。`pet-ui-secondary-window--compact` 表达已认可的紧凑二级窗口密度，业务层只覆盖宽度与内容布局。
 - surface card、menu trigger、menu、`menu__item`、field feedback、tag。`pet-ui-menu-trigger` 默认是低 chrome 的三点 / 更多入口：保持稳定点击热区，但不显示常驻边框或按钮底；hover、focus-visible 和展开态才显示弱背景反馈。菜单弹层本体继续保留 surface、边界和阴影。
-- composer surface、borderless textarea、route chip。
+- composer surface、borderless textarea、route chip。composer surface 的 `--subtle` 变体把默认 `shadow-soft` 收敛为更轻的 `shadow-surface`；route chip 的 `--quiet` 变体透明底，hover / 展开态才出现弱包裹，不常驻灰底或描边。
 - pill action、branch button。
 
 业务旧 class 的兼容接入放在 `src/styles/ui-primitive-adapters.css`。adapter 层可以把已有业务 selector 接入 `.pet-ui-*` 基线，但不应继续膨胀成新的业务样式中心。页面 CSS 只保留页面布局、领域语义、定位、特殊状态和响应式覆盖。

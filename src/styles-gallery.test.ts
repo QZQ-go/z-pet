@@ -168,7 +168,10 @@ describe('gallery styles contract', () => {
 	      /background:\s*transparent;/,
 	      /backdrop-filter:\s*none;/,
 	    ]);
-	    expectRuleContainsFrom(styles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu,\n.pet-chat-history__menu,\n.pet-chat-composer__route-menu', [
+	    // ZP-2026-0097.5：chat history / route 菜单 adapter 退役，chrome 由共享
+	    // pet-ui-menu 直接提供（styles-shared-ui 测试锁定）；本组保留仍有
+	    // adapter 消费者的 action / gallery / suite 菜单表面。
+	    expectRuleContainsFrom(styles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu', [
 	      /min-width:\s*132px;/,
 	      /padding:\s*4px;/,
 	      /border-radius:\s*12px;/,

@@ -103,4 +103,18 @@ describe('conversation model selection', () => {
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(document.activeElement).toBe(root.querySelector('[data-chat-model-switch]'));
   });
+
+  it('keeps an explicit geometry-stable check glyph on the selected model radio', async () => {
+    const { mount } = setup(); const { root } = mount(); await ready(root);
+    root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')!.click();
+    const options = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]'));
+    expect(options.length).toBeGreaterThan(1);
+    for (const option of options) {
+      const mark = option.querySelector('.pet-chat-composer__route-option-check');
+      expect(mark, 'every radio renders a check slot').not.toBeNull();
+      expect(mark?.getAttribute('aria-hidden')).toBe('true');
+      expect(mark?.textContent).toBe(option.getAttribute('aria-checked') === 'true' ? '✓' : '');
+    }
+    expect(options.filter((option) => option.getAttribute('aria-checked') === 'true')).toHaveLength(1);
+  });
 });

@@ -42,7 +42,10 @@ describe('console styles contract', () => {
 			/width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 			/min-height:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 		]);
-		expectRuleContainsFrom(styles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu,\n.pet-chat-history__menu,\n.pet-chat-composer__route-menu', [
+		// ZP-2026-0097.5：chat history / route 菜单 adapter 退役，chrome 由共享
+		// pet-ui-menu 直接提供（styles-shared-ui 测试锁定退役与定位契约）；
+		// 本组只保留仍有 adapter 消费者的 action / gallery / suite 表面。
+		expectRuleContainsFrom(styles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu', [
 			/min-width:\s*132px;/,
 			/padding:\s*4px;/,
 			/border-radius:\s*12px;/,
@@ -533,10 +536,9 @@ describe('console styles contract', () => {
 			/font-size:\s*var\(--pet-ui-control-font-size,\s*14px\);/,
 			/line-height:\s*1\.35;/,
 		]);
-		expectRuleContains('.pet-chat-dialog__input', [
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
-			/color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
-		]);
+		// ZP-2026-0097.5：chat dialog 输入 adapter 退役，外壳由共享 pet-ui-text-input
+		// 提供；页面仅保留历史控件几何（styles-shared-ui 测试锁定 14px/15px/46px 契约）。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__input');
 		expectRuleContains('.pet-ui-textarea', [
 			/resize:\s*vertical;/,
 			/min-height:\s*140px;/,
@@ -575,7 +577,7 @@ describe('console styles contract', () => {
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-text-input,\n.pet-console-select');
 	});
 
-	it('adds a quiet console toast stack for control panel feedback', () => {
+	it('serves the console toast stack from the shared pet-ui-toast shell only (ZP-2026-0097.5)', () => {
 		expectRuleContains('.pet-ui-toast-region', [
 			/position:\s*absolute;/,
 			/top:\s*24px;/,
@@ -585,25 +587,23 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-ui-toast', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
-			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/border:\s*1px\s+solid\s*var\(--pet-ui-border\);/,
 			/border-radius:\s*16px;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*92%,\s*transparent\);/,
 		]);
-		expectRuleContains('.pet-console-toast', [
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*92%,\s*transparent\);/,
-		]);
-		expectRuleContains('.pet-console-toast__eyebrow', [
-			/color:\s*var\(--pet-console-subtle,\s*var\(--pet-ui-text-subtle\)\);/,
-		]);
-		expectRuleContains('.pet-console-toast__action', [
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface-strong,\s*var\(--pet-ui-surface-strong\)\)\s*56%,\s*transparent\);/,
-		]);
-		expectRuleContains('.pet-console-toast__action:hover', [
-			/border-color:\s*var\(--pet-console-border-strong,\s*var\(--pet-ui-border-strong\)\);/,
-			/background:\s*var\(--pet-console-surface-strong,\s*var\(--pet-ui-surface-strong\)\);/,
-		]);
+		// console-toast 外壳 / 子元素 adapter 已退役：renderer 携带 pet-ui-toast__*，
+		// 文案层级与 action / dismiss 按钮几何由共享子元素契约提供
+		// （styles-shared-ui 测试锁定 pet-ui-toast__* 与 announcer）。
+		expectNoRule('.pet-console-toast');
+		expectNoRule('.pet-console-toast__copy');
+		expectNoRule('.pet-console-toast__eyebrow');
+		expectNoRule('.pet-console-toast__title');
+		expectNoRule('.pet-console-toast__message');
+		expectNoRule('.pet-console-toast__actions');
+		expectNoRule('.pet-console-toast__action');
+		expectNoRule('.pet-console-toast__action:hover');
+		expectNoRule('.pet-console-toast__dismiss');
+		expectNoRule('.pet-console-toast-region__announcer');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-toast[data-tone="success"]');
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*data-action-editor-runtime-preview/);
 		expect(styles).not.toMatch(/\[data-action-review-preview-stage\][^\n]*pet-action-editor-action-card__/);

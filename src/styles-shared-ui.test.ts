@@ -945,14 +945,175 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-menu-trigger');
 		// AI tag 的死 adapter（pet-ai-config-card__meta / service-preset 标签）随 DOM 改用共享默认值一并删除。
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-card__meta .pet-ui-tag,\n.pet-ai-service-preset-card__models .pet-ui-tag');
-		// 仍有真实消费者的 adapter 不受影响。
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-dialog,\n.pet-console-suite-delete-modal', [
+		// chat dialog / scrim adapter 已随 ZP-2026-0097.5 退役（下方 chat chrome 测试锁定）；
+		// 套组删除确认窗口仍在下一批，modal / scrim 外壳继续由 adapter 真实消费。
+		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-console-suite-delete-modal', [
 			/position:\s*fixed;/,
 			/place-items:\s*center;/,
 		]);
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__scrim,\n.pet-console-suite-delete-scrim', [
+		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-console-suite-delete-scrim', [
 			/position:\s*absolute;/,
 			/backdrop-filter:\s*blur\(18px\)\s*saturate\(145%\);/,
+		]);
+	});
+
+	it('defines the ZP-2026-0097.5 chat chrome variants on canonical tokens in the shared layer', () => {
+		// solid 图标操作：深底白字走独立 action-solid 族，hover 同族、pressed 更深；
+		// 禁用态显式吃 surface-hover / content-disabled，不吃 quiet 默认回退。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button--solid', [
+			/--pet-ui-icon-button-bg:\s*var\(--pet-ui-action-solid\);/,
+			/--pet-ui-icon-button-color:\s*var\(--pet-ui-on-action\);/,
+			/--pet-ui-icon-button-hover-bg:\s*var\(--pet-ui-action-solid-hover\);/,
+			/--pet-ui-icon-button-hover-color:\s*var\(--pet-ui-on-action\);/,
+			/--pet-ui-icon-button-hover-border:\s*transparent;/,
+			/--pet-ui-icon-button-disabled-bg:\s*var\(--pet-ui-surface-hover\);/,
+			/--pet-ui-icon-button-disabled-color:\s*var\(--pet-ui-content-disabled\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button--solid:active:not(:disabled)', [
+			/background:\s*var\(--pet-ui-action-solid-pressed\);/,
+		]);
+		// quiet 图标操作：低权重文字 + 7% 中性 hover，不带边框与投影。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button--quiet', [
+			/--pet-ui-icon-button-color:\s*var\(--pet-ui-content-low\);/,
+			/--pet-ui-icon-button-hover-bg:\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+7%,\s*transparent\);/,
+			/--pet-ui-icon-button-hover-color:\s*var\(--pet-ui-content-primary\);/,
+		]);
+		// 历史 / 会话搜索行的 quiet 当前态：6.5% 中性底，selected 语义不走 accent 底。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-sidebar-row--quiet', [
+			/--pet-ui-sidebar-row-current-bg:\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+6\.5%,\s*transparent\);/,
+		]);
+		// route chip quiet：承接原 chat route chip 视觉变量（透明底 / 透明边界 / muted 文字 /
+		// surface-hover hover），全部改写为 canonical token；展开态独立成规则。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-route-chip--quiet', [
+			/--pet-ui-route-chip-bg:\s*transparent;/,
+			/--pet-ui-route-chip-border:\s*transparent;/,
+			/--pet-ui-route-chip-color:\s*var\(--pet-ui-content-secondary\);/,
+			/--pet-ui-route-chip-hover-bg:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-hover\)\s+68%,\s*transparent\);/,
+			/--pet-ui-route-chip-hover-border:\s*transparent;/,
+			/--pet-ui-route-chip-hover-color:\s*var\(--pet-ui-content-primary\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-route-chip--quiet[aria-expanded="true"]', [
+			/border-color:\s*transparent;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-hover\)\s+76%,\s*transparent\);/,
+			/color:\s*var\(--pet-ui-content-primary\);/,
+			/box-shadow:\s*none;/,
+		]);
+		// composer subtle：轻量 hairline 阴影复用 shadow-surface token。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-composer-surface--subtle', [
+			/--pet-ui-composer-surface-shadow:\s*var\(--pet-ui-shadow-surface\);/,
+		]);
+		// dialog actions comfortable：36px 胶囊 + 0 14px + 600 字重。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-dialog__actions--comfortable', [
+			/--pet-ui-button-min-height:\s*36px;/,
+			/--pet-ui-button-padding:\s*0\s+14px;/,
+			/--pet-ui-button-radius:\s*var\(--pet-ui-radius-pill\);/,
+			/--pet-ui-button-font-weight:\s*600;/,
+		]);
+		// quiet textarea：inset 72% 底 + accent 45% focus 边、raised 底与 focus-ring。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-textarea--quiet', [
+			/border-color:\s*transparent;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-inset\)\s+72%,\s*transparent\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-textarea--quiet:focus', [
+			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+45%,\s*transparent\);/,
+			/background:\s*var\(--pet-ui-surface-raised\);/,
+			/box-shadow:\s*var\(--pet-ui-focus-ring\);/,
+		]);
+		// radio 菜单选中态：selected-bg / selected-text 语义；hover 与 focus 仍由共享
+		// quiet-hover / focus 基线独立提供，不并入选中规则。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item[aria-checked="true"]', [
+			/background:\s*var\(--pet-ui-action-selected-bg\);/,
+			/color:\s*var\(--pet-ui-action-selected-text\);/,
+		]);
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-menu__item[aria-checked="true"]', [
+			/--pet-ui-menu-item-hover-bg/,
+			/--pet-ui-menu-item-focus-bg/,
+		]);
+	});
+
+	it('keeps toast children pure shared pet-ui-toast__* and the announcer in the shared layer (ZP-2026-0097.5)', () => {
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-toast__copy', [
+			/display:\s*grid;/,
+			/gap:\s*4px;/,
+			/min-width:\s*0;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-toast__actions', [
+			/display:\s*flex;/,
+			/gap:\s*8px;/,
+			/align-items:\s*center;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-toast__eyebrow', [
+			/color:\s*var\(--pet-ui-content-low\);/,
+			/text-transform:\s*uppercase;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-toast__title', [
+			/color:\s*var\(--pet-ui-content-primary\);/,
+			/font-size:\s*15px;/,
+		]);
+		// __message 与 eyebrow/title 共用一条 margin 归零规则；正文颜色在专属规则里断言。
+		expect(uiPrimitivesStyles).toMatch(
+			/\.pet-ui-toast__message\s*\{[^{}]*color:\s*var\(--pet-ui-content-secondary\);[^{}]*font-family:\s*var\(--pet-ui-font-body\);[^{}]*font-size:\s*12px;/,
+		);
+		// action / dismiss 只写按钮几何变量：颜色、hover、focus 状态全部由共享按钮基线负责。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-toast__dismiss,\n.pet-ui-toast__action', [
+			/--pet-ui-button-min-height:\s*24px;/,
+			/--pet-ui-button-radius:\s*6px;/,
+			/--pet-ui-button-font-size:\s*12px;/,
+		]);
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-toast__dismiss,\n.pet-ui-toast__action', [
+			/--pet-ui-button-(?:bg|color|border|hover|focus)/,
+			/(^|\n)\s*(?:color|background|border|box-shadow|outline):/,
+		]);
+		// dismiss / action 的专属规则与共享几何组同名前缀，用块级正则锁定各自 padding / 字重。
+		expect(uiPrimitivesStyles).toMatch(/\.pet-ui-toast__dismiss\s*\{[^{}]*--pet-ui-button-padding:\s*0;/);
+		expect(uiPrimitivesStyles).toMatch(
+			/\.pet-ui-toast__action\s*\{[^{}]*--pet-ui-button-padding:\s*0\s+8px;[^{}]*--pet-ui-button-font-weight:\s*600;/,
+		);
+		// announcer 纯共享：sr-only 裁剪，不再由 console-toast adapter 复制。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-toast-region__announcer', [
+			/position:\s*absolute;/,
+			/width:\s*1px;/,
+			/height:\s*1px;/,
+			/overflow:\s*hidden;/,
+			/clip:\s*rect\(0,\s*0,\s*0,\s*0\);/,
+			/white-space:\s*nowrap;/,
+			/border:\s*0;/,
+		]);
+	});
+
+	it('retires chat chrome adapters whose DOM now carries shared primitives (ZP-2026-0097.5)', () => {
+		// adapter 层不再保留任何 pet-chat-* 外壳：dialog / scrim / 输入 / 菜单全族退役。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__scrim');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__input');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-history__menu');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-composer__route-menu');
+		// 共享替代契约：菜单 chrome 由 pet-ui-menu 基线提供，聊天页只保留定位。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu', [
+			/min-width:\s*132px;/,
+			/padding:\s*4px;/,
+			/border-radius:\s*12px;/,
+		]);
+		expectRuleContainsFrom(chatStyles, '.pet-chat-history__menu', [
+			/position:\s*fixed;/,
+			/z-index:\s*48;/,
+		]);
+		expectRuleOmitsFrom(chatStyles, '.pet-chat-history__menu', [
+			/background/,
+			/border/,
+			/box-shadow/,
+		]);
+		// 重命名 / 删除 dialog 输入外壳由共享 pet-ui-text-input 提供，页面只留历史几何。
+		expectRuleContainsFrom(chatStyles, '[data-chat-rename-dialog] .pet-ui-text-input', [
+			/--pet-ui-control-radius:\s*14px;/,
+			/--pet-ui-control-font-size:\s*15px;/,
+			/min-height:\s*46px;/,
+		]);
+		expectRuleOmitsFrom(chatStyles, '[data-chat-rename-dialog] .pet-ui-text-input', [
+			/background/,
+			/border:\s/,
+			/\bcolor:/,
+			/box-shadow/,
 		]);
 	});
 
@@ -973,19 +1134,16 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-composer__route-chip');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-message__branch');
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__button', [
-			/--pet-ui-button-min-height:\s*36px;/,
-			/--pet-ui-button-radius:\s*var\(--pet-ui-radius-pill\);/,
-			/--pet-ui-button-focus-shadow:\s*var\(--pet-ui-focus-ring\);/,
-		]);
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__copy h3', [
-			/font-size:\s*var\(--pet-ui-dialog-title-font-size,\s*24px\);/,
-			/letter-spacing:\s*-0\.03em;/,
-		]);
+		// ZP-2026-0097.5：chat dialog 按钮 / 标题 adapter 退役，36px 胶囊密度与标题排印
+		// 迁到共享 pet-ui-dialog__actions--comfortable 与 pet-ui-dialog__title（见下方变体测试）。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__button');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__copy h3');
 		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
 			/color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu,\n.pet-chat-history__menu,\n.pet-chat-composer__route-menu', [
+		// 组合菜单 adapter 只保留 action / gallery / suite 消费者；chat history / route
+		// 菜单 chrome 改由共享 pet-ui-menu 基线直接提供（chat chrome 退役测试锁定）。
+		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu', [
 			/border:\s*1px\s+solid\s+var\(--pet-context-menu-border,\s*var\(--pet-ui-border\)\);/,
 			/box-shadow:\s*var\(--pet-context-menu-shadow,\s*var\(--pet-ui-shadow-card\)\);/,
 		]);
@@ -995,11 +1153,9 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-dialog');
 		expectNoRuleIn(consoleControlsStyles, '.pet-console-asset-card');
 		expectNoRuleIn(consoleStyles, '.pet-action-editor-action-card');
-		expectRuleOmitsFrom(chatStyles, '.pet-chat-history__new', [
-			/display:\s*inline-grid;/,
-			/border-radius:\s*999px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*94%,\s*var\(--pet-console-surface-soft\)\s*6%\);/,
-		]);
+		// chat history __new / __load-more 入口已随 .5 迁移删除：不再有页面规则可省略。
+		expectNoRuleIn(chatStyles, '.pet-chat-history__new');
+		expectNoRuleIn(chatStyles, '.pet-chat-history__load-more');
 		expectRuleOmitsFrom(chatStyles, '.pet-chat-composer__route-chip', [
 			/display:\s*inline-flex;/,
 			/min-height:\s*34px;/,
@@ -1141,10 +1297,10 @@ describe('shared UI styles contract', () => {
       /--pet-ui-button-bg:\s*var\(--pet-ui-action-primary\);/,
       /--pet-ui-button-border:\s*transparent;/,
     ]);
-    expectRuleContains('.pet-chat-dialog__button--primary', [
-      /--pet-ui-button-bg:\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\);/,
-      /--pet-ui-button-hover-bg:\s*var\(--pet-console-hover,\s*var\(--pet-ui-accent-hover\)\);/,
-    ]);
+		// chat dialog primary adapter（ZP-2026-0097.5）退役：主操作底色直接由共享
+		// pet-ui-button--primary 消费 canonical action token，不再经页面 alias。
+		expectNoRule('.pet-chat-dialog__button--primary');
+		expectNoRule('.pet-chat-dialog__button--danger');
 		// console primary / ghost / subtle-danger adapter 已退役：共享变体直接消费 canonical token。
 		expectNoRule('.pet-console-button--primary');
 		expectNoRule('.pet-console-button--ghost');

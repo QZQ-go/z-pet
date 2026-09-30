@@ -176,6 +176,13 @@ describe("mountQuickInputView", () => {
 		expect(second.hidden).toHaveLength(1);
 	});
 
+	it("wires close, submit and the composer onto shared UI primitives (ZP-2026-0097.5)", async () => {
+		const harness = await mountView();
+		expect(harness.root.querySelector("[data-quick-input-close]")?.classList.contains("pet-ui-icon-button")).toBe(true);
+		expect(harness.root.querySelector("[data-quick-input-submit]")?.classList.contains("pet-ui-button--primary")).toBe(true);
+		expect(harness.controller.getInput()?.classList.contains("pet-ui-textarea--quiet")).toBe(true);
+	});
+
 	it("does not submit an empty draft or a Shift+Enter newline", async () => {
 		const harness = await mountView();
 		const input = harness.controller.getInput()!;
@@ -245,6 +252,7 @@ describe("mountQuickInputView", () => {
 
 		const action = busyRoot.querySelector<HTMLButtonElement>("[data-quick-input-action]");
 		expect(action?.textContent).toContain("查看详情");
+		expect(action?.classList.contains("pet-ui-button--ghost")).toBe(true);
 		action?.click();
 		expect(openChat).toHaveBeenCalledTimes(1);
 	});
@@ -428,6 +436,7 @@ describe("mountQuickInputView", () => {
 			expect(status?.textContent).toContain("还没有配置 AI");
 			const actions = [...harness.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
 			expect(actions.map((button) => button.textContent)).toEqual(["开始配置", "试试演示模式"]);
+			expect(actions.every((button) => button.classList.contains("pet-ui-button--ghost"))).toBe(true);
 			// 草稿保留，未提交任何回合。
 			expect(input.value).toBe("还没有 Key，想先试试");
 			expect(harness.submitted).toEqual([]);

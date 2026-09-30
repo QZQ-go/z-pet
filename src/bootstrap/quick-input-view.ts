@@ -304,15 +304,15 @@ export async function mountQuickInputView(
 					<span class="quick-input-surface__eyebrow">快速陪伴</span>
 					<label class="quick-input-surface__label" for="quick-input-text"></label>
 				</div>
-					<button class="quick-input-surface__close" type="button" data-quick-input-close aria-label="收起快速输入" title="收起">×</button>
+					<button class="pet-ui-icon-button quick-input-surface__close" type="button" data-quick-input-close aria-label="收起快速输入" title="收起">×</button>
 			</header>
-			<textarea id="quick-input-text" class="quick-input-surface__textarea" data-quick-input-text
+			<textarea id="quick-input-text" class="pet-ui-textarea pet-ui-textarea--quiet quick-input-surface__textarea" data-quick-input-text
 				rows="3" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
 			<div class="quick-input-surface__footer">
 				<span class="quick-input-surface__status" data-quick-input-status role="status" aria-live="polite"></span>
 				<div class="quick-input-surface__actions">
 					<span class="quick-input-surface__hint">Enter 发送 · Shift+Enter 换行 · Esc 关闭</span>
-					<button class="quick-input-surface__submit" type="button" data-quick-input-submit>发送</button>
+					<button class="pet-ui-button pet-ui-button--primary quick-input-surface__submit" type="button" data-quick-input-submit>发送</button>
 				</div>
 			</div>
 		</div>
@@ -357,6 +357,7 @@ export async function mountQuickInputView(
 			}
 			const button = document.createElement("button");
 			button.type = "button";
+			button.className = "pet-ui-button pet-ui-button--ghost";
 			button.dataset.quickInputAction = "true";
 			button.textContent = entry.label;
 			button.addEventListener("click", entry.run);

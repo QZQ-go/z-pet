@@ -234,7 +234,7 @@ Composer 是发送消息和查看当前聊天链路的底部表面，不承担 p
 - 信息层级依赖排版、间距和浅色面，而不是厚重描边或多色状态。桌宠普通回复采用无卡片背景的正文，用户消息使用淡青绿底与深色文字；错误保留独立提示面。消息不使用投影，composer 仅保留很轻的边界阴影。
 - 会话栏和顶部区域可以使用轻度材质感，但不应加入装饰性渐变、纹理或大面积插画。
 - 卡片、气泡、菜单和弹窗应保持紧凑，避免把聊天窗口变成大卡片堆叠页面。
-- `.pet-context-menu` 视觉 primitive 服务会话行菜单、composer route menu、主桌宠右键菜单、聊天态桌宠本体右键菜单和其它明确菜单表面；companion stage 的舞台内菜单只保留右上角那一个「⋯」入口，不恢复舞台专属动作集或舞台工具栏。
+- 会话行菜单、composer 附件 / route 菜单使用 `.pet-ui-menu` / `pet-ui-menu__item`，radio 保留 `aria-checked` 与等宽勾选槽；主桌宠及聊天态桌宠本体菜单继续由 `.pet-context-menu` 承接。Companion stage 的舞台内菜单只保留右上角那一个「⋯」入口，复用同一套桌宠 action model，不恢复舞台专属动作集或舞台工具栏。
 - 交互按钮优先保持低噪音：默认透明或浅灰，普通 hover 使用中性浅灰底和必要的中性边界，不使用浅绿 / 浅蓝混合底；键盘焦点由共享 focus outline 单独表达。发送按钮保持白字深底，hover 只轻微提亮。
 
 聊天窗口的默认密度应接近成熟桌面聊天客户端，而不是营销页或控制台大表单。Cherry Studio 可作为密度参考，但 `z-pet` 有 embedded 桌宠舞台，因此只在窗口尺寸和舞台区域保留少量余量，不把正文、输入框和会话列表整体放大：
@@ -320,6 +320,6 @@ Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控
 
 快捷输入是紧凑的 companion composer，不扩展成设置面板或工作台：顶部显示当前桌宠名和关闭按钮，中间保留可增长的 14px 输入区，底部提供键盘提示与青绿色发送按钮。输入窗口尺寸固定为 480×180 时，提示可在窄宽度隐藏，发送和关闭控件必须保持可见；`focus-visible`、忙碌态和配置缺失入口沿用 shared token。
 
-2026-09-26 视觉收尾：`pet-quick-input` 窗口改为透明无原生阴影，前端 `.quick-input-surface` 以 12px 透明边距渲染为 16px 圆角悬浮卡片，柔和双层投影与 hairline 边界由卡片承接。头部是青绿 presence 圆点 + “快速陪伴” eyebrow + 当前桌宠名；关闭按钮为无边框幽灵按钮，hover 才出现弱底。输入区是无边框内嵌浅底字段，聚焦时转为白底、青绿细边与共享 focus ring，`caret-color` 取强调色。发送按钮为青绿胶囊，hover 加深并加重轻投影；忙碌 / 配置缺失入口为胶囊形次级按钮。hover / focus 过渡使用 `--pet-ui-motion-fast`，`prefers-reduced-motion: reduce` 时关闭。
+2026-09-26 视觉收尾，控件事实随 ZP-2026-0097.5 首批接入共享 primitive 更新：`pet-quick-input` 窗口保持透明无原生阴影，前端 `.quick-input-surface` 以 12px 透明边距渲染为 16px 圆角悬浮卡片；卡片底色取 `surface-raised`，柔和投影与 hairline 边界由共享 `--pet-ui-shadow-soft` 等 token 承接，页面 CSS 只保留领域几何与布局。头部是青绿 presence 圆点 + “快速陪伴” eyebrow + 当前桌宠名；关闭按钮为共享 icon button，默认无底，hover / focus 才出现弱反馈。输入区为共享 `pet-ui-textarea--quiet`：默认内嵌浅底，聚焦转为 `surface-raised` 底色、强调色细边与共享 focus ring（浅色下呈白、深色跟随 surface，不写死白底），`caret-color` 取强调色。发送按钮为共享 primary 胶囊，hover 只按共享 primary 变体加深底色，不叠加独立投影；忙碌 / 配置缺失入口为胶囊形共享 ghost 按钮。hover / focus 过渡使用 `--pet-ui-motion-fast`，`prefers-reduced-motion: reduce` 时关闭。
 
 桌面回复气泡使用灰白 surface、青绿色状态色和低噪音边界，正文最多三行并允许长词换行。主消息按钮与关闭按钮分别可通过键盘聚焦；气泡只在终态出现，关闭不打开聊天，点击消息按钮打开完整聊天并定位原消息。透明主窗口的 click-through 命中测试把气泡矩形并入可交互区域，其他空白仍穿透。

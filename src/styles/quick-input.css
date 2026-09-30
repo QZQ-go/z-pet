@@ -1,6 +1,10 @@
 /* ZP-2026-0076: compact companion composer for the borderless quick window.
    The window itself is transparent with no native shadow; the surface below is
-   the visible floating card and owns the radius, border and drop shadow. */
+   the visible floating card and owns the radius, border and drop shadow.
+   ZP-2026-0097.5: close / submit / status actions consume pet-ui-icon-button /
+   pet-ui-button variants and the textarea consumes pet-ui-textarea--quiet;
+   this file keeps only domain card geometry, layout, status colors, caret /
+   busy feedback, motion opt-out and responsive behavior. */
 
 .quick-input-surface {
 	display: flex;
@@ -12,14 +16,12 @@
 	min-width: 0;
 	padding: 12px 14px 10px;
 	gap: 8px;
-	background: color-mix(in srgb, var(--pet-ui-surface) 96%, #edf8f5 4%);
+	background: var(--pet-ui-surface-raised);
 	color: var(--pet-ui-text);
 	font-family: var(--pet-ui-font-body);
 	border: 1px solid color-mix(in srgb, var(--pet-ui-border-strong) 78%, transparent);
 	border-radius: 16px;
-	box-shadow:
-		0 10px 24px rgb(25 48 51 / 18%),
-		0 1px 4px rgb(25 48 51 / 10%);
+	box-shadow: var(--pet-ui-shadow-soft);
 }
 
 .quick-input-surface__header,
@@ -75,60 +77,26 @@
 	color: var(--pet-ui-text);
 }
 
+/* 关闭按钮外壳 / hover / focus 由 pet-ui-icon-button 承接；页面只保留尺寸与字形几何。 */
 .quick-input-surface__close {
 	flex: 0 0 24px;
-	display: grid;
-	place-items: center;
-	width: 24px;
-	height: 24px;
-	padding: 0;
-	border: 0;
-	border-radius: 7px;
-	background: transparent;
-	color: var(--pet-ui-text-subtle);
+	--pet-ui-icon-button-size: 24px;
+	--pet-ui-icon-button-radius: 7px;
 	font-size: 15px;
 	line-height: 1;
-	cursor: pointer;
-	transition:
-		background-color var(--pet-ui-motion-fast),
-		color var(--pet-ui-motion-fast);
 }
 
-.quick-input-surface__close:hover {
-	background: color-mix(in srgb, var(--pet-ui-text) 7%, transparent);
-	color: var(--pet-ui-text);
-}
-
+/* 字段外壳 / placeholder / focus / disabled 由 pet-ui-textarea--quiet 承接；
+   页面保留 flex 撑开、禁止 resize、领域排版、caret 与忙碌反馈。 */
 .quick-input-surface__textarea {
 	flex: 1 1 auto;
 	min-height: 0;
 	width: 100%;
-	box-sizing: border-box;
 	resize: none;
-	border: 1px solid transparent;
-	border-radius: 10px;
-	outline: none;
 	padding: 9px 11px;
-	background: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, transparent);
-	color: inherit;
-	font: inherit;
 	font-size: 14px;
 	line-height: 1.55;
 	caret-color: var(--pet-ui-accent);
-	transition:
-		background-color var(--pet-ui-motion-fast),
-		border-color var(--pet-ui-motion-fast),
-		box-shadow var(--pet-ui-motion-fast);
-}
-
-.quick-input-surface__textarea::placeholder {
-	color: var(--pet-ui-text-subtle);
-}
-
-.quick-input-surface__textarea:focus {
-	border-color: color-mix(in srgb, var(--pet-ui-accent) 45%, transparent);
-	background: var(--pet-ui-surface);
-	box-shadow: var(--pet-ui-focus-ring);
 }
 
 .quick-input-surface__textarea[aria-busy="true"] {
@@ -162,23 +130,12 @@
 	color: var(--pet-ui-danger);
 }
 
+/* blocked / busy 入口按钮外壳由 pet-ui-button--ghost 承接；页面只保留紧凑胶囊几何。 */
 .quick-input-surface__status [data-quick-input-action] {
-	padding: 2px 9px;
-	border: 1px solid var(--pet-ui-border);
-	border-radius: var(--pet-ui-radius-pill);
-	background: var(--pet-ui-surface);
-	color: var(--pet-ui-text);
-	font: inherit;
-	font-size: 11px;
-	cursor: pointer;
-	transition:
-		background-color var(--pet-ui-motion-fast),
-		border-color var(--pet-ui-motion-fast);
-}
-
-.quick-input-surface__status [data-quick-input-action]:hover {
-	background: var(--pet-ui-surface-strong);
-	border-color: var(--pet-ui-border-strong);
+	--pet-ui-button-min-height: 24px;
+	--pet-ui-button-padding: 2px 9px;
+	--pet-ui-button-font-size: 11px;
+	--pet-ui-button-radius: var(--pet-ui-radius-pill);
 }
 
 .quick-input-surface__actions {
@@ -193,43 +150,13 @@
 	white-space: nowrap;
 }
 
+/* 发送按钮底色 / hover / pressed / disabled 由 pet-ui-button--primary 承接；
+   页面只保留领域胶囊几何。 */
 .quick-input-surface__submit {
-	padding: 5px 14px;
-	border: 1px solid var(--pet-ui-accent);
-	border-radius: var(--pet-ui-radius-pill);
-	background: var(--pet-ui-accent);
-	color: #fff;
-	font: inherit;
-	font-size: 12px;
-	font-weight: 600;
-	box-shadow: 0 1px 2px rgb(25 48 51 / 14%);
-	cursor: pointer;
-	transition:
-		background-color var(--pet-ui-motion-fast),
-		border-color var(--pet-ui-motion-fast),
-		box-shadow var(--pet-ui-motion-fast);
-}
-
-.quick-input-surface__submit:hover:not(:disabled) {
-	background: var(--pet-ui-accent-hover);
-	border-color: var(--pet-ui-accent-hover);
-	box-shadow: 0 2px 6px rgb(25 48 51 / 18%);
-}
-
-.quick-input-surface__submit:active:not(:disabled) {
-	box-shadow: none;
-}
-
-.quick-input-surface__submit:disabled {
-	opacity: 0.55;
-	cursor: wait;
-}
-
-.quick-input-surface__close:focus-visible,
-.quick-input-surface__submit:focus-visible,
-.quick-input-surface__status [data-quick-input-action]:focus-visible {
-	outline: var(--pet-ui-focus-outline);
-	outline-offset: 2px;
+	--pet-ui-button-padding: 5px 14px;
+	--pet-ui-button-font-size: 12px;
+	--pet-ui-button-font-weight: 600;
+	--pet-ui-button-radius: var(--pet-ui-radius-pill);
 }
 
 @media (prefers-reduced-motion: reduce) {

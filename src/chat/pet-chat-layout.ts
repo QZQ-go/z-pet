@@ -143,14 +143,14 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
       <div class="pet-chat-workspace__heading">
       <header class="pet-chat-header" data-chat-header data-tauri-drag-region="false">
         <div class="pet-chat-window-controls pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-chat-window-controls data-tauri-drag-region="false" aria-label="窗口工具">
-          <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isSidebarCollapsed ? "展开对话栏" : "折叠对话栏"}">
+          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isSidebarCollapsed ? "展开对话栏" : "折叠对话栏"}">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
               <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
               <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
             <span class="pet-chat-window-controls__label" aria-hidden="true">侧栏</span>
           </button>
-          <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
+          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
               <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
@@ -159,7 +159,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
         </div>
         ${includesCompanionPresenceControl ? `
         <div class="pet-chat-window-controls pet-chat-titlebar-toolbar pet-chat-titlebar-toolbar--presence" data-chat-presence-toolbar data-chat-window-controls data-tauri-drag-region="false" aria-label="桌宠舞台工具">
-          <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__presence-toggle" data-chat-companion-presence-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isCompanionPresenceFolded ? "展开桌宠舞台" : "折叠桌宠舞台"}">
+          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__presence-toggle" data-chat-companion-presence-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isCompanionPresenceFolded ? "展开桌宠舞台" : "折叠桌宠舞台"}">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
               <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
               <path d="M12 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -178,7 +178,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
         ${model.typingMessageHtml}
       </section>
       <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
-        <div class="pet-ui-composer-surface pet-chat-composer__surface" data-chat-composer-surface>
+        <div class="pet-ui-composer-surface pet-ui-composer-surface--subtle pet-chat-composer__surface" data-chat-composer-surface>
           ${model.readinessMessage ? `<div class="pet-chat-composer__readiness" data-chat-readiness role="status">
             <span>${escapeHtml(model.readinessMessage)}</span>
             ${!model.isReadinessChecking ? `<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}` : ''}
@@ -199,10 +199,10 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
                   <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
                 </svg>
               </button>
-              <div id="pet-chat-attachment-menu" class="pet-context-menu pet-chat-composer__attachment-menu" data-chat-attachment-menu role="menu" aria-label="添加附件或资料" hidden>
-                <button class="pet-context-menu__action" data-chat-add-image role="menuitem" type="button">添加图片</button>
-                <button class="pet-context-menu__action" data-assistant-choose="file" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择文本文件</button>
-                <button class="pet-context-menu__action" data-assistant-choose="directory" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择目录</button>
+              <div id="pet-chat-attachment-menu" class="pet-ui-menu pet-chat-composer__attachment-menu" data-chat-attachment-menu role="menu" aria-label="添加附件或资料" hidden>
+                <button class="pet-ui-menu__item" data-chat-add-image role="menuitem" type="button">添加图片</button>
+                <button class="pet-ui-menu__item" data-assistant-choose="file" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择文本文件</button>
+                <button class="pet-ui-menu__item" data-assistant-choose="directory" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择目录</button>
               </div>
               </div>
               ${model.assistantPermissionHtml ?? ''}
@@ -210,15 +210,15 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             </div>
             <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
               <div class="pet-chat-composer__route-select">
-                <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" title="${escapeHtml(model.modelLabel)}" aria-haspopup="dialog" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
+                <button class="pet-ui-route-chip pet-ui-route-chip--quiet pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" title="${escapeHtml(model.modelLabel)}" aria-haspopup="dialog" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
                 ${model.routingMenuHtml}
               </div>
               ${model.isThinking
-                ? `<button class="pet-ui-icon-button pet-chat-send pet-chat-stop" data-chat-stop type="button" aria-label="停止回复" title="停止回复">
+                ? `<button class="pet-ui-icon-button pet-ui-icon-button--solid pet-chat-send pet-chat-stop" data-chat-stop type="button" aria-label="停止回复" title="停止回复">
                 <span class="pet-chat-stop__icon" aria-hidden="true"></span>
                 <span class="pet-chat-send__label">停止</span>
               </button><button class="pet-chat-send__legacy-state" data-chat-send type="button" disabled aria-hidden="true" tabindex="-1">思考中</button>`
-                : `<button class="pet-ui-icon-button pet-chat-send" data-chat-send type="submit" disabled aria-label="发送消息">
+                : `<button class="pet-ui-icon-button pet-ui-icon-button--solid pet-chat-send" data-chat-send type="submit" disabled aria-label="发送消息">
                 <svg class="pet-chat-send__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                   <path d="M10 15.5V4.8M5.8 9l4.2-4.2L14.2 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>

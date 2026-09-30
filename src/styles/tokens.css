@@ -66,6 +66,9 @@
   --pet-ui-surface-raised: var(--pet-ui-surface);
   --pet-ui-surface-hover: var(--pet-ui-surface-strong);
   --pet-ui-surface-inset: var(--pet-ui-surface-soft);
+  /* 代码内容采用固定深色表面，两主题保持可读对比。 */
+  --pet-ui-code-surface: #1d1d1f;
+  --pet-ui-code-text: #ffffff;
 
   /* overlay / scrim：浮层表面、边界与遮罩；scrim 用独立暗色，不跟随 text */
   --pet-ui-overlay-surface: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.72)), var(--pet-ui-surface);
@@ -84,6 +87,10 @@
   --pet-ui-action-primary: var(--pet-ui-accent);
   --pet-ui-action-primary-hover: var(--pet-ui-accent-hover);
   --pet-ui-action-pressed: var(--pet-ui-accent-hover);
+  /* 中性实心操作保持深底白字，不从内容文字反推底色。 */
+  --pet-ui-action-solid: #242421;
+  --pet-ui-action-solid-hover: #4b4b49;
+  --pet-ui-action-solid-pressed: #1c1f1d;
   --pet-ui-action-quiet-hover: var(--pet-ui-surface-strong);
   --pet-ui-action-quiet-hover-border: var(--pet-ui-border-strong);
   --pet-ui-action-selected-bg: color-mix(in srgb, var(--pet-ui-accent) 10%, var(--pet-ui-surface));
@@ -121,6 +128,7 @@
   --pet-ui-shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.22);
   --pet-ui-shadow-secondary-window: 0 24px 70px rgba(0, 0, 0, 0.24);
   --pet-ui-shadow-toast: 0 18px 36px rgba(15, 23, 42, 0.12);
+  --pet-ui-shadow-tooltip: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-pet-theme="dark"] {
@@ -148,6 +156,9 @@
   --pet-ui-surface-raised: var(--pet-ui-surface);
   --pet-ui-surface-hover: var(--pet-ui-surface-strong);
   --pet-ui-surface-inset: var(--pet-ui-surface-soft);
+  /* 代码内容采用固定深色表面，两主题保持可读对比。 */
+  --pet-ui-code-surface: #1d1d1f;
+  --pet-ui-code-text: #ffffff;
 
   --pet-ui-overlay-surface: linear-gradient(180deg, rgba(48, 54, 50, 0.94), rgba(44, 48, 45, 0.88)), var(--pet-ui-surface);
   --pet-ui-overlay-border: rgba(235, 240, 234, 0.16);
@@ -163,6 +174,9 @@
   --pet-ui-action-primary: #217d71;
   --pet-ui-action-primary-hover: #276d63;
   --pet-ui-action-pressed: #205e55;
+  --pet-ui-action-solid: #424b45;
+  --pet-ui-action-solid-hover: #515b54;
+  --pet-ui-action-solid-pressed: #353c37;
   --pet-ui-action-quiet-hover: var(--pet-ui-surface-strong);
   --pet-ui-action-quiet-hover-border: var(--pet-ui-border-strong);
   --pet-ui-action-selected-bg: color-mix(in srgb, var(--pet-ui-accent) 12%, var(--pet-ui-surface));
@@ -191,4 +205,5 @@
   --pet-ui-shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.48);
   --pet-ui-shadow-secondary-window: 0 24px 70px rgba(0, 0, 0, 0.48);
   --pet-ui-shadow-toast: 0 18px 36px rgba(0, 0, 0, 0.32);
+  --pet-ui-shadow-tooltip: 0 2px 8px rgba(0, 0, 0, 0.24);
 }
