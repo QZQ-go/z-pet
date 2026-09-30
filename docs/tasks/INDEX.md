@@ -45,6 +45,13 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0097](./proposed/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-09-30 |
+| [ZP-2026-0097.1](./proposed/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-09-30 |
+| [ZP-2026-0097.2](./proposed/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 共享 Primitive 与组合模式所有权收敛 | 2026-09-30 |
+| [ZP-2026-0097.3](./proposed/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置 UI 架构纵向试点 | 2026-09-30 |
+| [ZP-2026-0097.4](./proposed/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 第二主题与跨窗口主题运行时 | 2026-09-30 |
+| [ZP-2026-0097.5](./proposed/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-09-30 |
+| [ZP-2026-0097.6](./proposed/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-09-30 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
 

@@ -1,0 +1,86 @@
+ID: ZP-2026-0097
+Kind: decision
+Priority: P1
+Title: UI 架构收敛与可替换主题路线
+Owner: qzq
+Created: 2026-09-30
+Updated: 2026-09-30
+Scope: ui-architecture, design-system, console, chat, theme
+Source: docs/material/reports/openbitfun-ui-visual-architecture-research-2026-09-29.md
+Parent: -
+Children: ZP-2026-0097.1, ZP-2026-0097.2, ZP-2026-0097.3, ZP-2026-0097.4, ZP-2026-0097.5, ZP-2026-0097.6
+Depends-On: -
+Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, docs/design/control-console-ui-design.md, docs/tasks/done/ZP-2026-0033-console-shell-refinement.md
+
+# UI 架构收敛与可替换主题路线
+
+## 当前交接摘要（2026-09-30）
+
+- 已完成 OpenBitFun 源码调查，报告确认 z-pet 的主要问题是视觉决策存在多个 owner：token、页面 CSS、adapter 和共享控件仍可分别决定同一控件的颜色、状态与尺度。
+- 当前任务只把调查建议转成可验收的改造路线，尚未批准新的长期架构，也没有改生产 UI、主题设置或偏好持久化。
+- 下一步先由维护者决定是否采用本路线；获准后按 `.1 → .2 → .3 → .4 → .5` 推进，`.6` 作为从试点开始的持续门禁。
+
+## 目标
+
+在现有单包、原生 TypeScript 和 Tauri 窗口模型内，建立一条可验证的 UI 责任链：
+
+```text
+系统尺度与语义主题 token
+  → 共享 primitive 的结构、状态与变体
+  → 少量重复组合模式
+  → 页面 / 领域布局与业务接线
+```
+
+主题选择属于应用偏好并可跨窗口同步；桌宠透明宿主、`.zpet` 内容包和聊天消息 / 画布等领域结构继续保持各自边界。
+
+## 当前事实与边界
+
+- 共享样式入口为 `src/styles.css`；token、shell、primitive、adapter 和页面样式已有分层，但目前主要靠 import 顺序和约定防止越界。
+- 共享 token 事实源为 `src/styles/tokens.css`，共享类入口为 `src/console/ui-classes.ts`；`src/styles/ui-primitives.css` 已有按钮、字段、dialog、二级窗口等基线。
+- `src/styles/ui-primitive-adapters.css` 仍含聊天按钮、输入、dialog 面板、菜单等完整视觉定义；这些真实消费者必须逐个迁移后才能删除兼容层。
+- `src/styles/console.css`、`src/styles/console-ai-settings.css` 和聊天 / 快捷输入样式仍有页面级颜色、focus、按钮尺度和跨 surface alias。
+- 偏好存储已有 `PetPreferences` / `PetLocalAppState`、repository service 和跨窗口 storage 同步；主题字段的最终归属需在 `.4` 中按现有持久化边界确定，不能写入 suite 或 `.zpet`。
+- 已认可的 AI 设置、高级页、控制台页头、二级窗口和蓝图结构继续作为真实参考；本路线不要求 React、monorepo、第三方 UI 框架或皮肤市场。
+
+## 分阶段改造任务
+
+| 阶段 | 任务 | 交付结果 | 依赖 |
+| --- | --- | --- | --- |
+| 0 | [语义 token 与主题契约](./ZP-2026-0097.1-ui-semantic-token-contract.md) | 固定 token 语义、尺度角色、默认主题映射和主题覆盖矩阵 | 本任务决策 |
+| 0 | [Primitive 与组合模式 owner](./ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 固定按钮、字段、菜单、dialog、设置行、页头操作区和二级窗口的变体 / owner | `.1` |
+| A | [AI 设置纵向试点](./ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
+| B | [第二主题与跨窗口运行时](./ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
+| C | [兼容层收缩与逐面迁移](./ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
+| D | [边界检查与视觉验收门禁](./ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；在 `.3` 起持续执行 |
+
+## 决策门与推进纪律
+
+1. 本任务保持 `proposed`，直到维护者确认“语义 token → primitive → 组合模式 → 页面”的责任链，以及默认浅色 / 第二深色主题作为试点范围。
+2. 决策通过后，先只将 `.1`、`.2` 提升为 `ready`；未通过 `.3` 的真实页面试点，不启动全站迁移。
+3. `.3` 的试点通过后才进入 `.4`；第二主题切换能证明 token 覆盖完整后，才进入 `.5` 批量删除 adapter。
+4. 每一步保留可回退提交；不以提高豁免数量或新增页面例外来通过边界检查。
+
+## 总体验收标准
+
+- 共享控件的颜色、focus、hover、pressed、selected、disabled、loading 和 on-action 文本由语义 token / 具名变体负责；页面只传入变体、尺寸、上下文和业务事件。
+- AI 设置、高级页和一个二级窗口在三档桌面窗口 `1100×760`、`820×620`、`560×420` 下保持已认可的信息层级、滚动归属和中文长文本可读性。
+- 第二主题无需新增页面配色 CSS；宿主、弹层、菜单、聊天 chrome 和快捷输入不残留旧主题值，切回默认主题也无残留。
+- 每迁移一个真实消费者，对应的 adapter 视觉定义同步减少；消息内容、图片、画布和桌宠透明窗口不被设置页 shell 强行统一。
+- `npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过；UI 任务补充真实 WebView 记录，DComp 不作为默认门禁。
+
+## 非目标、风险与回滚
+
+- 非目标：迁移到 React / monorepo；复制 OpenBitFun 的 appearance package、renderer 编译器、动态背景、材质系统或外观市场；把所有 surface 变成同一种卡片或密度；改变桌宠 runtime、`.zpet` schema 或聊天消息信息架构。
+- 主要风险是主题 token 不完整导致局部旧色残留、adapter 删除过早导致聊天 / 菜单回归，以及把有用途的页面差异误压成同一尺寸。通过 `.3` 纵向试点、`.4` 第二主题压力验证和 `.6` 真实消费者清单降低风险。
+- 回滚按阶段提交回退：`.1/.2` 可保留兼容 alias；`.3` 逐页回退到旧 class；`.4` 主题选择失败恢复默认快照；`.5` 只恢复对应 adapter，不回滚业务数据。
+
+## 长期结论回填
+
+只有 `.3/.4` 通过并完成 `.6` 的边界检查后，才把已验证的 token、primitive / combination owner 和主题偏好事实回填 `docs/design/ui-governance.md`、相关架构文档及偏好文档；本任务本身不把外部调查建议写成已落地事实。
+
+## 本次规划验证（2026-09-30）
+
+- `npm run docs:index`、`npm run docs:check`、`git diff --check`：通过。
+- `npm run build`：通过。
+- `npm run check:submodules`：通过。
+- `npm test`：3355 项中 3353 项通过、1 项失败、1 skipped；`src/console/app.test.ts` 的既有用例 “keeps AI settings actions mounted when the production bootstrap is ready” 失败。单独重跑仍以 `storage.getItem is not a function` 失败，调用栈位于 `src/state/pet-preferences-browser-sandbox-repository.ts` 第 44 行。本次仅改文档和任务索引，未改变该测试或其夹具。
