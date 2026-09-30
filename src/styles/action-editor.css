@@ -398,25 +398,13 @@
   gap: 4px;
 }
 
+/* 分页按钮只保留页面几何密度；颜色、hover / focus、shadow 与 disabled 态
+   由共享 .pet-ui-button 基线（quiet 默认变体）接管，不逐页重绘。 */
 .pet-action-editor-pagination > .pet-ui-button {
-  --pet-ui-button-min-height: var(--pet-ui-select-menu-trigger-height, 30px);
+  --pet-ui-button-min-height: 30px;
   --pet-ui-button-padding: 0 8px;
   --pet-ui-button-radius: 7px;
   --pet-ui-button-font-size: 13px;
-  --pet-ui-button-color: var(--pet-console-text);
-  --pet-ui-button-bg: transparent;
-  --pet-ui-button-border: transparent;
-  --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-console-text) 6%, transparent);
-  --pet-ui-button-hover-border: transparent;
-  --pet-ui-button-focus-bg: color-mix(in srgb, var(--pet-console-text) 6%, transparent);
-  --pet-ui-button-focus-border: transparent;
-  --pet-ui-button-focus-shadow: none;
-  box-shadow: none;
-}
-
-.pet-action-editor-pagination > .pet-ui-button:disabled {
-  color: color-mix(in srgb, var(--pet-console-text) 34%, transparent);
-  opacity: 1;
 }
 
 .pet-action-editor-pagination__status {

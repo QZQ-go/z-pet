@@ -41,7 +41,7 @@
   border: 1px solid var(--pet-console-border);
   border-radius: 8px;
   background: var(--pet-console-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--pet-ui-shadow-surface);
 }
 
 .pet-console-divider-editor .pet-console-divider-preview {
@@ -67,16 +67,16 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 1px solid rgba(29, 29, 31, 0.12);
+  border: 1px solid var(--pet-ui-border-strong);
   border-radius: var(--pet-ui-radius-pill);
-  background: rgba(255, 255, 255, 0.86);
+  background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
   color: var(--pet-console-subtle);
   font-family: var(--pet-console-font-display);
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
   cursor: help;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--pet-ui-shadow-tooltip);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
@@ -88,7 +88,7 @@
 .pet-console-divider-preview__help:hover,
 .pet-console-divider-preview__help:focus-visible {
   color: var(--pet-console-accent);
-  border-color: rgba(0, 113, 227, 0.28);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 28%, transparent);
   outline: none;
 }
 
@@ -100,13 +100,13 @@
   width: min(250px, calc(100% - 24px));
   padding: 10px 12px;
   border-radius: 8px;
-  background: rgba(29, 29, 31, 0.88);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--pet-ui-code-surface) 88%, transparent);
+  color: var(--pet-ui-code-text);
   font-family: var(--pet-console-font-body);
   font-size: 12px;
   line-height: 1.5;
   letter-spacing: -0.01em;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--pet-ui-shadow-soft);
   opacity: 0;
   pointer-events: none;
   transform: translateY(-4px);
@@ -160,13 +160,13 @@
 .pet-console-divider-preview__zone--head {
   top: 0;
   height: calc(var(--divider-percent) * 1%);
-  background: linear-gradient(180deg, rgba(0, 113, 227, 0.16), rgba(0, 113, 227, 0.05));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-accent) 16%, transparent), color-mix(in srgb, var(--pet-ui-accent) 5%, transparent));
 }
 
 .pet-console-divider-preview__zone--body {
   top: calc(var(--divider-percent) * 1%);
   bottom: 0;
-  background: linear-gradient(180deg, rgba(29, 29, 31, 0.03), rgba(29, 29, 31, 0.1));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-text) 3%, transparent), color-mix(in srgb, var(--pet-ui-text) 10%, transparent));
 }
 
 .pet-console-divider-preview__image {
@@ -188,9 +188,9 @@
   height: 0;
   padding: 0;
   border: 0;
-  border-top: 1px solid rgba(29, 29, 31, 0.48);
+  border-top: 1px solid color-mix(in srgb, var(--pet-ui-text) 48%, transparent);
   background: transparent;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.44);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pet-ui-surface) 44%, transparent);
   cursor: ns-resize;
   touch-action: none;
   pointer-events: auto;
@@ -213,8 +213,8 @@
   width: 44px;
   height: 8px;
   border-radius: var(--pet-ui-radius-pill);
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: inset 0 0 0 1px rgba(29, 29, 31, 0.16), 0 4px 12px rgba(0, 0, 0, 0.12);
+  background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pet-ui-text) 16%, transparent), var(--pet-ui-shadow-tooltip);
   transform: translateX(-50%);
   opacity: 0;
   transition: opacity 140ms ease;
@@ -245,8 +245,8 @@
   padding: 6px 10px;
   border: 1px solid var(--pet-console-border);
   border-radius: var(--pet-ui-radius-pill);
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.08);
+  background: color-mix(in srgb, var(--pet-ui-surface) 90%, transparent);
+  box-shadow: var(--pet-ui-shadow-card);
   color: var(--pet-console-text);
   font-family: var(--pet-console-font-display);
   font-size: 11px;

@@ -126,6 +126,16 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 // 共享控件主体族新增 surface-card（已核对已迁页面无 pet-ui-surface-card
 // 旧覆盖）。gallery caption / status / 图片 / stage 与 suite 卡 __preview /
 // __coverage 等子领域结构属于领域内容，不是控件，不进入类别。
+// ZP-2026-0097.5 批次 C（console family）追加：console-assistant-skills、
+// console-divider、action-editor、action-editor-card、action-editor-picker
+// 五张 sheet 纳入 raw / alias / token / 重绘门禁。assistant-skills 的
+// --pet-console-* 配色 / 字体 alias 已在实现里逐项清零（own 为空）；
+// divider / action-editor 族仍消费 console 外壳的合法 token（stage 几何、
+// 迁移途中的配色 alias），own 记 ['console'] 而不是逐 token 豁免，也不
+// 粗暴清零页面几何命名。action-editor 自身 namespace（--pet-action-editor-*）
+// 不在跨面 alias 模式内，--pet-action-editor-preview-tile-size 等页面几何
+// token 天然合法。分页按钮、预览玻璃按钮与 picker 图片底的 raw 色及页面级
+// disabled / hover / focus 重绘同批删除，由共享 owner 接管。
 // =============================================================================
 
 interface SheetRule {
@@ -788,11 +798,17 @@ describe('semantic token contract', () => {
 // 页面几何命名（suite-menu 定位值、image-preview-inset 输入）合法，历史配色
 // alias 由实现实际清零；gallery-preview 活窗口 own 为空，不保留任何
 // console / context alias。
+// 批次 C 把 console-assistant-skills / console-divider / action-editor /
+// action-editor-card / action-editor-picker 纳入同类门禁：assistant-skills
+// 配色 / 字体 alias 实际清零（own 为空）；divider 与 action-editor 族 own
+// 是 console（stage 几何 token 与迁移途中的外壳 alias 合法），action-editor
+// 页面自身 namespace 不在跨面 alias 模式内。
 // =============================================================================
 
 const RAW_COLOR_SHEET_NAMES = [
 	'ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
 	'chat', 'quick-input', 'console-suite', 'console-assets-gallery', 'gallery-preview',
+	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 ] as const;
 const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['tokens', []],
@@ -805,6 +821,16 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['console-suite', ['console']],
 	['console-assets-gallery', ['console']],
 	['gallery-preview', []],
+	// ZP-2026-0097.5 批次 C：assistant-skills 的 --pet-console-* 配色 / 字体
+	// alias 已逐项替换为 --pet-ui-* canonical / semantic，own 为空即可断言零回流。
+	['console-assistant-skills', []],
+	// divider / action-editor 族仍消费 console 外壳 token（stage 几何、迁移途中
+	// 的配色 alias），own 是 console；--pet-action-editor-* 自身 namespace 不在
+	// 跨面 alias 模式内，页面几何 token 不受影响。
+	['console-divider', ['console']],
+	['action-editor', ['console']],
+	['action-editor-card', ['console']],
+	['action-editor-picker', ['console']],
 ];
 const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
 	'console', 'console-controls', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
@@ -812,10 +838,14 @@ const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
 ] as const;
 const MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES = ['chat', 'quick-input'] as const;
 const MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES = ['console-suite', 'console-assets-gallery', 'gallery-preview'] as const;
+const MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES = [
+	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
+] as const;
 const PAGE_REPAINT_SHEET_NAMES = [
 	...MIGRATED_CONSOLE_PAGE_SHEET_NAMES,
 	...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES,
 	...MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES,
+	...MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES,
 ] as const;
 const repoSheet = (name: string): SheetRule[] => repoRules(`src/styles/${name}.css`);
 
@@ -855,7 +885,7 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		expect([...selectors].sort(), 'adapter closed selector whitelist').toEqual([...allowedSelectors].sort());
 	});
 
-	it('keeps migrated console, chat, quick-input, suite and gallery pages from restyling shared control shells and states', () => {
+	it('keeps migrated console, chat, quick-input, suite, gallery and console-family pages from restyling shared control shells and states', () => {
 		const findings = PAGE_REPAINT_SHEET_NAMES.flatMap((name) => controlRestyleFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'page control restyle gate findings').toEqual([]);
@@ -877,6 +907,7 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 			...MIGRATED_CONSOLE_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
 			...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
 			...MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
+			...MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES.map((name) => [name, false] as const),
 		];
 		const findings = scopes.flatMap(([name, isTokensSheet]) => tokenFindings(repoSheet(name), registry, isTokensSheet));
 
@@ -915,6 +946,25 @@ describe('UI boundary gate fixtures', () => {
 .pet-fixture-clean--plain { background: transparent; border-color: currentcolor; border-bottom-color: inherit; text-decoration-color: unset; }
 .pet-fixture-clean--fallback { background: var(--pet-ui-surface, var(--pet-ui-surface-strong)); color: var(--pet-ui-text, color-mix(in srgb, var(--pet-ui-content) 60%, transparent)); border-color: var(--pet-ui-border, currentcolor); }
 `)).toEqual([]);
+
+		// ZP-2026-0097.5 批次 C 负例：divider / action-editor 玻璃表面里的
+		// Apple Blue、白色透明层与暗色 tooltip 底都在消灭范围内；token /
+		// color-mix 派生才是合法形态。
+		expect(run(rawColorFindings, 'fixture:console-family-raw.css', `
+.pet-fixture-divider-line { border-top: 1px solid rgba(29, 29, 31, 0.48); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.44); }
+.pet-fixture-zone { background: linear-gradient(180deg, rgba(0, 113, 227, 0.16), rgba(0, 113, 227, 0.05)); }
+.pet-fixture-glass { background: rgba(255, 255, 255, 0.86); border-color: rgba(255, 255, 255, 0.72); }
+.pet-fixture-tooltip { background: rgba(29, 29, 31, 0.88); color: #ffffff; }
+`)).toEqual([
+			['.pet-fixture-divider-line', 'border-top', 'rgba()'],
+			['.pet-fixture-divider-line', 'box-shadow', 'rgba()'],
+			['.pet-fixture-zone', 'background', 'rgba()'],
+			['.pet-fixture-zone', 'background', 'rgba()'],
+			['.pet-fixture-glass', 'background', 'rgba()'],
+			['.pet-fixture-glass', 'border-color', 'rgba()'],
+			['.pet-fixture-tooltip', 'background', 'rgba()'],
+			['.pet-fixture-tooltip', 'color', '#ffffff'],
+		]);
 	});
 
 	it('cross-surface alias: flags other surfaces and alias backflow inside fallbacks', () => {
@@ -966,6 +1016,25 @@ describe('UI boundary gate fixtures', () => {
 .pet-gallery-preview-fixture-input { padding: var(--pet-console-image-preview-inset, 8px); }
 `), []))).toEqual([
 			['.pet-gallery-preview-fixture-input', 'padding', '--pet-console-image-preview-inset'],
+		]);
+
+		// 批次 C：assistant-skills 的 console 配色 / 字体 alias 已实际清零，
+		// own 为空，任何 --pet-console-* 消费都是回流。
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:assistant-skills-page.css', `
+.pet-assistant-skills-fixture__copy { color: var(--pet-console-muted); font-family: var(--pet-console-font-display); background: var(--pet-ui-surface-raised); }
+`), []))).toEqual([
+			['.pet-assistant-skills-fixture__copy', 'color', '--pet-console-muted'],
+			['.pet-assistant-skills-fixture__copy', 'font-family', '--pet-console-font-display'],
+		]);
+
+		// 批次 C：divider / action-editor 族 own 是 console，stage 几何 token
+		// 合法；--pet-action-editor-* 自身 namespace 不在跨面 alias 模式内，
+		// 页面几何 token（preview-tile-size）不受门禁误伤，其他页面 alias 仍算回流。
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:action-editor-page.css', `
+.pet-action-editor-fixture-stage { width: var(--pet-console-stage-frame-width); color: var(--pet-chat-route-tint); }
+.pet-action-editor-fixture-rail { --pet-action-editor-fixture-tile: var(--pet-action-editor-preview-tile-size); }
+`), ['console']))).toEqual([
+			['.pet-action-editor-fixture-stage', 'color', '--pet-chat-route-tint'],
 		]);
 
 		expect(run((rules) => crossSurfaceAliasFindings(rules, []), 'fixture:shared-clean.css',
@@ -1196,6 +1265,35 @@ describe('UI boundary gate fixtures', () => {
 .pet-gallery-card__image { object-fit: contain; object-position: center; }
 .pet-gallery-preview-window__stage { cursor: zoom-in; background: color-mix(in srgb, var(--pet-ui-surface) 72%, transparent); }
 .pet-gallery-preview-window__image { transition: transform 120ms ease; user-select: none; }
+`)).toEqual([]);
+	});
+
+	it('control restyle: flags ZP-2026-0097.5 batch C console-family repaints, keeps geometry and domain rows clean', () => {
+		expect(run(controlRestyleFindings, 'fixture:console-family-page.css', `
+.pet-action-editor-pagination > .pet-ui-button { --pet-ui-button-color: var(--pet-ui-text); --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-ui-text) 6%, transparent); --pet-ui-button-focus-shadow: none; box-shadow: none; }
+.pet-action-editor-pagination > .pet-ui-button:disabled { color: var(--pet-ui-text-subtle); opacity: 1; }
+.pet-assistant-skills__invocation .pet-ui-select-menu__trigger:disabled { opacity: 0.45; box-shadow: none; }
+`)).toEqual([
+			['.pet-action-editor-pagination > .pet-ui-button', '--pet-ui-button-color', 'shared control pet-ui-button'],
+			['.pet-action-editor-pagination > .pet-ui-button', '--pet-ui-button-hover-bg', 'shared control pet-ui-button'],
+			['.pet-action-editor-pagination > .pet-ui-button', '--pet-ui-button-focus-shadow', 'shared control pet-ui-button'],
+			['.pet-action-editor-pagination > .pet-ui-button', 'box-shadow', 'shared control pet-ui-button'],
+			['.pet-action-editor-pagination > .pet-ui-button:disabled', 'color', 'shared control pet-ui-button'],
+			['.pet-assistant-skills__invocation .pet-ui-select-menu__trigger:disabled', 'box-shadow', 'shared control pet-ui-select-menu__trigger'],
+		]);
+
+		// 分页几何密度、菜单上翻定位、business button 的 white-space 与领域
+		// row / status 排印允许；[data-action-editor-manage-materials] 是纯
+		// attribute 主体（共享 menu item DOM），不在 direct-subject 门禁内，
+		// 其死 button-vars 块由 styles-action-editor 负断言锁定删除。
+		expect(run(controlRestyleFindings, 'fixture:console-family-layout.css', `
+.pet-action-editor-pagination { display: inline-flex; align-items: center; gap: 4px; }
+.pet-action-editor-pagination > .pet-ui-button { --pet-ui-button-min-height: 30px; --pet-ui-button-padding: 0 8px; --pet-ui-button-radius: 7px; --pet-ui-button-font-size: 13px; }
+.pet-action-editor-pagination__status { min-width: 62px; color: var(--pet-ui-content-low); font-size: 13px; text-align: center; }
+.pet-assistant-skills__invocation .is-opening-up .pet-ui-select-menu__list { top: auto; bottom: calc(100% + 4px); }
+.pet-assistant-skills__source-actions .pet-console-button { white-space: nowrap; }
+.pet-action-editor-gallery-row--advanced [data-action-editor-manage-materials] { min-height: 28px; }
+.pet-action-editor-gallery-row__material-tile { border: 1px solid var(--pet-ui-border); background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent); }
 `)).toEqual([]);
 	});
 

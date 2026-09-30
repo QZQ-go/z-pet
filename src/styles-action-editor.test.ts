@@ -235,6 +235,21 @@ describe('action editor styles contract', () => {
 			/align-items:\s*center;/,
 			/gap:\s*4px;/,
 		]);
+		// ZP-2026-0097.5 批次 C：分页按钮只保留几何密度；颜色、hover / focus、
+		// shadow 与 disabled 态回归共享按钮基线，不逐页重绘。
+		expectRuleContains('.pet-action-editor-pagination > .pet-ui-button', [
+			/--pet-ui-button-min-height:\s*30px;/,
+			/--pet-ui-button-padding:\s*0\s+8px;/,
+			/--pet-ui-button-radius:\s*7px;/,
+			/--pet-ui-button-font-size:\s*13px;/,
+		]);
+		expectRuleOmits('.pet-action-editor-pagination > .pet-ui-button', [
+			/--pet-ui-button-(?:bg|color|border|hover|focus)/,
+			/(^|\n)\s*(?:color|background|border|box-shadow):/,
+		]);
+		expect(actionEditorStyles).not.toMatch(
+			/\.pet-action-editor-pagination > \.pet-ui-button:disabled\s*\{[^}]*(?:color|background|border|box-shadow|opacity):/,
+		);
 		expectRuleContains('.pet-action-editor-pagination__status', [
 			/font-family:\s*var\(--pet-console-font-body\);/,
 			/font-size:\s*13px;/,
@@ -496,19 +511,23 @@ describe('action editor styles contract', () => {
       /transition:\s*opacity\s+140ms\s+ease,\s*transform\s+140ms\s+ease;/,
     ]);
     expectRuleContains('[data-action-editor-preview-actions] > button', [
-      /border-color:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/,
-      /background:\s*rgba\(255,\s*255,\s*255,\s*0\.86\);/,
+      /border-color:\s*var\(--pet-ui-overlay-border\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+86%,\s*transparent\);/,
       /color:\s*var\(--pet-console-text\);/,
-      /box-shadow:\s*0\s+8px\s+18px\s+rgba\(15,\s*23,\s*42,\s*0\.12\);/,
+      /box-shadow:\s*var\(--pet-ui-shadow-toast\);/,
       /backdrop-filter:\s*blur\(18px\)\s+saturate\(150%\);/,
     ]);
     expectRuleContains('[data-action-editor-preview-actions] > [data-action-editor-choose-library]', [
-      /background:\s*rgba\(255,\s*255,\s*255,\s*0\.96\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+96%,\s*transparent\);/,
       /color:\s*var\(--pet-console-text\);/,
     ]);
     expectRuleContains('[data-action-editor-preview-actions] > [data-action="reset-action-editor-asset"]', [
-      /background:\s*rgba\(255,\s*255,\s*255,\s*0\.78\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+78%,\s*transparent\);/,
       /color:\s*var\(--pet-console-muted\);/,
+    ]);
+    expectRuleContains('[data-action-editor-preview-actions] > button:hover,\n[data-action-editor-preview-actions] > button:focus-visible', [
+      /border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+86%,\s*transparent\);/,
+      /background:\s*var\(--pet-ui-surface\);/,
     ]);
     expectNoRule('.pet-action-editor-action-card__preview-shell:focus-within .pet-action-editor-action-card__preview-actions');
     expectRuleContains('.pet-action-editor-action-card__preview-shell:hover .pet-action-editor-action-card__preview-actions,\n.pet-action-editor-action-card__preview-shell:has(:focus-visible) .pet-action-editor-action-card__preview-actions', [
@@ -560,7 +579,7 @@ describe('action editor styles contract', () => {
     expectRuleContains('.pet-action-editor-action-card__preview', [
       /min-height:\s*180px;/,
       /max-width:\s*none;/,
-      /filter:\s*drop-shadow\(0\s+16px\s+22px\s+rgba\(15,\s*23,\s*42,\s*0\.1\)\);/,
+      /filter:\s*drop-shadow\(var\(--pet-ui-shadow-toast\)\);/,
     ]);
     expectRuleContains('.pet-action-editor-action-card__preview-stage .pet-action-editor-action-card__preview', [
       /width:\s*100%;/,
@@ -599,6 +618,13 @@ describe('action editor styles contract', () => {
     // selector 部分一并删除，负断言锁定其不再回流。
     expectNoRule('.pet-action-editor-action-card__toolbar');
     expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__toolbar .pet-ui-tag');
+    // ZP-2026-0097 批次 C：[data-action-editor-manage-materials] 是共享 menu
+    // item（pet-ui-menu__item），不消费 button vars；无效的 button 视觉变量块
+    // 已删除，负断言锁定不再回流，菜单宽度 / 几何仍由 menu-wrap 规则提供。
+    expectNoRule('.pet-action-editor-gallery-row--advanced [data-action-editor-manage-materials]');
+    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__menu-wrap', [
+      /width:\s*100%;/,
+    ]);
     expectNoRule('.pet-action-editor-action-card__hint');
     expectRuleContains('.pet-action-editor-action-card__field-grid', [
       /display:\s*grid;/,
@@ -813,6 +839,12 @@ describe('action editor styles contract', () => {
 			/border-color:\s*var\(--pet-ui-border-strong\);/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*96%,\s*var\(--pet-ui-surface-strong\)\);/,
 			/box-shadow:\s*var\(--pet-ui-shadow-card\);/,
+		]);
+		// ZP-2026-0097.5 批次 C：picker 图片底不再使用 Apple Blue / 白色 / 浅灰
+		// raw 色，accent 光晕与浅色玻璃底改为 semantic token / color-mix 派生。
+		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-picker__item-image', [
+			/radial-gradient\(circle at top,\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+10%,\s*transparent\),\s*transparent\s+72%\)/,
+			/linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+92%,\s*transparent\),\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-soft\)\s+86%,\s*transparent\)\)/,
 		]);
 			expectRuleContains('[data-action-editor-picker-item-applied="true"]', [
 			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s*16%,\s*transparent\);/,

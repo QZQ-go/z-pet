@@ -319,7 +319,7 @@
   padding: 10px 12px;
   border: 1px solid var(--pet-console-border);
   border-radius: 8px;
-  background: color-mix(in srgb, #ffffff 76%, var(--pet-console-surface));
+  background: color-mix(in srgb, var(--pet-ui-surface) 76%, var(--pet-console-surface));
 }
 
 .pet-action-editor-gallery-row--materials {
@@ -734,14 +734,6 @@
   width: 100%;
 }
 
-.pet-action-editor-gallery-row--advanced [data-action-editor-manage-materials] {
-  --pet-ui-button-color: var(--pet-console-muted);
-  --pet-ui-button-bg: transparent;
-  --pet-ui-button-border: var(--pet-console-border);
-  --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-console-text) 5%, transparent);
-  --pet-ui-button-hover-border: var(--pet-console-border-strong);
-}
-
 .pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__menu-wrap {
   width: 100%;
 }
@@ -981,28 +973,28 @@
 }
 
 [data-action-editor-preview-actions] > button {
-  border-color: rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.86);
+  border-color: var(--pet-ui-overlay-border);
+  background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
   color: var(--pet-console-text);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--pet-ui-shadow-toast);
   backdrop-filter: blur(18px) saturate(150%);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
 }
 
 [data-action-editor-preview-actions] > [data-action-editor-choose-library] {
-  background: rgba(255, 255, 255, 0.96);
+  background: color-mix(in srgb, var(--pet-ui-surface) 96%, transparent);
   color: var(--pet-console-text);
 }
 
 [data-action-editor-preview-actions] > [data-action="reset-action-editor-asset"] {
-  background: rgba(255, 255, 255, 0.78);
+  background: color-mix(in srgb, var(--pet-ui-surface) 78%, transparent);
   color: var(--pet-console-muted);
 }
 
 [data-action-editor-preview-actions] > button:hover,
 [data-action-editor-preview-actions] > button:focus-visible {
-  border-color: rgba(255, 255, 255, 0.86);
-  background: #ffffff;
+  border-color: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
+  background: var(--pet-ui-surface);
   color: var(--pet-console-text);
 }
 
@@ -1036,7 +1028,7 @@
 .pet-action-editor-empty-preview__text {
   padding: 6px 10px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, var(--pet-ui-surface) 72%, transparent);
 }
 
 .pet-action-editor-action-card__preview-trigger {
@@ -1109,7 +1101,7 @@
 .pet-action-editor-action-card__preview {
   min-height: 180px;
   max-width: none;
-  filter: drop-shadow(0 16px 22px rgba(15, 23, 42, 0.1));
+  filter: drop-shadow(var(--pet-ui-shadow-toast));
 }
 
 .pet-action-editor-action-card__preview-stage .pet-action-editor-action-card__preview {

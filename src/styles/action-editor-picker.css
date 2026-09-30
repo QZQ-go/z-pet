@@ -177,8 +177,8 @@
   box-sizing: border-box;
   border-radius: 14px;
   background:
-    radial-gradient(circle at top, rgba(0, 113, 227, 0.1), transparent 72%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(245, 245, 247, 0.86)),
+    radial-gradient(circle at top, color-mix(in srgb, var(--pet-ui-accent) 10%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 92%, transparent), color-mix(in srgb, var(--pet-ui-surface-soft) 86%, transparent)),
     var(--pet-console-bg);
   object-fit: contain;
   object-position: center;

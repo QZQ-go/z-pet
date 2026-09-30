@@ -15,6 +15,7 @@ export const consoleStyles = readFileSync(new URL('./styles/console.css', import
 export const consoleAiSettingsStyles = readFileSync(new URL('./styles/console-ai-settings.css', import.meta.url), 'utf8');
 export const consoleControlsStyles = readFileSync(new URL('./styles/console-controls.css', import.meta.url), 'utf8');
 export const consoleDividerStyles = readFileSync(new URL('./styles/console-divider.css', import.meta.url), 'utf8');
+export const consoleAssistantSkillsStyles = readFileSync(new URL('./styles/console-assistant-skills.css', import.meta.url), 'utf8');
 export const consoleTraitsStyles = readFileSync(new URL('./styles/console-traits.css', import.meta.url), 'utf8');
 export const consoleSuiteStyles = readFileSync(new URL('./styles/console-suite.css', import.meta.url), 'utf8');
 export const consoleResponsiveStyles = readFileSync(new URL('./styles/console-responsive.css', import.meta.url), 'utf8');

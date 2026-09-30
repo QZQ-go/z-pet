@@ -3,6 +3,7 @@ import {
 	styles,
 	uiPrimitiveAdaptersStyles,
 	consoleSuiteStyles,
+	consoleAssistantSkillsStyles,
 	actionEditorStyles,
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
@@ -798,7 +799,7 @@ describe('console styles contract', () => {
     ]);
     expectRuleContains('.pet-console-divider-preview__line', [
       /top:\s*calc\(var\(--divider-percent\)\s*\*\s*1%\);/,
-      /border-top:\s*1px\s+solid\s+rgba\(29,\s*29,\s*31,\s*0\.48\);/,
+      /border-top:\s*1px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+48%,\s*transparent\);/,
       /cursor:\s*ns-resize;/,
       /touch-action:\s*none;/,
       /pointer-events:\s*auto;/,
@@ -811,10 +812,41 @@ describe('console styles contract', () => {
     ]);
     expectRuleContains('.pet-console-divider-preview__copy', [
       /border-radius:\s*var\(--pet-ui-radius-pill\);/,
-      /background:\s*rgba\(255,\s*255,\s*255,\s*0\.9\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+90%,\s*transparent\);/,
       /font-size:\s*11px;/,
       /text-transform:\s*uppercase;/,
     ]);
     expectNoRule('.pet-console-divider-readout');
   });
+
+	it('consumes canonical ui tokens directly on the assistant skills surface', () => {
+		// ZP-2026-0097.5 批次 C：assistant-skills 的 --pet-console-* 配色 / 字体
+		// alias 逐项替换为 --pet-ui-* canonical / semantic token，页面不再经
+		// console 外壳 alias 取色。
+		expect(consoleAssistantSkillsStyles).not.toMatch(/--pet-console-/);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__lead-copy', [
+			/color:\s*var\(--pet-ui-content-secondary\);/,
+		]);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__settings-block,\n.pet-assistant-skills__skill-list', [
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/background:\s*var\(--pet-ui-surface-raised\);/,
+		]);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__status', [
+			/background:\s*var\(--pet-ui-surface-inset\);/,
+			/color:\s*var\(--pet-ui-content-low\);/,
+		]);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__setting-row.is-enabled .pet-assistant-skills__status', [
+			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+24%,\s*var\(--pet-ui-border\)\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+10%,\s*var\(--pet-ui-surface-raised\)\);/,
+			/color:\s*var\(--pet-ui-accent-hover\);/,
+		]);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__status-copy strong', [
+			/font-family:\s*var\(--pet-ui-font-display\);/,
+		]);
+		// select trigger 的 disabled 外壳由共享 owner 接管，页面只保留上翻定位。
+		expectNoRuleIn(consoleAssistantSkillsStyles, '.pet-assistant-skills__invocation .pet-ui-select-menu__trigger:disabled');
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__invocation .is-opening-up .pet-ui-select-menu__list', [
+			/bottom:\s*calc\(100%\s+\+\s*4px\);/,
+		]);
+	});
 });

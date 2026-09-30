@@ -12,7 +12,7 @@
 
 .pet-assistant-skills__lead-copy {
   margin: 0;
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-content-secondary);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -30,9 +30,9 @@
   gap: 20px;
   min-width: 0;
   padding: 13px 16px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--pet-console-surface) 86%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface-raised) 86%, transparent);
 }
 
 .pet-assistant-skills__status-copy {
@@ -44,28 +44,28 @@
 }
 
 .pet-assistant-skills__status-copy > span {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-content-low);
   font-size: 11px;
 }
 
 .pet-assistant-skills__status-copy strong {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 650;
 }
 
 .pet-assistant-skills__status-copy small {
   flex-basis: 100%;
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-content-secondary);
   font-size: 11px;
   line-height: 1.4;
 }
 
 .pet-assistant-skills__status-count {
   flex: 0 0 auto;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-mono);
+  color: var(--pet-ui-content-low);
+  font-family: var(--pet-ui-font-mono);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -80,15 +80,15 @@
 
 .pet-assistant-skills__section-heading h2 {
   margin: 0;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 16px;
   font-weight: 650;
   line-height: 1.25;
 }
 
 .pet-assistant-skills__section-heading h2 span {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-content-low);
   font-size: 12px;
   font-weight: 500;
 }
@@ -97,9 +97,9 @@
 .pet-assistant-skills__skill-list {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 10px;
-  background: var(--pet-console-surface);
+  background: var(--pet-ui-surface-raised);
 }
 
 .pet-assistant-skills__setting-row {
@@ -113,11 +113,11 @@
 }
 
 .pet-assistant-skills__setting-row + .pet-assistant-skills__setting-row {
-  border-top: 1px solid var(--pet-console-border);
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-assistant-skills__setting-row.is-enabled {
-  background: color-mix(in srgb, var(--pet-console-accent) 3%, var(--pet-console-surface));
+  background: color-mix(in srgb, var(--pet-ui-accent) 3%, var(--pet-ui-surface-raised));
 }
 
 .pet-assistant-skills__setting-copy {
@@ -134,8 +134,8 @@
 }
 
 .pet-assistant-skills__setting-title strong {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 650;
   line-height: 1.3;
@@ -143,7 +143,7 @@
 
 .pet-assistant-skills__setting-copy > span {
   overflow: hidden;
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-content-secondary);
   font-size: 12px;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -151,7 +151,7 @@
 }
 
 .pet-assistant-skills__setting-copy code {
-  font-family: var(--pet-console-font-mono);
+  font-family: var(--pet-ui-font-mono);
   font-size: 11px;
 }
 
@@ -161,19 +161,19 @@
   min-height: 20px;
   box-sizing: border-box;
   padding: 0 7px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: var(--pet-ui-radius-pill);
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-subtle);
+  background: var(--pet-ui-surface-inset);
+  color: var(--pet-ui-content-low);
   font-size: 10px;
   line-height: 1;
   white-space: nowrap;
 }
 
 .pet-assistant-skills__setting-row.is-enabled .pet-assistant-skills__status {
-  border-color: color-mix(in srgb, var(--pet-console-accent) 24%, var(--pet-console-border));
-  background: color-mix(in srgb, var(--pet-console-accent) 10%, var(--pet-console-surface));
-  color: var(--pet-console-accent-hover);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 24%, var(--pet-ui-border));
+  background: color-mix(in srgb, var(--pet-ui-accent) 10%, var(--pet-ui-surface-raised));
+  color: var(--pet-ui-accent-hover);
 }
 
 .pet-assistant-skills__source-actions {
@@ -190,7 +190,7 @@
 
 .pet-assistant-skills__notice {
   margin: -9px 0 0;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-content-low);
   font-size: 11px;
   line-height: 1.45;
 }
@@ -213,7 +213,7 @@
   width: 15px;
   height: 15px;
   fill: none;
-  stroke: var(--pet-console-subtle);
+  stroke: var(--pet-ui-content-low);
   stroke-linecap: round;
   stroke-width: 1.8;
   pointer-events: none;
@@ -233,11 +233,11 @@
   min-width: 0;
   min-height: 68px;
   padding: 11px 14px;
-  background: var(--pet-console-surface);
+  background: var(--pet-ui-surface-raised);
 }
 
 .pet-assistant-skills__skill-row + .pet-assistant-skills__skill-row {
-  border-top: 1px solid var(--pet-console-border);
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-assistant-skills__skill-list {
@@ -260,12 +260,12 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--pet-console-border-strong);
+  background: var(--pet-ui-border-strong);
 }
 
 .pet-assistant-skills__skill-row.is-active .pet-assistant-skills__skill-mark {
-  background: var(--pet-console-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-console-accent) 12%, transparent);
+  background: var(--pet-ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
 }
 
 .pet-assistant-skills__skill-copy {
@@ -283,8 +283,8 @@
   min-width: 0;
   overflow: hidden;
   margin: 0;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 650;
   line-height: 1.35;
@@ -294,8 +294,8 @@
 
 .pet-assistant-skills__skill-token {
   flex: 0 0 auto;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-mono);
+  color: var(--pet-ui-content-low);
+  font-family: var(--pet-ui-font-mono);
   font-size: 10px;
   font-weight: 400;
   line-height: 1.2;
@@ -307,10 +307,10 @@
   min-height: 20px;
   box-sizing: border-box;
   padding: 0 7px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: var(--pet-ui-radius-pill);
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-subtle);
+  background: var(--pet-ui-surface-inset);
+  color: var(--pet-ui-content-low);
   font-size: 10px;
   line-height: 1;
   white-space: nowrap;
@@ -320,7 +320,7 @@
   display: -webkit-box;
   overflow: hidden;
   margin: 3px 0 0;
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-content-secondary);
   font-size: 12px;
   line-height: 1.4;
   -webkit-box-orient: vertical;
@@ -332,7 +332,7 @@
   flex-wrap: wrap;
   gap: 5px 10px;
   margin-top: 5px;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-content-low);
   font-size: 10px;
   line-height: 1.3;
 }
@@ -340,11 +340,11 @@
 .pet-assistant-skills__skill-meta span + span::before {
   content: "·";
   margin-right: 10px;
-  color: var(--pet-console-border-strong);
+  color: var(--pet-ui-border-strong);
 }
 
 .pet-assistant-skills__skill-meta span:last-child {
-  font-family: var(--pet-console-font-mono);
+  font-family: var(--pet-ui-font-mono);
   font-size: 10px;
 }
 
@@ -366,12 +366,6 @@
   bottom: calc(100% + 4px);
 }
 
-.pet-assistant-skills__invocation .pet-ui-select-menu__trigger:disabled {
-  opacity: 0.45;
-  cursor: default;
-  box-shadow: none;
-}
-
 .pet-assistant-skills__skill-actions > .pet-console-button {
   white-space: nowrap;
 }
@@ -379,9 +373,9 @@
 .pet-assistant-skills .pet-backup-note {
   margin: 0;
   padding: 14px;
-  border: 1px dashed var(--pet-console-border-strong);
+  border: 1px dashed var(--pet-ui-border-strong);
   border-radius: 9px;
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-content-secondary);
   font-size: 13px;
   line-height: 1.5;
 }
