@@ -348,13 +348,13 @@ function renderAdvancedWorkspace(
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
 				<div class="pet-console-advanced-workspace" data-advanced-workspace>
-					<section class="pet-console-advanced-group" data-system-presence-shortcut>
-						<div class="pet-console-advanced-group__header">
+					<section class="pet-ui-settings-group pet-console-advanced-group" data-system-presence-shortcut>
+						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>快捷键</h2>
 						</div>
-						<div class="pet-console-advanced-block">
-							<div class="pet-console-advanced-row">
-								<div class="pet-console-advanced-row__copy">
+						<div class="pet-ui-settings-block pet-console-advanced-block">
+							<div class="pet-ui-settings-row pet-console-advanced-row">
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>显示 / 隐藏桌宠</strong>
 									<span>当前全局快捷键</span>
 								</div>
@@ -362,8 +362,8 @@ function renderAdvancedWorkspace(
 									${shortcutKeys.map((key) => `<kbd aria-hidden="true">${key}</kbd>`).join("")}
 								</div>
 							</div>
-							<div class="pet-console-advanced-row" data-quick-input-shortcut>
-								<div class="pet-console-advanced-row__copy">
+							<div class="pet-ui-settings-row pet-console-advanced-row" data-quick-input-shortcut>
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>快捷输入</strong>
 									<span>唤起轻量输入框，直接交给当前桌宠一件事</span>
 								</div>
@@ -373,19 +373,19 @@ function renderAdvancedWorkspace(
 							</div>
 						</div>
 					</section>
-					<section class="pet-console-advanced-group" data-performance-power-mode-workspace>
-						<div class="pet-console-advanced-group__header">
+					<section class="pet-ui-settings-group pet-console-advanced-group" data-performance-power-mode-workspace>
+						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>性能</h2>
 						</div>
-						<div class="pet-console-advanced-block">
-							<div class="pet-console-advanced-row">
-								<div class="pet-console-advanced-row__copy">
+						<div class="pet-ui-settings-block pet-console-advanced-block">
+							<div class="pet-ui-settings-row pet-console-advanced-row">
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>省电模式</strong>
 									<span>降低待机动画刷新率与视觉效果，减少资源占用</span>
 								</div>
-								<div class="pet-console-advanced-row__actions">
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
 									<button
-										class="${PET_CONSOLE_UI_CLASSES.buttonGhost}"
+										class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}"
 										type="button"
 										role="switch"
 										data-performance-power-mode-toggle
@@ -398,43 +398,43 @@ function renderAdvancedWorkspace(
 					</section>
 					${renderBackupSettingsGroup()}
 					${renderLegacyRecoverySettingsGroup()}
-					<section class="pet-console-advanced-group" data-diagnostics-workspace>
-						<div class="pet-console-advanced-group__header" data-diagnostics-export>
+					<section class="pet-ui-settings-group pet-console-advanced-group" data-diagnostics-workspace>
+						<div class="pet-ui-settings-group__header pet-console-advanced-group__header" data-diagnostics-export>
 							<h2>诊断</h2>
 						</div>
-						<div class="pet-console-advanced-block">
-							<div class="pet-console-advanced-row">
-								<div class="pet-console-advanced-row__copy">
+						<div class="pet-ui-settings-block pet-console-advanced-block">
+							<div class="pet-ui-settings-row pet-console-advanced-row">
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>诊断报告</strong>
 									<span>已脱敏，用于排查问题</span>
 								</div>
-								<div class="pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制诊断报告</button>
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-copy>复制诊断报告</button>
 								</div>
 							</div>
 						</div>
 					</section>
-					<section class="pet-console-advanced-group" data-license-notices-workspace>
-						<div class="pet-console-advanced-group__header">
+					<section class="pet-ui-settings-group pet-console-advanced-group" data-license-notices-workspace>
+						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>关于</h2>
 						</div>
-						<div class="pet-console-advanced-block">
-							<div class="pet-console-advanced-row">
-								<div class="pet-console-advanced-row__copy">
+						<div class="pet-ui-settings-block pet-console-advanced-block">
+							<div class="pet-ui-settings-row pet-console-advanced-row">
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>z-pet</strong>
 									<span>轻量桌面伴侣与本地助理</span>
 								</div>
-								<div class="pet-console-advanced-row__actions">
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
 									<span class="pet-console-license-version">版本 ${packageMetadata.version}</span>
 								</div>
 							</div>
-							<div class="pet-console-advanced-row">
-								<div class="pet-console-advanced-row__copy">
+							<div class="pet-ui-settings-row pet-console-advanced-row">
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>许可证</strong>
 									<span>代码与文档采用 MIT；角色素材由 qzq / z-pet 以 CC BY-NC-SA 4.0 授权</span>
 								</div>
-								<div class="pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-license-notices-reveal>打开许可证目录</button>
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-license-notices-reveal>打开许可证目录</button>
 								</div>
 							</div>
 						</div>
@@ -475,9 +475,13 @@ function renderConsoleWorkspace({
 		returnToBlueprint,
 	});
 	const isImmersiveWorkspace = activeSection === "blueprint";
+	// AI 设置 workspace 消费共享紧凑控件密度；弹窗另在自身 class 上显式声明。
+	const workspaceDensityClass = activeSection === "ai"
+		? ` ${PET_CONSOLE_UI_CLASSES.compactControls}`
+		: "";
 
 	return `
-		<section class="pet-console-workspace${isImmersiveWorkspace ? " pet-console-workspace--immersive" : ""}" data-console-workspace="${sectionMeta.id}"${isImmersiveWorkspace ? ' data-console-workspace-mode="immersive"' : ""} aria-labelledby="pet-console-workspace-title">
+		<section class="pet-console-workspace${isImmersiveWorkspace ? " pet-console-workspace--immersive" : ""}${workspaceDensityClass}" data-console-workspace="${sectionMeta.id}"${isImmersiveWorkspace ? ' data-console-workspace-mode="immersive"' : ""} aria-labelledby="pet-console-workspace-title">
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
 					<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
@@ -525,7 +529,7 @@ function renderConsoleWorkspaceHeaderActions({
 
 	if (activeSection === "ai" && aiSettingsPage !== "advanced" && !aiPersistenceFailureReason) {
 		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
-			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
 		</div>`;
 	}
 

@@ -1,33 +1,21 @@
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace="ai"]),
-.pet-console-workspace[data-console-workspace="ai"] {
-  --pet-ui-control-min-height: 34px;
-  --pet-ui-control-radius: 7px;
-  --pet-ui-control-font-size: 13px;
-  --pet-ai-accent-soft: rgba(31, 169, 154, 0.1);
-  --pet-ai-accent-softer: rgba(31, 169, 154, 0.06);
-  --pet-ai-accent-border: rgba(31, 169, 154, 0.24);
-  --pet-ai-accent-border-strong: rgba(31, 169, 154, 0.36);
-  --pet-ai-focus-ring: 0 0 0 3px rgba(31, 169, 154, 0.12);
-  --pet-ai-danger-focus-ring: 0 0 0 3px rgba(159, 75, 67, 0.1);
-}
-
 .pet-ai-config-card h3,
 .pet-ai-config-dialog h3,
 .pet-ai-config-form-section h4 {
   margin: 0;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   line-height: 1.14;
   letter-spacing: 0;
   font-weight: 600;
 }
 
-.pet-ai-config-form-row__control small,
+/* ZP-2026-0097.3：字段反馈改由 pet-ui-field-feedback 承载，通用 small 说明不再覆盖它。 */
+.pet-ai-config-form-row__control small:not(.pet-ui-field-feedback),
 .pet-ai-config-model-box__header span,
 .pet-ai-config-mini-field span,
 .pet-ai-config-form-section--advanced p {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -42,8 +30,8 @@
 .pet-ai-diagnostic-details summary {
   width: fit-content;
   cursor: pointer;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
   font-size: 12px;
   line-height: 1.35;
   font-weight: 600;
@@ -70,10 +58,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-text);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-content-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 12px;
   line-height: 1.5;
@@ -87,6 +75,9 @@
 }
 
 .pet-ai-first-run {
+  --pet-ai-accent-softer: color-mix(in srgb, var(--pet-ui-accent) 6%, transparent);
+  --pet-ai-accent-border: color-mix(in srgb, var(--pet-ui-accent) 24%, transparent);
+  --pet-ai-accent-border-strong: color-mix(in srgb, var(--pet-ui-accent) 36%, transparent);
   display: grid;
   gap: 18px;
   margin-bottom: 22px;
@@ -113,7 +104,7 @@
 
 .pet-ai-first-run__heading > p:last-child,
 .pet-ai-first-run__footer {
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-content-secondary);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -156,7 +147,7 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-first-run__choice span {
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-content-secondary);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -174,22 +165,11 @@ button.pet-ai-first-run__choice:focus-visible {
   gap: 8px;
 }
 
-.pet-ai-first-run__local-actions button {
-  min-height: 28px;
-  padding: 4px 9px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 999px;
-  background: var(--pet-ui-surface-soft);
-  color: var(--pet-ui-text-muted);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.pet-ai-first-run__local-actions button:hover,
-.pet-ai-first-run__local-actions button:focus-visible {
-  border-color: var(--pet-ui-accent);
-  color: var(--pet-ui-accent-hover);
+/* ZP-2026-0097.3：本地模型入口改用共享 pill-action，页面只保留 28/4 9/12 尺寸上下文。 */
+.pet-ai-first-run__local-actions .pet-ui-pill-action {
+  --pet-ui-pill-action-min-height: 28px;
+  --pet-ui-pill-action-padding: 4px 9px;
+  --pet-ui-pill-action-font-size: 12px;
 }
 
 .pet-ai-first-run__footer {
@@ -230,7 +210,6 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-settings-nav button:focus-visible,
-.pet-ai-config-card__model-heading button:focus-visible,
 .pet-ai-service-preset-card:focus-visible,
 button.pet-ai-first-run__choice:focus-visible {
   outline: var(--pet-ui-focus-outline);
@@ -327,20 +306,6 @@ button.pet-ai-first-run__choice:focus-visible {
   font-size: 12px;
 }
 
-.pet-ai-config-card__model-heading button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--pet-ui-text-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.pet-ai-config-card__model-heading button:hover {
-  color: var(--pet-ui-accent-hover);
-  text-decoration: underline;
-}
-
 .pet-ai-config-card .pet-ai-config-model-select-menu {
   width: 100%;
 }
@@ -409,9 +374,6 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-config-card__actions > .pet-console-button {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 0 10px;
-  --pet-ui-button-font-size: 12px;
   white-space: nowrap;
 }
 
@@ -428,16 +390,9 @@ button.pet-ai-first-run__choice:focus-visible {
   font-weight: 500;
 }
 
-.pet-ai-advanced-setting-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.8fr);
-  align-items: center;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface);
-}
+/* 设置行外壳（两列 grid / padding / 边界 / 圆角 / 底色）由共享
+   pet-ui-settings-row pet-ui-settings-row--standalone 变体承接（ZP-2026-0097.2/.3）；
+   本文件只保留 copy 排版、select 行为与窄窗口列覆盖。 */
 
 .pet-ai-advanced-setting-row__copy {
   min-width: 0;
@@ -494,10 +449,10 @@ button.pet-ai-first-run__choice:focus-visible {
   gap: 8px;
   margin: 12px 0 4px;
   padding: 10px 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 10px;
   font-size: 13px;
-  color: var(--pet-console-text);
+  color: var(--pet-ui-content-primary);
   cursor: pointer;
 }
 
@@ -508,7 +463,7 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-config-delete-credential-note {
   margin: 4px 0 0;
-  color: var(--pet-console-muted);
+  color: var(--pet-ui-content-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -539,7 +494,7 @@ button.pet-ai-first-run__choice:focus-visible {
   align-items: baseline;
   min-width: 0;
   padding: 10px 0;
-  border-bottom: 1px solid var(--pet-console-border);
+  border-bottom: 1px solid var(--pet-ui-border);
 }
 
 .pet-ai-overview-list div:first-child {
@@ -560,14 +515,14 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-overview-list dt {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
 }
 
 .pet-ai-overview-list dd {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 600;
 }
@@ -594,7 +549,7 @@ button.pet-ai-first-run__choice:focus-visible {
   align-items: baseline;
   min-width: 0;
   padding: 13px 0;
-  border-bottom: 1px solid var(--pet-console-border);
+  border-bottom: 1px solid var(--pet-ui-border);
 }
 
 .pet-ai-diagnostic-list div:first-child {
@@ -615,52 +570,34 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-diagnostic-list dt {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
 }
 
 .pet-ai-diagnostic-list dd {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 14px;
   font-weight: 600;
 }
 
 .pet-ai-config-empty p {
   margin: 0;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.55;
 }
 
 .pet-ai-config-empty strong {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 16px;
 }
 
 .pet-ai-config-modal {
   z-index: 42;
-}
-
-.pet-ai-config-modal__scrim {
-  --pet-ui-secondary-window-scrim-bg: rgba(29, 29, 31, 0.28);
-}
-
-.pet-ai-config-dialog {
-  --pet-ui-secondary-window-width: min(720px, 100%);
-  --pet-ui-secondary-window-radius: 10px;
-  --pet-ui-secondary-window-body-padding: 16px;
-  --pet-ui-secondary-window-body-gap: 12px;
-  --pet-ui-secondary-window-bar-padding: 14px 16px;
-  --pet-ui-secondary-window-bar-gap: 8px;
-  --pet-ui-secondary-window-title-size: 18px;
-  --pet-ui-secondary-window-bg: var(--pet-console-bg);
-  --pet-ui-secondary-window-divider: var(--pet-console-border);
-  --pet-ui-secondary-window-close-hover-bg: var(--pet-context-menu-hover-fill);
-  --pet-ui-secondary-window-footer-bg: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
 }
 
 .pet-ai-config-dialog__topbar h3 {
@@ -689,22 +626,14 @@ button.pet-ai-first-run__choice:focus-visible {
   font-weight: 500;
 }
 
-/* ZP-2026-0091：更多服务是目录导航入口，按低频链接动作降权呈现。 */
+/* ZP-2026-0091：更多服务是目录导航入口，按低频链接动作降权呈现。
+   ZP-2026-0097.3：外壳 / hover / focus 由共享 pet-ui-link-action 承载，页面只保留尺寸布局。 */
 .pet-ai-provider-picker__more {
   justify-self: start;
   margin-top: -6px;
   padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--pet-ui-text-muted);
   font-size: 12px;
   text-align: left;
-}
-
-.pet-ai-provider-picker__more:hover,
-.pet-ai-provider-picker__more:focus-visible {
-  color: var(--pet-ui-accent-hover);
-  text-decoration: underline;
 }
 
 .pet-ai-provider-picker__full {
@@ -761,9 +690,9 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-config-form-table {
   display: grid;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface);
+  background: var(--pet-ui-surface-raised);
 }
 
 .pet-ai-config-form-row {
@@ -773,7 +702,7 @@ button.pet-ai-first-run__choice:focus-visible {
   align-items: center;
   min-width: 0;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--pet-console-border);
+  border-bottom: 1px solid var(--pet-ui-border);
 }
 
 .pet-ai-config-form-row:last-child {
@@ -781,8 +710,8 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-config-form-row__label {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 14px;
   line-height: 1.35;
   font-weight: 600;
@@ -799,9 +728,9 @@ button.pet-ai-first-run__choice:focus-visible {
   min-height: 38px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.35;
 }
@@ -811,9 +740,9 @@ button.pet-ai-first-run__choice:focus-visible {
   gap: 14px;
   margin: 0 18px 18px 198px;
   padding: 16px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
+  background: var(--pet-ui-surface-soft);
 }
 
 .pet-ai-config-form-row--models {
@@ -860,15 +789,8 @@ button.pet-ai-first-run__choice:focus-visible {
   white-space: nowrap;
 }
 
-.pet-ai-config-field-feedback,
-.pet-ai-config-dialog__footer-note,
-.pet-ai-config-test-save-status {
-  color: var(--pet-ui-danger);
-  font-family: var(--pet-console-font-body);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
+/* ZP-2026-0097.3：字段错误 / footer 说明 / 测试保存状态的色彩与字体
+   由 pet-ui-field-feedback(--danger) 承载，页面只保留布局。 */
 .pet-ai-config-test-save-status {
   max-width: 220px;
   overflow-wrap: anywhere;
@@ -899,11 +821,11 @@ button.pet-ai-first-run__choice:focus-visible {
   max-width: 100%;
   min-height: 34px;
   padding: 7px 10px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-body);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.3;
 }
@@ -914,8 +836,8 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-config-recommended-models__empty {
   margin: 0;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -924,9 +846,9 @@ button.pet-ai-first-run__choice:focus-visible {
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
+  background: var(--pet-ui-surface-soft);
 }
 
 .pet-ai-config-discovery__header {
@@ -945,8 +867,8 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-config-discovery__header strong {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 14px;
   line-height: 1.3;
 }
@@ -966,8 +888,8 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-config-model-catalog-note {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -975,8 +897,8 @@ button.pet-ai-first-run__choice:focus-visible {
 .pet-ai-config-discovery__diagnostic summary {
   width: fit-content;
   cursor: pointer;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
@@ -995,11 +917,11 @@ button.pet-ai-first-run__choice:focus-visible {
   max-width: 100%;
   min-height: 34px;
   padding: 7px 10px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-body);
+  background: var(--pet-ui-surface-raised);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.3;
 }
@@ -1015,8 +937,8 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-config-manual-models summary {
   cursor: pointer;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
@@ -1053,16 +975,16 @@ button.pet-ai-first-run__choice:focus-visible {
 .pet-ai-config-model-item strong {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 14px;
   line-height: 1.35;
   font-weight: 600;
 }
 
 .pet-ai-config-model-item span {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.35;
 }
@@ -1076,10 +998,10 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-config-model-badges span {
   padding: 3px 7px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 999px;
-  background: var(--pet-console-surface);
-  color: var(--pet-console-muted);
+  background: var(--pet-ui-surface-raised);
+  color: var(--pet-ui-content-secondary);
   font-size: 11px;
   line-height: 1.25;
 }
@@ -1100,8 +1022,8 @@ button.pet-ai-first-run__choice:focus-visible {
 .pet-ai-config-model-item__advanced summary {
   width: fit-content;
   cursor: pointer;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
   font-size: 12px;
   line-height: 1.35;
   font-weight: 600;
@@ -1119,14 +1041,14 @@ button.pet-ai-first-run__choice:focus-visible {
   gap: 12px;
   min-width: 0;
   padding-bottom: 12px;
-  border-bottom: 1px dashed var(--pet-console-border);
+  border-bottom: 1px dashed var(--pet-ui-border);
 }
 
 .pet-ai-config-model-box__header strong {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 16px;
   line-height: 1.3;
 }
@@ -1147,11 +1069,11 @@ button.pet-ai-first-run__choice:focus-visible {
   max-width: 100%;
   overflow-wrap: anywhere;
   padding: 6px 10px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 999px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.3;
 }
@@ -1160,11 +1082,6 @@ button.pet-ai-first-run__choice:focus-visible {
   display: grid;
   gap: 6px;
   min-width: 0;
-}
-
-.pet-ai-config-mini-field .pet-console-text-input,
-.pet-ai-config-mini-field .pet-console-select {
-  min-height: 34px;
 }
 
 .pet-ai-config-form-section--advanced {

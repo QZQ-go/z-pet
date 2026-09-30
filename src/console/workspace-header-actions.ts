@@ -63,8 +63,9 @@ export function renderConsoleWorkspaceHeaderAction({
 	ariaExpanded,
 	ariaControls,
 }: ConsoleWorkspaceHeaderAction): string {
+	// 页头文字操作 = 共享 ghost 状态 + header-pill 密度；图标入口保持 menu trigger。
 	const buttonClass = icon === null
-		? PET_CONSOLE_UI_CLASSES.buttonGhost
+		? PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill
 		: PET_CONSOLE_UI_CLASSES.button;
 	const menuTriggerClass = icon === null ? "" : ` ${PET_CONSOLE_UI_CLASSES.menuTrigger}`;
 	const expandedAttribute = ariaExpanded === undefined

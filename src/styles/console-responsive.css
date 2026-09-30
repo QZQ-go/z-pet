@@ -15,15 +15,6 @@
   .pet-ai-config-card__actions {
     justify-content: flex-start;
   }
-
-  .pet-console-advanced-group {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .pet-console-advanced-group__header {
-    padding-top: 0;
-  }
 }
 
 @media (max-width: 760px) {

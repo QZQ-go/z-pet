@@ -71,12 +71,12 @@ function renderCandidateRow(summary: LegacyCandidateSummary): string {
 
 export function renderLegacyRecoverySettingsGroup(): string {
 	return `
-		<section class="pet-console-advanced-group" data-legacy-recovery-workspace>
-			<div class="pet-console-advanced-group__header"><h2>旧设置</h2></div>
-			<div class="pet-console-advanced-block">
-				<div class="pet-console-advanced-row">
-					<div class="pet-console-advanced-row__copy"><strong>旧设置候选</strong><span>查看迁移前本地旧设置的留档候选，恢复或导入候选文件</span></div>
-					<div class="pet-console-advanced-row__actions"><button class="${ui.buttonGhost}" type="button" data-legacy-recovery-open>查看候选</button></div>
+		<section class="pet-ui-settings-group pet-console-advanced-group" data-legacy-recovery-workspace>
+			<div class="pet-ui-settings-group__header pet-console-advanced-group__header"><h2>旧设置</h2></div>
+			<div class="pet-ui-settings-block pet-console-advanced-block">
+				<div class="pet-ui-settings-row pet-console-advanced-row">
+					<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy"><strong>旧设置候选</strong><span>查看迁移前本地旧设置的留档候选，恢复或导入候选文件</span></div>
+					<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions"><button class="${ui.buttonGhostCompact}" type="button" data-legacy-recovery-open>查看候选</button></div>
 				</div>
 			</div>
 		</section>
@@ -285,7 +285,7 @@ export function mountLegacyRecoveryPanelInteractions({
 		modal.dataset.legacyRecoveryModal = "true";
 		modal.innerHTML = `
 			<div class="${ui.secondaryWindowScrim}" data-legacy-recovery-close></div>
-			<form class="${ui.secondaryWindow} pet-legacy-recovery-dialog" role="dialog" aria-modal="true" aria-labelledby="pet-legacy-recovery-title" tabindex="-1" novalidate>
+			<form class="${ui.secondaryWindowCompact} ${ui.compactControls} pet-ui-standard-actions pet-legacy-recovery-dialog" role="dialog" aria-modal="true" aria-labelledby="pet-legacy-recovery-title" tabindex="-1" novalidate>
 				<header class="${ui.secondaryWindowHeader}">
 					<h2 id="pet-legacy-recovery-title" class="${ui.secondaryWindowTitle}">旧设置候选</h2>
 					<button class="${ui.secondaryWindowClose}" type="button" data-legacy-recovery-close aria-label="关闭旧设置候选窗口">×</button>

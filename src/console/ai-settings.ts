@@ -121,9 +121,9 @@ function renderAiFirstRunSetup(view: ConsoleAiFirstRunSetupView): string {
 				<div class="pet-ai-first-run__choice pet-ai-first-run__choice--local" role="listitem">
 					<strong>使用本地模型</strong><span>连接已经运行的 Ollama、LM Studio 或兼容服务。</span>
 					<div class="pet-ai-first-run__local-actions">
-						<button type="button" data-ai-first-run-local-preset="ollama">Ollama</button>
-						<button type="button" data-ai-first-run-local-preset="lm-studio">LM Studio</button>
-						<button type="button" data-ai-first-run-local-preset="llama-cpp">llama.cpp</button>
+						<button class="pet-ui-pill-action" type="button" data-ai-first-run-local-preset="ollama">Ollama</button>
+						<button class="pet-ui-pill-action" type="button" data-ai-first-run-local-preset="lm-studio">LM Studio</button>
+						<button class="pet-ui-pill-action" type="button" data-ai-first-run-local-preset="llama-cpp">llama.cpp</button>
 					</div>
 				</div>
 				<button class="pet-ai-first-run__choice pet-ai-first-run__choice--later" type="button" data-ai-first-run-later>
@@ -132,7 +132,7 @@ function renderAiFirstRunSetup(view: ConsoleAiFirstRunSetupView): string {
 			</div>
 			<div class="pet-ai-first-run__footer">
 				<span>已配置连接后，向导不会再次自动出现。</span>
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-first-run-open-demo>打开演示聊天</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-first-run-open-demo>打开演示聊天</button>
 			</div>
 		</section>
 	`.trim();
@@ -184,7 +184,7 @@ function renderAiTitleTaskModelSetting({
 	return `
 		<section class="pet-ai-advanced-section" data-ai-title-task-model-setting aria-labelledby="ai-title-task-heading">
 			<h3 id="ai-title-task-heading">会话</h3>
-			<div class="pet-ai-advanced-setting-row">
+			<div class="pet-ui-settings-row pet-ui-settings-row--standalone pet-ai-advanced-setting-row">
 				<div class="pet-ai-advanced-setting-row__copy">
 					<label for="console-ai-default-chat-model">新会话默认模型</label>
 					<p id="ai-default-chat-model-help">聊天中可随时切换；已有会话保留自己的选择。</p>
@@ -194,7 +194,7 @@ function renderAiTitleTaskModelSetting({
 					${defaultOptions}
 				</select>
 			</div>
-			<div class="pet-ai-advanced-setting-row">
+			<div class="pet-ui-settings-row pet-ui-settings-row--standalone pet-ai-advanced-setting-row">
 				<div class="pet-ai-advanced-setting-row__copy">
 					<label for="console-ai-title-task-model">自动命名</label>
 					<p id="ai-title-task-help">${hasOptions ? "选择模型后，每次新会话额外调用一次来生成标题。" : "先添加 AI 连接，再选择用于命名的模型。"}</p>
@@ -286,7 +286,7 @@ export function renderAiSettingsPanel({
 					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel })}
 					<section class="pet-ai-advanced-section" data-ai-credential-storage-notice aria-labelledby="ai-credential-storage-heading">
 						<h3 id="ai-credential-storage-heading">本机凭据存储</h3>
-						<div class="pet-ai-advanced-setting-row">
+						<div class="pet-ui-settings-row pet-ui-settings-row--standalone pet-ai-advanced-setting-row">
 							<div class="pet-ai-advanced-setting-row__copy">
 								<label>存储策略</label>
 								<p data-ai-credential-storage-notice-text>正在读取本机存储策略…</p>

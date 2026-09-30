@@ -120,10 +120,41 @@ function renderUiReference(): string {
 					</div>
 				</div>
 				<div class="pet-playground-ui-governance__sample-row">
+					<h3>按钮密度</h3>
+					<div class="pet-playground-ui-governance__controls">
+						<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-button--compact" data-ui-reference-action>紧凑操作</button>
+						<button type="button" class="pet-ui-button pet-ui-button--primary pet-ui-button--compact" data-ui-reference-action>紧凑主要</button>
+						<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-button--header-pill" data-ui-reference-action>页头胶囊</button>
+						<button type="button" class="pet-ui-button pet-ui-button--primary pet-ui-button--header-pill" data-ui-reference-action>页头主要</button>
+					</div>
+				</div>
+				<div class="pet-playground-ui-governance__sample-row">
+					<h3>按钮状态</h3>
+					<div class="pet-playground-ui-governance__controls">
+						<button type="button" class="pet-ui-button pet-ui-button--primary" aria-busy="true" data-ui-reference-action>处理中</button>
+						<button type="button" class="pet-ui-button pet-ui-button--primary" aria-busy="true" disabled>处理中不可用</button>
+						<button type="button" class="pet-ui-button pet-ui-button--ghost" aria-disabled="true">语义禁用</button>
+						<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-button--ghost-danger" data-ui-reference-action>危险文字操作</button>
+					</div>
+				</div>
+				<div class="pet-playground-ui-governance__sample-row">
 					<h3>输入</h3>
 					<div class="pet-playground-ui-governance__fields">
 						<label>名称<input class="pet-ui-text-input" value="桌宠连接" autocomplete="off"></label>
 						<label>不可用<input class="pet-ui-text-input" value="等待连接" disabled></label>
+					</div>
+				</div>
+				<div class="pet-playground-ui-governance__sample-row">
+					<h3>字段反馈</h3>
+					<div class="pet-playground-ui-governance__fields">
+						<label>说明反馈
+							<input class="pet-ui-text-input" value="示例输入" autocomplete="off">
+							<span class="pet-ui-field-feedback">帮助文本：共享 muted 说明样式。</span>
+						</label>
+						<label>校验反馈
+							<input class="pet-ui-text-input" value="示例输入" autocomplete="off" aria-invalid="true">
+							<span class="pet-ui-field-feedback pet-ui-field-feedback--danger">错误文本：共享 danger 反馈样式。</span>
+						</label>
 					</div>
 				</div>
 				<div class="pet-playground-ui-governance__sample-row">
@@ -134,11 +165,41 @@ function renderUiReference(): string {
 					</div>
 				</div>
 				<div class="pet-playground-ui-governance__sample-row">
+					<h3>菜单项</h3>
+					<div class="pet-playground-ui-governance__controls">
+						<div class="pet-ui-menu" data-ui-reference-menu-sample>
+							<button type="button" class="pet-ui-menu__item" data-ui-reference-action>常规菜单项</button>
+							<button type="button" class="pet-ui-menu__item" disabled>不可用菜单项</button>
+							<button type="button" class="pet-ui-menu__item pet-ui-menu__item--danger" data-ui-reference-action>危险菜单项</button>
+						</div>
+					</div>
+				</div>
+				<div class="pet-playground-ui-governance__sample-row">
 					<h3>折叠</h3>
 					<details class="pet-ui-disclosure">
 						<summary class="pet-ui-disclosure__summary">更多组件</summary>
 						<div class="pet-ui-disclosure__body">下拉菜单、模型管理与二级窗口请在 AI 设置中审阅，可同时检查真实焦点和关闭行为。</div>
 					</details>
+				</div>
+				<div class="pet-playground-ui-governance__sample-row">
+					<h3>二级窗口</h3>
+					<div class="pet-ui-dialog pet-ui-secondary-window pet-ui-secondary-window--compact" data-ui-reference-secondary-sample>
+						<header class="pet-ui-secondary-window__header">
+							<div class="pet-ui-secondary-window__copy">
+								<p class="pet-ui-secondary-window__eyebrow">组件样本</p>
+								<h4 class="pet-ui-secondary-window__title">紧凑二级窗口部件</h4>
+							</div>
+							<button type="button" class="pet-ui-secondary-window__close" aria-label="关闭样本" tabindex="-1">×</button>
+						</header>
+						<div class="pet-ui-secondary-window__body">
+							<p>头部、正文与底栏是非模态静态部件样本；真实的打开、关闭与表单行为请在 AI 设置场景中审阅。</p>
+						</div>
+						<footer class="pet-ui-secondary-window__footer">
+							<p class="pet-ui-secondary-window__footer-note">底栏说明槽位</p>
+							<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-button--compact" data-ui-reference-action>次要操作</button>
+							<button type="button" class="pet-ui-button pet-ui-button--primary pet-ui-button--compact" data-ui-reference-action>主要操作</button>
+						</footer>
+					</div>
 				</div>
 				<output class="pet-playground-ui-governance__feedback" aria-live="polite" data-ui-reference-feedback>等待操作</output>
 			</section>

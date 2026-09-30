@@ -11,6 +11,7 @@
 | --- | --- | --- |
 | [ZP-2026-0097.1](./verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-09-30 |
 | [ZP-2026-0097.2](./verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 共享 Primitive 与组合模式所有权收敛 | 2026-09-30 |
+| [ZP-2026-0097.3](./verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置 UI 架构纵向试点 | 2026-09-30 |
 | [ZP-2026-0089](./verifying/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-09-29 |
 | [ZP-2026-0091](./verifying/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-09-29 |
 | [ZP-2026-0092](./verifying/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md) | AI Provider 开源对标与长期文档基线 | 2026-09-29 |
@@ -48,7 +49,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0097.3](./proposed/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置 UI 架构纵向试点 | 2026-09-30 |
 | [ZP-2026-0097.4](./proposed/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 第二主题与跨窗口主题运行时 | 2026-09-30 |
 | [ZP-2026-0097.5](./proposed/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-09-30 |
 | [ZP-2026-0097.6](./proposed/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-09-30 |

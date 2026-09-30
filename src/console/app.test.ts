@@ -149,6 +149,12 @@ describe("console app", () => {
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-ai-settings-form-open=\"create\"].pet-console-workspace-actions__button"),
 		).not.toBeNull();
+		// ZP-2026-0097.3：页头文字操作消费共享 ghost + header-pill 具名变体。
+		expect(
+			root
+				.querySelector("[data-console-workspace-header] [data-ai-settings-form-open=\"create\"]")
+				?.classList.contains("pet-ui-button--header-pill"),
+		).toBe(true);
 		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
 		expect(root.querySelector('[data-console-nav="ai"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
@@ -173,6 +179,11 @@ describe("console app", () => {
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-traits-copy-persona].pet-console-workspace-actions__button"),
 		).not.toBeNull();
+		expect(
+			root
+				.querySelector("[data-console-workspace-header] [data-traits-copy-persona]")
+				?.classList.contains("pet-ui-button--header-pill"),
+		).toBe(true);
 
 		root
 			.querySelector<HTMLElement>("[data-console-nav='gallery']")
@@ -185,6 +196,11 @@ describe("console app", () => {
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger].pet-console-workspace-actions__trigger--text")?.textContent?.trim(),
 		).toBe("图片库操作");
+		expect(
+			root
+				.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger]")
+				?.classList.contains("pet-ui-button--header-pill"),
+		).toBe(true);
 	});
 
 	it("renders action assets with a single workspace title", async () => {
@@ -891,6 +907,22 @@ describe("console app", () => {
 			);
 			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(6);
 			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(9);
+			// ZP-2026-0097.2/.3：设置分组 / 块 / 行接线共享 pet-ui-settings-* 组合，业务 class 保留语义钩子。
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-group")).toHaveLength(6);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(6);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(9);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row--standalone")).toHaveLength(0);
+			// 设置行操作按钮（含备份 / 旧设置入口）消费 ghost + compact 具名变体。
+			const advancedActions = Array.from(
+				advancedWorkspace?.querySelectorAll<HTMLButtonElement>(
+					".pet-console-advanced-row__actions > button.pet-console-button",
+				) ?? [],
+			);
+			expect(advancedActions.length).toBeGreaterThan(0);
+			for (const action of advancedActions) {
+				expect(action.classList.contains("pet-ui-button--ghost")).toBe(true);
+				expect(action.classList.contains("pet-ui-button--compact")).toBe(true);
+			}
 			const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
 				"[data-performance-power-mode-toggle]",
 			);

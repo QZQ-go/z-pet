@@ -205,8 +205,8 @@ export function renderAiConfigurationCard({
 	// ZP-2026-0091：状态驱动的“下一步”动作——可聊天走开始聊天，可修正状态走修复连接。
 	const repair = resolveAiConnectionCardRepair({ configuration, credentialStatus });
 	const primaryAction = repair
-		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-repair="${escapedConfigurationId}" data-ai-configuration-repair-field="${repair.field}" aria-label="修复 ${escapedServiceName}">${escapeHtml(repair.label)}</button>`
-		: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-chat="${escapedConfigurationId}" aria-label="用 ${escapedServiceName} 开始聊天">开始聊天</button>`;
+		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-repair="${escapedConfigurationId}" data-ai-configuration-repair-field="${repair.field}" aria-label="修复 ${escapedServiceName}">${escapeHtml(repair.label)}</button>`
+		: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-chat="${escapedConfigurationId}" aria-label="用 ${escapedServiceName} 开始聊天">开始聊天</button>`;
 	const issueRow = repair?.showHint
 		? `<p class="pet-ai-config-card__issue"${repair.field === "baseURL" ? ' data-ai-connection-address-error="true"' : ""} data-ai-connection-repair-hint title="${escapeHtml(repair.message)}">${escapeHtml(repair.message)}</p>`
 		: "";
@@ -224,15 +224,15 @@ export function renderAiConfigurationCard({
 				</div>
 			</div>
 			<div class="pet-ai-config-card__model">
-				<div class="pet-ai-config-card__model-heading"><span>${modelIds.length} 个模型</span><button type="button" data-ai-configuration-add-model="${escapedConfigurationId}" aria-label="管理 ${escapedServiceName} 的模型">管理模型</button></div>
+				<div class="pet-ai-config-card__model-heading"><span>${modelIds.length} 个模型</span><button class="pet-ui-link-action" type="button" data-ai-configuration-add-model="${escapedConfigurationId}" aria-label="管理 ${escapedServiceName} 的模型">管理模型</button></div>
 				<p class="pet-ai-config-card__model-summary" title="${escapeHtml(modelSummary)}">${escapeHtml(modelSummary)}</p>
 				<p class="pet-ai-config-card__test" data-ai-connection-test-status="${connectionTest.status}" role="status" title="${escapeHtml(connectionTest.detail)}"><span class="pet-ai-config-card__test-label">${escapeHtml(connectionTest.label)}</span>${connectionTest.model ? `<span class="pet-ai-config-card__test-model">${escapeHtml(connectionTest.model)}</span><time datetime="${escapeHtml(connectionTest.testedAt)}">${escapeHtml(connectionTest.time)}</time>` : ""}</p>
 				${issueRow}
 			</div>
 			<div class="pet-ai-config-card__actions">
 				${primaryAction}
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-test="${escapedConfigurationId}" title="${escapeHtml(describeAiConnectionTestRisk().summary)}" ${isTestingAiConnection ? "disabled" : ""}>测试</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-edit="${escapedConfigurationId}" aria-label="编辑 ${escapedServiceName}">编辑</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-test="${escapedConfigurationId}" title="${escapeHtml(describeAiConnectionTestRisk().summary)}" ${isTestingAiConnection ? "disabled" : ""}>测试</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-edit="${escapedConfigurationId}" aria-label="编辑 ${escapedServiceName}">编辑</button>
 				<span class="pet-ai-config-menu-wrap">
 					<button
 						class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-ai-config-menu-trigger"
@@ -250,9 +250,9 @@ export function renderAiConfigurationCard({
 						role="menu"
 						${isMenuOpen ? "" : "hidden"}
 					>
-						${repair ? `<button class="pet-context-menu__action" type="button" role="menuitem" data-ai-configuration-chat="${escapedConfigurationId}">开始聊天</button>` : ""}
-						<button class="pet-context-menu__action" type="button" role="menuitem" data-ai-configuration-overview="${escapedConfigurationId}">查看概览</button>
-						<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-ai-configuration-delete="${escapedConfigurationId}">删除并清除本机 Key</button>
+						${repair ? `<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-ai-configuration-chat="${escapedConfigurationId}">开始聊天</button>` : ""}
+						<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-ai-configuration-overview="${escapedConfigurationId}">查看概览</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}" type="button" role="menuitem" data-destructive="true" data-ai-configuration-delete="${escapedConfigurationId}">删除并清除本机 Key</button>
 					</div>
 				</span>
 			</div>

@@ -466,10 +466,14 @@ describe('console styles contract', () => {
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
 			/justify-content:\s*flex-end;/,
-			/--pet-ui-button-min-height:\s*32px;/,
-			/--pet-ui-button-padding:\s*5px\s+12px;/,
-			/--pet-ui-button-radius:\s*999px;/,
 			/--pet-ui-menu-trigger-size:\s*32px;/,
+		]);
+		// 胶囊密度由 pet-ui-button--header-pill 承接，页头容器只保留菜单入口尺寸与排列。
+		expectRuleOmitsFrom(styles, '.pet-console-workspace-actions', [
+			/--pet-ui-button-min-height:/,
+			/--pet-ui-button-padding:/,
+			/--pet-ui-button-radius:/,
+			/--pet-ui-button-font-size:/,
 		]);
 		expectRuleContains('.pet-console-traits-actions__controls', [
 			/display:\s*flex;/,
@@ -539,7 +543,7 @@ describe('console styles contract', () => {
 		]);
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-textarea');
 		expectRuleContains('.pet-ui-text-input:focus-visible,\n.pet-ui-textarea:focus-visible,\n.pet-ui-select:focus-visible', [
-			/outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s*72%,\s*white\s*28%\);/,
+			/outline:\s*var\(--pet-ui-focus-field-outline\);/,
 			/outline-offset:\s*2px;/,
 		]);
 	});

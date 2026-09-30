@@ -115,6 +115,12 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-first-run-setup]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-first-run-recommendation]")?.textContent).toContain("浏览器预览推荐");
 		expect(root.querySelectorAll("[data-ai-first-run-setup] button")).toHaveLength(7);
+		// ZP-2026-0097.3：本地模型入口消费共享 pill-action，页面仅保留尺寸变量。
+		const localPresets = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-ai-first-run-local-preset]"),
+		);
+		expect(localPresets.map((button) => button.classList.contains("pet-ui-pill-action"))).toEqual([true, true, true]);
+		expect(localPresets.every((button) => !button.classList.contains("pet-ui-button"))).toBe(true);
 
 		root.querySelector<HTMLButtonElement>("[data-ai-first-run-account]")?.click();
 		expect(root.querySelector("[data-ai-first-run-setup]")?.textContent).toContain("连接你的 AI 账号");
@@ -154,10 +160,13 @@ describe("ai-settings-panel", () => {
 		const chooser = root.querySelector("[data-ai-service-preset-chooser]");
 		const dialog = root.querySelector("[data-ai-settings-dialog]");
 		expect(dialog?.classList.contains("pet-ui-secondary-window-modal")).toBe(true);
-		expect(dialog?.querySelector(".pet-ui-secondary-window")).not.toBeNull();
-		expect(dialog?.querySelector(".pet-ui-secondary-window__header")).not.toBeNull();
-		expect(dialog?.querySelector(".pet-ui-secondary-window__body")).not.toBeNull();
-		expect(dialog?.querySelector(".pet-ui-secondary-window__footer")).not.toBeNull();
+		// 窗口自身消费共享紧凑二级窗口与紧凑控件密度（不依赖 workspace 级继承）。
+		const providerDialog = dialog?.querySelector<HTMLElement>(".pet-ai-config-dialog");
+		expect(providerDialog?.classList.contains("pet-ui-secondary-window--compact")).toBe(true);
+		expect(providerDialog?.classList.contains("pet-ui-compact-controls")).toBe(true);
+		expect(providerDialog?.querySelector(".pet-ui-secondary-window__header")).not.toBeNull();
+		expect(providerDialog?.querySelector(".pet-ui-secondary-window__body")).not.toBeNull();
+		expect(providerDialog?.querySelector(".pet-ui-secondary-window__footer")).not.toBeNull();
 		expect(chooser?.textContent).toContain("推荐服务");
 
 		// ZP-2026-0091：首屏只呈现推荐路径，完整目录默认收起。
@@ -179,6 +188,9 @@ describe("ai-settings-panel", () => {
 		const moreToggle = root.querySelector<HTMLButtonElement>("[data-ai-service-preset-more]");
 		if (!moreToggle) throw new Error("Expected provider picker more-services toggle to mount");
 		expect(moreToggle.getAttribute("aria-expanded")).toBe("false");
+		// ZP-2026-0097.3：更多服务入口消费共享 link-action，不再叠加 ghost 按钮外壳。
+		expect(moreToggle.classList.contains("pet-ui-link-action")).toBe(true);
+		expect(moreToggle.classList.contains("pet-ui-button")).toBe(false);
 		// 审核收口：标签中的数量与展开后实际新增的服务数一致（展开 = 推荐 + 剩余）。
 		const collapsedProviderIds = visibleProviderIds();
 		const moreLabelCount = Number(moreToggle.textContent?.match(/更多服务（(\d+)）/)?.[1]);
@@ -208,6 +220,10 @@ describe("ai-settings-panel", () => {
 		expect(visibleProviderIds()).toEqual(collapsedProviderIds);
 
 		chooseAiServicePreset(root, "custom-openai-compatible");
+
+		const formDialog = root.querySelector<HTMLElement>("[data-ai-settings-form]");
+		expect(formDialog?.classList.contains("pet-ui-secondary-window--compact")).toBe(true);
+		expect(formDialog?.classList.contains("pet-ui-compact-controls")).toBe(true);
 
 		expect(
 			root.querySelector<HTMLInputElement>('[data-ai-setting="providerId"]')
@@ -797,12 +813,17 @@ describe("ai-settings-panel", () => {
 		if (!addModelAction) {
 			throw new Error("Expected grouped AI add-model action to mount");
 		}
+		// ZP-2026-0097.3：管理模型入口消费共享 link-action。
+		expect(addModelAction.classList.contains("pet-ui-link-action")).toBe(true);
 
 		addModelAction.click();
 
 		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain(
 			"管理模型",
 		);
+		const modelDialog = root.querySelector<HTMLElement>("[data-ai-settings-form]");
+		expect(modelDialog?.classList.contains("pet-ui-secondary-window--compact")).toBe(true);
+		expect(modelDialog?.classList.contains("pet-ui-compact-controls")).toBe(true);
 		expect(
 			root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')
 				?.value,
@@ -1107,6 +1128,13 @@ describe("ai-settings-panel", () => {
 		advancedSettingsAction.click();
 		expect(root.querySelector('[data-ai-settings-page-open="advanced"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector('label[for="console-ai-title-task-model"]')?.textContent).toBe("自动命名");
+		// ZP-2026-0097.2/.3：AI 高级设置行消费共享独立设置行变体，保留原 grid / 尺寸 / 圆角，不并入分组块。
+		const advancedSettingRows = root.querySelectorAll<HTMLElement>(".pet-ai-advanced-setting-row");
+		expect(advancedSettingRows.length).toBeGreaterThan(0);
+		for (const row of advancedSettingRows) {
+			expect(row.classList.contains("pet-ui-settings-row")).toBe(true);
+			expect(row.classList.contains("pet-ui-settings-row--standalone")).toBe(true);
+		}
 
 		const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
 			"[data-ai-title-task-model-select]",
@@ -2187,6 +2215,19 @@ describe("ai-settings-panel", () => {
 		expect(disabledReason.textContent).toContain("缺少 API Key");
 		expect(root.querySelector<HTMLElement>('[data-ai-field-feedback="credential"]')?.hidden).toBe(true);
 		expect(testSaveAction.getAttribute("aria-describedby")).toBe(disabledReason.id);
+		// ZP-2026-0097.3：字段反馈 / footer 说明 / 测试保存状态消费共享 danger 字段反馈基线。
+		for (const feedback of Array.from(root.querySelectorAll<HTMLElement>(".pet-ai-config-field-feedback"))) {
+			expect(feedback.classList.contains("pet-ui-field-feedback")).toBe(true);
+			expect(feedback.classList.contains("pet-ui-field-feedback--danger")).toBe(true);
+		}
+		expect(disabledReason.classList.contains("pet-ui-field-feedback--danger")).toBe(true);
+		const footerNotes = Array.from(root.querySelectorAll<HTMLElement>(".pet-ai-config-dialog__footer-note"));
+		expect(footerNotes.length).toBeGreaterThan(0);
+		for (const note of footerNotes) {
+			expect(note.classList.contains("pet-ui-field-feedback")).toBe(true);
+			expect(note.classList.contains("pet-ui-field-feedback--danger")).toBe(true);
+		}
+		expect(root.querySelector<HTMLElement>("[data-ai-connection-test-risk]")?.classList.contains("pet-ui-field-feedback--danger")).toBe(true);
 
 		apiKeyInput.value = "openai-compatible-key";
 		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -3484,6 +3525,20 @@ describe("ai-settings-panel", () => {
 			expect(items.map((item) => item.textContent?.trim())).toEqual([
 				"查看概览", "删除并清除本机 Key",
 			]);
+			// 菜单项只消费共享 menu item 基线，不再携带 context-menu 兼容 class。
+			expect(items[0].classList.contains("pet-ui-menu__item")).toBe(true);
+			expect(items[0].classList.contains("pet-context-menu__action")).toBe(false);
+			expect(items[1].classList.contains("pet-ui-menu__item--danger")).toBe(true);
+			expect(items[1].classList.contains("pet-context-menu__action")).toBe(false);
+			// 连接卡行内操作消费 ghost + compact 具名变体。
+			const cardActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>(".pet-ai-config-card__actions > button.pet-console-button:not(.pet-ui-menu-trigger)"),
+			);
+			expect(cardActions.length).toBeGreaterThan(0);
+			for (const action of cardActions) {
+				expect(action.classList.contains("pet-ui-button--ghost")).toBe(true);
+				expect(action.classList.contains("pet-ui-button--compact")).toBe(true);
+			}
 			expect(menu.hidden).toBe(true);
 			trigger.focus();
 			trigger.click();

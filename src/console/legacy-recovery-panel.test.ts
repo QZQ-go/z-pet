@@ -68,6 +68,13 @@ describe("legacy recovery settings group", () => {
 		expect(markup).toContain('data-legacy-recovery-workspace');
 		expect(markup).toContain("旧设置候选");
 		expect(markup).toContain('data-legacy-recovery-open');
+		// ZP-2026-0097.2/.3：旧设置分组与高级页共用 pet-ui-settings-* 组合；业务 class 保留语义钩子。
+		expect(markup).toContain('class="pet-ui-settings-group pet-console-advanced-group"');
+		expect(markup).toContain('class="pet-ui-settings-group__header pet-console-advanced-group__header"');
+		expect(markup).toContain('class="pet-ui-settings-block pet-console-advanced-block"');
+		expect(markup).toContain('class="pet-ui-settings-row pet-console-advanced-row"');
+		expect(markup).toContain('class="pet-ui-settings-row__copy pet-console-advanced-row__copy"');
+		expect(markup).toContain('class="pet-ui-settings-row__actions pet-console-advanced-row__actions"');
 	});
 });
 
@@ -137,6 +144,13 @@ describe("legacy recovery panel interactions", () => {
 		await vi.waitFor(() => {
 			expect(get("[data-legacy-recovery-list]")).not.toBeNull();
 		});
+
+		// 窗口消费共享紧凑二级窗口与紧凑控件密度；焦点 / Escape 行为不受迁移影响。
+		const dialog = get<HTMLElement>("[role=dialog]");
+		expect(dialog.classList.contains("pet-ui-secondary-window--compact")).toBe(true);
+		expect(dialog.classList.contains("pet-ui-compact-controls")).toBe(true);
+		// ZP-2026-0097.3：按钮 32px / 0 12px / 13px 密度由共享 standard-actions 上下文承接。
+		expect(dialog.classList.contains("pet-ui-standard-actions")).toBe(true);
 
 		const rows = get("[data-legacy-recovery-list]").querySelectorAll("[data-legacy-candidate-id]");
 		expect(rows).toHaveLength(2);

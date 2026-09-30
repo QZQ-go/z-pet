@@ -65,7 +65,7 @@ motion-keyframes.css
 
 这套色卡以默认灰色桌宠的灰底气质为基础，用青绿色提供轻微生命感和项目识别度。新增 shared token 或长期 surface 不应重新引入 Apple Blue 作为默认交互色。
 
-当前语义主题层位于同一 `tokens.css` 的 `:root` 中，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/quiet-hover/selected`、`on-action`、`status-danger/success/warning`、`scrim` 和 focus token。透明状态值必须从 accent、danger 或 text 语义派生；页面不得为单个主题复制配色。默认浅色仍由上表基础值提供，第二主题由后续运行时在作用域覆盖，不写入套组或 `.zpet`。
+`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`on-action`、`status-danger/success/warning`、overlay / scrim、field、focus 和 shadow token。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供，第二主题运行时尚未落地，不写入套组或 `.zpet`。
 
 普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、选择菜单、聊天快捷操作和浮动入口。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
 

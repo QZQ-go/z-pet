@@ -17,7 +17,8 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 ## 当前交接摘要（2026-09-30）
 
 - 已完成 OpenBitFun 源码调查，报告确认 z-pet 的主要问题是视觉决策存在多个 owner：token、页面 CSS、adapter 和共享控件仍可分别决定同一控件的颜色、状态与尺度。
-- 维护者已授权按本路线推进；`.1`、`.2` 的基础契约已完成首轮实现，当前进入验证与真实页面试点准备。
+- 维护者已授权按本路线推进；`.1`、`.2` 的基础契约与 `.3` AI 设置纵向试点的代码切片已完成，`ui-primitives.css` raw 色归零、shadow / scrim 独立、AI 页面消费者已迁到共享变体。主 Agent 已完成三档窗口浏览器视觉验收与 QA（记录见 `.3`），完整门禁（test / build / docs / submodules）通过。
+- 待决事项：原生 WebView 门禁未完成（open_builtin TIMEOUT、list_sessions=0），`.1/.2/.3` 停留在验证阶段、整体 goal 未完成、`.4` 尚未开始；是否允许带此待验项推进需维护者确认。
 - 本轮尚未实现主题选择、深色主题或偏好字段；按 `.1/.2 → .3 → .4 → .5` 推进，`.6` 从试点开始持续执行。
 
 ## 目标
@@ -37,8 +38,8 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 - 共享样式入口为 `src/styles.css`；token、shell、primitive、adapter 和页面样式已有分层，但目前主要靠 import 顺序和约定防止越界。
 - 共享 token 事实源为 `src/styles/tokens.css`，共享类入口为 `src/console/ui-classes.ts`；`src/styles/ui-primitives.css` 已有按钮、字段、dialog、二级窗口等基线。
-- `src/styles/ui-primitive-adapters.css` 仍含聊天按钮、输入、dialog 面板、菜单等完整视觉定义；这些真实消费者必须逐个迁移后才能删除兼容层。
-- `src/styles/console.css`、`src/styles/console-ai-settings.css` 和聊天 / 快捷输入样式仍有页面级颜色、focus、按钮尺度和跨 surface alias。
+- `src/styles/ui-primitive-adapters.css` 仍含聊天按钮、输入、dialog 面板、菜单等完整视觉定义；AI modal / scrim / menu / tag 的 adapter 已随 `.3` 删除，其余真实消费者必须逐个迁移后才能删除兼容层。
+- `console-ai-settings.css` 已全部直连语义 token（无 `--pet-console-*` / `--pet-context-menu-*` 消费）；`console.css` 仍保留基础排版 alias（`--pet-console-*`，app-shell 1:1 映射）与 `.pet-console-summary-row` 的 context-menu 跨 surface 引用；聊天 / 快捷输入 / 套组 / 图库 / action editor 页面样式归 `.5` 逐面迁移。
 - 偏好存储已有 `PetPreferences` / `PetLocalAppState`、repository service 和跨窗口 storage 同步；主题字段的最终归属需在 `.4` 中按现有持久化边界确定，不能写入 suite 或 `.zpet`。
 - 已认可的 AI 设置、高级页、控制台页头、二级窗口和蓝图结构继续作为真实参考；本路线不要求 React、monorepo、第三方 UI 框架或皮肤市场。
 
@@ -48,7 +49,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 | --- | --- | --- | --- |
 | 0 | [语义 token 与主题契约](../verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | 固定 token 语义、尺度角色、默认主题映射和主题覆盖矩阵 | 本任务决策 |
 | 0 | [Primitive 与组合模式 owner](../verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 固定按钮、字段、菜单、dialog、设置行、页头操作区和二级窗口的变体 / owner | `.1` |
-| A | [AI 设置纵向试点](../proposed/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
+| A | [AI 设置纵向试点](../verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
 | B | [第二主题与跨窗口运行时](../proposed/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
 | C | [兼容层收缩与逐面迁移](../proposed/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
 | D | [边界检查与视觉验收门禁](../proposed/ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；在 `.3` 起持续执行 |
@@ -85,7 +86,8 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 ## 当前实施记录（2026-09-30）
 
-- `.1`：`tokens.css` 增加 surface/content/action/status/scrim/focus 语义层；`styles.test.ts` 固化 key 唯一、必需 key、定义位置和跨页面 alias 依赖检查；UI 参考页读取语义 token 的 computed style。
-- `.2`：`ui-primitives.css` 增加 compact/header-pill/ghost-danger、compact controls、secondary-window compact、dialog header/footer、menu item 和 field feedback 基线；`ui-classes.ts` 提供兼容入口；共享样式契约覆盖新变体和跨 surface 依赖。
-- 默认视觉保持浅色基线；`.3` 尚未迁移 AI 页面消费者，`.4` 尚未新增主题偏好或深色值。
-- 基础阶段验证：`npx vitest run src/styles.test.ts src/styles-shared-ui.test.ts src/console/ai-settings-panel.test.ts src/console/app.test.ts` 通过；完整门禁待阶段提交后继续执行。
+- `.1`：`tokens.css` 拆分系统尺度与主题值，增加 surface/content/action/on-action/status/focus/field/scrim 语义层；shadow 与 scrim 为独立暗色值、on-action 为独立白（dark 下不随文字翻转）；`styles.test.ts` 固化 key 唯一、登记闭合、定义位置、alias 隔离与独立值检查；UI 参考页读取语义 token 的 computed style。
+- `.2`：`ui-primitives.css` 增加 compact/header-pill/ghost-danger、standard-actions、compact controls、secondary-window compact、dialog header/footer、menu item、field feedback、link-action 与 settings 组合（group/block/row + standalone 变体）基线；`ui-classes.ts` 提供兼容入口；`ui-primitives.css` raw 色归零并由静态测试固化（`tokens.css` 为 token 定义源，允许原色）。
+- `.3`：AI workspace 密度、连接卡行内操作、更多菜单 / 菜单项、三个 AI 二级窗口、页头胶囊、高级页 / 备份 / 旧设置设置分组与 standalone 行、链接式控件（管理模型 / 更多服务）、first-run pill 与备份标准动作上下文均已迁到共享变体；AI modal / scrim / menu / tag adapter 与页面重复声明已删除；残余 alias 消费者清单与删除条件见 `.3` 任务正文。
+- 默认视觉保持浅色基线；`.4` 尚未新增主题偏好或深色值。
+- 验证状态：`npx vitest run src/styles.test.ts src/styles-shared-ui.test.ts src/console/ai-settings-panel.test.ts src/console/app.test.ts` 通过；完整门禁 `npm test`（292 文件 / 3377 通过 / 1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过；三档窗口浏览器视觉验收与 QA 已完成（Ego Chromium、DPR 1、27 张截图，记录见 `.3`）。原生 WebView 门禁 open_builtin TIMEOUT（list_sessions=0）未完成，进入 `.4` 前需维护者确认是否接受该待验项。

@@ -379,7 +379,7 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContainsFrom(styles, '.pet-ui-branch-button:disabled', [
       /cursor:\s*default;/,
-      /opacity:\s*0\.38;/,
+      /opacity:\s*var\(--pet-ui-disabled-opacity\);/,
     ]);
     expectRuleContainsFrom(styles, '.pet-ui-composer-surface', [
       /display:\s*grid;/,

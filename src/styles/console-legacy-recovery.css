@@ -1,15 +1,5 @@
 .pet-legacy-recovery-dialog {
   --pet-ui-secondary-window-width: min(560px, 100%);
-  --pet-ui-secondary-window-radius: 10px;
-  --pet-ui-secondary-window-title-size: 18px;
-  --pet-ui-secondary-window-body-padding: 16px;
-  --pet-ui-secondary-window-body-gap: 12px;
-  --pet-ui-secondary-window-bar-padding: 14px 16px;
-  --pet-ui-control-min-height: 34px;
-  --pet-ui-button-min-height: 32px;
-  --pet-ui-button-padding: 0 12px;
-  --pet-ui-button-font-size: 13px;
-  --pet-ui-control-radius: 7px;
 }
 
 .pet-legacy-recovery-body {

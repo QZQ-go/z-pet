@@ -18,7 +18,7 @@ export type AiDefaultModelOptionGroup = {
 };
 
 function renderAiModelFieldFeedback(message: string | undefined): string {
-	return `<small class="pet-ai-config-field-feedback" data-ai-field-feedback="modelId" ${message ? "" : "hidden"}>${escapeHtml(message ?? "")}</small>`;
+	return `<small class="${PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger} pet-ai-config-field-feedback" data-ai-field-feedback="modelId" ${message ? "" : "hidden"}>${escapeHtml(message ?? "")}</small>`;
 }
 
 function addDefaultModelOption(

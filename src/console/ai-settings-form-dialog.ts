@@ -118,7 +118,7 @@ function renderAiFieldFeedback(
 	field: AiConnectionFormFeedbackField,
 	message: string | undefined,
 ): string {
-	return `<small class="pet-ai-config-field-feedback" data-ai-field-feedback="${field}" ${message ? "" : "hidden"}>${escapeHtml(message ?? "")}</small>`;
+	return `<small class="${PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger} pet-ai-config-field-feedback" data-ai-field-feedback="${field}" ${message ? "" : "hidden"}>${escapeHtml(message ?? "")}</small>`;
 }
 
 function getAiConnectionFormFeedback(
@@ -750,7 +750,7 @@ export function renderAiSettingsFormDialog({
 		return `
 			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
 				<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 模型管理" data-ai-settings-form-cancel></button>
-				<form class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-ai-config-dialog" data-ai-settings-form role="dialog" aria-modal="true" aria-labelledby="ai-connection-form-title">
+				<form class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCompact} ${PET_CONSOLE_UI_CLASSES.compactControls} pet-ai-config-dialog" data-ai-settings-form role="dialog" aria-modal="true" aria-labelledby="ai-connection-form-title">
 					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
 						<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
 							<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow} pet-console-section__eyebrow">AI 模型</p>
@@ -784,7 +784,7 @@ export function renderAiSettingsFormDialog({
 		return `
 			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog>
 				<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 服务商选择" data-ai-settings-form-cancel></button>
-				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-ai-config-dialog" role="dialog" aria-modal="true" aria-labelledby="console-ai-service-preset-title">
+				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCompact} ${PET_CONSOLE_UI_CLASSES.compactControls} pet-ai-config-dialog" role="dialog" aria-modal="true" aria-labelledby="console-ai-service-preset-title">
 					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
 						<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
 							<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow} pet-console-section__eyebrow">AI 服务</p>
@@ -806,7 +806,7 @@ export function renderAiSettingsFormDialog({
 	return `
 		<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
 			<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 配置表单" data-ai-settings-form-cancel></button>
-			<form class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-ai-config-dialog" data-ai-settings-form role="dialog" aria-modal="true" aria-labelledby="ai-connection-form-title">
+			<form class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCompact} ${PET_CONSOLE_UI_CLASSES.compactControls} pet-ai-config-dialog" data-ai-settings-form role="dialog" aria-modal="true" aria-labelledby="ai-connection-form-title">
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
 					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
 						<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow} pet-console-section__eyebrow">AI 服务</p>
@@ -928,9 +928,9 @@ export function renderAiSettingsFormDialog({
 					</details>
 				</div>
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
-					${fieldFeedback.summary ? `<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} pet-ai-config-dialog__footer-note">${escapeHtml(fieldFeedback.summary)}</p>` : ""}
+					${fieldFeedback.summary ? `<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} ${PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger} pet-ai-config-dialog__footer-note">${escapeHtml(fieldFeedback.summary)}</p>` : ""}
 					${/* ZP-2026-0089：触发前披露连接测试的真实请求 / 额度 / 限流风险。 */""}
-					<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} pet-ai-config-dialog__footer-note" data-ai-connection-test-risk>${escapeHtml(describeAiConnectionTestRisk().summary)}</p>
+					<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} ${PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger} pet-ai-config-dialog__footer-note" data-ai-connection-test-risk>${escapeHtml(describeAiConnectionTestRisk().summary)}</p>
 					${
 						aiSettingsFormMode === "create"
 							? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-service-preset-back>更换服务商</button>`
@@ -938,7 +938,7 @@ export function renderAiSettingsFormDialog({
 					}
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-save>仅保存</button>
-					<span class="pet-ai-config-test-save-status" id="ai-test-save-reason" role="status" data-ai-test-save-disabled-reason ${testSaveBlocker ? "" : "hidden"}>${escapeHtml(testSaveBlocker?.message ?? "")}</span>
+					<span class="${PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger} pet-ai-config-test-save-status" id="ai-test-save-reason" role="status" data-ai-test-save-disabled-reason ${testSaveBlocker ? "" : "hidden"}>${escapeHtml(testSaveBlocker?.message ?? "")}</span>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-ai-configuration-test-save aria-describedby="ai-test-save-reason" ${testSaveBlocker ? "disabled" : ""}>测试并保存</button>
 				</div>
 			</form>

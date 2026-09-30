@@ -7,6 +7,7 @@ import {
 	consoleStyles,
 	consoleAiSettingsStyles,
 	consoleControlsStyles,
+	consoleResponsiveStyles,
 	chatStyles,
 	labStyles,
 	getRuleBlockFrom,
@@ -14,6 +15,7 @@ import {
 	expectRuleOmitsFrom,
 	expectNoRuleIn,
 	expectRuleContains,
+	expectNoRule,
 } from './styles-contract-test-helper';
 import { PET_CONSOLE_UI_CLASSES } from './console/ui-classes';
 
@@ -160,14 +162,16 @@ describe('shared UI styles contract', () => {
 			/transition:[\s\S]*box-shadow\s+var\(--pet-ui-motion-fast\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--primary', [
-			/--pet-ui-button-bg:\s*var\(--pet-ui-accent\);/,
-			/--pet-ui-button-hover-bg:\s*var\(--pet-ui-accent-hover\);/,
+			/--pet-ui-button-color:\s*var\(--pet-ui-on-action\);/,
+			/--pet-ui-button-bg:\s*var\(--pet-ui-action-primary\);/,
+			/--pet-ui-button-hover-bg:\s*var\(--pet-ui-action-primary-hover\);/,
+			/--pet-ui-button-pressed-bg:\s*var\(--pet-ui-action-pressed\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--danger', [
-			/--pet-ui-button-color:\s*var\(--pet-ui-danger\);/,
-			/--pet-ui-button-border:\s*var\(--pet-ui-danger-border\);/,
-			/--pet-ui-button-hover-color:\s*var\(--pet-ui-danger-hover\);/,
-			/--pet-ui-button-focus-shadow:\s*0\s+0\s+0\s+3px\s+color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s+10%,\s*transparent\);/,
+			/--pet-ui-button-color:\s*var\(--pet-ui-status-danger\);/,
+			/--pet-ui-button-border:\s*var\(--pet-ui-status-danger-border\);/,
+			/--pet-ui-button-hover-color:\s*var\(--pet-ui-status-danger-hover\);/,
+			/--pet-ui-button-focus-shadow:\s*0\s+0\s+0\s+3px\s+color-mix\(in srgb,\s*var\(--pet-ui-status-danger\)\s+10%,\s*transparent\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button', [
 			/display:\s*inline-grid;/,
@@ -250,12 +254,14 @@ describe('shared UI styles contract', () => {
 			/display:\s*flex;/,
 			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*var\(--pet-ui-radius-panel\);/,
+			/background:\s*var\(--pet-ui-surface\);/,
+			/box-shadow:\s*var\(--pet-ui-shadow-surface\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-text-input,\n.pet-ui-textarea,\n.pet-ui-select', [
 			/box-sizing:\s*border-box;/,
 			/width:\s*100%;/,
 			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-soft\)\s*72%,\s*white\s*28%\);/,
+			/background:\s*var\(--pet-ui-field-bg\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--compact', [
 			/--pet-ui-select-menu-trigger-height:\s*30px;/,
@@ -265,16 +271,17 @@ describe('shared UI styles contract', () => {
 			/--pet-ui-select-menu-list-radius:\s*8px;/,
 			/--pet-ui-select-menu-trigger-x-padding:\s*10px;/,
 			/--pet-ui-select-menu-caret-height:\s*4px;/,
+			/--pet-ui-select-menu-caret-width:\s*4px;/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--compact .pet-ui-select-menu__trigger', [
 			/border-color:\s*var\(--pet-ui-border\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*74%,\s*transparent\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-raised\)\s*74%,\s*transparent\);/,
 			/box-shadow:\s*none;/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu__trigger:hover,\n.pet-ui-select-menu__trigger:focus-visible,\n.pet-ui-select-menu__trigger[aria-expanded="true"]', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu__trigger:hover:not(:disabled),\n.pet-ui-select-menu__trigger:active:not(:disabled),\n.pet-ui-select-menu__trigger:focus-visible,\n.pet-ui-select-menu__trigger[aria-expanded="true"]', [
 			/border-color:\s*var\(--pet-ui-border-strong\);/,
-			/background:\s*var\(--pet-ui-surface\);/,
-			/box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s*9%,\s*transparent\);/,
+			/background:\s*var\(--pet-ui-surface-raised\);/,
+			/box-shadow:\s*var\(--pet-ui-focus-ring\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-field', [
 			/display:\s*grid;/,
@@ -321,8 +328,10 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-dialog', [
 			/width:\s*min\(420px,\s*100%\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-overlay-border\);/,
+			/background:\s*var\(--pet-ui-dialog-surface\);/,
 			/border-radius:\s*22px;/,
-			/box-shadow:\s*0\s+24px\s+60px\s+rgba\(0,\s*0,\s*0,\s*0\.22\);/,
+			/box-shadow:\s*var\(--pet-ui-shadow-dialog\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window', [
 			/gap:\s*0;/,
@@ -330,17 +339,22 @@ describe('shared UI styles contract', () => {
 			/max-height:\s*var\(--pet-ui-secondary-window-max-height,\s*min\(860px,\s*calc\(100vh\s*-\s*48px\)\)\);/,
 			/padding:\s*0;/,
 			/overflow:\s*hidden;/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-secondary-window-border,\s*var\(--pet-ui-overlay-border\)\);/,
+			/box-shadow:\s*var\(--pet-ui-secondary-window-shadow,\s*var\(--pet-ui-shadow-secondary-window\)\);/,
 			/border-radius:\s*var\(--pet-ui-secondary-window-radius,\s*20px\);/,
 			/background:\s*var\(--pet-ui-secondary-window-bg,\s*var\(--pet-ui-bg\)\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window__header,\n.pet-ui-secondary-window__footer', [
 			/display:\s*flex;/,
 			/justify-content:\s*space-between;/,
+			/gap:\s*var\(--pet-ui-secondary-window-bar-gap,\s*16px\);/,
 			/padding:\s*var\(--pet-ui-secondary-window-bar-padding,\s*16px\s+18px\);/,
 			/border-bottom:\s*1px\s+solid\s+var\(--pet-ui-secondary-window-divider,\s*var\(--pet-ui-border\)\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window__body', [
 			/display:\s*grid;/,
+			/min-height:\s*0;/,
+			/min-width:\s*0;/,
 			/gap:\s*var\(--pet-ui-secondary-window-body-gap,\s*22px\);/,
 			/padding:\s*var\(--pet-ui-secondary-window-body-padding,\s*24px\s+28px\s+28px\);/,
 			/overflow:\s*auto;/,
@@ -379,10 +393,13 @@ describe('shared UI styles contract', () => {
 			/background:\s*transparent;/,
 			/backdrop-filter:\s*none;/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger:hover,\n.pet-ui-menu-trigger:focus-visible,\n.pet-ui-menu-trigger[aria-expanded="true"]', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger:hover:not(:disabled),\n.pet-ui-menu-trigger:focus-visible,\n.pet-ui-menu-trigger[aria-expanded="true"]', [
 			/border-color:\s*transparent;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*7%,\s*transparent\);/,
-			/outline:\s*none;/,
+		]);
+		// 菜单触发器自身不写 outline: none，键盘焦点轮廓由基础 .pet-ui-button:focus-visible 提供。
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger:hover:not(:disabled),\n.pet-ui-menu-trigger:focus-visible,\n.pet-ui-menu-trigger[aria-expanded="true"]', [
+			/outline:/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger:focus-visible', [
 			/box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s*14%,\s*transparent\);/,
@@ -407,21 +424,26 @@ describe('shared UI styles contract', () => {
 			/--pet-ui-button-padding:\s*0\s+10px;/,
 			/--pet-ui-button-font-size:\s*12px;/,
 		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-standard-actions', [
+			/--pet-ui-button-min-height:\s*32px;/,
+			/--pet-ui-button-padding:\s*0\s+12px;/,
+			/--pet-ui-button-font-size:\s*13px;/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--header-pill', [
 			/--pet-ui-button-min-height:\s*32px;/,
 			/--pet-ui-button-padding:\s*5px\s+12px;/,
-			/--pet-ui-button-radius:\s*999px;/,
+			/--pet-ui-button-radius:\s*var\(--pet-ui-radius-pill\);/,
 			/--pet-ui-button-font-size:\s*13px;/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--ghost-danger', [
-			/--pet-ui-button-color:\s*var\(--pet-ui-danger\);/,
+			/--pet-ui-button-color:\s*var\(--pet-ui-status-danger\);/,
 			/--pet-ui-button-bg:\s*transparent;/,
 			/--pet-ui-button-border:\s*transparent;/,
-			/--pet-ui-button-hover-color:\s*var\(--pet-ui-danger-hover\);/,
-			/--pet-ui-button-hover-bg:\s*var\(--pet-ui-danger-soft\);/,
-			/--pet-ui-button-focus-bg:\s*var\(--pet-ui-danger-soft\);/,
-			/--pet-ui-button-focus-border:\s*var\(--pet-ui-danger-border-strong\);/,
-			/--pet-ui-button-focus-shadow:\s*0\s+0\s+0\s+3px\s*color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s+10%,\s*transparent\);/,
+			/--pet-ui-button-hover-color:\s*var\(--pet-ui-status-danger-hover\);/,
+			/--pet-ui-button-hover-bg:\s*var\(--pet-ui-status-danger-soft\);/,
+			/--pet-ui-button-focus-bg:\s*var\(--pet-ui-status-danger-soft\);/,
+			/--pet-ui-button-focus-border:\s*var\(--pet-ui-status-danger-border-strong\);/,
+			/--pet-ui-button-focus-shadow:\s*0\s+0\s+0\s+3px\s+color-mix\(in srgb,\s*var\(--pet-ui-status-danger\)\s+10%,\s*transparent\);/,
 		]);
 		expect(getRuleBlockFrom(uiPrimitivesStyles, '.pet-ui-button--ghost-danger')).not.toMatch(/context-menu|--pet-console-|--pet-chat-/);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-controls', [
@@ -453,6 +475,153 @@ describe('shared UI styles contract', () => {
 		]);
 	});
 
+	it('defines the shared disabled / pressed / busy / link-action state contract on canonical tokens (ZP-2026-0097.3)', () => {
+		// 文字级链接动作：外壳 / hover / focus 全部在共享层消费语义 token。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-link-action', [
+			/padding:\s*0;/,
+			/border:\s*0;/,
+			/background:\s*transparent;/,
+			/color:\s*var\(--pet-ui-content-secondary\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-link-action:hover:not(:disabled),\n.pet-ui-link-action:focus-visible', [
+			/color:\s*var\(--pet-ui-action-primary-hover\);/,
+			/text-decoration:\s*underline;/,
+		]);
+		expect(uiPrimitivesStyles).toMatch(/\.pet-ui-link-action:focus-visible\s*\{[^{}]*outline:\s*var\(--pet-ui-focus-outline\);[^{}]*outline-offset:\s*2px;/);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-link-action:disabled', [
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+			/cursor:\s*default;/,
+		]);
+		// 禁用不吃 hover：button hover 选择器必须带 :not(:disabled) 与 aria-disabled 守卫。
+		expect(uiPrimitivesStyles).toMatch(/\.pet-ui-button:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\)/);
+		expect(uiPrimitivesStyles).not.toMatch(/\.pet-ui-button:hover\s*(?:,|\{)/);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button:disabled,\n.pet-ui-button[aria-disabled="true"]', [
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+			/cursor:\s*default;/,
+			/box-shadow:\s*none;/,
+		]);
+		// busy 只改光标语义，不伪造加载动画。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button[aria-busy="true"]', [
+			/cursor:\s*progress;/,
+		]);
+		// pressed / active 走共享 selected / pressed 语义。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button[aria-pressed="true"]', [
+			/background:\s*var\(--pet-ui-action-selected-bg\);/,
+			/color:\s*var\(--pet-ui-action-selected-text\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button:active:not(:disabled):not([aria-disabled="true"])', [
+			/background:\s*var\(--pet-ui-button-pressed-bg,\s*var\(--pet-ui-button-hover-bg,\s*var\(--pet-ui-action-quiet-hover\)\)\);/,
+			/color:\s*var\(--pet-ui-button-hover-color,\s*var\(--pet-ui-text\)\);/,
+		]);
+		// ghost 展开态补上 aria-disabled 守卫：禁用触发器不吃展开高亮。
+		expect(uiPrimitivesStyles).toMatch(
+			/\.pet-ui-button--ghost:where\(\[aria-haspopup="menu"\]\[aria-expanded="true"\]\):not\(:disabled\):not\(\[aria-disabled="true"\]\)/,
+		);
+		// quiet 控件族（icon / sidebar action / row / route / pill / branch / 二级窗口关闭）：
+		// hover 与 pressed 共用同一中性 quiet 处理，选择器必须带 :not(:disabled) 守卫。
+		const guardedQuietActionGroups = [
+			'.pet-ui-icon-button:hover:not(:disabled),\n.pet-ui-icon-button:active:not(:disabled),\n.pet-ui-icon-button:focus-visible',
+			'.pet-ui-sidebar-action:hover:not(:disabled),\n.pet-ui-sidebar-action:active:not(:disabled),\n.pet-ui-sidebar-action:focus-visible,\n.pet-ui-sidebar-action[aria-expanded="true"]',
+			'.pet-ui-sidebar-row:hover:not(:disabled),\n.pet-ui-sidebar-row:active:not(:disabled),\n.pet-ui-sidebar-row:focus-visible',
+			'.pet-ui-route-chip:hover:not(:disabled),\n.pet-ui-route-chip:active:not(:disabled),\n.pet-ui-route-chip:focus-visible',
+			'.pet-ui-pill-action:hover:not(:disabled),\n.pet-ui-pill-action:active:not(:disabled),\n.pet-ui-pill-action:focus-visible',
+			'.pet-ui-branch-button:hover:not(:disabled),\n.pet-ui-branch-button:active:not(:disabled),\n.pet-ui-branch-button:focus-visible',
+			'.pet-ui-secondary-window__close:hover:not(:disabled),\n.pet-ui-secondary-window__close:active:not(:disabled),\n.pet-ui-secondary-window__close:focus-visible',
+		];
+		for (const selector of guardedQuietActionGroups) {
+			expectRuleContainsFrom(uiPrimitivesStyles, selector, [
+				/background:/,
+			]);
+		}
+		for (const primitive of [
+			'.pet-ui-icon-button',
+			'.pet-ui-sidebar-action',
+			'.pet-ui-sidebar-row',
+			'.pet-ui-route-chip',
+			'.pet-ui-pill-action',
+			'.pet-ui-branch-button',
+			'.pet-ui-menu__item',
+			'.pet-ui-menu-trigger',
+		]) {
+			expect(uiPrimitivesStyles, `${primitive} hover/active must stay guarded`).not.toMatch(
+				new RegExp(`${primitive.replace(/\./g, '\\.')}:(?:hover|active)\\s*(?:,|\\{)`),
+			);
+		}
+		// 禁用统一吃共享 token。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-sidebar-action:disabled', [
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+			/cursor:\s*default;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-route-chip:disabled', [
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+			/cursor:\s*default;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-pill-action:disabled', [
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+			/cursor:\s*default;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-branch-button:disabled', [
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+			/cursor:\s*default;/,
+		]);
+		// 消息复制 pill 真实携带 aria-busy：busy 只改光标语义，不伪造加载动画。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-pill-action[aria-busy="true"]', [
+			/cursor:\s*progress;/,
+		]);
+		// sidebar action / row 并入 icon / route / pill / branch 的键盘焦点轮廓组，不再 outline: none。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-sidebar-action:focus-visible:not(:disabled)', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*2px;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-sidebar-row:focus-visible:not(:disabled)', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*2px;/,
+		]);
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-sidebar-action:hover:not(:disabled),\n.pet-ui-sidebar-action:active:not(:disabled),\n.pet-ui-sidebar-action:focus-visible,\n.pet-ui-sidebar-action[aria-expanded="true"]', [
+			/outline:\s*none;/,
+		]);
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-sidebar-row:hover:not(:disabled),\n.pet-ui-sidebar-row:active:not(:disabled),\n.pet-ui-sidebar-row:focus-visible', [
+			/outline:\s*none;/,
+		]);
+		// disclosure 摘要 / 分段控件 / 下拉选项无禁用消费者，pressed 不带守卫也不加 :disabled 抽象。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-disclosure__summary:hover,\n.pet-ui-disclosure__summary:active', [
+			/background:\s*var\(--pet-ui-action-quiet-hover\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-disclosure__summary:focus-visible', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*-2px;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-segmented-control__item:hover,\n.pet-ui-segmented-control__item:active,\n.pet-ui-segmented-control__item:focus-visible', [
+			/color:\s*var\(--pet-ui-text\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu__option:hover,\n.pet-ui-select-menu__option:active,\n.pet-ui-select-menu__option:focus-visible', [
+			/background:\s*var\(--pet-ui-action-quiet-hover\);/,
+		]);
+		// compact select trigger 的 hover 同样带 :not(:disabled) 守卫。
+		expect(uiPrimitivesStyles).not.toMatch(/\.pet-ui-select-menu__trigger:hover\s*(?:,|\{)/);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-text-input:disabled,\n.pet-ui-textarea:disabled,\n.pet-ui-select:disabled,\n.pet-ui-select-menu__trigger:disabled', [
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+			/cursor:\s*default;/,
+		]);
+		// 二级窗口滚动契约：header / footer 不压缩，body 承担滚动。
+		expect(uiPrimitivesStyles).toMatch(/\.pet-ui-secondary-window__header,\s*\n\s*\.pet-ui-secondary-window__footer\s*\{[^{}]*flex-shrink:\s*0;[^{}]*\}/);
+		expect(uiPrimitivesStyles).toMatch(/\.pet-ui-secondary-window__close:focus-visible\s*\{[^{}]*outline:\s*var\(--pet-ui-focus-outline\);[^{}]*outline-offset:\s*2px;/);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window__close:disabled', [
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+			/cursor:\s*default;/,
+		]);
+	});
+
+	it('keeps the shared primitives layer free of raw color values after stripping comments', () => {
+		const sharedPrimitiveDeclarations = uiPrimitivesStyles.replace(/\/\*[\s\S]*?\*\//g, '');
+		expect(sharedPrimitiveDeclarations).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+		expect(sharedPrimitiveDeclarations).not.toMatch(/rgba?\(/);
+		expect(sharedPrimitiveDeclarations).not.toMatch(/hsla?\(/);
+		// 色彩关键字同样算 raw：white-space 等属性名不计入。
+		expect(sharedPrimitiveDeclarations).not.toMatch(/(?<![\w-])white(?![\w-])/);
+		expect(sharedPrimitiveDeclarations).not.toMatch(/(?<![\w-])black(?![\w-])/);
+	});
+
 	it('defines the ZP-2026-0097.2 menu item and field feedback baselines in the shared layer only', () => {
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item', [
 			/display:\s*flex;/,
@@ -464,18 +633,25 @@ describe('shared UI styles contract', () => {
 			/text-align:\s*left;/,
 			/cursor:\s*pointer;/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item:hover', [
-			/background:\s*var\(--pet-ui-menu-item-hover-bg,\s*var\(--pet-ui-surface-strong\)\);/,
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item:hover:not(:disabled),\n.pet-ui-menu__item:active:not(:disabled)', [
+			/background:\s*var\(--pet-ui-menu-item-hover-bg,\s*var\(--pet-ui-action-quiet-hover\)\);/,
 			/color:\s*var\(--pet-ui-menu-item-hover-color,\s*var\(--pet-ui-text\)\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item:focus-visible', [
-			/background:\s*var\(--pet-ui-menu-item-focus-bg,\s*var\(--pet-ui-surface-strong\)\);/,
+			/background:\s*var\(--pet-ui-menu-item-focus-bg,\s*var\(--pet-ui-action-quiet-hover\)\);/,
 			/outline:\s*var\(--pet-ui-focus-outline\);/,
 			/outline-offset:\s*-2px;/,
 		]);
+		// 禁用菜单项：共享 token 不透明度；hover 已被守卫挡住，不再需要显式回退规则。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item:disabled', [
+			/cursor:\s*default;/,
+			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
+		]);
+		expectNoRuleIn(uiPrimitivesStyles, '.pet-ui-menu__item:disabled:hover');
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item--danger', [
 			/--pet-ui-menu-item-color:\s*var\(--pet-ui-danger\);/,
 			/--pet-ui-menu-item-hover-color:\s*var\(--pet-ui-danger-hover\);/,
+			/--pet-ui-menu-item-focus-color:\s*var\(--pet-ui-danger-hover\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-field-feedback', [
 			/margin:\s*0;/,
@@ -491,13 +667,13 @@ describe('shared UI styles contract', () => {
 
 	it('keeps shared primitive state and scrim fallbacks on semantic tokens instead of raw slate', () => {
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-modal__scrim', [
-			/background:\s*var\(--pet-ui-modal-scrim-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*18%,\s*transparent\)\);/,
+			/background:\s*var\(--pet-ui-modal-scrim-bg,\s*var\(--pet-ui-scrim\)\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window-modal__scrim', [
-			/background:\s*var\(--pet-ui-secondary-window-scrim-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*28%,\s*transparent\)\);/,
+			/background:\s*var\(--pet-ui-secondary-window-scrim-bg,\s*var\(--pet-ui-scrim-strong\)\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-toast', [
-			/box-shadow:\s*0\s+18px\s+36px\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*12%,\s*transparent\);/,
+			/box-shadow:\s*var\(--pet-ui-shadow-toast\);/,
 		]);
 		expect(uiPrimitivesStyles).not.toMatch(/rgba\(\s*15,\s*23,\s*42/);
 		expect(uiPrimitivesStyles).not.toMatch(/rgba\(\s*29,\s*29,\s*31/);
@@ -522,6 +698,226 @@ describe('shared UI styles contract', () => {
 		expect(PET_CONSOLE_UI_CLASSES.buttonGhostDanger).toContain('pet-console-button--ghost pet-console-button--subtle-danger');
 		expect(PET_CONSOLE_UI_CLASSES.secondaryWindow).toBe('pet-ui-dialog pet-ui-secondary-window');
 		expect(PET_CONSOLE_UI_CLASSES.button).toBe('pet-ui-button pet-console-button');
+	});
+
+	it('exposes ZP-2026-0097.3 ghost combinations for compact row actions and header pills', () => {
+		expect(PET_CONSOLE_UI_CLASSES.buttonGhostCompact).toBe(
+			'pet-ui-button pet-ui-button--ghost pet-ui-button--compact pet-console-button pet-console-button--ghost',
+		);
+		expect(PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill).toBe(
+			'pet-ui-button pet-ui-button--ghost pet-ui-button--header-pill pet-console-button pet-console-button--ghost',
+		);
+	});
+
+	it('defines the ZP-2026-0097.2/.3 settings composition and reclaims page duplicates without visual reflow', () => {
+		// 分组：两列 96px 标题 + 内容；窄 960px 折成单列并去掉标题顶部偏移。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-group', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*var\(--pet-ui-settings-group-label-width,\s*96px\)\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*start;/,
+			/gap:\s*var\(--pet-ui-settings-group-gap,\s*16px\);/,
+			/min-width:\s*0;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-group__header', [
+			/min-width:\s*0;/,
+			/padding-top:\s*var\(--pet-ui-settings-group-header-offset,\s*16px\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-group .pet-ui-settings-group__header h2', [
+			/margin:\s*0;/,
+			/color:\s*var\(--pet-ui-text\);/,
+			/font-family:\s*var\(--pet-ui-font-display\);/,
+			/font-size:\s*13px;/,
+			/font-weight:\s*650;/,
+			/line-height:\s*1\.25;/,
+		]);
+		// 组标题必须以 (0,2,1) 特异性稳定压过页面面板级 h2 规则（24px 页面标题），避免 13px 分组标题被顶掉。
+		expectRuleContainsFrom(consoleStyles, '.pet-console-panel h2', [
+			/font-size:\s*24px;/,
+		]);
+		expect(uiPrimitivesStyles).toMatch(
+			/@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.pet-ui-settings-group\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?gap:\s*var\(--pet-ui-settings-group-narrow-gap,\s*8px\);[\s\S]*?\.pet-ui-settings-group__header\s*\{[\s\S]*?padding-top:\s*0;/,
+		);
+		// 块：hairline 轻表面。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-block', [
+			/display:\s*flex;/,
+			/flex-direction:\s*column;/,
+			/min-width:\s*0;/,
+			/overflow:\s*hidden;/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/border-radius:\s*var\(--pet-ui-settings-block-radius,\s*8px\);/,
+			/background:\s*var\(--pet-ui-settings-block-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+86%,\s*transparent\)\);/,
+		]);
+		// 行：两列 grid + 分隔线 + copy/actions 默认。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-row', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(var\(--pet-ui-settings-row-copy-min-width,\s*180px\),\s*1fr\)\s+auto;/,
+			/align-items:\s*center;/,
+			/gap:\s*var\(--pet-ui-settings-row-gap,\s*16px\);/,
+			/min-width:\s*0;/,
+			/min-height:\s*var\(--pet-ui-settings-row-min-height,\s*48px\);/,
+			/padding:\s*var\(--pet-ui-settings-row-padding,\s*10px\s+16px\);/,
+			/border:\s*0;/,
+			/border-radius:\s*0;/,
+			/background:\s*transparent;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-row + .pet-ui-settings-row', [
+			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-row__copy', [
+			/display:\s*grid;/,
+			/gap:\s*var\(--pet-ui-settings-row-copy-gap,\s*3px\);/,
+			/min-width:\s*0;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-row__copy strong', [
+			/color:\s*var\(--pet-ui-text\);/,
+			/font-family:\s*var\(--pet-ui-font-display\);/,
+			/font-size:\s*13px;/,
+			/font-weight:\s*600;/,
+			/line-height:\s*1\.25;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-row__copy span', [
+			/color:\s*var\(--pet-ui-text-muted\);/,
+			/font-size:\s*12px;/,
+			/line-height:\s*1\.4;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-row__actions', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/justify-content:\s*flex-end;/,
+			/min-width:\s*0;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-row__actions > .pet-ui-button', [
+			/white-space:\s*nowrap;/,
+		]);
+		// 独立设置行变体：AI 高级行保留原两列 grid、16px 内边距与整体 8px 圆角，不并入分组块。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-row--standalone', [
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(var\(--pet-ui-settings-row-standalone-control-min-width,\s*220px\),\s*0\.8fr\);/,
+			/min-height:\s*0;/,
+			/padding:\s*var\(--pet-ui-settings-row-standalone-padding,\s*16px\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/border-radius:\s*var\(--pet-ui-settings-row-standalone-radius,\s*8px\);/,
+			/background:\s*var\(--pet-ui-settings-row-standalone-bg,\s*var\(--pet-ui-surface\)\);/,
+		]);
+		// 页面收回：console.css 不再重复定义分组 / 块 / 行 / copy / actions 基线。
+		for (const selector of [
+			'.pet-console-advanced-group',
+			'.pet-console-advanced-group__header',
+			'.pet-console-advanced-group .pet-console-advanced-group__header h2',
+			'.pet-console-advanced-block',
+			'.pet-console-advanced-row',
+			'.pet-console-advanced-row + .pet-console-advanced-row',
+			'.pet-console-advanced-row__copy',
+			'.pet-console-advanced-row__copy strong',
+			'.pet-console-advanced-row__copy span',
+			'.pet-console-advanced-row__actions',
+			'.pet-console-advanced-row__actions > .pet-console-button',
+		]) {
+			expectNoRuleIn(consoleStyles, selector);
+		}
+		// 分组窄窗口折叠改由组合层承接；行级 420px 折叠仍属页面响应式（业务 class 保留在 DOM 上）。
+		expect(consoleResponsiveStyles).not.toMatch(/\.pet-console-advanced-group\s*\{/);
+		expect(consoleResponsiveStyles).not.toMatch(/\.pet-console-advanced-group__header\s*\{/);
+		expect(consoleResponsiveStyles).toMatch(
+			/@media\s*\(max-width:\s*420px\)\s*\{[\s\S]*?\.pet-console-advanced-row\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?gap:\s*8px;/,
+		);
+		// AI 页只保留响应式列覆盖与 copy 排版，行外壳声明不再重复。
+		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-advanced-setting-row', [
+			/display:\s*grid;/,
+			/align-items:/,
+			/padding:/,
+			/border:\s*1px\s+solid/,
+			/background:/,
+			/border-radius:/,
+		]);
+	});
+
+	it('consumes shared compact density from real AI / backup / legacy surfaces instead of page token copies (ZP-2026-0097.3)', () => {
+		// AI workspace：34/7/13 控件密度由 renderer 输出的 pet-ui-compact-controls 承接，
+		// 页面不再在 workspace 作用域复制 control 变量，也不再保留无消费者的 focus-ring token。
+		expect(consoleAiSettingsStyles).not.toMatch(/--pet-ui-control-min-height/);
+		expect(consoleAiSettingsStyles).not.toMatch(/--pet-ai-focus-ring/);
+		expect(consoleAiSettingsStyles).not.toMatch(/--pet-ai-danger-focus-ring/);
+		expect(consoleAiSettingsStyles).not.toMatch(/--pet-ai-accent-soft:/);
+		expect(consoleAiSettingsStyles).not.toMatch(/rgba\(31,\s*169,\s*154/);
+		// first-run 的 accent 透明色从 canonical accent 派生。
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-first-run', [
+			/--pet-ai-accent-softer:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+6%,\s*transparent\);/,
+			/--pet-ai-accent-border:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+24%,\s*transparent\);/,
+			/--pet-ai-accent-border-strong:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+36%,\s*transparent\);/,
+		]);
+		// 连接卡行内操作密度改用 pet-ui-button--compact，页面只保留换行行为。
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-card__actions > .pet-console-button', [
+			/white-space:\s*nowrap;/,
+		]);
+		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-card__actions > .pet-console-button', [
+			/--pet-ui-button-min-height:/,
+			/--pet-ui-button-padding:/,
+			/--pet-ui-button-font-size:/,
+		]);
+		// AI 二级窗口接入 pet-ui-secondary-window--compact：页面不再复制窗口密度、
+		// scrim、divider、footer 底色，也不再引用 context-menu token。
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-config-dialog');
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-config-modal__scrim');
+		expect(consoleAiSettingsStyles).not.toMatch(/--pet-context-menu-/);
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-modal', [
+			/z-index:\s*42;/,
+		]);
+		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-modal', [
+			/--pet-ui-secondary-window-/,
+			/--pet-ui-modal-scrim-bg:/,
+		]);
+		// 备份 / 旧设置二级窗口只保留各自宽度；紧凑窗口与控件密度由具名 class 承接，
+		// 32px 按钮密度由共享 pet-ui-standard-actions 上下文承接，页面不再复制 button token。
+		expectRuleContainsFrom(styles, '.pet-backup-dialog', [
+			/--pet-ui-secondary-window-width:\s*min\(520px,\s*100%\);/,
+		]);
+		expectRuleOmitsFrom(styles, '.pet-backup-dialog', [
+			/--pet-ui-secondary-window-radius:/,
+			/--pet-ui-secondary-window-title-size:/,
+			/--pet-ui-secondary-window-body-padding:/,
+			/--pet-ui-secondary-window-body-gap:/,
+			/--pet-ui-secondary-window-bar-padding:/,
+			/--pet-ui-control-min-height:/,
+			/--pet-ui-control-radius:/,
+			/--pet-ui-button-min-height:/,
+			/--pet-ui-button-padding:/,
+			/--pet-ui-button-font-size:/,
+		]);
+		expectRuleContainsFrom(styles, '.pet-legacy-recovery-dialog', [
+			/--pet-ui-secondary-window-width:\s*min\(560px,\s*100%\);/,
+		]);
+		expectRuleOmitsFrom(styles, '.pet-legacy-recovery-dialog', [
+			/--pet-ui-secondary-window-radius:/,
+			/--pet-ui-secondary-window-title-size:/,
+			/--pet-ui-secondary-window-body-padding:/,
+			/--pet-ui-secondary-window-body-gap:/,
+			/--pet-ui-secondary-window-bar-padding:/,
+			/--pet-ui-control-min-height:/,
+			/--pet-ui-control-radius:/,
+			/--pet-ui-button-min-height:/,
+			/--pet-ui-button-padding:/,
+			/--pet-ui-button-font-size:/,
+		]);
+	});
+
+	it('removes AI modal/scrim/menu adapters whose DOM now carries shared primitive classes (ZP-2026-0097.3)', () => {
+		// renderer 已输出 pet-ui-modal / pet-ui-secondary-window-modal / pet-ui-menu，
+		// AI modal / scrim / menu 的完整复制声明从 adapter 层删除；其余 adapter 保留真实消费者。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-modal');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-modal__scrim');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-menu');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-menu-trigger');
+		// AI tag 的死 adapter（pet-ai-config-card__meta / service-preset 标签）随 DOM 改用共享默认值一并删除。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-card__meta .pet-ui-tag,\n.pet-ai-service-preset-card__models .pet-ui-tag');
+		// 仍有真实消费者的 adapter 不受影响。
+		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-dialog,\n.pet-console-suite-delete-modal', [
+			/position:\s*fixed;/,
+			/place-items:\s*center;/,
+		]);
+		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__scrim,\n.pet-console-suite-delete-scrim', [
+			/position:\s*absolute;/,
+			/backdrop-filter:\s*blur\(18px\)\s*saturate\(145%\);/,
+		]);
 	});
 
 	it('keeps business adapters thin where real DOM carries shared primitive classes', () => {
@@ -683,39 +1079,39 @@ describe('shared UI styles contract', () => {
     expect(styles).toMatch(/\.pet-context-menu__separator\s*{[\s\S]*height:\s*1px;[\s\S]*margin:\s*3px\s+6px;[\s\S]*background:\s*rgba\(15,\s*23,\s*42,\s*0\.08\);/);
   });
 
-	it('pulls console action buttons toward the existing menu button language', () => {
+	it('keeps shared button interaction states guarded and retires console primary/ghost/danger adapters', () => {
 		expectRuleContains('.pet-ui-button', [
 			/position:\s*relative;/,
 			/overflow:\s*hidden;/,
 		]);
-    expectRuleContains('.pet-ui-button:hover', [
-      /color:\s*var\(--pet-ui-button-hover-color,\s*var\(--pet-ui-text\)\);/,
-      /background:\s*var\(--pet-ui-button-hover-bg,\s*var\(--pet-ui-surface-strong\)\);/,
-      /border-color:\s*var\(--pet-ui-button-hover-border,\s*transparent\);/,
-      /box-shadow:\s*var\(--pet-ui-button-hover-shadow,\s*none\);/,
-    ]);
-    expectRuleContains('.pet-ui-button:focus-visible', [
-      /outline:\s*none;/,
-      /background:\s*var\(--pet-ui-button-focus-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*8%,\s*transparent\)\);/,
-      /border-color:\s*var\(--pet-ui-button-focus-border,\s*var\(--pet-ui-border-strong\)\);/,
-      /box-shadow:\s*var\(--pet-ui-button-focus-shadow,\s*0\s+0\s+0\s+1px\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*12%,\s*transparent\)\);/,
-    ]);
+		// hover 必须带 :not(:disabled) / aria-disabled 守卫：禁用按钮不吃 hover。
+		expectRuleContains('.pet-ui-button:hover:not(:disabled):not([aria-disabled="true"])', [
+			/color:\s*var\(--pet-ui-button-hover-color,\s*var\(--pet-ui-text\)\);/,
+			/background:\s*var\(--pet-ui-button-hover-bg,\s*var\(--pet-ui-action-quiet-hover\)\);/,
+			/border-color:\s*var\(--pet-ui-button-hover-border,\s*transparent\);/,
+			/box-shadow:\s*var\(--pet-ui-button-hover-shadow,\s*none\);/,
+		]);
+		expect(styles).not.toMatch(/\.pet-ui-button:hover\s*(?:,|\{)/);
+		// 焦点是真实 outline，不再只靠 box-shadow 模拟。
+		expectRuleContains('.pet-ui-button:focus-visible', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*2px;/,
+			/background:\s*var\(--pet-ui-button-focus-bg,\s*var\(--pet-ui-focus-quiet-bg\)\);/,
+			/border-color:\s*var\(--pet-ui-button-focus-border,\s*var\(--pet-ui-border-strong\)\);/,
+			/box-shadow:\s*var\(--pet-ui-button-focus-shadow,\s*var\(--pet-ui-focus-quiet-ring\)\);/,
+		]);
     expectRuleContains('.pet-ui-button--primary', [
       /--pet-ui-button-color:\s*var\(--pet-ui-on-action\);/,
-      /--pet-ui-button-bg:\s*var\(--pet-ui-accent\);/,
+      /--pet-ui-button-bg:\s*var\(--pet-ui-action-primary\);/,
       /--pet-ui-button-border:\s*transparent;/,
-    ]);
-    expectRuleContains('.pet-console-button--primary', [
-      /--pet-ui-button-bg:\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\);/,
     ]);
     expectRuleContains('.pet-chat-dialog__button--primary', [
       /--pet-ui-button-bg:\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\);/,
       /--pet-ui-button-hover-bg:\s*var\(--pet-console-hover,\s*var\(--pet-ui-accent-hover\)\);/,
     ]);
-    expectRuleContains('.pet-console-button--ghost', [
-      /--pet-ui-button-color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
-      /--pet-ui-button-bg:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill,\s*var\(--pet-ui-surface\)\)\s*88%,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*12%\);/,
-      /--pet-ui-button-border:\s*var\(--pet-context-menu-border,\s*var\(--pet-ui-border\)\);/,
-    ]);
+		// console primary / ghost / subtle-danger adapter 已退役：共享变体直接消费 canonical token。
+		expectNoRule('.pet-console-button--primary');
+		expectNoRule('.pet-console-button--ghost');
+		expectNoRule('.pet-console-button--subtle-danger');
   });
 });

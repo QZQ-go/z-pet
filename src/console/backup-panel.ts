@@ -4,16 +4,16 @@ import { PET_CONSOLE_UI_CLASSES as ui } from "./ui-classes";
 
 export function renderBackupSettingsGroup(): string {
 	return `
-		<section class="pet-console-advanced-group" data-backup-workspace>
-			<div class="pet-console-advanced-group__header"><h2>备份</h2></div>
-			<div class="pet-console-advanced-block">
-				<div class="pet-console-advanced-row">
-					<div class="pet-console-advanced-row__copy"><strong>导出备份</strong><span>打包桌宠套组、AI 连接与应用偏好</span></div>
-					<div class="pet-console-advanced-row__actions"><button class="${ui.buttonGhost}" type="button" data-backup-export>导出备份</button></div>
+		<section class="pet-ui-settings-group pet-console-advanced-group" data-backup-workspace>
+			<div class="pet-ui-settings-group__header pet-console-advanced-group__header"><h2>备份</h2></div>
+			<div class="pet-ui-settings-block pet-console-advanced-block">
+				<div class="pet-ui-settings-row pet-console-advanced-row">
+					<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy"><strong>导出备份</strong><span>打包桌宠套组、AI 连接与应用偏好</span></div>
+					<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions"><button class="${ui.buttonGhostCompact}" type="button" data-backup-export>导出备份</button></div>
 				</div>
-				<div class="pet-console-advanced-row">
-					<div class="pet-console-advanced-row__copy"><strong>导入备份</strong><span>从备份包恢复，保留已有套组与连接</span></div>
-					<div class="pet-console-advanced-row__actions"><button class="${ui.buttonGhost}" type="button" data-backup-import>导入备份</button></div>
+				<div class="pet-ui-settings-row pet-console-advanced-row">
+					<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy"><strong>导入备份</strong><span>从备份包恢复，保留已有套组与连接</span></div>
+					<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions"><button class="${ui.buttonGhostCompact}" type="button" data-backup-import>导入备份</button></div>
 				</div>
 			</div>
 		</section>
@@ -182,7 +182,7 @@ export function mountBackupPanelInteractions({
 		modal.dataset.backupModal = nextMode;
 		modal.innerHTML = `
 			<div class="${ui.secondaryWindowScrim}" data-backup-close></div>
-			<form class="${ui.secondaryWindow} pet-backup-dialog" role="dialog" aria-modal="true" aria-labelledby="pet-backup-title" tabindex="-1" novalidate>
+			<form class="${ui.secondaryWindowCompact} ${ui.compactControls} pet-ui-standard-actions pet-backup-dialog" role="dialog" aria-modal="true" aria-labelledby="pet-backup-title" tabindex="-1" novalidate>
 				<header class="${ui.secondaryWindowHeader}">
 					<h2 id="pet-backup-title" class="${ui.secondaryWindowTitle}">${nextMode === "export" ? "导出备份" : "导入备份"}</h2>
 					<button class="${ui.secondaryWindowClose}" type="button" data-backup-close aria-label="关闭备份窗口">×</button>

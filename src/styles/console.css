@@ -506,10 +506,6 @@
 }
 
 .pet-console-workspace-actions {
-  --pet-ui-button-min-height: 32px;
-  --pet-ui-button-padding: 5px 12px;
-  --pet-ui-button-radius: 999px;
-  --pet-ui-button-font-size: 13px;
   --pet-ui-menu-trigger-size: 32px;
   position: relative;
   display: flex;
@@ -693,89 +689,9 @@
   padding-top: 4px;
 }
 
-.pet-console-advanced-group {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
-  min-width: 0;
-}
-
-.pet-console-advanced-group__header {
-  min-width: 0;
-  padding-top: 16px;
-}
-
-.pet-console-advanced-group .pet-console-advanced-group__header h2 {
-  margin: 0;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.25;
-  letter-spacing: 0;
-}
-
-.pet-console-advanced-block {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 86%, transparent);
-}
-
-.pet-console-advanced-row {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  min-height: 48px;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.pet-console-advanced-row + .pet-console-advanced-row {
-  border-top: 1px solid var(--pet-console-border);
-}
-
-.pet-console-advanced-row__copy {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.pet-console-advanced-row__copy strong {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.pet-console-advanced-row__copy span {
-  color: var(--pet-console-muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.pet-console-advanced-row__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.pet-console-advanced-row__actions > .pet-console-button {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 0 10px;
-  --pet-ui-button-font-size: 12px;
-  white-space: nowrap;
-}
+/* 设置分组 / 块 / 行 / copy / actions 的基础颜色、padding 与边界状态
+   已提升为 pet-ui-settings-* 组合（ZP-2026-0097.2/.3）；业务 class 保留语义、
+   测试与窄窗口行级响应式钩子，见 console-responsive.css。 */
 
 .pet-console-license-version {
   color: var(--pet-console-muted);

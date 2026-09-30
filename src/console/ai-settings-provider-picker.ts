@@ -94,7 +94,7 @@ export function renderAiServicePresetChooser(): string {
 					${recommendedPresets.map((preset) => renderAiServicePresetCard(preset, buildAiServicePresetSearchText(preset))).join("")}
 				</div>
 			</section>
-			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-provider-picker__more" type="button" data-ai-service-preset-more aria-expanded="false">
+			<button class="pet-ui-link-action pet-ai-provider-picker__more" type="button" data-ai-service-preset-more aria-expanded="false">
 				<span data-ai-service-preset-more-label>更多服务（${remainingCount}）</span>
 			</button>
 			<div class="pet-ai-provider-picker__full" data-ai-service-preset-full-list hidden>
