@@ -42,6 +42,7 @@ interface StoredPetPreferencesValue {
   dividerPercent?: unknown;
   performancePowerMode?: unknown;
   rendererPreference?: unknown;
+  themePreference?: unknown;
   suiteLibrary?: unknown;
   localAppState?: unknown;
 }
@@ -76,6 +77,7 @@ export function parseStoredPetPreferencesCandidate(
       dividerPercent: parsed.dividerPercent,
       performancePowerMode: parsed.performancePowerMode,
       rendererPreference: parsed.rendererPreference,
+      themePreference: parsed.themePreference,
       suiteLibrary: parsed.suiteLibrary,
       localAppState: parsed.localAppState,
       installedAssetRegistry: options.installedAssetRegistry,
@@ -189,6 +191,7 @@ export function createPetPreferencesSaveCandidate(
     ...preferences,
     performancePowerMode: preferences.performancePowerMode ?? currentPreferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference ?? currentPreferences.rendererPreference,
+    themePreference: preferences.themePreference ?? currentPreferences.themePreference,
     ...actionState,
   };
 

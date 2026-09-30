@@ -4,6 +4,7 @@ import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geom
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
+import { mountPetTheme } from "./pet-theme";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { createPetAppInitialMountState, PetAppPreferencesBootstrapError, type PetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
@@ -158,6 +159,11 @@ export async function mountPetApp(
 		savedWindowPosition,
 		initialAsset,
 	} = initialMountState;
+
+	// ZP-2026-0097.4：主题只写 data-pet-theme，透明宿主背景不由 helper 负责。
+	const unmountPetTheme = mountPetTheme(preferencesService);
+	window.addEventListener("beforeunload", unmountPetTheme, { once: true });
+
 	let currentEffectivePetScale = initialEffectivePetScale;
 	let currentMode: PetMode = state.mode;
 	const performancePlatform = resolvePlatformOs();

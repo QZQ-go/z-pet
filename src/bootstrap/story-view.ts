@@ -10,6 +10,7 @@ import { createMemoryAiSettingsStore, resolveAiModelSelection, type AiSettingsSn
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { createBrowserSandboxPreferencesRepository } from '../state/pet-preferences-browser-sandbox-repository';
+import { mountPetTheme } from '../pet-theme';
 import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
 import { loadPetStoryCompanion, rememberPetStoryCompanion, resolvePetStoryCompanion, type PetStoryCompanion } from '../story/pet-story-availability';
 import { mountPetStoryApp } from '../story/pet-story-app';
@@ -44,6 +45,7 @@ export async function mountStoryView(
     throw new Error(`story preferences bootstrap failed: ${preferencesBootstrap.status}`);
   }
   const preferencesService: PetPreferencesRepositoryService = preferencesBootstrap.service;
+  const unmountPetTheme = mountPetTheme(preferencesService);
   const readPreferences = () => preferencesService.getSnapshot() ?? createDefaultPetPreferences();
   const unlisten: Array<() => void> = [];
   let unsubscribeSettingsStore: (() => void) | undefined;
@@ -53,6 +55,7 @@ export async function mountStoryView(
     unlisten.splice(0).forEach((stop) => stop());
     unsubscribeSettingsStore?.();
     unsubscribeSettingsStore = undefined;
+    unmountPetTheme();
     preferencesService.unmount();
     window.removeEventListener('beforeunload', onBeforeUnload);
     window.removeEventListener('focus', onFocus);

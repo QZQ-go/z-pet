@@ -59,6 +59,8 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 
 列表场景可追加 `&sidebar=expanded` 或 `&sidebar=collapsed`；窄窗口会使用真实覆盖导航。编辑 / 模型窗口优先获得焦点，忽略 sidebar 参数。`&section=gallery` 等参数可覆盖初始页面并保留同一组内存数据；未知场景回落到原有单连接 smoke 数据。三档尺寸继续用浏览器 viewport 设置，不增加产品内测试工具栏。
 
+追加 `&theme=dark` 会在挂载前把深色偏好写入本次隔离存储，随后由生产 bootstrap / 主题订阅应用；不传或非法值为默认浅色。高级页选择器可以在同一 fixture 内切换，刷新重置为 URL 指定的初值，不接触用户配置。
+
 入口清单：[console-smoke-scenarios.ts](../../src/bootstrap/console-smoke-scenarios.ts)；数据与本地结果：[console-smoke-fixtures.ts](../../src/bootstrap/console-smoke-fixtures.ts)。只在真实验收需要时补场景。
 
 ### 维护范围

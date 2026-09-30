@@ -109,6 +109,68 @@ describe('createPetPreferencesOperations', () => {
     ).toBe(true);
   });
 
+  it('sets the theme preference as an app-field mutation and keeps suite data intact', async () => {
+    const { repository, operations, service } = await createMountedOperations();
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-second-suite',
+      recompute: (current) => addSecondSuite(current),
+    });
+    await operations.renameActiveSuite('改名套组');
+    const renamedSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+
+    const outcome = await operations.setThemePreference('dark');
+
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.snapshot.themePreference).toBe('dark');
+    expect(service.getSnapshot()!.themePreference).toBe('dark');
+
+    const stored = repository.readDecodedEnvelope()!.preferences;
+    expect(stored.themePreference).toBe('dark');
+    // App-scoped only: the theme stays out of suite and local app state.
+    for (const suite of stored.suiteLibrary.suites) {
+      expect(suite).not.toHaveProperty('themePreference');
+    }
+    expect(stored.localAppState).not.toHaveProperty('themePreference');
+    // Suite-authored data survives the app-field commit.
+    expect(
+      stored.suiteLibrary.suites.find((suite) => suite.id === renamedSuiteId)?.name,
+    ).toBe('改名套组');
+
+    // Suite switching is orthogonal to the app-scoped theme.
+    const switched = await operations.setActiveSuiteId('second-suite');
+    expect(switched.status).toBe('committed');
+    if (switched.status !== 'committed') return;
+    expect(switched.snapshot.themePreference).toBe('dark');
+    expect(repository.readDecodedEnvelope()!.preferences.themePreference).toBe('dark');
+  });
+
+  it('reports unchanged when the theme preference already matches the stored value', async () => {
+    const { repository, operations } = await createMountedOperations();
+
+    const outcome = await operations.setThemePreference('light');
+
+    expect(outcome.status).toBe('unchanged');
+    if (outcome.status !== 'unchanged') return;
+    expect(outcome.snapshot.themePreference).toBe('light');
+    expect(repository.readDecodedEnvelope()?.revision).toBe(0);
+  });
+
+  it('keeps the last committed theme preference when the commit fails', async () => {
+    const { repository, operations, service } = await createMountedOperations();
+    await operations.setThemePreference('dark');
+
+    repository.setNextCommitFault('storage-failure');
+    const outcome = await operations.setThemePreference('light');
+
+    expect(outcome.status).toBe('storage-failure');
+    if (outcome.status !== 'storage-failure') return;
+    expect(outcome.snapshot.themePreference).toBe('dark');
+    expect(service.getSnapshot()!.themePreference).toBe('dark');
+    expect(repository.readDecodedEnvelope()!.preferences.themePreference).toBe('dark');
+  });
+
   it('renames the captured active suite only', async () => {
     const repository = createFakePreferencesRepository();
     const service = createPetPreferencesRepositoryService({

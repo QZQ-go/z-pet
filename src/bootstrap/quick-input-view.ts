@@ -26,6 +26,7 @@ import { openPetConsoleWindow } from "../shell/pet-console-window";
 import { openPetChatWindow } from "../shell/pet-chat-window";
 import { hidePetQuickInputWindow, PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
+import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
@@ -193,6 +194,8 @@ export async function mountQuickInputView(
 		: await resolveDefaultPreferencesState();
 	const preferencesService = defaultPreferencesState.service;
 	const installedAssetRegistry = defaultPreferencesState.installedAssetRegistry;
+	// ZP-2026-0097.4：suiteOverride 只约束身份订阅，不限制主题与 focus/visible reload。
+	const unmountPetTheme = preferencesService ? mountPetTheme(preferencesService) : undefined;
 	let currentIdentity: QuickInputSuiteIdentity = options.suiteId === undefined
 		? resolveSuiteIdentity(preferencesService?.getSnapshot(), installedAssetRegistry)
 		: { suiteId: options.suiteId };
@@ -536,10 +539,8 @@ export async function mountQuickInputView(
 	input.addEventListener("keydown", onKeyDown);
 	submitButton.addEventListener("click", () => { void submitCurrentDraft(); });
 	closeButton.addEventListener("click", hide);
+	// ZP-2026-0097.4：preferences reload 由 mountPetTheme 统一承接（含 suiteOverride）。
 	const refreshOnReveal = () => {
-		if (suiteIdOverride === undefined) {
-			void preferencesService?.reload();
-		}
 		focusInput();
 	};
 	const focusListener = refreshOnReveal;
@@ -562,6 +563,7 @@ export async function mountQuickInputView(
 			document.removeEventListener("visibilitychange", visibilityListener);
 			unsubscribePreferences?.();
 			unsubscribeAiPersistence?.();
+			unmountPetTheme?.();
 			pendingResponderSnapshots.length = 0;
 			if (defaultPreferencesState.ownedService) {
 				preferencesService?.unmount();

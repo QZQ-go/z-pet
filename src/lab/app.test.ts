@@ -14,6 +14,7 @@ import type {
 	HatchGenerationTaskSnapshot,
 } from "../hatch/hatch-generation-task";
 import { loadPetPreferences } from "../state/pet-preferences";
+import { seedSandboxPreferences } from "../pet-app/test-helpers";
 import { mountPetLabApp } from "./app";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
@@ -164,6 +165,23 @@ describe("pet lab app", () => {
 		).toBe("page");
 		expect(root.querySelector("[data-lab-credential-section]")).not.toBeNull();
 		expect(root.querySelector(".pet-lab-object-header")).not.toBeNull();
+	});
+
+	it("applies the window theme from the lab preferences bootstrap and cleans up with the app", async () => {
+		const root = document.createElement("div");
+		await seedSandboxPreferences(window.localStorage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			themePreference: "dark",
+		});
+
+		const cleanup = await mountPetLabApp(root, { taskRunner: createTaskRunner() });
+
+		expect(document.documentElement.dataset.petTheme).toBe("dark");
+
+		cleanup();
+		delete document.documentElement.dataset.petTheme;
 	});
 
 	it("creates a local hatch task from the lab request", async () => {

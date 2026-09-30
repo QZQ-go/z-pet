@@ -9,7 +9,7 @@ export async function mountConsoleSmokeView(root: HTMLElement): Promise<() => vo
 		url.searchParams.set("section", scenario.section);
 		window.history.replaceState(window.history.state, "", url);
 	}
-	const fixtures = await createConsoleSmokeFixtures(scenario?.id);
+	const fixtures = await createConsoleSmokeFixtures(scenario?.id, url.searchParams.get("theme") === "dark");
 	const cleanup = await mountPetConsoleApp(root, fixtures);
 	// Enter through production controls so initial focus and close behavior match.
 	if (url.searchParams.get("section") === "ai") {

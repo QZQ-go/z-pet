@@ -25,6 +25,7 @@ import {
   DEFAULT_DIVIDER_PERCENT,
   DEFAULT_PERFORMANCE_POWER_MODE,
   DEFAULT_PET_SCALE,
+  DEFAULT_PET_THEME_PREFERENCE,
   MAX_DIVIDER_PERCENT,
   MAX_IDLE_REST_DELAY_MS,
   MAX_PET_SCALE,
@@ -42,6 +43,7 @@ import type {
   PetActionGroupMaterialRef,
   PetGalleryItem,
   PetRendererPreference,
+  PetThemePreference,
   PetWindowPosition,
   SuiteAppearanceRefs,
   SuiteAssetRef,
@@ -107,6 +109,11 @@ export function sanitizePerformancePowerMode(value: unknown): PetPerformancePowe
 
 export function sanitizeRendererPreference(_value: unknown): PetRendererPreference {
   return 'webview';
+}
+
+/** 非法 / 缺失的主题偏好回落浅色（app-scoped，不随套组迁移）。 */
+export function sanitizeThemePreference(value: unknown): PetThemePreference {
+  return value === 'dark' ? 'dark' : DEFAULT_PET_THEME_PREFERENCE;
 }
 
 export function sanitizePetWindowPosition(value: unknown): PetWindowPosition | undefined {

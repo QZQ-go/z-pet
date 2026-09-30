@@ -12,8 +12,8 @@ const tokensStyles = readFileSync(new URL('./styles/tokens.css', import.meta.url
 // 系统尺度 key：只允许出现在 tokens.css 的纯 `:root` 作用域；主题作用域不得重定义尺度。
 const SCALE_KEY_PATTERN = /^--pet-ui-(font|space|shell|radius|motion)-/;
 
-// 主题契约的 canonical key 集合：每个主题作用域（当前仅 light；dark 落地后同一集合）
-// 都必须完整提供这组 key，出现未登记 key 视为破坏契约。
+// 主题契约的 canonical key 集合：light / dark 都必须完整提供这组 key，
+// 出现未登记 key 视为破坏契约。
 const THEME_TOKEN_KEYS: readonly string[] = [
 	// 基础色卡
 	'--pet-ui-bg',
@@ -583,7 +583,10 @@ describe('styles entrypoint contract', () => {
 describe('semantic token contract', () => {
 	it('splits system scale and theme values into separate scopes', () => {
 		expect(scaleScopes, 'tokens.css must declare exactly one plain :root system scale scope').toHaveLength(1);
-		expect(themeScopes.length, 'tokens.css must declare at least one theme scope').toBeGreaterThan(0);
+		expect(themeScopes.map((scope) => scope.selector.replace(/\s+/g, ' '))).toEqual([
+			':root, :root[data-pet-theme="light"]',
+			':root[data-pet-theme="dark"]',
+		]);
 		expect(lightThemeScope, 'tokens.css must declare the light theme scope').toBeDefined();
 
 		// 默认（未设置 data-pet-theme）必须解析到 light：light 作用域选择器需包含纯 :root。
@@ -620,7 +623,7 @@ describe('semantic token contract', () => {
 	});
 
 	it('keeps the canonical theme key set complete and registration closed per theme', () => {
-		// 当前仅 light；dark 主题落地后走同一集合检查。
+		// light / dark 覆盖同一闭集，不通过回落浅色掩盖漏项。
 		for (const scope of themeScopes) {
 			const declaredKeys = new Set(scope.keys);
 
@@ -681,15 +684,10 @@ describe('semantic token contract', () => {
 		}
 	});
 
-	it('keeps scrim, shadows and on-action as independent dark or fixed values', () => {
-		expect(lightThemeScope).toBeDefined();
-		const theme = lightThemeScope as TokensScope;
-
-		// scrim 与 shadow 用独立暗色值：dark 下 text 变亮，遮罩和投影不能跟着变亮。
-		expect(getTokenDeclaration(theme, '--pet-ui-scrim')).toBe('rgba(29, 29, 31, 0.18)');
-		expect(getTokenDeclaration(theme, '--pet-ui-scrim-strong')).toBe('rgba(29, 29, 31, 0.28)');
-
+	it.each(themeScopes)('keeps scrim, shadows and on-action independent in $selector', (theme) => {
 		for (const key of [
+			'--pet-ui-scrim',
+			'--pet-ui-scrim-strong',
 			'--pet-ui-shadow-soft',
 			'--pet-ui-shadow-card',
 			'--pet-ui-shadow-surface',
@@ -698,12 +696,28 @@ describe('semantic token contract', () => {
 			'--pet-ui-shadow-toast',
 		] as const) {
 			const value = getTokenDeclaration(theme, key);
-			expect(value, `${key} must be a raw dark shadow`).toMatch(/rgba\(/);
-			expect(value, `${key} must not derive from text`).not.toMatch(/var\(--pet-ui-text\)/);
+			expect(value, `${key} must be an independent dark color`).toMatch(/rgba\((?:0, 0, 0|29, 29, 31|15, 23, 42),/);
+			expect(value, `${key} must not derive from content colors`).not.toContain('var(');
 		}
-
-		// on-action 独立白：主操作表面上的文字不随 surface / text 反转。
 		expect(getTokenDeclaration(theme, '--pet-ui-on-action')).toBe('#ffffff');
+	});
+
+	it('keeps theme branches out of page CSS and the document canvas transparent', () => {
+		for (const sheet of readOtherStylesheets()) {
+			if (sheet.name !== 'src/styles/base.css') {
+				expect(sheet.content, `${sheet.name} must consume tokens, not branch on themes`).not.toContain('data-pet-theme');
+			}
+		}
+		const rules = repoRules('src/styles/base.css');
+		const themeRules = rules.filter((rule) => rule.selector.includes('data-pet-theme'));
+		expect(themeRules.map((rule) => rule.selector)).toEqual([':root[data-pet-theme="dark"] #app']);
+		expect(themeRules[0].declarations.map((node) => csstree.generate(node))).toEqual(['color-scheme:dark']);
+		const root = rules.find((rule) => rule.selector === ':root')!;
+		expect(root.declarations.map((node) => csstree.generate(node))).toContain('color-scheme:light');
+		for (const rule of rules.filter((rule) => rule.selector === ':root' || rule.selector.includes('html,'))) {
+			expect(rule.declarations.filter((declaration) => declaration.property === 'background').map((node) => csstree.generate(node)))
+				.toEqual(['background:transparent']);
+		}
 	});
 });
 

@@ -54,6 +54,11 @@ body,
   overflow: hidden;
 }
 
+/* UA 控件跟随主题，document 的 canvas color-scheme 保持 light，避免透明宿主被暗色画布填充。 */
+:root[data-pet-theme="dark"] #app {
+  color-scheme: dark;
+}
+
 body {
   user-select: none;
   -webkit-user-select: none;

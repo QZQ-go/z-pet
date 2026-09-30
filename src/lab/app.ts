@@ -27,6 +27,7 @@ import {
 import { openHatchTaskPackageForReview } from "../hatch/hatch-task-package-review";
 import { createTauriHatchGenerationTaskRunner } from "../hatch/hatch-tauri-task-runner";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
@@ -402,6 +403,7 @@ export async function mountPetLabApp(
 	}
 
 	const preferencesContext = preferences;
+	const unmountPetTheme = mountPetTheme(preferencesContext.repositoryService);
 	const readPreferencesSnapshot = () =>
 		preferencesContext.repositoryService.getSnapshot() ?? createDefaultPetPreferences();
 	const suitePackageImporter =
@@ -820,6 +822,7 @@ export async function mountPetLabApp(
 
 	return () => {
 		stopPipelinePolling();
+		unmountPetTheme();
 		root.replaceChildren();
 	};
 }

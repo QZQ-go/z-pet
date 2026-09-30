@@ -98,6 +98,49 @@ describe('createPetPreferencesService', () => {
 		expect(storedPreferences.suiteLibrary).not.toHaveProperty('rendererPreference');
 	});
 
+	it('keeps the app-scoped theme preference across active suite switches in storage', () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				themePreference: 'dark',
+				suiteLibrary: {
+					activeSuiteId: 'suite-a',
+					suites: [
+						{
+							id: 'suite-a',
+							name: 'Suite A',
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+						},
+						{
+							id: 'suite-b',
+							name: 'Suite B',
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+						},
+					],
+				},
+			}),
+		);
+		const service = createPetPreferencesService({ storage });
+
+		const switched = service.setActiveSuiteId('suite-b');
+		const stored = JSON.parse(
+			storage.getItem(PREFERENCES_KEY) ?? '{}',
+		) as Record<string, unknown>;
+
+		expect(switched.themePreference).toBe('dark');
+		expect(createPetPreferencesService({ storage }).getSnapshot().themePreference).toBe('dark');
+		expect(stored.themePreference).toBe('dark');
+		expect(stored.suiteLibrary).not.toHaveProperty('themePreference');
+		expect(stored.localAppState).not.toHaveProperty('themePreference');
+	});
+
   it('persists pet window position without changing suite authoring state', () => {
     const storage = createStorageStub();
     const service = createPetPreferencesService({ storage });

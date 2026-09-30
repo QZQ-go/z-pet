@@ -113,6 +113,7 @@ export interface PetPreferencesCandidate {
   dividerPercent?: unknown;
   performancePowerMode?: unknown;
   rendererPreference?: unknown;
+  themePreference?: unknown;
   suiteLibrary?: unknown;
   localAppState?: unknown;
   installedAssetRegistry?: InstalledAssetRegistry;

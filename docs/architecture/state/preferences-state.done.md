@@ -47,6 +47,7 @@
 - `dividerPercent`
 - `performancePowerMode`
 - `rendererPreference`
+- `themePreference`（应用级 `light | dark`，默认 light；缺失 / 非法旧值经 sanitize 回落 light）
 - `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
 
 其中 `PetPreferences.petScale` 表示用户明确保存的目标大小，也就是 `configuredPetScale`。它不是当前屏幕下实际显示出来的大小，也不是 resize 编辑态最大画布大小。`PetLocalAppState.petScale` 作为当前 active suite 的本机投影 / 兼容字段时同样只承接 configured scale，不能承接屏幕 clamp、窗口 resize echo 或编辑画布推导出来的 effective scale。存储 schema 仍兼容历史上大于 `100%` 的 scale 值，但主窗口 resize 当前只允许用户在 `50%` 到 `100%` 范围内编辑；历史较大值进入主窗口时会被临时投影到当前可编辑 / 可显示上限，只有用户明确保存 resize 才会把配置收敛到该范围。
@@ -68,6 +69,8 @@
 `createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds`、`appearanceRefs` 和 `actionGroupMaterialPools` 仍会被读取和保存，用于旧 preferences、旧 `.zpet` v1 manifest 和当前消费接口。只有缺少 V2 的旧数据才从这些字段构造动作组模型；已经存在的 V2 素材池不会被系统默认素材自动补全。仅有 URL 的旧单图仍通过 `appearanceSources` / `imageSrc` 兼容解析。本次不升级公开包版本，也不迁移图片文件；运行时继续优先消费 V2 adapter 产生的统一投影。
 
 `performancePowerMode` 和 `rendererPreference` 都是 app-scoped 本机体验偏好，不属于 suite-scoped data，也不随 `.zpet` 套组导出。`performancePowerMode` 只表达当前 WebView / runtime profile 的默认或低功耗视觉策略；`rendererPreference` 只表达用户是否选择 Windows experimental native layered renderer。二者不能互相推导：保存 `low-power` 不应自动切换 renderer，保存 experimental native renderer 也不应改写套组、动作组、素材、缩放或位置事实。native renderer 初始化失败时仍必须由 Host Shell / renderer controller fallback 到 WebView，而不是由 preferences 层清空用户设置。
+
+`themePreference` 同样是顶层 app-scoped 偏好，独立于以上模式，不属于 `localAppState` 或套组。控制台「高级 → 外观」通过 `setThemePreference` 的 `app-field` mutation 提交；只有 confirmed snapshot 才驱动主题，失败保持旧值并提示。窗口 UI 层的 `src/pet-theme.ts` 复用已有 repository service，在首帧业务 markup 前读取快照、订阅 revision 更新，并在 focus / visible 时 reload 追平漏事件；不新增主题存储键、IPC 协议或 Rust 权限。透明宿主与视觉验收边界见 [0097.4](../../tasks/verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md)。
 
 ## 当前代码位置
 

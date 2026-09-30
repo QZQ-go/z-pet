@@ -47,6 +47,7 @@ import type {
   PetRendererPreference,
   PetSuite,
   PetSuiteAvatar,
+  PetThemePreference,
 } from './pet-preferences-types';
 import type { PetChatStageProfile } from './pet-chat-stage-profile';
 
@@ -82,6 +83,7 @@ export interface PetPreferencesOperations {
   setConfiguredPetScale(petScale: number): Promise<PetPreferencesSubmitOutcome>;
   setPerformancePowerMode(powerMode: PetPerformancePowerMode): Promise<PetPreferencesSubmitOutcome>;
   setRendererPreference(rendererPreference: PetRendererPreference): Promise<PetPreferencesSubmitOutcome>;
+  setThemePreference(themePreference: PetThemePreference): Promise<PetPreferencesSubmitOutcome>;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): Promise<PetPreferencesSubmitOutcome>;
   setRestConfig(restConfig: PetRuntimeRestConfig): Promise<PetPreferencesSubmitOutcome>;
   setAppearanceSource(slot: PetVisualSlot, source: string): Promise<PetPreferencesSubmitOutcome>;
@@ -442,6 +444,19 @@ export function createPetPreferencesOperations(
           ...current,
           rendererPreference,
         }),
+      });
+    },
+
+    setThemePreference(themePreference) {
+      return submit({
+        kind: 'app-field',
+        fingerprintSource: { operation: 'set-theme-preference', themePreference },
+        recompute: (current) => current.themePreference === themePreference
+          ? current
+          : {
+              ...current,
+              themePreference,
+            },
       });
     },
 

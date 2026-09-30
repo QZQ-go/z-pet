@@ -65,7 +65,7 @@ motion-keyframes.css
 
 这套色卡以默认灰色桌宠的灰底气质为基础，用青绿色提供轻微生命感和项目识别度。新增 shared token 或长期 surface 不应重新引入 Apple Blue 作为默认交互色。
 
-`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`on-action`、`status-danger/success/warning`、overlay / scrim、field、focus 和 shadow token。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供，第二主题运行时尚未落地，不写入套组或 `.zpet`。
+`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`on-action`、`status-danger/success/warning`、overlay / scrim、field、focus 和 shadow token。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供；`:root[data-pet-theme="dark"]` 提供同一 canonical key 闭集的暖中性深色值。深色中亮青绿用于文本与焦点，实心主操作使用独立的较深 `action-primary` 底色搭配白色 `on-action`，不能把亮色文本直接当作按钮底色。主题偏好在应用级保存，不写入套组或 `.zpet`。运行时仅改变根 `data-pet-theme`，`color-scheme` 限定 `#app` 子树，html / body / #app 背景保持透明；原生透明宿主终验与剩余 surface 的旧色迁移以 [0097.4](../tasks/verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) 和 `.5` 的验收状态为准，不能因 token 完整而宣称全站迁移完成。
 
 普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、选择菜单、聊天快捷操作和浮动入口。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
 

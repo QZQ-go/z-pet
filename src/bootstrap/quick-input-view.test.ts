@@ -317,10 +317,40 @@ describe("mountQuickInputView", () => {
 		};
 		harness.publish(next);
 		expect(root.querySelector(".quick-input-surface__label")?.textContent).toBe("切换后的桌宠");
-		expect(harness.listenerCount()).toBe(1);
+		// ZP-2026-0097.4：身份订阅 + 主题 helper 订阅；dispose 后全部拆除。
+		expect(harness.listenerCount()).toBe(2);
 		view.dispose();
 		expect(harness.listenerCount()).toBe(0);
 		expect(harness.unmount).not.toHaveBeenCalled();
+	});
+
+	it("applies the app theme even with a suite override and cleans up on dispose", async () => {
+		const darkPreferences = createDefaultPetPreferences();
+		darkPreferences.themePreference = "dark";
+		const harness = createPreferencesServiceHarness(darkPreferences);
+		const root = document.createElement("div");
+		document.body.appendChild(root);
+		const controller = await mountQuickInputView(root, {
+			conversationStore: createMemoryConversationStore(),
+			createResponder: async () => completingResponder,
+			aiSettingsStore: createTestAiSettingsStore(),
+			suiteId: "suite-a",
+			preferencesService: harness.service,
+			installedAssetRegistry: {},
+			hideWindow: vi.fn(),
+		});
+
+		// suiteOverride 只约束身份订阅，不阻止 app 主题读取。
+		expect(document.documentElement.dataset.petTheme).toBe("dark");
+
+		const lightPreferences = createDefaultPetPreferences();
+		harness.publish(lightPreferences);
+		expect(document.documentElement.dataset.petTheme).toBe("light");
+
+		controller.dispose();
+		harness.publish(darkPreferences);
+		expect(document.documentElement.dataset.petTheme).toBe("light");
+		delete document.documentElement.dataset.petTheme;
 	});
 
 	it("reloads canonical preferences when the hidden window becomes visible", async () => {

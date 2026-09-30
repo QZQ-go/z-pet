@@ -345,6 +345,94 @@ describe("pet-preferences", () => {
 		}
 	});
 
+	it("defaults the theme preference to light for stored data without the field", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				petScale: 1.5,
+				dividerPercent: 35,
+				performancePowerMode: "low-power",
+			}),
+		);
+
+		const loaded = loadPetPreferences(storage);
+
+		expect(loaded.themePreference).toBe("light");
+	});
+
+	it("normalizes invalid stored theme preference values back to light", () => {
+		for (const invalidThemePreference of [
+			"midnight",
+			"Light",
+			"DARK",
+			"",
+			null,
+			42,
+			{ theme: "dark" },
+		]) {
+			const storage = createStorageStub();
+			storage.setItem(
+				PREFERENCES_KEY,
+				JSON.stringify({ themePreference: invalidThemePreference }),
+			);
+
+			expect(loadPetPreferences(storage).themePreference).toBe("light");
+		}
+	});
+
+	it("round-trips a dark theme preference through save and load as app-scoped data", () => {
+		const storage = createStorageStub();
+		const preferences = loadPetPreferences(storage);
+
+		savePetPreferences(storage, { ...preferences, themePreference: "dark" });
+
+		const stored = JSON.parse(
+			storage.getItem(PREFERENCES_KEY) ?? "{}",
+		) as Record<string, unknown>;
+
+		expect(stored.themePreference).toBe("dark");
+		expect(loadPetPreferences(storage).themePreference).toBe("dark");
+		// App-scoped only: the theme never lands in suite or local app state.
+		expect(stored.suiteLibrary).not.toHaveProperty("themePreference");
+		expect(stored.localAppState).not.toHaveProperty("themePreference");
+	});
+
+	it("keeps portable suite package exports free of the app-scoped theme preference", () => {
+		const preferences = sanitizePetPreferences({ themePreference: "dark" });
+
+		expect(preferences.themePreference).toBe("dark");
+		expect(
+			JSON.stringify(exportActivePetSuitePackage(preferences)),
+		).not.toContain("themePreference");
+	});
+
+	it("keeps the theme preference when sanitizing a suite-library projection", () => {
+		const preferences = sanitizePetPreferences({
+			themePreference: "dark",
+			suiteLibrary: {
+				activeSuiteId: "suite-active",
+				suites: [
+					{
+						id: "suite-active",
+						name: "Active pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		expect(preferences.themePreference).toBe("dark");
+		for (const suite of preferences.suiteLibrary.suites) {
+			expect(suite).not.toHaveProperty("themePreference");
+		}
+		expect(preferences.localAppState).not.toHaveProperty("themePreference");
+	});
+
 	it("migrates the legacy default suite into a template-seeded working suite", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1,

@@ -28,6 +28,7 @@ import {
 } from "../asset-store/pet-installed-asset-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
+import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import { renderConsoleMarkup } from "./app-rendering";
@@ -208,6 +209,8 @@ export async function mountPetConsoleApp(
 	}
 
 	const { service: preferencesRepositoryService, operations: preferencesService } = bootstrap;
+
+	const unmountPetTheme = mountPetTheme(preferencesRepositoryService);
 
 	// AI 持久化解析（ZP-2026-0084）：
 	// 1. 显式注入 stores（测试）→ 直接使用；
@@ -593,6 +596,7 @@ export async function mountPetConsoleApp(
 		});
 		unsubscribeAiPersistence?.();
 		unsubscribePreferences();
+		unmountPetTheme();
 		preferencesRepositoryService.unmount();
 		cleanupPersistenceErrors();
 		toastController.destroy();

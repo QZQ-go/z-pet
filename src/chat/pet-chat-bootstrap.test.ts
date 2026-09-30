@@ -229,6 +229,28 @@ describe('pet chat bootstrap', () => {
     expect(root.querySelector('[data-chat-companion-avatar]')).toBeNull();
   });
 
+  it('applies the document theme from the resolved preferences context and disposes it with the controller', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    await seedSandboxPreferences(storage, {
+      petScale: 1,
+      appearanceSources: {},
+      dividerPercent: 50,
+      themePreference: 'dark',
+    });
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+
+    const result = await mountDefaultPetChatApp(root, {
+      createResponder,
+      petPreferencesStorage: storage,
+    });
+
+    expect(document.documentElement.dataset.petTheme).toBe('dark');
+
+    result.controller?.dispose();
+    delete document.documentElement.dataset.petTheme;
+  });
+
   it('falls back to the active suite name when a user suite has no explicit persona', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();

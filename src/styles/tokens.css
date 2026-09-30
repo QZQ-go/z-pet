@@ -122,3 +122,73 @@
   --pet-ui-shadow-secondary-window: 0 24px 70px rgba(0, 0, 0, 0.24);
   --pet-ui-shadow-toast: 0 18px 36px rgba(15, 23, 42, 0.12);
 }
+
+:root[data-pet-theme="dark"] {
+  /* 暖中性灰底盘：亮文字与青绿状态色不作为实心主操作的底色。 */
+  --pet-ui-bg: #202321;
+  --pet-ui-sidebar-bg: #242725;
+  --pet-ui-surface: #2c302d;
+  --pet-ui-surface-strong: #383e3a;
+  --pet-ui-surface-soft: #272b28;
+  --pet-ui-border: rgba(235, 240, 234, 0.12);
+  --pet-ui-border-strong: rgba(235, 240, 234, 0.22);
+  --pet-ui-text: #ebf0ea;
+  --pet-ui-text-muted: rgba(235, 240, 234, 0.72);
+  --pet-ui-text-subtle: rgba(235, 240, 234, 0.58);
+  --pet-ui-accent: #69c9b8;
+  --pet-ui-accent-hover: #91dacc;
+  --pet-ui-danger: #e29e93;
+  --pet-ui-danger-hover: #f2bdb4;
+  --pet-ui-danger-soft: color-mix(in srgb, var(--pet-ui-danger) 10%, transparent);
+  --pet-ui-danger-border: color-mix(in srgb, var(--pet-ui-danger) 24%, transparent);
+  --pet-ui-danger-border-strong: color-mix(in srgb, var(--pet-ui-danger) 36%, transparent);
+
+  --pet-ui-surface-chrome: var(--pet-ui-bg);
+  --pet-ui-surface-scene: var(--pet-ui-sidebar-bg);
+  --pet-ui-surface-raised: var(--pet-ui-surface);
+  --pet-ui-surface-hover: var(--pet-ui-surface-strong);
+  --pet-ui-surface-inset: var(--pet-ui-surface-soft);
+
+  --pet-ui-overlay-surface: linear-gradient(180deg, rgba(48, 54, 50, 0.94), rgba(44, 48, 45, 0.88)), var(--pet-ui-surface);
+  --pet-ui-overlay-border: rgba(235, 240, 234, 0.16);
+  --pet-ui-dialog-surface: linear-gradient(180deg, rgba(48, 54, 50, 0.98), rgba(44, 48, 45, 0.96)), var(--pet-ui-surface);
+  --pet-ui-scrim: rgba(0, 0, 0, 0.38);
+  --pet-ui-scrim-strong: rgba(0, 0, 0, 0.52);
+
+  --pet-ui-content-primary: var(--pet-ui-text);
+  --pet-ui-content-secondary: var(--pet-ui-text-muted);
+  --pet-ui-content-low: var(--pet-ui-text-subtle);
+  --pet-ui-content-disabled: color-mix(in srgb, var(--pet-ui-text) 42%, transparent);
+
+  --pet-ui-action-primary: #217d71;
+  --pet-ui-action-primary-hover: #276d63;
+  --pet-ui-action-pressed: #205e55;
+  --pet-ui-action-quiet-hover: var(--pet-ui-surface-strong);
+  --pet-ui-action-quiet-hover-border: var(--pet-ui-border-strong);
+  --pet-ui-action-selected-bg: color-mix(in srgb, var(--pet-ui-accent) 12%, var(--pet-ui-surface));
+  --pet-ui-action-selected-text: var(--pet-ui-accent-hover);
+  --pet-ui-on-action: #ffffff;
+
+  --pet-ui-status-danger: var(--pet-ui-danger);
+  --pet-ui-status-danger-hover: var(--pet-ui-danger-hover);
+  --pet-ui-status-danger-soft: var(--pet-ui-danger-soft);
+  --pet-ui-status-danger-border: var(--pet-ui-danger-border);
+  --pet-ui-status-danger-border-strong: var(--pet-ui-danger-border-strong);
+  --pet-ui-status-success: var(--pet-ui-accent-hover);
+  --pet-ui-status-warning: #dfbc7b;
+
+  --pet-ui-focus-ring: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 24%, transparent);
+  --pet-ui-focus-outline: 2px solid var(--pet-ui-accent);
+  --pet-ui-focus-field-outline: 2px solid var(--pet-ui-accent-hover);
+  --pet-ui-focus-quiet-bg: color-mix(in srgb, var(--pet-ui-text) 8%, transparent);
+  --pet-ui-focus-quiet-ring: 0 0 0 1px color-mix(in srgb, var(--pet-ui-text) 22%, transparent);
+  --pet-ui-field-bg: #252a27;
+  --pet-ui-disabled-opacity: 0.42;
+
+  --pet-ui-shadow-soft: rgba(0, 0, 0, 0.24) 0 12px 32px;
+  --pet-ui-shadow-card: rgba(0, 0, 0, 0.18) 0 12px 32px;
+  --pet-ui-shadow-surface: 0 1px 2px rgba(0, 0, 0, 0.16);
+  --pet-ui-shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.48);
+  --pet-ui-shadow-secondary-window: 0 24px 70px rgba(0, 0, 0, 0.48);
+  --pet-ui-shadow-toast: 0 18px 36px rgba(0, 0, 0, 0.32);
+}

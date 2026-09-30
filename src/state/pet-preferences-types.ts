@@ -12,6 +12,12 @@ import type { PetTriggerBindings } from './pet-trigger-bindings';
 
 export type PetRendererPreference = 'webview';
 
+/**
+ * App-scoped UI theme preference（ZP-2026-0097.4）：与 `performancePowerMode`
+ * 同级，不落入套组、`.zpet` 包、localAppState 或凭据。
+ */
+export type PetThemePreference = 'light' | 'dark';
+
 export interface PetPreferences {
   petScale: number;
   schedulerConfig?: PetSchedulerConfig;
@@ -33,6 +39,7 @@ export interface PetPreferences {
   dividerPercent: number;
   performancePowerMode: PetPerformancePowerMode;
   rendererPreference: PetRendererPreference;
+  themePreference: PetThemePreference;
   suiteLibrary: PetSuiteLibrary;
   localAppState: PetLocalAppState;
 }
@@ -181,7 +188,7 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'suiteLibrary' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
@@ -199,6 +206,7 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   gallerySystemItemNames?: Record<string, string>;
   performancePowerMode?: PetPerformancePowerMode;
   rendererPreference?: PetRendererPreference;
+  themePreference?: PetThemePreference;
   suiteLibrary?: PetSuiteLibrary;
   localAppState?: PetLocalAppState;
   installedAssetRegistry?: InstalledAssetRegistry;
@@ -236,6 +244,7 @@ export const MAX_PET_SCALE = 2;
 export const DEFAULT_DIVIDER_PERCENT = 50;
 export const DEFAULT_PERFORMANCE_POWER_MODE: PetPerformancePowerMode = 'default';
 export const DEFAULT_PET_RENDERER_PREFERENCE: PetRendererPreference = 'webview';
+export const DEFAULT_PET_THEME_PREFERENCE: PetThemePreference = 'light';
 export const MIN_DIVIDER_PERCENT = 0;
 export const MAX_DIVIDER_PERCENT = 100;
 export const MIN_IDLE_REST_DELAY_MS = 5_000;

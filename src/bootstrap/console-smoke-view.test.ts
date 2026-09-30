@@ -60,6 +60,24 @@ describe("console smoke scenarios", () => {
 		expect(write).not.toHaveBeenCalled();
 	});
 
+	it.each(["ai-empty", "suite-list"])("seeds dark %s in isolated preferences and resets without the query", async (scenario) => {
+		const read = vi.spyOn(Storage.prototype, "getItem");
+		const write = vi.spyOn(Storage.prototype, "setItem");
+		const root = await mount(`scenario=${scenario}&section=advanced&theme=dark`);
+		expect(document.documentElement.dataset.petTheme).toBe("dark");
+		const select = root.querySelector<HTMLSelectElement>("[data-theme-preference-select]")!;
+		expect(select.value).toBe("dark");
+		select.value = "light";
+		select.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+		expect(document.documentElement.dataset.petTheme).toBe("light");
+		cleanups.pop()!();
+		await mount(`scenario=${scenario}&section=advanced&theme=invalid`);
+		expect(document.documentElement.dataset.petTheme).toBe("light");
+		expect(read).not.toHaveBeenCalled();
+		expect(write).not.toHaveBeenCalled();
+	});
+
 	it("keeps AI results and credentials in each fixture instance", async () => {
 		const fixture = await createConsoleSmokeFixtures("ai-list");
 		const [local, configured, missing] = fixture.aiSettingsStore.getConfigurations();

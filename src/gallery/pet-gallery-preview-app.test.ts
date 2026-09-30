@@ -5,7 +5,7 @@ import {
 	mountPetGalleryPreviewApp,
 	PET_GALLERY_PREVIEW_STORAGE_KEY,
 } from './pet-gallery-preview-app';
-import { seedSandboxPreferences } from '../pet-app/test-helpers';
+import { seedSandboxPreferences, flushMicrotasks } from '../pet-app/test-helpers';
 import { decodePreferencesEnvelope, encodePreferencesEnvelope } from '../state/pet-preferences-envelope';
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from '../state/pet-preferences-sandbox-keys';
 import type { PetPreferences } from '../state/pet-preferences-types';
@@ -58,7 +58,7 @@ function seedDetailPayload(storage: Storage, overrides: Partial<{
 	);
 }
 
-async function seedPreferences(storage: Storage): Promise<void> {
+async function seedPreferences(storage: Storage, theme: 'light' | 'dark' = 'light'): Promise<void> {
 	await seedSandboxPreferences(storage, {
 		petScale: 1,
 		restConfig: DEFAULT_PET_REST_CONFIG,
@@ -75,6 +75,7 @@ async function seedPreferences(storage: Storage): Promise<void> {
 		],
 		gallerySystemItemNames: {},
 		dividerPercent: 50,
+		themePreference: theme,
 	});
 }
 
@@ -205,6 +206,36 @@ describe('pet-gallery-preview-app', () => {
 		expect(root.querySelector('[data-gallery-detail-action="cancel"]')).toBeNull();
 
 		cleanup();
+	});
+
+	it('applies the committed theme preference and stops following it after cleanup', async () => {
+		const storage = createStorageStub();
+		vi.stubGlobal('localStorage', storage);
+		seedDetailPayload(storage);
+		await seedPreferences(storage, 'dark');
+		window.history.replaceState({}, '', 'http://localhost:3000/?view=gallery-preview');
+
+		const root = document.createElement('div');
+		const cleanup = await mountPetGalleryPreviewApp(root);
+
+		expect(document.documentElement.dataset.petTheme).toBe('dark');
+
+		commitFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
+			themePreference: 'light',
+		}));
+		await vi.waitFor(() => {
+			expect(document.documentElement.dataset.petTheme).toBe('light');
+		});
+
+		cleanup();
+		commitFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
+			themePreference: 'dark',
+		}));
+		await flushMicrotasks(4);
+		expect(document.documentElement.dataset.petTheme).toBe('light');
+		delete document.documentElement.dataset.petTheme;
 	});
 
 	it('enters edit mode, saves the edited display name, and persists it to the canonical envelope', async () => {

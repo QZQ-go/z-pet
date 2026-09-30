@@ -221,6 +221,28 @@ describe('story-owned companion in the real window bootstrap', () => {
     expect(root.querySelector(`[data-adventure-resume="${originalId}"]`)).not.toBeNull();
   });
 
+  it('applies the window theme from bootstrap and stops following it on dispose', async () => {
+    const preferences = createDefaultPetPreferences();
+    preferences.themePreference = 'dark';
+    await seedSandboxPreferences(window.localStorage, preferences);
+    await mountStoryView(root);
+
+    expect(document.documentElement.dataset.petTheme).toBe('dark');
+
+    const lightPreferences = readSandboxPreferences(window.localStorage);
+    preferencesChanged({ ...lightPreferences, themePreference: 'light' });
+    await vi.waitFor(() => {
+      expect(document.documentElement.dataset.petTheme).toBe('light');
+    });
+
+    // beforeunload 触发窗口 dispose：主题订阅与监听一并停止。
+    window.dispatchEvent(new Event('beforeunload'));
+    preferencesChanged({ ...lightPreferences, themePreference: 'dark' });
+    await flushMicrotasks(4);
+    expect(document.documentElement.dataset.petTheme).toBe('light');
+    delete document.documentElement.dataset.petTheme;
+  });
+
   it('retains an unsaved story result across desktop switching and allows retrying the save', async () => {
     const preferences = createDefaultPetPreferences(); preferences.suiteLibrary.suites.push(anotherPet(preferences));
     await seedSandboxPreferences(window.localStorage, preferences);

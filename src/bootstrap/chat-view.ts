@@ -79,6 +79,8 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		});
 	}
 
+	// 主题与 preferences 订阅的唯一 owner 是 chat bootstrap（controller.dispose）；
+	// 本入口只在卸载时桥接 dispose，并回收自己 bootstrap 出的 repository service。
 	const mounted = await mountDefaultPetChatApp(root, {
 		companionStageSnapshot,
 		petPreferencesRepositoryService: preferencesRepositoryService,
@@ -154,6 +156,15 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		initialFocusTarget,
 		requestDemoMode,
 	});
+
+	window.addEventListener(
+		"beforeunload",
+		() => {
+			mounted.controller?.dispose();
+			preferencesRepositoryService?.unmount();
+		},
+		{ once: true },
+	);
 
 	// ZP-2026-0076 Wave 3: an already-open chat window receives locate requests
 	// from the quick input bubble entry without recreating turns.

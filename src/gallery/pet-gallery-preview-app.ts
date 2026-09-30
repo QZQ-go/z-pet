@@ -3,6 +3,7 @@ import {
 	type PetPreferences,
 } from '../state/pet-preferences';
 import { PET_CONSOLE_UI_CLASSES } from '../console/ui-classes';
+import { mountPetTheme } from '../pet-theme';
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { PET_GALLERY_PREVIEW_STORAGE_KEY } from '../shell/pet-gallery-preview-window';
 
@@ -346,6 +347,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 	}
 
 	const { service, operations } = bootstrap;
+	const unmountPetTheme = mountPetTheme(service);
 	let previewState = createGalleryPreviewState(
 		reconcileInitialPayload(resolveInitialPayload(storage), service.getSnapshot()!),
 	);
@@ -681,6 +683,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 	void refreshResolution();
 
 	return () => {
+		unmountPetTheme();
 		unsubscribePreferences();
 		window.removeEventListener('mousemove', handleMouseMove);
 		window.removeEventListener('mouseup', handleMouseUp);

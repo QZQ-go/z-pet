@@ -28,6 +28,7 @@ import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 import type {
 	PetActionGroupMaterialPool,
 	PetSuiteLibrary,
+	PetThemePreference,
 } from "../state/pet-preferences";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
@@ -85,6 +86,7 @@ export interface RenderConsoleMarkupOptions {
 	petScale?: number;
 	dividerPercent: number;
 	performancePowerMode: PetPerformancePowerMode;
+	themePreference: PetThemePreference;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionEditorActionGroupSettings: Partial<
@@ -336,6 +338,7 @@ function renderActionEditorPanelMarkup({
 
 function renderAdvancedWorkspace(
 	performancePowerMode: PetPerformancePowerMode,
+	themePreference: PetThemePreference,
 ): string {
 	const isMac = typeof navigator !== "undefined"
 		&& /mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
@@ -348,6 +351,25 @@ function renderAdvancedWorkspace(
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
 				<div class="pet-console-advanced-workspace" data-advanced-workspace>
+					<section class="pet-ui-settings-group ${PET_CONSOLE_UI_CLASSES.compactControls} pet-console-advanced-group" data-theme-preference-workspace>
+						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
+							<h2>外观</h2>
+						</div>
+						<div class="pet-ui-settings-block pet-console-advanced-block">
+							<div class="pet-ui-settings-row pet-console-advanced-row">
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
+									<label for="pet-console-theme-preference"><strong>界面主题</strong></label>
+									<span>应用于所有窗口，不影响桌宠素材</span>
+								</div>
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
+									<select id="pet-console-theme-preference" class="${PET_CONSOLE_UI_CLASSES.select}" data-theme-preference-select>
+										<option value="light"${themePreference === "light" ? " selected" : ""}>浅色</option>
+										<option value="dark"${themePreference === "dark" ? " selected" : ""}>深色</option>
+									</select>
+								</div>
+							</div>
+						</div>
+					</section>
 					<section class="pet-ui-settings-group pet-console-advanced-group" data-system-presence-shortcut>
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>快捷键</h2>
@@ -577,6 +599,7 @@ export function renderConsoleMarkup({
 	windowShell,
 	dividerPercent,
 	performancePowerMode,
+	themePreference,
 	appearance,
 	appearanceSources,
 	actionEditorActionGroupSettings,
@@ -748,7 +771,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"
-								? renderAdvancedWorkspace(performancePowerMode)
+								? renderAdvancedWorkspace(performancePowerMode, themePreference)
 								: "";
 	const materialManagerModalMarkup =
 		activeSection === "blueprint" &&

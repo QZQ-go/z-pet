@@ -24,8 +24,9 @@ function createConsoleSmokeStorage(): Storage {
 	};
 }
 
-async function seedSuiteList(storage: Storage): Promise<void> {
+async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioId | undefined, dark: boolean): Promise<void> {
 	const preferences = createDefaultPetPreferences();
+	preferences.themePreference = dark ? "dark" : "light";
 	const template = preferences.suiteLibrary.suites[0];
 	const names = [
 		"午后小Z",
@@ -56,7 +57,7 @@ async function seedSuiteList(storage: Storage): Promise<void> {
 			},
 		} : {}),
 	}));
-	preferences.suiteLibrary.suites.push(...suites);
+	if (scenario === "suite-list") preferences.suiteLibrary.suites.push(...suites);
 
 	// ZP-2026-0070：legacy localStorage 不再自动采集，smoke 种子直接写 sandbox canonical。
 	const repository = createBrowserSandboxPreferencesRepository({ storage, eventTarget: null });
@@ -75,9 +76,9 @@ async function seedSuiteList(storage: Storage): Promise<void> {
 	}
 }
 
-export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId) {
+export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId, dark = false) {
 	const storage = createConsoleSmokeStorage();
-	if (scenario === "suite-list") await seedSuiteList(storage);
+	if (scenario === "suite-list" || dark) await seedPreferences(storage, scenario, dark);
 	const aiCredentialStore = createMemoryAiCredentialStore();
 	const aiSettingsStore = createMemoryAiSettingsStore(scenario === "ai-empty" ? undefined : {
 		providerId: "openai-compatible",

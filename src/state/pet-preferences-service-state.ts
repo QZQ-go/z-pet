@@ -372,6 +372,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     ...(getActiveSuite(preferences).avatar ? { avatar: clonePetSuiteAvatar(getActiveSuite(preferences).avatar!) } : {}),
     performancePowerMode: preferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference,
+    themePreference: preferences.themePreference,
     ...(preferences.aiPersona ? { aiPersona: clonePetAiPersona(preferences.aiPersona) } : {}),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
     suiteLibrary: {

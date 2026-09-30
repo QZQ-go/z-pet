@@ -905,12 +905,12 @@ describe("console app", () => {
 			const advancedWorkspace = root.querySelector<HTMLElement>(
 				"[data-advanced-workspace]",
 			);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(6);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(9);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(7);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(10);
 			// ZP-2026-0097.2/.3：设置分组 / 块 / 行接线共享 pet-ui-settings-* 组合，业务 class 保留语义钩子。
-			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-group")).toHaveLength(6);
-			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(6);
-			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(9);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-group")).toHaveLength(7);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(7);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(10);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row--standalone")).toHaveLength(0);
 			// 设置行操作按钮（含备份 / 旧设置入口）消费 ghost + compact 具名变体。
 			const advancedActions = Array.from(
@@ -1010,6 +1010,288 @@ describe("console app", () => {
 			title: "许可证目录已打开",
 			message: "已定位分发声明，完整授权文本位于同一目录。",
 			tone: "success",
+		});
+	});
+
+	describe("advanced appearance theme preference (ZP-2026-0097.4)", () => {
+		function getThemePreferenceSelect(root: HTMLElement): HTMLSelectElement {
+			const select = root.querySelector<HTMLSelectElement>(
+				"[data-theme-preference-select]",
+			);
+
+			if (!select) {
+				throw new Error("Expected the theme preference select to mount");
+			}
+
+			return select;
+		}
+
+		afterEach(() => {
+			delete document.documentElement.dataset.petTheme;
+		});
+
+		it("renders the appearance group first with a labeled native select defaulting to light", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			const advancedWorkspace = root.querySelector<HTMLElement>(
+				"[data-advanced-workspace]",
+			);
+			const groups = Array.from(
+				advancedWorkspace?.querySelectorAll<HTMLElement>(".pet-console-advanced-group") ?? [],
+			);
+			expect(groups[0]?.getAttribute("data-theme-preference-workspace")).not.toBeNull();
+			expect(groups[0]?.textContent).toContain("外观");
+			// 两个选项的唯一入口：高级页只有这一个原生 select，且不带“跟随系统”。
+			expect(advancedWorkspace?.querySelectorAll("select")).toHaveLength(1);
+			expect(root.querySelectorAll("[data-theme-preference-select]")).toHaveLength(1);
+
+			const select = getThemePreferenceSelect(root);
+			expect(select.tagName).toBe("SELECT");
+			expect(select.value).toBe("light");
+			expect(
+				Array.from(select.options).map((option) => [option.value, option.textContent?.trim()]),
+			).toEqual([
+				["light", "浅色"],
+				["dark", "深色"],
+			]);
+			// 原生 select 按行 label 可键盘操作：label 关联、可聚焦、非隐藏代理。
+			const label = advancedWorkspace?.querySelector<HTMLLabelElement>(
+				`label[for="${select.id}"]`,
+			);
+			expect(label?.textContent).toContain("界面主题");
+			expect(select.getAttribute("aria-hidden")).toBeNull();
+			expect(select.getAttribute("tabindex")).toBeNull();
+			expect(
+				select.closest(".pet-ui-settings-row")?.textContent,
+			).toContain("应用于所有窗口，不影响桌宠素材");
+			expect(root.textContent).not.toContain("跟随系统");
+			expect(document.documentElement.dataset.petTheme).toBe("light");
+
+			cleanup();
+		});
+
+		it("reads the persisted dark preference into the select and document theme", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			await seedSandboxPreferences(storage, { ...loadPetPreferences(storage), themePreference: "dark" });
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			expect(getThemePreferenceSelect(root).value).toBe("dark");
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+
+			cleanup();
+		});
+
+		it("persists theme changes, follows the committed document theme, and restores select focus", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			select.focus();
+			select.value = "dark";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			// 提交 pending 时禁用 selector，避免并行值错序。
+			expect(select.disabled).toBe(true);
+
+			await flushMicrotasks(12);
+
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+			const nextSelect = getThemePreferenceSelect(root);
+			expect(nextSelect).toBe(select);
+			expect(nextSelect.value).toBe("dark");
+			expect(nextSelect.disabled).toBe(false);
+			// 选择器保留原节点，重新启用后恢复键盘焦点。
+			expect(document.activeElement).toBe(nextSelect);
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+
+			cleanup();
+			root.remove();
+		});
+
+		it("keeps the last confirmed theme, restores the old value, and toasts when the commit fails", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			await seedSandboxPreferences(storage, { ...loadPetPreferences(storage), themePreference: "dark" });
+			storage.setItem = () => {
+				throw new Error("quota exceeded");
+			};
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			select.value = "light";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			await flushMicrotasks(12);
+
+			// 失败保留旧 snapshot：存储、界面与 document 主题都不乐观切换。
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+			const restoredSelect = getThemePreferenceSelect(root);
+			expect(restoredSelect.value).toBe("dark");
+			expect(restoredSelect.disabled).toBe(false);
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+			expect(toastControllerShowMock).toHaveBeenCalledTimes(1);
+			expect(toastControllerShowMock).toHaveBeenCalledWith({
+				title: "保存失败",
+				message: "界面主题未更改，请重试。",
+			});
+
+			cleanup();
+			root.remove();
+		});
+
+		it("rejects unexpected option values without submitting them", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			const select = getThemePreferenceSelect(root);
+			const rogueOption = document.createElement("option");
+			rogueOption.value = "neon";
+			rogueOption.textContent = "霓虹";
+			select.append(rogueOption);
+			select.value = "neon";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			await flushMicrotasks(12);
+
+			expect(select.value).toBe("light");
+			expect(readSandboxPreferences(storage).themePreference).toBe("light");
+			expect(document.documentElement.dataset.petTheme).toBe("light");
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+
+			cleanup();
+		});
+
+		it("stays on the new section when navigation interrupts a pending theme submit", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			const select = getThemePreferenceSelect(root);
+			select.value = "dark";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			// repo 提交在回调 resolve 前已确认，但 UI 侧 outcome 仍 pending。
+			expect(select.disabled).toBe(true);
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+
+			root.querySelector<HTMLElement>('[data-console-nav="gallery"]')!.click();
+			const galleryWorkspace = root.querySelector<HTMLElement>(
+				'[data-console-workspace="gallery"]',
+			);
+			expect(galleryWorkspace).not.toBeNull();
+
+			await flushMicrotasks(12);
+
+			// 过期回调不重绘、不抢新页焦点、不弹反馈；页面留在导航后的 section。
+			expect(
+				root.querySelector('[data-console-workspace="gallery"]'),
+			).toBe(galleryWorkspace);
+			expect(root.querySelector("[data-theme-preference-select]")).toBeNull();
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+
+			cleanup();
+		});
+
+		it("has no DOM or focus side effects after the console unmounts mid-submit", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			select.value = "dark";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			expect(select.disabled).toBe(true);
+
+			const outsideFocusTarget = document.createElement("button");
+			document.body.append(outsideFocusTarget);
+			outsideFocusTarget.focus();
+			cleanup();
+			root.remove();
+
+			await flushMicrotasks(12);
+
+			// 卸载后的过期回调不重绘 markup、不抢焦点、不弹反馈。
+			expect(root.querySelector("[data-theme-preference-select]")).toBe(select);
+			expect(document.activeElement).toBe(outsideFocusTarget);
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+
+			outsideFocusTarget.remove();
+		});
+
+		it("does not reclaim focus the user moved to another control while pending", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			select.value = "dark";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			const otherControl =
+				root.querySelector<HTMLButtonElement>("[data-performance-power-mode-toggle]");
+			if (!otherControl) {
+				throw new Error("Expected the power mode toggle to mount");
+			}
+			otherControl.focus();
+
+			await flushMicrotasks(12);
+
+			const nextSelect = getThemePreferenceSelect(root);
+			expect(nextSelect).toBe(select);
+			expect(nextSelect.value).toBe("dark");
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+			// 就地同步选择值，不重建页面，也不丢失用户移动后的焦点。
+			expect(document.activeElement).toBe(otherControl);
+
+			cleanup();
+			root.remove();
 		});
 	});
 

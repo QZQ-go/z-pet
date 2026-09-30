@@ -30,6 +30,7 @@ import {
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
 import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
+import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
@@ -306,6 +307,10 @@ export async function mountDefaultPetChatApp(
     mountAssistantFixture(root, options.companionStageSnapshot);
     return { mode: 'ai', demoModeActive: false };
   }
+	// 主题先于 AI 持久化解析挂载（正式聊天此时尚未输出 markup）；注入的 service 复用。
+	const preferencesContext = await resolveDefaultPreferencesContext(options);
+	const preferencesService = preferencesContext?.service;
+	const unmountPetTheme = preferencesService ? mountPetTheme(preferencesService) : undefined;
 	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
 	const aiPersistence = await resolveDefaultAiPersistence(options);
 	let aiSettingsStore = aiPersistence.aiSettingsStore;
@@ -327,8 +332,6 @@ export async function mountDefaultPetChatApp(
 		? undefined
 		: options.titleGenerator
 			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
-	const preferencesContext = await resolveDefaultPreferencesContext(options);
-	const preferencesService = preferencesContext?.service;
 	const dynamicCreateResponder: PetChatResponderFactory = async (settings) => {
 		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
 		return options.createResponder
@@ -515,6 +518,7 @@ export async function mountDefaultPetChatApp(
 		dispose() {
 			disposed = true;
 			unsubscribeDemoSettings?.();
+			unmountPetTheme?.();
 			activeController?.dispose();
 			activeController = undefined;
 		},

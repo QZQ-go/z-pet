@@ -367,6 +367,61 @@ export function mountActiveConsoleSectionInteractions({
 				syncMarkup();
 			});
 		});
+
+		// 主题选择只经 confirmed commit 生效，失败不乐观切换。
+		const themePreferenceSelect = root.querySelector<HTMLSelectElement>(
+			"[data-theme-preference-select]",
+		);
+		if (!themePreferenceSelect) {
+			throw new Error("Console advanced controls failed to mount");
+		}
+
+		themePreferenceSelect.addEventListener("change", () => {
+			void (async () => {
+				const nextThemePreference = themePreferenceSelect.value;
+				if (nextThemePreference !== "light" && nextThemePreference !== "dark") {
+					themePreferenceSelect.value = getPreferences().themePreference;
+					return;
+				}
+
+				// pending 期间禁用，避免并行选择造成值错序。
+				themePreferenceSelect.disabled = true;
+				let saveFailed = false;
+				try {
+					const outcome = await applyLocalPreferenceUpdate(() =>
+						preferencesService.setThemePreference(nextThemePreference),
+					);
+					saveFailed =
+						outcome.status !== "committed" && outcome.status !== "unchanged";
+				} catch {
+					saveFailed = true;
+				}
+
+				// 提交期间切页 / 卸载会让旧 select 脱离当前 root：
+				// 过期回调不再 toast、重绘或抢焦点；提交本身仍按 confirmed 结果落地。
+				if (
+					!root.contains(themePreferenceSelect) ||
+					!themePreferenceSelect.isConnected
+				) {
+					return;
+				}
+
+				if (saveFailed) {
+					toastController.show({
+						title: "保存失败",
+						message: "界面主题未更改，请重试。",
+					});
+				}
+
+				// 主题由订阅切换，只更新选择器；不重建页面而丢失其他控件的焦点。
+				const shouldRestoreFocus =
+					document.activeElement === themePreferenceSelect ||
+					document.activeElement === document.body;
+				themePreferenceSelect.value = getPreferences().themePreference;
+				themePreferenceSelect.disabled = false;
+				if (shouldRestoreFocus) themePreferenceSelect.focus();
+			})();
+		});
 	}
 
 	if (activeSection === "traits") {

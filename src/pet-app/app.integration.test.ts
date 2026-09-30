@@ -14,6 +14,7 @@ import {
   resolvePetLayoutContract,
 } from '../pet-app';
 import {
+  commitSandboxPreferencesFromAnotherWindow,
   createHitTesterSpy,
   createStorageStub,
   createTestAppearance,
@@ -240,6 +241,49 @@ describe('pet-app', () => {
     expect(stage?.dataset.petVisualEffects).toBe('reduced');
     expect(root.querySelector('[data-setting="performance-power-mode"]')).toBeNull();
     expect(loadPetPreferences(storage).performancePowerMode).toBe('default');
+  });
+
+  it('applies the committed theme preference to the document and stops following after unload', async () => {
+    const storage = createStorageStub();
+    stubGlobalLocalStorage(storage);
+
+    await seedSandboxPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 50,
+      themePreference: 'dark',
+    });
+
+    const root = document.createElement('div');
+    await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    // ZP-2026-0097.4：首帧渲染前已应用已提交主题；主窗口菜单与舞台同 document。
+    expect(document.documentElement.dataset.petTheme).toBe('dark');
+
+    // 其他窗口提交（revision 链路）→ 主窗口订阅追平。
+    commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+      ...preferences,
+      themePreference: 'light',
+    }));
+    await flushMicrotasks(4);
+    expect(document.documentElement.dataset.petTheme).toBe('light');
+
+    // beforeunload 停止订阅：后续提交不再更新本 document。
+    window.dispatchEvent(new Event('beforeunload'));
+    commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+      ...preferences,
+      themePreference: 'dark',
+    }));
+    await flushMicrotasks(4);
+    expect(document.documentElement.dataset.petTheme).toBe('light');
+
+    delete document.documentElement.dataset.petTheme;
   });
 
   it('enters the shy feedback pose when the mounted pet card is clicked below the configured head area from preferences', async () => {
