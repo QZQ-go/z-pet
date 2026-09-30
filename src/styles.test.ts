@@ -178,8 +178,9 @@ const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|chat|console|backup|legacy)-[a
 // caption / status / 图片 / stage 与舞台领域结构不属于已迁移 chrome，
 // 不得加入此列表。
 // 批次 C 后续：action-editor 的隐藏原生筛选代理与材料菜单入口已复用共享
-// select/menu-trigger 状态，不再由页面定义控件外壳。
-const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-gallery-pagination$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$|^pet-action-editor-(?:list-controls__filter-select|gallery-row__material-menu-trigger)$/;
+// select/menu-trigger 状态，不再由页面定义控件外壳；新增动作预览菜单入口同样只保留
+// 定位与尺寸。
+const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-gallery-pagination$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$|^pet-action-editor-(?:list-controls__filter-select|gallery-row__material-menu-trigger|create-group-page__menu-trigger)$/;
 
 // --pet-ui- 命名空间三段式：系统尺度查 tokens.css 声明；theme canonical 族
 // （content/surface/action/status/on-action/scrim/focus/field/disabled/bg/text/
@@ -348,7 +349,8 @@ function formatBoundaryViolation(finding: BoundaryViolation): string {
 	return `${finding.rule} | ${finding.file} | ${finding.selector} | ${finding.property} | ${finding.detail}`;
 }
 
-// 页面重写共享控件时拒绝的声明：color / background / border / focus / box-shadow
+// 页面重写共享控件时拒绝的声明：color / background / border / focus / box-shadow /
+// backdrop-filter
 // 及对应组件变量（--pet-ui-*(color|bg|border|shadow|outline)）；border-radius、
 // --pet-ui-button-radius、--pet-ui-menu-trigger-size 等几何上下文与
 // z-index / width / min-height / 定位 / 响应式布局属于允许的布局声明。
@@ -360,7 +362,8 @@ function isRejectedRestyleProperty(property: string): boolean {
 	if (property.startsWith('background')) return true;
 	if (property.startsWith('border') && !property.includes('radius')) return true;
 	if (property.startsWith('outline')) return true;
-	return property === 'box-shadow';
+	if (property === 'box-shadow') return true;
+	return property.includes('backdrop-filter');
 }
 
 function rawColorFindings(rules: SheetRule[]): BoundaryViolation[] {
@@ -845,6 +848,7 @@ const RAW_COLOR_SHEET_NAMES = [
 	'ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
 	'chat', 'quick-input', 'console-suite', 'console-assets-gallery', 'gallery-preview',
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
+	'console', 'action-editor-create-group', 'action-editor-material-pool',
 ] as const;
 const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['tokens', []],
@@ -860,6 +864,9 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	// ZP-2026-0097.5 批次 C：assistant-skills 的 --pet-console-* 配色 / 字体
 	// alias 已逐项替换为 --pet-ui-* canonical / semantic，own 为空即可断言零回流。
 	['console-assistant-skills', []],
+	['console', ['console']],
+	['action-editor-create-group', ['console']],
+	['action-editor-material-pool', []],
 	// divider / action-editor 族仍消费少量 console 几何 token，own 暂保留
 	// 为 console；颜色 / 字体 alias 与 motion token 由下方 canonical gate 收紧。
 	// --pet-action-editor-* 自身 namespace 不在跨面 alias 模式内，页面几何 token 不受影响。
@@ -874,15 +881,16 @@ const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
 ] as const;
 const MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES = ['chat', 'quick-input'] as const;
 const MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES = ['console-suite', 'console-assets-gallery', 'gallery-preview'] as const;
-const MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES = [
+const MIGRATED_CONSOLE_FAMILY_SHEET_NAMES = [
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
+	'console', 'action-editor-create-group', 'action-editor-material-pool',
 ] as const;
 const CONSOLE_VISUAL_ALIAS_PATTERN = /^--pet-console-(?:bg|sidebar-bg|surface(?:-strong|-soft)?|border(?:-strong)?|text|muted|subtle|accent|hover|shadow|font-(?:display|body|mono|ui))(?:$|-)/;
 const PAGE_REPAINT_SHEET_NAMES = [
 	...MIGRATED_CONSOLE_PAGE_SHEET_NAMES,
 	...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES,
 	...MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES,
-	...MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES,
+	...MIGRATED_CONSOLE_FAMILY_SHEET_NAMES,
 ] as const;
 const repoSheet = (name: string): SheetRule[] => repoRules(`src/styles/${name}.css`);
 const ALL_STYLE_SHEET_NAMES = [
@@ -912,6 +920,8 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/action-editor.css',
 		'src/styles/action-editor-card.css',
 		'src/styles/action-editor-picker.css',
+		'src/styles/action-editor-create-group.css',
+		'src/styles/action-editor-material-pool.css',
 	]),
 	domain: new Set([
 		'src/styles/base.css',
@@ -922,8 +932,6 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/motion-keyframes.css',
 	]),
 	acknowledgedDebt: new Set([
-		'src/styles/action-editor-create-group.css',
-		'src/styles/action-editor-material-pool.css',
 		'src/styles/action-editor-picker-page.css',
 		'src/styles/assistant-space.css',
 		'src/styles/chat-assistant.css',
@@ -976,7 +984,7 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 
 	it('keeps console-family color and font consumers on canonical UI tokens', () => {
 		const findings: string[] = [];
-		for (const sheetName of MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES) {
+		for (const sheetName of MIGRATED_CONSOLE_FAMILY_SHEET_NAMES) {
 			for (const rule of repoSheet(sheetName)) {
 				for (const declaration of rule.declarations) {
 					eachValueNode(rule, declaration, (node) => {
@@ -1389,7 +1397,7 @@ describe('UI boundary gate fixtures', () => {
 `)).toEqual([]);
 	});
 
-	it('control restyle: flags ZP-2026-0097.5 batch C console-family repaints, keeps geometry and domain rows clean', () => {
+	it('control restyle: flags ZP-2026-0097.5 batch C/F console-family repaints, keeps geometry and domain rows clean', () => {
 		expect(run(controlRestyleFindings, 'fixture:console-family-page.css', `
 .pet-action-editor-pagination > .pet-ui-button { --pet-ui-button-color: var(--pet-ui-text); --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-ui-text) 6%, transparent); --pet-ui-button-focus-shadow: none; box-shadow: none; }
 .pet-action-editor-pagination > .pet-ui-button:disabled { color: var(--pet-ui-text-subtle); opacity: 1; }
@@ -1416,6 +1424,26 @@ describe('UI boundary gate fixtures', () => {
 .pet-action-editor-gallery-row--advanced [data-action-editor-manage-materials] { min-height: 28px; }
 .pet-action-editor-gallery-row__material-tile { border: 1px solid var(--pet-ui-border); background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent); }
 `)).toEqual([]);
+	});
+
+	it('control restyle: guards create-group menu trigger states without rejecting its geometry', () => {
+		const selector = '.pet-action-editor-create-group-page__menu-trigger';
+		const reason = 'business chrome pet-action-editor-create-group-page__menu-trigger';
+		for (const state of ['', ':hover', ':focus-visible', '[aria-expanded="true"]', ':disabled']) {
+			expect(run(controlRestyleFindings, 'fixture:create-group-repaint.css', `
+${selector}${state} { color: var(--pet-ui-text); background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+`)).toEqual(['color', 'background', 'border-color', 'box-shadow', 'backdrop-filter', '-webkit-backdrop-filter'].map((property) => [
+				`${selector}${state}`, property, reason,
+			]));
+		}
+		expect(run(controlRestyleFindings, 'fixture:create-group-layout.css', `
+${selector} { position: absolute; top: 10px; right: 10px; z-index: 5; width: 38px; min-width: 38px; min-height: 36px; padding: 0; }
+`)).toEqual([]);
+		expect(run(controlRestyleFindings, 'fixture:create-group-responsive.css', `
+@media (max-width: 760px) { ${selector}:focus-visible { --pet-ui-button-focus-shadow: none; } }
+`)).toEqual([[
+			`${selector}:focus-visible [media (max-width:760px)]`, '--pet-ui-button-focus-shadow', reason,
+		]]);
 	});
 
 	it('token registry: primitives mutations are caught; fallbacks do not register', () => {

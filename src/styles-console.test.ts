@@ -632,7 +632,7 @@ describe('console styles contract', () => {
 			/--pet-console-stage-subject-width:\s*min\(62%,\s*274px\);/,
 			/aspect-ratio:\s*7\s*\/\s*8;/,
 			/border-radius:\s*10px;/,
-			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--pet-console-border\);/,
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--pet-ui-border\);/,
 		]);
 		expectRuleContains('.pet-console-pet-stage-frame[data-console-pet-stage-frame="authoring-compact"],\n.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-compact"]', [
 			/--pet-console-stage-frame-width:\s*100%;/,
@@ -699,7 +699,7 @@ describe('console styles contract', () => {
       /white-space:\s*nowrap;/,
     ]);
     expectRuleContains('.pet-console-summary-row:hover,\n.pet-console-summary-row:focus-visible', [
-      /color:\s*var\(--pet-console-text\);/,
+      /color:\s*var\(--pet-ui-text\);/,
       /border-color:\s*var\(--pet-ui-border-strong\);/,
       /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*92%,\s*var\(--pet-ui-surface-strong\)\);/,
       /box-shadow:\s*0\s+0\s+0\s+1px\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*8%,\s*transparent\);/,
@@ -710,7 +710,7 @@ describe('console styles contract', () => {
       /flex-direction:\s*column;/,
       /gap:\s*12px;/,
       /padding:\s*12px\s+14px;/,
-      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+      /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /border-radius:\s*8px;/,
     ]);
     // ZP-2026-0097 批次 A：details[data-console-advanced] / summary / p 家族全仓
@@ -718,7 +718,7 @@ describe('console styles contract', () => {
     // 承接），console-controls.css 死样式删除，正向断言翻转为负断言。
     expect(styles).not.toMatch(/details\[data-console-advanced\]/);
     expectRuleContains('.pet-console-panel[data-console-panel-tone="advanced"]', [
-      /color:\s*var\(--pet-console-text\);/,
+      /color:\s*var\(--pet-ui-text\);/,
     ]);
     expect(styles).not.toMatch(/\.pet-console-overview-grid\s*\{/);
     expect(styles).not.toMatch(/\.pet-console-overview-card\s*\{/);

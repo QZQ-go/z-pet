@@ -87,9 +87,15 @@ describe('action editor styles contract', () => {
 			/top:\s*10px;/,
 			/right:\s*10px;/,
 			/z-index:\s*5;/,
-			/background:\s*transparent;/,
-			/backdrop-filter:\s*none;/,
+			/width:\s*38px;/,
+			/min-height:\s*36px;/,
 		]);
+		expectRuleOmits('.pet-action-editor-create-group-page__menu-trigger', [
+			/(?:border-color|background|color|box-shadow|backdrop-filter):/,
+		]);
+		for (const state of [':hover', ':focus-visible', '[aria-expanded="true"]']) {
+			expectNoRule(`.pet-action-editor-create-group-page__menu-trigger${state}`);
+		}
 		expectRuleContains('.pet-action-editor-create-group-page__menu', [
 			/position:\s*absolute;/,
 			/top:\s*54px;/,
@@ -111,13 +117,13 @@ describe('action editor styles contract', () => {
 			/gap:\s*12px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__group-eyebrow', [
-			/color:\s*var\(--pet-console-accent\);/,
+			/color:\s*var\(--pet-ui-accent\);/,
 			/font-size:\s*10px;/,
 			/letter-spacing:\s*0\.14em;/,
 			/text-transform:\s*uppercase;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__block', [
-			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*8px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field', [
@@ -132,7 +138,7 @@ describe('action editor styles contract', () => {
 			/align-items:\s*center;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field--row + .pet-action-editor-create-group-page__field--row', [
-			/border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field--row .pet-console-field__title', [
 			/font-size:\s*13px;/,

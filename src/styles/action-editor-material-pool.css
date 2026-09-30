@@ -42,7 +42,7 @@
 
 .pet-action-editor-material-pool__catalog {
   padding-top: 18px;
-  border-top: 1px solid var(--pet-console-border);
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-material-pool__summary {
@@ -57,12 +57,12 @@
   place-content: center;
   border: 1px dashed var(--pet-ui-border);
   border-radius: 8px;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   text-align: center;
 }
 
 .pet-action-editor-material-pool__empty strong {
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font-size: 13px;
 }
 
@@ -95,7 +95,7 @@
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 8px;
-  background: var(--pet-console-surface-strong);
+  background: var(--pet-ui-surface-strong);
 }
 
 .pet-action-editor-material-pool__thumb img {
@@ -121,12 +121,12 @@
 }
 
 .pet-action-editor-material-pool__item-copy strong {
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font-size: 14px;
 }
 
 .pet-action-editor-material-pool__item-copy span {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
 }
 
@@ -151,7 +151,7 @@
   border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
   background: color-mix(in srgb, var(--pet-ui-surface) 94%, transparent);
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   text-align: left;
   cursor: pointer;
 }
@@ -173,26 +173,26 @@
   padding: 6px;
   box-sizing: border-box;
   border-radius: 7px;
-  background: var(--pet-console-surface-strong);
+  background: var(--pet-ui-surface-strong);
   object-fit: contain;
   object-position: center;
 }
 
 .pet-action-editor-material-pool__catalog-item span {
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font-size: 12px;
 }
 
 .pet-action-editor-material-pool__catalog-item strong {
-  color: var(--pet-console-accent);
+  color: var(--pet-ui-accent);
   font-size: 12px;
   font-weight: 600;
 }
 
 [data-action-editor-picker-item] > span {
   display: block;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.5;
   white-space: nowrap;

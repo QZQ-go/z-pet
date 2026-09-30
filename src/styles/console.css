@@ -25,14 +25,14 @@
 }
 
 .pet-console-sidebar__brand {
-  font-family: var(--pet-console-font-display);
+  font-family: var(--pet-ui-font-display);
   font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.04em;
 }
 
 .pet-console-sidebar__label {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 11px;
 }
 
@@ -42,17 +42,17 @@
   gap: 10px;
   min-width: 0;
   padding: 8px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 10px;
-  background: var(--pet-console-surface);
-  color: var(--pet-console-text);
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
 .pet-console-sidebar__suite:hover {
-  background: var(--pet-console-surface-soft);
+  background: var(--pet-ui-surface-soft);
 }
 
 .pet-console-sidebar__preview {
@@ -79,7 +79,7 @@
 }
 
 .pet-console-sidebar__suite-copy small {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 10px;
   line-height: 1.2;
 }
@@ -97,13 +97,13 @@
   flex: 0 0 12px;
   width: 12px;
   height: 12px;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
 }
 
 .pet-console-section__eyebrow {
   margin: 0;
-  color: var(--pet-console-accent);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-accent);
+  font-family: var(--pet-ui-font-display);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.16em;
@@ -119,16 +119,16 @@
 .pet-console-summary-row__copy small,
 .pet-console-asset-card__copy p {
   margin: 0;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.55;
 }
 
 .pet-console-asset-card__preview-label {
   margin: 0;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-display);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.18em;
@@ -153,9 +153,9 @@
   overflow: hidden;
   border-radius: 10px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.18)),
-    color-mix(in srgb, var(--pet-console-surface-soft) 82%, var(--pet-console-surface) 18%);
-  box-shadow: inset 0 0 0 1px var(--pet-console-border);
+    linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 72%, transparent), color-mix(in srgb, var(--pet-ui-surface) 18%, transparent)),
+    color-mix(in srgb, var(--pet-ui-surface-soft) 82%, var(--pet-ui-surface) 18%);
+  box-shadow: inset 0 0 0 1px var(--pet-ui-border);
 }
 
 .pet-console-pet-stage-frame[data-console-pet-stage-frame="authoring-compact"],
@@ -235,13 +235,13 @@
   width: var(--pet-console-stage-frame-width);
   min-height: 0;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--pet-console-border) 64%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pet-ui-border) 64%, transparent);
   border-radius: 8px;
   background:
     linear-gradient(
       180deg,
-      color-mix(in srgb, var(--pet-console-surface-strong) 72%, transparent),
-      color-mix(in srgb, var(--pet-console-surface) 94%, transparent)
+      color-mix(in srgb, var(--pet-ui-surface-strong) 72%, transparent),
+      color-mix(in srgb, var(--pet-ui-surface) 94%, transparent)
     );
 }
 
@@ -288,8 +288,8 @@
 .pet-console-nav__group-title {
   margin: 0 0 4px;
   padding: 0 10px;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-display);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
@@ -307,8 +307,8 @@
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
@@ -325,21 +325,21 @@
 }
 
 .pet-console-nav__action:hover {
-  color: var(--pet-console-text);
-  background: var(--pet-console-surface-soft);
+  color: var(--pet-ui-text);
+  background: var(--pet-ui-surface-soft);
 }
 
 .pet-console-nav__action[aria-current="page"] {
   border-color: transparent;
-  background: color-mix(in srgb, var(--pet-console-accent) 10%, transparent);
-  color: var(--pet-console-hover);
+  background: color-mix(in srgb, var(--pet-ui-accent) 10%, transparent);
+  color: var(--pet-ui-accent-hover);
   font-weight: 600;
   box-shadow: none;
 }
 
 .pet-console-nav__action:focus-visible,
 .pet-console-sidebar__suite:focus-visible {
-  outline: 2px solid var(--pet-console-accent);
+  outline: 2px solid var(--pet-ui-accent);
   outline-offset: -2px;
 }
 
@@ -368,8 +368,8 @@
   --pet-ui-icon-button-radius: 6px;
   --pet-ui-icon-button-bg: transparent;
   --pet-ui-icon-button-border: transparent;
-  --pet-ui-icon-button-color: var(--pet-console-muted);
-  --pet-ui-icon-button-hover-bg: var(--pet-console-surface-soft);
+  --pet-ui-icon-button-color: var(--pet-ui-text-muted);
+  --pet-ui-icon-button-hover-bg: var(--pet-ui-surface-soft);
 }
 
 .pet-console-window-toolbar__label {
@@ -434,7 +434,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   z-index: 4;
-  box-shadow: 8px 0 24px rgba(36, 36, 33, 0.08);
+  box-shadow: 8px 0 24px color-mix(in srgb, var(--pet-ui-scrim) 44%, transparent);
 }
 
 #app[data-os="windows"] .pet-console-shell[data-console-sidebar-overlay="true"] > .pet-console-sidebar {
@@ -450,7 +450,7 @@
   position: absolute;
   inset: 0;
   z-index: 3;
-  background: rgba(36, 36, 33, 0.12);
+  background: color-mix(in srgb, var(--pet-ui-scrim) 67%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -469,9 +469,9 @@
 
 .pet-console-metric {
   padding: 16px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 16px;
-  background: var(--pet-console-surface);
+  background: var(--pet-ui-surface);
 }
 
 .pet-console-metric dt {
@@ -480,7 +480,7 @@
 
 .pet-console-metric dd {
   margin: 0;
-  font-family: var(--pet-console-font-display);
+  font-family: var(--pet-ui-font-display);
   font-size: 22px;
   font-weight: 500;
   letter-spacing: -0.02em;
@@ -569,11 +569,11 @@
   height: 44px;
   min-width: 44px;
   padding: 0;
-  border: 1px solid rgba(29, 29, 31, 0.12);
+  border: 1px solid color-mix(in srgb, var(--pet-ui-text) 12%, transparent);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--pet-console-surface) 92%, transparent);
-  color: var(--pet-console-accent);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.11);
+  background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
+  color: var(--pet-ui-accent);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--pet-ui-scrim) 61%, transparent);
   cursor: pointer;
   pointer-events: auto;
   opacity: 0.62;
@@ -626,7 +626,7 @@
   border-color: var(--pet-ui-border-strong);
   background: var(--pet-ui-surface-strong);
   color: var(--pet-ui-text);
-  box-shadow: 0 10px 24px rgba(36, 36, 33, 0.12);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--pet-ui-scrim) 67%, transparent);
   outline: none;
   opacity: 1;
   transform: translateY(-1px);
@@ -650,8 +650,8 @@
 
 .pet-console-workspace__heading h1 {
   margin: 0;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-display);
   font-size: 24px;
   font-weight: 600;
   line-height: 1.4;
@@ -678,7 +678,7 @@
 }
 
 .pet-console-panel[data-console-panel-tone="advanced"] {
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
 }
 
 .pet-console-advanced-workspace {
@@ -694,8 +694,8 @@
    测试与窄窗口行级响应式钩子，见 console-responsive.css。 */
 
 .pet-console-license-version {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-mono);
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-mono);
   font-size: 12px;
   line-height: 1.4;
   white-space: nowrap;
@@ -717,11 +717,11 @@
   min-height: 28px;
   box-sizing: border-box;
   padding: 0 6px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 6px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-mono);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-mono);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
@@ -743,7 +743,7 @@
 }
 
 .pet-console-panel h2 {
-  font-family: var(--pet-console-font-display);
+  font-family: var(--pet-ui-font-display);
   font-size: 24px;
   line-height: 1.15;
   letter-spacing: 0;
@@ -763,7 +763,7 @@
   background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent);
   backdrop-filter: blur(14px) saturate(130%);
   -webkit-backdrop-filter: blur(14px) saturate(130%);
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   text-align: left;
   cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
@@ -785,7 +785,7 @@
 
 .pet-console-summary-row:hover,
 .pet-console-summary-row:focus-visible {
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   border-color: var(--pet-ui-border-strong);
   background: color-mix(in srgb, var(--pet-ui-surface) 92%, var(--pet-ui-surface-strong));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--pet-ui-text) 8%, transparent);
@@ -801,7 +801,7 @@
 }
 
 .pet-console-summary-row__copy strong {
-  font-family: var(--pet-console-font-display);
+  font-family: var(--pet-ui-font-display);
   font-size: 18px;
   line-height: 1.25;
   font-weight: 600;
@@ -812,8 +812,8 @@
   min-width: 0;
   max-width: min(42%, 420px);
   overflow: hidden;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.5;
   text-align: right;
@@ -826,9 +826,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 78%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 78%, transparent);
 }
 
 /* ZP-2026-0097 批次 A：控制台 slider-grid 家族（含 --single 修饰与 AI 表单
