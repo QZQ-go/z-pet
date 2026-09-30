@@ -64,8 +64,6 @@
     grid-template-columns: 1fr;
   }
 
-  .pet-console-slider-grid,
-  .pet-console-slider-grid[data-ai-settings-form],
   .pet-console-metrics,
   .pet-console-asset-grid,
   .pet-ai-config-model-entry,
@@ -217,11 +215,6 @@
 
   .pet-ai-config-model-box {
     margin: 0 14px 14px;
-    padding: 14px;
-  }
-
-  .pet-console-slider-grid[data-ai-settings-form] .pet-console-field {
-    min-height: 0;
     padding: 14px;
   }
 }

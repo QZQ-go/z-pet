@@ -569,27 +569,10 @@ describe('console styles contract', () => {
 	});
 
 	it('keeps the AI settings form controls visually aligned', () => {
-		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form]', [
-			/align-items:\s*stretch;/,
-			/grid-template-columns:\s*repeat\(2,\s*minmax\(320px,\s*1fr\)\);/,
-			/gap:\s*16px;/,
-		]);
-		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field', [
-			/gap:\s*10px;/,
-			/min-height:\s*156px;/,
-			/padding:\s*20px\s+22px;/,
-		]);
-		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field__title', [
-			/font-family:\s*var\(--pet-console-font-display\);/,
-			/font-size:\s*15px;/,
-			/font-weight:\s*600;/,
-			/line-height:\s*1\.3;/,
-			/letter-spacing:\s*0;/,
-		]);
-		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field__hint', [
-			/font-size:\s*12px;/,
-			/line-height:\s*1\.5;/,
-		]);
+		// ZP-2026-0097 批次 A：.pet-console-slider-grid 家族全仓无 renderer 消费
+		//（AI 配置表单直接使用 pet-ui-* 控件），console.css / responsive.css 的
+		// 死声明与正向断言一并删除，负断言锁定其不再回流。
+		expect(styles).not.toMatch(/\.pet-console-slider-grid/);
 		expect(styles).toMatch(/\.pet-ui-text-input,\n\.pet-ui-select\s*\{[^}]*min-height:\s*var\(--pet-ui-control-min-height,\s*48px\);[^}]*padding:\s*0\s+14px;/);
 		expect(styles).toMatch(/\.pet-ui-select\s*\{[^}]*padding-right:\s*38px;/);
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-text-input,\n.pet-console-select');
@@ -675,7 +658,7 @@ describe('console styles contract', () => {
 		expect(styles).not.toMatch(/\.pet-console-nav--demo-inset/);
 	});
 
-	it('adds shared summary-row, section-summary, and advanced-disclosure primitives for the current console markup', () => {
+	it('adds shared summary-row and section-summary primitives for the current console markup', () => {
     expect(styles).not.toMatch(/\.pet-console-summary-hero\s*\{/);
     expect(styles).not.toMatch(/\.pet-console-summary-list\s*\{/);
     expectRuleContains('.pet-console-summary-row', [
@@ -714,17 +697,10 @@ describe('console styles contract', () => {
       /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
       /border-radius:\s*8px;/,
     ]);
-    expectRuleContains('details[data-console-advanced]', [
-      /display:\s*flex;/,
-      /flex-direction:\s*column;/,
-      /gap:\s*12px;/,
-      /padding-top:\s*4px;/,
-    ]);
-    expectRuleContains(/details\[data-console-advanced\]\s*>\s*summary/, [
-      /cursor:\s*pointer;/,
-      /font-size:\s*14px;/,
-      /font-weight:\s*600;/,
-    ]);
+    // ZP-2026-0097 批次 A：details[data-console-advanced] / summary / p 家族全仓
+    // 无 TS renderer 消费（高级页由 pet-ui-settings-* 组合与 data-console-panel-tone
+    // 承接），console-controls.css 死样式删除，正向断言翻转为负断言。
+    expect(styles).not.toMatch(/details\[data-console-advanced\]/);
     expectRuleContains('.pet-console-panel[data-console-panel-tone="advanced"]', [
       /color:\s*var\(--pet-console-text\);/,
     ]);

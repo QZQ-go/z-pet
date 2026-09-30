@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	styles,
 	actionEditorStyles,
+	uiPrimitiveAdaptersStyles,
 	expectRuleContainsFrom,
 	expectNoRuleIn,
 	expectRuleContains,
@@ -572,12 +573,11 @@ describe('action editor styles contract', () => {
       /padding-bottom:\s*0;/,
       /border-bottom:\s*0;/,
     ]);
-    expectRuleContains('.pet-action-editor-action-card__toolbar', [
-      /display:\s*flex;/,
-      /align-items:\s*center;/,
-      /flex-wrap:\s*wrap;/,
-      /gap:\s*8px;/,
-    ]);
+    // ZP-2026-0097 批次 A：action-card __toolbar 无 renderer 消费（标签行由
+    // __tag-row 承接），action-editor-card.css 规则与 adapter 内的 toolbar
+    // selector 部分一并删除，负断言锁定其不再回流。
+    expectNoRule('.pet-action-editor-action-card__toolbar');
+    expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__toolbar .pet-ui-tag');
     expectNoRule('.pet-action-editor-action-card__hint');
     expectRuleContains('.pet-action-editor-action-card__field-grid', [
       /display:\s*grid;/,

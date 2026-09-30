@@ -13,8 +13,7 @@
 .pet-console-textarea--compact {
   min-height: 88px;
 }
-.pet-action-editor-action-card__tag-row .pet-ui-tag,
-.pet-action-editor-action-card__toolbar .pet-ui-tag {
+.pet-action-editor-action-card__tag-row .pet-ui-tag {
   --pet-ui-tag-bg: var(--pet-console-surface-strong, var(--pet-ui-surface-strong));
   --pet-ui-tag-color: var(--pet-console-subtle, var(--pet-ui-text-subtle));
   font-family: var(--pet-console-font-display, var(--pet-ui-font-display));

@@ -1269,13 +1269,6 @@
   white-space: nowrap;
 }
 
-.pet-action-editor-action-card__toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .pet-action-editor-action-card__field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -3,30 +3,6 @@
   white-space: nowrap;
 }
 
-details[data-console-advanced] {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 4px;
-}
-
-details[data-console-advanced] > summary {
-  list-style: none;
-  cursor: pointer;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-details[data-console-advanced] > summary::-webkit-details-marker {
-  display: none;
-}
-
-details[data-console-advanced] > p {
-  margin: 0;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
-  font-size: 13px;
-  line-height: 1.55;
-}
+/* ZP-2026-0097 批次 A：高级页旧 details 折叠家族（data-console-advanced 属性及其
+   summary / p 子元素）全仓无 TS renderer 消费，已删除；外观由 pet-ui-settings-*
+   组合与 data-console-panel-tone 承接，styles-console 测试以负断言锁定不回流。 */

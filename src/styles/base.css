@@ -6,16 +6,6 @@
   --pet-stage-width: calc(var(--pet-subject-base-width) * var(--pet-scale));
   --pet-stage-height: calc(var(--pet-subject-base-height) * var(--pet-scale));
   --pet-scale: 1;
-  --pet-breathe-duration: 4.8s;
-  --pet-sway-duration: 5.6s;
-  --pet-menu-border: rgba(38, 37, 30, 0.1);
-  --pet-menu-border-strong: rgba(38, 37, 30, 0.18);
-  --pet-menu-fill: rgba(242, 241, 237, 0.94);
-  --pet-menu-fill-strong: rgba(235, 234, 229, 0.98);
-  --pet-menu-hover-fill: rgba(255, 255, 255, 0.72);
-  --pet-menu-shadow: 0 20px 48px rgba(38, 37, 30, 0.12), 0 8px 18px rgba(38, 37, 30, 0.06);
-  --pet-menu-text: #26251e;
-  --pet-menu-muted: rgba(38, 37, 30, 0.55);
   --pet-context-menu-border: rgba(15, 23, 42, 0.1);
   --pet-context-menu-border-strong: rgba(15, 23, 42, 0.16);
   --pet-context-menu-fill: rgba(255, 255, 255, 0.78);
@@ -34,7 +24,6 @@
   --pet-visual-bottom-ratio: 0.955199;
   --pet-menu-danger: rgba(104, 61, 48, 0.82);
   --pet-menu-danger-hover: #cf2d56;
-  --pet-overlay-stroke: rgba(255, 255, 255, 0.42);
   font-family: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
   color: #111;
   background: transparent;

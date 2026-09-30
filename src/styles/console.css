@@ -831,37 +831,6 @@
   background: color-mix(in srgb, var(--pet-console-surface) 78%, transparent);
 }
 
-.pet-console-slider-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.pet-console-slider-grid[data-ai-settings-form] {
-  align-items: stretch;
-  grid-template-columns: repeat(2, minmax(320px, 1fr));
-  gap: 16px;
-}
-
-.pet-console-slider-grid[data-ai-settings-form] .pet-console-field {
-  gap: 10px;
-  min-height: 156px;
-  padding: 20px 22px;
-}
-
-.pet-console-slider-grid[data-ai-settings-form] .pet-console-field__title {
-  font-family: var(--pet-console-font-display);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0;
-}
-
-.pet-console-slider-grid[data-ai-settings-form] .pet-console-field__hint {
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.pet-console-slider-grid--single {
-  grid-template-columns: minmax(0, 1fr);
-}
+/* ZP-2026-0097 批次 A：控制台 slider-grid 家族（含 --single 修饰与 AI 表单
+   data-ai-settings-form 派生）全仓 renderer 从不输出，已删除；AI 配置表单直接
+   消费 pet-ui-* 控件，responsive.css 的同名死 selector 一并清理。 */
