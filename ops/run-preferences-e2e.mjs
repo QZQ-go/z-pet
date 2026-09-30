@@ -3,10 +3,12 @@
 //
 // 用临时 identifier（com.qzq.zpet.e2e）构建 debug 包并交替以 packaged origin
 // 与 dev origin 启动，验证两者读写同一 AppLocalData canonical：
-//   1. packaged 读（bootstrap ready，记录 revision R0）
+//   1. packaged 读（bootstrap ready，记录 revision R0，默认 theme=light）
 //   2. packaged 写（set-divider=62，CAS 提交）
 //   3. packaged 再读（revision 增长、divider 保持 62）
-//   4. dev origin 读（http://127.0.0.1:1420 origin）读到同一 revision 与 62
+//   4. packaged 写主题（set-theme=dark，ZP-2026-0097 最小主题偏好覆盖）
+//   5. packaged 再读（revision 再增长一次、theme=dark、divider 不回退）
+//   6. dev origin 读（http://127.0.0.1:1420 origin）读到同一 revision、62 与 dark
 // 全程使用隔离 AppLocalData（e2e identifier），结束清理；不触碰真实
 // com.qzq.zpet 用户数据。结果以 ZPET_E2E_RESULT: JSON 行输出。
 
@@ -238,6 +240,7 @@ async function main() {
 		assert(firstRead.status === "ready", `packaged first read ready (got ${firstRead.status})`);
 		const revision0 = firstRead.revision;
 		assert(typeof revision0 === "number", `initial revision is numeric (${revision0})`);
+		assert(firstRead.themePreference === "light", `default theme preference is light (got ${firstRead.themePreference})`);
 
 		const write = await runE2eBinary("set-divider", "62");
 		assert(write.status === "write-committed", `divider write committed (got ${write.status})`);
@@ -248,14 +251,26 @@ async function main() {
 		assert(secondRead.revision === revision0 + 1, `revision advanced exactly once (${revision0} -> ${secondRead.revision})`);
 		assert(secondRead.dividerPercent === 62, "packaged reload keeps divider 62");
 
-		// 4. dev origin（http://127.0.0.1:1420）读同一 canonical。
+		// 4. 主题偏好（ZP-2026-0097）：light → dark 的单次 CAS 写与冷启动读回。
+		const themeWrite = await runE2eBinary("set-theme", "dark");
+		assert(themeWrite.status === "write-committed", `theme write committed (got ${themeWrite.status})`);
+		assert(themeWrite.themePreference === "dark", `theme persisted as dark (got ${themeWrite.themePreference})`);
+
+		const thirdRead = await runE2eBinary("read");
+		assert(thirdRead.status === "ready", "packaged third read ready");
+		assert(thirdRead.revision === revision0 + 2, `revision advanced exactly once more (${secondRead.revision} -> ${thirdRead.revision})`);
+		assert(thirdRead.themePreference === "dark", "packaged reload keeps theme dark");
+		assert(thirdRead.dividerPercent === 62, "theme write does not regress divider 62");
+
+		// 5. dev origin（http://127.0.0.1:1420）读同一 canonical。
 		const devRead = await runE2eDevOrigin();
 		assert(devRead.status === "ready", `dev-origin read ready (got ${devRead.status})`);
-		assert(devRead.revision === secondRead.revision, `dev origin reads same revision (${devRead.revision} === ${secondRead.revision})`);
+		assert(devRead.revision === thirdRead.revision, `dev origin reads same revision (${devRead.revision} === ${thirdRead.revision})`);
 		assert(devRead.dividerPercent === 62, "dev origin reads divider 62");
-		assert(devRead.activeSuiteId === secondRead.activeSuiteId, "dev origin reads same active suite");
+		assert(devRead.themePreference === "dark", "dev origin reads theme dark");
+		assert(devRead.activeSuiteId === thirdRead.activeSuiteId, "dev origin reads same active suite");
 
-		// 5. 隔离 profile 只含 e2e identifier 数据。
+		// 6. 隔离 profile 只含 e2e identifier 数据。
 		assert(existsSync(join(E2E_APP_DATA, "state", "preferences.json")), "canonical exists in isolated AppLocalData");
 
 		log("ALL CHECKS PASSED");

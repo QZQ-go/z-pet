@@ -38,10 +38,14 @@ tokens.css
 app-shell.css
 ui-primitives.css
 ui-primitive-adapters.css
-view styles
+pet-stage.css
+console / authoring / playground / chat view styles
 responsive.css
 motion-keyframes.css
+window-chrome.css
 ```
+
+`src/styles.css` 是这条顺序的唯一入口；`pet-stage.css` 属于桌宠域表面，`window-chrome.css` 位于最后承接宿主标题栏覆盖。具体 view sheet 的完整顺序由 `src/styles.test.ts` 的 entrypoint contract 锁定，新增或移动样式必须显式更新该契约。
 
 `src/styles.test.ts` 已把这条顺序作为低成本契约测试。调整导入顺序时，应同步确认 cascade 是否仍符合“共享基线先定义，页面语义后补充”的原则。
 

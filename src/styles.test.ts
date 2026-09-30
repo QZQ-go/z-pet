@@ -562,58 +562,91 @@ function getTokenDeclaration(scope: TokensScope, key: string): string {
 }
 
 function readOtherStylesheets(): { name: string; content: string }[] {
-	const stylesDirectory = new URL('./styles/', import.meta.url);
+	function readDirectory(directory: URL, relativeDirectory: string): { name: string; content: string }[] {
+		return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+			const relativePath = `${relativeDirectory}${entry.name}`;
+			if (entry.isDirectory()) {
+				return readDirectory(new URL(`${entry.name}/`, directory), `${relativePath}/`);
+			}
+			if (!entry.isFile() || !entry.name.endsWith('.css') || relativePath === 'styles/tokens.css') {
+				return [];
+			}
+			return [{
+				name: `src/${relativePath}`,
+				content: readFileSync(new URL(entry.name, directory), 'utf8'),
+			}];
+		});
+	}
 
-	return [
-		{ name: 'src/styles.css', content: readFileSync(new URL('./styles.css', import.meta.url), 'utf8') },
-		...readdirSync(stylesDirectory)
-			.filter((fileName) => fileName.endsWith('.css') && fileName !== 'tokens.css')
-			.map((fileName) => ({
-				name: `src/styles/${fileName}`,
-				content: readFileSync(new URL(`./styles/${fileName}`, import.meta.url), 'utf8'),
-			})),
-	];
+	return readDirectory(new URL('./', import.meta.url), '');
 }
 
+const EXPECTED_STYLE_IMPORTS = [
+	'./styles/base.css',
+	'./styles/tokens.css',
+	'./styles/app-shell.css',
+	'./styles/ui-primitives.css',
+	'./styles/ui-primitive-adapters.css',
+	'./styles/pet-stage.css',
+	'./styles/console.css',
+	'./styles/console-ai-settings.css',
+	'./styles/console-backup.css',
+	'./styles/console-legacy-recovery.css',
+	'./styles/console-divider.css',
+	'./styles/console-traits.css',
+	'./styles/console-suite.css',
+	'./styles/console-responsive.css',
+	'./styles/console-assistant-skills.css',
+	'./styles/action-editor.css',
+	'./styles/action-editor-card.css',
+	'./styles/action-editor-picker-page.css',
+	'./styles/action-editor-create-group.css',
+	'./styles/action-editor-picker.css',
+	'./styles/action-editor-material-pool.css',
+	'./styles/console-assets-gallery.css',
+	'./styles/playground.css',
+	'./styles/playground-ui-governance.css',
+	'./styles/playground-action-orchestration-workflow.css',
+	'./styles/gallery-preview.css',
+	'./styles/console-controls.css',
+	'./styles/lab.css',
+	'./styles/chat.css',
+	'./styles/chat-assistant.css',
+	'./styles/quick-input.css',
+	'./styles/pet-reply-bubble.css',
+	'./styles/assistant-space.css',
+	'./styles/chat-story.css',
+	'./styles/story-window.css',
+	'./styles/resize-editor.css',
+	'./styles/responsive.css',
+	'./styles/motion-keyframes.css',
+	'./styles/window-chrome.css',
+];
+
+function normalizedCss(source: string): string {
+	return csstree.generate(csstree.parse(source));
+}
+
+const expectedEntrypoint = EXPECTED_STYLE_IMPORTS.map((path) => `@import "${path}";`).join('\n');
+
 describe('styles entrypoint contract', () => {
-	it('loads shared UI layers before view styles and responsive overrides', () => {
-		const importOrder = [
-			'./styles/base.css',
-			'./styles/tokens.css',
-			'./styles/app-shell.css',
-			'./styles/ui-primitives.css',
-			'./styles/ui-primitive-adapters.css',
-			'./styles/console.css',
-			'./styles/console-ai-settings.css',
-			'./styles/console-divider.css',
-			'./styles/console-traits.css',
-			'./styles/console-suite.css',
-			'./styles/console-responsive.css',
-			'./styles/action-editor.css',
-			'./styles/action-editor-card.css',
-			'./styles/action-editor-picker-page.css',
-			'./styles/action-editor-create-group.css',
-			'./styles/action-editor-picker.css',
-			'./styles/action-editor-material-pool.css',
-			'./styles/console-assets-gallery.css',
-			'./styles/playground.css',
-			'./styles/playground-ui-governance.css',
-			'./styles/gallery-preview.css',
-			'./styles/console-controls.css',
-			'./styles/lab.css',
-			'./styles/chat.css',
-			'./styles/resize-editor.css',
-			'./styles/responsive.css',
-			'./styles/motion-keyframes.css',
-		].map((importPath) => stylesEntrypoint.indexOf(`@import "${importPath}";`));
+	it('loads exactly the documented style sequence', () => {
+		expect(normalizedCss(stylesEntrypoint)).toBe(normalizedCss(expectedEntrypoint));
+	});
 
-		for (const index of importOrder) {
-			expect(index).toBeGreaterThanOrEqual(0);
-		}
+	it.each([
+		'@import "./styles/base.css";',
+		"@import './styles/extra.css';",
+		'@import url("./styles/extra.css");',
+		'@import "./styles/extra.css" screen;',
+		'.extra { color: red; }',
+	])('rejects additional entrypoint content: %s', (extra) => {
+		expect(normalizedCss(`${expectedEntrypoint}\n${extra}`)).not.toBe(normalizedCss(expectedEntrypoint));
+	});
 
-		for (let i = 1; i < importOrder.length; i += 1) {
-			expect(importOrder[i]).toBeGreaterThan(importOrder[i - 1]);
-		}
+	it('normalizes harmless whitespace, quotes and comments without dropping imports', () => {
+		const equivalent = EXPECTED_STYLE_IMPORTS.map((path) => `/* layer */ @import '${path}' ;`).join('\n');
+		expect(normalizedCss(equivalent)).toBe(normalizedCss(expectedEntrypoint));
 	});
 
 	it('keeps Lab on shared UI primitives instead of redefining base controls', () => {
@@ -848,8 +881,82 @@ const PAGE_REPAINT_SHEET_NAMES = [
 	...MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES,
 ] as const;
 const repoSheet = (name: string): SheetRule[] => repoRules(`src/styles/${name}.css`);
+const ALL_STYLE_SHEET_NAMES = [
+	'src/styles/tokens.css',
+	...readOtherStylesheets().map((sheet) => sheet.name),
+];
+const STYLE_SHEET_CLASSIFICATIONS = {
+	gated: new Set([
+		'src/styles.css',
+		'src/styles/tokens.css',
+		'src/styles/ui-primitives.css',
+		'src/styles/ui-primitive-adapters.css',
+		'src/styles/console.css',
+		'src/styles/console-controls.css',
+		'src/styles/console-ai-settings.css',
+		'src/styles/console-backup.css',
+		'src/styles/console-legacy-recovery.css',
+		'src/styles/console-responsive.css',
+		'src/styles/responsive.css',
+		'src/styles/chat.css',
+		'src/styles/quick-input.css',
+		'src/styles/console-suite.css',
+		'src/styles/console-assets-gallery.css',
+		'src/styles/gallery-preview.css',
+		'src/styles/console-assistant-skills.css',
+		'src/styles/console-divider.css',
+		'src/styles/action-editor.css',
+		'src/styles/action-editor-card.css',
+		'src/styles/action-editor-picker.css',
+	]),
+	domain: new Set([
+		'src/styles/base.css',
+		'src/styles/app-shell.css',
+		'src/styles/pet-stage.css',
+		'src/styles/resize-editor.css',
+		'src/styles/window-chrome.css',
+		'src/styles/motion-keyframes.css',
+	]),
+	acknowledgedDebt: new Set([
+		'src/styles/action-editor-create-group.css',
+		'src/styles/action-editor-material-pool.css',
+		'src/styles/action-editor-picker-page.css',
+		'src/styles/assistant-space.css',
+		'src/styles/chat-assistant.css',
+		'src/styles/chat-story.css',
+		'src/styles/console-traits.css',
+		'src/styles/lab.css',
+		'src/styles/pet-reply-bubble.css',
+		'src/styles/playground.css',
+		'src/styles/playground-action-orchestration-workflow.css',
+		'src/styles/playground-ui-governance.css',
+		'src/styles/story-window.css',
+	]),
+} as const;
 
 describe('UI boundary gates (ZP-2026-0097.6)', () => {
+	it('classifies every stylesheet so new surfaces cannot bypass governance', () => {
+		const categories = Object.entries(STYLE_SHEET_CLASSIFICATIONS);
+		const discovered = new Set(ALL_STYLE_SHEET_NAMES);
+		const declared = new Map<string, string[]>();
+		for (const [category, names] of categories) {
+			for (const name of names) {
+				const owners = declared.get(name) ?? [];
+				owners.push(category);
+				declared.set(name, owners);
+			}
+		}
+		const missing = [...discovered].filter((name) => !declared.has(name));
+		const unknown = [...declared.keys()].filter((name) => !discovered.has(name));
+		const duplicated = [...declared.entries()]
+			.filter(([, owners]) => owners.length > 1)
+			.map(([name, owners]) => `${name}: ${owners.join(', ')}`);
+
+		expect(missing, 'every stylesheet must have an intentional governance category').toEqual([]);
+		expect(unknown, 'governance categories must point to existing stylesheets').toEqual([]);
+		expect(duplicated, 'each stylesheet must have exactly one governance category').toEqual([]);
+	});
+
 	it('keeps shared primitives and migrated pages free of raw colors', () => {
 		const findings = RAW_COLOR_SHEET_NAMES.flatMap((name) => rawColorFindings(repoSheet(name)));
 
@@ -900,16 +1007,8 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		expect(registry.componentKeys.has('--pet-ui-modal-scrim-bg')).toBe(true);
 		expect(registry.componentKeys.has('--pet-ui-accent')).toBe(false);
 
-		const scopes: readonly (readonly [string, boolean])[] = [
-			['tokens', true],
-			['ui-primitives', false],
-			['ui-primitive-adapters', false],
-			...MIGRATED_CONSOLE_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
-			...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
-			...MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
-			...MIGRATED_CONSOLE_FAMILY_BATCH_C_SHEET_NAMES.map((name) => [name, false] as const),
-		];
-		const findings = scopes.flatMap(([name, isTokensSheet]) => tokenFindings(repoSheet(name), registry, isTokensSheet));
+		const scopes = ALL_STYLE_SHEET_NAMES.map((name) => [name, name === 'src/styles/tokens.css'] as const);
+		const findings = scopes.flatMap(([name, isTokensSheet]) => tokenFindings(repoRules(name), registry, isTokensSheet));
 
 		expect(findings.map(formatBoundaryViolation), 'token registry gate findings').toEqual([]);
 	});
