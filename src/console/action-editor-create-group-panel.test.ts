@@ -216,6 +216,9 @@ describe("action-editor-create-group-panel", () => {
 		expect(previewMenuTrigger.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(previewMenu.hidden).toBe(true);
 		expect(previewMenuAction.textContent).toContain("替换图片素材");
+		// ZP-2026-0097.5：预览菜单项接共享 pet-ui-menu__item。
+		expect(previewMenuAction.classList.contains("pet-ui-menu__item")).toBe(true);
+		expect(previewMenuAction.classList.contains("pet-context-menu__action")).toBe(false);
 		expect(
 			previewStage.querySelector("[data-action-editor-preview-stage]"),
 		).not.toBeNull();

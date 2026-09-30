@@ -163,7 +163,7 @@ export function renderPetTraitsPanel({
 			⋯
 		</button>
 		<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-traits-preview__menu" data-traits-preview-menu role="menu" hidden>
-			<button class="pet-context-menu__action" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
 		</div>
 	`.trim();
 	const traitsPreviewStageMarkup = renderConsolePetStageFrame({

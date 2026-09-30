@@ -152,6 +152,14 @@ describe('independent assistant space', () => {
 
   it('supports menu arrows, path disclosure and Escape without closing chat work', async () => {
     const { root, app, close, client } = mount(); await app.refresh();
+    // ZP-2026-0097.5：菜单容器/项接共享 pet-ui-menu 基线，仅保留定位领域 class。
+    const menu = root.querySelector<HTMLElement>('[data-space-menu]')!;
+    expect(menu.classList.contains('pet-ui-menu')).toBe(true);
+    expect(menu.classList.contains('pet-context-menu')).toBe(false);
+    for (const item of menu.querySelectorAll('[role="menuitem"]')) {
+      expect(item.classList.contains('pet-ui-menu__item')).toBe(true);
+      expect(item.classList.contains('pet-context-menu__action')).toBe(false);
+    }
     click(root, '[data-space-menu-toggle]');
     expect(document.activeElement).toBe(root.querySelector('[data-space-refresh]'));
     root.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));

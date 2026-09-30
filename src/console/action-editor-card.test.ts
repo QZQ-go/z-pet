@@ -385,6 +385,22 @@ describe("action-editor-card", () => {
     expect(card.querySelector('[data-action-editor-manage-materials="idle"]')).not.toBeNull();
     expect(rowActions?.contains(chooseLibrary)).toBe(true);
     expect(card.querySelector(".pet-action-editor-action-card__menu")?.contains(reset)).toBe(true);
+    // ZP-2026-0097.5：动作组菜单项接共享 pet-ui-menu__item，删除为 --danger。
+    const cardMenuItems = Array.from(
+      card.querySelectorAll<HTMLElement>(
+        ".pet-action-editor-action-card__menu [role='menuitem']",
+      ),
+    );
+    expect(cardMenuItems.length).toBeGreaterThan(0);
+    for (const item of cardMenuItems) {
+      expect(item.classList.contains("pet-ui-menu__item")).toBe(true);
+      expect(item.classList.contains("pet-context-menu__action")).toBe(false);
+    }
+    expect(
+      card
+        .querySelector('[data-action-editor-delete-action-group="idle"]')
+        ?.classList.contains("pet-ui-menu__item--danger"),
+    ).toBe(true);
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
   });
 

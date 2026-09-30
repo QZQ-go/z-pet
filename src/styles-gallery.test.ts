@@ -3,9 +3,11 @@ import {
 	styles,
 	consoleAssetsGalleryStyles,
 	actionEditorStyles,
+	uiPrimitivesStyles,
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
 	expectRuleContains,
+	expectRuleOmits,
 	expectNoRuleIn,
 } from './styles-contract-test-helper';
 
@@ -29,70 +31,79 @@ describe('gallery styles contract', () => {
 	      /gap:\s*12px;/,
 	      /min-width:\s*0;/,
 	    ]);
+	    // ZP-2026-0097.5 第二批：工具条 / 筛选 / 元信息直接消费 canonical token，
+	    // 不再持有 --pet-context-menu-* 或历史配色 alias；console 是本页 own
+	    // namespace，页面几何命名（如 image-preview-inset 输入）保持合法。
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__toolbar', [
 	      /padding:\s*8px\s+10px;/,
+	      /border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-border\)\s+72%,\s*transparent\);/,
 	      /border-radius:\s*10px;/,
-	      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*68%,\s*transparent\);/,
+	      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+68%,\s*transparent\);/,
 	      /box-shadow:\s*none;/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter', [
 	      /display:\s*flex;/,
 	      /align-items:\s*center;/,
 	      /gap:\s*7px;/,
+	      /color:\s*var\(--pet-ui-text-subtle\);/,
+	      /font-family:\s*var\(--pet-ui-font-body\);/,
 	      /font-size:\s*12px;/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select', [
 	      /width:\s*116px;/,
 	      /min-height:\s*var\(--pet-ui-select-menu-trigger-height,\s*30px\);/,
 	      /padding:\s*0\s+26px\s+0\s+10px;/,
+	      /border-color:\s*var\(--pet-ui-border\);/,
 	      /border-radius:\s*7px;/,
-	      /background-color:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*74%,\s*transparent\);/,
+	      /background-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+74%,\s*transparent\);/,
 	      /background-size:\s*4px\s+4px,\s*4px\s+4px;/,
+	      /color:\s*var\(--pet-ui-text\);/,
 	      /font-size:\s*13px;/,
 	      /box-shadow:\s*none;/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select:hover,\n.pet-gallery-library__filter-select:focus-visible', [
-	      /border-color:\s*var\(--pet-console-border-strong\);/,
-	      /background-color:\s*var\(--pet-console-surface\);/,
-	      /box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*9%,\s*transparent\);/,
+	      /border-color:\s*var\(--pet-ui-border-strong\);/,
+	      /background-color:\s*var\(--pet-ui-surface\);/,
+	      /box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+9%,\s*transparent\);/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__meta', [
 	      /gap:\s*10px;/,
 	      /justify-content:\s*flex-end;/,
-	      /color:\s*var\(--pet-console-subtle\);/,
+	      /color:\s*var\(--pet-ui-text-subtle\);/,
 	      /font-size:\s*13px;/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination', [
 	      /gap:\s*4px;/,
 	    ]);
+	    // 分页按钮只保留页面几何密度；颜色 / hover / focus / disabled 状态回归共享按钮基线。
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination > .pet-ui-button', [
 	      /--pet-ui-button-min-height:\s*30px;/,
 	      /--pet-ui-button-padding:\s*0\s+8px;/,
 	      /--pet-ui-button-radius:\s*8px;/,
-	      /--pet-ui-button-hover-bg:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*6%,\s*transparent\);/,
-	      /box-shadow:\s*none;/,
+	      /--pet-ui-button-font-size:\s*13px;/,
 	    ]);
+	    expectRuleOmitsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination > .pet-ui-button', [
+	      /--pet-ui-button-(?:bg|color|border|hover|focus)/,
+	      /(^|\n)\s*(?:color|background|border|box-shadow):/,
+	    ]);
+	    expect(consoleAssetsGalleryStyles).not.toMatch(
+	      /\.pet-gallery-pagination > \.pet-ui-button:disabled\s*\{[^}]*(?:color|background|border|box-shadow):/,
+	    );
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination .pet-ui-pagination__status', [
 	      /min-width:\s*62px;/,
-	      /font-family:\s*var\(--pet-console-font-body\);/,
+	      /color:\s*var\(--pet-ui-text-subtle\);/,
+	      /font-family:\s*var\(--pet-ui-font-body\);/,
 	      /font-size:\s*13px;/,
 	      /letter-spacing:\s*0;/,
 	      /text-align:\s*center;/,
 	    ]);
 	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-library__inspector');
-	    expectRuleContains('.pet-gallery-panel__selection', [
-	      /padding-left:\s*10px;/,
-	      /border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-	      /color:\s*var\(--pet-console-subtle\);/,
-	      /font-size:\s*12px;/,
-	    ]);
-	    expectRuleContains('.pet-gallery-panel__meta', [
-	      /display:\s*flex;/,
-	      /align-items:\s*center;/,
-	      /gap:\s*8px;/,
-	      /font-size:\s*12px;/,
-	      /color:\s*var\(--pet-console-subtle\);/,
-	    ]);
+	    // ZP-2026-0097.5 第二批死规则消亡：面板 selection / meta / feedback 与
+	    // system-badge 已无 renderer 消费，不再保留页面规则。
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-panel__selection');
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-panel__meta');
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-feedback');
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-card__system-badge');
 	    expectRuleContains('.pet-gallery-grid', [
 	      /display:\s*grid;/,
 	      /grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(168px,\s*1fr\)\);/,
@@ -118,18 +129,6 @@ describe('gallery styles contract', () => {
 	    expectRuleContains('.pet-gallery-card__image', [
 	      /object-fit:\s*contain;/,
 	    ]);
-	    expectRuleContains('.pet-gallery-card__system-badge', [
-	      /position:\s*absolute;/,
-	      /top:\s*4px;/,
-	      /left:\s*12px;/,
-	      /min-height:\s*30px;/,
-	      /padding:\s*0;/,
-	      /border:\s*0;/,
-	      /background:\s*transparent;/,
-	      /font-size:\s*9px;/,
-	      /backdrop-filter:\s*none;/,
-	      /text-transform:\s*uppercase;/,
-	    ]);
 	    expectRuleContains('.pet-gallery-card__lock-badge', [
 	      /position:\s*absolute;/,
 	      /left:\s*12px;/,
@@ -148,6 +147,10 @@ describe('gallery styles contract', () => {
 	      /pointer-events:\s*none;/,
 	      /font-size:\s*11px;/,
 	      /transition:\s*opacity\s+160ms\s+ease,\s*transform\s+160ms\s+ease;/,
+	      /border:[^;]*var\(--pet-ui-border\);/,
+	      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+92%,\s*transparent\);/,
+	      /color:\s*var\(--pet-ui-text\);/,
+	      /box-shadow:[^;]*var\(--pet-ui-shadow-[a-z]+\);/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card__lock-badge:hover + .pet-gallery-card__lock-hint', [
 	      /opacity:\s*1;/,
@@ -160,7 +163,7 @@ describe('gallery styles contract', () => {
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-card__menu', [
 	      /position:\s*absolute;/,
 	    ]);
-	    expectRuleContainsFrom(styles, '.pet-ui-menu-trigger,\n.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
+	    expectRuleContainsFrom(styles, '.pet-ui-menu-trigger', [
 	      /width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 	      /min-width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 	      /min-height:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
@@ -168,10 +171,9 @@ describe('gallery styles contract', () => {
 	      /background:\s*transparent;/,
 	      /backdrop-filter:\s*none;/,
 	    ]);
-	    // ZP-2026-0097.5：chat history / route 菜单 adapter 退役，chrome 由共享
-	    // pet-ui-menu 直接提供（styles-shared-ui 测试锁定）；本组保留仍有
-	    // adapter 消费者的 action / gallery / suite 菜单表面。
-	    expectRuleContainsFrom(styles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu', [
+	    // ZP-2026-0097.5 第二批：gallery / suite 菜单 adapter 退役，chrome 由共享
+	    // pet-ui-menu 直接提供；本组只保留仍有 adapter 消费者的 action-editor 表面。
+	    expectRuleContainsFrom(styles, '.pet-ui-menu', [
 	      /min-width:\s*132px;/,
 	      /padding:\s*4px;/,
 	      /border-radius:\s*12px;/,
@@ -186,26 +188,24 @@ describe('gallery styles contract', () => {
 	      /padding:\s*4px;/,
 	      /border-radius:\s*12px;/,
 	    ]);
-	    expectRuleContains('.pet-context-menu__action:disabled', [
-	      /cursor:\s*not-allowed;/,
-	      /opacity:\s*0\.46;/,
+	    // 菜单项迁 pet-ui-menu__item：disabled 光标与不透明度由共享基线负责，
+	    // gallery / suite 页面不再借 pet-context-menu__action。
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu__item:disabled', [
+	      /cursor:\s*default;/,
+	      /opacity:\s*var\(--pet-ui-disabled-opacity\);/,
 	    ]);
+	    expect(consoleAssetsGalleryStyles).not.toMatch(/pet-context-menu/);
 	    expectRuleContains('.pet-gallery-card__caption', [
 	      /margin:\s*0;/,
 	      /padding:\s*0\s+4px;/,
-	      /color:\s*var\(--pet-console-subtle\);/,
-	      /font-family:\s*var\(--pet-console-font-body\);/,
+	      /color:\s*var\(--pet-ui-text-subtle\);/,
+	      /font-family:\s*var\(--pet-ui-font-body\);/,
 	      /overflow:\s*hidden;/,
 	      /white-space:\s*nowrap;/,
 	      /text-overflow:\s*ellipsis;/,
 	      /text-align:\s*center;/,
 	      /font-size:\s*12px;/,
 	      /line-height:\s*1\.5;/,
-	    ]);
-	    expectRuleContains('.pet-gallery-feedback', [
-	      /min-height:\s*18px;/,
-	      /font-size:\s*12px;/,
-	      /color:\s*var\(--pet-console-subtle\);/,
 	    ]);
 	    expect(styles).not.toMatch(/\.pet-gallery-panel__toolbar-summary\s*\{/);
 	    expect(styles).not.toMatch(/\.pet-gallery-panel__toolbar-meta\s*\{/);
@@ -218,12 +218,9 @@ describe('gallery styles contract', () => {
 	  });
 
 	it('styles the dedicated gallery detail window as a preview-left and inspector-right surface', () => {
+		// ZP-2026-0097.5 第二批：窗口族直接消费 canonical token，不再声明局部
+		// --pet-console-* alias；半透明表面用 surface-raised 混合随双主题翻转。
 		expectRuleContains('.pet-gallery-preview-window', [
-			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-			/--pet-console-surface:\s*var\(--pet-ui-surface\);/,
-			/--pet-console-text:\s*var\(--pet-ui-text\);/,
-			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
-			/--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
 			/position:\s*fixed;/,
 			/inset:\s*0;/,
 			/display:\s*grid;/,
@@ -231,7 +228,11 @@ describe('gallery styles contract', () => {
 			/gap:\s*24px;/,
 			/padding:\s*24px;/,
 			/box-sizing:\s*border-box;/,
-			/background:\s*#f5f5f7;/,
+			/background:\s*var\(--pet-ui-bg\);/,
+			/color:\s*var\(--pet-ui-content-primary\);/,
+		]);
+		expectRuleOmits('.pet-gallery-preview-window', [
+			/--pet-console-/,
 		]);
 		expect(styles).not.toMatch(/@media \(max-width: 780px\)[\s\S]*?\.pet-gallery-preview-window\s*\{[\s\S]*?grid-template-columns:\s*1fr;/);
 		expectRuleContains('.pet-gallery-preview-window__preview-pane', [
@@ -246,8 +247,8 @@ describe('gallery styles contract', () => {
 			/gap:\s*18px;/,
 			/padding:\s*20px;/,
 			/border-radius:\s*24px;/,
-			/background:\s*rgba\(255,\s*255,\s*255,\s*0\.82\);/,
-			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(29,\s*29,\s*31,\s*0\.08\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-raised\)\s+82%,\s*transparent\);/,
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--pet-ui-border\);/,
 		]);
 		expectRuleContains('.pet-gallery-preview-window__viewport', [
 			/display:\s*flex;/,
@@ -255,6 +256,8 @@ describe('gallery styles contract', () => {
 			/min-height:\s*0;/,
 			/overflow:\s*hidden;/,
 		]);
+		// stage 是图片 zoom 领域结构，不是共享控件：布局 / 裁切 / 光标与焦点轮廓
+		// 留在页面，颜色全部走 canonical token。
 		expectRuleContains('.pet-gallery-preview-window__stage', [
 			/(^|\n)\s*display:\s*flex;/,
 			/(^|\n)\s*align-items:\s*center;/,
@@ -264,10 +267,17 @@ describe('gallery styles contract', () => {
 			/flex:\s*1;/,
 			/padding:\s*24px;/,
 			/border-radius:\s*18px;/,
-			/background:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/,
-			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(29,\s*29,\s*31,\s*0\.08\);/,
+			/overflow:\s*hidden;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-raised\)\s+72%,\s*transparent\);/,
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--pet-ui-border\);/,
 			/cursor:\s*zoom-in;/,
 		]);
+		expectRuleContains('.pet-gallery-preview-window__stage:focus-visible', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*-2px;/,
+		]);
+		// 图片 contain / zoom 领域行为保持：auto 尺寸、contain、中心变换原点、
+		// 120ms transform 过渡与 zoomed 态禁用过渡。
 		expectRuleContains('.pet-gallery-preview-window__image', [
 			/(^|\n)\s*width:\s*auto;/,
 			/(^|\n)\s*height:\s*auto;/,
@@ -275,20 +285,39 @@ describe('gallery styles contract', () => {
 			/(^|\n)\s*max-height:\s*100%;/,
 			/(^|\n)\s*object-fit:\s*contain;/,
 			/(^|\n)\s*object-position:\s*center;/,
+			/transform-origin:\s*center;/,
+			/transition:\s*transform\s+120ms\s+ease;/,
+			/user-select:\s*none;/,
+			/pointer-events:\s*none;/,
 		]);
-		expectRuleContains('.pet-gallery-preview-window__stage:focus-visible', [
-			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(29,\s*29,\s*31,\s*0\.08\),\s*inset\s+0\s+0\s+0\s+3px\s+rgba\(0,\s*113,\s*227,\s*0\.16\);/,
+		expectRuleContains('.pet-gallery-preview-window__stage[data-gallery-preview-zoomed="true"] .pet-gallery-preview-window__image', [
+			/transition:\s*none;/,
 		]);
+		// 命名输入接共享 pet-ui-text-input：边框 / 底色 / 文字与 focus 全部走共享
+		// 外壳，页面只保留 36px 高、12px 圆角与 0 12px 内边距的详情窗口密度。
 		expectRuleContains('.pet-gallery-preview-window__name-input', [
-			/width:\s*100%;/,
-			/min-height:\s*36px;/,
+			/--pet-ui-control-min-height:\s*36px;/,
+			/--pet-ui-control-radius:\s*12px;/,
 			/padding:\s*0\s+12px;/,
-			/border-radius:\s*12px;/,
-			/border:\s*1px\s+solid\s+rgba\(29,\s*29,\s*31,\s*0\.12\);/,
+		]);
+		expectRuleOmits('.pet-gallery-preview-window__name-input', [
+			/border/,
+			/background/,
+			/\bcolor:/,
+			/box-shadow/,
+			/outline/,
+		]);
+		expect(styles).not.toMatch(/\.pet-gallery-preview-window__name-input:focus(?:-visible)?\s*\{/);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-text-input:focus-visible,\n.pet-ui-textarea:focus-visible,\n.pet-ui-select:focus-visible', [
+			/outline:\s*var\(--pet-ui-focus-field-outline\);/,
+			/outline-offset:\s*2px;/,
 		]);
 		expect(styles).not.toMatch(/\.pet-gallery-preview-window__stage\s*{[^}]*display:\s*grid;/);
 		expect(styles).not.toMatch(/\.pet-gallery-preview-window__stage\s*{[^}]*place-items:\s*center;/);
 		expect(styles).not.toMatch(/\.pet-gallery-preview-window__toolbar\s*\{/);
 		expect(styles).not.toMatch(/\.pet-gallery-preview-window__close\s*\{/);
+		// 旧页内 preview（非活 window）族 CSS 全删：根、backdrop、dialog、header、
+		// viewport、stage、image、close 及其状态不再有任何页面规则。
+		expect(styles).not.toMatch(/\.pet-gallery-preview(?!-window)[\w-]*\s*[,:{]/);
 	});
 });

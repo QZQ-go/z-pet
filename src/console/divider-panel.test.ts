@@ -66,6 +66,9 @@ describe("divider-panel", () => {
 		const trigger = root.querySelector<HTMLButtonElement>("[data-traits-preview-menu-trigger]")!;
 		const menu = root.querySelector<HTMLElement>("[data-traits-preview-menu]")!;
 		const action = root.querySelector<HTMLButtonElement>("[data-traits-divider-open]")!;
+		// ZP-2026-0097.5：人格预览菜单项接共享 pet-ui-menu__item。
+		expect(action.classList.contains("pet-ui-menu__item")).toBe(true);
+		expect(action.classList.contains("pet-context-menu__action")).toBe(false);
 
 		trigger.focus();
 		trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));

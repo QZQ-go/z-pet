@@ -130,6 +130,34 @@ export function mountGalleryPanelInteractions({
 		});
 	};
 
+	const getOpenGalleryMenu = (): HTMLElement | null => {
+		if (isToolbarMenuOpen) {
+			return toolbarMenu;
+		}
+
+		const openMenuId = getOpenGalleryMenuId();
+
+		return openMenuId
+			? menus.find((menu) => menu.dataset.galleryMenu === openMenuId) ?? null
+			: null;
+	};
+
+	const focusGalleryMenuItem = (menu: HTMLElement): void => {
+		menu.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+	};
+
+	// 关闭菜单后焦点回到触发入口；通过 dataset 匹配 itemId，不把 id 拼进选择器。
+	const focusGalleryMenuTrigger = (menuId: string | null): void => {
+		if (menuId === null) {
+			toolbarMenuTrigger?.focus();
+			return;
+		}
+
+		menuTriggers
+			.find((trigger) => trigger.dataset.galleryMenuTrigger === menuId)
+			?.focus();
+	};
+
 	const openGalleryDetailWindow = async (
 		itemId: string | null,
 	): Promise<void> => {
@@ -190,7 +218,12 @@ export function mountGalleryPanelInteractions({
 			}
 
 			closeSelectMenus();
+			const openMenuId = getOpenGalleryMenuId();
+			const toolbarMenuWasOpen = isToolbarMenuOpen;
 			closeAllMenus();
+			if (openMenuId !== null || toolbarMenuWasOpen) {
+				focusGalleryMenuTrigger(toolbarMenuWasOpen ? null : openMenuId);
+			}
 		},
 		{ signal },
 	);
@@ -212,6 +245,9 @@ export function mountGalleryPanelInteractions({
 			isToolbarMenuOpen = !isToolbarMenuOpen;
 			setOpenGalleryMenuId(null);
 			syncGalleryMenuState();
+			if (isToolbarMenuOpen && toolbarMenu) {
+				focusGalleryMenuItem(toolbarMenu);
+			}
 		},
 		{ signal },
 	);
@@ -223,7 +259,40 @@ export function mountGalleryPanelInteractions({
 			isToolbarMenuOpen = false;
 			setOpenGalleryMenuId(null);
 			syncGalleryMenuState();
+			toolbarMenuTrigger?.focus();
 			uploadInput?.click();
+		},
+		{ signal },
+	);
+
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+				return;
+			}
+
+			const menu = getOpenGalleryMenu();
+			if (!menu?.contains(document.activeElement)) {
+				return;
+			}
+
+			const items = Array.from(
+				menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'),
+			);
+			if (items.length === 0) {
+				return;
+			}
+
+			const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+			const nextIndex = event.key === "Home"
+				? 0
+				: event.key === "End"
+					? items.length - 1
+					: (currentIndex + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+
+			event.preventDefault();
+			items[nextIndex]?.focus();
 		},
 		{ signal },
 	);
@@ -331,12 +400,17 @@ export function mountGalleryPanelInteractions({
 					return;
 				}
 
+				const willOpen = getOpenGalleryMenuId() !== targetId;
 				closeSelectMenus();
 				isToolbarMenuOpen = false;
-				setOpenGalleryMenuId(
-					getOpenGalleryMenuId() === targetId ? null : targetId,
-				);
+				setOpenGalleryMenuId(willOpen ? targetId : null);
 				syncGalleryMenuState();
+				if (willOpen) {
+					const menu = menus.find((candidate) => candidate.dataset.galleryMenu === targetId);
+					if (menu) {
+						focusGalleryMenuItem(menu);
+					}
+				}
 			},
 			{ signal },
 		);
@@ -347,24 +421,42 @@ export function mountGalleryPanelInteractions({
 			"click",
 			async () => {
 				const actionType = action.dataset.galleryAction;
+				const itemId = action.dataset.galleryItemId ?? null;
 				if (actionType === "details") {
-					await openGalleryDetailWindow(action.dataset.galleryItemId ?? null);
+					setOpenGalleryMenuId(null);
+					syncGalleryMenuState();
+					focusGalleryMenuTrigger(itemId);
+					await openGalleryDetailWindow(itemId);
 					return;
 				}
 
 				if (actionType === "delete") {
 					const galleryItem = getPreferences().galleryItems.find(
-						(item) => item.id === action.dataset.galleryItemId,
+						(item) => item.id === itemId,
 					);
+					const menuCard = action.closest<HTMLElement>("[data-gallery-card]");
 					setOpenGalleryMenuId(null);
+					syncGalleryMenuState();
+					focusGalleryMenuTrigger(itemId);
 					// 提交确认后再刷新：异步提交窗口内 getPreferences() 仍是旧快照。
 					void applyLocalPreferenceUpdate(() =>
 						preferencesService.deleteGalleryItem(
-							action.dataset.galleryItemId ?? "",
+							itemId ?? "",
 						),
 					).then((outcome) => {
 						if (outcome.status === "committed" || outcome.status === "unchanged") {
+							// 卡片会随 re-render 消失：只在删除流程仍持有焦点时
+							// 恢复到稳定的工具条入口，不抢用户已经移走的新焦点。
+							const deleteFlowStillOwnsFocus = menuCard
+								? menuCard.contains(document.activeElement)
+								: false;
 							syncMarkup();
+							if (deleteFlowStillOwnsFocus) {
+								// syncMarkup 已重挂交互：从当前 DOM 取稳定入口。
+								root
+									.querySelector<HTMLButtonElement>("[data-gallery-toolbar-menu-trigger]")
+									?.focus();
+							}
 						}
 					});
 					if (galleryItem) {
@@ -383,6 +475,7 @@ export function mountGalleryPanelInteractions({
 
 				setOpenGalleryMenuId(null);
 				syncGalleryMenuState();
+				focusGalleryMenuTrigger(itemId);
 			},
 			{ signal },
 		);

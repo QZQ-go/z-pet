@@ -1127,6 +1127,18 @@
   background: var(--pet-ui-surface);
   box-shadow: var(--pet-ui-card-shadow, var(--pet-ui-shadow-surface));
 }
+.pet-ui-surface-card--selectable {
+  --pet-ui-card-shadow: none;
+}
+.pet-ui-surface-card--selectable[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 64%, var(--pet-ui-border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--pet-ui-accent) 24%, transparent),
+    0 8px 18px color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
+}
+.pet-ui-surface-card--selectable:not([aria-current="true"]):focus-within {
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 52%, var(--pet-ui-border));
+}
 .pet-ui-menu-trigger {
   width: var(--pet-ui-menu-trigger-size, 30px);
   min-width: var(--pet-ui-menu-trigger-size, 30px);
@@ -1226,6 +1238,10 @@
   font-weight: 500;
   letter-spacing: var(--pet-ui-tag-letter-spacing, 0.16em);
   text-transform: var(--pet-ui-tag-text-transform, uppercase);
+}
+.pet-ui-tag--selected {
+  --pet-ui-tag-bg: var(--pet-ui-action-selected-bg);
+  --pet-ui-tag-color: var(--pet-ui-action-selected-text);
 }
 .pet-ui-toast-region {
   position: absolute;

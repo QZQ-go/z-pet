@@ -1,11 +1,11 @@
+/*
+ * 独立图库详情窗口（ZP-2026-0097.5 迁移）：
+ * - 窗口族颜色/字体直连 --pet-ui-* canonical token，不再持有 --pet-console-* alias；
+ * - 半透明 surface 用 surface-raised 与 transparent 同比例混合，随双主题翻转；
+ * - 命名输入复用共享 pet-ui-text-input 外观，页面只保留几何密度；
+ * - 图片 stage 的 contain/zoom 领域行为保持不变。
+ */
 .pet-gallery-preview-window {
-  --pet-console-bg: var(--pet-ui-bg);
-  --pet-console-surface: var(--pet-ui-surface);
-  --pet-console-border: var(--pet-ui-border);
-  --pet-console-text: var(--pet-ui-text);
-  --pet-console-muted: var(--pet-ui-text-muted);
-  --pet-console-accent: var(--pet-ui-accent);
-  --pet-console-hover: var(--pet-ui-accent-hover);
   position: fixed;
   inset: 0;
   display: grid;
@@ -13,7 +13,8 @@
   gap: 24px;
   padding: 24px;
   box-sizing: border-box;
-  background: #f5f5f7;
+  background: var(--pet-ui-bg);
+  color: var(--pet-ui-content-primary);
 }
 
 .pet-gallery-preview-window__preview-pane {
@@ -36,8 +37,8 @@
   gap: 18px;
   padding: 20px;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow: inset 0 0 0 1px rgba(29, 29, 31, 0.08);
+  background: color-mix(in srgb, var(--pet-ui-surface-raised) 82%, transparent);
+  box-shadow: inset 0 0 0 1px var(--pet-ui-border);
   overflow: auto;
 }
 
@@ -58,8 +59,8 @@
 
 .pet-gallery-preview-window__eyebrow {
   margin: 0;
-  color: #0071e3;
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--pet-ui-accent);
+  font-family: var(--pet-ui-font-display);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.16em;
@@ -69,23 +70,26 @@
 .pet-gallery-preview-window__title,
 .pet-gallery-preview-window__section-title {
   margin: 0;
-  color: #1d1d1f;
+  color: var(--pet-ui-content-primary);
 }
 
 .pet-gallery-preview-window__title {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--pet-ui-font-display);
   font-size: 28px;
   line-height: 1.08;
   letter-spacing: -0.03em;
   font-weight: 600;
+  /* 长显示名/文件名整体可读：允许任意断词换行，不裁切、不加省略号。 */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pet-gallery-preview-window__subtitle,
 .pet-gallery-preview-window__field-label,
 .pet-gallery-preview-window__metadata dt {
   margin: 0;
-  color: rgba(29, 29, 31, 0.48);
-  font-family: "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--pet-ui-content-low);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -100,8 +104,8 @@
   gap: 12px;
   padding: 16px;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(29, 29, 31, 0.06);
+  background: color-mix(in srgb, var(--pet-ui-surface-raised) 62%, transparent);
+  box-shadow: inset 0 0 0 1px var(--pet-ui-border);
 }
 
 .pet-gallery-preview-window__section-header {
@@ -111,7 +115,7 @@
 }
 
 .pet-gallery-preview-window__section-title {
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--pet-ui-font-display);
   font-size: 18px;
   line-height: 1.18;
   letter-spacing: -0.02em;
@@ -123,15 +127,19 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .pet-gallery-preview-window__field-value,
 .pet-gallery-preview-window__metadata dd {
   margin: 0;
-  color: #1d1d1f;
-  font-family: "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-body);
   font-size: 14px;
   line-height: 1.45;
+  /* 无空格英文长文件名必须换行收纳在 320px 检查栏内；不裁切、不加省略号。 */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pet-gallery-preview-window__metadata {
@@ -140,22 +148,11 @@
   margin: 0;
 }
 
+/* 边框、底色、文字与 focus 走共享 pet-ui-text-input 默认；页面只保留 36px 高、12px 内边距与 12px 圆角的详情窗口密度。 */
 .pet-gallery-preview-window__name-input {
-  width: 100%;
-  min-height: 36px;
+  --pet-ui-control-min-height: 36px;
+  --pet-ui-control-radius: 12px;
   padding: 0 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(29, 29, 31, 0.12);
-  box-sizing: border-box;
-  background: #ffffff;
-  color: #1d1d1f;
-  font: inherit;
-}
-
-.pet-gallery-preview-window__name-input:focus-visible {
-  outline: none;
-  border-color: rgba(0, 113, 227, 0.3);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12);
 }
 
 .pet-gallery-preview-window__stage {
@@ -171,16 +168,15 @@
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: inset 0 0 0 1px rgba(29, 29, 31, 0.08);
+  background: color-mix(in srgb, var(--pet-ui-surface-raised) 72%, transparent);
+  box-shadow: inset 0 0 0 1px var(--pet-ui-border);
   cursor: zoom-in;
-  outline: none;
 }
 
+/* viewport 对 stage 裁切，焦点轮廓内收绘制，避免被 overflow:hidden 裁掉。 */
 .pet-gallery-preview-window__stage:focus-visible {
-  box-shadow:
-    inset 0 0 0 1px rgba(29, 29, 31, 0.08),
-    inset 0 0 0 3px rgba(0, 113, 227, 0.16);
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
 }
 
 .pet-gallery-preview-window__image {
@@ -199,123 +195,4 @@
 
 .pet-gallery-preview-window__stage[data-gallery-preview-zoomed="true"] .pet-gallery-preview-window__image {
   transition: none;
-}
-
-.pet-gallery-preview {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-}
-
-.pet-gallery-preview[hidden] {
-  display: none;
-}
-
-.pet-gallery-preview__backdrop {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(29, 29, 31, 0.32);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.pet-gallery-preview__dialog {
-  width: min(100%, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.pet-gallery-preview__header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 16px 16px 0;
-}
-
-.pet-gallery-preview__viewport {
-  height: calc(100vh - 32px);
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: hidden;
-}
-
-.pet-gallery-preview__stage {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  box-sizing: border-box;
-  overflow: hidden;
-  cursor: zoom-in;
-  outline: none;
-}
-
-.pet-gallery-preview__stage:focus-visible {
-  box-shadow: inset 0 0 0 2px rgba(0, 113, 227, 0.18);
-}
-
-.pet-gallery-preview__image {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: contain;
-  object-position: center;
-  transform-origin: center;
-  transition: transform 120ms ease;
-  user-select: none;
-  pointer-events: none;
-}
-
-.pet-gallery-preview__stage[data-gallery-preview-zoomed="true"] .pet-gallery-preview__image {
-  transition: none;
-}
-
-.pet-gallery-preview__close {
-  width: 32px;
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0;
-  border-radius: 999px;
-  color: rgba(255, 255, 255, 0.88);
-  background: rgba(29, 29, 31, 0.4);
-  border-color: transparent;
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-}
-
-.pet-gallery-preview__close:hover {
-  color: #fff;
-  background: rgba(29, 29, 31, 0.52);
-  border-color: transparent;
-}
-
-.pet-gallery-preview__close:focus-visible {
-  color: #fff;
-  background: rgba(29, 29, 31, 0.56);
-  border-color: rgba(255, 255, 255, 0.2);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
-}
-
-.pet-gallery-preview__close svg {
-  width: 14px;
-  height: 14px;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  fill: none;
 }

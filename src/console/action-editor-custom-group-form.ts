@@ -239,7 +239,7 @@ export function renderCustomActionGroupForm({
 			⋯
 		</button>
 		<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-create-group-page__menu" data-action-editor-create-group-menu role="menu" hidden>
-			<button class="pet-context-menu__action" type="button" role="menuitem" data-action-editor-create-group-image-picker-open>替换图片素材</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-create-group-image-picker-open>替换图片素材</button>
 		</div>
 	`.trim();
   const previewStageMarkup = renderConsolePetStageFrame({

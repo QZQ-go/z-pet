@@ -167,6 +167,11 @@ describe("suite-panel", () => {
 		}
 
 		expect(defaultCard.classList.contains("pet-ui-surface-card")).toBe(true);
+		// ZP-2026-0097.5 第二批：卡选中态 / 焦点环与选中 tag 由共享变体承接。
+		expect(defaultCard.classList.contains("pet-ui-surface-card--selectable")).toBe(true);
+		expect(
+			defaultCard.querySelector(".pet-console-suite-card__status")?.classList.contains("pet-ui-tag--selected"),
+		).toBe(true);
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
 		).not.toBeNull();
@@ -188,6 +193,14 @@ describe("suite-panel", () => {
 		expect(
 			defaultCard.querySelector('[data-suite-action="delete"]')?.textContent?.trim(),
 		).toBe("删除套组");
+		// ZP-2026-0097.5 第二批：菜单项接共享 pet-ui-menu__item，危险项带 --danger。
+		defaultCard.querySelectorAll("[data-suite-menu] [role='menuitem']").forEach((item) => {
+			expect(item.classList.contains("pet-ui-menu__item")).toBe(true);
+			expect(item.classList.contains("pet-context-menu__action")).toBe(false);
+		});
+		expect(
+			defaultCard.querySelector('[data-suite-action="delete"]')?.classList.contains("pet-ui-menu__item--danger"),
+		).toBe(true);
 
 		const trigger = bunnyCard.querySelector<HTMLButtonElement>(
 			'[data-suite-menu-trigger="suite-bunny"]',
@@ -263,12 +276,8 @@ describe("suite-panel", () => {
 		trigger.click();
 
 		expect(menu.hidden).toBe(false);
-		expect(menu.style.getPropertyValue("--pet-console-suite-menu-left")).toBe(
-			"8px",
-		);
-		expect(menu.style.getPropertyValue("--pet-console-suite-menu-top")).toBe(
-			"40px",
-		);
+		expect(menu.style.getPropertyValue("left")).toBe("8px");
+		expect(menu.style.getPropertyValue("top")).toBe("40px");
 	});
 
 	it("keeps the suite toolbar and card menus mutually exclusive", async () => {
@@ -313,6 +322,159 @@ describe("suite-panel", () => {
 		).toBe("true");
 		expect(cardMenu.hidden).toBe(true);
 		expect(cardTrigger.getAttribute("aria-expanded")).toBe("false");
+	});
+
+	it("moves keyboard focus into suite menus and restores the trigger on Escape", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const toolbarTrigger = root.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]")!;
+		toolbarTrigger.click();
+
+		const toolbarMenu = root.querySelector<HTMLElement>("[data-suite-toolbar-menu]")!;
+		const toolbarItems = Array.from(
+			toolbarMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+		);
+		expect(toolbarMenu.hidden).toBe(false);
+		expect(document.activeElement).toBe(toolbarItems[0]);
+
+		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "ArrowDown", bubbles: true,
+		}));
+		expect(document.activeElement).toBe(toolbarItems[1]);
+		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "End", bubbles: true,
+		}));
+		expect(document.activeElement).toBe(toolbarItems[toolbarItems.length - 1]);
+		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Home", bubbles: true,
+		}));
+		expect(document.activeElement).toBe(toolbarItems[0]);
+
+		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Escape", bubbles: true,
+		}));
+		expect(toolbarMenu.hidden).toBe(true);
+		expect(document.activeElement).toBe(toolbarTrigger);
+
+		const cardTrigger = root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')!;
+		cardTrigger.click();
+
+		const cardMenu = root.querySelector<HTMLElement>('[data-suite-menu="suite-bunny"]')!;
+		expect(cardMenu.hidden).toBe(false);
+		expect(document.activeElement).toBe(
+			cardMenu.querySelector<HTMLButtonElement>('[role="menuitem"]'),
+		);
+
+		cardTrigger.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Escape", bubbles: true,
+		}));
+		expect(cardMenu.hidden).toBe(true);
+		expect(document.activeElement).toBe(cardTrigger);
+	});
+
+	it("keeps suite delete confirmation modal focus inside and restores entry focus", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const openDeleteDialog = (): HTMLElement => {
+			root
+				.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+				?.click();
+			root
+				.querySelector<HTMLElement>('[data-suite-card="suite-bunny"]')
+				?.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+				?.click();
+
+			const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+			if (!dialog) {
+				throw new Error("Expected suite delete confirmation dialog to mount");
+			}
+			return dialog;
+		};
+
+		const dialog = openDeleteDialog();
+		expect(document.activeElement).toBe(dialog);
+		// ZP-2026-0097.5 第二批：删除确认内容接共享 dialog copy / title / body，
+		// footer 使用 actions--comfortable，确认按钮为 danger。
+		expect(dialog.querySelector(".pet-ui-dialog__copy .pet-ui-dialog__eyebrow")).not.toBeNull();
+		expect(dialog.querySelector(".pet-ui-dialog__title")).not.toBeNull();
+		expect(dialog.querySelector(".pet-ui-dialog__body")).not.toBeNull();
+		expect(
+			dialog.querySelector(".pet-ui-dialog__actions")?.classList.contains("pet-ui-dialog__actions--comfortable"),
+		).toBe(true);
+		const confirmAction = root.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")!;
+		expect(confirmAction.classList.contains("pet-ui-button--danger")).toBe(true);
+		expect(confirmAction.classList.contains("pet-ui-button--primary")).toBe(false);
+
+		const controls = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button"));
+		for (const control of controls) {
+			const rect = control.getBoundingClientRect();
+			vi.spyOn(control, "getClientRects").mockReturnValue(
+				Object.assign([rect], { item: () => rect }),
+			);
+		}
+		const pressTab = (shiftKey = false): void => {
+			document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+				key: "Tab", shiftKey, bubbles: true, cancelable: true,
+			}));
+		};
+
+		pressTab();
+		expect(document.activeElement).toBe(controls[0]);
+		pressTab(true);
+		expect(document.activeElement).toBe(controls[controls.length - 1]);
+		pressTab();
+		expect(document.activeElement).toBe(controls[0]);
+
+		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Escape", bubbles: true,
+		}));
+		expect(root.querySelector("[data-suite-delete-dialog]")).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-suite-menu-trigger="suite-bunny"]'),
+		);
+
+		openDeleteDialog();
+		root
+			.querySelector<HTMLElement>("[data-suite-delete-dialog]")
+			?.querySelector<HTMLButtonElement>("[data-suite-delete-cancel]")
+			?.click();
+		expect(root.querySelector("[data-suite-delete-dialog]")).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-suite-menu-trigger="suite-bunny"]'),
+		);
+
+		openDeleteDialog();
+		root
+			.querySelector<HTMLElement>("[data-suite-delete-dialog]")
+			?.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")
+			?.click();
+		await flushMicrotasks(12);
+
+		expect(root.querySelector('[data-suite-card="suite-bunny"]')).toBeNull();
+		// 被删卡片的菜单入口随 re-render 消失：确认流程仍持有焦点时回到工具条入口。
+		expect(document.activeElement).toBe(
+			root.querySelector("[data-suite-toolbar-menu-trigger]"),
+		);
 	});
 
 	it("resets the active template-seeded suite from the suite panel", async () => {

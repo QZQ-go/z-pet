@@ -110,6 +110,22 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 // console toast root / action / dismiss）。消息内容控件与舞台领域结构不属于
 // 已迁移 chrome，不进入该类别；lab / playground / action-editor 等其余债务
 // 仍留给后续批次，不做例外账本或数值评分。
+// ZP-2026-0097.5 第二批（suite / gallery）追加：console-suite、
+// console-assets-gallery、gallery-preview 三张 sheet 纳入 raw / alias / token /
+// 重绘门禁。console-suite / console-assets-gallery 的 own namespace 是
+// console：页面本地几何命名（--pet-console-suite-menu-top / -left 定位值、
+// 消费 console 外壳的 --pet-console-image-preview-inset）合法，不改名、不
+// 提升 ui canonical；但历史配色 alias（--pet-console-text / bg / surface /
+// font 等回流）仍须在实现里实际清零（不走本门禁逐 token 豁免）。gallery-preview
+// 活窗口 own 为空，删除全部 console / context alias。adapter 退役族追加
+// suite-delete、suite-menu（含 trigger）、gallery-card menu / trigger，不能
+// 借此禁所有 console 或 action-editor 消费者；business chrome 类别追加
+// suite 菜单 / trigger、gallery 菜单 / trigger、gallery-preview name-input、
+// 分页容器与 suite 卡根 + __status / __active-action / __details（选中 /
+// 焦点 / 选中 tag / 禁用状态由共享 --selectable 与 tag--selected 变体承接）；
+// 共享控件主体族新增 surface-card（已核对已迁页面无 pet-ui-surface-card
+// 旧覆盖）。gallery caption / status / 图片 / stage 与 suite 卡 __preview /
+// __coverage 等子领域结构属于领域内容，不是控件，不进入类别。
 // =============================================================================
 
 interface SheetRule {
@@ -129,19 +145,27 @@ const RAW_COLOR_FUNCTIONS = new Set([
 const CSS_COLOR_SEMANTIC_KEYWORDS = new Set(['transparent', 'currentcolor']);
 
 const CROSS_SURFACE_ALIAS_PATTERN = /^--pet-(?:console|chat|lab|ai|backup|legacy|menu|context-menu)-/;
-// ZP-2026-0097.5 首批退役族：AI / backup / legacy（.3）+ chat 全族与 console-toast 全族。
-// console 只退役 toast 族，不能借此禁止所有 pet-console-* 消费者（suite modal 等仍在下一批）。
-const RETIRED_ADAPTER_FAMILY_PATTERN = /^pet-(?:ai|backup|legacy|chat)-|^pet-console-toast(?:$|[-_])/;
-const RETIRED_ADAPTER_PROPERTY_PATTERN = /^--pet-(?:ai|backup|legacy|chat)-|^--pet-console-toast[-_]/;
-const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings)(?:$|[-_])/;
+// ZP-2026-0097.5 退役族：AI / backup / legacy（.3）+ chat 全族与 console-toast 全族（首批）；
+// 第二批追加 suite-delete 全族、suite-menu（含 trigger）与 gallery-card menu / trigger。
+// console 只退役以上族，不能借此禁止所有 pet-console-* / pet-action-editor-* 消费者
+// （action-editor 菜单、console field range / output、compact textarea 仍是真实 adapter）。
+const RETIRED_ADAPTER_FAMILY_PATTERN = /^pet-(?:ai|backup|legacy|chat)-|^pet-console-toast(?:$|[-_])|^pet-console-suite-delete-|^pet-console-suite-menu(?:$|[-_])|^pet-gallery-card__menu(?:$|[-_])/;
+const RETIRED_ADAPTER_PROPERTY_PATTERN = /^--pet-(?:ai|backup|legacy|chat)-|^--pet-console-toast[-_]|^--pet-console-suite-delete-|^--pet-console-suite-menu-|^--pet-gallery-card__menu-/;
+const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings|surface-card)(?:$|[-_])/;
 const BUSINESS_BUTTON_CLASS_PATTERN = /^pet-console-button(?:$|--)/;
 const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|chat|console|backup|legacy)-[a-z0-9-]*(?:dialog|modal)(?:$|__|--)/;
-// ZP-2026-0097.5 首批已迁移 business chrome：聊天 titlebar 图标按钮、历史 row / menu、
-// composer 图标按钮 / route chip / route 菜单 / 附件菜单、发送按钮（不含字形子元素）、
-// 伙伴舞台菜单入口；快捷输入 close / submit / textarea；console toast root 与子元素
-// （不含 -region 布局壳）。消息内容控件（pet-chat-message*、code-block、editor）与
-// 舞台领域结构不属于已迁移 chrome，不得加入此列表。
-const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)/;
+// ZP-2026-0097.5 已迁移 business chrome。首批：聊天 titlebar 图标按钮、历史
+// row / menu、composer 图标按钮 / route chip / route 菜单 / 附件菜单、发送按钮
+// （不含字形子元素）、伙伴舞台菜单入口；快捷输入 close / submit / textarea；
+// console toast root 与子元素（不含 -region 布局壳）。
+// 第二批：suite 菜单 / trigger、gallery 菜单 / trigger、gallery-preview
+// name-input 与 gallery 分页容器；suite 卡根 + __status / __active-action /
+// __details（选中环 / 焦点环 / 选中 tag / 禁用态迁共享 --selectable /
+// tag--selected / ghost disabled 变体），不含 __preview / __coverage 等子领域
+// 结构。消息内容控件（pet-chat-message*、code-block、editor）、gallery
+// caption / status / 图片 / stage 与舞台领域结构不属于已迁移 chrome，
+// 不得加入此列表。
+const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-gallery-pagination$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$/;
 
 // --pet-ui- 命名空间三段式：系统尺度查 tokens.css 声明；theme canonical 族
 // （content/surface/action/status/on-action/scrim/focus/field/disabled/bg/text/
@@ -757,9 +781,17 @@ describe('semantic token contract', () => {
 // ZP-2026-0097.6 门禁 wiring + fixture 自测（与仓库文件同一检查路径）
 // ZP-2026-0097.5 首批把 chat / quick-input 纳入 raw color、alias 与 token 登记，
 // 并把两页加入页面重绘门禁的受检 sheet。
+// 第二批把 console-suite / console-assets-gallery / gallery-preview 纳入同类
+// 门禁。console-suite / console-assets-gallery 的 own namespace 是 console：
+// 页面几何命名（suite-menu 定位值、image-preview-inset 输入）合法，历史配色
+// alias 由实现实际清零；gallery-preview 活窗口 own 为空，不保留任何
+// console / context alias。
 // =============================================================================
 
-const RAW_COLOR_SHEET_NAMES = ['ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery', 'chat', 'quick-input'] as const;
+const RAW_COLOR_SHEET_NAMES = [
+	'ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
+	'chat', 'quick-input', 'console-suite', 'console-assets-gallery', 'gallery-preview',
+] as const;
 const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['tokens', []],
 	['ui-primitives', []],
@@ -768,17 +800,25 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['console-legacy-recovery', ['legacy']],
 	['chat', ['chat']],
 	['quick-input', []],
+	['console-suite', ['console']],
+	['console-assets-gallery', ['console']],
+	['gallery-preview', []],
 ];
 const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
 	'console', 'console-controls', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
 	'console-responsive', 'responsive',
 ] as const;
 const MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES = ['chat', 'quick-input'] as const;
-const PAGE_REPAINT_SHEET_NAMES = [...MIGRATED_CONSOLE_PAGE_SHEET_NAMES, ...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES] as const;
+const MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES = ['console-suite', 'console-assets-gallery', 'gallery-preview'] as const;
+const PAGE_REPAINT_SHEET_NAMES = [
+	...MIGRATED_CONSOLE_PAGE_SHEET_NAMES,
+	...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES,
+	...MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES,
+] as const;
 const repoSheet = (name: string): SheetRule[] => repoRules(`src/styles/${name}.css`);
 
 describe('UI boundary gates (ZP-2026-0097.6)', () => {
-	it('keeps shared primitives and migrated AI/backup/legacy/chat/quick-input pages free of raw colors', () => {
+	it('keeps shared primitives and migrated pages free of raw colors', () => {
 		const findings = RAW_COLOR_SHEET_NAMES.flatMap((name) => rawColorFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'raw color gate findings').toEqual([]);
@@ -791,11 +831,11 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		expect(findings.map(formatBoundaryViolation), 'cross-surface alias gate findings').toEqual([]);
 	});
 
-	it('keeps retired AI/backup/legacy/chat/console-toast families out of the primitive adapter layer', () => {
+	it('keeps retired AI/backup/legacy/chat/console-toast/suite/gallery families out of the primitive adapter layer', () => {
 		expect(retiredFamilyFindings(repoSheet('ui-primitive-adapters')).map(formatBoundaryViolation), 'retired family gate findings').toEqual([]);
 	});
 
-	it('keeps migrated console, chat and quick-input pages from restyling shared control shells and states', () => {
+	it('keeps migrated console, chat, quick-input, suite and gallery pages from restyling shared control shells and states', () => {
 		const findings = PAGE_REPAINT_SHEET_NAMES.flatMap((name) => controlRestyleFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'page control restyle gate findings').toEqual([]);
@@ -816,6 +856,7 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 			['ui-primitive-adapters', false],
 			...MIGRATED_CONSOLE_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
 			...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
+			...MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
 		];
 		const findings = scopes.flatMap(([name, isTokensSheet]) => tokenFindings(repoSheet(name), registry, isTokensSheet));
 
@@ -891,12 +932,29 @@ describe('UI boundary gate fixtures', () => {
 			['.quick-input-surface__fixture', 'color', '--pet-chat-titlebar-control-size'],
 		]);
 
+		// suite / gallery 页（ZP-2026-0097.5 第二批修正）：console 是本页 own
+		// namespace，页面几何命名（suite-menu 定位值、image-preview-inset 输入）
+		// 合法，不改名也不提升 ui canonical；其他页面 alias 仍算回流。
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:suite-page.css', `
+.pet-console-suite-fixture-menu { top: var(--pet-console-suite-menu-top, 0); left: var(--pet-console-suite-menu-left, 0); right: var(--pet-console-image-preview-inset); background: var(--pet-chat-route-tint); }
+`), ['console']))).toEqual([
+			['.pet-console-suite-fixture-menu', 'background', '--pet-chat-route-tint'],
+		]);
+
+		// gallery-preview 活窗口 own 为空：console 几何 token 同样被拒。
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:gallery-preview-page.css', `
+.pet-gallery-preview-fixture-input { padding: var(--pet-console-image-preview-inset, 8px); }
+`), []))).toEqual([
+			['.pet-gallery-preview-fixture-input', 'padding', '--pet-console-image-preview-inset'],
+		]);
+
 		expect(run((rules) => crossSurfaceAliasFindings(rules, []), 'fixture:shared-clean.css',
 			'.pet-fixture-field { color: var(--pet-ui-text); border: 1px solid var(--pet-ui-border); }')).toEqual([]);
 	});
 
 	it('retired family: flags any selector position, media nesting and family custom properties', () => {
-		// ZP-2026-0097.5：chat 全族与 console-toast 全族加入退役集合。
+		// ZP-2026-0097.5：chat / console-toast（首批）与 suite-delete、suite-menu、
+		// gallery-card menu（第二批）加入退役集合。
 		expect(run(retiredFamilyFindings, 'fixture:adapters.css', `
 .pet-ai-provider-workspace__menu { border: 1px solid var(--pet-ui-border); }
 .pet-backup-dialog__hint .pet-ui-tag { --pet-ui-tag-bg: var(--pet-ui-surface); }
@@ -906,7 +964,14 @@ describe('UI boundary gate fixtures', () => {
 .pet-console-toast__action:hover { background: var(--pet-ui-surface-strong); }
 .pet-console-toast { padding: 14px 16px; }
 .pet-console-toast-region__announcer { position: absolute; }
-.pet-fixture-mix { --pet-chat-route-tint: var(--pet-ui-accent); --pet-console-toast-ink: var(--pet-ui-text); }
+.pet-console-suite-delete-modal { place-items: center; }
+.pet-console-suite-delete-scrim { position: absolute; }
+.pet-console-suite-delete-dialog { padding: 24px; }
+.pet-console-suite-menu { z-index: 45; }
+.pet-console-suite-menu-trigger { color: var(--pet-ui-text); }
+.pet-gallery-card__menu { border: 1px solid var(--pet-ui-border); }
+.pet-gallery-card__menu-trigger { color: var(--pet-ui-text); }
+.pet-fixture-mix { --pet-chat-route-tint: var(--pet-ui-accent); --pet-console-toast-ink: var(--pet-ui-text); --pet-console-suite-delete-ink: var(--pet-ui-text); --pet-console-suite-menu-tint: var(--pet-ui-accent); --pet-gallery-card__menu-ink: var(--pet-ui-text); }
 `)).toEqual([
 			['.pet-ai-provider-workspace__menu', '(selector)', 'pet-ai-provider-workspace__menu'],
 			['.pet-backup-dialog__hint .pet-ui-tag', '(selector)', 'pet-backup-dialog__hint'],
@@ -916,15 +981,26 @@ describe('UI boundary gate fixtures', () => {
 			['.pet-console-toast__action:hover', '(selector)', 'pet-console-toast__action'],
 			['.pet-console-toast', '(selector)', 'pet-console-toast'],
 			['.pet-console-toast-region__announcer', '(selector)', 'pet-console-toast-region__announcer'],
+			['.pet-console-suite-delete-modal', '(selector)', 'pet-console-suite-delete-modal'],
+			['.pet-console-suite-delete-scrim', '(selector)', 'pet-console-suite-delete-scrim'],
+			['.pet-console-suite-delete-dialog', '(selector)', 'pet-console-suite-delete-dialog'],
+			['.pet-console-suite-menu', '(selector)', 'pet-console-suite-menu'],
+			['.pet-console-suite-menu-trigger', '(selector)', 'pet-console-suite-menu-trigger'],
+			['.pet-gallery-card__menu', '(selector)', 'pet-gallery-card__menu'],
+			['.pet-gallery-card__menu-trigger', '(selector)', 'pet-gallery-card__menu-trigger'],
 			['.pet-fixture-mix', '--pet-chat-route-tint', '--pet-chat-route-tint'],
 			['.pet-fixture-mix', '--pet-console-toast-ink', '--pet-console-toast-ink'],
+			['.pet-fixture-mix', '--pet-console-suite-delete-ink', '--pet-console-suite-delete-ink'],
+			['.pet-fixture-mix', '--pet-console-suite-menu-tint', '--pet-console-suite-menu-tint'],
+			['.pet-fixture-mix', '--pet-gallery-card__menu-ink', '--pet-gallery-card__menu-ink'],
 		]);
 
-		// 其余 pet-console-* 消费者仍在下一批（suite modal / menu 等），不能借 toast 退役一并禁止。
+		// action-editor 菜单 / trigger 已直接接入共享 primitive；console field range / output
+		// 与 compact textarea 仍是真实 adapter 消费者。
 		expect(run(retiredFamilyFindings, 'fixture:adapters-clean.css', `
-.pet-console-suite-menu-trigger { color: var(--pet-console-text, var(--pet-ui-text)); }
-.pet-console-suite-delete-scrim { position: absolute; backdrop-filter: blur(18px) saturate(145%); }
-.pet-gallery-card__menu-trigger { color: var(--pet-console-text, var(--pet-ui-text)); }
+.pet-console-field input[type="range"] { accent-color: var(--pet-console-accent, var(--pet-ui-accent)); }
+.pet-console-field output { color: var(--pet-console-text, var(--pet-ui-text)); }
+.pet-console-textarea--compact { min-height: 88px; }
 `)).toEqual([]);
 	});
 
@@ -1034,6 +1110,71 @@ describe('UI boundary gate fixtures', () => {
 .pet-chat-message__action { --pet-ui-pill-action-bg: transparent; --pet-ui-pill-action-hover-bg: var(--pet-ui-surface-strong); }
 .pet-chat-code-block pre { background: var(--pet-ui-code-surface); color: var(--pet-ui-code-text); }
 .pet-chat-stop__icon { background: currentcolor; }
+`)).toEqual([]);
+	});
+
+	it('control restyle: flags ZP-2026-0097.5 suite / gallery chrome repaints, keeps domain content out', () => {
+		expect(run(controlRestyleFindings, 'fixture:suite-gallery-page.css', `
+.pet-console-suite-menu { background: var(--pet-ui-overlay-surface); }
+.pet-console-suite-menu-trigger { color: var(--pet-ui-text); }
+.pet-gallery-card__menu { border: 1px solid var(--pet-ui-border); box-shadow: var(--pet-ui-shadow-card); }
+.pet-gallery-card__menu-trigger { --pet-ui-icon-button-color: var(--pet-ui-text-muted); }
+.pet-gallery-pagination { background: var(--pet-ui-surface); }
+.pet-gallery-pagination > .pet-ui-button { --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-ui-text) 6%, transparent); --pet-ui-button-focus-bg: var(--pet-ui-surface-strong); }
+.pet-gallery-pagination > .pet-ui-button:disabled { color: var(--pet-ui-text-subtle); }
+.pet-gallery-preview-window__name-input { border-color: var(--pet-ui-border); background: var(--pet-ui-surface); }
+.pet-gallery-preview-window__name-input:focus-visible { outline: none; box-shadow: var(--pet-ui-focus-ring); }
+.pet-console-suite-card { --pet-ui-card-shadow: none; }
+.pet-console-suite-card[data-suite-active="true"] { border-color: color-mix(in srgb, var(--pet-ui-accent) 64%, var(--pet-ui-border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--pet-ui-accent) 24%, transparent); }
+.pet-console-suite-card:not([data-suite-active="true"]):focus-within { border-color: color-mix(in srgb, var(--pet-ui-accent) 52%, var(--pet-ui-border)); }
+.pet-console-suite-card__status { --pet-ui-tag-bg: color-mix(in srgb, var(--pet-ui-accent) 9%, var(--pet-ui-surface)); --pet-ui-tag-color: var(--pet-ui-accent-hover); }
+.pet-console-suite-card__active-action:disabled { border-color: color-mix(in srgb, var(--pet-ui-accent) 18%, var(--pet-ui-border)); background: color-mix(in srgb, var(--pet-ui-accent) 8%, var(--pet-ui-surface)); color: var(--pet-ui-accent-hover); }
+`)).toEqual([
+			['.pet-console-suite-menu', 'background', 'business chrome pet-console-suite-menu'],
+			['.pet-console-suite-menu-trigger', 'color', 'business chrome pet-console-suite-menu-trigger'],
+			['.pet-gallery-card__menu', 'border', 'business chrome pet-gallery-card__menu'],
+			['.pet-gallery-card__menu', 'box-shadow', 'business chrome pet-gallery-card__menu'],
+			['.pet-gallery-card__menu-trigger', '--pet-ui-icon-button-color', 'business chrome pet-gallery-card__menu-trigger'],
+			['.pet-gallery-pagination', 'background', 'business chrome pet-gallery-pagination'],
+			['.pet-gallery-pagination > .pet-ui-button', '--pet-ui-button-hover-bg', 'shared control pet-ui-button'],
+			['.pet-gallery-pagination > .pet-ui-button', '--pet-ui-button-focus-bg', 'shared control pet-ui-button'],
+			['.pet-gallery-pagination > .pet-ui-button:disabled', 'color', 'shared control pet-ui-button'],
+			['.pet-gallery-preview-window__name-input', 'border-color', 'business chrome pet-gallery-preview-window__name-input'],
+			['.pet-gallery-preview-window__name-input', 'background', 'business chrome pet-gallery-preview-window__name-input'],
+			['.pet-gallery-preview-window__name-input:focus-visible', 'outline', 'business chrome pet-gallery-preview-window__name-input'],
+			['.pet-gallery-preview-window__name-input:focus-visible', 'box-shadow', 'business chrome pet-gallery-preview-window__name-input'],
+			['.pet-console-suite-card', '--pet-ui-card-shadow', 'business chrome pet-console-suite-card'],
+			['.pet-console-suite-card[data-suite-active="true"]', 'border-color', 'business chrome pet-console-suite-card'],
+			['.pet-console-suite-card[data-suite-active="true"]', 'box-shadow', 'business chrome pet-console-suite-card'],
+			['.pet-console-suite-card:not([data-suite-active="true"]):focus-within', 'border-color', 'business chrome pet-console-suite-card'],
+			['.pet-console-suite-card__status', '--pet-ui-tag-bg', 'business chrome pet-console-suite-card__status'],
+			['.pet-console-suite-card__status', '--pet-ui-tag-color', 'business chrome pet-console-suite-card__status'],
+			['.pet-console-suite-card__active-action:disabled', 'border-color', 'business chrome pet-console-suite-card__active-action'],
+			['.pet-console-suite-card__active-action:disabled', 'background', 'business chrome pet-console-suite-card__active-action'],
+			['.pet-console-suite-card__active-action:disabled', 'color', 'business chrome pet-console-suite-card__active-action'],
+		]);
+
+		// 菜单定位 / name-input 几何（含 control 变量与 caret）与分页几何上下文允许；
+		// suite 卡只保留圆角等几何，选中环 / 焦点环 / 选中 tag / 禁用态由共享变体承接；
+		// gallery caption / 图片 / stage 与 suite 卡 __preview / __coverage 等子领域
+		// 结构是领域内容，不是控件，重绘不在此门禁内。
+		expect(run(controlRestyleFindings, 'fixture:suite-gallery-layout.css', `
+.pet-console-suite-menu { position: fixed; top: var(--pet-console-suite-menu-top, 0); left: var(--pet-console-suite-menu-left, 0); z-index: 45; max-width: calc(100vw - 16px); }
+.pet-console-suite-menu-trigger { --pet-ui-menu-trigger-size: 32px; }
+.pet-gallery-card__menu { position: absolute; top: 44px; right: 12px; z-index: 6; }
+.pet-gallery-card__menu-trigger { --pet-ui-menu-trigger-size: 32px; }
+.pet-gallery-pagination { gap: 4px; }
+.pet-gallery-pagination > .pet-ui-button { --pet-ui-button-min-height: 30px; --pet-ui-button-padding: 0 8px; --pet-ui-button-radius: 8px; --pet-ui-button-font-size: 13px; }
+.pet-gallery-preview-window__name-input { width: 100%; min-height: 36px; padding: 0 12px; --pet-ui-control-radius: 12px; caret-color: var(--pet-ui-accent); }
+.pet-gallery-card__caption { color: var(--pet-ui-text-subtle); font-size: 12px; text-align: center; }
+.pet-console-suite-card { --pet-ui-card-radius: 8px; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+.pet-console-suite-card__status { --pet-ui-tag-letter-spacing: 0; font-weight: 600; white-space: nowrap; }
+.pet-console-suite-card__details { min-width: 0; }
+.pet-console-suite-card__preview { height: clamp(220px, 21vw, 280px); border: 0; background: color-mix(in srgb, var(--pet-ui-surface-soft) 64%, transparent); }
+.pet-console-suite-card__coverage-track { height: 4px; background: var(--pet-ui-surface-strong); }
+.pet-gallery-card__image { object-fit: contain; object-position: center; }
+.pet-gallery-preview-window__stage { cursor: zoom-in; background: color-mix(in srgb, var(--pet-ui-surface) 72%, transparent); }
+.pet-gallery-preview-window__image { transition: transform 120ms ease; user-select: none; }
 `)).toEqual([]);
 	});
 

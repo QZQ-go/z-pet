@@ -16,6 +16,7 @@ import {
 	expectRuleOmitsFrom,
 	expectNoRuleIn,
 	expectRuleContains,
+	expectRuleOmits,
 	expectNoRule,
 } from './styles-contract-test-helper';
 import { PET_CONSOLE_UI_CLASSES } from './console/ui-classes';
@@ -945,16 +946,12 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-menu-trigger');
 		// AI tag 的死 adapter（pet-ai-config-card__meta / service-preset 标签）随 DOM 改用共享默认值一并删除。
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-ai-config-card__meta .pet-ui-tag,\n.pet-ai-service-preset-card__models .pet-ui-tag');
-		// chat dialog / scrim adapter 已随 ZP-2026-0097.5 退役（下方 chat chrome 测试锁定）；
-		// 套组删除确认窗口仍在下一批，modal / scrim 外壳继续由 adapter 真实消费。
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-console-suite-delete-modal', [
-			/position:\s*fixed;/,
-			/place-items:\s*center;/,
-		]);
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-console-suite-delete-scrim', [
-			/position:\s*absolute;/,
-			/backdrop-filter:\s*blur\(18px\)\s*saturate\(145%\);/,
-		]);
+		// suite-delete modal / scrim / dialog adapter（ZP-2026-0097.5 第二批）退役：DOM 已携带
+		// pet-ui-modal / pet-ui-modal__scrim / pet-ui-dialog，外壳与 footer 按钮密度全部由
+		// 共享层提供（见下方 suite / gallery 退役测试）。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-suite-delete-modal');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-suite-delete-scrim');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-suite-delete-dialog');
 	});
 
 	it('defines the ZP-2026-0097.5 chat chrome variants on canonical tokens in the shared layer', () => {
@@ -1117,6 +1114,48 @@ describe('shared UI styles contract', () => {
 		]);
 	});
 
+	it('retires suite / gallery menu adapters and lifts suite card selection states into shared variants (ZP-2026-0097.5)', () => {
+		// suite-delete 全族与 suite-menu / gallery-card menu（含 trigger）adapter 退役：
+		// DOM 已携带 pet-ui-modal / pet-ui-dialog / pet-ui-menu，外壳不再复制。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-suite-menu');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-suite-menu-trigger');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-gallery-card__menu');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-gallery-card__menu-trigger');
+		// 共享替代契约：确认窗口 modal / scrim 外壳、菜单 chrome 与 footer 按钮密度。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-modal', [
+			/position:\s*fixed;/,
+			/place-items:\s*center;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-modal__scrim', [
+			/position:\s*absolute;/,
+			/backdrop-filter:\s*blur\(18px\)\s+saturate\(145%\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu', [
+			/min-width:\s*132px;/,
+			/padding:\s*4px;/,
+			/border-radius:\s*12px;/,
+		]);
+		// 套组卡选中 / 焦点环与选中 tag 提升为共享变体，全部消费 canonical token；
+		// 页面不再复制 accent 混色的选中外壳。这里只锁 ownership / state
+		// （selectable 默认无卡投影、选中态 accent 边界 + 双层 accent 环 / 光晕、
+		// 非选中 focus-within accent 边界、selected tag 走 selected 语义），
+		// 不锁定页面历史混色数字，具体数值由主 Agent 浏览器验收。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card--selectable', [
+			/--pet-ui-card-shadow:\s*none;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card--selectable[aria-current="true"]', [
+			/border-color:[^;}]*var\(--pet-ui-accent\)/,
+			/box-shadow:[^;}]*color-mix\(in srgb,\s*var\(--pet-ui-accent\)[^;}]*color-mix\(in srgb,\s*var\(--pet-ui-accent\)/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card--selectable:not([aria-current="true"]):focus-within', [
+			/border-color:[^;}]*var\(--pet-ui-accent\)/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag--selected', [
+			/--pet-ui-tag-bg:\s*var\(--pet-ui-action-selected-bg\);/,
+			/--pet-ui-tag-color:\s*var\(--pet-ui-action-selected-text\);/,
+		]);
+	});
+
 	it('keeps business adapters thin where real DOM carries shared primitive classes', () => {
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-button,\n.pet-chat-history__load-more');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-field');
@@ -1138,15 +1177,10 @@ describe('shared UI styles contract', () => {
 		// 迁到共享 pet-ui-dialog__actions--comfortable 与 pet-ui-dialog__title（见下方变体测试）。
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__button');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__copy h3');
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
-			/color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
-		]);
-		// 组合菜单 adapter 只保留 action / gallery / suite 消费者；chat history / route
-		// 菜单 chrome 改由共享 pet-ui-menu 基线直接提供（chat chrome 退役测试锁定）。
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu', [
-			/border:\s*1px\s+solid\s+var\(--pet-context-menu-border,\s*var\(--pet-ui-border\)\);/,
-			/box-shadow:\s*var\(--pet-context-menu-shadow,\s*var\(--pet-ui-shadow-card\)\);/,
-		]);
+		// ZP-2026-0097.5 第二批：action-editor 菜单容器与触发入口已直接接入
+		// shared menu / trigger；adapter 不再保留菜单外壳。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu-trigger');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu');
 		expectNoRuleIn(consoleControlsStyles, '.pet-console-button');
 		expectNoRuleIn(consoleStyles, /^\.pet-console-field$/);
 		expectNoRuleIn(consoleStyles, '.pet-console-suite-delete-modal');
@@ -1235,9 +1269,10 @@ describe('shared UI styles contract', () => {
 			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
 			/--pet-console-font-mono:\s*var\(--pet-ui-font-mono\);/,
 		]);
-		expectRuleContains('.pet-gallery-preview-window', [
-			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
+		// gallery-preview 窗口（ZP-2026-0097.5 第二批）不再自带局部 console alias：
+		// 窗口族直接消费 canonical token（styles-gallery 测试锁定映射与几何回归）。
+		expectRuleOmits('.pet-gallery-preview-window', [
+			/--pet-console-/,
 		]);
 	});
 

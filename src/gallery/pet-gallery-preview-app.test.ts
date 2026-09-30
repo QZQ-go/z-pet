@@ -36,14 +36,16 @@ function createStorageStub(): Storage {
 	};
 }
 
-function seedDetailPayload(storage: Storage, overrides: Partial<{
+type GalleryDetailPayloadOverrides = Partial<{
 	itemId: string | null;
 	src: string;
 	title: string;
 	fallbackTitle: string;
 	originalImageName: string;
 	editable: boolean;
-}> = {}): void {
+}>;
+
+function seedDetailPayload(storage: Storage, overrides: GalleryDetailPayloadOverrides = {}): void {
 	storage.setItem(
 		PET_GALLERY_PREVIEW_STORAGE_KEY,
 		JSON.stringify({
@@ -167,17 +169,28 @@ function getNameInput(root: HTMLElement): HTMLInputElement {
 	return input;
 }
 
-async function mountDetailWindow(): Promise<{ root: HTMLElement; cleanup: () => void; storage: Storage }> {
+async function mountDetailWindow(
+	payloadOverrides: GalleryDetailPayloadOverrides = {},
+): Promise<{ root: HTMLElement; cleanup: () => void; storage: Storage }> {
 	const storage = createStorageStub();
 	vi.stubGlobal('localStorage', storage);
-	seedDetailPayload(storage);
+	seedDetailPayload(storage, payloadOverrides);
 	await seedPreferences(storage);
 	window.history.replaceState({}, '', 'http://localhost:3000/?view=gallery-preview');
 
 	const root = document.createElement('div');
-	const cleanup = await mountPetGalleryPreviewApp(root);
+	// 挂进 document：focus / activeElement 行为只有在真实文档树里才成立。
+	document.body.appendChild(root);
+	const unmount = await mountPetGalleryPreviewApp(root);
 
-	return { root, cleanup, storage };
+	return {
+		root,
+		cleanup: () => {
+			unmount();
+			root.remove();
+		},
+		storage,
+	};
 }
 
 describe('pet-gallery-preview-app', () => {
@@ -201,9 +214,14 @@ describe('pet-gallery-preview-app', () => {
 		expect(root.textContent).toContain('分辨率');
 		expect(root.textContent).toContain('文件类型');
 		expect(root.textContent).toContain('文件大小');
-		expect(root.querySelector('[data-gallery-detail-action="edit"]')?.textContent).toContain('编辑');
+		const editAction = root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]');
+		expect(editAction?.textContent).toContain('编辑');
+		// 真实接线：页头操作直接复用共享 ghost button，不在页面复制按钮外观。
+		expect(editAction?.classList.contains('pet-ui-button')).toBe(true);
+		expect(editAction?.classList.contains('pet-ui-button--ghost')).toBe(true);
 		expect(root.querySelector('[data-gallery-detail-action="save"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-detail-action="cancel"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-detail-name-input]')).toBeNull();
 
 		cleanup();
 	});
@@ -244,16 +262,35 @@ describe('pet-gallery-preview-app', () => {
 		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')?.click();
 
 		const input = getNameInput(root);
+		// 真实接线：输入复用共享 pet-ui-text-input 外观，页面类只保留几何密度。
+		expect(input.classList.contains('pet-ui-text-input')).toBe(true);
+		expect(input.classList.contains('pet-gallery-preview-window__name-input')).toBe(true);
+		expect(document.activeElement).toBe(input);
+		// 可访问关联：label for 指向输入 id，屏幕阅读器可读出「显示名称」。
+		const fieldLabel = root.querySelector<HTMLLabelElement>(
+			'.pet-gallery-preview-window__field-label[for="pet-gallery-detail-name-input"]',
+		);
+		expect(fieldLabel?.textContent).toBe('显示名称');
+		expect(document.getElementById('pet-gallery-detail-name-input')).toBe(input);
+		const saveButton = root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="save"]');
+		expect(saveButton?.classList.contains('pet-ui-button--primary')).toBe(true);
+		const cancelButton = root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="cancel"]');
+		expect(cancelButton?.classList.contains('pet-ui-button--ghost')).toBe(true);
+
 		input.value = '休息室待机';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 
-		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="save"]')?.click();
+		saveButton?.click();
 
 		await vi.waitFor(() => {
 			expect(getDisplayName(root).textContent).toContain('休息室待机');
 		});
 		expect(root.querySelector('[data-gallery-detail-action="edit"]')?.textContent).toContain('编辑');
 		expect(root.querySelector('[data-gallery-detail-action="save"]')).toBeNull();
+		// 保存成功退出编辑后，焦点回到新的编辑入口，而不是 body。
+		expect(document.activeElement).toBe(
+			root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]'),
+		);
 
 		const persisted = readSandboxPreferences(storage);
 		expect(persisted.galleryItems.find((item) => item.id === 'gallery-1')?.userImageName).toBe(
@@ -303,6 +340,33 @@ describe('pet-gallery-preview-app', () => {
 		cleanup();
 	});
 
+	it('keeps locked payloads read-only without rendering rename affordances', async () => {
+		const { root, cleanup } = await mountDetailWindow({ editable: false });
+
+		expect(root.querySelector('[data-gallery-detail-action="edit"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-detail-action="save"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-detail-action="cancel"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-detail-name-input]')).toBeNull();
+		expect(getDisplayName(root).textContent).toContain('安静待机');
+		expect(root.querySelector('.pet-gallery-preview-window__actions')?.textContent?.trim()).toBe('');
+
+		cleanup();
+	});
+
+	it('keeps long English original filenames fully rendered in the metadata rows', async () => {
+		const longName = 'a-really-long-english-image-filename-from-batch-export-001.png';
+		// itemId 为空：不与快照中的图库项交叉覆盖，载荷文件名即为展示值。
+		const { root, cleanup } = await mountDetailWindow({ itemId: null, originalImageName: longName });
+
+		const rows = Array.from(root.querySelectorAll('.pet-gallery-preview-window__metadata-row'));
+		const originalNameRow = rows.find((row) => row.querySelector('dt')?.textContent === '原始名称');
+		expect(originalNameRow?.querySelector('dd')?.textContent).toBe(longName);
+		// 文件类型从长文件名推导，不因长度截断而丢失。
+		expect(root.textContent).toContain('PNG');
+
+		cleanup();
+	});
+
 	it('cancels local edits without mutating persisted gallery preferences', async () => {
 		const { root, cleanup, storage } = await mountDetailWindow();
 
@@ -318,6 +382,10 @@ describe('pet-gallery-preview-app', () => {
 		expect(
 			readSandboxPreferences(storage).galleryItems.find((item) => item.id === 'gallery-1')?.userImageName,
 		).toBe('安静待机');
+		// 取消编辑后焦点恢复到新的编辑入口。
+		expect(document.activeElement).toBe(
+			root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]'),
+		);
 
 		cleanup();
 	});
@@ -338,6 +406,10 @@ describe('pet-gallery-preview-app', () => {
 		expect(root.querySelector('[data-gallery-detail-action="save"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-detail-action="cancel"]')).toBeNull();
 		expect(getDisplayName(root).textContent).toContain('安静待机');
+		// Escape 取消编辑同样恢复编辑入口焦点。
+		expect(document.activeElement).toBe(
+			root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]'),
+		);
 
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
@@ -393,6 +465,53 @@ describe('pet-gallery-preview-app', () => {
 		});
 		expect(getNameInput(root).value).toBe('保存失败的草稿');
 		expect(getDisplayName(root).textContent).toContain('安静待机');
+
+		cleanup();
+	});
+
+	it('does not reclaim focus when the editing flow is cancelled while a save is in flight', async () => {
+		const { root, cleanup } = await mountDetailWindow();
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')?.click();
+		const input = getNameInput(root);
+		input.value = '异步竞争命名';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		// 保存进入飞行中（提交 promise 未决）后立刻取消编辑。
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="save"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="cancel"]')?.click();
+
+		await vi.waitFor(() => {
+			// 提交最终落库，显示名由订阅追平（重渲染会替换编辑按钮节点）。
+			expect(getDisplayName(root).textContent).toContain('异步竞争命名');
+		});
+		await flushMicrotasks(4);
+		// 迟到的保存回包不重绘编辑态、不抢走取消后恢复的编辑入口焦点。
+		expect(root.querySelector('[data-gallery-detail-action="save"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-detail-name-input]')).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]'),
+		);
+
+		cleanup();
+	});
+
+	it('skips the stale save continuation after the window is disposed', async () => {
+		const { root, cleanup, storage } = await mountDetailWindow();
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')?.click();
+		const input = getNameInput(root);
+		input.value = '卸载后不应回写';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="save"]')?.click();
+
+		// 窗口卸载后，飞行中的保存不得再重绘或回写预览载荷。
+		cleanup();
+		root.remove();
+		await flushMicrotasks(6);
+
+		const storedPayload = storage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY);
+		expect(storedPayload).not.toBeNull();
+		expect(JSON.parse(storedPayload as string).title).toBe('Quiet idle');
 
 		cleanup();
 	});
@@ -459,6 +578,8 @@ describe('pet-gallery-preview-app', () => {
 		expect(getPreviewImage(root).getAttribute('src')).toBe('/working.webp');
 		expect(getPreviewImage(root).getAttribute('alt')).toBe('工作状态');
 		expect(getPreviewImage(root).style.transform).toBe('translate(0px, 0px) scale(1)');
+		// 载荷切换后焦点回到缩放舞台，键盘用户不会停留在已重建的旧节点。
+		expect(document.activeElement).toBe(stage);
 
 		cleanup();
 	});

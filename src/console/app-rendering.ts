@@ -565,7 +565,7 @@ function renderConsoleWorkspaceHeaderActions({
 				"data-gallery-toolbar-menu-trigger": null,
 			},
 			menuItemsMarkup: `
-				<button class="pet-context-menu__action" type="button" role="menuitem" data-gallery-toolbar-upload>上传图片</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-gallery-toolbar-upload>上传图片</button>
 			`.trim(),
 		});
 	}
@@ -585,10 +585,10 @@ function renderConsoleWorkspaceHeaderActions({
 					"data-suite-toolbar-menu-trigger": null,
 				},
 				menuItemsMarkup: `
-				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-add-default>添加默认套组</button>
-				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-import>导入文件</button>
-				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-import-directory>导入目录</button>
-				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-hatch-import>安装 Hatch 结果</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-add-default>添加默认套组</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-import>导入文件</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-import-directory>导入目录</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-hatch-import>安装 Hatch 结果</button>
 				`.trim(),
 			})}
 		</div>

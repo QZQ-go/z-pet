@@ -17,7 +17,6 @@
 .pet-assistant-space .pet-ui-icon-button { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
 .pet-assistant-space__menu-anchor { position: relative; }
 .pet-assistant-space__menu { position: absolute; top: calc(100% + 6px); right: 0; left: auto; z-index: 3; min-width: 152px; width: max-content; max-width: calc(100vw - 40px); }
-.pet-assistant-space__menu .pet-context-menu__action { font-size: 13px; }
 .pet-assistant-space [hidden] { display: none !important; }
 .pet-assistant-space__body { flex: 1; min-height: 0; overflow: auto; padding: 18px 20px; overscroll-behavior: contain; }
 .pet-assistant-space__body h2 { margin: 0 0 6px; color: var(--pet-ui-text-muted); font-size: 12px; font-weight: 500; }

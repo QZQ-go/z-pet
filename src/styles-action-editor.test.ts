@@ -689,8 +689,8 @@ describe('action editor styles contract', () => {
 		]);
 		expectNoRule('.pet-action-editor-action-card__preview-overlay');
 		expectRuleContains('.pet-action-editor-action-card__preview-trigger:hover,\n.pet-action-editor-action-card__preview-trigger:focus-visible', [
-			/border-color:\s*var\(--pet-context-menu-border-strong\);/,
-			/box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/,
+			/border-color:\s*var\(--pet-ui-border-strong\);/,
+			/box-shadow:\s*0\s+0\s+0\s+1px\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*8%,\s*transparent\);/,
 			/outline:\s*none;/,
 		]);
 		expectNoRule('.pet-action-editor-action-card__preview-trigger:hover .pet-action-editor-action-card__preview-overlay,\n.pet-action-editor-action-card__preview-trigger:focus-visible .pet-action-editor-action-card__preview-overlay');
@@ -717,17 +717,21 @@ describe('action editor styles contract', () => {
 			/flex:\s*0\s+0\s+auto;/,
 			/min-height:\s*34px;/,
 			/padding:\s*0\s+12px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*transparent\);/,
-			/color:\s*var\(--pet-console-accent\);/,
+		]);
+		// 外壳颜色（背景 / 边框 / 文字）由共享 .pet-ui-button 变体提供，页面层只定几何。
+		expectRuleOmits('.pet-action-editor-picker-page__back', [
+			/\bbackground(?:-color)?:/,
+			/\bborder(?:-color)?:/,
+			/\bcolor:/,
 		]);
 		expectNoRule('.pet-action-editor-picker-page__back svg');
 		expectRuleContains('[data-action-editor-picker]', [
 			/display:\s*grid;/,
 			/gap:\s*20px;/,
 			/padding:\s*16px;/,
-			/border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*24px;/,
-			/background:\s*[\s\S]*var\(--pet-context-menu-fill\);/,
+			/background:\s*var\(--pet-ui-overlay-surface\);/,
 			/backdrop-filter:\s*blur\(24px\)\s+saturate\(160%\);/,
 		]);
 		expect(styles).not.toMatch(/\[data-action-editor-picker-preview\]\s*\{/);
@@ -741,7 +745,7 @@ describe('action editor styles contract', () => {
 			/min-height:\s*44px;/,
 			/padding:\s*0\s+14px;/,
 			/border-radius:\s*14px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*90%,\s*transparent\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*90%,\s*transparent\);/,
 		]);
 		expectRuleContains('.pet-action-editor-picker__search-icon', [
 			/flex:\s*0\s+0\s+auto;/,
@@ -774,9 +778,9 @@ describe('action editor styles contract', () => {
 			/flex-direction:\s*column;/,
 			/gap:\s*10px;/,
 			/padding:\s*10px;/,
-			/border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*18px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*transparent\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*88%,\s*transparent\);/,
 			/font-family:\s*var\(--pet-console-font-display\);/,
 			/font-size:\s*13px;/,
 			/font-weight:\s*500;/,
@@ -785,16 +789,16 @@ describe('action editor styles contract', () => {
 			/backdrop-filter:\s*blur\(16px\)\s+saturate\(140%\);/,
 		]);
 		expectRuleContains('[data-action-editor-picker-item-current="true"]', [
-			/border-color:\s*var\(--pet-context-menu-border-strong\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*96%,\s*var\(--pet-context-menu-hover-fill\)\);/,
-			/box-shadow:\s*0\s+12px\s+28px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/,
+			/border-color:\s*var\(--pet-ui-border-strong\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*96%,\s*var\(--pet-ui-surface-strong\)\);/,
+			/box-shadow:\s*var\(--pet-ui-shadow-card\);/,
 		]);
 			expectRuleContains('[data-action-editor-picker-item-applied="true"]', [
-			/border-color:\s*rgba\(0,\s*113,\s*227,\s*0\.16\);/,
-			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(0,\s*113,\s*227,\s*0\.08\);/,
+			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s*16%,\s*transparent\);/,
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s*8%,\s*transparent\);/,
 		]);
 		expect(styles).not.toMatch(/\.pet-console-button[^{]*\[data-action-editor-picker-item\]\s*{/);
 		expect(styles).not.toMatch(/\.pet-console-button--ghost[^{]*\[data-action-editor-picker-item\]\s*{/);
-		expect(styles).toMatch(/\[data-action-editor-picker-item\]:hover,\s*\[data-action-editor-picker-item\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(--pet-context-menu-border-strong\);[\s\S]*outline:\s*none;/);
+		expect(styles).toMatch(/\[data-action-editor-picker-item\]:hover,\s*\[data-action-editor-picker-item\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(--pet-ui-border-strong\);[\s\S]*outline:\s*none;/);
 	});
 });

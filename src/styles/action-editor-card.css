@@ -1054,8 +1054,8 @@
 
 .pet-action-editor-action-card__preview-trigger:hover,
 .pet-action-editor-action-card__preview-trigger:focus-visible {
-  border-color: var(--pet-context-menu-border-strong);
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+  border-color: var(--pet-ui-border-strong);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pet-ui-text) 8%, transparent);
   outline: none;
 }
 

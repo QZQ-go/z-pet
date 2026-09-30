@@ -456,17 +456,16 @@ export function renderSuiteDeleteConfirmation({
 		<div class="pet-ui-modal pet-console-suite-delete-modal" data-suite-delete-modal>
 			<div class="pet-ui-modal__scrim pet-console-suite-delete-scrim" data-suite-delete-cancel></div>
 			<div class="pet-ui-dialog pet-console-suite-delete-dialog" data-suite-delete-dialog role="dialog" aria-modal="true" aria-labelledby="suite-delete-title" tabindex="-1">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Delete Suite</p>
-					<h3 id="suite-delete-title">删除「${suiteName}」？</h3>
-					<p>此操作会从本机套组列表移除「${suiteName}」。</p>
-					<p>助理空间和工作成果会保留在本机。删除前可打开空间保存位置；新桌宠不会继承这些资料或权限。</p>
-					${isDeletingActiveSuite ? "<p>删除后会自动切换到其他套组。</p>" : ""}
+				<div class="pet-ui-dialog__copy">
+					<p class="pet-ui-dialog__eyebrow">Delete Suite</p>
+					<h3 id="suite-delete-title" class="pet-ui-dialog__title">删除「${suiteName}」？</h3>
+					<p class="pet-ui-dialog__body">此操作会从本机套组列表移除「${suiteName}」。助理空间和工作成果会保留在本机。删除前可打开空间保存位置；新桌宠不会继承这些资料或权限。</p>
+					${isDeletingActiveSuite ? '<p class="pet-ui-dialog__body">删除后会自动切换到其他套组。</p>' : ""}
 				</div>
-				<div class="pet-console-suite-hero__actions">
+				<div class="pet-ui-dialog__actions pet-ui-dialog__actions--comfortable">
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}">打开保留空间</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-delete-cancel>取消</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonDanger}" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
 				</div>
 			</div>
 		</div>
@@ -532,7 +531,7 @@ export function renderPetSuitePanel({
 										canResetSuite
 											? `
 												<button
-													class="pet-context-menu__action"
+													class="${PET_CONSOLE_UI_CLASSES.menuItem}"
 													type="button"
 													data-suite-action="reset-from-template"
 													data-suite-id="${suiteId}"
@@ -544,7 +543,7 @@ export function renderPetSuitePanel({
 											: ""
 									}
 									<button
-										class="pet-context-menu__action"
+										class="${PET_CONSOLE_UI_CLASSES.menuItem}"
 										type="button"
 										data-suite-action="export"
 										data-suite-id="${suiteId}"
@@ -556,10 +555,11 @@ export function renderPetSuitePanel({
 										canDeleteSuite
 											? `
 												<button
-													class="pet-context-menu__action"
+													class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}"
 													type="button"
 													data-suite-action="delete"
 													data-suite-id="${suiteId}"
+													data-destructive="true"
 													role="menuitem"
 												>
 													删除套组
@@ -571,12 +571,12 @@ export function renderPetSuitePanel({
 							`.trim();
 
 							return `
-								<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}" aria-current="${isActiveSuite ? "true" : "false"}">
+								<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-ui-surface-card--selectable pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}" aria-current="${isActiveSuite ? "true" : "false"}">
 									${renderSuitePreview(summary, menuMarkup)}
 									<div class="pet-console-suite-card__content">
 										<div class="pet-console-suite-card__title-row">
 											<h3 title="${suiteName}" ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
-											${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-card__status">当前使用</span>` : ""}
+											${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-ui-tag--selected pet-console-suite-card__status">当前使用</span>` : ""}
 										</div>
 										${renderSuiteMetadata(summary)}
 									</div>
@@ -1148,7 +1148,7 @@ export function renderGalleryCards({
 							${isMenuOpen ? "" : "hidden"}
 						>
 							<button
-								class="pet-context-menu__action"
+								class="${PET_CONSOLE_UI_CLASSES.menuItem}"
 								type="button"
 								data-gallery-action="details"
 								data-gallery-item-id="${itemId}"
@@ -1160,10 +1160,11 @@ export function renderGalleryCards({
 								origin === "user"
 									? `
 									<button
-										class="pet-context-menu__action"
+										class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}"
 										type="button"
 										data-gallery-action="delete"
 										data-gallery-item-id="${itemId}"
+										data-destructive="true"
 										role="menuitem"
 										${isDeleteLocked ? "disabled" : ""}
 										${deleteTitle ? `title="${escapeHtml(deleteTitle)}"` : ""}

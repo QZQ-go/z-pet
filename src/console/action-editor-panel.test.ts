@@ -210,6 +210,13 @@ describe("action-editor-panel", () => {
     trigger?.click();
     expect(menu?.hidden).toBe(false);
     expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+    // ZP-2026-0097.5：素材池菜单项接共享 pet-ui-menu__item。
+    const poolMenuItems = Array.from(menu?.querySelectorAll("[role='menuitem']") ?? []);
+    expect(poolMenuItems.length).toBeGreaterThan(0);
+    for (const item of poolMenuItems) {
+      expect(item.classList.contains("pet-ui-menu__item")).toBe(true);
+      expect(item.classList.contains("pet-context-menu__action")).toBe(false);
+    }
     trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(menu?.hidden).toBe(true);
     trigger?.click();

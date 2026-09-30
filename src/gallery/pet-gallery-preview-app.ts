@@ -32,6 +32,7 @@ interface GalleryPreviewState extends GalleryPreviewPayload {
 	dragOriginX: number;
 	dragOriginY: number;
 	isEditing: boolean;
+	editSessionId: number;
 	draftName: string;
 	metadata: GalleryPreviewMetadata;
 }
@@ -119,6 +120,7 @@ function createGalleryPreviewState(payload: GalleryPreviewPayload): GalleryPrevi
 		dragOriginX: 0,
 		dragOriginY: 0,
 		isEditing: false,
+		editSessionId: 0,
 		draftName: payload.title,
 		metadata: resolveInitialMetadata(payload),
 	};
@@ -373,6 +375,35 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 		throw new Error('Gallery preview window failed to mount');
 	}
 
+	// 编辑流关闭（取消 / 保存成功 / Escape）后，把焦点交还给新的编辑入口，
+	// 而不是让重渲染把焦点甩回 body。
+	const focusEditAction = (): void => {
+		inspectorPane.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')?.focus();
+	};
+
+	// 外部提交触发的重渲染不得抢走用户当前焦点：记录检查栏内被聚焦控件的
+	// data anchor，重渲染后按同一 anchor 恢复；舞台等非检查栏焦点不动。
+	const syncWindowPreservingInspectorFocus = (): void => {
+		const activeElement =
+			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		let focusAnchor: string | null = null;
+
+		if (activeElement && inspectorPane.contains(activeElement)) {
+			const action = activeElement.getAttribute('data-gallery-detail-action');
+			if (action) {
+				focusAnchor = `[data-gallery-detail-action="${action}"]`;
+			} else if (activeElement.hasAttribute('data-gallery-detail-name-input')) {
+				focusAnchor = '[data-gallery-detail-name-input]';
+			}
+		}
+
+		syncWindow();
+
+		if (focusAnchor) {
+			inspectorPane.querySelector<HTMLElement>(focusAnchor)?.focus();
+		}
+	};
+
 	const syncPreview = (): void => {
 		image.src = previewState.src;
 		image.alt = previewState.title;
@@ -419,10 +450,11 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 					<h2 class="pet-gallery-preview-window__section-title">基本信息</h2>
 				</div>
 				<div class="pet-gallery-preview-window__field-row">
-					<span class="pet-gallery-preview-window__field-label">显示名称</span>
 					${previewState.isEditing
-						? `<input class="pet-gallery-preview-window__name-input" data-gallery-detail-name-input type="text" value="${draftName}" />`
-						: `<span class="pet-gallery-preview-window__field-value">${displayName}</span>`}
+						? `<label class="pet-gallery-preview-window__field-label" for="pet-gallery-detail-name-input">显示名称</label>
+						<input id="pet-gallery-detail-name-input" class="pet-ui-text-input pet-gallery-preview-window__name-input" data-gallery-detail-name-input type="text" value="${draftName}" />`
+						: `<span class="pet-gallery-preview-window__field-label">显示名称</span>
+						<span class="pet-gallery-preview-window__field-value">${displayName}</span>`}
 				</div>
 			</section>
 			<section class="pet-gallery-preview-window__section">
@@ -456,6 +488,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 		const nameInput = inspectorPane.querySelector<HTMLInputElement>('[data-gallery-detail-name-input]');
 
 		editAction?.addEventListener('click', () => {
+			previewState.editSessionId += 1;
 			previewState.isEditing = true;
 			previewState.draftName = previewState.title;
 			syncInspector();
@@ -468,18 +501,24 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 
 		cancelAction?.addEventListener('click', () => {
 			previewState.isEditing = false;
+			previewState.editSessionId += 1;
 			previewState.draftName = previewState.title;
 			syncInspector();
+			focusEditAction();
 		});
 
 		saveAction?.addEventListener('click', () => {
 			void (async () => {
 				if (!previewState.itemId) {
 					previewState.isEditing = false;
+					previewState.editSessionId += 1;
 					syncInspector();
+					focusEditAction();
 					return;
 				}
 
+				const editingStateAtSubmit = previewState;
+				const editSessionAtSubmit = previewState.editSessionId;
 				const nextDraftName = previewState.draftName.trim();
 				const currentSnapshot = service.getSnapshot();
 				if (!currentSnapshot) {
@@ -496,6 +535,16 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 					return;
 				}
 
+				// 异步保存回包时，编辑流可能已被关闭 / 被新一轮编辑或新载荷取代 / 窗口已卸载。
+				// 此时不再重绘、不写预览载荷、不抢焦点；提交结果由偏好订阅自行追平显示名。
+				if (
+					previewState !== editingStateAtSubmit ||
+					previewState.editSessionId !== editSessionAtSubmit ||
+					!inspectorPane.isConnected
+				) {
+					return;
+				}
+
 				const nextSnapshot = outcome.snapshot;
 				const updatedItem = findGalleryItem(nextSnapshot, previewState.itemId);
 				previewState.title = updatedItem
@@ -504,6 +553,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 				previewState.originalImageName = updatedItem?.originalImageName || previewState.originalImageName;
 				previewState.draftName = previewState.title;
 				previewState.isEditing = false;
+				previewState.editSessionId += 1;
 				storage.setItem(
 					PET_GALLERY_PREVIEW_STORAGE_KEY,
 					JSON.stringify({
@@ -517,6 +567,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 				);
 				syncPreview();
 				syncInspector();
+				focusEditAction();
 			})();
 		});
 	};
@@ -628,7 +679,9 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 		if (previewState.isEditing) {
 			previewState.isEditing = false;
 			previewState.draftName = previewState.title;
+			previewState.editSessionId += 1;
 			syncInspector();
+			focusEditAction();
 			return;
 		}
 
@@ -653,7 +706,8 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 		if (!previewState.isEditing) {
 			previewState.draftName = previewState.title;
 		}
-		syncWindow();
+		// 外部提交的重渲染走焦点保留版本，不把用户焦点甩回 body。
+		syncWindowPreservingInspectorFocus();
 	};
 
 	// 其他窗口的 revision 变化：订阅 service 快照，追平显示名。

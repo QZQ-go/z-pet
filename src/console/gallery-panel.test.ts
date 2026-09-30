@@ -599,6 +599,193 @@ describe("gallery-panel", () => {
 		).toBe(true);
 	});
 
+	it("moves keyboard focus into gallery menus, skips disabled items and restores triggers", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		// suite-1-gallery-idle 被动作组引用：删除项 disabled，方向键须跳过。
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-idle",
+								name: "idle",
+								originalImageName: "idle.webp",
+								userImageName: "",
+								src: "/idle.webp",
+								assetId: "user:imported/pkg-1/idle",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openGalleryPanel(root);
+
+		const itemTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-menu-trigger="suite-1-gallery-idle"]',
+		);
+		if (!itemTrigger) {
+			throw new Error("Expected gallery menu trigger to mount");
+		}
+
+		itemTrigger.click();
+
+		const menu = root.querySelector<HTMLElement>(
+			'[data-gallery-menu="suite-1-gallery-idle"]',
+		);
+		if (!menu) {
+			throw new Error("Expected gallery menu to mount");
+		}
+		const detailsAction = menu.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="details"]',
+		);
+		const deleteAction = menu.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="delete"]',
+		);
+		if (!detailsAction || !deleteAction) {
+			throw new Error("Expected gallery menu items to mount");
+		}
+
+		expect(menu.hidden).toBe(false);
+		expect(deleteAction.disabled).toBe(true);
+		expect(document.activeElement).toBe(detailsAction);
+
+		detailsAction.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "ArrowDown", bubbles: true,
+		}));
+		expect(document.activeElement).toBe(detailsAction);
+
+		detailsAction.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Escape", bubbles: true,
+		}));
+		expect(menu.hidden).toBe(true);
+		expect(document.activeElement).toBe(itemTrigger);
+
+		const toolbarTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-gallery-toolbar-menu-trigger]",
+		);
+		if (!toolbarTrigger) {
+			throw new Error("Expected gallery toolbar menu trigger to mount");
+		}
+		toolbarTrigger.click();
+
+		const toolbarMenu = root.querySelector<HTMLElement>("[data-gallery-toolbar-menu]");
+		if (!toolbarMenu) {
+			throw new Error("Expected gallery toolbar menu to mount");
+		}
+		expect(toolbarMenu.hidden).toBe(false);
+		expect(document.activeElement).toBe(
+			toolbarMenu.querySelector<HTMLButtonElement>('[role="menuitem"]'),
+		);
+
+		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Escape", bubbles: true,
+		}));
+		expect(toolbarMenu.hidden).toBe(true);
+		expect(document.activeElement).toBe(toolbarTrigger);
+	});
+
+	it("returns focus to the gallery toolbar entry after an owned delete flow", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-unused",
+								name: "unused",
+								originalImageName: "unused.webp",
+								userImageName: "",
+								src: "/unused.webp",
+								assetId: "user:imported/pkg-1/unused",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openGalleryPanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-menu-trigger="suite-1-gallery-unused"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-action="delete"][data-gallery-item-id="suite-1-gallery-unused"]',
+			)
+			?.click();
+
+		// 菜单立即关闭并回到触发入口；提交完成后卡片消失，焦点交给稳定入口。
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-menu="suite-1-gallery-unused"]')
+				?.hidden,
+		).toBe(true);
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-gallery-menu-trigger="suite-1-gallery-unused"]'),
+		);
+
+		await flushMicrotasks(12);
+
+		expect(
+			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
+		).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector("[data-gallery-toolbar-menu-trigger]"),
+		);
+	});
+
 	it("toggles gallery menus without rebuilding the gallery DOM", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -658,6 +845,16 @@ describe("gallery-panel", () => {
 		);
 		expect(galleryMenu.hidden).toBe(false);
 		expect(galleryTrigger.getAttribute("aria-expanded")).toBe("true");
+		// ZP-2026-0097.5 第二批：图库菜单项接共享 pet-ui-menu__item，删除为 --danger。
+		const galleryMenuItems = Array.from(galleryMenu.querySelectorAll("[role='menuitem']"));
+		expect(galleryMenuItems.length).toBeGreaterThan(0);
+		for (const item of galleryMenuItems) {
+			expect(item.classList.contains("pet-ui-menu__item")).toBe(true);
+			expect(item.classList.contains("pet-context-menu__action")).toBe(false);
+		}
+		expect(
+			galleryMenu.querySelector('[data-gallery-action="delete"]')?.classList.contains("pet-ui-menu__item--danger"),
+		).toBe(true);
 
 		root.querySelector<HTMLElement>(".pet-console-sidebar__intro")?.click();
 

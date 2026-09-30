@@ -44,9 +44,9 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
       <h1 data-space-name></h1>
       <div class="pet-assistant-space__menu-anchor" data-tauri-drag-region="false">
         <button class="pet-ui-icon-button" data-space-menu-toggle type="button" aria-label="空间选项" aria-haspopup="menu" aria-expanded="false" aria-controls="space-options"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/></g></svg></button>
-        <div class="pet-context-menu pet-assistant-space__menu" id="space-options" data-space-menu role="menu" aria-label="空间选项" hidden>
-          <button class="pet-context-menu__action" role="menuitem" data-space-refresh type="button">刷新文件</button>
-          <button class="pet-context-menu__action" role="menuitem" data-space-location-toggle type="button">空间位置</button>
+        <div class="pet-ui-menu pet-assistant-space__menu" id="space-options" data-space-menu role="menu" aria-label="空间选项" hidden>
+          <button class="pet-ui-menu__item" role="menuitem" data-space-refresh type="button">刷新文件</button>
+          <button class="pet-ui-menu__item" role="menuitem" data-space-location-toggle type="button">空间位置</button>
         </div>
       </div>
       <button class="pet-ui-icon-button" data-space-close type="button" aria-label="关闭空间" data-tauri-drag-region="false"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>

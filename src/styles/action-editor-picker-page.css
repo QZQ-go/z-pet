@@ -17,9 +17,7 @@
   flex: 0 0 auto;
   min-height: 34px;
   padding: 0 12px;
-  background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, transparent);
-  border-color: var(--pet-context-menu-border);
-  color: var(--pet-console-accent);
+  /* 外壳颜色（背景 / 边框 / 文字）由共享 .pet-ui-button 变体提供，本层只定几何。 */
 }
 
 .pet-action-editor-detail-page__layout--materials-only {

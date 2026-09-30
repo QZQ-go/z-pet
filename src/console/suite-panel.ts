@@ -188,6 +188,33 @@ export function mountSuitePanelInteractions({
 		});
 	};
 
+	const getOpenSuiteMenu = (): HTMLElement | null => {
+		if (isToolbarMenuOpen) {
+			return toolbarMenu;
+		}
+
+		const openMenuId = getOpenSuiteMenuId();
+
+		return openMenuId
+			? suiteMenus.find((menu) => menu.dataset.suiteMenu === openMenuId) ?? null
+			: null;
+	};
+
+	const focusSuiteMenuItem = (menu: HTMLElement): void => {
+		menu.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+	};
+
+	const focusSuiteMenuTrigger = (suiteId: string | null): void => {
+		if (suiteId === null) {
+			toolbarMenuTrigger.focus();
+			return;
+		}
+
+		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"))
+			.find((candidate) => candidate.dataset.suiteMenuTrigger === suiteId)
+			?.focus();
+	};
+
 	const closeHatchPackageReview = (): void => {
 		if (hatchPackageReview?.previewUrl) {
 			URL.revokeObjectURL(hatchPackageReview.previewUrl.url);
@@ -286,6 +313,21 @@ export function mountSuitePanelInteractions({
 		dialogPanel.focus();
 	};
 
+	// 删除确认是模态：关闭后焦点回到发起删除的卡片菜单入口；同步渲染后的新 DOM
+	// 通过 dataset 匹配 suiteId，不把 id 拼进选择器。
+	const closeSuiteDeleteConfirmation = (restoreFocus = true): void => {
+		const pendingSuiteId = getPendingDeleteSuiteId();
+		if (pendingSuiteId === null) {
+			return;
+		}
+
+		setPendingDeleteSuiteId(null);
+		syncMarkup();
+		if (restoreFocus) {
+			focusSuiteMenuTrigger(pendingSuiteId);
+		}
+	};
+
 	root.addEventListener("scroll", updateSuiteMenuPosition, {
 		capture: true,
 		signal,
@@ -295,14 +337,20 @@ export function mountSuitePanelInteractions({
 	window.addEventListener(
 		"keydown",
 		(event) => {
-			if (event.key !== "Tab" || openSuiteDetailsId === null) {
+			if (event.key !== "Tab") {
 				return;
 			}
 
-			const dialog = Array.from(
-				root.querySelectorAll<HTMLElement>("[data-suite-details-dialog]"),
-			).find((candidate) => candidate.dataset.suiteDetailsDialog === openSuiteDetailsId)
-				?.querySelector<HTMLElement>("[role='dialog']");
+			// 模态焦点圈：套组详情与删除确认都复用同一循环规则（参考 suite-details
+			// 既有实现）；两个模态不同时打开，详情优先。
+			const dialog = openSuiteDetailsId !== null
+				? Array.from(
+					root.querySelectorAll<HTMLElement>("[data-suite-details-dialog]"),
+				).find((candidate) => candidate.dataset.suiteDetailsDialog === openSuiteDetailsId)
+					?.querySelector<HTMLElement>("[role='dialog']")
+				: getPendingDeleteSuiteId() !== null
+					? root.querySelector<HTMLElement>("[data-suite-delete-dialog]")
+					: null;
 			if (!dialog) {
 				return;
 			}
@@ -379,8 +427,7 @@ export function mountSuitePanelInteractions({
 			}
 
 			if (getPendingDeleteSuiteId() !== null) {
-				setPendingDeleteSuiteId(null);
-				syncMarkup();
+				closeSuiteDeleteConfirmation();
 				return;
 			}
 
@@ -388,9 +435,11 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			const openMenuId = getOpenSuiteMenuId();
 			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(null);
 			syncSuiteMenuState();
+			focusSuiteMenuTrigger(openMenuId);
 		},
 		{ signal },
 	);
@@ -423,6 +472,9 @@ export function mountSuitePanelInteractions({
 		isToolbarMenuOpen = !isToolbarMenuOpen;
 		setOpenSuiteMenuId(null);
 		syncSuiteMenuState();
+		if (isToolbarMenuOpen) {
+			focusSuiteMenuItem(toolbarMenu);
+		}
 	});
 
 	toolbarMenu.addEventListener("click", (event) => {
@@ -435,7 +487,41 @@ export function mountSuitePanelInteractions({
 
 		isToolbarMenuOpen = false;
 		syncSuiteMenuState();
+		// 菜单项执行后回到工具条入口，避免隐藏菜单项把焦点丢回 body。
+		toolbarMenuTrigger.focus();
 	});
+
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+				return;
+			}
+
+			const menu = getOpenSuiteMenu();
+			if (!menu?.contains(document.activeElement)) {
+				return;
+			}
+
+			const items = Array.from(
+				menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'),
+			);
+			if (items.length === 0) {
+				return;
+			}
+
+			const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+			const nextIndex = event.key === "Home"
+				? 0
+				: event.key === "End"
+					? items.length - 1
+					: (currentIndex + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+
+			event.preventDefault();
+			items[nextIndex]?.focus();
+		},
+		{ signal },
+	);
 
 	addDefaultAction.addEventListener("click", () => {
 		void applyLocalPreferenceUpdate(() =>
@@ -968,9 +1054,16 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			const willOpen = getOpenSuiteMenuId() !== targetId;
 			isToolbarMenuOpen = false;
-			setOpenSuiteMenuId(getOpenSuiteMenuId() === targetId ? null : targetId);
+			setOpenSuiteMenuId(willOpen ? targetId : null);
 			syncSuiteMenuState();
+			if (willOpen) {
+				const menu = suiteMenus.find((candidate) => candidate.dataset.suiteMenu === targetId);
+				if (menu) {
+					focusSuiteMenuItem(menu);
+				}
+			}
 		});
 	});
 
@@ -1006,6 +1099,7 @@ export function mountSuitePanelInteractions({
 					resetActionEditorPickerState();
 					clearGalleryMenu();
 					syncMarkup();
+					focusSuiteMenuTrigger(suiteId);
 					toastController.show({
 						title: "已恢复默认",
 						message: nextSuite.name,
@@ -1018,6 +1112,7 @@ export function mountSuitePanelInteractions({
 			if (actionType === "export") {
 				setOpenSuiteMenuId(null);
 				syncSuiteMenuState();
+				focusSuiteMenuTrigger(suiteId);
 				void runSuitePackageExport(suiteId);
 				return;
 			}
@@ -1037,8 +1132,7 @@ export function mountSuitePanelInteractions({
 
 	deleteCancelActions.forEach((action) => {
 		action.addEventListener("click", () => {
-			setPendingDeleteSuiteId(null);
-			syncMarkup();
+			closeSuiteDeleteConfirmation();
 		});
 	});
 
@@ -1071,8 +1165,7 @@ export function mountSuitePanelInteractions({
 			!suite ||
 			!projectPetSuitePolicy(suite, getPreferences().suiteLibrary).canDelete
 		) {
-			setPendingDeleteSuiteId(null);
-			syncMarkup();
+			closeSuiteDeleteConfirmation();
 			return;
 		}
 
@@ -1082,10 +1175,22 @@ export function mountSuitePanelInteractions({
 					toastController.show({ title: "删除失败", message: "套组未删除，请重试。" });
 					return;
 				}
+				// 异步提交窗口内用户可能已把焦点移走：只在确认流程仍持有焦点
+				// （焦点位于删除对话框内）时恢复到稳定的工具条入口，被删卡片
+				// 的菜单入口已随 re-render 消失。
+				const deleteFlowStillOwnsFocus = deleteDialog
+					? deleteDialog.contains(document.activeElement)
+					: false;
 				setOpenSuiteMenuId(null);
 				setPendingDeleteSuiteId(null);
 				resetActionEditorPickerState();
 				syncMarkup();
+				if (deleteFlowStillOwnsFocus) {
+					// syncMarkup 已重挂交互：从当前 DOM 取稳定入口，而不是已被替换的旧引用。
+					root
+						.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]")
+						?.focus();
+				}
 				toastController.show({
 					title: "套组已删除",
 					message: suite.name,
@@ -1102,8 +1207,8 @@ const SUITE_MENU_VIEWPORT_MARGIN = 8;
 const SUITE_MENU_TRIGGER_OFFSET = 6;
 
 function clearSuiteMenuPosition(menu: HTMLElement): void {
-	menu.style.removeProperty("--pet-console-suite-menu-left");
-	menu.style.removeProperty("--pet-console-suite-menu-top");
+	menu.style.removeProperty("left");
+	menu.style.removeProperty("top");
 }
 
 function positionSuiteMenu(trigger: HTMLElement, menu: HTMLElement): void {
@@ -1137,8 +1242,8 @@ function positionSuiteMenu(trigger: HTMLElement, menu: HTMLElement): void {
 			? topAbove
 			: clamp(preferredTop, SUITE_MENU_VIEWPORT_MARGIN, maxTop);
 
-	menu.style.setProperty("--pet-console-suite-menu-left", `${Math.round(left)}px`);
-	menu.style.setProperty("--pet-console-suite-menu-top", `${Math.round(top)}px`);
+	menu.style.left = `${Math.round(left)}px`;
+	menu.style.top = `${Math.round(top)}px`;
 }
 
 function clamp(value: number, min: number, max: number): number {
