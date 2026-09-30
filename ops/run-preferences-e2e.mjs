@@ -8,7 +8,11 @@
 //   3. packaged 再读（revision 增长、divider 保持 62）
 //   4. packaged 写主题（set-theme=dark，ZP-2026-0097 最小主题偏好覆盖）
 //   5. packaged 再读（revision 再增长一次、theme=dark、divider 不回退）
-//   6. dev origin 读（http://127.0.0.1:1420 origin）读到同一 revision、62 与 dark
+//   6. packaged cross-window（ZP-2026-0097）：主窗口打开 pet-chat 标签的第二
+//      真实窗口，二级窗口用生产 mountPetTheme 应用 data-pet-theme；主窗口提交
+//      主题翻转后，二级窗口必须经原生 revision 广播追平 DOM 主题
+//   7. dev origin 读（http://127.0.0.1:1420 origin）读到 cross-window 之后的
+//      同一 revision、divider 与最终主题
 // 全程使用隔离 AppLocalData（e2e identifier），结束清理；不触碰真实
 // com.qzq.zpet 用户数据。结果以 ZPET_E2E_RESULT: JSON 行输出。
 
@@ -35,7 +39,7 @@ const E2E_APP_DATA = join(
 const DEBUG_BINARY = join(REPO_ROOT, "src-tauri", "target", "debug", "z-pet");
 const RESULT_PREFIX = "ZPET_E2E_RESULT:";
 const BUILD_TIMEOUT_MS = 15 * 60 * 1000;
-const RUN_TIMEOUT_MS = 120_000;
+const RUN_TIMEOUT_MS = 240_000;
 
 function log(message) {
 	console.log(`[preferences-e2e] ${message}`);
@@ -102,6 +106,7 @@ function runE2eBinary(action, value) {
 
 	return new Promise((resolveRun, rejectRun) => {
 		let result = null;
+		let pendingStdout = "";
 		const child = spawn(DEBUG_BINARY, [], {
 			cwd: REPO_ROOT,
 			stdio: ["ignore", "pipe", "pipe"],
@@ -113,7 +118,10 @@ function runE2eBinary(action, value) {
 		}, RUN_TIMEOUT_MS);
 
 		child.stdout.on("data", (chunk) => {
-			for (const line of String(chunk).split("\n")) {
+			pendingStdout += String(chunk);
+			const lines = pendingStdout.split("\n");
+			pendingStdout = lines.pop() ?? "";
+			for (const line of lines) {
 				const marker = line.indexOf(RESULT_PREFIX);
 				if (marker >= 0) {
 					try {
@@ -165,21 +173,32 @@ function runE2eDevOrigin() {
 			finish(new Error("dev-origin e2e run timed out"));
 		}, BUILD_TIMEOUT_MS);
 
-		child.stdout.on("data", (chunk) => {
-			for (const line of String(chunk).split("\n")) {
-				const marker = line.indexOf(RESULT_PREFIX);
-				if (marker >= 0 && !result) {
-					try {
-						result = JSON.parse(line.slice(marker + RESULT_PREFIX.length).trim());
-						finish(null, result);
-					} catch {
-						// 等待下一条可解析结果行。
-					}
+		let pendingStdout = "";
+		const handleStdoutLine = (line) => {
+			const marker = line.indexOf(RESULT_PREFIX);
+			if (marker >= 0 && !result) {
+				try {
+					result = JSON.parse(line.slice(marker + RESULT_PREFIX.length).trim());
+					finish(null, result);
+				} catch {
+					// 等待下一条可解析结果行。
 				}
 			}
+		};
+		child.stdout.on("data", (chunk) => {
+			pendingStdout += String(chunk);
+			const lines = pendingStdout.split("\n");
+			pendingStdout = lines.pop() ?? "";
+			for (const line of lines) handleStdoutLine(line);
 		});
 		child.stderr.on("data", () => {
 			// tauri dev 的构建进度走 stderr，忽略。
+		});
+		child.on("close", (code, signal) => {
+			if (pendingStdout) handleStdoutLine(pendingStdout);
+			if (!settled && !result) {
+				finish(new Error(`dev-origin process exited before result (code=${code}, signal=${signal ?? "none"})`));
+			}
 		});
 		child.on("error", (error) => finish(error));
 	});
@@ -262,15 +281,30 @@ async function main() {
 		assert(thirdRead.themePreference === "dark", "packaged reload keeps theme dark");
 		assert(thirdRead.dividerPercent === 62, "theme write does not regress divider 62");
 
-		// 5. dev origin（http://127.0.0.1:1420）读同一 canonical。
+		// 5. 原生多窗口主题同步（ZP-2026-0097）：二级真实窗口 observe / propagation。
+		const crossWindow = await runE2eBinary("cross-window");
+		assert(crossWindow.status === "cross-window-ok", `cross-window theme propagation ok (got ${crossWindow.status})`);
+		assert(
+			Array.isArray(crossWindow.checks) &&
+				crossWindow.checks.length >= 9 &&
+				crossWindow.checks.every((check) => check.ok === true),
+			"cross-window observe / propagation checks all pass",
+		);
+		assert(crossWindow.revision === revision0 + 3, `cross-window commit advanced revision once (${thirdRead.revision} -> ${crossWindow.revision})`);
+		assert(crossWindow.facts?.initialTheme === "dark", "cross-window starts from the persisted dark theme");
+		assert(crossWindow.facts?.targetTheme === "light", "cross-window flips the theme to light");
+		assert(crossWindow.themePreference === "light", "main window confirms the flipped theme");
+		assert(crossWindow.dividerPercent === 62, "theme flip does not regress divider 62");
+
+		// 6. dev origin（http://127.0.0.1:1420）读同一 canonical（含 cross-window 提交）。
 		const devRead = await runE2eDevOrigin();
 		assert(devRead.status === "ready", `dev-origin read ready (got ${devRead.status})`);
-		assert(devRead.revision === thirdRead.revision, `dev origin reads same revision (${devRead.revision} === ${thirdRead.revision})`);
+		assert(devRead.revision === crossWindow.revision, `dev origin reads same revision (${devRead.revision} === ${crossWindow.revision})`);
 		assert(devRead.dividerPercent === 62, "dev origin reads divider 62");
-		assert(devRead.themePreference === "dark", "dev origin reads theme dark");
+		assert(devRead.themePreference === crossWindow.facts.targetTheme, `dev origin reads the cross-window theme (${devRead.themePreference})`);
 		assert(devRead.activeSuiteId === thirdRead.activeSuiteId, "dev origin reads same active suite");
 
-		// 6. 隔离 profile 只含 e2e identifier 数据。
+		// 7. 隔离 profile 只含 e2e identifier 数据。
 		assert(existsSync(join(E2E_APP_DATA, "state", "preferences.json")), "canonical exists in isolated AppLocalData");
 
 		log("ALL CHECKS PASSED");
