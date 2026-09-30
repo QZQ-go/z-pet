@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as csstree from 'css-tree';
 import {
 	styles,
 	appShellStyles,
@@ -18,6 +19,23 @@ import {
 	expectNoRule,
 } from './styles-contract-test-helper';
 import { PET_CONSOLE_UI_CLASSES } from './console/ui-classes';
+
+// css-tree 遍历共享层，按规则拆出每个独立选择器的规范化文本（逗号组展开）。
+function listSharedPrimitiveSelectors(): string[] {
+	const ast = csstree.parse(uiPrimitivesStyles, { parseValue: false });
+	const selectors: string[] = [];
+	csstree.walk(ast, {
+		visit: 'Rule',
+		enter: (node: csstree.Rule) => {
+			const prelude = node.prelude;
+			if (prelude.type !== 'SelectorList') return;
+			prelude.children.forEach((selectorNode: csstree.CssNode) => {
+				selectors.push(csstree.generate(selectorNode));
+			});
+		},
+	});
+	return selectors;
+}
 
 describe('shared UI styles contract', () => {
 	it('defines the Wave 1 shared UI token baseline', () => {
@@ -492,8 +510,9 @@ describe('shared UI styles contract', () => {
 			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
 			/cursor:\s*default;/,
 		]);
-		// 禁用不吃 hover：button hover 选择器必须带 :not(:disabled) 与 aria-disabled 守卫。
-		expect(uiPrimitivesStyles).toMatch(/\.pet-ui-button:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\)/);
+		// 禁用不吃 hover：button hover 选择器必须带 :not(:disabled) 与 aria-disabled 守卫，
+		// 守卫包在 :where 里零权重（选择器形态回归见下方 :where 测试）。
+		expect(uiPrimitivesStyles).toMatch(/\.pet-ui-button:hover:where\(:not\(:disabled\):not\(\[aria-disabled="true"\]\)\)/);
 		expect(uiPrimitivesStyles).not.toMatch(/\.pet-ui-button:hover\s*(?:,|\{)/);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button:disabled,\n.pet-ui-button[aria-disabled="true"]', [
 			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
@@ -509,13 +528,13 @@ describe('shared UI styles contract', () => {
 			/background:\s*var\(--pet-ui-action-selected-bg\);/,
 			/color:\s*var\(--pet-ui-action-selected-text\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button:active:not(:disabled):not([aria-disabled="true"])', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button:active:where(:not(:disabled):not([aria-disabled="true"]))', [
 			/background:\s*var\(--pet-ui-button-pressed-bg,\s*var\(--pet-ui-button-hover-bg,\s*var\(--pet-ui-action-quiet-hover\)\)\);/,
 			/color:\s*var\(--pet-ui-button-hover-color,\s*var\(--pet-ui-text\)\);/,
 		]);
-		// ghost 展开态补上 aria-disabled 守卫：禁用触发器不吃展开高亮。
+		// ghost 展开态的禁用守卫同样并入 :where，不抬高该状态自身的特异性。
 		expect(uiPrimitivesStyles).toMatch(
-			/\.pet-ui-button--ghost:where\(\[aria-haspopup="menu"\]\[aria-expanded="true"\]\):not\(:disabled\):not\(\[aria-disabled="true"\]\)/,
+			/\.pet-ui-button--ghost:where\(\[aria-haspopup="menu"\]\[aria-expanded="true"\]:not\(:disabled\):not\(\[aria-disabled="true"\]\)\)/,
 		);
 		// quiet 控件族（icon / sidebar action / row / route / pill / branch / 二级窗口关闭）：
 		// hover 与 pressed 共用同一中性 quiet 处理，选择器必须带 :not(:disabled) 守卫。
@@ -610,6 +629,23 @@ describe('shared UI styles contract', () => {
 			/opacity:\s*var\(--pet-ui-disabled-opacity\);/,
 			/cursor:\s*default;/,
 		]);
+	});
+
+	it('keeps generic button state guards inside :where so shared variant states keep cascade priority (ZP-2026-0097.2)', () => {
+		// CSS 规定 :where 参数整体零权重：守卫不抬高通用 hover/active，menu-trigger 自身
+		// hover 才能盖过通用 hover。严格数组断言锁定唯一选择器形态（守卫必须在 :where 内）；
+		// computed 结果由主 Agent 浏览器验证，这里不做伪全规格特异性数学。
+		const selectors = listSharedPrimitiveSelectors();
+		expect(selectors.filter((selector) => selector.startsWith('.pet-ui-button:hover'))).toEqual([
+			'.pet-ui-button:hover:where(:not(:disabled):not([aria-disabled="true"]))',
+		]);
+		expect(selectors.filter((selector) => selector.startsWith('.pet-ui-button:active'))).toEqual([
+			'.pet-ui-button:active:where(:not(:disabled):not([aria-disabled="true"]))',
+		]);
+		expect(selectors.filter((selector) => selector.startsWith('.pet-ui-button--ghost:where('))).toEqual([
+			'.pet-ui-button--ghost:where([aria-haspopup="menu"][aria-expanded="true"]:not(:disabled):not([aria-disabled="true"]))',
+		]);
+		expect(selectors).toContain('.pet-ui-menu-trigger:hover:not(:disabled)');
 	});
 
 	it('keeps the shared primitives layer free of raw color values after stripping comments', () => {
@@ -1084,8 +1120,8 @@ describe('shared UI styles contract', () => {
 			/position:\s*relative;/,
 			/overflow:\s*hidden;/,
 		]);
-		// hover 必须带 :not(:disabled) / aria-disabled 守卫：禁用按钮不吃 hover。
-		expectRuleContains('.pet-ui-button:hover:not(:disabled):not([aria-disabled="true"])', [
+		// hover 必须带 :not(:disabled) / aria-disabled 守卫（:where 归零）：禁用按钮不吃 hover。
+		expectRuleContains('.pet-ui-button:hover:where(:not(:disabled):not([aria-disabled="true"]))', [
 			/color:\s*var\(--pet-ui-button-hover-color,\s*var\(--pet-ui-text\)\);/,
 			/background:\s*var\(--pet-ui-button-hover-bg,\s*var\(--pet-ui-action-quiet-hover\)\);/,
 			/border-color:\s*var\(--pet-ui-button-hover-border,\s*transparent\);/,

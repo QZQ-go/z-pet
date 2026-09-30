@@ -19,7 +19,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 - 已完成 OpenBitFun 源码调查，报告确认 z-pet 的主要问题是视觉决策存在多个 owner：token、页面 CSS、adapter 和共享控件仍可分别决定同一控件的颜色、状态与尺度。
 - 维护者已授权按本路线推进；`.1`、`.2` 的基础契约与 `.3` AI 设置纵向试点的代码切片已完成，`ui-primitives.css` raw 色归零、shadow / scrim 独立、AI 页面消费者已迁到共享变体。主 Agent 已完成三档窗口浏览器视觉验收与 QA（记录见 `.3`），完整门禁（test / build / docs / submodules）通过。
 - 待决事项：原生 WebView 门禁未完成（open_builtin TIMEOUT、list_sessions=0），`.1/.2/.3` 停留在验证阶段、整体 goal 未完成、`.4` 尚未开始；是否允许带此待验项推进需维护者确认。
-- 本轮尚未实现主题选择、深色主题或偏好字段；按 `.1/.2 → .3 → .4 → .5` 推进，`.6` 从试点开始持续执行。
+- 本轮尚未实现主题选择、深色主题或偏好字段；按 `.1/.2 → .3 → .4 → .5` 推进。`.6` 已进入 doing：首批 CSS AST 边界检查与正负例自测已落地，覆盖已迁移范围，尚不代表全站门禁或整体验收完成。
 
 ## 目标
 
@@ -52,7 +52,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 | A | [AI 设置纵向试点](../verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
 | B | [第二主题与跨窗口运行时](../proposed/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
 | C | [兼容层收缩与逐面迁移](../proposed/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
-| D | [边界检查与视觉验收门禁](../proposed/ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；在 `.3` 起持续执行 |
+| D | [边界检查与视觉验收门禁](./ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；在 `.3` 起持续执行 |
 
 ## 决策门与推进纪律
 
@@ -90,4 +90,5 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 - `.2`：`ui-primitives.css` 增加 compact/header-pill/ghost-danger、standard-actions、compact controls、secondary-window compact、dialog header/footer、menu item、field feedback、link-action 与 settings 组合（group/block/row + standalone 变体）基线；`ui-classes.ts` 提供兼容入口；`ui-primitives.css` raw 色归零并由静态测试固化（`tokens.css` 为 token 定义源，允许原色）。
 - `.3`：AI workspace 密度、连接卡行内操作、更多菜单 / 菜单项、三个 AI 二级窗口、页头胶囊、高级页 / 备份 / 旧设置设置分组与 standalone 行、链接式控件（管理模型 / 更多服务）、first-run pill 与备份标准动作上下文均已迁到共享变体；AI modal / scrim / menu / tag adapter 与页面重复声明已删除；残余 alias 消费者清单与删除条件见 `.3` 任务正文。
 - 默认视觉保持浅色基线；`.4` 尚未新增主题偏好或深色值。
-- 验证状态：`npx vitest run src/styles.test.ts src/styles-shared-ui.test.ts src/console/ai-settings-panel.test.ts src/console/app.test.ts` 通过；完整门禁 `npm test`（292 文件 / 3377 通过 / 1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过；三档窗口浏览器视觉验收与 QA 已完成（Ego Chromium、DPR 1、27 张截图，记录见 `.3`）。原生 WebView 门禁 open_builtin TIMEOUT（list_sessions=0）未完成，进入 `.4` 前需维护者确认是否接受该待验项。
+- `.6` 首批：CSS AST 门禁覆盖已迁移范围的 raw color、跨面 alias、退役 adapter 回流、页面重绘共享控件、token 登记与根背景污染，并有正负例自测。一名独立审阅发现的菜单 hover 级联问题已按真实浏览器证据修正；其余建议及明确未覆盖的债务记在 `.6`。
+- 最新验证：完整 `npm test`（292 文件 / 3397 通过 / 1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过；三档窗口浏览器视觉验收与 QA 已完成（Ego Chromium、DPR 1、27 张截图，记录见 `.3`），菜单 hover 修复的复验见 `.6`。原生 WebView 门禁 open_builtin TIMEOUT（list_sessions=0）未完成，进入 `.4` 前需维护者确认是否接受该待验项。

@@ -23,8 +23,10 @@
     border-color var(--pet-ui-motion-fast),
     box-shadow var(--pet-ui-motion-fast);
 }
-.pet-ui-button:hover:not(:disabled):not([aria-disabled="true"]),
-.pet-ui-button--ghost:where([aria-haspopup="menu"][aria-expanded="true"]):not(:disabled):not([aria-disabled="true"]) {
+.pet-ui-button:hover:where(:not(:disabled):not([aria-disabled="true"])),
+.pet-ui-button--ghost:where([aria-haspopup="menu"][aria-expanded="true"]:not(:disabled):not([aria-disabled="true"])) {
+  /* 禁用守卫包在 :where 里保持通用状态 (0,2,0)：共享具名变体自身状态（如 menu-trigger 的
+     hover/expanded）必须能盖过通用 hover；守卫只负责让 disabled / aria-disabled 不吃 hover。 */
   color: var(--pet-ui-button-hover-color, var(--pet-ui-text));
   background: var(--pet-ui-button-hover-bg, var(--pet-ui-action-quiet-hover));
   border-color: var(--pet-ui-button-hover-border, transparent);
@@ -34,7 +36,7 @@
   background: var(--pet-ui-action-selected-bg);
   color: var(--pet-ui-action-selected-text);
 }
-.pet-ui-button:active:not(:disabled):not([aria-disabled="true"]) {
+.pet-ui-button:active:where(:not(:disabled):not([aria-disabled="true"])) {
   background: var(--pet-ui-button-pressed-bg, var(--pet-ui-button-hover-bg, var(--pet-ui-action-quiet-hover)));
   color: var(--pet-ui-button-hover-color, var(--pet-ui-text));
 }

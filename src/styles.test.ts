@@ -1,3 +1,4 @@
+import * as csstree from 'css-tree';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -85,42 +86,402 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-shadow-toast',
 ];
 
+// =============================================================================
+// ZP-2026-0097.6 首批边界门禁 + token 作用域解析（css-tree AST，单一解析世界）
+// -----------------------------------------------------------------------------
+// 选择器与声明值（含自定义属性 token 流）全部走 css-tree；解析错误和被降级为
+// Raw 的块内容（未支持的 nesting 等）直接失败，不静默跳过。检查是纯函数：
+// 仓库文件与内存 fixture 同一路径，输出 文件 / selector / property / 违规依赖。
+// 首批只覆盖已收敛范围（.1/.2/.3）：共享 primitive 层、adapter 层、已迁移
+// AI / backup / legacy 页面与 console 页面族；chat / lab / playground /
+// action-editor 等债务留给 ZP-2026-0097.5，不做例外账本或数值评分。
+// =============================================================================
+
+interface SheetRule {
+	file: string;
+	selector: string; // 源码切片的选择器文本（不支持 nesting 改写）
+	atRule: string; // '' 或 'media (max-width:520px)'
+	declarations: csstree.Declaration[];
+	subjects: string[]; // 主体（最后一个 compound，正向匹配）里的类名
+	classes: string[]; // 选择器里出现的全部类名（含伪类参数与祖先）
+}
+
+const RAW_COLOR_FUNCTIONS = new Set([
+	'rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'device-cmyk',
+]);
+// transparent / currentcolor 是 CSS 语义关键字而非色板值；inherit / unset 等
+// CSS-wide 关键字本来就不匹配 <color>。
+const CSS_COLOR_SEMANTIC_KEYWORDS = new Set(['transparent', 'currentcolor']);
+
+const CROSS_SURFACE_ALIAS_PATTERN = /^--pet-(?:console|chat|lab|ai|backup|legacy|menu|context-menu)-/;
+const RETIRED_ADAPTER_FAMILY_PATTERN = /^pet-(?:ai|backup|legacy)-/;
+const RETIRED_ADAPTER_PROPERTY_PATTERN = /^--pet-(?:ai|backup|legacy)-/;
+const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings)(?:$|[-_])/;
+const BUSINESS_BUTTON_CLASS_PATTERN = /^pet-console-button(?:$|--)/;
+const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|console|backup|legacy)-[a-z0-9-]*(?:dialog|modal)(?:$|__|--)/;
+
+// --pet-ui- 命名空间三段式：系统尺度查 tokens.css 声明；theme canonical 族
+// （content/surface/action/status/on-action/scrim/focus/field/disabled/bg/text/
+// accent/danger/border/shadow 等）查 THEME_TOKEN_KEYS 闭集；组件参数只认
+// 已知 primitive 参数族，且由 ui-primitives.css 显式声明或带 fallback 的
+// var 输入登记（status-strip 是组件，其余 status-* 是 theme 族）。
+const THEME_FAMILY_PATTERN = /^--pet-ui-(?:bg|sidebar-bg|surface|border|text|accent|danger|content|action|status(?!-strip)|on-action|scrim|focus|field-bg|disabled|shadow|overlay|dialog-surface)(?:$|-)/;
+const COMPONENT_FAMILIES = [
+	'borderless-textarea', 'branch-button', 'button', 'card', 'compact-empty', 'compact-field',
+	'composer-surface', 'control', 'dialog', 'disclosure', 'field-feedback', 'icon-button',
+	'list-row', 'menu-item', 'menu-trigger', 'modal', 'pill-action', 'route-chip', 'search-input',
+	'secondary-window', 'segmented-control', 'select-menu', 'settings-block', 'settings-group',
+	'settings-row', 'sidebar-action', 'sidebar-row', 'status-strip', 'tag',
+];
+
+function tokenFamily(key: string): 'scale' | 'theme' | 'component' | 'unknown' {
+	if (SCALE_KEY_PATTERN.test(key)) return 'scale';
+	if (THEME_FAMILY_PATTERN.test(key)) return 'theme';
+	return COMPONENT_FAMILIES.some((family) => key.startsWith(`--pet-ui-${family}-`)) ? 'component' : 'unknown';
+}
+
+function parseSheet(file: string, content: string): SheetRule[] {
+	const errors: string[] = [];
+	const ast = csstree.parse(content, {
+		positions: true,
+		// var() fallback 与自定义属性 token 流都解析成可 walk 的节点，而不是 Raw。
+		parseCustomProperty: true,
+		onParseError: (error: Error) => errors.push(error.message),
+	});
+	const rules: SheetRule[] = [];
+	const atRuleStack: string[] = [];
+
+	csstree.walk(ast, {
+		enter: (node: csstree.CssNode) => {
+			if (node.type === 'Atrule') {
+				atRuleStack.push(node.prelude ? `${node.name} ${csstree.generate(node.prelude).trim()}` : node.name);
+				return;
+			}
+			if (node.type !== 'Rule' || !node.block || !node.prelude.loc) return;
+
+			// 选择器保留源码切片；CSS nesting（&）不支持手工改写，直接失败。
+			const selector = content.slice(node.prelude.loc.start.offset, node.prelude.loc.end.offset).trim();
+
+			try {
+				const selectorAst = csstree.parse(selector, { context: 'selectorList' }) as csstree.SelectorList;
+				const classes: string[] = [];
+				csstree.walk(selectorAst, {
+					visit: 'ClassSelector',
+					enter: (node: csstree.ClassSelector) => classes.push(node.name),
+				});
+				csstree.walk(selectorAst, {
+					visit: 'NestingSelector',
+					enter: () => errors.push(`${selector}: CSS nesting (&) is not supported by the boundary gate parser`),
+				});
+				for (const child of node.block.children) {
+					if (child.type !== 'Declaration' && child.type !== 'Comment' && child.type !== 'Rule' && child.type !== 'Atrule') {
+						errors.push(`${selector}: unparsed block content "${csstree.generate(child).slice(0, 40)}"`);
+					}
+				}
+				rules.push({
+					file,
+					selector,
+					atRule: atRuleStack.join(' && '),
+					declarations: node.block.children.toArray().filter(
+						(child): child is csstree.Declaration => child.type === 'Declaration',
+					),
+					subjects: selectorSubjects(selectorAst.children),
+					classes,
+				});
+			} catch (error) {
+				errors.push(`${selector}: ${(error as Error).message}`);
+			}
+		},
+		leave: (node: csstree.CssNode) => {
+			if (node.type === 'Atrule') atRuleStack.pop();
+		},
+	});
+
+	if (errors.length > 0) {
+		throw new Error(`${file} must be parseable CSS (css-tree): ${errors.join(' | ')}`);
+	}
+
+	return rules;
+}
+
+// 主体 = 最后一个 compound；:is/:where 参数按同一规则递归取其最后 compound
+// （函数型伪类参数外层多包一个 SelectorList）；:not/:has 等排除或后代参数
+// 不视作主体。
+function selectorSubjects(list: csstree.List<csstree.CssNode> | null): string[] {
+	if (!list) return [];
+	const subjects: string[] = [];
+	for (const node of list) {
+		if (node.type === 'SelectorList') {
+			subjects.push(...selectorSubjects(node.children));
+			continue;
+		}
+		if (node.type !== 'Selector' || !node.children) continue;
+
+		const parts = node.children.toArray();
+		let lastCombinator = -1;
+		parts.forEach((part, index) => {
+			if (part.type === 'Combinator') lastCombinator = index;
+		});
+		for (const part of lastCombinator === -1 ? parts : parts.slice(lastCombinator + 1)) {
+			if (part.type === 'ClassSelector') subjects.push(part.name);
+			else if (part.type === 'PseudoClassSelector' && (part.name === 'is' || part.name === 'where')) {
+				subjects.push(...selectorSubjects(part.children ?? null));
+			}
+		}
+	}
+	return subjects;
+}
+
+// 声明值遍历：parseCustomProperty 已把 var() fallback 与自定义属性 token 流
+// 解析成可 walk 节点（字符串 / url 天然跳过）；此时仍出现的 Raw 只能是无法
+// 解析的值，带上下文直接失败，不静默跳过。
+function eachValueNode(rule: SheetRule, declaration: csstree.Declaration, visit: (node: csstree.CssNode) => void): void {
+	const value = declaration.value;
+	if (!value) return;
+	csstree.walk(value, {
+		enter: (node: csstree.CssNode) => {
+			if (node.type === 'Raw') {
+				throw new Error(`${rule.file} ${rule.selector} ${declaration.property}: unparseable value (${node.value.trim().slice(0, 40)})`);
+			}
+			visit(node);
+		},
+	});
+}
+
+function firstVarName(node: csstree.CssNode): { name: string; fallback: boolean } | null {
+	if (node.type !== 'Function' || node.name.toLowerCase() !== 'var' || !node.children) return null;
+	const first = node.children.first;
+	if (!first || first.type !== 'Identifier') return null;
+	return { name: first.name, fallback: node.children.toArray().length > 1 };
+}
+
+function isRawColorKeyword(node: csstree.Identifier): boolean {
+	const name = node.name.toLowerCase();
+	return !CSS_COLOR_SEMANTIC_KEYWORDS.has(name) && csstree.lexer.matchType('color', node).matched !== null;
+}
+
+type BoundaryRuleName =
+	| 'raw-color'
+	| 'cross-surface-alias'
+	| 'retired-family-adapter'
+	| 'page-control-restyle'
+	| 'unregistered-token'
+	| 'non-token-declaration';
+
+interface BoundaryViolation {
+	rule: BoundaryRuleName;
+	file: string;
+	selector: string;
+	property: string;
+	detail: string;
+}
+
+function violation(rule: BoundaryRuleName, entry: SheetRule, property: string, detail: string): BoundaryViolation {
+	const selector = entry.atRule ? `${entry.selector} [${entry.atRule}]` : entry.selector;
+	return { rule, file: entry.file, selector, property: property === '' ? '(selector)' : property, detail };
+}
+
+function formatBoundaryViolation(finding: BoundaryViolation): string {
+	return `${finding.rule} | ${finding.file} | ${finding.selector} | ${finding.property} | ${finding.detail}`;
+}
+
+// 页面重写共享控件时拒绝的声明：color / background / border / focus / box-shadow
+// 及对应组件变量（--pet-ui-*(color|bg|border|shadow|outline)）；border-radius、
+// --pet-ui-button-radius、--pet-ui-menu-trigger-size 等几何上下文与
+// z-index / width / min-height / 定位 / 响应式布局属于允许的布局声明。
+function isRejectedRestyleProperty(property: string): boolean {
+	if (property.startsWith('--pet-ui-')) return /(?:color|bg|border|shadow|outline)$/.test(property);
+	if (property === 'color' || property.endsWith('-color')) return true;
+	if (property.startsWith('background')) return true;
+	if (property.startsWith('border') && !property.includes('radius')) return true;
+	if (property.startsWith('outline')) return true;
+	return property === 'box-shadow';
+}
+
+function rawColorFindings(rules: SheetRule[]): BoundaryViolation[] {
+	const findings: BoundaryViolation[] = [];
+	for (const rule of rules) {
+		for (const declaration of rule.declarations) {
+			eachValueNode(rule, declaration, (node) => {
+				if (node.type === 'Hash') findings.push(violation('raw-color', rule, declaration.property, `#${node.value}`));
+				else if (node.type === 'Function' && RAW_COLOR_FUNCTIONS.has(node.name.toLowerCase())) findings.push(violation('raw-color', rule, declaration.property, `${node.name.toLowerCase()}()`));
+				else if (node.type === 'Identifier' && isRawColorKeyword(node)) findings.push(violation('raw-color', rule, declaration.property, node.name.toLowerCase()));
+			});
+		}
+	}
+	return findings;
+}
+
+// ownNamespaces 声明该文件自己的页面命名空间（AI 页拥有 --pet-ai-*）。
+function crossSurfaceAliasFindings(rules: SheetRule[], ownNamespaces: readonly string[]): BoundaryViolation[] {
+	const own = ownNamespaces.length === 0 ? undefined : new RegExp(`^--pet-(?:${ownNamespaces.join('|')})-`);
+	const findings: BoundaryViolation[] = [];
+	for (const rule of rules) {
+		for (const declaration of rule.declarations) {
+			eachValueNode(rule, declaration, (node) => {
+				const reference = firstVarName(node);
+				if (reference && CROSS_SURFACE_ALIAS_PATTERN.test(reference.name) && !own?.test(reference.name)) {
+					findings.push(violation('cross-surface-alias', rule, declaration.property, reference.name));
+				}
+			});
+		}
+	}
+	return findings;
+}
+
+// 已从 adapter 层退役的 AI / backup / legacy 业务族：任何选择器位置（含祖先、
+// @media、新名字）或该族自定义属性声明都算回流。
+function retiredFamilyFindings(rules: SheetRule[]): BoundaryViolation[] {
+	const findings: BoundaryViolation[] = [];
+	for (const rule of rules) {
+		const hit = rule.classes.find((name) => RETIRED_ADAPTER_FAMILY_PATTERN.test(name));
+		if (hit) findings.push(violation('retired-family-adapter', rule, '', hit));
+		for (const declaration of rule.declarations) {
+			if (RETIRED_ADAPTER_PROPERTY_PATTERN.test(declaration.property)) {
+				findings.push(violation('retired-family-adapter', rule, declaration.property, declaration.property));
+			}
+		}
+	}
+	return findings;
+}
+
+// 主体是共享控件类或对应业务 button / 窗口类，却声明视觉外壳 / 状态。
+function controlRestyleFindings(rules: SheetRule[]): BoundaryViolation[] {
+	const findings: BoundaryViolation[] = [];
+	for (const rule of rules) {
+		const shared = rule.subjects.find((name) => SHARED_CONTROL_CLASS_PATTERN.test(name));
+		const business = rule.subjects.find(
+			(name) => BUSINESS_BUTTON_CLASS_PATTERN.test(name) || BUSINESS_WINDOW_CLASS_PATTERN.test(name),
+		);
+		if (!shared && !business) continue;
+		const reason = shared ? `shared control ${shared}` : `business control ${business}`;
+		for (const declaration of rule.declarations) {
+			if (isRejectedRestyleProperty(declaration.property)) {
+				findings.push(violation('page-control-restyle', rule, declaration.property, reason));
+			}
+		}
+	}
+	return findings;
+}
+
+interface UiTokenRegistry {
+	scaleKeys: Set<string>;
+	componentKeys: Set<string>;
+}
+
+function buildTokenRegistry(tokensRules: SheetRule[], primitivesRules: SheetRule[]): UiTokenRegistry {
+	const scaleKeys = new Set<string>();
+	for (const rule of tokensRules) {
+		for (const declaration of rule.declarations) {
+			if (tokenFamily(declaration.property) === 'scale') scaleKeys.add(declaration.property);
+		}
+	}
+
+	const componentKeys = new Set<string>();
+	for (const rule of primitivesRules) {
+		for (const declaration of rule.declarations) {
+			if (tokenFamily(declaration.property) === 'component') componentKeys.add(declaration.property);
+			eachValueNode(rule, declaration, (node) => {
+				const reference = firstVarName(node);
+				if (reference && reference.fallback && tokenFamily(reference.name) === 'component') componentKeys.add(reference.name);
+			});
+		}
+	}
+	return { scaleKeys, componentKeys };
+}
+
+function tokenKeyFinding(rule: SheetRule, property: string, key: string, registry: UiTokenRegistry, isTokensSheet: boolean, declared: boolean): BoundaryViolation | null {
+	const family = tokenFamily(key);
+	if (family === 'scale') {
+		if (!registry.scaleKeys.has(key)) return violation('unregistered-token', rule, property, `system scale key ${key} not declared in tokens.css`);
+		if (declared && !isTokensSheet) return violation('unregistered-token', rule, property, `system scale key ${key} declared outside tokens.css`);
+		return null;
+	}
+	if (family === 'theme') {
+		if (!THEME_TOKEN_KEYS.includes(key)) return violation('unregistered-token', rule, property, `theme canonical key ${key} outside closed registry`);
+		if (declared && !isTokensSheet) return violation('unregistered-token', rule, property, `theme canonical key ${key} declared outside tokens.css`);
+		return null;
+	}
+	if (family === 'component') {
+		if (isTokensSheet && declared) return violation('unregistered-token', rule, property, `component parameter ${key} does not belong in tokens.css`);
+		if (!registry.componentKeys.has(key)) return violation('unregistered-token', rule, property, `component parameter ${key} not registered by ui-primitives.css`);
+		return null;
+	}
+	return violation('unregistered-token', rule, property, `unknown --pet-ui- namespace ${key}`);
+}
+
+function tokenFindings(rules: SheetRule[], registry: UiTokenRegistry, isTokensSheet: boolean): BoundaryViolation[] {
+	const findings: BoundaryViolation[] = [];
+	for (const rule of rules) {
+		for (const declaration of rule.declarations) {
+			eachValueNode(rule, declaration, (node) => {
+				const reference = firstVarName(node);
+				if (!reference || !reference.name.startsWith('--pet-ui-')) return;
+				const finding = tokenKeyFinding(rule, declaration.property, reference.name, registry, isTokensSheet, false);
+				if (finding) findings.push(finding);
+			});
+			if (!declaration.property.startsWith('--pet-ui-')) continue;
+			const finding = tokenKeyFinding(rule, declaration.property, declaration.property, registry, isTokensSheet, true);
+			if (finding) findings.push(finding);
+		}
+	}
+	return findings;
+}
+
+const repoRuleCache = new Map<string, SheetRule[]>();
+
+function repoRules(name: string): SheetRule[] {
+	const cached = repoRuleCache.get(name);
+	if (cached) return cached;
+	const sheet = name === 'src/styles/tokens.css'
+		? { name, content: tokensStyles }
+		: readOtherStylesheets().find((candidate) => candidate.name === name);
+	if (!sheet) throw new Error(`boundary gates expect stylesheet ${name} to exist`);
+	const rules = parseSheet(sheet.name, sheet.content);
+	repoRuleCache.set(name, rules);
+	return rules;
+}
+
 interface TokensScope {
 	selector: string;
-	body: string;
 	keys: string[];
 	declarations: Map<string, string>;
 }
 
-function parseTokensScopes(source: string): TokensScope[] {
+function tokensScopesFromRules(source: string, rules: SheetRule[]): TokensScope[] {
 	const scopes: TokensScope[] = [];
-	const commentFreeSource = source.replace(/\/\*[\s\S]*?\*\//g, '');
-	const rulePattern = /(^|\n)([^{}@]+)\{([^{}]*)\}/g;
-	let match: RegExpExecArray | null;
-
-	while ((match = rulePattern.exec(commentFreeSource)) !== null) {
-		const selector = (match[2] ?? '').trim();
-		const body = match[3] ?? '';
-		if (!selector || !body.includes('--pet-ui-')) continue;
-
-		const keys: string[] = [];
+	for (const rule of rules) {
 		const declarations = new Map<string, string>();
-		const declarationPattern = /^\s*(--pet-ui-[a-z0-9-]+)\s*:\s*([^;]+);/gm;
-		let declaration: RegExpExecArray | null;
-
-		while ((declaration = declarationPattern.exec(body)) !== null) {
-			const key = declaration[1] ?? '';
-			keys.push(key);
-			declarations.set(key, (declaration[2] ?? '').trim());
+		for (const declaration of rule.declarations) {
+			const loc = declaration.value?.loc;
+			declarations.set(declaration.property, loc ? source.slice(loc.start.offset, loc.end.offset).trim() : '');
 		}
-
-		scopes.push({ selector, body, keys, declarations });
+		// 不按“是否有 --pet-ui- 声明”过滤：background 之类的根级污染规则也必须
+		// 进入作用域并由 nonTokenDeclarationFindings 报告，不能无声跳过。
+		scopes.push({
+			selector: rule.selector,
+			keys: rule.declarations.map((declaration) => declaration.property).filter((key) => /^--pet-ui-[a-z0-9-]+$/.test(key)),
+			declarations,
+		});
 	}
-
 	return scopes;
 }
 
-const tokenScopes = parseTokensScopes(tokensStyles);
+// token 文件的规则只允许 --pet-ui- token 声明：背景等真实属性（如
+// html { background: red } 根级污染）或非 token 自定义属性都算违规。
+function nonTokenDeclarationFindings(rules: SheetRule[]): BoundaryViolation[] {
+	const findings: BoundaryViolation[] = [];
+	for (const rule of rules) {
+		for (const declaration of rule.declarations) {
+			if (!/^--pet-ui-[a-z0-9-]+$/.test(declaration.property)) {
+				findings.push(violation('non-token-declaration', rule, declaration.property, declaration.property));
+			}
+		}
+	}
+	return findings;
+}
+
+const tokenScopes = tokensScopesFromRules(tokensStyles, repoRules('src/styles/tokens.css'));
 const scaleScopes = tokenScopes.filter((scope) => scope.selector === ':root');
 const themeScopes = tokenScopes.filter((scope) => scope.selector.includes('[data-pet-theme='));
 const lightThemeScope = themeScopes.find((scope) => scope.selector.includes('[data-pet-theme="light"]'));
@@ -244,20 +605,10 @@ describe('semantic token contract', () => {
 		}
 
 		// tokens.css 只声明 token：任何作用域都不填充背景等真实属性。
-		for (const scope of tokenScopes) {
-			const declarationLines = scope.body
-				.replace(/\/\*[\s\S]*?\*\//g, '')
-				.split('\n')
-				.map((line) => line.trim())
-				.filter(Boolean);
-
-			for (const line of declarationLines) {
-				expect(
-					/^--pet-ui-[a-z0-9-]+\s*:[^;]+;$/.test(line),
-					`tokens.css scope ${scope.selector} must only declare tokens, found "${line}"`,
-				).toBe(true);
-			}
-		}
+		expect(
+			nonTokenDeclarationFindings(repoRules('src/styles/tokens.css')).map(formatBoundaryViolation),
+			'tokens.css must only declare tokens',
+		).toEqual([]);
 	});
 
 	it('declares every token key at most once per scope', () => {
@@ -353,5 +704,259 @@ describe('semantic token contract', () => {
 
 		// on-action 独立白：主操作表面上的文字不随 surface / text 反转。
 		expect(getTokenDeclaration(theme, '--pet-ui-on-action')).toBe('#ffffff');
+	});
+});
+
+// =============================================================================
+// ZP-2026-0097.6 首批门禁 wiring + fixture 自测（与仓库文件同一检查路径）
+// =============================================================================
+
+const RAW_COLOR_SHEET_NAMES = ['ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery'] as const;
+const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
+	['tokens', []],
+	['ui-primitives', []],
+	['console-ai-settings', ['ai']],
+	['console-backup', ['backup']],
+	['console-legacy-recovery', ['legacy']],
+];
+const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
+	'console', 'console-controls', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
+	'console-responsive', 'responsive',
+] as const;
+const repoSheet = (name: string): SheetRule[] => repoRules(`src/styles/${name}.css`);
+
+describe('UI boundary gates (ZP-2026-0097.6)', () => {
+	it('keeps shared primitives and migrated AI/backup/legacy pages free of raw colors', () => {
+		const findings = RAW_COLOR_SHEET_NAMES.flatMap((name) => rawColorFindings(repoSheet(name)));
+
+		expect(findings.map(formatBoundaryViolation), 'raw color gate findings').toEqual([]);
+	});
+
+	it('keeps shared layers and migrated pages off cross-surface aliases', () => {
+		const findings = ALIAS_SCOPES.flatMap(([name, ownNamespaces]) =>
+			crossSurfaceAliasFindings(repoSheet(name), ownNamespaces));
+
+		expect(findings.map(formatBoundaryViolation), 'cross-surface alias gate findings').toEqual([]);
+	});
+
+	it('keeps retired AI/backup/legacy families out of the primitive adapter layer', () => {
+		expect(retiredFamilyFindings(repoSheet('ui-primitive-adapters')).map(formatBoundaryViolation), 'retired family gate findings').toEqual([]);
+	});
+
+	it('keeps migrated console pages from restyling shared control shells and states', () => {
+		const findings = MIGRATED_CONSOLE_PAGE_SHEET_NAMES.flatMap((name) => controlRestyleFindings(repoSheet(name)));
+
+		expect(findings.map(formatBoundaryViolation), 'page control restyle gate findings').toEqual([]);
+	});
+
+	it('keeps the --pet-ui- namespace registered and owned by the shared layer', () => {
+		const registry = buildTokenRegistry(repoSheet('tokens'), repoSheet('ui-primitives'));
+		// canonical / 尺度闭集与作用域纯度由上方既有测试保证；这里断言三类登记
+		// 不互相冒充：modal-scrim-bg 只以 primitives 的 fallback 输入登记。
+		expect(registry.scaleKeys.has('--pet-ui-space-4')).toBe(true);
+		expect(registry.componentKeys.has('--pet-ui-button-min-height')).toBe(true);
+		expect(registry.componentKeys.has('--pet-ui-modal-scrim-bg')).toBe(true);
+		expect(registry.componentKeys.has('--pet-ui-accent')).toBe(false);
+
+		const scopes: readonly (readonly [string, boolean])[] = [
+			['tokens', true],
+			['ui-primitives', false],
+			['ui-primitive-adapters', false],
+			...MIGRATED_CONSOLE_PAGE_SHEET_NAMES.map((name) => [name, false] as const),
+		];
+		const findings = scopes.flatMap(([name, isTokensSheet]) => tokenFindings(repoSheet(name), registry, isTokensSheet));
+
+		expect(findings.map(formatBoundaryViolation), 'token registry gate findings').toEqual([]);
+	});
+});
+
+describe('UI boundary gate fixtures', () => {
+	const rows = (findings: BoundaryViolation[]) => findings.map((finding) => [finding.selector, finding.property, finding.detail]);
+	const run = (finder: (rules: SheetRule[]) => BoundaryViolation[], file: string, source: string) =>
+		rows(finder(parseSheet(file, source)));
+
+	it('raw color: flags named colors, modern functions, hex, custom property backflow and fallback literals', () => {
+		expect(run(rawColorFindings, 'fixture:raw.css', `
+/* 注释里的 #ff0000 与 rgba(0, 0, 0, 1) 不是声明值 */
+.pet-fixture-card { color: crimson; background: linear-gradient(180deg, #ffffff, oklch(0.9 0.02 200)); border-color: color(display-p3 1 0 0); border-left-color: red; --pet-fixture-tint: lab(50% 40 59); --pet-fixture-ink: rebeccapurple; }
+.pet-fixture-card::after { content: "rgba(9, 9, 9, 0.9) 与 red 只是字符串"; }
+.pet-fixture-logo { background-image: url("data:image/svg+xml;utf8,<svg fill='#ff0000'/>"); }
+.pet-fixture-fallback { background: var(--pet-ui-surface, red); --pet-fixture-tint: var(--pet-ui-text, oklch(0.5 0.1 20)); }
+`)).toEqual([
+			['.pet-fixture-card', 'color', 'crimson'],
+			['.pet-fixture-card', 'background', '#ffffff'],
+			['.pet-fixture-card', 'background', 'oklch()'],
+			['.pet-fixture-card', 'border-color', 'color()'],
+			['.pet-fixture-card', 'border-left-color', 'red'],
+			['.pet-fixture-card', '--pet-fixture-tint', 'lab()'],
+			['.pet-fixture-card', '--pet-fixture-ink', 'rebeccapurple'],
+			['.pet-fixture-fallback', 'background', 'red'],
+			['.pet-fixture-fallback', '--pet-fixture-tint', 'oklch()'],
+		]);
+
+		// var() / color-mix() 的 token 派生（含多层 fallback）与 transparent /
+		// currentcolor / inherit / unset 等 CSS 语义关键字不算裸颜色。
+		expect(run(rawColorFindings, 'fixture:raw-clean.css', `
+.pet-fixture-clean { color: var(--pet-ui-content-primary); background: color-mix(in srgb, var(--pet-ui-accent) 10%, transparent); outline: var(--pet-ui-focus-outline); }
+.pet-fixture-clean--plain { background: transparent; border-color: currentcolor; border-bottom-color: inherit; text-decoration-color: unset; }
+.pet-fixture-clean--fallback { background: var(--pet-ui-surface, var(--pet-ui-surface-strong)); color: var(--pet-ui-text, color-mix(in srgb, var(--pet-ui-content) 60%, transparent)); border-color: var(--pet-ui-border, currentcolor); }
+`)).toEqual([]);
+	});
+
+	it('cross-surface alias: flags other surfaces and alias backflow inside fallbacks', () => {
+		const source = `
+.pet-fixture-ai-card { color: var(--pet-console-muted, var(--pet-ui-text-muted)); background: var(--pet-ai-accent-softer); border-top: 1px solid var(--pet-context-menu-border); --pet-fixture-ink: var(--pet-ui-text, var(--pet-chat-text)); }
+`;
+
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:ai-page.css', source), ['ai']))).toEqual([
+			['.pet-fixture-ai-card', 'color', '--pet-console-muted'],
+			['.pet-fixture-ai-card', 'border-top', '--pet-context-menu-border'],
+			['.pet-fixture-ai-card', '--pet-fixture-ink', '--pet-chat-text'],
+		]);
+
+		// 共享层视角：--pet-ai-* 同样是页面 alias。
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:shared.css', source), []))).toEqual([
+			['.pet-fixture-ai-card', 'color', '--pet-console-muted'],
+			['.pet-fixture-ai-card', 'background', '--pet-ai-accent-softer'],
+			['.pet-fixture-ai-card', 'border-top', '--pet-context-menu-border'],
+			['.pet-fixture-ai-card', '--pet-fixture-ink', '--pet-chat-text'],
+		]);
+
+		expect(run((rules) => crossSurfaceAliasFindings(rules, []), 'fixture:shared-clean.css',
+			'.pet-fixture-field { color: var(--pet-ui-text); border: 1px solid var(--pet-ui-border); }')).toEqual([]);
+	});
+
+	it('retired family: flags any selector position, media nesting and family custom properties', () => {
+		expect(run(retiredFamilyFindings, 'fixture:adapters.css', `
+.pet-ai-provider-workspace__menu { border: 1px solid var(--pet-ui-border); }
+.pet-backup-dialog__hint .pet-ui-tag { --pet-ui-tag-bg: var(--pet-ui-surface); }
+@media (max-width: 520px) { .pet-legacy-recovery-row__actions { grid-template-columns: minmax(0, 1fr); } }
+.pet-chat-dialog__panel { --pet-ai-accent-strong: var(--pet-ui-accent); }
+`)).toEqual([
+			['.pet-ai-provider-workspace__menu', '(selector)', 'pet-ai-provider-workspace__menu'],
+			['.pet-backup-dialog__hint .pet-ui-tag', '(selector)', 'pet-backup-dialog__hint'],
+			['.pet-legacy-recovery-row__actions [media (max-width:520px)]', '(selector)', 'pet-legacy-recovery-row__actions'],
+			['.pet-chat-dialog__panel', '--pet-ai-accent-strong', '--pet-ai-accent-strong'],
+		]);
+
+		expect(run(retiredFamilyFindings, 'fixture:adapters-clean.css', `
+.pet-chat-dialog__button { --pet-ui-button-bg: var(--pet-console-surface-strong, var(--pet-ui-surface-strong)); }
+.pet-console-toast__action:hover { background: var(--pet-console-surface-strong, var(--pet-ui-surface-strong)); }
+`)).toEqual([]);
+	});
+
+	it('control restyle: flags direct and nested subjects, keeps geometry and non-subjects clean', () => {
+		expect(run(controlRestyleFindings, 'fixture:console-page.css', `
+.pet-fixture-save, .pet-fixture-row :is(.pet-ui-button[data-fixture-primary], .pet-ui-tag):where(:hover) { background: var(--pet-fixture-tint); color: var(--pet-fixture-ink); box-shadow: 0 0 0 2px var(--pet-fixture-ring); }
+.pet-fixture-dialog .pet-console-button { --pet-ui-button-bg: var(--pet-fixture-tint); outline: none; }
+.pet-fixture-input:focus-visible, .pet-fixture-input .pet-ui-text-input { border-color: var(--pet-fixture-edge); }
+.pet-fixture-form .pet-ui-textarea { background: var(--pet-fixture-tint); }
+.pet-fixture-modal .pet-ui-dialog { --pet-ui-modal-scrim-bg: var(--pet-fixture-tint); --pet-ui-focus-outline: 2px solid var(--pet-fixture-edge); }
+@media (max-width: 760px) { .pet-fixture-card .pet-ui-select-menu__list { background: var(--pet-fixture-menu-bg); } }
+`)).toEqual([
+			['.pet-fixture-save, .pet-fixture-row :is(.pet-ui-button[data-fixture-primary], .pet-ui-tag):where(:hover)', 'background', 'shared control pet-ui-button'],
+			['.pet-fixture-save, .pet-fixture-row :is(.pet-ui-button[data-fixture-primary], .pet-ui-tag):where(:hover)', 'color', 'shared control pet-ui-button'],
+			['.pet-fixture-save, .pet-fixture-row :is(.pet-ui-button[data-fixture-primary], .pet-ui-tag):where(:hover)', 'box-shadow', 'shared control pet-ui-button'],
+			['.pet-fixture-dialog .pet-console-button', '--pet-ui-button-bg', 'business control pet-console-button'],
+			['.pet-fixture-dialog .pet-console-button', 'outline', 'business control pet-console-button'],
+			['.pet-fixture-input:focus-visible, .pet-fixture-input .pet-ui-text-input', 'border-color', 'shared control pet-ui-text-input'],
+			['.pet-fixture-form .pet-ui-textarea', 'background', 'shared control pet-ui-textarea'],
+			['.pet-fixture-modal .pet-ui-dialog', '--pet-ui-modal-scrim-bg', 'shared control pet-ui-dialog'],
+			['.pet-fixture-modal .pet-ui-dialog', '--pet-ui-focus-outline', 'shared control pet-ui-dialog'],
+			['.pet-fixture-card .pet-ui-select-menu__list [media (max-width:760px)]', 'background', 'shared control pet-ui-select-menu__list'],
+		]);
+
+		// z-index / width / min-height / padding / border-radius / 定位 / 几何组件
+		// 变量（--pet-ui-menu-trigger-size、--pet-ui-button-radius、
+		// --pet-ui-secondary-window-width）是合法布局；:not / :has 参数和 :is 内
+		// 后代不是主体；裸元素选择器与 wrapper class 不在 direct-subject 门禁内。
+		expect(run(controlRestyleFindings, 'fixture:console-layout.css', `
+.pet-fixture-card .pet-ui-select-menu__list { z-index: 24; min-width: 100%; width: 100%; min-height: 180px; padding: 4px; border-radius: 6px; position: absolute; top: calc(100% + 6px); overflow: auto; --pet-ui-menu-item-min-height: 30px; --pet-ui-select-menu-list-max-height: 320px; }
+.pet-fixture-form .pet-ui-textarea { min-height: 140px; resize: vertical; }
+.pet-fixture-menu-trigger { --pet-ui-menu-trigger-size: 32px; --pet-ui-button-radius: 8px; }
+.pet-backup-fixture-dialog { --pet-ui-secondary-window-width: min(520px, 100%); }
+.pet-fixture-actions > .pet-console-button { white-space: nowrap; min-width: 96px; flex: 1 1 auto; }
+.pet-fixture-nav button { padding: 8px 0; border-bottom: 2px solid transparent; color: var(--pet-ui-text-muted); }
+.pet-fixture-card:not(.pet-ui-button) { background: var(--pet-fixture-tint); }
+.pet-fixture-panel :is(.pet-ui-button span) { color: var(--pet-fixture-ink); }
+.pet-ui-button .pet-fixture-icon { color: var(--pet-fixture-ink); }
+.pet-fixture-note { --pet-fixture-tint: var(--pet-fixture-ink); background: var(--pet-fixture-tint); }
+`)).toEqual([]);
+	});
+
+	it.each(['field', 'field-feedback--danger', 'modal__scrim', 'link-action', 'settings-group', 'settings-block', 'settings-row--standalone'])(
+		'protects the %s shared shell and state from page color overrides', (family) => {
+			const className = `pet-ui-${family}`;
+			expect(run(controlRestyleFindings, 'fixture:shared-shell.css',
+				`.pet-fixture-panel .${className}:focus-visible { background: var(--pet-ui-surface); }`,
+			)).toEqual([[`.pet-fixture-panel .${className}:focus-visible`, 'background', `shared control ${className}`]]);
+		},
+	);
+
+	it('token registry: primitives mutations are caught; fallbacks do not register', () => {
+		const registry = buildTokenRegistry(
+			parseSheet('fixture:tokens.css', ':root { --pet-ui-space-4: 16px; }'),
+			parseSheet('fixture:primitives.css', `
+.pet-ui-button { min-height: var(--pet-ui-button-min-height, 30px); color: var(--pet-ui-text); }
+.pet-ui-button--wide { --pet-ui-button-min-height: 40px; }
+`),
+		);
+
+		// 直接修改 ui-primitives.css 自身同样被抓：canonical 族 / 尺度 / 未知
+		// 命名空间不能靠“写在共享层”自动登记。
+		expect(rows(tokenFindings(parseSheet('fixture:primitives-mutated.css', `
+.pet-ui-button { min-height: var(--pet-ui-button-min-height, 30px); color: var(--pet-ui-content-typo, 13px); padding: var(--pet-ui-space-cozy, 4px); }
+.pet-ui-button--wide { --pet-ui-button-min-height: 40px; --pet-ui-widget-size: 4px; --pet-ui-surface: #ffffff; }
+`), registry, false))).toEqual([
+			['.pet-ui-button', 'color', 'theme canonical key --pet-ui-content-typo outside closed registry'],
+			['.pet-ui-button', 'padding', 'system scale key --pet-ui-space-cozy not declared in tokens.css'],
+			['.pet-ui-button--wide', '--pet-ui-widget-size', 'unknown --pet-ui- namespace --pet-ui-widget-size'],
+			['.pet-ui-button--wide', '--pet-ui-surface', 'theme canonical key --pet-ui-surface declared outside tokens.css'],
+		]);
+
+		// 页面侧：var fallback 不算登记；未登记组件参数、fallback 里的未知
+		// 命名空间与未知 token 都报。
+		expect(rows(tokenFindings(parseSheet('fixture:page.css', `
+.pet-fixture-card .pet-ui-button { min-height: var(--pet-ui-button-tall-height, 40px); color: var(--pet-ui-text); }
+.pet-fixture-window { --pet-ui-fixture-window-bg: var(--pet-ui-surface); }
+.pet-fixture-card { padding: var(--pet-ui-space-4, var(--pet-ui-widget-size, 4px)); }
+`), registry, false))).toEqual([
+			['.pet-fixture-card .pet-ui-button', 'min-height', 'component parameter --pet-ui-button-tall-height not registered by ui-primitives.css'],
+			['.pet-fixture-window', '--pet-ui-fixture-window-bg', 'unknown --pet-ui- namespace --pet-ui-fixture-window-bg'],
+			['.pet-fixture-card', 'padding', 'unknown --pet-ui- namespace --pet-ui-widget-size'],
+		]);
+
+		// 已登记组件参数可在页面声明（几何上下文）；canonical / 尺度引用合法。
+		expect(rows(tokenFindings(parseSheet('fixture:page-clean.css', `
+.pet-fixture-actions .pet-ui-button { --pet-ui-button-min-height: 32px; }
+.pet-fixture-field { color: var(--pet-ui-accent); padding: var(--pet-ui-space-4); }
+`), registry, false))).toEqual([]);
+	});
+
+	it('fails loudly on unsupported nesting and unparsed values instead of silently skipping', () => {
+		// 无 & 的 nesting 被 css-tree 降级为 Raw 块内容：直接失败，不给绿灯。
+		expect(() => parseSheet('fixture:degraded.css', '.pet-fixture-panel { color: red; .pet-fixture-nested { color: blue } }'))
+			.toThrow(/fixture:degraded\.css must be parseable CSS/);
+
+		// & nesting 不做手工选择器改写（会误伤 [data-label="&"] 之类的字符串）：
+		// 明确拒绝并失败，不降级成部分检查。
+		expect(() => parseSheet('fixture:nested.css', '.pet-fixture-panel { &:hover { color: red; } }'))
+			.toThrow(/fixture:nested\.css must be parseable CSS.*CSS nesting \(&\) is not supported/);
+
+		// parseCustomProperty 下无法解析的值（含自定义属性 token 流）直接失败。
+		expect(() => parseSheet('fixture:broken-value.css', '.pet-fixture-broken { --pet-fixture-gradient: ) red; }'))
+			.toThrow(/fixture:broken-value\.css must be parseable CSS/);
+	});
+
+	it('token sheets: background-only rules and non-token custom properties are pollution', () => {
+		expect(rows(nonTokenDeclarationFindings(parseSheet('fixture:tokens-dirty.css', `
+:root { --pet-ui-space-4: 16px; }
+html { background: red; --pet-fixture-ink: #ffffff; }
+:root[data-pet-theme="light"] { --pet-ui-accent: #2563eb; color: inherit; }
+`)))).toEqual([
+			['html', 'background', 'background'],
+			['html', '--pet-fixture-ink', '--pet-fixture-ink'],
+			[':root[data-pet-theme="light"]', 'color', 'color'],
+		]);
 	});
 });
