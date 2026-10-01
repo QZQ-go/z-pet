@@ -11,6 +11,7 @@ import {
 	consoleResponsiveStyles,
 	chatStyles,
 	labStyles,
+	playgroundStyles,
 	getRuleBlockFrom,
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
@@ -1286,10 +1287,16 @@ describe('shared UI styles contract', () => {
 			/--pet-lab-border:\s*var\(--pet-ui-border\);/,
 			/--pet-lab-font-body:\s*var\(--pet-ui-font-body\);/,
 		]);
-		expectRuleContains('.pet-playground-shell', [
-			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-			/--pet-console-font-mono:\s*var\(--pet-ui-font-mono\);/,
+		// ZP-2026-0097 批次 G3：playground 壳的 --pet-console-* 视觉兼容 shim 退役：
+		// 外壳规则不再声明 console alias，整张 sheet 也不再出现任何 --pet-console-* 消费；
+		// 唯一原视觉 alias 消费（窄宽度导航 border-bottom）直接使用 canonical border token。
+		expectRuleOmitsFrom(playgroundStyles, '.pet-playground-shell', [
+			/--pet-console-/,
 		]);
+		expect(playgroundStyles).not.toMatch(/--pet-console-/);
+		expect(playgroundStyles).toMatch(
+			/@media\s*\(max-width:\s*1120px\)\s*\{[\s\S]*?\.pet-playground-nav\s*\{[\s\S]*?border-bottom:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+		);
 		// gallery-preview 窗口（ZP-2026-0097.5 第二批）不再自带局部 console alias：
 		// 窗口族直接消费 canonical token（styles-gallery 测试锁定映射与几何回归）。
 		expectRuleOmits('.pet-gallery-preview-window', [

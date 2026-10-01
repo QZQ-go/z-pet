@@ -776,6 +776,17 @@ describe('action editor styles contract', () => {
 			/min-height:\s*34px;/,
 			/padding:\s*0\s+12px;/,
 		]);
+		expectRuleContains('.pet-action-editor-detail-page__layout', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(260px,\s*0\.72fr\);/,
+			/align-items:\s*start;/,
+			/gap:\s*16px;/,
+			/min-width:\s*0;/,
+		]);
+		expectRuleContains('.pet-action-editor-detail-page__layout--materials-only', [
+			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
+		]);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*\{[\s\S]*?\.pet-action-editor-detail-page__layout\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
 		// 外壳颜色（背景 / 边框 / 文字）由共享 .pet-ui-button 变体提供，页面层只定几何。
 		expectRuleOmits('.pet-action-editor-picker-page__back', [
 			/\bbackground(?:-color)?:/,

@@ -20,6 +20,25 @@
   /* 外壳颜色（背景 / 边框 / 文字）由共享 .pet-ui-button 变体提供，本层只定几何。 */
 }
 
+.pet-action-editor-detail-page__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.72fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.pet-action-editor-detail-page__materials,
+.pet-action-editor-detail-page__inspector {
+  min-width: 0;
+}
+
 .pet-action-editor-detail-page__layout--materials-only {
   grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 760px) {
+  .pet-action-editor-detail-page__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -842,13 +842,30 @@ describe('semantic token contract', () => {
 // 族的颜色 / 字体 alias。四张 sheet 的 own 仍是 console，仅用于 stage 几何 /
 // motion token；canonical visual gate 单独禁止旧颜色 / 字体 alias，页面自身
 // namespace 不在跨面 alias 模式内。
+// ZP-2026-0097 批次 G1（clean pages）把 action-editor-picker-page /
+// assistant-space / playground-ui-governance / story-window 从 acknowledgedDebt
+// 提升为 gated：四张 sheet 现状已验证零 raw color、零跨面 alias、零控件重绘，
+// own namespace 为空，只消费 --pet-ui-* canonical / component token；纳入
+// raw / alias / 重绘闭集时不新增 chrome 类别、own namespace 或豁免。
+// 批次 G2 把 console-traits 的视觉 alias 清零并纳入 console-family alias / repaint
+// 闭集，但保留 avatar crop 的领域 raw；批次 G3 清掉 playground 的 console shim。
 // =============================================================================
 
+// ZP-2026-0097 批次 G1 clean-page sheet：action-editor-picker-page、
+// assistant-space、playground-ui-governance、story-window 现状已验证零 raw
+// color / 零跨面 alias / 零控件重绘，own namespace 为空，只消费 --pet-ui-*
+// token；提升为 gated 后由 raw / alias / 重绘闭集锁定，不新增豁免。
+const CLEAN_PAGE_SHEET_NAMES = [
+	'action-editor-picker-page', 'assistant-space', 'playground-ui-governance', 'story-window',
+] as const;
+const MIGRATED_PLAYGROUND_SHEET_NAMES = ['playground'] as const;
 const RAW_COLOR_SHEET_NAMES = [
 	'ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
 	'chat', 'quick-input', 'console-suite', 'console-assets-gallery', 'gallery-preview',
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 	'console', 'action-editor-create-group', 'action-editor-material-pool',
+	...CLEAN_PAGE_SHEET_NAMES,
+	...MIGRATED_PLAYGROUND_SHEET_NAMES,
 ] as const;
 const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['tokens', []],
@@ -874,6 +891,17 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['action-editor', ['console']],
 	['action-editor-card', ['console']],
 	['action-editor-picker', ['console']],
+	// 批次 G1：四张 clean-page sheet own 为空，页面没有需要保留的业务
+	// namespace，console / chat 等任何跨面 alias 都是回流。
+	['action-editor-picker-page', []],
+	['assistant-space', []],
+	['playground-ui-governance', []],
+	['story-window', []],
+	// 批次 G2：traits 继续消费 stage / row 几何 console token，own 保留 console；
+	// 视觉 alias 已清零，由 console-family canonical gate 单独守护。
+	['console-traits', ['console']],
+	// 批次 G3：playground 不再声明或消费 console alias。
+	['playground', []],
 ];
 const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
 	'console', 'console-controls', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
@@ -883,6 +911,13 @@ const MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES = ['chat', 'quick-input'] as const;
 const MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES = ['console-suite', 'console-assets-gallery', 'gallery-preview'] as const;
 const MIGRATED_CONSOLE_FAMILY_SHEET_NAMES = [
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
+	'console', 'action-editor-create-group', 'action-editor-material-pool', 'console-traits',
+] as const;
+// console-traits 的 avatar crop dialog 是 body-hosted 领域窗口：它保留
+// `--pet-ui-secondary-window-*` 密度输入与裁切专属外壳，不把该领域窗口误判为
+// 已迁移的 shared control repaint；traits 的视觉 alias 仍由上面的 canonical gate 守护。
+const MIGRATED_CONSOLE_FAMILY_REPAINT_SHEET_NAMES = [
+	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 	'console', 'action-editor-create-group', 'action-editor-material-pool',
 ] as const;
 const CONSOLE_VISUAL_ALIAS_PATTERN = /^--pet-console-(?:bg|sidebar-bg|surface(?:-strong|-soft)?|border(?:-strong)?|text|muted|subtle|accent|hover|shadow|font-(?:display|body|mono|ui))(?:$|-)/;
@@ -890,7 +925,9 @@ const PAGE_REPAINT_SHEET_NAMES = [
 	...MIGRATED_CONSOLE_PAGE_SHEET_NAMES,
 	...MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES,
 	...MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES,
-	...MIGRATED_CONSOLE_FAMILY_SHEET_NAMES,
+	...MIGRATED_CONSOLE_FAMILY_REPAINT_SHEET_NAMES,
+	...CLEAN_PAGE_SHEET_NAMES,
+	...MIGRATED_PLAYGROUND_SHEET_NAMES,
 ] as const;
 const repoSheet = (name: string): SheetRule[] => repoRules(`src/styles/${name}.css`);
 const ALL_STYLE_SHEET_NAMES = [
@@ -922,6 +959,15 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/action-editor-picker.css',
 		'src/styles/action-editor-create-group.css',
 		'src/styles/action-editor-material-pool.css',
+		// ZP-2026-0097 批次 G2/G3：traits 视觉 alias 与 playground shim 已收口；
+		// traits 的 crop overlay raw 仍由领域 owner 负责，不进入 raw 闭集。
+		'src/styles/console-traits.css',
+		'src/styles/playground.css',
+		// ZP-2026-0097 批次 G1 提升的 clean-page sheet
+		'src/styles/action-editor-picker-page.css',
+		'src/styles/assistant-space.css',
+		'src/styles/playground-ui-governance.css',
+		'src/styles/story-window.css',
 	]),
 	domain: new Set([
 		'src/styles/base.css',
@@ -932,17 +978,11 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/motion-keyframes.css',
 	]),
 	acknowledgedDebt: new Set([
-		'src/styles/action-editor-picker-page.css',
-		'src/styles/assistant-space.css',
 		'src/styles/chat-assistant.css',
 		'src/styles/chat-story.css',
-		'src/styles/console-traits.css',
 		'src/styles/lab.css',
 		'src/styles/pet-reply-bubble.css',
-		'src/styles/playground.css',
 		'src/styles/playground-action-orchestration-workflow.css',
-		'src/styles/playground-ui-governance.css',
-		'src/styles/story-window.css',
 	]),
 } as const;
 
@@ -1022,7 +1062,7 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		expect([...selectors].sort(), 'adapter closed selector whitelist').toEqual([...allowedSelectors].sort());
 	});
 
-	it('keeps migrated console, chat, quick-input, suite, gallery and console-family pages from restyling shared control shells and states', () => {
+	it('keeps migrated console, chat, quick-input, suite, gallery, console-family and clean pages from restyling shared control shells and states', () => {
 		const findings = PAGE_REPAINT_SHEET_NAMES.flatMap((name) => controlRestyleFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'page control restyle gate findings').toEqual([]);
@@ -1164,6 +1204,18 @@ describe('UI boundary gate fixtures', () => {
 .pet-action-editor-fixture-rail { --pet-action-editor-fixture-tile: var(--pet-action-editor-preview-tile-size); }
 `), ['console']))).toEqual([
 			['.pet-action-editor-fixture-stage', 'color', '--pet-chat-route-tint'],
+		]);
+
+		// 批次 G1：action-editor-picker-page / assistant-space /
+		// playground-ui-governance / story-window 四张 clean-page sheet own 为空，
+		// 只能消费 --pet-ui-* token；console / chat 跨面 alias（含 fallback 内
+		// 回流）都是违规。
+		expect(rows(crossSurfaceAliasFindings(parseSheet('fixture:clean-page.css', `
+.pet-story-window-fixture { background: var(--pet-ui-bg); border-bottom: 1px solid var(--pet-console-border); color: var(--pet-chat-text, var(--pet-ui-text)); }
+.pet-assistant-space-fixture { color: var(--pet-ui-text); background: var(--pet-ui-surface); }
+`), []))).toEqual([
+			['.pet-story-window-fixture', 'border-bottom', '--pet-console-border'],
+			['.pet-story-window-fixture', 'color', '--pet-chat-text'],
 		]);
 
 		expect(run((rules) => crossSurfaceAliasFindings(rules, []), 'fixture:shared-clean.css',
