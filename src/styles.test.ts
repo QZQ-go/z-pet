@@ -864,6 +864,9 @@ const RAW_COLOR_SHEET_NAMES = [
 	'chat', 'quick-input', 'console-suite', 'console-assets-gallery', 'gallery-preview',
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 	'console', 'action-editor-create-group', 'action-editor-material-pool',
+	// ZP-2026-0097 review convergence: production chat extensions, Lab, reply bubble,
+	// and the shared custom titlebar now consume canonical theme values as well.
+	'chat-assistant', 'chat-story', 'lab', 'pet-reply-bubble', 'window-chrome',
 	...CLEAN_PAGE_SHEET_NAMES,
 	...MIGRATED_PLAYGROUND_SHEET_NAMES,
 ] as const;
@@ -897,6 +900,11 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['assistant-space', []],
 	['playground-ui-governance', []],
 	['story-window', []],
+	// Review convergence: these production sheets must not reintroduce a page alias.
+	['chat-assistant', []],
+	['chat-story', []],
+	['lab', ['lab']],
+	['pet-reply-bubble', []],
 	// 批次 G2：traits 继续消费 stage / row 几何 console token，own 保留 console；
 	// 视觉 alias 已清零，由 console-family canonical gate 单独守护。
 	['console-traits', ['console']],
@@ -968,6 +976,12 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/assistant-space.css',
 		'src/styles/playground-ui-governance.css',
 		'src/styles/story-window.css',
+		// Review convergence: production chat extensions, Lab, reply bubble and
+		// custom titlebar are now covered by the raw-color gate.
+		'src/styles/chat-assistant.css',
+		'src/styles/chat-story.css',
+		'src/styles/lab.css',
+		'src/styles/pet-reply-bubble.css',
 	]),
 	domain: new Set([
 		'src/styles/base.css',
@@ -978,10 +992,6 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/motion-keyframes.css',
 	]),
 	acknowledgedDebt: new Set([
-		'src/styles/chat-assistant.css',
-		'src/styles/chat-story.css',
-		'src/styles/lab.css',
-		'src/styles/pet-reply-bubble.css',
 		'src/styles/playground-action-orchestration-workflow.css',
 	]),
 } as const;

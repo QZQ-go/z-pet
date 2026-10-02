@@ -1322,6 +1322,22 @@ describe('shared UI styles contract', () => {
 		]);
 	});
 
+	it('keeps Lab status and preview surfaces on canonical theme tokens (ZP-2026-0097 review)', () => {
+		expect(labStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+		expectRuleContainsFrom(labStyles, '.pet-lab-persona-preview__frame', [
+			/color-mix\(in srgb,\s*var\(--pet-ui-content-primary\)\s+3%,\s*transparent\)/,
+			/color-mix\(in srgb,\s*var\(--pet-lab-surface-soft\)\s+76%,\s*var\(--pet-ui-surface-raised\)\s+24%\)/,
+		]);
+		expect(labStyles).toMatch(/\.pet-lab-task__error\s*\{\s*color:\s*var\(--pet-ui-status-danger\);/);
+		expectRuleContainsFrom(labStyles, '.pet-lab-task__message--success', [
+			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-status-success\)\s+34%,\s*var\(--pet-lab-border\)\);/,
+			/color:\s*var\(--pet-ui-status-success\);/,
+		]);
+		expectRuleContainsFrom(labStyles, '.pet-lab-step__index', [
+			/color:\s*var\(--pet-ui-on-action\);/,
+		]);
+	});
+
 	it('styles the context menu as a compact translucent native-like surface', () => {
     // ZP-2026-0097.5 批次 D：领域变量映射 canonical --pet-ui-*，light/dark 自动跟随。
     expect(styles).toMatch(/--pet-context-menu-fill:\s*color-mix\(in srgb, var\(--pet-ui-surface\)\s+78%,\s*transparent\);/);

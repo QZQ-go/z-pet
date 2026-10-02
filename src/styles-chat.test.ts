@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	styles,
 	chatStyles,
+	chatAssistantStyles,
+	chatStoryStyles,
+	windowChromeStyles,
+	petReplyBubbleStyles,
 	appShellStyles,
 	expectRuleContainsFrom,
 	expectRuleContains,
@@ -671,5 +675,39 @@ describe('chat styles contract', () => {
     // app-shell 不再携带 raw 色值（布局与 console/chat 外壳 alias 保持不变）。
     expect(appShellStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(appShellStyles).not.toMatch(/rgba?\(/);
+  });
+
+  it('keeps production chat extensions and window chrome on canonical theme tokens (ZP-2026-0097 review)', () => {
+    expect(chatAssistantStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-assistant__permission[data-permission="full"]', [
+      /color:\s*var\(--pet-ui-status-warning\);/,
+    ]);
+    expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history', [
+      /box-shadow:\s*var\(--pet-ui-shadow-soft\);/,
+    ]);
+
+    expect(chatStoryStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expectRuleContainsFrom(chatStoryStyles, '.pet-adventure__art-expand', [
+      /background:\s*var\(--pet-ui-code-surface\);/,
+      /color:\s*var\(--pet-ui-code-text\);/,
+    ]);
+    expectRuleContainsFrom(chatStoryStyles, '.pet-adventure__art-dialog::backdrop', [
+      /background:\s*var\(--pet-ui-scrim-strong\);/,
+    ]);
+
+    expect(windowChromeStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expectRuleContainsFrom(windowChromeStyles, '.pet-window-caption--close:hover:not(:disabled)', [
+      /background:\s*var\(--pet-ui-status-danger\);/,
+      /color:\s*var\(--pet-ui-on-action\);/,
+    ]);
+    expectRuleContainsFrom(windowChromeStyles, '.pet-window-caption--close:active:not(:disabled)', [
+      /background:\s*var\(--pet-ui-status-danger-hover\);/,
+    ]);
+
+    expect(petReplyBubbleStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expectRuleContainsFrom(petReplyBubbleStyles, '.pet-reply-bubble-host', [
+      /background:color-mix\(in srgb,var\(--pet-ui-surface-raised\) 96%,var\(--pet-ui-accent\) 4%\);/,
+      /box-shadow:var\(--pet-ui-shadow-soft\);/,
+    ]);
   });
 });

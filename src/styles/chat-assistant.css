@@ -47,7 +47,7 @@
 }
 
 .pet-chat-assistant__permission[data-permission="full"] {
-  color: #b46b32;
+  color: var(--pet-ui-status-warning);
 }
 
 .pet-chat-assistant__permission:has(select:disabled) {
@@ -385,7 +385,7 @@
     max-height: none;
     border-right: 1px solid var(--pet-ui-border);
     background: var(--pet-ui-sidebar-bg, var(--pet-ui-surface));
-    box-shadow: 8px 0 20px rgba(36, 36, 33, 0.08);
+    box-shadow: var(--pet-ui-shadow-soft);
   }
 
   .pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="true"] .pet-chat-history {

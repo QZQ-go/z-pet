@@ -28,9 +28,9 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-01 |
-| [ZP-2026-0097.5](./doing/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-01 |
-| [ZP-2026-0097.6](./doing/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-01 |
+| [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-02 |
+| [ZP-2026-0097.5](./doing/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-02 |
+| [ZP-2026-0097.6](./doing/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-02 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-27 |
 | [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |

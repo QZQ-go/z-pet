@@ -78,11 +78,11 @@
 .pet-window-caption svg { width: 12px; height: 12px; pointer-events: none; }
 .pet-window-caption:hover:not(:disabled) { background: var(--pet-ui-surface-soft); }
 .pet-window-caption:active:not(:disabled) { background: var(--pet-ui-border); }
-.pet-window-caption--close:hover:not(:disabled) { background: #c42b1c; color: white; }
-.pet-window-caption--close:active:not(:disabled) { background: #a82418; color: white; }
+.pet-window-caption--close:hover:not(:disabled) { background: var(--pet-ui-status-danger); color: var(--pet-ui-on-action); }
+.pet-window-caption--close:active:not(:disabled) { background: var(--pet-ui-status-danger-hover); color: var(--pet-ui-on-action); }
 .pet-window-caption:focus-visible { outline: var(--pet-ui-focus-outline); outline-offset: -3px; }
 html[data-window-inactive="true"] .pet-window-caption { color: var(--pet-ui-text-muted); }
-html[data-window-inactive="true"] .pet-window-caption--close:hover { color: white; }
+html[data-window-inactive="true"] .pet-window-caption--close:hover { color: var(--pet-ui-on-action); }
 
 /* These remain inside their original surfaces so rerenders, delegated events,
    sidebar focus recovery and blueprint slots retain their owners. */

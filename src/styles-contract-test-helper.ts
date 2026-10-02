@@ -34,6 +34,10 @@ export const playgroundStyles = readFileSync(new URL('./styles/playground.css', 
 export const labStyles = readFileSync(new URL('./styles/lab.css', import.meta.url), 'utf8');
 export const playgroundUiGovernanceStyles = readFileSync(new URL('./styles/playground-ui-governance.css', import.meta.url), 'utf8');
 export const chatStyles = readFileSync(new URL('./styles/chat.css', import.meta.url), 'utf8');
+export const chatAssistantStyles = readFileSync(new URL('./styles/chat-assistant.css', import.meta.url), 'utf8');
+export const chatStoryStyles = readFileSync(new URL('./styles/chat-story.css', import.meta.url), 'utf8');
+export const windowChromeStyles = readFileSync(new URL('./styles/window-chrome.css', import.meta.url), 'utf8');
+export const petReplyBubbleStyles = readFileSync(new URL('./styles/pet-reply-bubble.css', import.meta.url), 'utf8');
 export const responsiveStyles = readFileSync(new URL('./styles/responsive.css', import.meta.url), 'utf8');
 
 export const runtimeOnceActionPresets = Array.from(new Set(

@@ -169,7 +169,7 @@
 .pet-adventure__art--scene img, .pet-adventure__art--moment img { aspect-ratio: 4 / 3; max-height: 300px; }
 .pet-adventure__art--portrait img { aspect-ratio: 4 / 5; object-position: center 24%; }
 .pet-adventure__art figcaption { padding-top: 5px; color: var(--pet-ui-text-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-.pet-adventure__art-expand { position: absolute; right: 7px; bottom: 7px; padding: 2px 6px; border-radius: 5px; background: rgb(28 34 31 / 68%); color: white; font-size: 10px; line-height: 1.5; }
+.pet-adventure__art-expand { position: absolute; right: 7px; bottom: 7px; padding: 2px 6px; border-radius: 5px; background: var(--pet-ui-code-surface); color: var(--pet-ui-code-text); font-size: 10px; line-height: 1.5; }
 .pet-adventure__present { display: flex; align-items: center; gap: 12px; padding: 5px 0 14px; }
 .pet-adventure__present .pet-adventure__art { flex: 0 0 68px; margin: 0; }
 .pet-adventure__present figcaption { display: none; }
@@ -181,7 +181,7 @@
 .pet-adventure__art-grid--memories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pet-adventure__art-grid--memories img { aspect-ratio: 4 / 3; }
 .pet-adventure__art-dialog { position: fixed; box-sizing: border-box; inset: 0; width: min(920px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 16px; overflow: auto; border: 1px solid var(--pet-ui-border); border-radius: 12px; background: var(--pet-ui-bg); color: var(--pet-ui-text); box-shadow: var(--pet-ui-shadow-soft); }
-.pet-adventure__art-dialog::backdrop { background: rgb(19 26 24 / 68%); }
+.pet-adventure__art-dialog::backdrop { background: var(--pet-ui-scrim-strong); }
 .pet-adventure__art-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
 .pet-adventure__art-dialog h2 { margin: 0; font-size: 15px; }
 .pet-adventure__art-dialog header button { flex-shrink: 0; }

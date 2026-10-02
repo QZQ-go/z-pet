@@ -4,7 +4,7 @@ Priority: P1
 Title: UI 架构收敛与可替换主题路线
 Owner: qzq
 Created: 2026-09-30
-Updated: 2026-10-01
+Updated: 2026-10-02
 Scope: ui-architecture, design-system, console, chat, theme
 Source: docs/material/reports/openbitfun-ui-visual-architecture-research-2026-09-29.md
 Parent: -
@@ -102,3 +102,4 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 - 2026-10-01 批次 G：四张 clean-page sheet 提升为 gated；console-traits 的视觉 alias 与 3 处头像浅色 raw 改为 canonical / color-mix，crop dialog 领域 raw 保留；playground console shim 清除并纳入治理闭集；action-editor-picker-page 补齐 detail layout 双栏基础与 760px 单列 fallback。定向样式验证 4 文件 / 91 项通过；正式截图、原生 WebView、透明宿主、九窗口矩阵与原生焦点 / 可见性验收仍未完成。
 - 2026-10-01 截图通道补诊断：继续复用 TaskSpace 23 / p1，对真实页面与同一 Page 的 data URL 尝试小 clip / raw wrapper、CDP `fromSurface=true|false`、`captureBeyondViewport=false` 和显式 1100×760 / DPR 1，全部复现 `Page.captureScreenshot` 超时；Runtime / layout metrics 正常。外部 Chrome 的 ControlHub 连接仍返回需一次性 CDP setup 的 `NOT_AVAILABLE`。正式三档截图、透明宿主、九窗口矩阵与原生焦点 / 可见性验收因此继续保持未完成，整体目标不关闭。
 - `.4` 开始前最近一次完整验证：`npm test`（292 文件 / 3397 通过 / 1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过；三档窗口浏览器视觉验收与 QA 已完成（Ego Chromium、DPR 1、27 张截图，记录见 `.3`），菜单 hover 修复的复验见 `.6`。原生 WebView 门禁 open_builtin TIMEOUT（list_sessions=0）未完成；维护者已明确要求继续实现，但未豁免终验。
+- 2026-10-02 批次 H：继续清理生产主题残留，`chat-assistant.css`、`chat-story.css`、`window-chrome.css`、`lab.css` 与 `pet-reply-bubble.css` 的固定色 / raw 阴影改为 canonical theme token；新增对应 canonical 契约并将 chat 扩展、Lab、回复气泡加入 `.6` raw / alias gate。冻结蓝图、调试面、桌宠领域例外与原生 / 三档视觉缺口保持明确边界，整体任务仍待正式视觉与原生验收。

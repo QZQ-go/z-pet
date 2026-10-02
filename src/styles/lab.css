@@ -348,9 +348,9 @@
 	border: 1px solid var(--pet-lab-border);
 	border-radius: 12px;
 	background:
-		linear-gradient(0deg, rgba(29, 29, 31, 0.03) 1px, transparent 1px),
-		linear-gradient(90deg, rgba(29, 29, 31, 0.03) 1px, transparent 1px),
-		color-mix(in srgb, var(--pet-lab-surface-soft) 76%, white 24%);
+		linear-gradient(0deg, color-mix(in srgb, var(--pet-ui-content-primary) 3%, transparent) 1px, transparent 1px),
+		linear-gradient(90deg, color-mix(in srgb, var(--pet-ui-content-primary) 3%, transparent) 1px, transparent 1px),
+		color-mix(in srgb, var(--pet-lab-surface-soft) 76%, var(--pet-ui-surface-raised) 24%);
 	background-size: 24px 24px;
 }
 
@@ -390,7 +390,7 @@
 }
 
 .pet-lab-task__error {
-	color: #b42318;
+	color: var(--pet-ui-status-danger);
 }
 
 .pet-lab-task__header {
@@ -454,13 +454,13 @@
 }
 
 .pet-lab-task__message--success {
-	border-color: color-mix(in srgb, #15803d 34%, var(--pet-lab-border));
-	color: #15803d;
+	border-color: color-mix(in srgb, var(--pet-ui-status-success) 34%, var(--pet-lab-border));
+	color: var(--pet-ui-status-success);
 }
 
 .pet-lab-task__message--error {
-	border-color: color-mix(in srgb, #b42318 34%, var(--pet-lab-border));
-	color: #b42318;
+	border-color: color-mix(in srgb, var(--pet-ui-status-danger) 34%, var(--pet-lab-border));
+	color: var(--pet-ui-status-danger);
 }
 
 .pet-lab-steps,
@@ -485,7 +485,7 @@
 	height: 28px;
 	border-radius: 50%;
 	background: var(--pet-lab-text);
-	color: #ffffff;
+	color: var(--pet-ui-on-action);
 	font-family: var(--pet-lab-font-display);
 	font-size: 12px;
 	font-weight: 600;
