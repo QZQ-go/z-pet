@@ -39,7 +39,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 - 共享样式入口为 `src/styles.css`；token、shell、primitive、adapter 和页面样式已有分层，但目前主要靠 import 顺序和约定防止越界。
 - 共享 token 事实源为 `src/styles/tokens.css`，共享类入口为 `src/console/ui-classes.ts`；`src/styles/ui-primitives.css` 已有按钮、字段、dialog、二级窗口等基线。
 - `src/styles/ui-primitive-adapters.css` 的 AI modal / scrim / menu / tag adapter 已随 `.3` 删除；`.5` 已退役 chat、console-toast、suite-delete、suite/gallery 与 action-editor menu / trigger 外壳；批次 B 再退役 console field range / output（上移共享 `pet-ui-field` 基线）与 compact textarea（traits 直接消费 `pet-ui-textarea--quiet`），当前仅保留 action tag 的真实消费者。
-- `console-ai-settings.css` 已全部直连语义 token（无 `--pet-console-*` / `--pet-context-menu-*` 消费）；suite/gallery、gallery-preview、resize、traits、action-editor 非本体页面的 context-menu alias 已清零。`console.css` 的基础排版 alias 和 app-shell 自身消费者仍保留；桌宠本体 / companion 的 `.pet-context-menu` 与 `base.css` 域 token 保持独立，不并入控制台 menu primitive。
+- `console-ai-settings.css` 已全部直连语义 token（无 `--pet-console-*` / `--pet-context-menu-*` 消费）；suite/gallery、gallery-preview、resize、traits、action-editor 非本体页面的 context-menu alias 已清零。console.css 与 app-shell 的颜色 / 字体消费均已直连 `--pet-ui-*`（批次 L 已删除 app-shell 视觉 alias 转发层），`--pet-console-*` 前缀仅剩几何 token；桌宠本体 / companion 的 `.pet-context-menu` 与 `base.css` 域 token 保持独立，不并入控制台 menu primitive。
 - `.4` 已将主题归入顶层 app-scoped `PetPreferences.themePreference`，复用 repository service 和跨窗口 revision 同步；不写 localAppState、suite、`.zpet` 或凭据。
 - 已认可的 AI 设置、高级页、控制台页头、二级窗口和蓝图结构继续作为真实参考；本路线不要求 React、monorepo、第三方 UI 框架或皮肤市场。
 

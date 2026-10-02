@@ -9,6 +9,7 @@ import {
 	expectRuleOmitsFrom,
 	expectNoRuleIn,
 	expectRuleContains,
+	expectRuleOmits,
 	expectNoRule,
 } from './styles-contract-test-helper';
 
@@ -188,24 +189,17 @@ describe('console styles contract', () => {
 	});
 
 	it('keeps the console shell and scroll regions usable', () => {
+    // ZP-2026-0097.5 批次 L：--pet-console-* 视觉 alias 已终局删除，
+    // shell 颜色 / 字体直连 --pet-ui-*，前缀只剩几何 token。
     expectRuleContains('.pet-console-shell', [
-      /--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-      /--pet-console-sidebar-bg:\s*var\(--pet-ui-sidebar-bg\);/,
-      /--pet-console-surface:\s*var\(--pet-ui-surface\);/,
-      /--pet-console-surface-strong:\s*var\(--pet-ui-surface-strong\);/,
-      /--pet-console-surface-soft:\s*var\(--pet-ui-surface-soft\);/,
-      /--pet-console-border:\s*var\(--pet-ui-border\);/,
-      /--pet-console-border-strong:\s*var\(--pet-ui-border-strong\);/,
-      /--pet-console-text:\s*var\(--pet-ui-text\);/,
-      /--pet-console-muted:\s*var\(--pet-ui-text-muted\);/,
-      /--pet-console-subtle:\s*var\(--pet-ui-text-subtle\);/,
-      /--pet-console-accent:\s*var\(--pet-ui-accent\);/,
-      /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
-      /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
       /width:\s*100%;/,
       /grid-template-columns:\s*var\(--pet-console-navigation-width\)\s+minmax\(0,\s*1fr\);/,
-      /background:\s*var\(--pet-console-bg\);/,
-      /color:\s*var\(--pet-console-text\);/,
+      /background:\s*var\(--pet-ui-bg\);/,
+      /color:\s*var\(--pet-ui-text\);/,
+      /font-family:\s*var\(--pet-ui-font-body\);/,
+    ]);
+    expectRuleOmits('.pet-console-shell', [
+      /--pet-console-(?:bg|sidebar-bg|surface|border|text|accent|hover|shadow|font-)/,
     ]);
     expectRuleContains('[data-console-markup-host]', [
       /display:\s*flex;/,
@@ -221,8 +215,8 @@ describe('console styles contract', () => {
     ]);
     expectRuleContains('.pet-console-sidebar', [
       /position:\s*sticky;/,
-      /border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-      /background:\s*var\(--pet-console-sidebar-bg\);/,
+      /border-right:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+      /background:\s*var\(--pet-ui-sidebar-bg\);/,
       /overflow:\s*hidden;/,
     ]);
     expectRuleContains('.pet-console-main', [

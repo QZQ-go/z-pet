@@ -1050,6 +1050,28 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		expect(findings, 'legacy console visual aliases').toEqual([]);
 	});
 
+	it('keeps the app shell free of retired console visual aliases (ZP-2026-0097.5 批次 L)', () => {
+		// alias 转发层已从 app-shell.css 终局删除：既不允许重新声明
+		// --pet-console-* 视觉 alias，也不允许 shell 消费者绕回旧名字；
+		// 该前缀仅保留 navigation / titlebar / stage 等几何 token。
+		const findings: string[] = [];
+		for (const rule of repoSheet('app-shell')) {
+			for (const declaration of rule.declarations) {
+				if (CONSOLE_VISUAL_ALIAS_PATTERN.test(declaration.property)) {
+					findings.push(`${rule.selector} | declares ${declaration.property}`);
+				}
+				eachValueNode(rule, declaration, (node) => {
+					const reference = firstVarName(node);
+					if (reference && CONSOLE_VISUAL_ALIAS_PATTERN.test(reference.name)) {
+						findings.push(`${rule.selector} | ${declaration.property} | ${reference.name}`);
+					}
+				});
+			}
+		}
+
+		expect(findings, 'app-shell retired console visual aliases').toEqual([]);
+	});
+
 	it('keeps retired AI/backup/legacy/chat/console-toast/suite/gallery families out of the primitive adapter layer', () => {
 		expect(retiredFamilyFindings(repoSheet('ui-primitive-adapters')).map(formatBoundaryViolation), 'retired family gate findings').toEqual([]);
 	});

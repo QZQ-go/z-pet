@@ -1,21 +1,6 @@
 .pet-console-shell {
-  --pet-console-bg: var(--pet-ui-bg);
-  --pet-console-sidebar-bg: var(--pet-ui-sidebar-bg);
-  --pet-console-surface: var(--pet-ui-surface);
-  --pet-console-surface-strong: var(--pet-ui-surface-strong);
-  --pet-console-surface-soft: var(--pet-ui-surface-soft);
-  --pet-console-border: var(--pet-ui-border);
-  --pet-console-border-strong: var(--pet-ui-border-strong);
-  --pet-console-text: var(--pet-ui-text);
-  --pet-console-muted: var(--pet-ui-text-muted);
-  --pet-console-subtle: var(--pet-ui-text-subtle);
-  --pet-console-accent: var(--pet-ui-accent);
-  --pet-console-hover: var(--pet-ui-accent-hover);
-  --pet-console-shadow: var(--pet-ui-shadow-soft);
-  --pet-console-font-display: var(--pet-ui-font-display);
-  --pet-console-font-body: var(--pet-ui-font-body);
-  --pet-console-font-mono: var(--pet-ui-font-mono);
-  --pet-console-font-ui: var(--pet-ui-font-body);
+  /* ZP-2026-0097.5 批次 L：--pet-console-* 视觉 alias 已终局删除；
+     颜色 / 字体直连 --pet-ui-*，本前缀仅保留几何 token。 */
   width: 100%;
   height: 100%;
   min-height: 100%;
@@ -29,9 +14,9 @@
   grid-template-rows: 44px minmax(0, 1fr);
   transition: grid-template-columns var(--pet-ui-motion-sidebar);
   overflow: hidden;
-  background: var(--pet-console-bg);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-ui);
+  background: var(--pet-ui-bg);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-body);
 }
 
 #app[data-os="mac"] .pet-console-shell {
@@ -61,8 +46,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--pet-console-border);
-  background: var(--pet-console-sidebar-bg);
+  border-right: 1px solid var(--pet-ui-border);
+  background: var(--pet-ui-sidebar-bg);
   overflow: hidden;
 }
 
@@ -100,19 +85,6 @@
 }
 
 .pet-chat-shell {
-  --pet-console-bg: var(--pet-ui-bg);
-  --pet-console-sidebar-bg: var(--pet-ui-sidebar-bg);
-  --pet-console-surface: var(--pet-ui-surface);
-  --pet-console-surface-strong: var(--pet-ui-surface-strong);
-  --pet-console-surface-soft: var(--pet-ui-surface-soft);
-  --pet-console-border: var(--pet-ui-border);
-  --pet-console-border-strong: var(--pet-ui-border-strong);
-  --pet-console-text: var(--pet-ui-text);
-  --pet-console-muted: var(--pet-ui-text-muted);
-  --pet-console-subtle: var(--pet-ui-text-subtle);
-  --pet-console-accent: var(--pet-ui-accent);
-  --pet-console-hover: var(--pet-ui-accent-hover);
-  --pet-console-shadow: var(--pet-ui-shadow-soft);
   --pet-chat-sidebar-open-width: var(--pet-ui-shell-chat-sidebar-open-width);
   --pet-chat-rail-stage-width: var(--pet-chat-sidebar-open-width);
   --pet-chat-rail-stage-nudge-x: 0px;
@@ -137,8 +109,8 @@
   padding: 0;
   gap: 0;
   overflow: hidden;
-  background: var(--pet-console-bg);
-  color: var(--pet-console-text);
+  background: var(--pet-ui-bg);
+  color: var(--pet-ui-text);
   font-family: var(--pet-ui-font-system);
   transition: grid-template-columns var(--pet-chat-sidebar-motion);
 }
@@ -200,9 +172,9 @@
   width: var(--pet-chat-sidebar-width);
   padding: 0;
   border: 0;
-  border-right: 1px solid var(--pet-console-border);
+  border-right: 1px solid var(--pet-ui-border);
   border-radius: 0;
-  background: var(--pet-console-sidebar-bg);
+  background: var(--pet-ui-sidebar-bg);
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -224,7 +196,7 @@
   min-height: 0;
   min-width: 0;
   padding: 28px 32px 20px;
-  background: var(--pet-console-bg);
+  background: var(--pet-ui-bg);
   overflow: hidden;
 }
 
@@ -243,10 +215,10 @@
   justify-items: center;
   row-gap: 8px;
   padding: calc(var(--pet-chat-titlebar-safe-top) + 14px) 24px 30px;
-  border-left: 1px solid var(--pet-console-border);
+  border-left: 1px solid var(--pet-ui-border);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 70%, transparent), transparent 42%),
-    color-mix(in srgb, var(--pet-console-surface-soft) 76%, var(--pet-console-bg));
+    color-mix(in srgb, var(--pet-ui-surface-soft) 76%, var(--pet-ui-bg));
   overflow: hidden;
   opacity: 1;
   transform: translateX(0);
@@ -339,7 +311,7 @@
   border-top: 1px solid var(--pet-ui-border);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-text) 3.5%, transparent), transparent 22px),
-    color-mix(in srgb, var(--pet-console-surface-soft) 76%, var(--pet-console-bg));
+    color-mix(in srgb, var(--pet-ui-surface-soft) 76%, var(--pet-ui-bg));
 }
 
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor {

@@ -67,11 +67,6 @@ describe('shared UI styles contract', () => {
 
 	it('defines the Wave 2A shared app shell contract in app-shell.css', () => {
 		expectRuleContainsFrom(appShellStyles, '.pet-console-shell', [
-			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-			/--pet-console-sidebar-bg:\s*var\(--pet-ui-sidebar-bg\);/,
-			/--pet-console-surface:\s*var\(--pet-ui-surface\);/,
-			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
-			/--pet-console-font-display:\s*var\(--pet-ui-font-display\);/,
 			/width:\s*100%;/,
 			/height:\s*100%;/,
 			/min-height:\s*100%;/,
@@ -80,16 +75,16 @@ describe('shared UI styles contract', () => {
 			/display:\s*grid;/,
 			/grid-template-columns:\s*var\(--pet-console-navigation-width\)\s+minmax\(0,\s*1fr\);/,
 			/overflow:\s*hidden;/,
-			/background:\s*var\(--pet-console-bg\);/,
-			/color:\s*var\(--pet-console-text\);/,
+			/background:\s*var\(--pet-ui-bg\);/,
+			/color:\s*var\(--pet-ui-text\);/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-sidebar', [
 			/position:\s*sticky;/,
 			/height:\s*100%;/,
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
-			/border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-			/background:\s*var\(--pet-console-sidebar-bg\);/,
+			/border-right:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/background:\s*var\(--pet-ui-sidebar-bg\);/,
 			/overflow:\s*hidden;/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-main', [
@@ -117,16 +112,16 @@ describe('shared UI styles contract', () => {
 			/position:\s*relative;/,
 			/grid-template-columns:\s*auto\s+var\(--pet-chat-sidebar-resizer-width\)\s+minmax\(0,\s*1fr\)\s+var\(--pet-chat-companion-stage-width\);/,
 			/overflow:\s*hidden;/,
-			/background:\s*var\(--pet-console-bg\);/,
-			/color:\s*var\(--pet-console-text\);/,
+			/background:\s*var\(--pet-ui-bg\);/,
+			/color:\s*var\(--pet-ui-text\);/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-sidebar-collapsed="true"]', [
 			/--pet-chat-sidebar-width:\s*var\(--pet-ui-shell-chat-sidebar-collapsed-width\);/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-history', [
 			/width:\s*var\(--pet-chat-sidebar-width\);/,
-			/border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-			/background:\s*var\(--pet-console-sidebar-bg\);/,
+			/border-right:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/background:\s*var\(--pet-ui-sidebar-bg\);/,
 			/transition:\s*width\s+var\(--pet-chat-sidebar-motion\),\s*border-color\s+var\(--pet-chat-sidebar-motion\),\s*background-color\s+var\(--pet-chat-sidebar-motion\);/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history', [
@@ -139,7 +134,7 @@ describe('shared UI styles contract', () => {
 			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
 			/gap:\s*12px;/,
 			/padding:\s*28px\s+32px\s+20px;/,
-			/background:\s*var\(--pet-console-bg\);/,
+			/background:\s*var\(--pet-ui-bg\);/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-shell > .pet-shell-titlebar-drag-region,\n.pet-chat-shell > .pet-shell-titlebar-drag-region,\n.pet-lab-shell > .pet-shell-titlebar-drag-region', [
 			/position:\s*absolute;/,
@@ -162,7 +157,7 @@ describe('shared UI styles contract', () => {
 			/height:\s*32px;/,
 		]);
 		expectNoRuleIn(consoleStyles, '.pet-console-shell');
-		expect(chatStyles).not.toMatch(/\.pet-chat-shell\s*{[^}]*--pet-console-bg:\s*var\(--pet-ui-bg\);/);
+		expect(chatStyles).not.toMatch(/\.pet-chat-shell\s*{[^}]*--pet-ui-bg:\s*var\(--pet-ui-bg\);/);
 		expect(chatStyles).not.toMatch(/\.pet-chat-shell\s*{[^}]*grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/);
 		expect(chatStyles).not.toMatch(/\.pet-chat-history\s*{[^}]*display:\s*flex;/);
 		expect(chatStyles).not.toMatch(/\.pet-chat-workspace\s*{[^}]*grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/);
@@ -1270,18 +1265,9 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ui-select-menu__trigger:hover,\n.pet-ai-config-card .pet-ui-select-menu__trigger:focus-visible,\n.pet-ai-config-card .pet-ui-select-menu__trigger[aria-expanded="true"]');
 	});
 
-	it('keeps legacy page tokens as aliases to the shared UI baseline', () => {
-		expectRuleContains('.pet-console-shell', [
-			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-			/--pet-console-surface:\s*var\(--pet-ui-surface\);/,
-			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
-			/--pet-console-font-display:\s*var\(--pet-ui-font-display\);/,
-		]);
-		expectRuleContains('.pet-chat-shell', [
-			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-			/--pet-console-surface-strong:\s*var\(--pet-ui-surface-strong\);/,
-			/--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
-		]);
+	it('keeps the lab shell tokens as the last legacy page aliases', () => {
+		// ZP-2026-0097.5 批次 L：app-shell 的 --pet-console-* 视觉 alias 已终局删除，
+		// 控制台 / 聊天外壳直连 canonical token；lab 壳 alias 是当前仅存的旧页面转发层。
 		expectRuleContains('.pet-lab-shell', [
 			/--pet-lab-bg:\s*var\(--pet-ui-bg\);/,
 			/--pet-lab-border:\s*var\(--pet-ui-border\);/,

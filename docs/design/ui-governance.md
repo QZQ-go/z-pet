@@ -82,7 +82,7 @@ window-chrome.css
 - 常用 spacing、radius、motion。
 - 设置表面 shell 尺寸，如控制台 sidebar 宽度、主内容 padding、聊天 sidebar 展开宽度、聊天历史栏零宽隐藏 token 和 titlebar safe top。
 
-旧页面 token 如 `--pet-console-*`、`--pet-chat-*`、`--pet-lab-*` 只应作为兼容 alias 或页面专属语义存在。新增共享 UI 应优先引用 `--pet-ui-*`；如果继续保留旧 alias，应能说明它代表页面专属含义，而不是历史命名惯性。
+旧页面 token 前缀中，app shell 的 `--pet-console-*` 颜色 / 字体兼容 alias 已随 ZP-2026-0097.5 终局删除：该前缀仅剩 navigation、titlebar、stage、image-preview 等几何 token，控制台与聊天外壳颜色直连 `--pet-ui-*`；`--pet-lab-*` 仍是 lab 壳的兼容转发层。新增共享 UI 应直接引用 `--pet-ui-*`；如果保留旧前缀，应能说明它代表页面专属含义，而不是历史命名惯性。
 
 ## App Shell
 

@@ -18,16 +18,6 @@ import {
 describe('chat styles contract', () => {
 	it('styles the chat window as a quiet companion surface', () => {
     expectRuleContains('.pet-chat-shell', [
-      /--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-      /--pet-console-surface:\s*var\(--pet-ui-surface\);/,
-      /--pet-console-surface-strong:\s*var\(--pet-ui-surface-strong\);/,
-      /--pet-console-border:\s*var\(--pet-ui-border\);/,
-      /--pet-console-text:\s*var\(--pet-ui-text\);/,
-      /--pet-console-muted:\s*var\(--pet-ui-text-muted\);/,
-      /--pet-console-subtle:\s*var\(--pet-ui-text-subtle\);/,
-      /--pet-console-accent:\s*var\(--pet-ui-accent\);/,
-      /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
-      /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
       /--pet-chat-sidebar-open-width:\s*var\(--pet-ui-shell-chat-sidebar-open-width\);/,
       /--pet-chat-rail-stage-width:\s*var\(--pet-chat-sidebar-open-width\);/,
       /--pet-chat-rail-stage-nudge-x:\s*0px;/,
@@ -49,8 +39,8 @@ describe('chat styles contract', () => {
       /padding:\s*0;/,
       /gap:\s*0;/,
       /overflow:\s*hidden;/,
-      /background:\s*var\(--pet-console-bg\);/,
-      /color:\s*var\(--pet-console-text\);/,
+      /background:\s*var\(--pet-ui-bg\);/,
+      /color:\s*var\(--pet-ui-text\);/,
       /transition:\s*grid-template-columns\s+var\(--pet-chat-sidebar-motion\);/,
     ]);
     expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"]', [
@@ -77,13 +67,14 @@ describe('chat styles contract', () => {
     ]);
     expectRuleOmits('.pet-chat-shell', [
       /background-image:\s*radial-gradient/,
+      /--pet-console-(?:bg|sidebar-bg|surface|border|text|accent|hover|shadow|font-)/,
     ]);
     expectRuleContains('.pet-chat-history', [
       /position:\s*relative;/,
       /width:\s*var\(--pet-chat-sidebar-width\);/,
-      /border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+      /border-right:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /border-radius:\s*0;/,
-      /background:\s*var\(--pet-console-sidebar-bg\);/,
+      /background:\s*var\(--pet-ui-sidebar-bg\);/,
       /box-shadow:\s*none;/,
       /backdrop-filter:\s*none;/,
       /transition:\s*width\s+var\(--pet-chat-sidebar-motion\),\s*border-color\s+var\(--pet-chat-sidebar-motion\),\s*background-color\s+var\(--pet-chat-sidebar-motion\);/,
@@ -148,7 +139,7 @@ describe('chat styles contract', () => {
       /grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
       /gap:\s*12px;/,
       /padding:\s*28px\s+32px\s+20px;/,
-      /background:\s*var\(--pet-console-bg\);/,
+      /background:\s*var\(--pet-ui-bg\);/,
     ]);
     expectRuleContains('.pet-chat-messages', [
       /overflow:\s*auto;/,
@@ -167,7 +158,7 @@ describe('chat styles contract', () => {
       /grid-template-rows:\s*minmax\(0,\s*1fr\);/,
       /align-items:\s*end;/,
       /justify-items:\s*center;/,
-      /border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+      /border-left:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /overflow:\s*hidden;/,
       /opacity:\s*1;/,
       /transform:\s*translateX\(0\);/,
@@ -659,7 +650,7 @@ describe('chat styles contract', () => {
     // 只把 raw 色换成 --pet-ui-* semantic / color-mix，light/dark 自动跟随。
     expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage', [
       /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+70%,\s*transparent\),\s*transparent\s+42%\)/,
-      /color-mix\(in srgb,\s*var\(--pet-console-surface-soft\)\s+76%,\s*var\(--pet-console-bg\)\)/,
+      /color-mix\(in srgb,\s*var\(--pet-ui-surface-soft\)\s+76%,\s*var\(--pet-ui-bg\)\)/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage::before', [
       /radial-gradient\(180px 130px at 58% 68%,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+58%,\s*transparent\),\s*transparent\s+68%\)/,
