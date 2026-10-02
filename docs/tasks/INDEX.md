@@ -10,6 +10,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0098](./verifying/ZP-2026-0098-z-pet-tool-submodule-removal.md) | 移除 tools/z-pet-tool 子模块，工具链转为独立仓库 | 2026-10-02 |
+| [ZP-2026-0099](./verifying/ZP-2026-0099-story-product-line-freeze.md) | 冻结风铃镇（异闻簿）产品线并封存代码入口 | 2026-10-02 |
 | [ZP-2026-0097.4](./verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 第二主题与跨窗口主题运行时 | 2026-10-01 |
 | [ZP-2026-0097.1](./verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-09-30 |
 | [ZP-2026-0097.2](./verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 共享 Primitive 与组合模式所有权收敛 | 2026-09-30 |
@@ -32,7 +33,6 @@
 | [ZP-2026-0097.5](./doing/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-02 |
 | [ZP-2026-0097.6](./doing/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-02 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-27 |
-| [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-09-04 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-09-04 |
@@ -43,7 +43,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0078](./ready/ZP-2026-0078-story-first-replaceable-participant.md) | 异闻篇章解绑定与可替换同行角色 | 2026-09-25 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
 | [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
@@ -60,6 +59,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0051](./deferred/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-10-02 |
+| [ZP-2026-0078](./deferred/ZP-2026-0078-story-first-replaceable-participant.md) | 异闻篇章解绑定与可替换同行角色 | 2026-10-02 |
 | [ZP-2026-0003](./deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md) | Pet Resize Interaction Strategy Unification | 2026-09-04 |
 
 ## done

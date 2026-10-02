@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const { openStory } = vi.hoisted(() => ({ openStory: vi.fn(async () => {}) }));
 vi.mock('../shell/pet-story-window', () => ({ openPetStoryWindow: openStory }));
+// ZP-2026-0099：默认封存；本文件继续以启用态验证聊天 → 异闻簿的接线契约（重启时必须仍然成立）。
+vi.mock('./pet-story-feature', () => ({ PET_STORY_FEATURE_ENABLED: true }));
 import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
 import { loadPetPreferences } from '../state/pet-preferences';
 import { mountPetChatApp, type PetChatAppController } from '../chat/pet-chat-app';

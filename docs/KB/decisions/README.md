@@ -14,6 +14,7 @@
 - [0004 — 桌宠助理、自有空间与两档工作权限](./0004-companion-assistant-workspace-and-permissions.md)（accepted，2026-09-15）
 - [0005 — macOS 仅支持 Apple Silicon](./0005-macos-apple-silicon-only.md)（accepted，2026-09-17）
 - [0006 — Agent 型开源产品对标基线](./0006-agent-product-benchmark-baseline.md)（accepted，2026-09-20）
+- [0007 — 冻结风铃镇（异闻簿）附加产品线](./0007-freeze-story-product-line.md)（accepted，2026-10-02）
 
 ```text
 NNNN-slug.md

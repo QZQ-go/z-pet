@@ -1,3 +1,5 @@
+import { PET_STORY_FEATURE_ENABLED } from "../story/pet-story-feature";
+
 export type PetContextMenuSurface = "desktop" | "chatDocked";
 
 export type PetContextMenuActionId =
@@ -119,6 +121,10 @@ export function getPetContextMenuGroups(
 			kind: group.kind,
 			actions: group.actions.flatMap((action) => {
 				if (!action.surfaces.includes(surface)) {
+					return [];
+				}
+				// ZP-2026-0099：异闻簿产品线冻结，菜单入口整体下线。
+				if (action.id === "open-story" && !PET_STORY_FEATURE_ENABLED) {
 					return [];
 				}
 				if (surface === "chatDocked") {

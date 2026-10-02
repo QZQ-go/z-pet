@@ -4,7 +4,7 @@ Priority: P1
 Title: 异闻篇章解绑定与可替换同行角色
 Owner: qzq
 Created: 2026-09-25
-Updated: 2026-09-25
+Updated: 2026-10-02
 Scope: story-adventure / product / persistence / ai-persona
 Source: 用户提出异闻开放故事系统；2026-09-25 架构与产品调研
 Parent: -
@@ -18,9 +18,16 @@ Related: docs/product/小Z剧情体验.md, docs/architecture/ai/companion-advent
 
 ## 当前交接摘要
 
+- **2026-10-02 冻结**：qzq 决定暂停风铃镇 / 异闻簿附加产品线（ZP-2026-0099 / ADR 0007）。本任务尚未动工即冻结，以下决策与计划整体封存，不作为当前承诺。
+
 2026-09-25 已确认：异闻应从“故事绑定某一只桌宠”演进为“篇章拥有世界与规则，旅途携带可替换的同行桌宠”。同一篇风铃镇可以由流萤、甘雨或其他已安装桌宠参与；不同桌宠的人格、记忆和表达可以带来不同体验，但不能直接改写故事事实、资源、前置条件或结局。
 
 本任务目前只记录决策和开发计划，尚未修改运行时代码。首个垂直切片以《风铃镇的第一盏灯》为目标；第一篇《零点后的第七条提醒》继续保留小Z专属语义和旧存档兼容，不在首轮一起改写。
+
+## 重启条件
+
+- 桌宠主体达到可发布水位后重启叙事线时，本任务的已确认决策与 Phase 计划直接作为输入，不需要重新调研。
+- 重启前先恢复 ZP-2026-0099 的入口与测试期望；若 `src/story/` 结构在此期间发生变化，先核对“当前事实与主要代码入口”一节再开工。
 
 ## 目标
 
@@ -123,6 +130,6 @@ Related: docs/product/小Z剧情体验.md, docs/architecture/ai/companion-advent
 - [小Z剧情体验](../../product/小Z剧情体验.md)
 - [共同探索剧情第二版架构](../../architecture/ai/companion-adventure-v2.done.md)
 - [默认异闻主动寻找同行桌宠](../done/ZP-2026-0060-default-story-companion-resolution.md)
-- [风铃镇叙事改版](../doing/ZP-2026-0051-windbell-narrative-revision.md)
+- [风铃镇叙事改版](../deferred/ZP-2026-0051-windbell-narrative-revision.md)
 
 后续实现开始前应把 Phase 0 的字段合同、视觉策略和旧存档处理方式落实为可评审的代码/测试切片；本任务目前不宣称任何实现或验收已完成。
