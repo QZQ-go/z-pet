@@ -1,0 +1,296 @@
+# 动作模板效果查看器方案草案
+
+> 状态：协作草案，待产品与设计确认
+> 最后更新：2026-10-02
+> 适用范围：动作组中的动作模板展示、隔离预览、控制台入口与 runtime 对齐
+
+## 结论先行
+
+建议新增一个名为 **动作效果** 的只读一级页面。它与交互蓝图属于同一个控制台，但承担不同的认知任务：
+
+- 交互蓝图继续负责状态组、触发线路、动作组和回落关系；
+- 动作效果负责回答“选中的动作模板具体怎么动、动多久、是循环还是单次、幅度和视觉效果如何”；
+- 预览使用一个完整的、与 runtime 对齐的隔离 runtime，提供显式的播放、重播和停止；
+- 页面从控制台直接进入时，默认帮助用户浏览和理解全部可用动作；从交互蓝图进入时，则定位到当前动作组和当前模板；
+- 首版只读，不在这里保存模板选择、触发关系或素材配置。
+
+它应在控制台 sidebar 中有明确的“动作效果”入口，同时从蓝图选中动作的 inspector 中提供“查看动作效果”快捷入口。两个入口进入同一个查看器，只是初始上下文不同：直接进入强调探索和理解，从蓝图进入强调核对当前配置。返回蓝图时恢复状态组、动作选择、画布缩放、平移和 inspector 滚动位置。
+
+产品上的理解顺序应是：**先看到动作效果，再理解动作如何被交互蓝图编排，最后才进入动作编辑或行为配置**。这层“看动作效果”不是蓝图的附属工具，而是帮助用户建立桌宠行为心智模型的第一层。
+
+## 调查得到的当前事实
+
+### 产品与信息架构
+
+当前产品已经明确把交互蓝图作为唯一的动作创作一级入口。动作素材、动作编辑和新增动作是蓝图上下文中的内部子流程，不应重新变成并列的编辑模块。相关事实见 [动作编辑产品说明](../product/动作编辑产品说明.md)、[动作创作收敛纲领](../design/action-orchestration-workspace/authoring-convergence-principles.md) 和 [动作编排交互模型](../design/action-orchestration-workspace/interaction-model.md)。
+
+这条原则不应被扩大解释为“所有动作相关页面都必须从蓝图进入”。动作效果查看器解决的是用户理解和探索问题，应该成为控制台的独立一级页面；它不提供动作编排编辑能力，因此不会破坏蓝图作为唯一动作创作入口的定位。
+
+蓝图当前的视觉锚点是线路和节点，预览卡服务于线路试演；节点点击只选择对象，线路点击或 inspector 的“试演动作”才触发一次隔离预览。它能证明动作被怎样执行，却不适合承载完整的动作模板浏览、比较和细节说明。
+
+仓库还保留一份面向维护者的 [桌宠动作开发控制台](../product/桌宠动作开发控制台.md) 定义。它要求同一个 action id 对照 canonical、authoring preview 和 runtime 三层，但当前旧的 `pet-action-review` playground 已退出正式实现。这份文档适合作为后续开发者对照面的依据，不能直接当成普通用户查看器的页面结构。
+
+### 动作模板与动作组不是同一个对象
+
+当前模型至少有两层对象：
+
+| 层 | 回答的问题 | 主要事实来源 |
+| --- | --- | --- |
+| 动作组 | 在什么行为槽位里、使用哪些素材、停留多久、由什么触发、结束后回到哪里 | `PetSuiteActionGroupV2`、`PetActionEditorModel`、trigger bindings、runtime projection |
+| 动作模板 | 这条表演采用什么运动方式、是 loop 还是 once、需要哪些 motion preset | `src/runtime/pet-action-template-catalog.ts`、`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-applied-actions.ts` |
+
+如果查看器只展示动作组，会继续把“手机动作组”和“爪爪轻点”混成一个名称；如果只展示模板，又会失去当前套组实际使用的素材和回落上下文。页面需要明确显示两者的关系：**动作模板是主标题，动作组和当前素材是上下文**。
+
+### 当前动作模板事实
+
+`PetActionReviewDefinition` 当前持有 `id`、中英文名、描述、基础姿态、基础素材、`effectPresets`、`durationMs`、`playbackType`、是否需要新素材和备注。当前 catalog 有 26 个定义，其中 8 个是 loop、18 个是 once，另有 `idle-baseline` 这个系统基线项；runtime 通过白名单注册 22 个模板。具体事实见 [pet-action-template-catalog.ts](../../src/runtime/pet-action-template-catalog.ts:53)。
+
+动作模板的播放类型不是 UI 自由切换的字段。动作编辑器只保存模板选择，播放类型由模板决定；用户看到的应是“循环播放”或“单次播放”的解释，而不是一个可独立修改的开关。
+
+### 当前 motion contract 能表达什么
+
+现在有 8 个共享 motion preset：上下轻晃、轻微缩放、细小歪头、回弹过冲、停顿后释放、探头显隐、呼吸明暗、警觉弹起。每个 preset 有中文/英文语义、承载层、once 时长元数据和 handoff contract，来源是 [pet-motion-contract.ts](../../src/runtime/pet-motion-contract.ts:1)。
+
+这已经足够支持查看器展示“动作由哪些效果组成”，但还不能稳定回答“幅度有多大”：幅度目前隐含在 [pet-stage.css](../../src/styles/pet-stage.css:498) 和 [motion-keyframes.css](../../src/styles/motion-keyframes.css:1) 的 keyframe 数值里，未进入可供 UI 消费的显示语义。查看器不能直接从 CSS 选择器猜文案，也不应把 `px`、`deg` 等实现数值直接暴露给普通用户。
+
+### 当前预览能力
+
+当前存在三种不同重量的预览：
+
+1. `src/console/panels.ts` 和 `action-editor-card.css` 中的动作卡片预览，主要是 markup、dataset 和 CSS；
+2. 动作编辑器 once perceptibility lifecycle，会按原始 once duration 播放、回到 idle、hold 后重新展示，专门解决用户滚动到卡片时错过一次性动作的问题；
+3. `src/playground/pet-action-workflow-preview.ts` 中的完整隔离 runtime，使用双面舞台、真实翻牌、动作生命周期、阶段回落、`play` / `stop` / `replay`，并在页面隐藏或卸载时停止和清理。
+
+第三种是动作效果查看器应复用的基础。查看器不能把动作改成 CSS infinite cadence，也不能再建立一套与 runtime 平行的固定计时器。一次性动作的完成应由 runtime motion lifecycle 决定；loop 动作应保留 loop 语义并由用户显式停止。
+
+## 为什么推荐独立一级页面
+
+### 用户理解路径
+
+桌宠的产品心智不是先有一张行为线路图，再从线路图推导动作，而是先看到“它会怎么动”，再理解“什么情况下会触发这个动作”。因此建议把控制台的理解路径组织成三层：
+
+```text
+动作效果          我能看到桌宠会怎么动
+    ↓
+交互蓝图          我能理解这些动作何时触发、如何衔接和回落
+    ↓
+动作编辑          我能修改素材、模板、时长和具体配置
+```
+
+这三层对应发现、理解和创作。动作效果页面是面向所有用户的入口，交互蓝图仍是行为编排的专业工作区，动作编辑继续作为蓝图上下文内的编辑子流程。
+
+### 方案比较
+
+| 方案 | 优点 | 问题 | 判断 |
+| --- | --- | --- | --- |
+| 在蓝图预览卡里继续加信息 | 实现成本低，入口近 | 预览卡已经承担线路试演；动作模板、素材、阶段、说明会挤压画布和 inspector，仍然难以浏览全部动作 | 不作为主方案 |
+| 控制台一级“动作效果”页面，并支持从蓝图快捷进入 | 直接支持用户先理解动作；可以给舞台、模板列表和详情稳定空间；从蓝图进入时仍能保留上下文 | 需要新增一级入口、route、局部状态和 runtime preview adapter | **推荐** |
+| 直接复活维护者动作开发控制台 | 可一次看到 canonical / preview / runtime 三层 | 面向开发者的技术对照面信息密度高，不能直接解决普通用户理解动作效果的问题 | 作为后续维护者表面 |
+| 新开独立 Tauri 窗口 | 展示空间大，可做长期参考 | 增加窗口、同步、焦点和生命周期成本；当前需求还没有证明需要第二窗口 | 暂不采用 |
+
+独立一级页面不是新的编辑器。它把“看动作效果”从蓝图的关系工作区中抽出来，使动作预览拥有稳定的舞台、播放控制和解释层，同时让新用户可以从动作本身开始认识产品。
+
+## 推荐的信息架构
+
+### 入口和往返
+
+- 控制台 sidebar 增加一级入口 `动作效果`，直接进入时默认选择 `全部模板` 或最近一次浏览上下文；
+- 蓝图选中动作组后，inspector 的“动作模板”区增加 `查看动作效果`；
+- 如果动作组有多个可用模板，增加 `查看全部模板`，进入后定位到当前模板；
+- 从蓝图进入时，动作效果页面顶部显示 `返回交互蓝图`；直接从 sidebar 进入时显示普通控制台导航，不强制制造蓝图返回关系；
+- 返回时恢复蓝图的状态组、所选动作组、缩放、平移和 inspector 滚动；
+- 离开蓝图或页面隐藏时停止预览，返回蓝图后保持静息，不把历史播放误认为当前运行；
+- 不在蓝图标题菜单中增加全局查看命令；全局入口由 sidebar 承担，以保持标题菜单的收敛范围。
+
+### 页面结构
+
+桌面宽窗口使用“左舞台、右详情、底部模板轨”的工具型布局：
+
+```text
+┌ 动作效果 · 全部模板                    返回交互蓝图* ┐
+│ [全部模板] [当前套组]       [状态组筛选]             │
+├───────────────────────────────┬─────────────────────┤
+│                               │ 动作模板             │
+│        大型桌宠舞台            │ 轻呼吸               │
+│                               │ 描述                 │
+│   阶段 HUD：动作执行 / 回落     │ 循环播放 · 2.4s      │
+│                               │ 动效组成             │
+│      播放  重播  停止           │ 上下轻晃 · 细小歪头   │
+│                               │ 当前动作组 / 素材    │
+├───────────────────────────────┴─────────────────────┤
+│ 动作模板： [静息] [爪爪轻点] [表情弹出] [⋯]          │
+└──────────────────────────────────────────────────────┘
+```
+
+`*` 仅在从交互蓝图进入时显示；直接从控制台进入时不需要伪造蓝图返回关系。
+
+页面的视觉顺序固定为：舞台 > 动作身份与播放类型 > 主播放操作 > 效果组成与回落说明 > 技术细节。不要用多个大 summary card 或 hero 填充首屏。
+
+### 模板浏览
+
+首版提供两个相互清楚的视图：
+
+- **当前套组**：按状态组列出当前套组存在的动作组；卡片主标题是当前选中的动作模板，显示动作组名称、当前封面、启用素材数量和回落目标。
+- **全部模板**：列出 runtime 已注册、且对当前基础姿态兼容的模板；未被当前动作组选中的模板也可以预览，但显示“示例素材 / 当前套组未选择”。
+
+模板卡只负责选择，不自动播放。选择卡片更新舞台和详情，用户再点击播放。动作卡片可以有静态封面、loop/once badge 和简短效果摘要，不做多个卡片同时轮播。
+
+### 详情字段
+
+普通用户默认看到这些字段：
+
+| 区域 | 展示内容 |
+| --- | --- |
+| 身份 | 动作模板中文名、简短描述、所属动作组、基础姿态 |
+| 播放语义 | `循环播放` / `单次播放`；loop 显示“可持续播放，直到停止”，once 显示“播放一次后回到基础状态” |
+| 时长 | 模板运动周期；如果从当前套组进入，再同时显示动作组停留时长，避免把两者混为一个数值 |
+| 动效组成 | 共享 motion preset 的人类可读标签，例如“上下轻晃”“细小歪头” |
+| 幅度与视觉读感 | `轻微`、`明显` 等稳定描述，以及“位移 / 缩放 / 歪头 / 显隐 / 明暗”等视觉属性 |
+| 素材 | 当前封面、启用数量、素材切换入口；无素材时显示不可预览原因 |
+| 回落 | 当前动作组的 `回到静息` 或 `回到上一状态` |
+
+高级 disclosure 才显示 action id、motion token、base slot、required duration、handoff 和兼容性原因。这部分服务排障和维护者，不放入普通用户首屏。
+
+## 播放与阶段规则
+
+### Loop
+
+- 选择 loop 模板不会自动开始；点击 `播放` 后按 canonical loop 播放；
+- 舞台 HUD 显示 `循环播放` 和当前动作名；
+- `停止` 让 runtime 回到基础状态；`重播` 从新的 loop 起点开始；
+- 不显示一个会不断从 0 到 100 的假进度条。可以显示“循环中”状态或当前周期的非承诺性指示。
+
+### Once
+
+- 点击 `播放` 后进入真实动作 phase，使用模板要求的原始 duration；
+- 动作结束后由 runtime 清掉 applied action，回到基础动效或动作组回落目标；
+- HUD 依次表达 `进入`、`动作执行`、`姿态保持`、`回到静息`，阶段来自 runtime projection 和翻牌完成通知；
+- `重播` 只重播最近一次有效动作；不通过 CSS infinite animation 让 once 变成 loop；
+- 当前动作组停留时间比模板运动周期更长时，详情必须明确区分“运动周期”和“动作组停留”。
+
+### 失败和不可用
+
+- 当前素材缺失、模板不兼容、once contract 不满足或资源加载失败时，舞台显示原因和修复方向；
+- 不静默替换成另一个模板或动作组；
+- `prefers-reduced-motion` 下保留阶段和离散状态，不依赖连续动画传达结果。
+
+## 数据与技术落点
+
+### 数据组合
+
+建议增加一个只读的 `ActionEffectsViewModel`，由下列事实组合而成：
+
+1. `PET_ACTION_REVIEW_CANONICAL_ITEMS`：模板名称、描述、基础姿态、播放类型、备注和 role；
+2. `getRuntimeActionTemplateCatalogEntries()`：当前 runtime 注册、兼容性、effect preset 和 required duration；
+3. `createDesktopPetActionEditorModel()`：当前套组动作组、素材池、选中模板、动作组停留时长、回落和 authoring policy；
+4. suite asset resolver / installed asset registry：解析当前素材和 canonical base asset；
+5. runtime projection：供真实预览消费，不由查看器重新解释动作。
+
+查看器只保存临时的 selected template、selected material、filter 和 preview phase，不写 preferences、不修改 action group、不创建 trigger binding。
+
+### Runtime preview adapter
+
+当前最完整的 runtime 装配在 `src/playground/pet-action-workflow-preview.ts`。建议把“创建隔离 runtime、播放、停止、重播、页面隐藏停止、ResizeObserver fit、销毁清理”抽成通用 preview session，让 playground、蓝图和动作效果页面共同消费。
+
+抽取后的 session 需要保持这些边界：
+
+- 使用 `renderPetSubjectStage` 的完整双面舞台和 `renderPetMotionLayerStack`；
+- 使用 `createPetRuntime` 与 `play-action-group` command；
+- 宿主只管理选择、按钮、HUD 和待播目标，once completion 由 runtime motion lifecycle 决定；
+- 预览关闭自动自由活动、点击反馈、聊天 presence 和主窗口副作用；
+- runtime detach 必须清理翻牌 timer、once timer、idle driver 和 DOM 回调。
+
+对于未在当前动作组中选中的模板，可以在内存中覆盖 selected applied action，再使用当前动作组的 slot 和素材试演；如果当前套组没有可用素材，则回退到 catalog 的 `baseAssetSrc`，并在详情中标成“示例素材”。这个覆盖只存在于 preview session，不写入 suite。
+
+### 幅度和视觉效果的缺口
+
+要可靠展示用户所说的“动作方式、幅度、视觉效果”，建议给共享 motion semantic 增加展示元数据，而不是从 CSS 反推：
+
+```ts
+type PetActionEffectPresetPresentation = {
+  summary: string;       // 例如「上下轻晃」
+  properties: string[];  // 例如「垂直位移」
+  intensity: 'subtle' | 'noticeable' | 'strong';
+};
+```
+
+这部分可以先作为 `PetActionEffectPresetSemantic` 的只读展示字段，或作为与其同源的 presentation map。它不是让用户编辑幅度，也不替代 CSS keyframe 数值；它只把已有视觉事实变成稳定文案。精确的 px / deg、性能 profile 的降级和 handoff 仍属于 runtime / motion contract。
+
+建议首版只展示定性幅度，暂不在 UI 暴露“12px”“4°”等实现数值。等动作模板数量和用户研究证明需要精细比较，再考虑把数值作为维护者 disclosure。
+
+## 分阶段实施
+
+### Phase 0：产品与语义确认
+
+- 确认页面名称是“动作效果”还是“动作模板”；
+- 确认直接从控制台进入时，首屏默认看全部 runtime 模板，还是最近使用的动作集合；
+- 确认查看器首版只读，不提供“应用模板”；
+- 确认 `intensity / properties / summary` 的展示词汇和八个 preset 的初始标注；
+- 决定是否同时推进维护者三层对照面，还是先只交付普通用户查看器。
+
+### Phase 1：只读查看器 MVP
+
+- 新增可见的一级 console section，例如 `action-effects`；
+- 同时保留从蓝图 inspector 进入的上下文快捷入口；
+- 从 inspector 和模板字段增加入口；
+- 复用当前 active suite 的动作组、素材池和 runtime 注册模板；
+- 抽取通用 isolated runtime preview session；
+- 实现 stage、play/replay/stop、loop/once badge、阶段 HUD、模板轨和基础详情；
+- 只读、不保存、不接主窗口；
+- 用 1100×760、960×600、820×620、560×420 做真实页面验收。
+
+### Phase 2：表达力补齐
+
+- 补充 motion preset presentation metadata；
+- 支持“当前套组 / 全部模板”筛选、状态组筛选和素材 rail；
+- 区分模板运动周期、动作组停留和回落目标；
+- 补齐不可用、资源加载失败和 reduced-motion 状态；
+- 加入从查看器回到蓝图 inspector 的明确上下文反馈。
+
+### Phase 3：维护者对照面（可选）
+
+- 在高级或开发者入口提供 canonical / authoring preview / runtime 三栏对照；
+- 显示 action id、motion token、base slot、兼容性和差异原因；
+- 继续只读，不成为新的模板事实源；
+- 与 [桌宠动作开发控制台](../product/桌宠动作开发控制台.md) 的长期定义对齐。
+
+## 验收标准
+
+产品与 UI 验收至少应能回答：
+
+- 用户不用打开交互蓝图，也能从一个明确的一级入口浏览动作并理解其效果；
+- `loop` 与 `once` 的视觉与文案区别清晰；
+- once 动作按原速播放一次后回到基础状态，不被伪装成 loop；
+- 动作方式、定性幅度、视觉属性和素材来源可读；
+- 选择模板不等于触发播放，播放必须是显式命令；
+- 查看器不修改套组、模板选择、素材池或触发关系；
+- 预览与 runtime 的动作、翻牌、duration、handoff 和回落一致；
+- 页面隐藏、切换动作、停止和卸载不会留下 timer、过期 DOM 写入或主窗口动作；
+- 宽窗口、窄窗口和 reduced-motion 下没有横向溢出、卡片遮挡或无法理解的空态；
+- 从蓝图进入并返回后，原有工作上下文完整恢复。
+
+## 非目标、风险与开放问题
+
+### 非目标
+
+- 不在查看器中编辑触发线路、状态组或动作组关系；
+- 不把查看器变成第二个动作编辑器；
+- 不在普通用户表面暴露技术 token、CSS 数值或 provider / runtime 调试信息；
+- 不自动轮播全部动作，不让多个 runtime 同时播放；
+- 不通过新建一套 preview-only action schema 绕开现有 catalog 和 runtime contract。
+
+### 风险
+
+- 如果直接复用现有动作卡片 preview，会继续累积 CSS 特判并与 runtime 漂移；
+- 如果把“模板周期”和“动作组停留”合成一个 duration，用户会误解 once/loop 的行为；
+- 如果把当前套组素材和 catalog 示例素材混在一起，用户会误以为预览就是其已保存配置；
+- 如果把“动作效果”做成编辑器或加入模板应用能力，可能模糊“交互蓝图是唯一动作创作一级入口”的收敛原则；
+- 如果没有 shared presentation metadata，幅度文案容易和 CSS 实际表现失配。
+
+### 需要维护者裁决的问题
+
+1. 页面正式名称采用“动作效果”还是“动作模板”？
+2. 直接从控制台进入时，首屏默认看全部 runtime 模板，还是最近使用的动作集合？
+3. 查看器是否在首版提供“应用此模板”快捷动作，还是严格只读？
+4. 当前套组没有素材时，是否允许使用 catalog base asset 作为“示例素材”继续预览？
+5. 维护者三层对照面是否与普通查看器共用 route，还是以后单独放在高级 / 开发者入口？
