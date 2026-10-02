@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type ServerOptions } from "vite";
 
 const HMR_LOCALHOST = "127.0.0.1";
 // Node v17+ 在 Windows 上把 localhost 解析为 ::1，Vite 默认只监听 IPv6 回环；
@@ -9,6 +9,7 @@ const WATCH_IGNORED_PATHS = [
 	"**/src-tauri/**",
 	"**/.worktrees/**",
 	"**/dist/**",
+	"**/local/reference/**",
 ];
 // 子窗口（console/chat）与 QA 入口的视图代码会经动态 import 拉起这些裸依赖。
 // 在 dev server 启动时一次性预打包，避免运行中 re-optimize（见 optimizeDeps 注释）。
@@ -54,29 +55,26 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 			// Ignore generated output and local worktrees so parallel builds do not reload this app.
 			ignored: WATCH_IGNORED_PATHS,
 		},
-		// Tauri's long-lived secondary windows can request optimized dependencies
-		// after source changes. Rebuild the cache on each dev-server start so an
-		// outdated dep cannot leave chat or console with an empty WebView.
-		//
-		// `include` 是另一半关键：动态 `import("markdown-it")` 形式的裸依赖
-		// 不会进入初始扫描，缺了这个清单时每个后开的视图都会在运行中触发
-		// re-optimize，滚动相关依赖的 `?v=` hash；仍持有旧 URL 的窗口与
-		// transform 缓存会收到 504 outdated-dep，动态 import 失败，WebView
-		// 停在空白页（2026-09-18 与 2026-09-25 两次确认）。
-		optimizeDeps: {
-			force: true,
-			include: PREBUNDLED_RUNTIME_DEPS,
-		},
-	};
+	} satisfies ServerOptions;
 }
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
-
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
 	clearScreen: false,
-	// 2. tauri expects a fixed port, fail if that port is not available
 	server: resolveTauriViteServerConfig(process.env.TAURI_DEV_HOST),
+	// Tauri's long-lived secondary windows can request optimized dependencies
+	// after source changes. Rebuild the cache on each dev-server start so an
+	// outdated dep cannot leave chat or console with an empty WebView.
+	//
+	// `include` 是另一半关键：动态 `import("markdown-it")` 形式的裸依赖
+	// 不会进入初始扫描，缺了这个清单时每个后开的视图都会在运行中触发
+	// re-optimize，滚动相关依赖的 `?v=` hash；仍持有旧 URL 的窗口与
+	// transform 缓存会收到 504 outdated-dep，动态 import 失败，WebView
+	// 停在空白页（2026-09-18 与 2026-09-25 两次确认）。
+	optimizeDeps: {
+		// 单入口应用；不要扫描 local/reference 或临时 QA HTML 中的外部依赖。
+		entries: ["index.html"],
+		force: true,
+		include: PREBUNDLED_RUNTIME_DEPS,
+	},
 }));

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveConfig } from 'vite';
 import { resolveTauriViteServerConfig } from '../vite.config';
 
 describe('vite tauri dev server config', () => {
@@ -33,17 +34,19 @@ describe('vite tauri dev server config', () => {
     const serverConfig = resolveTauriViteServerConfig(undefined);
 
     expect(serverConfig.watch.ignored).toEqual(
-      expect.arrayContaining(['**/src-tauri/**', '**/.worktrees/**', '**/dist/**']),
+      expect.arrayContaining(['**/src-tauri/**', '**/.worktrees/**', '**/dist/**', '**/local/reference/**']),
     );
   });
 
-	it('rebuilds optimized dependencies and pre-bundles secondary-window runtime deps at dev-server start', () => {
-		const serverConfig = resolveTauriViteServerConfig(undefined);
+	it('applies pre-bundling to the resolved Vite config and scans only the app entry', async () => {
+		const config = await resolveConfig({}, 'serve');
 
-		expect(serverConfig.optimizeDeps?.force).toBe(true);
+		expect(config.optimizeDeps.force).toBe(true);
+		expect(config.optimizeDeps.entries).toEqual(['index.html']);
+		expect(config.server).not.toHaveProperty('optimizeDeps');
 		// 12 个在 2026-09-25 白屏排查中确认的动态裸导入依赖必须预打包，
 		// 防止后开子窗口触发运行中 re-optimize。
-		expect(serverConfig.optimizeDeps?.include).toEqual(
+		expect(config.optimizeDeps.include).toEqual(
 			expect.arrayContaining([
 				'markdown-it',
 				'ai',
