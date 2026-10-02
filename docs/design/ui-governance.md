@@ -64,7 +64,7 @@ window-chrome.css
 | 主文本 | `--pet-ui-text` | `#242421` | 标题、正文和主要控件文本 |
 | 弱文本 | `--pet-ui-text-muted` / `--pet-ui-text-subtle` | `rgba(36, 36, 33, 0.66)` / `rgba(36, 36, 33, 0.46)` | 摘要、说明和低频辅助信息 |
 | 边界 | `--pet-ui-border` / `--pet-ui-border-strong` | `rgba(36, 36, 33, 0.09)` / `rgba(36, 36, 33, 0.16)` | hairline、控件边界和 selected 边界 |
-| 主强调 | `--pet-ui-accent` / `--pet-ui-accent-hover` | `#1fa99a` / `#168c81` | 主路径、选中态、focus 和少量当前对象高亮 |
+| 主强调 | `--pet-ui-accent` / `--pet-ui-accent-hover` | `#177d73` / `#126f66` | 主路径、选中态、focus 和少量当前对象高亮 |
 | 危险 | `--pet-ui-danger` / `--pet-ui-danger-hover` | `#9f4b43` / `#873d37` | 删除、清除等危险语义；默认低权重，确认态可加重 |
 
 这套色卡以默认灰色桌宠的灰底气质为基础，用青绿色提供轻微生命感和项目识别度。新增 shared token 或长期 surface 不应重新引入 Apple Blue 作为默认交互色。

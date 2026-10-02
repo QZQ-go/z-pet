@@ -14,12 +14,13 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 # UI 架构收敛与可替换主题路线
 
-## 当前交接摘要（2026-09-30）
+## 当前交接摘要（2026-10-02，批次 M）
 
-- 已完成 OpenBitFun 源码调查，报告确认 z-pet 的主要问题是视觉决策存在多个 owner：token、页面 CSS、adapter 和共享控件仍可分别决定同一控件的颜色、状态与尺度。
-- 维护者已授权按本路线推进；`.1`、`.2` 的基础契约与 `.3` AI 设置纵向试点的代码切片已完成，`ui-primitives.css` raw 色归零、shadow / scrim 独立、AI 页面消费者已迁到共享变体。主 Agent 已完成三档窗口浏览器视觉验收与 QA（记录见 `.3`），完整门禁（test / build / docs / submodules）通过。
-- 原生 WebView 门禁未完成（open_builtin TIMEOUT、list_sessions=0），`.1/.2/.3/.4` 停留在验证阶段、整体 goal 未完成。维护者本轮明确要求继续整个 goal，`.4` 已完成实现与自动化验证并移至 verifying，现推进 `.5` 逐面迁移；此授权不豁免原生多窗口、弹层与透明宿主的最终验收。
-- `.4` 代码与自动化验证完成，移至 verifying：light/dark token、app 偏好、九个生产视图接线与高级页选择器已落地。完整验证为 293 文件 / 3439 通过 / 1 跳过，build / docs / submodules 均通过。主 Agent 已检查首轮深色截图及三档 15 场景 DOM；后续截图接口持续超时，完整三档成图与原生验收待补。`.5` doing：首批 chat chrome / quick-input / toast 已接共享中央；第二批完成 suite/gallery/gallery-preview、action-editor 与 assistant-space 非本体菜单消费者迁移，`ui-primitive-adapters.css` 由 297 行收缩到 27 行；批次 A 完成死样式清理，批次 B 把 range / output 上移共享 field 基线、traits textarea 迁 `pet-ui-textarea--quiet`，adapter 只剩 action tag 真实消费者（当前 15 行）；批次 C 收敛 console family 未迁移页面——assistant-skills 的 `--pet-console-*` alias 逐项清零、divider 与 action-editor 族 raw 色清零、分页 / 预览玻璃按钮 / picker 图片底交还共享 token，`ui-primitive-adapters.css` 保持 15 行、剩余消费者仍只有 action-editor tag-row（批次 E 已迁移 143 处旧 console 引用中的 131 处颜色 / 字体 alias，仅保留 9 处 stage 几何 token，motion 已统一为 `--pet-ui-motion-fast`；filter-select / material-menu-trigger 已交还共享控件状态）；批次 F 完成 console.css raw / visual alias 收敛与 action-editor acknowledged debt 的 28 处 alias 迁移，create-group 仅保留 stage 几何；批次 G 完成四张 clean-page sheet 治理收编、console-traits 视觉 alias 收口、playground console shim 退场，并修复素材池 detail layout 的基础 grid / 窄窗单列 fallback；批次 D 完成 base 桌宠域 token 映射与 pet-stage 菜单 / resize、app-shell companion stage 色彩 token 化，桌宠与 companion 菜单仍是 Chrome-like 领域 owner，未并入 `pet-ui-menu`。`.6` 门禁已同步纳入第二批与批次 C 页面 raw / alias / repaint，批次 D 以契约测试锁定映射、未扩 AST 闭集；桌宠本体 / companion Chrome-like 领域菜单的完整成图、原生 WebView、多窗口 / 透明宿主终验仍未完成，整体目标保持进行中。
+- `.1/.2/.3/.4` 的实现与自动化已完成，仍在 verifying；`.5/.6` 保持 doing。语义 token、共享 primitive、双主题 app 偏好与九视图接线已落地；adapter 选择器已清空，app-shell 的 console 视觉 alias 已删除，仅保留领域几何。
+- 浏览器视觉：批次 J 已完成 AI 列表 / 高级页 / 新建连接二级窗口的三档截图；本轮批次 M 补齐套组列表、图库、聊天 chrome、快捷输入的 light/dark × 三档成图，另完成快捷输入 480×180、深色套组详情与聊天模型菜单键盘回焦。证据与局限见 `.5` 批次 M，当前验收矩阵见 `.6`。
+- 验收时发现并修复 Vite 实际忽略嵌套于 `server` 的 `optimizeDeps`：移到顶层，扫描入口固定 `index.html`，监听排除本机参考资料。正式聊天入口由 504 outdated-dep 白屏恢复；回归测试改为检查 Vite 最终解析配置。
+- 原生证据仅覆盖隔离 preferences E2E 的 packaged 冷启动 / dev-origin 读回、一个 `pet-chat` 标签的 E2E 观察 WebView 中的生产主题 helper、revision 传播与 DOM 透明。观察页并非生产聊天页，九视图入口静态契约也并非九窗口运行矩阵。
+- 剩余：原生九生产窗口同时打开的主题传播、新窗口 / 重启视觉、真实 focus / visibility 丢事件追赶、透明宿主 compositor alpha；浏览器尚未闭合全部菜单 / dialog / toast / gallery-preview / authoring 状态成图。DComp 不作为门禁；整体目标尚未关闭。
 
 ## 目标
 
@@ -38,7 +39,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 - 共享样式入口为 `src/styles.css`；token、shell、primitive、adapter 和页面样式已有分层，但目前主要靠 import 顺序和约定防止越界。
 - 共享 token 事实源为 `src/styles/tokens.css`，共享类入口为 `src/console/ui-classes.ts`；`src/styles/ui-primitives.css` 已有按钮、字段、dialog、二级窗口等基线。
-- `src/styles/ui-primitive-adapters.css` 的 AI modal / scrim / menu / tag adapter 已随 `.3` 删除；`.5` 已退役 chat、console-toast、suite-delete、suite/gallery 与 action-editor menu / trigger 外壳；批次 B 再退役 console field range / output（上移共享 `pet-ui-field` 基线）与 compact textarea（traits 直接消费 `pet-ui-textarea--quiet`），当前仅保留 action tag 的真实消费者。
+- `src/styles/ui-primitive-adapters.css` 的 AI modal / scrim / menu / tag adapter 已随 `.3` 删除；`.5` 已退役 chat、console-toast、suite-delete、suite/gallery 与 action-editor menu / trigger 外壳；批次 B 再退役 console field range / output（上移共享 `pet-ui-field` 基线）与 compact textarea（traits 直接消费 `pet-ui-textarea--quiet`），批次 I 已退掉最后的 action tag 消费者，当前 adapter 选择器为空。
 - `console-ai-settings.css` 已全部直连语义 token（无 `--pet-console-*` / `--pet-context-menu-*` 消费）；suite/gallery、gallery-preview、resize、traits、action-editor 非本体页面的 context-menu alias 已清零。console.css 与 app-shell 的颜色 / 字体消费均已直连 `--pet-ui-*`（批次 L 已删除 app-shell 视觉 alias 转发层），`--pet-console-*` 前缀仅剩几何 token；桌宠本体 / companion 的 `.pet-context-menu` 与 `base.css` 域 token 保持独立，不并入控制台 menu primitive。
 - `.4` 已将主题归入顶层 app-scoped `PetPreferences.themePreference`，复用 repository service 和跨窗口 revision 同步；不写 localAppState、suite、`.zpet` 或凭据。
 - 已认可的 AI 设置、高级页、控制台页头、二级窗口和蓝图结构继续作为真实参考；本路线不要求 React、monorepo、第三方 UI 框架或皮肤市场。
