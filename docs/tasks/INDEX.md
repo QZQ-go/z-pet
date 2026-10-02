@@ -10,7 +10,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0098](./verifying/ZP-2026-0098-z-pet-tool-submodule-removal.md) | 移除 tools/z-pet-tool 子模块，工具链转为独立仓库 | 2026-10-02 |
-| [ZP-2026-0099](./verifying/ZP-2026-0099-story-product-line-freeze.md) | 冻结风铃镇（异闻簿）产品线并封存代码入口 | 2026-10-02 |
 | [ZP-2026-0097.4](./verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 第二主题与跨窗口主题运行时 | 2026-10-01 |
 | [ZP-2026-0097.1](./verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-09-30 |
 | [ZP-2026-0097.2](./verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 共享 Primitive 与组合模式所有权收敛 | 2026-09-30 |
@@ -67,6 +66,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0099](./done/ZP-2026-0099-story-product-line-freeze.md) | 冻结风铃镇（异闻簿）产品线并封存代码入口 | 2026-10-02 |
 | [ZP-2026-0090](./done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-29 |
 | [ZP-2026-0096](./done/ZP-2026-0096-neutral-hover-language.md) | 统一普通 hover 的中性视觉语言 | 2026-09-29 |
 | [ZP-2026-0019](./done/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-28 |

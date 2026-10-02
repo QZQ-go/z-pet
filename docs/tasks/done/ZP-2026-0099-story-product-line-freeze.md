@@ -19,8 +19,7 @@ Related: ZP-2026-0051, ZP-2026-0078, docs/KB/decisions/0007-freeze-story-product
 ## 当前交接摘要
 
 - 已完成：任务冻结（ZP-2026-0051、ZP-2026-0078 移入 deferred 并写重启条件）、代码封存（单一开关 `PET_STORY_FEATURE_ENABLED=false`）、右键菜单与聊天态菜单的「异闻簿」入口下线、故事窗口创建通道关闭、相关长期文档同步。
-- 待验收：真实应用中确认桌宠右键菜单与聊天态「⋯」菜单不再出现「异闻簿」；其余菜单项布局无回归。
-- 下一步：人工验收通过后移入 done；产品方向记录见 [ADR 0007](../../KB/decisions/0007-freeze-story-product-line.md)。
+- 2026-10-02 验收：qzq 实机确认桌宠右键菜单与聊天态「⋯」菜单均不再出现「异闻簿」，验收通过，任务收口进 done。产品方向记录见 [ADR 0007](../../KB/decisions/0007-freeze-story-product-line.md)。
 
 ## 目标
 
@@ -52,4 +51,9 @@ Related: ZP-2026-0051, ZP-2026-0078, docs/KB/decisions/0007-freeze-story-product
 - 全量 `npm test`（2026-10-02，三轮）：与本次改动相关的文件全部通过；三轮中偶发失败均集中在负载敏感的既有用例（`ops/pi/worker-runtime.test.mjs` 帧序竞态、`src/styles.test.ts` UI 边界门禁、`src/suite/pet-suite-package-archive.test.ts` ZIP64 超时），失败集合逐轮不同且单独复跑全部通过，与本次 diff 无导入关系，未修改这些文件。
 - `npm run build`（tsc + vite）：通过（2026-10-02）。
 - `npm run docs:index` / `npm run docs:check`：通过；看板已同步 deferred / verifying 状态（2026-10-02）。
-- 待人工验收：真实应用（`npm run dev:pet` 或安装包）中确认两个菜单表面均无「异闻簿」，此项未在本机实机执行。
+- 人工验收（2026-10-02）：qzq 在真实应用中确认两个菜单表面均无「异闻簿」，其余菜单项无回归；验收通过。
+
+## 收尾记录
+
+- 代码提交：`348ad49e`（冻结实施，16 文件）+ 收尾提交（本文件移入 done 与看板同步）。
+- 状态：验收通过，任务关闭；解冻按「重启条件（解冻步骤）」执行，产品线事实以 [ADR 0007](../../KB/decisions/0007-freeze-story-product-line.md) 为准。

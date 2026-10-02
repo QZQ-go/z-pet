@@ -1,6 +1,6 @@
 # 小Z剧情体验
 
-> 状态：**产品线已冻结（2026-10-02，[ADR 0007](../KB/decisions/0007-freeze-story-product-line.md)）**。桌宠主体优先，异闻簿入口已下线，代码与本机旅途存档封存保留；本文转为重启时的产品输入，不再描述当前可用的用户能力。冻结执行记录见 [ZP-2026-0099](../tasks/verifying/ZP-2026-0099-story-product-line-freeze.md)。
+> 状态：**产品线已冻结（2026-10-02，[ADR 0007](../KB/decisions/0007-freeze-story-product-line.md)）**。桌宠主体优先，异闻簿入口已下线，代码与本机旅途存档封存保留；本文转为重启时的产品输入，不再描述当前可用的用户能力。冻结执行记录见 [ZP-2026-0099](../tasks/done/ZP-2026-0099-story-product-line-freeze.md)。
 > 最后更新：2026-10-02
 
 > 以下为冻结前的产品事实存档。
