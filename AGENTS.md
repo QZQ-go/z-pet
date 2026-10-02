@@ -3,8 +3,8 @@
 ## 常用命令
 - 安装依赖：`npm install`
 - 仅在浏览器中启动前端开发：`npm run dev`
-- 启动完整桌面应用开发环境：`npm run tauri dev`
-- 按桌宠渲染模式启动开发实例（两种模式互斥，启动器会检查 1420 端口并拒绝重复实例）：`npm run dev:pet`（WebView 默认）、`npm run dev:pet:dcomp`（DComp 渲染，宿主窗口保留承载菜单与运行时）；另有 `dev:pet:dcomp:solid` / `dev:pet:dcomp:flip` 两个 DComp 子模式
+- 启动完整桌面应用开发环境：`npm run tauri dev`（普通手工开发；Agent 与日常版并行时使用下面的隔离入口）
+- 按桌宠渲染模式启动开发实例：`npm run dev:pet`（WebView 默认）、`npm run dev:pet:dcomp`（DComp 渲染，宿主窗口保留承载菜单与运行时）；另有 `dev:pet:dcomp:solid` / `dev:pet:dcomp:flip` 两个 DComp 子模式。需要与用户日常安装版并行时，Agent 使用对应的 `dev:pet:agent*` 隔离入口（包括 `agent`、`agent:pi`、`agent:dcomp`、`agent:dcomp:solid`、`agent:dcomp:flip`）；它使用独立 identifier / AppLocalData 和 `1421+` 空闲端口。
 - 运行完整测试：`npm test`
 - 运行单个测试文件：`npx vitest run src/tauri-config.test.ts`
 - 生产构建前端：`npm run build`

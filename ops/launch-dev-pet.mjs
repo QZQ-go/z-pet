@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// 显式选择桌宠渲染模式的开发启动器。两种模式互斥：webview（默认）/
-// dcomp（DComp 渲染，宿主窗口保留承载菜单与运行时）。
-// 三种模式互斥：webview（默认）/ native（layered spike，接管宿主可见性）/
-// dcomp（伴随诊断窗，宿主保持可见）。启动前检查 1420 端口，避免双分支或
-// 残留进程悄悄共享同一个 dev 实例。
+// 显式选择桌宠渲染模式的开发启动器。普通入口保持 1420 + 生产 identifier；
+// Agent / QA 入口通过 --isolated 使用独立 identifier、AppLocalData 和空闲端口。
 import { spawn, spawnSync } from "node:child_process";
-import { isAbsolute } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { isAbsolute, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import net from "node:net";
 
-const DEV_SERVER_PORT = 1420;
+const DEFAULT_DEV_SERVER_PORT = 1420;
+const ISOLATED_DEV_SERVER_START = 1421;
 const SUPPORTS_PI = (process.platform === "darwin" && process.arch === "arm64")
   || (process.platform === "win32" && process.arch === "x64");
 
@@ -44,6 +46,7 @@ function parseArgs(argv) {
   return {
     mode: mode === undefined ? "webview" : mode,
     dryRun: argv.includes("--dry-run"),
+    isolated: argv.includes("--isolated"),
     persist: argv.includes("--persist"),
     openChat: argv.includes("--open-chat"),
     piFileTools: argv.includes("--pi-file-tools"),
@@ -52,9 +55,9 @@ function parseArgs(argv) {
   };
 }
 
-function isDevServerPortOpen() {
+function isPortOpen(port) {
   return new Promise((resolve) => {
-    const socket = net.connect({ host: "127.0.0.1", port: DEV_SERVER_PORT });
+    const socket = net.connect({ host: "127.0.0.1", port });
     socket.once("connect", () => {
       socket.destroy();
       resolve(true);
@@ -66,13 +69,50 @@ function isDevServerPortOpen() {
   });
 }
 
+async function findIsolatedPort() {
+  const configured = Number(process.env.ZPET_DEV_PORT);
+  if (Number.isInteger(configured) && configured >= 1 && configured <= 65535) {
+    if (await isPortOpen(configured)) throw new Error(`ZPET_DEV_PORT ${configured} is already in use.`);
+    return configured;
+  }
+  for (let port = ISOLATED_DEV_SERVER_START; port < ISOLATED_DEV_SERVER_START + 32; port += 1) {
+    if (!(await isPortOpen(port))) return port;
+  }
+  return new Promise((resolvePort, rejectPort) => {
+    const server = net.createServer();
+    server.once("error", rejectPort);
+    server.listen({ host: "127.0.0.1", port: 0 }, () => {
+      const address = server.address();
+      const port = address && typeof address === "object" ? address.port : undefined;
+      server.close((error) => error ? rejectPort(error) : resolvePort(port));
+    });
+  });
+}
+
+export function isolatedIdentifier(profile = process.env.ZPET_DEV_PROFILE || "agent", cwd = process.cwd()) {
+  const normalized = String(profile).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agent";
+  const rootHash = createHash("sha256").update(resolve(cwd)).digest("hex").slice(0, 10);
+  return `com.qzq.zpet.${normalized}.${rootHash}`;
+}
+
+export function createIsolatedTauriConfig(port, { profile, cwd = process.cwd() } = {}) {
+  return {
+    identifier: isolatedIdentifier(profile, cwd),
+    productName: "z-pet Dev",
+    build: {
+      beforeDevCommand: `npm run build:pi && npm run dev -- --port ${port}`,
+      devUrl: `http://127.0.0.1:${port}`,
+    },
+  };
+}
+
 function printUsage() {
   const names = Object.keys(MODES).join(" | ");
-  console.error(`用法: node ops/launch-dev-pet.mjs [--mode <${names}>] [--dry-run]`);
+  console.error(`用法: node ops/launch-dev-pet.mjs [--mode <${names}>] [--isolated] [--dry-run]`);
 }
 
 async function main() {
-  const { mode, dryRun, persist, aiBackend, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
+  const { mode, dryRun, isolated, persist, aiBackend, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
   if (aiBackend !== undefined && aiBackend !== "pi") {
     throw new Error("Unsupported AI backend; use pi to select the desktop assistant runtime.");
   }
@@ -127,29 +167,55 @@ async function main() {
       console.log(`[dev:pet] 环境变量: ${key}=${value}`);
     }
   }
+  if (isolated) {
+    console.log(`[dev:pet] 隔离 profile=${process.env.ZPET_DEV_PROFILE || "agent"} identifier=${isolatedIdentifier()}（启动时选择空闲端口）`);
+  }
 
   if (dryRun) {
     console.log("[dev:pet] dry-run 结束，不启动实例。");
     return;
   }
 
-  if (await isDevServerPortOpen()) {
+  if (!isolated && await isPortOpen(DEFAULT_DEV_SERVER_PORT)) {
     console.error(
-      `[dev:pet] 端口 ${DEV_SERVER_PORT} 已被占用：已有 dev 实例在运行（另一分支或残留进程）。` +
-        " 先停止或清理该实例（taskkill z-pet.exe / 清理监听 1420 的进程）再启动。",
+      `[dev:pet] 端口 ${DEFAULT_DEV_SERVER_PORT} 已被占用：已有 dev 实例在运行（另一分支或残留进程）。` +
+        " 先停止或清理该实例（taskkill z-pet.exe / 清理监听 1420 的进程）再启动；需要与日常版并行请使用 npm run dev:pet:agent。",
     );
     process.exitCode = 1;
     return;
   }
 
-  const child = spawn("npm", ["run", "tauri", "dev"], {
+  let configPath;
+  let configDir;
+  let command = "npm";
+  let args = ["run", "tauri", "dev"];
+  if (isolated) {
+    const port = await findIsolatedPort();
+    configDir = mkdtempSync(`${tmpdir()}/z-pet-dev-`);
+    configPath = `${configDir}/tauri.conf.json`;
+    writeFileSync(configPath, `${JSON.stringify(createIsolatedTauriConfig(port), null, 2)}\n`, "utf8");
+    console.log(`[dev:pet] 隔离 profile=${process.env.ZPET_DEV_PROFILE || "agent"} identifier=${isolatedIdentifier()} port=${port}`);
+    // Invoke the local CLI through Node so a Windows checkout path containing
+    // spaces is passed as one argument to --config.
+    command = process.execPath;
+    args = [resolve("node_modules/@tauri-apps/cli/tauri.js"), "dev", "--config", configPath];
+  }
+
+  const cleanup = () => {
+    if (configDir && existsSync(configDir)) rmSync(configDir, { recursive: true, force: true });
+  };
+  const child = spawn(command, args, {
     env: { ...process.env, ...resolvedEnv },
     stdio: "inherit",
-    shell: true,
+    shell: !isolated,
   });
   child.on("close", (code) => {
+    cleanup();
     process.exitCode = code ?? 0;
   });
+  child.on("error", cleanup);
 }
 
-await main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}

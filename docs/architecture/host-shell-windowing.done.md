@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28
-> 更新触发：Windows 工具窗口定制顶栏（ZP-2026-0095）
+> 最后更新：2026-10-02
+> 更新触发：Agent / 日常桌宠开发实例隔离
 
 ## 职责
 
@@ -67,7 +67,9 @@ macOS 中窗口坐标使用窗口当前 DPI，而各显示器范围使用各自 
 
 Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画布，必须满足 `CSS px × Tauri scaleFactor = physical px`。`src-tauri/src/platform/windows_webview.rs` 在页面开始加载时关闭这两个 WebView 的自动 rasterization scale 检测，按窗口 DPI 设置 `RasterizationScale`、把页面 zoom 设为 1；后续由原生 `ScaleFactorChanged` 事件更新。原因是 WebView2 的自动比例还包含 Windows 文本大小，例如 150% 显示缩放与 110% 文本大小会得到 DPR 1.65，导致鼠标命中偏移和菜单扩窗尺寸确认失败。禁用 zoom 快捷键或只重置页面 zoom 不能修复这种偏差。此策略仅适用于上述画布，控制台和聊天等文字表面继续消费系统辅助功能缩放；系统设置、用户 petScale 与 macOS 路径不变。接口依据：[Microsoft ICoreWebView2Controller3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller3)。
 
-`tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://127.0.0.1:1420`（显式 IPv4 回环，避免 Node 将 `localhost` 解析为 `::1` 时 Tauri CLI 探测不到 dev server），生产构建从 `../dist` 读取前端产物。`vite.config.ts` 用两层配置防止 Tauri 子窗口（console/chat）因 Vite 依赖优化而停在空白页（2026-09-18 与 2026-09-25 两次复发后定案）：其一，`optimizeDeps.force` 让 dev server 每次启动重建优化依赖，清掉上一次会话的过期缓存；其二，`optimizeDeps.include` 预打包全部子窗口运行时裸依赖——动态 `import("markdown-it")` 形式的依赖不进入初始扫描，后开的视图会在运行中触发 re-optimize 并滚动相关依赖的 `?v=` hash，仍持有旧 URL 的 WebView 收到 504 outdated-dep 后动态 import 失败，视图挂载中断即白屏。新增带裸依赖的动态导入时应同步补进该清单（`src/vite-config.test.ts` 有关键项断言）。HMR WebSocket 不配置独立端口，必须挂在 dev server 自身端口（1420）上：指向无监听者的独立端口会切断所有 WebView 的 HMR 连接，vite 无法送达修复过期依赖所需的 full-reload，白屏因此无法自愈。dev server 被强杀会在 `node_modules/.vite/` 留下无 `_metadata.json` 的 `deps_temp_*` 孤儿目录，vite 不会自动清理，堆积后可手动删除。
+需要和已安装日常版并行时，`npm run dev:pet:agent` / `npm run dev:pet:agent:dcomp` 通过临时 Tauri config 覆盖 `identifier`、`devUrl` 和 `beforeDevCommand`：identifier 按 profile 与 checkout 路径生成，因而单实例锁、WebView profile 和 AppLocalData 独立；Vite 端口从 1421 起选择空闲值。AI 凭据仍由 `$HOME/.zpet/credentials.json` 这条独立路径读取，若测试必须隔离凭据需再注入专用 HOME。
+
+`tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://127.0.0.1:1420`（显式 IPv4 回环，避免 Node 将 `localhost` 解析为 `::1` 时 Tauri CLI 探测不到 dev server），生产构建从 `../dist` 读取前端产物。`vite.config.ts` 用两层配置防止 Tauri 子窗口（console/chat）因 Vite 依赖优化而停在空白页（2026-09-18 与 2026-09-25 两次复发后定案）：其一，`optimizeDeps.force` 让 dev server 每次启动重建优化依赖，清掉上一次会话的过期缓存；其二，`optimizeDeps.include` 预打包全部子窗口运行时裸依赖——动态 `import("markdown-it")` 形式的依赖不进入初始扫描，后开的视图会在运行中触发 re-optimize 并滚动相关依赖的 `?v=` hash，仍持有旧 URL 的 WebView 收到 504 outdated-dep 后动态 import 失败，视图挂载中断即白屏。这两项必须放在 Vite 根配置，不能嵌套进 `server`（2026-10-02 在 ZP-2026-0097 验收中发现并修正）。`optimizeDeps.entries` 固定 `index.html`，避免默认 HTML 扫描进入 `local/reference` 或临时 QA 页；watch 同时忽略 `local/reference`。配置测试读取 Vite 最终 `resolveConfig` 结果，防止只检查 helper 返回值却未真正生效。新增带裸依赖的动态导入时应同步补进该清单（`src/vite-config.test.ts` 有关键项断言）。HMR WebSocket 不配置独立端口，必须挂在 dev server 自身端口（1420）上：指向无监听者的独立端口会切断所有 WebView 的 HMR 连接，vite 无法送达修复过期依赖所需的 full-reload，白屏因此无法自愈。dev server 被强杀会在 `node_modules/.vite/` 留下无 `_metadata.json` 的 `deps_temp_*` 孤儿目录，vite 不会自动清理，堆积后可手动删除。
 
 上面两层防护覆盖"vite 存活但依赖缓存过期"；第三种白屏形态是 `tauri dev` 进程链意外终结（Ctrl+C 清理不彻底、终端被关闭）后 z-pet 本体作为孤儿进程存活：主窗口页面早已加载完成仍然正常，后开的子窗口重新请求 devUrl 失败即整窗空白，且页面 JS 未执行、诊断无法上报（2026-09-27 取证：孤儿实例 PPID=1、devUrl 端口无监听、renderer 诊断事件断流）。`src-tauri/src/platform/dev_server_watchdog.rs` 的看门狗在 dev 构建（嵌入 config 的 `build.dev_url` 为 http/https 时）按周期探测 devUrl 端口，持续不可达达阈值后写入 `dev-server-watchdog` 诊断事件并自动退出：孤儿进程（Unix PPID==1，仅作辅助信号）用短阈值（默认 10s），其余用宽阈值（默认 30s，默认探测周期 5s）以容纳 vite 配置变更自动重启的短暂不可达窗口。宿主链死亡但 vite 仍存活的实例探测成功、不会退出。阈值可用 `ZPET_DEV_WATCHDOG_{PROBE_INTERVAL,EXIT_AFTER,ORPHAN_EXIT_AFTER}_MS` 覆盖，`ZPET_DEV_WATCHDOG_DISABLED=1` 可整体禁用；生产构建与 packaged origin E2E 的嵌入 config 无 devUrl，看门狗直接跳过，行为不受影响。
 

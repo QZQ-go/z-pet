@@ -81,6 +81,14 @@ npm run tauri dev
 - `npm run tauri dev`：看 Tauri 窗口、桌宠运行和壳层集成后的实际效果
 - `npm run dev` + `?view=playground`：看隔离的临时 UI demo / 样式 / 小交互
 
+当桌面应用由 Agent 或 QA 占用，而你仍要使用已安装的日常版时，使用隔离开发入口：
+
+```bash
+npm run dev:pet:agent
+```
+
+它会使用独立的 Tauri `identifier`（因此单实例锁和 AppLocalData 都独立），并从 `1421` 起选择空闲 Vite 端口；不会占用 `com.qzq.zpet` 的日常实例。DComp 验证使用 `npm run dev:pet:agent:dcomp`，Pi 路线使用 `npm run dev:pet:agent:pi`。同一工作区需要多个隔离 profile 时可设置 `ZPET_DEV_PROFILE=agent-2`；AI 凭据仍默认读取当前用户的 `~/.zpet/credentials.json`，需要完全隔离凭据时再额外提供隔离 `HOME`。
+
 ### 文件助理与 Pi 执行器（macOS）
 
 普通 `npm run dev:pet` 会在受支持的聊天路线自动启用文件助理。开发启动 `npm run dev:pet:pi -- --open-chat` 可显式选择 Pi；两种方式默认均使用构建钩子准备的私有 Node。`ZPET_PI_NODE` 仅用于高级运行时覆盖。
