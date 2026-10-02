@@ -59,9 +59,18 @@ interface ThemeObservePayload {
 	themePreference?: string | null;
 	revision?: number | null;
 	dividerPercent?: number | null;
+	documentBackground?: string | null;
+	bodyBackground?: string | null;
+	appBackground?: string | null;
+	colorScheme?: string | null;
 	timedOut?: boolean;
 	error?: string;
 }
+
+type ThemeSurfaceProbe = Pick<
+	ThemeObservePayload,
+	'documentBackground' | 'bodyBackground' | 'appBackground' | 'colorScheme'
+>;
 
 class E2eRecorder {
 	private readonly checks: E2eCheck[] = [];
@@ -95,6 +104,49 @@ async function report(root: HTMLElement, summary: E2ePreferencesSummary): Promis
 
 function parseThemePreference(value: string | null): PetThemePreference | null {
 	return value === 'light' || value === 'dark' ? value : null;
+}
+
+function readThemeSurfaceProbe(): ThemeSurfaceProbe {
+	const readBackground = (element: Element | null): string | null =>
+		element ? getComputedStyle(element).backgroundColor || null : null;
+	const app = document.getElementById('app');
+	return {
+		documentBackground: readBackground(document.documentElement),
+		bodyBackground: readBackground(document.body),
+		appBackground: readBackground(app),
+		colorScheme: app ? getComputedStyle(app).colorScheme || null : null,
+	};
+}
+
+function isTransparentBackground(value: string | null | undefined): boolean {
+	return value === 'transparent' || value === 'rgba(0, 0, 0, 0)' || value === 'rgba(0,0,0,0)';
+}
+
+function recordThemeSurfaceChecks(
+	recorder: E2eRecorder,
+	prefix: string,
+	theme: PetThemePreference,
+	payload: ThemeObservePayload,
+): void {
+	recorder.check(
+		`${prefix}:document-transparent`,
+		isTransparentBackground(payload.documentBackground),
+		true,
+		payload.documentBackground ?? null,
+	);
+	recorder.check(
+		`${prefix}:body-transparent`,
+		isTransparentBackground(payload.bodyBackground),
+		true,
+		payload.bodyBackground ?? null,
+	);
+	recorder.check(
+		`${prefix}:app-transparent`,
+		isTransparentBackground(payload.appBackground),
+		true,
+		payload.appBackground ?? null,
+	);
+	recorder.equal(`${prefix}:color-scheme`, theme, payload.colorScheme ?? null);
 }
 
 function waitForEvent<T>(event: string, timeoutMs: number): Promise<T> {
@@ -203,6 +255,7 @@ async function runCrossWindowThemeAction(
 		recorder.equal('cross-window:secondary-initial-dom-theme', initialTheme, ready.domTheme ?? null);
 		recorder.equal('cross-window:secondary-boot-revision', initialRevision, ready.revision ?? null);
 		recorder.equal('cross-window:secondary-boot-divider', initialDivider, ready.dividerPercent ?? null);
+		recordThemeSurfaceChecks(recorder, 'cross-window:secondary-boot-surface', initialTheme, ready);
 
 		// 先注册 done 监听再提交：原生 commit 命令在返回前就广播 revision 事件。
 		const donePromise = waitForEvent<ThemeObservePayload>(THEME_OBSERVE_DONE_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
@@ -220,6 +273,7 @@ async function runCrossWindowThemeAction(
 		);
 		recorder.equal('cross-window:secondary-divider-not-regressed', initialDivider, done.dividerPercent ?? null);
 		recorder.check('cross-window:secondary-no-timeout', done.timedOut !== true, false, done.timedOut ?? false);
+		recordThemeSurfaceChecks(recorder, 'cross-window:secondary-propagated-surface', targetTheme, done);
 
 		await closeSecondaryWindow(secondary);
 		secondary = undefined;
@@ -294,6 +348,7 @@ async function runThemeObserveRole(root: HTMLElement): Promise<void> {
 		const disposeTheme = mountPetTheme(service);
 		const initialTheme = parseThemePreference(snapshot.themePreference) ?? 'light';
 		const initialDomTheme = document.documentElement.dataset.petTheme ?? null;
+		const initialSurface = readThemeSurfaceProbe();
 
 		// 先注册传播观察（mountPetTheme 先订阅，DOM 已更新后再读），再宣告 ready。
 		let settled = false;
@@ -308,6 +363,7 @@ async function runThemeObserveRole(root: HTMLElement): Promise<void> {
 				themePreference: parseThemePreference(next.themePreference),
 				revision: service.getRevision(),
 				dividerPercent: next.dividerPercent,
+				...readThemeSurfaceProbe(),
 			});
 		});
 
@@ -333,6 +389,7 @@ async function runThemeObserveRole(root: HTMLElement): Promise<void> {
 				themePreference: service.getSnapshot()?.themePreference ?? null,
 				revision: service.getRevision(),
 				dividerPercent: service.getSnapshot()?.dividerPercent ?? null,
+				...readThemeSurfaceProbe(),
 			});
 		}, SECONDARY_WINDOW_TIMEOUT_MS);
 
@@ -342,6 +399,7 @@ async function runThemeObserveRole(root: HTMLElement): Promise<void> {
 			themePreference: initialTheme,
 			revision: service.getRevision(),
 			dividerPercent: snapshot.dividerPercent,
+			...initialSurface,
 		});
 		root.dataset.e2ePreferencesStatus = 'observe-ready';
 		// 保持挂载等待主窗口提交后的原生 revision 广播；主窗口随后关闭本窗口。

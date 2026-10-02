@@ -318,6 +318,24 @@ describe("production view theme wiring (static contract)", () => {
 		}
 	});
 
+	it("keeps all nine production theme views reachable from the main route loader", () => {
+		const main = readFileSync(join(__dirname, "main.ts"), "utf8");
+		for (const route of [
+			"console",
+			"chat",
+			"quick-input",
+			"story",
+			"gallery-preview",
+			"lab",
+			"pet-resize-editor",
+			"assistant-space",
+		]) {
+			expect(main, `main.ts should route ${route}`).toContain(`view === "${route}"`);
+		}
+		expect(main, "main.ts should keep the default pet route").toContain("mountMainPetView");
+		expect(mountedViews).toHaveLength(9);
+	});
+
 	it("keeps chat theme ownership in the bootstrap and only bridges teardown from the view", () => {
 		const view = readFileSync(join(__dirname, "bootstrap/chat-view.ts"), "utf8");
 		expect(view).not.toMatch(/(?<!\w)mountPetTheme\(/);

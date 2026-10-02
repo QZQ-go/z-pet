@@ -281,6 +281,10 @@ describe("mountE2ePreferencesView cross-window theme propagation (ZP-2026-0097)"
 			themePreference: "light",
 			revision: 7,
 			dividerPercent: 50,
+			documentBackground: "rgba(0, 0, 0, 0)",
+			bodyBackground: "rgba(0, 0, 0, 0)",
+			appBackground: "rgba(0, 0, 0, 0)",
+			colorScheme: "light",
 		});
 
 		await vi.waitFor(() => {
@@ -293,6 +297,10 @@ describe("mountE2ePreferencesView cross-window theme propagation (ZP-2026-0097)"
 			themePreference: "dark",
 			revision: 8,
 			dividerPercent: 50,
+			documentBackground: "rgba(0, 0, 0, 0)",
+			bodyBackground: "rgba(0, 0, 0, 0)",
+			appBackground: "rgba(0, 0, 0, 0)",
+			colorScheme: "dark",
 		});
 
 		await viewPromise;
@@ -306,7 +314,7 @@ describe("mountE2ePreferencesView cross-window theme propagation (ZP-2026-0097)"
 			facts: { initialTheme: "light", targetTheme: "dark" },
 		})]);
 		const summary = reportedSummaries()[0] as { checks: Array<{ id: string; ok: boolean }> };
-		expect(summary.checks.length).toBeGreaterThanOrEqual(9);
+		expect(summary.checks.length).toBeGreaterThanOrEqual(18);
 		expect(summary.checks.every((check) => check.ok)).toBe(true);
 		expect(root.dataset.e2ePreferencesStatus).toBe("cross-window-ok");
 	});
@@ -333,6 +341,10 @@ describe("mountE2ePreferencesView cross-window theme propagation (ZP-2026-0097)"
 			themePreference: "dark",
 			revision: 7,
 			dividerPercent: 50,
+			documentBackground: "rgba(0, 0, 0, 0)",
+			bodyBackground: "rgba(0, 0, 0, 0)",
+			appBackground: "rgb(255, 255, 255)",
+			colorScheme: "dark",
 		});
 		await vi.waitFor(() => {
 			expect(harness.setThemePreference).toHaveBeenCalledWith("light");
@@ -343,6 +355,10 @@ describe("mountE2ePreferencesView cross-window theme propagation (ZP-2026-0097)"
 			themePreference: "dark",
 			revision: 7,
 			dividerPercent: 50,
+			documentBackground: "rgba(0, 0, 0, 0)",
+			bodyBackground: "rgba(0, 0, 0, 0)",
+			appBackground: "rgb(255, 255, 255)",
+			colorScheme: "dark",
 		});
 
 		await viewPromise;
@@ -353,6 +369,7 @@ describe("mountE2ePreferencesView cross-window theme propagation (ZP-2026-0097)"
 		};
 		expect(summary.status).toBe("cross-window-failed");
 		expect(summary.checks.find((check) => check.id === "cross-window:secondary-propagated-dom-theme")?.ok).toBe(false);
+		expect(summary.checks.find((check) => check.id === "cross-window:secondary-propagated-surface:app-transparent")?.ok).toBe(false);
 		expect(root.dataset.e2ePreferencesStatus).toBe("cross-window-failed");
 	});
 
