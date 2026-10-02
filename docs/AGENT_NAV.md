@@ -32,7 +32,7 @@ rg "关键词" \
 | 建立项目整体心智模型 | [architecture/overview.md](./architecture/overview.md) | [src/main.ts](../src/main.ts)、[src/bootstrap/](../src/bootstrap/) |
 | 找源码目录和组合根 | [architecture/codebase-organization.done.md](./architecture/codebase-organization.done.md) | [src/](../src/)、[src-tauri/src/](../src-tauri/src/) |
 | 判断文档目录归属 | [README.md](./README.md) | `docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/` |
-| 修改或交付子模块 | [README.md#子模块开发交付](./README.md#子模块开发交付) | [tools/z-pet-tool/](../tools/z-pet-tool/)、`npm run check:submodules` |
+| 修改素材生产工具链 z-pet-tool | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md) | 独立仓库 `QZQ/z-pet-tool`（2026-10 起不在本仓库内，无子模块） |
 | 查当前任务（开发 / bug / 调研 / 治理） | [tasks/INDEX.md](./tasks/INDEX.md)、[tasks/README.md](./tasks/README.md) | 按任务文档指定；任务用 `ZP-YYYY-NNNN` ID 检索 |
 | 查事件留痕与审计 | [records/README.md](./records/README.md) | `rg "ZP-2026-NNNN" docs/records/` |
 | 查全局决策（ADR） | [KB/decisions/README.md](./KB/decisions/README.md) | - |
@@ -61,7 +61,7 @@ rg "关键词" \
 | 剧本设计、共同探索、剧情续写、信息揭露与知识迷雾 | [product/剧情知识迷雾设计原则.md](./product/剧情知识迷雾设计原则.md)、[product/小Z剧情体验.md](./product/小Z剧情体验.md)、[architecture/ai/companion-adventure-v2.done.md](./architecture/ai/companion-adventure-v2.done.md) | [src/story/](../src/story/)，新剧本或信息变更先定义来源与揭露条件，再检查正文、按钮、手记和模型请求 |
 | AI 角色陪伴、角色卡、剧情模式、世界书与行业调查 | [material/topics/ai-character-companion/README.md](./material/topics/ai-character-companion/README.md) | 调查阶段先核对 [product/AI桌宠聊天产品说明.md](./product/AI桌宠聊天产品说明.md) 与当前 `src/ai/`、`src/chat/`、`src/suite/` 事实；形成承诺后再进入 product / architecture / tasks |
 | 控制台 UI、设置面板、视觉语言 | [design/ui-reference-surfaces.md](./design/ui-reference-surfaces.md)、[design/INDEX.md](./design/INDEX.md)、[design/ui-north-star.md](./design/ui-north-star.md)、[design/ui-agent-contract.md](./design/ui-agent-contract.md)、[design/ui-governance.md](./design/ui-governance.md)、[design/modern-desktop-tool-ui-design.md](./design/modern-desktop-tool-ui-design.md)、[design/control-console-ui-design.md](./design/control-console-ui-design.md) | [src/console/](../src/console/)、[src/styles/console.css](../src/styles/console.css)、[src/styles/console-*.css](../src/styles/) |
-| Hatch / 桌宠生成路线、`.zpet` 安装前审阅 | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)、[development/deferred/2026-06-10-hatch-skill-and-mcp-route.md](./development/deferred/2026-06-10-hatch-skill-and-mcp-route.md)、[design/hatch-generation-ui-design.md](./design/hatch-generation-ui-design.md) | [tools/z-pet-tool/](../tools/z-pet-tool/)、[src/console/suite-panel.ts](../src/console/suite-panel.ts)、[src/suite/](../src/suite/)；`src/lab/` 仅保留为冻结的开发 fallback |
+| Hatch / 桌宠生成路线、`.zpet` 安装前审阅 | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)、[development/deferred/2026-06-10-hatch-skill-and-mcp-route.md](./development/deferred/2026-06-10-hatch-skill-and-mcp-route.md)、[design/hatch-generation-ui-design.md](./design/hatch-generation-ui-design.md) | 外部仓库 `QZQ/z-pet-tool`、[src/console/suite-panel.ts](../src/console/suite-panel.ts)、[src/suite/](../src/suite/)；`src/lab/` 仅保留为冻结的开发 fallback |
 | 右键菜单、缩放编辑入口 | [design/context-menu-ui-design.md](./design/context-menu-ui-design.md)、[design/resize-bottom-toolbar-design.md](./design/resize-bottom-toolbar-design.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md) | [src/pet-app/control-surface.ts](../src/pet-app/control-surface.ts)、[src/styles/pet-stage.css](../src/styles/pet-stage.css) |
 | Tauri 窗口、权限、原生命令、asset protocol | [architecture/host-shell-windowing.done.md](./architecture/host-shell-windowing.done.md) | [src/shell/](../src/shell/)、[src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json)、[src-tauri/src/commands/](../src-tauri/src/commands/) |
 
@@ -71,4 +71,4 @@ rg "关键词" \
 - `docs/tasks/` 是任务生命周期（状态目录是唯一权威）；结论稳定后回填 product / architecture / design / KB，完成文档移入 `docs/tasks/done/`。
 - `docs/development/` 与 `docs/issue/` 是 v2.0 治理前的历史区；新任务一律进 `docs/tasks/`，不要在两套目录写双份正文。
 - `docs/records/` 是事件账本（2026-09-09 前名为 `docs/logs/`），不是事实源；稳定结论应提纯到 KB 侧文档。
-- `tools/z-pet-tool` 是独立素材生产工具链子模块，不是当前 Tauri 运行时依赖。
+- 素材生产工具链 `z-pet-tool` 是独立外部仓库（Gitea `QZQ/z-pet-tool`），不是当前 Tauri 运行时依赖，也不随本仓库分发。

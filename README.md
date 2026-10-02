@@ -18,13 +18,7 @@ macOS 版仅支持 Apple Silicon（M 系列芯片），要求 macOS 13.5 及以�
 npm install
 ```
 
-如果需要使用随仓库关联的素材处理工具链，clone 后还需要初始化子模块：
-
-```bash
-git submodule update --init --recursive
-```
-
-`tools/z-pet-tool` 是独立的桌宠素材生产工具子模块，用于后续承接 Banana Pro 出图后的批量抠图、缩放、PNG/WebP 导出等离线/作者期处理流程。它不是当前 Tauri 运行时依赖；主应用仍通过 asset store、套组图库和运行时图片解析边界消费已经安装好的素材。
+桌宠素材生产工具链（生图调用、批量抠图、缩放、PNG/WebP 导出、`.zpet` 打包与校验等离线/作者期处理）维护在独立仓库 z-pet-tool 中，不随本仓库分发。它不是当前 Tauri 运行时依赖；主应用仍通过 asset store、套组图库和运行时图片解析边界消费已经安装好的素材。
 
 ## 开放桌宠包
 
@@ -151,7 +145,6 @@ npm run build
 
 - 代码与文档：MIT，见 [LICENSE](LICENSE)。
 - 角色美术素材（`src/assets/` 下的小Z、Q小舞等 `pet-*.webp`）：CC BY-NC-SA 4.0，见 [src/assets/LICENSE.md](src/assets/LICENSE.md)。
-- `tools/` 下子模块与第三方许可文本遵循各自条款。
 
 决策记录见 [ADR 0002](docs/KB/decisions/0002-project-and-asset-licenses.md)。
 

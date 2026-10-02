@@ -11,7 +11,6 @@
 - [ ] `npm test`
 - [ ] `npm run build`
 - [ ] `npm run docs:check`
-- [ ] `npm run check:submodules`
 - [ ] UI 改动已按对应入口和视口验证（如适用）
 
 ## 风险与回滚

@@ -62,11 +62,9 @@ UI 改动使用 [z-pet-ui-workflow](../.agents/skills/z-pet-ui-workflow/SKILL.md
 
 `local/reference/` 是被 Git 忽略的本机外部参考目录，不属于当前包、workspace 或 monorepo。只读任务所需文件；测试、构建、Vite、TypeScript 与文档检查默认不扫描它。
 
-## 子模块开发交付
+## 素材生产工具链边界
 
-`tools/z-pet-tool` 是独立 Git 子模块和素材生产工具链，不是 Tauri 运行时依赖；`src/runtime/` 与素材解析代码不能直接依赖它。
-
-修改、审阅或交付该子模块时使用 [z-pet-submodule-delivery](../.agents/skills/z-pet-submodule-delivery/SKILL.md)：先完成子模块提交与推送，再在主仓库提交指针。交付或换机器前运行 `npm run check:submodules`；它核对子模块工作区、父仓库指针及远程可达性。
+`z-pet-tool`（生图调用、批量抠图、`.zpet` 打包 / 校验、`zpet-hatch` 产线）是独立外部仓库，2026-10 起不再以 Git 子模块挂载在本仓库。它不是 Tauri 运行时依赖；`src/runtime/` 与素材解析代码不能直接依赖它，主应用只通过既有 `.zpet` 导入链路消费其产物。当前边界见 [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)。
 
 ## 使用建议
 

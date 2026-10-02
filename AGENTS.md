@@ -12,7 +12,7 @@
 ## 仓库结构
 - 这是一个单包仓库，根目录只有一个 `package.json`，没有 workspace 或 monorepo 配置。
 - 运行时代码分为两部分：`src/` 是基于 Vite 的原生 TypeScript 前端，`src-tauri/` 是 Rust/Tauri 壳层。
-- `tools/z-pet-tool` 是独立 git 子模块，用于桌宠素材生产工具链（如 Banana Pro 出图后的批量抠图、缩放、PNG/WebP 导出等）。它不是当前 Tauri 运行时依赖，不应被 `src/pet-runtime.ts` 或 `src/pet-image-manager.ts` 直接引用。
+- 桌宠素材生产工具链是独立外部仓库 z-pet-tool（Gitea `QZQ/z-pet-tool`，2026-10 起不再以子模块挂载在本仓库），承接生图、批量抠图、缩放、PNG/WebP 导出和 `.zpet` 打包等 authoring 期流程。它不是当前 Tauri 运行时依赖，`src/` 运行时代码不得直接依赖它；主应用只消费其产出的 `.zpet` 包。
 - 前端入口链路是 `index.html` -> `src/main.ts`。
 - 其他代码结构请按需查阅 docs/architecture
 
@@ -46,7 +46,7 @@
 - 在写代码前都需要阅读 docs/README.md 文件，然后根据指示或者需要先阅读需要的材料再进行实际代码工作
 - 如果已经阅读过对应的文档，且在代码工作完毕后文档状态需要更新（比如完成一项todo），那需要在提交前及时更新文档
 - 跨会话推进或有独立验收的工作以任务形式记录在 `docs/tasks/`（`ZP-YYYY-NNNN` ID，状态目录是唯一权威）；小任务用提交或 `docs/records/` 一条简短记录即可，不强行建任务文档
-- 本仓库的可复用 Agent 流程位于 `.agents/skills/`；按任务需要使用这些 repo skills，例如文档路由、UI 工作流和子模块交付流程
+- 本仓库的可复用 Agent 流程位于 `.agents/skills/`；按任务需要使用这些 repo skills，例如文档路由和 UI 工作流
 - 如果拥有调度子代理（subagent或子agent）的能力,那么如果工作需要调用子代理,就使用子代理进行协助，提升效率。
 - 如果无特殊说明，用户的“提交推送”都指的是在当前分支提交推送，不开新分支
 
@@ -55,4 +55,4 @@
 - `main` 是受保护的稳定集成分支。默认在任务分支上工作，通过 Pull Request 合并；不要直接推送 `main`，不要强制推送或重写共享历史。
 - Agent 可以创建分支、修改代码和文档、运行检查、提交并推送任务分支、创建 Pull Request 和处理 Review 意见，但不能自行修改成员权限、分支保护、CI Secret 或正式发布设置。
 - 涉及凭据、Tauri 权限、数据迁移、安全策略、大范围删除或正式发布的改动，必须在 Pull Request 中明确风险并等待仓库维护者人工确认。
-- 提交前至少运行 `npm test`、`npm run build`、`npm run docs:check` 和 `npm run check:submodules`；UI 改动还要遵守对应的 UI 工作流和视觉验证要求。
+- 提交前至少运行 `npm test`、`npm run build` 和 `npm run docs:check`；UI 改动还要遵守对应的 UI 工作流和视觉验证要求。

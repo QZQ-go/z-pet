@@ -31,7 +31,7 @@ const HATCH_TASK_ID_PATTERN = /^hatch-[0-9a-f]{1,90}$/;
 const HEX64_PATTERN = /^[a-f0-9]{64}$/;
 const WORKFLOWS = new Set(["import-pet-package", "activate-suite"]);
 // Bounded role-aware interaction profile vocabulary (ZP-2026-0083); must
-// mirror the Rust broker and tools/z-pet-tool validation.
+// mirror the Rust broker and the standalone z-pet-tool repository.
 const HATCH_INTERACTION_ROUTE_CHOICES = new Set(["greet", "observe", "head-pat", "shy", "phone-call", "angry", "confused", "smug", "none"]);
 const HATCH_INTERACTION_FREE_ACTIVITY_CHOICES = new Set(["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"]);
 const HATCH_INTERACTION_FORBIDDEN_STATE_CHOICES = new Set(["shy", "star-eyes", "singing", "crying", "angry", "happy", "sleepy", "smug", "confused"]);

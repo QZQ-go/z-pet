@@ -226,7 +226,7 @@ node ops/convert-legacy-zpet.mjs <input> --output <v2-output> --report <report.j
 | 旧 v1 包 | 应用拒绝并提示脚本；脚本输出可导入的 v2 | 单测：`legacy-package-version` 拒绝 + converter 输出经 `parsePetSuitePackageArchive` 验证 |
 | v2 重复转换 | 报告无需转换或拒绝，不产生第二套关系 | 单测：converter v2 输入拒绝 + 字节级幂等 |
 
-提交前按仓库要求运行 `npm test`、`npm run build`、`npm run docs:check` 和 `npm run check:submodules`；UI / WebView 改动还要执行 z-pet UI workflow 的浏览器验证。仅文档阶段至少运行 `npm run docs:index` 和 `npm run docs:check`。
+提交前按仓库要求运行 `npm test`、`npm run build` 和 `npm run docs:check`；UI / WebView 改动还要执行 z-pet UI workflow 的浏览器验证。仅文档阶段至少运行 `npm run docs:index` 和 `npm run docs:check`。
 
 ## 相关文档
 

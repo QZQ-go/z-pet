@@ -1,7 +1,8 @@
 //! Bounded role-aware interaction profile shared by the hatch app tool and
 //! the native hatch create request (ZP-2026-0083).
 //!
-//! The vocabulary mirrors `tools/z-pet-tool` `bgremove/hatch.py`: click
+//! The vocabulary mirrors the standalone z-pet-tool repository's
+//! `bgremove/hatch.py`: click
 //! routes only target existing single-image-suite action groups, forbidden
 //! states only unbind known AI trigger tokens, and a route that demands a
 //! state the same profile forbids is rejected before any task is created.

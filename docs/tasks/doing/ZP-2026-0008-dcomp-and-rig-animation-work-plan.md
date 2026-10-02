@@ -131,10 +131,9 @@ src/animation/**
 artifacts/rig/**
 docs/draft/**
 docs/development/**
-tools/z-pet-tool/**
 ```
 
-若修改 `tools/z-pet-tool`，必须先在子模块仓库独立提交，再由主仓库单独更新 gitlink；不得把子模块内部改动伪装成主仓库普通文件改动。
+素材生产工具链 `z-pet-tool` 自 2026-10-02 起迁出主仓库（独立仓库维护），不再是本仓库子模块；其改动在该仓库内独立提交，与主仓库交付解耦。
 
 ## DComp Wave 收尾顺序
 

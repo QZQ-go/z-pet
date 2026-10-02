@@ -174,7 +174,8 @@ describe('assistant app tool executor', () => {
 	});
 
 	it('inspects and previews a hatch v2 package with role-aware routes end to end', async () => {
-		// Mirrors what tools/z-pet-tool package_run writes for a high-cold
+		// Mirrors what the standalone z-pet-tool repository's package_run
+		// writes for a high-cold
 		// profile (upper body -> rest-looking, lower body unbound, shy
 		// forbidden): v2 portable groups plus profile-derived actionRoutes.
 		const manifest = createPetSuitePackageManifestFixture({

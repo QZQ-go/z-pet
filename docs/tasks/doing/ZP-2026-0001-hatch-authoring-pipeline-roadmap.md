@@ -12,9 +12,11 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: -
+Related: docs/tasks/verifying/ZP-2026-0098-z-pet-tool-submodule-removal.md
 
 # Z-Pet Hatch Authoring Pipeline Roadmap
+
+> 2026-10-02 起素材生产工具链迁出主仓库：`z-pet-tool` 不再是 `tools/z-pet-tool` 子模块，改为独立仓库维护（见 Related 任务）。本任务正文中的 `tools/z-pet-tool` 路径为历史写法。
 
 > 适用范围：规划 `z-pet` 从“批量生成素材”走向“用户一键生成可安装桌宠套组”的长期开发路线
 

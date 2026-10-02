@@ -12,7 +12,6 @@
 
 ```bash
 npm install
-git submodule update --init --recursive
 ```
 
 常用命令：
@@ -23,7 +22,6 @@ npm run tauri dev       # Tauri 桌面应用
 npm test
 npm run build
 npm run docs:check
-npm run check:submodules
 ```
 
 ## 开始工作前
@@ -57,12 +55,11 @@ chore/<topic>
 npm test
 npm run build
 npm run docs:check
-npm run check:submodules
 ```
 
-## 文档和子模块
+## 文档
 
-如果代码改变了长期架构、产品能力或 UI 约束，请在同一个 Pull Request 中同步相关文档。`tools/z-pet-tool` 是独立 Git 子模块；修改它时必须先在子模块仓库提交并推送，再回主仓库提交新的子模块指针，最后运行 `npm run check:submodules`。
+如果代码改变了长期架构、产品能力或 UI 约束，请在同一个 Pull Request 中同步相关文档。
 
 ## Agent 协作边界
 

@@ -30,7 +30,6 @@
    npm test
    npm run build
    npm run docs:check
-   npm run check:submodules
    ```
 
    Rust 侧按变更范围补 `cargo test --lib`（发行前至少在打包目标平台各跑一次）。
