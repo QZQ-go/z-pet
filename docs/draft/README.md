@@ -25,7 +25,7 @@
 - [AI 可触发动作目录与动态 Tool Call 草案](./ai-callable-action-catalog-dynamic-tool-call.md)
 - [AI 动作 Sidecar 双流 Hook 草案](./ai-action-sidecar-dual-stream-hook.md)
 - [聊天窗口外置桌宠陪伴草案](./chat-window-external-pet-companion.md)
-- [动作效果展览页与蓝图 Inspector 开发方案](./action-template-effect-viewer-proposal.md)
+- [动作模板展览页与蓝图 Inspector 开发方案](./action-template-effect-viewer-proposal.md)
 
 ## 已提升的方案
 

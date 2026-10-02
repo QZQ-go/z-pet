@@ -1,20 +1,20 @@
-# 动作效果展览页与蓝图 Inspector 开发方案
+# 动作模板展览页与蓝图 Inspector 开发方案
 
-> 状态：产品方向已统一，待实现与视觉细化
+> 状态：产品方向与命名已裁决（2026-10-02），待实现与视觉细化
 > 最后更新：2026-10-02
-> 适用范围：动作效果展览页、蓝图 Inspector 局部预览、共享预览内核、控制台入口与 runtime 对齐
+> 适用范围：动作模板展览页、蓝图 Inspector 局部预览、共享预览内核、控制台入口与 runtime 对齐
 
 ## 结论先行
 
-建议新增一个名为 **动作效果** 的只读一级页面。它与交互蓝图属于同一个控制台，但承担不同的认知任务：
+新增名为 **动作模板** 的只读一级页面（2026-10-02 已定名）。它与交互蓝图属于同一个控制台，但承担不同的认知任务：
 
 - 交互蓝图继续负责状态组、触发线路、动作组和回落关系；
-- 动作效果负责回答“选中的动作模板具体怎么动、动多久、是循环还是单次、幅度和视觉效果如何”；
+- 动作模板页负责回答“选中的动作模板具体怎么动、动多久、是循环还是单次、幅度和视觉效果如何”；
 - 预览使用一个完整的、与 runtime 对齐的隔离 runtime，提供显式的播放、重播和停止；
 - 页面从控制台直接进入时，默认帮助用户浏览和理解全部可用动作；从交互蓝图进入时，则定位到当前动作组和当前模板；
 - 首版只读，不在这里保存模板选择、触发关系或素材配置。
 
-它应在控制台 sidebar 中有明确的“动作效果”入口，同时从蓝图选中动作的 inspector 中提供“查看动作效果”快捷入口。两个入口进入同一个查看器，只是初始上下文不同：直接进入强调探索和理解，从蓝图进入强调核对当前配置。返回蓝图时恢复状态组、动作选择、画布缩放、平移和 inspector 滚动位置。
+它应在控制台 sidebar 中有明确的“动作模板”入口，同时从蓝图选中动作的 inspector 中提供“查看动作模板”快捷入口。两个入口进入同一个查看器，只是初始上下文不同：直接进入强调探索和理解，从蓝图进入强调核对当前配置。返回蓝图时恢复状态组、动作选择、画布缩放、平移和 inspector 滚动位置。
 
 产品上的理解顺序应是：**先看到动作效果，再理解动作如何被交互蓝图编排，最后才进入动作编辑或行为配置**。这层“看动作效果”不是蓝图的附属工具，而是帮助用户建立桌宠行为心智模型的第一层。
 
@@ -22,7 +22,7 @@
 
 本方案按目前已经统一的产品方向执行：
 
-1. 控制台增加一个可见的一级入口“动作效果”，它是面向用户的动作展览页；
+1. 控制台增加一个可见的一级入口“动作模板”，它是面向用户的动作展览页；
 2. 展览页默认浏览全部可用动作模板，允许用户选择和播放，但不开放模板参数编辑，也不修改套组；
 3. 交互蓝图增加动作 Inspector，在当前动作组上下文中提供紧凑的动作信息和预览；
 4. 展览页与 Inspector 共享动作事实、预览 runtime、舞台和语义展示内核，但使用两套独立的页面组件；
@@ -35,7 +35,7 @@
 
 当前产品已经明确把交互蓝图作为唯一的动作创作一级入口。动作素材、动作编辑和新增动作是蓝图上下文中的内部子流程，不应重新变成并列的编辑模块。相关事实见 [动作编辑产品说明](../product/动作编辑产品说明.md)、[动作创作收敛纲领](../design/action-orchestration-workspace/authoring-convergence-principles.md) 和 [动作编排交互模型](../design/action-orchestration-workspace/interaction-model.md)。
 
-这条原则不应被扩大解释为“所有动作相关页面都必须从蓝图进入”。动作效果查看器解决的是用户理解和探索问题，应该成为控制台的独立一级页面；它不提供动作编排编辑能力，因此不会破坏蓝图作为唯一动作创作入口的定位。
+这条原则不应被扩大解释为“所有动作相关页面都必须从蓝图进入”。动作模板查看器解决的是用户理解和探索问题，应该成为控制台的独立一级页面；它不提供动作编排编辑能力，因此不会破坏蓝图作为唯一动作创作入口的定位。
 
 蓝图当前的视觉锚点是线路和节点，预览卡服务于线路试演；节点点击只选择对象，线路点击或 inspector 的“试演动作”才触发一次隔离预览。它能证明动作被怎样执行，却不适合承载完整的动作模板浏览、比较和细节说明。
 
@@ -47,16 +47,16 @@
 
 | 层级 | 共享或独立 | 职责 |
 | --- | --- | --- |
-| `ActionEffectsViewModel` | 共享 | 将 catalog、runtime catalog、当前套组、素材和展示语义组合成只读动作事实 |
+| `ActionTemplatesViewModel` | 共享 | 将 catalog、runtime catalog、当前套组、素材和展示语义组合成只读动作事实 |
 | `ActionPreviewSession` | 共享 | 创建隔离 runtime，执行 play / replay / stop，处理 once 完成、loop 停止、隐藏和销毁 |
 | `PetStage` / motion layer renderer | 共享 | 以 runtime 投影渲染真实桌宠舞台和动效层 |
 | `ActionEffectPresentation` | 共享 | 展示 loop/once、时长、动效组成、定性幅度和视觉属性 |
-| `ActionEffectExhibitPage` | 独立 | 一级展览页的模板浏览、筛选、舞台、详情和素材轨 |
+| `ActionTemplateExhibitPage` | 独立 | 一级展览页的模板浏览、筛选、舞台、详情和素材轨 |
 | `BlueprintActionInspector` | 独立 | 当前动作组的紧凑摘要、上下文预览、行为关系和进入展览页的入口 |
-| `ActionEffectExhibitRouteState` | 独立 | 保存展览页临时选择、过滤器和来源上下文，不写入套组或 preferences |
+| `ActionTemplateExhibitRouteState` | 独立 | 保存展览页临时选择、过滤器和来源上下文，不写入套组或 preferences |
 | `BlueprintInspectorState` | 独立 | 保存蓝图选择、画布和 inspector 上下文，返回时恢复原工作位置 |
 
-Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但不应直接嵌入 `ActionEffectExhibitPage`。展览页拥有自己的选择、滚动和播放生命周期；Inspector 拥有自己的动作组、触发线路和编辑上下文。
+Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但不应直接嵌入 `ActionTemplateExhibitPage`。展览页拥有自己的选择、滚动和播放生命周期；Inspector 拥有自己的动作组、触发线路和编辑上下文。
 
 ### 动作模板与动作组不是同一个对象
 
@@ -89,7 +89,7 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 2. 动作编辑器 once perceptibility lifecycle，会按原始 once duration 播放、回到 idle、hold 后重新展示，专门解决用户滚动到卡片时错过一次性动作的问题；
 3. `src/playground/pet-action-workflow-preview.ts` 中的完整隔离 runtime，使用双面舞台、真实翻牌、动作生命周期、阶段回落、`play` / `stop` / `replay`，并在页面隐藏或卸载时停止和清理。
 
-第三种是动作效果查看器应复用的基础。查看器不能把动作改成 CSS infinite cadence，也不能再建立一套与 runtime 平行的固定计时器。一次性动作的完成应由 runtime motion lifecycle 决定；loop 动作应保留 loop 语义并由用户显式停止。
+第三种是动作模板查看器应复用的基础。查看器不能把动作改成 CSS infinite cadence，也不能再建立一套与 runtime 平行的固定计时器。一次性动作的完成应由 runtime motion lifecycle 决定；loop 动作应保留 loop 语义并由用户显式停止。
 
 ## 为什么推荐独立一级页面
 
@@ -98,21 +98,21 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 桌宠的产品心智不是先有一张行为线路图，再从线路图推导动作，而是先看到“它会怎么动”，再理解“什么情况下会触发这个动作”。因此建议把控制台的理解路径组织成三层：
 
 ```text
-动作效果          我能看到桌宠会怎么动
+动作模板          我能看到桌宠会怎么动
     ↓
 交互蓝图          我能理解这些动作何时触发、如何衔接和回落
     ↓
 动作编辑          我能修改素材、模板、时长和具体配置
 ```
 
-这三层对应发现、理解和创作。动作效果页面是面向所有用户的入口，交互蓝图仍是行为编排的专业工作区，动作编辑继续作为蓝图上下文内的编辑子流程。
+这三层对应发现、理解和创作。动作模板页面是面向所有用户的入口，交互蓝图仍是行为编排的专业工作区，动作编辑继续作为蓝图上下文内的编辑子流程。
 
 ### 方案比较
 
 | 方案 | 优点 | 问题 | 判断 |
 | --- | --- | --- | --- |
 | 在蓝图预览卡里继续加信息 | 实现成本低，入口近 | 预览卡已经承担线路试演；动作模板、素材、阶段、说明会挤压画布和 inspector，仍然难以浏览全部动作 | 不作为主方案 |
-| 控制台一级“动作效果”页面，并支持从蓝图快捷进入 | 直接支持用户先理解动作；可以给舞台、模板列表和详情稳定空间；从蓝图进入时仍能保留上下文 | 需要新增一级入口、route、局部状态和 runtime preview adapter | **推荐** |
+| 控制台一级“动作模板”页面，并支持从蓝图快捷进入 | 直接支持用户先理解动作；可以给舞台、模板列表和详情稳定空间；从蓝图进入时仍能保留上下文 | 需要新增一级入口、route、局部状态和 runtime preview adapter | **推荐** |
 | 直接复活维护者动作开发控制台 | 可一次看到 canonical / preview / runtime 三层 | 面向开发者的技术对照面信息密度高，不能直接解决普通用户理解动作效果的问题 | 作为后续维护者表面 |
 | 新开独立 Tauri 窗口 | 展示空间大，可做长期参考 | 增加窗口、同步、焦点和生命周期成本；当前需求还没有证明需要第二窗口 | 暂不采用 |
 
@@ -122,10 +122,10 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 
 ### 入口和往返
 
-- 控制台 sidebar 增加一级入口 `动作效果`，直接进入时默认选择 `全部模板` 或最近一次浏览上下文；
-- 蓝图选中动作组后，inspector 的“动作模板”区增加 `查看动作效果`；
+- 控制台 sidebar 增加一级入口 `动作模板`，直接进入时默认浏览 `全部模板`；
+- 蓝图选中动作组后，inspector 的“动作模板”区增加 `查看动作模板`；
 - 如果动作组有多个可用模板，增加 `查看全部模板`，进入后定位到当前模板；
-- 从蓝图进入时，动作效果页面顶部显示 `返回交互蓝图`；直接从 sidebar 进入时显示普通控制台导航，不强制制造蓝图返回关系；
+- 从蓝图进入时，动作模板页面顶部显示 `返回交互蓝图`；直接从 sidebar 进入时显示普通控制台导航，不强制制造蓝图返回关系；
 - 返回时恢复蓝图的状态组、所选动作组、缩放、平移和 inspector 滚动；
 - 离开蓝图或页面隐藏时停止预览，返回蓝图后保持静息，不把历史播放误认为当前运行；
 - 不在蓝图标题菜单中增加全局查看命令；全局入口由 sidebar 承担，以保持标题菜单的收敛范围。
@@ -135,7 +135,7 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 桌面宽窗口使用“左舞台、右详情、底部模板轨”的工具型布局：
 
 ```text
-┌ 动作效果 · 全部模板                    返回交互蓝图* ┐
+┌ 动作模板 · 全部模板                    返回交互蓝图* ┐
 │ [全部模板] [当前套组]       [状态组筛选]             │
 ├───────────────────────────────┬─────────────────────┤
 │                               │ 动作模板             │
@@ -206,7 +206,7 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 
 ### 数据组合
 
-建议增加一个只读的 `ActionEffectsViewModel`，由下列事实组合而成：
+建议增加一个只读的 `ActionTemplatesViewModel`，由下列事实组合而成：
 
 1. `PET_ACTION_REVIEW_CANONICAL_ITEMS`：模板名称、描述、基础姿态、播放类型、备注和 role；
 2. `getRuntimeActionTemplateCatalogEntries()`：当前 runtime 注册、兼容性、effect preset 和 required duration；
@@ -218,7 +218,7 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 
 ### Runtime preview adapter
 
-当前最完整的 runtime 装配在 `src/playground/pet-action-workflow-preview.ts`。建议把“创建隔离 runtime、播放、停止、重播、页面隐藏停止、ResizeObserver fit、销毁清理”抽成通用 preview session，让 playground、蓝图和动作效果页面共同消费。
+当前最完整的 runtime 装配在 `src/playground/pet-action-workflow-preview.ts`。建议把“创建隔离 runtime、播放、停止、重播、页面隐藏停止、ResizeObserver fit、销毁清理”抽成通用 preview session，让 playground、蓝图和动作模板页面共同消费。
 
 抽取后的 session 需要保持这些边界：
 
@@ -268,7 +268,7 @@ src/runtime/action-preview-session.ts
   once completion / loop stop
   visibilitychange / ResizeObserver / detach 清理
 
-src/console/action-effects-view-model.ts
+src/console/action-templates-view-model.ts
   catalog + runtime catalog + suite + asset resolver
   当前套组 / 全部模板的只读列表
   compatibility / unavailable reason / example asset 标记
@@ -279,14 +279,14 @@ src/console/action-effect-presentation.ts
   effect preset summary / properties / intensity
   普通展示与高级 disclosure 字段
 
-src/console/action-effects-page.ts
+src/console/action-templates-page.ts
   一级页面 shell
   模板轨、筛选、舞台、详情、播放控制
   页面本地状态和 route context
 
 src/console/blueprint-action-inspector.ts
   当前动作组摘要
-  紧凑预览和“查看动作效果”入口
+  紧凑预览和“查看动作模板”入口
   现有编辑入口与 blueprint selection 连接
 ```
 
@@ -302,16 +302,16 @@ src/console/blueprint-action-inspector.ts
 | 页面临时选择 | selected template、selected material、view mode、filter、preview phase | 页面 controller / route state | 否 |
 | 编辑上下文 | selected action group、suite、trigger、return target、素材配置 | suite / blueprint state | 由既有编辑流程决定 |
 
-直接从 sidebar 进入时，`ActionEffectsExhibitPage` 读取全部 runtime 注册模板，默认选择第一个可用模板或上次页面内临时选择；从 Inspector 进入时，route context 携带 `actionGroupId`、`templateId` 和 `source=blueprint`，页面优先定位当前动作，但仍允许切换到全部模板。
+直接从 sidebar 进入时，`ActionTemplateExhibitPage` 读取全部 runtime 注册模板，默认选择第一个可用模板或上次页面内临时选择；从 Inspector 进入时，route context 携带 `actionGroupId`、`templateId` 和 `source=blueprint`，页面优先定位当前动作，但仍允许切换到全部模板。
 
 建议的单向数据流如下：
 
 ```text
 catalog + runtime contract + suite projection + asset resolver
                            ↓
-                   ActionEffectsViewModel
+                   ActionTemplatesViewModel
                      ↙                 ↘
-        ActionEffectExhibitPage    BlueprintActionInspector
+        ActionTemplateExhibitPage    BlueprintActionInspector
                      ↓                 ↓
              ActionPreviewSession  ActionPreviewSession
                            ↓
@@ -322,7 +322,7 @@ catalog + runtime contract + suite projection + asset resolver
 
 ### 路由与上下文
 
-- 新增可见的 `action-effects` console section，沿用现有 console section routing，不单独开 Tauri 窗口。
+- 新增可见的 `action-templates` console section，沿用现有 console section routing，不单独开 Tauri 窗口。
 - 允许使用 `templateId`、`actionGroupId`、`source` 等可序列化上下文进入页面；不要把完整 suite 或运行时对象放进 URL。
 - 从 Blueprint Inspector 进入时记录最小返回上下文：状态组、动作组、画布缩放、画布平移和 inspector 滚动位置。
 - 返回蓝图时恢复上下文并让桌宠保持静息；历史的展览预览不得继续影响主窗口 runtime。
@@ -334,8 +334,8 @@ catalog + runtime contract + suite projection + asset resolver
 1. **先完成共享 session**：把 playground 的 runtime 创建、播放、停止、once 完成、可见性暂停和销毁逻辑抽成可测试的基础模块。
 2. **再完成 ViewModel**：将 catalog、runtime 注册情况、当前套组素材和展示 metadata 组合成稳定的只读数据结构，并覆盖空素材、兼容性失败和示例素材状态。
 3. **实现展览页 shell**：先实现舞台、模板轨、详情和显式播放控制，再接筛选和素材 rail；不要一开始加入编辑参数或自动轮播。
-4. **接入一级导航**：加入 `action-effects` section、页面标题、返回/导航语义和直达入口。
-5. **实现 Blueprint Inspector**：使用共享 presentation 和 preview session 做紧凑摘要；添加“查看动作效果”上下文跳转，不复制展览页布局。
+4. **接入一级导航**：加入 `action-templates` section、页面标题、返回/导航语义和直达入口。
+5. **实现 Blueprint Inspector**：使用共享 presentation 和 preview session 做紧凑摘要；添加“查看动作模板”上下文跳转，不复制展览页布局。
 6. **补齐表达语义**：为 8 个 motion preset 增加 summary、properties、intensity，并为不可用模板提供可读原因。
 7. **完成清理和回归**：验证路由切换、页面隐藏、动作切换、停止、卸载和返回蓝图都不会留下计时器或主窗口副作用。
 
@@ -356,7 +356,7 @@ catalog + runtime contract + suite projection + asset resolver
 | 阶段 | 交付物 | 完成标志 |
 | --- | --- | --- |
 | A 基础抽取 | `ActionPreviewSession`、生命周期测试 | playground、展览页和 Inspector 都能使用同一预览内核 |
-| B 数据与语义 | `ActionEffectsViewModel`、presentation metadata、兼容性和空态模型 | 页面能解释所有已注册模板，数据不从 CSS 反推 |
+| B 数据与语义 | `ActionTemplatesViewModel`、presentation metadata、兼容性和空态模型 | 页面能解释所有已注册模板，数据不从 CSS 反推 |
 | C 展览页 MVP | 一级入口、模板浏览、舞台、详情、play/replay/stop | 用户可以独立浏览并理解 loop/once 动作，不修改配置 |
 | D Inspector 接入 | Blueprint Inspector 紧凑摘要、上下文跳转和返回恢复 | 两个区域共享展示事实，但组件和状态相互独立 |
 | E 视觉与回归 | 响应式、reduced-motion、清理、文档和全量检查 | 通过验收清单及仓库门禁 |
@@ -365,17 +365,20 @@ catalog + runtime contract + suite projection + asset resolver
 
 ### Phase 0：已确定的产品方向
 
-- 一级页面名称暂用“动作效果”；
-- 直接从控制台进入时默认浏览全部 runtime 模板；
-- 首版只读，不提供“应用模板”或参数编辑；
+2026-10-02 维护者裁决确认：
+
+- 一级页面名称定为“动作模板”；
+- 直接从控制台进入时默认浏览全部 runtime 模板，不做“最近使用”首屏；
+- 首版严格只读，不提供“应用模板”或参数编辑；
+- 当前套组缺少素材时，允许使用 catalog base asset 作为“示例素材”继续预览，详情中明确标记；
 - 展览页与 Blueprint Inspector 共享预览内核和 presentation，但使用两套页面组件；
 - 维护者三层对照面不进入首版交付。
 
-仍需在视觉细化阶段确认 `intensity / properties / summary` 的具体中文词汇，以及当前套组缺少素材时是否允许继续使用 catalog base asset 作为示例素材。
+仍需在视觉细化阶段确认 `intensity / properties / summary` 的具体中文词汇。
 
 ### Phase 1：只读查看器 MVP
 
-- 新增可见的一级 console section，例如 `action-effects`；
+- 新增可见的一级 console section，例如 `action-templates`；
 - 同时保留从蓝图 inspector 进入的上下文快捷入口；
 - 从 inspector 和模板字段增加入口；
 - 复用当前 active suite 的动作组、素材池和 runtime 注册模板；
@@ -429,13 +432,18 @@ catalog + runtime contract + suite projection + asset resolver
 - 如果直接复用现有动作卡片 preview，会继续累积 CSS 特判并与 runtime 漂移；
 - 如果把“模板周期”和“动作组停留”合成一个 duration，用户会误解 once/loop 的行为；
 - 如果把当前套组素材和 catalog 示例素材混在一起，用户会误以为预览就是其已保存配置；
-- 如果把“动作效果”做成编辑器或加入模板应用能力，可能模糊“交互蓝图是唯一动作创作一级入口”的收敛原则；
+- 如果把“动作模板”页做成编辑器或加入模板应用能力，可能模糊“交互蓝图是唯一动作创作一级入口”的收敛原则；
 - 如果没有 shared presentation metadata，幅度文案容易和 CSS 实际表现失配。
 
-### 需要维护者裁决的问题
+### 裁决记录与遗留问题
 
-1. 页面正式名称采用“动作效果”还是“动作模板”？
-2. 直接从控制台进入时，首屏默认看全部 runtime 模板，还是最近使用的动作集合？
-3. 查看器是否在首版提供“应用此模板”快捷动作，还是严格只读？
-4. 当前套组没有素材时，是否允许使用 catalog base asset 作为“示例素材”继续预览？
-5. 维护者三层对照面是否与普通查看器共用 route，还是以后单独放在高级 / 开发者入口？
+2026-10-02 维护者裁决：
+
+1. 页面正式名称采用 **动作模板**；
+2. 直接从控制台进入时，首屏默认看全部 runtime 模板，不使用最近使用集合；
+3. 首版严格只读，不提供“应用此模板”快捷动作；
+4. 当前套组没有素材时，允许使用 catalog base asset 作为“示例素材”继续预览。
+
+仍待裁决（不阻塞首版）：
+
+5. 维护者三层对照面是否与普通查看器共用 route，还是以后单独放在高级 / 开发者入口？（Phase 3 可选项）
