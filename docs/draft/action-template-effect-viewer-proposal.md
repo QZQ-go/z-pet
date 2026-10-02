@@ -1,8 +1,8 @@
-# 动作模板效果查看器方案草案
+# 动作效果展览页与蓝图 Inspector 开发方案
 
-> 状态：协作草案，待产品与设计确认
+> 状态：产品方向已统一，待实现与视觉细化
 > 最后更新：2026-10-02
-> 适用范围：动作组中的动作模板展示、隔离预览、控制台入口与 runtime 对齐
+> 适用范围：动作效果展览页、蓝图 Inspector 局部预览、共享预览内核、控制台入口与 runtime 对齐
 
 ## 结论先行
 
@@ -18,6 +18,17 @@
 
 产品上的理解顺序应是：**先看到动作效果，再理解动作如何被交互蓝图编排，最后才进入动作编辑或行为配置**。这层“看动作效果”不是蓝图的附属工具，而是帮助用户建立桌宠行为心智模型的第一层。
 
+### 已确定的产品边界
+
+本方案按目前已经统一的产品方向执行：
+
+1. 控制台增加一个可见的一级入口“动作效果”，它是面向用户的动作展览页；
+2. 展览页默认浏览全部可用动作模板，允许用户选择和播放，但不开放模板参数编辑，也不修改套组；
+3. 交互蓝图增加动作 Inspector，在当前动作组上下文中提供紧凑的动作信息和预览；
+4. 展览页与 Inspector 共享动作事实、预览 runtime、舞台和语义展示内核，但使用两套独立的页面组件；
+5. 展览页承担发现与理解，蓝图承担行为编排，动作编辑承担配置修改；三者不合并成一个大组件或一个混合页面；
+6. 从 Inspector 进入展览页时带入当前动作上下文，从 sidebar 直接进入时不依赖蓝图上下文。
+
 ## 调查得到的当前事实
 
 ### 产品与信息架构
@@ -29,6 +40,23 @@
 蓝图当前的视觉锚点是线路和节点，预览卡服务于线路试演；节点点击只选择对象，线路点击或 inspector 的“试演动作”才触发一次隔离预览。它能证明动作被怎样执行，却不适合承载完整的动作模板浏览、比较和细节说明。
 
 仓库还保留一份面向维护者的 [桌宠动作开发控制台](../product/桌宠动作开发控制台.md) 定义。它要求同一个 action id 对照 canonical、authoring preview 和 runtime 三层，但当前旧的 `pet-action-review` playground 已退出正式实现。这份文档适合作为后续开发者对照面的依据，不能直接当成普通用户查看器的页面结构。
+
+### 两个区域的组件边界
+
+两个区域应共享底层能力，但不共享一个承担所有职责的页面组件。建议按下面的边界实现：
+
+| 层级 | 共享或独立 | 职责 |
+| --- | --- | --- |
+| `ActionEffectsViewModel` | 共享 | 将 catalog、runtime catalog、当前套组、素材和展示语义组合成只读动作事实 |
+| `ActionPreviewSession` | 共享 | 创建隔离 runtime，执行 play / replay / stop，处理 once 完成、loop 停止、隐藏和销毁 |
+| `PetStage` / motion layer renderer | 共享 | 以 runtime 投影渲染真实桌宠舞台和动效层 |
+| `ActionEffectPresentation` | 共享 | 展示 loop/once、时长、动效组成、定性幅度和视觉属性 |
+| `ActionEffectExhibitPage` | 独立 | 一级展览页的模板浏览、筛选、舞台、详情和素材轨 |
+| `BlueprintActionInspector` | 独立 | 当前动作组的紧凑摘要、上下文预览、行为关系和进入展览页的入口 |
+| `ActionEffectExhibitRouteState` | 独立 | 保存展览页临时选择、过滤器和来源上下文，不写入套组或 preferences |
+| `BlueprintInspectorState` | 独立 | 保存蓝图选择、画布和 inspector 上下文，返回时恢复原工作位置 |
+
+Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但不应直接嵌入 `ActionEffectExhibitPage`。展览页拥有自己的选择、滚动和播放生命周期；Inspector 拥有自己的动作组、触发线路和编辑上下文。
 
 ### 动作模板与动作组不是同一个对象
 
@@ -218,15 +246,132 @@ type PetActionEffectPresetPresentation = {
 
 建议首版只展示定性幅度，暂不在 UI 暴露“12px”“4°”等实现数值。等动作模板数量和用户研究证明需要精细比较，再考虑把数值作为维护者 disclosure。
 
-## 分阶段实施
+## 完整开发方案
 
-### Phase 0：产品与语义确认
+### 实现原则
 
-- 确认页面名称是“动作效果”还是“动作模板”；
-- 确认直接从控制台进入时，首屏默认看全部 runtime 模板，还是最近使用的动作集合；
-- 确认查看器首版只读，不提供“应用模板”；
-- 确认 `intensity / properties / summary` 的展示词汇和八个 preset 的初始标注；
-- 决定是否同时推进维护者三层对照面，还是先只交付普通用户查看器。
+- **单一动作事实源**：展览页和 Inspector 都从现有 catalog、motion contract、suite action group 和 runtime projection 组合数据，不复制一份模板定义。
+- **共享预览内核**：预览 session 负责 runtime 生命周期，页面组件只负责选择、按钮、HUD 和详情，不自行重算动作时长或结束时机。
+- **展示与编辑分离**：展览页的所有选择都是临时状态；Inspector 的编辑入口仍进入既有动作编辑流程，展览页不直接写入 suite。
+- **模板与动作组分离**：详情中同时呈现模板运动周期和动作组停留时间，避免把两个 duration 合成一个含义不清的数字。
+- **同一事实、不同密度**：展览页显示完整的人类可读说明，Inspector 显示当前动作所需的紧凑摘要；技术 token 只在高级 disclosure 中出现。
+- **可停止、可清理**：切换模板、路由离开、页面隐藏和组件卸载都必须停止 preview session 并释放 timer、observer 和 DOM 回调。
+
+### 推荐模块拆分
+
+建议先在现有 `src/console`、`src/runtime` 和 `src/playground` 结构内演进，不新增第二套状态管理或第二个窗口。模块职责可以按下面的方向落位，具体文件名可在实现时遵循仓库现有命名调整：
+
+```text
+src/runtime/action-preview-session.ts
+  创建和销毁隔离 runtime
+  play / replay / stop
+  once completion / loop stop
+  visibilitychange / ResizeObserver / detach 清理
+
+src/console/action-effects-view-model.ts
+  catalog + runtime catalog + suite + asset resolver
+  当前套组 / 全部模板的只读列表
+  compatibility / unavailable reason / example asset 标记
+
+src/console/action-effect-presentation.ts
+  loop/once 文案
+  duration 分组
+  effect preset summary / properties / intensity
+  普通展示与高级 disclosure 字段
+
+src/console/action-effects-page.ts
+  一级页面 shell
+  模板轨、筛选、舞台、详情、播放控制
+  页面本地状态和 route context
+
+src/console/blueprint-action-inspector.ts
+  当前动作组摘要
+  紧凑预览和“查看动作效果”入口
+  现有编辑入口与 blueprint selection 连接
+```
+
+`src/playground/pet-action-workflow-preview.ts` 中的 runtime 装配应先被抽成 `ActionPreviewSession` 能复用的基础，再让展览页和 Inspector 分别接入。抽取时保持原 playground 的行为和测试，避免一次重构同时改变预览语义。
+
+### 数据与状态流
+
+页面状态建议分成三类：
+
+| 状态 | 例子 | 保存位置 | 是否持久化 |
+| --- | --- | --- | --- |
+| 模板事实 | id、名称、播放类型、effect presets、required duration、兼容性 | catalog / runtime contract | 是，作为代码事实 |
+| 页面临时选择 | selected template、selected material、view mode、filter、preview phase | 页面 controller / route state | 否 |
+| 编辑上下文 | selected action group、suite、trigger、return target、素材配置 | suite / blueprint state | 由既有编辑流程决定 |
+
+直接从 sidebar 进入时，`ActionEffectsExhibitPage` 读取全部 runtime 注册模板，默认选择第一个可用模板或上次页面内临时选择；从 Inspector 进入时，route context 携带 `actionGroupId`、`templateId` 和 `source=blueprint`，页面优先定位当前动作，但仍允许切换到全部模板。
+
+建议的单向数据流如下：
+
+```text
+catalog + runtime contract + suite projection + asset resolver
+                           ↓
+                   ActionEffectsViewModel
+                     ↙                 ↘
+        ActionEffectExhibitPage    BlueprintActionInspector
+                     ↓                 ↓
+             ActionPreviewSession  ActionPreviewSession
+                           ↓
+                   shared PetStage renderer
+```
+
+页面组件不应直接修改 catalog、suite 或 runtime projection。`play` 命令只创建临时 applied action；`stop`、once completion 和卸载都回到预览 session 的生命周期边界。
+
+### 路由与上下文
+
+- 新增可见的 `action-effects` console section，沿用现有 console section routing，不单独开 Tauri 窗口。
+- 允许使用 `templateId`、`actionGroupId`、`source` 等可序列化上下文进入页面；不要把完整 suite 或运行时对象放进 URL。
+- 从 Blueprint Inspector 进入时记录最小返回上下文：状态组、动作组、画布缩放、画布平移和 inspector 滚动位置。
+- 返回蓝图时恢复上下文并让桌宠保持静息；历史的展览预览不得继续影响主窗口 runtime。
+- 从 sidebar 直接进入时，页面显示普通控制台导航；返回不会伪造一次蓝图回退。
+- 页面切换模板只更新局部临时状态；浏览器刷新或离开页面后，不保证保留临时选择。
+
+### 页面实现顺序
+
+1. **先完成共享 session**：把 playground 的 runtime 创建、播放、停止、once 完成、可见性暂停和销毁逻辑抽成可测试的基础模块。
+2. **再完成 ViewModel**：将 catalog、runtime 注册情况、当前套组素材和展示 metadata 组合成稳定的只读数据结构，并覆盖空素材、兼容性失败和示例素材状态。
+3. **实现展览页 shell**：先实现舞台、模板轨、详情和显式播放控制，再接筛选和素材 rail；不要一开始加入编辑参数或自动轮播。
+4. **接入一级导航**：加入 `action-effects` section、页面标题、返回/导航语义和直达入口。
+5. **实现 Blueprint Inspector**：使用共享 presentation 和 preview session 做紧凑摘要；添加“查看动作效果”上下文跳转，不复制展览页布局。
+6. **补齐表达语义**：为 8 个 motion preset 增加 summary、properties、intensity，并为不可用模板提供可读原因。
+7. **完成清理和回归**：验证路由切换、页面隐藏、动作切换、停止、卸载和返回蓝图都不会留下计时器或主窗口副作用。
+
+### 测试与验证方案
+
+实现过程中每个阶段都应保留可验证的检查，而不是最后一次性依赖人工观察：
+
+- **ViewModel 单元测试**：验证全部模板、当前套组、示例素材、兼容性失败、loop/once 字段和 duration 分离；
+- **Preview session 单元测试**：验证 loop 只有显式 stop 才结束，once 按 runtime duration 完成并回落，重复 play 会取消旧目标，detach 会清理 timer 和 observer；
+- **Presentation 单元测试**：验证每个 effect preset 都有可读 summary、properties 和 intensity，未声明 metadata 时出现明确的 fallback，而不是空白标签；
+- **Blueprint integration 测试**：验证 Inspector 只读摘要、当前动作组定位、进入展览页携带上下文、返回恢复选中动作和画布状态；
+- **展览页 UI 测试**：验证选择模板不会自动播放，显式 play/replay/stop 生效，页面不会写入 suite 或 trigger binding；
+- **浏览器视觉验收**：至少覆盖 1100×760、960×600、820×620、560×420；检查舞台、详情和模板轨的滚动归属、无横向溢出、空态和 reduced-motion；
+- **仓库门禁**：完成实现后运行 `npm test`、`npm run build` 和 `npm run docs:check`，UI 改动按 z-pet UI workflow 进行浏览器验收。
+
+### 分阶段交付物
+
+| 阶段 | 交付物 | 完成标志 |
+| --- | --- | --- |
+| A 基础抽取 | `ActionPreviewSession`、生命周期测试 | playground、展览页和 Inspector 都能使用同一预览内核 |
+| B 数据与语义 | `ActionEffectsViewModel`、presentation metadata、兼容性和空态模型 | 页面能解释所有已注册模板，数据不从 CSS 反推 |
+| C 展览页 MVP | 一级入口、模板浏览、舞台、详情、play/replay/stop | 用户可以独立浏览并理解 loop/once 动作，不修改配置 |
+| D Inspector 接入 | Blueprint Inspector 紧凑摘要、上下文跳转和返回恢复 | 两个区域共享展示事实，但组件和状态相互独立 |
+| E 视觉与回归 | 响应式、reduced-motion、清理、文档和全量检查 | 通过验收清单及仓库门禁 |
+
+## 产品决策与阶段摘要
+
+### Phase 0：已确定的产品方向
+
+- 一级页面名称暂用“动作效果”；
+- 直接从控制台进入时默认浏览全部 runtime 模板；
+- 首版只读，不提供“应用模板”或参数编辑；
+- 展览页与 Blueprint Inspector 共享预览内核和 presentation，但使用两套页面组件；
+- 维护者三层对照面不进入首版交付。
+
+仍需在视觉细化阶段确认 `intensity / properties / summary` 的具体中文词汇，以及当前套组缺少素材时是否允许继续使用 catalog base asset 作为示例素材。
 
 ### Phase 1：只读查看器 MVP
 
