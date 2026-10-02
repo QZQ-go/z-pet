@@ -11,6 +11,10 @@ import {
 	createConsoleAiSettingsState,
 } from "./ai-settings-state";
 import { createDefaultActionEditorPanelState } from "./action-editor-panel";
+import {
+	createDefaultActionTemplatePanelState,
+	type ActionTemplatePanelState,
+} from "./action-editor-assets-state";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsolePreferencesState } from "./preferences-state";
 import { createConsoleSurfaceState } from "./surface-state";
@@ -79,6 +83,16 @@ describe("console app render model", () => {
 		actionEditorPanelState.openActionGroupMenuId = "rest-phone";
 		actionEditorPanelState.pickerSearchQuery = "phone";
 		actionEditorPanelState.pickerCurrentItemId = "system-phone";
+		const actionTemplateState: ActionTemplatePanelState = {
+			...createDefaultActionTemplatePanelState(),
+			initialTemplateId: "rest-phone-loop",
+			initialActionGroupId: "rest-phone",
+			source: "blueprint",
+			fromBlueprint: true,
+			viewMode: "current-suite",
+			stateFilter: "free-activity",
+		};
+		actionEditorPanelState.actionTemplateState = actionTemplateState;
 
 		const model = createConsoleRenderModel({
 			preferencesState,
@@ -109,6 +123,7 @@ describe("console app render model", () => {
 		expect(model.activeActionEditorPickerActionGroupId).toBe("rest-phone");
 		expect(model.actionEditorPickerSearchQuery).toBe("phone");
 		expect(model.actionEditorPickerCurrentItemId).toBe("system-phone");
+		expect(model.actionTemplateState).toEqual(actionTemplateState);
 		expect(model.removedActionEditorActionGroupIds).toEqual([]);
 		expect(model.aiSettingsFormDraft.modelId).toBe("draft-model");
 		expect(model.aiSettingsFormMode).toBe("create");

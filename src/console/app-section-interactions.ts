@@ -18,6 +18,9 @@ import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome }
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
+import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
+import { mountActionTemplatesPage } from "./action-templates-page";
+import { createActionTemplatesViewModel } from "./action-templates-view-model";
 import {
 	type ActionEditorPanelState,
 	createActionEditorGalleryCatalog,
@@ -81,6 +84,7 @@ export interface MountedConsoleSectionInteractions {
 	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
 	actionBlueprintCleanup: (() => void) | null;
+	actionTemplatesCleanup: (() => void) | null;
 	backupPanelCleanup: (() => void) | null;
 	legacyRecoveryCleanup: (() => void) | null;
 	assistantSkillsCleanup: (() => void) | null;
@@ -96,6 +100,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		traitsPanelCleanup: null,
 		labCleanup: null,
 		actionBlueprintCleanup: null,
+		actionTemplatesCleanup: null,
 		backupPanelCleanup: null,
 		legacyRecoveryCleanup: null,
 		assistantSkillsCleanup: null,
@@ -113,6 +118,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
 	mounted.actionBlueprintCleanup?.();
+	mounted.actionTemplatesCleanup?.();
 	mounted.backupPanelCleanup?.();
 	mounted.legacyRecoveryCleanup?.();
 	mounted.assistantSkillsCleanup?.();
@@ -125,6 +131,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
 	mounted.actionBlueprintCleanup = null;
+	mounted.actionTemplatesCleanup = null;
 	mounted.backupPanelCleanup = null;
 	mounted.legacyRecoveryCleanup = null;
 	mounted.assistantSkillsCleanup = null;
@@ -739,7 +746,7 @@ export function mountActiveConsoleSectionInteractions({
 				preferencesService,
 			});
 			const handleNavigate = (event: Event): void => {
-				const detail = (event as CustomEvent<{ section: "assets" | "action-editor" | "action-create"; actionGroupId?: string; stateGroupId?: string; triggerToken?: string }>).detail;
+				const detail = (event as CustomEvent<{ section: "assets" | "action-editor" | "action-create" | "action-templates"; actionGroupId?: string; templateId?: string | null; stateGroupId?: string; triggerToken?: string }>).detail;
 				if (!detail) return;
 				let actionGroupId = detail.actionGroupId;
 				if (detail.section === "action-editor" && detail.triggerToken && !actionGroupId) {
@@ -772,7 +779,16 @@ export function mountActiveConsoleSectionInteractions({
 						actionEditorPanelState.activeActionGroupPage = 1;
 					}
 					actionEditorPanelState.activeTriggerToken = detail.triggerToken ?? null;
-					if (detail.section === "assets") {
+					if (detail.section === "action-templates") {
+						actionEditorPanelState.actionTemplateState = {
+							initialTemplateId: detail.templateId ?? null,
+							initialActionGroupId: actionGroupId ?? null,
+							source: "blueprint",
+							fromBlueprint: true,
+							viewMode: "current-suite",
+							stateFilter: detail.stateGroupId as typeof actionEditorPanelState.actionTemplateState.stateFilter ?? "all",
+						};
+					} else if (detail.section === "assets") {
 						actionEditorPanelState.returnToBlueprint = true;
 						actionEditorPanelState.activeAssetsPage = actionGroupId
 							? "material-manager"
@@ -941,6 +957,54 @@ export function mountActiveConsoleSectionInteractions({
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 				previousCleanup?.();
 			};
+		}
+	}
+
+	if (activeSection === "action-templates") {
+		const actionTemplatesHost = root.querySelector<HTMLElement>(
+			"[data-action-templates-page-host]",
+		);
+		if (actionTemplatesHost) {
+			const preferences = getPreferences();
+			const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
+			const actionEditorModel = createDesktopPetActionEditorModel({
+				appearanceSources: preferences.appearanceSources,
+				actionGroupSettings: preferences.actionEditorActionGroupSettings,
+				actionGroups: preferences.actionGroups,
+				createdActionGroups: preferences.createdActionGroups,
+				actionGroupMaterialPools: preferences.actionGroupMaterialPools,
+				removedActionEditorActionGroupIds:
+					preferences.removedActionEditorActionGroupIds ?? [],
+			});
+			const actionTemplateState = actionEditorPanelState.actionTemplateState;
+			mounted.actionTemplatesCleanup = mountActionTemplatesPage(
+				actionTemplatesHost,
+				{
+					viewModel: createActionTemplatesViewModel({ actionEditorModel }),
+					previewData: createActionWorkflowPreviewData(
+						activeSuite,
+						installedAssetRegistry,
+					),
+					initialTemplateId: actionTemplateState.initialTemplateId,
+					initialActionGroupId: actionTemplateState.initialActionGroupId,
+					initialViewMode: actionTemplateState.viewMode,
+					initialStateFilter: actionTemplateState.stateFilter,
+					// 从蓝图跳入时保留返回蓝图的接入点；直接 sidebar 进入不建立该关系。
+					...(actionTemplateState.fromBlueprint
+						? {
+								onReturnToBlueprint: () => {
+									actionEditorPanelState.actionTemplateState = {
+										...actionEditorPanelState.actionTemplateState,
+										source: "console",
+										fromBlueprint: false,
+									};
+									setActiveSection("blueprint");
+									syncMarkup();
+								},
+							}
+						: {}),
+				},
+			);
 		}
 	}
 

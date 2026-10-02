@@ -17,11 +17,12 @@ function mountPreview() {
 	const data = createActionWorkflowPreviewData();
 	const host = document.createElement('div');
 	let snapshot: WorkflowPreviewState;
-	const preview = mountActionWorkflowPreview(host, data, (next) => { snapshot = next; });
+	let emissions = 0;
+	const preview = mountActionWorkflowPreview(host, data, (next) => { snapshot = next; emissions += 1; });
 	dispose = preview.destroy;
 	const chain = (id: string) => data.viewModel.stateGroups.flatMap(group => group.chains)
 		.find(candidate => candidate.id === id)!;
-	return { host, preview, chain, state: () => snapshot };
+	return { host, preview, chain, state: () => snapshot, emissions: () => emissions };
 }
 
 describe('action workflow preview session', () => {
@@ -84,5 +85,47 @@ describe('action workflow preview session', () => {
 		expect(state().phase).toBe('error');
 		expect(state().message).toBe('素材加载失败');
 		expect(host.querySelector('.pet-stage')?.classList.contains('pet--idle')).toBe(true);
+	});
+
+	it('lands repeated chain requests on the latest chain after stopping the previous one', () => {
+		const { host, preview, chain, state } = mountPreview();
+		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
+		vi.advanceTimersByTime(1_000);
+		expect(state().chain?.action.id).toBe('feedback-head-pat');
+		preview.play(chain('chain-pet-click.body-feedback-shy'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(state().phase).toBe('action');
+		expect(state().chain?.action.id).toBe('feedback-shy');
+		expect(state().lastChain?.action.id).toBe('feedback-shy');
+		expect(host.querySelector('.pet-stage')?.classList.contains('pet--feedback-shy')).toBe(true);
+	});
+
+	it('replays the last chain after a once playback settles back to idle', () => {
+		const { preview, chain, state } = mountPreview();
+		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS + 5_000 + PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('idle');
+		expect(state().chain).toBeNull();
+		preview.replay();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('action');
+		expect(state().chain?.action.id).toBe('feedback-head-pat');
+	});
+
+	it('clears the stage and freezes emissions after destroy', () => {
+		const { host, preview, chain, state, emissions } = mountPreview();
+		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('action');
+		preview.destroy();
+		dispose = undefined;
+		expect(host.querySelector('.pet-stage')).toBeNull();
+		const frozen = emissions();
+		vi.advanceTimersByTime(60_000);
+		expect(emissions()).toBe(frozen);
+		preview.play(chain('chain-pet-click.body-feedback-shy'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(emissions()).toBe(frozen);
+		expect(state().phase).toBe('action');
 	});
 });

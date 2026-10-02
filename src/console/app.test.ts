@@ -87,7 +87,7 @@ describe("console app", () => {
 		).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
 		expect(root.querySelector("[data-console-sidebar-toggle]")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-main-scroll]")?.tagName,
@@ -157,7 +157,7 @@ describe("console app", () => {
 		).toBe(true);
 		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
 		expect(root.querySelector('[data-console-nav="ai"]')?.getAttribute("aria-current")).toBe("page");
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
 
 		root
 			.querySelector<HTMLElement>("[data-console-nav='suite']")
@@ -281,7 +281,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(7);
+		expect(navItems).toHaveLength(8);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -293,6 +293,7 @@ describe("console app", () => {
 			"助理 Skill",
 			"图片库",
 			"交互蓝图",
+			"动作模板",
 			"高级",
 		]);
 		expect(root.querySelector('[data-console-nav="assets"]')).toBeNull();
@@ -352,6 +353,59 @@ describe("console app", () => {
 		expect(root.querySelector("[data-action-workflow-runtime]")).not.toBeNull();
 		expect(root.querySelector("[data-action-workflow-open-assets-overview]")).toBeNull();
 		expect(root.querySelector('[data-console-nav="workflow"]')).toBeNull();
+
+		cleanup();
+	});
+
+	it("renders the action templates viewer as an independent visible entry without blueprint coupling", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root
+			.querySelector<HTMLElement>('[data-console-nav="action-templates"]')
+			?.click();
+
+		const workspace = root.querySelector<HTMLElement>(
+			'[data-console-workspace="action-templates"]',
+		);
+
+		expect(workspace).not.toBeNull();
+		// 独立可见入口：自身高亮，不伪装成交互蓝图，也不进入 immersive / 折叠布局。
+		expect(
+			root
+				.querySelector('[data-console-nav="action-templates"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(
+			root
+				.querySelector('[data-console-nav="blueprint"]')
+				?.getAttribute("aria-current"),
+		).toBe("false");
+		expect(workspace?.getAttribute("data-console-workspace-mode")).toBeNull();
+		expect(
+			root
+				.querySelector(".pet-console-shell")
+				?.getAttribute("data-console-sidebar-collapsed"),
+		).toBe("false");
+		expect(
+			workspace?.querySelector('[data-console-panel="action-templates"]'),
+		).not.toBeNull();
+		expect(workspace?.querySelector("[data-action-templates-page]")).not.toBeNull();
+		expect(
+			workspace?.querySelector("[data-action-templates-preview-host] .pet-stage"),
+		).not.toBeNull();
+		// 直接 sidebar 进入没有返回蓝图关系。
+		expect(
+			root.querySelector(
+				"[data-console-workspace-header] [data-console-target='blueprint']",
+			),
+		).toBeNull();
 
 		cleanup();
 	});
@@ -636,6 +690,32 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-workspace-header] [data-console-target="blueprint"]')).toBeNull();
 
+		cleanup();
+	});
+
+	it("opens the read-only action template viewer from the blueprint inspector and returns with context", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-view-template="feedback-head-pat"]')!.click();
+
+		expect(root.querySelector('[data-console-workspace="action-templates"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-templates-page]')).not.toBeNull();
+		expect(root.querySelector('[data-action-templates-preview-host] .pet-stage')).not.toBeNull();
+		expect(root.querySelector('[data-console-workspace-header] [data-console-target="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-nav="action-templates"]')?.getAttribute("aria-current")).toBe("page");
+		expect(root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current")).toBe("false");
+
+		root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')!.click();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute("aria-pressed")).toBe("true");
 		cleanup();
 	});
 

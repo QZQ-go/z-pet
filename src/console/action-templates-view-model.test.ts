@@ -1,0 +1,290 @@
+import { describe, expect, it } from "vitest";
+import type { PetActionEditorModelInput } from "../suite/pet-action-editor-model";
+import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
+import { createActionTemplatesViewModel } from "./action-templates-view-model";
+
+function createViewModelFromInput(input: PetActionEditorModelInput) {
+	return createActionTemplatesViewModel({
+		actionEditorModel: createDesktopPetActionEditorModel(input),
+	});
+}
+
+function findTemplate(viewModel: ReturnType<typeof createViewModelFromInput>, templateId: string) {
+	const template = viewModel.allTemplates.find((entry) => entry.id === templateId);
+
+	if (!template) {
+		throw new Error(`Expected template ${templateId} to be present in the view model`);
+	}
+
+	return template;
+}
+
+function findGroup(viewModel: ReturnType<typeof createViewModelFromInput>, actionGroupId: string) {
+	const group = viewModel.currentSuiteGroups.find(
+		(entry) => entry.actionGroupId === actionGroupId,
+	);
+
+	if (!group) {
+		throw new Error(`Expected action group ${actionGroupId} to be present in the view model`);
+	}
+
+	return group;
+}
+
+const UNREGISTERED_TEMPLATE_IDS = ["slow-blink", "shy-hide", "tiny-wave", "loading-sway"];
+
+describe("action-templates-view-model", () => {
+	it("covers every canonical template with runtime registration and compatibility facts", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
+
+		expect(viewModel.allTemplates).toHaveLength(27);
+		expect(viewModel.allTemplates.map((template) => template.id)).toEqual(
+			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "paw-tap"]),
+		);
+
+		expect(viewModel.exhibitTemplates).toHaveLength(22);
+		expect(viewModel.exhibitTemplates.every((template) => template.runtime.registered)).toBe(true);
+		expect(
+			viewModel.exhibitTemplates.every(
+				(template) => template.runtime.availability.status === "available",
+			),
+		).toBe(true);
+		expect(viewModel.exhibitTemplates.map((template) => template.id)).not.toEqual(
+			expect.arrayContaining(UNREGISTERED_TEMPLATE_IDS),
+		);
+
+		for (const template of viewModel.exhibitTemplates) {
+			expect(template.technical.requiredMotionDurationMs).toBe(
+				template.runtime.availability.requiredDurationMs,
+			);
+			expect(template.templateGroup.label, `Expected ${template.id} group label`).toBeTruthy();
+			expect(template.baseSlot.label, `Expected ${template.id} base slot label`).toBeTruthy();
+			expect(["循环播放", "单次播放"]).toContain(template.playback.label);
+			expect(template.effectComposition.summaryText, `Expected ${template.id} effects`).toBeTruthy();
+		}
+	});
+
+	it("explains why canonical templates missing from the runtime catalog are unavailable", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
+		const slowBlink = findTemplate(viewModel, "slow-blink");
+		const idleBaseline = findTemplate(viewModel, "idle-baseline");
+
+		expect(slowBlink.runtime).toMatchObject({
+			registered: false,
+			availability: {
+				status: "unavailable",
+				reasonCode: "not-runtime-registered",
+			},
+		});
+		expect(slowBlink.runtime.availability.message).toContain("slow-blink");
+		expect(slowBlink.playback).toMatchObject({
+			playbackType: "loop",
+			label: "循环播放",
+		});
+		expect(slowBlink.duration.templateMotionCycleText).toBe("1.8s");
+		expect(slowBlink.technical.actionId).toBe("slow-blink");
+
+		expect(idleBaseline.canonicalRole).toBe("system-baseline");
+		expect(idleBaseline.runtime.availability.reasonCode).toBe("not-runtime-registered");
+	});
+
+	it("keeps the template motion cycle separate from the action group stay duration", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {
+				"rest-phone": {
+					durationMs: 800,
+					selectedAppliedActionId: null,
+				},
+			},
+		});
+		const idleGroup = findGroup(viewModel, "idle");
+		const restPhoneGroup = findGroup(viewModel, "rest-phone");
+
+		expect(idleGroup.selectedTemplate.templateId).toBe("soft-breath");
+		expect(idleGroup.duration.templateMotionCycleText).toBe("2.4s");
+		expect(idleGroup.duration.actionGroupStayText).toBe("5s");
+		expect(idleGroup.duration.hasSeparatedStayDuration).toBe(true);
+		expect(idleGroup.duration.stayExceedsMotionCycle).toBe(true);
+		expect(idleGroup.duration.note).toBeTruthy();
+
+		expect(restPhoneGroup.selectedTemplate.templateId).toBe("paw-tap");
+		expect(restPhoneGroup.duration.templateMotionCycleText).toBe("1s");
+		expect(restPhoneGroup.duration.actionGroupStayText).toBe("0.8s");
+		expect(restPhoneGroup.duration.hasSeparatedStayDuration).toBe(true);
+		expect(restPhoneGroup.duration.stayExceedsMotionCycle).toBe(false);
+		expect(restPhoneGroup.duration.note).toBeNull();
+
+		const pawTap = findTemplate(viewModel, "paw-tap");
+		expect(pawTap.duration.hasSeparatedStayDuration).toBe(false);
+		expect(pawTap.duration.templateMotionCycleText).toBe("1s");
+	});
+
+	it("marks catalog base assets as sample-only previews and keeps runtime facts independent", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
+		const restPhoneGroup = findGroup(viewModel, "rest-phone");
+		const pawTap = findTemplate(viewModel, "paw-tap");
+
+		expect(restPhoneGroup.asset).toMatchObject({
+			status: "missing",
+			reasonCode: "missing-action-group-material",
+			enabledMaterialCount: 0,
+		});
+		expect(restPhoneGroup.asset.message).toBeTruthy();
+		expect(restPhoneGroup.previewAsset).toMatchObject({
+			source: "catalog-base",
+			isSampleAsset: true,
+		});
+		expect(restPhoneGroup.previewAsset.note).toContain("示例素材");
+
+		expect(pawTap.currentSuiteUsage.isSelectedInCurrentSuite).toBe(true);
+		expect(pawTap.currentSuiteUsage.selectedByActionGroupIds).toContain("rest-phone");
+		expect(pawTap.previewAsset).toMatchObject({
+			source: "catalog-base",
+			isSampleAsset: true,
+		});
+		expect(pawTap.previewAsset.note).toContain("当前套组选择了该模板，但没有可用素材");
+		expect(pawTap.runtime.availability.status).toBe("available");
+	});
+
+	it("does not silently treat missing materials in a non-default suite as runtime-available", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			actionGroups: [
+				{
+					id: "rest-phone",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-phone",
+					durationMs: 4200,
+					selectedAppliedActionId: "paw-tap",
+					source: "user",
+				},
+			],
+		});
+		const restPhoneGroup = findGroup(viewModel, "rest-phone");
+		const pawTap = findTemplate(viewModel, "paw-tap");
+
+		expect(viewModel.currentSuiteGroups.map((group) => group.actionGroupId)).toEqual([
+			"idle",
+			"rest-phone",
+		]);
+
+		expect(restPhoneGroup.asset).toMatchObject({
+			status: "missing",
+			reasonCode: "missing-action-group-material",
+		});
+		expect(restPhoneGroup.previewAsset.source).toBe("catalog-base");
+		expect(restPhoneGroup.previewAsset.isSampleAsset).toBe(true);
+		expect(restPhoneGroup.selectedTemplate.explicitSelectedTemplateId).toBe("paw-tap");
+
+		expect(pawTap.previewAsset.isSampleAsset).toBe(true);
+		expect(pawTap.previewAsset.source).toBe("catalog-base");
+		expect(pawTap.currentSuiteUsage.isSelectedInCurrentSuite).toBe(true);
+
+		expect(viewModel.currentSuiteSelectedTemplateIds).toEqual(["soft-breath", "paw-tap"]);
+	});
+
+	it("uses current suite materials when the action group has previewable materials", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {
+				"rest-phone": "/fixtures/rest-phone.webp",
+			},
+			actionGroupSettings: {},
+		});
+		const restPhoneGroup = findGroup(viewModel, "rest-phone");
+		const pawTap = findTemplate(viewModel, "paw-tap");
+
+		expect(restPhoneGroup.asset).toMatchObject({
+			status: "ready",
+			enabledMaterialCount: 1,
+			previewableMaterialCount: 1,
+			coverSrc: "/fixtures/rest-phone.webp",
+			reasonCode: null,
+		});
+		expect(restPhoneGroup.previewAsset).toMatchObject({
+			source: "current-suite-material",
+			src: "/fixtures/rest-phone.webp",
+			isSampleAsset: false,
+			note: null,
+		});
+		expect(pawTap.previewAsset).toMatchObject({
+			source: "current-suite-material",
+			src: "/fixtures/rest-phone.webp",
+			isSampleAsset: false,
+		});
+	});
+
+	it("exposes action group context, runtime playback projection and authoring policy", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
+		const idleGroup = findGroup(viewModel, "idle");
+		const restPhoneGroup = findGroup(viewModel, "rest-phone");
+		const headPatGroup = findGroup(viewModel, "feedback-head-pat");
+		const softBreath = findTemplate(viewModel, "soft-breath");
+
+		expect(idleGroup.name).toBe("默认动作组");
+		expect(idleGroup.slotLabel).toBe("待机");
+		expect(idleGroup.stateGroup).toMatchObject({
+			id: "idle",
+			name: "静息状态组",
+			tag: "静息",
+			ruleSummary: "其他状态结束后默认回到这里。",
+		});
+		expect(idleGroup.returnTargetLabel).toBe("其他状态结束后回到这里");
+		expect(idleGroup.selectedTemplate).toMatchObject({
+			templateId: "soft-breath",
+			explicitSelectedTemplateId: null,
+			usesSystemDefault: true,
+			selectionNote: "使用系统默认模板",
+			compatibility: "system-default",
+			failureReason: null,
+		});
+		expect(idleGroup.authoringPolicy.canEditTemplate).toBe(false);
+
+		expect(restPhoneGroup.stateGroup).toMatchObject({
+			id: "free-activity",
+			name: "自由活动状态组",
+			tag: "自由活动",
+		});
+		expect(restPhoneGroup.returnTargetLabel).toBe("结束后回到静息");
+		expect(restPhoneGroup.authoringPolicy.canEditTemplate).toBe(true);
+
+		expect(headPatGroup.selectedTemplate.templateId).toBe("peek-out");
+		expect(headPatGroup.templatePlayback).toMatchObject({
+			templatePlaybackType: "once",
+			runtimeLivePlaybackType: "loop",
+			differsFromRuntime: true,
+		});
+		expect(headPatGroup.templatePlayback.playback).toMatchObject({
+			label: "单次播放",
+			description: "播放一次后回到基础状态",
+		});
+
+		expect(softBreath.label).toBe("轻呼吸");
+		expect(softBreath.displayLabel).toBe("轻呼吸");
+		expect(softBreath.runtimeLabel).toBe("静息");
+		expect(softBreath.effectComposition.summaryText).toBe("上下轻晃 · 细小歪头");
+		expect(softBreath.technical).toMatchObject({
+			actionId: "soft-breath",
+			baseSlotId: "idle",
+			playbackType: "loop",
+			requiredMotionDurationMs: 900,
+		});
+
+		expect(viewModel.currentSuiteSelectedTemplateIds).toEqual(
+			expect.arrayContaining(["soft-breath", "paw-tap", "stumble-bounce"]),
+		);
+	});
+});

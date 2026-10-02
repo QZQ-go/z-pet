@@ -1,0 +1,547 @@
+import {
+	PET_ACTION_REVIEW_BASE_SLOTS,
+	PET_ACTION_REVIEW_CANONICAL_ITEMS,
+	PET_ACTION_REVIEW_GROUPS,
+	type PetActionReviewCanonicalItem,
+	type PetActionReviewGroupId,
+	type PetActionReviewItemRole,
+} from "../runtime/pet-action-template-catalog";
+import {
+	getRuntimeActionTemplateCatalogEntries,
+	type PetRuntimeActionTemplateCatalogEntry,
+} from "../runtime/pet-applied-actions";
+import { getRequiredMotionDurationMsForPresets } from "../runtime/pet-motion-contract";
+import type {
+	PetActionEditorActionGroup,
+	PetActionEditorModel,
+	PetActionEditorStateGroupId,
+	PetActionGroupAuthoringPolicy,
+} from "../suite/pet-action-editor-model";
+import {
+	createPetActionDurationPresentation,
+	createPetActionEffectComposition,
+	createPetActionEffectTechnicalDisclosure,
+	getPetActionPlaybackSemantics,
+	type PetActionDurationPresentationView,
+	type PetActionEffectCompositionView,
+	type PetActionEffectTechnicalDisclosure,
+	type PetActionPlaybackSemanticsView,
+	type PetActionPlaybackType,
+} from "./action-effect-presentation";
+
+export type ActionTemplateUnavailableReasonCode =
+	| "not-runtime-registered"
+	| "runtime-once-unsafe-preset"
+	| "missing-handoff-metadata"
+	| "duration-too-short";
+
+export type ActionTemplateRuntimeAvailability =
+	| {
+			readonly status: "available";
+			readonly requiredDurationMs: number;
+			readonly reasonCode: null;
+			readonly message: null;
+	  }
+	| {
+			readonly status: "unavailable";
+			readonly requiredDurationMs: number;
+			readonly reasonCode: ActionTemplateUnavailableReasonCode;
+			readonly message: string;
+	  };
+
+export type ActionTemplatePreviewAssetSource = "current-suite-material" | "catalog-base";
+
+export interface ActionTemplatePreviewAssetView {
+	readonly source: ActionTemplatePreviewAssetSource;
+	readonly src: string | null;
+	/**
+	 * 仅 catalog-base 示例素材为 true。示例素材只承担展示与预览，
+	 * 不代表当前套组已保存配置，也不影响 runtime 注册与兼容性事实。
+	 */
+	readonly isSampleAsset: boolean;
+	readonly materialLabel: string | null;
+	readonly note: string | null;
+}
+
+export type ActionGroupAssetStatus =
+	| {
+			readonly status: "ready";
+			readonly enabledMaterialCount: number;
+			readonly previewableMaterialCount: number;
+			readonly coverSrc: string;
+			readonly reasonCode: null;
+			readonly message: null;
+	  }
+	| {
+			readonly status: "missing";
+			readonly enabledMaterialCount: number;
+			readonly previewableMaterialCount: number;
+			readonly coverSrc: null;
+			readonly reasonCode: "missing-action-group-material";
+			readonly message: string;
+	  };
+
+export interface ActionTemplateSelectionView {
+	/** 当前实际生效的模板 id（显式选择，或回落/系统默认后的结果）。 */
+	readonly templateId: string | null;
+	readonly label: string | null;
+	/** 用户显式保存的模板选择；使用系统默认时为 null。 */
+	readonly explicitSelectedTemplateId: string | null;
+	readonly usesSystemDefault: boolean;
+	readonly selectionNote: string | null;
+	readonly compatibility: "system-default" | "compatible" | "fallback";
+	readonly failureReason: string | null;
+}
+
+export interface ActionTemplatePlaybackProjectionView {
+	readonly templatePlaybackType: PetActionPlaybackType | null;
+	/** runtime projection 的实际播放语义，可能与模板声明不同（如反馈槽位的单次动作按循环反馈执行）。 */
+	readonly runtimeLivePlaybackType: PetActionPlaybackType | null;
+	readonly playback: PetActionPlaybackSemanticsView | null;
+	readonly differsFromRuntime: boolean;
+}
+
+export interface ActionTemplateCurrentSuiteGroupView {
+	readonly actionGroupId: string;
+	readonly name: string;
+	readonly description: string;
+	readonly slotId: string;
+	readonly slotLabel: string | null;
+	readonly isFallbackAnchor: boolean;
+	readonly stateGroup: {
+		readonly id: PetActionEditorStateGroupId;
+		readonly name: string;
+		readonly tag: string;
+		readonly ruleSummary: string;
+	};
+	readonly returnTargetLabel: string | null;
+	readonly selectedTemplate: ActionTemplateSelectionView;
+	readonly templatePlayback: ActionTemplatePlaybackProjectionView;
+	readonly duration: PetActionDurationPresentationView;
+	readonly asset: ActionGroupAssetStatus;
+	readonly previewAsset: ActionTemplatePreviewAssetView;
+	readonly authoringPolicy: PetActionGroupAuthoringPolicy;
+}
+
+export interface ActionTemplateView {
+	readonly id: string;
+	/** canonical 模板名，是模板身份的主标题。 */
+	readonly label: string;
+	/** runtime 展示名，与 canonical 不同时提供（如 soft-breath 显示为「静息」）。 */
+	readonly runtimeLabel: string | null;
+	readonly displayLabel: string;
+	readonly englishName: string | null;
+	readonly description: string;
+	readonly canonicalRole: PetActionReviewItemRole;
+	readonly templateGroup: {
+		readonly id: PetActionReviewGroupId | "system";
+		readonly label: string;
+	};
+	readonly baseSlot: {
+		readonly id: string;
+		readonly label: string | null;
+	};
+	readonly playbackType: PetActionPlaybackType;
+	readonly playback: PetActionPlaybackSemanticsView;
+	readonly effectComposition: PetActionEffectCompositionView;
+	readonly templateMotionCycleMs: number;
+	readonly duration: PetActionDurationPresentationView;
+	readonly runtime: {
+		readonly registered: boolean;
+		readonly availability: ActionTemplateRuntimeAvailability;
+	};
+	readonly previewAsset: ActionTemplatePreviewAssetView;
+	readonly currentSuiteUsage: {
+		readonly selectedByActionGroupIds: readonly string[];
+		readonly isSelectedInCurrentSuite: boolean;
+	};
+	readonly requiresNewArt: boolean;
+	readonly notes: string;
+	readonly technical: PetActionEffectTechnicalDisclosure;
+}
+
+export interface ActionTemplatesViewModel {
+	/** canonical 目录中的全部模板（含系统基线），逐项携带 runtime 注册与兼容性事实。 */
+	readonly allTemplates: readonly ActionTemplateView[];
+	/** runtime 已注册且通过运动契约检查的模板，作为展览页「全部模板」默认列表。 */
+	readonly exhibitTemplates: readonly ActionTemplateView[];
+	/** 当前套组的动作组视图，保留编辑模型顺序与状态组上下文。 */
+	readonly currentSuiteGroups: readonly ActionTemplateCurrentSuiteGroupView[];
+	/** 当前套组显式选择或系统默认生效的模板 id（按动作组顺序去重）。 */
+	readonly currentSuiteSelectedTemplateIds: readonly string[];
+}
+
+export interface CreateActionTemplatesViewModelInput {
+	/** 当前套组的动作编辑模型；素材解析（asset resolver）结果已内嵌在 materialPool 中。 */
+	readonly actionEditorModel: PetActionEditorModel;
+}
+
+interface ActionTemplateGroupContext {
+	readonly group: PetActionEditorActionGroup;
+	readonly effectiveTemplateId: string | null;
+	readonly canonicalTemplate: PetActionReviewCanonicalItem | undefined;
+	readonly previewMaterial: {
+		readonly src: string;
+		readonly label: string | null;
+	} | null;
+	readonly asset: ActionGroupAssetStatus;
+}
+
+const CANONICAL_ITEMS_BY_ID: ReadonlyMap<string, PetActionReviewCanonicalItem> = new Map(
+	PET_ACTION_REVIEW_CANONICAL_ITEMS.map((item) => [item.id, item]),
+);
+
+function normalizeMaterialSrc(src: string | null | undefined): string | null {
+	const normalizedSrc = typeof src === "string" ? src.trim() : "";
+
+	return normalizedSrc.length > 0 ? normalizedSrc : null;
+}
+
+function resolveGroupPreviewMaterial(group: PetActionEditorActionGroup): {
+	previewMaterial: { src: string; label: string | null } | null;
+	enabledMaterialCount: number;
+	previewableMaterialCount: number;
+} {
+	const enabledMaterials = group.materialPool.enabledMaterials;
+	const previewableMaterials = enabledMaterials.filter(
+		(material) => normalizeMaterialSrc(material.src) !== null,
+	);
+	const coverSrc = normalizeMaterialSrc(group.materialPool.coverMaterial?.src);
+	const coverIsPreviewable =
+		coverSrc !== null &&
+		previewableMaterials.some((material) => normalizeMaterialSrc(material.src) === coverSrc);
+	const chosenMaterial = coverIsPreviewable
+		? group.materialPool.coverMaterial
+		: previewableMaterials[0] ?? null;
+	const chosenSrc = normalizeMaterialSrc(chosenMaterial?.src);
+
+	return {
+		previewMaterial:
+			chosenSrc !== null
+				? { src: chosenSrc, label: chosenMaterial?.label ?? null }
+				: null,
+		enabledMaterialCount: enabledMaterials.length,
+		previewableMaterialCount: previewableMaterials.length,
+	};
+}
+
+function resolveGroupAssetStatus(
+	previewMaterial: { src: string; label: string | null } | null,
+	enabledMaterialCount: number,
+	previewableMaterialCount: number,
+): ActionGroupAssetStatus {
+	if (previewMaterial) {
+		return {
+			status: "ready",
+			enabledMaterialCount,
+			previewableMaterialCount,
+			coverSrc: previewMaterial.src,
+			reasonCode: null,
+			message: null,
+		};
+	}
+
+	return {
+		status: "missing",
+		enabledMaterialCount,
+		previewableMaterialCount,
+		coverSrc: null,
+		reasonCode: "missing-action-group-material",
+		message: `当前动作组没有可用的启用素材，无法用套组素材预览；可改用示例素材预览。`,
+	};
+}
+
+function createActionTemplateGroupContext(
+	group: PetActionEditorActionGroup,
+): ActionTemplateGroupContext {
+	const effectiveTemplateId =
+		group.summary.previewAppliedActionId ?? group.summary.selectedAppliedActionId ?? null;
+	const { previewMaterial, enabledMaterialCount, previewableMaterialCount } =
+		resolveGroupPreviewMaterial(group);
+
+	return {
+		group,
+		effectiveTemplateId,
+		canonicalTemplate:
+			effectiveTemplateId !== null ? CANONICAL_ITEMS_BY_ID.get(effectiveTemplateId) : undefined,
+		previewMaterial,
+		asset: resolveGroupAssetStatus(
+			previewMaterial,
+			enabledMaterialCount,
+			previewableMaterialCount,
+		),
+	};
+}
+
+function resolveTemplateRuntimeAvailability(
+	item: PetActionReviewCanonicalItem,
+	runtimeEntry: PetRuntimeActionTemplateCatalogEntry | undefined,
+): ActionTemplateRuntimeAvailability {
+	if (!item.runtimeRegistered || !runtimeEntry) {
+		return {
+			status: "unavailable",
+			reasonCode: "not-runtime-registered",
+			message: `动作模板 ${item.label}（${item.id}）未注册到运行时模板目录，仅存在于 canonical 目录。`,
+			requiredDurationMs: getRequiredMotionDurationMsForPresets(item.effectPresets),
+		};
+	}
+
+	const compatibility = runtimeEntry.compatibility;
+
+	if (!compatibility.ok) {
+		return {
+			status: "unavailable",
+			reasonCode: compatibility.reasonCode,
+			message: compatibility.message,
+			requiredDurationMs: compatibility.requiredDurationMs,
+		};
+	}
+
+	return {
+		status: "available",
+		reasonCode: null,
+		message: null,
+		requiredDurationMs: compatibility.requiredDurationMs,
+	};
+}
+
+function resolveTemplateGroupLabel(group: PetActionReviewGroupId | "system"): string {
+	if (group === "system") {
+		return "系统基线";
+	}
+
+	return PET_ACTION_REVIEW_GROUPS.find((entry) => entry.id === group)?.label ?? group;
+}
+
+function createTemplatePreviewAsset(
+	item: PetActionReviewCanonicalItem,
+	readySelections: ReadonlyArray<{ src: string; label: string | null }>,
+	selectedByActionGroupIds: readonly string[],
+): ActionTemplatePreviewAssetView {
+	const readySelection = readySelections[0];
+
+	if (readySelection) {
+		return {
+			source: "current-suite-material",
+			src: readySelection.src,
+			isSampleAsset: false,
+			materialLabel: readySelection.label,
+			note: null,
+		};
+	}
+
+	return {
+		source: "catalog-base",
+		src: item.baseAssetSrc,
+		isSampleAsset: true,
+		materialLabel: null,
+		note:
+			selectedByActionGroupIds.length > 0
+				? "示例素材：当前套组选择了该模板，但没有可用素材。"
+				: "示例素材 · 当前套组未选择。",
+	};
+}
+
+function createActionTemplateView(
+	item: PetActionReviewCanonicalItem,
+	options: {
+		runtimeEntry: PetRuntimeActionTemplateCatalogEntry | undefined;
+		selectedByActionGroupIds: readonly string[];
+		readySelections: ReadonlyArray<{ src: string; label: string | null }>;
+	},
+): ActionTemplateView {
+	const availability = resolveTemplateRuntimeAvailability(item, options.runtimeEntry);
+	const runtimeLabel = options.runtimeEntry?.label ?? null;
+
+	return {
+		id: item.id,
+		label: item.label,
+		runtimeLabel: runtimeLabel !== null && runtimeLabel !== item.label ? runtimeLabel : null,
+		displayLabel: item.label,
+		englishName: item.englishName,
+		description: item.description,
+		canonicalRole: item.role,
+		templateGroup: {
+			id: item.group,
+			label: resolveTemplateGroupLabel(item.group),
+		},
+		baseSlot: {
+			id: item.baseSlot,
+			label: PET_ACTION_REVIEW_BASE_SLOTS[item.baseSlot].label,
+		},
+		playbackType: item.playbackType,
+		playback: getPetActionPlaybackSemantics(item.playbackType),
+		effectComposition: createPetActionEffectComposition(item.effectPresets),
+		templateMotionCycleMs: item.durationMs,
+		duration: createPetActionDurationPresentation({
+			templateMotionCycleMs: item.durationMs,
+		}),
+		runtime: {
+			registered: item.runtimeRegistered,
+			availability,
+		},
+		previewAsset: createTemplatePreviewAsset(
+			item,
+			options.readySelections,
+			options.selectedByActionGroupIds,
+		),
+		currentSuiteUsage: {
+			selectedByActionGroupIds: [...options.selectedByActionGroupIds],
+			isSelectedInCurrentSuite: options.selectedByActionGroupIds.length > 0,
+		},
+		requiresNewArt: item.requiresNewArt,
+		notes: item.notes,
+		technical: createPetActionEffectTechnicalDisclosure({
+			actionId: item.id,
+			baseSlotId: item.baseSlot,
+			playbackType: item.playbackType,
+			effectPresets: item.effectPresets,
+		}),
+	};
+}
+
+function resolveReturnTargetLabel(group: PetActionEditorActionGroup): string | null {
+	if (group.definition.isFallbackAnchor) {
+		return "其他状态结束后回到这里";
+	}
+
+	switch (group.definition.behaviorState) {
+		case "free-activity":
+			return "结束后回到静息";
+		case "user-feedback":
+			return "结束后回到触发前的状态";
+		case "expression":
+			return "短暂表达后回到静息";
+		case "working":
+			return "由外部工作信号决定何时离开";
+		default:
+			return null;
+	}
+}
+
+function createGroupPreviewAssetView(context: ActionTemplateGroupContext): ActionTemplatePreviewAssetView {
+	if (context.previewMaterial) {
+		return {
+			source: "current-suite-material",
+			src: context.previewMaterial.src,
+			isSampleAsset: false,
+			materialLabel: context.previewMaterial.label,
+			note: null,
+		};
+	}
+
+	return {
+		source: "catalog-base",
+		src: context.canonicalTemplate?.baseAssetSrc ?? null,
+		isSampleAsset: true,
+		materialLabel: null,
+		note: context.canonicalTemplate
+			? "当前动作组缺少可用素材，预览使用示例素材。"
+			: "当前动作组未选择模板，暂无预览素材。",
+	};
+}
+
+function createCurrentSuiteGroupView(
+	context: ActionTemplateGroupContext,
+): ActionTemplateCurrentSuiteGroupView {
+	const { group, canonicalTemplate } = context;
+	const summary = group.summary;
+	const templatePlaybackType = summary.previewTemplatePlaybackType;
+	const runtimeLivePlaybackType = summary.previewRuntimePlaybackType;
+
+	return {
+		actionGroupId: group.id,
+		name: group.definition.name,
+		description: group.definition.description,
+		slotId: group.slot,
+		slotLabel: PET_ACTION_REVIEW_BASE_SLOTS[group.slot].label,
+		isFallbackAnchor: group.definition.isFallbackAnchor,
+		stateGroup: {
+			id: group.definition.behaviorState,
+			name: group.definition.stateGroupName,
+			tag: group.definition.stateGroupTag,
+			ruleSummary: group.definition.stateGroupRuleSummary,
+		},
+		returnTargetLabel: resolveReturnTargetLabel(group),
+		selectedTemplate: {
+			templateId: context.effectiveTemplateId,
+			label: canonicalTemplate?.label ?? summary.selectedAppliedActionLabel,
+			explicitSelectedTemplateId: summary.selectedAppliedActionId,
+			usesSystemDefault: summary.usesSystemDefault,
+			selectionNote: summary.usesSystemDefault ? "使用系统默认模板" : null,
+			compatibility: summary.selectedTemplateCompatibility,
+			failureReason: summary.selectedTemplateFailureReason,
+		},
+		templatePlayback: {
+			templatePlaybackType,
+			runtimeLivePlaybackType,
+			playback: templatePlaybackType === null ? null : getPetActionPlaybackSemantics(templatePlaybackType),
+			differsFromRuntime:
+				templatePlaybackType !== null &&
+				runtimeLivePlaybackType !== null &&
+				templatePlaybackType !== runtimeLivePlaybackType,
+		},
+		duration: createPetActionDurationPresentation({
+			templateMotionCycleMs:
+				canonicalTemplate?.durationMs ?? summary.requiredMotionDurationMs ?? 0,
+			actionGroupStayMs: group.editable.durationMs,
+		}),
+		asset: context.asset,
+		previewAsset: createGroupPreviewAssetView(context),
+		authoringPolicy: group.authoringPolicy,
+	};
+}
+
+export function createActionTemplatesViewModel({
+	actionEditorModel,
+}: CreateActionTemplatesViewModelInput): ActionTemplatesViewModel {
+	const runtimeEntriesById = new Map(
+		getRuntimeActionTemplateCatalogEntries().map((entry) => [entry.id, entry]),
+	);
+	const groupContexts = actionEditorModel.actionGroups.map(createActionTemplateGroupContext);
+	const selectedGroupIdsByTemplateId = new Map<string, string[]>();
+	const readySelectionsByTemplateId = new Map<string, Array<{ src: string; label: string | null }>>();
+
+	for (const context of groupContexts) {
+		if (context.effectiveTemplateId === null) {
+			continue;
+		}
+
+		const selectedGroupIds = selectedGroupIdsByTemplateId.get(context.effectiveTemplateId) ?? [];
+		selectedGroupIds.push(context.group.id);
+		selectedGroupIdsByTemplateId.set(context.effectiveTemplateId, selectedGroupIds);
+
+		if (context.previewMaterial) {
+			const readySelections = readySelectionsByTemplateId.get(context.effectiveTemplateId) ?? [];
+			readySelections.push({
+				src: context.previewMaterial.src,
+				label: context.previewMaterial.label,
+			});
+			readySelectionsByTemplateId.set(context.effectiveTemplateId, readySelections);
+		}
+	}
+
+	const allTemplates = PET_ACTION_REVIEW_CANONICAL_ITEMS.map((item) =>
+		createActionTemplateView(item, {
+			runtimeEntry: runtimeEntriesById.get(item.id),
+			selectedByActionGroupIds: selectedGroupIdsByTemplateId.get(item.id) ?? [],
+			readySelections: readySelectionsByTemplateId.get(item.id) ?? [],
+		}),
+	);
+	const currentSuiteSelectedTemplateIds = [
+		...new Set(
+			groupContexts
+				.map((context) => context.effectiveTemplateId)
+				.filter((templateId): templateId is string => templateId !== null),
+		),
+	];
+
+	return {
+		allTemplates,
+		exhibitTemplates: allTemplates.filter(
+			(template) => template.runtime.availability.status === "available",
+		),
+		currentSuiteGroups: groupContexts.map(createCurrentSuiteGroupView),
+		currentSuiteSelectedTemplateIds,
+	};
+}

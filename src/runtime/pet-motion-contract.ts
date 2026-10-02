@@ -34,6 +34,18 @@ export interface PetActionEffectPresetSemantic {
 	readonly handoff?: PetMotionHandoffContract;
 }
 
+/** 定性幅度 token；具体中文文案由展示层解析，不进入 runtime 契约。 */
+export type PetActionEffectIntensity = 'subtle' | 'noticeable' | 'strong';
+
+export interface PetActionEffectPresetPresentation {
+	/** 用户可读的动效摘要，沿用语义 label，不承载 CSS 数值。 */
+	readonly summary: string;
+	/** 用户可读的视觉属性（如「垂直位移」），不是 CSS token 或实现数值。 */
+	readonly properties: readonly string[];
+	/** 定性幅度，仅用于展示语义，不是可编辑参数。 */
+	readonly intensity: PetActionEffectIntensity;
+}
+
 export const PET_ACTION_EFFECT_PRESET_SEMANTICS = {
 	'translate-y-bob': {
 		id: 'translate-y-bob',
@@ -112,6 +124,55 @@ export const PET_ACTION_EFFECT_PRESET_SEMANTICS = {
 		},
 	},
 } as const satisfies Record<PetActionEffectPreset, PetActionEffectPresetSemantic>;
+
+export const PET_ACTION_EFFECT_PRESET_PRESENTATIONS = {
+	'translate-y-bob': {
+		summary: '上下轻晃',
+		properties: ['垂直位移'],
+		intensity: 'subtle',
+	},
+	'scale-pulse': {
+		summary: '轻微缩放',
+		properties: ['缩放'],
+		intensity: 'subtle',
+	},
+	'micro-tilt': {
+		summary: '细小歪头',
+		properties: ['歪头'],
+		intensity: 'subtle',
+	},
+	'overshoot-bounce': {
+		summary: '回弹过冲',
+		properties: ['垂直位移', '缩放', '回弹'],
+		intensity: 'strong',
+	},
+	'freeze-then-release': {
+		summary: '停顿后释放',
+		properties: ['停顿', '垂直位移', '色彩饱和度'],
+		intensity: 'noticeable',
+	},
+	'peek-hide-reveal': {
+		summary: '探头显隐',
+		properties: ['显隐', '水平位移'],
+		intensity: 'strong',
+	},
+	'soft-opacity-breath': {
+		summary: '呼吸明暗',
+		properties: ['明暗', '透明度'],
+		intensity: 'subtle',
+	},
+	'alert-pop': {
+		summary: '警觉弹起',
+		properties: ['垂直位移', '缩放', '弹起'],
+		intensity: 'strong',
+	},
+} as const satisfies Record<PetActionEffectPreset, PetActionEffectPresetPresentation>;
+
+export function getPetActionEffectPresetPresentation(
+	preset: PetActionEffectPreset,
+): PetActionEffectPresetPresentation {
+	return PET_ACTION_EFFECT_PRESET_PRESENTATIONS[preset];
+}
 
 export const PET_MOTION_PRESET_LAYERS = {
 	'translate-y-bob': 'frame',

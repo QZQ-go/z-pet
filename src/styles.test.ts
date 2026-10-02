@@ -609,6 +609,7 @@ const EXPECTED_STYLE_IMPORTS = [
 	'./styles/action-editor-picker.css',
 	'./styles/action-editor-material-pool.css',
 	'./styles/console-assets-gallery.css',
+	'./styles/console-action-templates.css',
 	'./styles/playground.css',
 	'./styles/playground-ui-governance.css',
 	'./styles/playground-action-orchestration-workflow.css',
@@ -959,6 +960,9 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/quick-input.css',
 		'src/styles/console-suite.css',
 		'src/styles/console-assets-gallery.css',
+		// 动作模板查看器页（console-action-templates）：新 console 页面 sheet，
+		// 只消费 --pet-ui-* token 与自身 --console-action-templates-* 命名。
+		'src/styles/console-action-templates.css',
 		'src/styles/gallery-preview.css',
 		'src/styles/console-assistant-skills.css',
 		'src/styles/console-divider.css',

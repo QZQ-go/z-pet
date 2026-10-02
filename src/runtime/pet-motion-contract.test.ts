@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+	PET_ACTION_EFFECT_PRESET_PRESENTATIONS,
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	PET_MOTION_PRESET_LAYERS,
 	PET_MOTION_PRESET_ONCE_DURATIONS_MS,
 	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
 	getPetActionEffectPresetLabel,
+	getPetActionEffectPresetPresentation,
 	getPetMotionPresetLayer,
 	getRequiredMotionDurationMsForPresets,
 	checkRuntimeActionMotionContract,
@@ -53,6 +55,28 @@ describe('pet motion contract', () => {
 
 	it('keeps labels available outside the review model', () => {
 		expect(getPetActionEffectPresetLabel('scale-pulse')).toBe('轻微缩放');
+	});
+
+	it('declares user-readable presentation metadata for every effect preset', () => {
+		for (const preset of allPresets) {
+			const presentation = PET_ACTION_EFFECT_PRESET_PRESENTATIONS[preset];
+
+			expect(presentation.summary, `Expected ${preset} presentation summary`).toBe(
+				PET_ACTION_EFFECT_PRESET_SEMANTICS[preset].label,
+			);
+			expect(presentation.properties.length, `Expected ${preset} presentation properties`).toBeGreaterThan(0);
+
+			for (const property of presentation.properties) {
+				expect(property, `Expected ${preset} property to stay qualitative`).not.toMatch(
+					/px|deg|%|clip-path|transform|rotate|filter|opacity|scale/i,
+				);
+			}
+
+			expect(['subtle', 'noticeable', 'strong'], `Expected ${preset} intensity token`).toContain(
+				presentation.intensity,
+			);
+			expect(getPetActionEffectPresetPresentation(preset)).toBe(presentation);
+		}
 	});
 
 	it('accepts safe runtime once action definitions', () => {

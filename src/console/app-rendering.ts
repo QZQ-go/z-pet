@@ -27,6 +27,7 @@ import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 import type {
 	PetActionGroupMaterialPool,
+	PetSuite,
 	PetSuiteLibrary,
 	PetThemePreference,
 } from "../state/pet-preferences";
@@ -50,6 +51,9 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
+import type { ActionTemplatePanelState } from "./action-editor-assets-state";
+import { renderActionTemplatesPage } from "./action-templates-page";
+import { createActionTemplatesViewModel } from "./action-templates-view-model";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { renderAiPersistenceFailureSurface, renderAiSettingsPanel } from "./ai-settings";
 import { renderAssistantSkillsPanel } from "./assistant-skills-panel";
@@ -100,6 +104,7 @@ export interface RenderConsoleMarkupOptions {
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
 	blueprintWorkspaceState: ActionWorkflowWorkspaceState;
+	actionTemplateState: ActionTemplatePanelState;
 	openGalleryMenuId: string | null;
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
@@ -336,6 +341,36 @@ function renderActionEditorPanelMarkup({
 	`.trim();
 }
 
+function renderActionTemplatesPanelMarkup({
+	actionEditorModel,
+	activeSuite,
+	installedAssetRegistry,
+	actionTemplateState,
+}: {
+	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
+	activeSuite: PetSuite;
+	installedAssetRegistry?: InstalledAssetRegistry;
+	actionTemplateState: ActionTemplatePanelState;
+}): string {
+	return `
+		<section class="pet-console-panel" data-console-panel="action-templates">
+			<div class="pet-console-action-templates-host" data-action-templates-page-host>
+				${renderActionTemplatesPage({
+					viewModel: createActionTemplatesViewModel({ actionEditorModel }),
+					previewData: createActionWorkflowPreviewData(
+						activeSuite,
+						installedAssetRegistry,
+					),
+					initialTemplateId: actionTemplateState.initialTemplateId,
+					initialActionGroupId: actionTemplateState.initialActionGroupId,
+					initialViewMode: actionTemplateState.viewMode,
+					initialStateFilter: actionTemplateState.stateFilter,
+				})}
+			</div>
+		</section>
+	`.trim();
+}
+
 function renderAdvancedWorkspace(
 	performancePowerMode: PetPerformancePowerMode,
 	themePreference: PetThemePreference,
@@ -473,6 +508,7 @@ function renderConsoleWorkspace({
 	aiPersistenceFailureReason,
 	activeActionEditorAssetsPage,
 	returnToBlueprint,
+	actionTemplateState,
 }: {
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
@@ -480,6 +516,7 @@ function renderConsoleWorkspace({
 	aiSettingsPage: ConsoleAiSettingsPage;
 	aiPersistenceFailureReason?: string;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
+	actionTemplateState: ActionTemplatePanelState;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
 	const workspaceMeta =
@@ -495,6 +532,7 @@ function renderConsoleWorkspace({
 		aiSettingsPage,
 		aiPersistenceFailureReason,
 		returnToBlueprint,
+		actionTemplateState,
 	});
 	const isImmersiveWorkspace = activeSection === "blueprint";
 	// AI 设置 workspace 消费共享紧凑控件密度；弹窗另在自身 class 上显式声明。
@@ -523,11 +561,13 @@ function renderConsoleWorkspaceHeaderActions({
 	aiSettingsPage,
 	aiPersistenceFailureReason,
 	returnToBlueprint,
+	actionTemplateState,
 }: {
 	activeSection: PetConsoleSection;
 	aiSettingsPage: ConsoleAiSettingsPage;
 	aiPersistenceFailureReason?: string;
 	returnToBlueprint: boolean;
+	actionTemplateState: ActionTemplatePanelState;
 }): string {
 	if (activeSection === "traits") {
 		return renderPetTraitsHeaderActions();
@@ -539,6 +579,18 @@ function renderConsoleWorkspaceHeaderActions({
 			activeSection === "action-editor" ||
 			activeSection === "action-create")
 	) {
+		return renderConsoleWorkspaceHeaderAction({
+			label: "返回交互蓝图",
+			title: "返回交互蓝图",
+			icon: "back",
+			attributes: {
+				"data-console-target": "blueprint",
+			},
+		});
+	}
+
+	// 从交互蓝图跳入动作模板时提供返回入口；直接 sidebar 进入没有这层关系。
+	if (activeSection === "action-templates" && actionTemplateState.fromBlueprint) {
 		return renderConsoleWorkspaceHeaderAction({
 			label: "返回交互蓝图",
 			title: "返回交互蓝图",
@@ -638,6 +690,7 @@ export function renderConsoleMarkup({
 	activeSection,
 	returnToBlueprint,
 	blueprintWorkspaceState,
+	actionTemplateState,
 	openGalleryMenuId,
 	galleryUsageFilter,
 	galleryPage,
@@ -758,8 +811,15 @@ export function renderConsoleMarkup({
 									actionEditorPickerCurrentItemId,
 									customActionGroupDraft,
 								})
-							: activeSection === "assistant-skills"
-								? renderAssistantSkillsPanel()
+							: activeSection === "action-templates"
+								? renderActionTemplatesPanelMarkup({
+										actionEditorModel,
+										activeSuite,
+										installedAssetRegistry,
+										actionTemplateState,
+									})
+								: activeSection === "assistant-skills"
+									? renderAssistantSkillsPanel()
 							: activeSection === "gallery"
 								? renderGalleryPanel({
 										systemItems: galleryPanelSystemItems,
@@ -800,6 +860,7 @@ export function renderConsoleMarkup({
 						aiPersistenceFailureReason,
 						activeActionEditorAssetsPage,
 						returnToBlueprint,
+						actionTemplateState,
 	        })}
 	      </main>
 	      ${materialManagerModalMarkup}

@@ -20,7 +20,7 @@ const PET_CONSOLE_WINDOW_TARGET_ASPECT_RATIO = 1.6389;
 const PET_CONSOLE_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetConsoleWindowOptions {
-  section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'gallery' | 'divider';
+  section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'action-templates' | 'gallery' | 'divider';
   /** ZP-2026-0086：AI 面板以首启配置向导形态打开（面向无配置用户）。 */
   aiSetup?: 'first-run';
 }

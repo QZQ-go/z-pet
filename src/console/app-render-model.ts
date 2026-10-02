@@ -113,6 +113,7 @@ export function createConsoleRenderModel({
 		activeActionEditorTriggerToken: actionEditorPanelState.activeTriggerToken,
 		returnToBlueprint: actionEditorPanelState.returnToBlueprint,
 		blueprintWorkspaceState: actionEditorPanelState.blueprintWorkspaceState,
+		actionTemplateState: actionEditorPanelState.actionTemplateState,
 		pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,
 		activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
 		activeActionEditorPickerActionGroupId:
