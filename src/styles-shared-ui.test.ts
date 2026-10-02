@@ -50,8 +50,8 @@ describe('shared UI styles contract', () => {
 		expect(styles).toMatch(/--pet-ui-text:\s*#242421;/);
 		expect(styles).toMatch(/--pet-ui-text-muted:\s*rgba\(36,\s*36,\s*33,\s*0\.66\);/);
 		expect(styles).toMatch(/--pet-ui-text-subtle:\s*rgba\(36,\s*36,\s*33,\s*0\.46\);/);
-		expect(styles).toMatch(/--pet-ui-accent:\s*#1fa99a;/);
-		expect(styles).toMatch(/--pet-ui-accent-hover:\s*#168c81;/);
+		expect(styles).toMatch(/--pet-ui-accent:\s*#177d73;/);
+		expect(styles).toMatch(/--pet-ui-accent-hover:\s*#126f66;/);
 		expect(styles).toMatch(/--pet-ui-danger:\s*#9f4b43;/);
 		expect(styles).toMatch(/--pet-ui-danger-hover:\s*#873d37;/);
 		expect(styles).toMatch(/--pet-ui-font-display:\s*"SF Pro Display",\s*"SF Pro Text",\s*-apple-system,\s*BlinkMacSystemFont,\s*sans-serif;/);
@@ -1172,7 +1172,7 @@ describe('shared UI styles contract', () => {
 			/font-variant-numeric:\s*tabular-nums;/,
 		]);
 		// adapter 退役：console field range / output 与 compact textarea 不再回到 adapter 层，
-		// 剩余消费者由 styles.test.ts 的闭合白名单锁定（仅 action-editor tag-row）。
+		// 当前 adapter 已无业务消费者；闭合白名单由 styles.test.ts 锁定为空。
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-field input[type="range"]');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-field output');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-textarea--compact');

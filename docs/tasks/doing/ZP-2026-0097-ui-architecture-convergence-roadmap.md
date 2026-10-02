@@ -67,7 +67,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 - AI 设置、高级页和一个二级窗口在三档桌面窗口 `1100×760`、`820×620`、`560×420` 下保持已认可的信息层级、滚动归属和中文长文本可读性。
 - 第二主题无需新增页面配色 CSS；宿主、弹层、菜单、聊天 chrome 和快捷输入不残留旧主题值，切回默认主题也无残留。
 - 每迁移一个真实消费者，对应的 adapter 视觉定义同步减少；消息内容、图片、画布和桌宠透明窗口不被设置页 shell 强行统一。
-- `npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过；UI 任务补充真实 WebView 记录，DComp 不作为默认门禁。
+- `npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 通过；若分支保留子模块则追加 `npm run check:submodules`，当前 HEAD 已移除该脚本；UI 任务补充真实 WebView 记录，DComp 不作为默认门禁。
 
 ## 非目标、风险与回滚
 
@@ -103,3 +103,5 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 - 2026-10-01 截图通道补诊断：继续复用 TaskSpace 23 / p1，对真实页面与同一 Page 的 data URL 尝试小 clip / raw wrapper、CDP `fromSurface=true|false`、`captureBeyondViewport=false` 和显式 1100×760 / DPR 1，全部复现 `Page.captureScreenshot` 超时；Runtime / layout metrics 正常。外部 Chrome 的 ControlHub 连接仍返回需一次性 CDP setup 的 `NOT_AVAILABLE`。正式三档截图、透明宿主、九窗口矩阵与原生焦点 / 可见性验收因此继续保持未完成，整体目标不关闭。
 - `.4` 开始前最近一次完整验证：`npm test`（292 文件 / 3397 通过 / 1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过；三档窗口浏览器视觉验收与 QA 已完成（Ego Chromium、DPR 1、27 张截图，记录见 `.3`），菜单 hover 修复的复验见 `.6`。原生 WebView 门禁 open_builtin TIMEOUT（list_sessions=0）未完成；维护者已明确要求继续实现，但未豁免终验。
 - 2026-10-02 批次 H：继续清理生产主题残留，`chat-assistant.css`、`chat-story.css`、`window-chrome.css`、`lab.css` 与 `pet-reply-bubble.css` 的固定色 / raw 阴影改为 canonical theme token；新增对应 canonical 契约并将 chat 扩展、Lab、回复气泡加入 `.6` raw / alias gate。冻结蓝图、调试面、桌宠领域例外与原生 / 三档视觉缺口保持明确边界，整体任务仍待正式视觉与原生验收。
+- 2026-10-02 批次 I：退掉最后两个 action-editor tag-row adapter selector，将状态 / trigger tag 变体回收到共享 primitive；诊断 smoke view 的 TS 内联 raw 色改为 canonical token；light accent / hover 调整为可满足 WCAG AA 的青绿色并补契约测试。代码治理缺口继续收缩，正式三档截图、原生 WebView、透明宿主与九窗口矩阵仍待环境验收。
+- 2026-10-02 批次 I 验证：`npm test` 295 文件 / 3495 通过 / 1 跳过，`npm run build`、`npm run docs:check`、`npm run ops:preferences-e2e`、`git diff --check` 通过；Codex 内置浏览器完成 light / dark AI 设置、action-editor、Lab 实测，Tauri dev 可启动真实透明桌宠窗口，但生产多窗口矩阵仍待专门入口与原生状态控制。

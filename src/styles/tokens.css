@@ -52,8 +52,9 @@
   --pet-ui-text: #242421;
   --pet-ui-text-muted: rgba(36, 36, 33, 0.66);
   --pet-ui-text-subtle: rgba(36, 36, 33, 0.46);
-  --pet-ui-accent: #1fa99a;
-  --pet-ui-accent-hover: #168c81;
+  /* Keep white primary-action text at WCAG AA contrast in the light theme. */
+  --pet-ui-accent: #177d73;
+  --pet-ui-accent-hover: #126f66;
   --pet-ui-danger: #9f4b43;
   --pet-ui-danger-hover: #873d37;
   --pet-ui-danger-soft: color-mix(in srgb, var(--pet-ui-danger) 6%, transparent);

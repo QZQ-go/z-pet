@@ -954,7 +954,7 @@ export function renderActionEditorAdvancedWorkspace({
           })}
 				</label>
 				<div class="pet-action-editor-advanced-toolbar__summary" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${escapeHtml(summary.runtimeActionSummary)}">
-					<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${escapeHtml(groupDefinition.behaviorState)}">${escapeHtml(groupDefinition.stateGroupTag)}</span>
+					<span class="${PET_CONSOLE_UI_CLASSES.tagActionEditorState}" data-action-editor-state-tag="${escapeHtml(groupDefinition.behaviorState)}">${escapeHtml(groupDefinition.stateGroupTag)}</span>
 					<strong data-settings-status="${actionGroupId}">${statusLabel}</strong>
 					<small>${escapeHtml(`${gallerySummary} · ${summary.runtimeActionSummary}`)}</small>
 				</div>
@@ -1109,11 +1109,11 @@ export function renderActionEditorActionCardList({
             ).slice(0, 1);
           const triggerTagsMarkup =
             boundTriggerOptions.length === 0
-              ? `<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-trigger-tag="unbound">未绑定触发</span>`
+              ? `<span class="${PET_CONSOLE_UI_CLASSES.tagActionEditorTrigger}" data-action-editor-trigger-tag="unbound">未绑定触发</span>`
               : boundTriggerOptions
                   .map(
                     ({ token, label }) =>
-                      `<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-trigger-tag="${token}">${label}</span>`,
+                      `<span class="${PET_CONSOLE_UI_CLASSES.tagActionEditorTrigger}" data-action-editor-trigger-tag="${token}">${label}</span>`,
                   )
                   .join("");
           const gallerySummary = formatActionEditorMaterialCountSummary(actionGroup);
@@ -1144,7 +1144,7 @@ export function renderActionEditorActionCardList({
 								<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
 							</div>
 							<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
-								<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+								<span class="${PET_CONSOLE_UI_CLASSES.tagActionEditorState}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
 								${triggerTagsMarkup}
 								<strong class="${PET_CONSOLE_UI_CLASSES.tag}" data-settings-status="${actionGroupId}">${statusLabel}</strong>
 							</div>

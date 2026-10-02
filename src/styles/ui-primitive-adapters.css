@@ -1,15 +1,1 @@
-/* ZP-2026-0097.5 批次 B 后 adapter 仅剩 action-editor 标签行领域 owner：
-   普通 tag 回到共享默认外观，trigger tag 保留 accent 混色具名变体并直接消费
-   --pet-ui-* canonical token。console field range / output 已上移共享
-   pet-ui-field 基线，compact textarea 由 traits 页面 + pet-ui-textarea--quiet 承接。 */
-.pet-action-editor-action-card__tag-row .pet-ui-tag {
-  --pet-ui-tag-bg: var(--pet-ui-surface-strong);
-  --pet-ui-tag-color: var(--pet-ui-text-subtle);
-  font-family: var(--pet-ui-font-display);
-}
-.pet-action-editor-action-card__tag-row .pet-ui-tag[data-action-editor-trigger-tag] {
-  --pet-ui-tag-bg: color-mix(in srgb, var(--pet-ui-accent) 12%, var(--pet-ui-surface-strong));
-  --pet-ui-tag-color: var(--pet-ui-text);
-  --pet-ui-tag-letter-spacing: 0;
-  --pet-ui-tag-text-transform: none;
-}
+/* ZP-2026-0097.5 后 adapter 不再持有业务视觉；领域 tag 变体由共享 primitive 声明。 */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	styles,
 	actionEditorStyles,
+	uiPrimitivesStyles,
 	uiPrimitiveAdaptersStyles,
 	expectRuleContainsFrom,
 	expectNoRuleIn,
@@ -433,20 +434,19 @@ describe('action editor styles contract', () => {
       /letter-spacing:\s*var\(--pet-ui-tag-letter-spacing,\s*0\.16em\);/,
 	      /text-transform:\s*var\(--pet-ui-tag-text-transform,\s*uppercase\);/,
 	    ]);
-	    // ZP-2026-0097.5 批次 B：action tag adapter 仍是 tag-row 领域 owner，
-	    // 但颜色 fallback 改为直接消费 --pet-ui-* canonical token。
-	    expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__tag-row .pet-ui-tag', [
+	    // ZP-2026-0097 review convergence：action tag 领域变体已回到共享 primitive。
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag--action-editor-state', [
 	      /--pet-ui-tag-bg:\s*var\(--pet-ui-surface-strong\);/,
 	      /--pet-ui-tag-color:\s*var\(--pet-ui-text-subtle\);/,
 	      /font-family:\s*var\(--pet-ui-font-display\);/,
 	    ]);
-	    expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__tag-row .pet-ui-tag[data-action-editor-trigger-tag]', [
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag--action-editor-trigger', [
 	      /--pet-ui-tag-bg:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+12%,\s*var\(--pet-ui-surface-strong\)\);/,
 	      /--pet-ui-tag-color:\s*var\(--pet-ui-text\);/,
 	      /--pet-ui-tag-letter-spacing:\s*0;/,
 	      /--pet-ui-tag-text-transform:\s*none;/,
 	    ]);
-	    expect(uiPrimitiveAdaptersStyles).not.toMatch(/--pet-console-/);
+	    expect(uiPrimitiveAdaptersStyles.trim()).toBe('/* ZP-2026-0097.5 后 adapter 不再持有业务视觉；领域 tag 变体由共享 primitive 声明。 */');
     expectNoRuleIn(actionEditorStyles, /\.pet-action-editor-action-card__tag-row\s+\[data-action-editor-state-tag\]/);
     expectNoRuleIn(actionEditorStyles, /\.pet-action-editor-action-card__tag-row\s+\[data-action-editor-trigger-tag\]/);
     expectNoRule('.pet-action-editor-action-card__state-meta');

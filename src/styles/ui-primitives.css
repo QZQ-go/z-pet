@@ -1256,6 +1256,17 @@
   --pet-ui-tag-bg: var(--pet-ui-action-selected-bg);
   --pet-ui-tag-color: var(--pet-ui-action-selected-text);
 }
+.pet-ui-tag--action-editor-state {
+  --pet-ui-tag-bg: var(--pet-ui-surface-strong);
+  --pet-ui-tag-color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-display);
+}
+.pet-ui-tag--action-editor-trigger {
+  --pet-ui-tag-bg: color-mix(in srgb, var(--pet-ui-accent) 12%, var(--pet-ui-surface-strong));
+  --pet-ui-tag-color: var(--pet-ui-text);
+  --pet-ui-tag-letter-spacing: 0;
+  --pet-ui-tag-text-transform: none;
+}
 .pet-ui-toast-region {
   position: absolute;
   top: 24px;

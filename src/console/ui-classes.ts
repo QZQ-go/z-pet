@@ -25,6 +25,8 @@ export const PET_CONSOLE_UI_CLASSES = {
 	menuItem: "pet-ui-menu__item",
 	menuItemDanger: "pet-ui-menu__item pet-ui-menu__item--danger",
 	tag: "pet-ui-tag",
+	tagActionEditorState: "pet-ui-tag pet-ui-tag--action-editor-state",
+	tagActionEditorTrigger: "pet-ui-tag pet-ui-tag--action-editor-trigger",
 	dialogHeader: "pet-ui-dialog__header",
 	dialogFooter: "pet-ui-dialog__footer",
 	secondaryWindowModal: "pet-ui-modal pet-ui-secondary-window-modal",
