@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 设置首配界面与服务商选择简化
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-29
+Updated: 2026-10-02
 Scope: console, ai, ui
 Source: 2026-09-27 AI 模型配置开源发行审计；OpenBitFun / ZCode 对标
 Depends-On: ZP-2026-0086, ZP-2026-0087, ZP-2026-0088
@@ -92,4 +92,9 @@ Related: ZP-2026-0029, ZP-2026-0033
 ## 长期结论回填
 
 - `docs/design/control-console-ui-design.md`「AI 设置的当前流程」已更新为推荐首屏 + 搜索 / 更多目录与卡片主动作语义。
-- `docs/architecture/ai/ai-provider-configuration.done.md` 已更新 0091 行为实现待验收，并补充用户配置体验中的推荐首屏描述。
+- `docs/architecture/ai/ai-provider-configuration.done.md` 已更新 0091 已验收行为，并补充用户配置体验中的推荐首屏描述。
+
+## 收尾记录（2026-10-02）
+
+- 审核结论：验收通过，移入 `done/`。
+- 审核依据：五项验收标准均已勾选；96 项面板测试、全量构建 / 文档门禁、三档 DPR 2 真实页面 QA、焦点恢复和无横向溢出检查均有记录，长期设计与架构结论已回填。

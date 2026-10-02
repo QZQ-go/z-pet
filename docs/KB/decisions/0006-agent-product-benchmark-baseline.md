@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-09-20
-- Amended: 2026-09-29（[ZP-2026-0092](../../tasks/verifying/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md)：增补智谱 ZCode 为第四个一级对标对象，限定 Provider / 账号连接与首启配置参考；原有三个对象的范围不变，并逐项补充不可照搬边界）
+- Amended: 2026-09-29（[ZP-2026-0092](../../tasks/done/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md)：增补智谱 ZCode 为第四个一级对标对象，限定 Provider / 账号连接与首启配置参考；原有三个对象的范围不变，并逐项补充不可照搬边界）
 - Deciders: qzq
 - Sources: 用户确认“现在对标的是 OpenBitFun / OpenClaw / OpenCode 这种偏 Agent 的开源项目”；[OpenBitFun 工作流程 UI 调研](../../material/reports/openbitfun-work-timeline-research-2026-09-19.md)、[Agent 日志自排障调查](../../material/reports/agent-log-self-diagnosis-research-2026-09-18.md)、[助理工作空间与权限产品形态调研](../../material/reports/assistant-workspace-permission-product-research-2026-09-15.md)、[AI 设置流程与界面模式调查](../../material/reports/ai-settings-ui-patterns-research-2026-09.md)；2026-09-29 增补来源：[智谱 ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。
 

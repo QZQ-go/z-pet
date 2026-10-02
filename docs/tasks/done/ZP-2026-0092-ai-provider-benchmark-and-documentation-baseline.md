@@ -4,7 +4,7 @@ Priority: P2
 Title: AI Provider 开源对标与长期文档基线
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-29
+Updated: 2026-10-02
 Scope: docs, ai, product, architecture
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: -
@@ -12,10 +12,10 @@ Related: ZP-2026-0006, ZP-2026-0084, ZP-2026-0090
 
 # AI Provider 开源对标与长期文档基线
 
-## 当前交接摘要（2026-09-29）
+## 当前交接摘要（2026-10-02，已验收）
 
 - 已完成：ZCode 专项 material report、ADR 0006 增补 ZCode、AI provider configuration / credential boundary 的当前实现与目标任务区分、导航与索引更新。无运行时代码改动。
-- 剩余：等待维护者验收文档口径；外部事实为 2026-09-28 核对时点，智谱 / ZCode 变化后按“局限”节复核。
+- 本次验收无剩余门禁；外部事实固定在 2026-09-28 核对时点，智谱 / ZCode 变化后按“局限”节复核。
 - 当前事实入口：[ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)、[ai-provider-configuration.done.md](../../architecture/ai/ai-provider-configuration.done.md)、[ai-credential-boundary.done.md](../../architecture/ai/ai-credential-boundary.done.md)。
 
 ## 目标
@@ -59,3 +59,8 @@ Related: ZP-2026-0006, ZP-2026-0084, ZP-2026-0090
 
 - ZCode 在线文档无版本号，只能按核对时间（2026-09-28）引用；智谱套餐 / endpoint 变化后需复核官方页面，并在后续 provider 任务中更新推荐快照。
 - ZCode 开源仓库自 2026-09-20 才存在且无开发历史，`revision 30` 的内置目录结构可能随版本变化；后续引用需重新固定 tag。
+
+## 收尾记录（2026-10-02）
+
+- 审核结论：验收通过，移入 `done/`。
+- 审核依据：四项文档验收标准均已勾选；ZCode 研究报告、ADR、长期架构文档、导航和任务看板均已同步，`npm run docs:index` 与 `npm run docs:check` 已通过。外部事实的后续复核属于维护性约束，不阻塞本次收尾。

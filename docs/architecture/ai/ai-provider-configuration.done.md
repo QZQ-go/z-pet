@@ -225,10 +225,10 @@ z-pet 不应把 ZCode 的这些事实当作运行时依赖或隐式承诺：
 
 | 目标任务 | 目标状态 | 与当前实现的差异 |
 | --- | --- | --- |
-| [ZP-2026-0091](../../tasks/verifying/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | 首配界面简化：短列表推荐路径、渐进式连接步骤、连接卡片“开始聊天 / 修复连接”主动作 | 本地实现已完成：provider picker 推荐首屏 + 搜索 / “更多服务”目录，卡片主动作按 verification 五态与智谱端点错配推导（复用 0089 / 0090 契约，不另写状态分类），“开始聊天”不改写连接 / 会话级选模，删除菜单明确“删除并清除本机 Key”；本地单测、构建与三档真实页面 QA 已过，等待主 agent 审核 |
+| [ZP-2026-0091](../../tasks/done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | 首配界面简化：短列表推荐路径、渐进式连接步骤、连接卡片“开始聊天 / 修复连接”主动作 | 已验收：provider picker 推荐首屏 + 搜索 / “更多服务”目录，卡片主动作按 verification 五态与智谱端点错配推导（复用 0089 / 0090 契约，不另写状态分类），“开始聊天”不改写连接 / 会话级选模，删除菜单明确“删除并清除本机 Key”；本地单测、构建与三档真实页面 QA 已过，收尾记录见任务正文 |
 | [ZP-2026-0093](../../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置发行 E2E 硬门禁（loopback provider fixture、Tauri 临时 profile、脱敏验收报告） | 本地实现已完成并全量通过（macOS）：`npm run ops:ai-release-e2e` 以 loopback fixture 驱动 fresh / configure / restart / cross-window / backup / cleanup 六动作，任何 P0 检查失败即非零退出；发行要求固化在 [release checklist](../../ops/release-checklist.md)。真实 Provider 补充验收与 Windows / Linux 平台仍未覆盖，任务在 verifying 等待人工验收 |
 
-ZP-2026-0084 至 0089 的任务正文仍以 `verifying/` 作为当前状态来源；ZP-2026-0090 已完成真实 Key 与 smoke 收口并移入 `done/`。相关本地实现与单测结论已回填上述事实；发行级 E2E 仍由 ZP-2026-0093 独立负责。
+ZP-2026-0084、0085、0087、0089 的任务正文仍以 `verifying/` 作为当前状态来源；ZP-2026-0086、0088、0090、0091、0092 已完成验收并移入 `done/`。相关本地实现与单测结论已回填上述事实；发行级 E2E 仍由 ZP-2026-0093 独立负责。
 
 ## Error Handling
 

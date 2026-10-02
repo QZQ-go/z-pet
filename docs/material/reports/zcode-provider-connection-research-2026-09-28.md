@@ -5,7 +5,7 @@
 
 ## 调查问题
 
-z-pet 需要为智谱 GLM 提供可理解的连接路径，并把 ZCode 的首启账号连接、Coding Plan / 通用 API 区分和远端模型权限机制核对成可引用的外部事实，避免把 ZCode 的桌面账号服务误当成 z-pet 的运行时依赖（见 [ZP-2026-0092](../../tasks/verifying/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md)）。
+z-pet 需要为智谱 GLM 提供可理解的连接路径，并把 ZCode 的首启账号连接、Coding Plan / 通用 API 区分和远端模型权限机制核对成可引用的外部事实，避免把 ZCode 的桌面账号服务误当成 z-pet 的运行时依赖（见 [ZP-2026-0092](../../tasks/done/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md)）。
 
 ## 调查快照
 

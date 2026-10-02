@@ -15,13 +15,9 @@
 | [ZP-2026-0098](./verifying/ZP-2026-0098-z-pet-tool-submodule-removal.md) | 移除 tools/z-pet-tool 子模块，工具链转为独立仓库 | 2026-10-02 |
 | [ZP-2026-0097.2](./verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 共享 Primitive 与组合模式所有权收敛 | 2026-09-30 |
 | [ZP-2026-0089](./verifying/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-09-29 |
-| [ZP-2026-0091](./verifying/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-09-29 |
-| [ZP-2026-0092](./verifying/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md) | AI Provider 开源对标与长期文档基线 | 2026-09-29 |
 | [ZP-2026-0084](./verifying/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-09-28 |
 | [ZP-2026-0085](./verifying/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-09-28 |
-| [ZP-2026-0086](./verifying/ZP-2026-0086-ai-first-run-setup-and-preview-route.md) | AI 首次启动配置向导与无配置体验路径 | 2026-09-28 |
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-09-28 |
-| [ZP-2026-0088](./verifying/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-09-28 |
 | [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-09-28 |
 
 ## doing
@@ -66,6 +62,10 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0086](./done/ZP-2026-0086-ai-first-run-setup-and-preview-route.md) | AI 首次启动配置向导与无配置体验路径 | 2026-10-02 |
+| [ZP-2026-0088](./done/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-10-02 |
+| [ZP-2026-0091](./done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-10-02 |
+| [ZP-2026-0092](./done/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md) | AI Provider 开源对标与长期文档基线 | 2026-10-02 |
 | [ZP-2026-0099](./done/ZP-2026-0099-story-product-line-freeze.md) | 冻结风铃镇（异闻簿）产品线并封存代码入口 | 2026-10-02 |
 | [ZP-2026-0090](./done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-29 |
 | [ZP-2026-0096](./done/ZP-2026-0096-neutral-hover-language.md) | 统一普通 hover 的中性视觉语言 | 2026-09-29 |
