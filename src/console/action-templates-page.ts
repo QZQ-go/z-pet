@@ -125,9 +125,6 @@ function renderPlaybackBadge(playbackType: ActionTemplateView["playbackType"]): 
 function renderTemplateCard(template: ActionTemplateView, selectedTemplateId: string): string {
 	const selected = template.id === selectedTemplateId;
 	const usage = template.currentSuiteUsage;
-	const context = usage.isSelectedInCurrentSuite
-		? `${usage.selectedByActionGroupIds.length} 个动作组使用`
-		: "当前套组未选择";
 	return `
 		<button class="console-action-templates__template-card${selected ? " is-selected" : ""}" type="button"
 			data-action-templates-template="${escapeHtml(template.id)}"
@@ -137,8 +134,7 @@ function renderTemplateCard(template: ActionTemplateView, selectedTemplateId: st
 			</span>
 			<span class="console-action-templates__template-card-copy">
 				<span class="console-action-templates__template-card-title">${escapeHtml(template.displayLabel)}</span>
-				<span class="console-action-templates__template-card-meta">${escapeHtml(template.effectComposition.summaryText)}</span>
-				<span class="console-action-templates__template-card-footer">${renderPlaybackBadge(template.playbackType)}<small>${escapeHtml(context)}</small></span>
+				<span class="console-action-templates__template-card-footer">${renderPlaybackBadge(template.playbackType)}<small>${usage.isSelectedInCurrentSuite ? "当前套组" : "可预览"}</small></span>
 			</span>
 		</button>
 	`.trim();
@@ -161,9 +157,7 @@ function renderCurrentSuiteGroupCard(
 		? group.actionGroupId === selectedActionGroupId
 		: templateId !== null && templateId === selectedTemplateId;
 	const headline = group.selectedTemplate.label ?? templateId ?? group.name;
-	const assetMeta = group.asset.status === "ready"
-		? `启用素材 ${group.asset.enabledMaterialCount}`
-		: "缺少素材";
+	const assetMeta = group.asset.status === "ready" ? `启用素材 ${group.asset.enabledMaterialCount}` : "示例素材";
 	return `
 		<button class="console-action-templates__template-card${selected ? " is-selected" : ""}" type="button"
 			data-action-templates-suite-group="${escapeHtml(group.actionGroupId)}"
@@ -174,8 +168,8 @@ function renderCurrentSuiteGroupCard(
 			</span>
 			<span class="console-action-templates__template-card-copy">
 				<span class="console-action-templates__template-card-title">${escapeHtml(headline)}</span>
-				<span class="console-action-templates__template-card-meta">${escapeHtml(`${group.name} · ${group.stateGroup.tag}`)}</span>
-				<span class="console-action-templates__template-card-footer">${group.asset.status === "missing" ? `<span class="pet-ui-tag console-action-templates__tag">示例素材</span>` : ""}${group.templatePlayback.templatePlaybackType ? renderPlaybackBadge(group.templatePlayback.templatePlaybackType) : ""}<small>${escapeHtml(assetMeta)}</small></span>
+				<span class="console-action-templates__template-card-meta">${escapeHtml(group.name)}</span>
+				<span class="console-action-templates__template-card-footer">${group.templatePlayback.templatePlaybackType ? renderPlaybackBadge(group.templatePlayback.templatePlaybackType) : ""}<small>${escapeHtml(assetMeta)}</small></span>
 			</span>
 		</button>
 	`.trim();
@@ -276,37 +270,31 @@ function renderDetails(
 	return `
 		<div class="console-action-templates__detail-header">
 			<div>
-				<p class="console-action-templates__eyebrow">动作模板</p>
 				<h2>${escapeHtml(template.displayLabel)}</h2>
 				<p class="console-action-templates__description">${escapeHtml(template.description)}</p>
 			</div>
 			<div class="console-action-templates__detail-badges">${renderPlaybackBadge(template.playbackType)}<span class="pet-ui-tag console-action-templates__tag">${escapeHtml(template.baseSlot.label ?? template.baseSlot.id)}</span></div>
 		</div>
-		<div class="console-action-templates__detail-section console-action-templates__detail-section--identity">
-			<div class="console-action-templates__status-line"><span class="console-action-templates__status-dot${template.runtime.availability.status === "available" ? " is-ready" : " is-warning"}"></span><span>${escapeHtml(runtimeNotice)}</span></div>
-			${currentGroup
-				? `<div class="console-action-templates__context-row"><span>当前动作组</span><strong>${escapeHtml(currentGroup.name)}</strong><small>${escapeHtml(currentGroup.stateGroup.tag)} · ${escapeHtml(currentGroup.previewAsset.isSampleAsset ? "示例素材" : "当前套组素材")}</small></div>`
-				: `<div class="console-action-templates__context-row"><span>当前套组</span><strong>未选择此模板</strong><small>可以先用示例素材预览，再回到交互蓝图配置动作组。</small></div>`}
+		<div class="console-action-templates__detail-summary">
+			<div><span>播放</span><strong>${escapeHtml(template.playback.label)}</strong></div>
+			<div><span>运动周期</span><strong>${escapeHtml(duration.templateMotionCycleText)}</strong></div>
+			<div><span>幅度</span><strong>${escapeHtml(getPetActionEffectIntensityLabel(template.effectComposition.dominantIntensity))}</strong></div>
 		</div>
-		<div class="console-action-templates__detail-section">
-			<h3>播放语义</h3>
-			<div class="console-action-templates__metric-grid">
-				<div><span>播放方式</span><strong>${escapeHtml(template.playback.label)}</strong><small>${escapeHtml(template.playback.description)}</small></div>
-				<div><span>模板运动周期</span><strong>${escapeHtml(duration.templateMotionCycleText)}</strong><small>这条表演本身的运动节奏</small></div>
-				${duration.hasSeparatedStayDuration ? `<div><span>动作组停留</span><strong>${escapeHtml(duration.actionGroupStayText ?? "")}</strong><small>${escapeHtml(duration.note ?? "当前动作组的保持时间")}</small></div>` : ""}
+		<div class="console-action-templates__detail-context">
+			<span class="console-action-templates__status-dot${template.runtime.availability.status === "available" ? " is-ready" : " is-warning"}"></span>
+			<span>${currentGroup ? `当前动作组 · ${escapeHtml(currentGroup.name)}` : "当前套组未选择此模板"}</span>
+			<small>${escapeHtml(runtimeNotice)}</small>
+		</div>
+		<details class="pet-ui-disclosure console-action-templates__more"><summary>查看动作信息</summary>
+			<div class="console-action-templates__more-content">
+				<div class="console-action-templates__more-row"><span>视觉效果</span><strong>${escapeHtml(template.effectComposition.properties.join(" · ") || "暂无")}</strong></div>
+				${renderEffectComposition(template)}
+				<div class="console-action-templates__asset-row"><span class="console-action-templates__asset-thumb">${assetView.src ? `<img src="${escapeHtml(assetView.src)}" alt="${escapeHtml(template.displayLabel)}预览素材" />` : ""}</span><span><strong>${escapeHtml(assetNote)}</strong><small>${escapeHtml(template.requiresNewArt ? "建议使用更明确的新姿态素材。" : "预览不会修改动作组素材池。")}</small></span></div>
+				${duration.hasSeparatedStayDuration ? `<div class="console-action-templates__more-row"><span>动作组停留</span><strong>${escapeHtml(duration.actionGroupStayText ?? "")} · ${escapeHtml(duration.note ?? "")}</strong></div>` : ""}
+				${currentGroup?.returnTargetLabel ? `<div class="console-action-templates__more-row"><span>回落</span><strong>${escapeHtml(currentGroup.returnTargetLabel)}</strong></div>` : ""}
+				<div class="console-action-templates__technical-grid"><div><span>action id</span><code>${escapeHtml(template.technical.actionId ?? "—")}</code></div><div><span>motion token</span><code>${escapeHtml(template.technical.motionTokens.join(" · ") || "—")}</code></div><div><span>required duration</span><code>${escapeHtml(formatPetActionDurationText(template.technical.requiredMotionDurationMs))}</code></div></div>
 			</div>
-		</div>
-		<div class="console-action-templates__detail-section">
-			<h3>动效组成 <span>${escapeHtml(getPetActionEffectIntensityLabel(template.effectComposition.dominantIntensity))}</span></h3>
-			${renderEffectComposition(template)}
-			<div class="console-action-templates__property-line"><span>视觉属性</span><strong>${escapeHtml(template.effectComposition.properties.join(" · ") || "暂无")}</strong></div>
-		</div>
-		<div class="console-action-templates__detail-section console-action-templates__detail-section--asset">
-			<h3>素材</h3>
-			<div class="console-action-templates__asset-row"><span class="console-action-templates__asset-thumb">${assetView.src ? `<img src="${escapeHtml(assetView.src)}" alt="${escapeHtml(template.displayLabel)}预览素材" />` : ""}</span><span><strong>${escapeHtml(assetNote)}</strong><small>${escapeHtml(template.requiresNewArt ? "该模板建议使用更明确的新姿态素材。" : "当前展示不修改动作组素材池。")}</small></span></div>
-		</div>
-		${currentGroup?.returnTargetLabel ? `<div class="console-action-templates__detail-section"><h3>回落</h3><p class="console-action-templates__return-note">${escapeHtml(currentGroup.returnTargetLabel)}</p></div>` : ""}
-		<details class="pet-ui-disclosure console-action-templates__technical"><summary>查看高级详情</summary><div class="console-action-templates__technical-grid"><div><span>action id</span><code>${escapeHtml(template.technical.actionId ?? "—")}</code></div><div><span>base slot</span><code>${escapeHtml(template.technical.baseSlotId ?? "—")}</code></div><div><span>motion token</span><code>${escapeHtml(template.technical.motionTokens.join(" · ") || "—")}</code></div><div><span>required duration</span><code>${escapeHtml(formatPetActionDurationText(template.technical.requiredMotionDurationMs))}</code></div></div></details>
+		</details>
 	`.trim();
 }
 
@@ -318,6 +306,7 @@ function renderPageShell(
 	return `
 		<section class="console-action-templates" data-action-templates-page data-action-templates-phase="${escapeHtml(state.preview.phase)}">
 			<div class="console-action-templates__toolbar">
+				<div class="console-action-templates__toolbar-title"><span>选择一个动作，立即试演</span></div>
 				<div class="console-action-templates__view-switch" role="group" aria-label="模板范围">
 					<button class="pet-ui-button pet-ui-button--ghost console-action-templates__view-tab${state.viewMode === "all" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "all"}" data-action-templates-view="all">全部模板</button>
 					<button class="pet-ui-button pet-ui-button--ghost console-action-templates__view-tab${state.viewMode === "current-suite" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "current-suite"}" data-action-templates-view="current-suite">当前套组</button>
@@ -326,9 +315,9 @@ function renderPageShell(
 			</div>
 			<div class="console-action-templates__workspace">
 				<section class="console-action-templates__stage-column" aria-label="动作预览">
-					<div class="console-action-templates__stage-head"><div><p class="console-action-templates__eyebrow">实时舞台</p><strong data-action-templates-stage-title>${escapeHtml(template.displayLabel)}</strong></div><span class="console-action-templates__phase" data-action-templates-phase-label aria-live="polite" aria-atomic="true">${state.preview.phase === "idle" ? "待命" : "动作执行"}</span></div>
+					<div class="console-action-templates__stage-head"><div><strong data-action-templates-stage-title>${escapeHtml(template.displayLabel)}</strong><span>实时预览</span></div><span class="console-action-templates__phase" data-action-templates-phase-label aria-live="polite" aria-atomic="true">${state.preview.phase === "idle" ? "待命" : "动作执行"}</span></div>
 					<div class="console-action-templates__stage" data-action-templates-preview-host aria-label="动作模板实时预览"></div>
-					<div class="console-action-templates__hud" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${state.preview.phase === "idle" ? "准备播放" : escapeHtml(template.displayLabel)}</strong><span data-action-templates-hud-detail>${state.preview.phase === "idle" ? "选择模板后点击播放" : escapeHtml(template.playback.label)}</span></div>
+					<div class="console-action-templates__hud" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${state.preview.phase === "idle" ? "准备播放" : escapeHtml(template.displayLabel)}</strong><span data-action-templates-hud-detail>${state.preview.phase === "idle" ? "选择模板后自动播放一次" : escapeHtml(template.playback.label)}</span></div>
 					<div class="console-action-templates__controls" role="toolbar" aria-label="动作播放控制"><button class="pet-ui-button pet-ui-button--primary" type="button" data-action-templates-play${template.runtime.availability.status === "available" ? "" : " disabled"}>播放</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-replay disabled>重播</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-stop disabled>停止</button></div>
 				</section>
 				<aside class="console-action-templates__detail-column" aria-label="动作模板详情" data-action-templates-detail>${renderDetails(viewModel, state)}</aside>
@@ -517,7 +506,7 @@ function updatePhaseUi(root: HTMLElement, state: ActionPreviewSessionState<Actio
 	const title = root.querySelector<HTMLElement>("[data-action-templates-hud-title]");
 	if (title) title.textContent = state.phase === "idle" ? "准备播放" : state.phase === "error" ? "无法播放" : template.displayLabel;
 	const detail = root.querySelector<HTMLElement>("[data-action-templates-hud-detail]");
-	if (detail) detail.textContent = state.message ?? (state.phase === "idle" ? "选择模板后点击播放" : template.playback.label);
+	if (detail) detail.textContent = state.message ?? (state.phase === "idle" ? "选择模板后自动播放一次" : template.playback.label);
 	root.querySelector<HTMLButtonElement>("[data-action-templates-play]")!.disabled = template.runtime.availability.status !== "available";
 	root.querySelector<HTMLButtonElement>("[data-action-templates-stop]")!.disabled = state.request === null;
 	root.querySelector<HTMLButtonElement>("[data-action-templates-replay]")!.disabled = state.lastRequest === null || template.runtime.availability.status !== "available";
@@ -600,6 +589,11 @@ export function mountActionTemplatesPage(
 			templateId: template.id,
 		});
 	};
+	const selectAndPlayTemplate = (): void => {
+		preview.stop();
+		renderRailAndDetail();
+		playSelectedTemplate();
+	};
 	const focusSelectedRailItem = (): void => {
 		const candidates = state.viewMode === "current-suite"
 			? Array.from(page.querySelectorAll<HTMLButtonElement>("[data-action-templates-suite-group]"))
@@ -630,16 +624,15 @@ export function mountActionTemplatesPage(
 			state.selectedActionGroupId = suiteGroupCard.dataset.actionTemplatesSuiteGroup ?? null;
 			const templateId = suiteGroupCard.dataset.actionTemplatesTemplate;
 			if (templateId) state.selectedTemplateId = normalizeTemplateId(options.viewModel, templateId, state.selectedActionGroupId);
-			preview.stop();
-			renderRailAndDetail();
+			selectAndPlayTemplate();
 			focusSelectedRailItem();
 			return;
 		}
 		const card = target?.closest<HTMLButtonElement>("[data-action-templates-template]");
 		if (card) {
 			state.selectedTemplateId = card.dataset.actionTemplatesTemplate ?? state.selectedTemplateId;
-			preview.stop();
-			renderRailAndDetail();
+			state.selectedActionGroupId = null;
+			selectAndPlayTemplate();
 			focusSelectedRailItem();
 			return;
 		}

@@ -121,12 +121,8 @@ describe("action-templates-page", () => {
 		const { host, previewData } = mountPage();
 		const initialStage = stage(host);
 
-		// Selecting a card only changes selection; it never auto-plays.
+		// Selecting a card starts one preview so the new template is immediately understandable.
 		clickTemplateCard(host, "paw-tap");
-		expect(phase(host)).toBe("idle");
-		expect(stage(host).classList.contains("pet--rest-phone")).toBe(false);
-
-		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
@@ -142,7 +138,6 @@ describe("action-templates-page", () => {
 		// without a suite action group (synthetic rest-looking preview group).
 		clickTemplateCard(host, "follow-look");
 		expect(stage(host)).toBe(initialStage);
-		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		expect(stage(host).classList.contains("pet--rest-looking")).toBe(true);
@@ -174,9 +169,8 @@ describe("action-templates-page", () => {
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-replay]")?.disabled).toBe(false);
 
 		// Switch to another template on the same slot, then replay: the page
-		// must play the current selection instead of the stale last request.
+		// auto-plays the current selection instead of retaining the stale request.
 		clickTemplateCard(host, "notice-pop");
-		clickReplay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("alert-pop");
@@ -190,7 +184,6 @@ describe("action-templates-page", () => {
 		const sampleSrc = followLook.previewAsset.src!;
 
 		clickTemplateCard(host, "follow-look");
-		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === sampleSrc)).toBe(true);
@@ -231,8 +224,7 @@ describe("action-templates-page", () => {
 		// The rail re-renders on selection, so re-query for the selected card.
 		expect(host.querySelector<HTMLButtonElement>('[data-action-templates-suite-group="rest-phone"]')?.classList.contains("is-selected")).toBe(true);
 
-		// The group's own template still previews after the context jump.
-		clickPlay(host);
+		// The group's own template starts previewing after the context jump.
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
