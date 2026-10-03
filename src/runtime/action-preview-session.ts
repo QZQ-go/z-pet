@@ -4,20 +4,14 @@ import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from '../pet-app/la
 import type { PetRuntimeProjection } from '../pet-app/runtime-projection';
 import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
 import { createPetRuntime } from './pet-runtime';
-import type { PetRuntimeAnimationProjection } from './pet-runtime-contract';
+import {
+	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
+	type PetRuntimeActionGroupMode,
+	type PetRuntimeAnimationProjection,
+} from './pet-runtime-contract';
 import { createPetState, isTemporaryMode } from './pet-state';
 import { renderPetSubjectStage } from './pet-stage';
 import { resolvePetStageViewportLayout } from './pet-stage-viewport';
-
-/**
- * Loop previews must outlive the projected action group's hold window: the
- * runtime auto-returns temporary visual slots once `editable.durationMs`
- * elapses. The session swaps in a preview-only copy with an extended hold and
- * restores the projected groups on stop, failure, replay and destroy, so the
- * override never leaks into the host projection or persisted suite state.
- * The value stays far below the 2^31-1 `setTimeout` ceiling.
- */
-const ACTION_PREVIEW_LOOP_HOLD_MS = 86_400_000;
 
 export type ActionPreviewPlaybackMode = 'once' | 'loop';
 
@@ -31,8 +25,10 @@ export interface ActionPreviewRequest {
 	/**
 	 * Playback semantics handed to the runtime preview override. `once` leaves
 	 * completion to the runtime motion lifecycle plus the action group hold;
-	 * `loop` keeps the applied action playing until an explicit `stop()`, a
-	 * hidden page or `destroy()`. Defaults to `once`.
+	 * `loop` keeps the applied action looping until an explicit `stop()`, a
+	 * hidden page or `destroy()`. Loops ride the runtime presence-lease
+	 * channel (see `beginLoopPresence`), so the projected action group hold
+	 * and the host projection stay untouched. Defaults to `once`.
 	 */
 	playbackMode?: ActionPreviewPlaybackMode;
 }
@@ -90,6 +86,23 @@ const DEFAULT_ACTION_PREVIEW_MESSAGES: ActionPreviewSessionMessages = {
 	imageError: '素材加载失败',
 };
 
+/**
+ * Host-level loop state. Loop previews hold the runtime action group open
+ * through the contract's presence lease: `play-action-group` carries a
+ * session-owned `presenceLeaseId` next to `previewPlaybackMode: 'loop'`, and
+ * the heartbeat renews that lease at the documented cadence so the runtime's
+ * own lease timer — never a falsified action-group duration — decides how
+ * long the loop survives. An explicit `stop()` releases the lease with
+ * `stop-action-group`; if renewals ever stop, the runtime's lease timeout
+ * returns the pet to idle on its own.
+ */
+interface ActiveLoopPresence {
+	actionToken: PetRuntimeActionGroupMode;
+	actionGroupId: string;
+	presenceLeaseId: string;
+	generation: number;
+}
+
 export function createActionPreviewSession<TRequest extends ActionPreviewRequest = ActionPreviewRequest>({
 	host,
 	appearance,
@@ -118,11 +131,46 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	let disposed = false;
 	let requestGeneration = 0;
 	let previewActionGroupsOverridden = false;
+	let activeLoopPresence: ActiveLoopPresence | null = null;
+	let loopHeartbeatId: number | null = null;
+
+	function stopLoopPresence(): void {
+		if (loopHeartbeatId !== null) {
+			window.clearInterval(loopHeartbeatId);
+			loopHeartbeatId = null;
+		}
+		activeLoopPresence = null;
+	}
+
+	function beginLoopPresence(
+		actionToken: PetRuntimeActionGroupMode,
+		actionGroupId: string,
+		generation: number,
+	): string {
+		stopLoopPresence();
+		const presenceLeaseId = `action-preview-loop:${actionGroupId}:${generation}`;
+		activeLoopPresence = { actionToken, actionGroupId, presenceLeaseId, generation };
+		loopHeartbeatId = window.setInterval(() => {
+			const loop = activeLoopPresence;
+			if (disposed || !loop || loop.generation !== requestGeneration) {
+				stopLoopPresence();
+				return;
+			}
+			void runtime.dispatch({
+				type: 'renew-action-group-presence',
+				actionToken: loop.actionToken,
+				actionGroupId: loop.actionGroupId,
+				presenceLeaseId: loop.presenceLeaseId,
+			});
+		}, PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+		return presenceLeaseId;
+	}
 
 	const emit = (): void => { if (!disposed) onStateChange?.({ ...state }); };
 	const settle = (): void => {
 		if (!mounted || disposed || state.phase === 'error') return;
 		if (currentProjection?.visualSlot === 'idle') {
+			stopLoopPresence();
 			state = { ...state, phase: 'idle', request: null };
 			emit();
 			const next = pendingRequest;
@@ -190,6 +238,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	function fail(message: string): void {
 		pendingRequest = null;
 		requestGeneration += 1;
+		stopLoopPresence();
 		restorePreviewActionGroups();
 		state = { ...state, phase: 'error', request: null, message };
 		void runtime.dispatch({ type: currentProjection?.visualSlot === 'working' ? 'toggle-working' : 'interrupt-rest-cycle' });
@@ -198,21 +247,22 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 
 	function start(request: TRequest): void {
 		const projectedGroup = projection.actionGroups.find((candidate) => candidate.id === request.actionGroupId);
-		if (
-			!projectedGroup
-			|| (projectedGroup.materialPool?.enabledMaterials.length ?? 0) === 0
-			|| !isRequestPlayable(request, projectedGroup)
-		) {
+		if (!projectedGroup || !isRequestPlayable(request, projectedGroup)) {
 			fail(messages.unavailable);
 			return;
 		}
 		const playbackMode = request.playbackMode ?? 'once';
 		const generation = ++requestGeneration;
+		stopLoopPresence();
 		restorePreviewActionGroups();
-		const resolvedGroup = resolveActionGroup?.(request, projectedGroup) ?? projectedGroup;
-		const group = playbackMode === 'loop' && isTemporaryMode(resolvedGroup.slot)
-			? { ...resolvedGroup, editable: { ...resolvedGroup.editable, durationMs: ACTION_PREVIEW_LOOP_HOLD_MS } }
-			: resolvedGroup;
+		// The resolver seam may substitute an in-memory group (for example a
+		// catalog sample asset) when the projected pool has no material, so
+		// material sufficiency is judged on the resolved group.
+		const group = resolveActionGroup?.(request, projectedGroup) ?? projectedGroup;
+		if (group.materialPool.enabledMaterials.length === 0 && !group.resolvedVisual?.src) {
+			fail(messages.unavailable);
+			return;
+		}
 		if (group !== projectedGroup) applyPreviewActionGroups(group);
 		void runtime.dispatch({
 			type: 'update-selected-applied-actions',
@@ -220,32 +270,73 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		});
 		state = { phase: 'trigger', request, lastRequest: request, message: null };
 		emit();
-		if (group.slot === 'idle') {
-			state = { ...state, phase: 'idle', request: null };
+		const slot = group.slot;
+		if (slot === 'idle') {
+			// The idle slot is already the runtime's baseline surface: its
+			// selected applied action is rendered continuously rather than entered
+			// through a temporary transition. Keep the request visible to the
+			// viewer so loop controls and replay still have honest state instead of
+			// silently accepting a no-op play.
+			state = { ...state, phase: 'action' };
 			emit();
 			return;
 		}
-		void runtime.dispatch(group.slot === 'working'
-			? { type: 'toggle-working' }
-			: { type: 'play-action-group', actionToken: group.slot, actionGroupId: group.id, previewPlaybackMode: playbackMode })
-			.then((result) => {
-				if (disposed || generation !== requestGeneration) return;
-				if (result.status !== 'accepted') fail(messages.dispatchRejected);
-			}).catch(() => {
-				if (!disposed && generation === requestGeneration) fail(messages.dispatchFailed);
-			});
+		if (slot === 'working') {
+			void runtime.dispatch({ type: 'toggle-working' });
+			return;
+		}
+		// Temporary slots auto-return once `editable.durationMs` elapses. A
+		// loop keeps its slot open through a presence lease that the heartbeat
+		// renews; the projected hold itself is never rewritten.
+		const presenceLeaseId = playbackMode === 'loop' && isTemporaryMode(slot)
+			? beginLoopPresence(slot, group.id, generation)
+			: undefined;
+		void runtime.dispatch({
+			type: 'play-action-group',
+			actionToken: slot,
+			actionGroupId: group.id,
+			previewPlaybackMode: playbackMode,
+			...(presenceLeaseId !== undefined ? { presenceLeaseId } : {}),
+		}).then((result) => {
+			if (disposed || generation !== requestGeneration) return;
+			if (result.status !== 'accepted') fail(messages.dispatchRejected);
+		}).catch(() => {
+			if (!disposed && generation === requestGeneration) fail(messages.dispatchFailed);
+		});
 	}
 
 	function stop(): void {
 		pendingRequest = null;
 		requestGeneration += 1;
-		restorePreviewActionGroups();
-		if (currentProjection?.visualSlot !== 'idle') {
-			void runtime.dispatch({ type: currentProjection?.visualSlot === 'working' ? 'toggle-working' : 'interrupt-rest-cycle' });
-		} else if (!transitionPending) {
-			state = { ...state, phase: 'idle', request: null, message: null };
-			emit();
+		const loop = activeLoopPresence;
+		stopLoopPresence();
+		const settleStoppedPlayback = (): void => {
+			if (currentProjection?.visualSlot !== 'idle') {
+				void runtime.dispatch({ type: currentProjection?.visualSlot === 'working' ? 'toggle-working' : 'interrupt-rest-cycle' });
+			} else if (!transitionPending) {
+				state = { ...state, phase: 'idle', request: null, message: null };
+				emit();
+			}
+		};
+		if (loop) {
+			// Explicit loop stop: release the leased action group through the
+			// runtime's own stop command, then restore any preview override.
+			void runtime.dispatch({
+				type: 'stop-action-group',
+				actionToken: loop.actionToken,
+				actionGroupId: loop.actionGroupId,
+				presenceLeaseId: loop.presenceLeaseId,
+			}).then((result) => {
+				if (disposed) return;
+				if (result.status !== 'accepted') settleStoppedPlayback();
+			}).catch(() => {
+				if (!disposed) settleStoppedPlayback();
+			});
+			restorePreviewActionGroups();
+			return;
 		}
+		restorePreviewActionGroups();
+		settleStoppedPlayback();
 	}
 
 	function play(request: TRequest): void {
@@ -298,6 +389,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			disposed = true;
 			requestGeneration += 1;
 			pendingRequest = null;
+			stopLoopPresence();
 			restorePreviewActionGroups();
 			resizeObserver?.disconnect();
 			window.removeEventListener('resize', fit);

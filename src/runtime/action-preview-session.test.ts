@@ -2,7 +2,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActionWorkflowPreviewData } from '../playground/pet-action-workflow-preview';
-import { PET_FLIP_TRANSITION_MS } from './pet-runtime-contract';
+import {
+	PET_FLIP_TRANSITION_MS,
+	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
+	PET_PRESENCE_LEASE_TIMEOUT_MS,
+} from './pet-runtime-contract';
 import {
 	createActionPreviewSession,
 	type ActionPreviewRequest,
@@ -59,21 +63,51 @@ describe('action preview session', () => {
 		expect(host.querySelector('.pet-stage')?.classList.contains('pet--idle')).toBe(true);
 	});
 
-	it('keeps a loop request playing past the projected hold until an explicit stop', () => {
-		const { host, session, state, groupBySlot, holdMs } = mountSession();
-		session.play({ id: 'loop-head-pat', actionGroupId: groupBySlot('feedback-head-pat').id, playbackMode: 'loop' });
+	it('keeps a loop request looping across presence-lease windows until an explicit stop', () => {
+		const { host, session, state, groupBySlot } = mountSession();
+		const group = groupBySlot('feedback-head-pat');
+		const projectedHoldMs = group.editable.durationMs;
+		expect(projectedHoldMs).toBeLessThan(PET_PRESENCE_LEASE_TIMEOUT_MS);
+		session.play({ id: 'loop-head-pat', actionGroupId: group.id, playbackMode: 'loop' });
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(state().phase).toBe('action');
+		expect(state().request?.id).toBe('loop-head-pat');
 		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('loop');
-		vi.advanceTimersByTime(holdMs('feedback-head-pat') * 12);
+		// True loop semantics: the projected action group hold is never
+		// rewritten into a fake 24h duration.
+		expect(group.editable.durationMs).toBe(projectedHoldMs);
+		// The loop must survive the projected hold and several presence-lease
+		// windows; only the heartbeat renewals keep the runtime lease alive.
+		expect(PET_PRESENCE_LEASE_TIMEOUT_MS).toBeGreaterThan(PET_PRESENCE_HEARTBEAT_INTERVAL_MS * 2);
+		vi.advanceTimersByTime(PET_PRESENCE_LEASE_TIMEOUT_MS * 3);
 		expect(state().phase).toBe('action');
 		expect(state().request?.id).toBe('loop-head-pat');
 		expect(host.querySelector('.pet-stage')?.classList.contains('pet--feedback-head-pat')).toBe(true);
+		// No 24h ceiling either: renewals carry the loop past the old hack.
+		vi.advanceTimersByTime(25 * 3_600_000);
+		expect(state().phase).toBe('action');
+		expect(state().request?.id).toBe('loop-head-pat');
 		session.stop();
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(state().phase).toBe('idle');
 		expect(state().request).toBeNull();
+		expect(state().lastRequest?.id).toBe('loop-head-pat');
 		expect(host.querySelector('.pet-stage')?.classList.contains('pet--idle')).toBe(true);
+	});
+
+	it('restarts a loop from a fresh playback origin on replay', () => {
+		const { host, session, state, groupBySlot } = mountSession();
+		session.play({ id: 'loop-head-pat', actionGroupId: groupBySlot('feedback-head-pat').id, playbackMode: 'loop' });
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('action');
+		session.replay();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(state().phase).toBe('action');
+		expect(state().request?.id).toBe('loop-head-pat');
+		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('loop');
+		session.stop();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('idle');
 	});
 
 	it('keeps a working-slot request active until it is stopped explicitly', () => {
@@ -154,6 +188,77 @@ describe('action preview session', () => {
 		expect(Array.from(host.querySelectorAll('img')).some((image) => image.getAttribute('src') === exampleSrc)).toBe(true);
 		expect(data.projection.actionGroups.every((candidate) => candidate.resolvedVisual?.src !== exampleSrc)).toBe(true);
 		expect(group.resolvedVisual?.src ?? '').not.toBe(exampleSrc);
+	});
+
+	it('previews a resolver-substituted sample material when the projected pool is empty', () => {
+		const data = createActionWorkflowPreviewData();
+		const host = document.createElement('div');
+		const sampleSrc = 'data:image/png;base64,SAMPLE-MATERIAL';
+		const sampleMaterial = {
+			id: 'sample-material',
+			assetRef: null,
+			src: sampleSrc,
+			enabled: true,
+			isLegacySingleMaterial: true,
+			label: '示例素材',
+		};
+		const projection = {
+			...data.projection,
+			actionGroups: data.projection.actionGroups.map((group) => group.slot === 'rest-tiptoe'
+				? {
+						...group,
+						resolvedVisual: undefined,
+						materialPool: { ...group.materialPool, materials: [], enabledMaterials: [], coverMaterial: null },
+					}
+				: group),
+		};
+		const session = createActionPreviewSession({
+			host,
+			appearance: data.appearance,
+			projection,
+			resolveActionGroup: (_request, actionGroup) => ({
+				...actionGroup,
+				materialPool: {
+					...actionGroup.materialPool,
+					usesLegacySingleMaterial: true,
+					materials: [sampleMaterial],
+					enabledMaterials: [sampleMaterial],
+					coverMaterial: sampleMaterial,
+				},
+				resolvedVisual: { src: sampleSrc, hitTestSrc: sampleSrc, assetKey: sampleMaterial.id },
+			}),
+		});
+		destroy = session.destroy;
+		const group = projection.actionGroups.find((candidate) => candidate.slot === 'rest-tiptoe')!;
+		session.play({ id: 'sample-rest-tiptoe', actionGroupId: group.id });
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(session.getState().phase).toBe('action');
+		expect(Array.from(host.querySelectorAll('img')).some((image) => image.getAttribute('src') === sampleSrc)).toBe(true);
+		// The host projection keeps reporting the empty pool it actually has.
+		expect(group.materialPool.enabledMaterials).toHaveLength(0);
+		expect(group.resolvedVisual).toBeUndefined();
+	});
+
+	it('still fails requests whose resolved group has no previewable material', () => {
+		const data = createActionWorkflowPreviewData();
+		const host = document.createElement('div');
+		const projection = {
+			...data.projection,
+			actionGroups: data.projection.actionGroups.map((group) => group.slot === 'rest-tiptoe'
+				? {
+						...group,
+						resolvedVisual: undefined,
+						materialPool: { ...group.materialPool, materials: [], enabledMaterials: [], coverMaterial: null },
+					}
+				: group),
+		};
+		const session = createActionPreviewSession({ host, appearance: data.appearance, projection });
+		destroy = session.destroy;
+		const group = projection.actionGroups.find((candidate) => candidate.slot === 'rest-tiptoe')!;
+		session.play({ id: 'empty', actionGroupId: group.id });
+		expect(session.getState().phase).toBe('error');
+		expect(session.getState().message).toBe('该动作暂无可用素材，无法试演');
+		expect(host.querySelector('.pet-stage')?.classList.contains('pet--idle')).toBe(true);
 	});
 
 	it('stops loop previews when the page becomes hidden', () => {

@@ -151,6 +151,8 @@ export interface ActionTemplateView {
 		readonly availability: ActionTemplateRuntimeAvailability;
 	};
 	readonly previewAsset: ActionTemplatePreviewAssetView;
+	/** Catalog base asset used only when a selected action group has no material. */
+	readonly catalogBaseAssetSrc: string | null;
 	readonly currentSuiteUsage: {
 		readonly selectedByActionGroupIds: readonly string[];
 		readonly isSelectedInCurrentSuite: boolean;
@@ -385,6 +387,7 @@ function createActionTemplateView(
 			options.readySelections,
 			options.selectedByActionGroupIds,
 		),
+		catalogBaseAssetSrc: item.baseAssetSrc,
 		currentSuiteUsage: {
 			selectedByActionGroupIds: [...options.selectedByActionGroupIds],
 			isSelectedInCurrentSuite: options.selectedByActionGroupIds.length > 0,
