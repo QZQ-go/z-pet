@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-08
-> 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影
+> 最后更新：2026-10-03
+> 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外与 presence lease 落点
 
 ## 职责
 
@@ -315,6 +315,13 @@
 - 它在长期架构文档中被显式承认，而不是隐式散落在 UI 适配层
 
 当前已批准的例外是 `action editor action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，动作编辑动作组 preview 可以在 UI 层模拟一次性 applied action 的生命周期：先输出 `data-pet-playback-mode="once"` 原速播放动作，动作完成后清掉 preview DOM 上的 applied action / playback / effect 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作。这个节奏不能把动作整体放慢，也不能用 CSS infinite loop 代替；动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
+
+第二个受控例外是共享隔离预览 session（`src/runtime/action-preview-session.ts`，2026-10-03 记录）：playground 工作流预览、蓝图试演与 `动作模板` 展览页共用的 `ActionPreviewSession` 在隔离 runtime 中执行真实 `play-action-group` / `stop-action-group` 命令，消费宿主 projection 的副本，不改写 contract、持久化绑定或宿主 projection。它的两处受控偏差是：
+
+- `resolveActionGroup` 接缝可以在内存中替换动作组（例如当前套组无素材时替换为模板 catalog base asset 的“示例素材”、或覆盖 summary 中的模板事实）；替换只 dispatch 给隔离 runtime，并在 stop、失败、重播与销毁时恢复投影，不写入宿主 projection、preferences 或套组。展览页为无套组动作组的槽位生成的稳定合成组（`action-template-preview:<slot>`，见 `src/console/action-templates-page.ts`）同样只存在于隔离投影副本。
+- loop 预览不再伪造动作组停留时长，改走 runtime presence lease：`play-action-group` 携带 session 生成的 `presenceLeaseId` 与 `previewPlaybackMode: "loop"`，session 按 `PET_PRESENCE_HEARTBEAT_INTERVAL_MS`（15s）心跳 `renew-action-group-presence`，显式 `stop()` 用 `stop-action-group` 释放；心跳停止时由 runtime 自身 lease timeout（`PET_PRESENCE_LEASE_TIMEOUT_MS`，120s）回到静息。动作组 contract 中的 `duration` / hold 字段保持原值。
+
+回归护栏：`src/runtime/action-preview-session.test.ts` 断言 loop 跨多个 lease 窗口仍在播放且投影中的动作组 hold 未被改写、resolver 替换只在隔离 runtime 生效、宿主投影保持空素材事实；`src/console/action-templates-page.test.ts` 断言合成组与新增 slot 不泄漏进宿主 projection。
 
 ## 受控新增动作组的边界
 

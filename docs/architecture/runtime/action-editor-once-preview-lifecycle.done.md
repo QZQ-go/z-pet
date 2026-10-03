@@ -1,7 +1,7 @@
 # Action Editor Once Preview Lifecycle
 
 > 状态：done  
-> 最后更新：2026-04-25  
+> 最后更新：2026-10-03
 > 适用范围：独立控制台 / 动作编辑动作组卡片 preview
 
 ## 背景
@@ -57,6 +57,9 @@
 - `src/styles/action-editor.css`
   - 只负责 canonical once / loop motion layer 的视觉表现。
   - 不拥有 action editor once preview cadence keyframes。
+- `src/runtime/action-preview-session.ts`（2026-10-03 记录）
+  - 共享隔离预览 session：playground 工作流预览、蓝图试演与 `动作模板` 展览页共用；它运行真实隔离 runtime，once 完成由 runtime motion lifecycle 与动作组 hold 决定，不复用本文的 4s perceptibility cadence，也不在 UI 层自建计时器。
+  - loop 维持走 runtime presence lease（`presenceLeaseId` + 心跳续租 + 显式 `stop-action-group`），受控例外登记见 [pet-action-group-contract.done.md](./pet-action-group-contract.done.md)。
 
 ## 回归护栏
 
@@ -66,6 +69,8 @@
   - 约 4s 总周期结束后，preview 重新进入 action phase。
 - `src/styles.test.ts`
   - 反向约束 action editor once preview 不再出现 CSS infinite cadence selector 或 `pet-action-editor-preview-*-once-cadence` keyframes。
+- `src/runtime/action-preview-session.test.ts` / `src/console/action-templates-page.test.ts`（2026-10-03）
+  - 覆盖共享 session 的 once 按原速完成并回落、loop 仅显式停止、页面隐藏 / 销毁停止并清理，以及预览 override 不污染宿主 projection；这两处预览不引入 cadence keyframes。
 
 ## 与 runtime handoff 的关系
 

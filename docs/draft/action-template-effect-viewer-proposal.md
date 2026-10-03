@@ -1,7 +1,7 @@
 # 动作模板展览页与蓝图 Inspector 开发方案
 
-> 状态：产品方向与命名已裁决（2026-10-02），待实现与视觉细化
-> 最后更新：2026-10-02
+> 状态：MVP 已实现并完成本轮收尾验证（阶段提交 `63fd31b4`，修正提交 `d7a408b2`）；后续增强另列待办
+> 最后更新：2026-10-03
 > 适用范围：动作模板展览页、蓝图 Inspector 局部预览、共享预览内核、控制台入口与 runtime 对齐
 
 ## 结论先行
@@ -28,6 +28,64 @@
 4. 展览页与 Inspector 共享动作事实、预览 runtime、舞台和语义展示内核，但使用两套独立的页面组件；
 5. 展览页承担发现与理解，蓝图承担行为编排，动作编辑承担配置修改；三者不合并成一个大组件或一个混合页面；
 6. 从 Inspector 进入展览页时带入当前动作上下文，从 sidebar 直接进入时不依赖蓝图上下文。
+
+## 当前实现状态（2026-10-03）
+
+Phase A–C（共享 preview session、ViewModel + presentation、展览页 MVP）与蓝图 Inspector 的“查看动作模板”上下文入口已落地，并由阶段提交 `63fd31b4` 与修正提交 `d7a408b2` 固化。下文方案正文仍是设计依据；本节记录当前代码事实与剩余待办。
+
+### 已落地模块
+
+- `src/runtime/action-preview-session.ts`：共享 `ActionPreviewSession`，负责隔离 runtime 的创建、`play` / `replay` / `stop`、once 完成、loop 维持、页面隐藏停止与销毁清理。`src/playground/pet-action-workflow-preview.ts` 已改为消费该 session，playground / 蓝图试演与展览页共用同一预览内核。
+- `src/console/action-templates-view-model.ts` + `src/console/action-effect-presentation.ts`：只读模板事实组合（catalog、runtime 注册、当前套组、素材解析）与 loop/once、时长、动效组成、定性幅度的展示语义。
+- `src/console/action-templates-page.ts`：一级展览页 shell（舞台、模板轨、筛选、详情、播放控制），样式在 `src/styles/console-action-templates.css`。
+- `src/console/panels.ts` 注册可见一级 section `action-templates`（动作模板）；蓝图 inspector 的“查看动作模板”经 `src/console/app-section-interactions.ts` 携带动作组 / 状态组上下文进入，落地时默认“当前套组”视图并套用状态组筛选；从 sidebar 直接进入时默认“全部模板”，不伪造蓝图返回关系。
+- 页面临时状态（来源、初始模板、视图与筛选）保存在 `src/console/action-editor-assets-state.ts` 的 action template state，不写入套组或 preferences。
+
+### Loop 播放的 presence lease 语义
+
+loop 预览不再改写动作组 `editable.durationMs`（早期用 24h hold 覆盖的方案已移除），改为复用 runtime 的 presence lease 通道：
+
+- `play-action-group` 携带 session 生成的 `presenceLeaseId` 与 `previewPlaybackMode: "loop"`；
+- session 以 `PET_PRESENCE_HEARTBEAT_INTERVAL_MS`（15s）节奏派发 `renew-action-group-presence` 续租；
+- 显式 `stop()` 通过 `stop-action-group` 释放租约；重播、页面隐藏与销毁同样终止心跳；
+- 心跳停止时由 runtime 自身的 lease timeout（`PET_PRESENCE_LEASE_TIMEOUT_MS`，120s）把桌宠收回静息，不依赖 UI 侧计时兜底，也不伪造动作组停留时长。
+
+### 当前套组 / 全部模板行为
+
+- “全部模板”列出 runtime 已注册模板；卡片只负责选择，选择不自动播放，播放必须显式点击。
+- “当前套组”按动作组（而不是模板过滤结果）列出条目：卡片主标题是该动作组当前生效的模板，附动作组名、状态组与素材状态；没有可用素材的动作组明确标记“示例素材”，试演时经 resolver 回落到该模板的 catalog base asset。
+- 当前套组从未选择的模板不再借用无关动作组的素材与回落故事，详情显示“未选择此模板”。
+- 页面存续期只持有一个 preview session；切换模板只更新选择与详情，不重建舞台。模板基础槽位在当前套组没有对应动作组时（例如 `rest-looking`），在隔离投影副本中使用稳定的按槽位合成动作组（`action-template-preview:<slot>`），宿主 projection 不受污染。
+- 重播始终作用于舞台当前展示的模板，避免切换选择后重放到过期目标；从蓝图进入时先锚定该动作组的生效模板再允许自由切换。
+
+### 视觉与响应式修正（已随 `d7a408b2` 提交）
+
+- 单列断点从 760px 调整为 900px：`console-action-templates__workspace` 折为单列，详情列取消独立 max-height（回到主滚动域），舞台列最小高度 400px。
+- stage sizing 修正：嵌入式 pet stage 不再被强制 `inset: 0` / 100% 宽高，尺寸交回 preview session 的 viewport fit 计算。
+- 舞台列最小高度降为 440px、详情列最大高度 500px，减少首屏空白。
+
+### 测试结果（2026-10-03 定向运行）
+
+`npx vitest run` 定向运行四个相关文件全部通过（共 36 个用例）：`action-templates-view-model.test.ts` 7 个、`action-preview-session.test.ts` 13 个、`action-templates-page.test.ts` 8 个、`pet-action-workflow-preview.test.ts` 8 个。另由全量测试覆盖 `action-effect-presentation.test.ts` 9 个。session 测试覆盖 loop 跨 presence-lease 窗口续播、不受旧的 24h 上限约束、replay 从新起点开始、resolver 替换示例素材以及替换后仍无素材时明确失败；page 测试覆盖单一持久 session、显式停止、idle 基线播放、不可用模板门控、示例素材标记、“未选择此模板”空态与宿主投影不被合成组污染。
+
+最终门禁结果：`npm test` 通过（299 个测试文件、3543 个用例通过、1 个跳过），`npm run build` 通过，`npm run docs:check` 通过；仓库当前没有 `check:submodules` npm script，等价核对 `git submodule status --recursive` 与 `git ls-files --stage` 均无子模块条目。
+
+### 浏览器 QA 与截图证据
+
+使用 Ego Browser TaskSpace 26、页面 `p1` 在 `http://127.0.0.1:1420/?view=console&section=action-templates` 完成四档 WebView 语义与布局 QA，均为 DPR 1：
+
+- `1100×760`：document `1100 / 1100`，舞台宿主约 `550×362`，详情约 `428×534`，模板轨起点约 `y=710`；
+- `960×600`：document `960 / 960`，舞台宿主约 `469×362`，详情约 `369×534`，模板轨起点约 `y=710`；
+- `820×620`：document `820 / 820`，单列布局，舞台宿主约 `710×282`，详情约 `740×853`，模板轨约 `y=1537`；
+- `560×420`：document `560 / 560`，单列长页面，舞台宿主约 `490×282`，详情约 `520×945`，模板轨约 `y=1637`。
+
+四档均无页面级横向溢出；舞台在修正 sizing 后保持居中，窄窗口滚动归属清晰。已实际核查选择不自动播放、once / loop 显式播放与停止、当前套组动作组上下文和选择后的焦点恢复。Ego Browser 的 `page.screenshot()` / `Page.captureScreenshot` 即使关闭动画仍超时，未保存截图；这是工具限制，不附伪造图像证据。
+
+### 剩余待办（未完成，不视为已交付）
+
+- 蓝图 Inspector 目前只在既有 inspector 中提供“查看动作模板”入口，方案中的独立紧凑模板摘要组件（`BlueprintActionInspector`）尚未实现。
+- motion preset presentation metadata 已有首版文案，`intensity / properties / summary` 的具体中文词汇仍待视觉细化阶段确认。
+- 维护者三层对照面（Phase 3）未开始。
 
 ## 调查得到的当前事实
 
