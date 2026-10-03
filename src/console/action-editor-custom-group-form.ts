@@ -6,13 +6,15 @@ import {
 } from "../suite/pet-action-editor-model";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
+import { PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS, PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS, type PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
+import { PET_ACTION_EFFECT_PRESET_SEMANTICS } from "../runtime/pet-motion-contract";
+import { PET_ACTION_REVIEW_BASE_SLOTS } from "../runtime/pet-action-template-catalog";
 import {
   type PetGalleryItem,
   type PetPreferences,
   type SuiteAssetRef,
 } from "../state/pet-preferences";
 import {
-  renderActionEditorActionGroupPreviewMedia,
   type PetSystemGalleryItem,
 } from "./panels";
 import { renderConsolePetStageFrame } from "./pet-preview-stage";
@@ -35,6 +37,74 @@ export interface CustomActionGroupDraft {
   imageSrc: string;
   durationMs: number;
   selectedAppliedActionId: string | null;
+}
+
+function renderActionTemplateAuthoringBlock(baseSlot: PetVisualSlot): string {
+	const baseSlotOptions = Object.values(PET_ACTION_REVIEW_BASE_SLOTS).map((slot) => `
+				<option value="${escapeHtml(slot.id)}"${slot.id === baseSlot ? " selected" : ""}>${escapeHtml(slot.label)}</option>
+			`.trim()).join("");
+	const presetOptions = Object.entries(PET_ACTION_EFFECT_PRESET_SEMANTICS).map(([id, semantic]) => `
+					<label class="pet-action-editor-create-group-page__template-preset">
+						<input type="checkbox" value="${escapeHtml(id)}" data-action-template-preset${id === "translate-y-bob" ? " checked" : ""} />
+						<span>${escapeHtml(semantic.label)}</span>
+					</label>
+				`.trim()).join("");
+	return `
+				<section class="pet-action-editor-create-group-page__template-authoring" data-action-editor-create-template-section>
+					<div class="pet-action-editor-create-group-page__template-authoring-header">
+						<div>
+							<p class="pet-action-editor-create-group-page__group-eyebrow">Template</p>
+							<h3>创建 / 复制动作模板</h3>
+							<p class="pet-action-editor-create-group-page__template-help">组合现有动效预设，保存到当前套组后即可在本动作组中引用。</p>
+						</div>
+						<div class="pet-action-editor-create-group-page__template-authoring-actions">
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-template-authoring-open="create">新建模板</button>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-template-authoring-open="copy">复制选中模板</button>
+						</div>
+					</div>
+					<div class="pet-action-editor-create-group-page__template-editor" data-action-template-authoring-editor hidden>
+						<div class="pet-action-editor-create-group-page__template-editor-grid">
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-id">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">模板 ID</span>
+								<input id="action-template-authoring-id" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-template-id type="text" value="user/action-template" />
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-label">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">名称</span>
+								<input id="action-template-authoring-label" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-template-label type="text" value="新动作模板" />
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-english">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">英文名</span>
+								<input id="action-template-authoring-english" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-template-english type="text" value="" />
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-base-slot">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准槽位</span>
+								<select id="action-template-authoring-base-slot" class="${PET_CONSOLE_UI_CLASSES.select}" data-action-template-base-slot>${baseSlotOptions}</select>
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__template-description" for="action-template-authoring-description">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">描述</span>
+								<textarea id="action-template-authoring-description" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-template-description rows="2"></textarea>
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-playback">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">播放方式</span>
+								<select id="action-template-authoring-playback" class="${PET_CONSOLE_UI_CLASSES.select}" data-action-template-playback><option value="once" selected>单次</option><option value="loop">循环</option></select>
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-cycle">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作周期（毫秒）</span>
+								<input id="action-template-authoring-cycle" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-template-cycle type="number" min="${PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS}" max="${PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS}" step="1" value="3000" />
+							</label>
+						</div>
+						<fieldset class="pet-action-editor-create-group-page__template-presets">
+							<legend>动效预设</legend>
+							<div class="pet-action-editor-create-group-page__template-preset-grid">${presetOptions}</div>
+						</fieldset>
+						<p class="pet-action-editor-create-group-page__template-error" data-action-template-error role="alert" hidden></p>
+						<div class="pet-action-editor-create-group-page__template-editor-footer">
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-template-authoring-cancel>取消</button>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-template-authoring-save>保存模板并引用</button>
+						</div>
+					</div>
+				</section>
+	`.trim();
 }
 
 export function renderCustomActionGroupImagePickerPage({
@@ -126,8 +196,9 @@ export function getCustomActionGroupSlotOptions(
 
 function renderCustomActionGroupTemplateOptions(
   selectedAppliedActionId: string | null,
+  actionTemplates: readonly PetActionTemplateDefinitionV1[] = [],
 ): string {
-  return getFreeActivityActionTemplateCatalog()
+  return getFreeActivityActionTemplateCatalog(actionTemplates)
     .map((action) => {
       const selected = action.reviewActionId === selectedAppliedActionId;
 
@@ -138,27 +209,18 @@ function renderCustomActionGroupTemplateOptions(
     .join("");
 }
 
-function createCustomActionGroupTemplateSelectOptions(): Array<{
-  value: string;
-  label: string;
-}> {
-  return getFreeActivityActionTemplateCatalog().map((action) => ({
-    value: action.reviewActionId,
-    label: action.label,
-  }));
-}
-
 export function renderCustomActionGroupForm({
   actionGroups,
   actionGroupSettings,
-  imageItems,
   draft,
+  actionTemplates = [],
   initialStateGroupId: requestedStateGroupId,
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   imageItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
   draft: CustomActionGroupDraft | null;
+  actionTemplates?: readonly PetActionTemplateDefinitionV1[];
   initialStateGroupId?: PetActionEditorStateGroupId;
 }): string {
   const slotOptions = getCustomActionGroupSlotOptions(
@@ -193,40 +255,17 @@ export function renderCustomActionGroupForm({
     (initialSlotActionGroup
       ? `${initialSlotActionGroup.definition.name} 副本`
       : "新增动作组");
-  const initialImageSrc =
-    draft?.imageSrc ??
-    imageItems[0]?.src ??
-    initialSlotActionGroup?.materialPool.coverMaterial?.src ??
-    "";
   const initialSelectedAppliedActionId =
     draft?.selectedAppliedActionId ??
     initialSlotActionGroup?.editable.selectedAppliedActionId ??
-    getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
+    getFreeActivityActionTemplateCatalog(actionTemplates)[0]?.reviewActionId ??
     null;
-  const templateSelectOptions = createCustomActionGroupTemplateSelectOptions();
-  const initialPreviewAction =
-    initialSelectedAppliedActionId === null
-      ? null
-      : (getFreeActivityActionTemplateCatalog().find(
-          (action) => action.reviewActionId === initialSelectedAppliedActionId,
-        ) ?? null);
+  const templateSelectOptions = getFreeActivityActionTemplateCatalog(actionTemplates).map((action) => ({
+    value: action.reviewActionId,
+    label: action.label,
+  }));
   const initialDurationMs =
     draft?.durationMs ?? initialSlotActionGroup?.editable.durationMs ?? 5_000;
-  const previewMediaMarkup = renderActionEditorActionGroupPreviewMedia({
-    slot: initialSlot,
-    name: initialName,
-    previewSrc: initialImageSrc,
-    usesSystemDefault: false,
-    previewAppliedActionId:
-      initialPreviewAction?.reviewActionId ?? null,
-    previewRuntimePlaybackType:
-      initialPreviewAction?.playbackMode ?? null,
-    previewAppliedActionEffectPresets:
-      initialPreviewAction?.effectPresets.join(" ") ?? "",
-    imageMarkerAttribute:
-      "data-action-editor-create-group-image-preview",
-    stageVariant: "authoring-main",
-  });
   const previewActionMarkup = `
 		<button
 			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-create-group-page__menu-trigger"
@@ -243,7 +282,7 @@ export function renderCustomActionGroupForm({
 		</div>
 	`.trim();
   const previewStageMarkup = renderConsolePetStageFrame({
-    content: previewMediaMarkup,
+    content: `<span class="pet-action-editor-create-group-page__preview-host" data-action-editor-create-group-preview-host></span>`,
     className: "pet-action-editor-create-group-page__stage",
     variant: "authoring-main",
     actionMarkup: previewActionMarkup,
@@ -262,6 +301,11 @@ export function renderCustomActionGroupForm({
 						<h2>预览</h2>
 					</div>
 					${previewStageMarkup}
+					<div class="pet-action-editor-create-group-page__preview-controls">
+						<span data-action-editor-create-group-preview-status role="status">待命</span>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-preview-play>播放</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-preview-stop disabled>停止</button>
+					</div>
 				</div>
 					<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
 						<div class="pet-action-editor-create-group-page__inspector-header">
@@ -354,7 +398,7 @@ export function renderCustomActionGroupForm({
 										</div>
 										<div class="pet-action-editor-create-group-page__control-stack">
 											<select id="action-editor-create-group-template" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-template aria-hidden="true" tabindex="-1">
-												${renderCustomActionGroupTemplateOptions(initialSelectedAppliedActionId)}
+												${renderCustomActionGroupTemplateOptions(initialSelectedAppliedActionId, actionTemplates)}
 											</select>
 											${renderSelectMenu({
                   options: templateSelectOptions,
@@ -368,6 +412,7 @@ export function renderCustomActionGroupForm({
                 })}
 										</div>
 									</label>
+									${renderActionTemplateAuthoringBlock(initialSlot)}
 									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-duration">
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作时长</span>

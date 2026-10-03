@@ -1656,6 +1656,7 @@ function resolveSuitePackageImportFailureMessage(
 	if (
 		reason === "missing-action-routes" ||
 		reason === "invalid-action-routes" ||
+		reason === "invalid-action-templates" ||
 		reason === "invalid-manifest"
 	) {
 		return copy.failedArchiveMessage;

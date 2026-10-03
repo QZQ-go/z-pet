@@ -91,6 +91,12 @@ import {
   clonePetChatStageProfile,
   sanitizePetChatStageProfile,
 } from './pet-chat-stage-profile';
+import {
+  clonePetActionTemplateDefinition,
+  sanitizePetActionTemplateDefinitions,
+  validatePetActionTemplateDefinitions,
+  type PetActionTemplateDefinitionV1,
+} from '../runtime/pet-action-template-registry';
 
 export interface PetPreferencesCandidate {
   petScale?: unknown;
@@ -101,6 +107,7 @@ export interface PetPreferencesCandidate {
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
   actionGroupsV2?: unknown;
+  actionTemplates?: unknown;
   actionRoutes?: unknown;
   createdActionGroups?: unknown;
   actionGroupMaterialPools?: unknown;
@@ -253,6 +260,12 @@ function resolveTemplateSeededProvenanceAfterDefaultBackfill(
 
 export function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryItem[] {
   return galleryItems.map((item) => ({ ...item }));
+}
+
+export function clonePetActionTemplates(
+  templates: PetActionTemplateDefinitionV1[] | undefined,
+): PetActionTemplateDefinitionV1[] {
+  return (templates ?? []).map((template) => clonePetActionTemplateDefinition(template));
 }
 
 function clonePetSuiteActionGroup(
@@ -437,6 +450,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.actionEditorActionGroupSettings === undefined &&
     preferences.actionGroups === undefined &&
     preferences.actionGroupsV2 === undefined &&
+    preferences.actionTemplates === undefined &&
     preferences.createdActionGroups === undefined &&
     preferences.actionGroupMaterialPools === undefined &&
     preferences.removedActionEditorActionGroupIds === undefined &&
@@ -474,6 +488,9 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.installedAssetRegistry,
   );
   const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2);
+  const actionTemplates = sanitizePetActionTemplateDefinitions(
+    Array.isArray(preferences.actionTemplates) ? preferences.actionTemplates : [],
+  );
 
   return projectPetActionGroupState({
     id: DEFAULT_PET_SUITE_ID,
@@ -490,6 +507,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     actionEditorActionGroupSettings,
     actionGroups,
     ...(actionGroupsV2 ? { actionGroupsV2 } : {}),
+    ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
     createdActionGroups,
     actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
@@ -621,6 +639,9 @@ function sanitizeSuite(
     installedAssetRegistry,
   );
   const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(candidate.actionGroupsV2);
+  const actionTemplates = sanitizePetActionTemplateDefinitions(
+    Array.isArray(candidate.actionTemplates) ? candidate.actionTemplates : [],
+  );
   const provenance = sanitizePetSuiteProvenance(candidate.provenance, id);
   const importedAt = sanitizeSuiteImportedAt(candidate.importedAt);
   const shouldBackfillDefaultSystemAssets = options.backfillDefaultSystemAssets !== false &&
@@ -715,6 +736,7 @@ function sanitizeSuite(
     actionEditorActionGroupSettings,
     actionGroups: nextActionGroups,
     ...(nextActionGroupsV2 ? { actionGroupsV2: nextActionGroupsV2 } : {}),
+    ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
     ...(actionRoutes ? { actionRoutes } : {}),
     createdActionGroups,
     actionGroupMaterialPools: nextActionGroupMaterialPools,
@@ -861,6 +883,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(actionGroupsV2Projection?.actionGroups ?? suite.actionGroups),
     ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+    ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
     ...(actionRoutes ? { actionRoutes: clonePetActionRoutesV1(actionRoutes) } : {}),
     createdActionGroups: (actionGroupsV2Projection?.createdActionGroups ?? suite.createdActionGroups).map((group) => ({
       ...group,
@@ -913,10 +936,21 @@ export function sanitizePetSuitePackage(
     triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
     galleryItems: [],
   };
+  const rawSuite = typeof candidate.suite === 'object' && candidate.suite !== null
+    ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite }
+    : candidate.suite;
+  if (typeof rawSuite !== 'object' || rawSuite === null) {
+    return null;
+  }
+  const rawActionTemplates = (rawSuite as { actionTemplates?: unknown }).actionTemplates;
+  if (rawActionTemplates !== undefined) {
+    if (!Array.isArray(rawActionTemplates)
+      || validatePetActionTemplateDefinitions(rawActionTemplates).issues.length > 0) {
+      return null;
+    }
+  }
   const sanitizedSuite = sanitizeSuite(
-    typeof candidate.suite === 'object' && candidate.suite !== null
-      ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite }
-      : candidate.suite,
+    rawSuite,
     fallbackSuite,
     installedAssetRegistry,
     { backfillDefaultSystemAssets: false },
@@ -968,6 +1002,11 @@ export function synchronizeSuiteLibraryInput(
                 ? { actionGroupsV2: sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2) }
                 : suite.actionGroupsV2
                   ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) }
+                  : {}),
+              ...(preferences.actionTemplates
+                ? { actionTemplates: sanitizePetActionTemplateDefinitions(preferences.actionTemplates) }
+                : suite.actionTemplates
+                  ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) }
                   : {}),
               ...(preferences.actionRoutes
                 ? { actionRoutes: sanitizePetActionRoutesV1(preferences.actionRoutes) ?? suite.actionRoutes }

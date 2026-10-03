@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAppliedPetActionForMode, type PetAppliedPetAction } from './pet-applied-actions';
+import { adaptAppliedPetActionForMode, getAppliedPetActionForMode, type PetAppliedPetAction } from './pet-applied-actions';
 import {
 	PET_FLIP_TO_IDLE_CLASS,
 	PET_FLIP_TO_WORKING_CLASS,
@@ -94,6 +94,25 @@ function createTransitionRendererHarness() {
 describe('pet-runtime-renderer', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+	});
+
+	it('projects custom template cycles to CSS and clears the override for built-in or idle playback', () => {
+		const harness = createTransitionRendererHarness();
+		for (const [motionCycleMs, playbackType] of [[3_400, 'once'], [6_000, 'loop']] as const) {
+			const action = adaptAppliedPetActionForMode('user/slow-tilt', 'working', [{
+				schemaVersion: 1, id: 'user/slow-tilt', display: { label: 'Slow tilt' }, baseSlot: 'idle',
+				motion: { effectPresets: ['micro-tilt'], playbackType, motionCycleMs },
+			}]);
+			harness.render('working', false, action);
+			expect(harness.stage.dataset.petMotionCycleMs).toBe(String(motionCycleMs));
+			expect(harness.stage.style.getPropertyValue('--pet-action-motion-cycle')).toBe(`${motionCycleMs}ms`);
+			expect(harness.stage.dataset.petPlaybackMode).toBe(playbackType);
+		}
+		harness.render('working', false, getAppliedPetActionForMode('working'));
+		expect(harness.stage.dataset.petMotionCycleMs).toBeUndefined();
+		expect(harness.stage.style.getPropertyValue('--pet-action-motion-cycle')).toBe('');
+		harness.render('idle', false);
+		expect(harness.stage.style.getPropertyValue('--pet-action-motion-cycle')).toBe('');
 	});
 
 	it('notifies immediately after a static render has settled both faces', () => {

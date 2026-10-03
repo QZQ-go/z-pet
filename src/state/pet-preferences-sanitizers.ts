@@ -6,7 +6,6 @@ import type {
 import {
   adaptAppliedPetActionForMode,
   getAppliedPetActionsForMode,
-  getFreeActivityActionTemplateCatalog,
 } from '../runtime/pet-applied-actions';
 import {
   getPetActionEditorActionGroupDefinition,
@@ -405,10 +404,10 @@ function sanitizeActionEditorActionGroupSetting(
 	const storedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
 		? selectedAppliedActionId
 		: null;
+	// Explicit ids are references, including user/imported or temporarily missing
+	// definitions. Only the registry may decide whether they can execute.
 	const resolvedSelectedAppliedActionId = storedSelectedAppliedActionId !== null
-		? runtimeActions.some((action) => action.reviewActionId === storedSelectedAppliedActionId)
-			? storedSelectedAppliedActionId
-			: runtimeDefaultAppliedActionId
+		? storedSelectedAppliedActionId
 		: hasLegacyActionType
 			? runtimeDefaultAppliedActionId
 			: null;
@@ -512,7 +511,6 @@ function sanitizeCreatedActionGroup(
 	const visualSlot = candidate.visualSlot as PetVisualSlot;
 	const selectedAppliedActionId = candidate.selectedAppliedActionId;
 	const resolvedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
-		&& getFreeActivityActionTemplateCatalog().some((action) => action.reviewActionId === selectedAppliedActionId)
 		? selectedAppliedActionId
 		: null;
 	const requiredMotionDurationMs = resolveCreatedActionGroupRequiredMotionDurationMs(visualSlot, resolvedSelectedAppliedActionId);

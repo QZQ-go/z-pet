@@ -4,6 +4,7 @@ import {
 	adaptAppliedPetActionForMode,
 	adaptAppliedPetActionForModeResult,
 	getAppliedPetActionsForMode,
+	getAppliedPetActionForMode,
 	getFreeActivityActionTemplateCatalog,
 	getRuntimeActionTemplateCatalogEntries,
 	getRuntimeActionTemplateCatalog,
@@ -11,6 +12,20 @@ import {
 	resolveDefaultAppliedActionIdForMode,
 } from './pet-applied-actions';
 import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './pet-action-template-catalog';
+import { createPetActionTemplateRegistry } from './pet-action-template-registry';
+import type { PetMode } from './pet-state';
+
+const USER_TEMPLATE = {
+	schemaVersion: 1 as const,
+	id: 'user/tiny-cheer',
+	display: { label: '小小欢呼', englishName: 'Tiny cheer' },
+	baseSlot: 'working' as const,
+	motion: {
+		effectPresets: ['scale-pulse'] as const,
+		playbackType: 'once' as const,
+		motionCycleMs: 900,
+	},
+};
 
 describe('pet-applied-actions', () => {
 	it('maps the reviewed applied actions onto existing runtime modes', () => {
@@ -149,5 +164,85 @@ describe('pet-applied-actions', () => {
 				baseSlot: 'feedback-shy',
 			},
 		});
+	});
+
+	it('consumes suite-owned templates and adapts them across target slots', () => {
+		expect(getRuntimeActionTemplateCatalog([USER_TEMPLATE]).map((action) => action.reviewActionId)).toContain('user/tiny-cheer');
+		expect(adaptAppliedPetActionForMode('user/tiny-cheer', 'working', [USER_TEMPLATE])).toMatchObject({
+		reviewActionId: 'user/tiny-cheer',
+		mode: 'working',
+		label: '小小欢呼',
+	});
+		expect(adaptAppliedPetActionForModeResult('user/tiny-cheer', 'rest-phone', [USER_TEMPLATE])).toMatchObject({
+		ok: true,
+		adaptedAction: { mode: 'rest-phone' },
+		});
+	});
+
+	it('does not replace an explicit missing template with a default action', () => {
+		expect(getAppliedPetActionForMode('feedback-shy', 'missing-template')).toBeNull();
+	});
+
+	it('uses registry precedence for duplicate and reserved catalog ids', () => {
+		const templates = [
+			USER_TEMPLATE,
+			{ ...USER_TEMPLATE, display: { label: 'Duplicate must not replace the first' } },
+			{ ...USER_TEMPLATE, id: 'soft-breath' },
+			{ ...USER_TEMPLATE, id: 'slow-blink' },
+		];
+		const registry = createPetActionTemplateRegistry({ userTemplates: templates });
+		const catalog = getRuntimeActionTemplateCatalog(templates);
+		expect(catalog.map((entry) => entry.reviewActionId)).toEqual(
+			registry.entries.filter((entry) => registry.adapt(entry.definition.id, entry.definition.baseSlot).ok)
+				.map((entry) => entry.definition.id),
+		);
+		expect(catalog.filter((entry) => entry.reviewActionId === USER_TEMPLATE.id)).toHaveLength(1);
+		expect(catalog.find((entry) => entry.reviewActionId === USER_TEMPLATE.id)?.label).toBe('小小欢呼');
+		expect(adaptAppliedPetActionForMode('soft-breath', 'working', templates)).toMatchObject({ label: '静息', definition: { baseSlot: 'idle' } });
+		expect(adaptAppliedPetActionForModeResult('slow-blink', 'working', templates)).toMatchObject({
+			ok: false, reasonCode: 'not-runtime-registered',
+		});
+	});
+
+	it('returns the same structured failures as registry adaptation without hiding invalid templates as missing', () => {
+		const templates = [
+			{ ...USER_TEMPLATE, display: { label: '' } },
+			{ ...USER_TEMPLATE, id: 'user/short', motion: { ...USER_TEMPLATE.motion, motionCycleMs: 700 } },
+		];
+		const registry = createPetActionTemplateRegistry({ userTemplates: templates });
+		for (const id of [USER_TEMPLATE.id, 'user/short', 'missing-template', 'idle-baseline']) {
+			const expected = registry.adapt(id, 'rest-phone');
+			const actual = adaptAppliedPetActionForModeResult(id, 'rest-phone', templates);
+			expect(expected.ok).toBe(false);
+			if (!expected.ok) expect(actual).toMatchObject({ ok: false, reasonCode: expected.reasonCode, issues: expected.issues });
+			expect(getAppliedPetActionForMode('rest-phone', id, templates)).toBeNull();
+		}
+	});
+
+	it('validates unknown targets and resolves explicit cross-slot selections through the adapter', () => {
+		expect(adaptAppliedPetActionForModeResult(USER_TEMPLATE.id, 'unknown-slot' as PetMode, [USER_TEMPLATE])).toMatchObject({
+			ok: false, reasonCode: 'incompatible-target-slot',
+		});
+		expect(getAppliedPetActionForMode('rest-phone', USER_TEMPLATE.id, [USER_TEMPLATE])).toMatchObject({
+			reviewActionId: USER_TEMPLATE.id, mode: 'rest-phone', definition: { baseSlot: 'working' },
+		});
+	});
+
+	it('runs a validated suite-owned template through the same adapter', () => {
+		const template = {
+			schemaVersion: 1 as const,
+			id: 'user/idle-cheer',
+			display: { label: '欢呼' },
+			baseSlot: 'idle' as const,
+			motion: {
+				effectPresets: ['scale-pulse'] as const,
+				playbackType: 'once' as const,
+				motionCycleMs: 900,
+			},
+		};
+		const action = adaptAppliedPetActionForMode('user/idle-cheer', 'idle', [template]);
+		expect(action).toMatchObject({ reviewActionId: 'user/idle-cheer', mode: 'idle', playbackMode: 'once' });
+		expect(getRuntimeActionTemplateCatalog([template]).map((entry) => entry.reviewActionId)).toContain('user/idle-cheer');
+		expect(adaptAppliedPetActionForMode('missing-user-template', 'idle', [template])).toBeNull();
 	});
 });

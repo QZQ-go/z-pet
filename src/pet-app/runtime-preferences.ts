@@ -9,6 +9,7 @@ import type {
 	PetSchedulerConfig,
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
+import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import type { PetPreferences } from "../state/pet-preferences";
 import {
 	areSchedulerConfigsEqual,
@@ -18,6 +19,7 @@ import {
 
 interface PetRuntimePreferenceProjection {
 	selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
+	actionTemplates?: readonly PetActionTemplateDefinitionV1[];
 	triggerBindings: PetRuntimeTriggerBindings;
 	actionGroups: PetRuntimeActionGroups;
 	freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
@@ -70,6 +72,7 @@ export function syncPetRuntimePreferences({
 	void runtime.dispatch({
 		type: "update-action-groups",
 		actionGroups: runtimeProjection.actionGroups,
+		templateDefinitions: runtimeProjection.actionTemplates ?? [],
 	});
 	void runtime.dispatch({
 		type: "update-free-activity-action-groups",

@@ -97,6 +97,7 @@ export interface RenderConsoleMarkupOptions {
 		Record<PetVisualSlot, PetActionGroupSetting>
 	>;
 	actionGroups?: PetActionEditorSuiteActionGroupInput[];
+	actionTemplates?: import("../runtime/pet-action-template-registry").PetActionTemplateDefinitionV1[];
 	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
 	actionGroupMaterialPools?: PetActionGroupMaterialPool[];
 	removedActionEditorActionGroupIds: string[];
@@ -179,6 +180,7 @@ function renderActionEditorPanelMarkup({
 	appearance,
 	actionEditorModel,
 	actionEditorActionGroupSettings,
+	actionTemplates,
 	triggerBindings,
 	systemGalleryItems,
 	scopedGalleryItems,
@@ -203,6 +205,7 @@ function renderActionEditorPanelMarkup({
 	appearance: PetAppearanceConfig;
 	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
 	actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	actionTemplates?: import("../runtime/pet-action-template-registry").PetActionTemplateDefinitionV1[];
 	triggerBindings: PetTriggerBindings;
 	systemGalleryItems: ReturnType<typeof createSystemGalleryItems>;
 	scopedGalleryItems: ReturnType<typeof createSuiteScopedGalleryItems>;
@@ -290,9 +293,10 @@ function renderActionEditorPanelMarkup({
 							preferencesSnapshot: { gallerySystemItemNames },
 						})
 						: activeActionEditorAssetsPage === "create-group"
-							? renderCustomActionGroupForm({
-									actionGroups: actionEditorModel.actionGroups,
-									actionGroupSettings: actionEditorActionGroupSettings,
+			? renderCustomActionGroupForm({
+					actionGroups: actionEditorModel.actionGroups,
+					actionGroupSettings: actionEditorActionGroupSettings,
+					actionTemplates: actionTemplates ?? [],
 									imageItems: [
 										...scopedGalleryItems,
 										...systemGalleryItems,
@@ -656,6 +660,7 @@ export function renderConsoleMarkup({
 	appearanceSources,
 	actionEditorActionGroupSettings,
 	actionGroups,
+	actionTemplates,
 	createdActionGroups,
 	actionGroupMaterialPools,
 	removedActionEditorActionGroupIds,
@@ -727,6 +732,7 @@ export function renderConsoleMarkup({
 		appearanceSources,
 		actionGroupSettings: actionEditorActionGroupSettings,
 		actionGroups,
+		actionTemplates,
 		createdActionGroups,
 		actionGroupMaterialPools,
 		removedActionEditorActionGroupIds,
@@ -792,6 +798,7 @@ export function renderConsoleMarkup({
 									appearance,
 									actionEditorModel,
 									actionEditorActionGroupSettings,
+									actionTemplates,
 									triggerBindings,
 									systemGalleryItems,
 									scopedGalleryItems: actionEditorCatalog.galleryItems,

@@ -161,6 +161,9 @@ export async function exportActivePetSuitePackageArchive(
       schedulerConfig: suitePackage.suite.schedulerConfig,
       appearanceRefs,
       actionGroups: portableActionGroups,
+      ...(suitePackage.suite.actionTemplates && suitePackage.suite.actionTemplates.length > 0
+        ? { actionTemplates: suitePackage.suite.actionTemplates }
+        : {}),
       actionRoutes,
       galleryItems,
       ...(avatar ? { avatar } : {}),

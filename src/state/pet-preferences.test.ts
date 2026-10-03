@@ -1854,7 +1854,7 @@ describe("pet-preferences", () => {
 		]);
 	});
 
-	it("preserves cross-slot template ids for custom free-activity action groups", () => {
+	it("preserves cross-slot and missing template references for custom free-activity action groups", () => {
 		const storage = createStorageStub();
 		storage.setItem(
 			PREFERENCES_KEY,
@@ -1891,7 +1891,7 @@ describe("pet-preferences", () => {
 				stateGroupId: "free-activity",
 				visualSlot: "rest-phone",
 				durationMs: 7000,
-				selectedAppliedActionId: null,
+				selectedAppliedActionId: "missing-action",
 			},
 		]);
 	});
@@ -2109,7 +2109,7 @@ describe("pet-preferences", () => {
 		});
 	});
 
-	it("sanitizes invalid stored applied action ids back to the slot default", () => {
+	it("preserves missing stored applied action references for registry diagnostics", () => {
 		const storage = createStorageStub();
 
 		storage.setItem(
@@ -2126,11 +2126,11 @@ describe("pet-preferences", () => {
 
 		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"]).toEqual({
 			durationMs: 7000,
-			selectedAppliedActionId: "smug-tilt",
+			selectedAppliedActionId: "missing-action",
 		});
 	});
 
-	it("falls back invalid working template ids to the slot default instead of leaving them empty", () => {
+	it("preserves missing working template references instead of substituting the slot default", () => {
 		const storage = createStorageStub();
 
 		storage.setItem(
@@ -2147,7 +2147,7 @@ describe("pet-preferences", () => {
 
 		expect(loadPetPreferences(storage).actionEditorActionGroupSettings.working).toEqual({
 			durationMs: 7_000,
-			selectedAppliedActionId: "stumble-bounce",
+			selectedAppliedActionId: "missing-action",
 		});
 	});
 

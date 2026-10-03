@@ -635,6 +635,7 @@ export async function mountPetChatCompanionStage(
 				snapshot.preferences.actionEditorActionGroupSettings,
 			),
 			selectedAppliedActionIds: runtimeProjection.selectedAppliedActionIds,
+			templateDefinitions: runtimeProjection.actionTemplates,
 			triggerBindings: runtimeProjection.triggerBindings,
 			actionGroups: runtimeProjection.actionGroups,
 			freeActivityActionGroups: runtimeProjection.freeActivityActionGroups,

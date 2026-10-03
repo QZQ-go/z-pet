@@ -157,7 +157,11 @@ export type PetRuntimeCommand =
       type: "update-trigger-bindings";
       triggerBindings: PetRuntimeTriggerBindings;
     }
-  | { type: "update-action-groups"; actionGroups: PetRuntimeActionGroups }
+  | {
+      type: "update-action-groups";
+      actionGroups: PetRuntimeActionGroups;
+      templateDefinitions?: readonly import("./pet-action-template-registry").PetActionTemplateDefinitionV1[];
+    }
   | {
       type: "update-free-activity-action-groups";
       freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;

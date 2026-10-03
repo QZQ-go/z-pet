@@ -971,6 +971,7 @@ export function mountActiveConsoleSectionInteractions({
 				appearanceSources: preferences.appearanceSources,
 				actionGroupSettings: preferences.actionEditorActionGroupSettings,
 				actionGroups: preferences.actionGroups,
+				actionTemplates: preferences.actionTemplates,
 				createdActionGroups: preferences.createdActionGroups,
 				actionGroupMaterialPools: preferences.actionGroupMaterialPools,
 				removedActionEditorActionGroupIds:

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-24
+> 最后更新：2026-10-04
 > 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-catalog.ts` 中的动作定义变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
 
 ## 职责
@@ -278,6 +278,45 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 - 禁止把 joined effect preset 字符串当作 motion schema 来源
 - 禁止让控制台上的“当前动作”文案反向定义 contract
 - 禁止让 motion preset 绕过 canonical motion layer 直接定义长期 `.pet-image` selector 行为
+
+## V1 动作模板定义与 registry
+
+自 ZP-2026-0101 起，动作模板的可序列化事实源是
+`src/runtime/pet-action-template-registry.ts` 的
+`PetActionTemplateDefinitionV1`。它只保存动作身份、展示信息、基础槽位、
+安全 motion preset 组合、播放类型和模板自己的 `motionCycleMs`：
+
+```ts
+{
+  schemaVersion: 1,
+  id,
+  display: { label, englishName?, description? },
+  baseSlot,
+  motion: { effectPresets, playbackType, motionCycleMs },
+  notes?
+}
+```
+
+内置 catalog 通过适配层投影到该 schema；用户与导入模板保存在当前套组的
+`actionTemplates` 中，并由同一个 registry 查询。`runtimeRegistered`、来源、
+可删除性和 fallback anchor 属于 registry entry，不进入 portable definition。
+旧 catalog 的 `durationMs` / `loopMode` 只在迁移时映射为
+`motion.motionCycleMs` / `motion.playbackType`。
+
+ID 在套组内唯一，内置 ID 保留。作者入口建议使用 `user/` 前缀，但合法的
+历史 / 导入 ID 不因缺少前缀被改写；不同套组可以独立拥有同名模板。复制套组
+深拷贝定义，切换套组同时替换模板投影。包导入在写入素材前拒绝重复 ID、
+内置 ID 冲突、未知版本和非法 motion 定义，本地损坏数据恢复可以过滤非法
+定义，但保留动作组的显式引用用于诊断。
+
+`baseSlot` 记录创作的基础姿态，不限制在其他有效视觉槽位使用该模板。用户
+模板的周期是 500–60000ms 的整数，并需满足各 preset 的最短运动时长；同一
+validator 用于作者保存、包导入和 runtime 适配。用户模板将周期传到实际动效
+层和 once 完成计时；内置模板保留既有 preset 节奏与兼容标签。
+
+动作组仍单独持有停留时长、触发、素材池和回落目标。动作组引用模板 ID；模板
+缺失或目标槽位不兼容时，validator 返回结构化 reason，editor、preview 和
+runtime 将该选择标记为不可用，不静默改用另一模板。
 
 ## 与其他文档的关系
 

@@ -57,7 +57,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 正式控制台只通过 `交互蓝图` 进入动作创作。`动作素材`、`动作编辑` 和 `新增动作` 是蓝图派生的内部子流程，不进入全局 sidebar；用户停留在这些子页时，导航继续将交互蓝图标为当前入口。
 
-蓝图提供动作级“管理素材”“试演”和更多菜单中的受控删除，以及非静息状态组的“新增动作”。素材总览退出正式路径，恢复默认素材位于单动作素材池更多菜单。行为参数（停留时长、动作模板、触发方式）由控制台蓝图 inspector 就地编辑。一个动作可以有多个入口，逐项修改或解除绑定保留其他绑定；完整边界见 [0006](./decisions/0006-independent-action-nodes.md)。
+蓝图提供动作级“管理素材”“试演”和更多菜单中的受控删除，以及非静息状态组的“新增动作”。素材总览退出正式路径，恢复默认素材位于单动作素材池更多菜单。行为参数（停留时长、动作模板、触发方式）由控制台蓝图 inspector 就地编辑；模板的创建与复制也只在蓝图动作编辑子流程中开放，使用现有安全 effect preset 和统一 validator，保存后回到当前动作组上下文。一个动作可以有多个入口，逐项修改或解除绑定保留其他绑定；完整边界见 [0006](./decisions/0006-independent-action-nodes.md)。
 
 进入子流程前保留当前状态组、所选动作、缩放、画布平移和 inspector 滚动位置。返回后用最新 active suite 事实重新投影并恢复上述编辑上下文；试演 runtime 不跨页面保留，返回时仍从静息开始。完整边界见 [动作创作收敛纲领](./authoring-convergence-principles.md) 与 [0004](./decisions/0004-single-action-authoring-entry.md)。
 

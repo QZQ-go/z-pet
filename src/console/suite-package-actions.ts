@@ -42,6 +42,7 @@ export type PetSuitePackageImportFailureReason =
 	| "legacy-package-version"
 	| "missing-action-routes"
 	| "invalid-action-routes"
+	| "invalid-action-templates"
 	| "invalid-manifest";
 
 export interface PetSuitePackageExporter {

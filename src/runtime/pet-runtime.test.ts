@@ -708,6 +708,96 @@ describe("pet-runtime", () => {
     expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
   });
 
+  it("hydrates a suite-owned template through action-group updates", async () => {
+    const harness = createRuntimeHarness();
+    const template = {
+      schemaVersion: 1 as const,
+      id: "user/runtime-cheer",
+      display: { label: "运行时欢呼" },
+      baseSlot: "idle" as const,
+      motion: {
+        effectPresets: ["scale-pulse"] as const,
+        playbackType: "once" as const,
+        motionCycleMs: 3_400,
+      },
+    };
+    const model = createDesktopPetActionEditorModel({
+      appearanceSources: { working: "/working.webp" },
+      actionGroupSettings: {
+        working: { durationMs: 5_000, selectedAppliedActionId: template.id },
+      },
+      actionTemplates: [template],
+    });
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      appearance: createTestAppearance(),
+      actionGroups: model.actionGroups,
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "update-action-groups",
+      actionGroups: model.actionGroups,
+      templateDefinitions: [template],
+    });
+    await runtime.dispatch({
+      type: "update-selected-applied-actions",
+      selectedAppliedActionIds: { working: template.id },
+    });
+    await runtime.dispatch({
+      type: "play-action-group",
+      actionToken: "working",
+      actionGroupId: "working",
+    });
+
+    expect(runtime.getAnimationProjection()).toMatchObject({
+      actionId: template.id,
+      playbackMode: "once",
+      effectPresets: ["scale-pulse"],
+    });
+    expect(harness.stage.dataset.petAppliedActionId).toBe(template.id);
+    expect(harness.stage.style.getPropertyValue('--pet-action-motion-cycle')).toBe('3400ms');
+    vi.advanceTimersByTime(3_399);
+    expect(runtime.getAnimationProjection().actionId).toBe(template.id);
+    vi.advanceTimersByTime(1);
+    expect(runtime.getAnimationProjection().actionId).toBeNull();
+    expect(harness.stage.classList.contains('pet--working')).toBe(true);
+    expect(harness.stage.style.getPropertyValue('--pet-action-motion-cycle')).toBe('');
+    runtime.detach();
+  });
+
+  it("rejects missing or invalid group references even when the target mode is otherwise available", async () => {
+    const harness = createRuntimeHarness();
+    const model = createDesktopPetActionEditorModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+      createdActionGroups: [{
+        id: "broken-working",
+        name: "Missing template",
+        stateGroupId: "working",
+        visualSlot: "working",
+        imageSrc: "/working.webp",
+        durationMs: 5_000,
+        selectedAppliedActionId: "missing-template",
+      }],
+    });
+    const runtime = createPetRuntime({
+      ...harness,
+      appearance: createTestAppearance(),
+      actionGroups: model.actionGroups,
+      availableActionGroupModes: ["idle", "working"],
+    });
+    runtime.attach();
+    for (const actionGroupId of ["broken-working", "removed-working"]) {
+      expect(await runtime.dispatch({ type: "play-action-group", actionToken: "working", actionGroupId })).toMatchObject({
+        status: "ignored", reason: "unavailable-action", mode: "idle",
+      });
+    }
+    expect(runtime.getAnimationProjection().actionId).toBeNull();
+    runtime.detach();
+  });
+
   it("keeps manual head-pat feedback active until the configured feedback timeout elapses", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

@@ -8,7 +8,10 @@ import {
 	migratePetActionTemplateDefinition,
 	sanitizePetActionTemplateDefinitions,
 	validatePetActionTemplateDefinition,
+	createPetActionTemplateDefinitionFromDraft,
+	copyPetActionTemplateDefinition,
 } from './pet-action-template-registry';
+import type { PetVisualSlot } from '../asset-store/pet-appearance';
 
 const userTemplate = {
 	schemaVersion: 1,
@@ -135,6 +138,75 @@ describe('pet-action-template-registry', () => {
 		expect(registry.get('imported/cheer')?.source).toBe('imported');
 	});
 
+	it('adapts a user template outside its authored base slot', () => {
+		const registry = createPetActionTemplateRegistry({ userTemplates: [userTemplate] });
+
+		expect(registry.adapt('user/cheer', 'working')).toMatchObject({
+			ok: true,
+			targetSlot: 'working',
+		});
+	});
+
+	it('uses the same target-slot contract for builtin, user, and imported entries', () => {
+		const registry = createPetActionTemplateRegistry({
+			userTemplates: [userTemplate],
+			importedTemplates: [{ ...userTemplate, id: 'imported/cheer' }],
+		});
+		for (const id of ['soft-breath', 'user/cheer', 'imported/cheer']) {
+			expect(registry.adapt(id, 'rest-phone')).toMatchObject({ ok: true, targetSlot: 'rest-phone' });
+			expect(registry.adapt(id, 'unknown-slot' as PetVisualSlot)).toMatchObject({
+				ok: false,
+				reasonCode: 'incompatible-target-slot',
+				issues: [expect.objectContaining({ code: 'incompatible-target-slot', path: 'targetSlot' })],
+			});
+		}
+	});
+
+	it('keeps invalid definitions diagnosable while excluding them from playable entries', () => {
+		const malformed = { ...userTemplate, display: { label: '' } };
+		const tooShort = { ...userTemplate, id: 'user/short', motion: { ...userTemplate.motion, motionCycleMs: 700 } };
+		const registry = createPetActionTemplateRegistry({ userTemplates: [malformed, tooShort] });
+
+		expect(registry.get(userTemplate.id)).toBeUndefined();
+		expect(registry.resolve(userTemplate.id)).toMatchObject({
+			ok: false, reasonCode: 'invalid-template',
+			issues: [expect.objectContaining({ code: 'invalid-display', path: 'display.label' })],
+		});
+		expect(registry.adapt('user/short', 'working')).toMatchObject({
+			ok: false, reasonCode: 'duration-too-short',
+			issues: [expect.objectContaining({ code: 'duration-too-short', requiredDurationMs: 900 })],
+		});
+		expect(registry.adapt('missing', 'working')).toMatchObject({
+			ok: false, reasonCode: 'missing-template',
+			issues: [expect.objectContaining({ code: 'missing-template' })],
+		});
+	});
+
+	it('applies the motion contract minimum to once playback without imposing it on loops', () => {
+		const shortLoop = { ...userTemplate, motion: { ...userTemplate.motion, playbackType: 'loop', motionCycleMs: 700 } };
+		expect(validatePetActionTemplateDefinition(shortLoop)).toMatchObject({
+			ok: true, motionContract: { ok: true, requiredDurationMs: 900 },
+		});
+		expect(createPetActionTemplateRegistry({ userTemplates: [shortLoop] }).adapt(userTemplate.id, 'working')).toMatchObject({ ok: true });
+	});
+
+	it.each([1, 499, 500.5, 60_001, Number.MAX_SAFE_INTEGER])('rejects out-of-range or fractional imported cycle %s', (motionCycleMs) => {
+		const invalid = { ...userTemplate, motion: { ...userTemplate.motion, playbackType: 'loop', motionCycleMs } };
+		expect(migratePetActionTemplateDefinition(invalid)).toMatchObject({
+			ok: false, issues: [expect.objectContaining({ code: 'invalid-motion-cycle', path: 'motion.motionCycleMs' })],
+		});
+	});
+
+	it('accepts cycle range endpoints and keeps existing builtin cycles inside the range', () => {
+		for (const motionCycleMs of [500, 60_000]) {
+			expect(validatePetActionTemplateDefinition({ ...userTemplate, motion: { ...userTemplate.motion, playbackType: 'loop', motionCycleMs } }).ok).toBe(true);
+		}
+		for (const definition of getBuiltInPetActionTemplateDefinitions()) {
+			expect(definition.motion.motionCycleMs).toBeGreaterThanOrEqual(500);
+			expect(definition.motion.motionCycleMs).toBeLessThanOrEqual(60_000);
+		}
+	});
+
 	it('handles id conflicts deterministically and protects built-ins', () => {
 		const registry = createPetActionTemplateRegistry();
 		const conflict = registerPetActionTemplate(registry, { definition: userTemplate, source: 'user' });
@@ -182,5 +254,22 @@ describe('pet-action-template-registry', () => {
 		expect(deleted).toMatchObject({ ok: true, reasonCode: null, clearedReferenceCount: 1 });
 		expect(deleted.references).toEqual([null, null, 'other']);
 		expect(deleted.registry.get('user/cheer')).toBeUndefined();
+	});
+
+	it('creates and copies bounded authoring drafts deterministically', () => {
+		const created = createPetActionTemplateDefinitionFromDraft({
+			id: 'user/cheer-draft',
+			label: '欢呼',
+			baseSlot: 'idle',
+			effectPresets: ['scale-pulse'],
+			playbackType: 'once',
+			motionCycleMs: 900,
+		});
+		expect(created).toMatchObject({ id: 'user/cheer-draft', schemaVersion: 1 });
+		if (!created) return;
+		const copied = copyPetActionTemplateDefinition(created, {
+			existingIds: ['user/cheer-draft', 'user/cheer-draft-copy'],
+		});
+		expect(copied?.id).toBe('user/cheer-draft-copy-2');
 	});
 });

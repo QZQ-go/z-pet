@@ -8,6 +8,7 @@ import type { PetActionEditorActionGroup, PetActionEditorStateGroupId } from "..
 import { escapeHtml } from "./rendering";
 import {
 	createActionTemplatesViewModel,
+	createMissingActionTemplateView,
 	type ActionTemplateCurrentSuiteGroupView,
 	type ActionTemplateView,
 	type ActionTemplatesViewModel,
@@ -69,7 +70,7 @@ function normalizeTemplateId(
 	templateId: string | null | undefined,
 	actionGroupId: string | null | undefined,
 ): string {
-	if (templateId && viewModel.allTemplates.some((template) => template.id === templateId)) {
+	if (templateId !== null && templateId !== undefined) {
 		return templateId;
 	}
 	// Entering from the blueprint anchors on the group's effective template
@@ -78,7 +79,7 @@ function normalizeTemplateId(
 		const groupTemplateId = viewModel.currentSuiteGroups.find(
 			(group) => group.actionGroupId === actionGroupId,
 		)?.selectedTemplate.templateId;
-		if (groupTemplateId && viewModel.allTemplates.some((template) => template.id === groupTemplateId)) {
+		if (groupTemplateId !== null && groupTemplateId !== undefined) {
 			return groupTemplateId;
 		}
 	}
@@ -87,8 +88,7 @@ function normalizeTemplateId(
 
 function resolveTemplate(viewModel: ActionTemplatesViewModel, templateId: string): ActionTemplateView {
 	return viewModel.allTemplates.find((template) => template.id === templateId)
-		?? viewModel.exhibitTemplates[0]
-		?? viewModel.allTemplates[0];
+		?? createMissingActionTemplateView(templateId, viewModel.currentSuiteGroups);
 }
 
 function resolveCurrentGroup(
@@ -169,7 +169,7 @@ function renderCurrentSuiteGroupCard(
 			<span class="console-action-templates__template-card-copy">
 				<span class="console-action-templates__template-card-title">${escapeHtml(headline)}</span>
 				<span class="console-action-templates__template-card-meta">${escapeHtml(group.name)}</span>
-				<span class="console-action-templates__template-card-footer">${group.templatePlayback.templatePlaybackType ? renderPlaybackBadge(group.templatePlayback.templatePlaybackType) : ""}<small>${escapeHtml(assetMeta)}</small></span>
+				<span class="console-action-templates__template-card-footer">${group.selectedTemplate.failureReason ? '<span class="pet-ui-tag console-action-templates__tag">不可用</span>' : group.templatePlayback.templatePlaybackType ? renderPlaybackBadge(group.templatePlayback.templatePlaybackType) : ""}<small>${escapeHtml(assetMeta)}</small></span>
 			</span>
 		</button>
 	`.trim();
@@ -250,6 +250,7 @@ function renderDetails(
 	state: Pick<ActionTemplatesPageState, "selectedTemplateId" | "selectedActionGroupId" | "stateFilter">,
 ): string {
 	const template = resolveTemplate(viewModel, state.selectedTemplateId);
+	const missingTemplate = template.runtime.availability.reasonCode === "missing-template";
 	const currentGroup = resolveCurrentGroup(viewModel, template.id, state.selectedActionGroupId, state.stateFilter);
 	const duration = createPetActionDurationPresentation({
 		templateMotionCycleMs: template.templateMotionCycleMs,
@@ -273,12 +274,12 @@ function renderDetails(
 				<h2>${escapeHtml(template.displayLabel)}</h2>
 				<p class="console-action-templates__description">${escapeHtml(template.description)}</p>
 			</div>
-			<div class="console-action-templates__detail-badges">${renderPlaybackBadge(template.playbackType)}<span class="pet-ui-tag console-action-templates__tag">${escapeHtml(template.baseSlot.label ?? template.baseSlot.id)}</span></div>
+			<div class="console-action-templates__detail-badges">${missingTemplate ? '<span class="pet-ui-tag console-action-templates__tag">不可用</span>' : renderPlaybackBadge(template.playbackType)}<span class="pet-ui-tag console-action-templates__tag">${escapeHtml(template.baseSlot.label ?? template.baseSlot.id)}</span></div>
 		</div>
 		<div class="console-action-templates__detail-summary">
-			<div><span>播放</span><strong>${escapeHtml(template.playback.label)}</strong></div>
-			<div><span>运动周期</span><strong>${escapeHtml(duration.templateMotionCycleText)}</strong></div>
-			<div><span>幅度</span><strong>${escapeHtml(getPetActionEffectIntensityLabel(template.effectComposition.dominantIntensity))}</strong></div>
+			<div><span>播放</span><strong>${missingTemplate ? "未知" : escapeHtml(template.playback.label)}</strong></div>
+			<div><span>运动周期</span><strong>${missingTemplate ? "未知" : escapeHtml(duration.templateMotionCycleText)}</strong></div>
+			<div><span>幅度</span><strong>${missingTemplate ? "未知" : escapeHtml(getPetActionEffectIntensityLabel(template.effectComposition.dominantIntensity))}</strong></div>
 		</div>
 		<div class="console-action-templates__detail-context">
 			<span class="console-action-templates__status-dot${template.runtime.availability.status === "available" ? " is-ready" : " is-warning"}"></span>
@@ -472,6 +473,9 @@ function createTemplatePreviewGroupResolver(viewModel: ActionTemplatesViewModel)
 				: {}),
 			summary: {
 				...group.summary,
+				usesSystemDefault: false,
+				selectedTemplateCompatibility: "compatible",
+				selectedTemplateFailureReason: null,
 				selectedAppliedActionId: selected.id,
 				runtimeSelectedAppliedActionId: selected.id,
 				previewAppliedActionId: selected.id,
@@ -504,9 +508,10 @@ function updatePhaseUi(root: HTMLElement, state: ActionPreviewSessionState<Actio
 	const label = root.querySelector<HTMLElement>("[data-action-templates-phase-label]");
 	if (label) label.textContent = phaseLabel[state.phase];
 	const title = root.querySelector<HTMLElement>("[data-action-templates-hud-title]");
-	if (title) title.textContent = state.phase === "idle" ? "准备播放" : state.phase === "error" ? "无法播放" : template.displayLabel;
+	const unavailable = template.runtime.availability.status === "unavailable";
+	if (title) title.textContent = unavailable ? "无法播放" : state.phase === "idle" ? "准备播放" : state.phase === "error" ? "无法播放" : template.displayLabel;
 	const detail = root.querySelector<HTMLElement>("[data-action-templates-hud-detail]");
-	if (detail) detail.textContent = state.message ?? (state.phase === "idle" ? "选择模板后自动播放一次" : template.playback.label);
+	if (detail) detail.textContent = unavailable ? template.runtime.availability.message : state.message ?? (state.phase === "idle" ? "选择模板后自动播放一次" : template.playback.label);
 	root.querySelector<HTMLButtonElement>("[data-action-templates-play]")!.disabled = template.runtime.availability.status !== "available";
 	root.querySelector<HTMLButtonElement>("[data-action-templates-stop]")!.disabled = state.request === null;
 	root.querySelector<HTMLButtonElement>("[data-action-templates-replay]")!.disabled = state.lastRequest === null || template.runtime.availability.status !== "available";
@@ -580,6 +585,7 @@ export function mountActionTemplatesPage(
 	};
 	const playSelectedTemplate = (): void => {
 		const template = getTemplate();
+		if (template.runtime.availability.status !== "available") return;
 		const actionGroupId = previewRuntime.resolveActionGroupId(template, state.selectedActionGroupId);
 		if (!actionGroupId) return;
 		preview.play({
@@ -623,7 +629,7 @@ export function mountActionTemplatesPage(
 		if (suiteGroupCard) {
 			state.selectedActionGroupId = suiteGroupCard.dataset.actionTemplatesSuiteGroup ?? null;
 			const templateId = suiteGroupCard.dataset.actionTemplatesTemplate;
-			if (templateId) state.selectedTemplateId = normalizeTemplateId(options.viewModel, templateId, state.selectedActionGroupId);
+			if (templateId !== undefined) state.selectedTemplateId = normalizeTemplateId(options.viewModel, templateId, state.selectedActionGroupId);
 			selectAndPlayTemplate();
 			focusSelectedRailItem();
 			return;

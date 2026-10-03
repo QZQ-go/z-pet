@@ -17,6 +17,7 @@ import type {
 	PetActionEditorStateGroupId,
 	PetActionGroupAuthoringPolicy,
 } from "../suite/pet-action-editor-model";
+import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import {
 	createPetActionDurationPresentation,
 	createPetActionEffectComposition,
@@ -30,6 +31,7 @@ import {
 } from "./action-effect-presentation";
 
 export type ActionTemplateUnavailableReasonCode =
+	| "missing-template"
 	| "not-runtime-registered"
 	| "runtime-once-unsafe-preset"
 	| "missing-handoff-metadata"
@@ -163,7 +165,7 @@ export interface ActionTemplateView {
 }
 
 export interface ActionTemplatesViewModel {
-	/** canonical 目录中的全部模板（含系统基线），逐项携带 runtime 注册与兼容性事实。 */
+	/** 全部模板（含系统基线和缺失引用占位），逐项携带 runtime 注册与兼容性事实。 */
 	readonly allTemplates: readonly ActionTemplateView[];
 	/** runtime 已注册且通过运动契约检查的模板，作为展览页「全部模板」默认列表。 */
 	readonly exhibitTemplates: readonly ActionTemplateView[];
@@ -255,6 +257,7 @@ function resolveGroupAssetStatus(
 
 function createActionTemplateGroupContext(
 	group: PetActionEditorActionGroup,
+	canonicalItemsById: ReadonlyMap<string, PetActionReviewCanonicalItem> = CANONICAL_ITEMS_BY_ID,
 ): ActionTemplateGroupContext {
 	const effectiveTemplateId =
 		group.summary.previewAppliedActionId ?? group.summary.selectedAppliedActionId ?? null;
@@ -265,13 +268,37 @@ function createActionTemplateGroupContext(
 		group,
 		effectiveTemplateId,
 		canonicalTemplate:
-			effectiveTemplateId !== null ? CANONICAL_ITEMS_BY_ID.get(effectiveTemplateId) : undefined,
+			effectiveTemplateId !== null ? canonicalItemsById.get(effectiveTemplateId) : undefined,
 		previewMaterial,
 		asset: resolveGroupAssetStatus(
 			previewMaterial,
 			enabledMaterialCount,
 			previewableMaterialCount,
 		),
+	};
+}
+
+function createUserActionTemplateCanonicalItem(
+	template: PetActionTemplateDefinitionV1,
+): PetActionReviewCanonicalItem {
+	const baseSlot = PET_ACTION_REVIEW_BASE_SLOTS[template.baseSlot];
+	return {
+		id: template.id,
+		label: template.display.label,
+		englishName: template.display.englishName ?? template.id,
+		description: template.display.description ?? "",
+		baseSlot: template.baseSlot,
+		baseAssetSrc: baseSlot.assetSrc,
+		effectPresets: [...template.motion.effectPresets],
+		durationMs: template.motion.motionCycleMs,
+		playbackType: template.motion.playbackType,
+		role: "action-template",
+		runtimeRegistered: true,
+		deletable: true,
+		isFallbackAnchor: false,
+		group: "interaction",
+		requiresNewArt: false,
+		notes: template.notes ?? "",
 	};
 }
 
@@ -403,6 +430,53 @@ function createActionTemplateView(
 	};
 }
 
+/** Keep unresolved references inspectable without inventing runnable motion. */
+export function createMissingActionTemplateView(
+	templateId: string,
+	groups: readonly ActionTemplateCurrentSuiteGroupView[] = [],
+): ActionTemplateView {
+	const selectedGroups = groups.filter((group) => group.selectedTemplate.templateId === templateId);
+	const group = selectedGroups[0];
+	const label = templateId || "空模板引用";
+	return {
+		id: templateId,
+		label,
+		runtimeLabel: null,
+		displayLabel: label,
+		englishName: null,
+		description: "模板定义缺失，请返回交互蓝图重新选择模板。",
+		canonicalRole: "action-template",
+		templateGroup: { id: "interaction", label: "缺失模板" },
+		baseSlot: { id: group?.slotId ?? "unknown", label: group?.slotLabel ?? null },
+		// Placeholder fields are never used for playback or shown as known motion.
+		playbackType: "once",
+		playback: getPetActionPlaybackSemantics("once"),
+		effectComposition: createPetActionEffectComposition([]),
+		templateMotionCycleMs: 0,
+		duration: createPetActionDurationPresentation({ templateMotionCycleMs: 0 }),
+		runtime: {
+			registered: false,
+			availability: {
+				status: "unavailable",
+				reasonCode: "missing-template",
+				message: `找不到动作模板 ${label}，无法播放。`,
+				requiredDurationMs: 0,
+			},
+		},
+		previewAsset: group?.previewAsset ?? {
+			source: "catalog-base", src: null, isSampleAsset: true, materialLabel: null, note: "模板定义缺失，暂无预览素材。",
+		},
+		catalogBaseAssetSrc: null,
+		currentSuiteUsage: {
+			selectedByActionGroupIds: selectedGroups.map((entry) => entry.actionGroupId),
+			isSelectedInCurrentSuite: selectedGroups.length > 0,
+		},
+		requiresNewArt: false,
+		notes: "",
+		technical: createPetActionEffectTechnicalDisclosure({ actionId: templateId, baseSlotId: group?.slotId, effectPresets: [] }),
+	};
+}
+
 function resolveReturnTargetLabel(group: PetActionEditorActionGroup): string | null {
 	if (group.definition.isFallbackAnchor) {
 		return "其他状态结束后回到这里";
@@ -498,10 +572,18 @@ function createCurrentSuiteGroupView(
 export function createActionTemplatesViewModel({
 	actionEditorModel,
 }: CreateActionTemplatesViewModelInput): ActionTemplatesViewModel {
+	const actionTemplates = actionEditorModel.actionTemplates ?? [];
+	const customItems = actionTemplates
+		.filter((template) => !CANONICAL_ITEMS_BY_ID.has(template.id))
+		.map(createUserActionTemplateCanonicalItem);
+	const canonicalItems = [...PET_ACTION_REVIEW_CANONICAL_ITEMS, ...customItems];
+	const canonicalItemsById = new Map(canonicalItems.map((item) => [item.id, item]));
 	const runtimeEntriesById = new Map(
-		getRuntimeActionTemplateCatalogEntries().map((entry) => [entry.id, entry]),
+		getRuntimeActionTemplateCatalogEntries(actionTemplates).map((entry) => [entry.id, entry]),
 	);
-	const groupContexts = actionEditorModel.actionGroups.map(createActionTemplateGroupContext);
+	const groupContexts = actionEditorModel.actionGroups.map((group) =>
+		createActionTemplateGroupContext(group, canonicalItemsById),
+	);
 	const selectedGroupIdsByTemplateId = new Map<string, string[]>();
 	const readySelectionsByTemplateId = new Map<string, Array<{ src: string; label: string | null }>>();
 
@@ -524,7 +606,7 @@ export function createActionTemplatesViewModel({
 		}
 	}
 
-	const allTemplates = PET_ACTION_REVIEW_CANONICAL_ITEMS.map((item) =>
+	const allTemplates = canonicalItems.map((item) =>
 		createActionTemplateView(item, {
 			runtimeEntry: runtimeEntriesById.get(item.id),
 			selectedByActionGroupIds: selectedGroupIdsByTemplateId.get(item.id) ?? [],
@@ -538,13 +620,19 @@ export function createActionTemplatesViewModel({
 				.filter((templateId): templateId is string => templateId !== null),
 		),
 	];
+	const currentSuiteGroups = groupContexts.map(createCurrentSuiteGroupView);
+	for (const templateId of currentSuiteSelectedTemplateIds) {
+		if (!canonicalItemsById.has(templateId)) {
+			allTemplates.push(createMissingActionTemplateView(templateId, currentSuiteGroups));
+		}
+	}
 
 	return {
 		allTemplates,
 		exhibitTemplates: allTemplates.filter(
 			(template) => template.runtime.availability.status === "available",
 		),
-		currentSuiteGroups: groupContexts.map(createCurrentSuiteGroupView),
+		currentSuiteGroups,
 		currentSuiteSelectedTemplateIds,
 	};
 }

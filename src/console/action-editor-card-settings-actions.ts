@@ -39,6 +39,7 @@ export function syncActionEditorActionGroupPanel({
     appearanceSources: preferences.appearanceSources,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
     actionGroups: preferences.actionGroups,
+    actionTemplates: preferences.actionTemplates,
     actionGroupMaterialPools: preferences.actionGroupMaterialPools,
     createdActionGroups: preferences.createdActionGroups,
     removedActionEditorActionGroupIds:

@@ -28,6 +28,10 @@ export function resolveAppliedActionLivePlaybackMode(
 }
 
 export function resolveAppliedActionMotionDurationMs(appliedAction: PetAppliedPetAction): number {
+	if (appliedAction.motionCycleMs !== undefined) {
+		return appliedAction.motionCycleMs;
+	}
+
 	if (appliedAction.mode === 'working' && resolveAppliedActionLivePlaybackMode(appliedAction) === 'once') {
 		// Working holds its material after entry. Hand motion back when the last
 		// preset ends, without waiting through the template's static hold time.
@@ -45,6 +49,7 @@ function getAppliedActionCompletionKey(appliedAction: PetAppliedPetAction): stri
 		appliedAction.triggerType,
 		appliedAction.playbackMode,
 		appliedAction.definition.durationMs.toString(),
+		appliedAction.motionCycleMs?.toString() ?? 'legacy-preset-timing',
 		appliedAction.effectPresets.join(' '),
 	].join('|');
 }

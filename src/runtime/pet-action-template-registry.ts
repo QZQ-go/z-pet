@@ -6,15 +6,17 @@ import {
 } from './pet-action-template-catalog';
 import {
 	checkRuntimeActionMotionContract,
-	getRequiredMotionDurationMsForPresets,
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	type PetActionEffectPreset,
 	type RuntimeActionMotionContractCheckResult,
+	type RuntimeActionMotionContractFailureReason,
 } from './pet-motion-contract';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 
 /** The first persisted action-template contract. */
 export const PET_ACTION_TEMPLATE_SCHEMA_VERSION = 1 as const;
+export const PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS = 500;
+export const PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS = 60_000;
 
 export type PetActionTemplateSource = 'builtin' | 'user' | 'imported';
 
@@ -55,7 +57,10 @@ export interface PetActionTemplateRegistryEntry {
 
 export interface PetActionTemplateValidationIssue {
 	readonly code:
-	| 'invalid-schema-version'
+		| 'invalid-schema-version'
+		| 'missing-template'
+		| 'not-runtime-registered'
+		| 'builtin-id-reserved'
 		| 'duplicate-id'
 		| 'invalid-id'
 		| 'missing-display'
@@ -87,8 +92,6 @@ export interface PetActionTemplateValidationResult {
 export interface PetActionTemplateValidationOptions {
 	/** Validate that a template can be used by a particular visual slot. */
 	readonly targetSlot?: string;
-	/** Set this only for callers that intentionally require a slot-local template. */
-	readonly requireMatchingBaseSlot?: boolean;
 }
 
 const PET_ACTION_TEMPLATE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
@@ -155,6 +158,69 @@ export function clonePetActionTemplateDefinition(
 	definition: PetActionTemplateDefinitionV1,
 ): PetActionTemplateDefinitionV1 {
 	return cloneDefinition(definition);
+}
+
+export interface PetActionTemplateDraft {
+	readonly id: string;
+	readonly label: string;
+	readonly englishName?: string;
+	readonly description?: string;
+	readonly baseSlot: PetVisualSlot;
+	readonly effectPresets: readonly PetActionEffectPreset[];
+	readonly playbackType: PetActionTemplatePlaybackType;
+	readonly motionCycleMs: number;
+	readonly notes?: string;
+}
+
+/** Build a user template from the bounded authoring fields exposed by the blueprint editor. */
+export function createPetActionTemplateDefinitionFromDraft(
+	draft: PetActionTemplateDraft,
+): PetActionTemplateDefinitionV1 | null {
+	const result = validatePetActionTemplateDefinition({
+		schemaVersion: PET_ACTION_TEMPLATE_SCHEMA_VERSION,
+		id: draft.id,
+		display: {
+			label: draft.label,
+			...(draft.englishName === undefined ? {} : { englishName: draft.englishName }),
+			...(draft.description === undefined ? {} : { description: draft.description }),
+		},
+		baseSlot: draft.baseSlot,
+		motion: {
+			effectPresets: draft.effectPresets,
+			playbackType: draft.playbackType,
+			motionCycleMs: draft.motionCycleMs,
+		},
+		...(draft.notes === undefined ? {} : { notes: draft.notes }),
+	});
+	return result.definition;
+}
+
+/** Copy an existing template while requiring the caller to choose a new stable id. */
+export function copyPetActionTemplateDefinition(
+	source: PetActionTemplateDefinitionV1,
+	patch: Partial<Pick<PetActionTemplateDefinitionV1, 'id' | 'display' | 'notes'>> & {
+		readonly existingIds?: Iterable<string>;
+		readonly conflictStrategy?: PetActionTemplateIdConflictStrategy;
+	},
+): PetActionTemplateDefinitionV1 | null {
+	const requestedId = patch.id ?? `${source.id}-copy`;
+	const conflict = resolvePetActionTemplateIdConflict(
+		patch.existingIds ?? [],
+		requestedId,
+		patch.conflictStrategy ?? 'rename',
+	);
+	if (!conflict.ok) return null;
+	return createPetActionTemplateDefinitionFromDraft({
+		id: conflict.id,
+		label: patch.display?.label ?? source.display.label,
+		englishName: patch.display?.englishName ?? source.display.englishName,
+		description: patch.display?.description ?? source.display.description,
+		baseSlot: source.baseSlot,
+		effectPresets: source.motion.effectPresets,
+		playbackType: source.motion.playbackType,
+		motionCycleMs: source.motion.motionCycleMs,
+		notes: patch.notes ?? source.notes,
+	});
 }
 
 function createDefinitionFromReviewItem(
@@ -303,9 +369,10 @@ export function validatePetActionTemplateDefinition(
 			typeof motion.motionCycleMs !== 'number'
 			|| !Number.isFinite(motion.motionCycleMs)
 			|| !Number.isInteger(motion.motionCycleMs)
-			|| motion.motionCycleMs <= 0
+			|| motion.motionCycleMs < PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS
+			|| motion.motionCycleMs > PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS
 		) {
-			issues.push(issue('invalid-motion-cycle', 'motion.motionCycleMs', 'motion.motionCycleMs must be a positive integer.'));
+			issues.push(issue('invalid-motion-cycle', 'motion.motionCycleMs', `motion.motionCycleMs must be an integer between ${PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS} and ${PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS}.`));
 		} else {
 			motionCycleMs = motion.motionCycleMs;
 		}
@@ -320,14 +387,6 @@ export function validatePetActionTemplateDefinition(
 		&& !isPetVisualSlot(options.targetSlot)
 	) {
 		issues.push(issue('incompatible-target-slot', 'targetSlot', `Unknown target slot: ${options.targetSlot}.`));
-	} else if (
-		options.requireMatchingBaseSlot
-		&& options.targetSlot !== undefined
-		&& isPetVisualSlot(options.targetSlot)
-		&& isPetVisualSlot(baseSlot)
-		&& options.targetSlot !== baseSlot
-	) {
-		issues.push(issue('incompatible-target-slot', 'targetSlot', `Template base slot ${baseSlot} cannot be used for target slot ${options.targetSlot}.`));
 	}
 
 	let motionContract: RuntimeActionMotionContractCheckResult | null = null;
@@ -348,18 +407,6 @@ export function validatePetActionTemplateDefinition(
 					motionContract.requiredDurationMs,
 				),
 			);
-		} else {
-			const requiredDurationMs = getRequiredMotionDurationMsForPresets(effectPresets);
-			if (motionCycleMs < requiredDurationMs) {
-				issues.push(
-					issue(
-						'duration-too-short',
-						'motion.motionCycleMs',
-						`Template motion cycle ${motionCycleMs}ms is shorter than required motion duration ${requiredDurationMs}ms.`,
-						requiredDurationMs,
-					),
-				);
-			}
 		}
 	}
 
@@ -407,6 +454,56 @@ export function sanitizePetActionTemplateDefinition(
 export interface PetActionTemplateSanitizeReport {
 	readonly definitions: readonly PetActionTemplateDefinitionV1[];
 	readonly issues: readonly PetActionTemplateValidationIssue[];
+}
+
+/**
+ * Validate a suite/package template collection without silently dropping any
+ * declared entry. Package boundaries use this report to reject malformed,
+ * duplicate, or built-in-id declarations before they reach persistence.
+ */
+export function validatePetActionTemplateDefinitions(
+	inputs: readonly unknown[],
+): PetActionTemplateSanitizeReport {
+	const definitions: PetActionTemplateDefinitionV1[] = [];
+	const issues: PetActionTemplateValidationIssue[] = [];
+	const ids = new Set<string>();
+	const builtinIds = new Set(
+		getBuiltInPetActionTemplateDefinitions().map((definition) => definition.id),
+	);
+
+	for (const [index, input] of inputs.entries()) {
+		const result = migratePetActionTemplateDefinition(input);
+		if (!result.ok) {
+			issues.push(...result.issues.map((entry) => ({
+				...entry,
+				path: `[${index}].${entry.path}`,
+			})));
+			continue;
+		}
+
+		const id = result.definition.id;
+		if (ids.has(id)) {
+			issues.push(issue(
+				'duplicate-id',
+				`[${index}].id`,
+				`Action template id ${id} is duplicated.`,
+			));
+			continue;
+		}
+		if (builtinIds.has(id)) {
+			issues.push(issue(
+				'builtin-id-reserved',
+				`[${index}].id`,
+				`Action template id ${id} is reserved for the built-in catalog.`,
+			));
+			continue;
+		}
+
+		ids.add(id);
+		definitions.push(result.definition);
+	}
+
+	return { definitions, issues };
 }
 
 export function sanitizePetActionTemplateDefinitionsWithReport(
@@ -514,8 +611,15 @@ export function migratePetActionTemplateDefinition(
 	};
 }
 
+export interface PetActionTemplateRejectedDefinition {
+	readonly templateId: string;
+	readonly issues: readonly PetActionTemplateValidationIssue[];
+}
+
 export interface PetActionTemplateRegistry {
 	readonly entries: readonly PetActionTemplateRegistryEntry[];
+	/** Invalid suite definitions remain diagnosable without entering the playable catalog. */
+	readonly rejectedDefinitions: readonly PetActionTemplateRejectedDefinition[];
 	get(id: string): PetActionTemplateRegistryEntry | undefined;
 	list(options?: { readonly source?: PetActionTemplateSource }): readonly PetActionTemplateRegistryEntry[];
 	resolve(id: string): PetActionTemplateResolutionResult;
@@ -528,7 +632,19 @@ export interface PetActionTemplateRegistry {
 
 export type PetActionTemplateResolutionResult =
 	| { readonly ok: true; readonly entry: PetActionTemplateRegistryEntry }
-	| { readonly ok: false; readonly reasonCode: 'missing-template'; readonly templateId: string };
+	| {
+			readonly ok: false;
+			readonly reasonCode: 'missing-template' | 'invalid-template';
+			readonly templateId: string;
+			readonly issues: readonly PetActionTemplateValidationIssue[];
+	  };
+
+export type PetActionTemplateAdaptationFailureReason =
+	| 'missing-template'
+	| 'invalid-template'
+	| 'not-runtime-registered'
+	| 'incompatible-target-slot'
+	| RuntimeActionMotionContractFailureReason;
 
 export type PetActionTemplateAdaptationResult =
 	| {
@@ -539,64 +655,87 @@ export type PetActionTemplateAdaptationResult =
 	  }
 	| {
 			readonly ok: false;
-			readonly reasonCode:
-				| 'missing-template'
-				| 'invalid-template'
-				| 'not-runtime-registered'
-				| 'incompatible-target-slot';
+			readonly reasonCode: PetActionTemplateAdaptationFailureReason;
 			readonly templateId: string;
 			readonly issues: readonly PetActionTemplateValidationIssue[];
 	  };
 
-function createRegistry(entries: readonly PetActionTemplateRegistryEntry[]): PetActionTemplateRegistry {
+function adaptationFailureReason(
+	issues: readonly PetActionTemplateValidationIssue[],
+): PetActionTemplateAdaptationFailureReason {
+	const firstIssue = issues[0];
+	switch (firstIssue?.code) {
+		case 'incompatible-target-slot':
+		case 'runtime-once-unsafe-preset':
+		case 'missing-handoff-metadata':
+		case 'duration-too-short':
+			return firstIssue.code;
+		default:
+			return 'invalid-template';
+	}
+}
+
+function createRegistry(
+	entries: readonly PetActionTemplateRegistryEntry[],
+	rejectedDefinitions: readonly PetActionTemplateRejectedDefinition[] = [],
+): PetActionTemplateRegistry {
 	const clonedEntries = entries.map((entry) => ({
 		...entry,
 		definition: cloneDefinition(entry.definition),
 	}));
 	const byId = new Map(clonedEntries.map((entry) => [entry.definition.id, entry]));
+	const rejected = rejectedDefinitions
+		.filter((item) => !byId.has(item.templateId))
+		.map((item) => ({ ...item, issues: item.issues.map((issue) => ({ ...issue })) }));
+	const rejectedById = new Map(rejected.map((item) => [item.templateId, item]));
+	function resolve(id: string): PetActionTemplateResolutionResult {
+		const entry = byId.get(id);
+		if (entry) return { ok: true, entry };
+		const invalid = rejectedById.get(id);
+		return invalid
+			? { ok: false, reasonCode: 'invalid-template', templateId: id, issues: invalid.issues }
+			: {
+				ok: false,
+				reasonCode: 'missing-template',
+				templateId: id,
+				issues: [issue('missing-template', 'id', `Action template ${id} is not registered.`)],
+			};
+	}
 	return {
 		entries: clonedEntries,
+		rejectedDefinitions: rejected,
 		get: (id) => byId.get(id),
 		list: (options) =>
 			options?.source
 				? clonedEntries.filter((entry) => entry.source === options.source)
 				: clonedEntries,
-		resolve: (id) => {
-			const entry = byId.get(id);
-			return entry
-				? { ok: true, entry }
-				: { ok: false, reasonCode: 'missing-template', templateId: id };
-		},
+		resolve,
 		validate: (definition, options) => validatePetActionTemplateDefinition(definition, options),
 		adapt: (id, targetSlot) => {
-			const entry = byId.get(id);
-			if (!entry) {
+			const resolution = resolve(id);
+			if (!resolution.ok) {
 				return {
-					ok: false,
-					reasonCode: 'missing-template',
-					templateId: id,
-					issues: [issue('invalid-id', 'id', `Action template ${id} is not registered.`)],
+					...resolution,
+					reasonCode: resolution.reasonCode === 'invalid-template'
+						? adaptationFailureReason(resolution.issues)
+						: resolution.reasonCode,
 				};
 			}
+			const entry = resolution.entry;
 			if (!entry.runtimeRegistered) {
 				return {
 					ok: false,
 					reasonCode: 'not-runtime-registered',
 					templateId: id,
-					issues: [
-						issue(
-							'invalid-schema-version',
-							'entry.runtimeRegistered',
-							`Action template ${id} is not registered for runtime playback.`,
-						),
-					],
+					issues: [issue('not-runtime-registered', 'entry.runtimeRegistered', `Action template ${id} is not registered for runtime playback.`)],
 				};
 			}
-			const validation = validatePetActionTemplateDefinition(entry.definition);
+			// baseSlot records the source posture; it does not constrain target slots.
+			const validation = validatePetActionTemplateDefinition(entry.definition, { targetSlot });
 			if (!validation.ok || !validation.motionContract || !validation.definition) {
 				return {
 					ok: false,
-					reasonCode: 'invalid-template',
+					reasonCode: adaptationFailureReason(validation.issues),
 					templateId: id,
 					issues: validation.issues,
 				};
@@ -654,19 +793,35 @@ export function createPetActionTemplateRegistry(
 	}
 	const options = entriesOrOptions as PetActionTemplateRegistryOptions;
 
-	let registry = createRegistry(
-		options.builtInEntries ?? getBuiltInPetActionTemplateEntries(),
-	);
+	const entries = [...(options.builtInEntries ?? getBuiltInPetActionTemplateEntries())];
+	const ids = new Set(entries.map((entry) => entry.definition.id));
+	const rejected = new Map<string, PetActionTemplateRejectedDefinition>();
 	for (const [source, templates] of [
 		['user', options.userTemplates],
 		['imported', options.importedTemplates],
 	] as const) {
-		for (const definition of templates ?? []) {
-			const result = registerPetActionTemplate(registry, { definition, source });
-			if (result.ok) registry = result.registry;
+		for (const input of templates ?? []) {
+			const migration = migratePetActionTemplateDefinition(input);
+			if (!migration.ok) {
+				const id = isRecord(input) && typeof input.id === 'string' ? input.id.trim() : '';
+				if (id && !ids.has(id) && !rejected.has(id)) {
+					rejected.set(id, { templateId: id, issues: migration.issues });
+				}
+				continue;
+			}
+			// Built-ins are reserved and duplicate suite IDs keep their first valid definition.
+			if (ids.has(migration.definition.id)) continue;
+			ids.add(migration.definition.id);
+			entries.push({
+				definition: migration.definition,
+				source,
+				runtimeRegistered: true,
+				deletable: true,
+				isFallbackAnchor: false,
+			});
 		}
 	}
-	return registry;
+	return createRegistry(entries, [...rejected.values()]);
 }
 
 export type PetActionTemplateIdConflictStrategy = 'reject' | 'replace' | 'rename';
@@ -784,7 +939,7 @@ export function registerPetActionTemplate(
 	const nextEntries = registry.entries.filter((candidate) => candidate.definition.id !== definition.id);
 	return {
 		ok: true,
-		registry: createRegistry([...nextEntries, entry]),
+		registry: createRegistry([...nextEntries, entry], registry.rejectedDefinitions),
 		entry,
 		...(resolvedId.renamedFrom === undefined ? {} : { renamedFrom: resolvedId.renamedFrom }),
 	};
@@ -848,7 +1003,7 @@ export function resolvePetActionTemplateDeletion(
 	const nextReferences = references.map((reference) => (reference === templateId ? null : reference));
 	return {
 		ok: true,
-		registry: createRegistry(registry.entries.filter((entry) => entry.definition.id !== templateId)),
+		registry: createRegistry(registry.entries.filter((entry) => entry.definition.id !== templateId), registry.rejectedDefinitions),
 		reasonCode: null,
 		templateId,
 		references: nextReferences,

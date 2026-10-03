@@ -199,6 +199,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			getWindowOuterPosition: async () => null, getScaleFactor: async () => 1,
 		},
 		...projection,
+		templateDefinitions: projection.actionTemplates,
 		freeActivityActionGroups: [],
 		triggerBindings: { ...projection.triggerBindings, 'scheduler.free-activity': null },
 		enableCardClickFeedback: false,
@@ -279,10 +280,6 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			// silently accepting a no-op play.
 			state = { ...state, phase: 'action' };
 			emit();
-			return;
-		}
-		if (slot === 'working') {
-			void runtime.dispatch({ type: 'toggle-working' });
 			return;
 		}
 		// Temporary slots auto-return once `editable.durationMs` elapses. A

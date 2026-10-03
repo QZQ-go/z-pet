@@ -476,7 +476,7 @@ describe("pet-action-editor-model", () => {
 		});
 	});
 
-	it("keeps invalid stored selected ids recoverable through the layered summary", () => {
+	it("keeps invalid stored selected ids unavailable without a silent fallback", () => {
 		const group = getActionGroupById("feedback-shy", {
 			"feedback-shy": {
 				durationMs: 7000,
@@ -486,14 +486,17 @@ describe("pet-action-editor-model", () => {
 
 		expect(group).toMatchObject({
 			editable: {
-				selectedAppliedActionId: "smug-tilt",
+				selectedAppliedActionId: "missing-action",
 			},
 			summary: {
-				selectedAppliedActionLabel: "得意歪头",
+				selectedAppliedActionId: "missing-action",
+				runtimeSelectedAppliedActionId: null,
+				previewAppliedActionId: null,
+				selectedAppliedActionLabel: null,
 				selectedTemplateCompatibility: "fallback",
 			},
 		});
-		expect(group.summary.runtimeActionSummary).toContain("得意歪头");
+		expect(group.summary.runtimeActionSummary).toContain("可选模板");
 		expect(group.summary.selectedTemplateFailureReason).toContain(
 			"missing-action",
 		);
@@ -986,8 +989,10 @@ describe("pet-action-editor-model", () => {
 		});
 
 		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
-		expect(shyGroup?.editable.selectedAppliedActionId).toBe("smug-tilt");
-		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe("得意歪头");
+		expect(shyGroup?.editable.selectedAppliedActionId).toBe("missing-action");
+		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe(null);
+		expect(shyGroup?.summary.selectedTemplateCompatibility).toBe("fallback");
+		expect(shyGroup?.summary.selectedTemplateFailureReason).toContain("missing-action");
 	});
 
 	it("keeps runtime-applied facts separate from removed legacy flat aliases", () => {
