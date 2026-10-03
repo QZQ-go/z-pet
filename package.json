@@ -19,7 +19,7 @@
     "build": "npm run build:pi && tsc && vite build",
     "build:pi": "node ops/pi/build-runtime.mjs",
     "preview": "vite preview",
-    "tauri": "tauri",
+    "tauri": "node ops/run-tauri.mjs",
     "tauri:build": "tauri build",
     "tauri:build:macos": "npm run tauri:build -- --bundles app,dmg",
     "tauri:build:windows": "npm run tauri:build -- --bundles nsis",

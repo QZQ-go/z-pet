@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { createIsolatedTauriConfig, isolatedIdentifier } from "./launch-dev-pet.mjs";
+import { createIsolatedTauriConfig, createTauriDevInvocation, isolatedIdentifier } from "./launch-dev-pet.mjs";
 
 const launch = (args, env = process.env) => execFileSync(process.execPath, ["ops/launch-dev-pet.mjs", ...args, "--dry-run"], { encoding: "utf8", env });
 const supportsPi = (process.platform === "darwin" && process.arch === "arm64")
@@ -41,6 +41,21 @@ describe("development AI backend selection", () => {
     expect(config.build.devUrl).toBe("http://127.0.0.1:1451");
     expect(config.build.beforeDevCommand).toContain("--port 1451");
     expect(config.identifier).not.toBe("com.qzq.zpet");
+  });
+  it("invokes the local Tauri CLI directly without a shell wrapper", () => {
+    const invocation = createTauriDevInvocation();
+    expect(invocation.command).toBe(process.execPath);
+    expect(invocation.args).toEqual([
+      expect.stringContaining("node_modules/@tauri-apps/cli/tauri.js"),
+      "dev",
+    ]);
+    expect(invocation.shell).toBe(false);
+    expect(createTauriDevInvocation("/tmp/tauri.conf.json").args).toEqual([
+      expect.stringContaining("node_modules/@tauri-apps/cli/tauri.js"),
+      "dev",
+      "--config",
+      "/tmp/tauri.conf.json",
+    ]);
   });
   it("also permits explicit DComp plus Pi, but rejects incomplete backend options", () => {
     if (supportsPi) expect(launch(["dcomp", "--ai-backend", "pi"])).toContain("VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp");

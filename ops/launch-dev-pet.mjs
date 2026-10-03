@@ -106,6 +106,16 @@ export function createIsolatedTauriConfig(port, { profile, cwd = process.cwd() }
   };
 }
 
+export function createTauriDevInvocation(configPath) {
+  const args = [resolve("node_modules/@tauri-apps/cli/tauri.js"), "dev"];
+  if (configPath) args.push("--config", configPath);
+  return {
+    command: process.execPath,
+    args,
+    shell: false,
+  };
+}
+
 function printUsage() {
   const names = Object.keys(MODES).join(" | ");
   console.error(`用法: node ops/launch-dev-pet.mjs [--mode <${names}>] [--isolated] [--dry-run]`);
@@ -187,8 +197,6 @@ async function main() {
 
   let configPath;
   let configDir;
-  let command = "npm";
-  let args = ["run", "tauri", "dev"];
   if (isolated) {
     const port = await findIsolatedPort();
     configDir = mkdtempSync(`${tmpdir()}/z-pet-dev-`);
@@ -197,17 +205,18 @@ async function main() {
     console.log(`[dev:pet] 隔离 profile=${process.env.ZPET_DEV_PROFILE || "agent"} identifier=${isolatedIdentifier()} port=${port}`);
     // Invoke the local CLI through Node so a Windows checkout path containing
     // spaces is passed as one argument to --config.
-    command = process.execPath;
-    args = [resolve("node_modules/@tauri-apps/cli/tauri.js"), "dev", "--config", configPath];
   }
 
   const cleanup = () => {
     if (configDir && existsSync(configDir)) rmSync(configDir, { recursive: true, force: true });
   };
-  const child = spawn(command, args, {
+  // Invoke the local CLI directly so signals reach the Tauri/Cargo process
+  // tree without an npm shell wrapper that can leave orphaned debug binaries.
+  const invocation = createTauriDevInvocation(configPath);
+  const child = spawn(invocation.command, invocation.args, {
     env: { ...process.env, ...resolvedEnv },
     stdio: "inherit",
-    shell: !isolated,
+    shell: invocation.shell,
   });
   child.on("close", (code) => {
     cleanup();

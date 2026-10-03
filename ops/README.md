@@ -37,7 +37,7 @@ The repository-level macOS and Windows runner deployment templates live in `ops/
 
 ## Dev Pet Launcher
 
-Use this helper to launch the desktop pet dev instance with an explicit, mutually exclusive renderer mode instead of hand-assembled env vars. It refuses to start when port 1420 is already listening (another branch's instance or an orphaned vite process).
+Use this helper to launch the desktop pet dev instance with an explicit, mutually exclusive renderer mode instead of hand-assembled env vars. It refuses to start when port 1420 is already listening (another branch's instance or an orphaned vite process). The launcher invokes the local Tauri CLI directly instead of adding an npm shell wrapper, so Ctrl+C and terminal close propagate through the Tauri/Cargo process tree without leaving a debug pet behind.
 
 ```bash
 npm run dev:pet              # webview renderer (default)
@@ -47,6 +47,8 @@ npm run dev:pet:dcomp:flip   # dcomp 3d flip smoke
 ```
 
 Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Mode semantics are documented in `docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md`.
+
+The documented `npm run tauri dev` entry also performs a 1420 preflight before invoking the Tauri CLI. This matters because Tauri starts `beforeDevCommand` and Cargo concurrently; a Vite port error by itself can otherwise still leave `target/debug/z-pet` running.
 
 ## Visible Pet Performance Measurement
 
