@@ -21,6 +21,7 @@ import {
 	createPetActionDurationPresentation,
 	createPetActionEffectComposition,
 	createPetActionEffectTechnicalDisclosure,
+	formatPetActionDurationText,
 	getPetActionPlaybackSemantics,
 	type PetActionDurationPresentationView,
 	type PetActionEffectCompositionView,
@@ -41,12 +42,14 @@ export type ActionTemplateRuntimeAvailability =
 			readonly requiredDurationMs: number;
 			readonly reasonCode: null;
 			readonly message: null;
+			readonly repairDirection: null;
 	  }
 	| {
 			readonly status: "unavailable";
 			readonly requiredDurationMs: number;
 			readonly reasonCode: ActionTemplateUnavailableReasonCode;
 			readonly message: string;
+			readonly repairDirection: string;
 	  };
 
 export type ActionTemplatePreviewAssetSource = "current-suite-material" | "catalog-base";
@@ -71,6 +74,7 @@ export type ActionGroupAssetStatus =
 			readonly coverSrc: string;
 			readonly reasonCode: null;
 			readonly message: null;
+			readonly repairDirection: null;
 	  }
 	| {
 			readonly status: "missing";
@@ -79,6 +83,7 @@ export type ActionGroupAssetStatus =
 			readonly coverSrc: null;
 			readonly reasonCode: "missing-action-group-material";
 			readonly message: string;
+			readonly repairDirection: string;
 	  };
 
 export interface ActionTemplateSelectionView {
@@ -240,6 +245,7 @@ function resolveGroupAssetStatus(
 			coverSrc: previewMaterial.src,
 			reasonCode: null,
 			message: null,
+			repairDirection: null,
 		};
 	}
 
@@ -250,6 +256,7 @@ function resolveGroupAssetStatus(
 		coverSrc: null,
 		reasonCode: "missing-action-group-material",
 		message: `当前动作组没有可用的启用素材，无法用套组素材预览；可改用示例素材预览。`,
+		repairDirection: "若要查看当前套组效果，请导入并启用至少一份动作组素材；也可以继续使用示例素材预览。",
 	};
 }
 
@@ -285,6 +292,7 @@ function resolveTemplateRuntimeAvailability(
 			reasonCode: "not-runtime-registered",
 			message: `动作模板 ${item.label}（${item.id}）未注册到运行时模板目录，仅存在于 canonical 目录。`,
 			requiredDurationMs: getRequiredMotionDurationMsForPresets(item.effectPresets),
+			repairDirection: "改选已注册模板，或先将该模板加入 runtime 模板目录并通过运动契约检查。",
 		};
 	}
 
@@ -296,6 +304,10 @@ function resolveTemplateRuntimeAvailability(
 			reasonCode: compatibility.reasonCode,
 			message: compatibility.message,
 			requiredDurationMs: compatibility.requiredDurationMs,
+			repairDirection: resolveRuntimeRepairDirection(
+				compatibility.reasonCode,
+				compatibility.requiredDurationMs,
+			),
 		};
 	}
 
@@ -303,8 +315,23 @@ function resolveTemplateRuntimeAvailability(
 		status: "available",
 		reasonCode: null,
 		message: null,
+		repairDirection: null,
 		requiredDurationMs: compatibility.requiredDurationMs,
 	};
+}
+
+function resolveRuntimeRepairDirection(
+	reasonCode: Exclude<ActionTemplateUnavailableReasonCode, "not-runtime-registered">,
+	requiredDurationMs: number,
+): string {
+	switch (reasonCode) {
+		case "runtime-once-unsafe-preset":
+			return "改为循环播放，或移除该动效后补齐运行时单次播放契约。";
+		case "missing-handoff-metadata":
+			return "为该动效补齐 handoff 元数据，或改为循环播放。";
+		case "duration-too-short":
+			return `将动作组停留时长调至至少 ${formatPetActionDurationText(requiredDurationMs)}，再重新检查。`;
+	}
 }
 
 function resolveTemplateGroupLabel(group: PetActionReviewGroupId | "system"): string {

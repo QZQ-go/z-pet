@@ -83,6 +83,7 @@ describe("action-templates-view-model", () => {
 			},
 		});
 		expect(slowBlink.runtime.availability.message).toContain("slow-blink");
+		expect(slowBlink.runtime.availability.repairDirection).toContain("改选已注册模板");
 		expect(slowBlink.playback).toMatchObject({
 			playbackType: "loop",
 			label: "循环播放",
@@ -140,6 +141,7 @@ describe("action-templates-view-model", () => {
 			enabledMaterialCount: 0,
 		});
 		expect(restPhoneGroup.asset.message).toBeTruthy();
+		expect(restPhoneGroup.asset.repairDirection).toContain("导入并启用");
 		expect(restPhoneGroup.previewAsset).toMatchObject({
 			source: "catalog-base",
 			isSampleAsset: true,

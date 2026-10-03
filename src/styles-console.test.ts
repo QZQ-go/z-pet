@@ -14,6 +14,15 @@ import {
 } from './styles-contract-test-helper';
 
 describe('console styles contract', () => {
+	it('keeps action template cards keyboard-visible and quiet under reduced motion', () => {
+		expectRuleContains('.console-action-templates__template-card:focus-visible', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*2px;/,
+			/box-shadow:\s*var\(--pet-ui-focus-quiet-ring\);/,
+		]);
+		expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.console-action-templates__template-card\s*\{[\s\S]*?transition-duration:\s*0\.001ms\s*!important;/);
+	});
+
 	it('leaves header text action colors and states to shared buttons', () => {
 		expectRuleOmitsFrom(styles, '.pet-console-workspace-actions__button,\n.pet-console-workspace-actions__trigger--text', [
 			/\bbackground(?:-color)?:/,

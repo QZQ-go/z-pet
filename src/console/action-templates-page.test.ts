@@ -98,8 +98,20 @@ describe("action-templates-page", () => {
 	it("disables unavailable initial templates without blocking later available selections", () => {
 		const { host } = mountPage({ initialTemplateId: "slow-blink" });
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
+		expect(host.querySelector<HTMLElement>("[data-action-templates-detail]")?.textContent).toContain("改选已注册模板");
 		clickTemplateCard(host, "paw-tap");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
+	});
+
+	it("discloses the template base slot and handoff contract", () => {
+		const { host } = mountPage({ initialTemplateId: "paw-tap" });
+		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]");
+
+		expect(detail?.textContent).toContain("base-slot id");
+		expect(detail?.textContent).toContain("rest-phone");
+		expect(detail?.textContent).toContain("handoff");
+		expect(detail?.textContent).toContain("中立姿态");
+		expect(detail?.textContent).toContain("已通过 runtime motion contract");
 	});
 
 	it("keeps the idle baseline honest when its loop play is already the runtime baseline", () => {
@@ -236,5 +248,16 @@ describe("action-templates-page", () => {
 		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]")!;
 		expect(detail.textContent).toContain("未选择此模板");
 		expect(detail.textContent).not.toContain("当前动作组");
+	});
+
+	it("categorizes image failures and gives a repair direction", () => {
+		const { host } = mountPage({ initialTemplateId: "paw-tap" });
+		clickPlay(host);
+		const image = stage(host).querySelector("img");
+		expect(image).not.toBeNull();
+		image!.dispatchEvent(new Event("error", { bubbles: true }));
+
+		expect(host.querySelector<HTMLElement>("[data-action-templates-hud-title]")?.textContent).toBe("素材加载失败");
+		expect(host.querySelector<HTMLElement>("[data-action-templates-hud-detail]")?.textContent).toContain("重新导入素材");
 	});
 });

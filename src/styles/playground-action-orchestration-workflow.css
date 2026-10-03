@@ -1182,6 +1182,45 @@ button.pet-action-workflow__node:focus-visible {
 	color: var(--pet-ui-text-muted);
 }
 
+.pet-action-workflow__blueprint-action-inspector {
+	gap: 8px;
+}
+
+.pet-action-workflow__blueprint-action-inspector .pet-action-workflow__section-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.pet-action-workflow__inspector-repair {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 7px 8px;
+	border: 1px solid color-mix(in srgb, var(--pet-ui-status-warning) 32%, var(--pet-action-workflow-hairline));
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--pet-ui-status-warning) 8%, transparent);
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	line-height: 1.45;
+}
+
+.pet-action-workflow__inspector-repair strong {
+	color: var(--pet-ui-text);
+	font-size: 11px;
+}
+
+.pet-action-workflow__inspector-technical {
+	font-size: 11px;
+}
+
+.pet-action-workflow__inspector-technical summary {
+	color: var(--pet-ui-text-muted);
+	cursor: pointer;
+}
+
 .pet-action-workflow__summary-rows,
 .pet-action-workflow__material-list {
 	display: flex;

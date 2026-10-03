@@ -23,6 +23,7 @@ import {
 	type PetActionWorkflowTone,
 	type PetActionWorkflowTriggerSourceKey,
 } from './pet-action-orchestration-workflow-view-model';
+import { renderBlueprintActionInspectorSummary } from './blueprint-action-inspector';
 
 const ACTION_WORKFLOW_DATA = createActionWorkflowPreviewData();
 export type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
@@ -623,6 +624,7 @@ function renderInspector(
 					</li>
 				</ul>
 			</section>
+			${!isUnboundAction ? renderBlueprintActionInspectorSummary(action, group.navLabel) : ''}
 			${isUnboundAction ? renderInspectorTriggerBinding(data, group, chains[0], editable) : `
 				<section class="pet-action-workflow__inspector-section" aria-label="动作素材">
 					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4><button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button></div>

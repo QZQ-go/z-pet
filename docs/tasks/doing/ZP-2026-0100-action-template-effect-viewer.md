@@ -4,7 +4,7 @@ Priority: P1
 Title: 动作模板展览页与蓝图 Inspector 正式落实
 Owner: qzq
 Created: 2026-10-03
-Updated: 2026-10-03
+Updated: 2026-10-04
 Scope: action-template-viewer, blueprint-inspector, action-preview, console
 Source: user-confirmation-2026-10-03
 Parent: ZP-2026-0010
@@ -16,12 +16,12 @@ Related: docs/design/action-orchestration-workspace/INDEX.md, docs/architecture/
 
 # 动作模板展览页与蓝图 Inspector 正式落实
 
-## 当前交接摘要（2026-10-03）
+## 当前交接摘要（2026-10-04）
 
-- 已完成：Phase A–C 共享预览内核、ViewModel / presentation、动作模板一级页、蓝图上下文跳转，以及本轮首屏视觉收敛和切换模板自动首播；实现提交为 `63fd31b4`、`d7a408b2` 与 `bc70b0ac`。
+- 已完成：Phase A–C 共享预览内核、ViewModel / presentation、动作模板一级页、蓝图上下文跳转，以及本轮首屏视觉收敛和切换模板自动首播；D–E 的 BlueprintActionInspector 摘要、技术 disclosure、兼容性诊断和分类修复方向也已实现。
 - 当前事实：动作模板页是只读理解 / 浏览入口，交互蓝图仍是唯一动作创作一级入口；预览不写入套组、触发关系或 preferences。
-- 剩余工作：完成 BlueprintActionInspector 紧凑摘要、详情 disclosure 补齐、分类失败原因与修复方向，并确认 motion metadata 的中文词汇；补验 reduced-motion、键盘 / focus 和蓝图完整返回上下文。维护者三层对照面是首版之外的可选后续项。
-- 下一步：从下文“剩余实施顺序”的 D–E 阶段继续，不重复抽取已落地的 session 或重建展览页；每次独立切片同步实现入口、验证范围和 `Updated` 日期。
+- 剩余工作：确认 motion metadata 的中文词汇；补验 reduced-motion、错误恢复和蓝图完整返回上下文；素材切换 / 素材 rail 与维护者三层对照面仍是后续范围。
+- 下一步：在当前实现上完成仓库门禁和剩余浏览器证据，不重复抽取已落地的 session 或重建展览页；每次独立切片同步实现入口、验证范围和 `Updated` 日期。
 
 ## 结论先行
 
@@ -48,9 +48,9 @@ Related: docs/design/action-orchestration-workspace/INDEX.md, docs/architecture/
 5. 展览页承担发现与理解，蓝图承担行为编排，动作编辑承担配置修改；三者不合并成一个大组件或一个混合页面；
 6. 从 Inspector 进入展览页时带入当前动作上下文，从 sidebar 直接进入时不依赖蓝图上下文。
 
-## 当前实现状态（2026-10-03）
+## 当前实现状态（2026-10-04）
 
-Phase A–C（共享 preview session、ViewModel + presentation、展览页 MVP）与蓝图 Inspector 的“查看动作模板”上下文入口已落地，实现提交为 `63fd31b4`、`d7a408b2` 与 `bc70b0ac`。本节记录已实现事实；后文标注“待补齐”的能力和 D–E 阶段仍是交付目标，不代表已验收。
+Phase A–C（共享 preview session、ViewModel + presentation、展览页 MVP）与蓝图 Inspector 的“查看动作模板”上下文入口已落地；本轮继续完成 D–E 的实现切片。本节记录已实现事实；后文标注“待补齐”的能力仍是交付目标，不代表已验收。
 
 ### 已落地模块
 
@@ -59,6 +59,13 @@ Phase A–C（共享 preview session、ViewModel + presentation、展览页 MVP�
 - `src/console/action-templates-page.ts`：一级展览页 shell（舞台、模板轨、筛选、详情、播放控制），样式在 `src/styles/console-action-templates.css`。
 - `src/console/panels.ts` 注册可见一级 section `action-templates`（动作模板）；蓝图 inspector 的“查看动作模板”经 `src/console/app-section-interactions.ts` 携带动作组 / 状态组上下文进入，落地时默认“当前套组”视图并套用状态组筛选；从 sidebar 直接进入时默认“全部模板”，不伪造蓝图返回关系。
 - 页面临时状态（来源、初始模板、视图与筛选）保存在 `src/console/action-editor-assets-state.ts` 的 action template state，不写入套组或 preferences。
+
+### D–E 实现切片（2026-10-04）
+
+- `src/playground/blueprint-action-inspector.ts` 提供独立的紧凑模板摘要：在动作组上下文中显示模板、播放类型、动效状态和停留时长，并以 disclosure 展示模板 id、基础姿态槽位、所需动作时长、回落目标、触发绑定和 motion token。
+- 动作模板详情 disclosure 已补齐 base-slot id、handoff、runtime motion contract 兼容性诊断，以及模板或当前动作组素材不可用时的修复方向。
+- 预览 HUD 已按模板未注册、运动契约不满足、素材加载失败、素材不可用和通用试演失败分类，并给出下一步修复建议；动作组缺少素材但存在 catalog 示例素材时仍保持可预览。
+- Inspector 与模板页沿用同一份模板事实和预览内核；ViewModel 只投影展示 metadata，不修改套组、触发绑定或 preferences。
 
 ### Loop 播放的 presence lease 语义
 
@@ -85,7 +92,7 @@ loop 预览不再改写动作组 `editable.durationMs`（早期用 24h hold 覆�
 - 模板轨卡片只保留缩略图、名称、播放类型和当前套组 / 可预览状态，减少重复语义；选择模板自动首播一次。
 - 舞台改为无外壳的轻量预览区，保留 hairline 边界与单行 HUD；移除装饰渐变和重复 eyebrow。
 
-### 测试结果与验证基线（2026-10-03）
+### 测试结果与验证基线（2026-10-04）
 
 `npx vitest run` 定向运行四个相关文件全部通过（共 36 个用例）：`action-templates-view-model.test.ts` 7 个、`action-preview-session.test.ts` 13 个、`action-templates-page.test.ts` 8 个、`pet-action-workflow-preview.test.ts` 8 个。另由全量测试覆盖 `action-effect-presentation.test.ts` 9 个。session 测试覆盖 loop 跨 presence-lease 窗口续播、不受旧的 24h 上限约束、replay 从新起点开始、resolver 替换示例素材以及替换后仍无素材时明确失败；page 测试覆盖单一持久 session、显式停止、idle 基线播放、不可用模板门控、示例素材标记、“未选择此模板”空态与宿主投影不被合成组污染。
 
@@ -104,6 +111,12 @@ loop 预览不再改写动作组 `editable.durationMs`（早期用 24h hold 覆�
 
 四档均无页面级横向溢出，舞台保持居中，窄窗口滚动归属清晰。交互复核覆盖：切换模板自动首播一次；loop 模板可重播并停止回到 idle；once 模板经过 trigger 进入 hold 后回落；当前套组视图按动作组展示并可按状态组筛选；蓝图 Inspector 的“查看动作模板”进入当前套组并带入所选动作 / 状态组，点击“返回交互蓝图”后恢复原动作组、模板选择和 Inspector。
 
+### 本轮实现验证与浏览器复核
+
+本轮定向测试覆盖模板详情、兼容性诊断、BlueprintActionInspector、ViewModel 投影和 focus / reduced-motion 样式契约；浏览器复核确认动作模板详情可展开并展示 handoff、base-slot id、required duration，蓝图动作组可展示紧凑摘要并展开完整技术信息。当前 1280px 宽窗口下模板页和蓝图页均无页面级横向溢出，蓝图 Inspector 宽度约 274px。
+
+提交前完整门禁已通过：`npm test` 为 300 个测试文件、3552 个用例通过、1 个跳过；`npm run build` 与 `npm run docs:check` 均通过。reduced-motion 的真实浏览器媒体环境、错误恢复和非默认蓝图画布上下文仍需补证。
+
 ### 视觉验收范围与待补证据
 
 上述普通动效模式下的四档布局与已列交互检查通过。页面符合当前控制台的灰白 surface、hairline 边界和青绿色选中态基线；主对象（动作舞台）、动作语义（详情）和可比较对象（模板轨）在桌面宽窗口与缩小窗口中都能被直接识别。截图仅作为本机临时观察，复现入口、viewport、DPR、尺寸指标和观察结论以上述记录为准。
@@ -112,12 +125,10 @@ loop 预览不再改写动作组 `editable.durationMs`（早期用 24h hold 覆�
 
 ### 剩余待办（未完成，不视为已交付）
 
-- 蓝图 Inspector 目前只在既有 inspector 中提供“查看动作模板”入口，方案中的独立紧凑模板摘要组件（`BlueprintActionInspector`）尚未实现。
-- 详情 disclosure 当前已显示效果、素材来源、动作组停留 / 回落及 action id、motion token、required duration；还需补技术 base-slot id、handoff 和兼容性诊断的分层展示。基础姿态中文标签与兼容性失败文案已有展示，不应当成缺失数据重建。
-- 错误 HUD 当前只有“无法播放”及通用错误摘要，尚未按未注册模板、运动契约不满足和素材加载失败给出对应修复方向；缺少套组素材但有 catalog 示例素材时应继续允许预览。
+- BlueprintActionInspector 紧凑摘要、详情技术字段和分类失败修复方向已实现，后续只需根据真实页面反馈微调文案。
 - motion preset presentation metadata 已有首版文案，`intensity / properties / summary` 的具体中文词汇仍待视觉细化阶段确认。
 - 素材切换 / 素材 rail 仍是原 Phase 2 的待实现能力；当前只显示单张预览素材，不能记为已交付。
-- 补齐上节列出的 reduced-motion、键盘 / focus、空态 / 错误恢复和蓝图完整返回上下文验证，再按当前代码基线运行仓库门禁。
+- 补齐上节列出的 reduced-motion、错误恢复和蓝图完整返回上下文验证，再按当前代码基线运行仓库门禁；键盘 focus-visible 已加入样式契约测试。
 - 维护者三层对照面（Phase 3）未开始，且不作为本任务首版收尾门禁。
 
 ## 调查得到的当前事实

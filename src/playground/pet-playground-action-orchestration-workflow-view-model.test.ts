@@ -167,6 +167,10 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		expect(chain?.trigger.name).toBe('外部工作信号');
 		expect(chain?.action.duration).toBe('5 秒');
 		expect(typeof chain?.action.template).toBe('string');
+		expect(chain?.action.templateId).not.toBeNull();
+		expect(chain?.action.templateBaseSlot).not.toBeNull();
+		expect(chain?.action.requiredMotionDurationMs).toBeGreaterThan(0);
+		expect(chain?.action.templateCompatibility).toBe('compatible');
 	});
 
 	it('keeps technical ids out of user-facing labels', () => {

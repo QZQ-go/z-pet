@@ -267,6 +267,16 @@ function renderDetails(
 	const runtimeNotice = template.runtime.availability.status === "available"
 		? "已注册到 runtime"
 		: template.runtime.availability.message ?? "暂不可用";
+	const runtimeRepairDirection = template.runtime.availability.status === "unavailable"
+		? template.runtime.availability.repairDirection
+		: null;
+	const handoffSummaries = [...new Set(template.technical.handoffs.map((handoff) => handoff.summary))];
+	const handoffSummary = handoffSummaries.length > 0
+		? handoffSummaries.join("；")
+		: "暂无 handoff 记录";
+	const compatibilitySummary = template.runtime.availability.status === "available"
+		? "已通过 runtime motion contract"
+		: `${template.runtime.availability.reasonCode}：${template.runtime.availability.message}`;
 	return `
 		<div class="console-action-templates__detail-header">
 			<div>
@@ -285,14 +295,18 @@ function renderDetails(
 			<span>${currentGroup ? `当前动作组 · ${escapeHtml(currentGroup.name)}` : "当前套组未选择此模板"}</span>
 			<small>${escapeHtml(runtimeNotice)}</small>
 		</div>
+		${runtimeRepairDirection ? `<div class="console-action-templates__more-row" data-action-templates-runtime-diagnostic><span>修复方向</span><strong>${escapeHtml(runtimeRepairDirection)}</strong></div>` : ""}
 		<details class="pet-ui-disclosure console-action-templates__more"><summary>查看动作信息</summary>
 			<div class="console-action-templates__more-content">
 				<div class="console-action-templates__more-row"><span>视觉效果</span><strong>${escapeHtml(template.effectComposition.properties.join(" · ") || "暂无")}</strong></div>
 				${renderEffectComposition(template)}
 				<div class="console-action-templates__asset-row"><span class="console-action-templates__asset-thumb">${assetView.src ? `<img src="${escapeHtml(assetView.src)}" alt="${escapeHtml(template.displayLabel)}预览素材" />` : ""}</span><span><strong>${escapeHtml(assetNote)}</strong><small>${escapeHtml(template.requiresNewArt ? "建议使用更明确的新姿态素材。" : "预览不会修改动作组素材池。")}</small></span></div>
+				${currentGroup?.asset.repairDirection ? `<div class="console-action-templates__more-row"><span>素材修复</span><strong>${escapeHtml(currentGroup.asset.repairDirection)}</strong></div>` : ""}
 				${duration.hasSeparatedStayDuration ? `<div class="console-action-templates__more-row"><span>动作组停留</span><strong>${escapeHtml(duration.actionGroupStayText ?? "")} · ${escapeHtml(duration.note ?? "")}</strong></div>` : ""}
 				${currentGroup?.returnTargetLabel ? `<div class="console-action-templates__more-row"><span>回落</span><strong>${escapeHtml(currentGroup.returnTargetLabel)}</strong></div>` : ""}
-				<div class="console-action-templates__technical-grid"><div><span>action id</span><code>${escapeHtml(template.technical.actionId ?? "—")}</code></div><div><span>motion token</span><code>${escapeHtml(template.technical.motionTokens.join(" · ") || "—")}</code></div><div><span>required duration</span><code>${escapeHtml(formatPetActionDurationText(template.technical.requiredMotionDurationMs))}</code></div></div>
+				<div class="console-action-templates__more-row"><span>兼容性诊断</span><strong>${escapeHtml(compatibilitySummary)}</strong>${runtimeRepairDirection ? `<small>修复：${escapeHtml(runtimeRepairDirection)}</small>` : ""}</div>
+				<div class="console-action-templates__more-row"><span>handoff</span><strong>${escapeHtml(handoffSummary)}</strong></div>
+				<div class="console-action-templates__technical-grid"><div><span>action id</span><code>${escapeHtml(template.technical.actionId ?? "—")}</code></div><div><span>base-slot id</span><code>${escapeHtml(template.technical.baseSlotId ?? "—")}</code></div><div><span>motion token</span><code>${escapeHtml(template.technical.motionTokens.join(" · ") || "—")}</code></div><div><span>required duration</span><code>${escapeHtml(formatPetActionDurationText(template.technical.requiredMotionDurationMs))}</code></div></div>
 			</div>
 		</details>
 	`.trim();
@@ -503,13 +517,60 @@ function updatePhaseUi(root: HTMLElement, state: ActionPreviewSessionState<Actio
 	pageElement?.setAttribute("data-action-templates-phase", state.phase);
 	const label = root.querySelector<HTMLElement>("[data-action-templates-phase-label]");
 	if (label) label.textContent = phaseLabel[state.phase];
+	const previewFailure = state.phase === "error"
+		? resolvePreviewFailurePresentation(template, state.message)
+		: null;
 	const title = root.querySelector<HTMLElement>("[data-action-templates-hud-title]");
-	if (title) title.textContent = state.phase === "idle" ? "准备播放" : state.phase === "error" ? "无法播放" : template.displayLabel;
+	if (title) title.textContent = state.phase === "idle"
+		? "准备播放"
+		: previewFailure?.title ?? template.displayLabel;
 	const detail = root.querySelector<HTMLElement>("[data-action-templates-hud-detail]");
-	if (detail) detail.textContent = state.message ?? (state.phase === "idle" ? "选择模板后自动播放一次" : template.playback.label);
+	if (detail) detail.textContent = previewFailure?.detail
+		?? state.message
+		?? (state.phase === "idle" ? "选择模板后自动播放一次" : template.playback.label);
 	root.querySelector<HTMLButtonElement>("[data-action-templates-play]")!.disabled = template.runtime.availability.status !== "available";
 	root.querySelector<HTMLButtonElement>("[data-action-templates-stop]")!.disabled = state.request === null;
 	root.querySelector<HTMLButtonElement>("[data-action-templates-replay]")!.disabled = state.lastRequest === null || template.runtime.availability.status !== "available";
+}
+
+interface ActionTemplatePreviewFailurePresentation {
+	title: string;
+	detail: string;
+}
+
+function resolvePreviewFailurePresentation(
+	template: ActionTemplateView,
+	rawMessage: string | null,
+): ActionTemplatePreviewFailurePresentation {
+	const availability = template.runtime.availability;
+	if (availability.status === "unavailable") {
+		if (availability.reasonCode === "not-runtime-registered") {
+			return {
+				title: "模板未注册",
+				detail: `${availability.message} 修复：${availability.repairDirection}`,
+			};
+		}
+		return {
+			title: "运动契约不满足",
+			detail: `${availability.message} 修复：${availability.repairDirection}`,
+		};
+	}
+	if (rawMessage?.includes("素材加载失败")) {
+		return {
+			title: "素材加载失败",
+			detail: "请检查示例素材或当前套组素材是否仍可访问，必要时重新导入素材后重试。",
+		};
+	}
+	if (rawMessage?.includes("没有可用素材") || template.previewAsset.src === null) {
+		return {
+			title: "素材不可用",
+			detail: "请在当前动作组导入并启用素材，或确认 catalog 示例素材可访问后重试。",
+		};
+	}
+	return {
+		title: "试演失败",
+		detail: rawMessage ?? "预览运行时未能完成动作。请重试，仍失败时检查当前动作组和素材。",
+	};
 }
 
 export function renderActionTemplatesPage(options: ActionTemplatesPageRenderOptions): string {

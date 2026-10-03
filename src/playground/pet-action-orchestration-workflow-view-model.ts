@@ -47,6 +47,10 @@ export interface PetActionWorkflowActionGroup {
 	materialCount: number;
 	enabledCount: number;
 	template: string;
+	/** 当前动作模板的稳定 id；只在技术详情中展示。 */
+	templateId: string | null;
+	/** 动作模板声明的基础姿态槽位。 */
+	templateBaseSlot: string | null;
 	duration: string;
 	statusLabel: string;
 	tone: PetActionWorkflowTone;
@@ -61,6 +65,10 @@ export interface PetActionWorkflowActionGroup {
 	stateGroupId: PetActionEditorStateGroupId;
 	templateHint: string | null;
 	playbackLabel: string | null;
+	effectSummary: string | null;
+	requiredMotionDurationMs: number | null;
+	templateCompatibility: 'system-default' | 'compatible' | 'fallback';
+	templateFailureReason: string | null;
 	primaryTriggerToken: PetTriggerToken | null;
 	triggerTokens: PetTriggerToken[];
 	connected: boolean;
@@ -221,6 +229,10 @@ function projectActionGroup(
 		?? (actionGroup.summary.availableAppliedActions.length === 0
 			? '该动作组尚未注册模板。'
 			: '修改后会在下次进入该动作组时生效。');
+	const templateId = actionGroup.summary.selectedAppliedActionId ?? actionGroup.summary.previewAppliedActionId;
+	const templateEntry = templateId
+		? (actionGroup.summary.templateCatalogEntries ?? []).find((entry) => entry.id === templateId)
+		: undefined;
 
 	return {
 		id: actionGroup.id,
@@ -229,6 +241,8 @@ function projectActionGroup(
 		materialCount: materialPool.materials.length,
 		enabledCount: materialPool.enabledMaterials.length,
 		template: resolveActionGroupTemplateLabel(actionGroup),
+		templateId,
+		templateBaseSlot: templateEntry?.baseSlot ?? actionGroup.slot,
 		duration: formatDurationLabel(actionGroup.editable.durationMs),
 		statusLabel,
 		tone,
@@ -252,6 +266,12 @@ function projectActionGroup(
 		stateGroupId: actionGroup.summary.stateGroupId,
 		templateHint,
 		playbackLabel: actionGroup.summary.selectedTemplatePlaybackLabel,
+		effectSummary: actionGroup.summary.selectedAppliedActionEffectPresets
+			|| actionGroup.summary.previewAppliedActionEffectPresets
+			|| null,
+		requiredMotionDurationMs: actionGroup.summary.requiredMotionDurationMs,
+		templateCompatibility: actionGroup.summary.selectedTemplateCompatibility,
+		templateFailureReason: actionGroup.summary.selectedTemplateFailureReason,
 		primaryTriggerToken: resolvePrimaryTriggerToken(actionGroup, triggerBindings),
 		triggerTokens: PET_TRIGGER_TOKENS.filter((token) => triggerBindings[token] === actionGroup.id
 			|| (token === 'scheduler.free-activity'
@@ -307,6 +327,8 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 			durationMs: 0,
 			selectedAppliedActionId: null,
 			usesSystemDefault: false,
+			templateId: null,
+			templateBaseSlot: null,
 			templateOptions: [],
 			canEditDuration: false,
 			canEditTemplate: false,
@@ -314,6 +336,10 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 			stateGroupId: semantic.domainStateGroupId,
 			templateHint: null,
 			playbackLabel: null,
+			effectSummary: null,
+			requiredMotionDurationMs: null,
+			templateCompatibility: 'system-default',
+			templateFailureReason: null,
 			primaryTriggerToken: null,
 			triggerTokens: [],
 			connected: false,

@@ -750,6 +750,41 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('shows a compact template summary with technical disclosure and repair direction', () => {
+		const { root, cleanup } = mountDemo();
+		selectAction(root);
+
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]');
+		expect(inspector).not.toBeNull();
+		expect(inspector?.getAttribute('aria-label')).toBe('动作模板摘要');
+		expect(inspector?.textContent).toContain('动作模板摘要');
+		expect(inspector?.textContent).toContain('播放类型');
+		expect(inspector?.querySelector('[data-action-workflow-template-details]')).not.toBeNull();
+		expect(inspector?.textContent).toContain('查看动作技术信息');
+
+		cleanup();
+	});
+
+	it('gives a material repair direction when the selected action has no usable materials', () => {
+		const data = createActionWorkflowPreviewData();
+		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
+		const action = group.actions.find((candidate) => candidate.id === 'feedback-head-pat')!;
+		action.materialCount = 0;
+		action.enabledCount = 0;
+		action.materials = [];
+		const root = document.createElement('div');
+		const state = createDefaultActionWorkflowWorkspaceState();
+		root.innerHTML = renderActionWorkflowWorkspace(data, state, { behaviorEditable: false });
+		const cleanup = mountActionWorkflowWorkspace(root, data, state, { behaviorEditable: false });
+		cleanups.push(cleanup);
+		selectAction(root);
+
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]')?.textContent)
+			.toContain('请进入“管理素材”启用至少一张可用素材');
+
+		cleanup();
+	});
+
 	it('opens action creation with the active state group context', () => {
 		const { root, cleanup } = mountDemo();
 		const events: Array<{ section: string; stateGroupId: string }> = [];
