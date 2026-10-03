@@ -278,7 +278,7 @@ AI 设置沿用一个 workspace 页头，下方以「连接 / 高级设置」同
 
 - 当前对象是“正在查看的模板 / 动作组”：舞台是第一视觉锚点，详情列回答播放语义、时长、动效组成与素材来源；不使用介绍性 hero、假进度条或营销卡片墙。
 - “全部模板”按模板列卡，“当前套组”按动作组列卡并携带动作组名、状态组与素材状态；套组缺素材时以“示例素材”tag 明示，不冒充已保存配置。
-- 选择卡片只更新选择；播放、重播、停止是显式命令。loop 由预览 session 的 presence lease 心跳维持并显式停止，once 按原速回落；页面隐藏与离开即停止预览。
+- 选择卡片更新选择并自动首播当前模板；播放、重播、停止仍是显式命令。loop 由预览 session 的 presence lease 心跳维持并显式停止，once 按原速回落；页面隐藏与离开即停止预览。
 - action id、motion token、required duration 等技术事实只进高级 disclosure，不进入普通主层。
 
 ### Advanced Maintenance Workspace
