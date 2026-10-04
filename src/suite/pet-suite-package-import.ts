@@ -20,9 +20,11 @@ import {
 	readPetSuitePackageArchiveManifestJson,
 } from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
+import { createPetSuitePackageBundle } from "./pet-suite-package-bundle";
 import type { PetSuiteActionGroupsV2 } from "./pet-action-group-v2";
 import {
 	diagnosePetSuitePackageManifest,
+	sanitizePetSuitePackageManifest,
 	type PetSuitePackageAppearanceRefs,
 	type PetSuitePackageAssetRef,
 	type PetSuitePackageManifestGalleryItem,
@@ -56,6 +58,7 @@ export type ImportPetSuitePackageArchiveFailureReason =
 	| "legacy-package-version"
 	| "missing-action-routes"
 	| "invalid-action-routes"
+	| "invalid-action-templates"
 	| "invalid-manifest";
 
 export type ImportPetSuitePackageBundleResult =
@@ -152,6 +155,8 @@ export function mapManifestIssueToFailureReason(
 		case "route-invalid":
 		case "route-dangling-group":
 			return "invalid-action-routes";
+		case "invalid-action-templates":
+			return "invalid-action-templates";
 		default:
 			return "invalid-manifest";
 	}
@@ -181,6 +186,31 @@ export async function importPetSuitePackageBundleWithResult(
 	driver: AppDataAssetStoreDriver,
 	options: ImportPetSuitePackageBundleOptions,
 ): Promise<ImportPetSuitePackageBundleResult> {
+	// The archive parser already validates this boundary, but callers may pass a
+	// bundle directly. Re-run manifest and payload validation before any asset
+	// install so malformed templates or payloads cannot partially write state.
+	const validatedManifest = sanitizePetSuitePackageManifest(bundle.manifest);
+	if (!validatedManifest) {
+		let reason: ImportPetSuitePackageArchiveFailureReason = "invalid-manifest";
+		try {
+			reason = mapManifestIssueToFailureReason(
+				diagnosePetSuitePackageManifest(JSON.stringify(bundle.manifest)),
+			) ?? reason;
+		} catch {
+			// A non-JSON value cannot supply more precise portable diagnostics.
+		}
+		return { status: "failed", reason };
+	}
+	const validatedBundle = createPetSuitePackageBundle(
+		validatedManifest,
+		bundle.assets,
+		bundle.preview,
+	);
+	if (!validatedBundle) {
+		return { status: "failed", reason: "invalid-manifest" };
+	}
+	bundle = validatedBundle;
+
 	const packageInstanceId = options.createPackageInstanceId?.()
 		?? createImportedPackageInstanceId();
 	if (!isSafePackageId(packageInstanceId)) {
@@ -255,6 +285,9 @@ export async function importPetSuitePackageBundleWithResult(
 					bundle.manifest.suite.actionGroups,
 					installedAssetIds,
 				),
+				...(bundle.manifest.suite.actionTemplates
+					? { actionTemplates: bundle.manifest.suite.actionTemplates }
+					: {}),
 				actionRoutes: bundle.manifest.suite.actionRoutes,
 				createdActionGroups: [],
 				galleryItems: bundle.manifest.suite.galleryItems,

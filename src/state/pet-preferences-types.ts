@@ -9,6 +9,7 @@ import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-runtime-contract';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
+import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
 
 export type PetRendererPreference = 'webview';
 
@@ -27,6 +28,8 @@ export interface PetPreferences {
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  /** Suite-owned user/imported action templates. Built-ins stay in the runtime catalog. */
+  actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
@@ -57,6 +60,7 @@ export interface PetSuite {
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
@@ -166,6 +170,7 @@ export interface PetPortableSuite {
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
@@ -188,13 +193,14 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'suiteLibrary' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
   actionEditorActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];

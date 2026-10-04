@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-03
+> 最后更新：2026-10-04
 > 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外与 presence lease 落点
 
 ## 职责
@@ -375,6 +375,17 @@ runtime 消费的不是原始 UI 卡片，而是 `src/pet-app/runtime-projection
 - `pet-runtime.done.md` 定义“运行时如何消费这些事实并执行”
 - `pet-action-motion-semantics.done.md` 定义“action expression、motion preset、base slot label、runtime label 分别叫什么，以及哪些名字不是 canonical facts”
 - 本文定义“动作组本身最少要包含什么事实，以及这些事实分别属于谁”
+
+## 模板引用边界（ZP-2026-0101）
+
+动作组的 `behavior.motion.selectedAppliedActionId` 是模板引用，不是模板定义的
+内嵌副本。模板的 `motionCycleMs` 表示一次模板运动周期；动作组自己的
+`behavior.duration` 表示这组表演在调度中停留多久，二者不能互相覆盖。
+
+模板定义由 `PetActionTemplateDefinitionV1` 和统一 registry 提供。蓝图、模板
+展览页、隔离 preview 与 runtime 都消费同一份 registry 投影。动作组可以引用
+套组内用户/导入模板，但模板删除必须先按 registry deletion policy 拒绝仍被
+引用的删除，或显式清空引用；任何缺失引用都保留为不可用状态并给出结构化诊断。
 
 因此本文不是替代上述文档，而是把它们在“动作组”这个交叉点上的 contract 收口成单独事实来源。
 

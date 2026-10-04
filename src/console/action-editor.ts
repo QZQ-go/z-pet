@@ -15,6 +15,7 @@ import {
   type PetGalleryItem,
   type PetPreferences,
 } from "../state/pet-preferences";
+import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import {
   renderActionEditorActionGroupPreviewMedia,
   type PetSystemGalleryItem,
@@ -243,6 +244,7 @@ export function resolveActionEditorActionGroupPanelState({
   appearanceSources,
   actionGroupSettings,
   actionGroups,
+  actionTemplates,
   actionGroupMaterialPools,
   createdActionGroups = [],
   removedActionEditorActionGroupIds,
@@ -252,6 +254,7 @@ export function resolveActionEditorActionGroupPanelState({
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  actionTemplates?: readonly PetActionTemplateDefinitionV1[];
   actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds: string[];
@@ -269,6 +272,7 @@ export function resolveActionEditorActionGroupPanelState({
     appearanceSources,
     actionGroupSettings,
     actionGroups,
+    actionTemplates,
     actionGroupMaterialPools,
     createdActionGroups,
     removedActionEditorActionGroupIds,

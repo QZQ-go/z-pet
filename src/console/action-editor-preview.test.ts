@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { seedSandboxPreferences, flushMicrotasks, readSandboxPreferences } from "../pet-app/test-helpers";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	PREFERENCES_KEY,
@@ -41,6 +42,7 @@ vi.mock("./pet-console-toast", () => ({
 describe("action-editor-preview", () => {
 	afterEach(() => {
 		document.body.innerHTML = "";
+		vi.useRealTimers();
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		createPetConsoleToastControllerMock.mockClear();
@@ -129,19 +131,11 @@ describe("action-editor-preview", () => {
 		});
 
 		const form = openActionEditorCreateGroupForm(root);
-		const previewImage = form.querySelector<HTMLImageElement>(
-			"[data-action-editor-create-group-image-preview]",
-		);
+		const preview = form.querySelector<HTMLElement>("[data-action-editor-create-group-preview-host] .pet-stage");
+		expect(preview).not.toBeNull();
+		expect(form.dataset.actionEditorCreateGroupPreviewPhase).toBe("trigger");
+		expect(form.querySelector("[data-action-editor-create-group-preview-stop]")?.hasAttribute("disabled")).toBe(false);
 
-		expectActionEditorRuntimePreview(form, {
-			actionEditorPreviewStage: "runtime-action",
-			runtimePreview: "action",
-			appliedActionId: "paw-tap",
-			playbackMode: "once",
-			effectPresets: "overshoot-bounce micro-tilt",
-		});
-		expect(previewImage?.dataset.settingsPreview).toBe("rest-phone");
-		expect(previewImage?.getAttribute("alt")).toBe("手机动作组 副本");
 	});
 
 	it("keeps the custom action-group preview mounted when another window only stores pet position", async () => {
@@ -154,13 +148,8 @@ describe("action-editor-preview", () => {
 			storage,
 		});
 		const form = openActionEditorCreateGroupForm(root);
-		const preview = expectActionEditorRuntimePreview(form, {
-			actionEditorPreviewStage: "runtime-action",
-			runtimePreview: "action",
-			appliedActionId: "paw-tap",
-			playbackMode: "once",
-			effectPresets: "overshoot-bounce micro-tilt",
-		});
+		const preview = form.querySelector("[data-action-editor-create-group-preview-host] .pet-stage");
+		expect(preview).not.toBeNull();
 		const oldValue = storage.getItem(PREFERENCES_KEY);
 		createPetPreferencesService({ storage }).setPetWindowPosition({
 			x: 120,
@@ -174,9 +163,42 @@ describe("action-editor-preview", () => {
 			}),
 		);
 
-		expect(root.querySelector("[data-action-editor-runtime-preview]")).toBe(
+		expect(root.querySelector("[data-action-editor-create-group-preview-host] .pet-stage")).toBe(
 			preview,
 		);
+	});
+
+	it("keeps a saved custom template available after changing its action-group duration", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1, appearanceSources: {}, dividerPercent: 50,
+			actionTemplates: [{
+				schemaVersion: 1, id: "user/saved-preview", display: { label: "自定义试演" }, baseSlot: "rest-phone",
+				motion: { effectPresets: ["micro-tilt"], playbackType: "loop", motionCycleMs: 2400 },
+			}],
+			createdActionGroups: [{
+				id: "created-free-activity-custom-preview-group", name: "试演动作组", stateGroupId: "free-activity", visualSlot: "rest-phone",
+				imageSrc: "data:image/png;base64,custom-preview", durationMs: 5000, selectedAppliedActionId: "user/saved-preview",
+			}],
+		});
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openActionEditorAdvancedEditor(root);
+		const currentAction = root.querySelector<HTMLSelectElement>("[data-action-editor-current-action]")!;
+		currentAction.value = "created-free-activity-custom-preview-group";
+		currentAction.dispatchEvent(new Event("change", { bubbles: true }));
+		const card = root.querySelector<HTMLElement>('[data-action-editor-action-card-id="created-free-activity-custom-preview-group"]')!;
+		const duration = card.querySelector<HTMLInputElement>('[data-action-editor-duration="created-free-activity-custom-preview-group"]')!;
+		duration.value = "6000";
+		duration.dispatchEvent(new Event("input", { bubbles: true }));
+		await flushMicrotasks(14);
+		expect(readSandboxPreferences(storage).createdActionGroups[0]?.durationMs).toBe(6000);
+		expect(card.querySelector<HTMLSelectElement>('[data-action-editor-action-template="created-free-activity-custom-preview-group"]')?.value).toBe("user/saved-preview");
+		expectActionEditorRuntimePreview(card, {
+			actionEditorPreviewStage: "runtime-action", runtimePreview: "action", appliedActionId: "user/saved-preview",
+			playbackMode: "loop", effectPresets: "micro-tilt",
+		});
 	});
 
 	it("does not stack duplicate once preview timers when armed repeatedly", () => {

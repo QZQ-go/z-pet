@@ -67,6 +67,7 @@ export function createConsoleRenderModel({
 		actionEditorActionGroupSettings:
 			preferences.actionEditorActionGroupSettings,
 		actionGroups: preferences.actionGroups,
+		actionTemplates: preferences.actionTemplates,
 		createdActionGroups: preferences.createdActionGroups,
 		actionGroupMaterialPools: preferences.actionGroupMaterialPools,
 		removedActionEditorActionGroupIds:

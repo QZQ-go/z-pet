@@ -41,6 +41,7 @@ import type {
 import type { PetMode } from "../runtime/pet-state";
 import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
 import { isTemplateSeededSuite } from "../state/pet-suite-policy";
+import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 
 function isUnmodifiedDefaultSystemMaterialPool(
   pool: PetActionEditorResolvedActionGroupMaterialPool,
@@ -117,6 +118,7 @@ export interface PetRuntimeProjection {
   freeActivityActionGroups: PetActionEditorActionGroup[];
   availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
   selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
+  actionTemplates: readonly PetActionTemplateDefinitionV1[];
   triggerBindings: PetRuntimeTriggerBindings;
   actionRouteDiagnostics: PetActionRouteDiagnostic[];
 }
@@ -125,6 +127,7 @@ export function createPetRuntimeProjection({
   appearanceSources,
   actionEditorActionGroupSettings,
   actionGroups,
+  actionTemplates,
   createdActionGroups = [],
   actionGroupMaterialPools = [],
   removedActionEditorActionGroupIds = [],
@@ -136,6 +139,7 @@ export function createPetRuntimeProjection({
     Record<PetVisualSlot, PetActionGroupSetting>
   >;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  actionTemplates?: readonly PetActionTemplateDefinitionV1[];
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
   removedActionEditorActionGroupIds?: string[];
@@ -146,6 +150,7 @@ export function createPetRuntimeProjection({
     appearanceSources,
     actionGroupSettings: actionEditorActionGroupSettings,
     actionGroups,
+    actionTemplates,
     createdActionGroups,
     actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
@@ -189,9 +194,12 @@ export function createPetRuntimeProjection({
       Partial<Record<PetVisualSlot, string | null>>
     >((selectedAppliedActionIds, actionGroup) => {
       selectedAppliedActionIds[actionGroup.slot] =
-        actionGroup.summary.runtimeSelectedAppliedActionId;
+        actionGroup.summary.selectedTemplateFailureReason !== null
+          ? actionGroup.summary.selectedAppliedActionId
+          : actionGroup.summary.runtimeSelectedAppliedActionId;
       return selectedAppliedActionIds;
     }, {}),
+    actionTemplates: actionTemplates ?? [],
     triggerBindings: actionRoutes
       ? resolveRuntimeTriggerBindingsFromRoutes(
           resolvedActionRoutes,
@@ -289,6 +297,10 @@ function isRuntimeActiveActionGroup(
 ): boolean {
   if (actionGroup.definition.isFallbackAnchor || actionGroup.slot === "idle") {
     return true;
+  }
+
+  if (actionGroup.summary.selectedTemplateFailureReason !== null) {
+    return false;
   }
 
   if (actionGroup.materialPool && !actionGroup.materialPool.usesLegacySingleMaterial) {
@@ -449,6 +461,7 @@ export function createPetRuntimeProjectionFromPreferences(
     | "actionEditorActionGroupSettings"
     | "actionGroups"
     | "actionGroupsV2"
+    | "actionTemplates"
     | "actionRoutes"
     | "createdActionGroups"
     | "actionGroupMaterialPools"
@@ -519,6 +532,7 @@ export function createPetRuntimeProjectionFromPreferences(
             !hasDefaultSystemMultiMaterialPool(pool.actionGroupId))
         );
       }) ?? preferences.actionGroupMaterialPools,
+    actionTemplates: preferences.actionTemplates ?? activeSuite?.actionTemplates,
     removedActionEditorActionGroupIds:
       actionGroupsV2Projection?.removedActionEditorActionGroupIds ??
       preferences.removedActionEditorActionGroupIds ??

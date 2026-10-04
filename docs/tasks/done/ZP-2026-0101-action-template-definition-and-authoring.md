@@ -4,7 +4,7 @@ Priority: P1
 Title: 动作模板数据结构与用户创作能力
 Owner: qzq
 Created: 2026-10-03
-Updated: 2026-10-03
+Updated: 2026-10-04
 Scope: action-template-schema, action-template-registry, action-template-authoring, import-export, runtime-validation
 Source: user-confirmation-2026-10-03
 Parent: ZP-2026-0010
@@ -22,13 +22,13 @@ Related: docs/tasks/doing/ZP-2026-0100-action-template-effect-viewer.md, docs/ar
 
 本任务首版只支持**组合现有安全 motion preset**。它不开放任意 CSS / JavaScript 动画，也不把动作模板展览页变成编辑器。动作模板展览页继续保持只读理解与试演；正式创作入口仍在交互蓝图及其内部编辑流程。
 
-## 当前交接摘要（2026-10-03）
+## 当前交接摘要（2026-10-04）
 
-- 当前事实：内置动作模板主要由 `src/runtime/pet-action-template-catalog.ts` 的 `PetActionReviewDefinition` / `PetActionReviewCanonicalItem` 表达；motion token 与 handoff / layer / once 安全校验由 `src/runtime/pet-motion-contract.ts` 表达。
-- 当前事实：`PetSuiteActionGroupV2.behavior.motion.selectedAppliedActionId` 只保存动作组选择的模板 ID；动作组自己拥有触发、停留时长、素材池与回落语义。
-- 当前事实：`ZP-2026-0100` 已完成只读动作模板展览页和共享预览内核，但没有用户模板定义、模板 registry 或模板导入导出能力。
-- 本任务判断：用户组合现有 preset 制作模板的能力值得建立；任意 CSS / JS 动画插件属于另一项高复杂度工作，不纳入本任务。
-- 下一步：先完成 schema、registry、validator、版本迁移和 import/export 边界，再评估创作 UI 与模板包格式。
+- Phase A–D 已实现：V1 schema、共享 registry、安全 motion validator、旧定义迁移、套组内嵌持久化和 `.zpet` 往返，以及蓝图新增动作子流程中的创建 / 复制模板。
+- 内置模板继续保留原 ID、runtime 标签和静息回落语义；用户定义使用同一 registry。模板周期与动作组停留时间保持独立。
+- 显式缺失或无效的模板引用保留用于诊断，editor / preview / runtime 安全显示不可用；导入包中非法定义、重复 ID 和内置 ID 冲突整体拒绝。
+- Phase E 评估结论：首版以套组 `actionTemplates` 和现有 `.zpet` 作为复用与分享边界，暂不引入独立模板包、全局模板库或参数化 preset。后续有实际需求再立任务。
+- 全量测试、生产构建、文档门禁和 3 个桌面窗口尺寸的浏览器验收已通过；任务完成。
 
 ## 设计边界
 
@@ -146,4 +146,42 @@ type PetActionTemplateDefinitionV1 = {
 - `docs/product/动作编辑产品说明.md`
 - `docs/design/action-orchestration-workspace/` 下的 authoring 入口和交互决策
 
-只有 schema、迁移、runtime 消费和导入导出证据完整后，才把任务从 `ready` 移入 `doing` / `verifying`，并决定是否拆出用户创作 UI 子任务。
+schema、迁移、runtime 消费和导入导出证据已经齐备，创作 UI 一并完成，不另拆子任务。长期文档已回填 schema、引用边界与蓝图创作入口。
+
+
+## 证据与回执（2026-10-04）
+
+### 实现与回归
+
+- Schema / registry：`src/runtime/pet-action-template-registry.ts`；内置、用户与导入来源统一查询，V1 与旧平铺定义迁移幂等，内置 ID 保留，删除默认拒绝仍被引用的模板，显式清引用策略返回完整新引用列表。当前作者 UI 不提供删除入口。
+- 消费：`pet-applied-actions.ts`、editor model、runtime projection、共享 preview session、模板查看器使用当前套组定义；非空和空的失效显式 ID 均不隐式换成默认模板，idle anchor 保留静态回落姿态但不换用无关 motion。
+- 周期：用户/导入定义的 `motionCycleMs` 同时驱动实际动画层与 once 完成计时；作者和导入统一接受 500–60000ms 整数，并复用 preset 安全校验。内置节奏保持兼容。
+- 作者入口：交互蓝图 → 非静息状态组 → 新增动作 → 新建模板 / 复制选中模板；保存到当前套组并引用。新增动作预览复用 `createActionPreviewSession`，支持停止、重播、完成回落与离页清理。保存重试使用固定目标套组的最新定义列表，避免并发覆盖。
+- 持久化：`pet-action-template-persistence.test.ts` 覆盖本地保存/重载、任意合法 ID、复制套组深拷贝、切换套组和空套组隔离；`pet-action-template-package.test.ts` 覆盖实际 `.zpet` archive 往返、定义与引用保持、非法列表/版本/preset/重复 ID/内置 ID 冲突、写素材前拒绝以及可重复迁移。
+- 查看器：真实 console route 回归证明套组模板能挂载和播放；缺失引用显示不可用、禁止播放/重播，切换到缺失卡会停止正在运行的预览。
+
+### 自动门禁
+
+- `npm test`：304 个测试文件通过，3617 项通过，1 项既有跳过。
+- `npm run build`：Pi runtime 打包、TypeScript 与 Vite 生产构建全部通过。
+- `npm run docs:check`：通过。
+- `git diff --check`：通过。
+- 早期通过共享 `node_modules` 运行曾触发 Pi 依赖锁定校验；独立 `npm ci` 后完整门禁通过，无需更改依赖或放宽校验。
+
+### 浏览器验收
+
+入口为工作树 dev server `http://127.0.0.1:1429/?view=console&section=blueprint`，日期 2026-10-04，应用内 Chromium，DPR 1；默认 WebView 路径，按仓库约定未做 DComp 实机验收。
+
+| 视口 | DOM 横向尺寸（client / scroll） | 观察 |
+| --- | --- | --- |
+| 1100×760 | 1100 / 1100 | 预览与参数双栏，新建循环模板保存后即播放；实际 `animation-duration: 3s`，模板周期 3000ms，动作组停留仍为 5000ms；从蓝图进入只读查看器可播放副本并回落到 idle |
+| 820×620 | 820 / 820 | 页面单栏，模板字段双列，各输入和主要操作可滚动到达，无遮挡或重叠；输入焦点清晰 |
+| 560×420 | 560 / 560 | 模板字段单列，动效选项换行，保存按钮可见；Tab 从周期输入移动到第一个 preset，图片加载失败数为 0 |
+
+通过真实 UI 完成新建 `user/qa-slow-bob`（循环、3 秒）、复制模板并修改为 1.5 秒、校验拒绝 1000.5ms、保存并引用、创建动作组、返回蓝图 Inspector、查看模板和播放。模板查看器无作者按钮。截图仅用于本机视觉检查，不纳入 Git；以上入口和度量用于重放。
+
+## 收尾记录
+
+- Phase A–D 完成，Phase E 以套组内嵌定义与现有 `.zpet` 为首版交付边界；独立模板包和参数化 preset 留待实际需求另立任务。
+- 已回填 motion semantics、动作组引用 contract、动作编辑产品说明与蓝图交互文档。
+- 在独立分支 `codex/action-template-definition` 完成；交付工作树按仓库约定保留在 `.worktrees/action-template-definition/`，不合并或推送稳定分支。

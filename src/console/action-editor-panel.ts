@@ -377,6 +377,7 @@ export function mountActionEditorPanelInteractions({
     appearanceSources: preferences.appearanceSources,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
     actionGroups: preferences.actionGroups,
+    actionTemplates: preferences.actionTemplates,
     createdActionGroups: preferences.createdActionGroups,
     actionGroupMaterialPools: preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:
@@ -463,6 +464,8 @@ export function mountActionEditorPanelInteractions({
   };
   mountActionEditorCreateGroupPanelInteractions({
     root,
+    signal,
+    appearance: getAppearanceConfig(),
     state,
     navigateToActionEditor,
     navigateToBlueprint,

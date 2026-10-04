@@ -31,6 +31,11 @@ import {
   ZPET_PACKAGE_LIMITS,
   ZPET_PACKAGE_VERSION,
 } from './pet-suite-package-format';
+import {
+  validatePetActionTemplateDefinitions,
+  type PetActionTemplateValidationIssue,
+  type PetActionTemplateDefinitionV1,
+} from '../runtime/pet-action-template-registry';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
 
@@ -117,6 +122,7 @@ export interface PetSuitePackageManifestSuite
     | 'actionEditorActionGroupSettings'
     | 'actionGroups'
     | 'actionGroupsV2'
+    | 'actionTemplates'
     | 'actionRoutes'
     | 'createdActionGroups'
     | 'actionGroupMaterialPools'
@@ -127,6 +133,7 @@ export interface PetSuitePackageManifestSuite
   > {
   appearanceRefs: PetSuitePackageAppearanceRefs;
   actionGroups: PetSuiteActionGroupsV2Portable;
+  actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes: PetActionRoutesV1;
   galleryItems: PetSuitePackageManifestGalleryItem[];
   avatar?: PetSuitePackageAvatar;
@@ -155,7 +162,8 @@ export type PetSuitePackageManifestIssue =
   | { code: 'route-unknown-token'; routeId: string }
   | { code: 'route-invalid'; routeId: string }
   | { code: 'route-dangling-group'; routeId: string; actionGroupId: string }
-  | { code: 'material-missing-ref'; actionGroupId: string; materialId: string };
+  | { code: 'material-missing-ref'; actionGroupId: string; materialId: string }
+  | { code: 'invalid-action-templates'; issues: readonly PetActionTemplateValidationIssue[] };
 
 const PACKAGE_ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*\.(?:png|webp)$/i;
@@ -225,7 +233,17 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
   const suiteCandidate = suite as {
     actionGroups?: { groups?: Array<{ id?: unknown }> };
     actionRoutes?: { routes?: unknown };
+    actionTemplates?: unknown;
   };
+  if (suiteCandidate.actionTemplates !== undefined) {
+    if (!Array.isArray(suiteCandidate.actionTemplates)) {
+      return { code: 'invalid-action-templates', issues: [] };
+    }
+    const templateReport = validatePetActionTemplateDefinitions(suiteCandidate.actionTemplates);
+    if (templateReport.issues.length > 0) {
+      return { code: 'invalid-action-templates', issues: templateReport.issues };
+    }
+  }
   if (suiteCandidate.actionRoutes === undefined) {
     return { code: 'missing-action-routes' };
   }
@@ -380,6 +398,16 @@ function sanitizeManifestSuite(
     return null;
   }
 
+  if (candidate.actionTemplates !== undefined && !Array.isArray(candidate.actionTemplates)) {
+    return null;
+  }
+  const actionTemplates = Array.isArray(candidate.actionTemplates)
+    ? validatePetActionTemplateDefinitions(candidate.actionTemplates)
+    : { definitions: [], issues: [] };
+  if (actionTemplates.issues.length > 0) {
+    return null;
+  }
+
   const actionRoutes = sanitizeManifestActionRoutes(candidate.actionRoutes, actionGroups);
   if (!actionRoutes) {
     return null;
@@ -424,6 +452,7 @@ function sanitizeManifestSuite(
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig),
     appearanceRefs,
     actionGroups,
+    ...(actionTemplates.definitions.length > 0 ? { actionTemplates: [...actionTemplates.definitions] } : {}),
     actionRoutes,
     galleryItems,
     ...(avatar ? { avatar } : {}),

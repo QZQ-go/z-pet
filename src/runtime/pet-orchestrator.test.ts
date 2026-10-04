@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createPetOrchestrator } from './pet-orchestrator';
 
+const USER_TEMPLATE = {
+	schemaVersion: 1 as const,
+	id: 'user/tiny-cheer',
+	display: { label: '小小欢呼' },
+	baseSlot: 'working' as const,
+	motion: {
+		effectPresets: ['scale-pulse'] as const,
+		playbackType: 'once' as const,
+		motionCycleMs: 900,
+	},
+};
+
 describe('createPetOrchestrator', () => {
 	it('exposes the current applied action when booting directly into an applied mode', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-head-pat' });
@@ -14,6 +26,19 @@ describe('createPetOrchestrator', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
 		expect(orchestrator.getCurrentAppliedAction()).toBeNull();
+	});
+
+	it('uses a suite-owned template for a selected target mode', () => {
+		const orchestrator = createPetOrchestrator({
+			initialMode: 'idle',
+			selectedAppliedActionIds: { working: 'user/tiny-cheer' },
+			templateDefinitions: [USER_TEMPLATE],
+		});
+
+		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction).toMatchObject({
+			reviewActionId: 'user/tiny-cheer',
+			mode: 'working',
+		});
 	});
 
   it('toggles idle to working on user toggle intent', () => {

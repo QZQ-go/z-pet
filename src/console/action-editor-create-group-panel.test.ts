@@ -2,18 +2,24 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
-import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { DEFAULT_PET_REST_CONFIG, PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import {
 	createStorageStub,
 	createTestAppearance,
 	expectDefaultSuiteRestPhoneSource,
-	expectActionEditorRuntimePreview,
 	getActionEditorActionCard,
 	openActionEditorAdvancedEditor,
 	openActionEditorAssetsPanel,
 	openActionEditorCreateGroupForm,
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
+import { mountActionEditorCreateGroupPanelInteractions } from "./action-editor-create-group-panel";
+import { renderCustomActionGroupForm } from "./action-editor-custom-group-form";
+import { createDefaultActionEditorPanelState } from "./action-editor-assets-state";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
+import type { PetPreferencesMutationPlan } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -37,6 +43,7 @@ vi.mock("./pet-console-toast", () => ({
 describe("action-editor-create-group-panel", () => {
 	afterEach(() => {
 		document.body.innerHTML = "";
+		vi.useRealTimers();
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		createPetConsoleToastControllerMock.mockClear();
@@ -220,10 +227,10 @@ describe("action-editor-create-group-panel", () => {
 		expect(previewMenuAction.classList.contains("pet-ui-menu__item")).toBe(true);
 		expect(previewMenuAction.classList.contains("pet-context-menu__action")).toBe(false);
 		expect(
-			previewStage.querySelector("[data-action-editor-preview-stage]"),
+			previewStage.querySelector("[data-action-editor-create-group-preview-host]"),
 		).not.toBeNull();
 		expect(
-			previewStage.querySelector("[data-action-editor-runtime-preview]") ??
+			previewStage.querySelector("[data-action-editor-create-group-preview-host] .pet-stage") ??
 				previewStage.querySelector("[data-action-editor-create-group-image-preview]") ??
 				previewStage.querySelector("[data-action-editor-empty-preview]"),
 		).not.toBeNull();
@@ -301,66 +308,248 @@ describe("action-editor-create-group-panel", () => {
 		const templateSelect = form.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-template]",
 		);
-		const initialPreviewImage = form.querySelector<HTMLImageElement>(
-			"[data-action-editor-create-group-image-preview]",
-		);
-		const initialEmptyPreview = form.querySelector<HTMLElement>(
-			"[data-action-editor-empty-preview]",
-		);
-
-		if (!templateSelect || (!initialPreviewImage && !initialEmptyPreview)) {
-			throw new Error("Expected custom action-group template preview controls to mount");
-		}
-
-		if (form.querySelector("[data-action-editor-runtime-preview]")) {
-			expectActionEditorRuntimePreview(form, {
-				actionEditorPreviewStage: "runtime-action",
-				runtimePreview: "action",
-				appliedActionId: "paw-tap",
-				playbackMode: "once",
-				effectPresets: "overshoot-bounce micro-tilt",
-			});
-		}
-		expect(initialPreviewImage?.dataset.settingsPreview).toBe(
-			initialPreviewImage ? "rest-phone" : undefined,
-		);
-		const initialPreviewSrc = initialPreviewImage?.src ?? null;
+		const initialPreview = form.querySelector<HTMLElement>("[data-action-editor-create-group-preview-host] .pet-stage");
+		if (!templateSelect || !initialPreview) throw new Error("Expected live authoring preview");
+		expect(form.dataset.actionEditorCreateGroupPreviewPhase).toBe("trigger");
 
 		templateSelect.value = "stretch-pop";
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		const updatedForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]")!;
+		expect(updatedForm.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")?.value).toBe("stretch-pop");
+		expect(updatedForm.dataset.actionEditorCreateGroupPreviewPhase).toBe("trigger");
+		expect(updatedForm.querySelector("[data-action-editor-create-group-preview-host] .pet-stage")).not.toBe(initialPreview);
+		expect(initialPreview.parentNode).toBeNull();
 
-		const updatedForm = root.querySelector<HTMLFormElement>(
-			"[data-action-editor-create-group-form]",
-		);
-		const updatedPreviewImage = updatedForm?.querySelector<HTMLImageElement>(
-			"[data-action-editor-create-group-image-preview]",
-		);
-		const updatedTemplateSelect = updatedForm?.querySelector<HTMLSelectElement>(
-			"[data-action-editor-create-group-template]",
-		);
+	});
 
-		const updatedEmptyPreview = updatedForm?.querySelector<HTMLElement>(
-			"[data-action-editor-empty-preview]",
-		);
+	it("creates a suite action template from the blueprint and references it in the new group", async () => {
+		vi.useFakeTimers();
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 
-		if (!updatedForm || (!updatedPreviewImage && !updatedEmptyPreview) || !updatedTemplateSelect) {
-			throw new Error("Expected updated custom action-group form preview to mount");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		form.querySelector<HTMLButtonElement>(
+			'[data-action-template-authoring-open="create"]',
+		)?.click();
+
+		const editor = form.querySelector<HTMLElement>("[data-action-template-authoring-editor]");
+		const idInput = form.querySelector<HTMLInputElement>("[data-action-template-id]");
+		const labelInput = form.querySelector<HTMLInputElement>("[data-action-template-label]");
+		const baseSlot = form.querySelector<HTMLSelectElement>("[data-action-template-base-slot]");
+		if (!editor || !idInput || !labelInput || !baseSlot) {
+			throw new Error("Expected action-template authoring fields to mount");
 		}
 
-		expect(updatedTemplateSelect.value).toBe("stretch-pop");
-		if (updatedForm.querySelector("[data-action-editor-runtime-preview]")) {
-			expectActionEditorRuntimePreview(updatedForm, {
-				actionEditorPreviewStage: "runtime-action",
-				runtimePreview: "action",
-				appliedActionId: "stretch-pop",
-				playbackMode: "once",
-				effectPresets: "overshoot-bounce scale-pulse",
-			});
+		expect(editor.hidden).toBe(false);
+		idInput.value = "user/blueprint-cheer";
+		labelInput.value = "蓝图鼓励";
+		baseSlot.value = "rest-phone";
+		form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
+		await flushMicrotasks(14);
+
+		const afterTemplate = readSandboxPreferences(storage);
+		expect(afterTemplate.actionTemplates?.some((template) => template.id === "user/blueprint-cheer")).toBe(true);
+		const updatedForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]");
+		if (!updatedForm) throw new Error("Expected the blueprint form to remain mounted after saving a template");
+		expect(updatedForm.querySelector('[data-action-editor-create-group-template] option[value="user/blueprint-cheer"]')).not.toBeNull();
+		expect(updatedForm.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")?.value).toBe("user/blueprint-cheer");
+
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const preview = updatedForm.querySelector<HTMLElement>("[data-action-editor-create-group-preview-host] .pet-stage");
+		expect(updatedForm.dataset.actionEditorCreateGroupPreviewPhase).toBe("action");
+		expect(preview?.dataset.petAppliedActionId).toBe("user/blueprint-cheer");
+		expect(preview?.dataset.petMotionCycleMs).toBe("3000");
+		expect(afterTemplate.createdActionGroups).toEqual([]);
+
+		updatedForm.querySelector<HTMLButtonElement>("[data-action-editor-create-group-submit]")?.click();
+		await flushMicrotasks(14);
+		const afterGroup = readSandboxPreferences(storage);
+		expect(afterGroup.createdActionGroups[afterGroup.createdActionGroups.length - 1]?.selectedAppliedActionId).toBe("user/blueprint-cheer");
+	});
+
+	it("copies the selected action template with a new id", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			actionTemplates: [{
+				schemaVersion: 1,
+				id: "user/quiet-cheer",
+				display: { label: "安静鼓励" },
+				baseSlot: "rest-phone",
+				motion: {
+					effectPresets: ["micro-tilt"],
+					playbackType: "once",
+					motionCycleMs: 3_000,
+				},
+			}],
+		});
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		const templateSelect = form.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]");
+		if (!templateSelect) throw new Error("Expected template selector");
+		templateSelect.value = "user/quiet-cheer";
+		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		const currentForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]");
+		const copyButton = currentForm?.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="copy"]');
+		if (!currentForm || !copyButton) throw new Error("Expected current template copy controls");
+		copyButton.click();
+		const idInput = currentForm.querySelector<HTMLInputElement>("[data-action-template-id]");
+		if (!idInput) throw new Error("Expected copy template id field");
+		expect(currentForm.querySelector<HTMLInputElement>("[data-action-template-label]")?.value).toBe("安静鼓励 副本");
+		expect(currentForm.querySelector<HTMLInputElement>('[data-action-template-preset][value="micro-tilt"]')?.checked).toBe(true);
+		idInput.value = "user/quiet-cheer-copy";
+		currentForm.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
+		await flushMicrotasks(14);
+
+		expect(readSandboxPreferences(storage).actionTemplates?.map((template) => template.id)).toEqual([
+			"user/quiet-cheer",
+			"user/quiet-cheer-copy",
+		]);
+	});
+
+	it("shows structured validation errors for empty presets and duplicate template ids", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			actionTemplates: [{
+				schemaVersion: 1,
+				id: "user/existing-template",
+				display: { label: "已有模板" },
+				baseSlot: "rest-phone",
+				motion: {
+					effectPresets: ["micro-tilt"],
+					playbackType: "once",
+					motionCycleMs: 3_000,
+				},
+			}],
+		});
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const form = openActionEditorCreateGroupForm(root);
+		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="create"]')?.click();
+		const error = form.querySelector<HTMLElement>("[data-action-template-error]");
+		const preset = form.querySelector<HTMLInputElement>('[data-action-template-preset][value="translate-y-bob"]');
+		if (!error || !preset) throw new Error("Expected template validation controls");
+		preset.checked = false;
+		form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
+		expect(error.hidden).toBe(false);
+		expect(error.textContent).toContain("动效预设");
+
+		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="create"]')?.click();
+		const idInput = form.querySelector<HTMLInputElement>("[data-action-template-id]");
+		if (!idInput) throw new Error("Expected template id input");
+		idInput.value = "user/existing-template";
+		form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
+		expect(error.hidden).toBe(false);
+		expect(error.textContent).toContain("已存在");
+		expect(readSandboxPreferences(storage).actionTemplates?.map((template) => template.id)).toEqual([
+			"user/existing-template",
+		]);
+
+		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="create"]')?.click();
+		const cycleInput = form.querySelector<HTMLInputElement>("[data-action-template-cycle]");
+		if (!cycleInput) throw new Error("Expected cycle field");
+		for (const invalidCycle of ["499", "60001", "3000.5", ""]) {
+			cycleInput.value = invalidCycle;
+			form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
+			expect(error.textContent).toContain("500–60000ms 的整数");
 		}
-		expect(updatedPreviewImage?.dataset.settingsPreview).toBe(
-			updatedPreviewImage ? "rest-phone" : undefined,
-		);
-		expect(updatedPreviewImage?.src ?? null).toBe(initialPreviewSrc);
+	});
+
+	it("keeps the template editor open with a save error when storage fails", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const form = openActionEditorCreateGroupForm(root);
+		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="create"]')?.click();
+		const editor = form.querySelector<HTMLElement>("[data-action-template-authoring-editor]");
+		const error = form.querySelector<HTMLElement>("[data-action-template-error]");
+		if (!editor || !error) throw new Error("Expected template authoring editor");
+		vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
+		form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
+		await flushMicrotasks(14);
+		expect(editor.hidden).toBe(false);
+		expect(error.hidden).toBe(false);
+		expect(error.textContent).toContain("未能保存");
+		expect(form.querySelector<HTMLInputElement>("[data-action-template-label]")?.value).toBe("新动作模板");
+		expect(form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.disabled).toBe(false);
+	});
+
+	it("rebases template additions on the target suite and rejects a concurrent id conflict", async () => {
+		const root = document.createElement("div");
+		const preferences = createDefaultPetPreferences();
+		const targetSuiteId = preferences.suiteLibrary.activeSuiteId;
+		const model = createDesktopPetActionEditorModel({ appearanceSources: {}, actionGroupSettings: {} });
+		root.innerHTML = renderCustomActionGroupForm({
+			actionGroups: model.actionGroups,
+			actionGroupSettings: {},
+			imageItems: [],
+			draft: null,
+		});
+		const plans: PetPreferencesMutationPlan[] = [];
+		mountActionEditorCreateGroupPanelInteractions({
+			root,
+			signal: new AbortController().signal,
+			appearance: createTestAppearance(),
+			state: { ...createDefaultActionEditorPanelState(), activeAssetsPage: "create-group" },
+			actionGroups: model.actionGroups,
+			actionGroupSettings: {},
+			createPickerCatalog: () => ({ systemItems: [], galleryItems: [], allItems: [] }),
+			refreshPickerCatalog: async () => ({ systemItems: [], galleryItems: [], allItems: [] }),
+			applyLocalPreferenceUpdate: (update) => update(),
+			getPreferences: () => preferences,
+			preferencesService: {
+				submitPlan: async (plan: PetPreferencesMutationPlan) => {
+					plans.push(plan);
+					return { status: "not-ready", snapshot: null };
+				},
+			} as unknown as PetPreferencesOperations,
+			syncMarkup: vi.fn(),
+			toastController: createPetConsoleToastControllerMock(),
+		});
+		root.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="create"]')?.click();
+		root.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
+		await flushMicrotasks(4);
+		const plan = plans[0];
+		if (!plan) throw new Error("Expected a template save plan");
+		const existingTemplate = {
+			schemaVersion: 1 as const,
+			id: "user/concurrent-template",
+			display: { label: "其他窗口新增" },
+			baseSlot: "rest-phone" as const,
+			motion: { effectPresets: ["micro-tilt" as const], playbackType: "once" as const, motionCycleMs: 3000 },
+		};
+		const targetSuite = { ...preferences.suiteLibrary.suites[0], actionTemplates: [existingTemplate] };
+		const otherSuite = { ...targetSuite, id: "other-suite", actionTemplates: [] };
+		const current = {
+			...preferences,
+			actionTemplates: [],
+			suiteLibrary: { activeSuiteId: otherSuite.id, suites: [targetSuite, otherSuite] },
+		};
+		const saved = plan.recompute(current);
+		expect(saved.suiteLibrary.activeSuiteId).toBe(otherSuite.id);
+		expect(saved.actionTemplates).toEqual([]);
+		expect(saved.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)?.actionTemplates?.map((template) => template.id)).toEqual([
+			"user/concurrent-template", "user/action-template",
+		]);
+		expect(() => plan.recompute(saved)).toThrow("action-template-id-conflict");
 	});
 
 	it("cancels the custom action-group form without saving", async () => {
@@ -625,7 +814,7 @@ describe("action-editor-create-group-panel", () => {
 			"[data-action-editor-create-group-form]",
 		);
 		const updatedPreview = updatedForm?.querySelector<HTMLImageElement>(
-			"[data-action-editor-create-group-image-preview]",
+			"[data-action-editor-create-group-preview-host] img[src=\"data:image/png;base64,custom-rest\"]",
 		);
 		const updatedSubmitButton = updatedForm?.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-submit]",

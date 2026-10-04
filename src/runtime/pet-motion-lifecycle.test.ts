@@ -30,6 +30,26 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 }
 
 describe('pet motion lifecycle', () => {
+	it('keeps a custom working action active for its authored cycle before handing motion back', () => {
+		vi.useFakeTimers();
+		try {
+			const action = adaptAppliedPetActionForMode('user/slow-tilt', 'working', [{
+				schemaVersion: 1, id: 'user/slow-tilt', display: { label: 'Slow tilt' }, baseSlot: 'idle',
+				motion: { effectPresets: ['micro-tilt'], playbackType: 'once', motionCycleMs: 3_400 },
+			}])!;
+			const completed = vi.fn();
+			const lifecycle = createPetMotionLifecycle({ onAppliedActionComplete: completed });
+			expect(resolveAppliedActionMotionDurationMs(action)).toBe(3_400);
+			lifecycle.syncAppliedAction(action);
+			vi.advanceTimersByTime(3_399);
+			expect(completed).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1);
+			expect(completed).toHaveBeenCalledExactlyOnceWith(action);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it.each([
 		['stumble-bounce', 980],
 		['expression-confused-pop', 1200],

@@ -39,7 +39,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0101](./ready/ZP-2026-0101-action-template-definition-and-authoring.md) | 动作模板数据结构与用户创作能力 | 2026-10-03 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
 | [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
@@ -64,6 +63,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0101](./done/ZP-2026-0101-action-template-definition-and-authoring.md) | 动作模板数据结构与用户创作能力 | 2026-10-04 |
 | [ZP-2026-0086](./done/ZP-2026-0086-ai-first-run-setup-and-preview-route.md) | AI 首次启动配置向导与无配置体验路径 | 2026-10-02 |
 | [ZP-2026-0088](./done/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-10-02 |
 | [ZP-2026-0091](./done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-10-02 |

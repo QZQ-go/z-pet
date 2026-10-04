@@ -161,6 +161,13 @@ export function createPetRuntimeRenderer({
 	}
 
 	function syncAppliedActionDataset(appliedAction: PetAppliedPetAction | null): void {
+		const motionCycleMs = appliedAction?.motionCycleMs;
+		syncAttribute(stage, 'data-pet-motion-cycle-ms', motionCycleMs === undefined ? null : String(motionCycleMs));
+		if (motionCycleMs === undefined) {
+			stage.style.removeProperty('--pet-action-motion-cycle');
+		} else {
+			stage.style.setProperty('--pet-action-motion-cycle', `${motionCycleMs}ms`);
+		}
 		if (!appliedAction) {
 			syncAttribute(stage, 'data-pet-applied-action-id', null);
 			syncAttribute(stage, 'data-pet-applied-action-label', null);

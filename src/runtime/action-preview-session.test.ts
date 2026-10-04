@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActionWorkflowPreviewData } from '../playground/pet-action-workflow-preview';
+import { createPetRuntimeProjection } from '../pet-app/runtime-projection';
 import {
 	PET_FLIP_TRANSITION_MS,
 	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -45,6 +46,31 @@ function mountSession() {
 }
 
 describe('action preview session', () => {
+	it.each(['once', 'loop'] as const)('uses a custom template cycle in the shared working preview (%s)', (playbackMode) => {
+		const host = document.createElement('div');
+		const data = createActionWorkflowPreviewData();
+		const projection = createPetRuntimeProjection({
+			appearanceSources: { working: '/working.webp' },
+			actionEditorActionGroupSettings: { working: { durationMs: 5_000, selectedAppliedActionId: 'user/slow-tilt' } },
+			actionTemplates: [{
+				schemaVersion: 1, id: 'user/slow-tilt', display: { label: 'Slow tilt' }, baseSlot: 'idle',
+				motion: { effectPresets: ['micro-tilt'], playbackType: 'once', motionCycleMs: 3_400 },
+			}],
+		});
+		const session = createActionPreviewSession({ host, appearance: data.appearance, projection });
+		destroy = session.destroy;
+		session.play({ id: 'custom', actionGroupId: 'working', playbackMode });
+		vi.advanceTimersByTime(3_399);
+		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(session.getState().phase).toBe('action');
+		expect(stage.dataset.petPlaybackMode).toBe(playbackMode);
+		expect(stage.style.getPropertyValue('--pet-action-motion-cycle')).toBe('3400ms');
+		vi.advanceTimersByTime(1);
+		expect(session.getState().phase).toBe(playbackMode === 'once' ? 'hold' : 'action');
+		expect(stage.dataset.petAppliedActionId).toBe(playbackMode === 'once' ? undefined : 'user/slow-tilt');
+		expect(projection.actionGroups.find((group) => group.id === 'working')?.editable.durationMs).toBe(5_000);
+	});
+
 	it('completes a once request through the runtime hold and returns to idle', () => {
 		const { host, session, state, groupBySlot, holdMs } = mountSession();
 		session.play({ id: 'once-head-pat', actionGroupId: groupBySlot('feedback-head-pat').id, playbackMode: 'once' });

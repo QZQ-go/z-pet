@@ -15,6 +15,7 @@ import {
 	seedTwoSuitePreferences,
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
+import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 
 const {
 	createConsoleDiagnosticReportCopyMock,
@@ -408,6 +409,36 @@ describe("console app", () => {
 		).toBeNull();
 
 		cleanup();
+	});
+
+	it("mounts and plays a suite-owned template through the real viewer route", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		seedSandboxPreferences(storage, {
+			...loadPetPreferences(storage),
+			actionTemplates: [{
+				schemaVersion: 1,
+				id: "user/viewer-bob",
+				display: { label: "套组轻晃" },
+				baseSlot: "rest-phone",
+				motion: { effectPresets: ["translate-y-bob"], playbackType: "once", motionCycleMs: 3000 },
+			}],
+		});
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		vi.useFakeTimers();
+		try {
+			root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
+			const card = root.querySelector<HTMLElement>('[data-action-templates-template="user/viewer-bob"]');
+			expect(card?.textContent).toContain("套组轻晃");
+			card!.click();
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			expect(root.querySelector("[data-action-templates-page]")?.getAttribute("data-action-templates-phase")).toBe("action");
+			expect(root.querySelector("[data-action-templates-preview-host] .pet-stage")?.getAttribute("data-pet-effect-presets")).toBe("translate-y-bob");
+		} finally {
+			cleanup();
+			vi.useRealTimers();
+		}
 	});
 
 	it("keeps blueprint authoring controls in the window toolbar and cleans them up across routes", async () => {

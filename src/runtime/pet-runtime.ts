@@ -57,6 +57,7 @@ import {
   type PetMode,
   type PetState,
 } from "./pet-state";
+import type { PetActionTemplateDefinitionV1 } from "./pet-action-template-registry";
 
 interface PetRuntimeWindowController {
   setInteractive(interactive: boolean): Promise<void>;
@@ -83,7 +84,7 @@ interface PetRuntimeControlSurface {
   isInteractiveOverlayAt?(point: { x: number; y: number }): boolean;
 }
 
-interface CreatePetRuntimeOptions {
+export interface CreatePetRuntimeOptions {
   stage: HTMLElement;
   card: HTMLElement;
   image?: HTMLImageElement;
@@ -103,6 +104,7 @@ interface CreatePetRuntimeOptions {
   restDurationOverrides?: PetRuntimeRestDurationOverrides;
   feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
   selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
+  templateDefinitions?: readonly PetActionTemplateDefinitionV1[];
   triggerBindings?: PetRuntimeTriggerBindings;
   actionGroups?: PetActionEditorActionGroup[];
   freeActivityActionGroups?: PetActionEditorActionGroup[];
@@ -151,6 +153,7 @@ export function createPetRuntime({
   restDurationOverrides: initialRestDurationOverrides = {},
   feedbackDurationOverrides: initialFeedbackDurationOverrides = {},
   selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
+  templateDefinitions: initialTemplateDefinitions = [],
   triggerBindings: initialTriggerBindings,
   actionGroups: initialActionGroups,
   freeActivityActionGroups: initialFreeActivityActionGroups,
@@ -186,8 +189,10 @@ export function createPetRuntime({
   let actionGroups: PetRuntimeActionGroups = [
     ...(initialActionGroups ?? initialFreeActivityActionGroups ?? []),
   ];
+  let hasActionGroupCatalog = initialActionGroups !== undefined || initialFreeActivityActionGroups !== undefined;
   let freeActivityActionGroups = [...(initialFreeActivityActionGroups ?? [])];
   let selectedAppliedActionIds = { ...initialSelectedAppliedActionIds };
+  let templateDefinitions = [...initialTemplateDefinitions];
   let triggerBindings = createRuntimeTriggerBindings(initialTriggerBindings);
   let availableActionGroupModes = initialAvailableActionGroupModes
     ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
@@ -210,6 +215,7 @@ export function createPetRuntime({
   const orchestrator = createPetOrchestrator({
     initialMode: initialState.mode,
     selectedAppliedActionIds: initialSelectedAppliedActionIds,
+    templateDefinitions,
   });
   let renderedAppliedAction = orchestrator.getCurrentAppliedAction();
   let renderer: ReturnType<typeof createPetRuntimeRenderer>;
@@ -1431,6 +1437,11 @@ export function createPetRuntime({
 
       if (command.type === "update-action-groups") {
         actionGroups = [...command.actionGroups];
+        hasActionGroupCatalog = true;
+        if (command.templateDefinitions !== undefined) {
+          templateDefinitions = [...command.templateDefinitions];
+          orchestrator.updateTemplateDefinitions(templateDefinitions);
+        }
         if (
           activeRuntimeActionGroup &&
           !actionGroups.some(
@@ -1504,7 +1515,12 @@ export function createPetRuntime({
       }
 
       if (command.type === "play-action-group") {
-        if (!isActionGroupModeAvailable(command.actionToken)) {
+        const targetActionGroup = resolveRuntimeActionGroup(command.actionGroupId, command.actionToken);
+        if (
+          !isActionGroupModeAvailable(command.actionToken)
+          || (hasActionGroupCatalog && command.actionGroupId !== undefined && !targetActionGroup)
+          || targetActionGroup?.summary.selectedTemplateFailureReason
+        ) {
           return createIgnoredCommandResult({
             reason: "unavailable-action",
             actionToken: command.actionToken,
@@ -1517,7 +1533,7 @@ export function createPetRuntime({
         scheduler.interrupt();
         setActiveRuntimeActionGroup(
           command.actionToken,
-          resolveRuntimeActionGroup(command.actionGroupId, command.actionToken),
+          targetActionGroup,
           command.actionGroupId,
         );
         activePreviewPlaybackMode = command.previewPlaybackMode ?? null;

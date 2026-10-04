@@ -33,6 +33,7 @@ function mountPage(
 		initialActionGroupId?: string | null;
 		initialViewMode?: "all" | "current-suite";
 		initialStateFilter?: string;
+		previewData?: ReturnType<typeof createActionWorkflowPreviewData>;
 	} = {},
 ) {
 	const viewModel = createActionTemplatesViewModel({
@@ -40,7 +41,7 @@ function mountPage(
 			options.editorInput ?? { appearanceSources: {}, actionGroupSettings: {} },
 		),
 	});
-	const previewData = createActionWorkflowPreviewData();
+	const previewData = options.previewData ?? createActionWorkflowPreviewData();
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	root = host;
@@ -87,6 +88,73 @@ function phase(host: HTMLElement): string {
 }
 
 describe("action-templates-page", () => {
+	it("keeps an unknown blueprint template selected and disables playback", () => {
+		const { host } = mountPage({
+			editorInput: {
+				appearanceSources: {},
+				actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
+			},
+			initialActionGroupId: "rest-phone",
+			initialViewMode: "current-suite",
+		});
+		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toBe("unknown.template");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("模板定义缺失");
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
+		expect(host.querySelector("[data-action-templates-hud-title]")?.textContent).toBe("无法播放");
+		clickPlay(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(phase(host)).toBe("idle");
+	});
+
+	it.each(["unknown.direct-template", ""])("preserves explicit unavailable page selection %j", (templateId) => {
+		const { host } = mountPage({ initialTemplateId: templateId });
+		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toBe(templateId || "空模板引用");
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
+	});
+
+	it("stops an active preview when selecting a suite group with a missing template", () => {
+		const { host } = mountPage({
+			editorInput: {
+				appearanceSources: {},
+				actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
+			},
+		});
+		clickTemplateCard(host, "follow-look");
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(phase(host)).toBe("action");
+		click(host.querySelector('[data-action-templates-view="current-suite"]'));
+		click(host.querySelector('[data-action-templates-suite-group="rest-phone"]'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toBe("unknown.template");
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-replay]")?.disabled).toBe(true);
+		expect(host.querySelector("[data-action-templates-hud-detail]")?.textContent).toContain("找不到动作模板");
+		expect(phase(host)).toBe("idle");
+		clickReplay(host);
+		vi.advanceTimersByTime(5000);
+		expect(phase(host)).toBe("idle");
+	});
+
+	it("can inspect another available template when the preview source group has a missing selection", () => {
+		const previewData = createActionWorkflowPreviewData();
+		const idle = previewData.projection.actionGroups.find((group) => group.slot === "idle")!;
+		previewData.projection.actionGroups = [{
+			...idle,
+			summary: {
+				...idle.summary,
+				selectedAppliedActionId: "unknown.idle-template",
+				selectedTemplateCompatibility: "fallback",
+				selectedTemplateFailureReason: "Action template unknown.idle-template is not registered.",
+			},
+		}];
+		const { host } = mountPage({ previewData });
+		clickTemplateCard(host, "follow-look");
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(phase(host)).toBe("action");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("follow-look");
+		expect(previewData.projection.actionGroups[0]?.summary.selectedTemplateFailureReason).toContain("unknown.idle-template");
+	});
+
 	it("enters on the all-templates view by default with template cards only", () => {
 		const { host } = mountPage();
 		expect(host.querySelector<HTMLButtonElement>('[data-action-templates-view="all"]')?.getAttribute("aria-pressed")).toBe("true");

@@ -34,6 +34,47 @@ function findGroup(viewModel: ReturnType<typeof createViewModelFromInput>, actio
 const UNREGISTERED_TEMPLATE_IDS = ["slow-blink", "shy-hide", "tiny-wave", "loading-sway"];
 
 describe("action-templates-view-model", () => {
+	it("keeps missing suite template references visible as unavailable entries", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {
+				"rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" },
+			},
+		});
+		expect(findGroup(viewModel, "rest-phone").selectedTemplate).toMatchObject({
+			templateId: "unknown.template",
+			explicitSelectedTemplateId: "unknown.template",
+			failureReason: expect.any(String),
+		});
+		expect(findTemplate(viewModel, "unknown.template")).toMatchObject({
+			id: "unknown.template",
+			runtime: { registered: false, availability: { status: "unavailable", reasonCode: "missing-template" } },
+			currentSuiteUsage: { selectedByActionGroupIds: ["rest-phone"], isSelectedInCurrentSuite: true },
+		});
+		expect(viewModel.exhibitTemplates.some((template) => template.id === "unknown.template")).toBe(false);
+	});
+
+	it("shows suite-owned templates from the shared runtime catalog", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {
+				working: { durationMs: 5000, selectedAppliedActionId: "user/tiny-cheer" },
+			},
+			actionTemplates: [{
+				schemaVersion: 1,
+				id: "user/tiny-cheer",
+				display: { label: "小小欢呼", englishName: "Tiny cheer" },
+				baseSlot: "working",
+				motion: { effectPresets: ["scale-pulse"], playbackType: "once", motionCycleMs: 900 },
+			}],
+		});
+
+		expect(findTemplate(viewModel, "user/tiny-cheer")).toMatchObject({
+			label: "小小欢呼",
+			runtime: { registered: true, availability: { status: "available" } },
+		});
+	});
+
 	it("covers every canonical template with runtime registration and compatibility facts", () => {
 		const viewModel = createViewModelFromInput({
 			appearanceSources: {},

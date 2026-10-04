@@ -31,6 +31,7 @@ interface StoredPetPreferencesValue {
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
   actionGroupsV2?: unknown;
+  actionTemplates?: unknown;
   actionGroupMaterialPools?: unknown;
   createdActionGroups?: unknown;
   removedActionEditorActionGroupIds?: unknown;
@@ -66,6 +67,7 @@ export function parseStoredPetPreferencesCandidate(
       actionEditorActionGroupSettings: resolveActionEditorActionGroupSettingsValue(parsed),
       actionGroups: parsed.actionGroups,
       actionGroupsV2: parsed.actionGroupsV2,
+      actionTemplates: parsed.actionTemplates,
       createdActionGroups: parsed.createdActionGroups,
       actionGroupMaterialPools: parsed.actionGroupMaterialPools,
       removedActionEditorActionGroupIds: parsed.removedActionEditorActionGroupIds,
@@ -149,7 +151,7 @@ export function createPetPreferencesSaveCandidate(
   if (targetSuite && targetSuite.id !== currentPreferences.suiteLibrary.activeSuiteId) {
     // The input switches the active suite (create / duplicate / delete-fallback
     // / restore). Optional suite-owned projections (avatar / persona / action
-    // group v2 / routes — see pet-suite-owned-projections) must be re-derived
+    // group v2 / templates / routes — see pet-suite-owned-projections) must be re-derived
     // from the input's own target suite on BOTH sides: a stale top-level value
     // from the previous active suite would otherwise be synchronized straight
     // into the newly active suite. Other top-level fields (gallery legacy
@@ -163,6 +165,7 @@ export function createPetPreferencesSaveCandidate(
       ...targetSuite,
       actionGroups: targetSuite.actionGroups,
       actionGroupsV2: targetSuite.actionGroupsV2,
+      actionTemplates: targetSuite.actionTemplates,
       actionGroupMaterialPools: targetSuite.actionGroupMaterialPools,
       triggerBindings: targetSuite.triggerBindings ?? currentPreferences.triggerBindings,
       suiteLibrary: preferences.suiteLibrary!,

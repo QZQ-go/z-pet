@@ -408,6 +408,19 @@ describe('pet-suite-package-manifest', () => {
       ...base,
       suite: {
         ...base.suite,
+        actionTemplates: [{
+          schemaVersion: 1,
+          id: 'user/broken',
+          display: { label: 'broken' },
+          baseSlot: 'idle',
+          motion: { effectPresets: ['missing-preset'], playbackType: 'once', motionCycleMs: 900 },
+        }],
+      },
+    }))).toMatchObject({ code: 'invalid-action-templates' });
+    expect(diagnosePetSuitePackageManifest(JSON.stringify({
+      ...base,
+      suite: {
+        ...base.suite,
         actionRoutes: createSanitizedFixtureActionRoutes([
           createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'missing-group' }, 'previous'),
         ]),

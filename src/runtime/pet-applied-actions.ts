@@ -1,16 +1,18 @@
-import {
-	checkRuntimeActionMotionContract,
-	validateRuntimeActionMotionContract,
-	type RuntimeActionMotionContractCheckResult,
-	type RuntimeActionMotionContractFailureReason,
-} from './pet-motion-contract';
+import type { RuntimeActionMotionContractCheckResult } from './pet-motion-contract';
 import {
 	getPetActionReviewDefinitionById,
-	PET_ACTION_REVIEW_CANONICAL_ITEMS,
+	PET_ACTION_REVIEW_BASE_SLOTS,
 	type PetActionEffectPreset,
-	type PetActionReviewCanonicalItem,
 	type PetActionReviewDefinition,
 } from './pet-action-template-catalog';
+import {
+	createPetActionTemplateRegistry,
+	type PetActionTemplateAdaptationFailureReason,
+	type PetActionTemplateDefinitionV1,
+	type PetActionTemplateRegistry,
+	type PetActionTemplateRegistryEntry,
+	type PetActionTemplateValidationIssue,
+} from './pet-action-template-registry';
 import type { PetMode } from './pet-state';
 
 export type PetAppliedActionTriggerType = 'automatic' | 'manual';
@@ -22,6 +24,8 @@ export interface PetAppliedPetAction {
 	label: string;
 	effectPresets: readonly PetActionEffectPreset[];
 	playbackMode: 'once' | 'loop';
+	/** Suite-authored cycle applied to every preset layer; omitted for legacy built-in timing. */
+	motionCycleMs?: number;
 	/** Preview-only override that keeps authoring playback separate from runtime feedback semantics. */
 	livePlaybackModeOverride?: 'once' | 'loop';
 	definition: PetActionReviewDefinition;
@@ -36,9 +40,7 @@ export interface PetRuntimeActionTemplateCatalogEntry {
 	compatibility: RuntimeActionMotionContractCheckResult;
 }
 
-export type AdaptAppliedPetActionFailureReason =
-	| 'missing-template'
-	| RuntimeActionMotionContractFailureReason;
+export type AdaptAppliedPetActionFailureReason = PetActionTemplateAdaptationFailureReason;
 
 export type AdaptAppliedPetActionResult =
 	| {
@@ -50,6 +52,7 @@ export type AdaptAppliedPetActionResult =
 			ok: false;
 			reasonCode: AdaptAppliedPetActionFailureReason;
 			message: string;
+			issues: readonly PetActionTemplateValidationIssue[];
 			template?: PetRuntimeActionTemplateCatalogEntry;
 	  };
 
@@ -74,69 +77,109 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	'expression-confused': 'expression-confused-pop',
 };
 
-function isRuntimeRegisteredActionTemplate(item: PetActionReviewCanonicalItem): boolean {
-	return item.role === 'action-template' && item.runtimeRegistered;
-}
 
-interface PetAppliedPetActionInput {
-	reviewActionId: string;
-	mode: PetMode;
-	triggerType: PetAppliedActionTriggerType;
-	runtimeLabelOverride?: string;
-}
+const BUILT_IN_TEMPLATE_REGISTRY = createPetActionTemplateRegistry();
+const GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID = 'soft-breath';
 
 function inferAppliedActionTriggerType(mode: PetMode): PetAppliedActionTriggerType {
 	return mode.startsWith('feedback-') ? 'manual' : 'automatic';
 }
 
-function createAppliedActionInput(item: PetActionReviewCanonicalItem): PetAppliedPetActionInput {
-	const mode = item.baseSlot as PetMode;
+function resolveTemplateRegistry(
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
+): PetActionTemplateRegistry {
+	return templateDefinitions?.length
+		? createPetActionTemplateRegistry({ userTemplates: templateDefinitions })
+		: BUILT_IN_TEMPLATE_REGISTRY;
+}
 
+function createReviewDefinitionFromTemplate(
+	entry: PetActionTemplateRegistryEntry,
+): PetActionReviewDefinition {
+	const template = entry.definition;
+	const legacyDefinition = entry.source === 'builtin'
+		? getPetActionReviewDefinitionById(template.id)
+		: undefined;
 	return {
-		reviewActionId: item.id,
-		mode,
-		triggerType: inferAppliedActionTriggerType(mode),
-		runtimeLabelOverride: item.id === 'soft-breath' ? '静息' : undefined,
+		id: template.id,
+		group: legacyDefinition?.group ?? 'interaction',
+		label: template.display.label,
+		englishName: template.display.englishName ?? template.id,
+		description: template.display.description ?? '',
+		baseSlot: template.baseSlot,
+		baseAssetSrc: legacyDefinition?.baseAssetSrc ?? PET_ACTION_REVIEW_BASE_SLOTS[template.baseSlot].assetSrc,
+		effectPresets: [...template.motion.effectPresets],
+		durationMs: template.motion.motionCycleMs,
+		playbackType: template.motion.playbackType,
+		requiresNewArt: legacyDefinition?.requiresNewArt ?? false,
+		notes: template.notes ?? '',
 	};
 }
 
-const PET_APPLIED_PET_ACTION_INPUTS = PET_ACTION_REVIEW_CANONICAL_ITEMS
-	.filter(isRuntimeRegisteredActionTemplate)
-	.map(createAppliedActionInput) as readonly PetAppliedPetActionInput[];
-
-const GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID = 'soft-breath';
-
-function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPetAction {
-	const definition = getPetActionReviewDefinitionById(action.reviewActionId);
-
-	if (!definition) {
-		throw new Error(`Applied pet action ${action.reviewActionId} is missing a review definition.`);
-	}
-
-	if (definition.baseSlot !== action.mode) {
-		throw new Error(
-			`Applied pet action ${action.reviewActionId} must match runtime mode ${action.mode}.`,
-		);
-	}
-
-	validateRuntimeActionMotionContract({
-		actionId: definition.id,
-		effectPresets: definition.effectPresets,
-		playbackType: definition.playbackType,
-		durationMs: definition.durationMs,
-	});
-
+function createAppliedPetAction(
+	entry: PetActionTemplateRegistryEntry,
+	mode: PetMode,
+): PetAppliedPetAction {
+	const definition = createReviewDefinitionFromTemplate(entry);
 	return {
-		...action,
-		label: action.runtimeLabelOverride ?? definition.label,
+		reviewActionId: definition.id,
+		mode,
+		triggerType: inferAppliedActionTriggerType(mode),
+		label: entry.source === 'builtin' && definition.id === 'soft-breath' ? '静息' : definition.label,
 		effectPresets: definition.effectPresets,
 		playbackMode: definition.playbackType,
+		...(entry.source === 'builtin' ? {} : { motionCycleMs: entry.definition.motion.motionCycleMs }),
 		definition,
 	};
 }
 
+function createRuntimeCatalogEntry(
+	action: PetAppliedPetAction,
+	compatibility: RuntimeActionMotionContractCheckResult,
+): PetRuntimeActionTemplateCatalogEntry {
+	return {
+		id: action.reviewActionId,
+		label: action.label,
+		baseSlot: action.definition.baseSlot,
+		playbackMode: action.playbackMode,
+		effectPresets: action.effectPresets,
+		compatibility,
+	};
+}
+
+function adaptRegistryAction(
+	registry: PetActionTemplateRegistry,
+	reviewActionId: string,
+	mode: PetMode,
+): AdaptAppliedPetActionResult {
+	const result = registry.adapt(reviewActionId, mode);
+	if (!result.ok) {
+		return {
+			ok: false,
+			reasonCode: result.reasonCode,
+			message: result.issues.map((issue) => issue.message).join(' '),
+			issues: result.issues,
+		};
+	}
+	const adaptedAction = createAppliedPetAction(result.template, mode);
+	return {
+		ok: true,
+		adaptedAction,
+		template: createRuntimeCatalogEntry(adaptedAction, result.compatibility),
+	};
+}
+
+function getRegistryCatalog(
+	registry: PetActionTemplateRegistry,
+): Array<Extract<AdaptAppliedPetActionResult, { ok: true }>> {
+	return registry.entries.flatMap((entry) => {
+		const result = adaptRegistryAction(registry, entry.definition.id, entry.definition.baseSlot);
+		return result.ok ? [result] : [];
+	});
+}
+
 export const PET_APPLIED_PET_ACTIONS: readonly PetAppliedPetAction[] =
-	PET_APPLIED_PET_ACTION_INPUTS.map(createAppliedPetAction);
+	getRegistryCatalog(BUILT_IN_TEMPLATE_REGISTRY).map((entry) => entry.adaptedAction);
 
 export function resolveDefaultAppliedActionIdForMode(mode: PetMode): string | null {
 	return DEFAULT_APPLIED_ACTION_ID_BY_MODE[mode] ?? null;
@@ -144,153 +187,75 @@ export function resolveDefaultAppliedActionIdForMode(mode: PetMode): string | nu
 
 function resolveDefaultAppliedActionForMode(mode: PetMode, actions: readonly PetAppliedPetAction[]): PetAppliedPetAction | null {
 	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(mode);
-
-	if (!defaultAppliedActionId) {
-		return actions[0] ?? null;
-	}
-
 	return actions.find((action) => action.reviewActionId === defaultAppliedActionId) ?? actions[0] ?? null;
 }
 
-export function getSlotLocalAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[] {
-	return PET_APPLIED_PET_ACTIONS.filter((action) => action.mode === mode);
+/** Default rotation stays local to the source posture; explicit selection may use any valid target slot. */
+export function getSlotLocalAppliedPetActionsForMode(
+	mode: PetMode,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
+): PetAppliedPetAction[] {
+	return getRuntimeActionTemplateCatalog(templateDefinitions).filter((action) => action.mode === mode);
 }
 
-function getGlobalIdleFallbackAppliedAction(mode: PetMode): PetAppliedPetAction | null {
-	if (mode === 'idle') {
-		return null;
-	}
-
-	const globalIdleFallback = PET_APPLIED_PET_ACTIONS.find(
-		(action) => action.reviewActionId === GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID,
-	);
-
-	if (!globalIdleFallback) {
-		return null;
-	}
-
-	return {
-		...globalIdleFallback,
-		mode,
-	};
+export function getAppliedPetActionsForMode(
+	mode: PetMode,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
+	options: { includeGlobalFallback?: boolean } = {},
+): PetAppliedPetAction[] {
+	const registry = resolveTemplateRegistry(templateDefinitions);
+	const slotLocalActions = getRegistryCatalog(registry)
+		.map((entry) => entry.adaptedAction)
+		.filter((action) => action.mode === mode);
+	if (mode === 'idle' || options.includeGlobalFallback === false) return slotLocalActions;
+	const fallback = adaptRegistryAction(registry, GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID, mode);
+	return fallback.ok && !slotLocalActions.some((action) => action.reviewActionId === GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID)
+		? [...slotLocalActions, fallback.adaptedAction]
+		: slotLocalActions;
 }
 
-export function getAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[] {
-	const slotLocalActions = getSlotLocalAppliedPetActionsForMode(mode);
-	const globalIdleFallback = getGlobalIdleFallbackAppliedAction(mode);
-
-	if (
-		globalIdleFallback === null
-		|| slotLocalActions.some((action) => action.reviewActionId === globalIdleFallback.reviewActionId)
-	) {
-		return slotLocalActions;
-	}
-
-	return [...slotLocalActions, globalIdleFallback];
+export function getRuntimeActionTemplateCatalog(
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
+): PetAppliedPetAction[] {
+	return getRegistryCatalog(resolveTemplateRegistry(templateDefinitions)).map((entry) => entry.adaptedAction);
 }
 
-export function getRuntimeActionTemplateCatalog(): PetAppliedPetAction[] {
-	return [...PET_APPLIED_PET_ACTIONS];
+export function getRuntimeActionTemplateCatalogEntries(
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
+): PetRuntimeActionTemplateCatalogEntry[] {
+	return getRegistryCatalog(resolveTemplateRegistry(templateDefinitions)).map((entry) => entry.template);
 }
 
-export function getRuntimeActionTemplateCatalogEntries(): PetRuntimeActionTemplateCatalogEntry[] {
-	return getRuntimeActionTemplateCatalog().map((action) => ({
-		id: action.reviewActionId,
-		label: action.label,
-		baseSlot: action.definition.baseSlot as PetMode,
-		playbackMode: action.playbackMode,
-		effectPresets: action.effectPresets,
-		compatibility: checkRuntimeActionMotionContract({
-			actionId: action.reviewActionId,
-			effectPresets: action.effectPresets,
-			playbackType: action.playbackMode,
-			durationMs: action.definition.durationMs,
-		}),
-	}));
-}
-
-export function getFreeActivityActionTemplateCatalog(): PetAppliedPetAction[] {
-	return getRuntimeActionTemplateCatalog();
+export function getFreeActivityActionTemplateCatalog(
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
+): PetAppliedPetAction[] {
+	return getRuntimeActionTemplateCatalog(templateDefinitions);
 }
 
 export function adaptAppliedPetActionForMode(
 	reviewActionId: string,
 	mode: PetMode,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetAppliedPetAction | null {
-	const result = adaptAppliedPetActionForModeResult(reviewActionId, mode);
-
+	const result = adaptAppliedPetActionForModeResult(reviewActionId, mode, templateDefinitions);
 	return result.ok ? result.adaptedAction : null;
 }
 
 export function adaptAppliedPetActionForModeResult(
 	reviewActionId: string,
 	mode: PetMode,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): AdaptAppliedPetActionResult {
-	const actionTemplate = getRuntimeActionTemplateCatalog().find(
-		(action) => action.reviewActionId === reviewActionId,
-	);
-
-	if (!actionTemplate) {
-		return {
-			ok: false,
-			reasonCode: 'missing-template',
-			message: `Action template ${reviewActionId} is not registered in the runtime template catalog.`,
-		};
-	}
-
-	const template = getRuntimeActionTemplateCatalogEntries().find(
-		(entry) => entry.id === actionTemplate.reviewActionId,
-	);
-	const compatibility = template?.compatibility ?? checkRuntimeActionMotionContract({
-		actionId: actionTemplate.reviewActionId,
-		effectPresets: actionTemplate.effectPresets,
-		playbackType: actionTemplate.playbackMode,
-		durationMs: actionTemplate.definition.durationMs,
-	});
-
-	if (!compatibility.ok) {
-		return {
-			ok: false,
-			reasonCode: compatibility.reasonCode,
-			message: compatibility.message,
-			...(template ? { template } : {}),
-		};
-	}
-
-	const adaptedAction = {
-		...actionTemplate,
-		mode,
-		triggerType: inferAppliedActionTriggerType(mode),
-	};
-
-	return {
-		ok: true,
-		adaptedAction,
-		template: template ?? {
-			id: actionTemplate.reviewActionId,
-			label: actionTemplate.label,
-			baseSlot: actionTemplate.definition.baseSlot as PetMode,
-			playbackMode: actionTemplate.playbackMode,
-			effectPresets: actionTemplate.effectPresets,
-			compatibility,
-		},
-	};
+	return adaptRegistryAction(resolveTemplateRegistry(templateDefinitions), reviewActionId, mode);
 }
 
 export function getAppliedPetActionForMode(
 	mode: PetMode,
 	selectedAppliedActionId?: string | null,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetAppliedPetAction | null {
-	const actions = getAppliedPetActionsForMode(mode);
-	const defaultAppliedAction = resolveDefaultAppliedActionForMode(mode, actions);
-
-	if (actions.length === 0) {
-		return null;
+	if (selectedAppliedActionId !== undefined && selectedAppliedActionId !== null) {
+		return adaptAppliedPetActionForMode(selectedAppliedActionId, mode, templateDefinitions);
 	}
-
-	if (selectedAppliedActionId) {
-		return actions.find((action) => action.reviewActionId === selectedAppliedActionId) ?? defaultAppliedAction ?? actions[0] ?? null;
-	}
-
-	return defaultAppliedAction ?? actions[0] ?? null;
+	return resolveDefaultAppliedActionForMode(mode, getAppliedPetActionsForMode(mode, templateDefinitions));
 }

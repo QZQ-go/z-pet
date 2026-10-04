@@ -7,6 +7,7 @@ import {
 } from './pet-applied-actions';
 import type { PetRuntimeActionGroupMode } from './pet-runtime-contract';
 import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state';
+import type { PetActionTemplateDefinitionV1 } from './pet-action-template-registry';
 
 export type PetOrchestratorCompletionTarget = 'idle' | 'previous';
 
@@ -29,10 +30,13 @@ export interface PetTransitionPlan {
 export function createPetOrchestrator({
 	initialMode,
 	selectedAppliedActionIds = {},
+	templateDefinitions: initialTemplateDefinitions = [],
 }: {
 	initialMode: PetMode;
 	selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[];
 }) {
+	let templateDefinitions = [...initialTemplateDefinitions];
   let mode = initialMode;
   let mainlineMode: PetMainlineMode = getMainlineMode(initialMode);
   let currentAppliedAction: PetAppliedPetAction | null = null;
@@ -43,12 +47,12 @@ export function createPetOrchestrator({
   // always falls back to idle. Null while no route-driven action is active.
   let activeCompletionTarget: PetOrchestratorCompletionTarget | null = null;
 
-	const initialAppliedActions = getAppliedPetActionsForMode(initialMode);
+	const initialAppliedActions = getAppliedPetActionsForMode(initialMode, templateDefinitions);
 
 	if (initialAppliedActions.length > 0) {
 		currentAppliedAction = initialMode === 'idle'
 			? null
-			: getAppliedPetActionForMode(initialMode, preferredAppliedActionIds[initialMode]);
+			: getAppliedPetActionForMode(initialMode, preferredAppliedActionIds[initialMode], templateDefinitions);
 		modeActionIndexes.set(initialMode, 1);
 	}
 
@@ -61,12 +65,11 @@ export function createPetOrchestrator({
 
 		if (preferredAppliedActionId !== null) {
 			return (
-				adaptAppliedPetActionForMode(preferredAppliedActionId, nextMode) ??
-				getAppliedPetActionForMode(nextMode, preferredAppliedActionId)
+				adaptAppliedPetActionForMode(preferredAppliedActionId, nextMode, templateDefinitions)
 			);
 		}
 
-		const candidates = getSlotLocalAppliedPetActionsForMode(nextMode);
+		const candidates = getSlotLocalAppliedPetActionsForMode(nextMode, templateDefinitions);
 
 		if (candidates.length === 0) {
 			return null;
@@ -110,6 +113,10 @@ export function createPetOrchestrator({
 				...preferredAppliedActionIds,
 				...nextSelectedAppliedActionIds,
 			};
+		},
+
+		updateTemplateDefinitions(nextTemplateDefinitions: readonly PetActionTemplateDefinitionV1[]): void {
+			templateDefinitions = [...nextTemplateDefinitions];
 		},
 
     handleIntent(intent: PetOrchestratorIntent): PetTransitionPlan {
