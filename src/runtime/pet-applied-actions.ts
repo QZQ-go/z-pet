@@ -24,7 +24,7 @@ export interface PetAppliedPetAction {
 	label: string;
 	effectPresets: readonly PetActionEffectPreset[];
 	playbackMode: 'once' | 'loop';
-	/** Suite-authored cycle applied to every preset layer; omitted for legacy built-in timing. */
+	/** Uniform cycle applied to every preset layer; omitted for preset timing. */
 	motionCycleMs?: number;
 	/** Preview-only override that keeps authoring playback separate from runtime feedback semantics. */
 	livePlaybackModeOverride?: 'once' | 'loop';
@@ -128,7 +128,7 @@ function createAppliedPetAction(
 		label: entry.source === 'builtin' && definition.id === 'soft-breath' ? '静息' : definition.label,
 		effectPresets: definition.effectPresets,
 		playbackMode: definition.playbackType,
-		...(entry.source === 'builtin' ? {} : { motionCycleMs: entry.definition.motion.motionCycleMs }),
+		...(entry.definition.motion.timingPolicy === 'preset' ? {} : { motionCycleMs: entry.definition.motion.motionCycleMs }),
 		definition,
 	};
 }

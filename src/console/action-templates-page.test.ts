@@ -182,19 +182,20 @@ describe("action-templates-page", () => {
 		expect(detail?.textContent).toContain("已通过 runtime motion contract");
 	});
 
-	it("keeps the idle baseline honest when its loop play is already the runtime baseline", () => {
+	it("disables idle template playback without reporting the baseline as template execution", () => {
 		const { host } = mountPage();
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
+		expect(host.querySelector("[data-action-templates-hud-detail]")?.textContent).toBe("待机模板暂不支持试演");
+		expect(host.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("基础待机");
+		expect(host.querySelector(".console-action-templates__detail-badges")?.textContent).toContain("不可试演");
 		clickPlay(host);
-		expect(phase(host)).toBe("action");
-		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-stop]")?.disabled).toBe(false);
-		expect(stage(host).classList.contains("pet--idle")).toBe(true);
-
-		clickStop(host);
 		expect(phase(host)).toBe("idle");
-		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-replay]")?.disabled).toBe(false);
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-stop]")?.disabled).toBe(true);
+		expect(stage(host).classList.contains("pet--idle")).toBe(true);
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBeNull();
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-replay]")?.disabled).toBe(true);
 		clickReplay(host);
-		expect(phase(host)).toBe("action");
-		clickStop(host);
+		expect(phase(host)).toBe("idle");
 	});
 
 	it("plays templates on their base slots through one persistent session", () => {
@@ -245,8 +246,11 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("peek-hide-reveal");
 		vi.advanceTimersByTime(5_000 + PET_FLIP_TRANSITION_MS);
-		expect(phase(host)).toBe("idle");
+		expect(phase(host)).toBe("action");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-replay]")?.disabled).toBe(false);
+		clickStop(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 
 		// Switch to another template on the same slot, then replay: the page
 		// auto-plays the current selection instead of retaining the stale request.
@@ -255,6 +259,137 @@ describe("action-templates-page", () => {
 		expect(phase(host)).toBe("action");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("alert-pop");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).not.toContain("peek-hide-reveal");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
+		expect(host.querySelector("[data-action-templates-playback-difference]")?.textContent).toContain("单次播放 · 当前动作组按循环播放执行");
+	});
+
+	it("keeps the blueprint target group, its material and hold when the template base slot differs", () => {
+		const previewData = createActionWorkflowPreviewData();
+		const target = previewData.projection.actionGroups.find((group) => group.id === "rest-phone")!;
+		const material = { ...target.materialPool.enabledMaterials[0]!, src: "/target-phone.webp" };
+		previewData.projection.actionGroups = previewData.projection.actionGroups.map((group) => group.id === target.id ? {
+			...group,
+			editable: { ...group.editable, durationMs: 8000 },
+			materialPool: { ...group.materialPool, usesLegacySingleMaterial: true, materials: [material], enabledMaterials: [material], coverMaterial: material },
+			resolvedVisual: { src: material.src, hitTestSrc: material.src, assetKey: material.id },
+		} : group);
+		const { host } = mountPage({
+			previewData,
+			editorInput: {
+				appearanceSources: { "rest-phone": material.src },
+				actionGroupSettings: { "rest-phone": { durationMs: 8000, selectedAppliedActionId: "peek-out" } },
+			},
+			initialActionGroupId: "rest-phone",
+			initialViewMode: "current-suite",
+		});
+		clickPlay(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("peek-out");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
+		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === material.src)).toBe(true);
+		const detail = host.querySelector("[data-action-templates-detail]")!;
+		expect(detail.textContent).toContain("当前动作组 · 手机动作组");
+		expect(detail.textContent).toContain("8s");
+		expect(detail.querySelector("[data-action-templates-playback-difference]")).toBeNull();
+		vi.advanceTimersByTime(5000);
+		expect(phase(host)).toBe("hold");
+		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+
+		click(host.querySelector('[data-action-templates-view="all"]'));
+		clickTemplateCard(host, "soft-breath");
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("soft-breath");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("当前动作组未选择此模板");
+	});
+
+	it("uses head-pat live playback for a template authored on another slot", () => {
+		const { host } = mountPage({ initialActionGroupId: "feedback-head-pat", initialTemplateId: "paw-tap" });
+		clickPlay(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS + 5000);
+		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("paw-tap");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
+		expect(host.querySelector("[data-action-templates-playback-difference]")?.textContent).toContain("单次播放");
+	});
+
+	it.each(["empty", "unresolved", "empty-stale", "disabled-stale", "unresolved-stale"])("retains a %s-material target group omitted from the normal runtime projection", (materialState) => {
+		const previewData = createActionWorkflowPreviewData();
+		const hasStaleImage = materialState.endsWith("-stale");
+		const hasPool = materialState !== "empty";
+		const hasPoolMaterial = materialState !== "empty-stale";
+		const { host } = mountPage({
+			previewData,
+				editorInput: {
+				appearanceSources: {}, actionGroupSettings: {},
+				createdActionGroups: [{
+					id: "empty-phone-target", name: "空素材目标组", stateGroupId: "free-activity", visualSlot: "rest-phone",
+					durationMs: 8000, selectedAppliedActionId: "peek-out",
+					...(hasStaleImage ? { imageSrc: "/stale-legacy.webp" } : {}),
+				}],
+				...(hasPool ? {
+					actionGroupMaterialPools: [{
+						actionGroupId: "empty-phone-target",
+						coverAssetRef: hasPoolMaterial ? { type: "user" as const, assetId: "unresolved-target-material" } : null,
+						materialRefs: hasPoolMaterial ? [{
+							assetRef: { type: "user" as const, assetId: "unresolved-target-material" },
+							enabled: materialState !== "disabled-stale",
+						}] : [],
+					}],
+				} : {}),
+			},
+			initialActionGroupId: "empty-phone-target",
+		});
+		expect(previewData.projection.actionGroups.some((group) => group.id === "empty-phone-target")).toBe(false);
+		clickPlay(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("peek-out");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
+		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src")?.includes("feedback-head-pat.webp"))).toBe(true);
+		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/stale-legacy.webp")).toBe(false);
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("当前动作组 · 空素材目标组");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("8s");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("预览使用示例素材");
+		vi.advanceTimersByTime(5000);
+		expect(phase(host)).toBe("hold");
+		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+	});
+
+	it("keeps the first editor group as both detail and runtime context for repeated slots", () => {
+		const editorInput: PetActionEditorModelInput = {
+			appearanceSources: {}, actionGroupSettings: {},
+			actionGroups: [
+				{ id: "idle", stateGroupId: "idle", visualSlot: "idle", durationMs: 5000, selectedAppliedActionId: null },
+				{ id: "phone-first", name: "第一手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/first-phone.webp", durationMs: 6000, selectedAppliedActionId: "paw-tap" },
+				{ id: "phone-second", name: "第二手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/second-phone.webp", durationMs: 9000, selectedAppliedActionId: "paw-tap" },
+			],
+		};
+		const previewData = createActionWorkflowPreviewData();
+		previewData.projection.actionGroups = [...createDesktopPetActionEditorModel(editorInput).actionGroups].reverse();
+		const { host } = mountPage({ editorInput, previewData, initialTemplateId: "paw-tap" });
+		clickPlay(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/first-phone.webp")).toBe(true);
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("当前动作组 · 第一手机组");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("6s");
+	});
+
+	it("displays actual preset cadence without presenting the legacy budget as a shared cycle", () => {
+		const { host } = mountPage({ initialTemplateId: "peek-out" });
+		const detail = host.querySelector("[data-action-templates-detail]")!;
+		expect(detail.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("预置节奏");
+		expect(detail.querySelector(".console-action-templates__detail-summary")?.textContent).not.toContain("1.5s");
+		expect(detail.querySelector("[data-action-templates-preset-timing]")?.textContent).toContain("探头显隐 1.8s · 细小歪头 1.8s");
+	});
+
+	it("displays working completion from runtime layer duration instead of the nominal budget", () => {
+		const { host } = mountPage({ initialTemplateId: "stumble-bounce" });
+		expect(host.querySelector("[data-action-templates-motion-duration]")?.textContent).toContain("1s");
+		expect(host.querySelector("[data-action-templates-motion-duration]")?.textContent).not.toContain("1.7s");
 	});
 
 	it("previews through sample assets when the slot has no suite group", () => {

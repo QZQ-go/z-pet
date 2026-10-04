@@ -512,7 +512,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		vi.useRealTimers();
 	});
 
-	it('runs only the clicked trigger edge through action and fallback, then returns to idle', () => {
+	it('runs only the clicked trigger edge and returns its looping action to idle on stop', () => {
 		vi.useFakeTimers();
 		const { root, cleanup } = mountDemo();
 		const chainId = 'chain-pet-click.head-feedback-head-pat';
@@ -540,6 +540,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		vi.advanceTimersByTime(4999 - PET_FLIP_TRANSITION_MS);
 		expect(root.querySelector('.pet-stage')?.classList.contains('pet--feedback-head-pat')).toBe(true);
 		vi.advanceTimersByTime(1);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		expect(root.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('loop');
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.click();
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('fallback');
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"][aria-current="true"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-hub]')?.getAttribute('aria-current')).toBe('false');
@@ -692,7 +695,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')!.disabled).toBe(true);
 	});
 
-	it('folds and restores the preview while preserving the stage and allowing playback to finish', () => {
+	it('folds and restores the preview while preserving its looping stage until stopped', () => {
 		vi.useFakeTimers();
 		const { root } = mountDemo();
 		const stage = root.querySelector('.pet-stage');
@@ -705,11 +708,14 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('.pet-stage')).toBe(stage);
 		expect(root.querySelector('[data-action-workflow-runtime]')!.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
 		vi.advanceTimersByTime(5000 + PET_FLIP_TRANSITION_MS);
-		expect(root.querySelector('[data-action-workflow-runtime]')!.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+		expect(root.querySelector('[data-action-workflow-runtime]')!.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
 		toggle.click();
 		expect(toggle.getAttribute('aria-expanded')).toBe('true');
 		expect(root.querySelector('.pet-stage')).toBe(stage);
 		expect(root.querySelectorAll('[data-embedded-pet-stage]')).toHaveLength(1);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.click();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('[data-action-workflow-runtime]')!.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
 	});
 
 	it('exposes contextual editor actions from the selected inspector', () => {
@@ -927,6 +933,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-runtime-action]')?.textContent).toBe('摸头反馈组');
 		expect(root.querySelector('[data-action-workflow-inspector] h3')?.textContent).toBe('害羞反馈组');
 		vi.advanceTimersByTime(4000 + PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.click();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
 	});
 

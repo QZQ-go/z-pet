@@ -24,6 +24,7 @@ export type PetActionTemplateSource = 'builtin' | 'user' | 'imported';
 export type PetActionTemplateSourceInput = PetActionTemplateSource | 'built-in';
 
 export type PetActionTemplatePlaybackType = 'once' | 'loop';
+export type PetActionTemplateTimingPolicy = 'preset' | 'uniform';
 
 /**
  * Portable action-template facts. Runtime registration, compatibility and
@@ -43,6 +44,8 @@ export interface PetActionTemplateDefinitionV1 {
 		readonly effectPresets: readonly PetActionEffectPreset[];
 		readonly playbackType: PetActionTemplatePlaybackType;
 		readonly motionCycleMs: number;
+		/** Omitted by older user definitions, which use a uniform cycle. */
+		readonly timingPolicy?: PetActionTemplateTimingPolicy;
 	};
 	readonly notes?: string;
 }
@@ -70,6 +73,7 @@ export interface PetActionTemplateValidationIssue {
 		| 'unknown-effect-preset'
 		| 'duplicate-effect-preset'
 		| 'invalid-playback-type'
+		| 'invalid-timing-policy'
 		| 'invalid-motion-cycle'
 		| 'runtime-once-unsafe-preset'
 		| 'missing-handoff-metadata'
@@ -148,6 +152,9 @@ function cloneDefinition(definition: PetActionTemplateDefinitionV1): PetActionTe
 			effectPresets: [...definition.motion.effectPresets],
 			playbackType: definition.motion.playbackType,
 			motionCycleMs: definition.motion.motionCycleMs,
+			...(definition.motion.timingPolicy === undefined
+				? {}
+				: { timingPolicy: definition.motion.timingPolicy }),
 		},
 		...(definition.notes === undefined ? {} : { notes: definition.notes }),
 	};
@@ -169,6 +176,7 @@ export interface PetActionTemplateDraft {
 	readonly effectPresets: readonly PetActionEffectPreset[];
 	readonly playbackType: PetActionTemplatePlaybackType;
 	readonly motionCycleMs: number;
+	readonly timingPolicy?: PetActionTemplateTimingPolicy;
 	readonly notes?: string;
 }
 
@@ -189,6 +197,7 @@ export function createPetActionTemplateDefinitionFromDraft(
 			effectPresets: draft.effectPresets,
 			playbackType: draft.playbackType,
 			motionCycleMs: draft.motionCycleMs,
+			...(draft.timingPolicy === undefined ? {} : { timingPolicy: draft.timingPolicy }),
 		},
 		...(draft.notes === undefined ? {} : { notes: draft.notes }),
 	});
@@ -219,6 +228,7 @@ export function copyPetActionTemplateDefinition(
 		effectPresets: source.motion.effectPresets,
 		playbackType: source.motion.playbackType,
 		motionCycleMs: source.motion.motionCycleMs,
+		timingPolicy: source.motion.timingPolicy,
 		notes: patch.notes ?? source.notes,
 	});
 }
@@ -239,6 +249,7 @@ function createDefinitionFromReviewItem(
 			effectPresets: [...item.effectPresets],
 			playbackType: item.playbackType,
 			motionCycleMs: item.durationMs,
+			timingPolicy: 'preset',
 		},
 		notes: item.notes,
 	};
@@ -338,6 +349,7 @@ export function validatePetActionTemplateDefinition(
 	let effectPresets: PetActionEffectPreset[] = [];
 	let playbackType: PetActionTemplatePlaybackType | null = null;
 	let motionCycleMs: number | null = null;
+	let timingPolicy: PetActionTemplateTimingPolicy | undefined;
 	if (!isRecord(motion)) {
 		issues.push(issue('missing-effect-presets', 'motion', 'Action template motion metadata is required.'));
 	} else {
@@ -363,6 +375,14 @@ export function validatePetActionTemplateDefinition(
 			issues.push(issue('invalid-playback-type', 'motion.playbackType', 'motion.playbackType must be "once" or "loop".'));
 		} else {
 			playbackType = motion.playbackType;
+		}
+
+		if (motion.timingPolicy !== undefined) {
+			if (motion.timingPolicy !== 'preset' && motion.timingPolicy !== 'uniform') {
+				issues.push(issue('invalid-timing-policy', 'motion.timingPolicy', 'motion.timingPolicy must be "preset" or "uniform".'));
+			} else {
+				timingPolicy = motion.timingPolicy;
+			}
 		}
 
 		if (
@@ -429,6 +449,7 @@ export function validatePetActionTemplateDefinition(
 						effectPresets,
 						playbackType: playbackType as PetActionTemplatePlaybackType,
 						motionCycleMs: motionCycleMs as number,
+						...(timingPolicy === undefined ? {} : { timingPolicy }),
 					},
 					...(typeof input.notes === 'string' ? { notes: input.notes.trim() } : {}),
 				} satisfies PetActionTemplateDefinitionV1)

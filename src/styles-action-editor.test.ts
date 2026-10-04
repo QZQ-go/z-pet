@@ -133,6 +133,9 @@ describe('action editor styles contract', () => {
 			/background:\s*transparent;/,
 			/box-shadow:\s*none;/,
 		]);
+		expectRuleContains('.pet-action-editor-create-group-page__template-editor-grid .pet-action-editor-create-group-page__field[hidden]', [
+			/display:\s*none;/,
+		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field--row', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(96px,\s*0\.24fr\)\s+minmax\(0,\s*1fr\);/,

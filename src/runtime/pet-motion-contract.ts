@@ -196,6 +196,17 @@ export const PET_MOTION_PRESET_ONCE_DURATIONS_MS = {
 	'alert-pop': 780,
 } as const satisfies Record<PetActionEffectPreset, number>;
 
+export const PET_MOTION_PRESET_LOOP_DURATIONS_MS = {
+	'translate-y-bob': 2800,
+	'scale-pulse': 2200,
+	'micro-tilt': 1800,
+	'overshoot-bounce': 1800,
+	'freeze-then-release': 2200,
+	'peek-hide-reveal': 1800,
+	'soft-opacity-breath': 2600,
+	'alert-pop': 1300,
+} as const satisfies Record<PetActionEffectPreset, number>;
+
 export const UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS = ['soft-opacity-breath'] as const satisfies readonly PetActionEffectPreset[];
 
 export function getPetActionEffectPresetLabel(preset: PetActionEffectPreset): string {

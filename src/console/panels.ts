@@ -32,6 +32,8 @@ import {
 	BUILT_IN_ASSET_REGISTRY,
 } from "../asset-store/pet-asset-registry";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
+import { filterPetActionEffectPresets, PET_ACTION_EFFECT_PRESET_SEMANTICS, type PetActionEffectPreset } from "../runtime/pet-motion-contract";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import { escapeHtml } from "./rendering";
 import {
 	formatSuiteSizeLabel,
@@ -642,6 +644,9 @@ export function renderActionEditorActionGroupPreviewMedia({
 	previewAppliedActionId,
 	previewRuntimePlaybackType,
 	previewAppliedActionEffectPresets,
+	previewAppliedActionMotionCycleMs,
+	previewAppliedActionMotionDurationMs,
+	performanceProfile,
 	imageMarkerAttribute,
 	stageVariant = "authoring-compact",
 }: {
@@ -652,6 +657,9 @@ export function renderActionEditorActionGroupPreviewMedia({
 	previewAppliedActionId: string | null;
 	previewRuntimePlaybackType: "once" | "loop" | null;
 	previewAppliedActionEffectPresets: string;
+	previewAppliedActionMotionCycleMs?: number | null;
+	previewAppliedActionMotionDurationMs?: number | null;
+	performanceProfile?: PetPerformanceProfile;
 	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
 	stageVariant?: ConsolePetStageVariant;
 }): string {
@@ -707,6 +715,9 @@ export function renderActionEditorActionGroupPreviewMedia({
 			appliedActionId: previewAppliedActionId,
 			playbackMode: previewRuntimePlaybackType,
 			effectPresets: previewAppliedActionEffectPresets,
+			motionCycleMs: previewAppliedActionMotionCycleMs,
+			motionDurationMs: previewAppliedActionMotionDurationMs,
+			performanceProfile,
 			imageMarkerAttribute,
 			stageVariant,
 		}),
@@ -756,6 +767,9 @@ export function renderActionEditorRuntimePreview({
 	appliedActionId,
 	playbackMode,
 	effectPresets,
+	motionCycleMs,
+	motionDurationMs,
+	performanceProfile,
 	imageMarkerAttribute,
 	stageVariant = "authoring-compact",
 }: {
@@ -765,10 +779,19 @@ export function renderActionEditorRuntimePreview({
 	appliedActionId: string | null;
 	playbackMode: "once" | "loop" | null;
 	effectPresets: string;
+	motionCycleMs?: number | null;
+	motionDurationMs?: number | null;
+	performanceProfile?: PetPerformanceProfile;
 	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
 	stageVariant?: ConsolePetStageVariant;
 }): string {
 	const runtimePreviewType = appliedActionId !== null ? "action" : "idle";
+	const displayedEffectPresets = filterPetActionEffectPresets(
+		effectPresets.split(/\s+/u).filter(
+			(preset): preset is PetActionEffectPreset => preset in PET_ACTION_EFFECT_PRESET_SEMANTICS,
+		),
+		{ playbackMode, disabledLoopEffectPresets: performanceProfile?.visualEffects.disabledLoopEffectPresets },
+	).join(" ");
 
 	if (previewSrc.trim().length === 0) {
 		return renderActionEditorEmptyPreview({ slot, label: name });
@@ -782,6 +805,14 @@ export function renderActionEditorRuntimePreview({
 		stageVariant,
 		stageAttributes: {
 			"data-action-editor-runtime-preview": runtimePreviewType,
+			"data-pet-motion-cycle-ms": motionCycleMs == null ? null : String(motionCycleMs),
+			style: motionCycleMs == null ? null : `--pet-action-motion-cycle: ${motionCycleMs}ms`,
+			"data-action-editor-preview-motion-cycle-ms":
+				appliedActionId === null || playbackMode !== "once" || motionCycleMs == null
+					? null : String(motionCycleMs),
+			"data-action-editor-preview-motion-duration-ms":
+				appliedActionId === null || playbackMode !== "once" || motionDurationMs == null
+					? null : String(motionDurationMs),
 			"data-action-editor-preview-action-id":
 				appliedActionId === null || playbackMode !== "once"
 					? null
@@ -789,9 +820,9 @@ export function renderActionEditorRuntimePreview({
 			"data-action-editor-preview-effect-presets":
 				appliedActionId === null ||
 				playbackMode !== "once" ||
-				effectPresets.length === 0
+				displayedEffectPresets.length === 0
 					? null
-					: effectPresets,
+					: displayedEffectPresets,
 		},
 		imageClassName:
 			"pet-console-asset-card__preview pet-action-editor-action-card__preview",
@@ -800,7 +831,7 @@ export function renderActionEditorRuntimePreview({
 		},
 		appliedActionId,
 		playbackMode,
-		effectPresets,
+		effectPresets: displayedEffectPresets,
 	});
 }
 

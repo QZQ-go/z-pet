@@ -888,6 +888,27 @@ describe("pet-action-editor-model", () => {
 
 		expect(tiptoeGroup?.summary.previewAppliedActionId).toBe("stretch-pop");
 		expect(tiptoeGroup?.summary.requiredMotionDurationMs).toBe(980);
+		expect(tiptoeGroup?.summary.previewAppliedActionMotionCycleMs).toBeNull();
+		expect(tiptoeGroup?.summary.previewAppliedActionMotionDurationMs).toBe(1600);
+	});
+
+	it("projects the runtime completion duration independently from preset cadence requirements", () => {
+		const template = {
+			schemaVersion: 1 as const, id: "user/slow-tilt", display: { label: "Slow tilt" }, baseSlot: "idle" as const,
+			motion: { effectPresets: ["micro-tilt"] as const, playbackType: "once" as const, motionCycleMs: 3400 },
+		};
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: {}, actionGroupSettings: {
+				"rest-phone": { durationMs: 5000, selectedAppliedActionId: template.id },
+				working: { durationMs: 5000, selectedAppliedActionId: "stumble-bounce" },
+			}, actionTemplates: [template],
+		});
+		expect(model.actionGroups.find((group) => group.id === "rest-phone")?.summary).toMatchObject({
+			requiredMotionDurationMs: 900, previewAppliedActionMotionCycleMs: 3400, previewAppliedActionMotionDurationMs: 3400,
+		});
+		expect(model.actionGroups.find((group) => group.id === "working")?.summary).toMatchObject({
+			previewAppliedActionMotionCycleMs: null, previewAppliedActionMotionDurationMs: 980,
+		});
 	});
 
 	it("keeps idle unbound by default while still exposing idle template candidates", () => {

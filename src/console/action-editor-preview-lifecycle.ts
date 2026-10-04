@@ -5,6 +5,7 @@ import {
 } from "../runtime/pet-motion-contract";
 
 const ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
+const ACTION_EDITOR_ONCE_PREVIEW_MIN_IDLE_HOLD_MS = 500;
 
 export interface ActionEditorOncePreviewLifecycleController {
   arm(): void;
@@ -21,6 +22,12 @@ function setActionEditorPreviewActionState(preview: HTMLElement): void {
   preview.dataset.actionEditorRuntimePreview = "action";
   preview.dataset.petAppliedActionId = actionId;
   preview.dataset.petPlaybackMode = "once";
+
+  const motionCycleMs = preview.dataset.actionEditorPreviewMotionCycleMs;
+  if (motionCycleMs) {
+    preview.dataset.petMotionCycleMs = motionCycleMs;
+    preview.style.setProperty("--pet-action-motion-cycle", `${motionCycleMs}ms`);
+  }
 
   const effectPresets = preview.dataset.actionEditorPreviewEffectPresets;
   if (effectPresets && effectPresets.trim().length > 0) {
@@ -39,6 +46,8 @@ function setActionEditorPreviewIdleState(preview: HTMLElement): void {
   delete preview.dataset.petAppliedActionId;
   delete preview.dataset.petPlaybackMode;
   delete preview.dataset.petEffectPresets;
+  delete preview.dataset.petMotionCycleMs;
+  preview.style.removeProperty("--pet-action-motion-cycle");
   preview
     .closest<HTMLElement>("[data-action-editor-preview-stage]")
     ?.setAttribute("data-action-editor-preview-stage", "runtime-idle");
@@ -60,6 +69,11 @@ function parseActionEditorPreviewEffectPresets(
 }
 
 function getActionEditorPreviewOnceDurationMs(preview: HTMLElement): number {
+  const motionDurationMs = Number(preview.dataset.actionEditorPreviewMotionDurationMs);
+  if (Number.isFinite(motionDurationMs) && motionDurationMs > 0) {
+    return motionDurationMs;
+  }
+
   return Math.max(
     1,
     getRequiredMotionDurationMsForPresets(
@@ -108,7 +122,7 @@ export function createActionEditorOncePreviewLifecycleController(
       setActionEditorPreviewIdleState(preview);
 
       const idleHoldMs = Math.max(
-        0,
+        ACTION_EDITOR_ONCE_PREVIEW_MIN_IDLE_HOLD_MS,
         ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS - onceDurationMs,
       );
       const restartTimerId = setTimeout(() => {

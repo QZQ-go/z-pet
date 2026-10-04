@@ -1,4 +1,5 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import {
   type PetActionEditorActionGroup,
   type PetActionEditorCreatedActionGroupInput,
@@ -24,18 +25,21 @@ export function syncActionEditorActionGroupPanel({
   root,
   actionEditorOncePreviewLifecycle,
   appearanceConfig,
+  performanceProfile,
   preferences,
   actionGroupId,
 }: {
   root: HTMLElement;
   actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
   appearanceConfig: PetAppearanceConfig;
+  performanceProfile?: PetPerformanceProfile;
   preferences: PetPreferences;
   actionGroupId: string;
 }): void {
   const panelState = resolveActionEditorActionGroupPanelState({
     actionGroupId,
     appearance: appearanceConfig,
+    performanceProfile,
     appearanceSources: preferences.appearanceSources,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
     actionGroups: preferences.actionGroups,
@@ -192,6 +196,7 @@ export function mountActionGroupAdvancedControls({
   root,
   actionEditorOncePreviewLifecycle,
   getAppearanceConfig,
+  getPerformanceProfile,
   getPreferences,
   applyLocalPreferenceUpdate,
   preferencesService,
@@ -204,6 +209,7 @@ export function mountActionGroupAdvancedControls({
   root: HTMLElement;
   actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
   getAppearanceConfig: () => PetAppearanceConfig;
+  getPerformanceProfile?: () => PetPerformanceProfile;
   getPreferences: () => PetPreferences;
   applyLocalPreferenceUpdate: (
     update: () => Promise<PetPreferencesSubmitOutcome>,
@@ -269,6 +275,7 @@ export function mountActionGroupAdvancedControls({
       root,
       actionEditorOncePreviewLifecycle,
       appearanceConfig: getAppearanceConfig(),
+      performanceProfile: getPerformanceProfile?.(),
       preferences: getPreferences(),
       actionGroupId: actionGroup.id,
     });

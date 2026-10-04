@@ -16,6 +16,7 @@ import {
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
+import * as runtimeEnvironment from "../pet-app/runtime-environment";
 
 const {
 	createConsoleDiagnosticReportCopyMock,
@@ -438,6 +439,66 @@ describe("console app", () => {
 		} finally {
 			cleanup();
 			vi.useRealTimers();
+		}
+	});
+
+	it("uses the updated power preference when returning to a shared preview", async () => {
+		vi.spyOn(runtimeEnvironment, "resolvePlatformOs").mockReturnValue("mac");
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		vi.useFakeTimers();
+		try {
+			const playHeadPat = () => {
+				root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
+				root.querySelector<HTMLButtonElement>('[data-action-templates-template="peek-out"]')!.click();
+				vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+				return root.querySelector<HTMLElement>("[data-action-templates-preview-host] .pet-stage")!;
+			};
+			const initialStage = playHeadPat();
+			expect(initialStage.dataset.petPlaybackMode).toBe("loop");
+			expect(initialStage.dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+			root.querySelector<HTMLElement>('[data-console-nav="advanced"]')!.click();
+			root.querySelector<HTMLButtonElement>("[data-performance-power-mode-toggle]")!.click();
+			await flushMicrotasks(12);
+			expect(readSandboxPreferences(storage).performancePowerMode).toBe("low-power");
+			const reducedStage = playHeadPat();
+			expect(reducedStage).not.toBe(initialStage);
+			expect(reducedStage.dataset.petPlaybackMode).toBe("loop");
+			expect(reducedStage.dataset.petEffectPresets).toBe("micro-tilt");
+		} finally {
+			cleanup();
+			vi.useRealTimers();
+		}
+	});
+
+	it.each(["default", "low-power"] as const)("uses the saved %s profile for the initial advanced action card preview", async (performancePowerMode) => {
+		vi.spyOn(runtimeEnvironment, "resolvePlatformOs").mockReturnValue("mac");
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1, appearanceSources: {}, dividerPercent: 50, performancePowerMode,
+			actionTemplates: [{
+				schemaVersion: 1, id: "user/initial-card-loop", display: { label: "Initial card loop" }, baseSlot: "rest-phone",
+				motion: { effectPresets: ["micro-tilt", "alert-pop"], playbackType: "loop", motionCycleMs: 3400 },
+			}],
+			actionEditorActionGroupSettings: {
+				"rest-phone": { durationMs: 5000, selectedAppliedActionId: "user/initial-card-loop" },
+			},
+		});
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=action-editor");
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		try {
+			const preview = root.querySelector<HTMLElement>("[data-action-editor-advanced-workspace] .pet-stage")!;
+			expect(preview.dataset.petAppliedActionId).toBe("user/initial-card-loop");
+			expect(preview.dataset.petPlaybackMode).toBe("loop");
+			expect(preview.dataset.petEffectPresets).toBe(performancePowerMode === "low-power" ? "micro-tilt" : "micro-tilt alert-pop");
+			expect(preview.dataset.petMotionCycleMs).toBe("3400");
+			expect(preview.style.getPropertyValue("--pet-action-motion-cycle")).toBe("3400ms");
+		} finally {
+			cleanup();
 		}
 	});
 

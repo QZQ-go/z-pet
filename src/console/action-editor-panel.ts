@@ -7,6 +7,7 @@ import {
   resolveAssetForSlot,
 } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
   type PetActionGroupMaterialPool,
@@ -80,6 +81,7 @@ export interface MountActionEditorPanelInteractionsOptions {
   navigateToBlueprint?: (selection?: ActionEditorBlueprintSelection) => void;
   appearance: PetAppearanceConfig;
   getAppearanceConfig: () => PetAppearanceConfig;
+  getPerformanceProfile?: () => PetPerformanceProfile;
   bundledGalleryItems: readonly BundledSystemGalleryItem[];
   preferencesService: PetPreferencesOperations;
   applyLocalPreferenceUpdate: (
@@ -101,6 +103,7 @@ export function mountActionEditorPanelInteractions({
   navigateToBlueprint,
   appearance,
   getAppearanceConfig,
+  getPerformanceProfile,
   bundledGalleryItems,
   preferencesService,
   applyLocalPreferenceUpdate,
@@ -365,6 +368,7 @@ export function mountActionEditorPanelInteractions({
     root,
     actionEditorOncePreviewLifecycle,
     getAppearanceConfig,
+    getPerformanceProfile,
     getPreferences,
     applyLocalPreferenceUpdate,
     preferencesService,
@@ -466,6 +470,7 @@ export function mountActionEditorPanelInteractions({
     root,
     signal,
     appearance: getAppearanceConfig(),
+    getPerformanceProfile,
     state,
     navigateToActionEditor,
     navigateToBlueprint,

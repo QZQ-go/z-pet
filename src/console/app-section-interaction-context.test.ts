@@ -12,6 +12,7 @@ import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferen
 import { createConsolePreferencesState } from "./preferences-state";
 import { createConsoleSurfaceState } from "./surface-state";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
+import * as runtimeEnvironment from "../pet-app/runtime-environment";
 
 const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
 	recordRendererDiagnosticMock: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 describe("console app section interaction context", () => {
 	afterEach(() => {
 		recordRendererDiagnosticMock.mockClear();
+		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 	});
 
@@ -153,6 +155,16 @@ describe("console app section interaction context", () => {
 		const catalog = options.createGalleryCatalog();
 
 		expect(catalog.systemItems.length).toBeGreaterThan(0);
+
+		vi.spyOn(runtimeEnvironment, "resolvePlatformOs").mockReturnValue("mac");
+		expect(options.getPerformanceProfile().powerMode).toBe("default");
+		preferencesState.syncSnapshot({ ...refreshedPreferences, performancePowerMode: "low-power" });
+		expect(options.getPerformanceProfile()).toMatchObject({
+			platform: "mac",
+			powerMode: "low-power",
+			visualEffects: { mode: "reduced" },
+		});
+		expect(options.getPerformanceProfile().visualEffects.disabledLoopEffectPresets).toContain("soft-opacity-breath");
 	});
 
 	it("keeps the last good snapshot when manual refresh hits a corrupt canonical", async () => {

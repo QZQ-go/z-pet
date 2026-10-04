@@ -329,6 +329,10 @@
   gap: 6px;
 }
 
+.pet-action-editor-create-group-page__template-editor-grid .pet-action-editor-create-group-page__field[hidden] {
+  display: none;
+}
+
 .pet-action-editor-create-group-page__template-editor-grid :is(input, select, textarea) {
   --pet-ui-control-font-size: 13px;
   --pet-ui-control-radius: 7px;

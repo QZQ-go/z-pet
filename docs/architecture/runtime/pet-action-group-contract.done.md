@@ -314,7 +314,7 @@
 - 它在命名上能与 runtime-faithful preview 区分
 - 它在长期架构文档中被显式承认，而不是隐式散落在 UI 适配层
 
-当前已批准的例外是 `action editor action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，动作编辑动作组 preview 可以在 UI 层模拟一次性 applied action 的生命周期：先输出 `data-pet-playback-mode="once"` 原速播放动作，动作完成后清掉 preview DOM 上的 applied action / playback / effect 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作。这个节奏不能把动作整体放慢，也不能用 CSS infinite loop 代替；动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
+当前已批准的例外是 `action editor action-card perceptibility preview`：当目标组的实际播放类型是 `once` 时，动作编辑动作组 preview 可以在 UI 层模拟一次性 applied action 的生命周期：先输出 `data-pet-playback-mode="once"`，按模板的实际节奏策略播放，动作完成后清掉 preview DOM 上的 applied action / playback / effect / motion cycle 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作；长动作完成后至少停留 500ms。这个节奏不能把动作整体放慢，也不能用 CSS infinite loop 代替；动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留实际播放语义。
 
 第二个受控例外是共享隔离预览 session（`src/runtime/action-preview-session.ts`，2026-10-03 记录）：playground 工作流预览、蓝图试演与 `动作模板` 展览页共用的 `ActionPreviewSession` 在隔离 runtime 中执行真实 `play-action-group` / `stop-action-group` 命令，消费宿主 projection 的副本，不改写 contract、持久化绑定或宿主 projection。它的两处受控偏差是：
 
@@ -322,6 +322,24 @@
 - loop 预览不再伪造动作组停留时长，改走 runtime presence lease：`play-action-group` 携带 session 生成的 `presenceLeaseId` 与 `previewPlaybackMode: "loop"`，session 按 `PET_PRESENCE_HEARTBEAT_INTERVAL_MS`（15s）心跳 `renew-action-group-presence`，显式 `stop()` 用 `stop-action-group` 释放；心跳停止时由 runtime 自身 lease timeout（`PET_PRESENCE_LEASE_TIMEOUT_MS`，120s）回到静息。动作组 contract 中的 `duration` / hold 字段保持原值。
 
 回归护栏：`src/runtime/action-preview-session.test.ts` 断言 loop 跨多个 lease 窗口仍在播放且投影中的动作组 hold 未被改写、resolver 替换只在隔离 runtime 生效、宿主投影保持空素材事实；`src/console/action-templates-page.test.ts` 断言合成组与新增 slot 不泄漏进宿主 projection。
+
+2026-10-04 一致性修复补充：共享 session 默认使用 resolver 之后的目标组
+`previewRuntimePlaybackType`，各正式入口继承宿主 performance profile。
+模板查看器保留显式目标动作组身份，跨槽位模板不切回 base slot 的另一组；
+隔离 override 仅替换同 ID 动作组。idle fallback 没有可执行 applied action，
+试演入口明确标示不支持，不报告空执行成功。回归将同模板、同目标素材的正常
+runtime 与 preview 实际 dataset 和完成状态直接对照。
+
+正常 runtime 的显式 `play-action-group`、绑定触发与自由活动 scheduler 都消费
+本次目标组的 `runtimeSelectedAppliedActionId`，同槽位其他实例的模板不能
+覆盖目标组。旧 `update-selected-applied-actions` 槽位命令仍更新全局偏好；
+槽位仅有一个实例时以临时 override 保留旧调用语义，多个实例则由各组的
+选择主导。刷新动作组目录清除该 override，持久化事实仍由动作组定义负责。
+
+显式素材池只以启用且已解析的素材判断可播放性；旧 `resolvedVisual` 仅在
+`usesLegacySingleMaterial` 时兜底。显式空池、全部禁用或资源未解析时不借用
+旧 `imageSrc`。查看器可以改用明确标示的 catalog 示例，共享 session 判断
+resolver 替换之后的实际素材是否可用。
 
 ## 受控新增动作组的边界
 
@@ -379,8 +397,11 @@ runtime 消费的不是原始 UI 卡片，而是 `src/pet-app/runtime-projection
 ## 模板引用边界（ZP-2026-0101）
 
 动作组的 `behavior.motion.selectedAppliedActionId` 是模板引用，不是模板定义的
-内嵌副本。模板的 `motionCycleMs` 表示一次模板运动周期；动作组自己的
-`behavior.duration` 表示这组表演在调度中停留多久，二者不能互相覆盖。
+内嵌副本。模板在 `uniform` 节奏下的 `motionCycleMs` 表示各动效层的统一
+周期，在 `preset` 节奏下保留完成预算，视觉节奏仍由各 preset 决定（working
+once 完成取最长层）。省略策略的旧用户定义仍使用 uniform；内置及其原样
+副本显式使用 preset。动作组自己的 `behavior.duration` 表示这组表演在调度
+中停留多久，与模板节奏不能互相覆盖。
 
 模板定义由 `PetActionTemplateDefinitionV1` 和统一 registry 提供。蓝图、模板
 展览页、隔离 preview 与 runtime 都消费同一份 registry 投影。动作组可以引用

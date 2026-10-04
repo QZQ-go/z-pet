@@ -3,6 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActionWorkflowPreviewData } from '../playground/pet-action-workflow-preview';
 import { createPetRuntimeProjection } from '../pet-app/runtime-projection';
+import { createPetImageManager } from '../asset-store/pet-image-manager';
+import { getBuiltInPetActionTemplateEntries } from './pet-action-template-registry';
+import { createPetPerformanceProfile, type PetPerformanceProfile } from './pet-performance-profile';
+import { createPetRuntime } from './pet-runtime';
+import { createPetState } from './pet-state';
+import { renderPetSubjectStage } from './pet-stage';
 import {
 	PET_FLIP_TRANSITION_MS,
 	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -46,6 +52,99 @@ function mountSession() {
 }
 
 describe('action preview session', () => {
+	it.each(getBuiltInPetActionTemplateEntries().filter((entry) => entry.runtimeRegistered && entry.definition.baseSlot !== 'idle'))(
+		'matches normal runtime motion and completion for $definition.id', async ({ definition }) => {
+			const data = createActionWorkflowPreviewData();
+			// Looking templates are adapted to an authorable free-activity group.
+			const targetSlot = definition.baseSlot === 'rest-looking' ? 'rest-phone' : definition.baseSlot;
+			const projection = createPetRuntimeProjection({
+				appearanceSources: { [targetSlot]: '/matched-material.webp' },
+				actionEditorActionGroupSettings: { [targetSlot]: { durationMs: 5_000, selectedAppliedActionId: definition.id } },
+			});
+			const group = projection.actionGroups.find((candidate) => candidate.slot === targetSlot)!;
+			if (group.slot === 'idle') throw new Error('Idle is a fallback anchor');
+			const performanceProfile = createPetPerformanceProfile('browser');
+			const { host, session, runtime, normalStage } = mountRuntimeComparison(data, projection, performanceProfile);
+			session.play({ id: definition.id, actionGroupId: group.id });
+			await runtime.dispatch({ type: 'play-action-group', actionToken: group.slot, actionGroupId: group.id });
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			const previewStage = host.querySelector<HTMLElement>('.pet-stage')!;
+			expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
+			if (group.slot === 'feedback-head-pat') expect(previewStage.dataset.petPlaybackMode).toBe('loop');
+			vi.advanceTimersByTime(1_800);
+			expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
+		},
+	);
+
+	it('inherits the host low-power profile and filters the same loop layers as normal runtime', async () => {
+		const data = createActionWorkflowPreviewData();
+		const projection = createPetRuntimeProjection({
+			appearanceSources: { 'feedback-head-pat': '/head.webp' },
+			actionEditorActionGroupSettings: { 'feedback-head-pat': { durationMs: 5_000, selectedAppliedActionId: 'peek-out' } },
+		});
+		const profile = createPetPerformanceProfile('mac', { powerMode: 'low-power' });
+		const { host, session, runtime, normalStage } = mountRuntimeComparison(data, projection, profile);
+		session.play({ id: 'low-power', actionGroupId: 'feedback-head-pat' });
+		await runtime.dispatch({ type: 'play-action-group', actionToken: 'feedback-head-pat', actionGroupId: 'feedback-head-pat' });
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS + 1_800);
+		const previewStage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(previewStage.dataset.petPlaybackMode).toBe('loop');
+		expect(previewStage.dataset.petEffectPresets).toBe('micro-tilt');
+		expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
+	});
+
+	it('uses each concrete group template when two groups share a slot', async () => {
+		const data = createActionWorkflowPreviewData();
+		const projection = createPetRuntimeProjection({
+			appearanceSources: {}, actionEditorActionGroupSettings: {},
+			actionGroups: [
+				{ id: 'phone-first', stateGroupId: 'free-activity', visualSlot: 'rest-phone', durationMs: 5_000, selectedAppliedActionId: 'paw-tap', imageSrc: '/first.webp', source: 'user' },
+				{ id: 'phone-second', stateGroupId: 'free-activity', visualSlot: 'rest-phone', durationMs: 7_000, selectedAppliedActionId: 'smug-tilt', imageSrc: '/second.webp', source: 'user' },
+			],
+		});
+		const { host, session, runtime, normalStage } = mountRuntimeComparison(data, projection, createPetPerformanceProfile('browser'));
+		await runtime.dispatch({ type: 'update-selected-applied-actions', selectedAppliedActionIds: { 'rest-phone': 'smug-tilt' } });
+		for (const [groupId, templateId, playback] of [['phone-first', 'paw-tap', 'once'], ['phone-second', 'smug-tilt', 'loop']] as const) {
+			session.play({ id: groupId, actionGroupId: groupId });
+			await runtime.dispatch({ type: 'play-action-group', actionToken: 'rest-phone', actionGroupId: groupId });
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			const previewStage = host.querySelector<HTMLElement>('.pet-stage')!;
+			expect(normalStage.dataset.petAppliedActionId).toBe(templateId);
+			expect(normalStage.dataset.petPlaybackMode).toBe(playback);
+			expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
+			session.stop();
+			await runtime.dispatch({ type: 'stop-action-group', actionToken: 'rest-phone', actionGroupId: groupId });
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		}
+		await runtime.dispatch({
+			type: 'update-trigger-bindings',
+			triggerBindings: { ...projection.triggerBindings, 'context-menu.feedback': { actionGroupId: 'phone-first', actionToken: 'rest-phone' } },
+		});
+		expect(await runtime.dispatch({ type: 'open-context-menu-pose' })).toMatchObject({ status: 'accepted', actionGroupId: 'phone-first' });
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(normalStage.dataset.petAppliedActionId).toBe('paw-tap');
+		expect(normalStage.dataset.petPlaybackMode).toBe('once');
+	});
+
+	it.each(['soft-breath', 'user/idle-tilt'])('rejects idle template %s instead of reporting a no-op action', (templateId) => {
+		const data = createActionWorkflowPreviewData();
+		const projection = createPetRuntimeProjection({
+			appearanceSources: {},
+			actionEditorActionGroupSettings: { idle: { durationMs: 5_000, selectedAppliedActionId: templateId } },
+			actionTemplates: [{
+				schemaVersion: 1, id: 'user/idle-tilt', display: { label: 'Idle tilt' }, baseSlot: 'idle',
+				motion: { effectPresets: ['micro-tilt'], playbackType: 'loop', motionCycleMs: 3_400 },
+			}],
+		});
+		const host = document.createElement('div');
+		const session = createActionPreviewSession({ host, appearance: data.appearance, projection });
+		destroy = session.destroy;
+		session.play({ id: templateId, actionGroupId: 'idle' });
+		vi.advanceTimersByTime(5_000);
+		expect(session.getState()).toMatchObject({ phase: 'error', request: null, lastRequest: null, message: '待机模板暂不支持试演' });
+		expect(host.querySelector<HTMLElement>('.pet-stage')!.dataset.petAppliedActionId).toBeUndefined();
+	});
+
 	it.each(['once', 'loop'] as const)('uses a custom template cycle in the shared working preview (%s)', (playbackMode) => {
 		const host = document.createElement('div');
 		const data = createActionWorkflowPreviewData();
@@ -190,7 +289,7 @@ describe('action preview session', () => {
 		session.play({ id: 'unlocked', actionGroupId: groupId, unlocked: true });
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(session.getState().phase).toBe('action');
-		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('once');
+		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('loop');
 	});
 
 	it('previews an in-memory example action group without touching the host projection', () => {
@@ -265,7 +364,12 @@ describe('action preview session', () => {
 		expect(group.resolvedVisual).toBeUndefined();
 	});
 
-	it('still fails requests whose resolved group has no previewable material', () => {
+	it.each([
+		['empty-pool', false],
+		['unresolved-asset', false],
+		['empty-pool', true],
+		['unresolved-asset', true],
+	] as const)('fails resolved groups with no previewable material (%s, stale legacy visual: %s)', (materialState, hasStaleLegacyVisual) => {
 		const data = createActionWorkflowPreviewData();
 		const host = document.createElement('div');
 		const projection = {
@@ -273,8 +377,17 @@ describe('action preview session', () => {
 			actionGroups: data.projection.actionGroups.map((group) => group.slot === 'rest-tiptoe'
 				? {
 						...group,
-						resolvedVisual: undefined,
-						materialPool: { ...group.materialPool, materials: [], enabledMaterials: [], coverMaterial: null },
+						resolvedVisual: hasStaleLegacyVisual
+							? { src: '/stale-legacy.webp', hitTestSrc: '/stale-legacy.webp', assetKey: 'stale-legacy' }
+							: undefined,
+						materialPool: {
+							...group.materialPool, materials: [], coverMaterial: null,
+							usesLegacySingleMaterial: false,
+							enabledMaterials: materialState === 'unresolved-asset' ? [{
+								id: 'missing', assetRef: { type: 'user' as const, assetId: 'missing' },
+								src: null, enabled: true, isLegacySingleMaterial: false,
+							}] : [],
+						},
 					}
 				: group),
 		};
@@ -347,4 +460,53 @@ describe('action preview session', () => {
 interface FakePreviewResizeObserver {
 	readonly observed: Element[];
 	disconnectCount: number;
+}
+
+function mountRuntimeComparison(
+	data: ReturnType<typeof createActionWorkflowPreviewData>,
+	projection: ReturnType<typeof createPetRuntimeProjection>,
+	performanceProfile: PetPerformanceProfile,
+) {
+	const host = document.createElement('div');
+	const session = createActionPreviewSession({ host, appearance: data.appearance, projection, performanceProfile });
+	const normalHost = document.createElement('div');
+	const imageManager = createPetImageManager({ appearance: data.appearance });
+	const idleSrc = imageManager.resolveSnapshot('idle').src;
+	normalHost.innerHTML = renderPetSubjectStage({ visualSnapshot: { mode: 'idle', frontAssetSrc: idleSrc, backAssetSrc: idleSrc } });
+	const normalStage = normalHost.querySelector<HTMLElement>('.pet-stage')!;
+	const runtime = createPetRuntime({
+		stage: normalStage,
+		card: normalHost.querySelector<HTMLElement>('.pet-card')!,
+		frontFace: normalHost.querySelector<HTMLElement>('.pet-card__face--front')!,
+		backFace: normalHost.querySelector<HTMLElement>('.pet-card__face--back')!,
+		state: createPetState(), imageManager, performanceProfile,
+		controlSurface: {
+			hasActivePointerGesture: () => false, isContextMenuOpen: () => false,
+			isResizeEditing: () => false, consumeSuppressedClick: () => false, syncPointerProtection: () => {},
+		},
+		hitTester: { isInteractiveAt: async () => false },
+		windowController: {
+			setInteractive: async () => {}, getCursorPosition: async () => null,
+			getWindowOuterPosition: async () => null, getScaleFactor: async () => 1,
+		},
+		...projection,
+		templateDefinitions: projection.actionTemplates,
+		freeActivityActionGroups: [],
+		triggerBindings: { ...projection.triggerBindings, 'scheduler.free-activity': null },
+		enableCardClickFeedback: false,
+	});
+	runtime.attach();
+	destroy = () => { session.destroy(); runtime.detach(); };
+	return { host, session, runtime, normalStage };
+}
+
+function motionSnapshot(stage: HTMLElement) {
+	return {
+		id: stage.dataset.petAppliedActionId,
+		playback: stage.dataset.petPlaybackMode,
+		presets: stage.dataset.petEffectPresets,
+		cycle: stage.style.getPropertyValue('--pet-action-motion-cycle'),
+		mode: Array.from(stage.classList).filter((name) => name.startsWith('pet--')),
+		material: Array.from(stage.querySelectorAll('img')).map((image) => image.getAttribute('src')),
+	};
 }

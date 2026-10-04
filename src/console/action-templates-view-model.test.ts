@@ -71,7 +71,40 @@ describe("action-templates-view-model", () => {
 
 		expect(findTemplate(viewModel, "user/tiny-cheer")).toMatchObject({
 			label: "小小欢呼",
+			timingPolicy: "uniform",
 			runtime: { registered: true, availability: { status: "available" } },
+		});
+	});
+
+	it("projects live playback by target slot and retains preset timing on copied templates", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			actionTemplates: [{
+				schemaVersion: 1,
+				id: "user/copied-peek",
+				display: { label: "摇摆副本" },
+				baseSlot: "feedback-head-pat",
+				motion: { effectPresets: ["peek-hide-reveal", "micro-tilt"], playbackType: "once", motionCycleMs: 1500, timingPolicy: "preset" },
+			}],
+		});
+		for (const id of ["peek-out", "notice-pop", "user/copied-peek"]) {
+			const template = findTemplate(viewModel, id);
+			expect(template.timingPolicy).toBe("preset");
+			expect(template.runtime.playbackBySlot).toMatchObject({
+				"feedback-head-pat": "loop",
+				"rest-phone": "once",
+				working: "once",
+			});
+		}
+		expect(findTemplate(viewModel, "follow-look").runtime.playbackBySlot).toMatchObject({
+			"feedback-head-pat": "loop",
+			"rest-phone": "loop",
+			working: "loop",
+		});
+		expect(findTemplate(viewModel, "peek-out").runtime.motionDurationBySlot).toMatchObject({
+			working: 1100,
+			"rest-phone": 1500,
 		});
 	});
 

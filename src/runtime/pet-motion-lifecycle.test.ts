@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PetAppliedPetAction } from './pet-applied-actions';
 import { createPetMotionLifecycle, resolveAppliedActionMotionDurationMs } from './pet-motion-lifecycle';
 import { adaptAppliedPetActionForMode } from './pet-applied-actions';
+import { copyPetActionTemplateDefinition, getBuiltInPetActionTemplateDefinitions } from './pet-action-template-registry';
 
 function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedPetAction {
 	return {
@@ -30,6 +31,56 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 }
 
 describe('pet motion lifecycle', () => {
+	it.each([
+		['stumble-bounce', 'working', 980],
+		['stumble-bounce', 'rest-phone', 1700],
+		['expression-confused-pop', 'working', 1200],
+	] as const)('completes %s and its preset copy together in %s', (id, mode, durationMs) => {
+		vi.useFakeTimers();
+		try {
+			const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === id)!;
+			const copied = copyPetActionTemplateDefinition(source, { id: `user/${id}-copy` })!;
+			const original = adaptAppliedPetActionForMode(id, mode)!;
+			const copy = adaptAppliedPetActionForMode(copied.id, mode, [copied])!;
+			const completed = vi.fn();
+			const originalLifecycle = createPetMotionLifecycle({ onAppliedActionComplete: completed });
+			const copyLifecycle = createPetMotionLifecycle({ onAppliedActionComplete: completed });
+			originalLifecycle.syncAppliedAction(original);
+			copyLifecycle.syncAppliedAction(copy);
+			vi.advanceTimersByTime(durationMs - 1);
+			expect(completed).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1);
+			expect(completed.mock.calls.map(([action]) => action.reviewActionId)).toEqual([id, copied.id]);
+			originalLifecycle.clear();
+			copyLifecycle.clear();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each(['peek-out', 'soft-breath'])('keeps looping builtin %s and its preset copy active', (id) => {
+		vi.useFakeTimers();
+		try {
+			const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === id)!;
+			const copied = copyPetActionTemplateDefinition(source, { id: `user/${id}-copy` })!;
+			const completed = vi.fn();
+			const lifecycles = [
+				adaptAppliedPetActionForMode(id, 'feedback-head-pat')!,
+				adaptAppliedPetActionForMode(copied.id, 'feedback-head-pat', [copied])!,
+			].map((action) => {
+				const lifecycle = createPetMotionLifecycle({ onAppliedActionComplete: completed });
+				lifecycle.syncAppliedAction(action);
+				expect(lifecycle.resolveLivePlaybackMode()).toBe('loop');
+				return lifecycle;
+			});
+			vi.advanceTimersByTime(60_000);
+			expect(completed).not.toHaveBeenCalled();
+			lifecycles.forEach((lifecycle) => lifecycle.clear());
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('keeps a custom working action active for its authored cycle before handing motion back', () => {
 		vi.useFakeTimers();
 		try {

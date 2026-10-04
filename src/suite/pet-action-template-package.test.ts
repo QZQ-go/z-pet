@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
 import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
-import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
+import { copyPetActionTemplateDefinition, getBuiltInPetActionTemplateDefinitions, type PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
+import { adaptAppliedPetActionForMode } from '../runtime/pet-applied-actions';
+import { resolveAppliedActionMotionDurationMs } from '../runtime/pet-motion-lifecycle';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
 import { importPetSuitePackage, exportActivePetSuitePackage } from '../state/pet-preferences';
 import { setActiveSuiteInPreferences, updateActiveSuite } from '../state/pet-preferences-service-state';
@@ -43,6 +45,29 @@ function createBundle(actionTemplates: unknown): PetSuitePackageBundle {
 }
 
 describe('action template package boundaries', () => {
+	it('preserves builtin copy preset timing and completion through an actual zpet archive', async () => {
+		const defaults = createDefaultPetPreferences();
+		const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === 'stumble-bounce')!;
+		const copied = copyPetActionTemplateDefinition(source, { id: 'user/stumble-copy' })!;
+		const preferences = updateActiveSuite(defaults, { actionTemplates: [copied] });
+		const archive = await exportActivePetSuitePackageArchive(preferences, {
+			readIndexJson: async () => null, readAssetBytes: async () => null,
+		});
+		expect(archive).not.toBeNull();
+		const parsed = await parsePetSuitePackageArchive(archive!);
+		expect(parsed?.manifest.suite.actionTemplates).toEqual([copied]);
+		const result = await importPetSuitePackageArchiveWithResult(defaults, archive!, createDriver(), {});
+		if (result.status !== 'imported') throw new Error('Expected preset template archive import');
+		const imported = setActiveSuiteInPreferences(result.preferences, result.importedSuiteId);
+		expect(imported.actionTemplates).toEqual([copied]);
+		for (const mode of ['working', 'rest-phone'] as const) {
+			const action = adaptAppliedPetActionForMode(copied.id, mode, imported.actionTemplates)!;
+			const original = adaptAppliedPetActionForMode(source.id, mode)!;
+			expect(action.motionCycleMs).toBeUndefined();
+			expect(resolveAppliedActionMotionDurationMs(action)).toBe(resolveAppliedActionMotionDurationMs(original));
+		}
+	});
+
 	it('preserves a custom definition and its stable group reference through an actual zpet archive', async () => {
 		const defaults = createDefaultPetPreferences();
 		const preferences = updateActiveSuite(defaults, {
@@ -79,6 +104,7 @@ describe('action template package boundaries', () => {
 		['invalid-list', 'invalid-action-templates', { arbitrary: 'value' }],
 		['future-version', 'invalid-schema-version', [{ ...template, schemaVersion: 2 }]],
 		['unknown-preset', 'unknown-effect-preset', [{ ...template, motion: { ...template.motion, effectPresets: ['run-code'] } }]],
+		['unknown-timing-policy', 'invalid-timing-policy', [{ ...template, motion: { ...template.motion, timingPolicy: 'auto' } }]],
 		['duplicate-id', 'duplicate-id', [template, { ...template, id: ` ${template.id} ` }]],
 		['builtin-id-conflict', 'builtin-id-reserved', [{ ...template, id: 'soft-breath' }]],
 	])('rejects %s declarations at every import boundary before writing assets', async (_name, issueCode, actionTemplates) => {

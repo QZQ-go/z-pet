@@ -16,6 +16,7 @@ import {
   type PetPreferences,
 } from "../state/pet-preferences";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import {
   renderActionEditorActionGroupPreviewMedia,
   type PetSystemGalleryItem,
@@ -248,6 +249,7 @@ export function resolveActionEditorActionGroupPanelState({
   actionGroupMaterialPools,
   createdActionGroups = [],
   removedActionEditorActionGroupIds,
+  performanceProfile,
 }: {
   actionGroupId: string;
   appearance: PetAppearanceConfig;
@@ -258,6 +260,7 @@ export function resolveActionEditorActionGroupPanelState({
   actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds: string[];
+  performanceProfile?: PetPerformanceProfile;
 }): {
   durationMs: number;
   statusLabel: string;
@@ -311,6 +314,11 @@ export function resolveActionEditorActionGroupPanelState({
         actionGroup.summary.previewTemplatePlaybackType,
       previewAppliedActionEffectPresets:
         actionGroup.summary.previewAppliedActionEffectPresets,
+      previewAppliedActionMotionCycleMs:
+        actionGroup.summary.previewAppliedActionMotionCycleMs,
+      previewAppliedActionMotionDurationMs:
+        actionGroup.summary.previewAppliedActionMotionDurationMs,
+      performanceProfile,
     }),
   };
 }

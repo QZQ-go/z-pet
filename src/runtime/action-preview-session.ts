@@ -4,6 +4,7 @@ import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from '../pet-app/la
 import type { PetRuntimeProjection } from '../pet-app/runtime-projection';
 import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
 import { createPetRuntime } from './pet-runtime';
+import type { PetPerformanceProfile } from './pet-performance-profile';
 import {
 	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
 	type PetRuntimeActionGroupMode,
@@ -28,7 +29,8 @@ export interface ActionPreviewRequest {
 	 * `loop` keeps the applied action looping until an explicit `stop()`, a
 	 * hidden page or `destroy()`. Loops ride the runtime presence-lease
 	 * channel (see `beginLoopPresence`), so the projected action group hold
-	 * and the host projection stay untouched. Defaults to `once`.
+	 * and the host projection stay untouched. Defaults to the resolved group's
+	 * runtime playback type.
 	 */
 	playbackMode?: ActionPreviewPlaybackMode;
 }
@@ -42,6 +44,7 @@ export interface ActionPreviewSessionState<TRequest extends ActionPreviewRequest
 
 export interface ActionPreviewSessionMessages {
 	unavailable: string;
+	idleUnavailable: string;
 	dispatchRejected: string;
 	dispatchFailed: string;
 	imageError: string;
@@ -51,6 +54,7 @@ export interface ActionPreviewSessionOptions<TRequest extends ActionPreviewReque
 	host: HTMLElement;
 	appearance: PetAppearanceConfig;
 	projection: PetRuntimeProjection;
+	performanceProfile?: PetPerformanceProfile;
 	label?: string;
 	/**
 	 * Host gate evaluated before the runtime play command. Return false to fail
@@ -81,6 +85,7 @@ export interface ActionPreviewSession<TRequest extends ActionPreviewRequest = Ac
 
 const DEFAULT_ACTION_PREVIEW_MESSAGES: ActionPreviewSessionMessages = {
 	unavailable: '该动作暂无可用素材，无法试演',
+	idleUnavailable: '待机模板暂不支持试演',
 	dispatchRejected: '该动作暂时无法试演',
 	dispatchFailed: '动作试演失败',
 	imageError: '素材加载失败',
@@ -107,6 +112,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	host,
 	appearance,
 	projection,
+	performanceProfile,
 	label,
 	isRequestPlayable: requestGate,
 	resolveActionGroup,
@@ -199,6 +205,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			getWindowOuterPosition: async () => null, getScaleFactor: async () => 1,
 		},
 		...projection,
+		performanceProfile,
 		templateDefinitions: projection.actionTemplates,
 		freeActivityActionGroups: [],
 		triggerBindings: { ...projection.triggerBindings, 'scheduler.free-activity': null },
@@ -226,7 +233,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		previewActionGroupsOverridden = true;
 		void runtime.dispatch({
 			type: 'update-action-groups',
-			actionGroups: projection.actionGroups.map((candidate) => candidate.slot === group.slot ? group : candidate),
+			actionGroups: projection.actionGroups.map((candidate) => candidate.id === group.id ? group : candidate),
 		});
 	}
 
@@ -252,7 +259,6 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			fail(messages.unavailable);
 			return;
 		}
-		const playbackMode = request.playbackMode ?? 'once';
 		const generation = ++requestGeneration;
 		stopLoopPresence();
 		restorePreviewActionGroups();
@@ -260,7 +266,15 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		// catalog sample asset) when the projected pool has no material, so
 		// material sufficiency is judged on the resolved group.
 		const group = resolveActionGroup?.(request, projectedGroup) ?? projectedGroup;
-		if (group.materialPool.enabledMaterials.length === 0 && !group.resolvedVisual?.src) {
+		// Idle is a fallback anchor driven by the base idle animation. The
+		// orchestrator deliberately has no idle applied action to preview.
+		if (group.slot === 'idle') {
+			fail(messages.idleUnavailable);
+			return;
+		}
+		const hasPlayableMaterial = group.materialPool.enabledMaterials.some((material) => material.src)
+			|| (group.materialPool.usesLegacySingleMaterial && Boolean(group.resolvedVisual?.src));
+		if (!hasPlayableMaterial) {
 			fail(messages.unavailable);
 			return;
 		}
@@ -272,16 +286,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		state = { phase: 'trigger', request, lastRequest: request, message: null };
 		emit();
 		const slot = group.slot;
-		if (slot === 'idle') {
-			// The idle slot is already the runtime's baseline surface: its
-			// selected applied action is rendered continuously rather than entered
-			// through a temporary transition. Keep the request visible to the
-			// viewer so loop controls and replay still have honest state instead of
-			// silently accepting a no-op play.
-			state = { ...state, phase: 'action' };
-			emit();
-			return;
-		}
+		const playbackMode = request.playbackMode ?? group.summary.previewRuntimePlaybackType ?? 'once';
 		// Temporary slots auto-return once `editable.durationMs` elapses. A
 		// loop keeps its slot open through a presence lease that the heartbeat
 		// renews; the projected hold itself is never rewritten.

@@ -6,6 +6,7 @@ import {
 	type ActionPreviewPhase,
 } from "../runtime/action-preview-session";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { CustomActionGroupDraft } from "./action-editor-custom-group-form";
 
 const PREVIEW_GROUP_ID = "authoring-action-group-preview";
@@ -19,12 +20,14 @@ export function mountActionEditorCreateGroupPreview({
 	form,
 	signal,
 	appearance,
+	performanceProfile,
 	getDraft,
 	getActionTemplates,
 }: {
 	form: HTMLFormElement;
 	signal: AbortSignal;
 	appearance: PetAppearanceConfig;
+	performanceProfile?: PetPerformanceProfile;
 	getDraft: () => CustomActionGroupDraft;
 	getActionTemplates: () => readonly PetActionTemplateDefinitionV1[];
 }): { restart(): void } {
@@ -47,6 +50,7 @@ export function mountActionEditorCreateGroupPreview({
 		session = createActionPreviewSession({
 			host,
 			appearance,
+			performanceProfile,
 			projection,
 			label: `${draft.name}预览`,
 			isRequestPlayable: () => Boolean(group?.summary.hasRuntimeAction),

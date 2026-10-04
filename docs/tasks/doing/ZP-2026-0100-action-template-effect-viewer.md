@@ -22,6 +22,7 @@ Related: docs/design/action-orchestration-workspace/INDEX.md, docs/architecture/
 - 当前事实：动作模板页是只读理解 / 浏览入口，交互蓝图仍是唯一动作创作一级入口；预览不写入套组、触发关系或 preferences。
 - 剩余工作：确认 motion metadata 的中文词汇；补验 reduced-motion、错误恢复和蓝图完整返回上下文；素材切换 / 素材 rail 与维护者三层对照面仍是后续范围。
 - 下一步：在当前实现上完成仓库门禁和剩余浏览器证据，不重复抽取已落地的 session 或重建展览页；每次独立切片同步实现入口、验证范围和 `Updated` 日期。
+- 2026-10-04 用户反馈后的预览一致性修复已完成：[ZP-2026-0102](../done/ZP-2026-0102-action-template-runtime-consistency.md)统一目标组、live playback、节奏和功耗条件，明确idle不可试演，并补旧卡片计时、同槽位多组选择和显式空素材池边界。新增正常runtime / preview直接对照及三尺寸浏览器证据，原调查基线及修复回执见[一致性调查](../../material/reports/action-template-runtime-consistency-investigation-2026-10-04.md)。本任务其他剩余范围继续按上方摘要推进。
 
 ## 结论先行
 

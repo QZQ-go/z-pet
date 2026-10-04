@@ -182,6 +182,7 @@ export function createPetRuntime({
   let interactiveStateOperation: Promise<void> = Promise.resolve();
   let feedbackReturnTimeoutId: number | null = null;
   let activePreviewPlaybackMode: "once" | "loop" | null = null;
+  const legacyGroupSelectionOverrides = new Map<string, string | null>();
   let contextMenuPoseReturnTimeoutId: number | null = null;
   let dividerPercent = clampDividerPercent(initialDividerPercent);
   let restDurationOverrides = { ...initialRestDurationOverrides };
@@ -467,6 +468,14 @@ export function createPetRuntime({
     activeRuntimeActionGroupId = activeRuntimeActionGroup?.id ?? actionGroupId;
   }
 
+  function resolveActiveAppliedActionId(): string | null | undefined {
+    const group = activeRuntimeActionGroup;
+    if (!group) return undefined;
+    return legacyGroupSelectionOverrides.has(group.id)
+      ? legacyGroupSelectionOverrides.get(group.id)
+      : group.summary.runtimeSelectedAppliedActionId;
+  }
+
   function isActiveRuntimeActionGroupMatch(input: {
     actionToken: PetRuntimeActionGroupMode;
     actionGroupId?: string;
@@ -714,15 +723,6 @@ export function createPetRuntime({
   }): void {
     const actionGroup = resolveFreeActivityActionGroup(actionGroupId, target);
     setActiveRuntimeActionGroup(target, actionGroup, actionGroupId);
-
-    if (typeof orchestrator.updateSelectedAppliedActionIds === "function") {
-      orchestrator.updateSelectedAppliedActionIds({
-        [target]:
-          actionGroup?.summary.runtimeSelectedAppliedActionId ??
-          selectedAppliedActionIds[target] ??
-          null,
-      });
-    }
   }
 
   const scheduler = createPetScheduler({
@@ -745,6 +745,7 @@ export function createPetRuntime({
           ? {
               type: "scheduler-enter-rest",
               target: intent.target,
+              appliedActionId: resolveActiveAppliedActionId(),
               completion:
                 triggerBindings["scheduler.free-activity"]?.completion?.target,
             }
@@ -1160,11 +1161,13 @@ export function createPetRuntime({
           ? {
               type: "user-feedback",
               target: target.actionToken,
+              appliedActionId: resolveActiveAppliedActionId(),
               completion: target.completion?.target,
             }
           : {
               type: "play-action-group",
               target: target.actionToken,
+              appliedActionId: resolveActiveAppliedActionId(),
               completion: target.completion?.target,
             },
       ),
@@ -1407,6 +1410,14 @@ export function createPetRuntime({
         orchestrator.updateSelectedAppliedActionIds(
           command.selectedAppliedActionIds,
         );
+        // Legacy slot updates can address a unique group. Multiple groups
+        // require their own catalog selections rather than a slot-wide value.
+        for (const [slot, selection] of Object.entries(command.selectedAppliedActionIds)) {
+          const groups = actionGroups.filter((group) => group.slot === slot);
+          if (groups.length === 1 && selection !== undefined) {
+            legacyGroupSelectionOverrides.set(groups[0]!.id, selection);
+          }
+        }
         return createAcceptedCommandResult();
       }
 
@@ -1437,6 +1448,7 @@ export function createPetRuntime({
 
       if (command.type === "update-action-groups") {
         actionGroups = [...command.actionGroups];
+        legacyGroupSelectionOverrides.clear();
         hasActionGroupCatalog = true;
         if (command.templateDefinitions !== undefined) {
           templateDefinitions = [...command.templateDefinitions];
@@ -1542,6 +1554,7 @@ export function createPetRuntime({
           orchestrator.handleIntent({
             type: "play-action-group",
             target: command.actionToken,
+            appliedActionId: resolveActiveAppliedActionId(),
             completion: command.completion?.target,
           }),
         );

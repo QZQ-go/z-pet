@@ -7,9 +7,12 @@ import {
 	type PetActionReviewItemRole,
 } from "../runtime/pet-action-template-catalog";
 import {
+	adaptAppliedPetActionForMode,
 	getRuntimeActionTemplateCatalogEntries,
 	type PetRuntimeActionTemplateCatalogEntry,
 } from "../runtime/pet-applied-actions";
+import { resolveAppliedActionLivePlaybackMode, resolveAppliedActionMotionDurationMs } from "../runtime/pet-motion-lifecycle";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { getRequiredMotionDurationMsForPresets } from "../runtime/pet-motion-contract";
 import type {
 	PetActionEditorActionGroup,
@@ -17,7 +20,11 @@ import type {
 	PetActionEditorStateGroupId,
 	PetActionGroupAuthoringPolicy,
 } from "../suite/pet-action-editor-model";
-import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
+import {
+	getBuiltInPetActionTemplateDefinitions,
+	type PetActionTemplateDefinitionV1,
+	type PetActionTemplateTimingPolicy,
+} from "../runtime/pet-action-template-registry";
 import {
 	createPetActionDurationPresentation,
 	createPetActionEffectComposition,
@@ -110,6 +117,8 @@ export interface ActionTemplatePlaybackProjectionView {
 
 export interface ActionTemplateCurrentSuiteGroupView {
 	readonly actionGroupId: string;
+	/** Preserve editor groups filtered out of normal runtime due to missing material. */
+	readonly previewActionGroup: PetActionEditorActionGroup;
 	readonly name: string;
 	readonly description: string;
 	readonly slotId: string;
@@ -152,10 +161,13 @@ export interface ActionTemplateView {
 	readonly playback: PetActionPlaybackSemanticsView;
 	readonly effectComposition: PetActionEffectCompositionView;
 	readonly templateMotionCycleMs: number;
+	readonly timingPolicy: PetActionTemplateTimingPolicy;
 	readonly duration: PetActionDurationPresentationView;
 	readonly runtime: {
 		readonly registered: boolean;
 		readonly availability: ActionTemplateRuntimeAvailability;
+		readonly playbackBySlot: Readonly<Partial<Record<PetVisualSlot, PetActionPlaybackType>>>;
+		readonly motionDurationBySlot: Readonly<Partial<Record<PetVisualSlot, number>>>;
 	};
 	readonly previewAsset: ActionTemplatePreviewAssetView;
 	/** Catalog base asset used only when a selected action group has no material. */
@@ -404,10 +416,22 @@ function createActionTemplateView(
 		runtimeEntry: PetRuntimeActionTemplateCatalogEntry | undefined;
 		selectedByActionGroupIds: readonly string[];
 		readySelections: ReadonlyArray<{ src: string; label: string | null }>;
+		definition: PetActionTemplateDefinitionV1 | undefined;
+		actionTemplates: readonly PetActionTemplateDefinitionV1[];
 	},
 ): ActionTemplateView {
 	const availability = resolveTemplateRuntimeAvailability(item, options.runtimeEntry);
 	const runtimeLabel = options.runtimeEntry?.label ?? null;
+	const playbackBySlot: Partial<Record<PetVisualSlot, PetActionPlaybackType>> = {};
+	const motionDurationBySlot: Partial<Record<PetVisualSlot, number>> = {};
+	if (availability.status === "available") {
+		for (const slot of Object.keys(PET_ACTION_REVIEW_BASE_SLOTS) as PetVisualSlot[]) {
+			const action = adaptAppliedPetActionForMode(item.id, slot, options.actionTemplates);
+			const playback = resolveAppliedActionLivePlaybackMode(action);
+			if (playback) playbackBySlot[slot] = playback;
+			if (action) motionDurationBySlot[slot] = resolveAppliedActionMotionDurationMs(action);
+		}
+	}
 
 	return {
 		id: item.id,
@@ -429,12 +453,15 @@ function createActionTemplateView(
 		playback: getPetActionPlaybackSemantics(item.playbackType),
 		effectComposition: createPetActionEffectComposition(item.effectPresets),
 		templateMotionCycleMs: item.durationMs,
+		timingPolicy: options.definition?.motion.timingPolicy ?? "uniform",
 		duration: createPetActionDurationPresentation({
 			templateMotionCycleMs: item.durationMs,
 		}),
 		runtime: {
 			registered: item.runtimeRegistered,
 			availability,
+			playbackBySlot,
+			motionDurationBySlot,
 		},
 		previewAsset: createTemplatePreviewAsset(
 			item,
@@ -480,9 +507,12 @@ export function createMissingActionTemplateView(
 		playback: getPetActionPlaybackSemantics("once"),
 		effectComposition: createPetActionEffectComposition([]),
 		templateMotionCycleMs: 0,
+		timingPolicy: "uniform",
 		duration: createPetActionDurationPresentation({ templateMotionCycleMs: 0 }),
 		runtime: {
 			registered: false,
+			playbackBySlot: {},
+			motionDurationBySlot: {},
 			availability: {
 				status: "unavailable",
 				reasonCode: "missing-template",
@@ -556,6 +586,7 @@ function createCurrentSuiteGroupView(
 
 	return {
 		actionGroupId: group.id,
+		previewActionGroup: group,
 		name: group.definition.name,
 		description: group.definition.description,
 		slotId: group.slot,
@@ -601,6 +632,9 @@ export function createActionTemplatesViewModel({
 	actionEditorModel,
 }: CreateActionTemplatesViewModelInput): ActionTemplatesViewModel {
 	const actionTemplates = actionEditorModel.actionTemplates ?? [];
+	const definitionsById = new Map(
+		[...getBuiltInPetActionTemplateDefinitions(), ...actionTemplates].map((definition) => [definition.id, definition]),
+	);
 	const customItems = actionTemplates
 		.filter((template) => !CANONICAL_ITEMS_BY_ID.has(template.id))
 		.map(createUserActionTemplateCanonicalItem);
@@ -639,6 +673,8 @@ export function createActionTemplatesViewModel({
 			runtimeEntry: runtimeEntriesById.get(item.id),
 			selectedByActionGroupIds: selectedGroupIdsByTemplateId.get(item.id) ?? [],
 			readySelections: readySelectionsByTemplateId.get(item.id) ?? [],
+			definition: definitionsById.get(item.id),
+			actionTemplates,
 		}),
 	);
 	const currentSuiteSelectedTemplateIds = [

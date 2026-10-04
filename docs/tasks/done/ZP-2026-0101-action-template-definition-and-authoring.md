@@ -29,6 +29,7 @@ Related: docs/tasks/doing/ZP-2026-0100-action-template-effect-viewer.md, docs/ar
 - 显式缺失或无效的模板引用保留用于诊断，editor / preview / runtime 安全显示不可用；导入包中非法定义、重复 ID 和内置 ID 冲突整体拒绝。
 - Phase E 评估结论：首版以套组 `actionTemplates` 和现有 `.zpet` 作为复用与分享边界，暂不引入独立模板包、全局模板库或参数化 preset。后续有实际需求再立任务。
 - 全量测试、生产构建、文档门禁和 3 个桌面窗口尺寸的浏览器验收已通过；任务完成。
+- 2026-10-04 后续调查补充：共享 registry 尚不能保证预览与正常 runtime 的表现相同，内置原样复制为用户模板还会改变 preset 时长；这些问题已由[ZP-2026-0102](./ZP-2026-0102-action-template-runtime-consistency.md)修复并验收，增加向后兼容的可选节奏策略和跨表面对照。原交付记录保留，详见[一致性调查及修复回执](../../material/reports/action-template-runtime-consistency-investigation-2026-10-04.md)。
 
 ## 设计边界
 

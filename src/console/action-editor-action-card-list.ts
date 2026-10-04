@@ -4,6 +4,7 @@ import type {
   PetActionGroupMaterialProjection,
 } from "../suite/pet-action-editor-model";
 import type { PetTriggerBindings } from "../state/pet-preferences";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import {
   renderActionEditorActionGroupPreviewMedia,
   renderActionEditorEmptyPreview,
@@ -511,6 +512,7 @@ function renderActionEditorMaterialPreviewPanel({
   addActionLabel = "添加素材",
   stageVariant,
   openMaterialMenuId = null,
+  performanceProfile,
 }: {
   actionGroup: PetActionEditorActionGroup;
   activeMaterialId: string | null;
@@ -523,6 +525,7 @@ function renderActionEditorMaterialPreviewPanel({
   addActionLabel?: string;
   stageVariant?: ConsolePetStageVariant;
   openMaterialMenuId?: string | null;
+  performanceProfile?: PetPerformanceProfile;
 }): string {
   const resolvedStageVariant = stageVariant ?? "authoring-compact";
   const selectedMaterial = resolveActionEditorSelectedMaterial({
@@ -556,6 +559,11 @@ function renderActionEditorMaterialPreviewPanel({
     previewRuntimePlaybackType: actionGroup.summary.previewRuntimePlaybackType,
     previewAppliedActionEffectPresets:
       actionGroup.summary.previewAppliedActionEffectPresets,
+    previewAppliedActionMotionCycleMs:
+      actionGroup.summary.previewAppliedActionMotionCycleMs,
+    previewAppliedActionMotionDurationMs:
+      actionGroup.summary.previewAppliedActionMotionDurationMs,
+    performanceProfile,
     stageVariant: resolvedStageVariant,
   });
   const previewStageMarkup = renderConsolePetStageFrame({
@@ -883,6 +891,7 @@ export function renderActionEditorAdvancedWorkspace({
   activeActionGroupId,
   activeMaterialId,
   activeTriggerToken,
+  performanceProfile,
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
   triggerBindings: PetTriggerBindings;
@@ -891,6 +900,7 @@ export function renderActionEditorAdvancedWorkspace({
   activeActionGroupId: string | null;
   activeMaterialId?: string | null;
   activeTriggerToken?: string | null;
+  performanceProfile?: PetPerformanceProfile;
 }): string {
   const selectedActionGroup =
     actionGroups.find((actionGroup) => actionGroup.id === activeActionGroupId) ??
@@ -972,6 +982,7 @@ export function renderActionEditorAdvancedWorkspace({
 	            showMaterialCaptions: false,
 	            stageVariant: "authoring-main",
 	            openMaterialMenuId: openMaterialMenuId ?? null,
+            performanceProfile,
 	          })}
 				</section>
 				<aside class="pet-action-editor-advanced-inspector" data-action-editor-inspector>
@@ -1060,6 +1071,7 @@ export function renderActionEditorActionCardList({
   activePreviewActionGroupId,
   activePreviewMaterialId,
   mode = "materials",
+  performanceProfile,
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
   triggerBindings: PetTriggerBindings;
@@ -1070,6 +1082,7 @@ export function renderActionEditorActionCardList({
   activePreviewActionGroupId?: string | null;
   activePreviewMaterialId?: string | null;
   mode?: PetActionEditorActionCardListMode;
+  performanceProfile?: PetPerformanceProfile;
 }): string {
   const isAdvancedMode = mode === "advanced";
   const resolvedPreviewActionGroup =
@@ -1178,6 +1191,7 @@ export function renderActionEditorActionCardList({
                     showMaterialCaptions: true,
                     showRailSelectedLabel: true,
                     openMaterialMenuId: openMaterialMenuId ?? null,
+                    performanceProfile,
                   })}
 								</div>` : `
 								${infoMarkup}

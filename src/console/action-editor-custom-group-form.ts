@@ -88,8 +88,12 @@ function renderActionTemplateAuthoringBlock(baseSlot: PetVisualSlot): string {
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">播放方式</span>
 								<select id="action-template-authoring-playback" class="${PET_CONSOLE_UI_CLASSES.select}" data-action-template-playback><option value="once" selected>单次</option><option value="loop">循环</option></select>
 							</label>
-							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-cycle">
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作周期（毫秒）</span>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-timing">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">节奏</span>
+								<select id="action-template-authoring-timing" class="${PET_CONSOLE_UI_CLASSES.select}" data-action-template-timing-policy><option value="uniform" selected>统一周期</option><option value="preset">预设节奏</option></select>
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-cycle" data-action-template-cycle-field>
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}" data-action-template-cycle-label>统一周期（毫秒）</span>
 								<input id="action-template-authoring-cycle" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-template-cycle type="number" min="${PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS}" max="${PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS}" step="1" value="3000" />
 							</label>
 						</div>

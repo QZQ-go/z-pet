@@ -11,7 +11,7 @@ import {
 	resolveDefaultAppliedActionIdForMode,
 } from "../runtime/pet-applied-actions";
 import { getRequiredMotionDurationMsForPresets } from "../runtime/pet-motion-contract";
-import { resolveAppliedActionLivePlaybackMode } from "../runtime/pet-motion-lifecycle";
+import { resolveAppliedActionLivePlaybackMode, resolveAppliedActionMotionDurationMs } from "../runtime/pet-motion-lifecycle";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 
 export interface PetActionGroupSetting {
@@ -138,6 +138,8 @@ export interface PetActionEditorActionGroupSummary {
 	previewTemplatePlaybackType: "once" | "loop" | null;
 	previewRuntimePlaybackType: "once" | "loop" | null;
 	previewAppliedActionEffectPresets: string;
+	previewAppliedActionMotionCycleMs: number | null;
+	previewAppliedActionMotionDurationMs: number | null;
 	requiredMotionDurationMs: number | null;
 	hasRuntimeAction: boolean;
 	stateGroupId: PetActionEditorStateGroupId;
@@ -963,6 +965,10 @@ function createActionGroupSummary(
 		previewRuntimePlaybackType,
 		previewAppliedActionEffectPresets:
 			previewAppliedAction?.effectPresets.join(" ") ?? "",
+		previewAppliedActionMotionCycleMs: previewAppliedAction?.motionCycleMs ?? null,
+		previewAppliedActionMotionDurationMs: previewAppliedAction
+			? resolveAppliedActionMotionDurationMs(previewAppliedAction)
+			: null,
 		requiredMotionDurationMs,
 		hasRuntimeAction: runtimeActionLabels.length > 0,
 		stateGroupId: definition.behaviorState,

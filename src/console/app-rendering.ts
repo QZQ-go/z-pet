@@ -34,7 +34,8 @@ import type {
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
-import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
+import { createPetPerformanceProfile, type PetPerformanceProfile, type PetPerformancePowerMode } from "../runtime/pet-performance-profile";
+import { resolvePlatformOs } from "../pet-app/runtime-environment";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import type { ActionWorkflowWorkspaceState } from "../playground/pet-playground-action-orchestration-workflow-demo";
@@ -176,6 +177,7 @@ function renderActionEditorListWorkspace({
 
 function renderActionEditorPanelMarkup({
 	section,
+	performanceProfile,
 	returnToBlueprint,
 	appearance,
 	actionEditorModel,
@@ -201,6 +203,7 @@ function renderActionEditorPanelMarkup({
 	customActionGroupDraft,
 }: {
 	section: "assets" | "action-editor" | "action-create";
+	performanceProfile: PetPerformanceProfile;
 	returnToBlueprint: boolean;
 	appearance: PetAppearanceConfig;
 	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
@@ -308,6 +311,7 @@ function renderActionEditorPanelMarkup({
 							: renderActionEditorListWorkspace({
 									listMarkup: isAdvancedSection
 										? renderActionEditorAdvancedWorkspace({
+											performanceProfile,
 												actionGroups: actionEditorModel.actionGroups,
 												triggerBindings,
 												openMenuId: openActionGroupMenuId,
@@ -320,6 +324,7 @@ function renderActionEditorPanelMarkup({
 													activeTriggerToken: activeActionEditorTriggerToken,
 											})
 										: renderActionEditorActionCardList({
+											performanceProfile,
 												actionGroups: actionEditorModel.actionGroups,
 												triggerBindings,
 												activeFilter:
@@ -794,6 +799,7 @@ export function renderConsoleMarkup({
 								)
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
+									performanceProfile: createPetPerformanceProfile(resolvePlatformOs(), { powerMode: performancePowerMode }),
 									returnToBlueprint,
 									appearance,
 									actionEditorModel,

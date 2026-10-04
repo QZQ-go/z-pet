@@ -20,6 +20,8 @@ import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
 import type { PetPreferencesMutationPlan } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import { adaptAppliedPetActionForMode } from "../runtime/pet-applied-actions";
+import { resolveAppliedActionMotionDurationMs } from "../runtime/pet-motion-lifecycle";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -346,6 +348,7 @@ describe("action-editor-create-group-panel", () => {
 		}
 
 		expect(editor.hidden).toBe(false);
+		expect(form.querySelector<HTMLSelectElement>("[data-action-template-timing-policy]")?.value).toBe("uniform");
 		idInput.value = "user/blueprint-cheer";
 		labelInput.value = "蓝图鼓励";
 		baseSlot.value = "rest-phone";
@@ -354,6 +357,7 @@ describe("action-editor-create-group-panel", () => {
 
 		const afterTemplate = readSandboxPreferences(storage);
 		expect(afterTemplate.actionTemplates?.some((template) => template.id === "user/blueprint-cheer")).toBe(true);
+		expect(afterTemplate.actionTemplates?.find((template) => template.id === "user/blueprint-cheer")?.motion.timingPolicy).toBe("uniform");
 		const updatedForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]");
 		if (!updatedForm) throw new Error("Expected the blueprint form to remain mounted after saving a template");
 		expect(updatedForm.querySelector('[data-action-editor-create-group-template] option[value="user/blueprint-cheer"]')).not.toBeNull();
@@ -409,6 +413,7 @@ describe("action-editor-create-group-panel", () => {
 		const idInput = currentForm.querySelector<HTMLInputElement>("[data-action-template-id]");
 		if (!idInput) throw new Error("Expected copy template id field");
 		expect(currentForm.querySelector<HTMLInputElement>("[data-action-template-label]")?.value).toBe("安静鼓励 副本");
+		expect(currentForm.querySelector<HTMLSelectElement>("[data-action-template-timing-policy]")?.value).toBe("uniform");
 		expect(currentForm.querySelector<HTMLInputElement>('[data-action-template-preset][value="micro-tilt"]')?.checked).toBe(true);
 		idInput.value = "user/quiet-cheer-copy";
 		currentForm.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
@@ -418,6 +423,106 @@ describe("action-editor-create-group-panel", () => {
 			"user/quiet-cheer",
 			"user/quiet-cheer-copy",
 		]);
+	});
+
+	it.each(["preset", "uniform"] as const)("saves a builtin copy with the selected %s cadence through the authoring form", async (timingPolicy) => {
+		vi.useFakeTimers();
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const form = openActionEditorCreateGroupForm(root);
+		const selectedId = form.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")!.value;
+		const original = adaptAppliedPetActionForMode(selectedId, "rest-phone")!;
+		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="copy"]')!.click();
+		const timing = form.querySelector<HTMLSelectElement>("[data-action-template-timing-policy]")!;
+		const cycle = form.querySelector<HTMLInputElement>("[data-action-template-cycle]")!;
+		expect(timing.value).toBe("preset");
+		expect(form.querySelector("[data-action-template-cycle-label]")?.textContent).toBe("完成预算（毫秒）");
+		expect(cycle.disabled).toBe(false);
+		timing.value = timingPolicy;
+		timing.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(form.querySelector("[data-action-template-cycle-label]")?.textContent).toBe(timingPolicy === "preset" ? "完成预算（毫秒）" : "统一周期（毫秒）");
+		form.querySelector<HTMLInputElement>("[data-action-template-id]")!.value = "user/builtin-copy";
+		form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")!.click();
+		await flushMicrotasks(14);
+		const preferences = readSandboxPreferences(storage);
+		const copied = preferences.actionTemplates!.find((template) => template.id === "user/builtin-copy")!;
+		expect(copied.motion.timingPolicy).toBe(timingPolicy);
+		const action = adaptAppliedPetActionForMode(copied.id, "rest-phone", preferences.actionTemplates)!;
+		expect(action.motionCycleMs).toBe(timingPolicy === "preset" ? undefined : Number(cycle.value));
+		if (timingPolicy === "preset") {
+			expect(resolveAppliedActionMotionDurationMs(action)).toBe(resolveAppliedActionMotionDurationMs(original));
+		}
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const currentForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]")!;
+		const stage = currentForm.querySelector<HTMLElement>("[data-action-editor-create-group-preview-host] .pet-stage")!;
+		expect(stage.dataset.petAppliedActionId).toBe(copied.id);
+		expect(stage.dataset.petMotionCycleMs).toBe(timingPolicy === "preset" ? undefined : String(copied.motion.motionCycleMs));
+	});
+
+	it("updates cadence field visibility across playback changes and saves a preset loop's retained budget", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const form = openActionEditorCreateGroupForm(root);
+		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="create"]')!.click();
+		const timing = form.querySelector<HTMLSelectElement>("[data-action-template-timing-policy]")!;
+		const playback = form.querySelector<HTMLSelectElement>("[data-action-template-playback]")!;
+		const cycle = form.querySelector<HTMLInputElement>("[data-action-template-cycle]")!;
+		const field = form.querySelector<HTMLElement>("[data-action-template-cycle-field]")!;
+		const label = form.querySelector<HTMLElement>("[data-action-template-cycle-label]")!;
+		cycle.value = "3400";
+		playback.value = "loop";
+		playback.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(field.hidden).toBe(false);
+		expect(label.textContent).toBe("统一周期（毫秒）");
+		timing.value = "preset";
+		timing.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(field.hidden).toBe(true);
+		playback.value = "once";
+		playback.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(field.hidden).toBe(false);
+		expect(label.textContent).toBe("完成预算（毫秒）");
+		expect(cycle.value).toBe("3400");
+		playback.value = "loop";
+		playback.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(field.hidden).toBe(true);
+		timing.value = "uniform";
+		timing.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(field.hidden).toBe(false);
+		expect(cycle.value).toBe("3400");
+		timing.value = "preset";
+		timing.dispatchEvent(new Event("change", { bubbles: true }));
+		form.querySelector<HTMLInputElement>("[data-action-template-id]")!.value = "user/preset-loop";
+		form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")!.click();
+		await flushMicrotasks(14);
+		expect(readSandboxPreferences(storage).actionTemplates?.find((template) => template.id === "user/preset-loop")?.motion).toMatchObject({
+			timingPolicy: "preset", playbackType: "loop", motionCycleMs: 3400,
+		});
+	});
+
+	it("hides the retained budget immediately when copying a builtin preset loop", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const form = openActionEditorCreateGroupForm(root);
+		const templateSelect = form.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")!;
+		templateSelect.value = "soft-breath";
+		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		const currentForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]")!;
+		currentForm.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="copy"]')!.click();
+		expect(currentForm.querySelector<HTMLSelectElement>("[data-action-template-timing-policy]")?.value).toBe("preset");
+		expect(currentForm.querySelector<HTMLSelectElement>("[data-action-template-playback]")?.value).toBe("loop");
+		expect(currentForm.querySelector<HTMLElement>("[data-action-template-cycle-field]")?.hidden).toBe(true);
+		currentForm.querySelector<HTMLInputElement>("[data-action-template-id]")!.value = "user/breath-copy";
+		currentForm.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")!.click();
+		await flushMicrotasks(14);
+		expect(readSandboxPreferences(storage).actionTemplates?.find((template) => template.id === "user/breath-copy")?.motion).toMatchObject({
+			timingPolicy: "preset", playbackType: "loop", motionCycleMs: 2400,
+		});
 	});
 
 	it("shows structured validation errors for empty presets and duplicate template ids", async () => {

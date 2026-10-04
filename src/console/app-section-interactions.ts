@@ -3,6 +3,7 @@ import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
@@ -150,6 +151,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 		update: () => Promise<PetPreferencesSubmitOutcome>,
 	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
+	getPerformanceProfile: () => PetPerformanceProfile;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
 	traitsDraft: ReturnType<typeof import("./persona").createPetTraitsDraftFromPersona>;
@@ -239,6 +241,7 @@ export function mountActiveConsoleSectionInteractions({
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
+	getPerformanceProfile,
 	syncMarkup,
 	toastController,
 	traitsDraft,
@@ -734,7 +737,7 @@ export function mountActiveConsoleSectionInteractions({
 		const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
 		mounted.actionBlueprintCleanup = mountActionWorkflowWorkspace(
 			root,
-			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
+			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry, getPerformanceProfile()),
 			actionEditorPanelState.blueprintWorkspaceState,
 			{ behaviorEditable: true },
 		);
@@ -985,6 +988,7 @@ export function mountActiveConsoleSectionInteractions({
 					previewData: createActionWorkflowPreviewData(
 						activeSuite,
 						installedAssetRegistry,
+						getPerformanceProfile(),
 					),
 					initialTemplateId: actionTemplateState.initialTemplateId,
 					initialActionGroupId: actionTemplateState.initialActionGroupId,
@@ -1043,6 +1047,7 @@ export function mountActiveConsoleSectionInteractions({
 			},
 			appearance,
 			getAppearanceConfig: () => appearanceConfig,
+			getPerformanceProfile,
 			bundledGalleryItems,
 			preferencesService,
 			applyLocalPreferenceUpdate,

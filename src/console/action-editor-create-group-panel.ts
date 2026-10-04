@@ -15,9 +15,11 @@ import {
 	validatePetActionTemplateDefinition,
 	type PetActionTemplateDefinitionV1,
 	type PetActionTemplateDraft,
+	type PetActionTemplateTimingPolicy,
 	type PetActionTemplateValidationIssue,
 } from "../runtime/pet-action-template-registry";
 import type { PetActionEffectPreset } from "../runtime/pet-motion-contract";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	clampRestDurationMs,
@@ -55,6 +57,8 @@ function describeTemplateValidationIssue(issue: PetActionTemplateValidationIssue
 			return "请填写模板名称。";
 		case "missing-effect-presets":
 			return "请至少选择一种动效预设。";
+		case "invalid-timing-policy":
+			return "请选择有效的动作节奏。";
 		case "runtime-once-unsafe-preset":
 		case "missing-handoff-metadata":
 			return "选中的动效预设不能单次播放，请改为循环或调整预设。";
@@ -98,6 +102,7 @@ interface ActionEditorCreateGroupPanelState {
 export interface MountActionEditorCreateGroupPanelInteractionsOptions {
 	signal: AbortSignal;
 	appearance: PetAppearanceConfig;
+	getPerformanceProfile?: () => PetPerformanceProfile;
 	root: HTMLElement;
 	state: ActionEditorCreateGroupPanelState;
 	navigateToActionEditor?: () => void;
@@ -175,6 +180,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 	root,
 	signal,
 	appearance,
+	getPerformanceProfile,
 	state,
 	navigateToActionEditor,
 	navigateToBlueprint,
@@ -285,6 +291,15 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const templateAuthoringPlayback = root.querySelector<HTMLSelectElement>(
 			"[data-action-template-playback]",
 		);
+		const templateAuthoringTimingPolicy = root.querySelector<HTMLSelectElement>(
+			"[data-action-template-timing-policy]",
+		);
+		const templateAuthoringCycleLabel = root.querySelector<HTMLElement>(
+			"[data-action-template-cycle-label]",
+		);
+		const templateAuthoringCycleField = root.querySelector<HTMLElement>(
+			"[data-action-template-cycle-field]",
+		);
 		const templateAuthoringCycle = root.querySelector<HTMLInputElement>(
 			"[data-action-template-cycle]",
 		);
@@ -332,6 +347,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			!templateAuthoringDescription ||
 			!templateAuthoringBaseSlot ||
 			!templateAuthoringPlayback ||
+			!templateAuthoringTimingPolicy ||
+			!templateAuthoringCycleLabel ||
+			!templateAuthoringCycleField ||
 			!templateAuthoringCycle ||
 			!templateAuthoringError ||
 			!durationInput ||
@@ -422,6 +440,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			form: createGroupForm,
 			signal,
 			appearance,
+			performanceProfile: getPerformanceProfile?.(),
 			getDraft: () => syncCustomActionGroupDraftFromControls() ?? createDefaultDraft(),
 			getActionTemplates: () => getPreferences().actionTemplates ?? [],
 		});
@@ -440,6 +459,15 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			templateAuthoringError.textContent = message ?? "";
 			templateAuthoringError.hidden = message === null;
 		};
+		const syncTemplateAuthoringTimingField = (): void => {
+			const isPreset = templateAuthoringTimingPolicy.value === "preset";
+			templateAuthoringCycleField.hidden = isPreset && templateAuthoringPlayback.value === "loop";
+			templateAuthoringCycleLabel.textContent = isPreset
+				? "完成预算（毫秒）"
+				: "统一周期（毫秒）";
+		};
+		templateAuthoringTimingPolicy.addEventListener("change", syncTemplateAuthoringTimingField, { signal });
+		templateAuthoringPlayback.addEventListener("change", syncTemplateAuthoringTimingField, { signal });
 		const fillTemplateAuthoringEditor = (mode: "create" | "copy"): void => {
 			const selected = resolveActionTemplateDefinitions().find(
 				(template) => template.id === templateSelect.value,
@@ -455,6 +483,8 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			templateAuthoringDescription.value = source?.display.description ?? "";
 			templateAuthoringBaseSlot.value = source?.baseSlot ?? slotSelect.value;
 			templateAuthoringPlayback.value = source?.motion.playbackType ?? "once";
+			templateAuthoringTimingPolicy.value = source?.motion.timingPolicy ?? "uniform";
+			syncTemplateAuthoringTimingField();
 			templateAuthoringCycle.value = String(source?.motion.motionCycleMs ?? 3_000);
 			const selectedPresets = new Set<PetActionEffectPreset>(
 				source?.motion.effectPresets ?? ["translate-y-bob"],
@@ -492,6 +522,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 					.map((input) => input.value as PetActionEffectPreset),
 				playbackType: templateAuthoringPlayback.value as PetActionTemplateDraft["playbackType"],
 				motionCycleMs: Number(templateAuthoringCycle.value),
+				timingPolicy: templateAuthoringTimingPolicy.value as PetActionTemplateTimingPolicy,
 			};
 			if (
 				!Number.isInteger(draft.motionCycleMs) ||
@@ -516,6 +547,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 					effectPresets: draft.effectPresets,
 					playbackType: draft.playbackType,
 					motionCycleMs: draft.motionCycleMs,
+					timingPolicy: draft.timingPolicy,
 				},
 			}, { targetSlot: slotSelect.value });
 			if (!validation.valid || !validation.definition) {

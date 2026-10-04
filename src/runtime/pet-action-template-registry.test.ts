@@ -10,6 +10,7 @@ import {
 	validatePetActionTemplateDefinition,
 	createPetActionTemplateDefinitionFromDraft,
 	copyPetActionTemplateDefinition,
+	clonePetActionTemplateDefinition,
 } from './pet-action-template-registry';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 
@@ -41,9 +42,29 @@ describe('pet-action-template-registry', () => {
 			motion: {
 				playbackType: 'loop',
 				motionCycleMs: 2400,
+				timingPolicy: 'preset',
 			},
 		});
 		expect(definitions.every((definition) => definition.schemaVersion === 1)).toBe(true);
+		expect(definitions.every((definition) => definition.motion.timingPolicy === 'preset')).toBe(true);
+	});
+
+	it.each(['preset', 'uniform'] as const)('preserves explicit %s timing through validation, migration and copying', (timingPolicy) => {
+		const definition = { ...userTemplate, motion: { ...userTemplate.motion, timingPolicy } };
+		expect(validatePetActionTemplateDefinition(definition).definition).toEqual(definition);
+		expect(migratePetActionTemplateDefinition(definition)).toMatchObject({ ok: true, definition });
+		expect(clonePetActionTemplateDefinition(definition)).toEqual(definition);
+		expect(copyPetActionTemplateDefinition(definition, {})?.motion.timingPolicy).toBe(timingPolicy);
+	});
+
+	it('rejects unknown timing policies without changing definitions that omit the field', () => {
+		expect(validatePetActionTemplateDefinition({
+			...userTemplate, motion: { ...userTemplate.motion, timingPolicy: 'source-dependent' },
+		})).toMatchObject({
+			ok: false,
+			issues: [expect.objectContaining({ code: 'invalid-timing-policy', path: 'motion.timingPolicy' })],
+		});
+		expect(copyPetActionTemplateDefinition(userTemplate, {})?.motion).toEqual(userTemplate.motion);
 	});
 
 	it('only adapts entries that are explicitly runtime registered', () => {
@@ -102,6 +123,7 @@ describe('pet-action-template-registry', () => {
 		if (migrated.ok) {
 			expect(migrated.migratedFrom).toBe(0);
 			expect(migrated.definition.motion.motionCycleMs).toBe(780);
+			expect(migrated.definition.motion).not.toHaveProperty('timingPolicy');
 		}
 
 		expect(

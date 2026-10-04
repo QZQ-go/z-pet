@@ -21,6 +21,8 @@ import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
+import { resolvePlatformOs } from "../pet-app/runtime-environment";
+import { createPetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
@@ -97,6 +99,9 @@ export function createConsoleSectionInteractionMountOptions({
 		preferencesRepositoryService,
 		applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,
 		getPreferences: () => preferencesState.getPreferences(),
+		getPerformanceProfile: () => createPetPerformanceProfile(resolvePlatformOs(), {
+			powerMode: preferencesState.getPreferences().performancePowerMode,
+		}),
 		syncMarkup,
 		toastController,
 		traitsDraft: preferencesState.getTraitsDraft(),

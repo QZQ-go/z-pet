@@ -12,7 +12,8 @@ import {
 	resolveDefaultAppliedActionIdForMode,
 } from './pet-applied-actions';
 import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './pet-action-template-catalog';
-import { createPetActionTemplateRegistry } from './pet-action-template-registry';
+import { copyPetActionTemplateDefinition, createPetActionTemplateRegistry, getBuiltInPetActionTemplateDefinitions } from './pet-action-template-registry';
+import { resolveAppliedActionLivePlaybackMode, resolveAppliedActionMotionDurationMs } from './pet-motion-lifecycle';
 import type { PetMode } from './pet-state';
 
 const USER_TEMPLATE = {
@@ -28,6 +29,38 @@ const USER_TEMPLATE = {
 };
 
 describe('pet-applied-actions', () => {
+	it('keeps every runtime builtin copy on the same preset cadence and completion rules', () => {
+		const definitions = getBuiltInPetActionTemplateDefinitions();
+		const runtimeTemplates = getRuntimeActionTemplateCatalog();
+		expect(runtimeTemplates).toHaveLength(22);
+		for (const original of runtimeTemplates) {
+			const source = definitions.find((definition) => definition.id === original.reviewActionId)!;
+			const copied = copyPetActionTemplateDefinition(source, { id: `user/${source.id}-copy` })!;
+			for (const mode of [original.mode, 'working', 'rest-phone', 'feedback-head-pat'] as const) {
+				const originalAction = adaptAppliedPetActionForMode(source.id, mode)!;
+				const copiedAction = adaptAppliedPetActionForMode(copied.id, mode, [copied])!;
+				expect(copiedAction, `${source.id} copied into ${mode}`).toMatchObject({
+					effectPresets: originalAction.effectPresets,
+					playbackMode: originalAction.playbackMode,
+					triggerType: originalAction.triggerType,
+				});
+				expect(originalAction.motionCycleMs).toBeUndefined();
+				expect(copiedAction.motionCycleMs).toBeUndefined();
+				expect(resolveAppliedActionLivePlaybackMode(copiedAction)).toBe(resolveAppliedActionLivePlaybackMode(originalAction));
+				expect(resolveAppliedActionMotionDurationMs(copiedAction)).toBe(resolveAppliedActionMotionDurationMs(originalAction));
+			}
+		}
+	});
+
+	it('uses timing policy for user actions and retains the omitted-policy uniform cycle', () => {
+		for (const timingPolicy of [undefined, 'uniform', 'preset'] as const) {
+			const template = { ...USER_TEMPLATE, motion: { ...USER_TEMPLATE.motion, motionCycleMs: 3_400, timingPolicy } };
+			const action = adaptAppliedPetActionForMode(template.id, 'working', [template])!;
+			expect(action.motionCycleMs).toBe(timingPolicy === 'preset' ? undefined : 3_400);
+			expect(resolveAppliedActionMotionDurationMs(action)).toBe(timingPolicy === 'preset' ? 900 : 3_400);
+		}
+	});
+
 	it('maps the reviewed applied actions onto existing runtime modes', () => {
 		expect(getAppliedPetActionsForMode('rest-phone').map((action) => action.reviewActionId)).toEqual([
 			'paw-tap',

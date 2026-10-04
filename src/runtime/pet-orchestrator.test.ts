@@ -14,6 +14,13 @@ const USER_TEMPLATE = {
 };
 
 describe('createPetOrchestrator', () => {
+	it('uses a concrete group selection for one transition without replacing slot preferences', () => {
+		const orchestrator = createPetOrchestrator({ initialMode: 'idle', selectedAppliedActionIds: { 'rest-phone': 'smug-tilt' } });
+		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'rest-phone', appliedActionId: 'paw-tap' }).appliedAction?.reviewActionId).toBe('paw-tap');
+		orchestrator.handleIntent({ type: 'scheduler-return' });
+		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'rest-phone' }).appliedAction?.reviewActionId).toBe('smug-tilt');
+	});
+
 	it('exposes the current applied action when booting directly into an applied mode', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-head-pat' });
 

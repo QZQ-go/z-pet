@@ -19,6 +19,15 @@ import {
 	openRestPhoneActionEditorCard,
 } from "./test-helpers";
 import { createActionEditorOncePreviewLifecycleController } from "./action-editor-preview-lifecycle";
+import { resolveActionEditorActionGroupPanelState, renderActionEditorAdvancedWorkspace } from "./action-editor";
+import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
+import { createPetPerformanceProfile } from "../runtime/pet-performance-profile";
+import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
+
+const SLOW_PREVIEW_TEMPLATE = {
+	schemaVersion: 1 as const, id: "user/slow-card-preview", display: { label: "Slow card motion" }, baseSlot: "rest-phone" as const,
+	motion: { effectPresets: ["micro-tilt"] as const, playbackType: "once" as const, motionCycleMs: 3400 },
+};
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -48,6 +57,113 @@ describe("action-editor-preview", () => {
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it.each([3400, 6000])("plays a %sms user once motion to completion and restores its cadence when replayed", async (motionCycleMs) => {
+		vi.useFakeTimers();
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1, appearanceSources: {}, dividerPercent: 50,
+			actionTemplates: [{ ...SLOW_PREVIEW_TEMPLATE, motion: { ...SLOW_PREVIEW_TEMPLATE.motion, motionCycleMs } }],
+			createdActionGroups: [{
+				id: "created-free-activity-slow-preview", name: "Slow preview", stateGroupId: "free-activity", visualSlot: "rest-phone",
+				imageSrc: "data:image/png;base64,slow-preview", durationMs: 7000, selectedAppliedActionId: SLOW_PREVIEW_TEMPLATE.id,
+			}],
+		});
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openActionEditorAdvancedEditor(root);
+		const currentAction = root.querySelector<HTMLSelectElement>("[data-action-editor-current-action]")!;
+		currentAction.value = "created-free-activity-slow-preview";
+		currentAction.dispatchEvent(new Event("change", { bubbles: true }));
+		const preview = root.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')!;
+		expect(preview.dataset.petMotionCycleMs).toBe(String(motionCycleMs));
+		expect(preview.style.getPropertyValue("--pet-action-motion-cycle")).toBe(`${motionCycleMs}ms`);
+		vi.advanceTimersByTime(motionCycleMs - 1);
+		expect(preview.dataset.actionEditorRuntimePreview).toBe("action");
+		vi.advanceTimersByTime(1);
+		expect(preview.dataset.actionEditorRuntimePreview).toBe("idle");
+		expect(preview.dataset.petMotionCycleMs).toBeUndefined();
+		expect(preview.style.getPropertyValue("--pet-action-motion-cycle")).toBe("");
+		const idleHoldMs = motionCycleMs === 3400 ? 600 : 500;
+		vi.advanceTimersByTime(idleHoldMs - 1);
+		expect(preview.dataset.actionEditorRuntimePreview).toBe("idle");
+		vi.advanceTimersByTime(1);
+		expect(preview.dataset.actionEditorRuntimePreview).toBe("action");
+		expect(preview.dataset.petMotionCycleMs).toBe(String(motionCycleMs));
+		expect(preview.style.getPropertyValue("--pet-action-motion-cycle")).toBe(`${motionCycleMs}ms`);
+	});
+
+	it("renders the authored uniform cycle in both initial and locally refreshed card markup", () => {
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: { "rest-phone": "/slow-preview.webp" }, actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: SLOW_PREVIEW_TEMPLATE.id } },
+			actionTemplates: [SLOW_PREVIEW_TEMPLATE],
+		});
+		const initialMarkup = renderActionEditorAdvancedWorkspace({
+			actionGroups: model.actionGroups, triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS, openMenuId: null, activeActionGroupId: "rest-phone",
+		});
+		const refreshed = resolveActionEditorActionGroupPanelState({
+			actionGroupId: "rest-phone", appearance: createTestAppearance(), appearanceSources: {},
+			actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: SLOW_PREVIEW_TEMPLATE.id } },
+			actionTemplates: [SLOW_PREVIEW_TEMPLATE], removedActionEditorActionGroupIds: [],
+		})!;
+		for (const markup of [initialMarkup, refreshed.previewMediaMarkup]) {
+			const root = document.createElement("div");
+			root.innerHTML = markup;
+			const preview = root.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')!;
+			expect(preview.dataset.petMotionCycleMs).toBe("3400");
+			expect(preview.dataset.actionEditorPreviewMotionDurationMs).toBe("3400");
+			expect(preview.style.getPropertyValue("--pet-action-motion-cycle")).toBe("3400ms");
+		}
+	});
+
+	it.each([
+		["rest-tiptoe", "stretch-pop", 1600],
+		["working", "stumble-bounce", 980],
+	] as const)("finishes preset %s card preview at the runtime completion time", (actionGroupId, selectedAppliedActionId, durationMs) => {
+		vi.useFakeTimers();
+		const state = resolveActionEditorActionGroupPanelState({
+			actionGroupId, appearance: createTestAppearance(), appearanceSources: {},
+			actionGroupSettings: { [actionGroupId]: { durationMs: 5000, selectedAppliedActionId } },
+			removedActionEditorActionGroupIds: [],
+		})!;
+		const root = document.createElement("div");
+		root.innerHTML = state.previewMediaMarkup;
+		const preview = root.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')!;
+		const lifecycle = createActionEditorOncePreviewLifecycleController(root);
+		lifecycle.arm();
+		expect(preview.dataset.petMotionCycleMs).toBeUndefined();
+		expect(preview.style.getPropertyValue("--pet-action-motion-cycle")).toBe("");
+		vi.advanceTimersByTime(durationMs - 1);
+		expect(preview.dataset.actionEditorRuntimePreview).toBe("action");
+		vi.advanceTimersByTime(1);
+		expect(preview.dataset.actionEditorRuntimePreview).toBe("idle");
+		lifecycle.clear();
+	});
+
+	it.each(["once", "loop"] as const)("filters a low-power card %s preview with the runtime effect policy", (playbackType) => {
+		const template = {
+			...SLOW_PREVIEW_TEMPLATE,
+			motion: { ...SLOW_PREVIEW_TEMPLATE.motion, effectPresets: ["micro-tilt", "alert-pop"] as const, playbackType },
+		};
+		const performanceProfile = createPetPerformanceProfile("mac", { powerMode: "low-power" });
+		const settings = { "rest-phone": { durationMs: 5000, selectedAppliedActionId: template.id } };
+		const model = createDesktopPetActionEditorModel({ appearanceSources: { "rest-phone": "/slow-preview.webp" }, actionGroupSettings: settings, actionTemplates: [template] });
+		const initialMarkup = renderActionEditorAdvancedWorkspace({
+			actionGroups: model.actionGroups, triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS, openMenuId: null, activeActionGroupId: "rest-phone", performanceProfile,
+		});
+		const refreshed = resolveActionEditorActionGroupPanelState({
+			actionGroupId: "rest-phone", appearance: createTestAppearance(), appearanceSources: {}, actionGroupSettings: settings,
+			actionTemplates: [template], removedActionEditorActionGroupIds: [], performanceProfile,
+		})!;
+		for (const markup of [initialMarkup, refreshed.previewMediaMarkup]) {
+			const root = document.createElement("div");
+			root.innerHTML = markup;
+			const preview = root.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')!;
+			expect(preview.dataset.petEffectPresets).toBe(playbackType === "loop" ? "micro-tilt" : "micro-tilt alert-pop");
+			expect(preview.dataset.petMotionCycleMs).toBe("3400");
+		}
 	});
 
 	it("keeps the level-1 action editor focused on material gallery rows instead of runtime preview cards", async () => {

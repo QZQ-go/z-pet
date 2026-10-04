@@ -284,7 +284,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 自 ZP-2026-0101 起，动作模板的可序列化事实源是
 `src/runtime/pet-action-template-registry.ts` 的
 `PetActionTemplateDefinitionV1`。它只保存动作身份、展示信息、基础槽位、
-安全 motion preset 组合、播放类型和模板自己的 `motionCycleMs`：
+安全 motion preset 组合、播放类型、节奏策略和模板自己的 `motionCycleMs`：
 
 ```ts
 {
@@ -292,7 +292,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
   id,
   display: { label, englishName?, description? },
   baseSlot,
-  motion: { effectPresets, playbackType, motionCycleMs },
+  motion: { effectPresets, playbackType, motionCycleMs, timingPolicy? },
   notes?
 }
 ```
@@ -311,12 +311,46 @@ ID 在套组内唯一，内置 ID 保留。作者入口建议使用 `user/` 前�
 
 `baseSlot` 记录创作的基础姿态，不限制在其他有效视觉槽位使用该模板。用户
 模板的周期是 500–60000ms 的整数，并需满足各 preset 的最短运动时长；同一
-validator 用于作者保存、包导入和 runtime 适配。用户模板将周期传到实际动效
-层和 once 完成计时；内置模板保留既有 preset 节奏与兼容标签。
+validator 用于作者保存、包导入和 runtime 适配。`motion.timingPolicy` 是 V1 的
+向后兼容可选字段，值为 `uniform` 或 `preset`：省略时沿用旧用户定义的统一
+周期，`motionCycleMs` 同时驱动各动效层与 once 完成计时；`preset` 使用 motion
+contract 中各层独立的 once / loop 节奏，不向 CSS 施加统一周期。
+
+内置定义显式使用 `preset`；原样复制保留该策略，执行解释不再由 registry
+source 决定。preset once 的完成预算保留 `motionCycleMs`，但 working 槽位
+会在最长 preset 层结束时交还基础动效；loop 没有 once 完成计时。作者可显式
+切换为统一周期。旧用户模板及修复前已保存的副本不自动改写，以免覆盖其创作
+节奏；需要保留内置原速时重新复制或选择预设节奏。克隆、套组切换和 `.zpet`
+往返保留显式策略。
 
 动作组仍单独持有停留时长、触发、素材池和回落目标。动作组引用模板 ID；模板
 缺失或目标槽位不兼容时，validator 返回结构化 reason，editor、preview 和
 runtime 将该选择标记为不可用，不静默改用另一模板。
+
+### 预览执行上下文（ZP-2026-0102）
+
+当前实际 live playback 还受目标槽位影响：`manual + feedback-head-pat + once`
+投影为 loop，preview override 优先于这条规则。模板页、蓝图和新增动作组
+试演按目标动作组的 live playback 播放，不用 canonical once 强行覆盖。
+模板页同时保留模板声明和实际播放的差异；预置各层周期与 uniform 周期分开
+展示，once 完成时间从目标槽位的 lifecycle resolver 推导。
+
+当前套组或蓝图指定的目标动作组身份在浏览模板时保留，跨槽位适配沿用该组的
+槽位、素材池和停留上下文。无目标时使用模板基础槽位的第一组，缺少素材才
+使用明确标示的示例素材；隔离替换按动作组 ID 生效，不合并同槽位实例。
+预览继承宿主平台与功耗 profile，过滤效果与正常 runtime 相同。
+正常 runtime 的直接播放、绑定触发和 scheduler 同样以目标组的模板选择
+执行，避免同槽位其他组的选择覆盖本组。显式素材池缺少可用资源时不借用
+旧图片字段，模板查看器只能使用明确标示的示例素材。
+
+`idle` 是基础待机驱动的 fallback anchor，orchestrator 不创建 idle applied
+action。模板页禁用该目标的播放并显示“待机模板暂不支持试演”，共享 session
+拒绝该请求，不将基础呼吸报告为模板执行；idle-base 模板仍可适配到有效的
+非 idle 目标试演。循环试演的持续 presence lease 与动作卡片的可感知性 cadence
+仍是显式受控例外，见 [preview lifecycle](./action-editor-once-preview-lifecycle.done.md)。
+
+调查基线及复现范围见[调查报告](../../material/reports/action-template-runtime-consistency-investigation-2026-10-04.md)，
+修复与验证已完成，回执见[ZP-2026-0102](../../tasks/done/ZP-2026-0102-action-template-runtime-consistency.md)。
 
 ## 与其他文档的关系
 

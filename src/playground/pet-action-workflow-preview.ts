@@ -2,6 +2,7 @@ import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance'
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import { createPetRuntimeProjection } from '../pet-app/runtime-projection';
 import { createActionPreviewSession, type ActionPreviewRequest } from '../runtime/action-preview-session';
+import type { PetPerformanceProfile } from '../runtime/pet-performance-profile';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
 import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../state/pet-trigger-bindings';
@@ -18,6 +19,7 @@ import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 export function createActionWorkflowPreviewData(
 	suite: PetSuite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
 	installedAssetRegistry: InstalledAssetRegistry = {},
+	performanceProfile?: PetPerformanceProfile,
 ) {
 	const appearanceSources = resolveSuiteAppearanceSources({
 		appearanceRefs: suite.appearanceRefs,
@@ -44,6 +46,7 @@ export function createActionWorkflowPreviewData(
 		actionGroupSettings: suite.actionEditorActionGroupSettings,
 	});
 	return {
+		performanceProfile,
 		appearance: applySavedAppearanceSources(createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES), appearanceSources),
 		projection: createPetRuntimeProjection(inputs),
 		viewModel: createPetActionOrchestrationWorkflowViewModel({ suiteName: suite.name, model, triggerBindings }),
@@ -76,6 +79,7 @@ export function mountActionWorkflowPreview(
 		host,
 		appearance: data.appearance,
 		projection: data.projection,
+		performanceProfile: data.performanceProfile,
 		label: `${data.viewModel.suiteName}试演`,
 		isRequestPlayable: (request) => request.chain.trigger.bound || Boolean(request.chain.previewOnly),
 		messages: {
@@ -94,7 +98,13 @@ export function mountActionWorkflowPreview(
 		},
 	});
 	const playChain = (chain: PetActionWorkflowChain): void => {
-		session.play({ id: chain.id, actionGroupId: chain.action.id, playbackMode: 'once', chain });
+		const group = data.projection.actionGroups.find((candidate) => candidate.id === chain.action.id);
+		session.play({
+			id: chain.id,
+			actionGroupId: chain.action.id,
+			playbackMode: group?.summary.previewRuntimePlaybackType ?? 'once',
+			chain,
+		});
 	};
 	return {
 		play: playChain,

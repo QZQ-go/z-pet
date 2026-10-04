@@ -13,9 +13,9 @@ export type PetOrchestratorCompletionTarget = 'idle' | 'previous';
 
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
-  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking'; completion?: PetOrchestratorCompletionTarget }
-  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call'; completion?: PetOrchestratorCompletionTarget }
-  | { type: 'play-action-group'; target: PetRuntimeActionGroupMode; completion?: PetOrchestratorCompletionTarget }
+  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking'; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
+  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call'; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
+  | { type: 'play-action-group'; target: PetRuntimeActionGroupMode; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
   | { type: 'scheduler-return' };
 
 export interface PetTransitionPlan {
@@ -56,12 +56,14 @@ export function createPetOrchestrator({
 		modeActionIndexes.set(initialMode, 1);
 	}
 
-	function getNextAppliedAction(nextMode: PetMode): PetAppliedPetAction | null {
+	function getNextAppliedAction(nextMode: PetMode, appliedActionId?: string | null): PetAppliedPetAction | null {
 		if (nextMode === 'idle') {
 			return null;
 		}
 
-		const preferredAppliedActionId = preferredAppliedActionIds[nextMode] ?? null;
+		const preferredAppliedActionId = appliedActionId === undefined
+			? preferredAppliedActionIds[nextMode] ?? null
+			: appliedActionId;
 
 		if (preferredAppliedActionId !== null) {
 			return (
@@ -80,8 +82,8 @@ export function createPetOrchestrator({
 		return candidates[nextIndex % candidates.length] ?? null;
 	}
 
-  function buildPlan(nextMode: PetMode, returnTo: PetMode | null): PetTransitionPlan {
-	  const appliedAction = getNextAppliedAction(nextMode);
+  function buildPlan(nextMode: PetMode, returnTo: PetMode | null, appliedActionId?: string | null): PetTransitionPlan {
+	  const appliedAction = getNextAppliedAction(nextMode, appliedActionId);
     const plan: PetTransitionPlan = {
       from: mode,
       to: nextMode,
@@ -127,17 +129,17 @@ export function createPetOrchestrator({
 
       if (intent.type === 'scheduler-enter-rest') {
         activeCompletionTarget = intent.completion ?? 'previous';
-        return buildPlan(intent.target, mainlineMode);
+        return buildPlan(intent.target, mainlineMode, intent.appliedActionId);
       }
 
       if (intent.type === 'user-feedback') {
         activeCompletionTarget = intent.completion ?? 'previous';
-        return buildPlan(intent.target, mainlineMode);
+        return buildPlan(intent.target, mainlineMode, intent.appliedActionId);
       }
 
       if (intent.type === 'play-action-group') {
         activeCompletionTarget = intent.completion ?? 'previous';
-        return buildPlan(intent.target, mainlineMode);
+        return buildPlan(intent.target, mainlineMode, intent.appliedActionId);
       }
 
       const returnMode = activeCompletionTarget === 'idle' ? 'idle' : mainlineMode;

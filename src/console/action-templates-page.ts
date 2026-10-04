@@ -1,5 +1,7 @@
 import type { PetAppearanceConfig, PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetRuntimeProjection } from "../pet-app/runtime-projection";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
+import { PET_MOTION_PRESET_LOOP_DURATIONS_MS, PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "../runtime/pet-motion-contract";
 import {
 	createActionPreviewSession,
 	type ActionPreviewSessionState,
@@ -26,6 +28,7 @@ export type ActionTemplatesStateFilter = PetActionEditorStateGroupId | "all";
 export interface ActionTemplatesPagePreviewData {
 	appearance: PetAppearanceConfig;
 	projection: PetRuntimeProjection;
+	performanceProfile?: PetPerformanceProfile;
 }
 
 export interface ActionTemplatesPageRenderOptions {
@@ -95,21 +98,24 @@ function resolveCurrentGroup(
 	viewModel: ActionTemplatesViewModel,
 	selectedTemplateId: string,
 	selectedActionGroupId: string | null,
-	stateFilter: ActionTemplatesStateFilter,
 ): ActionTemplateCurrentSuiteGroupView | null {
-	const groups = viewModel.currentSuiteGroups.filter((group) =>
-		stateFilter === "all" || group.stateGroup.id === stateFilter,
-	);
 	if (selectedActionGroupId) {
-		const selected = groups.find((group) => group.actionGroupId === selectedActionGroupId);
-		if (selected?.selectedTemplate.templateId === selectedTemplateId) return selected;
+		return viewModel.currentSuiteGroups.find((group) => group.actionGroupId === selectedActionGroupId) ?? null;
 	}
-	// No arbitrary group fallback: a template the suite never selected must
-	// surface the "未选择此模板" context instead of borrowing an unrelated
-	// group's material, duration or return story. The selected blueprint group
-	// remains available to the isolated preview resolver, but not as a false
-	// details context after the user browses to another template.
-	return groups.find((group) => group.selectedTemplate.templateId === selectedTemplateId) ?? null;
+	const template = resolveTemplate(viewModel, selectedTemplateId);
+	return viewModel.currentSuiteGroups.find((group) => group.slotId === template.baseSlot.id) ?? null;
+}
+
+function resolvePreviewPlaybackType(template: ActionTemplateView, targetSlot: string): "once" | "loop" {
+	return template.runtime.playbackBySlot[targetSlot as PetVisualSlot] ?? template.playbackType;
+}
+
+function resolvePreviewTargetSlot(template: ActionTemplateView, group: ActionTemplateCurrentSuiteGroupView | null): string {
+	return group?.slotId ?? template.baseSlot.id;
+}
+
+function isIdlePreview(template: ActionTemplateView, group: ActionTemplateCurrentSuiteGroupView | null): boolean {
+	return resolvePreviewTargetSlot(template, group) === "idle";
 }
 
 function renderStateFilterOptions(filter: ActionTemplatesStateFilter): string {
@@ -169,7 +175,7 @@ function renderCurrentSuiteGroupCard(
 			<span class="console-action-templates__template-card-copy">
 				<span class="console-action-templates__template-card-title">${escapeHtml(headline)}</span>
 				<span class="console-action-templates__template-card-meta">${escapeHtml(group.name)}</span>
-				<span class="console-action-templates__template-card-footer">${group.selectedTemplate.failureReason ? '<span class="pet-ui-tag console-action-templates__tag">不可用</span>' : group.templatePlayback.templatePlaybackType ? renderPlaybackBadge(group.templatePlayback.templatePlaybackType) : ""}<small>${escapeHtml(assetMeta)}</small></span>
+				<span class="console-action-templates__template-card-footer">${group.selectedTemplate.failureReason ? '<span class="pet-ui-tag console-action-templates__tag">不可用</span>' : group.slotId === "idle" ? '<span class="pet-ui-tag console-action-templates__tag">基础待机</span>' : group.templatePlayback.runtimeLivePlaybackType ? renderPlaybackBadge(group.templatePlayback.runtimeLivePlaybackType) : ""}<small>${escapeHtml(assetMeta)}</small></span>
 			</span>
 		</button>
 	`.trim();
@@ -251,7 +257,18 @@ function renderDetails(
 ): string {
 	const template = resolveTemplate(viewModel, state.selectedTemplateId);
 	const missingTemplate = template.runtime.availability.reasonCode === "missing-template";
-	const currentGroup = resolveCurrentGroup(viewModel, template.id, state.selectedActionGroupId, state.stateFilter);
+	const currentGroup = resolveCurrentGroup(viewModel, template.id, state.selectedActionGroupId);
+	const targetSlot = resolvePreviewTargetSlot(template, currentGroup);
+	const playbackType = resolvePreviewPlaybackType(template, targetSlot);
+	const playback = getPetActionPlaybackSemantics(playbackType);
+	const differsFromRuntime = playbackType !== template.playbackType;
+	const idleUnavailable = isIdlePreview(template, currentGroup);
+	const motionDurationMs = template.runtime.motionDurationBySlot[targetSlot as PetVisualSlot] ?? template.templateMotionCycleMs;
+	const usesPresetTiming = template.timingPolicy === "preset";
+	const timingDurations = playbackType === "loop" ? PET_MOTION_PRESET_LOOP_DURATIONS_MS : PET_MOTION_PRESET_ONCE_DURATIONS_MS;
+	const presetTimingText = template.effectComposition.presets.map((preset) =>
+		`${preset.summary} ${formatPetActionDurationText(timingDurations[preset.id])}`,
+	).join(" · ");
 	const duration = createPetActionDurationPresentation({
 		templateMotionCycleMs: template.templateMotionCycleMs,
 		actionGroupStayMs: currentGroup?.duration.actionGroupStayMs,
@@ -259,7 +276,13 @@ function renderDetails(
 	// When a suite group is selected, its asset view wins over the template's
 	// aggregate preview asset. The latter may come from another group that uses
 	// the same template and must not masquerade as this group's configuration.
-	const assetView = currentGroup?.previewAsset ?? template.previewAsset;
+	const assetView = currentGroup?.asset.status === "ready" ? currentGroup.previewAsset : {
+		...template.previewAsset,
+		src: template.catalogBaseAssetSrc,
+		isSampleAsset: true,
+		materialLabel: null,
+		note: currentGroup ? "当前动作组缺少可用素材，预览使用示例素材。" : "示例素材 · 当前套组未选择。",
+	};
 	const assetNote = assetView.isSampleAsset
 		? assetView.note ?? "示例素材：不代表当前套组已保存配置。"
 		: assetView.materialLabel
@@ -284,11 +307,11 @@ function renderDetails(
 				<h2>${escapeHtml(template.displayLabel)}</h2>
 				<p class="console-action-templates__description">${escapeHtml(template.description)}</p>
 			</div>
-			<div class="console-action-templates__detail-badges">${missingTemplate ? '<span class="pet-ui-tag console-action-templates__tag">不可用</span>' : renderPlaybackBadge(template.playbackType)}<span class="pet-ui-tag console-action-templates__tag">${escapeHtml(template.baseSlot.label ?? template.baseSlot.id)}</span></div>
+			<div class="console-action-templates__detail-badges">${missingTemplate ? '<span class="pet-ui-tag console-action-templates__tag">不可用</span>' : idleUnavailable ? '<span class="pet-ui-tag console-action-templates__tag">不可试演</span>' : renderPlaybackBadge(playbackType)}<span class="pet-ui-tag console-action-templates__tag">${escapeHtml(currentGroup?.slotLabel ?? template.baseSlot.label ?? targetSlot)}</span></div>
 		</div>
 		<div class="console-action-templates__detail-summary">
-			<div><span>播放</span><strong>${missingTemplate ? "未知" : escapeHtml(template.playback.label)}</strong></div>
-			<div><span>运动周期</span><strong>${missingTemplate ? "未知" : escapeHtml(duration.templateMotionCycleText)}</strong></div>
+			<div><span>实际播放</span><strong>${missingTemplate ? "未知" : idleUnavailable ? "基础待机" : escapeHtml(playback.label)}</strong></div>
+			<div><span>${usesPresetTiming ? "节奏" : "运动周期"}</span><strong>${missingTemplate ? "未知" : usesPresetTiming ? "预置节奏" : escapeHtml(duration.templateMotionCycleText)}</strong></div>
 			<div><span>幅度</span><strong>${missingTemplate ? "未知" : escapeHtml(getPetActionEffectIntensityLabel(template.effectComposition.dominantIntensity))}</strong></div>
 		</div>
 		<div class="console-action-templates__detail-context">
@@ -297,13 +320,18 @@ function renderDetails(
 			<small>${escapeHtml(runtimeNotice)}</small>
 		</div>
 		${runtimeRepairDirection ? `<div class="console-action-templates__more-row" data-action-templates-runtime-diagnostic><span>修复方向</span><strong>${escapeHtml(runtimeRepairDirection)}</strong></div>` : ""}
+		${idleUnavailable ? '<div class="console-action-templates__more-row" data-action-templates-preview-unavailable><span>试演</span><strong>待机模板暂不支持试演</strong></div>' : ""}
+		${differsFromRuntime || idleUnavailable ? `<div class="console-action-templates__more-row" data-action-templates-playback-difference><span>模板声明</span><strong>${escapeHtml(template.playback.label)} · ${idleUnavailable ? "当前目标使用基础待机" : `当前动作组按${escapeHtml(playback.label)}执行`}</strong></div>` : ""}
+		${currentGroup && currentGroup.selectedTemplate.templateId !== template.id ? '<div class="console-action-templates__more-row"><span>套组配置</span><strong>当前动作组未选择此模板</strong></div>' : ""}
 		<details class="pet-ui-disclosure console-action-templates__more"><summary>查看动作信息</summary>
 			<div class="console-action-templates__more-content">
 				<div class="console-action-templates__more-row"><span>视觉效果</span><strong>${escapeHtml(template.effectComposition.properties.join(" · ") || "暂无")}</strong></div>
 				${renderEffectComposition(template)}
+				${usesPresetTiming ? `<div class="console-action-templates__more-row" data-action-templates-preset-timing><span>${playbackType === "loop" ? "预置各层周期" : "预置各层时长"}</span><strong>${escapeHtml(presetTimingText)}</strong></div>` : ""}
+				${usesPresetTiming && playbackType === "once" ? `<div class="console-action-templates__more-row" data-action-templates-motion-duration><span>动作完成时间</span><strong>${escapeHtml(formatPetActionDurationText(motionDurationMs))}</strong></div>` : ""}
 				<div class="console-action-templates__asset-row"><span class="console-action-templates__asset-thumb">${assetView.src ? `<img src="${escapeHtml(assetView.src)}" alt="${escapeHtml(template.displayLabel)}预览素材" />` : ""}</span><span><strong>${escapeHtml(assetNote)}</strong><small>${escapeHtml(template.requiresNewArt ? "建议使用更明确的新姿态素材。" : "预览不会修改动作组素材池。")}</small></span></div>
 				${currentGroup?.asset.repairDirection ? `<div class="console-action-templates__more-row"><span>素材修复</span><strong>${escapeHtml(currentGroup.asset.repairDirection)}</strong></div>` : ""}
-				${duration.hasSeparatedStayDuration ? `<div class="console-action-templates__more-row"><span>动作组停留</span><strong>${escapeHtml(duration.actionGroupStayText ?? "")} · ${escapeHtml(duration.note ?? "")}</strong></div>` : ""}
+				${duration.hasSeparatedStayDuration ? `<div class="console-action-templates__more-row"><span>动作组停留</span><strong>${escapeHtml(duration.actionGroupStayText ?? "")}${playbackType === "loop" ? " · 动作在停留期间持续循环" : duration.note ? ` · 动作完成后保持姿态` : ""}</strong></div>` : ""}
 				${currentGroup?.returnTargetLabel ? `<div class="console-action-templates__more-row"><span>回落</span><strong>${escapeHtml(currentGroup.returnTargetLabel)}</strong></div>` : ""}
 				<div class="console-action-templates__more-row"><span>兼容性诊断</span><strong>${escapeHtml(compatibilitySummary)}</strong>${runtimeRepairDirection ? `<small>修复：${escapeHtml(runtimeRepairDirection)}</small>` : ""}</div>
 				<div class="console-action-templates__more-row"><span>handoff</span><strong>${escapeHtml(handoffSummary)}</strong></div>
@@ -318,6 +346,8 @@ function renderPageShell(
 	state: ActionTemplatesPageState,
 ): string {
 	const template = resolveTemplate(viewModel, state.selectedTemplateId);
+	const currentGroup = resolveCurrentGroup(viewModel, template.id, state.selectedActionGroupId);
+	const canPlay = template.runtime.availability.status === "available" && !isIdlePreview(template, currentGroup);
 	return `
 		<section class="console-action-templates" data-action-templates-page data-action-templates-phase="${escapeHtml(state.preview.phase)}">
 			<div class="console-action-templates__toolbar">
@@ -333,7 +363,7 @@ function renderPageShell(
 					<div class="console-action-templates__stage-head"><div><strong data-action-templates-stage-title>${escapeHtml(template.displayLabel)}</strong><span>实时预览</span></div><span class="console-action-templates__phase" data-action-templates-phase-label aria-live="polite" aria-atomic="true">${state.preview.phase === "idle" ? "待命" : "动作执行"}</span></div>
 					<div class="console-action-templates__stage" data-action-templates-preview-host aria-label="动作模板实时预览"></div>
 					<div class="console-action-templates__hud" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${state.preview.phase === "idle" ? "准备播放" : escapeHtml(template.displayLabel)}</strong><span data-action-templates-hud-detail>${state.preview.phase === "idle" ? "选择模板后自动播放一次" : escapeHtml(template.playback.label)}</span></div>
-					<div class="console-action-templates__controls" role="toolbar" aria-label="动作播放控制"><button class="pet-ui-button pet-ui-button--primary" type="button" data-action-templates-play${template.runtime.availability.status === "available" ? "" : " disabled"}>播放</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-replay disabled>重播</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-stop disabled>停止</button></div>
+					<div class="console-action-templates__controls" role="toolbar" aria-label="动作播放控制"><button class="pet-ui-button pet-ui-button--primary" type="button" data-action-templates-play${canPlay ? "" : " disabled"}>播放</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-replay disabled>重播</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-stop disabled>停止</button></div>
 				</section>
 				<aside class="console-action-templates__detail-column" aria-label="动作模板详情" data-action-templates-detail>${renderDetails(viewModel, state)}</aside>
 			</div>
@@ -404,7 +434,13 @@ function createTemplatePreviewRuntime(
 	previewData: ActionTemplatesPagePreviewData,
 	viewModel: ActionTemplatesViewModel,
 ): ActionTemplatePreviewRuntime {
-	const suiteGroups = previewData.projection.actionGroups;
+	const projectedGroups = previewData.projection.actionGroups;
+	const projectedGroupsById = new Map(projectedGroups.map((group) => [group.id, group]));
+	const editorGroupIds = new Set(viewModel.currentSuiteGroups.map((group) => group.actionGroupId));
+	const suiteGroups = [
+		...viewModel.currentSuiteGroups.map((group) => projectedGroupsById.get(group.actionGroupId) ?? group.previewActionGroup),
+		...projectedGroups.filter((group) => !editorGroupIds.has(group.id)),
+	];
 	if (suiteGroups.length === 0) {
 		throw new Error("Action template preview requires an action group.");
 	}
@@ -426,7 +462,8 @@ function createTemplatePreviewRuntime(
 		syntheticGroups.push(createSyntheticTemplatePreviewGroup(fallbackSource, slot, actionGroupId));
 		actionGroupIdBySlot.set(slot, actionGroupId);
 	}
-	const projection: PetRuntimeProjection = syntheticGroups.length === 0
+	const projection: PetRuntimeProjection = syntheticGroups.length === 0 && suiteGroups.length === projectedGroups.length
+		&& suiteGroups.every((group, index) => group === projectedGroups[index])
 		? previewData.projection
 		: {
 				...previewData.projection,
@@ -434,6 +471,7 @@ function createTemplatePreviewRuntime(
 				availableActionGroupModes: [
 					...new Set([
 						...previewData.projection.availableActionGroupModes,
+						...suiteGroups.map((group) => group.slot),
 						...syntheticGroups.map((group) => group.slot),
 					]),
 				],
@@ -443,7 +481,7 @@ function createTemplatePreviewRuntime(
 		resolveActionGroupId: (template, preferredActionGroupId) => {
 			const slot = template.baseSlot.id as PetVisualSlot;
 			const preferredGroup = preferredActionGroupId
-				? suiteGroups.find((group) => group.id === preferredActionGroupId && group.slot === slot)
+				? suiteGroups.find((group) => group.id === preferredActionGroupId)
 				: undefined;
 			return preferredGroup?.id ?? actionGroupIdBySlot.get(slot) ?? null;
 		},
@@ -459,8 +497,10 @@ function createTemplatePreviewRuntime(
 function createTemplatePreviewGroupResolver(viewModel: ActionTemplatesViewModel) {
 	return (request: ActionTemplatePreviewRequest, group: PetActionEditorActionGroup): PetActionEditorActionGroup => {
 		const selected = resolveTemplate(viewModel, request.templateId);
+		const playbackType = resolvePreviewPlaybackType(selected, group.slot);
 		const keepsOwnSuiteMaterial = !isSyntheticTemplatePreviewGroupId(group.id)
-			&& (group.materialPool.enabledMaterials.length > 0 || Boolean(group.resolvedVisual?.src));
+			&& (group.materialPool.enabledMaterials.some((material) => Boolean(material.src))
+				|| (group.materialPool.usesLegacySingleMaterial && Boolean(group.resolvedVisual?.src)));
 		// A missing/synthetic group must use this template's catalog base asset,
 		// not the aggregate preview asset that may belong to another suite group.
 		const asset = selected.catalogBaseAssetSrc;
@@ -494,7 +534,7 @@ function createTemplatePreviewGroupResolver(viewModel: ActionTemplatesViewModel)
 				runtimeSelectedAppliedActionId: selected.id,
 				previewAppliedActionId: selected.id,
 				previewTemplatePlaybackType: selected.playbackType,
-				previewRuntimePlaybackType: selected.playbackType,
+				previewRuntimePlaybackType: playbackType,
 				selectedTemplatePlaybackType: selected.playbackType,
 				selectedTemplatePlaybackLabel: selected.playback.label,
 				selectedAppliedActionLabel: selected.label,
@@ -508,7 +548,7 @@ function createTemplatePreviewGroupResolver(viewModel: ActionTemplatesViewModel)
 	};
 }
 
-function updatePhaseUi(root: HTMLElement, state: ActionPreviewSessionState<ActionTemplatePreviewRequest>, template: ActionTemplateView): void {
+function updatePhaseUi(root: HTMLElement, state: ActionPreviewSessionState<ActionTemplatePreviewRequest>, template: ActionTemplateView, group: ActionTemplateCurrentSuiteGroupView | null): void {
 	const phaseLabel: Record<ActionPreviewSessionState["phase"], string> = {
 		idle: "待命", trigger: "翻牌入场", action: "动作执行", hold: "姿态保持", fallback: "回到基础状态", error: "试演失败",
 	};
@@ -526,19 +566,22 @@ function updatePhaseUi(root: HTMLElement, state: ActionPreviewSessionState<Actio
 		: null;
 	const title = root.querySelector<HTMLElement>("[data-action-templates-hud-title]");
 	const unavailable = template.runtime.availability.status === "unavailable";
+	const idleUnavailable = isIdlePreview(template, group);
+	const playback = getPetActionPlaybackSemantics(resolvePreviewPlaybackType(template, resolvePreviewTargetSlot(template, group)));
 	if (title) title.textContent = state.phase === "error"
 		? previewFailure?.title ?? template.displayLabel
-		: unavailable ? "无法播放"
+		: unavailable || idleUnavailable ? "无法播放"
 		: state.phase === "idle" ? "准备播放"
 		: template.displayLabel;
 	const detail = root.querySelector<HTMLElement>("[data-action-templates-hud-detail]");
 	if (detail) detail.textContent = state.phase === "error"
 		? previewFailure?.detail ?? state.message ?? template.playback.label
 		: unavailable ? template.runtime.availability.message
-		: state.message ?? (state.phase === "idle" ? "选择模板后自动播放一次" : template.playback.label);
-	root.querySelector<HTMLButtonElement>("[data-action-templates-play]")!.disabled = template.runtime.availability.status !== "available";
+		: idleUnavailable ? "待机模板暂不支持试演"
+		: state.message ?? (state.phase === "idle" ? "选择模板后自动播放" : playback.label);
+	root.querySelector<HTMLButtonElement>("[data-action-templates-play]")!.disabled = unavailable || idleUnavailable;
 	root.querySelector<HTMLButtonElement>("[data-action-templates-stop]")!.disabled = state.request === null;
-	root.querySelector<HTMLButtonElement>("[data-action-templates-replay]")!.disabled = state.lastRequest === null || template.runtime.availability.status !== "available";
+	root.querySelector<HTMLButtonElement>("[data-action-templates-replay]")!.disabled = state.lastRequest === null || unavailable || idleUnavailable;
 }
 
 interface ActionTemplatePreviewFailurePresentation {
@@ -615,14 +658,17 @@ export function mountActionTemplatesPage(
 	// `resolveActionGroup` override keep the session, the preview projection
 	// and the runtime dispatches consistent while switching templates.
 	const getTemplate = (): ActionTemplateView => resolveTemplate(options.viewModel, state.selectedTemplateId);
+	const getCurrentGroup = (): ActionTemplateCurrentSuiteGroupView | null =>
+		resolveCurrentGroup(options.viewModel, state.selectedTemplateId, state.selectedActionGroupId);
 	const previewRuntime = createTemplatePreviewRuntime(options.previewData, options.viewModel);
 	const preview = createActionPreviewSession<ActionTemplatePreviewRequest>({
 		host: previewHost,
 		appearance: options.previewData.appearance,
 		projection: previewRuntime.projection,
+		performanceProfile: options.previewData.performanceProfile,
 		label: `${resolveTemplate(options.viewModel, selectedTemplateId).displayLabel}预览`,
-		isRequestPlayable: (request) =>
-			resolveTemplate(options.viewModel, request.templateId).runtime.availability.status === "available",
+		isRequestPlayable: (request, group) =>
+			group.slot !== "idle" && resolveTemplate(options.viewModel, request.templateId).runtime.availability.status === "available",
 		resolveActionGroup: createTemplatePreviewGroupResolver(options.viewModel),
 		messages: {
 			unavailable: "该模板未注册到运行时或没有可用素材，无法试演",
@@ -630,7 +676,7 @@ export function mountActionTemplatesPage(
 		onStateChange: (next) => {
 			if (disposed) return;
 			state.preview = next;
-			updatePhaseUi(page, next, getTemplate());
+			updatePhaseUi(page, next, getTemplate(), getCurrentGroup());
 		},
 	});
 
@@ -645,17 +691,18 @@ export function mountActionTemplatesPage(
 		const template = getTemplate();
 		page.querySelector<HTMLElement>("[data-action-templates-stage-title]")!.textContent = template.displayLabel;
 		updateStageLabel(template);
-		updatePhaseUi(page, state.preview, template);
+		updatePhaseUi(page, state.preview, template, getCurrentGroup());
 	};
 	const playSelectedTemplate = (): void => {
 		const template = getTemplate();
-		if (template.runtime.availability.status !== "available") return;
+		const currentGroup = getCurrentGroup();
+		if (template.runtime.availability.status !== "available" || isIdlePreview(template, currentGroup)) return;
 		const actionGroupId = previewRuntime.resolveActionGroupId(template, state.selectedActionGroupId);
 		if (!actionGroupId) return;
 		preview.play({
 			id: `template:${template.id}`,
 			actionGroupId,
-			playbackMode: template.playbackType,
+			playbackMode: resolvePreviewPlaybackType(template, resolvePreviewTargetSlot(template, currentGroup)),
 			templateId: template.id,
 		});
 	};
@@ -701,7 +748,6 @@ export function mountActionTemplatesPage(
 		const card = target?.closest<HTMLButtonElement>("[data-action-templates-template]");
 		if (card) {
 			state.selectedTemplateId = card.dataset.actionTemplatesTemplate ?? state.selectedTemplateId;
-			state.selectedActionGroupId = null;
 			selectAndPlayTemplate();
 			focusSelectedRailItem();
 			return;
@@ -711,6 +757,7 @@ export function mountActionTemplatesPage(
 			return;
 		}
 		if (target?.closest("[data-action-templates-replay]")) {
+			if (isIdlePreview(getTemplate(), getCurrentGroup())) return;
 			// 重播始终对着舞台当前展示的模板：同一模板重放最近一次请求，
 			// 切换过模板则从当前模板重新起播，避免舞台与播放目标错位。
 			const lastRequest = state.preview.lastRequest;
@@ -724,7 +771,7 @@ export function mountActionTemplatesPage(
 	page.addEventListener("click", handleClick);
 	page.addEventListener("change", handleClick);
 	state.preview = preview.getState();
-	updatePhaseUi(page, state.preview, getTemplate());
+	updatePhaseUi(page, state.preview, getTemplate(), getCurrentGroup());
 	return () => {
 		disposed = true;
 		page.removeEventListener("click", handleClick);

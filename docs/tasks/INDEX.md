@@ -64,6 +64,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0101](./done/ZP-2026-0101-action-template-definition-and-authoring.md) | 动作模板数据结构与用户创作能力 | 2026-10-04 |
+| [ZP-2026-0102](./done/ZP-2026-0102-action-template-runtime-consistency.md) | 动作模板预览、复制与运行时表现一致性 | 2026-10-04 |
 | [ZP-2026-0086](./done/ZP-2026-0086-ai-first-run-setup-and-preview-route.md) | AI 首次启动配置向导与无配置体验路径 | 2026-10-02 |
 | [ZP-2026-0088](./done/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-10-02 |
 | [ZP-2026-0091](./done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-10-02 |
