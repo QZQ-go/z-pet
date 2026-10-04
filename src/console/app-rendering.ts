@@ -854,9 +854,9 @@ export function renderConsoleMarkup({
 			: "";
 
 	return `
-	    <div class="pet-console-shell" data-console-sidebar-collapsed="${windowShell?.sidebarCollapsed ?? (activeSection === "blueprint")}" data-console-sidebar-overlay="${windowShell?.sidebarOverlay ?? false}">
+	    <div class="pet-console-shell" data-console-sidebar-collapsed="${windowShell?.sidebarCollapsed ?? false}" data-console-sidebar-overlay="${windowShell?.sidebarOverlay ?? false}">
 	      <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-	      ${renderConsoleWindowToolbar(activeSection, windowShell ?? { sidebarCollapsed: activeSection === "blueprint", sidebarOverlay: false })}
+	      ${renderConsoleWindowToolbar(activeSection, windowShell ?? { sidebarCollapsed: false, sidebarOverlay: false })}
 	      ${renderConsoleSidebar({ activeSection, activeSuite, appearance })}
 		  <div class="pet-console-sidebar-scrim" data-console-sidebar-dismiss aria-hidden="true"></div>
 	      <main class="pet-console-main" data-console-main-scroll>

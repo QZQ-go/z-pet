@@ -293,8 +293,8 @@ describe("console app", () => {
 			"AI 设置",
 			"助理 Skill",
 			"图片库",
-			"交互蓝图",
 			"动作模板",
+			"交互蓝图",
 			"高级",
 		]);
 		expect(root.querySelector('[data-console-nav="assets"]')).toBeNull();

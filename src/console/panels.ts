@@ -151,6 +151,14 @@ export const PET_CONSOLE_SECTIONS = [
 		summary: "管理助理可用的 Agent Skill 来源、导入与启停。",
 	},
 	{
+		id: "action-templates",
+		group: "action-editor",
+		visibleInNavigation: true,
+		title: "动作模板",
+		eyebrow: "Action Templates",
+		summary: "浏览动作模板目录，试演模板并对照当前套组的使用情况。",
+	},
+	{
 		id: "blueprint",
 		group: "action-editor",
 		visibleInNavigation: true,
@@ -181,14 +189,6 @@ export const PET_CONSOLE_SECTIONS = [
 		title: "新增动作",
 		eyebrow: "Actions / New",
 		summary: "为当前桌宠创建一个新的非静息动作组。",
-	},
-	{
-		id: "action-templates",
-		group: "action-editor",
-		visibleInNavigation: true,
-		title: "动作模板",
-		eyebrow: "Action Templates",
-		summary: "浏览动作模板目录，试演模板并对照当前套组的使用情况。",
 	},
 	{
 		id: "gallery",
