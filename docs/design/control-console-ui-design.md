@@ -105,7 +105,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `suite` | resource library workspace | 右上角文字菜单承接全局套组操作 + 舞台优先的 suite gallery；卡片承接对象摘要、当前状态、切换和单卡低频菜单 |
 | `blueprint` | primary action authoring workspace | 顶部标题菜单 / 状态组 + 全幅线路画布 + 固定预览卡 + 按需 inspector 卡；动作素材、行为编辑与新增动作从当前上下文进入 |
 | `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
-| `action-templates` | read-only template exhibit workspace | 舞台优先的双栏展览页：左舞台 + 右详情 + 底部模板轨；只读理解与显式试演，不承接编辑 |
+| `action-templates` | read-only template exhibit workspace | 舞台优先的浏览页：左侧模板浏览列（独立滚动）+ 右侧实时预览查看器；宽窗口锁定可视高度，切换模板无需滚动页面；只读理解与显式试演，不承接编辑 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
 | `advanced` | advanced maintenance workspace | 分组设置行承接快捷键、省电模式、备份导出/导入及统一诊断复制；不展示常驻日志墙 |
 
@@ -274,12 +274,12 @@ AI 设置沿用一个 workspace 页头，下方以「连接 / 高级设置」同
 
 ### 动作模板展览页（action-templates）
 
-`动作模板` 是动作创作分组下的只读浏览工作区，回答“选中的动作模板具体怎么动”；交互蓝图仍是唯一动作创作一级入口，本页不承接任何编辑。页面遵守统一 framework contract 与 `.pet-console-main` 主滚动域：页面内部只有详情列与底部模板轨拥有局部滚动，900px 以下折为单列并回到主滚动域。
+`动作模板` 是动作创作分组下的只读浏览工作区，回答“选中的动作模板具体怎么动”；交互蓝图仍是唯一动作创作一级入口，本页不承接任何编辑。页面遵守统一 framework contract 与 `.pet-console-main` 主滚动域：宽窗口（>900px）下页面锁定在主区可视高度内，不产生页面滚动，左侧浏览列（视图切换、状态组筛选、独立滚动的模板列表）承接全部模板切换，右侧查看器承接标题行、舞台、状态与播放控制行和一行注解；900px 以下折为单列并回到主滚动域，浏览列保持在上，切换操作仍无需查找。
 
-- 当前对象是“正在查看的模板 / 动作组”：舞台是第一视觉锚点，详情列回答播放语义、时长、动效组成与素材来源；不使用介绍性 hero、假进度条或营销卡片墙。
-- “全部模板”按模板列卡，“当前套组”按动作组列卡并携带动作组名、状态组与素材状态；套组缺素材时以“示例素材”tag 明示，不冒充已保存配置。
-- 选择卡片更新选择并自动首播当前模板；播放、重播、停止仍是显式命令。loop 由预览 session 的 presence lease 心跳维持并显式停止，once 按原速回落；页面隐藏与离开即停止预览。
-- action id、motion token、required duration 等技术事实只进高级 disclosure，不进入普通主层。
+- 当前对象是“正在查看的模板 / 动作组”：舞台是第一视觉锚点；注解行只保留一条备注与浏览上下文（节奏、当前动作组、素材来源、不可用原因与修复方向）；不使用介绍性 hero、假进度条、营销卡片墙或与浏览无关的状态行。
+- “全部模板”按模板列出行并标注播放类型，“当前套组”按动作组列出行并携带动作组名与素材状态；套组缺素材时以“示例素材”明示，不冒充已保存配置。
+- 选择列表项更新选择并自动首播当前模板；播放、重播、停止仍是显式命令。loop 由预览 session 的 presence lease 心跳维持并显式停止，once 按原速回落；页面隐藏与离开即停止预览。
+- action id、motion token、required duration 等技术事实由蓝图 Inspector 的 disclosure 承接，不进入本页。
 
 ### Advanced Maintenance Workspace
 

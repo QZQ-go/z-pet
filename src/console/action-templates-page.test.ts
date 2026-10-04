@@ -171,13 +171,14 @@ describe("action-templates-page", () => {
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
 	});
 
-	it("discloses the template base slot and compatibility details", () => {
+	it("keeps technical facts off the browsing surface", () => {
 		const { host } = mountPage({ initialTemplateId: "paw-tap" });
 		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]");
 
-		expect(detail?.textContent).toContain("base-slot id");
-		expect(detail?.textContent).toContain("rest-phone");
-		expect(detail?.textContent).toContain("已通过 runtime motion contract");
+		// 技术事实由蓝图 Inspector 的 disclosure 承接，浏览页只保留播放语义。
+		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("单次播放");
+		expect(detail?.textContent).not.toContain("base-slot id");
+		expect(detail?.textContent).not.toContain("motion token");
 		expect(detail?.textContent).not.toContain("handoff");
 	});
 
@@ -185,8 +186,7 @@ describe("action-templates-page", () => {
 		const { host } = mountPage();
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
 		expect(host.querySelector("[data-action-templates-hud-detail]")?.textContent).toBe("待机模板暂不支持试演");
-		expect(host.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("基础待机");
-		expect(host.querySelector(".console-action-templates__detail-badges")?.textContent).toContain("不可试演");
+		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("不可试演");
 		clickPlay(host);
 		expect(phase(host)).toBe("idle");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-stop]")?.disabled).toBe(true);
@@ -259,7 +259,7 @@ describe("action-templates-page", () => {
 		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("alert-pop");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).not.toContain("peek-hide-reveal");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
-		expect(host.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("循环播放");
+		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("循环播放");
 		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 	});
 
@@ -313,7 +313,7 @@ describe("action-templates-page", () => {
 		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("paw-tap");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
-		expect(host.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("循环播放");
+		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("循环播放");
 		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 	});
 
@@ -382,8 +382,8 @@ describe("action-templates-page", () => {
 	it("displays actual preset cadence without presenting the legacy budget as a shared cycle", () => {
 		const { host } = mountPage({ initialTemplateId: "peek-out" });
 		const detail = host.querySelector("[data-action-templates-detail]")!;
-		expect(detail.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("预置节奏");
-		expect(detail.querySelector(".console-action-templates__detail-summary")?.textContent).not.toContain("1.5s");
+		expect(detail.textContent).toContain("预置节奏");
+		expect(detail.textContent).not.toContain("1.5s");
 		expect(detail.querySelector("[data-action-templates-preset-timing]")).toBeNull();
 	});
 
