@@ -66,6 +66,7 @@
   - loop 维持走 runtime presence lease（`presenceLeaseId` + 心跳续租 + 显式 `stop-action-group`），受控例外登记见 [pet-action-group-contract.done.md](./pet-action-group-contract.done.md)。
   - 2026-10-04：共享 session 默认消费解析后目标组的 runtime live playback；模板页、蓝图与新增动作预览保持同一执行解释，head-pat canonical once 的 live loop 不再被强制改为 once。预览传入宿主性能 profile，页面偏好变化时销毁重建。idle fallback 没有 applied action，入口明确拒绝试演。
   - 模板节奏使用显式 `motion.timingPolicy`：preset 采用各层原速，uniform 使用作者周期；复制保留策略，省略字段的旧用户定义仍为 uniform，详见 [motion semantics](./pet-action-motion-semantics.done.md)。
+  - 2026-10-04：蓝图试演的 loop 请求改为有界模式（`loopHold: 'group-duration'`）。它保留动作组的实际循环运动，但不建立 presence lease，由 runtime 临时态返回在动作组停留时长到期时落下线路回落；蓝图因此不再出现只能手动停止的循环节点。`动作模板` 展览页与新增动作预览继续使用租约通道做持续观察。
 
 ## 回归护栏
 

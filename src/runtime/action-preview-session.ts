@@ -26,13 +26,21 @@ export interface ActionPreviewRequest {
 	/**
 	 * Playback semantics handed to the runtime preview override. `once` leaves
 	 * completion to the runtime motion lifecycle plus the action group hold;
-	 * `loop` keeps the applied action looping until an explicit `stop()`, a
-	 * hidden page or `destroy()`. Loops ride the runtime presence-lease
-	 * channel (see `beginLoopPresence`), so the projected action group hold
-	 * and the host projection stay untouched. Defaults to the resolved group's
-	 * runtime playback type.
+	 * `loop` keeps the applied action looping. Loops ride the runtime
+	 * presence-lease channel (see `beginLoopPresence`), so the projected action
+	 * group hold and the host projection stay untouched. Defaults to the
+	 * resolved group's runtime playback type.
 	 */
 	playbackMode?: ActionPreviewPlaybackMode;
+	/**
+	 * How a `loop` request leaves the action once it is running. `until-stop`
+	 * (default) renews the runtime presence lease until an explicit `stop()`, a
+	 * hidden page or `destroy()`. `group-duration` skips the lease so the
+	 * runtime's own temporary-mode return fires at the resolved action group
+	 * hold — the same fallback a real click-feedback trigger takes — which keeps
+	 * authoring previews from landing on an action node that plays forever.
+	 */
+	loopHold?: 'until-stop' | 'group-duration';
 }
 
 export interface ActionPreviewSessionState<TRequest extends ActionPreviewRequest = ActionPreviewRequest> {
@@ -100,6 +108,10 @@ const DEFAULT_ACTION_PREVIEW_MESSAGES: ActionPreviewSessionMessages = {
  * long the loop survives. An explicit `stop()` releases the lease with
  * `stop-action-group`; if renewals ever stop, the runtime's lease timeout
  * returns the pet to idle on its own.
+ *
+ * Requests carrying `loopHold: 'group-duration'` deliberately skip this
+ * channel, so the runtime applies its normal temporary-mode return at the
+ * projected action group hold instead.
  */
 interface ActiveLoopPresence {
 	actionToken: PetRuntimeActionGroupMode;
@@ -289,8 +301,11 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		const playbackMode = request.playbackMode ?? group.summary.previewRuntimePlaybackType ?? 'once';
 		// Temporary slots auto-return once `editable.durationMs` elapses. A
 		// loop keeps its slot open through a presence lease that the heartbeat
-		// renews; the projected hold itself is never rewritten.
-		const presenceLeaseId = playbackMode === 'loop' && isTemporaryMode(slot)
+		// renews; the projected hold itself is never rewritten. Hosts that ask
+		// for a bounded loop omit the lease so that same temporary-mode return
+		// ends the preview at the action group hold.
+		const holdsLoopUntilStop = (request.loopHold ?? 'until-stop') === 'until-stop';
+		const presenceLeaseId = playbackMode === 'loop' && holdsLoopUntilStop && isTemporaryMode(slot)
 			? beginLoopPresence(slot, group.id, generation)
 			: undefined;
 		void runtime.dispatch({

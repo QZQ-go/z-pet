@@ -344,8 +344,9 @@ runtime 将该选择标记为不可用，不静默改用另一模板。
 `idle` 是基础待机驱动的 fallback anchor，orchestrator 不创建 idle applied
 action。模板页禁用该目标的播放并显示“待机模板暂不支持试演”，共享 session
 拒绝该请求，不将基础呼吸报告为模板执行；idle-base 模板仍可适配到有效的
-非 idle 目标试演。循环试演的持续 presence lease 与动作卡片的可感知性 cadence
-仍是显式受控例外，见 [preview lifecycle](./action-editor-once-preview-lifecycle.done.md)。
+非 idle 目标试演。循环试演的持续 presence lease、蓝图试演的有界 loop（按动作组
+停留时长回落，不再依赖租约）与动作卡片的可感知性 cadence 仍是显式受控例外，见
+[preview lifecycle](./action-editor-once-preview-lifecycle.done.md)。
 
 调查基线及复现范围见[调查报告](../../material/reports/action-template-runtime-consistency-investigation-2026-10-04.md)，
 修复与验证已完成，回执见[ZP-2026-0102](../../tasks/done/ZP-2026-0102-action-template-runtime-consistency.md)。

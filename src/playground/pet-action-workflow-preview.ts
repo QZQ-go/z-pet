@@ -103,6 +103,10 @@ export function mountActionWorkflowPreview(
 			id: chain.id,
 			actionGroupId: chain.action.id,
 			playbackMode: group?.summary.previewRuntimePlaybackType ?? 'once',
+			// The blueprint is an authoring view of the runtime, so a looping
+			// action still has to land back on the hub: keep the runtime's loop
+			// motion but let the action group hold end it, like a real trigger.
+			loopHold: 'group-duration',
 			chain,
 		});
 	};

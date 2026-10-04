@@ -220,6 +220,26 @@ describe('action preview session', () => {
 		expect(host.querySelector('.pet-stage')?.classList.contains('pet--idle')).toBe(true);
 	});
 
+	it('ends a bounded loop at the action group hold instead of holding the lease open', () => {
+		const { host, session, state, groupBySlot, holdMs } = mountSession();
+		const group = groupBySlot('feedback-head-pat');
+		session.play({ id: 'bounded-loop', actionGroupId: group.id, playbackMode: 'loop', loopHold: 'group-duration' });
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('action');
+		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('loop');
+		// The loop motion still runs for the whole hold; only the hold ends it,
+		// so the preview cannot outlive the action group it is previewing.
+		vi.advanceTimersByTime(holdMs('feedback-head-pat') - PET_FLIP_TRANSITION_MS - 1);
+		expect(state().phase).toBe('action');
+		vi.advanceTimersByTime(1);
+		expect(state().phase).toBe('fallback');
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('idle');
+		expect(state().request).toBeNull();
+		expect(state().lastRequest?.id).toBe('bounded-loop');
+		expect(host.querySelector('.pet-stage')?.classList.contains('pet--idle')).toBe(true);
+	});
+
 	it('restarts a loop from a fresh playback origin on replay', () => {
 		const { host, session, state, groupBySlot } = mountSession();
 		session.play({ id: 'loop-head-pat', actionGroupId: groupBySlot('feedback-head-pat').id, playbackMode: 'loop' });

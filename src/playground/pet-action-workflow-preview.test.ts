@@ -75,15 +75,17 @@ describe('action workflow preview session', () => {
 		expect(state().phase).toBe('idle');
 	});
 
-	it('keeps the runtime head-pat motion looping until the preview is stopped', () => {
-		const { host, preview, chain, state } = mountPreview();
+	it('returns a looping head-pat to idle at the action group hold', () => {
+		const { host, preview, data, chain, state } = mountPreview();
+		const holdMs = data.projection.actionGroups.find((group) => group.slot === 'feedback-head-pat')!.editable.durationMs;
 		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('loop');
 		expect(state().phase).toBe('action');
-		vi.advanceTimersByTime(30_000);
+		vi.advanceTimersByTime(holdMs - PET_FLIP_TRANSITION_MS - 1);
 		expect(state().phase).toBe('action');
-		preview.stop();
+		vi.advanceTimersByTime(1);
+		expect(state().phase).toBe('fallback');
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(state().phase).toBe('idle');
 	});
@@ -101,8 +103,11 @@ describe('action workflow preview session', () => {
 		if (templateId === 'sleepy-float' || templateId === 'thinking-tilt') {
 			expect(stage.dataset.petEffectPresets).toContain('soft-opacity-breath');
 		}
-		vi.advanceTimersByTime(30_000);
-		expect(state().phase).toBe('action');
+		const holdMs = data.projection.actionGroups.find((group) => group.id === 'rest-phone')!.editable.durationMs;
+		vi.advanceTimersByTime(holdMs - PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('fallback');
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('idle');
 	});
 
 	it('uses the host low-power profile when rendering a loop preview', () => {

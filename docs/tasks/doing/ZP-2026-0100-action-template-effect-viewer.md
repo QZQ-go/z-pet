@@ -22,6 +22,7 @@ Related: docs/design/action-orchestration-workspace/INDEX.md, docs/architecture/
 - 2026-10-04 展览页 UI 重构：页面由“工具行 + 左舞台右详情 + 底部模板轨（需滚动切换）”改为“左侧模板浏览列 + 右侧实时预览查看器”。宽窗口（>900px）下页面锁定主区可视高度、不产生页面滚动，模板列表独立滚动，切换模板不再要求滚动窗口；详情收敛为一行备注加浏览上下文（节奏、当前动作组、素材来源、不可用原因与修复方向），技术 disclosure（action id、motion token、required duration）从本页移除，由蓝图 Inspector 承接。设计文档 `control-console-ui-design.md` 已同步；`1100×760 / 960×600 / 820×620 / 560×420` 四档浏览器复核无页面级横向溢出，宽窗口无页面滚动，浅色 / 深色主题正常。
 - 当前事实：动作模板页是只读理解 / 浏览入口，交互蓝图仍是唯一动作创作一级入口；预览不写入套组、触发关系或 preferences。
 - 剩余工作：确认 motion metadata 的中文词汇；补验 reduced-motion、错误恢复和蓝图完整返回上下文；素材切换 / 素材 rail 与维护者三层对照面仍是后续范围。
+- 2026-10-04 用户反馈「交互蓝图里循环动作不会自动回到静息」：蓝图试演改为有界 loop（`loopHold: "group-duration"`，不建立 presence lease），按动作组停留时长回落；`动作模板` 展览页与新增动作预览的租约持续观察语义不变。逐模板与真桌宠 runtime 的一一对应仍属后续范围。
 - 下一步：在当前实现上完成仓库门禁和剩余浏览器证据，不重复抽取已落地的 session 或重建展览页；每次独立切片同步实现入口、验证范围和 `Updated` 日期。
 - 2026-10-04 用户反馈后的预览一致性修复已完成：[ZP-2026-0102](../done/ZP-2026-0102-action-template-runtime-consistency.md)统一目标组、live playback、节奏和功耗条件，明确idle不可试演，并补旧卡片计时、同槽位多组选择和显式空素材池边界。新增正常runtime / preview直接对照及三尺寸浏览器证据，原调查基线及修复回执见[一致性调查](../../material/reports/action-template-runtime-consistency-investigation-2026-10-04.md)。本任务其他剩余范围继续按上方摘要推进。
 
@@ -77,6 +78,8 @@ loop 预览不再改写动作组 `editable.durationMs`（早期用 24h hold 覆�
 - session 以 `PET_PRESENCE_HEARTBEAT_INTERVAL_MS`（15s）节奏派发 `renew-action-group-presence` 续租；
 - 显式 `stop()` 通过 `stop-action-group` 释放租约；重播、页面隐藏与销毁同样终止心跳；
 - 心跳停止时由 runtime 自身的 lease timeout（`PET_PRESENCE_LEASE_TIMEOUT_MS`，120s）把桌宠收回静息，不依赖 UI 侧计时兜底，也不伪造动作组停留时长。
+
+2026-10-04 补充：蓝图试演不再沿用这条租约路径。用户反馈「交互蓝图里点循环动作不会在停留时长后回到静息」后，蓝图请求改为有界 loop（`loopHold: "group-duration"`）：保留动作组实际循环运动，但不携带 `presenceLeaseId`，由 runtime 临时态返还在 `editable.durationMs` 到期时结束试演。租约通道继续服务动作模板展览页与新增动作预览的持续观察。逐模板与真桌宠 runtime 的一一对应仍留给后续范围。
 
 ### 当前套组 / 全部模板行为
 
