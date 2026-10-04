@@ -74,34 +74,61 @@
   flex: 0 0 auto;
 }
 
+/* 范围切换是文字级 tab：只有状态组筛选保留框状控件，避免“双胶囊”叠在列表上。 */
 .console-action-templates__view-switch {
   display: flex;
   gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--console-action-templates-line);
-  border-radius: var(--pet-ui-radius-pill);
-  background: var(--console-action-templates-soft);
+  border-bottom: 1px solid var(--console-action-templates-line);
 }
 
 .console-action-templates__view-tab {
-  flex: 1 1 0;
-  min-width: 0;
+  position: relative;
   min-height: 28px;
-  padding: 4px 10px;
-  border-color: transparent;
+  padding: 4px 8px 8px;
+  border: 0;
+  background: transparent;
   color: var(--pet-ui-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
   white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--pet-ui-motion-fast);
 }
 
-.console-action-templates__view-tab.is-active {
-  border-color: var(--pet-ui-border);
-  background: var(--pet-ui-surface);
+.console-action-templates__view-tab:hover {
   color: var(--pet-ui-text);
+}
+
+/* 选中只靠文字色和底部 accent 标线区分，不切换字重，避免标签宽度抖动。 */
+.console-action-templates__view-tab.is-active {
+  color: var(--pet-ui-text);
+}
+
+.console-action-templates__view-tab.is-active::after {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--pet-ui-accent);
+  content: "";
+}
+
+.console-action-templates__view-tab:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
 }
 
 .console-action-templates__filter {
   width: 100%;
   min-height: 30px;
+}
+
+.console-action-templates__filter-menu {
+  width: 100%;
 }
 
 .console-action-templates__list {
@@ -365,6 +392,10 @@
   }
 
   .console-action-templates__item {
+    transition-duration: 0.001ms !important;
+  }
+
+  .console-action-templates__view-tab {
     transition-duration: 0.001ms !important;
   }
 }

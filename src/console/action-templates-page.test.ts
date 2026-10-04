@@ -163,6 +163,24 @@ describe("action-templates-page", () => {
 		expect(host.querySelectorAll("[data-action-templates-template]").length).toBeGreaterThan(1);
 	});
 
+	it("uses the shared select menu for the state-group filter", () => {
+		const { host } = mountPage();
+		const nativeSelect = host.querySelector<HTMLSelectElement>("[data-action-templates-state-filter]");
+		const menu = host.querySelector<HTMLElement>("[data-action-templates-state-filter-menu]");
+		const trigger = menu?.querySelector<HTMLButtonElement>(".pet-ui-select-menu__trigger");
+
+		expect(nativeSelect?.classList.contains("pet-ui-native-select-proxy")).toBe(true);
+		expect(menu?.classList.contains("pet-ui-select-menu")).toBe(true);
+		expect(menu?.classList.contains("pet-ui-select-menu--compact")).toBe(true);
+		expect(trigger?.textContent?.trim()).toBe("全部状态组");
+
+		trigger?.click();
+		expect(menu?.querySelector<HTMLElement>(".pet-ui-select-menu__list")?.hidden).toBe(false);
+		menu?.querySelector<HTMLButtonElement>('[data-select-menu-value="working"]')?.click();
+		expect(nativeSelect?.value).toBe("working");
+		expect(trigger?.textContent?.trim()).toBe("工作");
+	});
+
 	it("disables unavailable initial templates without blocking later available selections", () => {
 		const { host } = mountPage({ initialTemplateId: "slow-blink" });
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);

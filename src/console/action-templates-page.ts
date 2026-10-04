@@ -19,6 +19,11 @@ import {
 	formatPetActionDurationText,
 	getPetActionPlaybackSemantics,
 } from "./action-effect-presentation";
+import {
+	createSelectMenuController,
+	renderSelectMenu,
+	syncSelectMenuFromSelect,
+} from "./select-menu";
 
 export type ActionTemplatesViewMode = "all" | "current-suite";
 export type ActionTemplatesStateFilter = PetActionEditorStateGroupId | "all";
@@ -65,6 +70,11 @@ const STATE_GROUP_LABELS: Record<ActionTemplatesStateFilter, string> = {
 	expression: "表情",
 	working: "工作",
 };
+
+const STATE_GROUP_OPTIONS = (Object.keys(STATE_GROUP_LABELS) as ActionTemplatesStateFilter[]).map((value) => ({
+	value,
+	label: STATE_GROUP_LABELS[value],
+}));
 
 function normalizeTemplateId(
 	viewModel: ActionTemplatesViewModel,
@@ -117,8 +127,8 @@ function isIdlePreview(template: ActionTemplateView, group: ActionTemplateCurren
 }
 
 function renderStateFilterOptions(filter: ActionTemplatesStateFilter): string {
-	return (Object.keys(STATE_GROUP_LABELS) as ActionTemplatesStateFilter[])
-		.map((id) => `<option value="${id}"${id === filter ? " selected" : ""}>${STATE_GROUP_LABELS[id]}</option>`)
+	return STATE_GROUP_OPTIONS
+		.map(({ value, label }) => `<option value="${value}"${value === filter ? " selected" : ""}>${label}</option>`)
 		.join("");
 }
 
@@ -302,10 +312,17 @@ function renderPageShell(
 			<aside class="console-action-templates__browser" aria-label="动作模板浏览">
 				<div class="console-action-templates__browser-controls">
 					<div class="console-action-templates__view-switch" role="group" aria-label="模板范围">
-						<button class="pet-ui-button pet-ui-button--ghost console-action-templates__view-tab${state.viewMode === "all" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "all"}" data-action-templates-view="all">全部模板</button>
-						<button class="pet-ui-button pet-ui-button--ghost console-action-templates__view-tab${state.viewMode === "current-suite" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "current-suite"}" data-action-templates-view="current-suite">当前套组</button>
+						<button class="console-action-templates__view-tab${state.viewMode === "all" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "all"}" data-action-templates-view="all">全部模板</button>
+						<button class="console-action-templates__view-tab${state.viewMode === "current-suite" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "current-suite"}" data-action-templates-view="current-suite">当前套组</button>
 					</div>
-					<select class="pet-ui-select pet-ui-select--compact console-action-templates__filter" data-action-templates-state-filter aria-label="状态组筛选">${renderStateFilterOptions(state.stateFilter)}</select>
+					<select class="pet-ui-select pet-ui-select--compact console-action-templates__filter pet-ui-native-select-proxy" data-action-templates-state-filter aria-label="状态组筛选" aria-hidden="true" tabindex="-1">${renderStateFilterOptions(state.stateFilter)}</select>
+					${renderSelectMenu({
+						options: STATE_GROUP_OPTIONS,
+						currentValue: state.stateFilter,
+						ariaLabel: "状态组筛选",
+						menuAttribute: "data-action-templates-state-filter-menu",
+						className: "console-action-templates__filter-menu",
+					})}
 				</div>
 				<div class="console-action-templates__list" data-action-templates-rail role="group" aria-label="${isCurrentSuite ? "当前套组动作组列表" : "动作模板列表"}">${renderTemplateList(viewModel, state)}</div>
 			</aside>
@@ -605,7 +622,16 @@ export function mountActionTemplatesPage(
 	root.innerHTML = renderPageShell(options.viewModel, state);
 	const page = root.querySelector<HTMLElement>("[data-action-templates-page]")!;
 	const previewHost = page.querySelector<HTMLElement>("[data-action-templates-preview-host]")!;
+	const filterSelect = page.querySelector<HTMLSelectElement>("[data-action-templates-state-filter]");
+	const filterMenu = page.querySelector<HTMLElement>("[data-action-templates-state-filter-menu]");
+	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
+		menus: filterMenu ? [filterMenu] : [],
+	});
 	let disposed = false;
+	mountSelectMenu({
+		menu: filterMenu,
+		select: filterSelect,
+	});
 
 	// One isolated runtime for the whole page stay. Template selection only
 	// changes page state; play/stop/replay requests and the per-request
@@ -687,6 +713,7 @@ export function mountActionTemplatesPage(
 		const target = event.target instanceof Element ? event.target : null;
 		const view = target?.closest<HTMLButtonElement>("[data-action-templates-view]");
 		if (view) {
+			closeSelectMenus();
 			state.viewMode = view.dataset.actionTemplatesView as ActionTemplatesViewMode;
 			renderRailAndDetail();
 			return;
@@ -694,11 +721,13 @@ export function mountActionTemplatesPage(
 		const filter = target?.closest<HTMLSelectElement>("[data-action-templates-state-filter]");
 		if (filter) {
 			state.stateFilter = filter.value as ActionTemplatesStateFilter;
+			syncSelectMenuFromSelect({ menu: filterMenu, select: filterSelect });
 			renderRailAndDetail();
 			return;
 		}
 		const suiteGroupCard = target?.closest<HTMLButtonElement>("[data-action-templates-suite-group]");
 		if (suiteGroupCard) {
+			closeSelectMenus();
 			state.selectedActionGroupId = suiteGroupCard.dataset.actionTemplatesSuiteGroup ?? null;
 			const templateId = suiteGroupCard.dataset.actionTemplatesTemplate;
 			if (templateId !== undefined) state.selectedTemplateId = normalizeTemplateId(options.viewModel, templateId, state.selectedActionGroupId);
@@ -708,6 +737,7 @@ export function mountActionTemplatesPage(
 		}
 		const card = target?.closest<HTMLButtonElement>("[data-action-templates-template]");
 		if (card) {
+			closeSelectMenus();
 			state.selectedTemplateId = card.dataset.actionTemplatesTemplate ?? state.selectedTemplateId;
 			selectAndPlayTemplate();
 			focusSelectedRailItem();
@@ -735,6 +765,7 @@ export function mountActionTemplatesPage(
 	updatePhaseUi(page, state.preview, getTemplate(), getCurrentGroup());
 	return () => {
 		disposed = true;
+		closeSelectMenus();
 		page.removeEventListener("click", handleClick);
 		page.removeEventListener("change", handleClick);
 		preview.destroy();
