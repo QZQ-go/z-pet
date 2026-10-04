@@ -4,7 +4,7 @@ Priority: P2
 Title: 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放）
 Owner: qzq
 Created: 2026-09-21
-Updated: 2026-09-22
+Updated: 2026-10-04
 Scope: assets / suite-packaging
 Parent: -
 Children: -
@@ -36,7 +36,7 @@ Related: ZP-2026-0008（动画双会话总计划，动画路线已归档）；ZP
 **运行时原生机制**（当前 main，WebView 播放路径，本任务可用的三个原生通道）：
 
 1. 全局待机驱动：`src/runtime/pet-idle-animation-driver.ts`，对任何宠物生效（呼吸 4.8s 周期 ±4px、摇摆 5.6s 周期 ±1.6°、缩放 1.8%），无需素材，非本任务内容。
-2. 效果预设动作：`src/runtime/pet-applied-actions.ts` + `pet-motion-contract.ts`，在**单帧图上**施加变换/旋转/裁剪/滤镜运动（translate-y-bob、scale-pulse、micro-tilt 等 8 种预设组合成的模板）。套组经 `suite.actionEditorActionGroupSettings[slot].selectedAppliedActionId` 绑定运行时注册模板 ID（`pet-suite-package-manifest.ts:373` 会保留该字段）。可用模板 ID 见 `pet-action-template-catalog.ts` 的 `RUNTIME_REGISTERED_ACTION_IDS`（soft-breath、paw-tap、stretch-pop、sleepy-float、drowsy-drop、peek-out、double-take、thinking-tilt、smug-tilt、stumble-bounce、notice-pop、follow-look、edge-peek、panic-shake、expression-pop、expression-*-pop 系列）。绑空或绑无效 ID 时运行时回退到各状态默认模板，不会报错。
+2. 效果预设动作：`src/runtime/pet-applied-actions.ts` + `pet-motion-contract.ts`，在**单帧图上**施加变换/旋转/裁剪/滤镜运动（translate-y-bob、scale-pulse、micro-tilt 等 8 种预设组合成的模板）。套组经 `suite.actionEditorActionGroupSettings[slot].selectedAppliedActionId` 绑定运行时注册模板 ID（`pet-suite-package-manifest.ts:373` 会保留该字段）。可用模板 ID 见 `pet-action-template-catalog.ts` 的 `RUNTIME_REGISTERED_ACTION_IDS`（soft-breath、paw-tap、stretch-pop、sleepy-float、drowsy-drop、peek-out、double-take、thinking-tilt、smug-tilt、stumble-bounce、notice-pop、follow-look、edge-peek、panic-shake，以及 4 个代表性表情弹出模板 expression-pop、expression-singing-pop、expression-crying-pop、expression-angry-pop）。绑空或绑无效 ID 时运行时回退到各状态默认模板，不会报错。
 3. 动作组素材池：`src/runtime/pet-runtime.ts` 的 `selectRuntimeMaterialForActionGroup`——动作组每次激活时从启用素材中洗牌袋抽取一帧展示（抽完重置、避免连续重复）。套组经 `suite.actionGroupMaterialPools` 携带（`{actionGroupId, coverAssetRef, materialRefs:[{assetRef:{type:'package',assetId},enabled,label}]}`，见 `pet-preferences-types.ts:75` 与 `pet-suite-package-manifest.ts:62`）。**这是差分帧的原生落点**：注意它是「每次激活随机换帧」的变体机制，不是状态内连续逐帧播放；当前 main 运行时没有状态内逐帧播放能力，本任务不引入该代码。
 
 **参照物**：内置小Z 每个状态有 2~3 帧（`src/asset-store/pet-bundled-assets.ts` 中 `*-2.webp`/`*-3.webp` 注册为系统画廊项），效果动作的观感基准以小Z 为准。
@@ -81,7 +81,7 @@ Related: ZP-2026-0008（动画双会话总计划，动画路线已归档）；ZP
 | feedback-shy | smug-tilt |
 | feedback-phone-call | double-take |
 | feedback-thinking | thinking-tilt |
-| expression / expression-* | expression-pop / expression-<名>-pop |
+| expression / expression-* | expression-pop、expression-singing-pop、expression-crying-pop、expression-angry-pop（按表情槽位复用代表模板） |
 
 ## 验收标准
 

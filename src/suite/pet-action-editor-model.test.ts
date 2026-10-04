@@ -748,14 +748,14 @@ describe("pet-action-editor-model", () => {
 
 	it("exposes basic LLM-controlled expression action templates", () => {
 		const expectations = [
-			["expression", "expression-pop", "表情弹出"],
-			["expression-singing", "expression-singing-pop", "唱歌弹出"],
-			["expression-crying", "expression-crying-pop", "大哭弹出"],
-			["expression-angry", "expression-angry-pop", "生气弹出"],
-			["expression-happy", "expression-happy-pop", "开心弹出"],
-			["expression-sleepy", "expression-sleepy-pop", "困倦弹出"],
-			["expression-smug", "expression-smug-pop", "得意弹出"],
-			["expression-confused", "expression-confused-pop", "疑惑弹出"],
+			["expression", "expression-pop", "强调弹出"],
+			["expression-singing", "expression-singing-pop", "轻快歪头弹出"],
+			["expression-crying", "expression-crying-pop", "停顿歪头弹出"],
+			["expression-angry", "expression-angry-pop", "警觉歪头弹出"],
+			["expression-happy", "expression-pop", "强调弹出"],
+			["expression-sleepy", "expression-crying-pop", "停顿歪头弹出"],
+			["expression-smug", "expression-singing-pop", "轻快歪头弹出"],
+			["expression-confused", "expression-crying-pop", "停顿歪头弹出"],
 		] as const;
 
 		for (const [slot, selectedAppliedActionId, label] of expectations) {

@@ -114,12 +114,12 @@ describe("action-templates-view-model", () => {
 			actionGroupSettings: {},
 		});
 
-		expect(viewModel.allTemplates).toHaveLength(27);
+		expect(viewModel.allTemplates).toHaveLength(23);
 		expect(viewModel.allTemplates.map((template) => template.id)).toEqual(
 			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "paw-tap"]),
 		);
 
-		expect(viewModel.exhibitTemplates).toHaveLength(22);
+		expect(viewModel.exhibitTemplates).toHaveLength(18);
 		expect(viewModel.exhibitTemplates.every((template) => template.runtime.registered)).toBe(true);
 		expect(
 			viewModel.exhibitTemplates.every(

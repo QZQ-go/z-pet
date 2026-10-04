@@ -34,7 +34,7 @@ describe('pet motion lifecycle', () => {
 	it.each([
 		['stumble-bounce', 'working', 980],
 		['stumble-bounce', 'rest-phone', 1700],
-		['expression-confused-pop', 'working', 1200],
+		['expression-crying-pop', 'working', 1200],
 	] as const)('completes %s and its preset copy together in %s', (id, mode, durationMs) => {
 		vi.useFakeTimers();
 		try {
@@ -103,7 +103,7 @@ describe('pet motion lifecycle', () => {
 
 	it.each([
 		['stumble-bounce', 980],
-		['expression-confused-pop', 1200],
+		['expression-crying-pop', 1200],
 	] as const)('hands working %s to base motion as soon as its longest preset finishes', (id, durationMs) => {
 		vi.useFakeTimers();
 		try {

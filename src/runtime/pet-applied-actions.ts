@@ -71,10 +71,10 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	'expression-singing': 'expression-singing-pop',
 	'expression-crying': 'expression-crying-pop',
 	'expression-angry': 'expression-angry-pop',
-	'expression-happy': 'expression-happy-pop',
-	'expression-sleepy': 'expression-sleepy-pop',
-	'expression-smug': 'expression-smug-pop',
-	'expression-confused': 'expression-confused-pop',
+	'expression-happy': 'expression-pop',
+	'expression-sleepy': 'expression-crying-pop',
+	'expression-smug': 'expression-singing-pop',
+	'expression-confused': 'expression-crying-pop',
 };
 
 
@@ -195,7 +195,7 @@ export function getSlotLocalAppliedPetActionsForMode(
 	mode: PetMode,
 	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetAppliedPetAction[] {
-	return getRuntimeActionTemplateCatalog(templateDefinitions).filter((action) => action.mode === mode);
+	return getAppliedPetActionsForMode(mode, templateDefinitions, { includeGlobalFallback: false });
 }
 
 export function getAppliedPetActionsForMode(
@@ -204,9 +204,17 @@ export function getAppliedPetActionsForMode(
 	options: { includeGlobalFallback?: boolean } = {},
 ): PetAppliedPetAction[] {
 	const registry = resolveTemplateRegistry(templateDefinitions);
-	const slotLocalActions = getRegistryCatalog(registry)
-		.map((entry) => entry.adaptedAction)
-		.filter((action) => action.mode === mode);
+	const isExpressionMode = mode.startsWith('expression');
+	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(mode);
+	const slotLocalActions = registry.entries
+		.filter((entry) =>
+			entry.definition.baseSlot === mode ||
+			(isExpressionMode && entry.definition.id === defaultAppliedActionId),
+		)
+		.flatMap((entry) => {
+			const result = adaptRegistryAction(registry, entry.definition.id, mode);
+			return result.ok ? [result.adaptedAction] : [];
+		});
 	if (mode === 'idle' || options.includeGlobalFallback === false) return slotLocalActions;
 	const fallback = adaptRegistryAction(registry, GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID, mode);
 	return fallback.ok && !slotLocalActions.some((action) => action.reviewActionId === GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID)

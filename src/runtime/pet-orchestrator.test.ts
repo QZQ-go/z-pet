@@ -381,6 +381,15 @@ describe('createPetOrchestrator', () => {
     expect(orchestrator.getMode()).toBe('idle');
   });
 
+  it('uses the representative expression pop when no explicit action is selected', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
+
+    expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'expression-happy' }).appliedAction).toMatchObject({
+      reviewActionId: 'expression-pop',
+      mode: 'expression-happy',
+    });
+  });
+
   it('clears the completion contract after returning', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
