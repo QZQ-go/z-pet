@@ -17,6 +17,7 @@
 - 控制台只保留 `交互蓝图` 一个动作创作一级入口；全量动作独立为节点，多入口共享节点，未连接动作仍可编辑与试演。素材总览退出正式路径。
 - 同组的 `动作模板` 页是只读理解 / 浏览入口（2026-10-02 裁决、已实现 MVP）：可试演模板但不保存任何配置，蓝图 inspector 的“查看动作模板”只是携带上下文跳转，不改变唯一创作入口结论。方案见 [模板展览页方案](../../tasks/doing/ZP-2026-0100-action-template-effect-viewer.md)。
 - 蓝图 inspector 就地编辑停留时长、动作模板与触发方式；未绑定线路点击后就地修复，不再跳转编辑页（见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)）。
+- 动作节点卡只保留封面、名字、素材计数与异常状态标记；素材明细、模板、时长、回落目标与常态状态 chip 统一由 inspector 承接，hub 节点为一行标题加一行角色说明（见 [0012](./decisions/0012-node-card-visual-first.md)）。
 - 画布采用统一输入：滚动平移、Shift＋滚轮横向平移、Ctrl/⌘＋滚动或捏合缩放，均支持左键或中键拖动；不区分设备或平台（见 [0010](./decisions/0010-unified-canvas-input.md)）。缩放围绕指针，拖动结束不触发节点或线路，重置恢复初始视图。
 - 内部编辑子页保持蓝图导航选中并提供返回命令；返回后恢复状态组、所选动作、缩放、画布平移和 inspector 滚动。
 
@@ -40,6 +41,7 @@
 | [decisions/0008-selected-node-route-preview.md](./decisions/0008-selected-node-route-preview.md) | accepted | 选中节点后从预览标题栏播放其绑定线路 |
 | [decisions/0009-canvas-first-workspace.md](./decisions/0009-canvas-first-workspace.md) | accepted / partial superseded | 全幅画布、窗口控件行工具、固定预览与按需属性卡 |
 | [decisions/0010-unified-canvas-input.md](./decisions/0010-unified-canvas-input.md) | accepted | 统一滚动平移与修饰键 / 捏合缩放，移除设备选择 |
+| [decisions/0012-node-card-visual-first.md](./decisions/0012-node-card-visual-first.md) | accepted | 节点卡只保留封面 / 名字 / 素材计数 / 异常标记，细节折叠进 inspector |
 
 ## 开放问题
 

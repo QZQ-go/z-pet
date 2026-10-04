@@ -692,7 +692,7 @@
 
 .pet-action-workflow__graph-node > .pet-action-workflow__node {
 	width: 100%;
-	min-height: 100px;
+	min-height: 114px;
 	box-sizing: border-box;
 	box-shadow: 0 2px 0 rgba(36, 36, 33, 0.04);
 }
@@ -776,7 +776,7 @@
 
 .pet-action-workflow__hub-phase {
 	color: var(--pet-ui-text-muted);
-	font-size: 11px;
+	font-size: 12px;
 	line-height: 1.35;
 }
 
@@ -788,12 +788,12 @@
 .pet-action-workflow__edge-label {
 	position: absolute;
 	z-index: 2;
-	padding: 3px 8px;
+	padding: 4px 10px;
 	border: 1px solid var(--pet-ui-border-strong);
 	border-radius: 6px;
 	background: var(--pet-ui-surface);
 	color: var(--pet-ui-text);
-	font-size: 10px;
+	font-size: 12px;
 	font-weight: 600;
 	font-family: inherit;
 	white-space: nowrap;
@@ -925,41 +925,22 @@ button.pet-action-workflow__node:focus-visible {
 	background: transparent;
 }
 
-.pet-action-workflow__node-kicker {
-	color: var(--pet-ui-text-subtle);
-	font-family: var(--pet-ui-font-display);
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-}
-
 .pet-action-workflow__node-title {
-	font-size: 13px;
+	font-size: 14px;
 	line-height: 1.3;
 	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 
-.pet-action-workflow__node-meta {
-	color: var(--pet-ui-text-muted);
-	font-size: 12px;
-	line-height: 1.4;
-}
-
-.pet-action-workflow__node-fallback {
-	color: var(--pet-ui-text-subtle);
-}
-
 .pet-action-workflow__node--action {
 	flex-direction: row;
-	align-items: flex-start;
-	gap: 8px;
+	align-items: center;
+	gap: 10px;
 }
 
-.pet-action-workflow__node--action img {
-	width: 56px;
-	height: 56px;
+.pet-action-workflow__node--action .pet-action-workflow__node-cover {
+	width: 96px;
+	height: 96px;
 	flex: 0 0 auto;
 	border: 1px solid var(--pet-action-workflow-hairline);
 	border-radius: 8px;
@@ -986,15 +967,15 @@ button.pet-action-workflow__node:focus-visible {
 .pet-action-workflow__node--action .pet-action-workflow__node-copy {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	justify-content: center;
+	gap: 6px;
 	flex: 1 1 auto;
 }
 
-.pet-action-workflow__node-materials {
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	min-height: 22px;
+.pet-action-workflow__node-note {
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+	line-height: 1.35;
 }
 
 .pet-action-workflow__material-thumb {
@@ -1009,13 +990,6 @@ button.pet-action-workflow__node:focus-visible {
 	background: var(--pet-ui-bg);
 	cursor: pointer;
 	overflow: hidden;
-}
-
-.pet-action-workflow__material-thumb.is-compact {
-	width: 22px;
-	height: 22px;
-	padding: 1px;
-	border-radius: 4px;
 }
 
 .pet-action-workflow__material-thumb:hover,
@@ -1046,11 +1020,6 @@ button.pet-action-workflow__node:focus-visible {
 	background: color-mix(in srgb, #20201d 72%, transparent);
 	color: #fff;
 	font-size: 8px;
-}
-
-.pet-action-workflow__material-more {
-	color: var(--pet-ui-text-muted);
-	font-size: 11px;
 }
 
 .pet-action-workflow__section-heading {
@@ -1441,7 +1410,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__graph-node > .pet-action-workflow__node {
-	min-height: 88px;
+	min-height: 114px;
 	border-radius: 6px;
 	box-shadow: 0 1px 0 rgba(36, 36, 33, 0.05);
 }
@@ -1449,17 +1418,6 @@ button.pet-action-workflow__node:focus-visible {
 .pet-action-workflow__node {
 	padding: 9px;
 	border-color: color-mix(in srgb, var(--pet-ui-border-strong) 72%, transparent);
-}
-
-.pet-action-workflow__node-kicker { font-size: 10px; }
-.pet-action-workflow__node-title { font-size: 12px; }
-.pet-action-workflow__node-meta { font-size: 11px; }
-
-.pet-action-workflow__node--action img,
-.pet-action-workflow__node--action .pet-action-workflow__node-cover--empty {
-	width: 48px;
-	height: 48px;
-	border-radius: 6px;
 }
 
 .pet-action-workflow__inspector {
@@ -1672,7 +1630,6 @@ button.pet-action-workflow__node:focus-visible {
 	gap: 6px;
 }
 
-.pet-action-workflow__node-kicker,
 .pet-action-workflow__kicker {
 	letter-spacing: 0;
 }

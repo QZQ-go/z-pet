@@ -24,12 +24,12 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-04 |
 | [ZP-2026-0100](./doing/ZP-2026-0100-action-template-effect-viewer.md) | 动作模板展览页与蓝图 Inspector 正式落实 | 2026-10-04 |
 | [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-02 |
 | [ZP-2026-0097.5](./doing/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-02 |
 | [ZP-2026-0097.6](./doing/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-02 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-27 |
-| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-09-04 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-09-04 |
 | [ZP-2026-0006](./doing/ZP-2026-0006-dcomp-revival-roadmap.md) | DComp Revival Roadmap | 2026-09-04 |

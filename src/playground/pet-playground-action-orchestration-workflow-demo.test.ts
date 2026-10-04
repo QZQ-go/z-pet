@@ -486,9 +486,12 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.textContent).toContain('摸头反馈组');
 		expect(root.textContent).toContain('回到静息');
 
-		const headPatNode = root.querySelector('[data-action-workflow-node="feedback-head-pat"]');
+		const headPatNode = root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]');
 		expect(headPatNode).not.toBeNull();
-		expect(headPatNode?.querySelector('[data-action-workflow-node-fallback]')?.textContent).toContain('回到静息');
+		headPatNode?.click();
+		const inspector = root.querySelector('[data-action-workflow-inspector]');
+		expect(inspector?.textContent).toContain('回落目标');
+		expect(inspector?.textContent).toContain('回到静息');
 		expect(root.querySelector('[data-action-workflow-edge="chain-pet-click.head-feedback-head-pat"][data-action-workflow-edge-kind="trigger"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-edge-trigger="trigger-pet-click.head"]')?.textContent).toContain('摸头');
 

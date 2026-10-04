@@ -122,22 +122,16 @@ function renderActionNodeCover(coverSrc: string | null, name: string): string {
 	return `<span class="pet-action-workflow__node-cover pet-action-workflow__node-cover--empty" aria-hidden="true"></span>`;
 }
 
-function renderMaterialThumb(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number, compact = false): string {
+function renderMaterialThumb(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number): string {
 	const label = material.isCover ? `${actionName}封面` : `${actionName}素材 ${index + 1}`;
-	if (compact) {
-		return `<span class="pet-action-workflow__material-thumb is-compact${material.enabled ? '' : ' is-disabled'}" aria-hidden="true">${material.src ? `<img src="${escapeHtml(material.src)}" alt="" />` : '<span></span>'}${material.isCover ? '<small>封面</small>' : ''}</span>`;
-	}
-	return `<button class="pet-action-workflow__material-thumb${compact ? ' is-compact' : ''}${material.enabled ? '' : ' is-disabled'}" type="button" data-action-workflow-preview-material="${escapeHtml(material.src ?? '')}" data-action-workflow-preview-material-label="${escapeHtml(label)}" aria-label="预览${escapeHtml(label)}"${material.src ? '' : ' disabled'}>${material.src ? `<img src="${escapeHtml(material.src)}" alt="${escapeHtml(label)}" />` : '<span aria-hidden="true"></span>'}${material.isCover ? '<small>封面</small>' : ''}</button>`;
-}
-
-function renderNodeMaterialPeek(action: PetActionWorkflowActionGroup): string {
-	if (action.materials.length === 0) return '';
-	const visible = action.materials.slice(0, 3);
-	return `<span class="pet-action-workflow__node-materials" aria-label="${action.materialCount} 个动作素材">${visible.map((material, index) => renderMaterialThumb(material, action.name, index, true)).join('')}${action.materialCount > visible.length ? `<span class="pet-action-workflow__material-more">+${action.materialCount - visible.length}</span>` : ''}</span>`;
+	return `<button class="pet-action-workflow__material-thumb${material.enabled ? '' : ' is-disabled'}" type="button" data-action-workflow-preview-material="${escapeHtml(material.src ?? '')}" data-action-workflow-preview-material-label="${escapeHtml(label)}" aria-label="预览${escapeHtml(label)}"${material.src ? '' : ' disabled'}>${material.src ? `<img src="${escapeHtml(material.src)}" alt="${escapeHtml(label)}" />` : '<span aria-hidden="true"></span>'}${material.isCover ? '<small>封面</small>' : ''}</button>`;
 }
 
 function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: string, current: boolean): string {
 	const selected = action.id === selectedNodeId;
+	// 节点只承担识别与封面展示：模板、时长、回落目标与素材明细统一由 inspector 呈现，
+	// 常态状态（已绑定 / 系统默认 / 未连接等）不再贴 chip，仅异常态在节点上直接告警。
+	const showStatus = action.tone === 'warning' || action.tone === 'danger';
 	return `
 		<button
 			class="pet-action-workflow__node pet-action-workflow__node--action${selected ? ' pet-action-workflow__node--selected' : ''}"
@@ -151,13 +145,9 @@ function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: 
 		>
 			${renderActionNodeCover(action.coverSrc, action.name)}
 			<span class="pet-action-workflow__node-copy">
-				<span class="pet-action-workflow__node-kicker">动作组</span>
 				<strong class="pet-action-workflow__node-title">${escapeHtml(action.name)}</strong>
-				${renderNodeMaterialPeek(action)}
-				<span class="pet-action-workflow__node-meta">素材 ${action.materialCount} · 启用 ${action.enabledCount}</span>
-				<span class="pet-action-workflow__node-meta">${action.template} · ${action.duration}</span>
-				<span class="pet-action-workflow__node-meta pet-action-workflow__node-fallback" data-action-workflow-node-fallback>↩ ${action.fallback}</span>
-				${renderWorkflowChip(action.statusLabel, action.tone)}
+				<span class="pet-action-workflow__node-note">素材 ${action.materialCount} 张</span>
+				${showStatus ? renderWorkflowChip(action.statusLabel, action.tone) : ''}
 			</span>
 		</button>
 	`;
@@ -165,11 +155,11 @@ function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: 
 
 type WorkflowPhase = WorkflowPreviewPhase;
 
-const GRAPH_WIDTH = 900;
+const GRAPH_WIDTH = 770;
 const GRAPH_PADDING_TOP = 36;
-const GRAPH_ROW_HEIGHT = 176;
-const HUB_NODE = { x: 44, width: 240, height: 112 } as const;
-const ACTION_NODE = { x: 600, width: 280, portY: 56 } as const;
+const GRAPH_ROW_HEIGHT = 148;
+const HUB_NODE = { x: 44, width: 240, height: 88 } as const;
+const ACTION_NODE = { x: 480, width: 260, portY: 57 } as const;
 const GRAPH_FIT_PADDING = 40;
 const GRAPH_MIN_ZOOM = 0.25;
 const GRAPH_MAX_ZOOM = 2;
@@ -270,9 +260,8 @@ function renderHubNode(graphHeight: number, current: boolean): string {
 	return `
 		<div class="pet-action-workflow__graph-node pet-action-workflow__graph-node--hub${current ? ' is-active' : ''}" style="left: ${HUB_NODE.x}px; top: ${hubTopFor(graphHeight)}px; width: ${HUB_NODE.width}px; height: ${HUB_NODE.height}px">
 			<div class="pet-action-workflow__hub" data-action-workflow-hub data-action-workflow-node-kind="hub" aria-current="${current}">
-				<span class="pet-action-workflow__node-kicker">出发点 · 状态锚点</span>
 				<strong class="pet-action-workflow__node-title">静息状态</strong>
-				<span class="pet-action-workflow__hub-phase">默认回落目标</span>
+				<span class="pet-action-workflow__hub-phase">出发点 · 默认回落目标</span>
 			</div>
 		</div>
 	`;
