@@ -10,11 +10,11 @@ Surface lane: console primary authoring workspace / standalone playground bluepr
 Current object: 当前套组中一个状态组的全部动作与触发关系
 Primary user task: 创建、编辑、试演动作并配置触发关系
 First visual anchor: 独立动作节点及真实触发线路
-Main layout: 标题栏工具 + 全幅线路画布 + 固定视口预览卡 + 按需 inspector 卡
+Main layout: 标题栏工具 + 全幅线路画布 + 左上角停靠预览卡 + 右上角按需 inspector 卡
 Information hierarchy: 可触发线路 > 当前执行反馈 > 目标动作组 > 行为与素材详情
 State expression: 静止 / hover / selected / triggered / running / returning / unavailable / error
 Action area: 线路本体与预览标题栏的当前节点播放承担试演触发；节点与 inspector 承担对象检查和编辑
-Scroll owner: 画布自由平移，inspector 卡片内部滚动，预览固定于视口
+Scroll owner: 画布自由平移，inspector 卡片内部滚动，预览固定于视口左上角
 Narrow fallback: 预览默认折叠、属性局部滚动，画布保持独立平移缩放
 Anti-pattern to avoid: 自动轮播、点击节点暗中执行、选中态冒充运行态、装饰性连线、任意连线
 Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone
@@ -45,13 +45,13 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 标题菜单与状态组下拉统一为透明底入口和同样的菜单表面。命令菜单使用 menu / menuitem，状态组使用 listbox / option 并标记当前项；状态组打开时聚焦当前选项，选中后更新画布与新增动作上下文。两者互斥展开，重复选择当前状态组不重置工作区。
 
-标题栏以下由画布铺满，不为右侧预览或属性预留整列。预览卡固定在视口右上角；同一时间只出现一张 inspector 卡，位置稳定、内容随选择更新。两者不属于画布节点坐标，不随画布缩放和平移，也不参与节点布局。
+标题栏以下由画布铺满，不为预览或属性预留整列。预览卡固定在视口左上角，inspector 卡固定在视口右上角；同一时间只出现一张 inspector 卡，位置稳定、内容随选择更新。两者不属于画布节点坐标，不随画布缩放和平移，也不参与节点布局。
 
 预览折叠仅收起舞台显示，保留展开入口和单一 runtime。主播放 / 重播与停止仍是两个播放控制，折叠按钮只负责视图。窄窗口预览默认折叠，inspector 在可用高度内局部滚动，避免重新形成外层长页面。
 
-属性卡打开、关闭不改变画布尺寸或触发重新适配缩放。所选对象受到卡片遮挡时，只做必要的平移显露，保持当前缩放；已有可见对象不因选择而被强制居中。布局依据见 [0009](./decisions/0009-canvas-first-workspace.md)。
+属性卡打开、关闭不改变画布尺寸或触发重新适配缩放。所选对象受到卡片遮挡时，只做必要的平移显露，保持当前缩放；已有可见对象不因选择而被强制居中。遮挡来自左侧预览卡时把对象推到卡片右侧，来自右侧 inspector 卡时推到卡片左侧（见 [0014](./decisions/0014-preview-dock-top-left.md)）。布局依据见 [0009](./decisions/0009-canvas-first-workspace.md)。
 
-当前初始适配在宽窗口中避开预览卡的宽度；这只决定初始视图，不切割画布或占用布局列。视口小于 900px 宽或 500px 高时，未指定折叠偏好的预览默认收起；用户手动展开 / 折叠在本次蓝图及内部子流程往返中保留。缩小窗口后如所选节点被浮层遮挡，会按相同规则平移显露。
+初始适配使用完整可用宽度，不再为预览卡预留水平空间；只有状态锚点会落进预览卡区域时，初始与重置视图才按最小位移把画布下移。这只决定初始视图，不切割画布或占用布局列。视口小于 900px 宽或 500px 高时，未指定折叠偏好的预览默认收起；用户手动展开 / 折叠在本次蓝图及内部子流程往返中保留。缩小窗口后如所选节点被浮层遮挡，会按相同规则平移显露。
 
 ## 入口与子流程
 

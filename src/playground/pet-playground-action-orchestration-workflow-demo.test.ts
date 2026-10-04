@@ -78,6 +78,10 @@ function gesture(target: EventTarget, type: string, scale: number): Event {
 	return event;
 }
 
+function bounds(left: number, top: number, width: number, height: number): DOMRect {
+	return { left, top, right: left + width, bottom: top + height, width, height } as DOMRect;
+}
+
 describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('keeps two contextual playback controls', () => {
 		const { root } = mountEditableDemo();
@@ -331,8 +335,6 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
 		const node = root.querySelector<HTMLElement>('[data-action-workflow-node="feedback-head-pat"]')!;
 		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
-		const bounds = (left: number, top: number, width: number, height: number) =>
-			({ left, top, right: left + width, bottom: top + height, width, height } as DOMRect);
 		vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(bounds(0, 40, 820, 580));
 		vi.spyOn(node, 'getBoundingClientRect').mockReturnValue(bounds(520, 100, 280, 150));
 		vi.spyOn(inspector, 'getBoundingClientRect').mockReturnValue(bounds(538, 100, 270, 468));
@@ -341,6 +343,46 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(graph.style.transform).toBe('scale(1.1)');
 		expect(graph.parentElement!.style.transform).toBe('translate(-274px, 0px)');
 		expect(node.getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('fits the graph to the full canvas width while the preview docks in the corner', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const preview = root.querySelector<HTMLElement>('[data-action-workflow-runtime]')!;
+		Object.defineProperties(viewport, { clientWidth: { value: 1000 }, clientHeight: { value: 600 } });
+		vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(bounds(12, 12, 300, 246));
+		window.dispatchEvent(new Event('resize'));
+		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('100%');
+	});
+
+	it('reveals a selected node from under the docked preview without changing manual zoom', () => {
+		const { root } = mountDemo();
+		selectAction(root);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.click();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const node = root.querySelector<HTMLElement>('[data-action-workflow-node="feedback-head-pat"]')!;
+		const preview = root.querySelector<HTMLElement>('[data-action-workflow-runtime]')!;
+		vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(bounds(0, 40, 820, 580));
+		vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(bounds(12, 52, 300, 246));
+		vi.spyOn(node, 'getBoundingClientRect').mockReturnValue(bounds(40, 160, 260, 150));
+		window.dispatchEvent(new Event('resize'));
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		expect(graph.style.transform).toBe('scale(1.1)');
+		expect(graph.parentElement!.style.transform).toBe('translate(284px, 0px)');
+	});
+
+	it('keeps the state anchor clear of the docked preview in the fitted view', () => {
+		const { root } = mountDemo();
+		const hub = root.querySelector<HTMLElement>('[data-action-workflow-node-kind="hub"]')!;
+		const preview = root.querySelector<HTMLElement>('[data-action-workflow-runtime]')!;
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(bounds(12, 12, 300, 246));
+		const hubRect = vi.spyOn(hub, 'getBoundingClientRect').mockReturnValue(bounds(44, 200, 240, 88));
+		window.dispatchEvent(new Event('resize'));
+		expect(graph.parentElement!.style.transform).toBe('translate(0px, 70px)');
+		hubRect.mockReturnValue(bounds(44, 400, 240, 88));
+		window.dispatchEvent(new Event('resize'));
+		expect(graph.parentElement!.style.transform).toBe('translate(0px, 70px)');
 	});
 
 	it('dismisses a child menu with Escape before clearing the current node', () => {

@@ -19,6 +19,7 @@
 | [0011](./0011-blueprint-title-menu.md) | 标题下拉菜单承接新增动作、重置和预览折叠 | accepted | 2026-09-16 |
 | [0012](./0012-node-card-visual-first.md) | 节点卡只保留封面与识别，细节折叠进 inspector | accepted | 2026-10-04 |
 | [0013](./0013-traveler-execution-feedback.md) | 光点沿线飞行表达触发与回落迁移，移除虚线回边 | accepted | 2026-10-04 |
+| [0014](./0014-preview-dock-top-left.md) | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 | accepted | 2026-10-04 |
 
 ## 状态
 

@@ -1814,21 +1814,14 @@ button.pet-action-workflow__node:focus-visible {
 	font-variant-numeric: tabular-nums;
 }
 
-.pet-action-workflow__floating-panels {
-	position: absolute;
-	inset: 12px 12px 52px auto;
-	z-index: 3;
-	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: 12px;
-	width: 300px;
-	max-width: calc(100% - 32px);
-	pointer-events: none;
-}
-
+/* Floating cards never claim a canvas column: the live preview docks over the canvas' top-left
+   corner so the fitted graph can keep the full width, and the inspector appears on the right. */
 .pet-action-workflow__live-preview,
 .pet-action-workflow__inspector-host {
+	position: absolute;
+	z-index: 3;
+	width: 300px;
+	max-width: calc(100% - 32px);
 	min-width: 0;
 	min-height: 0;
 	border: 1px solid var(--pet-ui-border-strong);
@@ -1839,7 +1832,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__live-preview {
-	flex: none;
+	inset: 12px auto auto 12px;
 	overflow: hidden;
 }
 
@@ -1868,6 +1861,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__inspector-host {
+	inset: 12px 12px 52px auto;
 	overflow: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
@@ -1909,7 +1903,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__unbound-triggers {
-	max-width: calc(100% - 324px);
+	margin-left: 304px;
 }
 
 .pet-action-workflow__inspector-chips {
@@ -1929,17 +1923,21 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 @container (max-width: 899px) {
-	.pet-action-workflow__floating-panels { width: 270px; gap: 8px; }
+	.pet-action-workflow__live-preview,
+	.pet-action-workflow__inspector-host { width: 270px; }
 	.pet-action-workflow__live-stage { height: 150px; }
-	.pet-action-workflow__unbound-triggers { max-width: calc(100% - 294px); }
+	.pet-action-workflow__unbound-triggers { margin-left: 274px; }
 }
 
 @container (max-width: 620px) {
-	.pet-action-workflow__floating-panels { width: 248px; inset: 8px 8px 48px auto; }
+	.pet-action-workflow__live-preview,
+	.pet-action-workflow__inspector-host { width: 248px; }
+	.pet-action-workflow__live-preview { inset: 8px auto auto 8px; }
+	.pet-action-workflow__inspector-host { inset: 8px 8px 48px auto; }
 	.pet-action-workflow__live-header { min-height: 34px; }
 	.pet-action-workflow__live-stage { height: 120px; }
 	.pet-action-workflow__canvas-tools { left: 8px; bottom: 8px; }
-	.pet-action-workflow__unbound-triggers { max-width: calc(100% - 272px); }
+	.pet-action-workflow__unbound-triggers { margin-left: 244px; }
 }
 
 /* The shell owns the only titlebar; overlays never consume a canvas column. */

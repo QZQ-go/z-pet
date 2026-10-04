@@ -686,10 +686,8 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
 					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom)}</div>
 					${renderCanvasTools(zoom)}
-					<div class="pet-action-workflow__floating-panels" data-action-workflow-floating-panels>
-						${renderRuntimePreview()}
-						<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
-					</div>
+					${renderRuntimePreview()}
+					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
 				</div>
 			</main>
 		</div>
@@ -765,9 +763,9 @@ function setupActionWorkflowInteraction(
 			return zoom;
 		}
 		const viewport = host.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
-		// Start beside the preview on wide windows; the viewport itself stays full-width.
-		const reserve = viewport && viewport.clientWidth >= 900 ? previewPanel.getBoundingClientRect().width + 24 : 0;
-		const available = viewport ? viewport.clientWidth - reserve - GRAPH_FIT_PADDING : 0;
+		// The preview docks over the canvas instead of claiming a column, so the fitted view spans
+		// the full viewport width.
+		const available = viewport ? viewport.clientWidth - GRAPH_FIT_PADDING : 0;
 		if (!available || available <= 0) {
 			return zoom;
 		}
@@ -885,16 +883,22 @@ function setupActionWorkflowInteraction(
 		if (!bounds.width || !bounds.height) return;
 		const rect = target.getBoundingClientRect();
 		let right = bounds.right - 12;
+		let left = bounds.left + 12;
 		for (const panel of [previewPanel, inspectorHost]) {
 			if (panel.hidden) continue;
 			const overlay = panel.getBoundingClientRect();
-			if (rect.bottom > overlay.top && rect.top < overlay.bottom && rect.right > overlay.left - 12) {
+			if (rect.bottom <= overlay.top || rect.top >= overlay.bottom) continue;
+			// The preview docks on the left and the inspector on the right; push the target out of
+			// whichever card covers it, towards the opposite edge.
+			if (overlay.left - bounds.left < bounds.right - overlay.right) {
+				if (rect.left < overlay.right + 12) left = Math.max(left, overlay.right + 12);
+			} else if (rect.right > overlay.left - 12) {
 				right = Math.min(right, overlay.left - 12);
 			}
 		}
 		const offset = (start: number, end: number, min: number, max: number): number =>
 			start < min ? min - start : end > max ? Math.max(min - start, max - end) : 0;
-		panX += offset(rect.left, rect.right, bounds.left + 12, right);
+		panX += offset(rect.left, rect.right, left, right);
 		panY += offset(rect.top, rect.bottom, bounds.top + 12, bounds.bottom - 48);
 		syncCanvasTransform();
 		persistWorkspaceState();
@@ -903,6 +907,20 @@ function setupActionWorkflowInteraction(
 		const node = Array.from(canvasHost.querySelectorAll<HTMLElement>('[data-action-workflow-node]'))
 			.find((candidate) => candidate.dataset.actionWorkflowNode === selectedNodeId);
 		if (node) revealCanvasTarget(node);
+	};
+	// The preview card floats over the canvas' top-left, where short graphs keep their state anchor.
+	// Nudge only the pan so that anchor stays readable; the fitted zoom never changes.
+	const clearStateAnchorFromPreview = (): void => {
+		const hub = canvasHost.querySelector<HTMLElement>('[data-action-workflow-node-kind="hub"]');
+		if (!hub) return;
+		const card = previewPanel.getBoundingClientRect();
+		const hubRect = hub.getBoundingClientRect();
+		if (!card.width || !hubRect.width || hubRect.right <= card.left || hubRect.left >= card.right) return;
+		const nudge = card.bottom + 12 - hubRect.top;
+		if (nudge <= 0) return;
+		panY += nudge;
+		syncCanvasTransform();
+		persistWorkspaceState();
 	};
 	const clearSelection = (restoreFocus = false): void => {
 		const previousId = selectedNodeId;
@@ -972,6 +990,7 @@ function setupActionWorkflowInteraction(
 		if (select?.value) {
 			selectStateGroup(select.value as PetActionEditorStateGroupId);
 			renderCanvas();
+			clearStateAnchorFromPreview();
 			persistWorkspaceState();
 		}
 	};
@@ -1235,6 +1254,7 @@ function setupActionWorkflowInteraction(
 			panX = 0;
 			panY = 0;
 			syncCanvasTransform();
+			clearStateAnchorFromPreview();
 			persistWorkspaceState();
 			return;
 		}
@@ -1245,7 +1265,10 @@ function setupActionWorkflowInteraction(
 
 	const handleResize = (): void => {
 		syncFloatingPanels();
-		if (autoFitZoom) syncCanvasTransform();
+		if (autoFitZoom) {
+			syncCanvasTransform();
+			clearStateAnchorFromPreview();
+		}
 		if (selectedNodeId) revealSelectedNode();
 	};
 	let drag: { pointerId: number; x: number; y: number; active: boolean } | null = null;
