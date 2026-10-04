@@ -618,14 +618,22 @@
 	stroke-dasharray: 5 4;
 }
 
-.pet-action-workflow__graph-edge--return {
-	stroke-dasharray: 6 5;
-}
-
 .pet-action-workflow__graph-edge.is-active {
 	stroke: var(--pet-ui-accent);
 	stroke-width: 2.5;
 	marker-end: url(#pet-action-workflow-arrow-accent);
+}
+
+.pet-action-workflow__graph-traveler {
+	pointer-events: none;
+}
+
+.pet-action-workflow__graph-traveler-halo {
+	fill: color-mix(in srgb, var(--pet-ui-accent) 20%, transparent);
+}
+
+.pet-action-workflow__graph-traveler-core {
+	fill: var(--pet-ui-accent);
 }
 
 .pet-action-workflow__graph-node {

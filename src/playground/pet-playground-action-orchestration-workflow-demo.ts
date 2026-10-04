@@ -12,6 +12,7 @@ import {
 	type PetTriggerToken,
 } from '../state/pet-trigger-bindings';
 import { clampRestDurationMs } from '../state/pet-preferences';
+import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { escapeHtml } from '../console/rendering';
 import { mountActionWorkflowDropdown } from './pet-action-workflow-dropdown';
 import {
@@ -200,35 +201,69 @@ function canPreviewChain(data: ActionWorkflowWorkspaceData, chain: WorkflowChain
 		&& data.projection.actionGroups.some((group) => group.id === chain.action.id);
 }
 
-function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowChain, top: number, graphHeight: number, active: boolean, phase: WorkflowPhase, offset = 0): string {
+interface WorkflowEdgePoint {
+	x: number;
+	y: number;
+}
+
+interface WorkflowEdgeGeometry {
+	from: WorkflowEdgePoint;
+	c1: WorkflowEdgePoint;
+	c2: WorkflowEdgePoint;
+	to: WorkflowEdgePoint;
+}
+
+function triggerEdgeGeometry(top: number, graphHeight: number, offset = 0): WorkflowEdgeGeometry {
 	const from = hubPort(graphHeight);
 	const to = actionPort(top);
 	const bend = (to.x - from.x) / 2;
+	return {
+		from,
+		c1: { x: from.x + bend, y: from.y + offset },
+		c2: { x: to.x - bend, y: to.y + offset },
+		to,
+	};
+}
+
+function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowChain, top: number, graphHeight: number, active: boolean, phase: WorkflowPhase, offset = 0): string {
+	const geometry = triggerEdgeGeometry(top, graphHeight, offset);
+	// 回落阶段实线熄灭，由回程光点接管方向表达。
 	const classes = [
 		'pet-action-workflow__graph-edge',
-		active && phase !== 'idle' ? 'is-active' : '',
+		active && phase !== 'idle' && phase !== 'fallback' ? 'is-active' : '',
 		canPreviewChain(data, chain) ? '' : 'is-unbound',
 	].filter(Boolean).join(' ');
-	const d = `M ${from.x} ${from.y} C ${from.x + bend} ${from.y + offset}, ${to.x - bend} ${to.y + offset}, ${to.x} ${to.y}`;
+	const d = `M ${geometry.from.x} ${geometry.from.y} C ${geometry.c1.x} ${geometry.c1.y}, ${geometry.c2.x} ${geometry.c2.y}, ${geometry.to.x} ${geometry.to.y}`;
 	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="trigger" d="${d}" />${canPreviewChain(data, chain) ? `<path class="pet-action-workflow__graph-edge-hit" data-action-workflow-edge-trigger-chain="${chain.id}" d="${d}" aria-hidden="true" />` : ''}`;
 }
 
-function renderReturnEdge(chain: WorkflowChain, top: number, graphHeight: number, phase: WorkflowPhase): string {
-	const from = actionPort(top);
-	const to = hubPort(graphHeight);
-	const bend = (from.x - to.x) / 2;
-	const bulge = 96;
-	const classes = [
-		'pet-action-workflow__graph-edge',
-		'pet-action-workflow__graph-edge--return',
-		phase === 'fallback' ? 'is-active' : '',
-	].filter(Boolean).join(' ');
-	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="fallback" d="M ${from.x} ${from.y} C ${from.x - bend} ${from.y + bulge}, ${to.x + bend} ${to.y + bulge}, ${to.x} ${to.y}" />`;
+function prefersReducedMotion(): boolean {
+	return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * 触发/回落翻牌期间沿线飞行的光点。去程在 trigger 阶段从 hub 飞向目标动作节点，
+ * 回程在 fallback 阶段沿同一条线飞回 hub；reduced-motion 下不渲染，由节点点亮承担离散反馈。
+ */
+function renderTraveler(chain: WorkflowChain, top: number, graphHeight: number, phase: WorkflowPhase, offset = 0): string {
+	if ((phase !== 'trigger' && phase !== 'fallback') || prefersReducedMotion()) return '';
+	const geometry = triggerEdgeGeometry(top, graphHeight, offset);
+	const points = phase === 'fallback'
+		? [geometry.to, geometry.c2, geometry.c1, geometry.from]
+		: [geometry.from, geometry.c1, geometry.c2, geometry.to];
+	const [p0, p1, p2, p3] = points as [WorkflowEdgePoint, WorkflowEdgePoint, WorkflowEdgePoint, WorkflowEdgePoint];
+	return `<g class="pet-action-workflow__graph-traveler" data-action-workflow-traveler="${phase === 'fallback' ? 'inbound' : 'outbound'}" data-action-workflow-traveler-chain="${chain.id}" data-traveler-p0="${p0.x} ${p0.y}" data-traveler-p1="${p1.x} ${p1.y}" data-traveler-p2="${p2.x} ${p2.y}" data-traveler-p3="${p3.x} ${p3.y}" transform="translate(${p0.x} ${p0.y})" aria-hidden="true"><circle class="pet-action-workflow__graph-traveler-halo" r="9" /><circle class="pet-action-workflow__graph-traveler-core" r="3.5" /></g>`;
 }
 
 function triggerOffset(group: WorkflowStateGroup, chain: WorkflowChain): number {
 	const incoming = group.chains.filter((candidate) => candidate.trigger.bound && candidate.action.id === chain.action.id);
 	return (incoming.findIndex((candidate) => candidate.id === chain.id) - (incoming.length - 1) / 2) * 48;
+}
+
+function renderActiveTraveler(group: WorkflowStateGroup, layout: ReturnType<typeof createGraphLayout>, activeChainIndex: number, phase: WorkflowPhase): string {
+	const chain = group.chains[activeChainIndex];
+	if (!chain || !chain.trigger.bound) return '';
+	return renderTraveler(chain, layout.positions.get(chain.action.id) ?? 0, layout.connectedHeight, phase, triggerOffset(group, chain));
 }
 
 function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, layout: ReturnType<typeof createGraphLayout>): string {
@@ -321,8 +356,9 @@ function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowSta
 							if (!chain.trigger.bound) return '';
 							const active = index === activeChainIndex;
 							const top = layout.positions.get(chain.action.id) ?? 0;
-							return `<g data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">${renderTriggerEdge(data, chain, top, layout.connectedHeight, active, phase, triggerOffset(group, chain))}${active ? renderReturnEdge(chain, top, layout.connectedHeight, phase) : ''}</g>`;
+							return `<g data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">${renderTriggerEdge(data, chain, top, layout.connectedHeight, active, phase, triggerOffset(group, chain))}</g>`;
 						}).join('')}
+						${renderActiveTraveler(group, layout, activeChainIndex, phase)}
 					</svg>
 					${renderTriggerEdgeLabels(data, group, layout)}
 					${renderHubNode(layout.connectedHeight, phase !== 'error' && settledActionId === null)}
@@ -777,6 +813,42 @@ function setupActionWorkflowInteraction(
 		button.querySelector('span')!.textContent = selectedPlaybackPending ? '▶' : '↻';
 	};
 
+	let travelerFrame: number | null = null;
+	const cancelTraveler = (): void => {
+		if (travelerFrame !== null) {
+			cancelAnimationFrame(travelerFrame);
+			travelerFrame = null;
+		}
+	};
+	// 光点随 renderCanvas 重建而重新生成；每次重建取消上一段飞行，只对当前阶段的光点
+	// 启动一段与翻牌时长一致的 rAF 插值。重建（选择、阶段切换）会中断飞行并从新阶段重播。
+	const syncTraveler = (): void => {
+		cancelTraveler();
+		const traveler = canvasHost.querySelector<SVGGElement>('[data-action-workflow-traveler]');
+		if (!traveler) return;
+		const points = ([0, 1, 2, 3] as const).map((index) => {
+			const [x = 0, y = 0] = (traveler.dataset[`travelerP${index}`] ?? '').split(' ').map(Number);
+			return { x, y };
+		}) as [WorkflowEdgePoint, WorkflowEdgePoint, WorkflowEdgePoint, WorkflowEdgePoint];
+		const [p0, p1, p2, p3] = points;
+		let start: number | null = null;
+		const step = (now: number): void => {
+			if (!traveler.isConnected) {
+				travelerFrame = null;
+				return;
+			}
+			if (start === null) start = now;
+			const t = Math.min(1, (now - start) / PET_FLIP_TRANSITION_MS);
+			const eased = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+			const m = 1 - eased;
+			const x = m ** 3 * p0.x + 3 * m ** 2 * eased * p1.x + 3 * m * eased ** 2 * p2.x + eased ** 3 * p3.x;
+			const y = m ** 3 * p0.y + 3 * m ** 2 * eased * p1.y + 3 * m * eased ** 2 * p2.y + eased ** 3 * p3.y;
+			traveler.setAttribute('transform', `translate(${Math.round(x * 100) / 100} ${Math.round(y * 100) / 100})`);
+			travelerFrame = t < 1 ? requestAnimationFrame(step) : null;
+		};
+		travelerFrame = requestAnimationFrame(step);
+	};
+
 	let restoringCanvasFocus = false;
 	const renderCanvas = (): void => {
 		const focused = document.activeElement instanceof HTMLElement && canvasHost.contains(document.activeElement)
@@ -794,6 +866,7 @@ function setupActionWorkflowInteraction(
 			)?.focus({ preventScroll: true });
 			restoringCanvasFocus = false;
 		}
+		syncTraveler();
 	};
 	const renderInspectorSelection = (): void => {
 		const group = currentGroup();
@@ -1353,6 +1426,7 @@ function setupActionWorkflowInteraction(
 		stateMenu.destroy();
 		finishCanvasDrag();
 		cancelCanvasGesture();
+		cancelTraveler();
 		persistWorkspaceState();
 		preview.destroy();
 		host.removeEventListener('click', handleClick);

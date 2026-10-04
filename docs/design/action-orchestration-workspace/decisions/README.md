@@ -18,6 +18,7 @@
 | [0010](./0010-unified-canvas-input.md) | 统一滚动平移与修饰键 / 捏合缩放，移除设备选择 | accepted | 2026-09-16 |
 | [0011](./0011-blueprint-title-menu.md) | 标题下拉菜单承接新增动作、重置和预览折叠 | accepted | 2026-09-16 |
 | [0012](./0012-node-card-visual-first.md) | 节点卡只保留封面与识别，细节折叠进 inspector | accepted | 2026-10-04 |
+| [0013](./0013-traveler-execution-feedback.md) | 光点沿线飞行表达触发与回落迁移，移除虚线回边 | accepted | 2026-10-04 |
 
 ## 状态
 

@@ -6,7 +6,7 @@
 
 - 工作区默认静止，不自动轮播线路或阶段。
 - 一条可执行线路代表一次明确的触发事件，不只是节点之间的装饰连接。
-- 点击线路触发该线路对应的单次链路，并显示触发、动作、回落反馈。
+- 点击线路触发该线路对应的单次链路，并显示触发、动作、回落反馈；触发与回落两次迁移由沿线飞行的光点表达，不再使用虚线回边（见 [0013](./decisions/0013-traveler-execution-feedback.md)）。
 - 单次链路回落完成后恢复静止，不自动切换到下一条线路。
 - 点击动作节点只选择 / 检查对象并显示单张 inspector 卡，不触发链路。初次进入与切换状态组无默认选择；关闭、空白轻点或 Escape 清除选择，拖动不误关闭。
 - 预览标题栏保持两个播放控制：节点刚选中且存在可执行绑定时，主按钮播放该节点的第一条线路；完成播放或直接触发线路后，主按钮恢复为重播最近一次试演；停止按钮保持独立。
@@ -42,6 +42,7 @@
 | [decisions/0009-canvas-first-workspace.md](./decisions/0009-canvas-first-workspace.md) | accepted / partial superseded | 全幅画布、窗口控件行工具、固定预览与按需属性卡 |
 | [decisions/0010-unified-canvas-input.md](./decisions/0010-unified-canvas-input.md) | accepted | 统一滚动平移与修饰键 / 捏合缩放，移除设备选择 |
 | [decisions/0012-node-card-visual-first.md](./decisions/0012-node-card-visual-first.md) | accepted | 节点卡只保留封面 / 名字 / 素材计数 / 异常标记，细节折叠进 inspector |
+| [decisions/0013-traveler-execution-feedback.md](./decisions/0013-traveler-execution-feedback.md) | accepted | 光点沿线飞行表达触发与回落迁移，移除虚线回边 |
 
 ## 开放问题
 

@@ -526,6 +526,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		edge?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 		expect(root.querySelector(`[data-action-workflow-edge="${chainId}"].is-active`)).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('trigger');
+		expect(root.querySelector(`[data-action-workflow-traveler="outbound"][data-action-workflow-traveler-chain="${chainId}"]`)).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-hub][aria-current="true"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-current')).toBe('false');
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.classList.contains('pet-action-workflow__node--selected')).toBe(true);
@@ -536,6 +537,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('.pet-card__face--back .pet-image')?.getAttribute('src')).toContain('feedback-head-pat');
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		expect(root.querySelector('[data-action-workflow-traveler]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-hub]')?.getAttribute('aria-current')).toBe('false');
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"][aria-current="true"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('aria-current')).toBe('false');
@@ -549,15 +551,48 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('fallback');
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"][aria-current="true"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-hub]')?.getAttribute('aria-current')).toBe('false');
-		expect(root.querySelector(`[data-action-workflow-edge="${chainId}"][data-action-workflow-edge-kind="fallback"]`)).not.toBeNull();
+		expect(root.querySelector(`[data-action-workflow-traveler="inbound"][data-action-workflow-traveler-chain="${chainId}"]`)).not.toBeNull();
+		expect(root.querySelector(`[data-action-workflow-edge="${chainId}"].is-active`)).toBeNull();
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
 		expect(root.querySelector('.pet-action-workflow__graph-edge.is-active')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-traveler]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-hub][aria-current="true"]')).not.toBeNull();
 		expect(root.querySelectorAll('.pet-action-workflow__graph-node.is-active')).toHaveLength(1);
 
 		cleanup();
 		vi.useRealTimers();
+	});
+
+	it('keeps discrete phase feedback without the traveler under reduced motion', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			matches: true,
+			media: query,
+			onchange: null,
+			addEventListener() { },
+			removeEventListener() { },
+			addListener() { },
+			removeListener() { },
+			dispatchEvent: () => false,
+		}));
+		const { root, cleanup } = mountDemo();
+		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')!.click();
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('trigger');
+		expect(root.querySelector('[data-action-workflow-traveler]')).toBeNull();
+		expect(root.querySelector('.pet-action-workflow__graph-edge.is-active')).not.toBeNull();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"][aria-current="true"]')).not.toBeNull();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.click();
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('fallback');
+		expect(root.querySelector('[data-action-workflow-traveler]')).toBeNull();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+		expect(root.querySelector('[data-action-workflow-hub][aria-current="true"]')).not.toBeNull();
+
+		cleanup();
+		vi.unstubAllGlobals();
 	});
 
 	it('keeps the hub current when an entrance is interrupted before landing', () => {
@@ -603,7 +638,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const chainCount = root.querySelectorAll('[data-action-workflow-chain]').length;
 		expect(root.querySelectorAll('[data-action-workflow-edge-kind="trigger"]')).toHaveLength(chainCount);
 		expect(root.querySelectorAll('[data-action-workflow-edge-trigger="trigger-scheduler-pool"]')).toHaveLength(1);
-		expect(root.querySelectorAll('[data-action-workflow-edge-kind="fallback"]')).toHaveLength(0);
+		expect(root.querySelectorAll('[data-action-workflow-traveler]')).toHaveLength(0);
 		expect(root.querySelectorAll('[data-action-workflow-node-kind="trigger"]')).toHaveLength(0);
 
 		const idleSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
