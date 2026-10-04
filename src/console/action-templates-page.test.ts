@@ -171,15 +171,14 @@ describe("action-templates-page", () => {
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
 	});
 
-	it("discloses the template base slot and handoff contract", () => {
+	it("discloses the template base slot and compatibility details", () => {
 		const { host } = mountPage({ initialTemplateId: "paw-tap" });
 		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]");
 
 		expect(detail?.textContent).toContain("base-slot id");
 		expect(detail?.textContent).toContain("rest-phone");
-		expect(detail?.textContent).toContain("handoff");
-		expect(detail?.textContent).toContain("中立姿态");
 		expect(detail?.textContent).toContain("已通过 runtime motion contract");
+		expect(detail?.textContent).not.toContain("handoff");
 	});
 
 	it("disables idle template playback without reporting the baseline as template execution", () => {
@@ -260,7 +259,8 @@ describe("action-templates-page", () => {
 		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("alert-pop");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).not.toContain("peek-hide-reveal");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
-		expect(host.querySelector("[data-action-templates-playback-difference]")?.textContent).toContain("单次播放 · 当前动作组按循环播放执行");
+		expect(host.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("循环播放");
+		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 	});
 
 	it("keeps the blueprint target group, its material and hold when the template base slot differs", () => {
@@ -313,7 +313,8 @@ describe("action-templates-page", () => {
 		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("paw-tap");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
-		expect(host.querySelector("[data-action-templates-playback-difference]")?.textContent).toContain("单次播放");
+		expect(host.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("循环播放");
+		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 	});
 
 	it.each(["empty", "unresolved", "empty-stale", "disabled-stale", "unresolved-stale"])("retains a %s-material target group omitted from the normal runtime projection", (materialState) => {
@@ -383,7 +384,7 @@ describe("action-templates-page", () => {
 		const detail = host.querySelector("[data-action-templates-detail]")!;
 		expect(detail.querySelector(".console-action-templates__detail-summary")?.textContent).toContain("预置节奏");
 		expect(detail.querySelector(".console-action-templates__detail-summary")?.textContent).not.toContain("1.5s");
-		expect(detail.querySelector("[data-action-templates-preset-timing]")?.textContent).toContain("探头显隐 1.8s · 细小歪头 1.8s");
+		expect(detail.querySelector("[data-action-templates-preset-timing]")).toBeNull();
 	});
 
 	it("displays working completion from runtime layer duration instead of the nominal budget", () => {

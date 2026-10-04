@@ -29,7 +29,7 @@ Related: docs/design/action-orchestration-workspace/INDEX.md, docs/architecture/
 新增名为 **动作模板** 的只读一级页面（2026-10-02 已定名）。它与交互蓝图属于同一个控制台，但承担不同的认知任务：
 
 - 交互蓝图继续负责状态组、触发线路、动作组和回落关系；
-- 动作模板页负责回答“选中的动作模板具体怎么动、动多久、是循环还是单次、幅度和视觉效果如何”；
+- 动作模板页负责回答“选中的动作模板具体怎么动、动多久、是循环还是单次”，并通过预览直接呈现动作观感；
 - 预览使用一个完整的、与 runtime 对齐的隔离 runtime；切换动作模板会自动首播一次，仍提供显式的播放、重播和停止；
 - 页面从控制台直接进入时，默认帮助用户浏览和理解全部可用动作；从交互蓝图进入时，则定位到当前动作组和当前模板；
 - 首版只读，不在这里保存模板选择、触发关系或素材配置。
@@ -56,7 +56,7 @@ Phase A–C（共享 preview session、ViewModel + presentation、展览页 MVP�
 ### 已落地模块
 
 - `src/runtime/action-preview-session.ts`：共享 `ActionPreviewSession`，负责隔离 runtime 的创建、`play` / `replay` / `stop`、once 完成、loop 维持、页面隐藏停止与销毁清理。`src/playground/pet-action-workflow-preview.ts` 已改为消费该 session，playground / 蓝图试演与展览页共用同一预览内核。
-- `src/console/action-templates-view-model.ts` + `src/console/action-effect-presentation.ts`：只读模板事实组合（catalog、runtime 注册、当前套组、素材解析）与 loop/once、时长、动效组成、定性幅度的展示语义。
+- `src/console/action-templates-view-model.ts` + `src/console/action-effect-presentation.ts`：只读模板事实组合（catalog、runtime 注册、当前套组、素材解析）与 loop/once、时长及内部动效语义；页面默认详情只投影必要的播放信息和一条备注。
 - `src/console/action-templates-page.ts`：一级展览页 shell（舞台、模板轨、筛选、详情、播放控制），样式在 `src/styles/console-action-templates.css`。
 - `src/console/panels.ts` 注册可见一级 section `action-templates`（动作模板）；蓝图 inspector 的“查看动作模板”经 `src/console/app-section-interactions.ts` 携带动作组 / 状态组上下文进入，落地时默认“当前套组”视图并套用状态组筛选；从 sidebar 直接进入时默认“全部模板”，不伪造蓝图返回关系。
 - 页面临时状态（来源、初始模板、视图与筛选）保存在 `src/console/action-editor-assets-state.ts` 的 action template state，不写入套组或 preferences。
@@ -64,7 +64,7 @@ Phase A–C（共享 preview session、ViewModel + presentation、展览页 MVP�
 ### D–E 实现切片（2026-10-04）
 
 - `src/playground/blueprint-action-inspector.ts` 提供独立的紧凑模板摘要：在动作组上下文中显示模板、播放类型、动效状态和停留时长，并以 disclosure 展示模板 id、基础姿态槽位、所需动作时长、回落目标、触发绑定和 motion token。
-- 动作模板详情 disclosure 已补齐 base-slot id、handoff、runtime motion contract 兼容性诊断，以及模板或当前动作组素材不可用时的修复方向。
+- 动作模板详情 disclosure 保留 base-slot id、runtime motion contract 兼容性诊断，以及模板或当前动作组素材不可用时的修复方向；面向普通用户的幅度、视觉效果和 handoff 文案已移除。
 - 预览 HUD 已按模板未注册、运动契约不满足、素材加载失败、素材不可用和通用试演失败分类，并给出下一步修复建议；动作组缺少素材但存在 catalog 示例素材时仍保持可预览。
 - Inspector 与模板页沿用同一份模板事实和预览内核；ViewModel 只投影展示 metadata，不修改套组、触发绑定或 preferences。
 
@@ -89,7 +89,7 @@ loop 预览不再改写动作组 `editable.durationMs`（早期用 24h hold 覆�
 
 - 单列断点从 760px 调整为 900px：`console-action-templates__workspace` 折为单列，详情列取消独立 max-height（回到主滚动域），舞台列最小高度 400px。
 - stage sizing 修正：嵌入式 pet stage 不再被强制 `inset: 0` / 100% 宽高，尺寸交回 preview session 的 viewport fit 计算。
-- 首屏详情收敛为动作名、描述、播放 / 周期 / 幅度三项摘要；效果组成、素材、回落与 runtime 字段移入“查看动作信息” disclosure。
+- 首屏详情收敛为动作名、一条备注、实际播放和节奏两项摘要；幅度、视觉效果、模板声明和 handoff 文案不再展示，素材、回落与 runtime 字段继续放在“查看动作信息” disclosure。
 - 模板轨卡片只保留缩略图、名称、播放类型和当前套组 / 可预览状态，减少重复语义；选择模板自动首播一次。
 - 舞台改为无外壳的轻量预览区，保留 hairline 边界与单行 HUD；移除装饰渐变和重复 eyebrow。
 
@@ -114,7 +114,7 @@ loop 预览不再改写动作组 `editable.durationMs`（早期用 24h hold 覆�
 
 ### 本轮实现验证与浏览器复核
 
-本轮定向测试覆盖模板详情、兼容性诊断、BlueprintActionInspector、ViewModel 投影和 focus / reduced-motion 样式契约；浏览器复核确认动作模板详情可展开并展示 handoff、base-slot id、required duration，蓝图动作组可展示紧凑摘要并展开完整技术信息。当前 1280px 宽窗口下模板页和蓝图页均无页面级横向溢出，蓝图 Inspector 宽度约 274px。
+本轮定向测试覆盖模板详情、兼容性诊断、BlueprintActionInspector、ViewModel 投影和 focus / reduced-motion 样式契约；浏览器复核确认动作模板详情保留 base-slot id、required duration 和兼容性诊断，默认详情只展示一条备注与实际播放信息，蓝图动作组可展示紧凑摘要并展开完整技术信息。当前 1280px 宽窗口下模板页和蓝图页均无页面级横向溢出，蓝图 Inspector 宽度约 274px。
 
 提交前完整门禁已通过：`npm test` 为 300 个测试文件、3552 个用例通过、1 个跳过；`npm run build` 与 `npm run docs:check` 均通过。reduced-motion 的真实浏览器媒体环境、错误恢复和非默认蓝图画布上下文仍需补证。
 
@@ -153,7 +153,7 @@ loop 预览不再改写动作组 `editable.durationMs`（早期用 24h hold 覆�
 | `ActionTemplatesViewModel` | 共享 | 将 catalog、runtime catalog、当前套组、素材和展示语义组合成只读动作事实 |
 | `ActionPreviewSession` | 共享 | 创建隔离 runtime，执行 play / replay / stop，处理 once 完成、loop 停止、隐藏和销毁 |
 | `PetStage` / motion layer renderer | 共享 | 以 runtime 投影渲染真实桌宠舞台和动效层 |
-| `ActionEffectPresentation` | 共享 | 展示 loop/once、时长、动效组成、定性幅度和视觉属性 |
+| `ActionEffectPresentation` | 共享 | 提供 loop/once、时长及动效内部语义；默认页面只展示必要播放信息 |
 | `ActionTemplateExhibitPage` | 独立 | 一级展览页的模板浏览、筛选、舞台、详情和素材轨 |
 | `BlueprintActionInspector` | 独立 | 当前动作组的紧凑摘要、上下文预览、行为关系和进入展览页的入口 |
 | `ActionTemplateExhibitRouteState` | 独立 | 保存展览页临时选择、过滤器和来源上下文，不写入套组或 preferences |
@@ -272,9 +272,9 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 
 | 层级 | 展示内容 |
 | --- | --- |
-| 首屏默认 | 动作模板中文名、简短描述、所属动作组、基础姿态标签；`循环播放` / `单次播放`、运动周期、定性幅度和视觉属性摘要 |
-| “查看动作信息” disclosure | 动效组成、当前素材 / 示例素材、动作组停留与回落、action id、motion token、required duration |
-| 待补齐的技术详情 | base-slot id、handoff 和完整兼容性诊断，继续作为维护者排障信息，不进入普通用户首屏 |
+| 首屏默认 | 动作模板中文名、一条备注、所属动作组、基础姿态标签；实际 `循环播放` / `单次播放` 和节奏 |
+| “查看动作信息” disclosure | 当前素材 / 示例素材、动作组停留与回落、action id、base-slot id、motion token、required duration、兼容性诊断 |
+| 运行时内部 | `effectPresets`、播放类型、周期和 handoff contract 继续由 runtime 使用，不作为普通用户说明 |
 
 素材切换 / 素材 rail 不属于当前只读 MVP；无套组素材但存在 catalog 示例素材时，详情必须标明“示例素材”并继续允许预览。
 
@@ -343,9 +343,9 @@ type PetActionEffectPresetPresentation = {
 };
 ```
 
-`PET_ACTION_EFFECT_PRESET_PRESENTATIONS` 已作为同源 presentation map 提供这些只读字段，由 `action-effect-presentation.ts` 组合到 UI。它不是让用户编辑幅度，也不替代 CSS keyframe 数值；当前只需确认具体中文词汇。精确的 px / deg、性能 profile 的降级和 handoff 仍属于 runtime / motion contract。
+`PET_ACTION_EFFECT_PRESET_PRESENTATIONS` 仍作为同源 presentation map 提供这些只读字段，供共享投影与维护者语义使用；动作模板页默认不再把这些字段投影为普通用户说明。它不是让用户编辑幅度，也不替代 CSS keyframe 数值；精确的 px / deg、性能 profile 的降级和 handoff 仍属于 runtime / motion contract。
 
-首版继续只展示定性幅度，暂不在 UI 暴露“12px”“4°”等实现数值；精确数值留给维护者 disclosure 的可选后续。
+页面不展示定性幅度或“12px”“4°”等实现数值；精确数值继续只属于 runtime / motion contract 的维护者上下文。
 
 ## 完整开发方案
 
@@ -508,7 +508,7 @@ catalog + runtime contract + suite projection + asset resolver
 - 用户不用打开交互蓝图，也能从一个明确的一级入口浏览动作并理解其效果；
 - `loop` 与 `once` 的视觉与文案区别清晰；
 - once 动作按原速播放一次后回到基础状态，不被伪装成 loop；
-- 动作方式、定性幅度、视觉属性和素材来源可读；
+- 动作方式、节奏、备注和素材来源可读；
 - 切换模板会自动首播当前一项，且不会自动轮播全部动作；
 - 查看器不修改套组、模板选择、素材池或触发关系；
 - 预览与 runtime 的动作、翻牌、duration、handoff 和回落一致；

@@ -1,7 +1,6 @@
 import type { PetAppearanceConfig, PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetRuntimeProjection } from "../pet-app/runtime-projection";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
-import { PET_MOTION_PRESET_LOOP_DURATIONS_MS, PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "../runtime/pet-motion-contract";
 import {
 	createActionPreviewSession,
 	type ActionPreviewSessionState,
@@ -18,7 +17,6 @@ import {
 import {
 	createPetActionDurationPresentation,
 	formatPetActionDurationText,
-	getPetActionEffectIntensityLabel,
 	getPetActionPlaybackSemantics,
 } from "./action-effect-presentation";
 
@@ -236,21 +234,6 @@ function renderTemplateRail(
 	`.trim();
 }
 
-function renderEffectComposition(template: ActionTemplateView): string {
-	const composition = template.effectComposition;
-	return `
-		<div class="console-action-templates__effect-list">
-			${composition.presets.map((preset) => `
-				<div class="console-action-templates__effect-row">
-					<span class="console-action-templates__effect-dot" aria-hidden="true"></span>
-					<span class="console-action-templates__effect-copy"><strong>${escapeHtml(preset.summary)}</strong><small>${escapeHtml(preset.properties.join(" · "))}</small></span>
-					<span class="console-action-templates__effect-intensity">${escapeHtml(preset.intensityLabel)}</span>
-				</div>
-			`).join("") || `<span class="console-action-templates__muted">暂无动效组成</span>`}
-		</div>
-	`.trim();
-}
-
 function renderDetails(
 	viewModel: ActionTemplatesViewModel,
 	state: Pick<ActionTemplatesPageState, "selectedTemplateId" | "selectedActionGroupId" | "stateFilter">,
@@ -261,18 +244,14 @@ function renderDetails(
 	const targetSlot = resolvePreviewTargetSlot(template, currentGroup);
 	const playbackType = resolvePreviewPlaybackType(template, targetSlot);
 	const playback = getPetActionPlaybackSemantics(playbackType);
-	const differsFromRuntime = playbackType !== template.playbackType;
 	const idleUnavailable = isIdlePreview(template, currentGroup);
 	const motionDurationMs = template.runtime.motionDurationBySlot[targetSlot as PetVisualSlot] ?? template.templateMotionCycleMs;
 	const usesPresetTiming = template.timingPolicy === "preset";
-	const timingDurations = playbackType === "loop" ? PET_MOTION_PRESET_LOOP_DURATIONS_MS : PET_MOTION_PRESET_ONCE_DURATIONS_MS;
-	const presetTimingText = template.effectComposition.presets.map((preset) =>
-		`${preset.summary} ${formatPetActionDurationText(timingDurations[preset.id])}`,
-	).join(" · ");
 	const duration = createPetActionDurationPresentation({
 		templateMotionCycleMs: template.templateMotionCycleMs,
 		actionGroupStayMs: currentGroup?.duration.actionGroupStayMs,
 	});
+	const templateNote = template.description.trim() || template.notes.trim() || "暂无备注";
 	// When a suite group is selected, its asset view wins over the template's
 	// aggregate preview asset. The latter may come from another group that uses
 	// the same template and must not masquerade as this group's configuration.
@@ -294,10 +273,6 @@ function renderDetails(
 	const runtimeRepairDirection = template.runtime.availability.status === "unavailable"
 		? template.runtime.availability.repairDirection
 		: null;
-	const handoffSummaries = [...new Set(template.technical.handoffs.map((handoff) => handoff.summary))];
-	const handoffSummary = handoffSummaries.length > 0
-		? handoffSummaries.join("；")
-		: "暂无 handoff 记录";
 	const compatibilitySummary = template.runtime.availability.status === "available"
 		? "已通过 runtime motion contract"
 		: `${template.runtime.availability.reasonCode}：${template.runtime.availability.message}`;
@@ -305,14 +280,13 @@ function renderDetails(
 		<div class="console-action-templates__detail-header">
 			<div>
 				<h2>${escapeHtml(template.displayLabel)}</h2>
-				<p class="console-action-templates__description">${escapeHtml(template.description)}</p>
+				<p class="console-action-templates__description">${escapeHtml(templateNote)}</p>
 			</div>
 			<div class="console-action-templates__detail-badges">${missingTemplate ? '<span class="pet-ui-tag console-action-templates__tag">不可用</span>' : idleUnavailable ? '<span class="pet-ui-tag console-action-templates__tag">不可试演</span>' : renderPlaybackBadge(playbackType)}<span class="pet-ui-tag console-action-templates__tag">${escapeHtml(currentGroup?.slotLabel ?? template.baseSlot.label ?? targetSlot)}</span></div>
 		</div>
 		<div class="console-action-templates__detail-summary">
 			<div><span>实际播放</span><strong>${missingTemplate ? "未知" : idleUnavailable ? "基础待机" : escapeHtml(playback.label)}</strong></div>
 			<div><span>${usesPresetTiming ? "节奏" : "运动周期"}</span><strong>${missingTemplate ? "未知" : usesPresetTiming ? "预置节奏" : escapeHtml(duration.templateMotionCycleText)}</strong></div>
-			<div><span>幅度</span><strong>${missingTemplate ? "未知" : escapeHtml(getPetActionEffectIntensityLabel(template.effectComposition.dominantIntensity))}</strong></div>
 		</div>
 		<div class="console-action-templates__detail-context">
 			<span class="console-action-templates__status-dot${template.runtime.availability.status === "available" ? " is-ready" : " is-warning"}"></span>
@@ -321,20 +295,15 @@ function renderDetails(
 		</div>
 		${runtimeRepairDirection ? `<div class="console-action-templates__more-row" data-action-templates-runtime-diagnostic><span>修复方向</span><strong>${escapeHtml(runtimeRepairDirection)}</strong></div>` : ""}
 		${idleUnavailable ? '<div class="console-action-templates__more-row" data-action-templates-preview-unavailable><span>试演</span><strong>待机模板暂不支持试演</strong></div>' : ""}
-		${differsFromRuntime || idleUnavailable ? `<div class="console-action-templates__more-row" data-action-templates-playback-difference><span>模板声明</span><strong>${escapeHtml(template.playback.label)} · ${idleUnavailable ? "当前目标使用基础待机" : `当前动作组按${escapeHtml(playback.label)}执行`}</strong></div>` : ""}
 		${currentGroup && currentGroup.selectedTemplate.templateId !== template.id ? '<div class="console-action-templates__more-row"><span>套组配置</span><strong>当前动作组未选择此模板</strong></div>' : ""}
 		<details class="pet-ui-disclosure console-action-templates__more"><summary>查看动作信息</summary>
 			<div class="console-action-templates__more-content">
-				<div class="console-action-templates__more-row"><span>视觉效果</span><strong>${escapeHtml(template.effectComposition.properties.join(" · ") || "暂无")}</strong></div>
-				${renderEffectComposition(template)}
-				${usesPresetTiming ? `<div class="console-action-templates__more-row" data-action-templates-preset-timing><span>${playbackType === "loop" ? "预置各层周期" : "预置各层时长"}</span><strong>${escapeHtml(presetTimingText)}</strong></div>` : ""}
 				${usesPresetTiming && playbackType === "once" ? `<div class="console-action-templates__more-row" data-action-templates-motion-duration><span>动作完成时间</span><strong>${escapeHtml(formatPetActionDurationText(motionDurationMs))}</strong></div>` : ""}
 				<div class="console-action-templates__asset-row"><span class="console-action-templates__asset-thumb">${assetView.src ? `<img src="${escapeHtml(assetView.src)}" alt="${escapeHtml(template.displayLabel)}预览素材" />` : ""}</span><span><strong>${escapeHtml(assetNote)}</strong><small>${escapeHtml(template.requiresNewArt ? "建议使用更明确的新姿态素材。" : "预览不会修改动作组素材池。")}</small></span></div>
 				${currentGroup?.asset.repairDirection ? `<div class="console-action-templates__more-row"><span>素材修复</span><strong>${escapeHtml(currentGroup.asset.repairDirection)}</strong></div>` : ""}
 				${duration.hasSeparatedStayDuration ? `<div class="console-action-templates__more-row"><span>动作组停留</span><strong>${escapeHtml(duration.actionGroupStayText ?? "")}${playbackType === "loop" ? " · 动作在停留期间持续循环" : duration.note ? ` · 动作完成后保持姿态` : ""}</strong></div>` : ""}
 				${currentGroup?.returnTargetLabel ? `<div class="console-action-templates__more-row"><span>回落</span><strong>${escapeHtml(currentGroup.returnTargetLabel)}</strong></div>` : ""}
 				<div class="console-action-templates__more-row"><span>兼容性诊断</span><strong>${escapeHtml(compatibilitySummary)}</strong>${runtimeRepairDirection ? `<small>修复：${escapeHtml(runtimeRepairDirection)}</small>` : ""}</div>
-				<div class="console-action-templates__more-row"><span>handoff</span><strong>${escapeHtml(handoffSummary)}</strong></div>
 				<div class="console-action-templates__technical-grid"><div><span>action id</span><code>${escapeHtml(template.technical.actionId ?? "—")}</code></div><div><span>base-slot id</span><code>${escapeHtml(template.technical.baseSlotId ?? "—")}</code></div><div><span>motion token</span><code>${escapeHtml(template.technical.motionTokens.join(" · ") || "—")}</code></div><div><span>required duration</span><code>${escapeHtml(formatPetActionDurationText(template.technical.requiredMotionDurationMs))}</code></div></div>
 			</div>
 		</details>

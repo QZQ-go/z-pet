@@ -263,7 +263,7 @@
 
 .console-action-templates__detail-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   margin: 14px 0;
   overflow: hidden;
@@ -339,46 +339,6 @@
   color: var(--pet-ui-text-subtle);
   font-size: 10px;
   text-align: right;
-}
-
-.console-action-templates__effect-list {
-  display: grid;
-  gap: 5px;
-}
-
-.console-action-templates__effect-row {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-  padding: 5px 0;
-}
-
-.console-action-templates__effect-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pet-ui-accent);
-}
-
-.console-action-templates__effect-copy {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
-
-.console-action-templates__effect-copy strong {
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.console-action-templates__effect-copy small,
-.console-action-templates__effect-intensity {
-  color: var(--pet-ui-text-subtle);
-  font-size: 11px;
 }
 
 .console-action-templates__asset-row {
@@ -643,7 +603,7 @@
   }
 
   .console-action-templates__detail-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .console-action-templates__template-card {
