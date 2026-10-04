@@ -125,12 +125,12 @@ describe("action-editor-duration-template", () => {
 			Array.from(actionTemplateSelect.options).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["爪爪轻点", "静息", "害羞抖动"]));
+		).toEqual(expect.arrayContaining(["强力回弹歪头", "静息", "强力回弹歪头"]));
 
 		durationInput.value = "6500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
 		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
-		actionTemplateSelect.value = "paw-tap";
+		actionTemplateSelect.value = "expression-angry-pop";
 		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		await flushMicrotasks(12);
@@ -138,7 +138,7 @@ describe("action-editor-duration-template", () => {
 			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
 		).toEqual({
 			durationMs: 6500,
-			selectedAppliedActionId: "paw-tap",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 		expect(
 			root.querySelector('[data-action-editor-action-card-id="rest-phone"]'),
@@ -153,7 +153,7 @@ describe("action-editor-duration-template", () => {
 		});
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(2, {
 			title: "动作模板已保存",
-			message: "爪爪轻点",
+			message: "强力回弹歪头",
 			tone: "success",
 		});
 	});
@@ -229,7 +229,7 @@ describe("action-editor-duration-template", () => {
 			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
 		).toEqual({
 			durationMs: 2000,
-			selectedAppliedActionId: "paw-tap",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "停留时长已修正",
@@ -267,8 +267,8 @@ describe("action-editor-duration-template", () => {
 		expect(restPhoneCard.textContent).not.toContain("当前没有可选动作");
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["爪爪轻点", "静息", "害羞抖动"]));
-		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("爪爪轻点");
+		).toEqual(expect.arrayContaining(["强力回弹歪头", "静息", "强力回弹歪头"]));
+		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("强力回弹歪头");
 		expect(select.disabled).toBe(false);
 	});
 
@@ -296,13 +296,13 @@ describe("action-editor-duration-template", () => {
 			Array.from(select?.options ?? []).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["得意歪头", "害羞抖动", "静息"]));
+		).toEqual(expect.arrayContaining(["得意歪头", "强力回弹歪头", "静息"]));
 
 		if (!select) {
 			throw new Error("Expected feedback-shy select to mount");
 		}
 
-		select.value = "panic-shake";
+		select.value = "expression-angry-pop";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
 		await flushMicrotasks(12);
@@ -310,7 +310,7 @@ describe("action-editor-duration-template", () => {
 			readSandboxPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
 		).toEqual({
 			durationMs: 5000,
-			selectedAppliedActionId: "panic-shake",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 	});
 
@@ -343,13 +343,13 @@ describe("action-editor-duration-template", () => {
 					summary: {
 						availableAppliedActions: [
 							{ id: "smug-tilt", label: "得意歪头" },
-							{ id: "panic-shake", label: "害羞抖动" },
+							{ id: "expression-angry-pop", label: "强力回弹歪头" },
 						],
 						defaultAppliedActionId: "smug-tilt",
 						selectedAppliedActionId: "smug-tilt",
 						previewAppliedActionId: "smug-tilt",
 						selectedAppliedActionLabel: "得意歪头",
-						runtimeActionLabels: ["得意歪头", "害羞抖动"],
+						runtimeActionLabels: ["得意歪头", "强力回弹歪头"],
 						runtimeActionSummary: "当前模板：得意歪头",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "loop",
@@ -430,7 +430,7 @@ describe("action-editor-duration-template", () => {
 
 		expect(playbackOutput.textContent).toBe("循环播放");
 
-		select.value = "panic-shake";
+		select.value = "expression-angry-pop";
 		select.focus();
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 		await flushMicrotasks(12);
@@ -547,7 +547,7 @@ describe("action-editor-duration-template", () => {
 		expect(select.disabled).toBe(false);
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["得意歪头", "害羞抖动", "静息"]));
+		).toEqual(expect.arrayContaining(["得意歪头", "强力回弹歪头", "静息"]));
 	});
 
 
@@ -587,7 +587,7 @@ describe("action-editor-duration-template", () => {
 			throw new Error("Expected feedback-shy actionEditor select to mount");
 		}
 
-		select.value = "panic-shake";
+		select.value = "expression-angry-pop";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
 		await flushMicrotasks(12);
@@ -595,7 +595,7 @@ describe("action-editor-duration-template", () => {
 			readSandboxPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
 		).toEqual({
 			durationMs: 7000,
-			selectedAppliedActionId: "panic-shake",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 	});
 
@@ -622,20 +622,20 @@ describe("action-editor-duration-template", () => {
 					},
 					editable: {
 						durationMs: 7000,
-						selectedAppliedActionId: "panic-shake",
+						selectedAppliedActionId: "expression-angry-pop",
 						isCustomized: false,
 					},
 					summary: {
 						availableAppliedActions: [
 							{ id: "smug-tilt", label: "得意歪头" },
-							{ id: "panic-shake", label: "害羞抖动" },
+							{ id: "expression-angry-pop", label: "强力回弹歪头" },
 						],
 						defaultAppliedActionId: "smug-tilt",
-						selectedAppliedActionId: "panic-shake",
-						previewAppliedActionId: "panic-shake",
-						selectedAppliedActionLabel: "害羞抖动",
-						runtimeActionLabels: ["得意歪头", "害羞抖动"],
-						runtimeActionSummary: "当前动作：害羞抖动",
+						selectedAppliedActionId: "expression-angry-pop",
+						previewAppliedActionId: "expression-angry-pop",
+						selectedAppliedActionLabel: "强力回弹歪头",
+						runtimeActionLabels: ["得意歪头", "强力回弹歪头"],
+						runtimeActionSummary: "当前动作：强力回弹歪头",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "once",
 						selectedTemplatePlaybackLabel: "单次播放",
@@ -679,12 +679,12 @@ describe("action-editor-duration-template", () => {
 			throw new Error("Expected feedback-shy actionEditor controls to mount");
 		}
 
-		expect(actionTemplateSelect.value).toBe("panic-shake");
+		expect(actionTemplateSelect.value).toBe("expression-angry-pop");
 
 		durationInput.value = "6500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(actionTemplateSelect.value).toBe("panic-shake");
+		expect(actionTemplateSelect.value).toBe("expression-angry-pop");
 	});
 
 

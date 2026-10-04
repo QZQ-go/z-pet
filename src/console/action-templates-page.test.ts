@@ -119,7 +119,7 @@ describe("action-templates-page", () => {
 				actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
 			},
 		});
-		clickTemplateCard(host, "follow-look");
+		clickTemplateCard(host, "expression-angry-pop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		click(host.querySelector('[data-action-templates-view="current-suite"]'));
@@ -148,10 +148,10 @@ describe("action-templates-page", () => {
 			},
 		}];
 		const { host } = mountPage({ previewData });
-		clickTemplateCard(host, "follow-look");
+		clickTemplateCard(host, "expression-angry-pop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
-		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("follow-look");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-angry-pop");
 		expect(previewData.projection.actionGroups[0]?.summary.selectedTemplateFailureReason).toContain("unknown.idle-template");
 	});
 
@@ -185,12 +185,12 @@ describe("action-templates-page", () => {
 		const { host } = mountPage({ initialTemplateId: "slow-blink" });
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
 		expect(host.querySelector<HTMLElement>("[data-action-templates-detail]")?.textContent).toContain("改选已注册模板");
-		clickTemplateCard(host, "paw-tap");
+		clickTemplateCard(host, "expression-angry-pop");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
 	});
 
 	it("keeps technical facts off the browsing surface", () => {
-		const { host } = mountPage({ initialTemplateId: "paw-tap" });
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
 		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]");
 
 		// 技术事实由蓝图 Inspector 的 disclosure 承接，浏览页只保留播放语义。
@@ -220,10 +220,10 @@ describe("action-templates-page", () => {
 		const initialStage = stage(host);
 
 		// Selecting a card starts one preview so the new template is immediately understandable.
-		clickTemplateCard(host, "paw-tap");
+		clickTemplateCard(host, "expression-angry-pop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
-		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).classList.contains("pet--expression-angry")).toBe(true);
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 
 		// A once preview completes through the runtime hold and returns to idle.
@@ -234,13 +234,13 @@ describe("action-templates-page", () => {
 		// Switching templates keeps the same stage/session (no remount churn)
 		// and plays the next template on its own base slot, including a slot
 		// without a suite action group (synthetic rest-looking preview group).
-		clickTemplateCard(host, "follow-look");
+		clickTemplateCard(host, "peek-out");
 		expect(stage(host)).toBe(initialStage);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
-		expect(stage(host).classList.contains("pet--rest-looking")).toBe(true);
+		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
-		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("micro-tilt");
+		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("peek-hide-reveal");
 
 		// Loop keeps running until the explicit stop button.
 		vi.advanceTimersByTime(PET_PRESENCE_LEASE_TIMEOUT_MS * 3);
@@ -325,11 +325,11 @@ describe("action-templates-page", () => {
 	});
 
 	it("uses head-pat live playback for a template authored on another slot", () => {
-		const { host } = mountPage({ initialActionGroupId: "feedback-head-pat", initialTemplateId: "paw-tap" });
+		const { host } = mountPage({ initialActionGroupId: "feedback-head-pat", initialTemplateId: "expression-angry-pop" });
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS + 5000);
 		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
-		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("paw-tap");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-angry-pop");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
 		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("循环播放");
 		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
@@ -383,13 +383,13 @@ describe("action-templates-page", () => {
 			appearanceSources: {}, actionGroupSettings: {},
 			actionGroups: [
 				{ id: "idle", stateGroupId: "idle", visualSlot: "idle", durationMs: 5000, selectedAppliedActionId: null },
-				{ id: "phone-first", name: "第一手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/first-phone.webp", durationMs: 6000, selectedAppliedActionId: "paw-tap" },
-				{ id: "phone-second", name: "第二手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/second-phone.webp", durationMs: 9000, selectedAppliedActionId: "paw-tap" },
+				{ id: "phone-first", name: "第一手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/first-phone.webp", durationMs: 6000, selectedAppliedActionId: "expression-angry-pop" },
+				{ id: "phone-second", name: "第二手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/second-phone.webp", durationMs: 9000, selectedAppliedActionId: "expression-angry-pop" },
 			],
 		};
 		const previewData = createActionWorkflowPreviewData();
 		previewData.projection.actionGroups = [...createDesktopPetActionEditorModel(editorInput).actionGroups].reverse();
-		const { host } = mountPage({ editorInput, previewData, initialTemplateId: "paw-tap" });
+		const { host } = mountPage({ editorInput, previewData, initialActionGroupId: "phone-first", initialTemplateId: "expression-angry-pop" });
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/first-phone.webp")).toBe(true);
@@ -406,24 +406,24 @@ describe("action-templates-page", () => {
 	});
 
 	it("displays working completion from runtime layer duration instead of the nominal budget", () => {
-		const { host } = mountPage({ initialTemplateId: "stumble-bounce" });
-		expect(host.querySelector("[data-action-templates-motion-duration]")?.textContent).toContain("1s");
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		expect(host.querySelector("[data-action-templates-motion-duration]")?.textContent).toContain("1.2s");
 		expect(host.querySelector("[data-action-templates-motion-duration]")?.textContent).not.toContain("1.7s");
 	});
 
 	it("previews through sample assets when the slot has no suite group", () => {
 		const { host, viewModel } = mountPage();
-		const followLook = viewModel.allTemplates.find((template) => template.id === "follow-look")!;
-		expect(followLook.previewAsset.isSampleAsset).toBe(true);
-		const sampleSrc = followLook.previewAsset.src!;
+		const drowsyDrop = viewModel.allTemplates.find((template) => template.id === "drowsy-drop")!;
+		expect(drowsyDrop.previewAsset.isSampleAsset).toBe(true);
+		const sampleSrc = drowsyDrop.previewAsset.src!;
 
-		clickTemplateCard(host, "follow-look");
+		clickTemplateCard(host, "drowsy-drop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === sampleSrc)).toBe(true);
 		// The suite view model keeps reporting that no group selected it.
-		expect(followLook.currentSuiteUsage.isSelectedInCurrentSuite).toBe(false);
-		expect(viewModel.currentSuiteGroups.every((group) => group.selectedTemplate.templateId !== "follow-look")).toBe(true);
+		expect(drowsyDrop.currentSuiteUsage.isSelectedInCurrentSuite).toBe(false);
+		expect(viewModel.currentSuiteGroups.every((group) => group.selectedTemplate.templateId !== "drowsy-drop")).toBe(true);
 	});
 
 	it("shows current-suite action group context with explicit sample markers", () => {
@@ -441,7 +441,7 @@ describe("action-templates-page", () => {
 
 		const restPhoneCard = rail.querySelector<HTMLButtonElement>('[data-action-templates-suite-group="rest-phone"]')!;
 		expect(restPhoneCard.textContent).toContain("手机动作组");
-		expect(restPhoneCard.textContent).toContain("爪爪轻点");
+		expect(restPhoneCard.textContent).toContain("强力回弹歪头");
 		expect(restPhoneCard.textContent).toContain("示例素材");
 
 		const feedbackShyCard = rail.querySelector<HTMLButtonElement>('[data-action-templates-suite-group="feedback-shy"]')!;
@@ -454,7 +454,7 @@ describe("action-templates-page", () => {
 		expect(detail.textContent).toContain("当前动作组");
 		expect(detail.textContent).toContain("手机动作组");
 		expect(detail.textContent).toContain("示例素材");
-		expect(host.querySelector<HTMLElement>("[data-action-templates-stage-title]")?.textContent).toBe("爪爪轻点");
+		expect(host.querySelector<HTMLElement>("[data-action-templates-stage-title]")?.textContent).toBe("强力回弹歪头");
 		// The rail re-renders on selection, so re-query for the selected card.
 		expect(host.querySelector<HTMLButtonElement>('[data-action-templates-suite-group="rest-phone"]')?.classList.contains("is-selected")).toBe(true);
 
@@ -466,14 +466,14 @@ describe("action-templates-page", () => {
 
 	it("keeps a suite-less template honest about the missing group context", () => {
 		const { host } = mountPage();
-		clickTemplateCard(host, "edge-peek");
+		clickTemplateCard(host, "drowsy-drop");
 		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]")!;
 		expect(detail.textContent).toContain("未选择此模板");
 		expect(detail.textContent).not.toContain("当前动作组");
 	});
 
 	it("categorizes image failures and gives a repair direction", () => {
-		const { host } = mountPage({ initialTemplateId: "paw-tap" });
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
 		clickPlay(host);
 		const image = stage(host).querySelector("img");
 		expect(image).not.toBeNull();

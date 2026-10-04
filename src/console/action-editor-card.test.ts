@@ -574,20 +574,20 @@ describe("action-editor-card", () => {
           },
           editable: {
             durationMs: 7000,
-            selectedAppliedActionId: "panic-shake",
+            selectedAppliedActionId: "expression-angry-pop",
             isCustomized: true,
           },
           summary: {
             availableAppliedActions: [
               { id: "smug-tilt", label: "得意歪头" },
-              { id: "panic-shake", label: "害羞抖动" },
+              { id: "expression-angry-pop", label: "强力回弹歪头" },
             ],
             defaultAppliedActionId: "smug-tilt",
-            selectedAppliedActionId: "panic-shake",
-            previewAppliedActionId: "panic-shake",
-            selectedAppliedActionLabel: "害羞抖动",
-            runtimeActionLabels: ["得意歪头", "害羞抖动"],
-            runtimeActionSummary: "当前动作：害羞抖动",
+            selectedAppliedActionId: "expression-angry-pop",
+            previewAppliedActionId: "expression-angry-pop",
+            selectedAppliedActionLabel: "强力回弹歪头",
+            runtimeActionLabels: ["得意歪头", "强力回弹歪头"],
+            runtimeActionSummary: "当前动作：强力回弹歪头",
             canSwitchAction: true,
             selectedTemplatePlaybackType: "once",
             selectedTemplatePlaybackLabel: "单次播放",
@@ -641,7 +641,7 @@ describe("action-editor-card", () => {
     expect(pickerModal).not.toBeNull();
     expect(pickerModal?.querySelector(".pet-ui-secondary-window__title")?.textContent).toBe("害羞反馈组");
     expect(pickerModal?.textContent).toContain("Action Material");
-    expect(pickerModal?.textContent).toContain("当前动作：害羞抖动");
+    expect(pickerModal?.textContent).toContain("当前动作：强力回弹歪头");
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
@@ -835,7 +835,7 @@ describe("action-editor-card", () => {
     );
 
     expect(tiptoeSelect?.selectedOptions[0]?.textContent?.trim()).toBe(
-      "跳一跳",
+      "强调弹出",
     );
     expect(
       getActionEditorActionCard(root, "rest-tiptoe").textContent,

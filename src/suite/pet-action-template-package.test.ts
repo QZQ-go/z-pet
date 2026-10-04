@@ -47,7 +47,7 @@ function createBundle(actionTemplates: unknown): PetSuitePackageBundle {
 describe('action template package boundaries', () => {
 	it('preserves builtin copy preset timing and completion through an actual zpet archive', async () => {
 		const defaults = createDefaultPetPreferences();
-		const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === 'stumble-bounce')!;
+		const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === 'expression-angry-pop')!;
 		const copied = copyPetActionTemplateDefinition(source, { id: 'user/stumble-copy' })!;
 		const preferences = updateActiveSuite(defaults, { actionTemplates: [copied] });
 		const archive = await exportActivePetSuitePackageArchive(preferences, {

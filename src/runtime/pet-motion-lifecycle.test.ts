@@ -6,24 +6,24 @@ import { copyPetActionTemplateDefinition, getBuiltInPetActionTemplateDefinitions
 
 function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedPetAction {
 	return {
-		reviewActionId: 'stretch-pop',
+		reviewActionId: 'expression-pop',
 		mode: 'rest-tiptoe',
 		triggerType: 'automatic',
-		label: '跳一跳',
-		effectPresets: ['overshoot-bounce', 'scale-pulse'],
+		label: '强调弹出',
+		effectPresets: ['alert-pop', 'scale-pulse'],
 		playbackMode: 'once',
 		definition: {
-			id: 'stretch-pop',
+			id: 'expression-pop',
 			group: 'healing',
-			label: '跳一跳',
-			englishName: 'stretch pop',
+			label: '强调弹出',
+			englishName: 'accent expression pop',
 			description: 'test action',
 			baseSlot: 'rest-tiptoe',
 			baseAssetSrc: '/rest-tiptoe.webp',
-			effectPresets: ['overshoot-bounce', 'scale-pulse'],
-			durationMs: 1600,
+			effectPresets: ['alert-pop', 'scale-pulse'],
+			durationMs: 1200,
 			playbackType: 'once',
-			requiresNewArt: true,
+			requiresNewArt: false,
 			notes: 'test notes',
 		},
 		...overrides,
@@ -32,8 +32,8 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 
 describe('pet motion lifecycle', () => {
 	it.each([
-		['stumble-bounce', 'working', 980],
-		['stumble-bounce', 'rest-phone', 1700],
+		['expression-angry-pop', 'working', 900],
+		['expression-angry-pop', 'rest-phone', 1200],
 		['expression-crying-pop', 'working', 1200],
 	] as const)('completes %s and its preset copy together in %s', (id, mode, durationMs) => {
 		vi.useFakeTimers();
@@ -102,7 +102,7 @@ describe('pet motion lifecycle', () => {
 	});
 
 	it.each([
-		['stumble-bounce', 980],
+		['expression-angry-pop', 900],
 		['expression-crying-pop', 1200],
 	] as const)('hands working %s to base motion as soon as its longest preset finishes', (id, durationMs) => {
 		vi.useFakeTimers();
@@ -131,10 +131,10 @@ describe('pet motion lifecycle', () => {
 		});
 
 		lifecycle.syncAppliedAction(createAction());
-		vi.advanceTimersByTime(1599);
+		vi.advanceTimersByTime(1199);
 		expect(completed).toEqual([]);
 		vi.advanceTimersByTime(1);
-		expect(completed).toEqual(['stretch-pop']);
+		expect(completed).toEqual(['expression-pop']);
 		vi.useRealTimers();
 	});
 
@@ -147,11 +147,11 @@ describe('pet motion lifecycle', () => {
 		const action = createAction();
 
 		lifecycle.syncAppliedAction(action);
-		vi.advanceTimersByTime(800);
+		vi.advanceTimersByTime(400);
 		lifecycle.syncAppliedAction(action);
 		vi.advanceTimersByTime(800);
 
-		expect(completed).toEqual(['stretch-pop']);
+		expect(completed).toEqual(['expression-pop']);
 		vi.useRealTimers();
 	});
 
@@ -162,13 +162,13 @@ describe('pet motion lifecycle', () => {
 			onAppliedActionComplete: (action) => completed.push(action.reviewActionId),
 		});
 
-		lifecycle.syncAppliedAction(createAction({ reviewActionId: 'stretch-pop' }));
+		lifecycle.syncAppliedAction(createAction({ reviewActionId: 'expression-pop' }));
 		vi.advanceTimersByTime(800);
-		lifecycle.syncAppliedAction(createAction({ reviewActionId: 'paw-tap' }));
+		lifecycle.syncAppliedAction(createAction({ reviewActionId: 'expression-angry-pop' }));
 		vi.advanceTimersByTime(800);
 		expect(completed).toEqual([]);
 		vi.advanceTimersByTime(800);
-		expect(completed).toEqual(['paw-tap']);
+		expect(completed).toEqual(['expression-angry-pop']);
 		vi.useRealTimers();
 	});
 

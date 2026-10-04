@@ -97,7 +97,7 @@ describe("action-templates-view-model", () => {
 				working: "once",
 			});
 		}
-		expect(findTemplate(viewModel, "follow-look").runtime.playbackBySlot).toMatchObject({
+		expect(findTemplate(viewModel, "soft-breath").runtime.playbackBySlot).toMatchObject({
 			"feedback-head-pat": "loop",
 			"rest-phone": "loop",
 			working: "loop",
@@ -114,12 +114,12 @@ describe("action-templates-view-model", () => {
 			actionGroupSettings: {},
 		});
 
-		expect(viewModel.allTemplates).toHaveLength(23);
+		expect(viewModel.allTemplates).toHaveLength(17);
 		expect(viewModel.allTemplates.map((template) => template.id)).toEqual(
-			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "paw-tap"]),
+			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "expression-angry-pop"]),
 		);
 
-		expect(viewModel.exhibitTemplates).toHaveLength(18);
+		expect(viewModel.exhibitTemplates).toHaveLength(12);
 		expect(viewModel.exhibitTemplates.every((template) => template.runtime.registered)).toBe(true);
 		expect(
 			viewModel.exhibitTemplates.every(
@@ -189,16 +189,16 @@ describe("action-templates-view-model", () => {
 		expect(idleGroup.duration.stayExceedsMotionCycle).toBe(true);
 		expect(idleGroup.duration.note).toBeTruthy();
 
-		expect(restPhoneGroup.selectedTemplate.templateId).toBe("paw-tap");
-		expect(restPhoneGroup.duration.templateMotionCycleText).toBe("1s");
+		expect(restPhoneGroup.selectedTemplate.templateId).toBe("expression-angry-pop");
+		expect(restPhoneGroup.duration.templateMotionCycleText).toBe("1.2s");
 		expect(restPhoneGroup.duration.actionGroupStayText).toBe("0.8s");
 		expect(restPhoneGroup.duration.hasSeparatedStayDuration).toBe(true);
 		expect(restPhoneGroup.duration.stayExceedsMotionCycle).toBe(false);
 		expect(restPhoneGroup.duration.note).toBeNull();
 
-		const pawTap = findTemplate(viewModel, "paw-tap");
-		expect(pawTap.duration.hasSeparatedStayDuration).toBe(false);
-		expect(pawTap.duration.templateMotionCycleText).toBe("1s");
+		const strongReboundTilt = findTemplate(viewModel, "expression-angry-pop");
+		expect(strongReboundTilt.duration.hasSeparatedStayDuration).toBe(false);
+		expect(strongReboundTilt.duration.templateMotionCycleText).toBe("1.2s");
 	});
 
 	it("marks catalog base assets as sample-only previews and keeps runtime facts independent", () => {
@@ -207,7 +207,7 @@ describe("action-templates-view-model", () => {
 			actionGroupSettings: {},
 		});
 		const restPhoneGroup = findGroup(viewModel, "rest-phone");
-		const pawTap = findTemplate(viewModel, "paw-tap");
+		const strongReboundTilt = findTemplate(viewModel, "expression-angry-pop");
 
 		expect(restPhoneGroup.asset).toMatchObject({
 			status: "missing",
@@ -222,14 +222,14 @@ describe("action-templates-view-model", () => {
 		});
 		expect(restPhoneGroup.previewAsset.note).toContain("示例素材");
 
-		expect(pawTap.currentSuiteUsage.isSelectedInCurrentSuite).toBe(true);
-		expect(pawTap.currentSuiteUsage.selectedByActionGroupIds).toContain("rest-phone");
-		expect(pawTap.previewAsset).toMatchObject({
+		expect(strongReboundTilt.currentSuiteUsage.isSelectedInCurrentSuite).toBe(true);
+		expect(strongReboundTilt.currentSuiteUsage.selectedByActionGroupIds).toContain("rest-phone");
+		expect(strongReboundTilt.previewAsset).toMatchObject({
 			source: "catalog-base",
 			isSampleAsset: true,
 		});
-		expect(pawTap.previewAsset.note).toContain("当前套组选择了该模板，但没有可用素材");
-		expect(pawTap.runtime.availability.status).toBe("available");
+		expect(strongReboundTilt.previewAsset.note).toContain("当前套组选择了该模板，但没有可用素材");
+		expect(strongReboundTilt.runtime.availability.status).toBe("available");
 	});
 
 	it("does not silently treat missing materials in a non-default suite as runtime-available", () => {
@@ -242,13 +242,13 @@ describe("action-templates-view-model", () => {
 					stateGroupId: "free-activity",
 					visualSlot: "rest-phone",
 					durationMs: 4200,
-					selectedAppliedActionId: "paw-tap",
+					selectedAppliedActionId: "expression-angry-pop",
 					source: "user",
 				},
 			],
 		});
 		const restPhoneGroup = findGroup(viewModel, "rest-phone");
-		const pawTap = findTemplate(viewModel, "paw-tap");
+		const strongReboundTilt = findTemplate(viewModel, "expression-angry-pop");
 
 		expect(viewModel.currentSuiteGroups.map((group) => group.actionGroupId)).toEqual([
 			"idle",
@@ -261,13 +261,13 @@ describe("action-templates-view-model", () => {
 		});
 		expect(restPhoneGroup.previewAsset.source).toBe("catalog-base");
 		expect(restPhoneGroup.previewAsset.isSampleAsset).toBe(true);
-		expect(restPhoneGroup.selectedTemplate.explicitSelectedTemplateId).toBe("paw-tap");
+		expect(restPhoneGroup.selectedTemplate.explicitSelectedTemplateId).toBe("expression-angry-pop");
 
-		expect(pawTap.previewAsset.isSampleAsset).toBe(true);
-		expect(pawTap.previewAsset.source).toBe("catalog-base");
-		expect(pawTap.currentSuiteUsage.isSelectedInCurrentSuite).toBe(true);
+		expect(strongReboundTilt.previewAsset.isSampleAsset).toBe(true);
+		expect(strongReboundTilt.previewAsset.source).toBe("catalog-base");
+		expect(strongReboundTilt.currentSuiteUsage.isSelectedInCurrentSuite).toBe(true);
 
-		expect(viewModel.currentSuiteSelectedTemplateIds).toEqual(["soft-breath", "paw-tap"]);
+		expect(viewModel.currentSuiteSelectedTemplateIds).toEqual(["soft-breath", "expression-angry-pop"]);
 	});
 
 	it("uses current suite materials when the action group has previewable materials", () => {
@@ -278,7 +278,7 @@ describe("action-templates-view-model", () => {
 			actionGroupSettings: {},
 		});
 		const restPhoneGroup = findGroup(viewModel, "rest-phone");
-		const pawTap = findTemplate(viewModel, "paw-tap");
+		const strongReboundTilt = findTemplate(viewModel, "expression-angry-pop");
 
 		expect(restPhoneGroup.asset).toMatchObject({
 			status: "ready",
@@ -293,7 +293,7 @@ describe("action-templates-view-model", () => {
 			isSampleAsset: false,
 			note: null,
 		});
-		expect(pawTap.previewAsset).toMatchObject({
+		expect(strongReboundTilt.previewAsset).toMatchObject({
 			source: "current-suite-material",
 			src: "/fixtures/rest-phone.webp",
 			isSampleAsset: false,
@@ -360,7 +360,7 @@ describe("action-templates-view-model", () => {
 		});
 
 		expect(viewModel.currentSuiteSelectedTemplateIds).toEqual(
-			expect.arrayContaining(["soft-breath", "paw-tap", "stumble-bounce"]),
+			expect.arrayContaining(["soft-breath", "expression-angry-pop", "expression-angry-pop"]),
 		);
 	});
 });

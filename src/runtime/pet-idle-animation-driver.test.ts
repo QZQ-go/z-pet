@@ -55,7 +55,7 @@ describe("pet idle animation driver", () => {
 			},
 		});
 		driver.attach();
-		driver.sync({ mode: "working", appliedAction: adaptAppliedPetActionForMode("stumble-bounce", "working") });
+		driver.sync({ mode: "working", appliedAction: adaptAppliedPetActionForMode("expression-angry-pop", "working") });
 		clock.now = 980;
 		driver.sync({ mode: "working", appliedAction: null });
 		expect(stage.style.getPropertyValue("--pet-idle-transform")).toBe("translateY(0px) rotate(0deg) scale(1)");

@@ -388,7 +388,7 @@ describe('pet-suite-package-export', () => {
                   behavior: {
                     stateGroupId: 'free-activity',
                     trigger: { triggerRef: 'scheduler.free-activity' },
-                    motion: { selectedAppliedActionId: 'paw-tap' },
+                    motion: { selectedAppliedActionId: 'expression-angry-pop' },
                     duration: { type: 'fixed', durationMs: 6_500 },
                     returnTarget: { type: 'idle' },
                   },
@@ -434,7 +434,7 @@ describe('pet-suite-package-export', () => {
           behavior: {
             stateGroupId: 'free-activity',
             trigger: { triggerRef: 'scheduler.free-activity' },
-            motion: { selectedAppliedActionId: 'paw-tap' },
+            motion: { selectedAppliedActionId: 'expression-angry-pop' },
             duration: { type: 'fixed', durationMs: 6_500 },
             returnTarget: { type: 'idle' },
           },

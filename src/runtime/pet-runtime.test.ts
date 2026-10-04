@@ -579,18 +579,18 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("stretch-pop");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("跳一跳");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("强调弹出");
     expect(harness.stage.dataset.petEffectPresets).toBe(
-      "overshoot-bounce scale-pulse",
+      "alert-pop scale-pulse",
     );
 
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("stretch-pop");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("跳一跳");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("强调弹出");
     expect(harness.stage.dataset.petEffectPresets).toBe(
-      "overshoot-bounce scale-pulse",
+      "alert-pop scale-pulse",
     );
 
     harness.card.dispatchEvent(
@@ -598,7 +598,7 @@ describe("pet-runtime", () => {
     );
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("探头显现");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
@@ -612,7 +612,7 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("探头显现");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
@@ -641,7 +641,7 @@ describe("pet-runtime", () => {
     });
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("探头显现");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
@@ -930,12 +930,12 @@ describe("pet-runtime", () => {
     );
 
     expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
-    expect(harness.stage.dataset.petAppliedActionId).toBe("stretch-pop");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
     expect(harness.stage.dataset.petPlaybackMode).toBe("once");
 
-    await vi.advanceTimersByTimeAsync(1_599);
+    await vi.advanceTimersByTimeAsync(1_199);
     expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
-    expect(harness.stage.dataset.petAppliedActionId).toBe("stretch-pop");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
 
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
@@ -1860,10 +1860,10 @@ describe("pet-runtime", () => {
       await runtime.dispatch({ type: "play-action-group", ...target });
       const entry = runtime.getAnimationProjection();
       const assetKey = runtime.getDiagnosticSnapshot().assetKey;
-      expect(entry).toMatchObject({ actionId: "stumble-bounce", playbackMode: "once", durationMs: 980 });
+      expect(entry).toMatchObject({ actionId: "expression-angry-pop", playbackMode: "once", durationMs: 900 });
 
       await vi.advanceTimersByTimeAsync(entry.durationMs! - 1);
-      expect(harness.stage.dataset.petAppliedActionId).toBe("stumble-bounce");
+      expect(harness.stage.dataset.petAppliedActionId).toBe("expression-angry-pop");
       expect(harness.stage.dataset.petIdleMotion).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
 
@@ -1924,7 +1924,7 @@ describe("pet-runtime", () => {
       const nextEntry = runtime.getAnimationProjection();
       await vi.advanceTimersByTimeAsync(duration - 800);
       expect(runtime.getAnimationProjection()).toEqual(nextEntry);
-      expect(harness.stage.dataset.petAppliedActionId).toBe("stumble-bounce");
+      expect(harness.stage.dataset.petAppliedActionId).toBe("expression-angry-pop");
       await vi.advanceTimersByTimeAsync(800);
       expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
       expect(runtime.getDiagnosticSnapshot().mode).toBe("working");

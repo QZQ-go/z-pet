@@ -238,21 +238,19 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 | `soft-breath` | 轻呼吸 | soft breath | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 低存在感呼吸感，当前绑定 `idle`，运行时别名是 `静息` |
 | `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的眨眼节奏，当前绑定 `feedback-shy` |
 | `drowsy-drop` | 困倦下坠 | drowsy drop | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 轻轻下坠，表现快要打盹，当前绑定 `rest-looking` |
-| `stretch-pop` | 跳一跳 | stretch pop | `overshoot-bounce`, `scale-pulse` | 回弹过冲，轻微缩放 | 偏夸张的醒神伸展，当前绑定 `rest-tiptoe` |
 | `sleepy-float` | 昏昏漂浮 | sleepy float | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 半睡半醒的漂浮感，当前绑定 `rest-popsicle` |
-| `peek-out` | 快乐摇摆 | peek out | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 带一点偷看的好奇感，当前绑定 `feedback-head-pat` |
+| `peek-out` | 探头显现 | peek reveal | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 好奇、回看或轻快回应的代表组合，当前绑定 `feedback-head-pat`，也复用到 `rest-looking` |
 | `double-take` | 嘿！ | double take | `alert-pop`, `freeze-then-release` | 警觉弹起，停顿后释放 | 快速回看和受惊感，当前绑定 `feedback-phone-call` |
-| `stumble-bounce` | 踉跄回弹 | stumble bounce | `overshoot-bounce`, `micro-tilt` | 回弹过冲，细小歪头 | 差点摔倒又弹回来的笨拙感，当前绑定 `working` |
+| `expression-pop` | 强调弹出 | accent expression pop | `alert-pop`, `scale-pulse` | 警觉弹起，轻微缩放 | 醒神和表情强调的代表组合，当前绑定 `expression`，也复用到 `rest-tiptoe` |
+| `expression-singing-pop` | 轻快歪头弹出 | bright tilt expression pop | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 轻快或得意的单次表达，当前绑定 `expression-singing` |
+| `expression-crying-pop` | 停顿歪头弹出 | pause tilt expression pop | `freeze-then-release`, `micro-tilt` | 停顿后释放，细小歪头 | 难过、困倦或疑惑的单次表达，当前绑定 `expression-crying` |
+| `expression-angry-pop` | 强力回弹歪头 | strong rebound tilt | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 明确回应或强烈反应的代表组合，当前绑定 `expression-angry`，也复用到 `working`、`rest-phone` 和 `feedback-shy` |
 | `smug-tilt` | 得意歪头 | smug tilt | `micro-tilt`, `scale-pulse` | 细小歪头，轻微缩放 | 小角度得意表情，当前绑定 `feedback-shy` |
-| `panic-shake` | 害羞抖动 | panic shake | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 小尺寸下可读的慌乱抖动，当前绑定 `feedback-shy` |
 | `notice-pop` | 注意到你 | notice pop | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 短促注意到用户的反馈，当前绑定 `feedback-head-pat` |
 | `shy-hide` | 害羞躲闪 | shy hide | `peek-hide-reveal`, `soft-opacity-breath` | 探头显隐，呼吸明暗 | 被看见后轻轻缩回去，当前绑定 `feedback-shy` |
-| `paw-tap` | 爪爪轻点 | paw tap | `overshoot-bounce`, `micro-tilt` | 回弹过冲，细小歪头 | 轻巧点一下的互动感，当前绑定 `rest-phone` |
-| `follow-look` | 跟随视线 | follow look | `micro-tilt`, `translate-y-bob` | 细小歪头，上下轻晃 | 低调陪伴式地跟着看，当前绑定 `rest-looking` |
 | `tiny-wave` | 小小挥手 | tiny wave | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 小幅友好挥手，当前绑定 `feedback-phone-call` |
-| `thinking-tilt` | 思考歪头 | thinking tilt | `micro-tilt`, `soft-opacity-breath` | 细小歪头，呼吸明暗 | 工作边上的轻微思考感，当前绑定 `working` |
+| `thinking-tilt` | 思考歪头 | thinking tilt | `micro-tilt`, `soft-opacity-breath` | 细小歪头，呼吸明暗 | 工作边上的轻微思考感，当前绑定 `feedback-thinking` |
 | `loading-sway` | 加载摇摆 | loading sway | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 低优先级等待中的小动作，当前绑定 `idle` |
-| `edge-peek` | 边缘探头 | edge peek | `peek-hide-reveal`, `alert-pop` | 探头显隐，警觉弹起 | 从桌面边缘探出一点点，当前绑定 `rest-looking` |
 
 ## 命名与引用规则
 

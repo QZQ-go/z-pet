@@ -16,7 +16,7 @@ const USER_TEMPLATE = {
 describe('createPetOrchestrator', () => {
 	it('uses a concrete group selection for one transition without replacing slot preferences', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'idle', selectedAppliedActionIds: { 'rest-phone': 'smug-tilt' } });
-		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'rest-phone', appliedActionId: 'paw-tap' }).appliedAction?.reviewActionId).toBe('paw-tap');
+		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'rest-phone', appliedActionId: 'expression-angry-pop' }).appliedAction?.reviewActionId).toBe('expression-angry-pop');
 		orchestrator.handleIntent({ type: 'scheduler-return' });
 		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'rest-phone' }).appliedAction?.reviewActionId).toBe('smug-tilt');
 	});
@@ -25,7 +25,7 @@ describe('createPetOrchestrator', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-head-pat' });
 
 		expect(orchestrator.getCurrentAppliedAction()).toEqual(
-			expect.objectContaining({ reviewActionId: 'peek-out', label: '快乐摇摆' }),
+			expect.objectContaining({ reviewActionId: 'peek-out', label: '探头显现' }),
 		);
 	});
 
@@ -58,8 +58,8 @@ describe('createPetOrchestrator', () => {
 			animateFlip: true,
 			returnTo: null,
 			appliedAction: expect.objectContaining({
-				reviewActionId: 'stumble-bounce',
-				label: '踉跄回弹',
+				reviewActionId: 'expression-angry-pop',
+				label: '强力回弹歪头',
 			}),
 		});
     expect(orchestrator.getMode()).toBe('working');
@@ -75,8 +75,8 @@ describe('createPetOrchestrator', () => {
 			animateFlip: true,
 			returnTo: null,
 			appliedAction: expect.objectContaining({
-				reviewActionId: 'stumble-bounce',
-				label: '踉跄回弹',
+				reviewActionId: 'expression-angry-pop',
+				label: '强力回弹歪头',
 			}),
 		});
     expect(orchestrator.getMode()).toBe('working');
@@ -92,8 +92,8 @@ describe('createPetOrchestrator', () => {
       animateFlip: true,
       returnTo: 'idle',
 		appliedAction: expect.objectContaining({
-			reviewActionId: 'stretch-pop',
-			label: '跳一跳',
+			reviewActionId: 'expression-pop',
+			label: '强调弹出',
 		}),
     });
     expect(orchestrator.getMode()).toBe('rest-tiptoe');
@@ -126,8 +126,8 @@ describe('createPetOrchestrator', () => {
 			animateFlip: true,
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
-				reviewActionId: 'paw-tap',
-				label: '爪爪轻点',
+				reviewActionId: 'expression-angry-pop',
+				label: '强力回弹歪头',
 			}),
 		});
     expect(orchestrator.getMode()).toBe('rest-phone');
@@ -174,7 +174,7 @@ describe('createPetOrchestrator', () => {
       returnTo: 'idle',
 		  appliedAction: expect.objectContaining({
 			  reviewActionId: 'peek-out',
-			  label: '快乐摇摆',
+			  label: '探头显现',
 		  }),
     });
     expect(orchestrator.getMode()).toBe('feedback-head-pat');
@@ -211,8 +211,8 @@ describe('createPetOrchestrator', () => {
 			animateFlip: true,
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
-				reviewActionId: 'panic-shake',
-				label: '害羞抖动',
+				reviewActionId: 'expression-angry-pop',
+				label: '强力回弹歪头',
 			}),
 		});
 	});
@@ -222,22 +222,22 @@ describe('createPetOrchestrator', () => {
 
 		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('drowsy-drop');
 		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
-		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('follow-look');
-		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
-		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('edge-peek');
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('peek-out');
 		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
 		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('drowsy-drop');
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('peek-out');
 	});
 
 	it('does not replace the current applied action when selected bindings update mid-state', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-shy' });
 		const before = orchestrator.getCurrentAppliedAction()?.reviewActionId;
 
-		orchestrator.updateSelectedAppliedActionIds({ 'feedback-shy': 'panic-shake' });
+		orchestrator.updateSelectedAppliedActionIds({ 'feedback-shy': 'expression-angry-pop' });
 
 		expect(orchestrator.getCurrentAppliedAction()?.reviewActionId).toBe(before);
 		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
-		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' }).appliedAction?.reviewActionId).toBe('panic-shake');
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' }).appliedAction?.reviewActionId).toBe('expression-angry-pop');
 	});
 
 	it('uses soft-breath for the next entered group without changing that group semantics', () => {
@@ -263,7 +263,7 @@ describe('createPetOrchestrator', () => {
 	it('adapts a selected cross-slot template when entering a free-activity mode', () => {
 		const orchestrator = createPetOrchestrator({
 			initialMode: 'idle',
-			selectedAppliedActionIds: { 'rest-phone': 'panic-shake' },
+			selectedAppliedActionIds: { 'rest-phone': 'expression-angry-pop' },
 		});
 
 		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' })).toEqual({
@@ -273,9 +273,9 @@ describe('createPetOrchestrator', () => {
 			animateFlip: true,
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
-				reviewActionId: 'panic-shake',
+				reviewActionId: 'expression-angry-pop',
 				mode: 'rest-phone',
-				label: '害羞抖动',
+				label: '强力回弹歪头',
 			}),
 		});
 		expect(orchestrator.getMode()).toBe('rest-phone');
@@ -284,7 +284,7 @@ describe('createPetOrchestrator', () => {
 	it('adapts non-rest selected templates through the runtime template adapter', () => {
 		const orchestrator = createPetOrchestrator({
 			initialMode: 'idle',
-			selectedAppliedActionIds: { working: 'panic-shake' },
+			selectedAppliedActionIds: { working: 'expression-angry-pop' },
 		});
 
 		expect(orchestrator.handleIntent({ type: 'toggle-working' })).toEqual({
@@ -294,9 +294,9 @@ describe('createPetOrchestrator', () => {
 			animateFlip: true,
 			returnTo: null,
 			appliedAction: expect.objectContaining({
-				reviewActionId: 'panic-shake',
+				reviewActionId: 'expression-angry-pop',
 				mode: 'working',
-				label: '害羞抖动',
+				label: '强力回弹歪头',
 			}),
 		});
 	});
@@ -328,7 +328,7 @@ describe('createPetOrchestrator', () => {
       returnTo: 'idle',
 		appliedAction: expect.objectContaining({
 			reviewActionId: 'peek-out',
-			label: '快乐摇摆',
+			label: '探头显现',
 		}),
     });
 

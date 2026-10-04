@@ -273,7 +273,7 @@ describe("action-editor-panel", () => {
         stateGroupId: "expression",
         visualSlot: "expression",
         durationMs: 7_500,
-        selectedAppliedActionId: "stretch-pop",
+        selectedAppliedActionId: "expression-pop",
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
       }],
     });
@@ -292,7 +292,7 @@ describe("action-editor-panel", () => {
       id: "user-material-reset",
       name: "备用表情",
       durationMs: 7_500,
-      selectedAppliedActionId: "stretch-pop",
+      selectedAppliedActionId: "expression-pop",
     });
     expect(restored.createdActionGroups[0]?.assetRef).toEqual({ type: "system", assetId: "default-pet/expression" });
     expect(restored.triggerBindings).toEqual(initial.triggerBindings);
@@ -405,7 +405,7 @@ describe("action-editor-panel", () => {
       actionEditorActionGroupSettings: {
         "feedback-shy": {
           durationMs: 7000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       },
       dividerPercent: 50,
@@ -423,7 +423,7 @@ describe("action-editor-panel", () => {
       )
       ?.click();
 
-    expect(root.textContent).toContain("当前模板：害羞抖动");
+    expect(root.textContent).toContain("当前模板：强力回弹歪头");
   });
 
   it("closes the actionEditor picker secondary window without leaving the assets list", async () => {

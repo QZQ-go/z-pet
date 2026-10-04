@@ -32,7 +32,7 @@ describe('pet-applied-actions', () => {
 	it('keeps every runtime builtin copy on the same preset cadence and completion rules', () => {
 		const definitions = getBuiltInPetActionTemplateDefinitions();
 		const runtimeTemplates = getRuntimeActionTemplateCatalog();
-		expect(runtimeTemplates).toHaveLength(18);
+		expect(runtimeTemplates).toHaveLength(12);
 		for (const original of runtimeTemplates) {
 			const source = definitions.find((definition) => definition.id === original.reviewActionId)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${source.id}-copy` })!;
@@ -63,11 +63,11 @@ describe('pet-applied-actions', () => {
 
 	it('maps the reviewed applied actions onto existing runtime modes', () => {
 		expect(getAppliedPetActionsForMode('rest-phone').map((action) => action.reviewActionId)).toEqual([
-			'paw-tap',
+			'expression-angry-pop',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('rest-tiptoe').map((action) => action.reviewActionId)).toEqual([
-			'stretch-pop',
+			'expression-pop',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('rest-popsicle').map((action) => action.reviewActionId)).toEqual([
@@ -76,8 +76,7 @@ describe('pet-applied-actions', () => {
 		]);
 		expect(getAppliedPetActionsForMode('rest-looking').map((action) => action.reviewActionId)).toEqual([
 			'drowsy-drop',
-			'follow-look',
-			'edge-peek',
+			'peek-out',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('feedback-head-pat').map((action) => action.reviewActionId)).toEqual([
@@ -95,11 +94,11 @@ describe('pet-applied-actions', () => {
 		]);
 		expect(getAppliedPetActionsForMode('feedback-shy').map((action) => action.reviewActionId)).toEqual([
 			'smug-tilt',
-			'panic-shake',
+			'expression-angry-pop',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('working').map((action) => action.reviewActionId)).toEqual([
-			'stumble-bounce',
+			'expression-angry-pop',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('expression').map((action) => action.reviewActionId)).toEqual([
@@ -139,11 +138,11 @@ describe('pet-applied-actions', () => {
 
 	it('uses an explicit default selection resolver instead of depending on registry order', () => {
 		expect(resolveDefaultAppliedActionIdForMode('idle')).toBe('soft-breath');
-		expect(resolveDefaultAppliedActionIdForMode('rest-phone')).toBe('paw-tap');
+		expect(resolveDefaultAppliedActionIdForMode('rest-phone')).toBe('expression-angry-pop');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-shy')).toBe('smug-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-thinking')).toBe('thinking-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('expression')).toBe('expression-pop');
-		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('stumble-bounce');
+		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('expression-angry-pop');
 	});
 
 	it('exposes every runtime action template for action authoring', () => {
@@ -153,48 +152,48 @@ describe('pet-applied-actions', () => {
 		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toEqual(
 			getRuntimeActionTemplateCatalog().map((action) => action.reviewActionId),
 		);
-		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toContain('panic-shake');
+		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toContain('expression-angry-pop');
 		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toContain('thinking-tilt');
 		expect(getRuntimeActionTemplateCatalogEntries()).toContainEqual(expect.objectContaining({
-			id: 'panic-shake',
-			baseSlot: 'feedback-shy',
+			id: 'expression-angry-pop',
+			baseSlot: 'expression-angry',
 			playbackMode: 'once',
 			compatibility: expect.objectContaining({ ok: true }),
 		}));
 	});
 
 	it('adapts a chosen template onto any non-idle target mode', () => {
-		const adaptedAction = adaptAppliedPetActionForMode('panic-shake', 'rest-phone');
-		const workingAction = adaptAppliedPetActionForMode('panic-shake', 'working');
+		const adaptedAction = adaptAppliedPetActionForMode('expression-angry-pop', 'rest-phone');
+		const workingAction = adaptAppliedPetActionForMode('expression-angry-pop', 'working');
 
 		expect(adaptedAction).toMatchObject({
-			reviewActionId: 'panic-shake',
+			reviewActionId: 'expression-angry-pop',
 			mode: 'rest-phone',
-			label: '害羞抖动',
+			label: '强力回弹歪头',
 			playbackMode: 'once',
 			effectPresets: ['alert-pop', 'micro-tilt'],
 		});
-		expect(adaptedAction?.definition.baseSlot).toBe('feedback-shy');
+		expect(adaptedAction?.definition.baseSlot).toBe('expression-angry');
 		expect(workingAction).toMatchObject({
-			reviewActionId: 'panic-shake',
+			reviewActionId: 'expression-angry-pop',
 			mode: 'working',
-			label: '害羞抖动',
+			label: '强力回弹歪头',
 		});
-		expect(workingAction?.definition.baseSlot).toBe('feedback-shy');
+		expect(workingAction?.definition.baseSlot).toBe('expression-angry');
 		expect(adaptAppliedPetActionForMode('missing-template', 'rest-phone')).toBeNull();
 		expect(adaptAppliedPetActionForModeResult('missing-template', 'rest-phone')).toMatchObject({
 			ok: false,
 			reasonCode: 'missing-template',
 		});
-		expect(adaptAppliedPetActionForModeResult('panic-shake', 'rest-phone')).toMatchObject({
+		expect(adaptAppliedPetActionForModeResult('expression-angry-pop', 'rest-phone')).toMatchObject({
 			ok: true,
 			adaptedAction: {
-				reviewActionId: 'panic-shake',
+				reviewActionId: 'expression-angry-pop',
 				mode: 'rest-phone',
 			},
 			template: {
-				id: 'panic-shake',
-				baseSlot: 'feedback-shy',
+				id: 'expression-angry-pop',
+				baseSlot: 'expression-angry',
 			},
 		});
 	});

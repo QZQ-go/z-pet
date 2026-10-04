@@ -171,11 +171,11 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 | 动作组 | 在什么行为槽位里、使用哪些素材、停留多久、由什么触发、结束后回到哪里 | `PetSuiteActionGroupV2`、`PetActionEditorModel`、trigger bindings、runtime projection |
 | 动作模板 | 这条表演采用什么运动方式、是 loop 还是 once、需要哪些 motion preset | `src/runtime/pet-action-template-catalog.ts`、`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-applied-actions.ts` |
 
-如果查看器只展示动作组，会继续把“手机动作组”和“爪爪轻点”混成一个名称；如果只展示模板，又会失去当前套组实际使用的素材和回落上下文。页面需要明确显示两者的关系：**动作模板是主标题，动作组和当前素材是上下文**。
+如果查看器只展示动作组，会继续把“手机动作组”和“强力回弹歪头”混成一个名称；如果只展示模板，又会失去当前套组实际使用的素材和回落上下文。页面需要明确显示两者的关系：**动作模板是主标题，动作组和当前素材是上下文**。
 
 ### 当前动作模板事实
 
-`PetActionReviewDefinition` 当前持有 `id`、中英文名、描述、基础姿态、基础素材、`effectPresets`、`durationMs`、`playbackType`、是否需要新素材和备注。当前 catalog 有 26 个定义，其中 8 个是 loop、18 个是 once，另有 `idle-baseline` 这个系统基线项；runtime 通过白名单注册 22 个模板。具体事实见 [pet-action-template-catalog.ts](../../../src/runtime/pet-action-template-catalog.ts)。
+`PetActionReviewDefinition` 当前持有 `id`、中英文名、描述、基础姿态、基础素材、`effectPresets`、`durationMs`、`playbackType`、是否需要新素材和备注。当前 catalog 有 16 个动作定义，其中 7 个是 loop、9 个是 once，另有 `idle-baseline` 这个系统基线项；runtime 通过白名单注册 12 个模板。具体事实见 [pet-action-template-catalog.ts](../../../src/runtime/pet-action-template-catalog.ts)。
 
 动作模板的播放类型不是 UI 自由切换的字段。动作编辑器只保存模板选择，播放类型由模板决定；用户看到的应是“循环播放”或“单次播放”的解释，而不是一个可独立修改的开关。
 
@@ -250,7 +250,7 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 │      播放  重播  停止           │ 上下轻晃 · 细小歪头   │
 │                               │ 当前动作组 / 素材    │
 ├───────────────────────────────┴─────────────────────┤
-│ 动作模板： [静息] [爪爪轻点] [表情弹出] [⋯]          │
+│ 动作模板： [静息] [强力回弹歪头] [表情弹出] [⋯]          │
 └──────────────────────────────────────────────────────┘
 ```
 

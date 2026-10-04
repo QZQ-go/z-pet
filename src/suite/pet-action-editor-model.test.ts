@@ -341,7 +341,7 @@ describe("pet-action-editor-model", () => {
 				stateGroupId: "free-activity",
 				visualSlot: "rest-phone",
 				durationMs: 7000,
-				selectedAppliedActionId: "panic-shake",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 		]);
 		const createdGroup = model.actionGroups.find(
@@ -354,18 +354,18 @@ describe("pet-action-editor-model", () => {
 			source: "user",
 			slot: "rest-phone",
 			editable: {
-				selectedAppliedActionId: "panic-shake",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 			summary: {
-				selectedAppliedActionId: "panic-shake",
-				runtimeSelectedAppliedActionId: "panic-shake",
-				selectedAppliedActionLabel: "害羞抖动",
+				selectedAppliedActionId: "expression-angry-pop",
+				runtimeSelectedAppliedActionId: "expression-angry-pop",
+				selectedAppliedActionLabel: "强力回弹歪头",
 				previewRuntimePlaybackType: "once",
 			},
 		});
 		expect(createdGroup?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 		expect(createdGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "thinking-tilt",
@@ -373,12 +373,12 @@ describe("pet-action-editor-model", () => {
 		});
 		expect(builtInRestPhone?.authoringPolicy.templateCatalogScope).toBe("all-runtime-templates");
 		expect(builtInRestPhone?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 		expect(builtInWorking?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 	});
 
@@ -458,7 +458,7 @@ describe("pet-action-editor-model", () => {
 		const group = getActionGroupById("feedback-shy", {
 			"feedback-shy": {
 				durationMs: 7000,
-				selectedAppliedActionId: "panic-shake",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 		});
 
@@ -468,10 +468,10 @@ describe("pet-action-editor-model", () => {
 				visualSlot: "feedback-shy",
 			},
 			editable: {
-				selectedAppliedActionId: "panic-shake",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 			summary: {
-				selectedAppliedActionLabel: "害羞抖动",
+				selectedAppliedActionLabel: "强力回弹歪头",
 			},
 		});
 	});
@@ -523,8 +523,8 @@ describe("pet-action-editor-model", () => {
 				isCustomized: true,
 			},
 			summary: {
-				runtimeActionSummary: "当前模板：爪爪轻点",
-				selectedAppliedActionLabel: "爪爪轻点",
+				runtimeActionSummary: "当前模板：强力回弹歪头",
+				selectedAppliedActionLabel: "强力回弹歪头",
 			},
 		});
 		expect(restPhone?.definition.stateGroupRuleSummary).toContain(
@@ -709,40 +709,40 @@ describe("pet-action-editor-model", () => {
 
 		expect(restPhone).toMatchObject({
 			editable: {
-				selectedAppliedActionId: "paw-tap",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 			summary: {
-				selectedAppliedActionLabel: "爪爪轻点",
+				selectedAppliedActionLabel: "强力回弹歪头",
 				canSwitchAction: true,
 				hasRuntimeAction: true,
 			},
 		});
 		expect(restPhone?.summary.availableAppliedActions).toContainEqual({
-			id: "paw-tap",
-			label: "爪爪轻点",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 		expect(restPhone?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 
 		expect(working).toMatchObject({
 			editable: {
-				selectedAppliedActionId: "stumble-bounce",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 			summary: {
-				selectedAppliedActionLabel: "踉跄回弹",
+				selectedAppliedActionLabel: "强力回弹歪头",
 				canSwitchAction: true,
 				hasRuntimeAction: true,
 			},
 		});
 		expect(working?.summary.availableAppliedActions).toContainEqual({
-			id: "stumble-bounce",
-			label: "踉跄回弹",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 		expect(working?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 	});
 
@@ -751,7 +751,7 @@ describe("pet-action-editor-model", () => {
 			["expression", "expression-pop", "强调弹出"],
 			["expression-singing", "expression-singing-pop", "轻快歪头弹出"],
 			["expression-crying", "expression-crying-pop", "停顿歪头弹出"],
-			["expression-angry", "expression-angry-pop", "警觉歪头弹出"],
+			["expression-angry", "expression-angry-pop", "强力回弹歪头"],
 			["expression-happy", "expression-pop", "强调弹出"],
 			["expression-sleepy", "expression-crying-pop", "停顿歪头弹出"],
 			["expression-smug", "expression-singing-pop", "轻快歪头弹出"],
@@ -777,8 +777,8 @@ describe("pet-action-editor-model", () => {
 				label,
 			});
 			expect(expressionGroup.summary.availableAppliedActions).toContainEqual({
-				id: "panic-shake",
-				label: "害羞抖动",
+				id: "expression-angry-pop",
+				label: "强力回弹歪头",
 			});
 		}
 		expect(getActionGroup("expression").summary.selectedAppliedActionEffectPresets).toContain(
@@ -797,21 +797,21 @@ describe("pet-action-editor-model", () => {
 
 		expect(restPhone).toMatchObject({
 			editable: {
-				selectedAppliedActionId: "paw-tap",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 			summary: {
-				defaultAppliedActionId: "paw-tap",
-				selectedAppliedActionLabel: "爪爪轻点",
+				defaultAppliedActionId: "expression-angry-pop",
+				selectedAppliedActionLabel: "强力回弹歪头",
 				canSwitchAction: true,
 			},
 		});
 		expect(restPhone?.summary.availableAppliedActions).toContainEqual({
-			id: "paw-tap",
-			label: "爪爪轻点",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 		expect(restPhone?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 	});
 
@@ -834,18 +834,18 @@ describe("pet-action-editor-model", () => {
 
 			expect(tiptoeGroup).toMatchObject({
 			editable: {
-				selectedAppliedActionId: "stretch-pop",
+				selectedAppliedActionId: "expression-pop",
 			},
 				summary: {
-					runtimeActionSummary: "当前模板：跳一跳",
-					selectedAppliedActionLabel: "跳一跳",
+					runtimeActionSummary: "当前模板：强调弹出",
+					selectedAppliedActionLabel: "强调弹出",
 					selectedTemplatePlaybackType: "once",
 					selectedTemplatePlaybackLabel: "单次播放",
 					previewRuntimePlaybackType: "once",
 				},
 			});
 		expect(tiptoeGroup?.summary.selectedAppliedActionEffectPresets).toContain(
-			"overshoot-bounce",
+			"alert-pop",
 		);
 
 		expect(shyGroup).toMatchObject({
@@ -859,15 +859,15 @@ describe("pet-action-editor-model", () => {
 				selectedTemplatePlaybackLabel: "循环播放",
 			},
 		});
-		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("跳一跳");
-		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("害羞抖动");
+		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("强调弹出");
+		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("强力回弹歪头");
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "smug-tilt",
 			label: "得意歪头",
 		});
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 		expect(shyGroup?.summary.selectedAppliedActionEffectPresets).toContain(
 			"micro-tilt",
@@ -880,16 +880,16 @@ describe("pet-action-editor-model", () => {
 			actionGroupSettings: {
 				"rest-tiptoe": {
 					durationMs: 5000,
-					selectedAppliedActionId: "stretch-pop",
+					selectedAppliedActionId: "expression-pop",
 				},
 			},
 		});
 		const tiptoeGroup = model.actionGroups.find((group) => group.id === "rest-tiptoe");
 
-		expect(tiptoeGroup?.summary.previewAppliedActionId).toBe("stretch-pop");
-		expect(tiptoeGroup?.summary.requiredMotionDurationMs).toBe(980);
+		expect(tiptoeGroup?.summary.previewAppliedActionId).toBe("expression-pop");
+		expect(tiptoeGroup?.summary.requiredMotionDurationMs).toBe(900);
 		expect(tiptoeGroup?.summary.previewAppliedActionMotionCycleMs).toBeNull();
-		expect(tiptoeGroup?.summary.previewAppliedActionMotionDurationMs).toBe(1600);
+		expect(tiptoeGroup?.summary.previewAppliedActionMotionDurationMs).toBe(1200);
 	});
 
 	it("projects the runtime completion duration independently from preset cadence requirements", () => {
@@ -900,14 +900,14 @@ describe("pet-action-editor-model", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {}, actionGroupSettings: {
 				"rest-phone": { durationMs: 5000, selectedAppliedActionId: template.id },
-				working: { durationMs: 5000, selectedAppliedActionId: "stumble-bounce" },
+				working: { durationMs: 5000, selectedAppliedActionId: "expression-angry-pop" },
 			}, actionTemplates: [template],
 		});
 		expect(model.actionGroups.find((group) => group.id === "rest-phone")?.summary).toMatchObject({
 			requiredMotionDurationMs: 900, previewAppliedActionMotionCycleMs: 3400, previewAppliedActionMotionDurationMs: 3400,
 		});
 		expect(model.actionGroups.find((group) => group.id === "working")?.summary).toMatchObject({
-			previewAppliedActionMotionCycleMs: null, previewAppliedActionMotionDurationMs: 980,
+			previewAppliedActionMotionCycleMs: null, previewAppliedActionMotionDurationMs: 900,
 		});
 	});
 
@@ -945,7 +945,7 @@ describe("pet-action-editor-model", () => {
 		expect(restPhoneGroup?.summary.systemRole).toBe(null);
 		expect(restPhoneGroup?.summary.usesSystemDefault).toBe(false);
 		expect(restPhoneGroup?.summary.runtimeSelectedAppliedActionId).toBe(
-			"paw-tap",
+			"expression-angry-pop",
 		);
 	});
 
@@ -953,7 +953,7 @@ describe("pet-action-editor-model", () => {
 		const shyGroup = getActionGroup("feedback-shy", {
 			"feedback-shy": {
 				durationMs: 7000,
-				selectedAppliedActionId: "panic-shake",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 		});
 
@@ -962,15 +962,15 @@ describe("pet-action-editor-model", () => {
 			label: "得意歪头",
 		});
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
-		expect(shyGroup?.editable.selectedAppliedActionId).toBe("panic-shake");
+		expect(shyGroup?.editable.selectedAppliedActionId).toBe("expression-angry-pop");
 		expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe(
-			"panic-shake",
+			"expression-angry-pop",
 		);
-		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe("害羞抖动");
+		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe("强力回弹歪头");
 		expect(shyGroup?.summary.canSwitchAction).toBe(true);
 	});
 
@@ -991,8 +991,8 @@ describe("pet-action-editor-model", () => {
 			label: "得意歪头",
 		});
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
-			id: "panic-shake",
-			label: "害羞抖动",
+			id: "expression-angry-pop",
+			label: "强力回弹歪头",
 		});
 		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
 		expect(shyGroup?.editable.selectedAppliedActionId).toBe("smug-tilt");
@@ -1022,13 +1022,13 @@ describe("pet-action-editor-model", () => {
 			actionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
-					selectedAppliedActionId: "panic-shake",
+					selectedAppliedActionId: "expression-angry-pop",
 				},
 			},
 		}).actionGroups.find((group) => group.slot === "feedback-shy");
 
-		expect(shyGroup?.summary.runtimeActionSummary).toBe("当前模板：害羞抖动");
-		expect(shyGroup?.editable.selectedAppliedActionId).toBe("panic-shake");
+		expect(shyGroup?.summary.runtimeActionSummary).toBe("当前模板：强力回弹歪头");
+		expect(shyGroup?.editable.selectedAppliedActionId).toBe("expression-angry-pop");
 		expect(shyGroup).not.toHaveProperty("actionType");
 		expect(shyGroup).not.toHaveProperty("runtimeActionSummary");
 		expect(shyGroup).not.toHaveProperty("selectedAppliedActionId");

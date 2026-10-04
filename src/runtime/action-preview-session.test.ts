@@ -98,13 +98,13 @@ describe('action preview session', () => {
 		const projection = createPetRuntimeProjection({
 			appearanceSources: {}, actionEditorActionGroupSettings: {},
 			actionGroups: [
-				{ id: 'phone-first', stateGroupId: 'free-activity', visualSlot: 'rest-phone', durationMs: 5_000, selectedAppliedActionId: 'paw-tap', imageSrc: '/first.webp', source: 'user' },
+				{ id: 'phone-first', stateGroupId: 'free-activity', visualSlot: 'rest-phone', durationMs: 5_000, selectedAppliedActionId: 'expression-angry-pop', imageSrc: '/first.webp', source: 'user' },
 				{ id: 'phone-second', stateGroupId: 'free-activity', visualSlot: 'rest-phone', durationMs: 7_000, selectedAppliedActionId: 'smug-tilt', imageSrc: '/second.webp', source: 'user' },
 			],
 		});
 		const { host, session, runtime, normalStage } = mountRuntimeComparison(data, projection, createPetPerformanceProfile('browser'));
 		await runtime.dispatch({ type: 'update-selected-applied-actions', selectedAppliedActionIds: { 'rest-phone': 'smug-tilt' } });
-		for (const [groupId, templateId, playback] of [['phone-first', 'paw-tap', 'once'], ['phone-second', 'smug-tilt', 'loop']] as const) {
+		for (const [groupId, templateId, playback] of [['phone-first', 'expression-angry-pop', 'once'], ['phone-second', 'smug-tilt', 'loop']] as const) {
 			session.play({ id: groupId, actionGroupId: groupId });
 			await runtime.dispatch({ type: 'play-action-group', actionToken: 'rest-phone', actionGroupId: groupId });
 			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
@@ -122,7 +122,7 @@ describe('action preview session', () => {
 		});
 		expect(await runtime.dispatch({ type: 'open-context-menu-pose' })).toMatchObject({ status: 'accepted', actionGroupId: 'phone-first' });
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-		expect(normalStage.dataset.petAppliedActionId).toBe('paw-tap');
+		expect(normalStage.dataset.petAppliedActionId).toBe('expression-angry-pop');
 		expect(normalStage.dataset.petPlaybackMode).toBe('once');
 	});
 

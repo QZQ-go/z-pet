@@ -470,7 +470,7 @@ describe('createPetPreferencesService', () => {
 				stateGroupId: 'free-activity' as const,
 				visualSlot: 'rest-tiptoe' as const,
 				durationMs: 5200,
-				selectedAppliedActionId: 'stretch-pop',
+				selectedAppliedActionId: 'expression-pop',
 			},
 		];
 		const snapshot = service.getSnapshot();
@@ -653,12 +653,12 @@ describe('createPetPreferencesService', () => {
 
 		service.setActionEditorActionGroupSetting('feedback-shy', {
 			durationMs: 7_500,
-			selectedAppliedActionId: 'panic-shake',
+			selectedAppliedActionId: 'expression-angry-pop',
 		});
 
 		expect(service.getSnapshot().actionGroups?.find((group) => group.id === 'feedback-shy')).toMatchObject({
 			durationMs: 7_500,
-			selectedAppliedActionId: 'panic-shake',
+			selectedAppliedActionId: 'expression-angry-pop',
 		});
 	});
 

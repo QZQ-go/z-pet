@@ -119,8 +119,8 @@ describe("action-editor-preview", () => {
 	});
 
 	it.each([
-		["rest-tiptoe", "stretch-pop", 1600],
-		["working", "stumble-bounce", 980],
+		["rest-tiptoe", "expression-pop", 1200],
+		["working", "expression-angry-pop", 900],
 	] as const)("finishes preset %s card preview at the runtime completion time", (actionGroupId, selectedAppliedActionId, durationMs) => {
 		vi.useFakeTimers();
 		const state = resolveActionEditorActionGroupPanelState({
@@ -325,8 +325,8 @@ describe("action-editor-preview", () => {
 				<div
 					data-action-editor-runtime-preview="action"
 					data-pet-playback-mode="once"
-					data-pet-applied-action-id="paw-tap"
-					data-action-editor-preview-action-id="paw-tap"
+					data-pet-applied-action-id="expression-angry-pop"
+					data-action-editor-preview-action-id="expression-angry-pop"
 					data-action-editor-preview-effect-presets="overshoot-bounce micro-tilt"
 					data-pet-effect-presets="overshoot-bounce micro-tilt"
 				></div>

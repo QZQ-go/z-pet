@@ -274,31 +274,31 @@ describe('pet-runtime-renderer', () => {
 			animateFlip: false,
 			from: 'idle',
 			appliedAction: {
-				reviewActionId: 'panic-shake',
+				reviewActionId: 'expression-angry-pop',
 				mode: 'feedback-shy',
 				triggerType: 'manual',
-				label: '害羞抖动',
+				label: '强力回弹歪头',
 				effectPresets: ['alert-pop', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: {
-					id: 'panic-shake',
-					group: 'mischievous',
-					label: '害羞抖动',
-					englishName: 'panic shake',
-					description: '在小尺寸下也能读清楚的害羞抖动。',
-					baseSlot: 'feedback-shy',
-					baseAssetSrc: '/feedback-shy.png',
+					id: 'expression-angry-pop',
+					group: 'interaction',
+					label: '强力回弹歪头',
+					englishName: 'alert tilt expression pop',
+					description: '用警觉弹起和细小歪头表达不满或强烈反应。',
+					baseSlot: 'expression-angry',
+					baseAssetSrc: '/expression-angry.png',
 					effectPresets: ['alert-pop', 'micro-tilt'],
-					durationMs: 900,
-		playbackType: 'once',
-					requiresNewArt: true,
-					notes: '测试用动作。',
+					durationMs: 1200,
+					playbackType: 'once',
+					requiresNewArt: false,
+					notes: '代表性组合：警觉弹起 + 细小歪头；保留一组更强的情绪强调。',
 				},
 			},
 		});
 
-		expect(harness.stage.dataset.petAppliedActionId).toBe('panic-shake');
-		expect(harness.stage.dataset.petAppliedActionLabel).toBe('害羞抖动');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('expression-angry-pop');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('强力回弹歪头');
 		expect(harness.stage.dataset.petEffectPresets).toBe('alert-pop micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('once');
 
@@ -343,13 +343,13 @@ describe('pet-runtime-renderer', () => {
 				reviewActionId: 'peek-out',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
-				label: '快乐摇摆',
+				label: '探头显现',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: {
 					id: 'peek-out',
 					group: 'mischievous',
-					label: '快乐摇摆',
+					label: '探头显现',
 					englishName: 'peek out',
 					description: '测试用动作。',
 					baseSlot: 'feedback-head-pat',
@@ -394,13 +394,13 @@ describe('pet-runtime-renderer', () => {
 				reviewActionId: 'peek-out',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
-				label: '快乐摇摆',
+				label: '探头显现',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
 				playbackMode: 'once',
 				definition: {
 					id: 'peek-out',
 					group: 'mischievous',
-					label: '快乐摇摆',
+					label: '探头显现',
 					englishName: 'peek out',
 					description: '测试用动作。',
 					baseSlot: 'feedback-head-pat',
@@ -674,13 +674,13 @@ describe('pet-runtime-renderer', () => {
 				reviewActionId: 'peek-out',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
-				label: '快乐摇摆',
+				label: '探头显现',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: {
 					id: 'peek-out',
 					group: 'mischievous',
-					label: '快乐摇摆',
+					label: '探头显现',
 					englishName: 'peek out',
 					description: '测试用动作。',
 					baseSlot: 'feedback-head-pat',
@@ -695,7 +695,7 @@ describe('pet-runtime-renderer', () => {
 		});
 
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
-		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('探头显现');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
 		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
@@ -704,7 +704,7 @@ describe('pet-runtime-renderer', () => {
 		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
-		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('探头显现');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
 	});
@@ -736,13 +736,13 @@ describe('pet-runtime-renderer', () => {
 				reviewActionId: 'peek-out',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
-				label: '快乐摇摆',
+				label: '探头显现',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: {
 					id: 'peek-out',
 					group: 'mischievous',
-					label: '快乐摇摆',
+					label: '探头显现',
 					englishName: 'peek out',
 					description: '测试用动作。',
 					baseSlot: 'feedback-head-pat',

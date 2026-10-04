@@ -58,10 +58,10 @@ export type AdaptAppliedPetActionResult =
 
 const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	idle: 'soft-breath',
-	working: 'stumble-bounce',
+	working: 'expression-angry-pop',
 	'rest-looking': 'drowsy-drop',
-	'rest-phone': 'paw-tap',
-	'rest-tiptoe': 'stretch-pop',
+	'rest-phone': 'expression-angry-pop',
+	'rest-tiptoe': 'expression-pop',
 	'rest-popsicle': 'sleepy-float',
 	'feedback-head-pat': 'peek-out',
 	'feedback-shy': 'smug-tilt',
@@ -77,6 +77,14 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	'expression-confused': 'expression-crying-pop',
 };
 
+/** A representative template may be shared by slots with the same motion semantics. */
+const SHARED_APPLIED_ACTION_IDS_BY_MODE: Partial<Record<PetMode, readonly string[]>> = {
+	working: ['expression-angry-pop'],
+	'rest-phone': ['expression-angry-pop'],
+	'rest-tiptoe': ['expression-pop'],
+	'rest-looking': ['peek-out'],
+	'feedback-shy': ['expression-angry-pop'],
+};
 
 const BUILT_IN_TEMPLATE_REGISTRY = createPetActionTemplateRegistry();
 const GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID = 'soft-breath';
@@ -190,7 +198,7 @@ function resolveDefaultAppliedActionForMode(mode: PetMode, actions: readonly Pet
 	return actions.find((action) => action.reviewActionId === defaultAppliedActionId) ?? actions[0] ?? null;
 }
 
-/** Default rotation stays local to the source posture; explicit selection may use any valid target slot. */
+/** Default rotation stays local except for representative templates explicitly shared by a target slot. */
 export function getSlotLocalAppliedPetActionsForMode(
 	mode: PetMode,
 	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
@@ -206,15 +214,26 @@ export function getAppliedPetActionsForMode(
 	const registry = resolveTemplateRegistry(templateDefinitions);
 	const isExpressionMode = mode.startsWith('expression');
 	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(mode);
+	const sharedAppliedActionIds = SHARED_APPLIED_ACTION_IDS_BY_MODE[mode] ?? [];
 	const slotLocalActions = registry.entries
 		.filter((entry) =>
 			entry.definition.baseSlot === mode ||
+			sharedAppliedActionIds.includes(entry.definition.id) ||
 			(isExpressionMode && entry.definition.id === defaultAppliedActionId),
 		)
 		.flatMap((entry) => {
 			const result = adaptRegistryAction(registry, entry.definition.id, mode);
 			return result.ok ? [result.adaptedAction] : [];
 		});
+	if (defaultAppliedActionId) {
+		const defaultActionIndex = slotLocalActions.findIndex(
+			(action) => action.reviewActionId === defaultAppliedActionId,
+		);
+		if (defaultActionIndex > 0) {
+			const [defaultAction] = slotLocalActions.splice(defaultActionIndex, 1);
+			if (defaultAction) slotLocalActions.unshift(defaultAction);
+		}
+	}
 	if (mode === 'idle' || options.includeGlobalFallback === false) return slotLocalActions;
 	const fallback = adaptRegistryAction(registry, GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID, mode);
 	return fallback.ok && !slotLocalActions.some((action) => action.reviewActionId === GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID)

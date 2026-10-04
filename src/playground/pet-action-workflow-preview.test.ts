@@ -88,7 +88,7 @@ describe('action workflow preview session', () => {
 		expect(state().phase).toBe('idle');
 	});
 
-	it.each(['sleepy-float', 'smug-tilt', 'follow-look', 'thinking-tilt'])('preserves %s loop motion on an adapted action group', (templateId) => {
+	it.each(['sleepy-float', 'smug-tilt', 'soft-breath', 'thinking-tilt'])('preserves %s loop motion on an adapted action group', (templateId) => {
 		const { host, preview, data, state } = mountPreview(createLoopPreviewData(templateId));
 		const action = data.viewModel.stateGroups.flatMap((group) => group.chains)
 			.find((chain) => chain.action.id === 'rest-phone')!.action;

@@ -314,10 +314,10 @@ describe("action-editor-create-group-panel", () => {
 		if (!templateSelect || !initialPreview) throw new Error("Expected live authoring preview");
 		expect(form.dataset.actionEditorCreateGroupPreviewPhase).toBe("trigger");
 
-		templateSelect.value = "stretch-pop";
+		templateSelect.value = "expression-pop";
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		const updatedForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]")!;
-		expect(updatedForm.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")?.value).toBe("stretch-pop");
+		expect(updatedForm.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")?.value).toBe("expression-pop");
 		expect(updatedForm.dataset.actionEditorCreateGroupPreviewPhase).toBe("trigger");
 		expect(updatedForm.querySelector("[data-action-editor-create-group-preview-host] .pet-stage")).not.toBe(initialPreview);
 		expect(initialPreview.parentNode).toBeNull();
@@ -810,13 +810,13 @@ describe("action-editor-create-group-panel", () => {
 		}
 
 		expect(Array.from(templateSelect.options).map((option) => option.value)).toContain(
-			"panic-shake",
+			"expression-angry-pop",
 		);
 		expect(Array.from(templateSelect.options).map((option) => option.value)).toContain(
 			"thinking-tilt",
 		);
 
-		templateSelect.value = "panic-shake";
+		templateSelect.value = "expression-angry-pop";
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		submitButton.click();
 
@@ -824,7 +824,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(readSandboxPreferences(storage).createdActionGroups[0]).toMatchObject({
 			stateGroupId: "free-activity",
 			visualSlot: "rest-phone",
-			selectedAppliedActionId: "panic-shake",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 	});
 
@@ -1042,7 +1042,7 @@ describe("action-editor-create-group-panel", () => {
 			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
-					selectedAppliedActionId: "paw-tap",
+					selectedAppliedActionId: "expression-angry-pop",
 				},
 			},
 			createdActionGroups: [
@@ -1105,7 +1105,7 @@ describe("action-editor-create-group-panel", () => {
 
 		userDurationInput.value = "8500";
 		userDurationInput.dispatchEvent(new Event("input", { bubbles: true }));
-		userTemplateSelect.value = "panic-shake";
+		userTemplateSelect.value = "expression-angry-pop";
 		userTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		openActionEditorAssetsPanel(root);
@@ -1138,7 +1138,7 @@ describe("action-editor-create-group-panel", () => {
 				imageSrc: "data:image/png;base64,user-rest-phone-next",
 				assetRef: { type: "user", assetId: "user:gallery-user-rest-phone-next" },
 				durationMs: 8500,
-				selectedAppliedActionId: "panic-shake",
+				selectedAppliedActionId: "expression-angry-pop",
 			}),
 		]);
 		expect(savedPreferences.actionGroupMaterialPools).toContainEqual(
@@ -1161,7 +1161,7 @@ describe("action-editor-create-group-panel", () => {
 		);
 		expect(savedPreferences.actionEditorActionGroupSettings["rest-phone"]).toEqual({
 			durationMs: 6500,
-			selectedAppliedActionId: "paw-tap",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 		expect(savedPreferences.appearanceSources["rest-phone"]).toBe(
 			"data:image/png;base64,system-rest-phone",

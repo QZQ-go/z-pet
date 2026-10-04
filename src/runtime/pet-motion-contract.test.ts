@@ -81,7 +81,7 @@ describe('pet motion contract', () => {
 
 	it('accepts safe runtime once action definitions', () => {
 		expect(() => validateRuntimeActionMotionContract({
-			actionId: 'stretch-pop',
+			actionId: 'expression-pop',
 			effectPresets: ['overshoot-bounce', 'scale-pulse'],
 			playbackType: 'once',
 			durationMs: 1600,

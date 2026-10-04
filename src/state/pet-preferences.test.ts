@@ -1392,7 +1392,7 @@ describe("pet-preferences", () => {
 
 		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
 			durationMs: 5_000,
-			selectedAppliedActionId: "stretch-pop",
+			selectedAppliedActionId: "expression-pop",
 		});
 	});
 
@@ -1406,7 +1406,7 @@ describe("pet-preferences", () => {
 				[legacySettingsKey]: {
 					"rest-tiptoe": {
 						durationMs: 6_500,
-						selectedAppliedActionId: "stretch-pop",
+						selectedAppliedActionId: "expression-pop",
 					},
 				},
 			}),
@@ -1414,7 +1414,7 @@ describe("pet-preferences", () => {
 
 		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
 			durationMs: 6_500,
-			selectedAppliedActionId: "stretch-pop",
+			selectedAppliedActionId: "expression-pop",
 		});
 	});
 
@@ -1428,7 +1428,7 @@ describe("pet-preferences", () => {
 				[legacySettingsKey]: {
 					"rest-tiptoe": {
 						durationMs: 6_500,
-						selectedAppliedActionId: "stretch-pop",
+						selectedAppliedActionId: "expression-pop",
 					},
 				},
 			}),
@@ -1436,7 +1436,7 @@ describe("pet-preferences", () => {
 
 		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
 			durationMs: 6_500,
-			selectedAppliedActionId: "stretch-pop",
+			selectedAppliedActionId: "expression-pop",
 		});
 	});
 
@@ -1507,11 +1507,11 @@ describe("pet-preferences", () => {
 			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
-					selectedAppliedActionId: "paw-tap",
+					selectedAppliedActionId: "expression-angry-pop",
 				},
 				working: {
 					durationMs: 20_000,
-					selectedAppliedActionId: "stumble-bounce",
+					selectedAppliedActionId: "expression-angry-pop",
 				},
 				"feedback-shy": {
 					durationMs: 2_000,
@@ -1793,7 +1793,7 @@ describe("pet-preferences", () => {
 						stateGroupId: "free-activity",
 						visualSlot: "rest-tiptoe",
 						durationMs: 7000,
-						selectedAppliedActionId: "stretch-pop",
+						selectedAppliedActionId: "expression-pop",
 					},
 					{
 						id: "missing-fields",
@@ -1865,7 +1865,7 @@ describe("pet-preferences", () => {
 						stateGroupId: "free-activity",
 						visualSlot: "rest-phone",
 						durationMs: 7000,
-						selectedAppliedActionId: "panic-shake",
+						selectedAppliedActionId: "expression-angry-pop",
 					},
 					{
 						id: "user-rest-phone-missing",
@@ -1884,7 +1884,7 @@ describe("pet-preferences", () => {
 				stateGroupId: "free-activity",
 				visualSlot: "rest-phone",
 				durationMs: 7000,
-				selectedAppliedActionId: "panic-shake",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 			{
 				id: "user-rest-phone-missing",
@@ -2105,7 +2105,7 @@ describe("pet-preferences", () => {
 
 		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
 			durationMs: 6500,
-			selectedAppliedActionId: "stretch-pop",
+			selectedAppliedActionId: "expression-pop",
 		});
 	});
 
@@ -2211,7 +2211,7 @@ describe("pet-preferences", () => {
 			actionEditorActionGroupSettings: {
 				"rest-tiptoe": {
 					durationMs: 500,
-					selectedAppliedActionId: "stretch-pop",
+					selectedAppliedActionId: "expression-pop",
 				},
 			},
 			createdActionGroups: [],
@@ -2221,8 +2221,8 @@ describe("pet-preferences", () => {
 		});
 
 		expect(preferences.actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
-			durationMs: 980,
-			selectedAppliedActionId: "stretch-pop",
+			durationMs: 900,
+			selectedAppliedActionId: "expression-pop",
 		});
 	});
 
@@ -2238,7 +2238,7 @@ describe("pet-preferences", () => {
 					stateGroupId: "free-activity",
 					visualSlot: "rest-tiptoe",
 					durationMs: 500,
-					selectedAppliedActionId: "stretch-pop",
+					selectedAppliedActionId: "expression-pop",
 				},
 			],
 			galleryItems: [],
@@ -2251,8 +2251,8 @@ describe("pet-preferences", () => {
 				id: "custom-tiptoe",
 				stateGroupId: "free-activity",
 				visualSlot: "rest-tiptoe",
-				durationMs: 980,
-				selectedAppliedActionId: "stretch-pop",
+				durationMs: 900,
+				selectedAppliedActionId: "expression-pop",
 			},
 		]);
 	});
@@ -2342,7 +2342,7 @@ describe("pet-preferences", () => {
 					stateGroupId: "free-activity",
 					visualSlot: "rest-tiptoe",
 					durationMs: 5200,
-					selectedAppliedActionId: "stretch-pop",
+					selectedAppliedActionId: "expression-pop",
 				},
 			],
 			galleryItems: [],
@@ -2357,7 +2357,7 @@ describe("pet-preferences", () => {
 					stateGroupId: "free-activity",
 					visualSlot: "rest-tiptoe",
 					durationMs: 5200,
-					selectedAppliedActionId: "stretch-pop",
+					selectedAppliedActionId: "expression-pop",
 				},
 			],
 		});
@@ -2373,7 +2373,7 @@ describe("pet-preferences", () => {
 			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
-					selectedAppliedActionId: "panic-shake",
+					selectedAppliedActionId: "expression-angry-pop",
 				},
 			},
 			dividerPercent: 50,
@@ -2384,7 +2384,7 @@ describe("pet-preferences", () => {
 			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
-					selectedAppliedActionId: "panic-shake",
+					selectedAppliedActionId: "expression-angry-pop",
 				},
 			},
 		});

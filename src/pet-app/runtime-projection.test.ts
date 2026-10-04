@@ -499,7 +499,7 @@ describe("createPetRuntimeProjection", () => {
           stateGroupId: "user-feedback",
           visualSlot: "feedback-shy",
           durationMs: 7_000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       ],
       createdActionGroups: [],
@@ -511,7 +511,7 @@ describe("createPetRuntimeProjection", () => {
       "feedback-shy",
     ]);
     expect(projection.selectedAppliedActionIds["feedback-shy"]).toBe(
-      "panic-shake",
+      "expression-angry-pop",
     );
   });
 
@@ -536,7 +536,7 @@ describe("createPetRuntimeProjection", () => {
       actionEditorActionGroupSettings: {
         "feedback-shy": {
           durationMs: 7000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       },
       createdActionGroups: [],
@@ -544,9 +544,9 @@ describe("createPetRuntimeProjection", () => {
 
     expect(projection.selectedAppliedActionIds.idle).toBeNull();
     expect(projection.selectedAppliedActionIds["feedback-shy"]).toBe(
-      "panic-shake",
+      "expression-angry-pop",
     );
-    expect(projection.selectedAppliedActionIds["rest-phone"]).toBe("paw-tap");
+    expect(projection.selectedAppliedActionIds["rest-phone"]).toBe("expression-angry-pop");
   });
 });
 
@@ -575,7 +575,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
       actionEditorActionGroupSettings: {
         "feedback-shy": {
           durationMs: 7000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       },
       actionGroups: [
@@ -591,7 +591,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
           stateGroupId: "user-feedback",
           visualSlot: "feedback-shy",
           durationMs: 7_000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       ],
       createdActionGroups: [
@@ -645,7 +645,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
       actionEditorActionGroupSettings: {
         "feedback-shy": {
           durationMs: 7_000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       },
       actionGroups: [
@@ -654,7 +654,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
           stateGroupId: "user-feedback",
           visualSlot: "feedback-shy",
           durationMs: 7_000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       ],
       actionGroupsV2: {
