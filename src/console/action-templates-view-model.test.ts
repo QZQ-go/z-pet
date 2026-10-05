@@ -97,7 +97,7 @@ describe("action-templates-view-model", () => {
 		});
 	});
 
-	it("projects live playback by target slot and retains preset timing on copied templates", () => {
+	it("keeps template playback consistent across target slots and retains copied preset timing", () => {
 		const viewModel = createViewModelFromInput({
 			appearanceSources: {},
 			actionGroupSettings: {},
@@ -113,16 +113,22 @@ describe("action-templates-view-model", () => {
 			const template = findTemplate(viewModel, id);
 			expect(template.timingPolicy).toBe("preset");
 			expect(template.runtime.playbackBySlot).toMatchObject({
-				"feedback-head-pat": "loop",
+				"feedback-head-pat": "once",
+				"expression-crying": "once",
 				"rest-phone": "once",
 				working: "once",
 			});
 		}
-		expect(findTemplate(viewModel, "soft-breath").runtime.playbackBySlot).toMatchObject({
-			"feedback-head-pat": "loop",
-			"rest-phone": "loop",
-			working: "loop",
-		});
+		for (const id of ["happy-sway", "notice-loop", "soft-breath"]) {
+			expect(findTemplate(viewModel, id).runtime.playbackBySlot).toMatchObject({
+				"feedback-head-pat": "loop",
+				"expression-crying": "loop",
+				"rest-phone": "loop",
+				working: "loop",
+			});
+		}
+		expect(findTemplate(viewModel, "peek-out")).toMatchObject({ label: "探头显现" });
+		expect(findTemplate(viewModel, "happy-sway")).toMatchObject({ label: "快乐摇摆" });
 		expect(findTemplate(viewModel, "peek-out").runtime.motionDurationBySlot).toMatchObject({
 			working: 1100,
 			"rest-phone": 1500,
@@ -135,12 +141,12 @@ describe("action-templates-view-model", () => {
 			actionGroupSettings: {},
 		});
 
-		expect(viewModel.allTemplates).toHaveLength(16);
+		expect(viewModel.allTemplates).toHaveLength(18);
 		expect(viewModel.allTemplates.map((template) => template.id)).toEqual(
 			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "expression-angry-pop"]),
 		);
 
-		expect(viewModel.exhibitTemplates).toHaveLength(11);
+		expect(viewModel.exhibitTemplates).toHaveLength(13);
 		expect(viewModel.exhibitTemplates.every((template) => template.runtime.registered)).toBe(true);
 		expect(
 			viewModel.exhibitTemplates.every(
@@ -358,15 +364,15 @@ describe("action-templates-view-model", () => {
 		expect(restPhoneGroup.returnTargetLabel).toBe("结束后回到静息");
 		expect(restPhoneGroup.authoringPolicy.canEditTemplate).toBe(true);
 
-		expect(headPatGroup.selectedTemplate.templateId).toBe("peek-out");
+		expect(headPatGroup.selectedTemplate.templateId).toBe("happy-sway");
 		expect(headPatGroup.templatePlayback).toMatchObject({
-			templatePlaybackType: "once",
+			templatePlaybackType: "loop",
 			runtimeLivePlaybackType: "loop",
-			differsFromRuntime: true,
+			differsFromRuntime: false,
 		});
 		expect(headPatGroup.templatePlayback.playback).toMatchObject({
-			label: "单次播放",
-			description: "播放一次后回到基础状态",
+			label: "循环播放",
+			description: "可持续播放，直到停止",
 		});
 
 		expect(softBreath.label).toBe("轻呼吸");

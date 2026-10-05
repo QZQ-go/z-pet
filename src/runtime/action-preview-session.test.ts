@@ -70,7 +70,7 @@ describe('action preview session', () => {
 			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 			const previewStage = host.querySelector<HTMLElement>('.pet-stage')!;
 			expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
-			if (group.slot === 'feedback-head-pat') expect(previewStage.dataset.petPlaybackMode).toBe('loop');
+			expect(previewStage.dataset.petPlaybackMode).toBe(definition.motion.playbackType);
 			vi.advanceTimersByTime(1_800);
 			expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
 		},
@@ -80,7 +80,7 @@ describe('action preview session', () => {
 		const data = createActionWorkflowPreviewData();
 		const projection = createPetRuntimeProjection({
 			appearanceSources: { 'feedback-head-pat': '/head.webp' },
-			actionEditorActionGroupSettings: { 'feedback-head-pat': { durationMs: 5_000, selectedAppliedActionId: 'peek-out' } },
+			actionEditorActionGroupSettings: { 'feedback-head-pat': { durationMs: 5_000, selectedAppliedActionId: 'happy-sway' } },
 		});
 		const profile = createPetPerformanceProfile('mac', { powerMode: 'low-power' });
 		const { host, session, runtime, normalStage } = mountRuntimeComparison(data, projection, profile);
@@ -91,6 +91,38 @@ describe('action preview session', () => {
 		expect(previewStage.dataset.petPlaybackMode).toBe('loop');
 		expect(previewStage.dataset.petEffectPresets).toBe('micro-tilt');
 		expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
+	});
+
+	it.each([
+		{ templateId: 'peek-out', playback: 'once' },
+		{ templateId: 'happy-sway', playback: 'loop' },
+	].flatMap((template) => ['feedback-head-pat', 'expression-crying', 'rest-phone'].map((targetSlot) => ({
+		...template, targetSlot,
+	}))))('matches normal runtime for $templateId on $targetSlot without slot playback overrides', async ({ templateId, playback, targetSlot }) => {
+		const data = createActionWorkflowPreviewData();
+		const projection = createPetRuntimeProjection({
+			appearanceSources: { [targetSlot]: '/matched-material.webp' },
+			actionEditorActionGroupSettings: { [targetSlot]: { durationMs: 5_000, selectedAppliedActionId: templateId } },
+		});
+		const group = projection.actionGroups.find((candidate) => candidate.slot === targetSlot)!;
+		if (group.slot === 'idle') throw new Error('Idle is a fallback anchor');
+		const { host, session, runtime, normalStage } = mountRuntimeComparison(data, projection, createPetPerformanceProfile('browser'));
+		session.play({ id: templateId, actionGroupId: group.id, loopHold: 'group-duration' });
+		await runtime.dispatch({ type: 'play-action-group', actionToken: group.slot, actionGroupId: group.id });
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const previewStage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(previewStage.dataset.petAppliedActionId).toBe(templateId);
+		expect(previewStage.dataset.petPlaybackMode).toBe(playback);
+		expect(previewStage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
+		vi.advanceTimersByTime(1800);
+		expect(session.getState().phase).toBe(playback === 'loop' ? 'action' : 'hold');
+		expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
+		vi.advanceTimersByTime(5_000 - PET_FLIP_TRANSITION_MS - 1800);
+		expect(session.getState().phase).toBe('fallback');
+		expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(session.getState().phase).toBe('idle');
 	});
 
 	it('uses each concrete group template when two groups share a slot', async () => {

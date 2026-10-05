@@ -521,9 +521,9 @@ describe("pet-preferences", () => {
 
 		expect(defaultSuite.appearanceRefs).toEqual(createDefaultSystemSuiteAppearanceRefs());
 		expect(defaultSuite.galleryItems).toEqual(createDefaultSystemSuiteGalleryItems("suite-1"));
-		expect(defaultSuite.actionGroups).toMatchObject(createDefaultSystemSuiteActionGroups({
-			actionGroupSettings: {},
-		}));
+			expect(defaultSuite.actionGroups).toMatchObject(createDefaultSystemSuiteActionGroups({
+				actionGroupSettings: { 'feedback-head-pat': { durationMs: 5000, selectedAppliedActionId: 'happy-sway' } },
+			}));
 		expect(preferences.appearanceRefs).toEqual({});
 	});
 
@@ -1060,14 +1060,15 @@ describe("pet-preferences", () => {
 					appearanceSources: {
 						idle: "data:image/png;base64,legacy-idle",
 					},
-					appearanceRefs: {},
-					actionEditorActionGroupSettings: {
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {
 						working: {
 							durationMs: 6_500,
 							selectedAppliedActionId: null,
 						},
-					},
-					actionGroups: expect.arrayContaining([
+						},
+						actionTemplatePlaybackVersion: 2,
+						actionGroups: expect.arrayContaining([
 						expect.objectContaining({ id: "idle" }),
 						expect.objectContaining({ id: "user-free-activity-1", source: "user" }),
 						expect.objectContaining({ id: "working", durationMs: 6_500 }),

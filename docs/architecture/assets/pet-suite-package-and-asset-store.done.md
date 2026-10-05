@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-23（头像资产、包往返与 GC 接入）
+> 最后更新：2026-10-05（显式模板播放语义的包往返）
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化
 
 ## 职责
@@ -274,6 +274,7 @@ my-pet/
 
 - `metadata`：包级公开展示信息，包括 id、name、author、version 和 description；`metadata.id` 不参与本机 namespace、覆盖或去重。
 - `actionGroups` 与 `createdActionGroups`：可携带 `durationMs`、`selectedAppliedActionId` 和可选 `assetRef`
+- `actionTemplates` 与 `actionTemplatePlaybackVersion: 2`：携带套组自有模板及显式播放语义。新导出始终保留版本标记；缺失标记的旧包在导入时迁移旧摸头循环，`peek-out` / 默认选择转为 `happy-sway`，`notice-pop` 转为 `notice-loop`，其他 once 模板生成独立 loop 副本。版本 2 的选择直接遵循模板定义，不再次迁移；未知版本拒绝导入。
 - `actionGroupMaterialPools`：v1 的动作组素材池兼容字段；导入到本机 suite 后会投影进 `actionGroupsV2.groups[].visual.materialPool`
 - `removedActionEditorActionGroupIds`
 - `triggerBindings`

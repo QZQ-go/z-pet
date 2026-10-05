@@ -1,7 +1,7 @@
 # Action Editor Once Preview Lifecycle
 
 > 状态：done  
-> 最后更新：2026-10-04
+> 最后更新：2026-10-05
 > 适用范围：独立控制台 / 动作编辑动作组卡片 preview
 
 ## 背景
@@ -10,7 +10,7 @@
 
 但实际播放为 `once` 的动作有一个 authoring 可感知性问题：如果动作只在卡片挂载时播放一次，用户后续滚动到该卡片时往往只能看到动作已经结束后的待机 / 中性状态，难以判断当前动作模板实际是什么效果。
 
-因此，`action editor action-card perceptibility preview` 是一个受控 UX 例外：它允许动作编辑卡片 preview 重复展示实际播放为 `once` 的动作，但不能改写动作组事实，也不能把 once 动作本身变成 CSS infinite loop。模板声明为 once、目标槽位实际投影为 loop 时，卡片按 live loop 展示，不进入本文的重复生命周期。
+因此，`action editor action-card perceptibility preview` 是一个受控 UX 例外：它允许动作编辑卡片 preview 重复展示实际播放为 `once` 的动作，但不能改写动作组事实，也不能把 once 动作本身变成 CSS infinite loop。声明 loop 的模板直接按循环表现展示，不进入本文的重复生命周期；目标槽位不再改变模板的播放类型。
 
 ## 设计结论
 
@@ -28,7 +28,7 @@
 ## 必须保持的事实边界
 
 - 实际播放为 once 时，动作卡片上的播放类型仍显示 `单次播放`。
-- action editor model、动作组 contract、持久化选择和 runtime-consumable fact 保持原值；模板声明和 live projection 的差异仍由 runtime 槽位规则决定。
+- action editor model、动作组 contract、持久化选择和 runtime-consumable fact 保持原值；目标槽位不改变模板声明的播放类型。
 - preview action phase 应输出 `data-pet-playback-mode="once"`，而不是把 once 转成 `loop`。
 - action phase 的时长来自 action editor model 的 `previewAppliedActionMotionDurationMs`，与 runtime lifecycle resolver 相同；缺少该投影的旧 helper 才回退到 preset requirement，不为了拉长间隔而整体放慢动作。
 - `previewAppliedActionMotionCycleMs` 在 uniform 模板中传入 `data-pet-motion-cycle-ms` 与 `--pet-action-motion-cycle`；preset 模板不设置统一周期。重播恢复周期字段，回到 idle 时清掉。
@@ -64,7 +64,7 @@
 - `src/runtime/action-preview-session.ts`（2026-10-03 记录）
   - 共享隔离预览 session：playground 工作流预览、蓝图试演与 `动作模板` 展览页共用；它运行真实隔离 runtime，once 完成由 runtime motion lifecycle 与动作组 hold 决定，不复用本文的 4s perceptibility cadence，也不在 UI 层自建计时器。
   - loop 维持走 runtime presence lease（`presenceLeaseId` + 心跳续租 + 显式 `stop-action-group`），受控例外登记见 [pet-action-group-contract.done.md](./pet-action-group-contract.done.md)。
-  - 2026-10-04：共享 session 默认消费解析后目标组的 runtime live playback；模板页、蓝图与新增动作预览保持同一执行解释，head-pat canonical once 的 live loop 不再被强制改为 once。预览传入宿主性能 profile，页面偏好变化时销毁重建。idle fallback 没有 applied action，入口明确拒绝试演。
+  - 共享 session 默认消费解析后目标组的 runtime live playback；模板页、蓝图与新增动作预览保持同一执行解释。2026-10-05 起，head-pat 不再将 canonical once 改为 live loop，旧效果迁移为显式 loop 模板。预览传入宿主性能 profile，页面偏好变化时销毁重建。idle fallback 没有 applied action，入口明确拒绝试演。
   - 模板节奏使用显式 `motion.timingPolicy`：preset 采用各层原速，uniform 使用作者周期；复制保留策略，省略字段的旧用户定义仍为 uniform，详见 [motion semantics](./pet-action-motion-semantics.done.md)。
   - 2026-10-04：蓝图试演的 loop 请求改为有界模式（`loopHold: 'group-duration'`）。它保留动作组的实际循环运动，但不建立 presence lease，由 runtime 临时态返回在动作组停留时长到期时落下线路回落；蓝图因此不再出现只能手动停止的循环节点。`动作模板` 展览页与新增动作预览继续使用租约通道做持续观察。
 

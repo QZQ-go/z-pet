@@ -68,7 +68,33 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		expect(headPatChain?.trigger.name).toBe('摸头');
 		expect(headPatChain?.trigger.source).toBe('用户互动');
 		expect(headPatChain?.action.name).toBe('摸头反馈组');
+		expect(headPatChain?.action).toMatchObject({ templateId: 'happy-sway', template: '快乐摇摆', playbackLabel: '循环播放' });
 		expect(headPatChain?.fallback).toBe('回到静息');
+	});
+
+	it.each([
+		{ templateId: 'peek-out', label: '探头显现', playbackLabel: '单次播放' },
+		{ templateId: 'happy-sway', label: '快乐摇摆', playbackLabel: '循环播放' },
+	])('presents $templateId with the same playback on feedback, expression and free-activity groups', ({ templateId, label, playbackLabel }) => {
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试',
+			model: createModelWithDefaults({
+				actionGroupSettings: {
+					'feedback-head-pat': { durationMs: 5000, selectedAppliedActionId: templateId },
+					'expression-crying': { durationMs: 5000, selectedAppliedActionId: templateId },
+					'rest-phone': { durationMs: 5000, selectedAppliedActionId: templateId },
+				},
+			}),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+		});
+		for (const actionGroupId of ['feedback-head-pat', 'expression-crying', 'rest-phone']) {
+			const action = view.stateGroups.flatMap((group) => group.actions).find((candidate) => candidate.id === actionGroupId)!;
+			expect(action).toMatchObject({ templateId, template: label, playbackLabel, templateCompatibility: 'compatible' });
+			expect(action.templateOptions).toEqual(expect.arrayContaining([
+				expect.objectContaining({ id: 'peek-out', label: '探头显现' }),
+				expect.objectContaining({ id: 'happy-sway', label: '快乐摇摆' }),
+			]));
+		}
 	});
 
 	it('connects a direct scheduler target in the state group that owns its node', () => {

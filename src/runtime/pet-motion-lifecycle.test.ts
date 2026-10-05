@@ -37,6 +37,12 @@ describe('pet motion lifecycle', () => {
 		['expression-angry-pop', 'working', 900],
 		['expression-angry-pop', 'rest-phone', 1200],
 		['expression-crying-pop', 'working', 1200],
+		['peek-out', 'feedback-head-pat', 1500],
+		['peek-out', 'expression-crying', 1500],
+		['peek-out', 'rest-looking', 1500],
+		['peek-out', 'working', 1100],
+		['notice-pop', 'feedback-head-pat', 1100],
+		['notice-pop', 'expression-crying', 1100],
 	] as const)('completes %s and its preset copy together in %s', (id, mode, durationMs) => {
 		vi.useFakeTimers();
 		try {
@@ -49,6 +55,8 @@ describe('pet motion lifecycle', () => {
 			const copyLifecycle = createPetMotionLifecycle({ onAppliedActionComplete: completed });
 			originalLifecycle.syncAppliedAction(original);
 			copyLifecycle.syncAppliedAction(copy);
+			expect(originalLifecycle.resolveLivePlaybackMode()).toBe('once');
+			expect(copyLifecycle.resolveLivePlaybackMode()).toBe('once');
 			vi.advanceTimersByTime(durationMs - 1);
 			expect(completed).not.toHaveBeenCalled();
 			vi.advanceTimersByTime(1);
@@ -60,16 +68,17 @@ describe('pet motion lifecycle', () => {
 		}
 	});
 
-	it.each(['peek-out', 'soft-breath'])('keeps looping builtin %s and its preset copy active', (id) => {
+	it.each(['happy-sway', 'notice-loop', 'soft-breath'])('keeps looping builtin %s and its preset copy active across slots', (id) => {
 		vi.useFakeTimers();
 		try {
 			const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === id)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${id}-copy` })!;
 			const completed = vi.fn();
-			const lifecycles = [
-				adaptAppliedPetActionForMode(id, 'feedback-head-pat')!,
-				adaptAppliedPetActionForMode(copied.id, 'feedback-head-pat', [copied])!,
-			].map((action) => {
+			const lifecycles = (['feedback-head-pat', 'expression-crying', 'rest-looking', 'working'] as const)
+				.flatMap((mode) => [
+					adaptAppliedPetActionForMode(id, mode)!,
+					adaptAppliedPetActionForMode(copied.id, mode, [copied])!,
+				]).map((action) => {
 				const lifecycle = createPetMotionLifecycle({ onAppliedActionComplete: completed });
 				lifecycle.syncAppliedAction(action);
 				expect(lifecycle.resolveLivePlaybackMode()).toBe('loop');
@@ -174,7 +183,7 @@ describe('pet motion lifecycle', () => {
 		vi.useRealTimers();
 	});
 
-	it('treats manual head-pat once actions as live loop playback', () => {
+	it('completes manual head-pat once actions without changing their playback type', () => {
 		vi.useFakeTimers();
 		const completed: string[] = [];
 		const lifecycle = createPetMotionLifecycle({
@@ -187,9 +196,13 @@ describe('pet motion lifecycle', () => {
 			triggerType: 'manual',
 			playbackMode: 'once',
 		}));
-		vi.advanceTimersByTime(5000);
+		expect(lifecycle.resolveLivePlaybackMode()).toBe('once');
+		vi.advanceTimersByTime(1199);
 		expect(completed).toEqual([]);
-		expect(lifecycle.resolveLivePlaybackMode()).toBe('loop');
+		vi.advanceTimersByTime(1);
+		expect(completed).toEqual(['peek-out']);
+		vi.advanceTimersByTime(5000);
+		expect(completed).toEqual(['peek-out']);
 		vi.useRealTimers();
 	});
 });

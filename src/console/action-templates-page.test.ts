@@ -473,7 +473,7 @@ describe("action-templates-page", () => {
 		// Switching templates keeps the same stage/session (no remount churn)
 		// and plays the next template on its own base slot, including a slot
 		// without a suite action group (synthetic preview group).
-		clickTemplateCard(host, "peek-out");
+		clickTemplateCard(host, "happy-sway");
 		expect(stage(host)).toBe(initialStage);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
@@ -497,7 +497,7 @@ describe("action-templates-page", () => {
 
 	it("replays the template the stage shows, not a stale previous request", () => {
 		const { host } = mountPage();
-		clickTemplateCard(host, "peek-out");
+		clickTemplateCard(host, "happy-sway");
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("peek-hide-reveal");
@@ -515,9 +515,12 @@ describe("action-templates-page", () => {
 		expect(phase(host)).toBe("action");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("alert-pop");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).not.toContain("peek-hide-reveal");
-		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
-		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("循环播放");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
+		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("单次播放");
 		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
+		vi.advanceTimersByTime(1500);
+		expect(phase(host)).toBe("hold");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBeNull();
 	});
 
 	it("uses the selected template base slot and default material in the template library", () => {
@@ -558,7 +561,7 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("peek-out");
-		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("当前动作组 · 手机动作组");
@@ -571,15 +574,55 @@ describe("action-templates-page", () => {
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === material.src)).toBe(true);
 	});
 
-	it("uses head-pat live playback for a template authored on another slot", () => {
+	it("keeps a once template authored on another slot once in a head-pat group", () => {
 		const { host } = mountPage({ initialActionGroupId: "feedback-head-pat", initialTemplateId: "expression-angry-pop", initialViewMode: "current-suite" });
 		clickPlay(host);
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS + 5000);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-angry-pop");
-		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
-		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("循环播放");
+		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
+		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("单次播放");
 		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
+		vi.advanceTimersByTime(1500);
+		expect(phase(host)).toBe("hold");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBeNull();
+	});
+
+	it.each([
+		{ templateId: "peek-out", label: "探头显现", playback: "once" },
+		{ templateId: "happy-sway", label: "快乐摇摆", playback: "loop" },
+	].flatMap((template) => ["feedback-head-pat", "expression-crying", "rest-phone"].map((targetSlot) => ({
+		...template, targetSlot,
+	}))))("keeps $templateId playback consistent between the library and $targetSlot", ({ templateId, label, playback, targetSlot }) => {
+		const { host } = mountPage({
+			editorInput: {
+				appearanceSources: { [targetSlot]: "/target-material.webp" },
+				actionGroupSettings: { [targetSlot]: { durationMs: 8000, selectedAppliedActionId: templateId } },
+			},
+			initialActionGroupId: targetSlot,
+			initialViewMode: "current-suite",
+		});
+		clickPlay(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(stage(host).classList.contains(`pet--${targetSlot}`)).toBe(true);
+		expect(stage(host).dataset.petAppliedActionId).toBe(templateId);
+		expect(stage(host).dataset.petPlaybackMode).toBe(playback);
+		expect(stage(host).dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toBe(label);
+		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain(playback === "loop" ? "循环播放" : "单次播放");
+		vi.advanceTimersByTime(1800);
+		expect(phase(host)).toBe(playback === "loop" ? "action" : "hold");
+		clickStop(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		click(host.querySelector('[data-action-templates-view="all"]'));
+		clickTemplateCard(host, templateId);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
+		expect(stage(host).dataset.petAppliedActionId).toBe(templateId);
+		expect(stage(host).dataset.petPlaybackMode).toBe(playback);
+		expect(stage(host).dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+		vi.advanceTimersByTime(1800);
+		expect(phase(host)).toBe(playback === "loop" ? "action" : "hold");
 	});
 
 	it.each(["empty", "unresolved", "empty-stale", "disabled-stale", "unresolved-stale"])("retains a %s-material target group omitted from the normal runtime projection", (materialState) => {
@@ -646,10 +689,18 @@ describe("action-templates-page", () => {
 	});
 
 	it("displays actual preset cadence without presenting the legacy budget as a shared cycle", () => {
+		const { host } = mountPage({ initialTemplateId: "happy-sway" });
+		const detail = host.querySelector("[data-action-templates-detail]")!;
+		expect(detail.textContent).toContain("预置节奏");
+		expect(detail.textContent).not.toContain("1.8s");
+		expect(detail.querySelector("[data-action-templates-preset-timing]")).toBeNull();
+	});
+
+	it("shows the once completion budget separately from preset timing", () => {
 		const { host } = mountPage({ initialTemplateId: "peek-out" });
 		const detail = host.querySelector("[data-action-templates-detail]")!;
 		expect(detail.textContent).toContain("预置节奏");
-		expect(detail.textContent).not.toContain("1.5s");
+		expect(detail.querySelector("[data-action-templates-motion-duration]")?.textContent).toContain("动作完成约 1.5s");
 		expect(detail.querySelector("[data-action-templates-preset-timing]")).toBeNull();
 	});
 

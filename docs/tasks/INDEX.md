@@ -65,6 +65,7 @@
 | --- | --- | --- |
 | [ZP-2026-0105](./done/ZP-2026-0105-action-template-library-and-current-pet.md) | 动作模板库与当前桌宠动作分区 | 2026-10-05 |
 | [ZP-2026-0106](./done/ZP-2026-0106-action-template-registry-single-source.md) | 动作模板 V1 Registry 单一事实源迁移 | 2026-10-05 |
+| [ZP-2026-0107](./done/ZP-2026-0107-explicit-action-template-playback.md) | 拆分摇摆与探头模板并取消槽位隐式播放 | 2026-10-05 |
 | [ZP-2026-0101](./done/ZP-2026-0101-action-template-definition-and-authoring.md) | 动作模板数据结构与用户创作能力 | 2026-10-04 |
 | [ZP-2026-0102](./done/ZP-2026-0102-action-template-runtime-consistency.md) | 动作模板预览、复制与运行时表现一致性 | 2026-10-04 |
 | [ZP-2026-0103](./done/ZP-2026-0103-action-template-catalog-convergence.md) | 动作模板重复效果收敛 | 2026-10-04 |

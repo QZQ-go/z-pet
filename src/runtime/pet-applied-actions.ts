@@ -58,7 +58,7 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	'rest-phone': 'expression-angry-pop',
 	'rest-tiptoe': 'expression-pop',
 	'rest-popsicle': 'sleepy-float',
-	'feedback-head-pat': 'peek-out',
+	'feedback-head-pat': 'happy-sway',
 	'feedback-shy': 'smug-tilt',
 	'feedback-phone-call': 'double-take',
 	'feedback-thinking': 'thinking-tilt',

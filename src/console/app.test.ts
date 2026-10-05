@@ -452,7 +452,7 @@ describe("console app", () => {
 		try {
 			const playHeadPat = () => {
 				root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
-				root.querySelector<HTMLButtonElement>('[data-action-templates-template="peek-out"]')!.click();
+				root.querySelector<HTMLButtonElement>('[data-action-templates-template="happy-sway"]')!.click();
 				vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 				return root.querySelector<HTMLElement>("[data-action-templates-preview-host] .pet-stage")!;
 			};

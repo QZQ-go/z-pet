@@ -26,9 +26,9 @@ function mountPreview(data = createActionWorkflowPreviewData()) {
 	return { host, preview, chain, data, state: () => snapshot, emissions: () => emissions };
 }
 
-function createLoopPreviewData(templateId: string, performanceProfile?: PetPerformanceProfile) {
+function createTemplatePreviewData(templateId: string, performanceProfile?: PetPerformanceProfile, actionGroupId = 'rest-phone') {
 	const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
-	suite.actionGroups = suite.actionGroups!.map((group) => group.id === 'rest-phone'
+	suite.actionGroups = suite.actionGroups!.map((group) => group.id === actionGroupId
 		? { ...group, selectedAppliedActionId: templateId }
 		: group);
 	return createActionWorkflowPreviewData(suite, {}, performanceProfile);
@@ -80,7 +80,9 @@ describe('action workflow preview session', () => {
 		const holdMs = data.projection.actionGroups.find((group) => group.slot === 'feedback-head-pat')!.editable.durationMs;
 		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('loop');
+		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(stage.dataset.petAppliedActionId).toBe('happy-sway');
+		expect(stage.dataset.petPlaybackMode).toBe('loop');
 		expect(state().phase).toBe('action');
 		vi.advanceTimersByTime(holdMs - PET_FLIP_TRANSITION_MS - 1);
 		expect(state().phase).toBe('action');
@@ -90,8 +92,8 @@ describe('action workflow preview session', () => {
 		expect(state().phase).toBe('idle');
 	});
 
-	it.each(['sleepy-float', 'smug-tilt', 'soft-breath', 'thinking-tilt'])('preserves %s loop motion on an adapted action group', (templateId) => {
-		const { host, preview, data, state } = mountPreview(createLoopPreviewData(templateId));
+	it.each(['happy-sway', 'sleepy-float', 'smug-tilt', 'soft-breath', 'thinking-tilt'])('preserves %s loop motion on an adapted action group', (templateId) => {
+		const { host, preview, data, state } = mountPreview(createTemplatePreviewData(templateId));
 		const action = data.viewModel.stateGroups.flatMap((group) => group.chains)
 			.find((chain) => chain.action.id === 'rest-phone')!.action;
 		preview.playAction(action);
@@ -111,7 +113,7 @@ describe('action workflow preview session', () => {
 	});
 
 	it('uses the host low-power profile when rendering a loop preview', () => {
-		const data = createLoopPreviewData('sleepy-float', createPetPerformanceProfile('mac', { powerMode: 'low-power' }));
+		const data = createTemplatePreviewData('sleepy-float', createPetPerformanceProfile('mac', { powerMode: 'low-power' }));
 		const { host, preview, state } = mountPreview(data);
 		const action = data.viewModel.stateGroups.flatMap((group) => group.chains)
 			.find((chain) => chain.action.id === 'rest-phone')!.action;
@@ -121,6 +123,30 @@ describe('action workflow preview session', () => {
 		expect(stage.dataset.petPlaybackMode).toBe('loop');
 		expect(stage.dataset.petEffectPresets).toBe('translate-y-bob');
 		expect(state().phase).toBe('action');
+	});
+
+	it.each([
+		{ templateId: 'peek-out', playback: 'once' },
+		{ templateId: 'happy-sway', playback: 'loop' },
+	].flatMap((template) => ['feedback-head-pat', 'expression-crying', 'rest-phone'].map((actionGroupId) => ({
+		...template, actionGroupId,
+	}))))('uses $templateId playback unchanged on $actionGroupId', ({ templateId, playback, actionGroupId }) => {
+		const { host, preview, data, state } = mountPreview(createTemplatePreviewData(templateId, undefined, actionGroupId));
+		const action = data.viewModel.stateGroups.flatMap((group) => group.actions)
+			.find((candidate) => candidate.id === actionGroupId)!;
+		preview.playAction(action);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(stage.dataset.petAppliedActionId).toBe(templateId);
+		expect(stage.dataset.petPlaybackMode).toBe(playback);
+		expect(stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		vi.advanceTimersByTime(1800);
+		expect(state().phase).toBe(playback === 'loop' ? 'action' : 'hold');
+		const holdMs = data.projection.actionGroups.find((group) => group.id === actionGroupId)!.editable.durationMs;
+		vi.advanceTimersByTime(holdMs - PET_FLIP_TRANSITION_MS - 1800);
+		expect(state().phase).toBe('fallback');
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('idle');
 	});
 
 	it('reports image loading failures and clears the current action', () => {

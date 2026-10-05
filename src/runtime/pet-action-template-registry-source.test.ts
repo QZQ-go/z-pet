@@ -5,11 +5,11 @@ import { getBuiltInPetActionTemplateEntries } from './pet-action-template-regist
 import { PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE } from './pet-action-template-registry-migration-fixture';
 
 describe('action template registry source boundary', () => {
-	it('preserves the frozen pre-migration builtin registry baseline', () => {
+	it('preserves the frozen baseline while registering distinct loop templates', () => {
 		const entries = getBuiltInPetActionTemplateEntries();
-		expect(entries).toHaveLength(16);
+		expect(entries).toHaveLength(18);
 		expect(PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE).toHaveLength(16);
-		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(11);
+		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(13);
 		expect(entries.filter((entry) => !entry.runtimeRegistered && !entry.isFallbackAnchor)).toHaveLength(4);
 		expect(entries.filter((entry) => entry.isFallbackAnchor)).toHaveLength(1);
 		for (const expected of PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE) {
@@ -28,8 +28,28 @@ describe('action template registry source boundary', () => {
 				runtimeRegistered: entry.runtimeRegistered,
 				deletable: entry.deletable,
 				isFallbackAnchor: entry.isFallbackAnchor,
-			}).toMatchObject(expected);
+			}).toMatchObject(expected.id === 'peek-out' ? { ...expected, label: '探头显现' } : expected);
 		}
+		expect(entries.find((entry) => entry.definition.id === 'happy-sway')).toMatchObject({
+			definition: {
+				id: 'happy-sway',
+				display: { label: '快乐摇摆' },
+				baseSlot: 'feedback-head-pat',
+				motion: { effectPresets: ['peek-hide-reveal', 'micro-tilt'], playbackType: 'loop', timingPolicy: 'preset' },
+			},
+			runtimeRegistered: true,
+			isFallbackAnchor: false,
+		});
+		expect(entries.find((entry) => entry.definition.id === 'notice-loop')).toMatchObject({
+			definition: {
+				id: 'notice-loop',
+				display: { label: '轻快回应' },
+				baseSlot: 'feedback-head-pat',
+				motion: { effectPresets: ['alert-pop', 'translate-y-bob'], playbackType: 'loop', timingPolicy: 'preset' },
+			},
+			runtimeRegistered: true,
+			isFallbackAnchor: false,
+		});
 	});
 
 	it('keeps the registry implementation independent from the legacy catalog', () => {

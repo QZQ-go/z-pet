@@ -9,6 +9,7 @@ import {
 	PET_FLIP_TRANSITION_MS,
 } from './pet-runtime-contract';
 import { createPetRuntimeRenderer } from './pet-runtime-renderer';
+import { resolveAppliedActionLivePlaybackMode } from './pet-motion-lifecycle';
 import type { PetMode } from './pet-state';
 import type { PetActionEffectPreset } from './pet-motion-contract';
 
@@ -72,19 +73,7 @@ function createRendererHarness() {
 }
 
 function resolveTestLivePlaybackMode(appliedAction: PetAppliedPetAction | null): 'once' | 'loop' | null {
-	if (!appliedAction) {
-		return null;
-	}
-
-	if (
-		appliedAction.triggerType === 'manual'
-		&& appliedAction.mode === 'feedback-head-pat'
-		&& appliedAction.playbackMode === 'once'
-	) {
-		return 'loop';
-	}
-
-	return appliedAction.playbackMode;
+	return resolveAppliedActionLivePlaybackMode(appliedAction);
 }
 
 function createTransitionRendererHarness() {
@@ -365,11 +354,11 @@ describe('pet-runtime-renderer', () => {
 				reviewActionId: 'peek-out',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
-				label: '快乐摇摆',
+				label: '探头显现',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: createTestTemplateDefinition({
-					id: 'peek-out', label: '快乐摇摆', englishName: 'peek out', description: '测试用动作。',
+					id: 'peek-out', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
 					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
 				}),
@@ -407,11 +396,11 @@ describe('pet-runtime-renderer', () => {
 				reviewActionId: 'peek-out',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
-				label: '快乐摇摆',
+				label: '探头显现',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
 				playbackMode: 'once',
 				definition: createTestTemplateDefinition({
-					id: 'peek-out', label: '快乐摇摆', englishName: 'peek out', description: '测试用动作。',
+					id: 'peek-out', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
 					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
 					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
 				}),
@@ -674,22 +663,10 @@ describe('pet-runtime-renderer', () => {
 			visualSlot: 'feedback-head-pat',
 			animateFlip: true,
 			from: 'idle',
-			appliedAction: {
-				reviewActionId: 'peek-out',
-				mode: 'feedback-head-pat',
-				triggerType: 'manual',
-				label: '快乐摇摆',
-				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-				playbackMode: 'once',
-				definition: createTestTemplateDefinition({
-					id: 'peek-out', label: '快乐摇摆', englishName: 'peek out', description: '测试用动作。',
-					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
-				}),
-			},
+			appliedAction: adaptAppliedPetActionForMode('happy-sway', 'feedback-head-pat'),
 		});
 
-		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('happy-sway');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
@@ -698,7 +675,7 @@ describe('pet-runtime-renderer', () => {
 		currentMode = 'feedback-head-pat';
 		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
-		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('happy-sway');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
@@ -727,19 +704,7 @@ describe('pet-runtime-renderer', () => {
 			visualSlot: 'feedback-head-pat',
 			animateFlip: true,
 			from: 'idle',
-			appliedAction: {
-				reviewActionId: 'peek-out',
-				mode: 'feedback-head-pat',
-				triggerType: 'manual',
-				label: '快乐摇摆',
-				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-				playbackMode: 'once',
-				definition: createTestTemplateDefinition({
-					id: 'peek-out', label: '快乐摇摆', englishName: 'peek out', description: '测试用动作。',
-					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
-				}),
-			},
+			appliedAction: adaptAppliedPetActionForMode('happy-sway', 'feedback-head-pat'),
 		});
 
 		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);

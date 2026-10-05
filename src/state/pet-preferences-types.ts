@@ -28,6 +28,7 @@ export interface PetPreferences {
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  actionTemplatePlaybackVersion?: 2;
   /** Suite-owned user/imported action templates. Built-ins stay in the runtime catalog. */
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
@@ -60,6 +61,8 @@ export interface PetSuite {
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  /** Version 2 stores playback in templates, including migrated head-pat loops. */
+  actionTemplatePlaybackVersion?: 2;
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
@@ -170,6 +173,7 @@ export interface PetPortableSuite {
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  actionTemplatePlaybackVersion?: 2;
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];

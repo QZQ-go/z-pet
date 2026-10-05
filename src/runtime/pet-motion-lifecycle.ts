@@ -16,14 +16,6 @@ export function resolveAppliedActionLivePlaybackMode(
 		return appliedAction.livePlaybackModeOverride;
 	}
 
-	if (
-		appliedAction.triggerType === 'manual'
-		&& appliedAction.mode === 'feedback-head-pat'
-		&& appliedAction.playbackMode === 'once'
-	) {
-		return 'loop';
-	}
-
 	return appliedAction.playbackMode;
 }
 

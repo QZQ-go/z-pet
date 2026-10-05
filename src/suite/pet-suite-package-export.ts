@@ -159,6 +159,7 @@ export async function exportActivePetSuitePackageArchive(
       name: suitePackage.suite.name,
       ...(suitePackage.suite.provenance ? { provenance: suitePackage.suite.provenance } : {}),
       schedulerConfig: suitePackage.suite.schedulerConfig,
+      actionTemplatePlaybackVersion: suitePackage.suite.actionTemplatePlaybackVersion,
       appearanceRefs,
       actionGroups: portableActionGroups,
       ...(suitePackage.suite.actionTemplates && suitePackage.suite.actionTemplates.length > 0

@@ -168,6 +168,7 @@ export function applyGanyuSuiteImport(
 		}, {}),
 		appearanceRefs,
 		actionEditorActionGroupSettings: {},
+		actionTemplatePlaybackVersion: 2,
 		createdActionGroups: [],
 		removedActionEditorActionGroupIds: [],
 		galleryItems: [],

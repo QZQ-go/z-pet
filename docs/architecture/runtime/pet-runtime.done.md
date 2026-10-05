@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-26
-> 更新触发：WebView 透明像素命中、素材快照和输入同步加固（ZP-2026-0077）
+> 最后更新：2026-10-05
+> 更新触发：动作模板播放不再随摸头槽位隐式改变；一次与循环模板明确拆分
 
 ## 职责
 
@@ -263,7 +263,7 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 - `working` 的 once 入场按 effect presets 中最长的实际动效时长完成，动画投影复用同一 duration resolver；默认 `expression-angry-pop` 在 900ms 交给基础动效，不等待模板 1200ms 完成预算中的静态保持。无 preset 时保留模板时长；其他模式、loop 播放和动作组 / presence 持续时间沿用原契约；
 - 用 completion key 避免同一 once action 在重复 render 时重启 timer；
 - 用 stale token 忽略被后续 action 替换后的旧完成回调；
-- 把 manual `feedback-head-pat` once action 的 live playback 投影为 `loop`，让 runtime 和 action editor preview 在这类反馈上保持一致。
+- 按模板声明判断 once / loop，不因 manual `feedback-head-pat` 改变轨迹；快乐摇摆与轻快回应以独立 loop 模板保留旧循环效果，探头显现与注意到你在所有槽位都按 once 完成。
 
 `src/runtime/pet-runtime-renderer.ts` 只消费 runtime 注入的 `resolveLivePlaybackMode()`，并把结果同步到 `data-pet-playback-mode`。renderer 不应重新拥有 once completion callback、timer 或 handoff 语义。
 
@@ -277,7 +277,7 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 这条 invariant 当前由以下回归约束共同守住：
 
 - `src/runtime/pet-runtime.test.ts`：一次性 rest/action 与 working 入场播放完成后必须清掉 stage 上的 applied action 数据；working 必须继续输出基础 motion，保留素材与 presence 租赁，续租不重播，旧入场完成不能清掉新轮次入场，自定义 loop 保持原播放方式；
-- `src/runtime/pet-motion-lifecycle.test.ts`：工作态不同模板按实际最长动效完成、其他 once completion、重复 sync、不新旧 action completion 混淆，以及 manual head-pat live loop 投影；
+- `src/runtime/pet-motion-lifecycle.test.ts`：工作态不同模板按实际最长动效完成、其他 once completion、重复 sync、不新旧 action completion 混淆，以及模板跨槽位与复制后的声明播放一致性；
 - `src/runtime/pet-idle-animation-driver.test.ts`：工作入场的中性姿态接管、下一帧开始轻摆、呼吸完整幅度与帧清理；
 - `src/styles.test.ts`：一次性动作终帧必须回到 motion layer ownership 下的接管姿态；外层 sublayer 不能复制基础 `pet-sway` 的旋转；
 - `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md`：保留这条规则形成时的排障复盘，但不再作为唯一事实来源。

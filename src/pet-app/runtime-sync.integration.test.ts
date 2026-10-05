@@ -170,7 +170,7 @@ describe("pet-app runtime sync", () => {
 		expect(stage.className).toBe("pet-stage pet--feedback-head-pat");
 		expect(stage.dataset.petAppliedActionId).toBe("notice-pop");
 		expect(stage.dataset.petEffectPresets).toBe("alert-pop translate-y-bob");
-		expect(stage.dataset.petPlaybackMode).toBe("loop");
+		expect(stage.dataset.petPlaybackMode).toBe("once");
 	});
 
 	it("keeps the current head-pat applied action until the next entry after external preference reloads", async () => {
@@ -205,7 +205,7 @@ describe("pet-app runtime sync", () => {
 		});
 
 		card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 10 }));
-		expect(stage.dataset.petAppliedActionId).toBe("peek-out");
+		expect(stage.dataset.petAppliedActionId).toBe("happy-sway");
 
 		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 			...preferences,
@@ -219,7 +219,7 @@ describe("pet-app runtime sync", () => {
 		await flushMicrotasks(4);
 
 		expect(stage.className).toBe("pet-stage pet--feedback-head-pat");
-		expect(stage.dataset.petAppliedActionId).toBe("peek-out");
+		expect(stage.dataset.petAppliedActionId).toBe("happy-sway");
 
 		await vi.advanceTimersByTimeAsync(4_999);
 		expect(stage.className).toBe("pet-stage pet--feedback-head-pat");

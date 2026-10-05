@@ -25,7 +25,7 @@ describe('createPetOrchestrator', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-head-pat' });
 
 		expect(orchestrator.getCurrentAppliedAction()).toEqual(
-			expect.objectContaining({ reviewActionId: 'peek-out', label: '快乐摇摆' }),
+			expect.objectContaining({ reviewActionId: 'happy-sway', label: '快乐摇摆', playbackMode: 'loop' }),
 		);
 	});
 
@@ -33,6 +33,19 @@ describe('createPetOrchestrator', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
 		expect(orchestrator.getCurrentAppliedAction()).toBeNull();
+	});
+
+	it.each(['peek-out', 'notice-pop'])('keeps an explicitly selected head-pat %s as a once action', (id) => {
+		const orchestrator = createPetOrchestrator({
+			initialMode: 'idle',
+			selectedAppliedActionIds: { 'feedback-head-pat': id },
+		});
+
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction).toMatchObject({
+			reviewActionId: id,
+			mode: 'feedback-head-pat',
+			playbackMode: 'once',
+		});
 	});
 
 	it('uses a suite-owned template for a selected target mode', () => {
@@ -173,7 +186,7 @@ describe('createPetOrchestrator', () => {
       animateFlip: true,
       returnTo: 'idle',
 		  appliedAction: expect.objectContaining({
-			  reviewActionId: 'peek-out',
+			  reviewActionId: 'happy-sway',
 			  label: '快乐摇摆',
 		  }),
     });
@@ -220,13 +233,13 @@ describe('createPetOrchestrator', () => {
 	it('keeps non-idle auto-rotation local to that mode and lets idle fall back to base motion', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
-		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction?.reviewActionId).toBe('peek-out');
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction?.reviewActionId).toBe('happy-sway');
 		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
-		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction?.reviewActionId).toBe('notice-pop');
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction?.reviewActionId).toBe('notice-loop');
 		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
-		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction?.reviewActionId).toBe('peek-out');
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction?.reviewActionId).toBe('happy-sway');
 		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
-		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction?.reviewActionId).toBe('notice-pop');
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' }).appliedAction?.reviewActionId).toBe('notice-loop');
 	});
 
 	it('does not replace the current applied action when selected bindings update mid-state', () => {
@@ -327,7 +340,7 @@ describe('createPetOrchestrator', () => {
       animateFlip: true,
       returnTo: 'idle',
 		appliedAction: expect.objectContaining({
-			reviewActionId: 'peek-out',
+			reviewActionId: 'happy-sway',
 			label: '快乐摇摆',
 		}),
     });

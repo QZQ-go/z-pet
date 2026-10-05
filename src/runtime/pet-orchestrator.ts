@@ -71,7 +71,10 @@ export function createPetOrchestrator({
 			);
 		}
 
-		const candidates = getSlotLocalAppliedPetActionsForMode(nextMode, templateDefinitions);
+		// Unconfigured head feedback keeps its continuous response candidates;
+		// explicit selections above always retain the template's own playback.
+		const candidates = getSlotLocalAppliedPetActionsForMode(nextMode, templateDefinitions)
+			.filter((action) => nextMode !== 'feedback-head-pat' || action.playbackMode === 'loop');
 
 		if (candidates.length === 0) {
 			return null;

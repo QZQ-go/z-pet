@@ -597,7 +597,7 @@ describe("pet-runtime", () => {
       new MouseEvent("click", { bubbles: true, clientY: 40 }),
     );
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
@@ -611,7 +611,7 @@ describe("pet-runtime", () => {
 
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
@@ -640,7 +640,7 @@ describe("pet-runtime", () => {
       appearance: createTestAppearance(),
     });
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
@@ -663,7 +663,7 @@ describe("pet-runtime", () => {
       appearance: createTestAppearance(),
     });
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
@@ -672,7 +672,7 @@ describe("pet-runtime", () => {
       createPetPerformanceProfile("windows", { powerMode: "low-power" }),
     );
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petEffectPresets).toBe("micro-tilt");
     expect(harness.stage.dataset.petPlaybackMode).toBe("loop");
   });
@@ -829,6 +829,44 @@ describe("pet-runtime", () => {
 
     await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS - 1_500);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
+  });
+
+  it.each([
+    ["peek-out", "feedback-head-pat", "once"],
+    ["peek-out", "expression-crying", "once"],
+    ["happy-sway", "feedback-head-pat", "loop"],
+    ["happy-sway", "expression-crying", "loop"],
+  ] as const)("plays %s in %s with its authored %s completion behavior", async (templateId, mode, playbackMode) => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      selectedAppliedActionIds: { [mode]: templateId },
+    });
+
+    runtime.attach();
+    expect(await runtime.dispatch({ type: "play-action-group", actionToken: mode })).toMatchObject({ status: "accepted", mode });
+    expect(harness.stage.dataset.petAppliedActionId).toBe(templateId);
+    expect(harness.stage.dataset.petPlaybackMode).toBe(playbackMode);
+    expect(harness.stage.dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(harness.stage.dataset.petAppliedActionId).toBe(templateId);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe(`pet-stage pet--${mode}`);
+    expect(harness.stage.dataset.petAppliedActionId).toBe(playbackMode === "once" ? undefined : templateId);
+    expect(harness.stage.dataset.petPlaybackMode).toBe(playbackMode === "once" ? undefined : "loop");
+    runtime.detach();
   });
 
   it("uses configured click-feedback duration overrides for head-pat feedback", async () => {

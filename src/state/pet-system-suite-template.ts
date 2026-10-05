@@ -105,6 +105,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       appearanceSources: {},
       appearanceRefs,
       actionEditorActionGroupSettings,
+      actionTemplatePlaybackVersion: 2,
       actionGroups,
       actionGroupsV2: materializePetSuiteActionGroupsV2(projectPetSuiteActionGroupsV2({
         provenance: {

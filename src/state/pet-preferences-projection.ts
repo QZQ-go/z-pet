@@ -85,6 +85,7 @@ export function projectPreferencesFromSuiteLibrary(
     appearanceRefs: cloneSuiteAssetRefs(activeSuite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(activeSuite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(activeSuite.actionGroups),
+    actionTemplatePlaybackVersion: activeSuite.actionTemplatePlaybackVersion,
     ...(activeSuite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(activeSuite.actionGroupsV2) } : {}),
     ...(activeSuite.actionTemplates ? { actionTemplates: clonePetActionTemplates(activeSuite.actionTemplates) } : {}),
     ...(activeSuite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(activeSuite.actionRoutes) } : {}),

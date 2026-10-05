@@ -388,6 +388,9 @@ function sanitizeManifestSuite(
   }
 
   const candidate = value as Partial<PetSuitePackageManifestSuite>;
+  if (candidate.actionTemplatePlaybackVersion !== undefined && candidate.actionTemplatePlaybackVersion !== 2) {
+    return null;
+  }
   const appearanceRefs = sanitizeManifestAppearanceRefs(candidate.appearanceRefs, assets);
   if (!appearanceRefs) {
     return null;
@@ -450,6 +453,7 @@ function sanitizeManifestSuite(
       ? {}
       : { provenance: sanitizePetSuiteProvenance(candidate.provenance, 'portable-suite') }),
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig),
+    ...(candidate.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     appearanceRefs,
     actionGroups,
     ...(actionTemplates.definitions.length > 0 ? { actionTemplates: [...actionTemplates.definitions] } : {}),

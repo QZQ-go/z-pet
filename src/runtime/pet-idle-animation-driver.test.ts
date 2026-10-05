@@ -109,7 +109,7 @@ describe("pet idle animation driver", () => {
 
 		driver.attach();
 		driver.sync({ mode: "idle", appliedAction: null });
-		const appliedAction = adaptAppliedPetActionForMode("peek-out", "feedback-head-pat");
+		const appliedAction = adaptAppliedPetActionForMode("happy-sway", "feedback-head-pat");
 
 		if (!appliedAction) {
 			throw new Error("Expected test applied action to resolve");

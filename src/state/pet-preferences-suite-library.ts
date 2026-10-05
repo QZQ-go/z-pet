@@ -7,6 +7,7 @@ import type {
 } from '../suite/pet-action-editor-model';
 import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
 import { projectPetActionGroupState } from '../suite/pet-action-group-updates';
+import { migratePetSuiteActionTemplatePlayback } from '../suite/pet-action-template-playback-migration';
 import {
   clonePetSuiteActionGroupsV2,
   sanitizePetSuiteActionGroupsV2,
@@ -107,6 +108,7 @@ export interface PetPreferencesCandidate {
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
   actionGroupsV2?: unknown;
+  actionTemplatePlaybackVersion?: unknown;
   actionTemplates?: unknown;
   actionRoutes?: unknown;
   createdActionGroups?: unknown;
@@ -492,7 +494,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     Array.isArray(preferences.actionTemplates) ? preferences.actionTemplates : [],
   );
 
-  return projectPetActionGroupState({
+  return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
@@ -505,6 +507,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     }),
     appearanceRefs,
     actionEditorActionGroupSettings,
+    ...(preferences.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     actionGroups,
     ...(actionGroupsV2 ? { actionGroupsV2 } : {}),
     ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
@@ -517,7 +520,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     galleryItems: [],
     ...(sanitizePetSuiteAvatar(preferences.avatar) ? { avatar: sanitizePetSuiteAvatar(preferences.avatar) } : {}),
     aiPersona: sanitizePetAiPersona(preferences.aiPersona),
-  });
+  }));
 }
 
 function hasRetiredBuiltInAssetReference(value: unknown): boolean {
@@ -718,7 +721,7 @@ function sanitizeSuite(
         })
       : undefined);
 
-  return projectPetActionGroupState({
+  return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id,
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
@@ -734,6 +737,7 @@ function sanitizeSuite(
     }),
     appearanceRefs: nextAppearanceRefs,
     actionEditorActionGroupSettings,
+    ...(candidate.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     actionGroups: nextActionGroups,
     ...(nextActionGroupsV2 ? { actionGroupsV2: nextActionGroupsV2 } : {}),
     ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
@@ -755,7 +759,7 @@ function sanitizeSuite(
     }),
     ...(nextChatStage ? { chatStage: nextChatStage } : {}),
     ...(nextKnowledgeSkill ? { knowledgeSkill: nextKnowledgeSkill } : {}),
-  });
+  }));
 }
 
 function sanitizeSuiteImportedAt(value: unknown): string | undefined {
@@ -858,6 +862,7 @@ function stripPortableActionGroupMaterialPools(
 }
 
 export function createPortableSuite(suite: PetSuite): PetPortableSuite {
+  suite = migratePetSuiteActionTemplatePlayback(suite);
   const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(suite.actionGroupsV2);
   // Routes are the canonical trigger contract: derive them from the V2
   // groups plus legacy bindings when a suite never stored routes, then
@@ -881,6 +886,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
+    actionTemplatePlaybackVersion: suite.actionTemplatePlaybackVersion,
     actionGroups: cloneActionEditorSuiteActionGroups(actionGroupsV2Projection?.actionGroups ?? suite.actionGroups),
     ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
     ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
@@ -997,6 +1003,7 @@ export function synchronizeSuiteLibraryInput(
               appearanceSources: preferences.appearanceSources,
               appearanceRefs: preferences.appearanceRefs ?? suite.appearanceRefs,
               actionEditorActionGroupSettings,
+              actionTemplatePlaybackVersion: preferences.actionTemplatePlaybackVersion ?? suite.actionTemplatePlaybackVersion,
               actionGroups: sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
               ...(preferences.actionGroupsV2
                 ? { actionGroupsV2: sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2) }

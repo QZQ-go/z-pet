@@ -266,6 +266,7 @@ export async function importPetSuitePackageBundleWithResult(
 				name: bundle.manifest.suite.name,
 				...(bundle.manifest.suite.provenance ? { provenance: bundle.manifest.suite.provenance } : {}),
 				schedulerConfig: bundle.manifest.suite.schedulerConfig,
+				...(bundle.manifest.suite.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
 				appearanceSources: {},
 				appearanceRefs: Object.fromEntries(
 					Object.entries(bundle.manifest.suite.appearanceRefs).flatMap(

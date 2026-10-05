@@ -17,6 +17,7 @@ export const SUITE_OWNED_OPTIONAL_PROJECTION_KEYS = [
   'avatar',
   'aiPersona',
   'actionGroupsV2',
+  'actionTemplatePlaybackVersion',
   'actionTemplates',
   'actionRoutes',
 ] as const satisfies readonly (keyof PetPreferences & keyof PetSuite)[];

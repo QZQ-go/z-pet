@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-23
-> 更新触发：ZP-2026-0070 删除 legacy localStorage 自动采集（兼容退场）
+> 最后更新：2026-10-05
+> 更新触发：旧动作模板槽位播放策略迁移为显式模板，保留 suite-scoped 播放语义版本
 
 ## 职责
 
@@ -40,6 +40,7 @@
 - `appearanceSources`
 - `actionEditorActionGroupSettings`
 - `actionGroupsV2`（动作组 v2 canonical storage，显式 `version: 2`）
+- `actionTemplatePlaybackVersion`（套组播放语义版本；新数据为 2，顶层仅是 active suite 投影）
 - `createdActionGroups`
 - `actionGroupMaterialPools`（v1 / legacy compatibility；由 `actionGroupsV2` 派生，旧命令通过更新边界写入 V2）
 - `galleryItems`（长期应视为 active suite gallery space 的投影或旧数据迁移入口）
@@ -67,6 +68,14 @@
 动作组的 suite-scoped 事实源是 `actionGroupsV2`。存在有效 V2 时，读取直接从它派生动作组、用户组、移除列表和素材池兼容投影；旧字段不能覆盖 V2。当前 UI 的旧字段编辑命令统一经过 `updatePetActionGroupState` 更新 V2，再刷新消费投影；直接保存 preferences 时只把发生变化的旧字段作为兼容命令，显式 V2 更新优先。无关设置保存和新增动作不会重建已有素材身份、描述、权重或标签。切换套组使用目标套组自身的数据作为更新基准。
 
 `createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds`、`appearanceRefs` 和 `actionGroupMaterialPools` 仍会被读取和保存，用于旧 preferences、旧 `.zpet` v1 manifest 和当前消费接口。只有缺少 V2 的旧数据才从这些字段构造动作组模型；已经存在的 V2 素材池不会被系统默认素材自动补全。仅有 URL 的旧单图仍通过 `appearanceSources` / `imageSrc` 兼容解析。本次不升级公开包版本，也不迁移图片文件；运行时继续优先消费 V2 adapter 产生的统一投影。
+
+`actionTemplatePlaybackVersion: 2` 随套组新建、复制、导入导出与顶层投影保留。
+缺少该标记的旧套组读取时一次性将 head-pat 的隐式循环物化为显式模板：
+默认 / peek-out 转为 happy-sway，notice-pop 转为 notice-loop，其他 once
+引用保留为套组级循环副本。原模板在其他槽位继续 once，已有素材、时长、
+触发和 V2 素材身份不变。带版本 2 的新 peek-out / notice-pop 选择不会再次迁移。
+这属于 suite 数据的兼容解释，不使用 repository envelope 或默认套组 provenance
+版本代替；具体规则见 [motion semantics](../runtime/pet-action-motion-semantics.done.md)。
 
 `performancePowerMode` 和 `rendererPreference` 都是 app-scoped 本机体验偏好，不属于 suite-scoped data，也不随 `.zpet` 套组导出。`performancePowerMode` 只表达当前 WebView / runtime profile 的默认或低功耗视觉策略；`rendererPreference` 只表达用户是否选择 Windows experimental native layered renderer。二者不能互相推导：保存 `low-power` 不应自动切换 renderer，保存 experimental native renderer 也不应改写套组、动作组、素材、缩放或位置事实。native renderer 初始化失败时仍必须由 Host Shell / renderer controller fallback 到 WebView，而不是由 preferences 层清空用户设置。
 
