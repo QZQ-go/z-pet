@@ -70,9 +70,30 @@ describe("action-templates-view-model", () => {
 		});
 
 		expect(findTemplate(viewModel, "user/tiny-cheer")).toMatchObject({
+			source: "user",
 			label: "小小欢呼",
+			canonicalRole: "action-template",
 			timingPolicy: "uniform",
 			runtime: { registered: true, availability: { status: "available" } },
+		});
+	});
+
+	it("keeps builtin registry ownership and metadata in the template projection", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
+
+		expect(findTemplate(viewModel, "expression-angry-pop")).toMatchObject({
+			source: "builtin",
+			canonicalRole: "action-template",
+			templateGroup: { id: "interaction" },
+			requiresNewArt: false,
+		});
+		expect(findTemplate(viewModel, "idle-baseline")).toMatchObject({
+			source: "builtin",
+			canonicalRole: "system-baseline",
+			templateGroup: { id: "system" },
 		});
 	});
 

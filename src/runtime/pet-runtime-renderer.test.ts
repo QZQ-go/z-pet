@@ -10,6 +10,36 @@ import {
 } from './pet-runtime-contract';
 import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 import type { PetMode } from './pet-state';
+import type { PetActionEffectPreset } from './pet-motion-contract';
+
+function createTestTemplateDefinition(input: {
+	id: string;
+	label: string;
+	englishName: string;
+	description: string;
+	baseSlot: PetMode;
+	effectPresets: readonly PetActionEffectPreset[];
+	motionCycleMs: number;
+	playbackType: 'once' | 'loop';
+	notes: string;
+}) {
+	return {
+		schemaVersion: 1 as const,
+		id: input.id,
+		display: {
+			label: input.label,
+			englishName: input.englishName,
+			description: input.description,
+		},
+		baseSlot: input.baseSlot,
+		motion: {
+			effectPresets: input.effectPresets,
+			motionCycleMs: input.motionCycleMs,
+			playbackType: input.playbackType,
+		},
+		notes: input.notes,
+	};
+}
 
 function createRendererHarness() {
 	document.body.innerHTML = `
@@ -280,20 +310,12 @@ describe('pet-runtime-renderer', () => {
 				label: '强力回弹歪头',
 				effectPresets: ['alert-pop', 'micro-tilt'],
 				playbackMode: 'once',
-				definition: {
-					id: 'expression-angry-pop',
-					group: 'interaction',
-					label: '强力回弹歪头',
-					englishName: 'alert tilt expression pop',
-					description: '用警觉弹起和细小歪头表达不满或强烈反应。',
-					baseSlot: 'expression-angry',
-					baseAssetSrc: '/expression-angry.png',
-					effectPresets: ['alert-pop', 'micro-tilt'],
-					durationMs: 1200,
-					playbackType: 'once',
-					requiresNewArt: false,
+				definition: createTestTemplateDefinition({
+					id: 'expression-angry-pop', label: '强力回弹歪头', englishName: 'alert tilt expression pop',
+					description: '用警觉弹起和细小歪头表达不满或强烈反应。', baseSlot: 'expression-angry',
+					effectPresets: ['alert-pop', 'micro-tilt'], motionCycleMs: 1200, playbackType: 'once',
 					notes: '代表性组合：警觉弹起 + 细小歪头；保留一组更强的情绪强调。',
-				},
+				}),
 			},
 		});
 
@@ -346,20 +368,11 @@ describe('pet-runtime-renderer', () => {
 				label: '快乐摇摆',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 				playbackMode: 'once',
-				definition: {
-					id: 'peek-out',
-					group: 'mischievous',
-					label: '快乐摇摆',
-					englishName: 'peek out',
-					description: '测试用动作。',
-					baseSlot: 'feedback-head-pat',
-					baseAssetSrc: '/feedback-head-pat.png',
-					effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-					durationMs: 1500,
-					playbackType: 'once',
-					requiresNewArt: true,
-					notes: '测试用动作。',
-				},
+				definition: createTestTemplateDefinition({
+					id: 'peek-out', label: '快乐摇摆', englishName: 'peek out', description: '测试用动作。',
+					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
+				}),
 			},
 		});
 
@@ -397,20 +410,11 @@ describe('pet-runtime-renderer', () => {
 				label: '快乐摇摆',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
 				playbackMode: 'once',
-				definition: {
-					id: 'peek-out',
-					group: 'mischievous',
-					label: '快乐摇摆',
-					englishName: 'peek out',
-					description: '测试用动作。',
-					baseSlot: 'feedback-head-pat',
-					baseAssetSrc: '/feedback-head-pat.png',
-					effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
-					durationMs: 1500,
-					playbackType: 'once',
-					requiresNewArt: true,
-					notes: '测试用动作。',
-				},
+				definition: createTestTemplateDefinition({
+					id: 'peek-out', label: '快乐摇摆', englishName: 'peek out', description: '测试用动作。',
+					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
+					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
+				}),
 			},
 		});
 
@@ -677,20 +681,11 @@ describe('pet-runtime-renderer', () => {
 				label: '快乐摇摆',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 				playbackMode: 'once',
-				definition: {
-					id: 'peek-out',
-					group: 'mischievous',
-					label: '快乐摇摆',
-					englishName: 'peek out',
-					description: '测试用动作。',
-					baseSlot: 'feedback-head-pat',
-					baseAssetSrc: '/feedback-head-pat.png',
-					effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-					durationMs: 1500,
-		playbackType: 'once',
-					requiresNewArt: true,
-					notes: '测试用动作。',
-				},
+				definition: createTestTemplateDefinition({
+					id: 'peek-out', label: '快乐摇摆', englishName: 'peek out', description: '测试用动作。',
+					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
+				}),
 			},
 		});
 
@@ -739,20 +734,11 @@ describe('pet-runtime-renderer', () => {
 				label: '快乐摇摆',
 				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 				playbackMode: 'once',
-				definition: {
-					id: 'peek-out',
-					group: 'mischievous',
-					label: '快乐摇摆',
-					englishName: 'peek out',
-					description: '测试用动作。',
-					baseSlot: 'feedback-head-pat',
-					baseAssetSrc: '/feedback-head-pat.png',
-					effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-					durationMs: 1500,
-		playbackType: 'once',
-					requiresNewArt: true,
-					notes: '测试用动作。',
-				},
+				definition: createTestTemplateDefinition({
+					id: 'peek-out', label: '快乐摇摆', englishName: 'peek out', description: '测试用动作。',
+					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
+				}),
 			},
 		});
 

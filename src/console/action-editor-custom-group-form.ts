@@ -4,11 +4,10 @@ import {
   type PetActionEditorStateGroupId,
   type PetActionGroupSetting,
 } from "../suite/pet-action-editor-model";
-import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import { PET_VISUAL_SLOTS, type PetVisualSlot } from "../asset-store/pet-visual-slots";
 import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
 import { PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS, PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS, type PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import { PET_ACTION_EFFECT_PRESET_SEMANTICS } from "../runtime/pet-motion-contract";
-import { PET_ACTION_REVIEW_BASE_SLOTS } from "../runtime/pet-action-template-catalog";
 import {
   type PetGalleryItem,
   type PetPreferences,
@@ -40,7 +39,7 @@ export interface CustomActionGroupDraft {
 }
 
 function renderActionTemplateAuthoringBlock(baseSlot: PetVisualSlot): string {
-	const baseSlotOptions = Object.values(PET_ACTION_REVIEW_BASE_SLOTS).map((slot) => `
+	const baseSlotOptions = Object.values(PET_VISUAL_SLOTS).map((slot) => `
 				<option value="${escapeHtml(slot.id)}"${slot.id === baseSlot ? " selected" : ""}>${escapeHtml(slot.label)}</option>
 			`.trim()).join("");
 	const presetOptions = Object.entries(PET_ACTION_EFFECT_PRESET_SEMANTICS).map(([id, semantic]) => `

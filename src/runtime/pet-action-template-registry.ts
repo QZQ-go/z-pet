@@ -1,9 +1,5 @@
-import {
-	PET_ACTION_REVIEW_BASE_SLOTS,
-	PET_ACTION_REVIEW_CANONICAL_ITEMS,
-	type PetActionReviewCanonicalItem,
-	type PetActionReviewDefinition,
-} from './pet-action-template-catalog';
+import { PET_ACTION_TEMPLATE_BUILTIN_DEFINITIONS } from './pet-action-template-builtin';
+import { derivePetActionTemplateGroupFromBaseSlot, PET_ACTION_TEMPLATE_BUILTIN_METADATA } from './pet-action-template-metadata';
 import {
 	checkRuntimeActionMotionContract,
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
@@ -11,51 +7,56 @@ import {
 	type RuntimeActionMotionContractCheckResult,
 	type RuntimeActionMotionContractFailureReason,
 } from './pet-motion-contract';
-import type { PetVisualSlot } from '../asset-store/pet-appearance';
+import { isPetVisualSlot, PET_VISUAL_SLOTS, type PetVisualSlot } from '../asset-store/pet-visual-slots';
+export type { PetVisualSlot } from '../asset-store/pet-visual-slots';
+import {
+	PET_ACTION_TEMPLATE_SCHEMA_VERSION,
+	type PetActionTemplateDefinitionV1,
+	type PetActionTemplatePlaybackType,
+	type PetActionTemplateSource,
+	type PetActionTemplateTimingPolicy,
+} from './pet-action-template-types';
+export type {
+	PetActionTemplateDefinitionV1,
+	PetActionTemplatePlaybackType,
+	PetActionTemplateSource,
+	PetActionTemplateTimingPolicy,
+} from './pet-action-template-types';
+export { PET_ACTION_TEMPLATE_SCHEMA_VERSION } from './pet-action-template-types';
 
 /** The first persisted action-template contract. */
-export const PET_ACTION_TEMPLATE_SCHEMA_VERSION = 1 as const;
 export const PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS = 500;
 export const PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS = 60_000;
 
-export type PetActionTemplateSource = 'builtin' | 'user' | 'imported';
+export interface PetActionTemplateRegistryMetadata {
+	readonly role: 'action-template' | 'system-baseline';
+	readonly group: 'healing' | 'mischievous' | 'interaction' | 'work-interruption' | 'edge-behavior' | 'system';
+	readonly requiresNewArt: boolean;
+	readonly runtimeRegistered: boolean;
+	readonly deletable: boolean;
+	readonly isFallbackAnchor: boolean;
+	readonly baseAssetSrc?: string;
+}
 
 /** Accept the spelling used in some import manifests while storing one canonical value. */
 export type PetActionTemplateSourceInput = PetActionTemplateSource | 'built-in';
-
-export type PetActionTemplatePlaybackType = 'once' | 'loop';
-export type PetActionTemplateTimingPolicy = 'preset' | 'uniform';
 
 /**
  * Portable action-template facts. Runtime registration, compatibility and
  * deletion policy belong to the registry entry below and are intentionally not
  * serialized into this shape.
  */
-export interface PetActionTemplateDefinitionV1 {
-	readonly schemaVersion: typeof PET_ACTION_TEMPLATE_SCHEMA_VERSION;
-	readonly id: string;
-	readonly display: {
-		readonly label: string;
-		readonly englishName?: string;
-		readonly description?: string;
-	};
-	readonly baseSlot: PetVisualSlot;
-	readonly motion: {
-		readonly effectPresets: readonly PetActionEffectPreset[];
-		readonly playbackType: PetActionTemplatePlaybackType;
-		readonly motionCycleMs: number;
-		/** Omitted by older user definitions, which use a uniform cycle. */
-		readonly timingPolicy?: PetActionTemplateTimingPolicy;
-	};
-	readonly notes?: string;
-}
-
 export interface PetActionTemplateRegistryEntry {
 	readonly definition: PetActionTemplateDefinitionV1;
 	readonly source: PetActionTemplateSource;
 	readonly runtimeRegistered: boolean;
 	readonly deletable: boolean;
 	readonly isFallbackAnchor: boolean;
+	/** Non-portable builtin presentation and lifecycle metadata. */
+	readonly role?: 'action-template' | 'system-baseline';
+	readonly group?: 'healing' | 'mischievous' | 'interaction' | 'work-interruption' | 'edge-behavior' | 'system';
+	readonly requiresNewArt?: boolean;
+	readonly metadata?: PetActionTemplateRegistryMetadata;
 }
 
 export interface PetActionTemplateValidationIssue {
@@ -110,10 +111,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function hasOwn(value: Record<string, unknown>, key: string): boolean {
 	return Object.prototype.hasOwnProperty.call(value, key);
-}
-
-function isPetVisualSlot(value: unknown): value is PetVisualSlot {
-	return typeof value === 'string' && hasOwn(PET_ACTION_REVIEW_BASE_SLOTS, value);
 }
 
 function isPlaybackType(value: unknown): value is PetActionTemplatePlaybackType {
@@ -233,51 +230,24 @@ export function copyPetActionTemplateDefinition(
 	});
 }
 
-function createDefinitionFromReviewItem(
-	item: PetActionReviewCanonicalItem,
-): PetActionTemplateDefinitionV1 {
+/** Return all builtin items in the portable V1 schema, including the baseline item. */
+export function getBuiltInPetActionTemplateDefinitions(): readonly PetActionTemplateDefinitionV1[] {
+	return PET_ACTION_TEMPLATE_BUILTIN_DEFINITIONS.map(cloneDefinition);
+}
+
+/** @deprecated Legacy catalog migration is handled by the flat-shape adapter. */
+export function createPetActionTemplateDefinitionFromCatalog(definition: {
+	id: string; label: string; englishName?: string; description?: string; baseSlot: PetVisualSlot;
+	effectPresets: readonly PetActionEffectPreset[]; durationMs: number; playbackType: PetActionTemplatePlaybackType; notes?: string;
+}): PetActionTemplateDefinitionV1 {
 	return {
 		schemaVersion: PET_ACTION_TEMPLATE_SCHEMA_VERSION,
-		id: item.id,
-		display: {
-			label: item.label,
-			englishName: item.englishName,
-			description: item.description,
-		},
-		baseSlot: item.baseSlot,
-		motion: {
-			effectPresets: [...item.effectPresets],
-			playbackType: item.playbackType,
-			motionCycleMs: item.durationMs,
-			timingPolicy: 'preset',
-		},
-		notes: item.notes,
+		id: definition.id,
+		display: { label: definition.label, ...(definition.englishName === undefined ? {} : { englishName: definition.englishName }), ...(definition.description === undefined ? {} : { description: definition.description }) },
+		baseSlot: definition.baseSlot,
+		motion: { effectPresets: [...definition.effectPresets], playbackType: definition.playbackType, motionCycleMs: definition.durationMs },
+		...(definition.notes === undefined ? {} : { notes: definition.notes }),
 	};
-}
-
-function createDefinitionFromReviewDefinition(
-	definition: PetActionReviewDefinition,
-): PetActionTemplateDefinitionV1 {
-	return createDefinitionFromReviewItem({
-		...definition,
-		role: 'action-template',
-		runtimeRegistered: true,
-		deletable: true,
-		isFallbackAnchor: false,
-		group: definition.group,
-	});
-}
-
-/** Return all catalog items in the portable V1 schema, including the baseline item. */
-export function getBuiltInPetActionTemplateDefinitions(): readonly PetActionTemplateDefinitionV1[] {
-	return PET_ACTION_REVIEW_CANONICAL_ITEMS.map(createDefinitionFromReviewItem);
-}
-
-/** Convert the old catalog definition shape without carrying catalog-only fields into V1. */
-export function createPetActionTemplateDefinitionFromCatalog(
-	definition: PetActionReviewDefinition,
-): PetActionTemplateDefinitionV1 {
-	return createDefinitionFromReviewDefinition(definition);
 }
 
 function normalizeSource(source: PetActionTemplateSourceInput | undefined): PetActionTemplateSource {
@@ -773,17 +743,27 @@ function createRegistry(
 
 /** Build registry entries for the existing catalog using the new V1 schema. */
 export function getBuiltInPetActionTemplateEntries(): readonly PetActionTemplateRegistryEntry[] {
-	const canonicalById = new Map(
-		PET_ACTION_REVIEW_CANONICAL_ITEMS.map((item) => [item.id, item]),
-	);
 	return getBuiltInPetActionTemplateDefinitions().map((definition) => {
-		const item = canonicalById.get(definition.id);
+		const metadata = PET_ACTION_TEMPLATE_BUILTIN_METADATA[definition.id as keyof typeof PET_ACTION_TEMPLATE_BUILTIN_METADATA];
+		if (!metadata) throw new Error(`Missing builtin action-template metadata for ${definition.id}.`);
 		return {
 			definition,
 			source: 'builtin',
-			runtimeRegistered: item?.runtimeRegistered ?? false,
-			deletable: item?.deletable ?? false,
-			isFallbackAnchor: item?.isFallbackAnchor ?? false,
+			runtimeRegistered: metadata.runtimeRegistered,
+			deletable: metadata.deletable,
+			isFallbackAnchor: metadata.isFallbackAnchor,
+			role: metadata.role,
+			group: metadata.group,
+			requiresNewArt: metadata.requiresNewArt,
+			metadata: {
+				role: metadata.role,
+				group: metadata.group,
+				requiresNewArt: metadata.requiresNewArt,
+				runtimeRegistered: metadata.runtimeRegistered,
+				deletable: metadata.deletable,
+				isFallbackAnchor: metadata.isFallbackAnchor,
+				baseAssetSrc: PET_VISUAL_SLOTS[definition.baseSlot].assetSrc,
+			},
 		};
 	});
 }
@@ -833,12 +813,25 @@ export function createPetActionTemplateRegistry(
 			// Built-ins are reserved and duplicate suite IDs keep their first valid definition.
 			if (ids.has(migration.definition.id)) continue;
 			ids.add(migration.definition.id);
+			const group = derivePetActionTemplateGroupFromBaseSlot(migration.definition.baseSlot);
 			entries.push({
 				definition: migration.definition,
 				source,
 				runtimeRegistered: true,
 				deletable: true,
 				isFallbackAnchor: false,
+				role: 'action-template',
+				group,
+				requiresNewArt: false,
+				metadata: {
+					role: 'action-template',
+					group,
+					requiresNewArt: false,
+					runtimeRegistered: true,
+					deletable: true,
+					isFallbackAnchor: false,
+					baseAssetSrc: PET_VISUAL_SLOTS[migration.definition.baseSlot].assetSrc,
+				},
 			});
 		}
 	}
@@ -950,12 +943,28 @@ export function registerPetActionTemplate(
 		resolvedId.id === migration.definition.id
 			? migration.definition
 			: { ...migration.definition, id: resolvedId.id };
+	const group = derivePetActionTemplateGroupFromBaseSlot(definition.baseSlot);
+	const runtimeRegistered = input.runtimeRegistered ?? true;
+	const deletable = input.deletable ?? source !== 'builtin';
+	const isFallbackAnchor = input.isFallbackAnchor ?? false;
 	const entry: PetActionTemplateRegistryEntry = {
 		definition,
 		source,
-		runtimeRegistered: input.runtimeRegistered ?? true,
-		deletable: input.deletable ?? source !== 'builtin',
-		isFallbackAnchor: input.isFallbackAnchor ?? false,
+		runtimeRegistered,
+		deletable,
+		isFallbackAnchor,
+		role: 'action-template',
+		group,
+		requiresNewArt: false,
+		metadata: {
+			role: 'action-template',
+			group,
+			requiresNewArt: false,
+			runtimeRegistered,
+			deletable,
+			isFallbackAnchor,
+			baseAssetSrc: PET_VISUAL_SLOTS[definition.baseSlot].assetSrc,
+		},
 	};
 	const nextEntries = registry.entries.filter((candidate) => candidate.definition.id !== definition.id);
 	return {

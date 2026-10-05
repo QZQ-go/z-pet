@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import {
 	type PetActionEffectPreset,
 } from './runtime/pet-motion-contract';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './runtime/pet-action-template-catalog';
+import { getBuiltInPetActionTemplateEntries } from './runtime/pet-action-template-registry';
 import { readStylesheet } from './stylesheet-test-helper';
 
 export const styles = readStylesheet(new URL('./styles.css', import.meta.url));
@@ -41,9 +41,9 @@ export const petReplyBubbleStyles = readFileSync(new URL('./styles/pet-reply-bub
 export const responsiveStyles = readFileSync(new URL('./styles/responsive.css', import.meta.url), 'utf8');
 
 export const runtimeOnceActionPresets = Array.from(new Set(
-	PET_ACTION_REVIEW_CANONICAL_ITEMS
-		.filter((item) => item.runtimeRegistered && item.playbackType === 'once')
-		.flatMap((item) => item.effectPresets),
+	getBuiltInPetActionTemplateEntries()
+		.filter((entry) => entry.runtimeRegistered && entry.definition.motion.playbackType === 'once')
+		.flatMap((entry) => entry.definition.motion.effectPresets),
 ));
 
 export const oncePresetCssContracts: Partial<Record<PetActionEffectPreset, {

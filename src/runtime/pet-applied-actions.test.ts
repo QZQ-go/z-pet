@@ -11,8 +11,7 @@ import {
 	PET_APPLIED_PET_ACTIONS,
 	resolveDefaultAppliedActionIdForMode,
 } from './pet-applied-actions';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './pet-action-template-catalog';
-import { copyPetActionTemplateDefinition, createPetActionTemplateRegistry, getBuiltInPetActionTemplateDefinitions } from './pet-action-template-registry';
+import { copyPetActionTemplateDefinition, createPetActionTemplateRegistry, getBuiltInPetActionTemplateDefinitions, getBuiltInPetActionTemplateEntries } from './pet-action-template-registry';
 import { resolveAppliedActionLivePlaybackMode, resolveAppliedActionMotionDurationMs } from './pet-motion-lifecycle';
 import type { PetMode } from './pet-state';
 
@@ -123,9 +122,9 @@ describe('pet-applied-actions', () => {
 	});
 
 	it('derives the runtime registry from canonical action-template items and excludes system baseline items', () => {
-		const canonicalActionTemplateIds = PET_ACTION_REVIEW_CANONICAL_ITEMS
-			.filter((item) => item.role === 'action-template' && item.runtimeRegistered)
-			.map((item) => item.id)
+		const canonicalActionTemplateIds = getBuiltInPetActionTemplateEntries()
+			.filter((entry) => entry.runtimeRegistered && !entry.isFallbackAnchor)
+			.map((entry) => entry.definition.id)
 			.sort();
 		const runtimeAppliedIds = PET_APPLIED_PET_ACTIONS
 			.map((action) => action.reviewActionId)

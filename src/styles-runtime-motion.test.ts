@@ -5,7 +5,7 @@ import {
 	PET_MOTION_PRESET_LOOP_DURATIONS_MS,
 	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
 } from './runtime/pet-motion-contract';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './runtime/pet-action-template-catalog';
+import { getBuiltInPetActionTemplateEntries } from './runtime/pet-action-template-registry';
 import {
 	styles,
 	runtimeOnceActionPresets,
@@ -179,17 +179,17 @@ describe('runtime motion styles contract', () => {
 	});
 
 	it('keeps runtime once-action CSS animation durations within action durations', () => {
-		const runtimeOnceActions = PET_ACTION_REVIEW_CANONICAL_ITEMS.filter(
-			(item) => item.runtimeRegistered && item.role === 'action-template' && item.playbackType === 'once',
+		const runtimeOnceActions = getBuiltInPetActionTemplateEntries().filter(
+			(entry) => entry.runtimeRegistered && !entry.isFallbackAnchor && entry.definition.motion.playbackType === 'once',
 		);
 
 		expect(runtimeOnceActions.length).toBeGreaterThan(0);
 
 		for (const action of runtimeOnceActions) {
-			for (const preset of action.effectPresets) {
+			for (const preset of action.definition.motion.effectPresets) {
 				const cssContract = oncePresetCssContracts[preset];
 
-				expect(cssContract, `Expected ${action.id}/${preset} to have a CSS duration contract`).toBeDefined();
+				expect(cssContract, `Expected ${action.definition.id}/${preset} to have a CSS duration contract`).toBeDefined();
 
 				if (!cssContract) {
 					continue;
@@ -198,7 +198,7 @@ describe('runtime motion styles contract', () => {
 				const durationMs = getAnimationDurationMs(cssContract.onceAnimation);
 
 				expect(durationMs).toBe(PET_MOTION_PRESET_ONCE_DURATIONS_MS[preset]);
-				expect(durationMs, `Expected ${preset} CSS once animation to fit inside ${action.id} duration`).toBeLessThanOrEqual(action.durationMs);
+				expect(durationMs, `Expected ${preset} CSS once animation to fit inside ${action.definition.id} duration`).toBeLessThanOrEqual(action.definition.motion.motionCycleMs);
 			}
 		}
 	});

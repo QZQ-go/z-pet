@@ -21,6 +21,7 @@ Related: docs/design/action-orchestration-workspace/INDEX.md, docs/architecture/
 - 已完成：Phase A–C 共享预览内核、ViewModel / presentation、动作模板一级页、蓝图上下文跳转，以及本轮首屏视觉收敛和切换模板自动首播；D–E 的 BlueprintActionInspector 摘要、技术 disclosure、兼容性诊断和分类修复方向也已实现。
 - 2026-10-04 展览页 UI 重构：页面由“工具行 + 左舞台右详情 + 底部模板轨（需滚动切换）”改为“左侧模板浏览列 + 右侧实时预览查看器”。宽窗口（>900px）下页面锁定主区可视高度、不产生页面滚动，模板列表独立滚动，切换模板不再要求滚动窗口；详情收敛为一行备注加浏览上下文（节奏、当前动作组、素材来源、不可用原因与修复方向），技术 disclosure（action id、motion token、required duration）从本页移除，由蓝图 Inspector 承接。设计文档 `control-console-ui-design.md` 已同步；`1100×760 / 960×600 / 820×620 / 560×420` 四档浏览器复核无页面级横向溢出，宽窗口无页面滚动，浅色 / 深色主题正常。
 - 当前事实：动作模板页是只读理解 / 浏览入口，交互蓝图仍是唯一动作创作一级入口；预览不写入套组、触发关系或 preferences。
+- 2026-10-05：模板页改为消费 V1 registry projection；builtin 定义来自 `pet-action-template-builtin.ts`，旧 review catalog 仅作为兼容诊断投影。
 - 剩余工作：确认 motion metadata 的中文词汇；补验 reduced-motion、错误恢复和蓝图完整返回上下文；素材切换 / 素材 rail 与维护者三层对照面仍是后续范围。
 - 2026-10-04 用户反馈「交互蓝图里循环动作不会自动回到静息」：蓝图试演改为有界 loop（`loopHold: "group-duration"`，不建立 presence lease），按动作组停留时长回落；`动作模板` 展览页与新增动作预览的租约持续观察语义不变。逐模板与真桌宠 runtime 的一一对应仍属后续范围。
 - 下一步：在当前实现上完成仓库门禁和剩余浏览器证据，不重复抽取已落地的 session 或重建展览页；每次独立切片同步实现入口、验证范围和 `Updated` 日期。

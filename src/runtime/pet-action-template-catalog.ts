@@ -1,4 +1,10 @@
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
+/**
+ * @deprecated Compatibility projection for review/diagnostic consumers.
+ * Production template facts live in pet-action-template-builtin.ts and the
+ * registry. This module must never be imported by the registry implementation.
+ */
+import { PET_VISUAL_SLOTS } from '../asset-store/pet-visual-slots';
+import { getBuiltInPetActionTemplateEntries, getBuiltInPetActionTemplateDefinitions } from './pet-action-template-registry';
 import type { PetActionEffectPreset } from './pet-motion-contract';
 export {
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
@@ -11,506 +17,82 @@ export {
 	type PetMotionHandoffTarget,
 } from './pet-motion-contract';
 
-export type PetActionReviewBaseSlotId =
-	| 'idle'
-	| 'working'
-	| 'rest-looking'
-	| 'rest-phone'
-	| 'rest-tiptoe'
-	| 'rest-popsicle'
-	| 'feedback-head-pat'
-	| 'feedback-shy'
-	| 'feedback-phone-call'
-	| 'feedback-thinking'
-	| 'expression'
-	| 'expression-singing'
-	| 'expression-crying'
-	| 'expression-angry'
-	| 'expression-happy'
-	| 'expression-sleepy'
-	| 'expression-smug'
-	| 'expression-confused';
-
-export type PetActionReviewGroupId =
-	| 'healing'
-	| 'mischievous'
-	| 'interaction'
-	| 'work-interruption'
-	| 'edge-behavior';
-
-export interface PetActionReviewGroup {
-	id: PetActionReviewGroupId;
-	label: string;
-}
-
-export interface PetActionReviewBaseSlot {
-	id: PetActionReviewBaseSlotId;
-	label: string;
-	englishName: string;
-	assetSrc: string;
-}
-
+export type PetActionReviewBaseSlotId = keyof typeof PET_VISUAL_SLOTS;
+export type PetActionReviewGroupId = 'healing' | 'mischievous' | 'interaction' | 'work-interruption' | 'edge-behavior';
+export interface PetActionReviewGroup { id: PetActionReviewGroupId; label: string; }
+export interface PetActionReviewBaseSlot { id: PetActionReviewBaseSlotId; label: string; englishName: string; assetSrc: string; }
 export interface PetActionReviewDefinition {
-	id: string;
-	group: PetActionReviewGroupId;
-	label: string;
-	englishName: string;
-	description: string;
-	baseSlot: PetActionReviewBaseSlotId;
-	baseAssetSrc: string;
-	effectPresets: PetActionEffectPreset[];
-	durationMs: number;
-	playbackType: 'once' | 'loop';
-	requiresNewArt: boolean;
-	notes: string;
+	id: string; group: PetActionReviewGroupId; label: string; englishName: string; description: string;
+	baseSlot: PetActionReviewBaseSlotId; baseAssetSrc: string; effectPresets: PetActionEffectPreset[];
+	durationMs: number; playbackType: 'once' | 'loop'; requiresNewArt: boolean; notes: string;
 }
-
 export type PetActionReviewItemRole = 'action-template' | 'system-baseline';
-
 export interface PetActionReviewCanonicalItem {
-	id: string;
-	label: string;
-	englishName: string;
-	description: string;
-	baseSlot: PetActionReviewBaseSlotId;
-	baseAssetSrc: string;
-	effectPresets: readonly PetActionEffectPreset[];
-	durationMs: number;
-	playbackType: 'once' | 'loop';
-	role: PetActionReviewItemRole;
-	runtimeRegistered: boolean;
-	deletable: boolean;
-	isFallbackAnchor: boolean;
+	role: PetActionReviewItemRole; runtimeRegistered: boolean; deletable: boolean; isFallbackAnchor: boolean;
 	group: PetActionReviewGroupId | 'system';
-	requiresNewArt: boolean;
-	notes: string;
+	id: string; label: string; englishName: string; description: string;
+	baseSlot: PetActionReviewBaseSlotId; baseAssetSrc: string; effectPresets: readonly PetActionEffectPreset[];
+	durationMs: number; playbackType: 'once' | 'loop'; requiresNewArt: boolean; notes: string;
 }
-
 export type PetActionReviewId = PetActionReviewDefinition['id'];
 
-export const PET_ACTION_REVIEW_BASE_SLOTS = {
-	idle: {
-		id: 'idle',
-		label: '待机',
-		englishName: 'Idle',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
-	},
-	working: {
-		id: 'working',
-		label: '工作中',
-		englishName: 'Working',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.working,
-	},
-	'rest-looking': {
-		id: 'rest-looking',
-		label: '张望休息',
-		englishName: 'Resting Lookout',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-looking'],
-	},
-	'rest-phone': {
-		id: 'rest-phone',
-		label: '玩手机休息',
-		englishName: 'Phone Break',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-phone'],
-	},
-	'rest-tiptoe': {
-		id: 'rest-tiptoe',
-		label: '踮脚休息',
-		englishName: 'Tiptoe Pause',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-tiptoe'],
-	},
-	'rest-popsicle': {
-		id: 'rest-popsicle',
-		label: '冰棍休息',
-		englishName: 'Popsicle Break',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-popsicle'],
-	},
-	'feedback-head-pat': {
-		id: 'feedback-head-pat',
-		label: '摸头反馈',
-		englishName: 'Head Pat Response',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-head-pat'],
-	},
-	'feedback-shy': {
-		id: 'feedback-shy',
-		label: '害羞反馈',
-		englishName: 'Shy Response',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-shy'],
-	},
-	'feedback-phone-call': {
-		id: 'feedback-phone-call',
-		label: '来电反馈',
-		englishName: 'Phone Call Response',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-phone-call'],
-	},
-	'feedback-thinking': {
-		id: 'feedback-thinking',
-		label: '思考反馈',
-		englishName: 'Thinking Response',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-thinking'],
-	},
-	expression: {
-		id: 'expression',
-		label: '星星眼表情',
-		englishName: 'Expression',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.expression,
-	},
-	'expression-singing': {
-		id: 'expression-singing',
-		label: '唱歌表情',
-		englishName: 'Singing Expression',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-singing'],
-	},
-	'expression-crying': {
-		id: 'expression-crying',
-		label: '大哭表情',
-		englishName: 'Crying Expression',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-crying'],
-	},
-	'expression-angry': {
-		id: 'expression-angry',
-		label: '生气表情',
-		englishName: 'Angry Expression',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-angry'],
-	},
-	'expression-happy': {
-		id: 'expression-happy',
-		label: '开心表情',
-		englishName: 'Happy Expression',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-happy'],
-	},
-	'expression-sleepy': {
-		id: 'expression-sleepy',
-		label: '困倦表情',
-		englishName: 'Sleepy Expression',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-sleepy'],
-	},
-	'expression-smug': {
-		id: 'expression-smug',
-		label: '得意表情',
-		englishName: 'Smug Expression',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-smug'],
-	},
-	'expression-confused': {
-		id: 'expression-confused',
-		label: '疑惑表情',
-		englishName: 'Confused Expression',
-		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-confused'],
-	},
-} as const satisfies Record<PetActionReviewBaseSlotId, PetActionReviewBaseSlot>;
-
-interface PetActionReviewDefinitionInput {
-	id: string;
-	group: PetActionReviewGroupId;
-	label: string;
-	englishName: string;
-	description: string;
-	baseSlot: PetActionReviewBaseSlotId;
-	baseAssetSrc: string;
-	effectPresets: PetActionEffectPreset[];
-	durationMs: number;
-	playbackType: 'once' | 'loop';
-	requiresNewArt: boolean;
-	notes: string;
-}
-
-function createPetActionReviewDefinition(
-	definition: PetActionReviewDefinitionInput,
-): PetActionReviewDefinition {
-	const expectedBaseAssetSrc = PET_ACTION_REVIEW_BASE_SLOTS[definition.baseSlot].assetSrc;
-
-	if (definition.baseAssetSrc !== expectedBaseAssetSrc) {
-		throw new Error(
-			`Pet action review definition ${definition.id} has an inconsistent base slot binding.`,
-		);
-	}
-
-	return definition;
-}
-
-export const PET_ACTION_REVIEW_GROUPS = [
-	{ id: 'healing', label: '治愈' },
-	{ id: 'mischievous', label: '搞怪' },
-	{ id: 'interaction', label: '互动' },
-	{ id: 'work-interruption', label: '工作打断' },
+export const PET_ACTION_REVIEW_BASE_SLOTS = PET_VISUAL_SLOTS;
+export const PET_ACTION_REVIEW_GROUPS: readonly PetActionReviewGroup[] = [
+	{ id: 'healing', label: '治愈' }, { id: 'mischievous', label: '搞怪' },
+	{ id: 'interaction', label: '互动' }, { id: 'work-interruption', label: '工作打断' },
 	{ id: 'edge-behavior', label: '边缘行为' },
-] as const satisfies readonly PetActionReviewGroup[];
-
-const {
-	idle,
-	'rest-popsicle': restPopsicle,
-	'feedback-head-pat': feedbackHeadPat,
-	'feedback-shy': feedbackShy,
-	'feedback-phone-call': feedbackPhoneCall,
-	'feedback-thinking': feedbackThinking,
-	expression,
-	'expression-singing': expressionSinging,
-	'expression-crying': expressionCrying,
-	'expression-angry': expressionAngry,
-} = DEFAULT_BUNDLED_PET_ASSET_SOURCES;
-
-const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
-	{
-		id: 'soft-breath',
-		group: 'healing',
-		label: '轻呼吸',
-		englishName: 'soft breath',
-		description: '用轻微左右晃动和上下起伏营造低存在感的呼吸感。',
-		baseSlot: 'idle',
-		baseAssetSrc: idle,
-		effectPresets: ['translate-y-bob', 'micro-tilt'],
-		durationMs: 2400,
-		playbackType: 'loop',
-		requiresNewArt: false,
-		notes: '第一轮评审里可安全复用的姿态。',
-	},
-	{
-		id: 'slow-blink',
-		group: 'healing',
-		label: '慢眨眼',
-		englishName: 'slow blink',
-		description: '用停顿和眨眼营造安静放松的氛围。',
-		baseSlot: 'feedback-shy',
-		baseAssetSrc: feedbackShy,
-		effectPresets: ['soft-opacity-breath', 'freeze-then-release'],
-		durationMs: 1800,
-		playbackType: 'loop',
-		requiresNewArt: false,
-		notes: '适合直接复用现有的柔和姿态。',
-	},
-	{
-		id: 'sleepy-float',
-		group: 'healing',
-		label: '昏昏漂浮',
-		englishName: 'sleepy float',
-		description: '用轻飘飘的节奏表现半睡半醒的漂浮感。',
-		baseSlot: 'rest-popsicle',
-		baseAssetSrc: restPopsicle,
-		effectPresets: ['translate-y-bob', 'soft-opacity-breath'],
-		durationMs: 2600,
-		playbackType: 'loop',
-		requiresNewArt: true,
-		notes: '在专用漂浮姿态出现前先临时绑定现有素材。',
-	},
-	{
-		id: 'peek-out',
-		group: 'mischievous',
-		label: '快乐摇摆',
-		englishName: 'peek out',
-		description: '用轻快的左右摇摆和探头显隐表达好奇、回看或轻快回应。',
-		baseSlot: 'feedback-head-pat',
-		baseAssetSrc: feedbackHeadPat,
-		effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-		durationMs: 1500,
-		playbackType: 'once',
-		requiresNewArt: true,
-		notes: '代表性组合：探头显隐 + 细小歪头；可复用到张望和反馈槽位。',
-	},
-	{
-		id: 'double-take',
-		group: 'mischievous',
-		label: '嘿！',
-		englishName: 'double take',
-		description: '靠快速节奏做出吃惊后再看一眼的反应。',
-		baseSlot: 'feedback-phone-call',
-		baseAssetSrc: feedbackPhoneCall,
-		effectPresets: ['alert-pop', 'freeze-then-release'],
-		durationMs: 1200,
-		playbackType: 'once',
-		requiresNewArt: true,
-		notes: '在专用回望姿态出现前先临时绑定现有素材。',
-	},
-	{
-		id: 'expression-pop',
-		group: 'interaction',
-		label: '强调弹出',
-		englishName: 'accent expression pop',
-		description: '用警觉弹起和轻微缩放强调一次情绪变化。',
-		baseSlot: 'expression',
-		baseAssetSrc: expression,
-		effectPresets: ['alert-pop', 'scale-pulse'],
-		durationMs: 1200,
-		playbackType: 'once',
-		requiresNewArt: false,
-		notes: '代表性组合：警觉弹起 + 轻微缩放；可复用到醒神和表情槽位。',
-	},
-	{
-		id: 'expression-singing-pop',
-		group: 'interaction',
-		label: '轻快歪头弹出',
-		englishName: 'bright tilt expression pop',
-		description: '用轻微缩放和细小歪头表达轻快或得意。',
-		baseSlot: 'expression-singing',
-		baseAssetSrc: expressionSinging,
-		effectPresets: ['scale-pulse', 'micro-tilt'],
-		durationMs: 1200,
-		playbackType: 'once',
-		requiresNewArt: false,
-		notes: '代表性组合：轻微缩放 + 细小歪头；可复用到不同表情槽位。',
-	},
-	{
-		id: 'expression-crying-pop',
-		group: 'interaction',
-		label: '停顿歪头弹出',
-		englishName: 'pause tilt expression pop',
-		description: '用停顿后释放和细小歪头承接难过、困倦或疑惑。',
-		baseSlot: 'expression-crying',
-		baseAssetSrc: expressionCrying,
-		effectPresets: ['freeze-then-release', 'micro-tilt'],
-		durationMs: 1400,
-		playbackType: 'once',
-		requiresNewArt: false,
-		notes: '代表性组合：停顿后释放 + 细小歪头；可复用到不同表情槽位。',
-	},
-	{
-		id: 'expression-angry-pop',
-		group: 'interaction',
-		label: '强力回弹歪头',
-		englishName: 'strong rebound tilt',
-		description: '用强力回弹和细小歪头表达明确回应或强烈反应。',
-		baseSlot: 'expression-angry',
-		baseAssetSrc: expressionAngry,
-		effectPresets: ['alert-pop', 'micro-tilt'],
-		durationMs: 1200,
-		playbackType: 'once',
-		requiresNewArt: false,
-		notes: '代表性组合：强力回弹 + 细小歪头；可复用到工作、互动和表情槽位。',
-	},
-	{
-		id: 'smug-tilt',
-		group: 'mischievous',
-		label: '轻轻歪头',
-		englishName: 'gentle tilt',
-		description: '用小角度歪头和轻微缩放表达轻柔、俏皮的反馈。',
-		baseSlot: 'feedback-shy',
-		baseAssetSrc: feedbackShy,
-		effectPresets: ['micro-tilt', 'scale-pulse'],
-		durationMs: 1400,
-		playbackType: 'loop',
-		requiresNewArt: true,
-		notes: '当前暂借害羞反馈素材；后续可替换为专用姿态。',
-	},
-	{
-		id: 'notice-pop',
-		group: 'interaction',
-		label: '注意到你',
-		englishName: 'notice pop',
-		description: '用短促的一拍表现“我注意到你了”。',
-		baseSlot: 'feedback-head-pat',
-		baseAssetSrc: feedbackHeadPat,
-		effectPresets: ['alert-pop', 'translate-y-bob'],
-		durationMs: 1100,
-		playbackType: 'once',
-		requiresNewArt: false,
-		notes: '直接复用现有的反应型姿态。',
-	},
-	{
-		id: 'shy-hide',
-		group: 'interaction',
-		label: '害羞躲闪',
-		englishName: 'shy hide',
-		description: '像被看见后轻轻缩回去，反应灵敏但不突兀。',
-		baseSlot: 'feedback-shy',
-		baseAssetSrc: feedbackShy,
-		effectPresets: ['peek-hide-reveal', 'soft-opacity-breath'],
-		durationMs: 1400,
-		playbackType: 'loop',
-		requiresNewArt: false,
-		notes: '和现有害羞姿态的匹配度已经足够高。',
-	},
-	{
-		id: 'tiny-wave',
-		group: 'interaction',
-		label: '小小挥手',
-		englishName: 'tiny wave',
-		description: '用很小的挥手动作表达友好问候。',
-		baseSlot: 'feedback-phone-call',
-		baseAssetSrc: feedbackPhoneCall,
-		effectPresets: ['scale-pulse', 'micro-tilt'],
-		durationMs: 1300,
-		playbackType: 'once',
-		requiresNewArt: true,
-		notes: '在专用挥手姿态出现前先临时绑定现有素材。',
-	},
-	{
-		id: 'thinking-tilt',
-		group: 'interaction',
-		label: '思考歪头',
-		englishName: 'thinking tilt',
-		description: '聊天等待模型回复时，用细小歪头和轻呼吸表达正在思考。',
-		baseSlot: 'feedback-thinking',
-		baseAssetSrc: feedbackThinking,
-		effectPresets: ['micro-tilt', 'soft-opacity-breath'],
-		durationMs: 1800,
-		playbackType: 'loop',
-		requiresNewArt: false,
-		notes: '直接绑定小 Z 的思考反馈素材。',
-	},
-	{
-		id: 'loading-sway',
-		group: 'work-interruption',
-		label: '加载摇摆',
-		englishName: 'loading sway',
-		description: '轻微摇摆一下，像低优先级等待中的小动作。',
-		baseSlot: 'idle',
-		baseAssetSrc: idle,
-		effectPresets: ['translate-y-bob', 'soft-opacity-breath'],
-		durationMs: 2100,
-		playbackType: 'loop',
-		requiresNewArt: false,
-		notes: '重点是轻，不要像真的打断工作。',
-	},
-] as const satisfies readonly PetActionReviewDefinitionInput[];
-
-export const PET_ACTION_REVIEW_DEFINITIONS: readonly PetActionReviewDefinition[] =
-	PET_ACTION_REVIEW_DEFINITION_INPUTS.map(createPetActionReviewDefinition);
-
-const IDLE_BASELINE_REVIEW_ITEM: PetActionReviewCanonicalItem = {
-	id: 'idle-baseline',
-	label: '默认待机',
-	englishName: 'Idle',
-	description: '用于动作语意对齐的默认基线，不属于动作提案，也不会改写 canonical action。',
-	baseSlot: 'idle',
-	baseAssetSrc: PET_ACTION_REVIEW_BASE_SLOTS.idle.assetSrc,
-	effectPresets: ['translate-y-bob', 'micro-tilt'],
-	durationMs: 2400,
-	playbackType: 'loop',
-	role: 'system-baseline',
-	runtimeRegistered: false,
-	deletable: false,
-	isFallbackAnchor: true,
-	group: 'system',
-	requiresNewArt: false,
-	notes: '系统默认基线项；保留默认归宿语义，不作为普通动作提案删除。',
-};
-
-const RUNTIME_REGISTERED_ACTION_IDS = new Set([
-	'soft-breath',
-	'sleepy-float',
-	'peek-out',
-	'notice-pop',
-	'double-take',
-	'expression-pop',
-	'expression-singing-pop',
-	'expression-crying-pop',
-	'expression-angry-pop',
-	'smug-tilt',
-	'thinking-tilt',
-]);
-
-export const PET_ACTION_REVIEW_CANONICAL_ITEMS: readonly PetActionReviewCanonicalItem[] = [
-	IDLE_BASELINE_REVIEW_ITEM,
-	...PET_ACTION_REVIEW_DEFINITIONS.map((definition) => ({
-		...definition,
-		role: 'action-template' as const,
-		runtimeRegistered: RUNTIME_REGISTERED_ACTION_IDS.has(definition.id),
-		deletable: true,
-		isFallbackAnchor: false,
-	})),
 ];
 
-export function getPetActionReviewDefinitionById(
-	actionId: string,
-): PetActionReviewDefinition | undefined {
+function toDefinition(id: string): PetActionReviewDefinition | undefined {
+	const entry = getBuiltInPetActionTemplateEntries().find((candidate) => candidate.definition.id === id);
+	if (!entry || entry.metadata?.role === 'system-baseline') return undefined;
+	const definition = entry.definition;
+	return {
+		id: definition.id,
+		group: entry.metadata?.group as PetActionReviewGroupId,
+		label: definition.display.label,
+		englishName: definition.display.englishName ?? definition.id,
+		description: definition.display.description ?? '',
+		baseSlot: definition.baseSlot,
+		baseAssetSrc: PET_VISUAL_SLOTS[definition.baseSlot].assetSrc,
+		effectPresets: [...definition.motion.effectPresets],
+		durationMs: definition.motion.motionCycleMs,
+		playbackType: definition.motion.playbackType,
+		requiresNewArt: entry.metadata?.requiresNewArt ?? false,
+		notes: definition.notes ?? '',
+	};
+}
+
+export const PET_ACTION_REVIEW_DEFINITIONS: readonly PetActionReviewDefinition[] =
+	getBuiltInPetActionTemplateDefinitions().flatMap((definition) => {
+		const item = toDefinition(definition.id);
+		return item ? [item] : [];
+	});
+
+export const PET_ACTION_REVIEW_CANONICAL_ITEMS: readonly PetActionReviewCanonicalItem[] =
+	getBuiltInPetActionTemplateEntries().map((entry) => {
+		const definition = entry.definition;
+		const metadata = entry.metadata ?? { role: 'action-template' as const, group: 'interaction' as const, requiresNewArt: false, runtimeRegistered: entry.runtimeRegistered, deletable: entry.deletable, isFallbackAnchor: entry.isFallbackAnchor };
+		return {
+			id: definition.id,
+			group: metadata.group,
+			label: definition.display.label,
+			englishName: definition.display.englishName ?? definition.id,
+			description: definition.display.description ?? '',
+			baseSlot: definition.baseSlot,
+			baseAssetSrc: PET_VISUAL_SLOTS[definition.baseSlot].assetSrc,
+			effectPresets: [...definition.motion.effectPresets],
+			durationMs: definition.motion.motionCycleMs,
+			playbackType: definition.motion.playbackType,
+			requiresNewArt: metadata.requiresNewArt,
+			notes: definition.notes ?? '',
+			role: metadata.role,
+			runtimeRegistered: entry.runtimeRegistered,
+			deletable: entry.deletable,
+			isFallbackAnchor: entry.isFallbackAnchor,
+		};
+	});
+
+export function getPetActionReviewDefinitionById(actionId: string): PetActionReviewDefinition | undefined {
 	return PET_ACTION_REVIEW_DEFINITIONS.find((action) => action.id === actionId);
 }

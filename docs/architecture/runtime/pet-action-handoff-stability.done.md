@@ -64,7 +64,7 @@
 
 ### Layer 2: Motion Handoff Invariant
 
-`src/styles/motion-keyframes.css` 和 motion preset keyframes 负责最终视觉姿态；`src/styles.css` 只是样式聚合入口。`src/runtime/pet-action-template-catalog.ts` 中的 action definition 只引用 `effectPresets`；`src/runtime/pet-motion-contract.ts` 才是 motion preset、handoff metadata、once duration、runtime-once safety 和 canonical layer 的共享事实源。真正视觉连续性由 motion contract、motion layer 和 keyframe 共同保证。
+`src/styles/motion-keyframes.css` 和 motion preset keyframes 负责最终视觉姿态；`src/styles.css` 只是样式聚合入口。`src/runtime/pet-action-template-builtin.ts` 中的 V1 action definition 只引用 `effectPresets`；`src/runtime/pet-motion-contract.ts` 才是 motion preset、handoff metadata、once duration、runtime-once safety 和 canonical layer 的共享事实源。`pet-action-template-catalog.ts` 仅保留 registry 派生的兼容 review 投影。真正视觉连续性由 motion contract、motion layer 和 keyframe 共同保证。
 
 长期规则：
 
@@ -147,7 +147,7 @@
 - `src/runtime/pet-motion-lifecycle.ts` 是否仍负责 once action completion timer 与 live playback mode 投影。
 - `src/styles/motion-keyframes.css` 是否仍是 runtime motion keyframes 的主要执行位置，且 `src/styles.css` 是否仍正确导入它。
 - `src/runtime/pet-motion-contract.ts` 是否仍持有 preset semantics、handoff metadata、once duration 和 runtime-once safety rule。
-- `src/runtime/pet-action-template-catalog.ts` 是否仍持有 runtime action 的 `effectPresets`、`durationMs`、`playbackType`，并只引用 shared motion contract。
+- `src/runtime/pet-action-template-builtin.ts` 是否仍是 builtin V1 action 的唯一手写来源，且 `pet-action-template-catalog.ts` 只作为 registry 派生的兼容投影。
 - `src/styles.test.ts`、`src/runtime/pet-motion-lifecycle.test.ts`、`src/runtime/pet-runtime-renderer.test.ts`、`src/runtime/pet-runtime.test.ts` 是否仍覆盖关键 handoff 行为。
 - 是否出现新的 motion layer、runtime action 或 preview 例外，需要同步更新本文。
 

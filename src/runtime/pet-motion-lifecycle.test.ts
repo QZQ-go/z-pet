@@ -13,17 +13,19 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 		effectPresets: ['alert-pop', 'scale-pulse'],
 		playbackMode: 'once',
 		definition: {
+			schemaVersion: 1,
 			id: 'expression-pop',
-			group: 'healing',
-			label: '强调弹出',
-			englishName: 'accent expression pop',
-			description: 'test action',
+			display: {
+				label: '强调弹出',
+				englishName: 'accent expression pop',
+				description: 'test action',
+			},
 			baseSlot: 'rest-tiptoe',
-			baseAssetSrc: '/rest-tiptoe.webp',
-			effectPresets: ['alert-pop', 'scale-pulse'],
-			durationMs: 1200,
-			playbackType: 'once',
-			requiresNewArt: false,
+			motion: {
+				effectPresets: ['alert-pop', 'scale-pulse'],
+				motionCycleMs: 1200,
+				playbackType: 'once',
+			},
 			notes: 'test notes',
 		},
 		...overrides,
@@ -116,7 +118,7 @@ describe('pet motion lifecycle', () => {
 			expect(completed).not.toHaveBeenCalled();
 			vi.advanceTimersByTime(1);
 			expect(completed).toHaveBeenCalledExactlyOnceWith(action);
-			vi.advanceTimersByTime(action.definition.durationMs);
+			vi.advanceTimersByTime(action.definition.motion.motionCycleMs);
 			expect(completed).toHaveBeenCalledTimes(1);
 		} finally {
 			vi.useRealTimers();

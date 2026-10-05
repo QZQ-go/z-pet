@@ -1,18 +1,10 @@
 import {
-	PET_ACTION_REVIEW_BASE_SLOTS,
-	PET_ACTION_REVIEW_CANONICAL_ITEMS,
-	PET_ACTION_REVIEW_GROUPS,
-	type PetActionReviewCanonicalItem,
-	type PetActionReviewGroupId,
-	type PetActionReviewItemRole,
-} from "../runtime/pet-action-template-catalog";
-import {
 	adaptAppliedPetActionForMode,
 	getRuntimeActionTemplateCatalogEntries,
 	type PetRuntimeActionTemplateCatalogEntry,
 } from "../runtime/pet-applied-actions";
 import { resolveAppliedActionLivePlaybackMode, resolveAppliedActionMotionDurationMs } from "../runtime/pet-motion-lifecycle";
-import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import { PET_VISUAL_SLOTS, type PetVisualSlot } from "../asset-store/pet-visual-slots";
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
 import { getRequiredMotionDurationMsForPresets } from "../runtime/pet-motion-contract";
 import type {
@@ -22,7 +14,8 @@ import type {
 	PetActionGroupAuthoringPolicy,
 } from "../suite/pet-action-editor-model";
 import {
-	getBuiltInPetActionTemplateDefinitions,
+	createPetActionTemplateRegistry,
+	type PetActionTemplateRegistryEntry,
 	type PetActionTemplateDefinitionV1,
 	type PetActionTemplateTimingPolicy,
 } from "../runtime/pet-action-template-registry";
@@ -161,6 +154,8 @@ export interface ActionTemplateCurrentSuiteGroupView {
 
 export interface ActionTemplateView {
 	readonly id: string;
+	/** Registry ownership used to keep builtin/user/imported projections distinct. */
+	readonly source: "builtin" | "user" | "imported";
 	/** canonical 模板名，是模板身份的主标题。 */
 	readonly label: string;
 	/** runtime 展示名，与 canonical 不同时提供（如 soft-breath 显示为「静息」）。 */
@@ -168,9 +163,9 @@ export interface ActionTemplateView {
 	readonly displayLabel: string;
 	readonly englishName: string | null;
 	readonly description: string;
-	readonly canonicalRole: PetActionReviewItemRole;
+	readonly canonicalRole: "action-template" | "system-baseline";
 	readonly templateGroup: {
-		readonly id: PetActionReviewGroupId | "system";
+		readonly id: string;
 		readonly label: string;
 	};
 	readonly baseSlot: {
@@ -228,7 +223,7 @@ export interface CreateActionTemplatesViewModelInput {
 interface ActionTemplateGroupContext {
 	readonly group: PetActionEditorActionGroup;
 	readonly effectiveTemplateId: string | null;
-	readonly canonicalTemplate: PetActionReviewCanonicalItem | undefined;
+	readonly canonicalTemplate: ActionTemplateRegistryProjection | undefined;
 	readonly previewMaterial: {
 		readonly src: string;
 		readonly label: string | null;
@@ -236,9 +231,59 @@ interface ActionTemplateGroupContext {
 	readonly asset: ActionGroupAssetStatus;
 }
 
-const CANONICAL_ITEMS_BY_ID: ReadonlyMap<string, PetActionReviewCanonicalItem> = new Map(
-	PET_ACTION_REVIEW_CANONICAL_ITEMS.map((item) => [item.id, item]),
-);
+interface ActionTemplateRegistryProjection {
+	readonly id: string;
+	readonly source: "builtin" | "user" | "imported";
+	readonly label: string;
+	readonly englishName: string;
+	readonly description: string;
+	readonly baseSlot: PetVisualSlot;
+	readonly baseAssetSrc: string;
+	readonly effectPresets: PetActionTemplateDefinitionV1["motion"]["effectPresets"];
+	readonly durationMs: number;
+	readonly playbackType: PetActionTemplateDefinitionV1["motion"]["playbackType"];
+	readonly role: "action-template" | "system-baseline";
+	readonly runtimeRegistered: boolean;
+	readonly deletable: boolean;
+	readonly isFallbackAnchor: boolean;
+	readonly group: string;
+	readonly requiresNewArt: boolean;
+	readonly notes: string;
+	readonly definition: PetActionTemplateDefinitionV1;
+}
+
+function projectRegistryEntry(entry: PetActionTemplateRegistryEntry): ActionTemplateRegistryProjection {
+	const definition = entry.definition;
+	const slot = PET_VISUAL_SLOTS[definition.baseSlot];
+	const metadata = entry.metadata;
+	return {
+		id: definition.id,
+		source: entry.source,
+		label: definition.display.label,
+		englishName: definition.display.englishName ?? definition.id,
+		description: definition.display.description ?? "",
+		baseSlot: definition.baseSlot,
+		baseAssetSrc: metadata?.baseAssetSrc ?? slot.assetSrc,
+		effectPresets: definition.motion.effectPresets,
+		durationMs: definition.motion.motionCycleMs,
+		playbackType: definition.motion.playbackType,
+		role: metadata?.role ?? entry.role ?? "action-template",
+		runtimeRegistered: entry.runtimeRegistered,
+		deletable: entry.deletable,
+		isFallbackAnchor: entry.isFallbackAnchor,
+		group: metadata?.group ?? entry.group ?? deriveTemplateGroupFromBaseSlot(definition.baseSlot),
+		requiresNewArt: metadata?.requiresNewArt ?? entry.requiresNewArt ?? false,
+		notes: definition.notes ?? "",
+		definition,
+	};
+}
+
+function deriveTemplateGroupFromBaseSlot(baseSlot: PetVisualSlot): string {
+	if (baseSlot === "idle" || baseSlot === "working") return "work-interruption";
+	if (baseSlot.startsWith("rest-")) return "healing";
+	if (baseSlot.startsWith("feedback-")) return "interaction";
+	return "interaction";
+}
 
 function normalizeMaterialSrc(src: string | null | undefined): string | null {
 	const normalizedSrc = typeof src === "string" ? src.trim() : "";
@@ -341,7 +386,7 @@ function resolveGroupAssetStatus(
 
 function createActionTemplateGroupContext(
 	group: PetActionEditorActionGroup,
-	canonicalItemsById: ReadonlyMap<string, PetActionReviewCanonicalItem> = CANONICAL_ITEMS_BY_ID,
+	canonicalItemsById: ReadonlyMap<string, ActionTemplateRegistryProjection>,
 ): ActionTemplateGroupContext {
 	const effectiveTemplateId =
 		group.summary.previewAppliedActionId ?? group.summary.selectedAppliedActionId ?? null;
@@ -362,32 +407,8 @@ function createActionTemplateGroupContext(
 	};
 }
 
-function createUserActionTemplateCanonicalItem(
-	template: PetActionTemplateDefinitionV1,
-): PetActionReviewCanonicalItem {
-	const baseSlot = PET_ACTION_REVIEW_BASE_SLOTS[template.baseSlot];
-	return {
-		id: template.id,
-		label: template.display.label,
-		englishName: template.display.englishName ?? template.id,
-		description: template.display.description ?? "",
-		baseSlot: template.baseSlot,
-		baseAssetSrc: baseSlot.assetSrc,
-		effectPresets: [...template.motion.effectPresets],
-		durationMs: template.motion.motionCycleMs,
-		playbackType: template.motion.playbackType,
-		role: "action-template",
-		runtimeRegistered: true,
-		deletable: true,
-		isFallbackAnchor: false,
-		group: "interaction",
-		requiresNewArt: false,
-		notes: template.notes ?? "",
-	};
-}
-
 function resolveTemplateRuntimeAvailability(
-	item: PetActionReviewCanonicalItem,
+	item: ActionTemplateRegistryProjection,
 	runtimeEntry: PetRuntimeActionTemplateCatalogEntry | undefined,
 ): ActionTemplateRuntimeAvailability {
 	if (!item.runtimeRegistered || !runtimeEntry) {
@@ -438,16 +459,23 @@ function resolveRuntimeRepairDirection(
 	}
 }
 
-function resolveTemplateGroupLabel(group: PetActionReviewGroupId | "system"): string {
+function resolveTemplateGroupLabel(group: string): string {
 	if (group === "system") {
 		return "系统基线";
 	}
 
-	return PET_ACTION_REVIEW_GROUPS.find((entry) => entry.id === group)?.label ?? group;
+	const labels: Readonly<Record<string, string>> = {
+		healing: "治愈",
+		mischievous: "搞怪",
+		interaction: "互动",
+		"work-interruption": "工作打断",
+		"edge-behavior": "边缘行为",
+	};
+	return labels[group] ?? group;
 }
 
 function createTemplatePreviewAsset(
-	item: PetActionReviewCanonicalItem,
+	item: ActionTemplateRegistryProjection,
 	readySelections: ReadonlyArray<{ src: string; label: string | null }>,
 	selectedByActionGroupIds: readonly string[],
 ): ActionTemplatePreviewAssetView {
@@ -476,7 +504,7 @@ function createTemplatePreviewAsset(
 }
 
 function createActionTemplateView(
-	item: PetActionReviewCanonicalItem,
+	item: ActionTemplateRegistryProjection,
 	options: {
 		runtimeEntry: PetRuntimeActionTemplateCatalogEntry | undefined;
 		selectedByActionGroupIds: readonly string[];
@@ -490,7 +518,7 @@ function createActionTemplateView(
 	const playbackBySlot: Partial<Record<PetVisualSlot, PetActionPlaybackType>> = {};
 	const motionDurationBySlot: Partial<Record<PetVisualSlot, number>> = {};
 	if (availability.status === "available") {
-		for (const slot of Object.keys(PET_ACTION_REVIEW_BASE_SLOTS) as PetVisualSlot[]) {
+		for (const slot of Object.keys(PET_VISUAL_SLOTS) as PetVisualSlot[]) {
 			const action = adaptAppliedPetActionForMode(item.id, slot, options.actionTemplates);
 			const playback = resolveAppliedActionLivePlaybackMode(action);
 			if (playback) playbackBySlot[slot] = playback;
@@ -516,6 +544,7 @@ function createActionTemplateView(
 
 	return {
 		id: item.id,
+		source: item.source,
 		label: item.label,
 		runtimeLabel: runtimeLabel !== null && runtimeLabel !== item.label ? runtimeLabel : null,
 		displayLabel: item.label,
@@ -528,7 +557,7 @@ function createActionTemplateView(
 		},
 		baseSlot: {
 			id: item.baseSlot,
-			label: PET_ACTION_REVIEW_BASE_SLOTS[item.baseSlot].label,
+			label: PET_VISUAL_SLOTS[item.baseSlot].label,
 		},
 		playbackType: item.playbackType,
 		playback: getPetActionPlaybackSemantics(item.playbackType),
@@ -577,6 +606,7 @@ export function createMissingActionTemplateView(
 	const label = templateId || "空模板引用";
 	return {
 		id: templateId,
+		source: "user",
 		label,
 		runtimeLabel: null,
 		displayLabel: label,
@@ -681,7 +711,7 @@ function createCurrentSuiteGroupView(
 		name: group.definition.name,
 		description: group.definition.description,
 		slotId: group.slot,
-		slotLabel: PET_ACTION_REVIEW_BASE_SLOTS[group.slot].label,
+		slotLabel: PET_VISUAL_SLOTS[group.slot].label,
 		isFallbackAnchor: group.definition.isFallbackAnchor,
 		stateGroup: {
 			id: group.definition.behaviorState,
@@ -723,14 +753,9 @@ export function createActionTemplatesViewModel({
 	actionEditorModel,
 }: CreateActionTemplatesViewModelInput): ActionTemplatesViewModel {
 	const actionTemplates = actionEditorModel.actionTemplates ?? [];
-	const definitionsById = new Map(
-		[...getBuiltInPetActionTemplateDefinitions(), ...actionTemplates].map((definition) => [definition.id, definition]),
-	);
-	const customItems = actionTemplates
-		.filter((template) => !CANONICAL_ITEMS_BY_ID.has(template.id))
-		.map(createUserActionTemplateCanonicalItem);
-	const canonicalItems = [...PET_ACTION_REVIEW_CANONICAL_ITEMS, ...customItems];
-	const canonicalItemsById = new Map(canonicalItems.map((item) => [item.id, item]));
+	const registry = createPetActionTemplateRegistry({ userTemplates: actionTemplates });
+	const registryItems = registry.entries.map(projectRegistryEntry);
+	const canonicalItemsById = new Map(registryItems.map((item) => [item.id, item]));
 	const runtimeEntriesById = new Map(
 		getRuntimeActionTemplateCatalogEntries(actionTemplates).map((entry) => [entry.id, entry]),
 	);
@@ -759,12 +784,12 @@ export function createActionTemplatesViewModel({
 		}
 	}
 
-	const allTemplates = canonicalItems.map((item) =>
+	const allTemplates = registryItems.map((item) =>
 		createActionTemplateView(item, {
 			runtimeEntry: runtimeEntriesById.get(item.id),
 			selectedByActionGroupIds: selectedGroupIdsByTemplateId.get(item.id) ?? [],
 			readySelections: readySelectionsByTemplateId.get(item.id) ?? [],
-			definition: definitionsById.get(item.id),
+			definition: item.definition,
 			actionTemplates,
 		}),
 	);

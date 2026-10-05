@@ -333,16 +333,15 @@ describe('pet-runtime boundary composition', () => {
 			effectPresets: readonly ['alert-pop', 'freeze-then-release'];
 			playbackMode: 'once';
 			definition: {
+				schemaVersion: 1;
 				id: 'double-take';
-				group: 'mischievous';
-				label: string;
-				description: string;
+				display: { label: string; description: string };
 				baseSlot: 'feedback-phone-call';
-				baseAssetSrc: string;
-				effectPresets: readonly ['alert-pop', 'freeze-then-release'];
-				durationMs: 1200;
-				playbackType: 'once';
-				requiresNewArt: true;
+				motion: {
+					effectPresets: readonly ['alert-pop', 'freeze-then-release'];
+					motionCycleMs: 1200;
+					playbackType: 'once';
+				};
 				notes: string;
 			};
 		} | null = null;
@@ -355,16 +354,15 @@ describe('pet-runtime boundary composition', () => {
 			effectPresets: ['alert-pop', 'freeze-then-release'] as const,
 			playbackMode: 'once' as const,
 			definition: {
+				schemaVersion: 1 as const,
 				id: 'double-take' as const,
-				group: 'mischievous' as const,
-				label: '嘿！',
-				description: '测试用动作。',
+				display: { label: '嘿！', description: '测试用动作。' },
 				baseSlot: 'feedback-phone-call' as const,
-				baseAssetSrc: '/feedback-phone-call.webp',
-				effectPresets: ['alert-pop', 'freeze-then-release'] as const,
-				durationMs: 1200 as const,
-				playbackType: 'once' as const,
-				requiresNewArt: true as const,
+				motion: {
+					effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+					motionCycleMs: 1200 as const,
+					playbackType: 'once' as const,
+				},
 				notes: '测试用动作。',
 			},
 		};
