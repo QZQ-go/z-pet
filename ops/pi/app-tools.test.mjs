@@ -18,6 +18,7 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("suite_activate", { suiteId: "firefly" })).toEqual({ suiteId: "firefly" });
     expect(validateAppToolArguments("skills_list", {})).toEqual({});
     expect(validateAppToolArguments("skills_set_invocation", { skillId: "builtin/hatch-pet", invocation: "auto" })).toEqual({ skillId: "builtin/hatch-pet", invocation: "auto" });
+    expect(validateAppToolArguments("skills_set_invocation", { skillId: "global:agents/banana-image-gen", invocation: "explicit" })).toEqual({ skillId: "global:agents/banana-image-gen", invocation: "explicit" });
     expect(validateAppToolArguments("skills_set_external_discovery", { enabled: true })).toEqual({ enabled: true });
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", referencePath: "/tmp/ref.png" })).toEqual({ petName: "小宠", referencePath: "/tmp/ref.png" });
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", description: "温柔", style: "Q版", referencePath: "/tmp/ref.png" })).toMatchObject({ petName: "小宠" });
@@ -42,6 +43,8 @@ describe("app tool arguments", () => {
     ["bad workflow", "app_explain_workflow", { workflow: "reinstall" }],
     ["bad invocation mode", "skills_set_invocation", { skillId: "builtin/x", invocation: "always" }],
     ["missing skill id", "skills_set_invocation", { invocation: "auto" }],
+    ["malformed skill id", "skills_set_invocation", { skillId: "global:agents/x?bad", invocation: "auto" }],
+    ["oversized skill id", "skills_set_invocation", { skillId: "x".repeat(193), invocation: "auto" }],
     ["missing enabled flag", "skills_set_external_discovery", {}],
     ["string enabled flag", "skills_set_external_discovery", { enabled: "yes" }],
     ["hatch start without name", "pet_hatch_start", { referencePath: "/tmp/a.png" }],

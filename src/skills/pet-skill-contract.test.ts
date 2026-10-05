@@ -127,6 +127,8 @@ describe('sanitizePetSkillRegistrySnapshot', () => {
 			skills: [
 				{ descriptor: validDescriptor(), diagnostic: 'ready' },
 				{ descriptor: validDescriptor({ fingerprint: 'zz' }), diagnostic: 'ready' },
+				{ descriptor: validDescriptor({ skillId: 'global:agents/x?bad' }), diagnostic: 'ready' },
+				{ descriptor: validDescriptor({ skillId: 'x'.repeat(193) }), diagnostic: 'ready' },
 				{ descriptor: validDescriptor(), diagnostic: 'nonsense' },
 			],
 			sources: [

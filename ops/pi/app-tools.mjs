@@ -25,7 +25,7 @@ export const MAX_APP_TOOL_RESULT_BYTES = 64 * 1024;
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/;
 // Skill ids carry source prefixes (`builtin/`, `import/`, `global:<eco>/`).
-const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_-]{0,191}$/;
+const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/:_-]{0,191}$/;
 // Hatch task ids are opaque `hatch-<hex>` tokens from the facade.
 const HATCH_TASK_ID_PATTERN = /^hatch-[0-9a-f]{1,90}$/;
 const HEX64_PATTERN = /^[a-f0-9]{64}$/;

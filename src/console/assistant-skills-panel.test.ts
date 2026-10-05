@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const invokeMock = vi.fn(async () => ({ ok: true, code: 'ok' }));
+const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn(async () => ({ ok: true, code: 'ok' })) }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
 
 import { mountAssistantSkillsPanelInteractions, renderAssistantSkillsPanel } from './assistant-skills-panel';
 import type { PetSkillRegistryClient } from '../skills/pet-skill-registry-client';
+import { createTauriSkillRegistryClient } from '../skills/pet-skill-registry-client';
 import type { PetSkillRegistrySnapshot, PetSkillInvocationMode } from '../skills/pet-skill-contract';
 
 function snapshot(overrides: Partial<PetSkillRegistrySnapshot> = {}): PetSkillRegistrySnapshot {
@@ -150,6 +151,42 @@ describe('assistant skills console panel', () => {
 			expect(client.setExternalDiscovery).toHaveBeenCalledWith(true);
 		});
 		cleanup();
+	});
+
+	it('shows discovered globals through the IPC client and saves their invocation by source-prefixed id', async () => {
+		const skillId = 'global:agents/banana-image-gen';
+		const snap = snapshot({ policy: { externalDiscovery: true }, imports: [] });
+		snap.skills[1].descriptor = {
+			...snap.skills[1].descriptor,
+			skillId,
+			sourceKind: 'global',
+			sourceLabel: 'agents',
+		};
+		snap.invocationBySkill = { 'builtin/hatch-pet': 'explicit', [skillId]: 'off' };
+		const call = vi.fn(async (command: string, args?: Record<string, unknown>) => {
+			if (command === 'skills_registry_snapshot') return snap;
+			if (command === 'skills_set_invocation') {
+				snap.invocationBySkill = { ...snap.invocationBySkill, [skillId]: 'explicit' };
+				return { ok: true, code: 'ok', skillId: args?.skillId, invocation: args?.invocation };
+			}
+			throw new Error(`Unexpected command: ${command}`);
+		});
+		const client = createTauriSkillRegistryClient(call as Parameters<typeof createTauriSkillRegistryClient>[0]);
+		const { root, cleanup } = await mountPanel(client);
+		try {
+			expect(root.textContent).toContain('当前发现 1 个外部 Skill');
+			expect(root.textContent).toContain('$banana-image-gen');
+			const select = root.querySelector<HTMLSelectElement>(`[data-skill-id="${skillId}"]`)!;
+			expect(select.value).toBe('off');
+			select.value = 'explicit';
+			select.dispatchEvent(new Event('change'));
+			await vi.waitFor(() => {
+				expect(call).toHaveBeenCalledWith('skills_set_invocation', { suiteId: 'suite-1', skillId, invocation: 'explicit' });
+				expect(root.querySelector<HTMLSelectElement>(`[data-skill-id="${skillId}"]`)?.value).toBe('explicit');
+			});
+		} finally {
+			cleanup();
+		}
 	});
 
 	it('keeps the invocation menu functional after filtering and restores focus after saving', async () => {

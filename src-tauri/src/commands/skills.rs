@@ -261,6 +261,15 @@ fn valid_suite_id(suite_id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
+pub(crate) fn valid_skill_id(skill_id: &str) -> bool {
+    !skill_id.is_empty()
+        && skill_id.len() <= 192
+        && skill_id.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && skill_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | ':' | '-' | '_'))
+}
+
 fn load_state(env: &SkillsEnv) -> SkillsState {
     SkillsState::load(&env.root)
 }
@@ -321,12 +330,7 @@ pub(crate) fn skills_set_invocation(
     if !valid_suite_id(&suite_id) {
         return Err("invalid-suite-id".to_string());
     }
-    if skill_id.is_empty()
-        || skill_id.len() > 192
-        || !skill_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_'))
-    {
+    if !valid_skill_id(&skill_id) {
         return Err("invalid-skill-id".to_string());
     }
     if !valid_invocation(&invocation) {

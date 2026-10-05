@@ -13,7 +13,7 @@ export type PetSkillSourceKind = 'builtin' | 'import' | 'global';
 export type PetSkillImportMode = 'copy' | 'symlink';
 
 export interface PetSkillDescriptor {
-	/** Stable registry id: `builtin/<name>`, `import/<slug>` or `global/<eco>/<name>`. */
+	/** Stable registry id: `builtin/<name>`, `import/<slug>` or `global:<eco>/<name>`. */
 	skillId: string;
 	/** Invocable `$name` token. */
 	name: string;
@@ -132,7 +132,7 @@ const PET_SKILL_DIAGNOSTICS = [
 const PET_SKILL_SOURCE_STATES = ['ready', 'disabled', 'empty', 'unreadable'] as const;
 
 const SKILL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
-const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_-]{0,191}$/u;
+const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/:_-]{0,191}$/u;
 const HEX64_PATTERN = /^[a-f0-9]{64}$/u;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;

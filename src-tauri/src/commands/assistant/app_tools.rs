@@ -168,13 +168,7 @@ impl ParsedAppTool {
         let valid_skill_id_arg = |value: Option<&Value>| -> Result<Option<String>, &'static str> {
             match value {
                 None | Some(Value::Null) => Ok(None),
-                Some(Value::String(value))
-                    if !value.is_empty()
-                        && value.len() <= 192
-                        && value
-                            .chars()
-                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_')) =>
-                {
+                Some(Value::String(value)) if crate::commands::skills::valid_skill_id(value) => {
                     Ok(Some(value.clone()))
                 }
                 _ => Err("invalid-arguments"),

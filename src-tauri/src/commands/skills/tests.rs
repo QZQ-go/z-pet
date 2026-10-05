@@ -349,6 +349,11 @@ fn refresh_with_policy_on_discovers_globals_and_disabling_pauses() {
         skills[0]["descriptor"]["skillId"],
         json!("global:codex/codex-skill")
     );
+    assert!(super::valid_skill_id(
+        skills[0]["descriptor"]["skillId"]
+            .as_str()
+            .expect("skill id")
+    ));
     assert_eq!(
         snapshot["invocationBySkill"]["global:codex/codex-skill"],
         json!(INVOCATION_OFF)

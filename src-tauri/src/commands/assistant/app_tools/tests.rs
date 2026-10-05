@@ -71,6 +71,26 @@ fn parses_every_application_tool_strictly() {
 }
 
 #[test]
+fn skill_invocation_accepts_discovered_global_ids() {
+    let parsed = ParsedAppTool::new(
+        "skills_set_invocation",
+        &json!({"skillId": "global:agents/banana-image-gen", "invocation": "explicit"}),
+    )
+    .expect("global skill id");
+    assert_eq!(
+        parsed.skill_id.as_deref(),
+        Some("global:agents/banana-image-gen")
+    );
+    for invalid_id in ["global:agents/x?bad".to_owned(), "x".repeat(193)] {
+        assert!(ParsedAppTool::new(
+            "skills_set_invocation",
+            &json!({"skillId": invalid_id, "invocation": "explicit"}),
+        )
+        .is_err());
+    }
+}
+
+#[test]
 fn parses_and_validates_hatch_interaction_profiles() {
     let parsed = ParsedAppTool::new(
         "pet_hatch_start",
