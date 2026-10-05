@@ -406,8 +406,10 @@ once 完成取最长层）。省略策略的旧用户定义仍使用 uniform；�
 副本显式使用 preset。动作组自己的 `behavior.duration` 表示这组表演在调度
 中停留多久，与模板节奏不能互相覆盖。
 
-模板定义由 `PetActionTemplateDefinitionV1` 和统一 registry 提供。蓝图、模板
-展览页、隔离 preview 与 runtime 都消费同一份 registry 投影。动作组可以引用
+模板定义由 `PetActionTemplateDefinitionV1` 和统一 registry 提供；内置模板的唯一
+手写来源是 `src/runtime/pet-action-template-builtin.ts`，旧 review catalog 只保留
+兼容诊断投影。蓝图、模板展览页、隔离 preview 与 runtime 都消费同一份 registry
+投影。动作组可以引用
 套组内用户/导入模板，但模板删除必须先按 registry deletion policy 拒绝仍被
 引用的删除，或显式清空引用；任何缺失引用都保留为不可用状态并给出结构化诊断。
 

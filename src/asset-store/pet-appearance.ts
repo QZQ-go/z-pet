@@ -1,6 +1,6 @@
 import type { PetMode } from '../runtime/pet-state';
-
-export type PetVisualSlot = PetMode;
+export { type PetVisualSlot } from './pet-visual-slots';
+import type { PetVisualSlot } from './pet-visual-slots';
 export type PetAssetKey = string;
 type PetExpressionVisualSlot = Extract<PetVisualSlot, `expression${string}`>;
 type PetOptionalDefaultVisualSlot = PetExpressionVisualSlot | "feedback-thinking";

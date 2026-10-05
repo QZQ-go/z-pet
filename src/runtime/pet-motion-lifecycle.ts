@@ -36,10 +36,10 @@ export function resolveAppliedActionMotionDurationMs(appliedAction: PetAppliedPe
 		// Working holds its material after entry. Hand motion back when the last
 		// preset ends, without waiting through the template's static hold time.
 		return getRequiredMotionDurationMsForPresets(appliedAction.effectPresets)
-			|| appliedAction.definition.durationMs;
+			|| appliedAction.definition.motion.motionCycleMs;
 	}
 
-	return appliedAction.definition.durationMs;
+	return appliedAction.definition.motion.motionCycleMs;
 }
 
 function getAppliedActionCompletionKey(appliedAction: PetAppliedPetAction): string {
@@ -48,7 +48,7 @@ function getAppliedActionCompletionKey(appliedAction: PetAppliedPetAction): stri
 		appliedAction.mode,
 		appliedAction.triggerType,
 		appliedAction.playbackMode,
-		appliedAction.definition.durationMs.toString(),
+		appliedAction.definition.motion.motionCycleMs.toString(),
 		appliedAction.motionCycleMs?.toString() ?? 'legacy-preset-timing',
 		appliedAction.effectPresets.join(' '),
 	].join('|');

@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-10-04
-> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-catalog.ts` 中的动作定义变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
+> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts` 中的 V1 动作模板变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
 
 ## 职责
 
@@ -24,10 +24,10 @@
 
 当前仓库里，动作相关语义分散在几层代码里：
 
+- `src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts`
+	- 内置 V1 definition 的唯一手写来源，以及 builtin / user / imported 的统一查询和校验入口
 - `src/runtime/pet-action-template-catalog.ts`
-	- 当前最接近 canonical action lexicon 的来源
-	- 持有 `PetActionReviewDefinition.id`、`label`、`englishName`、`baseSlot`、`effectPresets`、`durationMs`、`loopMode`、`notes`
-	- 继续持有 base slot 的中英语义事实：`PET_ACTION_REVIEW_BASE_SLOTS.*.englishName`
+	- 只保留从 registry 派生的 legacy review / 诊断投影，不是生产模板事实源
 - `src/runtime/pet-motion-contract.ts`
 	- 当前 motion semantics 的共享 contract 来源
 	- 持有 `PetActionEffectPreset`、`PET_ACTION_EFFECT_PRESET_SEMANTICS`、preset-to-layer 映射、once duration metadata、runtime-once unsafe preset 列表和 runtime action validation helper
@@ -52,7 +52,7 @@
 
 canonical action expression 指的是一条“桌宠要表达什么表演”的稳定定义。
 
-在当前代码里，它至少由下面这些字段共同表达，来源是 `src/runtime/pet-action-template-catalog.ts`：
+在当前代码里，它至少由下面这些字段共同表达，来源是 `src/runtime/pet-action-template-builtin.ts` 的 V1 definition，并通过 registry 查询：
 
 - `id`
 - `label`
@@ -162,7 +162,7 @@ derived summary 是从 runtime 或 action editor model 算出来的摘要，不�
 
 | 层级 | 当前代码位置 | 允许包含什么 | 不允许拿来做什么 |
 | --- | --- | --- | --- |
-| Canonical action facts | `src/runtime/pet-action-template-catalog.ts` | action id、中文标签、英文显示名、base slot、effect preset 引用、时长、loop mode、说明 | 不允许被 UI 文案覆盖成新的 canonical 名字，也不允许把英文显示名和技术 ID / token 混写 |
+| Canonical action facts | `src/runtime/pet-action-template-builtin.ts` + `src/runtime/pet-action-template-registry.ts` | action id、中文标签、英文显示名、base slot、effect preset 引用、时长、loop mode、说明 | 不允许被 UI 文案覆盖成新的 canonical 名字，也不允许把英文显示名和技术 ID / token 混写 |
 | Canonical motion contract facts | `src/runtime/pet-motion-contract.ts` | motion preset token、中文标签、英文显示名、handoff metadata、canonical motion layer、once duration、runtime-once safety rule | 不允许由 review model、action editor summary、CSS selector 或 renderer dataset 反向重定义 |
 | Editable projection | `src/suite/pet-action-editor-model.ts` 中 `editable`，以及与之配套的 appearance / duration 设置 | 当前开放编辑的 `durationMs`、`selectedAppliedActionId`，以及该动作组对应素材是否自定义 | 不允许伪装成动作 contract 全量字段 |
 | Derived summary | `src/suite/pet-action-editor-model.ts` 中 `summary`，`src/console/app.ts` 中的动作编辑文案 | 当前动作摘要、候选 applied action、可切换性、effect preset 摘要字符串、运行时投影 label | 不允许反向定义 canonical action 或 motion token |
@@ -177,8 +177,8 @@ derived summary 是从 runtime 或 action editor model 算出来的摘要，不�
 
 | 名称 | 当前来源 | 当前层级 | 正确理解 |
 | --- | --- | --- | --- |
-| `待机` | `src/runtime/pet-action-template-catalog.ts` 中 `PET_ACTION_REVIEW_BASE_SLOTS.idle.label` | base slot label | 基础姿态名，不是 action 名 |
-| `轻呼吸` | `src/runtime/pet-action-template-catalog.ts` 中 `soft-breath.label` | canonical action label | `soft-breath` 这条 action definition 的中文名 |
+| `待机` | `src/asset-store/pet-visual-slots.ts` 中 `PET_VISUAL_SLOTS.idle.label` | base slot label | 基础姿态名，不是 action 名 |
+| `轻呼吸` | `src/runtime/pet-action-template-builtin.ts` 中 `soft-breath.display.label` | canonical action label | `soft-breath` 这条 action definition 的中文名 |
 | `静息` | `src/runtime/pet-applied-actions.ts` 中 `runtimeLabelOverride` | runtime projection label | applied action 的运行时别名，不是 canonical action id |
 
 稳定规则只有一句话：
@@ -231,7 +231,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 
 ## Canonical action mapping
 
-下表收口当前所有 action definition。action definition 来源是 `src/runtime/pet-action-template-catalog.ts`；motion preset 的中英标签和 layer contract 来源是 `src/runtime/pet-motion-contract.ts`。
+下表收口当前所有 action definition。action definition 来源是 `src/runtime/pet-action-template-builtin.ts`；motion preset 的中英标签和 layer contract 来源是 `src/runtime/pet-motion-contract.ts`。
 
 | Technical action ID | Chinese label | Human-readable English name | Motion preset tokens | Motion Chinese labels | Meaning note |
 | --- | --- | --- | --- | --- | --- |
@@ -294,9 +294,11 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 }
 ```
 
-内置 catalog 通过适配层投影到该 schema；用户与导入模板保存在当前套组的
-`actionTemplates` 中，并由同一个 registry 查询。`runtimeRegistered`、来源、
-可删除性和 fallback anchor 属于 registry entry，不进入 portable definition。
+内置模板直接以 V1 definition 定义在 `src/runtime/pet-action-template-builtin.ts`，
+由 `src/runtime/pet-action-template-registry.ts` 与用户 / 导入模板使用同一套
+validator、查询和 target-slot adaptation。旧 catalog 只从 registry 单向派生
+review / 诊断结构，不再作为生产模板事实源。`runtimeRegistered`、来源、可删除性
+和 fallback anchor 属于 registry entry，不进入 portable definition。
 旧 catalog 的 `durationMs` / `loopMode` 只在迁移时映射为
 `motion.motionCycleMs` / `motion.playbackType`。
 
@@ -357,7 +359,7 @@ action。模板页禁用该目标的播放并显示“待机模板暂不支持�
 - `docs/architecture/runtime/pet-runtime.done.md` 定义 runtime-aligned preview、unified action item 与 runtime motion layer invariant
 - `docs/architecture/runtime/pet-orchestrator-design.done.md`、`pet-scheduler-design.done.md` 继续分别负责行为组织和调度时机
 
-如果以后继续拆分 `src/runtime/pet-action-template-catalog.ts` 或 `src/runtime/pet-motion-contract.ts`，本文件应更新代码位置，但**不要改变这里已经确立的术语边界**，除非上游 contract 本身真的变化。
+如果以后继续拆分 `src/runtime/pet-action-template-builtin.ts`、`src/runtime/pet-action-template-registry.ts` 或 `src/runtime/pet-motion-contract.ts`，本文件应更新代码位置，但**不要改变这里已经确立的术语边界**，除非上游 contract 本身真的变化。
 
 ## Summary
 

@@ -1,10 +1,5 @@
 import type { RuntimeActionMotionContractCheckResult } from './pet-motion-contract';
-import {
-	getPetActionReviewDefinitionById,
-	PET_ACTION_REVIEW_BASE_SLOTS,
-	type PetActionEffectPreset,
-	type PetActionReviewDefinition,
-} from './pet-action-template-catalog';
+import type { PetActionEffectPreset } from './pet-motion-contract';
 import {
 	createPetActionTemplateRegistry,
 	type PetActionTemplateAdaptationFailureReason,
@@ -28,7 +23,7 @@ export interface PetAppliedPetAction {
 	motionCycleMs?: number;
 	/** Preview-only override that keeps authoring playback separate from runtime feedback semantics. */
 	livePlaybackModeOverride?: 'once' | 'loop';
-	definition: PetActionReviewDefinition;
+	definition: PetActionTemplateDefinitionV1;
 }
 
 export interface PetRuntimeActionTemplateCatalogEntry {
@@ -101,41 +96,18 @@ function resolveTemplateRegistry(
 		: BUILT_IN_TEMPLATE_REGISTRY;
 }
 
-function createReviewDefinitionFromTemplate(
-	entry: PetActionTemplateRegistryEntry,
-): PetActionReviewDefinition {
-	const template = entry.definition;
-	const legacyDefinition = entry.source === 'builtin'
-		? getPetActionReviewDefinitionById(template.id)
-		: undefined;
-	return {
-		id: template.id,
-		group: legacyDefinition?.group ?? 'interaction',
-		label: template.display.label,
-		englishName: template.display.englishName ?? template.id,
-		description: template.display.description ?? '',
-		baseSlot: template.baseSlot,
-		baseAssetSrc: legacyDefinition?.baseAssetSrc ?? PET_ACTION_REVIEW_BASE_SLOTS[template.baseSlot].assetSrc,
-		effectPresets: [...template.motion.effectPresets],
-		durationMs: template.motion.motionCycleMs,
-		playbackType: template.motion.playbackType,
-		requiresNewArt: legacyDefinition?.requiresNewArt ?? false,
-		notes: template.notes ?? '',
-	};
-}
-
 function createAppliedPetAction(
 	entry: PetActionTemplateRegistryEntry,
 	mode: PetMode,
 ): PetAppliedPetAction {
-	const definition = createReviewDefinitionFromTemplate(entry);
+	const definition = entry.definition;
 	return {
 		reviewActionId: definition.id,
 		mode,
 		triggerType: inferAppliedActionTriggerType(mode),
-		label: entry.source === 'builtin' && definition.id === 'soft-breath' ? '静息' : definition.label,
-		effectPresets: definition.effectPresets,
-		playbackMode: definition.playbackType,
+		label: entry.source === 'builtin' && definition.id === 'soft-breath' ? '静息' : definition.display.label,
+		effectPresets: definition.motion.effectPresets,
+		playbackMode: definition.motion.playbackType,
 		...(entry.definition.motion.timingPolicy === 'preset' ? {} : { motionCycleMs: entry.definition.motion.motionCycleMs }),
 		definition,
 	};

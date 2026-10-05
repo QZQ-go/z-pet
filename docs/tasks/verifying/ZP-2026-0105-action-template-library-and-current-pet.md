@@ -23,6 +23,7 @@ Related: docs/product/动作编辑产品说明.md, docs/product/桌宠素材编�
 - “当前桌宠动作”按 active suite 动作组展示当前生效模板、状态组、播放语义、停留摘要和真实素材状态；缺失素材、模板失效与系统回退保留并明确标记。
 - 两个分区共用隔离 preview session。模板库 idle 模板使用页面合成的非持久预览动作组执行效果；当前桌宠动作 idle fallback 仍按真实动作组语义标示不可试演。
 - 页面、ViewModel、预览 appearance 切换、同槽位候选选择和恢复默认已完成；当前处于验证阶段。
+- 2026-10-05：页面与 ViewModel 已迁移到 V1 registry projection；builtin / user / imported 模板共用 registry 查询，legacy catalog 不再被生产 UI 导入。
 - 已通过 71 个 focused tests、`npm test`（305 files / 3695 passed / 1 skipped）、`npm run build` 与 `npm run docs:check`。
 - 浏览器验收使用 `http://127.0.0.1:1421/?view=console`，覆盖 `1100x760`、`820x620`、`560x420`；确认模板库候选替换、恢复默认、分区切换、当前动作组素材恢复，以及三档布局无横向溢出与分区重叠。
 
