@@ -191,7 +191,7 @@ describe('createPetOrchestrator', () => {
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
 				reviewActionId: 'smug-tilt',
-				label: '得意歪头',
+				label: '轻轻歪头',
 			}),
 		});
 
@@ -340,7 +340,7 @@ describe('createPetOrchestrator', () => {
       returnTo: 'idle',
 		appliedAction: expect.objectContaining({
 			reviewActionId: 'smug-tilt',
-			label: '得意歪头',
+			label: '轻轻歪头',
 		}),
     });
 

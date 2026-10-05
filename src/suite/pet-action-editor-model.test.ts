@@ -853,8 +853,8 @@ describe("pet-action-editor-model", () => {
 				selectedAppliedActionId: "smug-tilt",
 			},
 			summary: {
-				runtimeActionSummary: "当前模板：得意歪头",
-				selectedAppliedActionLabel: "得意歪头",
+				runtimeActionSummary: "当前模板：轻轻歪头",
+				selectedAppliedActionLabel: "轻轻歪头",
 				selectedTemplatePlaybackType: "loop",
 				selectedTemplatePlaybackLabel: "循环播放",
 			},
@@ -863,7 +863,7 @@ describe("pet-action-editor-model", () => {
 		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("强力回弹歪头");
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "smug-tilt",
-			label: "得意歪头",
+			label: "轻轻歪头",
 		});
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "expression-angry-pop",
@@ -959,7 +959,7 @@ describe("pet-action-editor-model", () => {
 
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "smug-tilt",
-			label: "得意歪头",
+			label: "轻轻歪头",
 		});
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "expression-angry-pop",
@@ -988,7 +988,7 @@ describe("pet-action-editor-model", () => {
 
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "smug-tilt",
-			label: "得意歪头",
+			label: "轻轻歪头",
 		});
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "expression-angry-pop",
@@ -997,7 +997,7 @@ describe("pet-action-editor-model", () => {
 		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
 		expect(shyGroup?.editable.selectedAppliedActionId).toBe("smug-tilt");
 		expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe("smug-tilt");
-		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe("得意歪头");
+		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe("轻轻歪头");
 		expect(shyGroup?.summary.canSwitchAction).toBe(true);
 	});
 

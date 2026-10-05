@@ -433,14 +433,14 @@ describe("action-editor-card", () => {
           },
           summary: {
             availableAppliedActions: [
-              { id: "smug-tilt", label: "得意歪头" },
+              { id: "smug-tilt", label: "轻轻歪头" },
             ],
             defaultAppliedActionId: "smug-tilt",
             selectedAppliedActionId: "smug-tilt",
             previewAppliedActionId: "smug-tilt",
-            selectedAppliedActionLabel: "得意歪头",
-            runtimeActionLabels: ["得意歪头"],
-            runtimeActionSummary: "当前模板：得意歪头",
+            selectedAppliedActionLabel: "轻轻歪头",
+            runtimeActionLabels: ["轻轻歪头"],
+            runtimeActionSummary: "当前模板：轻轻歪头",
             canSwitchAction: true,
             selectedTemplatePlaybackType: "loop",
             selectedTemplatePlaybackLabel: "循环播放",
@@ -520,7 +520,7 @@ describe("action-editor-card", () => {
     expect(description?.getAttribute("title")).toContain(
       "这是一段非常长的动作组描述",
     );
-    expect(summaryMeta?.textContent).toContain("当前模板：得意歪头");
+    expect(summaryMeta?.textContent).toContain("当前模板：轻轻歪头");
     expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).not.toBeNull();
     const previewMaterialTile = actionCard.querySelector<HTMLElement>(
       '[data-action-editor-material-preview] [data-action-editor-material-tile="feedback-shy"]',
@@ -579,14 +579,14 @@ describe("action-editor-card", () => {
           },
           summary: {
             availableAppliedActions: [
-              { id: "smug-tilt", label: "得意歪头" },
+              { id: "smug-tilt", label: "轻轻歪头" },
               { id: "expression-angry-pop", label: "强力回弹歪头" },
             ],
             defaultAppliedActionId: "smug-tilt",
             selectedAppliedActionId: "expression-angry-pop",
             previewAppliedActionId: "expression-angry-pop",
             selectedAppliedActionLabel: "强力回弹歪头",
-            runtimeActionLabels: ["得意歪头", "强力回弹歪头"],
+            runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
             runtimeActionSummary: "当前动作：强力回弹歪头",
             canSwitchAction: true,
             selectedTemplatePlaybackType: "once",
@@ -846,7 +846,7 @@ describe("action-editor-card", () => {
     );
 
     expect(shySelect?.selectedOptions[0]?.textContent?.trim()).toBe(
-      "得意歪头",
+      "轻轻歪头",
     );
     expect(shyCard.textContent).toContain("循环播放");
     expect(shyCard.textContent).toContain("动作模板");

@@ -244,7 +244,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 | `expression-singing-pop` | 轻快歪头弹出 | bright tilt expression pop | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 轻快或得意的单次表达，当前绑定 `expression-singing` |
 | `expression-crying-pop` | 停顿歪头弹出 | pause tilt expression pop | `freeze-then-release`, `micro-tilt` | 停顿后释放，细小歪头 | 难过、困倦或疑惑的单次表达，当前绑定 `expression-crying` |
 | `expression-angry-pop` | 强力回弹歪头 | strong rebound tilt | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 明确回应或强烈反应的代表组合，当前绑定 `expression-angry`，也复用到 `working`、`rest-phone` 和 `feedback-shy` |
-| `smug-tilt` | 得意歪头 | smug tilt | `micro-tilt`, `scale-pulse` | 细小歪头，轻微缩放 | 小角度得意表情，当前绑定 `feedback-shy` |
+| `smug-tilt` | 轻轻歪头 | gentle tilt | `micro-tilt`, `scale-pulse` | 细小歪头，轻微缩放 | 轻柔、俏皮的反馈，当前暂借 `feedback-shy` 素材 |
 | `notice-pop` | 注意到你 | notice pop | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 短促注意到用户的反馈，当前绑定 `feedback-head-pat` |
 | `shy-hide` | 害羞躲闪 | shy hide | `peek-hide-reveal`, `soft-opacity-breath` | 探头显隐，呼吸明暗 | 被看见后轻轻缩回去，当前绑定 `feedback-shy` |
 | `tiny-wave` | 小小挥手 | tiny wave | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 小幅友好挥手，当前绑定 `feedback-phone-call` |

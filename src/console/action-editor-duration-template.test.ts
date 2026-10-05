@@ -296,7 +296,7 @@ describe("action-editor-duration-template", () => {
 			Array.from(select?.options ?? []).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["得意歪头", "强力回弹歪头", "静息"]));
+		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹歪头", "静息"]));
 
 		if (!select) {
 			throw new Error("Expected feedback-shy select to mount");
@@ -342,15 +342,15 @@ describe("action-editor-duration-template", () => {
 					},
 					summary: {
 						availableAppliedActions: [
-							{ id: "smug-tilt", label: "得意歪头" },
+							{ id: "smug-tilt", label: "轻轻歪头" },
 							{ id: "expression-angry-pop", label: "强力回弹歪头" },
 						],
 						defaultAppliedActionId: "smug-tilt",
 						selectedAppliedActionId: "smug-tilt",
 						previewAppliedActionId: "smug-tilt",
-						selectedAppliedActionLabel: "得意歪头",
-						runtimeActionLabels: ["得意歪头", "强力回弹歪头"],
-						runtimeActionSummary: "当前模板：得意歪头",
+						selectedAppliedActionLabel: "轻轻歪头",
+						runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
+						runtimeActionSummary: "当前模板：轻轻歪头",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "loop",
 						selectedTemplatePlaybackLabel: "循环播放",
@@ -396,7 +396,7 @@ describe("action-editor-duration-template", () => {
 		expect(select.value).toBe("smug-tilt");
 		expect(actionCard.textContent).toContain("missing-action");
 		expect(actionCard.textContent).toContain("feedback-shy");
-		expect(actionCard.textContent).toContain("得意歪头");
+		expect(actionCard.textContent).toContain("轻轻歪头");
 	});
 
 
@@ -547,7 +547,7 @@ describe("action-editor-duration-template", () => {
 		expect(select.disabled).toBe(false);
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["得意歪头", "强力回弹歪头", "静息"]));
+		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹歪头", "静息"]));
 	});
 
 
@@ -627,14 +627,14 @@ describe("action-editor-duration-template", () => {
 					},
 					summary: {
 						availableAppliedActions: [
-							{ id: "smug-tilt", label: "得意歪头" },
+							{ id: "smug-tilt", label: "轻轻歪头" },
 							{ id: "expression-angry-pop", label: "强力回弹歪头" },
 						],
 						defaultAppliedActionId: "smug-tilt",
 						selectedAppliedActionId: "expression-angry-pop",
 						previewAppliedActionId: "expression-angry-pop",
 						selectedAppliedActionLabel: "强力回弹歪头",
-						runtimeActionLabels: ["得意歪头", "强力回弹歪头"],
+						runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
 						runtimeActionSummary: "当前动作：强力回弹歪头",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "once",
