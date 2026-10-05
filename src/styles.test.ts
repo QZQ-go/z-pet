@@ -1457,7 +1457,7 @@ describe('UI boundary gate fixtures', () => {
 
 		// 菜单定位 / name-input 几何（含 control 变量与 caret）与分页几何上下文允许；
 		// suite 卡只保留圆角等几何，选中环 / 焦点环 / 选中 tag / 禁用态由共享变体承接；
-		// gallery caption / 图片 / stage 与 suite 卡 __preview / __coverage 等子领域
+		// gallery caption / 图片 / stage 与 suite 卡 __preview 等子领域
 		// 结构是领域内容，不是控件，重绘不在此门禁内。
 		expect(run(controlRestyleFindings, 'fixture:suite-gallery-layout.css', `
 .pet-console-suite-menu { position: fixed; top: var(--pet-console-suite-menu-top, 0); left: var(--pet-console-suite-menu-left, 0); z-index: 45; max-width: calc(100vw - 16px); }
@@ -1472,7 +1472,6 @@ describe('UI boundary gate fixtures', () => {
 .pet-console-suite-card__status { --pet-ui-tag-letter-spacing: 0; font-weight: 600; white-space: nowrap; }
 .pet-console-suite-card__details { min-width: 0; }
 .pet-console-suite-card__preview { height: clamp(220px, 21vw, 280px); border: 0; background: color-mix(in srgb, var(--pet-ui-surface-soft) 64%, transparent); }
-.pet-console-suite-card__coverage-track { height: 4px; background: var(--pet-ui-surface-strong); }
 .pet-gallery-card__image { object-fit: contain; object-position: center; }
 .pet-gallery-preview-window__stage { cursor: zoom-in; background: color-mix(in srgb, var(--pet-ui-surface) 72%, transparent); }
 .pet-gallery-preview-window__image { transition: transform 120ms ease; user-select: none; }

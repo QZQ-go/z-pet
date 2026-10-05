@@ -386,19 +386,6 @@ function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 		<p class="pet-console-suite-card__metrics" aria-label="${escapeHtml(summary.name)} 套组摘要">
 			${escapeHtml(summary.provenanceLabel)} · ${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
 		</p>
-		<div class="pet-console-suite-card__coverage" aria-label="${escapeHtml(summary.name)} 状态覆盖">
-			<span class="pet-console-suite-card__coverage-label">核心状态</span>
-			<span class="pet-console-suite-card__coverage-track" aria-hidden="true">
-				<span
-					class="pet-console-suite-card__coverage-fill"
-					data-completeness-tone="${summary.completeness.tone}"
-					style="width: ${Math.round(summary.completeness.ratio * 100)}%"
-				></span>
-			</span>
-			<span class="pet-console-suite-card__coverage-value">${summary.completeness.configured}/${summary.completeness.expected}</span>
-			<span class="pet-console-suite-card__coverage-divider" aria-hidden="true">·</span>
-			<span class="pet-console-suite-card__coverage-gallery">图库 ${summary.galleryItemCount} 项</span>
-		</div>
 	`.trim();
 }
 
@@ -407,6 +394,7 @@ function renderSuiteDetailsDialog(summary: PetSuiteCardSummary): string {
 		["导入时间", summary.importedAt ?? "未记录"],
 		["图片", `${summary.imageCount} 张`],
 		["图库", `${summary.galleryItemCount} 项`],
+		["核心状态", summary.completeness.label],
 		["新动作", `${summary.createdActionGroupCount} 个`],
 		["估算大小", formatSuiteSizeLabel(summary.totalAssetBytes)],
 		["来源", summary.provenanceLabel],
