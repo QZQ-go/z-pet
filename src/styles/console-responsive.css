@@ -35,16 +35,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pet-ai-diagnostic-list div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
-  .pet-ai-overview-list div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
   .pet-ai-service-preset-card {
     grid-template-columns: 32px minmax(0, 1fr) auto;
   }

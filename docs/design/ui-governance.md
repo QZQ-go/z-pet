@@ -131,7 +131,7 @@ window-chrome.css
 - 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；`pet-ui-compact-controls` 为 AI 设置及同密度工具窗口提供 34px / 7px / 13px 上下文，不影响其他 surface。
 - icon button、sidebar action、sidebar row。icon button 提供具名变体 `--quiet`（低对比入口，hover 回到主文本色）与 `--solid`（`action-solid` 实心底 + `on-action` 文字，深色主题不把亮文本当底色）；sidebar row 提供 `--quiet` 变体，收窄当前项底色。
 - search input、field、text input、textarea、select、compact field。textarea 的 `--quiet` 变体默认内嵌浅底，聚焦转为 `surface-raised` 底、强调色细边与共享 focus ring，不写死白底。
-- list row、status strip、disclosure、segmented control。
+- list row、description list、status strip、disclosure、segmented control。
 - empty state、compact empty。
 - modal、dialog、secondary window、dialog header / body / footer、toast；footer 的 `actions--comfortable` 变体提供 36px 胶囊按钮的舒适密度；toast 的 action / dismiss 子元素复用共享 button，子元素样式只覆盖按钮几何参数（高度、圆角、字号、padding），不自建独立外壳。`pet-ui-secondary-window--compact` 表达已认可的紧凑二级窗口密度，业务层只覆盖宽度与内容布局。
 - surface card、menu trigger、menu、`menu__item`、field feedback、tag。`pet-ui-menu-trigger` 默认是低 chrome 的三点 / 更多入口：保持稳定点击热区，但不显示常驻边框或按钮底；hover、focus-visible 和展开态才显示弱背景反馈。菜单弹层本体继续保留 surface、边界和阴影。
@@ -145,6 +145,7 @@ window-chrome.css
 - `pet-ui-disclosure`：高级参数、诊断详情、低频说明和兼容设置。
 - `pet-ui-status-strip`：连接、任务、streaming、error、route 能力等低噪音状态行。
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
+- `pet-ui-description-list`：概览 / 详情弹窗的键值行（`dl > div > dt + dd`），标签列 + 值列 + 行间 hairline，窄窗口折成单列堆叠；AI 连接概览与套组详情是当前消费者，新只读信息弹窗直接复用，不再自造双列统计网格。
 - `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航；已选项也应保留独立可见的键盘焦点。
 - `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。
 - `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。紧凑窗口使用 `pet-ui-secondary-window--compact`，不再在多个页面复制同一密度变量。

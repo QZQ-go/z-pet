@@ -112,9 +112,14 @@ describe("suite-panel", () => {
 		trigger.click();
 		const modal = root.querySelector<HTMLElement>("[data-suite-details-dialog]:not([hidden])")!;
 		const dialog = modal.querySelector<HTMLElement>("[role='dialog']")!;
+		// 详情弹窗接共享 dialog 骨架与 pet-ui-description-list：eyebrow / 标题在 copy 区，
+		// 键值行在 body，单一关闭操作收在 header。
+		expect(dialog.querySelector(".pet-ui-dialog__copy .pet-ui-dialog__eyebrow")).not.toBeNull();
+		expect(dialog.querySelector(".pet-ui-dialog__title")).not.toBeNull();
+		expect(dialog.querySelector(".pet-ui-dialog__body .pet-ui-description-list")).not.toBeNull();
 		const controls = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button"));
 		for (const control of controls) {
-			// jsdom has no layout; both close buttons are visible in the real dialog.
+			// jsdom has no layout; the close button is visible in the real dialog.
 			const rect = control.getBoundingClientRect();
 			vi.spyOn(control, "getClientRects").mockReturnValue(
 				Object.assign([rect], { item: () => rect }),

@@ -316,6 +316,35 @@ describe('shared UI styles contract', () => {
 			/text-overflow:\s*ellipsis;/,
 			/white-space:\s*nowrap;/,
 		]);
+		// 概览 / 详情键值行（description list）：AI 连接概览、套组详情共用，
+		// 标签列 + 值列 + 行间 hairline，760px 窄窗口折成单列堆叠。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-description-list', [
+			/display:\s*grid;/,
+			/margin:\s*0;/,
+			/padding:\s*0;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-description-list div', [
+			/grid-template-columns:\s*minmax\(110px,\s*0\.36fr\)\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*baseline;/,
+			/padding:\s*10px\s+0;/,
+			/border-bottom:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+		]);
+		// dt / dd 的公共声明在合并选择器块；各自的颜色与字号用独立块锚定，
+		// 避免规则检索命中合并块而漏掉专属声明。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-description-list dt,\n.pet-ui-description-list dd', [
+			/margin:\s*0;/,
+			/overflow-wrap:\s*anywhere;/,
+			/line-height:\s*1\.45;/,
+		]);
+		expect(uiPrimitivesStyles).toMatch(
+			/\.pet-ui-description-list dt\s*\{[^{}]*color:\s*var\(--pet-ui-content-secondary\);[^{}]*font-size:\s*12px;/,
+		);
+		expect(uiPrimitivesStyles).toMatch(
+			/\.pet-ui-description-list dd\s*\{[^{}]*color:\s*var\(--pet-ui-content-primary\);[^{}]*font-family:\s*var\(--pet-ui-font-display\);[^{}]*font-size:\s*13px;[^{}]*font-weight:\s*600;/,
+		);
+		expect(uiPrimitivesStyles).toMatch(
+			/@media\s*\(max-width:\s*760px\)\s*\{[\s\S]*?\.pet-ui-description-list div\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/,
+		);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-status-strip', [
 			/display:\s*flex;/,
 			/justify-content:\s*space-between;/,

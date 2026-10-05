@@ -436,7 +436,7 @@ export function renderAiConfigurationOverviewDialog({
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-overview-close>关闭</button>
 				</div>
 				<div class="pet-ui-dialog__body">
-					<dl class="pet-ai-overview-list">
+					<dl class="pet-ui-description-list">
 						${rows
 							.map(([label, value]) => `
 								<div>

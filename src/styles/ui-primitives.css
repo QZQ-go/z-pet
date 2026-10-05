@@ -819,6 +819,54 @@
   font-weight: 600;
   white-space: nowrap;
 }
+/* 概览 / 详情键值行的共享基线：标签列 + 值列，行间 hairline，窄窗口折成单列堆叠。
+   消费方：AI 连接概览、套组详情等只读信息展示弹窗。 */
+.pet-ui-description-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
+.pet-ui-description-list div {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.36fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: baseline;
+  min-width: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--pet-ui-border);
+}
+.pet-ui-description-list div:first-child {
+  padding-top: 0;
+}
+.pet-ui-description-list div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.pet-ui-description-list dt,
+.pet-ui-description-list dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.pet-ui-description-list dt {
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+}
+.pet-ui-description-list dd {
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .pet-ui-description-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
 .pet-ui-status-strip {
   display: flex;
   align-items: center;

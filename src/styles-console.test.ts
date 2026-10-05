@@ -3,6 +3,8 @@ import {
 	styles,
 	uiPrimitiveAdaptersStyles,
 	consoleSuiteStyles,
+	consoleAiSettingsStyles,
+	consoleResponsiveStyles,
 	consoleAssistantSkillsStyles,
 	actionEditorStyles,
 	expectRuleContainsFrom,
@@ -111,6 +113,27 @@ describe('console styles contract', () => {
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-details-modal[hidden]', [
 			/display:\s*none;/,
 		]);
+		// 套组详情接入共享 dialog 骨架 + pet-ui-description-list：页面 class 只保留
+		// 视口高度约束与滚动，宽度 / padding / 网格与 header / footer 不再自造。
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-details-dialog', [
+			/max-height:\s*calc\(100dvh\s*-\s*48px\);/,
+			/overflow-y:\s*auto;/,
+		]);
+		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-suite-details-dialog', [
+			/width:/,
+			/padding:/,
+		]);
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-details-dialog__header');
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-details-dialog__grid');
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-details-dialog__footer');
+		// description list 基线在共享层（styles-shared-ui 锁定契约）；AI 页旧
+		// overview-list 与无消费者的 pet-ai-diagnostic-* 死样式一并退役。
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-overview-list');
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-diagnostic-list');
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-diagnostic-dialog');
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-diagnostic-modal[hidden]');
+		expect(consoleResponsiveStyles).not.toMatch(/\.pet-ai-overview-list\s/);
+		expect(consoleResponsiveStyles).not.toMatch(/\.pet-ai-diagnostic-list\s/);
 		// ZP-2026-0097.5 第二批：删除确认窗口 modal / scrim / dialog 外壳与
 		// footer 密度全部由共享 pet-ui-modal / pet-ui-dialog /
 		// pet-ui-dialog__actions--comfortable 提供，页面不再复制任何声明。

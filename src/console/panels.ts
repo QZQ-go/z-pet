@@ -407,19 +407,18 @@ function renderSuiteDetailsDialog(summary: PetSuiteCardSummary): string {
 		<div class="pet-ui-modal pet-console-suite-details-modal" data-suite-details-dialog="${escapeHtml(summary.suiteId)}" hidden>
 			<div class="pet-ui-modal__scrim pet-console-suite-details-scrim" data-suite-details-close></div>
 			<section class="pet-ui-dialog pet-console-suite-details-dialog" role="dialog" aria-modal="true" aria-labelledby="suite-details-title-${escapeHtml(summary.suiteId)}" tabindex="-1">
-				<header class="pet-console-suite-details-dialog__header">
-					<div>
-						<p class="pet-console-section__eyebrow">套组详情</p>
-						<h3 id="suite-details-title-${escapeHtml(summary.suiteId)}">${escapeHtml(summary.name)}</h3>
+				<div class="pet-ui-dialog__header">
+					<div class="pet-ui-dialog__copy">
+						<p class="pet-ui-dialog__eyebrow">套组详情</p>
+						<h3 id="suite-details-title-${escapeHtml(summary.suiteId)}" class="pet-ui-dialog__title">${escapeHtml(summary.name)}</h3>
 					</div>
-					<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger}" type="button" aria-label="关闭套组详情" data-suite-details-close>×</button>
-				</header>
-				<dl class="pet-console-suite-details-dialog__grid">
-					${detailItems.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}
-				</dl>
-				<footer class="pet-console-suite-details-dialog__footer">
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-details-close>关闭</button>
-				</footer>
+				</div>
+				<div class="pet-ui-dialog__body">
+					<dl class="pet-ui-description-list">
+						${detailItems.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}
+					</dl>
+				</div>
 			</section>
 		</div>
 	`.trim();

@@ -399,62 +399,8 @@
 }
 
 .pet-console-suite-details-dialog {
-  width: min(420px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
-  padding: 18px;
-}
-
-.pet-console-suite-details-dialog__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.pet-console-suite-details-dialog__header h3 {
-  margin: 3px 0 0;
-  color: var(--pet-ui-text);
-  font-family: var(--pet-ui-font-display);
-  font-size: 22px;
-  line-height: 1.2;
-}
-
-.pet-console-suite-details-dialog__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 14px;
-  margin: 0;
-}
-
-.pet-console-suite-details-dialog__grid div {
-  min-width: 0;
-  padding: 10px 0;
-  border-top: 1px solid var(--pet-ui-border);
-}
-
-.pet-console-suite-details-dialog__grid dt {
-  margin: 0 0 3px;
-  color: var(--pet-ui-text-muted);
-  font-family: var(--pet-ui-font-body);
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.pet-console-suite-details-dialog__grid dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--pet-ui-text);
-  font-family: var(--pet-ui-font-body);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.pet-console-suite-details-dialog__footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
 }
 
 /* 定位坐标由交互层写入 inline style；本规则只保留视口边界约束。 */
