@@ -13,6 +13,24 @@ export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
 export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
+
+// A cancelled turn can leave consecutive user messages in the projected
+// history. Some OpenAI-compatible gateways accept that sequence but return a
+// 200 response that Pi cannot parse. Keep the user text while presenting one
+// valid prompt turn to the provider.
+function mergeConsecutiveUserMessages(messages) {
+  const merged = [];
+  for (const message of messages) {
+    const previous = merged.at(-1);
+    if (previous?.role === "user" && message.role === "user") {
+      previous.content = `${previous.content}\n\n${message.content}`;
+      continue;
+    }
+    merged.push({ ...message });
+  }
+  return merged;
+}
+
 function supportedBase(value) {
   try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash; }
   catch { return false; }
@@ -161,7 +179,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   // provider factory; SDK wire behavior and auth resolution still stay inside Models.
   models.setProvider(createProvider({ id: model.provider, models: [model],
     auth: { apiKey: envApiKeyAuth("Connection API key", []) }, api: openAICompletionsApi() }));
-  const messages = request.messages.filter((message) => message.role !== "system").map((message) => {
+  const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
     if (message.role === "user") return { ...message, timestamp: Date.now() };
     return {
       role: "assistant", content: [{ type: "text", text: message.content }],

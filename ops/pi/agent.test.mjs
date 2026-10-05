@@ -76,6 +76,23 @@ describe("Pi executor", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("coalesces consecutive user messages left by a cancelled turn", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.messages.map((message) => message.content)).toEqual([
+        "Persona",
+        "上一轮未完成\n\n继续这个问题",
+      ]);
+      return response(delta("收到") + done);
+    });
+    const messages = [
+      { role: "system", content: "Persona" },
+      { role: "user", content: "上一轮未完成" },
+      { role: "user", content: "继续这个问题" },
+    ];
+    expect(await runTurn({ ...input(), messages }, () => {}, { fetchImpl })).toEqual({ type: "completed" });
+  });
+
   it.each(["", delta("partial"), "data: broken\n\n", done])("rejects empty, truncated or malformed streams: %s", async (body) => {
     expect(await runTurn(input(), () => {}, { fetchImpl: async () => response(body) })).toEqual({ type: "error", kind: "provider-unavailable" });
   });
