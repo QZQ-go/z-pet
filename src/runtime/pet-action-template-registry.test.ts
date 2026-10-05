@@ -9,6 +9,7 @@ import {
 	sanitizePetActionTemplateDefinitions,
 	validatePetActionTemplateDefinition,
 	createPetActionTemplateDefinitionFromDraft,
+	createPetActionTemplateDefinitionFromCatalog,
 	copyPetActionTemplateDefinition,
 	clonePetActionTemplateDefinition,
 } from './pet-action-template-registry';
@@ -132,6 +133,21 @@ describe('pet-action-template-registry', () => {
 		expect(sanitizePetActionTemplateDefinitions([userTemplate, userTemplate])).toEqual([userTemplate]);
 	});
 
+	it('keeps the named legacy catalog adapter equivalent to the flat migration boundary', () => {
+		const legacy = {
+			id: 'legacy/adapter', label: '旧适配', englishName: 'Legacy adapter', description: 'legacy',
+			baseSlot: 'idle' as const, effectPresets: ['translate-y-bob'] as const,
+			durationMs: 900, playbackType: 'loop' as const, notes: 'adapter',
+		};
+		expect(createPetActionTemplateDefinitionFromCatalog(legacy)).toEqual({
+			schemaVersion: 1, id: legacy.id,
+			display: { label: legacy.label, englishName: legacy.englishName, description: legacy.description },
+			baseSlot: legacy.baseSlot,
+			motion: { effectPresets: [...legacy.effectPresets], playbackType: legacy.playbackType, motionCycleMs: legacy.durationMs },
+			notes: legacy.notes,
+		});
+	});
+
 	it('supports builtin, user and imported sources through one registry', () => {
 		const builtins = createPetActionTemplateRegistry();
 		const userResult = registerPetActionTemplate(builtins, { definition: userTemplate, source: 'user' });
@@ -148,6 +164,10 @@ describe('pet-action-template-registry', () => {
 		expect(importedResult.registry.list({ source: 'builtin' }).length).toBe(builtins.entries.length);
 		expect(importedResult.registry.get('user/cheer')?.source).toBe('user');
 		expect(importedResult.registry.get('imported/cheer')?.source).toBe('imported');
+		expect(importedResult.registry.get('imported/cheer')?.metadata).toMatchObject({
+			group: 'work-interruption',
+			role: 'action-template',
+		});
 	});
 
 	it('can hydrate user and imported definitions through the options factory', () => {

@@ -2,6 +2,14 @@ import type { PetActionTemplateBuiltinId } from './pet-action-template-builtin';
 
 export type PetActionTemplateBuiltinRole = 'action-template' | 'system-baseline';
 export type PetActionTemplateBuiltinGroup = 'healing' | 'mischievous' | 'interaction' | 'work-interruption' | 'edge-behavior' | 'system';
+type BuiltinMetadataById = Record<PetActionTemplateBuiltinId, PetActionTemplateBuiltinMetadata>;
+
+/** Derive a non-portable display group for user/imported definitions. */
+export function derivePetActionTemplateGroupFromBaseSlot(baseSlot: string): Exclude<PetActionTemplateBuiltinGroup, 'system'> {
+	if (baseSlot === 'idle' || baseSlot === 'working') return 'work-interruption';
+	if (baseSlot.startsWith('rest-')) return 'healing';
+	return 'interaction';
+}
 
 export interface PetActionTemplateBuiltinMetadata {
 	readonly role: PetActionTemplateBuiltinRole;
@@ -18,7 +26,7 @@ const runtimeRegistered = new Set([
 	'expression-angry-pop', 'smug-tilt', 'thinking-tilt',
 ]);
 
-const groups: Record<string, PetActionTemplateBuiltinGroup> = {
+const groups: Record<PetActionTemplateBuiltinId, PetActionTemplateBuiltinGroup> = {
 	'idle-baseline': 'system', 'soft-breath': 'healing', 'slow-blink': 'healing', 'sleepy-float': 'healing',
 	'peek-out': 'mischievous', 'double-take': 'mischievous', 'expression-pop': 'interaction',
 	'expression-singing-pop': 'interaction', 'expression-crying-pop': 'interaction', 'expression-angry-pop': 'interaction',
@@ -27,13 +35,14 @@ const groups: Record<string, PetActionTemplateBuiltinGroup> = {
 };
 
 const requiresNewArt = new Set(['sleepy-float', 'peek-out', 'double-take', 'smug-tilt', 'tiny-wave']);
+const builtinIds = Object.keys(groups) as PetActionTemplateBuiltinId[];
 
-export const PET_ACTION_TEMPLATE_BUILTIN_METADATA: Readonly<Record<PetActionTemplateBuiltinId, PetActionTemplateBuiltinMetadata>> =
-	Object.fromEntries(Object.keys(groups).map((id) => [id, {
+export const PET_ACTION_TEMPLATE_BUILTIN_METADATA: Readonly<BuiltinMetadataById> =
+	Object.fromEntries(builtinIds.map((id) => [id, {
 		role: id === 'idle-baseline' ? 'system-baseline' : 'action-template',
 		group: groups[id],
 		requiresNewArt: requiresNewArt.has(id),
 		runtimeRegistered: runtimeRegistered.has(id),
 		deletable: id !== 'idle-baseline',
 		isFallbackAnchor: id === 'idle-baseline',
-	}])) as Readonly<Record<PetActionTemplateBuiltinId, PetActionTemplateBuiltinMetadata>>;
+	}])) as BuiltinMetadataById;

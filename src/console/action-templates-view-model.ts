@@ -271,11 +271,18 @@ function projectRegistryEntry(entry: PetActionTemplateRegistryEntry): ActionTemp
 		runtimeRegistered: entry.runtimeRegistered,
 		deletable: entry.deletable,
 		isFallbackAnchor: entry.isFallbackAnchor,
-		group: metadata?.group ?? entry.group ?? "interaction",
+		group: metadata?.group ?? entry.group ?? deriveTemplateGroupFromBaseSlot(definition.baseSlot),
 		requiresNewArt: metadata?.requiresNewArt ?? entry.requiresNewArt ?? false,
 		notes: definition.notes ?? "",
 		definition,
 	};
+}
+
+function deriveTemplateGroupFromBaseSlot(baseSlot: PetVisualSlot): string {
+	if (baseSlot === "idle" || baseSlot === "working") return "work-interruption";
+	if (baseSlot.startsWith("rest-")) return "healing";
+	if (baseSlot.startsWith("feedback-")) return "interaction";
+	return "interaction";
 }
 
 function normalizeMaterialSrc(src: string | null | undefined): string | null {
