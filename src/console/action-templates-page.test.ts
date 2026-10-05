@@ -228,7 +228,7 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expect(host.querySelector("[data-action-templates-gallery-modal]")).toBeNull();
 		expectStageMaterial(host, catalog.galleryItems[0]!.src);
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("临时素材");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("临时素材「图库自选图」");
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-angry-pop");
 		click(host.querySelector("[data-action-templates-material-reset]"));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
@@ -290,10 +290,11 @@ describe("action-templates-page", () => {
 		click(host.querySelector('[data-action-templates-view="current-suite"]'));
 		click(host.querySelector('[data-action-templates-suite-group="rest-phone"]'));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expect(host.querySelector("[data-action-templates-material-open]")).toBeNull();
+		expect(host.querySelector<HTMLElement>("[data-action-templates-material-controls]")?.hidden).toBe(true);
 		expectStageMaterial(host, material.src);
 		click(host.querySelector('[data-action-templates-view="all"]'));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(host.querySelector<HTMLElement>("[data-action-templates-material-controls]")?.hidden).toBe(false);
 		expectStageMaterial(host, "/gallery-custom.webp");
 		expect(previewData).toEqual(snapshot);
 	});

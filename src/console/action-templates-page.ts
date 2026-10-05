@@ -244,29 +244,19 @@ function renderTemplateList(
 			: emptyState);
 }
 
-function renderLibraryMaterialPicker(
-	viewModel: ActionTemplatesViewModel,
-	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "libraryMaterialOverride">,
+/**
+ * 模板库素材操作并入查看器控制条：整组只在模板库视图显示，当前桌宠动作
+ * 视图隐藏；当前素材名由舞台下方注解行承接，不再铺设独立卡片。
+ */
+function renderLibraryMaterialControls(
+	state: Pick<ActionTemplatesPageState, "viewMode" | "libraryMaterialOverride">,
 ): string {
-	if (state.viewMode !== "all") return "";
-	const template = resolveTemplate(viewModel, state.selectedTemplateId);
-	const override = state.libraryMaterialOverride;
-	const selectedSrc = override?.src ?? template.templateLibraryPreviewAsset.src;
-	const label = override?.label ?? "默认桌宠素材";
 	return `
-		<div class="console-action-templates__material-picker" data-action-templates-material-picker>
-			<div class="console-action-templates__material-picker-head">
-				<div>
-					<strong>预览素材</strong>
-				</div>
-				<button class="pet-ui-button pet-ui-button--ghost console-action-templates__material-reset" type="button" data-action-templates-material-reset${override ? "" : " disabled"}>恢复默认</button>
-			</div>
-			<div class="console-action-templates__material-summary">
-				${selectedSrc ? `<img src="${escapeHtml(selectedSrc)}" alt="" aria-hidden="true">` : ""}
-				<span title="${escapeHtml(label)}">${escapeHtml(label)}</span>
-			</div>
-			<button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-material-open>从图库选择</button>
-		</div>
+		<span class="console-action-templates__material-controls" data-action-templates-material-controls${state.viewMode === "all" ? "" : " hidden"}>
+			<span class="console-action-templates__controls-divider" aria-hidden="true"></span>
+			<button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-material-open>替换素材</button>
+			<button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-material-reset${state.libraryMaterialOverride ? "" : " disabled"}>恢复默认</button>
+		</span>
 	`.trim();
 }
 
@@ -324,7 +314,8 @@ function renderViewerNote(
 	}
 	if (state.viewMode === "all") {
 		const override = state.libraryMaterialOverride;
-		meta.push(override ? "临时素材 · 仅用于本次预览" : "默认桌宠素材 · 仅用于预览");
+		const overrideLabel = override?.label ? `「${escapeHtml(override.label)}」` : "";
+		meta.push(override ? `临时素材${overrideLabel} · 仅用于本次预览` : "默认桌宠素材 · 仅用于预览");
 	} else if (currentGroup) {
 		const isSelectedInGroup = currentGroup.selectedTemplate.templateId === template.id;
 		meta.push(isSelectedInGroup ? `当前动作组 · ${escapeHtml(currentGroup.name)}` : "当前动作组未选择此模板");
@@ -374,7 +365,6 @@ function renderPageShell(
 						menuAttribute: "data-action-templates-state-filter-menu",
 						className: "console-action-templates__filter-menu",
 					})}
-					${renderLibraryMaterialPicker(viewModel, state)}
 				</div>
 				<div class="console-action-templates__list" data-action-templates-rail role="group" aria-label="${isCurrentSuite ? "当前套组动作组列表" : "动作模板列表"}">${renderTemplateList(viewModel, state)}</div>
 			</aside>
@@ -387,7 +377,7 @@ function renderPageShell(
 				<div class="console-action-templates__stage" data-action-templates-preview-host aria-label="动作模板实时预览"></div>
 				<div class="console-action-templates__bar">
 					<div class="console-action-templates__hud" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${state.preview.phase === "idle" ? "准备播放" : escapeHtml(template.displayLabel)}</strong><span data-action-templates-hud-detail>${state.preview.phase === "idle" ? "选择模板后自动播放一次" : escapeHtml(template.playback.label)}</span></div>
-					<div class="console-action-templates__controls" role="toolbar" aria-label="动作播放控制"><button class="pet-ui-button pet-ui-button--primary" type="button" data-action-templates-play${canPlay ? "" : " disabled"}>播放</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-replay disabled>重播</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-stop disabled>停止</button></div>
+					<div class="console-action-templates__controls" role="toolbar" aria-label="舞台与素材控制"><button class="pet-ui-button pet-ui-button--primary" type="button" data-action-templates-play${canPlay ? "" : " disabled"}>播放</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-replay disabled>重播</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-stop disabled>停止</button>${renderLibraryMaterialControls(state)}</div>
 				</div>
 				<div class="console-action-templates__note" data-action-templates-detail>${renderViewerNote(viewModel, state)}</div>
 			</div>
@@ -773,15 +763,10 @@ export function mountActionTemplatesPage(
 		page.querySelector<HTMLElement>("[data-action-templates-rail]")!.setAttribute("aria-label", state.viewMode === "current-suite" ? "当前套组动作组列表" : "动作模板列表");
 		page.querySelector<HTMLElement>("[data-action-templates-detail]")!.innerHTML = renderViewerNote(options.viewModel, state);
 		page.querySelector<HTMLElement>("[data-action-templates-viewer-tags]")!.innerHTML = renderViewerTags(options.viewModel, state);
-		const picker = page.querySelector<HTMLElement>("[data-action-templates-material-picker]");
-		if (state.viewMode === "all") {
-			const browserControls = page.querySelector<HTMLElement>(".console-action-templates__browser-controls");
-			const pickerMarkup = renderLibraryMaterialPicker(options.viewModel, state);
-			if (picker) picker.outerHTML = pickerMarkup;
-			else if (browserControls) browserControls.insertAdjacentHTML("beforeend", pickerMarkup);
-		} else {
-			picker?.remove();
-		}
+		const materialControls = page.querySelector<HTMLElement>("[data-action-templates-material-controls]");
+		if (materialControls) materialControls.hidden = state.viewMode !== "all";
+		const materialReset = page.querySelector<HTMLButtonElement>("[data-action-templates-material-reset]");
+		if (materialReset) materialReset.disabled = state.libraryMaterialOverride === null;
 		page.querySelectorAll<HTMLButtonElement>("[data-action-templates-view]").forEach((tab) => {
 			const active = tab.dataset.actionTemplatesView === state.viewMode;
 			tab.classList.toggle("is-active", active);
