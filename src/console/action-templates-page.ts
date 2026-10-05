@@ -2,6 +2,10 @@ import { createDefaultPetAppearanceConfig, type PetAppearanceConfig, type PetVis
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import type { PetRuntimeProjection } from "../pet-app/runtime-projection";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
+import type { PetPreferences } from "../state/pet-preferences";
+import type { ActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
+import { openActionTemplateGalleryPicker } from "./action-template-gallery-picker";
+import { resolveGalleryItemLabel } from "./panels";
 import {
 	createActionPreviewSession,
 	type ActionPreviewSessionState,
@@ -47,6 +51,8 @@ export interface ActionTemplatesPageRenderOptions {
 
 export interface ActionTemplatesPageMountOptions extends ActionTemplatesPageRenderOptions {
 	onReturnToBlueprint?: () => void;
+	getGalleryCatalog?: () => ActionEditorPickerCatalog;
+	getGalleryPreferences?: () => Pick<PetPreferences, "gallerySystemItemNames">;
 }
 
 interface ActionTemplatesPageState {
@@ -54,8 +60,8 @@ interface ActionTemplatesPageState {
 	stateFilter: ActionTemplatesStateFilter;
 	selectedTemplateId: string;
 	selectedActionGroupId: string | null;
-	/** Page-only material replacements keyed by visual slot. */
-	libraryMaterialOverrides: Map<string, ActionTemplatePreviewMaterialOverride>;
+	/** One page-only image shared by all template-library previews. */
+	libraryMaterialOverride: ActionTemplatePreviewMaterialOverride | null;
 	preview: ActionPreviewSessionState<ActionTemplatePreviewRequest>;
 }
 
@@ -240,36 +246,26 @@ function renderTemplateList(
 
 function renderLibraryMaterialPicker(
 	viewModel: ActionTemplatesViewModel,
-	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "libraryMaterialOverrides">,
+	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "libraryMaterialOverride">,
 ): string {
 	if (state.viewMode !== "all") return "";
 	const template = resolveTemplate(viewModel, state.selectedTemplateId);
-	const slot = template.baseSlot.id;
-	const override = state.libraryMaterialOverrides.get(slot) ?? null;
-	const slotLabel = template.baseSlot.label ?? slot;
-	const materials = template.templateLibraryMaterials;
+	const override = state.libraryMaterialOverride;
 	const selectedSrc = override?.src ?? template.templateLibraryPreviewAsset.src;
-	const status = override ? `临时素材 · ${override.label ?? "默认桌宠候选"}` : "默认桌宠素材";
+	const label = override?.label ?? "默认桌宠素材";
 	return `
 		<div class="console-action-templates__material-picker" data-action-templates-material-picker>
 			<div class="console-action-templates__material-picker-head">
 				<div>
 					<strong>预览素材</strong>
-					<span>${escapeHtml(slotLabel)} · ${escapeHtml(status)}</span>
 				</div>
 				<button class="pet-ui-button pet-ui-button--ghost console-action-templates__material-reset" type="button" data-action-templates-material-reset${override ? "" : " disabled"}>恢复默认</button>
 			</div>
-			<div class="console-action-templates__material-options" role="listbox" aria-label="选择${escapeHtml(slotLabel)}预览素材">
-				${materials.length > 0
-					? materials.map((material) => `
-						<button class="console-action-templates__material-option${material.src === selectedSrc ? " is-selected" : ""}" type="button" role="option" aria-selected="${material.src === selectedSrc}" data-action-templates-material="${escapeHtml(material.id)}">
-							<img src="${escapeHtml(material.src)}" alt="" aria-hidden="true">
-							<span>${escapeHtml(material.label ?? (material.isDefault ? "默认桌宠" : "桌宠素材"))}</span>
-						</button>
-					`).join("")
-					: `<span class="console-action-templates__material-empty">该槽位暂无默认桌宠候选素材</span>`}
+			<div class="console-action-templates__material-summary">
+				${selectedSrc ? `<img src="${escapeHtml(selectedSrc)}" alt="" aria-hidden="true">` : ""}
+				<span title="${escapeHtml(label)}">${escapeHtml(label)}</span>
 			</div>
-			<small>仅影响模板库预览，不会修改当前桌宠。</small>
+			<button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-material-open>从图库选择</button>
 		</div>
 	`.trim();
 }
@@ -302,7 +298,7 @@ function renderViewerTags(
  */
 function renderViewerNote(
 	viewModel: ActionTemplatesViewModel,
-	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "selectedActionGroupId" | "libraryMaterialOverrides">,
+	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "selectedActionGroupId" | "libraryMaterialOverride">,
 ): string {
 	const template = resolveTemplate(viewModel, state.selectedTemplateId);
 	const currentGroup = state.viewMode === "current-suite"
@@ -327,7 +323,7 @@ function renderViewerNote(
 		}
 	}
 	if (state.viewMode === "all") {
-		const override = state.libraryMaterialOverrides.get(template.baseSlot.id) ?? null;
+		const override = state.libraryMaterialOverride;
 		meta.push(override ? "临时素材 · 仅用于本次预览" : "默认桌宠素材 · 仅用于预览");
 	} else if (currentGroup) {
 		const isSelectedInGroup = currentGroup.selectedTemplate.templateId === template.id;
@@ -522,10 +518,8 @@ function createTemplatePreviewRuntime(
 
 /**
  * Per-request preview override: the template's motion/summary always drives
- * the isolated runtime, while the material follows the group context — suite
- * Current-pet groups keep their own material. Template-library requests always
- * use the selected same-slot default-pet candidate (or the stable bundled
- * template asset), so active-suite imagery cannot leak into that section.
+ * the isolated runtime. Current-pet groups keep their own material; the library
+ * uses a gallery image only after explicit selection, otherwise bundled art.
  */
 function createTemplatePreviewGroupResolver(
 	viewModel: ActionTemplatesViewModel,
@@ -538,8 +532,7 @@ function createTemplatePreviewGroupResolver(
 			&& !isSyntheticTemplatePreviewGroupId(group.id)
 			&& (group.materialPool.enabledMaterials.some((material) => Boolean(material.src))
 				|| (group.materialPool.usesLegacySingleMaterial && Boolean(group.resolvedVisual?.src)));
-		// Template-library requests must use the template's own bundled candidate,
-		// never an aggregate preview asset from another active-suite group.
+		// Library defaults never borrow active-suite group imagery.
 		const libraryMaterial = request.source === "template-library"
 			? getLibraryMaterial(selected)
 			: null;
@@ -548,7 +541,7 @@ function createTemplatePreviewGroupResolver(
 			?? selected.catalogBaseAssetSrc;
 		const substituteMaterial = !keepsOwnSuiteMaterial && asset
 			? createTemplatePreviewMaterial(
-				`action-template-preview:${selected.id}`,
+				libraryMaterial?.assetKey ?? `action-template-preview:${selected.id}`,
 				asset,
 				libraryMaterial?.label ?? "默认桌宠素材",
 			)
@@ -690,7 +683,7 @@ export function renderActionTemplatesPage(options: ActionTemplatesPageRenderOpti
 		stateFilter: options.initialStateFilter ?? "all",
 		selectedTemplateId,
 		selectedActionGroupId: options.initialActionGroupId ?? null,
-		libraryMaterialOverrides: new Map(),
+		libraryMaterialOverride: null,
 		preview: { phase: "idle", request: null, lastRequest: null, message: null },
 	};
 	return renderPageShell(options.viewModel, state);
@@ -706,7 +699,7 @@ export function mountActionTemplatesPage(
 		stateFilter: options.initialStateFilter ?? "all",
 		selectedTemplateId,
 		selectedActionGroupId: options.initialActionGroupId ?? null,
-		libraryMaterialOverrides: new Map(),
+		libraryMaterialOverride: null,
 		preview: { phase: "idle", request: null, lastRequest: null, message: null },
 	};
 	root.innerHTML = renderPageShell(options.viewModel, state);
@@ -718,6 +711,7 @@ export function mountActionTemplatesPage(
 		menus: filterMenu ? [filterMenu] : [],
 	});
 	let disposed = false;
+	let closeGallery: (() => void) | null = null;
 	mountSelectMenu({
 		menu: filterMenu,
 		select: filterSelect,
@@ -734,14 +728,12 @@ export function mountActionTemplatesPage(
 	const previewRuntime = createTemplatePreviewRuntime(options.previewData, options.viewModel);
 	const createLibraryAppearance = (): PetAppearanceConfig => {
 		const appearance = createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
-		for (const [slot, override] of state.libraryMaterialOverrides) {
-			const assetKey = appearance.slotBindings[slot as PetVisualSlot];
-			if (!assetKey || !appearance.assets[assetKey]) continue;
-			appearance.assets[assetKey] = {
-				...appearance.assets[assetKey],
-				src: override.src,
-				hitTestSrc: override.src,
-			};
+		const override = state.libraryMaterialOverride;
+		if (override) {
+			appearance.assets[override.assetKey] = { key: override.assetKey, src: override.src, hitTestSrc: override.src };
+			for (const slot of Object.keys(appearance.slotBindings) as PetVisualSlot[]) {
+				appearance.slotBindings[slot] = override.assetKey;
+			}
 		}
 		return appearance;
 	};
@@ -759,7 +751,7 @@ export function mountActionTemplatesPage(
 				&& resolveTemplate(options.viewModel, request.templateId).runtime.availability.status === "available",
 		resolveActionGroup: createTemplatePreviewGroupResolver(
 			options.viewModel,
-			(template) => state.libraryMaterialOverrides.get(template.baseSlot.id) ?? null,
+			() => state.libraryMaterialOverride,
 		),
 		messages: {
 			unavailable: "该模板未注册到运行时或没有可用素材，无法试演",
@@ -846,37 +838,42 @@ export function mountActionTemplatesPage(
 			playSelectedTemplate();
 			return;
 		}
-		const resetMaterial = target?.closest<HTMLButtonElement>("[data-action-templates-material-reset]");
-		if (resetMaterial) {
+		const openMaterial = target?.closest<HTMLButtonElement>("[data-action-templates-material-open]");
+		if (openMaterial && state.viewMode === "all" && !closeGallery) {
+			closeSelectMenus();
+			openMaterial.focus({ preventScroll: true });
 			const template = getTemplate();
-			state.libraryMaterialOverrides.delete(template.baseSlot.id);
-			preview.stop();
-			updatePreviewAppearance();
-			renderRailAndDetail();
-			playSelectedTemplate();
+			closeGallery = openActionTemplateGalleryPicker({
+				root, slot: template.baseSlot.id as PetVisualSlot, appearance: createLibraryAppearance(),
+				imageSrc: state.libraryMaterialOverride?.src ?? template.templateLibraryPreviewAsset.src,
+				selectedItemId: state.libraryMaterialOverride?.id,
+				getCatalog: options.getGalleryCatalog ?? (() => ({ systemItems: [], galleryItems: [], allItems: [] })),
+				getPreferences: options.getGalleryPreferences ?? (() => ({ gallerySystemItemNames: {} })),
+				onClose: () => { closeGallery = null; },
+				onSelect: (item) => {
+					if (disposed) return;
+					state.libraryMaterialOverride = {
+						id: item.id, assetKey: `action-template-gallery:${item.assetId ?? item.id}`,
+						src: item.src, label: resolveGalleryItemLabel(item, options.getGalleryPreferences?.() ?? { gallerySystemItemNames: {} }),
+						source: "gallery",
+					};
+					preview.stop();
+					updatePreviewAppearance();
+					renderRailAndDetail();
+					playSelectedTemplate();
+					page.querySelector<HTMLButtonElement>("[data-action-templates-material-open]")?.focus({ preventScroll: true });
+				},
+			});
 			return;
 		}
-		const material = target?.closest<HTMLButtonElement>("[data-action-templates-material]");
-		if (material) {
-			const template = getTemplate();
-			const candidate = template.templateLibraryMaterials.find(
-				(entry) => entry.id === material.dataset.actionTemplatesMaterial,
-			);
-			if (!candidate) return;
-			if (candidate.isDefault) {
-				state.libraryMaterialOverrides.delete(template.baseSlot.id);
-			} else {
-				state.libraryMaterialOverrides.set(template.baseSlot.id, {
-					slot: candidate.slot,
-					src: candidate.src,
-					label: candidate.label,
-					source: "default-pet-material",
-				});
-			}
+		const resetMaterial = target?.closest<HTMLButtonElement>("[data-action-templates-material-reset]");
+		if (resetMaterial) {
+			state.libraryMaterialOverride = null;
 			preview.stop();
 			updatePreviewAppearance();
 			renderRailAndDetail();
 			playSelectedTemplate();
+			page.querySelector<HTMLButtonElement>("[data-action-templates-material-open]")?.focus({ preventScroll: true });
 			return;
 		}
 		const filter = target?.closest<HTMLSelectElement>("[data-action-templates-state-filter]");
@@ -925,6 +922,8 @@ export function mountActionTemplatesPage(
 	updatePhaseUi(page, state.preview, getTemplate(), getCurrentGroup(), state.viewMode);
 	return () => {
 		disposed = true;
+		closeGallery?.();
+		state.libraryMaterialOverride = null;
 		closeSelectMenus();
 		page.removeEventListener("click", handleClick);
 		page.removeEventListener("change", handleClick);

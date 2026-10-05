@@ -116,6 +116,10 @@
   gap: 12px;
 }
 
+.pet-action-editor-picker__empty {
+  grid-column: 1 / -1;
+}
+
 .pet-action-editor-picker--secondary-window .pet-action-editor-picker__grid {
   grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   gap: 10px;

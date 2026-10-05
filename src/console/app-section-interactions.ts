@@ -994,6 +994,8 @@ export function mountActiveConsoleSectionInteractions({
 					initialActionGroupId: actionTemplateState.initialActionGroupId,
 					initialViewMode: actionTemplateState.viewMode,
 					initialStateFilter: actionTemplateState.stateFilter,
+					getGalleryCatalog: () => createGalleryCatalog(getPreferences()),
+					getGalleryPreferences: getPreferences,
 					// 从蓝图跳入时保留返回蓝图的接入点；直接 sidebar 进入不建立该关系。
 					...(actionTemplateState.fromBlueprint
 						? {

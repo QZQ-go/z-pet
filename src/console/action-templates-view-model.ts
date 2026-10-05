@@ -73,10 +73,11 @@ export interface ActionTemplatePreviewMaterial {
 
 /** Page-local material replacement. It is never persisted to suite state. */
 export interface ActionTemplatePreviewMaterialOverride {
-	readonly slot: PetVisualSlot;
+	readonly id: string;
+	readonly assetKey: string;
 	readonly src: string;
 	readonly label: string | null;
-	readonly source: "default-pet-material" | "local-file";
+	readonly source: "gallery";
 }
 
 export interface ActionTemplatePreviewAssetView {

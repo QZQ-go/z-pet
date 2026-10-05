@@ -11,6 +11,8 @@ import {
 	type PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from "../state/pet-system-suite-template";
+import type { PetPreferences } from "../state/pet-preferences";
+import type { ActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
 import { mountActionTemplatesPage } from "./action-templates-page";
 
@@ -36,6 +38,20 @@ const SUITE_LESS_TEMPLATE = {
 	},
 } as const;
 
+function createGalleryCatalog(): ActionEditorPickerCatalog {
+	const galleryItems = [{
+		id: "gallery-custom", assetId: "user:preview/custom", suiteId: "preview-suite",
+		name: "图库自选图", originalImageName: "custom.webp", userImageName: "", src: "/gallery-custom.webp",
+	}, {
+		id: "gallery-legacy", suiteId: "preview-suite",
+		name: "历史图片", originalImageName: "legacy.webp", userImageName: "", src: "/gallery-legacy.webp",
+	}];
+	const systemItems = [{
+		id: "system-preview", assetId: "system:preview", title: "系统图片", description: "", src: "/gallery-system.webp",
+	}];
+	return { galleryItems, systemItems, allItems: [...galleryItems, ...systemItems] };
+}
+
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
 	cleanup?.();
@@ -54,6 +70,8 @@ function mountPage(
 		initialViewMode?: "all" | "current-suite";
 		initialStateFilter?: string;
 		previewData?: ReturnType<typeof createActionWorkflowPreviewData>;
+		getGalleryCatalog?: () => ActionEditorPickerCatalog;
+		getGalleryPreferences?: () => Pick<PetPreferences, "gallerySystemItemNames">;
 	} = {},
 ) {
 	const viewModel = createActionTemplatesViewModel({
@@ -72,6 +90,8 @@ function mountPage(
 		initialActionGroupId: options.initialActionGroupId ?? null,
 		initialViewMode: options.initialViewMode,
 		initialStateFilter: options.initialStateFilter as "all",
+		getGalleryCatalog: options.getGalleryCatalog ?? createGalleryCatalog,
+		getGalleryPreferences: options.getGalleryPreferences ?? (() => ({ gallerySystemItemNames: {} })),
 	});
 	return { host, viewModel, previewData };
 }
@@ -105,6 +125,17 @@ function stage(host: HTMLElement): HTMLElement {
 
 function phase(host: HTMLElement): string {
 	return host.querySelector<HTMLElement>("[data-action-templates-page]")!.dataset.actionTemplatesPhase!;
+}
+
+function selectGalleryItem(host: HTMLElement, itemId = "gallery-custom"): void {
+	click(host.querySelector("[data-action-templates-material-open]"));
+	click(host.querySelector(`[data-action-editor-picker-item="${itemId}"]`));
+}
+
+function expectStageMaterial(host: HTMLElement, src: string): void {
+	const images = Array.from(stage(host).querySelectorAll("img"));
+	expect(images.length).toBeGreaterThan(0);
+	expect(images.every((image) => image.getAttribute("src") === src)).toBe(true);
 }
 
 describe("action-templates-page", () => {
@@ -183,23 +214,184 @@ describe("action-templates-page", () => {
 		expect(host.querySelectorAll("[data-action-templates-template]").length).toBeGreaterThan(1);
 	});
 
-	it("labels the semantic sections and keeps bundled material changes preview-only", () => {
-		const { host, viewModel } = mountPage();
+	it("selects a gallery image for the page without changing the host projection or catalog", () => {
+		const previewData = createActionWorkflowPreviewData();
+		const catalog = createGalleryCatalog();
+		const hostSnapshot = structuredClone(previewData);
+		const catalogSnapshot = structuredClone(catalog);
+		const { host, viewModel } = mountPage({ previewData, getGalleryCatalog: () => catalog });
 		expect(host.querySelector('[data-action-templates-view="all"]')?.textContent).toBe("模板库");
 		expect(host.querySelector('[data-action-templates-view="current-suite"]')?.textContent).toBe("当前桌宠动作");
-		const template = viewModel.templateLibraryItems.find((entry) =>
-			entry.baseSlot.id !== "idle" && entry.templateLibraryMaterials.some((material) => !material.isDefault),
-		);
-		expect(template).toBeDefined();
-		clickTemplateCard(host, template!.id);
-		const alternate = template!.templateLibraryMaterials.find((material) => !material.isDefault)!;
-		click(host.querySelector(`[data-action-templates-material="${alternate.id}"]`));
+		clickTemplateCard(host, "expression-angry-pop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		selectGalleryItem(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(host.querySelector("[data-action-templates-gallery-modal]")).toBeNull();
+		expectStageMaterial(host, catalog.galleryItems[0]!.src);
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("临时素材");
-		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === alternate.src)).toBe(true);
-		expect(host.querySelector<HTMLButtonElement>(`[data-action-templates-material="${alternate.id}"]`)?.getAttribute("aria-selected")).toBe("true");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-angry-pop");
 		click(host.querySelector("[data-action-templates-material-reset]"));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		const defaultSrc = viewModel.templateLibraryItems.find((entry) => entry.id === "expression-angry-pop")!.templateLibraryPreviewAsset.src;
+		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === defaultSrc)).toBe(true);
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
+		expect(previewData).toEqual(hostSnapshot);
+		expect(catalog).toEqual(catalogSnapshot);
+	});
+
+	it("keeps one gallery image across slots, filtering, natural fallback, stop and replay", () => {
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		selectGalleryItem(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expectStageMaterial(host, "/gallery-custom.webp");
+		vi.advanceTimersByTime(5_000 + PET_FLIP_TRANSITION_MS);
+		expect(phase(host)).toBe("idle");
+		expectStageMaterial(host, "/gallery-custom.webp");
+
+		const filter = host.querySelector<HTMLSelectElement>("[data-action-templates-state-filter]")!;
+		filter.value = "user-feedback";
+		filter.dispatchEvent(new Event("change", { bubbles: true }));
+		clickTemplateCard(host, "peek-out");
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
+		expectStageMaterial(host, "/gallery-custom.webp");
+		clickStop(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(phase(host)).toBe("idle");
+		expectStageMaterial(host, "/gallery-custom.webp");
+		clickReplay(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(phase(host)).toBe("action");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("peek-out");
+		expectStageMaterial(host, "/gallery-custom.webp");
+	});
+
+	it("keeps the gallery choice out of current-pet playback and restores it when returning", () => {
+		const previewData = createActionWorkflowPreviewData();
+		const target = previewData.projection.actionGroups.find((group) => group.id === "rest-phone")!;
+		const material = { ...target.materialPool.enabledMaterials[0]!, src: "/current-pet-phone.webp" };
+		previewData.projection.actionGroups = previewData.projection.actionGroups.map((group) => group.id === target.id ? {
+			...group,
+			materialPool: { ...group.materialPool, usesLegacySingleMaterial: true, materials: [material], enabledMaterials: [material], coverMaterial: material },
+			resolvedVisual: { src: material.src, hitTestSrc: material.src, assetKey: material.id },
+		} : group);
+		const snapshot = structuredClone(previewData);
+		const { host } = mountPage({
+			previewData,
+			editorInput: {
+				appearanceSources: { "rest-phone": material.src },
+				actionGroupSettings: {},
+			},
+			initialTemplateId: "expression-angry-pop",
+		});
+		selectGalleryItem(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expectStageMaterial(host, "/gallery-custom.webp");
+		click(host.querySelector('[data-action-templates-view="current-suite"]'));
+		click(host.querySelector('[data-action-templates-suite-group="rest-phone"]'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(host.querySelector("[data-action-templates-material-open]")).toBeNull();
+		expectStageMaterial(host, material.src);
+		click(host.querySelector('[data-action-templates-view="all"]'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expectStageMaterial(host, "/gallery-custom.webp");
+		expect(previewData).toEqual(snapshot);
+	});
+
+	it("allows a valid legacy gallery image without a saved asset reference", () => {
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		selectGalleryItem(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		click(host.querySelector("[data-action-templates-material-open]"));
+		const legacy = host.querySelector<HTMLButtonElement>('[data-action-editor-picker-item="gallery-legacy"]');
+		expect(legacy?.disabled).toBe(false);
+		click(legacy);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(host.querySelector("[data-action-templates-gallery-modal]")).toBeNull();
+		expectStageMaterial(host, "/gallery-legacy.webp");
+		clickReplay(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expectStageMaterial(host, "/gallery-legacy.webp");
+	});
+
+	it("searches the gallery and closes without restarting the running preview", () => {
+		const { host } = mountPage({ initialTemplateId: "peek-out" });
+		selectGalleryItem(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const originalStage = stage(host);
+		const opener = host.querySelector<HTMLButtonElement>("[data-action-templates-material-open]")!;
+		opener.focus();
+		click(opener);
+		const search = host.querySelector<HTMLInputElement>("[data-action-editor-picker-search]")!;
+		search.value = "历史";
+		search.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(host.querySelector('[data-action-editor-picker-item="gallery-legacy"]')).not.toBeNull();
+		expect(host.querySelector('[data-action-editor-picker-item="gallery-custom"]')).toBeNull();
+		click(host.querySelector("[data-action-templates-gallery-close]"));
+		expect(host.querySelector("[data-action-templates-gallery-modal]")).toBeNull();
+		expect(stage(host)).toBe(originalStage);
+		expect(phase(host)).toBe("action");
+		expectStageMaterial(host, "/gallery-custom.webp");
+
+		click(opener);
+		const dialogSearch = host.querySelector<HTMLInputElement>("[data-action-editor-picker-search]")!;
+		dialogSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(host.querySelector("[data-action-templates-gallery-modal]")).toBeNull();
+		expect(document.activeElement).toBe(opener);
+		expect(phase(host)).toBe("action");
+		expectStageMaterial(host, "/gallery-custom.webp");
+	});
+
+	it("retains the selected gallery identity when two entries share one image URL", () => {
+		const catalog = createGalleryCatalog();
+		catalog.galleryItems.push({
+			...catalog.galleryItems[0]!, id: "gallery-duplicate", assetId: "user:preview/duplicate", userImageName: "同源备选图",
+		});
+		catalog.allItems = [...catalog.galleryItems, ...catalog.systemItems];
+		const { host } = mountPage({ initialTemplateId: "peek-out", getGalleryCatalog: () => catalog });
+		selectGalleryItem(host, "gallery-duplicate");
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		click(host.querySelector("[data-action-templates-material-open]"));
+		expect(host.querySelector('[data-action-editor-picker-item="gallery-duplicate"]')?.getAttribute("data-action-editor-picker-item-current")).toBe("true");
+		expect(host.querySelector('[data-action-editor-picker-item="gallery-duplicate"]')?.getAttribute("data-action-editor-picker-item-applied")).toBe("true");
+		expect(host.querySelector('[data-action-editor-picker-item="gallery-custom"]')?.getAttribute("data-action-editor-picker-item-current")).toBe("false");
+		expect(host.querySelector('[data-action-editor-picker-item="gallery-custom"]')?.getAttribute("data-action-editor-picker-item-applied")).toBe("false");
+	});
+
+	it("rejects a gallery item that disappeared while the picker was open and keeps the old image", () => {
+		let catalog = createGalleryCatalog();
+		const { host } = mountPage({ initialTemplateId: "peek-out", getGalleryCatalog: () => catalog });
+		selectGalleryItem(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		click(host.querySelector("[data-action-templates-material-open]"));
+		catalog = { galleryItems: [], systemItems: [], allItems: [] };
+		click(host.querySelector('[data-action-editor-picker-item="gallery-legacy"]'));
+		expect(host.querySelector("[data-action-templates-gallery-modal]")).not.toBeNull();
+		const error = host.querySelector<HTMLElement>("[data-action-templates-gallery-error]");
+		expect(error?.hidden).toBe(false);
+		expect(error?.textContent).toContain("不可用");
+		expect(phase(host)).toBe("action");
+		expectStageMaterial(host, "/gallery-custom.webp");
+		click(host.querySelector("[data-action-templates-gallery-close]"));
+		expect(host.querySelector("[data-action-templates-gallery-modal]")).toBeNull();
+	});
+
+	it("drops the temporary gallery choice and dialog when the page is destroyed", () => {
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		selectGalleryItem(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		click(host.querySelector("[data-action-templates-material-open]"));
+		cleanup?.();
+		cleanup = undefined;
+		expect(host.querySelector("[data-action-templates-gallery-modal]")).toBeNull();
+		expect(host.querySelector(".pet-stage")).toBeNull();
+		host.remove();
+		const remounted = mountPage({ initialTemplateId: "expression-angry-pop" });
+		expect(remounted.host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
+		expect(remounted.host.querySelector<HTMLButtonElement>("[data-action-templates-material-reset]")?.disabled).toBe(true);
+		clickPlay(remounted.host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(Array.from(stage(remounted.host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/gallery-custom.webp")).toBe(false);
 	});
 
 	it("uses the shared select menu for the state-group filter", () => {
@@ -548,13 +740,21 @@ describe("action-templates-page", () => {
 	});
 
 	it("categorizes image failures and gives a repair direction", () => {
-		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
-		clickPlay(host);
+		const { host, viewModel } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		selectGalleryItem(host);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expectStageMaterial(host, "/gallery-custom.webp");
 		const image = stage(host).querySelector("img");
 		expect(image).not.toBeNull();
 		image!.dispatchEvent(new Event("error", { bubbles: true }));
 
 		expect(host.querySelector<HTMLElement>("[data-action-templates-hud-title]")?.textContent).toBe("素材加载失败");
 		expect(host.querySelector<HTMLElement>("[data-action-templates-hud-detail]")?.textContent).toContain("恢复默认");
+		click(host.querySelector("[data-action-templates-material-reset]"));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(["action", "hold"]).toContain(phase(host));
+		const defaultSrc = viewModel.templateLibraryItems.find((entry) => entry.id === "expression-angry-pop")!.templateLibraryPreviewAsset.src;
+		expect(Array.from(stage(host).querySelectorAll("img")).some((stageImage) => stageImage.getAttribute("src") === defaultSrc)).toBe(true);
+		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-material-reset]")?.disabled).toBe(true);
 	});
 });

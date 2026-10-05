@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-10-05
-> 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板页分区素材隔离落点
+> 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板库图库临时选图边界
 
 ## 职责
 
@@ -319,7 +319,9 @@
 第二个受控例外是共享隔离预览 session（`src/runtime/action-preview-session.ts`，2026-10-03 记录）：playground 工作流预览、蓝图试演与 `动作模板` 展览页共用的 `ActionPreviewSession` 在隔离 runtime 中执行真实 `play-action-group` / `stop-action-group` 命令，消费宿主 projection 的副本，不改写 contract、持久化绑定或宿主 projection。它的两处受控偏差是：
 
 - `resolveActionGroup` 接缝可以在内存中替换动作组（例如当前套组无素材时替换为模板 catalog base asset 的“示例素材”、或覆盖 summary 中的模板事实）；替换只 dispatch 给隔离 runtime，并在 stop、失败、重播与销毁时恢复投影，不写入宿主 projection、preferences 或套组。展览页为无套组动作组的槽位生成的稳定合成组（`action-template-preview:<slot>`，见 `src/console/action-templates-page.ts`）同样只存在于隔离投影副本。
-- 动作模板页的“模板库”与“当前桌宠动作”共享隔离 session，但素材来源必须分区处理：模板库以默认桌宠 bundled 素材和同槽位候选为基线，页面级临时覆盖只写入内存中的 preview request / resolver；当前桌宠动作才读取 active suite 的动作组素材。覆盖不会写入 suite gallery、appearance refs、preferences 或宿主 projection，销毁、离开页面、刷新和切换套组时清理。
+- 动作模板页的“模板库”与“当前桌宠动作”共享隔离 session，但素材来源必须分区处理：模板库未选图时使用各模板对应的默认桌宠 bundled 示例，主动选图后从当前套组图库候选取一张页面级临时图片，跨模板及视觉槽位复用。覆盖只属于页面 controller 与内存中的 preview request / resolver；当前桌宠动作始终读取 active suite 的动作组真实素材。临时选择在状态组筛选和分区切换中保留，恢复默认时整页清空，销毁、离开页面、刷新和切换套组时清理，不写入 suite gallery、action group、appearance refs、preferences 或宿主 projection。
+- 模板库切换临时素材时，隔离预览的播放素材与静息回落 appearance 必须一并切换，确保 stop 及 once 自然完成后仍显示所选图片。切到当前桌宠动作时恢复其真实 appearance，上述替换不改变主桌宠运行时的素材选择或调度。
+- 图库选择复用 `src/console/action-editor-picker.ts` 的候选、搜索与缩略图投影。预览用途只要求非空图片地址，不要求可持久化的 `SuiteAssetRef`；动作组素材保存用途保留稳定引用要求。二级窗口复用控制台共享 UI，不新增原生窗口或 Tauri 权限，图片上传仍通过图片库管理入口完成。
 - 模板库中的 idle 模板可以为可理解的页面试演生成稳定的非持久合成动作组（例如使用 `action-template-preview:<slot>` 的同槽位承载），但该合成组只属于模板库隔离 projection；当前桌宠动作分区仍使用真实 idle 动作组上下文，若没有可执行 applied action，入口必须明确不可试演。
 - loop 预览不再伪造动作组停留时长，改走 runtime presence lease：`play-action-group` 携带 session 生成的 `presenceLeaseId` 与 `previewPlaybackMode: "loop"`，session 按 `PET_PRESENCE_HEARTBEAT_INTERVAL_MS`（15s）心跳 `renew-action-group-presence`，显式 `stop()` 用 `stop-action-group` 释放；心跳停止时由 runtime 自身 lease timeout（`PET_PRESENCE_LEASE_TIMEOUT_MS`，120s）回到静息。动作组 contract 中的 `duration` / hold 字段保持原值。
 - 该租约通道默认服务长期观察循环本体（`动作模板` 展览页、新增动作预览）。2026-10-04 起蓝图试演改用有界变体：请求声明 `loopHold: "group-duration"`，不生成 `presenceLeaseId`，于是 runtime 按临时态规则在动作组 `editable.durationMs` 到期时回落线路，而不是维持到显式停止。两种模式都保留动作组 `duration`，不把 loop keyframe 改播成 once。

@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0105](./verifying/ZP-2026-0105-action-template-library-and-current-pet.md) | 动作模板库与当前桌宠动作分区 | 2026-10-05 |
 | [ZP-2026-0097.1](./verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-10-02 |
 | [ZP-2026-0097.3](./verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置 UI 架构纵向试点 | 2026-10-02 |
 | [ZP-2026-0097.4](./verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 第二主题与跨窗口主题运行时 | 2026-10-02 |
@@ -64,6 +63,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0105](./done/ZP-2026-0105-action-template-library-and-current-pet.md) | 动作模板库与当前桌宠动作分区 | 2026-10-05 |
 | [ZP-2026-0106](./done/ZP-2026-0106-action-template-registry-single-source.md) | 动作模板 V1 Registry 单一事实源迁移 | 2026-10-05 |
 | [ZP-2026-0101](./done/ZP-2026-0101-action-template-definition-and-authoring.md) | 动作模板数据结构与用户创作能力 | 2026-10-04 |
 | [ZP-2026-0102](./done/ZP-2026-0102-action-template-runtime-consistency.md) | 动作模板预览、复制与运行时表现一致性 | 2026-10-04 |
