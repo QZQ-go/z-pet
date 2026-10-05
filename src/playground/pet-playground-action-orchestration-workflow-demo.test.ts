@@ -1091,6 +1091,11 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(templateSelect).not.toBeNull();
 		expect(templateSelect?.disabled).toBe(false);
 		expect((templateSelect?.options.length ?? 0) > 1).toBe(true);
+		expect(templateSelect?.querySelectorAll('optgroup').length).toBe(2);
+		expect(Array.from(templateSelect?.querySelectorAll('optgroup') ?? []).map((group) => group.label)).toEqual([
+			'当前动作组模板',
+			'其他动作组模板',
+		]);
 
 		const triggerSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger="feedback-head-pat"]');
 		expect(triggerSelect).not.toBeNull();

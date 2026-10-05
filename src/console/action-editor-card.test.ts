@@ -138,7 +138,7 @@ describe("action-editor-card", () => {
       headPatCard.querySelector(
         '[data-action-editor-trigger-tag="pet-click.head"]',
       )?.textContent,
-    ).toBe("点击头部");
+    ).toBe("摸头");
     expect(
       headPatCard
         .querySelector('[data-action-editor-trigger-tag="pet-click.head"]')
@@ -148,7 +148,7 @@ describe("action-editor-card", () => {
       expressionCard.querySelector(
         '[data-action-editor-trigger-tag="ai.action.expression"]',
       )?.textContent,
-    ).toBe("星星眼时播放");
+    ).toBe("AI 动作 · 星星眼");
     expect(
       restPhoneCard.querySelector('[data-settings-status="rest-phone"]'),
     ).not.toBeNull();

@@ -3,10 +3,14 @@ import {
 } from './pet-preferences-types';
 export type {
   PetTriggerBindings,
+  PetTriggerSemantic,
+  PetTriggerSourceKey,
   PetTriggerToken,
 } from './pet-trigger-bindings';
 export {
   DEFAULT_PET_TRIGGER_BINDINGS,
+  PET_TRIGGER_SEMANTICS,
+  PET_TRIGGER_SEMANTICS_BY_TOKEN,
   PET_TRIGGER_TOKENS,
   SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
   sanitizePetTriggerBindings,

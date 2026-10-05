@@ -5,6 +5,7 @@ import {
 	adaptAppliedPetActionForMode,
 	adaptAppliedPetActionForModeResult,
 	getAppliedPetActionsForMode,
+	getSlotLocalAppliedPetActionsForMode,
 	getRuntimeActionTemplateCatalogEntries,
 	getRuntimeActionTemplateCatalog,
 	type PetAppliedPetAction,
@@ -81,6 +82,20 @@ export interface PetActionEditorActionGroupEditableProjection {
 	isCustomized: boolean;
 }
 
+export type PetActionTemplateCandidateScope =
+	| "slot-local"
+	| "shared-representative"
+	| "cross-slot";
+
+const ACTION_TEMPLATE_CANDIDATE_GROUP_LABELS: Record<
+	PetActionTemplateCandidateScope,
+	string
+> = {
+	"slot-local": "当前动作组模板",
+	"shared-representative": "共享代表模板",
+	"cross-slot": "其他动作组模板",
+};
+
 export interface PetActionEditorActionGroupResolvedVisual {
 	src: string;
 	hitTestSrc: string;
@@ -120,6 +135,15 @@ export interface PetActionEditorActionGroupSummary {
 		message?: string;
 	}>;
 	availableAppliedActions: Array<{ id: string; label: string }>;
+	templateCandidateGroups: Array<{
+		scope: PetActionTemplateCandidateScope;
+		label: string;
+		options: Array<{
+			id: string;
+			label: string;
+			baseSlot: PetVisualSlot;
+		}>;
+	}>;
 	defaultAppliedActionId: string | null;
 	selectedAppliedActionId: string | null;
 	runtimeSelectedAppliedActionId: string | null;
@@ -830,6 +854,20 @@ function normalizeMaterialProjectionAssetRef(
 	return assetRef;
 }
 
+function resolveActionTemplateCandidateScope(
+	slot: PetVisualSlot,
+	localCandidateIds: ReadonlySet<string>,
+	action: PetAppliedPetAction,
+): PetActionTemplateCandidateScope {
+	if (action.definition.baseSlot === slot) {
+		return "slot-local";
+	}
+
+	return localCandidateIds.has(action.reviewActionId)
+		? "shared-representative"
+		: "cross-slot";
+}
+
 function createActionGroupSummary(
 	slot: PetVisualSlot,
 	definition: PetActionEditorActionGroupDefinition,
@@ -874,6 +912,37 @@ function createActionGroupSummary(
 		id: action.reviewActionId,
 		label: resolveActionEditorAppliedActionLabel(slot, action.label),
 	}));
+	const localCandidateIds = new Set(
+		getSlotLocalAppliedPetActionsForMode(slot, options.templateDefinitions).map(
+			(action) => action.reviewActionId,
+		),
+	);
+	const templateCandidateGroups = (
+		[
+			"slot-local",
+			"shared-representative",
+			"cross-slot",
+		] as const
+	)
+		.map((scope) => ({
+			scope,
+			label: ACTION_TEMPLATE_CANDIDATE_GROUP_LABELS[scope],
+			options: appliedActions
+				.filter(
+					(action) =>
+						resolveActionTemplateCandidateScope(
+							slot,
+							localCandidateIds,
+							action,
+						) === scope,
+				)
+				.map((action) => ({
+					id: action.reviewActionId,
+					label: resolveActionEditorAppliedActionLabel(slot, action.label),
+					baseSlot: action.definition.baseSlot as PetVisualSlot,
+				})),
+		}))
+		.filter((group) => group.options.length > 0);
 	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(slot);
 	const defaultAppliedAction = defaultAppliedActionId
 		? (appliedActions.find(
@@ -939,6 +1008,7 @@ function createActionGroupSummary(
 	return {
 		templateCatalogEntries,
 		availableAppliedActions,
+		templateCandidateGroups,
 		defaultAppliedActionId: defaultAppliedAction?.reviewActionId ?? null,
 		selectedAppliedActionId,
 		runtimeSelectedAppliedActionId,

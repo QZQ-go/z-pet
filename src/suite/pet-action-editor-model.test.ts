@@ -725,6 +725,30 @@ describe("pet-action-editor-model", () => {
 			id: "expression-angry-pop",
 			label: "强力回弹歪头",
 		});
+		expect(restPhone?.summary.templateCandidateGroups).toEqual([
+			{
+				scope: "shared-representative",
+				label: "共享代表模板",
+				options: [
+					{
+						id: "expression-angry-pop",
+						label: "强力回弹歪头",
+						baseSlot: "expression-angry",
+					},
+				],
+			},
+			{
+				scope: "cross-slot",
+				label: "其他动作组模板",
+				options: expect.arrayContaining([
+					{
+						id: "soft-breath",
+						label: "静息",
+						baseSlot: "idle",
+					},
+				]),
+			},
+		]);
 
 		expect(working).toMatchObject({
 			editable: {
@@ -744,6 +768,30 @@ describe("pet-action-editor-model", () => {
 			id: "expression-angry-pop",
 			label: "强力回弹歪头",
 		});
+		expect(working?.summary.templateCandidateGroups).toEqual([
+			{
+				scope: "shared-representative",
+				label: "共享代表模板",
+				options: [
+					{
+						id: "expression-angry-pop",
+						label: "强力回弹歪头",
+						baseSlot: "expression-angry",
+					},
+				],
+			},
+			{
+				scope: "cross-slot",
+				label: "其他动作组模板",
+				options: expect.arrayContaining([
+					{
+						id: "soft-breath",
+						label: "静息",
+						baseSlot: "idle",
+					},
+				]),
+			},
+		]);
 	});
 
 	it("exposes basic LLM-controlled expression action templates", () => {
@@ -905,6 +953,16 @@ describe("pet-action-editor-model", () => {
 		});
 		expect(model.actionGroups.find((group) => group.id === "rest-phone")?.summary).toMatchObject({
 			requiredMotionDurationMs: 900, previewAppliedActionMotionCycleMs: 3400, previewAppliedActionMotionDurationMs: 3400,
+		});
+		const restPhone = model.actionGroups.find((group) => group.id === "rest-phone");
+		expect(
+			restPhone?.summary.templateCandidateGroups
+				.find((group) => group.scope === "cross-slot")
+				?.options,
+		).toContainEqual({
+			id: template.id,
+			label: "Slow tilt",
+			baseSlot: "idle",
 		});
 		expect(model.actionGroups.find((group) => group.id === "working")?.summary).toMatchObject({
 			previewAppliedActionMotionCycleMs: null, previewAppliedActionMotionDurationMs: 900,

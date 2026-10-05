@@ -1,23 +1,15 @@
-export const PET_TRIGGER_TOKENS = [
-  "pet-click.head",
-  "pet-click.body",
-  "context-menu.feedback",
-  "scheduler.free-activity",
-  "ai.action.expression",
-  "ai.action.expression-singing",
-  "ai.action.expression-crying",
-  "ai.action.expression-angry",
-  "ai.action.expression-happy",
-  "ai.action.expression-sleepy",
-  "ai.action.expression-smug",
-  "ai.action.expression-confused",
-  "ai.expression.happy",
-  "ai.expression.shy",
-  "ai.presence.thinking",
-  "ai.presence.working",
-] as const;
-
-export type PetTriggerToken = (typeof PET_TRIGGER_TOKENS)[number];
+export {
+  PET_TRIGGER_SEMANTICS,
+  PET_TRIGGER_SEMANTICS_BY_TOKEN,
+  PET_TRIGGER_TOKENS,
+  type PetTriggerSemantic,
+  type PetTriggerSourceKey,
+  type PetTriggerToken,
+} from './pet-trigger-semantics';
+import {
+  PET_TRIGGER_TOKENS,
+  type PetTriggerToken,
+} from './pet-trigger-semantics';
 
 export type PetTriggerBindings = Record<
   Exclude<PetTriggerToken, "ai.presence.working">,

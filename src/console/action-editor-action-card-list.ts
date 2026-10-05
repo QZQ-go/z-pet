@@ -1,5 +1,6 @@
 import type {
   PetActionEditorActionGroup,
+  PetActionEditorActionGroupSummary,
   PetActionEditorStateGroupId,
   PetActionGroupMaterialProjection,
 } from "../suite/pet-action-editor-model";
@@ -755,6 +756,29 @@ function renderActionEditorActionGroupActions({
 	`.trim();
 }
 
+function renderActionTemplateOptions(
+  summary: PetActionEditorActionGroupSummary,
+): string {
+  if (summary.availableAppliedActions.length === 0) {
+    return '<option value="" selected>该动作组尚未注册模板</option>';
+  }
+
+  const renderOption = (action: { id: string; label: string }): string =>
+    `<option value="${escapeHtml(action.id)}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${escapeHtml(action.label)}</option>`;
+
+  const groups = summary.templateCandidateGroups ?? [];
+  if (groups.length === 0) {
+    return summary.availableAppliedActions.map(renderOption).join("");
+  }
+
+  return groups
+    .map(
+      (group) =>
+        `<optgroup label="${escapeHtml(group.label)}">${group.options.map(renderOption).join("")}</optgroup>`,
+    )
+    .join("");
+}
+
 function renderActionEditorAdvancedControls({
   actionGroup,
   triggerBindings,
@@ -807,12 +831,7 @@ function renderActionEditorAdvancedControls({
 							${
             summary.availableAppliedActions.length === 0
               ? `<option value="" selected>该动作组尚未注册模板</option>`
-              : `${idleDefaultOption}${summary.availableAppliedActions
-                  .map(
-                    (action) =>
-                      `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-                  )
-	                  .join("")}`
+              : `${idleDefaultOption}${renderActionTemplateOptions(summary)}`
           }
 						</select>
 					</label>

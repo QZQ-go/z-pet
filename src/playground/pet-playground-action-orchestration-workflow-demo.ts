@@ -460,6 +460,20 @@ function renderTriggerSourceOptgroup(
 	return `<optgroup label="${TRIGGER_SOURCE_GROUP_LABELS[sourceKey]}">${options.map((option) => `<option value="${option.token}"${option.token === selectedToken ? ' selected' : ''}>${option.label}</option>`).join('')}</optgroup>`;
 }
 
+function renderTemplateOptionGroups(action: PetActionWorkflowActionGroup): string {
+	if (action.templateOptionGroups.length === 0) {
+		return action.templateOptions
+			.map((option) => `<option value="${escapeHtml(option.id)}"${option.id === action.selectedAppliedActionId ? ' selected' : ''}>${escapeHtml(option.label)}</option>`)
+			.join('');
+	}
+
+	return action.templateOptionGroups
+		.map((group) => `<optgroup label="${escapeHtml(group.label)}">${group.options
+			.map((option) => `<option value="${escapeHtml(option.id)}"${option.id === action.selectedAppliedActionId ? ' selected' : ''}>${escapeHtml(option.label)}</option>`)
+			.join('')}</optgroup>`)
+		.join('');
+}
+
 function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, editable: boolean): string {
 	if (!editable) {
 		return `
@@ -489,10 +503,11 @@ function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, ed
 	const durationOutput = action.canEditDuration
 		? `<output data-action-workflow-duration-output="${action.id}">${action.duration}</output>`
 		: '';
+	const templateOptionGroups = renderTemplateOptionGroups(action);
 	const templateControl = action.canEditTemplate && action.templateOptions.length > 0
 		? `<select class="pet-ui-select" data-action-workflow-template="${action.id}" aria-label="动作模板">
 				${action.usesSystemDefault ? `<option value=""${action.selectedAppliedActionId === null ? ' selected' : ''}>默认待机</option>` : ''}
-				${action.templateOptions.map((option) => `<option value="${option.id}"${option.id === action.selectedAppliedActionId ? ' selected' : ''}>${option.label}</option>`).join('')}
+				${templateOptionGroups}
 			</select>`
 		: `<select class="pet-ui-select" disabled><option>${action.template}</option></select>`;
 	const triggerControl = action.canBindToTriggers

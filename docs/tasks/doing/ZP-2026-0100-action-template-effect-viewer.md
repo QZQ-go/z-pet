@@ -4,7 +4,7 @@ Priority: P1
 Title: 动作模板展览页与蓝图 Inspector 正式落实
 Owner: qzq
 Created: 2026-10-03
-Updated: 2026-10-04
+Updated: 2026-10-05
 Scope: action-template-viewer, blueprint-inspector, action-preview, console
 Source: user-confirmation-2026-10-03
 Parent: ZP-2026-0010
@@ -25,6 +25,15 @@ Related: docs/design/action-orchestration-workspace/INDEX.md, docs/architecture/
 - 2026-10-04 用户反馈「交互蓝图里循环动作不会自动回到静息」：蓝图试演改为有界 loop（`loopHold: "group-duration"`，不建立 presence lease），按动作组停留时长回落；`动作模板` 展览页与新增动作预览的租约持续观察语义不变。逐模板与真桌宠 runtime 的一一对应仍属后续范围。
 - 下一步：在当前实现上完成仓库门禁和剩余浏览器证据，不重复抽取已落地的 session 或重建展览页；每次独立切片同步实现入口、验证范围和 `Updated` 日期。
 - 2026-10-04 用户反馈后的预览一致性修复已完成：[ZP-2026-0102](../done/ZP-2026-0102-action-template-runtime-consistency.md)统一目标组、live playback、节奏和功耗条件，明确idle不可试演，并补旧卡片计时、同槽位多组选择和显式空素材池边界。新增正常runtime / preview直接对照及三尺寸浏览器证据，原调查基线及修复回执见[一致性调查](../../material/reports/action-template-runtime-consistency-investigation-2026-10-04.md)。本任务其他剩余范围继续按上方摘要推进。
+
+## 2026-10-05 动作模板候选与触发语义收敛
+
+- 蓝图 Inspector 与动作编辑器的模板候选继续保留合法的跨动作组选择，但按“当前动作组模板 / 共享代表模板 / 其他动作组模板”分组，避免把动作组与模板误认为一对一关系。
+- 16 个触发 token 的名称、来源、状态组和提示语集中到 `src/state/pet-trigger-semantics.ts`，动作编辑器与交互蓝图共同消费；截图中的“摸头 / AI 动作 · 困倦”等名称不再由两个表面各自维护。
+- `PetActionEditorActionGroupSummary` 输出分组候选，Blueprint workflow view model 同时保留扁平兼容字段；旧摘要 fixture 缺少分组时仍按原选项渲染。
+- 本切片的验证范围：候选分组模型、蓝图 optgroup、动作编辑器下拉、触发语义交叉校验；完整仓库门禁与真实页面复核已完成。
+- 收尾门禁：`npm test` 通过（306 个测试文件、3698 个用例通过、1 个跳过），`npm run build` 与 `npm run docs:check` 通过，`npx tsc --noEmit` 通过。
+- 浏览器复核：在同一 WebView 任务中检查 `1100×760 / 820×620 / 560×420`，模板下拉实际生成“当前动作组模板 / 其他动作组模板” optgroup，16 个触发名称与动作编辑器一致；三档均无页面级横向溢出。截图仅作本机临时观察，未写入仓库。
 
 ## 结论先行
 

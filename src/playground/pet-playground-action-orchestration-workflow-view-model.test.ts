@@ -173,6 +173,42 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		expect(chain?.action.templateCompatibility).toBe('compatible');
 	});
 
+	it('groups action template choices by local and cross-slot reuse scope', () => {
+		const viewModel = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '默认桌宠',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+		});
+
+		const freeActivity = viewModel.stateGroups.find((group) => group.id === 'free-activity');
+		const phone = freeActivity?.actions.find((action) => action.id === 'rest-phone');
+
+		expect(phone?.templateOptionGroups).toEqual([
+			{
+				scope: 'shared-representative',
+				label: '共享代表模板',
+				options: [
+					{
+						id: 'expression-angry-pop',
+						label: '强力回弹歪头',
+						baseSlot: 'expression-angry',
+					},
+				],
+			},
+			{
+				scope: 'cross-slot',
+				label: '其他动作组模板',
+				options: expect.arrayContaining([
+					{
+						id: 'soft-breath',
+						label: '静息',
+						baseSlot: 'idle',
+					},
+				]),
+			},
+		]);
+	});
+
 	it('keeps technical ids out of user-facing labels', () => {
 		const viewModel = createPetActionOrchestrationWorkflowViewModel({
 			suiteName: '默认桌宠',
