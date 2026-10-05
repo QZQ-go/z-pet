@@ -363,4 +363,30 @@ describe("action-templates-view-model", () => {
 			expect.arrayContaining(["soft-breath", "expression-angry-pop", "expression-angry-pop"]),
 		);
 	});
+
+	it("projects a default-pet library material separately from active-suite material", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: { "rest-phone": "/suite/rest-phone.webp" },
+			actionGroupSettings: {},
+		});
+		const template = findTemplate(viewModel, "expression-angry-pop");
+
+		expect(viewModel.templateLibraryItems).toEqual(viewModel.exhibitTemplates);
+		expect(viewModel.currentPetActionGroups).toEqual(viewModel.currentSuiteGroups);
+		expect(template.previewAsset).toMatchObject({
+			source: "current-suite-material",
+			src: "/suite/rest-phone.webp",
+		});
+		expect(template.templateLibraryPreviewAsset).toMatchObject({
+			source: "default-pet-material",
+			isSampleAsset: true,
+		});
+		expect(template.templateLibraryPreviewAsset.src).not.toBe("/suite/rest-phone.webp");
+		expect(template.templateLibraryMaterials[0]).toMatchObject({
+			slot: "expression-angry",
+			source: "default-pet-material",
+			isDefault: true,
+		});
+		expect(template.templateLibraryMaterials.some((material) => !material.isDefault)).toBe(true);
+	});
 });

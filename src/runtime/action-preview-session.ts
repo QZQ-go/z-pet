@@ -87,6 +87,8 @@ export interface ActionPreviewSession<TRequest extends ActionPreviewRequest = Ac
 	play(request: TRequest): void;
 	stop(): void;
 	replay(): void;
+	/** Update the isolated preview appearance without changing host state. */
+	updateAppearance(appearance: PetAppearanceConfig): void;
 	destroy(): void;
 	getState(): ActionPreviewSessionState<TRequest>;
 }
@@ -402,6 +404,10 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	return {
 		play, stop,
 		replay() { if (state.lastRequest) play(state.lastRequest); },
+		updateAppearance(nextAppearance: PetAppearanceConfig) {
+			if (disposed) return;
+			void runtime.dispatch({ type: 'update-appearance', appearance: nextAppearance });
+		},
 		destroy() {
 			disposed = true;
 			requestGeneration += 1;

@@ -131,6 +131,100 @@
   width: 100%;
 }
 
+.console-action-templates__material-picker {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--console-action-templates-line);
+}
+
+.console-action-templates__material-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.console-action-templates__material-picker-head > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.console-action-templates__material-picker-head strong {
+  color: var(--pet-ui-text);
+  font-size: 12px;
+}
+
+.console-action-templates__material-picker-head span,
+.console-action-templates__material-picker small {
+  color: var(--pet-ui-text-subtle);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.console-action-templates__material-picker .pet-ui-button {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.console-action-templates__material-reset {
+  flex: 0 0 auto;
+}
+
+.console-action-templates__material-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.console-action-templates__material-option {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--pet-ui-radius-control);
+  background: transparent;
+  color: var(--pet-ui-text-subtle);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.console-action-templates__material-option:hover,
+.console-action-templates__material-option.is-selected {
+  border-color: var(--pet-ui-accent);
+  background: var(--console-action-templates-selected);
+  color: var(--pet-ui-text);
+}
+
+.console-action-templates__material-option:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 1px;
+}
+
+.console-action-templates__material-option img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: calc(var(--pet-ui-radius-control) - 2px);
+}
+
+.console-action-templates__material-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-action-templates__material-empty {
+  grid-column: 1 / -1;
+  color: var(--pet-ui-text-subtle);
+  font-size: 10px;
+}
+
 .console-action-templates__list {
   display: flex;
   flex: 1;

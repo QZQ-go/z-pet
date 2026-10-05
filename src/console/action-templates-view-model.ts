@@ -13,6 +13,7 @@ import {
 } from "../runtime/pet-applied-actions";
 import { resolveAppliedActionLivePlaybackMode, resolveAppliedActionMotionDurationMs } from "../runtime/pet-motion-lifecycle";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
 import { getRequiredMotionDurationMsForPresets } from "../runtime/pet-motion-contract";
 import type {
 	PetActionEditorActionGroup,
@@ -61,15 +62,34 @@ export type ActionTemplateRuntimeAvailability =
 			readonly repairDirection: string;
 	  };
 
-export type ActionTemplatePreviewAssetSource = "current-suite-material" | "catalog-base";
+export type ActionTemplatePreviewAssetSource =
+	| "current-suite-material"
+	| "catalog-base"
+	| "default-pet-material"
+	| "temporary-override";
+
+/** A same-slot bundled material available to the template library. */
+export interface ActionTemplatePreviewMaterial {
+	readonly id: string;
+	readonly slot: PetVisualSlot;
+	readonly src: string;
+	readonly label: string | null;
+	readonly source: "default-pet-material";
+	readonly isDefault: boolean;
+}
+
+/** Page-local material replacement. It is never persisted to suite state. */
+export interface ActionTemplatePreviewMaterialOverride {
+	readonly slot: PetVisualSlot;
+	readonly src: string;
+	readonly label: string | null;
+	readonly source: "default-pet-material" | "local-file";
+}
 
 export interface ActionTemplatePreviewAssetView {
 	readonly source: ActionTemplatePreviewAssetSource;
 	readonly src: string | null;
-	/**
-	 * 仅 catalog-base 示例素材为 true。示例素材只承担展示与预览，
-	 * 不代表当前套组已保存配置，也不影响 runtime 注册与兼容性事实。
-	 */
+	/** Preview-only sample material does not represent saved suite configuration. */
 	readonly isSampleAsset: boolean;
 	readonly materialLabel: string | null;
 	readonly note: string | null;
@@ -170,6 +190,10 @@ export interface ActionTemplateView {
 		readonly motionDurationBySlot: Readonly<Partial<Record<PetVisualSlot, number>>>;
 	};
 	readonly previewAsset: ActionTemplatePreviewAssetView;
+	/** Stable default-pet material used by the template-library preview. */
+	readonly templateLibraryPreviewAsset: ActionTemplatePreviewAssetView;
+	/** Same-slot default-pet materials offered to the library picker. */
+	readonly templateLibraryMaterials: readonly ActionTemplatePreviewMaterial[];
 	/** Catalog base asset used only when a selected action group has no material. */
 	readonly catalogBaseAssetSrc: string | null;
 	readonly currentSuiteUsage: {
@@ -186,8 +210,12 @@ export interface ActionTemplatesViewModel {
 	readonly allTemplates: readonly ActionTemplateView[];
 	/** runtime 已注册且通过运动契约检查的模板，作为展览页「全部模板」默认列表。 */
 	readonly exhibitTemplates: readonly ActionTemplateView[];
+	/** Semantic alias for the template-library section. */
+	readonly templateLibraryItems: readonly ActionTemplateView[];
 	/** 当前套组的动作组视图，保留编辑模型顺序与状态组上下文。 */
 	readonly currentSuiteGroups: readonly ActionTemplateCurrentSuiteGroupView[];
+	/** Semantic alias for the current-pet section. */
+	readonly currentPetActionGroups: readonly ActionTemplateCurrentSuiteGroupView[];
 	/** 当前套组显式选择或系统默认生效的模板 id（按动作组顺序去重）。 */
 	readonly currentSuiteSelectedTemplateIds: readonly string[];
 }
@@ -216,6 +244,43 @@ function normalizeMaterialSrc(src: string | null | undefined): string | null {
 	const normalizedSrc = typeof src === "string" ? src.trim() : "";
 
 	return normalizedSrc.length > 0 ? normalizedSrc : null;
+}
+
+/**
+ * Build the default-pet material candidates without consulting the active
+ * suite. The first item is always the stable bundled source used initially;
+ * additional items are same-slot bundled variants for the picker.
+ */
+export function getDefaultPetPreviewMaterials(
+	slot: PetVisualSlot,
+	defaultSrc: string | null | undefined,
+): readonly ActionTemplatePreviewMaterial[] {
+	const candidates: ActionTemplatePreviewMaterial[] = [];
+	const normalizedDefaultSrc = normalizeMaterialSrc(defaultSrc);
+	if (normalizedDefaultSrc) {
+		candidates.push({
+			id: `default-pet:${slot}`,
+			slot,
+			src: normalizedDefaultSrc,
+			label: "默认桌宠",
+			source: "default-pet-material",
+			isDefault: true,
+		});
+	}
+	const defaultItem = BUNDLED_SYSTEM_GALLERY_ITEMS.find((item) => item.src === normalizedDefaultSrc);
+	for (const item of BUNDLED_SYSTEM_GALLERY_ITEMS) {
+		if (!defaultItem || !item.id.startsWith(`${defaultItem.id}-`)) continue;
+		if (candidates.some((candidate) => candidate.src === item.src)) continue;
+		candidates.push({
+			id: item.id,
+			slot,
+			src: item.src,
+			label: item.title,
+			source: "default-pet-material",
+			isDefault: false,
+		});
+	}
+	return candidates;
 }
 
 function resolveGroupPreviewMaterial(group: PetActionEditorActionGroup): {
@@ -432,6 +497,22 @@ function createActionTemplateView(
 			if (action) motionDurationBySlot[slot] = resolveAppliedActionMotionDurationMs(action);
 		}
 	}
+	const templateLibraryMaterials = getDefaultPetPreviewMaterials(item.baseSlot as PetVisualSlot, item.baseAssetSrc);
+	const templateLibraryPreviewAsset: ActionTemplatePreviewAssetView = templateLibraryMaterials[0]
+		? {
+			source: "default-pet-material",
+			src: templateLibraryMaterials[0].src,
+			isSampleAsset: true,
+			materialLabel: templateLibraryMaterials[0].label,
+			note: "默认桌宠素材：仅用于模板库预览。",
+		}
+		: {
+			source: "default-pet-material",
+			src: null,
+			isSampleAsset: true,
+			materialLabel: null,
+			note: "默认桌宠素材不可用。",
+		};
 
 	return {
 		id: item.id,
@@ -468,6 +549,8 @@ function createActionTemplateView(
 			options.readySelections,
 			options.selectedByActionGroupIds,
 		),
+		templateLibraryPreviewAsset,
+		templateLibraryMaterials,
 		catalogBaseAssetSrc: item.baseAssetSrc,
 		currentSuiteUsage: {
 			selectedByActionGroupIds: [...options.selectedByActionGroupIds],
@@ -524,6 +607,14 @@ export function createMissingActionTemplateView(
 		previewAsset: group?.previewAsset ?? {
 			source: "catalog-base", src: null, isSampleAsset: true, materialLabel: null, note: "模板定义缺失，暂无预览素材。",
 		},
+		templateLibraryPreviewAsset: {
+			source: "default-pet-material",
+			src: null,
+			isSampleAsset: true,
+			materialLabel: null,
+			note: "模板定义缺失，暂无默认桌宠素材。",
+		},
+		templateLibraryMaterials: [],
 		catalogBaseAssetSrc: null,
 		currentSuiteUsage: {
 			selectedByActionGroupIds: selectedGroups.map((entry) => entry.actionGroupId),
@@ -691,12 +782,15 @@ export function createActionTemplatesViewModel({
 		}
 	}
 
+	const templateLibraryItems = allTemplates.filter(
+		(template) => template.runtime.availability.status === "available",
+	);
 	return {
 		allTemplates,
-		exhibitTemplates: allTemplates.filter(
-			(template) => template.runtime.availability.status === "available",
-		),
+		exhibitTemplates: templateLibraryItems,
+		templateLibraryItems,
 		currentSuiteGroups,
+		currentPetActionGroups: currentSuiteGroups,
 		currentSuiteSelectedTemplateIds,
 	};
 }
