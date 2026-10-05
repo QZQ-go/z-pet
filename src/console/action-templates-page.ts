@@ -166,9 +166,8 @@ function renderTemplateListItem(template: ActionTemplateView, selectedTemplateId
 /**
  * “当前套组” list entries are action groups, not filtered template cards: the
  * group's effective template stays the headline while the group name and
- * material status carry the suite context. Groups without usable materials
- * keep previewing through the catalog sample asset, explicitly marked so it
- * is never mistaken for saved configuration.
+ * material status carry the suite context. Groups without usable materials are
+ * omitted because this view previews the current pet rather than catalog art.
  */
 function renderCurrentSuiteGroupListItem(
 	group: ActionTemplateCurrentSuiteGroupView,
@@ -221,7 +220,8 @@ function resolveVisibleSuiteGroups(
 	state: Pick<ActionTemplatesPageState, "stateFilter">,
 ): ActionTemplateCurrentSuiteGroupView[] {
 	return viewModel.currentPetActionGroups.filter((group) =>
-		state.stateFilter === "all" || group.stateGroup.id === state.stateFilter,
+		group.asset.status === "ready" &&
+		(state.stateFilter === "all" || group.stateGroup.id === state.stateFilter),
 	);
 }
 

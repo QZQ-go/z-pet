@@ -142,7 +142,7 @@ describe("action-templates-page", () => {
 	it("keeps an unknown blueprint template selected and disables playback", () => {
 		const { host } = mountPage({
 			editorInput: {
-				appearanceSources: {},
+				appearanceSources: { "rest-phone": "/rest-phone.webp" },
 				actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
 			},
 			initialActionGroupId: "rest-phone",
@@ -166,7 +166,7 @@ describe("action-templates-page", () => {
 	it("stops an active preview when selecting a suite group with a missing template", () => {
 		const { host } = mountPage({
 			editorInput: {
-				appearanceSources: {},
+				appearanceSources: { "rest-phone": "/rest-phone.webp" },
 				actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
 			},
 		});
@@ -688,8 +688,8 @@ describe("action-templates-page", () => {
 		expect(viewModel.currentSuiteGroups.every((group) => group.selectedTemplate.templateId !== SUITE_LESS_TEMPLATE_ID)).toBe(true);
 	});
 
-	it("shows current-suite action group context with explicit sample markers", () => {
-		const { host } = mountPage({
+	it("hides current-suite action groups without materials while keeping them in the template library", () => {
+		const { host, viewModel } = mountPage({
 			editorInput: {
 				appearanceSources: { "feedback-shy": "/fixtures/feedback-shy.webp" },
 				actionGroupSettings: {},
@@ -698,32 +698,17 @@ describe("action-templates-page", () => {
 		});
 		const rail = host.querySelector<HTMLElement>("[data-action-templates-rail]")!;
 		const groupCards = rail.querySelectorAll("[data-action-templates-suite-group]");
-		expect(groupCards.length).toBeGreaterThan(1);
+		expect(groupCards.length).toBe(1);
 		expect(rail.querySelectorAll("[data-action-templates-template]").length).toBe(groupCards.length);
 
-		const restPhoneCard = rail.querySelector<HTMLButtonElement>('[data-action-templates-suite-group="rest-phone"]')!;
-		expect(restPhoneCard.textContent).toContain("手机动作组");
-		expect(restPhoneCard.textContent).toContain("强力回弹歪头");
-		expect(restPhoneCard.textContent).toContain("缺少素材 · 使用示例");
+		expect(rail.querySelector('[data-action-templates-suite-group="rest-phone"]')).toBeNull();
+		const restPhoneGroup = viewModel.currentSuiteGroups.find((group) => group.actionGroupId === "rest-phone")!;
+		expect(restPhoneGroup.asset.status).toBe("missing");
+		expect(viewModel.templateLibraryItems.some((template) => template.id === restPhoneGroup.selectedTemplate.templateId)).toBe(true);
 
 		const feedbackShyCard = rail.querySelector<HTMLButtonElement>('[data-action-templates-suite-group="feedback-shy"]')!;
 		expect(feedbackShyCard.textContent).toContain("启用素材 1");
 		expect(feedbackShyCard.querySelector(".pet-ui-tag")?.textContent).not.toBe("示例素材");
-
-		// Group cards carry the suite context into the details panel.
-		click(restPhoneCard);
-		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]")!;
-		expect(detail.textContent).toContain("当前动作组");
-		expect(detail.textContent).toContain("手机动作组");
-		expect(detail.textContent).toContain("预览使用示例素材");
-		expect(host.querySelector<HTMLElement>("[data-action-templates-stage-title]")?.textContent).toBe("强力回弹歪头");
-		// The rail re-renders on selection, so re-query for the selected card.
-		expect(host.querySelector<HTMLButtonElement>('[data-action-templates-suite-group="rest-phone"]')?.classList.contains("is-selected")).toBe(true);
-
-		// The group's own template starts previewing after the context jump.
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-		expect(phase(host)).toBe("action");
-		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
 	});
 
 	it("keeps a suite-less template honest about the missing group context", () => {
