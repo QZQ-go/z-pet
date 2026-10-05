@@ -12,7 +12,7 @@
 - 预览标题栏保持两个播放控制：节点刚选中且存在可执行绑定时，主按钮播放该节点的第一条线路；完成播放或直接触发线路后，主按钮恢复为重播最近一次试演；停止按钮保持独立。
 - 选中态和执行态是两个独立维度，必须使用不同视觉反馈。
 - 编辑器内常驻一个隔离 runtime；预览卡停靠在画布视口左上角，可折叠，节点仅展示静态状态或封面（见 [0014](./decisions/0014-preview-dock-top-left.md)）。
-- “交互蓝图 ▾”标题菜单与状态组选择器融入窗口控件行；新增动作、重置和预览折叠进入标题菜单（见 [0011](./decisions/0011-blueprint-title-menu.md)），缩放和重置保留在画布角落，不提供输入方式选择。画布铺满工作区，初始适配不为预览预留右上角宽度，预览与属性不占布局列、不随画布变换；窄窗口预览默认折叠，属性局部滚动（见 [0009](./decisions/0009-canvas-first-workspace.md)）。
+- 窗口控件行左侧为「交互蓝图 › 状态组 ▾」面包屑，右端 ⋯ 承接新增动作、重置和预览折叠命令（见 [0011](./decisions/0011-blueprint-title-menu.md)、[0015](./decisions/0015-title-breadcrumb-and-end-menu.md)），缩放和重置保留在画布角落，不提供输入方式选择。画布铺满工作区，初始适配不为预览预留右上角宽度，预览与属性不占布局列、不随画布变换；窄窗口预览默认折叠，属性局部滚动（见 [0009](./decisions/0009-canvas-first-workspace.md)）。
 - 试演使用真实翻牌、动作生命周期和时长；重触发先回落，再执行最新目标。
 - 控制台只保留 `交互蓝图` 一个动作创作一级入口；全量动作独立为节点，多入口共享节点，未连接动作仍可编辑与试演。素材总览退出正式路径。
 - 同组的 `动作模板` 页是只读理解 / 浏览入口（2026-10-02 裁决、已实现 MVP）：可试演模板但不保存任何配置，蓝图 inspector 的“查看动作模板”只是携带上下文跳转，不改变唯一创作入口结论。方案见 [模板展览页方案](../../tasks/doing/ZP-2026-0100-action-template-effect-viewer.md)。
@@ -41,10 +41,11 @@
 | [decisions/0008-selected-node-route-preview.md](./decisions/0008-selected-node-route-preview.md) | accepted | 选中节点后从预览标题栏播放其绑定线路 |
 | [decisions/0009-canvas-first-workspace.md](./decisions/0009-canvas-first-workspace.md) | accepted / partial superseded | 全幅画布、窗口控件行工具、固定预览与按需属性卡 |
 | [decisions/0010-unified-canvas-input.md](./decisions/0010-unified-canvas-input.md) | accepted | 统一滚动平移与修饰键 / 捏合缩放，移除设备选择 |
-| [decisions/0011-blueprint-title-menu.md](./decisions/0011-blueprint-title-menu.md) | accepted | 标题下拉菜单承接新增动作、重置和预览折叠 |
+| [decisions/0011-blueprint-title-menu.md](./decisions/0011-blueprint-title-menu.md) | accepted / partial superseded | 标题下拉菜单承接新增动作、重置和预览折叠 |
 | [decisions/0012-node-card-visual-first.md](./decisions/0012-node-card-visual-first.md) | accepted | 节点卡只保留封面 / 名字 / 素材计数 / 异常标记，细节折叠进 inspector |
 | [decisions/0013-traveler-execution-feedback.md](./decisions/0013-traveler-execution-feedback.md) | accepted | 光点沿线飞行表达触发与回落迁移，移除虚线回边 |
 | [decisions/0014-preview-dock-top-left.md](./decisions/0014-preview-dock-top-left.md) | accepted | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 |
+| [decisions/0015-title-breadcrumb-and-end-menu.md](./decisions/0015-title-breadcrumb-and-end-menu.md) | accepted | 标题归位为面包屑，命令入口收至标题行右端 |
 
 ## 开放问题
 

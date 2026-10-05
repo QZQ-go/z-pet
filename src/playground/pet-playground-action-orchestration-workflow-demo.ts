@@ -304,18 +304,11 @@ function renderHubNode(graphHeight: number, current: boolean): string {
 
 function renderWorkspaceToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup): string {
 	return `<div class="pet-action-workflow__canvas-toolbar" data-action-workflow-tab-bar data-tauri-drag-region="false">
-		<div class="pet-action-workflow__workspace-menu" data-action-workflow-menu-container>
-			<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="action-workflow-workspace-menu" data-action-workflow-menu-trigger>交互蓝图 <span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
-			<div class="pet-ui-menu pet-action-workflow__menu" id="action-workflow-workspace-menu" role="menu" aria-label="交互蓝图" data-action-workflow-menu hidden>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" aria-label="新增动作" data-action-workflow-create-action${group.id === 'idle' ? ' hidden' : ''}>新增动作…<span class="pet-action-workflow__menu-context" data-action-workflow-create-context>${escapeHtml(group.navLabel)}</span></button>
-				<div class="pet-action-workflow__menu-separator" role="separator"${group.id === 'idle' ? ' hidden' : ''}></div>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-zoom-reset>重置画布</button>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-preview-visibility>收起实时预览</button>
-			</div>
-		</div>
+		<span class="pet-action-workflow__title">交互蓝图</span>
+		<span class="pet-action-workflow__breadcrumb-separator" aria-hidden="true">›</span>
 		<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation aria-label="蓝图状态组">
 			<div class="pet-action-workflow__workspace-menu" data-action-workflow-state-menu-container>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span class="pet-action-workflow__state-picker-value" data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
 				<div class="pet-ui-menu pet-action-workflow__menu pet-action-workflow__state-menu" id="action-workflow-state-menu" role="listbox" aria-label="状态组" data-action-workflow-state-menu hidden>
 					${data.viewModel.stateGroups.map((state) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" role="option" tabindex="-1" aria-selected="${state.id === group.id}" data-action-workflow-state-option="${state.id}">${escapeHtml(state.navLabel)}</button>`).join('')}
 				</div>
@@ -324,6 +317,15 @@ function renderWorkspaceToolbar(data: ActionWorkflowWorkspaceData, group: Workfl
 				${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
 			</select>
 		</nav>
+		<div class="pet-action-workflow__workspace-menu pet-action-workflow__workspace-menu--end" data-action-workflow-menu-container>
+			<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__menu-trigger" aria-label="交互蓝图菜单" title="交互蓝图菜单" aria-haspopup="menu" aria-expanded="false" aria-controls="action-workflow-workspace-menu" data-action-workflow-menu-trigger><span class="pet-action-workflow__menu-dots" aria-hidden="true">⋯</span></button>
+			<div class="pet-ui-menu pet-action-workflow__menu" id="action-workflow-workspace-menu" role="menu" aria-label="交互蓝图" data-action-workflow-menu hidden>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" aria-label="新增动作" data-action-workflow-create-action${group.id === 'idle' ? ' hidden' : ''}>新增动作…<span class="pet-action-workflow__menu-context" data-action-workflow-create-context>${escapeHtml(group.navLabel)}</span></button>
+				<div class="pet-action-workflow__menu-separator" role="separator"${group.id === 'idle' ? ' hidden' : ''}></div>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-zoom-reset>重置画布</button>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-preview-visibility>收起实时预览</button>
+			</div>
+		</div>
 	</div>`;
 }
 
