@@ -1,6 +1,8 @@
 ---
 name: character-context
 description: Turn an existing character or IP research into a reviewable z-pet context packet for persona, lore and interaction decisions before hatch. Use when a new pet is based on an established character, world or background story; skip it for a wholly original pet with no source lore.
+x-zpet-display-name-zh-CN: 角色上下文整理
+x-zpet-display-description-zh-CN: 将已有角色或 IP 资料整理为人设、背景知识和交互方案，供创建桌宠前审阅。
 ---
 
 # Character context for z-pet
