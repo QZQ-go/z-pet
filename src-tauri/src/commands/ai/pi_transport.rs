@@ -71,18 +71,7 @@ pub(super) const FILE_TOOL_NAMES: &[&str] = &[
     "update_text_file",
 ];
 
-pub(super) const APP_TOOL_NAMES: &[&str] = &[
-    "app_list_capabilities",
-    "app_explain_workflow",
-    "suite_list",
-    "ai_connection_list",
-    "inbox_status",
-    "suite_package_select",
-    "suite_package_inspect",
-    "suite_package_preview_install",
-    "suite_package_install",
-    "suite_activate",
-];
+pub(super) const APP_TOOL_NAMES: &[&str] = crate::commands::assistant::app_tools::APP_TOOL_NAMES;
 const MAX_APP_CALLS: usize = 16;
 
 fn unavailable() -> AiNativeChatError {

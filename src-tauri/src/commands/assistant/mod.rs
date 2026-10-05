@@ -1,5 +1,5 @@
 //! Local assistant spaces, task-scoped approval and auditable text operations.
-mod app_tools;
+pub(crate) mod app_tools;
 mod files;
 mod inbox;
 mod native;

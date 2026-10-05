@@ -53,6 +53,40 @@ pub(in crate::commands::ai) async fn tool_fixture(
     .unwrap()
 }
 
+pub(in crate::commands::ai) async fn app_tool_fixture(
+    name: &str,
+    arguments: Value,
+    enabled: bool,
+) -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+        &serde_json::to_vec(&json!({"mode":format!("app-tool:{name}"),"args":arguments})).unwrap(),
+        false,
+        false,
+        enabled,
+    )
+    .await
+    .unwrap()
+}
+
+pub(in crate::commands::ai) async fn mixed_tool_fixture() -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+        &serde_json::to_vec(&json!({
+            "mode":"read-then-skills-list",
+            "args":{"read":{"path":"config"}}
+        }))
+        .unwrap(),
+        true,
+        false,
+        true,
+    )
+    .await
+    .unwrap()
+}
+
 pub(in crate::commands::ai) async fn pet_action_fixture(arguments: Value) -> TextStream {
     TextStream::spawn(
         Path::new("node"),
@@ -89,6 +123,76 @@ async fn tool_protocol_requires_explicit_capability_ids_and_matching_results() {
         .await
         .unwrap();
     assert!(stream.next_item().await.is_err());
+}
+
+#[tokio::test]
+async fn app_tool_protocol_covers_all_declared_tools_and_capability_gates() {
+    let names = [
+        "app_list_capabilities",
+        "app_explain_workflow",
+        "suite_list",
+        "ai_connection_list",
+        "inbox_status",
+        "suite_package_select",
+        "suite_package_inspect",
+        "suite_package_preview_install",
+        "suite_package_install",
+        "suite_activate",
+        "skills_list",
+        "skills_set_invocation",
+        "skills_set_external_discovery",
+        "pet_hatch_start",
+        "pet_hatch_status",
+        "pet_hatch_cancel",
+        "pet_hatch_prepare_install",
+    ];
+    for name in names {
+        let mut stream = app_tool_fixture(name, json!({}), true).await;
+        assert!(matches!(
+            stream.next_item().await.unwrap(),
+            Some(StreamItem::AppToolCall { name: actual, .. }) if actual == name
+        ));
+        stream
+            .reply_tool("tool-1", json!({"ok":true,"code":"ok"}))
+            .await
+            .unwrap();
+        assert!(stream.next_item().await.unwrap().is_some());
+        assert!(stream.next_item().await.unwrap().is_none());
+    }
+
+    let mut disabled = app_tool_fixture("skills_list", json!({}), false).await;
+    assert!(disabled.next_item().await.is_err());
+    disabled.cancel().await;
+
+    let mut unknown = app_tool_fixture("unknown_tool", json!({}), true).await;
+    assert!(unknown.next_item().await.is_err());
+    unknown.cancel().await;
+}
+
+#[tokio::test]
+async fn mixed_read_then_skill_tool_call_stays_on_the_native_protocol() {
+    let mut stream = mixed_tool_fixture().await;
+    assert!(matches!(
+        stream.next_item().await.unwrap(),
+        Some(StreamItem::WorkToolCall { name, .. }) if name == "read"
+    ));
+    stream
+        .reply_tool(
+            "tool-1",
+            json!({"ok":true,"code":"read","path":"config","content":"Host mymac\n","hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":11}),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        stream.next_item().await.unwrap(),
+        Some(StreamItem::AppToolCall { name, .. }) if name == "skills_list"
+    ));
+    stream
+        .reply_tool("tool-2", json!({"ok":true,"code":"ok"}))
+        .await
+        .unwrap();
+    assert!(stream.next_item().await.unwrap().is_some());
+    assert!(stream.next_item().await.unwrap().is_none());
 }
 
 #[tokio::test]

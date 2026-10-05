@@ -142,17 +142,19 @@ an execution lifecycle; only a prepared native operation does.
 ## Application Tools
 
 When the host enables `appTools` (pet-chat chat window only), the worker exposes
-ten read-only and host-confirmed application tools owned by `app-tools.mjs`:
+Seventeen read-only and host-confirmed application tools owned by `app-tools.mjs`:
 `app_list_capabilities`, `app_explain_workflow`, `suite_list`,
 `ai_connection_list`, `inbox_status`, `suite_package_select`,
 `suite_package_inspect`, `suite_package_preview_install`,
-`suite_package_install`, and `suite_activate`. Read-only tools execute in the
-Rust host; side-effect tools pause the task in `waiting-host` and are resolved
-by the chat window's confirmation card through `assistant_resolve_app_tool`.
-Host results are validated against a strict per-tool schema before reaching the
-model, so a malformed host reply cannot be presented as success. The worker
-shares the 64-call work budget; these tools never carry credentials, absolute
-private paths, or raw package bytes.
+`suite_package_install`, `suite_activate`, `skills_list`,
+`skills_set_invocation`, `skills_set_external_discovery`, `pet_hatch_start`,
+`pet_hatch_status`, `pet_hatch_cancel`, and `pet_hatch_prepare_install`.
+Read-only tools execute in the Rust host; side-effect tools pause the task in
+`waiting-host` and are resolved by the chat window's confirmation card through
+`assistant_resolve_app_tool`. Host results are validated against a strict
+per-tool schema before reaching the model, so a malformed host reply cannot be
+presented as success. The worker shares the 64-call work budget; these tools
+never carry credentials, absolute private paths, or raw package bytes.
 
 ## Public Web Search
 
