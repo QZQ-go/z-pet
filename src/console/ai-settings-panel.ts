@@ -194,11 +194,15 @@ export function mountAiSettingsPanelInteractions({
 			});
 	};
 
-	const syncMarkupPreservingDialogScroll = (): void => {		const dialogBody = root.querySelector<HTMLElement>(
+	const syncMarkupPreservingDialogScroll = (): void => {
+		const dialogBody = root.querySelector<HTMLElement>(
 			"[data-ai-settings-dialog] .pet-ai-config-dialog__body",
 		);
 		const scrollTop = dialogBody?.scrollTop;
 		const scrollLeft = dialogBody?.scrollLeft;
+		const advancedOpen = root.querySelector<HTMLDetailsElement>("[data-ai-settings-advanced-section]")?.open;
+		const focusedTrigger = root.querySelector<HTMLElement>("[data-ai-form-select-menu] [data-select-menu-trigger]:focus");
+		const focusedTriggerId = focusedTrigger?.id;
 		// Keep an unsaved key only in the input across model/discovery redraws.
 		// It must never become part of the serializable settings draft or markup.
 		const draftApiKey = root.querySelector<HTMLInputElement>("[data-ai-credential-input]")?.value;
@@ -208,6 +212,13 @@ export function mountAiSettingsPanelInteractions({
 		const nextApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
 		if (nextApiKeyInput && draftApiKey !== undefined) {
 			nextApiKeyInput.value = draftApiKey;
+		}
+		const nextAdvanced = root.querySelector<HTMLDetailsElement>("[data-ai-settings-advanced-section]");
+		if (nextAdvanced && advancedOpen !== undefined) {
+			nextAdvanced.open = advancedOpen;
+		}
+		if (focusedTriggerId) {
+			root.querySelector<HTMLElement>(`#${focusedTriggerId}`)?.focus({ preventScroll: true });
 		}
 
 		if (scrollTop === undefined || scrollLeft === undefined) {
@@ -560,7 +571,8 @@ export function mountAiSettingsPanelInteractions({
 	const testConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"),
 	);
-	const modelSelectMenus = defaultModelMenu ? [defaultModelMenu] : [];
+	const formSelectMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-form-select-menu]"));
+	const selectMenus = [...(defaultModelMenu ? [defaultModelMenu] : []), ...formSelectMenus];
 	const recommendedModelActions = Array.from(
 		root.querySelectorAll<HTMLInputElement>("[data-ai-recommended-model]"),
 	);
@@ -595,7 +607,34 @@ export function mountAiSettingsPanelInteractions({
 	applyCredentialClearLock(isClearingStoredCredential);
 
 	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
-		menus: modelSelectMenus,
+		menus: selectMenus,
+		signal,
+		dismissOnOutsidePointerDown: true,
+		dismissOnScroll: true,
+	});
+	formSelectMenus.forEach((menu) => {
+		const field = menu.dataset.aiFormSelectMenu;
+		const select = root.querySelector<HTMLSelectElement>(`select[data-ai-setting="${field}"]`);
+		mountSelectMenu({
+			menu,
+			select,
+			onBeforeOpen: () => {
+				const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list");
+				const body = menu.closest<HTMLElement>(".pet-ai-config-dialog__body");
+				if (!list || !body) return;
+				const bounds = body.getBoundingClientRect();
+				const anchor = menu.getBoundingClientRect();
+				const below = Math.max(0, Math.min(bounds.bottom, window.innerHeight) - anchor.bottom - 6);
+				const above = Math.max(0, anchor.top - Math.max(bounds.top, 0) - 6);
+				const wasHidden = list.hidden;
+				list.hidden = false;
+				const preferredHeight = Math.min(220, list.scrollHeight);
+				list.hidden = wasHidden;
+				const openingUp = below < preferredHeight && above > below;
+				menu.classList.toggle("is-opening-up", openingUp);
+				menu.style.setProperty("--pet-ui-select-menu-list-max-height", `${Math.min(220, openingUp ? above : below)}px`);
+			},
+		});
 	});
 
 	if (aiConfigurationOverviewId && overviewDialog) {
@@ -1119,18 +1158,7 @@ export function mountAiSettingsPanelInteractions({
 
 			if (openAiConfigurationMenuId) {
 				setOpenConfigurationMenu(null);
-				return;
 			}
-
-			if (
-				event.target instanceof Node
-				&& modelSelectMenus
-					.some((menu) => menu.contains(event.target as Node))
-			) {
-				return;
-			}
-
-			closeSelectMenus();
 		},
 		{ signal },
 	);
@@ -1307,7 +1335,7 @@ export function mountAiSettingsPanelInteractions({
 		servicePresetInput?.addEventListener("change", () => {
 			if (!(servicePresetInput instanceof HTMLSelectElement) || !isAiServicePresetId(servicePresetInput.value)) {
 				updateFormDraft();
-				syncMarkup();
+				syncMarkupPreservingDialogScroll();
 				return;
 			}
 
@@ -1375,7 +1403,7 @@ export function mountAiSettingsPanelInteractions({
 			}
 
 			updateFormDraft();
-			syncMarkup();
+			syncMarkupPreservingDialogScroll();
 		});
 		modelInput.addEventListener("input", () => {
 			const modelId = modelInput.value.trim();
@@ -1424,7 +1452,7 @@ export function mountAiSettingsPanelInteractions({
 		apiFormatSelect?.addEventListener("change", () => {
 			modelDiscoveryController.resetForConnectionChange();
 			updateFormDraft();
-			syncMarkup();
+			syncMarkupPreservingDialogScroll();
 		});
 		// ZP-2026-0087：自定义服务切换认证方式——Key 输入区与测试前置条件随之变化。
 		authPolicySelect?.addEventListener("change", () => {

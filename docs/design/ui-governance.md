@@ -150,6 +150,8 @@ window-chrome.css
 - `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。
 - `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。紧凑窗口使用 `pet-ui-secondary-window--compact`，不再在多个页面复制同一密度变量。
 
+选择菜单迁移默认保留隐藏原生 select 作为状态代理，沿用原字段的 change / 保存链路；自绘触发器承担可访问名称、帮助文本、展开状态和键盘入口。`src/console/select-menu.ts` 支持方向键、Home / End、Enter / Space 选择、Escape 返回入口、Tab 离开后关闭，以及按消费者启用的外点 / 外部滚动收起；同一 controller 管理的菜单互斥，卸载或表单重绘时清理监听。选择前先关闭并恢复入口焦点，重复当前值不重复派发业务 change；长列表的键盘焦点只滚动选项列表，列表自身滚动保持打开。迁移不得把空字符串选项误作缺失值，或丢失禁用与 optgroup 语义；共享 controller 已支持空值与禁用同步，分组 renderer 的迁移仍由后续切片处理。各 surface 保留自己的业务联动和滚动 / 重绘生命周期；本轮接入与后续范围见 [ZP-2026-0108](../tasks/doing/ZP-2026-0108-native-select-menu-unification.md)，不表示所有现存原生选择器已经迁移。
+
 以下内容不应直接进入 shared primitive：
 
 - Lab canvas / inspector / task summary / slot coverage 的领域布局。

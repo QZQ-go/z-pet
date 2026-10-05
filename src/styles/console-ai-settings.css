@@ -680,6 +680,22 @@ button.pet-ai-first-run__choice:focus-visible {
   max-width: 100%;
 }
 
+.pet-ai-config-form-select-field {
+  position: relative;
+  min-width: 0;
+}
+
+.pet-ai-config-form-select-menu {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pet-ai-config-form-select-menu.is-opening-up .pet-ui-select-menu__list {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.pet-ai-config-form-select-menu .pet-ui-select-menu__trigger span,
 .pet-ai-config-model-select-menu .pet-ui-select-menu__trigger span {
   min-width: 0;
   overflow: hidden;

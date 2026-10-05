@@ -34,7 +34,44 @@ import {
 import { renderAiServicePresetChooser } from "./ai-settings-provider-picker";
 import { renderAiDefaultModelSelector } from "./ai-settings-model-selector";
 import { escapeHtml } from "./rendering";
+import { renderSelectMenu } from "./select-menu";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+
+function renderAiFormSelect({
+	id,
+	field,
+	options,
+	currentValue,
+	ariaLabel,
+	ariaDescribedby,
+	disabled = false,
+}: {
+	id: string;
+	field: "servicePresetId" | "authPolicy" | "apiFormat";
+	options: readonly { value: string; label: string }[];
+	currentValue: string;
+	ariaLabel: string;
+	ariaDescribedby?: string;
+	disabled?: boolean;
+}): string {
+	return `
+		<div class="pet-ai-config-form-select-field">
+		<select id="${id}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-ai-setting="${field}"${field === "authPolicy" ? " data-ai-auth-policy-field" : ""} aria-hidden="true" tabindex="-1"${disabled ? " disabled" : ""}>
+			${options.map((option) => `<option value="${escapeHtml(option.value)}"${option.value === currentValue ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}
+		</select>
+		${renderSelectMenu({
+			id: `${id}-trigger`,
+			options,
+			currentValue,
+			ariaLabel,
+			ariaDescribedby,
+			disabled,
+			menuAttribute: `data-ai-form-select-menu="${field}"`,
+			className: "pet-ai-config-form-select-menu",
+		})}
+		</div>
+	`;
+}
 
 function formatAiConnectionModelSource(source: AiConnectionModelSource): string {
 	if (source === "recommended") {
@@ -623,13 +660,10 @@ export function renderAiSettingsFormDialog({
 	);
 	const escapedBaseURL = escapeHtml(aiSettings.baseURL ?? "");
 	const modelOptionsListId = `console-ai-model-options-${servicePreset.id}`;
-	const servicePresetOptions = listAiServicePresets()
-		.map(
-			(candidate) => `
-			<option value="${candidate.id}" ${candidate.id === servicePreset.id ? "selected" : ""}>${escapeHtml(candidate.displayName)}</option>
-		`,
-		)
-		.join("");
+	const servicePresetOptions = listAiServicePresets().map((candidate) => ({
+		value: candidate.id,
+		label: candidate.displayName,
+	}));
 	const defaultApiBaseURL = getDefaultApiBaseURLForSettings(provider, servicePreset);
 	const shouldShowApiAddressField = shouldRenderApiAddressField({
 		aiSettings,
@@ -713,13 +747,6 @@ export function renderAiSettingsFormDialog({
 			: "";
 	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
-	const apiFormatOptionsMarkup = apiFormatOptions
-		.map(
-			(apiFormat) => `
-			<option value="${escapeHtml(apiFormat)}" ${apiFormat === route.apiFormat ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel(apiFormat))}</option>
-		`,
-		)
-		.join("");
 	const dialogTitle =
 		aiSettingsFormMode === "edit"
 			? "编辑 AI 连接"
@@ -823,28 +850,36 @@ export function renderAiSettingsFormDialog({
 									<input id="console-ai-service-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-setting="serviceName" type="text" value="${escapedServiceName}" placeholder="例如：工作用 OpenAI" />
 								</span>
 							</label>
-							<label class="pet-ai-config-form-row" for="console-ai-service-preset">
+							<label class="pet-ai-config-form-row" for="console-ai-service-preset-trigger">
 								<span class="pet-ai-config-form-row__label">服务商 *</span>
 								<span class="pet-ai-config-form-row__control">
-									<select id="console-ai-service-preset" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-setting="servicePresetId">
-										${servicePresetOptions}
-									</select>
-									${servicePresetNote ? `<small>${servicePresetNote}</small>` : ""}
+									${renderAiFormSelect({
+										id: "console-ai-service-preset",
+										field: "servicePresetId",
+										options: servicePresetOptions,
+										currentValue: servicePreset.id,
+										ariaLabel: "服务商",
+										ariaDescribedby: servicePresetNote ? "console-ai-service-preset-help" : undefined,
+									})}
+									${servicePresetNote ? `<small id="console-ai-service-preset-help">${servicePresetNote}</small>` : ""}
 									<input data-ai-setting="providerId" type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
 								</span>
 							</label>
 							${
 								servicePreset.id === "custom-openai-compatible"
 									? `
-										<label class="pet-ai-config-form-row" for="console-ai-auth-policy">
+										<label class="pet-ai-config-form-row" for="console-ai-auth-policy-trigger">
 											<span class="pet-ai-config-form-row__label">认证方式</span>
 											<span class="pet-ai-config-form-row__control">
-												<select id="console-ai-auth-policy" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-setting="authPolicy" data-ai-auth-policy-field>
-													${(["required", "optional", "none"] as const)
-														.map((policy) => `<option value="${policy}" ${policy === credentialPolicy ? "selected" : ""}>${escapeHtml(formatAiAuthPolicyOptionLabel(policy))}</option>`)
-														.join("")}
-												</select>
-												<small>按服务端鉴权方式选择；内网代理或本地兼容服务通常无需 Key。</small>
+												${renderAiFormSelect({
+													id: "console-ai-auth-policy",
+													field: "authPolicy",
+													options: (["required", "optional", "none"] as const).map((policy) => ({ value: policy, label: formatAiAuthPolicyOptionLabel(policy) })),
+													currentValue: credentialPolicy,
+													ariaLabel: "认证方式",
+													ariaDescribedby: "console-ai-auth-policy-help",
+												})}
+												<small id="console-ai-auth-policy-help">按服务端鉴权方式选择；内网代理或本地兼容服务通常无需 Key。</small>
 											</span>
 										</label>
 									`
@@ -907,13 +942,19 @@ export function renderAiSettingsFormDialog({
 					</section>
 					<details class="pet-ui-disclosure pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>
 						<summary>高级兼容设置</summary>
-						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced" for="console-ai-request-format">
+						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced" for="console-ai-request-format-trigger">
 							<span class="pet-ai-config-form-row__label">兼容模式</span>
 							<span class="pet-ai-config-form-row__control">
-								<select id="console-ai-request-format" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-setting="apiFormat" ${apiFormatSelectDisabled ? "disabled" : ""}>
-									${apiFormatOptionsMarkup}
-								</select>
-								<small>${escapeHtml(apiFormatSelectDisabled ? "此服务商只有一个可用兼容模式。" : "切换后会按该兼容模式更新模型推荐和连接诊断。")}</small>
+								${renderAiFormSelect({
+									id: "console-ai-request-format",
+									field: "apiFormat",
+									options: apiFormatOptions.map((format) => ({ value: format, label: formatAiApiFormatLabel(format) })),
+									currentValue: route.apiFormat,
+									ariaLabel: "兼容模式",
+									ariaDescribedby: "console-ai-request-format-help",
+									disabled: apiFormatSelectDisabled,
+								})}
+								<small id="console-ai-request-format-help">${escapeHtml(apiFormatSelectDisabled ? "此服务商只有一个可用兼容模式。" : "切换后会按该兼容模式更新模型推荐和连接诊断。")}</small>
 								${renderAiFieldFeedback("advanced", fieldFeedback.advanced)}
 							</span>
 						</label>
