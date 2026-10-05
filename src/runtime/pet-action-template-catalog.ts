@@ -238,7 +238,6 @@ export const PET_ACTION_REVIEW_GROUPS = [
 
 const {
 	idle,
-	'rest-looking': restLooking,
 	'rest-popsicle': restPopsicle,
 	'feedback-head-pat': feedbackHeadPat,
 	'feedback-shy': feedbackShy,
@@ -278,20 +277,6 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		playbackType: 'loop',
 		requiresNewArt: false,
 		notes: '适合直接复用现有的柔和姿态。',
-	},
-	{
-		id: 'drowsy-drop',
-		group: 'healing',
-		label: '困倦下坠',
-		englishName: 'drowsy drop',
-		description: '通过轻轻下坠表现桌宠快要打盹的感觉。',
-		baseSlot: 'rest-looking',
-		baseAssetSrc: restLooking,
-		effectPresets: ['translate-y-bob', 'micro-tilt'],
-		durationMs: 2200,
-		playbackType: 'once',
-		requiresNewArt: false,
-		notes: '动作幅度要小，重点放在软绵绵的节奏。',
 	},
 	{
 		id: 'sleepy-float',
@@ -502,7 +487,6 @@ const IDLE_BASELINE_REVIEW_ITEM: PetActionReviewCanonicalItem = {
 const RUNTIME_REGISTERED_ACTION_IDS = new Set([
 	'soft-breath',
 	'sleepy-float',
-	'drowsy-drop',
 	'peek-out',
 	'notice-pop',
 	'double-take',

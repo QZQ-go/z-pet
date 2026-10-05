@@ -10,11 +10,31 @@ import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
+import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from "../state/pet-system-suite-template";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
 import { mountActionTemplatesPage } from "./action-templates-page";
 
 let cleanup: (() => void) | undefined;
 let root: HTMLElement | undefined;
+
+/**
+ * `rest-looking` is the only built-in base slot without a suite action group,
+ * so a suite-owned template based on it is how "template without group context"
+ * still happens at runtime.
+ */
+const SUITE_LESS_TEMPLATE_ID = "user/rest-looking-sample";
+const SUITE_LESS_TEMPLATE = {
+	schemaVersion: 1,
+	id: SUITE_LESS_TEMPLATE_ID,
+	display: { label: "张望样例", englishName: "Rest looking sample" },
+	baseSlot: "rest-looking",
+	motion: {
+		effectPresets: ["peek-hide-reveal", "micro-tilt"],
+		playbackType: "once",
+		motionCycleMs: 1500,
+		timingPolicy: "preset",
+	},
+} as const;
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -412,18 +432,32 @@ describe("action-templates-page", () => {
 	});
 
 	it("previews through sample assets when the slot has no suite group", () => {
-		const { host, viewModel } = mountPage();
-		const drowsyDrop = viewModel.allTemplates.find((template) => template.id === "drowsy-drop")!;
-		expect(drowsyDrop.previewAsset.isSampleAsset).toBe(true);
-		const sampleSrc = drowsyDrop.previewAsset.src!;
+		// The preview runtime reads suite-owned templates from the projection, so
+		// the sample template has to exist in both the page view model and the
+		// previewed suite.
+		const previewData = createActionWorkflowPreviewData({
+			...DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
+			actionTemplates: [SUITE_LESS_TEMPLATE],
+		});
+		const { host, viewModel } = mountPage({
+			editorInput: {
+				appearanceSources: {},
+				actionGroupSettings: {},
+				actionTemplates: [SUITE_LESS_TEMPLATE],
+			},
+			previewData,
+		});
+		const suiteLessTemplate = viewModel.allTemplates.find((template) => template.id === SUITE_LESS_TEMPLATE_ID)!;
+		expect(suiteLessTemplate.previewAsset.isSampleAsset).toBe(true);
+		const sampleSrc = suiteLessTemplate.previewAsset.src!;
 
-		clickTemplateCard(host, "drowsy-drop");
+		clickTemplateCard(host, SUITE_LESS_TEMPLATE_ID);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === sampleSrc)).toBe(true);
 		// The suite view model keeps reporting that no group selected it.
-		expect(drowsyDrop.currentSuiteUsage.isSelectedInCurrentSuite).toBe(false);
-		expect(viewModel.currentSuiteGroups.every((group) => group.selectedTemplate.templateId !== "drowsy-drop")).toBe(true);
+		expect(suiteLessTemplate.currentSuiteUsage.isSelectedInCurrentSuite).toBe(false);
+		expect(viewModel.currentSuiteGroups.every((group) => group.selectedTemplate.templateId !== SUITE_LESS_TEMPLATE_ID)).toBe(true);
 	});
 
 	it("shows current-suite action group context with explicit sample markers", () => {
@@ -465,8 +499,14 @@ describe("action-templates-page", () => {
 	});
 
 	it("keeps a suite-less template honest about the missing group context", () => {
-		const { host } = mountPage();
-		clickTemplateCard(host, "drowsy-drop");
+		const { host } = mountPage({
+			editorInput: {
+				appearanceSources: {},
+				actionGroupSettings: {},
+				actionTemplates: [SUITE_LESS_TEMPLATE],
+			},
+		});
+		clickTemplateCard(host, SUITE_LESS_TEMPLATE_ID);
 		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]")!;
 		expect(detail.textContent).toContain("未选择此模板");
 		expect(detail.textContent).not.toContain("当前动作组");

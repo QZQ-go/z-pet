@@ -178,7 +178,7 @@ Inspector 可以复用 `ActionEffectPresentation` 的字段和预览按钮，但
 
 ### 当前动作模板事实
 
-`PetActionReviewDefinition` 当前持有 `id`、中英文名、描述、基础姿态、基础素材、`effectPresets`、`durationMs`、`playbackType`、是否需要新素材和备注。当前 catalog 有 16 个动作定义，其中 7 个是 loop、9 个是 once，另有 `idle-baseline` 这个系统基线项；runtime 通过白名单注册 12 个模板。具体事实见 [pet-action-template-catalog.ts](../../../src/runtime/pet-action-template-catalog.ts)。
+`PetActionReviewDefinition` 当前持有 `id`、中英文名、描述、基础姿态、基础素材、`effectPresets`、`durationMs`、`playbackType`、是否需要新素材和备注。当前 catalog 有 15 个动作定义，其中 7 个是 loop、8 个是 once，另有 `idle-baseline` 这个系统基线项；runtime 通过白名单注册 11 个模板。具体事实见 [pet-action-template-catalog.ts](../../../src/runtime/pet-action-template-catalog.ts)。
 
 动作模板的播放类型不是 UI 自由切换的字段。动作编辑器只保存模板选择，播放类型由模板决定；用户看到的应是“循环播放”或“单次播放”的解释，而不是一个可独立修改的开关。
 
