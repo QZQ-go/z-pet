@@ -229,13 +229,38 @@ describe('assistant chat state and authorization', () => {
     const { client } = createClient();
     const { root, controller } = mount(client);
     await controller.refresh();
-    const select = root.querySelector<HTMLSelectElement>('[data-assistant-permission]')!;
-    expect([...select.options].map((option) => option.value)).toEqual(['approval', 'full']);
-    expect(select.value).toBe('approval');
-    select.value = 'full';
-    select.dispatchEvent(new Event('change'));
+    const trigger = root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!;
+    expect(trigger.textContent).toContain('需审批');
+    trigger.click();
+    const options = [...root.querySelectorAll<HTMLButtonElement>('[data-assistant-permission-option]')];
+    expect(options.map((option) => option.dataset.assistantPermissionOption)).toEqual(['approval', 'full']);
+    expect(options.map((option) => option.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    options[1].click();
     await vi.waitFor(() => expect(client.setPermission).toHaveBeenCalledWith('pet-a', 'full'));
-    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('[data-assistant-permission]')!.value).toBe('full'));
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!.textContent).toContain('完全开放'));
+  });
+
+  it('opens the permission menu by keyboard, navigates options and dismisses by Escape or outside press', async () => {
+    const { client } = createClient();
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const trigger = root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!;
+    const list = root.querySelector<HTMLElement>('.pet-chat-assistant__permission-menu')!;
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(list.hidden).toBe(false);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-permission-option="approval"]'));
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-permission-option="full"]'));
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(list.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+    trigger.click();
+    expect(list.hidden).toBe(false);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(list.hidden).toBe(true);
+    expect(client.setPermission).not.toHaveBeenCalled();
   });
 
   it('keeps drafts, keyboard focus and expanded paths while native state is polled', async () => {
@@ -325,7 +350,7 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelectorAll('[data-assistant-open]')).toHaveLength(1);
     click(root, '[data-assistant-open]');
     await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', path));
-    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('[data-assistant-permission]')!.disabled).toBe(false));
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!.disabled).toBe(false));
     click(root, '[data-assistant-reveal]');
     await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledWith('pet-a', path));
     const record = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-write"]')!;
@@ -370,6 +395,23 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector(`[data-assistant-task-status="${status}"]`)).not.toBeNull();
     expect(root.querySelector('.pet-chat-assistant__execution-summary')!.textContent).toContain({ failed: '未完成', cancelled: '已停止', interrupted: '已中断' }[status]);
     expect(root.querySelector('.pet-chat-assistant__record-status')!.textContent).toBe('失败');
+  });
+
+  it('does not count a cancelled operation as a failure in a stopped task', async () => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'op-done', tool: 'bash', path: '/command/cwd', command: 'echo done', code: 'executed', ok: true, at: 1, bytes: 4, backupPath: null, exitCode: 0 },
+      { id: 'op-stopped', tool: 'bash', path: '/command/cwd', command: 'ping 192.168.31.66', code: 'cancelled', ok: false, at: 2, bytes: null, backupPath: null },
+    ] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { client } = f;
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...task, status: 'cancelled' }]));
+    await controller.refresh();
+    const summary = root.querySelector('.pet-chat-assistant__execution-summary')!.textContent;
+    expect(summary).toContain('2 次');
+    expect(summary).not.toContain('项失败');
+    expect(root.querySelector('[data-assistant-operation="op-stopped"]')?.textContent).toContain('已停止');
   });
 
   it('keeps a renamed pet space and rejects late snapshots from a previous pet', async () => {

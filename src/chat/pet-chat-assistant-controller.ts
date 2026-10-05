@@ -74,6 +74,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let lastCapabilityHtml = '';
   let lastActivityKey = '';
   const boundControls = new WeakSet<Element>();
+  let permissionDismiss: AbortController | undefined;
+  let permissionDismissDocument: Document | undefined;
   const disclosures = new Map<string, boolean>();
   const hostTrustChoices = new Map<string, { persona: boolean; knowledgeSkill: boolean }>();
   const appTools = options.appTools;
@@ -144,11 +146,24 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     return `需审批：外部文件访问、命令执行和联网搜索按本次任务确认；完全开放：文件、命令与搜索工具免应用审批${shellNotice}`;
   }
 
+  function currentPermission(): 'approval' | 'full' {
+    return snapshot?.permission === 'full' ? 'full' : 'approval';
+  }
+
+  function permissionLabel(permission: 'approval' | 'full'): string {
+    return permission === 'full' ? '完全开放' : '需审批';
+  }
+
   function permissionHtml(): string {
-    return `<label class="pet-chat-assistant__permission" data-chat-assistant-permission data-permission="${snapshot?.permission ?? 'approval'}">
+    const permission = currentPermission();
+    const option = (value: 'approval' | 'full') => `<button class="pet-ui-select-menu__option" type="button" role="option" aria-selected="${value === permission}" data-assistant-permission-option="${value}"><span>${permissionLabel(value)}</span></button>`;
+    return `<div class="pet-chat-assistant__permission" data-chat-assistant-permission data-permission="${permission}">
       <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><path d="m10 2.5 6 2.3v4.5c0 3.7-2.5 6.5-6 8.2-3.5-1.7-6-4.5-6-8.2V4.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 6.5v4m0 2.5v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      <select data-assistant-permission aria-label="工作权限" title="${permissionTitle()}"${!client || !suiteId || !snapshot || loading || pendingAction ? ' disabled' : ''}><option value="approval"${snapshot?.permission !== 'full' ? ' selected' : ''}>需审批</option><option value="full"${snapshot?.permission === 'full' ? ' selected' : ''}>完全开放</option></select>
-    </label>`;
+      <div class="pet-ui-select-menu pet-ui-select-menu--compact pet-chat-assistant__permission-menu-host">
+        <button class="pet-ui-select-menu__trigger" data-assistant-permission type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="工作权限" title="${permissionTitle()}"${!client || !suiteId || !snapshot || loading || pendingAction ? ' disabled' : ''}><span>${permissionLabel(permission)}</span></button>
+        <div class="pet-ui-select-menu__list pet-chat-assistant__permission-menu" role="listbox" aria-label="工作权限" hidden>${option('approval')}${option('full')}</div>
+      </div>
+    </div>`;
   }
 
   function disclosure(id: string, title: string, body: string): string {
@@ -357,11 +372,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       const search = operation.tool === 'web_search';
       const target = search ? operation.query || '查询内容不可用' : operation.tool === 'bash' ? operation.command?.trim().split('\n')[0] || '命令内容不可用' : pathName(operation.path);
       const pending = operation.code === 'started' && (status === 'running' || status === 'waiting-approval');
-      const interrupted = operation.code === 'started' && !pending;
-      const state = pending ? 'running' : interrupted ? 'stopped' : operation.ok ? 'completed' : 'failed';
+      const stopped = operation.code === 'cancelled' || (operation.code === 'started' && !pending);
+      const state = pending ? 'running' : stopped ? 'stopped' : operation.ok ? 'completed' : 'failed';
       const detail = search ? `查询：${target}` : `${operation.tool === 'bash' ? '工作目录：' : ''}${operation.path}`;
       const failure = assistantOperationFailureMessage(operation);
-      return `<li data-assistant-operation="${escapeHtml(operation.id)}" data-operation-state="${state}"><details class="pet-chat-assistant__record-details" ${disclosureAttributes(id, pending)}><summary class="pet-chat-assistant__record-line" data-assistant-focus="${escapeHtml(id)}"><span class="pet-chat-assistant__record-tool">${escapeHtml(TOOL_LABELS[operation.tool] ?? '工具操作')}</span><span class="pet-chat-assistant__record-target">${escapeHtml(target)}</span><span class="pet-chat-assistant__record-status" data-ok="${pending ? 'pending' : interrupted ? 'stopped' : operation.ok}">${pending ? '执行中' : interrupted ? '已停止' : operation.ok ? '完成' : '失败'}</span></summary><div class="pet-chat-assistant__record-paths"><p class="pet-chat-assistant__path">${escapeHtml(detail)}</p>${failure ? `<p class="pet-chat-assistant__notice">${escapeHtml(failure)}</p>` : ''}${operation.command !== undefined ? commandHtml(operation.command, `operation-command-${operation.id}`) : ''}${operation.exitCode != null ? `<p class="pet-chat-assistant__path">退出码：${operation.exitCode}</p>` : ''}${operation.outputPath ? `<div class="pet-chat-assistant__output"><span>命令输出</span>${resultButtons(operation.outputPath, operation.id)}</div>` : ''}${operation.backupPath ? `<p class="pet-chat-assistant__path">原件备份：${escapeHtml(operation.backupPath)}</p>` : ''}</div></details></li>`;
+      return `<li data-assistant-operation="${escapeHtml(operation.id)}" data-operation-state="${state}"><details class="pet-chat-assistant__record-details" ${disclosureAttributes(id, pending)}><summary class="pet-chat-assistant__record-line" data-assistant-focus="${escapeHtml(id)}"><span class="pet-chat-assistant__record-tool">${escapeHtml(TOOL_LABELS[operation.tool] ?? '工具操作')}</span><span class="pet-chat-assistant__record-target">${escapeHtml(target)}</span><span class="pet-chat-assistant__record-status" data-ok="${pending ? 'pending' : stopped ? 'stopped' : operation.ok}">${pending ? '执行中' : stopped ? '已停止' : operation.ok ? '完成' : '失败'}</span></summary><div class="pet-chat-assistant__record-paths"><p class="pet-chat-assistant__path">${escapeHtml(detail)}</p>${failure ? `<p class="pet-chat-assistant__notice">${escapeHtml(failure)}</p>` : ''}${operation.command !== undefined ? commandHtml(operation.command, `operation-command-${operation.id}`) : ''}${operation.exitCode != null ? `<p class="pet-chat-assistant__path">退出码：${operation.exitCode}</p>` : ''}${operation.outputPath ? `<div class="pet-chat-assistant__output"><span>命令输出</span>${resultButtons(operation.outputPath, operation.id)}</div>` : ''}${operation.backupPath ? `<p class="pet-chat-assistant__path">原件备份：${escapeHtml(operation.backupPath)}</p>` : ''}</div></details></li>`;
     }).join('')}</ol>` : '';
   }
 
@@ -378,7 +393,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     const tools = [...new Set(task.operations.map((operation) => TOOL_LABELS[operation.tool] ?? '工具操作'))];
     const summary = tools.length === 1 ? `${tools[0]}${task.operations.length > 1 ? ` · ${task.operations.length} 次` : ''}`
       : task.operations.length ? `${task.operations.length} 次操作` : task.approval?.operation === 'execute' ? '命令执行' : task.approval?.operation === 'search' ? '联网搜索' : task.hostRequest ? TOOL_LABELS[task.hostRequest.tool] ?? '应用操作' : '文件访问';
-    const failures = task.operations.filter((operation) => !operation.ok && operation.code !== 'started').length;
+    const failures = task.operations.filter((operation) => !operation.ok && operation.code !== 'started' && operation.code !== 'cancelled').length;
     return failures ? `${summary} · ${failures} 项失败` : summary;
   }
 
@@ -442,12 +457,18 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       }
       lastActivityKey = nextActivityKey;
     }
-    const permission = root.querySelector<HTMLSelectElement>('[data-assistant-permission]');
+    const permission = root.querySelector<HTMLButtonElement>('[data-assistant-permission]');
     if (permission) {
+      const value = currentPermission();
       permission.title = permissionTitle();
-      permission.value = snapshot?.permission ?? 'approval';
       permission.disabled = !client || !suiteId || !snapshot || loading || pendingAction;
-      permission.closest<HTMLElement>('[data-chat-assistant-permission]')!.dataset.permission = permission.value;
+      const label = permission.querySelector('span');
+      if (label) label.textContent = permissionLabel(value);
+      const host = permission.closest<HTMLElement>('[data-chat-assistant-permission]')!;
+      host.dataset.permission = value;
+      host.querySelectorAll<HTMLButtonElement>('[data-assistant-permission-option]').forEach((option) => {
+        option.setAttribute('aria-selected', option.dataset.assistantPermissionOption === value ? 'true' : 'false');
+      });
     }
     bindSlots();
     options.onStatusChange?.(visibleStatus());
@@ -635,6 +656,92 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     }
   }
 
+  function permissionMenuParts() {
+    const host = root?.querySelector<HTMLElement>('[data-chat-assistant-permission]');
+    const trigger = host?.querySelector<HTMLButtonElement>('[data-assistant-permission]');
+    const list = host?.querySelector<HTMLElement>('.pet-ui-select-menu__list');
+    const options = list ? [...list.querySelectorAll<HTMLButtonElement>('[data-assistant-permission-option]')] : [];
+    return { host, trigger, list, options };
+  }
+
+  function setPermissionMenuOpen(open: boolean, focusSelected = false): void {
+    const { trigger, list, options } = permissionMenuParts();
+    if (!trigger || !list || (open && trigger.disabled)) return;
+    trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    list.hidden = !open;
+    if (open && focusSelected) {
+      (options.find((option) => option.getAttribute('aria-selected') === 'true') ?? options[0])?.focus({ preventScroll: true });
+    }
+  }
+
+  function closePermissionMenu(restoreFocus = false): void {
+    setPermissionMenuOpen(false);
+    if (restoreFocus) permissionMenuParts().trigger?.focus({ preventScroll: true });
+  }
+
+  function bindPermissionMenu(): void {
+    const { host, trigger, options } = permissionMenuParts();
+    if (!host || !trigger) return;
+    trigger.addEventListener('click', () => {
+      setPermissionMenuOpen(trigger.getAttribute('aria-expanded') !== 'true', true);
+    });
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      // The open key is consumed here; bubbling would re-navigate the fresh menu.
+      event.stopPropagation();
+      setPermissionMenuOpen(true, true);
+    });
+    options.forEach((option) => {
+      option.addEventListener('click', () => {
+        const value = option.dataset.assistantPermissionOption === 'full' ? 'full' : 'approval';
+        closePermissionMenu(true);
+        if (!client || value === currentPermission()) return;
+        void action(async (id) => { await client.setPermission(id, value); }, '权限未能保存，请重试。');
+      });
+    });
+    host.addEventListener('keydown', (event) => {
+      if (trigger.getAttribute('aria-expanded') !== 'true') return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closePermissionMenu(true);
+        return;
+      }
+      if (event.key === 'Tab') {
+        closePermissionMenu();
+        return;
+      }
+      const index = options.indexOf(root!.ownerDocument.activeElement as HTMLButtonElement);
+      let next: number | undefined;
+      if (event.key === 'ArrowDown') next = (index + 1) % options.length;
+      else if (event.key === 'ArrowUp') next = (index <= 0 ? options.length : index) - 1;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = options.length - 1;
+      if (next === undefined || options.length === 0) return;
+      event.preventDefault();
+      options[next]?.focus({ preventScroll: true });
+    });
+    // Outside dismissal survives app re-renders: re-query the live DOM per event.
+    const doc = host.ownerDocument;
+    if (permissionDismissDocument !== doc) {
+      permissionDismiss?.abort();
+      permissionDismissDocument = doc;
+      permissionDismiss = new AbortController();
+      const { signal } = permissionDismiss;
+      doc.addEventListener('pointerdown', (event) => {
+        const parts = permissionMenuParts();
+        if (parts.trigger?.getAttribute('aria-expanded') !== 'true') return;
+        if (event.target instanceof Node && parts.host?.contains(event.target)) return;
+        setPermissionMenuOpen(false);
+      }, { signal });
+      doc.addEventListener('wheel', () => {
+        if (permissionMenuParts().trigger?.getAttribute('aria-expanded') !== 'true') return;
+        setPermissionMenuOpen(false);
+      }, { signal, passive: true });
+    }
+  }
+
   function bindSlots(): void {
     if (!root) return;
     function listen(element: Element | null, event: string, handler: EventListener): void {
@@ -771,10 +878,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       lastCapabilityHtml = capabilityHtml();
       lastActivityKey = activityKey();
       bindSlots();
-      root.querySelector<HTMLSelectElement>('[data-assistant-permission]')?.addEventListener('change', (event) => {
-        const permission = (event.currentTarget as HTMLSelectElement).value === 'full' ? 'full' : 'approval';
-        void action(async (id) => { await client!.setPermission(id, permission); }, '权限未能保存，请重试。');
-      });
+      bindPermissionMenu();
     },
     refresh,
     rememberDisclosures,
@@ -812,6 +916,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         generation += 1;
         readRevision += 1;
         clearTimeout(pollTimer);
+        closePermissionMenu();
         suiteId = next.suiteId;
         snapshot = undefined;
         visibleTaskId = undefined;
@@ -835,6 +940,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       if (disposed) return;
       disposed = true;
       focusWindow?.removeEventListener('focus', restoreSpaceFocus);
+      permissionDismiss?.abort();
+      permissionDismissDocument = undefined;
       generation += 1;
       clearTimeout(pollTimer);
       if (suiteId) void stopSuite(suiteId, snapshot).catch(() => { /* Native window close interrupts any remaining owner tasks. */ });
