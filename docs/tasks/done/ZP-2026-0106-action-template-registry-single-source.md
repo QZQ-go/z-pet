@@ -18,9 +18,9 @@ Related: docs/tasks/doing/ZP-2026-0100-action-template-effect-viewer.md, docs/ta
 
 ## 当前交接摘要（2026-10-05）
 
-本轮实现已完成，当前进入验证阶段。内置模板已迁移到 `pet-action-template-builtin.ts` 的唯一 V1 来源，runtime、动作编辑、模板查看器、样式契约和 renderer fixture 已改为消费 registry projection；旧 catalog 仅保留 V1 单向兼容投影。迁移基线保持为 16 项（15 个动作定义 + `idle-baseline`），其中 11 个 runtime-registered 项和 4 个未注册诊断项。
+本轮实现和验收已完成。内置模板已迁移到 `pet-action-template-builtin.ts` 的唯一 V1 来源，runtime、动作编辑、模板查看器、样式契约和 renderer fixture 已改为消费 registry projection；旧 catalog 仅保留 V1 单向兼容投影。迁移基线保持为 16 项（15 个动作定义 + `idle-baseline`），其中 11 个 runtime-registered 项和 4 个未注册诊断项。
 
-已完成验证：`npx tsc --noEmit`、`npm test`（306 files / 3699 passed / 1 skipped）、`npm run build`、`npm run docs:check`、`git diff --check`；来源边界测试覆盖生产代码不得导入 legacy catalog，冻结 fixture 覆盖 ID、标签、槽位、preset、播放类型、周期和 registry metadata。待本轮人工复核后移动到 `done/`。
+已完成验证：`npx tsc --noEmit`、`npm test`（306 files / 3700 passed / 1 skipped）、`npm run build`、`npm run docs:check`、`git diff --check`；来源边界测试覆盖生产代码不得导入 legacy catalog，冻结 fixture 覆盖 ID、标签、槽位、preset、播放类型、周期和 registry metadata。动作模板页已在 WebView `1100×760`、`820×620`、`560×420` 三档完成回归，宽屏预览、中屏纵向布局和窄屏列表布局均可用且无页面级横向滚动。
 
 调查基于 `d91c8db8`。当前迁移基线是：旧 catalog 有 15 个动作定义和 1 个 `idle-baseline` 系统基线；其中 11 个 builtin entry 允许 runtime 播放，4 个 canonical 动作定义保留为未注册 / 诊断项。这个数量只用于本次迁移的等价性基线，不限制以后经独立任务调整模板目录；实施前需核对届时 HEAD 与本基线的差异。
 
@@ -198,4 +198,4 @@ pet-action-template-catalog.ts
 - `docs/tasks/verifying/ZP-2026-0105-action-template-library-and-current-pet.md`
 - `docs/records/2026/2026-10/2026-10-05.md` 的当前模板收敛基线
 
-本文件保留迁移计划与当前验证回执；完整人工验收通过后再移动到 `done/`。
+本文件保留迁移计划与最终验收回执，任务已完成并归档到 `done/`。
