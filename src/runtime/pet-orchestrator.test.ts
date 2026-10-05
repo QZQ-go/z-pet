@@ -25,7 +25,7 @@ describe('createPetOrchestrator', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-head-pat' });
 
 		expect(orchestrator.getCurrentAppliedAction()).toEqual(
-			expect.objectContaining({ reviewActionId: 'peek-out', label: '探头显现' }),
+			expect.objectContaining({ reviewActionId: 'peek-out', label: '快乐摇摆' }),
 		);
 	});
 
@@ -174,7 +174,7 @@ describe('createPetOrchestrator', () => {
       returnTo: 'idle',
 		  appliedAction: expect.objectContaining({
 			  reviewActionId: 'peek-out',
-			  label: '探头显现',
+			  label: '快乐摇摆',
 		  }),
     });
     expect(orchestrator.getMode()).toBe('feedback-head-pat');
@@ -328,7 +328,7 @@ describe('createPetOrchestrator', () => {
       returnTo: 'idle',
 		appliedAction: expect.objectContaining({
 			reviewActionId: 'peek-out',
-			label: '探头显现',
+			label: '快乐摇摆',
 		}),
     });
 

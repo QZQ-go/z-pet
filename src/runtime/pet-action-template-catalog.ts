@@ -295,9 +295,9 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 	{
 		id: 'peek-out',
 		group: 'mischievous',
-		label: '探头显现',
-		englishName: 'peek reveal',
-		description: '用探头显隐和细小歪头表达好奇、回看或轻快回应。',
+		label: '快乐摇摆',
+		englishName: 'peek out',
+		description: '用轻快的左右摇摆和探头显隐表达好奇、回看或轻快回应。',
 		baseSlot: 'feedback-head-pat',
 		baseAssetSrc: feedbackHeadPat,
 		effectPresets: ['peek-hide-reveal', 'micro-tilt'],

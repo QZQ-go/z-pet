@@ -598,7 +598,7 @@ describe("pet-runtime", () => {
     );
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("探头显现");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
@@ -612,7 +612,7 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("探头显现");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
@@ -641,7 +641,7 @@ describe("pet-runtime", () => {
     });
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("探头显现");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
