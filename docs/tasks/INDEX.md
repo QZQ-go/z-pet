@@ -24,7 +24,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0100](./doing/ZP-2026-0100-action-template-effect-viewer.md) | 动作模板展览页与蓝图 Inspector 正式落实 | 2026-10-05 |
 | [ZP-2026-0108](./doing/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-05 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-04 |
 | [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-02 |
@@ -64,6 +63,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0100](./done/ZP-2026-0100-action-template-effect-viewer.md) | 动作模板展览页与蓝图 Inspector 正式落实 | 2026-10-06 |
 | [ZP-2026-0105](./done/ZP-2026-0105-action-template-library-and-current-pet.md) | 动作模板库与当前桌宠动作分区 | 2026-10-05 |
 | [ZP-2026-0106](./done/ZP-2026-0106-action-template-registry-single-source.md) | 动作模板 V1 Registry 单一事实源迁移 | 2026-10-05 |
 | [ZP-2026-0107](./done/ZP-2026-0107-explicit-action-template-playback.md) | 拆分摇摆与探头模板并取消槽位隐式播放 | 2026-10-05 |

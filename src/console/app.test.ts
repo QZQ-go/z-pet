@@ -796,6 +796,16 @@ describe("console app", () => {
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-zoom-in]")?.click();
+		const viewport = root.querySelector<HTMLElement>("[data-action-workflow-graph-viewport]");
+		const inspector = root.querySelector<HTMLElement>("[data-action-workflow-inspector-host]");
+		if (!viewport || !inspector) {
+			throw new Error("Expected blueprint context surfaces to mount");
+		}
+		viewport.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 100, button: 0 }));
+		window.dispatchEvent(new MouseEvent("pointermove", { clientX: 63, clientY: 81, buttons: 1 }));
+		window.dispatchEvent(new MouseEvent("pointerup", { clientX: 63, clientY: 81 }));
+		inspector.scrollTop = 23;
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-view-template="feedback-head-pat"]')!.click();
 
 		expect(root.querySelector('[data-console-workspace="action-templates"]')).not.toBeNull();
@@ -808,6 +818,9 @@ describe("console app", () => {
 		root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')!.click();
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute("aria-pressed")).toBe("true");
+		expect(root.querySelector("[data-action-workflow-zoom]")?.textContent).toBe("110%");
+		expect(root.querySelector<HTMLElement>(".pet-action-workflow__graph-size")?.style.transform).toBe("translate(-37px, -19px)");
+		expect(root.querySelector<HTMLElement>("[data-action-workflow-inspector-host]")?.scrollTop).toBe(23);
 		cleanup();
 	});
 

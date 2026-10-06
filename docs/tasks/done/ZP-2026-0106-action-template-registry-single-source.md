@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: ZP-2026-0101, ZP-2026-0102, ZP-2026-0103, ZP-2026-0104
-Related: docs/tasks/doing/ZP-2026-0100-action-template-effect-viewer.md, docs/tasks/done/ZP-2026-0105-action-template-library-and-current-pet.md, docs/architecture/runtime/pet-action-motion-semantics.done.md, docs/architecture/runtime/pet-action-group-contract.done.md, docs/product/动作编辑产品说明.md
+Related: docs/tasks/done/ZP-2026-0100-action-template-effect-viewer.md, docs/tasks/done/ZP-2026-0105-action-template-library-and-current-pet.md, docs/architecture/runtime/pet-action-motion-semantics.done.md, docs/architecture/runtime/pet-action-group-contract.done.md, docs/product/动作编辑产品说明.md
 
 # 动作模板 V1 Registry 单一事实源迁移
 
@@ -162,7 +162,7 @@ pet-action-template-catalog.ts
 - `docs/architecture/runtime/pet-action-group-contract.done.md`：确认动作组引用 registry 模板 ID，registry metadata 不进入动作组或 portable definition。
 - `docs/architecture/runtime/pet-action-handoff-stability.done.md`：更新模板字段来源，保留既有 handoff 与完成计时契约。
 - `docs/product/动作编辑产品说明.md`：保持蓝图为唯一写入入口，模板页只读消费 registry。
-- `docs/tasks/doing/ZP-2026-0100-action-template-effect-viewer.md` 与 `docs/tasks/done/ZP-2026-0105-action-template-library-and-current-pet.md`：补充迁移后的消费边界和验证证据。
+- `docs/tasks/done/ZP-2026-0100-action-template-effect-viewer.md` 与 `docs/tasks/done/ZP-2026-0105-action-template-library-and-current-pet.md`：补充迁移后的消费边界和验证证据。
 
 ## 主要代码入口
 
@@ -194,7 +194,7 @@ pet-action-template-catalog.ts
 - `docs/architecture/runtime/pet-action-motion-semantics.done.md` 的 V1 registry 章节
 - `docs/architecture/runtime/pet-action-group-contract.done.md` 的模板引用边界
 - `docs/tasks/done/ZP-2026-0101-action-template-definition-and-authoring.md` 至 `ZP-2026-0104-action-template-visual-family-convergence.md`
-- `docs/tasks/doing/ZP-2026-0100-action-template-effect-viewer.md`
+- `docs/tasks/done/ZP-2026-0100-action-template-effect-viewer.md`
 - `docs/tasks/done/ZP-2026-0105-action-template-library-and-current-pet.md`
 - `docs/records/2026/2026-10/2026-10-05.md` 的当前模板收敛基线
 

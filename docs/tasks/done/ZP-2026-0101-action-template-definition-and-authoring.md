@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/tasks/doing/ZP-2026-0100-action-template-effect-viewer.md, docs/architecture/runtime/pet-action-group-contract.done.md, docs/architecture/runtime/pet-action-motion-semantics.done.md, docs/architecture/runtime/pet-action-authoring-freedom.done.md, docs/product/动作编辑产品说明.md
+Related: docs/tasks/done/ZP-2026-0100-action-template-effect-viewer.md, docs/architecture/runtime/pet-action-group-contract.done.md, docs/architecture/runtime/pet-action-motion-semantics.done.md, docs/architecture/runtime/pet-action-authoring-freedom.done.md, docs/product/动作编辑产品说明.md
 
 # 动作模板数据结构与用户创作能力
 

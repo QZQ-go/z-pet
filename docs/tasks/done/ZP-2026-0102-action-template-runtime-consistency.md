@@ -8,7 +8,7 @@ Updated: 2026-10-04
 Scope: action-template-preview, live-playback, target-slot, template-timing, authoring-copy, runtime-group-selection
 Source: user-investigation-2026-10-04
 Parent: ZP-2026-0010
-Related: docs/tasks/doing/ZP-2026-0100-action-template-effect-viewer.md, docs/tasks/done/ZP-2026-0101-action-template-definition-and-authoring.md, docs/material/reports/action-template-runtime-consistency-investigation-2026-10-04.md
+Related: docs/tasks/done/ZP-2026-0100-action-template-effect-viewer.md, docs/tasks/done/ZP-2026-0101-action-template-definition-and-authoring.md, docs/material/reports/action-template-runtime-consistency-investigation-2026-10-04.md
 
 # 动作模板预览、复制与运行时表现一致性
 

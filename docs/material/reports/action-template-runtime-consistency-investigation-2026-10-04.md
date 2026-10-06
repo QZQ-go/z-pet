@@ -2,7 +2,7 @@
 
 日期：2026-10-04。代码基线：`442262fa`（`dev`）。来源：用户在完成 ZP-2026-0101 后发现“快乐摇摆”预览只动一次，而正常桌宠持续左右晃动。
 
-关联：[ZP-2026-0100](../../tasks/doing/ZP-2026-0100-action-template-effect-viewer.md)、[ZP-2026-0101](../../tasks/done/ZP-2026-0101-action-template-definition-and-authoring.md)、[已完成修复 ZP-2026-0102](../../tasks/done/ZP-2026-0102-action-template-runtime-consistency.md)。本文主体是修复前的调查基线，修复回执在文末补充。
+关联：[ZP-2026-0100](../../tasks/done/ZP-2026-0100-action-template-effect-viewer.md)、[ZP-2026-0101](../../tasks/done/ZP-2026-0101-action-template-definition-and-authoring.md)、[已完成修复 ZP-2026-0102](../../tasks/done/ZP-2026-0102-action-template-runtime-consistency.md)。本文主体是修复前的调查基线，修复回执在文末补充。
 
 ## 结论
 
