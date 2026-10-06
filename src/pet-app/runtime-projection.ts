@@ -42,6 +42,12 @@ import type { PetMode } from "../runtime/pet-state";
 import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
 import { isTemplateSeededSuite } from "../state/pet-suite-policy";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
+import {
+  compilePetRuntimeActionGroups,
+} from "./runtime-action-adapter";
+import type {
+  PetRuntimeActionGroup,
+} from "../runtime/pet-runtime-contract";
 
 function isUnmodifiedDefaultSystemMaterialPool(
   pool: PetActionEditorResolvedActionGroupMaterialPool,
@@ -116,6 +122,8 @@ function mergeResolvedMaterialSources(
 export interface PetRuntimeProjection {
   actionGroups: PetActionEditorActionGroup[];
   freeActivityActionGroups: PetActionEditorActionGroup[];
+  runtimeActionGroups: PetRuntimeActionGroup[];
+  runtimeFreeActivityActionGroups: PetRuntimeActionGroup[];
   availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
   selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
   actionTemplates: readonly PetActionTemplateDefinitionV1[];
@@ -188,6 +196,12 @@ export function createPetRuntimeProjection({
     actionGroups: runtimeActionGroups,
     freeActivityActionGroups: runtimeActionGroups.filter(
       (actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
+    ),
+    runtimeActionGroups: compilePetRuntimeActionGroups(runtimeActionGroups),
+    runtimeFreeActivityActionGroups: compilePetRuntimeActionGroups(
+      runtimeActionGroups.filter(
+        (actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
+      ),
     ),
     availableActionGroupModes,
     selectedAppliedActionIds: runtimeActionGroups.reduce<

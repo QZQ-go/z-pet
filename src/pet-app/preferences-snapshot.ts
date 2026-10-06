@@ -66,6 +66,7 @@ export function createPetAppPreferencesSnapshotController({
 			resolveSnapshot: (slot) => imageManager.resolveSnapshot(slot),
 		});
 	let activePerformanceProfile = resolvePerformanceProfile(initialPreferences);
+	let runtimeSnapshotGeneration = 0;
 
 	function refreshHitTester(): void {
 		if (providedHitTester) {
@@ -78,7 +79,6 @@ export function createPetAppPreferencesSnapshotController({
 	}
 
 	function applySnapshot(nextPreferences: PetPreferences): void {
-		const previousSchedulerConfig = activeSchedulerConfig;
 		activeSchedulerConfig = { ...(nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) };
 		activeRuntimeProjection =
 			createPetRuntimeProjectionFromPreferences(nextPreferences);
@@ -97,12 +97,12 @@ export function createPetAppPreferencesSnapshotController({
 			runtime.setPerformanceProfile(nextPerformanceProfile);
 		}
 
-		syncPetRuntimePreferences({
+		 syncPetRuntimePreferences({
 			runtime,
-			previousSchedulerConfig,
 			nextPreferences,
 			nextAppearance,
 			runtimeProjection: activeRuntimeProjection,
+			generation: ++runtimeSnapshotGeneration,
 		});
 		refreshVisualBounds(getCurrentMode());
 

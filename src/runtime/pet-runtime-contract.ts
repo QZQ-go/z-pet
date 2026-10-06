@@ -1,6 +1,6 @@
 import type { PetActionEffectPreset } from './pet-motion-contract';
-import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetTriggerToken } from "../state/pet-trigger-bindings";
 import type { PetMode } from "./pet-state";
 
@@ -82,8 +82,65 @@ export type PetRuntimeRestDurationOverrides = Partial<
 export type PetRuntimeClickFeedbackDurationOverrides = Partial<
   Record<PetRuntimeClickFeedbackMode, number>
 >;
-export type PetRuntimeActionGroups = PetActionEditorActionGroup[];
-export type PetRuntimeFreeActivityActionGroups = PetActionEditorActionGroup[];
+
+/**
+ * Runtime-owned action-group DTO.  The editor model is deliberately not part
+ * of this contract: authoring code must compile its read model into this
+ * shape before it crosses into the runtime.
+ */
+export interface PetRuntimeActionGroupMaterial {
+  id: string;
+  assetRef?:
+    | { type: "system"; assetId: string }
+    | { type: "user"; assetId: string }
+    | null;
+  src: string | null;
+  enabled: boolean;
+  label?: string;
+  isLegacySingleMaterial: boolean;
+}
+
+export interface PetRuntimeActionGroupMaterialPool {
+  actionGroupId: string;
+  coverMaterial: PetRuntimeActionGroupMaterial | null;
+  enabledMaterials: PetRuntimeActionGroupMaterial[];
+  materials: PetRuntimeActionGroupMaterial[];
+  usesLegacySingleMaterial: boolean;
+}
+
+export interface PetRuntimeActionGroupVisual {
+  src: string;
+  hitTestSrc: string;
+  assetKey: string;
+}
+
+/** Runtime diagnostics retained for preview and command rejection messages. */
+export interface PetRuntimeActionGroupDiagnostics {
+  [key: string]: unknown;
+  selectedTemplateFailureReason: string | null;
+  hasRuntimeAction: boolean;
+  previewRuntimePlaybackType: "once" | "loop" | null;
+  selectedAppliedActionLabel?: string | null;
+}
+
+export interface PetRuntimeActionGroup {
+  id: string;
+  slot: PetVisualSlot;
+  editable: {
+    durationMs: number;
+    selectedAppliedActionId: string | null;
+    imageSrc?: string;
+  };
+  materialPool: PetRuntimeActionGroupMaterialPool;
+  resolvedVisual?: PetRuntimeActionGroupVisual;
+  /** Compiled diagnostics; kept open for preview-only metadata. */
+  summary: any;
+  /** Legacy-compatible preview metadata; this is a runtime diagnostic only. */
+  source?: "user";
+}
+
+export type PetRuntimeActionGroups = PetRuntimeActionGroup[];
+export type PetRuntimeFreeActivityActionGroups = PetRuntimeActionGroup[];
 export type PetRuntimeTriggerToken = Extract<
   PetTriggerToken,
   | "pet-click.head"
@@ -117,6 +174,22 @@ export type PetRuntimeTriggerBindings = Record<
   PetRuntimeTriggerBindingTarget | null
 > & Partial<Record<"ai.presence.working", PetRuntimeTriggerBindingTarget | null>>;
 
+/** Atomically committed runtime preferences, produced by the projection adapter. */
+export interface PetRuntimeSnapshot {
+  generation: number;
+  schedulerConfig: PetSchedulerConfig;
+  restDurationOverrides: PetRuntimeRestDurationOverrides;
+  feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides;
+  selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
+  templateDefinitions: readonly import("./pet-action-template-registry").PetActionTemplateDefinitionV1[];
+  triggerBindings: PetRuntimeTriggerBindings;
+  actionGroups: PetRuntimeActionGroups;
+  freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
+  availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];
+  dividerPercent: number;
+  appearance: PetAppearanceConfig;
+}
+
 export interface PetRuntimeAnimationProjection {
   generation: number;
   actionId: string | null;
@@ -141,6 +214,7 @@ export type PetRuntimeCommand =
   | { type: "open-context-menu-pose" }
   | { type: "close-context-menu-pose"; delayMs: number }
   | { type: "update-scheduler-config"; schedulerConfig: PetSchedulerConfig }
+  | { type: "commit-snapshot"; snapshot: PetRuntimeSnapshot }
   | {
       type: "update-rest-duration-overrides";
       restDurationOverrides: PetRuntimeRestDurationOverrides;
@@ -220,7 +294,11 @@ export type PetRuntimeCommandResult =
     }
   | {
       status: "ignored";
-      reason: "unavailable-action" | "unsupported-command" | "action-not-active";
+      reason:
+        | "unavailable-action"
+        | "unsupported-command"
+        | "action-not-active"
+        | "stale-snapshot";
       mode: PetMode;
       actionToken?: PetRuntimeActionGroupMode;
       actionGroupId?: string;

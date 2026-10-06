@@ -2,7 +2,7 @@ import type { PetAppearanceConfig } from '../asset-store/pet-appearance';
 import { createPetImageManager } from '../asset-store/pet-image-manager';
 import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from '../pet-app/layout';
 import type { PetRuntimeProjection } from '../pet-app/runtime-projection';
-import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
+import type { PetRuntimeActionGroup } from './pet-runtime-contract';
 import { createPetRuntime } from './pet-runtime';
 import type { PetPerformanceProfile } from './pet-performance-profile';
 import {
@@ -69,7 +69,7 @@ export interface ActionPreviewSessionOptions<TRequest extends ActionPreviewReque
 	 * with `messages.unavailable`, e.g. for routes that are neither bound to a
 	 * trigger nor explicitly marked as preview-only by the host.
 	 */
-	isRequestPlayable?: (request: TRequest, actionGroup: PetActionEditorActionGroup) => boolean;
+	isRequestPlayable?: (request: TRequest, actionGroup: PetRuntimeActionGroup) => boolean;
 	/**
 	 * Preview-only action group override and the extension seam for example
 	 * material / template previews (动作模板展览页 Phase B): hosts may substitute
@@ -78,7 +78,7 @@ export interface ActionPreviewSessionOptions<TRequest extends ActionPreviewReque
 	 * stop, failure, replay and destroy; it never writes the host projection,
 	 * preferences or suite state.
 	 */
-	resolveActionGroup?: (request: TRequest, actionGroup: PetActionEditorActionGroup) => PetActionEditorActionGroup | undefined;
+	resolveActionGroup?: (request: TRequest, actionGroup: PetRuntimeActionGroup) => PetRuntimeActionGroup | undefined;
 	messages?: Partial<ActionPreviewSessionMessages>;
 	onStateChange?: (state: ActionPreviewSessionState<TRequest>) => void;
 }
@@ -136,6 +136,16 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	const messages: ActionPreviewSessionMessages = { ...DEFAULT_ACTION_PREVIEW_MESSAGES, ...messageOverrides };
 	const isRequestPlayable = requestGate ?? (() => true);
 	const imageManager = createPetImageManager({ appearance });
+	// Keep authoring previews responsive to their host's in-memory projection
+	// edits while dispatching only the compiled runtime DTO into the isolated
+	// runtime.
+	const previewActionGroups: PetRuntimeActionGroup[] = projection.actionGroups.flatMap((group): PetRuntimeActionGroup[] => {
+		const compiled = projection.runtimeActionGroups.find((candidate) => candidate.id === group.id);
+		return compiled ? [{ ...compiled, ...group }] : [];
+	});
+	const previewFreeActivityActionGroups = previewActionGroups.filter(
+		(group) => group.slot === 'rest-phone' || group.slot === 'rest-tiptoe' || group.slot === 'rest-popsicle' || group.slot === 'rest-looking',
+	);
 	const idleSrc = imageManager.resolveSnapshot('idle').src;
 	host.innerHTML = renderPetSubjectStage({
 		visualSnapshot: { mode: 'idle', frontAssetSrc: idleSrc, backAssetSrc: idleSrc },
@@ -219,9 +229,10 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			getWindowOuterPosition: async () => null, getScaleFactor: async () => 1,
 		},
 		...projection,
+		actionGroups: previewActionGroups,
+		freeActivityActionGroups: previewFreeActivityActionGroups,
 		performanceProfile,
 		templateDefinitions: projection.actionTemplates,
-		freeActivityActionGroups: [],
 		triggerBindings: { ...projection.triggerBindings, 'scheduler.free-activity': null },
 		enableCardClickFeedback: false,
 		onAnimationProjectionChanged(projection) {
@@ -243,18 +254,18 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	mounted = true;
 	runtime.attach();
 
-	function applyPreviewActionGroups(group: PetActionEditorActionGroup): void {
+	function applyPreviewActionGroups(group: PetRuntimeActionGroup): void {
 		previewActionGroupsOverridden = true;
 		void runtime.dispatch({
 			type: 'update-action-groups',
-			actionGroups: projection.actionGroups.map((candidate) => candidate.id === group.id ? group : candidate),
+			actionGroups: previewActionGroups.map((candidate) => candidate.id === group.id ? group : candidate),
 		});
 	}
 
 	function restorePreviewActionGroups(): void {
 		if (!previewActionGroupsOverridden) return;
 		previewActionGroupsOverridden = false;
-		void runtime.dispatch({ type: 'update-action-groups', actionGroups: projection.actionGroups });
+		void runtime.dispatch({ type: 'update-action-groups', actionGroups: previewActionGroups });
 	}
 
 	function fail(message: string): void {
@@ -268,7 +279,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	}
 
 	function start(request: TRequest): void {
-		const projectedGroup = projection.actionGroups.find((candidate) => candidate.id === request.actionGroupId);
+		const projectedGroup = previewActionGroups.find((candidate) => candidate.id === request.actionGroupId);
 		if (!projectedGroup || !isRequestPlayable(request, projectedGroup)) {
 			fail(messages.unavailable);
 			return;
