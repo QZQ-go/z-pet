@@ -16,7 +16,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 ## 当前交接摘要（2026-10-02，批次 M）
 
-- `.1/.2/.3/.4` 的实现与自动化已完成，仍在 verifying；`.5/.6` 保持 doing。语义 token、共享 primitive、双主题 app 偏好与九视图接线已落地；adapter 选择器已清空，app-shell 的 console 视觉 alias 已删除，仅保留领域几何。
+- `.1/.2/.3/.4` 的实现与自动化已完成，仍在 verifying；`.5` 已进入 verifying，`.6` 保持 doing。语义 token、共享 primitive、双主题 app 偏好与九视图接线已落地；adapter 选择器已清空，app-shell 的 console 视觉 alias 已删除，仅保留领域几何。
 - 浏览器视觉：批次 J 已完成 AI 列表 / 高级页 / 新建连接二级窗口的三档截图；本轮批次 M 补齐套组列表、图库、聊天 chrome、快捷输入的 light/dark × 三档成图，另完成快捷输入 480×180、深色套组详情与聊天模型菜单键盘回焦。证据与局限见 `.5` 批次 M，当前验收矩阵见 `.6`。
 - 验收时发现并修复 Vite 实际忽略嵌套于 `server` 的 `optimizeDeps`：移到顶层，扫描入口固定 `index.html`，监听排除本机参考资料。正式聊天入口由 504 outdated-dep 白屏恢复；回归测试改为检查 Vite 最终解析配置。
 - 原生证据仅覆盖隔离 preferences E2E 的 packaged 冷启动 / dev-origin 读回、一个 `pet-chat` 标签的 E2E 观察 WebView 中的生产主题 helper、revision 传播与 DOM 透明。观察页并非生产聊天页，九视图入口静态契约也并非九窗口运行矩阵。
@@ -52,7 +52,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 | 0 | [Primitive 与组合模式 owner](../verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 固定按钮、字段、菜单、dialog、设置行、页头操作区和二级窗口的变体 / owner | `.1` |
 | A | [AI 设置纵向试点](../verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
 | B | [第二主题与跨窗口运行时](../verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
-| C | [兼容层收缩与逐面迁移](./ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
+| C | [兼容层收缩与逐面迁移](../verifying/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
 | D | [边界检查与视觉验收门禁](./ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；在 `.3` 起持续执行 |
 
 ## 决策门与推进纪律
