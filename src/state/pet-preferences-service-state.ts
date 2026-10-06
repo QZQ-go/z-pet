@@ -5,8 +5,8 @@ import {
   type PetActionGroupSetting,
   type PetActionEditorSuiteActionGroupInput,
 } from '../suite/pet-action-editor-model';
-import { clonePetSuiteActionGroupsV2, projectPetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
-import { clonePetActionRoutesV1, createDefaultPetActionRoutes } from '../suite/pet-action-routes';
+import { clonePetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
+import { clonePetActionRoutesV1 } from '../suite/pet-action-routes';
 import { updatePetActionGroupState } from '../suite/pet-action-group-updates';
 import {
   clonePetAiPersona,
@@ -49,14 +49,6 @@ export interface PetCreatedActionGroupAssetSelection {
 }
 
 export function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
-  const actionGroups = createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} });
-  const actionGroupsV2 = projectPetSuiteActionGroupsV2({
-    provenance: { type: 'user' },
-    appearanceRefs: {},
-    actionEditorActionGroupSettings: {},
-    actionGroups,
-    triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
-  });
   return {
     id: createNextSuiteId(preferences),
     name: normalizeSuiteName(name),
@@ -67,9 +59,7 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
     appearanceRefs: {},
     actionEditorActionGroupSettings: {},
     actionTemplatePlaybackVersion: 2,
-    actionGroups,
-    actionGroupsV2,
-    actionRoutes: createDefaultPetActionRoutes(),
+    actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
     createdActionGroups: [],
     actionGroupMaterialPools: [],
     removedActionEditorActionGroupIds: [],
