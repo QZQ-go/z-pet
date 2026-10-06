@@ -1,5 +1,5 @@
 import type { AiPetEmotion, AiPetEmotionIntensity, PetActionIntent } from './ai-chat-events';
-import type { PetActionDispatcherActionToken } from './pet-action-dispatcher';
+import type { PetActionCapabilityToken } from '../state/pet-action-capability-registry';
 
 export type EmojiEmotion = Exclude<AiPetEmotion, 'neutral'> | 'angry' | 'surprised' | 'smug';
 
@@ -7,7 +7,7 @@ export interface EmojiEmotionRegistryEntry {
   emoji: string;
   emotion: EmojiEmotion;
   intensity: AiPetEmotionIntensity;
-  actionToken: PetActionDispatcherActionToken;
+  actionToken: PetActionCapabilityToken;
   fallbackEmotion: AiPetEmotion;
   priority: number;
 }
@@ -16,7 +16,7 @@ export interface EmojiEmotionSignal {
   emoji: string;
   emotion: EmojiEmotion;
   intensity: AiPetEmotionIntensity;
-  actionToken: PetActionDispatcherActionToken;
+  actionToken: PetActionCapabilityToken;
   fallbackEmotion: AiPetEmotion;
   index: number;
   confidence: number;

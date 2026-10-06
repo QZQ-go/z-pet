@@ -6,26 +6,15 @@ import type {
   PetActionIntentReason,
   PetActionIntentSource,
 } from './ai-chat-events';
-import type { PetMode } from '../runtime/pet-state';
+import {
+  isPetActionCapabilityToken,
+  PET_ACTION_CAPABILITY_TOKENS,
+  type PetActionCapabilityToken,
+} from '../state/pet-action-capability-registry';
 
-export const PET_ACTION_DISPATCHER_ACTION_TOKENS = [
-  'feedback-head-pat',
-  'feedback-shy',
-  'rest-phone',
-  'rest-tiptoe',
-  'rest-popsicle',
-  'rest-looking',
-  'expression',
-  'expression-singing',
-  'expression-crying',
-  'expression-angry',
-  'expression-happy',
-  'expression-sleepy',
-  'expression-smug',
-  'expression-confused',
-] as const satisfies readonly PetMode[];
+export const PET_ACTION_DISPATCHER_ACTION_TOKENS = PET_ACTION_CAPABILITY_TOKENS;
 
-export type PetActionDispatcherActionToken = (typeof PET_ACTION_DISPATCHER_ACTION_TOKENS)[number];
+export type PetActionDispatcherActionToken = PetActionCapabilityToken;
 
 export type PetActionDispatchResult =
   | { status: 'accepted'; actionToken: PetActionDispatcherActionToken; reason: 'allowlisted-action' }
@@ -46,7 +35,6 @@ export interface PetActionDispatcherOptions {
   onFallbackEmotion?: (emotion: AiPetEmotion, intent: PetActionIntent) => void;
 }
 
-const PET_ACTION_DISPATCHER_ACTION_TOKEN_SET: ReadonlySet<string> = new Set(PET_ACTION_DISPATCHER_ACTION_TOKENS);
 const PET_ACTION_DISPATCHER_SOURCE_SET: ReadonlySet<string> = new Set([
   'llm-tool-call',
   'assistant-emoji',
@@ -82,7 +70,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isPetActionDispatcherActionToken(value: unknown): value is PetActionDispatcherActionToken {
-  return typeof value === 'string' && PET_ACTION_DISPATCHER_ACTION_TOKEN_SET.has(value);
+  return isPetActionCapabilityToken(value);
 }
 
 function isAiPetEmotion(value: unknown): value is AiPetEmotion {

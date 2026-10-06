@@ -1,10 +1,14 @@
 import type { AiPetEmotion } from "../ai/ai-chat-events";
 import {
   dispatchPetActionIntent,
-  PET_ACTION_DISPATCHER_ACTION_TOKENS,
   type PetActionDispatcherActionToken,
   type PetActionDispatchResult,
 } from "../ai/pet-action-dispatcher";
+import {
+  PET_ACTION_CAPABILITY_TOKENS,
+  PET_ACTION_FALLBACK_TOKENS_BY_EMOTION,
+  resolvePetActionCapabilityTriggerToken,
+} from "../state/pet-action-capability-registry";
 import type {
   PetRuntimeCommand,
   PetRuntimeCommandResult,
@@ -27,18 +31,6 @@ type StopActionGroupCommand = Extract<
 >;
 type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
   | Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
-
-const FALLBACK_ACTION_TOKENS_BY_EMOTION: Record<
-  AiPetEmotion,
-  readonly PetActionDispatcherActionToken[]
-> = {
-  happy: ["expression-happy", "expression", "expression-singing"],
-  sad: ["expression-crying", "expression"],
-  shy: ["feedback-shy", "expression"],
-  confused: ["expression-confused", "expression", "expression-angry"],
-  sleepy: ["expression-sleepy", "rest-looking", "rest-phone"],
-  neutral: ["expression"],
-};
 
 export interface DispatchPetChatActionSuggestedToRuntimeOptions {
   availableActionTokens?: readonly string[];
@@ -154,19 +146,6 @@ function getIntentFromSuggestedEvent(event: unknown): unknown {
   return event.intent;
 }
 
-function getIntentEmotion(intent: unknown): AiPetEmotion | undefined {
-  if (!isRecord(intent)) {
-    return undefined;
-  }
-
-  const emotion = intent.fallbackEmotion ?? intent.emotion;
-
-  return typeof emotion === "string" &&
-    emotion in FALLBACK_ACTION_TOKENS_BY_EMOTION
-    ? (emotion as AiPetEmotion)
-    : undefined;
-}
-
 function isAssistantEmojiIntent(intent: unknown): boolean {
   return isRecord(intent) && intent.source === "assistant-emoji";
 }
@@ -196,54 +175,8 @@ function isAssistantEmojiCooldownActive(
 
 function resolveAcceptedActionTriggerToken(
   actionToken: PetActionDispatcherActionToken,
-  intent: unknown,
 ): PetRuntimeTriggerToken | null {
-  if (actionToken === "expression") {
-    return "ai.action.expression";
-  }
-
-  if (actionToken === "expression-singing") {
-    return "ai.action.expression-singing";
-  }
-
-  if (actionToken === "expression-crying") {
-    return "ai.action.expression-crying";
-  }
-
-  if (actionToken === "expression-angry") {
-    return "ai.action.expression-angry";
-  }
-
-  if (actionToken === "expression-happy") {
-    return "ai.action.expression-happy";
-  }
-
-  if (actionToken === "expression-sleepy") {
-    return "ai.action.expression-sleepy";
-  }
-
-  if (actionToken === "expression-smug") {
-    return "ai.action.expression-smug";
-  }
-
-  if (actionToken === "expression-confused") {
-    return "ai.action.expression-confused";
-  }
-
-  if (actionToken === "feedback-shy") {
-    return "ai.expression.shy";
-  }
-
-  const emotion = getIntentEmotion(intent);
-  if (emotion === "happy") {
-    return "ai.expression.happy";
-  }
-
-  if (emotion === "shy") {
-    return "ai.expression.shy";
-  }
-
-  return null;
+  return resolvePetActionCapabilityTriggerToken(actionToken) as PetRuntimeTriggerToken | null;
 }
 
 function resolveAiTriggerTarget(
@@ -264,7 +197,7 @@ function resolveAiTriggerTarget(
   }
 
   const availableActionTokenSet = new Set(
-    options.availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS,
+    options.availableActionTokens ?? PET_ACTION_CAPABILITY_TOKENS,
   );
   return availableActionTokenSet.has(target.actionToken) ? target : null;
 }
@@ -288,10 +221,10 @@ function resolveFallbackActionToken(
   availableActionTokens: readonly string[] | undefined,
 ): PetActionDispatcherActionToken | undefined {
   const availableActionTokenSet = new Set(
-    availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS,
+    availableActionTokens ?? PET_ACTION_CAPABILITY_TOKENS,
   );
 
-  return FALLBACK_ACTION_TOKENS_BY_EMOTION[emotion].find((actionToken) =>
+  return PET_ACTION_FALLBACK_TOKENS_BY_EMOTION[emotion].find((actionToken) =>
     availableActionTokenSet.has(actionToken),
   );
 }
@@ -315,7 +248,7 @@ export async function dispatchPetChatUserTouchToRuntime(
   }
 
   const availableActionTokenSet = new Set(
-    options.availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS,
+    options.availableActionTokens ?? PET_ACTION_CAPABILITY_TOKENS,
   );
 
   if (!availableActionTokenSet.has(target.actionToken)) {
@@ -364,7 +297,7 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
 
   if (!(signal.type !== "presence-started" && options.presenceEndTarget)) {
     const availableActionTokenSet = new Set(
-      options.availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS,
+      options.availableActionTokens ?? PET_ACTION_CAPABILITY_TOKENS,
     );
 
     if (!availableActionTokenSet.has(target.actionToken)) {
@@ -425,7 +358,7 @@ export async function dispatchPetChatActionSuggestedToRuntime(
 
   if (result.status === "accepted" && acceptedActionToken) {
     const triggerBoundTarget = resolveAiTriggerTarget(
-      resolveAcceptedActionTriggerToken(acceptedActionToken, intent),
+      resolveAcceptedActionTriggerToken(acceptedActionToken),
       options,
     );
 
