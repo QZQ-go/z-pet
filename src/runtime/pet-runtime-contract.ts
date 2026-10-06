@@ -267,6 +267,7 @@ export type PetRuntimeDiagnosticAssetSrcKind =
 export interface PetRuntimeDiagnosticSnapshot {
   mode: PetMode;
   visualSlot: PetMode;
+  capabilityDiagnostics?: readonly PetRuntimeCapabilityDiagnostic[];
   actionToken?: PetRuntimeActionGroupMode;
   actionGroupId?: string;
   appliedActionId?: string;

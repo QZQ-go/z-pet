@@ -25,6 +25,7 @@ import {
   type PetRuntimeClickFeedbackDurationOverrides,
   type PetRuntimeClickFeedbackMode,
   type PetRuntimeActionGroupMode,
+  type PetRuntimeCapabilityDiagnostic,
   type PetRuntimeAnimationProjection,
   type PetRuntimeCommand,
   type PetRuntimeCommandResult,
@@ -204,6 +205,7 @@ export function createPetRuntime({
   let selectedAppliedActionIds = { ...initialSelectedAppliedActionIds };
   let templateDefinitions = [...initialTemplateDefinitions];
   let triggerBindings = createRuntimeTriggerBindings(initialTriggerBindings);
+  let capabilityDiagnostics: readonly PetRuntimeCapabilityDiagnostic[] = [];
   let availableActionGroupModes = initialAvailableActionGroupModes
     ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
     : null;
@@ -297,6 +299,14 @@ export function createPetRuntime({
     return {
       mode: state.mode,
       visualSlot,
+      ...(capabilityDiagnostics.length > 0
+        ? { capabilityDiagnostics: capabilityDiagnostics.map((diagnostic) => ({
+            ...diagnostic,
+            ...(diagnostic.skippedActionGroupIds
+              ? { skippedActionGroupIds: [...diagnostic.skippedActionGroupIds] }
+              : {}),
+          })) }
+        : {}),
       ...(activeRuntimeActionToken
         ? {
             actionToken: activeRuntimeActionToken,
@@ -1305,6 +1315,12 @@ export function createPetRuntime({
         selectedAppliedActionIds = { ...snapshot.selectedAppliedActionIds };
         orchestrator.updateSelectedAppliedActionIds(snapshot.selectedAppliedActionIds);
         triggerBindings = createRuntimeTriggerBindings(snapshot.triggerBindings);
+        capabilityDiagnostics = snapshot.capabilityDiagnostics.map((diagnostic) => ({
+          ...diagnostic,
+          ...(diagnostic.skippedActionGroupIds
+            ? { skippedActionGroupIds: [...diagnostic.skippedActionGroupIds] }
+            : {}),
+        }));
         actionGroups = [...snapshot.actionGroups];
         freeActivityActionGroups = [...snapshot.freeActivityActionGroups];
         templateDefinitions = [...snapshot.templateDefinitions];
