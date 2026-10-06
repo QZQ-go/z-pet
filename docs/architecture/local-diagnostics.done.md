@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28
-> 更新触发：聊天后端与固定兼容分流原因的低敏投影和 CLI 汇总
+> 最后更新：2026-10-06
+> 更新触发：聊天后端与固定兼容分流原因的低敏投影和 CLI 汇总；2026-10-06 补充 UTF-8 安全截断与 payload 大小预算（ZP-2026-0109.11）
 
 ## 边界定义
 
@@ -43,7 +43,7 @@ type LocalDiagnosticEvent = {
 };
 ```
 
-renderer 侧实现允许 payload 使用低敏 scalar。native 侧 command 边界以 `serde_json::Value` 接收 payload，但会做深度 / 数量限制；producer 仍应按同一低敏 scalar 摘要约束写入，不能依赖 redaction 事后清洗原始输入。
+renderer 侧实现允许 payload 使用低敏 scalar。native 侧 command 边界以 `serde_json::Value` 接收 payload，但会做深度 / 数量 / 序列化总大小限制；producer 仍应按同一低敏 scalar 摘要约束写入，不能依赖 redaction 事后清洗原始输入。
 
 ## Redaction Contract
 
@@ -54,6 +54,13 @@ renderer 侧实现允许 payload 使用低敏 scalar。native 侧 command 边界
 - 本机路径：`/Users/`、`/home/`、Windows drive path
 - stack 摘要：只保留前几行，并逐行脱敏
 - message、reason、payload string value 的长度截断
+
+截断与大小预算（ZP-2026-0109.11 起为 native 契约）：
+
+- 所有 native 截断按 UTF-8 字符边界执行；中文、emoji、组合字符在边界处不会 panic，结果始终是合法 UTF-8。
+- 单字段字节上限：`id` 120、`createdAt` 64、`source` / `surface` / `severity` 32、`category` 80、`message` / `reason` 200、stack 前 8 行且每行 180、payload 单个 string 160。
+- payload 序列化后总大小上限 8 KiB；超限时降级为仅保留 `command`、`result`、`durationMs`、`errorKind`、`traceId`、`sessionId`、`suiteId` 标量字段，并附 `payloadBudgetExceeded: true` 低敏标记，不静默丢弃事件。
+- renderer 截断不切断 UTF-16 代理对，避免产生 lone surrogate 导致 native IPC 反序列化失败。
 
 renderer 侧落点是 `src/diagnostics/local-diagnostics.ts`。native 侧落点是 `src-tauri/src/commands/diagnostics.rs`。任何新增低敏 producer 都必须进入这些统一 redaction 通道；如果 producer 能避免传入敏感字段，应优先在 producer 处避免。
 

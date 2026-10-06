@@ -90,6 +90,51 @@ describe("local diagnostics", () => {
 		expect(events[1].id).toBe("event-3");
 	});
 
+	it("truncates long multibyte messages without splitting surrogate pairs", () => {
+		let id = 0;
+		const store = createLocalDiagnosticStore({
+			createId: () => `event-${++id}`,
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+
+		const event = store.append({
+			source: "renderer",
+			surface: "main",
+			category: `分类${"🎉".repeat(120)}`,
+			severity: "error",
+			message: `x${"🎉".repeat(150)}`,
+			reason: `原因${"🚀".repeat(150)}`,
+			stack: [...Array(12)].map(() => `栈帧👉组合`).join("\n"),
+			payload: { detail: `详情${"😀".repeat(150)}` },
+		});
+
+		expect(event.category.length).toBeLessThanOrEqual(80);
+		expect(event.message.length).toBeLessThanOrEqual(200);
+		expect(event.reason?.length).toBeLessThanOrEqual(200);
+		expect(event.stack?.split("\n")).toHaveLength(8);
+
+		const detail = event.payload?.detail;
+		expect(typeof detail === "string" ? detail.length : 0).toBeLessThanOrEqual(
+			160,
+		);
+
+		const fields = [
+			event.category,
+			event.message,
+			event.reason ?? "",
+			event.stack ?? "",
+			typeof detail === "string" ? detail : "",
+		];
+
+		for (const field of fields) {
+			expect(field.length).toBeGreaterThan(0);
+			expect(() => encodeURIComponent(field)).not.toThrow();
+		}
+
+		expect(event.message.endsWith("...")).toBe(true);
+		expect(event.message.startsWith("x🎉")).toBe(true);
+	});
+
 	it("shares diagnostics through best-effort storage", () => {
 		const storage = new MemoryStorage();
 		const firstStore = createLocalDiagnosticStore({

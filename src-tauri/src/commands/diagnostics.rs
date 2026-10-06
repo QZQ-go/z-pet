@@ -13,6 +13,25 @@ const DIAGNOSTIC_CAPACITY: usize = 200;
 const PAYLOAD_OBJECT_FIELD_LIMIT: usize = 32;
 const PAYLOAD_ARRAY_ITEM_LIMIT: usize = 16;
 const PAYLOAD_DEPTH_LIMIT: usize = 4;
+const EVENT_ID_MAX_BYTES: usize = 120;
+const EVENT_TIMESTAMP_MAX_BYTES: usize = 64;
+const EVENT_ENUM_MAX_BYTES: usize = 32;
+const CATEGORY_MAX_BYTES: usize = 80;
+const MESSAGE_MAX_BYTES: usize = 200;
+const REASON_MAX_BYTES: usize = 200;
+const STACK_MAX_LINES: usize = 8;
+const STACK_LINE_MAX_BYTES: usize = 180;
+const PAYLOAD_TEXT_MAX_BYTES: usize = 160;
+const PAYLOAD_SERIALIZED_MAX_BYTES: usize = 8 * 1024;
+const PAYLOAD_BUDGET_RETAINED_KEYS: [&str; 7] = [
+    "command",
+    "result",
+    "durationMs",
+    "errorKind",
+    "traceId",
+    "sessionId",
+    "suiteId",
+];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,14 +151,35 @@ fn contains_local_path(value: &str) -> bool {
     })
 }
 
-fn sanitize_text(value: &str, max_len: usize) -> String {
+fn truncate_utf8(value: &str, max_bytes: usize) -> &str {
+    if value.len() <= max_bytes {
+        return value;
+    }
+
+    let mut end = max_bytes;
+    while end > 0 && !value.is_char_boundary(end) {
+        end -= 1;
+    }
+
+    &value[..end]
+}
+
+fn truncate_utf8_owned(value: String, max_bytes: usize) -> String {
+    if value.len() <= max_bytes {
+        return value;
+    }
+
+    truncate_utf8(&value, max_bytes).to_string()
+}
+
+fn sanitize_text(value: &str, max_bytes: usize) -> String {
     if contains_local_path(value) || contains_bearer_token(value) || contains_openai_like_key(value)
     {
         return "redacted".to_string();
     }
 
-    if value.len() > max_len {
-        format!("{}...", &value[..max_len.saturating_sub(3)])
+    if value.len() > max_bytes {
+        format!("{}...", truncate_utf8(value, max_bytes.saturating_sub(3)))
     } else {
         value.to_string()
     }
@@ -192,25 +232,67 @@ fn sanitize_payload_text(value: &str) -> String {
     {
         "[redacted]".to_string()
     } else {
-        sanitize_text(value, 160)
+        sanitize_text(value, PAYLOAD_TEXT_MAX_BYTES)
     }
 }
 
+fn payload_serialized_len(payload: &Value) -> usize {
+    serde_json::to_string(payload)
+        .map(|json| json.len())
+        .unwrap_or(usize::MAX)
+}
+
+fn enforce_payload_budget(payload: Value) -> Value {
+    if payload_serialized_len(&payload) <= PAYLOAD_SERIALIZED_MAX_BYTES {
+        return payload;
+    }
+
+    let mut degraded = Map::new();
+    if let Some(object) = payload.as_object() {
+        for key in PAYLOAD_BUDGET_RETAINED_KEYS {
+            let Some(value) = object.get(key) else {
+                continue;
+            };
+            if matches!(
+                value,
+                Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)
+            ) {
+                degraded.insert((*key).to_string(), value.clone());
+            }
+        }
+    }
+    degraded.insert("payloadBudgetExceeded".to_string(), Value::Bool(true));
+
+    let degraded_value = Value::Object(degraded);
+    if payload_serialized_len(&degraded_value) <= PAYLOAD_SERIALIZED_MAX_BYTES {
+        return degraded_value;
+    }
+
+    serde_json::json!({ "payloadBudgetExceeded": true })
+}
+
 fn sanitize_event(mut event: LocalDiagnosticEvent) -> LocalDiagnosticEvent {
-    event.category = sanitize_text(&event.category, 80);
-    event.message = sanitize_text(&event.message, 200);
-    event.reason = event.reason.map(|reason| sanitize_text(&reason, 200));
+    event.id = truncate_utf8_owned(event.id, EVENT_ID_MAX_BYTES);
+    event.created_at = truncate_utf8_owned(event.created_at, EVENT_TIMESTAMP_MAX_BYTES);
+    event.source = truncate_utf8_owned(event.source, EVENT_ENUM_MAX_BYTES);
+    event.surface = truncate_utf8_owned(event.surface, EVENT_ENUM_MAX_BYTES);
+    event.severity = truncate_utf8_owned(event.severity, EVENT_ENUM_MAX_BYTES);
+    event.category = sanitize_text(&event.category, CATEGORY_MAX_BYTES);
+    event.message = sanitize_text(&event.message, MESSAGE_MAX_BYTES);
+    event.reason = event
+        .reason
+        .map(|reason| sanitize_text(&reason, REASON_MAX_BYTES));
     event.stack = event.stack.map(|stack| {
         stack
             .lines()
-            .take(8)
-            .map(|line| sanitize_text(line.trim(), 180))
+            .take(STACK_MAX_LINES)
+            .map(|line| sanitize_text(line.trim(), STACK_LINE_MAX_BYTES))
             .collect::<Vec<_>>()
             .join("\n")
     });
     event.payload = event
         .payload
-        .map(|payload| sanitize_payload_value(None, payload, 0));
+        .map(|payload| enforce_payload_budget(sanitize_payload_value(None, payload, 0)));
     event
 }
 
@@ -459,5 +541,188 @@ mod tests {
             .expect("fallback event should be buffered");
         assert_eq!(event.category, "fallback-test");
         assert_eq!(event.severity, "warn");
+    }
+
+    #[test]
+    fn truncates_multibyte_diagnostics_text_on_char_boundaries() {
+        let _guard = lock_diagnostic_tests();
+
+        let cases = [
+            "a".repeat(400),
+            "诊断".repeat(200),
+            "🎉".repeat(120),
+            "👨‍👩‍👧".repeat(120),
+            "e\u{0301}".repeat(200),
+        ];
+
+        for message in cases {
+            let original_message = message.clone();
+            let original_category = "分类边界".repeat(60);
+            let event = sanitize_event(LocalDiagnosticEvent {
+                id: "truncation-boundary".to_string(),
+                created_at: "2026-10-06T00:00:00Z".to_string(),
+                source: "renderer".to_string(),
+                surface: "unknown".to_string(),
+                category: original_category.clone(),
+                severity: "error".to_string(),
+                message,
+                reason: Some("原因🎉诊断".repeat(80)),
+                stack: Some(vec!["栈帧👉组合e\u{0301}"; 20].join("\n")),
+                payload: None,
+            });
+
+            assert!(
+                event.category.len() <= CATEGORY_MAX_BYTES,
+                "category over budget: {:?}",
+                event.category
+            );
+            assert!(event.category.ends_with("..."));
+            assert!(original_category.starts_with(&event.category[..event.category.len() - 3]));
+
+            assert!(event.message.len() <= MESSAGE_MAX_BYTES);
+            assert!(event.message.ends_with("..."));
+            assert!(original_message.starts_with(&event.message[..event.message.len() - 3]));
+
+            assert!(event
+                .reason
+                .as_deref()
+                .is_some_and(|reason| reason.len() <= REASON_MAX_BYTES));
+
+            let reason = event.reason.expect("reason should remain");
+            assert!(reason.ends_with("..."));
+
+            let stack = event.stack.expect("stack should remain");
+            let stack_lines = stack.lines().collect::<Vec<_>>();
+            assert_eq!(stack_lines.len(), STACK_MAX_LINES);
+            for line in stack_lines {
+                assert!(line.len() <= STACK_LINE_MAX_BYTES, "{line:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn bounds_renderer_supplied_event_field_lengths() {
+        let _guard = lock_diagnostic_tests();
+
+        let event = sanitize_event(LocalDiagnosticEvent {
+            id: "i".repeat(400),
+            created_at: "t".repeat(400),
+            source: "s".repeat(400),
+            surface: "f".repeat(400),
+            category: "c".repeat(400),
+            severity: "v".repeat(400),
+            message: "m".repeat(400),
+            reason: Some("r".repeat(400)),
+            stack: None,
+            payload: None,
+        });
+
+        assert!(event.id.len() <= EVENT_ID_MAX_BYTES);
+        assert!(event.created_at.len() <= EVENT_TIMESTAMP_MAX_BYTES);
+        assert!(event.source.len() <= EVENT_ENUM_MAX_BYTES);
+        assert!(event.surface.len() <= EVENT_ENUM_MAX_BYTES);
+        assert!(event.severity.len() <= EVENT_ENUM_MAX_BYTES);
+        assert!(event.category.len() <= CATEGORY_MAX_BYTES);
+        assert!(event.message.len() <= MESSAGE_MAX_BYTES);
+        assert!(event
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.len() <= REASON_MAX_BYTES));
+    }
+
+    #[test]
+    fn degrades_oversized_diagnostic_payload_to_retained_fields() {
+        let _guard = lock_diagnostic_tests();
+
+        let long_text = "好".repeat(160);
+        let inner: Vec<Value> = (0..PAYLOAD_ARRAY_ITEM_LIMIT)
+            .map(|_| Value::String(long_text.clone()))
+            .collect();
+        let middle: Vec<Value> = (0..PAYLOAD_ARRAY_ITEM_LIMIT)
+            .map(|_| Value::Array(inner.clone()))
+            .collect();
+        let payload = serde_json::json!({
+            "command": "chat_append_message",
+            "result": "error",
+            "durationMs": 12,
+            "errorKind": "timeout",
+            "traceId": "trace-123",
+            "detail": Value::Array(middle),
+            "note": "dropped-non-index-field"
+        });
+
+        let event = sanitize_event(LocalDiagnosticEvent {
+            id: "payload-budget".to_string(),
+            created_at: "2026-10-06T00:00:00Z".to_string(),
+            source: "renderer".to_string(),
+            surface: "unknown".to_string(),
+            category: "test".to_string(),
+            severity: "error".to_string(),
+            message: "payload budget exceeded".to_string(),
+            reason: None,
+            stack: None,
+            payload: Some(payload),
+        });
+
+        let sanitized_payload = event.payload.expect("payload should remain");
+        assert_eq!(
+            sanitized_payload.get("payloadBudgetExceeded"),
+            Some(&Value::Bool(true))
+        );
+        assert_eq!(
+            sanitized_payload.get("command"),
+            Some(&Value::String("chat_append_message".to_string()))
+        );
+        assert_eq!(
+            sanitized_payload.get("result"),
+            Some(&Value::String("error".to_string()))
+        );
+        assert_eq!(
+            sanitized_payload.get("durationMs"),
+            Some(&serde_json::json!(12))
+        );
+        assert_eq!(
+            sanitized_payload.get("errorKind"),
+            Some(&Value::String("timeout".to_string()))
+        );
+        assert_eq!(
+            sanitized_payload.get("traceId"),
+            Some(&Value::String("trace-123".to_string()))
+        );
+        assert!(sanitized_payload.get("detail").is_none());
+        assert!(sanitized_payload.get("note").is_none());
+
+        let serialized = serde_json::to_string(&sanitized_payload).expect("should serialize");
+        assert!(serialized.len() <= PAYLOAD_SERIALIZED_MAX_BYTES);
+        assert!(!serialized.contains("dropped-non-index-field"));
+    }
+
+    #[test]
+    fn keeps_small_diagnostic_payload_under_budget_unchanged() {
+        let _guard = lock_diagnostic_tests();
+
+        let event = sanitize_event(LocalDiagnosticEvent {
+            id: "payload-budget-ok".to_string(),
+            created_at: "2026-10-06T00:00:00Z".to_string(),
+            source: "renderer".to_string(),
+            surface: "unknown".to_string(),
+            category: "test".to_string(),
+            severity: "warn".to_string(),
+            message: "small payload".to_string(),
+            reason: None,
+            stack: None,
+            payload: Some(serde_json::json!({
+                "command": "chat_append_message",
+                "durationMs": 5,
+                "note": "诊断🎉备注"
+            })),
+        });
+
+        let sanitized_payload = event.payload.expect("payload should remain");
+        assert!(sanitized_payload.get("payloadBudgetExceeded").is_none());
+        assert_eq!(
+            sanitized_payload.get("note"),
+            Some(&Value::String("诊断🎉备注".to_string()))
+        );
     }
 }
