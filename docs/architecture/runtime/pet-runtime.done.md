@@ -31,6 +31,7 @@
 - `src/runtime/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/runtime/pet-runtime-contract.ts`：运行时命令和默认节奏配置
+- `src/state/pet-action-capability-registry.ts`：AI action capability、共享 trigger token / fallback 表和 canonical route diagnostics compiler
 - `src/runtime/pet-state.ts`：模式类型与基础状态工具
 - `src/runtime/pet-stage-viewport.ts`：嵌入式桌宠舞台的纯 viewport fit contract，输入为外部可用矩形、subject base size、visual bounds、insets、min/max scale 和 anchor，输出 scale、subject frame、offset、visual rect 与 overflow / unfit 诊断事实
 - `src/runtime/pet-stage-diagnostics.ts`：stage fit trace、layout health snapshot、最近 100 条 ring buffer 与低敏 diagnostics copy；只记录白名单 CSS 变量和结构化 rect 数值，不记录素材 URL、data URL、本机路径、聊天正文或 provider payload
@@ -56,7 +57,7 @@
 - 来自宿主环境的上下文，例如窗口交互状态、鼠标位置、命中检测结果
 - 来自渲染边界的点击位置语义，例如头部反馈区或下半身反馈区
 
-运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、runtime action groups、free-activity pool、模板定义、appearance 和 generation；`commit-snapshot` 以 generation 拒绝过期提交。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
+运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance 和 generation；`commit-snapshot` 以 generation 拒绝过期提交。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
 
 当前与动作组相关的 runtime command 主要包括：
 
