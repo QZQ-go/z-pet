@@ -39,6 +39,18 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0109](./ready/ZP-2026-0109-architecture-health-convergence-roadmap.md) | 核心架构健康收敛路线 | 2026-10-06 |
+| [ZP-2026-0109.1](./ready/ZP-2026-0109.1-runtime-action-dto-and-snapshot-boundary.md) | Runtime Action DTO 与快照边界 | 2026-10-06 |
+| [ZP-2026-0109.2](./ready/ZP-2026-0109.2-action-group-v2-canonicalization.md) | ActionGroup V2 与 Routes 唯一持久事实 | 2026-10-06 |
+| [ZP-2026-0109.3](./ready/ZP-2026-0109.3-action-capability-and-trigger-registry.md) | Action Capability 与 Trigger Registry 收敛 | 2026-10-06 |
+| [ZP-2026-0109.4](./ready/ZP-2026-0109.4-cross-language-contract-parity.md) | Hatch Interaction 与 Skill 契约跨语言一致性 | 2026-10-06 |
+| [ZP-2026-0109.5](./ready/ZP-2026-0109.5-zpet-package-and-asset-identity.md) | .zpet 构建器与素材身份收敛 | 2026-10-06 |
+| [ZP-2026-0109.6](./ready/ZP-2026-0109.6-tauri-ipc-policy-and-capability-isolation.md) | Tauri IPC Policy 与窗口 Capability 隔离 | 2026-10-06 |
+| [ZP-2026-0109.7](./ready/ZP-2026-0109.7-persistence-atomicity-and-corruption-recovery.md) | 资产与 Skills 持久化原子性和损坏恢复 | 2026-10-06 |
+| [ZP-2026-0109.8](./ready/ZP-2026-0109.8-character-context-contract-decision.md) | Character Context Sidecar 契约与落地决策 | 2026-10-06 |
+| [ZP-2026-0109.9](./ready/ZP-2026-0109.9-architecture-doc-and-task-freshness-gates.md) | 架构文档与任务状态新鲜度门禁 | 2026-10-06 |
+| [ZP-2026-0109.10](./ready/ZP-2026-0109.10-chat-persistence-boundary.md) | Chat SQLite 与 LocalStorage 持久化边界 | 2026-10-06 |
+| [ZP-2026-0109.11](./ready/ZP-2026-0109.11-diagnostics-utf8-truncation-hardening.md) | Native Diagnostics UTF-8 截断与大小上限加固 | 2026-10-06 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-04 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
