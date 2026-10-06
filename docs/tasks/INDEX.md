@@ -9,6 +9,9 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0109.1](./verifying/ZP-2026-0109.1-runtime-action-dto-and-snapshot-boundary.md) | Runtime Action DTO 与快照边界 | 2026-10-07 |
+| [ZP-2026-0109.2](./verifying/ZP-2026-0109.2-action-group-v2-canonicalization.md) | ActionGroup V2 与 Routes 唯一持久事实 | 2026-10-07 |
+| [ZP-2026-0109.3](./verifying/ZP-2026-0109.3-action-capability-and-trigger-registry.md) | Action Capability 与 Trigger Registry 收敛 | 2026-10-07 |
 | [ZP-2026-0097.1](./verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-10-02 |
 | [ZP-2026-0097.3](./verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置 UI 架构纵向试点 | 2026-10-02 |
 | [ZP-2026-0097.4](./verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 第二主题与跨窗口主题运行时 | 2026-10-02 |
@@ -40,9 +43,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0109](./ready/ZP-2026-0109-architecture-health-convergence-roadmap.md) | 核心架构健康收敛路线 | 2026-10-06 |
-| [ZP-2026-0109.1](./ready/ZP-2026-0109.1-runtime-action-dto-and-snapshot-boundary.md) | Runtime Action DTO 与快照边界 | 2026-10-06 |
-| [ZP-2026-0109.2](./ready/ZP-2026-0109.2-action-group-v2-canonicalization.md) | ActionGroup V2 与 Routes 唯一持久事实 | 2026-10-06 |
-| [ZP-2026-0109.3](./ready/ZP-2026-0109.3-action-capability-and-trigger-registry.md) | Action Capability 与 Trigger Registry 收敛 | 2026-10-06 |
 | [ZP-2026-0109.4](./ready/ZP-2026-0109.4-cross-language-contract-parity.md) | Hatch Interaction 与 Skill 契约跨语言一致性 | 2026-10-06 |
 | [ZP-2026-0109.5](./ready/ZP-2026-0109.5-zpet-package-and-asset-identity.md) | .zpet 构建器与素材身份收敛 | 2026-10-06 |
 | [ZP-2026-0109.6](./ready/ZP-2026-0109.6-tauri-ipc-policy-and-capability-isolation.md) | Tauri IPC Policy 与窗口 Capability 隔离 | 2026-10-06 |
