@@ -34,6 +34,7 @@ export interface PetPreferences {
   /** Suite-owned user/imported action templates. Built-ins stay in the runtime catalog. */
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
+  /** @deprecated Read-only editor projection. Persist V2 groups instead. */
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   /** @deprecated Read-only material-pool projection. Persist V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
@@ -70,6 +71,7 @@ export interface PetSuite {
   actionTemplatePlaybackVersion?: 2;
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
+  /** @deprecated Read-only editor projection. Persist V2 groups instead. */
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   /** @deprecated Read-only material-pool projection. Persist V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
@@ -188,6 +190,7 @@ export interface PetPortableSuite {
   actionTemplatePlaybackVersion?: 2;
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
+  /** @deprecated Compatibility adapter for older package consumers. */
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   /** @deprecated Compatibility adapter for older package consumers. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
@@ -221,7 +224,7 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   actionGroupsV2?: PetSuiteActionGroupsV2;
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
-  /** @deprecated Compatibility adapter input; edit V2 instead. */
+  /** @deprecated Compatibility adapter input; edit V2 groups instead. */
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   /** @deprecated Compatibility adapter input; edit V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];

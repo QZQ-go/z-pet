@@ -592,7 +592,7 @@ export function projectPetTriggerBindingsFromActionGroupsV2(
 		}
 
 		nextBindings[token] =
-			token === "scheduler.free-activity" && activeGroups.length > 1
+			token === "scheduler.free-activity"
 				? SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
 				: activeGroups[0].id;
 	}

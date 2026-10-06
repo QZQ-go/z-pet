@@ -120,6 +120,8 @@ export function updatePetActionGroupState(
       patch.actionGroupMaterialPools !== undefined ||
       patch.removedActionEditorActionGroupIds !== undefined ||
       patch.actionEditorActionGroupSettings !== undefined;
+    const isStandaloneCanonicalPatch = patch.actionGroupsV2 !== undefined &&
+      (!current.actionGroupsV2 || patch.actionGroupsV2.groups.length !== current.actionGroupsV2.groups.length);
     actionRoutes = actionRoutes
       ? prunePetActionRoutesForActionGroupsV2(actionRoutes, actionGroupsV2)
       : derivePetActionRoutesFromLegacy({
@@ -127,7 +129,8 @@ export function updatePetActionGroupState(
           // Derive from the full legacy binding map: the V2 projection
           // flattens multi-entry groups to their first trigger token and
           // must not become the source of route truth.
-          triggerBindings: patch.actionGroupsV2 !== undefined && !hasLegacyActionProjectionPatch
+          triggerBindings: patch.actionGroupsV2 !== undefined &&
+            (isStandaloneCanonicalPatch || !hasLegacyActionProjectionPatch)
             ? projectPetTriggerBindingsFromActionGroupsV2(actionGroupsV2, current.triggerBindings)
             : current.triggerBindings,
         });
