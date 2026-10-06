@@ -115,6 +115,11 @@ export function updatePetActionGroupState(
     patch.removedActionEditorActionGroupIds !== undefined ||
     patch.actionGroupsV2 !== undefined
   ) {
+    const hasLegacyActionProjectionPatch = patch.actionGroups !== undefined ||
+      patch.createdActionGroups !== undefined ||
+      patch.actionGroupMaterialPools !== undefined ||
+      patch.removedActionEditorActionGroupIds !== undefined ||
+      patch.actionEditorActionGroupSettings !== undefined;
     actionRoutes = actionRoutes
       ? prunePetActionRoutesForActionGroupsV2(actionRoutes, actionGroupsV2)
       : derivePetActionRoutesFromLegacy({
@@ -122,13 +127,15 @@ export function updatePetActionGroupState(
           // Derive from the full legacy binding map: the V2 projection
           // flattens multi-entry groups to their first trigger token and
           // must not become the source of route truth.
-          triggerBindings: projectPetTriggerBindingsFromActionGroupsV2(actionGroupsV2, current.triggerBindings),
+          triggerBindings: patch.actionGroupsV2 !== undefined && !hasLegacyActionProjectionPatch
+            ? projectPetTriggerBindingsFromActionGroupsV2(actionGroupsV2, current.triggerBindings)
+            : current.triggerBindings,
         });
   }
   // Routes own trigger relations. Re-apply them after every group update so
   // the lossy V2 triggerRef projection can never drift from a multi-target
   // route graph.
-  const routedActionGroupsV2 = actionRoutes
+  const routedActionGroupsV2 = (patch.actionRoutes !== undefined || current.actionRoutes !== undefined) && actionRoutes
     ? applyPetActionRoutesToActionGroupsV2TriggerRefs(actionGroupsV2, actionRoutes)
     : actionGroupsV2;
   const existingById = new Map(canonical.groups.map((group) => [group.id, group]));

@@ -10,7 +10,6 @@ import { projectPetActionGroupState } from '../suite/pet-action-group-updates';
 import { migratePetSuiteActionTemplatePlayback } from '../suite/pet-action-template-playback-migration';
 import {
   clonePetSuiteActionGroupsV2,
-  projectPetTriggerBindingsFromActionGroupsV2,
   sanitizePetSuiteActionGroupsV2,
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetSuiteActionGroupsV2,
@@ -717,9 +716,8 @@ function sanitizeSuite(
   // Routes are canonical once stored; suites that only carry V2 groups plus
   // legacy bindings get their routes derived on first sanitize (stable and
   // idempotent, so repeated loads do not rewrite history).
-  const routeSourceBindings = nextActionGroupsV2 && !((candidate as Partial<PetSuite>).actionRoutes)
-    ? projectPetTriggerBindingsFromActionGroupsV2(nextActionGroupsV2, nextTriggerBindings)
-    : nextTriggerBindings;
+  const hasExplicitActionRoutes = sanitizePetActionRoutesV1((candidate as Partial<PetSuite>).actionRoutes) !== undefined;
+  const routeSourceBindings = nextTriggerBindings;
   const actionRoutes = sanitizePetActionRoutesV1((candidate as Partial<PetSuite>).actionRoutes)
     ?? (nextActionGroupsV2
       ? derivePetActionRoutesFromLegacy({
@@ -727,10 +725,10 @@ function sanitizeSuite(
           triggerBindings: routeSourceBindings,
         })
       : undefined);
-  const routedActionGroupsV2 = nextActionGroupsV2 && actionRoutes
+  const routedActionGroupsV2 = nextActionGroupsV2 && actionRoutes && hasExplicitActionRoutes
     ? applyPetActionRoutesToActionGroupsV2TriggerRefs(nextActionGroupsV2, actionRoutes)
     : nextActionGroupsV2;
-  const routedTriggerBindings = actionRoutes
+  const routedTriggerBindings = actionRoutes && hasExplicitActionRoutes
     ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, nextTriggerBindings)
     : nextTriggerBindings;
 
