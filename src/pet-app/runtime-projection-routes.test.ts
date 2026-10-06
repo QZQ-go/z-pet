@@ -40,6 +40,10 @@ describe("runtime projection action routes", () => {
 		expect(projection.triggerBindings["context-menu.feedback"]).toMatchObject({
 			actionGroupId: "feedback-shy",
 		});
+		expect(projection.actionCapabilityRegistry.get("feedback-shy")).toMatchObject({
+			status: "available",
+			routeId: "route:ai.expression.shy",
+		});
 	});
 
 	it("exposes the free-activity pool targets to the scheduler binding", () => {

@@ -457,6 +457,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.actionGroups === undefined &&
     preferences.actionGroupsV2 === undefined &&
     preferences.actionTemplates === undefined &&
+    preferences.actionRoutes === undefined &&
     preferences.createdActionGroups === undefined &&
     preferences.actionGroupMaterialPools === undefined &&
     preferences.removedActionEditorActionGroupIds === undefined &&

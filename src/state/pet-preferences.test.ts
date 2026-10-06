@@ -3234,6 +3234,24 @@ describe("pet-preferences", () => {
 		expect(preferences.suiteLibrary.suites[0]?.actionGroupsV2).toBeUndefined();
 	});
 
+	it("keeps canonical routes when a candidate contains routes without other suite fields", () => {
+		const actionRoutes = {
+			version: 1 as const,
+			routes: [
+				{
+					id: "route:pet-click.body",
+					trigger: { token: "pet-click.body" as const },
+					selection: { type: "single" as const, actionGroupId: "feedback-shy" },
+					completion: { type: "return" as const, target: "previous" as const },
+				},
+			],
+		};
+		const preferences = sanitizePetPreferences({ actionRoutes });
+
+		expect(preferences.actionRoutes).toEqual(actionRoutes);
+		expect(preferences.suiteLibrary.suites[0]?.actionRoutes).toEqual(actionRoutes);
+	});
+
 	it("writes actionGroupsV2 from legacy editing fields while preserving v1 compatibility fields", () => {
 		const storage = createStorageStub();
 

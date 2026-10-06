@@ -24,18 +24,26 @@ import {
 } from "../asset-store/pet-asset-registry";
 import {
   clampRestDurationMs,
+  DEFAULT_PET_TRIGGER_BINDINGS,
   type PetTriggerBindings,
-  type PetTriggerToken,
   type PetPreferences,
   SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 } from "../state/pet-preferences";
+import {
+  compilePetActionCapabilityRegistry,
+  PET_ACTION_CAPABILITY_DEFINITIONS,
+  PET_ACTION_TRIGGER_TOKENS,
+} from "../state/pet-action-capability-registry";
+import type {
+  PetActionCapabilityRouteDiagnostic,
+  PetActionCapabilityToken,
+} from "../state/pet-action-capability-registry";
 import type {
   PetRuntimeAvailableActionGroupMode,
   PetRuntimeActionGroupMode,
   PetRuntimeClickFeedbackMode,
   PetRuntimeTriggerBindingTarget,
   PetRuntimeTriggerBindings,
-  PetRuntimeTriggerToken,
   PetSchedulerConfig,
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
@@ -129,6 +137,7 @@ export interface PetRuntimeProjection {
   actionTemplates: readonly PetActionTemplateDefinitionV1[];
   triggerBindings: PetRuntimeTriggerBindings;
   actionRouteDiagnostics: PetActionRouteDiagnostic[];
+  actionCapabilityRegistry: ReadonlyMap<PetActionCapabilityToken, PetActionCapabilityRouteDiagnostic>;
 }
 
 export function createPetRuntimeProjection({
@@ -179,18 +188,37 @@ export function createPetRuntimeProjection({
   const existingActionGroupIds = new Set(
     actionEditorModel.actionGroups.map((actionGroup) => actionGroup.id),
   );
-  const actionGroupModeById = new Map(
-    runtimeActionGroups.map((actionGroup) => [
-      actionGroup.id,
-      actionGroup.slot as PetRuntimeActionGroupMode,
-    ]),
-  );
+  const actionGroupModeEntries: Array<[string, PetRuntimeActionGroupMode]> = [];
+  for (const actionGroup of runtimeActionGroups) {
+    if (actionGroup.slot !== "idle") {
+      actionGroupModeEntries.push([actionGroup.id, actionGroup.slot]);
+    }
+  }
+  const actionGroupModeById = new Map(actionGroupModeEntries);
 
   const resolvedActionRoutes = resolvePetActionRoutesForRuntime({
     actionRoutes,
     runtimeActiveActionGroupIds: availableActionGroupIds,
     existingActionGroupIds,
   });
+  const actionCapabilityRegistry = compilePetActionCapabilityRegistry(
+    resolvedActionRoutes.flatMap((target) => {
+      const capability = PET_ACTION_CAPABILITY_DEFINITIONS.find(
+        (definition) => definition.triggerToken === target.token,
+      );
+      if (!capability) {
+        return [];
+      }
+
+      return [{
+        token: capability.token,
+        routeId: target.routeId,
+        status: target.diagnostic.status,
+        ...(target.diagnostic.reason ? { reason: target.diagnostic.reason } : {}),
+        skippedActionGroupIds: target.diagnostic.skippedActionGroupIds,
+      }];
+    }),
+  );
 
   return {
     actionGroups: runtimeActionGroups,
@@ -227,6 +255,7 @@ export function createPetRuntimeProjection({
     actionRouteDiagnostics: resolvedActionRoutes.map(
       (target) => target.diagnostic,
     ),
+    actionCapabilityRegistry,
   };
 }
 
@@ -243,26 +272,7 @@ function resolveRuntimeTriggerBindingsFromRoutes(
   const routesByToken = new Map(
     resolvedActionRoutes.map((target) => [target.token, target]),
   );
-  const runtimeTokens = [
-    "pet-click.head",
-    "pet-click.body",
-    "context-menu.feedback",
-    "scheduler.free-activity",
-    "ai.action.expression",
-    "ai.action.expression-singing",
-    "ai.action.expression-crying",
-    "ai.action.expression-angry",
-    "ai.action.expression-happy",
-    "ai.action.expression-sleepy",
-    "ai.action.expression-smug",
-    "ai.action.expression-confused",
-    "ai.expression.happy",
-    "ai.expression.shy",
-    "ai.presence.thinking",
-    "ai.presence.working",
-  ] as const satisfies readonly PetRuntimeTriggerToken[];
-
-  return runtimeTokens.reduce<PetRuntimeTriggerBindings>(
+  return PET_ACTION_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>(
     (bindings, token) => {
       const route = routesByToken.get(token);
 
@@ -334,110 +344,20 @@ function resolveRuntimeTriggerBindings(
   availableActionGroupIds: ReadonlySet<string>,
   actionGroupModeById: ReadonlyMap<string, PetRuntimeActionGroupMode>,
 ): PetRuntimeTriggerBindings {
-  const fallbackBindings = {
-    "pet-click.head": "feedback-head-pat",
-    "pet-click.body": "feedback-shy",
-    "context-menu.feedback": "feedback-phone-call",
-    "scheduler.free-activity": SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
-    "ai.action.expression": "expression",
-    "ai.action.expression-singing": "expression-singing",
-    "ai.action.expression-crying": "expression-crying",
-    "ai.action.expression-angry": "expression-angry",
-    "ai.action.expression-happy": "expression-happy",
-    "ai.action.expression-sleepy": "expression-sleepy",
-    "ai.action.expression-smug": "expression-smug",
-    "ai.action.expression-confused": "expression-confused",
-    "ai.expression.happy": "expression-happy",
-    "ai.expression.shy": "feedback-shy",
-    "ai.presence.thinking": "feedback-thinking",
-    "ai.presence.working": "working",
-  } satisfies Partial<Record<PetTriggerToken, string | null>>;
-  const bindings = triggerBindings ?? (fallbackBindings as PetTriggerBindings);
+  const bindings = triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS;
 
-  return {
-    "pet-click.head": resolveRuntimeTriggerBinding(
-      bindings["pet-click.head"],
+  return PET_ACTION_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>((nextBindings, token) => {
+    const configuredActionGroupId = bindings[token];
+    const actionGroupId = configuredActionGroupId === undefined
+      ? DEFAULT_PET_TRIGGER_BINDINGS[token] ?? null
+      : configuredActionGroupId;
+    nextBindings[token] = resolveRuntimeTriggerBinding(
+      actionGroupId,
       availableActionGroupIds,
       actionGroupModeById,
-    ),
-    "pet-click.body": resolveRuntimeTriggerBinding(
-      bindings["pet-click.body"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "context-menu.feedback": resolveRuntimeTriggerBinding(
-      bindings["context-menu.feedback"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "scheduler.free-activity": resolveRuntimeTriggerBinding(
-      bindings["scheduler.free-activity"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-singing": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-singing"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-crying": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-crying"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-angry": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-angry"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-happy": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-happy"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-sleepy": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-sleepy"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-smug": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-smug"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-confused": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-confused"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.expression.happy": resolveRuntimeTriggerBinding(
-      bindings["ai.expression.happy"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.expression.shy": resolveRuntimeTriggerBinding(
-      bindings["ai.expression.shy"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.presence.thinking": resolveRuntimeTriggerBinding(
-      bindings["ai.presence.thinking"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.presence.working": resolveRuntimeTriggerBinding(
-      bindings["ai.presence.working"] === undefined
-        ? fallbackBindings["ai.presence.working"]
-        : bindings["ai.presence.working"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-  };
+    );
+    return nextBindings;
+  }, {} as PetRuntimeTriggerBindings);
 }
 
 function resolveRuntimeTriggerBinding(

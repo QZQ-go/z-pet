@@ -55,26 +55,8 @@ export type PetRuntimeClickFeedbackMode = Extract<
 
 export type PetRuntimeAvailableActionGroupMode = PetMode;
 
-export type PetRuntimeActionGroupMode = Extract<
-  PetMode,
-  | "working"
-  | "feedback-head-pat"
-  | "feedback-shy"
-  | "feedback-phone-call"
-  | "feedback-thinking"
-  | "rest-phone"
-  | "rest-tiptoe"
-  | "rest-popsicle"
-  | "rest-looking"
-  | "expression"
-  | "expression-singing"
-  | "expression-crying"
-  | "expression-angry"
-  | "expression-happy"
-  | "expression-sleepy"
-  | "expression-smug"
-  | "expression-confused"
->;
+/** Any executable runtime mode; idle is a fallback anchor, not an action. */
+export type PetRuntimeActionGroupMode = Exclude<PetMode, "idle">;
 
 export type PetRuntimeRestDurationOverrides = Partial<
   Record<PetRuntimeRestMode, number>
@@ -169,6 +151,14 @@ export interface PetRuntimeTriggerBindingTarget {
   poolActionGroupIds?: string[];
 }
 
+export interface PetRuntimeCapabilityDiagnostic {
+  token: string;
+  routeId?: string;
+  status: "available" | "degraded" | "unavailable";
+  reason?: string;
+  skippedActionGroupIds?: readonly string[];
+}
+
 export type PetRuntimeTriggerBindings = Record<
   Exclude<PetRuntimeTriggerToken, "ai.presence.working">,
   PetRuntimeTriggerBindingTarget | null
@@ -183,6 +173,7 @@ export interface PetRuntimeSnapshot {
   selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
   templateDefinitions: readonly import("./pet-action-template-registry").PetActionTemplateDefinitionV1[];
   triggerBindings: PetRuntimeTriggerBindings;
+  capabilityDiagnostics: readonly PetRuntimeCapabilityDiagnostic[];
   actionGroups: PetRuntimeActionGroups;
   freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
   availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];

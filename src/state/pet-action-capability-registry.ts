@@ -1,5 +1,36 @@
 import type { AiPetEmotion } from "../ai/ai-chat-events";
-import type { PetTriggerToken } from "./pet-trigger-semantics";
+import {
+  PET_TRIGGER_TOKENS,
+  type PetTriggerToken,
+} from "./pet-trigger-semantics";
+
+/** Canonical trigger input shared by route projection and runtime adapters. */
+export const PET_ACTION_TRIGGER_TOKENS = PET_TRIGGER_TOKENS;
+
+/**
+ * Default route targets live beside the capability vocabulary so runtime
+ * fallback resolution does not grow a second hand-written trigger table.
+ */
+export const PET_ACTION_DEFAULT_TRIGGER_BINDINGS: Readonly<
+  Record<PetTriggerToken, string | null>
+> = {
+  "pet-click.head": "feedback-head-pat",
+  "pet-click.body": "feedback-shy",
+  "context-menu.feedback": "feedback-phone-call",
+  "scheduler.free-activity": "scheduler.free-activity.pool",
+  "ai.action.expression": "expression",
+  "ai.action.expression-singing": "expression-singing",
+  "ai.action.expression-crying": "expression-crying",
+  "ai.action.expression-angry": "expression-angry",
+  "ai.action.expression-happy": "expression-happy",
+  "ai.action.expression-sleepy": "expression-sleepy",
+  "ai.action.expression-smug": "expression-smug",
+  "ai.action.expression-confused": "expression-confused",
+  "ai.expression.happy": "expression-happy",
+  "ai.expression.shy": "feedback-shy",
+  "ai.presence.thinking": "feedback-thinking",
+  "ai.presence.working": "working",
+};
 
 /**
  * The application side vocabulary for actions that an AI suggestion may ask
@@ -79,8 +110,10 @@ export type PetActionCapabilityDiagnosticCode =
 
 export interface PetActionCapabilityRouteDiagnostic {
   token: PetActionCapabilityToken;
-  status: "available" | "unavailable";
+  routeId?: string;
+  status: "available" | "degraded" | "unavailable";
   reason?: Exclude<PetActionCapabilityDiagnosticCode, "unknown-action-token">;
+  skippedActionGroupIds?: readonly string[];
 }
 
 /**
