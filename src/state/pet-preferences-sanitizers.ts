@@ -556,10 +556,20 @@ function sanitizeActionGroupMaterialRef(value: unknown): PetActionGroupMaterialR
 	}
 
 	const label = typeof candidate.label === 'string' ? candidate.label.trim() : '';
+	const weight = typeof candidate.weight === 'number' && Number.isFinite(candidate.weight)
+		? Math.max(0, candidate.weight)
+		: undefined;
+	const tags = Array.isArray(candidate.tags)
+		? candidate.tags
+			.filter((tag): tag is string => typeof tag === 'string' && tag.trim().length > 0)
+			.map((tag) => tag.trim())
+		: undefined;
 	return {
 		assetRef,
 		enabled: candidate.enabled,
 		...(label.length > 0 ? { label } : {}),
+		...(weight !== undefined ? { weight } : {}),
+		...(tags && tags.length > 0 ? { tags } : {}),
 	};
 }
 

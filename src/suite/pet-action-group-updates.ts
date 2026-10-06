@@ -2,6 +2,7 @@ import {
   clonePetSuiteActionGroupsV2,
   materializePetSuiteActionGroupsV2,
   mergePetSuiteActionGroupsV2FromLegacy,
+  projectPetTriggerBindingsFromActionGroupsV2,
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetSuiteActionGroupsV2,
 } from './pet-action-group-v2';
@@ -100,7 +101,9 @@ export function updatePetActionGroupState(
   // leave routes untouched.
   let actionRoutes = current.actionRoutes;
   if (patch.actionRoutes !== undefined) {
-    actionRoutes = sanitizePetActionRoutesV1(patch.actionRoutes);
+    // A malformed route patch is rejected by the compatibility boundary and
+    // must not erase the last known canonical route graph.
+    actionRoutes = sanitizePetActionRoutesV1(patch.actionRoutes) ?? current.actionRoutes;
   } else if (patch.triggerBindings !== undefined) {
     actionRoutes = derivePetActionRoutesFromLegacy({
       actionGroupsV2,
@@ -119,10 +122,13 @@ export function updatePetActionGroupState(
           // Derive from the full legacy binding map: the V2 projection
           // flattens multi-entry groups to their first trigger token and
           // must not become the source of route truth.
-          triggerBindings: current.triggerBindings,
+          triggerBindings: projectPetTriggerBindingsFromActionGroupsV2(actionGroupsV2, current.triggerBindings),
         });
   }
-  const routedActionGroupsV2 = patch.actionRoutes !== undefined && actionRoutes
+  // Routes own trigger relations. Re-apply them after every group update so
+  // the lossy V2 triggerRef projection can never drift from a multi-target
+  // route graph.
+  const routedActionGroupsV2 = actionRoutes
     ? applyPetActionRoutesToActionGroupsV2TriggerRefs(actionGroupsV2, actionRoutes)
     : actionGroupsV2;
   const existingById = new Map(canonical.groups.map((group) => [group.id, group]));

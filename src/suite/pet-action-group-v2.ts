@@ -159,7 +159,7 @@ export function clonePetSuiteActionGroupsV2(
 					materials: group.visual.materialPool.materials.map((material) => ({
 						id: material.id,
 						assetRef: { ...material.assetRef },
-						enabled: material.enabled,
+					enabled: material.enabled,
 						...(material.label ? { label: material.label } : {}),
 						...(typeof material.weight === "number" ? { weight: material.weight } : {}),
 						...(material.tags ? { tags: [...material.tags] } : {}),
@@ -547,8 +547,10 @@ export function projectPetActionEditorInputsFromActionGroupsV2(
 			)?.assetRef ?? null,
 			materialRefs: group.visual.materialPool.materials.map((material) => ({
 				assetRef: { ...material.assetRef },
-				enabled: material.enabled,
+				 enabled: material.enabled,
 				...(material.label ? { label: material.label } : {}),
+				...(typeof material.weight === "number" ? { weight: material.weight } : {}),
+				...(material.tags ? { tags: [...material.tags] } : {}),
 			})),
 		})),
 		removedActionEditorActionGroupIds: actionGroupsV2.groups
@@ -810,6 +812,8 @@ function projectActionGroupMaterialPoolV2({
 			assetRef: { ...materialRef.assetRef },
 			enabled: materialRef.enabled,
 			...(materialRef.label ? { label: materialRef.label } : {}),
+			...(typeof materialRef.weight === "number" ? { weight: materialRef.weight } : {}),
+			...(materialRef.tags ? { tags: [...materialRef.tags] } : {}),
 		}));
 		const coverAssetRef = materialPool.coverAssetRef;
 		const coverMaterial = coverAssetRef

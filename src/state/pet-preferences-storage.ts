@@ -31,6 +31,7 @@ interface StoredPetPreferencesValue {
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
   actionGroupsV2?: unknown;
+  actionRoutes?: unknown;
   actionTemplatePlaybackVersion?: unknown;
   actionTemplates?: unknown;
   actionGroupMaterialPools?: unknown;
@@ -68,6 +69,7 @@ export function parseStoredPetPreferencesCandidate(
       actionEditorActionGroupSettings: resolveActionEditorActionGroupSettingsValue(parsed),
       actionGroups: parsed.actionGroups,
       actionGroupsV2: parsed.actionGroupsV2,
+      actionRoutes: parsed.actionRoutes,
       actionTemplatePlaybackVersion: parsed.actionTemplatePlaybackVersion,
       actionTemplates: parsed.actionTemplates,
       createdActionGroups: parsed.createdActionGroups,

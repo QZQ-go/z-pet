@@ -25,7 +25,9 @@ export interface PetPreferences {
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
+  /** @deprecated Read-only editor projection. Persist V2 behavior instead. */
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  /** @deprecated Read-only editor projection. Persist `actionGroupsV2` instead. */
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
   actionTemplatePlaybackVersion?: 2;
@@ -33,8 +35,11 @@ export interface PetPreferences {
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  /** @deprecated Read-only material-pool projection. Persist V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
+  /** @deprecated Read-only lifecycle projection. Persist V2 lifecycle instead. */
   removedActionEditorActionGroupIds?: string[];
+  /** @deprecated Read-only flat trigger projection. Persist `actionRoutes` instead. */
   triggerBindings: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
   avatar?: PetSuiteAvatar;
@@ -66,8 +71,11 @@ export interface PetSuite {
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  /** @deprecated Read-only material-pool projection. Persist V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
+  /** @deprecated Read-only lifecycle projection. Persist V2 lifecycle instead. */
   removedActionEditorActionGroupIds?: string[];
+  /** @deprecated Read-only flat trigger projection. Persist `actionRoutes` instead. */
   triggerBindings?: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
   avatar?: PetSuiteAvatar;
@@ -130,6 +138,10 @@ export interface PetActionGroupMaterialRef {
   assetRef: SuiteAssetRef;
   enabled: boolean;
   label?: string;
+  /** @deprecated Compatibility projection of V2 material metadata. */
+  weight?: number;
+  /** @deprecated Compatibility projection of V2 material metadata. */
+  tags?: string[];
 }
 
 export interface PetSuiteLibrary {
@@ -177,8 +189,11 @@ export interface PetPortableSuite {
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  /** @deprecated Compatibility adapter for older package consumers. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
+  /** @deprecated Compatibility adapter for older package consumers. */
   removedActionEditorActionGroupIds?: string[];
+  /** @deprecated Compatibility adapter for older package consumers. */
   triggerBindings?: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
   avatar?: PetSuiteAvatar;
@@ -206,9 +221,13 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   actionGroupsV2?: PetSuiteActionGroupsV2;
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
+  /** @deprecated Compatibility adapter input; edit V2 instead. */
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+  /** @deprecated Compatibility adapter input; edit V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
+  /** @deprecated Compatibility adapter input; edit V2 lifecycle instead. */
   removedActionEditorActionGroupIds?: string[];
+  /** @deprecated Compatibility adapter input; edit routes instead. */
   triggerBindings?: PetTriggerBindings;
   galleryItems?: PetGalleryItem[];
   avatar?: PetSuiteAvatar;

@@ -10,11 +10,13 @@ import { projectPetActionGroupState } from '../suite/pet-action-group-updates';
 import { migratePetSuiteActionTemplatePlayback } from '../suite/pet-action-template-playback-migration';
 import {
   clonePetSuiteActionGroupsV2,
+  projectPetTriggerBindingsFromActionGroupsV2,
   sanitizePetSuiteActionGroupsV2,
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetSuiteActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import {
+  applyPetActionRoutesToActionGroupsV2TriggerRefs,
   clonePetActionRoutesV1,
   derivePetActionRoutesFromLegacy,
   projectPetTriggerBindingsFromActionRoutes,
@@ -297,6 +299,8 @@ export function cloneActionGroupMaterialPools(
         assetRef: { ...materialRef.assetRef },
         enabled: materialRef.enabled,
         ...(materialRef.label ? { label: materialRef.label } : {}),
+        ...(typeof materialRef.weight === 'number' ? { weight: materialRef.weight } : {}),
+        ...(materialRef.tags ? { tags: [...materialRef.tags] } : {}),
       })),
       ...(resolvedMaterialSources
         ? { resolvedMaterialSources: { ...resolvedMaterialSources } }
@@ -713,13 +717,22 @@ function sanitizeSuite(
   // Routes are canonical once stored; suites that only carry V2 groups plus
   // legacy bindings get their routes derived on first sanitize (stable and
   // idempotent, so repeated loads do not rewrite history).
+  const routeSourceBindings = nextActionGroupsV2 && !((candidate as Partial<PetSuite>).actionRoutes)
+    ? projectPetTriggerBindingsFromActionGroupsV2(nextActionGroupsV2, nextTriggerBindings)
+    : nextTriggerBindings;
   const actionRoutes = sanitizePetActionRoutesV1((candidate as Partial<PetSuite>).actionRoutes)
     ?? (nextActionGroupsV2
       ? derivePetActionRoutesFromLegacy({
           actionGroupsV2: nextActionGroupsV2,
-          triggerBindings: nextTriggerBindings,
+          triggerBindings: routeSourceBindings,
         })
       : undefined);
+  const routedActionGroupsV2 = nextActionGroupsV2 && actionRoutes
+    ? applyPetActionRoutesToActionGroupsV2TriggerRefs(nextActionGroupsV2, actionRoutes)
+    : nextActionGroupsV2;
+  const routedTriggerBindings = actionRoutes
+    ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, nextTriggerBindings)
+    : nextTriggerBindings;
 
   return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id,
@@ -739,13 +752,13 @@ function sanitizeSuite(
     actionEditorActionGroupSettings,
     ...(candidate.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     actionGroups: nextActionGroups,
-    ...(nextActionGroupsV2 ? { actionGroupsV2: nextActionGroupsV2 } : {}),
+    ...(routedActionGroupsV2 ? { actionGroupsV2: routedActionGroupsV2 } : {}),
     ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
     ...(actionRoutes ? { actionRoutes } : {}),
     createdActionGroups,
     actionGroupMaterialPools: nextActionGroupMaterialPools,
     removedActionEditorActionGroupIds,
-    triggerBindings: nextTriggerBindings,
+    triggerBindings: routedTriggerBindings,
     galleryItems: galleryItems.length > 0
       ? galleryItems
       : shouldBackfillDefaultSystemAssets

@@ -5,7 +5,8 @@ import {
   type PetActionGroupSetting,
   type PetActionEditorSuiteActionGroupInput,
 } from '../suite/pet-action-editor-model';
-import { clonePetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
+import { clonePetSuiteActionGroupsV2, projectPetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
+import { clonePetActionRoutesV1, createDefaultPetActionRoutes } from '../suite/pet-action-routes';
 import { updatePetActionGroupState } from '../suite/pet-action-group-updates';
 import {
   clonePetAiPersona,
@@ -48,6 +49,14 @@ export interface PetCreatedActionGroupAssetSelection {
 }
 
 export function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
+  const actionGroups = createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} });
+  const actionGroupsV2 = projectPetSuiteActionGroupsV2({
+    provenance: { type: 'user' },
+    appearanceRefs: {},
+    actionEditorActionGroupSettings: {},
+    actionGroups,
+    triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
+  });
   return {
     id: createNextSuiteId(preferences),
     name: normalizeSuiteName(name),
@@ -58,7 +67,9 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
     appearanceRefs: {},
     actionEditorActionGroupSettings: {},
     actionTemplatePlaybackVersion: 2,
-    actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
+    actionGroups,
+    actionGroupsV2,
+    actionRoutes: createDefaultPetActionRoutes(),
     createdActionGroups: [],
     actionGroupMaterialPools: [],
     removedActionEditorActionGroupIds: [],
@@ -215,6 +226,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     actionTemplatePlaybackVersion: suite.actionTemplatePlaybackVersion,
     actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
     ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+    ...(suite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(suite.actionRoutes) } : {}),
     ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
     actionGroupMaterialPools: cloneActionGroupMaterialPools(suite.actionGroupMaterialPools ?? []),
@@ -368,6 +380,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     appearanceRefs: { ...preferences.appearanceRefs },
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(preferences.actionEditorActionGroupSettings),
     ...(preferences.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(preferences.actionGroupsV2) } : {}),
+    ...(preferences.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(preferences.actionRoutes) } : {}),
     ...(preferences.actionTemplates ? { actionTemplates: clonePetActionTemplates(preferences.actionTemplates) } : {}),
     createdActionGroups: preferences.createdActionGroups.map((group) => ({ ...group })),
     actionGroupMaterialPools: cloneActionGroupMaterialPools(preferences.actionGroupMaterialPools ?? []),
@@ -390,6 +403,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
         actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
         actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
         ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+        ...(suite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(suite.actionRoutes) } : {}),
         ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
         actionGroupMaterialPools: cloneActionGroupMaterialPools(suite.actionGroupMaterialPools ?? []),
