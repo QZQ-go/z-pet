@@ -263,6 +263,7 @@ export async function dispatchPetChatUserTouchToRuntime(
     type: "play-action-group",
     actionToken: target.actionToken,
     actionGroupId: target.actionGroupId,
+    completion: target.completion,
   });
 
   return {
@@ -312,6 +313,7 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
       actionToken: target.actionToken,
       actionGroupId: target.actionGroupId,
       presenceLeaseId,
+      completion: target.completion,
     });
 
     if (result && result.status !== "accepted") {
@@ -372,6 +374,7 @@ export async function dispatchPetChatActionSuggestedToRuntime(
       ...(triggerBoundTarget
         ? { actionGroupId: triggerBoundTarget.actionGroupId }
         : {}),
+      ...(triggerBoundTarget?.completion ? { completion: triggerBoundTarget.completion } : {}),
     });
     didDispatchRuntimeCommand = true;
   }
@@ -397,6 +400,7 @@ export async function dispatchPetChatActionSuggestedToRuntime(
         ...(triggerBoundTarget
           ? { actionGroupId: triggerBoundTarget.actionGroupId }
           : {}),
+        ...(triggerBoundTarget?.completion ? { completion: triggerBoundTarget.completion } : {}),
       });
       didDispatchRuntimeCommand = true;
     }
