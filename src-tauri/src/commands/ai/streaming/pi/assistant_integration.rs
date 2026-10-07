@@ -92,7 +92,6 @@ async fn natural_language_project_question_lists_then_loads_bundled_guide() {
     let answer: Value = serde_json::from_str(emitted[4]["delta"].as_str().unwrap()).unwrap();
     assert_eq!(answer["question"], question);
     assert_eq!(answer["skillId"], "builtin/zpet-guide");
-    assert_eq!(answer["invocation"], "auto");
     assert_eq!(answer["externalDiscovery"], false);
     assert_eq!(answer["bodyTruncated"], false);
     assert_eq!(answer["fingerprint"].as_str().unwrap().len(), 64);

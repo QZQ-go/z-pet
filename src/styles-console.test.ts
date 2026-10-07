@@ -869,10 +869,5 @@ describe('console styles contract', () => {
 		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__status-copy strong', [
 			/font-family:\s*var\(--pet-ui-font-display\);/,
 		]);
-		// select trigger 的 disabled 外壳由共享 owner 接管，页面只保留上翻定位。
-		expectNoRuleIn(consoleAssistantSkillsStyles, '.pet-assistant-skills__invocation .pet-ui-select-menu__trigger:disabled');
-		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__invocation .is-opening-up .pet-ui-select-menu__list', [
-			/bottom:\s*calc\(100%\s+\+\s*4px\);/,
-		]);
 	});
 });

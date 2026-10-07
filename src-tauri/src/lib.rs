@@ -315,7 +315,6 @@ pub fn run() {
                 skills::skills_registry_snapshot,
                 skills::skills_refresh,
                 skills::skills_set_external_discovery,
-                skills::skills_set_invocation,
                 skills::skills_chat_snapshot,
                 skills::skills_import,
                 skills::skills_remove_import,

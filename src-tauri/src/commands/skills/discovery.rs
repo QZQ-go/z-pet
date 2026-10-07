@@ -25,7 +25,6 @@ pub(crate) const KIND_GLOBAL: &str = "global";
 pub(crate) struct ScannedSkill {
     pub(crate) row: Value,
     pub(crate) name: String,
-    pub(crate) builtin: bool,
     pub(crate) diagnostic: String,
     pub(crate) detail: Option<String>,
 }
@@ -242,7 +241,6 @@ pub(crate) fn scan_skill_directory(
     Some(ScannedSkill {
         row,
         name,
-        builtin: source_kind == KIND_BUILTIN,
         diagnostic,
         detail,
     })

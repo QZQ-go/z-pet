@@ -8,7 +8,6 @@
  * access or permissions — execution keeps flowing through the existing
  * assistant tool, approval and task boundaries.
  */
-export type PetSkillInvocationMode = 'off' | 'explicit' | 'auto';
 export type PetSkillSourceKind = 'builtin' | 'import' | 'global';
 export type PetSkillImportMode = 'copy' | 'symlink';
 
@@ -78,15 +77,12 @@ export interface PetSkillRegistrySnapshot {
 	skills: PetSkillRegistrySkill[];
 	imports: PetSkillImportRecord[];
 	scannedAt: number;
-	/** Effective invocation per skill for the requested suite, when provided. */
-	invocationBySkill?: Readonly<Record<string, PetSkillInvocationMode>>;
 }
 
 export interface PetChatSkillSnapshotSkill {
 	skillId: string;
 	name: string;
 	description: string;
-	invocation: PetSkillInvocationMode;
 	fingerprint: string;
 	/** SKILL.md body captured at the send boundary; bounded per skill. */
 	body: string;
@@ -116,13 +112,12 @@ export const PET_SKILL_LIMITS = {
 	chatSnapshotTotalBodyBytes: 262_144,
 	/** Context assembly caps. */
 	bodyContextMaxChars: 16_384,
-	autoMetadataMaxSkills: 8,
-	autoMetadataMaxChars: 4000,
+	metadataMaxSkills: 8,
+	metadataMaxChars: 4000,
 } as const;
 
 const PET_SKILL_SOURCE_KINDS = ['builtin', 'import', 'global'] as const;
 const PET_SKILL_IMPORT_MODES = ['copy', 'symlink'] as const;
-const PET_SKILL_INVOCATION_MODES = ['off', 'explicit', 'auto'] as const;
 const PET_SKILL_DIAGNOSTICS = [
 	'ready',
 	'invalid-format',
@@ -216,12 +211,6 @@ function unquoteFrontmatterScalar(value: string): string {
 
 function isBoundedSkillText(value: string, maxLength: number): boolean {
 	return value.length > 0 && Array.from(value).length <= maxLength && !CONTROL_CHARS_PATTERN.test(value);
-}
-
-export function sanitizePetSkillInvocationMode(value: unknown): PetSkillInvocationMode | undefined {
-	return PET_SKILL_INVOCATION_MODES.includes(value as PetSkillInvocationMode)
-		? value as PetSkillInvocationMode
-		: undefined;
 }
 
 export function sanitizePetSkillImportMode(value: unknown): PetSkillImportMode | undefined {
@@ -386,18 +375,6 @@ export function sanitizePetSkillRegistrySnapshot(value: unknown): PetSkillRegist
 	const scannedAt = typeof candidate.scannedAt === 'number' && Number.isSafeInteger(candidate.scannedAt) && candidate.scannedAt >= 0
 		? candidate.scannedAt
 		: 0;
-	const invocationRaw = typeof candidate.invocationBySkill === 'object' && candidate.invocationBySkill !== null && !Array.isArray(candidate.invocationBySkill)
-		? candidate.invocationBySkill as Record<string, unknown>
-		: undefined;
-	const invocationBySkill: Record<string, PetSkillInvocationMode> = {};
-	if (invocationRaw) {
-		for (const [skillId, mode] of Object.entries(invocationRaw)) {
-			const invocation = sanitizePetSkillInvocationMode(mode);
-			if (invocation !== undefined && skillId.length <= 192) {
-				invocationBySkill[skillId] = invocation;
-			}
-		}
-	}
 	return {
 		format: 'z-pet-skills-registry',
 		version: 1,
@@ -406,11 +383,26 @@ export function sanitizePetSkillRegistrySnapshot(value: unknown): PetSkillRegist
 		skills,
 		imports,
 		scannedAt,
-		...(Object.keys(invocationBySkill).length > 0 ? { invocationBySkill } : {}),
 	};
 }
 
-function sanitizeChatSnapshotSkill(value: unknown): PetChatSkillSnapshotSkill | undefined {
+const petSkillTextEncoder = new TextEncoder();
+
+function truncateUtf8(value: string, maxBytes: number): { text: string; truncated: boolean; bytes: number } {
+	let bytes = 0;
+	let end = 0;
+	for (const character of value) {
+		const characterBytes = petSkillTextEncoder.encode(character).length;
+		if (bytes + characterBytes > maxBytes) {
+			return { text: value.slice(0, end), truncated: true, bytes };
+		}
+		bytes += characterBytes;
+		end += character.length;
+	}
+	return { text: value, truncated: false, bytes };
+}
+
+function sanitizeChatSnapshotSkill(value: unknown, bodyMaxBytes: number): PetChatSkillSnapshotSkill | undefined {
 	if (typeof value !== 'object' || value === null) {
 		return undefined;
 	}
@@ -418,30 +410,30 @@ function sanitizeChatSnapshotSkill(value: unknown): PetChatSkillSnapshotSkill | 
 	const skillId = sanitizeBoundedString(candidate.skillId, 192);
 	const name = sanitizeBoundedString(candidate.name, PET_SKILL_LIMITS.nameMaxLength);
 	const description = sanitizeBoundedString(candidate.description, PET_SKILL_LIMITS.descriptionMaxLength);
-	const invocation = sanitizePetSkillInvocationMode(candidate.invocation);
 	const fingerprint = typeof candidate.fingerprint === 'string' && HEX64_PATTERN.test(candidate.fingerprint)
 		? candidate.fingerprint
 		: undefined;
 	const body = typeof candidate.body === 'string' ? candidate.body : undefined;
 	const bodyTruncated = typeof candidate.bodyTruncated === 'boolean' ? candidate.bodyTruncated : undefined;
-	if (!skillId || !name || !description || !invocation || !fingerprint || body === undefined || bodyTruncated === undefined) {
+	if (!skillId || !name || !description || !fingerprint || body === undefined || bodyTruncated === undefined) {
 		return undefined;
 	}
+	const boundedBody = truncateUtf8(body, bodyMaxBytes);
 	return {
 		skillId,
 		name,
 		description,
-		invocation,
 		fingerprint,
-		body: body.slice(0, PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes),
-		bodyTruncated,
+		body: boundedBody.text,
+		bodyTruncated: bodyTruncated || boundedBody.truncated,
 	};
 }
 
 /**
  * Boundary sanitizer for the send-boundary `skills_chat_snapshot` result.
- * Skills with invocation `off` are dropped here even if native included
- * them: disabled skills must not reach the model context.
+ * The native side already applies the external-source visibility policy.
+ * Every sanitized row is therefore available to metadata routing and
+ * one-shot `$skill-name` loading.
  */
 export function sanitizePetChatSkillsSnapshot(value: unknown): PetChatSkillsSnapshot | undefined {
 	if (typeof value !== 'object' || value === null) {
@@ -451,12 +443,22 @@ export function sanitizePetChatSkillsSnapshot(value: unknown): PetChatSkillsSnap
 	if (candidate.format !== 'z-pet-skills-chat-snapshot' || candidate.version !== 1) {
 		return undefined;
 	}
-	const skills = Array.isArray(candidate.skills)
-		? candidate.skills
-			.map(sanitizeChatSnapshotSkill)
-			.filter((entry): entry is PetChatSkillSnapshotSkill => entry !== undefined && entry.invocation !== 'off')
-			.slice(0, PET_SKILL_LIMITS.chatSnapshotMaxSkills)
-		: [];
+	const skills: PetChatSkillSnapshotSkill[] = [];
+	let totalBodyBytes = 0;
+	if (Array.isArray(candidate.skills)) {
+		for (const value of candidate.skills) {
+			if (skills.length >= PET_SKILL_LIMITS.chatSnapshotMaxSkills) {
+				break;
+			}
+			const remainingBytes = Math.max(0, PET_SKILL_LIMITS.chatSnapshotTotalBodyBytes - totalBodyBytes);
+			const entry = sanitizeChatSnapshotSkill(value, Math.min(PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes, remainingBytes));
+			if (!entry) {
+				continue;
+			}
+			totalBodyBytes += petSkillTextEncoder.encode(entry.body).length;
+			skills.push(entry);
+		}
+	}
 	return { format: 'z-pet-skills-chat-snapshot', version: 1, skills };
 }
 
@@ -471,7 +473,6 @@ export function clonePetSkillRegistrySnapshot(snapshot: PetSkillRegistrySnapshot
 			descriptor: { ...skill.descriptor, unknownFrontmatter: { ...skill.descriptor.unknownFrontmatter } },
 		})),
 		imports: snapshot.imports.map((record) => ({ ...record })),
-		...(snapshot.invocationBySkill !== undefined ? { invocationBySkill: { ...snapshot.invocationBySkill } } : {}),
 	};
 }
 

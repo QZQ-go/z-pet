@@ -687,7 +687,7 @@ describe('pet chat AI responder', () => {
     expect(runTextStream).not.toHaveBeenCalled();
   });
 
-  it('injects auto skill metadata and loads explicit $name bodies with traces', async () => {
+  it('injects visible skill metadata and loads explicit $name bodies with traces', async () => {
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const appendTrace = vi.fn();
     const responder = await createDefaultPetChatAiResponder({
@@ -702,7 +702,6 @@ describe('pet chat AI responder', () => {
             skillId: 'import/banana-image-gen',
             name: 'banana-image-gen',
             description: 'Generate images locally.',
-            invocation: 'explicit',
             fingerprint: 'a'.repeat(64),
             body: 'Banana workflow body.',
             bodyTruncated: false,
@@ -711,7 +710,6 @@ describe('pet chat AI responder', () => {
             skillId: 'global:agents/notes',
             name: 'notes',
             description: 'Note helpers.',
-            invocation: 'auto',
             fingerprint: 'b'.repeat(64),
             body: 'Notes body.',
             bodyTruncated: false,
@@ -727,18 +725,18 @@ describe('pet chat AI responder', () => {
     }));
 
     const systemPrompt = runnerRequests[0].messages[0].content;
-    // Auto metadata lists only auto skills.
+    // Metadata lists all visible skills.
     expect(systemPrompt).toContain('BEGIN Z-PET SKILL INDEX');
     expect(systemPrompt).toContain('- notes: Note helpers.');
-    expect(systemPrompt).not.toContain('Generate images locally.');
+    expect(systemPrompt).toContain('- banana-image-gen: Generate images locally.');
     // Explicit invocation loads the body inside declared boundaries.
     expect(systemPrompt).toContain('BEGIN Z-PET SKILL GUIDE');
     expect(systemPrompt).toContain('Banana workflow body.');
     expect(systemPrompt).not.toContain('Notes body.');
     expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
-      step: 'skill-auto-metadata',
+      step: 'skill-metadata',
       result: 'ok',
-      payloadSummary: expect.objectContaining({ skillCount: 1 }),
+      payloadSummary: expect.objectContaining({ skillCount: 2 }),
     }));
     expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
       step: 'skill-load',
@@ -766,7 +764,7 @@ describe('pet chat AI responder', () => {
       version: 1 as const,
       skills: [{
         skillId: 'global:agents/notes', name: 'notes', description: 'Note helpers.',
-        invocation: 'auto' as const, fingerprint: 'b'.repeat(64), body: 'Notes body.', bodyTruncated: false,
+        fingerprint: 'b'.repeat(64), body: 'Notes body.', bodyTruncated: false,
       }],
     };
     const suppressed = await createDefaultPetChatAiResponder({

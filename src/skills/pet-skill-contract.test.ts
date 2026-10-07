@@ -10,7 +10,6 @@ import {
 	PET_SKILL_LIMITS,
 	sanitizePetChatSkillsSnapshot,
 	sanitizePetSkillImportMode,
-	sanitizePetSkillInvocationMode,
 	sanitizePetSkillRegistrySnapshot,
 } from './pet-skill-contract';
 
@@ -122,9 +121,7 @@ describe('name / enum sanitizers', () => {
 		expect(isPetSkillNameCandidate('x'.repeat(PET_SKILL_LIMITS.nameMaxLength + 1))).toBe(false);
 	});
 
-	it('validates invocation and import modes', () => {
-		expect(sanitizePetSkillInvocationMode('auto')).toBe('auto');
-		expect(sanitizePetSkillInvocationMode('enabled')).toBeUndefined();
+	it('validates import modes', () => {
 		expect(sanitizePetSkillImportMode('symlink')).toBe('symlink');
 		expect(sanitizePetSkillImportMode('link')).toBeUndefined();
 	});
@@ -176,7 +173,6 @@ describe('sanitizePetChatSkillsSnapshot', () => {
 			skillId: 'import/banana-image-gen',
 			name: 'banana-image-gen',
 			description: 'Generate images.',
-			invocation: 'explicit',
 			fingerprint: 'b'.repeat(64),
 			body: '---\nname: banana-image-gen\n---\nWorkflow body',
 			bodyTruncated: false,
@@ -184,11 +180,11 @@ describe('sanitizePetChatSkillsSnapshot', () => {
 		};
 	}
 
-	it('accepts enabled skills and clones flatly', () => {
+	it('accepts visible skills and clones flatly', () => {
 		const snapshot = sanitizePetChatSkillsSnapshot({
 			format: 'z-pet-skills-chat-snapshot',
 			version: 1,
-			skills: [chatSkill(), chatSkill({ skillId: 'builtin/hatch-pet', name: 'hatch-pet', invocation: 'auto' })],
+			skills: [chatSkill(), chatSkill({ skillId: 'builtin/hatch-pet', name: 'hatch-pet' })],
 		});
 		expect(snapshot?.skills).toHaveLength(2);
 		const clone = clonePetChatSkillsSnapshot(snapshot!);
@@ -196,14 +192,13 @@ describe('sanitizePetChatSkillsSnapshot', () => {
 		expect(clone.skills[0]).not.toBe(snapshot!.skills[0]);
 	});
 
-	it('drops disabled skills so they never reach model context', () => {
+	it('keeps all visible skills in model context', () => {
 		const snapshot = sanitizePetChatSkillsSnapshot({
 			format: 'z-pet-skills-chat-snapshot',
 			version: 1,
-			skills: [chatSkill(), chatSkill({ invocation: 'off' })],
+			skills: [chatSkill(), chatSkill({ skillId: 'import/other', name: 'other' })],
 		});
-		expect(snapshot?.skills).toHaveLength(1);
-		expect(snapshot?.skills[0].invocation).toBe('explicit');
+		expect(snapshot?.skills).toHaveLength(2);
 	});
 
 	it('drops rows with malformed bodies or fingerprints', () => {
@@ -228,5 +223,29 @@ describe('sanitizePetChatSkillsSnapshot', () => {
 			skills: rows,
 		});
 		expect(snapshot?.skills).toHaveLength(PET_SKILL_LIMITS.chatSnapshotMaxSkills);
+	});
+
+	it('caps chat bodies by UTF-8 bytes and reports sanitizer truncation', () => {
+		const body = '界'.repeat(PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes);
+		const snapshot = sanitizePetChatSkillsSnapshot({
+			format: 'z-pet-skills-chat-snapshot',
+			version: 1,
+			skills: [chatSkill({ body, bodyTruncated: false })],
+		});
+		const bounded = snapshot?.skills[0];
+		expect(bounded?.bodyTruncated).toBe(true);
+		expect(new TextEncoder().encode(bounded?.body ?? '').length).toBeLessThanOrEqual(PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes);
+	});
+
+	it('enforces the total chat body byte budget across skills', () => {
+		const body = 'a'.repeat(PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes);
+		const snapshot = sanitizePetChatSkillsSnapshot({
+			format: 'z-pet-skills-chat-snapshot',
+			version: 1,
+		skills: Array.from({ length: 5 }, (_unused, index) => chatSkill({ skillId: `import/skill-${index}`, name: `skill-${index}`, body })),
+		});
+		const total = new TextEncoder().encode(snapshot?.skills.map((skill) => skill.body).join('') ?? '').length;
+		expect(total).toBeLessThanOrEqual(PET_SKILL_LIMITS.chatSnapshotTotalBodyBytes);
+		expect(snapshot?.skills[4]?.bodyTruncated).toBe(true);
 	});
 });

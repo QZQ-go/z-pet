@@ -161,21 +161,7 @@ fn assemble_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&str
     });
     discovery::apply_name_conflicts(&mut skills);
 
-    let mut invocation_by_skill = Map::new();
-    if let Some(suite_id) = suite_id {
-        for skill in &skills {
-            let skill_id = skill.row["skillId"].as_str().unwrap_or_default();
-            let builtin = skill.builtin;
-            invocation_by_skill.insert(
-                skill_id.to_owned(),
-                Value::String(
-                    state
-                        .effective_invocation(suite_id, skill_id, builtin)
-                        .to_owned(),
-                ),
-            );
-        }
-    }
+    let _ = suite_id;
 
     let skill_rows: Vec<Value> = skills
         .iter()
@@ -205,7 +191,6 @@ fn assemble_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&str
         "imports": state.imports.iter().map(import::import_record_value).collect::<Vec<_>>(),
         "scannedAt": state.discovery.scanned_at,
         "storageDiagnostic": state.storage_diagnostic,
-        "invocationBySkill": invocation_by_skill,
     })
 }
 
@@ -215,7 +200,6 @@ fn cached_global_skill(row: &Value) -> Option<ScannedSkill> {
     Some(ScannedSkill {
         row: descriptor.clone(),
         name,
-        builtin: false,
         diagnostic: row["diagnostic"].as_str().unwrap_or("ready").to_owned(),
         detail: row["detail"].as_str().map(str::to_owned),
     })
@@ -344,65 +328,10 @@ pub(crate) fn skills_set_external_discovery(
     Ok(json!({ "ok": true, "code": "ok", "externalDiscovery": enabled }))
 }
 
-#[tauri::command]
-pub(crate) fn skills_set_invocation(
-    window: WebviewWindow,
-    suite_id: String,
-    skill_id: String,
-    invocation: String,
-) -> Result<Value, String> {
-    policy::require_window_label(
-        &window,
-        &["pet-console", "pet-chat"],
-        "skills_set_invocation",
-    )?;
-    let app_handle = window.app_handle().clone();
-    if !valid_suite_id(&suite_id) {
-        return Err("invalid-suite-id".to_string());
-    }
-    if !valid_skill_id(&skill_id) {
-        return Err("invalid-skill-id".to_string());
-    }
-    if !valid_invocation(&invocation) {
-        return Err("invalid-invocation".to_string());
-    }
-    let env = SkillsEnv::from_app(&app_handle)?;
-    let _guard = registry_lock()
-        .lock()
-        .map_err(|_| "skills-locked".to_string())?;
-    let mut state = load_state(&env);
-    state.ensure_writable().map_err(|error| error.to_string())?;
-    let snapshot = assemble_snapshot(&env, &state, Some(&suite_id));
-    let known = snapshot["skills"].as_array().is_some_and(|skills| {
-        skills
-            .iter()
-            .any(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id.as_str()))
-    });
-    if !known {
-        return Err("skill-not-found".to_string());
-    }
-    let builtin = snapshot["skills"]
-        .as_array()
-        .and_then(|skills| {
-            skills
-                .iter()
-                .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id.as_str()))
-        })
-        .is_some_and(|skill| skill["descriptor"]["sourceKind"].as_str() == Some(KIND_BUILTIN));
-    state.set_binding(&suite_id, &skill_id, &invocation);
-    save_state(&state, &env.root)?;
-    let effective = state.effective_invocation(&suite_id, &skill_id, builtin);
-    Ok(json!({
-        "ok": true,
-        "code": "ok",
-        "skillId": skill_id,
-        "invocation": effective,
-    }))
-}
-
-/// Send-boundary snapshot for the chat responder: enabled skills only, with
-/// the SKILL.md body captured once so mid-turn file changes cannot pollute
-/// the current turn.
+/// Send-boundary snapshot for the chat responder: ready skill metadata plus a
+/// bounded body capture for one-turn `$name` requests. The prompt receives
+/// short metadata; the bounded body remains available for explicit selection
+/// without granting any permissions.
 fn build_chat_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&str>) -> Value {
     let snapshot = assemble_snapshot(env, state, suite_id);
 
@@ -417,12 +346,7 @@ fn build_chat_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&s
             .as_str()
             .unwrap_or_default()
             .to_owned();
-        let invocation = snapshot["invocationBySkill"]
-            .get(skill_id.as_str())
-            .and_then(Value::as_str)
-            .unwrap_or(INVOCATION_OFF)
-            .to_owned();
-        if invocation == INVOCATION_OFF || skill["diagnostic"].as_str() != Some("ready") {
+        if skill["diagnostic"].as_str() != Some("ready") {
             continue;
         }
         let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
@@ -444,7 +368,7 @@ fn build_chat_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&s
             "skillId": skill_id,
             "name": descriptor["name"],
             "description": descriptor["description"],
-            "invocation": invocation,
+            "sourceKind": descriptor["sourceKind"],
             "fingerprint": descriptor["fingerprint"],
             "body": body,
             "bodyTruncated": truncated,
@@ -562,10 +486,6 @@ pub(crate) fn project_skill_list(env: &SkillsEnv, suite_id: Option<&str>) -> Val
                         "description": descriptor["description"],
                         "sourceKind": descriptor["sourceKind"],
                         "diagnostic": skill["diagnostic"],
-                        "invocation": snapshot["invocationBySkill"]
-                            .get(skill_id)
-                            .cloned()
-                            .unwrap_or(Value::String(INVOCATION_OFF.to_owned())),
                         "hasScripts": descriptor["hasScripts"],
                     })
                 })
@@ -583,9 +503,9 @@ pub(crate) fn project_skill_list(env: &SkillsEnv, suite_id: Option<&str>) -> Val
 
 /// Read-only projection for the assistant `skills_load` app tool. The tool
 /// resolves only skills present in the current visible snapshot, then checks
-/// both registry readiness and the per-suite invocation binding before
-/// reading the bounded, frontmatter-stripped SKILL.md body. Directory-path
-/// fields, extra files and unknown frontmatter stay out of this result.
+/// registry readiness before reading the bounded, frontmatter-stripped
+/// SKILL.md body. Directory-path fields, extra files and unknown frontmatter
+/// stay out of this result.
 pub(crate) fn project_skill_load(env: &SkillsEnv, suite_id: Option<&str>, skill_id: &str) -> Value {
     let fail = |code: &str| json!({ "ok": false, "code": code });
     let state = load_state(env);
@@ -602,14 +522,6 @@ pub(crate) fn project_skill_load(env: &SkillsEnv, suite_id: Option<&str>, skill_
     if diagnostic != "ready" {
         return fail("skill-not-ready");
     }
-    let invocation = snapshot["invocationBySkill"]
-        .get(skill_id)
-        .and_then(Value::as_str)
-        .unwrap_or(INVOCATION_OFF);
-    if invocation == INVOCATION_OFF {
-        return fail("skill-disabled");
-    }
-
     let descriptor = &skill["descriptor"];
     let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
     let entry_path = std::path::Path::new(directory).join(SKILL_ENTRY_FILE);
@@ -646,7 +558,6 @@ pub(crate) fn project_skill_load(env: &SkillsEnv, suite_id: Option<&str>, skill_
         "description": truncate_utf8(descriptor["description"].as_str().unwrap_or_default(), 1024),
         "sourceKind": descriptor["sourceKind"],
         "diagnostic": diagnostic,
-        "invocation": invocation,
         "fingerprint": descriptor["fingerprint"],
         "body": body,
         "bodyTruncated": body_truncated,

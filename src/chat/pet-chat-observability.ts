@@ -3,7 +3,7 @@ export type AiChatTraceSourceWindow = "chat" | "main" | "tauri" | "quick-input" 
 export type AiChatTraceStep =
   | "request-assembly"
   | "knowledge-recall"
-  | "skill-auto-metadata"
+  | "skill-metadata"
   | "skill-load"
   | "route-resolution"
   | "gateway-preflight"

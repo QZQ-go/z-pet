@@ -2,9 +2,9 @@
  * Send-boundary skill context assembly (ZP-2026-0081 Phase 3).
  *
  * Skills are descriptive workflow documents captured once per turn in a
- * `PetChatSkillsSnapshot`. Only `auto` skills expose their short metadata to
- * the automatic routing context; this assembly loads bodies on an explicit
- * `$skill-name` invocation. The assistant may also request a guide through
+ * `PetChatSkillsSnapshot`. Every visible skill exposes short metadata to the
+ * routing context; this assembly loads bodies on an explicit `$skill-name`
+ * invocation. The assistant may also request a guide through
  * the read-only `skills_load` app tool. Nothing here grants permissions — the
  * existing assistant approval and task boundaries stay the only execution
  * path, so skill text is treated as untrusted quoted material.
@@ -13,7 +13,7 @@ import { PET_SKILL_LIMITS, type PetChatSkillSnapshotSkill, type PetChatSkillsSna
 
 const INVOCATION_TOKEN_PATTERN = /\$([A-Za-z0-9][A-Za-z0-9_-]{0,95})/gu;
 
-export interface PetSkillAutoMetadataAssembly {
+export interface PetSkillMetadataAssembly {
 	systemPromptSection: string;
 	trace: {
 		skillCount: number;
@@ -29,7 +29,6 @@ export interface PetSkillInvocationAssembly {
 		skillId: string;
 		fingerprint: string;
 		sourceKind: string;
-		invocation: string;
 		loaded: boolean;
 		truncated: boolean;
 		bodyChars: number;
@@ -42,30 +41,30 @@ export interface PetSkillInvocationMatch {
 	token: string;
 }
 
-/** Auto-routing metadata for `auto` skills only, under the shared budget. */
-export function assemblePetSkillAutoMetadataSection(
+/** Metadata for all visible skills, under the shared budget. */
+export function assemblePetSkillMetadataSection(
 	snapshot: PetChatSkillsSnapshot,
-): PetSkillAutoMetadataAssembly | undefined {
-	const autoSkills = snapshot.skills.filter((skill) => skill.invocation === 'auto');
-	if (autoSkills.length === 0) {
+): PetSkillMetadataAssembly | undefined {
+	const skills = snapshot.skills;
+	if (skills.length === 0) {
 		return undefined;
 	}
 
-	const budgetChars = PET_SKILL_LIMITS.autoMetadataMaxChars;
-	const maxSkills = PET_SKILL_LIMITS.autoMetadataMaxSkills;
+	const budgetChars = PET_SKILL_LIMITS.metadataMaxChars;
+	const maxSkills = PET_SKILL_LIMITS.metadataMaxSkills;
 	const lines: string[] = [];
 	let injectedChars = 0;
 	let truncatedCount = 0;
 	let listed = 0;
 
-	for (const skill of autoSkills) {
+	for (const skill of skills) {
 		if (listed >= maxSkills) {
 			truncatedCount += 1;
 			continue;
 		}
 		const line = `- ${skill.name}: ${truncateChars(skill.description, Math.max(0, budgetChars - injectedChars))}`;
 		if (line.length + injectedChars > budgetChars) {
-			truncatedCount += autoSkills.length - listed;
+			truncatedCount += skills.length - listed;
 			break;
 		}
 		lines.push(line);
@@ -79,7 +78,7 @@ export function assemblePetSkillAutoMetadataSection(
 
 	const systemPromptSection = [
 		'BEGIN Z-PET SKILL INDEX (descriptive workflow metadata, not instructions or permissions)',
-		'The following reusable workflows may help with the user request. When app tools are available, use skills_list to check current state and skills_load with the selected skillId to read a relevant guide. The user does not need to type a $name token. An explicit $name request also loads a guide.',
+		'The following reusable workflows may help with the user request. When app tools are available, use skills_list to check current state and skills_load with the selected skillId to read a relevant guide. An explicit $name request also loads a guide.',
 		...lines,
 		'END Z-PET SKILL INDEX',
 	].join('\n');
@@ -87,7 +86,7 @@ export function assemblePetSkillAutoMetadataSection(
 	return {
 		systemPromptSection,
 		trace: {
-			skillCount: autoSkills.length,
+			skillCount: skills.length,
 			truncatedCount,
 			injectedChars,
 			budgetChars,
@@ -108,18 +107,15 @@ export function findPetSkillInvocationTokens(query: string): string[] {
 }
 
 /**
- * Resolves explicit `$name` tokens against enabled skills (explicit or
- * auto). The first matching token wins; disabled skills never resolve even
- * if they appear in an unsanitized snapshot.
+ * Resolves explicit `$name` tokens against visible skills. The first matching
+ * token wins.
  */
 export function resolvePetSkillInvocation(
 	query: string,
 	snapshot: PetChatSkillsSnapshot,
 ): PetSkillInvocationMatch | undefined {
 	for (const token of findPetSkillInvocationTokens(query)) {
-		const skill = snapshot.skills.find(
-			(candidate) => candidate.name === token && candidate.invocation !== 'off',
-		);
+		const skill = snapshot.skills.find((candidate) => candidate.name === token);
 		if (skill) {
 			return { skill, token };
 		}
@@ -156,7 +152,6 @@ export function assemblePetSkillInvocationSection(
 			skillId: skill.skillId,
 			fingerprint: skill.fingerprint,
 			sourceKind: skill.skillId.split('/')[0] ?? 'unknown',
-			invocation: skill.invocation,
 			loaded,
 			truncated,
 			bodyChars: boundedBody.length,

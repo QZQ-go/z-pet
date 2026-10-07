@@ -263,7 +263,7 @@
   background: var(--pet-ui-border-strong);
 }
 
-.pet-assistant-skills__skill-row.is-active .pet-assistant-skills__skill-mark {
+.pet-assistant-skills__skill-row.is-ready .pet-assistant-skills__skill-mark {
   background: var(--pet-ui-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
 }
@@ -353,17 +353,6 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-}
-
-.pet-assistant-skills__invocation {
-  position: relative;
-  width: 168px;
-  max-width: 100%;
-}
-
-.pet-assistant-skills__invocation .is-opening-up .pet-ui-select-menu__list {
-  top: auto;
-  bottom: calc(100% + 4px);
 }
 
 .pet-assistant-skills__skill-actions > .pet-console-button {

@@ -405,46 +405,6 @@ describe('assistant app tool executor', () => {
 		expect(JSON.stringify(result)).not.toContain('ai-connection');
 	});
 
-	it('applies a confirmed skill invocation change for the active suite', async () => {
-		invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-			if (command === 'skills_set_invocation') {
-				expect(args?.suiteId).toBe('pet-1');
-				return { ok: true, code: 'ok', skillId: args?.skillId, invocation: args?.invocation };
-			}
-			return undefined;
-		});
-		const harness = createHarness();
-		await harness.executor.runSkillInvocation(hostRequest({
-			tool: 'skills_set_invocation',
-			kind: 'confirm',
-			skillId: 'builtin/hatch-pet',
-			invocation: 'auto',
-		}));
-		expect(invokeMock).toHaveBeenCalledWith('skills_set_invocation', {
-			suiteId: 'pet-1',
-			skillId: 'builtin/hatch-pet',
-			invocation: 'auto',
-		});
-		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({
-			ok: true,
-			code: 'ok',
-			skillId: 'builtin/hatch-pet',
-			invocation: 'auto',
-		});
-	});
-
-	it('fails a confirmed skill invocation change when the native ack is missing', async () => {
-		invokeMock.mockImplementation(async () => undefined);
-		const harness = createHarness();
-		await harness.executor.runSkillInvocation(hostRequest({
-			tool: 'skills_set_invocation',
-			kind: 'confirm',
-			skillId: 'builtin/hatch-pet',
-			invocation: 'auto',
-		}));
-		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({ ok: false, code: 'skill-set-failed' });
-	});
-
 	it('toggles the external skill source after confirmation', async () => {
 		invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
 			if (command === 'skills_set_external_discovery') {

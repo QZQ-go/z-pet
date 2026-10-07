@@ -276,29 +276,12 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         </div>
       </section>`;
     }
-    if (request.tool === 'skills_set_invocation') {
-      const invocationLabels: Record<string, string> = {
-        off: '停用',
-        explicit: '显式调用',
-        auto: '自动路由',
-      };
-      const modeLabel = invocationLabels[request.invocation ?? ''] ?? request.invocation ?? '';
-      return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认修改 Skill 设置">
-        <p class="pet-chat-assistant__target">${request.invocation === 'off' ? '停用' : '启用'} Skill「${escapeHtml(request.skillId ?? '')}」</p>
-        <p class="pet-chat-assistant__path">调用模式：${escapeHtml(modeLabel)}（应用于当前桌宠）</p>
-        <p class="pet-chat-assistant__notice">原生 Skill 可包含脚本与外部依赖，启用后经由现有助理权限与审批执行；此确认卡之外不会发生任何修改。</p>
-        <div class="pet-chat-assistant__actions">
-          <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-skill-invocation="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认修改</button>
-          <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
-        </div>
-      </section>`;
-    }
     if (request.tool === 'skills_set_external_discovery') {
       return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认修改外部 Skill 源">
         <p class="pet-chat-assistant__target">${request.enabled ? '开启' : '关闭'}外部全局 Skill 源</p>
         <p class="pet-chat-assistant__notice">${request.enabled
-          ? '开启后会扫描 ~/.agents、~/.codex、~/.zcode、~/.openclaw、~/.claude 的 skills 目录；发现不等于启用，仍需逐个开启。'
-          : '关闭后不再扫描外部目录、暂停自动路由；已导入内容和启用设置保留。'}</p>
+          ? '开启后会扫描 ~/.agents、~/.codex、~/.zcode、~/.openclaw、~/.claude 的 skills 目录，并把发现的 Skill 描述提供给桌宠；需要时可使用 $skill-name。'
+          : '关闭后不再扫描外部目录，也不会把外部 Skill 元数据放入上下文；已导入内容保留。'}</p>
         <div class="pet-chat-assistant__actions">
           <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-skill-discovery="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认修改</button>
           <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
@@ -791,11 +774,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
           }
           return appTools!.runActivate(request);
         }, (request) => request.tool === 'suite_package_install' ? '安装未能完成，请重试或改用控制台导入。' : '切换未能完成，请重试。');
-      });
-    });
-    root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-skill-invocation]').forEach((button) => {
-      listen(button, 'click', () => {
-        void handleHostAction(button.dataset.assistantHostConfirmSkillInvocation!, (request) => appTools!.runSkillInvocation(request), () => 'Skill 设置未能修改，请重试或在控制台调整。');
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-skill-discovery]').forEach((button) => {

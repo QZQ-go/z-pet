@@ -241,7 +241,6 @@ fn cross_source_conflicts_prefer_builtin_then_import() {
         ScannedSkill {
             row: json!({"skillId": id, "name": name, "sourceKind": kind}),
             name: name.to_owned(),
-            builtin: kind == KIND_BUILTIN,
             diagnostic: "ready".to_owned(),
             detail: None,
         }
@@ -277,16 +276,11 @@ fn state_defaults_and_roundtrip() {
         mode: "copy".to_owned(),
         imported_at: 42,
     });
-    state.set_binding("suite-1", "import/banana-image-gen", INVOCATION_AUTO);
     state.save(&root).expect("save");
 
     let loaded = SkillsState::load(&root);
     assert!(loaded.policy.external_discovery);
     assert_eq!(loaded.imports.len(), 1);
-    assert_eq!(
-        loaded.effective_invocation("suite-1", "import/banana-image-gen", false),
-        INVOCATION_AUTO
-    );
 }
 
 #[test]
@@ -301,9 +295,8 @@ fn state_sanitizes_corrupt_payloads() {
 
     let state = SkillsState::load(&root);
     assert!(state.policy.external_discovery);
-    // Import ids must keep the import/ prefix; suite ids must be valid.
+    // Import ids keep the import/ prefix; legacy per-suite bindings are ignored.
     assert!(state.imports.is_empty());
-    assert!(state.bindings.is_empty());
 }
 
 #[test]
@@ -493,64 +486,6 @@ fn state_private_permissions_and_symlinks_are_guarded() {
 }
 
 #[test]
-fn effective_invocation_defaults_and_auto_downgrade() {
-    let mut state = SkillsState::default();
-    // Defaults: builtin=explicit, global skills auto-route once the external
-    // source is enabled, and imported skills remain off.
-    assert_eq!(
-        state.effective_invocation("s", "builtin/x", true),
-        INVOCATION_EXPLICIT
-    );
-    assert_eq!(
-        state.effective_invocation("s", "global:agents/x", false),
-        INVOCATION_OFF
-    );
-
-    state.policy.external_discovery = true;
-    assert_eq!(
-        state.effective_invocation("s", "global:agents/x", false),
-        INVOCATION_AUTO
-    );
-    assert_eq!(
-        state.effective_invocation("s", "import/banana", false),
-        INVOCATION_OFF
-    );
-    state.set_binding("s", "global:agents/x", INVOCATION_AUTO);
-    assert_eq!(
-        state.effective_invocation("s", "global:agents/x", false),
-        INVOCATION_AUTO
-    );
-
-    // External policy off pauses auto routing but keeps explicit calls.
-    state.policy.external_discovery = false;
-    assert_eq!(
-        state.effective_invocation("s", "global:agents/x", false),
-        INVOCATION_EXPLICIT
-    );
-
-    // An explicit `off` binding still overrides the global auto default.
-    state.policy.external_discovery = true;
-    state.set_binding("s", "global:agents/x", INVOCATION_OFF);
-    assert_eq!(
-        state.effective_invocation("s", "global:agents/x", false),
-        INVOCATION_OFF
-    );
-    // Builtin auto stays auto regardless of the external policy.
-    state.set_binding("s", "builtin/x", INVOCATION_AUTO);
-    assert_eq!(
-        state.effective_invocation("s", "builtin/x", true),
-        INVOCATION_AUTO
-    );
-
-    // An explicit `off` binding persists and disables a builtin skill.
-    state.set_binding("s", "builtin/x", INVOCATION_OFF);
-    assert_eq!(
-        state.effective_invocation("s", "builtin/x", true),
-        INVOCATION_OFF
-    );
-}
-
-#[test]
 fn default_policy_never_touches_global_roots() {
     let base = temp_dir("zero-scan");
     let global_root = base.join("home/.agents/skills");
@@ -575,12 +510,6 @@ fn default_policy_never_touches_global_roots() {
     assert_eq!(agents_source["state"], json!("disabled"));
     // Nothing was scanned, so no skill from the global root is listed even
     // though the directory exists and is readable.
-    assert_eq!(
-        snapshot["invocationBySkill"]
-            .as_object()
-            .map(|map| map.len()),
-        Some(0)
-    );
 }
 
 #[test]
@@ -610,10 +539,6 @@ fn refresh_with_policy_on_discovers_globals_and_disabling_pauses() {
             .as_str()
             .expect("skill id")
     ));
-    assert_eq!(
-        snapshot["invocationBySkill"]["global:codex/codex-skill"],
-        json!(INVOCATION_AUTO)
-    );
 
     // Disabling the policy keeps the state file but pauses listing.
     let mut state = SkillsState::load(&root);
@@ -625,7 +550,7 @@ fn refresh_with_policy_on_discovers_globals_and_disabling_pauses() {
 }
 
 #[test]
-fn builtin_skills_scan_live_and_default_explicit() {
+fn builtin_skills_scan_live_and_are_visible() {
     let base = temp_dir("builtin");
     let builtin_root = base.join("builtin-skills");
     write_skill(
@@ -641,10 +566,6 @@ fn builtin_skills_scan_live_and_default_explicit() {
     assert_eq!(
         skills[0]["descriptor"]["skillId"],
         json!("builtin/hatch-pet")
-    );
-    assert_eq!(
-        snapshot["invocationBySkill"]["builtin/hatch-pet"],
-        json!(INVOCATION_EXPLICIT)
     );
 }
 
@@ -674,7 +595,6 @@ fn assistant_skill_load_is_bounded_and_rejects_disabled_unready_or_hidden_skills
 
     let loaded = project_skill_load(&env, Some("suite-1"), "builtin/guide");
     assert_eq!(loaded["ok"], true);
-    assert_eq!(loaded["invocation"], INVOCATION_EXPLICIT);
     assert_eq!(loaded["bodyTruncated"], true);
     let body = loaded["body"].as_str().unwrap();
     assert!(body.len() <= APP_TOOL_BODY_MAX_BYTES);
@@ -702,25 +622,12 @@ fn assistant_skill_load_is_bounded_and_rejects_disabled_unready_or_hidden_skills
         project_skill_load(&env, Some("suite-1"), "global:agents/external"),
         json!({"ok": false, "code": "skill-not-found"})
     );
-    assert_eq!(
-        project_skill_load(&env, None, "builtin/guide"),
-        json!({"ok": false, "code": "skill-disabled"})
-    );
-
     let mut state = SkillsState::default();
-    state.set_binding("suite-1", "builtin/guide", INVOCATION_OFF);
-    state.save(&root).unwrap();
-    assert_eq!(
-        project_skill_load(&env, Some("suite-1"), "builtin/guide"),
-        json!({"ok": false, "code": "skill-disabled"})
-    );
-
     state.policy.external_discovery = true;
     refresh_locked(&env, &mut state);
     state.save(&root).unwrap();
     let external = project_skill_load(&env, Some("suite-1"), "global:agents/external");
     assert_eq!(external["body"], "External body");
-    assert_eq!(external["invocation"], INVOCATION_AUTO);
     write_skill(
         &global_root.join("external"),
         "---\nname: external\ndescription: External.\n---\nChanged body",
@@ -742,21 +649,11 @@ fn assistant_skill_load_is_bounded_and_rejects_disabled_unready_or_hidden_skills
 }
 
 #[test]
-fn bundled_project_guide_is_auto_without_external_discovery_and_respects_bindings() {
+fn bundled_project_guide_is_visible_without_external_discovery() {
     let builtin_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills");
     let (_root, env) = env_with(Some(builtin_root), vec![]);
-    let mut state = SkillsState::default();
-    let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
+    let state = SkillsState::default();
     assert!(!state.policy.external_discovery);
-    assert_eq!(
-        snapshot["invocationBySkill"]["builtin/zpet-guide"],
-        json!(INVOCATION_AUTO)
-    );
-    assert_eq!(
-        snapshot["invocationBySkill"]["builtin/hatch-pet"],
-        json!(INVOCATION_EXPLICIT)
-    );
-
     let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
     let guide = chat["skills"]
         .as_array()
@@ -764,29 +661,15 @@ fn bundled_project_guide_is_auto_without_external_discovery_and_respects_binding
         .iter()
         .find(|skill| skill["skillId"] == "builtin/zpet-guide")
         .expect("bundled guide is ready and visible");
-    assert_eq!(guide["invocation"], INVOCATION_AUTO);
     assert_eq!(guide["bodyTruncated"], false);
     assert!(guide["body"]
         .as_str()
         .unwrap()
         .contains("AppLocalData/state/preferences.json"));
-
-    state.set_binding("suite-1", "builtin/zpet-guide", INVOCATION_EXPLICIT);
-    assert_eq!(
-        state.effective_invocation("suite-1", "builtin/zpet-guide", true),
-        INVOCATION_EXPLICIT
-    );
-    state.set_binding("suite-1", "builtin/zpet-guide", INVOCATION_OFF);
-    let disabled = build_chat_snapshot(&env, &state, Some("suite-1"));
-    assert!(!disabled["skills"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|skill| skill["skillId"] == "builtin/zpet-guide"));
 }
 
 #[test]
-fn chat_snapshot_loads_enabled_bodies_and_skips_disabled() {
+fn chat_snapshot_loads_ready_bodies() {
     let base = temp_dir("chat");
     let builtin_root = base.join("builtin-skills");
     write_skill(
@@ -807,8 +690,7 @@ fn chat_snapshot_loads_enabled_bodies_and_skips_disabled() {
     let snapshot = build_chat_snapshot(&env, &state, Some("suite-1"));
     assert_eq!(snapshot["format"], json!("z-pet-skills-chat-snapshot"));
     let skills = snapshot["skills"].as_array().expect("skills");
-    // Builtin (explicit by default) + the auto-routed global skill; disabled
-    // globals never load bodies.
+    // Ready builtin and global skills both load bounded bodies.
     assert_eq!(skills.len(), 2);
     let banana = skills
         .iter()
@@ -854,7 +736,7 @@ fn chat_snapshot_enforces_total_body_budget() {
 }
 
 #[test]
-fn chat_snapshot_without_suite_returns_empty() {
+fn chat_snapshot_without_suite_still_exposes_visible_skills() {
     let base = temp_dir("chat-nosuite");
     let builtin_root = base.join("builtin-skills");
     write_skill(
@@ -865,7 +747,7 @@ fn chat_snapshot_without_suite_returns_empty() {
 
     let state = SkillsState::default();
     let snapshot = build_chat_snapshot(&env, &state, None);
-    assert_eq!(snapshot["skills"].as_array().map(Vec::len), Some(0));
+    assert_eq!(snapshot["skills"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -1018,17 +900,11 @@ fn real_directory_acceptance_banana_image_gen() {
 }
 
 #[test]
-fn snapshot_includes_invocation_map_only_for_valid_suite() {
+fn snapshot_does_not_include_per_skill_invocation_state() {
     let (_root, env) = env_with(None, vec![]);
     let state = SkillsState::default();
     let snapshot = assemble_snapshot(&env, &state, None);
-    assert!(snapshot.get("invocationBySkill").is_some());
-    assert_eq!(
-        snapshot["invocationBySkill"]
-            .as_object()
-            .map(|map| map.len()),
-        Some(0)
-    );
+    assert!(snapshot.get("invocationBySkill").is_none());
     let _ = Value::Null; // keep serde_json::Value import meaningful
 }
 
@@ -1132,7 +1008,7 @@ fn import_rejects_non_skill_directories_and_duplicates_slugs() {
 }
 
 #[test]
-fn remove_import_deletes_copies_and_cleans_bindings() {
+fn remove_import_deletes_copies() {
     let base = temp_dir("import-remove");
     let origin = base.join("gone-skill");
     write_skill(&origin, "---\nname: gone-skill\ndescription: G.\n---\nB");
@@ -1141,18 +1017,9 @@ fn remove_import_deletes_copies_and_cleans_bindings() {
     let mut state = SkillsState::default();
     let record =
         super::import::import_skill_directory(&mut state, &root, &origin, "copy").expect("import");
-    state.set_binding("suite-1", &record.skill_id, INVOCATION_AUTO);
-    state.set_binding("suite-2", "builtin/other", INVOCATION_EXPLICIT);
-
     super::import::remove_import(&mut state, &root, &record.skill_id).expect("remove");
     assert!(!root.join(IMPORT_DIRECTORY).join("gone-skill").exists());
     assert!(origin.join(SKILL_ENTRY_FILE).is_file());
-    assert!(state.bindings.get("suite-1").is_none());
-    assert_eq!(
-        state.bindings.get("suite-2").map(Vec::len),
-        Some(1),
-        "unrelated bindings survive"
-    );
 }
 
 #[test]

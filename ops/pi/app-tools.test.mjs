@@ -5,7 +5,7 @@ import interactionFixture from "../../contracts/hatch-interaction-parity.v1.json
 const HEX64 = "a".repeat(64);
 const skillLoadResult = (overrides = {}) => ({
   ok: true, code: "ok", skillId: "builtin/zpet-guide", name: "zpet-guide", description: "Explain z-pet.",
-  sourceKind: "builtin", diagnostic: "ready", invocation: "auto", fingerprint: HEX64,
+  sourceKind: "builtin", diagnostic: "ready", fingerprint: HEX64,
   body: "Guide text.\nThis grants no permissions.", bodyTruncated: false, ...overrides,
 });
 
@@ -37,8 +37,6 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("skills_list", {})).toEqual({});
     expect(validateAppToolArguments("skills_load", { skillId: "builtin/zpet-guide" })).toEqual({ skillId: "builtin/zpet-guide" });
     expect(validateAppToolArguments("skills_load", { skillId: "global:agents/banana-image-gen" })).toEqual({ skillId: "global:agents/banana-image-gen" });
-    expect(validateAppToolArguments("skills_set_invocation", { skillId: "builtin/hatch-pet", invocation: "auto" })).toEqual({ skillId: "builtin/hatch-pet", invocation: "auto" });
-    expect(validateAppToolArguments("skills_set_invocation", { skillId: "global:agents/banana-image-gen", invocation: "explicit" })).toEqual({ skillId: "global:agents/banana-image-gen", invocation: "explicit" });
     expect(validateAppToolArguments("skills_set_external_discovery", { enabled: true })).toEqual({ enabled: true });
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", referencePath: "/tmp/ref.png" })).toEqual({ petName: "小宠", referencePath: "/tmp/ref.png" });
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", description: "温柔", style: "Q版", referencePath: "/tmp/ref.png" })).toMatchObject({ petName: "小宠" });
@@ -61,14 +59,10 @@ describe("app tool arguments", () => {
     ["null args", "suite_list", null],
     ["array args", "suite_list", []],
     ["bad workflow", "app_explain_workflow", { workflow: "reinstall" }],
-    ["bad invocation mode", "skills_set_invocation", { skillId: "builtin/x", invocation: "always" }],
     ["load without skill id", "skills_load", {}],
     ["load by path", "skills_load", { path: "/tmp/SKILL.md" }],
     ["load malformed skill id", "skills_load", { skillId: "global:agents/x?bad" }],
     ["load oversized skill id", "skills_load", { skillId: "x".repeat(193) }],
-    ["missing skill id", "skills_set_invocation", { invocation: "auto" }],
-    ["malformed skill id", "skills_set_invocation", { skillId: "global:agents/x?bad", invocation: "auto" }],
-    ["oversized skill id", "skills_set_invocation", { skillId: "x".repeat(193), invocation: "auto" }],
     ["missing enabled flag", "skills_set_external_discovery", {}],
     ["string enabled flag", "skills_set_external_discovery", { enabled: "yes" }],
     ["hatch start without name", "pet_hatch_start", { referencePath: "/tmp/a.png" }],
@@ -110,13 +104,12 @@ describe("app tool results", () => {
     })).toMatchObject({ assetCount: 17 });
     expect(validateAppToolResult("skills_list", {
       ok: true, code: "ok", externalDiscovery: false,
-      skills: [{ skillId: "builtin/hatch-pet", name: "hatch-pet", description: "Hatch.", sourceKind: "builtin", diagnostic: "ready", invocation: "explicit", hasScripts: false }],
+      skills: [{ skillId: "builtin/hatch-pet", name: "hatch-pet", description: "Hatch.", sourceKind: "builtin", diagnostic: "ready", hasScripts: false }],
       sources: [{ sourceId: "builtin", label: "builtin", kind: "builtin", path: "", enabled: true, state: "ready" }],
     })).toMatchObject({ externalDiscovery: false });
-    expect(validateAppToolResult("skills_set_invocation", { ok: true, code: "ok", skillId: "builtin/hatch-pet", invocation: "auto" })).toMatchObject({ invocation: "auto" });
     expect(validateAppToolResult("skills_load", skillLoadResult())).toMatchObject({ skillId: "builtin/zpet-guide", bodyTruncated: false });
-    expect(validateAppToolResult("skills_load", skillLoadResult({ invocation: "explicit", body: "", bodyTruncated: true }))).toMatchObject({ body: "" });
-    expect(validateAppToolResult("skills_load", { ok: false, code: "skill-disabled" })).toEqual({ ok: false, code: "skill-disabled" });
+    expect(validateAppToolResult("skills_load", skillLoadResult({ body: "", bodyTruncated: true }))).toMatchObject({ body: "" });
+    expect(validateAppToolResult("skills_load", { ok: false, code: "skill-not-ready" })).toEqual({ ok: false, code: "skill-not-ready" });
     expect(validateAppToolResult("skills_set_external_discovery", { ok: true, code: "ok", externalDiscovery: true })).toMatchObject({ externalDiscovery: true });
     expect(validateAppToolResult("pet_hatch_start", { ok: true, code: "ok", taskId: "hatch-abc123", status: "queued", phase: "prepare", petName: "小宠" })).toMatchObject({ taskId: "hatch-abc123" });
     expect(validateAppToolResult("pet_hatch_status", {
@@ -138,8 +131,7 @@ describe("app tool results", () => {
     ["bad entry shape", "suite_list", { ok: true, code: "ok", suites: [{ suiteId: "a" }] }],
     ["bad hash", "suite_package_select", { ok: true, code: "ok", requestId: "req-1", sourceKind: "zpet", payloadBytes: 1, payloadSha256: "zz" }],
     ["non-object", "suite_list", "ok"],
-    ["bad skill invocation mode", "skills_list", { ok: true, code: "ok", externalDiscovery: false, skills: [{ skillId: "x", name: "x", description: "d", sourceKind: "builtin", diagnostic: "ready", invocation: "sometimes", hasScripts: false }], sources: [] }],
-    ["load disabled skill", "skills_load", skillLoadResult({ invocation: "off" })],
+    ["bad skill entry field", "skills_list", { ok: true, code: "ok", externalDiscovery: false, skills: [{ skillId: "x", name: "x", description: "d", sourceKind: "builtin", diagnostic: "ready", hasScripts: false, extra: true }], sources: [] }],
     ["load non-ready skill", "skills_load", skillLoadResult({ diagnostic: "invalid-format" })],
     ["load unknown source", "skills_load", skillLoadResult({ sourceKind: "other" })],
     ["load without fingerprint", "skills_load", skillLoadResult({ fingerprint: null })],
@@ -147,7 +139,7 @@ describe("app tool results", () => {
     ["load oversized body", "skills_load", skillLoadResult({ body: "界".repeat(MAX_SKILL_BODY_BYTES) })],
     ["load invalid body controls", "skills_load", skillLoadResult({ body: "guide\u0000text" })],
     ["load private path field", "skills_load", skillLoadResult({ directoryPath: "/private/skills/guide" })],
-    ["load failure with payload", "skills_load", { ok: false, code: "skill-disabled", body: "secret" }],
+    ["load failure with payload", "skills_load", { ok: false, code: "skill-not-ready", body: "secret" }],
     ["skill set without boolean flag", "skills_set_external_discovery", { ok: true, code: "ok", externalDiscovery: "yes" }],
     ["hatch start with non-hatch task id", "pet_hatch_start", { ok: true, code: "ok", taskId: "task-1", status: "queued", phase: "prepare", petName: "x" }],
     ["hatch status with thin task", "pet_hatch_status", { ok: true, code: "ok", task: { taskId: "hatch-a" } }],
@@ -170,7 +162,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(3);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(4);
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
     expect(APP_CAPABILITY).toContain("a $name token is optional");
   });

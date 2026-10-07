@@ -2,10 +2,8 @@ import { open as openDirectoryDialog } from '@tauri-apps/plugin-dialog';
 import type { PetConsoleToastController } from './pet-console-toast';
 import { escapeHtml } from './rendering';
 import { PET_CONSOLE_UI_CLASSES as ui } from './ui-classes';
-import { createSelectMenuController, renderSelectMenu } from './select-menu';
 import {
 	type PetSkillImportMode,
-	type PetSkillInvocationMode,
 	type PetSkillRegistrySnapshot,
 	type PetSkillRegistrySkill,
 } from '../skills/pet-skill-contract';
@@ -36,13 +34,7 @@ export function renderAssistantSkillsPanel(): string {
 const DIAGNOSTIC_LABELS: Record<string, string> = {
 	'invalid-format': '格式无效（缺少有效 name / description）',
 	'missing-dependency': '声明的依赖路径缺失',
-	'name-conflict': '与其他 Skill 同名，未启用',
-};
-
-const INVOCATION_LABELS: Record<PetSkillInvocationMode, string> = {
-	off: '停用',
-	explicit: '显式调用（$名称）',
-	auto: '自动路由',
+	'name-conflict': '与其他 Skill 同名，无法加载',
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -70,7 +62,6 @@ export function mountAssistantSkillsPanelInteractions({
 }): () => void {
 	const controller = new AbortController();
 	let disposed = false;
-	let closeInvocationMenus = (): void => {};
 	const state: AssistantSkillsPanelState = {
 		snapshot: null,
 		loadError: null,
@@ -112,23 +103,6 @@ export function mountAssistantSkillsPanelInteractions({
 		} finally {
 			state.busy = false;
 			await reload();
-		}
-	};
-
-	const setInvocation = async (skillId: string, invocation: PetSkillInvocationMode): Promise<void> => {
-		const suiteId = getActiveSuiteId();
-		if (!suiteId) {
-			toastController.show({ title: '未找到当前桌宠套组' });
-			return;
-		}
-		await runBusy(async () => {
-			const ack = await client.setInvocation(suiteId, skillId, invocation);
-			if (!ack) throw new Error('设置未生效');
-		});
-		if (!disposed && document.activeElement === document.body) {
-			Array.from(root.querySelectorAll<HTMLSelectElement>('[data-skill-invocation]'))
-				.find((select) => select.dataset.skillId === skillId)
-				?.parentElement?.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')?.focus();
 		}
 	};
 
@@ -210,64 +184,6 @@ export function mountAssistantSkillsPanelInteractions({
 
 	function bindSkillRows(container: HTMLElement): void {
 		const { signal } = controller;
-		const menus = Array.from(container.querySelectorAll<HTMLElement>('[data-skill-invocation-menu]'));
-		const menuController = createSelectMenuController({ menus });
-		closeInvocationMenus = menuController.closeSelectMenus;
-
-		container.querySelectorAll<HTMLSelectElement>('[data-skill-invocation]').forEach((select) => {
-			const menu = select.parentElement?.querySelector<HTMLElement>('[data-skill-invocation-menu]') ?? null;
-			const trigger = menu?.querySelector<HTMLButtonElement>('[data-select-menu-trigger]');
-			if (trigger) {
-				trigger.disabled = select.disabled;
-				trigger.setAttribute('aria-label', `${select.getAttribute('aria-label')}：${select.selectedOptions[0]?.textContent}`);
-			}
-			menuController.mountSelectMenu({
-				menu,
-				select,
-				onBeforeOpen: () => {
-					const list = menu?.querySelector<HTMLElement>('[role="listbox"]');
-					if (!menu || !list) return;
-					menu.classList.remove('is-opening-up');
-					list.hidden = false;
-					const listRect = list.getBoundingClientRect();
-					const scrollRect = root.closest('[data-console-main-scroll]')?.getBoundingClientRect();
-					const bottom = Math.min(window.innerHeight, scrollRect?.bottom ?? window.innerHeight);
-					menu.classList.toggle('is-opening-up', listRect.bottom > bottom - 8);
-					list.hidden = true;
-				},
-			});
-			menu?.addEventListener('keydown', (event) => {
-				if (event.key === 'Escape') {
-					menuController.closeSelectMenus();
-					trigger?.focus();
-				} else if (event.key === 'Tab') {
-					menuController.closeSelectMenus();
-				} else if (event.target instanceof HTMLButtonElement && event.target.matches('[data-select-menu-option]')) {
-					const options = Array.from(menu.querySelectorAll<HTMLButtonElement>('[data-select-menu-option]'));
-					const index = options.indexOf(event.target);
-					const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
-						: event.key === 'ArrowDown' ? (index + 1) % options.length
-						: event.key === 'ArrowUp' ? (index + options.length - 1) % options.length : -1;
-					if (next >= 0) {
-						event.preventDefault();
-						options[next].focus();
-					}
-				}
-			}, { signal });
-			select.addEventListener(
-				'change',
-				() => {
-					if (select.disabled) return;
-					const skillId = select.dataset.skillId ?? '';
-					const mode = select.value as PetSkillInvocationMode;
-					if (mode === 'off' || mode === 'explicit' || mode === 'auto') {
-						void setInvocation(skillId, mode);
-					}
-				},
-				{ signal },
-			);
-		});
-
 		container.querySelectorAll<HTMLButtonElement>('[data-skill-remove]').forEach((button) => {
 			button.addEventListener(
 				'click',
@@ -297,17 +213,6 @@ export function mountAssistantSkillsPanelInteractions({
 			);
 		});
 	}
-
-	document.addEventListener('pointerdown', (event) => {
-		if (!(event.target instanceof Element) || !event.target.closest('[data-skill-invocation-menu]')) {
-			closeInvocationMenus();
-		}
-	}, { signal: controller.signal });
-	root.addEventListener('focusout', (event) => {
-		if (!(event.relatedTarget instanceof Element) || !event.relatedTarget.closest('[data-skill-invocation-menu]')) {
-			closeInvocationMenus();
-		}
-	}, { signal: controller.signal });
 
 	if (!hasTauriRuntime()) {
 		const container = body();
@@ -369,24 +274,16 @@ function renderBody(
 	}
 	const snapshot = state.snapshot;
 	const external = snapshot.policy.externalDiscovery;
-	const enabledCount = snapshot.skills.filter(
-		(skill) => skill.diagnostic === 'ready'
-			&& (snapshot.invocationBySkill?.[skill.descriptor.skillId] ?? 'off') !== 'off',
-	).length;
-	const autoGlobalCount = snapshot.skills.filter(
-		(skill) => skill.descriptor.sourceKind === 'global'
-			&& skill.diagnostic === 'ready'
-			&& (snapshot.invocationBySkill?.[skill.descriptor.skillId] ?? 'off') === 'auto',
-	).length;
+	const readyCount = snapshot.skills.filter((skill) => skill.diagnostic === 'ready').length;
 	const activeSuiteName = context.activeSuiteName ? `「${escapeHtml(context.activeSuiteName)}」` : '未找到当前桌宠套组';
-	const suiteHint = context.hasSuite ? `调用方式仅影响当前桌宠${context.activeSuiteName ? `「${escapeHtml(context.activeSuiteName)}」` : ''}` : '未找到当前桌宠套组，调用设置暂不可用';
+	const suiteHint = context.hasSuite ? '来源开关对所有桌宠生效，Skill 会在当前对话中按需加载' : '未找到当前桌宠套组，聊天上下文暂不可用；来源设置对所有桌宠生效';
 
 	return `
 		<div class="pet-assistant-skills__status-strip">
 			<div class="pet-assistant-skills__status-copy">
 				<span>当前桌宠</span><strong>${activeSuiteName}</strong><small>${suiteHint}；来源设置对所有桌宠生效。</small>
 			</div>
-			<div class="pet-assistant-skills__status-count">${snapshot.skills.length} 个 Skill · ${enabledCount} 个已启用</div>
+			<div class="pet-assistant-skills__status-count">${snapshot.skills.length} 个 Skill · ${readyCount} 个可用</div>
 		</div>
 
 		<div class="pet-assistant-skills__section-heading">
@@ -396,8 +293,8 @@ function renderBody(
 		<div class="pet-assistant-skills__settings-block">
 			<div class="pet-assistant-skills__setting-row${external ? ' is-enabled' : ''}">
 				<div class="pet-assistant-skills__setting-copy">
-					<div class="pet-assistant-skills__setting-title"><strong>启用外部 Skill</strong><span class="pet-assistant-skills__status">${external ? `已开启 · ${autoGlobalCount} 个自动路由` : '已关闭'}</span></div>
-					<span>${external ? '扫描 <code>~/.agents</code>、<code>~/.codex</code> 等目录，并默认启用发现的外部 Skill；单项仍可改为显式调用或停用。' : '全局目录当前关闭，不会读取任何外部目录。'}</span>
+					<div class="pet-assistant-skills__setting-title"><strong>启用外部 Skill</strong><span class="pet-assistant-skills__status">${external ? '已开启' : '已关闭'}</span></div>
+					<span>${external ? '扫描 <code>~/.agents</code>、<code>~/.codex</code> 等目录，并把发现的 Skill 描述提供给桌宠。需要时可在消息中使用 <code>$skill-name</code> 调用。' : '全局目录当前关闭，不会扫描全局 Skill 目录；已导入 Skill 仍按导入方式可用。'}</span>
 				</div>
 				<button class="${external ? ui.buttonPrimary : ui.buttonGhost}" type="button" data-skills-toggle-external ${state.busy ? 'disabled' : ''}>${external ? '关闭外部 Skill' : '开启外部 Skill'}</button>
 			</div>
@@ -456,30 +353,13 @@ function renderSkillRow(
 ): string {
 	const descriptor = skill.descriptor;
 	const display = resolvePetSkillDisplay(descriptor);
-	const invocation = snapshot.invocationBySkill?.[descriptor.skillId] ?? 'off';
-	const canInvoke = skill.diagnostic === 'ready';
-	const diagnosticLabel = canInvoke ? '' : DIAGNOSTIC_LABELS[skill.diagnostic] ?? skill.diagnostic;
+	const isReady = skill.diagnostic === 'ready';
+	const diagnosticLabel = isReady ? '' : DIAGNOSTIC_LABELS[skill.diagnostic] ?? skill.diagnostic;
 	const isImport = descriptor.sourceKind === 'import';
 	const importRecord = isImport
 		? snapshot.imports.find((record) => record.skillId === descriptor.skillId)
 		: undefined;
 	const confirming = state.confirmRemoveSkillId === descriptor.skillId;
-
-	const invocationSelect = `
-		<div class="pet-assistant-skills__invocation">
-			<select class="pet-ui-native-select-proxy" data-skill-invocation data-skill-id="${escapeHtml(descriptor.skillId)}" ${state.busy || !canInvoke ? 'disabled' : ''} aria-label="${escapeHtml(descriptor.name)} 的调用模式" aria-hidden="true" tabindex="-1">
-			<option value="off" ${invocation === 'off' ? 'selected' : ''}>${INVOCATION_LABELS.off}</option>
-			<option value="explicit" ${invocation === 'explicit' ? 'selected' : ''}>${INVOCATION_LABELS.explicit}</option>
-			<option value="auto" ${invocation === 'auto' ? 'selected' : ''}>${INVOCATION_LABELS.auto}</option>
-			</select>
-			${renderSelectMenu({
-				options: Object.entries(INVOCATION_LABELS).map(([value, label]) => ({ value, label })),
-				currentValue: invocation,
-				ariaLabel: `${descriptor.name} 的调用模式`,
-				menuAttribute: 'data-skill-invocation-menu',
-			})}
-		</div>
-	`;
 
 	const removeControls = isImport
 		? confirming
@@ -494,7 +374,7 @@ function renderSkillRow(
 	const metadata = [diagnosticLabel, descriptor.hasScripts ? '含脚本' : '', importMeta].filter(Boolean);
 
 	return `
-		<article class="pet-assistant-skills__skill-row${canInvoke && invocation !== 'off' ? ' is-active' : ''}">
+		<article class="pet-assistant-skills__skill-row${isReady ? ' is-ready' : ''}">
 			<div class="pet-assistant-skills__skill-mark" aria-hidden="true"></div>
 			<div class="pet-assistant-skills__skill-copy">
 				<div class="pet-assistant-skills__skill-title"><h3>${escapeHtml(display.name)}</h3><code class="pet-assistant-skills__skill-token">$${escapeHtml(descriptor.name)}</code><span class="pet-assistant-skills__skill-source">${SOURCE_LABELS[descriptor.sourceKind] ?? descriptor.sourceKind}</span></div>
@@ -502,7 +382,6 @@ function renderSkillRow(
 				${metadata.length ? `<div class="pet-assistant-skills__skill-meta">${metadata.map((text) => `<span>${escapeHtml(text)}</span>`).join('')}</div>` : ''}
 			</div>
 			<div class="pet-assistant-skills__skill-actions">
-				${invocationSelect}
 				${removeControls}
 			</div>
 		</article>

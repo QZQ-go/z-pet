@@ -17,18 +17,16 @@ Use this guide as a read-only explanation of the installed z-pet application. It
 - When the user asks why a Skill cannot be found, first use `skills_list` when it is available. Distinguish these states:
   - **Not discovered**: the source was not scanned or the Skill is outside the known roots.
   - **Discovered but not ready**: the entry has a format, conflict, or dependency diagnostic.
-  - **Ready but disabled**: invocation is `off`; it cannot be loaded.
-  - **Explicit**: it is available for a user-requested workflow but its description is not automatically included in the routing index.
-  - **Ready and auto-routed**: the Skill may be considered automatically by the chat runtime.
+  - **Ready**: the Skill is visible to the assistant; its metadata may be included in the prompt and its body can be loaded on demand.
 - The external global Skill policy is off by default. With it off, z-pet does not scan `~/.agents/skills`, `~/.codex/skills`, `~/.zcode/skills`, `~/.openclaw/skills`, or `~/.claude/skills`. Explain this before suggesting that a Skill is missing.
-- Builtin Skills are bundled with the application and are independent of the external-source switch. Imported Skills are user-selected copies or links and are not automatically enabled.
+- Builtin Skills are bundled with the application and are independent of the external-source switch. Imported Skills are user-selected copies or links and become visible when their diagnostics are ready.
 - If a specific Skill is relevant, load it with the read-only `skills_load` app tool after checking `skills_list`. `$skill-name` remains a valid explicit request, but the user does not need to type it when the Agent can identify the Skill from the request.
-- If the user asks to enable an external source or change invocation, use the existing setting tool and wait for its confirmation result. Never claim that a setting changed before the tool returns success.
+- If the user asks to enable or disable external discovery, use the existing setting tool and wait for its confirmation result. Never claim that a setting changed before the tool returns success.
 
 ## Common operations
 
 - **Chat and settings**: right-click the desktop pet to open its shared menu. Use its chat entry for everyday conversation and assistant work, or “打开控制台” for app settings. AI connections are configured in the console. Chat history is local user data, separate from a shareable pet package.
-- **Skills**: open the console's “助理 Skill” section to enable external Skills, import a selected Skill directory by copy or link, or change a per-pet invocation setting. A copy is an independent snapshot; a link follows changes to the original directory. When app tools are available, use `skills_list` to check the current state and the setting tools to propose a change through a confirmation card. Enabling external discovery makes newly discovered global Skills auto-routed; previously saved per-skill choices remain authoritative.
+- **Skills**: open the console's “助理 Skill” section to enable external discovery, refresh sources, or import a selected Skill directory by copy or link. A copy is an independent snapshot; a link follows changes to the original directory. When app tools are available, use `skills_list` to check the current state and the setting tool to propose changing external discovery through a confirmation card. Ready imported and bundled Skills are available automatically; global Skills appear after external discovery is enabled.
 - **Assistant space**: the chat window's “空间” entry opens the current pet's materials and results. “空间位置” shows its path; the file-manager button opens that location. Each pet has a private workspace, task backups, and package inbox. Renaming a pet keeps its space; deleting a pet retains its private space. The space is not included in `.zpet` sharing.
 - **Pet suite import and switching**: use the control console's “管理套组” menu and select “导入文件” or “导入目录”. A `.zpet`, `.zip`, or directory package creates a new suite after review. In chat, use `suite_package_select`, inspect and preview the package, and request installation through its confirmation card. To switch pets, list installed suites and use `suite_activate` with a separate confirmation. Import does not automatically activate the new pet.
 - **Share and back up**: use `.zpet` to share one pet. App backup is under “高级 → 备份” and uses `.zpetbackup`; it excludes chat history, diagnostic logs, and assistant workspaces. Including AI credentials is optional and requires the user's explicit selection and a backup password.
@@ -47,7 +45,7 @@ Use logical locations and purposes in normal answers. Exact platform roots may d
 | `AppLocalData/chat/chat.sqlite` | Desktop chat conversations and message history | User data; not a Skill workspace |
 | `AppLocalData/chat/attachments/` | Chat attachments | Asset protocol scoped separately |
 | `AppLocalData/pet-images/` | Installed user pet images and asset index | Native asset store |
-| `AppLocalData/skills/registry.json` | Skill source policy and per-pet invocation bindings | Native registry state |
+| `AppLocalData/skills/registry.json` | Skill source policy, import records and discovery cache | Native registry state |
 | `AppLocalData/skills/imported/` | Imported Skill payloads | User-selected Skill content |
 | `AppLocalData/diagnostics/` | Low-sensitivity diagnostics and development chat evidence | Private troubleshooting data |
 | `AppData/assistant/<suite-hash>/` | One pet's assistant workspace, backups, state, and inbox | Private per-pet space |

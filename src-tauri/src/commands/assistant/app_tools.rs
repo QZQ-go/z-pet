@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use tokio::sync::oneshot;
 
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 3;
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 4;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -30,7 +30,6 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "suite_activate",
     "skills_list",
     "skills_load",
-    "skills_set_invocation",
     "skills_set_external_discovery",
     "pet_hatch_start",
     "pet_hatch_status",
@@ -57,8 +56,6 @@ pub(crate) struct HostRequest {
     pub preview_fingerprint: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub invocation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,7 +114,6 @@ pub(crate) struct ParsedAppTool {
     pub preview_fingerprint: Option<String>,
     pub workflow: Option<&'static str>,
     pub skill_id: Option<String>,
-    pub invocation: Option<String>,
     pub enabled: Option<bool>,
     pub pet_name: Option<String>,
     pub hatch_description: Option<String>,
@@ -145,7 +141,6 @@ impl ParsedAppTool {
             "suite_package_install" => &["requestId", "previewFingerprint"],
             "suite_activate" => &["suiteId"],
             "skills_load" => &["skillId"],
-            "skills_set_invocation" => &["skillId", "invocation"],
             "skills_set_external_discovery" => &["enabled"],
             "pet_hatch_start" => &[
                 "petName",
@@ -249,13 +244,6 @@ impl ParsedAppTool {
             }
             _ => return Err("invalid-arguments"),
         };
-        let invocation = match args.get("invocation") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value)) if matches!(value.as_str(), "off" | "explicit" | "auto") => {
-                Some(value.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
         let enabled = match args.get("enabled") {
             None | Some(Value::Null) => None,
             Some(Value::Bool(value)) => Some(*value),
@@ -284,11 +272,6 @@ impl ParsedAppTool {
             }
             "suite_activate" => {
                 if suite_id.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "skills_set_invocation" => {
-                if skill_id.is_none() || invocation.is_none() {
                     return Err("invalid-arguments");
                 }
             }
@@ -322,7 +305,6 @@ impl ParsedAppTool {
             preview_fingerprint,
             workflow,
             skill_id,
-            invocation,
             enabled,
             pet_name,
             hatch_description,
@@ -355,7 +337,6 @@ pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
         name,
         "suite_package_install"
             | "suite_activate"
-            | "skills_set_invocation"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
     )
@@ -371,7 +352,6 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
             | "suite_package_preview_install"
             | "suite_package_install"
             | "suite_activate"
-            | "skills_set_invocation"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
     )
@@ -382,7 +362,6 @@ pub(crate) fn host_kind(name: &str) -> &'static str {
         "suite_package_select"
         | "suite_package_install"
         | "suite_activate"
-        | "skills_set_invocation"
         | "skills_set_external_discovery"
         | "pet_hatch_start" => "confirm",
         _ => "auto",
@@ -432,7 +411,6 @@ fn host_request(
         payload_path: parsed.payload_path.clone(),
         preview_fingerprint: parsed.preview_fingerprint.clone(),
         skill_id: parsed.skill_id.clone(),
-        invocation: parsed.invocation.clone(),
         enabled: parsed.enabled,
         pet_name: parsed.pet_name.clone(),
         hatch_description: parsed.hatch_description.clone(),
@@ -518,13 +496,6 @@ pub(super) fn plan(
                 if !crate::commands::preferences::suite_exists(root, &suite_id) {
                     return Err(fail("suite-not-found"));
                 }
-            }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
-            Ok(AppToolPlan::Host { request, receiver })
-        }
-        "skills_set_invocation" => {
-            if parsed.skill_id.is_none() || parsed.invocation.is_none() {
-                return Err(fail("invalid-arguments"));
             }
             let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
             Ok(AppToolPlan::Host { request, receiver })
@@ -752,13 +723,6 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("skills_list", "none", "none", false, true),
         capability_entry("skills_load", "none", "none", false, true),
         capability_entry(
-            "skills_set_invocation",
-            "approval",
-            "change-skill-setting",
-            true,
-            true,
-        ),
-        capability_entry(
             "skills_set_external_discovery",
             "approval",
             "change-skill-setting",
@@ -910,12 +874,10 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "description",
             "sourceKind",
             "diagnostic",
-            "invocation",
             "fingerprint",
             "body",
             "bodyTruncated",
         ],
-        "skills_set_invocation" => &["ok", "code", "skillId", "invocation"],
         "skills_set_external_discovery" => &["ok", "code", "externalDiscovery"],
         "pet_hatch_start" => &["ok", "code", "taskId", "status", "phase", "petName"],
         "pet_hatch_status" | "pet_hatch_cancel" => &["ok", "code", "task"],
@@ -1028,19 +990,10 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                                 && entry["description"].is_string()
                                 && entry["sourceKind"].is_string()
                                 && entry["diagnostic"].is_string()
-                                && entry["invocation"]
-                                    .as_str()
-                                    .is_some_and(|mode| matches!(mode, "off" | "explicit" | "auto"))
                                 && entry["hasScripts"].is_boolean()
                         })
                 })
                 && array("sources", 32)
-        }
-        "skills_set_invocation" => {
-            value["skillId"].is_string()
-                && value["invocation"]
-                    .as_str()
-                    .is_some_and(|mode| matches!(mode, "off" | "explicit" | "auto"))
         }
         "skills_load" => {
             let text = |field: &str, max: usize| {
@@ -1059,9 +1012,6 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                     .as_str()
                     .is_some_and(|kind| matches!(kind, "builtin" | "import" | "global"))
                 && value["diagnostic"] == "ready"
-                && value["invocation"]
-                    .as_str()
-                    .is_some_and(|mode| matches!(mode, "explicit" | "auto"))
                 && value["fingerprint"].as_str().is_some_and(|hash| {
                     hash.len() == 64
                         && hash

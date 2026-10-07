@@ -8,7 +8,6 @@ import {
 	sanitizePetChatSkillsSnapshot,
 	sanitizePetSkillRegistrySnapshot,
 	type PetChatSkillsSnapshot,
-	type PetSkillInvocationMode,
 	type PetSkillRegistrySnapshot,
 } from './pet-skill-contract';
 
@@ -18,7 +17,6 @@ export interface PetSkillRegistryClient {
 	registrySnapshot(suiteId?: string): Promise<PetSkillRegistrySnapshot | undefined>;
 	refresh(): Promise<PetSkillRegistrySnapshot | undefined>;
 	setExternalDiscovery(enabled: boolean): Promise<{ externalDiscovery: boolean } | undefined>;
-	setInvocation(suiteId: string, skillId: string, invocation: PetSkillInvocationMode): Promise<{ skillId: string; invocation: PetSkillInvocationMode } | undefined>;
 	chatSnapshot(suiteId?: string): Promise<PetChatSkillsSnapshot | undefined>;
 }
 
@@ -38,20 +36,6 @@ export function createTauriSkillRegistryClient(call: SkillRegistryCall = TauriIn
 				return undefined;
 			}
 			return { externalDiscovery: raw.externalDiscovery };
-		},
-		async setInvocation(suiteId, skillId, invocation) {
-			const raw = await call<Record<string, unknown>>('skills_set_invocation', {
-				suiteId,
-				skillId,
-				invocation,
-			});
-			if (raw?.ok !== true || typeof raw.skillId !== 'string' || typeof raw.invocation !== 'string') {
-				return undefined;
-			}
-			return {
-				skillId: raw.skillId,
-				invocation: raw.invocation as PetSkillInvocationMode,
-			};
 		},
 		async chatSnapshot(suiteId) {
 			const raw = await call<unknown>('skills_chat_snapshot', suiteId ? { suiteId } : undefined);

@@ -43,8 +43,8 @@ flowchart TD
 | --- | --- |
 | `src/chat/pet-chat-ai-message-projection.ts` | 从可见分支提取 AI 历史，排除不进入上下文的提示；仅本轮图片进入请求 |
 | `src/ai/pet-ai-persona.ts` | 清洗 suite persona、编译系统提示；作者提供的 persona 是描述性数据 |
-| `src/chat/pet-chat-ai-responder.ts` | 装配人格与完整消息，保持原 lifecycle / trace ID，分配每次调用的 turn ID，进入 bridge；每轮按最新用户消息对套组角色知识 Skill 做按段召回，命中片段追加到 system prompt（`suppressPersona` 不查阅，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；Agent Skill 在发送边界捕获快照后按轮装配——auto Skill 短描述进路由上下文，`$skill-name` 显式调用才加载正文，记录 `skill-auto-metadata` / `skill-load` 低敏 trace（见 [助理工作空间架构](./companion-assistant-workspace.done.md#agent-skill-注册表-zp-2026-0081)） |
-| `src/skills/pet-skill-contract.ts`、`src/skills/pet-skill-chat-assembly.ts`、`src/skills/pet-skill-registry-client.ts` | Agent Skill 的 TS 契约、IPC 边界 sanitizer、发送边界快照客户端与按需装配（auto metadata 预算、显式调用解析、正文边界声明）；原生 registry 事实源在 `src-tauri/src/commands/skills/`（ZP-2026-0081） |
+| `src/chat/pet-chat-ai-responder.ts` | 装配人格与完整消息，保持原 lifecycle / trace ID，分配每次调用的 turn ID，进入 bridge；每轮按最新用户消息对套组角色知识 Skill 做按段召回，命中片段追加到 system prompt（`suppressPersona` 不查阅，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；Agent Skill 在发送边界捕获快照后按轮装配——可见 Skill 短描述进入路由上下文，`$skill-name` 一次性指定正文，记录 `skill-metadata` / `skill-load` 低敏 trace（见 [助理工作空间架构](./companion-assistant-workspace.done.md#agent-skill-注册表-zp-2026-0081)） |
+| `src/skills/pet-skill-contract.ts`、`src/skills/pet-skill-chat-assembly.ts`、`src/skills/pet-skill-registry-client.ts` | Agent Skill 的 TS 契约、IPC 边界 sanitizer、发送边界快照客户端与按需装配（统一 metadata 预算、`$skill-name` 解析、正文边界声明）；原生 registry 事实源在 `src-tauri/src/commands/skills/`（ZP-2026-0081） |
 | `src/ai/pet-knowledge-recall.ts`、`src/ai/pet-knowledge-skill.ts` | 角色知识 Skill 的 schema 校验与确定性按段召回（切片、关键词命中、预算截断、来源与不可执行声明、`knowledge-recall` 低敏 trace） |
 | `src/ai/companion-agent-bridge.ts` | 进程内请求与事件 envelope；过滤身份不匹配、空 delta、重复 start；首个终态后停止，异常 / 无终态转失败 |
 | `src/ai/companion-gateway-adapter.ts` | 当前唯一 adapter；将完整消息、suite、route、凭据引用和 trace 交给现有 Gateway，回传本轮事件 |

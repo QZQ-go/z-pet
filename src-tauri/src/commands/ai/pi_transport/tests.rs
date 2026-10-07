@@ -153,7 +153,6 @@ async fn app_tool_protocol_covers_all_declared_tools_and_capability_gates() {
         "suite_activate",
         "skills_list",
         "skills_load",
-        "skills_set_invocation",
         "skills_set_external_discovery",
         "pet_hatch_start",
         "pet_hatch_status",

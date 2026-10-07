@@ -1482,14 +1482,12 @@ describe('UI boundary gate fixtures', () => {
 		expect(run(controlRestyleFindings, 'fixture:console-family-page.css', `
 .pet-action-editor-pagination > .pet-ui-button { --pet-ui-button-color: var(--pet-ui-text); --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-ui-text) 6%, transparent); --pet-ui-button-focus-shadow: none; box-shadow: none; }
 .pet-action-editor-pagination > .pet-ui-button:disabled { color: var(--pet-ui-text-subtle); opacity: 1; }
-.pet-assistant-skills__invocation .pet-ui-select-menu__trigger:disabled { opacity: 0.45; box-shadow: none; }
 `)).toEqual([
 			['.pet-action-editor-pagination > .pet-ui-button', '--pet-ui-button-color', 'shared control pet-ui-button'],
 			['.pet-action-editor-pagination > .pet-ui-button', '--pet-ui-button-hover-bg', 'shared control pet-ui-button'],
 			['.pet-action-editor-pagination > .pet-ui-button', '--pet-ui-button-focus-shadow', 'shared control pet-ui-button'],
 			['.pet-action-editor-pagination > .pet-ui-button', 'box-shadow', 'shared control pet-ui-button'],
 			['.pet-action-editor-pagination > .pet-ui-button:disabled', 'color', 'shared control pet-ui-button'],
-			['.pet-assistant-skills__invocation .pet-ui-select-menu__trigger:disabled', 'box-shadow', 'shared control pet-ui-select-menu__trigger'],
 		]);
 
 		// 分页几何密度、菜单上翻定位、business button 的 white-space 与领域
@@ -1500,7 +1498,6 @@ describe('UI boundary gate fixtures', () => {
 .pet-action-editor-pagination { display: inline-flex; align-items: center; gap: 4px; }
 .pet-action-editor-pagination > .pet-ui-button { --pet-ui-button-min-height: 30px; --pet-ui-button-padding: 0 8px; --pet-ui-button-radius: 7px; --pet-ui-button-font-size: 13px; }
 .pet-action-editor-pagination__status { min-width: 62px; color: var(--pet-ui-content-low); font-size: 13px; text-align: center; }
-.pet-assistant-skills__invocation .is-opening-up .pet-ui-select-menu__list { top: auto; bottom: calc(100% + 4px); }
 .pet-assistant-skills__source-actions .pet-console-button { white-space: nowrap; }
 .pet-action-editor-gallery-row--advanced [data-action-editor-manage-materials] { min-height: 28px; }
 .pet-action-editor-gallery-row__material-tile { border: 1px solid var(--pet-ui-border); background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent); }

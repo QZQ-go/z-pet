@@ -566,29 +566,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			}
 			await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'activate-failed');
 		},
-		/** Applies a skill invocation change after the user confirmed the card. */
-		async runSkillInvocation(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const suiteId = options.getSuiteId();
-			const skillId = request.skillId;
-			const invocation = request.invocation;
-			if (!suiteId || !skillId || !invocation) {
-				await failTool(request, 'invalid-arguments');
-				return;
-			}
-			try {
-				const ack = await skillsClient.setInvocation(suiteId, skillId, invocation as 'off' | 'explicit' | 'auto');
-				if (!ack) {
-					await failTool(request, 'skill-set-failed');
-					return;
-				}
-				await resolveTool(request, { ok: true, code: 'ok', skillId: ack.skillId, invocation: ack.invocation });
-			} catch (error) {
-				const code = typeof error === 'string' ? error : 'skill-set-failed';
-				await failTool(request, code);
-			}
-		},
 		/** Toggles the external skill source policy after the user confirmed the card. */
 		async runSkillExternalDiscovery(request: AssistantHostRequest): Promise<void> {
 			if (handled.has(request.id)) return;

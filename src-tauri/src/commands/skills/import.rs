@@ -216,11 +216,6 @@ pub(crate) fn remove_import(
     }
     remove_import_path(&destination)?;
     state.imports.retain(|record| record.skill_id != skill_id);
-    // Bindings for a removed import no longer resolve; drop them everywhere.
-    for entries in state.bindings.values_mut() {
-        entries.retain(|entry| entry.skill_id != skill_id);
-    }
-    state.bindings.retain(|_suite, entries| !entries.is_empty());
     Ok(())
 }
 

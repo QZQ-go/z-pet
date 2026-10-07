@@ -39,14 +39,3 @@ pub(crate) const SCRIPT_EXTENSIONS: &[&str] = &[
     "sh", "bash", "zsh", "fish", "py", "pyw", "rb", "pl", "mjs", "cjs", "js", "ts", "ps1", "bat",
     "cmd",
 ];
-
-pub(crate) const INVOCATION_OFF: &str = "off";
-pub(crate) const INVOCATION_EXPLICIT: &str = "explicit";
-pub(crate) const INVOCATION_AUTO: &str = "auto";
-
-pub(crate) fn valid_invocation(value: &str) -> bool {
-    matches!(
-        value,
-        INVOCATION_OFF | INVOCATION_EXPLICIT | INVOCATION_AUTO
-    )
-}

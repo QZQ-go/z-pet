@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	assemblePetSkillAutoMetadataSection,
+	assemblePetSkillMetadataSection,
 	assemblePetSkillInvocationSection,
 	findPetSkillInvocationTokens,
 	resolvePetSkillInvocation,
@@ -12,7 +12,6 @@ function skill(overrides: Partial<PetChatSkillSnapshotSkill> = {}): PetChatSkill
 		skillId: 'import/banana-image-gen',
 		name: 'banana-image-gen',
 		description: 'Generate images through the local platform.',
-		invocation: 'explicit',
 		fingerprint: 'a'.repeat(64),
 		body: 'Workflow steps for banana generation.',
 		bodyTruncated: false,
@@ -24,44 +23,43 @@ function snapshot(skills: PetChatSkillSnapshotSkill[]): PetChatSkillsSnapshot {
 	return { format: 'z-pet-skills-chat-snapshot', version: 1, skills };
 }
 
-describe('assemblePetSkillAutoMetadataSection', () => {
-	it('lists only auto skills inside the declared boundaries', () => {
-		const assembly = assemblePetSkillAutoMetadataSection(snapshot([
-			skill({ skillId: 'global:agents/x', name: 'x', invocation: 'auto', description: 'Auto skill.' }),
-			skill({ invocation: 'explicit' }),
+describe('assemblePetSkillMetadataSection', () => {
+	it('lists all visible skills inside the declared boundaries', () => {
+		const assembly = assemblePetSkillMetadataSection(snapshot([
+			skill({ skillId: 'global:agents/x', name: 'x', description: 'Auto skill.' }),
+			skill(),
 		]));
 		expect(assembly).toBeDefined();
 		expect(assembly!.systemPromptSection).toContain('BEGIN Z-PET SKILL INDEX');
 		expect(assembly!.systemPromptSection).toContain('- x: Auto skill.');
-		expect(assembly!.systemPromptSection).not.toContain('banana-image-gen');
-		expect(assembly!.trace.skillCount).toBe(1);
+		expect(assembly!.systemPromptSection).toContain('banana-image-gen');
+		expect(assembly!.trace.skillCount).toBe(2);
 		expect(assembly!.trace.truncatedCount).toBe(0);
 	});
 
 	it('routes a project question through on-demand tools without injecting the guide body', () => {
-		const assembly = assemblePetSkillAutoMetadataSection(snapshot([
-			skill({ skillId: 'builtin/zpet-guide', name: 'zpet-guide', invocation: 'auto',
+		const assembly = assemblePetSkillMetadataSection(snapshot([
+			skill({ skillId: 'builtin/zpet-guide', name: 'zpet-guide',
 				description: 'Explain missing skills and local data.', body: 'Private guide body sentinel.' }),
 		]));
 		expect(assembly!.systemPromptSection).toContain('- zpet-guide: Explain missing skills and local data.');
 		expect(assembly!.systemPromptSection).toContain('skills_list');
 		expect(assembly!.systemPromptSection).toContain('skills_load');
-		expect(assembly!.systemPromptSection).toContain('The user does not need to type a $name token.');
+		expect(assembly!.systemPromptSection).toContain('An explicit $name request also loads a guide.');
 		expect(assembly!.systemPromptSection).not.toContain('Private guide body sentinel.');
 	});
 
-	it('returns undefined without auto skills', () => {
-		expect(assemblePetSkillAutoMetadataSection(snapshot([skill()]))).toBeUndefined();
-		expect(assemblePetSkillAutoMetadataSection(snapshot([]))).toBeUndefined();
+	it('returns undefined without visible skills', () => {
+		expect(assemblePetSkillMetadataSection(snapshot([]))).toBeUndefined();
 	});
 
 	it('caps the listed skills and reports the overflow', () => {
-		const autos = Array.from({ length: PET_SKILL_LIMITS.autoMetadataMaxSkills + 3 }, (_unused, index) =>
-			skill({ skillId: `import/s${index}`, name: `s${index}`, invocation: 'auto' }));
-		const assembly = assemblePetSkillAutoMetadataSection(snapshot(autos));
-		expect(assembly!.trace.skillCount).toBe(PET_SKILL_LIMITS.autoMetadataMaxSkills + 3);
+		const skills = Array.from({ length: PET_SKILL_LIMITS.metadataMaxSkills + 3 }, (_unused, index) =>
+			skill({ skillId: `import/s${index}`, name: `s${index}` }));
+		const assembly = assemblePetSkillMetadataSection(snapshot(skills));
+		expect(assembly!.trace.skillCount).toBe(PET_SKILL_LIMITS.metadataMaxSkills + 3);
 		expect(assembly!.trace.truncatedCount).toBe(3);
-		expect(assembly!.systemPromptSection.match(/^- s\d+:/gmu)).toHaveLength(PET_SKILL_LIMITS.autoMetadataMaxSkills);
+		expect(assembly!.systemPromptSection.match(/^- s\d+:/gmu)).toHaveLength(PET_SKILL_LIMITS.metadataMaxSkills);
 	});
 });
 
@@ -72,15 +70,15 @@ describe('explicit invocation', () => {
 		expect(findPetSkillInvocationTokens('$0kay and $-nope')).toEqual(['0kay']);
 	});
 
-	it('resolves enabled skills by exact name and ignores disabled ones', () => {
+	it('resolves visible skills by exact name', () => {
 		const snap = snapshot([
 			skill(),
-			skill({ skillId: 'import/other', name: 'other', invocation: 'off' }),
+			skill({ skillId: 'import/other', name: 'other' }),
 		]);
 		const match = resolvePetSkillInvocation('please use $banana-image-gen', snap);
 		expect(match?.skill.skillId).toBe('import/banana-image-gen');
-		const disabled = resolvePetSkillInvocation('please use $other', snap);
-		expect(disabled).toBeUndefined();
+		const other = resolvePetSkillInvocation('please use $other', snap);
+		expect(other?.skill.skillId).toBe('import/other');
 	});
 
 	it('loads the body inside declared boundaries with a truncation marker', () => {
@@ -93,7 +91,6 @@ describe('explicit invocation', () => {
 			skillId: 'import/banana-image-gen',
 			fingerprint: 'a'.repeat(64),
 			sourceKind: 'import',
-			invocation: 'explicit',
 			loaded: true,
 			truncated: false,
 		});

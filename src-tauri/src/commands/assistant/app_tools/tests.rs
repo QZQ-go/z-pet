@@ -10,7 +10,6 @@ fn arguments(name: &str) -> Value {
         }
         "suite_activate" => json!({"suiteId": "firefly"}),
         "skills_load" => json!({"skillId": "builtin/zpet-guide"}),
-        "skills_set_invocation" => json!({"skillId": "builtin/hatch-pet", "invocation": "auto"}),
         "skills_set_external_discovery" => json!({"enabled": true}),
         "pet_hatch_start" => {
             json!({"petName": "小宠", "description": "温柔", "style": "Q版", "referencePath": "/tmp/ref.png"})
@@ -42,13 +41,6 @@ fn parses_every_application_tool_strictly() {
     assert!(
         ParsedAppTool::new("suite_package_select", &json!({"path": "/tmp/\u{0}.zpet"})).is_err()
     );
-    // Skill setting tools reject unknown invocation modes and missing flags.
-    assert!(ParsedAppTool::new(
-        "skills_set_invocation",
-        &json!({"skillId": "builtin/hatch-pet", "invocation": "always"})
-    )
-    .is_err());
-    assert!(ParsedAppTool::new("skills_set_invocation", &json!({"skillId": "builtin/x"})).is_err());
     assert!(ParsedAppTool::new("skills_load", &json!({})).is_err());
     assert!(ParsedAppTool::new("skills_load", &json!({"path": "/tmp/SKILL.md"})).is_err());
     assert!(ParsedAppTool::new("skills_load", &json!({"skillId": "builtin/x?bad"})).is_err());
@@ -73,26 +65,6 @@ fn parses_every_application_tool_strictly() {
         &json!({"petName": " ".repeat(81).trim_start(), "referencePath": "/tmp/a.png"})
     )
     .is_err());
-}
-
-#[test]
-fn skill_invocation_accepts_discovered_global_ids() {
-    let parsed = ParsedAppTool::new(
-        "skills_set_invocation",
-        &json!({"skillId": "global:agents/banana-image-gen", "invocation": "explicit"}),
-    )
-    .expect("global skill id");
-    assert_eq!(
-        parsed.skill_id.as_deref(),
-        Some("global:agents/banana-image-gen")
-    );
-    for invalid_id in ["global:agents/x?bad".to_owned(), "x".repeat(193)] {
-        assert!(ParsedAppTool::new(
-            "skills_set_invocation",
-            &json!({"skillId": invalid_id, "invocation": "explicit"}),
-        )
-        .is_err());
-    }
 }
 
 #[test]
@@ -154,7 +126,7 @@ fn parses_and_validates_hatch_interaction_profiles() {
 #[test]
 fn validates_success_and_failure_result_contracts() {
     let capabilities = json!({
-        "ok": true, "code": "ok", "toolVersion": 3, "appVersion": "0.1.0", "platform": "darwin",
+        "ok": true, "code": "ok", "toolVersion": 4, "appVersion": "0.1.0", "platform": "darwin",
         "capabilities": [{"name": "suite_list", "available": true, "reason": null, "permissions": "none", "sideEffects": "none", "userChoice": false, "reversible": true}],
     });
     assert!(valid_result("app_list_capabilities", &capabilities));
@@ -201,25 +173,20 @@ fn validates_success_and_failure_result_contracts() {
     ));
     assert!(valid_result(
         "skills_list",
-        &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "builtin/hatch-pet", "name": "hatch-pet", "description": "Hatch.", "sourceKind": "builtin", "diagnostic": "ready", "invocation": "explicit", "hasScripts": false}], "sources": [{"sourceId": "builtin", "label": "builtin", "kind": "builtin", "path": "", "enabled": true, "state": "ready"}]})
+        &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "builtin/hatch-pet", "name": "hatch-pet", "description": "Hatch.", "sourceKind": "builtin", "diagnostic": "ready", "hasScripts": false}], "sources": [{"sourceId": "builtin", "label": "builtin", "kind": "builtin", "path": "", "enabled": true, "state": "ready"}]})
     ));
     assert!(!valid_result(
         "skills_list",
-        &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "x", "name": "x", "description": "d", "sourceKind": "builtin", "diagnostic": "ready", "invocation": "sometimes", "hasScripts": false}], "sources": []})
-    ));
-    assert!(valid_result(
-        "skills_set_invocation",
-        &json!({"ok": true, "code": "ok", "skillId": "builtin/hatch-pet", "invocation": "auto"})
+        &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "x", "name": "x", "description": "d", "sourceKind": "builtin", "diagnostic": "ready", "hasScripts": "no"}], "sources": []})
     ));
     let loaded_skill = json!({
         "ok": true, "code": "ok", "skillId": "builtin/zpet-guide", "name": "zpet-guide",
         "description": "Explain z-pet.", "sourceKind": "builtin", "diagnostic": "ready",
-        "invocation": "auto", "fingerprint": "a".repeat(64), "body": "Guide text.\n",
+        "fingerprint": "a".repeat(64), "body": "Guide text.\n",
         "bodyTruncated": false,
     });
     assert!(valid_result("skills_load", &loaded_skill));
     for (field, value) in [
-        ("invocation", json!("off")),
         ("diagnostic", json!("invalid-format")),
         ("sourceKind", json!("other")),
         ("fingerprint", Value::Null),
@@ -237,15 +204,11 @@ fn validates_success_and_failure_result_contracts() {
     }
     assert!(valid_result(
         "skills_load",
-        &json!({"ok": false, "code": "skill-disabled"})
+        &json!({"ok": false, "code": "skill-not-ready"})
     ));
     assert!(!valid_result(
         "skills_load",
-        &json!({"ok": false, "code": "skill-disabled", "body": "secret"})
-    ));
-    assert!(!valid_result(
-        "skills_set_invocation",
-        &json!({"ok": true, "code": "ok", "skillId": "builtin/hatch-pet", "invocation": "always"})
+        &json!({"ok": false, "code": "skill-not-ready", "body": "secret"})
     ));
     assert!(valid_result(
         "skills_set_external_discovery",
@@ -285,7 +248,6 @@ fn validates_success_and_failure_result_contracts() {
 fn classifies_side_effects_and_host_execution() {
     assert!(is_semantic_side_effect("suite_package_install"));
     assert!(is_semantic_side_effect("suite_activate"));
-    assert!(is_semantic_side_effect("skills_set_invocation"));
     assert!(is_semantic_side_effect("skills_set_external_discovery"));
     assert!(is_semantic_side_effect("pet_hatch_start"));
     assert!(!is_semantic_side_effect("suite_package_select"));
@@ -297,7 +259,6 @@ fn classifies_side_effects_and_host_execution() {
     assert!(!is_semantic_side_effect("pet_hatch_cancel"));
     assert!(!is_semantic_side_effect("pet_hatch_prepare_install"));
     assert!(is_host_tool("ai_connection_list"));
-    assert!(is_host_tool("skills_set_invocation"));
     assert!(is_host_tool("skills_set_external_discovery"));
     assert!(is_host_tool("pet_hatch_start"));
     assert!(!is_host_tool("inbox_status"));
@@ -307,7 +268,6 @@ fn classifies_side_effects_and_host_execution() {
     assert_eq!(host_kind("suite_package_select"), "confirm");
     assert_eq!(host_kind("suite_package_install"), "confirm");
     assert_eq!(host_kind("suite_activate"), "confirm");
-    assert_eq!(host_kind("skills_set_invocation"), "confirm");
     assert_eq!(host_kind("skills_set_external_discovery"), "confirm");
     assert_eq!(host_kind("pet_hatch_start"), "confirm");
     assert_eq!(host_kind("suite_package_inspect"), "auto");
@@ -350,7 +310,6 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     let skills = result["skills"].as_array().expect("skills");
     assert_eq!(skills.len(), 1);
     assert_eq!(skills[0]["skillId"], json!("builtin/hatch-pet"));
-    assert_eq!(skills[0]["invocation"], json!("explicit"));
     let parsed =
         ParsedAppTool::new("skills_load", &json!({"skillId": "builtin/hatch-pet"})).unwrap();
     assert_eq!(parsed.skill_id.as_deref(), Some("builtin/hatch-pet"));
@@ -359,11 +318,10 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         &context,
     );
     assert_eq!(loaded["body"], json!("Steps"));
-    assert_eq!(loaded["invocation"], json!("explicit"));
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(3));
+    assert_eq!(capabilities["toolVersion"], json!(4));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()

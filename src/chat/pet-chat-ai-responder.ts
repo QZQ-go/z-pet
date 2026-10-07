@@ -27,7 +27,7 @@ import {
 } from '../ai/pet-knowledge-skill';
 import { assemblePetKnowledgeContextForQuery } from '../ai/pet-knowledge-recall';
 import {
-  assemblePetSkillAutoMetadataSection,
+  assemblePetSkillMetadataSection,
   assemblePetSkillInvocationSection,
   resolvePetSkillInvocation,
 } from '../skills/pet-skill-chat-assembly';
@@ -147,21 +147,21 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       }
     }
 
-    // Agent skills follow the same per-turn discipline as lore: only auto
-    // skills contribute short metadata to the routing context. An explicit
-    // `$name` loads a body here; the agent loop can use skills_load on demand.
+    // Agent skills follow the same per-turn discipline as lore: visible skills
+    // contribute short metadata to the routing context. An explicit `$name`
+    // loads a body here; the agent loop can use skills_load on demand.
     // Internal
     // non-character requests never consult skills.
     if (!input.suppressPersona && skillsSnapshot && skillsSnapshot.skills.length > 0) {
       const latestUserQuery = findLatestUserMessageText(responderInput.messages);
-      const metadataAssembly = assemblePetSkillAutoMetadataSection(skillsSnapshot);
+      const metadataAssembly = assemblePetSkillMetadataSection(skillsSnapshot);
       if (metadataAssembly) {
         systemPrompt = `${systemPrompt}\n\n${metadataAssembly.systemPromptSection}`;
         responderInput.appendTrace?.({
           traceId: responderInput.traceId ?? `chat:${conversationId}:${messageId}`,
           conversationId,
           messageId,
-          step: 'skill-auto-metadata',
+          step: 'skill-metadata',
           result: 'ok',
           payloadSummary: {
             skillCount: metadataAssembly.trace.skillCount,

@@ -29,12 +29,10 @@ function createClient(results: Record<string, unknown>) {
 describe('createTauriSkillRegistryClient', () => {
 	it('sanitizes registry snapshots and passes the suite filter', async () => {
 		const { client, call } = createClient({
-			skills_registry_snapshot: registrySnapshot({
-				invocationBySkill: { 'builtin/hatch-pet': 'explicit', 'global:agents/x': 'bad-mode' },
-			}),
+			skills_registry_snapshot: registrySnapshot(),
 		});
 		const snapshot = await client.registrySnapshot('suite-1');
-		expect(snapshot?.invocationBySkill).toEqual({ 'builtin/hatch-pet': 'explicit' });
+		expect(snapshot?.skills).toEqual([]);
 		expect(call).toHaveBeenCalledWith('skills_registry_snapshot', { suiteId: 'suite-1' });
 	});
 
@@ -59,17 +57,7 @@ describe('createTauriSkillRegistryClient', () => {
 		expect(await bad.client.setExternalDiscovery(true)).toBeUndefined();
 	});
 
-	it('validates set_invocation acks', async () => {
-		const ok = createClient({
-			skills_set_invocation: { ok: true, code: 'ok', skillId: 'builtin/hatch-pet', invocation: 'auto' },
-		});
-		expect(await ok.client.setInvocation('suite-1', 'builtin/hatch-pet', 'auto')).toEqual({
-			skillId: 'builtin/hatch-pet',
-			invocation: 'auto',
-		});
-	});
-
-	it('sanitizes chat snapshots and drops disabled skills', async () => {
+	it('sanitizes chat snapshots with visible skills', async () => {
 		const { client } = createClient({
 			skills_chat_snapshot: {
 				format: 'z-pet-skills-chat-snapshot',
@@ -79,7 +67,6 @@ describe('createTauriSkillRegistryClient', () => {
 						skillId: 'import/banana-image-gen',
 						name: 'banana-image-gen',
 						description: 'Gen.',
-						invocation: 'explicit',
 						fingerprint: 'a'.repeat(64),
 						body: 'Body',
 						bodyTruncated: false,
@@ -88,7 +75,6 @@ describe('createTauriSkillRegistryClient', () => {
 						skillId: 'global:agents/off-skill',
 						name: 'off-skill',
 						description: 'Off.',
-						invocation: 'off',
 						fingerprint: 'b'.repeat(64),
 						body: 'Body',
 						bodyTruncated: false,
@@ -97,6 +83,6 @@ describe('createTauriSkillRegistryClient', () => {
 			},
 		});
 		const snapshot = await client.chatSnapshot('suite-1');
-		expect(snapshot?.skills.map((skill) => skill.skillId)).toEqual(['import/banana-image-gen']);
+		expect(snapshot?.skills.map((skill) => skill.skillId)).toEqual(['import/banana-image-gen', 'global:agents/off-skill']);
 	});
 });

@@ -147,7 +147,7 @@ Seventeen read-only and host-confirmed application tools owned by `app-tools.mjs
 `ai_connection_list`, `inbox_status`, `suite_package_select`,
 `suite_package_inspect`, `suite_package_preview_install`,
 `suite_package_install`, `suite_activate`, `skills_list`,
-`skills_set_invocation`, `skills_set_external_discovery`, `pet_hatch_start`,
+`skills_load`, `skills_set_external_discovery`, `pet_hatch_start`,
 `pet_hatch_status`, `pet_hatch_cancel`, and `pet_hatch_prepare_install`.
 Read-only tools execute in the Rust host; side-effect tools pause the task in
 `waiting-host` and are resolved by the chat window's confirmation card through
