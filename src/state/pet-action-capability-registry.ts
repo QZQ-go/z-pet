@@ -102,6 +102,7 @@ export const PET_ACTION_FALLBACK_TOKENS_BY_EMOTION: Readonly<
 };
 
 export type PetActionCapabilityDiagnosticCode =
+  | "malformed-route"
   | "idle-target"
   | "missing-action-group"
   | "inactive-action-group"

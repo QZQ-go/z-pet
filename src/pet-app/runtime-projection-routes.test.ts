@@ -6,6 +6,7 @@ import {
 	createMultiGroupFreeActivityPoolChainFixture,
 	createPoolOnlyAssetChainFixture,
 } from "../suite/pet-action-chain-fixtures";
+import { sanitizePetActionRoutesV1 } from "../suite/pet-action-routes";
 
 describe("runtime projection action routes", () => {
 	it("keeps both entries of a multi-entry touch feedback group runnable", () => {
@@ -99,6 +100,36 @@ describe("runtime projection action routes", () => {
 				(diagnostic) => diagnostic.token === "pet-click.head",
 			),
 		).toBe(false);
+	});
+
+	it("retains malformed route diagnostics at the runtime projection boundary", () => {
+		const actionRoutes = sanitizePetActionRoutesV1({
+			version: 1,
+			routes: [{
+				id: "route:malformed",
+				trigger: { token: "ai.expression.shy" },
+				selection: { type: "single", actionGroupId: "feedback-shy" },
+				completion: { type: "loop" },
+			}],
+		});
+		const projection = createPetRuntimeProjection({
+			appearanceSources: { idle: "/idle.webp" },
+			actionEditorActionGroupSettings: {},
+			actionRoutes,
+		});
+
+		expect(projection.actionRouteDiagnostics).toEqual([
+			expect.objectContaining({
+				routeId: "route:malformed",
+				token: "ai.expression.shy",
+				status: "unavailable",
+				reason: "malformed-route",
+			}),
+		]);
+		expect(projection.actionCapabilityRegistry.get("feedback-shy")).toMatchObject({
+			status: "unavailable",
+			reason: "malformed-route",
+		});
 	});
 
 	it("degrades a pool route instead of dropping it when some targets lack material", () => {

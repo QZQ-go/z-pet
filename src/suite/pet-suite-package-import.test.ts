@@ -16,7 +16,10 @@ import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-pr
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
+import {
+	parsePetSuitePackageArchive,
+	serializePetSuitePackageArchive,
+} from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
 import {
 	createFixtureActionGroup,
@@ -1233,5 +1236,160 @@ describe("pet-suite-package-import", () => {
 				(diagnostic) => diagnostic.status !== "available",
 			),
 		).toEqual([]);
+	});
+
+	it("preserves removed action-group tombstones and material metadata across a portable roundtrip", async () => {
+		const activeGroup = createFixtureActionGroup({
+			id: "roundtrip-active",
+			stateGroupId: "free-activity",
+			slotRef: "rest-phone",
+			materials: [
+				createSingleMaterial(
+					{ type: "user", assetId: "user:upload/custom-idle" },
+					{
+						id: "mat-roundtrip-active",
+						label: "Weighted active material",
+						weight: 1.25,
+						tags: ["featured", "active"],
+					},
+				),
+			],
+			durationMs: 6_000,
+			returnTarget: "idle",
+			source: "user",
+		});
+		const removedGroup = createFixtureActionGroup({
+			id: "roundtrip-removed",
+			stateGroupId: "free-activity",
+			slotRef: "rest-tiptoe",
+			materials: [
+				createSingleMaterial(
+					{ type: "user", assetId: "user:upload/custom-idle" },
+					{
+						id: "mat-roundtrip-removed",
+						enabled: false,
+						label: "Archived material",
+						weight: 3.5,
+						tags: ["archived", "legacy"],
+					},
+				),
+			],
+			lifecycle: "removed",
+			source: "user",
+		});
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-portable-metadata",
+				suites: [
+					{
+						id: "suite-portable-metadata",
+						name: "Portable Metadata Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						actionGroups: [],
+						createdActionGroups: [],
+						actionGroupMaterialPools: [],
+						galleryItems: [],
+						actionGroupsV2: {
+							version: 2,
+							groups: [activeGroup, removedGroup],
+						},
+						actionRoutes: createSanitizedFixtureActionRoutes([
+							createFixtureActionRoute(
+								"scheduler.free-activity",
+								{ type: "single", actionGroupId: "roundtrip-active" },
+								"idle",
+							),
+						]),
+					},
+				],
+			},
+		});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(
+			preferences,
+			createExportDriver(),
+		);
+		expect(archiveBytes).not.toBeNull();
+		if (archiveBytes === null) {
+			throw new Error("Expected portable export archive bytes");
+		}
+
+		const exportedBundle = await parsePetSuitePackageArchive(archiveBytes);
+		const exportedGroups = exportedBundle?.manifest.suite.actionGroups.groups ?? [];
+		expect(exportedGroups.map((group) => [group.id, group.lifecycle.state])).toEqual([
+			["roundtrip-active", "active"],
+			["roundtrip-removed", "removed"],
+		]);
+		expect(exportedGroups.find((group) => group.id === "roundtrip-removed")).toMatchObject({
+			lifecycle: { state: "removed" },
+			visual: {
+				materialPool: {
+					materials: [
+						{
+							id: "mat-roundtrip-removed",
+							assetRef: { type: "package", assetId: "custom-idle" },
+							enabled: false,
+							label: "Archived material",
+							weight: 3.5,
+							tags: ["archived", "legacy"],
+						},
+					],
+				},
+			},
+		});
+		expect(exportedGroups.find((group) => group.id === "roundtrip-active")?.visual.materialPool.materials[0]).toMatchObject({
+			weight: 1.25,
+			tags: ["featured", "active"],
+		});
+
+		const importResult = await importPetSuitePackageArchiveWithResult(
+			sanitizePetPreferences({}),
+			archiveBytes,
+			createDriver(),
+			withPackageInstanceId("pkg-portable-metadata"),
+		);
+		expect(importResult.status).toBe("imported");
+		if (importResult.status !== "imported") {
+			throw new Error("Expected portable metadata import to succeed");
+		}
+
+		const importedSuite = importResult.preferences.suiteLibrary.suites.find(
+			(suite) => suite.id === importResult.importedSuiteId,
+		)!;
+		const importedGroups = importedSuite.actionGroupsV2?.groups ?? [];
+		expect(importedGroups.find((group) => group.id === "roundtrip-removed")).toMatchObject({
+			lifecycle: { state: "removed" },
+			visual: {
+				materialPool: {
+					materials: [
+						{
+							id: "mat-roundtrip-removed",
+							assetRef: {
+								type: "user",
+								assetId: "user:imported/pkg-portable-metadata/custom-idle",
+							},
+							enabled: false,
+							label: "Archived material",
+							weight: 3.5,
+							tags: ["archived", "legacy"],
+						},
+					],
+				},
+			},
+		});
+		expect(importedGroups.find((group) => group.id === "roundtrip-active")?.visual.materialPool.materials[0]).toMatchObject({
+			weight: 1.25,
+			tags: ["featured", "active"],
+		});
 	});
 });

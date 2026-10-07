@@ -49,6 +49,34 @@ export interface PetActionRoutesV1 {
 	routes: PetActionRouteV1[];
 }
 
+export type PetActionRouteUnavailabilityReason =
+	| "malformed-route"
+	| "idle-target"
+	| "missing-action-group"
+	| "inactive-action-group"
+	| "empty-pool";
+
+export interface PetActionRouteDiagnostic {
+	routeId: string;
+	token?: PetTriggerToken;
+	status: "available" | "degraded" | "unavailable";
+	reason?: PetActionRouteUnavailabilityReason;
+	skippedActionGroupIds: string[];
+}
+
+export interface PetActionRouteSanitizationResult {
+	routes?: PetActionRoutesV1;
+	diagnostics: PetActionRouteDiagnostic[];
+}
+
+// Sanitization happens at several persistence boundaries. Keep diagnostics
+// out of the portable route DTO while preserving them for the in-memory
+// runtime projection that consumes the sanitized object.
+const PET_ACTION_ROUTE_SANITIZATION_DIAGNOSTICS = new WeakMap<
+	PetActionRoutesV1,
+	readonly PetActionRouteDiagnostic[]
+>();
+
 const ROUTE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const ACTION_GROUP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
@@ -63,7 +91,7 @@ export function clonePetActionRoutesV1(
 		return undefined;
 	}
 
-	return {
+	const cloned: PetActionRoutesV1 = {
 		version: 1,
 		routes: actionRoutes.routes.map((route) => ({
 			id: route.id,
@@ -77,6 +105,11 @@ export function clonePetActionRoutesV1(
 			completion: { ...route.completion },
 		})),
 	};
+	const diagnostics = getPetActionRouteSanitizationDiagnostics(actionRoutes);
+	if (diagnostics.length > 0) {
+		PET_ACTION_ROUTE_SANITIZATION_DIAGNOSTICS.set(cloned, diagnostics);
+	}
+	return cloned;
 }
 
 function clonePetActionRouteSelectionV1(
@@ -97,25 +130,42 @@ function clonePetActionRouteSelectionV1(
 export function sanitizePetActionRoutesV1(
 	value: unknown,
 ): PetActionRoutesV1 | undefined {
+	return sanitizePetActionRoutesV1WithDiagnostics(value).routes;
+}
+
+/**
+ * Sanitize a route graph while retaining structured diagnostics for entries
+ * that cannot cross the DTO boundary. The compatibility wrapper above keeps
+ * the historical `undefined` / sanitized-route API for persistence callers.
+ */
+export function sanitizePetActionRoutesV1WithDiagnostics(
+	value: unknown,
+): PetActionRouteSanitizationResult {
 	if (typeof value !== "object" || value === null) {
-		return undefined;
+		return {
+			diagnostics: [createMalformedRouteDiagnostic("routes")],
+		};
 	}
 
 	const candidate = value as Partial<PetActionRoutesV1>;
 	if (candidate.version !== 1 || !Array.isArray(candidate.routes)) {
-		return undefined;
+		return {
+			diagnostics: [createMalformedRouteDiagnostic("routes")],
+		};
 	}
 
 	const seenRouteIds = new Set<string>();
 	const seenTokens = new Set<PetTriggerToken>();
+	const diagnostics: PetActionRouteDiagnostic[] = [];
 	const routes = candidate.routes.reduce<PetActionRouteV1[]>(
-		(nextRoutes, routeCandidate) => {
+		(nextRoutes, routeCandidate, index) => {
 			const route = sanitizePetActionRouteV1(routeCandidate);
 			if (
 				!route ||
 				seenRouteIds.has(route.id) ||
 				seenTokens.has(route.trigger.token)
 			) {
+				diagnostics.push(createMalformedRouteDiagnostic(getMalformedRouteId(routeCandidate, index), routeCandidate));
 				return nextRoutes;
 			}
 
@@ -127,7 +177,53 @@ export function sanitizePetActionRoutesV1(
 		[],
 	);
 
-	return { version: 1, routes };
+	const sanitized: PetActionRoutesV1 = { version: 1, routes };
+	if (diagnostics.length > 0) {
+		PET_ACTION_ROUTE_SANITIZATION_DIAGNOSTICS.set(sanitized, diagnostics);
+	}
+	return { routes: sanitized, diagnostics };
+}
+
+export function getPetActionRouteSanitizationDiagnostics(
+	actionRoutes: PetActionRoutesV1 | undefined,
+): readonly PetActionRouteDiagnostic[] {
+	return actionRoutes
+		? PET_ACTION_ROUTE_SANITIZATION_DIAGNOSTICS.get(actionRoutes) ?? []
+		: [];
+}
+
+function createMalformedRouteDiagnostic(
+	routeId: string,
+	value?: unknown,
+): PetActionRouteDiagnostic {
+	const token = getCandidateRouteToken(value);
+	return {
+		routeId,
+		...(token ? { token } : {}),
+		status: "unavailable",
+		reason: "malformed-route",
+		skippedActionGroupIds: [],
+	};
+}
+
+function getMalformedRouteId(value: unknown, index: number): string {
+	if (typeof value === "object" && value !== null) {
+		const id = (value as { id?: unknown }).id;
+		if (typeof id === "string" && id.trim().length > 0) {
+			return id.trim();
+		}
+	}
+	return `malformed-route:${index}`;
+}
+
+function getCandidateRouteToken(value: unknown): PetTriggerToken | undefined {
+	if (typeof value !== "object" || value === null) {
+		return undefined;
+	}
+	const token = (value as { trigger?: { token?: unknown } }).trigger?.token;
+	return typeof token === "string" && PET_TRIGGER_TOKENS.includes(token as PetTriggerToken)
+		? token as PetTriggerToken
+		: undefined;
 }
 
 function sanitizePetActionRouteV1(value: unknown): PetActionRouteV1 | undefined {
@@ -525,19 +621,6 @@ export function applyPetActionRoutesToActionGroupsV2TriggerRefs(
 	};
 }
 
-export type PetActionRouteUnavailabilityReason =
-	| "missing-action-group"
-	| "inactive-action-group"
-	| "empty-pool";
-
-export interface PetActionRouteDiagnostic {
-	routeId: string;
-	token: PetTriggerToken;
-	status: "available" | "degraded" | "unavailable";
-	reason?: PetActionRouteUnavailabilityReason;
-	skippedActionGroupIds: string[];
-}
-
 export interface ResolvedPetActionRouteTarget {
 	routeId: string;
 	token: PetTriggerToken;
@@ -558,18 +641,23 @@ export function resolvePetActionRoutesForRuntime({
 	actionRoutes,
 	runtimeActiveActionGroupIds,
 	existingActionGroupIds,
+	idleActionGroupIds,
 }: {
 	actionRoutes: PetActionRoutesV1 | undefined;
 	runtimeActiveActionGroupIds: ReadonlySet<string>;
 	existingActionGroupIds: ReadonlySet<string>;
+	/** Action groups with the idle visual slot cannot be runtime actions. */
+	idleActionGroupIds?: ReadonlySet<string>;
 }): ResolvedPetActionRouteTarget[] {
+	const idleIds = idleActionGroupIds ?? new Set(["idle"]);
 	return (actionRoutes?.routes ?? []).flatMap(
 		(route): ResolvedPetActionRouteTarget[] => {
 		const selection = route.selection;
 		if (selection.type === "single") {
 			const exists = existingActionGroupIds.has(selection.actionGroupId);
 			const active = runtimeActiveActionGroupIds.has(selection.actionGroupId);
-			if (!exists || !active) {
+			const idleTarget = idleIds.has(selection.actionGroupId);
+			if (!exists || !active || idleTarget) {
 				return [{
 					routeId: route.id,
 					token: route.trigger.token,
@@ -579,7 +667,11 @@ export function resolvePetActionRoutesForRuntime({
 						routeId: route.id,
 						token: route.trigger.token,
 						status: "unavailable",
-						reason: !exists ? "missing-action-group" : "inactive-action-group",
+						reason: !exists
+							? "missing-action-group"
+							: idleTarget
+								? "idle-target"
+								: "inactive-action-group",
 						skippedActionGroupIds: [selection.actionGroupId],
 					},
 				}];
@@ -600,10 +692,12 @@ export function resolvePetActionRoutesForRuntime({
 		}
 
 		const skippedActionGroupIds = selection.actionGroupIds.filter(
-			(actionGroupId) => !runtimeActiveActionGroupIds.has(actionGroupId),
+			(actionGroupId) =>
+				!runtimeActiveActionGroupIds.has(actionGroupId) || idleIds.has(actionGroupId),
 		);
 		const availableActionGroupIds = selection.actionGroupIds.filter(
-			(actionGroupId) => runtimeActiveActionGroupIds.has(actionGroupId),
+			(actionGroupId) =>
+				runtimeActiveActionGroupIds.has(actionGroupId) && !idleIds.has(actionGroupId),
 		);
 
 		if (availableActionGroupIds.length === 0) {
@@ -623,6 +717,8 @@ export function resolvePetActionRoutesForRuntime({
 						? "missing-action-group"
 						: missing.length > 0
 							? "empty-pool"
+							: selection.actionGroupIds.every((actionGroupId) => idleIds.has(actionGroupId))
+								? "idle-target"
 							: "inactive-action-group",
 					skippedActionGroupIds,
 				},

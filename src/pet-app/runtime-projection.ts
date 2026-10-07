@@ -12,6 +12,7 @@ import {
 } from "../suite/pet-action-group-v2";
 import {
   derivePetActionRoutesFromLegacy,
+  getPetActionRouteSanitizationDiagnostics,
   resolvePetActionRoutesForRuntime,
   type PetActionRouteDiagnostic,
   type PetActionRoutesV1,
@@ -195,16 +196,29 @@ export function createPetRuntimeProjection({
     }
   }
   const actionGroupModeById = new Map(actionGroupModeEntries);
+  const idleActionGroupIds = new Set(
+    actionEditorModel.actionGroups
+      .filter((actionGroup) => actionGroup.slot === "idle")
+      .map((actionGroup) => actionGroup.id),
+  );
 
   const resolvedActionRoutes = resolvePetActionRoutesForRuntime({
     actionRoutes,
     runtimeActiveActionGroupIds: availableActionGroupIds,
     existingActionGroupIds,
+    idleActionGroupIds,
   });
+  const actionRouteDiagnostics = [
+    ...getPetActionRouteSanitizationDiagnostics(actionRoutes),
+    ...resolvedActionRoutes.map((target) => target.diagnostic),
+  ];
   const actionCapabilityRegistry = compilePetActionCapabilityRegistry(
-    resolvedActionRoutes.flatMap((target) => {
+    actionRouteDiagnostics.flatMap((diagnostic) => {
+      if (!diagnostic.token) {
+        return [];
+      }
       const capability = PET_ACTION_CAPABILITY_DEFINITIONS.find(
-        (definition) => definition.triggerToken === target.token,
+        (definition) => definition.triggerToken === diagnostic.token,
       );
       if (!capability) {
         return [];
@@ -212,10 +226,10 @@ export function createPetRuntimeProjection({
 
       return [{
         token: capability.token,
-        routeId: target.routeId,
-        status: target.diagnostic.status,
-        ...(target.diagnostic.reason ? { reason: target.diagnostic.reason } : {}),
-        skippedActionGroupIds: target.diagnostic.skippedActionGroupIds,
+        routeId: diagnostic.routeId,
+        status: diagnostic.status,
+        ...(diagnostic.reason ? { reason: diagnostic.reason } : {}),
+        skippedActionGroupIds: diagnostic.skippedActionGroupIds,
       }];
     }),
   );
@@ -252,9 +266,7 @@ export function createPetRuntimeProjection({
           availableActionGroupIds,
           actionGroupModeById,
         ),
-    actionRouteDiagnostics: resolvedActionRoutes.map(
-      (target) => target.diagnostic,
-    ),
+    actionRouteDiagnostics,
     actionCapabilityRegistry,
   };
 }

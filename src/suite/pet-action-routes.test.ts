@@ -8,9 +8,11 @@ import {
 	createPetActionRouteId,
 	clonePetActionRoutesV1,
 	derivePetActionRoutesFromLegacy,
+	getPetActionRouteSanitizationDiagnostics,
 	projectPetTriggerBindingsFromActionRoutes,
 	resolvePetActionRoutesForRuntime,
 	sanitizePetActionRoutesV1,
+	sanitizePetActionRoutesV1WithDiagnostics,
 } from "./pet-action-routes";
 import {
 	createDefaultSuiteActionChainFixture,
@@ -125,6 +127,33 @@ describe("pet-action-routes schema", () => {
 		});
 		expect(duplicated?.routes).toHaveLength(1);
 		expect(duplicated?.routes[0]?.id).toBe("route:a");
+	});
+
+	it("retains structured diagnostics for malformed route entries", () => {
+		const result = sanitizePetActionRoutesV1WithDiagnostics({
+			version: 1,
+			routes: [
+				{
+					id: "route:bad-completion",
+					trigger: { token: "ai.expression.shy" },
+					selection: { type: "single", actionGroupId: "feedback-shy" },
+					completion: { type: "loop" },
+				},
+			],
+		});
+
+		expect(result.routes?.routes).toEqual([]);
+		expect(result.diagnostics).toEqual([
+			expect.objectContaining({
+				routeId: "route:bad-completion",
+				token: "ai.expression.shy",
+				status: "unavailable",
+				reason: "malformed-route",
+			}),
+		]);
+		expect(getPetActionRouteSanitizationDiagnostics(result.routes)).toEqual(result.diagnostics);
+		// The compatibility wrapper keeps the historical portable DTO shape.
+		expect(sanitizePetActionRoutesV1({ version: 1, routes: [] })).toEqual({ version: 1, routes: [] });
 	});
 
 	it("clones routes deeply", () => {
@@ -314,6 +343,31 @@ describe("pet-action-routes runtime resolution", () => {
 		const inactive = resolved.find((target) => target.token === "pet-click.body");
 		expect(inactive?.diagnostic.status).toBe("unavailable");
 		expect(inactive?.diagnostic.reason).toBe("inactive-action-group");
+	});
+
+	it("diagnoses a route targeting the idle anchor", () => {
+		const resolved = resolvePetActionRoutesForRuntime({
+			actionRoutes: {
+				version: 1,
+				routes: [{
+					id: "route:pet-click.head",
+					trigger: { token: "pet-click.head" },
+					selection: { type: "single", actionGroupId: "idle" },
+					completion: { type: "return", target: "previous" },
+				}],
+			},
+			runtimeActiveActionGroupIds: new Set(["idle"]),
+			existingActionGroupIds: new Set(["idle"]),
+			idleActionGroupIds: new Set(["idle"]),
+		});
+
+		expect(resolved[0]?.diagnostic).toEqual({
+			routeId: "route:pet-click.head",
+			token: "pet-click.head",
+			status: "unavailable",
+			reason: "idle-target",
+			skippedActionGroupIds: ["idle"],
+		});
 	});
 
 	it("trims unavailable pool targets and degrades instead of dropping", () => {

@@ -122,13 +122,21 @@ export function createPetSuitePackageManifestFixture(
 
 export function createSingleMaterial(
 	assetRef: PetSuitePackageAssetRef,
-	options: { id?: string; enabled?: boolean; label?: string } = {},
+	options: {
+		id?: string;
+		enabled?: boolean;
+		label?: string;
+		weight?: number;
+		tags?: string[];
+	} = {},
 ): PetSuitePackageActionGroupMaterial {
 	return {
 		id: options.id ?? `mat-${assetRef.assetId}`,
 		assetRef,
 		enabled: options.enabled ?? true,
 		...(options.label ? { label: options.label } : {}),
+		...(typeof options.weight === 'number' ? { weight: options.weight } : {}),
+		...(options.tags ? { tags: [...options.tags] } : {}),
 	};
 }
 
