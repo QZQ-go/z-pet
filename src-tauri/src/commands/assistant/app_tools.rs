@@ -442,7 +442,7 @@ fn host_request(
 
 /// Builds the execution plan after argument validation. Host tools leave the
 /// task in `waiting-host` until the chat window resolves the request.
-pub(crate) fn plan(
+pub(super) fn plan(
     state: &mut Suite,
     task_id: &str,
     attempt: usize,
