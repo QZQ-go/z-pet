@@ -735,12 +735,15 @@ export function resolvePetActionRoutesForRuntime({
 				avoidImmediateRepeat: selection.avoidImmediateRepeat,
 			},
 			completion: route.completion,
-			diagnostic: {
-				routeId: route.id,
-				token: route.trigger.token,
-				status: skippedActionGroupIds.length > 0 ? "degraded" : "available",
-				skippedActionGroupIds,
-			},
+				diagnostic: {
+					routeId: route.id,
+					token: route.trigger.token,
+					status: skippedActionGroupIds.length > 0 ? "degraded" : "available",
+					...(skippedActionGroupIds.some((actionGroupId) => idleIds.has(actionGroupId))
+						? { reason: "idle-target" as const }
+						: {}),
+					skippedActionGroupIds,
+				},
 		}];
 		},
 	);
