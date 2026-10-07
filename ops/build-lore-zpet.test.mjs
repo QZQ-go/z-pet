@@ -8,6 +8,9 @@ import { buildLoreZpetArchive } from './build-lore-zpet.mjs';
 import { parsePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
 import { importPetSuitePackageBundleWithResult } from '../src/suite/pet-suite-package-import';
 import { sanitizePetPreferences } from '../src/state/pet-preferences';
+import { createSystemBackedPetSuiteManifest } from '../src/suite/pet-suite-package-factory';
+import { DEFAULT_PET_TRIGGER_BINDINGS } from '../src/state/pet-trigger-bindings';
+import { projectPetTriggerBindingsFromActionRoutes } from '../src/suite/pet-action-routes';
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SCRIPT_PATH = join(REPO_ROOT, 'ops', 'build-lore-zpet.mjs');
@@ -63,7 +66,11 @@ describe('build-lore-zpet ops script', () => {
       idle: { type: 'system', assetId: 'default-pet/idle' },
     });
     expect(bundle?.assets).toEqual({});
-    expect(manifest.suite.actionGroups.groups.length).toBe(17);
+    const canonical = createSystemBackedPetSuiteManifest(manifest.metadata);
+    expect(manifest.suite.actionGroups).toEqual(canonical.suite.actionGroups);
+    expect(manifest.suite.actionRoutes).toEqual(canonical.suite.actionRoutes);
+    expect(projectPetTriggerBindingsFromActionRoutes(manifest.suite.actionRoutes))
+      .toEqual(DEFAULT_PET_TRIGGER_BINDINGS);
   });
 
   it('imports through the real bundle importer when the lore skill is trusted', async () => {

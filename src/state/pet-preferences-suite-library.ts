@@ -41,6 +41,7 @@ import {
 import {
   resolveActionGroupAssetSources,
   resolveActionGroupMaterialPoolSources,
+  resolveSuiteAssetRef,
   resolveSuiteAppearanceSources,
 } from '../suite/pet-suite-asset-resolver';
 import {
@@ -90,6 +91,8 @@ import type {
   SuiteAssetRef,
 } from './pet-preferences-types';
 import { clonePetSuiteAvatar, sanitizePetSuiteAvatar } from './pet-suite-avatar';
+import { sanitizePackageMetadata } from '../suite/pet-suite-package-metadata';
+import { sanitizePetSuiteInteractionProfile } from '../suite/pet-suite-interaction-profile';
 import {
   clonePetChatStageProfile,
   sanitizePetChatStageProfile,
@@ -379,7 +382,9 @@ function backfillDefaultSystemActionGroupMaterialPools(
     (nextPools, defaultPool) => {
       const existingPool = existingPoolsByActionGroupId.get(defaultPool.actionGroupId);
       const actionGroup = activeActionGroupsById.get(defaultPool.actionGroupId);
-      if (existingPool || !actionGroup || appearanceSources[actionGroup.visualSlot]) {
+      const rawSource = actionGroup && appearanceSources[actionGroup.visualSlot];
+      const canonicalSource = resolveSuiteAssetRef(defaultPool.coverAssetRef ?? undefined)?.src;
+      if (existingPool || !actionGroup || (rawSource && rawSource !== canonicalSource)) {
         return nextPools;
       }
 
@@ -760,6 +765,12 @@ function sanitizeSuite(
       ? candidate.name.trim()
       : fallback.name,
     ...(importedAt ? { importedAt } : {}),
+    ...(sanitizePackageMetadata(candidate.packageMetadata)
+      ? { packageMetadata: sanitizePackageMetadata(candidate.packageMetadata)! }
+      : {}),
+    ...(sanitizePetSuiteInteractionProfile(candidate.interactionProfile)
+      ? { interactionProfile: sanitizePetSuiteInteractionProfile(candidate.interactionProfile)! }
+      : {}),
     provenance: nextProvenance,
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     restConfig: sanitizeRestConfig(candidate.restConfig),
@@ -914,6 +925,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
 
   return {
     name: suite.name,
+    ...(suite.interactionProfile ? { interactionProfile: sanitizePetSuiteInteractionProfile(suite.interactionProfile) } : {}),
     provenance: suite.provenance ? { ...suite.provenance } : undefined,
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     appearanceSources: { ...suite.appearanceSources },

@@ -26,6 +26,47 @@ impl Drop for Fixture {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
+#[test]
+fn verified_inbox_package_path_requires_managed_payload_and_matching_hash() {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("app");
+    let state = suite(&root, "pet-inbox-path").unwrap();
+    let workspace = state.lock().unwrap().workspace.clone();
+    let source = fixture.0.join("source.zpet");
+    fs::write(&source, b"verified package fixture").unwrap();
+    let request = inbox::deliver(&workspace, &source).unwrap();
+    let payload = inbox::verify_payload(&workspace, &request).unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_ok());
+    assert!(verify_inbox_package_path_in_root(&root, &source).is_err());
+    assert!(verify_inbox_package_path_in_root(&fixture.0.join("other-app"), &payload).is_err());
+    let request_file = payload.parent().unwrap().join("request.json");
+    assert!(verify_inbox_package_path_in_root(&root, &request_file).is_err());
+    fs::write(&payload, b"tampered package fixture").unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn verified_inbox_package_path_rejects_payload_and_workspace_symlinks() {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("app");
+    let state = suite(&root, "pet-inbox-symlink").unwrap();
+    let workspace = state.lock().unwrap().workspace.clone();
+    let source = fixture.0.join("source.zpet");
+    fs::write(&source, b"verified package fixture").unwrap();
+    let request = inbox::deliver(&workspace, &source).unwrap();
+    let payload = inbox::verify_payload(&workspace, &request).unwrap();
+    fs::remove_file(&payload).unwrap();
+    std::os::unix::fs::symlink(&source, &payload).unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
+    fs::remove_file(&payload).unwrap();
+    fs::write(&payload, b"verified package fixture").unwrap();
+    let moved_workspace = workspace.with_file_name("workspace-original");
+    fs::rename(&workspace, &moved_workspace).unwrap();
+    std::os::unix::fs::symlink(&moved_workspace, &workspace).unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
+}
 async fn pending(state: &Shared) -> Approval {
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
         loop {

@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { homedir, tmpdir, platform, release, arch } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
+import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
 import {
 	AI_LOOPBACK_FIXTURE_SECRET_TOKENS,
 	startAiLoopbackProviderFixture,
@@ -267,12 +268,14 @@ async function main() {
 	log(`loopback fixture listening on ${fixtureOrigin}`);
 
 	const originalConf = readFileSync(TAURI_CONF, "utf8");
+	const configRoot = mkdtempSync(join(tmpdir(), "zpet-ai-release-e2e-config-"));
+	const configOverlay = join(configRoot, "tauri.e2e.json");
 	let restored = false;
 	let e2eHome = null;
 	const restoreConf = () => {
 		if (!restored) {
 			restored = true;
-			writeFileSync(TAURI_CONF, originalConf);
+			rmSync(configRoot, { recursive: true, force: true });
 		}
 	};
 	const cleanup = () => {
@@ -292,7 +295,11 @@ async function main() {
 	if (conf.identifier !== "com.qzq.zpet") {
 		throw new Error(`unexpected production identifier snapshot: ${conf.identifier}`);
 	}
-	writeFileSync(TAURI_CONF, JSON.stringify({ ...conf, identifier: E2E_IDENTIFIER }, null, 2));
+	writeFileSync(configOverlay, JSON.stringify(createE2eCapabilityOverlay({
+		capabilitiesDirectory: join(REPO_ROOT, "src-tauri", "capabilities"),
+		identifier: E2E_IDENTIFIER,
+		aiStoreMain: true,
+	}), null, 2));
 	log(`identifier switched to ${E2E_IDENTIFIER}`);
 
 	if (existsSync(E2E_APP_DATA)) {
@@ -311,7 +318,7 @@ async function main() {
 		if (!existsSync(DEBUG_BINARY)) {
 			log("building debug binary (first run may take a while)...");
 		}
-		await run("npx", ["tauri", "build", "--debug", "--no-bundle"], { timeoutMs: BUILD_TIMEOUT_MS });
+		await run("npx", ["tauri", "build", "--debug", "--no-bundle", "--config", configOverlay], { timeoutMs: BUILD_TIMEOUT_MS });
 		if (!existsSync(DEBUG_BINARY)) {
 			throw new Error("debug binary missing after build");
 		}

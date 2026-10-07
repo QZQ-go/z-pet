@@ -102,6 +102,7 @@ pub(crate) fn import_skill_directory(
     origin: &Path,
     mode: &str,
 ) -> Result<ImportRecord, String> {
+    state.ensure_writable().map_err(|error| error.to_string())?;
     if !matches!(mode, "copy" | "symlink") {
         return Err("invalid-import-mode".to_owned());
     }
@@ -148,7 +149,16 @@ pub(crate) fn import_skill_directory(
     let skill_id = format!("import/{unique_slug}");
     let destination = import_root.join(&unique_slug);
 
-    std::fs::create_dir_all(&import_root).map_err(|_| "import-copy-failed".to_owned())?;
+    let mut directory = std::fs::DirBuilder::new();
+    directory.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        directory.mode(0o700);
+    }
+    directory
+        .create(&import_root)
+        .map_err(|_| "import-copy-failed".to_owned())?;
     if destination.exists() {
         // Orphaned directory without a record: replace it.
         remove_import_path(&destination).map_err(|_| "import-copy-failed".to_owned())?;
@@ -185,6 +195,7 @@ pub(crate) fn remove_import(
     registry_root: &Path,
     skill_id: &str,
 ) -> Result<(), String> {
+    state.ensure_writable().map_err(|error| error.to_string())?;
     let Some(record) = state
         .imports
         .iter()

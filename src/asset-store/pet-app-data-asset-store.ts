@@ -19,7 +19,7 @@ import type { PetSuiteLibrary } from '../state/pet-preferences';
 
 export interface AppDataAssetStoreDriver {
   readIndexJson(): Promise<string | null>;
-  writeIndexJson(json: string): Promise<void>;
+  writeIndexJson(json: string, expectedRevision?: number): Promise<void>;
   writeAssetFile(path: string, bytes: Uint8Array): Promise<string>;
   createAssetStagingDirectory?(): Promise<string>;
   writeStagedAssetFile?(stagingId: string, path: string, bytes: Uint8Array): Promise<void>;
@@ -90,9 +90,21 @@ export async function loadAppDataAssetStoreIndex(
   }
 
   try {
-    return sanitizeInstalledAssetStoreIndex(JSON.parse(json));
-  } catch {
-    return DEFAULT_INSTALLED_ASSET_STORE_INDEX;
+    const parsed: unknown = JSON.parse(json);
+    if (
+      typeof parsed !== 'object'
+      || parsed === null
+      || (parsed as { version?: unknown }).version !== 1
+      || !Array.isArray((parsed as { assets?: unknown }).assets)
+    ) {
+      throw new Error('asset-index-unsupported-schema');
+    }
+    return sanitizeInstalledAssetStoreIndex(parsed);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'asset-index-unsupported-schema') {
+      throw error;
+    }
+    throw new Error('asset-index-corrupt');
   }
 }
 
@@ -122,14 +134,13 @@ export function resolveInstalledAssetRegistryRefreshDriver(
 }
 
 /**
- * Merge assets that are installed on disk but missing from an in-memory
- * installed asset registry (assets installed after the owning window
- * bootstrapped: suite package imports, avatar crops, ...) into that registry.
+ * Refresh missing or replaced disk assets in the window's registry after
+ * suite imports, avatar crops, or another window's installation.
  *
  * The registry object is mutated in place so every closure already holding
- * the reference resolves the new asset refs without a re-mount. Entries that
- * already exist are never overwritten. Index read failures and individual
- * stale entries are skipped silently; the caller re-renders afterwards.
+ * the reference resolves the new asset refs without a re-mount. A new install
+ * version replaces the same ID's cached source. Index read failures and
+ * individual stale entries are skipped; the caller re-renders afterwards.
  */
 export async function refreshInstalledAssetRegistry(
   registry: InstalledAssetRegistry,
@@ -141,14 +152,15 @@ export async function refreshInstalledAssetRegistry(
   } catch {
     return 0;
   }
-  const missingAssets = index.assets.filter((asset) => !registry[asset.assetId]);
-  if (missingAssets.length === 0) {
+  const changedAssets = index.assets.filter((asset) => !registry[asset.assetId]
+    || (asset.installedPath !== undefined && registry[asset.assetId].src !== asset.src));
+  if (changedAssets.length === 0) {
     return 0;
   }
 
   const runtimeSrcByAssetId = new Map<string, string>();
   await Promise.all(
-    missingAssets.map(async (asset) => {
+    changedAssets.map(async (asset) => {
       const path = resolveInstalledUserAssetPath(asset);
       if (!path) {
         return;
@@ -164,11 +176,11 @@ export async function refreshInstalledAssetRegistry(
   );
 
   const mergedEntries = buildInstalledUserAssetRegistry(
-    { version: index.version, assets: missingAssets },
+    { version: index.version, assets: changedAssets },
     { resolveAssetSrc: (asset) => runtimeSrcByAssetId.get(asset.assetId) },
   );
   Object.assign(registry, mergedEntries);
-  return missingAssets.length;
+  return changedAssets.length;
 }
 
 export async function installUploadedAppDataAsset(
@@ -184,7 +196,7 @@ export async function installUploadedAppDataAsset(
     return null;
   }
 
-  const path = `uploads/${assetName}.${extensionForInstalledAssetMime(request.mime)}`;
+  const path = createImmutableAssetPath(`uploads/${assetName}`, request.mime);
   return writeAssetAndIndex(driver, path, request.bytes, {
     assetId: request.assetId,
     mime: request.mime,
@@ -211,7 +223,7 @@ export async function installImportedAppDataAsset(
     return null;
   }
 
-  const path = `imported/${request.packageId}/${request.packageAssetId}.${extensionForInstalledAssetMime(request.mime)}`;
+  const path = createImmutableAssetPath(`imported/${request.packageId}/${request.packageAssetId}`, request.mime);
   return writeAssetAndIndex(driver, path, request.bytes, {
     assetId,
     mime: request.mime,
@@ -241,11 +253,16 @@ export async function deleteAppDataAsset(
     return null;
   }
 
-  await driver.deleteAssetFile(path);
   await driver.writeIndexJson(JSON.stringify({
     version: 1,
     assets: currentIndex.assets.filter((entry) => entry.assetId !== assetId),
-  } satisfies InstalledAssetStoreIndex, null, 2));
+  } satisfies InstalledAssetStoreIndex, null, 2), currentIndex.revision ?? 0);
+  try {
+    await driver.deleteAssetFile(path);
+  } catch (error) {
+    await restoreIndexedAsset(driver, asset);
+    throw error;
+  }
 
   return asset;
 }
@@ -285,7 +302,7 @@ export async function persistAppDataAssetTransparentBounds(
       ),
     };
 
-    await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2));
+    await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2), currentIndex.revision ?? 0);
     return true;
   } catch {
     return false;
@@ -405,8 +422,10 @@ export async function garbageCollectAppDataAssetStore(
     }
 
     try {
-      await driver.deleteAssetFile(path);
-      deletedAssets.push(asset);
+      const deleted = await deleteAppDataAsset(driver, asset.assetId);
+      if (deleted) {
+        deletedAssets.push(deleted);
+      }
     } catch (error) {
       failedAssets.push({
         asset,
@@ -418,13 +437,6 @@ export async function garbageCollectAppDataAssetStore(
   const deletedAssetIds = new Set(deletedAssets.map((asset) => asset.assetId));
   const retainedAssets = currentIndex.assets.filter((asset) => !deletedAssetIds.has(asset.assetId));
 
-  if (deletedAssets.length > 0) {
-    await driver.writeIndexJson(JSON.stringify({
-      version: 1,
-      assets: retainedAssets,
-    } satisfies InstalledAssetStoreIndex, null, 2));
-  }
-
   return {
     referenceCounts,
     deletedAssets,
@@ -433,9 +445,24 @@ export async function garbageCollectAppDataAssetStore(
   };
 }
 
+async function restoreIndexedAsset(
+  driver: Pick<AppDataAssetStoreDriver, 'readIndexJson' | 'writeIndexJson'>,
+  asset: InstalledUserAssetEntry,
+): Promise<void> {
+  const latest = await loadAppDataAssetStoreIndex(driver);
+  if (latest.assets.some((entry) => entry.assetId === asset.assetId)) {
+    return;
+  }
+  await driver.writeIndexJson(JSON.stringify({
+    version: 1,
+    assets: [...latest.assets, asset],
+  } satisfies InstalledAssetStoreIndex, null, 2), latest.revision ?? 0);
+}
+
 function createInstalledAssetEntry({
   assetId,
   installedPath,
+  relativePath,
   mime,
   bytes,
   source,
@@ -446,6 +473,7 @@ function createInstalledAssetEntry({
 }: {
   assetId: string;
   installedPath: string;
+  relativePath: string;
   mime: InstalledAssetMime;
   bytes: Uint8Array;
   source: InstalledUserAssetEntry['source'];
@@ -461,6 +489,7 @@ function createInstalledAssetEntry({
   return {
     assetId,
     src: driver.assetPathToSrc(installedPath),
+    installedPath: relativePath,
     ...(normalizedOriginalName.length > 0 ? { originalName: normalizedOriginalName } : {}),
     mime,
     size: bytes.byteLength,
@@ -475,7 +504,7 @@ async function writeAssetAndIndex(
   driver: AppDataAssetStoreDriver,
   path: string,
   bytes: Uint8Array,
-  entryInput: Omit<Parameters<typeof createInstalledAssetEntry>[0], 'installedPath' | 'bytes' | 'driver'>,
+  entryInput: Omit<Parameters<typeof createInstalledAssetEntry>[0], 'installedPath' | 'relativePath' | 'bytes' | 'driver'>,
 ): Promise<InstalledUserAssetEntry> {
   const currentIndex = await loadAppDataAssetStoreIndex(driver);
   let didWriteAsset = false;
@@ -495,6 +524,7 @@ async function writeAssetAndIndex(
     const entry = createInstalledAssetEntry({
       ...entryInput,
       installedPath,
+      relativePath: path,
       bytes,
       driver,
     });
@@ -506,13 +536,28 @@ async function writeAssetAndIndex(
       ],
     };
 
-    await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2));
+    await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2), currentIndex.revision ?? 0);
+
+    const previous = currentIndex.assets.find((asset) => asset.assetId === entry.assetId);
+    const previousPath = previous && resolveInstalledUserAssetPath(previous);
+    if (previousPath && previousPath !== path) {
+      try {
+        await driver.deleteAssetFile(previousPath);
+      } catch {
+        // The replacement is committed; an obsolete file may be cleaned later.
+      }
+    }
 
     return entry;
   } catch (error) {
     if (didWriteAsset) {
       try {
-        await driver.deleteAssetFile(path);
+        const latest = await loadAppDataAssetStoreIndex(driver);
+        // Preserve a file if the index commit succeeded despite a later IO
+        // error. A different version of the same identity is independent.
+        if (!latest.assets.some((asset) => resolveInstalledUserAssetPath(asset) === path)) {
+          await driver.deleteAssetFile(path);
+        }
       } catch {
         // Best effort rollback; preserve the original install failure.
       }
@@ -562,6 +607,11 @@ function isInstallableAssetPayload(bytes: Uint8Array, mime: InstalledAssetMime):
 
 function extensionForInstalledAssetMime(mime: InstalledAssetMime): 'png' | 'webp' {
   return mime === 'image/png' ? 'png' : 'webp';
+}
+
+function createImmutableAssetPath(prefix: string, mime: InstalledAssetMime): string {
+  const transactionId = globalThis.crypto.randomUUID().replace(/-/g, '');
+  return `${prefix}.${transactionId}.${extensionForInstalledAssetMime(mime)}`;
 }
 
 function readInstallableImageDimensions(

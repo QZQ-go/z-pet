@@ -157,6 +157,7 @@ export async function exportActivePetSuitePackageArchive(
     metadata: suitePackage.metadata,
     suite: {
       name: suitePackage.suite.name,
+      ...(suitePackage.suite.interactionProfile ? { interactionProfile: suitePackage.suite.interactionProfile } : {}),
       ...(suitePackage.suite.provenance ? { provenance: suitePackage.suite.provenance } : {}),
       schedulerConfig: suitePackage.suite.schedulerConfig,
       actionTemplatePlaybackVersion: suitePackage.suite.actionTemplatePlaybackVersion,

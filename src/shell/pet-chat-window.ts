@@ -11,6 +11,7 @@ import {
 	type PetChatHandoffChatWindow,
 } from "./pet-chat-handoff";
 import { resolveNativeToolWindowChrome } from "./window-chrome-policy";
+import { createWindowHandoffId } from "./window-handoff-id";
 
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 /** Emitted by the Rust host shell when the quick input shortcut should focus the chat composer. */
@@ -125,13 +126,7 @@ function resolvePetChatWindowSize(): { width: number; height: number } {
 }
 
 function defaultCreateHandoffId(): string {
-	const randomId = globalThis.crypto?.randomUUID?.();
-
-	if (randomId) {
-		return randomId;
-	}
-
-	return `chat-handoff-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+	return createWindowHandoffId();
 }
 
 async function beginCompanionStageHandoff(

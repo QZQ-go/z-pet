@@ -14,8 +14,9 @@ mod state;
 use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
-use tauri::Manager;
+use tauri::{Manager, WebviewWindow};
 
+use super::policy;
 use constants::*;
 use discovery::{ScannedSkill, SourceScanState, KIND_BUILTIN, KIND_GLOBAL, KIND_IMPORT};
 use state::{registry_lock, registry_root, SkillsState};
@@ -202,6 +203,7 @@ fn assemble_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&str
         "skills": skill_rows,
         "imports": state.imports.iter().map(import::import_record_value).collect::<Vec<_>>(),
         "scannedAt": state.discovery.scanned_at,
+        "storageDiagnostic": state.storage_diagnostic,
         "invocationBySkill": invocation_by_skill,
     })
 }
@@ -274,11 +276,26 @@ fn load_state(env: &SkillsEnv) -> SkillsState {
     SkillsState::load(&env.root)
 }
 
+fn save_state(state: &SkillsState, root: &std::path::Path) -> Result<(), String> {
+    state.save(root).map_err(|error| {
+        state
+            .storage_diagnostic
+            .clone()
+            .unwrap_or_else(|| format!("skills-state-write-failed:{}", error.kind()))
+    })
+}
+
 #[tauri::command]
 pub(crate) fn skills_registry_snapshot(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     suite_id: Option<String>,
 ) -> Result<Value, String> {
+    policy::require_window_label(
+        &window,
+        &["pet-console", "pet-chat"],
+        "skills_registry_snapshot",
+    )?;
+    let app_handle = window.app_handle().clone();
     let env = SkillsEnv::from_app(&app_handle)?;
     let suite_id = suite_id.filter(|id| valid_suite_id(id));
     let _guard = registry_lock()
@@ -289,44 +306,56 @@ pub(crate) fn skills_registry_snapshot(
 }
 
 #[tauri::command]
-pub(crate) fn skills_refresh(app_handle: tauri::AppHandle) -> Result<Value, String> {
+pub(crate) fn skills_refresh(window: WebviewWindow) -> Result<Value, String> {
+    policy::require_window_label(&window, &["pet-console", "pet-chat"], "skills_refresh")?;
+    let app_handle = window.app_handle().clone();
     let env = SkillsEnv::from_app(&app_handle)?;
     let _guard = registry_lock()
         .lock()
         .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
+    state.ensure_writable().map_err(|error| error.to_string())?;
     refresh_locked(&env, &mut state);
-    state
-        .save(&env.root)
-        .map_err(|_| "skills-state-write-failed".to_string())?;
+    save_state(&state, &env.root)?;
     Ok(assemble_snapshot(&env, &state, None))
 }
 
 #[tauri::command]
 pub(crate) fn skills_set_external_discovery(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     enabled: bool,
 ) -> Result<Value, String> {
+    policy::require_window_label(
+        &window,
+        &["pet-console", "pet-chat"],
+        "skills_set_external_discovery",
+    )?;
+    let app_handle = window.app_handle().clone();
     let env = SkillsEnv::from_app(&app_handle)?;
     let _guard = registry_lock()
         .lock()
         .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
+    state.ensure_writable().map_err(|error| error.to_string())?;
     state.policy.external_discovery = enabled;
     refresh_locked(&env, &mut state);
-    state
-        .save(&env.root)
-        .map_err(|_| "skills-state-write-failed".to_string())?;
+    save_state(&state, &env.root)?;
     Ok(json!({ "ok": true, "code": "ok", "externalDiscovery": enabled }))
 }
 
 #[tauri::command]
 pub(crate) fn skills_set_invocation(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     suite_id: String,
     skill_id: String,
     invocation: String,
 ) -> Result<Value, String> {
+    policy::require_window_label(
+        &window,
+        &["pet-console", "pet-chat"],
+        "skills_set_invocation",
+    )?;
+    let app_handle = window.app_handle().clone();
     if !valid_suite_id(&suite_id) {
         return Err("invalid-suite-id".to_string());
     }
@@ -341,6 +370,7 @@ pub(crate) fn skills_set_invocation(
         .lock()
         .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
+    state.ensure_writable().map_err(|error| error.to_string())?;
     let snapshot = assemble_snapshot(&env, &state, Some(&suite_id));
     let known = snapshot["skills"].as_array().is_some_and(|skills| {
         skills
@@ -359,9 +389,7 @@ pub(crate) fn skills_set_invocation(
         })
         .is_some_and(|skill| skill["descriptor"]["sourceKind"].as_str() == Some(KIND_BUILTIN));
     state.set_binding(&suite_id, &skill_id, &invocation);
-    state
-        .save(&env.root)
-        .map_err(|_| "skills-state-write-failed".to_string())?;
+    save_state(&state, &env.root)?;
     let effective = state.effective_invocation(&suite_id, &skill_id, builtin);
     Ok(json!({
         "ok": true,
@@ -431,9 +459,15 @@ fn build_chat_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&s
 
 #[tauri::command]
 pub(crate) fn skills_chat_snapshot(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     suite_id: Option<String>,
 ) -> Result<Value, String> {
+    policy::require_window_label(
+        &window,
+        &["pet-chat", "pet-quick-input"],
+        "skills_chat_snapshot",
+    )?;
+    let app_handle = window.app_handle().clone();
     let env = SkillsEnv::from_app(&app_handle)?;
     let suite_id = suite_id.filter(|id| valid_suite_id(id));
     let _guard = registry_lock()
@@ -445,10 +479,13 @@ pub(crate) fn skills_chat_snapshot(
 
 #[tauri::command]
 pub(crate) fn skills_import(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     path: String,
     mode: String,
 ) -> Result<Value, String> {
+    policy::require_window_label(&window, &["pet-console"], "skills_import")?;
+    policy::require_selected_path(&window, std::path::Path::new(&path))?;
+    let app_handle = window.app_handle().clone();
     if path.trim().is_empty() || path.len() > 1024 || path.contains('\0') {
         return Err("invalid-import-path".to_string());
     }
@@ -457,11 +494,10 @@ pub(crate) fn skills_import(
         .lock()
         .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
+    state.ensure_writable().map_err(|error| error.to_string())?;
     let record =
         import::import_skill_directory(&mut state, &env.root, std::path::Path::new(&path), &mode)?;
-    state
-        .save(&env.root)
-        .map_err(|_| "skills-state-write-failed".to_string())?;
+    save_state(&state, &env.root)?;
     Ok(json!({
         "ok": true,
         "code": "ok",
@@ -474,9 +510,11 @@ pub(crate) fn skills_import(
 
 #[tauri::command]
 pub(crate) fn skills_remove_import(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     skill_id: String,
 ) -> Result<Value, String> {
+    policy::require_window_label(&window, &["pet-console"], "skills_remove_import")?;
+    let app_handle = window.app_handle().clone();
     if skill_id.is_empty() || skill_id.len() > 192 {
         return Err("invalid-skill-id".to_string());
     }
@@ -485,10 +523,9 @@ pub(crate) fn skills_remove_import(
         .lock()
         .map_err(|_| "skills-locked".to_string())?;
     let mut state = load_state(&env);
+    state.ensure_writable().map_err(|error| error.to_string())?;
     import::remove_import(&mut state, &env.root, &skill_id)?;
-    state
-        .save(&env.root)
-        .map_err(|_| "skills-state-write-failed".to_string())?;
+    save_state(&state, &env.root)?;
     Ok(json!({ "ok": true, "code": "ok", "skillId": skill_id }))
 }
 

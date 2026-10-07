@@ -29,6 +29,7 @@
     "docs:index": "node ops/docs-task-index.mjs --write",
     "ops:measure-visible-pet-performance": "node ops/measure-visible-pet-performance.mjs",
     "ops:preferences-e2e": "node ops/run-preferences-e2e.mjs",
+    "ops:ipc-policy-e2e": "node ops/run-ipc-policy-e2e.mjs",
     "ops:ai-persistence-e2e": "node ops/run-ai-persistence-e2e.mjs",
     "ops:ai-release-e2e": "node ops/run-ai-release-e2e.mjs",
     "ops:perf-monitor": "node tools/z-pet-perf-monitor/src/cli.mjs",

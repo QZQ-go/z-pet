@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { parseTauriCommandError } from '../shell/tauri-command-policy';
 import { emit, listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
@@ -450,7 +451,7 @@ async function runConfigureAction(
 				context: '0'.repeat(64),
 			});
 		} catch (error) {
-			backupRejected = String(error).includes('backup-window-not-allowed');
+			backupRejected = parseTauriCommandError(error)?.code === 'caller-window-not-allowed';
 		}
 		recorder.check('ipc:backup-seal-rejected-for-main-window', backupRejected, true, backupRejected);
 		const refsProbe = await listCredentialRefs();

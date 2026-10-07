@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-09-27（应用工具改为下划线命名，契约版本 2）
+> 最后更新：2026-10-07（Skill frontmatter parity、registry 损坏隔离与 inbox 路径验证）
 
 ## 所有权与入口
 
@@ -74,13 +74,15 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 ## Agent Skill 注册表（ZP-2026-0081）
 
-Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/src/commands/skills/`）拥有发现、持久化与发送边界快照：app 级外部源开关默认关闭，关闭时 `~/.agents`、`~/.codex`、`~/.zcode`、`~/.openclaw`、`~/.claude` 的 skills 目录零扫描；suite 级 invocation 绑定（builtin 默认 explicit、其余默认 off）保存在 `<app-data>/skills/registry.json`；builtin 与 import 源有界实时扫描，global 源经 `skills_refresh` 缓存发现。导入支持 copy（独立快照，512 MiB / 4096 文件 / 24 层上限）与 symlink（跟随原目录）两种语义，保留脚本、绝对路径与未知 frontmatter；移除 symlink 导入只删链接。关闭外部源时 auto 降级为 explicit：暂停自动路由，不删内容。
+Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/src/commands/skills/`）拥有发现、持久化与发送边界快照：app 级外部源开关默认关闭，关闭时 `~/.agents`、`~/.codex`、`~/.zcode`、`~/.openclaw`、`~/.claude` 的 skills 目录零扫描；suite 级 invocation 绑定（builtin 默认 explicit、其余默认 off）保存在 `<app-data>/skills/registry.json`；builtin 与 import 源有界实时扫描，global 源经 `skills_refresh` 缓存发现。registry 写回限制 8 MiB，采用同目录临时文件同步后的原子替换；坏 JSON 或未知 schema 保留源文件并生成按内容去重的 quarantine 副本，symlink、不可读和超大状态返回 storage diagnostic，后续 mutation 明确失败而不会静默覆盖。command 与 import/remove 生命周期 helper 都在磁盘副作用前检查状态，Unix 首次导入即以 0700 创建 registry 根目录，registry 文件为 0600。导入支持 copy（独立快照，512 MiB / 4096 文件 / 24 层上限）与 symlink（跟随原目录）两种语义，保留脚本、绝对路径与未知 frontmatter；移除 symlink 导入只删链接。关闭外部源时 auto 降级为 explicit：暂停自动路由，不删内容。
 
 注册表 Skill ID 使用 `builtin/<name>`、`import/<slug>`、`global:<ecosystem>/<slug>`；外部源的冒号前缀在发现缓存、前端 IPC 校验、原生启停命令与 Pi 应用工具参数中保持一致。来源扫描成功仍须验证该快照经过前端校验后可显示并启用，不能仅以原生发现数量作为页面验收。
 
 聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获启用 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮只把 auto Skill 的短描述装配进 system prompt（预算内），`$skill-name` 显式调用才加载正文，`suppressPersona` 内部请求不查阅；`skill-auto-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文。设置页位于控制台「助理 Skill」；桌宠经 `skills_list` / `skills_set_invocation` / `skills_set_external_discovery` 协助启停，写入全部走确认卡。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
 
 Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，绝不改变 `$name` 调用 token 或发送给模型的 canonical metadata。
+
+Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-frontmatter-parity.v1.json` 冻结：CRLF/CR 统一换行、仅支持非缩进顶层字段、成对引号剥除后保留引号内空白，C0/C1 控制字符（tab 除外）不进入有界文本，description/未知字段预算以 Unicode scalar values 计算。未知字段仅作 opaque metadata；`__proto__` 等合法字段以 own property 保存，绝不参与权限决策。共享矩阵覆盖缺失/未关闭 block、Unicode、quoted whitespace、未知 name token、控制字符和 1024/1025 emoji 的边界。
 
 `pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 `hatch-pet` 与 `character-context` Skill 位于 `src-tauri/resources/skills/`，默认 explicit 且不受外部源开关影响；后者只整理角色研究与审阅输入，不把 lore 当作可执行权限。
 

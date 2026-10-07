@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
 
 // cargo 不在默认 PATH 时（常见安装位置）补上，避免 tauri CLI 找不到工具链。
 const cargoBin = join(homedir(), ".cargo", "bin");
@@ -144,12 +145,14 @@ async function main() {
 	}
 
 	const originalConf = readFileSync(TAURI_CONF, "utf8");
+	const configRoot = mkdtempSync(join(tmpdir(), "zpet-ai-e2e-config-"));
+	const configOverlay = join(configRoot, "tauri.e2e.json");
 	let restored = false;
 	const restoreConf = () => {
 		if (!restored) {
 			restored = true;
-			writeFileSync(TAURI_CONF, originalConf);
-			log("tauri.conf.json restored");
+			rmSync(configRoot, { recursive: true, force: true });
+			log("temporary capability config removed");
 		}
 	};
 	process.on("exit", restoreConf);
@@ -165,7 +168,11 @@ async function main() {
 	// 1. 临时 identifier + 隔离 AppLocalData + 隔离 HOME（凭据根）。
 	const conf = JSON.parse(originalConf);
 	assert(conf.identifier === "com.qzq.zpet", "production identifier snapshot");
-	writeFileSync(TAURI_CONF, JSON.stringify({ ...conf, identifier: E2E_IDENTIFIER }, null, 2));
+	writeFileSync(configOverlay, JSON.stringify(createE2eCapabilityOverlay({
+		capabilitiesDirectory: join(REPO_ROOT, "src-tauri", "capabilities"),
+		identifier: E2E_IDENTIFIER,
+		aiStoreMain: true,
+	}), null, 2));
 	log(`identifier switched to ${E2E_IDENTIFIER}`);
 
 	if (existsSync(E2E_APP_DATA)) {
@@ -180,7 +187,7 @@ async function main() {
 		if (!existsSync(DEBUG_BINARY)) {
 			log("building debug binary (first run may take a while)...");
 		}
-		await run("npx", ["tauri", "build", "--debug", "--no-bundle"], { timeoutMs: BUILD_TIMEOUT_MS });
+		await run("npx", ["tauri", "build", "--debug", "--no-bundle", "--config", configOverlay], { timeoutMs: BUILD_TIMEOUT_MS });
 		assert(existsSync(DEBUG_BINARY), "debug binary exists");
 
 		// 3. save 启动：与控制台保存同序（配置 → 凭据 → flush）后退出。

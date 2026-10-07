@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import frontmatterFixtureShape from '../../contracts/skill-frontmatter-parity.v1.json';
+import frontmatterFixtureText from '../../contracts/skill-frontmatter-parity.v1.json?raw';
+const frontmatterFixture: typeof frontmatterFixtureShape = JSON.parse(frontmatterFixtureText);
 import {
 	clonePetChatSkillsSnapshot,
 	clonePetSkillRegistrySnapshot,
@@ -54,6 +57,15 @@ function validRegistrySnapshot(overrides: Record<string, unknown> = {}) {
 }
 
 describe('parsePetSkillFrontmatter', () => {
+	for (const entry of frontmatterFixture.cases) {
+		it(`shared v1 fixture: ${entry.id}`, () => {
+			const repeated = entry.repeatDescription;
+			const description = repeated?.text.repeat(repeated.count);
+			const markdown = description ? `---\nname: skill\ndescription: ${description}\n---` : entry.markdown;
+			const expected = entry.expectedRepeat ? { name: 'skill', description, unknown: {} } : entry.expected;
+			expect(parsePetSkillFrontmatter(markdown)).toEqual(expected);
+		});
+	}
 	it('parses the common name/description subset', () => {
 		const parsed = parsePetSkillFrontmatter('---\nname: banana\ndescription: "Grow bananas."\n---\n# Body\n');
 		expect(parsed.name).toBe('banana');
@@ -85,6 +97,12 @@ describe('parsePetSkillFrontmatter', () => {
 
 	it('returns empty metadata when no frontmatter exists', () => {
 		expect(parsePetSkillFrontmatter('# Just a doc\n')).toEqual({ unknown: {} });
+	});
+
+	it('keeps quoted whitespace and ignores indented nested keys', () => {
+		const parsed = parsePetSkillFrontmatter('---\r\nname: skill\r\ndescription: "  padded  "\r\n  nested: ignored\r\n---\r\n');
+		expect(parsed.description).toBe('  padded  ');
+		expect(parsed.unknown).toEqual({});
 	});
 
 	it('caps the preserved unknown field count', () => {

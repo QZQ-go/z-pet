@@ -1,8 +1,5 @@
-import {
-	emit as tauriEmit,
-	listen as tauriListen,
-	type UnlistenFn,
-} from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { emitAuthenticatedChatEvent, listenAuthenticatedChatEvent } from '../shell/pet-chat-event-relay';
 
 export const PET_CHAT_TRANSPORT_PROTOCOL_VERSION = 1;
 export const PET_CHAT_MAIN_WINDOW_LABEL = "main";
@@ -49,7 +46,7 @@ export interface PetChatTransportReceipt<TPayload = unknown> {
 	sourceWindow?: PetChatTransportWindowLabel;
 	targetWindow?: PetChatTransportWindowLabel;
 	eventName: string;
-	status: "received" | "duplicate" | "target-mismatch" | "ack-failed";
+	status: "received" | "duplicate" | "target-mismatch" | "source-mismatch" | "invalid-envelope" | "ack-failed";
 	reason?: string;
 	payload: TPayload;
 }
@@ -74,6 +71,7 @@ export interface ListenToPetChatTransportEventOptions<TPayload> {
 	emit?: PetChatTransportEmit;
 	listen?: PetChatTransportListen;
 	currentWindow?: PetChatTransportWindowLabel;
+	sourceWindow?: PetChatTransportWindowLabel;
 	seenTransportIdLimit?: number;
 	now?: () => Date;
 	onReceipt?: (receipt: PetChatTransportReceipt<TPayload>) => void;
@@ -202,8 +200,8 @@ export async function emitPetChatTransportEvent<TPayload>({
 	eventName,
 	ackEventName,
 	payload,
-	emit = tauriEmit,
-	listen = tauriListen,
+	emit = emitAuthenticatedChatEvent,
+	listen = listenAuthenticatedChatEvent,
 	sourceWindow = PET_CHAT_WINDOW_LABEL,
 	targetWindow = PET_CHAT_MAIN_WINDOW_LABEL,
 	ackTimeoutMs = PET_CHAT_TRANSPORT_ACK_TIMEOUT_MS,
@@ -233,6 +231,7 @@ export async function emitPetChatTransportEvent<TPayload>({
 						isPetChatTransportAck(ack)
 						&& ack.eventName === eventName
 						&& ack.transportId === transportId
+						&& ack.sourceWindow === targetWindow
 						&& ack.targetWindow === sourceWindow
 					) {
 						resolve(ack);
@@ -277,9 +276,10 @@ export async function listenToPetChatTransportEvent<TPayload>({
 	eventName,
 	ackEventName,
 	handler,
-	emit = tauriEmit,
-	listen = tauriListen,
+	emit = emitAuthenticatedChatEvent,
+	listen = listenAuthenticatedChatEvent,
 	currentWindow = PET_CHAT_MAIN_WINDOW_LABEL,
+	sourceWindow = PET_CHAT_WINDOW_LABEL,
 	seenTransportIdLimit = 200,
 	now = () => new Date(),
 	onReceipt,
@@ -292,11 +292,10 @@ export async function listenToPetChatTransportEvent<TPayload>({
 		if (!isPetChatTransportEnvelope<TPayload>(maybeEnvelope)) {
 			onReceipt?.({
 				eventName,
-				status: "received",
-				reason: "legacy-transport-payload",
+				status: "invalid-envelope",
+				reason: "invalid-transport-envelope",
 				payload: maybeEnvelope as TPayload,
 			});
-			handler(maybeEnvelope as TPayload);
 			return;
 		}
 
@@ -314,6 +313,10 @@ export async function listenToPetChatTransportEvent<TPayload>({
 				status: "target-mismatch",
 				reason: "transport-target-mismatch",
 			});
+			return;
+		}
+		if (maybeEnvelope.sourceWindow !== sourceWindow) {
+			onReceipt?.({ ...receiptBase, status: "source-mismatch", reason: "transport-source-mismatch" });
 			return;
 		}
 

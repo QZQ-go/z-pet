@@ -9,54 +9,59 @@
 
 use serde_json::{Map, Value};
 
-pub(super) const INTERACTION_PROFILE_KEYS: &[&str] = &[
-    "relationship",
-    "upperBodyClick",
-    "lowerBodyClick",
-    "freeActivity",
-    "forbiddenStates",
-];
-pub(super) const INTERACTION_RELATIONSHIP_MAX_CHARS: usize = 200;
-pub(super) const INTERACTION_ROUTE_CHOICES: &[&str] = &[
-    "greet",
-    "observe",
-    "head-pat",
-    "shy",
-    "phone-call",
-    "angry",
-    "confused",
-    "smug",
-    "none",
-];
-pub(super) const INTERACTION_FREE_ACTIVITY_CHOICES: &[&str] =
-    &["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"];
-pub(super) const INTERACTION_FORBIDDEN_STATE_CHOICES: &[&str] = &[
-    "shy",
-    "star-eyes",
-    "singing",
-    "crying",
-    "angry",
-    "happy",
-    "sleepy",
-    "smug",
-    "confused",
-];
-const INTERACTION_ROUTE_STATE_CONFLICTS: &[(&str, &str)] = &[
-    ("shy", "shy"),
-    ("angry", "angry"),
-    ("confused", "confused"),
-    ("smug", "smug"),
-];
+const INTERACTION_CONTRACT_JSON: &str =
+    include_str!("../../../../contracts/hatch-interaction-profile.v1.json");
+
+fn interaction_contract() -> Value {
+    serde_json::from_str(INTERACTION_CONTRACT_JSON)
+        .expect("hatch interaction contract fixture is valid JSON")
+}
+
+#[test]
+fn frozen_interaction_parity_fixture_v1() {
+    let fixture: Value = serde_json::from_str(include_str!("../../../../contracts/hatch-interaction-parity.v1.json")).unwrap();
+    assert_eq!(fixture["version"], 1);
+    for entry in fixture["cases"].as_array().unwrap() {
+        let input = if let Some(repeated) = entry.get("repeatRelationship") {
+            serde_json::json!({"relationship": repeated["text"].as_str().unwrap().repeat(repeated["count"].as_u64().unwrap() as usize)})
+        } else { entry["input"].clone() };
+        let expected = if entry["expectedRepeat"] == true { input.clone() } else { entry["expected"].clone() };
+        let actual = validate_interaction_profile(&input).unwrap_or(Value::Null);
+        assert_eq!(actual, expected, "fixture case {}", entry["id"]);
+    }
+}
 
 /// Validates and normalizes an interaction profile argument. Returns the
 /// normalized profile (only provided keys) or a descriptive error.
 pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, String> {
     let invalid = || "Invalid hatch task interaction profile".to_string();
+    let contract = interaction_contract();
+    let keys = contract
+        .get("keys")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
+    let routes = contract
+        .get("routeChoices")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
+    let free_choices = contract
+        .get("freeActivityChoices")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
+    let forbidden_choices = contract
+        .get("forbiddenStateChoices")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
+    let max_chars = contract
+        .get("relationshipMaxChars")
+        .and_then(Value::as_u64)
+        .ok_or_else(invalid)? as usize;
     let profile = value.as_object().ok_or_else(invalid)?;
-    if profile
-        .keys()
-        .any(|key| !INTERACTION_PROFILE_KEYS.contains(&key.as_str()))
-    {
+    if profile.keys().any(|key| {
+        !keys
+            .iter()
+            .any(|entry| entry.as_str() == Some(key.as_str()))
+    }) {
         return Err(invalid());
     }
 
@@ -65,12 +70,14 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
     let mut forbidden_states: Vec<String> = Vec::new();
     if let Some(states) = profile.get("forbiddenStates") {
         let states = states.as_array().ok_or_else(invalid)?;
-        if states.is_empty() || states.len() > INTERACTION_FORBIDDEN_STATE_CHOICES.len() {
+        if states.is_empty() || states.len() > forbidden_choices.len() {
             return Err(invalid());
         }
         for state in states {
             let state = state.as_str().ok_or_else(invalid)?;
-            if !INTERACTION_FORBIDDEN_STATE_CHOICES.contains(&state)
+            if !forbidden_choices
+                .iter()
+                .any(|entry| entry.as_str() == Some(state))
                 || forbidden_states.iter().any(|seen| seen.as_str() == state)
             {
                 return Err(invalid());
@@ -90,10 +97,11 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
 
     if let Some(relationship) = profile.get("relationship") {
         if let Some(text) = relationship.as_str() {
-            let trimmed = text.trim();
-            if trimmed.chars().any(|character| character.is_control())
-                || trimmed.len() > INTERACTION_RELATIONSHIP_MAX_CHARS
-                || super::reference::contains_sensitive_hatch_task_text(trimmed)
+            let trimmed = text.split(|character| matches!(character, ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+            let sensitive = contract.get("sensitiveText").and_then(Value::as_array).ok_or_else(invalid)?;
+            if text.chars().any(|character| character.is_control())
+                || trimmed.chars().count() > max_chars
+                || sensitive.iter().filter_map(Value::as_str).any(|fragment| trimmed.to_ascii_lowercase().contains(fragment))
             {
                 return Err(invalid());
             }
@@ -113,14 +121,15 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
             continue;
         };
         let route = route.as_str().ok_or_else(invalid)?;
-        if !INTERACTION_ROUTE_CHOICES.contains(&route) {
+        if !routes.iter().any(|entry| entry.as_str() == Some(route)) {
             return Err(invalid());
         }
-        if let Some((_, state)) = INTERACTION_ROUTE_STATE_CONFLICTS
-            .iter()
-            .find(|(conflict_route, _)| *conflict_route == route)
+        if let Some(state) = contract
+            .get("routeStateConflicts")
+            .and_then(|value| value.get(route))
+            .and_then(Value::as_str)
         {
-            if forbidden_states.iter().any(|seen| seen.as_str() == *state) {
+            if forbidden_states.iter().any(|seen| seen.as_str() == state) {
                 return Err(invalid());
             }
         }
@@ -129,13 +138,17 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
 
     if let Some(free_activity) = profile.get("freeActivity") {
         let behaviors = free_activity.as_array().ok_or_else(invalid)?;
-        if behaviors.is_empty() || behaviors.len() > INTERACTION_FREE_ACTIVITY_CHOICES.len() {
+        if behaviors.is_empty() || behaviors.len() > free_choices.len() {
             return Err(invalid());
         }
         let mut seen: Vec<&str> = Vec::new();
         for behavior in behaviors {
             let behavior = behavior.as_str().ok_or_else(invalid)?;
-            if !INTERACTION_FREE_ACTIVITY_CHOICES.contains(&behavior) || seen.contains(&behavior) {
+            if !free_choices
+                .iter()
+                .any(|entry| entry.as_str() == Some(behavior))
+                || seen.contains(&behavior)
+            {
                 return Err(invalid());
             }
             seen.push(behavior);
@@ -169,9 +182,12 @@ pub(super) fn interaction_snapshot(request: &Value) -> Option<Value> {
         "origin".to_string(),
         Value::String("hatch-profile".to_owned()),
     );
-    for key in INTERACTION_PROFILE_KEYS {
-        if let Some(value) = interaction.get(*key) {
-            snapshot.insert((*key).to_string(), value.clone());
+    let contract = interaction_contract();
+    if let Some(keys) = contract.get("keys").and_then(Value::as_array) {
+        for key in keys.iter().filter_map(Value::as_str) {
+            if let Some(value) = interaction.get(key) {
+                snapshot.insert(key.to_string(), value.clone());
+            }
         }
     }
     Some(Value::Object(snapshot))

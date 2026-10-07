@@ -21,9 +21,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
+import { createSystemBackedPetSuiteManifest } from './load-suite-package-factory.mjs';
 
-const ZPET_PACKAGE_FORMAT = 'zpet';
-const ZPET_PACKAGE_VERSION = 2;
 const MANIFEST_ARCHIVE_PATH = 'manifest.json';
 const FIXED_ARCHIVE_MTIME = new Date('1980-01-01T00:00:00Z');
 
@@ -35,80 +34,6 @@ const LIMITS = {
 
 const SPOILER_POLICIES = new Set(['safe', 'mixed', 'full']);
 
-// Core appearance slots backed by built-in system assets; the default
-// template exposes the same six. All other built-in slots stay reachable
-// through the synthesized action-group materials below.
-const CORE_SYSTEM_APPEARANCE_SLOTS = [
-  'idle',
-  'working',
-  'rest-phone',
-  'rest-tiptoe',
-  'rest-popsicle',
-  'rest-looking',
-];
-
-const PET_TRIGGER_TOKENS = [
-  'pet-click.head',
-  'pet-click.body',
-  'context-menu.feedback',
-  'scheduler.free-activity',
-  'ai.action.expression',
-  'ai.action.expression-singing',
-  'ai.action.expression-crying',
-  'ai.action.expression-angry',
-  'ai.action.expression-happy',
-  'ai.action.expression-sleepy',
-  'ai.action.expression-smug',
-  'ai.action.expression-confused',
-  'ai.expression.happy',
-  'ai.expression.shy',
-  'ai.presence.thinking',
-  'ai.presence.working',
-];
-
-const SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID = 'scheduler.free-activity.pool';
-
-const DEFAULT_PET_TRIGGER_BINDINGS = {
-  'pet-click.head': 'feedback-head-pat',
-  'pet-click.body': 'feedback-shy',
-  'context-menu.feedback': 'feedback-phone-call',
-  'scheduler.free-activity': SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
-  'ai.action.expression': 'expression',
-  'ai.action.expression-singing': 'expression-singing',
-  'ai.action.expression-crying': 'expression-crying',
-  'ai.action.expression-angry': 'expression-angry',
-  'ai.action.expression-happy': 'expression-happy',
-  'ai.action.expression-sleepy': 'expression-sleepy',
-  'ai.action.expression-smug': 'expression-smug',
-  'ai.action.expression-confused': 'expression-confused',
-  'ai.expression.happy': 'expression-happy',
-  'ai.expression.shy': 'feedback-shy',
-  'ai.presence.thinking': 'feedback-thinking',
-  'ai.presence.working': 'working',
-};
-
-// Canonical built-in action groups in editor order; mirrors the src-side
-// definitions closely enough for a system-backed package.
-const BUILT_IN_ACTION_GROUPS = [
-  { id: 'idle', stateGroupId: 'idle', visualSlot: 'idle', name: '默认动作组' },
-  { id: 'rest-phone', stateGroupId: 'free-activity', visualSlot: 'rest-phone', name: '手机动作组' },
-  { id: 'rest-tiptoe', stateGroupId: 'free-activity', visualSlot: 'rest-tiptoe', name: '踮脚动作组' },
-  { id: 'rest-popsicle', stateGroupId: 'free-activity', visualSlot: 'rest-popsicle', name: '冰棍动作组' },
-  { id: 'feedback-head-pat', stateGroupId: 'user-feedback', visualSlot: 'feedback-head-pat', name: '摸头反馈组' },
-  { id: 'feedback-shy', stateGroupId: 'user-feedback', visualSlot: 'feedback-shy', name: '害羞反馈组' },
-  { id: 'feedback-phone-call', stateGroupId: 'user-feedback', visualSlot: 'feedback-phone-call', name: '电话反馈组' },
-  { id: 'feedback-thinking', stateGroupId: 'user-feedback', visualSlot: 'feedback-thinking', name: '思考反馈组' },
-  { id: 'expression', stateGroupId: 'expression', visualSlot: 'expression', name: '表情动作组' },
-  { id: 'expression-singing', stateGroupId: 'expression', visualSlot: 'expression-singing', name: '唱歌表情组' },
-  { id: 'expression-crying', stateGroupId: 'expression', visualSlot: 'expression-crying', name: '哭泣表情组' },
-  { id: 'expression-angry', stateGroupId: 'expression', visualSlot: 'expression-angry', name: '生气表情组' },
-  { id: 'expression-happy', stateGroupId: 'expression', visualSlot: 'expression-happy', name: '开心表情组' },
-  { id: 'expression-sleepy', stateGroupId: 'expression', visualSlot: 'expression-sleepy', name: '困倦表情组' },
-  { id: 'expression-smug', stateGroupId: 'expression', visualSlot: 'expression-smug', name: '得意表情组' },
-  { id: 'expression-confused', stateGroupId: 'expression', visualSlot: 'expression-confused', name: '疑惑表情组' },
-  { id: 'working', stateGroupId: 'working', visualSlot: 'working', name: '工作动作组' },
-];
-
 export function buildLoreZpetArchive(options) {
   const lore = sanitizeKnowledgeSkill(options);
   const suiteName = sanitizeMetadataText(options.name, 'suite name') ?? 'Lore Pet';
@@ -116,29 +41,17 @@ export function buildLoreZpetArchive(options) {
     ? sanitizeMetadataText(options.personaName, 'persona name')
     : undefined;
 
-  const actionGroups = createSystemActionGroups();
+  const base = createSystemBackedPetSuiteManifest({
+    id: createMetadataId(suiteName),
+    name: suiteName,
+    author: '',
+    version: '2.0.0',
+    description: '',
+  });
   const manifest = {
-    format: ZPET_PACKAGE_FORMAT,
-    version: ZPET_PACKAGE_VERSION,
-    metadata: {
-      id: createMetadataId(suiteName),
-      name: suiteName,
-      author: '',
-      version: '2.0.0',
-      description: '',
-    },
+    ...base,
     suite: {
-      name: suiteName,
-      schedulerConfig: {
-        freeActivityDelayMs: 20_000,
-        freeActivityDelayJitterMs: 2_000,
-      },
-      appearanceRefs: Object.fromEntries(
-        CORE_SYSTEM_APPEARANCE_SLOTS.map((slot) => [slot, { type: 'system', assetId: `default-pet/${slot}` }]),
-      ),
-      actionGroups,
-      actionRoutes: deriveActionRoutes(actionGroups),
-      galleryItems: [],
+      ...base.suite,
       knowledgeSkill: lore,
       ...(personaName !== undefined
         ? {
@@ -151,7 +64,6 @@ export function buildLoreZpetArchive(options) {
           }
         : {}),
     },
-    assets: {},
   };
 
   return {
@@ -203,94 +115,6 @@ function sanitizeKnowledgeSkill(options) {
     ...(source !== undefined ? { source } : {}),
     ...(options.spoilerPolicy !== undefined ? { spoilerPolicy: options.spoilerPolicy } : {}),
   };
-}
-
-function createSystemActionGroups() {
-  return {
-    version: 2,
-    groups: BUILT_IN_ACTION_GROUPS.map((definition) => {
-      const systemAssetId = `default-pet/${definition.visualSlot}`;
-      const material = {
-        id: createMaterialId(definition.id, 'system', systemAssetId),
-        assetRef: { type: 'system', assetId: systemAssetId },
-        enabled: true,
-        label: definition.name,
-      };
-
-      return {
-        id: definition.id,
-        source: 'system',
-        lifecycle: { state: 'active' },
-        display: { name: definition.name },
-        behavior: {
-          stateGroupId: definition.stateGroupId,
-          trigger: { triggerRef: null },
-          motion: { selectedAppliedActionId: null },
-          duration: { type: 'fixed', durationMs: 5_000 },
-          returnTarget: { type: definition.stateGroupId === 'user-feedback' ? 'previous' : 'idle' },
-        },
-        visual: {
-          slotRef: definition.visualSlot,
-          materialPool: {
-            coverMaterialId: material.id,
-            materials: [material],
-          },
-        },
-      };
-    }),
-  };
-}
-
-function deriveActionRoutes(actionGroups) {
-  const activeGroupsById = new Map(
-    actionGroups.groups.map((group) => [group.id, group]),
-  );
-  const routes = [];
-
-  for (const token of PET_TRIGGER_TOKENS) {
-    const boundActionGroupId = DEFAULT_PET_TRIGGER_BINDINGS[token];
-    if (!boundActionGroupId) {
-      continue;
-    }
-
-    if (token === 'scheduler.free-activity' && boundActionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
-      const poolGroupIds = actionGroups.groups
-        .filter((group) => group.behavior.stateGroupId === 'free-activity')
-        .map((group) => group.id);
-      routes.push({
-        id: `route:${token}`,
-        trigger: { token },
-        selection: {
-          type: 'pool',
-          actionGroupIds: poolGroupIds,
-          policy: 'shuffle-bag',
-          avoidImmediateRepeat: true,
-        },
-        completion: { type: 'return', target: 'idle' },
-      });
-      continue;
-    }
-
-    const group = activeGroupsById.get(boundActionGroupId);
-    if (!group) {
-      continue;
-    }
-
-    routes.push({
-      id: `route:${token}`,
-      trigger: { token },
-      selection: { type: 'single', actionGroupId: group.id },
-      completion: { type: 'return', target: group.behavior.returnTarget.type },
-    });
-  }
-
-  return { version: 1, routes };
-}
-
-// Mirrors createPersistedMaterialId in src/suite/pet-action-group-v2.ts so
-// material ids stay stable across repeated builds.
-function createMaterialId(actionGroupId, assetRefType, assetId) {
-  return `mat_${hashStableString(`${actionGroupId}:${assetRefType}:${assetId}:0`)}`;
 }
 
 function hashStableString(value) {

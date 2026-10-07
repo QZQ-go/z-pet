@@ -95,6 +95,7 @@ export function listenToPetQuickTurnSettled(
 		listen: options.listen,
 		now: options.now,
 		onReceipt: options.onReceipt,
+		sourceWindow: 'pet-quick-input',
 	});
 }
 

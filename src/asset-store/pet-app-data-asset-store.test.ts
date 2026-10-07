@@ -13,27 +13,32 @@ import {
 } from './pet-app-data-asset-store';
 import { PET_ASSET_GEOMETRY_ALGORITHM_VERSION } from './pet-asset-geometry';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from './pet-installed-asset-store';
 
 function createDriver(initialIndexJson: string | null = null): AppDataAssetStoreDriver & {
   assetWrites: { path: string; bytes: Uint8Array }[];
   assetDeletes: string[];
   indexWrites: string[];
+  expectedRevisions: (number | undefined)[];
 } {
   const assetWrites: { path: string; bytes: Uint8Array }[] = [];
   const assetDeletes: string[] = [];
   const indexWrites: string[] = [];
+  const expectedRevisions: (number | undefined)[] = [];
   let indexJson = initialIndexJson;
 
   return {
     assetWrites,
     assetDeletes,
     indexWrites,
+    expectedRevisions,
     async readIndexJson() {
       return indexJson;
     },
-    async writeIndexJson(json) {
+    async writeIndexJson(json, expectedRevision) {
       indexJson = json;
       indexWrites.push(json);
+      expectedRevisions.push(expectedRevision);
     },
     async writeAssetFile(path, bytes) {
       assetWrites.push({ path, bytes });
@@ -91,7 +96,204 @@ function writeUint32(bytes: Uint8Array, offset: number, value: number): void {
   bytes[offset + 3] = value & 0xff;
 }
 
+function createCasMemoryStore(initialAssets: InstalledUserAssetEntry[] = []) {
+  let json = JSON.stringify({ version: 1, revision: 0, assets: initialAssets });
+  const files = new Map<string, Uint8Array>();
+  const driver: AppDataAssetStoreDriver = {
+    async readIndexJson() { return json; },
+    async writeIndexJson(nextJson, expectedRevision) {
+      const revision = (JSON.parse(json) as { revision: number }).revision;
+      if (revision !== expectedRevision) throw new Error('revision conflict');
+      json = JSON.stringify({ ...JSON.parse(nextJson), revision: revision + 1 });
+    },
+    async writeAssetFile(path, bytes) { files.set(path, bytes.slice()); return path; },
+    async deleteAssetFile(path) { files.delete(path); },
+    assetPathToSrc(path) { return `asset://local/${path}`; },
+  };
+  return { driver, files };
+}
+
 describe('pet-app-data-asset-store', () => {
+  it('rejects corrupt and unsupported indexes before any mutation', async () => {
+    const corrupt = createDriver('{not-json');
+    await expect(installUploadedAppDataAsset(corrupt, {
+      assetId: 'user:upload/idle',
+      bytes: createWebpBytes(),
+      mime: 'image/webp',
+    })).rejects.toThrow('asset-index-corrupt');
+    expect(corrupt.assetWrites).toEqual([]);
+
+    const unsupported = createDriver(JSON.stringify({ version: 99, assets: [] }));
+    await expect(deleteAppDataAsset(unsupported, 'user:upload/idle')).rejects.toThrow('asset-index-unsupported-schema');
+    expect(unsupported.assetDeletes).toEqual([]);
+  });
+
+  it('passes the loaded index revision to every write', async () => {
+    const driver = createDriver(JSON.stringify({ version: 1, revision: 7, assets: [] }));
+    await installUploadedAppDataAsset(driver, {
+      assetId: 'user:upload/idle',
+      bytes: createWebpBytes(),
+      mime: 'image/webp',
+    });
+    expect(driver.expectedRevisions).toEqual([7]);
+  });
+
+  it('keeps the indexed file when a delete loses its revision race', async () => {
+    const driver = createDriver(JSON.stringify({
+      version: 1,
+      revision: 3,
+      assets: [{ assetId: 'user:upload/idle', src: 'asset://local/uploads/idle.webp', mime: 'image/webp', size: 4, source: 'upload' }],
+    }));
+    driver.writeIndexJson = async () => { throw new Error('revision conflict'); };
+    await expect(deleteAppDataAsset(driver, 'user:upload/idle')).rejects.toThrow('revision conflict');
+    expect(driver.assetDeletes).toEqual([]);
+  });
+
+  it('keeps another window indexed file when an install loses its revision race', async () => {
+    const driver = createDriver(JSON.stringify({
+      version: 1,
+      revision: 3,
+      assets: [{ assetId: 'user:upload/idle', src: 'asset://local/uploads/idle.webp', mime: 'image/webp', size: 4, source: 'upload' }],
+    }));
+    driver.writeIndexJson = async () => { throw new Error('revision conflict'); };
+    await expect(installUploadedAppDataAsset(driver, {
+      assetId: 'user:upload/idle', bytes: createWebpBytes(), mime: 'image/webp',
+    })).rejects.toThrow('revision conflict');
+    expect(driver.assetDeletes).toEqual(driver.assetWrites.map((write) => write.path));
+    expect(driver.assetDeletes).not.toContain('uploads/idle.webp');
+  });
+
+  it('keeps the CAS winner bytes when two windows install different content with the same identity', async () => {
+    const { driver, files } = createCasMemoryStore();
+    const read = driver.readIndexJson;
+    let reads = 0;
+    let release: () => void = () => {};
+    const bothRead = new Promise<void>((resolve) => { release = resolve; });
+    driver.readIndexJson = async () => {
+      const snapshot = await read();
+      reads += 1;
+      if (reads <= 2) {
+        if (reads === 2) release();
+        await bothRead;
+      }
+      return snapshot;
+    };
+    const payloads = [createWebpBytes(32, 32), createWebpBytes(64, 64)];
+    const results = await Promise.allSettled(payloads.map((bytes) => installUploadedAppDataAsset(driver, {
+      assetId: 'user:upload/idle', bytes, mime: 'image/webp',
+    })));
+    const winner = results.findIndex((result) => result.status === 'fulfilled');
+    expect(winner).toBeGreaterThanOrEqual(0);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    const index = await loadAppDataAssetStoreIndex(driver);
+    expect(index.assets).toHaveLength(1);
+    const winnerPath = resolveInstalledUserAssetPath(index.assets[0]!);
+    expect(files.size).toBe(1);
+    expect(files.get(winnerPath!)).toEqual(payloads[winner]);
+    expect(index.assets[0]?.imageSize?.width).toBe(winner === 0 ? 32 : 64);
+  });
+
+  it.each([false, true])('preserves a reinstalled version while old deletion is paused (failure=%s)', async (failDelete) => {
+    const oldAsset: InstalledUserAssetEntry = {
+      assetId: 'user:upload/idle', src: 'asset://local/uploads/idle.webp',
+      mime: 'image/webp', size: 30, source: 'upload',
+    };
+    const { driver, files } = createCasMemoryStore([oldAsset]);
+    files.set('uploads/idle.webp', createWebpBytes(32, 32));
+    const deleteFile = driver.deleteAssetFile;
+    let entered: () => void = () => {};
+    let release: () => void = () => {};
+    const deletionEntered = new Promise<void>((resolve) => { entered = resolve; });
+    const resumeDeletion = new Promise<void>((resolve) => { release = resolve; });
+    driver.deleteAssetFile = async (path) => {
+      if (path === 'uploads/idle.webp') {
+        entered();
+        await resumeDeletion;
+        if (failDelete) throw new Error('file deletion failed');
+      }
+      await deleteFile(path);
+    };
+    const deletion = deleteAppDataAsset(driver, oldAsset.assetId);
+    await deletionEntered;
+    const newBytes = createWebpBytes(64, 64);
+    const newAsset = await installUploadedAppDataAsset(driver, {
+      assetId: oldAsset.assetId, bytes: newBytes, mime: 'image/webp',
+    });
+    release();
+    if (failDelete) await expect(deletion).rejects.toThrow('file deletion failed');
+    else await expect(deletion).resolves.toEqual(oldAsset);
+    const index = await loadAppDataAssetStoreIndex(driver);
+    expect(index.assets).toEqual([newAsset]);
+    expect(files.get(newAsset!.installedPath!)).toEqual(newBytes);
+    expect(newAsset!.installedPath).not.toBe('uploads/idle.webp');
+  });
+
+  it('preserves a committed file when the index writer reports an error after the commit', async () => {
+    const { driver, files } = createCasMemoryStore();
+    const writeIndex = driver.writeIndexJson;
+    driver.writeIndexJson = async (json, revision) => {
+      await writeIndex(json, revision);
+      throw new Error('directory sync failed');
+    };
+    const bytes = createWebpBytes();
+    await expect(installUploadedAppDataAsset(driver, {
+      assetId: 'user:upload/idle', bytes, mime: 'image/webp',
+    })).rejects.toThrow('directory sync failed');
+    const index = await loadAppDataAssetStoreIndex(driver);
+    expect(files.get(index.assets[0]!.installedPath!)).toEqual(bytes);
+  });
+
+  it('resolves concurrent window installs with one CAS winner and keeps its file', async () => {
+    let json: string | null = null;
+    let reads = 0;
+    let releaseReads: () => void = () => {};
+    const bothRead = new Promise<void>((resolve) => { releaseReads = resolve; });
+    const files = new Set<string>();
+    function windowDriver(): AppDataAssetStoreDriver {
+      return {
+        async readIndexJson() {
+          const snapshot = json;
+          reads += 1;
+          if (reads <= 2) {
+            if (reads === 2) releaseReads();
+            await bothRead;
+          }
+          return snapshot;
+        },
+        async writeIndexJson(nextJson, expectedRevision) {
+          const revision = json ? (JSON.parse(json) as { revision: number }).revision : 0;
+          if (revision !== expectedRevision) throw new Error('revision conflict');
+          json = JSON.stringify({ ...JSON.parse(nextJson), revision: revision + 1 });
+        },
+        async writeAssetFile(path) { files.add(path); return path; },
+        async deleteAssetFile(path) { files.delete(path); },
+        assetPathToSrc(path) { return `asset://local/${path}`; },
+      };
+    }
+    const results = await Promise.allSettled(['first', 'second'].map((id) =>
+      installUploadedAppDataAsset(windowDriver(), {
+        assetId: `user:upload/${id}`, bytes: createWebpBytes(), mime: 'image/webp',
+      })));
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    const index = await loadAppDataAssetStoreIndex({ async readIndexJson() { return json; } });
+    expect(index.revision).toBe(1);
+    expect(index.assets).toHaveLength(1);
+    expect(files).toEqual(new Set([index.assets[0]?.installedPath]));
+  });
+
+  it('keeps orphan files when garbage collection loses its index revision', async () => {
+    const driver = createDriver(JSON.stringify({
+      version: 1,
+      assets: [{ assetId: 'user:upload/orphan', src: 'asset://local/uploads/orphan.webp', mime: 'image/webp', size: 4, source: 'upload' }],
+    }));
+    driver.writeIndexJson = async () => { throw new Error('revision conflict'); };
+    const result = await garbageCollectAppDataAssetStore(driver, { activeSuiteId: '', suites: [] });
+    expect(result.deletedAssets).toEqual([]);
+    expect(result.failedAssets[0]?.reason).toBe('revision conflict');
+    expect(driver.assetDeletes).toEqual([]);
+  });
+
   it('loads a sanitized installed asset store index from app data', async () => {
     const driver = createDriver(JSON.stringify({
       version: 1,
@@ -131,15 +333,19 @@ describe('pet-app-data-asset-store', () => {
     const driver = createDriver();
     const bytes = createWebpBytes(320, 240);
 
-    await expect(installUploadedAppDataAsset(driver, {
+    const installed = await installUploadedAppDataAsset(driver, {
       assetId: 'user:upload/idle',
       bytes,
       mime: 'image/webp',
       originalName: ' Idle Pet.webp ',
       sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
-    })).resolves.toEqual({
+    });
+    const path = driver.assetWrites[0]!.path;
+    expect(path).toMatch(/^uploads\/idle\.[a-f0-9]{32}\.webp$/);
+    expect(installed).toEqual({
       assetId: 'user:upload/idle',
-      src: 'asset://local/uploads/idle.webp',
+      src: `asset://local/${path}`,
+      installedPath: path,
       originalName: 'Idle Pet.webp',
       mime: 'image/webp',
       size: bytes.byteLength,
@@ -149,14 +355,15 @@ describe('pet-app-data-asset-store', () => {
     });
 
     expect(driver.assetWrites).toEqual([
-      { path: 'uploads/idle.webp', bytes },
+      { path, bytes },
     ]);
     expect(JSON.parse(driver.indexWrites[driver.indexWrites.length - 1] ?? '')).toEqual({
       version: 1,
       assets: [
         {
           assetId: 'user:upload/idle',
-          src: 'asset://local/uploads/idle.webp',
+          src: `asset://local/${path}`,
+          installedPath: path,
           originalName: 'Idle Pet.webp',
           mime: 'image/webp',
           size: bytes.byteLength,
@@ -183,15 +390,19 @@ describe('pet-app-data-asset-store', () => {
     }));
     const bytes = createPngBytes(192, 256);
 
-    await expect(installImportedAppDataAsset(driver, {
+    const installed = await installImportedAppDataAsset(driver, {
       packageId: 'pkg-1',
       packageAssetId: 'rest-phone',
       bytes,
       mime: 'image/png',
       sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-    })).resolves.toEqual({
+    });
+    const path = driver.assetWrites[0]!.path;
+    expect(path).toMatch(/^imported\/pkg-1\/rest-phone\.[a-f0-9]{32}\.png$/);
+    expect(installed).toEqual({
       assetId: 'user:imported/pkg-1/rest-phone',
-      src: 'asset://local/imported/pkg-1/rest-phone.png',
+      src: `asset://local/${path}`,
+      installedPath: path,
       mime: 'image/png',
       size: bytes.byteLength,
       imageSize: { width: 192, height: 256 },
@@ -201,7 +412,7 @@ describe('pet-app-data-asset-store', () => {
     });
 
     expect(driver.assetWrites).toEqual([
-      { path: 'imported/pkg-1/rest-phone.png', bytes },
+      { path, bytes },
     ]);
     expect(JSON.parse(driver.indexWrites[driver.indexWrites.length - 1] ?? '')).toEqual({
       version: 1,
@@ -215,7 +426,8 @@ describe('pet-app-data-asset-store', () => {
         },
         {
           assetId: 'user:imported/pkg-1/rest-phone',
-          src: 'asset://local/imported/pkg-1/rest-phone.png',
+          src: `asset://local/${path}`,
+          installedPath: path,
           mime: 'image/png',
           size: bytes.byteLength,
           imageSize: { width: 192, height: 256 },
@@ -382,8 +594,10 @@ describe('pet-app-data-asset-store', () => {
       mime: 'image/webp',
     })).rejects.toThrow('index write failed');
 
-    expect(driver.assetWrites.map((write) => write.path)).toEqual(['imported/pkg-1/idle.webp']);
-    expect(driver.assetDeletes).toEqual(['imported/pkg-1/idle.webp']);
+    expect(driver.assetWrites.map((write) => write.path)).toEqual([
+      expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/),
+    ]);
+    expect(driver.assetDeletes).toEqual(driver.assetWrites.map((write) => write.path));
   });
 
   it('installs through staging when the driver supports staged writes', async () => {
@@ -409,14 +623,18 @@ describe('pet-app-data-asset-store', () => {
 
     const bytes = createWebpBytes();
 
-    await expect(installImportedAppDataAsset(driver, {
+    const installed = await installImportedAppDataAsset(driver, {
       packageId: 'pkg-1',
       packageAssetId: 'idle',
       bytes,
       mime: 'image/webp',
-    })).resolves.toEqual({
+    });
+    const path = installed!.installedPath!;
+    expect(path).toMatch(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/);
+    expect(installed).toEqual({
       assetId: 'user:imported/pkg-1/idle',
-      src: 'asset://local//app-data/pet-images/imported/pkg-1/idle.webp',
+      src: `asset://local//app-data/pet-images/${path}`,
+      installedPath: path,
       mime: 'image/webp',
       size: bytes.byteLength,
       imageSize: { width: 1, height: 1 },
@@ -427,8 +645,8 @@ describe('pet-app-data-asset-store', () => {
     expect(driver.assetWrites).toEqual([]);
     expect(driver.stagingCalls).toEqual([
       'create',
-      `write:stage-1:imported/pkg-1/idle.webp:${bytes.byteLength}`,
-      'commit:stage-1:imported/pkg-1/idle.webp',
+      `write:stage-1:${path}:${bytes.byteLength}`,
+      `commit:stage-1:${path}`,
       'cleanup:stage-1',
     ]);
   });
@@ -456,9 +674,11 @@ describe('pet-app-data-asset-store', () => {
       mime: 'image/webp',
     })).rejects.toThrow('index write failed');
 
-    expect(driver.assetDeletes).toEqual(['imported/pkg-1/idle.webp']);
+    const path = driver.assetDeletes[0]!;
+    expect(path).toMatch(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/);
+    expect(driver.assetDeletes).toHaveLength(1);
     expect(driver.stagingCalls).toEqual([
-      'commit:imported/pkg-1/idle.webp',
+      `commit:${path}`,
       'cleanup:stage-1',
     ]);
   });
@@ -704,11 +924,39 @@ describe('pet-app-data-asset-store', () => {
         reason: 'permission denied',
       },
     ]);
-    expect(driver.indexWrites).toEqual([]);
+    expect(JSON.parse(driver.indexWrites[driver.indexWrites.length - 1] ?? '')).toMatchObject({
+      version: 1,
+      assets: [{ assetId: 'user:upload/orphan' }],
+    });
   });
 });
 
 describe('refreshInstalledAssetRegistry', () => {
+  it('refreshes an existing identity after another window installs a new file version', async () => {
+    const path = `uploads/idle.${'a'.repeat(32)}.webp`;
+    const registry = {
+      'user:upload/idle': {
+        type: 'user' as const, assetId: 'user:upload/idle',
+        src: 'asset://local/uploads/idle.webp', hitTestSrc: 'asset://local/uploads/idle.webp',
+      },
+    };
+    const resolvedPaths: string[] = [];
+    const refreshed = await refreshInstalledAssetRegistry(registry, {
+      async readIndexJson() {
+        return JSON.stringify({ version: 1, assets: [{
+          assetId: 'user:upload/idle', installedPath: path, src: `asset://local/${path}`,
+          mime: 'image/webp', size: 30, source: 'upload',
+        }] });
+      },
+      async resolveAssetFilePath(relativePath) { resolvedPaths.push(relativePath); return `/abs/${relativePath}`; },
+      assetPathToSrc(absolutePath) { return `asset://resolved${absolutePath}`; },
+    });
+    expect(refreshed).toBe(1);
+    expect(resolvedPaths).toEqual([path]);
+    expect(registry['user:upload/idle'].src).toBe(`asset://resolved/abs/${path}`);
+    expect(registry['user:upload/idle'].hitTestSrc).toBe(`asset://resolved/abs/${path}`);
+  });
+
   function createRefreshDriver(initialIndexJson: string | null = null) {
     const driver = createDriver(initialIndexJson);
     const resolvedPaths: string[] = [];

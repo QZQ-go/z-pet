@@ -27,6 +27,22 @@ impl ParsedFrontmatter {
     }
 }
 
+#[test]
+fn frozen_frontmatter_parity_fixture_v1() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../../contracts/skill-frontmatter-parity.v1.json")).unwrap();
+    assert_eq!(fixture["version"], 1);
+    for entry in fixture["cases"].as_array().unwrap() {
+        let description = entry.get("repeatDescription").map(|repeated| repeated["text"].as_str().unwrap().repeat(repeated["count"].as_u64().unwrap() as usize));
+        let markdown = description.as_ref().map(|text| format!("---\nname: skill\ndescription: {text}\n---")).unwrap_or_else(|| entry["markdown"].as_str().unwrap().to_owned());
+        let parsed = parse_skill_frontmatter(&markdown);
+        let mut actual = serde_json::json!({"unknown": parsed.unknown});
+        if let Some(name) = parsed.name { actual["name"] = name.into(); }
+        if let Some(description) = parsed.description { actual["description"] = description.into(); }
+        let expected = if entry["expectedRepeat"] == true { serde_json::json!({"name": "skill", "description": description, "unknown": {}}) } else { entry["expected"].clone() };
+        assert_eq!(actual, expected, "fixture case {}", entry["id"]);
+    }
+}
+
 pub(crate) fn valid_skill_name(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= NAME_MAX_CHARS
@@ -41,7 +57,7 @@ pub(crate) fn valid_skill_name(value: &str) -> bool {
 
 fn bounded_text(value: &str, max_chars: usize) -> bool {
     !value.is_empty()
-        && value.len() <= max_chars
+        && value.chars().count() <= max_chars
         && !value.chars().any(|c| c.is_control() && !matches!(c, '\t'))
 }
 
@@ -64,16 +80,21 @@ fn unquote_scalar(value: &str) -> &str {
     value
 }
 
+fn trim_scalar(value: &str) -> &str {
+    value.trim_matches(|character| matches!(character, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'))
+}
+
 pub(crate) fn parse_skill_frontmatter(markdown: &str) -> ParsedFrontmatter {
     let mut result = ParsedFrontmatter::empty();
-    let mut lines = markdown.split('\n');
-    if lines.next().map(str::trim) != Some("---") {
+    let normalized = markdown.replace("\r\n", "\n").replace('\r', "\n");
+    let mut lines = normalized.split('\n');
+    if lines.next().map(trim_scalar) != Some("---") {
         return result;
     }
 
     let mut closed = false;
     for line in lines {
-        if line.trim() == "---" {
+        if trim_scalar(line) == "---" {
             closed = true;
             break;
         }
@@ -91,7 +112,7 @@ pub(crate) fn parse_skill_frontmatter(markdown: &str) -> ParsedFrontmatter {
         if !valid_key(key) {
             continue;
         }
-        let value = unquote_scalar(line[colon + 1..].trim()).trim();
+        let value = unquote_scalar(trim_scalar(&line[colon + 1..]));
         if key == "name" && result.name.is_none() && valid_skill_name(value) {
             result.name = Some(value.to_owned());
             continue;
@@ -125,13 +146,13 @@ pub(crate) fn parse_skill_frontmatter(markdown: &str) -> ParsedFrontmatter {
 /// (possibly empty) when a closed frontmatter block leads the document.
 pub(crate) fn strip_frontmatter_body(markdown: &str) -> &str {
     let mut lines = markdown.split('\n');
-    if lines.next().map(str::trim) != Some("---") {
+    if lines.next().map(trim_scalar) != Some("---") {
         return markdown;
     }
     let mut consumed = markdown.find('\n').map(|index| index + 1).unwrap_or(0);
     for line in lines {
         let line_len = line.len();
-        if line.trim() == "---" {
+        if trim_scalar(line) == "---" {
             let body_start = consumed + line_len;
             return markdown
                 .get(body_start..)

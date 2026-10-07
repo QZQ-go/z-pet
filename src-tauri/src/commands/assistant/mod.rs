@@ -385,6 +385,51 @@ fn app_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .app_data_dir()
         .map_err(|_| "workspace-unavailable".into())
 }
+
+pub(crate) fn verify_inbox_package_path(app: &tauri::AppHandle, path: &Path) -> Result<(), String> {
+    verify_inbox_package_path_in_root(&app_root(app)?, path)
+}
+
+fn verify_inbox_package_path_in_root(root: &Path, path: &Path) -> Result<(), String> {
+    let relative = path
+        .strip_prefix(root)
+        .map_err(|_| "unsafe-path".to_owned())?;
+    let parts: Vec<_> = relative
+        .components()
+        .map(|part| match part {
+            std::path::Component::Normal(part) => part.to_str().ok_or("unsafe-path"),
+            _ => Err("unsafe-path"),
+        })
+        .collect::<Result<_, _>>()
+        .map_err(str::to_owned)?;
+    if parts.len() != 6
+        || parts[0] != "assistant"
+        || parts[2] != "workspace"
+        || parts[3] != "inbox"
+        || parts[1].len() != 64
+        || !parts[1].bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err("unsafe-path".to_owned());
+    }
+    let mut ancestor = root.to_path_buf();
+    for part in &parts {
+        ancestor.push(part);
+        if fs::symlink_metadata(&ancestor)
+            .map_err(|_| "unsafe-path".to_owned())?
+            .file_type()
+            .is_symlink()
+        {
+            return Err("unsafe-path".to_owned());
+        }
+    }
+    let workspace = root.join("assistant").join(parts[1]).join("workspace");
+    let request = inbox::read_request(&workspace, parts[4])?;
+    let verified = inbox::verify_payload(&workspace, &request)?;
+    if verified != path {
+        return Err("unsafe-path".to_owned());
+    }
+    Ok(())
+}
 pub(crate) fn is_quick_input_owner(owner: &str) -> bool {
     owner == "pet-quick-input"
 }

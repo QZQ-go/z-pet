@@ -10,6 +10,8 @@ import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-ru
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
 import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
+import type { PetSuitePackageMetadata } from '../suite/pet-suite-package-metadata';
+import type { PetSuitePackageInteractionProfile } from '../suite/pet-suite-interaction-profile';
 
 export type PetRendererPreference = 'webview';
 
@@ -59,6 +61,9 @@ export interface PetSuite {
   name: string;
   /** Local timestamp for when this suite was imported into the current app. */
   importedAt?: string;
+  /** Public package metadata retained across package import and re-export. */
+  packageMetadata?: PetSuitePackageMetadata;
+  interactionProfile?: PetSuitePackageInteractionProfile;
   provenance?: PetSuiteProvenance;
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
@@ -167,18 +172,13 @@ export interface PetWindowPosition {
 export interface PetSuitePackage {
   format: 'zpet';
   version: 2;
-  metadata: {
-    id: string;
-    name: string;
-    author: string;
-    version: string;
-    description: string;
-  };
+  metadata: PetSuitePackageMetadata;
   suite: PetPortableSuite;
 }
 
 export interface PetPortableSuite {
   name: string;
+  interactionProfile?: PetSuitePackageInteractionProfile;
   provenance?: PetSuiteProvenance;
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;

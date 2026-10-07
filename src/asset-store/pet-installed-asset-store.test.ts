@@ -6,10 +6,32 @@ import {
   DEFAULT_INSTALLED_ASSET_STORE_INDEX,
   isSupportedInstalledAssetMime,
   isUserAssetId,
+  resolveInstalledUserAssetPath,
   sanitizeInstalledAssetStoreIndex,
 } from './pet-installed-asset-store';
 
 describe('pet-installed-asset-store', () => {
+  it('resolves immutable install paths and retains the legacy path adapter', () => {
+    const asset = {
+      assetId: 'user:upload/idle', src: 'asset://local/uploads/idle.webp',
+      mime: 'image/webp' as const, size: 30, source: 'upload' as const,
+    };
+    expect(resolveInstalledUserAssetPath(asset)).toBe('uploads/idle.webp');
+    const installedPath = `uploads/idle.${'a'.repeat(32)}.webp`;
+    const sanitized = sanitizeInstalledAssetStoreIndex({ version: 1, assets: [{ ...asset, installedPath }] });
+    expect(sanitized.assets[0]?.installedPath).toBe(installedPath);
+    expect(resolveInstalledUserAssetPath(sanitized.assets[0]!)).toBe(installedPath);
+    for (const invalidPath of [
+      `uploads/other.${'a'.repeat(32)}.webp`,
+      `uploads/../idle.${'a'.repeat(32)}.webp`,
+      `uploads/idle.${'a'.repeat(32)}.png`,
+      `/uploads/idle.${'a'.repeat(32)}.webp`,
+    ]) {
+      expect(resolveInstalledUserAssetPath({ ...asset, installedPath: invalidPath })).toBeNull();
+      expect(sanitizeInstalledAssetStoreIndex({ version: 1, assets: [{ ...asset, installedPath: invalidPath }] }).assets).toEqual([]);
+    }
+  });
+
   it('starts with an empty versioned installed asset index', () => {
     expect(DEFAULT_INSTALLED_ASSET_STORE_INDEX).toEqual({
       version: 1,

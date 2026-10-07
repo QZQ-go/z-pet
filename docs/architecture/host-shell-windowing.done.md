@@ -2,10 +2,18 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-02
-> 更新触发：Agent / 日常桌宠开发实例隔离
+> 最后更新：2026-10-07
+> 更新触发：IPC caller policy、定向签名事件与逐窗口 Capability 隔离
 
 ## 职责
+
+ZP-2026-0109.6 的 IPC 边界由 `contracts/tauri-command-policy.v1.json` 与 `commands/policy.rs` 共同定义。每个应用 command 有明确 domain、caller labels、读写和路径范围；dispatch 先校验 bundled origin 或精确匹配的开发 origin，再校验 command / caller，未知 command 默认拒绝。保留的 AppHandle-only 实现列入 `dispatchGuardedAppHandleCommands` 白名单并同样经过 dispatch 校验，注册表与白名单都有完整覆盖回归。
+
+宿主写入和退出仅 main / tray；console / chat / quick-input 的 presence 恢复及 handoff 操作按真实消费者显式开放。资产、Skills、聊天附件沿用各自托管 root / staging / session 路径检查。Hatch IPC 的旧 runDir 只能指向 `<hatch-root>/<taskId>/run`，packageOutput 只能留在该任务目录；内部 authoring helper 不承担 IPC 授权。
+
+suite / backup / Skill import 接受原生 dialog 增加的 asset protocol scope。该 scope 是进程内共享的路径授权集合，不是持久化授权或按窗口独立的 grant；caller policy 与扩展名 / symlink / 大小限制仍须同时满足。chat 读取 assistant inbox 的例外只允许托管 request 的 payload，并重新核对记录的 hash / size；workspace 中其他文件不能借此读取。
+
+chat action / presence / quick-turn、companion handoff 和 resize editor 经 native 定向 relay，调用窗口决定 source，目标由有限事件矩阵决定。事件由仅存于 native 的随机 key 做 HMAC 签名，签名绑定 event name、实际 receiver 和完整 payload；TS 收件端调用 native verifier，并按窗口订阅，原生 tray listener 也核验签名。这样即使 Tauri 的 `Any` listener 观察到 payload，也不能修改字段冒充另一个事件。handoff / transport ID 与 verifier 有重放检查；取消 / 销毁按 owner 清理活动 handoff。TS 按 event 合并底层订阅，一次验证后向活动 consumer 分发，避免并发 ACK listener 互相消耗验证 receipt；单个 consumer 的异常不阻断其他 consumer。授权和 relay 错误采用 `{ code, stage, retryable, message }`；TS `invokeTauriCommand` 同时接收 Rust object 和 JSON-string 形式，保留结构化字段供调用方处理。既有业务错误仍由原 domain 负责，不在本轮重写。
 
 Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及前端可以通过哪些受控接口使用桌面窗口和原生能力”。
 
@@ -79,26 +87,27 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 
 ### 2. Capability 权限
 
-- `src-tauri/capabilities/default.json`
+`src-tauri/capabilities/` 按正式窗口分配 local-only 权限，不使用 `core:default`、`opener:default`、窗口 wildcard 或 remote origins。`default.json` 只匹配 `main`；其他表面各有一个单窗口 profile，Windows caption 权限作为按平台附加的公共层。
 
-该文件决定哪些窗口可以使用哪些宿主能力。当前稳定窗口 label 为：
+| 窗口 | Capability | 当前权限消费者 |
+| --- | --- | --- |
+| `main` | `default.json` | 桌宠 click-through、置顶、移动 / 尺寸、拖拽 / resize、窗口查询与工具窗口创建；不授予 store、dialog 或 opener |
+| `pet-console` | `pet-console.json` | AI settings / 首启记录的 store load/get/set/save；suite / backup open/save dialogs；许可证文件 reveal 与资源路径解析；聊天 / 图库窗口创建及既有窗口 title/min-size 调整 |
+| `pet-chat` | `pet-chat.json` | AI settings store、附件 / app-tool open dialog、聊天 handoff、空间 / 控制台 launcher 与空间 unminimize；不授予 save dialog 或 opener |
+| `pet-quick-input` | `pet-quick-input.json` | AI settings / 首启记录 store、快速输入 show/hide/focus、聊天 / 控制台 launcher 与 handoff；不授予 dialog/opener |
+| `pet-resize-editor` | `pet-resize-editor.json` | resize handoff 的 event 生命周期、overlay outer-position / click-through / drag / close；不授予创建窗口、store、dialog/opener |
+| `pet-gallery-preview` | `pet-gallery-preview.json` | preferences 订阅与窗口 chrome；不授予创建窗口、store、dialog/opener |
+| `pet-story` | `pet-story.json` | AI settings store、故事窗口 show/focus 与控制台 launcher；产品入口仍受 Story feature policy 控制 |
+| `pet-lab` | `pet-lab.json` | standalone lab 参考素材 open dialog 与窗口 chrome；日常 Lab launcher 仍复用 `pet-console` |
+| `pet-assistant-space` | `assistant-space.json` | preferences 订阅、空间窗口 title / drag / close；不授予创建窗口、store、dialog/opener |
 
-- `main`
-- `pet-console`
-- `pet-chat`
-- `pet-gallery-preview`
-- `pet-quick-input`
+事件订阅同时保留 `core:event:allow-listen` 和 `allow-unlisten`；跨窗口 `.emit()` 使用 `allow-emit-to`。`WebviewWindow.getByLabel()` 经 `window|get_all_windows`，因此 launcher 保留 `allow-get-all-windows`。旧 `pet-assets` event-only capability 已合并到各自 profile；空间 launcher 的 unminimize 已归并到 chat profile。AI store 仍有真实消费者，只有图库 / Lab 的死权限移除；stock store 插件没有 path scope schema，本轮按调用窗口收窄而未迁移 AI settings repository。
 
-当前允许的窗口相关能力包括：
+`withGlobalTauri` 已关闭。前端 API 均经 `@tauri-apps/*` package imports 使用；运行环境检测依赖始终注入的 `__TAURI_INTERNALS__`，遗留 `__TAURI__` presence fallback 不调用该 namespace 的方法。`src/tauri-capabilities.test.ts` 校验正式窗口覆盖、未知窗口拒绝、live store 消费者、dialog / reveal 隔离、event 清理和 Windows chrome 组合权限。
 
-- 创建 webview window：`core:webview:allow-create-webview-window`
-- 创建 / 显示 / 隐藏 / 聚焦窗口：`core:window:allow-create`、`core:window:allow-show`、`core:window:allow-hide`、`core:window:allow-set-focus`
-- 居中、移动与尺寸调整：`core:window:allow-center`、`core:window:allow-set-position`、`core:window:allow-set-size`
-- 桌宠交互与拖拽：`core:window:allow-set-ignore-cursor-events`、`core:window:allow-start-dragging`、`core:window:allow-start-resize-dragging`
-- 读取可见性：`core:window:allow-is-visible`
-- 关闭窗口：`core:window:allow-close`
+`ops:ai-persistence-e2e` / `ops:ai-release-e2e` 把 AI fixture 挂在 `main`，通过临时 `--config` overlay 为该标签添加仅测试的 store load/get/set/save；正式 profile 不添加这些权限，也不修改 `tauri.conf.json`。`ops:ipc-policy-e2e` 使用独立 identifier / HOME 和 `ZPET_IPC_POLICY_E2E` 导航，真实创建全部正式工具标签与未授权标签，验证 presence show/menu、chat 定向认证交接、未选中 suite 路径及未知窗口 exit/window/store 拒绝。fixture overlay 仅为明确列出的探针标签添加 `event:emit-to` 报告通道，没有 wildcard 或应用 command 授权。
 
-新增窗口 label 或新增窗口 API 时，必须同步检查该 capability 文件；不能只改前端窗口创建代码。
+新增窗口 label 或窗口 API 时，必须同步检查对应 profile 和消费者矩阵；不能只改前端窗口创建代码。能力范围变更应在 PR 中明示并由维护者确认后合并。
 
 ### 3. 前端窗口控制器与多窗口入口
 

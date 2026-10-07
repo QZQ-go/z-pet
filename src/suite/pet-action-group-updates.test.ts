@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultTemplateSeededSuite } from '../state/pet-system-suite-template';
-import { updatePetActionGroupState } from './pet-action-group-updates';
+import { projectPetActionGroupState, updatePetActionGroupState } from './pet-action-group-updates';
 import { loadPetPreferences, savePetPreferences, sanitizePetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
 import { updateActiveSuite } from '../state/pet-preferences-service-state';
 import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
@@ -16,6 +16,14 @@ function storage() {
 }
 
 describe('canonical action group updates', () => {
+  it('keeps the canonical material pool when only a reference URL cache changes', () => {
+    const suite = projectPetActionGroupState(createDefaultTemplateSeededSuite());
+    const updated = updatePetActionGroupState(suite, {
+      actionGroups: suite.actionGroups?.map((group) => ({ ...group, imageSrc: '/assets/resolved-cache.webp' })),
+    });
+    expect(updated.actionGroupsV2?.groups.map((group) => group.visual.materialPool))
+      .toEqual(suite.actionGroupsV2?.groups.map((group) => group.visual.materialPool));
+  });
   it('keeps imported materials playable through pool edits, save and reload', () => {
     const ref = { type: 'user' as const, assetId: 'user:imported/whale/feedback-shy' };
     const src = 'asset://local/imported/whale/feedback-shy.webp';

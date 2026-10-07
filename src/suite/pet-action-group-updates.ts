@@ -158,7 +158,7 @@ export function updatePetActionGroupState(
       );
       const imageChanged = changedGroup && legacyGroup &&
         (JSON.stringify(changedGroup.assetRef) !== JSON.stringify(legacyGroup.assetRef) ||
-          changedGroup.imageSrc !== legacyGroup.imageSrc);
+          (!changedGroup.assetRef && changedGroup.imageSrc !== legacyGroup.imageSrc));
       const replacementPool = imageChanged ? projectPetSuiteActionGroupsV2({
         appearanceRefs: {},
         actionEditorActionGroupSettings: {},

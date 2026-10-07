@@ -50,6 +50,19 @@ function createSnapshot(handoffId = "handoff-1") {
 }
 
 describe("pet-chat-companion-stage-lifecycle", () => {
+	it("keeps a mounted stage available when initial readiness precedes handoff registration", async () => {
+		const root = createRoot();
+		const controller = createPetChatCompanionStageLifecycleController({
+			root, traceStore: createAiChatTraceStore(),
+			emit: vi.fn(async () => { throw new Error("relay-unknown-handoff"); }),
+			getIsPresenceFolded: () => false, onPresenceFoldedChange: vi.fn(),
+		});
+		const snapshot = createSnapshot();
+		await controller.sync(snapshot, controller.getMountKey(snapshot));
+		expect(root.querySelector<HTMLElement>("[data-chat-companion-stage]")?.dataset.companionStageStatus).toBe("ready");
+		expect(controller.getRuntimeBridge()).not.toBeNull();
+		controller.dispose();
+	});
 	it('remounts on suite changes, applies pending preview, and cleans up on disposal', async () => {
 		const root = createRoot();
 		const host = root.querySelector<HTMLElement>('[data-chat-companion-stage-runtime]')!;

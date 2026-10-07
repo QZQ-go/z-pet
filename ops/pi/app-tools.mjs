@@ -1,3 +1,5 @@
+import HATCH_INTERACTION_CONTRACT from "../../contracts/hatch-interaction-profile.v1.json" with { type: "json" };
+
 // Application tools expose host-owned app operations. The native broker validates,
 // authorizes and executes them; the worker only declares the contract.
 export const APP_TOOL_NAMES = [
@@ -32,10 +34,10 @@ const HEX64_PATTERN = /^[a-f0-9]{64}$/;
 const WORKFLOWS = new Set(["import-pet-package", "activate-suite"]);
 // Bounded role-aware interaction profile vocabulary (ZP-2026-0083); must
 // mirror the Rust broker and the standalone z-pet-tool repository.
-const HATCH_INTERACTION_ROUTE_CHOICES = new Set(["greet", "observe", "head-pat", "shy", "phone-call", "angry", "confused", "smug", "none"]);
-const HATCH_INTERACTION_FREE_ACTIVITY_CHOICES = new Set(["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"]);
-const HATCH_INTERACTION_FORBIDDEN_STATE_CHOICES = new Set(["shy", "star-eyes", "singing", "crying", "angry", "happy", "sleepy", "smug", "confused"]);
-const HATCH_INTERACTION_ROUTE_STATE_CONFLICTS = new Map([["shy", "shy"], ["angry", "angry"], ["confused", "confused"], ["smug", "smug"]]);
+const HATCH_INTERACTION_ROUTE_CHOICES = new Set(HATCH_INTERACTION_CONTRACT.routeChoices);
+const HATCH_INTERACTION_FREE_ACTIVITY_CHOICES = new Set(HATCH_INTERACTION_CONTRACT.freeActivityChoices);
+const HATCH_INTERACTION_FORBIDDEN_STATE_CHOICES = new Set(HATCH_INTERACTION_CONTRACT.forbiddenStateChoices);
+const HATCH_INTERACTION_ROUTE_STATE_CONFLICTS = new Map(Object.entries(HATCH_INTERACTION_CONTRACT.routeStateConflicts));
 
 const argumentFields = {
   "app_list_capabilities": new Set(),
@@ -57,33 +59,42 @@ const argumentFields = {
   "pet_hatch_prepare_install": new Set(["taskId"]),
 };
 
-function validateHatchInteractionProfile(value) {
-  if (value === undefined || value === null) return;
-  if (typeof value !== "object" || Array.isArray(value)) throw new Error("invalid-arguments");
+export function validateHatchInteractionProfile(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid-arguments");
   const keys = Object.keys(value);
-  const allowed = new Set(["relationship", "upperBodyClick", "lowerBodyClick", "freeActivity", "forbiddenStates"]);
-  if (keys.length === 0 || keys.some((key) => !allowed.has(key))) throw new Error("invalid-arguments");
+  const allowed = new Set(HATCH_INTERACTION_CONTRACT.keys);
+  if (keys.some((key) => !allowed.has(key))) throw new Error("invalid-arguments");
+  const normalized = {};
 
   const forbiddenStates = value.forbiddenStates;
   if (forbiddenStates !== undefined) {
     if (!Array.isArray(forbiddenStates) || forbiddenStates.length === 0
       || new Set(forbiddenStates).size !== forbiddenStates.length
       || forbiddenStates.some((state) => typeof state !== "string" || !HATCH_INTERACTION_FORBIDDEN_STATE_CHOICES.has(state))) throw new Error("invalid-arguments");
+    normalized.forbiddenStates = [...forbiddenStates];
   }
-  if (value.relationship !== undefined
-    && (typeof value.relationship !== "string" || Buffer.byteLength(value.relationship) > 200
-      || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value.relationship))) throw new Error("invalid-arguments");
+  if (value.relationship !== undefined) {
+    if (typeof value.relationship !== "string" || /[\u0000-\u001f\u007f-\u009f]/u.test(value.relationship)) throw new Error("invalid-arguments");
+    const text = value.relationship.replace(/[ \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/gu, " ").replace(/^ +| +$/gu, "");
+    if (Array.from(text).length > HATCH_INTERACTION_CONTRACT.relationshipMaxChars
+      || HATCH_INTERACTION_CONTRACT.sensitiveText.some((fragment) => text.toLowerCase().includes(fragment))) throw new Error("invalid-arguments");
+    if (text) normalized.relationship = text;
+  }
   for (const field of ["upperBodyClick", "lowerBodyClick"]) {
     if (value[field] === undefined) continue;
     if (typeof value[field] !== "string" || !HATCH_INTERACTION_ROUTE_CHOICES.has(value[field])) throw new Error("invalid-arguments");
     const conflictState = HATCH_INTERACTION_ROUTE_STATE_CONFLICTS.get(value[field]);
     if (conflictState !== undefined && Array.isArray(forbiddenStates) && forbiddenStates.includes(conflictState)) throw new Error("invalid-arguments");
+    normalized[field] = value[field];
   }
   if (value.freeActivity !== undefined) {
     if (!Array.isArray(value.freeActivity) || value.freeActivity.length === 0
       || new Set(value.freeActivity).size !== value.freeActivity.length
       || value.freeActivity.some((behavior) => typeof behavior !== "string" || !HATCH_INTERACTION_FREE_ACTIVITY_CHOICES.has(behavior))) throw new Error("invalid-arguments");
+    normalized.freeActivity = [...value.freeActivity];
   }
+  if (Object.keys(normalized).length === 0) throw new Error("invalid-arguments");
+  return normalized;
 }
 
 export function validateAppToolArguments(name, value) {
@@ -109,7 +120,9 @@ export function validateAppToolArguments(name, value) {
           || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value[field]))) throw new Error("invalid-arguments");
     }
     if (typeof value.referencePath !== "string" || !value.referencePath.trim() || value.referencePath.includes("\0") || Buffer.byteLength(value.referencePath) > 4096) throw new Error("invalid-arguments");
-    validateHatchInteractionProfile(value.interactionProfile);
+    if (value.interactionProfile !== undefined && value.interactionProfile !== null) {
+      return { ...value, interactionProfile: validateHatchInteractionProfile(value.interactionProfile) };
+    }
   }
   if (["pet_hatch_status", "pet_hatch_cancel", "pet_hatch_prepare_install"].includes(name)
     && (typeof value.taskId !== "string" || !HATCH_TASK_ID_PATTERN.test(value.taskId))) throw new Error("invalid-arguments");

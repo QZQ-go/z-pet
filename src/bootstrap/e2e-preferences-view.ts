@@ -415,6 +415,11 @@ async function runThemeObserveRole(root: HTMLElement): Promise<void> {
 export async function mountE2ePreferencesView(root: HTMLElement): Promise<void> {
 	const params = new URL(window.location.href).searchParams;
 	const action = params.get('action') ?? 'read';
+	if (action === 'ipc-policy') {
+		const { mountIpcPolicyE2eView } = await import('./e2e-ipc-policy-view');
+		await mountIpcPolicyE2eView(root);
+		return;
+	}
 
 	if (action === 'observe') {
 		await runThemeObserveRole(root);

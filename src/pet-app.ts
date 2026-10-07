@@ -57,8 +57,9 @@ import {
 	resolveResizeEditorSafeMainWindowPosition,
 } from "./shell/pet-resize-editor-geometry";
 import { createPetResizeEditorSession } from "./pet-app/resize-editor-session";
-import { listen } from "@tauri-apps/api/event";
+import { createWindowHandoffId } from "./shell/window-handoff-id";
 import {
+	listenPetResizeEditorEvent as listen,
 	PET_RESIZE_EDITOR_APPLY_EVENT,
 	PET_RESIZE_EDITOR_CANCEL_EVENT,
 	PET_RESIZE_EDITOR_CLOSED_EVENT,
@@ -234,8 +235,7 @@ export async function mountPetApp(
 	}
 
 	function createResizeEditorHandoffId(): string {
-		return globalThis.crypto?.randomUUID?.() ??
-			`resize-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+		return createWindowHandoffId();
 	}
 
 	async function listenForResizeEditorPreviewReady(
@@ -597,7 +597,7 @@ export async function mountPetApp(
 			),
 		);
 			const handleCancel = (payloadHandoffId?: string): void => {
-				if (payloadHandoffId && payloadHandoffId !== handoffId) {
+				if (payloadHandoffId !== handoffId) {
 					return;
 				}
 				if (!resizeEditorSession.beginTerminal("cancel")) {

@@ -35,6 +35,11 @@ pub(super) fn execute_hatch_task_from_resolved_task_dir(
     if !run_dir.starts_with(&task_dir) {
         return Err("Hatch task run directory escaped the task directory".to_string());
     }
+    let request = super::read_required_run_json(&run_dir, "zpet_request.json")?;
+    if let Some(profile) = request.get("pet").and_then(|pet| pet.get("interaction")) {
+        super::interaction::validate_interaction_profile(profile)
+            .map_err(|_| "Hatch task interaction profile is invalid".to_string())?;
+    }
     if hatch_task_cancel_requested(&task_dir)? {
         return load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted);
     }
@@ -100,6 +105,7 @@ pub(super) fn start_hatch_task_pipeline_from_resolved_task_dir(
         return Err("Hatch task run directory escaped the task directory".to_string());
     }
 
+    load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)?;
     {
         let registry = HATCH_TASK_PIPELINES.get_or_init(|| Mutex::new(HashSet::new()));
         let mut pipelines = registry

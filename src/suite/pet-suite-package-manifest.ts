@@ -36,6 +36,11 @@ import {
   type PetActionTemplateValidationIssue,
   type PetActionTemplateDefinitionV1,
 } from '../runtime/pet-action-template-registry';
+import { HATCH_INTERACTION_CONTRACT, validateHatchInteractionProfile } from '../hatch/hatch-interaction-contract';
+import { sanitizePackageMetadata, type PetSuitePackageMetadata } from './pet-suite-package-metadata';
+export { sanitizePackageMetadata, type PetSuitePackageMetadata } from './pet-suite-package-metadata';
+import { sanitizePetSuiteInteractionProfile, type PetSuitePackageInteractionProfile } from './pet-suite-interaction-profile';
+export type { PetSuitePackageInteractionProfile } from './pet-suite-interaction-profile';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
 
@@ -91,12 +96,6 @@ export interface PetSuiteActionGroupsV2Portable {
  * The routes themselves live in `actionRoutes`; this block only records the
  * origin and the constraints the author applied.
  */
-export interface PetSuitePackageInteractionProfile {
-  origin: 'hatch-profile' | 'hatch-default';
-  relationship?: string;
-  forbiddenStates?: string[];
-}
-
 export interface PetSuitePackageManifestAsset {
   path: string;
   mime: PetSuitePackageAssetMime;
@@ -104,14 +103,6 @@ export interface PetSuitePackageManifestAsset {
 }
 
 export type PetSuitePackageManifestAssets = Record<string, PetSuitePackageManifestAsset>;
-
-export interface PetSuitePackageMetadata {
-  id: string;
-  name: string;
-  author: string;
-  version: string;
-  description: string;
-}
 
 export interface PetSuitePackageManifestSuite
   extends Omit<
@@ -163,13 +154,12 @@ export type PetSuitePackageManifestIssue =
   | { code: 'route-invalid'; routeId: string }
   | { code: 'route-dangling-group'; routeId: string; actionGroupId: string }
   | { code: 'material-missing-ref'; actionGroupId: string; materialId: string }
+  | { code: 'invalid-interaction-profile'; fields?: readonly string[] }
   | { code: 'invalid-action-templates'; issues: readonly PetActionTemplateValidationIssue[] };
 
 const PACKAGE_ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*\.(?:png|webp)$/i;
-const PACKAGE_METADATA_ID_PATTERN = /^[A-Za-z0-9._~-]+$/;
 const URL_PROTOCOL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
-const ABSOLUTE_PATH_PATTERN = /^(?:\/|[A-Za-z]:[\\/])/;
 const SUPPORTED_VISUAL_SLOTS = [
   'idle',
   'working',
@@ -234,7 +224,22 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
     actionGroups?: { groups?: Array<{ id?: unknown }> };
     actionRoutes?: { routes?: unknown };
     actionTemplates?: unknown;
+    interactionProfile?: unknown;
   };
+  if (suiteCandidate.interactionProfile !== undefined) {
+    const profile = suiteCandidate.interactionProfile;
+    if (typeof profile !== 'object' || profile === null || Array.isArray(profile)) {
+      return { code: 'invalid-interaction-profile' };
+    }
+    const profileWithoutOrigin = { ...(profile as Record<string, unknown>) };
+    delete profileWithoutOrigin.origin;
+    if (Object.keys(profileWithoutOrigin).length > 0 && !validateHatchInteractionProfile(profileWithoutOrigin)) {
+      const fields = Object.keys(profile as Record<string, unknown>).filter((key) =>
+        !HATCH_INTERACTION_CONTRACT.keys.includes(key) && key !== 'origin',
+      );
+      return { code: 'invalid-interaction-profile', ...(fields.length > 0 ? { fields } : {}) };
+    }
+  }
   if (suiteCandidate.actionTemplates !== undefined) {
     if (!Array.isArray(suiteCandidate.actionTemplates)) {
       return { code: 'invalid-action-templates', issues: [] };
@@ -331,54 +336,6 @@ export function sanitizePetSuitePackageManifest(value: unknown): PetSuitePackage
   };
 }
 
-export function sanitizePackageMetadata(value: unknown): PetSuitePackageMetadata | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return null;
-  }
-
-  const candidate = value as Partial<Record<keyof PetSuitePackageMetadata, unknown>>;
-  const id = sanitizePackageMetadataText(candidate.id, ZPET_PACKAGE_LIMITS.metadataTextMaxLength);
-  const name = sanitizePackageMetadataText(candidate.name, ZPET_PACKAGE_LIMITS.metadataTextMaxLength);
-  if (!id || !name || !PACKAGE_METADATA_ID_PATTERN.test(id)) {
-    return null;
-  }
-
-  return {
-    id,
-    name,
-    author: sanitizePackageMetadataText(candidate.author, ZPET_PACKAGE_LIMITS.metadataTextMaxLength) ?? '',
-    version: sanitizePackageMetadataText(candidate.version, ZPET_PACKAGE_LIMITS.metadataVersionMaxLength) ?? '',
-    description: sanitizePackageMetadataText(candidate.description, ZPET_PACKAGE_LIMITS.metadataDescriptionMaxLength) ?? '',
-  };
-}
-
-function sanitizePackageMetadataText(value: unknown, maxLength: number): string | null {
-  if (value === undefined) {
-    return null;
-  }
-  if (typeof value !== 'string') {
-    return null;
-  }
-
-  const text = value.trim();
-  if (
-    text.length === 0 ||
-    text.length > maxLength ||
-    containsUnsafePortableText(text)
-  ) {
-    return null;
-  }
-
-  return text;
-}
-
-function containsUnsafePortableText(value: string): boolean {
-  return /[\u0000-\u001f\u007f]/u.test(value)
-    || URL_PROTOCOL_PATTERN.test(value)
-    || ABSOLUTE_PATH_PATTERN.test(value)
-    || /(?:api[_-]?key|access[_-]?token|bearer\s+|password\s*=|secret[_-]?key)/iu.test(value);
-}
-
 function sanitizeManifestSuite(
   value: unknown,
   assets: PetSuitePackageManifestAssets,
@@ -435,10 +392,13 @@ function sanitizeManifestSuite(
   const avatar = sanitizeManifestAvatar(candidate.avatar, assets);
   if (candidate.avatar !== undefined && !avatar) return null;
 
-  // A declared but invalid interaction profile summary is dropped instead of
-  // refusing the package: the routes stay authoritative, this block is
-  // display provenance for install previews.
-  const interactionProfile = sanitizeManifestInteractionProfile(candidate.interactionProfile);
+  // Interaction profile is bounded by the shared Hatch contract. A malformed
+  // profile must fail package validation so an unknown provenance token cannot
+  // be presented as a trusted install summary.
+  const interactionProfile = sanitizePetSuiteInteractionProfile(candidate.interactionProfile);
+  if (candidate.interactionProfile !== undefined && !interactionProfile) {
+    return null;
+  }
 
   // A declared but structurally invalid chat stage profile falls back to the
   // identity default instead of refusing the package: it is a shareable
@@ -465,50 +425,6 @@ function sanitizeManifestSuite(
     ...(chatStage ? { chatStage } : {}),
     ...(knowledgeSkill ? { knowledgeSkill } : {}),
   };
-}
-
-function sanitizeManifestInteractionProfile(
-  value: unknown,
-): PetSuitePackageInteractionProfile | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return undefined;
-  }
-
-  const candidate = value as Partial<PetSuitePackageInteractionProfile>;
-  if (candidate.origin !== 'hatch-profile' && candidate.origin !== 'hatch-default') {
-    return undefined;
-  }
-
-  const relationship = candidate.relationship === undefined
-    ? undefined
-    : sanitizePortableBoundedText(candidate.relationship, 200);
-  const forbiddenStates = Array.isArray(candidate.forbiddenStates)
-    && candidate.forbiddenStates.length > 0
-    && candidate.forbiddenStates.length <= 9
-    && candidate.forbiddenStates.every(
-      (state) => typeof state === 'string'
-        && state.length > 0
-        && state.length <= 24
-        && /^[a-z-]+$/.test(state),
-    )
-    ? [...candidate.forbiddenStates]
-    : undefined;
-
-  return {
-    origin: candidate.origin,
-    ...(relationship ? { relationship } : {}),
-    ...(forbiddenStates ? { forbiddenStates } : {}),
-  };
-}
-
-function sanitizePortableBoundedText(value: unknown, maxLength: number): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
-  const text = value.trim();
-  return text.length > 0 && text.length <= maxLength && !containsUnsafePortableText(text)
-    ? text
-    : undefined;
 }
 
 function sanitizeManifestAvatar(

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import {
 	applyFireflySuiteImport,
 	createFireflySuiteImportPlan,
@@ -265,6 +265,7 @@ describe("pet-firefly-suite-import", () => {
 
 	it("precomputes transparent bounds for installed Firefly assets", async () => {
 		const driver = createDriver();
+		const writeAssetFile = vi.spyOn(driver, 'writeAssetFile');
 		const precomputeTransparentBounds = vi.fn(async () => true);
 		const plan = createFireflySuiteImportPlan([
 			{
@@ -274,10 +275,15 @@ describe("pet-firefly-suite-import", () => {
 		]);
 
 		await installFireflySuiteAssets(plan, driver, { precomputeTransparentBounds });
+		const installed = (await loadAppDataAssetStoreIndex(driver)).assets[0]!;
+		expect(installed.assetId).toBe('user:upload/firefly-idle');
+		expect(installed.installedPath).toMatch(/^uploads\/firefly-idle\.[a-f0-9]{32}\.webp$/);
+		expect(installed.src).toBe(driver.assetPathToSrc(installed.installedPath!));
+		expect(writeAssetFile).toHaveBeenCalledWith(installed.installedPath, createWebpBytes());
 
 		expect(precomputeTransparentBounds).toHaveBeenCalledWith(driver, {
 			assetId: "user:upload/firefly-idle",
-			src: "asset://local/uploads/firefly-idle.webp",
+			src: installed.src,
 		});
 		expect(JSON.parse(driver.indexWrites[0] ?? "")).toMatchObject({
 			assets: [

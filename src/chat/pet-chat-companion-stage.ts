@@ -649,7 +649,8 @@ export async function mountPetChatCompanionStage(
 		host.dataset.companionStageAppearanceSlots = Object.keys(appearanceSources).length.toString();
 
 		if (snapshot.handoffId) {
-			await emitStageReady(snapshot.handoffId);
+			// The opener may still be registering the handoff; its request retries readiness.
+			await emitStageReady(snapshot.handoffId).catch(() => undefined);
 		}
 
 		return {

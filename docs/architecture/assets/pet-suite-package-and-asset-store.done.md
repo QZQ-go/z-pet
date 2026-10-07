@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-05（显式模板播放语义的包往返）
+> 最后更新：2026-10-07（canonical builder parity、素材身份优先级与 Hatch provenance 校验）
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化
 
 ## 职责
@@ -376,6 +376,12 @@ PetVisualSlot
 
 当前 `src/suite/pet-suite-package-export.ts` 会先调用 `exportActivePetSuitePackage()` 生成 portable suite fact，再为 appearance refs、action group refs 和 suite gallery items 中的 user/imported assets 建立 package asset id，并通过同一个 user asset -> package asset map 去重。system asset ref 仍保留稳定 system asset id，不复制进 package。
 
+`.zpet` authoring 入口 `ops/build-lore-zpet.mjs` 通过 `ops/load-suite-package-factory.mjs` 消费 `src/suite/pet-suite-package-factory.ts` 的 canonical system suite projection。它不再拥有独立的 action-group、trigger token 或 route 默认表；构建产物的 group id、route id、pool 选择和 V2 `triggerRef` 均来自同一套运行时模板事实。`src/suite/pet-asset-identity.ts` 规定素材身份优先级为 canonical `SuiteAssetRef` 解析结果、owner raw source、最后才是 resolved cache；raw source 与 cache 是运行时投影，不进入 portable manifest。
+
+导入时 `PetSuite.packageMetadata` 保留公开包级 id、name、author、version、description，重新导出使用这份 suite-owned metadata；本机 suite id 与 import instance id 仍独立生成。canonical V2 的 display、material id、enabled、label、weight、tags、cover 与 route graph 原样往返，只重写 package/user asset refs。导出仅从 canonical refs 找回资产 bytes，`appearanceSources`、`imageSrc` 和 `resolvedMaterialSources` 的陈旧值不能替代缺失文件，也不能写入 manifest。
+
+Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v1.json` 约束的 provenance 摘要。manifest 校验使用同一 contract 的 route、free-activity 与 forbidden-state vocabulary；未知 token、冲突或未知字段会产生 `invalid-interaction-profile` 诊断并拒绝包，不能静默降级为可信安装摘要。
+
 桌面端图库上传会先把图片安装到 app data asset store，再把稳定 user asset 引用追加到上传开始时的目标套组。浏览器上传与历史 PNG/WebP Data URL 图库条目会在导出时嵌入包内；无法恢复的图片必须使导出明确失败，不能静默省略图库条目。
 
 当前 package archive / bundle 层允许携带可选 `thumbnails/preview.webp`。该 preview 是用户或 Agent 审阅包内容的辅助 payload，不属于 manifest `assets`，不参与 suite gallery space 恢复，也不会在导入时安装为 user asset。
@@ -533,8 +539,8 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/suite/pet-suite-package-archive.ts`：portable `.zpet` archive 的纯 TypeScript zip reader / writer，负责把 `PetSuitePackageBundle` 序列化为包含 `manifest.json`、`assets/*` 与可选 `thumbnails/preview.webp` 的 archive bytes，并从 archive bytes 读回 manifest、asset payload 与 preview payload 后复用 manifest / bundle 层校验；它不负责文件选择、Tauri 文件系统、导入 staging、hash 计算或安装到 app data asset store。
 - `src/suite/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，为本次导入生成新的 package instance id，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-instance-id>/<asset-id>`，把 appearance refs、动作组 refs、动作组素材池与 gallery items 重写成本机 user refs，再追加为新的本地 suite。导入后的 suite 会生成 `actionGroupsV2`，但公开 v1 manifest 仍保持兼容字段。当前已保证无效 archive 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。重复导入同内容包会继续追加新的本地副本。
 - `src/suite/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 的 appearance refs、动作组 refs 与 suite gallery space 收集 user/imported asset refs，通过注入的 export driver 读取 installed asset bytes，整理 size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes。
-- `src/asset-store/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index，把已校验的 upload 或 imported package asset bytes 写入确定性相对路径，并同步持久化 resolver 可消费的 installed asset index；安装前会校验 PNG / WebP 文件头与图片尺寸，并把新安装 asset 的 `imageSize` 写入 index；当 driver 支持 staging 时，安装会先写入 staging，再 commit 到正式 asset path，index 持久化失败时会回滚刚 commit 的 asset 文件并清理 staging；同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及只清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。`refreshInstalledAssetRegistry()` 负责把磁盘 index 中新出现、但窗口内存 registry 快照缺失的资产就地合并进运行时 registry（套组导入、头像裁切保存后由 UI 路径调用；preferences 读取路径在每次 load / revision reload 时同样执行，覆盖其他窗口），避免只存稳定 assetRef 的头像在导入后解析为空态。
-- `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink；`src-tauri/tauri.conf.json` 的 asset protocol scope 允许 `$APPLOCALDATA/pet-images/**` 和独立的 `$APPLOCALDATA/chat/attachments/**`，不允许聊天数据库或整个应用数据目录。
+- `src/asset-store/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index。每次安装使用独立 UUID 文件名，把相对路径保存在 version-1 index 的可选 `installedPath`；旧条目继续由 asset id / mime 推导原路径，无需迁移目录。安装前校验 PNG / WebP 文件头与图片尺寸，并写入 `imageSize`；支持 staging 的 driver 先写 staging 再 commit，随后用已读 `revision` CAS 更新 index。CAS 失败时按文件路径复查最新 index，只清理本次未被提交的文件；成功替换后尽力清理旧版本。删除先 CAS 移除条目，再删除捕获的文件版本，失败恢复保留最新同身份条目，避免覆盖另一窗口重装结果。Tauri index 写回使用 8 MiB 上限、单调 `revision` CAS、同目录临时文件同步后原子替换；symlink、坏 JSON 和未知 schema 拒绝写回。该模块同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。`refreshInstalledAssetRegistry()` 把磁盘 index 中窗口内存 registry 快照缺失的资产就地合并进运行时 registry；preferences 读取路径在每次 load / revision reload 时同样执行，覆盖其他窗口。
+- `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink。index、image 与 staging 的访问统一检查整个托管根目录，根目录本身为 symlink 时拒绝读 / 写 / 删除；Unix 首次 image 安装或 staging 创建即以 0700 创建根目录，临时原子写入的 image / index 文件为 0600。`src-tauri/tauri.conf.json` 的 asset protocol scope 允许 `$APPLOCALDATA/pet-images/**` 和独立的 `$APPLOCALDATA/chat/attachments/**`，不允许聊天数据库或整个应用数据目录。
 - `src/state/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
 - `src/asset-store/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
 - `src/asset-store/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export。

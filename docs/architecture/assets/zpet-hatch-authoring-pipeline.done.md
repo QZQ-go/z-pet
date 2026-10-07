@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-27（新增 character-context 角色上下文整理入口）
+> 最后更新：2026-10-07（共享 interaction 契约与跨语言执行前校验）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
 
 ## 职责
@@ -135,14 +135,16 @@ Required active slot 缺失会阻断 package；optional gallery candidate 缺失
 
 ## Interaction Profile
 
-`pet_hatch_start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）使用同一词表：
+`pet_hatch_start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）以及 WebView snapshot parser 使用版本化共享 fixture `contracts/hatch-interaction-profile.v1.json`（工具链仓库保留同路径副本）：
 
-- `relationship`：≤200 字符的关系 / 边界摘要，走与 description 相同的低敏文本检查；
+- `relationship`：规范化后 ≤200 个 Unicode scalar values 的关系 / 边界摘要。显式 Unicode 空白词表折叠为 ASCII 空格；C0/C1 控制字符（含换行和 tab）在规范化前拒绝，规范化文本继续检查低敏禁用片段；
 - `upperBodyClick` / `lowerBodyClick`：`greet | observe | head-pat | shy | phone-call | angry | confused | smug | none`，只允许映射到既有 single-image-suite action group（`none` 表示该触发不绑定）；
 - `freeActivity`：`rest-phone | rest-tiptoe | rest-popsicle | rest-looking` 的非空去重子集，作为 scheduler 空闲池成员；
 - `forbiddenStates`：`shy | star-eyes | singing | crying | angry | happy | sleepy | smug | confused` 的非空去重子集，对应 AI 触发 token 会被解绑。
 
 未知字段、超长文本、未知枚举、重复项以及"路由指向同 profile 禁用的状态"会被拒绝，任务不创建。profile 在 prepare 时持久化进 `zpet_request.json` 的 `pet.interaction`；slot 集合与生成 prompt 不因 profile 改变——profile 只决定包内 action routes 与绑定。profile 未提供时沿用默认公式（上半身点击摸头、下半身点击害羞），并在安装预览中以 `interaction-defaults-applied` 风险码明示。
+
+`contracts/hatch-interaction-parity.v1.json` 冻结相同输入与规范化输出，TS、Node worker、Rust 与独立 Python toolchain 都运行该矩阵（包括缺失、null、Unicode 空白、quoted whitespace、C0/C1、未知字段/token、重复项、冲突、敏感文本以及 200/201 个 emoji 的长度边界）。持久化 manifest 在 status、pipeline 启动和每次 executor 调用前重新校验；无效 profile 显式失败，不写回已有任务数据。WebView snapshot 与 `.zpet` manifest 在解析边界拒绝无效 profile。
 
 ## QA
 
@@ -329,7 +331,7 @@ interaction profile 只决定包内 action routes 与绑定来源，不改变 sl
 
 当前落地时已执行：
 
-- `uv run pytest tests/`（z-pet-tool 独立仓库，2026-09-28 全量 61 通过），覆盖 hatch run manifest、interaction profile 校验与高冷男性 / 非人形角色路由回归、敏感信息隔离、provider generate、background removal / final export、QA（含 `qa/interaction-profile.json` 应用报告）、`.zpet` v2 package（actionGroups v2 + actionRoutes + interactionProfile 来源块）和 task snapshot 测试。
+- `uv run pytest tests/`（z-pet-tool 独立仓库），覆盖 hatch run manifest、interaction profile 校验与高冷男性 / 非人形角色路由回归、敏感信息隔离、provider generate、background removal / final export、QA（含 `qa/interaction-profile.json` 应用报告）、`.zpet` v2 package（actionGroups v2 + actionRoutes + interactionProfile 来源块）和 task snapshot 测试；fixture parity 矩阵覆盖 Unicode 空白、控制字符、未知 token、重复项、超长值和冲突路由。
 - `npx vitest run ops/pi/app-tools.test.mjs`（48 通过），覆盖 worker 层 `interactionProfile` 参数校验（未知字段 / 超长 / 冲突拒绝）与 inspect / preview / status 结果校验。
 - `cargo test --lib`（2026-09-28，408 通过），覆盖 native `hatch_task_create` 的 interaction profile 持久化与非法 profile 拒绝、snapshot `interaction` 投影与 QA 报告合并，以及 app tool broker 的参数解析 / HostRequest 携带 / 结果校验器。
 - `npx vitest run src/assistant/assistant-app-tools.test.ts`（14 通过），覆盖 `runHatchStart` 透传 profile、hatch v2 manifest 经 sanitize → inspect → preview 的互动路由与风险码全链路。

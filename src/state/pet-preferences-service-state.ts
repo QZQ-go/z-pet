@@ -207,6 +207,11 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
   return {
     id: overrides.id,
     name: overrides.name,
+    ...(suite.packageMetadata ? { packageMetadata: { ...suite.packageMetadata } } : {}),
+    ...(suite.interactionProfile ? { interactionProfile: { ...suite.interactionProfile,
+      ...(suite.interactionProfile.freeActivity ? { freeActivity: [...suite.interactionProfile.freeActivity] } : {}),
+      ...(suite.interactionProfile.forbiddenStates ? { forbiddenStates: [...suite.interactionProfile.forbiddenStates] } : {}),
+    } } : {}),
     provenance: { type: 'user' },
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     restConfig: { ...(suite.restConfig ?? DEFAULT_PET_REST_CONFIG) },

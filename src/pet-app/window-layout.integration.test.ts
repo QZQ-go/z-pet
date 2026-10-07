@@ -79,6 +79,12 @@ vi.mock("@tauri-apps/api/event", () => ({
 	emit: emitMock,
 }));
 
+vi.mock("../shell/pet-chat-event-relay", () => ({
+	listenAuthenticatedChatEvent: listenMock,
+	emitAuthenticatedChatEvent: emitMock,
+	cancelChatRuntimeHandoff: vi.fn(async () => undefined),
+}));
+
 vi.mock("../shell/pet-resize-editor-window", () => ({
 	resolveResizeEditorOverlayMetrics: resolveResizeEditorOverlayMetricsMock,
 	openPetResizeEditorWindow: openPetResizeEditorWindowMock,
@@ -493,7 +499,12 @@ describe("pet-app window layout", () => {
 			readSandboxPreferences(storage).localAppState.petWindowPosition,
 		).toBeUndefined();
 
+		const handoffId = (getFirstResizeEditorOpenOptions()?.initPayload as { handoffId: string }).handoffId;
+		cancelListener?.({ payload: { handoffId: "other-handoff" } });
 		cancelListener?.({ payload: {} });
+		await flushMicrotasks(2);
+		expect(getLastItem(windowController.setWindowOuterPositionCalls)).toEqual({ x: 100, y: 42 });
+		cancelListener?.({ payload: { handoffId } });
 		await flushMicrotasks(8);
 
 		expect(getLastItem(windowController.setWindowOuterPositionCalls)).toEqual({

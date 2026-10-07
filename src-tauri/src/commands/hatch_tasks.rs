@@ -1,6 +1,7 @@
 use std::{fs, path::Path, time::Instant};
 
 use serde_json::Value;
+use tauri::{Manager, WebviewWindow};
 
 mod cleanup;
 mod constants;
@@ -14,6 +15,7 @@ mod reference;
 mod snapshot;
 mod task_root;
 
+use super::policy;
 use cleanup::{
     cleanup_hatch_task_from_resolved_run, retry_hatch_task_from_resolved_run, RetryHatchTaskRequest,
 };
@@ -36,10 +38,9 @@ use snapshot::{
 use task_root::*;
 
 #[tauri::command]
-pub(crate) fn hatch_task_create(
-    app_handle: tauri::AppHandle,
-    request: Value,
-) -> Result<Value, String> {
+pub(crate) fn hatch_task_create(window: WebviewWindow, request: Value) -> Result<Value, String> {
+    policy::require_command_window(&window, "hatch_task_create")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let root = hatch_task_root(&app_handle)?;
@@ -55,11 +56,13 @@ pub(crate) fn hatch_task_create(
 
 #[tauri::command]
 pub(crate) fn hatch_task_get_status(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     run_dir: Option<String>,
     task_id: Option<String>,
     package_output: Option<String>,
 ) -> Result<Value, String> {
+    policy::require_command_window(&window, "hatch_task_get_status")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         if let Some(task_id) = task_id.as_deref().filter(|_| run_dir.is_none()) {
@@ -71,6 +74,7 @@ pub(crate) fn hatch_task_get_status(
 
         let run_dir =
             resolve_hatch_status_run_dir(&app_handle, run_dir.as_deref(), task_id.as_deref())?;
+        validate_hatch_package_output_for_run(&run_dir, package_output.as_deref())?;
         get_hatch_task_status_from_resolved_run(&run_dir, package_output.as_deref())
     })();
 
@@ -83,10 +87,12 @@ pub(crate) fn hatch_task_get_status(
 
 #[tauri::command]
 pub(crate) fn hatch_task_execute(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     task_id: String,
     stage: String,
 ) -> Result<Value, String> {
+    policy::require_command_window(&window, "hatch_task_execute")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
@@ -103,9 +109,11 @@ pub(crate) fn hatch_task_execute(
 
 #[tauri::command]
 pub(crate) fn hatch_task_start_pipeline(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     task_id: String,
 ) -> Result<Value, String> {
+    policy::require_command_window(&window, "hatch_task_start_pipeline")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
@@ -121,15 +129,18 @@ pub(crate) fn hatch_task_start_pipeline(
 
 #[tauri::command]
 pub(crate) fn hatch_task_cleanup(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     run_dir: Option<String>,
     task_id: Option<String>,
     package_output: Option<String>,
 ) -> Result<Value, String> {
+    policy::require_command_window(&window, "hatch_task_cleanup")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let run_dir =
             resolve_hatch_status_run_dir(&app_handle, run_dir.as_deref(), task_id.as_deref())?;
+        validate_hatch_package_output_for_run(&run_dir, package_output.as_deref())?;
         cleanup_hatch_task_from_resolved_run(&run_dir, package_output.as_deref())
     })();
 
@@ -142,15 +153,18 @@ pub(crate) fn hatch_task_cleanup(
 
 #[tauri::command]
 pub(crate) fn hatch_task_retry(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     task_id: String,
     slot_id: Option<String>,
     retry_kind: Option<String>,
     package_output: Option<String>,
 ) -> Result<Value, String> {
+    policy::require_command_window(&window, "hatch_task_retry")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let run_dir = resolve_hatch_run_dir_for_task_id(&app_handle, &task_id)?;
+        validate_hatch_package_output_for_run(&run_dir, package_output.as_deref())?;
         retry_hatch_task_from_resolved_run(
             &run_dir,
             RetryHatchTaskRequest {
@@ -170,9 +184,11 @@ pub(crate) fn hatch_task_retry(
 
 #[tauri::command]
 pub(crate) fn hatch_task_open_package(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     task_id: String,
 ) -> Result<Value, String> {
+    policy::require_command_window(&window, "hatch_task_open_package")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
@@ -187,10 +203,9 @@ pub(crate) fn hatch_task_open_package(
 }
 
 #[tauri::command]
-pub(crate) fn hatch_task_cancel(
-    app_handle: tauri::AppHandle,
-    task_id: String,
-) -> Result<Value, String> {
+pub(crate) fn hatch_task_cancel(window: WebviewWindow, task_id: String) -> Result<Value, String> {
+    policy::require_command_window(&window, "hatch_task_cancel")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
@@ -317,6 +332,10 @@ fn load_task_snapshot_from_run(
     let package_available = package_output.is_some();
     let package_id = package_output.and_then(package_artifact_id);
     let request = read_required_run_json(&run_dir, "zpet_request.json")?;
+    if let Some(profile) = request.get("pet").and_then(|pet| pet.get("interaction")) {
+        interaction::validate_interaction_profile(profile)
+            .map_err(|_| "Hatch task interaction profile is invalid".to_string())?;
+    }
     let jobs_manifest = read_required_run_json(&run_dir, "jobs.json")?;
     let jobs = jobs_manifest
         .get("jobs")

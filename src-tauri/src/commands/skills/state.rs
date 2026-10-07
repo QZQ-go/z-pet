@@ -4,6 +4,7 @@
 //! `<app-local-data>/skills/registry.json`.
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -63,6 +64,10 @@ pub(crate) struct SkillsState {
     pub(crate) bindings: BTreeMap<String, Vec<BindingEntry>>,
     #[serde(default)]
     pub(crate) discovery: DiscoveryCache,
+    #[serde(skip)]
+    load_blocked: bool,
+    #[serde(skip)]
+    pub(crate) storage_diagnostic: Option<String>,
 }
 
 impl Default for SkillsState {
@@ -74,6 +79,8 @@ impl Default for SkillsState {
             imports: Vec::new(),
             bindings: BTreeMap::new(),
             discovery: DiscoveryCache::default(),
+            load_blocked: false,
+            storage_diagnostic: None,
         }
     }
 }
@@ -128,24 +135,132 @@ impl SkillsState {
     }
 
     pub(crate) fn load(root: &Path) -> Self {
+        match root.symlink_metadata() {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Self::unavailable("skills-state-unsafe-root");
+            }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Self::unavailable("skills-state-unreadable");
+            }
+            _ => {}
+        }
         let path = root.join(STATE_FILE);
-        let Ok(raw) = std::fs::read_to_string(&path) else {
-            return Self::default();
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Err(_) => return Self::unavailable("skills-state-unreadable"),
         };
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            let mut state = Self::default();
+            state.load_blocked = true;
+            state.storage_diagnostic = Some("skills-state-unsafe-file".to_owned());
+            return state;
+        }
+        if metadata.len() > 8 * 1024 * 1024 {
+            let mut state = Self::default();
+            state.load_blocked = true;
+            state.storage_diagnostic = Some("skills-state-too-large".to_owned());
+            return state;
+        }
+        use std::io::Read;
+        let mut raw = String::new();
+        if fs::File::open(&path)
+            .and_then(|file| file.take(8 * 1024 * 1024 + 1).read_to_string(&mut raw))
+            .is_err()
+        {
+            return Self::unavailable("skills-state-unreadable");
+        }
+        if raw.len() > 8 * 1024 * 1024 {
+            return Self::unavailable("skills-state-too-large");
+        }
         match serde_json::from_str::<SkillsState>(&raw) {
             Ok(state) if state.format == STATE_FORMAT && state.version == STATE_VERSION => {
                 Self::sanitize(state)
             }
-            _ => Self::default(),
+            Ok(_) => Self::blocked(root, "skills-state-unsupported-schema", raw.as_bytes()),
+            Err(_) => Self::blocked(root, "skills-state-corrupt", raw.as_bytes()),
         }
     }
 
     pub(crate) fn save(&self, root: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(root)?;
+        self.ensure_writable()?;
+        let existing = Self::load(root);
+        existing.ensure_writable()?;
+        let create_root = !root.exists();
+        fs::create_dir_all(root)?;
+        #[cfg(unix)]
+        if create_root {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+        }
+        #[cfg(not(unix))]
+        let _ = create_root;
         let path = root.join(STATE_FILE);
         let body = serde_json::to_vec_pretty(self)
             .map_err(|error| std::io::Error::other(error.to_string()))?;
-        std::fs::write(path, body)
+        if body.len() > 8 * 1024 * 1024 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "skills-state-too-large",
+            ));
+        }
+        if path
+            .symlink_metadata()
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "skills-state-unsafe-file",
+            ));
+        }
+        use std::io::Write;
+        let mut temporary = tempfile::NamedTempFile::new_in(root)?;
+        temporary.write_all(&body)?;
+        temporary.as_file().sync_all()?;
+        temporary.persist(&path).map_err(|error| error.error)?;
+        #[cfg(unix)]
+        fs::File::open(root)?.sync_all()?;
+        Ok(())
+    }
+
+    pub(crate) fn ensure_writable(&self) -> std::io::Result<()> {
+        if self.load_blocked {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                self.storage_diagnostic
+                    .as_deref()
+                    .unwrap_or("skills-state-load-blocked"),
+            ));
+        }
+        Ok(())
+    }
+
+    fn unavailable(diagnostic: &str) -> Self {
+        let mut state = Self::default();
+        state.load_blocked = true;
+        state.storage_diagnostic = Some(diagnostic.to_owned());
+        state
+    }
+
+    fn blocked(root: &Path, diagnostic: &str, bytes: &[u8]) -> Self {
+        use sha2::{Digest, Sha256};
+        let hash = format!("{:x}", Sha256::digest(bytes));
+        let quarantine = root.join(format!("{}.{}.quarantine", STATE_FILE, &hash[..16]));
+        // Keep the source available for recovery/audit. A quarantined copy
+        // plus `load_blocked` prevents mutation from silently replacing it.
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        if let Ok(mut file) = options.open(quarantine) {
+            use std::io::Write;
+            let _ = file.write_all(bytes).and_then(|_| file.sync_all());
+        }
+        Self::unavailable(diagnostic)
     }
 
     /// Effective invocation for one skill in one suite. Builtin skills default

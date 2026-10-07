@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
+use tauri::{Manager, WebviewWindow};
 
 use super::diagnostics;
+use super::policy;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -89,9 +91,11 @@ pub(crate) fn default_flip_duration_ms() -> u32 {
 
 #[tauri::command]
 pub(crate) fn open_native_pet_dcomp_surface_spike(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     request: NativePetDcompSurfaceOpenRequest,
 ) -> Result<NativePetSurfaceSnapshot, String> {
+    policy::require_main_or_tray(&window, "open_native_pet_dcomp_surface_spike")?;
+    let app_handle = window.app_handle().clone();
     record_native_pet_surface_command("open_native_pet_dcomp_surface_spike", || {
         crate::platform::native_pet_dcomp_surface::open_native_pet_dcomp_surface_spike(
             app_handle, request,
@@ -100,7 +104,10 @@ pub(crate) fn open_native_pet_dcomp_surface_spike(
 }
 
 #[tauri::command]
-pub(crate) fn close_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+pub(crate) fn close_native_pet_dcomp_surface_spike(
+    window: WebviewWindow,
+) -> Result<NativePetSurfaceSnapshot, String> {
+    policy::require_main_or_tray(&window, "close_native_pet_dcomp_surface_spike")?;
     record_native_pet_surface_command("close_native_pet_dcomp_surface_spike", || {
         crate::platform::native_pet_dcomp_surface::close_native_pet_dcomp_surface_spike()
     })
@@ -108,22 +115,30 @@ pub(crate) fn close_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceS
 
 #[tauri::command]
 pub(crate) fn set_native_pet_dcomp_surface_zorder(
+    window: WebviewWindow,
     topmost: bool,
 ) -> Result<NativePetSurfaceSnapshot, String> {
+    policy::require_main_or_tray(&window, "set_native_pet_dcomp_surface_zorder")?;
     record_native_pet_surface_command("set_native_pet_dcomp_surface_zorder", || {
         crate::platform::native_pet_dcomp_surface::set_native_pet_dcomp_surface_zorder(topmost)
     })
 }
 
 #[tauri::command]
-pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+pub(crate) fn show_native_pet_dcomp_surface_spike(
+    window: WebviewWindow,
+) -> Result<NativePetSurfaceSnapshot, String> {
+    policy::require_main_or_tray(&window, "show_native_pet_dcomp_surface_spike")?;
     record_native_pet_surface_command("show_native_pet_dcomp_surface_spike", || {
         crate::platform::native_pet_dcomp_surface::show_native_pet_dcomp_surface_spike()
     })
 }
 
 #[tauri::command]
-pub(crate) fn hide_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+pub(crate) fn hide_native_pet_dcomp_surface_spike(
+    window: WebviewWindow,
+) -> Result<NativePetSurfaceSnapshot, String> {
+    policy::require_main_or_tray(&window, "hide_native_pet_dcomp_surface_spike")?;
     record_native_pet_surface_command("hide_native_pet_dcomp_surface_spike", || {
         crate::platform::native_pet_dcomp_surface::hide_native_pet_dcomp_surface_spike()
     })
@@ -131,7 +146,9 @@ pub(crate) fn hide_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSn
 
 #[tauri::command]
 pub(crate) fn inject_native_pet_dcomp_surface_device_loss(
+    window: WebviewWindow,
 ) -> Result<NativePetSurfaceSnapshot, String> {
+    policy::require_main_or_tray(&window, "inject_native_pet_dcomp_surface_device_loss")?;
     record_native_pet_surface_command("inject_native_pet_dcomp_surface_device_loss", || {
         if !cfg!(debug_assertions)
             || std::env::var("ZPET_DCOMP_DEVICE_LOSS_SMOKE").as_deref() != Ok("1")
@@ -147,7 +164,9 @@ pub(crate) fn inject_native_pet_dcomp_surface_device_loss(
 
 #[tauri::command]
 pub(crate) fn read_native_pet_dcomp_surface_spike_snapshot(
+    window: WebviewWindow,
 ) -> Result<NativePetSurfaceSnapshot, String> {
+    policy::require_main_or_tray(&window, "read_native_pet_dcomp_surface_spike_snapshot")?;
     record_native_pet_surface_command("read_native_pet_dcomp_surface_spike_snapshot", || {
         crate::platform::native_pet_dcomp_surface::read_native_pet_dcomp_surface_spike_snapshot()
     })

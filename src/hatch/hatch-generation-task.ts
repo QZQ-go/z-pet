@@ -1,5 +1,6 @@
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
+import { validateHatchInteractionProfile } from "./hatch-interaction-contract";
 
 export const HATCH_SINGLE_IMAGE_PROFILE_ID = "single-image-suite";
 export const HATCH_TASK_SNAPSHOT_FORMAT = "z-pet-hatch-task-snapshot";
@@ -208,7 +209,8 @@ export type HatchGenerationTaskSnapshotParseFailureReason =
 	| "format-unsupported"
 	| "version-unsupported"
 	| "status-unsupported"
-	| "profile-unsupported";
+	| "profile-unsupported"
+	| "interaction-unsupported";
 
 export type HatchGenerationTaskSnapshotParseResult =
 	| {
@@ -298,6 +300,10 @@ function createHatchGenerationTaskRequestSummary(input: {
 	reference?: HatchGenerationReferenceSummary;
 	interaction?: HatchGenerationInteractionProfile;
 }): HatchGenerationTaskRequest {
+	const interaction = input.interaction === undefined ? undefined : validateHatchInteractionProfile(input.interaction);
+	if (input.interaction !== undefined && interaction === undefined) {
+		throw new Error("Invalid hatch interaction profile");
+	}
 	return {
 		profileId: HATCH_SINGLE_IMAGE_PROFILE_ID,
 		petName: normalizeHatchTaskText(input.petName) || "未命名 Hatch 桌宠",
@@ -309,15 +315,7 @@ function createHatchGenerationTaskRequestSummary(input: {
 					displayName: normalizeHatchTaskText(input.reference.displayName),
 				}
 			: undefined,
-		interaction: input.interaction
-			? {
-					relationship: normalizeOptionalHatchTaskText(input.interaction.relationship),
-					upperBodyClick: input.interaction.upperBodyClick,
-					lowerBodyClick: input.interaction.lowerBodyClick,
-					freeActivity: input.interaction.freeActivity,
-					forbiddenStates: input.interaction.forbiddenStates,
-				}
-			: undefined,
+		interaction,
 	};
 }
 
@@ -338,6 +336,16 @@ export function parseHatchGenerationTaskSnapshot(
 	}
 	if (value.profileId !== HATCH_SINGLE_IMAGE_PROFILE_ID) {
 		return { status: "invalid", reason: "profile-unsupported" };
+	}
+	const interactionForValidation = isRecord(value.interaction) && value.interaction.origin === "hatch-profile"
+		? Object.fromEntries(Object.entries(value.interaction).filter(([key]) => key !== "origin"))
+		: value.interaction;
+	const isInteractionReport = isRecord(value.interaction)
+		&& (value.interaction.origin === "hatch-default" || value.interaction.origin === "hatch-profile")
+		&& Object.keys(value.interaction).every((key) => ["origin", "appliedRoutes", "unapplied"].includes(key))
+		&& Array.isArray(value.interaction.appliedRoutes) && Array.isArray(value.interaction.unapplied);
+	if (value.interaction !== undefined && !isInteractionReport && validateHatchInteractionProfile(interactionForValidation) === undefined) {
+		return { status: "invalid", reason: "interaction-unsupported" };
 	}
 
 	return {
@@ -543,24 +551,10 @@ function parseToolTaskProgress(
 }
 
 function parseToolInteraction(value: unknown): HatchGenerationInteractionProfile | undefined {
-	if (!isRecord(value) || value.origin !== "hatch-profile") {
+	if (!isRecord(value) || (value.origin !== undefined && value.origin !== "hatch-profile")) {
 		return undefined;
 	}
-	const freeActivity = readStringArray(value.freeActivity);
-	const forbiddenStates = readStringArray(value.forbiddenStates);
-	return {
-		relationship: normalizeOptionalHatchTaskText(readString(value.relationship)),
-		upperBodyClick: readString(value.upperBodyClick),
-		lowerBodyClick: readString(value.lowerBodyClick),
-		...(freeActivity.length ? { freeActivity } : {}),
-		...(forbiddenStates.length ? { forbiddenStates } : {}),
-	};
-}
-
-function readStringArray(value: unknown): string[] {
-	return Array.isArray(value)
-		? value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
-		: [];
+	return validateHatchInteractionProfile(Object.fromEntries(Object.entries(value).filter(([key]) => key !== "origin")));
 }
 
 function parseToolReference(value: unknown): HatchGenerationReferenceSummary | undefined {

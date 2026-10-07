@@ -256,18 +256,50 @@ describe('pet chat action events', () => {
 		}));
 	});
 
-	it('passes malformed transport payloads through as unknown values for the runtime adapter to reject', async () => {
+	it('rejects malformed and unwrapped transport payloads before the runtime adapter', async () => {
 		const handler = vi.fn();
 		const listen = vi.fn(async (
 			_eventName: string,
 			callback: (event: { payload: unknown }) => void,
 		): Promise<() => void> => {
 			callback({ payload: null });
+			callback({ payload: actionEvent });
 			return () => {};
 		});
 
 		await listenToPetChatActionSuggestions(handler, { listen });
 
-		expect(handler).toHaveBeenCalledWith(null);
+		expect(handler).not.toHaveBeenCalled();
+	});
+
+	it('rejects action envelopes from the wrong source window', async () => {
+		const handler = vi.fn();
+		const emit = vi.fn(async () => {});
+		await listenToPetChatActionSuggestions(handler, {
+			emit,
+			listen: async (_name, callback) => {
+				callback({ payload: { kind: 'pet-chat-action-transport', version: 1,
+					eventName: PET_CHAT_ACTION_SUGGESTED_EVENT, transportId: 'spoofed',
+					sourceWindow: 'pet-console', targetWindow: 'main', createdAt: '2026-06-01', payload: actionEvent } });
+				return () => {};
+			},
+		});
+		expect(handler).not.toHaveBeenCalled();
+		expect(emit).not.toHaveBeenCalled();
+	});
+
+	it('ignores an ACK with the right id and target but the wrong source', async () => {
+		vi.useFakeTimers();
+		let callback: ((event: { payload: unknown }) => void) | undefined;
+		const promise = emitPetChatActionSuggested(actionEvent, {
+			createTransportId: () => 'ack-source', ackTimeoutMs: 10,
+			listen: async (_name, handler) => { callback = handler; return () => {}; },
+			emit: async () => { callback?.({ payload: { kind: 'pet-chat-action-transport-ack', version: 1,
+				eventName: PET_CHAT_ACTION_SUGGESTED_EVENT, transportId: 'ack-source',
+				sourceWindow: 'pet-console', targetWindow: 'pet-chat', status: 'received', receivedAt: '2026-06-01' } }); },
+		});
+		const rejected = expect(promise).rejects.toThrow('transport-ack-timeout');
+		await vi.advanceTimersByTimeAsync(10);
+		await rejected;
 	});
 });

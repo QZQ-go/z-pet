@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import {
 	applyGanyuSuiteImport,
 	createGanyuSuiteImportPlan,
@@ -301,6 +301,7 @@ describe("pet-ganyu-suite-import", () => {
 
 	it("precomputes transparent bounds for installed Ganyu assets", async () => {
 		const driver = createDriver();
+		const writeAssetFile = vi.spyOn(driver, 'writeAssetFile');
 		const precomputeTransparentBounds = vi.fn(async () => true);
 		const plan = createGanyuSuiteImportPlan([
 			{
@@ -310,10 +311,15 @@ describe("pet-ganyu-suite-import", () => {
 		]);
 
 		await installGanyuSuiteAssets(plan, driver, { precomputeTransparentBounds });
+		const installed = (await loadAppDataAssetStoreIndex(driver)).assets[0]!;
+		expect(installed.assetId).toBe('user:upload/ganyu-idle');
+		expect(installed.installedPath).toMatch(/^uploads\/ganyu-idle\.[a-f0-9]{32}\.webp$/);
+		expect(installed.src).toBe(driver.assetPathToSrc(installed.installedPath!));
+		expect(writeAssetFile).toHaveBeenCalledWith(installed.installedPath, createWebpBytes());
 
 		expect(precomputeTransparentBounds).toHaveBeenCalledWith(driver, {
 			assetId: "user:upload/ganyu-idle",
-			src: "asset://local/uploads/ganyu-idle.webp",
+			src: installed.src,
 		});
 		expect(JSON.parse(driver.indexWrites[0] ?? "")).toMatchObject({
 			assets: [

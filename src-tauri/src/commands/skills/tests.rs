@@ -73,6 +73,15 @@ fn frontmatter_falls_back_to_empty_without_block() {
 }
 
 #[test]
+fn frontmatter_preserves_quoted_whitespace_and_ignores_indented_keys() {
+    let parsed = parse_skill_frontmatter(
+        "---\r\nname: skill\r\ndescription: \"  padded  \"\r\n  nested: ignored\r\n---\r\n",
+    );
+    assert_eq!(parsed.description.as_deref(), Some("  padded  "));
+    assert!(parsed.unknown.is_empty());
+}
+
+#[test]
 fn frontmatter_drops_invalid_names_and_over_long_descriptions() {
     let long = "x".repeat(DESCRIPTION_MAX_CHARS + 1);
     let parsed = parse_skill_frontmatter(&format!(
@@ -251,6 +260,192 @@ fn state_sanitizes_corrupt_payloads() {
     // Import ids must keep the import/ prefix; suite ids must be valid.
     assert!(state.imports.is_empty());
     assert!(state.bindings.is_empty());
+}
+
+#[test]
+fn state_unsupported_schema_is_quarantined_and_refuses_overwrite() {
+    let root = temp_dir("state-unsupported");
+    std::fs::create_dir_all(&root).expect("root");
+    let path = root.join(STATE_FILE);
+    std::fs::write(
+        &path,
+        r#"{"format":"future-skills","version":99,"policy":{}}"#,
+    )
+    .expect("write");
+
+    let state = SkillsState::load(&root);
+    assert_eq!(
+        state.storage_diagnostic.as_deref(),
+        Some("skills-state-unsupported-schema")
+    );
+    assert!(state.save(&root).is_err());
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("source preserved"),
+        r#"{"format":"future-skills","version":99,"policy":{}}"#
+    );
+    assert!(std::fs::read_dir(&root)
+        .expect("root entries")
+        .flatten()
+        .any(|entry| entry.file_name().to_string_lossy().contains("quarantine")));
+}
+
+#[test]
+fn state_corruption_stays_blocked_across_restart_and_does_not_grow_quarantine() {
+    let root = temp_dir("state-corrupt-restart");
+    std::fs::create_dir_all(&root).expect("root");
+    let path = root.join(STATE_FILE);
+    std::fs::write(&path, b"half-written-json").expect("corrupt source");
+    for _ in 0..3 {
+        let mut state = SkillsState::load(&root);
+        assert_eq!(
+            state.storage_diagnostic.as_deref(),
+            Some("skills-state-corrupt")
+        );
+        state.policy.external_discovery = true;
+        assert!(state.ensure_writable().is_err());
+        assert!(state.save(&root).is_err());
+    }
+    assert_eq!(
+        std::fs::read(&path).expect("source retained"),
+        b"half-written-json"
+    );
+    assert_eq!(
+        std::fs::read_dir(&root)
+            .expect("entries")
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains("quarantine"))
+            .count(),
+        1
+    );
+    // Even a freshly created default state cannot overwrite invalid storage.
+    assert!(SkillsState::default().save(&root).is_err());
+}
+
+#[test]
+fn state_restart_ignores_interrupted_temp_and_replace_failure_keeps_registry() {
+    let root = temp_dir("state-crash-restart");
+    let mut state = SkillsState::default();
+    state.policy.external_discovery = true;
+    state.save(&root).expect("save");
+    std::fs::write(root.join(".registry.json.interrupted"), b"partial").expect("interrupted temp");
+    let loaded = SkillsState::load(&root);
+    assert!(loaded.policy.external_discovery);
+    assert!(loaded.storage_diagnostic.is_none());
+    let blocked_root = temp_dir("state-unwritable-parent");
+    std::fs::write(&blocked_root, b"file blocks parent").expect("block root");
+    assert!(loaded.save(&blocked_root).is_err());
+    assert!(SkillsState::load(&root).policy.external_discovery);
+}
+
+#[test]
+fn state_corruption_blocks_import_copy_and_remove_before_file_side_effects() {
+    let base = tempfile::tempdir().expect("tempdir");
+    let root = base.path().join("registry");
+    let origin = base.path().join("new-skill");
+    write_skill(
+        &origin,
+        "---\nname: new-skill\ndescription: Ready.\n---\nBody",
+    );
+    let retained = root.join(IMPORT_DIRECTORY).join("retained");
+    write_skill(
+        &retained,
+        "---\nname: retained\ndescription: Keep.\n---\nKeep body",
+    );
+    std::fs::write(root.join(STATE_FILE), b"corrupt-registry").expect("corrupt state");
+    let mut state = SkillsState::load(&root);
+    state.imports.push(super::state::ImportRecord {
+        skill_id: "import/retained".to_owned(),
+        name: "retained".to_owned(),
+        origin_path: origin.to_string_lossy().into_owned(),
+        mode: "copy".to_owned(),
+        imported_at: 0,
+    });
+    let error =
+        super::import::import_skill_directory(&mut state, &root, &origin, "copy").unwrap_err();
+    assert!(error.contains("skills-state-corrupt"));
+    let error = super::import::remove_import(&mut state, &root, "import/retained").unwrap_err();
+    assert!(error.contains("skills-state-corrupt"));
+    assert!(retained.join(SKILL_ENTRY_FILE).is_file());
+    assert!(!root.join(IMPORT_DIRECTORY).join("new-skill").exists());
+    assert_eq!(
+        std::fs::read(root.join(STATE_FILE)).unwrap(),
+        b"corrupt-registry"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn state_first_import_creates_private_registry_root_before_save() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = tempfile::tempdir().expect("tempdir");
+    let root = base.path().join("registry");
+    let origin = base.path().join("first-skill");
+    write_skill(
+        &origin,
+        "---\nname: first-skill\ndescription: Ready.\n---\nBody",
+    );
+    let mut state = SkillsState::default();
+    super::import::import_skill_directory(&mut state, &root, &origin, "copy").expect("import");
+    assert_eq!(
+        std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    state.save(&root).expect("save after import");
+    assert_eq!(
+        std::fs::metadata(root.join(STATE_FILE))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    assert_eq!(
+        SkillsState::load(&root).imports[0].skill_id,
+        "import/first-skill"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn state_private_permissions_and_symlinks_are_guarded() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = temp_dir("state-private");
+    SkillsState::default().save(&root).expect("save");
+    assert_eq!(
+        std::fs::metadata(&root)
+            .expect("root metadata")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o700
+    );
+    assert_eq!(
+        std::fs::metadata(root.join(STATE_FILE))
+            .expect("file metadata")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    let linked = temp_dir("state-linked");
+    std::os::unix::fs::symlink(&root, &linked).expect("linked root");
+    assert_eq!(
+        SkillsState::load(&linked).storage_diagnostic.as_deref(),
+        Some("skills-state-unsafe-root")
+    );
+    assert!(SkillsState::default().save(&linked).is_err());
+
+    let linked_file_root = temp_dir("state-linked-file");
+    std::fs::create_dir_all(&linked_file_root).expect("root");
+    std::os::unix::fs::symlink(root.join(STATE_FILE), linked_file_root.join(STATE_FILE))
+        .expect("linked file");
+    assert_eq!(
+        SkillsState::load(&linked_file_root)
+            .storage_diagnostic
+            .as_deref(),
+        Some("skills-state-unsafe-file")
+    );
+    assert!(SkillsState::default().save(&linked_file_root).is_err());
 }
 
 #[test]

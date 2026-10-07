@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
+import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
+import interactionFixture from "../../contracts/hatch-interaction-parity.v1.json" with { type: "json" };
 
 const HEX64 = "a".repeat(64);
+
+describe("hatch interaction cross-language fixture v1", () => {
+  for (const entry of interactionFixture.cases) {
+    it(entry.id, () => {
+      const repeated = entry.repeatRelationship;
+      const input = repeated ? { relationship: repeated.text.repeat(repeated.count) } : entry.input;
+      const expected = entry.expectedRepeat ? input : entry.expected;
+      if (expected === null) expect(() => validateHatchInteractionProfile(input)).toThrow("invalid-arguments");
+      else expect(validateHatchInteractionProfile(input)).toEqual(expected);
+    });
+  }
+});
 
 describe("app tool arguments", () => {
   it("accepts the documented shapes for every tool", () => {
@@ -51,6 +64,7 @@ describe("app tool arguments", () => {
     ["hatch start with relative path only", "pet_hatch_start", { petName: "x" }],
     ["hatch profile with unknown field", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { salute: "always" } }],
     ["hatch profile with empty object", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: {} }],
+    ["hatch profile with whitespace only relationship", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { relationship: "   " } }],
     ["hatch profile with unknown route", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { upperBodyClick: "flirt" } }],
     ["hatch profile with overlong relationship", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { relationship: "长".repeat(201) } }],
     ["hatch profile with duplicated forbidden state", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { forbiddenStates: ["shy", "shy"] } }],

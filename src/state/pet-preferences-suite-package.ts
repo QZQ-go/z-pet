@@ -2,6 +2,7 @@ import {
   sanitizePetPreferences,
 } from './pet-preferences-migration';
 import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
+import { sanitizePackageMetadata } from '../suite/pet-suite-package-metadata';
 import {
   cloneGalleryItems,
   createFallbackSuite,
@@ -40,7 +41,7 @@ function createSuitePackageForExport(suite: PetSuite): PetSuitePackage {
   return {
     format: 'zpet',
     version: 2,
-    metadata: {
+    metadata: sanitizePackageMetadata(suite.packageMetadata) ?? {
       id: createPackageMetadataId(packageName),
       name: packageName,
       author: '',
@@ -68,6 +69,9 @@ export function importPetSuitePackage(
     id: importedSuiteId,
     ...portableSuiteWithoutPersona,
     importedAt: new Date().toISOString(),
+    ...(sanitizePackageMetadata((suitePackage as { metadata?: unknown }).metadata)
+      ? { packageMetadata: sanitizePackageMetadata((suitePackage as { metadata?: unknown }).metadata)! }
+      : {}),
     name: resolveImportedSuiteName(
       portableSuiteWithoutPersona.name,
       preferences.suiteLibrary.suites,

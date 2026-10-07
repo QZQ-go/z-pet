@@ -5,9 +5,10 @@ use std::{
     sync::Mutex,
     time::Instant,
 };
-use tauri::Manager;
+use tauri::{Manager, WebviewWindow};
 
 use super::diagnostics;
+use super::policy;
 
 mod placement;
 use placement::WindowState as PetWindowState;
@@ -32,7 +33,9 @@ pub(crate) struct CursorPosition {
 }
 
 #[tauri::command]
-pub(crate) fn cursor_position(app_handle: tauri::AppHandle) -> Result<CursorPosition, String> {
+pub(crate) fn cursor_position(window: WebviewWindow) -> Result<CursorPosition, String> {
+    policy::require_main_or_tray(&window, "cursor_position")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<CursorPosition, String> = (|| {
         let position = app_handle
@@ -53,7 +56,9 @@ pub(crate) fn cursor_position(app_handle: tauri::AppHandle) -> Result<CursorPosi
 }
 
 #[tauri::command]
-pub(crate) fn activate_native_app(app_handle: tauri::AppHandle) -> Result<(), String> {
+pub(crate) fn activate_native_app(window: WebviewWindow) -> Result<(), String> {
+    policy::require_main_or_tray(&window, "activate_native_app")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result = crate::platform::macos::activate_native_app(app_handle);
 
@@ -65,13 +70,26 @@ pub(crate) fn activate_native_app(app_handle: tauri::AppHandle) -> Result<(), St
 }
 
 #[tauri::command]
-pub(crate) fn exit_app(app_handle: tauri::AppHandle) {
+pub(crate) fn exit_app(window: WebviewWindow) -> Result<(), String> {
+    policy::require_main_or_tray(&window, "exit_app")?;
+    let app_handle = window.app_handle().clone();
     app_handle.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
 pub(crate) fn read_pet_window_state(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
+    layout: Option<WindowLayout>,
+    legacy_position: Option<PetWindowPosition>,
+) -> Result<PetWindowRestore, String> {
+    policy::require_main_or_tray(&window, "read_pet_window_state")?;
+    let app_handle = window.app_handle().clone();
+    read_pet_window_state_for_app(&app_handle, layout, legacy_position)
+}
+
+fn read_pet_window_state_for_app(
+    app_handle: &tauri::AppHandle,
     layout: Option<WindowLayout>,
     legacy_position: Option<PetWindowPosition>,
 ) -> Result<PetWindowRestore, String> {
@@ -99,10 +117,12 @@ pub(crate) fn read_pet_window_state(
 
 #[tauri::command]
 pub(crate) fn write_pet_window_state(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     position: Option<PetWindowPosition>,
     layout: Option<WindowLayout>,
 ) -> Result<(), String> {
+    policy::require_main_or_tray(&window, "write_pet_window_state")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let has_position = position.is_some();
     let result: Result<(), String> = (|| {
@@ -152,10 +172,12 @@ pub(crate) fn write_pet_window_state(
 
 #[tauri::command]
 pub(crate) fn sync_pet_window_frame(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     position: PetWindowPosition,
     size: PetWindowSize,
 ) -> Result<(), String> {
+    policy::require_main_or_tray(&window, "sync_pet_window_frame")?;
+    let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result = sync_main_window_frame(app_handle, position, size);
 
@@ -385,7 +407,7 @@ fn sync_main_window_frame(
 }
 
 pub(crate) fn restore_main_window_position(app: &mut tauri::App) -> Result<(), String> {
-    let state = read_pet_window_state(app.handle().clone(), None, None)?;
+    let state = read_pet_window_state_for_app(&app.handle().clone(), None, None)?;
     let Some(position) = state.position else {
         return Ok(());
     };

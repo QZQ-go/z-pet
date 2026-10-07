@@ -157,6 +157,8 @@ export function mapManifestIssueToFailureReason(
 			return "invalid-action-routes";
 		case "invalid-action-templates":
 			return "invalid-action-templates";
+		case "invalid-interaction-profile":
+			return "invalid-manifest";
 		default:
 			return "invalid-manifest";
 	}
@@ -264,6 +266,7 @@ export async function importPetSuitePackageBundleWithResult(
 			metadata: bundle.manifest.metadata,
 			suite: {
 				name: bundle.manifest.suite.name,
+				...(bundle.manifest.suite.interactionProfile ? { interactionProfile: bundle.manifest.suite.interactionProfile } : {}),
 				...(bundle.manifest.suite.provenance ? { provenance: bundle.manifest.suite.provenance } : {}),
 				schedulerConfig: bundle.manifest.suite.schedulerConfig,
 				...(bundle.manifest.suite.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),

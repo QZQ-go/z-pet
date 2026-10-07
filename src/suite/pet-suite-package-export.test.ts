@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { sanitizePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
+import { createSystemBackedPetSuiteManifest } from './pet-suite-package-factory';
+import { createPetSuitePackageBundle } from './pet-suite-package-bundle';
+import { importPetSuitePackageBundleWithResult } from './pet-suite-package-import';
 import {
   exportActivePetSuitePackageArchive,
   type PetSuitePackageExportDriver,
@@ -61,6 +64,64 @@ function createDriver(): PetSuitePackageExportDriver {
 }
 
 describe('pet-suite-package-export', () => {
+	it('preserves V2 material, group, package, and interaction metadata through import and export', async () => {
+		const manifest = createSystemBackedPetSuiteManifest({
+			id: 'author-suite', name: 'Author Suite', author: 'Author', version: '3.2.1', description: 'Shared character lore',
+		});
+		manifest.suite.interactionProfile = { origin: 'hatch-profile', relationship: 'Trusted colleague', upperBodyClick: 'observe', freeActivity: ['rest-phone'], forbiddenStates: ['shy'] };
+		const rest = manifest.suite.actionGroups.groups.find((group) => group.id === 'rest-phone')!;
+		rest.display = { name: 'Rest', description: 'Custom description' };
+		rest.visual.materialPool.materials[0] = {
+			...rest.visual.materialPool.materials[0],
+			label: 'Alt costume', weight: 0, tags: ['evening', 'casual'], enabled: false,
+		};
+		const bundle = createPetSuitePackageBundle(manifest, {})!;
+		const imported = await importPetSuitePackageBundleWithResult(sanitizePetPreferences({}), bundle, {
+			async readIndexJson() { return null; }, async writeIndexJson() {}, async writeAssetFile() { throw new Error('system-only fixture'); },
+			async deleteAssetFile() {}, assetPathToSrc(path: string) { return path; },
+		}, { createPackageInstanceId: () => 'metadata-roundtrip' });
+		expect(imported.status).toBe('imported');
+		if (imported.status !== 'imported') throw new Error('Expected import');
+		const archive = await exportActivePetSuitePackageArchive(imported.preferences, createDriver(), imported.importedSuiteId);
+		const roundtrip = await parsePetSuitePackageArchive(archive!);
+		expect(roundtrip?.manifest.metadata).toEqual(manifest.metadata);
+		expect(roundtrip?.manifest.suite.interactionProfile).toEqual(manifest.suite.interactionProfile);
+		expect(roundtrip?.manifest.suite.actionGroups).toEqual(manifest.suite.actionGroups);
+		expect(roundtrip?.manifest.suite.actionRoutes).toEqual(manifest.suite.actionRoutes);
+	});
+
+	it('exports canonical refs while ignoring stale raw sources and resolved caches', async () => {
+		const manifest = createSystemBackedPetSuiteManifest({ id: 'identity', name: 'Identity', author: '', version: '', description: '' });
+		const groups = manifest.suite.actionGroups;
+		const idle = groups.groups.find((group) => group.id === 'idle')!;
+		idle.visual.materialPool.materials[0].assetRef = { type: 'user', assetId: 'user:upload/custom-idle' };
+		const preferences = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: 'identity', suites: [{
+			id: 'identity', name: 'Identity', appearanceSources: { idle: 'data:image/png;base64,STALE' },
+			appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/custom-idle' } },
+			actionEditorActionGroupSettings: {}, createdActionGroups: [], galleryItems: [], actionGroupsV2: groups,
+		}] } });
+		const suite = preferences.suiteLibrary.suites[0];
+		suite.actionGroups![0].imageSrc = 'data:image/png;base64,STALE-IMAGE';
+		(suite.actionGroupMaterialPools![0] as { resolvedMaterialSources?: Record<string, string> }).resolvedMaterialSources = {
+			'user:upload/custom-idle': 'asset://stale-cache',
+		};
+		const archive = await exportActivePetSuitePackageArchive(preferences, createDriver());
+		const exported = await parsePetSuitePackageArchive(archive!);
+		expect(exported?.manifest.suite.appearanceRefs.idle).toEqual({ type: 'package', assetId: 'idle' });
+		expect(exported?.assets.idle.bytes).toEqual(WEBP_BYTES);
+		expect(exported?.manifest.suite.actionGroups.groups[0].visual.materialPool.materials[0].assetRef).toEqual({ type: 'package', assetId: 'idle' });
+		expect(JSON.stringify(exported?.manifest)).not.toMatch(/STALE|stale-cache|imageSrc|resolvedMaterialSources|appearanceSources/);
+	});
+
+	it('fails when canonical asset bytes are missing even if a raw source is present', async () => {
+		const preferences = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: 'missing', suites: [{
+			id: 'missing', name: 'Missing', appearanceSources: { idle: 'data:image/webp;base64,RAW' },
+			appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/missing' } },
+			actionEditorActionGroupSettings: {}, createdActionGroups: [], galleryItems: [],
+		}] } });
+		await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
+	});
+
 	it('exports the default suite with built-in system asset refs', async () => {
 		const preferences = sanitizePetPreferences({});
 

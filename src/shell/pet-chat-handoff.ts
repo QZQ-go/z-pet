@@ -1,8 +1,5 @@
-import {
-	emit as tauriEmit,
-	listen as tauriListen,
-	type UnlistenFn,
-} from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { cancelChatRuntimeHandoff, emitAuthenticatedChatEvent, listenAuthenticatedChatEvent } from './pet-chat-event-relay';
 import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
@@ -123,10 +120,16 @@ function isCompanionStagePayload(
 	value: unknown,
 	handoffId: string,
 ): value is PetChatCompanionStageEventPayload {
-	return (
+	const valid = (
 		typeof value === "object"
 		&& value !== null
 		&& (value as Partial<PetChatCompanionStageEventPayload>).handoffId === handoffId
+	);
+	if (!valid) return false;
+	const candidate = value as Partial<PetChatCompanionStageEventPayload>;
+	return (
+		(candidate.sourceWindow === undefined || candidate.sourceWindow === PET_CHAT_WINDOW_LABEL)
+		&& (candidate.targetWindow === undefined || candidate.targetWindow === PET_CHAT_MAIN_WINDOW_LABEL)
 	);
 }
 
@@ -171,29 +174,35 @@ export async function emitPetChatCompanionStageReady(
 	payload: PetChatCompanionStageReadyPayload,
 	options: { emit?: PetChatHandoffEmit } = {},
 ): Promise<void> {
-	await (options.emit ?? tauriEmit)(PET_CHAT_COMPANION_STAGE_READY_EVENT, payload);
+	await (options.emit ?? emitAuthenticatedChatEvent)(PET_CHAT_COMPANION_STAGE_READY_EVENT, {
+		...payload, sourceWindow: PET_CHAT_WINDOW_LABEL, targetWindow: PET_CHAT_MAIN_WINDOW_LABEL,
+	});
 }
 
 export async function emitPetChatCompanionStageFailed(
 	payload: PetChatCompanionStageEventPayload,
 	options: { emit?: PetChatHandoffEmit } = {},
 ): Promise<void> {
-	await (options.emit ?? tauriEmit)(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, payload);
+	await (options.emit ?? emitAuthenticatedChatEvent)(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, {
+		...payload, sourceWindow: PET_CHAT_WINDOW_LABEL, targetWindow: PET_CHAT_MAIN_WINDOW_LABEL,
+	});
 }
 
 export async function emitPetChatCompanionStageClosing(
 	payload: PetChatCompanionStageEventPayload,
 	options: { emit?: PetChatHandoffEmit } = {},
 ): Promise<void> {
-	await (options.emit ?? tauriEmit)(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, payload);
+	await (options.emit ?? emitAuthenticatedChatEvent)(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, {
+		...payload, sourceWindow: PET_CHAT_WINDOW_LABEL, targetWindow: PET_CHAT_MAIN_WINDOW_LABEL,
+	});
 }
 
 export function createPetChatHandoffController(
 	options: CreatePetChatHandoffControllerOptions = {},
 ): PetChatHandoffController {
 	const getMainWindow = options.getMainWindow ?? defaultGetMainWindow;
-	const listen = options.listen ?? tauriListen;
-	const emit = options.emit ?? tauriEmit;
+	const listen = options.listen ?? listenAuthenticatedChatEvent;
+	const emit = options.emit ?? emitAuthenticatedChatEvent;
 	const readyTimeoutMs = options.readyTimeoutMs ?? PET_CHAT_COMPANION_STAGE_READY_TIMEOUT_MS;
 	const setTimer = options.setTimer ?? ((handler, timeoutMs) => setTimeout(handler, timeoutMs));
 	const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer));
@@ -210,6 +219,10 @@ export function createPetChatHandoffController(
 		size: { width: number; height: number };
 		scaleFactor: number;
 	} | null = null;
+	// Handoff IDs are generated per transition and act as one-time nonces for
+	// global event delivery. A duplicate ready/failed event cannot replay a
+	// completed transition.
+	const consumedHandoffIds = new Set<string>();
 
 	function setState(nextState: PetChatHandoffState): void {
 		state = nextState;
@@ -334,6 +347,7 @@ export function createPetChatHandoffController(
 		}
 
 		const handoffId = currentHandoffId ?? "unknown";
+		void cancelChatRuntimeHandoff(handoffId).catch(() => undefined);
 		setState("chatUndocking");
 		clearReadyTimer();
 		cleanupListeners();
@@ -389,6 +403,12 @@ export function createPetChatHandoffController(
 			if (!isCompanionStageReadyPayload(event.payload, handoffId)) {
 				return;
 			}
+			if (consumedHandoffIds.has(handoffId)) return;
+			if (consumedHandoffIds.size >= 64) {
+				const oldest = consumedHandoffIds.values().next().value;
+				if (oldest) consumedHandoffIds.delete(oldest);
+			}
+			consumedHandoffIds.add(handoffId);
 
 			void activateChatStage(handoffId);
 		});
@@ -495,6 +515,7 @@ export function createPetChatHandoffController(
 		},
 		recover,
 		dispose() {
+			if (currentHandoffId) void cancelChatRuntimeHandoff(currentHandoffId).catch(() => undefined);
 			clearReadyTimer();
 			cleanupListeners();
 			currentHandoffId = null;

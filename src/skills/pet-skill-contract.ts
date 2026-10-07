@@ -135,7 +135,7 @@ const SKILL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
 const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/:_-]{0,191}$/u;
 const HEX64_PATTERN = /^[a-f0-9]{64}$/u;
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
+const CONTROL_CHARS_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u;
 
 export function isPetSkillNameCandidate(value: unknown): value is string {
 	return typeof value === 'string'
@@ -171,8 +171,11 @@ export function parsePetSkillFrontmatter(markdown: string): ParsedPetSkillFrontm
 			closed = true;
 			break;
 		}
+		if (line.startsWith(' ') || line.startsWith('\t')) {
+			continue;
+		}
 
-		const match = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/u.exec(line);
+		const match = /^([A-Za-z0-9_-]+):[ \t]*([\s\S]*)$/u.exec(line);
 		if (!match) {
 			continue;
 		}
@@ -190,7 +193,7 @@ export function parsePetSkillFrontmatter(markdown: string): ParsedPetSkillFrontm
 		if (key !== 'name' && key !== 'description'
 			&& Object.keys(result.unknown).length < PET_SKILL_LIMITS.unknownFieldMaxCount
 			&& isBoundedSkillText(value, PET_SKILL_LIMITS.unknownFieldMaxLength)) {
-			result.unknown[key] = value;
+			Object.defineProperty(result.unknown, key, { value, enumerable: true, configurable: true, writable: true });
 		}
 	}
 
@@ -212,7 +215,7 @@ function unquoteFrontmatterScalar(value: string): string {
 }
 
 function isBoundedSkillText(value: string, maxLength: number): boolean {
-	return value.length > 0 && value.length <= maxLength && !CONTROL_CHARS_PATTERN.test(value);
+	return value.length > 0 && Array.from(value).length <= maxLength && !CONTROL_CHARS_PATTERN.test(value);
 }
 
 export function sanitizePetSkillInvocationMode(value: unknown): PetSkillInvocationMode | undefined {
@@ -228,7 +231,7 @@ export function sanitizePetSkillImportMode(value: unknown): PetSkillImportMode |
 }
 
 function sanitizeBoundedString(value: unknown, maxLength: number): string | undefined {
-	if (typeof value !== 'string' || value.length === 0 || value.length > maxLength) {
+	if (typeof value !== 'string' || value.length === 0 || Array.from(value).length > maxLength) {
 		return undefined;
 	}
 	if (CONTROL_CHARS_PATTERN.test(value)) {

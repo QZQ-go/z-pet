@@ -18,6 +18,29 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+#[test]
+fn ipc_hatch_paths_are_bound_to_one_managed_task() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("hatch-tasks");
+    let task = root.join("hatch-abc123");
+    let run = task.join("run");
+    fs::create_dir_all(&run).unwrap();
+    let canonical_run = run.canonicalize().unwrap();
+    assert_eq!(resolve_managed_hatch_run_dir(&root, run.to_str().unwrap()).unwrap(), canonical_run);
+    let outside = temp.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    assert!(resolve_managed_hatch_run_dir(&root, outside.to_str().unwrap()).is_err());
+    assert!(resolve_managed_hatch_run_dir(&root, task.to_str().unwrap()).is_err());
+    assert!(validate_hatch_package_output_for_run(&canonical_run, Some(task.join("pet.zpet").to_str().unwrap())).is_ok());
+    assert!(validate_hatch_package_output_for_run(&canonical_run, Some(temp.path().join("other.zpet").to_str().unwrap())).is_err());
+    #[cfg(unix)] {
+        std::os::unix::fs::symlink(&outside, task.join("pet.zpet")).unwrap();
+        assert!(validate_hatch_package_output_for_run(&canonical_run, Some(task.join("pet.zpet").to_str().unwrap())).is_err());
+        std::os::unix::fs::symlink(&task, root.join("hatch-alias")).unwrap();
+        assert!(resolve_managed_hatch_run_dir(&root, root.join("hatch-alias/run").to_str().unwrap()).is_err());
+    }
+}
+
 struct WaitingFakeChild {
     killed: bool,
     waited: bool,
@@ -329,6 +352,8 @@ mod reference_staging {
         let invalid_profiles = [
             json!({"salute": "always"}),
             json!({"relationship": "长".repeat(201)}),
+            json!({"relationship": "bad\u{7f}value"}),
+            json!({"relationship": "bad\u{0}value"}),
             json!({"upperBodyClick": "flirt"}),
             json!({"relationship": "see https://example.test/key"}),
             json!({"freeActivity": []}),
@@ -354,6 +379,22 @@ mod reference_staging {
             );
         }
 
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn corrupt_persisted_interaction_is_rejected_before_snapshot_and_executor() {
+        let root = create_test_root();
+        let snapshot = create_hatch_task_in_root(&root, &json!({"petName": "fixture"})).unwrap();
+        let task_dir = root.join(snapshot["taskId"].as_str().unwrap());
+        let run_dir = task_dir.join("run").canonicalize().unwrap();
+        let mut request = read_required_run_json(&run_dir, "zpet_request.json").unwrap();
+        request["pet"]["interaction"] = json!({"upperBodyClick": "unknown-route"});
+        write_hatch_run_json(&run_dir.join("zpet_request.json"), &request).unwrap();
+        assert!(load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted).is_err());
+        let executor = FakeHatchTaskExecutor::default();
+        assert!(execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor).is_err());
+        assert!(executor.calls.borrow().is_empty());
         let _ = fs::remove_dir_all(root);
     }
 

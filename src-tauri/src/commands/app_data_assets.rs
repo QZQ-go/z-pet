@@ -1,35 +1,33 @@
 use std::{
     fs,
     path::{Component, Path, PathBuf},
+    sync::Mutex,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::ipc::Response;
-use tauri::Manager;
+use tauri::{Manager, WebviewWindow};
 
-use super::diagnostics;
+use super::{diagnostics, policy};
 
 const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 const APP_DATA_ASSET_STAGING_DIRECTORY: &str = ".staging";
 
 const MAX_APP_DATA_ASSET_FILE_BYTES: u64 = 25 * 1024 * 1024;
+const MAX_APP_DATA_ASSET_INDEX_BYTES: usize = 8 * 1024 * 1024;
+static ASSET_INDEX_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+fn asset_store_owner(window: &WebviewWindow, command: &str) -> Result<(), String> {
+    policy::require_command_window(window, command)
+}
 
 #[tauri::command]
-pub(crate) fn read_app_data_asset_index(
-    app_handle: tauri::AppHandle,
-) -> Result<Option<String>, String> {
+pub(crate) fn read_app_data_asset_index(window: WebviewWindow) -> Result<Option<String>, String> {
+    asset_store_owner(&window, "read_app_data_asset_index")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
-    let result: Result<Option<String>, String> = (|| {
-        let index_path = app_data_asset_index_path(&app_handle)?;
-
-        if !index_path.exists() {
-            return Ok(None);
-        }
-
-        fs::read_to_string(index_path)
-            .map(Some)
-            .map_err(|error| error.to_string())
-    })();
+    let result: Result<Option<String>, String> =
+        (|| read_asset_index(&app_data_asset_root(app_handle)?))();
 
     if let Err(error) = &result {
         record_app_data_asset_command_diagnostic(
@@ -45,16 +43,16 @@ pub(crate) fn read_app_data_asset_index(
 
 #[tauri::command]
 pub(crate) fn write_app_data_asset_index(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     json: String,
+    expected_revision: Option<u64>,
 ) -> Result<(), String> {
+    asset_store_owner(&window, "write_app_data_asset_index")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let json_len = json.len();
-    let result: Result<(), String> = (|| {
-        let root = app_data_asset_root(&app_handle)?;
-        fs::create_dir_all(&root).map_err(|error| error.to_string())?;
-        fs::write(root.join(APP_DATA_ASSET_INDEX_FILE), json).map_err(|error| error.to_string())
-    })();
+    let result: Result<(), String> =
+        (|| write_asset_index(&app_data_asset_root(app_handle)?, &json, expected_revision))();
 
     if let Err(error) = &result {
         record_app_data_asset_command_diagnostic(
@@ -68,12 +66,145 @@ pub(crate) fn write_app_data_asset_index(
     result
 }
 
+fn atomic_write_app_data_asset_file(path: &Path, contents: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Invalid app data asset index parent".to_string())?;
+    if path
+        .symlink_metadata()
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("App data asset index must not be a symlink".to_string());
+    }
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    use std::io::Write;
+    temporary
+        .write_all(contents)
+        .map_err(|error| error.to_string())?;
+    temporary
+        .as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
+    temporary.persist(path).map_err(|error| error.to_string())?;
+    #[cfg(unix)]
+    fs::File::open(parent)
+        .and_then(|file| file.sync_all())
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn checked_asset_store_root(root: &Path) -> Result<(), String> {
+    match root.symlink_metadata() {
+        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => Ok(()),
+        Ok(_) => Err("App data asset root must be a directory without symlink".to_owned()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn ensure_private_asset_store_root(root: &Path) -> Result<(), String> {
+    checked_asset_store_root(root)?;
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(root).map_err(|error| error.to_string())?;
+    checked_asset_store_root(root)
+}
+
+fn parse_asset_index(json: &str) -> Result<serde_json::Value, String> {
+    if json.len() > MAX_APP_DATA_ASSET_INDEX_BYTES {
+        return Err("App data asset index is too large".to_owned());
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(json).map_err(|_| "App data asset index is corrupt".to_owned())?;
+    if value.get("version") != Some(&serde_json::json!(1)) {
+        return Err("App data asset index schema is unsupported".to_owned());
+    }
+    if !value.get("assets").is_some_and(serde_json::Value::is_array)
+        || value
+            .get("revision")
+            .is_some_and(|r| r.as_u64().is_none_or(|r| r > 9_007_199_254_740_991))
+    {
+        return Err("App data asset index is corrupt".to_owned());
+    }
+    Ok(value)
+}
+
+fn read_asset_index(root: &Path) -> Result<Option<String>, String> {
+    checked_asset_store_root(root)?;
+    let path = root.join(APP_DATA_ASSET_INDEX_FILE);
+    let metadata = match path.symlink_metadata() {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err("App data asset index must be a regular file without symlink".to_owned());
+    }
+    if metadata.len() > MAX_APP_DATA_ASSET_INDEX_BYTES as u64 {
+        return Err("App data asset index is too large".to_owned());
+    }
+    use std::io::Read;
+    let mut json = String::new();
+    fs::File::open(&path)
+        .and_then(|file| {
+            file.take(MAX_APP_DATA_ASSET_INDEX_BYTES as u64 + 1)
+                .read_to_string(&mut json)
+        })
+        .map_err(|error| error.to_string())?;
+    parse_asset_index(&json)?;
+    Ok(Some(json))
+}
+
+fn write_asset_index(
+    root: &Path,
+    json: &str,
+    expected_revision: Option<u64>,
+) -> Result<(), String> {
+    let expected_revision = expected_revision
+        .ok_or_else(|| "App data asset index expected revision is required".to_owned())?;
+    let mut value = parse_asset_index(json)?;
+    let _guard = ASSET_INDEX_WRITE_LOCK
+        .lock()
+        .map_err(|_| "App data asset index lock failed".to_owned())?;
+    let current = read_asset_index(root)?
+        .map(|json| parse_asset_index(&json))
+        .transpose()?;
+    let revision = current
+        .as_ref()
+        .and_then(|value| value["revision"].as_u64())
+        .unwrap_or(0);
+    if expected_revision != revision {
+        return Err(format!(
+            "App data asset index revision conflict: current {revision}"
+        ));
+    }
+    if revision >= 9_007_199_254_740_991 {
+        return Err("App data asset index revision exhausted".to_owned());
+    }
+    value["revision"] = serde_json::json!(revision + 1);
+    let bytes = serde_json::to_vec_pretty(&value).map_err(|error| error.to_string())?;
+    if bytes.len() > MAX_APP_DATA_ASSET_INDEX_BYTES {
+        return Err("App data asset index is too large".to_owned());
+    }
+    ensure_private_asset_store_root(root)?;
+    atomic_write_app_data_asset_file(&root.join(APP_DATA_ASSET_INDEX_FILE), &bytes)
+}
+
 #[tauri::command]
 pub(crate) fn write_app_data_asset_file(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     path: String,
     bytes: Vec<u8>,
 ) -> Result<String, String> {
+    asset_store_owner(&window, "write_app_data_asset_file")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let byte_len = bytes.len();
     let result: Result<String, String> = (|| {
@@ -91,7 +222,7 @@ pub(crate) fn write_app_data_asset_file(
             .ok_or_else(|| "Invalid app data asset parent".to_string())?;
 
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        fs::write(&asset_path, bytes).map_err(|error| error.to_string())?;
+        atomic_write_app_data_asset_file(&asset_path, &bytes)?;
 
         Ok(asset_path.to_string_lossy().into_owned())
     })();
@@ -110,8 +241,10 @@ pub(crate) fn write_app_data_asset_file(
 
 #[tauri::command]
 pub(crate) fn create_app_data_asset_staging_directory(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
 ) -> Result<String, String> {
+    asset_store_owner(&window, "create_app_data_asset_staging_directory")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<String, String> = (|| {
         let root = app_data_asset_root(&app_handle)?;
@@ -145,11 +278,13 @@ pub(crate) fn create_app_data_asset_staging_directory(
 
 #[tauri::command]
 pub(crate) fn write_app_data_staged_asset_file(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     staging_id: String,
     path: String,
     bytes: Vec<u8>,
 ) -> Result<(), String> {
+    asset_store_owner(&window, "write_app_data_staged_asset_file")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let byte_len = bytes.len();
     let result: Result<(), String> = (|| {
@@ -180,10 +315,12 @@ pub(crate) fn write_app_data_staged_asset_file(
 
 #[tauri::command]
 pub(crate) fn commit_app_data_staged_asset_file(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     staging_id: String,
     path: String,
 ) -> Result<String, String> {
+    asset_store_owner(&window, "commit_app_data_staged_asset_file")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<String, String> = (|| {
         if !is_safe_app_data_asset_path(&path) || !is_safe_app_data_asset_staging_id(&staging_id) {
@@ -210,9 +347,11 @@ pub(crate) fn commit_app_data_staged_asset_file(
 
 #[tauri::command]
 pub(crate) fn delete_app_data_asset_staging_directory(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     staging_id: String,
 ) -> Result<(), String> {
+    asset_store_owner(&window, "delete_app_data_asset_staging_directory")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<(), String> = (|| {
         if !is_safe_app_data_asset_staging_id(&staging_id) {
@@ -255,9 +394,11 @@ pub(crate) fn delete_app_data_asset_staging_directory(
 
 #[tauri::command]
 pub(crate) fn delete_app_data_asset_file(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     path: String,
 ) -> Result<(), String> {
+    asset_store_owner(&window, "delete_app_data_asset_file")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<(), String> = (|| {
         if !is_safe_app_data_asset_path(&path) {
@@ -289,9 +430,11 @@ pub(crate) fn delete_app_data_asset_file(
 
 #[tauri::command]
 pub(crate) fn read_app_data_asset_file(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     path: String,
 ) -> Result<Response, String> {
+    asset_store_owner(&window, "read_app_data_asset_file")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<Response, String> = (|| {
         if !is_safe_app_data_asset_path(&path) {
@@ -319,9 +462,11 @@ pub(crate) fn read_app_data_asset_file(
 
 #[tauri::command]
 pub(crate) fn resolve_app_data_asset_file_path(
-    app_handle: tauri::AppHandle,
+    window: WebviewWindow,
     path: String,
 ) -> Result<String, String> {
+    asset_store_owner(&window, "resolve_app_data_asset_file_path")?;
+    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<String, String> = (|| {
         if !is_safe_app_data_asset_path(&path) {
@@ -363,7 +508,13 @@ fn record_app_data_asset_command_diagnostic(
 }
 
 fn classify_app_data_asset_error(error: &str) -> &'static str {
-    if error.starts_with("Invalid app data") {
+    if error.contains("revision conflict") {
+        "revision-conflict"
+    } else if error.contains("corrupt") {
+        "corrupt"
+    } else if error.contains("unsupported") {
+        "unsupported-schema"
+    } else if error.starts_with("Invalid app data") {
         "invalid-input"
     } else if error.contains("symlink") || error.contains("escaped") {
         "unsafe-path"
@@ -374,10 +525,6 @@ fn classify_app_data_asset_error(error: &str) -> &'static str {
     } else {
         "io"
     }
-}
-
-fn app_data_asset_index_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app_data_asset_root(app_handle)?.join(APP_DATA_ASSET_INDEX_FILE))
 }
 
 fn app_data_asset_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -436,7 +583,7 @@ fn is_safe_app_data_asset_staging_id(staging_id: &str) -> bool {
 }
 
 fn ensure_app_data_asset_staging_parent(root: &Path) -> Result<PathBuf, String> {
-    fs::create_dir_all(root).map_err(|error| error.to_string())?;
+    ensure_private_asset_store_root(root)?;
 
     let staging_parent = root.join(APP_DATA_ASSET_STAGING_DIRECTORY);
     match staging_parent.symlink_metadata() {
@@ -496,6 +643,7 @@ fn ensure_app_data_asset_staging_root(root: &Path, staging_id: &str) -> Result<P
 }
 
 fn resolve_app_data_asset_write_path(root: &Path, path: &str) -> Result<PathBuf, String> {
+    ensure_private_asset_store_root(root)?;
     let asset_path = root.join(path);
     let parent = asset_path
         .parent()
@@ -598,6 +746,7 @@ fn commit_app_data_staged_asset_path(
 }
 
 fn resolve_app_data_asset_read_path(root: &Path, path: &str) -> Result<PathBuf, String> {
+    checked_asset_store_root(root)?;
     let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
     let asset_path = root.join(path);
     let canonical_asset_path = asset_path
@@ -621,6 +770,7 @@ fn resolve_app_data_asset_read_path(root: &Path, path: &str) -> Result<PathBuf, 
 }
 
 fn resolve_app_data_asset_delete_path(root: &Path, path: &str) -> Result<Option<PathBuf>, String> {
+    checked_asset_store_root(root)?;
     let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
     let asset_path = root.join(path);
 
@@ -876,5 +1026,196 @@ mod tests {
 
         let _ = fs::remove_dir_all(outside_dir);
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn atomic_index_replacement_survives_existing_content_and_cleans_temp() {
+        let root = create_test_root();
+        let path = root.join(APP_DATA_ASSET_INDEX_FILE);
+        fs::write(&path, b"old").expect("old index");
+        atomic_write_app_data_asset_file(&path, br#"{"version":1,"assets":[]}"#)
+            .expect("atomic replacement");
+        assert_eq!(
+            fs::read_to_string(&path).expect("index"),
+            r#"{"version":1,"assets":[]}"#
+        );
+        assert!(!root
+            .join(format!(
+                ".{}.tmp-{}",
+                APP_DATA_ASSET_INDEX_FILE,
+                std::process::id()
+            ))
+            .exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_index_replacement_rejects_symlink() {
+        let root = create_test_root();
+        let outside = root.with_file_name("z-pet-index-outside");
+        fs::write(&outside, b"keep").expect("outside");
+        let path = root.join(APP_DATA_ASSET_INDEX_FILE);
+        std::os::unix::fs::symlink(&outside, &path).expect("symlink");
+        assert!(atomic_write_app_data_asset_file(&path, b"overwrite").is_err());
+        assert_eq!(fs::read(&outside).expect("outside"), b"keep");
+        let _ = fs::remove_file(outside);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn asset_root_first_install_and_staging_create_private_directories() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().expect("tempdir");
+        let direct_root = directory.path().join("direct-assets");
+        let asset_path =
+            resolve_app_data_asset_write_path(&direct_root, "uploads/first-version.webp")
+                .expect("first image path");
+        atomic_write_app_data_asset_file(&asset_path, b"image").expect("first image");
+        assert_eq!(
+            fs::metadata(&direct_root).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(
+            fs::metadata(&asset_path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let staged_root = directory.path().join("staged-assets");
+        ensure_app_data_asset_staging_root(&staged_root, "stage-1").expect("first staging");
+        assert_eq!(
+            fs::metadata(staged_root).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn asset_root_symlink_blocks_file_and_staging_access_without_side_effects() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let outside = directory.path().join("outside");
+        fs::create_dir(&outside).expect("outside");
+        fs::write(outside.join("keep.webp"), b"keep").expect("outside image");
+        let root = directory.path().join("pet-assets");
+        std::os::unix::fs::symlink(&outside, &root).expect("root symlink");
+        assert!(resolve_app_data_asset_write_path(&root, "uploads/new.webp").is_err());
+        assert!(resolve_app_data_asset_read_path(&root, "keep.webp").is_err());
+        assert!(resolve_app_data_asset_delete_path(&root, "keep.webp").is_err());
+        assert!(ensure_app_data_asset_staging_root(&root, "stage-1").is_err());
+        assert_eq!(fs::read(outside.join("keep.webp")).unwrap(), b"keep");
+        assert_eq!(fs::read_dir(outside).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn asset_index_cas_keeps_one_concurrent_writer_and_survives_restart() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let root = directory.path().to_path_buf();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let handles: Vec<_> = (0..2)
+            .map(|id| {
+                let root = root.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    write_asset_index(
+                        &root,
+                        &format!(r#"{{"version":1,"assets":[{{"id":{id}}}]}}"#),
+                        Some(0),
+                    )
+                })
+            })
+            .collect();
+        let results: Vec<_> = handles
+            .into_iter()
+            .map(|handle| handle.join().expect("writer"))
+            .collect();
+        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+        assert!(results
+            .iter()
+            .filter_map(|result| result.as_ref().err())
+            .all(|error| error.contains("revision conflict")));
+        let persisted = read_asset_index(&root)
+            .expect("read after restart")
+            .expect("index");
+        assert_eq!(parse_asset_index(&persisted).expect("parse")["revision"], 1);
+        write_asset_index(&root, r#"{"version":1,"assets":[]}"#, Some(1)).expect("next commit");
+        assert_eq!(
+            parse_asset_index(&read_asset_index(&root).expect("read").expect("index"))
+                .expect("parse")["revision"],
+            2
+        );
+    }
+
+    #[test]
+    fn asset_index_rejects_invalid_state_size_and_revision_without_overwrite() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let root = directory.path();
+        let path = root.join(APP_DATA_ASSET_INDEX_FILE);
+        assert!(write_asset_index(root, r#"{"version":1,"assets":[]}"#, None).is_err());
+        for body in [
+            "broken",
+            r#"{"version":2,"assets":[]}"#,
+            r#"{"version":1,"assets":[],"revision":-1}"#,
+        ] {
+            fs::write(&path, body).expect("invalid source");
+            assert!(read_asset_index(root).is_err());
+            assert!(write_asset_index(root, r#"{"version":1,"assets":[]}"#, Some(0)).is_err());
+            assert_eq!(fs::read_to_string(&path).expect("source preserved"), body);
+        }
+        fs::remove_file(&path).expect("remove invalid source");
+        assert!(write_asset_index(
+            root,
+            &" ".repeat(MAX_APP_DATA_ASSET_INDEX_BYTES + 1),
+            Some(0)
+        )
+        .unwrap_err()
+        .contains("too large"));
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn asset_index_ignores_interrupted_temp_and_replace_failure_preserves_source() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let root = directory.path();
+        write_asset_index(root, r#"{"version":1,"assets":[]}"#, Some(0)).expect("initialize");
+        fs::write(
+            root.join(".installed-assets.json.interrupted"),
+            b"half-json",
+        )
+        .expect("interrupted temp");
+        assert_eq!(
+            parse_asset_index(&read_asset_index(root).expect("read").expect("index"))
+                .expect("parse")["revision"],
+            1
+        );
+        let source = fs::read(root.join(APP_DATA_ASSET_INDEX_FILE)).expect("source");
+        let blocker = root.join("directory-target");
+        fs::create_dir(&blocker).expect("block replacement");
+        assert!(atomic_write_app_data_asset_file(&blocker, b"new").is_err());
+        assert_eq!(
+            fs::read(root.join(APP_DATA_ASSET_INDEX_FILE)).expect("source"),
+            source
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn asset_index_sets_private_permissions_and_rejects_root_symlink() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().expect("tempdir");
+        let root = directory.path().join("assets");
+        write_asset_index(&root, r#"{"version":1,"assets":[]}"#, Some(0)).expect("write");
+        assert_eq!(
+            fs::metadata(root.join(APP_DATA_ASSET_INDEX_FILE))
+                .expect("metadata")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        let linked = directory.path().join("linked");
+        std::os::unix::fs::symlink(&root, &linked).expect("root symlink");
+        assert!(read_asset_index(&linked).is_err());
+        assert!(write_asset_index(&linked, r#"{"version":1,"assets":[]}"#, Some(1)).is_err());
     }
 }

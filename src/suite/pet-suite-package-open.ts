@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invokeTauriCommand } from '../shell/tauri-command-policy';
 import { open } from "@tauri-apps/plugin-dialog";
 
 export interface OpenPetSuitePackageArchiveResult {
@@ -54,7 +54,7 @@ export async function openPetSuitePackageArchiveWithResult(
 
 	try {
 		bytes = normalizeTauriPackageBytes(
-			await invoke<ArrayBuffer | number[]>("read_suite_package_file", { path }),
+			await invokeTauriCommand<ArrayBuffer | number[]>("read_suite_package_file", { path }),
 		);
 	} catch {
 		return { status: "failed", reason: "read-failed", packageId };

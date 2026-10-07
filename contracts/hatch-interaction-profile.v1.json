@@ -1,0 +1,13 @@
+{
+  "format": "z-pet-hatch-interaction-profile",
+  "version": 1,
+  "relationshipMaxChars": 200,
+  "lengthUnit": "unicode-scalar-value",
+  "relationshipWhitespace": "space,00a0,1680,2000-200a,2028,2029,202f,205f,3000,feff",
+  "sensitiveText": ["api key", "authorization", "bearer ", "sk-", "file://", "blob:", "http://", "https://", "/users/", "/home/", "/var/folders/", ":\\"],
+  "keys": ["relationship", "upperBodyClick", "lowerBodyClick", "freeActivity", "forbiddenStates"],
+  "routeChoices": ["greet", "observe", "head-pat", "shy", "phone-call", "angry", "confused", "smug", "none"],
+  "freeActivityChoices": ["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"],
+  "forbiddenStateChoices": ["shy", "star-eyes", "singing", "crying", "angry", "happy", "sleepy", "smug", "confused"],
+  "routeStateConflicts": {"shy": "shy", "angry": "angry", "confused": "confused", "smug": "smug"}
+}

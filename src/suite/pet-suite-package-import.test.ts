@@ -338,7 +338,7 @@ describe("pet-suite-package-import", () => {
 			["pet-click.body", "single"],
 		]);
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 	});
 
@@ -438,7 +438,7 @@ describe("pet-suite-package-import", () => {
 			expect(group?.materialPool.enabledMaterials).toEqual([
 				expect.objectContaining({
 					assetRef: { type: 'user', assetId: 'user:imported/pool-only/variant' },
-					src: 'asset://local/imported/pool-only/variant.webp',
+					src: expect.stringMatching(/^asset:\/\/local\/imported\/pool-only\/variant\.[a-f0-9]{32}\.webp$/),
 				}),
 			]);
 		}
@@ -506,7 +506,7 @@ describe("pet-suite-package-import", () => {
 			},
 		});
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 	});
 
@@ -708,7 +708,7 @@ describe("pet-suite-package-import", () => {
 
 		expect(precomputeTransparentBounds).toHaveBeenCalledWith(driver, {
 			assetId: "user:imported/pkg-1/idle",
-			src: "asset://local/imported/pkg-1/idle.webp",
+			src: `asset://local/${driver.assetWrites[0]!.path}`,
 		});
 	});
 
@@ -745,7 +745,7 @@ describe("pet-suite-package-import", () => {
 			},
 		});
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 	});
 
@@ -771,7 +771,7 @@ describe("pet-suite-package-import", () => {
 				name: "Idle candidate",
 				userImageName: "候选待机",
 				originalImageName: "idle.webp",
-				src: "asset://local/imported/pkg-1/idle.webp",
+				src: `asset://local/${driver.assetWrites[0]!.path}`,
 				assetId: "user:imported/pkg-1/idle",
 				suiteId: "suite-1",
 			}),
@@ -807,8 +807,8 @@ describe("pet-suite-package-import", () => {
 			firstImportPreferences.suiteLibrary.activeSuiteId,
 		);
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
-			{ path: "imported/pkg-2/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-2\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 		expect(secondImportPreferences?.suiteLibrary.suites).toHaveLength(3);
 		expect(
@@ -856,8 +856,8 @@ describe("pet-suite-package-import", () => {
 			},
 		});
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
-			{ path: "imported/pkg-2/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-2\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 	});
 
@@ -865,8 +865,7 @@ describe("pet-suite-package-import", () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createTauriLikeDriver();
 		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
-		const expectedImportedSrc =
-			"asset://localhost/%2FUsers%2Fexample%2FLibrary%2FApplication%20Support%2Fcom.qzq.zpet%2Fpet-images%2Fimported%2Fpkg-1%2Fidle.webp";
+		const writeAssetFile = vi.spyOn(driver, 'writeAssetFile');
 
 		const importedPreferences = await importPetSuitePackageArchive(
 			preferences,
@@ -880,6 +879,10 @@ describe("pet-suite-package-import", () => {
 		}
 
 		const importedSuite = importedPreferences.suiteLibrary.suites[1];
+		const expectedImportedSrc = driver.assetPathToSrc(await writeAssetFile.mock.results[0]!.value);
+		expect(writeAssetFile).toHaveBeenCalledWith(
+			expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), createWebpBytes(),
+		);
 		expect(importedSuite.appearanceSources.idle).toBe(expectedImportedSrc);
 
 		const service = createPetPreferencesService({

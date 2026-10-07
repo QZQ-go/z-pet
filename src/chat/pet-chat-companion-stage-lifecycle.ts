@@ -1,4 +1,5 @@
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
+import { listenAuthenticatedChatEvent } from '../shell/pet-chat-event-relay';
 import {
 	isPetChatCompanionStageRequestPayload,
 	PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
@@ -204,7 +205,7 @@ export function createPetChatCompanionStageLifecycleController({
 				return;
 			}
 
-			const listen = stageRequestListen ?? tauriListen;
+			const listen = stageRequestListen ?? listenAuthenticatedChatEvent;
 			stageRequestListenPromise = listen(PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT, (event) => {
 				if (!isPetChatCompanionStageRequestPayload(event.payload)) {
 					return;

@@ -57,6 +57,12 @@ vi.mock("@tauri-apps/api/event", () => ({
 	emit: emitMock,
 }));
 
+vi.mock("../shell/pet-chat-event-relay", () => ({
+	listenAuthenticatedChatEvent: listenMock,
+	emitAuthenticatedChatEvent: emitMock,
+	cancelChatRuntimeHandoff: vi.fn(async () => undefined),
+}));
+
 vi.mock("../shell/pet-console-window", () => ({
 	openPetConsoleWindow: openPetConsoleWindowMock,
 }));

@@ -13,6 +13,7 @@ import {
 	createSanitizedFixtureActionRoutes,
 	createSingleMaterial,
 } from './pet-suite-package-manifest-fixture';
+import { createSystemBackedPetSuiteManifest } from './pet-suite-package-factory';
 
 const METADATA = {
   id: 'example-pet',
@@ -23,6 +24,29 @@ const METADATA = {
 };
 
 describe('pet-suite-package-manifest', () => {
+	it('keeps canonical group, route, and trigger identity in the shared factory', () => {
+		const manifest = createSystemBackedPetSuiteManifest({ id: 'canonical', name: 'Canonical', author: '', version: '2.0.0', description: '' });
+		const groups = manifest.suite.actionGroups;
+		const routes = manifest.suite.actionRoutes;
+		expect(groups.groups.map((group) => group.id)).toEqual([
+			'idle', 'rest-phone', 'rest-tiptoe', 'rest-popsicle',
+			'feedback-head-pat', 'feedback-shy', 'feedback-phone-call', 'feedback-thinking',
+			'expression', 'expression-singing', 'expression-crying', 'expression-angry',
+			'expression-happy', 'expression-sleepy', 'expression-smug', 'expression-confused', 'working',
+		]);
+		expect(routes.routes.map((route) => route.id)).toContain('route:scheduler.free-activity');
+		expect(groups.groups.find((group) => group.id === 'rest-phone')?.behavior.trigger.triggerRef)
+			.toBe('scheduler.free-activity');
+		expect(routes.routes.find((route) => route.trigger.token === 'ai.presence.working')?.selection).toEqual({ type: 'single', actionGroupId: 'working' });
+	});
+
+	it('diagnoses unknown interaction provenance tokens instead of dropping them', () => {
+		const fixture = createPetSuitePackageManifestFixture();
+		const raw = JSON.stringify({ ...fixture, suite: { ...fixture.suite, interactionProfile: { origin: 'hatch-profile', upperBodyClick: 'unknown-token' } } });
+		expect(diagnosePetSuitePackageManifest(raw)).toMatchObject({ code: 'invalid-interaction-profile' });
+		expect(parsePetSuitePackageManifestJson(raw)).toBeNull();
+	});
+
   it('parses and serializes a canonical v2 manifest with action groups and routes', () => {
     const manifest = createPetSuitePackageManifestFixture({
       metadata: {

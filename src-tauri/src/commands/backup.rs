@@ -117,6 +117,7 @@ pub(crate) async fn backup_write_file(
     bytes: Vec<u8>,
 ) -> Result<(), String> {
     authorize(window.label())?;
+    super::policy::require_selected_path(&window, Path::new(&path))?;
     tauri::async_runtime::spawn_blocking(move || write_backup_file(&path, &bytes))
         .await
         .map_err(|_| "backup-file-unavailable".to_string())?
@@ -128,6 +129,7 @@ pub(crate) async fn backup_read_file(
     path: String,
 ) -> Result<Response, String> {
     authorize(window.label())?;
+    super::policy::require_selected_path(&window, Path::new(&path))?;
     tauri::async_runtime::spawn_blocking(move || read_backup_file(&path).map(Response::new))
         .await
         .map_err(|_| "backup-file-unavailable".to_string())?

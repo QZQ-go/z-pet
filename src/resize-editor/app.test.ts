@@ -27,7 +27,7 @@ const {
   >();
 
   return {
-    emitMock: vi.fn(async () => undefined),
+    emitMock: vi.fn(async (_eventName: string, _payload: unknown) => undefined),
     listenMock: vi.fn(
       (eventName: string, handler: (event: { payload: unknown }) => void) => {
         const listeners = eventListeners.get(eventName) ?? [];
@@ -60,6 +60,17 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("@tauri-apps/api/event", () => ({
   emit: emitMock,
   listen: listenMock,
+}));
+
+vi.mock("../shell/pet-chat-event-relay", () => ({
+  emitAuthenticatedChatEvent: async (eventName: string, envelope: Record<string, unknown>) => {
+    const { sourceWindow, targetWindow, transportId, ...payload } = envelope;
+    expect(sourceWindow).toBe("pet-resize-editor");
+    expect(targetWindow).toBe("main");
+    expect(transportId).toEqual(expect.any(String));
+    return emitMock(eventName, payload);
+  },
+  listenAuthenticatedChatEvent: listenMock,
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({

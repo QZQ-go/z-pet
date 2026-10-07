@@ -4,7 +4,7 @@ Priority: P1
 Title: 核心架构健康收敛路线
 Owner: qzq
 Created: 2026-10-06
-Updated: 2026-10-06
+Updated: 2026-10-07
 Scope: architecture-governance, action-runtime, contracts, ipc, persistence
 Source: user-request-2026-10-06
 Parent: -
@@ -42,3 +42,7 @@ Related: ZP-2026-0013, ZP-2026-0068, ZP-2026-0083, ZP-2026-0106
 
 - 本父任务不直接改动产品行为、公开 `.zpet` 版本或权限策略。
 - 不把所有债务合并成一次大迁移；每个子任务必须能单独回滚。
+
+## 第二波验收（2026-10-07）
+
+[0109.4 跨语言契约](../done/ZP-2026-0109.4-cross-language-contract-parity.md)、[0109.5 包构建与素材身份](../done/ZP-2026-0109.5-zpet-package-and-asset-identity.md)、[0109.6 IPC / Capability](../done/ZP-2026-0109.6-tauri-ipc-policy-and-capability-isolation.md) 与 [0109.7 持久化恢复](../done/ZP-2026-0109.7-persistence-atomicity-and-corruption-recovery.md) 已完成，长期边界已回填至相应 architecture 文档。全量前端 319 files、3925 passed、1 skipped（4 workers），Rust 487 passed、13 ignored，外部 z-pet-tool Python 64 passed；构建与文档门禁通过。真实 WebView IPC 138 checks 和 AI 配置冷重启验收通过；DComp 按默认范围排除。外部 z-pet-tool 配套提交为 `eabfbf6`；IPC 权限变更合并需维护者人工确认。其余子任务仍以各自状态目录为准，父任务尚未整体完成。

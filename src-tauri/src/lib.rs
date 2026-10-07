@@ -34,6 +34,19 @@ fn should_run_preferences_e2e() -> bool {
     std::env::var("ZPET_PREFERENCES_E2E").as_deref() == Ok("1")
 }
 
+fn should_run_ipc_policy_e2e() -> bool {
+    cfg!(debug_assertions) && std::env::var("ZPET_IPC_POLICY_E2E").as_deref() == Ok("1")
+}
+
+fn ipc_policy_e2e_url() -> Url {
+    let mut query = "view=e2e-preferences&action=ipc-policy".to_string();
+    if let Ok(path) = std::env::var("ZPET_IPC_POLICY_E2E_PATH") {
+        query.push_str(&format!("&value={}", urlencode(&path)));
+    }
+    Url::parse(&format!("tauri://localhost/index.html?{query}"))
+        .expect("IPC policy E2E URL must be valid")
+}
+
 fn preferences_e2e_url() -> Url {
     let action = std::env::var("ZPET_PREFERENCES_E2E_ACTION").unwrap_or_else(|_| "read".into());
     let mut query = format!("view=e2e-preferences&action={}", urlencode(&action));
@@ -57,8 +70,7 @@ fn should_run_ai_persistence_e2e() -> bool {
 }
 
 fn ai_persistence_e2e_url() -> Url {
-    let action =
-        std::env::var("ZPET_AI_PERSISTENCE_E2E_ACTION").unwrap_or_else(|_| "read".into());
+    let action = std::env::var("ZPET_AI_PERSISTENCE_E2E_ACTION").unwrap_or_else(|_| "read".into());
     let mut query = format!("view=e2e-ai-persistence&action={}", urlencode(&action));
     // ZP-2026-0093：发行 E2E 的 loopback provider fixture 根地址（仅 127.0.0.1）。
     // 只透传 URL 本身；fixture 行为由路径中的 scenario 段决定，凭据仍走隔离
@@ -183,6 +195,14 @@ pub fn run() {
                     let _ = main_window.show();
                 }
             }
+            if should_run_ipc_policy_e2e() {
+                if let Some(main_window) = app.get_webview_window("main") {
+                    main_window.navigate(ipc_policy_e2e_url())?;
+                    let _ = main_window.set_always_on_top(false);
+                    let _ = main_window.set_decorations(true);
+                    let _ = main_window.show();
+                }
+            }
             if should_run_ai_persistence_e2e() {
                 if let Some(main_window) = app.get_webview_window("main") {
                     main_window.navigate(ai_persistence_e2e_url())?;
@@ -207,130 +227,141 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            backup::backup_write_file,
-            backup::backup_read_file,
-            backup::backup_seal_credentials,
-            backup::backup_restore_credentials,
-            backup::backup_finish_credentials,
-            assistant::assistant_snapshot,
-            assistant::assistant_set_permission,
-            assistant::assistant_resolve_approval,
-            assistant::assistant_stop_task,
-            assistant::assistant_open_workspace,
-            assistant::assistant_open_result,
-            assistant::assistant_reveal_result,
-            assistant::assistant_choose_resource,
-            assistant::assistant_resolve_app_tool,
-            assistant::assistant_deliver_inbox_payload,
-            assistant::assistant_write_inbox_status,
-            window::greet,
-            window::cursor_position,
-            window::activate_native_app,
-            window::exit_app,
-            e2e::e2e_report_result,
-            window::read_pet_window_state,
-            window::write_pet_window_state,
-            window::sync_pet_window_frame,
-            window::read_performance_power_mode_override,
-            native_pet_surface::open_native_pet_dcomp_surface_spike,
-            native_pet_surface::close_native_pet_dcomp_surface_spike,
-            native_pet_surface::set_native_pet_dcomp_surface_zorder,
-            native_pet_surface::show_native_pet_dcomp_surface_spike,
-            native_pet_surface::hide_native_pet_dcomp_surface_spike,
-            native_pet_surface::inject_native_pet_dcomp_surface_device_loss,
-            native_pet_surface::read_native_pet_dcomp_surface_spike_snapshot,
-            presence::read_pet_visibility_reason,
-            presence::read_pet_presence_snapshot,
-            presence::write_pet_visibility_reason,
-            presence::mark_pet_hidden_by_chat_handoff,
-            presence::clear_pet_chat_handoff_visibility_reason,
-            presence::show_main_pet_from_presence,
-            presence::refresh_system_presence_menu,
-            gallery_import::reimport_gallery_items,
-            gallery_import::reimport_ganyu_gallery_items,
-            gallery_import::reimport_firefly_gallery_items,
-            app_data_assets::read_app_data_asset_index,
-            app_data_assets::write_app_data_asset_index,
-            app_data_assets::write_app_data_asset_file,
-            app_data_assets::create_app_data_asset_staging_directory,
-            app_data_assets::write_app_data_staged_asset_file,
-            app_data_assets::commit_app_data_staged_asset_file,
-            app_data_assets::delete_app_data_asset_staging_directory,
-            app_data_assets::delete_app_data_asset_file,
-            app_data_assets::read_app_data_asset_file,
-            app_data_assets::resolve_app_data_asset_file_path,
-            preferences::preferences_load,
-            preferences::preferences_commit,
-            preferences::preferences_initialize_default,
-            preferences::preferences_list_legacy_candidates,
-            preferences::preferences_read_legacy_candidate,
-            preferences::preferences_import_legacy_candidate,
-            preferences::preferences_imports_begin,
-            preferences::preferences_imports_mark_assets_installed,
-            preferences::preferences_imports_mark_preferences_committed,
-            preferences::preferences_imports_finish,
-            preferences::preferences_imports_reconcile,
-            preferences::preferences_restore_backup,
-            suite_package::write_suite_package_file,
-            suite_package::read_suite_package_file,
-            suite_package::read_suite_package_directory,
-            hatch_tasks::hatch_task_create,
-            hatch_tasks::hatch_task_execute,
-            hatch_tasks::hatch_task_start_pipeline,
-            hatch_tasks::hatch_task_get_status,
-            hatch_tasks::hatch_task_cleanup,
-            hatch_tasks::hatch_task_retry,
-            hatch_tasks::hatch_task_open_package,
-            hatch_tasks::hatch_task_cancel,
-            skills::skills_registry_snapshot,
-            skills::skills_refresh,
-            skills::skills_set_external_discovery,
-            skills::skills_set_invocation,
-            skills::skills_chat_snapshot,
-            skills::skills_import,
-            skills::skills_remove_import,
-            chat_database::initialize_chat_database,
-            chat_database::chat_list_sessions,
-            chat_database::chat_get_session,
-            chat_database::chat_create_session,
-            chat_database::chat_rename_session,
-            chat_database::chat_set_session_model,
-            chat_database::chat_update_session_title,
-            chat_database::chat_delete_session,
-            chat_database::chat_append_message,
-            chat_database::chat_replace_tail,
-            chat_database::chat_fork_session,
-            chat_database::chat_update_message_content,
-            chat_database::chat_set_current_message,
-            chat_database::chat_get_active_session_id,
-            chat_database::chat_set_active_session,
-            chat_database::chat_search_messages,
-            chat_database::chat_get_ai_failure_diagnostics,
-            chat_database::chat_append_action_event,
-            chat_database::chat_list_action_events,
-            diagnostics_database::diagnostics_database_initialize,
-            diagnostics_database::diagnostics_prune_events,
-            diagnostics::diagnostics_append_event,
-            diagnostics::diagnostics_list_events,
-            diagnostics::diagnostics_clear_events,
-            diagnostics::diagnostics_retention_status,
-            chat_database::chat_write_image_attachment_file,
-            chat_database::chat_resolve_attachment_file_path,
-            chat_database::chat_delete_session_attachment_files,
-            ai::ai_assistant_capability,
-            ai::ai_save_local_credential,
-            ai::ai_delete_local_credential,
-            ai::ai_list_local_credential_refs,
-            ai::ai_resolve_local_credential,
-            ai::ai_has_chat_credential,
-            ai::ai_get_credential_storage_health,
-            ai::ai_discover_models,
-            ai::ai_test_connection,
-            ai::ai_complete_text_chat,
-            ai::ai_stream_text_chat,
-            ai::ai_cancel_text_chat
-        ])
+        .invoke_handler(|invoke: tauri::ipc::Invoke<tauri::Wry>| {
+            if let Err(error) = commands::policy::authorize_invoke(&invoke) {
+                invoke.resolver.reject(error);
+                return true;
+            }
+            let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+                backup::backup_write_file,
+                backup::backup_read_file,
+                backup::backup_seal_credentials,
+                backup::backup_restore_credentials,
+                backup::backup_finish_credentials,
+                assistant::assistant_snapshot,
+                assistant::assistant_set_permission,
+                assistant::assistant_resolve_approval,
+                assistant::assistant_stop_task,
+                assistant::assistant_open_workspace,
+                assistant::assistant_open_result,
+                assistant::assistant_reveal_result,
+                assistant::assistant_choose_resource,
+                assistant::assistant_resolve_app_tool,
+                assistant::assistant_deliver_inbox_payload,
+                assistant::assistant_write_inbox_status,
+                window::greet,
+                commands::chat_event_relay::read_chat_event_relay_token,
+                commands::chat_event_relay::relay_chat_runtime_event,
+                commands::chat_event_relay::cancel_chat_runtime_handoff,
+                commands::chat_event_relay::verify_chat_runtime_event,
+                window::cursor_position,
+                window::activate_native_app,
+                window::exit_app,
+                e2e::e2e_report_result,
+                window::read_pet_window_state,
+                window::write_pet_window_state,
+                window::sync_pet_window_frame,
+                window::read_performance_power_mode_override,
+                native_pet_surface::open_native_pet_dcomp_surface_spike,
+                native_pet_surface::close_native_pet_dcomp_surface_spike,
+                native_pet_surface::set_native_pet_dcomp_surface_zorder,
+                native_pet_surface::show_native_pet_dcomp_surface_spike,
+                native_pet_surface::hide_native_pet_dcomp_surface_spike,
+                native_pet_surface::inject_native_pet_dcomp_surface_device_loss,
+                native_pet_surface::read_native_pet_dcomp_surface_spike_snapshot,
+                presence::read_pet_visibility_reason,
+                presence::read_pet_presence_snapshot,
+                presence::write_pet_visibility_reason,
+                presence::mark_pet_hidden_by_chat_handoff,
+                presence::clear_pet_chat_handoff_visibility_reason,
+                presence::show_main_pet_from_presence,
+                presence::refresh_system_presence_menu,
+                gallery_import::reimport_gallery_items,
+                gallery_import::reimport_ganyu_gallery_items,
+                gallery_import::reimport_firefly_gallery_items,
+                app_data_assets::read_app_data_asset_index,
+                app_data_assets::write_app_data_asset_index,
+                app_data_assets::write_app_data_asset_file,
+                app_data_assets::create_app_data_asset_staging_directory,
+                app_data_assets::write_app_data_staged_asset_file,
+                app_data_assets::commit_app_data_staged_asset_file,
+                app_data_assets::delete_app_data_asset_staging_directory,
+                app_data_assets::delete_app_data_asset_file,
+                app_data_assets::read_app_data_asset_file,
+                app_data_assets::resolve_app_data_asset_file_path,
+                preferences::preferences_load,
+                preferences::preferences_commit,
+                preferences::preferences_initialize_default,
+                preferences::preferences_list_legacy_candidates,
+                preferences::preferences_read_legacy_candidate,
+                preferences::preferences_import_legacy_candidate,
+                preferences::preferences_imports_begin,
+                preferences::preferences_imports_mark_assets_installed,
+                preferences::preferences_imports_mark_preferences_committed,
+                preferences::preferences_imports_finish,
+                preferences::preferences_imports_reconcile,
+                preferences::preferences_restore_backup,
+                suite_package::write_suite_package_file,
+                suite_package::read_suite_package_file,
+                suite_package::read_suite_package_directory,
+                hatch_tasks::hatch_task_create,
+                hatch_tasks::hatch_task_execute,
+                hatch_tasks::hatch_task_start_pipeline,
+                hatch_tasks::hatch_task_get_status,
+                hatch_tasks::hatch_task_cleanup,
+                hatch_tasks::hatch_task_retry,
+                hatch_tasks::hatch_task_open_package,
+                hatch_tasks::hatch_task_cancel,
+                skills::skills_registry_snapshot,
+                skills::skills_refresh,
+                skills::skills_set_external_discovery,
+                skills::skills_set_invocation,
+                skills::skills_chat_snapshot,
+                skills::skills_import,
+                skills::skills_remove_import,
+                chat_database::initialize_chat_database,
+                chat_database::chat_list_sessions,
+                chat_database::chat_get_session,
+                chat_database::chat_create_session,
+                chat_database::chat_rename_session,
+                chat_database::chat_set_session_model,
+                chat_database::chat_update_session_title,
+                chat_database::chat_delete_session,
+                chat_database::chat_append_message,
+                chat_database::chat_replace_tail,
+                chat_database::chat_fork_session,
+                chat_database::chat_update_message_content,
+                chat_database::chat_set_current_message,
+                chat_database::chat_get_active_session_id,
+                chat_database::chat_set_active_session,
+                chat_database::chat_search_messages,
+                chat_database::chat_get_ai_failure_diagnostics,
+                chat_database::chat_append_action_event,
+                chat_database::chat_list_action_events,
+                diagnostics_database::diagnostics_database_initialize,
+                diagnostics_database::diagnostics_prune_events,
+                diagnostics::diagnostics_append_event,
+                diagnostics::diagnostics_list_events,
+                diagnostics::diagnostics_clear_events,
+                diagnostics::diagnostics_retention_status,
+                chat_database::chat_write_image_attachment_file,
+                chat_database::chat_resolve_attachment_file_path,
+                chat_database::chat_delete_session_attachment_files,
+                ai::ai_assistant_capability,
+                ai::ai_save_local_credential,
+                ai::ai_delete_local_credential,
+                ai::ai_list_local_credential_refs,
+                ai::ai_resolve_local_credential,
+                ai::ai_has_chat_credential,
+                ai::ai_get_credential_storage_health,
+                ai::ai_discover_models,
+                ai::ai_test_connection,
+                ai::ai_complete_text_chat,
+                ai::ai_stream_text_chat,
+                ai::ai_cancel_text_chat
+            ];
+            handler(invoke)
+        })
         .build(context);
     drop(startup_guard);
     app.expect("error while building tauri application")

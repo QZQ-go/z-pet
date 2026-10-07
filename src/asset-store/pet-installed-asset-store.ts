@@ -24,6 +24,8 @@ export interface InstalledAssetTransparentBounds {
 export interface InstalledUserAssetEntry {
   assetId: string;
   src: string;
+  /** Immutable per-install file; absent on legacy version-1 entries. */
+  installedPath?: string;
   hitTestSrc?: string;
   originalName?: string;
   mime: InstalledAssetMime;
@@ -38,6 +40,8 @@ export interface InstalledUserAssetEntry {
 export interface InstalledAssetStoreIndex {
   version: InstalledAssetStoreVersion;
   assets: InstalledUserAssetEntry[];
+  /** Native app-data indexes expose a monotonic CAS revision. */
+  revision?: number;
 }
 
 export interface InstalledUserAssetRegistryOptions {
@@ -86,6 +90,7 @@ export function isUserAssetId(value: unknown): value is string {
 interface InstalledAssetStoreIndexCandidate {
   version?: unknown;
   assets?: unknown;
+  revision?: unknown;
 }
 
 type InstalledUserAssetEntryCandidate = Partial<Record<keyof InstalledUserAssetEntry, unknown>>;
@@ -103,6 +108,9 @@ export function sanitizeInstalledAssetStoreIndex(value: unknown): InstalledAsset
 
   return {
     version: 1,
+    ...(typeof candidate.revision === 'number' && Number.isSafeInteger(candidate.revision) && candidate.revision >= 0
+      ? { revision: candidate.revision }
+      : {}),
     assets: candidate.assets.flatMap((asset) => {
       const sanitizedAsset = sanitizeInstalledUserAssetEntry(asset);
       return sanitizedAsset ? [sanitizedAsset] : [];
@@ -131,6 +139,13 @@ function sanitizeInstalledUserAssetEntry(value: unknown): InstalledUserAssetEntr
     return undefined;
   }
 
+  if (candidate.installedPath !== undefined && (
+    typeof candidate.installedPath !== 'string'
+    || !isVersionedInstalledAssetPath(candidate.installedPath, assetId, candidate.mime)
+  )) {
+    return undefined;
+  }
+
   if (candidate.source !== 'upload' && candidate.source !== 'imported') {
     return undefined;
   }
@@ -142,6 +157,7 @@ function sanitizeInstalledUserAssetEntry(value: unknown): InstalledUserAssetEntr
   return {
     assetId,
     src,
+    ...(typeof candidate.installedPath === 'string' ? { installedPath: candidate.installedPath } : {}),
     ...(hitTestSrc.length > 0 && isSafeInstalledAssetSrc(hitTestSrc) ? { hitTestSrc } : {}),
     ...(originalName.length > 0 ? { originalName } : {}),
     mime: candidate.mime,
@@ -324,15 +340,33 @@ function resolveInstalledAssetGeometryMetadata(asset: InstalledUserAssetEntry): 
 }
 
 export function resolveInstalledUserAssetPath(asset: InstalledUserAssetEntry): string | null {
-  const extension = extensionForInstalledAssetMime(asset.mime);
+  if (asset.installedPath !== undefined) {
+    return isVersionedInstalledAssetPath(asset.installedPath, asset.assetId, asset.mime)
+      ? asset.installedPath
+      : null;
+  }
+  return resolveLegacyInstalledUserAssetPath(asset.assetId, asset.mime);
+}
 
-  if (asset.assetId.startsWith('user:upload/')) {
-    const assetName = asset.assetId.slice('user:upload/'.length);
+function isVersionedInstalledAssetPath(path: string, assetId: string, mime: InstalledAssetMime): boolean {
+  const legacyPath = resolveLegacyInstalledUserAssetPath(assetId, mime);
+  if (!legacyPath) return false;
+  const extension = extensionForInstalledAssetMime(mime);
+  const prefix = legacyPath.slice(0, -(extension.length + 1));
+  return path.startsWith(`${prefix}.`)
+    && new RegExp(`^[a-f0-9]{32}\\.${extension}$`).test(path.slice(prefix.length + 1));
+}
+
+function resolveLegacyInstalledUserAssetPath(assetId: string, mime: InstalledAssetMime): string | null {
+  const extension = extensionForInstalledAssetMime(mime);
+
+  if (assetId.startsWith('user:upload/')) {
+    const assetName = assetId.slice('user:upload/'.length);
     return isSafePathFragment(assetName) ? `uploads/${assetName}.${extension}` : null;
   }
 
-  if (asset.assetId.startsWith('user:imported/')) {
-    const importedPath = asset.assetId.slice('user:imported/'.length);
+  if (assetId.startsWith('user:imported/')) {
+    const importedPath = assetId.slice('user:imported/'.length);
     const [packageId, packageAssetId, extraPart] = importedPath.split('/');
     if (
       extraPart !== undefined
