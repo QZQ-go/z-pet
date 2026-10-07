@@ -596,6 +596,10 @@ impl TaskGuard {
     pub(crate) fn workspace_path(&self) -> &Path {
         &self.workspace
     }
+    #[cfg(test)]
+    pub(crate) fn set_test_skills_env(&mut self, env: crate::commands::skills::SkillsEnv) {
+        self.skills_env = Some(env);
+    }
     pub(crate) fn permission_mode(&self) -> &'static str {
         if self.initial_permission == "full" {
             "full"

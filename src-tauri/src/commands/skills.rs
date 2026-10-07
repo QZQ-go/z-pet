@@ -14,6 +14,7 @@ mod state;
 use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 use tauri::{Manager, WebviewWindow};
 
 use super::policy;
@@ -577,6 +578,78 @@ pub(crate) fn project_skill_list(env: &SkillsEnv, suite_id: Option<&str>) -> Val
         "externalDiscovery": state.policy.external_discovery,
         "skills": skills,
         "sources": snapshot["sources"],
+    })
+}
+
+/// Read-only projection for the assistant `skills_load` app tool. The tool
+/// resolves only skills present in the current visible snapshot, then checks
+/// both registry readiness and the per-suite invocation binding before
+/// reading the bounded, frontmatter-stripped SKILL.md body. Directory-path
+/// fields, extra files and unknown frontmatter stay out of this result.
+pub(crate) fn project_skill_load(env: &SkillsEnv, suite_id: Option<&str>, skill_id: &str) -> Value {
+    let fail = |code: &str| json!({ "ok": false, "code": code });
+    let state = load_state(env);
+    let snapshot = assemble_snapshot(env, &state, suite_id);
+    let Some(skill) = snapshot["skills"].as_array().and_then(|skills| {
+        skills
+            .iter()
+            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
+    }) else {
+        return fail("skill-not-found");
+    };
+
+    let diagnostic = skill["diagnostic"].as_str().unwrap_or_default();
+    if diagnostic != "ready" {
+        return fail("skill-not-ready");
+    }
+    let invocation = snapshot["invocationBySkill"]
+        .get(skill_id)
+        .and_then(Value::as_str)
+        .unwrap_or(INVOCATION_OFF);
+    if invocation == INVOCATION_OFF {
+        return fail("skill-disabled");
+    }
+
+    let descriptor = &skill["descriptor"];
+    let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
+    let entry_path = std::path::Path::new(directory).join(SKILL_ENTRY_FILE);
+    if !std::fs::metadata(&entry_path).is_ok_and(|metadata| metadata.is_file()) {
+        return fail("skill-unavailable");
+    }
+    let (body, body_truncated) =
+        match discovery::read_entry_capped(&entry_path, ENTRY_READ_CAP_BYTES) {
+            Ok((bytes, _total, read_truncated)) => {
+                let fingerprint = format!("{:x}", Sha256::digest(&bytes));
+                if descriptor["fingerprint"].as_str() != Some(fingerprint.as_str()) {
+                    return fail("skill-changed");
+                }
+                let markdown = String::from_utf8_lossy(&bytes).into_owned();
+                let stripped = frontmatter::strip_frontmatter_body(&markdown);
+                let body = truncate_utf8(stripped, APP_TOOL_BODY_MAX_BYTES);
+                let truncated = read_truncated || body.len() < stripped.len();
+                (body, truncated)
+            }
+            Err(_) => return fail("skill-unavailable"),
+        };
+    if body
+        .chars()
+        .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
+    {
+        return fail("skill-invalid-content");
+    }
+
+    json!({
+        "ok": true,
+        "code": "ok",
+        "skillId": skill_id,
+        "name": descriptor["name"],
+        "description": truncate_utf8(descriptor["description"].as_str().unwrap_or_default(), 1024),
+        "sourceKind": descriptor["sourceKind"],
+        "diagnostic": diagnostic,
+        "invocation": invocation,
+        "fingerprint": descriptor["fingerprint"],
+        "body": body,
+        "bodyTruncated": body_truncated,
     })
 }
 

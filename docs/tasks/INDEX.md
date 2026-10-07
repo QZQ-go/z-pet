@@ -78,6 +78,7 @@
 | [ZP-2026-0109.8](./done/ZP-2026-0109.8-character-context-contract-decision.md) | Character Context Sidecar 契约与落地决策 | 2026-10-07 |
 | [ZP-2026-0109.9](./done/ZP-2026-0109.9-architecture-doc-and-task-freshness-gates.md) | 架构文档与任务状态新鲜度门禁 | 2026-10-07 |
 | [ZP-2026-0109.10](./done/ZP-2026-0109.10-chat-persistence-boundary.md) | Chat SQLite 与 LocalStorage 持久化边界 | 2026-10-07 |
+| [ZP-2026-0110](./done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md) | 内置项目说明书与 Agent 按需加载 Skill | 2026-10-07 |
 | [ZP-2026-0100](./done/ZP-2026-0100-action-template-effect-viewer.md) | 动作模板展览页与蓝图 Inspector 正式落实 | 2026-10-06 |
 | [ZP-2026-0109.11](./done/ZP-2026-0109.11-diagnostics-utf8-truncation-hardening.md) | Native Diagnostics UTF-8 截断与大小上限加固 | 2026-10-06 |
 | [ZP-2026-0105](./done/ZP-2026-0105-action-template-library-and-current-pet.md) | 动作模板库与当前桌宠动作分区 | 2026-10-05 |

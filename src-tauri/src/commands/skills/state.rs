@@ -263,8 +263,9 @@ impl SkillsState {
         Self::unavailable(diagnostic)
     }
 
-    /// Effective invocation for one skill in one suite. Builtin skills default
-    /// to `explicit`; discovered global skills default to `auto` while the
+    /// Effective invocation for one skill in one suite. The builtin project
+    /// guide defaults to `auto`; other builtin skills default to `explicit`.
+    /// Discovered global skills default to `auto` while the
     /// external source policy is on; imported skills remain `off` until the
     /// user opts them in. While the external source policy is off, `auto`
     /// downgrades to `explicit` for non-builtin skills so auto routing pauses
@@ -284,7 +285,9 @@ impl SkillsState {
                     .find(|entry| entry.skill_id == skill_id)
                     .map(|entry| entry.invocation.as_str())
             })
-            .unwrap_or(if builtin {
+            .unwrap_or(if builtin && skill_id == "builtin/zpet-guide" {
+                INVOCATION_AUTO
+            } else if builtin {
                 INVOCATION_EXPLICIT
             } else if skill_id.starts_with("global:") && self.policy.external_discovery {
                 INVOCATION_AUTO

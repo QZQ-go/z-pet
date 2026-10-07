@@ -145,21 +145,19 @@ pub(crate) fn parse_skill_frontmatter(markdown: &str) -> ParsedFrontmatter {
 /// Splits the frontmatter block from the markdown body. Returns the body
 /// (possibly empty) when a closed frontmatter block leads the document.
 pub(crate) fn strip_frontmatter_body(markdown: &str) -> &str {
-    let mut lines = markdown.split('\n');
-    if lines.next().map(trim_scalar) != Some("---") {
+    let mut lines = markdown.split_inclusive(['\r', '\n']);
+    let Some(first) = lines.next() else {
+        return markdown;
+    };
+    if trim_scalar(first) != "---" {
         return markdown;
     }
-    let mut consumed = markdown.find('\n').map(|index| index + 1).unwrap_or(0);
+    let mut consumed = first.len();
     for line in lines {
-        let line_len = line.len();
+        consumed += line.len();
         if trim_scalar(line) == "---" {
-            let body_start = consumed + line_len;
-            return markdown
-                .get(body_start..)
-                .map(str::trim_start)
-                .unwrap_or("");
+            return markdown[consumed..].trim_start();
         }
-        consumed += line_len + 1;
     }
     markdown
 }

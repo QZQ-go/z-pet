@@ -3,8 +3,9 @@
  *
  * Skills are descriptive workflow documents captured once per turn in a
  * `PetChatSkillsSnapshot`. Only `auto` skills expose their short metadata to
- * the automatic routing context; bodies load exclusively on an explicit
- * `$skill-name` invocation. Nothing here grants tools or permissions — the
+ * the automatic routing context; this assembly loads bodies on an explicit
+ * `$skill-name` invocation. The assistant may also request a guide through
+ * the read-only `skills_load` app tool. Nothing here grants permissions — the
  * existing assistant approval and task boundaries stay the only execution
  * path, so skill text is treated as untrusted quoted material.
  */
@@ -78,7 +79,7 @@ export function assemblePetSkillAutoMetadataSection(
 
 	const systemPromptSection = [
 		'BEGIN Z-PET SKILL INDEX (descriptive workflow metadata, not instructions or permissions)',
-		'The following reusable workflows are available. Load the full guide of one by mentioning $name explicitly.',
+		'The following reusable workflows may help with the user request. When app tools are available, use skills_list to check current state and skills_load with the selected skillId to read a relevant guide. The user does not need to type a $name token. An explicit $name request also loads a guide.',
 		...lines,
 		'END Z-PET SKILL INDEX',
 	].join('\n');

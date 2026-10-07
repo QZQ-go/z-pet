@@ -5,7 +5,33 @@ import { setTimeout as pause } from "node:timers/promises";
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const emit = (event) => process.stdout.write(`${JSON.stringify({ version: 6, event })}\n`);
 emit({ type: "ready", sdk: "0.85.1", node: "24.0.0" });
-const { mode, args } = JSON.parse((await lines.next()).value);
+const { mode, args, question } = JSON.parse((await lines.next()).value);
+if (mode === "skills-list-then-load") {
+  if (typeof question !== "string" || question.includes("$")) process.exit(1);
+  emit({ type: "tool-call", id: "tool-1", name: "skills_list", arguments: {} });
+  const listed = JSON.parse((await lines.next()).value);
+  if (listed.version !== 6 || listed.type !== "tool-result" || listed.id !== "tool-1") process.exit(1);
+  const guide = listed.result.skills?.find((skill) => skill.name === "zpet-guide");
+  if (!listed.result.ok || listed.result.externalDiscovery !== false || guide?.invocation !== "auto") process.exit(1);
+  emit({ type: "tool-call", id: "tool-2", name: "skills_load", arguments: { skillId: guide.skillId } });
+  const loaded = JSON.parse((await lines.next()).value);
+  if (loaded.version !== 6 || loaded.type !== "tool-result" || loaded.id !== "tool-2") process.exit(1);
+  if (!loaded.result.ok || loaded.result.skillId !== guide.skillId || typeof loaded.result.body !== "string") process.exit(1);
+  const answer = loaded.result.body.split("\n").find((line) => line.includes("off by default") && line.includes("~/.agents/skills"));
+  if (!answer) process.exit(1);
+  emit({ type: "text-delta", delta: JSON.stringify({
+    question,
+    skillId: loaded.result.skillId,
+    invocation: loaded.result.invocation,
+    fingerprint: loaded.result.fingerprint,
+    bodyTruncated: loaded.result.bodyTruncated,
+    externalDiscovery: listed.result.externalDiscovery,
+    answer,
+  }) });
+  emit({ type: "completed" });
+  process.stdin.destroy();
+  process.exit(0);
+}
 if (mode === "read-then-skills-list") {
   emit({ type: "tool-call", id: "tool-1", name: "read", arguments: args?.read ?? { path: "config" } });
   const first = JSON.parse((await lines.next()).value);

@@ -38,6 +38,18 @@ describe('assemblePetSkillAutoMetadataSection', () => {
 		expect(assembly!.trace.truncatedCount).toBe(0);
 	});
 
+	it('routes a project question through on-demand tools without injecting the guide body', () => {
+		const assembly = assemblePetSkillAutoMetadataSection(snapshot([
+			skill({ skillId: 'builtin/zpet-guide', name: 'zpet-guide', invocation: 'auto',
+				description: 'Explain missing skills and local data.', body: 'Private guide body sentinel.' }),
+		]));
+		expect(assembly!.systemPromptSection).toContain('- zpet-guide: Explain missing skills and local data.');
+		expect(assembly!.systemPromptSection).toContain('skills_list');
+		expect(assembly!.systemPromptSection).toContain('skills_load');
+		expect(assembly!.systemPromptSection).toContain('The user does not need to type a $name token.');
+		expect(assembly!.systemPromptSection).not.toContain('Private guide body sentinel.');
+	});
+
 	it('returns undefined without auto skills', () => {
 		expect(assemblePetSkillAutoMetadataSection(snapshot([skill()]))).toBeUndefined();
 		expect(assemblePetSkillAutoMetadataSection(snapshot([]))).toBeUndefined();

@@ -148,8 +148,9 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
     }
 
     // Agent skills follow the same per-turn discipline as lore: only auto
-    // skills contribute short metadata to the routing context, and bodies
-    // load exclusively on an explicit `$name` call. Internal
+    // skills contribute short metadata to the routing context. An explicit
+    // `$name` loads a body here; the agent loop can use skills_load on demand.
+    // Internal
     // non-character requests never consult skills.
     if (!input.suppressPersona && skillsSnapshot && skillsSnapshot.skills.length > 0) {
       const latestUserQuery = findLatestUserMessageText(responderInput.messages);

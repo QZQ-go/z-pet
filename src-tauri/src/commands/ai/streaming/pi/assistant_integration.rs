@@ -1,5 +1,5 @@
-//! Explicit acceptance test: bundled SDK -> loopback provider -> native approvals/files.
-//! Run after `npm run build:pi`; defaults to the bundled private Node runtime.
+//! Native tool-loop tests. Ignored acceptance cases also use the bundled SDK
+//! and loopback provider after `npm run build:pi`.
 use super::*;
 use crate::commands::{ai::pi_runtime, assistant};
 use serde_json::Value;
@@ -15,6 +15,96 @@ use std::{
     thread,
 };
 use tauri::ipc::InvokeResponseBody;
+
+#[tokio::test]
+async fn natural_language_project_question_lists_then_loads_bundled_guide() {
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let question = "为什么你找不到我的 skill？";
+    assert!(!question.contains('$'));
+    let mut guard =
+        assistant::begin_task_at(&app, "guide-pet", "guide-question", "pet-chat", question)
+            .unwrap();
+    guard.set_test_skills_env(crate::commands::skills::SkillsEnv {
+        root: app.join("skills"),
+        builtin_root: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills")),
+        global_roots: Vec::new(),
+    });
+    let stream = pi_transport::tests::skill_guide_fixture(question).await;
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        forward_stream(
+            &mut cancel,
+            &channel,
+            "guide-question",
+            stream,
+            Some(&mut guard),
+        ),
+    )
+    .await
+    .expect("project guide tool-loop timeout")
+    .unwrap();
+    guard.finish("completed");
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "guide-pet")).unwrap();
+    let task = &snapshot["tasks"][0];
+    assert_eq!(task["id"], "guide-question");
+    assert_eq!(task["status"], "completed");
+    assert!(task["approval"].is_null());
+    assert!(task["hostRequest"].is_null());
+    let operations = task["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 2);
+    assert_eq!(operations[0]["tool"], "skills_list");
+    assert_eq!(operations[1]["tool"], "skills_load");
+    assert!(operations.iter().all(|operation| operation["ok"] == true));
+    assert!(!snapshot.to_string().contains("off by default"));
+    let mut emitted = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        emitted.push(event);
+    }
+    let types: Vec<_> = emitted
+        .iter()
+        .map(|event| event["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        types,
+        [
+            "chat-execution-started",
+            "chat-execution-ended",
+            "chat-execution-started",
+            "chat-execution-ended",
+            "text-delta",
+            "completed"
+        ]
+    );
+    assert!(emitted
+        .iter()
+        .filter(|event| event["type"] == "chat-execution-ended")
+        .all(|event| event["outcome"] == "succeeded"));
+    let answer: Value = serde_json::from_str(emitted[4]["delta"].as_str().unwrap()).unwrap();
+    assert_eq!(answer["question"], question);
+    assert_eq!(answer["skillId"], "builtin/zpet-guide");
+    assert_eq!(answer["invocation"], "auto");
+    assert_eq!(answer["externalDiscovery"], false);
+    assert_eq!(answer["bodyTruncated"], false);
+    assert_eq!(answer["fingerprint"].as_str().unwrap().len(), 64);
+    assert!(answer["answer"]
+        .as_str()
+        .unwrap()
+        .contains("off by default"));
+    assert!(answer["answer"]
+        .as_str()
+        .unwrap()
+        .contains("~/.agents/skills"));
+}
 
 struct Provider {
     base: String,

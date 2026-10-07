@@ -11,8 +11,9 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use tokio::sync::oneshot;
 
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 2;
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 3;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
+const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
 const MAX_INBOX_TOOL_CALLS: usize = 16;
 
@@ -28,6 +29,7 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "suite_package_install",
     "suite_activate",
     "skills_list",
+    "skills_load",
     "skills_set_invocation",
     "skills_set_external_discovery",
     "pet_hatch_start",
@@ -101,6 +103,7 @@ pub(crate) enum LocalExecution {
     SuiteList,
     InboxStatus,
     SkillList,
+    SkillLoad(String),
     HatchStatus(String),
     HatchCancel(String),
     HatchPrepareInstall(String),
@@ -141,6 +144,7 @@ impl ParsedAppTool {
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
             "suite_package_install" => &["requestId", "previewFingerprint"],
             "suite_activate" => &["suiteId"],
+            "skills_load" => &["skillId"],
             "skills_set_invocation" => &["skillId", "invocation"],
             "skills_set_external_discovery" => &["enabled"],
             "pet_hatch_start" => &[
@@ -285,6 +289,11 @@ impl ParsedAppTool {
             }
             "skills_set_invocation" => {
                 if skill_id.is_none() || invocation.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "skills_load" => {
+                if skill_id.is_none() {
                     return Err("invalid-arguments");
                 }
             }
@@ -457,6 +466,12 @@ pub(super) fn plan(
         "suite_list" => Ok(AppToolPlan::Local(LocalExecution::SuiteList)),
         "inbox_status" => Ok(AppToolPlan::Local(LocalExecution::InboxStatus)),
         "skills_list" => Ok(AppToolPlan::Local(LocalExecution::SkillList)),
+        "skills_load" => Ok(AppToolPlan::Local(LocalExecution::SkillLoad(
+            parsed
+                .skill_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
         "ai_connection_list" | "suite_package_select" => {
             if parsed.name == "suite_package_select" && parsed.payload_path.is_none() {
                 // A picker-based select still needs the confirm card (the user
@@ -674,6 +689,14 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
             }
             None => fail("skills-unavailable"),
         },
+        LocalExecution::SkillLoad(skill_id) => match &context.skills_env {
+            Some(env) => crate::commands::skills::project_skill_load(
+                env,
+                context.suite_id.as_deref(),
+                skill_id,
+            ),
+            None => fail("skills-unavailable"),
+        },
         LocalExecution::HatchStatus(_)
         | LocalExecution::HatchCancel(_)
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
@@ -727,6 +750,7 @@ fn capability_manifest() -> Vec<Value> {
             true,
         ),
         capability_entry("skills_list", "none", "none", false, true),
+        capability_entry("skills_load", "none", "none", false, true),
         capability_entry(
             "skills_set_invocation",
             "approval",
@@ -878,6 +902,19 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         ],
         "suite_activate" => &["ok", "code", "suiteId", "previousSuiteId"],
         "skills_list" => &["ok", "code", "externalDiscovery", "skills", "sources"],
+        "skills_load" => &[
+            "ok",
+            "code",
+            "skillId",
+            "name",
+            "description",
+            "sourceKind",
+            "diagnostic",
+            "invocation",
+            "fingerprint",
+            "body",
+            "bodyTruncated",
+        ],
         "skills_set_invocation" => &["ok", "code", "skillId", "invocation"],
         "skills_set_external_discovery" => &["ok", "code", "externalDiscovery"],
         "pet_hatch_start" => &["ok", "code", "taskId", "status", "phase", "petName"],
@@ -1004,6 +1041,40 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && value["invocation"]
                     .as_str()
                     .is_some_and(|mode| matches!(mode, "off" | "explicit" | "auto"))
+        }
+        "skills_load" => {
+            let text = |field: &str, max: usize| {
+                value[field].as_str().is_some_and(|value| {
+                    !value.is_empty() && value.len() <= max && !value.chars().any(|c| {
+                        matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}')
+                    })
+                })
+            };
+            value["skillId"]
+                .as_str()
+                .is_some_and(crate::commands::skills::valid_skill_id)
+                && text("name", 96)
+                && text("description", 1024)
+                && value["sourceKind"]
+                    .as_str()
+                    .is_some_and(|kind| matches!(kind, "builtin" | "import" | "global"))
+                && value["diagnostic"] == "ready"
+                && value["invocation"]
+                    .as_str()
+                    .is_some_and(|mode| matches!(mode, "explicit" | "auto"))
+                && value["fingerprint"].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+                && value["body"].as_str().is_some_and(|body| {
+                    body.len() <= MAX_SKILL_BODY_BYTES
+                        && !body
+                            .chars()
+                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
+                })
+                && value["bodyTruncated"].is_boolean()
         }
         "skills_set_external_discovery" => value["externalDiscovery"].is_boolean(),
         "pet_hatch_start" => {

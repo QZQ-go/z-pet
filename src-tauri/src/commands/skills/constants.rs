@@ -23,6 +23,10 @@ pub(crate) const ENTRY_READ_CAP_BYTES: u64 = 256 * 1024;
 pub(crate) const CHAT_SNAPSHOT_MAX_SKILLS: usize = 16;
 pub(crate) const CHAT_BODY_MAX_BYTES: usize = 64 * 1024;
 pub(crate) const CHAT_TOTAL_BODY_BYTES: usize = 256 * 1024;
+/// Maximum SKILL.md body returned by the read-only assistant `skills_load`
+/// app tool. Keep this below the shared app-tool result budget so metadata
+/// remains inside the strict result contract.
+pub(crate) const APP_TOOL_BODY_MAX_BYTES: usize = 16 * 1024;
 
 /// Known external global ecosystems. Discovery only touches these roots when
 /// the app-level external-source policy is on; the default is off.

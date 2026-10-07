@@ -15,7 +15,7 @@ import { isTauriRuntime } from "../pet-app/runtime-environment";
  * AI 配置持久化统一 bootstrap（ZP-2026-0084）。
  *
  * 控制台与聊天窗口通过同一状态机解析 settings / credential store：
- * - Tauri 桌面 → AppLocalData canonical（ai-settings.json + 本机凭据文件），
+ * - Tauri 桌面 → AppData/ai-settings.json 与本机凭据文件，
  *   加载失败或超时进入 degraded，不允许静默回退 localStorage / 内存实现；
  * - 纯浏览器（npm run dev demo）→ 显式 browser-local（localStorage 设置 +
  *   内存凭据，标记 volatile），它不是桌面事实源；
@@ -25,6 +25,7 @@ import { isTauriRuntime } from "../pet-app/runtime-environment";
 
 export const AI_PERSISTENCE_BOOTSTRAP_TIMEOUT_MS = 1500;
 
+/** 历史 origin 标签表示桌面持久化；具体目录由 settings / credential store 决定。 */
 export type AiPersistenceOrigin = "app-local-data" | "browser-local";
 
 /** degraded 原因：timeout = 加载窗口内未完成（晚到结果仍可能恢复）；load-failed = canonical 读取失败。 */
@@ -61,7 +62,7 @@ export interface AiPersistenceBootstrapHandle {
 export interface BootstrapAiPersistenceOptions {
 	timeoutMs?: number;
 	isTauri?: () => boolean;
-	/** 测试注入的 canonical 构造器；默认走 Tauri AppLocalData store 与本机凭据文件。 */
+	/** 测试注入的 canonical 构造器；默认走 Tauri AppData store 与本机凭据文件。 */
 	createCanonicalStores?: () => {
 		settings: Promise<AiSettingsStore>;
 		credentials: Promise<AiCredentialStore>;

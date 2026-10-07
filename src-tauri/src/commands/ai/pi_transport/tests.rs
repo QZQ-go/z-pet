@@ -87,6 +87,19 @@ pub(in crate::commands::ai) async fn mixed_tool_fixture() -> TextStream {
     .unwrap()
 }
 
+pub(in crate::commands::ai) async fn skill_guide_fixture(question: &str) -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+        &serde_json::to_vec(&json!({"mode":"skills-list-then-load","question":question})).unwrap(),
+        false,
+        false,
+        true,
+    )
+    .await
+    .unwrap()
+}
+
 pub(in crate::commands::ai) async fn pet_action_fixture(arguments: Value) -> TextStream {
     TextStream::spawn(
         Path::new("node"),
@@ -139,6 +152,7 @@ async fn app_tool_protocol_covers_all_declared_tools_and_capability_gates() {
         "suite_package_install",
         "suite_activate",
         "skills_list",
+        "skills_load",
         "skills_set_invocation",
         "skills_set_external_discovery",
         "pet_hatch_start",

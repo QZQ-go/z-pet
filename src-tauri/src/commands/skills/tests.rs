@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
+use sha2::Digest;
 
 use super::constants::*;
 use super::discovery::{
@@ -11,7 +12,9 @@ use super::discovery::{
 };
 use super::frontmatter::{parse_skill_frontmatter, strip_frontmatter_body, valid_skill_name};
 use super::state::{ImportRecord, SkillsState};
-use super::{assemble_snapshot, build_chat_snapshot, refresh_locked, SkillsEnv};
+use super::{
+    assemble_snapshot, build_chat_snapshot, project_skill_load, refresh_locked, SkillsEnv,
+};
 
 thread_local! {
     // Hold the TempDir handles so they are removed when the test thread exits.
@@ -99,6 +102,47 @@ fn body_extraction_strips_frontmatter() {
     );
     assert_eq!(strip_frontmatter_body("---\n---\n"), "");
     assert_eq!(strip_frontmatter_body("no block"), "no block");
+    for newline in ["\n", "\r\n", "\r"] {
+        let body = format!("正文{newline}  保留缩进{newline}末行");
+        let markdown = format!(
+            "---{newline}name: guide{newline}unknown: private metadata{newline}---{newline}{body}"
+        );
+        assert_eq!(strip_frontmatter_body(&markdown), body);
+    }
+}
+
+#[test]
+fn cr_only_skill_body_stays_stripped_in_assistant_load_and_chat_snapshot() {
+    let builtin_root = temp_dir("cr-only-skill");
+    let body = "中文正文\r  保留缩进\r末行";
+    let markdown =
+        format!("---\rname: cr-guide\rdescription: Guide.\runknown: private metadata\r---\r{body}");
+    write_skill(&builtin_root.join("cr-guide"), &markdown);
+    let (_root, env) = env_with(Some(builtin_root), vec![]);
+    let state = SkillsState::default();
+    let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
+    assert_eq!(snapshot["skills"][0]["diagnostic"], "ready");
+
+    let loaded = project_skill_load(&env, Some("suite-1"), "builtin/cr-guide");
+    assert_eq!(loaded["ok"], true);
+    assert_eq!(loaded["body"], body);
+    assert_eq!(loaded["bodyTruncated"], false);
+    assert_eq!(
+        loaded["fingerprint"],
+        format!("{:x}", sha2::Sha256::digest(markdown.as_bytes()))
+    );
+    assert!(!loaded["body"]
+        .as_str()
+        .unwrap()
+        .contains("private metadata"));
+    assert!(crate::commands::assistant::app_tools::valid_result(
+        "skills_load",
+        &loaded
+    ));
+
+    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    assert_eq!(chat["skills"][0]["body"], body);
+    assert_eq!(chat["skills"][0]["bodyTruncated"], false);
 }
 
 #[test]
@@ -602,6 +646,143 @@ fn builtin_skills_scan_live_and_default_explicit() {
         snapshot["invocationBySkill"]["builtin/hatch-pet"],
         json!(INVOCATION_EXPLICIT)
     );
+}
+
+#[test]
+fn assistant_skill_load_is_bounded_and_rejects_disabled_unready_or_hidden_skills() {
+    let base = temp_dir("assistant-skill-load");
+    let builtin_root = base.join("builtin");
+    let large_body = "界".repeat(APP_TOOL_BODY_MAX_BYTES);
+    let guide_markdown = format!(
+        "---\nname: guide\ndescription: Guide.\nunknown: preserved privately\n---\n{large_body}"
+    );
+    write_skill(&builtin_root.join("guide"), &guide_markdown);
+    write_skill(&builtin_root.join("invalid"), "# Invalid skill body");
+    write_skill(
+        &builtin_root.join("missing-dependency"),
+        "---\nname: missing-dependency\ndescription: Depends.\nrequires: /definitely/not/here/tool.sh\n---\nBody",
+    );
+    let global_root = base.join("global");
+    write_skill(
+        &global_root.join("external"),
+        "---\nname: external\ndescription: External.\n---\nExternal body",
+    );
+    let (root, env) = env_with(
+        Some(builtin_root),
+        vec![("agents".to_owned(), global_root.clone())],
+    );
+
+    let loaded = project_skill_load(&env, Some("suite-1"), "builtin/guide");
+    assert_eq!(loaded["ok"], true);
+    assert_eq!(loaded["invocation"], INVOCATION_EXPLICIT);
+    assert_eq!(loaded["bodyTruncated"], true);
+    let body = loaded["body"].as_str().unwrap();
+    assert!(body.len() <= APP_TOOL_BODY_MAX_BYTES);
+    assert!(body.chars().all(|c| c == '界'));
+    assert_eq!(
+        loaded["fingerprint"],
+        format!("{:x}", sha2::Sha256::digest(guide_markdown.as_bytes()))
+    );
+    assert!(loaded.get("directoryPath").is_none());
+    assert!(loaded.get("unknownFrontmatter").is_none());
+    assert!(crate::commands::assistant::app_tools::valid_result(
+        "skills_load",
+        &loaded
+    ));
+
+    assert_eq!(
+        project_skill_load(&env, Some("suite-1"), "builtin/invalid"),
+        json!({"ok": false, "code": "skill-not-ready"})
+    );
+    assert_eq!(
+        project_skill_load(&env, Some("suite-1"), "builtin/missing-dependency"),
+        json!({"ok": false, "code": "skill-not-ready"})
+    );
+    assert_eq!(
+        project_skill_load(&env, Some("suite-1"), "global:agents/external"),
+        json!({"ok": false, "code": "skill-not-found"})
+    );
+    assert_eq!(
+        project_skill_load(&env, None, "builtin/guide"),
+        json!({"ok": false, "code": "skill-disabled"})
+    );
+
+    let mut state = SkillsState::default();
+    state.set_binding("suite-1", "builtin/guide", INVOCATION_OFF);
+    state.save(&root).unwrap();
+    assert_eq!(
+        project_skill_load(&env, Some("suite-1"), "builtin/guide"),
+        json!({"ok": false, "code": "skill-disabled"})
+    );
+
+    state.policy.external_discovery = true;
+    refresh_locked(&env, &mut state);
+    state.save(&root).unwrap();
+    let external = project_skill_load(&env, Some("suite-1"), "global:agents/external");
+    assert_eq!(external["body"], "External body");
+    assert_eq!(external["invocation"], INVOCATION_AUTO);
+    write_skill(
+        &global_root.join("external"),
+        "---\nname: external\ndescription: External.\n---\nChanged body",
+    );
+    assert_eq!(
+        project_skill_load(&env, Some("suite-1"), "global:agents/external"),
+        json!({"ok": false, "code": "skill-changed"})
+    );
+    #[cfg(unix)]
+    {
+        let entry = global_root.join("external").join(SKILL_ENTRY_FILE);
+        std::fs::remove_file(&entry).unwrap();
+        std::os::unix::fs::symlink("/dev/null", &entry).unwrap();
+        assert_eq!(
+            project_skill_load(&env, Some("suite-1"), "global:agents/external"),
+            json!({"ok": false, "code": "skill-unavailable"})
+        );
+    }
+}
+
+#[test]
+fn bundled_project_guide_is_auto_without_external_discovery_and_respects_bindings() {
+    let builtin_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills");
+    let (_root, env) = env_with(Some(builtin_root), vec![]);
+    let mut state = SkillsState::default();
+    let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
+    assert!(!state.policy.external_discovery);
+    assert_eq!(
+        snapshot["invocationBySkill"]["builtin/zpet-guide"],
+        json!(INVOCATION_AUTO)
+    );
+    assert_eq!(
+        snapshot["invocationBySkill"]["builtin/hatch-pet"],
+        json!(INVOCATION_EXPLICIT)
+    );
+
+    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let guide = chat["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|skill| skill["skillId"] == "builtin/zpet-guide")
+        .expect("bundled guide is ready and visible");
+    assert_eq!(guide["invocation"], INVOCATION_AUTO);
+    assert_eq!(guide["bodyTruncated"], false);
+    assert!(guide["body"]
+        .as_str()
+        .unwrap()
+        .contains("AppLocalData/state/preferences.json"));
+
+    state.set_binding("suite-1", "builtin/zpet-guide", INVOCATION_EXPLICIT);
+    assert_eq!(
+        state.effective_invocation("suite-1", "builtin/zpet-guide", true),
+        INVOCATION_EXPLICIT
+    );
+    state.set_binding("suite-1", "builtin/zpet-guide", INVOCATION_OFF);
+    let disabled = build_chat_snapshot(&env, &state, Some("suite-1"));
+    assert!(!disabled["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|skill| skill["skillId"] == "builtin/zpet-guide"));
 }
 
 #[test]

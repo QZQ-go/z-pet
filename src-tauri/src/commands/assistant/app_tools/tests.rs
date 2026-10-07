@@ -9,6 +9,7 @@ fn arguments(name: &str) -> Value {
             json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)})
         }
         "suite_activate" => json!({"suiteId": "firefly"}),
+        "skills_load" => json!({"skillId": "builtin/zpet-guide"}),
         "skills_set_invocation" => json!({"skillId": "builtin/hatch-pet", "invocation": "auto"}),
         "skills_set_external_discovery" => json!({"enabled": true}),
         "pet_hatch_start" => {
@@ -48,6 +49,10 @@ fn parses_every_application_tool_strictly() {
     )
     .is_err());
     assert!(ParsedAppTool::new("skills_set_invocation", &json!({"skillId": "builtin/x"})).is_err());
+    assert!(ParsedAppTool::new("skills_load", &json!({})).is_err());
+    assert!(ParsedAppTool::new("skills_load", &json!({"path": "/tmp/SKILL.md"})).is_err());
+    assert!(ParsedAppTool::new("skills_load", &json!({"skillId": "builtin/x?bad"})).is_err());
+    assert!(ParsedAppTool::new("skills_load", &json!({"skillId": "x".repeat(193)})).is_err());
     assert!(ParsedAppTool::new("skills_set_external_discovery", &json!({})).is_err());
     assert!(
         ParsedAppTool::new("skills_set_external_discovery", &json!({"enabled": "yes"})).is_err()
@@ -149,7 +154,7 @@ fn parses_and_validates_hatch_interaction_profiles() {
 #[test]
 fn validates_success_and_failure_result_contracts() {
     let capabilities = json!({
-        "ok": true, "code": "ok", "toolVersion": 2, "appVersion": "0.1.0", "platform": "darwin",
+        "ok": true, "code": "ok", "toolVersion": 3, "appVersion": "0.1.0", "platform": "darwin",
         "capabilities": [{"name": "suite_list", "available": true, "reason": null, "permissions": "none", "sideEffects": "none", "userChoice": false, "reversible": true}],
     });
     assert!(valid_result("app_list_capabilities", &capabilities));
@@ -206,6 +211,38 @@ fn validates_success_and_failure_result_contracts() {
         "skills_set_invocation",
         &json!({"ok": true, "code": "ok", "skillId": "builtin/hatch-pet", "invocation": "auto"})
     ));
+    let loaded_skill = json!({
+        "ok": true, "code": "ok", "skillId": "builtin/zpet-guide", "name": "zpet-guide",
+        "description": "Explain z-pet.", "sourceKind": "builtin", "diagnostic": "ready",
+        "invocation": "auto", "fingerprint": "a".repeat(64), "body": "Guide text.\n",
+        "bodyTruncated": false,
+    });
+    assert!(valid_result("skills_load", &loaded_skill));
+    for (field, value) in [
+        ("invocation", json!("off")),
+        ("diagnostic", json!("invalid-format")),
+        ("sourceKind", json!("other")),
+        ("fingerprint", Value::Null),
+        ("name", Value::Null),
+        ("body", json!("界".repeat(MAX_SKILL_BODY_BYTES))),
+        ("body", json!("guide\u{0}text")),
+        ("directoryPath", json!("/private/skills/guide")),
+    ] {
+        let mut invalid = loaded_skill.clone();
+        invalid[field] = value;
+        assert!(
+            !valid_result("skills_load", &invalid),
+            "invalid field: {field}"
+        );
+    }
+    assert!(valid_result(
+        "skills_load",
+        &json!({"ok": false, "code": "skill-disabled"})
+    ));
+    assert!(!valid_result(
+        "skills_load",
+        &json!({"ok": false, "code": "skill-disabled", "body": "secret"})
+    ));
     assert!(!valid_result(
         "skills_set_invocation",
         &json!({"ok": true, "code": "ok", "skillId": "builtin/hatch-pet", "invocation": "always"})
@@ -255,6 +292,7 @@ fn classifies_side_effects_and_host_execution() {
     assert!(!is_semantic_side_effect("suite_package_inspect"));
     assert!(!is_semantic_side_effect("app_list_capabilities"));
     assert!(!is_semantic_side_effect("skills_list"));
+    assert!(!is_semantic_side_effect("skills_load"));
     assert!(!is_semantic_side_effect("pet_hatch_status"));
     assert!(!is_semantic_side_effect("pet_hatch_cancel"));
     assert!(!is_semantic_side_effect("pet_hatch_prepare_install"));
@@ -264,6 +302,7 @@ fn classifies_side_effects_and_host_execution() {
     assert!(is_host_tool("pet_hatch_start"));
     assert!(!is_host_tool("inbox_status"));
     assert!(!is_host_tool("skills_list"));
+    assert!(!is_host_tool("skills_load"));
     assert!(!is_host_tool("pet_hatch_status"));
     assert_eq!(host_kind("suite_package_select"), "confirm");
     assert_eq!(host_kind("suite_package_install"), "confirm");
@@ -312,6 +351,28 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert_eq!(skills.len(), 1);
     assert_eq!(skills[0]["skillId"], json!("builtin/hatch-pet"));
     assert_eq!(skills[0]["invocation"], json!("explicit"));
+    let parsed =
+        ParsedAppTool::new("skills_load", &json!({"skillId": "builtin/hatch-pet"})).unwrap();
+    assert_eq!(parsed.skill_id.as_deref(), Some("builtin/hatch-pet"));
+    let loaded = execute_local(
+        &LocalExecution::SkillLoad("builtin/hatch-pet".to_owned()),
+        &context,
+    );
+    assert_eq!(loaded["body"], json!("Steps"));
+    assert_eq!(loaded["invocation"], json!("explicit"));
+    assert!(loaded.get("directoryPath").is_none());
+    assert!(valid_result("skills_load", &loaded));
+    let capabilities = execute_local(&LocalExecution::Capabilities, &context);
+    assert_eq!(capabilities["toolVersion"], json!(3));
+    assert!(capabilities["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| {
+            entry["name"] == "skills_load"
+                && entry["permissions"] == "none"
+                && entry["sideEffects"] == "none"
+        }));
 
     let unavailable = LocalContext {
         workspace: PathBuf::new(),
@@ -325,6 +386,11 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     let failed = execute_local(&LocalExecution::SkillList, &unavailable);
     assert_eq!(failed["ok"], json!(false));
     assert_eq!(failed["code"], json!("skills-unavailable"));
+    let failed = execute_local(
+        &LocalExecution::SkillLoad("builtin/hatch-pet".to_owned()),
+        &unavailable,
+    );
+    assert_eq!(failed, json!({"ok": false, "code": "skills-unavailable"}));
 }
 
 #[test]
