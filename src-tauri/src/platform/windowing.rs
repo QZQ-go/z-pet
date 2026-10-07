@@ -243,6 +243,27 @@ pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
     manager.manage(PetVisibilityState::default());
 }
 
+fn set_main_pet_always_on_top<R: Runtime>(manager: &impl Manager<R>, always_on_top: bool) {
+    if let Some(main_window) = manager.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = main_window.set_always_on_top(always_on_top);
+    }
+}
+
+// The pet is always-on-top by default; lower it while the console owns focus
+// so WebView popovers can receive clicks in the overlapping area.
+fn main_pet_always_on_top_for_console_event(label: &str, event: &WindowEvent) -> Option<bool> {
+    if label != PET_CONSOLE_WINDOW_LABEL {
+        return None;
+    }
+
+    match event {
+        WindowEvent::Focused(true) => Some(false),
+        WindowEvent::Focused(false) => Some(true),
+        WindowEvent::Destroyed => Some(true),
+        _ => None,
+    }
+}
+
 pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
     #[cfg(target_os = "windows")]
     if let WindowEvent::ScaleFactorChanged { scale_factor, .. } = event {
@@ -250,6 +271,11 @@ pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: 
             super::windows_webview::apply_pet_canvas_scale(webview.as_ref(), *scale_factor);
         }
     }
+
+    if let Some(always_on_top) = main_pet_always_on_top_for_console_event(window.label(), event) {
+        set_main_pet_always_on_top(window.app_handle(), always_on_top);
+    }
+
     if matches!(
         window.label(),
         PET_CHAT_WINDOW_LABEL | PET_CONSOLE_WINDOW_LABEL
@@ -525,7 +551,16 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
                 )
                 .map_err(|error| error.to_string())?;
         }
-        show_and_focus_webview_window(manager, &window)?;
+        let is_console = matches!(kind, ToolWindowKind::Console);
+        if is_console {
+            set_main_pet_always_on_top(manager, false);
+        }
+        if let Err(error) = show_and_focus_webview_window(manager, &window) {
+            if is_console {
+                set_main_pet_always_on_top(manager, true);
+            }
+            return Err(error);
+        }
         refresh_shell_presence_menu(manager);
         return Ok(());
     }
@@ -549,7 +584,16 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
     {
         register_native_chat_window_destroyed_recovery(manager, handoff_id, &window, listener_ids);
     }
-    show_and_focus_webview_window(manager, &window)?;
+    let is_console = matches!(kind, ToolWindowKind::Console);
+    if is_console {
+        set_main_pet_always_on_top(manager, false);
+    }
+    if let Err(error) = show_and_focus_webview_window(manager, &window) {
+        if is_console {
+            set_main_pet_always_on_top(manager, true);
+        }
+        return Err(error);
+    }
     refresh_shell_presence_menu(manager);
     Ok(())
 }
@@ -983,6 +1027,38 @@ mod tests {
         assert_eq!(
             uses_tool_window_max_size(&config),
             !cfg!(target_os = "windows")
+        );
+    }
+
+    #[test]
+    fn console_layer_events_lower_and_restore_the_main_pet() {
+        assert_eq!(
+            main_pet_always_on_top_for_console_event(
+                PET_CONSOLE_WINDOW_LABEL,
+                &WindowEvent::Focused(true),
+            ),
+            Some(false)
+        );
+        assert_eq!(
+            main_pet_always_on_top_for_console_event(
+                PET_CONSOLE_WINDOW_LABEL,
+                &WindowEvent::Destroyed,
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            main_pet_always_on_top_for_console_event(
+                PET_CONSOLE_WINDOW_LABEL,
+                &WindowEvent::Focused(false),
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            main_pet_always_on_top_for_console_event(
+                PET_CHAT_WINDOW_LABEL,
+                &WindowEvent::Focused(true),
+            ),
+            None
         );
     }
 
