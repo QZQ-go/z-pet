@@ -264,9 +264,11 @@ impl SkillsState {
     }
 
     /// Effective invocation for one skill in one suite. Builtin skills default
-    /// to `explicit`; everything else defaults to `off`. While the external
-    /// source policy is off, `auto` downgrades to `explicit` for non-builtin
-    /// skills so auto routing pauses without deleting anything.
+    /// to `explicit`; discovered global skills default to `auto` while the
+    /// external source policy is on; imported skills remain `off` until the
+    /// user opts them in. While the external source policy is off, `auto`
+    /// downgrades to `explicit` for non-builtin skills so auto routing pauses
+    /// without deleting anything.
     pub(crate) fn effective_invocation(
         &self,
         suite_id: &str,
@@ -284,6 +286,8 @@ impl SkillsState {
             })
             .unwrap_or(if builtin {
                 INVOCATION_EXPLICIT
+            } else if skill_id.starts_with("global:") && self.policy.external_discovery {
+                INVOCATION_AUTO
             } else {
                 INVOCATION_OFF
             });

@@ -373,7 +373,11 @@ function renderBody(
 		(skill) => skill.diagnostic === 'ready'
 			&& (snapshot.invocationBySkill?.[skill.descriptor.skillId] ?? 'off') !== 'off',
 	).length;
-	const globalCount = snapshot.skills.filter((skill) => skill.descriptor.sourceKind === 'global').length;
+	const autoGlobalCount = snapshot.skills.filter(
+		(skill) => skill.descriptor.sourceKind === 'global'
+			&& skill.diagnostic === 'ready'
+			&& (snapshot.invocationBySkill?.[skill.descriptor.skillId] ?? 'off') === 'auto',
+	).length;
 	const activeSuiteName = context.activeSuiteName ? `「${escapeHtml(context.activeSuiteName)}」` : '未找到当前桌宠套组';
 	const suiteHint = context.hasSuite ? `调用方式仅影响当前桌宠${context.activeSuiteName ? `「${escapeHtml(context.activeSuiteName)}」` : ''}` : '未找到当前桌宠套组，调用设置暂不可用';
 
@@ -392,10 +396,10 @@ function renderBody(
 		<div class="pet-assistant-skills__settings-block">
 			<div class="pet-assistant-skills__setting-row${external ? ' is-enabled' : ''}">
 				<div class="pet-assistant-skills__setting-copy">
-					<div class="pet-assistant-skills__setting-title"><strong>扫描外部 Skill</strong><span class="pet-assistant-skills__status">${external ? `已开启 · ${globalCount} 个` : '已关闭'}</span></div>
-					<span>扫描 <code>~/.agents</code>、<code>~/.codex</code> 等目录；${external ? `当前发现 ${globalCount} 个外部 Skill。` : '全局目录当前关闭，不会读取任何外部目录。'}</span>
+					<div class="pet-assistant-skills__setting-title"><strong>启用外部 Skill</strong><span class="pet-assistant-skills__status">${external ? `已开启 · ${autoGlobalCount} 个自动路由` : '已关闭'}</span></div>
+					<span>${external ? '扫描 <code>~/.agents</code>、<code>~/.codex</code> 等目录，并默认启用发现的外部 Skill；单项仍可改为显式调用或停用。' : '全局目录当前关闭，不会读取任何外部目录。'}</span>
 				</div>
-				<button class="${external ? ui.buttonPrimary : ui.buttonGhost}" type="button" data-skills-toggle-external ${state.busy ? 'disabled' : ''}>${external ? '关闭外部源' : '开启外部源'}</button>
+				<button class="${external ? ui.buttonPrimary : ui.buttonGhost}" type="button" data-skills-toggle-external ${state.busy ? 'disabled' : ''}>${external ? '关闭外部 Skill' : '开启外部 Skill'}</button>
 			</div>
 			<div class="pet-assistant-skills__setting-row">
 				<div class="pet-assistant-skills__setting-copy">

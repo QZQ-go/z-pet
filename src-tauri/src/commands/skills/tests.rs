@@ -451,7 +451,8 @@ fn state_private_permissions_and_symlinks_are_guarded() {
 #[test]
 fn effective_invocation_defaults_and_auto_downgrade() {
     let mut state = SkillsState::default();
-    // Defaults: builtin=explicit, everything else off.
+    // Defaults: builtin=explicit, global skills auto-route once the external
+    // source is enabled, and imported skills remain off.
     assert_eq!(
         state.effective_invocation("s", "builtin/x", true),
         INVOCATION_EXPLICIT
@@ -462,6 +463,14 @@ fn effective_invocation_defaults_and_auto_downgrade() {
     );
 
     state.policy.external_discovery = true;
+    assert_eq!(
+        state.effective_invocation("s", "global:agents/x", false),
+        INVOCATION_AUTO
+    );
+    assert_eq!(
+        state.effective_invocation("s", "import/banana", false),
+        INVOCATION_OFF
+    );
     state.set_binding("s", "global:agents/x", INVOCATION_AUTO);
     assert_eq!(
         state.effective_invocation("s", "global:agents/x", false),
@@ -473,6 +482,14 @@ fn effective_invocation_defaults_and_auto_downgrade() {
     assert_eq!(
         state.effective_invocation("s", "global:agents/x", false),
         INVOCATION_EXPLICIT
+    );
+
+    // An explicit `off` binding still overrides the global auto default.
+    state.policy.external_discovery = true;
+    state.set_binding("s", "global:agents/x", INVOCATION_OFF);
+    assert_eq!(
+        state.effective_invocation("s", "global:agents/x", false),
+        INVOCATION_OFF
     );
     // Builtin auto stays auto regardless of the external policy.
     state.set_binding("s", "builtin/x", INVOCATION_AUTO);
@@ -551,7 +568,7 @@ fn refresh_with_policy_on_discovers_globals_and_disabling_pauses() {
     ));
     assert_eq!(
         snapshot["invocationBySkill"]["global:codex/codex-skill"],
-        json!(INVOCATION_OFF)
+        json!(INVOCATION_AUTO)
     );
 
     // Disabling the policy keeps the state file but pauses listing.
@@ -605,16 +622,11 @@ fn chat_snapshot_loads_enabled_bodies_and_skips_disabled() {
     let mut state = SkillsState::default();
     state.policy.external_discovery = true;
     refresh_locked(&env, &mut state);
-    state.set_binding(
-        "suite-1",
-        "global:agents/banana-image-gen",
-        INVOCATION_EXPLICIT,
-    );
 
     let snapshot = build_chat_snapshot(&env, &state, Some("suite-1"));
     assert_eq!(snapshot["format"], json!("z-pet-skills-chat-snapshot"));
     let skills = snapshot["skills"].as_array().expect("skills");
-    // Builtin (explicit by default) + the enabled global skill; disabled
+    // Builtin (explicit by default) + the auto-routed global skill; disabled
     // globals never load bodies.
     assert_eq!(skills.len(), 2);
     let banana = skills
@@ -734,7 +746,8 @@ fn read_entry_capped_reports_truncation() {
 
 /// Phase 5 acceptance against the real local skill repository
 /// (`~/.agents/skills/banana-image-gen`): copy/symlink import semantics,
-/// script preservation, nested-YAML tolerance and default-off isolation.
+/// script preservation, nested-YAML tolerance, default-off source isolation,
+/// and automatic global routing after the source is enabled.
 #[test]
 #[ignore = "acceptance: requires the real ~/.agents/skills/banana-image-gen directory"]
 fn real_directory_acceptance_banana_image_gen() {
@@ -807,12 +820,7 @@ fn real_directory_acceptance_banana_image_gen() {
         .iter()
         .any(|skill| skill["descriptor"]["skillId"] == json!("global:agents/banana-image-gen")));
 
-    // The chat snapshot loads the real body only when enabled.
-    state2.set_binding(
-        "suite-1",
-        "global:agents/banana-image-gen",
-        INVOCATION_EXPLICIT,
-    );
+    // The chat snapshot loads the real body through the global auto default.
     let chat = build_chat_snapshot(&env2, &state2, Some("suite-1"));
     let row = chat["skills"]
         .as_array()

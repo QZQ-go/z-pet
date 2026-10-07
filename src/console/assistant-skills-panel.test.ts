@@ -153,7 +153,7 @@ describe('assistant skills console panel', () => {
 		cleanup();
 	});
 
-	it('shows discovered globals through the IPC client and saves their invocation by source-prefixed id', async () => {
+	it('shows discovered globals as auto-routed through the IPC client and saves overrides by source-prefixed id', async () => {
 		const skillId = 'global:agents/banana-image-gen';
 		const snap = snapshot({ policy: { externalDiscovery: true }, imports: [] });
 		snap.skills[1].descriptor = {
@@ -162,7 +162,7 @@ describe('assistant skills console panel', () => {
 			sourceKind: 'global',
 			sourceLabel: 'agents',
 		};
-		snap.invocationBySkill = { 'builtin/hatch-pet': 'explicit', [skillId]: 'off' };
+		snap.invocationBySkill = { 'builtin/hatch-pet': 'explicit', [skillId]: 'auto' };
 		const call = vi.fn(async (command: string, args?: Record<string, unknown>) => {
 			if (command === 'skills_registry_snapshot') return snap;
 			if (command === 'skills_set_invocation') {
@@ -174,10 +174,10 @@ describe('assistant skills console panel', () => {
 		const client = createTauriSkillRegistryClient(call as Parameters<typeof createTauriSkillRegistryClient>[0]);
 		const { root, cleanup } = await mountPanel(client);
 		try {
-			expect(root.textContent).toContain('当前发现 1 个外部 Skill');
+			expect(root.textContent).toContain('1 个自动路由');
 			expect(root.textContent).toContain('$banana-image-gen');
 			const select = root.querySelector<HTMLSelectElement>(`[data-skill-id="${skillId}"]`)!;
-			expect(select.value).toBe('off');
+			expect(select.value).toBe('auto');
 			select.value = 'explicit';
 			select.dispatchEvent(new Event('change'));
 			await vi.waitFor(() => {
