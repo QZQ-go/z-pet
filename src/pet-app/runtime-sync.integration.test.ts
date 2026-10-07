@@ -433,17 +433,16 @@ describe("pet-app runtime sync", () => {
 		await flushMicrotasks(4);
 
 		expect(createPetRuntimeDispatches).toContainEqual({
-			type: "update-free-activity-action-groups",
-			freeActivityActionGroups: expect.arrayContaining([
-				expect.objectContaining({ id: "user-rest-phone-2" }),
-			]),
-		});
-		expect(createPetRuntimeDispatches).toContainEqual({
-			type: "update-available-action-group-modes",
-			availableActionGroupModes: expect.arrayContaining([
-				"rest-tiptoe",
-				"feedback-shy",
-			]),
+			type: "commit-snapshot",
+			snapshot: expect.objectContaining({
+				freeActivityActionGroups: expect.arrayContaining([
+					expect.objectContaining({ id: "user-rest-phone-2" }),
+				]),
+				availableActionGroupModes: expect.arrayContaining([
+					"rest-tiptoe",
+					"feedback-shy",
+				]),
+			}),
 		});
 	});
 

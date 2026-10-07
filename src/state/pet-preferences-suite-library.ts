@@ -11,10 +11,12 @@ import { migratePetSuiteActionTemplatePlayback } from '../suite/pet-action-templ
 import {
   clonePetSuiteActionGroupsV2,
   sanitizePetSuiteActionGroupsV2,
+  projectPetTriggerBindingsFromActionGroupsV2,
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetSuiteActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import {
+  applyPetActionRoutesToActionGroupsV2TriggerRefs,
   clonePetActionRoutesV1,
   derivePetActionRoutesFromLegacy,
   projectPetTriggerBindingsFromActionRoutes,
@@ -297,6 +299,8 @@ export function cloneActionGroupMaterialPools(
         assetRef: { ...materialRef.assetRef },
         enabled: materialRef.enabled,
         ...(materialRef.label ? { label: materialRef.label } : {}),
+        ...(typeof materialRef.weight === 'number' ? { weight: materialRef.weight } : {}),
+        ...(materialRef.tags ? { tags: [...materialRef.tags] } : {}),
       })),
       ...(resolvedMaterialSources
         ? { resolvedMaterialSources: { ...resolvedMaterialSources } }
@@ -453,6 +457,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.actionGroups === undefined &&
     preferences.actionGroupsV2 === undefined &&
     preferences.actionTemplates === undefined &&
+    preferences.actionRoutes === undefined &&
     preferences.createdActionGroups === undefined &&
     preferences.actionGroupMaterialPools === undefined &&
     preferences.removedActionEditorActionGroupIds === undefined &&
@@ -490,6 +495,10 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.installedAssetRegistry,
   );
   const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2);
+  const actionRoutes = sanitizePetActionRoutesV1(preferences.actionRoutes);
+  const routedActionGroupsV2 = actionGroupsV2 && actionRoutes
+    ? applyPetActionRoutesToActionGroupsV2TriggerRefs(actionGroupsV2, actionRoutes)
+    : actionGroupsV2;
   const actionTemplates = sanitizePetActionTemplateDefinitions(
     Array.isArray(preferences.actionTemplates) ? preferences.actionTemplates : [],
   );
@@ -509,14 +518,22 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     actionEditorActionGroupSettings,
     ...(preferences.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     actionGroups,
-    ...(actionGroupsV2 ? { actionGroupsV2 } : {}),
+    ...(routedActionGroupsV2 ? { actionGroupsV2: routedActionGroupsV2 } : {}),
+    ...(actionRoutes ? { actionRoutes } : {}),
     ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
     createdActionGroups,
     actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
-    triggerBindings: resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups, {
-      migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
-    }),
+    triggerBindings: actionRoutes
+      ? projectPetTriggerBindingsFromActionRoutes(
+          actionRoutes,
+          resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups, {
+            migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
+          }),
+        )
+      : resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups, {
+          migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
+        }),
     galleryItems: [],
     ...(sanitizePetSuiteAvatar(preferences.avatar) ? { avatar: sanitizePetSuiteAvatar(preferences.avatar) } : {}),
     aiPersona: sanitizePetAiPersona(preferences.aiPersona),
@@ -713,13 +730,29 @@ function sanitizeSuite(
   // Routes are canonical once stored; suites that only carry V2 groups plus
   // legacy bindings get their routes derived on first sanitize (stable and
   // idempotent, so repeated loads do not rewrite history).
+  const hasExplicitActionRoutes = sanitizePetActionRoutesV1((candidate as Partial<PetSuite>).actionRoutes) !== undefined;
+  const routeSourceBindings = nextActionGroupsV2 && !hasExplicitActionRoutes
+    ? Object.entries(projectPetTriggerBindingsFromActionGroupsV2(nextActionGroupsV2, nextTriggerBindings) ?? nextTriggerBindings)
+        .reduce<PetTriggerBindings>((bindings, [token, actionGroupId]) => {
+          if (actionGroupId) {
+            bindings[token as keyof PetTriggerBindings] = actionGroupId;
+          }
+          return bindings;
+        }, { ...nextTriggerBindings })
+    : nextTriggerBindings;
   const actionRoutes = sanitizePetActionRoutesV1((candidate as Partial<PetSuite>).actionRoutes)
     ?? (nextActionGroupsV2
       ? derivePetActionRoutesFromLegacy({
           actionGroupsV2: nextActionGroupsV2,
-          triggerBindings: nextTriggerBindings,
+          triggerBindings: routeSourceBindings,
         })
       : undefined);
+  const routedActionGroupsV2 = nextActionGroupsV2 && actionRoutes && hasExplicitActionRoutes
+    ? applyPetActionRoutesToActionGroupsV2TriggerRefs(nextActionGroupsV2, actionRoutes)
+    : nextActionGroupsV2;
+  const routedTriggerBindings = actionRoutes && hasExplicitActionRoutes
+    ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, nextTriggerBindings)
+    : nextTriggerBindings;
 
   return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id,
@@ -739,13 +772,13 @@ function sanitizeSuite(
     actionEditorActionGroupSettings,
     ...(candidate.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     actionGroups: nextActionGroups,
-    ...(nextActionGroupsV2 ? { actionGroupsV2: nextActionGroupsV2 } : {}),
+    ...(routedActionGroupsV2 ? { actionGroupsV2: routedActionGroupsV2 } : {}),
     ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
     ...(actionRoutes ? { actionRoutes } : {}),
     createdActionGroups,
     actionGroupMaterialPools: nextActionGroupMaterialPools,
     removedActionEditorActionGroupIds,
-    triggerBindings: nextTriggerBindings,
+    triggerBindings: routedTriggerBindings,
     galleryItems: galleryItems.length > 0
       ? galleryItems
       : shouldBackfillDefaultSystemAssets

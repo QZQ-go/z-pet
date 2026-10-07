@@ -1,5 +1,3 @@
-import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
-import type { PetActionGroupMaterialProjection } from "../suite/pet-action-editor-model";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { resolvePetFeedbackTarget } from "./pet-feedback-target";
 import type { PetHitTestArgs, PetHitTester } from "./pet-hit-test";
@@ -27,6 +25,7 @@ import {
   type PetRuntimeClickFeedbackDurationOverrides,
   type PetRuntimeClickFeedbackMode,
   type PetRuntimeActionGroupMode,
+  type PetRuntimeCapabilityDiagnostic,
   type PetRuntimeAnimationProjection,
   type PetRuntimeCommand,
   type PetRuntimeCommandResult,
@@ -40,6 +39,9 @@ import {
   type PetRuntimeTriggerBindingTarget,
   type PetRuntimeTriggerBindings,
   type PetRuntimeTriggerToken,
+  type PetRuntimeActionGroup,
+  type PetRuntimeActionGroupMaterial,
+  type PetRuntimeSnapshot,
 } from "./pet-runtime-contract";
 import {
   DEFAULT_PET_PERFORMANCE_PROFILE,
@@ -106,8 +108,8 @@ export interface CreatePetRuntimeOptions {
   selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
   templateDefinitions?: readonly PetActionTemplateDefinitionV1[];
   triggerBindings?: PetRuntimeTriggerBindings;
-  actionGroups?: PetActionEditorActionGroup[];
-  freeActivityActionGroups?: PetActionEditorActionGroup[];
+  actionGroups?: PetRuntimeActionGroup[];
+  freeActivityActionGroups?: PetRuntimeActionGroup[];
   availableActionGroupModes?: readonly PetRuntimeAvailableActionGroupMode[];
   dividerPercent?: number;
   enableCardClickFeedback?: boolean;
@@ -122,6 +124,14 @@ interface RuntimeMaterialShuffleBag {
   signature: string;
   remainingMaterialIds: string[];
   lastMaterialId: string | null;
+}
+
+function areSchedulerConfigsEqual(
+  left: PetSchedulerConfig,
+  right: PetSchedulerConfig,
+): boolean {
+  return left.freeActivityDelayMs === right.freeActivityDelayMs
+    && left.freeActivityDelayJitterMs === right.freeActivityDelayJitterMs;
 }
 
 export interface PetRuntime {
@@ -195,13 +205,15 @@ export function createPetRuntime({
   let selectedAppliedActionIds = { ...initialSelectedAppliedActionIds };
   let templateDefinitions = [...initialTemplateDefinitions];
   let triggerBindings = createRuntimeTriggerBindings(initialTriggerBindings);
+  let capabilityDiagnostics: readonly PetRuntimeCapabilityDiagnostic[] = [];
   let availableActionGroupModes = initialAvailableActionGroupModes
     ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
     : null;
-  let activeRuntimeActionGroup: PetActionEditorActionGroup | null = null;
+  let activeRuntimeActionGroup: PetRuntimeActionGroup | null = null;
   let activeRuntimeActionToken: PetRuntimeActionGroupMode | null = null;
   let activeRuntimeActionGroupId: string | undefined;
   let activePresenceLeaseId: string | undefined;
+  let committedSnapshotGeneration = -1;
   let animationGeneration = 0;
   const materialShuffleBags = new Map<string, RuntimeMaterialShuffleBag>();
   let lastVisualSlot: PetMode = initialState.mode;
@@ -287,6 +299,14 @@ export function createPetRuntime({
     return {
       mode: state.mode,
       visualSlot,
+      ...(capabilityDiagnostics.length > 0
+        ? { capabilityDiagnostics: capabilityDiagnostics.map((diagnostic) => ({
+            ...diagnostic,
+            ...(diagnostic.skippedActionGroupIds
+              ? { skippedActionGroupIds: [...diagnostic.skippedActionGroupIds] }
+              : {}),
+          })) }
+        : {}),
       ...(activeRuntimeActionToken
         ? {
             actionToken: activeRuntimeActionToken,
@@ -328,7 +348,7 @@ export function createPetRuntime({
   }
 
   function createIgnoredCommandResult(input: {
-    reason: "unavailable-action" | "unsupported-command" | "action-not-active";
+    reason: "unavailable-action" | "unsupported-command" | "action-not-active" | "stale-snapshot";
     actionToken?: PetRuntimeActionGroupMode;
     actionGroupId?: string;
   }): PetRuntimeCommandResult {
@@ -349,8 +369,8 @@ export function createPetRuntime({
   }
 
   function selectRuntimeMaterialForActionGroup(
-    actionGroup: PetActionEditorActionGroup | null,
-  ): PetActionEditorActionGroup | null {
+    actionGroup: PetRuntimeActionGroup | null,
+  ): PetRuntimeActionGroup | null {
     if (!actionGroup || actionGroup.materialPool.usesLegacySingleMaterial) {
       return actionGroup;
     }
@@ -385,8 +405,8 @@ export function createPetRuntime({
     candidates,
   }: {
     actionGroupId: string;
-    candidates: PetActionGroupMaterialProjection[];
-  }): PetActionGroupMaterialProjection {
+    candidates: PetRuntimeActionGroupMaterial[];
+  }): PetRuntimeActionGroupMaterial {
     const candidateById = new Map(
       candidates.map((material) => [material.id, material]),
     );
@@ -420,7 +440,7 @@ export function createPetRuntime({
   }
 
   function createRuntimeMaterialPoolSignature(
-    candidates: PetActionGroupMaterialProjection[],
+    candidates: PetRuntimeActionGroupMaterial[],
   ): string {
     return candidates
       .map((material) => `${material.id}:${material.src ?? ""}`)
@@ -431,7 +451,7 @@ export function createPetRuntime({
     candidates,
     previousMaterialId,
   }: {
-    candidates: PetActionGroupMaterialProjection[];
+    candidates: PetRuntimeActionGroupMaterial[];
     previousMaterialId: string | null;
   }): string[] {
     const materialIds = candidates.map((material) => material.id);
@@ -459,7 +479,7 @@ export function createPetRuntime({
 
   function setActiveRuntimeActionGroup(
     actionToken: PetRuntimeActionGroupMode,
-    actionGroup: PetActionEditorActionGroup | null,
+    actionGroup: PetRuntimeActionGroup | null,
     actionGroupId?: string,
   ): void {
     activeRuntimeActionToken = actionToken;
@@ -685,7 +705,7 @@ export function createPetRuntime({
   function resolveFreeActivityActionGroup(
     actionGroupId: string | undefined,
     target: PetRuntimeRestMode,
-  ): PetActionEditorActionGroup | null {
+  ): PetRuntimeActionGroup | null {
     if (!actionGroupId) {
       return null;
     }
@@ -700,7 +720,7 @@ export function createPetRuntime({
   function resolveRuntimeActionGroup(
     actionGroupId: string | undefined,
     actionToken: PetRuntimeAvailableActionGroupMode,
-  ): PetActionEditorActionGroup | null {
+  ): PetRuntimeActionGroup | null {
     if (!actionGroupId) {
       return (
         actionGroups.find((group) => group.slot === actionToken) ?? null
@@ -1281,6 +1301,65 @@ export function createPetRuntime({
       clearActiveRuntimeActionGroup();
     },
     async dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult> {
+      if (command.type === "commit-snapshot") {
+        const snapshot: PetRuntimeSnapshot = command.snapshot;
+        if (snapshot.generation <= committedSnapshotGeneration) {
+          return createIgnoredCommandResult({ reason: "stale-snapshot" });
+        }
+        committedSnapshotGeneration = snapshot.generation;
+        if (!areSchedulerConfigsEqual(initialSchedulerConfig, snapshot.schedulerConfig)) {
+          scheduler.updateSchedulerConfig(snapshot.schedulerConfig);
+        }
+        restDurationOverrides = { ...snapshot.restDurationOverrides };
+        feedbackDurationOverrides = { ...snapshot.feedbackDurationOverrides };
+        selectedAppliedActionIds = { ...snapshot.selectedAppliedActionIds };
+        orchestrator.updateSelectedAppliedActionIds(snapshot.selectedAppliedActionIds);
+        triggerBindings = createRuntimeTriggerBindings(snapshot.triggerBindings);
+        capabilityDiagnostics = snapshot.capabilityDiagnostics.map((diagnostic) => ({
+          ...diagnostic,
+          ...(diagnostic.skippedActionGroupIds
+            ? { skippedActionGroupIds: [...diagnostic.skippedActionGroupIds] }
+            : {}),
+        }));
+        actionGroups = [...snapshot.actionGroups];
+        freeActivityActionGroups = [...snapshot.freeActivityActionGroups];
+        templateDefinitions = [...snapshot.templateDefinitions];
+        orchestrator.updateTemplateDefinitions(templateDefinitions);
+        availableActionGroupModes = createAvailableActionGroupModeSet(snapshot.availableActionGroupModes);
+        dividerPercent = clampDividerPercent(snapshot.dividerPercent);
+        scheduler.updateRestTargetCandidates(
+          createSchedulerRestTargetCandidates(
+            freeActivityActionGroups,
+            triggerBindings["scheduler.free-activity"],
+          ),
+        );
+        imageManager?.updateAppearance(snapshot.appearance);
+        if (
+          activeRuntimeActionGroup &&
+          !actionGroups.some(
+            (group) =>
+              group.id === activeRuntimeActionGroup?.id &&
+              group.slot === activeRuntimeActionGroup.slot,
+          )
+        ) {
+          clearActiveRuntimeActionGroup();
+        }
+        returnUnavailableCurrentModeToIdle();
+        scheduler.rescheduleActiveRestReturn();
+        rescheduleActiveClickFeedbackReturn();
+        motionLifecycle.syncAppliedAction(renderedAppliedAction);
+        renderer.render({
+          mode: state.mode,
+          visualSlot: state.mode,
+          animateFlip: false,
+          from: state.mode,
+          appliedAction: renderedAppliedAction,
+        });
+        updateDiagnosticSnapshot(state.mode);
+        animationGeneration += 1;
+        onAnimationProjectionChanged?.(createCurrentAnimationProjection());
+        return createAcceptedCommandResult();
+      }
       if (command.type === "set-interactive") {
         await setInteractiveState(command.interactive);
         return createAcceptedCommandResult();

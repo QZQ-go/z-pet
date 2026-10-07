@@ -11,6 +11,8 @@ import {
 	type ActionPreviewSessionState,
 } from "../runtime/action-preview-session";
 import type { PetActionEditorActionGroup, PetActionEditorStateGroupId } from "../suite/pet-action-editor-model";
+import { compilePetRuntimeActionGroups } from "../pet-app/runtime-action-adapter";
+import type { PetRuntimeActionGroup } from "../runtime/pet-runtime-contract";
 import { escapeHtml } from "./rendering";
 import {
 	createActionTemplatesViewModel,
@@ -486,6 +488,10 @@ function createTemplatePreviewRuntime(
 		: {
 				...previewData.projection,
 				actionGroups: [...suiteGroups, ...syntheticGroups],
+				runtimeActionGroups: compilePetRuntimeActionGroups([...suiteGroups, ...syntheticGroups]),
+				runtimeFreeActivityActionGroups: compilePetRuntimeActionGroups(
+					[...suiteGroups, ...syntheticGroups].filter((group) => group.summary.stateGroupId === "free-activity"),
+				),
 				availableActionGroupModes: [
 					...new Set([
 						...previewData.projection.availableActionGroupModes,
@@ -515,7 +521,7 @@ function createTemplatePreviewGroupResolver(
 	viewModel: ActionTemplatesViewModel,
 	getLibraryMaterial: (template: ActionTemplateView) => ActionTemplatePreviewMaterialOverride | null = () => null,
 ) {
-	return (request: ActionTemplatePreviewRequest, group: PetActionEditorActionGroup): PetActionEditorActionGroup => {
+	return (request: ActionTemplatePreviewRequest, group: PetRuntimeActionGroup): PetRuntimeActionGroup => {
 		const selected = resolveTemplate(viewModel, request.templateId);
 		const playbackType = resolvePreviewPlaybackType(selected, group.slot);
 		const keepsOwnSuiteMaterial = request.source === "current-pet"

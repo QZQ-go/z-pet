@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-05
-> 更新触发：旧动作模板槽位播放策略迁移为显式模板，保留 suite-scoped 播放语义版本
+> 最后更新：2026-10-07
+> 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛
 
 ## 职责
 
@@ -40,6 +40,7 @@
 - `appearanceSources`
 - `actionEditorActionGroupSettings`
 - `actionGroupsV2`（动作组 v2 canonical storage，显式 `version: 2`）
+- `actionRoutes`（动作触发、selection、pool 与 completion 的 canonical route storage，显式 `version: 1`）
 - `actionTemplatePlaybackVersion`（套组播放语义版本；新数据为 2，顶层仅是 active suite 投影）
 - `createdActionGroups`
 - `actionGroupMaterialPools`（v1 / legacy compatibility；由 `actionGroupsV2` 派生，旧命令通过更新边界写入 V2）
@@ -65,7 +66,7 @@
 
 同样，长期事实源不应再是 suite-level `restConfig`。自动自由活动触发时机归 `PetSuite.schedulerConfig`；动作停留时长归动作组 `durationMs`；`PetPreferences.restConfig` 仅作为旧控制面桥接、旧存储和旧包读取的兼容投影。
 
-动作组的 suite-scoped 事实源是 `actionGroupsV2`。存在有效 V2 时，读取直接从它派生动作组、用户组、移除列表和素材池兼容投影；旧字段不能覆盖 V2。当前 UI 的旧字段编辑命令统一经过 `updatePetActionGroupState` 更新 V2，再刷新消费投影；直接保存 preferences 时只把发生变化的旧字段作为兼容命令，显式 V2 更新优先。无关设置保存和新增动作不会重建已有素材身份、描述、权重或标签。切换套组使用目标套组自身的数据作为更新基准。
+动作组的 suite-scoped 事实源是 `actionGroupsV2`，触发关系的事实源是同一 suite 的 `actionRoutes`。存在有效 V2 / routes 时，读取直接从它们派生动作组、用户组、移除列表、素材池和旧触发绑定兼容投影；旧字段不能覆盖 canonical 数据。当前 UI 的旧字段编辑命令统一经过 `updatePetActionGroupState` 更新 V2 + routes，再刷新消费投影；直接保存 preferences 时只把发生变化的旧字段作为兼容命令，显式 V2 / routes 更新优先。无关设置保存和新增动作不会重建已有素材身份、描述、权重、标签或 route completion。切换套组使用目标套组自身的数据作为更新基准。
 
 `createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds`、`appearanceRefs` 和 `actionGroupMaterialPools` 仍会被读取和保存，用于旧 preferences、旧 `.zpet` v1 manifest 和当前消费接口。只有缺少 V2 的旧数据才从这些字段构造动作组模型；已经存在的 V2 素材池不会被系统默认素材自动补全。仅有 URL 的旧单图仍通过 `appearanceSources` / `imageSrc` 兼容解析。本次不升级公开包版本，也不迁移图片文件；运行时继续优先消费 V2 adapter 产生的统一投影。
 

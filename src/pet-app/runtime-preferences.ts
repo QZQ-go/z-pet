@@ -6,13 +6,13 @@ import type {
 	PetRuntimeActionGroups,
 	PetRuntimeFreeActivityActionGroups,
 	PetRuntimeTriggerBindings,
-	PetSchedulerConfig,
+	PetRuntimeSnapshot,
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import type { PetPreferences } from "../state/pet-preferences";
+import type { PetActionCapabilityRouteDiagnostic } from "../state/pet-action-capability-registry";
 import {
-	areSchedulerConfigsEqual,
 	resolveClickFeedbackDurationOverrides,
 	resolveRestDurationOverrides,
 } from "./runtime-projection";
@@ -21,73 +21,46 @@ interface PetRuntimePreferenceProjection {
 	selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
 	actionTemplates?: readonly PetActionTemplateDefinitionV1[];
 	triggerBindings: PetRuntimeTriggerBindings;
-	actionGroups: PetRuntimeActionGroups;
-	freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
+	actionCapabilityRegistry: ReadonlyMap<string, PetActionCapabilityRouteDiagnostic>;
+	runtimeActionGroups: PetRuntimeActionGroups;
+	runtimeFreeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
 	availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];
 }
 
 interface SyncPetRuntimePreferencesOptions {
 	runtime: PetRuntime;
-	previousSchedulerConfig: PetSchedulerConfig;
 	nextPreferences: PetPreferences;
 	nextAppearance: PetAppearanceConfig;
 	runtimeProjection: PetRuntimePreferenceProjection;
+	generation: number;
 }
 
 export function syncPetRuntimePreferences({
 	runtime,
-	previousSchedulerConfig,
 	nextPreferences,
 	nextAppearance,
-	runtimeProjection,
+	 runtimeProjection,
+	generation,
 }: SyncPetRuntimePreferencesOptions): void {
 	const nextSchedulerConfig = nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
-
-	if (!areSchedulerConfigsEqual(previousSchedulerConfig, nextSchedulerConfig)) {
-		void runtime.dispatch({
-			type: "update-scheduler-config",
-			schedulerConfig: nextSchedulerConfig,
-		});
-	}
-	void runtime.dispatch({
-		type: "update-rest-duration-overrides",
+	const snapshot: PetRuntimeSnapshot = {
+		generation,
+		schedulerConfig: nextSchedulerConfig,
 		restDurationOverrides: resolveRestDurationOverrides(
 			nextPreferences.actionEditorActionGroupSettings,
 		),
-	});
-	void runtime.dispatch({
-		type: "update-feedback-duration-overrides",
 		feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
 			nextPreferences.actionEditorActionGroupSettings,
 		),
-	});
-	void runtime.dispatch({
-		type: "update-selected-applied-actions",
 		selectedAppliedActionIds: runtimeProjection.selectedAppliedActionIds,
-	});
-	void runtime.dispatch({
-		type: "update-trigger-bindings",
-		triggerBindings: runtimeProjection.triggerBindings,
-	});
-	void runtime.dispatch({
-		type: "update-action-groups",
-		actionGroups: runtimeProjection.actionGroups,
 		templateDefinitions: runtimeProjection.actionTemplates ?? [],
-	});
-	void runtime.dispatch({
-		type: "update-free-activity-action-groups",
-		freeActivityActionGroups: runtimeProjection.freeActivityActionGroups,
-	});
-	void runtime.dispatch({
-		type: "update-available-action-group-modes",
+		triggerBindings: runtimeProjection.triggerBindings,
+		capabilityDiagnostics: Array.from(runtimeProjection.actionCapabilityRegistry.values()),
+		actionGroups: runtimeProjection.runtimeActionGroups,
+		freeActivityActionGroups: runtimeProjection.runtimeFreeActivityActionGroups,
 		availableActionGroupModes: runtimeProjection.availableActionGroupModes,
-	});
-	void runtime.dispatch({
-		type: "update-divider-percent",
 		dividerPercent: nextPreferences.dividerPercent,
-	});
-	void runtime.dispatch({
-		type: "update-appearance",
 		appearance: nextAppearance,
-	});
+	};
+	void runtime.dispatch({ type: "commit-snapshot", snapshot });
 }

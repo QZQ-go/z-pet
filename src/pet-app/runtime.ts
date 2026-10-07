@@ -97,9 +97,9 @@ export function createMountedPetRuntime({
 			initialRuntimeProjection.selectedAppliedActionIds,
 		templateDefinitions: initialRuntimeProjection.actionTemplates,
 		triggerBindings: initialRuntimeProjection.triggerBindings,
-		actionGroups: initialRuntimeProjection.actionGroups,
+		actionGroups: initialRuntimeProjection.runtimeActionGroups,
 		freeActivityActionGroups:
-			initialRuntimeProjection.freeActivityActionGroups,
+			initialRuntimeProjection.runtimeFreeActivityActionGroups,
 		availableActionGroupModes:
 			initialRuntimeProjection.availableActionGroupModes,
 		dividerPercent: initialPreferences.dividerPercent,

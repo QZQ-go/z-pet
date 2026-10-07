@@ -4,11 +4,11 @@ import type {
   PetActionInterruptPolicy,
 } from "./ai-chat-events"
 import type { AiTextStreamPetActionSuggestion } from "./ai-gateway"
-import { PET_ACTION_DISPATCHER_ACTION_TOKENS } from "./pet-action-dispatcher"
+import { PET_ACTION_CAPABILITY_TOKENS } from "../state/pet-action-capability-registry"
 
 export const SUGGEST_PET_ACTION_TOOL_NAME = "suggest_pet_action"
 
-export const PET_ACTION_TOOL_ACTION_TOKENS = PET_ACTION_DISPATCHER_ACTION_TOKENS
+export const PET_ACTION_TOOL_ACTION_TOKENS = PET_ACTION_CAPABILITY_TOKENS
 
 const PET_ACTION_TOOL_EMOTIONS = ["happy", "sad", "shy", "confused", "sleepy", "neutral"] as const
 const PET_ACTION_TOOL_INTENSITIES = ["low", "medium", "high"] as const
