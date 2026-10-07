@@ -9,9 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0109.1](./verifying/ZP-2026-0109.1-runtime-action-dto-and-snapshot-boundary.md) | Runtime Action DTO 与快照边界 | 2026-10-07 |
-| [ZP-2026-0109.2](./verifying/ZP-2026-0109.2-action-group-v2-canonicalization.md) | ActionGroup V2 与 Routes 唯一持久事实 | 2026-10-07 |
-| [ZP-2026-0109.3](./verifying/ZP-2026-0109.3-action-capability-and-trigger-registry.md) | Action Capability 与 Trigger Registry 收敛 | 2026-10-07 |
 | [ZP-2026-0097.5](./verifying/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-06 |
 | [ZP-2026-0097.1](./verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-10-02 |
 | [ZP-2026-0097.3](./verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置 UI 架构纵向试点 | 2026-10-02 |
@@ -74,6 +71,9 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0109.1](./done/ZP-2026-0109.1-runtime-action-dto-and-snapshot-boundary.md) | Runtime Action DTO 与快照边界 | 2026-10-07 |
+| [ZP-2026-0109.2](./done/ZP-2026-0109.2-action-group-v2-canonicalization.md) | ActionGroup V2 与 Routes 唯一持久事实 | 2026-10-07 |
+| [ZP-2026-0109.3](./done/ZP-2026-0109.3-action-capability-and-trigger-registry.md) | Action Capability 与 Trigger Registry 收敛 | 2026-10-07 |
 | [ZP-2026-0100](./done/ZP-2026-0100-action-template-effect-viewer.md) | 动作模板展览页与蓝图 Inspector 正式落实 | 2026-10-06 |
 | [ZP-2026-0109.11](./done/ZP-2026-0109.11-diagnostics-utf8-truncation-hardening.md) | Native Diagnostics UTF-8 截断与大小上限加固 | 2026-10-06 |
 | [ZP-2026-0105](./done/ZP-2026-0105-action-template-library-and-current-pet.md) | 动作模板库与当前桌宠动作分区 | 2026-10-05 |
