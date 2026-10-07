@@ -185,6 +185,7 @@ export function createPetRuntime({
       initialRestConfig?.idleRestDelayJitterMs ??
       DEFAULT_PET_SCHEDULER_CONFIG.freeActivityDelayJitterMs,
   };
+  let committedSchedulerConfig = { ...initialSchedulerConfig };
   let isInteractive: boolean | null = null;
   let interactivityRequest = 0;
   let attached = false;
@@ -1307,8 +1308,9 @@ export function createPetRuntime({
           return createIgnoredCommandResult({ reason: "stale-snapshot" });
         }
         committedSnapshotGeneration = snapshot.generation;
-        if (!areSchedulerConfigsEqual(initialSchedulerConfig, snapshot.schedulerConfig)) {
+        if (!areSchedulerConfigsEqual(committedSchedulerConfig, snapshot.schedulerConfig)) {
           scheduler.updateSchedulerConfig(snapshot.schedulerConfig);
+          committedSchedulerConfig = { ...snapshot.schedulerConfig };
         }
         restDurationOverrides = { ...snapshot.restDurationOverrides };
         feedbackDurationOverrides = { ...snapshot.feedbackDurationOverrides };
@@ -1456,6 +1458,7 @@ export function createPetRuntime({
         if (activePresenceLeaseId === undefined) clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.updateSchedulerConfig(command.schedulerConfig);
+        committedSchedulerConfig = { ...command.schedulerConfig };
         return createAcceptedCommandResult();
       }
 

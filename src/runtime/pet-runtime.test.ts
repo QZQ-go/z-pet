@@ -33,6 +33,7 @@ import {
   PET_REST_DURATION_MS,
   type PetRuntimeAnimationProjection,
   type PetRuntimeCommand,
+  type PetRuntimeSnapshot,
   type PetRuntimeTriggerBindings,
 } from "./pet-runtime-contract";
 import { createPetState } from "./pet-state";
@@ -2954,6 +2955,63 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(4_999);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+  });
+
+  it("applies a snapshot when its scheduler config returns to the initial value", async () => {
+    const harness = createRuntimeHarness();
+    const initialSchedulerConfig = {
+      freeActivityDelayMs: 1_500,
+      freeActivityDelayJitterMs: 0,
+    };
+    const runtimeGroups = createRuntimeFreeActivityGroups();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      schedulerConfig: initialSchedulerConfig,
+      freeActivityActionGroups: runtimeGroups,
+      triggerBindings: createTestTriggerBindings(),
+      random: vi.fn(() => 0),
+    });
+
+    const createSnapshot = (generation: number, schedulerConfig: typeof initialSchedulerConfig): PetRuntimeSnapshot => ({
+      generation,
+      schedulerConfig,
+      restDurationOverrides: {},
+      feedbackDurationOverrides: {},
+      selectedAppliedActionIds: {},
+      templateDefinitions: [],
+      triggerBindings: createTestTriggerBindings(),
+      capabilityDiagnostics: [],
+      actionGroups: runtimeGroups,
+      freeActivityActionGroups: runtimeGroups,
+      availableActionGroupModes: ["rest-phone"],
+      dividerPercent: 50,
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "commit-snapshot",
+      snapshot: createSnapshot(1, { freeActivityDelayMs: 2_000, freeActivityDelayJitterMs: 0 }),
+    });
+    await runtime.dispatch({
+      type: "commit-snapshot",
+      snapshot: createSnapshot(2, initialSchedulerConfig),
+    });
+
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
   });

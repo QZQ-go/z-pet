@@ -270,19 +270,17 @@ my-pet/
 - 旧包缺少显式 action group duration 时，`restConfig.restDurationMs` 可作为 `rest-*` 动作组 duration fallback；
 - 新保存 / 新导出不应依赖 suite-level `restConfig.restDurationMs` 表达动作组时长。
 
-当前 v1 manifest 还支持：
+当前 v2 manifest 还支持：
 
 - `metadata`：包级公开展示信息，包括 id、name、author、version 和 description；`metadata.id` 不参与本机 namespace、覆盖或去重。
-- `actionGroups` 与 `createdActionGroups`：可携带 `durationMs`、`selectedAppliedActionId` 和可选 `assetRef`
+- `actionGroups`：`version: 2` canonical action groups，可携带素材池、`durationMs`、`selectedAppliedActionId` 和 package asset refs
 - `actionTemplates` 与 `actionTemplatePlaybackVersion: 2`：携带套组自有模板及显式播放语义。新导出始终保留版本标记；缺失标记的旧包在导入时迁移旧摸头循环，`peek-out` / 默认选择转为 `happy-sway`，`notice-pop` 转为 `notice-loop`，其他 once 模板生成独立 loop 副本。版本 2 的选择直接遵循模板定义，不再次迁移；未知版本拒绝导入。
-- `actionGroupMaterialPools`：v1 的动作组素材池兼容字段；导入到本机 suite 后会投影进 `actionGroupsV2.groups[].visual.materialPool`
-- `removedActionEditorActionGroupIds`
-- `triggerBindings`
+- `actionRoutes`：`version: 1` canonical trigger、pool 和 completion routes
 - `galleryItems`
 - `aiPersona`
 - `appearanceRefs`、action group `assetRef` 和 gallery item `assetRef` 中的 `{ type: "package", assetId }`
 
-当前公开 package format 仍保持 `version: 1`，不会在 manifest 中输出内部 `actionGroupsV2` storage。导出时从本机 suite 的 canonical `actionGroupsV2` 优先派生 v1-compatible `actionGroups`、`createdActionGroups`、`actionGroupMaterialPools` 和 `triggerBindings`；导入 v1 manifest 时，安装后的本机 suite 会同时保留这些兼容字段，并生成 `actionGroupsV2` canonical action group data。Open Zpet Format v2 是否把 canonical action groups 直接提升为公开 manifest 字段，留给独立格式路线评估。
+当前公开 package format 使用 `version: 2`，不会在 manifest 中输出本机 `actionGroupsV2` storage 名称。导出时从本机 suite 的 canonical `actionGroupsV2` 和 `actionRoutes` 派生公开 v2 `actionGroups`、`actionRoutes`；旧 v1 包通过独立转换入口迁移后再安装，不作为新的导出或编辑写入路径。
 
 Manifest 中禁止出现：
 
