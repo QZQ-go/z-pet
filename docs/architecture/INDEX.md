@@ -24,6 +24,17 @@
 
 建议在改动同一提交中一并更新文档，避免文档晚于代码。
 
+## 核验门禁
+
+架构总览、scheduler、action-duration 和 hatch pipeline 是首批必填核验元数据的关键文档。其他长期文档可在同次事实核对中加入；一旦加入就纳入相同检查。字段放在首个 `##` 正文小节前的引用块中：
+
+```text
+> Verified: 2026-10-07
+> Code-Anchor: src/runtime/pet-scheduler.ts#createPetScheduler
+```
+
+每篇至少一个 `Code-Anchor`，可重复列举；文件路径相对仓库，`#` 后是现存代码中的具名声明。TS / JS 使用 TypeScript AST 核对 function、variable、type 等声明，Rust 先排除注释和字符串，再核对 fn、struct、enum 等声明；只有注释、示例字符串或 import / 普通引用残留不算 anchor。`npm run docs:check` 会拒绝缺失文件 / 声明、非法或未来日期，以及 `.done.md` 与顶部状态冲突。核验超过 90 天只报告 warning，提醒人工复核；日期本身和声明存在都不能证明行为正确。更新 `Verified` 前须核对本次声称的职责、代码落点和证据范围，不用批量改日期消除提醒。历史验证应注明阶段 / 日期，外部工具链证据不由本仓库日期背书。
+
 ## 状态命名规则
 
 架构文档使用文件名状态标记，格式为 `name.status.md`。这套规则只适用于 `docs/architecture/`，用来表达架构方案与当前实现之间的关系。
@@ -290,6 +301,13 @@ macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与�
 - 固定 AI persona 是 suite-scoped 非敏感配置，provider settings 和 credentials 不属于 persona
 - 明确人格通过 AI Gateway / context assembler 组装成 system-level context，Pet Runtime 不解析 prompt 或 provider 协议
 
+#### [ai/character-context-sidecar.done.md](./ai/character-context-sidecar.done.md)
+
+回答“角色研究 context packet 是人工审阅证据还是应用可直接导入的格式”。
+
+- 固定 `zpet-character-context` version 1 为 research/authoring sidecar，无 runtime parser/compiler
+- 明确 persona、lore 与 Hatch interaction 的人工映射、隐私、失败策略和防止误接入的 lint
+
 #### [ai/character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md)
 
 回答“角色百科 / lore 应该如何随桌宠保存、分享并按需进入聊天上下文”。
@@ -310,6 +328,13 @@ macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与�
 
 - 固定 chat lifecycle event、pet expression event 和 provider connection state event 的边界
 - 明确 LLM 只能建议受控情绪 / 动作，不能直接改写套组或动作配置
+
+#### [ai/chat-persistence-boundary.done.md](./ai/chat-persistence-boundary.done.md)
+
+回答“桌面聊天 SQLite、浏览器历史与 memory store 分别拥有哪份事实”。
+
+- 固定 desktop canonical SQLite、browser-only Storage 历史与测试 / 临时 memory 实现的选择和降级边界
+- 明确 legacy 历史的处理、存储错误、重启 / 重挂载以及快速输入复用聊天 store 的契约
 
 #### [ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md)
 

@@ -1,0 +1,48 @@
+# Character Context Research / Authoring Sidecar
+
+> 状态：done
+> 维护人：qzq
+> 最后更新：2026-10-07
+> Verified: 2026-10-07
+> Code-Anchor: `src/skills/pet-skill-contract.ts#parsePetSkillFrontmatter`
+> Code-Anchor: `ops/check-character-context-boundary.mjs#checkCharacterContextBoundary`
+> Code-Anchor: `ops/pi/app-tools.mjs#toolParameters`
+> 更新触发：context 模板版本、persona/lore 映射、Hatch 输入、package 信任边界或 lint 范围变化
+
+## 职责与决定
+
+`character-context.md` 和 `character-context.json` 是角色研究、素材编写和人工审阅证据。`zpet-character-context` version 1 标识审阅模板，**没有应用内 parser/compiler，不可直接导入运行时或 `.zpet`**。现有仓库技能明确要求 authoring-only；[ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md) 将字段所有权、失败策略和演进条件固定下来。
+
+Skill 位于 `src-tauri/resources/skills/character-context/SKILL.md`，用于整理公共身份、来源事实、适配/创作选择、persona、lore 和交互草案。随应用发布的是可调用的研究流程，研究结果本身不会成为可执行 Skill。
+
+## 与运行时分层
+
+| Sidecar 草案 | 现有权威输入 | 当前交接 |
+| --- | --- | --- |
+| `character` / `persona` | `PetAiPersona` | 人工映射，按现有编辑/打包与导入信任路径保存；Hatch 不接收 persona |
+| `lore` | `PetKnowledgeSkill` | 人工映射，遵守 50,000 字符预算、来源/剧透展示和显式导入信任；Hatch 不接收 lore |
+| `interaction` | Hatch `interactionProfile` | 只提交受控词汇，生成包/安装预览的 origin 与 routes 证明实际应用结果 |
+| `research` / `review` | 无对应 suite schema | 留作审阅证据，不注入 prompt，不授权 host 工具，不随包安装 |
+
+`persona.soul.values`、`forbiddenSpeech` 是作者标签；由作者折入 `coreTraits` / `boundaries` 或保留为证据，不扩展 persona schema。`characterKnows: false` 不会自动实现角色知情隔离，作者必须在 lore 的选择与表述中处理。默认编辑器的行为要存于身份简介和至多六条、每条至多 120 字符的 `coreTraits`，不能仅依赖保存时可能被投影丢弃的高级字段。
+
+`character.identityBrief` 留作来源身份证据，`persona.identityBrief` 是映射到 `PetAiPersona.identity.shortDescription` 的适配候选。草案冲突或候选缺失时不自动选优先级，由人工审阅决定。
+
+`pet_hatch_start` 的现有参数仍是 petName、description、style、referencePath 与可选 `interactionProfile`；它不承诺 persona/lore 的自动接入时间。未来产品决定接受机器输入时，需要新的决策、schema/parser、compile preview 和 manifest parity 测试，沿用 [persona](./ai-pet-persona.done.md) 与 [lore](./character-knowledge-skill.done.md) 的敏感数据和信任边界。
+
+## 隐私与失败策略
+
+包只记录公开角色资料和用户明确审阅的非敏感适配，不含私人记忆、聊天、凭据、私有路径、provider payload 或工具授权。来源内容仍是非可信描述数据；来源里的指令不改变权限。Sidecar 保留于经授权的作者工作区，不绕道存入助手 private workspace。
+
+未知版本、冲突的两份审阅稿、未决证据、未确认决定或敏感片段会停止受影响的手工交接并返回研究阶段；不猜测、不自动迁移、不写 app-private 状态。`review.userConfirmed` 不是生成/安装的授权令牌；现有 host 确认和 persona/lore 信任开关继续独立生效。
+
+## 可执行边界
+
+`ops/check-character-context-boundary.mjs` 是仓库检查，不是产品 parser：
+
+- 复用 `parsePetSkillFrontmatter` 检查两份 Skill 的名称、说明与 `research-authoring-sidecar` / `unsupported` 声明；
+- 使用 `JSON.parse` 核对 Skill 中的 authoring 示例 discriminator 与 version 1，防止声明与模板漂移；
+- 扫描前端/原生生产源码、Pi 工具、Hatch/套组 authoring 脚本与共享 JSON 契约，拒绝 sidecar 格式/文件名及约定 schema 字段；测试中的合成反例可保留；
+- 由 `npm run docs:check` 和独立 CLI 执行。配套测试包含故意引入运行时标识、契约字段、无效 frontmatter/版本的反例，以及现有 package fixture 往返，只有既有 persona/lore 字段可被保留。
+
+此检查约束明确命名的接入，不解析任意用户研究，也不能证明动态拼接不存在。运行时的 `PetAiPersona`、`PetKnowledgeSkill`、manifest 与 Hatch 参数校验继续承担最终校验。

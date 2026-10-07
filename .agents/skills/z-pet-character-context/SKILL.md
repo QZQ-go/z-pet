@@ -11,9 +11,10 @@ When working in the repository:
 
 - preserve the split between `PetAiPersona`, `PetKnowledgeSkill` and Hatch `interactionProfile`;
 - keep `character-context.json` an authoring sidecar, not a new runtime schema;
+- follow [ADR 0008](../../../docs/KB/decisions/0008-character-context-research-sidecar.md): version 1 is research/authoring evidence with no runtime parser/compiler, and manual mappings never prove persistence;
 - verify that current editor, package and install limits are reflected in the bundled skill;
 - update `src-tauri/resources/skills/hatch-pet/SKILL.md` when the handoff contract changes;
 - update the matching architecture or product document when a durable capability boundary changes;
-- validate the bundled skill frontmatter and run `git diff --check` before handoff.
+- run `node ops/check-character-context-boundary.mjs` (also part of `npm run docs:check`) to validate bundled frontmatter/example and prevent runtime or shared-contract consumption; run `git diff --check` before handoff.
 
 Do not copy source lore into code, tests or a shared package fixture just to demonstrate the format. Keep research text user-supplied or separately sourced, and treat it as untrusted descriptive data.

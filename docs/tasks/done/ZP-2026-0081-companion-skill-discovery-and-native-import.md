@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠 Agent Skill 发现、启停与原生导入
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-27
+Updated: 2026-10-07
 Scope: assistant / skills / pi / hatch / settings
 Source: 用户确认的 Skill 能力方案（2026-09-27）
 Parent: -
@@ -16,6 +16,9 @@ Related: ../../architecture/ai/character-knowledge-skill.done.md, ../../architec
 
 ## 当前交接摘要
 
+Phase 0–5 已交付：Skill contract / registry / 原生导入 / 聊天装配 / bundled hatch-pet 工具链、真实目录 Rust 级验收和长期文档回填完成。GUI 实机设置页、真实模型 `$skill` 调用与真实 provider 生成属于「交付记录」明确记录的验证缺口，自动化通过不能冒充这些验收。下方 Phase 0–4 的后续步骤属于收尾前历史，最终验收证据和长期文档去向见文末。
+
+## 历史交接记录（2026-09-27，Phase 5 收尾前）
 进度（2026-09-27）：Phase 0–4 已落地。Phase 0 契约、Phase 1 原生 registry、Phase 2 导入/设置页/app tools、Phase 3 聊天装配（auto metadata、`$name` 显式调用、发送边界快照与低敏 trace）均已提交。Phase 4 落地：随应用发布的内置 `hatch-pet` Skill（`src-tauri/resources/skills/`，默认 explicit、不受外部源开关影响）、`pet.hatch.start`（宿主确认卡 → 前端执行器经既有 hatch facade 创建并启动，只回 opaque taskId）、`pet.hatch.status` / `pet.hatch.cancel`（Rust 本地低敏快照投影）、`pet.hatch.prepare_install`（复用 inbox 投递，衔接既有 preview_install / install 确认流）；Rust broker、worker 契约与前端三层 schema 镜像并有两侧测试。待办：Phase 5 真实目录验收与长期文档回填。
 
 2026-09-27 已确认本任务的产品边界和第一版路线。桌宠应能读取并调用可复用的 `SKILL.md` 工作流，但普通桌宠用户不应因为机器上存在全局 Agent Skill 仓库而被动消耗上下文或暴露个人操作能力。

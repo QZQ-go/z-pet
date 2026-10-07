@@ -4,7 +4,7 @@ Priority: P1
 Title: Preferences 统一 AppLocalData 持久化与 WebView origin 迁移
 Owner: qzq
 Created: 2026-09-21
-Updated: 2026-09-22
+Updated: 2026-10-07
 Scope: preferences, state, tauri, migration, backup
 Source: user-request（流萤套组导入写入错误 WebView origin）
 Parent: -
@@ -17,6 +17,10 @@ Related: docs/architecture/state/preferences-state.done.md、docs/architecture/s
 # Preferences 统一 AppLocalData 持久化与 WebView origin 迁移
 
 ## 当前交接摘要
+
+Wave 0–4 已完成，最终 19/19 验收项通过；隔离 E2E 由 ZP-2026-0069 交付，canonical 为 `AppLocalData/state/preferences.json`，写入遵守 revision / CAS / operationId 幂等与 imports journal。2026-09-23 的 ZP-2026-0070 已删除自动 legacy origin 采集，保留控制台显式导入 / 恢复通道。下方分阶段“下一步”和“剩余”均为历史记录，最终证据见 2026-09-22 最终收尾和 2026-09-23 遗留项闭环；长期事实以 `docs/architecture/state/preferences-state.done.md` 为准。
+
+## 历史推进记录（2026-09-21 至 2026-09-23）
 
 2026-09-21 已确认当前桌面应用把同一份 `z-pet:preferences` 业务状态分别保存在 WebView origin 对应的 `localStorage` 中。Tauri debug 实例的 `http://localhost:1420` 与打包实例的 `tauri://localhost` 因此拥有不同 SQLite 容器；一次套组导入已经把图片安装进共享 AppLocalData，却把套组 metadata 写进另一 origin，造成“素材存在、离线验证通过、当前应用无套组”的分裂状态。
 

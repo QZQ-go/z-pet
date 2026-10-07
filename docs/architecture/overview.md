@@ -2,8 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-13
-> 更新触发：本机诊断 native 侧升级为独立 diagnostics SQLite，并保留 ring buffer fallback
+> 最后更新：2026-10-07
+> 更新触发：核对正式 / 辅助 / 冻结入口、native 持久化与窗口权限边界
+> Verified: 2026-10-07
+> Code-Anchor: `src/main.ts#loadViewBootstrap`
+> Code-Anchor: `src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService`
+> Code-Anchor: `src/runtime/pet-runtime-contract.ts#PetRuntimeSnapshot`
+> Code-Anchor: `src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp`
+> Code-Anchor: `src-tauri/src/commands/policy.rs#authorize_command`
 
 ## 一句话概括
 
@@ -32,9 +38,14 @@
 - `view=console`：进入 `src/bootstrap/console-view.ts`，再装配 `src/bootstrap/console-app.ts` / `src/console/app.ts`，作为独立控制台窗口装配入口
 - `view=chat`：进入 `src/bootstrap/chat-view.ts`，再装配 `src/chat/pet-chat-bootstrap.ts` / `src/chat/pet-chat-app.ts`，作为 AI 聊天窗口装配入口；它消费 `AI Gateway` 输出的规范化聊天事件，不拥有 provider、凭据或运行时动作调度
 - `view=gallery-preview`：进入 `src/bootstrap/gallery-preview-view.ts`，再装配 `src/gallery/pet-gallery-preview-app.ts`，作为独立图库预览入口；它只承接图库图片详情、缩放、命名编辑与跨窗口同步
+- `view=quick-input`：进入 `src/bootstrap/quick-input-view.ts`，承接桌面快速输入；会话与回复最终复用聊天域，不另建消息事实源
+- `view=assistant-space`：进入 `src/bootstrap/assistant-space-view.ts`，承接桌宠助理 workspace 的文件 / 权限设置；工具授权与执行仍归 `src/assistant/` 和 native assistant boundary
+- `view=pet-resize-editor`：进入 `src/bootstrap/resize-editor-view.ts`，承接独立缩放编辑辅助窗口，通过显式 handoff 回传布局参数
 - `view=playground`：进入 `src/bootstrap/playground-view.ts`，再装配 `src/playground/pet-playground-app.ts`，作为浏览器隔离的 UI / demo 试验场；它不是正式桌宠运行时或长期 authoring 表面，不能反向定义 runtime、suite、preferences 或 control surface 的 canonical contract
 
 历史 `view=console&section=lab` 当前回落到控制台默认 section，不再作为产品入口。独立 `view=lab` 可作为开发 fallback / 局部验证入口保留，但默认产品入口不再创建独立 Lab 窗口，也不在控制台侧边栏暴露 Lab section。
+
+`view=story` 对应的故事代码和存档保留，但产品线已通过 `src/story/pet-story-feature.ts` 冻结，用户菜单和原生窗口创建入口关闭（[ADR 0007](../KB/decisions/0007-freeze-story-product-line.md)）。`console-smoke`、`chat-transport-smoke`、`e2e-preferences`、`e2e-ai-persistence` 是验证入口，不能作为正式产品 surface 或权限模板。
 
 主桌宠窗口内部会把控制入口、应用状态、运行时、窗口控制器与视觉框架控制器组合起来；独立控制台窗口则以应用状态 / 偏好设置边界中整理出的当前激活套组为共享配置来源，负责当前桌宠长期定制，并承接动作组层级当前稳定开放的编辑范围：素材、时长与动作模板。AI 聊天、图库预览和 playground 都是辅助入口：前两者是可由主窗口或控制台打开的独立 surface，playground 仅服务开发期隔离验证。
 
@@ -156,13 +167,13 @@
 - `Pet Runtime` 决定模式、动作、休息循环和素材切换
 - `Control Surface` 只表达命令、导航和 authoring 入口，不直接决定桌宠内部行为或整体行为主线
 - `Host Shell` 只暴露窗口与原生命令，不承载桌宠领域逻辑
-- 未来 `AI Gateway` 只输出应用级意图，不直接改 DOM、窗口或配置存储；AI 密钥、令牌和账号凭据不属于可导出的桌宠套组，provider 私有 stream 不应穿透到运行时
+- `AI Gateway` 输出应用级聊天事件与意图，交由聊天 / 助理宿主适配器执行；AI 密钥、令牌和账号凭据不属于可导出的桌宠套组，provider 私有 stream 不应穿透到运行时
 
 ## 当前代码地图
 
 ### 入口与装配
 
-- `src/main.ts`：只做 `view` 路由，把主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 分派到对应 `src/bootstrap/*-view.ts`，并含 preferences / AI 持久化隔离 E2E view 分发
+- `src/main.ts`：只做 `view` 路由，把主桌宠、控制台、AI 聊天、图库预览、quick input、assistant space、resize editor 与浏览器 playground 分派到对应 `src/bootstrap/*-view.ts`，另保留冻结 / 验证入口
 - `src/bootstrap/*.ts`：入口装配层，收口 view 路由后的延迟加载、共享上下文与辅助参数
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
 - `src/console/app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责跨面板状态串联、偏好设置订阅与控制台各 panel helper 的组合
@@ -235,7 +246,7 @@
 - `src/console/traits-panel.ts`：控制台桌宠属性面板控件读写和 AI persona 写回 helper
 - `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
 - `src/chat/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
-- `src/chat/pet-chat-history-store.ts`：聊天历史的本地持久化编解码、sanitize、版本化 snapshot 与 Storage 边界；只保存用户可见消息和低敏元数据，不保存凭据或 provider 原始响应
+- `src/chat/pet-chat-history-store.ts`：旧 Storage 历史编解码与浏览器预览边界；桌面聊天事实源由 `ConversationStore` 的 native SQLite 实现承接，详细持久化边界见 `docs/architecture/ai/chat-persistence-boundary.done.md`
 - `src/chat/conversation-store.ts`：聊天域的 Promise 型 typed repository API，隔离 UI / adapter 与底层 SQL
 - `src/chat/conversation-memory-store.ts`：无 native 依赖的 ConversationStore memory implementation，用于 contract tests 与异步接入过渡
 - `src/chat/conversation-tauri-sqlite-store.ts`：renderer 侧 Tauri SQLite driver 与 ConversationStore adapter，只调用领域 command，不暴露 SQL
@@ -251,6 +262,8 @@
 - `src-tauri/src/platform/windowing.rs`：Rust 侧窗口 helper，负责系统级入口可用的显示 / 隐藏主窗口、打开聊天、打开控制台、打开 AI 设置、聊天 companion stage 原生 handoff 监听和可见性 reason
 - `src-tauri/src/commands/window.rs`：原生 app 激活、光标位置与应用退出等窗口相关原生命令
 - `src-tauri/src/commands/presence.rs`：主桌宠可见性 reason command，供聊天 handoff 与系统级入口共享 `visible` / `hidden-by-user` / `hidden-by-chat-handoff`
+- `src-tauri/src/commands/policy.rs`：native IPC 的 command / window label 授权与路径授权；`src/shell/tauri-command-policy.ts` 承接前端规范化错误
+- `src-tauri/src/commands/chat_event_relay.rs`：聊天与快速输入之间的 typed native 事件转发；不能把普通 renderer emit 当作授权命令
 - `src-tauri/src/commands/app_data_assets.rs`：app data asset 文件与 staging 相关命令
 - `src-tauri/src/commands/suite_package.rs`：suite package 文件读写命令，并在失败时写入低敏 native diagnostics 摘要
 - `src-tauri/src/commands/diagnostics.rs`：native 本机诊断 facade、redaction、SQLite 优先写入、fallback ring buffer 与 append/list/clear/status command
@@ -259,7 +272,7 @@
 - `src-tauri/src/commands/ai.rs`：AI credential、连接测试与文本聊天命令
 - `src-tauri/src/commands/chat_database.rs`：聊天数据库 app local data 路径、SQLite migration、会话 / 消息 / active session / 搜索领域 command；不存储凭据、provider 原始响应或 raw stream chunk
 - `src-tauri/tauri.conf.json`：主桌宠窗口透明、无边框、置顶、尺寸与 asset protocol 配置
-- `src-tauri/capabilities/default.json`：`main`、`pet-console`、`pet-chat` 与 `pet-gallery-preview` 窗口能力声明
+- `src-tauri/capabilities/default.json`：只声明 `main` 窗口能力；控制台、聊天、图库预览、quick input、resize editor、Lab、story 和 assistant space 由各自 capability 文件隔离，最终窗口范围以 `src-tauri/tauri.conf.json` 与 capability JSON 为准
 
 ## 当前架构判断
 
@@ -284,7 +297,7 @@
 
 除了领域边界本身，当前代码目录已经基本按职责收口，长期维护重点是保持这些边界清楚，而不是继续做无差别大拆：
 
-- `src/main.ts` 是唯一前端入口和轻量 view router，只负责选择主桌宠、控制台、聊天、图库预览或 playground bootstrap
+- `src/main.ts` 是唯一前端入口和轻量 view router，只负责选择正式、辅助或验证 surface 的 bootstrap
 - `src/pet-app.ts` 是主桌宠窗口组合根，保留 `mountPetApp` 和装配顺序；主桌宠 helper 已下沉到 `src/pet-app/`
 - `src/console/app.ts` 是控制台组合根，保留 `mountPetConsoleApp`、顶层状态创建、重绘和 teardown 接线；面板渲染、render model、section interaction context、局部状态 controller 与事件处理已下沉到 `src/console/`
 - `src/state/pet-preferences.ts` 是 preferences 聚合入口；类型、默认值、sanitize、migration、service state、suite library、package facade、projection、storage helper 与 repository / service / operations / bootstrap / legacy 迁移体系均已下沉到 `src/state/`，持久化事实源见 `docs/architecture/state/preferences-state.done.md`

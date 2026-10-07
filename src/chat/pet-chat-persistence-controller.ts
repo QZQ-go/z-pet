@@ -19,7 +19,7 @@ import {
 
 export interface PetChatPersistenceController {
 	readonly hasLocalConversationChanges: boolean;
-	queue(operation: () => Promise<void>): void;
+	queue(operation: () => Promise<void>, sessionId?: string): void;
 	flush(): Promise<void>;
 	appendUserMessage(session: PetChatSession, message: PetChatMessage): Promise<void>;
 	replaceTail(session: PetChatSession, messageId: string, replacement?: PetChatMessage): Promise<PetChatSession>;
@@ -44,6 +44,7 @@ export interface CreatePetChatPersistenceControllerOptions {
 	conversationStore?: ConversationStore;
 	attachmentStorage?: ChatAttachmentStorageDriver;
 	getSessionById: (sessionId: string | undefined) => PetChatSession | undefined;
+	onWriteFailure?: (sessionId?: string) => void;
 	messageContentWriteDelayMs?: number;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
 	clearTimeout?: (handle: unknown) => void;
@@ -67,6 +68,7 @@ export function createPetChatPersistenceController({
 	conversationStore,
 	attachmentStorage,
 	getSessionById,
+	onWriteFailure,
 	messageContentWriteDelayMs = 300,
 	setTimeout: scheduleTimeout = globalThis.setTimeout,
 	clearTimeout: cancelTimeout = (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -78,7 +80,7 @@ export function createPetChatPersistenceController({
 	const pendingMessageContentUpdates = new Map<string, Parameters<ConversationStore['updateMessageContent']>[0]>();
 	let messageContentWriteTimer: unknown;
 
-	function queue(operation: () => Promise<void>): void {
+	function queue(operation: () => Promise<void>, sessionId?: string): void {
 		if (!conversationStore) {
 			return;
 		}
@@ -87,8 +89,7 @@ export function createPetChatPersistenceController({
 			.then(operation)
 			.catch((error) => {
 				lastWriteFailure = error;
-				// Conversation persistence is recoverable. The in-memory chat state remains
-				// authoritative for the current window even if the async backing store fails.
+				onWriteFailure?.(sessionId);
 			});
 	}
 
@@ -100,7 +101,7 @@ export function createPetChatPersistenceController({
 		const updates = [...pendingMessageContentUpdates.values()];
 		pendingMessageContentUpdates.clear();
 		for (const update of updates) {
-			queue(() => conversationStore!.updateMessageContent(update).then(() => undefined));
+			queue(() => conversationStore!.updateMessageContent(update).then(() => undefined), update.sessionId);
 		}
 	}
 
@@ -250,7 +251,7 @@ export function createPetChatPersistenceController({
 			}
 
 			markLocalConversationChanged();
-			queue(() => store.setActiveSession({ sessionId }));
+			queue(() => store.setActiveSession({ sessionId }), sessionId);
 		},
 
 		persistSessionCreated(session) {
@@ -271,7 +272,7 @@ export function createPetChatPersistenceController({
 				});
 				persistedSessionIds.add(session.id);
 				await store.setActiveSession({ sessionId: session.id });
-			});
+			}, session.id);
 		},
 
 		persistSessionModel(session) {
@@ -287,7 +288,7 @@ export function createPetChatPersistenceController({
 			queue(async () => {
 				await ensureSessionPersisted(session);
 				await store.setSessionModel({ sessionId, modelSelection, updatedAt });
-			});
+			}, sessionId);
 		},
 
 		persistSessionRenamed(session) {
@@ -301,7 +302,7 @@ export function createPetChatPersistenceController({
 				sessionId: session.id,
 				title: getPersistedSessionTitle(session),
 				updatedAt: toPersistedDate(session.updatedAt),
-			}));
+			}), session.id);
 		},
 
 		persistSessionDeleted(deletedSessionId, nextActiveSessionId) {
@@ -316,7 +317,7 @@ export function createPetChatPersistenceController({
 				await attachmentStorage?.deleteSessionAttachments(deletedSessionId).catch(() => undefined);
 				persistedSessionIds.delete(deletedSessionId);
 				await store.setActiveSession({ sessionId: nextActiveSessionId });
-			});
+			}, deletedSessionId);
 		},
 
 		persistMessageAppended(session, message) {
@@ -330,7 +331,7 @@ export function createPetChatPersistenceController({
 			queue(async () => {
 				await ensureSessionPersisted(session);
 				await store.appendMessage(input);
-			});
+			}, session.id);
 		},
 
 		persistSessionFallbackTitle(session, expectedUpdatedAt) {
@@ -354,7 +355,7 @@ export function createPetChatPersistenceController({
 					expectedHistoryRevision,
 					updatedAt: toPersistedDate(session.updatedAt),
 				});
-			});
+			}, session.id);
 		},
 
 		persistGeneratedSessionTitle({
@@ -394,7 +395,7 @@ export function createPetChatPersistenceController({
 						currentSession.updatedAt = fromPersistedDate(result.session.updatedAt);
 					}
 				}
-			});
+			}, session.id);
 		},
 
 		persistSessionTitleGenerationFailure({
@@ -421,7 +422,7 @@ export function createPetChatPersistenceController({
 				expectedUpdatedAt: toPersistedDate(expectedUpdatedAt),
 					expectedHistoryRevision,
 				updatedAt: toPersistedDate(session.updatedAt),
-			}).then(() => undefined));
+			}).then(() => undefined), session.id);
 		},
 
 		persistMessageContent(session, message) {
@@ -454,7 +455,7 @@ export function createPetChatPersistenceController({
 				sessionId: session.id,
 				messageId: getCurrentMessageId(session),
 				updatedAt: toPersistedDate(session.updatedAt),
-			}));
+			}), session.id);
 		},
 	};
 }

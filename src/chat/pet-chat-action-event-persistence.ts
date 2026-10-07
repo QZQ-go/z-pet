@@ -45,7 +45,7 @@ export function persistActionEvent(
 		}
 
 		await store.appendActionEvent(input);
-	});
+	}, input.sessionId);
 }
 
 export function persistEmotionSuggestionActionEvent(

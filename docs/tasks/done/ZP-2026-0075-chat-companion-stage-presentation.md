@@ -4,7 +4,7 @@ Priority: P1
 Title: 聊天桌宠舞台的套组级大小与位置配置
 Owner: qzq
 Created: 2026-09-24
-Updated: 2026-09-25
+Updated: 2026-10-07
 Scope: chat, companion-stage, asset-geometry, suite, preferences, package, ui
 Source: user-request（调查聊天舞台中不同素材规模与构图差异，并设计可随桌宠包分享的调整方案）
 Parent: -
@@ -18,7 +18,9 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠套组�
 
 ## 当前交接摘要
 
-2026-09-25（收尾）：维护者在真实 Tauri App 中完成最终人工验收：真实套组素材下聊天舞台调整的观感与交互（滑杆 / 拖动 / 键盘微调 / 保存 / 取消 / 恢复默认）符合预期，白名单修复后「保存」在真实聊天窗口可用。上方两条记录遗留的真实窗口验收事项就此关闭；长期结论已回填五篇长期文档（见「长期结论回填」）。任务关闭进入 done。
+2026-09-25（收尾）：维护者在真实 Tauri App 中完成最终人工验收：真实套组素材下聊天舞台调整的观感与交互（滑杆 / 拖动 / 键盘微调 / 保存 / 取消 / 恢复默认）符合预期，白名单修复后「保存」在真实聊天窗口可用。历史两条记录遗留的真实窗口验收事项就此关闭；长期结论已回填五篇长期文档（见「长期结论回填」）。任务关闭进入 done。
+
+## 历史交接记录（2026-09-24 至 2026-09-25）
 
 2026-09-25（舞台切换回归）：用户截图显示切到「聊天记录」再切回后桌宠与脚下阴影错位。浏览器复现确认：隐藏 Tab 的绝对定位使 runtime host 高度从 595px 暂时缩到 407px；恢复可见时 host 已回到 595px，fit 仍可能保留按 407px 计算的缩放、位移和 floor 坐标，直到较晚的 `ResizeObserver` 回调。修复为 fit 使用未受面板 transform 影响的布局尺寸与相对 offset，并在恢复舞台 Tab 时同步重算。`pet-chat-companion-stage.test.ts` 覆盖无窗口 resize 的隐藏/恢复场景；浏览器 `?view=chat&chatLayout=rail-stage` 在 1100×760、820×620、560×420 / DPR 1 检查切换前后 fit 与 floor 数值一致、无横向溢出，窄窗为 compact。真实 Tauri 窗口仍需用用户套组素材确认最终观感。
 

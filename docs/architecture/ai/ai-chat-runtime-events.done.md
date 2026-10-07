@@ -249,7 +249,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 受控 pet suggestion event 只能保存摘要。`chat_action_events` schema 与 `ConversationStore.appendActionEvent()` / `listActionEvents()` 记录 event kind、关联 session/message、action token、emotion、status、脱敏 error code 和时间字段。当前聊天 UI 在真实聊天生命周期接收 `pet-emotion-suggested` / `pet-action-suggested` 时会写入脱敏建议事件摘要；有 assistant 消息时关联 message，没有 assistant 消息时保存 session-level event。该表不承接通用 tool-call / tool-result 事件记录；后续若要补动作执行结果，也应只记录 accepted / fallback / rejected / failed 这类受控摘要。该表不得保存完整 `PetActionIntent`、provider 原始 tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization、API key 或本机敏感路径。
 
-`src/chat/pet-chat-history-store.ts` 提供 schema 2 的浏览器持久化与内存快照。桌面默认使用 SQLite，native 初始化失败时仅可使用当前 v2 浏览器数据；旧 localStorage key 永远不导入 SQLite。
+`src/chat/pet-chat-history-store.ts` 提供 schema 2 的 browser-only 持久化与内存快照。桌面正常聊天只使用 SQLite；native 初始化失败时显式阻断发送并允许重试，不创建 history adapter 或回退内存，不读写 browser history key。异步写失败按会话提示未保存，重新加载仅恢复已保存记录。旧 localStorage key 永远不导入 SQLite；存储所有权、诊断和恢复细节见 [Chat Persistence Boundary](./chat-persistence-boundary.done.md)。
 
 该 store 只允许保存用户可见消息、聊天附件 metadata 和低敏元数据，例如 provider id、model id 或脱敏错误 code。下面内容不得进入聊天历史：API key、Authorization header、provider 原始响应、raw stream chunk、请求/响应完整 payload、本机绝对路径、本机凭据文件/keychain 内容、用户选择文件的原始路径或可分享套组不应携带的私密数据。缺少凭据、连接错误等可恢复状态只能保存为脱敏后的用户可见提示，并通过 `includeInAiHistory: false` 避免再次喂给模型。
 

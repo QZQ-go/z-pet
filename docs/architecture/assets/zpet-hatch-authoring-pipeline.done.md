@@ -4,6 +4,11 @@
 > 维护人：qzq
 > 最后更新：2026-10-07（共享 interaction 契约与跨语言执行前校验）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
+> Verified: 2026-10-07
+> Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
+> Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
+> Code-Anchor: `src/assistant/assistant-app-tools.ts#createAssistantAppToolExecutor`
+> Code-Anchor: `src/suite/pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson`
 
 ## 职责
 
@@ -254,7 +259,7 @@ src/hatch/hatch-tauri-task-runner.ts
   -> parses snapshot through src/hatch/hatch-generation-task.ts
 ```
 
-Create adapter 只在 App local data 下分配 `hatch-tasks/<task-id>/run`，写入可被 status adapter 读取的 queued run manifest / jobs manifest / prompt placeholder，并返回 task snapshot。Lab 通过 Tauri dialog 选择本机参考图时，renderer 只在 create request 中临时传入 source path；native 会校验图片类型、拒绝 symlink、限制体积、复制到私有 `run/reference/`，并只把 display name、MIME、size 和 SHA-256 摘要返回到 snapshot。Create adapter 不启动 provider、不读取凭据、不调用生成 API、不执行 QA/package，也不把 run dir 或参考图原始 source path 暴露给 renderer-facing snapshot。后续 status / cleanup 可通过 opaque `taskId` 回到 native task root；`runDir` 参数只保留给现有 CLI/import 调试边界。
+Create adapter 只在 App local data 下分配 `hatch-tasks/<task-id>/run`，写入可被 status adapter 读取的 queued run manifest / jobs manifest / prompt placeholder，并返回 task snapshot。Lab 通过 Tauri dialog 选择本机参考图时，renderer 只在 create request 中临时传入 source path；native 会校验图片类型、拒绝 symlink、限制体积、复制到私有 `run/reference/`，并只把 display name、MIME、size 和 SHA-256 摘要返回到 snapshot。Create adapter 不启动 provider、不读取凭据、不调用生成 API、不执行 QA/package，也不把 run dir 或参考图原始 source path 暴露给 renderer-facing snapshot。后续 status / cleanup 通过 opaque `taskId` 回到 native task root；签名中保留的旧 `runDir` 分支也必须由 `resolve_managed_hatch_run_dir` 解析为 App 管理的 `hatch-tasks/<task-id>/run`，不能指向任意外部 CLI run folder。
 
 Status adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json`、可选 package / preview 存在性、App 私有 pipeline-state marker、progress marker 和 cancel marker，不启动生成进程。Execute adapter 是当前最小执行器适配层：只允许通过 opaque `taskId` 执行 `generate`、`bgremove`、`qa` 或 `package`，默认调用可配置的 `zpet-hatch` CLI，把 package 写入 App 私有 task 目录并继续只返回 snapshot。Start-pipeline adapter 会通过 opaque `taskId` 启动 App 私有后台线程，按 `generate -> bgremove -> qa -> package` 顺序复用 execute stage boundary，并立即返回 snapshot；renderer 后续只通过 `hatch_task_get_status(taskId)` polling 观察低敏粗粒度 stage。`generate` 阶段可以从现有本机 AI credentials file 读取 Hatch 专用 refs：`hatch-provider:email` 与 `hatch-provider:password`，只在启动 `zpet-hatch generate` 子进程时注入为 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` env；如果本机凭据文件不存在，CLI 仍可使用宿主环境变量 fallback。native 命令不接收 renderer 传入的明文凭据、run dir、provider payload 或 package output；这些 Hatch 专用 refs 也不得进入 renderer-facing snapshot、run manifest、jobs 或 `.zpet`。如需使用 HTTP provider，宿主环境必须显式设置 `ZPET_HATCH_ALLOW_INSECURE_HTTP=1`。`generate` / `bgremove` 执行时 native 会把 App 私有 cancel marker 与 progress marker 路径作为 CLI 控制文件传入；CLI 只写低敏 stage、slot 计数、provider pending/completed/total 计数和短消息，不写 run dir、prompt、provider payload、provider job id、asset id 或凭据。`generate` 会在 provider polling 间隔 cooperative 检查取消；`bgremove` 会在单张图处理边界检查取消。Retry adapter 只做受限状态修复：`retry-slot` 会把目标 slot job 重置为 pending 并清理 QA 输出，`rerun-qa` 会清理 QA 输出，`repackage` 只清理可再生 package preview；它不启动 provider、不读取凭据、不直接执行 QA/package。Open-package adapter 只允许通过 opaque `taskId` 读取 App 私有 task package，返回 `hatch-package-*` opaque id 和 package bytes，不返回 `.zpet` 本机路径。Cancel adapter 通过 opaque `taskId` 写入 App 私有 cancel marker；status / execute / start-pipeline 会把该 marker 或 CLI cancelled job 解析为 `cancelled` snapshot。native executor 会用 spawn / wait loop 轮询 cancel marker；取消时会 best-effort kill 当前 CLI 子进程，并阻止后续 stage 继续执行。Cleanup adapter 只执行白名单清理：删除可再生 `raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 `zpet_request.json`、`jobs.json`、`final/`、QA JSON / contact sheet 和 `.zpet` package。Native 命令会拒绝相对 run dir、symlink run file / transient directory、逃逸 run dir 的内部文件、symlink pipeline-state / progress / cancel marker 和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
 
@@ -277,9 +282,9 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 ## 与 App 内入口的关系
 
-当前已落地的是 CLI authoring pipeline，以及控制台桌宠套组面板中的“安装 Hatch 结果”入口。
+当前产品路径是聊天助理显式调用 bundled `hatch-pet` Skill，通过 typed app tools 启动 native + CLI authoring pipeline，再经 Inbox 预览与用户确认安装；控制台桌宠套组面板也保留“安装 Hatch 结果”的 `.zpet` 导入入口。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口。
 
-这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，也不直接调用 z-pet-tool 工具链。
+控制台安装入口通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。助理生成入口通过 native task facade 执行生成；两者的 renderer 都不读取 hatch run folder，也不直接调用 z-pet-tool 工具链。
 
 Hatch 入口当前使用两阶段导入：
 
@@ -307,6 +312,8 @@ open .zpet
 - `pet_hatch_status` / `pet_hatch_cancel`：Rust 本地执行，经 root-explicit 桥接助手（`hatch_tasks.rs` 的 `app_tool_*`，任务目录解析含逃逸防护）返回低敏 snapshot 投影（taskId / status / phase / petName / interaction / progress / failure / artifact），不带 run dir、prompt 或 provider payload；
 - `pet_hatch_prepare_install`：校验任务 `package.zpet` 后经 assistant inbox 投递，返回 requestId / SHA-256，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流；安装与切换 active 保持分离。`suite_package_inspect` / `suite_package_preview_install` 结果带 `interactionOrigin` 与 `interactionRoutes`（实际路由，含空闲池 sentinel），安装确认卡在用户确认前展示实际路由与绑定来源。
 
+`character-context.md` / `.json` 作为研究与编写阶段 sidecar 保留，不存在应用内 parser/compiler，也不随 `.zpet` 导入。persona / lore 由作者映射到既有字段并单独遵守导入信任；`review.userConfirmed` 不代替生成或安装授权。此 sidecar 指研究证据，不是下文讨论的长驻 executor 服务，契约见 [Character Context 架构](../ai/character-context-sidecar.done.md) 与 [ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md)。
+
 生成任务继续使用现有 `hatch_tasks` 的取消、状态、低敏 snapshot 和 package 产物边界；z-pet-tool（独立外部仓库）仍是 authoring 工具链，不被前端 runtime 依赖。对没有图像连接或依赖不满足的用户，失败经 status snapshot 的 `failure` 如实上报，不伪造生图成功。
 
 interaction profile 只决定包内 action routes 与绑定来源，不改变 slot 集合或生成 prompt；点击路由词表有界（只能指向既有 action group），词表之外的反应（如敬礼、全新动作）仍超出当前契约，Skill 需如实报告为不支持，而不是靠描述文本承诺。
@@ -327,9 +334,11 @@ interaction profile 只决定包内 action routes 与绑定来源，不改变 sl
 - 能继续通过同一低敏 snapshot contract 表达进度与失败；
 - 能证明相比当前 native 后台线程 + CLI executor，复杂度换来的收益足够明确。
 
-## 验证
+## 核验范围与历史验证
 
-当前落地时已执行：
+2026-10-07 核对主仓库 task facade、snapshot parser、typed app tools、canonical v2 package parser 与产品入口说明；共享 interaction fixture 已由 ZP-2026-0109.4 验收。本仓库的 code anchors 只覆盖本仓库消费边界，独立工具链的版本和测试回执需在 `QZQ/z-pet-tool` 中核对，不能以本文日期推定其最新测试结果。
+
+以下为各阶段落地时的历史验证范围；保留当时命令、用例和日期，不把旧计数当成本次重跑结果：
 
 - `uv run pytest tests/`（z-pet-tool 独立仓库），覆盖 hatch run manifest、interaction profile 校验与高冷男性 / 非人形角色路由回归、敏感信息隔离、provider generate、background removal / final export、QA（含 `qa/interaction-profile.json` 应用报告）、`.zpet` v2 package（actionGroups v2 + actionRoutes + interactionProfile 来源块）和 task snapshot 测试；fixture parity 矩阵覆盖 Unicode 空白、控制字符、未知 token、重复项、超长值和冲突路由。
 - `npx vitest run ops/pi/app-tools.test.mjs`（48 通过），覆盖 worker 层 `interactionProfile` 参数校验（未知字段 / 超长 / 冲突拒绝）与 inspect / preview / status 结果校验。

@@ -152,8 +152,11 @@ it('can reload after a failed assistant append and continue without retrying the
   send('第一条新消息');
   await vi.waitFor(() => expect(f.respond).toHaveBeenCalledOnce());
   await vi.waitFor(() => expect(f.root.querySelector('[data-chat-stop]')).toBeNull());
+  await vi.waitFor(() => expect(f.root.querySelector('[role="alert"]')?.textContent).toContain('部分消息尚未保存'));
+  expect(f.root.textContent).toContain('新回复');
+  expect((await f.store.getSession({ sessionId: 'chat' }))!.messages.some(message => message.content === '新回复')).toBe(false);
   send('继续的草稿');
-  await vi.waitFor(() => expect(f.root.textContent).toContain('消息尚未保存'));
+  await vi.waitFor(() => expect(f.root.querySelector('.pet-chat-history-notice[role="status"]')?.textContent).toContain('消息尚未保存'));
   click(f.root, '[data-chat-history-reload]');
   await vi.waitFor(() => expect(f.root.textContent).not.toContain('消息尚未保存'));
   expect(f.root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('继续的草稿');

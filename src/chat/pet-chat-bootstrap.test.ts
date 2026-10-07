@@ -9,6 +9,7 @@ import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from '../ai/ai-settings-
 import { createMemoryAiCredentialStore } from '../ai/ai-credential-store';
 import { seedSandboxPreferences } from '../pet-app/test-helpers';
 import { createMemoryConversationStore } from './conversation-memory-store';
+import { defaultLocalDiagnosticStore } from '../diagnostics/local-diagnostics';
 import type {
   ActiveSessionInput,
   AppendMessageInput,
@@ -19,6 +20,7 @@ import type {
   RenameSessionInput,
   SearchMessagesInput,
   SetCurrentMessageInput,
+  SetSessionModelInput,
   UpdateSessionTitleInput,
   UpdateMessageContentInput,
 } from './conversation-store';
@@ -102,6 +104,9 @@ function installMemoryTauriChatDatabase(options: { failOn?: string } = {}) {
         return await store.updateMessageContent(input as UpdateMessageContentInput);
       case 'chat_set_current_message':
         await store.setCurrentMessage(input as SetCurrentMessageInput);
+        return undefined;
+      case 'chat_set_session_model':
+        await store.setSessionModel(input as SetSessionModelInput);
         return undefined;
       case 'chat_get_active_session_id':
         return await store.getActiveSessionId();
@@ -523,7 +528,7 @@ describe('pet chat bootstrap', () => {
   });
 
 
-  it('discards v1 localStorage history and starts SQLite directly without legacy import commands', async () => {
+  it('starts SQLite without touching or importing browser history', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     vi.stubGlobal('localStorage', storage);
@@ -533,7 +538,7 @@ describe('pet chat bootstrap', () => {
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
     await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toMatchObject({ mode: 'ai' });
     await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith('chat_list_sessions', { input: { limit: 100, offset: 0 } }));
-    expect(storage.getItem(OBSOLETE_PET_CHAT_HISTORY_KEY)).toBeNull();
+    expect(storage.getItem(OBSOLETE_PET_CHAT_HISTORY_KEY)).not.toBeNull();
     expect((await store.listSessions()).every((session) => session.id !== 'old' && session.messageCount === 0)).toBe(true);
     expect(root.textContent).not.toContain('obsolete history');
     expect(invokeMock.mock.calls.some(([command]) => /local_storage_v1|linearize|archive/.test(command))).toBe(false);
@@ -546,12 +551,27 @@ describe('pet chat bootstrap', () => {
     await store.appendMessage({ id: 'message', sessionId: 'current', role: 'user', content: 'New SQLite message' });
     Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
-    await mountDefaultPetChatApp(root, { createResponder });
+    const aiSettingsStore = createMemoryAiSettingsStore();
+    aiSettingsStore.saveConfiguration({ providerId: 'openai', serviceName: 'Test', modelId: 'model', modelIds: ['model'] });
+    const mountOptions = { createResponder, aiSettingsStore, readCredentialStatus: async () => 'available' as const };
+    const first = await mountDefaultPetChatApp(root, mountOptions);
     await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('New SQLite message'));
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    input.value = 'Persisted before closing';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+    await vi.waitFor(async () => {
+      const sessions = await Promise.all((await store.listSessions()).map(session => store.getSession({ sessionId: session.id })));
+      expect(sessions.some(session => session?.messages.some(message => message.content === 'Persisted before closing'))).toBe(true);
+    });
+    first.controller?.dispose();
+    const second = await mountDefaultPetChatApp(root, mountOptions);
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('Persisted before closing'));
+    second.controller?.dispose();
     expect(invokeMock.mock.calls.some(([command]) => /local_storage_v1/.test(command))).toBe(false);
   });
 
-  it('uses only v2 browser history if native initialization fails', async () => {
+  it('blocks native initialization failure and retries SQLite with the draft preserved', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     vi.stubGlobal('localStorage', storage);
@@ -561,11 +581,37 @@ describe('pet chat bootstrap', () => {
     const current = { id: 'new', title: 'New conversation', createdAt: message.createdAt, updatedAt: message.createdAt, messages: [message] };
     storage.setItem(OBSOLETE_PET_CHAT_HISTORY_KEY, JSON.stringify({ schemaVersion: 1, sessions: [{ ...current, id: 'old', title: 'obsolete history' }] }));
     storage.setItem(PET_CHAT_HISTORY_KEY, JSON.stringify({ schemaVersion: 2, activeSessionId: 'new', sessions: [current] }));
+    const read = vi.spyOn(storage, 'getItem');
+    const write = vi.spyOn(storage, 'setItem');
+    const remove = vi.spyOn(storage, 'removeItem');
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
-    await mountDefaultPetChatApp(root, { createResponder });
-    await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('Only new history'));
+    const aiSettingsStore = createMemoryAiSettingsStore();
+    aiSettingsStore.saveConfiguration({ providerId: 'openai', serviceName: 'Test', modelId: 'model', modelIds: ['model'] });
+    const result = await mountDefaultPetChatApp(root, { createResponder, aiSettingsStore, readCredentialStatus: async () => 'available' });
+    expect(result.conversationPersistence).toEqual({ status: 'unavailable', backend: 'sqlite' });
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('聊天记录存储暂不可用'));
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    input.value = '保留重试草稿';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')!.disabled).toBe(true);
+    expect(root.querySelector('[data-chat-configure-ai]')).toBeNull();
+    input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(createResponder).not.toHaveBeenCalled();
+    expect(root.textContent).not.toContain('Only new history');
     expect(root.textContent).not.toContain('obsolete history');
-    expect(storage.getItem(OBSOLETE_PET_CHAT_HISTORY_KEY)).toBeNull();
+    const historyKeys = [OBSOLETE_PET_CHAT_HISTORY_KEY, PET_CHAT_HISTORY_KEY];
+    expect([...read.mock.calls, ...write.mock.calls, ...remove.mock.calls].some(([key]) => historyKeys.includes(key))).toBe(false);
+    expect(defaultLocalDiagnosticStore.listRecent().some((event) => event.category === 'chat-persistence-initialize' && event.payload?.fallback === false)).toBe(true);
+    const recovered = installMemoryTauriChatDatabase();
+    await recovered.createSession({ id: 'canonical', title: 'Canonical' });
+    await recovered.appendMessage({ sessionId: 'canonical', role: 'user', content: 'SQLite recovered' });
+    root.querySelector<HTMLButtonElement>('[data-chat-recheck-ai]')!.click();
+    await vi.waitFor(() => expect(result.conversationPersistence).toEqual({ status: 'ready', backend: 'sqlite' }));
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('SQLite recovered'));
+    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('保留重试草稿');
+    expect(root.textContent).not.toContain('Only new history');
+    result.controller?.dispose();
   });
 
   describe('AI persistence bootstrap consistency (ZP-2026-0084)', () => {

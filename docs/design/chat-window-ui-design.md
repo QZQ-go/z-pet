@@ -314,6 +314,8 @@ Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控
 
 读取配置或凭据失败时提供“重试”；配置完整且必需凭据存在时恢复普通 composer。就绪后撤下缺项提示，不增加“AI 已配置”常驻摘要，也不把 responder 已初始化等同于服务已连接。状态行复用 shared button、13px 文本与 8px gap，窄窗口允许换行，不添加独立设置卡片或 provider 表单。
 
+聊天记录存储初始化失败时，composer 显示存储不可用与“重试”，保留草稿并暂停发送；输入占位为“输入草稿”，不把该故障归为 AI 未配置。异步保存失败时在消息区提示部分消息尚未保存，允许显式重新加载已保存记录；切换到另一段会话不解除原会话的提示。持久化与恢复边界见[聊天持久化架构](../architecture/ai/chat-persistence-boundary.done.md)。
+
 低于正式最小尺寸的 `720px` 宽 / `560px` 高窗口中，未就绪状态缩减 rail-stage 主区重复 titlebar 留白并保留单行 composer toolbar，保证配置入口和发送按钮留在视口内；折叠侧栏时仍保留真正的 titlebar 安全区。
 
 ## 快捷输入与桌面回复气泡（ZP-2026-0076）

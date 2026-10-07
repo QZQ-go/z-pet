@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠快捷输入与桌面陪伴回复 MVP
 Owner: qzq
 Created: 2026-09-24
-Updated: 2026-09-26
+Updated: 2026-10-07
 Scope: chat, companion, host-shell, assistant, desktop-pet
 Source: user-request（快捷键唤起轻量输入、桌面陪伴工作与回复气泡）
 Parent: -
@@ -18,7 +18,9 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠助理�
 
 ## 当前交接摘要
 
-2026-09-26（收尾）：用户完成真实场景人工验收，确认快捷输入唤起、提交后桌宠留在桌面工作、回复气泡与详情回看的整体体验可用，任务迁移 `done/`。此前待确认的真实 Tauri 运行态项（快捷输入全局键、气泡终态与原生 click-through、透明窗口呈现）随本次日常使用一并确认；Windows WebView2 透明表现与输入法环境下的快捷键表现未单独实测，留待 Windows 平台日常使用确认，不阻塞 MVP 验收。长期结论已回填 5 处长期文档（见文末收尾记录）。
+2026-09-26（收尾）：用户完成真实场景人工验收，确认快捷输入唤起、提交后桌宠留在桌面工作、回复气泡与详情回看的整体体验可用，任务迁移 `done/`。真实 Tauri 运行态项（快捷输入全局键、气泡终态与原生 click-through、透明窗口呈现）随本次日常使用一并确认；Windows WebView2 透明表现与输入法环境下的快捷键表现未单独实测，属于独立平台验证范围，不阻塞 MVP 验收。长期结论已回填 5 处长期文档（见文末收尾记录）。
+
+## 历史推进与验收记录（2026-09-24 至 2026-09-26）
 
 2026-09-26：快捷输入浮层视觉收尾为透明悬浮卡片。`pet-quick-input` 窗口开启 `transparent: true` 并关闭原生阴影（`ToolWindowConfig` 新增 `shadow` 字段，chat / console 保持 `shadow: true`）；前端 `.quick-input-surface` 以 12px 透明边距渲染 16px 圆角卡片，承接柔和投影与 hairline 边界。头部为青绿 presence 圆点 + eyebrow + 桌宠名，关闭改为无边框幽灵按钮；输入区为内嵌浅底字段，聚焦转白底 + 青绿细边 + 共享 focus ring， caret 取强调色；发送为青绿胶囊按钮，状态入口为胶囊次级按钮。DOM 契约（`data-quick-input-*`、`.quick-input-surface__label`）未变。浏览器 fallback 验证：`?view=quick-input` 在 480×180 / 1100×760 / 820×620 / 560×420（DPR 1，headless Chrome 截图 + ego-browser CDP 度量）无横向 / 纵向溢出，发送与关闭均在视口内，textarea 初始聚焦；焦点仿真下 `:focus` 计算样式为白底、45% 强调色细边、3px 共享 ring；blocked 态显示危险色状态与“打开 AI 设置”胶囊入口且保留草稿。透明窗口在真实 Tauri 运行态（尤其 Windows WebView2）的呈现仍需原生实测。
 

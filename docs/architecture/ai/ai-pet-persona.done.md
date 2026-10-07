@@ -2,7 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-24（导出侧剥离 memorySummary；新增角色知识 Skill 分层引用）
+> 最后更新：2026-10-07（明确 research/authoring sidecar 不自动写入 persona）
+> Verified: 2026-10-07
+> Code-Anchor: `src/ai/pet-ai-persona.ts#sanitizePetAiPersona`
+> Code-Anchor: `src/ai/pet-ai-persona.ts#createPortablePetAiPersona`
 > 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
 
 ## 职责
@@ -47,6 +50,8 @@ AI persona 相关数据按三层归属拆分。
 这些字段共同定义“这只桌宠是谁、如何回应用户”。它们属于 suite data，不属于 app-scoped provider settings。
 
 套组还可以可选携带一个**角色知识 Skill**（`PetKnowledgeSkill`，单文本 lore，描述角色原作世界与公共经历）。它不是 persona 字段：人格继续由本文的字段承担，lore 有自己的保存、分享、召回与审阅边界，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)。
+
+角色研究的 `zpet-character-context` version 1 是 [research/authoring sidecar](./character-context-sidecar.done.md)，不是 persona schema，也没有应用 parser/compiler。作者只能把审阅后的身份、行为和语气人工映射到现有字段；research/review 不进入 persona，`review.userConfirmed` 不取代导入信任。Hatch 当前不接收 persona，不因 description 或研究文件存在就视为人格已保存。
 
 ### App-scoped Provider Settings
 

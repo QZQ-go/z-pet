@@ -1,4 +1,5 @@
 import { resolveAiChatReadiness, type AiCredentialStatus, type AiCredentialStatusReader, type AiChatReadiness } from '../ai/ai-chat-readiness';
+import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { AI_SETTINGS_KEY } from '../ai/ai-settings-store';
 import type { AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiSettingsStore } from '../ai/ai-settings-store';
@@ -172,6 +173,7 @@ export interface MountPetChatAppOptions {
     /** 重试加载 AI 持久化（由 bootstrap 层提供 remount）；缺省回退 readiness 刷新。 */
     retry?: () => void;
   };
+  conversationPersistenceFailure?: { retry: () => void };
   readCredentialStatus?: AiCredentialStatusReader;
   routeCapability?: PetChatRouteCapability;
   modelLabel?: string;
@@ -515,6 +517,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function getReadiness(): AiChatReadiness {
+    if (options.conversationPersistenceFailure) {
+      return { status: 'blocked', message: '聊天记录存储暂不可用，发送已暂停；草稿已保留，请重试。', retryable: true };
+    }
     if (!requiresConfiguration) return { status: 'ready', message: '' }; // Explicitly injected/demo surface.
     if (options.aiPersistenceFailure) {
       // 存储级降级优先于“尚未配置”：不能把读取失败误报成配置缺失。
@@ -593,10 +598,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   });
   let presenceFeedbackState = createAiChatPresenceFeedbackRouterState();
   let historyLoadStatus: PetChatHistoryLoadStatus = conversationStore ? 'loading' : 'idle';
+  const failedPersistenceSessions = new Set<string | undefined>();
   const persistence = createPetChatPersistenceController({
     conversationStore,
     attachmentStorage,
     getSessionById,
+    onWriteFailure: (sessionId) => {
+      failedPersistenceSessions.add(sessionId);
+      recordRendererDiagnostic({ surface: 'chat', category: 'chat-persistence-write', severity: 'error', message: 'Conversation write failed; unsaved messages remain in the current window.' });
+      if (!readinessDisposed) render({ preserveMessageScroll: true });
+    },
   });
   const actionEventPersistence = {
     conversationStore,
@@ -1130,6 +1141,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     try {
       const hydratedSession = await loadConversationSession(sessionId);
+      if (readinessDisposed) return false;
       if (!hydratedSession) {
         return false;
       }
@@ -1137,6 +1149,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       replaceSession(hydratedSession);
       return true;
     } catch {
+      if (readinessDisposed) return false;
       historyLoadStatus = 'failed';
       return false;
     }
@@ -1146,6 +1159,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const summaries = [];
     for (let offset = 0; conversationStore; offset += 100) {
       const page = await conversationStore.listSessions({ limit: 100, offset });
+      if (readinessDisposed) return [];
       summaries.push(...page);
       if (page.length < 100) break;
     }
@@ -1159,7 +1173,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     try {
       const activeStoreSessionId = await conversationStore.getActiveSessionId();
+      if (readinessDisposed) return;
       const summaries = await loadSessionSummaries();
+      if (readinessDisposed) return;
       const summarySessions = summaries.map(hydrateConversationSessionSummary);
       const activeSummarySession = activeStoreSessionId
         ? summarySessions.find((session) => session.id === activeStoreSessionId)
@@ -1175,6 +1191,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const activeHydratedSession = initialSession && initialSession.messageCount !== 0
         ? await loadConversationSession(initialSession.id)
         : initialSession;
+      if (readinessDisposed) return;
 
       if (persistence.hasLocalConversationChanges) {
         historyLoadStatus = 'ready';
@@ -1195,6 +1212,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       historyLoadStatus = 'ready';
       render();
     } catch {
+      if (readinessDisposed) return;
       // Loading history is recoverable; keep the blank in-memory session mounted.
       historyLoadStatus = 'failed';
       render();
@@ -1222,6 +1240,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function renderHistoryNotice(session: PetChatSession): string {
     const notices: string[] = [];
+    if (failedPersistenceSessions.has(activeSessionId) || failedPersistenceSessions.has(undefined)) notices.push('<div class="pet-chat-history-notice" role="alert">部分消息尚未保存，请保留当前窗口；重新加载只恢复已保存记录。<button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载已保存记录</button></div>');
     if (historyLoadStatus === 'failed') notices.push('<div class="pet-chat-history-notice" role="alert">历史暂时无法读取，原记录已保留。<button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载</button></div>');
     if (session.forkedFrom) notices.push('<div class="pet-chat-history-notice" role="status">分支对话 · 已保留此前的上下文</div>');
     if (historyNotice) notices.push(`<div class="pet-chat-history-notice" role="status">${escapeHtml(historyNotice)}<button class="pet-ui-pill-action" data-chat-history-dismiss type="button" aria-label="关闭对话提示">知道了</button><button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载</button></div>`);
@@ -1354,6 +1373,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
+    if (readinessDisposed) return;
     const previousMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
     const previousMessageScroll = previousMessages?.scrollTop ?? 0;
     const assistantFocus = (root.ownerDocument.activeElement as HTMLElement | null)?.dataset.assistantFocus;
@@ -1455,6 +1475,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				readinessNote: readiness.status === 'ready' ? readiness.note : undefined,
 				isReadinessChecking: readiness.status === 'checking',
 				isReadinessRetryable: readiness.retryable,
+				isConversationPersistenceUnavailable: Boolean(options.conversationPersistenceFailure),
 				attachmentDraftsHtml: renderAttachmentDrafts(attachmentDrafts),
 				attachmentNotice,
 				draftText,
@@ -2061,10 +2082,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       historyMutation = true;
       try {
         await persistence.flush().catch(() => undefined);
+        if (readinessDisposed) return;
         if (historyLoadStatus === 'failed' && !persistence.hasLocalConversationChanges) { await hydrateFromConversationStore(); return; }
         const session = await loadConversationSession(activeSessionId);
+        if (readinessDisposed) return;
         if (session && messageEditing && !session.messages.some((message) => message.id === messageEditing?.messageId)) { draftText = messageEditing.text; messageEditing = undefined; }
-        if (session) { replaceSession(session); historyLoadStatus = 'ready'; historyNotice = undefined; }
+        if (session) { replaceSession(session); historyLoadStatus = 'ready'; historyNotice = undefined; failedPersistenceSessions.delete(session.id); }
         else { historyNotice = '这段对话已不可用，请新建对话。'; }
       } catch { historyNotice = '历史仍然无法读取，请稍后重试。'; }
       finally { historyMutation = false; render({ preserveMessageScroll: true }); }
@@ -2761,6 +2784,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       void openPetConsoleWindow({ section: 'ai', aiSetup: 'first-run' });
     });
     root.querySelector<HTMLButtonElement>('[data-chat-recheck-ai]')?.addEventListener('click', () => {
+      if (options.conversationPersistenceFailure) {
+        options.conversationPersistenceFailure.retry();
+        return;
+      }
       if (options.aiPersistenceFailure?.retry) {
         options.aiPersistenceFailure.retry();
         return;

@@ -3,6 +3,8 @@ name: hatch-pet
 description: Hatch a new desktop pet from one reference image through optional source-character context review, role-aware interaction clarification, generation, background removal, QA, packaging, preview and separate install confirmation.
 x-zpet-display-name-zh-CN: 创建桌宠
 x-zpet-display-description-zh-CN: 从一张参考图生成桌宠，包含交互澄清、生成、抠图、质检、打包、预览和安装确认。
+x-zpet-context-role: research-authoring-sidecar
+x-zpet-context-runtime-import: unsupported
 ---
 
 # Hatch a new desktop pet (hatch-pet)
@@ -42,7 +44,7 @@ The plan can guide the name, description and style passed to the hatch task, and
 ## Workflow
 
 1. **Clarify** name, description, style, reference image and the role-first interaction plan as above.
-2. **Compile the handoff** from the reviewed context packet. `pet_hatch_start` currently accepts the bounded `interactionProfile`, but not arbitrary persona or lore text. Pass only the approved name, description, style and interaction profile; keep persona / lore as review evidence and report them as manual follow-up if the package does not carry them.
+2. **Review and map the handoff** from the context packet. `zpet-character-context` version 1 is research and authoring evidence with no app parser, compiler or direct import. `pet_hatch_start` accepts the bounded `interactionProfile`, but not the packet, arbitrary persona or lore text. Pass only the approved name, description, style, reference image and interaction profile; keep persona / lore as review evidence and report them as manual follow-up. An unknown packet version, conflicting drafts or unresolved decisions must be reviewed before the affected handoff continues; `review.userConfirmed` cannot replace a host confirmation.
 3. **Start** the hatch task with `pet_hatch_start` (petName, description, style, referencePath, and the accepted `interactionProfile` for the routing decisions). The user confirms a host card that shows the profile summary before anything runs; the result returns an opaque `taskId` and the initial snapshot. Generation costs real quota — ask before retrying.
 4. **Monitor** with `pet_hatch_status` (taskId). Statuses move queued -> running (generate / background-removal / qa / package) -> needs-review or failed. Poll patiently instead of spamming; each call is cheap but only tells you the snapshot.
 5. **On failure**: read `failure` (stage, reason, message, retryable) from the status snapshot. Explain it to the user in plain language. Only retry via a new confirmed start or the documented retry actions; do not invent repair commands.
@@ -59,4 +61,5 @@ The plan can guide the name, description and style passed to the hatch task, and
 - Cancelling a wrong start: call `pet_hatch_cancel` (taskId) as soon as the user asks.
 - Keep the role and boundary summary in the conversation or context review; do not invent a private file format or direct filesystem write to make the current tools appear more capable. A context packet is evidence for review until the package / install preview proves that a field was carried through.
 - Never claim that Hatch embedded persona or lore merely because the Agent researched it or passed a description. The current handoff is structurally authoritative only for `interactionProfile`.
+- Do not include `character-context.json` in `.zpet`, pass it to runtime APIs or write it into the pet's private workspace to imply support. Persona and lore may enter the app only through their existing editing/package schemas and trust review; no automatic sidecar integration is scheduled.
 - Routing vocabulary is bounded to the existing slot set. If the user needs a reaction outside it (a salute pose, custom animation, novel expression), say the current profile cannot express it and record it as a review constraint instead of promising a binding.

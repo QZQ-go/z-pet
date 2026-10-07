@@ -4,7 +4,7 @@ Priority: P1
 Title: 自有桌宠聊天框架：现状基线与分阶段建设
 Owner: qzq
 Created: 2026-09-12
-Updated: 2026-09-27
+Updated: 2026-10-07
 Scope: product, ai, chat, runtime
 Source: user-request（综合 DeepSeek / Pi Harness 调研，自行构建桌宠聊天框架）
 Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
@@ -15,6 +15,7 @@ Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
 
 - 2026-09-27 新增切片：接入 OpenCode Zen 多协议网关补齐真实 provider 回归。genai transport 新增 `openai-compatible + gemini-generate-content` 单模型覆盖路线（对齐既有 Anthropic 覆盖模式），Rust live 测试新增 `live_anthropic_messages_chat` / `live_gemini_generate_content_chat`；四条格式（Chat Completions / Responses / Anthropic Messages / Gemini GenerateContent）在 `https://opencode.ai/zen/v1` 真实端点的流式 + 非流式回归全部通过，首字 1.5-3.1s。本机 dev 应用已种入 OpenCode Zen 连接（gpt-6-luna + claude-haiku-4-5[anthropic] + gemini-3-flash[gemini]）；桌面窗口关闭与套组切换的实机取消验收仍待执行。
 - 已完成：native 增量与取消、会话 suite 身份、基础上下文预算和 persona 快照已有实现；当前调用链与边界以[聊天框架架构](../../architecture/ai/companion-chat-framework.doing.md)为准。
+- 持久化当前事实（2026-10-07）：[0055](../done/ZP-2026-0055-chat-development-history-reset.md) 已关闭旧历史导入；桌面 SQLite、browser-only history 与演示内存的边界见[聊天持久化架构](../../architecture/ai/chat-persistence-boundary.done.md)。以下 2026-09-12 表格中的旧 localStorage 导入只描述当时实现，已被替代。
 - 对标：Agent 产品与架构优先参考 OpenBitFun、OpenClaw、OpenCode，具体分工见 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)；Cherry Studio / Open WebUI 只保留为局部聊天密度和设置 IA 参考。
 - 分工：Pi 集成由 [ZP-2026-0022](../done/ZP-2026-0022-pi-integration-readiness.md) 跟踪；文件 / 笔记助理 v1 已实现并通过维护者人工审阅，见 [ZP-2026-0030](../done/ZP-2026-0030-companion-assistant-v1.md)。不能再把 F4 整体理解成“尚未开始”。
 - 剩余：上下文摘要与更细预算策略、桌面窗口关闭 / 套组切换 / 真实网络请求的实机取消验收；自动长期记忆及持续任务仍需独立切片。已有专项验收优先查关联任务，避免重复要求用户确认。

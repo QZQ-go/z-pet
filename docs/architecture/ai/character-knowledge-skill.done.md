@@ -2,7 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-24（MVP 落地：schema、.zpet 分享、按段召回与导入审阅）
+> 最后更新：2026-10-07（明确 research/authoring sidecar 与 lore 的人工映射边界）
+> Verified: 2026-10-07
+> Code-Anchor: `src/ai/pet-knowledge-skill.ts#sanitizePetKnowledgeSkill`
+> Code-Anchor: `src/ai/pet-knowledge-recall.ts#assemblePetKnowledgeContextForQuery`
 > 更新触发：lore schema、`.zpet` manifest 字段、聊天上下文装配、召回预算或导入信任边界变化
 
 ## 职责
@@ -12,6 +15,8 @@
 核心结论：**lore 是单文本 suite 字段（`PetKnowledgeSkill`），随 `.zpet` 分享、导入需用户显式确认、运行时按需切片召回且永不常驻全文；正文是 descriptive data，不执行、不授予任何工具或文件权限，不进入助理 workspace。**
 
 调查依据与三层边界（lore / private assistant workspace / 会话剧情记忆）见 [调查报告](../../material/reports/character-knowledge-workspace-research-2026-09-24.md)，实现任务见 [ZP-2026-0074](../../tasks/done/ZP-2026-0074-character-knowledge-skill-mvp.md)。
+
+角色研究的 `zpet-character-context` version 1 另属 [research/authoring sidecar](./character-context-sidecar.done.md)，没有 runtime parser/compiler，不能直接作为 knowledgeSkill 或 `.zpet` 导入。作者审阅后可将 lore 草案映射到本文已有字段，并经既有导入信任流程保存；Hatch 成功不证明 lore 已接入。
 
 ## 数据形状与边界
 
