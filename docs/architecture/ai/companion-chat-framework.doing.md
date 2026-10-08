@@ -116,7 +116,7 @@ flowchart TD
 1. 响应体预算策略已于 2026-09-26 与 ZP-2026-0017 完全合并（`response_budget.rs` 覆盖全部自有 native HTTP 读取）；Anthropic / Gemini / Responses 的真实 provider 回归已于 2026-09-27 通过 OpenCode Zen 网关补齐（`live_anthropic_messages_chat`、`live_gemini_generate_content_chat`、`live_openai_responses_chat` 与 `live_opencode_go_chat` 在 `https://opencode.ai/zen/v1` 真实端点流式 + 非流式全通过，首字 1.5-3.1s；本机 dev 应用已配置 OpenCode Zen 连接承载三条协议模型，桌面窗口关闭 / 套组切换的实机验收仍待执行）。
 2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。
 3. `ConversationSession.suiteId` 已贯穿当前 UI session 的创建、持久化和历史恢复；旧记录归属、套组切换失效和迁移仍需独立评审。
-4. 更细的上下文预算、消息 / 附件选择策略、persona 开轮快照与自动记忆分层。角色知识 Skill 已有独立按段召回预算（2026-09-24，[Character Knowledge Skill](./character-knowledge-skill.done.md)）；通用消息预算与自动记忆仍未完成。
+4. 更细的上下文预算、消息 / 附件选择策略与 persona 开轮快照。角色知识 Skill 已有独立按段召回预算（2026-09-24，[Character Knowledge Skill](./character-knowledge-skill.done.md)）；通用消息预算与摘要仍待完成。自动记忆分层已于 2026-10-08 由维护者裁决砍掉（[ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)），不再列为待完成方向。
 5. execution lifecycle 只驱动表现；v1 工作详情由独立 assistant 快照消费，记录目标、结果、备份路径而不记录读取正文。更广工具仍需接入同一授权边界。
 6. [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md) 验证了 Pi 的本地请求进程形态；[ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md) 补齐 macOS 显式启用、独立执行资源和 Node 前提。每请求一个进程，没有远端持久会话或重连；完整 coding-agent 不是必选组件，公开发行前的许可与人工审阅已由 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md) 于 2026-09-26 完成并通过。
 

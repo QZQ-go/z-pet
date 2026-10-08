@@ -4,7 +4,7 @@ Priority: P1
 Title: 自有桌宠聊天框架：现状基线与分阶段建设
 Owner: qzq
 Created: 2026-09-12
-Updated: 2026-10-07
+Updated: 2026-10-08
 Scope: product, ai, chat, runtime
 Source: user-request（综合 DeepSeek / Pi Harness 调研，自行构建桌宠聊天框架）
 Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
@@ -18,7 +18,8 @@ Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
 - 持久化当前事实（2026-10-07）：[0055](../done/ZP-2026-0055-chat-development-history-reset.md) 已关闭旧历史导入；桌面 SQLite、browser-only history 与演示内存的边界见[聊天持久化架构](../../architecture/ai/chat-persistence-boundary.done.md)。以下 2026-09-12 表格中的旧 localStorage 导入只描述当时实现，已被替代。
 - 对标：Agent 产品与架构优先参考 OpenBitFun、OpenClaw、OpenCode，具体分工见 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)；Cherry Studio / Open WebUI 只保留为局部聊天密度和设置 IA 参考。
 - 分工：Pi 集成由 [ZP-2026-0022](../done/ZP-2026-0022-pi-integration-readiness.md) 跟踪；文件 / 笔记助理 v1 已实现并通过维护者人工审阅，见 [ZP-2026-0030](../done/ZP-2026-0030-companion-assistant-v1.md)。不能再把 F4 整体理解成“尚未开始”。
-- 剩余：上下文摘要与更细预算策略、桌面窗口关闭 / 套组切换 / 真实网络请求的实机取消验收；自动长期记忆及持续任务仍需独立切片。已有专项验收优先查关联任务，避免重复要求用户确认。
+- 剩余：上下文摘要与更细预算策略、桌面窗口关闭 / 套组切换 / 真实网络请求的实机取消验收；持续任务仍需独立切片。已有专项验收优先查关联任务，避免重复要求用户确认。
+- 范围裁决（2026-10-08）：维护者决定砍掉自动长期记忆，不再作为本任务的后续切片，也不再规划独立任务；persona 作者手写的 `memorySummary` 与角色知识 Skill 召回不受影响。
 - 以下保留 9 月 12 日基线和后续阶段记录；其中“本次”“尚未实现”有时间边界，不能替代本摘要与当前架构。
 
 ## 方向和阅读入口
@@ -105,7 +106,7 @@ F1 已完成代码切片，真实 provider / 桌面关闭验收作为后续回�
 - [x] 现有 Gateway 接入最小轮次边界，保留 persona、图片、历史与诊断。
 - [x] F1：打通 native 增量传输、取消及关闭释放；四条格式经 OpenCode Zen 真实端点的流式回归已于 2026-09-27 通过，桌面窗口关闭 / 套组切换的实机验收仍待补充。
 - [~] F2：已接通 suiteId 的 session 创建、恢复、持久化、切换失效与旧会话隔离；每轮上下文已有消息数/字符预算，responder 会在创建时固定 persona 快照；摘要与更细的预算策略仍待实现。
-- [x] 工作能力产品方针已由 ADR 0004 确认，记忆按阶段定义；F4 具体工程切片与自动长期记忆仍待后续任务。
+- [x] 工作能力产品方针已由 ADR 0004 确认，记忆按阶段定义；F4 具体工程切片与持续任务仍待后续任务。自动长期记忆已于 2026-10-08 裁决砍掉，不再规划独立切片。
 
 ## 验证记录
 
