@@ -306,7 +306,6 @@ mod tests {
             include_str!("native_pet_surface.rs"),
             include_str!("assistant/mod.rs"),
             include_str!("diagnostics_database/mod.rs"),
-            include_str!("gallery_import.rs"),
             include_str!("e2e.rs"),
         ] {
             for block in source.split("#[tauri::command]").skip(1) {

@@ -7,7 +7,6 @@ pub(crate) mod chat_event_relay;
 pub mod diagnostics;
 pub mod diagnostics_database;
 pub mod e2e;
-pub mod gallery_import;
 pub mod hatch_tasks;
 pub mod native_pet_surface;
 pub mod policy;

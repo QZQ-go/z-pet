@@ -291,7 +291,6 @@ AI 能力必须拆分为两类配置：
 - `src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`：portable `.zpet` manifest、导出 archive、导入 staging 与 suite gallery membership 恢复边界。
 - `src/asset-store/pet-app-data-asset-store.ts`、`src/asset-store/pet-tauri-app-data-asset-store.ts`、`src-tauri/src/commands/app_data_assets.rs`、`src-tauri/src/commands/window.rs`：app data asset store、Tauri 文件写入 / staging / asset protocol 与原生命令边界。
 - `src/gallery/pet-gallery-preview-app.ts`：图库预览与命名写回。
-- `src/gallery/pet-gallery-import.ts`：前端侧本机图库导入封装。
 - `src/asset-store/pet-bundled-assets.ts`：系统内置素材来源。
 - `docs/architecture/ai/ai-gateway.done.md`：AI 接入总边界。
 - `docs/architecture/ai/ai-provider-integration.done.md`：LLM provider 接入路线。

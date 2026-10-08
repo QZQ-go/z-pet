@@ -547,7 +547,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/asset-store/pet-image-manager.ts`：运行时图片解析边界。
 - `src/console/app.ts`：控制台中的套组面板、图库、动作编辑素材选择入口。
 - `src/gallery/pet-gallery-preview-app.ts`：图库详情和命名写回。
-- `src/gallery/pet-gallery-import.ts` 与 `src-tauri/src/commands/gallery_import.rs`：当前本机图库 reimport 入口；它是临时图库导入通道，不是 portable suite package 导入实现。
+- 历史路径 `src/gallery/pet-gallery-import.ts` 与 `src-tauri/src/commands/gallery_import.rs`：临时本机图库 reimport 通道（硬编码单机目录），已于 ZP-2026-0111 退役删除；本机素材安装一律走 portable suite package 的「导入文件 / 导入目录」正式通道。
 
 当前仍需关注的长期代码边界包括：
 

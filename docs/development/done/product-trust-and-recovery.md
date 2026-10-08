@@ -343,7 +343,6 @@ npm run build
 - `src/console/suite-panel.ts`
 - `src/asset-store/`
 - `src-tauri/src/commands/suite_package.rs`
-- `src-tauri/src/commands/gallery_import.rs`
 - `src-tauri/src/commands/app_data_assets.rs`
 
 验收：

@@ -36,7 +36,7 @@
 - `suite/`：`.zpet` package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
 - `shell/`：Tauri / browser 窗口 helper，包括主窗口、控制台窗口、聊天窗口和图库预览窗口的创建、聚焦、URL 与 fallback
 - `chat/`：聊天窗口 UI、聊天 bootstrap、history store、session state / persistence / search controller、AI responder adapter、chat action event 和 runtime adapter
-- `gallery/`：图库预览窗口 UI、本机图库导入封装、图库 usage / membership 投影
+- `gallery/`：图库预览窗口 UI、图库 usage / membership 投影
 - `playground/`：浏览器 playground shell、参考入口与交互蓝图；旧 design drafts 已退役。交互蓝图 renderer 同时由真实控制台复用
 - `assets/`：Vite 静态图片资源目录，只放 WebP / SVG 等打包素材，不承接 TypeScript 领域代码
 
@@ -45,7 +45,6 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - `src-tauri/src/commands/window.rs`
 - `src-tauri/src/commands/app_data_assets.rs`
 - `src-tauri/src/commands/suite_package.rs`
-- `src-tauri/src/commands/gallery_import.rs`
 - `src-tauri/src/commands/ai.rs`
 - `src-tauri/src/commands/chat_database.rs`
 - `src-tauri/src/commands/hatch_tasks.rs`：Hatch task Tauri command facade，保留 command 参数解析、opaque taskId dispatch、低敏诊断和 snapshot / package bytes 返回边界。

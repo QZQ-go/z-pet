@@ -268,7 +268,6 @@
 - `src-tauri/src/commands/suite_package.rs`：suite package 文件读写命令，并在失败时写入低敏 native diagnostics 摘要
 - `src-tauri/src/commands/diagnostics.rs`：native 本机诊断 facade、redaction、SQLite 优先写入、fallback ring buffer 与 append/list/clear/status command
 - `src-tauri/src/commands/diagnostics_database/`：diagnostics SQLite schema、migration、event CRUD、retention、status 与测试
-- `src-tauri/src/commands/gallery_import.rs`：图库重导入命令
 - `src-tauri/src/commands/ai.rs`：AI credential、连接测试与文本聊天命令
 - `src-tauri/src/commands/chat_database.rs`：聊天数据库 app local data 路径、SQLite migration、会话 / 消息 / active session / 搜索领域 command；不存储凭据、provider 原始响应或 raw stream chunk
 - `src-tauri/tauri.conf.json`：主桌宠窗口透明、无边框、置顶、尺寸与 asset protocol 配置

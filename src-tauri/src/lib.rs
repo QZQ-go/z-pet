@@ -3,8 +3,7 @@ mod platform;
 
 use commands::{
     ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database, e2e,
-    gallery_import, hatch_tasks, native_pet_surface, preferences, presence, skills, suite_package,
-    window,
+    hatch_tasks, native_pet_surface, preferences, presence, skills, suite_package, window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -276,9 +275,6 @@ pub fn run() {
                 presence::clear_pet_chat_handoff_visibility_reason,
                 presence::show_main_pet_from_presence,
                 presence::refresh_system_presence_menu,
-                gallery_import::reimport_gallery_items,
-                gallery_import::reimport_ganyu_gallery_items,
-                gallery_import::reimport_firefly_gallery_items,
                 app_data_assets::read_app_data_asset_index,
                 app_data_assets::write_app_data_asset_index,
                 app_data_assets::write_app_data_asset_file,

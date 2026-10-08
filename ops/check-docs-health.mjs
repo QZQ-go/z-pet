@@ -34,11 +34,21 @@ const excludedPathRoots = [
 ];
 
 const activePathRoots = ['src', 'src-tauri', 'docs'];
+// ZP-2026-0111 retired the hardcoded single-machine gallery reimport channel;
+// docs keep historical references to these deleted paths with legacy context markers.
 const legacyPathReferences = new Set([
   'src/pet-runtime.ts',
   'src/pet-runtime-renderer.ts',
   'src/pet-visual-frame.ts',
   'src/pet-stage.ts',
+  'src-tauri/src/commands/gallery_import.rs',
+  'src/gallery/pet-gallery-import.ts',
+  'src/gallery/pet-gallery-import.test.ts',
+  'src/suite/pet-ganyu-suite-import.ts',
+  'src/suite/pet-ganyu-suite-import.test.ts',
+  'src/suite/pet-firefly-suite-import.ts',
+  'src/suite/pet-firefly-suite-import.test.ts',
+  'src/suite/bundled-suite-import-preferences-port.ts',
 ]);
 // The v2.0 event ledger was named docs/logs until 2026-09-09 (paradigm revision), then renamed to
 // docs/records. Historical bodies (done tasks, existing ledger entries) keep the old path as written.

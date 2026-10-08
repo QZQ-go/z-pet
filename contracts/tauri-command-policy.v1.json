@@ -30,7 +30,6 @@
     {"domain":"ai-credentials-read","windows":["main","pet-chat","pet-quick-input","pet-story"],"access":"credential-store-read","paths":"managed-credentials-with-native-command-check","commands":["ai_resolve_local_credential"]},
     {"domain":"ai-runtime","windows":["main","pet-chat","pet-console","pet-quick-input","pet-story"],"access":"network","paths":"none","commands":["ai_discover_models","ai_test_connection","ai_complete_text_chat","ai_stream_text_chat","ai_cancel_text_chat"]},
     {"domain":"diagnostics","windows":["main","pet-chat","pet-console","pet-story","pet-gallery-preview","pet-lab","pet-quick-input","pet-resize-editor","pet-assistant-space"],"access":"read-write-summary","paths":"managed-diagnostics","commands":["diagnostics_database_initialize","diagnostics_prune_events","diagnostics_append_event","diagnostics_list_events","diagnostics_clear_events","diagnostics_retention_status"]},
-    {"domain":"gallery-import","windows":["pet-console"],"access":"write","paths":"bundled-resource-root","commands":["reimport_gallery_items","reimport_ganyu_gallery_items","reimport_firefly_gallery_items"]},
     {"domain":"debug-e2e","windows":["main","pet-console","pet-chat"],"access":"test-receipt","paths":"isolated-e2e-receipt","commands":["e2e_report_result"]}
   ]
 }
