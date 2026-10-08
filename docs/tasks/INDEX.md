@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0111](./verifying/ZP-2026-0111-retire-gallery-import-channel.md) | 退役硬编码私人路径的临时图库导入通道 | 2026-10-08 |
 | [ZP-2026-0097.5](./verifying/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-06 |
 | [ZP-2026-0097.1](./verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-10-02 |
 | [ZP-2026-0097.3](./verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置 UI 架构纵向试点 | 2026-10-02 |
@@ -64,6 +63,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0111](./done/ZP-2026-0111-retire-gallery-import-channel.md) | 退役硬编码私人路径的临时图库导入通道 | 2026-10-08 |
 | [ZP-2026-0067](./done/ZP-2026-0067-preferences-app-data-persistence.md) | Preferences 统一 AppLocalData 持久化与 WebView origin 迁移 | 2026-10-07 |
 | [ZP-2026-0075](./done/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-10-07 |
 | [ZP-2026-0076](./done/ZP-2026-0076-quick-companion-input-mvp.md) | 桌宠快捷输入与桌面陪伴回复 MVP | 2026-10-07 |

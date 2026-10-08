@@ -54,9 +54,14 @@ Related: docs/architecture/assets/pet-suite-package-and-asset-store.done.md
 ## 验收
 
 - `npm test`、`npm run build`、`npm run docs:check` 全绿。
+- CI 双绿（2026-10-08，run 176）：`CI / checks`（vitest 全量）与 `CI / macos-compile`（cargo 编译 + Rust 测试，覆盖 `policy.rs` 注册集合一致性与 `include_str!` 边界）均 success。
 - 替代能力验收（仓外事实）：作者私人工具链（zpet-personal-ops skill 的 Python 打包器 `build_zpet_package.py`，零第三方依赖）已从同一素材目录产出 `.zpet`，与既有 Node 版产物 manifest 语义一致、34/34 资产逐文件 sha256 一致；新角色走 `.zpet` 正式导入。
+
+## 收尾记录
+
+- 2026-10-08：经 PR #24 rebase 合入 `dev`（799b3a2a）；维护者确认豁免独立 PR 等待，按 dev → main 统一 PR 策略后续合并。CI 首跑因 runner（mymac）外网抖动连续三次失败于 `npm ci` 拉包（ECONNRESET / ETIMEDOUT / undici 超时），与代码无关；为 runner HOME 配置 npmmirror registry 后网络恢复窗口内重跑通过。Windows runner 侧 `windows-manual.yml` 为手动触发，未在本次范围。
 
 ## 交接摘要
 
-- 已完成：8 删 5 改 + 文档同步 + 任务建档；`npm test`（改动相关全绿）/ `npm run build` / `npm run docs:check` 通过；维护者确认后经 PR #24 以 rebase 方式合入 `dev`（2026-10-08）。
-- 剩余：CI（macOS/Windows runner）Rust 编译与测试验证（本机无 cargo；`policy.rs` `include_str!` 列表与 lib.rs 注册一致性依赖 CI）。CI 绿后移动到 `done/` 并收尾。
+- 已完成：全部代码、文档、门禁与 CI 验证；任务收尾。
+- 后续（非本任务）：dev → main 统一 PR 时随批审阅；runner npm 镜像配置属仓外运维事实，已记录于私人 skill（zpet-personal-ops gitea-runner 运维）。
