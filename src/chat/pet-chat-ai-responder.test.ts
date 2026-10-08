@@ -6,6 +6,7 @@ import { AiTextStreamError, type AiChatStreamMessage, type AiTextStreamRunner } 
 import type { AiGatewayService, AiGatewayServiceTextChatInput } from '../ai/ai-gateway-service';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
+import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES } from './pet-chat-ai-message-projection';
 import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 
@@ -45,6 +46,50 @@ async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChat
 }
 
 describe('pet chat AI responder', () => {
+  it('counts persona and skill context in the total request budget while retaining the latest user turn', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'current-suite',
+      aiPersona: {
+        schemaVersion: 1,
+        identity: { name: '小火花' },
+        soul: { coreTraits: ['温柔'] },
+        speechStyle: { tone: '轻快' },
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1', 'turn-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    const history: AiChatStreamMessage[] = Array.from({ length: 45 }, (_, index) => ({
+      role: index % 2 === 0 ? 'user' as const : 'assistant' as const,
+      content: `历史消息 ${index} ${'背景'.repeat(700)}`,
+    }));
+    history.push({ role: 'user', content: '当前问题必须保留' });
+    await collectEvents(responder({ messages: history }));
+
+    const messages = requests[0]?.messages ?? [];
+    const totalChars = messages.reduce((sum, message) => sum + getAiMessageSize(message), 0);
+    expect(totalChars).toBeLessThanOrEqual(MAX_AI_CONTEXT_CHARS);
+    expect(messages.length).toBeLessThanOrEqual(MAX_AI_CONTEXT_MESSAGES);
+    expect(messages[messages.length - 1]).toEqual({ role: 'user', content: '当前问题必须保留' });
+    expect(messages.some((message) => typeof message.content === 'string' && message.content.startsWith('[Temporary conversation summary]'))).toBe(true);
+  });
+
   it('uses the captured conversation account even when another account is the global default', async () => {    const settings = createMemoryAiSettingsStore();
     const first = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'First', modelId: 'shared', baseURL: 'https://first.example/v1' });
     const selected = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'Selected', modelId: 'shared', baseURL: 'https://selected.example/v1' });

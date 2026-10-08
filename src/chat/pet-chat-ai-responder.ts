@@ -33,6 +33,12 @@ import {
 } from '../skills/pet-skill-chat-assembly';
 import type { PetChatSkillsSnapshot } from '../skills/pet-skill-contract';
 import type { PetChatResponder } from './pet-chat-app';
+import {
+	assembleAiContextMessages,
+	MAX_AI_CONTEXT_CHARS,
+	MAX_AI_CONTEXT_MESSAGES,
+	MAX_AI_CONTEXT_SUMMARY_CHARS,
+} from './pet-chat-ai-message-projection';
 import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companion-identity';
 import type { PetPreferences } from '../state/pet-preferences';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
@@ -189,6 +195,17 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       }
     }
 
+    const systemMessage = !input.suppressPersona ? createSystemAiChatMessage(systemPrompt) : undefined;
+    const assembledMessages = assembleAiContextMessages(
+      systemMessage ? [systemMessage, ...responderInput.messages] : responderInput.messages,
+      {
+        maxChars: MAX_AI_CONTEXT_CHARS,
+        maxMessages: MAX_AI_CONTEXT_MESSAGES,
+        summaryMaxChars: MAX_AI_CONTEXT_SUMMARY_CHARS,
+        ...(systemMessage ? { preserveMessageIndices: [0] } : {}),
+      },
+    );
+
     return bridge.streamTurn({
       turn: {
         conversationId,
@@ -199,10 +216,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       signal: responderInput.signal,
       traceId: responderInput.traceId,
       appendTrace: responderInput.appendTrace,
-      messages: [
-        ...(!input.suppressPersona ? [createSystemAiChatMessage(systemPrompt)] : []),
-        ...responderInput.messages,
-      ],
+      messages: assembledMessages.messages,
     });
   };
 }
