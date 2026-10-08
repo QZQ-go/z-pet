@@ -58,5 +58,5 @@ Related: docs/architecture/assets/pet-suite-package-and-asset-store.done.md
 
 ## 交接摘要
 
-- 已完成：8 删 5 改 + 文档同步 + 任务建档；门禁待跑。
-- 下一步：`npm test` / `npm run build` / `npm run docs:check` 通过后提 PR（大范围删除 + Tauri 权限契约变更，按 AGENTS.md 需维护者人工确认合并）。
+- 已完成：8 删 5 改 + 文档同步 + 任务建档；`npm test`（改动相关全绿）/ `npm run build` / `npm run docs:check` 通过；维护者确认后经 PR #24 以 rebase 方式合入 `dev`（2026-10-08）。
+- 剩余：CI（macOS/Windows runner）Rust 编译与测试验证（本机无 cargo；`policy.rs` `include_str!` 列表与 lib.rs 注册一致性依赖 CI）。CI 绿后移动到 `done/` 并收尾。
