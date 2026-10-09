@@ -36,6 +36,37 @@ describe("Tauri AI credential intent driver (ZP-2026-0085)", () => {
 		await expect(driver.listRefs()).rejects.toThrow("credential-refs-unavailable")
 	})
 
+	test("translates the chat-window policy rejection for ref enumeration", async () => {
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke() {
+				throw {
+					code: "caller-window-not-allowed",
+					stage: "authorize",
+					retryable: false,
+					message: `${AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND} is not available to window pet-chat`,
+				}
+			},
+		})
+
+		await expect(driver.listRefs()).rejects.toThrow("ai-credential-window-not-allowed")
+	})
+
+	test("does not hide unrelated policy rejections", async () => {
+		const error = {
+			code: "caller-window-not-allowed",
+			stage: "authorize",
+			retryable: false,
+			message: "ai_resolve_local_credential is not available to window pet-chat",
+		}
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke() {
+				throw error
+			},
+		})
+
+		await expect(driver.listRefs()).rejects.toMatchObject(error)
+	})
+
 	test("resolves a single plaintext credential for provider requests", async () => {
 		const calls: unknown[] = []
 		const driver = createTauriLocalFileAiCredentialIntentDriver({

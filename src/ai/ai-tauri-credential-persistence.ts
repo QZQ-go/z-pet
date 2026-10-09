@@ -33,6 +33,28 @@ function sanitizeKey(value: unknown): string | undefined {
 	return normalized || undefined
 }
 
+function isCredentialRefEnumerationBoundaryError(error: unknown): boolean {
+	let candidate = error
+	if (typeof candidate === "string") {
+		try {
+			candidate = JSON.parse(candidate)
+		} catch {
+			return false
+		}
+	}
+	if (candidate instanceof Error && typeof (candidate as Error & { code?: unknown }).code === "string") {
+		candidate = {
+			code: (candidate as Error & { code: string }).code,
+			message: candidate.message,
+		}
+	}
+	if (typeof candidate !== "object" || candidate === null) return false
+	const policyError = candidate as { code?: unknown; message?: unknown }
+	return policyError.code === "caller-window-not-allowed"
+		&& typeof policyError.message === "string"
+		&& policyError.message.includes(AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND)
+}
+
 export function createTauriLocalFileAiCredentialIntentDriver(
 	input: CreateTauriCredentialIntentDriverInput = {},
 ): AiCredentialIntentDriver {
@@ -40,7 +62,17 @@ export function createTauriLocalFileAiCredentialIntentDriver(
 
 	return {
 		async listRefs() {
-			const value = await invoke(AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND)
+			let value: unknown
+			try {
+				value = await invoke(AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND)
+			} catch (error) {
+				// Chat windows intentionally cannot enumerate refs. The central IPC
+				// policy reports that boundary before the Rust handler can translate it.
+				if (isCredentialRefEnumerationBoundaryError(error)) {
+					throw new Error("ai-credential-window-not-allowed")
+				}
+				throw error
+			}
 			if (!Array.isArray(value)) {
 				throw new Error("credential-refs-unavailable")
 			}
