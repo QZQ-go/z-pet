@@ -36,6 +36,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 调查报告
 
+- [开源桌面应用发行与更新策略调研](./reports/open-source-desktop-update-strategy-2026-10.md)：核对 Tauri v2 updater、VS Code / Obsidian / Joplin / Element / KeePassXC 以及 OpenBitFun / OpenClaw / OpenCode 的发行与更新行为，为 ZP-2026-0112 提供签名整包更新、发布清单、更新状态和分阶段开发方案输入。
+
 - [动作模板与运行时一致性调查](./reports/action-template-runtime-consistency-investigation-2026-10-04.md)：全量核对26个动作定义，记录快乐摇摆、跨槽位、蓝图、idle、复制节奏及低功耗差异；ZP-2026-0102已完成修复，文末包含直接对照和浏览器验收回执。
 
 - [OpenBitFun UI 视觉架构调查与 z-pet 借鉴方案](./reports/openbitfun-ui-visual-architecture-research-2026-09-29.md)：固定 2026-09-29 官方源码，核对设计系统、语义主题、组件状态、外观运行时和防回退检查，对照当前 z-pet 的样式所有权问题并提出分步方案。
