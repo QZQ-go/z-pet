@@ -61,6 +61,7 @@ const E2E_RELEASE_RECOMMENDED_SERVICE = 'zpet-e2e-release-recommended';
 const E2E_RELEASE_LOCAL_SERVICE = 'zpet-e2e-release-local';
 const E2E_RELEASE_STREAM_SERVICE = 'zpet-e2e-release-stream';
 const E2E_RELEASE_CROSS_WINDOW_SERVICE = 'zpet-e2e-release-cross-window';
+const E2E_RELEASE_RESPONSES_SERVICE = 'zpet-e2e-release-responses';
 
 /** loopback fixture 的正确 token（合成值，仅是 fixture 行为开关）。 */
 const E2E_FIXTURE_TOKEN = 'zpet-e2e-loopback-token';
@@ -184,6 +185,35 @@ export function createE2eFailureMatrix(fixtureBase: string): E2eFailureScenario[
 		{ id: 'timeout', baseURL: fixtureScenarioUrl(fixtureBase, 'hang', '/v1'), expectedKind: 'request-timeout' },
 		{ id: 'connection-refused', baseURL: 'http://127.0.0.1:9/v1', expectedKind: 'provider-unavailable' },
 		{ id: 'dns-failure', baseURL: 'http://zpet-e2e-invalid.invalid/v1', expectedKind: 'provider-unavailable' },
+	];
+}
+
+export type E2eResponsesProbeScenario = {
+	id: string;
+	baseURL: string;
+	expectedOk: boolean;
+	expectedKind?: string;
+	expectedStatusCode: number;
+	credentialPolicy: 'required' | 'none';
+};
+
+export function createE2eResponsesProbeMatrix(fixtureBase: string): E2eResponsesProbeScenario[] {
+	const failures = [
+		'responses-failed', 'responses-cancelled', 'responses-queued', 'responses-in-progress',
+		'responses-incomplete-filter', 'responses-reasoning-only', 'responses-empty', 'responses-refusal',
+		'responses-missing-status', 'responses-unknown-status', 'responses-generation-error',
+		'bad-json', 'responses-truncated',
+	];
+	return [
+		{ id: 'completed', baseURL: fixtureScenarioUrl(fixtureBase, 'guarded', '/v1'), expectedOk: true, expectedStatusCode: 200, credentialPolicy: 'required' },
+		{ id: 'noauth-completed', baseURL: fixtureScenarioUrl(fixtureBase, 'noauth', '/v1'), expectedOk: true, expectedStatusCode: 200, credentialPolicy: 'none' },
+		{ id: 'responses-incomplete-budget', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-incomplete-budget', '/v1'), expectedOk: true, expectedStatusCode: 200, credentialPolicy: 'required' },
+		...failures.map((id): E2eResponsesProbeScenario => ({
+			id, baseURL: fixtureScenarioUrl(fixtureBase, id, '/v1'), expectedOk: false,
+			expectedKind: 'provider-unavailable', expectedStatusCode: 200, credentialPolicy: 'required',
+		})),
+		{ id: 'responses-headers-hang', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-headers-hang', '/v1'), expectedOk: false, expectedKind: 'request-timeout', expectedStatusCode: 200, credentialPolicy: 'required' },
+		{ id: 'responses-budget-unsupported', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-budget-unsupported', '/v1'), expectedOk: false, expectedKind: 'unsupported-capability', expectedStatusCode: 400, credentialPolicy: 'required' },
 	];
 }
 
@@ -575,6 +605,112 @@ async function runConfigureAction(
 		);
 		facts.recommendedCredentialRef = recommendedFirst.credentialRef;
 
+		// --- 原生 Responses：生成终态、16 token 预算与页面验证记录 ----------
+		let responsesSaved: AiSettingsConfiguration | undefined;
+		for (const scenario of createE2eResponsesProbeMatrix(fixtureBase)) {
+			responsesSaved = store.saveConfiguration({
+				...(responsesSaved ? { id: responsesSaved.id } : {}),
+				providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible',
+				authPolicy: scenario.credentialPolicy, serviceName: E2E_RELEASE_RESPONSES_SERVICE,
+				apiFormat: 'openai-responses', baseURL: scenario.baseURL, modelId: 'loopback-primary',
+				models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
+			});
+			await credentialStore.setCredential(responsesSaved.credentialRef, E2E_FIXTURE_TOKEN);
+			const diagnostic = await runConnectionTest({
+				providerId: 'openai-compatible', modelId: 'loopback-primary', apiFormat: 'openai-responses',
+				baseURL: scenario.baseURL, credentialRef: responsesSaved.credentialRef,
+				credentialPolicy: scenario.credentialPolicy,
+			});
+			const prefix = `responses:${scenario.id}`;
+			recorder.equal(`${prefix}:result`, scenario.expectedOk, diagnostic.ok);
+			recorder.equal(`${prefix}:http-status`, scenario.expectedStatusCode, diagnostic.statusCode ?? -1);
+			recorder.equal(`${prefix}:endpoint`, 'responses', diagnostic.endpointKind);
+			recorder.equal(`${prefix}:kind`, scenario.expectedKind ?? 'none', diagnostic.errorKind ?? 'none');
+			if (scenario.credentialPolicy === 'none') {
+				recorder.equal(`${prefix}:credential-source`, 'not-required', diagnostic.credentialSource);
+			}
+			recorder.equal(`${prefix}:record-applied`, true, store.recordConnectionTest(responsesSaved.id, {
+				modelId: 'loopback-primary', testedAt: new Date().toISOString(), ok: diagnostic.ok,
+				errorKind: diagnostic.errorKind,
+			}, responsesSaved.testRevision));
+			const recorded = findConfigurationByServiceName(store, E2E_RELEASE_RESPONSES_SERVICE);
+			recorder.equal(`${prefix}:verification`, scenario.expectedOk ? 'verified' : 'recent-failure',
+				recorded ? verificationStatusFor(recorded, 'configured') : 'missing-connection');
+			recorder.equal(`${prefix}:model-remains-enabled`, true, recorded?.models[0]?.enabled ?? false);
+			if (recorded) {
+				recorder.equal(`${prefix}:readiness-remains-ready`, 'ready', resolveAiChatReadiness(recorded, 'available').status);
+			}
+		}
+
+		if (responsesSaved) {
+			responsesSaved = store.saveConfiguration({ ...responsesSaved, authPolicy: 'required', baseURL: guardedBase });
+			const recoveryCompleted = await runConnectionTest({
+				providerId: 'openai-compatible', modelId: responsesSaved.modelId, apiFormat: 'openai-responses',
+				baseURL: responsesSaved.baseURL, credentialRef: responsesSaved.credentialRef, credentialPolicy: 'required',
+			});
+			recorder.equal('responses:recovery:completed-after-failures', true, recoveryCompleted.ok);
+			store.recordConnectionTest(responsesSaved.id, {
+				modelId: responsesSaved.modelId, testedAt: new Date().toISOString(), ok: recoveryCompleted.ok,
+				errorKind: recoveryCompleted.errorKind,
+			}, responsesSaved.testRevision);
+			const verifiedBeforeEdit = findConfigurationByServiceName(store, E2E_RELEASE_RESPONSES_SERVICE);
+			recorder.equal('responses:recovery:verified-again', 'verified',
+				verifiedBeforeEdit ? verificationStatusFor(verifiedBeforeEdit, 'configured') : 'missing-connection');
+			// 发出真实 native 请求后先改配置，返回的旧 revision 不能覆写新记录。
+			const oldRevision = responsesSaved.testRevision;
+			const pending = runConnectionTest({
+				providerId: 'openai-compatible', modelId: 'loopback-primary', apiFormat: 'openai-responses',
+				baseURL: guardedBase, credentialRef: responsesSaved.credentialRef, credentialPolicy: 'required',
+			});
+			const edited = store.saveConfiguration({
+				...responsesSaved, authPolicy: 'required', baseURL: guardedBase, modelId: 'loopback-secondary',
+				models: [
+					{ id: 'loopback-primary', enabled: true, source: 'manual' },
+					{ id: 'loopback-secondary', enabled: true, source: 'manual' },
+				],
+			});
+			const staleDiagnostic = await pending;
+			recorder.equal('responses:edit:old-native-result-ok', true, staleDiagnostic.ok);
+			recorder.equal('responses:edit:old-result-rejected', false, store.recordConnectionTest(edited.id, {
+				modelId: 'loopback-primary', testedAt: new Date().toISOString(), ok: staleDiagnostic.ok,
+			}, oldRevision));
+			const afterEdit = findConfigurationByServiceName(store, E2E_RELEASE_RESPONSES_SERVICE);
+			recorder.equal('responses:edit:keeps-new-model', 'loopback-secondary', afterEdit?.modelId ?? 'none');
+			recorder.equal('responses:edit:old-verification-invalidated', 'unverified',
+				afterEdit ? verificationStatusFor(afterEdit, 'configured') : 'missing-connection');
+			const recovered = await runConnectionTest({
+				providerId: 'openai-compatible', modelId: edited.modelId, apiFormat: 'openai-responses',
+				baseURL: guardedBase, credentialRef: edited.credentialRef, credentialPolicy: 'required',
+			});
+			recorder.equal('responses:edit:retest-new-model-ok', true, recovered.ok);
+			store.recordConnectionTest(edited.id, {
+				modelId: edited.modelId, testedAt: new Date().toISOString(), ok: recovered.ok, errorKind: recovered.errorKind,
+			}, edited.testRevision);
+			const afterRecovery = findConfigurationByServiceName(store, E2E_RELEASE_RESPONSES_SERVICE);
+			recorder.equal('responses:edit:retest-verifies-new-model', 'verified',
+				afterRecovery ? verificationStatusFor(afterRecovery, 'configured') : 'missing-connection');
+
+			const deleted = store.saveConfiguration({
+				providerId: 'openai-compatible', serviceName: 'zpet-e2e-release-responses-deleted',
+				authPolicy: 'required', apiFormat: 'openai-responses', baseURL: guardedBase,
+				modelId: 'loopback-primary', models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
+			});
+			await credentialStore.setCredential(deleted.credentialRef, E2E_FIXTURE_TOKEN);
+			const pendingDeleted = runConnectionTest({
+				providerId: 'openai-compatible', modelId: deleted.modelId, apiFormat: 'openai-responses',
+				baseURL: guardedBase, credentialRef: deleted.credentialRef, credentialPolicy: 'required',
+			});
+			store.deleteConfiguration(deleted.id);
+			const deletedDiagnostic = await pendingDeleted;
+			recorder.equal('responses:delete:old-native-result-ok', true, deletedDiagnostic.ok);
+			recorder.equal('responses:delete:old-result-rejected', false, store.recordConnectionTest(deleted.id, {
+				modelId: deleted.modelId, testedAt: new Date().toISOString(), ok: deletedDiagnostic.ok,
+			}, deleted.testRevision));
+			recorder.equal('responses:delete:connection-stays-deleted', false,
+				store.getConfigurations().some((configuration) => configuration.id === deleted.id));
+			await credentialStore.deleteCredential(deleted.credentialRef);
+		}
+
 		// --- 无 Key 本地服务（Ollama 形态：无鉴权兼容端点） ----------------
 		const localSaved = store.saveConfiguration({
 			providerId: 'openai-compatible',
@@ -937,6 +1073,14 @@ async function runRestartAction(
 		}
 		const local = findConfigurationByServiceName(store, E2E_RELEASE_LOCAL_SERVICE);
 		recorder.check('restart:local-present', local !== undefined, true, local !== undefined);
+		const responses = findConfigurationByServiceName(store, E2E_RELEASE_RESPONSES_SERVICE);
+		recorder.equal('restart:responses-present', true, responses !== undefined);
+		if (responses) {
+			recorder.equal('restart:responses-format', 'openai-responses', responses.apiFormat ?? 'none');
+			recorder.equal('restart:responses-verified', 'verified', verificationStatusFor(responses, 'configured'));
+			recorder.equal('restart:responses-credential-present', true,
+				await nativeCredentialPresent(responses.providerId, responses.credentialRef));
+		}
 		const firstRun = resolveAiFirstRunSetupDecision({ aiSettingsStore: store, record: null });
 		recorder.equal('restart:first-run-configured', 'configured', firstRun.kind);
 

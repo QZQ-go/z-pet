@@ -16,8 +16,12 @@ import { getAiCredentialPolicyForSettings } from "./ai-service-preset-catalog"
 /**
  * 当前所有连接测试路线（native Responses / chat-completions / Messages /
  * GenerateContent 与 SDK fallback）都通过一次最小生成请求探测：固定一句话
- * prompt，native 路线输出上限 16 token（请求级 max_tokens），SDK fallback
- * 路线同样以请求级 `maxOutputTokens` 封顶，并有独立的流式排空超时。
+ * prompt，native 路线使用各协议的请求级 16 token 预算，SDK fallback
+ * 路线以 `maxOutputTokens` 封顶，并有独立的流式排空超时。Responses 的
+ * `max_output_tokens` 包含可见输出与 reasoning，不保证 16 个可见 token，
+ * 也不是服务商实际账单的绝对上限。原生 Responses probe（ZP-2026-0113）
+ * 有界读取正文，仅接受 completed 或 max_output_tokens 导致的 incomplete，
+ * 且必须有非空 assistant 文本；仅 HTTP 2xx 不足以证明生成成功。
  * 便宜的 capability / models probe（GET /models）只被模型发现使用——它证明
  * Key 与 endpoint 可用，但不能证明所选模型真的可生成，因此不作为连接测试的
  * 终态证据；未来若引入免生成 probe，在此扩展联合类型并同步披露文案。
@@ -29,7 +33,8 @@ export const AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS = 16
 
 /**
  * SDK fallback 路线消费 probe 流到终态的时间上限。native 最小请求由 Rust 侧
- * `AI_CONNECTION_TEST_TIMEOUT`（10s）约束；SDK 流式路线必须等终态，因此给一个
+ * `AI_CONNECTION_TEST_TIMEOUT`（每个候选请求 10s，含 Responses body 读取）约束；
+ * 候选兼容重试没有共享的 10s 总时限。SDK 流式路线必须等终态，因此给一个
  * 更宽的排空窗口，超时按 `request-timeout` 上报，不让"测试中"状态永久挂起。
  */
 export const AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS = 30_000

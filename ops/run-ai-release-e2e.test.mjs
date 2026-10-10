@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { AI_LOOPBACK_FIXTURE_SECRET_TOKENS, AI_LOOPBACK_FIXTURE_SCENARIO_IDS } from "./ai-loopback-provider-fixture.mjs";
-import { AI_RELEASE_E2E_ACTIONS } from "./run-ai-release-e2e.mjs";
-import { createE2eFailureMatrix } from "../src/bootstrap/e2e-ai-persistence-view";
+import { AI_RELEASE_E2E_ACTIONS, createResponsesProbeObservationChecks } from "./run-ai-release-e2e.mjs";
+import { createE2eFailureMatrix, createE2eResponsesProbeMatrix } from "../src/bootstrap/e2e-ai-persistence-view";
 import { resolveAiConnectionFailureRecovery } from "../src/ai/ai-connection-test-semantics";
 
 // ZP-2026-0093：发行 E2E 的确定性契约测试。
@@ -25,6 +25,71 @@ describe("发行 E2E 动作顺序", () => {
 	test("包含跨窗口与备份动作", () => {
 		expect(AI_RELEASE_E2E_ACTIONS).toContain("cross-window");
 		expect(AI_RELEASE_E2E_ACTIONS).toContain("backup");
+	});
+});
+
+describe("原生 Responses E2E 契约", () => {
+	const responsesMatrix = createE2eResponsesProbeMatrix("http://127.0.0.1:65530");
+
+	test("矩阵覆盖合法生成证据及 2xx 假成功，所有路径均由 fixture 实现", () => {
+		expect(new Set(responsesMatrix.map((scenario) => scenario.id)).size).toBe(responsesMatrix.length);
+		for (const scenario of responsesMatrix) {
+			expect(AI_LOOPBACK_FIXTURE_SCENARIO_IDS).toContain(new URL(scenario.baseURL).pathname.split("/")[1]);
+		}
+		expect(responsesMatrix.filter((scenario) => scenario.expectedOk).map((scenario) => scenario.id)).toEqual([
+			"completed", "noauth-completed", "responses-incomplete-budget",
+		]);
+		for (const id of [
+			"responses-failed", "responses-cancelled", "responses-queued", "responses-in-progress",
+			"responses-incomplete-filter", "responses-reasoning-only", "responses-empty", "responses-refusal",
+			"responses-missing-status", "responses-unknown-status", "responses-generation-error", "responses-truncated",
+		]) {
+			expect(responsesMatrix.find((scenario) => scenario.id === id)).toMatchObject({
+				expectedOk: false, expectedKind: "provider-unavailable", expectedStatusCode: 200,
+			});
+		}
+		expect(responsesMatrix.find((scenario) => scenario.id === "responses-headers-hang")).toMatchObject({
+			expectedKind: "request-timeout", expectedStatusCode: 200,
+		});
+		expect(responsesMatrix.find((scenario) => scenario.id === "responses-budget-unsupported")).toMatchObject({
+			expectedKind: "unsupported-capability", expectedStatusCode: 400,
+		});
+	});
+
+	function observations() {
+		const probe = {
+			method: "POST", path: "/v1/responses", status: 200, modelId: "loopback-primary",
+			authorization: "present", maxOutputTokens: 16, store: false, stream: false, minimalProbeInput: true,
+		};
+		return [
+			{ ...probe, scenario: "guarded" },
+			{ ...probe, scenario: "noauth", authorization: "absent" },
+			{ ...probe, scenario: "responses-budget-unsupported", status: 400 },
+			{ ...probe, scenario: "responses-headers-hang", outcome: "body-hung" },
+			{ ...probe, scenario: "responses-headers-hang", outcome: "client-aborted" },
+		];
+	}
+
+	test("编排层接受真实预算 / 合成输入与请求释放事实", () => {
+		expect(createResponsesProbeObservationChecks(observations()).every((check) => check.ok)).toBe(true);
+	});
+
+	test.each([
+		["maxOutputTokens", undefined], ["maxOutputTokens", 32], ["store", true], ["stream", true], ["minimalProbeInput", false],
+	])("缺失或错误的 %s wire 事实会阻止发行验收", (field, value) => {
+		const entries = observations();
+		entries[0][field] = value;
+		expect(createResponsesProbeObservationChecks(entries).find((check) => check.id === `fixture:responses-${field}`).ok).toBe(false);
+	});
+
+	test("没有请求、未释放挂起请求、去掉预算重试都不能通过", () => {
+		expect(createResponsesProbeObservationChecks([]).every((check) => check.ok)).toBe(false);
+		expect(createResponsesProbeObservationChecks(observations().filter((entry) => entry.outcome !== "client-aborted"))
+			.find((check) => check.id === "fixture:responses-headers-hang-request-released").ok).toBe(false);
+		const entries = observations();
+		entries.push({ ...entries[2], maxOutputTokens: undefined, status: 200 });
+		expect(createResponsesProbeObservationChecks(entries)
+			.find((check) => check.id === "fixture:responses-budget-rejection-not-retried").ok).toBe(false);
 	});
 });
 

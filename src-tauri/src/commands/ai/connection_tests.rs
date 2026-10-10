@@ -17,8 +17,8 @@ use super::types::{
     is_ai_credential_required, AiConnectionDiagnostic, AnthropicContentPart, AnthropicMessage,
     AnthropicMessagesRequest, GeminiContent, GeminiGenerateContentRequest, GeminiGenerationConfig,
     GeminiPart, OpenAiChatCompletionsRequest, OpenAiChatCompletionsResponse,
-    OpenAiConnectionTestResponsesRequest, OpenAiMessage, AI_CONNECTION_TEST_TIMEOUT,
-    AI_HTTP_USER_AGENT, ANTHROPIC_VERSION,
+    OpenAiConnectionTestResponsesRequest, OpenAiConnectionTestResponsesResponse, OpenAiMessage,
+    AI_CONNECTION_TEST_TIMEOUT, AI_HTTP_USER_AGENT, ANTHROPIC_VERSION,
 };
 
 pub(crate) async fn ai_test_connection(
@@ -536,6 +536,11 @@ pub(crate) async fn test_openai_compatible_connection(
         );
     };
     let request_url = format!("{}/responses", base_url);
+    let credential_source = if api_key.trim().is_empty() {
+        "not-required".to_string()
+    } else {
+        "z-pet-local-file".to_string()
+    };
     let client = match reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .timeout(AI_CONNECTION_TEST_TIMEOUT)
@@ -550,7 +555,7 @@ pub(crate) async fn test_openai_compatible_connection(
                 base_url: redact_url_origin(&base_url),
                 api_format: "openai-responses".to_string(),
                 endpoint_kind: "responses".to_string(),
-                credential_source: "z-pet-local-file".to_string(),
+                credential_source,
                 status_code: None,
                 error_kind: Some("provider-unavailable".to_string()),
             };
@@ -570,6 +575,7 @@ pub(crate) async fn test_openai_compatible_connection(
                     "text": "z-pet connection test",
                 }]),
             }],
+            max_output_tokens: 16,
             store: false,
             stream: false,
         };
@@ -591,7 +597,7 @@ pub(crate) async fn test_openai_compatible_connection(
                     base_url: redact_url_origin(&base_url),
                     api_format: "openai-responses".to_string(),
                     endpoint_kind: "responses".to_string(),
-                    credential_source: "z-pet-local-file".to_string(),
+                    credential_source,
                     status_code: None,
                     error_kind: Some(map_ai_transport_error(error)),
                 };
@@ -599,24 +605,75 @@ pub(crate) async fn test_openai_compatible_connection(
         };
 
         let status = response.status();
+        let response_body = match super::response_budget::read_bounded_response_body(response).await
+        {
+            Ok(body) => body,
+            Err(error)
+                if error.kind == super::response_budget::RESPONSE_BYTE_LIMIT
+                    && !status.is_success() =>
+            {
+                String::new()
+            }
+            Err(error) => {
+                return AiConnectionDiagnostic {
+                    ok: false,
+                    provider_id,
+                    model_id,
+                    base_url: redact_url_origin(&base_url),
+                    api_format: "openai-responses".to_string(),
+                    endpoint_kind: "responses".to_string(),
+                    credential_source,
+                    status_code: Some(status.as_u16()),
+                    error_kind: Some(
+                        if error.kind == super::response_budget::RESPONSE_BYTE_LIMIT {
+                            "provider-unavailable".to_string()
+                        } else {
+                            error.kind
+                        },
+                    ),
+                };
+            }
+        };
         if status.is_success() {
+            let has_generation_evidence =
+                serde_json::from_str::<OpenAiConnectionTestResponsesResponse>(&response_body)
+                    .map(responses_probe_has_generation_evidence)
+                    .unwrap_or(false);
             return AiConnectionDiagnostic {
-                ok: true,
+                ok: has_generation_evidence,
                 provider_id,
                 model_id,
                 base_url: redact_url_origin(&base_url),
                 api_format: "openai-responses".to_string(),
                 endpoint_kind: "responses".to_string(),
-                credential_source: "z-pet-local-file".to_string(),
+                credential_source,
                 status_code: Some(status.as_u16()),
-                error_kind: None,
+                error_kind: if has_generation_evidence {
+                    None
+                } else {
+                    Some("provider-unavailable".to_string())
+                },
             };
         }
 
-        let response_body = super::response_budget::read_bounded_response_body(response)
-            .await
-            .unwrap_or_default();
-        let error_kind = map_ai_http_status(status, &response_body);
+        let rejects_output_budget = (status == reqwest::StatusCode::BAD_REQUEST
+            || status == reqwest::StatusCode::UNPROCESSABLE_ENTITY)
+            && serde_json::from_str::<Value>(&response_body)
+                .ok()
+                .is_some_and(|body| {
+                    body.pointer("/error/param").and_then(Value::as_str)
+                        == Some("max_output_tokens")
+                        || body
+                            .pointer("/error/message")
+                            .and_then(Value::as_str)
+                            .or_else(|| body.get("error").and_then(Value::as_str))
+                            .is_some_and(|message| message.contains("max_output_tokens"))
+                });
+        let error_kind = if rejects_output_budget {
+            "unsupported-capability".to_string()
+        } else {
+            map_ai_http_status(status, &response_body)
+        };
         last_status_code = Some(status.as_u16());
         last_error_kind = Some(error_kind.clone());
 
@@ -632,8 +689,45 @@ pub(crate) async fn test_openai_compatible_connection(
         base_url: redact_url_origin(&base_url),
         api_format: "openai-responses".to_string(),
         endpoint_kind: "responses".to_string(),
-        credential_source: "z-pet-local-file".to_string(),
+        credential_source,
         status_code: last_status_code,
         error_kind: last_error_kind,
     }
+}
+
+fn responses_probe_has_generation_evidence(
+    response: OpenAiConnectionTestResponsesResponse,
+) -> bool {
+    if response.error.is_some() {
+        return false;
+    }
+    let incomplete_reason = response
+        .incomplete_details
+        .as_ref()
+        .and_then(|details| details.reason.as_deref());
+    let valid_terminal_status = match response.status.as_deref() {
+        Some("completed") => incomplete_reason.is_none(),
+        Some("incomplete") => incomplete_reason == Some("max_output_tokens"),
+        _ => false,
+    };
+    if !valid_terminal_status {
+        return false;
+    }
+
+    if response
+        .output_text
+        .as_ref()
+        .is_some_and(|text| !text.trim().is_empty())
+    {
+        return true;
+    }
+
+    response.output.unwrap_or_default().into_iter().any(|item| {
+        item.item_type.as_deref() == Some("message")
+            && item.role.as_deref() == Some("assistant")
+            && item.content.unwrap_or_default().into_iter().any(|part| {
+                part.part_type.as_deref() == Some("output_text")
+                    && part.text.is_some_and(|text| !text.trim().is_empty())
+            })
+    })
 }

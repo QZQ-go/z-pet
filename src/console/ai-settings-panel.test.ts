@@ -10,6 +10,7 @@ import {
 	AI_SETTINGS_KEY,
 	createMemoryAiSettingsStore,
 } from "../ai/ai-settings-store";
+import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import { defaultAiChatTraceStore } from "../chat/pet-chat-observability";
 import { mountPetConsoleApp } from "./app";
 import type { PetConsoleToastOptions } from "./pet-console-toast";
@@ -901,6 +902,105 @@ describe("ai-settings-panel", () => {
 			expect(cardLabel(withKey.id)).toContain("未验证");
 		});
 	});
+
+	it.each([
+		["provider-unavailable", 200] as const,
+		["request-timeout", 200] as const,
+	])(
+		"keeps a Responses model enabled while a failed test is pending and after recovery (%s)",
+		async (errorKind, statusCode) => {
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const aiSettingsStore = createMemoryAiSettingsStore();
+			const aiCredentialStore = createMemoryAiCredentialStore();
+			const configuration = aiSettingsStore.saveConfiguration({
+				providerId: "openai-compatible",
+				serviceName: "Responses Probe",
+				modelId: "responses-model",
+				apiFormat: "openai-responses",
+				baseURL: "http://127.0.0.1:1/v1",
+				models: [{ id: "responses-model", enabled: true, source: "manual" }],
+			});
+			await aiCredentialStore.setCredential(configuration.credentialRef, "responses-test-key");
+
+			const pendingResults: Array<(diagnostic: AiConnectionDiagnostic) => void> = [];
+			await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+				aiSettingsStore,
+				aiCredentialStore,
+				aiConnectionTester(input) {
+					return new Promise((resolve) => {
+						pendingResults.push((diagnostic) => resolve({
+							...diagnostic,
+							providerId: input.providerId,
+							modelId: input.modelId,
+						}));
+					});
+				},
+			});
+
+			openAiPanel(root);
+			const findCard = (): HTMLElement => {
+				const card = root.querySelector<HTMLElement>("[data-ai-configuration-card]");
+				if (!card) {
+					throw new Error("Expected Responses connection card to mount");
+				}
+				return card;
+			};
+			const testButton = (): HTMLButtonElement => {
+				const button = findCard().querySelector<HTMLButtonElement>("[data-ai-configuration-test]");
+				if (!button) {
+					throw new Error("Expected Responses connection test button to mount");
+				}
+				return button;
+			};
+			const modelIsEnabled = (): boolean =>
+				aiSettingsStore.getConfigurations()
+					.find((item) => item.id === configuration.id)
+					?.models.find((model) => model.id === "responses-model")?.enabled ?? false;
+
+			testButton().click();
+			expect(testButton().disabled).toBe(true);
+			expect(modelIsEnabled()).toBe(true);
+			expect(pendingResults).toHaveLength(1);
+
+			pendingResults.shift()!({
+				ok: false,
+				providerId: "openai-compatible",
+				modelId: "responses-model",
+				apiFormat: "openai-responses",
+				endpointKind: "responses",
+				credentialSource: "stored",
+				statusCode,
+				errorKind,
+			});
+			await vi.waitFor(() => {
+				expect(findCard().querySelector("[data-ai-connection-test-status]")?.textContent).toContain("最近测试失败");
+				expect(testButton().disabled).toBe(false);
+			});
+			expect(modelIsEnabled()).toBe(true);
+
+			testButton().click();
+			expect(testButton().disabled).toBe(true);
+			expect(pendingResults).toHaveLength(1);
+			pendingResults.shift()!({
+				ok: true,
+				providerId: "openai-compatible",
+				modelId: "responses-model",
+				apiFormat: "openai-responses",
+				endpointKind: "responses",
+				credentialSource: "stored",
+				statusCode: 200,
+			});
+			await vi.waitFor(() => {
+				expect(findCard().querySelector("[data-ai-connection-test-status]")?.textContent).toContain("已验证");
+				expect(testButton().disabled).toBe(false);
+			});
+			expect(modelIsEnabled()).toBe(true);
+		},
+	);
 
 	// ZP-2026-0091：卡片动作回答“现在能不能聊、下一步做什么”，不改会话选模。
 	it("offers start-chat for chat-capable states and repair for missing keys without touching session models", async () => {

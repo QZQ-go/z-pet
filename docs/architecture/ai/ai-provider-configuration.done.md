@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-10（核对 2026-10-09 真实页面实验遗留，修正 native 探测预算 / 终态的过度概括；Responses 探测与连接卡聊天入口的后续目标分别由 ZP-2026-0113 / 0114 承接，未改变运行时代码）
+> 最后更新：2026-10-10（ZP-2026-0113 补齐原生 Responses probe 的 16 token 预算、有界正文读取与生成证据判定；连接卡聊天入口仍由 ZP-2026-0114 承接）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -132,7 +132,7 @@ App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊
 
 ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` 的三组契约统一表达，设置表面不得各自拼装：
 
-- **probe 风险披露**（`describeAiConnectionTestRisk`）：当前所有路线的连接测试都是一次最小生成 probe（固定一句话 prompt）；披露契约与 `AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS` 要求 16 token 上限。SDK fallback 以请求级 `maxOutputTokens` 封顶；native chat-completions / Messages / GenerateContent 也已带各协议预算，但原生 Responses 请求尚无 `max_output_tokens`，因此页面披露与该后端实现不一致，修复由 [ZP-2026-0113](../../tasks/ready/ZP-2026-0113-native-responses-connection-probe-contract.md) 承接。`/models` 只用于模型发现，不能证明所选模型可生成，因此不作为连接测试终态证据；未来免生成 probe 以 `AiConnectionTestProbeKind` 扩展。设置表面必须在触发前展示披露文案：连接表单页脚常驻披露行（`data-ai-connection-test-risk`）、连接卡片测试按钮 tooltip，触发时 toast 重复披露“真实请求 / 可能消耗额度 / 计入限流”。
+- **probe 风险披露**（`describeAiConnectionTestRisk`）：当前所有路线的连接测试都是最小生成 probe（固定一句话 prompt）；披露契约与 `AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS` 要求请求级 16 token 预算。SDK fallback 使用 `maxOutputTokens`；native Responses 使用 `max_output_tokens: 16`（[ZP-2026-0113](../../tasks/done/ZP-2026-0113-native-responses-connection-probe-contract.md)），chat-completions / Messages / GenerateContent 使用各协议预算。Responses 预算包含可见输出与 reasoning，不保证 16 个可见 token，也不是服务商实际账单的绝对上限；模型候选重试每次都保留预算，不因服务不支持预算而移除它。`/models` 只用于模型发现，不能证明所选模型可生成，因此不作为连接测试终态证据；未来免生成 probe 以 `AiConnectionTestProbeKind` 扩展。设置表面必须在触发前展示披露文案：连接表单页脚常驻披露行（`data-ai-connection-test-risk`）、连接卡片测试按钮 tooltip，触发时 toast 重复披露“真实请求 / 可能消耗额度 / 计入限流”。
 - **连接验证状态**（`resolveAiConnectionVerification`）：五态互斥契约——`saved`（必填 Key 未保存且无测试记录）/ `unverified` / `verified` / `recent-failure` / `credential-unreadable`，优先级为凭据不可读 > 最近测试失败 > 已验证 > 缺 Key 已保存 > 未验证。测试是历史事实，凭据缺失不掩盖它（可用性由凭据行与 readiness 表达）；同步凭据检查只有 configured/missing，异步读取失败（凭据不可读）由聊天 readiness 的 blocked+可重试表达。连接卡片测试状态行消费该契约输出标签。
 - **失败修复方向**（`resolveAiConnectionFailureRecovery`）：每条失败诊断映射到一个主要修复方向（`api-key` / `base-url` / `model` / `permission` / `api-format` / `network`）与次要方向、脱敏指引文案；403 的 `invalid-credential` 归账号权限，401 归 Key 本身，限流归账号额度侧。连接测试 toast 建议、诊断详情与复制摘要都从该契约取文案与“修复方向”行，控制台不得再各自维护一套错误文案。
 
@@ -142,7 +142,8 @@ ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` �
 - 使用当前 provider settings、当前连接 credential ref 和 credential store。
 - 使用当前 service preset 推导出的 credential policy 判断是否必须提供密钥；无需密钥的本地兼容服务可以跳过 credential lookup 并继续执行 native 诊断。
 - 请求 payload 尽量小，避免消耗大量 token。
-- 目标契约是测试成功需取得有效生成证据，不能仅证明请求受理。当前 SDK fallback 消费流到结束，首块后立即失败不会报成功（ZP-2026-0089）；native chat-completions 有界读取正文并检查非空文本，Responses / Messages / GenerateContent 仍仅按 HTTP 2xx 判成功，不读取成功正文验证生成终态。原生 Responses 的待实现终态规则见 ZP-2026-0113，本次未扩大到其他协议。SDK 排空有 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）兜底，超时按 `request-timeout` 上报；native 每个 HTTP 请求由 Rust `AI_CONNECTION_TEST_TIMEOUT`（10s）约束，当前没有读成功正文的分支不能据此声称已等待生成结束。
+- 测试成功需取得有效生成证据，不能仅证明请求受理。SDK fallback 消费流到结束，首块后立即失败不会报成功（ZP-2026-0089）；native chat-completions 有界读取正文并检查非空文本。原生 Responses（ZP-2026-0113）固定非流式，复用 `response_budget` 的 4 MiB 字节上限读完并解析 JSON，要求无生成错误且有非空 assistant 文本：接受 `completed`，或 `incomplete_details.reason == "max_output_tokens"` 的 `incomplete`；兼容顶层 `output_text` 也必须满足终态条件。非终态、未知 / 缺失 status、content_filter、空文本、reasoning-only、refusal-only、坏 JSON、超限、提前 EOF 均失败，不因 2xx 或部分文本记录为已验证。本切片仅证明最小文本生成；16 token 全用在 reasoning 导致失败不表示模型永久不可聊天。Messages / GenerateContent 仍仅按 HTTP 2xx 判成功，不能据此宣称已验证生成终态。
+- SDK 排空由 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）兜底；native 每个候选 HTTP 请求（含 Responses body 读取）由 Rust `AI_CONNECTION_TEST_TIMEOUT`（10s）约束，候选重试没有共享的 10s 总时限。Responses headers 后挂起归 `request-timeout`，成功正文超限 / 无有效生成证据归已有 `provider-unavailable`；保留 HTTP status 与非 2xx 既有分类，不返回 provider 原始正文或凭据。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
 - 控制台第一层只展示普通摘要和下一步建议，例如“连接正常”“缺少 API Key”“API Key 无效”“模型不可用”“服务暂不可用”“请求超时”；provider、model、兼容模式、endpoint、credential source 和 HTTP status 放入折叠诊断详情。
 - 诊断详情可展示由应用生成的脱敏结构化摘要，字段只能来自下列允许清单和桌宠能力摘要，不能展示 provider 原始响应或任何 secret；复制 / 导出动作统一由控制台诊断页的 `导出诊断` 承接，普通 AI 设置页不保留局部复制按钮。
@@ -223,13 +224,13 @@ z-pet 不应把 ZCode 的这些事实当作运行时依赖或隐式承诺：
 
 ## 当前实现与目标任务的边界
 
-本文档主体描述已落地事实。0089 与 0090 的实现已进入当前代码，但任务仍在 `verifying/`，真实账号、安装级和发行级证据不能由本地单测替代。以下能力仍是尚未实现的目标，引用时不得写成当前能力：
+本文档主体描述已落地事实。任务目录与验收证据决定各切片的交付状态；真实账号、安装级和发行级证据不能由本地单测替代。当前实现与相关任务的边界如下：
 
 | 目标任务 | 目标状态 | 与当前实现的差异 |
 | --- | --- | --- |
 | [ZP-2026-0091](../../tasks/done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | 首配界面简化：短列表推荐路径、渐进式连接步骤、连接卡片“开始聊天 / 修复连接”主动作 | 已验收：provider picker 推荐首屏 + 搜索 / “更多服务”目录，卡片主动作按 verification 五态与智谱端点错配推导（复用 0089 / 0090 契约，不另写状态分类），“开始聊天”不改写连接 / 会话级选模，删除菜单明确“删除并清除本机 Key”；本地单测、构建与三档真实页面 QA 已过，收尾记录见任务正文 |
 | [ZP-2026-0093](../../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置发行 E2E 硬门禁（loopback provider fixture、Tauri 临时 profile、脱敏验收报告） | 本地实现已完成并全量通过（macOS）：`npm run ops:ai-release-e2e` 以 loopback fixture 驱动 fresh / configure / restart / cross-window / backup / cleanup 六动作，任何 P0 检查失败即非零退出；发行要求固化在 [release checklist](../../ops/release-checklist.md)。真实 Provider 补充验收与 Windows / Linux 平台仍未覆盖，任务在 verifying 等待人工验收 |
-| [ZP-2026-0113](../../tasks/ready/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses probe 的输出预算、有界读取与生成终态证据 | 尚未实现；当前 2xx 直接成功、请求无输出预算，不由 SDK fallback 的 0089 修复覆盖 |
+| [ZP-2026-0113](../../tasks/done/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses probe 的输出预算、有界读取与生成终态证据 | 已验收：16 token 请求预算、有界 JSON 读取、合法终态 + assistant 文本判定；Rust loopback、前端卡片与 macOS 隔离 WebView 发行 E2E 全部通过，[脱敏证据](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)；独立于 SDK fallback 的 0089 修复 |
 | [ZP-2026-0114](../../tasks/ready/ZP-2026-0114-connection-scoped-chat-entry.md) | 显式连接聊天入口传递目标连接，并处理选模 / 新会话与输入保护 | 尚未实现；当前仍沿用 0091 的仅打开窗口行为，保存 / 测试不抢占选模的 0035 规则保留 |
 
 ZP-2026-0084、0085、0087、0089 的任务正文仍以 `verifying/` 作为当前状态来源；ZP-2026-0086、0088、0090、0091、0092 已完成验收并移入 `done/`。相关本地实现与单测结论已回填上述事实；发行级 E2E 仍由 ZP-2026-0093 独立负责。

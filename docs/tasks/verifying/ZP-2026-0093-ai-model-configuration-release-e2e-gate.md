@@ -4,11 +4,11 @@ Priority: P0
 Title: AI 模型配置开源发行 E2E 门禁
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-28
+Updated: 2026-10-10
 Scope: ai, tauri, e2e, release
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086, ZP-2026-0087, ZP-2026-0088, ZP-2026-0089, ZP-2026-0090, ZP-2026-0091, ZP-2026-0092
-Related: ZP-2026-0023, ZP-2026-0069
+Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 
 # AI 模型配置开源发行 E2E 门禁
 
@@ -23,6 +23,8 @@ Related: ZP-2026-0023, ZP-2026-0069
 - **门禁捕获并修复两个真实基线 bug**（见下节）。
 
 剩余：维护者审核与真实 Provider 显式补充验收（可选，不作唯一证据）；Windows / Linux 平台与安装器级链路未覆盖（发布说明须声明）。
+
+2026-10-10 [ZP-2026-0113](../done/ZP-2026-0113-native-responses-connection-probe-contract.md) 为本入口补齐原生 Responses 探测覆盖并全量复跑通过：六动作 283/283 检查（configure 238/238、restart 23/23）与编排 23/23。新覆盖包括请求预算、2xx 假成功、headers 后超时、编辑 / 删除后的旧结果拒绝、失败不禁用连接与冷启动 verified；fixture / 编排契约 67 例通过。持久脱敏证据见 [报告](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)，本任务原有维护者验收与跨平台范围保持独立。
 
 ## 门禁捕获的基线 bug（本轮修复）
 

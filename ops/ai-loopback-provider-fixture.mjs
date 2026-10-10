@@ -57,6 +57,21 @@ export const AI_LOOPBACK_FIXTURE_SCENARIO_IDS = [
 	"stream-flap",
 	"bad-json",
 	"hang",
+	"responses-incomplete-budget",
+	"responses-failed",
+	"responses-cancelled",
+	"responses-queued",
+	"responses-in-progress",
+	"responses-incomplete-filter",
+	"responses-reasoning-only",
+	"responses-empty",
+	"responses-refusal",
+	"responses-missing-status",
+	"responses-unknown-status",
+	"responses-generation-error",
+	"responses-headers-hang",
+	"responses-truncated",
+	"responses-budget-unsupported",
 ];
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -119,6 +134,54 @@ function responsesBody(model) {
 		],
 		usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
 	};
+}
+
+function responsesScenarioBody(model, scenario) {
+	const body = responsesBody(model);
+	switch (scenario) {
+		case "responses-incomplete-budget":
+			body.status = "incomplete";
+			body.incomplete_details = { reason: "max_output_tokens" };
+			break;
+		case "responses-failed":
+			body.status = "failed";
+			body.error = { code: "server_error", message: "Synthetic generation failure" };
+			break;
+		case "responses-cancelled":
+			body.status = "cancelled";
+			break;
+		case "responses-queued":
+			body.status = "queued";
+			break;
+		case "responses-in-progress":
+			body.status = "in_progress";
+			break;
+		case "responses-incomplete-filter":
+			body.status = "incomplete";
+			body.incomplete_details = { reason: "content_filter" };
+			break;
+		case "responses-reasoning-only":
+			body.status = "incomplete";
+			body.incomplete_details = { reason: "max_output_tokens" };
+			body.output = [{ type: "reasoning", summary: [{ type: "summary_text", text: "Synthetic reasoning" }] }];
+			break;
+		case "responses-empty":
+			body.output = [];
+			break;
+		case "responses-refusal":
+			body.output[0].content = [{ type: "refusal", refusal: "Synthetic refusal" }];
+			break;
+		case "responses-missing-status":
+			delete body.status;
+			break;
+		case "responses-unknown-status":
+			body.status = "unknown";
+			break;
+		case "responses-generation-error":
+			body.error = { code: "server_error", message: "Synthetic generation failure" };
+			break;
+	}
+	return body;
 }
 
 function modelsBody(ids) {
@@ -258,7 +321,18 @@ export function startAiLoopbackProviderFixture(options = {}) {
 			path: rest,
 			authorization: authorization ? "present" : "absent",
 			...(modelId ? { modelId } : {}),
-			...(stream ? { stream: true } : {}),
+			...(typeof body?.stream === "boolean" ? { stream: body.stream } : {}),
+			...(typeof body?.max_output_tokens === "number" ? { maxOutputTokens: body.max_output_tokens } : {}),
+			...(typeof body?.store === "boolean" ? { store: body.store } : {}),
+			...(endpoint === "responses" ? {
+				minimalProbeInput: body?.instructions === "You are a z-pet connection test responder."
+					&& Array.isArray(body?.input) && body.input.length === 1
+					&& body.input[0]?.role === "user"
+					&& Array.isArray(body.input[0]?.content) && body.input[0].content.length === 1
+					&& body.input[0].content[0]?.type === "input_text"
+					&& body.input[0].content[0]?.text === "z-pet connection test"
+					&& body?.tools === undefined,
+			} : {}),
 		};
 
 		const finish = (status, extra = {}) => {
@@ -329,9 +403,49 @@ export function startAiLoopbackProviderFixture(options = {}) {
 					} else {
 						sendJson(response, 200, chatCompletionBody(modelId ?? "local-model-a", false));
 					}
+				} else if (endpoint === "responses") {
+					sendJson(response, 200, responsesBody(modelId ?? "local-model-a"));
 				} else {
 					sendJson(response, 404, errorBody("Unknown endpoint"));
 				}
+				return;
+			}
+			case "responses-incomplete-budget":
+			case "responses-failed":
+			case "responses-cancelled":
+			case "responses-queued":
+			case "responses-in-progress":
+			case "responses-incomplete-filter":
+			case "responses-reasoning-only":
+			case "responses-empty":
+			case "responses-refusal":
+			case "responses-missing-status":
+			case "responses-unknown-status":
+			case "responses-generation-error": {
+				finish(200);
+				sendJson(response, 200, responsesScenarioBody(modelId ?? "loopback-primary", scenario));
+				return;
+			}
+			case "responses-budget-unsupported": {
+				const status = body?.max_output_tokens === undefined ? 200 : 400;
+				finish(status);
+				sendJson(response, status, status === 200
+					? responsesBody(modelId ?? "loopback-primary")
+					: errorBody("Unsupported parameter: max_output_tokens"));
+				return;
+			}
+			case "responses-headers-hang": {
+				finish(200, { outcome: "body-hung" });
+				response.writeHead(200, { "content-type": "application/json" });
+				response.flushHeaders();
+				response.on("close", () => record({ ...base, status: 200, outcome: "client-aborted" }));
+				return;
+			}
+			case "responses-truncated": {
+				finish(200, { outcome: "body-truncated" });
+				response.writeHead(200, { "content-type": "application/json", "content-length": 256 });
+				response.write('{"status":"completed","output":');
+				setTimeout(() => response.destroy(), 20);
 				return;
 			}
 			case "extra-models": {

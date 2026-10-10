@@ -8,6 +8,7 @@
 //   1. fresh      全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked。
 //   2. configure  API Key 推荐路径（错 Key→修复→验证）、无 Key 本地服务、
 //                 智谱四预设（Coding Plan 发现 / 套餐外模型 / 余额）、失败矩阵、
+//                 原生 Responses 生成终态 / 输出预算 / 验证状态、
 //                 凭据轮换、旧测试结果失效、流式首块后失败→修复、IPC 边界探针。
 //   3. restart    冷启动读回连接 / 验证状态 / 凭据，并用同一连接发首条消息。
 //   4. cross-window 主窗口改设置后 pet-chat 标签第二窗口 refresh 读到新状态。
@@ -195,6 +196,29 @@ function summarizeObservations(observations) {
 	return summary;
 }
 
+export function createResponsesProbeObservationChecks(observations) {
+	const responses = observations.filter((entry) => entry.method === "POST" && entry.path.endsWith("/responses") && !entry.outcome?.includes("aborted"));
+	const every = (field, expected) => ({
+		id: `fixture:responses-${field}`,
+		ok: responses.length > 0 && responses.every((entry) => entry[field] === expected),
+		expected,
+		actual: [...new Set(responses.map((entry) => entry[field] ?? "missing"))].join(","),
+	});
+	const authenticated = responses.filter((entry) => entry.scenario !== "noauth");
+	const unsupported = responses.filter((entry) => entry.scenario === "responses-budget-unsupported");
+	const hangAborted = observations.some((entry) => entry.scenario === "responses-headers-hang" && entry.outcome === "client-aborted");
+	return [
+		{ id: "fixture:responses-probes-observed", ok: responses.length > 0, expected: ">0", actual: responses.length },
+		every("maxOutputTokens", 16),
+		every("store", false),
+		every("stream", false),
+		every("minimalProbeInput", true),
+		{ id: "fixture:responses-synthetic-credential-used", ok: authenticated.length > 0 && authenticated.every((entry) => entry.authorization === "present"), expected: "present", actual: authenticated.length },
+		{ id: "fixture:responses-budget-rejection-not-retried", ok: unsupported.length === 1 && unsupported[0].maxOutputTokens === 16, expected: 1, actual: unsupported.length },
+		{ id: "fixture:responses-headers-hang-request-released", ok: hangAborted, expected: true, actual: hangAborted },
+	];
+}
+
 function renderMarkdownReport(report) {
 	const lines = [];
 	lines.push(`# AI 模型配置发行 E2E 报告（${report.meta.generatedAt}）`);
@@ -228,10 +252,14 @@ function renderMarkdownReport(report) {
 		lines.push(`- ${check.ok ? "PASS" : "FAIL"} \`${check.id}\`${check.actual !== undefined ? ` actual=${JSON.stringify(check.actual)}` : ""}`);
 	}
 	lines.push("");
-	lines.push("## fixture 观察（脱敏：方法 / 路径 / 状态 / 是否携带 Authorization / model id）");
+	lines.push("## fixture 观察（脱敏：方法 / 路径 / 状态 / 是否携带 Authorization / model id / 输出预算）");
 	lines.push("");
 	for (const [key, count] of Object.entries(report.fixtureObservationSummary)) {
 		lines.push(`- ${key} × ${count}`);
+	}
+	const responses = report.fixtureObservations.filter((entry) => entry.method === "POST" && entry.path.endsWith("/responses"));
+	for (const entry of responses) {
+		lines.push(`- Responses ${entry.scenario}: model=${entry.modelId}, max_output_tokens=${entry.maxOutputTokens}, store=${entry.store}, stream=${entry.stream}, minimalProbeInput=${entry.minimalProbeInput}${entry.outcome ? `, outcome=${entry.outcome}` : ""}`);
 	}
 	lines.push("");
 	lines.push("## 覆盖范围");
@@ -312,6 +340,7 @@ async function main() {
 	const actionReports = [];
 	const orchestratorChecks = [];
 	const allStdout = [];
+	const allFixtureObservations = [];
 	let aborted = false;
 
 	try {
@@ -375,7 +404,11 @@ async function main() {
 
 			// ---- 编排层 fixture 观察 / secret 断言 -----------------------
 			const observations = fixture.observations();
+			allFixtureObservations.push(...observations.map((entry) => ({ action, ...entry })));
 			if (action === "configure") {
+				for (const check of createResponsesProbeObservationChecks(observations)) {
+					assertCheck(orchestratorChecks, check.id, check.ok, check.expected, check.actual);
+				}
 				const guardedChats = observations.filter((entry) =>
 					entry.scenario === "guarded" && entry.method === "POST" && entry.path.endsWith("/chat/completions"));
 				assertCheck(orchestratorChecks, "fixture:guarded-chats-sent-authorization",
@@ -466,7 +499,8 @@ async function main() {
 			outcome: "pending",
 			actions: actionReports,
 			orchestratorChecks,
-			fixtureObservationSummary: summarizeObservations(fixture.observations()),
+			fixtureObservationSummary: summarizeObservations(allFixtureObservations),
+			fixtureObservations: allFixtureObservations,
 			coverage: {
 				covered: [
 					"全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked（fresh）",
@@ -474,6 +508,9 @@ async function main() {
 					"无 Key 本地 OpenAI-compatible 服务保存、测试与首条消息（configure）",
 					"智谱 BigModel / Z.ai 通用与 Coding Plan endpoint、/models 发现与套餐外模型（configure）",
 					"HTTP 401 / 402 / 403 / 429 / 5xx / 超时 / DNS / 连接拒绝 / 坏响应（configure 失败矩阵）",
+					"原生 Responses completed / 预算耗尽但有文本通过；failed / cancelled / queued / in_progress / 过滤 / reasoning-only / refusal / 空文本 / 缺失或未知状态 / error / 坏 JSON / 提前 EOF 失败（configure）",
+					"Responses 每次 wire 请求为 max_output_tokens=16、store=false、stream=false 与固定合成输入；预算不支持时不去掉预算重试；headers 后挂起超时并释放请求（configure）",
+					"Responses 验证状态、失败后模型保留与修复；编辑 / 删除后的在途旧结果拒绝；冷启动读回有效验证记录（configure / restart）",
 					"保存后旧测试结果失效（testRevision）与旧 Key 不被误用（configure）",
 					"流式首块后失败→修复后完成（configure）",
 					"冷重启读回连接 / 验证状态 / 凭据并发送首条消息（restart）",

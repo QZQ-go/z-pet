@@ -101,6 +101,7 @@ pub(crate) struct OpenAiConnectionTestResponsesRequest {
     pub(crate) model: String,
     pub(crate) instructions: String,
     pub(crate) input: Vec<OpenAiMessage>,
+    pub(crate) max_output_tokens: u16,
     pub(crate) store: bool,
     pub(crate) stream: bool,
 }
@@ -245,6 +246,35 @@ pub(crate) struct OpenAiResponsesReasoning {
 pub(crate) struct OpenAiResponsesResponse {
     pub(crate) output_text: Option<String>,
     pub(crate) output: Option<Vec<OpenAiResponsesOutputItem>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OpenAiConnectionTestResponsesResponse {
+    pub(crate) status: Option<String>,
+    pub(crate) incomplete_details: Option<OpenAiResponsesIncompleteDetails>,
+    pub(crate) error: Option<Value>,
+    pub(crate) output_text: Option<String>,
+    pub(crate) output: Option<Vec<OpenAiConnectionTestResponsesOutputItem>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OpenAiResponsesIncompleteDetails {
+    pub(crate) reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OpenAiConnectionTestResponsesOutputItem {
+    #[serde(rename = "type")]
+    pub(crate) item_type: Option<String>,
+    pub(crate) role: Option<String>,
+    pub(crate) content: Option<Vec<OpenAiConnectionTestResponsesContentPart>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OpenAiConnectionTestResponsesContentPart {
+    #[serde(rename = "type")]
+    pub(crate) part_type: Option<String>,
+    pub(crate) text: Option<String>,
 }
 
 #[derive(Deserialize)]

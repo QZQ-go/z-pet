@@ -2680,7 +2680,12 @@ fn openai_compatible_connection_test_uses_minimal_responses_payload() {
     );
     let (request_sender, request_receiver) = mpsc::channel();
     let server = thread::spawn(move || {
-        respond_to_chat_request(&listener, 200, "{\"output_text\":\"ok\"}", &request_sender);
+        respond_to_chat_request(
+            &listener,
+            200,
+            r#"{"status":"completed","output_text":"ok"}"#,
+            &request_sender,
+        );
     });
 
     let diagnostic = tauri::async_runtime::block_on(test_openai_compatible_connection(
@@ -2710,8 +2715,455 @@ fn openai_compatible_connection_test_uses_minimal_responses_payload() {
     );
     assert_eq!(request.body["store"], false);
     assert_eq!(request.body["stream"], false);
+    assert_eq!(request.body["max_output_tokens"], 16);
     assert!(request.body.get("reasoning").is_none());
     assert!(request.body.get("messages").is_none());
+    assert!(request.body.get("tools").is_none());
+    assert!(request.headers.contains("authorization: bearer test-key"));
+    server.join().expect("test server should finish");
+}
+
+fn run_responses_probe_with_body(
+    status: u16,
+    body: String,
+) -> (AiConnectionDiagnostic, CapturedRequest) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1/responses", listener.local_addr().unwrap());
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_chat_request(&listener, status, &body, &request_sender);
+    });
+    let diagnostic = tauri::async_runtime::block_on(test_openai_compatible_connection(
+        "synthetic-probe-key".to_string(),
+        "openai-compatible".to_string(),
+        "openai/gpt-5.5".to_string(),
+        Some(base_url),
+    ));
+    server.join().expect("test server should finish");
+    let request = request_receiver.recv().expect("request should be captured");
+    assert!(
+        request_receiver.try_recv().is_err(),
+        "probe should send one request"
+    );
+    assert_eq!(request.body["max_output_tokens"], 16);
+    (diagnostic, request)
+}
+
+#[test]
+fn responses_connection_probe_accepts_only_terminal_assistant_text_generation() {
+    let assistant_output = serde_json::json!([{
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "OK"}],
+    }]);
+    let cases = [
+        (
+            "standard output",
+            serde_json::json!({"status":"completed", "error":null, "output":assistant_output}),
+            true,
+        ),
+        (
+            "compatibility text",
+            serde_json::json!({"status":"completed", "output_text":"OK"}),
+            true,
+        ),
+        (
+            "output with whitespace compatibility text",
+            serde_json::json!({"status":"completed", "output_text":" ", "output":assistant_output}),
+            true,
+        ),
+        (
+            "budget limited output",
+            serde_json::json!({"status":"incomplete", "incomplete_details":{"reason":"max_output_tokens"}, "output":assistant_output}),
+            true,
+        ),
+        (
+            "budget limited compatibility text",
+            serde_json::json!({"status":"incomplete", "incomplete_details":{"reason":"max_output_tokens"}, "output_text":"OK"}),
+            true,
+        ),
+        (
+            "empty text",
+            serde_json::json!({"status":"completed", "output_text":" \n\t"}),
+            false,
+        ),
+        (
+            "missing status",
+            serde_json::json!({"output_text":"OK"}),
+            false,
+        ),
+        (
+            "unknown status",
+            serde_json::json!({"status":"unknown", "output_text":"OK"}),
+            false,
+        ),
+        (
+            "failed",
+            serde_json::json!({"status":"failed", "output_text":"partial"}),
+            false,
+        ),
+        (
+            "cancelled",
+            serde_json::json!({"status":"cancelled", "output_text":"partial"}),
+            false,
+        ),
+        (
+            "queued",
+            serde_json::json!({"status":"queued", "output_text":"partial"}),
+            false,
+        ),
+        (
+            "in progress",
+            serde_json::json!({"status":"in_progress", "output_text":"partial"}),
+            false,
+        ),
+        (
+            "generation error",
+            serde_json::json!({"status":"completed", "error":{"code":"server_error","message":"private provider text"}, "output_text":"partial"}),
+            false,
+        ),
+        (
+            "content filter",
+            serde_json::json!({"status":"incomplete", "incomplete_details":{"reason":"content_filter"}, "output_text":"partial"}),
+            false,
+        ),
+        (
+            "missing incomplete details",
+            serde_json::json!({"status":"incomplete", "output_text":"partial"}),
+            false,
+        ),
+        (
+            "budget without text",
+            serde_json::json!({"status":"incomplete", "incomplete_details":{"reason":"max_output_tokens"}, "output":[]}),
+            false,
+        ),
+        (
+            "reasoning only",
+            serde_json::json!({"status":"incomplete", "incomplete_details":{"reason":"max_output_tokens"}, "output":[{"type":"reasoning", "content":[{"type":"output_text","text":"hidden reasoning"}]}]}),
+            false,
+        ),
+        (
+            "refusal only",
+            serde_json::json!({"status":"completed", "output":[{"type":"message","role":"assistant","content":[{"type":"refusal","text":"refused","refusal":"refused"}]}]}),
+            false,
+        ),
+        (
+            "user text",
+            serde_json::json!({"status":"completed", "output":[{"type":"message","role":"user","content":[{"type":"output_text","text":"echo"}]}]}),
+            false,
+        ),
+        (
+            "missing assistant role",
+            serde_json::json!({"status":"completed", "output":[{"type":"message","content":[{"type":"output_text","text":"ambiguous"}]}]}),
+            false,
+        ),
+    ];
+    for (label, body, expected) in cases {
+        let (diagnostic, request) = run_responses_probe_with_body(200, body.to_string());
+        assert_eq!(diagnostic.ok, expected, "{label}");
+        assert_eq!(diagnostic.status_code, Some(200), "{label}");
+        assert_eq!(
+            diagnostic.error_kind.as_deref(),
+            if expected {
+                None
+            } else {
+                Some("provider-unavailable")
+            },
+            "{label}"
+        );
+        assert_eq!(request.path, "/v1/responses");
+        let serialized = serde_json::to_string(&diagnostic).unwrap();
+        assert!(!serialized.contains("synthetic-probe-key"));
+        assert!(!serialized.contains("private provider text"));
+    }
+    for body in ["", "<html>upstream login page</html>", "{\"status\":", "[]"] {
+        let (diagnostic, _) = run_responses_probe_with_body(200, body.to_string());
+        assert!(!diagnostic.ok, "invalid body: {body}");
+        assert_eq!(diagnostic.status_code, Some(200));
+        assert_eq!(
+            diagnostic.error_kind.as_deref(),
+            Some("provider-unavailable")
+        );
+    }
+}
+
+#[test]
+fn responses_connection_probe_keeps_http_error_classification_and_budget_rejection() {
+    for (status, body, expected) in [
+        (
+            401,
+            r#"{"error":{"message":"private authorization error"}}"#,
+            "invalid-credential",
+        ),
+        (
+            403,
+            r#"{"error":{"message":"api key rejected"}}"#,
+            "invalid-credential",
+        ),
+        (
+            429,
+            r#"{"error":{"message":"private rate limit"}}"#,
+            "rate-limited",
+        ),
+        (
+            503,
+            r#"{"error":{"message":"private model worker failure"}}"#,
+            "provider-unavailable",
+        ),
+        (
+            400,
+            r#"{"error":{"param":"max_output_tokens","message":"model does not support the parameter"}}"#,
+            "unsupported-capability",
+        ),
+        (
+            400,
+            r#"{"error":{"message":"model does not support max_output_tokens"}}"#,
+            "unsupported-capability",
+        ),
+        (
+            400,
+            r#"{"error":"model does not support max_output_tokens"}"#,
+            "unsupported-capability",
+        ),
+    ] {
+        let (diagnostic, _) = run_responses_probe_with_body(status, body.to_string());
+        assert!(!diagnostic.ok);
+        assert_eq!(diagnostic.status_code, Some(status));
+        assert_eq!(diagnostic.error_kind.as_deref(), Some(expected));
+        assert!(!serde_json::to_string(&diagnostic)
+            .unwrap()
+            .contains("private"));
+    }
+}
+
+#[test]
+fn responses_connection_probe_keeps_output_budget_for_each_model_candidate() {
+    for oversized_error_body in [false, true] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            if oversized_error_body {
+                let (mut stream, _) = listener.accept().expect("request should arrive");
+                let request = read_http_request(&mut stream);
+                request_sender
+                    .send(CapturedRequest {
+                        path: request.path,
+                        headers: request.headers,
+                        body: serde_json::from_str(&request.body).unwrap(),
+                    })
+                    .unwrap();
+                stream.write_all(format!("HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", MAX_RESPONSE_BODY_BYTES + 1).as_bytes()).unwrap();
+            } else {
+                respond_to_chat_request(
+                    &listener,
+                    404,
+                    r#"{"error":"missing model"}"#,
+                    &request_sender,
+                );
+            }
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"status":"completed","output_text":"OK"}"#,
+                &request_sender,
+            );
+        });
+        let diagnostic = tauri::async_runtime::block_on(test_openai_compatible_connection(
+            "test-key".to_string(),
+            "openai-compatible".to_string(),
+            "openai/gpt-5.5".to_string(),
+            Some(base_url),
+        ));
+        assert!(diagnostic.ok);
+        server.join().expect("test server should finish");
+        let requests = request_receiver.try_iter().collect::<Vec<_>>();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].body["model"], "gpt-5.5");
+        assert_eq!(requests[1].body["model"], "openai/gpt-5.5");
+        for request in requests {
+            assert_eq!(request.path, "/v1/responses");
+            assert_eq!(request.body["max_output_tokens"], 16);
+            assert_eq!(request.body["store"], false);
+            assert_eq!(request.body["stream"], false);
+            assert!(request.body.get("tools").is_none());
+        }
+    }
+}
+
+#[test]
+fn responses_connection_probe_uses_connection_credential_ref_and_optional_authentication() {
+    for (policy, has_key) in [
+        ("none", false),
+        ("optional", false),
+        ("optional", true),
+        ("required", true),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"status":"completed","output_text":"OK"}"#,
+                &request_sender,
+            );
+        });
+        let diagnostic = tauri::async_runtime::block_on(
+            super::connection_tests::test_connection_with_credential_lookup(
+                "openai-compatible".to_string(),
+                "custom-model".to_string(),
+                Some("openai-responses".to_string()),
+                Some("ai-connection:probe-fixture".to_string()),
+                Some(policy.to_string()),
+                Some(base_url),
+                |credential_ref, provider_id, legacy_provider_id| {
+                    assert_ne!(policy, "none", "none policy must skip credential lookup");
+                    assert_eq!(
+                        credential_ref.as_deref(),
+                        Some("ai-connection:probe-fixture")
+                    );
+                    assert_eq!(provider_id, "openai-compatible");
+                    assert!(legacy_provider_id.is_none());
+                    Ok(if has_key {
+                        Some("connection-fixture-key".to_string())
+                    } else {
+                        None
+                    })
+                },
+            ),
+        )
+        .expect("probe route should resolve");
+        assert!(diagnostic.ok, "{policy}");
+        assert_eq!(
+            diagnostic.credential_source,
+            if has_key {
+                "z-pet-local-file"
+            } else {
+                "not-required"
+            }
+        );
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(
+            request
+                .headers
+                .contains("authorization: bearer connection-fixture-key"),
+            has_key
+        );
+        assert_eq!(request.headers.contains("authorization:"), has_key);
+        server.join().expect("test server should finish");
+    }
+}
+
+#[test]
+fn responses_connection_probe_rejects_body_limit_and_incomplete_http_transfer() {
+    for (status, wire_body, expected) in [
+        (
+            200,
+            format!("Content-Length: {}\r\n\r\n", MAX_RESPONSE_BODY_BYTES + 1),
+            "provider-unavailable",
+        ),
+        (
+            401,
+            format!("Content-Length: {}\r\n\r\n", MAX_RESPONSE_BODY_BYTES + 1),
+            "invalid-credential",
+        ),
+        (
+            200,
+            "Content-Length: 100\r\n\r\n{\"status\":\"completed\",\"output_text\":\"OK\"}"
+                .to_string(),
+            "provider-unavailable",
+        ),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("request should arrive");
+            let _ = read_http_request(&mut stream);
+            stream.write_all(format!("HTTP/1.1 {status} fixture\r\nContent-Type: application/json\r\nConnection: close\r\n{wire_body}").as_bytes()).expect("headers should be sent");
+        });
+        let diagnostic = tauri::async_runtime::block_on(test_openai_compatible_connection(
+            "test-key".to_string(),
+            "openai-compatible".to_string(),
+            "custom-model".to_string(),
+            Some(base_url),
+        ));
+        assert!(!diagnostic.ok);
+        assert_eq!(diagnostic.status_code, Some(status));
+        assert_eq!(diagnostic.error_kind.as_deref(), Some(expected));
+        server.join().expect("test server should finish");
+    }
+}
+
+#[test]
+fn responses_connection_probe_times_out_after_headers_and_releases_the_response() {
+    for status in [200, 401] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("request should arrive");
+            let _ = read_http_request(&mut stream);
+            stream.write_all(format!("HTTP/1.1 {status} fixture\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n").as_bytes()).expect("headers should be sent");
+            stream
+                .set_read_timeout(Some(
+                    AI_CONNECTION_TEST_TIMEOUT + std::time::Duration::from_secs(5),
+                ))
+                .unwrap();
+            let mut remaining = [0u8; 1];
+            assert_eq!(
+                stream
+                    .read(&mut remaining)
+                    .expect("timed out probe should close its socket"),
+                0
+            );
+        });
+        let started = std::time::Instant::now();
+        let diagnostic = tauri::async_runtime::block_on(test_openai_compatible_connection(
+            "test-key".to_string(),
+            "openai-compatible".to_string(),
+            "custom-model".to_string(),
+            Some(base_url),
+        ));
+        assert!(!diagnostic.ok);
+        assert_eq!(diagnostic.status_code, Some(status));
+        assert_eq!(diagnostic.error_kind.as_deref(), Some("request-timeout"));
+        assert!(
+            started.elapsed() >= AI_CONNECTION_TEST_TIMEOUT - std::time::Duration::from_secs(1)
+        );
+        assert!(started.elapsed() < AI_CONNECTION_TEST_TIMEOUT + std::time::Duration::from_secs(5));
+        server.join().expect("test server should finish");
+    }
+}
+
+#[test]
+fn responses_connection_probe_rejects_chunked_body_over_budget() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("request should arrive");
+        let _ = read_http_request(&mut stream);
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n").unwrap();
+        let chunk = format!("10000\r\n{}\r\n", "x".repeat(64 * 1024));
+        for _ in 0..=(MAX_RESPONSE_BODY_BYTES / (64 * 1024)) {
+            if stream.write_all(chunk.as_bytes()).is_err() {
+                return;
+            }
+        }
+        let _ = stream.write_all(b"0\r\n\r\n");
+    });
+    let diagnostic = tauri::async_runtime::block_on(test_openai_compatible_connection(
+        "test-key".to_string(),
+        "openai-compatible".to_string(),
+        "custom-model".to_string(),
+        Some(base_url),
+    ));
+    assert!(!diagnostic.ok);
+    assert_eq!(diagnostic.status_code, Some(200));
+    assert_eq!(
+        diagnostic.error_kind.as_deref(),
+        Some("provider-unavailable")
+    );
     server.join().expect("test server should finish");
 }
 

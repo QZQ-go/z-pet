@@ -43,6 +43,17 @@ function chatBody(model = "loopback-primary", stream = false) {
 	};
 }
 
+function responsesProbeBody() {
+	return {
+		model: "loopback-primary",
+		instructions: "You are a z-pet connection test responder.",
+		input: [{ role: "user", content: [{ type: "input_text", text: "z-pet connection test" }] }],
+		max_output_tokens: 16,
+		store: false,
+		stream: false,
+	};
+}
+
 describe("loopback fixture: 最小成功响应", () => {
 	test("非流式 chat completions 返回带 assistant 文本的成功响应", async () => {
 		const response = await postJson(url("ok", "/v1/chat/completions"), chatBody());
@@ -72,7 +83,98 @@ describe("loopback fixture: 最小成功响应", () => {
 		const response = await postJson(url("ok", "/v1/responses"), { model: "loopback-primary", input: "x" });
 		expect(response.status).toBe(200);
 		const body = await response.json();
+		expect(body.status).toBe("completed");
 		expect(body.output[0].content[0].text).toBe("loopback reply");
+	});
+});
+
+describe("loopback fixture: Responses 生成证据", () => {
+	test("预算耗尽场景仍有显式 incomplete 终态与 assistant 文本", async () => {
+		const response = await postJson(url("responses-incomplete-budget", "/v1/responses"), responsesProbeBody());
+		expect(response.status).toBe(200);
+		const body = await response.json();
+		expect(body.status).toBe("incomplete");
+		expect(body.incomplete_details.reason).toBe("max_output_tokens");
+		expect(body.output[0].role).toBe("assistant");
+		expect(body.output[0].content[0].text).toBe("loopback reply");
+	});
+
+	test.each([
+		["responses-failed", "failed"],
+		["responses-cancelled", "cancelled"],
+		["responses-queued", "queued"],
+		["responses-in-progress", "in_progress"],
+		["responses-incomplete-filter", "incomplete"],
+		["responses-missing-status", undefined],
+		["responses-unknown-status", "unknown"],
+	])("%s 用部分文本与不合格状态重现 2xx 假成功", async (scenario, status) => {
+		const response = await postJson(url(scenario, "/v1/responses"), responsesProbeBody());
+		expect(response.status).toBe(200);
+		const body = await response.json();
+		expect(body.status).toBe(status);
+		expect(body.output[0].content[0].text).toBe("loopback reply");
+		if (scenario === "responses-incomplete-filter") {
+			expect(body.incomplete_details.reason).toBe("content_filter");
+		}
+	});
+
+	test.each(["responses-reasoning-only", "responses-empty", "responses-refusal"])("%s 不含 assistant output_text", async (scenario) => {
+		const response = await postJson(url(scenario, "/v1/responses"), responsesProbeBody());
+		expect(response.status).toBe(200);
+		const body = await response.json();
+		expect(body.output.flatMap((item) => item.content ?? []).some((part) => part.type === "output_text")).toBe(false);
+	});
+
+	test("completed 但携带 error 的场景保留生成错误证据", async () => {
+		const response = await postJson(url("responses-generation-error", "/v1/responses"), responsesProbeBody());
+		const body = await response.json();
+		expect(body.status).toBe("completed");
+		expect(body.error.code).toBe("server_error");
+	});
+
+	test("不支持预算的场景拒绝预算请求，能检测错误的无预算重试", async () => {
+		const response = await postJson(url("responses-budget-unsupported", "/v1/responses"), responsesProbeBody());
+		expect(response.status).toBe(400);
+		expect((await response.json()).error.message).toContain("max_output_tokens");
+		const unbounded = responsesProbeBody();
+		delete unbounded.max_output_tokens;
+		const withoutBudget = await postJson(url("responses-budget-unsupported", "/v1/responses"), unbounded);
+		expect(withoutBudget.status).toBe(200);
+	});
+
+	test("headers 后挂起仅在客户端中止时释放读取", async () => {
+		const controller = new AbortController();
+		const response = await fetch(url("responses-headers-hang", "/v1/responses"), {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(responsesProbeBody()),
+			signal: controller.signal,
+		});
+		expect(response.status).toBe(200);
+		const bodyRead = response.text();
+		controller.abort();
+		await expect(bodyRead).rejects.toThrow();
+	});
+
+	test("提前 EOF 保留 200 headers，读取正文失败", async () => {
+		const response = await postJson(url("responses-truncated", "/v1/responses"), responsesProbeBody());
+		expect(response.status).toBe(200);
+		await expect(response.text()).rejects.toThrow();
+	});
+
+	test("Responses 请求预算 / store / stream / 合成输入观察保持脱敏", async () => {
+		fixture.clearObservations();
+		await postJson(url("guarded", "/v1/responses"), responsesProbeBody(), { authorization: `Bearer ${AI_LOOPBACK_FIXTURE_TOKEN}` });
+		expect(fixture.observations()).toEqual([expect.objectContaining({
+			maxOutputTokens: 16,
+			store: false,
+			stream: false,
+			minimalProbeInput: true,
+			authorization: "present",
+		})]);
+		const serialized = JSON.stringify(fixture.observations());
+		expect(serialized).not.toContain(AI_LOOPBACK_FIXTURE_TOKEN);
+		expect(serialized).not.toContain("z-pet connection test");
 	});
 });
 

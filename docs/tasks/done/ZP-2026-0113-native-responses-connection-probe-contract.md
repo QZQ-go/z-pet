@@ -14,9 +14,9 @@ Related: ZP-2026-0089, ZP-2026-0093, ZP-2026-0017, ZP-2026-0114
 
 ## 当前交接摘要
 
-2026-10-10 在 `dev` / `38bcab01` 只读核对，缺口仍存在；本任务仅完成调查与范围整理，未修改运行时代码。目标、实现入口和验收已明确，可独立开工，不等待 ZP-2026-0089 / 0093 的人工验收。优先补齐非流式 Responses probe；流式支持不是本任务的必需交付。
+2026-10-10 已完成非流式 Responses probe 的 16 token 请求预算、有界正文读取、合法终态与非空 assistant 文本判定。Rust loopback、fixture、真实卡片状态测试和 macOS 隔离 WebView 发行 E2E 全部通过；架构、前端语义注释与 0089 / 0093 边界已回填。持久脱敏证据见 [验收报告](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)。本切片仅证明预算内最小文本生成，流式 probe、其他 native 协议与真实服务商补充验证属于范围外。
 
-## 问题与证据
+## 问题与证据（修复前基线）
 
 - [2026-10-09 页面实验](../../material/reports/zpet-live-provider-page-chat-experiment-2026-10-09.md) 的 ICU 连接页面测试与真实聊天均成功，但报告明确页面测试当时只证明 HTTP 2xx，未修改后端契约。这不等于生成终态已获验证。
 - [Responses 探测](../../../src-tauri/src/commands/ai/connection_tests.rs) 的 `test_openai_compatible_connection` 构造 `stream: false` 的请求（调查基线第 563 行），收到 2xx 立即返回 `ok: true`（第 602 行），不读取成功响应正文。
@@ -49,10 +49,17 @@ Related: ZP-2026-0089, ZP-2026-0093, ZP-2026-0017, ZP-2026-0114
 | 401 / 403 / 429 / 5xx、无鉴权、本地兼容地址 | 保持既有脱敏诊断和认证行为；不输出 provider 原始 body 或 Key |
 | 页面测试后编辑 / 删除连接 | 既有 `testRevision` 过期结果丢弃，不覆盖新配置；测试失败不禁用连接 |
 
-- [ ] 实现 request budget、终态 / 文本判定、有界 body 读取；以 Rust loopback 测试覆盖上表，不能只测一个 parser 函数。
-- [ ] 更新 [loopback fixture](../../../ops/ai-loopback-provider-fixture.mjs) 及其 [测试](../../../ops/ai-loopback-provider-fixture.test.mjs)，增加 Responses 的 2xx 假成功场景与请求预算观察；成功 fixture 必须有显式生成终态，现有共享成功样本已带 `status: completed`。
-- [ ] 在 [发行 E2E 入口](../../../src/bootstrap/e2e-ai-persistence-view.ts) / [编排](../../../ops/run-ai-release-e2e.mjs) 增加原生 Responses 探测覆盖，使用合成凭据与本地 fixture 核对页面验证状态，不将真实付费请求作为唯一证据。运行 `npm run ops:ai-release-e2e` 完成 macOS WebView 隔离桌面验收，保存脱敏 report 与覆盖结论；环境无法执行时保留在 verifying 并记录限制，不用 fixture 单测替代桌面验收。
-- [ ] `cargo test --manifest-path src-tauri/Cargo.toml --lib`、`npm test`、`npm run build`、`npm run docs:check` 通过，记录命令、基线和覆盖范围。
+- [x] 实现 request budget、终态 / 文本判定、有界 body 读取；Rust loopback 覆盖标准 / 兼容文本、所有不合格终态、错误 body、提前 EOF、声明 / chunked 超限、200 / 401 headers 后 10s 超时与 socket 释放、每候选预算、连接凭据与可选 / 无 Key。最小 wire 请求断言无 tools / 用户内容。
+- [x] 更新 [loopback fixture](../../../ops/ai-loopback-provider-fixture.mjs) 及其 [测试](../../../ops/ai-loopback-provider-fixture.test.mjs)，新增 2xx 假成功、预算拒绝、headers 后挂起与截断场景；观察只含预算 / store / stream / 固定合成输入匹配布尔值，不保留正文或 Key。fixture 45 例通过。
+- [x] [发行 E2E 入口](../../../src/bootstrap/e2e-ai-persistence-view.ts) / [编排](../../../ops/run-ai-release-e2e.mjs) 增加 Responses 专用矩阵、verification / readiness、编辑 / 删除后在途结果拒绝、冷启动验证状态。`npm run ops:ai-release-e2e` 在 macOS arm64 隔离 WebView 上全量通过：六动作 283/283 检查 + 编排 23/23；脱敏报告与覆盖结论见验收报告。卡片测试覆盖超时 / 无有效生成证据后解锁、recent-failure 与恢复 verified，失败不禁用模型。
+- [x] `cargo test --manifest-path src-tauri/Cargo.toml --lib`（505 passed / 13 ignored）、`npm test`（323 文件 / 4041 passed / 1 skipped）、`npm run build`、`npm run docs:check` 通过；基线 `dev` / `834064f2` 加本任务工作区改动，命令与局限见验收报告。
+
+## 实现与收尾记录（2026-10-10）
+
+- probe 使用独立请求 / 响应类型，正式聊天预算与解析保持原契约。标准 `output` 要求 `type: message`、`role: assistant`、`content.type: output_text`；顶层兼容 `output_text` 也需合法终态且无 `error`。completed 携带非空 incomplete reason 时拒绝矛盾状态。
+- `response_budget` 仍在底层产生字节超限原因；probe 使用已有脱敏 `provider-unavailable` 表达成功正文超限与无有效生成证据，无需扩展 Rust / TS 错误枚举。非 2xx 超限正文保留 HTTP 分类与明确模型不可用的候选兼容重试，读取超时则保留状态码并返回 `request-timeout`。
+- 400 / 422 明确拒绝 `max_output_tokens` 时归 `unsupported-capability`，不会去预算或改候选来伪造成功；每个实际候选有独立 10s 请求时限，并非整次探测共用 10s。
+- [AI 配置架构](../../architecture/ai/ai-provider-configuration.done.md)、[0089 边界](../verifying/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md)、[0093 补充证据](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 已同步；0093 原有维护者验收和跨平台范围继续由其任务承接。
 
 ## 范围与收尾
 
