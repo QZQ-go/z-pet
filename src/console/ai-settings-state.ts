@@ -1,11 +1,11 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
-import type { AiConnectionModel, AiSettingsSnapshot } from "../ai/ai-settings-store";
+import type { AiConnectionModel, AiModelSelection, AiSettingsSnapshot } from "../ai/ai-settings-store";
 import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 
-export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model";
+export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model" | "edit-model";
 export type ConsoleAiSettingsFormStage = "provider-selection" | "connection-form";
-export type ConsoleAiSettingsPage = "connections" | "advanced";
+export type ConsoleAiSettingsPage = "models" | "connections" | "advanced";
 export type ConsoleAiFirstRunSetupView = "landing" | "account";
 
 export type ConsoleAiSettingsFormDraft = AiSettingsSnapshot & {
@@ -19,6 +19,11 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiModelSearchQuery: string;
+	aiModelServiceFilter: string | null;
+	aiModelConfigurationFilter: string | null;
+	aiSettingsEditingModelId: string | null;
+	pendingAiModelTest: AiModelSelection | null;
 	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
@@ -44,6 +49,11 @@ export interface ConsoleAiSettingsStateController {
 	): void;
 	setAiSettingsFormStage(aiSettingsFormStage: ConsoleAiSettingsFormStage): void;
 	setAiSettingsPage(aiSettingsPage: ConsoleAiSettingsPage): void;
+	setAiModelSearchQuery(query: string): void;
+	setAiModelServiceFilter(service: string | null): void;
+	setAiModelConfigurationFilter(configurationId: string | null): void;
+	setAiSettingsEditingModelId(modelId: string | null): void;
+	setPendingAiModelTest(selection: AiModelSelection | null): void;
 	setAiFirstRunSetupView(view: ConsoleAiFirstRunSetupView | null): void;
 	setOpenAiConfigurationMenuId(openAiConfigurationMenuId: string | null): void;
 	setAiConfigurationOverviewId(aiConfigurationOverviewId: string | null): void;
@@ -121,7 +131,12 @@ export function createConsoleAiSettingsState(
 	let aiSettingsFormDraft = createConsoleAiSettingsFormDraft(initialAiSettings);
 	let aiSettingsFormMode: ConsoleAiSettingsFormMode = "closed";
 	let aiSettingsFormStage: ConsoleAiSettingsFormStage = "connection-form";
-	let aiSettingsPage: ConsoleAiSettingsPage = "connections";
+	let aiSettingsPage: ConsoleAiSettingsPage = "models";
+	let aiModelSearchQuery = "";
+	let aiModelServiceFilter: string | null = null;
+	let aiModelConfigurationFilter: string | null = null;
+	let aiSettingsEditingModelId: string | null = null;
+	let pendingAiModelTest: AiModelSelection | null = null;
 	let aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null = null;
 	let openAiConfigurationMenuId: string | null = null;
 	let aiConfigurationOverviewId: string | null = null;
@@ -143,6 +158,11 @@ export function createConsoleAiSettingsState(
 				aiSettingsFormMode,
 				aiSettingsFormStage,
 				aiSettingsPage,
+				aiModelSearchQuery,
+				aiModelServiceFilter,
+				aiModelConfigurationFilter,
+				aiSettingsEditingModelId,
+				pendingAiModelTest,
 				aiFirstRunSetupView,
 				openAiConfigurationMenuId,
 				aiConfigurationOverviewId,
@@ -168,7 +188,8 @@ export function createConsoleAiSettingsState(
 			aiSettingsFormStage =
 				nextAiSettingsFormMode === "create" ? "provider-selection" : "connection-form";
 			aiSettingsEditingConfigurationId =
-				nextAiSettingsFormMode === "edit" || nextAiSettingsFormMode === "add-model" ? editingConfigurationId : null;
+				nextAiSettingsFormMode === "edit" || nextAiSettingsFormMode === "add-model" || nextAiSettingsFormMode === "edit-model" ? editingConfigurationId : null;
+			if (nextAiSettingsFormMode !== "edit-model") aiSettingsEditingModelId = null;
 			aiSettingsFormHasDraftApiKey = false;
 			aiSettingsFormEditingApiAddress = false;
 			openAiConfigurationMenuId = null;
@@ -185,6 +206,11 @@ export function createConsoleAiSettingsState(
 		setAiFirstRunSetupView(nextView) {
 			aiFirstRunSetupView = nextView;
 		},
+		setAiModelSearchQuery(query) { aiModelSearchQuery = query; },
+		setAiModelServiceFilter(service) { aiModelServiceFilter = service; },
+		setAiModelConfigurationFilter(configurationId) { aiModelConfigurationFilter = configurationId; },
+		setAiSettingsEditingModelId(modelId) { aiSettingsEditingModelId = modelId; },
+		setPendingAiModelTest(selection) { pendingAiModelTest = selection; },
 		setOpenAiConfigurationMenuId(nextOpenAiConfigurationMenuId) {
 			openAiConfigurationMenuId = nextOpenAiConfigurationMenuId;
 		},

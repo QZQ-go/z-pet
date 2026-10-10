@@ -2,7 +2,6 @@ import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type {
-	AiConnectionModel,
 	AiModelSelection,
 	AiSettingsConfiguration,
 	AiTitleTaskModelConfig,
@@ -24,6 +23,7 @@ import {
 	renderAiConfigurationOverviewDialog,
 } from "./ai-settings-configuration-card";
 import { renderAiSettingsFormDialog } from "./ai-settings-form-dialog";
+import { getEnabledAiConfigurationModels, renderAiModelOverview } from "./ai-settings-model-overview";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 export {
@@ -33,21 +33,6 @@ export {
 	renderRecentAiFailureDiagnostic,
 	renderSavedAiConfigurationDiagnostics,
 } from "./ai-settings-diagnostics";
-
-function getEnabledAiConfigurationModels(
-	configuration: AiSettingsConfiguration,
-): AiConnectionModel[] {
-	const enabledModels = configuration.models.filter((model) => model.enabled);
-	if (enabledModels.length > 0) {
-		return enabledModels;
-	}
-
-	return configuration.modelIds.map((modelId) => ({
-		id: modelId,
-		enabled: true,
-		source: "legacy",
-	}));
-}
 
 const AI_PERSISTENCE_FAILURE_COPY: Record<
 	string,
@@ -213,6 +198,11 @@ export function renderAiSettingsPanel({
 	aiSettingsFormMode,
 	aiSettingsFormStage,
 	aiSettingsPage,
+	aiModelSearchQuery = "",
+	aiModelServiceFilter = null,
+	aiModelConfigurationFilter = null,
+	aiSettingsEditingModelId = null,
+	pendingAiModelTest = null,
 	aiFirstRunSetupView,
 	openAiConfigurationMenuId,
 	aiConfigurationOverviewId,
@@ -234,6 +224,11 @@ export function renderAiSettingsPanel({
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiModelSearchQuery?: string;
+	aiModelServiceFilter?: string | null;
+	aiModelConfigurationFilter?: string | null;
+	aiSettingsEditingModelId?: string | null;
+	pendingAiModelTest?: AiModelSelection | null;
 	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
@@ -273,10 +268,27 @@ export function renderAiSettingsPanel({
 
 	const navigation = `
 		<nav class="pet-ai-settings-nav" aria-label="AI 设置页面">
-			<button type="button" data-ai-settings-page-back aria-current="${aiSettingsPage === "connections" ? "page" : "false"}">连接</button>
+			<button type="button" data-ai-settings-page-open="models" aria-current="${aiSettingsPage === "models" ? "page" : "false"}">模型</button>
+			<button type="button" data-ai-settings-page-open="connections" data-ai-settings-page-back aria-current="${aiSettingsPage === "connections" ? "page" : "false"}">连接</button>
 			<button type="button" data-ai-settings-page-open="advanced" aria-current="${aiSettingsPage === "advanced" ? "page" : "false"}">高级设置</button>
 		</nav>
 	`;
+	const dialog = renderAiSettingsFormDialog({
+		aiSettings, aiModelOptions, aiModelDiscoveryResult, isDiscoveringAiModels,
+		aiSettingsFormMode, aiSettingsFormStage, aiSettingsEditingConfigurationId,
+		aiSettingsEditingModelId,
+		existingModelIds: aiConfigurations.find((configuration) => configuration.id === aiSettingsEditingConfigurationId)?.modelIds ?? [],
+		aiCredentialStore, aiConnectionDiagnostic,
+		hasDraftApiKey: aiSettingsFormHasDraftApiKey, editingApiAddress: aiSettingsFormEditingApiAddress,
+	});
+	if (aiSettingsPage === "models") {
+		return `<section class="pet-console-panel" data-console-panel="ai">
+			${aiFirstRunSetupView ? renderAiFirstRunSetup(aiFirstRunSetupView) : ""}${navigation}
+			${renderAiModelOverview({ configurations: aiConfigurations, credentialStore: aiCredentialStore,
+				filters: { query: aiModelSearchQuery, service: aiModelServiceFilter, configurationId: aiModelConfigurationFilter },
+				pending: pendingAiModelTest, testing: isTestingAiConnection })}${dialog}
+		</section>`;
+	}
 
 	if (aiSettingsPage === "advanced") {
 		return `
@@ -294,19 +306,7 @@ export function renderAiSettingsPanel({
 						</div>
 					</section>
 				</div>
-				${renderAiSettingsFormDialog({
-					aiSettings,
-					aiModelOptions,
-					aiModelDiscoveryResult,
-					isDiscoveringAiModels,
-					aiSettingsFormMode,
-					aiSettingsFormStage,
-					aiSettingsEditingConfigurationId,
-					aiCredentialStore,
-					aiConnectionDiagnostic,
-					hasDraftApiKey: aiSettingsFormHasDraftApiKey,
-					editingApiAddress: aiSettingsFormEditingApiAddress,
-				})}
+				${dialog}
 			</section>
 		`.trim();
 	}
@@ -330,19 +330,7 @@ export function renderAiSettingsPanel({
 				aiConfigurations,
 				aiCredentialStore,
 			})}
-			${renderAiSettingsFormDialog({
-				aiSettings,
-				aiModelOptions,
-				aiModelDiscoveryResult,
-				isDiscoveringAiModels,
-				aiSettingsFormMode,
-				aiSettingsFormStage,
-				aiSettingsEditingConfigurationId,
-				aiCredentialStore,
-				aiConnectionDiagnostic,
-				hasDraftApiKey: aiSettingsFormHasDraftApiKey,
-				editingApiAddress: aiSettingsFormEditingApiAddress,
-			})}
+			${dialog}
 		</section>
 	`.trim();
 }

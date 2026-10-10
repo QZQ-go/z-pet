@@ -173,7 +173,7 @@ describe('pet-chat-window', () => {
   });
 
   it('passes the same non-sensitive connection intent in a new window URL and browser fallback', async () => {
-    const connectionIntent = { intentId: 'intent-account-b', configurationId: 'account-b' };
+    const connectionIntent = { intentId: 'intent-account-b', configurationId: 'account-b', modelId: 'b-2' };
     getByLabelMock.mockResolvedValue(null);
     await openPetChatWindow({
       handoffController: { beginHandoff: beginHandoffMock },
@@ -183,6 +183,7 @@ describe('pet-chat-window', () => {
     const url = new URL((getPetChatWindowOptions() as { url: string }).url);
     expect(url.searchParams.get('connectionIntentId')).toBe(connectionIntent.intentId);
     expect(url.searchParams.get('configurationId')).toBe(connectionIntent.configurationId);
+    expect(url.searchParams.get('modelId')).toBe(connectionIntent.modelId);
 
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
     getByLabelMock.mockRejectedValue(new Error('browser fallback'));
@@ -190,12 +191,27 @@ describe('pet-chat-window', () => {
     const fallbackUrl = new URL(openSpy.mock.calls[openSpy.mock.calls.length - 1]?.[0] as string);
     expect(fallbackUrl.searchParams.get('connectionIntentId')).toBe(connectionIntent.intentId);
     expect(fallbackUrl.searchParams.get('configurationId')).toBe(connectionIntent.configurationId);
+    expect(fallbackUrl.searchParams.get('modelId')).toBe(connectionIntent.modelId);
+  });
+
+  it('creates a model-scoped intent from window options', async () => {
+    getByLabelMock.mockResolvedValue(null);
+    await openPetChatWindow({
+      handoffController: { beginHandoff: beginHandoffMock },
+      createHandoffId: createHandoffIdMock,
+      configurationId: 'account-b',
+      modelId: 'b-2',
+    });
+    const url = new URL((getPetChatWindowOptions() as { url: string }).url);
+    expect(url.searchParams.get('configurationId')).toBe('account-b');
+    expect(url.searchParams.get('modelId')).toBe('b-2');
+    expect(url.searchParams.get('connectionIntentId')).toBeTruthy();
   });
 
   it('delivers a stable intent to an existing window and resends when a delayed view becomes ready', async () => {
     vi.useFakeTimers();
     const emit = vi.fn(async () => undefined);
-    const connectionIntent = { intentId: 'intent-account-b', configurationId: 'account-b' };
+    const connectionIntent = { intentId: 'intent-account-b', configurationId: 'account-b', modelId: 'b-2' };
     const existingWindow = { show: showMock, setFocus: setFocusMock, emit, once: vi.fn(async () => vi.fn()) };
     getByLabelMock.mockResolvedValue(existingWindow);
 
@@ -346,7 +362,7 @@ describe('pet-chat-window', () => {
   });
 
   it('cleans stale entry parameters before an ordinary open', async () => {
-    window.history.replaceState({}, '', '/?view=chat&handoffId=stale&focusSessionId=old&focusMessageId=old-message&demo=1&connectionIntentId=stale-intent&configurationId=old-account');
+    window.history.replaceState({}, '', '/?view=chat&handoffId=stale&focusSessionId=old&focusMessageId=old-message&demo=1&connectionIntentId=stale-intent&configurationId=old-account&modelId=old-model');
     getByLabelMock.mockResolvedValue(null);
     await openPetChatWindow({
       handoffController: { beginHandoff: beginHandoffMock },
@@ -354,7 +370,7 @@ describe('pet-chat-window', () => {
     });
     const url = new URL((getPetChatWindowOptions() as { url: string }).url);
     expect(url.searchParams.get('handoffId')).toBe('handoff-1');
-    for (const parameter of ['focusSessionId', 'focusMessageId', 'demo', 'connectionIntentId', 'configurationId']) {
+    for (const parameter of ['focusSessionId', 'focusMessageId', 'demo', 'connectionIntentId', 'configurationId', 'modelId']) {
       expect(url.searchParams.has(parameter)).toBe(false);
     }
   });

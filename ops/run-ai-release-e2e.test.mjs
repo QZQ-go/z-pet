@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { AI_LOOPBACK_FIXTURE_SECRET_TOKENS, AI_LOOPBACK_FIXTURE_SCENARIO_IDS } from "./ai-loopback-provider-fixture.mjs";
-import { AI_RELEASE_E2E_ACTIONS, createResponsesProbeObservationChecks } from "./run-ai-release-e2e.mjs";
+import { AI_RELEASE_E2E_ACTIONS, createConnectionEntryObservationChecks, createResponsesProbeObservationChecks } from "./run-ai-release-e2e.mjs";
 import { createE2eFailureMatrix, createE2eResponsesProbeMatrix } from "../src/bootstrap/e2e-ai-persistence-view";
 import { resolveAiConnectionFailureRecovery } from "../src/ai/ai-connection-test-semantics";
 
@@ -90,6 +90,46 @@ describe("原生 Responses E2E 契约", () => {
 		entries.push({ ...entries[2], maxOutputTokens: undefined, status: 200 });
 		expect(createResponsesProbeObservationChecks(entries)
 			.find((check) => check.id === "fixture:responses-budget-rejection-not-retried").ok).toBe(false);
+	});
+});
+
+describe("真实模型行聊天 E2E 请求证据", () => {
+	function observation(modelId) {
+		return { scenario: "guarded", method: "POST", path: "/v1/chat/completions", status: 200, authorization: "present", stream: true, modelId };
+	}
+	function observations() {
+		return {
+			accountA: [observation("loopback-primary"), observation("loopback-secondary"), observation("loopback-primary")],
+			accountB: [observation("loopback-primary"), observation("loopback-primary")],
+		};
+	}
+
+	test("分别要求原连接入口与模型行的同名发送，以及 A2 的真实请求", () => {
+		const { accountA, accountB } = observations();
+		expect(createConnectionEntryObservationChecks(accountA, accountB).every((check) => check.ok)).toBe(true);
+	});
+
+	test("仅有 A/B 同名模型不能证明多模型连接中的显式 A2", () => {
+		const { accountA, accountB } = observations();
+		const checks = createConnectionEntryObservationChecks(accountA.filter((entry) => entry.modelId !== "loopback-secondary"), accountB);
+		expect(checks.find((check) => check.id === "fixture:connection-entry-account-A-loopback-secondary-real-requests").ok).toBe(false);
+	});
+
+	test.each(["A", "B"])("账号 %s 缺失或错误凭据都阻断验收", (account) => {
+		const { accountA, accountB } = observations();
+		const entries = account === "A" ? accountA : accountB;
+		entries.push({ ...observation("loopback-primary"), status: 401, note: "wrong-token" });
+		expect(createConnectionEntryObservationChecks(accountA, accountB)
+			.find((check) => check.id === `fixture:connection-entry-account-${account}-no-wrong-account-credential`).ok).toBe(false);
+	});
+
+	test("未成功、未携带凭据或非流式 A2 请求不能冒充真实 composer 发送", () => {
+		for (const edit of [{ status: 401 }, { authorization: "absent" }, { stream: false }]) {
+			const { accountA, accountB } = observations();
+			Object.assign(accountA[1], edit);
+			expect(createConnectionEntryObservationChecks(accountA, accountB)
+				.find((check) => check.id === "fixture:connection-entry-account-A-loopback-secondary-real-requests").ok).toBe(false);
+		}
 	});
 });
 

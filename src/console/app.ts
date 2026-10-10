@@ -35,6 +35,7 @@ import { renderConsoleMarkup } from "./app-rendering";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsoleSectionInteractionMountOptions } from "./app-section-interaction-context";
 import { createConsoleAiSettingsState } from "./ai-settings-state";
+import { captureAiOverviewUiPosition, restoreAiOverviewUiPosition } from "./ai-settings-model-overview-interactions";
 import { createActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	createDefaultActionEditorPanelState,
@@ -231,6 +232,48 @@ export async function mountPetConsoleApp(
 	let aiCredentialStore: AiCredentialStore | undefined;
 	let aiPersistenceFailureReason: string | undefined;
 	let aiWiring: ReturnType<typeof resolveConsoleAiSettingsWiring> | undefined;
+	let consoleDisposed = false;
+	let aiSettingsMounted = false;
+	let aiSettingsRenderQueued = false;
+	let unsubscribeAiSettings: (() => void) | undefined;
+	function subscribeAiSettings(store: AiSettingsStore): void {
+		unsubscribeAiSettings?.();
+		unsubscribeAiSettings = store.subscribe?.(() => {
+			if (!aiSettingsMounted || consoleDisposed || aiSettingsRenderQueued) return;
+			aiSettingsRenderQueued = true;
+			queueMicrotask(() => {
+				aiSettingsRenderQueued = false;
+				if (consoleDisposed || aiSettingsStore !== store || surfaceState.getSnapshot().activeSection !== "ai") return;
+				// Store notifications must not discard transient form inputs, especially an unsaved Key.
+				const dialog = root.querySelector<HTMLElement>("[data-ai-settings-form]");
+				const controls = Array.from(dialog?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input[id], textarea[id], select[id]") ?? []);
+				const values = controls.map((control) => ({ id: control.id, value: control.value,
+					checked: control instanceof HTMLInputElement ? control.checked : undefined }));
+				const active = root.ownerDocument.activeElement;
+				const focusedId = active instanceof HTMLElement && dialog?.contains(active) ? active.id : undefined;
+				const selection = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+					? { start: active.selectionStart, end: active.selectionEnd } : undefined;
+				const body = dialog?.querySelector<HTMLElement>(".pet-ai-config-dialog__body");
+				const scrollTop = body?.scrollTop ?? 0;
+				syncMarkup();
+				const nextDialog = root.querySelector<HTMLElement>("[data-ai-settings-form]");
+				for (const value of values) {
+					const control = Array.from(nextDialog?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input[id], textarea[id], select[id]") ?? []).find((candidate) => candidate.id === value.id);
+					if (!control) continue;
+					control.value = value.value;
+					if (control instanceof HTMLInputElement && value.checked !== undefined) control.checked = value.checked;
+					if (control.hasAttribute("data-ai-credential-input")) control.dispatchEvent(new Event("input", { bubbles: true }));
+				}
+				const nextBody = nextDialog?.querySelector<HTMLElement>(".pet-ai-config-dialog__body");
+				if (nextBody) nextBody.scrollTop = scrollTop;
+				const nextFocus = Array.from(nextDialog?.querySelectorAll<HTMLElement>("[id]") ?? []).find((candidate) => candidate.id === focusedId);
+				nextFocus?.focus({ preventScroll: true });
+				if ((nextFocus instanceof HTMLInputElement || nextFocus instanceof HTMLTextAreaElement) && selection?.start != null) {
+					nextFocus.setSelectionRange(selection.start, selection.end ?? selection.start);
+				}
+			});
+		});
+	}
 	const aiFirstRunSetupRecordStore = await createDefaultAiFirstRunSetupRecordStore({
 		browserStorage: preferencesStorage,
 	});
@@ -240,6 +283,7 @@ export async function mountPetConsoleApp(
 		aiCredentialStore: AiCredentialStore;
 	}): void {
 		aiSettingsStore = ready.aiSettingsStore;
+		subscribeAiSettings(ready.aiSettingsStore);
 		aiCredentialStore = ready.aiCredentialStore;
 		aiPersistenceFailureReason = undefined;
 		aiWiring = resolveConsoleAiSettingsWiring({
@@ -330,6 +374,7 @@ export async function mountPetConsoleApp(
 			restoreAiPersistence(outcome);
 		} else if (aiSettingsStore) {
 			// 重试后仍失败：回到只读失败表面。
+			unsubscribeAiSettings?.();
 			aiSettingsStore = undefined;
 			aiCredentialStore = undefined;
 			aiWiring = undefined;
@@ -400,6 +445,8 @@ export async function mountPetConsoleApp(
 	}
 
 	function syncMarkup(): void {
+		if (consoleDisposed) return;
+		const aiOverviewPosition = captureAiOverviewUiPosition(root);
 		const navigationHadFocus = root.contains(document.activeElement) && document.activeElement?.closest("[data-console-nav], [data-console-current-suite]");
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
@@ -461,6 +508,7 @@ export async function mountPetConsoleApp(
 		);
 
 		mountLocalDiagnosticCopyAction();
+		restoreAiOverviewUiPosition(root, aiOverviewPosition);
 		mountLicenseNoticesAction();
 		mountAppUpdateActions();
 	}
@@ -569,6 +617,7 @@ export async function mountPetConsoleApp(
 	syncActionEditorPageForSection(surfaceState.getSnapshot().activeSection);
 	const unsubscribeAppUpdate = appUpdateService.subscribe(() => syncMarkup());
 	appUpdateService.start();
+	aiSettingsMounted = true;
 	syncMarkup();
 
 	const consoleNavigationRequestUnlisten = hasTauriRuntime()
@@ -616,6 +665,8 @@ export async function mountPetConsoleApp(
 	// 本层不再监听 legacy PREFERENCES_KEY storage 事件。
 
 	return () => {
+		consoleDisposed = true;
+		unsubscribeAiSettings?.();
 		windowShell.destroy();
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();

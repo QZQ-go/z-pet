@@ -1350,7 +1350,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const result = connectionIntentFailure ?? connectionIntentNotice;
 		const intent = result && connectionIntentInputs.get(result.intentId);
 		if (!intent) return false;
-		const retry = createPetChatConnectionIntent(intent.configurationId);
+		const retry = createPetChatConnectionIntent(intent.configurationId, undefined, intent.modelId);
 		if (options.onRetryConnectionIntent) options.onRetryConnectionIntent(retry);
 		else void applyConnectionIntent(retry);
 		return true;
@@ -1366,7 +1366,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		if (!isCurrent()) return recordConnectionIntentResult({ intentId: intent.intentId, status: 'superseded' });
 		const busyMessage = getConnectionIntentBusyMessage();
 		if (busyMessage) return finishConnectionIntent(intent, { status: 'busy', message: busyMessage });
-		if (!getConnectionModelOptions(intent.configurationId).some((option) => option.modelId === selection.modelId)) {
+		if (selection.configurationId !== intent.configurationId
+			|| (intent.modelId !== undefined && selection.modelId !== intent.modelId)
+			|| !getConnectionModelOptions(intent.configurationId).some((option) => option.modelId === selection.modelId)) {
 			return finishConnectionIntent(intent, { status: 'unavailable', message: '此连接或模型已不可用，请管理模型后重新点击连接入口。' });
 		}
 		const previousSessionId = activeSessionId;
@@ -1471,6 +1473,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			const busy = getConnectionIntentBusyMessage();
 			if (busy) return finishConnectionIntent(intent, { status: 'busy', message: busy });
 			const modelOptions = getConnectionModelOptions(intent.configurationId);
+			if (intent.modelId !== undefined) {
+				const model = modelOptions.find((option) => option.modelId === intent.modelId);
+				return model
+					? commitConnectionIntent(intent, model, revision)
+					: finishConnectionIntent(intent, { status: 'unavailable', message: '指定模型已删除或未启用，请管理模型后重试或返回原对话。' });
+			}
 			if (modelOptions.length === 0) return finishConnectionIntent(intent, { status: 'unavailable', message: '此连接已删除或没有启用的模型，请管理模型后重新点击连接入口。' });
 			if (modelOptions.length === 1) return commitConnectionIntent(intent, modelOptions[0], revision);
 			pendingConnectionIntent!.phase = 'selecting';

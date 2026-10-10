@@ -73,8 +73,9 @@ export function openGalleryPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 }
 
-export function openAiPanel(root: HTMLElement): void {
+export function openAiPanel(root: HTMLElement, page: "models" | "connections" | "advanced" = "connections"): void {
 	root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
+	root.querySelector<HTMLElement>(`[data-ai-settings-page-open="${page}"]`)?.click();
 }
 
 export function openAdvancedPanel(root: HTMLElement): void {

@@ -61,13 +61,14 @@ describe("chat view connection handoff", () => {
 	});
 
 	it("passes a cold-start connection intent to bootstrap and removes one-shot URL parameters", async () => {
-		window.history.replaceState({}, "", "/?view=chat&connectionIntentId=intent-b&configurationId=account-b");
+		window.history.replaceState({}, "", "/?view=chat&connectionIntentId=intent-b&configurationId=account-b&modelId=b-2");
 		await mountChatView(document.createElement("div"));
 		expect(mountChatMock).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({
-			initialConnectionIntent: { intentId: "intent-b", configurationId: "account-b" },
+			initialConnectionIntent: { intentId: "intent-b", configurationId: "account-b", modelId: "b-2" },
 		}));
 		expect(new URL(window.location.href).searchParams.has("connectionIntentId")).toBe(false);
 		expect(new URL(window.location.href).searchParams.has("configurationId")).toBe(false);
+		expect(new URL(window.location.href).searchParams.has("modelId")).toBe(false);
 		expect(applyIntentMock).not.toHaveBeenCalled();
 		const options = mountChatMock.mock.calls[0][1] as { readPendingConnectionIntent: () => PetChatConnectionIntent | undefined };
 		expect(options.readPendingConnectionIntent()).toBeUndefined();
@@ -81,11 +82,11 @@ describe("chat view connection handoff", () => {
 		expect(listeners.has(PET_CHAT_CONNECTION_INTENT_EVENT)).toBe(true);
 		expect(emitMock).toHaveBeenCalledWith(PET_CHAT_CONNECTION_READY_EVENT, { windowLabel: "pet-chat" });
 		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-a", configurationId: "account-a" } });
-		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-b", configurationId: "account-b" } });
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-b", configurationId: "account-b", modelId: "b-2" } });
 		resolveContext({ installedAssetRegistry: {}, appearance: {} });
 		await mounting;
 		expect(mountChatMock).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({
-			initialConnectionIntent: { intentId: "intent-b", configurationId: "account-b" },
+			initialConnectionIntent: { intentId: "intent-b", configurationId: "account-b", modelId: "b-2" },
 		}));
 		expect(applyIntentMock).not.toHaveBeenCalled();
 	});
@@ -102,16 +103,16 @@ describe("chat view connection handoff", () => {
 			expect(options.initialConnectionIntent).toEqual({ intentId: "intent-a", configurationId: "account-a" });
 			readPending = options.readPendingConnectionIntent;
 			await mountingDelay;
-			expect(readPending()).toEqual({ intentId: "intent-b", configurationId: "account-b" });
+			expect(readPending()).toEqual({ intentId: "intent-b", configurationId: "account-b", modelId: "b-2" });
 			return { controller: { applyConnectionIntent: applyIntentMock, dispose: disposeMock } };
 		});
 		const mounting = mountChatView(document.createElement("div"));
 		await vi.waitFor(() => expect(mountChatMock).toHaveBeenCalledOnce());
-		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-b", configurationId: "account-b" } });
-		expect(readPending()).toEqual({ intentId: "intent-b", configurationId: "account-b" });
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-b", configurationId: "account-b", modelId: "b-2" } });
+		expect(readPending()).toEqual({ intentId: "intent-b", configurationId: "account-b", modelId: "b-2" });
 		releaseMount();
 		await mounting;
-		expect(applyIntentMock).toHaveBeenCalledWith({ intentId: "intent-b", configurationId: "account-b" });
+		expect(applyIntentMock).toHaveBeenCalledWith({ intentId: "intent-b", configurationId: "account-b", modelId: "b-2" });
 		expect(readPending()).toBeUndefined();
 		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-c", configurationId: "account-c" } });
 		expect(applyIntentMock).toHaveBeenLastCalledWith({ intentId: "intent-c", configurationId: "account-c" });
@@ -122,6 +123,7 @@ describe("chat view connection handoff", () => {
 		await mountChatView(document.createElement("div"));
 		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-b", configurationId: "account-b" } });
 		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { configurationId: "account-a" } });
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-a", configurationId: "account-a", modelId: " " } });
 		expect(applyIntentMock).toHaveBeenCalledTimes(1);
 		window.dispatchEvent(new Event("beforeunload"));
 		expect(unlistenMock).toHaveBeenCalledOnce();

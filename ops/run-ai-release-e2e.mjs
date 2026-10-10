@@ -13,7 +13,7 @@
 //   3. restart    冷启动读回连接 / 验证状态 / 凭据，并用同一连接发首条消息。
 //   4. cross-window 主窗口改设置后 pet-chat 标签第二窗口 refresh 读到新状态。
 //   5. backup     pet-console 标签第二窗口执行凭据密封 / 恢复（脱敏摘要）。
-//   6. connection-entry 真实连接卡进入新 / 已有聊天窗口，双 loopback 账号发送与重开。
+//   6. connection-entry 真实连接卡 / 模型行进入聊天，指定非默认模型和双账号发送与重开。
 //   7. cleanup    删除全部 e2e 连接与本机凭据。
 //
 // 全程不使用真实网络、真实 Key 或真实账单；app stdout 与隔离 HOME 内除
@@ -221,6 +221,39 @@ export function createResponsesProbeObservationChecks(observations) {
 	];
 }
 
+export function createConnectionEntryObservationChecks(accountAObservations, accountBObservations) {
+	const checks = [];
+	for (const [account, entries, expectedModels] of [
+		["A", accountAObservations, ["loopback-primary", "loopback-secondary"]],
+		["B", accountBObservations, ["loopback-primary"]],
+	]) {
+		const chat = entries.filter((entry) => entry.scenario === "guarded" && entry.method === "POST"
+			&& entry.path.endsWith("/chat/completions") && entry.stream === true);
+		checks.push({
+			id: `fixture:connection-entry-account-${account}-correct-synthetic-key-and-model`,
+			ok: chat.length > 0 && chat.every((entry) => entry.status === 200 && entry.authorization === "present" && expectedModels.includes(entry.modelId)),
+			expected: `authenticated successful streaming ${expectedModels.join(",")}`,
+			actual: chat.length,
+		}, {
+			id: `fixture:connection-entry-account-${account}-no-wrong-account-credential`,
+			ok: entries.every((entry) => entry.note !== "wrong-token" && entry.note !== "missing-token"),
+			expected: true,
+			actual: entries.every((entry) => entry.note !== "wrong-token" && entry.note !== "missing-token"),
+		});
+		for (const modelId of expectedModels) {
+			const requests = chat.filter((entry) => entry.modelId === modelId && entry.status === 200 && entry.authorization === "present");
+			const minimum = modelId === "loopback-primary" ? 2 : 1;
+			checks.push({
+				id: `fixture:connection-entry-account-${account}-${modelId}-real-requests`,
+				ok: requests.length >= minimum,
+				expected: `>=${minimum}`,
+				actual: requests.length,
+			});
+		}
+	}
+	return checks;
+}
+
 function renderMarkdownReport(report) {
 	const lines = [];
 	lines.push(`# AI 模型配置发行 E2E 报告（${report.meta.generatedAt}）`);
@@ -421,14 +454,8 @@ async function main() {
 			if (action === "connection-entry") {
 				const accountBObservations = accountBFixture.observations();
 				allFixtureObservations.push(...accountBObservations.map((entry) => ({ action, fixtureAccount: "B", ...entry })));
-				for (const [account, entries] of [["A", observations], ["B", accountBObservations]]) {
-					const chat = entries.filter((entry) => entry.scenario === "guarded" && entry.method === "POST" && entry.path.endsWith("/chat/completions") && entry.stream === true);
-					assertCheck(orchestratorChecks, `fixture:connection-entry-account-${account}-same-model-correct-synthetic-key`,
-						chat.length > 0 && chat.every((entry) => entry.status === 200 && entry.authorization === "present" && entry.modelId === "loopback-primary"),
-						"authenticated successful streaming loopback-primary", chat.length);
-					assertCheck(orchestratorChecks, `fixture:connection-entry-account-${account}-no-wrong-account-credential`,
-						entries.every((entry) => entry.note !== "wrong-token" && entry.note !== "missing-token"), true,
-						entries.filter((entry) => entry.note === "wrong-token" || entry.note === "missing-token").length === 0);
+				for (const check of createConnectionEntryObservationChecks(observations, accountBObservations)) {
+					assertCheck(orchestratorChecks, check.id, check.ok, check.expected, check.actual);
 				}
 			}
 			if (action === "configure") {
@@ -543,7 +570,7 @@ async function main() {
 					"冷重启读回连接 / 验证状态 / 凭据并发送首条消息（restart）",
 					"跨窗口设置刷新（pet-chat 标签第二窗口 refresh，cross-window）",
 					"凭据密封 / 恢复（pet-console 标签第二窗口，脱敏摘要，backup）",
-					"真实控制台卡片 -> 新 / 已有聊天窗口 -> 目标模型 -> composer/native streaming 双 loopback 账号发送，旧历史保留与关闭重开（connection-entry）",
+					"真实控制台卡片 / 模型行 -> 新 / 已有聊天窗口 -> 非默认模型无需选模 -> composer/native streaming 双 loopback 账号发送，旧历史保留与关闭重开（connection-entry）",
 					"删除连接与本机凭据（cleanup）",
 					"IPC 边界：批量明文命令不可调用、refs 列表无值、备份命令窗口边界（configure）",
 					"全部合成 token（当前 Key 与轮换旧 Key）不出现在 stdout / 报告 / credentials.json 之外的隔离文件",
@@ -562,6 +589,8 @@ async function main() {
 			report.coverage.covered = [
 				"真实连接卡 -> shell 新建 WebView pet-chat -> 唯一模型 -> 实际 composer/native streaming 发送",
 				"已有 pet-chat -> 第二连接卡 -> 仅目标连接多模型 -> 选择同名模型 -> 不同 loopback endpoint 和不同合成凭据真实发送",
+				"真实模型总览 A2 行 -> 新建 pet-chat -> A1/A2 中直接使用 A2 无需 picker -> 实际 model=loopback-secondary；连接测试模型及固定默认仍是 A1",
+				"真实 A/B 同名模型行 -> 已有 pet-chat 无需 picker -> 两个 loopback endpoint 和独立合成凭据分别真实发送 loopback-primary",
 				"SQLite 会话 selection、旧 A 历史、canonical lastUsedModel、固定默认分离与普通关闭重开恢复",
 				"两个 loopback fixture 分别校验合成 token，观察 endpoint、model id、stream 与 Authorization 存在性",
 				"合成 token 不出现在 stdout、报告或隔离 HOME 的 credentials.json 之外",

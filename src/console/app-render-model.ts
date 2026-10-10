@@ -10,6 +10,7 @@ import type { RenderConsoleMarkupOptions } from "./app-rendering";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
 import type { AppUpdateService } from "../update/app-update-service";
+import { normalizeAiModelOverviewFilters } from "./ai-settings-model-overview";
 
 /**
  * degraded 占位：AI 持久化不可用时 render 模型仍需要满足类型，
@@ -55,6 +56,13 @@ export function createConsoleRenderModel({
 }: CreateConsoleRenderModelOptions): RenderConsoleMarkupOptions {
 	const preferences = preferencesState.getPreferences();
 	const aiState = aiSettingsState.getSnapshot();
+	const aiConfigurations = aiSettingsStore?.getConfigurations() ?? [];
+	const filters = normalizeAiModelOverviewFilters(aiConfigurations, {
+		query: aiState.aiModelSearchQuery, service: aiState.aiModelServiceFilter,
+		configurationId: aiState.aiModelConfigurationFilter,
+	});
+	aiSettingsState.setAiModelServiceFilter(filters.service);
+	aiSettingsState.setAiModelConfigurationFilter(filters.configurationId);
 	const surfaceSnapshot = surfaceState.getSnapshot();
 
 	return {
@@ -81,6 +89,11 @@ export function createConsoleRenderModel({
 		aiSettingsFormMode: aiState.aiSettingsFormMode,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,
 		aiSettingsPage: aiState.aiSettingsPage,
+		aiModelSearchQuery: filters.query,
+		aiModelServiceFilter: filters.service,
+		aiModelConfigurationFilter: filters.configurationId,
+		aiSettingsEditingModelId: aiState.aiSettingsEditingModelId,
+		pendingAiModelTest: aiState.pendingAiModelTest,
 		aiFirstRunSetupView: aiState.aiFirstRunSetupView,
 		openAiConfigurationMenuId: aiState.openAiConfigurationMenuId,
 		aiConfigurationOverviewId: aiState.aiConfigurationOverviewId,
@@ -93,7 +106,7 @@ export function createConsoleRenderModel({
 			aiState.aiSettingsFormDraft.apiFormat,
 			aiState.aiSettingsFormDraft.servicePresetId,
 		),
-		aiConfigurations: aiSettingsStore?.getConfigurations() ?? [],
+		aiConfigurations,
 		defaultChatModel: aiSettingsStore?.getDefaultChatModel() ?? null,
 		titleTaskModel: aiSettingsStore?.getTitleTaskModel() ?? null,
 		aiCredentialStore: aiCredentialStore ?? createNoopAiCredentialStore(),

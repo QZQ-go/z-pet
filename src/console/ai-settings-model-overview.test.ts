@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
+import { createMemoryAiSettingsStore, type AiSettingsConfiguration } from "../ai/ai-settings-store";
+import {
+	createAiModelOverviewRows,
+	filterAiModelOverviewRows,
+	getAiModelOverviewService,
+	getEnabledAiConfigurationModels,
+	normalizeAiModelOverviewFilters,
+} from "./ai-settings-model-overview";
+
+function configuration(id: string, overrides: Partial<AiSettingsConfiguration> = {}): AiSettingsConfiguration {
+	return {
+		id,
+		credentialRef: `ai-connection:${id}`,
+		providerId: "openai-compatible",
+		servicePresetId: "custom-openai-compatible",
+		serviceName: id,
+		modelId: "shared",
+		modelIds: ["shared"],
+		models: [{ id: "shared", enabled: true, source: "manual" }],
+		testRevision: 0,
+		...overrides,
+	};
+}
+
+describe("AI model overview rows", () => {
+	it("preserves deterministic connection/model identity for the same model in two accounts", () => {
+		const credentials = createMemoryAiCredentialStore();
+		const configurations = [
+			configuration("personal", {
+				models: [
+					{ id: "shared", displayName: " Shared Model ", enabled: true, source: "manual" },
+					{ id: "other", enabled: true, source: "remote" },
+				],
+			}),
+			configuration("work"),
+		];
+		const rows = createAiModelOverviewRows(configurations, credentials);
+		expect(rows.map((row) => [row.configurationId, row.modelId])).toEqual([
+			["personal", "shared"], ["personal", "other"], ["work", "shared"],
+		]);
+		expect(new Set(rows.map((row) => row.key)).size).toBe(3);
+		expect(rows.map((row) => JSON.parse(row.key))).toEqual(rows.map((row) => [row.configurationId, row.modelId]));
+		expect(rows[0].label).toBe("Shared Model");
+		expect(rows.map((row) => row.canRemove)).toEqual([true, true, false]);
+		expect(createAiModelOverviewRows(configurations, credentials)).toEqual(rows);
+	});
+
+	it("excludes recommended and remote candidates until they are enabled", () => {
+		const saved = configuration("saved", {
+			models: [
+				{ id: "shared", enabled: true, source: "manual" },
+				{ id: "recommended-only", enabled: false, source: "recommended" },
+				{ id: "remote-only", enabled: false, source: "remote" },
+			],
+		});
+		expect(getEnabledAiConfigurationModels(saved).map((model) => model.id)).toEqual(["shared"]);
+		expect(createAiModelOverviewRows([saved], createMemoryAiCredentialStore()).map((row) => row.modelId)).toEqual(["shared"]);
+	});
+
+	it("does not revive an all-disabled connection from its legacy test-model IDs", () => {
+		const settings = createMemoryAiSettingsStore();
+		const saved = settings.saveConfiguration(configuration("disabled", {
+			models: [{ id: "shared", enabled: false, source: "remote" }],
+			modelIds: ["shared"],
+		}));
+		expect(saved.modelIds).toContain("shared");
+		expect(getEnabledAiConfigurationModels(saved)).toEqual([]);
+		expect(createAiModelOverviewRows([saved], createMemoryAiCredentialStore())).toEqual([]);
+	});
+
+	it("groups compatible accounts by their explicit service preset rather than transport", () => {
+		const deepseek = configuration("deepseek-personal", { servicePresetId: "deepseek", serviceName: "Personal account" });
+		const secondDeepseek = configuration("deepseek-work", { servicePresetId: "deepseek", serviceName: "Work account" });
+		const kimi = configuration("kimi", { servicePresetId: "moonshot-kimi" });
+		expect(getAiModelOverviewService(deepseek)).toEqual({ key: "deepseek", name: "DeepSeek" });
+		expect(getAiModelOverviewService(secondDeepseek)).toEqual(getAiModelOverviewService(deepseek));
+		expect(getAiModelOverviewService(kimi)).toEqual({ key: "moonshot-kimi", name: "Moonshot / Kimi" });
+		const rows = createAiModelOverviewRows([deepseek, secondDeepseek, kimi], createMemoryAiCredentialStore());
+		expect(filterAiModelOverviewRows(rows, { query: "", service: "deepseek", configurationId: null }).map((row) => row.configurationId)).toEqual(["deepseek-personal", "deepseek-work"]);
+	});
+
+	it("keeps custom sources distinct and does not infer branding from endpoint or name", () => {
+		const named = configuration("custom-a", { serviceName: "DeepSeek", baseURL: "https://api.deepseek.com" });
+		const unnamed = configuration("custom-b", { servicePresetId: undefined, serviceName: " ", baseURL: "https://api.deepseek.com" });
+		expect(getAiModelOverviewService(named)).toEqual({ key: "custom:custom-a", name: "DeepSeek" });
+		const source = getAiModelOverviewService(unnamed);
+		expect(source.key).toBe("custom:custom-b");
+		expect(source.name).not.toBe("DeepSeek");
+		expect(source.name.trim()).not.toBe("");
+	});
+
+	it("searches model labels, IDs, account names and user-facing services without changing configuration", () => {
+		const configurations = [
+			configuration("account-a", { servicePresetId: "deepseek", serviceName: "Research account", models: [{ id: "shared-id", displayName: "Analysis Model", enabled: true, source: "manual" }] }),
+			configuration("account-b", { servicePresetId: "moonshot-kimi", serviceName: "Work account" }),
+		];
+		const before = structuredClone(configurations);
+		const rows = createAiModelOverviewRows(configurations, createMemoryAiCredentialStore());
+		for (const query of [" analysis model ", "SHARED-ID", "Research", "deepseek"]) {
+			expect(filterAiModelOverviewRows(rows, { query, service: null, configurationId: null }).map((row) => row.configurationId)).toEqual(["account-a"]);
+		}
+		expect(filterAiModelOverviewRows(rows, { query: "shared", service: null, configurationId: "account-b" }).map((row) => row.configurationId)).toEqual(["account-b"]);
+		expect(filterAiModelOverviewRows(rows, { query: "unmatched", service: null, configurationId: null })).toEqual([]);
+		expect(configurations).toEqual(before);
+	});
+
+	it("resets deleted connection/service filters and preserves the current search and surviving scope", () => {
+		const configurations = [configuration("survivor", { servicePresetId: "deepseek" })];
+		expect(normalizeAiModelOverviewFilters(configurations, { query: "Current query", service: "moonshot-kimi", configurationId: "deleted" })).toEqual({ query: "Current query", service: null, configurationId: null });
+		expect(normalizeAiModelOverviewFilters(configurations, { query: "Current query", service: "deepseek", configurationId: "deleted" })).toEqual({ query: "Current query", service: "deepseek", configurationId: null });
+		const valid = { query: "", service: "deepseek", configurationId: "survivor" };
+		expect(normalizeAiModelOverviewFilters(configurations, valid)).toEqual(valid);
+	});
+
+	it("keeps credential state at connection scope and does not report missing keys for local services", () => {
+		const credentials = createMemoryAiCredentialStore({ "ai-connection:with-key": "synthetic-key" });
+		const rows = createAiModelOverviewRows([
+			configuration("with-key"), configuration("missing-key"),
+			configuration("local", { providerId: "openai-compatible", servicePresetId: "ollama" }),
+			configuration("optional", { authPolicy: "optional" }),
+		], credentials);
+		expect(rows.map((row) => row.missingCredential)).toEqual([false, true, false, false]);
+		expect(rows[0].credentialLabel).not.toBe(rows[1].credentialLabel);
+		expect(rows[2].credentialLabel).toBe(rows[3].credentialLabel);
+		expect(rows.every((row) => row.status === "untested")).toBe(true);
+	});
+
+	it("assigns test results and pending status only to the exact connection/model pair", () => {
+		const tested = configuration("tested", {
+			models: [{ id: "shared", enabled: true, source: "manual" }, { id: "other", enabled: true, source: "manual" }],
+			connectionTest: { modelId: "shared", testedAt: "2026-10-10T12:00:00Z", ok: true },
+		});
+		const configurations = [tested, configuration("another-account")];
+		const credentials = createMemoryAiCredentialStore();
+		expect(createAiModelOverviewRows(configurations, credentials).map((row) => row.status)).toEqual(["success", "untested", "untested"]);
+		expect(createAiModelOverviewRows(configurations, credentials, { configurationId: "tested", modelId: "other" }).map((row) => row.status)).toEqual(["success", "pending", "untested"]);
+		expect(createAiModelOverviewRows(configurations, credentials, { configurationId: "another-account", modelId: "shared" }).map((row) => row.status)).toEqual(["success", "untested", "pending"]);
+		const failure = { ...tested, connectionTest: { modelId: "other", testedAt: "2026-10-10T12:01:00Z", ok: false } };
+		expect(createAiModelOverviewRows([failure], credentials).map((row) => row.status)).toEqual(["untested", "failure"]);
+	});
+
+	it("drops old results after a real configuration revision and rejects late test completion", () => {
+		const settings = createMemoryAiSettingsStore();
+		const saved = settings.saveConfiguration(configuration("tested"));
+		const result = { modelId: "shared", testedAt: "2026-10-10T12:00:00Z", ok: true };
+		expect(settings.recordConnectionTest(saved.id, result, saved.testRevision)).toBe(true);
+		const credentials = createMemoryAiCredentialStore();
+		expect(createAiModelOverviewRows(settings.getConfigurations(), credentials)[0].status).toBe("success");
+		settings.saveConfiguration({ ...saved, serviceName: "Renamed connection" });
+		expect(settings.recordConnectionTest(saved.id, result, saved.testRevision)).toBe(false);
+		expect(createAiModelOverviewRows(settings.getConfigurations(), credentials)[0].status).toBe("untested");
+		settings.deleteConfiguration(saved.id);
+		expect(settings.recordConnectionTest(saved.id, result, saved.testRevision)).toBe(false);
+		expect(createAiModelOverviewRows(settings.getConfigurations(), credentials, { configurationId: saved.id, modelId: "shared" })).toEqual([]);
+	});
+});

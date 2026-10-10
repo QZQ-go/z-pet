@@ -16,17 +16,19 @@ import {
 
 export function createAiSettingsConnectionTestSnapshot(
 	configuration: AiSettingsConfiguration,
+	modelId: string = configuration.modelId,
 ): AiSettingsSnapshot & { credentialPolicy?: AiCredentialPolicy } {
 	const connectionTestSnapshot: AiSettingsSnapshot & {
 		credentialPolicy?: AiCredentialPolicy;
 	} = {
 		providerId: configuration.providerId,
 		servicePresetId: configuration.servicePresetId,
-		modelId: configuration.modelId,
+		modelId,
 		apiFormat: configuration.apiFormat,
 		credentialRef: configuration.credentialRef,
+		authPolicy: configuration.authPolicy,
 		credentialPolicy: getCredentialPolicyForSnapshot(configuration),
-		models: configuration.models,
+		models: configuration.models.map((model) => ({ ...model })),
 	};
 
 	if (configuration.baseURL) {
@@ -38,23 +40,24 @@ export function createAiSettingsConnectionTestSnapshot(
 
 export function createAiSettingsConnectionTestFailureDiagnostic(
 	configuration: AiSettingsConfiguration,
+	modelId: string = configuration.modelId,
 ): AiConnectionDiagnostic {
 	return {
 		ok: false,
 		providerId: configuration.providerId,
-		modelId: configuration.modelId,
+		modelId,
 		baseURL: redactAiConnectionBaseURL(configuration.baseURL),
 		apiFormat: getAiConnectionApiFormat(
 			configuration.providerId,
-			configuration.modelId,
+			modelId,
 			configuration.apiFormat,
-			getAiConnectionModelMetadata(configuration, configuration.modelId),
+			getAiConnectionModelMetadata(configuration, modelId),
 		),
 		endpointKind: getAiConnectionEndpointKind(
 			configuration.providerId,
-			configuration.modelId,
+			modelId,
 			configuration.apiFormat,
-			getAiConnectionModelMetadata(configuration, configuration.modelId),
+			getAiConnectionModelMetadata(configuration, modelId),
 		),
 		credentialSource: "missing",
 		errorKind: "provider-unavailable",

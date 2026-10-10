@@ -82,6 +82,7 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 	const aiCredentialStore = createMemoryAiCredentialStore();
 	const aiSettingsStore = createMemoryAiSettingsStore(scenario === "ai-empty" ? undefined : {
 		providerId: "openai-compatible",
+		servicePresetId: "ollama",
 		serviceName: "Local endpoint",
 		modelId: "local-model",
 		modelIds: ["local-model", "local-fast"],
@@ -89,9 +90,9 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 	});
 	if (scenario?.startsWith("ai-") && scenario !== "ai-empty") {
 		const longName = "陪伴与创作专用连接——用于检查名称、模型和行内操作在紧凑窗口中的排布";
-		const models = Array.from({ length: 14 }, (_, index) => ({
+		const models = Array.from({ length: scenario === "ai-overview" ? 5 : 14 }, (_, index) => ({
 			id: index === 0 ? "companion-model-with-a-long-name-for-layout-checking" : `companion-model-${index + 1}`,
-			enabled: index < 10,
+			enabled: index < (scenario === "ai-overview" ? 3 : 10),
 			source: "manual",
 		}));
 		const configured = aiSettingsStore.saveConfiguration({
@@ -100,10 +101,13 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 			modelId: models[0].id, models,
 		});
 		aiCredentialStore.setCredential(configured.credentialRef, "ui-fixture-placeholder");
-		aiSettingsStore.saveConfiguration({
+		if (scenario !== "ai-overview") aiSettingsStore.saveConfiguration({
 			providerId: "openai", serviceName: "待配置的备用连接",
 			baseURL: "https://missing.example.invalid/v1", modelId: "backup-model",
 		});
+		if (scenario === "ai-overview") aiSettingsStore.recordConnectionTest(configured.id, {
+			modelId: models[1].id, testedAt: "2026-10-10T12:00:00Z", ok: true,
+		}, configured.testRevision);
 		aiSettingsStore.setLastUsedModel({ configurationId: configured.id, modelId: configured.modelId });
 	}
 

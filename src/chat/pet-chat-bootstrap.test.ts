@@ -681,7 +681,7 @@ describe('pet chat bootstrap', () => {
       const root = document.createElement('div');
       const settings = createMemoryAiSettingsStore({ configurations: [
         { id: 'initial-a', credentialRef: 'ai-connection:initial-a', providerId: 'ollama', modelId: 'shared', modelIds: ['shared'] },
-        { id: 'newest-b', credentialRef: 'ai-connection:newest-b', providerId: 'ollama', modelId: 'shared', modelIds: ['shared'] },
+        { id: 'newest-b', credentialRef: 'ai-connection:newest-b', providerId: 'ollama', modelId: 'shared', modelIds: ['shared', 'other'] },
       ] });
       let resolveSettings!: (value: typeof settings) => void;
       const bootstrap = bootstrapAiPersistence({
@@ -693,18 +693,18 @@ describe('pet chat bootstrap', () => {
         timeoutMs: 60_000,
       });
       const store = createMemoryConversationStore();
-      let pending: { intentId: string; configurationId: string } | undefined;
+      let pending: { intentId: string; configurationId: string; modelId?: string } | undefined;
       const mounting = mountDefaultPetChatApp(root, {
         aiPersistenceBootstrap: bootstrap, conversationStore: store,
         initialConnectionIntent: { intentId: 'old-entry', configurationId: 'initial-a' },
         readPendingConnectionIntent: () => pending,
         readCredentialStatus: async () => 'available',
       });
-      pending = { intentId: 'newest-entry', configurationId: 'newest-b' };
+      pending = { intentId: 'newest-entry', configurationId: 'newest-b', modelId: 'other' };
       resolveSettings(settings);
       const mounted = await mounting;
       expect(await mounted.controller!.applyConnectionIntent(pending)).toMatchObject({
-        status: 'applied', selection: { configurationId: 'newest-b', modelId: 'shared' },
+        status: 'applied', selection: { configurationId: 'newest-b', modelId: 'other' },
       });
       expect((await store.listSessions()).some(session => session.modelSelection?.configurationId === 'initial-a')).toBe(false);
       mounted.controller?.dispose();
@@ -760,7 +760,7 @@ describe('pet chat bootstrap', () => {
     it('keeps a failed initial intent blocked when AI persistence recovers until a new retry', async () => {
       const root = document.createElement('div');
       const settings = createMemoryAiSettingsStore({ configurations: [{
-        id: 'target-b', credentialRef: 'ai-connection:target-b', providerId: 'openai', modelId: 'shared-model', modelIds: ['shared-model'],
+        id: 'target-b', credentialRef: 'ai-connection:target-b', providerId: 'openai', modelId: 'shared-model', modelIds: ['shared-model', 'other-model'],
       }] });
       const credentials = createMemoryAiCredentialStore();
       const createCanonicalStores = vi.fn(() => ({
@@ -770,7 +770,7 @@ describe('pet chat bootstrap', () => {
       const bootstrap = bootstrapAiPersistence({ isTauri: () => true, createCanonicalStores, timeoutMs: 60_000 });
       await bootstrap.whenSettled();
       const store = createMemoryConversationStore();
-      const intent = { intentId: 'failed-b', configurationId: 'target-b' };
+      const intent = { intentId: 'failed-b', configurationId: 'target-b', modelId: 'other-model' };
       const mounted = await mountDefaultPetChatApp(root, {
         aiPersistenceBootstrap: bootstrap, conversationStore: store, initialConnectionIntent: intent,
         readCredentialStatus: async () => 'available',
@@ -778,7 +778,7 @@ describe('pet chat bootstrap', () => {
       expect(await mounted.controller!.applyConnectionIntent(intent)).toMatchObject({ status: 'unavailable' });
       createCanonicalStores.mockReturnValue({ settings: Promise.resolve(settings), credentials: Promise.resolve(credentials) });
       bootstrap.retry();
-      await vi.waitFor(() => expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('shared-model'));
+      await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.disabled).toBe(false));
       expect(root.querySelector('[data-chat-connection-intent-notice]')?.textContent).toContain('重试');
       const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
       input.value = '恢复后仍不允许发送旧目标';
@@ -787,7 +787,9 @@ describe('pet chat bootstrap', () => {
       expect(await mounted.controller!.applyConnectionIntent(intent)).toMatchObject({ status: 'unavailable' });
       input.value = '';
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      expect(await mounted.controller!.applyConnectionIntent({ ...intent, intentId: 'retry-b' })).toMatchObject({ status: 'applied' });
+      root.querySelector<HTMLButtonElement>('[data-chat-connection-intent-retry]')!.click();
+      await vi.waitFor(async () => expect((await store.getSession({ sessionId: (await store.getActiveSessionId())! }))?.modelSelection).toEqual({ configurationId: 'target-b', modelId: 'other-model' }));
+      expect(root.querySelector('[data-chat-model-switch]')?.getAttribute('aria-expanded')).toBe('false');
       mounted.controller?.dispose();
     });
   });
