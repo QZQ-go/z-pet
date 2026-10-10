@@ -42,7 +42,6 @@
 | --- | --- | --- |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 | [ZP-2026-0023.1](./ready/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) | macOS 原生聊天 Unicode 输入 E2E 最小闭环 | 2026-10-10 |
-| [ZP-2026-0116](./ready/ZP-2026-0116-ai-model-overview-workspace.md) | AI 设置模型总览与连接独立维护 | 2026-10-10 |
 | [ZP-2026-0117](./ready/ZP-2026-0117-skill-routing-and-reference-loading.md) | 内置 Skill 总纲收敛与 Reference 按需阅读 | 2026-10-10 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-04 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
