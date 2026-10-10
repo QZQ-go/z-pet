@@ -43,6 +43,17 @@ export function sanitizePetSuiteAvatar<TRef = SuiteAssetRef>(
   return { schemaVersion: 1, assetRef, source: { assetRef: sourceRef, crop } };
 }
 
+/**
+ * The built-in avatar belongs to the template-seeded default suite. A copy of
+ * that ref on a user/imported suite is legacy projection residue, not a
+ * selectable custom avatar.
+ */
+export function isDefaultPetSuiteAvatar(
+  avatar: PetSuiteAvatar | undefined,
+): boolean {
+  return avatar?.assetRef.type === 'system' && avatar.assetRef.assetId === 'default-pet/avatar';
+}
+
 function sanitizeAvatarAssetRef(value: unknown): SuiteAssetRef | undefined {
   const ref = sanitizeSuiteAssetRef(value);
   if (!ref || (ref.type === 'system' && !BUILT_IN_ASSET_REGISTRY[ref.assetId])) return undefined;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   clonePetSuiteAvatar,
+  isDefaultPetSuiteAvatar,
   isPetSuiteAvatarCropSquare,
   sanitizePetSuiteAvatar,
 } from './pet-suite-avatar';
@@ -28,5 +29,17 @@ describe('pet suite avatar model', () => {
       assetRef: { type: 'user', assetId: 'user:avatar' },
       source: { assetRef: { type: 'user', assetId: 'user:source' }, crop: { x: 0, y: 0, width: 2, height: 1 } },
     })).toBeUndefined();
+  });
+
+  it('identifies the template-owned default avatar ref', () => {
+    expect(isDefaultPetSuiteAvatar({
+      schemaVersion: 1,
+      assetRef: { type: 'system', assetId: 'default-pet/avatar' },
+    })).toBe(true);
+    expect(isDefaultPetSuiteAvatar({
+      schemaVersion: 1,
+      assetRef: { type: 'user', assetId: 'user:upload/avatar' },
+    })).toBe(false);
+    expect(isDefaultPetSuiteAvatar(undefined)).toBe(false);
   });
 });

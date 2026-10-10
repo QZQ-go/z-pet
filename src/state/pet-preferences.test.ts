@@ -937,6 +937,44 @@ describe("pet-preferences", () => {
 		expect(preferences.suiteLibrary.suites[0]).not.toHaveProperty("aiPersona");
 	});
 
+	it("drops legacy default avatar pollution from non-template suites", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "user-ganyu-suite",
+				suites: [
+					{
+						id: "user-ganyu-suite",
+						name: "Q版甘雨",
+						provenance: { type: "imported" },
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:upload/ganyu-idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						avatar: {
+							schemaVersion: 1,
+							assetRef: { type: "system", assetId: "default-pet/avatar" },
+						},
+					},
+				],
+			},
+		});
+
+		expect(preferences.avatar).toBeUndefined();
+		expect(preferences.suiteLibrary.suites[0]).not.toHaveProperty("avatar");
+	});
+
 	it("migrates legacy top-level AI persona into the fallback suite", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1,

@@ -90,7 +90,11 @@ import type {
   SuiteAppearanceRefs,
   SuiteAssetRef,
 } from './pet-preferences-types';
-import { clonePetSuiteAvatar, sanitizePetSuiteAvatar } from './pet-suite-avatar';
+import {
+  clonePetSuiteAvatar,
+  isDefaultPetSuiteAvatar,
+  sanitizePetSuiteAvatar,
+} from './pet-suite-avatar';
 import { sanitizePackageMetadata } from '../suite/pet-suite-package-metadata';
 import { sanitizePetSuiteInteractionProfile } from '../suite/pet-suite-interaction-profile';
 import {
@@ -758,6 +762,9 @@ function sanitizeSuite(
   const routedTriggerBindings = actionRoutes && hasExplicitActionRoutes
     ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, nextTriggerBindings)
     : nextTriggerBindings;
+  const nextAvatar = sanitizePetSuiteAvatar(candidate.avatar ?? fallbackAvatar);
+  const shouldDropLegacyDefaultAvatar = provenance.type !== 'template-seeded' &&
+    isDefaultPetSuiteAvatar(nextAvatar);
 
   return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id,
@@ -795,8 +802,8 @@ function sanitizeSuite(
       : shouldBackfillDefaultSystemAssets
         ? createDefaultSystemSuiteGalleryItems(id)
         : cloneGalleryItems(fallback.galleryItems),
-    ...(sanitizePetSuiteAvatar(candidate.avatar ?? fallbackAvatar)
-      ? { avatar: sanitizePetSuiteAvatar(candidate.avatar ?? fallbackAvatar) }
+    ...(nextAvatar && !shouldDropLegacyDefaultAvatar
+      ? { avatar: nextAvatar }
       : {}),
     ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
       dropDefaultPersona: provenance.type !== 'template-seeded',
