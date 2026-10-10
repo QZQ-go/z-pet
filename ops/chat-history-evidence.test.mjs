@@ -12,13 +12,15 @@ function result(id, value) { return { role: "tool", tool_call_id: id, content: J
 
 function fixture() {
   const initial = [{ role: "system", content: "Synthetic test prompt. sk-private-test-token" }, { role: "user", content: QUESTION }];
-  const guide = [...initial, call("guide", "skills_load", { skillId: "builtin/chat-history" }),
-    result("guide", { ok: true, skillId: "builtin/chat-history", body: "PRIVATE_GUIDE_BODY" })];
-  const listing = [...guide, call("list", "ls", { path: "zpet-history:/" }),
+  const guide = [...initial, call("guide", "skills_load", { skillId: "builtin/zpet-guide" }),
+    result("guide", { ok: true, skillId: "builtin/zpet-guide", body: "PRIVATE_GUIDE_BODY" })];
+  const reference = [...guide, call("reference", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/chat-history.md" }),
+    result("reference", { ok: true, skillId: "builtin/zpet-guide", path: "references/chat-history.md", content: "PRIVATE_REFERENCE_BODY" })];
+  const listing = [...reference, call("list", "ls", { path: "zpet-history:/" }),
     result("list", { ok: true, entries: [{ sessionId: "history-e2e-session-1", path: PATH }] })];
   const reading = [...listing, call("read", "read", { path: PATH, offset: 1, limit: 4 }), result("read", { ok: true, content: FACT })];
   return { coverage: { complete: true, warnings: [] }, requests: [{ sessionId: "history-e2e-session-5", outcome: "completed", backend: "pi",
-    coverage: { complete: true, warnings: [] }, events: [initial, guide, listing, reading].map((messages, index) => ({ stage: "worker-diagnostic",
+    coverage: { complete: true, warnings: [] }, events: [initial, guide, reference, listing, reading].map((messages, index) => ({ stage: "worker-diagnostic",
       data: { stage: "provider.request", detail: { modelTurn: index + 1, body: { messages, tools: [{ description: "UNRETAINED_TOOL_SCHEMA" }] } } } })) }] };
 }
 
@@ -28,18 +30,20 @@ describe("synthetic chat-history model evidence projection", () => {
   it("proves exact loaded Skill, ordered logical tools and bounded source entry without retaining bodies", () => {
     const report = summarizeHistoryEvidence(fixture());
     expect(report.status).toBe("chat-history-evidence-ok");
-    expect(report.loadedChatHistoryGuide).toBe("builtin/chat-history");
+    expect(report.loadedChatHistoryGuide).toBe("builtin/zpet-guide");
+    expect(report.loadedChatHistoryReference).toBe("references/chat-history.md");
+    expect(report.coverage.incompleteProviderTurns).toEqual([]);
     expect(report.historyTools).toEqual([{ tool: "ls", path: "zpet-history:/", ok: true }, { tool: "read", path: PATH, ok: true }]);
-    expect(report.providerTurns.map((turn) => turn.historyMarkers)).toEqual([[], [], [], ["selected-first"]]);
+    expect(report.providerTurns.map((turn) => turn.historyMarkers)).toEqual([[], [], [], [], ["selected-first"]]);
     const raw = JSON.stringify(report);
-    for (const privateValue of [QUESTION, FACT, "sk-private-test-token", "PRIVATE_GUIDE_BODY", "UNRETAINED_TOOL_SCHEMA"]) expect(raw).not.toContain(privateValue);
+    for (const privateValue of [QUESTION, FACT, "sk-private-test-token", "PRIVATE_GUIDE_BODY", "PRIVATE_REFERENCE_BODY", "UNRETAINED_TOOL_SCHEMA"]) expect(raw).not.toContain(privateValue);
   });
 
   it("rejects a different successful Skill load", () => {
     const data = fixture();
     for (const event of data.requests[0].events.slice(1)) {
-      event.data.detail.body.messages[2] = call("guide", "skills_load", { skillId: "builtin/zpet-guide" });
-      event.data.detail.body.messages[3] = result("guide", { ok: true, skillId: "builtin/zpet-guide", body: "OTHER_GUIDE" });
+      event.data.detail.body.messages[2] = call("guide", "skills_load", { skillId: "builtin/hatch-pet" });
+      event.data.detail.body.messages[3] = result("guide", { ok: true, skillId: "builtin/hatch-pet", body: "OTHER_GUIDE" });
     }
     const report = summarizeHistoryEvidence(data);
     expect(checked(report, "evidence:exact-chat-history-guide-loaded")).toBe(false);
@@ -63,10 +67,10 @@ describe("synthetic chat-history model evidence projection", () => {
     const data = fixture();
     const messages = data.requests[0].events.at(-1).data.detail.body.messages;
     const nativePath = `${PATH}&size=6`;
-    messages[6] = call("read", "read", { path: nativePath, offset: 1, limit: 6 });
+    messages[8] = call("read", "read", { path: nativePath, offset: 1, limit: 6 });
     expect(summarizeHistoryEvidence(data).historyTools.at(-1).path).toBe(nativePath);
     expect(summarizeHistoryEvidence(data).status).toBe("chat-history-evidence-ok");
-    messages[6] = call("read", "read", { path: `${nativePath}&page=1&chunk=4&pattern=PRIVATE_QUERY_BODY&literal=true&ignoreCase=false` });
+    messages[8] = call("read", "read", { path: `${nativePath}&page=1&chunk=4&pattern=PRIVATE_QUERY_BODY&literal=true&ignoreCase=false` });
     const report = summarizeHistoryEvidence(data);
     expect(checked(report, "evidence:history-only-logical-read-tools")).toBe(true);
     expect(JSON.stringify(report)).not.toContain("PRIVATE_QUERY_BODY");
@@ -74,6 +78,26 @@ describe("synthetic chat-history model evidence projection", () => {
   });
 
   it("rejects history calls constructed before the guide result", () => {
+    const data = fixture();
+    const messages = data.requests[0].events.at(-1).data.detail.body.messages;
+    [messages[5], messages[6]] = [messages[6], messages[5]];
+    expect(checked(summarizeHistoryEvidence(data), "evidence:guide-result-before-history-query")).toBe(false);
+  });
+
+  it("requires the exact successful reference and matching tool call id", () => {
+    for (const replacement of [
+      result("other-call", { ok: true, skillId: "builtin/zpet-guide", path: "references/chat-history.md" }),
+      result("reference", { ok: true, skillId: "builtin/zpet-guide", path: "references/app-operations.md" }),
+      result("reference", { ok: false, code: "reference-not-found" }),
+    ]) {
+      const data = fixture();
+      data.requests[0].events.at(-1).data.detail.body.messages[5] = replacement;
+      expect(checked(summarizeHistoryEvidence(data), "evidence:exact-chat-history-reference-loaded")).toBe(false);
+      expect(summarizeHistoryEvidence(data).status).toBe("chat-history-evidence-failed");
+    }
+  });
+
+  it("rejects a reference called before the guide result", () => {
     const data = fixture();
     const messages = data.requests[0].events.at(-1).data.detail.body.messages;
     [messages[3], messages[4]] = [messages[4], messages[3]];
@@ -112,7 +136,7 @@ describe("synthetic chat-history model evidence projection", () => {
   it("does not include unsafe logical path arguments in the report", () => {
     const data = fixture();
     const messages = data.requests[0].events.at(-1).data.detail.body.messages;
-    messages[6] = call("read", "read", { path: `${PATH}&apiKey=private-path-token` });
+    messages[8] = call("read", "read", { path: `${PATH}&apiKey=private-path-token` });
     const report = summarizeHistoryEvidence(data);
     expect(checked(report, "evidence:history-only-logical-read-tools")).toBe(false);
     expect(JSON.stringify(report)).not.toContain("private-path-token");

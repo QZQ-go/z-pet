@@ -40,6 +40,25 @@ function snapshot(overrides: Partial<PetSkillRegistrySnapshot> = {}): PetSkillRe
 			},
 			{
 				descriptor: {
+					skillId: 'builtin/zpet-guide',
+					name: 'zpet-guide',
+					description: 'Route z-pet operations and references.',
+					sourceKind: 'builtin',
+					sourceLabel: 'builtin',
+					directoryPath: '/app/skills/zpet-guide',
+					fingerprint: 'c'.repeat(64),
+					entryBytes: 120,
+					updatedAt: 1,
+					hasScripts: false,
+					unknownFrontmatter: {
+						'x-zpet-display-name-zh-CN': 'z-pet 使用指南',
+						'x-zpet-display-description-zh-CN': '按需查找操作、数据和历史资料。',
+					},
+				},
+				diagnostic: 'ready',
+			},
+			{
+				descriptor: {
 					skillId: 'import/banana-image-gen',
 					name: 'banana-image-gen',
 					description: 'Generate images.',
@@ -113,6 +132,7 @@ describe('assistant skills console panel', () => {
 		expect(root.querySelectorAll('[data-skill-invocation]')).toHaveLength(0);
 		expect(root.querySelectorAll('[data-skill-invocation-menu]')).toHaveLength(0);
 		expect(root.textContent).toContain('创建桌宠');
+		expect(root.textContent).toContain('z-pet 使用指南');
 		expect(root.textContent).toContain('$hatch-pet');
 		expect(root.textContent).not.toContain('Hatch a new pet.');
 		expect(root.textContent).toContain('banana-image-gen');
@@ -136,8 +156,9 @@ describe('assistant skills console panel', () => {
 	it('shows discovered globals as available skills without per-item invocation controls', async () => {
 		const skillId = 'global:agents/banana-image-gen';
 		const snap = snapshot({ policy: { externalDiscovery: true }, imports: [] });
-		snap.skills[1].descriptor = {
-			...snap.skills[1].descriptor,
+		const imported = snap.skills.find((skill) => skill.descriptor.name === 'banana-image-gen')!;
+		imported.descriptor = {
+			...imported.descriptor,
 			skillId,
 			sourceKind: 'global',
 			sourceLabel: 'agents',

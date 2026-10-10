@@ -1,5 +1,6 @@
 const SESSION = "history-e2e-session-5";
-const GUIDE = "builtin/chat-history";
+const GUIDE = "builtin/zpet-guide";
+const REFERENCE = "references/chat-history.md";
 const QUESTION = "今天第一次聊天时，我说的计划是什么？";
 const MARKERS = [
   ["selected-first", "青禾 4821"],
@@ -78,7 +79,10 @@ export function summarizeHistoryEvidence(diagnostics) {
   const messages = readable ? rounds.at(-1).messages : [];
   const calls = callsAndResults(messages);
   const guides = calls.filter((call) => call.name === "skills_load" && call.arguments?.skillId === GUIDE
-    && call.result?.ok === true && call.result?.skillId === GUIDE);
+    && call.resultIndex > call.index && call.result?.ok === true && call.result?.skillId === GUIDE);
+  const references = calls.filter((call) => call.name === "skills_read_reference"
+    && call.arguments?.skillId === GUIDE && call.arguments?.path === REFERENCE
+    && call.resultIndex > call.index && call.result?.ok === true && call.result?.skillId === GUIDE && call.result?.path === REFERENCE);
   const work = calls.filter((call) => WORK_TOOLS.has(call.name));
   const history = work.filter((call) => safeHistoryPath(call.arguments?.path));
   const firstHistory = history[0];
@@ -102,7 +106,9 @@ export function summarizeHistoryEvidence(diagnostics) {
     { id: "evidence:provider-message-capture-complete", ok: readable && relevantCoverage },
     { id: "evidence:plain-natural-question", ok: textContent(firstUser?.content) === QUESTION },
     { id: "evidence:exact-chat-history-guide-loaded", ok: guides.length > 0 },
-    { id: "evidence:guide-result-before-history-query", ok: !!firstHistory && guides.some((guide) => guide.resultIndex < firstHistory.index) },
+    { id: "evidence:exact-chat-history-reference-loaded", ok: references.length > 0 },
+    { id: "evidence:guide-result-before-history-query", ok: !!firstHistory && references.some((reference) =>
+      reference.resultIndex < firstHistory.index && guides.some((guide) => guide.resultIndex < reference.index)) },
     { id: "evidence:history-only-logical-read-tools", ok: history.length > 0 && work.length === history.length && history.every((call) => ["ls", "grep", "read"].includes(call.name)) },
     { id: "evidence:successful-history-list-and-first-read", ok: history.some((call) => call.name === "ls" && call.result?.ok === true)
       && history.some((call) => call.name === "read" && source(call) && call.result?.ok === true && textContent(call.result?.content).includes(MARKERS[0][1])) },
@@ -113,6 +119,12 @@ export function summarizeHistoryEvidence(diagnostics) {
   return { status: checks.every((check) => check.ok) ? "chat-history-evidence-ok" : "chat-history-evidence-failed", checks,
     requestCount: requests.length, providerTurns: turnFacts,
     loadedChatHistoryGuide: guides.length > 0 ? GUIDE : null,
+    loadedChatHistoryReference: references.length > 0 ? REFERENCE : null,
     historyTools: history.map((call) => ({ tool: call.name, path: safeHistoryPath(call.arguments.path), ok: call.result?.ok === true })),
-    coverage: { relevantComplete: readable && relevantCoverage, warningCount: (diagnostics.coverage?.warnings?.length ?? 0) + coverageWarnings.length } };
+    coverage: { relevantComplete: readable && relevantCoverage, warningCount: (diagnostics.coverage?.warnings?.length ?? 0) + coverageWarnings.length,
+      incompleteProviderTurns: rounds.filter((round) => !Array.isArray(round.messages) || incomplete(round.messages))
+        .map((round) => Number.isSafeInteger(round.modelTurn) ? round.modelTurn : null),
+      incompleteMessages: rounds.flatMap((round) => Array.isArray(round.messages) ? round.messages.flatMap((message, index) => incomplete(message)
+        ? [{ modelTurn: Number.isSafeInteger(round.modelTurn) ? round.modelTurn : null, index,
+          contentCharacters: textContent(message.content).length, toolCallsIncomplete: incomplete(message.tool_calls) }] : []) : []) } };
 }

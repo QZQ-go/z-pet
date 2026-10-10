@@ -36,6 +36,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 调查报告
 
+- [Skill 总纲与 Reference 按需阅读验收](./reports/skill-routing-reference-acceptance-2026-10-10.md)：ZP-2026-0117 的两入口中文展示、搜索、旧 token 发送和三档浏览器窗口度量，独立 Agent 四路创作审阅，以及生产 WebView / 真实模型精确历史工具证据；区分三类验证与生成、安装等未覆盖范围。
+
 - [模型总览实现验收](./reports/ai-model-overview-acceptance-2026-10-10.md)：ZP-2026-0116 的三档浅 / 深色浏览器验收，以及隔离 macOS WebView 从实际模型行发送 A2 和跨账号同名模型的 loopback 回执。
 
 - [Accessibility Unicode 输入调查](./reports/zpet-accessibility-unicode-input-investigation-2026-10-10.md)：复现 macOS 原生 `typeText` 对中文不写入、ASCII 可写入、粘贴可完整写入；将问题定位为 ZP-2026-0023 输入 driver 的 Unicode 注入与诊断缺口，区分 driver 失败和应用层重绘竞态。

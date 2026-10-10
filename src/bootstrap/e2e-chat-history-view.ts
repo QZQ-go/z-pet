@@ -183,7 +183,7 @@ export async function mountChatHistoryE2eObserver(root: HTMLElement, controller:
       baseline.push(session);
     }
     const skills = await createTauriSkillRegistryClient().chatSnapshot(suiteId);
-    checks.push({ id: 'skills:bundled-chat-history-captured', ok: skills?.skills.some((skill) => skill.name === 'chat-history' && skill.skillId === 'builtin/chat-history') ?? false });
+    checks.push({ id: 'skills:bundled-chat-history-captured', ok: skills?.skills.some((skill) => skill.name === 'zpet-guide' && skill.skillId === 'builtin/zpet-guide') ?? false });
     stage = 'chat-fifth-session-locate';
     await controller.locateMessage({ sessionId: LAST_SESSION });
     await until(async () => root.querySelector<HTMLElement>('[data-chat-messages]')?.dataset.conversationId === LAST_SESSION
@@ -203,8 +203,13 @@ export async function mountChatHistoryE2eObserver(root: HTMLElement, controller:
     const task = [...snapshot.tasks].reverse().find((entry) => entry.conversationId === LAST_SESSION);
     const history = task?.operations.filter((operation) => operation.path.startsWith('zpet-history:/')) ?? [];
     const tools = task?.operations.map((operation) => operation.tool) ?? [];
+    const guideIndex = tools.indexOf('skills_load');
+    const referenceIndex = tools.indexOf('skills_read_reference');
+    const historyIndex = tools.findIndex((tool) => ['ls', 'grep', 'read'].includes(tool));
     checks.push({ id: 'chat:plain-natural-language-request', ok: final?.messages[0]?.content === QUESTION && !QUESTION.includes('$') });
     checks.push({ id: 'skills:successful-load-recorded', ok: task?.operations.some((operation) => operation.tool === 'skills_load' && operation.ok) ?? false });
+    checks.push({ id: 'skills:successful-reference-recorded', ok: task?.operations.some((operation) => operation.tool === 'skills_read_reference' && operation.ok) ?? false });
+    checks.push({ id: 'skills:references-before-history', ok: guideIndex >= 0 && referenceIndex > guideIndex && historyIndex > referenceIndex });
     checks.push({ id: 'history:actual-list-and-read', ok: history.some((operation) => operation.tool === 'ls' && operation.ok) && history.some((operation) => operation.tool === 'read' && operation.ok) });
     checks.push({ id: 'history:bounded-native-calls', ok: history.length > 0 && history.length <= 8 && history.every((operation) => operation.bytes === null || operation.bytes <= 16_384) });
     checks.push({ id: 'chat:first-session-fact-recalled', ok: !!reply?.content.includes('青禾') && !!reply?.content.includes('4821') && !!reply?.content.includes('青竹') });

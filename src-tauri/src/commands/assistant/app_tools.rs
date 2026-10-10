@@ -8,10 +8,10 @@ use super::inbox;
 use super::{fail, valid_id, Suite};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::sync::oneshot;
 
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 4;
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 5;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -30,6 +30,7 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "suite_activate",
     "skills_list",
     "skills_load",
+    "skills_read_reference",
     "skills_set_external_discovery",
     "pet_hatch_start",
     "pet_hatch_status",
@@ -101,6 +102,13 @@ pub(crate) enum LocalExecution {
     InboxStatus,
     SkillList,
     SkillLoad(String),
+    SkillReadReference {
+        skill_id: String,
+        path: String,
+        offset: usize,
+        limit: usize,
+        expected_hash: Option<String>,
+    },
     HatchStatus(String),
     HatchCancel(String),
     HatchPrepareInstall(String),
@@ -119,11 +127,27 @@ pub(crate) struct ParsedAppTool {
     pub hatch_description: Option<String>,
     pub style: Option<String>,
     pub reference_path: Option<String>,
+    pub reference_offset: Option<usize>,
+    pub reference_limit: Option<usize>,
+    pub reference_expected_hash: Option<String>,
     pub interaction_profile: Option<Value>,
     pub hatch_task_id: Option<String>,
 }
 
+#[derive(Clone)]
+pub(super) struct ReferenceAuditIdentity {
+    pub(super) skill_id: String,
+    pub(super) path: String,
+}
+
 impl ParsedAppTool {
+    pub(super) fn reference_audit_identity(&self) -> Option<ReferenceAuditIdentity> {
+        (self.name == "skills_read_reference").then(|| ReferenceAuditIdentity {
+            skill_id: self.skill_id.clone().expect("validated skill id"),
+            path: self.payload_path.clone().expect("validated reference path"),
+        })
+    }
+
     pub(crate) fn new(name: &str, args: &Value) -> Result<Self, &'static str> {
         let object = args.as_object().ok_or("invalid-arguments")?;
         if !APP_TOOL_NAMES.contains(&name) {
@@ -141,6 +165,7 @@ impl ParsedAppTool {
             "suite_package_install" => &["requestId", "previewFingerprint"],
             "suite_activate" => &["suiteId"],
             "skills_load" => &["skillId"],
+            "skills_read_reference" => &["skillId", "path", "offset", "limit", "expectedHash"],
             "skills_set_external_discovery" => &["enabled"],
             "pet_hatch_start" => &[
                 "petName",
@@ -206,6 +231,41 @@ impl ParsedAppTool {
         let request_id = valid_id_arg(args.get("requestId"))?;
         let suite_id = valid_id_arg(args.get("suiteId"))?;
         let skill_id = valid_skill_id_arg(args.get("skillId"))?;
+        let reference_offset = match args.get("offset") {
+            None => None,
+            Some(Value::Null) => return Err("invalid-arguments"),
+            Some(Value::Number(value)) => value
+                .as_u64()
+                .and_then(|value| usize::try_from(value).ok())
+                .filter(|value| (1..=100_000_000).contains(value))
+                .ok_or("invalid-arguments")
+                .map(Some)?,
+            _ => return Err("invalid-arguments"),
+        };
+        let reference_limit = match args.get("limit") {
+            None => None,
+            Some(Value::Null) => return Err("invalid-arguments"),
+            Some(Value::Number(value)) => value
+                .as_u64()
+                .and_then(|value| usize::try_from(value).ok())
+                .filter(|value| (1..=100_000).contains(value))
+                .ok_or("invalid-arguments")
+                .map(Some)?,
+            _ => return Err("invalid-arguments"),
+        };
+        let reference_expected_hash = match args.get("expectedHash") {
+            None => None,
+            Some(Value::Null) => return Err("invalid-arguments"),
+            Some(Value::String(value))
+                if value.len() == 64
+                    && value
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f')) =>
+            {
+                Some(value.to_ascii_lowercase())
+            }
+            _ => return Err("invalid-arguments"),
+        };
         let pet_name = bounded_hatch_text(args.get("petName"), 80)?;
         let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
         let style = bounded_hatch_text(args.get("style"), 240)?;
@@ -228,6 +288,15 @@ impl ParsedAppTool {
             }
             _ => return Err("invalid-arguments"),
         };
+        if name == "skills_read_reference"
+            && (skill_id.is_none()
+                || payload_path.is_none()
+                || !payload_path.as_deref().is_some_and(valid_reference_path)
+                || reference_offset.is_some_and(|offset| offset > 1)
+                    && reference_expected_hash.is_none())
+        {
+            return Err("invalid-arguments");
+        }
         let interaction_profile = match args.get("interactionProfile") {
             None | Some(Value::Null) => None,
             Some(profile) => Some(
@@ -280,6 +349,11 @@ impl ParsedAppTool {
                     return Err("invalid-arguments");
                 }
             }
+            "skills_read_reference" => {
+                if skill_id.is_none() || payload_path.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
             "skills_set_external_discovery" => {
                 if enabled.is_none() {
                     return Err("invalid-arguments");
@@ -310,6 +384,9 @@ impl ParsedAppTool {
             hatch_description,
             style,
             reference_path,
+            reference_offset,
+            reference_limit,
+            reference_expected_hash,
             interaction_profile,
             hatch_task_id,
         })
@@ -322,6 +399,26 @@ fn valid_hatch_task_id(task_id: &str) -> bool {
     task_id.len() <= 96
         && task_id.starts_with("hatch-")
         && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn valid_reference_path(path: &str) -> bool {
+    let mut parts = path.split('/');
+    matches!(parts.next(), Some("references"))
+        && parts.clone().next().is_some()
+        && !path.contains('\\')
+        && !path.contains(':')
+        && !path.chars().any(char::is_control)
+        && !parts
+            .clone()
+            .any(|part| part.is_empty() || part == "." || part == "..")
+        && matches!(
+            Path::new(path)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .map(str::to_ascii_lowercase)
+                .as_deref(),
+            Some("md" | "markdown" | "txt")
+        )
 }
 
 fn now_ms() -> u64 {
@@ -450,6 +547,19 @@ pub(super) fn plan(
                 .clone()
                 .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
+        "skills_read_reference" => Ok(AppToolPlan::Local(LocalExecution::SkillReadReference {
+            skill_id: parsed
+                .skill_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+            path: parsed
+                .payload_path
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+            offset: parsed.reference_offset.unwrap_or(1),
+            limit: parsed.reference_limit.unwrap_or(2000),
+            expected_hash: parsed.reference_expected_hash.clone(),
+        })),
         "ai_connection_list" | "suite_package_select" => {
             if parsed.name == "suite_package_select" && parsed.payload_path.is_none() {
                 // A picker-based select still needs the confirm card (the user
@@ -668,6 +778,24 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
             ),
             None => fail("skills-unavailable"),
         },
+        LocalExecution::SkillReadReference {
+            skill_id,
+            path,
+            offset,
+            limit,
+            expected_hash,
+        } => match &context.skills_env {
+            Some(env) => crate::commands::skills::project_skill_read_reference(
+                env,
+                context.suite_id.as_deref(),
+                skill_id,
+                path,
+                *offset,
+                *limit,
+                expected_hash.as_deref(),
+            ),
+            None => fail("skills-unavailable"),
+        },
         LocalExecution::HatchStatus(_)
         | LocalExecution::HatchCancel(_)
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
@@ -722,6 +850,7 @@ fn capability_manifest() -> Vec<Value> {
         ),
         capability_entry("skills_list", "none", "none", false, true),
         capability_entry("skills_load", "none", "none", false, true),
+        capability_entry("skills_read_reference", "none", "none", false, true),
         capability_entry(
             "skills_set_external_discovery",
             "approval",
@@ -878,6 +1007,18 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "body",
             "bodyTruncated",
         ],
+        "skills_read_reference" => &[
+            "ok",
+            "code",
+            "skillId",
+            "path",
+            "fingerprint",
+            "hash",
+            "content",
+            "totalLines",
+            "nextOffset",
+            "truncated",
+        ],
         "skills_set_external_discovery" => &["ok", "code", "externalDiscovery"],
         "pet_hatch_start" => &["ok", "code", "taskId", "status", "phase", "petName"],
         "pet_hatch_status" | "pet_hatch_cancel" => &["ok", "code", "task"],
@@ -1026,6 +1167,55 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 })
                 && value["bodyTruncated"].is_boolean()
         }
+        "skills_read_reference" => {
+            let text = |field: &str, max: usize| {
+                value[field].as_str().is_some_and(|value| {
+                    !value.is_empty()
+                        && value.len() <= max
+                        && !value.chars().any(|c| {
+                            matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}')
+                        })
+                })
+            };
+            value["skillId"]
+                .as_str()
+                .is_some_and(crate::commands::skills::valid_skill_id)
+                && text("path", 4096)
+                && value["path"].as_str().is_some_and(valid_reference_path)
+                && text("fingerprint", 64)
+                && value["fingerprint"].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+                && value["hash"].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+                && value["content"].as_str().is_some_and(|content| {
+                    content.len() <= MAX_SKILL_BODY_BYTES
+                        && !content
+                            .chars()
+                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
+                })
+                && value["totalLines"]
+                    .as_u64()
+                    .is_some_and(|lines| lines <= 100_000_000)
+                && value["truncated"].is_boolean()
+                && if value["truncated"] == true {
+                    value["nextOffset"].as_u64().is_some_and(|offset| {
+                        offset >= 1
+                            && value["totalLines"]
+                                .as_u64()
+                                .is_some_and(|lines| offset <= lines)
+                    })
+                } else {
+                    value["nextOffset"].is_null()
+                }
+        }
         "skills_set_external_discovery" => value["externalDiscovery"].is_boolean(),
         "pet_hatch_start" => {
             value["taskId"]
@@ -1126,6 +1316,7 @@ pub(crate) struct PreparedAppOperation {
     pub(super) operation_id: String,
     pub(super) plan: AppToolPlan,
     pub(super) local: Option<LocalContext>,
+    pub(super) reference_identity: Option<ReferenceAuditIdentity>,
 }
 
 impl PreparedAppOperation {
@@ -1140,6 +1331,7 @@ impl PreparedAppOperation {
             operation_id,
             plan,
             local,
+            reference_identity,
         } = self;
         let result = match plan {
             AppToolPlan::Local(execution) => {
@@ -1152,7 +1344,19 @@ impl PreparedAppOperation {
                     platform: "unknown",
                     app_version: env!("CARGO_PKG_VERSION"),
                 });
-                execute_local(&execution, &context)
+                let stopped = || {
+                    *cancel.borrow() || state.lock().map_or(true, |locked| !locked.live(&task_id))
+                };
+                if stopped() {
+                    fail("cancelled")
+                } else {
+                    let result = execute_local(&execution, &context);
+                    if stopped() {
+                        fail("cancelled")
+                    } else {
+                        result
+                    }
+                }
             }
             AppToolPlan::Host { receiver, .. } => {
                 let result = tokio::select! {
@@ -1176,7 +1380,14 @@ impl PreparedAppOperation {
                 result
             }
         };
-        record_app_result(&state, &task_id, &tool, &operation_id, result)
+        record_app_result(
+            &state,
+            &task_id,
+            &tool,
+            &operation_id,
+            reference_identity.as_ref(),
+            result,
+        )
     }
 }
 
@@ -1185,6 +1396,7 @@ fn record_app_result(
     task_id: &str,
     tool: &str,
     operation_id: &str,
+    reference_identity: Option<&ReferenceAuditIdentity>,
     mut result: Value,
 ) -> Value {
     if serde_json::to_vec(&result).map_or(true, |bytes| bytes.len() > MAX_RESULT_BYTES) {
@@ -1193,19 +1405,34 @@ fn record_app_result(
     let Ok(mut locked) = state.lock() else {
         return fail("state-unavailable");
     };
+    let successful_reference = reference_identity.is_some() && result["ok"] == true;
     let operation = super::Operation {
         id: operation_id.to_owned(),
         tool: tool.to_owned(),
-        path: String::new(),
+        path: reference_identity.map_or_else(String::new, |identity| identity.path.clone()),
         code: result["code"].as_str().unwrap_or("io-error").into(),
         ok: result["ok"] == true,
         at: now_ms(),
-        bytes: result["payloadBytes"].as_u64(),
+        bytes: if successful_reference {
+            result["content"]
+                .as_str()
+                .map(|content| content.len() as u64)
+        } else {
+            result["payloadBytes"].as_u64()
+        },
         backup_path: None,
         command: None,
         query: None,
         exit_code: None,
         output_path: None,
+        skill_id: reference_identity.map(|identity| identity.skill_id.clone()),
+        reference_path: reference_identity.map(|identity| identity.path.clone()),
+        fingerprint: successful_reference
+            .then(|| result["fingerprint"].as_str().map(str::to_owned))
+            .flatten(),
+        hash: successful_reference
+            .then(|| result["hash"].as_str().map(str::to_owned))
+            .flatten(),
     };
     if let Ok(task) = locked.task_mut(task_id) {
         if task.operations.len() < super::MAX_OPERATIONS {

@@ -56,7 +56,7 @@ async fn history_reads_need_no_file_approval_but_require_chat_owner() {
     );
     assert!(!quick
         .capability_context()
-        .contains("load the available chat-history"));
+        .contains("load zpet-guide and its chat-history reference"));
 }
 
 #[tokio::test]

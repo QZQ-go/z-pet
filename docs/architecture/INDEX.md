@@ -306,7 +306,7 @@ macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与�
 回答“角色研究 context packet 是人工审阅证据还是应用可直接导入的格式”。
 
 - 固定 `zpet-character-context` version 1 为 research/authoring sidecar，无 runtime parser/compiler
-- 明确 persona、lore 与 Hatch interaction 的人工映射、隐私、失败策略和防止误接入的 lint
+- canonical 文件位于 `hatch-pet/references/character-context.md`，由 `hatch-pet` 入口通过 reference reader 路由；明确 persona、lore 与 Hatch interaction 的人工映射、隐私、失败策略和防止误接入的 lint
 
 #### [ai/character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md)
 

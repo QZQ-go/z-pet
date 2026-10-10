@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-10-10（跨会话只读历史视图与内置 chat-history Skill）
+> 最后更新：2026-10-10（跨会话只读历史视图与 bundled Skill reference 路由）
 
 ## 所有权与入口
 
@@ -66,7 +66,7 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 ## 应用工具与桌宠包导入
 
-协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十七个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行，`suite_package_select`、`suite_package_inspect`、`suite_package_preview_install`、`suite_package_install`、`suite_activate`、`skills_set_external_discovery` 与 `pet_hatch_start` 产生副作用或需用户确认。应用工具契约于 2026-10-07 增加 `skills_load` 后升级为版本 3，worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
+协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十八个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行，`suite_package_select`、`suite_package_inspect`、`suite_package_preview_install`、`suite_package_install`、`suite_activate`、`skills_set_external_discovery` 与 `pet_hatch_start` 产生副作用或需用户确认。应用工具契约在 `skills_load` 后增加只读 `skills_read_reference`，worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
 
 只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 的 Skill 条目只回 id、名称、描述、来源与诊断，来源摘要另含已知源路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
 
@@ -78,21 +78,21 @@ Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/
 
 注册表 Skill ID 使用 `builtin/<name>`、`import/<slug>`、`global:<ecosystem>/<slug>`；外部源的冒号前缀在发现缓存、前端 IPC 校验与 Pi 应用工具参数中保持一致。来源扫描成功仍须验证该快照经过前端校验后可显示并加载，不能仅以原生发现数量作为页面验收。
 
-聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获已发现 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮把已发现 Skill 的短描述装配进 system prompt（预算内），Agent 再用只读 `skills_load({skillId})` 按需获取相关指南，用户写 `$skill-name` 时直接指定其快照正文。`suppressPersona` 内部请求不查阅；`skill-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文；工具加载沿用原生应用工具审计。设置页位于控制台「助理 Skill」，只提供外部来源总开关和刷新、导入、移除操作；桌宠经 `skills_list` / `skills_set_external_discovery` 协助查看状态与修改总开关，写入全部走确认卡。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
+聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获已发现 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮把已发现 Skill 的短描述装配进 system prompt（预算内），Agent 再用只读 `skills_load({skillId})` 按需获取入口，随后用 `skills_read_reference({skillId,path})` 读取该入口 `references/` 下的单个有界文档，用户写 `$skill-name` 时直接指定其快照正文。`suppressPersona` 内部请求不查阅；`skill-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文。Reference 读取沿用原生应用工具审计，记录 Skill ID、相对路径、结果、字节数及成功读取的入口指纹和资源哈希，不保存正文。设置页位于控制台「助理 Skill」，只提供外部来源总开关和刷新、导入、移除操作；桌宠经 `skills_list` / `skills_set_external_discovery` 协助查看状态与修改总开关，写入全部走确认卡。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
 
 Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，绝不改变 `$name` 调用 token 或发送给模型的 canonical metadata。
 
-`skills_load` 每次重验当前可见快照与 ready 状态，读取并核对正文来源指纹；缓存指纹与实际读取内容不一致时返回 `skill-changed`，不交付旧元数据下的新正文。返回值仅含所选条目的必要元数据、SHA-256 指纹、剥离 frontmatter 的正文和 `bodyTruncated`，正文最多 16 KiB UTF-8 字节，不读取额外脚本或 references 文件，也不返回目录字段。指南文本中的路径引用仍是原作者材料，不代表文件访问授权。不可见、不就绪或无法读取时只返回失败码。
+`skills_load` 每次重验当前可见快照与 ready 状态，读取并核对正文来源指纹；缓存指纹与实际读取内容不一致时返回 `skill-changed`，不交付旧元数据下的新正文。返回值仅含所选条目的必要元数据、SHA-256 指纹、剥离 frontmatter 的正文和 `bodyTruncated`，正文最多 16 KiB UTF-8 字节，不递归读取 references 文件，也不返回目录字段。`skills_read_reference` 只接受所选 Skill 的 `references/` 下 Markdown/text 相对路径，受行数、单行和总字节预算约束；首次读可从第一行开始，offset 续读或跳读必须携带前次 `hash` 作为 `expectedHash`，资源变更返回 `reference-changed`。结果只包含 canonical Skill ID、相对路径、指纹、内容和 `nextOffset`/`truncated`，不暴露目录、不执行脚本、不授予通用文件权限。指南和 reference 中的路径引用仍是原作者材料，不代表文件访问授权。不可见、不就绪或无法读取时只返回失败码。
 
 Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-frontmatter-parity.v1.json` 冻结：CRLF/CR 统一换行、仅支持非缩进顶层字段、成对引号剥除后保留引号内空白，C0/C1 控制字符（tab 除外）不进入有界文本，description/未知字段预算以 Unicode scalar values 计算。未知字段仅作 opaque metadata；`__proto__` 等合法字段以 own property 保存，绝不参与权限决策。共享矩阵覆盖缺失/未关闭 block、Unicode、quoted whitespace、未知 name token、控制字符和 1024/1025 emoji 的边界。
 
-`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 Skill 位于 `src-tauri/resources/skills/`，均独立于外部源开关并随注册表进入统一 metadata 上下文；`hatch-pet` 与 `character-context` 需要时可用 `$name` 指定，后者只整理角色研究与审阅输入；`zpet-guide` 自包含用户操作与 AppData / AppLocalData 数据地图，用户可用 `$zpet-guide` 指定；`chat-history` 指导日期、会话和相关片段的有界只读检索，用户可用 `$chat-history` 指定。指南随版本维护，不依赖安装版存在开发仓库 `docs/`。项目指南实现与验证见 [ZP-2026-0110](../../tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md)。
+`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 Skill 只有两个总纲入口：`src-tauri/resources/skills/zpet-guide/SKILL.md` 与 `src-tauri/resources/skills/hatch-pet/SKILL.md`，均独立于外部源开关并随注册表进入统一 metadata 上下文。`zpet-guide` 按需读取操作、存储或历史 reference；历史问题由 `$chat-history` 兼容 token 回退到 `builtin/zpet-guide`。`hatch-pet` 按需读取 canonical `references/character-context.md`、互动设计或生成安装 reference；`$character-context` 兼容 token 回退到 `builtin/hatch-pet`。指南随版本维护，不依赖安装版存在开发仓库 `docs/`。项目指南实现与验证见 [ZP-2026-0110](../../tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md)。
 
 错误码统一 kebab-case。设计边界与验收见 [ZP-2026-0073](../../tasks/done/ZP-2026-0073-agent-friendly-app-control-plan.md)（P2 AI 配置导入与 P3 外部 skill / MCP 中的 skill 部分由 ZP-2026-0081 落地）；MCP 导入仍为后续独立切片。
 
 ## 跨会话只读历史视图 （ZP-2026-0115）
 
-`chat-history` 通过既有 `skills_list` / `skills_load` 按自然语言意图加载，正文自包含，不附 SQLite 脚本。实际查询由项目 native 代码执行：`chat_database/history_view` 拥有有界 SELECT、effective history 与 revision；`assistant/history` 在真实文件路径规范化和身份检查前识别有限逻辑语法，转入只读 PreparedOperation。真实文件继续使用原有权限检查，历史入口不增加模型工具名或结果顶层字段。
+跨会话历史问题通过 `zpet-guide` 的 `references/chat-history.md` 路由：先用 `skills_list` / `skills_load` 读取 `builtin/zpet-guide`，再用 `skills_read_reference` 读取该 reference；`$chat-history` 仅是显式兼容 token。Reference 只描述导航与边界，不附 SQLite 脚本。实际查询由项目 native 代码执行：`chat_database/history_view` 拥有有界 SELECT、effective history 与 revision；`assistant/history` 在真实文件路径规范化和身份检查前识别有限逻辑语法，转入只读 PreparedOperation。真实文件继续使用原有权限检查，历史入口不增加模型工具名或结果顶层字段。
 
 入口只在 `pet-chat` 的受支持纯文本 Pi 助理任务开放。suite 身份、AppLocalData 根目录和本地日期 / 时区由宿主任务捕获，模型不能指定 suite 或数据库路径；AppData 和 AppLocalData 在 Windows 的区别由宿主解析，不能从 assistant workspace 推测聊天库位置。切宠或取消后拒绝后续结果。当前桌宠的应用内只读查询无外部文件审批；通用文件工具对原始 SQLite、私有目录和诊断正文的保护继续有效。quick-input、普通聊天路线、图片、browser-only 和演示没有这项能力。
 

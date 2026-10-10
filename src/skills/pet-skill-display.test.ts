@@ -48,4 +48,20 @@ describe('resolvePetSkillDisplay', () => {
 			isLocalized: false,
 		});
 	});
+
+	it('keeps the two bundled entry names canonical while showing routed Chinese metadata', () => {
+		expect(resolvePetSkillDisplay(descriptor({
+			skillId: 'builtin/zpet-guide',
+			name: 'zpet-guide',
+			description: 'Route z-pet operations and references.',
+			unknownFrontmatter: {
+				'x-zpet-display-name-zh-CN': 'z-pet 使用指南',
+				'x-zpet-display-description-zh-CN': '按需查找操作、数据和历史资料。',
+			},
+		}))).toEqual({
+			name: 'z-pet 使用指南',
+			description: '按需查找操作、数据和历史资料。',
+			isLocalized: true,
+		});
+	});
 });

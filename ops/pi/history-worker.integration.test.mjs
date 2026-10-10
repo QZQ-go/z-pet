@@ -23,14 +23,20 @@ const sessions = Array.from({ length: 5 }, (_, index) => ({
 }));
 
 function skillResults() {
-  const raw = readFileSync(new URL("../../src-tauri/resources/skills/chat-history/SKILL.md", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("../../src-tauri/resources/skills/zpet-guide/SKILL.md", import.meta.url), "utf8");
   const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
-  const skill = { skillId: "builtin/chat-history", name: "chat-history", description: "Retrieve this pet's earlier conversations on demand.", sourceKind: "builtin", diagnostic: "ready", hasScripts: false };
+  const reference = readFileSync(new URL("../../src-tauri/resources/skills/zpet-guide/references/chat-history.md", import.meta.url), "utf8");
+  const skill = { skillId: "builtin/zpet-guide", name: "zpet-guide", description: "Route z-pet operations and saved conversation questions.", sourceKind: "builtin", diagnostic: "ready", hasScripts: false };
   return {
     skills_list: validateAppToolResult("skills_list", { ok: true, code: "ok", externalDiscovery: false, skills: [skill], sources: [] }),
     skills_load: validateAppToolResult("skills_load", {
       ok: true, code: "ok", skillId: skill.skillId, name: skill.name, description: skill.description,
       sourceKind: "builtin", diagnostic: "ready", fingerprint: createHash("sha256").update(raw).digest("hex"), body, bodyTruncated: false,
+    }),
+    skills_read_reference: validateAppToolResult("skills_read_reference", {
+      ok: true, code: "ok", skillId: skill.skillId, path: "references/chat-history.md",
+      fingerprint: createHash("sha256").update(raw).digest("hex"), hash: createHash("sha256").update(reference).digest("hex"),
+      content: reference, totalLines: reference.split(/(?<=\n)/u).length, nextOffset: null, truncated: false,
     }),
   };
 }
@@ -50,7 +56,8 @@ describe("chat history real Pi worker loopback", () => {
     const skill = skillResults();
     const steps = [
       ["skills_list", {}, skill.skills_list],
-      ["skills_load", { skillId: "builtin/chat-history" }, skill.skills_load],
+      ["skills_load", { skillId: "builtin/zpet-guide" }, skill.skills_load],
+      ["skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/chat-history.md" }, skill.skills_read_reference],
       ["ls", { path: "zpet-history:/" }, validateFileResult({ ok: true, code: "history-listed", path: "zpet-history:/", entries: sessions.map((session) => ({
         sessionId: session.id, title: session.title, firstUserAt: session.firstUserAt, messageCount: 2, path: sessionPath(session.id),
       })), truncated: false })],
@@ -130,7 +137,7 @@ describe("chat history real Pi worker loopback", () => {
       expect(providerErrors).toEqual([]);
       expect(stderr).toBe("");
       expect(calls.map((call) => [call.name, call.arguments])).toEqual(steps.map(([name, args]) => [name, args]));
-      expect(bodies).toHaveLength(6);
+      expect(bodies).toHaveLength(7);
       expect(JSON.stringify(bodies[0])).not.toContain(fact);
       expect(JSON.stringify(bodies[0])).not.toContain("$chat-history");
       const sent = JSON.stringify(bodies);

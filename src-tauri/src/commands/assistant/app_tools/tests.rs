@@ -10,6 +10,9 @@ fn arguments(name: &str) -> Value {
         }
         "suite_activate" => json!({"suiteId": "firefly"}),
         "skills_load" => json!({"skillId": "builtin/zpet-guide"}),
+        "skills_read_reference" => {
+            json!({"skillId": "builtin/zpet-guide", "path": "references/app-operations.md"})
+        }
         "skills_set_external_discovery" => json!({"enabled": true}),
         "pet_hatch_start" => {
             json!({"petName": "小宠", "description": "温柔", "style": "Q版", "referencePath": "/tmp/ref.png"})
@@ -45,6 +48,37 @@ fn parses_every_application_tool_strictly() {
     assert!(ParsedAppTool::new("skills_load", &json!({"path": "/tmp/SKILL.md"})).is_err());
     assert!(ParsedAppTool::new("skills_load", &json!({"skillId": "builtin/x?bad"})).is_err());
     assert!(ParsedAppTool::new("skills_load", &json!({"skillId": "x".repeat(193)})).is_err());
+    assert!(ParsedAppTool::new(
+        "skills_read_reference",
+        &json!({"skillId": "builtin/zpet-guide", "path": "references/app-operations.md"})
+    )
+    .is_ok());
+    assert!(ParsedAppTool::new(
+        "skills_read_reference",
+        &json!({"skillId": "builtin/zpet-guide", "path": "references/app-operations.md", "offset": 2})
+    )
+    .is_err());
+    assert!(ParsedAppTool::new(
+        "skills_read_reference",
+        &json!({"skillId": "builtin/zpet-guide", "path": "references/app-operations.md", "offset": 2, "expectedHash": "a".repeat(64)})
+    )
+    .is_ok());
+    assert!(ParsedAppTool::new(
+        "skills_read_reference",
+        &json!({"skillId": "builtin/zpet-guide", "path": "../SKILL.md"})
+    )
+    .is_err());
+    for path in [
+        "References/guide.md",
+        "references/.md",
+        "references/./guide.md",
+    ] {
+        assert!(ParsedAppTool::new(
+            "skills_read_reference",
+            &json!({"skillId": "builtin/zpet-guide", "path": path})
+        )
+        .is_err());
+    }
     assert!(ParsedAppTool::new("skills_set_external_discovery", &json!({})).is_err());
     assert!(
         ParsedAppTool::new("skills_set_external_discovery", &json!({"enabled": "yes"})).is_err()
@@ -126,7 +160,7 @@ fn parses_and_validates_hatch_interaction_profiles() {
 #[test]
 fn validates_success_and_failure_result_contracts() {
     let capabilities = json!({
-        "ok": true, "code": "ok", "toolVersion": 4, "appVersion": "0.1.0", "platform": "darwin",
+        "ok": true, "code": "ok", "toolVersion": 5, "appVersion": "0.1.0", "platform": "darwin",
         "capabilities": [{"name": "suite_list", "available": true, "reason": null, "permissions": "none", "sideEffects": "none", "userChoice": false, "reversible": true}],
     });
     assert!(valid_result("app_list_capabilities", &capabilities));
@@ -186,6 +220,20 @@ fn validates_success_and_failure_result_contracts() {
         "bodyTruncated": false,
     });
     assert!(valid_result("skills_load", &loaded_skill));
+    let reference = json!({
+        "ok": true, "code": "ok", "skillId": "builtin/zpet-guide", "path": "references/app-operations.md",
+        "fingerprint": "a".repeat(64), "hash": "b".repeat(64), "content": "# Operations\n",
+        "totalLines": 1, "nextOffset": Value::Null, "truncated": false,
+    });
+    assert!(valid_result("skills_read_reference", &reference));
+    assert!(valid_result(
+        "skills_read_reference",
+        &json!({"ok": false, "code": "reference-changed"})
+    ));
+    assert!(!valid_result(
+        "skills_read_reference",
+        &json!({"ok": true, "code": "ok", "skillId": "builtin/zpet-guide", "path": "references/app-operations.md", "fingerprint": "a".repeat(64), "hash": "b".repeat(64), "content": "x", "totalLines": 1, "nextOffset": 2, "truncated": false})
+    ));
     for (field, value) in [
         ("diagnostic", json!("invalid-format")),
         ("sourceKind", json!("other")),
@@ -264,6 +312,7 @@ fn classifies_side_effects_and_host_execution() {
     assert!(!is_host_tool("inbox_status"));
     assert!(!is_host_tool("skills_list"));
     assert!(!is_host_tool("skills_load"));
+    assert!(!is_host_tool("skills_read_reference"));
     assert!(!is_host_tool("pet_hatch_status"));
     assert_eq!(host_kind("suite_package_select"), "confirm");
     assert_eq!(host_kind("suite_package_install"), "confirm");
@@ -321,7 +370,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(4));
+    assert_eq!(capabilities["toolVersion"], json!(5));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -596,6 +645,114 @@ async fn local_inbox_status_tool_executes_and_records_an_operation() {
     assert!(operations
         .iter()
         .any(|operation| operation["tool"] == "inbox_status" && operation["ok"] == true));
+}
+
+#[tokio::test]
+async fn reference_audit_retains_validated_identity_on_success_failure_and_cancel() {
+    let mut fixture = TaskFixture::new("reference-audit", "读取资料");
+    let builtin = fixture.root.join("builtin");
+    let reference_dir = builtin.join("guide/references");
+    std::fs::create_dir_all(&reference_dir).unwrap();
+    std::fs::write(
+        builtin.join("guide/SKILL.md"),
+        "---\nname: guide\ndescription: A guide.\n---\nEntry\n",
+    )
+    .unwrap();
+    std::fs::write(reference_dir.join("notes.md"), "audit-body-marker-界\n").unwrap();
+    let skills_root = fixture.root.join("skills");
+    fixture
+        .guard()
+        .set_test_skills_env(crate::commands::skills::SkillsEnv {
+            root: skills_root,
+            builtin_root: Some(builtin),
+            global_roots: Vec::new(),
+        });
+    let (send, mut cancel) = tokio::sync::watch::channel(false);
+    let args = json!({"skillId": "builtin/guide", "path": "references/notes.md"});
+    let prepared = fixture
+        .guard()
+        .authorize_app_tool("skills_read_reference", &args, &mut cancel)
+        .await
+        .unwrap();
+    let success = prepared.execute_async(&mut cancel).await;
+    assert_eq!(success["ok"], true);
+    std::fs::remove_file(reference_dir.join("notes.md")).unwrap();
+    let prepared = fixture
+        .guard()
+        .authorize_app_tool("skills_read_reference", &args, &mut cancel)
+        .await
+        .unwrap();
+    let failed = prepared.execute_async(&mut cancel).await;
+    assert_eq!(failed, json!({"ok": false, "code": "reference-not-found"}));
+    let prepared = fixture
+        .guard()
+        .authorize_app_tool("skills_read_reference", &args, &mut cancel)
+        .await
+        .unwrap();
+    send.send(true).unwrap();
+    let cancelled = prepared.execute_async(&mut cancel).await;
+    assert_eq!(cancelled, json!({"ok": false, "code": "cancelled"}));
+
+    let snapshot = fixture.snapshot_value();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 3);
+    for operation in operations {
+        assert_eq!(operation["skillId"], "builtin/guide");
+        assert_eq!(operation["path"], "references/notes.md");
+        assert_eq!(operation["referencePath"], "references/notes.md");
+        assert!(operation.get("content").is_none());
+        assert!(operation.get("body").is_none());
+        assert!(!operation.to_string().contains("audit-body-marker"));
+    }
+    assert_eq!(operations[0]["bytes"], "audit-body-marker-界\n".len());
+    assert_eq!(operations[0]["fingerprint"], success["fingerprint"]);
+    assert_eq!(operations[0]["hash"], success["hash"]);
+    for operation in &operations[1..] {
+        assert!(operation.get("fingerprint").is_none());
+        assert!(operation.get("hash").is_none());
+        assert!(operation["bytes"].is_null());
+    }
+}
+
+#[tokio::test]
+async fn reference_rejection_audit_accepts_only_validated_identity() {
+    let mut fixture = TaskFixture::new("reference-rejection-audit", "读取资料");
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let unsafe_args = json!({"skillId": "builtin/guide", "path": "references/../private.md"});
+    assert!(fixture
+        .guard()
+        .authorize_app_tool("skills_read_reference", &unsafe_args, &mut cancel)
+        .await
+        .is_err());
+    fixture
+        .state()
+        .lock()
+        .unwrap()
+        .active
+        .get_mut("reference-rejection-audit")
+        .unwrap()
+        .app_tool_calls = max_app_tool_calls();
+    let args = json!({"skillId": "builtin/guide", "path": "references/notes.md"});
+    let Err(rejected) = fixture
+        .guard()
+        .authorize_app_tool("skills_read_reference", &args, &mut cancel)
+        .await
+    else {
+        panic!("budget should reject the call");
+    };
+    assert_eq!(rejected["code"], "app-tool-budget-exceeded");
+    let snapshot = fixture.snapshot_value();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 2);
+    assert_eq!(operations[0]["path"], "");
+    assert!(operations[0].get("skillId").is_none());
+    assert!(operations[0].get("referencePath").is_none());
+    assert!(!operations[0].to_string().contains("private.md"));
+    assert_eq!(operations[1]["path"], "references/notes.md");
+    assert_eq!(operations[1]["skillId"], "builtin/guide");
+    assert_eq!(operations[1]["referencePath"], "references/notes.md");
+    assert!(operations[1].get("fingerprint").is_none());
+    assert!(operations[1].get("hash").is_none());
 }
 
 #[tokio::test]

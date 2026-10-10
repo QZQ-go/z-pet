@@ -6,7 +6,7 @@ Owner: qzq
 Created: 2026-10-10
 Updated: 2026-10-10
 Scope: bundled skills, native skill references, Pi app tools, invocation compatibility, WebView verification
-Source: 2026-10-10 用户确认参考个人 Skill 的总纲与阅读路由写法，要求制定开发计划
+Source: 2026-10-10 用户确认总纲与按需阅读方向，本轮要求单开工作树推进完成
 Depends-On: -
 Related: ZP-2026-0081, ZP-2026-0110, ZP-2026-0115, ZP-2026-0109.4, ZP-2026-0109.8, ZP-2026-0083
 
@@ -14,9 +14,9 @@ Related: ZP-2026-0081, ZP-2026-0110, ZP-2026-0115, ZP-2026-0109.4, ZP-2026-0109.
 
 ## 当前交接摘要
 
-2026-10-10 用户确认将四个内置 Skill 收敛为两个总纲入口，细节拆入 `references/`，由 Agent 根据当前需求选择阅读。已完成现有加载、导入、打包与相关验收入口核对；本任务登记在 `ready/`，尚未开始运行时代码或内置 Skill 迁移。
+2026-10-10 已在独立工作树 `.worktrees/zp-2026-0117`、分支 `codex/zp-2026-0117-skill-routing-and-reference-loading` 完成实现与验收。bundled discovery 只保留 `zpet-guide` / `hatch-pet` 两个入口，详细资料迁入六份 reference；旧显式 token 在没有实际同名 Skill 时回退到对应 builtin。
 
-下一步将任务移至 `doing/`，先实现受注册表约束的只读 Reference 工具，再迁移正文与检查入口。当前 `skills_load` 只加载 `SKILL.md`，通用文件工具的相对路径指向桌宠 workspace；不能先删除旧 Skill 并假设 reference 链接已经可读。
+`skills_read_reference` 已接入 Native / Pi 应用工具契约 v5（worker 传输仍为 v6），执行注册表约束、路径与文件身份校验、有界分页、哈希续读、取消、预算和低敏审计。完整前端测试、构建、文档检查与 Rust 全量通过；隔离真实 WebView 历史验收生产 17/17、精确证据 11/11，三尺寸浏览器 UI 与四路由独立审阅通过。任务完成，证据和限制见 [验收报告](../../material/reports/skill-routing-reference-acceptance-2026-10-10.md)。交付分支为 `dev`，按用户要求在整合后清理任务工作树、任务分支和临时验收资源。
 
 ## 已确认目标
 
@@ -30,15 +30,15 @@ Related: ZP-2026-0081, ZP-2026-0110, ZP-2026-0115, ZP-2026-0109.4, ZP-2026-0109.
 
 | 领域 | 当前事实与实现入口 |
 | --- | --- |
-| 四份正文 | [内置 skills](../../../src-tauri/resources/skills/) 下的 `zpet-guide`、`chat-history`、`character-context`、`hatch-pet`；指南已有历史和创作路由，Hatch 与角色整理重复澄清及审阅步骤 |
+| 两个总纲 | [内置 skills](../../../src-tauri/resources/skills/) 下仅 `zpet-guide` / `hatch-pet`；六份 `references/` 资料按使用、存储、历史、角色、交互及生成安装职责独立阅读 |
 | 注册与加载 | [skills.rs](../../../src-tauri/src/commands/skills.rs)、[constants.rs](../../../src-tauri/src/commands/skills/constants.rs)：`skills_load` 重验可见 / ready 与入口指纹，只返回剥离 frontmatter 的正文，正文上限 16 KiB，不返回目录和额外文件 |
 | 资源保留 | [import.rs](../../../src-tauri/src/commands/skills/import.rs) 已复制嵌套资料；[tauri.conf.json](../../../src-tauri/tauri.conf.json) 打包整个 `resources/skills/`，无需另建资源复制产线 |
 | 文件相对路径 | [file-tools.mjs](../../../ops/pi/file-tools.mjs)、[assistant/files.rs](../../../src-tauri/src/commands/assistant/files.rs)：通用 `read` 的相对路径属于 pet workspace，没有 Skill 相对根；imported skills 还处于 app-private 数据区 |
-| Native 应用工具 | [assistant/app_tools.rs](../../../src-tauri/src/commands/assistant/app_tools.rs)、[assistant/mod.rs](../../../src-tauri/src/commands/assistant/mod.rs)：工具名单、严格参数 / 返回校验、本地执行、任务预算、取消与审计 |
-| Pi 工具契约 | [app-tools.mjs](../../../ops/pi/app-tools.mjs)、[app-tools.test.mjs](../../../ops/pi/app-tools.test.mjs)：工具声明、模型说明、参数与结果字段白名单；当前应用工具契约版本为 4，worker 传输版本为 6 |
-| 显式调用与展示 | [pet-skill-chat-assembly.ts](../../../src/skills/pet-skill-chat-assembly.ts)、[pet-skill-contract.ts](../../../src/skills/pet-skill-contract.ts)、[assistant-skills-panel.ts](../../../src/console/assistant-skills-panel.ts)：`$name` 按当前可见名称解析；短元数据用于路由，中文展示字段不改变 canonical name |
-| 历史检索验收 | [chat-history-evidence.mjs](../../../ops/chat-history-evidence.mjs)、[run-chat-history-e2e.mjs](../../../ops/run-chat-history-e2e.mjs)、[history-worker.integration.test.mjs](../../../ops/pi/history-worker.integration.test.mjs)、[history_integration_tests.rs](../../../src-tauri/src/commands/assistant/history_integration_tests.rs)：当前固定验证 `builtin/chat-history` 加载与查询顺序 |
-| 角色边界检查 | [check-character-context-boundary.mjs](../../../ops/check-character-context-boundary.mjs) 和配套测试当前固定读取两份 Skill，JSON 审阅模板位于 `character-context/SKILL.md`；[ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md) 的研究 sidecar 决策继续有效 |
+| Native 应用工具 | [assistant/app_tools.rs](../../../src-tauri/src/commands/assistant/app_tools.rs)、[assistant/mod.rs](../../../src-tauri/src/commands/assistant/mod.rs)：新 reader 复用本地执行、任务预算、只读、取消与审计；失败和取消也保留经校验的 Skill / 相对路径身份 |
+| Pi 工具契约 | [app-tools.mjs](../../../ops/pi/app-tools.mjs)、[app-tools.test.mjs](../../../ops/pi/app-tools.test.mjs)：工具声明、模型说明、参数与结果字段白名单；应用工具契约版本为 5，worker 传输版本为 6 |
+| 显式调用与展示 | [pet-skill-chat-assembly.ts](../../../src/skills/pet-skill-chat-assembly.ts)、[pet-skill-contract.ts](../../../src/skills/pet-skill-contract.ts)、[assistant-skills-panel.ts](../../../src/console/assistant-skills-panel.ts)：当前可见同名 Skill 优先，旧 token 才回退到 builtin；中文展示字段不改变 canonical name |
+| 历史检索验收 | [chat-history-evidence.mjs](../../../ops/chat-history-evidence.mjs)、[run-chat-history-e2e.mjs](../../../ops/run-chat-history-e2e.mjs)、[history-worker.integration.test.mjs](../../../ops/pi/history-worker.integration.test.mjs)、[history_integration_tests.rs](../../../src-tauri/src/commands/assistant/history_integration_tests.rs)：按 tool_call_id 验证 guide -> 精确历史 reference -> 有界历史查询，继续检查未选会话隔离 |
+| 角色边界检查 | [check-character-context-boundary.mjs](../../../ops/check-character-context-boundary.mjs) 及测试读取新入口和 `hatch-pet/references/character-context.md` 中的唯一 JSON 审阅模板；[ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md) 的研究 sidecar 决策继续有效 |
 
 结构参考来自本机 `nas`、`zpet-personal-ops`、`personal-media-gen`：入口说明何时读哪个 reference，只有任务跨域时才组合阅读。共享实现仅借用组织方式，不复制个人主机、目录、凭据或运行默认值。
 
@@ -96,35 +96,35 @@ resources/skills/
 
 ### 1. 只读 Reference 工具与契约
 
-- [ ] 实现注册表目录解析、有界资料读取、哈希 / 分页和失败码；覆盖 builtin、import copy / link、global sources。
-- [ ] 接入 Native 本地 app tool、Pi schema / 校验 / 模型说明、能力列表、版本、预算、只读、取消和审计。
-- [ ] 完成有效读取、失效来源、路径逃逸、文件替换、多字节预算与版本变更的定向测试。
+- [x] 实现注册表目录解析、有界资料读取、哈希 / 分页和失败码；覆盖 builtin、import copy / link、global sources。
+- [x] 接入 Native 本地 app tool、Pi schema / 校验 / 模型说明、能力列表、版本、预算、只读、取消和审计。
+- [x] 完成有效读取、失效来源、路径逃逸、文件替换、多字节预算与版本变更的定向测试。
 
-完成条件：通过实际应用工具通路可读一个已发现 Skill 内的 reference，拒绝范围外文件；现有 skills_load 行为保持正确。此阶段旧四入口仍可用。
+完成结果：通过实际应用工具通路可读已发现 Skill 的 reference，范围外文件被拒绝；`skills_load` 仍只加载入口。reader 完成后才迁移原四入口。
 
 ### 2. 两个总纲与正文迁移
 
-- [ ] 按职责迁移资料、删除重复步骤，编写两个短总纲与自然语言触发描述，核对入口链接和所有相对路径。
-- [ ] 迁移角色 JSON 模板和对应 boundary lint / 测试，更新仓库 z-pet-character-context 维护流程。
-- [ ] 移除两个旧 bundled 入口，接入旧显式 token 回退；更新根指南与 Pi 文件工具的历史路由提示。
-- [ ] 核对安装资源、copy / link 导入和前端注册表投影，防止只在源码目录中可读。
+- [x] 按职责迁移资料、删除重复步骤，编写两个短总纲与自然语言触发描述，核对入口链接和所有相对路径。
+- [x] 迁移角色 JSON 模板和对应 boundary lint / 测试，更新仓库 z-pet-character-context 维护流程。
+- [x] 移除两个旧 bundled 入口，接入旧显式 token 回退；更新根指南与 Pi 文件工具的历史路由提示。
+- [x] 核对安装资源、copy / link 导入和前端注册表投影，防止只在源码目录中可读。
 
 完成条件：关闭外部源时控制台和模型元数据均只有两个内置入口；references 不作为独立 Skill 被发现，正文不会因机械拼接而截断。
 
 ### 3. 路由行为与回归验收
 
-- [ ] 更新 Native / Pi history integration 与证据工具，校验 root / reference 成功结果发生在历史查询之前，并保持未选会话正文不入上下文。
-- [ ] 用独立 Agent 或受控模型场景验证「只整理角色」「原创桌宠」「仅设计交互」「完整创建」的资料选择和完成点。
-- [ ] 在隔离 WebView 用自然语言执行合成历史检索，保留关联 tool_call_id 的精确证据；验证仅查看使用说明不调用历史数据库或生成工具。
-- [ ] 按 UI 工作流核对助理 Skill 列表的两项展示、搜索、中文描述和旧 token 操作；默认 WebView，DComp 不作为验收门禁。
+- [x] 更新 Native / Pi history integration 与证据工具，校验 root / reference 成功结果发生在历史查询之前，并保持未选会话正文不入上下文。
+- [x] 用独立 Agent 或受控模型场景验证「只整理角色」「原创桌宠」「仅设计交互」「完整创建」的资料选择和完成点。
+- [x] 在隔离 WebView 用自然语言执行合成历史检索，保留关联 tool_call_id 的精确证据；验证仅查看使用说明不调用历史数据库或生成工具。
+- [x] 按 UI 工作流核对助理 Skill 列表的两项展示、搜索、中文描述和旧 token 操作；默认 WebView，DComp 不作为验收门禁。
 
 完成条件：Agent 根据当前请求自行选择资料；既没有漏读所需契约，也不默认加载全部 reference，不把资料整理升级为未经请求的生成。
 
 ### 4. 文档与收尾
 
-- [ ] 执行 `npm test`、`npm run build`、`npm run docs:check`、相关 Native Rust 测试及 `git diff --check`。
-- [ ] 回填助理工作空间、聊天框架、角色 sidecar 与 Hatch 架构的实际入口和行为；补充 Pi 工具说明及验收报告。
-- [ ] 登记真实验证环境、路由、未覆盖项与关键证据；更新交接摘要，全部验收通过后移动到 `done/` 并生成任务看板。
+- [x] 执行 `npm test`、`npm run build`、`npm run docs:check`、相关 Native Rust 测试及 `git diff --check`。
+- [x] 回填助理工作空间、聊天框架、角色 sidecar 与 Hatch 架构的实际入口和行为；补充 Pi 工具说明及验收报告。
+- [x] 登记真实验证环境、路由、未覆盖项与关键证据；更新交接摘要，全部验收通过后移动到 `done/` 并生成任务看板。
 
 ## 验收矩阵
 
@@ -152,8 +152,14 @@ resources/skills/
 
 主要风险是路径 / 链接逃逸、分页版本混用、入口合并后无法自然触发、旧 token 与用户同名 Skill 冲突，以及测试仅更新 ID 却没有验证 reference 实际读取。由上述边界测试和模型工具证据逐项验证。
 
-reader 与内容迁移分阶段提交，最终完整验收后统一交付。回滚时先恢复四份原入口与旧验收，再关闭 / 移除新 reader 及别名接线；不保留只有相对链接却无法读取资料的中间版本。回滚不删除导入 Skill、用户会话、研究稿、persona 或 `.zpet` 数据。
+reader 与内容迁移已完成统一验收，完整改动由 Git 提交保留。回滚时先恢复四份原入口与旧验收，再关闭 / 移除新 reader 及别名接线；不保留只有相对链接却无法读取资料的中间版本。回滚不删除导入 Skill、用户会话、研究稿、persona 或 `.zpet` 数据。
 
-## 计划阶段记录
+## 实施与验收记录
 
 - 2026-10-10：用户确认总纲与按需阅读方向，完成事实核对并登记开发计划。当前验证仅针对任务文档及索引，不代表新工具、正文迁移或运行时验收已经完成。
+- 2026-10-10：用户要求单开工作树推进完成。实现 Reference reader 与契约 v5，收敛两入口，迁移模板、兼容 token、历史 fixture / 证据与长期文档。只读独立审查修正 Native/Pi 路径大小写、空 stem、控制字符、行数上限及失败 / 取消审计身份；来源失效、同内容同 mtime 文件替换、中间目录替换和 54 KiB 多字节四页拼接均有回归覆盖。
+- 2026-10-10：完整前端测试 329 文件 / 4,138 passed / 1 skipped，Rust 全量 539 passed / 13 ignored；`npm run build`、`npm run docs:check`、`git diff --check` 通过。初轮现有 worker 生命周期用例失败，单独复跑与最终全量均通过，未修改该用例。
+- 2026-10-10：隔离真实 WebView 运行 `1791645280928` 得到 `chat-history-run-ok`，生产 17/17、精确诊断 11/11。工具顺序 `skills_list -> skills_load -> skills_read_reference -> ls -> read`，仅两次历史查询；6 轮请求前五轮无历史正文标记，第六轮仅 selected-first，其他源会话正文全程缺席。回复 244 字符且引用实际来源，四源会话与 activeSession 未变。详细合成 profile 已清理，仅保存脱敏报告。
+- 2026-10-10：浏览器 TaskSpace 12 在 1100×760、820×620、560×420 验证两项中文展示、搜索、空态与旧 token / 同名优先，横向溢出为 0；四场景由独立 Agent 审阅，纯人设整理完成点已明确。浏览器 fixture 和静态审阅与真实模型证据分别标注，不消耗图片生成额度。
+- 2026-10-10：验证环境为 macOS Apple Silicon / WebView。仓库 JS Tauri 2.10.1 与 Rust Tauri 2.12.2 有既有版本差异，验收用临时 CLI wrapper 加 `--ignore-version-mismatches`，未修改依赖或配置。Windows 未实机验证，DComp 按仓库默认规则跳过；正式资源工具访问边界仍需维护者 PR review。
+- 2026-10-10：用户要求合入 `dev` 后清理。实现提交为 `78bb3483`；在任务工作树整合 `dev` 基线 `4ee31dfb`，保留双方资料索引并重新生成任务看板。按最新 lockfile 执行 `npm ci` 后，全量前端测试 333 文件 / 4,188 passed / 1 skipped，Rust 全量 539 passed / 13 ignored，构建、文档检查与差异检查通过。主工作区五个未提交文件与任务修改不重叠；本轮整合范围不包含这些文件。持久脱敏报告保留，临时验收资源随任务工作树清理。

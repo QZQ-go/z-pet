@@ -17,7 +17,12 @@ if (mode === "skills-list-then-load") {
   const loaded = JSON.parse((await lines.next()).value);
   if (loaded.version !== 6 || loaded.type !== "tool-result" || loaded.id !== "tool-2") process.exit(1);
   if (!loaded.result.ok || loaded.result.skillId !== guide.skillId || typeof loaded.result.body !== "string") process.exit(1);
-  const answer = loaded.result.body.split("\n").find((line) => line.includes("external global Skill policy is off by default") && line.includes("~/.agents/skills"));
+  if (!loaded.result.body.includes("references/skills-and-storage.md")) process.exit(1);
+  emit({ type: "tool-call", id: "tool-3", name: "skills_read_reference", arguments: { skillId: guide.skillId, path: "references/skills-and-storage.md" } });
+  const reference = JSON.parse((await lines.next()).value);
+  if (reference.version !== 6 || reference.type !== "tool-result" || reference.id !== "tool-3") process.exit(1);
+  if (!reference.result.ok || reference.result.skillId !== guide.skillId || reference.result.path !== "references/skills-and-storage.md") process.exit(1);
+  const answer = reference.result.content.split("\n").find((line) => line.includes("external global Skill policy is off by default") && line.includes("~/.agents/skills"));
   if (!answer) process.exit(1);
   emit({ type: "text-delta", delta: JSON.stringify({
     question,

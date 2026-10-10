@@ -125,7 +125,9 @@ one-call budget.
 On supported full `pet-chat` requests, the same `ls`, `grep` and `read` tools
 also accept the host's `zpet-history:/` logical namespace. This is a read-only
 view of the current pet's canonical effective SQLite history, not a disk path.
-The bundled `chat-history` Skill supplies navigation and search rules; quick
+The bundled `zpet-guide` Skill supplies the project guide and routes history
+questions to its `references/chat-history.md` reference; load the entry with
+`skills_load`, then read that reference with `skills_read_reference`. Quick
 input and other chat routes do not expose the view. Native enforces 20 sessions
 per list, 10 search matches with 300-character excerpts, 6 messages per session
 fragment, 3,000 characters / 16 KiB per result, and 8 queries / 12,000 characters
@@ -147,8 +149,9 @@ builds a unique isolated WebView profile and reuses only the saved opaque
 credential reference through the normal host resolver. The production composer
 asks a natural-language question against five synthetic sessions. Before removing
 the profile, the runner projects temporary detailed diagnostics into a report
-under `local/e2e/chat-history/`: exact `builtin/chat-history` load, logical tool
-paths, and the synthetic history markers present in each provider request.
+under `local/e2e/chat-history/`: exact `builtin/zpet-guide` load and
+`references/chat-history.md` read, logical tool paths, and the synthetic history
+markers present in each provider request.
 Reports contain no prompts, credentials or message bodies. Failed and timed-out
 runs also write a report; the detailed temporary profile is removed afterward.
 
@@ -172,12 +175,12 @@ an execution lifecycle; only a prepared native operation does.
 ## Application Tools
 
 When the host enables `appTools` (pet-chat chat window only), the worker exposes
-Seventeen read-only and host-confirmed application tools owned by `app-tools.mjs`:
+Eighteen read-only and host-confirmed application tools owned by `app-tools.mjs`:
 `app_list_capabilities`, `app_explain_workflow`, `suite_list`,
 `ai_connection_list`, `inbox_status`, `suite_package_select`,
 `suite_package_inspect`, `suite_package_preview_install`,
 `suite_package_install`, `suite_activate`, `skills_list`,
-`skills_load`, `skills_set_external_discovery`, `pet_hatch_start`,
+`skills_load`, `skills_read_reference`, `skills_set_external_discovery`, `pet_hatch_start`,
 `pet_hatch_status`, `pet_hatch_cancel`, and `pet_hatch_prepare_install`.
 Read-only tools execute in the Rust host; side-effect tools pause the task in
 `waiting-host` and are resolved by the chat window's confirmation card through
@@ -185,6 +188,16 @@ Read-only tools execute in the Rust host; side-effect tools pause the task in
 per-tool schema before reaching the model, so a malformed host reply cannot be
 presented as success. The worker shares the 64-call work budget; these tools
 never carry credentials, absolute private paths, or raw package bytes.
+
+`skills_read_reference({skillId, path, offset?, limit?, expectedHash?})` is a
+read-only host operation for one Markdown/text file under the selected visible,
+ready Skill's `references/` directory. The path is not a generic file path and
+cannot escape that directory. Reads are bounded by line count and content size;
+an offset continuation or chapter jump must include the prior page's `hash` as
+`expectedHash`, and a changed resource fails closed. The result returns the
+canonical Skill ID, relative reference path, resource hash, bounded content and
+`nextOffset`/`truncated` metadata. It grants no filesystem permission and does
+not recursively load other references.
 
 ## Public Web Search
 

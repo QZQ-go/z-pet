@@ -28,6 +28,11 @@ pub(crate) const CHAT_TOTAL_BODY_BYTES: usize = 256 * 1024;
 /// remains inside the strict result contract.
 pub(crate) const APP_TOOL_BODY_MAX_BYTES: usize = 16 * 1024;
 
+/// Maximum bytes retained while reading one reference file. Reference
+/// responses are paged to `APP_TOOL_BODY_MAX_BYTES`, but the full bounded
+/// source is hashed so continuation reads cannot mix revisions.
+pub(crate) const REFERENCE_READ_CAP_BYTES: u64 = ENTRY_READ_CAP_BYTES;
+
 /// Known external global ecosystems. Discovery only touches these roots when
 /// the app-level external-source policy is on; the default is off.
 pub(crate) const GLOBAL_SOURCE_ECOSYSTEMS: &[&str] =

@@ -13,7 +13,8 @@ use super::discovery::{
 use super::frontmatter::{parse_skill_frontmatter, strip_frontmatter_body, valid_skill_name};
 use super::state::{ImportRecord, SkillsState};
 use super::{
-    assemble_snapshot, build_chat_snapshot, project_skill_load, refresh_locked, SkillsEnv,
+    assemble_snapshot, build_chat_snapshot, project_skill_load, project_skill_read_reference,
+    refresh_locked, SkillsEnv,
 };
 
 thread_local! {
@@ -649,6 +650,350 @@ fn assistant_skill_load_is_bounded_and_rejects_disabled_unready_or_hidden_skills
 }
 
 #[test]
+fn assistant_reference_reader_is_scoped_hashed_and_paged() {
+    let base = temp_dir("assistant-reference-reader");
+    let builtin_root = base.join("builtin");
+    let skill_dir = builtin_root.join("guide");
+    write_skill(
+        &skill_dir,
+        "---\nname: guide\ndescription: Guide.\n---\nGuide entry",
+    );
+    std::fs::create_dir_all(skill_dir.join("references/nested")).expect("references");
+    std::fs::write(
+        skill_dir.join("references/operations.md"),
+        "one\ntwo\nthree\n",
+    )
+    .expect("reference");
+    std::fs::write(skill_dir.join("references/nested/notes.txt"), "nested").expect("nested");
+    let (_root, env) = env_with(Some(builtin_root.clone()), vec![]);
+
+    let first = project_skill_read_reference(
+        &env,
+        Some("suite-1"),
+        "builtin/guide",
+        "references/operations.md",
+        1,
+        1,
+        None,
+    );
+    assert_eq!(first["ok"], true);
+    assert_eq!(first["content"], "one\n");
+    assert_eq!(first["totalLines"], 3);
+    assert_eq!(first["truncated"], true);
+    assert_eq!(first["nextOffset"], 2);
+    assert!(first["fingerprint"].as_str().is_some_and(|hash| hash.len() == 64));
+    assert!(first["hash"].as_str().is_some_and(|hash| hash.len() == 64));
+    assert!(crate::commands::assistant::app_tools::valid_result(
+        "skills_read_reference",
+        &first
+    ));
+
+    let hash = first["hash"].as_str().expect("resource hash");
+    let second = project_skill_read_reference(
+        &env,
+        Some("suite-1"),
+        "builtin/guide",
+        "references/operations.md",
+        2,
+        2,
+        Some(hash),
+    );
+    assert_eq!(second["content"], "two\nthree\n");
+    assert_eq!(second["nextOffset"], Value::Null);
+    assert_eq!(second["truncated"], false);
+
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "builtin/guide",
+            "references/operations.md",
+            2,
+            1,
+            None,
+        ),
+        json!({"ok": false, "code": "expected-hash-required"})
+    );
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "builtin/guide",
+            "references/operations.md",
+            2,
+            1,
+            Some(&"a".repeat(64)),
+        ),
+        json!({"ok": false, "code": "reference-changed"})
+    );
+    for path in [
+        "../SKILL.md",
+        "/tmp/outside.md",
+        "references/../SKILL.md",
+        "references/image.png",
+    ] {
+        let result = project_skill_read_reference(
+            &env,
+            None,
+            "builtin/guide",
+            path,
+            1,
+            1,
+            None,
+        );
+        assert!(!result["ok"].as_bool().unwrap_or(true), "path: {path}");
+    }
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("/tmp", skill_dir.join("references/escape"))
+            .expect("escape link");
+        std::fs::write("/tmp/zpet-reference-escape.md", "secret").expect("outside");
+        let result = project_skill_read_reference(
+            &env,
+            None,
+            "builtin/guide",
+            "references/escape/zpet-reference-escape.md",
+            1,
+            1,
+            None,
+        );
+        assert_eq!(result["code"], "reference-out-of-scope");
+        let _ = std::fs::remove_file("/tmp/zpet-reference-escape.md");
+    }
+
+    std::fs::write(skill_dir.join("references/operations.md"), "changed\n").expect("replace");
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "builtin/guide",
+            "references/operations.md",
+            2,
+            1,
+            Some(hash),
+        )["code"],
+        "reference-changed"
+    );
+}
+
+#[test]
+fn assistant_reference_reader_rejects_large_lines_and_non_utf8() {
+    let base = temp_dir("assistant-reference-limits");
+    let builtin_root = base.join("builtin");
+    let skill_dir = builtin_root.join("guide");
+    write_skill(&skill_dir, "---\nname: guide\ndescription: Guide.\n---\nEntry");
+    std::fs::create_dir_all(skill_dir.join("references")).expect("references");
+    std::fs::write(
+        skill_dir.join("references/long.md"),
+        format!("{}\n", "界".repeat(APP_TOOL_BODY_MAX_BYTES)),
+    )
+    .expect("long");
+    let (_root, env) = env_with(Some(builtin_root.clone()), vec![]);
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "builtin/guide",
+            "references/long.md",
+            1,
+            1,
+            None,
+        )["code"],
+        "line-too-large"
+    );
+    std::fs::write(skill_dir.join("references/long.md"), [0xff, 0xfe]).expect("invalid utf8");
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "builtin/guide",
+            "references/long.md",
+            1,
+            1,
+            None,
+        )["code"],
+        "not-utf8-text"
+    );
+    for control in ['\u{1}', '\u{7f}'] {
+        std::fs::write(skill_dir.join("references/long.md"), format!("text{control}"))
+            .expect("control text");
+        assert_eq!(
+            project_skill_read_reference(
+                &env,
+                None,
+                "builtin/guide",
+                "references/long.md",
+                1,
+                1,
+                None,
+            ),
+            json!({"ok": false, "code": "reference-invalid-content"})
+        );
+    }
+}
+
+#[test]
+fn assistant_reference_reader_respects_builtin_and_global_lifecycle() {
+    let base = temp_dir("assistant-reference-sources");
+    let builtin_root = base.join("builtin");
+    let builtin = builtin_root.join("guide");
+    let global_root = base.join("global");
+    let external = global_root.join("external");
+    for (directory, name) in [(&builtin, "guide"), (&external, "external")] {
+        write_skill(
+            directory,
+            &format!("---\nname: {name}\ndescription: Reference guide.\n---\nEntry"),
+        );
+        std::fs::create_dir_all(directory.join("references")).expect("references");
+        std::fs::write(directory.join("references/notes.md"), name).expect("reference");
+    }
+    let (root, env) = env_with(Some(builtin_root), vec![("agents".to_owned(), global_root)]);
+    let read = |skill_id| {
+        project_skill_read_reference(&env, None, skill_id, "references/notes.md", 1, 10, None)
+    };
+    assert_eq!(read("builtin/guide")["content"], "guide");
+    assert_eq!(read("global:agents/external")["code"], "skill-not-found");
+
+    let mut state = SkillsState::default();
+    state.policy.external_discovery = true;
+    refresh_locked(&env, &mut state);
+    state.save(&root).expect("enable global source");
+    let loaded = read("global:agents/external");
+    assert_eq!(loaded["ok"], true);
+    assert_eq!(loaded["content"], "external");
+    assert!(crate::commands::assistant::app_tools::valid_result(
+        "skills_read_reference",
+        &loaded
+    ));
+
+    state.policy.external_discovery = false;
+    state.save(&root).expect("disable global source");
+    assert_eq!(read("global:agents/external")["code"], "skill-not-found");
+    assert_eq!(read("builtin/guide")["content"], "guide");
+    std::fs::remove_dir_all(builtin).expect("remove builtin skill");
+    assert_eq!(read("builtin/guide")["code"], "skill-not-found");
+}
+
+fn assert_imported_reference_removed(mode: &str) {
+    let base = temp_dir("assistant-reference-import");
+    let origin = base.join("import-guide");
+    write_skill(
+        &origin,
+        "---\nname: import-guide\ndescription: Imported guide.\n---\nEntry",
+    );
+    std::fs::create_dir_all(origin.join("references")).expect("references");
+    std::fs::write(origin.join("references/notes.md"), "original\n").expect("reference");
+    let (root, env) = env_with(None, vec![]);
+    let mut state = SkillsState::default();
+    let record =
+        super::import::import_skill_directory(&mut state, &root, &origin, mode).expect("import");
+    state.save(&root).expect("save import");
+    let read = || {
+        project_skill_read_reference(
+            &env,
+            None,
+            &record.skill_id,
+            "references/notes.md",
+            1,
+            10,
+            None,
+        )
+    };
+    let first = read();
+    assert_eq!(first["ok"], true);
+    assert_eq!(first["content"], "original\n");
+    assert!(crate::commands::assistant::app_tools::valid_result(
+        "skills_read_reference",
+        &first
+    ));
+
+    std::fs::write(origin.join("references/notes.md"), "updated\n").expect("update origin");
+    assert_eq!(
+        read()["content"],
+        if mode == "copy" {
+            "original\n"
+        } else {
+            "updated\n"
+        }
+    );
+    super::import::remove_import(&mut state, &root, &record.skill_id).expect("remove import");
+    state.save(&root).expect("save removal");
+    assert_eq!(read()["code"], "skill-not-found");
+    assert_eq!(
+        std::fs::read_to_string(origin.join("references/notes.md")).expect("origin retained"),
+        "updated\n"
+    );
+}
+
+#[test]
+fn assistant_reference_reader_copy_import_is_invalid_after_removal() {
+    assert_imported_reference_removed("copy");
+}
+
+#[cfg(unix)]
+#[test]
+fn assistant_reference_reader_link_import_is_invalid_after_removal() {
+    assert_imported_reference_removed("symlink");
+}
+
+#[test]
+fn assistant_reference_reader_multibyte_pages_make_progress_and_reassemble() {
+    let base = temp_dir("assistant-reference-multibyte");
+    let builtin_root = base.join("builtin");
+    let skill_dir = builtin_root.join("guide");
+    write_skill(
+        &skill_dir,
+        "---\nname: guide\ndescription: Guide.\n---\nEntry",
+    );
+    std::fs::create_dir_all(skill_dir.join("references")).expect("references");
+    let source: String = (0..10)
+        .map(|line| format!("{line}:{}\n", "界".repeat(1800)))
+        .collect();
+    std::fs::write(skill_dir.join("references/notes.md"), &source).expect("reference");
+    let (_root, env) = env_with(Some(builtin_root), vec![]);
+    let expected_hash = format!("{:x}", sha2::Sha256::digest(source.as_bytes()));
+    let mut offset = 1;
+    let mut combined = String::new();
+    let mut pages = 0;
+    loop {
+        let page = project_skill_read_reference(
+            &env,
+            None,
+            "builtin/guide",
+            "references/notes.md",
+            offset,
+            10,
+            (offset > 1).then_some(expected_hash.as_str()),
+        );
+        assert_eq!(page["ok"], true);
+        assert_eq!(page["hash"], expected_hash);
+        assert_eq!(page["totalLines"], 10);
+        assert!(crate::commands::assistant::app_tools::valid_result(
+            "skills_read_reference",
+            &page
+        ));
+        let content = page["content"].as_str().expect("page content");
+        assert!(!content.is_empty());
+        assert!(content.len() <= APP_TOOL_BODY_MAX_BYTES);
+        assert!(content.ends_with('\n'));
+        combined.push_str(content);
+        pages += 1;
+        assert!(pages <= 10, "pagination must make progress");
+        if page["truncated"] == false {
+            assert_eq!(page["nextOffset"], Value::Null);
+            break;
+        }
+        let next = page["nextOffset"].as_u64().expect("next offset") as usize;
+        assert_eq!(next, offset + content.lines().count());
+        assert!(next > offset);
+        offset = next;
+    }
+    assert_eq!(pages, 4);
+    assert_eq!(combined, source);
+}
+
+#[test]
 fn bundled_project_guide_is_visible_without_external_discovery() {
     let builtin_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills");
     let (_root, env) = env_with(Some(builtin_root), vec![]);
@@ -665,11 +1010,15 @@ fn bundled_project_guide_is_visible_without_external_discovery() {
     assert!(guide["body"]
         .as_str()
         .unwrap()
-        .contains("AppLocalData/state/preferences.json"));
+        .contains("references/skills-and-storage.md"));
+    assert!(guide["body"]
+        .as_str()
+        .unwrap()
+        .contains("skills_read_reference"));
 }
 
 #[test]
-fn bundled_chat_history_is_discoverable_and_loads_the_send_boundary_body() {
+fn bundled_guide_is_discoverable_and_loads_the_send_boundary_body() {
     let builtin_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills");
     let global_root = temp_dir("history-disabled-global");
     write_skill(
@@ -685,26 +1034,26 @@ fn bundled_chat_history_is_discoverable_and_loads_the_send_boundary_body() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|skill| skill["descriptor"]["skillId"] == "builtin/chat-history")
-        .expect("bundled history skill is discovered even when global sources are off");
+        .find(|skill| skill["descriptor"]["skillId"] == "builtin/zpet-guide")
+        .expect("bundled guide is discovered even when global sources are off");
     assert_eq!(entry["diagnostic"], "ready");
-    assert_eq!(entry["descriptor"]["name"], "chat-history");
+    assert_eq!(entry["descriptor"]["name"], "zpet-guide");
     assert_eq!(entry["descriptor"]["sourceKind"], "builtin");
     assert_eq!(entry["descriptor"]["hasScripts"], false);
 
     let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
-    let history = chat["skills"]
+    let guide = chat["skills"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|skill| skill["skillId"] == "builtin/chat-history")
+        .find(|skill| skill["skillId"] == "builtin/zpet-guide")
         .expect("ready skill enters the sending snapshot");
-    let loaded = project_skill_load(&env, Some("suite-1"), "builtin/chat-history");
+    let loaded = project_skill_load(&env, Some("suite-1"), "builtin/zpet-guide");
     assert_eq!(loaded["ok"], true);
-    assert_eq!(history["bodyTruncated"], false);
+    assert_eq!(guide["bodyTruncated"], false);
     assert_eq!(loaded["bodyTruncated"], false);
-    assert_eq!(loaded["fingerprint"], history["fingerprint"]);
-    assert_eq!(loaded["body"], history["body"]);
+    assert_eq!(loaded["fingerprint"], guide["fingerprint"]);
+    assert_eq!(loaded["body"], guide["body"]);
     assert!(!loaded["body"].as_str().unwrap().is_empty());
     assert!(loaded["body"].as_str().unwrap().len() <= APP_TOOL_BODY_MAX_BYTES);
     assert!(crate::commands::assistant::app_tools::valid_result(

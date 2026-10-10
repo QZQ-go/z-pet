@@ -37,6 +37,8 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("skills_list", {})).toEqual({});
     expect(validateAppToolArguments("skills_load", { skillId: "builtin/zpet-guide" })).toEqual({ skillId: "builtin/zpet-guide" });
     expect(validateAppToolArguments("skills_load", { skillId: "global:agents/banana-image-gen" })).toEqual({ skillId: "global:agents/banana-image-gen" });
+    expect(validateAppToolArguments("skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md" })).toEqual({ skillId: "builtin/zpet-guide", path: "references/app-operations.md" });
+    expect(validateAppToolArguments("skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md", offset: 4, limit: 2, expectedHash: HEX64 })).toEqual({ skillId: "builtin/zpet-guide", path: "references/app-operations.md", offset: 4, limit: 2, expectedHash: HEX64 });
     expect(validateAppToolArguments("skills_set_external_discovery", { enabled: true })).toEqual({ enabled: true });
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", referencePath: "/tmp/ref.png" })).toEqual({ petName: "小宠", referencePath: "/tmp/ref.png" });
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", description: "温柔", style: "Q版", referencePath: "/tmp/ref.png" })).toMatchObject({ petName: "小宠" });
@@ -63,6 +65,20 @@ describe("app tool arguments", () => {
     ["load by path", "skills_load", { path: "/tmp/SKILL.md" }],
     ["load malformed skill id", "skills_load", { skillId: "global:agents/x?bad" }],
     ["load oversized skill id", "skills_load", { skillId: "x".repeat(193) }],
+    ["reference outside root", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "../SKILL.md" }],
+    ["reference absolute path", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "/tmp/reference.md" }],
+    ["reference non-text file", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/image.png" }],
+    ["reference uppercase root", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "References/guide.md" }],
+    ["reference empty stem", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/.md" }],
+    ["reference dot segment", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/./guide.md" }],
+    ["reference colon path", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/C:/guide.md" }],
+    ["reference control path", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/guide\u0007.md" }],
+    ["reference continuation without hash", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md", offset: 2 }],
+    ["reference null offset", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md", offset: null }],
+    ["reference null limit", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md", limit: null }],
+    ["reference null hash", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md", expectedHash: null }],
+    ["reference uppercase hash", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md", offset: 2, expectedHash: HEX64.toUpperCase() }],
+    ["reference bad hash", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md", expectedHash: "bad" }],
     ["missing enabled flag", "skills_set_external_discovery", {}],
     ["string enabled flag", "skills_set_external_discovery", { enabled: "yes" }],
     ["hatch start without name", "pet_hatch_start", { referencePath: "/tmp/a.png" }],
@@ -110,6 +126,11 @@ describe("app tool results", () => {
     expect(validateAppToolResult("skills_load", skillLoadResult())).toMatchObject({ skillId: "builtin/zpet-guide", bodyTruncated: false });
     expect(validateAppToolResult("skills_load", skillLoadResult({ body: "", bodyTruncated: true }))).toMatchObject({ body: "" });
     expect(validateAppToolResult("skills_load", { ok: false, code: "skill-not-ready" })).toEqual({ ok: false, code: "skill-not-ready" });
+    expect(validateAppToolResult("skills_read_reference", {
+      ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "references/app-operations.md", fingerprint: HEX64,
+      hash: HEX64, content: "# Operations\n", totalLines: 1, nextOffset: null, truncated: false,
+    })).toMatchObject({ path: "references/app-operations.md", hash: HEX64 });
+    expect(validateAppToolResult("skills_read_reference", { ok: false, code: "reference-changed" })).toEqual({ ok: false, code: "reference-changed" });
     expect(validateAppToolResult("skills_set_external_discovery", { ok: true, code: "ok", externalDiscovery: true })).toMatchObject({ externalDiscovery: true });
     expect(validateAppToolResult("pet_hatch_start", { ok: true, code: "ok", taskId: "hatch-abc123", status: "queued", phase: "prepare", petName: "小宠" })).toMatchObject({ taskId: "hatch-abc123" });
     expect(validateAppToolResult("pet_hatch_status", {
@@ -139,6 +160,12 @@ describe("app tool results", () => {
     ["load oversized body", "skills_load", skillLoadResult({ body: "界".repeat(MAX_SKILL_BODY_BYTES) })],
     ["load invalid body controls", "skills_load", skillLoadResult({ body: "guide\u0000text" })],
     ["load private path field", "skills_load", skillLoadResult({ directoryPath: "/private/skills/guide" })],
+    ["reference result without continuation offset", "skills_read_reference", { ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "references/app-operations.md", fingerprint: HEX64, hash: HEX64, content: "x", totalLines: 1, nextOffset: "2", truncated: true }],
+    ["reference result path escape", "skills_read_reference", { ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "references/../SKILL.md", fingerprint: HEX64, hash: HEX64, content: "x", totalLines: 1, nextOffset: null, truncated: false }],
+    ["reference result excess lines", "skills_read_reference", { ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "references/guide.md", fingerprint: HEX64, hash: HEX64, content: "x", totalLines: 100_000_001, nextOffset: null, truncated: false }],
+    ["reference result uppercase root", "skills_read_reference", { ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "References/guide.md", fingerprint: HEX64, hash: HEX64, content: "x", totalLines: 1, nextOffset: null, truncated: false }],
+    ["reference result colon path", "skills_read_reference", { ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "references/C:/guide.md", fingerprint: HEX64, hash: HEX64, content: "x", totalLines: 1, nextOffset: null, truncated: false }],
+    ["reference result uppercase hash", "skills_read_reference", { ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "references/guide.md", fingerprint: HEX64.toUpperCase(), hash: HEX64, content: "x", totalLines: 1, nextOffset: null, truncated: false }],
     ["load failure with payload", "skills_load", { ok: false, code: "skill-not-ready", body: "secret" }],
     ["skill set without boolean flag", "skills_set_external_discovery", { ok: true, code: "ok", externalDiscovery: "yes" }],
     ["hatch start with non-hatch task id", "pet_hatch_start", { ok: true, code: "ok", taskId: "task-1", status: "queued", phase: "prepare", petName: "x" }],
@@ -162,8 +189,9 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(4);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(5);
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
+    expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");
   });
 });

@@ -13,6 +13,12 @@ import { PET_SKILL_LIMITS, type PetChatSkillSnapshotSkill, type PetChatSkillsSna
 
 const INVOCATION_TOKEN_PATTERN = /\$([A-Za-z0-9][A-Za-z0-9_-]{0,95})/gu;
 
+/** Compatibility aliases kept for explicit tokens from the pre-convergence Skills. */
+const LEGACY_BUILTIN_SKILL_ALIASES: Readonly<Record<string, string>> = {
+	'chat-history': 'builtin/zpet-guide',
+	'character-context': 'builtin/hatch-pet',
+};
+
 export interface PetSkillMetadataAssembly {
 	systemPromptSection: string;
 	trace: {
@@ -118,6 +124,14 @@ export function resolvePetSkillInvocation(
 		const skill = snapshot.skills.find((candidate) => candidate.name === token);
 		if (skill) {
 			return { skill, token };
+		}
+
+		const targetSkillId = LEGACY_BUILTIN_SKILL_ALIASES[token];
+		if (targetSkillId) {
+			const target = snapshot.skills.find((candidate) => candidate.skillId === targetSkillId);
+			if (target) {
+				return { skill: target, token };
+			}
 		}
 	}
 	return undefined;

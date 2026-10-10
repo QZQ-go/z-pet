@@ -159,13 +159,25 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
     .expect("synthetic native loopback must finish");
     assert!(child.wait().await.unwrap().success());
     assert_eq!(completed, 1);
-    assert_eq!(calls, ["skills_list", "skills_load", "ls", "grep", "read"]);
+    assert_eq!(
+        calls,
+        [
+            "skills_list",
+            "skills_load",
+            "skills_read_reference",
+            "ls",
+            "grep",
+            "read"
+        ]
+    );
     assert!(text.contains("青禾 4821"));
     assert!(
         text.contains("zpet-history:/sessions/history-session-1/messages/history-user-1?revision=")
     );
     assert_eq!(results[0]["externalDiscovery"], false);
-    assert_eq!(results[1]["skillId"], "builtin/chat-history");
+    assert_eq!(results[1]["skillId"], "builtin/zpet-guide");
+    assert_eq!(results[2]["path"], "references/chat-history.md");
+    assert_eq!(results[2]["skillId"], "builtin/zpet-guide");
     assert!(!results[2].to_string().contains("青禾 4821"));
     assert!(!serde_json::to_string(&results)
         .unwrap()

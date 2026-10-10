@@ -107,7 +107,7 @@ flowchart TD
 - **未来 Chat Runtime**：应拥有取消、重试、suite 切换失效、运行中状态和恢复策略。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。
 - **Assistant Tool Broker**：原生空间、任务内权限与操作记录，不归 Pet Runtime 管理；私人数据不进入可分享套组。
-- **跨会话历史检索**：内置 `chat-history` Skill 指导按需加载与定位，SQLite 仍是唯一事实源。每轮初始请求仍只投影当前会话；其他会话只有原生有界 `ls/read/grep` 结果进入本轮，不自动注入全部历史、不导出全文、不写 persona `memorySummary`。历史视图绑定当前 suite、任务本地日期与 revision，变更后旧定位过期；仅完整 `pet-chat` 的受支持纯文本 Pi 路线开放，quick-input、图片、普通路线、browser-only 与演示不宣称支持。逻辑路径、字符 / 次数预算、取消和只读存储细节见 [助理工作空间架构](./companion-assistant-workspace.done.md#跨会话只读历史视图-zp-2026-0115) 与 [持久化边界](./chat-persistence-boundary.done.md#只读历史查询)。
+- **跨会话历史检索**：`zpet-guide` 的 `references/chat-history.md` 指导按需加载与定位，先用 `skills_load` 读取入口，再用 `skills_read_reference` 读取历史 reference；`$chat-history` 仅作兼容回退 token，SQLite 仍是唯一事实源。每轮初始请求仍只投影当前会话；其他会话只有原生有界 `ls/read/grep` 结果进入本轮，不自动注入全部历史、不导出全文、不写 persona `memorySummary`。历史视图绑定当前 suite、任务本地日期与 revision，变更后旧定位过期；仅完整 `pet-chat` 的受支持纯文本 Pi 路线开放，quick-input、图片、普通路线、browser-only 与演示不宣称支持。逻辑路径、字符 / 次数预算、取消和只读存储细节见 [助理工作空间架构](./companion-assistant-workspace.done.md#跨会话只读历史视图-zp-2026-0115) 与 [持久化边界](./chat-persistence-boundary.done.md#只读历史查询)。
 - **开发环境聊天日志**：debug 默认记录受限并脱敏的请求 / 回复 / worker 证据；`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 可关闭，release 无法开启正文。日志独立保存在 app local data 的 `diagnostics/chat`，通过 `npm run ops:chat-diagnostics -- --latest` 查询，按 requestId 加 `--details` 读取正文；各后端覆盖范围、保留期与缺失证据解释见 [本机诊断架构](../local-diagnostics.done.md)。浏览器 fallback 和非流式请求不在本次日志范围内。
 
 ## 当前仍需补强的能力

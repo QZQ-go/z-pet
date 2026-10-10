@@ -81,6 +81,32 @@ describe('explicit invocation', () => {
 		expect(other?.skill.skillId).toBe('import/other');
 	});
 
+	it('falls back legacy explicit tokens to the matching bundled guide', () => {
+		const snap = snapshot([
+			skill({ skillId: 'builtin/zpet-guide', name: 'zpet-guide' }),
+			skill({ skillId: 'builtin/hatch-pet', name: 'hatch-pet' }),
+		]);
+		expect(resolvePetSkillInvocation('$chat-history', snap)).toMatchObject({
+			token: 'chat-history', skill: { skillId: 'builtin/zpet-guide' },
+		});
+		expect(resolvePetSkillInvocation('$character-context', snap)).toMatchObject({
+			token: 'character-context', skill: { skillId: 'builtin/hatch-pet' },
+		});
+	});
+
+	it('lets a visible ready Skill with a legacy name win over the compatibility alias', () => {
+		const snap = snapshot([
+			skill({ skillId: 'import/chat-history', name: 'chat-history' }),
+			skill({ skillId: 'builtin/zpet-guide', name: 'zpet-guide' }),
+		]);
+		expect(resolvePetSkillInvocation('$chat-history', snap)?.skill.skillId).toBe('import/chat-history');
+	});
+
+	it('does not fabricate a legacy match when its bundled target is unavailable', () => {
+		expect(resolvePetSkillInvocation('$chat-history', snapshot([]))).toBeUndefined();
+		expect(resolvePetSkillInvocation('$character-context', snapshot([skill({ skillId: 'import/hatch-pet', name: 'hatch-pet' })]))).toBeUndefined();
+	});
+
 	it('loads the body inside declared boundaries with a truncation marker', () => {
 		const match = resolvePetSkillInvocation('$banana-image-gen', snapshot([skill()]))!;
 		const assembly = assemblePetSkillInvocationSection(match);
