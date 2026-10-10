@@ -1,11 +1,12 @@
 /**
  * Non-sensitive handoff data used by an explicit "start chat" connection
  * entry. Credentials and model settings stay in the local persistence layer;
- * only the configuration identity crosses the window boundary.
+ * only configuration and optional model identities cross the window boundary.
  */
 export interface PetChatConnectionIntent {
 	intentId: string;
 	configurationId: string;
+	modelId?: string;
 }
 
 export type PetChatConnectionIntentStatus =
@@ -35,6 +36,7 @@ export const PET_CHAT_CONNECTION_READY_EVENT = "z-pet://chat/connection-ready";
 export const PET_CHAT_CONNECTION_RECEIVED_EVENT = "z-pet://chat/connection-received";
 export const PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM = "connectionIntentId";
 export const PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM = "configurationId";
+export const PET_CHAT_CONNECTION_MODEL_ID_QUERY_PARAM = "modelId";
 
 const MAX_IDENTIFIER_LENGTH = 8_192;
 const MAX_INTENT_ID_LENGTH = 128;
@@ -49,7 +51,10 @@ export function isPetChatConnectionIntent(value: unknown): value is PetChatConne
 		return false;
 	}
 	const candidate = value as Record<string, unknown>;
-	return isIdentifier(candidate.intentId) && candidate.intentId.length <= MAX_INTENT_ID_LENGTH && isIdentifier(candidate.configurationId);
+	return isIdentifier(candidate.intentId)
+		&& candidate.intentId.length <= MAX_INTENT_ID_LENGTH
+		&& isIdentifier(candidate.configurationId)
+		&& (candidate.modelId === undefined || isIdentifier(candidate.modelId));
 }
 
 /** Parses an untrusted event payload without throwing. */
@@ -58,6 +63,7 @@ export function parsePetChatConnectionIntent(value: unknown): PetChatConnectionI
 		? {
 				intentId: value.intentId.trim(),
 				configurationId: value.configurationId.trim(),
+				...(value.modelId !== undefined ? { modelId: value.modelId.trim() } : {}),
 			}
 		: undefined;
 }
@@ -65,15 +71,19 @@ export function parsePetChatConnectionIntent(value: unknown): PetChatConnectionI
 export function createPetChatConnectionIntent(
 	configurationId: string,
 	intentId = createPetChatConnectionIntentId(),
+	modelId?: string,
 ): PetChatConnectionIntent {
 	const normalizedConfigurationId = configurationId.trim();
 	const normalizedIntentId = intentId.trim();
-	if (!isIdentifier(normalizedConfigurationId) || !isIdentifier(normalizedIntentId) || normalizedIntentId.length > MAX_INTENT_ID_LENGTH) {
+	const normalizedModelId = modelId?.trim();
+	if (!isIdentifier(normalizedConfigurationId) || !isIdentifier(normalizedIntentId) || normalizedIntentId.length > MAX_INTENT_ID_LENGTH
+		|| (modelId !== undefined && !isIdentifier(normalizedModelId))) {
 		throw new Error("A connection intent requires non-empty identifiers");
 	}
 	return {
 		intentId: normalizedIntentId,
 		configurationId: normalizedConfigurationId,
+		...(normalizedModelId !== undefined ? { modelId: normalizedModelId } : {}),
 	};
 }
 
@@ -97,6 +107,7 @@ export function parsePetChatConnectionIntentFromUrl(
 	return parsePetChatConnectionIntent({
 		intentId: parsedUrl.searchParams.get(PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM),
 		configurationId: parsedUrl.searchParams.get(PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM),
+		modelId: parsedUrl.searchParams.get(PET_CHAT_CONNECTION_MODEL_ID_QUERY_PARAM) ?? undefined,
 	});
 }
 

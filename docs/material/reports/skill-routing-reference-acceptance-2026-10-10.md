@@ -96,3 +96,11 @@ Ego TaskSpace **12**，名称 `ZP-2026-0117 Skill routing UI acceptance`，全�
 隔离 profile 在验收后清理；脱敏报告和本地截图不提交 Git，原始运行证据不承诺永久保留。本文保存了可重放的合成方法与最终脱敏结论。
 
 真实图片生成、安装/启用、Windows 实机、DComp 及用户私有 Skill/会话未由本报告验证。四路创作结论来自独立 Agent 审阅，旧 token 的确定性回复来自浏览器 fixture，历史查询结论来自真实模型与生产 WebView；三个范围分别成立。本地截图与 fixture 可在任务审阅后清理。
+
+## dev 整合复核
+
+实现提交 `78bb3483` 与 `dev` 基线 `4ee31dfb` 在任务工作树整合。共同修改只有资料索引、任务看板与 AI 聊天产品说明；资料索引保留双方报告，任务看板重新生成，产品说明的独立段落自动合并。代码未出现合并冲突。
+
+按整合后的 lockfile 执行 `npm ci`，包含 `dev` 新增的 lucide 依赖与 Tauri API 版本。复核结果：`npm test` 为 **333 文件 / 4,188 passed / 1 skipped**；`cargo test --lib` 为 **539 passed / 13 ignored**；`npm run build`、`npm run docs:check`、`git diff --check` 通过。这里记录的是整合回归，真实模型、WebView 与浏览器视觉证据仍为上文对应基线的验收。
+
+用户要求合入 `dev` 后清理任务工作树、任务分支及 1422 验收服务。该工作树内的本地截图、fixture、构建产物和脱敏运行报告属于临时资源；本文保留方法、度量和结论，不承诺清理后原始路径仍可访问。

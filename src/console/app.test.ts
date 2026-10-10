@@ -145,6 +145,8 @@ describe("console app", () => {
 		);
 		expect(root.querySelector("[data-console-workspace-status]")).not.toBeNull();
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='ai']")).not.toBeNull();
+		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-page-open="connections"]')?.click();
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-ai-settings-form-open=\"create\"]"),
 		).not.toBeNull();
@@ -1766,8 +1768,8 @@ describe("console app", () => {
 			await flushMicrotasks(10);
 
 			expect(root.querySelector("[data-ai-persistence-failure]")).toBeNull();
-			expect(root.querySelector("[data-ai-configuration-list]")).not.toBeNull();
-			expect(root.querySelector("[data-ai-configuration-list]")?.textContent).toContain(
+			expect(root.querySelector("[data-ai-model-list]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-model-list]")?.textContent).toContain(
 				"Recovered endpoint",
 			);
 

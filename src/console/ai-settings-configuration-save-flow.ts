@@ -42,6 +42,8 @@ export function createAiSettingsConfigurationSaveFlowController({
 	setAiConnectionDiagnostic,
 	setAiSettingsFormModeClosed,
 	setIsTestingAiConnection,
+	isCurrentForm,
+	onFormClosed,
 	syncMarkup,
 	syncMarkupPreservingDialogScroll,
 	toastController,
@@ -75,6 +77,8 @@ export function createAiSettingsConfigurationSaveFlowController({
 	) => void;
 	setAiSettingsFormModeClosed: () => void;
 	setIsTestingAiConnection: (isTestingAiConnection: boolean) => void;
+	isCurrentForm?: () => boolean;
+	onFormClosed?: () => void;
 	syncMarkup: () => void;
 	syncMarkupPreservingDialogScroll: () => void;
 	toastController: PetConsoleToastController;
@@ -84,7 +88,7 @@ export function createAiSettingsConfigurationSaveFlowController({
 	const showSaveFailureToast = (): void => {
 		toastController.show({
 			title: "AI 配置保存失败",
-			message: "本机 key 暂时无法写入，请检查凭据存储权限后重试。",
+			message: "配置或本机 Key 暂时无法保存，请检查连接与存储后重试。",
 		});
 	};
 
@@ -146,6 +150,19 @@ export function createAiSettingsConfigurationSaveFlowController({
 			showPersistenceFailureToast();
 			return null;
 		}
+		// A slow flush can finish after the user cancelled this dialog and opened
+		// another model editor. Keep the store result, but never close or repaint
+		// the newer form with the stale draft.
+		if (isCurrentForm && !isCurrentForm()) {
+			if (showToast) {
+				toastController.show({
+					title: "AI 配置已保存",
+					message: "连接和模型已保存。",
+					tone: "success",
+				});
+			}
+			return savedConfiguration;
+		}
 
 		const nextAiSettings = {
 			...createSnapshotFromConfiguration(savedConfiguration),
@@ -162,6 +179,7 @@ export function createAiSettingsConfigurationSaveFlowController({
 			setAiConnectionDiagnostic(null);
 			setAiSettingsFormModeClosed();
 			syncMarkup();
+			onFormClosed?.();
 		}
 		if (showToast) {
 			toastController.show({
@@ -197,6 +215,7 @@ export function createAiSettingsConfigurationSaveFlowController({
 		}
 
 		isTestingAiConnection = true;
+		let diagnosticWasSuccessful = false;
 		setIsTestingAiConnection(true);
 		setAiConnectionDiagnostic(null);
 		syncMarkupPreservingDialogScroll();
@@ -211,9 +230,11 @@ export function createAiSettingsConfigurationSaveFlowController({
 				if (!diagnostic) {
 					return;
 				}
+				if (isCurrentForm && !isCurrentForm()) return;
 
 				setAiConnectionDiagnostic(diagnostic);
 				if (diagnostic.ok) {
+					diagnosticWasSuccessful = true;
 					setAiSettingsFormModeClosed();
 					toastController.show({
 						title: "AI 连接已测试并保存",
@@ -225,7 +246,10 @@ export function createAiSettingsConfigurationSaveFlowController({
 			.finally(() => {
 				isTestingAiConnection = false;
 				setIsTestingAiConnection(false);
-				syncMarkup();
+				if (diagnosticWasSuccessful || !isCurrentForm || isCurrentForm()) {
+					syncMarkup();
+					if (diagnosticWasSuccessful) onFormClosed?.();
+				}
 			});
 	};
 

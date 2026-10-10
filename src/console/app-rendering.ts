@@ -137,6 +137,11 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiModelSearchQuery?: string;
+	aiModelServiceFilter?: string | null;
+	aiModelConfigurationFilter?: string | null;
+	aiSettingsEditingModelId?: string | null;
+	pendingAiModelTest?: import("../ai/ai-settings-store").AiModelSelection | null;
 	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
@@ -669,7 +674,7 @@ function renderConsoleWorkspaceHeaderActions({
 		});
 	}
 
-	if (activeSection === "ai" && aiSettingsPage !== "advanced" && !aiPersistenceFailureReason) {
+	if (activeSection === "ai" && aiSettingsPage === "connections" && !aiPersistenceFailureReason) {
 		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
 			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
 		</div>`;
@@ -740,6 +745,11 @@ export function renderConsoleMarkup({
 	aiSettingsFormStage,
 	aiSettingsPage,
 	aiFirstRunSetupView,
+	aiModelSearchQuery,
+	aiModelServiceFilter,
+	aiModelConfigurationFilter,
+	aiSettingsEditingModelId,
+	pendingAiModelTest,
 	openAiConfigurationMenuId,
 	aiConfigurationOverviewId,
 	pendingDeleteAiConfigurationId,
@@ -830,6 +840,11 @@ export function renderConsoleMarkup({
 							aiSettingsFormMode,
 							aiSettingsFormStage,
 							aiSettingsPage,
+							aiModelSearchQuery,
+							aiModelServiceFilter,
+							aiModelConfigurationFilter,
+							aiSettingsEditingModelId,
+							pendingAiModelTest,
 							aiFirstRunSetupView,
 							openAiConfigurationMenuId,
 							aiConfigurationOverviewId,

@@ -32,6 +32,7 @@ const PREBUNDLED_RUNTIME_DEPS = [
 	"fflate",
 	"markdown-it",
 	"markdown-it/lib/token.mjs",
+	"lucide",
 ];
 
 export function resolveTauriViteServerConfig(host: string | undefined) {
