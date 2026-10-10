@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-10（ZP-2026-0114 显式连接入口的意图生命周期与会话持久化）
+> 最后更新：2026-10-10（ZP-2026-0116 模型总览入口保留指定模型；ZP-2026-0114 显式连接入口的意图生命周期与会话持久化）
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、emoji 情绪路由、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
@@ -229,7 +229,9 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 新会话或尚无选择的旧会话优先使用显式新会话默认模型，其次最近使用模型；没有历史显式选择且只有一个候选时可初始化该候选。初始化后将选择持久化，后续 app 默认或最近使用变化不覆盖已有会话；分叉会话继承原会话的选择。用户在聊天内选择模型时，同时持久化该会话选择并更新 app 最近使用记录。已有显式引用失效时保留引用，提示重选并阻止请求，不从其他连接静默补齐。保存、编辑和测试 AI 连接不改写已有会话选择。
 
-显式连接入口（[ZP-2026-0114](../../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md)）使用 `{ intentId, configurationId }`，不传凭据或配置快照。冷启动 URL 与已有窗口事件使用同一身份，view 在异步 bootstrap 前注册 listener 并缓存最新意图，收到后确认 delivery；bootstrap 的稳定 controller 在 demo 转真实、存储恢复重挂载时保留意图及终态，重复身份不重复建会话，忙碌 / 不可用终态不自动重放。聊天域等待历史 hydration、刷新配置并重验输入与目标，只从该连接的启用模型选定 `{ configurationId, modelId }`；选模期间锁住旧 composer，取消不写入会话。会话选择持久化成功后才应用并更新最近使用，写入失败回到显式阻断与重试；迟到回调由意图 revision 与实例 generation 丢弃。沿用现有 ConversationStore / SQLite 字段，无 schema migration。
+显式连接入口（[ZP-2026-0114](../../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md)）使用 `{ intentId, configurationId, modelId? }`，不传凭据或配置快照。模型总览行通过 `openPetChatWindow({ configurationId, modelId })` 指定目标模型；冷启动 URL 的 `connectionIntentId` / `configurationId` / 可选 `modelId` 与已有窗口事件使用同一身份，并沿用非空、有界标识符校验。view 在异步 bootstrap 前注册 listener 并缓存最新完整意图，读取 URL 后清除一次性参数，收到事件后确认 delivery；bootstrap 的稳定 controller 在 demo 转真实、存储恢复重挂载时保留意图及终态，重复身份不重复建会话，忙碌 / 不可用终态不自动重放。
+
+聊天域等待历史 hydration、刷新配置并重验输入与目标。显式 `modelId` 必须属于目标连接且仍启用，合法时直接选定 `{ configurationId, modelId }`，无需再次打开选择器；失效时返回 `unavailable` 并暂停发送，提供重试与返回原对话，不降级到同连接其他模型或旧会话。未指定模型的连接入口继续保持唯一模型直接进入、多个模型限定选择的行为；选模期间锁住旧 composer，取消不写入会话。重试使用新的 `intentId` 并保留原 `configurationId` 与可选 `modelId`。会话选择持久化成功后才应用并更新最近使用，写入失败回到显式阻断与重试；迟到回调由意图 revision 与实例 generation 丢弃。沿用现有 ConversationStore / SQLite 字段，无 schema migration。
 
 2026-09-19 起，schema v7 使用 `linear_history`、`history_revision` 和消息 `sequence` 表达单会话顺序历史；`parent_id` / `current_message_id` 仅保留兼容及邻接引用，不承担新版本分叉。顺序会话仅允许在当前尾部追加，摘要、计数、搜索和模型上下文均来自同一有效消息列表。
 

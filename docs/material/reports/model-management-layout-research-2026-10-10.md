@@ -1,6 +1,6 @@
 # 模型管理页面布局调查
 
-> 类型：外部 UI 调查与重构依据；用户于 2026-10-10 确认模型总览优先方向，开发计划见 [ZP-2026-0116](../../tasks/ready/ZP-2026-0116-ai-model-overview-workspace.md)。外部事实不直接替代本地实现规范。
+> 类型：外部 UI 调查与重构依据；用户于 2026-10-10 确认模型总览优先方向，实施记录见 [ZP-2026-0116](../../tasks/done/ZP-2026-0116-ai-model-overview-workspace.md)。外部事实不直接替代本地实现规范。
 > 核对日期：2026-10-10（UTC+8）。
 > 方法：读取官方仓库固定版本的页面入口、数据来源与实际组件；补充 ZCode 官方文档。未运行外部应用安装包，不声称完成外部页面的视觉验收。
 > 本地基线：z-pet `135ec4b19889cc4cce119d327f1073fed05a01fd`，结合用户提供的 AI 设置截图核对。
@@ -92,9 +92,11 @@ main 快照不等于已发布安装包。OpenBitFun 另核对当日 main `3957ef
 
 固定源码：[页面组织](https://github.com/openclaw/openclaw/blob/e3415ea8c5543462464b02fb422551aeb32c491d/ui/src/pages/model-providers/view.ts#L514)、[供应商访问行](https://github.com/openclaw/openclaw/blob/e3415ea8c5543462464b02fb422551aeb32c491d/ui/src/pages/model-providers/view.ts#L330)、[供应商搜索](https://github.com/openclaw/openclaw/blob/e3415ea8c5543462464b02fb422551aeb32c491d/ui/src/pages/model-providers/view.ts#L475)、[默认模型选择器](https://github.com/openclaw/openclaw/blob/e3415ea8c5543462464b02fb422551aeb32c491d/ui/src/pages/model-providers/default-models-view.ts#L225)。
 
-## z-pet 当前实现与建议
+## z-pet 调查时基线与建议
 
-### 当前事实
+以下本地事实与建议保留调查当时的 `135ec4b1` 基线；实施后的行为以控制台设计与任务验收记录为准。
+
+### 调查时事实
 
 - 一级是连接实例列表，每个 `configurationId` 一行，严格说不是按供应商品牌聚合。同一供应商可以配置多个连接。
 - 连接行已展示模型名称摘要，但缺少跨连接的模型搜索、比较与逐模型操作；用户截图的问题主要在可操作模型列表的层级。
@@ -103,7 +105,7 @@ main 快照不等于已发布安装包。OpenBitFun 另核对当日 main `3957ef
 
 本地代码：[AI 设置入口](../../../src/console/ai-settings.ts)、[连接行与模型摘要](../../../src/console/ai-settings-configuration-card.ts)、[模型 Dialog](../../../src/console/ai-settings-form-dialog.ts)、[配置类型](../../../src/ai/ai-settings-store.ts)。现行规范：[控制台 AI 设置流程](../../design/control-console-ui-design.md#ai-设置的当前流程)。
 
-### 建议结构（尚未实施）
+### 调查建议结构
 
 将 AI 设置组织为同级「模型 / 连接 / 高级设置」，默认打开模型页。
 
@@ -128,4 +130,4 @@ main 快照不等于已发布安装包。OpenBitFun 另核对当日 main `3957ef
 4. `connectionTest` 仅表示某连接最近一次、某一个模型的结果，不能让该连接全部模型显示测试成功。缺 Key、未测试、模型不可用也不能混成同一种状态。
 5. 「开始聊天」必须携带明确连接与模型意图，并保持现有忙碌 / 未发送输入保护；不能悄悄改固定默认模型。
 
-调研轮仅保存研究与建议，没有修改运行时或 UI 代码。2026-10-10 用户确认上述方向后，已登记 [ZP-2026-0116 开发计划](../../tasks/ready/ZP-2026-0116-ai-model-overview-workspace.md)，当前尚未实施；实施时同步控制台设计文档，并遵循 [UI 工作流](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 验证真实页面与三档桌面窗口。
+调研轮仅保存研究与建议，没有修改运行时或 UI 代码。2026-10-10 用户确认方向后，[ZP-2026-0116](../../tasks/done/ZP-2026-0116-ai-model-overview-workspace.md) 在独立工作树落实模型总览默认页、连接独立维护、单模型操作与指定模型聊天；长期设计规范已同步。验证方法、实际请求结果与平台覆盖边界见 [实现验收](./ai-model-overview-acceptance-2026-10-10.md)。

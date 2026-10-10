@@ -31,6 +31,7 @@ import {
 import { createPersistCreatedActionGroup } from "./action-editor-card-settings-actions";
 import { formatDuration } from "./rendering";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
+import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
@@ -176,6 +177,8 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	aiSettingsEditingModelId?: string | null;
+	pendingAiModelTest?: import("../ai/ai-settings-store").AiModelSelection | null;
 	openAiConfigurationMenuId: string | null;
 	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
@@ -188,6 +191,11 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiSettingsFormMode: ConsoleAiSettingsStateController["setAiSettingsFormMode"];
 	setAiSettingsFormStage: ConsoleAiSettingsStateController["setAiSettingsFormStage"];
 	setAiSettingsPage: ConsoleAiSettingsStateController["setAiSettingsPage"];
+	setAiModelSearchQuery: ConsoleAiSettingsStateController["setAiModelSearchQuery"];
+	setAiModelServiceFilter: ConsoleAiSettingsStateController["setAiModelServiceFilter"];
+	setAiModelConfigurationFilter: ConsoleAiSettingsStateController["setAiModelConfigurationFilter"];
+	setAiSettingsEditingModelId: ConsoleAiSettingsStateController["setAiSettingsEditingModelId"];
+	setPendingAiModelTest: ConsoleAiSettingsStateController["setPendingAiModelTest"];
 	setOpenAiConfigurationMenuId: ConsoleAiSettingsStateController["setOpenAiConfigurationMenuId"];
 	setAiConfigurationOverviewId: ConsoleAiSettingsStateController["setAiConfigurationOverviewId"];
 	setPendingDeleteAiConfigurationId: ConsoleAiSettingsStateController["setPendingDeleteAiConfigurationId"];
@@ -257,6 +265,8 @@ export function mountActiveConsoleSectionInteractions({
 	aiSettingsFormDraft,
 	aiSettingsFormStage,
 	aiSettingsPage,
+	aiSettingsEditingModelId,
+	pendingAiModelTest,
 	openAiConfigurationMenuId,
 	aiConfigurationOverviewId,
 	pendingDeleteAiConfigurationId,
@@ -269,6 +279,11 @@ export function mountActiveConsoleSectionInteractions({
 	setAiSettingsFormMode,
 	setAiSettingsFormStage,
 	setAiSettingsPage,
+	setAiModelSearchQuery,
+	setAiModelServiceFilter,
+	setAiModelConfigurationFilter,
+	setAiSettingsEditingModelId,
+	setPendingAiModelTest,
 	setOpenAiConfigurationMenuId,
 	setAiConfigurationOverviewId,
 	setPendingDeleteAiConfigurationId,
@@ -524,6 +539,8 @@ export function mountActiveConsoleSectionInteractions({
 				initialAiSettingsFormDraft: aiSettingsFormDraft,
 				initialAiSettingsFormStage: aiSettingsFormStage,
 				initialAiSettingsPage: aiSettingsPage,
+				initialAiSettingsEditingModelId: aiSettingsEditingModelId ?? null,
+				initialPendingAiModelTest: pendingAiModelTest ?? null,
 				initialOpenAiConfigurationMenuId: openAiConfigurationMenuId,
 				initialAiConfigurationOverviewId: aiConfigurationOverviewId,
 				initialPendingDeleteAiConfigurationId: pendingDeleteAiConfigurationId,
@@ -539,6 +556,11 @@ export function mountActiveConsoleSectionInteractions({
 				setAiSettingsFormMode,
 				setAiSettingsFormStage,
 				setAiSettingsPage,
+				setAiModelConfigurationFilter,
+				setAiModelServiceFilter,
+				setAiModelSearchQuery,
+				setAiSettingsEditingModelId,
+				setPendingAiModelTest,
 				setOpenAiConfigurationMenuId,
 				setAiConfigurationOverviewId,
 				setPendingDeleteAiConfigurationId,
@@ -551,6 +573,8 @@ export function mountActiveConsoleSectionInteractions({
 				syncMarkup,
 				toastController,
 			});
+			mountAiModelOverviewInteractions({ root, signal: mounted.aiRootEventsController.signal,
+				syncMarkup, toastController, setAiSettingsPage, setAiModelSearchQuery, setAiModelServiceFilter, setAiModelConfigurationFilter });
 		}
 	}
 

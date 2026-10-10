@@ -18,6 +18,7 @@ import {
 	PET_CHAT_CONNECTION_RECEIVED_EVENT,
 	PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM,
 	PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM,
+	PET_CHAT_CONNECTION_MODEL_ID_QUERY_PARAM,
 	createPetChatConnectionIntent,
 	parsePetChatConnectionIntent,
 	type PetChatConnectionIntent,
@@ -53,6 +54,8 @@ export interface OpenPetChatWindowOptions {
 	demoMode?: boolean;
 	/** Explicitly start a chat from this saved connection. */
 	configurationId?: string;
+	/** Select this enabled model in the saved connection without a picker. */
+	modelId?: string;
 	/** Stable intent used when delivering an explicit connection handoff. */
 	connectionIntent?: PetChatConnectionIntent;
 }
@@ -87,6 +90,7 @@ function buildPetChatUrl(
 		'demo',
 		PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM,
 		PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM,
+		PET_CHAT_CONNECTION_MODEL_ID_QUERY_PARAM,
 	]) {
 		chatUrl.searchParams.delete(parameter);
 	}
@@ -111,6 +115,9 @@ function buildPetChatUrl(
 			PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM,
 			connectionIntent.configurationId,
 		);
+		if (connectionIntent.modelId !== undefined) {
+			chatUrl.searchParams.set(PET_CHAT_CONNECTION_MODEL_ID_QUERY_PARAM, connectionIntent.modelId);
+		}
 	}
   return chatUrl.toString();
 }
@@ -301,7 +308,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
 	const connectionIntent = options.connectionIntent
 		? parsePetChatConnectionIntent(options.connectionIntent)
 		: options.configurationId?.trim()
-			? createPetChatConnectionIntent(options.configurationId.trim())
+			? createPetChatConnectionIntent(options.configurationId.trim(), undefined, options.modelId)
 			: undefined;
 	if (connectionIntent) {
 		latestConnectionIntentId = connectionIntent.intentId;

@@ -130,10 +130,88 @@ describe('explicit connection chat entry', () => {
     expect(createResponder.mock.calls[0][0]).toMatchObject({ modelId: 'other', credentialRef: work.credentialRef });
   });
 
+  it('starts the explicit non-test model without a picker and sends through its exact connection', async () => {
+    const { work, personal, settings, history, createResponder, receivedInputs, mount } = await setup({ multiModel: true });
+    settings.saveConfiguration({ ...work, modelId: 'shared' });
+    const { root, controller } = mount(); await ready(root);
+    const intent = { intentId: 'exact-b-other', configurationId: work.id, modelId: 'other' };
+    const result = await controller.applyConnectionIntent(intent);
+    expect(result).toEqual({ intentId: intent.intentId, status: 'applied', selection: { configurationId: work.id, modelId: 'other' } });
+    expect(root.querySelector('[data-chat-model-switch]')?.getAttribute('aria-expanded')).toBe('false');
+    expect(settings.getConfigurations().find((configuration) => configuration.id === work.id)?.modelId).toBe('shared');
+    expect(settings.getDefaultChatModel()).toEqual({ configurationId: personal.id, modelId: 'shared' });
+    expect(settings.getLastUsedModel()).toEqual(result.selection);
+    expect(await controller.applyConnectionIntent(intent)).toEqual(result);
+    expect(await history.listSessions()).toHaveLength(2);
+    send(root);
+    await vi.waitFor(() => expect(createResponder).toHaveBeenCalledOnce());
+    expect(createResponder.mock.calls[0][0]).toMatchObject({ modelId: 'other', baseURL: work.baseURL, credentialRef: work.credentialRef });
+    expect(receivedInputs).toEqual([[{ role: 'user', content: 'B message' }]]);
+  });
+
+  it.each(['disabled-test', 'missing-model', 'personal-only'] as const)('blocks invalid explicit %s without a picker or fallback to another enabled model', async (modelId) => {
+    const { work, personal, settings, history, createResponder, mount } = await setup({ multiModel: true });
+    settings.saveConfiguration({ ...personal, models: [...personal.models, { id: 'personal-only', enabled: true, source: 'manual' }] });
+    const { root, controller } = mount(); await ready(root);
+    expect(await controller.applyConnectionIntent({ intentId: `invalid-${modelId}`, configurationId: work.id, modelId })).toMatchObject({ status: 'unavailable' });
+    expect(root.querySelector('[data-chat-model-switch]')?.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('[data-chat-connection-intent-retry]')).not.toBeNull();
+    expect(await history.getActiveSessionId()).toBe('original-a');
+    expect(await history.listSessions()).toHaveLength(1);
+    expect(settings.getLastUsedModel()).toEqual({ configurationId: personal.id, modelId: 'shared' });
+    send(root, 'Do not send to a fallback');
+    expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+    expect(createResponder).not.toHaveBeenCalled();
+  });
+
+  it('preserves the explicit target across a failed refresh and local retry', async () => {
+    const { work, settings, history, mount } = await setup({ multiModel: true });
+    settings.refresh = vi.fn().mockRejectedValueOnce(new Error('read unavailable')).mockResolvedValue(undefined);
+    const onConnectionIntentResult = vi.fn();
+    const { root, controller } = mount({ onConnectionIntentResult }); await ready(root);
+    const intent = { intentId: 'retry-b-other', configurationId: work.id, modelId: 'other' };
+    expect(await controller.applyConnectionIntent(intent)).toMatchObject({ status: 'unavailable' });
+    root.querySelector<HTMLButtonElement>('[data-chat-connection-intent-retry]')!.click();
+    await vi.waitFor(() => expect(onConnectionIntentResult).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'applied', selection: { configurationId: work.id, modelId: 'other' } }),
+      expect.objectContaining({ configurationId: work.id, modelId: 'other' }),
+    ));
+    expect(onConnectionIntentResult.mock.calls[1][1].intentId).not.toBe(intent.intentId);
+    expect(root.querySelector('[data-chat-model-switch]')?.getAttribute('aria-expanded')).toBe('false');
+    expect((await history.getSession({ sessionId: (await history.getActiveSessionId())! }))?.modelSelection?.modelId).toBe('other');
+  });
+
+  it('rejects an explicit model disabled while configuration refresh is pending', async () => {
+    const { work, settings, history, mount } = await setup({ multiModel: true });
+    const { root, controller } = mount(); await ready(root);
+    const refreshing = deferred(); settings.refresh = vi.fn(() => refreshing.promise);
+    const pending = controller.applyConnectionIntent({ intentId: 'refresh-race-b-other', configurationId: work.id, modelId: 'other' });
+    await vi.waitFor(() => expect(settings.refresh).toHaveBeenCalledOnce());
+    settings.saveConfiguration({ ...work, models: work.models.map((model) => model.id === 'other' ? { ...model, enabled: false } : model) });
+    refreshing.resolve();
+    expect(await pending).toMatchObject({ status: 'unavailable' });
+    expect(await history.getActiveSessionId()).toBe('original-a');
+    expect(await history.listSessions()).toHaveLength(1);
+  });
+
+  it('keeps the latest explicit model when rapid clicks share one connection', async () => {
+    const { work, settings, history, mount } = await setup({ multiModel: true });
+    const { root, controller } = mount(); await ready(root);
+    const refreshing = deferred(); settings.refresh = vi.fn().mockReturnValueOnce(refreshing.promise).mockResolvedValue(undefined);
+    const older = controller.applyConnectionIntent({ intentId: 'rapid-b-shared', configurationId: work.id, modelId: 'shared' });
+    await vi.waitFor(() => expect(settings.refresh).toHaveBeenCalledOnce());
+    const newer = await controller.applyConnectionIntent({ intentId: 'rapid-b-other', configurationId: work.id, modelId: 'other' });
+    refreshing.resolve();
+    expect(await older).toMatchObject({ status: 'superseded' });
+    expect(newer).toMatchObject({ status: 'applied', selection: { configurationId: work.id, modelId: 'other' } });
+    expect(await history.listSessions()).toHaveLength(2);
+    expect((await history.getSession({ sessionId: (await history.getActiveSessionId())! }))?.modelSelection?.modelId).toBe('other');
+  });
+
   it('retains an unsent draft, rejects without queuing and permits a new click after the draft is handled', async () => {
-    const { work, history, mount } = await setup(); const { root, controller } = mount(); await ready(root);
+    const { work, history, mount } = await setup({ multiModel: true }); const { root, controller } = mount(); await ready(root);
     draft(root, 'Keep original draft');
-    const intent = { intentId: 'draft-b', configurationId: work.id };
+    const intent = { intentId: 'draft-b', configurationId: work.id, modelId: 'other' };
     expect(await controller.applyConnectionIntent(intent)).toMatchObject({ status: 'busy' });
     expect(input(root).value).toBe('Keep original draft');
     expect(document.activeElement).toBe(input(root));
@@ -141,7 +219,7 @@ describe('explicit connection chat entry', () => {
     draft(root, '');
     expect(await controller.applyConnectionIntent(intent)).toMatchObject({ status: 'busy' });
     expect(await history.getActiveSessionId()).toBe('original-a');
-    expect(await controller.applyConnectionIntent({ ...intent, intentId: 'draft-b-retry' })).toMatchObject({ status: 'applied' });
+    expect(await controller.applyConnectionIntent({ ...intent, intentId: 'draft-b-retry' })).toMatchObject({ status: 'applied', selection: { configurationId: work.id, modelId: 'other' } });
   });
 
   it('rejects message editing while preserving the editor content and original model', async () => {
@@ -246,7 +324,7 @@ describe('explicit connection chat entry', () => {
     const { root, controller } = mount({ createResponder }); await ready(root);
     send(root, 'Continue A');
     await vi.waitFor(() => expect(createResponder).toHaveBeenCalledOnce());
-    const intent = { intentId: 'stream-b', configurationId: work.id };
+    const intent = { intentId: 'stream-b', configurationId: work.id, modelId: 'shared' };
     expect(await controller.applyConnectionIntent(intent)).toMatchObject({ status: 'busy' });
     expect(roundSignal?.aborted).toBe(false);
     completion.resolve();
@@ -430,10 +508,10 @@ describe('explicit connection chat entry', () => {
     const refresh = vi.fn().mockRejectedValue(new Error('unavailable')); settings.refresh = refresh;
     const onRetryConnectionIntent = vi.fn();
     const { root, controller } = mount({ onRetryConnectionIntent }); await ready(root);
-    await controller.applyConnectionIntent({ intentId: 'retry-through-bootstrap', configurationId: work.id });
+    await controller.applyConnectionIntent({ intentId: 'retry-through-bootstrap', configurationId: work.id, modelId: 'shared' });
     root.querySelector<HTMLButtonElement>('[data-chat-connection-intent-retry]')!.click();
     expect(onRetryConnectionIntent).toHaveBeenCalledOnce();
-    expect(onRetryConnectionIntent.mock.calls[0][0]).toMatchObject({ configurationId: work.id });
+    expect(onRetryConnectionIntent.mock.calls[0][0]).toMatchObject({ configurationId: work.id, modelId: 'shared' });
     expect(onRetryConnectionIntent.mock.calls[0][0].intentId).not.toBe('retry-through-bootstrap');
     expect(refresh).toHaveBeenCalledOnce();
   });

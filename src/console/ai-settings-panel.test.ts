@@ -83,6 +83,11 @@ function withoutSnapshotModelMetadata<T>(value: T): T {
 	return value;
 }
 
+function openSavedModelAdder(root: HTMLElement): void {
+	root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+	root.querySelector<HTMLButtonElement>("[data-ai-model-add]:not([hidden])")?.click();
+}
+
 vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
@@ -819,8 +824,12 @@ describe("ai-settings-panel", () => {
 
 		addModelAction.click();
 
+		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		expect(root.querySelector('[data-ai-settings-page-open="models"]')?.getAttribute("aria-current")).toBe("page");
+		expect(root.querySelectorAll("[data-ai-model-row]")).toHaveLength(2);
+		root.querySelector<HTMLButtonElement>("[data-ai-model-add]:not([hidden])")?.click();
 		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain(
-			"管理模型",
+			"添加模型",
 		);
 		const modelDialog = root.querySelector<HTMLElement>("[data-ai-settings-form]");
 		expect(modelDialog?.classList.contains("pet-ui-secondary-window--compact")).toBe(true);
@@ -829,12 +838,7 @@ describe("ai-settings-panel", () => {
 			root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')
 				?.value,
 		).toBe("ICU");
-		expect(
-			root.querySelector("[data-ai-model-list]")?.textContent,
-		).toContain("gpt-5.4");
-		expect(
-			root.querySelector("[data-ai-model-list]")?.textContent,
-		).toContain("gpt-5.5");
+		expect(root.querySelectorAll("[data-ai-model-list-item]")).toHaveLength(0);
 		expect(
 			root.querySelector<HTMLInputElement>("[data-ai-model-base-url]")?.value,
 		).toBe("https://rehdasu.cn/v1");
@@ -3310,7 +3314,7 @@ describe("ai-settings-panel", () => {
 		await vi.waitFor(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "AI 配置保存失败",
-				message: "本机 key 暂时无法写入，请检查凭据存储权限后重试。",
+				message: "配置或本机 Key 暂时无法保存，请检查连接与存储后重试。",
 			});
 		});
 		expect(setCredential).toHaveBeenCalledWith(
@@ -3387,7 +3391,7 @@ describe("ai-settings-panel", () => {
 		await vi.waitFor(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "AI 配置保存失败",
-				message: "本机 key 暂时无法写入，请检查凭据存储权限后重试。",
+				message: "配置或本机 Key 暂时无法保存，请检查连接与存储后重试。",
 			});
 		});
 		expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
@@ -4103,7 +4107,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 
 		const refreshAction = root.querySelector<HTMLButtonElement>(
 			"[data-ai-model-discovery-refresh]",
@@ -4134,7 +4138,7 @@ describe("ai-settings-panel", () => {
 			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
 				item.getAttribute("data-ai-model-list-item"),
 			),
-		).toEqual(["manual-model"]);
+		).toEqual([]);
 		const remoteAlphaInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-discovered-model="remote-alpha"]',
 		);
@@ -4154,7 +4158,7 @@ describe("ai-settings-panel", () => {
 				Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
 					item.getAttribute("data-ai-model-list-item"),
 				),
-			).toEqual(["manual-model", "remote-alpha"]);
+			).toEqual(["remote-alpha"]);
 		});
 
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
@@ -4163,7 +4167,6 @@ describe("ai-settings-panel", () => {
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				modelId: "manual-model",
-				apiFormat: "openai-responses",
 				baseURL: "https://api.example.com/v1",
 			}),
 		);
@@ -4228,7 +4231,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {
@@ -4243,7 +4246,7 @@ describe("ai-settings-panel", () => {
 			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
 				item.getAttribute("data-ai-model-list-item"),
 			),
-		).toEqual(["manual-model", "remote-alpha", "remote-beta"]);
+		).toEqual(["remote-alpha", "remote-beta"]);
 		expect(
 			root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-enable-all]"),
 		).toBeNull();
@@ -4284,6 +4287,7 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		root.querySelector<HTMLButtonElement>('[data-ai-model-action="edit"][data-model-id="glm-5"]')?.click();
 
 		const modelItem = root.querySelector<HTMLElement>(
 			'[data-ai-model-list-item="glm-5"]',
@@ -4359,7 +4363,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {
@@ -4409,7 +4413,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 
 		const refreshAction = root.querySelector<HTMLButtonElement>(
 			"[data-ai-model-discovery-refresh]",
@@ -4455,7 +4459,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {
@@ -4540,7 +4544,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {
@@ -4559,7 +4563,7 @@ describe("ai-settings-panel", () => {
 			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
 				item.getAttribute("data-ai-model-list-item"),
 			),
-		).toEqual(["manual-model"]);
+		).toEqual([]);
 	});
 
 	it("keeps persisted remote candidates and the last discovery time visible on reopen (ZP-2026-0088)", async () => {
@@ -4594,7 +4598,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 
 		// 未刷新也能看到上次留下的候选、目录版本与最近发现时间。
 		const discoverySection = root.querySelector("[data-ai-model-discovery]");
@@ -4609,7 +4613,7 @@ describe("ai-settings-panel", () => {
 			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
 				item.getAttribute("data-ai-model-list-item"),
 			),
-		).toEqual(["kept-model"]);
+		).toEqual([]);
 
 		// 重新勾选即可启用，无需重新刷新。
 		if (candidate) {
@@ -4620,7 +4624,7 @@ describe("ai-settings-panel", () => {
 			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
 				item.getAttribute("data-ai-model-list-item"),
 			),
-		).toEqual(["kept-model", "remote-alpha"]);
+		).toEqual(["remote-alpha"]);
 	});
 
 	it("explains an empty remote model list with a recoverable hint (ZP-2026-0088)", async () => {
@@ -4652,7 +4656,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {
@@ -4695,7 +4699,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {

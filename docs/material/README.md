@@ -36,9 +36,11 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 调查报告
 
+- [模型总览实现验收](./reports/ai-model-overview-acceptance-2026-10-10.md)：ZP-2026-0116 的三档浅 / 深色浏览器验收，以及隔离 macOS WebView 从实际模型行发送 A2 和跨账号同名模型的 loopback 回执。
+
 - [Accessibility Unicode 输入调查](./reports/zpet-accessibility-unicode-input-investigation-2026-10-10.md)：复现 macOS 原生 `typeText` 对中文不写入、ASCII 可写入、粘贴可完整写入；将问题定位为 ZP-2026-0023 输入 driver 的 Unicode 注入与诊断缺口，区分 driver 失败和应用层重绘竞态。
 
-- [模型管理页面布局调查](./reports/model-management-layout-research-2026-10-10.md)：固定六个既有对标项目的源码，区分全局模型池、默认展开分组、供应商详情与模型用途选择；五个可比界面中三个提供跨供应商总览。用户已确认模型总览优先方向，开发计划为 [ZP-2026-0116](../tasks/ready/ZP-2026-0116-ai-model-overview-workspace.md)，尚未实施。
+- [模型管理页面布局调查](./reports/model-management-layout-research-2026-10-10.md)：固定六个既有对标项目的源码，区分全局模型池、默认展开分组、供应商详情与模型用途选择；五个可比界面中三个提供跨供应商总览。用户确认的模型总览方向已由 [ZP-2026-0116](../tasks/done/ZP-2026-0116-ai-model-overview-workspace.md) 落实。
 
 - [跨会话只读历史检索验收](./reports/chat-history-readonly-acceptance-2026-10-10.md)：ZP-2026-0115 的合成五会话真实 WebView / 模型、具体 Skill 加载与请求正文边界、原生只读预算及 Windows 专项脱敏证据，区分专项通过与既有 Windows 完整壳构建问题。
 

@@ -56,8 +56,8 @@ import {
  * - `backup`：`pet-console` 标签的第二个真实窗口执行凭据密封 / 恢复 / 提交，
  *   报告只含脱敏摘要（信封长度、恢复 ref、存在性）。
  * - `cleanup`：删除全部 e2e 连接与本机凭据，验证 refs 清空。
- * - `connection-entry`：真实控制台连接卡进入新 / 已有 pet-chat WebView，
- *   经目标连接模型菜单与 composer 向两个独立 loopback 账号发送，保留历史并重开。
+ * - `connection-entry`：真实控制台连接卡与模型行进入新 / 已有 pet-chat WebView，
+ *   验证显式非默认模型无需选模、同名模型的账号隔离、历史保留与重开。
  *
  * 结果统一经 `e2e_report_result` 打印（`ZPET_E2E_RESULT:` 行）；二级窗口只经
  * Tauri event 把脱敏摘要发回主窗口，由主窗口聚合上报（避免提前退出进程）。
@@ -85,6 +85,7 @@ const CONNECTION_ENTRY_READY_EVENT = 'z-pet://e2e/connection-entry-ready';
 const CONNECTION_ENTRY_COMMAND_EVENT = 'z-pet://e2e/connection-entry-command';
 const CONNECTION_ENTRY_RESULT_EVENT = 'z-pet://e2e/connection-entry-result';
 const CONNECTION_ENTRY_MODEL = 'loopback-primary';
+const CONNECTION_ENTRY_ALTERNATE_MODEL = 'loopback-secondary';
 
 type E2eCheckDetail = string | number | boolean | null;
 
@@ -1458,9 +1459,21 @@ async function runConnectionEntryAction(
 			appearance: context.appearance, aiSettingsStore: store, aiCredentialStore: credentials,
 			installedAssetRegistry: context.installedAssetRegistry, installedAssetStoreIndex: context.installedAssetStoreIndex,
 		});
+		const openAiPage = (page: 'connections' | 'models'): void => {
+			const button = root.querySelector<HTMLButtonElement>(`[data-ai-settings-page-open="${page}"]`)
+				?? (page === 'connections' ? root.querySelector<HTMLButtonElement>('[data-ai-settings-page-back]') : null);
+			if (!button) throw new Error(`real AI settings ${page} navigation is missing`);
+			button.click();
+		};
 		const clickCard = (configurationId: string): void => {
 			const button = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-configuration-chat]')].find((entry) => entry.dataset.aiConfigurationChat === configurationId);
 			if (!button) throw new Error('real connection card chat button is missing');
+			button.click();
+		};
+		const clickModel = (configurationId: string, modelId: string): void => {
+			const button = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="chat"]')]
+				.find((entry) => entry.dataset.configurationId === configurationId && entry.dataset.modelId === modelId);
+			if (!button) throw new Error(`real model row chat button is missing for ${modelId}`);
 			button.click();
 		};
 		let sequence = 0;
@@ -1472,6 +1485,7 @@ async function runConnectionEntryAction(
 			if (result.id !== id || result.error) throw new Error(result.error ?? 'connection entry command identity mismatch');
 			return result;
 		};
+		openAiPage('connections');
 		const ready = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
 		clickCard(accountA.id);
 		await ready;
@@ -1504,6 +1518,56 @@ async function runConnectionEntryAction(
 		await store.refresh?.();
 		recorder.equal('entry:last-used-canonical-is-B', accountB.id, store.getLastUsedModel()?.configurationId ?? 'none');
 		recorder.equal('entry:fixed-default-remains-A', accountA.id, store.getDefaultChatModel()?.configurationId ?? 'none');
+
+		// Keep the original connection entry checks above, then exercise the actual model overview.
+		const multiModelA = store.saveConfiguration({
+			...accountA,
+			modelIds: [CONNECTION_ENTRY_MODEL, CONNECTION_ENTRY_ALTERNATE_MODEL],
+			models: [CONNECTION_ENTRY_MODEL, CONNECTION_ENTRY_ALTERNATE_MODEL].map((id) => ({ id, enabled: true, source: 'manual' })),
+		});
+		await store.flush?.();
+		openAiPage('models');
+		recorder.equal('model-entry:overview-fixture-model-row-count', 4,
+			[...root.querySelectorAll<HTMLElement>('[data-ai-model-action="chat"]')]
+				.filter((entry) => entry.dataset.configurationId === accountA.id || entry.dataset.configurationId === accountB.id).length);
+		recorder.equal('model-entry:A-connection-test-model-is-A1', CONNECTION_ENTRY_MODEL, multiModelA.modelId);
+		await closeSecondaryWindow(secondary);
+		secondary = undefined;
+		await waitForConnectionEntry(() => WebviewWindow.getByLabel('pet-chat'), (value) => value === null);
+		const modelReady = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		clickModel(accountA.id, CONNECTION_ENTRY_ALTERNATE_MODEL);
+		await modelReady;
+		secondary = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
+		const alternateA = await command({ action: 'snapshot', configurationId: accountA.id, modelId: CONNECTION_ENTRY_ALTERNATE_MODEL, inspectSessionId: sentA.sessionId });
+		recorder.equal('model-entry:cold-A2-selected-without-picker', false, alternateA.menuOpen);
+		recorder.equal('model-entry:cold-A2-selected-model', CONNECTION_ENTRY_ALTERNATE_MODEL, alternateA.modelId);
+		recorder.equal('model-entry:A2-endpoint', accountA.baseURL ?? 'none', alternateA.baseURL);
+		recorder.equal('model-entry:A2-credential-ref', accountA.credentialRef ?? 'none', alternateA.credentialRef);
+		recorder.equal('model-entry:A2-empty-session', 0, alternateA.messageCount);
+		const sentAlternateA = await command({ action: 'send', configurationId: accountA.id, modelId: CONNECTION_ENTRY_ALTERNATE_MODEL });
+		recorder.equal('model-entry:real-composer-A2-persisted-user-and-reply', 2, sentAlternateA.messageCount);
+		await store.refresh?.();
+		recorder.equal('model-entry:A2-did-not-change-connection-test-model', CONNECTION_ENTRY_MODEL, store.getConfigurations().find((entry) => entry.id === accountA.id)?.modelId ?? 'none');
+		recorder.equal('model-entry:A2-did-not-change-fixed-default', CONNECTION_ENTRY_MODEL, store.getDefaultChatModel()?.modelId ?? 'none');
+
+		clickModel(accountA.id, CONNECTION_ENTRY_MODEL);
+		const sameNameA = await command({ action: 'snapshot', configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
+		recorder.equal('model-entry:existing-A1-selected-without-picker', false, sameNameA.menuOpen);
+		recorder.equal('model-entry:same-name-A-endpoint', accountA.baseURL ?? 'none', sameNameA.baseURL);
+		recorder.equal('model-entry:same-name-A-credential-ref', accountA.credentialRef ?? 'none', sameNameA.credentialRef);
+		const sentSameNameA = await command({ action: 'send', configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
+		recorder.equal('model-entry:real-composer-same-name-A-persisted-user-and-reply', 2, sentSameNameA.messageCount);
+		clickModel(accountB.id, CONNECTION_ENTRY_MODEL);
+		const sameNameB = await command({ action: 'snapshot', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentSameNameA.sessionId });
+		recorder.equal('model-entry:existing-B1-selected-without-picker', false, sameNameB.menuOpen);
+		recorder.equal('model-entry:same-name-B-endpoint', accountB.baseURL ?? 'none', sameNameB.baseURL);
+		recorder.equal('model-entry:same-name-B-credential-ref', accountB.credentialRef ?? 'none', sameNameB.credentialRef);
+		recorder.equal('model-entry:same-name-A-history-content-preserved', true, sameNameB.inspectedHistoryIntact ?? false);
+		const sentSameNameB = await command({ action: 'send', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentSameNameA.sessionId });
+		recorder.equal('model-entry:real-composer-same-name-B-persisted-user-and-reply', 2, sentSameNameB.messageCount);
+		await store.refresh?.();
+		recorder.equal('model-entry:last-used-canonical-is-B', accountB.id, store.getLastUsedModel()?.configurationId ?? 'none');
+		recorder.equal('model-entry:fixed-default-remains-A', accountA.id, store.getDefaultChatModel()?.configurationId ?? 'none');
 		await closeSecondaryWindow(secondary);
 		secondary = undefined;
 		await waitForConnectionEntry(() => WebviewWindow.getByLabel('pet-chat'), (value) => value === null);
@@ -1512,9 +1576,9 @@ async function runConnectionEntryAction(
 		await reopenReady;
 		secondary = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
 		const reopened = await command({ action: 'snapshot', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
-		recorder.equal('entry:ordinary-reopen-restores-B-session', sentB.sessionId, reopened.sessionId);
+		recorder.equal('entry:ordinary-reopen-restores-B-session', sentSameNameB.sessionId, reopened.sessionId);
 		recorder.equal('entry:ordinary-reopen-restores-B-history', 2, reopened.messageCount);
-		recorder.equal('entry:ordinary-reopen-does-not-create-session', sentB.sessionCount, reopened.sessionCount);
+		recorder.equal('entry:ordinary-reopen-does-not-create-session', sentSameNameB.sessionCount, reopened.sessionCount);
 		recorder.equal('entry:reopen-A-history-preserved', 2, reopened.inspectedMessageCount ?? -1);
 		recorder.equal('entry:reopen-A-history-content-preserved', true, reopened.inspectedHistoryIntact ?? false);
 		await closeSecondaryWindow(secondary);

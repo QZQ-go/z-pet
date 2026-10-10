@@ -12,6 +12,7 @@ import {
 	PET_CHAT_CONNECTION_RECEIVED_EVENT,
 	PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM,
 	PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM,
+	PET_CHAT_CONNECTION_MODEL_ID_QUERY_PARAM,
 	parsePetChatConnectionIntent,
 	parsePetChatConnectionIntentFromUrl,
 	type PetChatConnectionIntent,
@@ -41,6 +42,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	if (typeof window.history?.replaceState === "function") {
 		chatUrl.searchParams.delete(PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM);
 		chatUrl.searchParams.delete(PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM);
+		chatUrl.searchParams.delete(PET_CHAT_CONNECTION_MODEL_ID_QUERY_PARAM);
 		window.history.replaceState(window.history.state, "", chatUrl.toString());
 	}
 

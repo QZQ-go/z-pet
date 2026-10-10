@@ -41,6 +41,9 @@ describe("console smoke scenarios", () => {
 			expect(document.activeElement?.hasAttribute("data-ai-configuration-edit")).toBe(true);
 		} else if (scenario.id === "ai-models") {
 			expect(root.querySelector("[data-ai-model-management-section]")).not.toBeNull();
+		} else if (scenario.id === "ai-overview") {
+			expect(root.querySelectorAll("[data-ai-model-row]")).toHaveLength(5);
+			expect(root.querySelector('[data-ai-settings-page-open="models"]')?.getAttribute("aria-current")).toBe("page");
 		} else {
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(3);
 		}
@@ -120,7 +123,7 @@ describe("console smoke scenarios", () => {
 
 	it("preserves the legacy entry and falls back for an unknown scenario", async () => {
 		const root = await mount("scenario=unknown&section=ai");
-		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-ai-model-row]")).toHaveLength(2);
 		expect(root.textContent).toContain("Local endpoint");
 	});
 });

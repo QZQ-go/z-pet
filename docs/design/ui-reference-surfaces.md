@@ -20,11 +20,11 @@
 
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
-| 设置、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 一个页头；连接共享边界；行内操作；更多菜单降噪；新建、编辑与模型管理分层 | [ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
+| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 一个页头；模型 / 连接 / 高级同级；已启用模型搜索与筛选；逐模型操作；连接共享边界；添加和单模型编辑分层 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
 | 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；窗口控件行工具；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；次级复制诊断操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
-AI 设置至少看连接列表、新建服务商、编辑表单和模型管理。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口，检查卡片遮挡和视图连续性；快捷键看分组与键位在紧凑窗口的排布。连接列表可能为空，视觉检查需要数据时使用本机隔离测试数据，不提交凭据或个人配置。
+AI 设置至少看默认模型总览、搜索与组合筛选、逐模型操作、连接列表、新建服务商、连接编辑和模型添加 / 编辑窗口。连接页「管理模型」应定位该连接的总览；同名模型跨连接时仍须能区分。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口，检查卡片遮挡和视图连续性；快捷键看分组与键位在紧凑窗口的排布。连接列表可能为空，视觉检查需要数据时使用本机隔离测试数据，不提交凭据或个人配置。
 
 ## 稳定的共同语言
 
@@ -54,12 +54,13 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 | `suite-list` | 7 个套组，包含长名称、无预览；可切换套组并滚动检查底部菜单 |
 | `ai-empty` | 无连接，从空状态进入新建 |
 | `ai-list` | 3 个连接：无需密钥、已保存示例密钥、缺少密钥；含长名称和长模型名 |
+| `ai-overview` | 默认模型总览，包含跨连接模型、服务商筛选、搜索和逐模型操作 |
 | `ai-edit` | 直接打开已配置连接的编辑窗口 |
-| `ai-models` | 直接打开模型管理，检查长列表、手动添加与刷新模型 |
+| `ai-models` | 从连接定位模型总览并打开添加窗口，检查候选、手动添加与刷新模型 |
 
 页面内正常操作，刷新恢复初始数据。套组、AI 设置、凭据与导航偏好使用每次挂载新建的内存存储；AI 连接测试和模型获取注入固定本地结果，不访问真实 provider。示例已配置连接测试成功，缺少密钥时失败；刷新模型返回两个示例模型。这些结果只供 UI 检查，不证明真实服务或原生文件导入导出可用。
 
-列表场景可追加 `&sidebar=expanded` 或 `&sidebar=collapsed`；窄窗口会使用真实覆盖导航。编辑 / 模型窗口优先获得焦点，忽略 sidebar 参数。`&section=gallery` 等参数可覆盖初始页面并保留同一组内存数据；未知场景回落到原有单连接 smoke 数据。三档尺寸继续用浏览器 viewport 设置，不增加产品内测试工具栏。
+列表场景可追加 `&sidebar=expanded` 或 `&sidebar=collapsed`；窄窗口会使用真实覆盖导航。连接编辑 / 模型添加窗口优先获得焦点，忽略 sidebar 参数。`&section=gallery` 等参数可覆盖初始页面并保留同一组内存数据；未知场景回落到原有单连接 smoke 数据。三档尺寸继续用浏览器 viewport 设置，不增加产品内测试工具栏。
 
 追加 `&theme=dark` 会在挂载前把深色偏好写入本次隔离存储，随后由生产 bootstrap / 主题订阅应用；不传或非法值为默认浅色。高级页选择器可以在同一 fixture 内切换，刷新重置为 URL 指定的初值，不接触用户配置。
 
