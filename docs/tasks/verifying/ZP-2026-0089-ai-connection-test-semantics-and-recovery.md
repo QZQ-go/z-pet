@@ -4,11 +4,11 @@ Priority: P1
 Title: AI 连接测试语义、费用提示与失败恢复
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-29
+Updated: 2026-10-10
 Scope: ai, console, chat, diagnostics
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084, ZP-2026-0087, ZP-2026-0088
-Related: ZP-2026-0026, ZP-2026-0035
+Related: ZP-2026-0026, ZP-2026-0035, ZP-2026-0113
 
 # AI 连接测试语义、费用提示与失败恢复
 
@@ -16,14 +16,16 @@ Related: ZP-2026-0026, ZP-2026-0035
 
 让用户理解“配置已保存”“连接已检查”“模型可用于聊天”是三个不同状态，减少真实请求、错误模型和限流造成的误判。
 
-## 当前交接摘要（2026-09-29）
+## 当前交接摘要（2026-10-10）
 
 已完成实现与本地验证，进入 verifying：契约、runner 修复与控制台接线已落地并附单测 / 集成测试；2026-09-29 补强 SDK fallback probe 的费用封顶与排空超时（`maxOutputTokens` 请求级上限、30s 超时按 `request-timeout` 上报）。等待人工验收与 0093 的发行级 E2E。剩余事项见“非目标、风险与回滚”。
+
+2026-10-10 源码复核修正范围说明：原生 Responses probe 尚未带输出预算，也不读取 2xx 的成功正文或核对生成终态；此前对所有 native 探测已封顶 / 非流式足以证明终态的概括不准确。该后端缺口独立由 [ZP-2026-0113](../ready/ZP-2026-0113-native-responses-connection-probe-contract.md) 承接，不计为本任务 SDK fallback 修复的已完成能力；原任务继续保留在 verifying。
 
 ## 当前事实与入口
 
 - [连接测试语义契约](../../../src/ai/ai-connection-test-semantics.ts)（ZP-2026-0089 新增）统一回答三件事：probe 风险披露、连接验证状态、失败修复方向。全部输入输出保持脱敏。
-- [SDK test runner](../../../src/ai/ai-sdk-connection-test-runner.ts) 消费流到终态再判定成功；流式首块之后立即失败不再被上报为成功（native 测试本就是非流式最小请求，无此问题）。probe 同时以请求级 `maxOutputTokens: 16` 封顶（`AiTextStreamRequest.maxOutputTokens` 透传到 AI SDK），并以 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）限制排空时间，超时按 `request-timeout` 上报。
+- [SDK test runner](../../../src/ai/ai-sdk-connection-test-runner.ts) 消费流到终态再判定成功；流式首块之后立即失败不再被上报为成功。probe 同时以请求级 `maxOutputTokens: 16` 封顶（`AiTextStreamRequest.maxOutputTokens` 透传到 AI SDK），并以 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）限制排空时间，超时按 `request-timeout` 上报。这里的终态与预算修复不覆盖独立的 Rust 原生 Responses probe。
 - [save flow](../../../src/console/ai-settings-configuration-save-flow.ts) 保持“先保存后测试，失败不回滚、不禁用连接”；测试结果经 `recordConnectionTest(configurationId, result, expectedRevision)` 写入，保存（模型 / 地址 / 协议 / Key 伴随变更）递增 `testRevision` 并清除旧记录，版本不符的结果丢弃。
 - 连接卡片测试状态行消费 [verification 契约](../../../src/console/ai-settings-configuration-card.ts)：已保存 · 待填写 API Key / 未验证 / 已验证 / 最近测试失败（凭据不可读由 readiness 与契约支持，见下）。
 - 连接表单页脚与卡片测试按钮 tooltip 在触发前披露真实请求 / 额度 / 限流风险；触发时 toast 重复披露（[form dialog](../../../src/console/ai-settings-form-dialog.ts)、[panel](../../../src/console/ai-settings-panel.ts)）。
@@ -49,7 +51,7 @@ Related: ZP-2026-0026, ZP-2026-0035
 
 - 不能保证 probe 能证明完整桌宠动作能力；需要把文本可用、图片可用、工具可用分开表达。
 - 保留现有“测试失败不自动禁用连接”的产品决策，但必须让未验证状态可见。
-- 当前所有路线的连接测试都是最小生成 probe（固定一句话；native 请求级 max_tokens 16、时限 10s，SDK fallback 请求级 `maxOutputTokens` 16、排空时限 30s）；廉价 `/models` probe 只用于模型发现，不能证明所选模型可生成，因此未作为连接测试终态证据。契约以 `AiConnectionTestProbeKind` 预留免生成 probe 扩展。
+- 当前所有路线的连接测试都是最小生成 probe（固定一句话）；SDK fallback 请求级 `maxOutputTokens` 16、排空时限 30s；native chat-completions / Messages / GenerateContent 已带各协议的 16 token 输出预算，每个 native HTTP 请求时限 10s。原生 Responses 固定非流式但未带输出预算，成功仅判断 HTTP 2xx；Messages / GenerateContent 当前也只按成功状态码判定，不能将非流式等同于生成终态校验。本任务不修改这些 native 后端契约，Responses 后续修复见 ZP-2026-0113。廉价 `/models` probe 只用于模型发现，不能证明所选模型可生成，因此未作为连接测试终态证据。契约以 `AiConnectionTestProbeKind` 预留免生成 probe 扩展。
 - 控制台 UI 改动限于契约接线（表单页脚披露行、卡片状态标签 / tooltip、触发 toast 文案），未改布局与 CSS；未做视觉 QA 截图（无布局变更，jsdom 断言覆盖文案存在性）。0091 重构连接列表时应直接消费 verification / recovery 契约。
 - 发行级 loopback E2E（真实安装、跨窗口、流式首块后失败的端到端复放）归 [ZP-2026-0093](./ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。
 
