@@ -229,6 +229,7 @@ pub(super) fn append_chat_message_in_transaction(
         )
         .map_err(|error| error.to_string())?;
 
+    bump_history_view_revision(connection, &session_id)?;
     let message = get_chat_message(connection, &id)?
         .ok_or_else(|| "Appended chat message could not be read".to_string())?;
 
@@ -310,10 +311,21 @@ pub(super) fn update_chat_message_content(
         )
         .map_err(|error| error.to_string())?;
 
+    bump_history_view_revision(&transaction, &session_id)?;
     let message = get_chat_message(&transaction, &message_id)?;
     transaction.commit().map_err(|error| error.to_string())?;
 
     Ok(message)
+}
+
+// Streaming updates keep the UI generation token. Retrieval cursors need a separate
+// token so even same-length edits with an unchanged timestamp expire old fragments.
+fn bump_history_view_revision(connection: &Connection, session_id: &str) -> Result<(), String> {
+    connection.execute(
+        "INSERT INTO chat_meta (key, value, updated_at) VALUES (?1, lower(hex(randomblob(16))), datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        [format!("history_view_revision:{session_id}")],
+    ).map(|_| ()).map_err(|error| error.to_string())
 }
 
 pub(super) fn set_chat_current_message(

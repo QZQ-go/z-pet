@@ -122,6 +122,36 @@ other worker output frames remain at 64 KiB. Host result frames allow 64 KiB
 plus 1 KiB for the protocol envelope. `suggest_pet_action` retains its separate
 one-call budget.
 
+On supported full `pet-chat` requests, the same `ls`, `grep` and `read` tools
+also accept the host's `zpet-history:/` logical namespace. This is a read-only
+view of the current pet's canonical effective SQLite history, not a disk path.
+The bundled `chat-history` Skill supplies navigation and search rules; quick
+input and other chat routes do not expose the view. Native enforces 20 sessions
+per list, 10 search matches with 300-character excerpts, 6 messages per session
+fragment, 3,000 characters / 16 KiB per result, and 8 queries / 12,000 characters
+per task. Revisions invalidate old locators after history changes. Continuation
+paths live inside `entries` or `matches`; message fragments use existing
+`totalLines`, `nextOffset` and `truncated`. Protocol v6 and the result-envelope
+whitelist stay unchanged. Raw SQLite, filesystem exports, writes, legacy file
+interfaces and terminal cwd/scope are unavailable through this namespace.
+
+`history-worker.integration.test.mjs` exercises the real worker subprocess and
+Pi SDK over loopback SSE with five synthetic sessions and a bounded test host.
+The Rust `assistant::history_integration_tests` test uses
+`fixture-history-worker.mjs` to connect that SDK loop to the actual native Skill
+registry and SQLite broker, checking source isolation and byte-identical
+history/active-session state. Neither test reads user history or credentials.
+
+On macOS, `npm run ops:chat-history-e2e -- --connection <saved service name>`
+builds a unique isolated WebView profile and reuses only the saved opaque
+credential reference through the normal host resolver. The production composer
+asks a natural-language question against five synthetic sessions. Before removing
+the profile, the runner projects temporary detailed diagnostics into a report
+under `local/e2e/chat-history/`: exact `builtin/chat-history` load, logical tool
+paths, and the synthetic history markers present in each provider request.
+Reports contain no prompts, credentials or message bodies. Failed and timed-out
+runs also write a report; the detailed temporary profile is removed afterward.
+
 On macOS Apple Silicon and Windows x64, eligible desktop chat automatically uses Pi for configured OpenAI
 Chat Completions connections after the bundled Node and worker preflight passes.
 Explicit `ZPET_PI_NODE` / local `nodePath` take precedence for diagnostics. Explicit

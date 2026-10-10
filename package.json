@@ -39,6 +39,7 @@
     "ops:zpet-to-directory": "node ops/zpet-to-directory.mjs",
     "ops:prune-empty-chat-sessions": "node ops/prune-empty-chat-sessions.mjs",
     "ops:chat-diagnostics": "node ops/read-chat-diagnostics.mjs",
+    "ops:chat-history-e2e": "node ops/run-chat-history-e2e.mjs",
     "release:manifests": "node ops/release/generate-updater-manifests.mjs",
     "ops:prune-old-chat-sessions": "node ops/prune-old-chat-sessions.mjs",
     "test": "vitest run"

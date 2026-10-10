@@ -669,6 +669,51 @@ fn bundled_project_guide_is_visible_without_external_discovery() {
 }
 
 #[test]
+fn bundled_chat_history_is_discoverable_and_loads_the_send_boundary_body() {
+    let builtin_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills");
+    let global_root = temp_dir("history-disabled-global");
+    write_skill(
+        &global_root.join("chat-history"),
+        "---\nname: chat-history\ndescription: External conflict.\n---\nExternal body",
+    );
+    let (_root, env) = env_with(Some(builtin_root), vec![("agents".to_owned(), global_root)]);
+    let state = SkillsState::default();
+    assert!(!state.policy.external_discovery);
+
+    let snapshot = assemble_snapshot(&env, &state, Some("suite-1"));
+    let entry = snapshot["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|skill| skill["descriptor"]["skillId"] == "builtin/chat-history")
+        .expect("bundled history skill is discovered even when global sources are off");
+    assert_eq!(entry["diagnostic"], "ready");
+    assert_eq!(entry["descriptor"]["name"], "chat-history");
+    assert_eq!(entry["descriptor"]["sourceKind"], "builtin");
+    assert_eq!(entry["descriptor"]["hasScripts"], false);
+
+    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let history = chat["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|skill| skill["skillId"] == "builtin/chat-history")
+        .expect("ready skill enters the sending snapshot");
+    let loaded = project_skill_load(&env, Some("suite-1"), "builtin/chat-history");
+    assert_eq!(loaded["ok"], true);
+    assert_eq!(history["bodyTruncated"], false);
+    assert_eq!(loaded["bodyTruncated"], false);
+    assert_eq!(loaded["fingerprint"], history["fingerprint"]);
+    assert_eq!(loaded["body"], history["body"]);
+    assert!(!loaded["body"].as_str().unwrap().is_empty());
+    assert!(loaded["body"].as_str().unwrap().len() <= APP_TOOL_BODY_MAX_BYTES);
+    assert!(crate::commands::assistant::app_tools::valid_result(
+        "skills_load",
+        &loaded
+    ));
+}
+
+#[test]
 fn chat_snapshot_loads_ready_bodies() {
     let base = temp_dir("chat");
     let builtin_root = base.join("builtin-skills");

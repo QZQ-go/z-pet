@@ -240,4 +240,8 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		const { mountConnectionEntryE2eObserver } = await import("./e2e-ai-persistence-view");
 		await mountConnectionEntryE2eObserver(root, mounted.controller);
 	}
+	if (chatUrl.searchParams.get("action") === "chat-history" && chatUrl.searchParams.has("historyConnection")) {
+		const { mountChatHistoryE2eObserver } = await import("./e2e-chat-history-view");
+		await mountChatHistoryE2eObserver(root, mounted.controller);
+	}
 }

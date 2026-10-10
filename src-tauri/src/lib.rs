@@ -78,6 +78,11 @@ fn ai_persistence_e2e_url() -> Url {
     if let Ok(fixture_base) = std::env::var("ZPET_AI_E2E_FIXTURE_BASE") {
         query.push_str(&format!("&fixture={}", urlencode(&fixture_base)));
     }
+    if cfg!(debug_assertions) {
+        if let Ok(connection) = std::env::var("ZPET_HISTORY_E2E_CONNECTION") {
+            query.push_str(&format!("&historyConnection={}", urlencode(&connection)));
+        }
+    }
 
     let base = if cfg!(dev) {
         "http://127.0.0.1:1420/"
@@ -89,15 +94,29 @@ fn ai_persistence_e2e_url() -> Url {
 
 fn urlencode(value: &str) -> String {
     value
-        .chars()
+        .bytes()
         .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
-                character.to_string()
+            if character.is_ascii_alphanumeric() || matches!(character, b'-' | b'_' | b'.') {
+                (character as char).to_string()
             } else {
-                format!("%{:02X}", character as u8)
+                format!("%{:02X}", character)
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod e2e_url_tests {
+    #[test]
+    fn encodes_utf8_query_metadata_without_losing_unicode() {
+        let value = "青禾 OpenCode + /?";
+        let url = tauri::Url::parse(&format!(
+            "tauri://localhost/index.html?value={}",
+            super::urlencode(value)
+        ))
+        .unwrap();
+        assert_eq!(url.query_pairs().next().unwrap().1, value);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

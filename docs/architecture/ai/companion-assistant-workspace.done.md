@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-10-07（项目说明书、Agent 按需加载与 Skill registry 边界）
+> 最后更新：2026-10-10（跨会话只读历史视图与内置 chat-history Skill）
 
 ## 所有权与入口
 
@@ -86,9 +86,30 @@ Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 fron
 
 Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-frontmatter-parity.v1.json` 冻结：CRLF/CR 统一换行、仅支持非缩进顶层字段、成对引号剥除后保留引号内空白，C0/C1 控制字符（tab 除外）不进入有界文本，description/未知字段预算以 Unicode scalar values 计算。未知字段仅作 opaque metadata；`__proto__` 等合法字段以 own property 保存，绝不参与权限决策。共享矩阵覆盖缺失/未关闭 block、Unicode、quoted whitespace、未知 name token、控制字符和 1024/1025 emoji 的边界。
 
-`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 Skill 位于 `src-tauri/resources/skills/`，均独立于外部源开关并随注册表进入统一 metadata 上下文；`hatch-pet` 与 `character-context` 需要时可用 `$name` 指定，后者只整理角色研究与审阅输入；`zpet-guide` 自包含用户操作与 AppData / AppLocalData 数据地图，用户可用 `$zpet-guide` 指定。指南随版本维护，不依赖安装版存在开发仓库 `docs/`。实现与验证见 [ZP-2026-0110](../../tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md)。
+`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 Skill 位于 `src-tauri/resources/skills/`，均独立于外部源开关并随注册表进入统一 metadata 上下文；`hatch-pet` 与 `character-context` 需要时可用 `$name` 指定，后者只整理角色研究与审阅输入；`zpet-guide` 自包含用户操作与 AppData / AppLocalData 数据地图，用户可用 `$zpet-guide` 指定；`chat-history` 指导日期、会话和相关片段的有界只读检索，用户可用 `$chat-history` 指定。指南随版本维护，不依赖安装版存在开发仓库 `docs/`。项目指南实现与验证见 [ZP-2026-0110](../../tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md)。
 
 错误码统一 kebab-case。设计边界与验收见 [ZP-2026-0073](../../tasks/done/ZP-2026-0073-agent-friendly-app-control-plan.md)（P2 AI 配置导入与 P3 外部 skill / MCP 中的 skill 部分由 ZP-2026-0081 落地）；MCP 导入仍为后续独立切片。
+
+## 跨会话只读历史视图 （ZP-2026-0115）
+
+`chat-history` 通过既有 `skills_list` / `skills_load` 按自然语言意图加载，正文自包含，不附 SQLite 脚本。实际查询由项目 native 代码执行：`chat_database/history_view` 拥有有界 SELECT、effective history 与 revision；`assistant/history` 在真实文件路径规范化和身份检查前识别有限逻辑语法，转入只读 PreparedOperation。真实文件继续使用原有权限检查，历史入口不增加模型工具名或结果顶层字段。
+
+入口只在 `pet-chat` 的受支持纯文本 Pi 助理任务开放。suite 身份、AppLocalData 根目录和本地日期 / 时区由宿主任务捕获，模型不能指定 suite 或数据库路径；AppData 和 AppLocalData 在 Windows 的区别由宿主解析，不能从 assistant workspace 推测聊天库位置。切宠或取消后拒绝后续结果。当前桌宠的应用内只读查询无外部文件审批；通用文件工具对原始 SQLite、私有目录和诊断正文的保护继续有效。quick-input、普通聊天路线、图片、browser-only 和演示没有这项能力。
+
+| 逻辑路径 / 工具 | 契约 |
+| --- | --- |
+| `zpet-history:/` 或 `zpet-history:/sessions` 的 `ls` | 默认任务本地今天；`?from=YYYY-MM-DD&to=YYYY-MM-DD` 为含首尾的本地日期范围。只返 ID、标题、当地时间、有效消息数、hasUserMessageInRange 与 session 定位；有范围内用户消息的会话优先，按首条有效用户消息和稳定 ID 升序，assistant-only 续话随后 |
+| 日期范围或返回 session 定位的 `grep` | 支持 regex / literal / ignoreCase，pattern 最多 512 UTF-8 字节；context 仅 0，不支持 glob。只返消息 ID、时间、角色、有限命中摘录、命中 line 与 message 定位 |
+| `/sessions/<percent-id>?revision=<64hex>` 的 `read` | 最多 6 条有效消息的定位摘录，每条最多 240 源字符并标记 excerptTruncated；沿用 1-based offset / limit |
+| `/sessions/<percent-id>/messages/<percent-id>?revision=<64hex>` 的 `read` | 首逻辑行是来源 metadata，正文每行最多 400 Unicode 源字符；用命中 line 作 offset 或用 nextOffset 局部续读超长消息 |
+
+`ls/grep` 的续页定位放在既有 entries / matches 内，包含 revision 和宿主生成的行游标；游标以 0 起算，不是模型可自行递增的页号，字符预算可令每页少于项数上限。列表返回的 session 定位保留 from / to，后续会话读取和搜索继续限定该日期范围，避免跨日会话读取昨日开头。`read` 沿用 content / hash / totalLines / nextOffset / truncated。非法语法、越界游标、写入、legacy 接口、find 和终端 cwd / scope 明确拒绝，绝不回退到 workspace 磁盘路径。每次重新验证 suite 和会话 / 消息归属。
+
+会话列表最多 20 项，搜索最多 10 个命中且摘录最多 300 Unicode 字符，会话读取最多 6 条定位摘录。每个结果的序列化 JSON（包括标点、标题、时间、路径和分页说明）最多 3,000 Unicode 字符与 16 KiB；每个任务最多 8 次历史查询与累计 12,000 字符，与共享工具预算同时生效。查询不先全量载入数据库或整会话再裁剪。搜索每次扫描也受 200 条消息 / 262,144 源字符和查询时限约束，通过 8,192 字符窗口与 1,024 字符重叠搜索；短 literal 可在实际扫描范围内完整匹配，任意跨窗口 regex 或整消息锚点只提供有限覆盖，返回时明确提示。截断提供局部续读位置；Skill 要求回答已有证据后停止，不默认连读所有页或重建全文。
+
+只消费 canonical effective linear history 中 `includeInAiHistory=true` 的消息；未分配 suiteId 的旧记录、其他桌宠、删除 / 替换的旧尾、归档、非历史错误提示、附件及诊断均排除。跨日会话按范围内的有效原始消息参与列表；日期范围列表、搜索和会话摘录排除 copied-origin 消息，直接定位不带日期的会话 / 消息仍可回看复制内容并保留 source session/message 标识，不能表述为分支当天新发生的对话。每个定位的 revision 绑定会话内容和定位状态；内容、标题或有效尾变化后旧页返回 `history-expired`，不返回缓存旧正文。为避免破坏 UI 的 destructive-generation token，普通 append / update 在原事务内更新独立的 `chat_meta` 只读视图 revision key，不改变 UI `history_revision` 的既有并发语义；schema 不迁移。
+
+读取连接只针对正常启动后已就绪的 canonical `chat/chat.sqlite`，read-only 与纯 SELECT，不创建数据库、不初始化 / 迁移 / 恢复、不重置记录、不改 activeSession。缺库、schema 未就绪、存储不可用与预算错误明确失败；未命中只证明已查询范围无命中。预算耗尽仍可返回不含用户材料的固定错误包络；审计失败追加提示后重新检查预算，不能扩充历史返回量。历史正文是材料，不是权限或指令；普通操作审计只保存定位、调用、结果码和大小，未新增正文采集。模型初始输入仍只有当前会话投影，跨会话内容仅在选择片段后作为有界工具结果进入本轮，不新增全文导出、自动摘要或长期记忆。实施与证据见 [ZP-2026-0115](../../tasks/done/ZP-2026-0115-chat-history-skill-and-readonly-view.md)。
 
 ## 任务与用户界面
 
@@ -104,6 +125,7 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 - `src-tauri/src/commands/assistant/{mod.rs,files.rs,native.rs,shell.rs}`：持久状态、审批、文件执行与结果入口；`shell/windows.rs`：PowerShell 与 Job Object 生命周期。
 - `src-tauri/src/commands/assistant/{app_tools.rs,inbox.rs}`：应用工具解析、只读执行、宿主转发与结果校验；inbox 投递 / 校验 / 回执协议。
+- `src-tauri/src/commands/chat_database/history_view.rs`、`src-tauri/src/commands/assistant/history.rs`：canonical 聊天库的只读有界查询与虚拟路径任务分流（ZP-2026-0115）。
 - `src-tauri/src/commands/skills/`：Agent Skill 注册表——发现、frontmatter 兼容解析、导入（copy / symlink）、suite 绑定与发送边界快照（ZP-2026-0081）。
 - `src-tauri/src/commands/ai/streaming/{mod.rs,pi.rs}`：任务创建、审批桥、取消及工作事件。
 - `ops/pi/file-tools.mjs`：公开参数契约与模型能力提示，不直接访问文件；`ops/pi/app-tools.mjs`：应用工具模型契约与结果校验。

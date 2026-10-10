@@ -1699,6 +1699,11 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 	}
 
 	const { aiSettingsStore, aiCredentialStore } = outcome;
+	if (action === 'chat-history') {
+		const { runChatHistoryE2eAction } = await import('./e2e-chat-history-view');
+		await runChatHistoryE2eAction(root, aiSettingsStore);
+		return;
+	}
 	if (action === 'connection-entry') {
 		if (!fixtureBase) throw new Error('connection entry loopback fixture is missing');
 		await runConnectionEntryAction(root, aiSettingsStore, aiCredentialStore, fixtureBase);

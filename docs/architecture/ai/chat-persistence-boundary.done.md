@@ -1,13 +1,14 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-10-07
+> Verified: 2026-10-10
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
 > Code-Anchor: src/chat/pet-chat-history-store.ts#createStoragePetChatHistoryStore
 > Code-Anchor: src-tauri/src/commands/chat_database/connection.rs#initialize_chat_database_at_path
 > Code-Anchor: src-tauri/src/commands/chat_database/messages.rs#append_chat_message
+> Code-Anchor: src-tauri/src/commands/chat_database/history_view.rs#execute
 
 ## 存储所有权
 
@@ -40,6 +41,16 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 browser adapter 在同一 backing history store 上串行提交完整快照，并在 strict 写失败时拒绝成功结果；这不是跨浏览器窗口的事务保证，browser-only 不承诺 SQLite 的多窗口一致性。动作摘要在 browser adapter 中仅保留于 adapter 内存，桌面 SQLite 才持久化动作摘要。
 
+## 只读历史查询
+
+ZP-2026-0115 的 `zpet-history:/` 视图即时读取上述同一个 AppLocalData `chat/chat.sqlite`，不是第二份存储，也不把完整历史导出到工作空间。受支持纯文本 Pi 助理路线在 `pet-chat` 使用现有 `ls/read/grep` 查询；宿主任务固定当前 suite、本地日期 / 时区与 canonical 库位置，普通文件路径仍不能访问原始数据库。
+
+`chat_database/history_view` 用独立的 read-only connection 与纯 SELECT，只接受已就绪 schema，不调用 `connection.rs` 的目录创建、初始化、迁移或恢复 helper。缺库和不可用直接失败，不新建空库或降级 browser / memory；查询前后聊天历史、activeSession 与聊天附件均不改变，助理仍记录有限调用审计。
+
+视图只读取当前 suite 的 canonical 有效线性历史和 `includeInAiHistory=true` 的消息，排除无 suiteId、其他桌宠、删除 / 替换旧尾、归档、非历史提示、附件内容 / 路径和诊断。分支复制内容带来源标识，不作为分支日期内新对话参与检索；本地日期范围按有效原始消息时间计算，跨日会话可在今天出现，返回的会话定位继续保留日期筛选。列表、摘录和正文均有原生项数、字符与任务累计预算，片段只在模型按需选中后进入本轮工具结果，初始模型历史投影没有扩大。
+
+定位 revision 检查绑定会话与消息的当前有效状态，编辑、重生成、删除、内容更新或标题变化后旧定位返回 `history-expired`。普通 append / update 在同一事务更新独立 `chat_meta` 的 history-view revision，不增加 schema 版本，也不改变 UI `history_revision` 的 destructive-generation 语义。切宠或取消后拒绝迟到查询结果。具体逻辑路径、分页与预算见 [助理工作空间架构](./companion-assistant-workspace.done.md#跨会话只读历史视图-zp-2026-0115)；这是有界历史检索，不包含自动长期记忆、persona 摘要更新或后台提炼。
+
 ## 历史与导入
 
 2026-09-19 的 [ZP-2026-0055](../../tasks/done/ZP-2026-0055-chat-development-history-reset.md) 已确认 schema v8 开发期重置，关闭旧树转换、归档恢复和 localStorage 导入 API。该决定继续生效；本次不新增只读导入或自动迁移生产路径。
@@ -54,3 +65,4 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src/chat/pet-chat-persistence-boundary.test.ts`：实例释放、套组往返与会话级故障隔离。
 - `src-tauri/src/commands/chat_database/linear_history/tests.rs`：双连接同时竞争写与重新打开保留赢家。
 - `src-tauri/src/commands/chat_database/reset_history/tests.rs`：v8 一次性重置、清理重试、新会话重启保留。
+- `src-tauri/src/commands/chat_database/history_view/tests.rs` 与 `src-tauri/src/commands/assistant/history.rs` 的测试：合成会话只读查询、有效历史 / suite 隔离、日期与稳定排序、分页 / 超长消息、过期定位、取消和累计预算。

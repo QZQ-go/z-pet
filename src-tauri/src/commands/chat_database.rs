@@ -8,6 +8,7 @@ use super::policy;
 mod action_events;
 mod attachments;
 mod connection;
+pub(crate) mod history_view;
 mod linear_history;
 mod messages;
 mod reset_history;
@@ -29,6 +30,10 @@ use sessions::*;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
+
+pub(crate) fn history_database_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    connection::chat_database_path(app)
+}
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
