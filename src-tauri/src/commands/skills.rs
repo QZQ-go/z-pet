@@ -11,7 +11,7 @@ mod frontmatter;
 mod import;
 mod state;
 
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -463,6 +463,186 @@ fn truncate_utf8(value: &str, max_bytes: usize) -> String {
         end -= 1;
     }
     value[..end].to_owned()
+}
+
+fn reference_path(path: &str) -> Result<&Path, &'static str> {
+    if path.is_empty()
+        || path.len() > 4096
+        || path.contains('\0')
+        || path.contains('\\')
+        || path.contains(':')
+        || path.chars().any(char::is_control)
+    {
+        return Err("invalid-reference-path");
+    }
+    let relative = Path::new(path);
+    if relative.is_absolute() {
+        return Err("invalid-reference-path");
+    }
+    let mut components = relative.components();
+    if !matches!(
+        components.next(),
+        Some(Component::Normal(component)) if component == std::ffi::OsStr::new("references")
+    ) {
+        return Err("invalid-reference-path");
+    }
+    if components.clone().next().is_none()
+        || components.any(|component| !matches!(component, Component::Normal(_)))
+        || path.split('/').any(|component| matches!(component, "" | "." | ".."))
+    {
+        return Err("invalid-reference-path");
+    }
+    if !matches!(
+        relative.extension().and_then(|extension| extension.to_str()),
+        Some(extension) if matches!(extension.to_ascii_lowercase().as_str(), "md" | "markdown" | "txt")
+    ) {
+        return Err("unsupported-file-type");
+    }
+    Ok(relative)
+}
+
+fn reference_error(code: &'static str) -> &'static str {
+    match code {
+        "not-found" => "reference-not-found",
+        "content-too-large" => "reference-too-large",
+        "resource-changed" => "reference-changed",
+        "symlink-or-invalid-directory" | "hard-link-not-supported" => "reference-out-of-scope",
+        "unsupported-file-type" => "unsupported-file-type",
+        _ => "reference-unavailable",
+    }
+}
+
+/// Read one registered Skill reference without exposing a general filesystem
+/// path. The source entry fingerprint is checked on every call; the resource
+/// hash is checked by continuation calls to prevent mixed revisions.
+pub(crate) fn project_skill_read_reference(
+    env: &SkillsEnv,
+    suite_id: Option<&str>,
+    skill_id: &str,
+    path: &str,
+    offset: usize,
+    limit: usize,
+    expected_hash: Option<&str>,
+) -> Value {
+    let fail = |code: &str| json!({ "ok": false, "code": code });
+    if offset == 0 || limit == 0 {
+        return fail("invalid-arguments");
+    }
+    if offset > 1 && expected_hash.is_none() {
+        return fail("expected-hash-required");
+    }
+    if let Some(hash) = expected_hash {
+        if hash.len() != 64
+            || !hash
+                .chars()
+                .all(|character| character.is_ascii_digit() || matches!(character, 'a'..='f'))
+        {
+            return fail("invalid-arguments");
+        }
+    }
+    let relative = match reference_path(path) {
+        Ok(relative) => relative,
+        Err(code) => return fail(code),
+    };
+    let state = load_state(env);
+    let snapshot = assemble_snapshot(env, &state, suite_id);
+    let Some(skill) = snapshot["skills"].as_array().and_then(|skills| {
+        skills
+            .iter()
+            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
+    }) else {
+        return fail("skill-not-found");
+    };
+    if skill["diagnostic"] != "ready" {
+        return fail("skill-not-ready");
+    }
+    let descriptor = &skill["descriptor"];
+    let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
+    let skill_root = match std::fs::canonicalize(directory) {
+        Ok(root) if root.is_dir() => root,
+        _ => return fail("skill-unavailable"),
+    };
+    let entry_resource = match super::assistant::PinnedTextResource::prepare(
+        &skill_root,
+        Path::new(SKILL_ENTRY_FILE),
+    ) {
+        Ok(resource) => resource,
+        Err(_) => return fail("skill-unavailable"),
+    };
+    let entry_bytes = match entry_resource.read(ENTRY_READ_CAP_BYTES) {
+        Ok(bytes) => bytes,
+        Err(_) => return fail("skill-unavailable"),
+    };
+    let entry_fingerprint = format!("{:x}", Sha256::digest(&entry_bytes));
+    if descriptor["fingerprint"].as_str() != Some(entry_fingerprint.as_str()) {
+        return fail("skill-changed");
+    }
+    let reference_resource = match super::assistant::PinnedTextResource::prepare(&skill_root, relative) {
+        Ok(resource) => resource,
+        Err(code) => return fail(reference_error(code)),
+    };
+    let bytes = match reference_resource.read(REFERENCE_READ_CAP_BYTES) {
+        Ok(bytes) => bytes,
+        Err(code) => return fail(reference_error(code)),
+    };
+    if std::fs::canonicalize(directory).ok().as_ref() != Some(&skill_root) {
+        return fail("skill-changed");
+    }
+    match entry_resource.read(ENTRY_READ_CAP_BYTES) {
+        Ok(bytes) if format!("{:x}", Sha256::digest(&bytes)) == entry_fingerprint => {}
+        _ => return fail("skill-changed"),
+    };
+    let hash = format!("{:x}", Sha256::digest(&bytes));
+    if expected_hash.is_some_and(|expected| expected != hash) {
+        return fail("reference-changed");
+    }
+    let text = match String::from_utf8(bytes) {
+        Ok(text) if !text.contains('\0') => text,
+        _ => return fail("not-utf8-text"),
+    };
+    if text
+        .chars()
+        .any(|character| character.is_ascii_control() && !matches!(character, '\t' | '\n' | '\r'))
+    {
+        return fail("reference-invalid-content");
+    }
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    if offset > lines.len() + 1 {
+        return fail("offset-out-of-range");
+    }
+    if lines
+        .iter()
+        .skip(offset - 1)
+        .take(limit)
+        .any(|line| line.len() > APP_TOOL_BODY_MAX_BYTES)
+    {
+        return fail("line-too-large");
+    }
+    let mut content = String::new();
+    let mut count = 0usize;
+    for line in lines.iter().skip(offset - 1).take(limit) {
+        if content.len() + line.len() > APP_TOOL_BODY_MAX_BYTES {
+            if count == 0 {
+                return fail("line-too-large");
+            }
+            break;
+        }
+        content.push_str(line);
+        count += 1;
+    }
+    let truncated = offset - 1 + count < lines.len();
+    json!({
+        "ok": true,
+        "code": "ok",
+        "skillId": skill_id,
+        "path": path,
+        "fingerprint": entry_fingerprint,
+        "hash": hash,
+        "content": content,
+        "totalLines": lines.len(),
+        "nextOffset": if truncated { json!(offset + count) } else { Value::Null },
+        "truncated": truncated,
+    })
 }
 
 /// Read-only projection for the assistant `skills_list` app tool: the

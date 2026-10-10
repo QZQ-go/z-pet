@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07
-> Verified: 2026-10-07
+> 最后更新：2026-10-10
+> Verified: 2026-10-10
 > Code-Anchor: `src/skills/pet-skill-contract.ts#parsePetSkillFrontmatter`
 > Code-Anchor: `ops/check-character-context-boundary.mjs#checkCharacterContextBoundary`
 > Code-Anchor: `ops/pi/app-tools.mjs#toolParameters`
@@ -13,7 +13,7 @@
 
 `character-context.md` 和 `character-context.json` 是角色研究、素材编写和人工审阅证据。`zpet-character-context` version 1 标识审阅模板，**没有应用内 parser/compiler，不可直接导入运行时或 `.zpet`**。现有仓库技能明确要求 authoring-only；[ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md) 将字段所有权、失败策略和演进条件固定下来。
 
-Skill 位于 `src-tauri/resources/skills/character-context/SKILL.md`，用于整理公共身份、来源事实、适配/创作选择、persona、lore 和交互草案。随应用发布的是可调用的研究流程，研究结果本身不会成为可执行 Skill。
+角色研究入口是 bundled `hatch-pet`：`src-tauri/resources/skills/hatch-pet/SKILL.md` 路由到 canonical reference `src-tauri/resources/skills/hatch-pet/references/character-context.md`，用于整理公共身份、来源事实、适配/创作选择、persona、lore 和交互草案。它是 reference 而不是独立可发现的 Skill；随应用发布的是可调用的研究流程，研究结果本身不会成为可执行 Skill。通过 `skills_read_reference` 读取时仍受 Skill 可见性、路径和有界内容限制。
 
 ## 与运行时分层
 
@@ -40,8 +40,8 @@ Skill 位于 `src-tauri/resources/skills/character-context/SKILL.md`，用于整
 
 `ops/check-character-context-boundary.mjs` 是仓库检查，不是产品 parser：
 
-- 复用 `parsePetSkillFrontmatter` 检查两份 Skill 的名称、说明与 `research-authoring-sidecar` / `unsupported` 声明；
-- 使用 `JSON.parse` 核对 Skill 中的 authoring 示例 discriminator 与 version 1，防止声明与模板漂移；
+- 复用 `parsePetSkillFrontmatter` 检查 `zpet-guide` 与 `hatch-pet` 两个 bundled 入口；仅 `hatch-pet` 声明 `research-authoring-sidecar` / `unsupported`，canonical character reference 另行声明 sidecar format/version；
+- 使用 `JSON.parse` 核对 character reference 中唯一 authoring 示例的 discriminator 与 version 1，防止声明与模板漂移；
 - 扫描前端/原生生产源码、Pi 工具、Hatch/套组 authoring 脚本与共享 JSON 契约，拒绝 sidecar 格式/文件名及约定 schema 字段；测试中的合成反例可保留；
 - 由 `npm run docs:check` 和独立 CLI 执行。配套测试包含故意引入运行时标识、契约字段、无效 frontmatter/版本的反例，以及现有 package fixture 往返，只有既有 persona/lore 字段可被保留。
 

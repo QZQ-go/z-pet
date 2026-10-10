@@ -36,6 +36,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 调查报告
 
+- [Skill 总纲与 Reference 按需阅读验收](./reports/skill-routing-reference-acceptance-2026-10-10.md)：ZP-2026-0117 的两入口中文展示、搜索、旧 token 发送和三档浏览器窗口度量，独立 Agent 四路创作审阅，以及生产 WebView / 真实模型精确历史工具证据；区分三类验证与生成、安装等未覆盖范围。
+
 - [模型管理页面布局调查](./reports/model-management-layout-research-2026-10-10.md)：固定六个既有对标项目的源码，区分全局模型池、默认展开分组、供应商详情与模型用途选择；五个可比界面中三个提供跨供应商总览。用户已确认模型总览优先方向，开发计划为 [ZP-2026-0116](../tasks/ready/ZP-2026-0116-ai-model-overview-workspace.md)，尚未实施。
 
 - [跨会话只读历史检索验收](./reports/chat-history-readonly-acceptance-2026-10-10.md)：ZP-2026-0115 的合成五会话真实 WebView / 模型、具体 Skill 加载与请求正文边界、原生只读预算及 Windows 专项脱敏证据，区分专项通过与既有 Windows 完整壳构建问题。

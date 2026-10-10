@@ -61,9 +61,10 @@ async fn natural_language_project_question_lists_then_loads_bundled_guide() {
     assert!(task["approval"].is_null());
     assert!(task["hostRequest"].is_null());
     let operations = task["operations"].as_array().unwrap();
-    assert_eq!(operations.len(), 2);
+    assert_eq!(operations.len(), 3);
     assert_eq!(operations[0]["tool"], "skills_list");
     assert_eq!(operations[1]["tool"], "skills_load");
+    assert_eq!(operations[2]["tool"], "skills_read_reference");
     assert!(operations.iter().all(|operation| operation["ok"] == true));
     assert!(!snapshot.to_string().contains("off by default"));
     let mut emitted = Vec::new();
@@ -81,6 +82,8 @@ async fn natural_language_project_question_lists_then_loads_bundled_guide() {
             "chat-execution-ended",
             "chat-execution-started",
             "chat-execution-ended",
+            "chat-execution-started",
+            "chat-execution-ended",
             "text-delta",
             "completed"
         ]
@@ -89,7 +92,7 @@ async fn natural_language_project_question_lists_then_loads_bundled_guide() {
         .iter()
         .filter(|event| event["type"] == "chat-execution-ended")
         .all(|event| event["outcome"] == "succeeded"));
-    let answer: Value = serde_json::from_str(emitted[4]["delta"].as_str().unwrap()).unwrap();
+    let answer: Value = serde_json::from_str(emitted[6]["delta"].as_str().unwrap()).unwrap();
     assert_eq!(answer["question"], question);
     assert_eq!(answer["skillId"], "builtin/zpet-guide");
     assert_eq!(answer["externalDiscovery"], false);

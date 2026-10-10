@@ -143,6 +143,10 @@ impl PreparedHistoryOperation {
                 query: None,
                 exit_code: None,
                 output_path: None,
+                skill_id: None,
+                reference_path: None,
+                fingerprint: None,
+                hash: None,
             });
         }
         if state.persist().is_err() {

@@ -18,10 +18,12 @@ function write(root, relative, text) {
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'zpet-context-boundary-'));
   roots.push(root);
-  for (const name of ['character-context', 'hatch-pet']) {
+  for (const name of ['zpet-guide', 'hatch-pet']) {
     const relative = `src-tauri/resources/skills/${name}/SKILL.md`;
     write(root, relative, readFileSync(path.join(repoRoot, relative), 'utf8'));
   }
+  const characterReference = 'src-tauri/resources/skills/hatch-pet/references/character-context.md';
+  write(root, characterReference, readFileSync(path.join(repoRoot, characterReference), 'utf8'));
   return root;
 }
 
@@ -63,11 +65,21 @@ describe('character context research/authoring boundary', () => {
     ]);
   });
 
+  it('keeps format/version declarations on the character reference', async () => {
+    const root = fixture();
+    const relative = 'src-tauri/resources/skills/hatch-pet/references/character-context.md';
+    const original = readFileSync(path.join(root, relative), 'utf8');
+    write(root, relative, original.replace('x-zpet-context-version: 1', 'x-zpet-context-version: 2'));
+    expect(await checkCharacterContextBoundary(root)).toEqual([
+      expect.stringContaining('x-zpet-context-version must remain 1'),
+    ]);
+  });
+
   it('uses the shared parser to reject malformed Skill frontmatter', async () => {
     const root = fixture();
-    const relative = 'src-tauri/resources/skills/character-context/SKILL.md';
+    const relative = 'src-tauri/resources/skills/zpet-guide/SKILL.md';
     const original = readFileSync(path.join(root, relative), 'utf8');
-    write(root, relative, original.replace('name: character-context', 'name: "not.a.valid.skill"'));
+    write(root, relative, original.replace('name: zpet-guide', 'name: "not.a.valid.skill"'));
     expect(await checkCharacterContextBoundary(root)).toEqual([
       expect.stringContaining('invalid bundled Skill name/description frontmatter'),
     ]);
@@ -78,7 +90,7 @@ describe('character context research/authoring boundary', () => {
     ['"version": 1,', '"version": invalid,', 'invalid JSON authoring example'],
   ])('rejects an inconsistent authoring example (%s)', async (before, after, message) => {
     const root = fixture();
-    const relative = 'src-tauri/resources/skills/character-context/SKILL.md';
+    const relative = 'src-tauri/resources/skills/hatch-pet/references/character-context.md';
     const original = readFileSync(path.join(root, relative), 'utf8');
     write(root, relative, original.replace(before, after));
     expect(await checkCharacterContextBoundary(root)).toEqual([expect.stringContaining(message)]);

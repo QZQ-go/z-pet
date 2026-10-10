@@ -32,27 +32,31 @@ await runWorker({ run: async (request, emit, options) => {
           name = "skills_list"; args = {};
           break;
         case 1:
-          skillId = previous.skills.find((skill) => skill.name === "chat-history" && skill.diagnostic === "ready")?.skillId;
-          if (!skillId || previous.externalDiscovery !== false) throw new Error("fixture-skill-discovery");
+          skillId = previous.skills.find((skill) => skill.name === "zpet-guide" && skill.diagnostic === "ready")?.skillId;
+          if (!skillId || skillId !== "builtin/zpet-guide" || previous.externalDiscovery !== false) throw new Error("fixture-skill-discovery");
           name = "skills_load"; args = { skillId };
           break;
         case 2:
-          if (previous.skillId !== skillId || !previous.body.includes("zpet-history:/")) throw new Error("fixture-skill-load");
+          if (previous.skillId !== skillId || !previous.body.includes("references/chat-history.md")) throw new Error("fixture-skill-load");
+          name = "skills_read_reference"; args = { skillId, path: "references/chat-history.md" };
+          break;
+        case 3:
+          if (previous.skillId !== skillId || previous.path !== "references/chat-history.md" || !previous.content.includes("zpet-history:/")) throw new Error("fixture-history-reference");
           name = "ls"; args = { path: "zpet-history:/" };
           break;
-        case 3: {
+        case 4: {
           const entries = previous.entries.filter((entry) => entry.sessionId);
           if (entries.length !== 5 || entries[0].sessionId !== "history-session-1") throw new Error("fixture-session-order");
           selectedSession = entries[0].path;
           name = "grep"; args = { path: selectedSession, pattern: "计划", literal: true, context: 0 };
           break;
         }
-        case 4:
+        case 5:
           selectedMessage = previous.matches.find((match) => match.messageId === "history-user-1")?.path;
           if (!selectedMessage) throw new Error("fixture-message-locator");
           name = "read"; args = { path: selectedMessage, offset: 1, limit: 4 };
           break;
-        case 5:
+        case 6:
           if (!previous.content.includes("青禾 4821") || !selectedMessage.startsWith("zpet-history:/")) throw new Error("fixture-read-fact");
           break;
         default: throw new Error("fixture-extra-round");

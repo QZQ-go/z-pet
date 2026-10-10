@@ -43,7 +43,7 @@ function isProductionSource(file) {
 
 export async function checkCharacterContextBoundary(repoRoot) {
   const failures = [];
-  for (const name of ['character-context', 'hatch-pet']) {
+  for (const name of ['zpet-guide', 'hatch-pet']) {
     const relative = `src-tauri/resources/skills/${name}/SKILL.md`;
     let markdown;
     try {
@@ -56,32 +56,46 @@ export async function checkCharacterContextBoundary(repoRoot) {
     if (frontmatter.name !== name || !frontmatter.description) {
       failures.push(`${relative}: invalid bundled Skill name/description frontmatter`);
     }
-    const expected = {
+    const expected = name === 'hatch-pet' ? {
       'x-zpet-context-role': 'research-authoring-sidecar',
       'x-zpet-context-runtime-import': 'unsupported',
-      ...(name === 'character-context' ? {
-        'x-zpet-context-format': 'zpet-character-context',
-        'x-zpet-context-version': '1',
-      } : {}),
-    };
+    } : {};
     for (const [key, value] of Object.entries(expected)) {
       if (frontmatter.unknown[key] !== value) {
         failures.push(`${relative}: ${key} must remain ${value} (ADR 0008)`);
       }
     }
-    if (name === 'character-context') {
-      const examples = [...markdown.matchAll(/```json\s*\n([\s\S]*?)\n```/gu)];
+    if (name === 'hatch-pet') {
+      let characterReference;
+      try {
+        characterReference = await readFile(path.join(repoRoot, 'src-tauri/resources/skills/hatch-pet/references/character-context.md'), 'utf8');
+      } catch (error) {
+        failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: cannot read character context reference (${error.code ?? 'read-error'})`);
+        continue;
+      }
+      const referenceFrontmatter = parsePetSkillFrontmatter(characterReference);
+      for (const [key, value] of Object.entries({
+        'x-zpet-context-role': 'research-authoring-sidecar',
+        'x-zpet-context-format': 'zpet-character-context',
+        'x-zpet-context-version': '1',
+        'x-zpet-context-runtime-import': 'unsupported',
+      })) {
+        if (referenceFrontmatter.unknown[key] !== value) {
+          failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: ${key} must remain ${value} (ADR 0008)`);
+        }
+      }
+      const examples = [...characterReference.matchAll(/```json\s*\n([\s\S]*?)\n```/gu)];
       if (examples.length !== 1) {
-        failures.push(`${relative}: expected one JSON authoring example`);
+        failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: expected one JSON authoring example`);
       } else {
         try {
           // This checks the documentation example, never an app input packet.
           const example = JSON.parse(examples[0][1]);
           if (example.format !== 'zpet-character-context' || example.version !== 1) {
-            failures.push(`${relative}: authoring example must match format/version declarations`);
+            failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: authoring example must match format/version declarations`);
           }
         } catch {
-          failures.push(`${relative}: invalid JSON authoring example`);
+          failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: invalid JSON authoring example`);
         }
       }
     }

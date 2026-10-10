@@ -106,6 +106,10 @@ export interface AssistantOperation {
   exitCode?: number;
   outputPath?: string;
   query?: string;
+  skillId?: string;
+  referencePath?: string;
+  fingerprint?: string;
+  hash?: string;
 }
 
 export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
@@ -118,7 +122,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'suite_package_select': '投递桌宠包', 'suite_package_inspect': '检查桌宠包',
   'suite_package_preview_install': '生成安装计划', 'suite_package_install': '安装桌宠包',
   'suite_activate': '切换当前桌宠',
-  'skills_list': '查看 Skill 列表', 'skills_load': '读取 Skill 说明',
+  'skills_list': '查看 Skill 列表', 'skills_load': '读取 Skill 说明', 'skills_read_reference': '读取 Skill 参考资料',
   'skills_set_external_discovery': '调整外部 Skill 源',
   'pet_hatch_start': '开始生成桌宠', 'pet_hatch_status': '查看生成任务',
   'pet_hatch_cancel': '取消生成任务', 'pet_hatch_prepare_install': '投递生成包',

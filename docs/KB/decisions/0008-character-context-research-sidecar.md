@@ -2,12 +2,12 @@
 
 - Status: accepted
 - Date: 2026-10-07
-- Deciders: qzq（沿用仓库 character-context Skill 的 authoring-only 约束，本任务补齐现状与门禁）
+- Deciders: qzq（沿用仓库 character-context reference 的 authoring-only 约束，本任务补齐现状与门禁）
 - Sources: [ZP-2026-0109.8](../../tasks/done/ZP-2026-0109.8-character-context-contract-decision.md)、[仓库 Skill](../../../.agents/skills/z-pet-character-context/SKILL.md)、[角色上下文架构](../../architecture/ai/character-context-sidecar.done.md)
 
 ## Context
 
-内置 `character-context` Skill 已规定 `character-context.json` 是 authoring sidecar，但“compile”措辞容易让人误以为稳定模板已有机器编译和安装能力。当前 TypeScript / Rust / Pi 工具都没有此格式的 parser 或 compiler；`pet_hatch_start` 只接收名称、简述、风格、参考图和受控 `interactionProfile`。已有 persona、lore 与交互契约分别承担不同的运行时职责，不能由一个研究包替代。
+`hatch-pet` 的 canonical `references/character-context.md` 已规定 `character-context.json` 是 authoring sidecar，但“compile”措辞容易让人误以为稳定模板已有机器编译和安装能力。当前 TypeScript / Rust / Pi 工具都没有此格式的 parser 或 compiler；`pet_hatch_start` 只接收名称、简述、风格、参考图和受控 `interactionProfile`。已有 persona、lore 与交互契约分别承担不同的运行时职责，不能由一个研究包替代。该 reference 经 `skills_read_reference` 由 `hatch-pet` 路由，不是独立可发现入口。
 
 ## Decision
 
@@ -34,7 +34,7 @@ Sidecar 不携带用户私密记忆、聊天记录、API key/token、私有路�
 - JSON sidecar 留在经授权的作者工作区或以未持久化草案展示，不装入 `.zpet`，不进入助手私有 workspace。
 - `ops/check-character-context-boundary.mjs` 复用 Skill frontmatter parser 检查明确声明与 JSON 示例；阻止运行时代码、Hatch/套组生产脚本或共享契约消费 sidecar 标识。合成 package fixture 验证现有格式不携带该包，门禁进入 `docs:check`。
 - 静态 lint 检查明确标识与约定字段，不声称能识别所有动态拼接或审计用户研究文本；运行时的已有 schema 和工具参数仍是最终验证边界。
-- 回滚只需恢复本次 Skill、文档和 checker；没有用户数据迁移或新的生产路径。
+- 回滚只需恢复本次 reference、入口文档和 checker；没有用户数据迁移或新的生产路径。
 
 ## Alternatives
 
