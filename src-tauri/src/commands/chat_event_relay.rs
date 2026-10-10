@@ -445,6 +445,9 @@ pub(crate) fn emit_native_event<R: Runtime>(
 }
 
 pub(crate) fn register_native_handoff(id: &str) -> Result<(), String> {
+    if crate::commands::update_quiesce::is_install_active() {
+        return Err(error("update-busy", "Application update is preparing"));
+    }
     let mut relay = state()
         .lock()
         .map_err(|_| error("relay-unavailable", "Event relay state unavailable"))?;
@@ -465,6 +468,13 @@ pub(crate) fn cancel_native_handoff(id: &str) {
     if let Ok(mut relay) = state().lock() {
         let _ = relay.cancel_handoff(id, "main");
     }
+}
+
+pub(crate) fn has_active_handoffs() -> bool {
+    state()
+        .lock()
+        .map(|relay| !relay.handoffs.is_empty())
+        .unwrap_or(true)
 }
 
 #[cfg(test)]

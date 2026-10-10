@@ -16,6 +16,12 @@ impl Registry {
         owner: &str,
         request_id: &str,
     ) -> Result<Registration<'_>, AiNativeChatError> {
+        if crate::commands::update_quiesce::is_install_active() {
+            return Err(AiNativeChatError::with_stage(
+                "provider-unavailable",
+                "request-build",
+            ));
+        }
         if request_id.is_empty() || request_id.len() > 128 || request_id.trim() != request_id {
             return Err(AiNativeChatError::with_stage(
                 "unsupported-capability",
@@ -74,6 +80,13 @@ impl Registry {
         for sender in requests.values() {
             sender.send_replace(true);
         }
+    }
+
+    pub(super) fn has_active_requests(&self) -> bool {
+        self.0
+            .lock()
+            .map(|requests| !requests.is_empty())
+            .unwrap_or(true)
     }
 }
 

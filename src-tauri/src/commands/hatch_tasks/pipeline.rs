@@ -17,6 +17,18 @@ use super::{
 
 static HATCH_TASK_PIPELINES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
+pub(super) fn has_active_pipelines() -> bool {
+    HATCH_TASK_PIPELINES
+        .get()
+        .map(|registry| {
+            registry
+                .lock()
+                .map(|tasks| !tasks.is_empty())
+                .unwrap_or(true)
+        })
+        .unwrap_or(false)
+}
+
 pub(super) fn execute_hatch_task_from_resolved_task_dir(
     task_dir: &Path,
     stage: &str,
@@ -91,6 +103,9 @@ pub(super) fn start_hatch_task_pipeline_from_resolved_task_dir(
     task_dir: &Path,
     task_id: &str,
 ) -> Result<Value, String> {
+    if crate::commands::update_quiesce::is_install_active() {
+        return Err("update-busy: installation is preparing".to_string());
+    }
     let task_dir = task_dir
         .canonicalize()
         .map_err(|_| "Hatch task directory could not be resolved".to_string())?;

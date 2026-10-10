@@ -2,8 +2,9 @@ mod commands;
 mod platform;
 
 use commands::{
-    ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database, e2e,
-    hatch_tasks, native_pet_surface, preferences, presence, skills, suite_package, window,
+    ai, app_data_assets, app_update, assistant, backup, chat_database, diagnostics,
+    diagnostics_database, e2e, hatch_tasks, native_pet_surface, preferences, presence, skills,
+    suite_package, window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -127,6 +128,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_page_load(platform::windowing::handle_page_load)
+        .manage(tauri::async_runtime::Mutex::new(
+            app_update::AppUpdateManager::default(),
+        ))
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 ai::cancel_streams_for_window(window.label());
@@ -134,6 +138,10 @@ pub fn run() {
             platform::windowing::handle_window_event(window, event);
         })
         .setup(|app| {
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
+            tauri::async_runtime::block_on(app_update::initialize(app.handle()));
             ai::initialize_pi_runtime(app);
             if let Err(error) = diagnostics::initialize_native_diagnostics(app.handle()) {
                 diagnostics::append_native_diagnostic_event(
@@ -256,6 +264,12 @@ pub fn run() {
                 window::cursor_position,
                 window::activate_native_app,
                 window::exit_app,
+                window::restart_app,
+                app_update::app_update_snapshot,
+                app_update::app_update_check,
+                app_update::app_update_download,
+                app_update::app_update_install,
+                app_update::app_update_set_auto_check,
                 e2e::e2e_report_result,
                 window::read_pet_window_state,
                 window::write_pet_window_state,

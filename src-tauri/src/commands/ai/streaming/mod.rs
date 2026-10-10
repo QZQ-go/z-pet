@@ -60,6 +60,10 @@ pub(crate) fn cancel_all_streams() {
     registry::registry().cancel_all();
 }
 
+pub(crate) fn has_active_streams() -> bool {
+    registry::registry().has_active_requests()
+}
+
 #[tauri::command]
 pub(crate) fn cancel_chat(window: Window, request_id: String) -> bool {
     registry::registry().cancel(window.label(), &request_id)

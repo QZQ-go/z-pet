@@ -9,6 +9,7 @@ import { getConsoleAiModelOptions } from "./ai-settings-wiring";
 import type { RenderConsoleMarkupOptions } from "./app-rendering";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
+import type { AppUpdateService } from "../update/app-update-service";
 
 /**
  * degraded 占位：AI 持久化不可用时 render 模型仍需要满足类型，
@@ -36,6 +37,7 @@ export interface CreateConsoleRenderModelOptions {
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	appUpdateService?: AppUpdateService;
 }
 
 export function createConsoleRenderModel({
@@ -49,6 +51,7 @@ export function createConsoleRenderModel({
 	bundledGalleryItems,
 	installedAssetStoreIndex,
 	installedAssetRegistry,
+	appUpdateService,
 }: CreateConsoleRenderModelOptions): RenderConsoleMarkupOptions {
 	const preferences = preferencesState.getPreferences();
 	const aiState = aiSettingsState.getSnapshot();
@@ -97,6 +100,7 @@ export function createConsoleRenderModel({
 		aiPersistenceFailureReason,
 		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
 		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
+		appUpdateSnapshot: appUpdateService?.getSnapshot(),
 		isTestingAiConnection: aiState.isTestingAiConnection,
 		isDiscoveringAiModels: aiState.isDiscoveringAiModels,
 		bundledGalleryItems,

@@ -69,6 +69,25 @@ describe('tauri window config', () => {
   });
 });
 
+describe('tauri updater config', () => {
+  it('ships signed macOS/Windows updater artifacts and stable HTTPS feeds', () => {
+    const config = tauriConfig as {
+      bundle: { createUpdaterArtifacts?: boolean; targets: string[] };
+      plugins?: { updater?: { pubkey?: string; endpoints?: string[]; windows?: { installMode?: string } } };
+    };
+
+    expect(config.bundle.createUpdaterArtifacts).toBe(true);
+    expect(config.bundle.targets).toEqual(['app', 'dmg', 'nsis']);
+    expect(config.plugins?.updater?.pubkey).toMatch(/^dW50cnVzdGVkIGNvbW1lbnQ6/);
+    expect(config.plugins?.updater?.endpoints).toEqual([
+      'https://github.com/QZQ/z-pet/releases/latest/download/latest.json',
+      'https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json',
+    ]);
+    expect(config.plugins?.updater?.endpoints?.every((endpoint) => endpoint.startsWith('https://'))).toBe(true);
+    expect(config.plugins?.updater?.windows?.installMode).toBe('passive');
+  });
+});
+
 describe('Pi runtime resource config', () => {
   it('builds and maps the complete worker and license directory into app resources', () => {
     expect(packageMetadata.scripts['build:pi']).toBe('node ops/pi/build-runtime.mjs');

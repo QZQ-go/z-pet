@@ -77,6 +77,16 @@ pub(crate) fn exit_app(window: WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+/// Relaunch the installed bundle after a macOS updater install. Windows NSIS
+/// exits and relaunches through the installer itself, so this command is only
+/// reached by platforms whose updater install returns to the app.
+#[tauri::command]
+pub(crate) fn restart_app(window: WebviewWindow) -> Result<(), String> {
+    policy::require_command_window(&window, "restart_app")?;
+    window.app_handle().request_restart();
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn read_pet_window_state(
     window: WebviewWindow,

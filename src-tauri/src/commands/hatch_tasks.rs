@@ -28,8 +28,13 @@ use markers::{
 };
 use package::{open_hatch_task_package_from_resolved_task_dir, package_artifact_id};
 use pipeline::{
-    execute_hatch_task_from_resolved_task_dir, start_hatch_task_pipeline_from_resolved_task_dir,
+    execute_hatch_task_from_resolved_task_dir, has_active_pipelines,
+    start_hatch_task_pipeline_from_resolved_task_dir,
 };
+
+pub(crate) fn has_active_pipeline() -> bool {
+    has_active_pipelines()
+}
 use reference::{read_hatch_create_request, write_prepared_hatch_run};
 use snapshot::{
     build_task_progress_marker_override, build_task_progress_override,

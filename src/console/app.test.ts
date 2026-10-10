@@ -1091,11 +1091,11 @@ describe("console app", () => {
 				"[data-advanced-workspace]",
 			);
 			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(7);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(10);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(12);
 			// ZP-2026-0097.2/.3：设置分组 / 块 / 行接线共享 pet-ui-settings-* 组合，业务 class 保留语义钩子。
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-group")).toHaveLength(7);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(7);
-			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(10);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(12);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row--standalone")).toHaveLength(0);
 			// 设置行操作按钮（含备份 / 旧设置入口）消费 ghost + compact 具名变体。
 			const advancedActions = Array.from(
@@ -1188,6 +1188,8 @@ describe("console app", () => {
 		expect(workspace?.textContent).toContain("MIT");
 		expect(workspace?.textContent).toContain("CC BY-NC-SA 4.0");
 		expect(workspace?.textContent).toContain("qzq / z-pet");
+		expect(workspace?.textContent).toContain("浏览器预览不提供应用内更新");
+		expect(workspace?.querySelector("[data-app-update-check]")).toBeNull();
 
 		root.querySelector<HTMLButtonElement>("[data-license-notices-reveal]")?.click();
 		await vi.waitFor(() => expect(revealLicenseNotices).toHaveBeenCalledOnce());

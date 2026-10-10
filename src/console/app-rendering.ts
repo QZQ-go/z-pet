@@ -85,6 +85,7 @@ import {
 } from "./workspace-header-actions";
 
 import { renderConsoleWindowToolbar, type ConsoleWindowShellSnapshot } from "./window-shell";
+import type { AppUpdateSnapshot } from "../update/app-update-service";
 
 export interface RenderConsoleMarkupOptions {
 	windowShell?: ConsoleWindowShellSnapshot;
@@ -154,6 +155,7 @@ export interface RenderConsoleMarkupOptions {
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
+	appUpdateSnapshot?: AppUpdateSnapshot;
 }
 
 function renderActionEditorListWorkspace({
@@ -383,6 +385,7 @@ function renderActionTemplatesPanelMarkup({
 function renderAdvancedWorkspace(
 	performancePowerMode: PetPerformancePowerMode,
 	themePreference: PetThemePreference,
+	appUpdateSnapshot?: AppUpdateSnapshot,
 ): string {
 	const isMac = typeof navigator !== "undefined"
 		&& /mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
@@ -391,6 +394,43 @@ function renderAdvancedWorkspace(
 	const quickInputKeys = isMac ? ["⌘", "⇧", "Space"] : ["Ctrl", "Shift", "Space"];
 	const quickInputLabel = isMac ? "Command + Shift + Space" : "Ctrl + Shift + Space";
 	const isLowPower = performancePowerMode === "low-power";
+	const updateStatus = appUpdateSnapshot?.status ?? "unsupported";
+	const updateVersion = appUpdateSnapshot?.available?.version;
+	const updateProgress = appUpdateSnapshot?.progress;
+	const updateError = appUpdateSnapshot?.error;
+	const autoCheckEnabled = appUpdateSnapshot?.autoCheckEnabled ?? true;
+	const safeUpdateVersion = escapeHtml(updateVersion ?? "新版本");
+	const safeUpdateError = escapeHtml(updateError?.message ?? "检查更新失败");
+	const updateDetails = appUpdateSnapshot?.available
+		? [
+			appUpdateSnapshot.available.date?.trim(),
+			appUpdateSnapshot.available.notes?.trim(),
+		].filter((value): value is string => Boolean(value)).map(escapeHtml).join(" · ")
+		: "";
+	const updateStatusLabel = updateStatus === "available"
+		? `可更新至 ${safeUpdateVersion}`
+		: updateStatus === "downloading"
+			? `正在下载${updateProgress?.total ? ` ${Math.round((updateProgress.downloaded / updateProgress.total) * 100)}%` : ""}`
+			: updateStatus === "ready"
+				? `已下载 ${safeUpdateVersion}`
+				: updateStatus === "checking"
+					? "正在检查更新"
+					: updateStatus === "up-to-date"
+						? "已是最新版本"
+						: updateStatus === "error"
+							? safeUpdateError
+							: updateStatus === "installing"
+								? "正在安装，应用即将重启"
+								: "浏览器预览不提供应用内更新";
+	const updateAction = updateStatus === "available"
+		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-download>下载更新</button>`
+		: updateStatus === "ready"
+			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-install>重启更新</button>`
+			: updateStatus === "downloading" || updateStatus === "checking" || updateStatus === "installing"
+				? ""
+				: updateStatus === "unsupported"
+					? ""
+					: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-check>${updateStatus === "error" ? "重试" : "检查更新"}</button>`;
 
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
@@ -501,6 +541,25 @@ function renderAdvancedWorkspace(
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
 									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-license-notices-reveal>打开许可证目录</button>
+								</div>
+							</div>
+							<div class="pet-ui-settings-row pet-console-advanced-row" data-app-update-workspace>
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
+									<strong>应用更新</strong>
+									<span>${updateStatusLabel}</span>
+									${updateDetails ? `<span data-app-update-details>${updateDetails}</span>` : ""}
+								</div>
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
+									${updateAction}
+								</div>
+							</div>
+							<div class="pet-ui-settings-row pet-console-advanced-row">
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
+									<strong>自动检查更新</strong>
+									<span>${updateStatus === "unsupported" ? "仅已安装发行版支持后台检查" : "启动后延迟检查，之后按周期检查"}</span>
+								</div>
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" role="switch" data-app-update-auto-check aria-label="自动检查更新" aria-checked="${autoCheckEnabled ? "true" : "false"}"${updateStatus === "unsupported" ? " disabled" : ""}>${autoCheckEnabled ? "已开启" : "已关闭"}</button>
 								</div>
 							</div>
 						</div>
@@ -697,6 +756,7 @@ export function renderConsoleMarkup({
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
+	appUpdateSnapshot,
 	activeSection,
 	returnToBlueprint,
 	blueprintWorkspaceState,
@@ -834,7 +894,7 @@ export function renderConsoleMarkup({
 								: activeSection === "assistant-skills"
 									? renderAssistantSkillsPanel()
 							: activeSection === "gallery"
-								? renderGalleryPanel({
+																? renderGalleryPanel({
 										systemItems: galleryPanelSystemItems,
 										galleryItems: scopedGalleryItems,
 										usage: galleryUsage,
@@ -844,7 +904,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"
-								? renderAdvancedWorkspace(performancePowerMode, themePreference)
+										? renderAdvancedWorkspace(performancePowerMode, themePreference, appUpdateSnapshot)
 								: "";
 	const materialManagerModalMarkup =
 		activeSection === "blueprint" &&

@@ -75,6 +75,11 @@ import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-produc
 import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
 import { createDefaultAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAnyAiConnection } from "../ai/ai-first-run-setup";
+import packageMetadata from "../../package.json";
+import {
+	createAppUpdateService,
+	type AppUpdateService,
+} from "../update/app-update-service";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
@@ -112,6 +117,7 @@ interface MountPetConsoleAppOptions {
 	installedAssetRegistry?: InstalledAssetRegistry;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	licenseNoticesRevealer?: () => Promise<void>;
+	appUpdateService?: AppUpdateService;
 }
 
 async function revealBundledLicenseNotices(): Promise<void> {
@@ -161,10 +167,14 @@ export async function mountPetConsoleApp(
 		installedAssetRegistry,
 		appDataAssetStoreDriver,
 		licenseNoticesRevealer = revealBundledLicenseNotices,
+		appUpdateService: appUpdateServiceOption,
 	}: MountPetConsoleAppOptions,
 ): Promise<() => void> {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveConsolePreferencesStorage(storage);
+	const appUpdateService = appUpdateServiceOption ?? createAppUpdateService({
+		currentVersion: packageMetadata.version,
+	});
 
 	// preferences bootstrap：注入 storage（测试/浏览器开发）走 browser sandbox，
 	// 否则 Tauri AppLocalData canonical（legacy localStorage 不再自动采集，ZP-2026-0070）。
@@ -384,6 +394,7 @@ export async function mountPetConsoleApp(
 				bundledGalleryItems,
 				installedAssetStoreIndex,
 				installedAssetRegistry,
+				appUpdateService,
 			}),
 		});
 	}
@@ -451,6 +462,21 @@ export async function mountPetConsoleApp(
 
 		mountLocalDiagnosticCopyAction();
 		mountLicenseNoticesAction();
+		mountAppUpdateActions();
+	}
+
+	function mountAppUpdateActions(): void {
+		const checkAction = root.querySelector<HTMLButtonElement>("[data-app-update-check]");
+		const downloadAction = root.querySelector<HTMLButtonElement>("[data-app-update-download]");
+		const installAction = root.querySelector<HTMLButtonElement>("[data-app-update-install]");
+		const autoCheckAction = root.querySelector<HTMLButtonElement>("[data-app-update-auto-check]");
+		checkAction?.addEventListener("click", () => { void appUpdateService.checkForUpdates({ force: true }); });
+		downloadAction?.addEventListener("click", () => { void appUpdateService.downloadUpdate(); });
+		installAction?.addEventListener("click", () => { void appUpdateService.installUpdate(); });
+		autoCheckAction?.addEventListener("click", () => {
+			const enabled = autoCheckAction.getAttribute("aria-checked") !== "true";
+			appUpdateService.setAutoCheckEnabled(enabled);
+		});
 	}
 
 	function mountLicenseNoticesAction(): void {
@@ -541,6 +567,8 @@ export async function mountPetConsoleApp(
 	}
 
 	syncActionEditorPageForSection(surfaceState.getSnapshot().activeSection);
+	const unsubscribeAppUpdate = appUpdateService.subscribe(() => syncMarkup());
+	appUpdateService.start();
 	syncMarkup();
 
 	const consoleNavigationRequestUnlisten = hasTauriRuntime()
@@ -596,6 +624,8 @@ export async function mountPetConsoleApp(
 		});
 		unsubscribeAiPersistence?.();
 		unsubscribePreferences();
+		unsubscribeAppUpdate();
+		appUpdateService.dispose();
 		unmountPetTheme();
 		preferencesRepositoryService.unmount();
 		cleanupPersistenceErrors();

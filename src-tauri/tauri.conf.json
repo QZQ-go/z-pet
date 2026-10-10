@@ -39,6 +39,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["app", "dmg", "nsis"],
     "resources": {
       "resources/pi/": "pi/",
@@ -54,5 +55,17 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY1NEY4REY4NEQ2OUQxNDcKUldSSDBXbE4rSTFQWmJ1cXJJNjNXeFdQRG1SSjZTQVd6L1poV3lYakNVMExhTWxYL1M0MHBCQVQK",
+      "endpoints": [
+        "https://github.com/QZQ/z-pet/releases/latest/download/latest.json",
+        "https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

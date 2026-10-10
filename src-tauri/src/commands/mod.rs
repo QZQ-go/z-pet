@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod app_data_assets;
+pub mod app_update;
 pub mod assistant;
 pub mod backup;
 pub mod chat_database;
@@ -14,4 +15,5 @@ pub mod preferences;
 pub mod presence;
 pub mod skills;
 pub mod suite_package;
+pub(crate) mod update_quiesce;
 pub mod window;
