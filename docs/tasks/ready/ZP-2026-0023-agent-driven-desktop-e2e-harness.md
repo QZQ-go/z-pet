@@ -4,12 +4,17 @@ Priority: P1
 Title: Agent 驱动的桌面 E2E Harness
 Owner: qzq
 Created: 2026-09-14
-Updated: 2026-09-14
+Updated: 2026-10-10
 Scope: testing, tauri, desktop-ui, ai-chat, agent-workflow
 Source: user-request（将真实桌宠窗口自动化和 Agent 视觉验收沉淀为可重复 E2E）
+Children: ZP-2026-0023.1
 Related: ZP-2026-0020, ZP-2026-0021, ZP-2026-0022
 
 # Agent 驱动的桌面 E2E Harness
+
+## 当前交接摘要
+
+2026-10-10 中文原生自动化输入调查已完成，具体实现尚未开始。优先开发 [ZP-2026-0023.1 macOS Unicode 输入最小闭环](./ZP-2026-0023.1-macos-native-unicode-input-e2e.md)，交付受控粘贴、发送前读回、真实 GUI 发送与持久化核对；父任务继续承接完整生命周期、工具、live smoke 与视觉验收。
 
 ## 目标
 
@@ -19,11 +24,12 @@ Harness 不绑定 Pi。确定性主套件使用 fixture backend 验证 z-pet 自
 
 ## 当前事实
 
-- Vitest、Rust 测试和 Pi fixture worker 已覆盖大量模块与协议边界，但仓库内还没有能启动并操作真实 Tauri 窗口的正式 E2E 入口。
+- Vitest、Rust 测试和 Pi fixture worker 已覆盖大量模块与协议边界；仓库已有隔离原生 E2E 编排，但正式 OS Accessibility 输入 driver 与可重复 GUI 输入 Harness 尚未实现，现有 DOM composer 场景不能替代该覆盖。
 - [ZP-2026-0020](../done/ZP-2026-0020-pi-chat-experiment.md) 和 [ZP-2026-0021](../done/ZP-2026-0021-pi-file-tool-experiment.md) 已证明：macOS Accessibility 可以按精确 PID 操作聊天输入框、发送和停止按钮，并可结合截图、native diagnostics、子进程和文件系统完成交叉验证。
 - 上述验收依赖会话内临时驱动和人工编排，不是可提交、可复跑的测试工具；曾复用现有 1420 开发服务，因此不能直接作为隔离测试方案。
 - Vite 开发端口固定为 1420 且严格互斥；测试不得停止、替换或误操作用户已有的 z-pet / Vite 实例。
 - 仓库规范不提交本地视觉 QA 截图或 baseline PNG。长期证据只记录入口、窗口尺寸、DPR、结构化度量、观察结论和可复现命令。
+- 2026-10-10 对原生 `cua_repl` 输入进行隔离复现：10-09 debug bundle 的聊天框用 `typeText` 输入中文后仍为空，ASCII 正常；`paste` 同一中文串可完整读回。现有 release E2E 未覆盖 OS 输入，不能排除此问题；正式 driver 需校验 Unicode 输入完整性。方法、版本、根因假设与边界见 [调查报告](../../material/reports/zpet-accessibility-unicode-input-investigation-2026-10-10.md)。
 
 ## 测试分层
 
@@ -98,6 +104,7 @@ Harness 不绑定 Pi。确定性主套件使用 fixture backend 验证 z-pet 自
 - [ ] 新环境按文档完成一次 preflight 后，可以通过单条命令运行确定性桌面 E2E，无需手工点击窗口。
 - [ ] 用户已有 z-pet、1420 服务、聊天数据库和桌面文件在成功、失败、取消三种路径下均不被修改或终止。
 - [ ] 聊天 fixture 场景能够稳定证明 GUI 输入、真实事件流、取消、错误恢复、持久化和进程清理，而非只验证内部 API。
+- [ ] Unicode 输入覆盖 ASCII、中文及混合文本；记录注入方法、发送前读回和持久化结果，值不一致时明确失败。粘贴可作为文本注入方法，但不能冒充中文输入法 / marked-text 键盘路径已通过。
 - [ ] 文件工具场景同时有 GUI 指令、tool lifecycle 和临时文件内容证据，并验证越界 / 覆盖 / 取消拒绝。
 - [ ] live smoke 可以独立启用和跳过；未配置凭据时明确 `skipped`，不导致确定性套件失败。
 - [ ] 视觉 Agent 报告包含目标文档、状态、窗口尺寸、DPR、结构化度量和判断依据；截图不进入 Git。
