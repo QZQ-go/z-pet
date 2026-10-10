@@ -42,6 +42,7 @@
 | --- | --- | --- |
 | [ZP-2026-0113](./ready/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses 连接探测的生成终态与输出预算 | 2026-10-10 |
 | [ZP-2026-0114](./ready/ZP-2026-0114-connection-scoped-chat-entry.md) | 连接卡聊天入口传递连接意图与会话选模 | 2026-10-10 |
+| [ZP-2026-0115](./ready/ZP-2026-0115-chat-history-skill-and-readonly-view.md) | 桌宠跨会话历史检索 Skill 与只读历史视图 | 2026-10-10 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-04 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
