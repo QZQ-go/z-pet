@@ -66,6 +66,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-10-10 |
 | [ZP-2026-0111](./done/ZP-2026-0111-retire-gallery-import-channel.md) | 退役硬编码私人路径的临时图库导入通道 | 2026-10-08 |
 | [ZP-2026-0067](./done/ZP-2026-0067-preferences-app-data-persistence.md) | Preferences 统一 AppLocalData 持久化与 WebView origin 迁移 | 2026-10-07 |
 | [ZP-2026-0075](./done/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-10-07 |
@@ -147,7 +148,6 @@
 | [ZP-2026-0044](./done/ZP-2026-0044-story-layout-polish.md) | 异闻簿入口、阅读与交谈布局优化 | 2026-09-17 |
 | [ZP-2026-0034](./done/ZP-2026-0034-console-collapsible-navigation.md) | 控制台可折叠导航 | 2026-09-16 |
 | [ZP-2026-0035](./done/ZP-2026-0035-ai-connection-session-selection.md) | AI 连接管理与会话选模分离 | 2026-09-16 |
-| [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-09-16 |
 | [ZP-2026-0038](./done/ZP-2026-0038-companion-adventure-v2.md) | 小Z共同探索剧情第二版 | 2026-09-16 |
 | [ZP-2026-0024](./done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | 2026-09-15 |
 | [ZP-2026-0025](./done/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | 2026-09-15 |
