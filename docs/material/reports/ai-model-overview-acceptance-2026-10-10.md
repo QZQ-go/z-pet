@@ -57,8 +57,8 @@
 本轮最终原始报告完整路径如下。它们位于 Git 忽略的本机 QA 目录，可随工作树或本机 QA 清理移除，不保证永久可用；本持久报告保留方法、结果、哈希与覆盖边界。
 
 ```text
-/Users/qzq/Project/z-pet/.worktrees/zp-2026-0116/local/e2e/ai-release-e2e/2026-10-10T13-17-43-314Z/report.json
-/Users/qzq/Project/z-pet/.worktrees/zp-2026-0116/local/e2e/ai-release-e2e/2026-10-10T13-17-43-314Z/report.md
+/Users/qzq/Project/z-pet/local/e2e/ai-release-e2e/2026-10-10T13-17-43-314Z/report.json
+/Users/qzq/Project/z-pet/local/e2e/ai-release-e2e/2026-10-10T13-17-43-314Z/report.md
 ```
 
 - JSON SHA-256：`db1ae74569490a8e4e78231df212e6ae02cf29fae409e044c1dc50da2ccefd94`。
