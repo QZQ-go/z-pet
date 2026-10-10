@@ -87,7 +87,7 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
-// ZP-2026-0091：卡片“开始聊天”动作只打开聊天窗口；测试里 mock 掉 Tauri 窗口创建。
+// Connection entries pass their identity; tests isolate native window creation.
 vi.mock("../shell/pet-chat-window", () => ({
 	openPetChatWindow: openPetChatWindowMock,
 }));
@@ -1002,7 +1002,7 @@ describe("ai-settings-panel", () => {
 		},
 	);
 
-	// ZP-2026-0091：卡片动作回答“现在能不能聊、下一步做什么”，不改会话选模。
+	// 卡片只传连接意图，具体会话选择由聊天域消费。
 	it("offers start-chat for chat-capable states and repair for missing keys without touching session models", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
@@ -1034,7 +1034,7 @@ describe("ai-settings-panel", () => {
 			expect(findAction("data-ai-configuration-repair", ready.id)).toBeUndefined();
 			findAction("data-ai-configuration-chat", ready.id)?.click();
 			expect(openPetChatWindowMock).toHaveBeenCalledTimes(1);
-			expect(openPetChatWindowMock).toHaveBeenCalledWith();
+			expect(openPetChatWindowMock).toHaveBeenCalledWith({ configurationId: ready.id });
 			expect(aiSettingsStore.getLastUsedModel()).toEqual(previousSelection);
 			expect(aiSettingsStore.getDefaultChatModel()).toBeNull();
 
@@ -1048,6 +1048,13 @@ describe("ai-settings-panel", () => {
 			const missingKeyMenuChatAction = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-chat]"))
 				.find((button) => button.dataset.aiConfigurationChat === missingKey.id && button.closest('[role="menu"]'));
 			expect(missingKeyMenuChatAction).not.toBeUndefined();
+			missingKeyMenuChatAction?.click();
+			expect(openPetChatWindowMock).toHaveBeenLastCalledWith({ configurationId: missingKey.id });
+			openPetChatWindowMock.mockRejectedValueOnce(new Error("delivery timeout"));
+			findAction("data-ai-configuration-chat", ready.id)?.click();
+			await vi.waitFor(() => {
+				expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "聊天入口未能送达" }));
+			});
 			repairAction?.click();
 
 			const credentialInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");

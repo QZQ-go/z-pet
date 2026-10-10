@@ -1022,14 +1022,21 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
-	// ZP-2026-0091：开始聊天只打开聊天窗口，不改写任何连接 / 会话级选模。
+	// ZP-2026-0114：显式从连接卡开始聊天时，携带连接身份；普通入口仍不改全局选模。
 	const chatActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-chat]"),
 	);
 	chatActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			setOpenConfigurationMenu(null);
-			void openPetChatWindow();
+			void openPetChatWindow({
+				configurationId: action.dataset.aiConfigurationChat,
+			}).catch(() => {
+				toastController.show({
+					title: "聊天入口未能送达",
+					message: "请重新点击连接开始聊天，并确认聊天窗口中的连接。",
+				});
+			});
 		});
 	});
 

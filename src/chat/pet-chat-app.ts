@@ -135,6 +135,12 @@ import {
 	persistEmotionSuggestionActionEvent,
 	persistPetActionSuggestionActionEvent,
 } from './pet-chat-action-event-persistence';
+import {
+	createPetChatConnectionIntent,
+	type PetChatConnectionIntent,
+	type PetChatConnectionIntentResult,
+	type PetChatConnectionSelection,
+} from './pet-chat-connection-intent';
 
 export type { PetChatRouteCapability } from './pet-chat-runtime-status';
 type PetChatRoutingMenuKind = 'model';
@@ -188,6 +194,11 @@ export interface MountPetChatAppOptions {
   traceStore?: AiChatTraceStore;
   /** Switch to this session / message after the initial history hydration. */
   initialFocusTarget?: PetChatLocateTarget;
+  /** Explicit connection entry intent, applied after history hydration. */
+  initialConnectionIntent?: PetChatConnectionIntent;
+  initialConnectionIntentResult?: PetChatConnectionIntentResult;
+  onConnectionIntentResult?: (result: PetChatConnectionIntentResult, intent: PetChatConnectionIntent) => void;
+  onRetryConnectionIntent?: (intent: PetChatConnectionIntent) => void;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	/** Full operations enable the host-executed application tools (ZP-2026-0073). */
 	petPreferencesOperations?: PetPreferencesOperations;
@@ -207,11 +218,15 @@ export interface PetChatAppController {
   locateMessage(target: PetChatLocateTarget): Promise<void>;
   /** ZP-2026-0086：读取当前输入框草稿，供重建/模式切换时保留用户输入。 */
   getDraftText(): string;
+  /** Apply an explicit connection-scoped chat entry. */
+  applyConnectionIntent(intent: PetChatConnectionIntent): Promise<PetChatConnectionIntentResult>;
+  isConnectionIntentBusy(): boolean;
   dispose(): void;
 }
 
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
+const connectionIntentStoreOwners = new WeakMap<ConversationStore, object>();
 
 const COMPANION_MENU_ID = 'pet-chat-companion-menu';
 /** Gap between the stage menu button and the menu it opens. */
@@ -442,6 +457,8 @@ function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId
 }
 
 export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): PetChatAppController {
+	const connectionIntentStoreOwner = {};
+	if (options.conversationStore) connectionIntentStoreOwners.set(options.conversationStore, connectionIntentStoreOwner);
 	let thinkingSessionId: string | undefined;
 	const sessionDialogState = createPetChatSessionDialogStateController();
 	let activeSessionId = '';
@@ -450,8 +467,25 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let attachmentDrafts: ChatImageAttachmentDraft[] = [];
   let attachmentDraftNotice: string | undefined;
   let isSavingAttachments = false;
+  let isReadingAttachmentDrafts = false;
   let historyMutation = false;
   let historyNotice: string | undefined;
+	let pendingConnectionIntent: {
+		intent: PetChatConnectionIntent;
+		phase: 'preparing' | 'selecting' | 'committing';
+	} | undefined;
+	let connectionIntentRevision = 0;
+	const connectionIntentResults = new Map<string, PetChatConnectionIntentResult>();
+	let initialConnectionIntentApplied = Boolean(options.initialConnectionIntentResult && options.initialConnectionIntentResult.status !== 'needs-model');
+	let connectionIntentFailure = options.initialConnectionIntentResult?.status === 'unavailable' ? options.initialConnectionIntentResult : undefined;
+	let connectionIntentNotice = options.initialConnectionIntentResult?.status === 'busy' ? options.initialConnectionIntentResult : undefined;
+	const connectionIntentPromises = new Map<string, Promise<PetChatConnectionIntentResult>>();
+	const connectionIntentInputs = new Map<string, PetChatConnectionIntent>();
+	let historyHydrationPromise: Promise<void>;
+	if (options.initialConnectionIntent) {
+		connectionIntentInputs.set(options.initialConnectionIntent.intentId, options.initialConnectionIntent);
+		if (initialConnectionIntentApplied && options.initialConnectionIntentResult) connectionIntentResults.set(options.initialConnectionIntent.intentId, options.initialConnectionIntentResult);
+	}
   let pendingRegeneration: string | undefined;
   const workRequests = new Map<string, string>();
 	let messageEditing: PetChatMessageEditingState | undefined;
@@ -488,6 +522,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let isCheckingSubmission = false;
   let settingsRefreshFailed = false;
   let renderedReadinessKey = '';
+
+	function isConnectionIntentPending(): boolean {
+		return Boolean(pendingConnectionIntent) || Boolean(options.initialConnectionIntent && !initialConnectionIntentApplied);
+	}
 
   function getCurrentAiSettings() {
     return resolveCurrentAiSettings(aiSettingsStore, getSessionById(activeSessionId)?.modelSelection);
@@ -558,7 +596,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const nextSettingsKey = settingsKey();
     if (credentialSettingsKey !== nextSettingsKey) {
       credentialStatus = options.readCredentialStatus ? 'checking' : 'available';
-      openRoutingMenu = undefined;
+      if (!pendingConnectionIntent) openRoutingMenu = undefined;
     }
     credentialSettingsKey = nextSettingsKey;
     renderReadinessChange();
@@ -574,11 +612,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   async function prepareChatSubmission(): Promise<boolean> {
-    if (thinkingSessionId || isCheckingSubmission || readinessDisposed) return false;
+    if (thinkingSessionId || isCheckingSubmission || readinessDisposed || isConnectionIntentPending() || connectionIntentFailure) return false;
     isCheckingSubmission = true;
     try {
       if (requiresConfiguration) await refreshReadiness(true);
-      return getReadiness().status === 'ready' && !thinkingSessionId && !readinessDisposed;
+      return getReadiness().status === 'ready' && !thinkingSessionId && !readinessDisposed && !isConnectionIntentPending() && !connectionIntentFailure;
     } finally {
       isCheckingSubmission = false;
     }
@@ -1205,6 +1243,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         const freshSession = getActiveSession();
         persistence.persistSessionCreated(freshSession);
         persistence.persistActiveSession(activeSessionId);
+        await persistence.flush();
+        if (readinessDisposed) return;
       }
       if (activeHydratedSession) {
         replaceSession(activeHydratedSession);
@@ -1238,8 +1278,223 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		return sessionId ? sessions.find((candidate) => candidate.id === sessionId) : undefined;
 	}
 
-  function renderHistoryNotice(session: PetChatSession): string {
-    const notices: string[] = [];
+	function recordConnectionIntentResult(result: PetChatConnectionIntentResult): PetChatConnectionIntentResult {
+		const previous = connectionIntentResults.get(result.intentId);
+		const explicitRecovery = result.status === 'cancelled' && (previous?.status === 'busy' || previous?.status === 'unavailable');
+		if (previous && previous.status !== 'needs-model' && !explicitRecovery) return previous;
+		connectionIntentResults.set(result.intentId, result);
+		const intent = connectionIntentInputs.get(result.intentId);
+		if (intent) options.onConnectionIntentResult?.(result, intent);
+		return result;
+	}
+
+	function getConnectionIntentBusyMessage(includePersistenceWrites = true): string | undefined {
+		if (thinkingSessionId || isCheckingSubmission || isSavingAttachments || isReadingAttachmentDrafts || historyMutation || (includePersistenceWrites && persistence.hasPendingWrites)) {
+			return '当前对话正在生成、检查或保存，请完成后重新点击连接入口；本次切换未执行。';
+		}
+		if ((root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value ?? draftText).length > 0 || attachmentDrafts.length > 0 || messageEditing) {
+			return '原对话有未发送内容或正在编辑的消息，请先处理后重试；输入和对话已保留。';
+		}
+		return undefined;
+	}
+
+	function revealConnectionIntentNotice(): void {
+		const notices = [...root.querySelectorAll<HTMLElement>('[data-chat-connection-intent-notice]')];
+		const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
+		const previousBehavior = messages?.style.scrollBehavior;
+		if (messages) messages.style.scrollBehavior = 'auto';
+		notices[notices.length - 1]?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
+		if (messages) {
+			if (previousBehavior) messages.style.scrollBehavior = previousBehavior;
+			else messages.style.removeProperty('scroll-behavior');
+		}
+	}
+
+	function finishConnectionIntent(
+		intent: PetChatConnectionIntent,
+		result: Omit<PetChatConnectionIntentResult, 'intentId'>,
+	): PetChatConnectionIntentResult {
+		const completed = recordConnectionIntentResult({ intentId: intent.intentId, ...result });
+		if (pendingConnectionIntent?.intent.intentId === intent.intentId) {
+			pendingConnectionIntent = undefined;
+			openRoutingMenu = undefined;
+			if (result.status === 'busy') connectionIntentNotice = completed;
+			else if (connectionIntentNotice?.intentId === intent.intentId) connectionIntentNotice = undefined;
+			connectionIntentFailure = result.status === 'unavailable' ? completed : undefined;
+			render({ preserveMessageScroll: true });
+			revealConnectionIntentNotice();
+			root.querySelector<HTMLTextAreaElement>(messageEditing ? '[data-chat-edit-input]' : '[data-chat-input]')?.focus({ preventScroll: true });
+		}
+		return completed;
+	}
+
+	function cancelConnectionIntent(): void {
+		const result = connectionIntentFailure ?? connectionIntentNotice;
+		const intent = pendingConnectionIntent?.intent ?? (result && connectionIntentInputs.get(result.intentId));
+		if (pendingConnectionIntent?.phase === 'committing') return;
+		connectionIntentRevision += 1;
+		if (intent) recordConnectionIntentResult({ intentId: intent.intentId, status: 'cancelled' });
+		pendingConnectionIntent = undefined;
+		connectionIntentFailure = undefined;
+		connectionIntentNotice = undefined;
+		openRoutingMenu = undefined;
+		render({ preserveMessageScroll: true });
+		root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.focus({ preventScroll: true });
+	}
+
+	function getConnectionModelOptions(configurationId: string) {
+		return aiSettingsStore ? getModelSwitchOptions(aiSettingsStore).filter((option) => option.configurationId === configurationId) : [];
+	}
+
+	function requestConnectionIntentRetry(): boolean {
+		const result = connectionIntentFailure ?? connectionIntentNotice;
+		const intent = result && connectionIntentInputs.get(result.intentId);
+		if (!intent) return false;
+		const retry = createPetChatConnectionIntent(intent.configurationId);
+		if (options.onRetryConnectionIntent) options.onRetryConnectionIntent(retry);
+		else void applyConnectionIntent(retry);
+		return true;
+	}
+
+	async function commitConnectionIntent(
+		intent: PetChatConnectionIntent,
+		selection: PetChatConnectionSelection,
+		revision: number,
+	): Promise<PetChatConnectionIntentResult> {
+		selection = { configurationId: selection.configurationId, modelId: selection.modelId };
+		const isCurrent = () => !readinessDisposed && revision === connectionIntentRevision && pendingConnectionIntent?.intent.intentId === intent.intentId;
+		if (!isCurrent()) return recordConnectionIntentResult({ intentId: intent.intentId, status: 'superseded' });
+		const busyMessage = getConnectionIntentBusyMessage();
+		if (busyMessage) return finishConnectionIntent(intent, { status: 'busy', message: busyMessage });
+		if (!getConnectionModelOptions(intent.configurationId).some((option) => option.modelId === selection.modelId)) {
+			return finishConnectionIntent(intent, { status: 'unavailable', message: '此连接或模型已不可用，请管理模型后重新点击连接入口。' });
+		}
+		const previousSessionId = activeSessionId;
+		const previousLastUsedModel = aiSettingsStore?.getLastUsedModel() ?? null;
+		const currentSession = getActiveSession();
+		const canReuse = currentSession.suiteId === companionIdentity.suiteId
+			&& currentSession.isHydrated !== false && !hasSessionContent(currentSession)
+			&& currentSession.modelSelection?.configurationId === selection.configurationId
+			&& currentSession.modelSelection.modelId === selection.modelId;
+		const nextSession = canReuse ? currentSession : createSession();
+		nextSession.modelSelection = { ...selection };
+		pendingConnectionIntent!.phase = 'committing';
+		render({ preserveMessageScroll: true });
+		let lastUsedChanged = false;
+		let activeChanged = false;
+		try {
+			await persistence.flush();
+			if (!isCurrent()) throw new Error('Connection intent superseded');
+			await persistence.ensureSessionPersisted(nextSession);
+			if (!isCurrent()) throw new Error('Connection intent superseded');
+			if (getConnectionIntentBusyMessage(false)) throw new Error('Conversation changed during intent');
+			if (!getConnectionModelOptions(intent.configurationId).some((option) => option.modelId === selection.modelId)) throw new Error('Connection model became unavailable');
+			aiSettingsStore!.setLastUsedModel(selection);
+			lastUsedChanged = true;
+			await aiSettingsStore?.flush?.();
+			if (!isCurrent()) throw new Error('Connection intent superseded');
+			if (getConnectionIntentBusyMessage(false)) throw new Error('Conversation changed during intent');
+			if (!getConnectionModelOptions(intent.configurationId).some((option) => option.modelId === selection.modelId)) throw new Error('Connection model became unavailable');
+			await conversationStore?.setActiveSession({ sessionId: nextSession.id });
+			activeChanged = true;
+			if (!isCurrent()) throw new Error('Connection intent superseded');
+			if (!sessions.some((session) => session.id === nextSession.id)) sessions.push(nextSession);
+			activeSessionId = nextSession.id;
+			historyNotice = undefined;
+			pendingRegeneration = undefined;
+			closeSessionSearchDialog({ clearQuery: true });
+			sessionDialogState.closeAll();
+			resetRuntimeStatus();
+			const result = finishConnectionIntent(intent, { status: 'applied', selection: { ...selection } });
+			void refreshReadiness();
+			return result;
+		} catch {
+			let canonicalActiveSessionId: string | undefined;
+			try { canonicalActiveSessionId = await conversationStore?.getActiveSessionId(); } catch { /* Do not overwrite a selection whose ownership cannot be confirmed. */ }
+			// A remount can adopt the store while an older request is still settling.
+			const isStoreOwner = !conversationStore || connectionIntentStoreOwners.get(conversationStore) === connectionIntentStoreOwner;
+			const ownsCanonicalSelection = isStoreOwner && (!conversationStore || canonicalActiveSessionId === nextSession.id || (!activeChanged && canonicalActiveSessionId === previousSessionId));
+			if (lastUsedChanged && ownsCanonicalSelection && getChatModelKey(aiSettingsStore!.getLastUsedModel() ?? { configurationId: '', modelId: '' }) === getChatModelKey(selection)) {
+				try { aiSettingsStore?.setLastUsedModel(previousLastUsedModel); await aiSettingsStore?.flush?.(); } catch { /* Keep the explicit entry blocked until retry. */ }
+			}
+			if (activeChanged && activeSessionId === previousSessionId && ownsCanonicalSelection) {
+				try { await conversationStore?.setActiveSession({ sessionId: previousSessionId }); } catch { /* The current window still retains its original conversation. */ }
+			}
+			if (!canReuse && (canonicalActiveSessionId !== nextSession.id || isStoreOwner)) {
+				try { await conversationStore?.deleteSession({ sessionId: nextSession.id }); } catch { /* An unsent empty session may remain, but is never activated here. */ }
+			}
+			return isCurrent()
+				? finishConnectionIntent(intent, { status: 'unavailable', message: '此连接的会话未能保存，发送已暂停；原对话已保留，请重试或返回原对话。' })
+				: recordConnectionIntentResult({ intentId: intent.intentId, status: 'superseded' });
+		}
+	}
+
+	function applyConnectionIntent(intent: PetChatConnectionIntent): Promise<PetChatConnectionIntentResult> {
+		const prior = connectionIntentResults.get(intent.intentId);
+		if (prior) return Promise.resolve(prior);
+		const existingPromise = connectionIntentPromises.get(intent.intentId);
+		if (existingPromise) return existingPromise;
+		connectionIntentInputs.set(intent.intentId, { ...intent });
+		const waitingForHistory = historyLoadStatus === 'loading';
+		const busyMessage = getConnectionIntentBusyMessage(!waitingForHistory);
+		if (busyMessage || pendingConnectionIntent?.phase === 'committing') {
+			const result = recordConnectionIntentResult({ intentId: intent.intentId, status: 'busy', message: busyMessage ?? '连接会话正在保存，请完成后重新点击；本次切换未执行。' });
+			connectionIntentNotice = result;
+			render({ preserveMessageScroll: true });
+			revealConnectionIntentNotice();
+			root.querySelector<HTMLTextAreaElement>(messageEditing ? '[data-chat-edit-input]' : '[data-chat-input]')?.focus({ preventScroll: true });
+			return Promise.resolve(result);
+		}
+		if (pendingConnectionIntent) recordConnectionIntentResult({ intentId: pendingConnectionIntent.intent.intentId, status: 'superseded' });
+		const revision = ++connectionIntentRevision;
+		pendingConnectionIntent = { intent: { ...intent }, phase: 'preparing' };
+		connectionIntentFailure = undefined;
+		connectionIntentNotice = undefined;
+		openRoutingMenu = undefined;
+		render({ preserveMessageScroll: true });
+		revealConnectionIntentNotice();
+		const run = async (): Promise<PetChatConnectionIntentResult> => {
+			await historyHydrationPromise;
+			const isCurrent = () => !readinessDisposed && revision === connectionIntentRevision && pendingConnectionIntent?.intent.intentId === intent.intentId;
+			if (!isCurrent()) return recordConnectionIntentResult({ intentId: intent.intentId, status: 'superseded' });
+			if (waitingForHistory) {
+				try { await persistence.flush(); }
+				catch { return finishConnectionIntent(intent, { status: 'unavailable', message: '聊天记录尚未保存，无法切换此连接；请恢复存储后重试。' }); }
+				if (!isCurrent()) return recordConnectionIntentResult({ intentId: intent.intentId, status: 'superseded' });
+			}
+			if (!aiSettingsStore || options.aiPersistenceFailure || options.conversationPersistenceFailure || historyLoadStatus === 'failed' || isDemoMode) {
+				return finishConnectionIntent(intent, { status: 'unavailable', message: '配置或聊天记录存储暂不可用，无法应用此连接；请恢复存储后重试。' });
+			}
+			try { await aiSettingsStore.refresh?.(); settingsRefreshFailed = false; }
+			catch { return isCurrent() ? finishConnectionIntent(intent, { status: 'unavailable', message: '暂时无法读取此连接的 AI 配置，请重试或返回原对话。' }) : recordConnectionIntentResult({ intentId: intent.intentId, status: 'superseded' }); }
+			if (!isCurrent()) return recordConnectionIntentResult({ intentId: intent.intentId, status: 'superseded' });
+			const busy = getConnectionIntentBusyMessage();
+			if (busy) return finishConnectionIntent(intent, { status: 'busy', message: busy });
+			const modelOptions = getConnectionModelOptions(intent.configurationId);
+			if (modelOptions.length === 0) return finishConnectionIntent(intent, { status: 'unavailable', message: '此连接已删除或没有启用的模型，请管理模型后重新点击连接入口。' });
+			if (modelOptions.length === 1) return commitConnectionIntent(intent, modelOptions[0], revision);
+			pendingConnectionIntent!.phase = 'selecting';
+			openRoutingMenu = 'model';
+			render({ preserveMessageScroll: true });
+			revealConnectionIntentNotice();
+			root.querySelector<HTMLInputElement>('[data-chat-model-search]')?.focus({ preventScroll: true });
+			return recordConnectionIntentResult({ intentId: intent.intentId, status: 'needs-model', message: '请选择此连接的聊天模型。' });
+		};
+		const promise = run().finally(() => connectionIntentPromises.delete(intent.intentId));
+		connectionIntentPromises.set(intent.intentId, promise);
+		return promise;
+	}
+
+	function renderHistoryNotice(session: PetChatSession): string {
+		const notices: string[] = [];
+		if (pendingConnectionIntent) {
+			const message = pendingConnectionIntent.phase === 'selecting' ? '请选择此连接的聊天模型，或取消返回原对话。' : '正在准备此连接的聊天会话…';
+			notices.push(`<div class="pet-chat-history-notice" data-chat-connection-intent-notice role="status">${escapeHtml(message)}${pendingConnectionIntent.phase !== 'committing' ? '<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-connection-intent-cancel type="button">返回原对话</button></div>' : ''}</div>`);
+		}
+		for (const result of [connectionIntentFailure, connectionIntentNotice]) {
+			if (!result?.message) continue;
+			notices.push(`<div class="pet-chat-history-notice" data-chat-connection-intent-notice role="status">${escapeHtml(result.message)}${!pendingConnectionIntent ? '<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-connection-intent-retry type="button">重试连接入口</button><button class="pet-ui-pill-action" data-chat-connection-intent-cancel type="button">返回原对话</button></div>' : ''}</div>`);
+		}
     if (failedPersistenceSessions.has(activeSessionId) || failedPersistenceSessions.has(undefined)) notices.push('<div class="pet-chat-history-notice" role="alert">部分消息尚未保存，请保留当前窗口；重新加载只恢复已保存记录。<button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载已保存记录</button></div>');
     if (historyLoadStatus === 'failed') notices.push('<div class="pet-chat-history-notice" role="alert">历史暂时无法读取，原记录已保留。<button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载</button></div>');
     if (session.forkedFrom) notices.push('<div class="pet-chat-history-notice" role="status">分支对话 · 已保留此前的上下文</div>');
@@ -1273,10 +1528,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   function canSubmitDraft(inputText: string): boolean {
     return (
       getReadiness().status === 'ready'
+      && !isConnectionIntentPending()
+      && !connectionIntentFailure
       && !isCheckingSubmission
       && !thinkingSessionId
       && !messageEditing
       && !isSavingAttachments
+      && !isReadingAttachmentDrafts
       && !historyMutation
       && (inputText.trim().length > 0 || attachmentDrafts.length > 0)
       && !hasBlockingAttachmentCapabilityWarning()
@@ -1424,11 +1682,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     assistant.rememberDisclosures();
     assistant.setConversation(activeSession.id, activeMessages);
 		const isAiConnected = Boolean(respond || createResponder);
-    const modelOptions = aiSettingsStore ? getModelSwitchOptions(aiSettingsStore) : [];
-    const currentModelKey = activeSession.modelSelection ? getChatModelKey(activeSession.modelSelection) : '';
-    const selectedModel = modelOptions.find((option) => option.key === currentModelKey);
+		const allModelOptions = aiSettingsStore ? getModelSwitchOptions(aiSettingsStore) : [];
+		const intentConfigurationId = pendingConnectionIntent?.intent.configurationId;
+		const modelOptions = intentConfigurationId ? allModelOptions.filter((option) => option.configurationId === intentConfigurationId) : allModelOptions;
+		const currentModelKey = activeSession.modelSelection ? getChatModelKey(activeSession.modelSelection) : '';
+		const selectedModel = allModelOptions.find((option) => option.key === currentModelKey);
     const modelLabel = selectedModel ? `${selectedModel.label} · ${selectedModel.connectionName}` : activeSession.modelSelection?.modelId || (requiresConfiguration ? '选择模型' : options.modelLabel?.trim() || (isDemoMode ? PET_CHAT_DEMO_MODE_LABEL : (isAiConnected ? '当前模型' : '预览模式')));
-    const isRoutingDisabled = historyMutation || Boolean(thinkingSessionId) || historyLoadStatus === 'loading';
+		const isRoutingDisabled = historyMutation || Boolean(thinkingSessionId) || historyLoadStatus === 'loading' || pendingConnectionIntent?.phase === 'committing' || pendingConnectionIntent?.phase === 'preparing';
     const modelMenuId = 'pet-chat-model-menu';
 		const companionName = companionIdentity.name;
 		const shouldShowIntro = activeMessages.length === 0;
@@ -1466,7 +1726,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
 				shouldShowIntro,
-				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => renderMessage(message, companionIdentity, { editing: messageEditing, busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation) }) + (message.role === 'user' ? assistant.activityHtml(message.id) : '') + renderRegenerationNotice(message.id)).join(''),
+				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => renderMessage(message, companionIdentity, { editing: messageEditing, busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) }) + (message.role === 'user' ? assistant.activityHtml(message.id) : '') + renderRegenerationNotice(message.id)).join(''),
 				typingMessageHtml: isThinking
 					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
@@ -1564,9 +1824,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         editor?.focus({ preventScroll: true });
         editor?.setSelectionRange(...editorSelection);
       }
-    } else {
-      scrollMessagesToLatest();
-    }
+		} else {
+			scrollMessagesToLatest();
+		}
+		if (pendingConnectionIntent || connectionIntentFailure || connectionIntentNotice) revealConnectionIntentNotice();
 	}
 
 	function syncSidebarCollapsedState(): void {
@@ -1662,6 +1923,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function closeTransientMenus(): boolean {
+		if (pendingConnectionIntent?.phase === 'selecting' && openRoutingMenu) {
+			cancelConnectionIntent();
+			return true;
+		}
 		const closedAttachmentMenu = closeAttachmentMenu();
 		if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenu) {
 			return closedAttachmentMenu;
@@ -2020,7 +2285,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function activateSession(sessionId: string, options: {
 		closeSearchDialog?: boolean;
 	} = {}): Promise<void> {
-		if (historyMutation) return Promise.resolve();
+		if (historyMutation || isConnectionIntentPending()) return Promise.resolve();
 		if (!sessionId || sessionId === activeSessionId) {
 			if (options.closeSearchDialog) {
 				closeSessionSearchDialog({ clearQuery: true });
@@ -2076,6 +2341,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function bindHistory(): void {
+		root.querySelector<HTMLButtonElement>('[data-chat-connection-intent-cancel]')?.addEventListener('click', cancelConnectionIntent);
+		root.querySelector<HTMLButtonElement>('[data-chat-connection-intent-retry]')?.addEventListener('click', () => {
+			requestConnectionIntentRetry();
+		});
     root.querySelector<HTMLButtonElement>('[data-chat-history-dismiss]')?.addEventListener('click', () => { historyNotice = undefined; render({ preserveMessageScroll: true }); });
     root.querySelectorAll<HTMLButtonElement>('[data-chat-history-reload]').forEach((button) => button.addEventListener('click', async () => {
       if (historyMutation || thinkingSessionId) return;
@@ -2146,7 +2415,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}, { capture: true });
 
 		const startNewSession = (): void => {
-      if (thinkingSessionId || historyMutation) {
+			if (thinkingSessionId || historyMutation || isConnectionIntentPending()) {
         return;
       }
       historyNotice = undefined;
@@ -2309,6 +2578,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function toggleRoutingMenu(menu: PetChatRoutingMenuKind): void {
     if (!aiSettingsStore || thinkingSessionId || historyLoadStatus === 'loading') return;
+		if (pendingConnectionIntent) {
+			if (pendingConnectionIntent.phase === 'selecting') cancelConnectionIntent();
+			return;
+		}
     if (getModelSwitchOptions(aiSettingsStore).length === 0) return;
     openRoutingMenu = openRoutingMenu === menu ? undefined : menu;
     if (openRoutingMenu) sessionDialogState.closeMenu();
@@ -2319,8 +2592,31 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   function selectModel(key: string): void {
     if (!aiSettingsStore || thinkingSessionId) return;
     const option = getModelSwitchOptions(aiSettingsStore).find((candidate) => candidate.key === key);
-    if (!option) return;
-    const session = getActiveSession();
+    if (!option) {
+      if (pendingConnectionIntent?.phase === 'selecting') finishConnectionIntent(pendingConnectionIntent.intent, { status: 'unavailable', message: '此连接或模型已不可用，请管理模型后重新点击连接入口。' });
+      return;
+    }
+		if (pendingConnectionIntent) {
+			if (pendingConnectionIntent.phase !== 'selecting' || option.configurationId !== pendingConnectionIntent.intent.configurationId) return;
+			const { intent } = pendingConnectionIntent;
+			const revision = connectionIntentRevision;
+			pendingConnectionIntent.phase = 'preparing';
+			openRoutingMenu = undefined;
+			render({ preserveMessageScroll: true });
+			revealConnectionIntentNotice();
+			void (async () => {
+				try { await aiSettingsStore.refresh?.(); settingsRefreshFailed = false; }
+				catch {
+					if (revision === connectionIntentRevision && !readinessDisposed) finishConnectionIntent(intent, { status: 'unavailable', message: '暂时无法读取此连接的 AI 配置，请重试或返回原对话。' });
+					return;
+				}
+				if (revision !== connectionIntentRevision || readinessDisposed) return;
+				await commitConnectionIntent(intent, option, revision);
+			})();
+			return;
+		}
+		if (connectionIntentFailure || connectionIntentNotice) cancelConnectionIntent();
+		const session = getActiveSession();
     session.modelSelection = { configurationId: option.configurationId, modelId: option.modelId };
     openRoutingMenu = undefined;
     persistence.persistSessionModel(session);
@@ -2373,7 +2669,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   async function retryFromMessage(messageId: string, confirmed = false): Promise<void> {
-    if (messageEditing || historyMutation || thinkingSessionId) return;
+    if (messageEditing || historyMutation || thinkingSessionId || isConnectionIntentPending() || connectionIntentFailure) return;
     const session = getActiveSession();
     const index = session.messages.findIndex((message) => message.id === messageId && message.role === 'pet');
     if (index < 0 || !isSessionUsableForCurrentSuite(session)) return;
@@ -2411,7 +2707,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   async function forkFromMessage(messageId: string, editDraft?: string): Promise<void> {
-    if (historyMutation || thinkingSessionId || isCheckingSubmission) return;
+    if (historyMutation || thinkingSessionId || isCheckingSubmission || isConnectionIntentPending()) return;
     const session = getActiveSession();
     const index = session.messages.findIndex((message) => message.id === messageId);
     if (index < 0) return;
@@ -2447,7 +2743,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function startEditingMessage(messageId: string): void {
-    if (thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation) return;
+    if (thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || isConnectionIntentPending()) return;
     const message = getEditableUserMessage(getActiveSession(), messageId);
     if (!message) return;
     const messages = getActiveSession().messages;
@@ -2475,7 +2771,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   async function saveMessageEditing(): Promise<void> {
     const editing = messageEditing;
-    if (!editing || editing.submitting || !editing.text.trim() || thinkingSessionId || historyMutation) return;
+    if (!editing || editing.submitting || !editing.text.trim() || thinkingSessionId || historyMutation || isConnectionIntentPending() || connectionIntentFailure) return;
     const session = getActiveSession();
     const message = getEditableUserMessage(session, editing.messageId);
     if (!message) return;
@@ -2776,6 +3072,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const composerInput = input;
     const composerSend = send;
+    composerInput.readOnly = isConnectionIntentPending();
+    if (attach) attach.disabled = isConnectionIntentPending();
     stop?.addEventListener('click', () => {
       replyController.cancelReply();
       void assistant.stopActive();
@@ -2792,7 +3090,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         options.aiPersistenceFailure.retry();
         return;
       }
-      void refreshReadiness(true);
+			if (connectionIntentFailure && requestConnectionIntentRetry()) return;
+			void refreshReadiness(true);
     });
     root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.addEventListener('click', (event) => {
       (event.currentTarget as HTMLButtonElement).blur();
@@ -2806,7 +3105,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     function openAttachmentMenu(last = false): void {
-      if (thinkingSessionId) return;
+      if (thinkingSessionId || isConnectionIntentPending()) return;
       if (closeTransientMenus()) render();
       const menu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]');
       if (!menu) return;
@@ -2853,24 +3152,28 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         void assistant.chooseResource(button.dataset.assistantChoose === 'file' ? 'file' : 'directory');
       });
     });
-    attachmentInput?.addEventListener('change', () => {
+		attachmentInput?.addEventListener('change', () => {
+			if (isConnectionIntentPending()) return;
       const files = Array.from(attachmentInput.files ?? []);
       attachmentInput.value = '';
       if (files.length === 0) {
         return;
       }
 
-      draftText = composerInput.value;
-      attachmentDraftNotice = undefined;
-      void appendChatImageAttachmentDrafts({
+			draftText = composerInput.value;
+			attachmentDraftNotice = undefined;
+			isReadingAttachmentDrafts = true;
+			const attachmentSessionId = historyLoadStatus === 'loading' ? undefined : activeSessionId;
+			void appendChatImageAttachmentDrafts({
         existingAttachments: attachmentDrafts,
         files,
         createId: createAttachmentId,
-      }).then((result) => {
-        attachmentDrafts = [...attachmentDrafts, ...result.attachments];
-        attachmentDraftNotice = getAttachmentErrorMessage(result.errors);
-        render();
-      });
+			}).then((result) => {
+				if (readinessDisposed || (attachmentSessionId && activeSessionId !== attachmentSessionId)) return;
+				attachmentDrafts = [...attachmentDrafts, ...result.attachments];
+				attachmentDraftNotice = getAttachmentErrorMessage(result.errors);
+				render();
+			}).finally(() => { isReadingAttachmentDrafts = false; if (!readinessDisposed) render(); });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-chat-remove-attachment]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -2885,8 +3188,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         render();
       });
     });
-    root.querySelectorAll<HTMLButtonElement>('[data-chat-retry-message], [data-chat-regenerate-message]').forEach((button) => {
-      button.disabled = getReadiness().status !== 'ready' || Boolean(thinkingSessionId || messageEditing || historyMutation || isCheckingSubmission);
+		root.querySelectorAll<HTMLButtonElement>('[data-chat-retry-message], [data-chat-regenerate-message]').forEach((button) => {
+			button.disabled = getReadiness().status !== 'ready' || Boolean(thinkingSessionId || messageEditing || historyMutation || isCheckingSubmission || isConnectionIntentPending() || connectionIntentFailure);
     });
     input.addEventListener('input', syncSendState);
     input.addEventListener('keydown', (event) => {
@@ -2909,7 +3212,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	bindDocumentSessionSearchEscape();
 	companionStageLifecycle.ensureStageRequestListener(options.companionStageSnapshot);
-  const handleSettingsChange = () => { void refreshReadiness(); };
+  const handleSettingsChange = () => {
+    if (pendingConnectionIntent?.phase === 'selecting' && getConnectionModelOptions(pendingConnectionIntent.intent.configurationId).length === 0) {
+      finishConnectionIntent(pendingConnectionIntent.intent, { status: 'unavailable', message: '此连接已删除或没有启用的模型，请管理模型后重新点击连接入口。' });
+    }
+    void refreshReadiness();
+  };
   const unsubscribeSettings = aiSettingsStore?.subscribe?.(handleSettingsChange);
   const handleFocus = () => { void refreshReadiness(true); };
   const handleStorage = (event: StorageEvent) => {
@@ -2948,6 +3256,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     persistentLayoutBindings?.abort();
 		cancelScheduledStreamingRender();
     readinessDisposed = true;
+    connectionIntentRevision += 1;
     readinessRevision += 1;
     unsubscribeSettings?.();
     chatWindow?.removeEventListener('focus', handleFocus);
@@ -2967,11 +3276,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   handleViewportChange();
   void assistant.refresh();
   void refreshReadiness();
-  if (options.initialFocusTarget) {
-    void hydrateFromConversationStore().then(() => locateMessage(options.initialFocusTarget!));
-  } else {
-    void hydrateFromConversationStore();
-  }
+	historyHydrationPromise = hydrateFromConversationStore();
+	if (connectionIntentFailure || connectionIntentNotice) void historyHydrationPromise.then(revealConnectionIntentNotice);
+	if (options.initialConnectionIntent && !initialConnectionIntentApplied) {
+		initialConnectionIntentApplied = true;
+		void applyConnectionIntent(options.initialConnectionIntent);
+	} else if (options.initialFocusTarget) {
+		void historyHydrationPromise.then(() => locateMessage(options.initialFocusTarget!));
+	}
 
   return {
     setCompanionStagePreferences(preferences) {
@@ -2997,6 +3309,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const nextIdentity = resolveCompanionIdentity(nextCompanionIdentity);
       const suiteChanged = nextIdentity.suiteId !== companionIdentity.suiteId;
       if (suiteChanged) {
+				if (pendingConnectionIntent) recordConnectionIntentResult({ intentId: pendingConnectionIntent.intent.intentId, status: 'superseded' });
+				connectionIntentRevision += 1;
+				pendingConnectionIntent = undefined;
+				connectionIntentFailure = undefined;
+				connectionIntentNotice = undefined;
         replyController.cancelReply();
         feedbackPresentation.interrupt('superseded');
         companionIdentity = nextIdentity;
@@ -3023,6 +3340,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       feedbackPresentation.interrupt('cancelled');
     },
     locateMessage,
+    applyConnectionIntent,
+    isConnectionIntentBusy() {
+      return Boolean(getConnectionIntentBusyMessage()) || pendingConnectionIntent?.phase === 'committing';
+    },
     getDraftText() {
       const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
       return input?.value ?? draftText;

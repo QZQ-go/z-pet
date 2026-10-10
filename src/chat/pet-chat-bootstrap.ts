@@ -38,6 +38,7 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import type { PetChatSkillsSnapshot } from "../skills/pet-skill-contract";
 import { createPetChatDemoResponder } from "./pet-chat-demo-responder";
+import type { PetChatConnectionIntent, PetChatConnectionIntentResult } from "./pet-chat-connection-intent";
 
 export type PetChatBootstrapMode = "ai";
 
@@ -72,6 +73,10 @@ export interface MountDefaultPetChatAppOptions {
 	 * 仅当持久化 ready 且没有任何已启用聊天模型时生效；已配置用户忽略。
 	 */
 	requestDemoMode?: boolean;
+	/** Explicit connection entry intent from the AI settings surface. */
+	initialConnectionIntent?: PetChatConnectionIntent;
+	/** Latest event buffered by the view while asynchronous bootstrap is pending. */
+	readPendingConnectionIntent?: () => PetChatConnectionIntent | undefined;
 }
 
 export interface MountDefaultPetChatAppResult {
@@ -278,9 +283,13 @@ export async function mountDefaultPetChatApp(
 	const aiPersistence = await resolveDefaultAiPersistence(options);
 	let aiSettingsStore = aiPersistence.aiSettingsStore;
 	let aiCredentialStore = aiPersistence.aiCredentialStore;
+	let latestConnectionIntent = options.initialConnectionIntent;
+	const connectionIntentResults = new Map<string, PetChatConnectionIntentResult>();
+	let instanceGeneration = 0;
 	// ZP-2026-0086：演示模式只为"持久化 ready 且零启用模型"的用户生效；
 	// 持久化 degraded 时保持 ZP-2026-0084 的 blocked 语义，不进入演示。
 	let demoModeActive = options.requestDemoMode === true
+		&& !latestConnectionIntent
 		&& Boolean(aiSettingsStore)
 		&& !hasEnabledAiChatModel(aiSettingsStore);
 	let conversationPersistence: ConversationPersistenceResolution | undefined = demoModeActive
@@ -306,6 +315,8 @@ export async function mountDefaultPetChatApp(
 	};
 
 	function mountChatInstance(initialDraftText?: string): PetChatAppController {
+		latestConnectionIntent = options.readPendingConnectionIntent?.() ?? latestConnectionIntent;
+		const generation = ++instanceGeneration;
 		return mountPetChatApp(root, {
 			createResponder: dynamicCreateResponder,
 			aiSettingsStore,
@@ -336,6 +347,17 @@ export async function mountDefaultPetChatApp(
 			petPreferencesRepositoryService: preferencesService ?? undefined,
 			installedAssetRegistry: options.installedAssetRegistry,
 			initialFocusTarget: options.initialFocusTarget,
+			initialConnectionIntent: latestConnectionIntent,
+			initialConnectionIntentResult: latestConnectionIntent
+				? connectionIntentResults.get(latestConnectionIntent.intentId)
+				: undefined,
+			onConnectionIntentResult(result) {
+				if (generation !== instanceGeneration) return;
+				connectionIntentResults.set(result.intentId, result);
+			},
+			onRetryConnectionIntent(intent) {
+				void stableController.applyConnectionIntent(intent);
+			},
 		});
 	}
 
@@ -362,6 +384,7 @@ export async function mountDefaultPetChatApp(
 	 * titleGenerator，演示历史绝不混入真实会话存储。
 	 */
 	function mountDemoChatInstance(initialDraftText?: string): PetChatAppController {
+		const generation = ++instanceGeneration;
 		const demoCompanionIdentity = resolveCompanionIdentityFromSnapshot(
 			preferencesService?.getSnapshot() ?? null,
 			options.installedAssetRegistry,
@@ -382,10 +405,24 @@ export async function mountDefaultPetChatApp(
 			petPreferencesRepositoryService: preferencesService ?? undefined,
 			installedAssetRegistry: options.installedAssetRegistry,
 			initialFocusTarget: options.initialFocusTarget,
+			onConnectionIntentResult(result) {
+				if (generation === instanceGeneration) connectionIntentResults.set(result.intentId, result);
+			},
+			onRetryConnectionIntent(intent) {
+				void stableController.applyConnectionIntent(intent);
+			},
 			...(initialDraftText ? { initialDraftText } : {}),
 		});
 	}
 
+	latestConnectionIntent = options.readPendingConnectionIntent?.() ?? latestConnectionIntent;
+	if (demoModeActive && latestConnectionIntent) {
+		demoModeActive = false;
+		conversationPersistence = await resolveConversationPersistence(options);
+		attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
+		titleGenerator = options.titleGenerator
+			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
+	}
 	let activeController: PetChatAppController | undefined = demoModeActive
 		? mountDemoChatInstance()
 		: mountChatInstance();
@@ -407,7 +444,7 @@ export async function mountDefaultPetChatApp(
 			})
 		: undefined;
 
-	let exitingDemoMode = false;
+	let exitDemoPromise: Promise<void> | undefined;
 	let retryingConversationPersistence = false;
 	async function retryConversationPersistence(): Promise<void> {
 		if (retryingConversationPersistence || disposed) return;
@@ -422,20 +459,17 @@ export async function mountDefaultPetChatApp(
 		}
 	}
 
-	async function exitDemoModeAfterConfiguration(): Promise<void> {
-		if (exitingDemoMode) {
-			return;
-		}
-		exitingDemoMode = true;
-		conversationPersistence ??= await resolveConversationPersistence(options);
-		attachmentStorage ??= options.attachmentStorage ?? createDefaultChatAttachmentStorage();
-		titleGenerator ??= options.titleGenerator
-			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
-		if (disposed) {
-			return;
-		}
-		demoModeActive = false;
-		remountActiveController();
+	function exitDemoModeAfterConfiguration(): Promise<void> {
+		exitDemoPromise ??= (async () => {
+			conversationPersistence ??= await resolveConversationPersistence(options);
+			attachmentStorage ??= options.attachmentStorage ?? createDefaultChatAttachmentStorage();
+			titleGenerator ??= options.titleGenerator
+				?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
+			if (disposed) return;
+			demoModeActive = false;
+			remountActiveController();
+		})();
+		return exitDemoPromise;
 	}
 
 	// ZP-2026-0084：晚到的成功结果或重试成功后重建聊天实例，恢复完整 AI 能力；
@@ -468,6 +502,7 @@ export async function mountDefaultPetChatApp(
 		const previous = activeController;
 		const preservedDraft = previous?.getDraftText() ?? "";
 		unsubscribeCompanionIdentity?.();
+		instanceGeneration += 1;
 		previous?.dispose();
 		activeController = demoModeActive
 			? mountDemoChatInstance(preservedDraft)
@@ -489,6 +524,27 @@ export async function mountDefaultPetChatApp(
 		},
 		locateMessage(target) {
 			return activeController?.locateMessage(target) ?? Promise.resolve();
+		},
+		async applyConnectionIntent(intent) {
+			const previousResult = connectionIntentResults.get(intent.intentId);
+			if (previousResult && previousResult.status !== 'needs-model') return previousResult;
+			latestConnectionIntent = intent;
+			if (demoModeActive && activeController?.isConnectionIntentBusy()) {
+				const result = await activeController.applyConnectionIntent(intent);
+				connectionIntentResults.set(intent.intentId, result);
+				return result;
+			}
+			if (demoModeActive) await exitDemoModeAfterConfiguration();
+			if (disposed || !activeController || latestConnectionIntent.intentId !== intent.intentId) {
+				return { intentId: intent.intentId, status: 'superseded' };
+			}
+			const generation = instanceGeneration;
+			const result = await activeController.applyConnectionIntent(intent);
+			if (generation === instanceGeneration) connectionIntentResults.set(intent.intentId, result);
+			return result;
+		},
+		isConnectionIntentBusy() {
+			return activeController?.isConnectionIntentBusy() ?? true;
 		},
 		getDraftText() {
 			return activeController?.getDraftText() ?? "";

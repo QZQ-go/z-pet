@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	PET_CHAT_CONNECTION_INTENT_EVENT,
+	PET_CHAT_CONNECTION_READY_EVENT,
+	type PetChatConnectionIntent,
+} from "../chat/pet-chat-connection-intent";
+
+const { mountChatMock, contextMock, listenMock, emitMock, applyIntentMock, disposeMock, listeners, unlistenMock } = vi.hoisted(() => ({
+	mountChatMock: vi.fn(),
+	contextMock: vi.fn(),
+	listenMock: vi.fn(),
+	emitMock: vi.fn(async () => undefined),
+	applyIntentMock: vi.fn(async () => ({ intentId: "intent-b", status: "applied" })),
+	disposeMock: vi.fn(),
+	listeners: new Map<string, (event: { payload: unknown }) => void>(),
+	unlistenMock: vi.fn(),
+}));
+
+vi.mock("../chat/pet-chat-bootstrap", () => ({ mountDefaultPetChatApp: mountChatMock }));
+vi.mock("./default-pet-context", () => ({ createDefaultPetBootstrapContext: contextMock }));
+vi.mock("../state/pet-preferences-bootstrap", () => ({
+	bootstrapPetPreferences: vi.fn(async () => ({ status: "unavailable" })),
+}));
+vi.mock("../chat/pet-chat-action-events", () => ({
+	emitPetChatActionSuggested: vi.fn(async () => undefined),
+	emitPetChatPresenceFeedback: vi.fn(async () => undefined),
+}));
+vi.mock("../chat/pet-chat-observability", () => ({
+	createAiChatRoundTraceId: vi.fn(),
+	defaultAiChatTraceStore: { append: vi.fn() },
+}));
+vi.mock("../shell/pet-chat-window", () => ({
+	PET_CHAT_FOCUS_COMPOSER_EVENT: "z-pet://chat/focus-composer",
+	PET_CHAT_LOCATE_MESSAGE_EVENT: "z-pet://chat/locate-message",
+}));
+vi.mock("@tauri-apps/api/event", () => ({ listen: listenMock, emit: emitMock }));
+
+import { mountChatView } from "./chat-view";
+
+describe("chat view connection handoff", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listeners.clear();
+		window.history.replaceState({}, "", "/?view=chat");
+		Object.defineProperty(window, "__TAURI_INTERNALS__", { configurable: true, value: {} });
+		contextMock.mockResolvedValue({ installedAssetRegistry: {}, appearance: {} });
+		mountChatMock.mockResolvedValue({
+			controller: { applyConnectionIntent: applyIntentMock, dispose: disposeMock },
+		});
+		listenMock.mockImplementation(async (eventName: string, handler: (event: { payload: unknown }) => void) => {
+			listeners.set(eventName, handler);
+			return unlistenMock;
+		});
+	});
+
+	afterEach(() => {
+		window.dispatchEvent(new Event("beforeunload"));
+		delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+	});
+
+	it("passes a cold-start connection intent to bootstrap and removes one-shot URL parameters", async () => {
+		window.history.replaceState({}, "", "/?view=chat&connectionIntentId=intent-b&configurationId=account-b");
+		await mountChatView(document.createElement("div"));
+		expect(mountChatMock).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({
+			initialConnectionIntent: { intentId: "intent-b", configurationId: "account-b" },
+		}));
+		expect(new URL(window.location.href).searchParams.has("connectionIntentId")).toBe(false);
+		expect(new URL(window.location.href).searchParams.has("configurationId")).toBe(false);
+		expect(applyIntentMock).not.toHaveBeenCalled();
+		const options = mountChatMock.mock.calls[0][1] as { readPendingConnectionIntent: () => PetChatConnectionIntent | undefined };
+		expect(options.readPendingConnectionIntent()).toBeUndefined();
+	});
+
+	it("installs the handoff listener before asynchronous bootstrap and retains its latest request", async () => {
+		let resolveContext!: (context: unknown) => void;
+		contextMock.mockReturnValue(new Promise((resolve) => { resolveContext = resolve; }));
+		const mounting = mountChatView(document.createElement("div"));
+		await vi.waitFor(() => expect(contextMock).toHaveBeenCalled());
+		expect(listeners.has(PET_CHAT_CONNECTION_INTENT_EVENT)).toBe(true);
+		expect(emitMock).toHaveBeenCalledWith(PET_CHAT_CONNECTION_READY_EVENT, { windowLabel: "pet-chat" });
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-a", configurationId: "account-a" } });
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-b", configurationId: "account-b" } });
+		resolveContext({ installedAssetRegistry: {}, appearance: {} });
+		await mounting;
+		expect(mountChatMock).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({
+			initialConnectionIntent: { intentId: "intent-b", configurationId: "account-b" },
+		}));
+		expect(applyIntentMock).not.toHaveBeenCalled();
+	});
+
+	it("exposes the newest event during async mount without replaying it through the getter after mount", async () => {
+		window.history.replaceState({}, "", "/?view=chat&connectionIntentId=intent-a&configurationId=account-a");
+		let releaseMount!: () => void;
+		const mountingDelay = new Promise<void>((resolve) => { releaseMount = resolve; });
+		let readPending!: () => PetChatConnectionIntent | undefined;
+		mountChatMock.mockImplementationOnce(async (_root, options: {
+			initialConnectionIntent: PetChatConnectionIntent;
+			readPendingConnectionIntent: () => PetChatConnectionIntent | undefined;
+		}) => {
+			expect(options.initialConnectionIntent).toEqual({ intentId: "intent-a", configurationId: "account-a" });
+			readPending = options.readPendingConnectionIntent;
+			await mountingDelay;
+			expect(readPending()).toEqual({ intentId: "intent-b", configurationId: "account-b" });
+			return { controller: { applyConnectionIntent: applyIntentMock, dispose: disposeMock } };
+		});
+		const mounting = mountChatView(document.createElement("div"));
+		await vi.waitFor(() => expect(mountChatMock).toHaveBeenCalledOnce());
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-b", configurationId: "account-b" } });
+		expect(readPending()).toEqual({ intentId: "intent-b", configurationId: "account-b" });
+		releaseMount();
+		await mounting;
+		expect(applyIntentMock).toHaveBeenCalledWith({ intentId: "intent-b", configurationId: "account-b" });
+		expect(readPending()).toBeUndefined();
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-c", configurationId: "account-c" } });
+		expect(applyIntentMock).toHaveBeenLastCalledWith({ intentId: "intent-c", configurationId: "account-c" });
+		expect(readPending()).toBeUndefined();
+	});
+
+	it("forwards valid events after mount and unregisters on window unload", async () => {
+		await mountChatView(document.createElement("div"));
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-b", configurationId: "account-b" } });
+		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { configurationId: "account-a" } });
+		expect(applyIntentMock).toHaveBeenCalledTimes(1);
+		window.dispatchEvent(new Event("beforeunload"));
+		expect(unlistenMock).toHaveBeenCalledOnce();
+		expect(disposeMock).toHaveBeenCalledOnce();
+	});
+
+	it("ordinary opens restore chat without an explicit connection selection", async () => {
+		await mountChatView(document.createElement("div"));
+		expect(mountChatMock).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({
+			initialConnectionIntent: undefined,
+		}));
+		expect(applyIntentMock).not.toHaveBeenCalled();
+	});
+});

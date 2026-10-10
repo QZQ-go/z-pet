@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-10（ZP-2026-0113 补齐原生 Responses probe 的 16 token 预算、有界正文读取与生成证据判定；连接卡聊天入口仍由 ZP-2026-0114 承接）
+> 最后更新：2026-10-10（ZP-2026-0113 补齐原生 Responses probe 契约；ZP-2026-0114 完成连接卡显式聊天意图、会话选模与输入保护）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -100,7 +100,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 多条已保存连接可以同时提供聊天候选，不存在全局互斥的连接激活状态。聊天窗口按连接分组展示已保存且启用的模型，搜索覆盖连接名称、模型名称和模型 ID；同一模型 ID 在不同连接中是不同选项。用户选择后将 `{ configurationId, modelId }` 固定到当前会话，并更新最近使用模型。新会话优先采用显式 `defaultChatModel`，为空时采用 `lastUsedModel`；已有会话不随这两个设置变化。首次从空配置保存连接时可初始化最近使用模型；后续保存不会改写它。没有历史显式选择且只有一个候选时可初始化该候选，不能用目录推荐模型补齐运行时配置。
 
-当前连接卡“开始聊天”仍仅调用 `openPetChatWindow()`，不传递卡片的连接 ID；打开后可能恢复使用另一连接的已有会话。这是 ZP-2026-0091 的已实现入口语义，不能据按钮 accessible name 的“用某服务开始聊天”推断下一条请求会使用该连接。该语义冲突在 [真实页面实验](../../material/reports/zpet-live-provider-page-chat-experiment-2026-10-09.md) 中由手动切模绕过；显式连接意图、会话归属与输入保护的待实现方案见 [ZP-2026-0114](../../tasks/ready/ZP-2026-0114-connection-scoped-chat-entry.md)。保存 / 编辑 / 测试连接不抢占会话选择的规则继续有效。
+连接卡主动作与更多菜单的“开始聊天”调用 `openPetChatWindow({ configurationId })`，经稳定 `intentId` 的 URL / 定向事件传递显式连接意图（[ZP-2026-0114](../../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md)）。聊天刷新设置后只解析目标连接的启用模型：唯一模型直接选择，多个模型在既有选择器内限定候选。成功创建当前套组的空会话或复用同连接 / 模型的安全空会话，更新 `lastUsedModel`，保留旧历史与选择，不改固定默认或标题优化模型。草稿 / 附件 / 编辑和生成 / preflight / 保存忙碌即时拒绝且可重试；目标失效或持久化失败保持阻断，未测试 / 最近失败不增加门禁，缺 Key 沿用 readiness。普通无意图打开仍恢复当前会话，保存 / 编辑 / 测试连接不抢占会话选择的规则继续有效。此入口修订承接 ZP-2026-0091 的历史实现，不回改其验收结论。
 
 新建连接未提供既有 id 时，以 service preset、service name、provider preset、内部 `apiFormat` 和规整后的 API 根路径作为合并边界；UI 层对应展示为服务商、连接名称、兼容模式和 API 地址。`modelId` 不参与连接身份。编辑必须携带既有连接 id，并保留该 id 与 `credentialRef`，改名或修改地址不能使会话引用意外指向另一条连接；唯一例外是编辑态下切换 service preset（ZP-2026-0087）：表单分离为新建连接，原连接与已保存 Key 不被复用或改写。每条连接拥有一个连接级 credential ref，新保存的 key 绑定该 ref，允许同一 provider 下多个 endpoint 或账号保存不同 key。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek 与 Kimi 模型 ID。
 
@@ -231,7 +231,7 @@ z-pet 不应把 ZCode 的这些事实当作运行时依赖或隐式承诺：
 | [ZP-2026-0091](../../tasks/done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | 首配界面简化：短列表推荐路径、渐进式连接步骤、连接卡片“开始聊天 / 修复连接”主动作 | 已验收：provider picker 推荐首屏 + 搜索 / “更多服务”目录，卡片主动作按 verification 五态与智谱端点错配推导（复用 0089 / 0090 契约，不另写状态分类），“开始聊天”不改写连接 / 会话级选模，删除菜单明确“删除并清除本机 Key”；本地单测、构建与三档真实页面 QA 已过，收尾记录见任务正文 |
 | [ZP-2026-0093](../../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置发行 E2E 硬门禁（loopback provider fixture、Tauri 临时 profile、脱敏验收报告） | 本地实现已完成并全量通过（macOS）：`npm run ops:ai-release-e2e` 以 loopback fixture 驱动 fresh / configure / restart / cross-window / backup / cleanup 六动作，任何 P0 检查失败即非零退出；发行要求固化在 [release checklist](../../ops/release-checklist.md)。真实 Provider 补充验收与 Windows / Linux 平台仍未覆盖，任务在 verifying 等待人工验收 |
 | [ZP-2026-0113](../../tasks/done/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses probe 的输出预算、有界读取与生成终态证据 | 已验收：16 token 请求预算、有界 JSON 读取、合法终态 + assistant 文本判定；Rust loopback、前端卡片与 macOS 隔离 WebView 发行 E2E 全部通过，[脱敏证据](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)；独立于 SDK fallback 的 0089 修复 |
-| [ZP-2026-0114](../../tasks/ready/ZP-2026-0114-connection-scoped-chat-entry.md) | 显式连接聊天入口传递目标连接，并处理选模 / 新会话与输入保护 | 尚未实现；当前仍沿用 0091 的仅打开窗口行为，保存 / 测试不抢占选模的 0035 规则保留 |
+| [ZP-2026-0114](../../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md) | 显式连接聊天入口传递目标连接，并处理选模 / 新会话与输入保护 | 已实现连接 ID + 稳定意图的跨窗口入口、限定选模、安全空会话与忙碌 / 失效保护；隔离 WebView A/B loopback 验证新窗口、已有窗口真实发送与关闭恢复；保存 / 测试不抢占选模的 0035 规则保留 |
 
 ZP-2026-0084、0085、0087、0089 的任务正文仍以 `verifying/` 作为当前状态来源；ZP-2026-0086、0088、0090、0091、0092 已完成验收并移入 `done/`。相关本地实现与单测结论已回填上述事实；发行级 E2E 仍由 ZP-2026-0093 独立负责。
 

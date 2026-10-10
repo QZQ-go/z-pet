@@ -13,7 +13,8 @@
 //   3. restart    冷启动读回连接 / 验证状态 / 凭据，并用同一连接发首条消息。
 //   4. cross-window 主窗口改设置后 pet-chat 标签第二窗口 refresh 读到新状态。
 //   5. backup     pet-console 标签第二窗口执行凭据密封 / 恢复（脱敏摘要）。
-//   6. cleanup    删除全部 e2e 连接与本机凭据。
+//   6. connection-entry 真实连接卡进入新 / 已有聊天窗口，双 loopback 账号发送与重开。
+//   7. cleanup    删除全部 e2e 连接与本机凭据。
 //
 // 全程不使用真实网络、真实 Key 或真实账单；app stdout 与隔离 HOME 内除
 // credentials.json 外的文件都会做 secret 泄漏扫描。结果写入脱敏报告
@@ -30,6 +31,7 @@ import { execFileSync } from "node:child_process";
 import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
 import {
 	AI_LOOPBACK_FIXTURE_SECRET_TOKENS,
+	AI_LOOPBACK_FIXTURE_STALE_TOKEN,
 	startAiLoopbackProviderFixture,
 } from "./ai-loopback-provider-fixture.mjs";
 
@@ -49,7 +51,7 @@ const BUILD_TIMEOUT_MS = 15 * 60 * 1000;
 const RUN_TIMEOUT_MS = 240_000;
 const REPORT_ROOT = join(REPO_ROOT, "local", "e2e", "ai-release-e2e");
 /** 发行 E2E 的 app 动作顺序；fresh 必须先于 configure，restart 依赖 configure。 */
-export const AI_RELEASE_E2E_ACTIONS = ["fresh", "configure", "restart", "cross-window", "backup", "cleanup"];
+export const AI_RELEASE_E2E_ACTIONS = ["fresh", "configure", "restart", "cross-window", "backup", "connection-entry", "cleanup"];
 
 function log(message) {
 	console.log(`[ai-release-e2e] ${message}`);
@@ -190,7 +192,7 @@ function gitCommit() {
 function summarizeObservations(observations) {
 	const summary = {};
 	for (const entry of observations) {
-		const key = `${entry.scenario} ${entry.method} ${entry.path} -> ${entry.status}${entry.outcome ? ` (${entry.outcome})` : ""}`;
+		const key = `${entry.fixtureAccount ? `Account ${entry.fixtureAccount} ` : ""}${entry.scenario} ${entry.method} ${entry.path} -> ${entry.status}${entry.outcome ? ` (${entry.outcome})` : ""}`;
 		summary[key] = (summary[key] ?? 0) + 1;
 	}
 	return summary;
@@ -244,6 +246,9 @@ function renderMarkdownReport(report) {
 				lines.push(`- FAIL \`${check.id}\` expected=${JSON.stringify(check.expected)} actual=${JSON.stringify(check.actual)}`);
 			}
 		}
+		for (const check of action.checks ?? []) {
+			lines.push(`- ${check.ok ? "PASS" : "FAIL"} \`${check.id}\`${check.actual !== undefined ? ` actual=${JSON.stringify(check.actual)}` : ""}`);
+		}
 	}
 	lines.push("");
 	lines.push("## 编排层检查");
@@ -294,6 +299,9 @@ async function main() {
 	const { host, port } = await fixture.address();
 	const fixtureOrigin = `http://${host}:${port}`;
 	log(`loopback fixture listening on ${fixtureOrigin}`);
+	const accountBFixture = startAiLoopbackProviderFixture({ token: AI_LOOPBACK_FIXTURE_STALE_TOKEN });
+	const accountBAddress = await accountBFixture.address();
+	const accountBOrigin = `http://${accountBAddress.host}:${accountBAddress.port}`;
 
 	const originalConf = readFileSync(TAURI_CONF, "utf8");
 	const configRoot = mkdtempSync(join(tmpdir(), "zpet-ai-release-e2e-config-"));
@@ -315,9 +323,9 @@ async function main() {
 			rmSync(E2E_APP_DATA, { recursive: true, force: true });
 		}
 	};
-	process.on("exit", () => { cleanup(); void fixture.close(); });
-	process.on("SIGINT", () => { cleanup(); void fixture.close(); process.exit(130); });
-	process.on("SIGTERM", () => { cleanup(); void fixture.close(); process.exit(143); });
+	process.on("exit", () => { cleanup(); void fixture.close(); void accountBFixture.close(); });
+	process.on("SIGINT", () => { cleanup(); void fixture.close(); void accountBFixture.close(); process.exit(130); });
+	process.on("SIGTERM", () => { cleanup(); void fixture.close(); void accountBFixture.close(); process.exit(143); });
 
 	const conf = JSON.parse(originalConf);
 	if (conf.identifier !== "com.qzq.zpet") {
@@ -361,8 +369,12 @@ async function main() {
 				continue;
 			}
 			fixture.clearObservations();
+			accountBFixture.clearObservations();
 			log(`running app action: ${action}`);
-			const { results, stdout, stderr } = await runE2eBinary(action, e2eHome, fixtureOrigin);
+			const actionFixtureOrigin = action === "connection-entry"
+				? `${fixtureOrigin}?account-b=${encodeURIComponent(accountBOrigin)}`
+				: fixtureOrigin;
+			const { results, stdout, stderr } = await runE2eBinary(action, e2eHome, actionFixtureOrigin);
 			allStdout.push(stdout, stderr);
 			const report = results[results.length - 1];
 			for (const trace of results.slice(0, -1)) {
@@ -386,6 +398,7 @@ async function main() {
 				checkCount: (report.checks ?? []).length,
 				failedChecks,
 				error: report.error,
+				...(action === "connection-entry" ? { checks: report.checks ?? [] } : {}),
 			});
 			log(`action ${action}: ${report.status} (${(report.checks ?? []).length - failedChecks.length}/${(report.checks ?? []).length} checks ok)`);
 			if (report.error) {
@@ -404,7 +417,20 @@ async function main() {
 
 			// ---- 编排层 fixture 观察 / secret 断言 -----------------------
 			const observations = fixture.observations();
-			allFixtureObservations.push(...observations.map((entry) => ({ action, ...entry })));
+			allFixtureObservations.push(...observations.map((entry) => ({ action, ...(action === "connection-entry" ? { fixtureAccount: "A" } : {}), ...entry })));
+			if (action === "connection-entry") {
+				const accountBObservations = accountBFixture.observations();
+				allFixtureObservations.push(...accountBObservations.map((entry) => ({ action, fixtureAccount: "B", ...entry })));
+				for (const [account, entries] of [["A", observations], ["B", accountBObservations]]) {
+					const chat = entries.filter((entry) => entry.scenario === "guarded" && entry.method === "POST" && entry.path.endsWith("/chat/completions") && entry.stream === true);
+					assertCheck(orchestratorChecks, `fixture:connection-entry-account-${account}-same-model-correct-synthetic-key`,
+						chat.length > 0 && chat.every((entry) => entry.status === 200 && entry.authorization === "present" && entry.modelId === "loopback-primary"),
+						"authenticated successful streaming loopback-primary", chat.length);
+					assertCheck(orchestratorChecks, `fixture:connection-entry-account-${account}-no-wrong-account-credential`,
+						entries.every((entry) => entry.note !== "wrong-token" && entry.note !== "missing-token"), true,
+						entries.filter((entry) => entry.note === "wrong-token" || entry.note === "missing-token").length === 0);
+				}
+			}
 			if (action === "configure") {
 				for (const check of createResponsesProbeObservationChecks(observations)) {
 					assertCheck(orchestratorChecks, check.id, check.ok, check.expected, check.actual);
@@ -491,7 +517,8 @@ async function main() {
 				commit: gitCommit(),
 				identifier: E2E_IDENTIFIER,
 				fixture: fixtureOrigin,
-				entry: "npm run ops:ai-release-e2e",
+				...(actionReports.some((entry) => entry.action === "connection-entry") ? { connectionEntryAccountBFixture: accountBOrigin } : {}),
+				entry: `npm run ops:ai-release-e2e${filterActions ? ` -- --action ${filterActions.join(",")}` : ""}`,
 				renderer: "WebView（DComp 不在默认门禁内）",
 				/** 已扫描的合成 token 清单（只含 id，绝不写入值）。 */
 				secretsScanned: AI_LOOPBACK_FIXTURE_SECRET_TOKENS.map((secret) => secret.id),
@@ -516,6 +543,7 @@ async function main() {
 					"冷重启读回连接 / 验证状态 / 凭据并发送首条消息（restart）",
 					"跨窗口设置刷新（pet-chat 标签第二窗口 refresh，cross-window）",
 					"凭据密封 / 恢复（pet-console 标签第二窗口，脱敏摘要，backup）",
+					"真实控制台卡片 -> 新 / 已有聊天窗口 -> 目标模型 -> composer/native streaming 双 loopback 账号发送，旧历史保留与关闭重开（connection-entry）",
 					"删除连接与本机凭据（cleanup）",
 					"IPC 边界：批量明文命令不可调用、refs 列表无值、备份命令窗口边界（configure）",
 					"全部合成 token（当前 Key 与轮换旧 Key）不出现在 stdout / 报告 / credentials.json 之外的隔离文件",
@@ -525,11 +553,25 @@ async function main() {
 					"Windows / Linux 桌面 E2E（脚本当前仅 macOS；AppLocalData 布局与权限路径未在其他平台复验）",
 					"DComp 渲染模式（按仓库约定不作为默认发行门禁）",
 					"安装器（dmg / nsis）级安装→卸载→重装链路（本门禁使用 debug 二进制 + 隔离 identifier）",
-					"聊天窗口 GUI 级输入（无 Accessibility 自动化；消息经真实 native streaming 命令发送）",
+					"操作系统 Accessibility 层输入；connection-entry 经真实 DOM composer 触发发送与 native streaming",
 					"持久化加载超时 / 凭据文件权限失败 / 磁盘写入失败的实机注入（由单元与 bootstrap 测试覆盖，未在桌面 E2E 中注入）",
 				],
 			},
 		};
+		if (filterActions?.length === 1 && filterActions[0] === "connection-entry") {
+			report.coverage.covered = [
+				"真实连接卡 -> shell 新建 WebView pet-chat -> 唯一模型 -> 实际 composer/native streaming 发送",
+				"已有 pet-chat -> 第二连接卡 -> 仅目标连接多模型 -> 选择同名模型 -> 不同 loopback endpoint 和不同合成凭据真实发送",
+				"SQLite 会话 selection、旧 A 历史、canonical lastUsedModel、固定默认分离与普通关闭重开恢复",
+				"两个 loopback fixture 分别校验合成 token，观察 endpoint、model id、stream 与 Authorization 存在性",
+				"合成 token 不出现在 stdout、报告或隔离 HOME 的 credentials.json 之外",
+			];
+			report.coverage.notCovered = [
+				"完整 ZP-2026-0093 发行矩阵；本次仅运行 connection-entry 动作",
+				"真实 Provider / 真实账号、Windows / Linux、DComp、安装器级验收",
+				"草稿 / 附件 / streaming 忙碌竞态、bootstrap 晚到与存储失败由定向自动测试和 UI 验收覆盖",
+			];
+		}
 
 		// 报告本身也要过 secret 扫描：序列化初版 → 并入检查 → 计算终态 → 重新序列化写盘。
 		const serializedReportForScan = JSON.stringify(report);
@@ -558,6 +600,7 @@ async function main() {
 	} finally {
 		cleanup();
 		await fixture.close();
+		await accountBFixture.close();
 		log("isolated HOME / AppLocalData removed, fixture closed, tauri.conf.json restored");
 	}
 }

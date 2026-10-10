@@ -19,6 +19,7 @@ import {
 
 export interface PetChatPersistenceController {
 	readonly hasLocalConversationChanges: boolean;
+	readonly hasPendingWrites: boolean;
 	queue(operation: () => Promise<void>, sessionId?: string): void;
 	flush(): Promise<void>;
 	appendUserMessage(session: PetChatSession, message: PetChatMessage): Promise<void>;
@@ -79,18 +80,21 @@ export function createPetChatPersistenceController({
 	const persistedSessionIds = new Set<string>();
 	const pendingMessageContentUpdates = new Map<string, Parameters<ConversationStore['updateMessageContent']>[0]>();
 	let messageContentWriteTimer: unknown;
+	let pendingWrites = 0;
 
 	function queue(operation: () => Promise<void>, sessionId?: string): void {
 		if (!conversationStore) {
 			return;
 		}
 
+		pendingWrites += 1;
 		persistenceQueue = persistenceQueue
 			.then(operation)
 			.catch((error) => {
 				lastWriteFailure = error;
 				onWriteFailure?.(sessionId);
-			});
+			})
+			.finally(() => { pendingWrites -= 1; });
 	}
 
 	function enqueuePendingMessageContentUpdates(): void {
@@ -160,6 +164,9 @@ export function createPetChatPersistenceController({
 	return {
 		get hasLocalConversationChanges() {
 			return hasLocalConversationChanges;
+		},
+		get hasPendingWrites() {
+			return pendingWrites > 0 || pendingMessageContentUpdates.size > 0;
 		},
 
 		queue,

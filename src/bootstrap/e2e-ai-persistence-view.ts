@@ -2,6 +2,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { parseTauriCommandError } from '../shell/tauri-command-policy';
 import { emit, listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import type { PetChatAppController } from '../chat/pet-chat-app';
+import { getChatModelKey } from '../chat/pet-chat-ai-routing-state';
+import {
+	createConversationTauriSqliteDriver,
+	createConversationTauriSqliteStore,
+} from '../chat/conversation-tauri-sqlite-store';
+import { openPetChatWindow } from '../shell/pet-chat-window';
 import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
 import { readAiCredentialStatus, resolveAiChatReadiness } from '../ai/ai-chat-readiness';
 import { hasEnabledAiChatModel, resolveAiFirstRunSetupDecision } from '../ai/ai-first-run-setup';
@@ -49,6 +56,8 @@ import {
  * - `backup`：`pet-console` 标签的第二个真实窗口执行凭据密封 / 恢复 / 提交，
  *   报告只含脱敏摘要（信封长度、恢复 ref、存在性）。
  * - `cleanup`：删除全部 e2e 连接与本机凭据，验证 refs 清空。
+ * - `connection-entry`：真实控制台连接卡进入新 / 已有 pet-chat WebView，
+ *   经目标连接模型菜单与 composer 向两个独立 loopback 账号发送，保留历史并重开。
  *
  * 结果统一经 `e2e_report_result` 打印（`ZPET_E2E_RESULT:` 行）；二级窗口只经
  * Tauri event 把脱敏摘要发回主窗口，由主窗口聚合上报（避免提前退出进程）。
@@ -72,6 +81,10 @@ const OBSERVE_READY_EVENT = 'z-pet://e2e/ai-observe-ready';
 const OBSERVE_REFRESH_EVENT = 'z-pet://e2e/ai-observe-refresh';
 const OBSERVE_DONE_EVENT = 'z-pet://e2e/ai-observe-done';
 const SECONDARY_WINDOW_TIMEOUT_MS = 60_000;
+const CONNECTION_ENTRY_READY_EVENT = 'z-pet://e2e/connection-entry-ready';
+const CONNECTION_ENTRY_COMMAND_EVENT = 'z-pet://e2e/connection-entry-command';
+const CONNECTION_ENTRY_RESULT_EVENT = 'z-pet://e2e/connection-entry-result';
+const CONNECTION_ENTRY_MODEL = 'loopback-primary';
 
 type E2eCheckDetail = string | number | boolean | null;
 
@@ -1287,6 +1300,235 @@ async function findTargetConfiguration(store: AiSettingsStore, targetService: st
 	return findConfigurationByServiceName(store, targetService);
 }
 
+type ConnectionEntryCommand = {
+	id: string;
+	action: 'snapshot' | 'select' | 'send';
+	configurationId?: string;
+	modelId?: string;
+	waitForMenu?: boolean;
+	inspectSessionId?: string;
+};
+
+type ConnectionEntrySnapshot = {
+	sessionId: string;
+	configurationId: string;
+	modelId: string;
+	credentialRef: string;
+	credentialPresent: boolean;
+	baseURL: string;
+	messageCount: number;
+	replyCompleted: boolean;
+	sessionCount: number;
+	domSessionId: string;
+	menuOpen: boolean;
+	menuModelKeys: string[];
+	inspectedConfigurationId?: string;
+	inspectedMessageCount?: number;
+	inspectedHistoryIntact?: boolean;
+	error?: string;
+};
+
+async function waitForConnectionEntry<T>(read: () => Promise<T>, ready: (value: T) => boolean): Promise<T> {
+	const deadline = Date.now() + SECONDARY_WINDOW_TIMEOUT_MS;
+	while (Date.now() < deadline) {
+		const value = await read();
+		if (ready(value)) return value;
+		await new Promise<void>((resolve) => setTimeout(resolve, 80));
+	}
+	throw new Error('connection entry DOM/canonical state did not settle');
+}
+
+/** Only mounted by the explicit isolated connection-entry action in the real chat view. */
+export async function mountConnectionEntryE2eObserver(
+	root: HTMLElement,
+	controller: PetChatAppController | undefined,
+): Promise<void> {
+	if (!controller) throw new Error('real chat controller is missing');
+	const driver = createConversationTauriSqliteDriver();
+	await driver.initialize();
+	const conversations = createConversationTauriSqliteStore(driver);
+	const persistence = await bootstrapAiPersistence().whenSettled();
+	if (persistence.status !== 'ready') throw new Error('connection entry AI persistence is unavailable');
+	const settings = persistence.aiSettingsStore;
+	const main = await WebviewWindow.getByLabel('main');
+	if (!main) throw new Error('connection entry main window is missing');
+	const snapshot = async (inspectSessionId?: string): Promise<ConnectionEntrySnapshot> => {
+		const sessionId = await conversations.getActiveSessionId();
+		const session = sessionId ? await conversations.getSession({ sessionId }) : undefined;
+		const selection = session?.modelSelection;
+		const configuration = settings.getConfigurations().find((entry) => entry.id === selection?.configurationId);
+		const inspected = inspectSessionId ? await conversations.getSession({ sessionId: inspectSessionId }) : undefined;
+		return {
+			sessionId: sessionId ?? '',
+			configurationId: selection?.configurationId ?? '',
+			modelId: selection?.modelId ?? '',
+			credentialRef: configuration?.credentialRef ?? '',
+			credentialPresent: configuration ? await nativeCredentialPresent(configuration.providerId, configuration.credentialRef) === true : false,
+			baseURL: configuration?.baseURL ?? '',
+			messageCount: session?.messages.length ?? 0,
+			replyCompleted: session?.messages.some((message) => message.role === 'assistant' && message.content.includes('loopback reply')) ?? false,
+			sessionCount: (await conversations.listSessions()).length,
+			domSessionId: root.querySelector<HTMLElement>('[data-chat-messages]')?.dataset.conversationId ?? '',
+			menuOpen: root.querySelector<HTMLElement>('.pet-chat-composer__route-menu')?.hidden === false,
+			menuModelKeys: [...root.querySelectorAll<HTMLElement>('[data-chat-model-option]')].map((entry) => entry.dataset.chatModelOption ?? ''),
+			...(inspected ? {
+				inspectedConfigurationId: inspected.modelSelection?.configurationId,
+				inspectedMessageCount: inspected.messages.length,
+				inspectedHistoryIntact: inspected.messages.length === 2
+					&& inspected.messages[0].role === 'user' && inspected.messages[0].content === 'z-pet connection entry isolated e2e'
+					&& inspected.messages[1].role === 'assistant' && inspected.messages[1].content.includes('loopback reply'),
+			} : {}),
+		};
+	};
+	let commandQueue = Promise.resolve();
+	const stop = await listen<ConnectionEntryCommand>(CONNECTION_ENTRY_COMMAND_EVENT, (event) => {
+		const command = event.payload;
+		commandQueue = commandQueue.then(async () => {
+			try {
+				if (command.action === 'select') {
+					const key = getChatModelKey({ configurationId: command.configurationId!, modelId: command.modelId! });
+					const option = [...root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]')].find((entry) => entry.dataset.chatModelOption === key);
+					if (!option || option.closest<HTMLElement>('.pet-chat-composer__route-menu')?.hidden !== false) throw new Error('target model option is unavailable');
+					option.click();
+				}
+				const before = await snapshot();
+				if (command.action === 'send') {
+					const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+					if (!input) throw new Error('real composer is missing');
+					input.value = 'z-pet connection entry isolated e2e';
+					input.dispatchEvent(new Event('input', { bubbles: true }));
+					await waitForConnectionEntry(async () => root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled === false, Boolean);
+					root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+				}
+				const result = await waitForConnectionEntry(() => snapshot(command.inspectSessionId), (state) => {
+					if (command.waitForMenu) return state.menuOpen && state.menuModelKeys.length > 0;
+					if (command.configurationId && (state.configurationId !== command.configurationId || state.modelId !== command.modelId)) return false;
+					if (command.action === 'send' && (state.messageCount < before.messageCount + 2 || !state.replyCompleted || root.querySelector('[data-chat-stop]'))) return false;
+					return Boolean(state.sessionId) && state.domSessionId === state.sessionId && !state.menuOpen;
+				});
+				await main.emit(CONNECTION_ENTRY_RESULT_EVENT, { id: command.id, ...result });
+			} catch (error) {
+				await main.emit(CONNECTION_ENTRY_RESULT_EVENT, { id: command.id, error: error instanceof Error ? error.message : String(error) });
+			}
+		});
+	});
+	window.addEventListener('beforeunload', stop, { once: true });
+	await main.emit(CONNECTION_ENTRY_READY_EVENT, { ready: true });
+}
+
+async function runConnectionEntryAction(
+	root: HTMLElement,
+	store: AiSettingsStore,
+	credentials: AiCredentialStore,
+	fixtureBase: string,
+): Promise<void> {
+	const recorder = new E2eRecorder();
+	let secondary: WebviewWindow | undefined;
+	let unmountConsole: (() => void) | undefined;
+	try {
+		const fixtureUrl = new URL(fixtureBase);
+		const accountBOrigin = fixtureUrl.searchParams.get('account-b');
+		if (!accountBOrigin) throw new Error('second loopback account fixture is missing');
+		const configurations: AiSettingsConfiguration[] = [];
+		for (const [account, baseURL, token, modelIds] of [
+			['A', fixtureScenarioUrl(fixtureUrl.origin, 'guarded', '/v1'), E2E_FIXTURE_TOKEN, [CONNECTION_ENTRY_MODEL]],
+			['B', fixtureScenarioUrl(accountBOrigin, 'guarded', '/v1'), E2E_FIXTURE_STALE_TOKEN, [CONNECTION_ENTRY_MODEL, 'loopback-secondary']],
+		] as const) {
+			const configuration = store.saveConfiguration({
+				providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', authPolicy: 'required',
+				serviceName: `zpet-e2e-entry-account-${account}`, apiFormat: 'openai-chat-completions', baseURL,
+				modelId: CONNECTION_ENTRY_MODEL, modelIds: [...modelIds],
+				models: modelIds.map((id) => ({ id, enabled: true, source: 'manual' })),
+			});
+			await credentials.setCredential(configuration.credentialRef, token);
+			configurations.push(configuration);
+		}
+		const [accountA, accountB] = configurations;
+		store.setDefaultChatModel({ configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL });
+		await store.flush?.();
+		recorder.check('entry:distinct-credential-refs', accountA.credentialRef !== accountB.credentialRef, true, accountA.credentialRef !== accountB.credentialRef);
+		const url = new URL(window.location.href);
+		url.searchParams.set('section', 'ai');
+		window.history.replaceState(window.history.state, '', url);
+		const [{ mountPetConsoleApp }, { createDefaultPetBootstrapContext }] = await Promise.all([
+			import('../console/app'), import('./default-pet-context'),
+		]);
+		const context = await createDefaultPetBootstrapContext();
+		unmountConsole = await mountPetConsoleApp(root, {
+			appearance: context.appearance, aiSettingsStore: store, aiCredentialStore: credentials,
+			installedAssetRegistry: context.installedAssetRegistry, installedAssetStoreIndex: context.installedAssetStoreIndex,
+		});
+		const clickCard = (configurationId: string): void => {
+			const button = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-configuration-chat]')].find((entry) => entry.dataset.aiConfigurationChat === configurationId);
+			if (!button) throw new Error('real connection card chat button is missing');
+			button.click();
+		};
+		let sequence = 0;
+		const command = async (input: Omit<ConnectionEntryCommand, 'id'>): Promise<ConnectionEntrySnapshot> => {
+			const id = `connection-entry-${++sequence}`;
+			const resultPromise = waitForEvent<ConnectionEntrySnapshot & { id: string }>(CONNECTION_ENTRY_RESULT_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+			await secondary!.emit(CONNECTION_ENTRY_COMMAND_EVENT, { id, ...input });
+			const result = await resultPromise;
+			if (result.id !== id || result.error) throw new Error(result.error ?? 'connection entry command identity mismatch');
+			return result;
+		};
+		const ready = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		clickCard(accountA.id);
+		await ready;
+		secondary = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
+		recorder.equal('entry:cold-card-created-real-chat-window', true, secondary !== undefined);
+		const first = await command({ action: 'snapshot', configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
+		recorder.equal('entry:cold-single-model-selected', accountA.id, first.configurationId);
+		recorder.check('entry:cold-intent-overrides-fixed-default-B', first.configurationId !== store.getDefaultChatModel()?.configurationId, true, first.configurationId !== store.getDefaultChatModel()?.configurationId);
+		recorder.equal('entry:cold-session-empty', 0, first.messageCount);
+		recorder.equal('entry:cold-native-credential-present', true, first.credentialPresent);
+		const sentA = await command({ action: 'send', configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
+		recorder.equal('entry:real-composer-A-persisted-user-and-reply', 2, sentA.messageCount);
+		store.setDefaultChatModel({ configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
+		await store.flush?.();
+		clickCard(accountB.id);
+		const menu = await command({ action: 'snapshot', waitForMenu: true });
+		recorder.equal('entry:existing-window-awaits-B-model-choice', true, menu.menuOpen);
+		recorder.equal('entry:B-menu-only-B-models', JSON.stringify([CONNECTION_ENTRY_MODEL, 'loopback-secondary'].map((modelId) => getChatModelKey({ configurationId: accountB.id, modelId })).sort()), JSON.stringify(menu.menuModelKeys.sort()));
+		recorder.equal('entry:B-choice-keeps-A-session-until-confirmed', sentA.sessionId, menu.sessionId);
+		const selectedB = await command({ action: 'select', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
+		recorder.equal('entry:B-created-empty-session', 0, selectedB.messageCount);
+		recorder.check('entry:B-is-distinct-session', selectedB.sessionId !== sentA.sessionId, true, selectedB.sessionId !== sentA.sessionId);
+		recorder.equal('entry:B-selection-credential-ref', accountB.credentialRef ?? 'none', selectedB.credentialRef);
+		recorder.equal('entry:B-selection-endpoint', accountB.baseURL ?? 'none', selectedB.baseURL);
+		recorder.equal('entry:A-history-preserved-after-switch', 2, selectedB.inspectedMessageCount ?? -1);
+		recorder.equal('entry:A-history-content-preserved-after-switch', true, selectedB.inspectedHistoryIntact ?? false);
+		recorder.equal('entry:A-selection-preserved-after-switch', accountA.id, selectedB.inspectedConfigurationId ?? 'none');
+		const sentB = await command({ action: 'send', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
+		recorder.equal('entry:real-composer-B-persisted-user-and-reply', 2, sentB.messageCount);
+		await store.refresh?.();
+		recorder.equal('entry:last-used-canonical-is-B', accountB.id, store.getLastUsedModel()?.configurationId ?? 'none');
+		recorder.equal('entry:fixed-default-remains-A', accountA.id, store.getDefaultChatModel()?.configurationId ?? 'none');
+		await closeSecondaryWindow(secondary);
+		secondary = undefined;
+		await waitForConnectionEntry(() => WebviewWindow.getByLabel('pet-chat'), (value) => value === null);
+		const reopenReady = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		await openPetChatWindow();
+		await reopenReady;
+		secondary = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
+		const reopened = await command({ action: 'snapshot', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
+		recorder.equal('entry:ordinary-reopen-restores-B-session', sentB.sessionId, reopened.sessionId);
+		recorder.equal('entry:ordinary-reopen-restores-B-history', 2, reopened.messageCount);
+		recorder.equal('entry:ordinary-reopen-does-not-create-session', sentB.sessionCount, reopened.sessionCount);
+		recorder.equal('entry:reopen-A-history-preserved', 2, reopened.inspectedMessageCount ?? -1);
+		recorder.equal('entry:reopen-A-history-content-preserved', true, reopened.inspectedHistoryIntact ?? false);
+		await closeSecondaryWindow(secondary);
+		secondary = undefined;
+		unmountConsole();
+		unmountConsole = undefined;
+		await report(root, { status: recorder.allOk() ? 'connection-entry-ok' : 'connection-entry-failed', operation: 'connection-entry', checks: recorder.toJSON() });
+	} catch (error) {
+		await closeSecondaryWindow(secondary);
+		unmountConsole?.();
+		await report(root, { status: 'connection-entry-error', operation: 'connection-entry', checks: recorder.toJSON(), error: error instanceof Error ? error.message : String(error) });
+	}
+}
+
 async function runObserveRole(root: HTMLElement, fixtureBase: string | null): Promise<void> {
 	const params = readViewParams();
 	const targetService = params.get('target-service');
@@ -1457,6 +1699,11 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 	}
 
 	const { aiSettingsStore, aiCredentialStore } = outcome;
+	if (action === 'connection-entry') {
+		if (!fixtureBase) throw new Error('connection entry loopback fixture is missing');
+		await runConnectionEntryAction(root, aiSettingsStore, aiCredentialStore, fixtureBase);
+		return;
+	}
 
 	if (action === 'save') {
 		await runSaveAction(root, aiSettingsStore, aiCredentialStore, aiSettingsStore.flush?.bind(aiSettingsStore));

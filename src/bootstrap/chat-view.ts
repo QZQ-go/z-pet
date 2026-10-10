@@ -2,7 +2,20 @@ import {
 	emitPetChatActionSuggested,
 	emitPetChatPresenceFeedback,
 } from "../chat/pet-chat-action-events";
-import { PET_CHAT_FOCUS_COMPOSER_EVENT, PET_CHAT_LOCATE_MESSAGE_EVENT } from "../shell/pet-chat-window";
+import {
+	PET_CHAT_FOCUS_COMPOSER_EVENT,
+	PET_CHAT_LOCATE_MESSAGE_EVENT,
+} from "../shell/pet-chat-window";
+import {
+	PET_CHAT_CONNECTION_INTENT_EVENT,
+	PET_CHAT_CONNECTION_READY_EVENT,
+	PET_CHAT_CONNECTION_RECEIVED_EVENT,
+	PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM,
+	PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM,
+	parsePetChatConnectionIntent,
+	parsePetChatConnectionIntentFromUrl,
+	type PetChatConnectionIntent,
+} from "../chat/pet-chat-connection-intent";
 import type { PetChatCompanionStageSnapshot } from "../chat/pet-chat-companion-stage";
 import {
 	createAiChatRoundTraceId,
@@ -16,14 +29,46 @@ import type { PetPreferences } from "../state/pet-preferences";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 
 export async function mountChatView(root: HTMLElement): Promise<void> {
-	const { mountDefaultPetChatApp } = await import("../chat/pet-chat-bootstrap");
-	const handoffId = new URL(window.location.href).searchParams.get("handoffId") ?? undefined;
-	const focusSessionId = new URL(window.location.href).searchParams.get("focusSessionId") ?? undefined;
-	const focusMessageId = new URL(window.location.href).searchParams.get("focusMessageId") ?? undefined;
-	const requestDemoMode = new URL(window.location.href).searchParams.get("demo") === "1";
+	const chatUrl = new URL(window.location.href);
+	const initialConnectionIntent = parsePetChatConnectionIntentFromUrl(chatUrl);
+	const handoffId = chatUrl.searchParams.get("handoffId") ?? undefined;
+	const focusSessionId = chatUrl.searchParams.get("focusSessionId") ?? undefined;
+	const focusMessageId = chatUrl.searchParams.get("focusMessageId") ?? undefined;
+	const requestDemoMode = chatUrl.searchParams.get("demo") === "1";
 	const initialFocusTarget = focusSessionId
 		? { sessionId: focusSessionId, messageId: focusMessageId }
 		: undefined;
+	if (typeof window.history?.replaceState === "function") {
+		chatUrl.searchParams.delete(PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM);
+		chatUrl.searchParams.delete(PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM);
+		window.history.replaceState(window.history.state, "", chatUrl.toString());
+	}
+
+	// Register the handoff listener before any persistence/bootstrap work. A
+	// window can already exist while its asynchronous mount is still pending.
+	let pendingConnectionIntent: PetChatConnectionIntent | undefined;
+	let mountedChatController: {
+		applyConnectionIntent?: (intent: PetChatConnectionIntent) => Promise<unknown>;
+	} | undefined;
+	let unlistenConnectionIntent: (() => void) | undefined;
+	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+		const { listen, emit } = await import("@tauri-apps/api/event");
+		unlistenConnectionIntent = await listen<unknown>(PET_CHAT_CONNECTION_INTENT_EVENT, (event) => {
+			const intent = parsePetChatConnectionIntent(event.payload);
+			if (!intent) {
+				return;
+			}
+			void emit(PET_CHAT_CONNECTION_RECEIVED_EVENT, { intentId: intent.intentId }).catch(() => {});
+			if (mountedChatController) {
+				void mountedChatController.applyConnectionIntent?.(intent);
+			} else {
+				pendingConnectionIntent = intent;
+			}
+		});
+		await emit(PET_CHAT_CONNECTION_READY_EVENT, { windowLabel: "pet-chat" });
+	}
+
+	const { mountDefaultPetChatApp } = await import("../chat/pet-chat-bootstrap");
 
 	// ZP-2026-0076 Wave 2: when the quick input shortcut finds the full chat
 	// window already open, the host shell focuses it and asks the composer to
@@ -81,6 +126,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 
 	// 主题与 preferences 订阅的唯一 owner 是 chat bootstrap（controller.dispose）；
 	// 本入口只在卸载时桥接 dispose，并回收自己 bootstrap 出的 repository service。
+	const usedInitialConnectionIntent = pendingConnectionIntent ?? initialConnectionIntent;
 	const mounted = await mountDefaultPetChatApp(root, {
 		companionStageSnapshot,
 		petPreferencesRepositoryService: preferencesRepositoryService,
@@ -154,12 +200,21 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 				});
 		},
 		initialFocusTarget,
+		initialConnectionIntent: usedInitialConnectionIntent,
+		readPendingConnectionIntent: () => pendingConnectionIntent,
 		requestDemoMode,
 	});
+	mountedChatController = mounted.controller;
+	const bufferedConnectionIntent = pendingConnectionIntent;
+	pendingConnectionIntent = undefined;
+	if (bufferedConnectionIntent && bufferedConnectionIntent.intentId !== usedInitialConnectionIntent?.intentId) {
+		void mounted.controller?.applyConnectionIntent?.(bufferedConnectionIntent);
+	}
 
 	window.addEventListener(
 		"beforeunload",
 		() => {
+			unlistenConnectionIntent?.();
 			mounted.controller?.dispose();
 			preferencesRepositoryService?.unmount();
 		},
@@ -180,5 +235,9 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 				messageId: typeof payload.messageId === "string" ? payload.messageId : undefined,
 			});
 		});
+	}
+	if (chatUrl.searchParams.get("action") === "connection-entry" && chatUrl.searchParams.has("fixture")) {
+		const { mountConnectionEntryE2eObserver } = await import("./e2e-ai-persistence-view");
+		await mountConnectionEntryE2eObserver(root, mounted.controller);
 	}
 }
