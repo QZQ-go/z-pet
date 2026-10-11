@@ -100,6 +100,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function isOptionalTurnId(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === "string" && value.trim().length > 0);
+}
+
 function isAiChatPresenceFeedbackSignal(
   value: unknown,
 ): value is AiChatPresenceFeedbackSignal {
@@ -110,14 +114,16 @@ function isAiChatPresenceFeedbackSignal(
   if (value.type === "presence-started" || value.type === "presence-renewed") {
     return (
       typeof value.conversationId === "string" &&
-      typeof value.messageId === "string"
+      typeof value.messageId === "string" &&
+      isOptionalTurnId(value.turnId)
     );
   }
 
   if (value.type === "presence-ended") {
     return (
       typeof value.conversationId === "string" &&
-      (value.messageId === undefined || typeof value.messageId === "string")
+      (value.messageId === undefined || typeof value.messageId === "string") &&
+      isOptionalTurnId(value.turnId)
     );
   }
 
@@ -306,7 +312,9 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     }
   }
 
-  const presenceLeaseId = JSON.stringify([signal.conversationId, signal.messageId, signal.slot]);
+  const presenceLeaseId = JSON.stringify(signal.turnId === undefined
+    ? [signal.conversationId, signal.messageId, signal.slot]
+    : [signal.conversationId, signal.messageId, signal.turnId, signal.slot]);
   if (signal.type === "presence-started") {
     const result = await options.dispatchRuntimeCommand({
       type: "play-action-group",

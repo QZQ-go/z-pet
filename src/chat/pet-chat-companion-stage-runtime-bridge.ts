@@ -116,7 +116,7 @@ export function createPetChatCompanionRuntimeBridge({
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
 	const presenceLeases = new Map<string, PetRuntimeTriggerBindingTarget>();
 	const getPresenceLeaseKey = (event: AiChatPresenceFeedbackSignal) =>
-		`${event.conversationId}\u0000${event.messageId}\u0000${event.slot}`;
+		`${event.conversationId}\u0000${event.messageId}\u0000${event.turnId ?? ""}\u0000${event.slot}`;
 	async function dispatchPresenceSignal(event: AiChatPresenceFeedbackSignal) {
 		pendingPresenceRuntimeResult = undefined;
 		const leaseKey = getPresenceLeaseKey(event);

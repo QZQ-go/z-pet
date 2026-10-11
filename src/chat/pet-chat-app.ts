@@ -2454,6 +2454,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			}
 			return Promise.resolve();
 		}
+		if (thinkingSessionId) {
+			replyController.cancelReply(thinkingSessionId, 'session-switch');
+			void assistant.stopActive();
+			feedbackPresentation.interrupt('cancelled');
+		}
 
 		switchActiveSession(sessionId);
     historyNotice = undefined;
@@ -2822,16 +2827,17 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     thinkingSessionId = session.id;
     runtimeStatus = getSubmittedThinkingRuntimeStatus();
     render();
-    const localThinkingEvent = createLocalThinkingStartedEvent(session);
+    const turnId = `turn-${crypto.randomUUID()}`;
+    const localThinkingEvent = createLocalThinkingStartedEvent(session, turnId);
     traceChatLifecycleEvent(localThinkingEvent);
     routePresenceFeedback(localThinkingEvent);
 
     if (respond || createResponder) {
-      void replyController.queueAiReply(session.id);
+      void replyController.queueAiReply(session.id, turnId);
       return;
     }
 
-    replyController.queueSimulatedReply(session.id);
+    replyController.queueSimulatedReply(session.id, turnId);
   }
 
   async function retryFromMessage(messageId: string, confirmed = false): Promise<void> {
@@ -3518,6 +3524,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				connectionIntentFailure = undefined;
 				connectionIntentNotice = undefined;
         replyController.cancelReply();
+        void assistant.stopActive();
         feedbackPresentation.interrupt('superseded');
         companionIdentity = nextIdentity;
         const activeSession = getSessionById(activeSessionId);

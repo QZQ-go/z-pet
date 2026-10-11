@@ -492,11 +492,11 @@ export function createCompanionTurnCoordinator({
 				result: 'ok',
 			});
 
-			const localThinkingEvent = createLocalThinkingStartedEvent(session);
+			const localThinkingEvent = createLocalThinkingStartedEvent(session, turn.turnId);
 			traceChatLifecycleEvent(localThinkingEvent);
 			routePresenceFeedback(localThinkingEvent);
 			onTurnStarted?.(turn);
-			void replyController.queueAiReply(session.id);
+			void replyController.queueAiReply(session.id, turn.turnId);
 
 			return { status: 'submitted', turn };
 		} finally {

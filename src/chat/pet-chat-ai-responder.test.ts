@@ -158,9 +158,10 @@ describe('pet chat AI responder', () => {
             type: 'chat-text-delta',
             conversationId: input.conversationId,
             messageId: input.messageId,
+            turnId: 'turn-ui-test',
             delta: '你好呀',
           },
-          { type: 'chat-completed', conversationId: input.conversationId, messageId: input.messageId },
+          { type: 'chat-completed', conversationId: input.conversationId, messageId: input.messageId, turnId: 'turn-ui-test' },
         ]);
       },
       testConnection() {
@@ -180,6 +181,7 @@ describe('pet chat AI responder', () => {
     });
 
     await expect(collectEvents(responder({
+      turnId: 'turn-ui-test',
       messages: [
         { role: 'user', content: '早上好' },
       ],
@@ -188,9 +190,10 @@ describe('pet chat AI responder', () => {
         type: 'chat-text-delta',
         conversationId: 'conversation-1',
         messageId: 'reply-1',
+        turnId: 'turn-ui-test',
         delta: '你好呀',
       },
-      { type: 'chat-completed', conversationId: 'conversation-1', messageId: 'reply-1' },
+      { type: 'chat-completed', conversationId: 'conversation-1', messageId: 'reply-1', turnId: 'turn-ui-test' },
     ]);
     expect(requests[0]).toMatchObject({
       conversationId: 'conversation-1',

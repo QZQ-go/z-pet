@@ -106,7 +106,7 @@ describe("pet-chat-lifecycle-events", () => {
 			type: "chat-started",
 			conversationId: "session-1",
 			messageId: "message-1",
-			suiteId: "local-chat",
+			suiteId: "default-suite",
 			providerId: "local",
 			modelId: "local",
 		});

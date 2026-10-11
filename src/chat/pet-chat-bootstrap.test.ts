@@ -305,7 +305,7 @@ describe('pet chat bootstrap', () => {
           intent: {
             schemaVersion: 1,
             conversationId: input.conversationId ?? 'missing-conversation',
-            suiteId: 'current-suite',
+            suiteId: 'default-suite',
             source: 'classifier',
             reason: 'assistant-reply',
             actionToken: 'feedback-shy',
@@ -338,14 +338,14 @@ describe('pet chat bootstrap', () => {
     send.click();
 
     await vi.waitFor(() => {
-      expect(onPetActionSuggested).toHaveBeenCalledWith({
+      expect(onPetActionSuggested).toHaveBeenCalledWith(expect.objectContaining({
         type: 'pet-action-suggested',
         conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
         messageId: root.querySelector<HTMLElement>('[data-chat-message="user"]')?.dataset.chatMessageId,
         intent: {
           schemaVersion: 1,
           conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
-          suiteId: 'current-suite',
+          suiteId: 'default-suite',
           source: 'classifier',
           reason: 'assistant-reply',
           actionToken: 'feedback-shy',
@@ -354,7 +354,7 @@ describe('pet chat bootstrap', () => {
           fallbackEmotion: 'shy',
           confidence: 0.7,
         },
-      });
+      }));
     });
   });
 
@@ -367,7 +367,7 @@ describe('pet chat bootstrap', () => {
           type: 'chat-started',
           conversationId: input.conversationId ?? 'missing-conversation',
           messageId: input.messageId ?? 'missing-message',
-          suiteId: 'current-suite',
+          suiteId: 'default-suite',
           providerId: 'openai',
           modelId: 'gpt-4o-mini',
         },
@@ -394,12 +394,12 @@ describe('pet chat bootstrap', () => {
     send.click();
 
     await vi.waitFor(() => {
-      expect(onPresenceFeedback).toHaveBeenCalledWith({
+      expect(onPresenceFeedback).toHaveBeenCalledWith(expect.objectContaining({
         type: 'presence-started',
         slot: 'thinking',
         conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
         messageId: root.querySelector<HTMLElement>('[data-chat-message="user"]')?.dataset.chatMessageId,
-      });
+      }));
     });
   });
 

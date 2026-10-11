@@ -3312,19 +3312,21 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-typing]")).toBeNull();
 			expect(root.textContent).toContain("当然，我们一起工作。");
 		});
-		expect(onPresenceFeedback).toHaveBeenCalledWith({
+		expect(onPresenceFeedback).toHaveBeenCalledWith(expect.objectContaining({
 			type: "presence-started",
 			slot: "thinking",
 			conversationId: currentSessionId(root),
 			messageId: visibleMessageId(root),
-		});
-		expect(onPresenceFeedback).toHaveBeenCalledWith({
+			turnId: expect.any(String),
+		}));
+		expect(onPresenceFeedback).toHaveBeenCalledWith(expect.objectContaining({
 			type: "presence-ended",
 			slot: "thinking",
 			conversationId: currentSessionId(root),
 			messageId: visibleMessageId(root),
 			reason: "first-text-delta",
-		});
+			turnId: expect.any(String),
+		}));
 		expect(submittedMessages).toEqual([
 			[
 				{
@@ -3365,7 +3367,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId,
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "llm-tool-call",
 							reason: "assistant-reply",
 							actionToken: "expression-happy",
@@ -3390,7 +3392,7 @@ describe("pet-chat-app", () => {
 		expect(dispatchOrder).toEqual([
 			"presence-started:thinking", "presence-ended:thinking", "presence-started:working",
 		]);
-		await vi.advanceTimersByTimeAsync(1380);
+		await vi.advanceTimersByTimeAsync(1381);
 		await vi.waitFor(() => {
 			expect(dispatchOrder).toEqual([
 				"presence-started:thinking",
@@ -3482,12 +3484,13 @@ describe("pet-chat-app", () => {
 		send.click();
 
 		await vi.waitFor(() => {
-			expect(onPresenceFeedback).toHaveBeenCalledWith({
+			expect(onPresenceFeedback).toHaveBeenCalledWith(expect.objectContaining({
 				type: "presence-started",
 				slot: "thinking",
 				conversationId: currentSessionId(root),
 				messageId: visibleMessageId(root),
-			});
+				turnId: expect.any(String),
+			}));
 		});
 		expect(traceStore.listRecent()).toEqual(expect.arrayContaining([
 			expect.objectContaining({
@@ -4431,13 +4434,14 @@ describe("pet-chat-app", () => {
 		send.click();
 
 		await vi.waitFor(() => {
-			expect(onPetEmotionSuggested).toHaveBeenCalledWith({
+			expect(onPetEmotionSuggested).toHaveBeenCalledWith(expect.objectContaining({
 				type: "pet-emotion-suggested",
 				conversationId: currentSessionId(root),
 				emotion: "happy",
 				intensity: "medium",
 				reason: "assistant-reply",
-			});
+				turnId: expect.any(String),
+			}));
 			expect(root.querySelector("[data-chat-typing]")).toBeNull();
 		});
 
@@ -4467,7 +4471,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId: input.conversationId ?? "chat-1",
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "classifier",
 							reason: "assistant-reply",
 							actionToken: "feedback-shy",
@@ -4498,14 +4502,15 @@ describe("pet-chat-app", () => {
 		send.click();
 
 		await vi.waitFor(() => {
-			expect(onPetActionSuggested).toHaveBeenCalledWith({
+			expect(onPetActionSuggested).toHaveBeenCalledWith(expect.objectContaining({
 				type: "pet-action-suggested",
 				conversationId: expect.any(String),
 				messageId: expect.any(String),
+				turnId: expect.any(String),
 				intent: {
 					schemaVersion: 1,
 					conversationId: expect.any(String),
-					suiteId: "current-suite",
+					suiteId: "default-suite",
 					source: "classifier",
 					reason: "assistant-reply",
 					actionToken: "feedback-shy",
@@ -4514,7 +4519,7 @@ describe("pet-chat-app", () => {
 					fallbackEmotion: "shy",
 					confidence: 0.7,
 				},
-			});
+			}));
 			expect(root.querySelector("[data-chat-typing]")).toBeNull();
 		});
 
@@ -4555,7 +4560,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId: input.conversationId ?? "chat-1",
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "classifier",
 							reason: "assistant-reply",
 							actionToken: "feedback-shy",
@@ -4659,7 +4664,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId: input.conversationId ?? "chat-1",
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "classifier",
 							reason: "assistant-reply",
 							actionToken: "feedback-shy",
@@ -4716,7 +4721,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId: input.conversationId ?? "chat-1",
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "classifier",
 							reason: "user-message",
 							actionToken: "expression-happy",

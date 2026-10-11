@@ -9,7 +9,10 @@ import {
   createChatTextDeltaEvent,
   createPetActionSuggestedEvent,
   createPetEmotionSuggestedEvent,
+  isAiChatTerminalEvent,
+  isAiChatTerminalPhase,
   isAiChatErrorKind,
+  transitionAiChatTurnPhase,
 } from "./ai-chat-events"
 
 describe("AI chat events", () => {
@@ -216,5 +219,18 @@ describe("AI chat events", () => {
         confidence: 0.82,
       },
     })
+  })
+
+  test("keeps one terminal phase and rejects transitions after it", () => {
+    const completed = createChatCompletedEvent({ conversationId: "conversation-1", messageId: "message-1" })
+    const lateDelta = createChatTextDeltaEvent({ conversationId: "conversation-1", messageId: "message-1", delta: "late" })
+
+    expect(transitionAiChatTurnPhase("starting", lateDelta)).toBe("streaming")
+    expect(transitionAiChatTurnPhase("streaming", completed)).toBe("completed")
+    expect(transitionAiChatTurnPhase("completed", lateDelta)).toBe("completed")
+    expect(isAiChatTerminalEvent(completed)).toBe(true)
+    expect(isAiChatTerminalEvent(lateDelta)).toBe(false)
+    expect(isAiChatTerminalPhase("completed")).toBe(true)
+    expect(isAiChatTerminalPhase("streaming")).toBe(false)
   })
 })

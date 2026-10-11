@@ -131,4 +131,25 @@ describe("pet chat thinking presence visibility", () => {
 		});
 		expect(dispatchSignal).toHaveBeenLastCalledWith(executionEndedSignal);
 	});
+
+	it("does not let a delayed end from an old turn stop a retried turn", async () => {
+		vi.useFakeTimers();
+		const dispatchSignal = vi.fn(async () => ({ status: "accepted" as const }));
+		const controller = createAiChatThinkingPresenceVisibilityController({
+			isAcceptedResult: isAcceptedTestResult,
+			dispatchSignal,
+		});
+		const firstStarted: AiChatPresenceFeedbackSignal = { ...startedSignal, turnId: "turn-1" };
+		const firstEnded: AiChatPresenceFeedbackSignal = { ...endedSignal, turnId: "turn-1" };
+		const secondStarted: AiChatPresenceFeedbackSignal = { ...startedSignal, turnId: "turn-2" };
+
+		await controller.handle(firstStarted);
+		await vi.advanceTimersByTimeAsync(100);
+		await controller.handle(firstEnded);
+		await controller.handle(secondStarted);
+		await vi.advanceTimersByTimeAsync(PET_CHAT_THINKING_MIN_VISIBLE_MS);
+
+		expect(dispatchSignal).toHaveBeenCalledWith(firstEnded);
+		expect(dispatchSignal).toHaveBeenLastCalledWith(secondStarted);
+	});
 });
