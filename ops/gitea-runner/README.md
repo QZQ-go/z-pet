@@ -21,6 +21,7 @@ The Linux template is the only runner used by the guarded fork-PR gate. The runn
 Do not replace the guarded `pull_request_target` flow with a plain `pull_request` workflow while repository-scoped self-hosted runner labels are attached. In Gitea, that would allow PR-controlled workflow content to request matching repository runners unless runner routing is separately isolated.
 
 The macOS template uses an isolated HOME, Cargo home, Git config, cache, and working directory. It also launches the runner through `sandbox-exec`, blocks the runner's access to common personal-data paths, and clears `SSH_AUTH_SOCK`. This is a defense-in-depth boundary rather than a replacement for a dedicated CI account. The Windows service must run as `LocalService`, which has no interactive login and no administrator membership; verify the installed service identity because updating the WinSW XML does not change an already-installed service account automatically.
+The macOS template exposes an optional, empty `ZPET_NODE_DOWNLOAD_PROXY` setting. When the host needs a proxy for `nodejs.org`, set it to the host's proxy URL in the installed LaunchAgent's `EnvironmentVariables`. `ops/pi/prepare-node-runtime.mjs` uses that value for the locked Node archive download; npm and other job traffic keep their existing configuration. The proxy path requires `curl` on PATH and preserves TLS verification and the pinned archive SHA-256 check.
 
 This directory is the source of truth for the reusable workflow and service templates, not for live host aliases or access details. Keep private machine mappings and current service state in the operator's private automation documentation.
 
@@ -35,6 +36,14 @@ macOS status and restart:
 ```bash
 launchctl print gui/$(id -u)/com.qzq.zpet-gitea-runner
 launchctl kickstart -k gui/$(id -u)/com.qzq.zpet-gitea-runner
+```
+
+After changing the installed LaunchAgent plist, reload its definition; `kickstart` alone does not read the new environment. Wait until the runner is idle, validate the plist with `plutil -lint`, then run:
+
+```bash
+launchctl bootout gui/$(id -u)/com.qzq.zpet-gitea-runner
+launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/com.qzq.zpet-gitea-runner.plist"
+launchctl print gui/$(id -u)/com.qzq.zpet-gitea-runner
 ```
 
 Windows status and restart from an elevated PowerShell:

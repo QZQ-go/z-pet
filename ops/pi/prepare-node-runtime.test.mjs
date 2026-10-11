@@ -6,7 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { zipSync } from "fflate";
-import { prepareNodeRuntime, resolveNodeTarget } from "./prepare-node-runtime.mjs";
+import { prepareNodeRuntime, resolveNodeDownloadProxy, resolveNodeTarget } from "./prepare-node-runtime.mjs";
 
 const execFileAsync = promisify(execFile);
 const directories = [];
@@ -43,6 +43,16 @@ async function fixture(targetTriple = target) {
 afterEach(async () => { await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))); });
 
 describe("private Node build preparation", () => {
+  it("accepts only explicit build proxy URLs", () => {
+    expect(resolveNodeDownloadProxy("")).toBeNull();
+    expect(resolveNodeDownloadProxy("http://127.0.0.1:7890")).toBe("http://127.0.0.1:7890/");
+    expect(resolveNodeDownloadProxy("socks5h://127.0.0.1:7890")).toBe("socks5h://127.0.0.1:7890");
+    expect(() => resolveNodeDownloadProxy("127.0.0.1:7890")).toThrow("must be a valid proxy URL");
+    expect(() => resolveNodeDownloadProxy("ftp://127.0.0.1:7890")).toThrow("must use http(s), socks5, or socks5h");
+    expect(() => resolveNodeDownloadProxy("http://127.0.0.1:7890/proxy")).toThrow("must use http(s), socks5, or socks5h");
+    expect(() => resolveNodeDownloadProxy("http://user:password@127.0.0.1:7890")).toThrow("must use http(s), socks5, or socks5h");
+  });
+
   it("uses the requested Tauri architecture and rejects unsupported macOS targets", () => {
     expect(resolveNodeTarget({ targetTriple: "", platform: "darwin", arch: "arm64" })).toBe(target);
     expect(resolveNodeTarget({ targetTriple: target, platform: "linux", arch: "x64" })).toBe(target);
