@@ -3,36 +3,51 @@ import {
   sanitizePetAiPersona,
   type PetAiPersona,
 } from '../ai/pet-ai-persona';
+import {
+  clonePetKnowledgeSkill,
+  sanitizeOptionalPetKnowledgeSkill,
+  type PetKnowledgeSkill,
+} from '../ai/pet-knowledge-skill';
 import type { PetPreferences, PetSuite } from './pet-preferences-types';
+import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import { isTemplateSeededSuite } from './pet-suite-policy';
+import { resolveSuiteAvatarSrc } from './resolve-suite-avatar-src';
 
 export interface PetSuiteCompanionIdentity {
   name: string;
   avatarSrc: string;
   aiPersona?: PetAiPersona;
+  knowledgeSkill?: PetKnowledgeSkill;
   suiteId?: string;
 }
 
 export function resolveActiveSuiteCompanionIdentity(
   preferences: PetPreferences,
+  installedAssetRegistry: InstalledAssetRegistry = {},
 ): PetSuiteCompanionIdentity {
   const fallbackPersona = createDefaultPetAiPersona();
   const activeSuite = resolveActiveSuite(preferences);
+  const knowledgeSkill = sanitizeOptionalPetKnowledgeSkill(activeSuite?.knowledgeSkill);
 
   if (!activeSuite) {
     return {
       name: fallbackPersona.identity.name,
-      avatarSrc: fallbackPersona.identity.avatarSrc ?? '',
+      avatarSrc: '',
       aiPersona: fallbackPersona,
     };
   }
+
+  const knowledgeSkillPatch = knowledgeSkill
+    ? { knowledgeSkill: clonePetKnowledgeSkill(knowledgeSkill) }
+    : {};
 
   const explicitPersona = resolveExplicitSuitePersona(activeSuite);
   if (explicitPersona) {
     return {
       name: explicitPersona.identity.name || activeSuite.name || fallbackPersona.identity.name,
-      avatarSrc: explicitPersona.identity.avatarSrc ?? '',
+      avatarSrc: resolveSuiteAvatarSrc(activeSuite, installedAssetRegistry),
       aiPersona: explicitPersona,
+      ...knowledgeSkillPatch,
       suiteId: activeSuite.id,
     };
   }
@@ -40,8 +55,9 @@ export function resolveActiveSuiteCompanionIdentity(
   if (isTemplateSeededSuite(activeSuite)) {
     return {
       name: fallbackPersona.identity.name,
-      avatarSrc: fallbackPersona.identity.avatarSrc ?? '',
+      avatarSrc: resolveSuiteAvatarSrc(activeSuite, installedAssetRegistry),
       aiPersona: fallbackPersona,
+      ...knowledgeSkillPatch,
       suiteId: activeSuite.id,
     };
   }
@@ -51,6 +67,7 @@ export function resolveActiveSuiteCompanionIdentity(
   return {
     name: suiteName,
     avatarSrc: '',
+    ...knowledgeSkillPatch,
     suiteId: activeSuite.id,
   };
 }

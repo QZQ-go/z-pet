@@ -2,8 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-15
-> 更新触发：明确 presence 续租 watchdog 与普通动作回退计时的边界
+> 最后更新：2026-10-07
+> 更新触发：核对 pool route 的 shuffle bag、公平选择、snapshot 更新与 presence 计时边界
+> Verified: 2026-10-07
+> Code-Anchor: `src/runtime/pet-scheduler.ts#createPetScheduler`
+> Code-Anchor: `src/runtime/pet-scheduler.ts#chooseRestTarget`
+> Code-Anchor: `src/runtime/pet-runtime.ts#committedSchedulerConfig`
+> Code-Anchor: `src/runtime/pet-runtime-contract.ts#PET_PRESENCE_LEASE_TIMEOUT_MS`
+> Code-Anchor: `src/pet-app/runtime-projection.ts#createPetRuntimeProjectionFromPreferences`
 
 ## 1. Purpose
 
@@ -137,9 +143,9 @@
 - `actionGroupId` 可选，用来指向当前 suite/action editor model 中的具体自由活动动作组
 - 如果没有传入候选列表，调度器使用内置四个 rest mode 的默认候选
 - 如果 trigger binding 明确把 `scheduler.free-activity` 置为 `null`，runtime 会把候选列表投影为空，从而暂停自动自由活动
-- 调度器记录 `previousRestTargetKey`，在候选池允许的情况下避免连续两次选择同一个 target / action group
+- 调度器以 shuffle bag 从候选池抽取：每个候选在一轮内只出现一次，用完后补满；补满边界在池大小允许时避开 `previousRestTargetKey`，不只是独立随机抽样后避开上次目标
 
-runtime 通过 `src/pet-app/runtime-projection.ts` 把 action editor model 的 `free-activity` 状态组投影给 scheduler。`scheduler.free-activity.pool` 表示从当前自由活动动作组池中选择；具体候选由 runtime 根据当前 action groups 与 trigger binding 过滤。
+`src/pet-app/runtime-projection.ts` 从 canonical action groups V2 和 action routes 生成 runtime DTO，runtime 再把有效的 `free-activity` 候选交给 scheduler。`scheduler.free-activity.pool` 是兼容投影中的池 sentinel，portable contract 以 pool route 的目标动作组为准；具体候选根据有效动作组、路由与素材能力过滤。
 
 ### 6.3 Interrupt and Refresh
 
@@ -150,6 +156,7 @@ runtime 通过 `src/pet-app/runtime-projection.ts` 把 action editor model 的 `
 当前实现还要求：
 
 - `updateSchedulerConfig()` 只更新 free activity delay / jitter，并立即刷新调度；
+- runtime `commit-snapshot` 以同一 generation 一次替换配置投影，只在 scheduler config 实际变化时更新调度配置，避免字段逐条更新形成中间态；
 - `updateRestTargetCandidates()` 更新可选 rest 目标，但由 runtime 决定是否随后 refresh；
 - `rescheduleActiveRestReturn()` 在动作组 duration 变化或 active free activity action group 被清理时保留已开始计时的 return timer 状态，按剩余时间重排；
 - 当当前 rest mode 对应的动作组从可用列表中消失时，runtime 会中断并回到 `idle`。

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import {
   AI_SETTINGS_KEY,
+  type AiSettingsConfiguration,
   createDefaultAiSettingsSnapshot,
   createMemoryAiSettingsStore,
   createStorageAiSettingsStore,
@@ -110,6 +111,65 @@ describe("AI settings store", () => {
       providerId: "openai-compatible",
       modelId: "gpt-4o-mini",
     })
+  })
+
+  // ZP-2026-0087：自定义 OpenAI 兼容服务的连接级认证模式。
+  test("persists non-default auth policies only for custom OpenAI-compatible services", () => {
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "none",
+    })).toMatchObject({
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "none",
+    })
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "optional",
+    })).toMatchObject({ authPolicy: "optional" })
+    // "required" 是预设默认值，保持快照省略。
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "required",
+    })).not.toHaveProperty("authPolicy")
+    // 品牌预设不接受认证模式覆盖。
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "deepseek",
+      modelId: "deepseek-v4-flash",
+      authPolicy: "none",
+    })).not.toHaveProperty("authPolicy")
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "bogus",
+    })).not.toHaveProperty("authPolicy")
+  })
+
+  test("keeps the custom auth policy on the active configuration snapshot", () => {
+    const store = createMemoryAiSettingsStore()
+    const saved = store.saveConfiguration({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      serviceName: "内网网关",
+      modelId: "local-model",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "none",
+    })
+    store.setLastUsedModel({ configurationId: saved.id, modelId: "local-model" })
+
+    expect(saved.authPolicy).toBe("none")
+    expect(store.getSnapshot()).toMatchObject({ authPolicy: "none" })
   })
 
   test("infers and migrates OpenCode Go as a service preset over OpenAI-compatible", () => {
@@ -738,6 +798,12 @@ describe("AI settings store", () => {
           source: "manual",
           apiFormat: "anthropic-messages",
         },
+        {
+          id: "gemini-3-flash",
+          enabled: true,
+          source: "manual",
+          apiFormat: "gemini-generate-content",
+        },
       ],
     })
 
@@ -746,6 +812,12 @@ describe("AI settings store", () => {
       enabled: true,
       source: "manual",
       apiFormat: "anthropic-messages",
+    })
+    expect(configuration.models).toContainEqual({
+      id: "gemini-3-flash",
+      enabled: true,
+      source: "manual",
+      apiFormat: "gemini-generate-content",
     })
     expect(withoutCredentialRefs(store.getSnapshot())).toMatchObject({
       providerId: "openai-compatible",
@@ -930,5 +1002,87 @@ describe("conversation model selections", () => {
     const clone = reloaded.getConfigurations()[0]
     clone.connectionTest!.ok = false
     expect(reloaded.getConfigurations()[0].connectionTest?.ok).toBe(true)
+  })
+
+  // ZP-2026-0089：编辑模型、地址或协议后，旧测试记录必须立即失效——
+  // 历史测试不能被误读为当前配置的可用性证据。
+  test.each([
+    ["model set", (configuration: AiSettingsConfiguration) => ({ ...configuration, models: [{ id: "second", enabled: true, source: "manual" }] })],
+    ["base url", (configuration: AiSettingsConfiguration) => ({ ...configuration, providerId: "openai-compatible", baseURL: "https://moved.example.com/v1" })],
+    ["api format", (configuration: AiSettingsConfiguration) => ({ ...configuration, providerId: "openai-compatible", apiFormat: "openai-chat-completions", baseURL: "https://example.com/v1" })],
+  ])("invalidates the recorded test after editing the %s", (_name, edit) => {
+    const store = createMemoryAiSettingsStore()
+    const original = store.saveConfiguration({
+      providerId: "openai-compatible", serviceName: "Probe", modelId: "first", baseURL: "https://example.com/v1", apiFormat: "openai-responses",
+      models: [{ id: "first", enabled: true, source: "manual" }],
+    })
+    expect(store.recordConnectionTest(original.id, { modelId: "first", ok: true, testedAt: "2026-09-27T10:00:00.000Z" }, original.testRevision)).toBe(true)
+
+    const edited = store.saveConfiguration(edit(original))
+    expect(edited.testRevision).toBeGreaterThan(original.testRevision)
+    expect(edited.connectionTest).toBeUndefined()
+    expect(store.getConfigurations().find((item) => item.id === original.id)?.connectionTest).toBeUndefined()
+    // 旧 revision 的在途测试结果也不能再写入。
+    expect(store.recordConnectionTest(original.id, { modelId: "first", ok: true, testedAt: "2026-09-27T10:05:00.000Z" }, original.testRevision)).toBe(false)
+  })
+
+  // ZP-2026-0088：连接级 discovery 记录——目录版本、最近发现时间与失效原因随连接持久化。
+  test("sanitizes and persists the connection discovery record", () => {
+    const storage = createStorageStub()
+    const store = createStorageAiSettingsStore(storage)
+    const saved = store.saveConfiguration({
+      providerId: "openai-compatible",
+      modelId: "kept-model",
+      baseURL: "https://api.example.com/v1",
+      discovery: {
+        lastSeenAt: "2026-09-27T08:00:00.000Z",
+        lastRefreshAt: "2026-09-27T08:05:00.000Z",
+        errorKind: "rate-limited",
+        statusCode: 429,
+        modelCount: 12,
+        catalogVersion: "catalog:12:1a2b3c4d",
+      },
+    })
+
+    expect(saved.discovery).toEqual({
+      lastSeenAt: "2026-09-27T08:00:00.000Z",
+      lastRefreshAt: "2026-09-27T08:05:00.000Z",
+      errorKind: "rate-limited",
+      statusCode: 429,
+      modelCount: 12,
+      catalogVersion: "catalog:12:1a2b3c4d",
+    })
+    expect(createStorageAiSettingsStore(storage).getConfigurations()[0].discovery).toEqual(saved.discovery)
+
+    // 非法字段被丢弃：未知错误类别、越界状态码、负数量与空字符串都不落盘。
+    const dirty = createMemoryAiSettingsStore({
+      configurations: [{
+        ...saved,
+        discovery: {
+          lastSeenAt: "  ",
+          errorKind: "not-an-error",
+          statusCode: 99999,
+          modelCount: -3,
+          catalogVersion: "",
+          lastRefreshAt: "2026-09-27T09:00:00.000Z",
+        },
+      }],
+    })
+    expect(dirty.getConfigurations()[0].discovery).toEqual({
+      lastRefreshAt: "2026-09-27T09:00:00.000Z",
+    })
+  })
+
+  test("keeps discovery record fields when the snapshot round-trips", () => {
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai",
+      modelId: "gpt-4o-mini",
+      discovery: { lastSeenAt: "2026-09-27T08:00:00.000Z", modelCount: 3, catalogVersion: "catalog:3:abcd0000" },
+    }).discovery).toEqual({
+      lastSeenAt: "2026-09-27T08:00:00.000Z",
+      modelCount: 3,
+      catalogVersion: "catalog:3:abcd0000",
+    })
+    expect(sanitizeAiSettingsSnapshot({ providerId: "openai", modelId: "gpt-4o-mini", discovery: {} }).discovery).toBeUndefined()
   })
 })

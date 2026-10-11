@@ -6,7 +6,8 @@ export type AiCredentialSource = "stored" | "env"
 export type AiCredentialAvailableResult = {
   status: "available"
   source: AiCredentialSource
-  key: string
+  /** ZP-2026-0085：只有需要 TS 侧发起请求（sdk fetch）时才解析并携带明文。 */
+  key?: string
   envVarName?: string
 }
 
@@ -22,6 +23,11 @@ export type ResolveAiCredentialInput = {
   providerId: string
   credentialRef?: string
   storedKey?: string
+  /**
+   * ZP-2026-0085：intent store 无法提供明文时的存在性信号（refs 集合）。
+   * native 路径只需要它就能判定 available；sdk fetch 路径仍需 storedKey。
+   */
+  storedConfigured?: boolean
   env: Readonly<Record<string, string | undefined>>
   envVarNames: readonly string[]
 }
@@ -39,6 +45,13 @@ export function resolveAiCredential(input: ResolveAiCredentialInput): AiCredenti
       status: "available",
       source: "stored",
       key: storedKey,
+    }
+  }
+
+  if (input.storedConfigured) {
+    return {
+      status: "available",
+      source: "stored",
     }
   }
 

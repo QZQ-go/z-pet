@@ -5,9 +5,43 @@ import { createDefaultPetAppearanceConfig, replacePetAssetSource } from '../asse
 import { resolveContainedImageRect } from '../asset-store/pet-geometry';
 import { type AlphaRaster, createAlphaHitTester, isAlphaHit, mapViewportPointToImagePixel } from './pet-hit-test';
 import { createPetImageManager } from '../asset-store/pet-image-manager';
+import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
+import type { PetMode } from './pet-state';
+
+vi.mock('../diagnostics/local-diagnostic-producer', () => ({ recordRendererDiagnostic: vi.fn() }));
 
 const imageLoadCalls: string[] = [];
 let originalCreateElement: typeof document.createElement;
+let canvasContext: {
+  drawImage: ReturnType<typeof vi.fn>;
+  getImageData: ReturnType<typeof vi.fn>;
+};
+let getCanvasContext: ReturnType<typeof vi.fn>;
+
+const snapshot = { assetKey: 'idle', src: '/idle.webp', hitTestSrc: '/idle-mask.webp' };
+const hitArgs = {
+  mode: 'idle' as const,
+  cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+  point: { x: 1, y: 1 },
+};
+
+function createDisplayedImage() {
+  const card = document.createElement('div');
+  card.className = 'pet-card';
+  const image = document.createElement('img');
+  image.src = snapshot.src;
+  image.style.width = '10px';
+  image.style.height = '10px';
+  Object.defineProperties(image, {
+    complete: { configurable: true, value: true },
+    naturalWidth: { configurable: true, value: 2 },
+    naturalHeight: { configurable: true, value: 2 },
+  });
+  vi.spyOn(image, 'getBoundingClientRect').mockReturnValue({ ...hitArgs.cardRect, x: 0, y: 0, toJSON: () => ({}) });
+  card.append(image);
+  document.body.append(card);
+  return { card, image };
+}
 
 class MockImage {
   naturalWidth = 2;
@@ -45,8 +79,19 @@ function createSnapshotResolver() {
 describe('pet-hit-test', () => {
   beforeEach(() => {
     imageLoadCalls.length = 0;
+    vi.mocked(recordRendererDiagnostic).mockClear();
     originalCreateElement = document.createElement.bind(document);
     vi.stubGlobal('Image', MockImage);
+    canvasContext = {
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([
+        0, 0, 0, 255,
+        0, 0, 0, 255,
+        0, 0, 0, 255,
+        0, 0, 0, 255,
+      ]) })),
+    };
+    getCanvasContext = vi.fn(() => canvasContext);
     vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
       if (tagName !== 'canvas') {
         return originalCreateElement(tagName);
@@ -55,17 +100,7 @@ describe('pet-hit-test', () => {
       return {
         width: 0,
         height: 0,
-        getContext: () => ({
-          drawImage: vi.fn(),
-          getImageData: () => ({
-            data: new Uint8ClampedArray([
-              0, 0, 0, 255,
-              0, 0, 0, 255,
-              0, 0, 0, 255,
-              0, 0, 0, 255,
-            ]),
-          }),
-        }),
+        getContext: getCanvasContext,
       } as unknown as HTMLCanvasElement;
     });
   });
@@ -73,6 +108,8 @@ describe('pet-hit-test', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
+    document.body.replaceChildren();
   });
 
   it('centers the contained image rect inside a taller subject frame', () => {
@@ -242,7 +279,7 @@ describe('pet-hit-test', () => {
     expect(imageLoadCalls).toEqual(['/idle-hit.webp']);
   });
 
-  it('reuses cached rasters for repeated resolved asset keys', async () => {
+  it('does not reuse a shared mask when the displayed source changes', async () => {
     const resolveSnapshot = vi.fn((slot: PetMode) => ({
       slot,
       assetKey: 'shared-mask',
@@ -262,22 +299,16 @@ describe('pet-hit-test', () => {
       point: { x: 1, y: 1 },
     });
 
-    expect(imageLoadCalls).toEqual(['/shared-mask.webp']);
+    expect(imageLoadCalls).toEqual(['/shared-mask.webp', '/shared-mask.webp']);
   });
 
   it('reloads the raster when the same asset key resolves to a different hit test source', async () => {
     const resolveSnapshot = vi.fn()
-      .mockReturnValueOnce({
+      .mockReturnValue({
         slot: 'idle',
         assetKey: 'shared-mask',
         src: '/idle.webp',
         hitTestSrc: '/shared-mask-a.webp',
-      })
-      .mockReturnValueOnce({
-        slot: 'idle',
-        assetKey: 'shared-mask',
-        src: '/idle.webp',
-        hitTestSrc: '/shared-mask-b.webp',
       });
     const tester = createAlphaHitTester({ resolveSnapshot });
 
@@ -285,6 +316,12 @@ describe('pet-hit-test', () => {
       mode: 'idle',
       cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
       point: { x: 1, y: 1 },
+    });
+    resolveSnapshot.mockReturnValue({
+      slot: 'idle',
+      assetKey: 'shared-mask',
+      src: '/idle.webp',
+      hitTestSrc: '/shared-mask-b.webp',
     });
     await tester.isInteractiveAt({
       mode: 'idle',
@@ -301,7 +338,7 @@ describe('pet-hit-test', () => {
     expect(button.tagName).toBe('BUTTON');
   });
 
-  it('falls back to card bounds when the resolved raster cannot be loaded', async () => {
+  it('keeps the whole card click-through when the raster cannot be loaded', async () => {
     class RejectingImage extends MockImage {
       async decode(): Promise<void> {
         throw new Error('decode failed');
@@ -323,7 +360,7 @@ describe('pet-hit-test', () => {
       mode: 'idle',
       cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
       point: { x: 5, y: 5 },
-    })).resolves.toBe(true);
+    })).resolves.toBe(false);
 
     await expect(tester.isInteractiveAt({
       mode: 'idle',
@@ -331,5 +368,313 @@ describe('pet-hit-test', () => {
       point: { x: 15, y: 15 },
     })).resolves.toBe(false);
   });
+
+  it('uses the renderer snapshot without consulting the legacy mode resolver', async () => {
+    const resolveSnapshot = vi.fn(() => ({ ...snapshot, hitTestSrc: '/legacy.webp' }));
+    const tester = createAlphaHitTester({ resolveSnapshot });
+    await expect(tester.isInteractiveAt({ ...hitArgs, snapshot })).resolves.toBe(true);
+    expect(tester.isInteractiveAtSettled?.({ ...hitArgs, snapshot })).toBe(true);
+    expect(resolveSnapshot).not.toHaveBeenCalled();
+    expect(imageLoadCalls).toEqual([snapshot.hitTestSrc]);
+  });
+
+  it('treats an explicitly absent visual as a miss without a fallback source', async () => {
+    const resolveSnapshot = vi.fn(() => snapshot);
+    const tester = createAlphaHitTester({ resolveSnapshot });
+    await expect(tester.isInteractiveAt({ ...hitArgs, snapshot: null })).resolves.toBe(false);
+    expect(tester.isInteractiveAtSettled?.({ ...hitArgs, snapshot: null })).toBe(false);
+    expect(resolveSnapshot).not.toHaveBeenCalled();
+    expect(imageLoadCalls).toEqual([]);
+  });
+
+  it('reuses the same complete snapshot across modes and explicit invalidation', async () => {
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    await tester.isInteractiveAt(hitArgs);
+    tester.invalidate?.('window-visible');
+    await tester.isInteractiveAt({ ...hitArgs, mode: 'working' });
+    expect(imageLoadCalls).toEqual([snapshot.hitTestSrc]);
+    expect(tester.isInteractiveAtSettled?.(hitArgs)).toBe(true);
+  });
+
+  it('settled queries remain conservative and do not start or duplicate pending decodes', async () => {
+    let finishDecode!: () => void;
+    vi.stubGlobal('Image', class extends MockImage {
+      decode() { return new Promise<void>((resolve) => { finishDecode = resolve; }); }
+    });
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    expect(tester.isInteractiveAtSettled?.(hitArgs)).toBe(false);
+    expect(imageLoadCalls).toEqual([]);
+    const first = tester.isInteractiveAt(hitArgs);
+    const second = tester.isInteractiveAt(hitArgs);
+    expect(tester.isInteractiveAtSettled?.(hitArgs)).toBe(false);
+    expect(imageLoadCalls).toEqual([snapshot.hitTestSrc]);
+    finishDecode();
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+    expect(tester.isInteractiveAtSettled?.(hitArgs)).toBe(true);
+  });
+
+  it('rejects a legacy resolver result that became stale during decoding', async () => {
+    let finishDecode!: () => void;
+    vi.stubGlobal('Image', class extends MockImage {
+      decode() { return new Promise<void>((resolve) => { finishDecode = resolve; }); }
+    });
+    let current = snapshot;
+    const tester = createAlphaHitTester({ resolveSnapshot: () => current });
+    const pending = tester.isInteractiveAt(hitArgs);
+    current = { ...snapshot, hitTestSrc: '/new-mask.webp' };
+    finishDecode();
+    await expect(pending).resolves.toBe(false);
+    expect(tester.isInteractiveAtSettled?.(hitArgs)).toBe(false);
+  });
+
+  it('synchronously rejects transparent pixels after a successful raster load', async () => {
+    canvasContext.getImageData.mockReturnValue({ data: new Uint8ClampedArray([
+      0, 0, 0, 0, 0, 0, 0, 255,
+      0, 0, 0, 128, 0, 0, 0, 127,
+    ]) });
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+    expect(tester.isInteractiveAtSettled?.(hitArgs)).toBe(false);
+    expect(tester.isInteractiveAtSettled?.({ ...hitArgs, point: { x: 8, y: 1 } })).toBe(true);
+    expect(tester.isInteractiveAtSettled?.({ ...hitArgs, point: { x: 1, y: 8 } })).toBe(true);
+    expect(tester.isInteractiveAtSettled?.({ ...hitArgs, point: { x: 8, y: 8 } })).toBe(false);
+  });
+
+  it('uses exponential backoff with a bounded delay without repeating identical diagnostics', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('Image', class extends MockImage {
+      async decode() { throw new Error('unavailable'); }
+    });
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    await tester.isInteractiveAt(hitArgs);
+    for (const delay of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+      const previousLoads = imageLoadCalls.length;
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      await tester.isInteractiveAt(hitArgs);
+      expect(imageLoadCalls).toHaveLength(previousLoads);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+      expect(imageLoadCalls).toHaveLength(previousLoads + 1);
+    }
+    expect(recordRendererDiagnostic).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers after explicit invalidation without waiting for the retry deadline', async () => {
+    let fail = true;
+    vi.stubGlobal('Image', class extends MockImage {
+      async decode() { if (fail) throw new Error('protocol unavailable'); }
+    });
+    const onDiagnostic = vi.fn();
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot, onDiagnostic });
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+    fail = false;
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+    tester.invalidate?.('protocol-ready');
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(true);
+    expect(imageLoadCalls).toHaveLength(2);
+    expect(onDiagnostic.mock.calls.map(([event]) => event.phase)).toEqual(['decode', 'ready']);
+    expect(recordRendererDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'pet-hit-test-raster-recovered' }));
+  });
+
+  it('retries a stable unsupported environment only after explicit invalidation', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('Image', undefined);
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+    vi.stubGlobal('Image', MockImage);
+    await vi.advanceTimersByTimeAsync(600_000);
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+    expect(imageLoadCalls).toEqual([]);
+    tester.invalidate?.();
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(true);
+  });
+
+  it('times out a stalled decode and ignores its late success while a fresh retry recovers', async () => {
+    vi.useFakeTimers();
+    let finishOldDecode!: () => void;
+    vi.stubGlobal('Image', class extends MockImage {
+      decode() { return new Promise<void>((resolve) => { finishOldDecode = resolve; }); }
+    });
+    const onDiagnostic = vi.fn();
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot, onDiagnostic });
+    const pending = tester.isInteractiveAt(hitArgs);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(pending).resolves.toBe(false);
+    expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({ phase: 'timeout' }));
+    finishOldDecode();
+    await Promise.resolve();
+    expect(tester.isInteractiveAtSettled?.(hitArgs)).toBe(false);
+    vi.stubGlobal('Image', MockImage);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(true);
+  });
+
+  it.each(['image-not-ready', 'canvas-context', 'draw-image', 'get-image-data', 'security-error'] as const)(
+    'classifies %s failures and permits recovery', async (phase) => {
+      if (phase === 'image-not-ready') {
+        vi.stubGlobal('Image', class extends MockImage { naturalWidth = 0; });
+      } else if (phase === 'canvas-context') {
+        getCanvasContext.mockReturnValue(null);
+      } else if (phase === 'draw-image') {
+        canvasContext.drawImage.mockImplementation(() => { throw new Error('draw failed'); });
+      } else {
+        canvasContext.getImageData.mockImplementation(() => {
+          throw phase === 'security-error' ? new DOMException('tainted canvas', 'SecurityError') : new Error('read failed');
+        });
+      }
+      const onDiagnostic = vi.fn();
+      const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot, onDiagnostic });
+      await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+      expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({ phase, snapshot, retry: true }));
+      vi.stubGlobal('Image', MockImage);
+      getCanvasContext.mockReturnValue(canvasContext);
+      canvasContext.drawImage.mockReset();
+      canvasContext.getImageData.mockReturnValue({ data: new Uint8ClampedArray(16).fill(255) });
+      tester.invalidate?.();
+      await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(true);
+    },
+  );
+
+  it('keeps raw source URLs and errors out of persistent diagnostic input', async () => {
+    const privateSnapshot = {
+      assetKey: '/Users/private/secret-suite',
+      src: 'asset://localhost/Users/private/secret.webp?token=private-token',
+      hitTestSrc: 'data:image/png;base64,private-pixels',
+    };
+    vi.stubGlobal('Image', class extends MockImage {
+      async decode() { throw new Error(privateSnapshot.src); }
+    });
+    const onDiagnostic = vi.fn();
+    const tester = createAlphaHitTester({ resolveSnapshot: () => privateSnapshot, onDiagnostic });
+    await tester.isInteractiveAt(hitArgs);
+    const diagnostic = vi.mocked(recordRendererDiagnostic).mock.calls[0][0];
+    const serialized = JSON.stringify(diagnostic);
+    expect(serialized).not.toContain('private');
+    expect(serialized).not.toContain('Users');
+    expect(diagnostic.error).toBeUndefined();
+    expect(diagnostic.payload).toMatchObject({ phase: 'decode', srcKind: 'asset', hitTestSrcKind: 'data' });
+    expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({ snapshot: privateSnapshot, error: expect.any(Error) }));
+  });
+
+  it('ignores exceptions from optional in-memory diagnostic observers', async () => {
+    vi.stubGlobal('Image', class extends MockImage { async decode() { throw new Error('fail'); } });
+    const tester = createAlphaHitTester({
+      resolveSnapshot: () => snapshot,
+      onDiagnostic: () => { throw new Error('observer failed'); },
+    });
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+  });
+
+  it('sets anonymous CORS before assigning the image source', async () => {
+    const ordering: string[] = [];
+    vi.stubGlobal('Image', class extends MockImage {
+      set crossOrigin(value: string) { ordering.push(`cors:${value}`); }
+      set src(value: string) { ordering.push(`src:${value}`); }
+    });
+    await createAlphaHitTester({ resolveSnapshot: () => snapshot }).isInteractiveAt(hitArgs);
+    expect(ordering).toEqual(['cors:anonymous', `src:${snapshot.hitTestSrc}`]);
+  });
+
+  it.each(['synchronous-load', 'already-complete'] as const)('handles %s images without decode()', async (mode) => {
+    const removeEventListener = vi.fn();
+    vi.stubGlobal('Image', class extends EventTarget {
+      naturalWidth = 2;
+      naturalHeight = 2;
+      complete = mode === 'already-complete';
+      set src(_value: string) {
+        if (mode === 'synchronous-load') this.dispatchEvent(new Event('load'));
+      }
+      removeEventListener(...args: Parameters<EventTarget['removeEventListener']>) {
+        removeEventListener(...args);
+        super.removeEventListener(...args);
+      }
+    });
+    await expect(createAlphaHitTester({ resolveSnapshot: () => snapshot }).isInteractiveAt(hitArgs)).resolves.toBe(true);
+    expect(removeEventListener).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails safely for already-complete broken images without decode()', async () => {
+    vi.stubGlobal('Image', class extends EventTarget {
+      complete = true;
+      naturalWidth = 0;
+      naturalHeight = 0;
+    });
+    const onDiagnostic = vi.fn();
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot, onDiagnostic });
+    await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
+    expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({ phase: 'image-not-ready' }));
+  });
+
+  it('checks the displayed image readiness and source even when the raster is cached', async () => {
+    const { image } = createDisplayedImage();
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    const args = { ...hitArgs, snapshot, image };
+    await expect(tester.isInteractiveAt(args)).resolves.toBe(true);
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(true);
+    Object.defineProperty(image, 'complete', { configurable: true, value: false });
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(false);
+    Object.defineProperty(image, 'complete', { configurable: true, value: true });
+    image.src = '/new-image.webp';
+    await expect(tester.isInteractiveAt(args)).resolves.toBe(false);
+    image.src = snapshot.src;
+    Object.defineProperty(image, 'currentSrc', { configurable: true, value: 'https://elsewhere.test/old.webp' });
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(false);
+    await expect(tester.isInteractiveAt({ ...args, image: null })).resolves.toBe(false);
+  });
+
+  it('returns immediately for an unready visual instead of waiting on a raster decode', async () => {
+    const { image } = createDisplayedImage();
+    Object.defineProperty(image, 'complete', { configurable: true, value: false });
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    await expect(tester.isInteractiveAt({ ...hitArgs, snapshot, image })).resolves.toBe(false);
+    expect(imageLoadCalls).toEqual([]);
+  });
+
+  it('does not accept a source replacement while its old raster is decoding', async () => {
+    const { image } = createDisplayedImage();
+    let finishDecode!: () => void;
+    vi.stubGlobal('Image', class extends MockImage {
+      decode() { return new Promise<void>((resolve) => { finishDecode = resolve; }); }
+    });
+    const displayedSnapshot = { ...snapshot };
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    const pending = tester.isInteractiveAt({ ...hitArgs, snapshot: displayedSnapshot, image });
+    image.src = '/new-image.webp';
+    displayedSnapshot.src = '/new-image.webp';
+    finishDecode();
+    await expect(pending).resolves.toBe(false);
+  });
+
+  it('rejects flipping visuals and accounts for live DOM opacity', async () => {
+    const { card, image } = createDisplayedImage();
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    const args = { ...hitArgs, snapshot, image };
+    await expect(tester.isInteractiveAt(args)).resolves.toBe(true);
+    expect(tester.isInteractiveAtSettled?.({ ...args, transitioning: true })).toBe(false);
+    card.classList.add('pet-card--flipping');
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(false);
+    card.classList.remove('pet-card--flipping');
+    image.style.opacity = '0.4';
+    await expect(tester.isInteractiveAt(args)).resolves.toBe(false);
+  });
+
+  it('resamples image source and DOM geometry after asynchronous decoding', async () => {
+    const { image } = createDisplayedImage();
+    let finishDecode!: () => void;
+    vi.stubGlobal('Image', class extends MockImage {
+      decode() { return new Promise<void>((resolve) => { finishDecode = resolve; }); }
+    });
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    const args = { ...hitArgs, snapshot, image };
+    const pending = tester.isInteractiveAt(args);
+    vi.mocked(image.getBoundingClientRect).mockReturnValue({
+      ...hitArgs.cardRect, left: 20, right: 30, x: 20, y: 0, toJSON: () => ({}),
+    });
+    finishDecode();
+    await expect(pending).resolves.toBe(false);
+    expect(tester.isInteractiveAtSettled?.({ ...args, point: { x: 21, y: 1 } })).toBe(true);
+    image.src = '/changed.webp';
+    expect(tester.isInteractiveAtSettled?.({ ...args, point: { x: 21, y: 1 } })).toBe(false);
+  });
 });
-import type { PetMode } from './pet-state';

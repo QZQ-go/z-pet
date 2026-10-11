@@ -6,6 +6,7 @@ import {
   resolveBundledSystemGalleryItemAssetId,
 } from './pet-bundled-assets';
 import type { SuiteAppearanceRefs } from '../state/pet-preferences';
+import petXiaozAvatarUrl from '../assets/pet-xiaoz-avatar.webp';
 
 export interface AssetRegistryEntry {
   type: 'system' | 'user';
@@ -38,6 +39,9 @@ export const DEFAULT_SYSTEM_ASSET_IDS = {
   'expression-confused': 'default-pet/expression-confused',
 } as const satisfies Record<PetVisualSlot, string>;
 
+/** Stable built-in asset id used by the default suite's explicit avatar. */
+export const DEFAULT_SYSTEM_AVATAR_ASSET_ID = 'default-pet/avatar';
+
 export const DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS = {
   'rest-phone': [
     'default-pet/rest-phone',
@@ -56,6 +60,12 @@ export const DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS = {
 } as const satisfies Partial<Record<PetVisualSlot, readonly string[]>>;
 
 export const BUILT_IN_ASSET_REGISTRY: Record<string, AssetRegistryEntry> = {
+  [DEFAULT_SYSTEM_AVATAR_ASSET_ID]: {
+    type: 'system',
+    assetId: DEFAULT_SYSTEM_AVATAR_ASSET_ID,
+    src: petXiaozAvatarUrl,
+    hitTestSrc: petXiaozAvatarUrl,
+  },
   ...Object.fromEntries(
     Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => {
       const src = DEFAULT_BUNDLED_PET_ASSET_SOURCES[slot as PetVisualSlot];

@@ -44,16 +44,16 @@ export function renderRoutingMenu({
   const groups = new Map<string, ChatModelOption[]>();
   for (const option of options) groups.set(option.configurationId, [...(groups.get(option.configurationId) ?? []), option]);
   return `
-    <div id="${escapeHtml(id)}" class="pet-chat-composer__route-menu pet-context-menu" role="dialog" aria-label="选择聊天模型"${isOpen ? '' : ' hidden'}>
-      <input class="pet-ui-input pet-chat-composer__model-search" type="search" data-chat-model-search aria-label="搜索模型或连接" placeholder="搜索模型或连接" autocomplete="off" />
+    <div id="${escapeHtml(id)}" class="pet-chat-composer__route-menu pet-ui-menu" role="dialog" aria-label="选择聊天模型"${isOpen ? '' : ' hidden'}>
+      <input class="pet-ui-search-input pet-chat-composer__model-search" type="search" data-chat-model-search aria-label="搜索模型或连接" placeholder="搜索模型或连接" autocomplete="off" />
       <div class="pet-chat-composer__model-list" role="menu" aria-label="聊天模型">
         ${[...groups.values()].map((group) => `
-          <div class="pet-context-menu__group" data-chat-model-group role="group" aria-label="${escapeHtml(group[0].connectionName)}">
+          <div class="pet-chat-composer__model-group" data-chat-model-group role="group" aria-label="${escapeHtml(group[0].connectionName)}">
             <div class="pet-chat-composer__model-group-label">${escapeHtml(group[0].connectionName)}</div>
             ${group.map((option) => `
-              <button class="pet-context-menu__action pet-chat-composer__route-option" data-chat-model-option="${escapeHtml(option.key)}" data-chat-model-search-text="${escapeHtml([option.connectionName, option.label, option.modelId].join(' ').toLocaleLowerCase())}" type="button" role="menuitemradio" aria-checked="${option.key === currentValue}">
+              <button class="pet-ui-menu__item pet-chat-composer__route-option" data-chat-model-option="${escapeHtml(option.key)}" data-chat-model-search-text="${escapeHtml([option.connectionName, option.label, option.modelId].join(' ').toLocaleLowerCase())}" type="button" role="menuitemradio" aria-checked="${option.key === currentValue}">
                 <span title="${escapeHtml(option.modelId)}">${escapeHtml(option.label)}${option.label !== option.modelId ? `<small>${escapeHtml(option.modelId)}</small>` : ''}</span>
-                ${option.key === currentValue ? '<span aria-hidden="true">✓</span>' : ''}
+                <span class="pet-chat-composer__route-option-check" aria-hidden="true">${option.key === currentValue ? '✓' : ''}</span>
               </button>
             `).join('')}
           </div>

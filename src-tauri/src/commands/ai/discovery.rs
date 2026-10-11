@@ -110,7 +110,19 @@ pub(crate) async fn discover_openai_models(
     base_url: Option<String>,
     discovery_path: String,
 ) -> AiModelDiscoveryResult {
-    let normalized_base_url = resolve_ai_models_base_url(&provider_id, base_url);
+    let Some(normalized_base_url) = resolve_ai_models_base_url(&provider_id, base_url) else {
+        return AiModelDiscoveryResult {
+            ok: false,
+            provider_id,
+            base_url: None,
+            api_format,
+            endpoint_path: Some(format!("GET {}", discovery_path)),
+            models: Vec::new(),
+            last_seen_at: None,
+            status_code: None,
+            error_kind: Some("missing-base-url".to_string()),
+        };
+    };
     let redacted_base_url = redact_url_origin(&normalized_base_url);
     let endpoint_path = Some(format!("GET {}", discovery_path));
     let client = match reqwest::Client::builder()
@@ -159,7 +171,9 @@ pub(crate) async fn discover_openai_models(
 
     let status = response.status();
     let status_code = Some(status.as_u16());
-    let body = response.text().await.unwrap_or_default();
+    let body = super::response_budget::read_bounded_response_body(response)
+        .await
+        .unwrap_or_default();
 
     if !status.is_success() {
         return AiModelDiscoveryResult {
@@ -270,11 +284,40 @@ pub(crate) fn parse_openai_model_supported_modality(item: &Value, modality: &str
         })
 }
 
+/// ZP-2026-0088：lastSeenAt 使用 ISO 8601 UTC；旧持久化里的 "unix:<secs>" 由前端兼容解析。
 pub(crate) fn current_timestamp_string() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     match SystemTime::now().duration_since(UNIX_EPOCH) {
-        Ok(duration) => format!("unix:{}", duration.as_secs()),
-        Err(_) => "unix:0".to_string(),
+        Ok(duration) => {
+            let seconds = duration.as_secs();
+            // 天数的 civil-date 转换（Howard Hinnant 算法），避免引入 chrono 依赖。
+            let days = (seconds / 86_400) as i64;
+            let secs_of_day = seconds % 86_400;
+            let civil = civil_from_days(days);
+            format!(
+                "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.000Z",
+                civil.0,
+                civil.1,
+                civil.2,
+                secs_of_day / 3_600,
+                (secs_of_day % 3_600) / 60,
+                secs_of_day % 60
+            )
+        }
+        Err(_) => "1970-01-01T00:00:00.000Z".to_string(),
     }
+}
+
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
 }

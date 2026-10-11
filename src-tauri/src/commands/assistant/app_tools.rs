@@ -1,0 +1,1449 @@
+//! Host-owned application tools: versioned capability manifest, local
+//! read-only execution and host-forwarded app operations (ZP-2026-0073).
+//!
+//! The native broker owns validation, budgets, audit records and the waiting
+//! state; the pet chat window executes the app-facing half through the resolve
+//! command after its own checks and any required user confirmation.
+use super::inbox;
+use super::{fail, valid_id, Suite};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use tokio::sync::oneshot;
+
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 5;
+const MAX_RESULT_BYTES: usize = 64 * 1024;
+const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
+const MAX_ARRAY_ITEMS: usize = 128;
+const MAX_INBOX_TOOL_CALLS: usize = 16;
+
+pub(crate) const APP_TOOL_NAMES: &[&str] = &[
+    "app_list_capabilities",
+    "app_explain_workflow",
+    "suite_list",
+    "ai_connection_list",
+    "inbox_status",
+    "suite_package_select",
+    "suite_package_inspect",
+    "suite_package_preview_install",
+    "suite_package_install",
+    "suite_activate",
+    "skills_list",
+    "skills_load",
+    "skills_read_reference",
+    "skills_set_external_discovery",
+    "pet_hatch_start",
+    "pet_hatch_status",
+    "pet_hatch_cancel",
+    "pet_hatch_prepare_install",
+];
+
+/// Low-sensitive projection of one pending host-executed app tool call.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HostRequest {
+    pub id: String,
+    pub task_id: String,
+    pub tool: String,
+    /// `auto` executes without user interaction; `confirm` renders a host card.
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suite_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pet_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hatch_description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interaction_profile: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hatch_task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox: Option<InboxFacts>,
+    pub created_at: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InboxFacts {
+    pub source_kind: String,
+    pub payload_sha256: String,
+    pub payload_bytes: u64,
+    pub operation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferences_revision: Option<u64>,
+}
+
+pub(crate) enum AppToolPlan {
+    Local(LocalExecution),
+    Host {
+        request: HostRequest,
+        receiver: oneshot::Receiver<Value>,
+    },
+}
+
+pub(crate) enum LocalExecution {
+    Capabilities,
+    Workflow(&'static str),
+    SuiteList,
+    InboxStatus,
+    SkillList,
+    SkillLoad(String),
+    SkillReadReference {
+        skill_id: String,
+        path: String,
+        offset: usize,
+        limit: usize,
+        expected_hash: Option<String>,
+    },
+    HatchStatus(String),
+    HatchCancel(String),
+    HatchPrepareInstall(String),
+}
+
+pub(crate) struct ParsedAppTool {
+    pub name: String,
+    pub request_id: Option<String>,
+    pub suite_id: Option<String>,
+    pub payload_path: Option<String>,
+    pub preview_fingerprint: Option<String>,
+    pub workflow: Option<&'static str>,
+    pub skill_id: Option<String>,
+    pub enabled: Option<bool>,
+    pub pet_name: Option<String>,
+    pub hatch_description: Option<String>,
+    pub style: Option<String>,
+    pub reference_path: Option<String>,
+    pub reference_offset: Option<usize>,
+    pub reference_limit: Option<usize>,
+    pub reference_expected_hash: Option<String>,
+    pub interaction_profile: Option<Value>,
+    pub hatch_task_id: Option<String>,
+}
+
+#[derive(Clone)]
+pub(super) struct ReferenceAuditIdentity {
+    pub(super) skill_id: String,
+    pub(super) path: String,
+}
+
+impl ParsedAppTool {
+    pub(super) fn reference_audit_identity(&self) -> Option<ReferenceAuditIdentity> {
+        (self.name == "skills_read_reference").then(|| ReferenceAuditIdentity {
+            skill_id: self.skill_id.clone().expect("validated skill id"),
+            path: self.payload_path.clone().expect("validated reference path"),
+        })
+    }
+
+    pub(crate) fn new(name: &str, args: &Value) -> Result<Self, &'static str> {
+        let object = args.as_object().ok_or("invalid-arguments")?;
+        if !APP_TOOL_NAMES.contains(&name) {
+            return Err("unsupported-tool");
+        }
+        let fields: &[&str] = match name {
+            "app_list_capabilities"
+            | "suite_list"
+            | "ai_connection_list"
+            | "inbox_status"
+            | "skills_list" => &[],
+            "app_explain_workflow" => &["workflow"],
+            "suite_package_select" => &["path"],
+            "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
+            "suite_package_install" => &["requestId", "previewFingerprint"],
+            "suite_activate" => &["suiteId"],
+            "skills_load" => &["skillId"],
+            "skills_read_reference" => &["skillId", "path", "offset", "limit", "expectedHash"],
+            "skills_set_external_discovery" => &["enabled"],
+            "pet_hatch_start" => &[
+                "petName",
+                "description",
+                "style",
+                "referencePath",
+                "interactionProfile",
+            ],
+            "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => &["taskId"],
+            _ => return Err("unsupported-tool"),
+        };
+        if object.keys().any(|key| !fields.contains(&key.as_str())) {
+            return Err("invalid-arguments");
+        }
+        let valid_id_arg = |value: Option<&Value>| -> Result<Option<String>, &'static str> {
+            match value {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::String(value)) if valid_id(value) => Ok(Some(value.clone())),
+                _ => Err("invalid-arguments"),
+            }
+        };
+        // Skill ids carry a source prefix (`builtin/`, `import/`, `global:<eco>/`)
+        // so they need their own bounded charset instead of the shared id rule.
+        let valid_skill_id_arg = |value: Option<&Value>| -> Result<Option<String>, &'static str> {
+            match value {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::String(value)) if crate::commands::skills::valid_skill_id(value) => {
+                    Ok(Some(value.clone()))
+                }
+                _ => Err("invalid-arguments"),
+            }
+        };
+        // Hatch task ids are opaque `hatch-<hex>` tokens from the facade.
+        let valid_hatch_task_id_arg =
+            |value: Option<&Value>| -> Result<Option<String>, &'static str> {
+                match value {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(value)) if valid_hatch_task_id(value) => {
+                        Ok(Some(value.clone()))
+                    }
+                    _ => Err("invalid-arguments"),
+                }
+            };
+        let bounded_hatch_text =
+            |value: Option<&Value>, max: usize| -> Result<Option<String>, &'static str> {
+                match value {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(value)) => {
+                        let trimmed = value.trim();
+                        if trimmed.chars().any(|c| c.is_control()) || trimmed.len() > max {
+                            Err("invalid-arguments")
+                        } else if trimmed.is_empty() {
+                            // Optional hatch texts collapse to absent; required
+                            // fields reject absence at the required-argument gate.
+                            Ok(None)
+                        } else {
+                            Ok(Some(value.clone()))
+                        }
+                    }
+                    _ => Err("invalid-arguments"),
+                }
+            };
+        let request_id = valid_id_arg(args.get("requestId"))?;
+        let suite_id = valid_id_arg(args.get("suiteId"))?;
+        let skill_id = valid_skill_id_arg(args.get("skillId"))?;
+        let reference_offset = match args.get("offset") {
+            None => None,
+            Some(Value::Null) => return Err("invalid-arguments"),
+            Some(Value::Number(value)) => value
+                .as_u64()
+                .and_then(|value| usize::try_from(value).ok())
+                .filter(|value| (1..=100_000_000).contains(value))
+                .ok_or("invalid-arguments")
+                .map(Some)?,
+            _ => return Err("invalid-arguments"),
+        };
+        let reference_limit = match args.get("limit") {
+            None => None,
+            Some(Value::Null) => return Err("invalid-arguments"),
+            Some(Value::Number(value)) => value
+                .as_u64()
+                .and_then(|value| usize::try_from(value).ok())
+                .filter(|value| (1..=100_000).contains(value))
+                .ok_or("invalid-arguments")
+                .map(Some)?,
+            _ => return Err("invalid-arguments"),
+        };
+        let reference_expected_hash = match args.get("expectedHash") {
+            None => None,
+            Some(Value::Null) => return Err("invalid-arguments"),
+            Some(Value::String(value))
+                if value.len() == 64
+                    && value
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f')) =>
+            {
+                Some(value.to_ascii_lowercase())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let pet_name = bounded_hatch_text(args.get("petName"), 80)?;
+        let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
+        let style = bounded_hatch_text(args.get("style"), 240)?;
+        let hatch_task_id = valid_hatch_task_id_arg(args.get("taskId"))?;
+        let payload_path = match args.get("path") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if !value.trim().is_empty() && !value.contains('\0') && value.len() <= 4096 =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let reference_path = match args.get("referencePath") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if !value.trim().is_empty() && !value.contains('\0') && value.len() <= 4096 =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        if name == "skills_read_reference"
+            && (skill_id.is_none()
+                || payload_path.is_none()
+                || !payload_path.as_deref().is_some_and(valid_reference_path)
+                || reference_offset.is_some_and(|offset| offset > 1)
+                    && reference_expected_hash.is_none())
+        {
+            return Err("invalid-arguments");
+        }
+        let interaction_profile = match args.get("interactionProfile") {
+            None | Some(Value::Null) => None,
+            Some(profile) => Some(
+                crate::commands::hatch_tasks::interaction::validate_interaction_profile(profile)
+                    .map_err(|_| "invalid-arguments")?,
+            ),
+        };
+        let preview_fingerprint = match args.get("previewFingerprint") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()) =>
+            {
+                Some(value.to_ascii_lowercase())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let enabled = match args.get("enabled") {
+            None | Some(Value::Null) => None,
+            Some(Value::Bool(value)) => Some(*value),
+            _ => return Err("invalid-arguments"),
+        };
+        let workflow = match name {
+            "app_explain_workflow" => match args.get("workflow").and_then(Value::as_str) {
+                Some("import-pet-package") => Some("import-pet-package"),
+                Some("activate-suite") => Some("activate-suite"),
+                _ => return Err("invalid-arguments"),
+            },
+            _ => None,
+        };
+        // Required arguments are enforced here so the plan stage only sees
+        // structurally complete calls, mirroring the worker contract.
+        match name {
+            "suite_package_inspect" | "suite_package_preview_install" => {
+                if request_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "suite_package_install" => {
+                if request_id.is_none() || preview_fingerprint.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "suite_activate" => {
+                if suite_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "skills_load" => {
+                if skill_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "skills_read_reference" => {
+                if skill_id.is_none() || payload_path.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "skills_set_external_discovery" => {
+                if enabled.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "pet_hatch_start" => {
+                if pet_name.is_none() || reference_path.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => {
+                if hatch_task_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            _ => {}
+        }
+        Ok(Self {
+            name: name.to_owned(),
+            request_id,
+            suite_id,
+            payload_path,
+            preview_fingerprint,
+            workflow,
+            skill_id,
+            enabled,
+            pet_name,
+            hatch_description,
+            style,
+            reference_path,
+            reference_offset,
+            reference_limit,
+            reference_expected_hash,
+            interaction_profile,
+            hatch_task_id,
+        })
+    }
+}
+
+/// Hatch task ids are opaque `hatch-<hex>` tokens shared by the parser and
+/// the result validator.
+fn valid_hatch_task_id(task_id: &str) -> bool {
+    task_id.len() <= 96
+        && task_id.starts_with("hatch-")
+        && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn valid_reference_path(path: &str) -> bool {
+    let mut parts = path.split('/');
+    matches!(parts.next(), Some("references"))
+        && parts.clone().next().is_some()
+        && !path.contains('\\')
+        && !path.contains(':')
+        && !path.chars().any(char::is_control)
+        && !parts
+            .clone()
+            .any(|part| part.is_empty() || part == "." || part == "..")
+        && matches!(
+            Path::new(path)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .map(str::to_ascii_lowercase)
+                .as_deref(),
+            Some("md" | "markdown" | "txt")
+        )
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+/// Which tools are read-only versus semantic side effects inside a task.
+pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
+    matches!(
+        name,
+        "suite_package_install"
+            | "suite_activate"
+            | "skills_set_external_discovery"
+            | "pet_hatch_start"
+    )
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn is_host_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "ai_connection_list"
+            | "suite_package_select"
+            | "suite_package_inspect"
+            | "suite_package_preview_install"
+            | "suite_package_install"
+            | "suite_activate"
+            | "skills_set_external_discovery"
+            | "pet_hatch_start"
+    )
+}
+
+pub(crate) fn host_kind(name: &str) -> &'static str {
+    match name {
+        "suite_package_select"
+        | "suite_package_install"
+        | "suite_activate"
+        | "skills_set_external_discovery"
+        | "pet_hatch_start" => "confirm",
+        _ => "auto",
+    }
+}
+
+/// Facts the host needs to execute an inbox-backed tool. Verifies the request
+/// exists; `verify` additionally re-hashes the payload against request.json.
+fn inbox_facts(
+    state: &Suite,
+    request_id: &str,
+    verify: bool,
+    preferences_root: Option<&std::path::Path>,
+) -> Result<InboxFacts, Value> {
+    let request = inbox::read_request(&state.workspace, request_id).map_err(|code| fail(&code))?;
+    if verify {
+        inbox::verify_payload(&state.workspace, &request).map_err(|code| fail(&code))?;
+    }
+    let preferences_revision = preferences_root
+        .and_then(|root| crate::commands::preferences::store_revision(root))
+        .or(Some(0));
+    Ok(InboxFacts {
+        source_kind: request.source_kind,
+        payload_sha256: request.payload_sha256,
+        payload_bytes: request.payload_bytes,
+        operation_id: request.operation_id,
+        preferences_revision,
+    })
+}
+
+fn host_request(
+    state: &mut Suite,
+    task_id: &str,
+    attempt: usize,
+    parsed: &ParsedAppTool,
+    inbox: Option<InboxFacts>,
+) -> (HostRequest, oneshot::Receiver<Value>) {
+    let id = format!("host-{}-{}", task_id, attempt);
+    let (sender, receiver) = oneshot::channel();
+    let request = HostRequest {
+        id: id.clone(),
+        task_id: task_id.to_owned(),
+        tool: parsed.name.clone(),
+        kind: host_kind(&parsed.name).to_owned(),
+        request_id: parsed.request_id.clone(),
+        suite_id: parsed.suite_id.clone(),
+        payload_path: parsed.payload_path.clone(),
+        preview_fingerprint: parsed.preview_fingerprint.clone(),
+        skill_id: parsed.skill_id.clone(),
+        enabled: parsed.enabled,
+        pet_name: parsed.pet_name.clone(),
+        hatch_description: parsed.hatch_description.clone(),
+        style: parsed.style.clone(),
+        reference_path: parsed.reference_path.clone(),
+        interaction_profile: parsed.interaction_profile.clone(),
+        hatch_task_id: parsed.hatch_task_id.clone(),
+        inbox,
+        created_at: now_ms(),
+    };
+    if let Some(active) = state.active.get_mut(task_id) {
+        active.pending_host = Some((id, sender));
+    }
+    (request, receiver)
+}
+
+/// Builds the execution plan after argument validation. Host tools leave the
+/// task in `waiting-host` until the chat window resolves the request.
+pub(super) fn plan(
+    state: &mut Suite,
+    task_id: &str,
+    attempt: usize,
+    parsed: &ParsedAppTool,
+    preferences_root: Option<&std::path::Path>,
+) -> Result<AppToolPlan, Value> {
+    match parsed.name.as_str() {
+        "app_list_capabilities" => Ok(AppToolPlan::Local(LocalExecution::Capabilities)),
+        "app_explain_workflow" => Ok(AppToolPlan::Local(LocalExecution::Workflow(
+            parsed.workflow.unwrap_or("import-pet-package"),
+        ))),
+        "suite_list" => Ok(AppToolPlan::Local(LocalExecution::SuiteList)),
+        "inbox_status" => Ok(AppToolPlan::Local(LocalExecution::InboxStatus)),
+        "skills_list" => Ok(AppToolPlan::Local(LocalExecution::SkillList)),
+        "skills_load" => Ok(AppToolPlan::Local(LocalExecution::SkillLoad(
+            parsed
+                .skill_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
+        "skills_read_reference" => Ok(AppToolPlan::Local(LocalExecution::SkillReadReference {
+            skill_id: parsed
+                .skill_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+            path: parsed
+                .payload_path
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+            offset: parsed.reference_offset.unwrap_or(1),
+            limit: parsed.reference_limit.unwrap_or(2000),
+            expected_hash: parsed.reference_expected_hash.clone(),
+        })),
+        "ai_connection_list" | "suite_package_select" => {
+            if parsed.name == "suite_package_select" && parsed.payload_path.is_none() {
+                // A picker-based select still needs the confirm card (the user
+                // picks the file); path-based delivery shows the path to approve.
+            }
+            let inbox = None;
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, inbox);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "suite_package_inspect" | "suite_package_preview_install" => {
+            let request_id = parsed
+                .request_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?;
+            // Previews bind the preferences revision so an install can detect
+            // that the library changed between preview and confirmation.
+            let revision_root = if parsed.name == "suite_package_preview_install" {
+                preferences_root
+            } else {
+                None
+            };
+            let facts = inbox_facts(state, &request_id, false, revision_root)?;
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "suite_package_install" => {
+            let request_id = parsed
+                .request_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?;
+            if parsed.preview_fingerprint.is_none() {
+                return Err(fail("invalid-arguments"));
+            }
+            let facts = inbox_facts(state, &request_id, true, preferences_root)?;
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "suite_activate" => {
+            let suite_id = parsed
+                .suite_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?;
+            if let Some(root) = preferences_root {
+                if !crate::commands::preferences::suite_exists(root, &suite_id) {
+                    return Err(fail("suite-not-found"));
+                }
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "skills_set_external_discovery" => {
+            if parsed.enabled.is_none() {
+                return Err(fail("invalid-arguments"));
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "pet_hatch_start" => {
+            if parsed.pet_name.is_none() || parsed.reference_path.is_none() {
+                return Err(fail("invalid-arguments"));
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "pet_hatch_status" => Ok(AppToolPlan::Local(LocalExecution::HatchStatus(
+            parsed
+                .hatch_task_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
+        "pet_hatch_cancel" => Ok(AppToolPlan::Local(LocalExecution::HatchCancel(
+            parsed
+                .hatch_task_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
+        "pet_hatch_prepare_install" => Ok(AppToolPlan::Local(LocalExecution::HatchPrepareInstall(
+            parsed
+                .hatch_task_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
+        _ => Err(fail("unsupported-tool")),
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct LocalContext {
+    pub workspace: std::path::PathBuf,
+    pub preferences_root: Option<PathBuf>,
+    pub skills_env: Option<crate::commands::skills::SkillsEnv>,
+    pub suite_id: Option<String>,
+    pub hatch_root: Option<PathBuf>,
+    pub platform: &'static str,
+    pub app_version: &'static str,
+}
+
+/// Bounded projection of a hatch task snapshot for model-facing tool
+/// results: opaque ids, status machine facts and low-sensitive summaries
+/// only — never run paths, prompts or provider payloads.
+fn project_hatch_snapshot(snapshot: &Value) -> Value {
+    json!({
+        "taskId": snapshot["taskId"],
+        "status": snapshot["status"],
+        "phase": snapshot["phase"],
+        "petName": snapshot["petName"],
+        "interaction": snapshot["interaction"],
+        "progress": snapshot["progress"],
+        "failure": snapshot["failure"],
+        "artifact": snapshot["artifact"],
+    })
+}
+
+fn execute_hatch_local(execution: &LocalExecution, context: &LocalContext) -> Value {
+    let Some(hatch_root) = context.hatch_root.as_deref() else {
+        return fail("hatch-unavailable");
+    };
+    let task_id = match execution {
+        LocalExecution::HatchStatus(task_id)
+        | LocalExecution::HatchCancel(task_id)
+        | LocalExecution::HatchPrepareInstall(task_id) => task_id,
+        _ => return fail("invalid-arguments"),
+    };
+    match execution {
+        LocalExecution::HatchStatus(_) => {
+            match crate::commands::hatch_tasks::app_tool_hatch_status(hatch_root, task_id) {
+                Ok(snapshot) => json!({
+                    "ok": true, "code": "ok",
+                    "task": project_hatch_snapshot(&snapshot),
+                }),
+                Err(error) => fail(&hatch_error_code(&error)),
+            }
+        }
+        LocalExecution::HatchCancel(_) => {
+            match crate::commands::hatch_tasks::app_tool_hatch_cancel(hatch_root, task_id) {
+                Ok(snapshot) => json!({
+                    "ok": true, "code": "ok",
+                    "task": project_hatch_snapshot(&snapshot),
+                }),
+                Err(error) => fail(&hatch_error_code(&error)),
+            }
+        }
+        LocalExecution::HatchPrepareInstall(_) => {
+            let package = match crate::commands::hatch_tasks::app_tool_hatch_package_path(
+                hatch_root, task_id,
+            ) {
+                Ok(package) => package,
+                Err(error) => return fail(&hatch_error_code(&error)),
+            };
+            match inbox::deliver(&context.workspace, &package) {
+                Ok(request) => json!({
+                    "ok": true, "code": "ok",
+                    "requestId": request.request_id,
+                    "sourceKind": request.source_kind,
+                    "payloadBytes": request.payload_bytes,
+                    "payloadSha256": request.payload_sha256,
+                }),
+                Err(code) => fail(&code),
+            }
+        }
+        _ => fail("invalid-arguments"),
+    }
+}
+
+/// Maps facade error sentences onto kebab-case tool codes.
+fn hatch_error_code(error: &str) -> String {
+    let lowered = error.to_lowercase();
+    if lowered.contains("not found") {
+        "hatch-task-not-found".to_owned()
+    } else if lowered.contains("package is not ready") {
+        "hatch-package-not-ready".to_owned()
+    } else if lowered.contains("invalid hatch task id") {
+        "invalid-arguments".to_owned()
+    } else {
+        "hatch-command-failed".to_owned()
+    }
+}
+
+pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) -> Value {
+    match execution {
+        LocalExecution::Capabilities => json!({
+            "ok": true, "code": "ok",
+            "toolVersion": APP_TOOL_CONTRACT_VERSION,
+            "appVersion": context.app_version,
+            "platform": context.platform,
+            "capabilities": capability_manifest(),
+        }),
+        LocalExecution::Workflow(workflow) => json!({
+            "ok": true, "code": "ok",
+            "workflow": workflow,
+            "steps": workflow_steps(workflow),
+        }),
+        LocalExecution::SuiteList => match context
+            .preferences_root
+            .as_deref()
+            .and_then(crate::commands::preferences::suite_library)
+        {
+            Some(library) => json!({"ok": true, "code": "ok", "suites": library}),
+            None => fail("preferences-unavailable"),
+        },
+        LocalExecution::InboxStatus => json!({
+            "ok": true, "code": "ok",
+            "requests": inbox::status(&context.workspace),
+        }),
+        LocalExecution::SkillList => match &context.skills_env {
+            Some(env) => {
+                crate::commands::skills::project_skill_list(env, context.suite_id.as_deref())
+            }
+            None => fail("skills-unavailable"),
+        },
+        LocalExecution::SkillLoad(skill_id) => match &context.skills_env {
+            Some(env) => crate::commands::skills::project_skill_load(
+                env,
+                context.suite_id.as_deref(),
+                skill_id,
+            ),
+            None => fail("skills-unavailable"),
+        },
+        LocalExecution::SkillReadReference {
+            skill_id,
+            path,
+            offset,
+            limit,
+            expected_hash,
+        } => match &context.skills_env {
+            Some(env) => crate::commands::skills::project_skill_read_reference(
+                env,
+                context.suite_id.as_deref(),
+                skill_id,
+                path,
+                *offset,
+                *limit,
+                expected_hash.as_deref(),
+            ),
+            None => fail("skills-unavailable"),
+        },
+        LocalExecution::HatchStatus(_)
+        | LocalExecution::HatchCancel(_)
+        | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
+    }
+}
+
+fn capability_entry(
+    name: &str,
+    permissions: &str,
+    side_effects: &str,
+    user_choice: bool,
+    reversible: bool,
+) -> Value {
+    json!({
+        "name": name, "available": true, "reason": null,
+        "permissions": permissions, "sideEffects": side_effects,
+        "userChoice": user_choice, "reversible": reversible,
+    })
+}
+
+fn capability_manifest() -> Vec<Value> {
+    vec![
+        capability_entry("file-tools", "approval", "workspace-write", true, true),
+        capability_entry("web_search", "approval", "none", true, true),
+        capability_entry("app_list_capabilities", "none", "none", false, true),
+        capability_entry("app_explain_workflow", "none", "none", false, true),
+        capability_entry("suite_list", "none", "none", false, true),
+        capability_entry("ai_connection_list", "none", "none", false, true),
+        capability_entry("inbox_status", "none", "none", false, true),
+        capability_entry(
+            "suite_package_select",
+            "approval",
+            "inbox-write",
+            true,
+            true,
+        ),
+        capability_entry("suite_package_inspect", "none", "none", false, true),
+        capability_entry("suite_package_preview_install", "none", "none", false, true),
+        capability_entry(
+            "suite_package_install",
+            "approval",
+            "install-new-suite",
+            true,
+            true,
+        ),
+        capability_entry(
+            "suite_activate",
+            "approval",
+            "switch-active-suite",
+            true,
+            true,
+        ),
+        capability_entry("skills_list", "none", "none", false, true),
+        capability_entry("skills_load", "none", "none", false, true),
+        capability_entry("skills_read_reference", "none", "none", false, true),
+        capability_entry(
+            "skills_set_external_discovery",
+            "approval",
+            "change-skill-setting",
+            true,
+            true,
+        ),
+        capability_entry(
+            "pet_hatch_start",
+            "approval",
+            "start-generation-task",
+            true,
+            false,
+        ),
+        capability_entry("pet_hatch_status", "none", "none", false, true),
+        capability_entry(
+            "pet_hatch_cancel",
+            "none",
+            "cancel-generation-task",
+            false,
+            true,
+        ),
+        capability_entry(
+            "pet_hatch_prepare_install",
+            "none",
+            "inbox-write",
+            false,
+            true,
+        ),
+    ]
+}
+
+fn workflow_steps(workflow: &str) -> Vec<Value> {
+    match workflow {
+        "activate-suite" => vec![
+            json!({"name": "list", "description": "Call suite_list to show installed suites and identify the target suiteId.", "userAction": null}),
+            json!({"name": "confirm", "description": "Call suite_activate with that suiteId; the host shows a switch confirmation card.", "userAction": "Confirm the active pet switch in the chat card."}),
+            json!({"name": "report", "description": "Report the new active suite from the tool result; a declined confirmation is user-declined.", "userAction": null}),
+        ],
+        _ => vec![
+            json!({"name": "select", "description": "Call suite_package_select; the user picks a .zpet/.zip file or package directory in a host dialog, or approves a supplied path.", "userAction": "Pick or approve the package file."}),
+            json!({"name": "inspect", "description": "Call suite_package_inspect with the returned requestId for a low-sensitive package summary.", "userAction": null}),
+            json!({"name": "preview", "description": "Call suite_package_preview_install to get the install plan, risks and previewFingerprint.", "userAction": null}),
+            json!({"name": "install", "description": "Call suite_package_install with the requestId and previewFingerprint; the host shows an install confirmation card.", "userAction": "Confirm the install in the chat card."}),
+            json!({"name": "activate", "description": "Optionally call suite_activate separately; installing never switches the active pet by itself.", "userAction": "Confirm the switch in another chat card."}),
+        ],
+    }
+}
+
+/// Strict result validation mirrored from the worker contract. The resolve
+/// boundary rejects anything the model must not read back.
+pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    let ok = value["ok"].as_bool();
+    let code = value["code"].as_str().unwrap_or_default();
+    let valid_code = !code.is_empty()
+        && code.len() <= 64
+        && code.chars().enumerate().all(|(index, c)| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || (index > 0 && c == '-')
+        })
+        && code.starts_with(|c: char| c.is_ascii_lowercase());
+    if !valid_code || ok.is_none() {
+        return false;
+    }
+    if serde_json::to_vec(value).map_or(true, |bytes| bytes.len() > MAX_RESULT_BYTES) {
+        return false;
+    }
+    let keys: Vec<&str> = object
+        .keys()
+        .map(|key| key.as_str())
+        .filter(|key| *key != "recordWarning")
+        .collect();
+    if object
+        .get("recordWarning")
+        .is_some_and(|warning| warning != &json!("state-write-failed"))
+    {
+        return false;
+    }
+    if ok == Some(false) {
+        return keys.len() == 2;
+    }
+    let allowed: &[&str] = match name {
+        "app_list_capabilities" => &[
+            "ok",
+            "code",
+            "toolVersion",
+            "appVersion",
+            "platform",
+            "capabilities",
+        ],
+        "app_explain_workflow" => &["ok", "code", "workflow", "steps"],
+        "suite_list" => &["ok", "code", "suites"],
+        "ai_connection_list" => &["ok", "code", "connections"],
+        "inbox_status" => &["ok", "code", "requests"],
+        "suite_package_select" => &[
+            "ok",
+            "code",
+            "requestId",
+            "sourceKind",
+            "payloadBytes",
+            "payloadSha256",
+        ],
+        "suite_package_inspect" => &[
+            "ok",
+            "code",
+            "requestId",
+            "packageName",
+            "packageId",
+            "author",
+            "version",
+            "assetCount",
+            "routeCount",
+            "personaSummary",
+            "interactionOrigin",
+            "interactionRoutes",
+            "warnings",
+        ],
+        "suite_package_preview_install" => &[
+            "ok",
+            "code",
+            "requestId",
+            "suiteId",
+            "suiteName",
+            "assetCount",
+            "routeCount",
+            "personaImported",
+            "knowledgeSkillImported",
+            "interactionOrigin",
+            "interactionRoutes",
+            "risks",
+            "previewFingerprint",
+        ],
+        "suite_package_install" => &[
+            "ok",
+            "code",
+            "requestId",
+            "suiteId",
+            "suiteName",
+            "assetCount",
+        ],
+        "suite_activate" => &["ok", "code", "suiteId", "previousSuiteId"],
+        "skills_list" => &["ok", "code", "externalDiscovery", "skills", "sources"],
+        "skills_load" => &[
+            "ok",
+            "code",
+            "skillId",
+            "name",
+            "description",
+            "sourceKind",
+            "diagnostic",
+            "fingerprint",
+            "body",
+            "bodyTruncated",
+        ],
+        "skills_read_reference" => &[
+            "ok",
+            "code",
+            "skillId",
+            "path",
+            "fingerprint",
+            "hash",
+            "content",
+            "totalLines",
+            "nextOffset",
+            "truncated",
+        ],
+        "skills_set_external_discovery" => &["ok", "code", "externalDiscovery"],
+        "pet_hatch_start" => &["ok", "code", "taskId", "status", "phase", "petName"],
+        "pet_hatch_status" | "pet_hatch_cancel" => &["ok", "code", "task"],
+        "pet_hatch_prepare_install" => &[
+            "ok",
+            "code",
+            "requestId",
+            "sourceKind",
+            "payloadBytes",
+            "payloadSha256",
+        ],
+        _ => return false,
+    };
+    if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
+        return false;
+    }
+    // Success payloads always use the shared ok code and bounded scalars.
+    if value["code"] != "ok" {
+        return false;
+    }
+    let bounded = |field: &str, max: usize| -> bool {
+        value[field].is_null()
+            || value[field]
+                .as_str()
+                .is_some_and(|text| !text.is_empty() && text.len() <= max)
+    };
+    let count =
+        |field: &str| -> bool { value[field].as_u64().is_some_and(|count| count <= 100_000) };
+    let array = |field: &str, max: usize| -> bool {
+        value[field]
+            .as_array()
+            .is_some_and(|items| items.len() <= max)
+    };
+    match name {
+        "app_list_capabilities" => {
+            value["toolVersion"].as_u64().is_some_and(|v| v > 0)
+                && value["capabilities"].as_array().is_some_and(|items| {
+                    items.len() <= 32
+                        && items.iter().all(|entry| {
+                            entry["name"].is_string()
+                                && entry["available"].is_boolean()
+                                && entry["permissions"].is_string()
+                                && entry["sideEffects"].is_string()
+                                && entry["userChoice"].is_boolean()
+                                && entry["reversible"].is_boolean()
+                                && (entry["reason"].is_null() || entry["reason"].is_string())
+                        })
+                })
+        }
+        "app_explain_workflow" => value["workflow"].is_string() && array("steps", 16),
+        "suite_list" => array("suites", MAX_ARRAY_ITEMS),
+        "ai_connection_list" => array("connections", 32),
+        "inbox_status" => array("requests", 16),
+        "suite_package_select" => {
+            value["requestId"].is_string()
+                && value["sourceKind"]
+                    .as_str()
+                    .is_some_and(|kind| matches!(kind, "zpet" | "zip" | "directory"))
+                && value["payloadBytes"].as_u64().is_some_and(|v| v > 0)
+                && value["payloadSha256"].as_str().is_some_and(|hash| {
+                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
+                })
+        }
+        "suite_package_inspect" => {
+            value["requestId"].is_string()
+                && value["packageId"].is_string()
+                && bounded("packageName", 200)
+                && bounded("author", 200)
+                && bounded("version", 64)
+                && bounded("personaSummary", 1000)
+                && count("assetCount")
+                && count("routeCount")
+                && valid_interaction_routes_result(
+                    &value["interactionOrigin"],
+                    &value["interactionRoutes"],
+                )
+                && array("warnings", 16)
+        }
+        "suite_package_preview_install" => {
+            value["requestId"].is_string()
+                && value["suiteId"].is_string()
+                && value["suiteName"].is_string()
+                && value["personaImported"].is_boolean()
+                && value["knowledgeSkillImported"].is_boolean()
+                && count("assetCount")
+                && count("routeCount")
+                && valid_interaction_routes_result(
+                    &value["interactionOrigin"],
+                    &value["interactionRoutes"],
+                )
+                && array("risks", 16)
+                && value["previewFingerprint"].as_str().is_some_and(|hash| {
+                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
+                })
+        }
+        "suite_package_install" => {
+            value["requestId"].is_string()
+                && value["suiteId"].is_string()
+                && value["suiteName"].is_string()
+                && count("assetCount")
+        }
+        "suite_activate" => value["suiteId"].is_string() && value["previousSuiteId"].is_string(),
+        "skills_list" => {
+            value["externalDiscovery"].is_boolean()
+                && value["skills"].as_array().is_some_and(|items| {
+                    items.len() <= 512
+                        && items.iter().all(|entry| {
+                            entry["skillId"].is_string()
+                                && entry["name"].is_string()
+                                && entry["description"].is_string()
+                                && entry["sourceKind"].is_string()
+                                && entry["diagnostic"].is_string()
+                                && entry["hasScripts"].is_boolean()
+                        })
+                })
+                && array("sources", 32)
+        }
+        "skills_load" => {
+            let text = |field: &str, max: usize| {
+                value[field].as_str().is_some_and(|value| {
+                    !value.is_empty() && value.len() <= max && !value.chars().any(|c| {
+                        matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}')
+                    })
+                })
+            };
+            value["skillId"]
+                .as_str()
+                .is_some_and(crate::commands::skills::valid_skill_id)
+                && text("name", 96)
+                && text("description", 1024)
+                && value["sourceKind"]
+                    .as_str()
+                    .is_some_and(|kind| matches!(kind, "builtin" | "import" | "global"))
+                && value["diagnostic"] == "ready"
+                && value["fingerprint"].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+                && value["body"].as_str().is_some_and(|body| {
+                    body.len() <= MAX_SKILL_BODY_BYTES
+                        && !body
+                            .chars()
+                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
+                })
+                && value["bodyTruncated"].is_boolean()
+        }
+        "skills_read_reference" => {
+            let text = |field: &str, max: usize| {
+                value[field].as_str().is_some_and(|value| {
+                    !value.is_empty()
+                        && value.len() <= max
+                        && !value.chars().any(|c| {
+                            matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}')
+                        })
+                })
+            };
+            value["skillId"]
+                .as_str()
+                .is_some_and(crate::commands::skills::valid_skill_id)
+                && text("path", 4096)
+                && value["path"].as_str().is_some_and(valid_reference_path)
+                && text("fingerprint", 64)
+                && value["fingerprint"].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+                && value["hash"].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+                && value["content"].as_str().is_some_and(|content| {
+                    content.len() <= MAX_SKILL_BODY_BYTES
+                        && !content
+                            .chars()
+                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
+                })
+                && value["totalLines"]
+                    .as_u64()
+                    .is_some_and(|lines| lines <= 100_000_000)
+                && value["truncated"].is_boolean()
+                && if value["truncated"] == true {
+                    value["nextOffset"].as_u64().is_some_and(|offset| {
+                        offset >= 1
+                            && value["totalLines"]
+                                .as_u64()
+                                .is_some_and(|lines| offset <= lines)
+                    })
+                } else {
+                    value["nextOffset"].is_null()
+                }
+        }
+        "skills_set_external_discovery" => value["externalDiscovery"].is_boolean(),
+        "pet_hatch_start" => {
+            value["taskId"]
+                .as_str()
+                .is_some_and(|task_id| valid_hatch_task_id(task_id))
+                && bounded("status", 32)
+                && bounded("phase", 64)
+                && bounded("petName", 80)
+        }
+        "pet_hatch_status" | "pet_hatch_cancel" => value["task"].as_object().is_some_and(|task| {
+            task.len() <= 8
+                && task.get("taskId").is_some_and(Value::is_string)
+                && task.get("status").is_some_and(Value::is_string)
+                && task.get("phase").is_some_and(Value::is_string)
+                && (task.get("petName").is_none() || task["petName"].is_string())
+                && (task.get("interaction").map_or(true, |interaction| {
+                    interaction.is_null()
+                        || interaction.as_object().is_some_and(|interaction| {
+                            interaction.len() <= 7
+                                && interaction
+                                    .get("origin")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|origin| {
+                                        origin == "hatch-profile" || origin == "hatch-default"
+                                    })
+                                && interaction.values().all(|field| {
+                                    field.is_string()
+                                        || field.is_null()
+                                        || field.as_array().is_some_and(|items| items.len() <= 20)
+                                })
+                        })
+                }))
+                && (task
+                    .get("progress")
+                    .map_or(true, |v| v.is_null() || v.is_object()))
+                && (task
+                    .get("failure")
+                    .map_or(true, |v| v.is_null() || v.is_object()))
+                && (task
+                    .get("artifact")
+                    .map_or(true, |v| v.is_null() || v.is_object()))
+        }),
+        "pet_hatch_prepare_install" => {
+            value["requestId"].is_string()
+                && value["sourceKind"].as_str() == Some("zpet")
+                && value["payloadBytes"]
+                    .as_u64()
+                    .is_some_and(|bytes| bytes > 0)
+                && value["payloadSha256"].as_str().is_some_and(|hash| {
+                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
+                })
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn max_app_tool_calls() -> usize {
+    MAX_INBOX_TOOL_CALLS
+}
+
+/// Bounded check for the interaction summary fields host executors attach to
+/// package inspect/preview results (ZP-2026-0083).
+fn valid_interaction_routes_result(origin: &Value, routes: &Value) -> bool {
+    let origin_ok = origin.is_null()
+        || origin
+            .as_str()
+            .is_some_and(|origin| origin == "hatch-profile" || origin == "hatch-default");
+    let routes_ok = routes.as_array().is_some_and(|entries| {
+        entries.len() <= 16
+            && entries.iter().all(|entry| {
+                let object = entry.as_object();
+                object.is_some_and(|object| {
+                    object.len() == 2
+                        && object
+                            .get("token")
+                            .and_then(Value::as_str)
+                            .is_some_and(|token| !token.is_empty() && token.len() <= 32)
+                        && match object.get("actionGroupId") {
+                            Some(Value::Null) => true,
+                            Some(Value::String(action_group_id)) => {
+                                !action_group_id.is_empty() && action_group_id.len() <= 128
+                            }
+                            _ => false,
+                        }
+                })
+            })
+    });
+    origin_ok && routes_ok
+}
+
+/// One authorized application tool execution. Local tools run inline; host
+/// tools await the chat window's resolve result while the task shows
+/// `waiting-host`.
+pub(crate) struct PreparedAppOperation {
+    pub(super) state: super::Shared,
+    pub(super) task_id: String,
+    pub(super) tool: String,
+    pub(super) operation_id: String,
+    pub(super) plan: AppToolPlan,
+    pub(super) local: Option<LocalContext>,
+    pub(super) reference_identity: Option<ReferenceAuditIdentity>,
+}
+
+impl PreparedAppOperation {
+    pub(crate) async fn execute_async(
+        self,
+        cancel: &mut tokio::sync::watch::Receiver<bool>,
+    ) -> Value {
+        let Self {
+            state,
+            task_id,
+            tool,
+            operation_id,
+            plan,
+            local,
+            reference_identity,
+        } = self;
+        let result = match plan {
+            AppToolPlan::Local(execution) => {
+                let context = local.unwrap_or(LocalContext {
+                    workspace: std::path::PathBuf::new(),
+                    preferences_root: None,
+                    skills_env: None,
+                    suite_id: None,
+                    hatch_root: None,
+                    platform: "unknown",
+                    app_version: env!("CARGO_PKG_VERSION"),
+                });
+                let stopped = || {
+                    *cancel.borrow() || state.lock().map_or(true, |locked| !locked.live(&task_id))
+                };
+                if stopped() {
+                    fail("cancelled")
+                } else {
+                    let result = execute_local(&execution, &context);
+                    if stopped() {
+                        fail("cancelled")
+                    } else {
+                        result
+                    }
+                }
+            }
+            AppToolPlan::Host { receiver, .. } => {
+                let result = tokio::select! {
+                    biased;
+                    _ = cancel.changed() => fail("cancelled"),
+                    value = receiver => value.unwrap_or_else(|_| fail("host-unavailable")),
+                };
+                // Whatever the outcome, the task no longer waits on the host.
+                if let Ok(mut locked) = state.lock() {
+                    if let Some(active) = locked.active.get_mut(&task_id) {
+                        active.pending_host = None;
+                    }
+                    if let Ok(task) = locked.task_mut(&task_id) {
+                        if task.status == "waiting-host" {
+                            task.status = "running".into();
+                            task.host_request = None;
+                        }
+                    }
+                    let _ = locked.persist();
+                }
+                result
+            }
+        };
+        record_app_result(
+            &state,
+            &task_id,
+            &tool,
+            &operation_id,
+            reference_identity.as_ref(),
+            result,
+        )
+    }
+}
+
+fn record_app_result(
+    state: &super::Shared,
+    task_id: &str,
+    tool: &str,
+    operation_id: &str,
+    reference_identity: Option<&ReferenceAuditIdentity>,
+    mut result: Value,
+) -> Value {
+    if serde_json::to_vec(&result).map_or(true, |bytes| bytes.len() > MAX_RESULT_BYTES) {
+        result = fail("result-too-large");
+    }
+    let Ok(mut locked) = state.lock() else {
+        return fail("state-unavailable");
+    };
+    let successful_reference = reference_identity.is_some() && result["ok"] == true;
+    let operation = super::Operation {
+        id: operation_id.to_owned(),
+        tool: tool.to_owned(),
+        path: reference_identity.map_or_else(String::new, |identity| identity.path.clone()),
+        code: result["code"].as_str().unwrap_or("io-error").into(),
+        ok: result["ok"] == true,
+        at: now_ms(),
+        bytes: if successful_reference {
+            result["content"]
+                .as_str()
+                .map(|content| content.len() as u64)
+        } else {
+            result["payloadBytes"].as_u64()
+        },
+        backup_path: None,
+        command: None,
+        query: None,
+        exit_code: None,
+        output_path: None,
+        skill_id: reference_identity.map(|identity| identity.skill_id.clone()),
+        reference_path: reference_identity.map(|identity| identity.path.clone()),
+        fingerprint: successful_reference
+            .then(|| result["fingerprint"].as_str().map(str::to_owned))
+            .flatten(),
+        hash: successful_reference
+            .then(|| result["hash"].as_str().map(str::to_owned))
+            .flatten(),
+    };
+    if let Ok(task) = locked.task_mut(task_id) {
+        if task.operations.len() < super::MAX_OPERATIONS {
+            task.operations.push(operation);
+        }
+    }
+    if locked.persist().is_err() {
+        result["recordWarning"] = json!("state-write-failed");
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests;

@@ -58,7 +58,7 @@
 
 .pet-stage[data-pet-performance-power-mode="low-power"][data-pet-visual-effects="reduced"] .pet-context-menu,
 .pet-stage[data-pet-performance-power-mode="low-power"][data-pet-visual-effects="reduced"] .pet-resize-actions {
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1);
+  box-shadow: var(--pet-ui-shadow-soft);
   backdrop-filter: blur(6px) saturate(110%);
   -webkit-backdrop-filter: blur(6px) saturate(110%);
 }
@@ -74,7 +74,7 @@
   content: "";
   width: 16px;
   text-align: center;
-  color: rgba(15, 118, 110, 0.95);
+  color: var(--pet-ui-accent);
   font-size: 13px;
   font-weight: 800;
 }
@@ -94,7 +94,7 @@
   border: 1px solid var(--pet-context-menu-border);
   border-radius: 12px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.62)),
+    linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 86%, transparent), color-mix(in srgb, var(--pet-ui-surface) 62%, transparent)),
     var(--pet-context-menu-fill);
   box-shadow: var(--pet-context-menu-shadow);
   backdrop-filter: blur(16px) saturate(135%);
@@ -190,15 +190,15 @@
 
 .pet-resize-action:focus-visible {
   outline: none;
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--pet-ui-focus-quiet-bg);
   border-color: var(--pet-context-menu-border-strong);
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--pet-ui-focus-quiet-ring);
 }
 
 .pet-context-menu__action:focus-visible {
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--pet-ui-focus-quiet-bg);
   border-color: var(--pet-context-menu-border-strong);
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--pet-ui-focus-quiet-ring);
 }
 
 .pet-context-menu__action[data-destructive="true"] {
@@ -208,14 +208,14 @@
 .pet-context-menu__action[data-destructive="true"]:hover,
 .pet-context-menu__action[data-destructive="true"]:focus-visible {
   color: var(--pet-menu-danger-hover);
-  background: rgba(207, 45, 86, 0.06);
-  border-color: rgba(207, 45, 86, 0.12);
+  background: var(--pet-ui-status-danger-soft);
+  border-color: var(--pet-ui-status-danger-border);
 }
 
 .pet-context-menu__separator {
   height: 1px;
   margin: 3px 6px;
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--pet-ui-border);
 }
 
 .pet-card {
@@ -295,7 +295,7 @@
   border: 1px solid var(--pet-context-menu-border);
   border-radius: 8px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.64)),
+    linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 88%, transparent), color-mix(in srgb, var(--pet-ui-surface) 64%, transparent)),
     var(--pet-context-menu-fill);
   box-shadow: var(--pet-context-menu-shadow);
   backdrop-filter: blur(16px) saturate(135%);
@@ -314,8 +314,8 @@
   border-radius: 10px;
   box-shadow:
     inset 0 0 0 1px var(--pet-resize-frame-highlight),
-    0 12px 32px rgba(15, 23, 42, 0.12),
-    0 2px 8px rgba(15, 23, 42, 0.08);
+    var(--pet-ui-shadow-soft),
+    var(--pet-ui-shadow-tooltip);
   pointer-events: none;
 }
 
@@ -347,7 +347,7 @@
 
 .pet-resize-scale-label::after {
   content: '|';
-  color: rgba(15, 23, 42, 0.28);
+  color: color-mix(in srgb, var(--pet-ui-text) 28%, transparent);
 }
 
 .pet-resize-scale-label__value {
@@ -359,7 +359,7 @@
 }
 
 .pet-resize-scale-label__value::selection {
-  background: rgba(0, 113, 227, 0.18);
+  background: color-mix(in srgb, var(--pet-ui-accent) 18%, transparent);
 }
 
 .pet-resize-scale-label[data-editing] .pet-resize-scale-label__value {
@@ -592,4 +592,19 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 
 .pet-stage[data-pet-effect-presets~="alert-pop"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-alert {
 	animation: pet-action-review-alert-once 780ms cubic-bezier(0.16, 1, 0.3, 1) 1 both;
+}
+
+/* Suite-authored templates share one cycle across their active layers.
+   Built-ins omit this marker and retain the preset cadences above. */
+.pet-stage[data-pet-motion-cycle-ms][data-pet-effect-presets] .pet-card__face[data-pet-face-visibility="visible"] :is(
+	.pet-motion-frame-bob,
+	.pet-motion-frame-overshoot,
+	.pet-motion-frame-freeze,
+	.pet-motion-frame-alert,
+	.pet-motion-tilt,
+	.pet-motion-scale,
+	.pet-motion-mask,
+	.pet-image
+) {
+	animation-duration: var(--pet-action-motion-cycle);
 }

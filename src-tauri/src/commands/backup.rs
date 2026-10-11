@@ -117,6 +117,7 @@ pub(crate) async fn backup_write_file(
     bytes: Vec<u8>,
 ) -> Result<(), String> {
     authorize(window.label())?;
+    super::policy::require_selected_path(&window, Path::new(&path))?;
     tauri::async_runtime::spawn_blocking(move || write_backup_file(&path, &bytes))
         .await
         .map_err(|_| "backup-file-unavailable".to_string())?
@@ -128,6 +129,7 @@ pub(crate) async fn backup_read_file(
     path: String,
 ) -> Result<Response, String> {
     authorize(window.label())?;
+    super::policy::require_selected_path(&window, Path::new(&path))?;
     tauri::async_runtime::spawn_blocking(move || read_backup_file(&path).map(Response::new))
         .await
         .map_err(|_| "backup-file-unavailable".to_string())?
@@ -255,15 +257,25 @@ fn select_credentials(
         connections: HashMap::new(),
     };
     for connection in connections {
-        let isolated = connection.credential_ref.as_deref()
+        let isolated = connection
+            .credential_ref
+            .as_deref()
             .is_some_and(|reference| reference.starts_with("ai-connection:backup-"));
         let value = connection
             .credential_ref
             .as_ref()
             .and_then(|reference| local.get(reference))
-            .or_else(|| if isolated { None } else { local.get(&connection.provider_id) })
             .or_else(|| {
-                if isolated { return None; }
+                if isolated {
+                    None
+                } else {
+                    local.get(&connection.provider_id)
+                }
+            })
+            .or_else(|| {
+                if isolated {
+                    return None;
+                }
                 connection
                     .legacy_provider_id
                     .as_ref()

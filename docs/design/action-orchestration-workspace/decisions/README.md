@@ -16,7 +16,11 @@
 | [0008](./0008-selected-node-route-preview.md) | 选中节点后从预览标题栏播放其绑定线路 | accepted | 2026-09-09 |
 | [0009](./0009-canvas-first-workspace.md) | 全幅画布、窗口控件行工具、固定预览与按需属性卡 | accepted / partial superseded by 0010 / 0011 | 2026-09-16 |
 | [0010](./0010-unified-canvas-input.md) | 统一滚动平移与修饰键 / 捏合缩放，移除设备选择 | accepted | 2026-09-16 |
-| [0011](./0011-blueprint-title-menu.md) | 标题下拉菜单承接新增动作、重置和预览折叠 | accepted | 2026-09-16 |
+| [0011](./0011-blueprint-title-menu.md) | 标题下拉菜单承接新增动作、重置和预览折叠 | accepted / partial superseded by 0015 | 2026-09-16 |
+| [0012](./0012-node-card-visual-first.md) | 节点卡只保留封面与识别，细节折叠进 inspector | accepted | 2026-10-04 |
+| [0013](./0013-traveler-execution-feedback.md) | 光点沿线飞行表达触发与回落迁移，移除虚线回边 | accepted | 2026-10-04 |
+| [0014](./0014-preview-dock-top-left.md) | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 | accepted | 2026-10-04 |
+| [0015](./0015-title-breadcrumb-and-end-menu.md) | 标题归位为面包屑，命令入口收至标题行右端 | accepted | 2026-10-05 |
 
 ## 状态
 

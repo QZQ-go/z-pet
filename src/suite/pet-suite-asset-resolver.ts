@@ -10,6 +10,7 @@ import {
   type InstalledAssetRegistry,
 } from '../asset-store/pet-asset-registry';
 import type { SuiteAppearanceRefs, SuiteAssetRef } from '../state/pet-preferences';
+import { resolveIdentitySource, resolveIdentitySources } from './pet-asset-identity';
 
 export function resolveSuiteAssetRef(
   ref: SuiteAssetRef | undefined,
@@ -35,18 +36,11 @@ export function resolveSuiteAppearanceSources({
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   installedAssetRegistry?: InstalledAssetRegistry;
 }): Partial<Record<PetVisualSlot, string>> {
-  return Object.entries(appearanceRefs).reduce<Partial<Record<PetVisualSlot, string>>>(
-    (resolvedSources, [slot, ref]) => {
-      const entry = resolveSuiteAssetRef(ref, installedAssetRegistry);
-
-      if (entry) {
-        resolvedSources[slot as PetVisualSlot] = entry.src;
-      }
-
-      return resolvedSources;
-    },
-    { ...appearanceSources },
-  );
+  return resolveIdentitySources({
+    refs: appearanceRefs,
+    rawSources: appearanceSources,
+    installedAssetRegistry,
+  });
 }
 
 export function resolveActionGroupAssetSources<T extends PetActionEditorCreatedActionGroupInput | PetActionEditorSuiteActionGroupInput>(
@@ -54,13 +48,12 @@ export function resolveActionGroupAssetSources<T extends PetActionEditorCreatedA
   installedAssetRegistry?: InstalledAssetRegistry,
 ): T[] {
   return actionGroups.map((actionGroup) => {
-    if (actionGroup.assetRef?.type !== 'user') {
-      return actionGroup;
-    }
-
-    const entry = resolveSuiteAssetRef(actionGroup.assetRef, installedAssetRegistry);
-
-    return entry ? { ...actionGroup, imageSrc: entry.src } : actionGroup;
+    const imageSrc = resolveIdentitySource({
+      ref: actionGroup.assetRef,
+      rawSource: actionGroup.imageSrc,
+      installedAssetRegistry,
+    });
+    return imageSrc ? { ...actionGroup, imageSrc } : actionGroup;
   });
 }
 
@@ -71,13 +64,16 @@ export function resolveActionGroupMaterialPoolSources(
   return pools.map((pool) => {
     const resolvedMaterialSources = pool.materialRefs.reduce<Partial<Record<string, string>>>(
       (sources, materialRef) => {
-        const entry = resolveSuiteAssetRef(materialRef.assetRef, installedAssetRegistry);
-        if (entry) {
-          sources[materialRef.assetRef.assetId] = entry.src;
-        }
+        const rawSource = pool.resolvedMaterialSources?.[materialRef.assetRef.assetId];
+        const source = resolveIdentitySource({
+          ref: materialRef.assetRef,
+          resolvedCache: rawSource,
+          installedAssetRegistry,
+        });
+        if (source) sources[materialRef.assetRef.assetId] = source;
         return sources;
       },
-      { ...pool.resolvedMaterialSources },
+      {},
     );
 
     return Object.keys(resolvedMaterialSources).length > 0

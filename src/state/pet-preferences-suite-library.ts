@@ -7,19 +7,31 @@ import type {
 } from '../suite/pet-action-editor-model';
 import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
 import { projectPetActionGroupState } from '../suite/pet-action-group-updates';
+import { migratePetSuiteActionTemplatePlayback } from '../suite/pet-action-template-playback-migration';
 import {
   clonePetSuiteActionGroupsV2,
   sanitizePetSuiteActionGroupsV2,
+  projectPetTriggerBindingsFromActionGroupsV2,
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetSuiteActionGroupsV2,
-  projectPetTriggerBindingsFromActionGroupsV2,
 } from '../suite/pet-action-group-v2';
+import {
+  applyPetActionRoutesToActionGroupsV2TriggerRefs,
+  clonePetActionRoutesV1,
+  derivePetActionRoutesFromLegacy,
+  projectPetTriggerBindingsFromActionRoutes,
+  sanitizePetActionRoutesV1,
+} from '../suite/pet-action-routes';
 import {
   clonePetAiPersona,
   isDefaultPetAiPersona,
   sanitizeOptionalPetAiPersona,
   sanitizePetAiPersona,
 } from '../ai/pet-ai-persona';
+import {
+  clonePetKnowledgeSkill,
+  sanitizeOptionalPetKnowledgeSkill,
+} from '../ai/pet-knowledge-skill';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
@@ -29,6 +41,7 @@ import {
 import {
   resolveActionGroupAssetSources,
   resolveActionGroupMaterialPoolSources,
+  resolveSuiteAssetRef,
   resolveSuiteAppearanceSources,
 } from '../suite/pet-suite-asset-resolver';
 import {
@@ -77,6 +90,23 @@ import type {
   SuiteAppearanceRefs,
   SuiteAssetRef,
 } from './pet-preferences-types';
+import {
+  clonePetSuiteAvatar,
+  isDefaultPetSuiteAvatar,
+  sanitizePetSuiteAvatar,
+} from './pet-suite-avatar';
+import { sanitizePackageMetadata } from '../suite/pet-suite-package-metadata';
+import { sanitizePetSuiteInteractionProfile } from '../suite/pet-suite-interaction-profile';
+import {
+  clonePetChatStageProfile,
+  sanitizePetChatStageProfile,
+} from './pet-chat-stage-profile';
+import {
+  clonePetActionTemplateDefinition,
+  sanitizePetActionTemplateDefinitions,
+  validatePetActionTemplateDefinitions,
+  type PetActionTemplateDefinitionV1,
+} from '../runtime/pet-action-template-registry';
 
 export interface PetPreferencesCandidate {
   petScale?: unknown;
@@ -87,16 +117,21 @@ export interface PetPreferencesCandidate {
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
   actionGroupsV2?: unknown;
+  actionTemplatePlaybackVersion?: unknown;
+  actionTemplates?: unknown;
+  actionRoutes?: unknown;
   createdActionGroups?: unknown;
   actionGroupMaterialPools?: unknown;
   removedActionEditorActionGroupIds?: unknown;
   triggerBindings?: unknown;
   galleryItems?: unknown;
   aiPersona?: unknown;
+  avatar?: unknown;
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
   performancePowerMode?: unknown;
   rendererPreference?: unknown;
+  themePreference?: unknown;
   suiteLibrary?: unknown;
   localAppState?: unknown;
   installedAssetRegistry?: InstalledAssetRegistry;
@@ -238,6 +273,12 @@ export function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryIte
   return galleryItems.map((item) => ({ ...item }));
 }
 
+export function clonePetActionTemplates(
+  templates: PetActionTemplateDefinitionV1[] | undefined,
+): PetActionTemplateDefinitionV1[] {
+  return (templates ?? []).map((template) => clonePetActionTemplateDefinition(template));
+}
+
 function clonePetSuiteActionGroup(
   group: PetActionEditorSuiteActionGroupInput,
 ): PetActionEditorSuiteActionGroupInput {
@@ -265,6 +306,8 @@ export function cloneActionGroupMaterialPools(
         assetRef: { ...materialRef.assetRef },
         enabled: materialRef.enabled,
         ...(materialRef.label ? { label: materialRef.label } : {}),
+        ...(typeof materialRef.weight === 'number' ? { weight: materialRef.weight } : {}),
+        ...(materialRef.tags ? { tags: [...materialRef.tags] } : {}),
       })),
       ...(resolvedMaterialSources
         ? { resolvedMaterialSources: { ...resolvedMaterialSources } }
@@ -343,7 +386,9 @@ function backfillDefaultSystemActionGroupMaterialPools(
     (nextPools, defaultPool) => {
       const existingPool = existingPoolsByActionGroupId.get(defaultPool.actionGroupId);
       const actionGroup = activeActionGroupsById.get(defaultPool.actionGroupId);
-      if (existingPool || !actionGroup || appearanceSources[actionGroup.visualSlot]) {
+      const rawSource = actionGroup && appearanceSources[actionGroup.visualSlot];
+      const canonicalSource = resolveSuiteAssetRef(defaultPool.coverAssetRef ?? undefined)?.src;
+      if (existingPool || !actionGroup || (rawSource && rawSource !== canonicalSource)) {
         return nextPools;
       }
 
@@ -420,11 +465,14 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.actionEditorActionGroupSettings === undefined &&
     preferences.actionGroups === undefined &&
     preferences.actionGroupsV2 === undefined &&
+    preferences.actionTemplates === undefined &&
+    preferences.actionRoutes === undefined &&
     preferences.createdActionGroups === undefined &&
     preferences.actionGroupMaterialPools === undefined &&
     preferences.removedActionEditorActionGroupIds === undefined &&
     preferences.galleryItems === undefined &&
-    preferences.aiPersona === undefined
+    preferences.aiPersona === undefined &&
+    preferences.avatar === undefined
   ) {
     return createDefaultTemplateSeededSuite();
   }
@@ -456,8 +504,15 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.installedAssetRegistry,
   );
   const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2);
+  const actionRoutes = sanitizePetActionRoutesV1(preferences.actionRoutes);
+  const routedActionGroupsV2 = actionGroupsV2 && actionRoutes
+    ? applyPetActionRoutesToActionGroupsV2TriggerRefs(actionGroupsV2, actionRoutes)
+    : actionGroupsV2;
+  const actionTemplates = sanitizePetActionTemplateDefinitions(
+    Array.isArray(preferences.actionTemplates) ? preferences.actionTemplates : [],
+  );
 
-  return projectPetActionGroupState({
+  return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
@@ -470,17 +525,28 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     }),
     appearanceRefs,
     actionEditorActionGroupSettings,
+    ...(preferences.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     actionGroups,
-    ...(actionGroupsV2 ? { actionGroupsV2 } : {}),
+    ...(routedActionGroupsV2 ? { actionGroupsV2: routedActionGroupsV2 } : {}),
+    ...(actionRoutes ? { actionRoutes } : {}),
+    ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
     createdActionGroups,
     actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
-    triggerBindings: resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups, {
-      migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
-    }),
+    triggerBindings: actionRoutes
+      ? projectPetTriggerBindingsFromActionRoutes(
+          actionRoutes,
+          resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups, {
+            migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
+          }),
+        )
+      : resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups, {
+          migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
+        }),
     galleryItems: [],
+    ...(sanitizePetSuiteAvatar(preferences.avatar) ? { avatar: sanitizePetSuiteAvatar(preferences.avatar) } : {}),
     aiPersona: sanitizePetAiPersona(preferences.aiPersona),
-  });
+  }));
 }
 
 function hasRetiredBuiltInAssetReference(value: unknown): boolean {
@@ -602,7 +668,11 @@ function sanitizeSuite(
     installedAssetRegistry,
   );
   const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(candidate.actionGroupsV2);
+  const actionTemplates = sanitizePetActionTemplateDefinitions(
+    Array.isArray(candidate.actionTemplates) ? candidate.actionTemplates : [],
+  );
   const provenance = sanitizePetSuiteProvenance(candidate.provenance, id);
+  const importedAt = sanitizeSuiteImportedAt(candidate.importedAt);
   const shouldBackfillDefaultSystemAssets = options.backfillDefaultSystemAssets !== false &&
     isDefaultTemplateSeededSuite(provenance);
   const nextAppearanceRefs = shouldBackfillDefaultSystemAssets
@@ -637,6 +707,17 @@ function sanitizeSuite(
   const fallbackAiPersona = candidate.aiPersona === undefined && fallback.id === id
     ? fallback.aiPersona
     : undefined;
+  const fallbackKnowledgeSkill = candidate.knowledgeSkill === undefined && fallback.id === id
+    ? fallback.knowledgeSkill
+    : undefined;
+  const nextKnowledgeSkill = sanitizeOptionalPetKnowledgeSkill(candidate.knowledgeSkill ?? fallbackKnowledgeSkill);
+  const fallbackChatStage = candidate.chatStage === undefined && fallback.id === id
+    ? fallback.chatStage
+    : undefined;
+  const nextChatStage = sanitizePetChatStageProfile(candidate.chatStage ?? fallbackChatStage);
+  const fallbackAvatar = candidate.avatar === undefined && fallback.id === id
+    ? fallback.avatar
+    : undefined;
   const nextProvenance = resolveTemplateSeededProvenanceAfterDefaultBackfill(
     provenance,
     shouldBackfillThinkingBinding,
@@ -655,12 +736,48 @@ function sanitizeSuite(
           triggerBindings: nextTriggerBindings,
         })
       : undefined;
+  // Routes are canonical once stored; suites that only carry V2 groups plus
+  // legacy bindings get their routes derived on first sanitize (stable and
+  // idempotent, so repeated loads do not rewrite history).
+  const hasExplicitActionRoutes = sanitizePetActionRoutesV1((candidate as Partial<PetSuite>).actionRoutes) !== undefined;
+  const routeSourceBindings = nextActionGroupsV2 && !hasExplicitActionRoutes
+    ? Object.entries(projectPetTriggerBindingsFromActionGroupsV2(nextActionGroupsV2, nextTriggerBindings) ?? nextTriggerBindings)
+        .reduce<PetTriggerBindings>((bindings, [token, actionGroupId]) => {
+          if (actionGroupId) {
+            bindings[token as keyof PetTriggerBindings] = actionGroupId;
+          }
+          return bindings;
+        }, { ...nextTriggerBindings })
+    : nextTriggerBindings;
+  const actionRoutes = sanitizePetActionRoutesV1((candidate as Partial<PetSuite>).actionRoutes)
+    ?? (nextActionGroupsV2
+      ? derivePetActionRoutesFromLegacy({
+          actionGroupsV2: nextActionGroupsV2,
+          triggerBindings: routeSourceBindings,
+        })
+      : undefined);
+  const routedActionGroupsV2 = nextActionGroupsV2 && actionRoutes && hasExplicitActionRoutes
+    ? applyPetActionRoutesToActionGroupsV2TriggerRefs(nextActionGroupsV2, actionRoutes)
+    : nextActionGroupsV2;
+  const routedTriggerBindings = actionRoutes && hasExplicitActionRoutes
+    ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, nextTriggerBindings)
+    : nextTriggerBindings;
+  const nextAvatar = sanitizePetSuiteAvatar(candidate.avatar ?? fallbackAvatar);
+  const shouldDropLegacyDefaultAvatar = provenance.type !== 'template-seeded' &&
+    isDefaultPetSuiteAvatar(nextAvatar);
 
-  return projectPetActionGroupState({
+  return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id,
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : fallback.name,
+    ...(importedAt ? { importedAt } : {}),
+    ...(sanitizePackageMetadata(candidate.packageMetadata)
+      ? { packageMetadata: sanitizePackageMetadata(candidate.packageMetadata)! }
+      : {}),
+    ...(sanitizePetSuiteInteractionProfile(candidate.interactionProfile)
+      ? { interactionProfile: sanitizePetSuiteInteractionProfile(candidate.interactionProfile)! }
+      : {}),
     provenance: nextProvenance,
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     restConfig: sanitizeRestConfig(candidate.restConfig),
@@ -671,21 +788,40 @@ function sanitizeSuite(
     }),
     appearanceRefs: nextAppearanceRefs,
     actionEditorActionGroupSettings,
+    ...(candidate.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     actionGroups: nextActionGroups,
-    ...(nextActionGroupsV2 ? { actionGroupsV2: nextActionGroupsV2 } : {}),
+    ...(routedActionGroupsV2 ? { actionGroupsV2: routedActionGroupsV2 } : {}),
+    ...(actionTemplates.length > 0 ? { actionTemplates } : {}),
+    ...(actionRoutes ? { actionRoutes } : {}),
     createdActionGroups,
     actionGroupMaterialPools: nextActionGroupMaterialPools,
     removedActionEditorActionGroupIds,
-    triggerBindings: nextTriggerBindings,
+    triggerBindings: routedTriggerBindings,
     galleryItems: galleryItems.length > 0
       ? galleryItems
       : shouldBackfillDefaultSystemAssets
         ? createDefaultSystemSuiteGalleryItems(id)
         : cloneGalleryItems(fallback.galleryItems),
+    ...(nextAvatar && !shouldDropLegacyDefaultAvatar
+      ? { avatar: nextAvatar }
+      : {}),
     ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
       dropDefaultPersona: provenance.type !== 'template-seeded',
     }),
-  });
+    ...(nextChatStage ? { chatStage: nextChatStage } : {}),
+    ...(nextKnowledgeSkill ? { knowledgeSkill: nextKnowledgeSkill } : {}),
+  }));
+}
+
+function sanitizeSuiteImportedAt(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= 40 && Number.isFinite(Date.parse(normalized))
+    ? normalized
+    : undefined;
 }
 
 export function attachLegacyGalleryItemsToSuites(
@@ -777,21 +913,36 @@ function stripPortableActionGroupMaterialPools(
 }
 
 export function createPortableSuite(suite: PetSuite): PetPortableSuite {
+  suite = migratePetSuiteActionTemplatePlayback(suite);
   const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(suite.actionGroupsV2);
-  const triggerBindings = projectPetTriggerBindingsFromActionGroupsV2(
-    suite.actionGroupsV2,
-    suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS,
-  );
+  // Routes are the canonical trigger contract: derive them from the V2
+  // groups plus legacy bindings when a suite never stored routes, then
+  // project the legacy binding map back out of the routes so multi-entry
+  // relations survive the portable roundtrip.
+  const actionRoutes = suite.actionRoutes ??
+    (suite.actionGroupsV2
+      ? derivePetActionRoutesFromLegacy({
+          actionGroupsV2: suite.actionGroupsV2,
+          triggerBindings: suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS,
+        })
+      : undefined);
+  const triggerBindings = actionRoutes
+    ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS)
+    : clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS);
 
   return {
     name: suite.name,
+    ...(suite.interactionProfile ? { interactionProfile: sanitizePetSuiteInteractionProfile(suite.interactionProfile) } : {}),
     provenance: suite.provenance ? { ...suite.provenance } : undefined,
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
+    actionTemplatePlaybackVersion: suite.actionTemplatePlaybackVersion,
     actionGroups: cloneActionEditorSuiteActionGroups(actionGroupsV2Projection?.actionGroups ?? suite.actionGroups),
     ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+    ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
+    ...(actionRoutes ? { actionRoutes: clonePetActionRoutesV1(actionRoutes) } : {}),
     createdActionGroups: (actionGroupsV2Projection?.createdActionGroups ?? suite.createdActionGroups).map((group) => ({
       ...group,
       ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
@@ -806,7 +957,10 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     removedActionEditorActionGroupIds: [...(actionGroupsV2Projection?.removedActionEditorActionGroupIds ?? suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(triggerBindings ?? suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
+    ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
     ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
+    ...(suite.chatStage ? { chatStage: clonePetChatStageProfile(suite.chatStage) } : {}),
+    ...(suite.knowledgeSkill ? { knowledgeSkill: clonePetKnowledgeSkill(suite.knowledgeSkill) } : {}),
   };
 }
 
@@ -820,7 +974,7 @@ export function sanitizePetSuitePackage(
 
   const candidate = value as { format?: unknown; version?: unknown; suite?: unknown };
 
-  if (candidate.format !== 'zpet' || candidate.version !== 1) {
+  if (candidate.format !== 'zpet' || candidate.version !== 2) {
     return null;
   }
 
@@ -840,10 +994,21 @@ export function sanitizePetSuitePackage(
     triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
     galleryItems: [],
   };
+  const rawSuite = typeof candidate.suite === 'object' && candidate.suite !== null
+    ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite }
+    : candidate.suite;
+  if (typeof rawSuite !== 'object' || rawSuite === null) {
+    return null;
+  }
+  const rawActionTemplates = (rawSuite as { actionTemplates?: unknown }).actionTemplates;
+  if (rawActionTemplates !== undefined) {
+    if (!Array.isArray(rawActionTemplates)
+      || validatePetActionTemplateDefinitions(rawActionTemplates).issues.length > 0) {
+      return null;
+    }
+  }
   const sanitizedSuite = sanitizeSuite(
-    typeof candidate.suite === 'object' && candidate.suite !== null
-      ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite }
-      : candidate.suite,
+    rawSuite,
     fallbackSuite,
     installedAssetRegistry,
     { backfillDefaultSystemAssets: false },
@@ -878,6 +1043,11 @@ export function synchronizeSuiteLibraryInput(
             });
 
             const aiPersonaPatch = createOptionalAiPersonaPatch(preferences.aiPersona ?? suite.aiPersona);
+            const avatarPatch = preferences.avatar === undefined
+              ? {}
+              : (sanitizePetSuiteAvatar(preferences.avatar)
+                ? { avatar: sanitizePetSuiteAvatar(preferences.avatar) }
+                : { avatar: undefined });
 
             return {
               ...suite,
@@ -885,17 +1055,27 @@ export function synchronizeSuiteLibraryInput(
               appearanceSources: preferences.appearanceSources,
               appearanceRefs: preferences.appearanceRefs ?? suite.appearanceRefs,
               actionEditorActionGroupSettings,
+              actionTemplatePlaybackVersion: preferences.actionTemplatePlaybackVersion ?? suite.actionTemplatePlaybackVersion,
               actionGroups: sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
               ...(preferences.actionGroupsV2
                 ? { actionGroupsV2: sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2) }
                 : suite.actionGroupsV2
                   ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) }
                   : {}),
+              ...(preferences.actionTemplates
+                ? { actionTemplates: sanitizePetActionTemplateDefinitions(preferences.actionTemplates) }
+                : suite.actionTemplates
+                  ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) }
+                  : {}),
+              ...(preferences.actionRoutes
+                ? { actionRoutes: sanitizePetActionRoutesV1(preferences.actionRoutes) ?? suite.actionRoutes }
+                : {}),
               createdActionGroups,
               actionGroupMaterialPools: sanitizeActionGroupMaterialPools(preferences.actionGroupMaterialPools ?? suite.actionGroupMaterialPools ?? []),
               removedActionEditorActionGroupIds,
               triggerBindings: sanitizePetTriggerBindings(preferences.triggerBindings, suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
               galleryItems: normalizeSuiteGalleryItems(suite.galleryItems, suite.id),
+              ...avatarPatch,
               ...aiPersonaPatch,
             };
           })()

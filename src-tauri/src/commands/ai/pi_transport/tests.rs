@@ -9,6 +9,7 @@ pub(in crate::commands::ai) async fn fixture(mode: &str) -> TextStream {
         &serde_json::to_vec(&json!({"mode":mode})).unwrap(),
         false,
         false,
+        false,
     )
     .await
     .unwrap()
@@ -46,6 +47,54 @@ pub(in crate::commands::ai) async fn tool_fixture(
         &serde_json::to_vec(&json!({"mode":mode,"args":arguments})).unwrap(),
         enabled,
         false,
+        false,
+    )
+    .await
+    .unwrap()
+}
+
+pub(in crate::commands::ai) async fn app_tool_fixture(
+    name: &str,
+    arguments: Value,
+    enabled: bool,
+) -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+        &serde_json::to_vec(&json!({"mode":format!("app-tool:{name}"),"args":arguments})).unwrap(),
+        false,
+        false,
+        enabled,
+    )
+    .await
+    .unwrap()
+}
+
+pub(in crate::commands::ai) async fn mixed_tool_fixture() -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+        &serde_json::to_vec(&json!({
+            "mode":"read-then-skills-list",
+            "args":{"read":{"path":"config"}}
+        }))
+        .unwrap(),
+        true,
+        false,
+        true,
+    )
+    .await
+    .unwrap()
+}
+
+pub(in crate::commands::ai) async fn skill_guide_fixture(question: &str) -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+        &serde_json::to_vec(&json!({"mode":"skills-list-then-load","question":question})).unwrap(),
+        false,
+        false,
+        true,
     )
     .await
     .unwrap()
@@ -58,6 +107,7 @@ pub(in crate::commands::ai) async fn pet_action_fixture(arguments: Value) -> Tex
         &serde_json::to_vec(&json!({"mode":"pet-action","args":arguments})).unwrap(),
         false,
         true,
+        false,
     )
     .await
     .unwrap()
@@ -86,6 +136,76 @@ async fn tool_protocol_requires_explicit_capability_ids_and_matching_results() {
         .await
         .unwrap();
     assert!(stream.next_item().await.is_err());
+}
+
+#[tokio::test]
+async fn app_tool_protocol_covers_all_declared_tools_and_capability_gates() {
+    let names = [
+        "app_list_capabilities",
+        "app_explain_workflow",
+        "suite_list",
+        "ai_connection_list",
+        "inbox_status",
+        "suite_package_select",
+        "suite_package_inspect",
+        "suite_package_preview_install",
+        "suite_package_install",
+        "suite_activate",
+        "skills_list",
+        "skills_load",
+        "skills_set_external_discovery",
+        "pet_hatch_start",
+        "pet_hatch_status",
+        "pet_hatch_cancel",
+        "pet_hatch_prepare_install",
+    ];
+    for name in names {
+        let mut stream = app_tool_fixture(name, json!({}), true).await;
+        assert!(matches!(
+            stream.next_item().await.unwrap(),
+            Some(StreamItem::AppToolCall { name: actual, .. }) if actual == name
+        ));
+        stream
+            .reply_tool("tool-1", json!({"ok":true,"code":"ok"}))
+            .await
+            .unwrap();
+        assert!(stream.next_item().await.unwrap().is_some());
+        assert!(stream.next_item().await.unwrap().is_none());
+    }
+
+    let mut disabled = app_tool_fixture("skills_list", json!({}), false).await;
+    assert!(disabled.next_item().await.is_err());
+    disabled.cancel().await;
+
+    let mut unknown = app_tool_fixture("unknown_tool", json!({}), true).await;
+    assert!(unknown.next_item().await.is_err());
+    unknown.cancel().await;
+}
+
+#[tokio::test]
+async fn mixed_read_then_skill_tool_call_stays_on_the_native_protocol() {
+    let mut stream = mixed_tool_fixture().await;
+    assert!(matches!(
+        stream.next_item().await.unwrap(),
+        Some(StreamItem::WorkToolCall { name, .. }) if name == "read"
+    ));
+    stream
+        .reply_tool(
+            "tool-1",
+            json!({"ok":true,"code":"read","path":"config","content":"Host mymac\n","hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":11}),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        stream.next_item().await.unwrap(),
+        Some(StreamItem::AppToolCall { name, .. }) if name == "skills_list"
+    ));
+    stream
+        .reply_tool("tool-2", json!({"ok":true,"code":"ok"}))
+        .await
+        .unwrap();
+    assert!(stream.next_item().await.unwrap().is_some());
+    assert!(stream.next_item().await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -180,6 +300,19 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         data_url: None,
     });
     assert!(!supports_request(false, &[image]));
+    // Without an explicit root there is no implicit default endpoint to send to.
+    assert!(!supports_route(
+        "openai-compatible",
+        "kimi-k3",
+        "openai-chat-completions",
+        None
+    ));
+    assert!(!supports_route(
+        "openai-compatible",
+        "kimi-k3",
+        "openai-chat-completions",
+        Some("   ")
+    ));
     assert!(supports_route(
         "openai-compatible",
         "kimi-k3",
@@ -216,6 +349,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
             false,
             false,
             false,
+            false,
             Some("https://opencode.ai/zen/go/v1"),
             "",
         )
@@ -230,6 +364,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         true,
         false,
         false,
+        false,
         None,
         ""
     )
@@ -238,6 +373,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         "kimi-k3",
         "test-key".into(),
         vec![message(&"x".repeat(MAX_REQUEST_BYTES))],
+        false,
         false,
         false,
         false,
@@ -427,6 +563,7 @@ async fn development_journal_captures_real_worker_http_failure_and_survives_proc
         false,
         false,
         false,
+        false,
         Some(&server.url),
         "",
     )
@@ -438,6 +575,7 @@ async fn development_journal_captures_real_worker_http_failure_and_survives_proc
                 &node,
                 &Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi/worker.mjs"),
                 &bytes,
+                false,
                 false,
                 false,
             )
@@ -499,6 +637,7 @@ async fn worker_spawn_error_has_native_cause_and_stage() {
         b"{}",
         false,
         false,
+        false,
     )
     .await
     .err()
@@ -523,7 +662,7 @@ async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::pa
         r#"
 import {createInterface} from 'node:readline';
 const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();
-const emit=event=>process.stdout.write(JSON.stringify({version:5,event})+'\n');
+const emit=event=>process.stdout.write(JSON.stringify({version:6,event})+'\n');
 emit({type:'ready',sdk:'0.85.1',node:'24.0.0'});
 const args=JSON.parse((await lines.next()).value);
 for(let i=1;i<=9;i++){
@@ -539,6 +678,7 @@ emit({type:'text-delta',delta:'done'});emit({type:'completed'});process.stdin.de
         &script,
         &serde_json::to_vec(&arguments).unwrap(),
         enabled,
+        false,
         false,
     )
     .await
@@ -596,9 +736,9 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 #[test]
-fn request_v5_only_advertises_search_for_owned_assistant_tasks() {
+fn request_v6_advertises_tool_families_for_owned_assistant_tasks() {
     for enabled in [false, true] {
-        let request: Value = serde_json::from_slice(
+        let parsed: Value = serde_json::from_slice(
             &request(
                 "model",
                 "key".into(),
@@ -606,14 +746,33 @@ fn request_v5_only_advertises_search_for_owned_assistant_tasks() {
                 false,
                 enabled,
                 false,
-                None,
+                false,
+                Some("https://api.example.com/v1"),
                 "",
             )
             .unwrap(),
         )
         .unwrap();
-        assert_eq!(request["version"], 5);
-        assert_eq!(request["webSearch"], enabled);
-        assert_eq!(request["fileTools"], enabled);
+        assert_eq!(parsed["version"], 6);
+        assert_eq!(parsed["webSearch"], enabled);
+        assert_eq!(parsed["fileTools"], enabled);
+        assert_eq!(parsed["appTools"], false);
+        let app: Value = serde_json::from_slice(
+            &request(
+                "model",
+                "key".into(),
+                vec![message("hi")],
+                false,
+                enabled,
+                false,
+                true,
+                Some("https://api.example.com/v1"),
+                "",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(app["appTools"], true);
+        assert_eq!(app["petFeedback"], false);
     }
 }

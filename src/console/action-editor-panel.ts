@@ -7,6 +7,7 @@ import {
   resolveAssetForSlot,
 } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
   type PetActionGroupMaterialPool,
@@ -14,10 +15,10 @@ import {
   type PetPreferences,
   type PetTriggerToken,
   SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
-  savePetPreferences,
   type SuiteAssetRef,
 } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import {
   resolveGalleryItemLabel,
@@ -80,11 +81,14 @@ export interface MountActionEditorPanelInteractionsOptions {
   navigateToBlueprint?: (selection?: ActionEditorBlueprintSelection) => void;
   appearance: PetAppearanceConfig;
   getAppearanceConfig: () => PetAppearanceConfig;
+  getPerformanceProfile?: () => PetPerformanceProfile;
   bundledGalleryItems: readonly BundledSystemGalleryItem[];
-  preferencesService: PetPreferencesService;
-  applyLocalPreferenceUpdate: (update: () => PetPreferences) => PetPreferences;
+  preferencesService: PetPreferencesOperations;
+  applyLocalPreferenceUpdate: (
+    update: () => Promise<PetPreferencesSubmitOutcome>,
+  ) => Promise<PetPreferencesSubmitOutcome>;
   getPreferences: () => PetPreferences;
-  refreshPreferences: () => PetPreferences;
+  refreshPreferences: () => Promise<PetPreferences>;
   syncMarkup: () => void;
   toastController: PetConsoleToastController;
   actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
@@ -99,6 +103,7 @@ export function mountActionEditorPanelInteractions({
   navigateToBlueprint,
   appearance,
   getAppearanceConfig,
+  getPerformanceProfile,
   bundledGalleryItems,
   preferencesService,
   applyLocalPreferenceUpdate,
@@ -107,7 +112,6 @@ export function mountActionEditorPanelInteractions({
   syncMarkup,
   toastController,
   actionEditorOncePreviewLifecycle,
-  preferencesStorage,
 }: MountActionEditorPanelInteractionsOptions): void {
   const createPickerCatalog = (
     preferencesSnapshot: PetPreferences = getPreferences(),
@@ -117,8 +121,8 @@ export function mountActionEditorPanelInteractions({
       bundledGalleryItems,
       preferencesSnapshot,
     });
-  const refreshPickerCatalog = (): ActionEditorPickerCatalog =>
-    createPickerCatalog(refreshPreferences());
+  const refreshPickerCatalog = async (): Promise<ActionEditorPickerCatalog> =>
+    createPickerCatalog(await refreshPreferences());
   const openActionEditorPickerForActionGroup = (
     actionGroupId: string,
   ): void => {
@@ -156,21 +160,28 @@ export function mountActionEditorPanelInteractions({
       pools: PetActionGroupMaterialPool[],
     ) => PetActionGroupMaterialPool[],
   ): void => {
-    applyLocalPreferenceUpdate(() => {
-      const preferences = getPreferences();
-      const nextActionGroupMaterialPools = updatePools(
-        (preferences.actionGroupMaterialPools ?? []).map(
-          cloneActionGroupMaterialPool,
-        ),
-      );
-      const nextPreferences = updateActiveSuiteActionGroupMaterialPools({
-        preferences,
-        actionGroupMaterialPools: nextActionGroupMaterialPools,
-      });
-
-      savePetPreferences(preferencesStorage, nextPreferences);
-      return nextPreferences;
-    });
+    const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+    void applyLocalPreferenceUpdate(() =>
+      preferencesService.submitPlan({
+        kind: "suite-field",
+        targetSuiteId,
+        fingerprintSource: { operation: "set-action-group-material-pools" },
+        recompute(current) {
+          if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+            throw new PetPreferencesMutationConflictError("target-suite-missing");
+          }
+          const nextActionGroupMaterialPools = updatePools(
+            (current.actionGroupMaterialPools ?? []).map(
+              cloneActionGroupMaterialPool,
+            ),
+          );
+          return updateActiveSuiteActionGroupMaterialPools({
+            preferences: current,
+            actionGroupMaterialPools: nextActionGroupMaterialPools,
+          });
+        },
+      }),
+    );
   };
   // Imported suites carry their per-slot visual as a slot appearanceRef with
   // a resolved src; use it to seed a new pool so the suite's original visual
@@ -351,12 +362,13 @@ export function mountActionEditorPanelInteractions({
   const persistCreatedActionGroup = createPersistCreatedActionGroup({
     applyLocalPreferenceUpdate,
     getPreferences,
-    preferencesStorage,
+    preferencesService,
   });
   const actionGroupAdvancedControlsDependencies = {
     root,
     actionEditorOncePreviewLifecycle,
     getAppearanceConfig,
+    getPerformanceProfile,
     getPreferences,
     applyLocalPreferenceUpdate,
     preferencesService,
@@ -369,58 +381,71 @@ export function mountActionEditorPanelInteractions({
     appearanceSources: preferences.appearanceSources,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
     actionGroups: preferences.actionGroups,
+    actionTemplates: preferences.actionTemplates,
     createdActionGroups: preferences.createdActionGroups,
     actionGroupMaterialPools: preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:
       preferences.removedActionEditorActionGroupIds ?? [],
   });
   const restoreActionGroupMaterials = (actionGroup: PetActionEditorActionGroup): void => {
-    try {
-      applyLocalPreferenceUpdate(() => {
-        const preferences = getPreferences();
-        const { [actionGroup.slot]: _removedSource, ...appearanceSources } =
-          preferences.appearanceSources;
-        const nextPreferences = updateActiveSuite(preferences, {
-          actionGroupMaterialPools: (preferences.actionGroupMaterialPools ?? []).filter(
-            (pool) => pool.actionGroupId !== actionGroup.id,
-          ),
-          ...(actionGroup.source === "user"
-            ? {
-                createdActionGroups: preferences.createdActionGroups.map((created) => {
-                  if (created.id !== actionGroup.id) return created;
-                  const { assetRef: _removedRef, imageSrc: _removedImage, ...restored } = created;
-                  return restored;
-                }),
-              }
-            : { appearanceSources }),
+    const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+    void applyLocalPreferenceUpdate(() =>
+      preferencesService.submitPlan({
+        kind: "suite-field",
+        targetSuiteId,
+        fingerprintSource: {
+          operation: "restore-action-group-materials",
+          actionGroupId: actionGroup.id,
+        },
+        recompute(current) {
+          if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+            throw new PetPreferencesMutationConflictError("target-suite-missing");
+          }
+          const { [actionGroup.slot]: _removedSource, ...appearanceSources } =
+            current.appearanceSources;
+          return updateActiveSuite(current, {
+            actionGroupMaterialPools: (current.actionGroupMaterialPools ?? []).filter(
+              (pool) => pool.actionGroupId !== actionGroup.id,
+            ),
+            ...(actionGroup.source === "user"
+              ? {
+                  createdActionGroups: current.createdActionGroups.map((created) => {
+                    if (created.id !== actionGroup.id) return created;
+                    const { assetRef: _removedRef, imageSrc: _removedImage, ...restored } = created;
+                    return restored;
+                  }),
+                }
+              : { appearanceSources }),
+          });
+        },
+      }),
+    )
+      .then((outcome) => {
+        if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+          toastController.show({
+            title: "恢复失败",
+            message: "素材未能保存，请重试。",
+          });
+          return;
+        }
+        if (state.activePreviewActionGroupId === actionGroup.id) {
+          state.activePreviewMaterialId = null;
+        }
+        state.openMaterialMenuId = null;
+        state.pickerCurrentItemId = null;
+        syncMarkup();
+        toastController.show({
+          title: "已恢复默认素材",
+          message: actionGroup.definition.name,
+          tone: "success",
         });
-        let writeFailed = false;
-        savePetPreferences(preferencesStorage, nextPreferences, {
-          onDiagnostic: (event) => {
-            writeFailed ||= event.category === "preferences-storage-write";
-          },
+      })
+      .catch(() => {
+        toastController.show({
+          title: "恢复失败",
+          message: "素材未能保存，请重试。",
         });
-        if (writeFailed) throw new Error("Action group materials could not be saved");
-        return nextPreferences;
       });
-    } catch {
-      toastController.show({
-        title: "恢复失败",
-        message: "素材未能保存，请重试。",
-      });
-      return;
-    }
-    if (state.activePreviewActionGroupId === actionGroup.id) {
-      state.activePreviewMaterialId = null;
-    }
-    state.openMaterialMenuId = null;
-    state.pickerCurrentItemId = null;
-    syncMarkup();
-    toastController.show({
-      title: "已恢复默认素材",
-      message: actionGroup.definition.name,
-      tone: "success",
-    });
   };
   const syncMarkupPreservingConsoleScroll = (): void => {
     const scrollHost = root.querySelector<HTMLElement>(
@@ -443,6 +468,9 @@ export function mountActionEditorPanelInteractions({
   };
   mountActionEditorCreateGroupPanelInteractions({
     root,
+    signal,
+    appearance: getAppearanceConfig(),
+    getPerformanceProfile,
     state,
     navigateToActionEditor,
     navigateToBlueprint,
@@ -452,9 +480,9 @@ export function mountActionEditorPanelInteractions({
     refreshPickerCatalog,
     applyLocalPreferenceUpdate,
     getPreferences,
+    preferencesService,
     syncMarkup,
     toastController,
-    preferencesStorage,
   });
 
   if (state.activeAssetsPage === "list" || state.activeAssetsPage === "advanced-editor") {
@@ -538,11 +566,15 @@ export function mountActionEditorPanelInteractions({
         syncMarkupPreservingConsoleScroll();
       },
       onDeleteActionGroup: (actionGroupId) => {
-        applyLocalPreferenceUpdate(() =>
-          preferencesService.deleteActionEditorActionGroup(actionGroupId),
-        );
         state.openActionGroupMenuId = null;
-        syncMarkup();
+        // 提交确认后再刷新：异步提交窗口内 getPreferences() 仍是旧快照。
+        void applyLocalPreferenceUpdate(() =>
+          preferencesService.deleteActionEditorActionGroup(actionGroupId),
+        ).then((outcome) => {
+          if (outcome.status === "committed" || outcome.status === "unchanged") {
+            syncMarkup();
+          }
+        });
       },
     });
     actionEditorOncePreviewLifecycle.clear();
@@ -901,35 +933,48 @@ export function mountActionEditorPanelInteractions({
       nextToken: PetTriggerToken | null;
       nextActionGroupId: string | null;
     }): void => {
-      applyLocalPreferenceUpdate(() => {
-        const preferences = getPreferences();
-        const nextTriggerBindings = {
-          ...preferences.triggerBindings,
-        };
+      const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+      void applyLocalPreferenceUpdate(() =>
+        preferencesService.submitPlan({
+          kind: "suite-field",
+          targetSuiteId,
+          fingerprintSource: {
+            operation: "set-trigger-rule",
+            actionGroupId,
+            previousToken,
+            nextToken,
+            nextActionGroupId,
+          },
+          recompute(current) {
+            if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+              throw new PetPreferencesMutationConflictError("target-suite-missing");
+            }
+            const nextTriggerBindings = {
+              ...current.triggerBindings,
+            };
 
-        for (const token of Object.keys(
-          nextTriggerBindings,
-        ) as PetTriggerToken[]) {
-          const binding = nextTriggerBindings[token];
-          if (
-            binding === actionGroupId ||
-            (previousToken && token === previousToken)
-          ) {
-            nextTriggerBindings[token] = null;
-          }
-        }
+            for (const token of Object.keys(
+              nextTriggerBindings,
+            ) as PetTriggerToken[]) {
+              const binding = nextTriggerBindings[token];
+              if (
+                binding === actionGroupId ||
+                (previousToken && token === previousToken)
+              ) {
+                nextTriggerBindings[token] = null;
+              }
+            }
 
-        if (nextToken) {
-          nextTriggerBindings[nextToken] = nextActionGroupId;
-        }
+            if (nextToken) {
+              nextTriggerBindings[nextToken] = nextActionGroupId;
+            }
 
-        const nextPreferences = updateActiveSuite(preferences, {
-          triggerBindings: nextTriggerBindings,
-        });
-
-        savePetPreferences(preferencesStorage, nextPreferences);
-        return nextPreferences;
-      });
+            return updateActiveSuite(current, {
+              triggerBindings: nextTriggerBindings,
+            });
+          },
+        }),
+      );
       syncMarkup();
       const actionGroupTitle =
         actionEditorModel.actionGroups.find(
@@ -1133,46 +1178,56 @@ export function mountActionEditorPanelInteractions({
       action.addEventListener("click", () => {
         const actionGroupId = action.dataset.actionEditorMaterialAdd;
         const itemId = action.dataset.actionEditorMaterialCatalogItem;
-        const pickerCatalog = refreshPickerCatalog();
-        const resolvedItem = findActionEditorPickerItemById(
-          pickerCatalog.allItems,
-          itemId ?? null,
-        );
+        void refreshPickerCatalog()
+          .then((pickerCatalog) =>
+            findActionEditorPickerItemById(
+              pickerCatalog.allItems,
+              itemId ?? null,
+            ),
+          )
+          .then((resolvedItem) => {
+            if (!actionGroupId || !resolvedItem) {
+              toastController.show({
+                title: "加入失败",
+                message: "所选素材已无法解析，请重新选择。",
+              });
+              return;
+            }
 
-        if (!actionGroupId || !resolvedItem) {
-          toastController.show({
-            title: "加入失败",
-            message: "所选素材已无法解析，请重新选择。",
+            applyResolvedMaterial(actionGroupId, resolvedItem);
           });
-          return;
-        }
-
-        const result = addActionGroupMaterial({
-          actionGroupId,
-          item: resolvedItem,
-        });
-
-        if (!result.added) {
-          toastController.show({
-            title: "加入失败",
-            message: "该素材没有可保存的套组引用。",
-          });
-          return;
-        }
-
-        state.activePreviewActionGroupId = actionGroupId;
-        state.activePreviewMaterialId = null;
-
-        syncMarkup();
-        toastController.show({
-          title: "素材已加入",
-          message: resolveGalleryItemLabel(resolvedItem, {
-            gallerySystemItemNames: getPreferences().gallerySystemItemNames,
-          }),
-          tone: "success",
-        });
       });
     });
+
+    const applyResolvedMaterial = (
+      actionGroupId: string,
+      resolvedItem: NonNullable<ReturnType<typeof findActionEditorPickerItemById>>,
+    ): void => {
+      const result = addActionGroupMaterial({
+        actionGroupId,
+        item: resolvedItem,
+      });
+
+      if (!result.added) {
+        toastController.show({
+          title: "加入失败",
+          message: "该素材没有可保存的套组引用。",
+        });
+        return;
+      }
+
+      state.activePreviewActionGroupId = actionGroupId;
+      state.activePreviewMaterialId = null;
+
+      syncMarkup();
+      toastController.show({
+        title: "素材已加入",
+        message: resolveGalleryItemLabel(resolvedItem, {
+          gallerySystemItemNames: getPreferences().gallerySystemItemNames,
+        }),
+        tone: "success",
+      });
+    };
 
     toggleActions.forEach((action) => {
       action.addEventListener("click", () => {
@@ -1314,47 +1369,50 @@ export function mountActionEditorPanelInteractions({
       },
       getPreferencesSnapshot: getPreferences,
       onSelectItem: (itemId) => {
-        const pickerCatalog = refreshPickerCatalog();
-        const resolvedItem = findActionEditorPickerItemById(
-          pickerCatalog.allItems,
-          itemId,
-        );
+        void refreshPickerCatalog()
+          .then((pickerCatalog) =>
+            findActionEditorPickerItemById(
+              pickerCatalog.allItems,
+              itemId,
+            ),
+          )
+          .then((resolvedItem) => {
+            if (!resolvedItem) {
+              state.pickerCurrentItemId = null;
+              syncMarkup();
+              toastController.show({
+                title: "应用失败",
+                message: "所选图片已无法解析，请重新选择。",
+              });
+              return;
+            }
 
-        if (!resolvedItem) {
-          state.pickerCurrentItemId = null;
-          syncMarkup();
-          toastController.show({
-            title: "应用失败",
-            message: "所选图片已无法解析，请重新选择。",
+            const resolvedItemTitle = resolveGalleryItemLabel(resolvedItem, {
+              gallerySystemItemNames: getPreferences().gallerySystemItemNames,
+            });
+
+            const result = addActionGroupMaterial({
+              actionGroupId: actionGroup.id,
+              item: resolvedItem,
+            });
+
+            if (!result.added) {
+              toastController.show({
+                title: "加入失败",
+                message: "该素材没有可保存的套组引用。",
+              });
+              return;
+            }
+            state.activePreviewActionGroupId = actionGroup.id;
+            state.activePreviewMaterialId = null;
+            resetActionEditorPickerState(state);
+            syncMarkup();
+            toastController.show({
+              title: "素材已加入",
+              message: resolvedItemTitle,
+              tone: "success",
+            });
           });
-          return;
-        }
-
-        const resolvedItemTitle = resolveGalleryItemLabel(resolvedItem, {
-          gallerySystemItemNames: getPreferences().gallerySystemItemNames,
-        });
-
-        const result = addActionGroupMaterial({
-          actionGroupId: actionGroup.id,
-          item: resolvedItem,
-        });
-
-        if (!result.added) {
-          toastController.show({
-            title: "加入失败",
-            message: "该素材没有可保存的套组引用。",
-          });
-          return;
-        }
-        state.activePreviewActionGroupId = actionGroup.id;
-        state.activePreviewMaterialId = null;
-        resetActionEditorPickerState(state);
-        syncMarkup();
-        toastController.show({
-          title: "素材已加入",
-          message: resolvedItemTitle,
-          tone: "success",
-        });
       },
     });
   }

@@ -20,7 +20,11 @@ import {
   VLLM_SERVICE_PRESET_BASE_URL,
   XAI_SERVICE_PRESET_BASE_URL,
   ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
+  ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL,
+  ZAI_GLM_SERVICE_PRESET_BASE_URL,
+  ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL,
   getAiServicePreset,
+  getAiCredentialPolicyForSettings,
   inferAiServicePresetId,
   listAiServicePresets,
   type AiServicePresetId,
@@ -38,6 +42,9 @@ const OPENAI_COMPATIBLE_SERVICE_PRESET_IDS = [
   "minimax",
   "xai",
   "zhipu-glm",
+  "zhipu-glm-coding",
+  "zai-glm",
+  "zai-glm-coding",
   "volcengine-doubao",
   "baidu-qianfan",
   "tencent-hunyuan",
@@ -87,6 +94,9 @@ describe("AI service preset catalog", () => {
       minimax: "openai-compatible",
       xai: "openai-compatible",
       "zhipu-glm": "openai-compatible",
+      "zhipu-glm-coding": "openai-compatible",
+      "zai-glm": "openai-compatible",
+      "zai-glm-coding": "openai-compatible",
       "volcengine-doubao": "openai-compatible",
       "baidu-qianfan": "openai-compatible",
       "tencent-hunyuan": "openai-compatible",
@@ -216,15 +226,39 @@ describe("AI service preset catalog", () => {
       },
       "zhipu-glm": {
         providerId: "openai-compatible",
-        defaultModelId: "glm-5.1",
-        recommendedModelIds: ["glm-5.1", "glm-5", "glm-4.7", "glm-5v-turbo"],
+        defaultModelId: "glm-5.3",
+        recommendedModelIds: ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"],
         defaultBaseURL: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
-        modelDiscovery: {
-          type: "none",
-          reason: "智谱开放平台按模型概览和模型页维护模型 ID；使用内置推荐或手动添加模型。",
-        },
+        modelDiscovery: { type: "openai-models" },
+      },
+      "zhipu-glm-coding": {
+        providerId: "openai-compatible",
+        defaultModelId: "glm-5.3",
+        recommendedModelIds: ["glm-5.3", "glm-5.3-flash"],
+        defaultBaseURL: ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "zai-glm": {
+        providerId: "openai-compatible",
+        defaultModelId: "glm-5.3",
+        recommendedModelIds: ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"],
+        defaultBaseURL: ZAI_GLM_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "zai-glm-coding": {
+        providerId: "openai-compatible",
+        defaultModelId: "glm-5.3",
+        recommendedModelIds: ["glm-5.3", "glm-5.3-flash"],
+        defaultBaseURL: ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
       },
       "volcengine-doubao": {
         providerId: "openai-compatible",
@@ -316,8 +350,14 @@ describe("AI service preset catalog", () => {
       },
       "opencode-go": {
         providerId: "openai-compatible",
-        defaultModelId: "deepseek-flash",
-        recommendedModelIds: ["deepseek-flash", "kimi-k3"],
+        defaultModelId: "deepseek-v4-flash",
+        recommendedModelIds: [
+          "deepseek-v4-flash",
+          "deepseek-v4.1-flash",
+          "deepseek-v4-flash-vision-exp",
+          "kimi-k3",
+          "glm-5.3-flash",
+        ],
         defaultBaseURL: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -363,6 +403,23 @@ describe("AI service preset catalog", () => {
       providerId: "openai-compatible",
       baseURL: `${XAI_SERVICE_PRESET_BASE_URL}/models`,
     })).toBe("xai")
+    // ZP-2026-0090：智谱通用 / Coding Plan 与 Z.ai 海外端点各自独立识别。
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${ZHIPU_GLM_SERVICE_PRESET_BASE_URL}/chat/completions`,
+    })).toBe("zhipu-glm")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${ZHIPU_GLM_CODING_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("zhipu-glm-coding")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${ZAI_GLM_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("zai-glm")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL}/chat/completions`,
+    })).toBe("zai-glm-coding")
     expect(inferAiServicePresetId({
       providerId: "openai-compatible",
       baseURL: `${OLLAMA_SERVICE_PRESET_BASE_URL}/models`,
@@ -387,5 +444,46 @@ describe("AI service preset catalog", () => {
     expect(getAiServicePreset("llama-cpp").credentialPolicy).toBe("none")
     expect(getAiServicePreset("vllm").credentialPolicy).toBe("optional")
     expect(getAiServicePreset("custom-openai-compatible").credentialPolicy).toBe("required")
+  })
+
+  // ZP-2026-0087：认证模式解析——只有自定义 OpenAI 兼容服务接受连接级覆盖。
+  test("resolves credential policies with custom-service auth overrides", () => {
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "none",
+    })).toBe("none")
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "optional",
+    })).toBe("optional")
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "required",
+    })).toBe("required")
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+    })).toBe("required")
+    // 未显式选择 service preset 时按 baseURL 推断，推断为自定义服务仍接受覆盖。
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      baseURL: "http://gateway.internal/v1",
+      authPolicy: "none",
+    })).toBe("none")
+    // 品牌预设忽略覆盖。
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "openai-compatible",
+      servicePresetId: "deepseek",
+      authPolicy: "none",
+    })).toBe("required")
+    // provider 与预设不匹配时保持失败关闭语义。
+    expect(getAiCredentialPolicyForSettings({
+      providerId: "anthropic",
+      servicePresetId: "custom-openai-compatible",
+      authPolicy: "none",
+    })).toBe("required")
   })
 })

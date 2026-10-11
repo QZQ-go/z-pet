@@ -9,6 +9,7 @@ export type PetChatRouteCapability = 'pet-actions' | 'text-only';
 export type PetChatRuntimeStatusKind =
 	| 'connected'
 	| 'mock'
+	| 'demo'
 	| 'text-only'
 	| 'thinking'
 	| 'streaming'
@@ -24,6 +25,7 @@ export interface PetChatRuntimeStatus {
 
 export const PET_CHAT_ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
 	'missing-credential': '需要先补充本机 AI 连接设置，然后我就能继续陪你聊天。',
+	'missing-base-url': '这条 AI 连接还没有配置 API 地址，请先在设置里补充根地址。',
 	'invalid-credential': '当前 AI 连接设置没有通过验证，请检查后再试。',
 	'provider-unavailable': '现在暂时连不上 AI 服务，稍后再试一次吧。',
 	'model-unavailable': '当前模型暂时不可用，可以换一个模型后再试。',
@@ -58,10 +60,17 @@ export function getPetChatErrorMessage(error: AiChatErrorKind): string {
 export function getIdleRuntimeStatus({
 	hasResponder,
 	routeCapability,
+	demoMode = false,
 }: {
 	hasResponder: boolean;
 	routeCapability: PetChatRouteCapability;
+	/** ZP-2026-0086：离线演示模式优先于普通空闲状态，明确标记非真实模型。 */
+	demoMode?: boolean;
 }): PetChatRuntimeStatus {
+	if (demoMode) {
+		return getDemoModeRuntimeStatus();
+	}
+
 	if (!hasResponder) {
 		return {
 			kind: 'mock',
@@ -82,6 +91,15 @@ export function getIdleRuntimeStatus({
 		kind: 'connected',
 		label: 'AI 连接',
 		detail: '当前连接可回复文本，也可以建议桌宠动作。',
+	};
+}
+
+/** ZP-2026-0086：无配置用户的离线演示模式；确定性本地回复，非真实 AI。 */
+export function getDemoModeRuntimeStatus(): PetChatRuntimeStatus {
+	return {
+		kind: 'demo',
+		label: '演示模式',
+		detail: '当前是本地离线演示回复，未连接真实模型；完成 AI 配置后自动恢复真实聊天。',
 	};
 }
 

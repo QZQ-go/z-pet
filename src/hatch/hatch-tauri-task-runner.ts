@@ -1,4 +1,4 @@
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { invokeTauriCommand as tauriInvoke } from "../shell/tauri-command-policy";
 import {
 	parseHatchGenerationTaskSnapshot,
 	type HatchGenerationTaskRunner,

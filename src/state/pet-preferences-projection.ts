@@ -1,6 +1,7 @@
 import {
   clonePetAiPersona,
 } from '../ai/pet-ai-persona';
+import { clonePetSuiteAvatar } from './pet-suite-avatar';
 import {
   clampDividerPercent,
   clampPetScale,
@@ -12,10 +13,14 @@ import {
   clonePetSuiteActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import {
+  clonePetActionRoutesV1,
+} from '../suite/pet-action-routes';
+import {
   cloneActionEditorActionGroupSettings,
   cloneActionEditorSuiteActionGroups,
   cloneActionGroupMaterialPools,
   cloneGalleryItems,
+  clonePetActionTemplates,
   cloneSuiteAssetRefs,
 } from './pet-preferences-suite-library';
 import {
@@ -25,6 +30,7 @@ import {
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   DEFAULT_PET_RENDERER_PREFERENCE,
+  DEFAULT_PET_THEME_PREFERENCE,
   DEFAULT_PERFORMANCE_POWER_MODE,
 } from './pet-preferences-types';
 import type {
@@ -79,17 +85,22 @@ export function projectPreferencesFromSuiteLibrary(
     appearanceRefs: cloneSuiteAssetRefs(activeSuite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(activeSuite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(activeSuite.actionGroups),
+    actionTemplatePlaybackVersion: activeSuite.actionTemplatePlaybackVersion,
     ...(activeSuite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(activeSuite.actionGroupsV2) } : {}),
+    ...(activeSuite.actionTemplates ? { actionTemplates: clonePetActionTemplates(activeSuite.actionTemplates) } : {}),
+    ...(activeSuite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(activeSuite.actionRoutes) } : {}),
     createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
     actionGroupMaterialPools: cloneActionGroupMaterialPools(activeSuite.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(activeSuite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
+    ...(activeSuite.avatar ? { avatar: clonePetSuiteAvatar(activeSuite.avatar) } : {}),
     ...(activeSuite.aiPersona ? { aiPersona: clonePetAiPersona(activeSuite.aiPersona) } : {}),
     gallerySystemItemNames: { ...projectedLocalAppState.gallerySystemItemNames },
     dividerPercent: projectedLocalAppState.dividerPercent,
     performancePowerMode: DEFAULT_PERFORMANCE_POWER_MODE,
     rendererPreference: DEFAULT_PET_RENDERER_PREFERENCE,
+    themePreference: DEFAULT_PET_THEME_PREFERENCE,
     suiteLibrary,
     localAppState: projectedLocalAppState,
   };

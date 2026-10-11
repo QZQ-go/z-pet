@@ -1,5 +1,6 @@
 import type { ActionEditorPanelState } from "./action-editor-panel";
 import { resetActionEditorPickerState } from "./action-editor-panel";
+import { resetActionTemplatePanelState } from "./action-editor-assets-state";
 import { isPetConsoleSection, type PetConsoleSection } from "./panels";
 
 export interface MountConsoleNavigationOptions {
@@ -44,6 +45,8 @@ export function mountConsoleNavigation({
 			actionEditorPanelState.activeTriggerToken = null;
 			setPendingDeleteSuiteId(null);
 			resetActionEditorPickerState(actionEditorPanelState);
+			// 直接导航进入的动作模板页不保留蓝图跳转关系与临时视图 / 筛选。
+			resetActionTemplatePanelState(actionEditorPanelState);
 			if (target === "assets") {
 				actionEditorPanelState.activeAssetsPage = "list";
 			} else if (target === "action-editor") {

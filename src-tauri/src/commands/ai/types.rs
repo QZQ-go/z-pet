@@ -6,7 +6,6 @@ pub(crate) const AI_LOCAL_CREDENTIALS_DIRECTORY: &str = ".zpet";
 pub(crate) const AI_LOCAL_CREDENTIALS_FILE: &str = "credentials.json";
 pub(crate) const AI_LOCAL_CREDENTIALS_TEMP_FILE: &str = "credentials.json.tmp";
 pub(crate) const MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES: u64 = 64 * 1024;
-pub(crate) const AI_KEYCHAIN_SERVICE: &str = "z-pet.ai";
 pub(crate) const AI_HTTP_USER_AGENT: &str = "z-pet/0.1.0";
 pub(crate) const AI_PROVIDER_IDS: [&str; 6] = [
     "openai",
@@ -102,6 +101,7 @@ pub(crate) struct OpenAiConnectionTestResponsesRequest {
     pub(crate) model: String,
     pub(crate) instructions: String,
     pub(crate) input: Vec<OpenAiMessage>,
+    pub(crate) max_output_tokens: u16,
     pub(crate) store: bool,
     pub(crate) stream: bool,
 }
@@ -246,6 +246,35 @@ pub(crate) struct OpenAiResponsesReasoning {
 pub(crate) struct OpenAiResponsesResponse {
     pub(crate) output_text: Option<String>,
     pub(crate) output: Option<Vec<OpenAiResponsesOutputItem>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OpenAiConnectionTestResponsesResponse {
+    pub(crate) status: Option<String>,
+    pub(crate) incomplete_details: Option<OpenAiResponsesIncompleteDetails>,
+    pub(crate) error: Option<Value>,
+    pub(crate) output_text: Option<String>,
+    pub(crate) output: Option<Vec<OpenAiConnectionTestResponsesOutputItem>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OpenAiResponsesIncompleteDetails {
+    pub(crate) reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OpenAiConnectionTestResponsesOutputItem {
+    #[serde(rename = "type")]
+    pub(crate) item_type: Option<String>,
+    pub(crate) role: Option<String>,
+    pub(crate) content: Option<Vec<OpenAiConnectionTestResponsesContentPart>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OpenAiConnectionTestResponsesContentPart {
+    #[serde(rename = "type")]
+    pub(crate) part_type: Option<String>,
+    pub(crate) text: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -429,6 +458,11 @@ pub(crate) struct AiDiscoveredModel {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub(crate) enum AiModelDiscoveryConfig {
+    /// ZP-2026-0093：前端与持久化设置的 wire tag 是 `openai-models`
+    /// （`AiModelDiscoveryConfig` TS 类型）；kebab-case 推导会把
+    /// `OpenAiModels` 拆成 `open-ai-models`，导致真实 IPC 调用被
+    /// 反序列化拒绝。显式 rename 对齐前端，alias 兼容旧拼写。
+    #[serde(rename = "openai-models", alias = "open-ai-models")]
     OpenAiModels { path: Option<String> },
     OpenrouterModels,
     None { reason: Option<String> },

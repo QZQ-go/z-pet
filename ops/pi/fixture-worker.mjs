@@ -1,6 +1,6 @@
 // Protocol fault injection for Rust tests. The application never launches this entrypoint.
 import { createInterface } from "node:readline";
-const emit = ({ version = 5, ...event }) => process.stdout.write(`${JSON.stringify({ version, event })}\n`);
+const emit = ({ version = 6, ...event }) => process.stdout.write(`${JSON.stringify({ version, event })}\n`);
 emit({ type: "ready", sdk: "0.85.1", node: "24.0.0" });
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const mode = JSON.parse((await lines.next()).value).mode;

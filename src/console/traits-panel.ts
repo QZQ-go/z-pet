@@ -1,6 +1,7 @@
 import { createEmptyPetAiPersona } from "../ai/pet-ai-persona";
 import type { PetPreferences } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
@@ -11,17 +12,35 @@ import {
 	type PetTraitsDraft,
 } from "./persona";
 import type { PetConsoleToastController } from "./pet-console-toast";
+import {
+	type AppDataAssetStoreDriver,
+	installUploadedAppDataAsset,
+	refreshInstalledAssetRegistry,
+	resolveInstalledAssetRegistryRefreshDriver,
+} from "../asset-store/pet-app-data-asset-store";
+import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import { resolveAssetForSlot, type PetAppearanceConfig } from "../asset-store/pet-appearance";
+import type { PetSuiteAvatar } from "../state/pet-preferences";
+import { openAvatarCropDialog, type AvatarCropResult } from "./avatar-crop-dialog";
+import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
+import { createPetIdleAnimationDriver } from "../runtime/pet-idle-animation-driver";
+import { createPetPerformanceProfile } from "../runtime/pet-performance-profile";
+import { resolvePlatformOs } from "../pet-app/runtime-environment";
 
 export interface MountTraitsPanelInteractionsOptions {
 	root: HTMLElement;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
 	initialTraitsDraft: PetTraitsDraft;
 	setTraitsDraft: (traitsDraft: PetTraitsDraft) => void;
 	toastController: PetConsoleToastController;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
+	appearanceConfig: PetAppearanceConfig;
+	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
 const PET_TRAITS_READ_VALUE_LINE_HEIGHT_PX = 13 * 1.5;
@@ -35,19 +54,22 @@ export function mountTraitsPanelInteractions({
 	initialTraitsDraft,
 	setTraitsDraft,
 	toastController,
+	appDataAssetStoreDriver,
+	appearanceConfig,
+	installedAssetRegistry,
 }: MountTraitsPanelInteractionsOptions): () => void {
 	let traitsDraft = initialTraitsDraft;
 	let isEditingTraits = false;
+	const lifetime = new AbortController();
+	let avatarDialogOpen = false;
 
 	const nameInput = root.querySelector<HTMLInputElement>(
 		'[data-traits-setting="name"]',
 	);
-	const avatarInput = root.querySelector<HTMLInputElement>(
-		'[data-traits-setting="avatarSrc"]',
-	);
 	const avatarReset = root.querySelector<HTMLButtonElement>(
 		"[data-traits-avatar-reset]",
 	);
+	const avatarEdit = root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]");
 	const avatarStatus = root.querySelector<HTMLElement>(
 		"[data-traits-avatar-status]",
 	);
@@ -78,7 +100,6 @@ export function mountTraitsPanelInteractions({
 
 	if (
 		!nameInput ||
-		!avatarInput ||
 		!avatarReset ||
 		!avatarStatus ||
 		!avatarControls ||
@@ -94,6 +115,21 @@ export function mountTraitsPanelInteractions({
 	) {
 		throw new Error("Console pet traits controls failed to mount");
 	}
+
+	// 静息预览复用真实桌宠的 idle 动画驱动，保持相同节奏与幅度。
+	const idlePreviewStage = root.querySelector<HTMLElement>(
+		'[data-traits-preview-stage="idle"]',
+	);
+	const idleAnimationDriver = idlePreviewStage
+		? createPetIdleAnimationDriver({
+				stage: idlePreviewStage,
+				policy: createPetPerformanceProfile(resolvePlatformOs(), {
+					powerMode: getPreferences().performancePowerMode,
+				}).idleAnimation,
+			})
+		: null;
+	idleAnimationDriver?.attach();
+	idleAnimationDriver?.sync({ mode: "idle", appliedAction: null });
 
 	const setReadValue = (
 		element: HTMLElement | null,
@@ -136,53 +172,6 @@ export function mountTraitsPanelInteractions({
 		window.addEventListener("resize", syncReadValueClamp);
 	}
 
-	const readFileAsDataUrl = (file: File): Promise<string> =>
-		new Promise((resolve, reject) => {
-			const reader = new FileReader();
-
-			reader.addEventListener(
-				"load",
-				() => {
-					if (typeof reader.result === "string") {
-						resolve(reader.result);
-						return;
-					}
-
-					reject(new Error("Unsupported avatar file reader result"));
-				},
-				{ once: true },
-			);
-			reader.addEventListener(
-				"error",
-				() => reject(reader.error ?? new Error("Failed to read avatar image")),
-				{ once: true },
-			);
-			reader.readAsDataURL(file);
-		});
-
-	const readImageDimensions = (
-		src: string,
-	): Promise<{ width: number; height: number }> =>
-		new Promise((resolve, reject) => {
-			const image = new Image();
-
-			image.addEventListener(
-				"load",
-				() => {
-					resolve({
-						width: image.naturalWidth || image.width,
-						height: image.naturalHeight || image.height,
-					});
-				},
-				{ once: true },
-			);
-			image.addEventListener(
-				"error",
-				() => reject(new Error("Failed to decode avatar image")),
-				{ once: true },
-			);
-			image.src = src;
-		});
 
 	const syncTraitsPanel = (): void => {
 		const avatarPreviews = root.querySelectorAll<HTMLImageElement>(
@@ -254,8 +243,8 @@ export function mountTraitsPanelInteractions({
 	const syncTraitsMode = (): void => {
 		const editableControls = [
 			nameInput,
-			avatarInput,
 			avatarReset,
+			avatarEdit,
 			identityBriefInput,
 			soulPromptInput,
 			memorySummaryInput,
@@ -268,10 +257,6 @@ export function mountTraitsPanelInteractions({
 		traitsForm.setAttribute("aria-hidden", isEditingTraits ? "false" : "true");
 		modeAction.dataset.traitsModeAction = isEditingTraits ? "done" : "edit";
 		modeAction.textContent = isEditingTraits ? "完成" : "编辑";
-		modeAction.classList.toggle("pet-console-button--primary", isEditingTraits);
-		modeAction.classList.toggle("pet-console-button--ghost", !isEditingTraits);
-		modeAction.classList.toggle("pet-ui-button--primary", isEditingTraits);
-		modeAction.classList.toggle("pet-ui-button--ghost", !isEditingTraits);
 		copyPersonaAction.disabled = isEditingTraits;
 		copyPersonaAction.setAttribute(
 			"aria-hidden",
@@ -281,25 +266,28 @@ export function mountTraitsPanelInteractions({
 			"aria-hidden",
 			isEditingTraits ? "false" : "true",
 		);
-		editableControls.forEach((control) => {
+		editableControls.filter((control): control is HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement => Boolean(control)).forEach((control) => {
 			control.disabled = !isEditingTraits;
 		});
 	};
 
 	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {
-		const nextPreferences = applyLocalPreferenceUpdate(() =>
+		void applyLocalPreferenceUpdate(() =>
 			preferencesService.setActiveSuitePersona(
 				createPetAiPersonaFromTraitsDraft(
 					nextTraitsDraft,
 					getPreferences().aiPersona ?? createEmptyPetAiPersona(),
 				),
 			),
-		);
-		traitsDraft = createPetTraitsDraftFromPersona(
-			nextPreferences.aiPersona ?? createEmptyPetAiPersona(),
-		);
-		setTraitsDraft(traitsDraft);
-		syncTraitsPanel();
+		).then((outcome) => {
+			const nextPersona =
+				outcome.status === "committed" || outcome.status === "unchanged"
+					? (outcome.snapshot.aiPersona ?? createEmptyPetAiPersona())
+					: (getPreferences().aiPersona ?? createEmptyPetAiPersona());
+			traitsDraft = createPetTraitsDraftFromPersona(nextPersona);
+			setTraitsDraft(traitsDraft);
+			syncTraitsPanel();
+		});
 	};
 
 	const syncTraitsDraftFromControls = (): void => {
@@ -317,41 +305,125 @@ export function mountTraitsPanelInteractions({
 	identityBriefInput.addEventListener("input", syncTraitsDraftFromControls);
 	soulPromptInput.addEventListener("input", syncTraitsDraftFromControls);
 	memorySummaryInput.addEventListener("input", syncTraitsDraftFromControls);
-	avatarInput.addEventListener("change", () => {
-		void (async () => {
-			const file = avatarInput.files?.[0];
-
-			if (!file) {
-				return;
+	const getActiveSuite = () => {
+		const preferences = getPreferences();
+		return preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId);
+	};
+	const editAvatar = async (
+		source: string,
+		sourceRef: PetSuiteAvatar["assetRef"] | undefined,
+		crop: NonNullable<PetSuiteAvatar["source"]>["crop"] | undefined,
+	): Promise<void> => {
+		if (avatarDialogOpen || lifetime.signal.aborted) return;
+		avatarDialogOpen = true;
+		avatarStatus.textContent = "";
+		const suite = getActiveSuite();
+		const originalAvatar = JSON.stringify(suite?.avatar);
+		const assertCurrent = (): void => {
+			const current = getActiveSuite();
+			if (lifetime.signal.aborted || !suite || current?.id !== suite.id || JSON.stringify(current.avatar) !== originalAvatar) {
+				throw new Error("套组或头像已发生变化，请关闭后重新编辑。");
 			}
-
-			try {
-				const avatarSrc = await readFileAsDataUrl(file);
-				const { width, height } = await readImageDimensions(avatarSrc);
-
-				if (width === 0 || height === 0 || width !== height) {
-					avatarStatus.textContent = "头像必须是方形图片。";
-					return;
-				}
-
-				avatarStatus.textContent = "";
-				commitTraitsDraft({
-					...traitsDraft,
-					avatarSrc,
-				});
-			} catch {
-				avatarStatus.textContent = "头像读取失败，请换一张图片。";
-			} finally {
-				avatarInput.value = "";
-			}
-		})();
+		};
+		try {
+			await openAvatarCropDialog({
+				src: source,
+				initialCrop: crop,
+				signal: lifetime.signal,
+				onSave: async (result: AvatarCropResult) => {
+					assertCurrent();
+					let displaySrc = result.dataUrl;
+					let avatar: PetSuiteAvatar | undefined;
+					if (appDataAssetStoreDriver) {
+						const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+						const payload = await readPetImageDataUrl(result.dataUrl);
+						if (!payload) throw new Error("无法生成头像，请重试。");
+						assertCurrent();
+						const asset = await installUploadedAppDataAsset(appDataAssetStoreDriver, {
+							assetId: `user:upload/avatar-${nonce}`,
+							...payload,
+							originalName: "avatar.png",
+						});
+						if (!asset) throw new Error("头像保存失败，请重试。");
+						displaySrc = asset.src;
+						let persistedSourceRef = sourceRef;
+						if (!persistedSourceRef) {
+							const sourcePayload = await readPetImageDataUrl(source);
+							if (!sourcePayload) throw new Error("默认人设图引用不可用，请重试。");
+							const sourceAsset = await installUploadedAppDataAsset(appDataAssetStoreDriver, {
+								assetId: `user:upload/avatar-source-${nonce}`,
+								...sourcePayload,
+								originalName: "avatar-source.png",
+							});
+							if (!sourceAsset) throw new Error("默认人设图保存失败，请重试。");
+							persistedSourceRef = { type: "user", assetId: sourceAsset.assetId };
+						}
+						avatar = {
+							schemaVersion: 1,
+							assetRef: { type: "user", assetId: asset.assetId },
+							source: { assetRef: persistedSourceRef, crop: result.crop },
+						};
+					}
+					assertCurrent();
+					const outcome = await applyLocalPreferenceUpdate(() => {
+						assertCurrent();
+						return appDataAssetStoreDriver
+							? preferencesService.setActiveSuiteAvatar(avatar)
+							: preferencesService.setActiveSuitePersona(createPetAiPersonaFromTraitsDraft(
+								{ ...traitsDraft, avatarSrc: displaySrc },
+								getPreferences().aiPersona ?? createEmptyPetAiPersona(),
+							));
+					});
+					if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+						throw new Error("头像保存失败，请重试。");
+					}
+					// The crop installed new upload assets after this window built
+					// its registry snapshot; suite avatars resolve through the
+					// registry, so merge them now or a later full re-render (suite
+					// switch, console re-open) falls back to the empty avatar state.
+					const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
+					if (installedAssetRegistry && refreshDriver) {
+						await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
+					}
+					if (lifetime.signal.aborted) return;
+					traitsDraft = { ...traitsDraft, avatarSrc: displaySrc };
+					setTraitsDraft(traitsDraft);
+					syncTraitsPanel();
+				},
+			});
+		} finally {
+			avatarDialogOpen = false;
+		}
+	};
+	avatarEdit?.addEventListener("click", () => {
+		const suite = getActiveSuite();
+		let source = "";
+		try {
+			source = resolveAssetForSlot(appearanceConfig, "idle").src;
+		} catch {
+			// The dialog reports a missing source without substituting another pet.
+		}
+		const builtInSource = Object.values(BUILT_IN_ASSET_REGISTRY).find((entry) => entry.src === source);
+		const sourceRef = suite?.appearanceRefs.idle
+			?? (builtInSource ? { type: "system" as const, assetId: builtInSource.assetId } : undefined);
+		const savedSource = suite?.avatar?.source;
+		const crop = sourceRef && savedSource?.assetRef.type === sourceRef.type
+			&& savedSource.assetRef.assetId === sourceRef.assetId ? savedSource.crop : undefined;
+		void editAvatar(source, sourceRef, crop);
 	});
 	avatarReset.addEventListener("click", () => {
 		avatarStatus.textContent = "";
-		commitTraitsDraft({
-			...traitsDraft,
-			avatarSrc: "",
-		});
+		if (appDataAssetStoreDriver) {
+			void applyLocalPreferenceUpdate(() => preferencesService.setActiveSuiteAvatar(undefined)).then((outcome) => {
+				if (outcome.status === "committed" || outcome.status === "unchanged") {
+					traitsDraft = { ...traitsDraft, avatarSrc: "" };
+					setTraitsDraft(traitsDraft);
+					syncTraitsPanel();
+				}
+			});
+		} else {
+			commitTraitsDraft({ ...traitsDraft, avatarSrc: "" });
+		}
 	});
 	copyPersonaAction.addEventListener("click", () => {
 		const clipboard = navigator.clipboard;
@@ -404,6 +476,8 @@ export function mountTraitsPanelInteractions({
 	syncReadValueClamp();
 
 	return () => {
+		lifetime.abort();
+		idleAnimationDriver?.detach();
 		if (resizeObserver) {
 			resizeObserver.disconnect();
 		} else {

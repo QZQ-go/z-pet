@@ -6,7 +6,6 @@ import { createWindowControllerSpy, flushMicrotasks } from "./test-helpers";
 import type { PetControlSurface } from "./control-surface";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetMode } from "../runtime/pet-state";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
 
 const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
 	recordRendererDiagnosticMock: vi.fn(),
@@ -30,10 +29,8 @@ describe("pet window listeners", () => {
 	it("does not persist temporary menu frame positions as the next launch position", async () => {
 		const windowController = createWindowControllerSpy();
 		let menuActive = true;
-		const setPetWindowPosition = vi.fn();
 		attachPetWindowListeners({
 			windowController,
-			preferencesService: { setPetWindowPosition } as unknown as PetPreferencesService,
 			runtime: {} as PetRuntime,
 			controlSurface: { isContextMenuLayoutActive: () => menuActive } as PetControlSurface,
 			maxPetScale: 1, shouldDeferNativeResizeCorrection: false,
@@ -41,11 +38,9 @@ describe("pet window listeners", () => {
 			setLastAppliedWindowLayout: vi.fn(), applyPetScale: vi.fn(), refreshVisualBounds: vi.fn(),
 		});
 		await windowController.triggerMove({ x: 120, y: 200 });
-		expect(setPetWindowPosition).not.toHaveBeenCalled();
 		expect(windowController.saveWindowOuterPositionCalls).toEqual([]);
 		menuActive = false;
 		await windowController.triggerMove({ x: 300, y: 400 });
-		expect(setPetWindowPosition).toHaveBeenCalledWith({ x: 300, y: 400 });
 		expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 300, y: 400 }]);
 	});
 
@@ -68,17 +63,12 @@ describe("pet window listeners", () => {
 			| "getActiveResizeCorner"
 			| "syncResizePreviewScale"
 		>;
-		const preferencesService = {
-			setPetWindowPosition: vi.fn(),
-			reloadFromStorage: vi.fn(),
-		} satisfies Pick<PetPreferencesService, "setPetWindowPosition" | "reloadFromStorage">;
 		const runtime = {
 			syncInteractivityFromCursor: vi.fn(async () => {}),
 		} satisfies Pick<PetRuntime, "syncInteractivityFromCursor">;
 
 		attachPetWindowListeners({
 			windowController,
-			preferencesService: preferencesService as unknown as PetPreferencesService,
 			runtime: runtime as unknown as PetRuntime,
 			controlSurface: controlSurface as unknown as PetControlSurface,
 			maxPetScale: 2,
@@ -131,21 +121,12 @@ describe("pet window listeners", () => {
 			| "getActiveResizeCorner"
 			| "syncResizePreviewScale"
 		>;
-		const preferencesService = {
-			setPetWindowPosition: vi.fn(),
-			setPetScale: vi.fn(),
-			reloadFromStorage: vi.fn(),
-		} satisfies Pick<
-			PetPreferencesService,
-			"setPetWindowPosition" | "setPetScale" | "reloadFromStorage"
-		>;
 		const runtime = {
 			syncInteractivityFromCursor: vi.fn(async () => {}),
 		} satisfies Pick<PetRuntime, "syncInteractivityFromCursor">;
 
 		attachPetWindowListeners({
 			windowController,
-			preferencesService: preferencesService as unknown as PetPreferencesService,
 			runtime: runtime as unknown as PetRuntime,
 			controlSurface: controlSurface as unknown as PetControlSurface,
 			maxPetScale: 2,
@@ -163,7 +144,6 @@ describe("pet window listeners", () => {
 		expect(controlSurface.syncResizePreviewScale).toHaveBeenCalledWith(
 			expect.closeTo(1.25),
 		);
-		expect(preferencesService.setPetScale).not.toHaveBeenCalled();
 	});
 
 	it("forwards shell visibility changes to runtime rendering activity", async () => {
@@ -182,10 +162,6 @@ describe("pet window listeners", () => {
 			| "getWindowLayoutMode"
 			| "syncResizePreviewScale"
 		>;
-		const preferencesService = {
-			setPetWindowPosition: vi.fn(),
-			reloadFromStorage: vi.fn(),
-		} satisfies Pick<PetPreferencesService, "setPetWindowPosition" | "reloadFromStorage">;
 		const runtime = {
 			setRenderingActive: vi.fn(),
 			syncInteractivityFromCursor: vi.fn(async () => {}),
@@ -193,7 +169,6 @@ describe("pet window listeners", () => {
 
 		attachPetWindowListeners({
 			windowController,
-			preferencesService: preferencesService as unknown as PetPreferencesService,
 			runtime: runtime as unknown as PetRuntime,
 			controlSurface: controlSurface as unknown as PetControlSurface,
 			maxPetScale: 2,

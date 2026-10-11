@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+/**
+ * ZP-2026-0067 静态边界检查：桌面消费者不得直接使用 Storage 版
+ * `loadPetPreferences` / `savePetPreferences` 或 `PREFERENCES_KEY` 读写
+ * legacy `z-pet:preferences`；读写必须经 repository / service。
+ * ZP-2026-0070 起 legacy key 不再被自动采集（连 bootstrap 也只做默认初始化），
+ * 白名单收敛为 codec/adapter 本体与测试。
+ *
+ * 白名单：
+ * - `src/state/` 下所有文件：codec、legacy 候选文件解析 adapter、browser sandbox；
+ * - 所有 `.test.ts`：codec 与迁移测试。
+ */
+const SRC_ROOT = join(__dirname, "..");
+const ALLOWED_PATTERNS: Array<RegExp> = [
+	/^state[\\/]/,
+	/\.test\.ts$/,
+];
+const FORBIDDEN_IMPORT =
+	/import\s*\{[^}]*\b(?:loadPetPreferences|savePetPreferences|PREFERENCES_KEY)\b[^}]*\}\s*from\s*["'][^"']*pet-preferences(?:-types)?["']/;
+
+function* walkTsFiles(dir: string): Generator<string> {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const fullPath = join(dir, entry.name);
+		if (entry.isDirectory()) {
+			yield* walkTsFiles(fullPath);
+			continue;
+		}
+		if (entry.isFile() && entry.name.endsWith(".ts")) {
+			yield fullPath;
+		}
+	}
+}
+
+describe("preferences legacy boundary", () => {
+	it("keeps desktop consumers off the legacy preferences storage API", () => {
+		const violations: string[] = [];
+
+		for (const file of walkTsFiles(SRC_ROOT)) {
+			const relPath = relative(SRC_ROOT, file).split("\\").join("/");
+			if (ALLOWED_PATTERNS.some((pattern) => pattern.test(relPath))) {
+				continue;
+			}
+
+			const source = readFileSync(file, "utf8");
+			if (FORBIDDEN_IMPORT.test(source)) {
+				violations.push(relPath);
+			}
+		}
+
+		expect(
+			violations,
+			"以下桌面消费者仍直接使用 legacy preferences storage API，请改为注入 repository/service：" +
+				violations.join("、"),
+		).toEqual([]);
+	});
+});

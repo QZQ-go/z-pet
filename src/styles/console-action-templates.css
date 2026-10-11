@@ -1,0 +1,516 @@
+/*
+ * 动作模板展览页：左侧模板浏览列 + 右侧实时预览查看器。
+ * 宽窗口（>900px）下页面锁定在主区可视高度内，不产出页面滚动；
+ * 模板列表独立滚动，切换模板始终无需滚动页面。窄窗口折为单列并回到主滚动域。
+ */
+
+.pet-console-workspace[data-console-workspace="action-templates"] {
+  min-width: 0;
+}
+
+.pet-console-workspace[data-console-workspace="action-templates"] .pet-console-workspace__body {
+  min-width: 0;
+}
+
+.console-action-templates {
+  --console-action-templates-line: color-mix(in srgb, var(--pet-ui-border) 78%, transparent);
+  --console-action-templates-soft: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, var(--pet-ui-surface-raised) 28%);
+  --console-action-templates-selected: color-mix(in srgb, var(--pet-ui-accent) 9%, var(--pet-ui-surface));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  color: var(--pet-ui-text);
+}
+
+@media (min-width: 901px) {
+  .pet-console-workspace[data-console-workspace="action-templates"] {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .pet-console-workspace[data-console-workspace="action-templates"] .pet-console-workspace__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .pet-console-workspace[data-console-workspace="action-templates"] .pet-console-panel {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .pet-console-action-templates-host {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .console-action-templates {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    gap: 20px;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+/* 浏览列：视图切换 + 状态组筛选 + 独立滚动模板列表 */
+
+.console-action-templates__browser {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.console-action-templates__browser-controls {
+  display: grid;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+/* 范围切换是文字级 tab：只有状态组筛选保留框状控件，避免“双胶囊”叠在列表上。 */
+.console-action-templates__view-switch {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--console-action-templates-line);
+}
+
+.console-action-templates__view-tab {
+  position: relative;
+  min-height: 28px;
+  padding: 4px 8px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--pet-ui-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--pet-ui-motion-fast);
+}
+
+.console-action-templates__view-tab:hover {
+  color: var(--pet-ui-text);
+}
+
+/* 选中只靠文字色和底部 accent 标线区分，不切换字重，避免标签宽度抖动。 */
+.console-action-templates__view-tab.is-active {
+  color: var(--pet-ui-text);
+}
+
+.console-action-templates__view-tab.is-active::after {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--pet-ui-accent);
+  content: "";
+}
+
+.console-action-templates__view-tab:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.console-action-templates__filter {
+  width: 100%;
+  min-height: 30px;
+}
+
+.console-action-templates__filter-menu {
+  width: 100%;
+}
+
+/* 素材操作并入查看器控制条：细分隔线区分播放命令与预览素材命令。 */
+.console-action-templates__material-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.console-action-templates__material-controls[hidden] {
+  display: none;
+}
+
+.console-action-templates__controls-divider {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  background: var(--console-action-templates-line);
+}
+
+.console-action-templates__gallery-modal {
+  --pet-ui-secondary-window-title-size: 18px;
+}
+
+.console-action-templates__gallery-modal .pet-action-editor-picker .pet-console-field {
+  min-height: 36px;
+  border-radius: 6px;
+  background: var(--pet-ui-surface);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.console-action-templates__gallery-modal [data-action-editor-picker-item] {
+  border-radius: 8px;
+  background: var(--pet-ui-surface);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+  letter-spacing: 0;
+}
+
+.console-action-templates__gallery-modal [data-action-editor-picker-item-applied="true"] {
+  border-color: var(--pet-ui-accent);
+  background: var(--console-action-templates-selected, var(--pet-ui-surface-soft));
+}
+
+.console-action-templates__gallery-modal [data-action-editor-picker-item]:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.console-action-templates__gallery-modal .pet-action-editor-picker__item-image {
+  height: 104px;
+  border-radius: 6px;
+  background: var(--pet-ui-surface-soft);
+}
+
+.console-action-templates__gallery-modal [data-action-editor-picker-item] > span {
+  display: -webkit-box;
+  min-height: 2.4em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.console-action-templates__gallery-error {
+  flex: 1;
+  margin: 0;
+  color: var(--pet-ui-danger);
+  font-size: 12px;
+}
+
+.console-action-templates__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+
+.console-action-templates__item {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--pet-ui-radius-control);
+  background: transparent;
+  color: var(--pet-ui-text);
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+
+.console-action-templates__item:hover {
+  background: var(--pet-ui-surface-hover);
+}
+
+.console-action-templates__item:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+  box-shadow: var(--pet-ui-focus-quiet-ring);
+}
+
+.console-action-templates__item.is-selected,
+.console-action-templates__item.is-selected:hover {
+  background: var(--console-action-templates-selected);
+}
+
+.console-action-templates__item-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-action-templates__item.is-selected .console-action-templates__item-title {
+  color: var(--pet-ui-accent);
+}
+
+.console-action-templates__item-status {
+  flex: 0 0 auto;
+  color: var(--pet-ui-text-subtle);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.console-action-templates__item-status.is-warning {
+  color: var(--pet-ui-danger);
+}
+
+.console-action-templates__item-meta {
+  overflow: hidden;
+  color: var(--pet-ui-text-subtle);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-action-templates__empty {
+  width: 100%;
+}
+
+/* 查看器：标题行 + 舞台 + 状态/控制行 + 一行注解 */
+
+.console-action-templates__viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.console-action-templates__viewer-head {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 10px;
+  min-width: 0;
+}
+
+.console-action-templates__viewer-head h2 {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--pet-ui-font-display);
+  font-size: 18px;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-action-templates__viewer-tags {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.console-action-templates__tag {
+  white-space: nowrap;
+}
+
+.console-action-templates__tag--loop {
+  color: var(--pet-ui-accent);
+}
+
+.console-action-templates__tag--once {
+  color: var(--pet-ui-text-muted);
+}
+
+.console-action-templates__tag--warning {
+  color: var(--pet-ui-danger);
+}
+
+.console-action-templates__phase {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: var(--pet-ui-radius-pill);
+  background: var(--console-action-templates-soft);
+  color: var(--pet-ui-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.console-action-templates__stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 260px;
+  overflow: hidden;
+  border: 1px solid var(--console-action-templates-line);
+  border-radius: var(--pet-ui-radius-card);
+  background: var(--pet-ui-surface-soft);
+}
+
+.console-action-templates__stage [data-embedded-pet-stage],
+.console-action-templates__stage .pet-stage {
+  position: absolute;
+}
+
+.console-action-templates__stage .pet-stage {
+  overflow: hidden;
+}
+
+.console-action-templates__bar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 12px;
+  min-width: 0;
+}
+
+.console-action-templates__hud {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 7px;
+  min-width: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+.console-action-templates__hud strong {
+  overflow: hidden;
+  color: var(--pet-ui-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-action-templates__hud span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-action-templates__hud-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pet-ui-text-subtle);
+}
+
+.console-action-templates[data-action-templates-phase="action"] .console-action-templates__hud-dot,
+.console-action-templates[data-action-templates-phase="hold"] .console-action-templates__hud-dot {
+  background: var(--pet-ui-accent);
+}
+
+.console-action-templates[data-action-templates-phase="error"] .console-action-templates__hud-dot {
+  background: var(--pet-ui-danger);
+}
+
+.console-action-templates__controls {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.console-action-templates__controls .pet-ui-button {
+  min-width: 64px;
+}
+
+.console-action-templates__note {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 2px;
+  min-width: 0;
+}
+
+.console-action-templates__note-text,
+.console-action-templates__note-meta {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.5;
+}
+
+.console-action-templates__note-text {
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+.console-action-templates__note-meta {
+  color: var(--pet-ui-text-subtle);
+  font-size: 11px;
+}
+
+.console-action-templates__note-separator {
+  margin: 0 6px;
+  color: var(--pet-ui-text-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-action-templates__stage .pet-stage * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  .console-action-templates__item {
+    transition-duration: 0.001ms !important;
+  }
+
+  .console-action-templates__view-tab {
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* 窄窗口：单列堆叠，回到主滚动域；浏览列在上，切换仍无需查找。 */
+
+@media (max-width: 900px) {
+  .console-action-templates__list {
+    flex: 0 0 auto;
+    max-height: 196px;
+  }
+
+  .console-action-templates__viewer {
+    min-height: 0;
+  }
+
+  .console-action-templates__stage {
+    flex: 0 0 auto;
+    min-height: 300px;
+  }
+}
+
+@media (max-width: 560px) {
+  .console-action-templates__viewer-head {
+    flex-wrap: wrap;
+  }
+
+  .console-action-templates__phase {
+    margin-left: 0;
+  }
+
+  .console-action-templates__bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .console-action-templates__controls {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .console-action-templates__controls .pet-ui-button {
+    flex: 1;
+  }
+}

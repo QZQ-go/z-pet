@@ -5,12 +5,28 @@ import type {
 	ResizeEditorPhysicalSize,
 } from "../shell/pet-resize-editor-window";
 import type { PhysicalPoint } from "../shell/pet-window";
+import { emitAuthenticatedChatEvent, listenAuthenticatedChatEvent } from "../shell/pet-chat-event-relay";
+import { createWindowHandoffId } from "../shell/window-handoff-id";
 
 export const PET_RESIZE_EDITOR_READY_EVENT = "pet-resize-editor:ready";
 export const PET_RESIZE_EDITOR_INIT_EVENT = "pet-resize-editor:init";
 export const PET_RESIZE_EDITOR_APPLY_EVENT = "pet-resize-editor:apply";
 export const PET_RESIZE_EDITOR_CANCEL_EVENT = "pet-resize-editor:cancel";
 export const PET_RESIZE_EDITOR_CLOSED_EVENT = "pet-resize-editor:closed";
+
+export function emitPetResizeEditorEvent(eventName: string, payload: unknown): Promise<void> {
+  const isInit = eventName === PET_RESIZE_EDITOR_INIT_EVENT;
+  return emitAuthenticatedChatEvent(eventName, {
+    ...(payload as Record<string, unknown>),
+    sourceWindow: isInit ? "main" : "pet-resize-editor",
+    targetWindow: isInit ? "pet-resize-editor" : "main",
+    transportId: createWindowHandoffId(),
+  });
+}
+
+export function listenPetResizeEditorEvent<T>(eventName: string, handler: (event: { payload: T }) => void): Promise<() => void> {
+  return listenAuthenticatedChatEvent(eventName, (event) => handler({ payload: event.payload as T }));
+}
 
 export interface PetResizeEditorMainWindowPayload {
 	outerPositionPhysicalPx: PhysicalPoint;

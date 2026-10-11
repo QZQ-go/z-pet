@@ -147,6 +147,54 @@ function createSingleConversationHistoryStore() {
 	});
 }
 
+function createTwoConversationHistoryStore() {
+	return createMemoryPetChatHistoryStore({
+		schemaVersion: 1,
+		activeSessionId: "session-1",
+		sessions: [
+			{
+				id: "session-1",
+				title: "工作搭子",
+				createdAt: "2026-04-30T10:00:00.000Z",
+				updatedAt: "2026-04-30T10:01:00.000Z",
+				currentMessageId: "message-1",
+				messages: [
+					{
+						id: "message-1",
+						role: "user",
+						content: "今天一起工作吗？",
+						createdAt: "2026-04-30T10:00:00.000Z",
+						includeInAiHistory: true,
+					},
+				],
+			},
+			{
+				id: "session-2",
+				title: "周末计划",
+				createdAt: "2026-04-29T09:00:00.000Z",
+				updatedAt: "2026-04-29T09:02:00.000Z",
+				currentMessageId: "message-2",
+				messages: [
+					{
+						id: "message-2",
+						role: "user",
+						content: "周末去哪里？",
+						createdAt: "2026-04-29T09:00:00.000Z",
+						includeInAiHistory: true,
+					},
+				],
+			},
+		],
+	});
+}
+
+function findSessionRowByDataset(root: HTMLElement, sessionId: string): HTMLButtonElement {
+	const row = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"))
+		.find((candidate) => candidate.dataset.chatSessionId === sessionId);
+	if (!row) throw new Error(`Expected session row ${sessionId} to mount`);
+	return row;
+}
+
 function createMemoryChatAttachmentStorageDriver(): ChatAttachmentStorageDriver & {
 	writes: ChatAttachmentWriteInput[];
 	deletedSessionIds: string[];
@@ -247,7 +295,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-rail-stage-panel]")?.contains(root.querySelector("[data-chat-companion-stage]"))).toBe(true);
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
-		).toBe("");
+		).toBe("false");
 		expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("猫娘小Z");
 		expect(
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
@@ -255,16 +303,36 @@ describe("pet-chat-app", () => {
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 		expect(root.querySelector(".pet-ui-icon-button.pet-chat-sidebar__collapse")).toBeNull();
 		expect(root.querySelector(".pet-ui-sidebar-action.pet-chat-sidebar__action")).not.toBeNull();
-		expect(root.querySelector(".pet-ui-composer-surface.pet-chat-composer__surface")).not.toBeNull();
+		expect(
+			root.querySelector(".pet-ui-icon-button--quiet.pet-chat-titlebar-toolbar__button"),
+		).not.toBeNull();
+		expect(
+			root.querySelector(".pet-ui-sidebar-row--quiet.pet-chat-history__row"),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				".pet-ui-composer-surface.pet-ui-composer-surface--subtle.pet-chat-composer__surface",
+			),
+		).not.toBeNull();
 		expect(root.querySelector(".pet-ui-borderless-textarea.pet-chat-input")).not.toBeNull();
-		expect(root.querySelector(".pet-ui-route-chip.pet-chat-composer__route-chip")).not.toBeNull();
+		expect(
+			root.querySelector(".pet-ui-route-chip.pet-ui-route-chip--quiet.pet-chat-composer__route-chip"),
+		).not.toBeNull();
 		expect(root.querySelector(".pet-ui-icon-button.pet-chat-send")).not.toBeNull();
+		expect(
+			root.querySelector(".pet-ui-icon-button.pet-ui-icon-button--solid.pet-chat-send"),
+		).not.toBeNull();
+		expect(root.querySelector(".pet-ui-menu.pet-chat-composer__attachment-menu")).not.toBeNull();
+		expect(
+			root.querySelector(".pet-chat-composer__attachment-menu .pet-ui-menu__item[data-chat-add-image]"),
+		).not.toBeNull();
 			expect(root.querySelector("[data-chat-companion-stage]")).not.toBeNull();
 			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-chat-companion-stage-enabled")).toBe("false");
 			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-chat-companion-stage-mode")).toBe("full");
 			expect(root.querySelector("[data-chat-companion-stage-identity]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage-summary]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-menu-trigger]")).toBeNull();
+		expect(root.querySelector("[data-chat-companion-menu-button]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-action]")).toBeNull();
 		expect(root.querySelector('[data-chat-companion-action="open-ai-settings"]')).toBeNull();
 		expect(root.querySelector('[data-chat-companion-action="open-console"]')).toBeNull();
@@ -808,6 +876,31 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
 		titlebarToggle?.click();
 		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("true");
+	});
+
+	it("closes the compact drawer with its content-header toggle and returns keyboard focus after Escape", () => {
+		vi.stubGlobal("innerWidth", 560);
+		vi.stubGlobal("innerHeight", 420);
+		const root = document.createElement("div");
+		document.body.append(root);
+		mountPetChatApp(root, { layoutVariant: "rail-stage" });
+		const shell = root.querySelector<HTMLElement>(".pet-chat-shell")!;
+		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")!;
+		const clickToggle = () => {
+			toggle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+			toggle.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+		};
+		expect(shell.dataset.chatSidebarCollapsed).toBe("true");
+		clickToggle();
+		expect(shell.dataset.chatSidebarCollapsed).toBe("false");
+		clickToggle();
+		expect(shell.dataset.chatSidebarCollapsed).toBe("true");
+		clickToggle();
+		const sidebarAction = root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")!;
+		sidebarAction.focus();
+		sidebarAction.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(shell.dataset.chatSidebarCollapsed).toBe("true");
+		expect(document.activeElement).toBe(toggle);
 	});
 
 	it("lets users resize the conversation history sidebar within bounded widths", () => {
@@ -1698,6 +1791,13 @@ describe("pet-chat-app", () => {
 		expect(event.defaultPrevented).toBe(true);
 		expect(root.querySelector("[data-chat-session-rename]")).not.toBeNull();
 		expect(root.querySelector("[data-chat-session-delete]")).not.toBeNull();
+		expect(menu?.classList.contains("pet-ui-menu")).toBe(true);
+		expect(
+			root.querySelector("[data-chat-session-rename]")?.classList.contains("pet-ui-menu__item"),
+		).toBe(true);
+		expect(
+			root.querySelector("[data-chat-session-delete]")?.classList.contains("pet-ui-menu__item--danger"),
+		).toBe(true);
 		expect(menu?.hasAttribute("hidden")).toBe(false);
 		expect(menu?.closest("[data-chat-session-item]")).toBeNull();
 		expect(menu?.closest(".pet-chat-shell")).not.toBeNull();
@@ -1799,9 +1899,426 @@ describe("pet-chat-app", () => {
 
 		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
 		expect(root.querySelector("[data-chat-rename-dialog]")).not.toBeNull();
+		expect(root.querySelector(".pet-ui-modal[data-chat-rename-dialog]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-rename-form]")?.classList.contains("pet-ui-dialog")).toBe(true);
+		expect(
+			root.querySelector("[data-chat-rename-input]")?.classList.contains("pet-ui-text-input"),
+		).toBe(true);
+		expect(
+			root.querySelector("[data-chat-rename-input]")?.closest(".pet-ui-compact-field"),
+		).not.toBeNull();
+		expect(
+			root.querySelector("button[data-chat-rename-cancel]")?.classList.contains("pet-ui-button--ghost"),
+		).toBe(true);
+		expect(
+			root.querySelector("[data-chat-rename-save]")?.classList.contains("pet-ui-button--primary"),
+		).toBe(true);
 		expect(root.querySelector<HTMLInputElement>("[data-chat-rename-input]")?.value).toBe(
 			"工作搭子",
 		);
+	});
+
+	it("focuses the session menu after right-click and restores the row on Escape (ZP-2026-0097.5 keyboard)", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createSingleConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
+		});
+
+		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
+		expect(root.querySelector(".pet-chat-history__menu")).not.toBeNull();
+		expect(document.activeElement?.tagName).not.toBe("BODY");
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
+
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+		);
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-delete]"));
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+		);
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
+		);
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-delete]"));
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }),
+		);
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
+
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
+		const restoredRow = root.querySelector<HTMLButtonElement>(
+			'[data-chat-session-row][data-chat-session-id="session-1"]',
+		);
+		expect(restoredRow).not.toBeNull();
+		expect(document.activeElement).toBe(restoredRow);
+	});
+
+	it("closes the session menu on Tab without trapping focus", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createSingleConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
+		});
+
+		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
+
+		const tabEvent = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+		document.activeElement!.dispatchEvent(tabEvent);
+		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]'),
+		);
+		// Tab must keep its default focus movement from the restored row.
+		expect(tabEvent.defaultPrevented).toBe(false);
+	});
+
+	it("opens the session menu from keyboard ContextMenu and Shift+F10 with first item focused", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createSingleConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
+		});
+
+		const row = root.querySelector<HTMLButtonElement>(
+			'[data-chat-session-row][data-chat-session-id="session-1"]',
+		)!;
+		row.focus();
+		row.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).not.toBeNull();
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
+
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
+
+		const freshRow = root.querySelector<HTMLButtonElement>(
+			'[data-chat-session-row][data-chat-session-id="session-1"]',
+		)!;
+		freshRow.focus();
+		freshRow.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).not.toBeNull();
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
+	});
+
+	it("returns focus to the session row after the rename and delete dialogs close", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createSingleConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
+		});
+
+		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
+		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
+		const renameInput = root.querySelector<HTMLInputElement>("[data-chat-rename-input]");
+		expect(renameInput).not.toBeNull();
+		expect(document.activeElement).toBe(renameInput);
+
+		renameInput!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector("[data-chat-rename-dialog]")).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]'),
+		);
+
+		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+		const deletePanel = root.querySelector<HTMLElement>("[data-chat-delete-dialog] [role='dialog']");
+		expect(deletePanel).not.toBeNull();
+
+		deletePanel!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector("[data-chat-delete-dialog]")).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]'),
+		);
+	});
+
+	it("restores focus for session ids containing selector-breaking characters", async () => {
+		const sessionId = 'sess"ion-1';
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			activeSessionId: sessionId,
+			sessions: [
+				{
+					id: sessionId,
+					title: "工作搭子",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					messages: [],
+				},
+			],
+		});
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
+		});
+
+		// The shared openSessionContextMenu helper builds selectors from the id;
+		// quote-bearing ids must go through dataset matching instead.
+		const row = findSessionRowByDataset(root, sessionId);
+		row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 244, clientY: 128 }));
+		expect(root.querySelector(".pet-chat-history__menu")).not.toBeNull();
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
+
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
+		expect((document.activeElement as HTMLElement).dataset.chatSessionId).toBe(sessionId);
+	});
+
+	it("prefers the search-list row for focus restore while the search dialog is open", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createSingleConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")!.click();
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-session-search-dialog]")).not.toBeNull();
+		});
+		const searchRow = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"))
+			.find((candidate) => candidate.closest("[data-chat-session-search-dialog]"))!;
+
+		searchRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 244, clientY: 128 }));
+		expect(root.querySelector(".pet-chat-history__menu")).not.toBeNull();
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
+
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
+		expect(document.activeElement?.tagName).not.toBe("BODY");
+		expect(document.activeElement?.closest("[data-chat-session-search-dialog]")).not.toBeNull();
+		expect((document.activeElement as HTMLElement).dataset.chatSessionId).toBe("session-1");
+
+		// The same restore must skip rows behind an inert (collapsed) sidebar.
+		root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")!.click();
+		expect(root.querySelector("[data-chat-history-panel]")?.hasAttribute("inert")).toBe(true);
+
+		const collapsedSearchRow = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"))
+			.find((candidate) => candidate.closest("[data-chat-session-search-dialog]"))!;
+		collapsedSearchRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 244, clientY: 128 }));
+		expect(root.querySelector(".pet-chat-history__menu")).not.toBeNull();
+
+		document.activeElement!.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
+		expect(document.activeElement?.closest("[data-chat-session-search-dialog]")).not.toBeNull();
+		expect(document.activeElement?.closest("[inert]")).toBeNull();
+	});
+
+	it("restores row focus after deleting a hydrated session", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createTwoConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"周末计划",
+			);
+		});
+
+		openSessionContextMenu(root, "session-2", { clientX: 244, clientY: 128 });
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
+
+		expect(root.querySelector("[data-chat-delete-dialog]")).toBeNull();
+		await vi.waitFor(() => {
+			expect(root.querySelector('[data-chat-session-row][data-chat-session-id="session-2"]')).toBeNull();
+		});
+		expect(document.activeElement?.tagName).not.toBe("BODY");
+		expect((document.activeElement as HTMLElement).dataset.chatSessionId).toBe("session-1");
+	});
+
+	it("restores row focus after deleting the active session that needs async hydration", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createTwoConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"周末计划",
+			);
+		});
+
+		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
+
+		// The next active session hydrates asynchronously and re-renders; the
+		// final render must leave focus on its row, not on <body>.
+		await vi.waitFor(() => {
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("ready");
+			expect(document.activeElement?.tagName).not.toBe("BODY");
+			expect((document.activeElement as HTMLElement).dataset.chatSessionId).toBe("session-2");
+		});
+	});
+
+	it("does not steal row focus back after deferred hydration when the user focused another control", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createTwoConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"周末计划",
+			);
+		});
+
+		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
+
+		// The user moves into the composer while the next active session is
+		// still hydrating; "focus fell to <body> after the final render" must
+		// not be read as "nobody moved focus" and steal the row back.
+		const composer = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		expect(composer).not.toBeNull();
+		composer.focus();
+		expect(document.activeElement).toBe(composer);
+
+		await vi.waitFor(() => {
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("ready");
+		});
+		expect(
+			root.querySelector('[data-chat-session-row][data-chat-session-id="session-2"]'),
+		).not.toBeNull();
+		expect((document.activeElement as HTMLElement).dataset.chatSessionId).not.toBe("session-2");
+	});
+
+	it("does not restore the deleted-flow row when another session becomes active during deferred hydration", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createTwoConversationHistoryStore();
+
+		mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			layoutVariant: "classic",
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"周末计划",
+			);
+		});
+
+		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
+
+		// The user starts a new session while the deleted flow's next session
+		// is still hydrating; the restore must not pull focus to that row.
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")!.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("ready");
+		});
+		expect(
+			root.querySelector('[data-chat-session-row][data-chat-session-id="session-2"]'),
+		).not.toBeNull();
+		expect((document.activeElement as HTMLElement).dataset.chatSessionId).not.toBe("session-2");
+	});
+
+	it("does not repaint a disposed chat after delete hydration settles", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const controller = mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(createTwoConversationHistoryStore()),
+			layoutVariant: "classic",
+		});
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("周末计划"));
+		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
+		controller.dispose();
+		root.textContent = "next surface";
+		await vi.advanceTimersByTimeAsync(0);
+		expect(root.textContent).toBe("next surface");
 	});
 
 	it("renames a conversation title without changing its messages", async () => {
@@ -2422,7 +2939,55 @@ describe("pet-chat-app", () => {
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 	});
 
-	it("allows GPT multimodal image drafts even when discovered metadata omits vision", async () => {
+	it("keeps image drafts blocked for multimodal-looking model ids without verified vision metadata (ZP-2026-0088)", async () => {
+		const root = document.createElement("div");
+		const respond = vi.fn(() => streamEvents([]));
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "openai-compatible-gpt-55",
+			configurations: [
+				{
+					id: "openai-compatible-gpt-55",
+					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
+					modelId: "gpt-5.5",
+					apiFormat: "openai-responses",
+					models: [
+						{
+							id: "gpt-5.5",
+							enabled: true,
+							source: "remote",
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			respond,
+		});
+
+		await selectChatAttachment(root, [
+			new File(["first"], "first.png", { type: "image/png" }),
+		]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "这张图怎么处理？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		// 能力未知（远端发现未报告 supportsVision）不再按模型名猜测放行图片。
+		expect(send.disabled).toBe(true);
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("当前模型还不能看图");
+		send.click();
+		expect(respond).not.toHaveBeenCalled();
+	});
+
+	it("sends image drafts once discovery metadata verifies vision support (ZP-2026-0088)", async () => {
 		const root = document.createElement("div");
 		const submittedMessages: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -2439,6 +3004,7 @@ describe("pet-chat-app", () => {
 							id: "gpt-5.5",
 							enabled: true,
 							source: "remote",
+							supportsVision: true,
 						},
 					],
 				},
@@ -3105,6 +3671,12 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
 		});
+		const menuButton = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-button]");
+		menuButton?.click();
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).not.toBeNull();
+			expect(menuButton?.getAttribute("aria-expanded")).toBe("true");
+		});
 
 		if (!presenceCommandHandler) {
 			throw new Error("Expected presence command listener to be registered");
@@ -3125,6 +3697,9 @@ describe("pet-chat-app", () => {
 			expect(stage?.getAttribute("aria-hidden")).toBe("true");
 			expect(stage?.hasAttribute("inert")).toBe(true);
 			expect(stage?.getAttribute("data-chat-companion-stage-folded")).toBe("true");
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
+			expect(menuButton?.hasAttribute("aria-controls")).toBe(false);
 		});
 
 		presenceCommandHandler({
@@ -3223,6 +3798,210 @@ describe("pet-chat-app", () => {
 			expect(stage?.hasAttribute("inert")).toBe(false);
 			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("false");
 		});
+	});
+
+	it("opens the chat-docked pet menu from the stage menu button and toggles it closed", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = { getItem: vi.fn(() => null) };
+
+		mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences(storage),
+			},
+			companionStageEmit: async () => undefined,
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		const menuButton = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-button]");
+		expect(menuButton).not.toBeNull();
+		expect(menuButton?.classList.contains("pet-ui-menu-trigger")).toBe(true);
+		expect(menuButton?.getAttribute("aria-haspopup")).toBe("menu");
+		expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
+		expect(menuButton?.hasAttribute("aria-controls")).toBe(false);
+		expect(menuButton?.textContent).toBe("⋯");
+
+		// A real pointer click sends mousedown before click; the shell dismiss
+		// handler must not close the menu the button is about to toggle.
+		const pressMenuButton = (): void => {
+			menuButton?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+			menuButton?.click();
+		};
+
+		pressMenuButton();
+
+		await vi.waitFor(() => {
+			const menu = root.querySelector<HTMLElement>("[data-chat-companion-menu]");
+			expect(menu?.id).toBe("pet-chat-companion-menu");
+			expect(menu?.textContent).toContain("关闭聊天");
+			expect(menu?.textContent).toContain("折叠桌宠");
+			expect(menu?.querySelector('[data-chat-companion-action="open-chat"]')).toBeNull();
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("true");
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-controls")).toBe("pet-chat-companion-menu");
+		});
+
+		pressMenuButton();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("false");
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.hasAttribute("aria-controls")).toBe(false);
+		});
+
+		pressMenuButton();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).not.toBeNull();
+		});
+
+		// Clicking the stage itself still dismisses the menu.
+		root.querySelector<HTMLElement>("[data-chat-companion-stage]")?.dispatchEvent(
+			new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+		);
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("false");
+		});
+
+		root.remove();
+	});
+
+	it("keeps pet context-menu state separate from the stage menu button", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const controller = mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences({ getItem: vi.fn(() => null) }),
+			},
+			companionStageEmit: async () => undefined,
+		});
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+		const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]")!;
+		const menuButton = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-button]")!;
+		const openPetMenu = (): void => {
+			stage.dispatchEvent(new MouseEvent("contextmenu", {
+				bubbles: true, cancelable: true, clientX: 120, clientY: 220,
+			}));
+		};
+		const expectPetMenu = (): void => {
+			const menu = root.querySelector<HTMLElement>("[data-chat-companion-menu]");
+			expect(menu).not.toBeNull();
+			expect(menu?.style.left).toBe("120px");
+			expect(menu?.style.top).toBe("220px");
+			expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+			expect(menuButton.hasAttribute("aria-controls")).toBe(false);
+			expect(document.activeElement).not.toBe(menuButton);
+		};
+
+		openPetMenu();
+		expectPetMenu();
+
+		// The visible entry takes over the open menu at its own anchor; it must
+		// not toggle closed a menu that was opened from the pet.
+		vi.spyOn(menuButton, "getBoundingClientRect").mockReturnValue(new DOMRect(190, 30, 28, 28));
+		menuButton.click();
+		expect(root.querySelector<HTMLElement>("[data-chat-companion-menu]")?.style.top).toBe("64px");
+		expect(menuButton.getAttribute("aria-expanded")).toBe("true");
+		expect(menuButton.getAttribute("aria-controls")).toBe("pet-chat-companion-menu");
+
+		// Switching back to a pet context menu clears only the button's open state.
+		openPetMenu();
+		expectPetMenu();
+
+		stage.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "F10", shiftKey: true }));
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-companion-action]"));
+		expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+		expect(menuButton.hasAttribute("aria-controls")).toBe(false);
+
+		controller.dispose();
+		root.remove();
+	});
+
+	it("does not read a stage menu button click as a pet tap when the pet card sits under the button", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const traceStore = createAiChatTraceStore();
+		const storage = { getItem: vi.fn(() => null) };
+
+		const controller = mountPetChatApp(root, {
+			traceStore,
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: {
+					...loadPetPreferences(storage),
+					dividerPercent: 25,
+				},
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		const stageHost = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+		const card = root.querySelector<HTMLElement>("[data-chat-companion-stage] .pet-card");
+		const menuButton = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-button]");
+
+		if (!stageHost || !card || !menuButton) {
+			throw new Error("Expected chat companion stage and its menu button to mount");
+		}
+
+		// The card covers the button corner: the click coordinates alone would
+		// resolve to a head tap, so only the event target may exclude the pet.
+		vi.spyOn(card, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 0,
+			width: 120,
+			height: 300,
+			top: 0,
+			right: 120,
+			bottom: 300,
+			left: 0,
+			toJSON: () => ({}),
+		});
+
+		menuButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, clientX: 60, clientY: 10 }));
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).not.toBeNull();
+		});
+		expect(traceStore.listRecent().filter((event) => event.payloadSummary?.eventType === "user-touch")).toEqual([]);
+
+		root.querySelector<HTMLElement>("[data-chat-companion-stage] .pet-stage")?.dispatchEvent(
+			new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+		);
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+		});
+
+		// The pet body itself still reports a head tap at the same coordinates.
+		stageHost.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, clientX: 60, clientY: 10 }));
+
+		await vi.waitFor(() => {
+			expect(traceStore.listRecent().filter((event) => event.payloadSummary?.eventType === "user-touch")).toEqual([
+				expect.objectContaining({
+					sourceWindow: "chat",
+					step: "adapter-dispatch",
+					result: "ok",
+					payloadSummary: expect.objectContaining({
+						eventType: "user-touch",
+						triggerToken: "pet-click.head",
+						targetPresence: "chatDocked",
+					}),
+				}),
+			]);
+		});
+
+		controller.dispose();
+		root.remove();
 	});
 
 	it("keeps a configured text-only route quiet with its model available in the composer", () => {

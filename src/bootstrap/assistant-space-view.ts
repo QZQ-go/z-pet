@@ -1,6 +1,8 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createTauriAssistantClient, isAssistantDesktopAvailable } from '../assistant/assistant-client';
 import { mountAssistantSpaceApp } from '../assistant/assistant-space-app';
+import { mountPetTheme } from '../pet-theme';
+import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY, type PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 
 function parseIdentity(value: string | null): PetAssistantSpaceIdentity | undefined {
@@ -12,6 +14,25 @@ function parseIdentity(value: string | null): PetAssistantSpaceIdentity | undefi
 }
 
 export async function mountAssistantSpaceView(root: HTMLElement): Promise<void> {
+  // ZP-2026-0097.4：theme-only bootstrap（不动领域状态/提交权限）；读取失败维持默认主题。
+  let unmountPetTheme: (() => void) | undefined;
+  let unmountThemeService: (() => void) | undefined;
+  try {
+    const themeBootstrap = await bootstrapPetPreferences();
+    if (themeBootstrap.status === 'ready') {
+      unmountPetTheme = mountPetTheme(themeBootstrap.service);
+      unmountThemeService = () => themeBootstrap.service.unmount();
+    }
+  } catch { /* 读取失败维持默认主题。 */ }
+  /** 单一清理路径：beforeunload(once) 与 dispose() 都汇聚到这里，重复调用为 no-op。 */
+  function disposeTheme(): void {
+    unmountPetTheme?.();
+    unmountPetTheme = undefined;
+    unmountThemeService?.();
+    unmountThemeService = undefined;
+  }
+  const disposeThemeOnUnload = () => disposeTheme();
+  window.addEventListener('beforeunload', disposeThemeOnUnload, { once: true });
   const params = new URL(window.location.href).searchParams;
   let identity = parseIdentity(JSON.stringify({ suiteId: params.get('suiteId'), companionName: params.get('companionName') }));
   function storedIdentity() { try { return parseIdentity(window.localStorage.getItem(PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY)); } catch { return undefined; } }
@@ -40,6 +61,8 @@ export async function mountAssistantSpaceView(root: HTMLElement): Promise<void> 
   function onFocus() { syncIdentity(); void app.refresh(); }
   function dispose() {
     app.dispose();
+    window.removeEventListener('beforeunload', disposeThemeOnUnload);
+    disposeTheme();
     window.removeEventListener('storage', onStorage); window.removeEventListener('focus', onFocus); window.removeEventListener('beforeunload', dispose);
   }
   window.addEventListener('storage', onStorage);

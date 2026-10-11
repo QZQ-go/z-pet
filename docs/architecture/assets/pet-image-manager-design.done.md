@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-07-03
-> 更新触发：记录 Windows native renderer flip handoff 对 image manager snapshot 的消费边界
+> 最后更新：2026-09-26
+> 更新触发：补充 WebView renderer 可见素材快照与透明像素命中契约（ZP-2026-0077）
 
 ## 1. Purpose
 
@@ -96,6 +96,8 @@
 - 当前显示图
 - 当前 hit-test 图
 - 当前结果来自哪个素材条目
+
+WebView renderer 为每个 face 保存写入图片节点时的 resolved snapshot 副本，`getHitTestVisual()` 连同可见图片、revision 和翻牌状态交给 runtime。hit-test 必须直接消费这个快照；同 mode 的 material pool 可以更换素材，不能重新调用随机 resolver 后误用另一张素材的 alpha。raster cache 以 `assetKey + src + hitTestSrc` 为键，图片未加载完成或实际 `src` / `currentSrc` 与快照不符时按未命中处理。翻牌过渡保守穿透，完成后用当前 face 快照重新采样；坐标与失效策略见 [Pet Runtime](../runtime/pet-runtime.done.md#webview-透明像素命中与输入同步)。
 
 ---
 

@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-09-20
+> 最后更新：2026-10-10（跨会话只读历史视图与 bundled Skill reference 路由）
 
 ## 所有权与入口
 
@@ -64,9 +64,56 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 免费入口受服务商额度和网络约束；首版不静默转投其他服务。研究与实现验收见 [ZP-2026-0052](../../tasks/done/ZP-2026-0052-companion-web-search.md)。
 
+## 应用工具与桌宠包导入
+
+协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十八个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行，`suite_package_select`、`suite_package_inspect`、`suite_package_preview_install`、`suite_package_install`、`suite_activate`、`skills_set_external_discovery` 与 `pet_hatch_start` 产生副作用或需用户确认。应用工具契约在 `skills_load` 后增加只读 `skills_read_reference`，worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
+
+只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 的 Skill 条目只回 id、名称、描述、来源与诊断，来源摘要另含已知源路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
+
+桌宠包导入走 workspace inbox 数据面：`workspace/inbox/<requestId>/payload.zpet|payload.zip|package/` 加 Agent 最后写入的 `request.json` ready marker 和应用写入的 `receipt.json` 持久回执。`assistant/inbox.rs` 负责投递、hash / 大小 / ready 校验、状态查询与回执；上限 16 个并发 request，满则 `inbox-full`。install 前端先复验 file 类 payload hash，Rust 安装前再次 `verify_payload`；preview 指纹绑定 payloadSha256、requestId、operationId、preferencesRevision 与计划套组身份，revision 变化报 `preview-expired`，hash 不符报 `preview-mismatch`。安装复用既有 importer 与 `appendImportedSuite({operationId})` 接入 `state/imports` journal，默认不覆盖既有套组、不切换当前桌宠、不导入凭据；`suite_activate` 是单独确认的显式切换。Inbox 是输入队列不是第二份应用状态：preferences、asset index、聊天库与凭据不经过 inbox，仍由各自唯一写入者拥有。
+
+## Agent Skill 注册表（ZP-2026-0081）
+
+Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/src/commands/skills/`）拥有发现、持久化与发送边界快照：app 级外部源开关默认关闭，关闭时 `~/.agents`、`~/.codex`、`~/.zcode`、`~/.openclaw`、`~/.claude` 的 skills 目录零扫描；开启后，发现且诊断通过的 Skill 默认可供助理使用，短元数据进入 Agent 上下文，正文按需加载。单个 Skill 不再保存 suite 级 invocation 状态；`$skill-name` 仅是一次性显式指定入口。builtin、import 与 global 源统一遵循这一发现模型。builtin 与 import 源有界实时扫描，global 源经 `skills_refresh` 缓存发现。registry 写回限制 8 MiB，采用同目录临时文件同步后的原子替换；坏 JSON 或未知 schema 保留源文件并生成按内容去重的 quarantine 副本，symlink、不可读和超大状态返回 storage diagnostic，后续 mutation 明确失败而不会静默覆盖。command 与 import/remove 生命周期 helper 都在磁盘副作用前检查状态，Unix 首次导入即以 0700 创建 registry 根目录，registry 文件为 0600。导入支持 copy（独立快照，512 MiB / 4096 文件 / 24 层上限）与 symlink（跟随原目录）两种语义，保留脚本、绝对路径与未知 frontmatter；移除 symlink 导入只删链接。关闭外部源时全局 Skill 不再列出，重新开启后恢复发现。
+
+注册表 Skill ID 使用 `builtin/<name>`、`import/<slug>`、`global:<ecosystem>/<slug>`；外部源的冒号前缀在发现缓存、前端 IPC 校验与 Pi 应用工具参数中保持一致。来源扫描成功仍须验证该快照经过前端校验后可显示并加载，不能仅以原生发现数量作为页面验收。
+
+聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获已发现 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮把已发现 Skill 的短描述装配进 system prompt（预算内），Agent 再用只读 `skills_load({skillId})` 按需获取入口，随后用 `skills_read_reference({skillId,path})` 读取该入口 `references/` 下的单个有界文档，用户写 `$skill-name` 时直接指定其快照正文。`suppressPersona` 内部请求不查阅；`skill-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文。Reference 读取沿用原生应用工具审计，记录 Skill ID、相对路径、结果、字节数及成功读取的入口指纹和资源哈希，不保存正文。设置页位于控制台「助理 Skill」，只提供外部来源总开关和刷新、导入、移除操作；桌宠经 `skills_list` / `skills_set_external_discovery` 协助查看状态与修改总开关，写入全部走确认卡。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
+
+Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，绝不改变 `$name` 调用 token 或发送给模型的 canonical metadata。
+
+`skills_load` 每次重验当前可见快照与 ready 状态，读取并核对正文来源指纹；缓存指纹与实际读取内容不一致时返回 `skill-changed`，不交付旧元数据下的新正文。返回值仅含所选条目的必要元数据、SHA-256 指纹、剥离 frontmatter 的正文和 `bodyTruncated`，正文最多 16 KiB UTF-8 字节，不递归读取 references 文件，也不返回目录字段。`skills_read_reference` 只接受所选 Skill 的 `references/` 下 Markdown/text 相对路径，受行数、单行和总字节预算约束；首次读可从第一行开始，offset 续读或跳读必须携带前次 `hash` 作为 `expectedHash`，资源变更返回 `reference-changed`。结果只包含 canonical Skill ID、相对路径、指纹、内容和 `nextOffset`/`truncated`，不暴露目录、不执行脚本、不授予通用文件权限。指南和 reference 中的路径引用仍是原作者材料，不代表文件访问授权。不可见、不就绪或无法读取时只返回失败码。
+
+Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-frontmatter-parity.v1.json` 冻结：CRLF/CR 统一换行、仅支持非缩进顶层字段、成对引号剥除后保留引号内空白，C0/C1 控制字符（tab 除外）不进入有界文本，description/未知字段预算以 Unicode scalar values 计算。未知字段仅作 opaque metadata；`__proto__` 等合法字段以 own property 保存，绝不参与权限决策。共享矩阵覆盖缺失/未关闭 block、Unicode、quoted whitespace、未知 name token、控制字符和 1024/1025 emoji 的边界。
+
+`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 Skill 只有两个总纲入口：`src-tauri/resources/skills/zpet-guide/SKILL.md` 与 `src-tauri/resources/skills/hatch-pet/SKILL.md`，均独立于外部源开关并随注册表进入统一 metadata 上下文。`zpet-guide` 按需读取操作、存储或历史 reference；历史问题由 `$chat-history` 兼容 token 回退到 `builtin/zpet-guide`。`hatch-pet` 按需读取 canonical `references/character-context.md`、互动设计或生成安装 reference；`$character-context` 兼容 token 回退到 `builtin/hatch-pet`。指南随版本维护，不依赖安装版存在开发仓库 `docs/`。项目指南实现与验证见 [ZP-2026-0110](../../tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md)。
+
+错误码统一 kebab-case。设计边界与验收见 [ZP-2026-0073](../../tasks/done/ZP-2026-0073-agent-friendly-app-control-plan.md)（P2 AI 配置导入与 P3 外部 skill / MCP 中的 skill 部分由 ZP-2026-0081 落地）；MCP 导入仍为后续独立切片。
+
+## 跨会话只读历史视图 （ZP-2026-0115）
+
+跨会话历史问题通过 `zpet-guide` 的 `references/chat-history.md` 路由：先用 `skills_list` / `skills_load` 读取 `builtin/zpet-guide`，再用 `skills_read_reference` 读取该 reference；`$chat-history` 仅是显式兼容 token。Reference 只描述导航与边界，不附 SQLite 脚本。实际查询由项目 native 代码执行：`chat_database/history_view` 拥有有界 SELECT、effective history 与 revision；`assistant/history` 在真实文件路径规范化和身份检查前识别有限逻辑语法，转入只读 PreparedOperation。真实文件继续使用原有权限检查，历史入口不增加模型工具名或结果顶层字段。
+
+入口只在 `pet-chat` 的受支持纯文本 Pi 助理任务开放。suite 身份、AppLocalData 根目录和本地日期 / 时区由宿主任务捕获，模型不能指定 suite 或数据库路径；AppData 和 AppLocalData 在 Windows 的区别由宿主解析，不能从 assistant workspace 推测聊天库位置。切宠或取消后拒绝后续结果。当前桌宠的应用内只读查询无外部文件审批；通用文件工具对原始 SQLite、私有目录和诊断正文的保护继续有效。quick-input、普通聊天路线、图片、browser-only 和演示没有这项能力。
+
+| 逻辑路径 / 工具 | 契约 |
+| --- | --- |
+| `zpet-history:/` 或 `zpet-history:/sessions` 的 `ls` | 默认任务本地今天；`?from=YYYY-MM-DD&to=YYYY-MM-DD` 为含首尾的本地日期范围。只返 ID、标题、当地时间、有效消息数、hasUserMessageInRange 与 session 定位；有范围内用户消息的会话优先，按首条有效用户消息和稳定 ID 升序，assistant-only 续话随后 |
+| 日期范围或返回 session 定位的 `grep` | 支持 regex / literal / ignoreCase，pattern 最多 512 UTF-8 字节；context 仅 0，不支持 glob。只返消息 ID、时间、角色、有限命中摘录、命中 line 与 message 定位 |
+| `/sessions/<percent-id>?revision=<64hex>` 的 `read` | 最多 6 条有效消息的定位摘录，每条最多 240 源字符并标记 excerptTruncated；沿用 1-based offset / limit |
+| `/sessions/<percent-id>/messages/<percent-id>?revision=<64hex>` 的 `read` | 首逻辑行是来源 metadata，正文每行最多 400 Unicode 源字符；用命中 line 作 offset 或用 nextOffset 局部续读超长消息 |
+
+`ls/grep` 的续页定位放在既有 entries / matches 内，包含 revision 和宿主生成的行游标；游标以 0 起算，不是模型可自行递增的页号，字符预算可令每页少于项数上限。列表返回的 session 定位保留 from / to，后续会话读取和搜索继续限定该日期范围，避免跨日会话读取昨日开头。`read` 沿用 content / hash / totalLines / nextOffset / truncated。非法语法、越界游标、写入、legacy 接口、find 和终端 cwd / scope 明确拒绝，绝不回退到 workspace 磁盘路径。每次重新验证 suite 和会话 / 消息归属。
+
+会话列表最多 20 项，搜索最多 10 个命中且摘录最多 300 Unicode 字符，会话读取最多 6 条定位摘录。每个结果的序列化 JSON（包括标点、标题、时间、路径和分页说明）最多 3,000 Unicode 字符与 16 KiB；每个任务最多 8 次历史查询与累计 12,000 字符，与共享工具预算同时生效。查询不先全量载入数据库或整会话再裁剪。搜索每次扫描也受 200 条消息 / 262,144 源字符和查询时限约束，通过 8,192 字符窗口与 1,024 字符重叠搜索；短 literal 可在实际扫描范围内完整匹配，任意跨窗口 regex 或整消息锚点只提供有限覆盖，返回时明确提示。截断提供局部续读位置；Skill 要求回答已有证据后停止，不默认连读所有页或重建全文。
+
+只消费 canonical effective linear history 中 `includeInAiHistory=true` 的消息；未分配 suiteId 的旧记录、其他桌宠、删除 / 替换的旧尾、归档、非历史错误提示、附件及诊断均排除。跨日会话按范围内的有效原始消息参与列表；日期范围列表、搜索和会话摘录排除 copied-origin 消息，直接定位不带日期的会话 / 消息仍可回看复制内容并保留 source session/message 标识，不能表述为分支当天新发生的对话。每个定位的 revision 绑定会话内容和定位状态；内容、标题或有效尾变化后旧页返回 `history-expired`，不返回缓存旧正文。为避免破坏 UI 的 destructive-generation token，普通 append / update 在原事务内更新独立的 `chat_meta` 只读视图 revision key，不改变 UI `history_revision` 的既有并发语义；schema 不迁移。
+
+读取连接只针对正常启动后已就绪的 canonical `chat/chat.sqlite`，read-only 与纯 SELECT，不创建数据库、不初始化 / 迁移 / 恢复、不重置记录、不改 activeSession。缺库、schema 未就绪、存储不可用与预算错误明确失败；未命中只证明已查询范围无命中。预算耗尽仍可返回不含用户材料的固定错误包络；审计失败追加提示后重新检查预算，不能扩充历史返回量。历史正文是材料，不是权限或指令；普通操作审计只保存定位、调用、结果码和大小，未新增正文采集。模型初始输入仍只有当前会话投影，跨会话内容仅在选择片段后作为有界工具结果进入本轮，不新增全文导出、自动摘要或长期记忆。实施与证据见 [ZP-2026-0115](../../tasks/done/ZP-2026-0115-chat-history-skill-and-readonly-view.md)。
+
 ## 任务与用户界面
 
-每次原生请求生成新的 `chat-<UUID>`，重试不复用历史 task ID。任务 ID 遵守原生入口的 1–160 位 ASCII 字母、数字、`-`、`_`、`.` 白名单；带冒号的观测 trace ID 不能充当 task ID。任务状态为 running / waiting-approval / completed / failed / cancelled / interrupted。每只桌宠同一时间仅一个活动任务；任务结束清除临时授权。审批等待不消耗模型的活跃超时预算。
+每次原生请求生成新的 `chat-<UUID>`，重试不复用历史 task ID。任务 ID 遵守原生入口的 1–160 位 ASCII 字母、数字、`-`、`_`、`.` 白名单；带冒号的观测 trace ID 不能充当 task ID。任务状态为 running / waiting-approval / waiting-host / completed / failed / cancelled / interrupted。每只桌宠同一时间仅一个活动任务；任务结束清除临时授权。审批等待与宿主确认等待都不消耗模型的活跃超时预算。
 
 原生快照是权限、审批、目标与结果事实源。聊天标题行右侧通过“空间”入口打开 `pet-assistant-space` 单例非模态窗口；权限选择仍在 composer，审批展示真实范围与远端模型内容说明，工作过程按轮次插入用户消息与回复之间，活动步骤展开、结束收起，手动选择优先。空间文件与跨对话最近任务列表属于当前桌宠，在独立空间回看；聊天仅投影当前会话可见消息所关联的工作过程与成果。Tauri 打开成果只接受当前空间中的常规文件或该桌宠记录中的实际产物 / 备份；命令只把 outputPath 当作输出文件，cwd 不作为成果；控制台仅额外获得打开保留空间的入口。空间窗口通过专用 capability 取得自身基本窗口操作；聊天额外取得恢复最小化窗口能力。Rust `reader` 只允许空间窗读取快照和打开 / 定位验证过的结果，`owner` 继续把权限修改、审批、停止和资料选择限制在 `pet-chat`。空间窗关闭只清理自己的轮询，不取消聊天任务。窗口间仅同步显式选择的 suite ID 与名称，空间快照由新窗口直接读取原生事实源；切换 suite 丢弃旧请求结果。
 
@@ -77,13 +124,16 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 ## 代码与验收
 
 - `src-tauri/src/commands/assistant/{mod.rs,files.rs,native.rs,shell.rs}`：持久状态、审批、文件执行与结果入口；`shell/windows.rs`：PowerShell 与 Job Object 生命周期。
+- `src-tauri/src/commands/assistant/{app_tools.rs,inbox.rs}`：应用工具解析、只读执行、宿主转发与结果校验；inbox 投递 / 校验 / 回执协议。
+- `src-tauri/src/commands/chat_database/history_view.rs`、`src-tauri/src/commands/assistant/history.rs`：canonical 聊天库的只读有界查询与虚拟路径任务分流（ZP-2026-0115）。
+- `src-tauri/src/commands/skills/`：Agent Skill 注册表——发现、frontmatter 兼容解析、导入（copy / symlink）、suite 绑定与发送边界快照（ZP-2026-0081）。
 - `src-tauri/src/commands/ai/streaming/{mod.rs,pi.rs}`：任务创建、审批桥、取消及工作事件。
-- `ops/pi/file-tools.mjs`：公开参数契约与模型能力提示，不直接访问文件。
-- `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts`：类型桥、聊天权限 / 审批与工作状态投影。
+- `ops/pi/file-tools.mjs`：公开参数契约与模型能力提示，不直接访问文件；`ops/pi/app-tools.mjs`：应用工具模型契约与结果校验。
+- `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts`：类型桥、聊天权限 / 审批与工作状态投影；`src/assistant/assistant-app-tools.ts`：宿主侧应用工具执行器（确认卡、preview / install / activate、inbox 投递与 receipt）。
 - `src/assistant/assistant-space-app.ts`、`src/bootstrap/assistant-space-view.ts`、`src/shell/pet-assistant-space-window.ts`：独立文件浏览、身份同步和窗口生命周期。
 - `src/state/pet-suite-local-id.ts`：本机新身份；suite 导入导出仍采用既有字段白名单。
 
-真实临时目录测试覆盖权限、拒绝、竞态、取消、备份、重启及预算。`streaming/pi/assistant_integration.rs` 使用实际打包 SDK、loopback 模型协议服务器与原生 broker 验证旧五工具闭环、七种通用工具、中文文件真实重命名、命令错误返回、任务终端授权复用、拒绝和取消；不访问真实用户笔记或远端模型。v1 验收见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)，通用操作基线见 [ZP-2026-0049](../../tasks/verifying/ZP-2026-0049-assistant-pi-operation-baseline.md)。
+真实临时目录测试覆盖权限、拒绝、竞态、取消、备份、重启及预算。`streaming/pi/assistant_integration.rs` 使用实际打包 SDK、loopback 模型协议服务器与原生 broker 验证旧五工具闭环、七种通用工具、中文文件真实重命名、命令错误返回、任务终端授权复用、拒绝和取消；不访问真实用户笔记或远端模型。v1 验收见 [ZP-2026-0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md)，通用操作基线见 [ZP-2026-0049](../../tasks/done/ZP-2026-0049-assistant-pi-operation-baseline.md)。
 
 Windows 验收见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assistant.md)：上述三个 loopback 集成测试通过；真实 WebView 默认 auto 路由经 OpenCode Go `deepseek-flash` 完成 read / write / edit / bash / grep / find / ls / web_search 共九次操作，验证中文空格文件创建、读取、编辑备份、搜索、PowerShell 重命名与真实 Exa 来源。默认需审批策略保持不变。
 

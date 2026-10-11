@@ -16,11 +16,19 @@ describe("console AI settings state", () => {
 			aiSettingsFormDraft: createConsoleAiSettingsFormDraft(initialAiSettings),
 			aiSettingsFormMode: "closed",
 			aiSettingsFormStage: "connection-form",
-			aiSettingsPage: "connections",
+			aiSettingsPage: "models",
+			aiModelSearchQuery: "",
+			aiModelServiceFilter: null,
+			aiModelConfigurationFilter: null,
+			aiSettingsEditingModelId: null,
+			pendingAiModelTest: null,
+			aiFirstRunSetupView: null,
 			openAiConfigurationMenuId: null,
 			aiConfigurationOverviewId: null,
+			pendingDeleteAiConfigurationId: null,
 			aiSettingsEditingConfigurationId: null,
 			aiSettingsFormHasDraftApiKey: false,
+			aiSettingsFormEditingApiAddress: false,
 			aiConnectionDiagnostic: null,
 			aiFailureDiagnostics: null,
 			aiModelDiscoveryResult: null,
@@ -63,6 +71,7 @@ describe("console AI settings state", () => {
 		controller.setAiSettingsFormMode("edit", "configuration-1");
 		controller.setAiSettingsPage("advanced");
 		controller.setAiSettingsFormHasDraftApiKey(true);
+		controller.setAiSettingsFormEditingApiAddress(true);
 		controller.setAiConnectionDiagnostic(diagnostic);
 		controller.setAiFailureDiagnostics([
 			{
@@ -79,10 +88,18 @@ describe("console AI settings state", () => {
 			aiSettingsFormMode: "edit",
 			aiSettingsFormStage: "connection-form",
 			aiSettingsPage: "advanced",
+			aiModelSearchQuery: "",
+			aiModelServiceFilter: null,
+			aiModelConfigurationFilter: null,
+			aiSettingsEditingModelId: null,
+			pendingAiModelTest: null,
+			aiFirstRunSetupView: null,
 			openAiConfigurationMenuId: null,
 			aiConfigurationOverviewId: null,
+			pendingDeleteAiConfigurationId: null,
 			aiSettingsEditingConfigurationId: "configuration-1",
 			aiSettingsFormHasDraftApiKey: true,
+			aiSettingsFormEditingApiAddress: true,
 			aiConnectionDiagnostic: diagnostic,
 			aiFailureDiagnostics: [
 				{
@@ -102,6 +119,8 @@ describe("console AI settings state", () => {
 			aiSettingsFormMode: "add-model",
 			aiSettingsFormStage: "connection-form",
 			aiSettingsEditingConfigurationId: "configuration-1",
+			// 表单模式切换会复位地址编辑态。
+			aiSettingsFormEditingApiAddress: false,
 		});
 
 		controller.setOpenAiConfigurationMenuId("configuration-1");
@@ -116,11 +135,18 @@ describe("console AI settings state", () => {
 			aiConfigurationOverviewId: "configuration-1",
 		});
 
+		controller.setPendingDeleteAiConfigurationId("configuration-1");
+		expect(controller.getSnapshot()).toMatchObject({
+			openAiConfigurationMenuId: null,
+			pendingDeleteAiConfigurationId: "configuration-1",
+		});
+
 		controller.setAiSettingsPage("connections");
 		expect(controller.getSnapshot()).toMatchObject({
 			aiSettingsPage: "connections",
 			openAiConfigurationMenuId: null,
 			aiConfigurationOverviewId: null,
+			pendingDeleteAiConfigurationId: null,
 		});
 	});
 });

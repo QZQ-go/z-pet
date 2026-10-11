@@ -1,0 +1,96 @@
+.pet-legacy-recovery-dialog {
+  --pet-ui-secondary-window-width: min(560px, 100%);
+}
+
+.pet-legacy-recovery-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pet-legacy-recovery-error[hidden],
+.pet-legacy-recovery-confirm[hidden] {
+  display: none;
+}
+
+.pet-legacy-recovery-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pet-legacy-recovery-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--pet-ui-border);
+}
+
+.pet-legacy-recovery-list .pet-legacy-recovery-row:last-child {
+  border-bottom: none;
+}
+
+.pet-legacy-recovery-row__copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pet-legacy-recovery-row__copy strong {
+  color: var(--pet-ui-text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pet-legacy-recovery-row__copy span {
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+.pet-legacy-recovery-row__actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+}
+
+.pet-legacy-recovery-note,
+.pet-legacy-recovery-error {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pet-legacy-recovery-error {
+  color: var(--pet-ui-danger);
+  flex: 0 0 auto;
+}
+
+.pet-legacy-recovery-confirm {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface-soft, var(--pet-ui-surface));
+}
+
+.pet-legacy-recovery-confirm p {
+  margin: 0;
+  color: var(--pet-ui-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-legacy-recovery-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

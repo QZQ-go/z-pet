@@ -4,10 +4,11 @@ import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
 const disposers: Array<() => void> = [];
-function mount(storage = createStorageStub()) {
+async function mount(storage = createStorageStub()) {
+	vi.stubGlobal("localStorage", storage);
 	const root = document.createElement("div");
 	document.body.append(root);
-	disposers.push(mountPetConsoleApp(root, { appearance: createTestAppearance(), storage }));
+	disposers.push(await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage }));
 	return root;
 }
 function click(root: HTMLElement, selector: string) {
@@ -26,49 +27,51 @@ afterEach(() => {
 });
 
 describe("console window navigation", () => {
-	it("folds the blueprint and keeps the sidebar as its only global navigation", () => {
-		const root = mount();
+	it("keeps the sidebar expanded when entering the blueprint", async () => {
+		const root = await mount();
 		expect(collapsed(root)).toBe("false");
 		const navigation = root.querySelector(".pet-console-nav")!.textContent;
 		click(root, '[data-console-nav="ai"]');
 		click(root, '[data-console-nav="blueprint"]');
-		expect(collapsed(root)).toBe("true");
+		expect(collapsed(root)).toBe("false");
 		expect(root.querySelector(".pet-console-nav")!.textContent).toBe(navigation);
-		expect(root.querySelector("#pet-console-sidebar")!.hasAttribute("inert")).toBe(true);
-		expect(root.querySelector("[data-console-sidebar-toggle]")!.getAttribute("aria-expanded")).toBe("false");
+		expect(root.querySelector("#pet-console-sidebar")!.hasAttribute("inert")).toBe(false);
+		expect(root.querySelector("[data-console-sidebar-toggle]")!.getAttribute("aria-expanded")).toBe("true");
 		expect(root.querySelectorAll("[data-console-window-toolbar] button")).toHaveLength(1);
-		click(root, "[data-console-sidebar-toggle]");
 		click(root, '[data-console-nav="ai"]');
 		expect(root.querySelector('[data-console-workspace="ai"]')).not.toBeNull();
 		expect(collapsed(root)).toBe("false");
 		expect(root.querySelector("[data-console-back]")).toBeNull();
 	});
 
-	it("starts every authoring visit folded, ignoring old saved expansion and preserving normal preferences", () => {
+	it("shares saved manual layout preferences across normal pages and blueprint visits", async () => {
 		const storage = createStorageStub();
 		storage.setItem("z-pet:console-layout:v1", JSON.stringify({ normalCollapsed: false, authoringCollapsed: false }));
-		const root = mount(storage);
+		const root = await mount(storage);
 		click(root, '[data-console-nav="blueprint"]');
-		expect(collapsed(root)).toBe("true");
-		click(root, "[data-console-sidebar-toggle]");
 		expect(collapsed(root)).toBe("false");
 		click(root, '[data-console-nav="traits"]');
 		expect(collapsed(root)).toBe("false");
 		click(root, '[data-console-nav="blueprint"]');
-		expect(collapsed(root)).toBe("true");
-		click(root, "[data-console-sidebar-toggle]");
-		click(root, '[data-console-nav="traits"]');
-		click(root, "[data-console-sidebar-toggle]");
-		expect(collapsed(mount(storage))).toBe("true");
+		expect(collapsed(root)).toBe("false");
 		window.history.replaceState({}, "", "/?view=console&section=blueprint");
-		const direct = mount(storage);
+		expect(collapsed(await mount(storage))).toBe("false");
+		click(root, "[data-console-sidebar-toggle]");
+		click(root, '[data-console-nav="traits"]');
+		expect(collapsed(root)).toBe("true");
+		click(root, '[data-console-nav="blueprint"]');
+		expect(collapsed(root)).toBe("true");
+		expect(collapsed(await mount(storage))).toBe("true");
+		window.history.replaceState({}, "", "/?view=console&section=blueprint");
+		const direct = await mount(storage);
 		expect(collapsed(direct)).toBe("true");
 		expect(direct.querySelector("[data-console-back]")).toBeNull();
 	});
 
-	it("keeps manual expansion through edits and child routes within the current authoring visit", () => {
-		const root = mount();
+	it("keeps manual expansion through edits and child routes within the current authoring visit", async () => {
+		const root = await mount();
 		click(root, '[data-console-nav="blueprint"]');
+		click(root, "[data-console-sidebar-toggle]");
 		click(root, "[data-console-sidebar-toggle]");
 		const select = root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!;
 		select.value = "expression";
@@ -80,8 +83,8 @@ describe("console window navigation", () => {
 		expect(collapsed(root)).toBe("false");
 	});
 
-	it("keeps the mounted canvas, manual zoom, pan, selection and inspector while toggling", () => {
-		const root = mount();
+	it("keeps the mounted canvas, manual zoom, pan, selection and inspector while toggling", async () => {
+		const root = await mount();
 		click(root, '[data-console-nav="blueprint"]');
 		const select = root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!;
 		select.value = "expression";
@@ -108,12 +111,12 @@ describe("console window navigation", () => {
 		click(root, "[data-action-workflow-create-action]");
 		expect(root.querySelector('[data-console-workspace="action-create"]')).not.toBeNull();
 		click(root, '[data-console-workspace-header] [data-console-target="blueprint"]');
-		expect(collapsed(root)).toBe("true");
+		expect(collapsed(root)).toBe("false");
 		expect(root.querySelectorAll("[data-console-window-toolbar] button")).toHaveLength(1);
 	});
 
-	it("uses temporary overlay navigation with keyboard dismissal and restores wide layout preferences", () => {
-		const root = mount();
+	it("uses temporary overlay navigation with keyboard dismissal and restores wide layout preferences", async () => {
+		const root = await mount();
 		vi.stubGlobal("innerWidth", 820);
 		window.dispatchEvent(new Event("resize"));
 		expect(collapsed(root)).toBe("true");
@@ -135,21 +138,22 @@ describe("console window navigation", () => {
 		vi.stubGlobal("innerWidth", 1100);
 		window.dispatchEvent(new Event("resize"));
 		expect(root.querySelector("[data-console-blueprint-toolbar]")!.hasAttribute("inert")).toBe(false);
-		expect(collapsed(root)).toBe("true");
-		click(root, "[data-console-sidebar-toggle]");
+		expect(collapsed(root)).toBe("false");
 		click(root, '[data-console-nav="traits"]');
 		expect(collapsed(root)).toBe("false");
 	});
 
-	it("keeps layout controls usable when saved layout is malformed or cannot be written", () => {
+	it("keeps layout controls usable when saved layout is malformed or cannot be written", async () => {
 		const storage = createStorageStub();
 		storage.setItem("z-pet:console-layout:v1", "{broken");
-		const root = mount(storage);
+		const root = await mount(storage);
 		vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("full"); });
 		click(root, "[data-console-sidebar-toggle]");
 		expect(collapsed(root)).toBe("true");
 		click(root, "[data-console-sidebar-toggle]");
 		click(root, '[data-console-nav="blueprint"]');
+		click(root, "[data-console-sidebar-toggle]");
+		expect(collapsed(root)).toBe("true");
 		click(root, "[data-console-sidebar-toggle]");
 		expect(collapsed(root)).toBe("false");
 	});

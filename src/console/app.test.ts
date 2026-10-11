@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
-import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
+import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
+import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { loadPetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { resolveActivePetSuite } from "./panels";
 import {
@@ -13,6 +14,9 @@ import {
 	openDividerPanel,
 	seedTwoSuitePreferences,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
+import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
+import * as runtimeEnvironment from "../pet-app/runtime-environment";
 
 const {
 	createConsoleDiagnosticReportCopyMock,
@@ -64,9 +68,10 @@ describe("console app", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("ignores the removed nav active style demo query and renders the normal console shell", () => {
+	it("ignores the removed nav active style demo query and renders the normal console shell", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -74,7 +79,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&demo=nav-active-styles",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -84,7 +89,7 @@ describe("console app", () => {
 		).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
 		expect(root.querySelector("[data-console-sidebar-toggle]")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-main-scroll]")?.tagName,
@@ -117,9 +122,10 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-current-suite]")).not.toBeNull();
 	});
 
-	it("renders the unified workspace scaffold and sidebar navigation for every section", () => {
+	it("renders the unified workspace scaffold and sidebar navigation for every section", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -127,7 +133,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=ai",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -139,12 +145,23 @@ describe("console app", () => {
 		);
 		expect(root.querySelector("[data-console-workspace-status]")).not.toBeNull();
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='ai']")).not.toBeNull();
+		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-page-open="connections"]')?.click();
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-ai-settings-form-open=\"create\"]"),
 		).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-ai-settings-form-open=\"create\"].pet-console-workspace-actions__button"),
+		).not.toBeNull();
+		// ZP-2026-0097.3：页头文字操作消费共享 ghost + header-pill 具名变体。
+		expect(
+			root
+				.querySelector("[data-console-workspace-header] [data-ai-settings-form-open=\"create\"]")
+				?.classList.contains("pet-ui-button--header-pill"),
+		).toBe(true);
 		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
 		expect(root.querySelector('[data-console-nav="ai"]')?.getAttribute("aria-current")).toBe("page");
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
 
 		root
 			.querySelector<HTMLElement>("[data-console-nav='suite']")
@@ -158,6 +175,21 @@ describe("console app", () => {
 		).not.toBeNull();
 
 		root
+			.querySelector<HTMLElement>("[data-console-nav='traits']")
+			?.click();
+		expect(
+			root.querySelector("[data-console-workspace-header] .pet-console-traits-actions.pet-console-workspace-actions"),
+		).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-traits-copy-persona].pet-console-workspace-actions__button"),
+		).not.toBeNull();
+		expect(
+			root
+				.querySelector("[data-console-workspace-header] [data-traits-copy-persona]")
+				?.classList.contains("pet-ui-button--header-pill"),
+		).toBe(true);
+
+		root
 			.querySelector<HTMLElement>("[data-console-nav='gallery']")
 			?.click();
 
@@ -165,11 +197,20 @@ describe("console app", () => {
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-gallery-toolbar-menu-trigger]"),
 		).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger].pet-console-workspace-actions__trigger--text")?.textContent?.trim(),
+		).toBe("图片库操作");
+		expect(
+			root
+				.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger]")
+				?.classList.contains("pet-ui-button--header-pill"),
+		).toBe(true);
 	});
 
-	it("renders action assets with a single workspace title", () => {
+	it("renders action assets with a single workspace title", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -177,7 +218,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=assets",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -203,11 +244,12 @@ describe("console app", () => {
 		expect(panel?.querySelector("[data-action-editor-workspace]")).not.toBeNull();
 	});
 
-	it("mounts one persistent toast host outside the rerendered console markup", () => {
+	it("mounts one persistent toast host outside the rerendered console markup", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -229,11 +271,12 @@ describe("console app", () => {
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("defaults to the pet traits panel and exposes the interaction blueprint as the primary action workspace", () => {
+	it("defaults to the pet traits panel and exposes the interaction blueprint as the primary action workspace", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -242,7 +285,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(6);
+		expect(navItems).toHaveLength(8);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -251,7 +294,9 @@ describe("console app", () => {
 			"桌宠属性",
 			"桌宠套组",
 			"AI 设置",
+			"助理 Skill",
 			"图片库",
+			"动作模板",
 			"交互蓝图",
 			"高级",
 		]);
@@ -285,9 +330,10 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-current-suite]")).not.toBeNull();
 	});
 
-	it("opens the interaction blueprint directly from the action editor navigation", () => {
+	it("opens the interaction blueprint directly from the action editor navigation", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -295,7 +341,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=blueprint",
 		);
 
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -315,11 +361,156 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps blueprint authoring controls in the window toolbar and cleans them up across routes", () => {
+	it("renders the action templates viewer as an independent visible entry without blueprint coupling", async () => {
 		const root = document.createElement("div");
-		const cleanup = mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
+		});
+
+		root
+			.querySelector<HTMLElement>('[data-console-nav="action-templates"]')
+			?.click();
+
+		const workspace = root.querySelector<HTMLElement>(
+			'[data-console-workspace="action-templates"]',
+		);
+
+		expect(workspace).not.toBeNull();
+		// 独立可见入口：自身高亮，不伪装成交互蓝图，也不进入 immersive / 折叠布局。
+		expect(
+			root
+				.querySelector('[data-console-nav="action-templates"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(
+			root
+				.querySelector('[data-console-nav="blueprint"]')
+				?.getAttribute("aria-current"),
+		).toBe("false");
+		expect(workspace?.getAttribute("data-console-workspace-mode")).toBeNull();
+		expect(
+			root
+				.querySelector(".pet-console-shell")
+				?.getAttribute("data-console-sidebar-collapsed"),
+		).toBe("false");
+		expect(
+			workspace?.querySelector('[data-console-panel="action-templates"]'),
+		).not.toBeNull();
+		expect(workspace?.querySelector("[data-action-templates-page]")).not.toBeNull();
+		expect(
+			workspace?.querySelector("[data-action-templates-preview-host] .pet-stage"),
+		).not.toBeNull();
+		// 直接 sidebar 进入没有返回蓝图关系。
+		expect(
+			root.querySelector(
+				"[data-console-workspace-header] [data-console-target='blueprint']",
+			),
+		).toBeNull();
+
+		cleanup();
+	});
+
+	it("mounts and plays a suite-owned template through the real viewer route", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		seedSandboxPreferences(storage, {
+			...loadPetPreferences(storage),
+			actionTemplates: [{
+				schemaVersion: 1,
+				id: "user/viewer-bob",
+				display: { label: "套组轻晃" },
+				baseSlot: "rest-phone",
+				motion: { effectPresets: ["translate-y-bob"], playbackType: "once", motionCycleMs: 3000 },
+			}],
+		});
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		vi.useFakeTimers();
+		try {
+			root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
+			const card = root.querySelector<HTMLElement>('[data-action-templates-template="user/viewer-bob"]');
+			expect(card?.textContent).toContain("套组轻晃");
+			card!.click();
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			expect(root.querySelector("[data-action-templates-page]")?.getAttribute("data-action-templates-phase")).toBe("action");
+			expect(root.querySelector("[data-action-templates-preview-host] .pet-stage")?.getAttribute("data-pet-effect-presets")).toBe("translate-y-bob");
+		} finally {
+			cleanup();
+			vi.useRealTimers();
+		}
+	});
+
+	it("uses the updated power preference when returning to a shared preview", async () => {
+		vi.spyOn(runtimeEnvironment, "resolvePlatformOs").mockReturnValue("mac");
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		vi.useFakeTimers();
+		try {
+			const playHeadPat = () => {
+				root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
+				root.querySelector<HTMLButtonElement>('[data-action-templates-template="happy-sway"]')!.click();
+				vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+				return root.querySelector<HTMLElement>("[data-action-templates-preview-host] .pet-stage")!;
+			};
+			const initialStage = playHeadPat();
+			expect(initialStage.dataset.petPlaybackMode).toBe("loop");
+			expect(initialStage.dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+			root.querySelector<HTMLElement>('[data-console-nav="advanced"]')!.click();
+			root.querySelector<HTMLButtonElement>("[data-performance-power-mode-toggle]")!.click();
+			await flushMicrotasks(12);
+			expect(readSandboxPreferences(storage).performancePowerMode).toBe("low-power");
+			const reducedStage = playHeadPat();
+			expect(reducedStage).not.toBe(initialStage);
+			expect(reducedStage.dataset.petPlaybackMode).toBe("loop");
+			expect(reducedStage.dataset.petEffectPresets).toBe("micro-tilt");
+		} finally {
+			cleanup();
+			vi.useRealTimers();
+		}
+	});
+
+	it.each(["default", "low-power"] as const)("uses the saved %s profile for the initial advanced action card preview", async (performancePowerMode) => {
+		vi.spyOn(runtimeEnvironment, "resolvePlatformOs").mockReturnValue("mac");
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1, appearanceSources: {}, dividerPercent: 50, performancePowerMode,
+			actionTemplates: [{
+				schemaVersion: 1, id: "user/initial-card-loop", display: { label: "Initial card loop" }, baseSlot: "rest-phone",
+				motion: { effectPresets: ["micro-tilt", "alert-pop"], playbackType: "loop", motionCycleMs: 3400 },
+			}],
+			actionEditorActionGroupSettings: {
+				"rest-phone": { durationMs: 5000, selectedAppliedActionId: "user/initial-card-loop" },
+			},
+		});
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=action-editor");
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		try {
+			const preview = root.querySelector<HTMLElement>("[data-action-editor-advanced-workspace] .pet-stage")!;
+			expect(preview.dataset.petAppliedActionId).toBe("user/initial-card-loop");
+			expect(preview.dataset.petPlaybackMode).toBe("loop");
+			expect(preview.dataset.petEffectPresets).toBe(performancePowerMode === "low-power" ? "micro-tilt" : "micro-tilt alert-pop");
+			expect(preview.dataset.petMotionCycleMs).toBe("3400");
+			expect(preview.style.getPropertyValue("--pet-action-motion-cycle")).toBe("3400ms");
+		} finally {
+			cleanup();
+		}
+	});
+
+	it("keeps blueprint authoring controls in the window toolbar and cleans them up across routes", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
 		});
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		const slot = root.querySelector<HTMLElement>("[data-console-blueprint-toolbar]")!;
@@ -353,10 +544,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("opens the selected material pool in a blueprint secondary window", () => {
+	it("opens the selected material pool in a blueprint secondary window", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -393,46 +585,53 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", () => {
+	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
 		const bodyBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="pet-click.body"]')!;
 		bodyBinding.value = '';
 		bodyBinding.dispatchEvent(new Event('change', { bubbles: true }));
-		expect(loadPetPreferences(storage).triggerBindings['pet-click.body']).toBeNull();
-		expect(loadPetPreferences(storage).triggerBindings['ai.expression.shy']).toBe('feedback-shy');
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).triggerBindings['pet-click.body']).toBeNull();
+		expect(readSandboxPreferences(storage).triggerBindings['ai.expression.shy']).toBe('feedback-shy');
 		const aiBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="ai.expression.shy"]')!;
 		aiBinding.value = '';
 		aiBinding.dispatchEvent(new Event('change', { bubbles: true }));
+		await flushMicrotasks(12);
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('data-action-workflow-connected')).toBe('false');
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('aria-pressed')).toBe('true');
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-delete="feedback-shy"]')!.click();
+		await flushMicrotasks(12);
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-node][aria-pressed="true"]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
-		expect(resolveActivePetSuite(loadPetPreferences(storage).suiteLibrary).actionGroupsV2?.groups.find((action) => action.id === 'feedback-shy')?.lifecycle.state).toBe('removed');
+		await flushMicrotasks(12);
+		expect(resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary).actionGroupsV2?.groups.find((action) => action.id === 'feedback-shy')?.lifecycle.state).toBe('removed');
 		cleanup();
 		const remountedRoot = document.createElement('div');
-		const cleanupRemount = mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
+		const cleanupRemount = await mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
 		remountedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		expect(remountedRoot.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
 		cleanupRemount();
 	});
 
-	it("creates an unconnected action and returns with the new node selected", () => {
+	it("creates an unconnected action and returns with the new node selected", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
 		const name = root.querySelector<HTMLInputElement>('[data-action-editor-create-group-name]')!;
 		name.value = '备用 <动作>';
 		name.dispatchEvent(new Event('input', { bubbles: true }));
 		root.querySelector<HTMLButtonElement>('[data-action-editor-create-group-submit]')!.click();
-		const created = loadPetPreferences(storage).createdActionGroups.find((action) => action.name === '备用 <动作>')!;
+		await flushMicrotasks(12);
+		const created = readSandboxPreferences(storage).createdActionGroups.find((action) => action.name === '备用 <动作>')!;
 		expect(created).toBeDefined();
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		const node = root.querySelector(`[data-action-workflow-node="${created.id}"]`);
@@ -443,10 +642,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("restores the blueprint selection, zoom, pan, and inspector scroll after visiting a child editor", () => {
+	it("restores the blueprint selection, zoom, pan, and inspector scroll after visiting a child editor", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -511,8 +711,9 @@ describe("console app", () => {
 	it("opens suite management from the current suite and refreshes its identity after switching", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		seedTwoSuitePreferences(storage, "suite-bunny");
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -525,20 +726,21 @@ describe("console app", () => {
 
 		root.querySelector<HTMLButtonElement>('[data-suite-switch="default-suite"]')?.click();
 		await vi.waitFor(() => {
-			expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+			expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
 			expect(root.querySelector("[data-console-current-suite]")?.textContent).toContain(
-				resolveActivePetSuite(loadPetPreferences(storage).suiteLibrary).name,
+				resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary).name,
 			);
 		});
 		cleanup();
 	});
 
-	it("projects the active suite into the primary interaction blueprint", () => {
+	it("projects the active suite into the primary interaction blueprint", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		seedTwoSuitePreferences(storage, "suite-bunny");
+	  vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
 
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -552,10 +754,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("opens a focused action editor from the blueprint inspector", () => {
+	it("opens a focused action editor from the blueprint inspector", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -584,11 +787,51 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("binds an unavailable trigger inline without leaving the blueprint", () => {
+	it("opens the read-only action template viewer from the blueprint inspector and returns with context", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-zoom-in]")?.click();
+		const viewport = root.querySelector<HTMLElement>("[data-action-workflow-graph-viewport]");
+		const inspector = root.querySelector<HTMLElement>("[data-action-workflow-inspector-host]");
+		if (!viewport || !inspector) {
+			throw new Error("Expected blueprint context surfaces to mount");
+		}
+		viewport.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 100, button: 0 }));
+		window.dispatchEvent(new MouseEvent("pointermove", { clientX: 63, clientY: 81, buttons: 1 }));
+		window.dispatchEvent(new MouseEvent("pointerup", { clientX: 63, clientY: 81 }));
+		inspector.scrollTop = 23;
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-view-template="feedback-head-pat"]')!.click();
+
+		expect(root.querySelector('[data-console-workspace="action-templates"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-templates-page]')).not.toBeNull();
+		expect(root.querySelector('[data-action-templates-preview-host] .pet-stage')).not.toBeNull();
+		expect(root.querySelector('[data-console-workspace-header] [data-console-target="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-nav="action-templates"]')?.getAttribute("aria-current")).toBe("page");
+		expect(root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current")).toBe("false");
+
+		root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')!.click();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute("aria-pressed")).toBe("true");
+		expect(root.querySelector("[data-action-workflow-zoom]")?.textContent).toBe("110%");
+		expect(root.querySelector<HTMLElement>(".pet-action-workflow__graph-size")?.style.transform).toBe("translate(-37px, -19px)");
+		expect(root.querySelector<HTMLElement>("[data-action-workflow-inspector-host]")?.scrollTop).toBe(23);
+		cleanup();
+	});
+
+	it("binds an unavailable trigger inline without leaving the blueprint", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const preferences = loadPetPreferences(storage);
-		savePetPreferences(
+		await seedSandboxPreferences(
 			storage,
 			updateActiveSuite(preferences, {
 				triggerBindings: {
@@ -598,7 +841,7 @@ describe("console app", () => {
 			}),
 		);
 		document.body.append(root);
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -622,7 +865,8 @@ describe("console app", () => {
 			'[data-action-workflow-bind-trigger="pet-click.head"]',
 		)?.click();
 
-		const nextPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		const nextPreferences = readSandboxPreferences(storage);
 		expect(
 			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
 		).toBe("feedback-head-pat");
@@ -640,10 +884,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("edits behavior settings inline from the blueprint inspector", () => {
+	it("edits behavior settings inline from the blueprint inspector", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -660,7 +905,8 @@ describe("console app", () => {
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
 		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
 
-		let nextPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		let nextPreferences = readSandboxPreferences(storage);
 		expect(
 			resolveActivePetSuite(nextPreferences.suiteLibrary).actionEditorActionGroupSettings?.[
 				"feedback-head-pat"
@@ -686,7 +932,8 @@ describe("console app", () => {
 		templateSelect.value = nextTemplateOption.value;
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		nextPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		nextPreferences = readSandboxPreferences(storage);
 		expect(
 			resolveActivePetSuite(nextPreferences.suiteLibrary).actionEditorActionGroupSettings?.[
 				"feedback-head-pat"
@@ -706,7 +953,8 @@ describe("console app", () => {
 		triggerSelect.value = "";
 		triggerSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		nextPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		nextPreferences = readSandboxPreferences(storage);
 		expect(
 			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
 		).toBeNull();
@@ -718,10 +966,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("opens contextual action creation from the blueprint state group", () => {
+	it("opens contextual action creation from the blueprint state group", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -741,9 +990,10 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("falls back to the default section for the frozen lab route", () => {
+	it("falls back to the default section for the frozen lab route", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -751,7 +1001,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=lab",
 		);
 
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -774,6 +1024,7 @@ describe("console app", () => {
 	it("exports one unified diagnostic report from the advanced section", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
 			Promise.resolve(),
 		);
@@ -800,7 +1051,7 @@ describe("console app", () => {
 		);
 
 		let aiFailureDiagnosticsRequestCount = 0;
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -841,8 +1092,24 @@ describe("console app", () => {
 			const advancedWorkspace = root.querySelector<HTMLElement>(
 				"[data-advanced-workspace]",
 			);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(4);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(5);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(7);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(12);
+			// ZP-2026-0097.2/.3：设置分组 / 块 / 行接线共享 pet-ui-settings-* 组合，业务 class 保留语义钩子。
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-group")).toHaveLength(7);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(7);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(12);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row--standalone")).toHaveLength(0);
+			// 设置行操作按钮（含备份 / 旧设置入口）消费 ghost + compact 具名变体。
+			const advancedActions = Array.from(
+				advancedWorkspace?.querySelectorAll<HTMLButtonElement>(
+					".pet-console-advanced-row__actions > button.pet-console-button",
+				) ?? [],
+			);
+			expect(advancedActions.length).toBeGreaterThan(0);
+			for (const action of advancedActions) {
+				expect(action.classList.contains("pet-ui-button--ghost")).toBe(true);
+				expect(action.classList.contains("pet-ui-button--compact")).toBe(true);
+			}
 			const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
 				"[data-performance-power-mode-toggle]",
 			);
@@ -850,7 +1117,8 @@ describe("console app", () => {
 			expect(performancePowerModeToggle?.getAttribute("aria-label")).toBe("省电模式");
 			expect(performancePowerModeToggle?.textContent?.trim()).toBe("已关闭");
 			performancePowerModeToggle?.click();
-			expect(loadPetPreferences(storage).performancePowerMode).toBe("low-power");
+			await flushMicrotasks(12);
+			expect(readSandboxPreferences(storage).performancePowerMode).toBe("low-power");
 			expect(
 				root.querySelector<HTMLButtonElement>("[data-performance-power-mode-toggle]")
 					?.getAttribute("aria-checked"),
@@ -904,29 +1172,348 @@ describe("console app", () => {
 		});
 	});
 
+	it("shows release licensing and reveals the bundled notice from the advanced section", async () => {
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		const root = document.createElement("div");
+		const revealLicenseNotices = vi.fn(() => Promise.resolve());
+
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			licenseNoticesRevealer: revealLicenseNotices,
+		});
+
+		const workspace = root.querySelector<HTMLElement>("[data-license-notices-workspace]");
+		expect(workspace?.textContent).toContain("版本 0.1.0");
+		expect(workspace?.textContent).toContain("MIT");
+		expect(workspace?.textContent).toContain("CC BY-NC-SA 4.0");
+		expect(workspace?.textContent).toContain("qzq / z-pet");
+		expect(workspace?.textContent).toContain("浏览器预览不提供应用内更新");
+		expect(workspace?.querySelector("[data-app-update-check]")).toBeNull();
+
+		root.querySelector<HTMLButtonElement>("[data-license-notices-reveal]")?.click();
+		await vi.waitFor(() => expect(revealLicenseNotices).toHaveBeenCalledOnce());
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "许可证目录已打开",
+			message: "已定位分发声明，完整授权文本位于同一目录。",
+			tone: "success",
+		});
+	});
+
+	describe("advanced appearance theme preference (ZP-2026-0097.4)", () => {
+		function getThemePreferenceSelect(root: HTMLElement): HTMLSelectElement {
+			const select = root.querySelector<HTMLSelectElement>(
+				"[data-theme-preference-select]",
+			);
+
+			if (!select) {
+				throw new Error("Expected the theme preference select to mount");
+			}
+
+			return select;
+		}
+
+		afterEach(() => {
+			delete document.documentElement.dataset.petTheme;
+		});
+
+		it("renders the appearance group first with a labeled native select defaulting to light", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			const advancedWorkspace = root.querySelector<HTMLElement>(
+				"[data-advanced-workspace]",
+			);
+			const groups = Array.from(
+				advancedWorkspace?.querySelectorAll<HTMLElement>(".pet-console-advanced-group") ?? [],
+			);
+			expect(groups[0]?.getAttribute("data-theme-preference-workspace")).not.toBeNull();
+			expect(groups[0]?.textContent).toContain("外观");
+			// 两个选项的唯一入口：高级页只有这一个原生 select，且不带“跟随系统”。
+			expect(advancedWorkspace?.querySelectorAll("select")).toHaveLength(1);
+			expect(root.querySelectorAll("[data-theme-preference-select]")).toHaveLength(1);
+
+			const select = getThemePreferenceSelect(root);
+			expect(select.tagName).toBe("SELECT");
+			expect(select.value).toBe("light");
+			expect(
+				Array.from(select.options).map((option) => [option.value, option.textContent?.trim()]),
+			).toEqual([
+				["light", "浅色"],
+				["dark", "深色"],
+			]);
+			// 原生 select 按行 label 可键盘操作：label 关联、可聚焦、非隐藏代理。
+			const label = advancedWorkspace?.querySelector<HTMLLabelElement>(
+				`label[for="${select.id}"]`,
+			);
+			expect(label?.textContent).toContain("界面主题");
+			expect(select.getAttribute("aria-hidden")).toBeNull();
+			expect(select.getAttribute("tabindex")).toBeNull();
+			expect(
+				select.closest(".pet-ui-settings-row")?.textContent,
+			).toContain("应用于所有窗口，不影响桌宠素材");
+			expect(root.textContent).not.toContain("跟随系统");
+			expect(document.documentElement.dataset.petTheme).toBe("light");
+
+			cleanup();
+		});
+
+		it("reads the persisted dark preference into the select and document theme", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			await seedSandboxPreferences(storage, { ...loadPetPreferences(storage), themePreference: "dark" });
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			expect(getThemePreferenceSelect(root).value).toBe("dark");
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+
+			cleanup();
+		});
+
+		it("persists theme changes, follows the committed document theme, and restores select focus", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			select.focus();
+			select.value = "dark";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			// 提交 pending 时禁用 selector，避免并行值错序。
+			expect(select.disabled).toBe(true);
+
+			await flushMicrotasks(12);
+
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+			const nextSelect = getThemePreferenceSelect(root);
+			expect(nextSelect).toBe(select);
+			expect(nextSelect.value).toBe("dark");
+			expect(nextSelect.disabled).toBe(false);
+			// 选择器保留原节点，重新启用后恢复键盘焦点。
+			expect(document.activeElement).toBe(nextSelect);
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+
+			cleanup();
+			root.remove();
+		});
+
+		it("keeps the last confirmed theme, restores the old value, and toasts when the commit fails", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			await seedSandboxPreferences(storage, { ...loadPetPreferences(storage), themePreference: "dark" });
+			storage.setItem = () => {
+				throw new Error("quota exceeded");
+			};
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			select.value = "light";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			await flushMicrotasks(12);
+
+			// 失败保留旧 snapshot：存储、界面与 document 主题都不乐观切换。
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+			const restoredSelect = getThemePreferenceSelect(root);
+			expect(restoredSelect.value).toBe("dark");
+			expect(restoredSelect.disabled).toBe(false);
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+			expect(toastControllerShowMock).toHaveBeenCalledTimes(1);
+			expect(toastControllerShowMock).toHaveBeenCalledWith({
+				title: "保存失败",
+				message: "界面主题未更改，请重试。",
+			});
+
+			cleanup();
+			root.remove();
+		});
+
+		it("rejects unexpected option values without submitting them", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			const select = getThemePreferenceSelect(root);
+			const rogueOption = document.createElement("option");
+			rogueOption.value = "neon";
+			rogueOption.textContent = "霓虹";
+			select.append(rogueOption);
+			select.value = "neon";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			await flushMicrotasks(12);
+
+			expect(select.value).toBe("light");
+			expect(readSandboxPreferences(storage).themePreference).toBe("light");
+			expect(document.documentElement.dataset.petTheme).toBe("light");
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+
+			cleanup();
+		});
+
+		it("stays on the new section when navigation interrupts a pending theme submit", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			const select = getThemePreferenceSelect(root);
+			select.value = "dark";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			// repo 提交在回调 resolve 前已确认，但 UI 侧 outcome 仍 pending。
+			expect(select.disabled).toBe(true);
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+
+			root.querySelector<HTMLElement>('[data-console-nav="gallery"]')!.click();
+			const galleryWorkspace = root.querySelector<HTMLElement>(
+				'[data-console-workspace="gallery"]',
+			);
+			expect(galleryWorkspace).not.toBeNull();
+
+			await flushMicrotasks(12);
+
+			// 过期回调不重绘、不抢新页焦点、不弹反馈；页面留在导航后的 section。
+			expect(
+				root.querySelector('[data-console-workspace="gallery"]'),
+			).toBe(galleryWorkspace);
+			expect(root.querySelector("[data-theme-preference-select]")).toBeNull();
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+
+			cleanup();
+		});
+
+		it("has no DOM or focus side effects after the console unmounts mid-submit", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			select.value = "dark";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			expect(select.disabled).toBe(true);
+
+			const outsideFocusTarget = document.createElement("button");
+			document.body.append(outsideFocusTarget);
+			outsideFocusTarget.focus();
+			cleanup();
+			root.remove();
+
+			await flushMicrotasks(12);
+
+			// 卸载后的过期回调不重绘 markup、不抢焦点、不弹反馈。
+			expect(root.querySelector("[data-theme-preference-select]")).toBe(select);
+			expect(document.activeElement).toBe(outsideFocusTarget);
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+
+			outsideFocusTarget.remove();
+		});
+
+		it("does not reclaim focus the user moved to another control while pending", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			select.value = "dark";
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+			const otherControl =
+				root.querySelector<HTMLButtonElement>("[data-performance-power-mode-toggle]");
+			if (!otherControl) {
+				throw new Error("Expected the power mode toggle to mount");
+			}
+			otherControl.focus();
+
+			await flushMicrotasks(12);
+
+			const nextSelect = getThemePreferenceSelect(root);
+			expect(nextSelect).toBe(select);
+			expect(nextSelect.value).toBe("dark");
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+			// 就地同步选择值，不重建页面，也不丢失用户移动后的焦点。
+			expect(document.activeElement).toBe(otherControl);
+
+			cleanup();
+			root.remove();
+		});
+	});
+
 	it.each([
-		{ platform: "MacIntel", userAgent: "", keys: ["⌘", "⌥", "P"], label: "Command + Option + P" },
-		{ platform: "", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", keys: ["⌘", "⌥", "P"], label: "Command + Option + P" },
-		{ platform: "Win32", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P" },
-		{ platform: "Linux x86_64", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P" },
-	])("shows only the local shortcut for $platform / $userAgent", ({ platform, userAgent, keys, label }) => {
+		{ platform: "MacIntel", userAgent: "", keys: ["⌘", "⌥", "P"], label: "Command + Option + P", quickKeys: ["⌘", "⇧", "Space"], quickLabel: "Command + Shift + Space" },
+		{ platform: "", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", keys: ["⌘", "⌥", "P"], label: "Command + Option + P", quickKeys: ["⌘", "⇧", "Space"], quickLabel: "Command + Shift + Space" },
+		{ platform: "Win32", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P", quickKeys: ["Ctrl", "Shift", "Space"], quickLabel: "Ctrl + Shift + Space" },
+		{ platform: "Linux x86_64", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P", quickKeys: ["Ctrl", "Shift", "Space"], quickLabel: "Ctrl + Shift + Space" },
+	])("shows only the local shortcut for $platform / $userAgent", async ({ platform, userAgent, keys, label, quickKeys, quickLabel }) => {
 		vi.stubGlobal("navigator", { platform, userAgent });
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 		const root = document.createElement("div");
-		const cleanup = mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 		});
 
 		const shortcut = root.querySelector("[data-system-presence-shortcut] [role='group']");
 		expect(shortcut?.getAttribute("aria-label")).toBe(label);
 		expect(Array.from(shortcut?.querySelectorAll("kbd") ?? [], (key) => key.textContent)).toEqual(keys);
+
+		const quickInput = root.querySelector("[data-quick-input-shortcut] [role='group']");
+		expect(quickInput?.getAttribute("aria-label")).toBe(quickLabel);
+		expect(Array.from(quickInput?.querySelectorAll("kbd") ?? [], (key) => key.textContent)).toEqual(quickKeys);
 		cleanup();
 	});
 
-	it("honors the requested console section from the url", () => {
+	it("honors the requested console section from the url", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -934,7 +1521,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=gallery",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -948,9 +1535,10 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 
-	it("keeps the legacy action editor route as an internal blueprint child page", () => {
+	it("keeps the legacy action editor route as an internal blueprint child page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -958,7 +1546,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=action-editor",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -980,13 +1568,14 @@ describe("console app", () => {
 		expect(root.querySelector("[data-action-editor-advanced-open]")).toBeNull();
 	});
 
-	it("returns a cleanup function that unregisters the storage listener", () => {
+	it("returns a cleanup function that unregisters the storage listener", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const addEventListenerSpy = vi.spyOn(window, "addEventListener");
 		const removeEventListenerSpy = vi.spyOn(window, "removeEventListener");
 
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1006,12 +1595,13 @@ describe("console app", () => {
 		expect(toastControllerDestroyMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("cleans up divider drag listeners when switching sections", () => {
+	it("cleans up divider drag listeners when switching sections", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const removeEventListenerSpy = vi.spyOn(window, "removeEventListener");
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1041,9 +1631,10 @@ describe("console app", () => {
 		expect(removedListenerTypes).toContain("mouseup");
 	});
 
-	it("honors the requested pet-suite section from the url", () => {
+	it("honors the requested pet-suite section from the url", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -1051,7 +1642,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=suite",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1063,6 +1654,144 @@ describe("console app", () => {
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
+	describe("AI persistence bootstrap consistency (ZP-2026-0084)", () => {
+		function createDeferredCanonicalStores() {
+			let resolveSettings!: (value: ReturnType<typeof createMemoryAiSettingsStore>) => void;
+			let resolveCredentials!: (value: ReturnType<typeof createMemoryAiCredentialStore>) => void;
+			let rejectSettings!: (reason?: unknown) => void;
+			const settings = new Promise<ReturnType<typeof createMemoryAiSettingsStore>>((resolve, reject) => {
+				resolveSettings = resolve;
+				rejectSettings = reject;
+			});
+			const credentials = new Promise<ReturnType<typeof createMemoryAiCredentialStore>>((resolve) => {
+				resolveCredentials = resolve;
+			});
+			return {
+				promise: { settings, credentials },
+				resolveSettings,
+				resolveCredentials,
+				rejectSettings,
+			};
+		}
+
+		async function mountDegradedConsole(createCanonicalStores: () => { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> }) {
+			vi.stubGlobal("localStorage", createStorageStub());
+			const handle = bootstrapAiPersistence({
+				isTauri: () => true,
+				createCanonicalStores,
+				timeoutMs: 60_000,
+			});
+			await handle.whenSettled();
+			expect(handle.getOutcome()).toMatchObject({ status: "degraded" });
+
+			const root = document.createElement("div");
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				aiPersistenceBootstrap: handle,
+			});
+			return { handle, root, cleanup };
+		}
+
+		it("renders a read-only AI failure surface instead of silently falling back", async () => {
+			const stores = createDeferredCanonicalStores();
+			stores.rejectSettings(new Error("canonical read failed"));
+			const { root, cleanup } = await mountDegradedConsole(() => stores.promise);
+
+			const failureSurface = root.querySelector("[data-ai-persistence-failure]");
+			expect(failureSurface).not.toBeNull();
+			expect(failureSurface?.getAttribute("data-ai-persistence-failure-reason")).toBe("load-failed");
+			// 降级状态下没有配置列表、表单入口或隐式 memory store 的“正常空面板”。
+			expect(root.querySelector("[data-ai-configuration-list]")).toBeNull();
+			expect(root.querySelector('[data-ai-settings-form-open="create"]')).toBeNull();
+
+			cleanup();
+		});
+
+		it("keeps AI settings actions mounted when the production bootstrap is ready", async () => {
+			vi.stubGlobal("localStorage", createStorageStub());
+			const settingsStore = createMemoryAiSettingsStore();
+			const credentialStore = createMemoryAiCredentialStore();
+			const handle = bootstrapAiPersistence({
+				isTauri: () => true,
+				createCanonicalStores: () => ({
+					settings: Promise.resolve(settingsStore),
+					credentials: Promise.resolve(credentialStore),
+				}),
+			});
+			await expect(handle.whenSettled()).resolves.toMatchObject({ status: "ready" });
+
+			const root = document.createElement("div");
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				aiPersistenceBootstrap: handle,
+			});
+
+			const openButton = root.querySelector<HTMLButtonElement>(
+				'[data-ai-settings-form-open="create"]',
+			);
+			expect(openButton).not.toBeNull();
+			openButton?.click();
+			expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+
+			cleanup();
+		});
+
+		it("recovers the full AI panel when the retry succeeds", async () => {
+			const failing = createDeferredCanonicalStores();
+			failing.rejectSettings(new Error("canonical read failed"));
+			const createCanonicalStores = vi.fn(() => failing.promise);
+			const { root, cleanup } = await mountDegradedConsole(createCanonicalStores);
+			expect(root.querySelector("[data-ai-persistence-failure]")).not.toBeNull();
+
+			const settingsStore = createMemoryAiSettingsStore({
+				providerId: "openai-compatible",
+				serviceName: "Recovered endpoint",
+				modelId: "recovered-model",
+				baseURL: "http://localhost:11434/v1",
+			});
+			settingsStore.saveConfiguration({
+				providerId: "openai-compatible",
+				serviceName: "Recovered endpoint",
+				modelId: "recovered-model",
+				baseURL: "http://localhost:11434/v1",
+			});
+			createCanonicalStores.mockReturnValue({
+				settings: Promise.resolve(settingsStore),
+				credentials: Promise.resolve(createMemoryAiCredentialStore()),
+			});
+
+			root.querySelector<HTMLButtonElement>("[data-ai-persistence-retry]")?.click();
+			await flushMicrotasks(10);
+
+			expect(root.querySelector("[data-ai-persistence-failure]")).toBeNull();
+			expect(root.querySelector("[data-ai-model-list]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-model-list]")?.textContent).toContain(
+				"Recovered endpoint",
+			);
+
+			cleanup();
+		});
+
+		it("keeps AI settings read-only when no store, storage, or bootstrap is provided", async () => {
+			vi.stubGlobal("localStorage", createStorageStub());
+			const root = document.createElement("div");
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+			});
+
+			// 无隐式 memory fallback：缺注入时 AI 面板只读降级，控制台其余部分正常。
+			expect(root.querySelector("[data-ai-persistence-failure]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-configuration-list]")).toBeNull();
+			expect(root.querySelector('[data-console-nav="traits"]')).not.toBeNull();
+
+			cleanup();
+		});
 	});
 
 });

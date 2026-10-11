@@ -3,8 +3,8 @@ use super::super::pet_actions::{
     create_suggest_pet_action_chat_completions_tool, parse_openai_pet_action_suggestion_arguments,
 };
 use super::super::routing::{
-    map_ai_http_status, map_ai_transport_error, opencode_go_session_header,
-    strip_known_ai_endpoint_suffixes,
+    map_ai_http_status, missing_openai_base_url_error, normalize_openai_compatible_base_url,
+    opencode_go_session_header, strip_known_ai_endpoint_suffixes,
 };
 use super::super::types::{
     AiNativeChatError, AiTextOnlyChatMessage, OpenAiChatCompletionsRequest,
@@ -15,7 +15,7 @@ use super::super::types::{
 pub(crate) async fn complete_openai_chat_completions_text_chat_with_credentials(
     credentials: Vec<String>,
     model_id: String,
-    base_url: String,
+    base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     include_tools_by_default: bool,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
@@ -25,6 +25,10 @@ pub(crate) async fn complete_openai_chat_completions_text_chat_with_credentials(
             "credential",
         ));
     }
+
+    let Some(base_url) = normalize_openai_compatible_base_url(base_url) else {
+        return Err(missing_openai_base_url_error());
+    };
 
     let mut last_error = AiNativeChatError::new("invalid-credential");
 
@@ -91,11 +95,7 @@ pub(crate) async fn complete_openai_chat_completions_text_chat_at_base_url(
             .await
             .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .map_err(map_ai_transport_error)
-            .map_err(AiNativeChatError::from)?;
+        let body = super::super::response_budget::read_provider_response_body(response).await?;
 
         if !status.is_success() {
             let status_error = map_ai_http_status(status, &body);

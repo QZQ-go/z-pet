@@ -33,12 +33,30 @@ describe('pet-console-toast', () => {
 		expect(host.querySelector('[data-console-toast-region]')).not.toBeNull();
 		expect(host.querySelector('[data-console-toast-region]')?.classList.contains('pet-ui-toast-region')).toBe(true);
 		expect(host.querySelector('[data-console-toast-announcer]')?.getAttribute('aria-live')).toBe('polite');
+		expect(host.querySelector('[data-console-toast-announcer]')?.classList.contains('pet-ui-toast-region__announcer')).toBe(true);
+		expect(host.querySelector('[data-console-toast-announcer]')?.classList.contains('pet-console-toast-region__announcer')).toBe(true);
+		expect(host.querySelector('[data-console-toast-list]')?.classList.contains('pet-ui-toast-list')).toBe(true);
 		expect(host.querySelectorAll('[data-console-toast-item]')).toHaveLength(2);
 		expect(host.querySelector('[data-console-toast-item]')?.classList.contains('pet-ui-toast')).toBe(true);
 		expect(host.querySelector(`[data-console-toast-item="${firstToastId}"]`)?.textContent).toContain(
 			'动作模板已更新',
 		);
 		expect(host.querySelector('[data-tone="success"]')?.textContent).toContain('动作组设置已保存');
+
+		const firstToast = host.querySelector<HTMLElement>(`[data-console-toast-item="${firstToastId}"]`);
+		const firstCopy = firstToast?.querySelector<HTMLElement>('.pet-ui-toast__copy');
+
+		expect(firstCopy).not.toBeNull();
+		expect(firstCopy?.classList.contains('pet-console-toast__copy')).toBe(true);
+		expect(firstToast?.querySelector('.pet-ui-toast__eyebrow')?.classList.contains('pet-console-toast__eyebrow')).toBe(true);
+		expect(firstToast?.querySelector('.pet-ui-toast__eyebrow')?.textContent).toBe('提示');
+		expect(firstToast?.querySelector('.pet-ui-toast__title')?.classList.contains('pet-console-toast__title')).toBe(true);
+		expect(firstToast?.querySelector('.pet-ui-toast__title')?.textContent).toBe('动作模板已更新');
+		expect(firstToast?.querySelector('.pet-ui-toast__message')?.classList.contains('pet-console-toast__message')).toBe(true);
+		expect(firstToast?.querySelector('.pet-ui-toast__message')?.textContent).toBe('摸头反馈改为 注意到你。');
+		expect(firstToast?.querySelector('.pet-ui-toast__actions')?.classList.contains('pet-console-toast__actions')).toBe(true);
+		expect(firstToast?.querySelector('.pet-ui-toast__action')).toBeNull();
+		expect(host.querySelector('[data-tone="success"] .pet-ui-toast__eyebrow')?.textContent).toBe('已保存');
 
 		const dismissButton = host.querySelector<HTMLButtonElement>(
 			`[data-console-toast-dismiss="${firstToastId}"]`,
@@ -47,6 +65,11 @@ describe('pet-console-toast', () => {
 		if (!dismissButton) {
 			throw new Error('Missing dismiss button');
 		}
+
+		expect(dismissButton.classList.contains('pet-ui-button')).toBe(true);
+		expect(dismissButton.classList.contains('pet-ui-toast__dismiss')).toBe(true);
+		expect(dismissButton.classList.contains('pet-console-toast__dismiss')).toBe(true);
+		expect(dismissButton.getAttribute('aria-label')).toBe('关闭通知：动作模板已更新');
 
 		dismissButton.click();
 
@@ -85,6 +108,12 @@ describe('pet-console-toast', () => {
 		if (!actionButton) {
 			throw new Error('Missing toast action button');
 		}
+
+		expect(actionButton.classList.contains('pet-ui-button')).toBe(true);
+		expect(actionButton.classList.contains('pet-ui-button--ghost')).toBe(true);
+		expect(actionButton.classList.contains('pet-ui-toast__action')).toBe(true);
+		expect(actionButton.classList.contains('pet-console-toast__action')).toBe(true);
+		expect(actionButton.textContent).toContain('复制摘要');
 
 		actionButton.click();
 

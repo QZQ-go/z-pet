@@ -6,7 +6,6 @@ import type {
 	PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -15,6 +14,7 @@ import {
 	openActionEditorAdvancedEditor,
 	openRestPhoneActionEditorCard,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 type CreateDesktopPetActionEditorModel = (
 	input: PetActionEditorModelInput,
@@ -89,11 +89,12 @@ describe("action-editor-duration-template", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("persists rest-phone card duration and selected template edits", () => {
+	it("persists rest-phone card duration and selected template edits", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -124,19 +125,20 @@ describe("action-editor-duration-template", () => {
 			Array.from(actionTemplateSelect.options).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["爪爪轻点", "静息", "害羞抖动"]));
+		).toEqual(expect.arrayContaining(["强力回弹歪头", "静息", "强力回弹歪头"]));
 
 		durationInput.value = "6500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
 		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
-		actionTemplateSelect.value = "paw-tap";
+		actionTemplateSelect.value = "expression-angry-pop";
 		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(
-			loadPetPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
 		).toEqual({
 			durationMs: 6500,
-			selectedAppliedActionId: "paw-tap",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 		expect(
 			root.querySelector('[data-action-editor-action-card-id="rest-phone"]'),
@@ -151,17 +153,18 @@ describe("action-editor-duration-template", () => {
 		});
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(2, {
 			title: "动作模板已保存",
-			message: "爪爪轻点",
+			message: "强力回弹歪头",
 			tone: "success",
 		});
 	});
 
 
-	it("deduplicates the duration toast when the same committed value dispatches change repeatedly", () => {
+	it("deduplicates the duration toast when the same committed value dispatches change repeatedly", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -189,11 +192,12 @@ describe("action-editor-duration-template", () => {
 		});
 	});
 
-	it("reports when an invalid action group duration is corrected in place", () => {
+	it("reports when an invalid action group duration is corrected in place", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -220,11 +224,12 @@ describe("action-editor-duration-template", () => {
 		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
 
 		expect(durationInput.value).toBe("2000");
+		await flushMicrotasks(12);
 		expect(
-			loadPetPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
 		).toEqual({
 			durationMs: 2000,
-			selectedAppliedActionId: "paw-tap",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "停留时长已修正",
@@ -234,11 +239,12 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("renders rest-phone with a registered single template instead of the old empty-action placeholder", () => {
+	it("renders rest-phone with a registered single template instead of the old empty-action placeholder", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -261,17 +267,18 @@ describe("action-editor-duration-template", () => {
 		expect(restPhoneCard.textContent).not.toContain("当前没有可选动作");
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["爪爪轻点", "静息", "害羞抖动"]));
-		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("爪爪轻点");
+		).toEqual(expect.arrayContaining(["强力回弹歪头", "静息", "强力回弹歪头"]));
+		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("强力回弹歪头");
 		expect(select.disabled).toBe(false);
 	});
 
 
-	it("renders real applied actions in the actionEditor dropdown and persists changes", () => {
+	it("renders real applied actions in the actionEditor dropdown and persists changes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -289,27 +296,29 @@ describe("action-editor-duration-template", () => {
 			Array.from(select?.options ?? []).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["得意歪头", "害羞抖动", "静息"]));
+		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹歪头", "静息"]));
 
 		if (!select) {
 			throw new Error("Expected feedback-shy select to mount");
 		}
 
-		select.value = "panic-shake";
+		select.value = "expression-angry-pop";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(
-			loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
 		).toEqual({
 			durationMs: 5000,
-			selectedAppliedActionId: "panic-shake",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 	});
 
 
-	it("shows a structured hint when the stored action template is incompatible", () => {
+	it("shows a structured hint when the stored action template is incompatible", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		createDesktopPetActionEditorModelMock.mockImplementation(() => ({
 			actionGroups: [
@@ -333,15 +342,15 @@ describe("action-editor-duration-template", () => {
 					},
 					summary: {
 						availableAppliedActions: [
-							{ id: "smug-tilt", label: "得意歪头" },
-							{ id: "panic-shake", label: "害羞抖动" },
+							{ id: "smug-tilt", label: "轻轻歪头" },
+							{ id: "expression-angry-pop", label: "强力回弹歪头" },
 						],
 						defaultAppliedActionId: "smug-tilt",
 						selectedAppliedActionId: "smug-tilt",
 						previewAppliedActionId: "smug-tilt",
-						selectedAppliedActionLabel: "得意歪头",
-						runtimeActionLabels: ["得意歪头", "害羞抖动"],
-						runtimeActionSummary: "当前模板：得意歪头",
+						selectedAppliedActionLabel: "轻轻歪头",
+						runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
+						runtimeActionSummary: "当前模板：轻轻歪头",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "loop",
 						selectedTemplatePlaybackLabel: "循环播放",
@@ -361,14 +370,14 @@ describe("action-editor-duration-template", () => {
 			],
 		}));
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -387,15 +396,16 @@ describe("action-editor-duration-template", () => {
 		expect(select.value).toBe("smug-tilt");
 		expect(actionCard.textContent).toContain("missing-action");
 		expect(actionCard.textContent).toContain("feedback-shy");
-		expect(actionCard.textContent).toContain("得意歪头");
+		expect(actionCard.textContent).toContain("轻轻歪头");
 	});
 
 
-	it("updates the current actionEditor action card in place when changing an action template", () => {
+	it("updates the current actionEditor action card in place when changing an action template", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -420,9 +430,10 @@ describe("action-editor-duration-template", () => {
 
 		expect(playbackOutput.textContent).toBe("循环播放");
 
-		select.value = "panic-shake";
+		select.value = "expression-angry-pop";
 		select.focus();
 		select.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
 
 		const updatedActionEditorMain =
 			root.querySelector<HTMLElement>(".pet-console-main");
@@ -450,11 +461,12 @@ describe("action-editor-duration-template", () => {
 		expect(updatedPlaybackOutput.textContent).toBe("单次播放");
 	});
 
-	it("uses the shared select menu for the current action picker", () => {
+	it("uses the shared select menu for the current action picker", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -509,11 +521,12 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("renders a multi-action select as enabled and populated from available applied actions", () => {
+	it("renders a multi-action select as enabled and populated from available applied actions", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -534,15 +547,16 @@ describe("action-editor-duration-template", () => {
 		expect(select.disabled).toBe(false);
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["得意歪头", "害羞抖动", "静息"]));
+		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹歪头", "静息"]));
 	});
 
 
-	it("persists actionEditor action select changes through preferencesService.setActionEditorActionGroupSetting", () => {
+	it("persists actionEditor action select changes through preferencesService.setActionEditorActionGroupSetting", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -555,7 +569,7 @@ describe("action-editor-duration-template", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -573,21 +587,23 @@ describe("action-editor-duration-template", () => {
 			throw new Error("Expected feedback-shy actionEditor select to mount");
 		}
 
-		select.value = "panic-shake";
+		select.value = "expression-angry-pop";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(
-			loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
 		).toEqual({
 			durationMs: 7000,
-			selectedAppliedActionId: "panic-shake",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 	});
 
 
-	it("keeps the layered action selected when duration sync runs", () => {
+	it("keeps the layered action selected when duration sync runs", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		createDesktopPetActionEditorModelMock.mockImplementation(() => ({
 			actionGroups: [
@@ -606,20 +622,20 @@ describe("action-editor-duration-template", () => {
 					},
 					editable: {
 						durationMs: 7000,
-						selectedAppliedActionId: "panic-shake",
+						selectedAppliedActionId: "expression-angry-pop",
 						isCustomized: false,
 					},
 					summary: {
 						availableAppliedActions: [
-							{ id: "smug-tilt", label: "得意歪头" },
-							{ id: "panic-shake", label: "害羞抖动" },
+							{ id: "smug-tilt", label: "轻轻歪头" },
+							{ id: "expression-angry-pop", label: "强力回弹歪头" },
 						],
 						defaultAppliedActionId: "smug-tilt",
-						selectedAppliedActionId: "panic-shake",
-						previewAppliedActionId: "panic-shake",
-						selectedAppliedActionLabel: "害羞抖动",
-						runtimeActionLabels: ["得意歪头", "害羞抖动"],
-						runtimeActionSummary: "当前动作：害羞抖动",
+						selectedAppliedActionId: "expression-angry-pop",
+						previewAppliedActionId: "expression-angry-pop",
+						selectedAppliedActionLabel: "强力回弹歪头",
+						runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
+						runtimeActionSummary: "当前动作：强力回弹歪头",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "once",
 						selectedTemplatePlaybackLabel: "单次播放",
@@ -636,7 +652,7 @@ describe("action-editor-duration-template", () => {
 			],
 		}));
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -644,7 +660,7 @@ describe("action-editor-duration-template", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -663,20 +679,21 @@ describe("action-editor-duration-template", () => {
 			throw new Error("Expected feedback-shy actionEditor controls to mount");
 		}
 
-		expect(actionTemplateSelect.value).toBe("panic-shake");
+		expect(actionTemplateSelect.value).toBe("expression-angry-pop");
 
 		durationInput.value = "6500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(actionTemplateSelect.value).toBe("panic-shake");
+		expect(actionTemplateSelect.value).toBe("expression-angry-pop");
 	});
 
 
-	it("renders idle as unbound by default while preserving its template candidates", () => {
+	it("renders idle as unbound by default while preserving its template candidates", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -705,12 +722,13 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("keeps the active actionEditor action-group duration control mounted while editing", () => {
+	it("keeps the active actionEditor action-group duration control mounted while editing", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});

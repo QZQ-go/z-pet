@@ -13,7 +13,7 @@ mod assistant_integration;
 pub(super) fn pet_feedback_enabled(owner: &str) -> bool {
     cfg!(debug_assertions)
         && super::super::pi_runtime::supported_platform()
-        && owner == "pet-chat"
+        && matches!(owner, "pet-chat" | "pet-quick-input")
         && std::env::var("ZPET_AI_BACKEND").as_deref() == Ok("pi")
         && std::env::var("ZPET_PI_PET_FEEDBACK").as_deref() == Ok("1")
 }
@@ -42,6 +42,7 @@ pub(super) async fn stream_request(
     tools: bool,
     task: Option<&mut TaskGuard>,
     pet_feedback: bool,
+    app_tools: bool,
     base: Option<&str>,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
@@ -54,7 +55,7 @@ pub(super) async fn stream_request(
     let stream = tokio::select! {
         biased;
         _ = cancel.changed() => return Err(StreamError::Cancelled),
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream(model, key, messages, tools, task.is_some(), pet_feedback, base, &context)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, base, &context)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
     };
     forward_stream(cancel, channel, request_id, stream, task).await
 }
@@ -250,6 +251,76 @@ async fn forward_items(
                 } else {
                     json!({"ok":false,"code":"rejected"})
                 };
+                if result["code"] == "cancelled" {
+                    return Err(StreamError::Cancelled);
+                }
+                reply(cancel, stream, &id, result).await?;
+                continue;
+            }
+            Some(pi_transport::StreamItem::AppToolCall {
+                id,
+                name,
+                arguments,
+            }) => {
+                // Application tools only exist for owned assistant tasks; the host
+                // chat window executes the app-facing half after native validation.
+                let authorization = match task.as_deref_mut() {
+                    Some(task) => task.authorize_app_tool(&name, &arguments, cancel).await,
+                    None => Err(json!({"ok":false,"code":"unsupported-capability"})),
+                };
+                if *cancel.borrow() {
+                    return Err(StreamError::Cancelled);
+                }
+                let prepared = match authorization {
+                    Ok(prepared) => prepared,
+                    Err(result) => {
+                        if result["code"] == "cancelled" {
+                            return Err(StreamError::Cancelled);
+                        }
+                        reply(cancel, stream, &id, result).await?;
+                        continue;
+                    }
+                };
+                execution_sequence += 1;
+                let execution_id = format!("execution-{execution_sequence}");
+                send(
+                    channel,
+                    AiStreamEvent {
+                        request_id: request_id.into(),
+                        event_type: "chat-execution-started".into(),
+                        delta: None,
+                        intent: None,
+                        execution_id: Some(execution_id.clone()),
+                        category: Some("work".into()),
+                        outcome: None,
+                        source: None,
+                    },
+                )
+                .map_err(|_| StreamError::Channel)?;
+                trace_execution(&execution_id, "started", None);
+                let result = prepared.execute_async(cancel).await;
+                let outcome = if result["ok"] == true {
+                    "succeeded"
+                } else if result["code"] == "cancelled" {
+                    "cancelled"
+                } else {
+                    "failed"
+                };
+                send(
+                    channel,
+                    AiStreamEvent {
+                        request_id: request_id.into(),
+                        event_type: "chat-execution-ended".into(),
+                        delta: None,
+                        intent: None,
+                        execution_id: Some(execution_id.clone()),
+                        category: Some("work".into()),
+                        outcome: Some(outcome.into()),
+                        source: None,
+                    },
+                )
+                .map_err(|_| StreamError::Channel)?;
+                trace_execution(&execution_id, "ended", Some(outcome));
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }

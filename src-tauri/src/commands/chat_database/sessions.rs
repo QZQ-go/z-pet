@@ -416,6 +416,7 @@ pub(super) fn delete_chat_session(
         )
         .map_err(|error| error.to_string())?;
 
+    delete_chat_meta(&transaction, &format!("history_view_revision:{session_id}"))?;
     if get_chat_meta(&transaction, "active_session_id")?.as_deref() == Some(session_id.as_str()) {
         delete_chat_meta(&transaction, "active_session_id")?;
     }

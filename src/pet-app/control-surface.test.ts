@@ -2,7 +2,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPetControlSurface } from './control-surface';
-import { createPetPreferencesService } from '../state/pet-preferences-service';
+import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
+import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
+import type { PetPreferencesOperations } from '../state/pet-preferences-service-operations';
+import type { PetPreferencesSubmitOutcome } from '../state/pet-preferences-repository-service';
 import { MIN_PET_SCALE } from '../state/pet-preferences';
 import type { PetRuntimeCommand } from '../runtime/pet-runtime-contract';
 import type { PetWindowController } from '../shell/pet-window';
@@ -10,21 +13,50 @@ import { resolvePetLayoutContract } from './layout';
 import { createPetWindowLayoutSyncController } from './window-layout-sync';
 import { applyPetScaleStyle } from './scale-style';
 
-function createStorageStub(): Pick<Storage, 'getItem' | 'setItem'> {
-  const map = new Map<string, string>();
+/**
+ * 控制台面测试用的同步偏好桩：提供 repository service 的读取/订阅切片与
+ * setConfiguredPetScale 提交桩。真实 CAS / 幂等语义由 repository-service
+ * 与 operations 的专项测试覆盖。
+ */
+function createPreferencesServiceStub(): {
+  preferencesService: PetPreferencesRepositoryService;
+  preferencesOperations: PetPreferencesOperations;
+} {
+  const preferences = createDefaultPetPreferences();
+  const listeners = new Set<(snapshot: typeof preferences) => void>();
 
-  return {
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
+  const notify = (): void => {
+    const snapshot = JSON.parse(JSON.stringify(preferences)) as typeof preferences;
+    for (const listener of listeners) {
+      listener(snapshot);
+    }
   };
-}
 
-function createPreferencesServiceStub(storage: Pick<Storage, 'getItem' | 'setItem'> = createStorageStub()) {
-  return createPetPreferencesService({ storage });
+  const preferencesService = {
+    repositoryKind: 'test-fake',
+    getSnapshot: () => JSON.parse(JSON.stringify(preferences)) as typeof preferences,
+    subscribe(listener: (snapshot: typeof preferences) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    mount: async () => ({ status: 'ready' }) as const,
+    unmount: () => {},
+    reload: async () => {},
+    submit: async () => ({ status: 'not-ready', snapshot: null }) as PetPreferencesSubmitOutcome,
+  } as unknown as PetPreferencesRepositoryService;
+
+  const preferencesOperations = {
+    setConfiguredPetScale: async (petScale: number): Promise<PetPreferencesSubmitOutcome> => {
+      preferences.petScale = petScale;
+      preferences.localAppState.petScale = petScale;
+      notify();
+      return { status: 'committed', snapshot: JSON.parse(JSON.stringify(preferences)) as typeof preferences };
+    },
+  } as unknown as PetPreferencesOperations;
+
+  return { preferencesService, preferencesOperations };
 }
 
 function createWindowControllerSpy(nativeResizeResult = true): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'hideWindow' | 'closeWindow'> & {
@@ -186,7 +218,7 @@ describe('pet-control-surface', () => {
     const openStoryWindow = vi.fn();
     const dispatchRuntimeCommand = vi.fn();
     const controlSurface = createPetControlSurface({
-      ...elements, configuredPetScale: 1, preferencesService: createPreferencesServiceStub(),
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
       windowController, applyPetScale() {}, openStoryWindow, dispatchRuntimeCommand,
     });
     controlSurface.attach();
@@ -206,7 +238,7 @@ describe('pet-control-surface', () => {
       ...elements,
       configuredPetScale: MIN_PET_SCALE,
       maxPetScale: 1.5,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -272,7 +304,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale() {},
       dispatchRuntimeCommand(command) {
@@ -307,7 +339,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale() {},
       dispatchRuntimeCommand() {},
@@ -363,7 +395,7 @@ describe('pet-control-surface', () => {
     const commands: PetRuntimeCommand[] = [];
     const applyScale = (scale: number, options = {}) => applyPetScaleStyle({ root: document.body, stage: elements.card.parentElement!, scale, ...options });
     const surface = createPetControlSurface({ ...elements, configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(), windowController: controller,
+      ...createPreferencesServiceStub(), windowController: controller,
       applyPetScale: applyScale, syncWindowLayout: layoutSync.syncWindowLayout,
       dispatchRuntimeCommand(command) { commands.push(command); },
     });
@@ -413,7 +445,7 @@ describe('pet-control-surface', () => {
     let resolveWorkArea!: (area: { position: { x: number; y: number }; size: { width: number; height: number } }) => void;
     const syncWindowLayout = vi.fn(async (_options: { layoutContract?: unknown }) => {});
     const surface = createPetControlSurface({ ...elements, configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: { ...createWindowControllerSpy(), getWindowOuterPosition: async () => ({ x: 0, y: 0 }), getScaleFactor: async () => 1,
         getWorkAreaAt: () => new Promise((resolve) => { resolveWorkArea = resolve; }), },
       applyPetScale() {}, syncWindowLayout, dispatchRuntimeCommand() {},
@@ -451,7 +483,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale(scale, options) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -512,7 +544,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(false),
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -570,7 +602,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(false),
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -611,7 +643,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale() {},
       openSettingsWindow() {},
@@ -639,7 +671,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale(scale) {
         overlayHiddenWhenScaleApplied.push(elements.resizeOverlay.hidden);
@@ -665,12 +697,12 @@ describe('pet-control-surface', () => {
 
   it('keeps the initial pet scale when the first preference snapshot is still the default scale', () => {
     const elements = createElements();
-    const preferencesService = createPreferencesServiceStub();
+    const { preferencesService } = createPreferencesServiceStub();
     const subscribe = preferencesService.subscribe.bind(preferencesService);
 
     vi.spyOn(preferencesService, 'subscribe').mockImplementation((listener) => {
       const unsubscribe = subscribe(listener);
-      listener(preferencesService.getSnapshot());
+      listener(preferencesService.getSnapshot()!);
       return unsubscribe;
     });
 
@@ -679,6 +711,7 @@ describe('pet-control-surface', () => {
       configuredPetScale: MIN_PET_SCALE,
       maxPetScale: 1.5,
       preferencesService,
+      preferencesOperations: createPreferencesServiceStub().preferencesOperations,
       windowController: createWindowControllerSpy(),
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -694,14 +727,14 @@ describe('pet-control-surface', () => {
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(MIN_PET_SCALE);
   });
 
-  it('accepts preference scale updates after the control surface is attached', () => {
+  it('accepts preference scale updates after the control surface is attached', async () => {
     const elements = createElements();
-    const preferencesService = createPreferencesServiceStub();
-    const subscribe = preferencesService.subscribe.bind(preferencesService);
+    const stub = createPreferencesServiceStub();
+    const subscribe = stub.preferencesService.subscribe.bind(stub.preferencesService);
 
-    vi.spyOn(preferencesService, 'subscribe').mockImplementation((listener) => {
+    vi.spyOn(stub.preferencesService, 'subscribe').mockImplementation((listener) => {
       const unsubscribe = subscribe(listener);
-      listener(preferencesService.getSnapshot());
+      listener(stub.preferencesService.getSnapshot()!);
       return unsubscribe;
     });
 
@@ -709,7 +742,7 @@ describe('pet-control-surface', () => {
       ...elements,
       configuredPetScale: MIN_PET_SCALE,
       maxPetScale: 1.5,
-      preferencesService,
+      ...stub,
       windowController: createWindowControllerSpy(),
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -719,7 +752,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
-    preferencesService.setConfiguredPetScale(1);
+    await stub.preferencesOperations.setConfiguredPetScale(1);
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(elements.resizeScaleLabel.textContent).toBe('100%');
@@ -733,7 +766,7 @@ describe('pet-control-surface', () => {
       ...elements,
       configuredPetScale: MIN_PET_SCALE,
       maxPetScale: 1.5,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -780,7 +813,7 @@ describe('pet-control-surface', () => {
       ...elements,
       configuredPetScale: 1,
       maxPetScale: 1.5,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale(scale, options) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -810,7 +843,7 @@ describe('pet-control-surface', () => {
       ...elements,
       configuredPetScale: 1,
       maxPetScale: 1.5,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -845,7 +878,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale() {},
       openSettingsWindow() {},
@@ -871,7 +904,7 @@ describe('pet-control-surface', () => {
       ...elements,
       card: elements.subjectFrame,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale() {},
       openSettingsWindow() {},
@@ -902,7 +935,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -951,7 +984,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -1013,7 +1046,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -1088,7 +1121,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -1132,7 +1165,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale() {},
       openSettingsWindow,
@@ -1160,7 +1193,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale() {},
       openChatWindow,
@@ -1186,7 +1219,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale() {},
       openSettingsWindow() {},
@@ -1227,7 +1260,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale() {},
       openSettingsWindow() {},
@@ -1247,7 +1280,7 @@ describe('pet-control-surface', () => {
     const controlSurface = createPetControlSurface({
       ...elements,
       configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
+      ...createPreferencesServiceStub(),
       windowController,
       applyPetScale() {},
       openSettingsWindow() {},

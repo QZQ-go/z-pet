@@ -16,9 +16,9 @@
 
 ## 当前对标基线
 
-[ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md) 将 OpenBitFun、OpenClaw、OpenCode 定为 Agent 产品与架构的一级开源对标。分别重点观察桌面 Agent 工作台与会话投影、长驻 Gateway / 工作空间 / 权限与后台任务、Agent loop / 持久化 / 日志和终端工作流。涉及流式性能、工具生命周期、恢复或诊断时，优先从这三类实现中取证。
+[ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md)（2026-09-29 增补）将 OpenBitFun、OpenClaw、OpenCode、智谱 ZCode 定为 Agent 产品与架构的一级开源对标。分别重点观察桌面 Agent 工作台与会话投影、长驻 Gateway / 工作空间 / 权限与后台任务、Agent loop / 持久化 / 日志和终端工作流、provider 账号连接 / 订阅与通用 endpoint 区分 / 首启配置与远端模型权限。涉及流式性能、工具生命周期、恢复或诊断时，优先从前三类实现取证；涉及 provider 账号连接与订阅 endpoint 时优先从 ZCode 取证。
 
-Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、provider 设置 IA 和管理界面等局部问题，但报告必须写明适用表面，不得将局部 UI 参考扩张为整体 Agent 架构结论。
+Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、provider 设置 IA 和管理界面等局部问题，但报告必须写明适用表面，不得将局部 UI 参考扩张为整体 Agent 架构结论。各对标对象的不可照搬边界见 ADR 0006 Decision 一节；ZCode 的细化边界见 [ZCode 连接与 Provider 配置调查](./reports/zcode-provider-connection-research-2026-09-28.md)。
 
 ## 入库规则
 
@@ -35,6 +35,34 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 - [AI 角色陪伴与角色扮演](./topics/ai-character-companion/README.md)：角色卡、剧情模式、世界书、故事记忆、市场机会、z-pet 适配度与拟人化互动安全合规。
 
 ## 调查报告
+
+- [Skill 总纲与 Reference 按需阅读验收](./reports/skill-routing-reference-acceptance-2026-10-10.md)：ZP-2026-0117 的两入口中文展示、搜索、旧 token 发送和三档浏览器窗口度量，独立 Agent 四路创作审阅，以及生产 WebView / 真实模型精确历史工具证据；区分三类验证与生成、安装等未覆盖范围。
+
+- [模型总览实现验收](./reports/ai-model-overview-acceptance-2026-10-10.md)：ZP-2026-0116 的三档浅 / 深色浏览器验收，以及隔离 macOS WebView 从实际模型行发送 A2 和跨账号同名模型的 loopback 回执。
+
+- [Accessibility Unicode 输入调查](./reports/zpet-accessibility-unicode-input-investigation-2026-10-10.md)：复现 macOS 原生 `typeText` 对中文不写入、ASCII 可写入、粘贴可完整写入；将问题定位为 ZP-2026-0023 输入 driver 的 Unicode 注入与诊断缺口，区分 driver 失败和应用层重绘竞态。
+
+- [模型管理页面布局调查](./reports/model-management-layout-research-2026-10-10.md)：固定六个既有对标项目的源码，区分全局模型池、默认展开分组、供应商详情与模型用途选择；五个可比界面中三个提供跨供应商总览。用户确认的模型总览方向已由 [ZP-2026-0116](../tasks/done/ZP-2026-0116-ai-model-overview-workspace.md) 落实。
+
+- [跨会话只读历史检索验收](./reports/chat-history-readonly-acceptance-2026-10-10.md)：ZP-2026-0115 的合成五会话真实 WebView / 模型、具体 Skill 加载与请求正文边界、原生只读预算及 Windows 专项脱敏证据，区分专项通过与既有 Windows 完整壳构建问题。
+
+- [AI 供应商真实页面流程与聊天验收](./reports/zpet-live-provider-page-chat-experiment-2026-10-09.md)：2026-10-09 通过隔离桌面应用实际走 AI 设置、保存、页面测试、聊天选模和真实发送；五家供应商页面测试与聊天均成功，记录历史失败、凭据边界修复、探测契约缺口与覆盖局限。
+
+  2026-10-10 遗留已晋升并完成：[ZP-2026-0113 原生 Responses 探测契约](../tasks/done/ZP-2026-0113-native-responses-connection-probe-contract.md)、[ZP-2026-0114 连接卡聊天入口](../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md)。任务保存源码核对、实现和验收记录；报告保留实验当天结论。
+
+- [原生 Responses probe 验收](./reports/native-responses-probe-acceptance-2026-10-10.md)：ZP-2026-0113 的 Rust loopback、fixture / 编排契约、前端卡片状态及 macOS 隔离 WebView E2E 脱敏回执，记录 16 token 预算、合法终态与正文失败边界。
+
+- [开源桌面应用发行与更新策略调研](./reports/open-source-desktop-update-strategy-2026-10.md)：核对 Tauri v2 updater、VS Code / Obsidian / Joplin / Element / KeePassXC 以及 OpenBitFun / OpenClaw / OpenCode 的发行与更新行为，为 ZP-2026-0112 提供签名整包更新、发布清单、更新状态和分阶段开发方案输入。
+
+- [动作模板与运行时一致性调查](./reports/action-template-runtime-consistency-investigation-2026-10-04.md)：全量核对26个动作定义，记录快乐摇摆、跨槽位、蓝图、idle、复制节奏及低功耗差异；ZP-2026-0102已完成修复，文末包含直接对照和浏览器验收回执。
+
+- [OpenBitFun UI 视觉架构调查与 z-pet 借鉴方案](./reports/openbitfun-ui-visual-architecture-research-2026-09-29.md)：固定 2026-09-29 官方源码，核对设计系统、语义主题、组件状态、外观运行时和防回退检查，对照当前 z-pet 的样式所有权问题并提出分步方案。
+
+- [智谱 BigModel / Z.ai API 端点外部证据](./reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md)：2026-09-28 核对官方文档的通用 / Coding Plan 端点、账号与计费规则，附无凭据 `/models` 端点探测；服务 ZP-2026-0090 连接路线。
+- [智谱 BigModel / Z.ai 真实 Key 联调验收](./reports/zhipu-live-key-acceptance-2026-09-29.md)：2026-09-29 脱敏记录带 Key 的四条 `/models`、通用 / Coding Chat Completions、余额查询边界与 OAuth 范围；服务 ZP-2026-0090。
+- [智谱 ZCode 连接与 Provider 配置调查](./reports/zcode-provider-connection-research-2026-09-28.md)：固定官方文档与 v3.14.3 开源仓库，核对首启三入口、Coding Plan / 通用 endpoint 区分、账号权益模型候选与能力未知三态；落地边界归 ZP-2026-0090。
+
+- [桌宠角色百科与独立空间调查](./reports/character-knowledge-workspace-research-2026-09-24.md)：调查角色百科、world book / lorebook、每只桌宠独立空间与现有助理工作区的边界，提出三层数据模型和按需检索 MVP。
 
 - [OpenBitFun 消息编辑、回退与分支会话调查](./reports/openbitfun-chat-edit-rollback-research-2026-09-19.md)：核对编辑回退与显式 fork，分析 z-pet 消息树、搜索、附件与工作记录的线性化影响；实施方案为提案。
 

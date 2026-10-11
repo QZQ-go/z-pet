@@ -8,11 +8,8 @@ import type { PetControlSurface } from "./control-surface";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetMode } from "../runtime/pet-state";
-import { PREFERENCES_KEY } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { LogicalSizeValue, PetWindowController } from "../shell/pet-window";
 import { resolveResizeAnchorFromActiveCorner } from "./window-layout";
-import { persistPetHostPreference } from './preferences-persistence';
 
 const CURSOR_POLL_INTERVAL_MS = 100;
 
@@ -34,7 +31,6 @@ function recordWindowListenerDiagnostic(
 
 interface AttachPetWindowListenersOptions {
 	windowController: PetWindowController;
-	preferencesService: PetPreferencesService;
 	runtime: PetRuntime;
 	controlSurface: PetControlSurface;
 	maxPetScale: number;
@@ -55,7 +51,6 @@ interface AttachPetWindowListenersOptions {
 
 export function attachPetWindowListeners({
 	windowController,
-	preferencesService,
 	runtime,
 	controlSurface,
 	maxPetScale,
@@ -74,8 +69,9 @@ export function attachPetWindowListeners({
 	});
 	void windowController.onMoved?.((position) => {
 		// Menu frames are temporary; only user positioning should be persisted.
+		// 窗口位置事实源是 Host Shell 的 pet-window-state.json；
+		// preferences 中的旧字段只作为只读 legacy 迁移来源，不再回写。
 		if (!shouldPersistWindowPosition() || controlSurface.isContextMenuLayoutActive?.()) return;
-		persistPetHostPreference(() => preferencesService.setPetWindowPosition(position), 'legacy-window-position');
 		void windowController.saveWindowOuterPosition?.(position);
 	});
 	void windowController.onScaleChanged?.(() => {
@@ -166,13 +162,8 @@ export function attachPetWindowListeners({
 			});
 	});
 
-	window.addEventListener("storage", (event) => {
-		if (event.key && event.key !== PREFERENCES_KEY) {
-			return;
-		}
-
-		preferencesService.reloadFromStorage();
-	});
+	// 跨窗口 preferences 同步由 repository service 的 revision 订阅承接；
+	// 本层不再监听 PREFERENCES_KEY storage 事件。
 
 	window.setInterval(() => {
 		void runtime.syncInteractivityFromCursor();

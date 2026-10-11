@@ -1,6 +1,7 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { clampDividerPercent, type PetPreferences } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 export function renderDividerEditor({
@@ -56,10 +57,10 @@ export interface MountDividerPanelInteractionsOptions {
 	openAction: HTMLButtonElement;
 	cancelAction: HTMLButtonElement;
 	saveAction: HTMLButtonElement;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
 	toastController: PetConsoleToastController;
 }
@@ -263,7 +264,7 @@ export function mountDividerPanelInteractions({
 		const persistedDividerPercent = getPreferences().dividerPercent;
 
 		if (draftDividerPercent !== persistedDividerPercent) {
-			applyLocalPreferenceUpdate(() =>
+			void applyLocalPreferenceUpdate(() =>
 				preferencesService.setDividerPercent(draftDividerPercent),
 			);
 		}

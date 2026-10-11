@@ -1,7 +1,8 @@
 import { expect } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { savePetPreferences, type PetPreferences } from "../state/pet-preferences";
+import { type PetPreferences } from "../state/pet-preferences";
+import { seedSandboxPreferences } from "../pet-app/test-helpers";
 import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-playground-action-orchestration-workflow-demo";
 
 export function createStorageStub(): Storage {
@@ -54,6 +55,16 @@ export function expectDefaultSuiteRestPhoneSource(
 	);
 }
 
+/** 恢复默认后：slot 覆盖被移除，渲染时由默认 appearanceRef 解析回系统素材。 */
+export function expectRestPhoneSlotOverrideCleared(
+	preferences: PetPreferences,
+): void {
+	expect(preferences.appearanceSources["rest-phone"]).toBeUndefined();
+	expect(
+		preferences.suiteLibrary.suites[0]?.appearanceSources["rest-phone"],
+	).toBeUndefined();
+}
+
 export function openSuitePanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="suite"]')?.click();
 }
@@ -62,8 +73,9 @@ export function openGalleryPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 }
 
-export function openAiPanel(root: HTMLElement): void {
+export function openAiPanel(root: HTMLElement, page: "models" | "connections" | "advanced" = "connections"): void {
 	root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
+	root.querySelector<HTMLElement>(`[data-ai-settings-page-open="${page}"]`)?.click();
 }
 
 export function openAdvancedPanel(root: HTMLElement): void {
@@ -375,11 +387,11 @@ export function getAiModelOptionValues(root: HTMLElement): string[] {
 		.map((option) => option.value);
 }
 
-export function seedTwoSuitePreferences(
+export async function seedTwoSuitePreferences(
 	storage: Storage,
 	activeSuiteId = "default-suite",
-): void {
-	savePetPreferences(storage, {
+): Promise<void> {
+	await seedSandboxPreferences(storage, {
 		petScale: 1,
 		restConfig: DEFAULT_PET_REST_CONFIG,
 		appearanceSources: {},

@@ -46,6 +46,21 @@ describe("AI model routing", () => {
     })
   })
 
+  test("allows a model-level route to override custom endpoints to Gemini GenerateContent", () => {
+    expect(resolveAiModelRoute({
+      providerId: "openai-compatible",
+      modelId: "gemini-3-flash",
+      apiFormat: "openai-chat-completions",
+      model: { apiFormat: "gemini-generate-content" },
+    })).toMatchObject({
+      apiFormat: "gemini-generate-content",
+      transport: "native-gemini-generate-content",
+      endpointKind: "generate-content",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
+    })
+  })
+
   test("routes Anthropic Messages API through the native credential boundary by default", () => {
     expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5")).toMatchObject({
       apiFormat: "anthropic-messages",
@@ -110,7 +125,7 @@ describe("AI model routing", () => {
     }
   })
 
-  test("enables vision from explicit model metadata or known native multimodal model ids", () => {
+  test("enables vision only from explicit model metadata, never from model id names (ZP-2026-0088)", () => {
     expect(resolveAiModelRoute({
       providerId: "openai-compatible",
       modelId: "local-vision",
@@ -119,17 +134,25 @@ describe("AI model routing", () => {
       providerId: "openai-compatible",
       vision: true,
     })
+    expect(resolveAiModelRoute({
+      providerId: "openai-compatible",
+      modelId: "local-vision",
+      model: { supportsVision: false },
+    })).toMatchObject({
+      vision: false,
+    })
+    // 未验证模型不从 gpt-4o / gpt-4.1 / gpt-5 等名称猜测视觉能力；unknown 一律保守为 false。
     expect(resolveAiModelRoute("openai-compatible", "gpt-5.5")).toMatchObject({
-      vision: true,
+      vision: false,
     })
     expect(resolveAiModelRoute("openai-compatible", "openai/gpt-5.5")).toMatchObject({
-      vision: true,
+      vision: false,
     })
     expect(resolveAiModelRoute("openai-compatible", "gpt-4o-mini", "openai-chat-completions")).toMatchObject({
-      vision: true,
+      vision: false,
     })
     expect(resolveAiModelRoute("openai-compatible", "gpt-4.1-mini")).toMatchObject({
-      vision: true,
+      vision: false,
     })
     expect(resolveAiModelRoute("openai-compatible", "local-vision")).toMatchObject({
       vision: false,
@@ -143,6 +166,14 @@ describe("AI model routing", () => {
       model: { supportsVision: false },
     })).toMatchObject({
       vision: false,
+    })
+    // 名称像多模态的模型，只有远端发现 metadata 确认后才放行图片。
+    expect(resolveAiModelRoute({
+      providerId: "openai-compatible",
+      modelId: "gpt-4o-mini",
+      model: { supportsVision: true },
+    })).toMatchObject({
+      vision: true,
     })
     expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({
       vision: false,

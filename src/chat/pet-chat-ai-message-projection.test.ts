@@ -3,10 +3,13 @@ import {
 	createAiImageParts,
 	createAiMessage,
 	createAiMessagesFromSession,
+	assembleAiContextMessages,
+	getAiMessageSize,
 	summarizeAiRequestAssembly,
 } from "./pet-chat-ai-message-projection";
 import type { ConversationMessageAttachment } from "./conversation-store";
 import type { PetChatSession } from "./pet-chat-session-state";
+import { toAiTextOnlyChatMessages } from "../ai/ai-gateway";
 
 function createImageAttachment(input: Partial<ConversationMessageAttachment> = {}): ConversationMessageAttachment {
 	return {
@@ -187,5 +190,57 @@ describe('AI context budget', () => {
     expect(result).toHaveLength(40);
     expect(result[0]).toMatchObject({ content: '消息 11' });
     expect(result[result.length - 1]).toMatchObject({ content: '消息 50' });
+  });
+
+  it('uses a bounded temporary summary when character budget trims older history', () => {
+    const result = assembleAiContextMessages([
+      { role: 'user', content: '很久以前的用户目标与背景'.repeat(4) },
+      { role: 'assistant', content: '很久以前的助手答复与细节'.repeat(4) },
+      { role: 'user', content: '当前问题需要保留' },
+    ], {
+      maxChars: 80,
+      maxMessages: 5,
+      summaryMaxChars: 50,
+    });
+
+    expect(result.summaryIncluded).toBe(true);
+    expect(result.messages[result.messages.length - 1]).toEqual({ role: 'user', content: '当前问题需要保留' });
+    expect(result.totalCharCount).toBeLessThanOrEqual(80);
+    expect(result.summaryCharCount).toBeLessThanOrEqual(50);
+    expect(result.messages.some((message) => getAiMessageSize(message) === result.summaryCharCount)).toBe(true);
+  });
+
+  it('counts a preserved system prompt in the same total budget and truncates an oversized current turn', () => {
+    const result = assembleAiContextMessages([
+      { role: 'system', content: 'persona '.repeat(20) },
+      { role: 'user', content: 'x'.repeat(90) },
+    ], {
+      maxChars: 120,
+      maxMessages: 4,
+      preserveMessageIndices: [0],
+    });
+
+    expect(result.totalCharCount).toBeLessThanOrEqual(120);
+    expect(result.messages[0]?.role).toBe('system');
+    expect(result.messages[result.messages.length - 1]?.role).toBe('user');
+    expect(result.messages[result.messages.length - 1]?.content).toMatch(/^x+$/);
+    expect(result.messages[result.messages.length - 1]?.content).toHaveLength(30);
+  });
+
+  it('keeps truncated text parts and text-only fallback content within the same budget', () => {
+    const result = assembleAiContextMessages([{
+      role: 'user',
+      content: '原始全文'.repeat(100),
+      parts: [
+        { type: 'text', text: '原始全文'.repeat(100) },
+        {
+          type: 'image', attachmentId: 'image-1', mediaType: 'image/png', name: 'image.png', sizeBytes: 10,
+        },
+      ],
+    }], { maxChars: 50, currentMessageIndex: 0 });
+
+    const textOnly = toAiTextOnlyChatMessages(result.messages);
+    expect(result.totalCharCount).toBeLessThanOrEqual(50);
+    expect(textOnly[0]?.content.length).toBeLessThanOrEqual(50);
   });
 });

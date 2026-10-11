@@ -5,28 +5,37 @@ import type { InstalledUserAssetEntry } from '../asset-store/pet-installed-asset
 import { readPetImageDataUrl } from '../asset-store/pet-image-data-url';
 import {
   exportActivePetSuitePackage,
+  exportPetSuitePackageById,
   isTemplateSeededSuite,
   type PetGalleryItem,
   type PetPreferences,
-  type PetPortableSuite,
   type SuiteAssetRef,
 } from '../state/pet-preferences';
+import {
+  clonePetSuiteActionGroupsV2,
+  materializePetSuiteActionGroupsV2,
+  projectPetSuiteActionGroupsV2,
+} from './pet-action-group-v2';
+import {
+  derivePetActionRoutesFromLegacy,
+  type PetActionRoutesV1,
+} from './pet-action-routes';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
+import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
 import {
   createPetSuitePackageBundle,
   type PetSuitePackageAssetPayloads,
 } from './pet-suite-package-bundle';
 import {
   sanitizePetSuitePackageManifest,
+  type PetSuitePackageActionGroup,
   type PetSuitePackageAppearanceRefs,
   type PetSuitePackageManifest,
-  type PetSuitePackageManifestActionGroupMaterialPool,
-  type PetSuitePackageManifestActionGroupMaterialRef,
   type PetSuitePackageManifestAssets,
-  type PetSuitePackageManifestCreatedActionGroup,
   type PetSuitePackageManifestGalleryItem,
-  type PetSuitePackageManifestSuiteActionGroup,
+  type PetSuiteActionGroupsV2Portable,
 } from './pet-suite-package-manifest';
+import type { PetSuiteAvatar } from '../state/pet-preferences-types';
 
 export interface PetSuitePackageExportDriver {
   readIndexJson(): Promise<string | null>;
@@ -36,18 +45,24 @@ export interface PetSuitePackageExportDriver {
 export async function exportActivePetSuitePackageArchive(
   preferences: PetPreferences,
   driver: PetSuitePackageExportDriver,
+  suiteId?: string,
 ): Promise<Uint8Array | null> {
-  const suitePackage = exportActivePetSuitePackage(preferences);
+  const suitePackage = suiteId
+    ? exportPetSuitePackageById(preferences, suiteId)
+    : exportActivePetSuitePackage(preferences);
+  if (!suitePackage) {
+    return null;
+  }
   const installedIndex = await loadAppDataAssetStoreIndex(driver);
   const installedAssetsById = new Map(installedIndex.assets.map((asset) => [asset.assetId, asset]));
   const appearanceRefs: PetSuitePackageAppearanceRefs = {};
   const manifestAssets: PetSuitePackageManifestAssets = {};
   const payloads: PetSuitePackageAssetPayloads = {};
 
-  const activeSuite = preferences.suiteLibrary.suites.find(
-    (suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+  const exportSourceSuite = preferences.suiteLibrary.suites.find(
+    (suite) => suite.id === (suiteId ?? preferences.suiteLibrary.activeSuiteId),
   );
-  const exportAppearanceRefs = resolveExportAppearanceRefs(activeSuite, suitePackage.suite.appearanceRefs);
+  const exportAppearanceRefs = resolveExportAppearanceRefs(exportSourceSuite, suitePackage.suite.appearanceRefs);
   const packagedAssetsByUserAssetId = new Map<string, string>();
 
   for (const [rawSlot, ref] of Object.entries(exportAppearanceRefs)) {
@@ -79,7 +94,7 @@ export async function exportActivePetSuitePackageArchive(
   }
 
   const galleryItems = await packageGalleryItems({
-    galleryItems: activeSuite?.galleryItems ?? [],
+    galleryItems: exportSourceSuite?.galleryItems ?? [],
     installedAssetsById,
     manifestAssets,
     payloads,
@@ -91,16 +106,40 @@ export async function exportActivePetSuitePackageArchive(
     return null;
   }
 
-  const actionGroups = await packageActionGroups({
-    actionGroups: suitePackage.suite.actionGroups,
+  const avatar = await packageAvatar({
+    avatar: suitePackage.suite.avatar,
     installedAssetsById,
     manifestAssets,
     payloads,
     packagedAssetsByUserAssetId,
     driver,
   });
-  const createdActionGroups = await packageActionGroups({
-    actionGroups: suitePackage.suite.createdActionGroups,
+  if (suitePackage.suite.avatar && !avatar) return null;
+
+  // Canonical groups and routes are the v2 manifest truth. Group ids,
+  // material ids and route relations survive the roundtrip unchanged;
+  // only local user asset ids are rewritten to package asset ids.
+  const actionGroupsV2 = suitePackage.suite.actionGroupsV2
+    ? clonePetSuiteActionGroupsV2(suitePackage.suite.actionGroupsV2)!
+    : materializePetSuiteActionGroupsV2(
+        projectPetSuiteActionGroupsV2({
+          provenance: suitePackage.suite.provenance,
+          appearanceRefs: suitePackage.suite.appearanceRefs,
+          actionEditorActionGroupSettings: {},
+          actionGroups: suitePackage.suite.actionGroups,
+          createdActionGroups: suitePackage.suite.createdActionGroups,
+          actionGroupMaterialPools: suitePackage.suite.actionGroupMaterialPools,
+          removedActionEditorActionGroupIds: suitePackage.suite.removedActionEditorActionGroupIds,
+          triggerBindings: suitePackage.suite.triggerBindings,
+        }),
+      );
+  const actionRoutes: PetActionRoutesV1 = suitePackage.suite.actionRoutes ??
+    derivePetActionRoutesFromLegacy({
+      actionGroupsV2,
+      triggerBindings: suitePackage.suite.triggerBindings,
+    });
+  const portableActionGroups = await packageActionGroupsV2({
+    actionGroupsV2,
     installedAssetsById,
     manifestAssets,
     payloads,
@@ -108,19 +147,7 @@ export async function exportActivePetSuitePackageArchive(
     driver,
   });
 
-  if (!actionGroups || !createdActionGroups) {
-    return null;
-  }
-  const actionGroupMaterialPools = await packageActionGroupMaterialPools({
-    actionGroupMaterialPools: suitePackage.suite.actionGroupMaterialPools,
-    installedAssetsById,
-    manifestAssets,
-    payloads,
-    packagedAssetsByUserAssetId,
-    driver,
-  });
-
-  if (!actionGroupMaterialPools) {
+  if (!portableActionGroups) {
     return null;
   }
 
@@ -129,13 +156,30 @@ export async function exportActivePetSuitePackageArchive(
     version: suitePackage.version,
     metadata: suitePackage.metadata,
     suite: {
-      ...suitePackage.suite,
-      appearanceSources: {},
+      name: suitePackage.suite.name,
+      ...(suitePackage.suite.interactionProfile ? { interactionProfile: suitePackage.suite.interactionProfile } : {}),
+      ...(suitePackage.suite.provenance ? { provenance: suitePackage.suite.provenance } : {}),
+      schedulerConfig: suitePackage.suite.schedulerConfig,
+      actionTemplatePlaybackVersion: suitePackage.suite.actionTemplatePlaybackVersion,
       appearanceRefs,
-      actionGroups,
-      createdActionGroups,
-      actionGroupMaterialPools,
+      actionGroups: portableActionGroups,
+      ...(suitePackage.suite.actionTemplates && suitePackage.suite.actionTemplates.length > 0
+        ? { actionTemplates: suitePackage.suite.actionTemplates }
+        : {}),
+      actionRoutes,
       galleryItems,
+      ...(avatar ? { avatar } : {}),
+      // The private memory summary never leaves the device with a shared
+      // package; only the portable persona projection is exported.
+      ...(suitePackage.suite.aiPersona
+        ? { aiPersona: createPortablePetAiPersona(suitePackage.suite.aiPersona) }
+        : {}),
+      ...(suitePackage.suite.chatStage
+        ? { chatStage: suitePackage.suite.chatStage }
+        : {}),
+      ...(suitePackage.suite.knowledgeSkill
+        ? { knowledgeSkill: suitePackage.suite.knowledgeSkill }
+        : {}),
     },
     assets: manifestAssets,
   } satisfies PetSuitePackageManifest);
@@ -153,66 +197,105 @@ export async function exportActivePetSuitePackageArchive(
   return archiveBytes.byteLength > 0 ? archiveBytes : null;
 }
 
-async function packageActionGroupMaterialPools({
-  actionGroupMaterialPools,
+async function packageAvatar({
+  avatar,
   installedAssetsById,
   manifestAssets,
   payloads,
   packagedAssetsByUserAssetId,
   driver,
 }: {
-  actionGroupMaterialPools: PetPortableSuite['actionGroupMaterialPools'];
+  avatar: PetSuiteAvatar | undefined;
   installedAssetsById: Map<string, InstalledUserAssetEntry>;
   manifestAssets: PetSuitePackageManifestAssets;
   payloads: PetSuitePackageAssetPayloads;
   packagedAssetsByUserAssetId: Map<string, string>;
   driver: PetSuitePackageExportDriver;
-}): Promise<PetSuitePackageManifestActionGroupMaterialPool[] | null> {
-  const pools: PetSuitePackageManifestActionGroupMaterialPool[] = [];
+  }): Promise<PetSuiteAvatar<{ type: 'system' | 'package'; assetId: string }> | undefined> {
+  if (!avatar) return undefined;
+  const packageRef = async (ref: SuiteAssetRef): Promise<SuiteAssetRef | { type: 'package'; assetId: string } | null> =>
+    packageMaterialPoolAssetRef({ ref, installedAssetsById, manifestAssets, payloads, packagedAssetsByUserAssetId, driver });
+  const assetRef = await packageRef(avatar.assetRef);
+  if (!assetRef) return undefined;
+  let source: NonNullable<PetSuiteAvatar<{ type: 'system' | 'package'; assetId: string }>['source']> | undefined;
+  if (avatar.source) {
+    const sourceRef = await packageRef(avatar.source.assetRef);
+    if (!sourceRef) return undefined;
+    source = { assetRef: sourceRef as { type: 'system' | 'package'; assetId: string }, crop: { ...avatar.source.crop } };
+  }
+  return { schemaVersion: 1, assetRef: assetRef as { type: 'system' | 'package'; assetId: string }, ...(source ? { source } : {}) };
+}
 
-  for (const pool of actionGroupMaterialPools ?? []) {
-    const coverAssetRef = await packageMaterialPoolAssetRef({
-      ref: pool.coverAssetRef,
-      installedAssetsById,
-      manifestAssets,
-      payloads,
-      packagedAssetsByUserAssetId,
-      driver,
-    });
-    if (pool.coverAssetRef?.type === 'user' && !coverAssetRef) {
-      return null;
-    }
+async function packageActionGroupsV2({
+  actionGroupsV2,
+  installedAssetsById,
+  manifestAssets,
+  payloads,
+  packagedAssetsByUserAssetId,
+  driver,
+}: {
+  actionGroupsV2: NonNullable<ReturnType<typeof clonePetSuiteActionGroupsV2>>;
+  installedAssetsById: Map<string, InstalledUserAssetEntry>;
+  manifestAssets: PetSuitePackageManifestAssets;
+  payloads: PetSuitePackageAssetPayloads;
+  packagedAssetsByUserAssetId: Map<string, string>;
+  driver: PetSuitePackageExportDriver;
+}): Promise<PetSuiteActionGroupsV2Portable | null> {
+  const groups: PetSuitePackageActionGroup[] = [];
 
-    const materialRefs: PetSuitePackageManifestActionGroupMaterialRef[] = [];
-    for (const materialRef of pool.materialRefs) {
+  for (const group of actionGroupsV2.groups) {
+    const materials = [];
+    for (const material of group.visual.materialPool.materials) {
       const assetRef = await packageMaterialPoolAssetRef({
-        ref: materialRef.assetRef,
+        ref: material.assetRef,
         installedAssetsById,
         manifestAssets,
         payloads,
         packagedAssetsByUserAssetId,
         driver,
       });
-      if (materialRef.assetRef.type === 'user' && !assetRef) {
+      if (material.assetRef.type === 'user' && !assetRef) {
         return null;
       }
-      if (assetRef) {
-        materialRefs.push({
-          assetRef,
-          enabled: materialRef.enabled,
-          ...(materialRef.label ? { label: materialRef.label } : {}),
-        });
+      if (!assetRef) {
+        continue;
       }
+
+      materials.push({
+        id: material.id,
+        assetRef,
+        enabled: material.enabled,
+        ...(material.label ? { label: material.label } : {}),
+        ...(typeof material.weight === 'number' ? { weight: material.weight } : {}),
+        ...(material.tags ? { tags: [...material.tags] } : {}),
+      });
     }
 
-    pools.push({
-      actionGroupId: pool.actionGroupId,
-      coverAssetRef: coverAssetRef ?? null,
-      materialRefs,
+    groups.push({
+      id: group.id,
+      source: group.source,
+      lifecycle: { ...group.lifecycle },
+      display: { ...group.display },
+      behavior: {
+        stateGroupId: group.behavior.stateGroupId,
+        trigger: { ...group.behavior.trigger },
+        motion: { ...group.behavior.motion },
+        duration: { ...group.behavior.duration },
+        returnTarget: { ...group.behavior.returnTarget },
+      },
+      visual: {
+        slotRef: group.visual.slotRef,
+        materialPool: {
+          ...(group.visual.materialPool.coverMaterialId
+            ? { coverMaterialId: group.visual.materialPool.coverMaterialId }
+            : {}),
+          materials,
+        },
+      },
     });
   }
 
-  return pools;
+  return { version: 2, groups };
 }
 
 async function packageMaterialPoolAssetRef({
@@ -251,100 +334,13 @@ async function packageMaterialPoolAssetRef({
   return packageAssetId ? { type: 'package', assetId: packageAssetId } : null;
 }
 
-type PackagedActionGroup<T> = Omit<T, 'assetRef'> & {
-  assetRef?: PetSuitePackageManifestCreatedActionGroup['assetRef'] | PetSuitePackageManifestSuiteActionGroup['assetRef'];
-};
-
-async function packageActionGroups<T extends NonNullable<PetPortableSuite['actionGroups']>[number] | PetPortableSuite['createdActionGroups'][number]>({
-  actionGroups,
-  installedAssetsById,
-  manifestAssets,
-  payloads,
-  packagedAssetsByUserAssetId,
-  driver,
-}: {
-  actionGroups: T[] | undefined;
-  installedAssetsById: Map<string, InstalledUserAssetEntry>;
-  manifestAssets: PetSuitePackageManifestAssets;
-  payloads: PetSuitePackageAssetPayloads;
-  packagedAssetsByUserAssetId: Map<string, string>;
-  driver: PetSuitePackageExportDriver;
-}): Promise<Array<PackagedActionGroup<T>> | null> {
-  if (!actionGroups) {
-    return [];
-  }
-
-  const packagedActionGroups: Array<PackagedActionGroup<T>> = [];
-
-  for (const actionGroup of actionGroups) {
-    const assetRef = await packageActionGroupAssetRef({
-      actionGroup,
-      installedAssetsById,
-      manifestAssets,
-      payloads,
-      packagedAssetsByUserAssetId,
-      driver,
-    });
-
-    if (actionGroup.assetRef?.type === 'user' && !assetRef) {
-      return null;
-    }
-
-    const { assetRef: _assetRef, imageSrc: _imageSrc, ...portableActionGroup } = actionGroup;
-
-    packagedActionGroups.push({
-      ...portableActionGroup,
-      ...(assetRef ? { assetRef } : {}),
-    } as PackagedActionGroup<T>);
-  }
-
-  return packagedActionGroups;
-}
-
-async function packageActionGroupAssetRef({
-  actionGroup,
-  installedAssetsById,
-  manifestAssets,
-  payloads,
-  packagedAssetsByUserAssetId,
-  driver,
-}: {
-  actionGroup: NonNullable<PetPortableSuite['actionGroups']>[number] | PetPortableSuite['createdActionGroups'][number];
-  installedAssetsById: Map<string, InstalledUserAssetEntry>;
-  manifestAssets: PetSuitePackageManifestAssets;
-  payloads: PetSuitePackageAssetPayloads;
-  packagedAssetsByUserAssetId: Map<string, string>;
-  driver: PetSuitePackageExportDriver;
-}): Promise<SuiteAssetRef | { type: 'package'; assetId: string } | undefined> {
-  const ref = actionGroup.assetRef;
-  if (!ref) {
-    return undefined;
-  }
-
-  if (ref.type === 'system') {
-    return { ...ref };
-  }
-
-  const packageAssetId = await packageUserAsset({
-    userAssetId: ref.assetId,
-    packageAssetId: createPackageAssetIdFromUserAssetId(ref.assetId),
-    installedAssetsById,
-    manifestAssets,
-    payloads,
-    packagedAssetsByUserAssetId,
-    driver,
-  });
-
-  return packageAssetId ? { type: 'package', assetId: packageAssetId } : undefined;
-}
-
 function resolveExportAppearanceRefs(
-  activeSuite: PetPreferences['suiteLibrary']['suites'][number] | undefined,
+  exportSourceSuite: PetPreferences['suiteLibrary']['suites'][number] | undefined,
   appearanceRefs: PetSuitePackageAppearanceRefs,
 ): PetSuitePackageAppearanceRefs {
   const hasRefs = Object.keys(appearanceRefs).length > 0;
 
-  if (!isTemplateSeededSuite(activeSuite) || hasRefs) {
+  if (!isTemplateSeededSuite(exportSourceSuite) || hasRefs) {
     return appearanceRefs;
   }
 

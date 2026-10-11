@@ -2,13 +2,13 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	createStorageStub,
 	createTestAppearance,
 	openDividerPanel,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -54,16 +54,21 @@ describe("divider-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("opens the preview menu with arrow keys and returns focus on Escape", () => {
+	it("opens the preview menu with arrow keys and returns focus on Escape", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
-		const cleanup = mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 		});
 		const trigger = root.querySelector<HTMLButtonElement>("[data-traits-preview-menu-trigger]")!;
 		const menu = root.querySelector<HTMLElement>("[data-traits-preview-menu]")!;
 		const action = root.querySelector<HTMLButtonElement>("[data-traits-divider-open]")!;
+		// ZP-2026-0097.5：人格预览菜单项接共享 pet-ui-menu__item。
+		expect(action.classList.contains("pet-ui-menu__item")).toBe(true);
+		expect(action.classList.contains("pet-context-menu__action")).toBe(false);
 
 		trigger.focus();
 		trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
@@ -83,11 +88,12 @@ describe("divider-panel", () => {
 		cleanup();
 	});
 
-	it("opens divider calibration directly over the traits preview", () => {
+	it("opens divider calibration directly over the traits preview", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -95,7 +101,7 @@ describe("divider-panel", () => {
 			dividerPercent: 35,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -186,11 +192,12 @@ describe("divider-panel", () => {
 		).toContain("65%");
 	});
 
-	it("keeps keyboard divider changes as a draft until users save from the traits preview", () => {
+	it("keeps keyboard divider changes as a draft until users save from the traits preview", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -220,7 +227,8 @@ describe("divider-panel", () => {
 			);
 		}
 
-		expect(loadPetPreferences(storage).dividerPercent).toBe(50);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(50);
 		expect(
 			root
 				.querySelector('[data-console-nav="traits"]')
@@ -247,18 +255,20 @@ describe("divider-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
 
-		expect(loadPetPreferences(storage).dividerPercent).toBe(35);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(35);
 		expect(root.querySelector("[data-divider-editor]")?.hasAttribute("hidden")).toBe(true);
 		expect(
 			root.querySelector("[data-traits-preview-menu-trigger]")?.hasAttribute("hidden"),
 		).toBe(false);
 	});
 
-	it("lets users drag the preview divider line and persist the draft on save", () => {
+	it("lets users drag the preview divider line and persist the draft on save", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -293,7 +303,8 @@ describe("divider-panel", () => {
 		);
 		window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 
-		expect(loadPetPreferences(storage).dividerPercent).toBe(50);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(50);
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-divider-preview]")
@@ -314,15 +325,17 @@ describe("divider-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
 
-		expect(loadPetPreferences(storage).dividerPercent).toBe(35);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(35);
 	});
 
-	it("cancels divider draft changes and reopens with the persisted ratio", () => {
+	it("cancels divider draft changes and reopens with the persisted ratio", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -352,7 +365,8 @@ describe("divider-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-divider-cancel]")?.click();
 
-		expect(loadPetPreferences(storage).dividerPercent).toBe(50);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(50);
 		expect(root.querySelector("[data-divider-editor]")?.hasAttribute("hidden")).toBe(true);
 		expect(document.activeElement).toBe(
 			root.querySelector("[data-traits-preview-menu-trigger]"),
@@ -372,11 +386,12 @@ describe("divider-panel", () => {
 		).toBe("50");
 	});
 
-	it("shows a success toast when the divider ratio is committed with a new value", () => {
+	it("shows a success toast when the divider ratio is committed with a new value", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -413,7 +428,8 @@ describe("divider-panel", () => {
 		window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 		expect(dividerHandle.getAttribute("aria-grabbed")).toBe("false");
 
-		expect(loadPetPreferences(storage).dividerPercent).toBe(50);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(50);
 		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
 
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
@@ -423,11 +439,12 @@ describe("divider-panel", () => {
 		});
 	});
 
-	it("does not replace the active divider handle node while dragging", () => {
+	it("does not replace the active divider handle node while dragging", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});

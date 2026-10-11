@@ -9,23 +9,29 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0049](./verifying/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-18 |
-| [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-17 |
-| [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
-| [ZP-2026-0030](./verifying/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-15 |
-| [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | Data integrity and resource loading review fixes | 2026-09-08 |
+| [ZP-2026-0097.6](./verifying/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-11 |
+| [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-10 |
+| [ZP-2026-0112](./verifying/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-10 |
+| [ZP-2026-0097.5](./verifying/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-06 |
+| [ZP-2026-0097.1](./verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-10-02 |
+| [ZP-2026-0097.3](./verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置 UI 架构纵向试点 | 2026-10-02 |
+| [ZP-2026-0097.4](./verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 第二主题与跨窗口主题运行时 | 2026-10-02 |
+| [ZP-2026-0098](./verifying/ZP-2026-0098-z-pet-tool-submodule-removal.md) | 移除 tools/z-pet-tool 子模块，工具链转为独立仓库 | 2026-10-02 |
+| [ZP-2026-0097.2](./verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 共享 Primitive 与组合模式所有权收敛 | 2026-09-30 |
+| [ZP-2026-0084](./verifying/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-09-28 |
+| [ZP-2026-0085](./verifying/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-09-28 |
+| [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-09-28 |
 
 ## doing
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-20 |
-| [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
-| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |
-| [ZP-2026-0019](./doing/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-13 |
+| [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-11 |
+| [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-08 |
+| [ZP-2026-0108](./doing/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-05 |
+| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-04 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-09-04 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-09-04 |
-| [ZP-2026-0005](./doing/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 Migration Roadmap | 2026-09-04 |
 | [ZP-2026-0006](./doing/ZP-2026-0006-dcomp-revival-roadmap.md) | DComp Revival Roadmap | 2026-09-04 |
 | [ZP-2026-0008](./doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md) | DComp 与高自由度动画双会话总工作计划 | 2026-09-04 |
 
@@ -33,13 +39,10 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
+| [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-04 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
-| [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
-| [ZP-2026-0065](./ready/ZP-2026-0065-hatch-transparent-bounds-false-positive.md) | Hatch 抠图产物被透明边界判定误判为贴边 | 2026-09-21 |
 | [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
-| [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-09-14 |
-| [ZP-2026-0017](./ready/ZP-2026-0017-native-ai-response-budget.md) | Native AI provider response body budget | 2026-09-10 |
-| [ZP-2026-0004](./ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize Native Drag Leaves Click-through Temporarily Stale | 2026-09-04 |
 
 ## proposed
 
@@ -52,13 +55,79 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0023.2](./deferred/ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) | macOS 原生聊天 Unicode 输入负例矩阵与异常恢复 | 2026-10-11 |
+| [ZP-2026-0051](./deferred/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-10-02 |
+| [ZP-2026-0078](./deferred/ZP-2026-0078-story-first-replaceable-participant.md) | 异闻篇章解绑定与可替换同行角色 | 2026-10-02 |
 | [ZP-2026-0003](./deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md) | Pet Resize Interaction Strategy Unification | 2026-09-04 |
 
 ## done
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0023.1](./done/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) | macOS 原生聊天 Unicode 输入 E2E 最小闭环 | 2026-10-11 |
+| [ZP-2026-0089](./done/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-10-11 |
+| [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-10-10 |
+| [ZP-2026-0113](./done/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses 连接探测的生成终态与输出预算 | 2026-10-10 |
+| [ZP-2026-0114](./done/ZP-2026-0114-connection-scoped-chat-entry.md) | 连接卡聊天入口传递连接意图与会话选模 | 2026-10-10 |
+| [ZP-2026-0115](./done/ZP-2026-0115-chat-history-skill-and-readonly-view.md) | 桌宠跨会话历史检索 Skill 与只读历史视图 | 2026-10-10 |
+| [ZP-2026-0116](./done/ZP-2026-0116-ai-model-overview-workspace.md) | AI 设置模型总览与连接独立维护 | 2026-10-10 |
+| [ZP-2026-0117](./done/ZP-2026-0117-skill-routing-and-reference-loading.md) | 内置 Skill 总纲收敛与 Reference 按需阅读 | 2026-10-10 |
+| [ZP-2026-0111](./done/ZP-2026-0111-retire-gallery-import-channel.md) | 退役硬编码私人路径的临时图库导入通道 | 2026-10-08 |
+| [ZP-2026-0067](./done/ZP-2026-0067-preferences-app-data-persistence.md) | Preferences 统一 AppLocalData 持久化与 WebView origin 迁移 | 2026-10-07 |
+| [ZP-2026-0075](./done/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-10-07 |
+| [ZP-2026-0076](./done/ZP-2026-0076-quick-companion-input-mvp.md) | 桌宠快捷输入与桌面陪伴回复 MVP | 2026-10-07 |
+| [ZP-2026-0081](./done/ZP-2026-0081-companion-skill-discovery-and-native-import.md) | 桌宠 Agent Skill 发现、启停与原生导入 | 2026-10-07 |
+| [ZP-2026-0109](./done/ZP-2026-0109-architecture-health-convergence-roadmap.md) | 核心架构健康收敛路线 | 2026-10-07 |
+| [ZP-2026-0109.1](./done/ZP-2026-0109.1-runtime-action-dto-and-snapshot-boundary.md) | Runtime Action DTO 与快照边界 | 2026-10-07 |
+| [ZP-2026-0109.2](./done/ZP-2026-0109.2-action-group-v2-canonicalization.md) | ActionGroup V2 与 Routes 唯一持久事实 | 2026-10-07 |
+| [ZP-2026-0109.3](./done/ZP-2026-0109.3-action-capability-and-trigger-registry.md) | Action Capability 与 Trigger Registry 收敛 | 2026-10-07 |
+| [ZP-2026-0109.4](./done/ZP-2026-0109.4-cross-language-contract-parity.md) | Hatch Interaction 与 Skill 契约跨语言一致性 | 2026-10-07 |
+| [ZP-2026-0109.5](./done/ZP-2026-0109.5-zpet-package-and-asset-identity.md) | .zpet 构建器与素材身份收敛 | 2026-10-07 |
+| [ZP-2026-0109.6](./done/ZP-2026-0109.6-tauri-ipc-policy-and-capability-isolation.md) | Tauri IPC Policy 与窗口 Capability 隔离 | 2026-10-07 |
+| [ZP-2026-0109.7](./done/ZP-2026-0109.7-persistence-atomicity-and-corruption-recovery.md) | 资产与 Skills 持久化原子性和损坏恢复 | 2026-10-07 |
+| [ZP-2026-0109.8](./done/ZP-2026-0109.8-character-context-contract-decision.md) | Character Context Sidecar 契约与落地决策 | 2026-10-07 |
+| [ZP-2026-0109.9](./done/ZP-2026-0109.9-architecture-doc-and-task-freshness-gates.md) | 架构文档与任务状态新鲜度门禁 | 2026-10-07 |
+| [ZP-2026-0109.10](./done/ZP-2026-0109.10-chat-persistence-boundary.md) | Chat SQLite 与 LocalStorage 持久化边界 | 2026-10-07 |
+| [ZP-2026-0110](./done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md) | 内置项目说明书与 Agent 按需加载 Skill | 2026-10-07 |
+| [ZP-2026-0100](./done/ZP-2026-0100-action-template-effect-viewer.md) | 动作模板展览页与蓝图 Inspector 正式落实 | 2026-10-06 |
+| [ZP-2026-0109.11](./done/ZP-2026-0109.11-diagnostics-utf8-truncation-hardening.md) | Native Diagnostics UTF-8 截断与大小上限加固 | 2026-10-06 |
+| [ZP-2026-0105](./done/ZP-2026-0105-action-template-library-and-current-pet.md) | 动作模板库与当前桌宠动作分区 | 2026-10-05 |
+| [ZP-2026-0106](./done/ZP-2026-0106-action-template-registry-single-source.md) | 动作模板 V1 Registry 单一事实源迁移 | 2026-10-05 |
+| [ZP-2026-0107](./done/ZP-2026-0107-explicit-action-template-playback.md) | 拆分摇摆与探头模板并取消槽位隐式播放 | 2026-10-05 |
+| [ZP-2026-0101](./done/ZP-2026-0101-action-template-definition-and-authoring.md) | 动作模板数据结构与用户创作能力 | 2026-10-04 |
+| [ZP-2026-0102](./done/ZP-2026-0102-action-template-runtime-consistency.md) | 动作模板预览、复制与运行时表现一致性 | 2026-10-04 |
+| [ZP-2026-0103](./done/ZP-2026-0103-action-template-catalog-convergence.md) | 动作模板重复效果收敛 | 2026-10-04 |
+| [ZP-2026-0104](./done/ZP-2026-0104-action-template-visual-family-convergence.md) | 动作模板视觉同类项收敛 | 2026-10-04 |
+| [ZP-2026-0086](./done/ZP-2026-0086-ai-first-run-setup-and-preview-route.md) | AI 首次启动配置向导与无配置体验路径 | 2026-10-02 |
+| [ZP-2026-0088](./done/ZP-2026-0088-ai-model-catalog-discovery-and-capability-safety.md) | AI 模型目录、发现与能力安全 | 2026-10-02 |
+| [ZP-2026-0091](./done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) | AI 设置首配界面与服务商选择简化 | 2026-10-02 |
+| [ZP-2026-0092](./done/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md) | AI Provider 开源对标与长期文档基线 | 2026-10-02 |
+| [ZP-2026-0099](./done/ZP-2026-0099-story-product-line-freeze.md) | 冻结风铃镇（异闻簿）产品线并封存代码入口 | 2026-10-02 |
+| [ZP-2026-0090](./done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) | 智谱 ZCode 对标的 BigModel / Z.ai 连接路线 | 2026-09-29 |
+| [ZP-2026-0096](./done/ZP-2026-0096-neutral-hover-language.md) | 统一普通 hover 的中性视觉语言 | 2026-09-29 |
+| [ZP-2026-0019](./done/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-28 |
+| [ZP-2026-0080](./done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) | 旧 native AI 聊天 adapter 退场裁决 | 2026-09-28 |
+| [ZP-2026-0083](./done/ZP-2026-0083-role-aware-hatch-interaction-profile.md) | Role-Aware Hatch Interaction Profile | 2026-09-28 |
+| [ZP-2026-0094](./done/ZP-2026-0094-windows-window-chrome-refactor.md) | Windows 窗体总体重构 | 2026-09-28 |
+| [ZP-2026-0095](./done/ZP-2026-0095-windows-custom-titlebar.md) | Windows 定制顶栏与一体化工具窗口 | 2026-09-28 |
+| [ZP-2026-0015](./done/ZP-2026-0015-data-integrity-review-fixes.md) | Data integrity and resource loading review fixes | 2026-09-27 |
+| [ZP-2026-0033](./done/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-27 |
+| [ZP-2026-0073](./done/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用工具契约与桌宠包 Inbox 导入闭环 | 2026-09-27 |
+| [ZP-2026-0005](./done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 Migration Roadmap | 2026-09-26 |
+| [ZP-2026-0017](./done/ZP-2026-0017-native-ai-response-budget.md) | Native AI provider response body budget | 2026-09-26 |
+| [ZP-2026-0022](./done/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-26 |
+| [ZP-2026-0030](./done/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-26 |
+| [ZP-2026-0065](./done/ZP-2026-0065-hatch-transparent-bounds-false-positive.md) | Hatch 抠图产物被透明边界判定误判为贴边 | 2026-09-26 |
+| [ZP-2026-0071](./done/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-26 |
+| [ZP-2026-0072](./done/ZP-2026-0072-avatar-crop-editor-ux.md) | 头像裁切编辑器全图与裁切框交互优化 | 2026-09-26 |
+| [ZP-2026-0077](./done/ZP-2026-0077-pet-click-through-hit-test-hardening.md) | 桌宠透明区域点击穿透与命中测试加固 | 2026-09-26 |
+| [ZP-2026-0049](./done/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-25 |
+| [ZP-2026-0079](./done/ZP-2026-0079-suite-persona-projection-leak-repair.md) | 套组人设跨套组污染修复与本机数据修复 | 2026-09-25 |
+| [ZP-2026-0074](./done/ZP-2026-0074-character-knowledge-skill-mvp.md) | 桌宠角色知识 Skill MVP：单文本 lore 包、.zpet 分享与按段召回 | 2026-09-24 |
+| [ZP-2026-0068](./done/ZP-2026-0068-action-chain-portable-contract.md) | Portable Action Chain Contract for Shared Pet Suites | 2026-09-23 |
+| [ZP-2026-0070](./done/ZP-2026-0070-legacy-preferences-read-path-removal.md) | 删除 legacy preferences 自动迁移读取路径，收敛为手动运维通道 | 2026-09-23 |
 | [ZP-2026-0064](./done/ZP-2026-0064-windows-nsis-ci-and-single-instance.md) | Windows NSIS CI 实构建与单实例保护 | 2026-09-22 |
+| [ZP-2026-0069](./done/ZP-2026-0069-preferences-isolated-e2e.md) | Preferences 隔离 E2E 验收 | 2026-09-22 |
 | [ZP-2026-0057](./done/ZP-2026-0057-app-backup.md) | 应用备份包与可选加密 AI 凭据 | 2026-09-20 |
 | [ZP-2026-0058](./done/ZP-2026-0058-backup-bundled-pets.md) | 备份跳过未修改的内置桌宠 | 2026-09-20 |
 | [ZP-2026-0059](./done/ZP-2026-0059-remove-embedded-settings-panel-residue.md) | 拆除主窗口内嵌设置面板残留路径 | 2026-09-20 |
@@ -84,7 +153,6 @@
 | [ZP-2026-0044](./done/ZP-2026-0044-story-layout-polish.md) | 异闻簿入口、阅读与交谈布局优化 | 2026-09-17 |
 | [ZP-2026-0034](./done/ZP-2026-0034-console-collapsible-navigation.md) | 控制台可折叠导航 | 2026-09-16 |
 | [ZP-2026-0035](./done/ZP-2026-0035-ai-connection-session-selection.md) | AI 连接管理与会话选模分离 | 2026-09-16 |
-| [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-09-16 |
 | [ZP-2026-0038](./done/ZP-2026-0038-companion-adventure-v2.md) | 小Z共同探索剧情第二版 | 2026-09-16 |
 | [ZP-2026-0024](./done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | 2026-09-15 |
 | [ZP-2026-0025](./done/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | 2026-09-15 |
@@ -100,6 +168,12 @@
 | [ZP-2026-0013](./done/ZP-2026-0013-action-group-canonical-writes.md) | 动作组 V2 写入与投影收敛 | 2026-09-08 |
 | [ZP-2026-0014](./done/ZP-2026-0014-blueprint-independent-action-nodes.md) | 蓝图独立动作节点与素材总览退场 | 2026-09-08 |
 | [ZP-2026-0011](./done/ZP-2026-0011-docs-governance-v2.md) | 文档治理：AI 协作项目文档范式 v2.0 落地 | 2026-09-04 |
+
+## invalid
+
+| ID | 任务 | 更新 |
+| --- | --- | --- |
+| [ZP-2026-0004](./invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize Native Drag Leaves Click-through Temporarily Stale | 2026-09-26 |
 
 ## 历史区（迁移前存量）
 

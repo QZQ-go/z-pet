@@ -1,0 +1,22 @@
+{
+  "format": "z-pet-skill-frontmatter-parity",
+  "version": 1,
+  "lengthUnit": "unicode-scalar-value",
+  "cases": [
+    {"id": "missing-block", "markdown": "# Body", "expected": {"unknown": {}}},
+    {"id": "unterminated", "markdown": "---\nname: skill\ndescription: missing close", "expected": {"unknown": {}}},
+    {"id": "missing-name", "markdown": "---\ndescription: valid\n---", "expected": {"description": "valid", "unknown": {}}},
+    {"id": "quoted-whitespace", "markdown": "---\r\nname: skill\r\ndescription: \"  padded  \"\r\nx-field: '  opaque  '\r\n---\r\n", "expected": {"name": "skill", "description": "  padded  ", "unknown": {"x-field": "  opaque  "}}},
+    {"id": "indented", "markdown": "---\nname: skill\n  description: ignored\n---", "expected": {"name": "skill", "unknown": {}}},
+    {"id": "unicode", "markdown": "---\nname: skill\ndescription: \u4e2d\u6587 \ud83d\ude42\n---", "expected": {"name": "skill", "description": "\u4e2d\u6587 \ud83d\ude42", "unknown": {}}},
+    {"id": "unknown-name-token", "markdown": "---\nname: no.dot\ndescription: valid\n---", "expected": {"description": "valid", "unknown": {}}},
+    {"id": "control", "markdown": "---\nname: skill\ndescription: a\u0000b\nx-field: a\u0085b\n---", "expected": {"name": "skill", "unknown": {}}},
+    {"id": "boundary-c1-control", "markdown": "---\nname: skill\ndescription: \u0085blocked\n---", "expected": {"name": "skill", "unknown": {}}},
+    {"id": "unicode-line-separator", "markdown": "---\nname: skill\ndescription: a\u2028b\n---", "expected": {"name": "skill", "description": "a\u2028b", "unknown": {}}},
+    {"id": "bom-delimiter", "markdown": "\ufeff---\nname: skill\ndescription: valid\n---", "expected": {"name": "skill", "description": "valid", "unknown": {}}},
+    {"id": "prototype-field", "markdown": "---\nname: skill\ndescription: valid\n__proto__: opaque\n---", "expected": {"name": "skill", "description": "valid", "unknown": {"__proto__": "opaque"}}},
+    {"id": "quoted-name-padding", "markdown": "---\nname: ' skill '\ndescription: valid\n---", "expected": {"description": "valid", "unknown": {}}},
+    {"id": "unicode-at-limit", "markdown": "", "repeatDescription": {"text": "\ud83d\ude42", "count": 1024}, "expectedRepeat": true},
+    {"id": "unicode-over-limit", "markdown": "", "repeatDescription": {"text": "\ud83d\ude42", "count": 1025}, "expected": {"name": "skill", "unknown": {}}}
+  ]
+}

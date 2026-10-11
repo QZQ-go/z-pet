@@ -1,4 +1,0 @@
-interface:
-  display_name: "Z-Pet Submodule Delivery"
-  short_description: "Deliver z-pet-tool submodule changes"
-  default_prompt: "Use $z-pet-submodule-delivery when modifying tools/z-pet-tool."

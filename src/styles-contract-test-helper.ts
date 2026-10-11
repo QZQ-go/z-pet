@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import {
 	type PetActionEffectPreset,
 } from './runtime/pet-motion-contract';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './runtime/pet-action-template-catalog';
+import { getBuiltInPetActionTemplateEntries } from './runtime/pet-action-template-registry';
 import { readStylesheet } from './stylesheet-test-helper';
 
 export const styles = readStylesheet(new URL('./styles.css', import.meta.url));
@@ -15,6 +15,7 @@ export const consoleStyles = readFileSync(new URL('./styles/console.css', import
 export const consoleAiSettingsStyles = readFileSync(new URL('./styles/console-ai-settings.css', import.meta.url), 'utf8');
 export const consoleControlsStyles = readFileSync(new URL('./styles/console-controls.css', import.meta.url), 'utf8');
 export const consoleDividerStyles = readFileSync(new URL('./styles/console-divider.css', import.meta.url), 'utf8');
+export const consoleAssistantSkillsStyles = readFileSync(new URL('./styles/console-assistant-skills.css', import.meta.url), 'utf8');
 export const consoleTraitsStyles = readFileSync(new URL('./styles/console-traits.css', import.meta.url), 'utf8');
 export const consoleSuiteStyles = readFileSync(new URL('./styles/console-suite.css', import.meta.url), 'utf8');
 export const consoleResponsiveStyles = readFileSync(new URL('./styles/console-responsive.css', import.meta.url), 'utf8');
@@ -33,12 +34,16 @@ export const playgroundStyles = readFileSync(new URL('./styles/playground.css', 
 export const labStyles = readFileSync(new URL('./styles/lab.css', import.meta.url), 'utf8');
 export const playgroundUiGovernanceStyles = readFileSync(new URL('./styles/playground-ui-governance.css', import.meta.url), 'utf8');
 export const chatStyles = readFileSync(new URL('./styles/chat.css', import.meta.url), 'utf8');
+export const chatAssistantStyles = readFileSync(new URL('./styles/chat-assistant.css', import.meta.url), 'utf8');
+export const chatStoryStyles = readFileSync(new URL('./styles/chat-story.css', import.meta.url), 'utf8');
+export const windowChromeStyles = readFileSync(new URL('./styles/window-chrome.css', import.meta.url), 'utf8');
+export const petReplyBubbleStyles = readFileSync(new URL('./styles/pet-reply-bubble.css', import.meta.url), 'utf8');
 export const responsiveStyles = readFileSync(new URL('./styles/responsive.css', import.meta.url), 'utf8');
 
 export const runtimeOnceActionPresets = Array.from(new Set(
-	PET_ACTION_REVIEW_CANONICAL_ITEMS
-		.filter((item) => item.runtimeRegistered && item.playbackType === 'once')
-		.flatMap((item) => item.effectPresets),
+	getBuiltInPetActionTemplateEntries()
+		.filter((entry) => entry.runtimeRegistered && entry.definition.motion.playbackType === 'once')
+		.flatMap((entry) => entry.definition.motion.effectPresets),
 ));
 
 export const oncePresetCssContracts: Partial<Record<PetActionEffectPreset, {

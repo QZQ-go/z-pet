@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-	loadPetPreferences,
-	PREFERENCES_KEY,
-	savePetPreferences,
-} from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
+import * as avatarCropDialog from "./avatar-crop-dialog";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -28,6 +25,17 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
+const readPetImageDataUrl = vi.hoisted(() =>
+	vi.fn(async (_src: string): Promise<{
+		mime: "image/png" | "image/webp";
+		bytes: Uint8Array;
+	} | null> => null),
+);
+
+vi.mock("../asset-store/pet-image-data-url", () => ({
+	readPetImageDataUrl: (src: string) => readPetImageDataUrl(src),
+}));
+
 function openTraitsPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
 }
@@ -36,16 +44,19 @@ describe("traits-panel", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
+		readPetImageDataUrl.mockReset();
+		readPetImageDataUrl.mockImplementation(async () => null);
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("switches to the pet-traits page and saves compact persona inputs to suite persona", () => {
+	it("switches to the pet-traits page and saves compact persona inputs to suite persona", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -61,12 +72,20 @@ describe("traits-panel", () => {
 		expect(
 			root.querySelector(".pet-console-traits-preview__image"),
 		).not.toBeNull();
+		const idlePreviewStage = root.querySelector<HTMLElement>(
+			'[data-traits-preview-stage="idle"]',
+		);
+		expect(idlePreviewStage?.getAttribute("data-pet-applied-action-id")).toBeNull();
+		expect(idlePreviewStage?.getAttribute("data-pet-playback-mode")).toBeNull();
+		expect(idlePreviewStage?.getAttribute("data-pet-effect-presets")).toBeNull();
+		expect(idlePreviewStage?.getAttribute("data-pet-idle-motion")).toBe("active");
+		expect(idlePreviewStage?.getAttribute("data-pet-idle-motion-mode")).toBe("idle");
 		expect(
 			root.querySelector(".pet-console-traits-form"),
 		).not.toBeNull();
-		expect(
-			root.querySelector('[data-traits-setting="avatarSrc"]'),
-		).not.toBeNull();
+		expect(root.querySelector('[data-traits-setting="avatarSrc"]')).toBeNull();
+		expect(root.querySelector('[data-traits-avatar-edit]')).not.toBeNull();
+		expect(root.querySelector('[data-traits-avatar-use-idle]')).toBeNull();
 		expect(
 			root
 				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
@@ -127,6 +146,15 @@ describe("traits-panel", () => {
 			throw new Error("Expected pet traits controls to mount");
 		}
 		expect(soulInput.rows).toBe(4);
+		// ZP-2026-0097.5 批次 B：traits 编辑 textarea 直接消费共享 quiet 变体，
+		// 领域尺寸改用 traits 页面命名；旧 pet-console-textarea--* 兼容 class 退役。
+		for (const textarea of [identityInput, soulInput, preferenceInput]) {
+			expect(textarea.classList.contains("pet-ui-textarea--quiet")).toBe(true);
+			expect(textarea.className).not.toMatch(/pet-console-textarea--/);
+		}
+		expect(identityInput.classList.contains("pet-console-traits-textarea--compact")).toBe(true);
+		expect(soulInput.classList.contains("pet-console-traits-textarea--large")).toBe(true);
+		expect(preferenceInput.classList.contains("pet-console-traits-textarea--compact")).toBe(true);
 
 		nameInput.value = "阿桃";
 		identityInput.value = "一只桃子味的桌面陪伴者。";
@@ -138,6 +166,7 @@ describe("traits-panel", () => {
 		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
 		preferenceInput.dispatchEvent(new Event("input", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(root.querySelector("[data-traits-object-summary]")).toBeNull();
 		expect(root.querySelector(".pet-console-traits-read .pet-ui-list-row"))
 			.toBeNull();
@@ -153,7 +182,7 @@ describe("traits-panel", () => {
 			root.querySelector('[data-traits-read-value="soulPrompt"]')?.textContent,
 		).toContain("温柔但会接梗");
 
-		const savedPreferences = loadPetPreferences(storage);
+		const savedPreferences = readSandboxPreferences(storage);
 		expect(savedPreferences.aiPersona).toMatchObject({
 			identity: {
 				name: "阿桃",
@@ -173,7 +202,7 @@ describe("traits-panel", () => {
 		);
 
 		const rerenderedRoot = document.createElement("div");
-		mountPetConsoleApp(rerenderedRoot, {
+		await mountPetConsoleApp(rerenderedRoot, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -188,12 +217,13 @@ describe("traits-panel", () => {
 	it("copies the current persona text from the traits inspector", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
 			Promise.resolve(),
 		);
 		vi.stubGlobal("navigator", { clipboard: { writeText } });
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -207,7 +237,7 @@ describe("traits-panel", () => {
 		expect(copyAction?.disabled).toBe(false);
 
 		copyAction?.click();
-		await Promise.resolve();
+		await flushMicrotasks(12);
 
 		expect(writeText).toHaveBeenCalledWith(
 			expect.stringContaining("名称：猫娘小Z"),
@@ -225,9 +255,10 @@ describe("traits-panel", () => {
 		expect(copyAction?.disabled).toBe(true);
 	});
 
-	it("renders full read-only persona fields and clamps them to the available row height", () => {
+	it("renders full read-only persona fields and clamps them to the available row height", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const getBoundingClientRectSpy = vi
 			.spyOn(HTMLElement.prototype, "getBoundingClientRect")
 			.mockImplementation(function getMockRect(this: HTMLElement) {
@@ -244,7 +275,7 @@ describe("traits-panel", () => {
 				return { height: 0 } as DOMRect;
 			});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -288,74 +319,16 @@ describe("traits-panel", () => {
 		soulInput.value = "短人设";
 		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(soulValue?.textContent).toBe("短人设");
 	});
 
-	it("saves uploaded square avatars and rejects non-square images", async () => {
+	it("does not expose alternate avatar image sources", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const imageDimensions = new Map<string, { width: number; height: number }>();
+		vi.stubGlobal("localStorage", storage);
 
-		class MockFileReader {
-			result: string | ArrayBuffer | null = null;
-			private listeners = new Map<string, Array<() => void>>();
-
-			addEventListener(type: string, listener: () => void): void {
-				const existing = this.listeners.get(type) ?? [];
-				existing.push(listener);
-				this.listeners.set(type, existing);
-			}
-
-			readAsDataURL(file: File): void {
-				this.result =
-					file.name === "square.webp"
-						? "data:image/webp;base64,SQUARE"
-						: "data:image/webp;base64,WIDE";
-				for (const listener of this.listeners.get("load") ?? []) {
-					listener();
-				}
-			}
-		}
-
-		class MockImage {
-			naturalWidth = 0;
-			naturalHeight = 0;
-			width = 0;
-			height = 0;
-			private listeners = new Map<string, Array<() => void>>();
-
-			addEventListener(type: string, listener: () => void): void {
-				const existing = this.listeners.get(type) ?? [];
-				existing.push(listener);
-				this.listeners.set(type, existing);
-			}
-
-			set src(value: string) {
-				const dimensions = imageDimensions.get(value) ?? { width: 1, height: 1 };
-				this.naturalWidth = dimensions.width;
-				this.naturalHeight = dimensions.height;
-				this.width = dimensions.width;
-				this.height = dimensions.height;
-				queueMicrotask(() => {
-					for (const listener of this.listeners.get("load") ?? []) {
-						listener();
-					}
-				});
-			}
-		}
-
-		imageDimensions.set("data:image/webp;base64,SQUARE", {
-			width: 128,
-			height: 128,
-		});
-		imageDimensions.set("data:image/webp;base64,WIDE", {
-			width: 128,
-			height: 96,
-		});
-		vi.stubGlobal("FileReader", MockFileReader);
-		vi.stubGlobal("Image", MockImage);
-
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -363,75 +336,34 @@ describe("traits-panel", () => {
 		openTraitsPanel(root);
 		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 
-		const avatarInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="avatarSrc"]',
-		);
-
-		if (!avatarInput) {
-			throw new Error("Expected avatar upload input to mount");
-		}
-
-		Object.defineProperty(avatarInput, "files", {
-			value: [new File(["wide"], "wide.webp", { type: "image/webp" })],
-			configurable: true,
-		});
-		avatarInput.dispatchEvent(new Event("change", { bubbles: true }));
-		await new Promise((resolve) => setTimeout(resolve, 0));
-
-		expect(root.querySelector("[data-traits-avatar-status]")?.textContent).toBe(
-			"头像必须是方形图片。",
-		);
-		expect(
-			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(false);
-		expect(
-			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(true);
-
-		Object.defineProperty(avatarInput, "files", {
-			value: [new File(["square"], "square.webp", { type: "image/webp" })],
-			configurable: true,
-		});
-		avatarInput.dispatchEvent(new Event("change", { bubbles: true }));
-		await new Promise((resolve) => setTimeout(resolve, 0));
-
-		expect(root.querySelector("[data-traits-avatar-status]")?.textContent).toBe(
-			"",
-		);
-		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toBe(
-			"data:image/webp;base64,SQUARE",
-		);
-		expect(
-			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.src,
-		).toBe("data:image/webp;base64,SQUARE");
-		expect(
-			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(false);
-		expect(
-			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(true);
+		expect(root.querySelector('[data-traits-setting="avatarSrc"]')).toBeNull();
+		expect(root.querySelector('[data-traits-avatar-use-idle]')).toBeNull();
+		expect(root.querySelector("[data-traits-avatar-edit]")).not.toBeNull();
 
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-reset]")?.click();
 
-		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toBeUndefined();
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).aiPersona?.identity.avatarSrc).toBeUndefined();
 		expect(
 			root
 				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
 				?.getAttribute("src"),
-		).toContain("pet-xiaoz-avatar");
+		).toBeNull();
 		expect(
 			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(false);
+		).toBe(true);
 		expect(
 			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(true);
+		).toBe(false);
 	});
 
-	it("renders the active suite idle visual in the traits preview stage", () => {
+	it("uses the active suite idle visual for both the preview and avatar editor", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		const openCrop = vi.spyOn(avatarCropDialog, "openAvatarCropDialog").mockResolvedValue();
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			appearanceSources: {
 				idle: "/ganyu-idle.webp",
@@ -439,7 +371,7 @@ describe("traits-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -451,14 +383,91 @@ describe("traits-panel", () => {
 				".pet-console-traits-preview__image",
 			)?.src,
 		).toContain("/ganyu-idle.webp");
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
+		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
+		expect(openCrop).toHaveBeenCalledWith(expect.objectContaining({ src: "/ganyu-idle.webp" }));
 	});
 
-	it("folds existing sectioned AI persona data into compact editable text", () => {
+	it("merges newly installed avatar assets into the runtime registry after saving a crop", async () => {
+		const root = document.createElement("div");
 		const storage = createStorageStub();
-		storage.setItem(
-			PREFERENCES_KEY,
-			JSON.stringify({
-				aiPersona: {
+		vi.stubGlobal("localStorage", storage);
+
+		// 回归场景（ZP-2026-0071 验收）：裁切保存把成品 / 裁切源安装为 upload 资产，
+		// 但窗口 registry 快照不含它们；后续全量重渲染（切换套组后返回属性页）按
+		// assetRef 解析头像会退化为未设置。保存路径必须就地合并新条目。
+		const registry: Record<string, unknown> = {};
+		let indexJson: string | null = null;
+		const appDataAssetStoreDriver = {
+			async readIndexJson() {
+				return indexJson;
+			},
+			async writeIndexJson(json: string) {
+				indexJson = json;
+			},
+			async writeAssetFile(path: string) {
+				return path;
+			},
+			async deleteAssetFile() {},
+			async resolveAssetFilePath(path: string) {
+				return `/abs/${path}`;
+			},
+			assetPathToSrc: (path: string) => `asset://resolved${path}`,
+		};
+
+		const pngBytes = new Uint8Array(24);
+		pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+		pngBytes.set([0x00, 0x00, 0x00, 0x0d], 8);
+		pngBytes.set([0x49, 0x48, 0x44, 0x52], 12);
+		pngBytes.set([0x00, 0x00, 0x01, 0x00], 16);
+		pngBytes.set([0x00, 0x00, 0x01, 0x00], 20);
+
+		readPetImageDataUrl.mockImplementation(async () => ({
+			mime: "image/png" as const,
+			bytes: pngBytes,
+		}));
+
+		const openCrop = vi
+			.spyOn(avatarCropDialog, "openAvatarCropDialog")
+			.mockImplementation(async ({ onSave }) => {
+				await onSave?.({
+					dataUrl: "data:image/png;base64,AAAA",
+					crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+				});
+			});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			installedAssetRegistry: registry as never,
+			appDataAssetStoreDriver: appDataAssetStoreDriver as never,
+		});
+
+		openTraitsPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
+		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
+		expect(openCrop).toHaveBeenCalled();
+		await flushMicrotasks(16);
+
+		const mergedAssetIds = Object.keys(registry).filter((assetId) =>
+			assetId.startsWith("user:upload/avatar-"),
+		);
+		expect(mergedAssetIds.length).toBeGreaterThanOrEqual(1);
+		for (const assetId of mergedAssetIds) {
+			const entry = registry[assetId] as { src: string; hitTestSrc: string };
+			expect(entry.src).toMatch(/^asset:\/\/resolved\/abs\/uploads\/avatar-/);
+			expect(entry.hitTestSrc).toBe(entry.src);
+		}
+	});
+
+	it("folds existing sectioned AI persona data into compact editable text", async () => {
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			aiPersona: {
 					schemaVersion: 1,
 					identity: {
 						name: "夜巡狐",
@@ -486,11 +495,10 @@ describe("traits-panel", () => {
 					},
 					memorySummary: "用户喜欢被叫队长。",
 				},
-			}),
-		);
+		});
 		const root = document.createElement("div");
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -536,7 +544,8 @@ describe("traits-panel", () => {
 		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
 		memorySummaryInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		const savedPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		const savedPreferences = readSandboxPreferences(storage);
 		expect(savedPreferences.aiPersona).toMatchObject({
 			identity: {
 				name: "夜巡狐",
@@ -550,9 +559,10 @@ describe("traits-panel", () => {
 		);
 	});
 
-	it("honors the requested pet-traits section from the url", () => {
+	it("honors the requested pet-traits section from the url", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -560,7 +570,7 @@ describe("traits-panel", () => {
 			"http://localhost:3000/?view=console&section=traits",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});

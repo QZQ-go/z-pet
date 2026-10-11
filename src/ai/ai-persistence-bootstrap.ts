@@ -1,0 +1,281 @@
+import {
+	createMemoryAiCredentialStore,
+	createIntentAiCredentialStore,
+	type AiCredentialStore,
+} from "./ai-credential-store";
+import {
+	type AiSettingsStore,
+	createStorageAiSettingsStore,
+} from "./ai-settings-store";
+import { createTauriAppScopedAiSettingsStore } from "./ai-settings-persistence";
+import { createTauriLocalFileAiCredentialIntentDriver } from "./ai-tauri-credential-persistence";
+import { isTauriRuntime } from "../pet-app/runtime-environment";
+
+/**
+ * AI 配置持久化统一 bootstrap（ZP-2026-0084）。
+ *
+ * 控制台与聊天窗口通过同一状态机解析 settings / credential store：
+ * - Tauri 桌面 → AppData/ai-settings.json 与本机凭据文件，
+ *   加载失败或超时进入 degraded，不允许静默回退 localStorage / 内存实现；
+ * - 纯浏览器（npm run dev demo）→ 显式 browser-local（localStorage 设置 +
+ *   内存凭据，标记 volatile），它不是桌面事实源；
+ * - 超时后底层加载继续执行，晚到的成功结果会恢复 ready 并通知订阅者；
+ *   degraded 状态提供 retry 重新加载 canonical。
+ */
+
+export const AI_PERSISTENCE_BOOTSTRAP_TIMEOUT_MS = 1500;
+
+/** 历史 origin 标签表示桌面持久化；具体目录由 settings / credential store 决定。 */
+export type AiPersistenceOrigin = "app-local-data" | "browser-local";
+
+/** degraded 原因：timeout = 加载窗口内未完成（晚到结果仍可能恢复）；load-failed = canonical 读取失败。 */
+export type AiPersistenceFailureReason = "timeout" | "load-failed";
+
+export interface AiPersistenceReady {
+	status: "ready";
+	origin: AiPersistenceOrigin;
+	aiSettingsStore: AiSettingsStore;
+	aiCredentialStore: AiCredentialStore;
+	/** browser-local 凭据只存在于当前页面会话（显式浏览器沙箱），不写桌面事实源。 */
+	volatileCredentials: boolean;
+}
+
+export interface AiPersistenceDegraded {
+	status: "degraded";
+	origin: "app-local-data";
+	reason: AiPersistenceFailureReason;
+}
+
+export type AiPersistenceOutcome = AiPersistenceReady | AiPersistenceDegraded;
+
+export interface AiPersistenceBootstrapHandle {
+	getOutcome(): AiPersistenceOutcome | undefined;
+	/** 首个 outcome（超时窗口结束或底层确定失败/成功）；不会 reject。 */
+	whenSettled(): Promise<AiPersistenceOutcome>;
+	/** 任一 ready（含晚到结果与重试）；不会 reject。 */
+	whenReady(): Promise<AiPersistenceReady>;
+	subscribe(listener: (outcome: AiPersistenceOutcome) => void): () => void;
+	/** degraded 时重新加载 canonical；ready 状态下是 no-op。 */
+	retry(): void;
+}
+
+export interface BootstrapAiPersistenceOptions {
+	timeoutMs?: number;
+	isTauri?: () => boolean;
+	/** 测试注入的 canonical 构造器；默认走 Tauri AppData store 与本机凭据文件。 */
+	createCanonicalStores?: () => {
+		settings: Promise<AiSettingsStore>;
+		credentials: Promise<AiCredentialStore>;
+	};
+	/** browser-local 的设置存储；默认 window.localStorage。 */
+	browserSettingsStorage?: Pick<Storage, "getItem" | "setItem">;
+}
+
+/**
+ * 显式 browser-local 持久化（ZP-2026-0084）：注入 storage 的浏览器 demo /
+ * 测试通道。localStorage 承载设置、内存实现承载凭据（易失），都不是桌面
+ * 事实源；调用方必须以注入 storage 声明浏览器/测试语义，生产桌面路径
+ * 不得调用。
+ */
+export function createBrowserLocalAiPersistenceOutcome(
+	browserSettingsStorage: Pick<Storage, "getItem" | "setItem">,
+): AiPersistenceReady {
+	return {
+		status: "ready",
+		origin: "browser-local",
+		aiSettingsStore: createStorageAiSettingsStore(browserSettingsStorage),
+		aiCredentialStore: createMemoryAiCredentialStore(),
+		volatileCredentials: true,
+	};
+}
+
+interface Deferred<T> {
+	promise: Promise<T>;
+	resolve: (value: T) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((resolvePromise) => {
+		resolve = resolvePromise;
+	});
+	return { promise, resolve };
+}
+
+function sameOutcome(
+	previous: AiPersistenceOutcome | undefined,
+	next: AiPersistenceOutcome,
+): boolean {
+	if (!previous || previous.status !== next.status) {
+		return false;
+	}
+	return previous.status === "degraded" && next.status === "degraded"
+		? previous.reason === next.reason
+		: true;
+}
+
+function resolveBrowserSettingsStorage(
+	options: BootstrapAiPersistenceOptions,
+): Pick<Storage, "getItem" | "setItem"> {
+	if (options.browserSettingsStorage) {
+		return options.browserSettingsStorage;
+	}
+
+	const storage = (globalThis as { localStorage?: Storage }).localStorage;
+	if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
+		// 无 localStorage 的环境（部分测试运行时）退化为内存实现；这是
+		// browser-local 沙箱内部的读取载体，不影响桌面 canonical 语义。
+		const map = new Map<string, string>();
+		return {
+			getItem: (key: string) => map.get(key) ?? null,
+			setItem: (key: string, value: string) => void map.set(key, value),
+		};
+	}
+	return storage;
+}
+
+function resolveLegacyStorage(): Pick<Storage, "getItem" | "setItem"> | undefined {
+	const storage = (globalThis as { localStorage?: Storage }).localStorage;
+	if (!storage || typeof storage.getItem !== "function" || typeof storage.setItem !== "function") {
+		return undefined;
+	}
+	return storage;
+}
+
+function createDefaultCanonicalStores(): {
+	settings: Promise<AiSettingsStore>;
+	credentials: Promise<AiCredentialStore>;
+} {
+	return {
+		settings: createTauriAppScopedAiSettingsStore({
+			legacyStorage: resolveLegacyStorage(),
+		}),
+		// ZP-2026-0085：桌面凭据走 intent store——只持有已配置 ref 集合，
+		// 明文只在发起 provider 请求前按单个 ref 原生解析。
+		credentials: createIntentAiCredentialStore(
+			createTauriLocalFileAiCredentialIntentDriver(),
+		),
+	};
+}
+
+/**
+ * 窗口级共享 bootstrap（ZP-2026-0084）：同一 WebView 内的所有 AI 消费者
+ * （控制台 / 聊天 / 快速输入 / 故事 / responder 兜底）复用同一 handle，
+ * 避免各自创建第二份持久化实例或隐式 fallback。晚到恢复与重试由各表面
+ * 订阅同一状态机；测试用 `bootstrapAiPersistence` 显式构造隔离实例。
+ */
+let defaultBootstrapHandle: AiPersistenceBootstrapHandle | undefined;
+
+export function getDefaultAiPersistenceBootstrap(): AiPersistenceBootstrapHandle {
+	defaultBootstrapHandle ??= bootstrapAiPersistence();
+	return defaultBootstrapHandle;
+}
+
+/** 测试隔离：重置窗口级共享单例。 */
+export function resetDefaultAiPersistenceBootstrapForTests(): void {
+	defaultBootstrapHandle = undefined;
+}
+
+export function bootstrapAiPersistence(
+	options: BootstrapAiPersistenceOptions = {},
+): AiPersistenceBootstrapHandle {
+	const isTauri = options.isTauri ?? isTauriRuntime;
+
+	// 纯浏览器 demo：显式 browser-local，永不触碰桌面事实源。
+	if (!isTauri()) {
+		const ready = createBrowserLocalAiPersistenceOutcome(
+			resolveBrowserSettingsStorage(options),
+		);
+		return {
+			getOutcome: () => ready,
+			whenSettled: () => Promise.resolve(ready),
+			whenReady: () => Promise.resolve(ready),
+			subscribe: () => () => undefined,
+			retry: () => undefined,
+		};
+	}
+
+	const listeners = new Set<(outcome: AiPersistenceOutcome) => void>();
+	const settled = createDeferred<AiPersistenceOutcome>();
+	const ready = createDeferred<AiPersistenceReady>();
+	const createCanonicalStores = options.createCanonicalStores ?? createDefaultCanonicalStores;
+	const timeoutMs = options.timeoutMs ?? AI_PERSISTENCE_BOOTSTRAP_TIMEOUT_MS;
+	let outcome: AiPersistenceOutcome | undefined;
+	let attempt = 0;
+
+	function publish(next: AiPersistenceOutcome): void {
+		if (sameOutcome(outcome, next)) {
+			return;
+		}
+		outcome = next;
+		settled.resolve(next);
+		if (next.status === "ready") {
+			ready.resolve(next);
+		}
+		for (const listener of [...listeners]) {
+			listener(next);
+		}
+	}
+
+	function loadCanonical(): void {
+		const currentAttempt = ++attempt;
+		const isStale = (): boolean => currentAttempt !== attempt;
+
+		let timedOut = false;
+		const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+			if (isStale()) {
+				return;
+			}
+			timedOut = true;
+			publish({ status: "degraded", origin: "app-local-data", reason: "timeout" });
+		}, timeoutMs);
+
+		const stores = createCanonicalStores();
+		Promise.all([stores.settings, stores.credentials])
+			.then(([aiSettingsStore, aiCredentialStore]) => {
+				clearTimeout(timer);
+				if (isStale()) {
+					return;
+				}
+				publish({
+					status: "ready",
+					origin: "app-local-data",
+					aiSettingsStore,
+					aiCredentialStore,
+					volatileCredentials: false,
+				});
+			})
+			.catch(() => {
+				clearTimeout(timer);
+				if (isStale() || timedOut) {
+					// 超时已经发布了 degraded；晚到的失败不再覆盖当前状态，
+					// 但也绝不把晚到的失败当作成功。
+					return;
+				}
+				publish({ status: "degraded", origin: "app-local-data", reason: "load-failed" });
+			});
+	}
+
+	loadCanonical();
+
+	return {
+		getOutcome: () => outcome,
+		whenSettled: () => settled.promise,
+		whenReady: () => ready.promise,
+		subscribe(listener) {
+			listeners.add(listener);
+			if (outcome) {
+				listener(outcome);
+			}
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		retry() {
+			if (outcome?.status === "ready") {
+				return;
+			}
+			loadCanonical();
+		},
+	};
+}

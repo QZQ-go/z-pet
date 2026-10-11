@@ -465,7 +465,7 @@ export function createMemoryPetChatHistoryStore(seed?: unknown): PetChatHistoryS
   );
 }
 
-export function createStoragePetChatHistoryStore(storage: PetChatHistoryStorage): PetChatHistoryStore {
+export function createStoragePetChatHistoryStore(storage: PetChatHistoryStorage, options: { strictRead?: boolean } = {}): PetChatHistoryStore {
 	// Development reset: the previous generation is explicitly discarded and never imported.
 	storage.removeItem(OBSOLETE_PET_CHAT_HISTORY_KEY);
 	const readSnapshot = (): PetChatHistorySnapshot => {
@@ -473,7 +473,8 @@ export function createStoragePetChatHistoryStore(storage: PetChatHistoryStorage)
 
 		try {
 			stored = storage.getItem(PET_CHAT_HISTORY_KEY);
-		} catch {
+		} catch (error) {
+			if (options.strictRead) throw error;
 			return createEmptyPetChatHistorySnapshot();
 		}
 

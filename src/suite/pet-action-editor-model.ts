@@ -5,13 +5,15 @@ import {
 	adaptAppliedPetActionForMode,
 	adaptAppliedPetActionForModeResult,
 	getAppliedPetActionsForMode,
+	getSlotLocalAppliedPetActionsForMode,
 	getRuntimeActionTemplateCatalogEntries,
 	getRuntimeActionTemplateCatalog,
 	type PetAppliedPetAction,
 	resolveDefaultAppliedActionIdForMode,
 } from "../runtime/pet-applied-actions";
 import { getRequiredMotionDurationMsForPresets } from "../runtime/pet-motion-contract";
-import { resolveAppliedActionLivePlaybackMode } from "../runtime/pet-motion-lifecycle";
+import { resolveAppliedActionLivePlaybackMode, resolveAppliedActionMotionDurationMs } from "../runtime/pet-motion-lifecycle";
+import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 
 export interface PetActionGroupSetting {
 	durationMs: number;
@@ -26,6 +28,7 @@ export interface PetActionEditorModelInput {
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	actionGroups?: PetActionEditorSuiteActionGroupInput[];
+	actionTemplates?: readonly PetActionTemplateDefinitionV1[];
 	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
 	actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
 	removedActionEditorActionGroupIds?: string[];
@@ -79,6 +82,20 @@ export interface PetActionEditorActionGroupEditableProjection {
 	isCustomized: boolean;
 }
 
+export type PetActionTemplateCandidateScope =
+	| "slot-local"
+	| "shared-representative"
+	| "cross-slot";
+
+const ACTION_TEMPLATE_CANDIDATE_GROUP_LABELS: Record<
+	PetActionTemplateCandidateScope,
+	string
+> = {
+	"slot-local": "当前动作组模板",
+	"shared-representative": "共享代表模板",
+	"cross-slot": "其他动作组模板",
+};
+
 export interface PetActionEditorActionGroupResolvedVisual {
 	src: string;
 	hitTestSrc: string;
@@ -118,6 +135,15 @@ export interface PetActionEditorActionGroupSummary {
 		message?: string;
 	}>;
 	availableAppliedActions: Array<{ id: string; label: string }>;
+	templateCandidateGroups: Array<{
+		scope: PetActionTemplateCandidateScope;
+		label: string;
+		options: Array<{
+			id: string;
+			label: string;
+			baseSlot: PetVisualSlot;
+		}>;
+	}>;
 	defaultAppliedActionId: string | null;
 	selectedAppliedActionId: string | null;
 	runtimeSelectedAppliedActionId: string | null;
@@ -136,6 +162,8 @@ export interface PetActionEditorActionGroupSummary {
 	previewTemplatePlaybackType: "once" | "loop" | null;
 	previewRuntimePlaybackType: "once" | "loop" | null;
 	previewAppliedActionEffectPresets: string;
+	previewAppliedActionMotionCycleMs: number | null;
+	previewAppliedActionMotionDurationMs: number | null;
 	requiredMotionDurationMs: number | null;
 	hasRuntimeAction: boolean;
 	stateGroupId: PetActionEditorStateGroupId;
@@ -171,6 +199,7 @@ export interface PetActionEditorActionGroup {
 
 export interface PetActionEditorModel {
 	actionGroups: PetActionEditorActionGroup[];
+	actionTemplates?: readonly PetActionTemplateDefinitionV1[];
 }
 
 const DEFAULT_ACTION_DURATION_MS = 5_000;
@@ -527,6 +556,7 @@ function createCreatedActionEditorActionGroup(
 	createdActionGroup: PetActionEditorCreatedActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetActionEditorActionGroup {
 	const definition = createCreatedActionGroupDefinition(createdActionGroup);
 	const imageSrc = createdActionGroup.imageSrc?.trim();
@@ -542,7 +572,7 @@ function createCreatedActionEditorActionGroup(
 		createdActionGroup.visualSlot,
 		definition,
 		editableProjection,
-		{ useRuntimeActionTemplateCatalog: true },
+		{ useRuntimeActionTemplateCatalog: true, templateDefinitions },
 	);
 	const editable = {
 		...editableProjection,
@@ -588,6 +618,7 @@ function createBuiltInSuiteActionEditorActionGroup(
 	suiteActionGroup: PetActionEditorSuiteActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetActionEditorActionGroup | null {
 	const definition = ACTION_EDITOR_ACTION_GROUP_DEFINITION_BY_ID[suiteActionGroup.id];
 
@@ -604,6 +635,7 @@ function createBuiltInSuiteActionEditorActionGroup(
 		definition.visualSlot,
 		definition,
 		editableProjection,
+		{ templateDefinitions },
 	);
 	const editable = {
 		...editableProjection,
@@ -638,12 +670,14 @@ function createSuiteActionEditorActionGroup(
 	suiteActionGroup: PetActionEditorSuiteActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetActionEditorActionGroup | null {
 	if (isBuiltInActionEditorActionGroupId(suiteActionGroup.id)) {
 		return createBuiltInSuiteActionEditorActionGroup(
 			suiteActionGroup,
 			appearanceSources,
 			materialPoolsByActionGroupId,
+			templateDefinitions,
 		);
 	}
 
@@ -655,6 +689,7 @@ function createSuiteActionEditorActionGroup(
 		suiteActionGroup,
 		appearanceSources,
 		materialPoolsByActionGroupId,
+		templateDefinitions,
 	);
 }
 
@@ -819,24 +854,38 @@ function normalizeMaterialProjectionAssetRef(
 	return assetRef;
 }
 
+function resolveActionTemplateCandidateScope(
+	slot: PetVisualSlot,
+	localCandidateIds: ReadonlySet<string>,
+	action: PetAppliedPetAction,
+): PetActionTemplateCandidateScope {
+	if (action.definition.baseSlot === slot) {
+		return "slot-local";
+	}
+
+	return localCandidateIds.has(action.reviewActionId)
+		? "shared-representative"
+		: "cross-slot";
+}
+
 function createActionGroupSummary(
 	slot: PetVisualSlot,
 	definition: PetActionEditorActionGroupDefinition,
 	editable: PetActionEditorActionGroupEditableProjection,
-	options: { useRuntimeActionTemplateCatalog?: boolean } = {},
+	options: { useRuntimeActionTemplateCatalog?: boolean; templateDefinitions?: readonly PetActionTemplateDefinitionV1[] } = {},
 ): PetActionEditorActionGroupSummary {
 	const appliedActions =
 		options.useRuntimeActionTemplateCatalog || definition.behaviorState !== "idle"
-		? getRuntimeActionTemplateCatalog()
+		? getRuntimeActionTemplateCatalog(options.templateDefinitions)
 				.map((action) =>
-					adaptAppliedPetActionForMode(action.reviewActionId, slot),
+					adaptAppliedPetActionForMode(action.reviewActionId, slot, options.templateDefinitions),
 				)
 				.filter((action): action is PetAppliedPetAction => action !== null)
-		: getAppliedPetActionsForMode(slot);
+		: getAppliedPetActionsForMode(slot, options.templateDefinitions);
 	const templateCatalogEntries =
 		options.useRuntimeActionTemplateCatalog || definition.behaviorState !== "idle"
-			? getRuntimeActionTemplateCatalogEntries().map((entry) => {
-					const adaptation = adaptAppliedPetActionForModeResult(entry.id, slot);
+					? getRuntimeActionTemplateCatalogEntries(options.templateDefinitions).map((entry) => {
+					const adaptation = adaptAppliedPetActionForModeResult(entry.id, slot, options.templateDefinitions);
 
 					return {
 						id: entry.id,
@@ -852,7 +901,7 @@ function createActionGroupSummary(
 							: {}),
 					};
 				})
-			: getAppliedPetActionsForMode(slot).map((action) => ({
+			: getAppliedPetActionsForMode(slot, options.templateDefinitions).map((action) => ({
 					id: action.reviewActionId,
 					label: resolveActionEditorAppliedActionLabel(slot, action.label),
 					baseSlot: action.definition.baseSlot as PetVisualSlot,
@@ -863,6 +912,37 @@ function createActionGroupSummary(
 		id: action.reviewActionId,
 		label: resolveActionEditorAppliedActionLabel(slot, action.label),
 	}));
+	const localCandidateIds = new Set(
+		getSlotLocalAppliedPetActionsForMode(slot, options.templateDefinitions).map(
+			(action) => action.reviewActionId,
+		),
+	);
+	const templateCandidateGroups = (
+		[
+			"slot-local",
+			"shared-representative",
+			"cross-slot",
+		] as const
+	)
+		.map((scope) => ({
+			scope,
+			label: ACTION_TEMPLATE_CANDIDATE_GROUP_LABELS[scope],
+			options: appliedActions
+				.filter(
+					(action) =>
+						resolveActionTemplateCandidateScope(
+							slot,
+							localCandidateIds,
+							action,
+						) === scope,
+				)
+				.map((action) => ({
+					id: action.reviewActionId,
+					label: resolveActionEditorAppliedActionLabel(slot, action.label),
+					baseSlot: action.definition.baseSlot as PetVisualSlot,
+				})),
+		}))
+		.filter((group) => group.options.length > 0);
 	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(slot);
 	const defaultAppliedAction = defaultAppliedActionId
 		? (appliedActions.find(
@@ -875,17 +955,19 @@ function createActionGroupSummary(
 		definition,
 		editable.selectedAppliedActionId,
 	);
-	const selectedTemplateAdaptation =
-		!shouldKeepNullSelection && editable.selectedAppliedActionId
-			? adaptAppliedPetActionForModeResult(editable.selectedAppliedActionId, slot)
-			: null;
+	const hasExplicitSelection =
+		!shouldKeepNullSelection &&
+		editable.selectedAppliedActionId !== null &&
+		editable.selectedAppliedActionId !== undefined;
+	const selectedTemplateAdaptation = hasExplicitSelection
+		? adaptAppliedPetActionForModeResult(editable.selectedAppliedActionId!, slot, options.templateDefinitions)
+		: null;
 	const selectedAppliedAction = shouldKeepNullSelection
 		? null
-		: editable.selectedAppliedActionId
+		: hasExplicitSelection
 			? (appliedActions.find(
-					(action) =>
-						action.reviewActionId === editable.selectedAppliedActionId,
-				) ?? defaultAppliedAction)
+					(action) => action.reviewActionId === editable.selectedAppliedActionId,
+				) ?? null)
 			: defaultAppliedAction;
 	const selectedTemplateFailureReason =
 		selectedTemplateAdaptation && !selectedTemplateAdaptation.ok
@@ -896,7 +978,11 @@ function createActionGroupSummary(
 		: selectedTemplateFailureReason
 			? "fallback"
 			: "compatible";
-	const previewAppliedAction = selectedAppliedAction ?? defaultAppliedAction;
+	const previewAppliedAction = hasExplicitSelection
+		? selectedAppliedAction
+		: shouldKeepNullSelection
+			? defaultAppliedAction
+			: selectedAppliedAction ?? defaultAppliedAction;
 	const requiredMotionDurationMs = previewAppliedAction
 		? getRequiredMotionDurationMsForPresets(previewAppliedAction.effectPresets)
 		: null;
@@ -915,12 +1001,16 @@ function createActionGroupSummary(
 	const runtimeSelectedAppliedActionId = shouldKeepNullSelection
 		? null
 		: (selectedAppliedAction?.reviewActionId ?? null);
+	const selectedAppliedActionId = hasExplicitSelection
+		? editable.selectedAppliedActionId
+		: selectedAppliedAction?.reviewActionId ?? null;
 
 	return {
 		templateCatalogEntries,
 		availableAppliedActions,
+		templateCandidateGroups,
 		defaultAppliedActionId: defaultAppliedAction?.reviewActionId ?? null,
-		selectedAppliedActionId: selectedAppliedAction?.reviewActionId ?? null,
+		selectedAppliedActionId,
 		runtimeSelectedAppliedActionId,
 		previewAppliedActionId: previewAppliedAction?.reviewActionId ?? null,
 		systemRole: definition.systemRole,
@@ -945,6 +1035,10 @@ function createActionGroupSummary(
 		previewRuntimePlaybackType,
 		previewAppliedActionEffectPresets:
 			previewAppliedAction?.effectPresets.join(" ") ?? "",
+		previewAppliedActionMotionCycleMs: previewAppliedAction?.motionCycleMs ?? null,
+		previewAppliedActionMotionDurationMs: previewAppliedAction
+			? resolveAppliedActionMotionDurationMs(previewAppliedAction)
+			: null,
 		requiredMotionDurationMs,
 		hasRuntimeAction: runtimeActionLabels.length > 0,
 		stateGroupId: definition.behaviorState,
@@ -1026,6 +1120,7 @@ function createActionEditorActionGroup(
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
 	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetActionEditorActionGroup {
 	const slot = resolvePetActionEditorActionGroupSlot(definition.id);
 	const editableProjection = createEditableProjection(
@@ -1037,6 +1132,7 @@ function createActionEditorActionGroup(
 		slot,
 		definition,
 		editableProjection,
+		{ templateDefinitions },
 	);
 	const editable = {
 		...editableProjection,
@@ -1071,6 +1167,7 @@ export function createDesktopPetActionEditorModel({
 	appearanceSources,
 	actionGroupSettings,
 	actionGroups,
+	actionTemplates,
 	createdActionGroups = [],
 	actionGroupMaterialPools = [],
 	removedActionEditorActionGroupIds = [],
@@ -1095,9 +1192,11 @@ export function createDesktopPetActionEditorModel({
 					suiteActionGroup,
 					appearanceSources,
 					materialPoolsByActionGroupId,
+					actionTemplates,
 				);
 				return actionGroup ? [actionGroup] : [];
 			}),
+			actionTemplates: actionTemplates ?? [],
 		};
 	}
 
@@ -1116,6 +1215,7 @@ export function createDesktopPetActionEditorModel({
 				appearanceSources,
 				actionGroupSettings,
 				materialPoolsByActionGroupId,
+				actionTemplates,
 			),
 	);
 	const idleGroupCount = visibleActionGroupDefinitions.filter(
@@ -1128,12 +1228,14 @@ export function createDesktopPetActionEditorModel({
 				createdActionGroup,
 				appearanceSources,
 				materialPoolsByActionGroupId,
+				actionTemplates,
 			),
 		);
 
 	if (approvedCreatedActionGroups.length === 0) {
 		return {
 			actionGroups: builtInActionGroups,
+			actionTemplates: actionTemplates ?? [],
 		};
 	}
 
@@ -1144,5 +1246,6 @@ export function createDesktopPetActionEditorModel({
 			idleGroupCount,
 			(actionGroup) => actionGroup.definition.behaviorState,
 		),
+		actionTemplates: actionTemplates ?? [],
 	};
 }

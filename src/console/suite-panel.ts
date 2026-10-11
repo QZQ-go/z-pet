@@ -2,8 +2,16 @@ import type { PetConsoleToastController } from "./pet-console-toast";
 import { isTauri } from "@tauri-apps/api/core";
 import { createTauriAssistantClient } from "../assistant/assistant-client";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import {
+	type AppDataAssetStoreDriver,
+	refreshInstalledAssetRegistry,
+	resolveInstalledAssetRegistryRefreshDriver,
+} from "../asset-store/pet-app-data-asset-store";
 import type { PetPreferences, PetSuite } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { PetKnowledgeSkill } from "../ai/pet-knowledge-skill";
+import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
@@ -37,6 +45,7 @@ interface SuitePackageImportCopy {
 	failedOpenMessage: string;
 	failedArchiveMessage: string;
 	failedRequiredAppearanceMessage: string;
+	failedLegacyPackageVersionMessage?: string;
 	pendingAction: "import" | "directory" | "hatch";
 	pendingActionLabel: string;
 	importKind?: "file" | "directory";
@@ -61,7 +70,6 @@ export interface MountSuitePanelInteractionsOptions {
 	importAction: HTMLButtonElement;
 	importDirectoryAction: HTMLButtonElement;
 	hatchImportAction: HTMLButtonElement;
-	exportAction: HTMLButtonElement;
 	toolbarMenuTrigger: HTMLButtonElement;
 	toolbarMenu: HTMLElement;
 	switchActions: HTMLButtonElement[];
@@ -71,10 +79,10 @@ export interface MountSuitePanelInteractionsOptions {
 	deleteCancelActions: HTMLElement[];
 	deleteConfirmAction: HTMLButtonElement | null;
 	deleteDialog: HTMLElement | null;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
 	getOpenSuiteMenuId: () => string | null;
 	setOpenSuiteMenuId: (menuId: string | null) => void;
@@ -92,7 +100,11 @@ export interface MountSuitePanelInteractionsOptions {
 	setIsImportingSuitePackage: (isImporting: boolean) => void;
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExporting: boolean) => void;
-	refreshPreferences: () => PetPreferences;
+	refreshPreferences: () => Promise<PetPreferences>;
+	openAiSetup?: () => void;
+	shouldOfferAiSetup?: () => boolean;
+	installedAssetRegistry?: InstalledAssetRegistry;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 }
 
 export function mountSuitePanelInteractions({
@@ -102,7 +114,6 @@ export function mountSuitePanelInteractions({
 	importAction,
 	importDirectoryAction,
 	hatchImportAction,
-	exportAction,
 	toolbarMenuTrigger,
 	toolbarMenu,
 	switchActions,
@@ -132,15 +143,31 @@ export function mountSuitePanelInteractions({
 	getIsExportingSuitePackage,
 	setIsExportingSuitePackage,
 	refreshPreferences,
+	openAiSetup,
+	shouldOfferAiSetup,
+	installedAssetRegistry,
+	appDataAssetStoreDriver,
 }: MountSuitePanelInteractionsOptions): void {
 	let hatchPackageReview: HatchPackageReviewState | null = null;
 	let isToolbarMenuOpen = false;
+	let openSuiteDetailsId: string | null = null;
 
-	const saveImportedSuite = (before: PetPreferences, imported: PetPreferences, importedSuiteId?: string): PetSuite => {
+	const saveImportedSuite = async (before: PetPreferences, imported: PetPreferences, importedSuiteId?: string): Promise<PetSuite> => {
 		const suite = resolveNewImportedSuite(before, imported, importedSuiteId);
 		if (!suite) throw new Error("Imported package did not contain a new suite");
-		const saved = applyLocalPreferenceUpdate(() => preferencesService.appendImportedSuite(suite));
-		return saved.suiteLibrary.suites[saved.suiteLibrary.suites.length - 1];
+		const outcome = await applyLocalPreferenceUpdate(() => preferencesService.appendImportedSuite(suite));
+		if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+			throw new Error("Imported suite could not be saved");
+		}
+		// The import installed new package assets on disk after this window
+		// built its registry snapshot. Suite avatars resolve through the
+		// registry, so merge the new entries before the caller re-renders;
+		// otherwise the imported suite shows an empty avatar until restart.
+		const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
+		if (installedAssetRegistry && refreshDriver) {
+			await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
+		}
+		return outcome.snapshot.suiteLibrary.suites[outcome.snapshot.suiteLibrary.suites.length - 1];
 	};
 
 	const updateSuiteMenuPosition = (): void => {
@@ -159,6 +186,33 @@ export function mountSuitePanelInteractions({
 				positionSuiteMenu(trigger, menu);
 			}
 		});
+	};
+
+	const getOpenSuiteMenu = (): HTMLElement | null => {
+		if (isToolbarMenuOpen) {
+			return toolbarMenu;
+		}
+
+		const openMenuId = getOpenSuiteMenuId();
+
+		return openMenuId
+			? suiteMenus.find((menu) => menu.dataset.suiteMenu === openMenuId) ?? null
+			: null;
+	};
+
+	const focusSuiteMenuItem = (menu: HTMLElement): void => {
+		menu.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+	};
+
+	const focusSuiteMenuTrigger = (suiteId: string | null): void => {
+		if (suiteId === null) {
+			toolbarMenuTrigger.focus();
+			return;
+		}
+
+		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"))
+			.find((candidate) => candidate.dataset.suiteMenuTrigger === suiteId)
+			?.focus();
 	};
 
 	const closeHatchPackageReview = (): void => {
@@ -199,6 +253,10 @@ export function mountSuitePanelInteractions({
 	};
 
 	const syncSuiteMenuState = (): void => {
+		toolbarMenu.closest<HTMLElement>("[data-console-workspace-header]")?.setAttribute(
+			"data-suite-toolbar-menu-open",
+			isToolbarMenuOpen ? "true" : "false",
+		);
 		toolbarMenuTrigger.setAttribute(
 			"aria-expanded",
 			isToolbarMenuOpen ? "true" : "false",
@@ -220,11 +278,108 @@ export function mountSuitePanelInteractions({
 		updateSuiteMenuPosition();
 	};
 
+	const closeSuiteDetails = (restoreFocus = true): void => {
+		if (!openSuiteDetailsId) {
+			return;
+		}
+
+		const trigger = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-suite-details]"),
+		).find((candidate) => candidate.dataset.suiteDetails === openSuiteDetailsId);
+		const dialog = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-suite-details-dialog]"),
+		).find((candidate) => candidate.dataset.suiteDetailsDialog === openSuiteDetailsId);
+		if (dialog) {
+			dialog.hidden = true;
+		}
+		openSuiteDetailsId = null;
+		if (restoreFocus) {
+			trigger?.focus();
+		}
+	};
+
+	const openSuiteDetails = (suiteId: string): void => {
+		closeSuiteDetails(false);
+		const dialog = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-suite-details-dialog]"),
+		).find((candidate) => candidate.dataset.suiteDetailsDialog === suiteId);
+		const dialogPanel = dialog?.querySelector<HTMLElement>("[role='dialog']");
+		if (!dialog || !dialogPanel) {
+			return;
+		}
+
+		dialog.hidden = false;
+		openSuiteDetailsId = suiteId;
+		dialogPanel.focus();
+	};
+
+	// 删除确认是模态：关闭后焦点回到发起删除的卡片菜单入口；同步渲染后的新 DOM
+	// 通过 dataset 匹配 suiteId，不把 id 拼进选择器。
+	const closeSuiteDeleteConfirmation = (restoreFocus = true): void => {
+		const pendingSuiteId = getPendingDeleteSuiteId();
+		if (pendingSuiteId === null) {
+			return;
+		}
+
+		setPendingDeleteSuiteId(null);
+		syncMarkup();
+		if (restoreFocus) {
+			focusSuiteMenuTrigger(pendingSuiteId);
+		}
+	};
+
 	root.addEventListener("scroll", updateSuiteMenuPosition, {
 		capture: true,
 		signal,
 	});
 	window.addEventListener("resize", updateSuiteMenuPosition, { signal });
+
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Tab") {
+				return;
+			}
+
+			// 模态焦点圈：套组详情与删除确认都复用同一循环规则（参考 suite-details
+			// 既有实现）；两个模态不同时打开，详情优先。
+			const dialog = openSuiteDetailsId !== null
+				? Array.from(
+					root.querySelectorAll<HTMLElement>("[data-suite-details-dialog]"),
+				).find((candidate) => candidate.dataset.suiteDetailsDialog === openSuiteDetailsId)
+					?.querySelector<HTMLElement>("[role='dialog']")
+				: getPendingDeleteSuiteId() !== null
+					? root.querySelector<HTMLElement>("[data-suite-delete-dialog]")
+					: null;
+			if (!dialog) {
+				return;
+			}
+
+			const controls = Array.from(
+				dialog.querySelectorAll<HTMLElement>(
+					'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
+				),
+			).filter((control) => control.getClientRects().length > 0 && !control.matches("[aria-hidden='true']"));
+			const first = controls[0];
+			const last = controls[controls.length - 1];
+			if (!first || !last) {
+				event.preventDefault();
+				dialog.focus();
+				return;
+			}
+
+			const activeElement = document.activeElement;
+			const focusOutsideControls = activeElement === dialog || !dialog.contains(activeElement);
+			if (event.shiftKey && (activeElement === first || focusOutsideControls)) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && (activeElement === last || focusOutsideControls)) {
+				event.preventDefault();
+				first.focus();
+			}
+		},
+		{ capture: true, signal },
+	);
 
 	root.addEventListener(
 		"click",
@@ -266,9 +421,13 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			if (openSuiteDetailsId !== null) {
+				closeSuiteDetails();
+				return;
+			}
+
 			if (getPendingDeleteSuiteId() !== null) {
-				setPendingDeleteSuiteId(null);
-				syncMarkup();
+				closeSuiteDeleteConfirmation();
 				return;
 			}
 
@@ -276,9 +435,35 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			const openMenuId = getOpenSuiteMenuId();
 			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(null);
 			syncSuiteMenuState();
+			focusSuiteMenuTrigger(openMenuId);
+		},
+		{ signal },
+	);
+
+	root.addEventListener(
+		"click",
+		(event) => {
+			const target = event.target;
+			if (!(target instanceof Element)) {
+				return;
+			}
+
+			const detailsTrigger = target.closest<HTMLButtonElement>("[data-suite-details]");
+			if (detailsTrigger) {
+				const suiteId = detailsTrigger.dataset.suiteDetails;
+				if (suiteId) {
+					openSuiteDetails(suiteId);
+				}
+				return;
+			}
+
+			if (target.closest("[data-suite-details-close]")) {
+				closeSuiteDetails();
+			}
 		},
 		{ signal },
 	);
@@ -287,6 +472,9 @@ export function mountSuitePanelInteractions({
 		isToolbarMenuOpen = !isToolbarMenuOpen;
 		setOpenSuiteMenuId(null);
 		syncSuiteMenuState();
+		if (isToolbarMenuOpen) {
+			focusSuiteMenuItem(toolbarMenu);
+		}
 	});
 
 	toolbarMenu.addEventListener("click", (event) => {
@@ -299,25 +487,65 @@ export function mountSuitePanelInteractions({
 
 		isToolbarMenuOpen = false;
 		syncSuiteMenuState();
+		// 菜单项执行后回到工具条入口，避免隐藏菜单项把焦点丢回 body。
+		toolbarMenuTrigger.focus();
 	});
 
-	addDefaultAction.addEventListener("click", () => {
-		const nextPreferences = applyLocalPreferenceUpdate(() =>
-			preferencesService.addDefaultSuiteFromTemplate(),
-		);
-		const addedSuite = nextPreferences.suiteLibrary.suites[
-			nextPreferences.suiteLibrary.suites.length - 1
-		] ?? resolveActivePetSuite(nextPreferences.suiteLibrary);
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+				return;
+			}
 
-		setOpenSuiteMenuId(null);
-		setPendingDeleteSuiteId(null);
-		clearGalleryMenu();
-		resetActionEditorPickerState();
-		syncMarkup();
-		toastController.show({
-			title: "已添加默认套组",
-			message: addedSuite.name,
-			tone: "success",
+			const menu = getOpenSuiteMenu();
+			if (!menu?.contains(document.activeElement)) {
+				return;
+			}
+
+			const items = Array.from(
+				menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'),
+			);
+			if (items.length === 0) {
+				return;
+			}
+
+			const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+			const nextIndex = event.key === "Home"
+				? 0
+				: event.key === "End"
+					? items.length - 1
+					: (currentIndex + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+
+			event.preventDefault();
+			items[nextIndex]?.focus();
+		},
+		{ signal },
+	);
+
+	addDefaultAction.addEventListener("click", () => {
+		void applyLocalPreferenceUpdate(() =>
+			preferencesService.addDefaultSuiteFromTemplate(),
+		).then((outcome) => {
+			if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+				toastController.show({ title: "添加失败", message: "默认套组未添加，请重试。" });
+				return;
+			}
+			const nextPreferences = outcome.snapshot;
+			const addedSuite = nextPreferences.suiteLibrary.suites[
+				nextPreferences.suiteLibrary.suites.length - 1
+			] ?? resolveActivePetSuite(nextPreferences.suiteLibrary);
+
+			setOpenSuiteMenuId(null);
+			setPendingDeleteSuiteId(null);
+			clearGalleryMenu();
+			resetActionEditorPickerState();
+			syncMarkup();
+			toastController.show({
+				title: "已添加默认套组",
+				message: addedSuite.name,
+				tone: "success",
+			});
 		});
 	});
 
@@ -369,7 +597,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const importedSuite = saveImportedSuite(
+			const importedSuite = await saveImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
 				importResult.importedSuiteId,
@@ -390,6 +618,14 @@ export function mountSuitePanelInteractions({
 						)
 					: copy.successMessage,
 				tone: "success",
+				...(importedSuite?.aiPersona && openAiSetup && (shouldOfferAiSetup?.() ?? true)
+					? {
+							action: {
+								label: "补充 AI 配置",
+								onClick: openAiSetup,
+							},
+					  }
+					: {}),
 			});
 		} catch {
 			toastController.show({
@@ -499,6 +735,7 @@ export function mountSuitePanelInteractions({
 					refreshPreferences,
 					requiredAppearanceSlots: copy.requiredAppearanceSlots,
 					trustImportedPersona: resolveReviewedPersonaTrust(root),
+					trustImportedKnowledgeSkill: resolveReviewedKnowledgeTrust(root),
 				},
 			);
 
@@ -517,7 +754,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const importedSuite = saveImportedSuite(
+			const importedSuite = await saveImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
 				importResult.importedSuiteId,
@@ -539,6 +776,14 @@ export function mountSuitePanelInteractions({
 						)
 					: copy.successMessage,
 				tone: "success",
+				...(importedSuite?.aiPersona && openAiSetup && (shouldOfferAiSetup?.() ?? true)
+					? {
+						action: {
+								label: "补充 AI 配置",
+								onClick: openAiSetup,
+							},
+					  }
+					: {}),
 			});
 		} catch {
 			toastController.show({
@@ -722,23 +967,23 @@ export function mountSuitePanelInteractions({
 
 	signal.addEventListener("abort", closeHatchPackageReview, { once: true });
 
-	exportAction.addEventListener("click", async () => {
+	const runSuitePackageExport = async (suiteId: string): Promise<void> => {
 		if (getIsExportingSuitePackage()) {
 			return;
 		}
 
 		setIsExportingSuitePackage(true);
-		exportAction.disabled = true;
 
 		try {
-			const exportResult = await suitePackageExporter.exportActiveSuite(
+			const exportResult = await suitePackageExporter.exportSuite(
 				getPreferences(),
+				suiteId,
 			);
 
 			if (exportResult.status === "failed") {
 				toastController.show({
 					title: "导出失败",
-					message: "当前套组素材暂时无法打包，请稍后重试。",
+					message: "该套组素材暂时无法打包，请稍后重试。",
 				});
 				return;
 			}
@@ -759,15 +1004,12 @@ export function mountSuitePanelInteractions({
 		} catch {
 			toastController.show({
 				title: "导出失败",
-				message: "当前套组素材暂时无法打包，请稍后重试。",
+				message: "该套组素材暂时无法打包，请稍后重试。",
 			});
 		} finally {
 			setIsExportingSuitePackage(false);
-			if (root.contains(exportAction)) {
-				exportAction.disabled = false;
-			}
 		}
-	});
+	};
 
 	switchActions.forEach((action) => {
 		action.addEventListener("click", () => {
@@ -777,24 +1019,29 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const nextPreferences = applyLocalPreferenceUpdate(() =>
+			void applyLocalPreferenceUpdate(() =>
 				preferencesService.setActiveSuiteId(suiteId),
-			);
-			const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+			).then((outcome) => {
+				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+					toastController.show({ title: "切换失败", message: "套组未切换，请重试。" });
+					return;
+				}
+				const nextSuite = resolveActivePetSuite(outcome.snapshot.suiteLibrary);
 
-			resetActionEditorPickerState();
-			clearGalleryMenu();
-			setOpenSuiteMenuId(null);
-			setPendingDeleteSuiteId(null);
-			syncMarkup();
-			if (suiteId === getRecentlyImportedSuiteId()) {
-				setRecentlyImportedSuiteId(null);
-				focusActionEditorNavigation(root);
-			}
-			toastController.show({
-				title: "桌宠套组已切换",
-				message: nextSuite.name,
-				tone: "success",
+				resetActionEditorPickerState();
+				clearGalleryMenu();
+				setOpenSuiteMenuId(null);
+				setPendingDeleteSuiteId(null);
+				syncMarkup();
+				if (suiteId === getRecentlyImportedSuiteId()) {
+					setRecentlyImportedSuiteId(null);
+					focusActionEditorNavigation(root);
+				}
+				toastController.show({
+					title: "桌宠套组已切换",
+					message: nextSuite.name,
+					tone: "success",
+				});
 			});
 		});
 	});
@@ -807,9 +1054,16 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			const willOpen = getOpenSuiteMenuId() !== targetId;
 			isToolbarMenuOpen = false;
-			setOpenSuiteMenuId(getOpenSuiteMenuId() === targetId ? null : targetId);
+			setOpenSuiteMenuId(willOpen ? targetId : null);
 			syncSuiteMenuState();
+			if (willOpen) {
+				const menu = suiteMenus.find((candidate) => candidate.dataset.suiteMenu === targetId);
+				if (menu) {
+					focusSuiteMenuItem(menu);
+				}
+			}
 		});
 	});
 
@@ -831,21 +1085,35 @@ export function mountSuitePanelInteractions({
 			}
 
 			if (actionType === "reset-from-template") {
-				const nextPreferences = applyLocalPreferenceUpdate(() =>
+				void applyLocalPreferenceUpdate(() =>
 					preferencesService.resetActiveSuiteFromTemplate(),
-				);
-				const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+				).then((outcome) => {
+					if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+						toastController.show({ title: "恢复失败", message: "套组未恢复，请重试。" });
+						return;
+					}
+					const nextSuite = resolveActivePetSuite(outcome.snapshot.suiteLibrary);
 
-				setOpenSuiteMenuId(null);
-				setPendingDeleteSuiteId(null);
-				resetActionEditorPickerState();
-				clearGalleryMenu();
-				syncMarkup();
-				toastController.show({
-					title: "已恢复默认",
-					message: nextSuite.name,
-					tone: "success",
+					setOpenSuiteMenuId(null);
+					setPendingDeleteSuiteId(null);
+					resetActionEditorPickerState();
+					clearGalleryMenu();
+					syncMarkup();
+					focusSuiteMenuTrigger(suiteId);
+					toastController.show({
+						title: "已恢复默认",
+						message: nextSuite.name,
+						tone: "success",
+					});
 				});
+				return;
+			}
+
+			if (actionType === "export") {
+				setOpenSuiteMenuId(null);
+				syncSuiteMenuState();
+				focusSuiteMenuTrigger(suiteId);
+				void runSuitePackageExport(suiteId);
 				return;
 			}
 
@@ -864,8 +1132,7 @@ export function mountSuitePanelInteractions({
 
 	deleteCancelActions.forEach((action) => {
 		action.addEventListener("click", () => {
-			setPendingDeleteSuiteId(null);
-			syncMarkup();
+			closeSuiteDeleteConfirmation();
 		});
 	});
 
@@ -898,21 +1165,39 @@ export function mountSuitePanelInteractions({
 			!suite ||
 			!projectPetSuitePolicy(suite, getPreferences().suiteLibrary).canDelete
 		) {
-			setPendingDeleteSuiteId(null);
-			syncMarkup();
+			closeSuiteDeleteConfirmation();
 			return;
 		}
 
-		applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId));
-		setOpenSuiteMenuId(null);
-		setPendingDeleteSuiteId(null);
-		resetActionEditorPickerState();
-		syncMarkup();
-		toastController.show({
-			title: "套组已删除",
-			message: suite.name,
-			tone: "success",
-		});
+		void applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId)).then(
+			(outcome) => {
+				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+					toastController.show({ title: "删除失败", message: "套组未删除，请重试。" });
+					return;
+				}
+				// 异步提交窗口内用户可能已把焦点移走：只在确认流程仍持有焦点
+				// （焦点位于删除对话框内）时恢复到稳定的工具条入口，被删卡片
+				// 的菜单入口已随 re-render 消失。
+				const deleteFlowStillOwnsFocus = deleteDialog
+					? deleteDialog.contains(document.activeElement)
+					: false;
+				setOpenSuiteMenuId(null);
+				setPendingDeleteSuiteId(null);
+				resetActionEditorPickerState();
+				syncMarkup();
+				if (deleteFlowStillOwnsFocus) {
+					// syncMarkup 已重挂交互：从当前 DOM 取稳定入口，而不是已被替换的旧引用。
+					root
+						.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]")
+						?.focus();
+				}
+				toastController.show({
+					title: "套组已删除",
+					message: suite.name,
+					tone: "success",
+				});
+			},
+		);
 	});
 
 	deleteDialog?.focus();
@@ -922,8 +1207,8 @@ const SUITE_MENU_VIEWPORT_MARGIN = 8;
 const SUITE_MENU_TRIGGER_OFFSET = 6;
 
 function clearSuiteMenuPosition(menu: HTMLElement): void {
-	menu.style.removeProperty("--pet-console-suite-menu-left");
-	menu.style.removeProperty("--pet-console-suite-menu-top");
+	menu.style.removeProperty("left");
+	menu.style.removeProperty("top");
 }
 
 function positionSuiteMenu(trigger: HTMLElement, menu: HTMLElement): void {
@@ -957,8 +1242,8 @@ function positionSuiteMenu(trigger: HTMLElement, menu: HTMLElement): void {
 			? topAbove
 			: clamp(preferredTop, SUITE_MENU_VIEWPORT_MARGIN, maxTop);
 
-	menu.style.setProperty("--pet-console-suite-menu-left", `${Math.round(left)}px`);
-	menu.style.setProperty("--pet-console-suite-menu-top", `${Math.round(top)}px`);
+	menu.style.left = `${Math.round(left)}px`;
+	menu.style.top = `${Math.round(top)}px`;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -1107,15 +1392,15 @@ function formatImportedSuitePackageSummary(
 	summary: ImportedPetSuitePackageSummary,
 ): string {
 	const previewCopy = summary.hasPreview ? "、含预览图" : "、使用素材预览";
-	const materialPoolCopy =
-		summary.materialPoolCount !== undefined && summary.materialPoolCount > 0
-			? `、${summary.materialPoolCount} 个素材池`
+	const routeCopy =
+		summary.routeCount !== undefined && summary.routeCount > 0
+			? `、${summary.routeCount} 条动作链路`
 			: "";
 	const sourceCopy = summary.sourceKind
 		? `来源：${formatSuitePackageSourceKind(summary.sourceKind)}；`
 		: "";
 
-	return `${sourceCopy}含 ${summary.assetCount} 个素材、${summary.galleryItemCount} 个图库项${materialPoolCopy}${previewCopy}`;
+	return `${sourceCopy}含 ${summary.assetCount} 个素材、${summary.galleryItemCount} 个图库项${routeCopy}${previewCopy}`;
 }
 
 function formatSuitePackageSourceKind(sourceKind: NonNullable<ImportedPetSuitePackageSummary["sourceKind"]>): string {
@@ -1209,6 +1494,9 @@ function renderHatchPackageReview(
 					${openedPackage.persona
 						? renderHatchPackageReviewPersona(openedPackage.persona, suiteName)
 						: ""}
+					${openedPackage.knowledgeSkill
+						? renderHatchPackageReviewKnowledge(openedPackage.knowledgeSkill)
+						: ""}
 					<p data-suite-hatch-review-summary>${escapeHtml(formatImportedSuitePackageSummary(summary))}。确认后会安装为新的本地套组，当前桌宠不会自动切换。</p>
 				</div>
 			</div>
@@ -1227,6 +1515,63 @@ function resolveReviewedPersonaTrust(root: HTMLElement): boolean {
 	);
 }
 
+function resolveReviewedKnowledgeTrust(root: HTMLElement): boolean {
+	return Boolean(
+		root.querySelector<HTMLInputElement>("[data-suite-hatch-knowledge-trust]")
+			?.checked,
+	);
+}
+
+const KNOWLEDGE_SPOILER_LABELS: Record<NonNullable<PetKnowledgeSkill["spoilerPolicy"]>, string> = {
+	safe: "避免剧透",
+	mixed: "部分剧透",
+	full: "完整剧透",
+};
+
+function renderHatchPackageReviewKnowledge(
+	knowledgeSkill: NonNullable<OpenedPetSuitePackageReview["knowledgeSkill"]>,
+): string {
+	const spoilerLabel = knowledgeSkill.spoilerPolicy
+		? KNOWLEDGE_SPOILER_LABELS[knowledgeSkill.spoilerPolicy]
+		: "未标记";
+	const source = knowledgeSkill.source ?? "未注明";
+	const summaryMeta = `${source} · ${spoilerLabel} · ${knowledgeSkill.text.length} 字`;
+
+	return `
+		<section class="pet-console-hatch-review__persona" data-suite-hatch-review-knowledge aria-labelledby="suite-hatch-review-knowledge-title">
+			<div class="pet-console-hatch-review__persona-head">
+				<details class="pet-ui-disclosure pet-console-hatch-review__disclosure">
+					<summary class="pet-ui-disclosure__summary">
+						<span class="pet-console-hatch-review__persona-copy">
+							<span class="pet-console-hatch-review__persona-eyebrow">Knowledge</span>
+							<strong class="pet-console-hatch-review__persona-title" id="suite-hatch-review-knowledge-title">检查并启用角色知识</strong>
+							<span class="pet-console-hatch-review__persona-summary">${escapeHtml(summaryMeta)}</span>
+						</span>
+					</summary>
+					<div class="pet-ui-disclosure__body pet-console-hatch-review__disclosure-body">
+						<dl class="pet-console-hatch-review__meta">
+							<div>
+								<dt>来源</dt>
+								<dd>${escapeHtml(source)}</dd>
+							</div>
+							<div>
+								<dt>剧透等级</dt>
+								<dd>${escapeHtml(spoilerLabel)}</dd>
+							</div>
+						</dl>
+						<div class="pet-console-hatch-review__persona-text" data-suite-hatch-review-knowledge-text>${escapeHtml(knowledgeSkill.text)}</div>
+						<p class="pet-console-hatch-review__persona-note">包内角色知识来自分享者，启用后仅作为只读资料按需注入聊天上下文，不会执行其中内容，也不新增任何文件权限；原桌宠的私人记忆和助理空间不会随包导入。</p>
+					</div>
+				</details>
+				<label class="pet-console-hatch-review__persona-toggle">
+					<input type="checkbox" data-suite-hatch-knowledge-trust checked />
+					<span>启用</span>
+				</label>
+			</div>
+		</section>
+	`.trim();
+}
+
 function renderHatchPackageReviewPersona(
 	persona: NonNullable<OpenedPetSuitePackageReview["persona"]>,
 	suiteName: string,
@@ -1235,36 +1580,48 @@ function renderHatchPackageReviewPersona(
 	const personaName = traitsDraft.name.trim() || suiteName;
 	const identityBrief = traitsDraft.identityBrief.trim();
 	const soulPrompt = traitsDraft.soulPrompt.trim();
+	const summaryParts = [
+		personaName,
+		identityBrief ? `身份简介 ${identityBrief.length} 字` : "",
+		soulPrompt ? `性格与语气 ${soulPrompt.length} 字` : "",
+	].filter(Boolean);
 
 	return `
 		<section class="pet-console-hatch-review__persona" data-suite-hatch-review-persona aria-labelledby="suite-hatch-review-persona-title">
 			<div class="pet-console-hatch-review__persona-head">
-				<div class="pet-console-hatch-review__persona-copy">
-					<p class="pet-console-hatch-review__persona-eyebrow">Persona</p>
-					<h4 class="pet-console-hatch-review__persona-title" id="suite-hatch-review-persona-title">检查并启用人格</h4>
-				</div>
+				<details class="pet-ui-disclosure pet-console-hatch-review__disclosure">
+					<summary class="pet-ui-disclosure__summary">
+						<span class="pet-console-hatch-review__persona-copy">
+							<span class="pet-console-hatch-review__persona-eyebrow">Persona</span>
+							<strong class="pet-console-hatch-review__persona-title" id="suite-hatch-review-persona-title">检查并启用人格</strong>
+							<span class="pet-console-hatch-review__persona-summary">${escapeHtml(summaryParts.join(" · "))}</span>
+						</span>
+					</summary>
+					<div class="pet-ui-disclosure__body pet-console-hatch-review__disclosure-body">
+						<dl class="pet-console-hatch-review__meta">
+							<div>
+								<dt>名字</dt>
+								<dd>${escapeHtml(personaName)}</dd>
+							</div>
+							${identityBrief ? `
+							<div>
+								<dt>身份简介</dt>
+								<dd>${escapeHtml(identityBrief)}</dd>
+							</div>` : ""}
+							${soulPrompt ? `
+							<div class="pet-console-hatch-review__persona-soul">
+								<dt>性格与语气</dt>
+								<dd>${escapeHtml(soulPrompt)}</dd>
+							</div>` : ""}
+						</dl>
+						<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>
+					</div>
+				</details>
 				<label class="pet-console-hatch-review__persona-toggle">
 					<input type="checkbox" data-suite-hatch-persona-trust checked />
-					<span>导入这只桌宠的人格</span>
+					<span>启用</span>
 				</label>
 			</div>
-			<dl class="pet-console-hatch-review__meta">
-				<div>
-					<dt>名字</dt>
-					<dd>${escapeHtml(personaName)}</dd>
-				</div>
-				${identityBrief ? `
-				<div>
-					<dt>身份简介</dt>
-					<dd>${escapeHtml(identityBrief)}</dd>
-				</div>` : ""}
-				${soulPrompt ? `
-				<div class="pet-console-hatch-review__persona-soul">
-					<dt>性格与语气</dt>
-					<dd>${escapeHtml(soulPrompt)}</dd>
-				</div>` : ""}
-			</dl>
-			<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>
 		</section>
 	`.trim();
 }
@@ -1276,6 +1633,7 @@ function resolveSuitePackageImportFailureMessage(
 		failedOpenMessage: string;
 		failedArchiveMessage: string;
 		failedRequiredAppearanceMessage: string;
+		failedLegacyPackageVersionMessage?: string;
 	},
 ): string {
 	if (reason === "open-failed") {
@@ -1288,6 +1646,20 @@ function resolveSuitePackageImportFailureMessage(
 
 	if (reason === "required-appearance-missing") {
 		return copy.failedRequiredAppearanceMessage;
+	}
+
+	if (reason === "legacy-package-version") {
+		return copy.failedLegacyPackageVersionMessage ??
+			"这份桌宠包是旧版格式（v1），已不再支持直接导入。请使用 ops/convert-legacy-zpet.mjs 转换为 v2 后再导入。";
+	}
+
+	if (
+		reason === "missing-action-routes" ||
+		reason === "invalid-action-routes" ||
+		reason === "invalid-action-templates" ||
+		reason === "invalid-manifest"
+	) {
+		return copy.failedArchiveMessage;
 	}
 
 	return copy.failedMessage;

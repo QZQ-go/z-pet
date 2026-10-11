@@ -35,6 +35,15 @@ pub(crate) fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> Str
         || normalized_body.contains("authorization")
         || body.contains("无效")
         || body.contains("停用");
+    // ZP-2026-0090：账户被服务商拒绝的计费类错误（如智谱 1113「余额不足」，
+    // 或英文服务的 insufficient balance / credit balance）按现有 invalid-credential
+    // 类别归类（key 存在但 provider 拒绝该账号使用服务），避免落入误导性的
+    // unsupported-capability；具体修复文案由前端智谱路线建议补充。
+    let mentions_billing_rejection = body.contains("余额不足")
+        || body.contains("欠费")
+        || normalized_body.contains("insufficient balance")
+        || normalized_body.contains("credit balance")
+        || normalized_body.contains("arrears");
     let mentions_model =
         body.contains("模型") || body.contains("暂未开放") || normalized_body.contains("model");
     let mentions_unsupported_tools = normalized_body.contains("unsupported parameter: tools")
@@ -50,7 +59,7 @@ pub(crate) fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> Str
         400 => {
             if mentions_unsupported_tools {
                 "unsupported-capability".to_string()
-            } else if mentions_invalid_credential {
+            } else if mentions_invalid_credential || mentions_billing_rejection {
                 "invalid-credential".to_string()
             } else if mentions_model {
                 "model-unavailable".to_string()
@@ -59,10 +68,11 @@ pub(crate) fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> Str
             }
         }
         401 => "invalid-credential".to_string(),
+        402 => "invalid-credential".to_string(),
         403 => {
             if mentions_model {
                 "model-unavailable".to_string()
-            } else if mentions_invalid_credential {
+            } else if mentions_invalid_credential || mentions_billing_rejection {
                 "invalid-credential".to_string()
             } else {
                 "provider-unavailable".to_string()
@@ -83,18 +93,44 @@ pub(crate) fn map_ai_transport_error(error: reqwest::Error) -> String {
     }
 }
 
-pub(crate) fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
-    strip_known_ai_endpoint_suffixes(
-        base_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("https://api.wecodemaster.com/v1"),
-    )
+/// OpenAI-compatible roots must be configured explicitly; there is no implicit
+/// default endpoint. `None` means the request must fail with `missing-base-url`.
+pub(crate) fn normalize_openai_compatible_base_url(base_url: Option<String>) -> Option<String> {
+    base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .filter(|value| {
+            reqwest::Url::parse(value).is_ok_and(|url| {
+                url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            })
+        })
+        .map(strip_known_ai_endpoint_suffixes)
+}
+
+pub(crate) fn missing_openai_base_url_error() -> AiNativeChatError {
+    AiNativeChatError::with_stage("missing-base-url", "request-build")
+}
+
+/// OpenAI-family chat routes (chat completions / responses) have no implicit
+/// default endpoint; a request without an explicit root must fail with
+/// `missing-base-url` instead of silently hitting a bundled fallback.
+pub(crate) fn openai_compatible_route_missing_base_url(
+    provider_id: &str,
+    api_format: &str,
+    base_url: Option<&str>,
+) -> bool {
+    provider_id == "openai-compatible"
+        && matches!(api_format, "openai-chat-completions" | "openai-responses")
+        && normalize_openai_compatible_base_url(base_url.map(str::to_string)).is_none()
 }
 
 pub(crate) fn opencode_go_session_header(base_url: &str) -> Option<&'static str> {
-    (normalize_openai_compatible_base_url(Some(base_url.to_string())) == OPENCODE_GO_BASE_URL)
+    normalize_openai_compatible_base_url(Some(base_url.to_string()))
+        .is_some_and(|normalized| normalized == OPENCODE_GO_BASE_URL)
         .then_some(OPENCODE_GO_SESSION)
 }
 
@@ -146,7 +182,7 @@ pub(crate) fn redact_url_origin(url: &str) -> Option<String> {
 }
 
 pub(crate) fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
-    redact_url_origin(&normalize_openai_compatible_base_url(base_url))
+    normalize_openai_compatible_base_url(base_url).and_then(|url| redact_url_origin(&url))
 }
 
 pub(crate) fn redact_anthropic_messages_base_url(base_url: Option<String>) -> Option<String> {
@@ -179,6 +215,8 @@ pub(crate) fn resolve_native_ai_api_format(
                 "openai-chat-completions".to_string()
             } else if api_format.as_deref() == Some("anthropic-messages") {
                 "anthropic-messages".to_string()
+            } else if api_format.as_deref() == Some("gemini-generate-content") {
+                "gemini-generate-content".to_string()
             } else {
                 "openai-responses".to_string()
             }
@@ -258,10 +296,13 @@ pub(crate) fn create_ai_chat_command_error(
     }
 }
 
-pub(crate) fn resolve_ai_models_base_url(provider_id: &str, base_url: Option<String>) -> String {
+pub(crate) fn resolve_ai_models_base_url(
+    provider_id: &str,
+    base_url: Option<String>,
+) -> Option<String> {
     match provider_id {
-        "openai" => "https://api.openai.com/v1".to_string(),
-        "openrouter" => "https://openrouter.ai/api/v1".to_string(),
+        "openai" => Some("https://api.openai.com/v1".to_string()),
+        "openrouter" => Some("https://openrouter.ai/api/v1".to_string()),
         _ => normalize_openai_compatible_base_url(base_url),
     }
 }
@@ -323,7 +364,7 @@ pub(crate) fn is_openai_responses_stream_complete(body: &str) -> bool {
 
 pub(crate) async fn read_openai_responses_body(
     response: reqwest::Response,
-) -> Result<String, String> {
+) -> Result<String, AiNativeChatError> {
     let is_event_stream = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -332,13 +373,22 @@ pub(crate) async fn read_openai_responses_body(
         .unwrap_or(false);
 
     if !is_event_stream {
-        return response.text().await.map_err(map_ai_transport_error);
+        return super::response_budget::read_provider_response_body(response).await;
     }
 
     let mut response = response;
     let mut body = String::new();
+    let mut received_bytes = 0usize;
 
-    while let Some(chunk) = response.chunk().await.map_err(map_ai_transport_error)? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| AiNativeChatError::new(map_ai_transport_error(error)))?
+    {
+        received_bytes = received_bytes.saturating_add(chunk.len());
+        if received_bytes > super::response_budget::MAX_RESPONSE_BODY_BYTES {
+            return Err(super::response_budget::byte_limit_error());
+        }
         body.push_str(&String::from_utf8_lossy(&chunk));
 
         if is_openai_responses_stream_complete(&body) {

@@ -5,6 +5,10 @@ import {
   synchronizeLocalAppStateInput,
 } from './pet-preferences-projection';
 import {
+  deriveSuiteOwnedOptionalProjections,
+  stripSuiteOwnedOptionalProjections,
+} from './pet-suite-owned-projections';
+import {
   synchronizeSuiteLibraryInput,
   type PetPreferencesCandidate,
 } from './pet-preferences-suite-library';
@@ -27,16 +31,21 @@ interface StoredPetPreferencesValue {
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
   actionGroupsV2?: unknown;
+  actionRoutes?: unknown;
+  actionTemplatePlaybackVersion?: unknown;
+  actionTemplates?: unknown;
   actionGroupMaterialPools?: unknown;
   createdActionGroups?: unknown;
   removedActionEditorActionGroupIds?: unknown;
   triggerBindings?: unknown;
   galleryItems?: unknown;
+  avatar?: unknown;
   aiPersona?: unknown;
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
   performancePowerMode?: unknown;
   rendererPreference?: unknown;
+  themePreference?: unknown;
   suiteLibrary?: unknown;
   localAppState?: unknown;
 }
@@ -60,16 +69,21 @@ export function parseStoredPetPreferencesCandidate(
       actionEditorActionGroupSettings: resolveActionEditorActionGroupSettingsValue(parsed),
       actionGroups: parsed.actionGroups,
       actionGroupsV2: parsed.actionGroupsV2,
+      actionRoutes: parsed.actionRoutes,
+      actionTemplatePlaybackVersion: parsed.actionTemplatePlaybackVersion,
+      actionTemplates: parsed.actionTemplates,
       createdActionGroups: parsed.createdActionGroups,
       actionGroupMaterialPools: parsed.actionGroupMaterialPools,
       removedActionEditorActionGroupIds: parsed.removedActionEditorActionGroupIds,
       triggerBindings: parsed.triggerBindings,
       galleryItems: parsed.galleryItems,
+      avatar: parsed.avatar,
       aiPersona: parsed.aiPersona,
       gallerySystemItemNames: parsed.gallerySystemItemNames,
       dividerPercent: parsed.dividerPercent,
       performancePowerMode: parsed.performancePowerMode,
       rendererPreference: parsed.rendererPreference,
+      themePreference: parsed.themePreference,
       suiteLibrary: parsed.suiteLibrary,
       localAppState: parsed.localAppState,
       installedAssetRegistry: options.installedAssetRegistry,
@@ -85,6 +99,27 @@ export function parseStoredPetPreferencesCandidate(
     });
     return null;
   }
+}
+
+/**
+ * 构造进入持久化存储的 preferences 值：剥离 legacy `restConfig` 字段
+ * （顶层与套组级），新保存 / 新导出的 schema 不再写入该字段。
+ * 供 savePetPreferences 与 repository 提交路径共用，保证两处存储形状一致。
+ */
+export function createStoredPetPreferencesValue(
+  sanitizedPreferences: PetPreferences,
+): PetPreferences {
+  const { restConfig: _legacyRestConfig, ...storedPreferences } = {
+    ...sanitizedPreferences,
+    suiteLibrary: {
+      ...sanitizedPreferences.suiteLibrary,
+      suites: sanitizedPreferences.suiteLibrary.suites.map((suite) => {
+        const { restConfig: _suiteLegacyRestConfig, ...storedSuite } = suite;
+        return storedSuite;
+      }),
+    },
+  };
+  return storedPreferences as PetPreferences;
 }
 
 export function summarizePreferenceStorageError(error: unknown): string {
@@ -118,11 +153,23 @@ export function createPetPreferencesSaveCandidate(
     (suite) => suite.id === preferences.suiteLibrary?.activeSuiteId,
   );
   if (targetSuite && targetSuite.id !== currentPreferences.suiteLibrary.activeSuiteId) {
+    // The input switches the active suite (create / duplicate / delete-fallback
+    // / restore). Optional suite-owned projections (avatar / persona / action
+    // group v2 / templates / routes — see pet-suite-owned-projections) must be re-derived
+    // from the input's own target suite on BOTH sides: a stale top-level value
+    // from the previous active suite would otherwise be synchronized straight
+    // into the newly active suite. Other top-level fields (gallery legacy
+    // channel, scheduler, appearance) stay as the caller provided them.
+    preferences = {
+      ...stripSuiteOwnedOptionalProjections(preferences),
+      ...deriveSuiteOwnedOptionalProjections(targetSuite),
+    } as typeof preferences;
     currentPreferences = {
-      ...currentPreferences,
+      ...stripSuiteOwnedOptionalProjections(currentPreferences),
       ...targetSuite,
       actionGroups: targetSuite.actionGroups,
       actionGroupsV2: targetSuite.actionGroupsV2,
+      actionTemplates: targetSuite.actionTemplates,
       actionGroupMaterialPools: targetSuite.actionGroupMaterialPools,
       triggerBindings: targetSuite.triggerBindings ?? currentPreferences.triggerBindings,
       suiteLibrary: preferences.suiteLibrary!,
@@ -134,7 +181,7 @@ export function createPetPreferencesSaveCandidate(
   );
   const patch: PetActionGroupUpdate = {};
   for (const key of [
-    'actionGroupsV2', 'actionGroups', 'createdActionGroups', 'actionGroupMaterialPools',
+    'actionGroupsV2', 'actionRoutes', 'actionGroups', 'createdActionGroups', 'actionGroupMaterialPools',
     'removedActionEditorActionGroupIds', 'actionEditorActionGroupSettings', 'triggerBindings',
   ] as const) {
     if (preferences[key] !== undefined &&
@@ -151,6 +198,7 @@ export function createPetPreferencesSaveCandidate(
     ...preferences,
     performancePowerMode: preferences.performancePowerMode ?? currentPreferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference ?? currentPreferences.rendererPreference,
+    themePreference: preferences.themePreference ?? currentPreferences.themePreference,
     ...actionState,
   };
 

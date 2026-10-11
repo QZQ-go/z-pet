@@ -9,11 +9,13 @@ const MAIN_WINDOW_LABEL: &str = "main";
 const PET_CHAT_WINDOW_LABEL: &str = "pet-chat";
 const PET_CONSOLE_WINDOW_LABEL: &str = "pet-console";
 const PET_RESIZE_EDITOR_WINDOW_LABEL: &str = "pet-resize-editor";
+pub(crate) const PET_QUICK_INPUT_WINDOW_LABEL: &str = "pet-quick-input";
 const PET_CONSOLE_NAVIGATE_EVENT: &str = "pet-console:navigate-section";
 const PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT: &str = "z-pet://chat/companion-stage-requested";
 const PET_CHAT_COMPANION_STAGE_READY_EVENT: &str = "z-pet://chat/companion-stage-ready";
 const PET_CHAT_COMPANION_STAGE_FAILED_EVENT: &str = "z-pet://chat/companion-stage-failed";
 const PET_CHAT_COMPANION_STAGE_CLOSING_EVENT: &str = "z-pet://chat/companion-stage-closing";
+pub(crate) const PET_CHAT_FOCUS_COMPOSER_EVENT: &str = "z-pet://chat/focus-composer";
 const PET_CHAT_HANDOFF_ID_QUERY_KEY: &str = "handoffId";
 const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
 const PET_VISIBILITY_CHANGED_EVENT: &str = "z-pet://presence/visibility-changed";
@@ -31,6 +33,9 @@ const PET_CONSOLE_WINDOW_MIN_WIDTH: u32 = 960;
 const PET_CONSOLE_WINDOW_MIN_HEIGHT: u32 = 600;
 const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1280;
 const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 860;
+
+const PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH: u32 = 480;
+const PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT: u32 = 180;
 
 pub(crate) fn handle_page_load<R: Runtime>(
     webview: &tauri::Webview<R>,
@@ -116,6 +121,7 @@ pub(crate) enum ShellPresenceAction {
 pub(crate) enum ToolWindowKind {
     Chat,
     Console,
+    QuickInput,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -139,7 +145,10 @@ pub(crate) struct ToolWindowConfig {
     pub(crate) traffic_light_x: f64,
     pub(crate) traffic_light_y: f64,
     pub(crate) transparent: bool,
+    pub(crate) shadow: bool,
     pub(crate) focus: bool,
+    pub(crate) always_on_top: bool,
+    pub(crate) skip_taskbar: bool,
 }
 
 impl ToolWindowKind {
@@ -159,13 +168,16 @@ impl ToolWindowKind {
                 max_height: PET_CHAT_WINDOW_MAX_HEIGHT,
                 center: true,
                 resizable: true,
-                decorations: true,
+                decorations: !cfg!(target_os = "windows"),
                 title_bar_overlay: true,
                 hidden_title: true,
                 traffic_light_x: 16.0,
                 traffic_light_y: 18.0,
                 transparent: false,
+                shadow: true,
                 focus: true,
+                always_on_top: false,
+                skip_taskbar: false,
             },
             Self::Console => ToolWindowConfig {
                 label: PET_CONSOLE_WINDOW_LABEL,
@@ -181,13 +193,47 @@ impl ToolWindowKind {
                 max_height: PET_CONSOLE_WINDOW_MAX_HEIGHT,
                 center: true,
                 resizable: true,
-                decorations: true,
+                decorations: !cfg!(target_os = "windows"),
                 title_bar_overlay: true,
                 hidden_title: true,
                 traffic_light_x: 16.0,
                 traffic_light_y: 18.0,
                 transparent: false,
+                shadow: true,
                 focus: true,
+                always_on_top: false,
+                skip_taskbar: false,
+            },
+            // Quick input is a lightweight keyboard-first overlay: it must
+            // never run the chat companion handoff, so the desktop pet stays
+            // visible while the user types (ZP-2026-0076 Wave 2). The window is
+            // transparent so the frontend renders a floating rounded card; the
+            // native shadow is disabled because it would outline the whole
+            // transparent rectangle instead of the card (ZP-2026-0076 视觉收尾).
+            Self::QuickInput => ToolWindowConfig {
+                label: PET_QUICK_INPUT_WINDOW_LABEL,
+                view: "quick-input",
+                handoff_id: None,
+                section: None,
+                title: "z-pet Quick Input",
+                default_width: PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH,
+                default_height: PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT,
+                min_width: PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH,
+                min_height: PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT,
+                max_width: PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH,
+                max_height: PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT,
+                center: true,
+                resizable: false,
+                decorations: false,
+                title_bar_overlay: false,
+                hidden_title: false,
+                traffic_light_x: 0.0,
+                traffic_light_y: 0.0,
+                transparent: true,
+                shadow: false,
+                focus: true,
+                always_on_top: true,
+                skip_taskbar: true,
             },
         }
     }
@@ -197,6 +243,27 @@ pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
     manager.manage(PetVisibilityState::default());
 }
 
+fn set_main_pet_always_on_top<R: Runtime>(manager: &impl Manager<R>, always_on_top: bool) {
+    if let Some(main_window) = manager.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = main_window.set_always_on_top(always_on_top);
+    }
+}
+
+// The pet is always-on-top by default; lower it while the console owns focus
+// so WebView popovers can receive clicks in the overlapping area.
+fn main_pet_always_on_top_for_console_event(label: &str, event: &WindowEvent) -> Option<bool> {
+    if label != PET_CONSOLE_WINDOW_LABEL {
+        return None;
+    }
+
+    match event {
+        WindowEvent::Focused(true) => Some(false),
+        WindowEvent::Focused(false) => Some(true),
+        WindowEvent::Destroyed => Some(true),
+        _ => None,
+    }
+}
+
 pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
     #[cfg(target_os = "windows")]
     if let WindowEvent::ScaleFactorChanged { scale_factor, .. } = event {
@@ -204,6 +271,11 @@ pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: 
             super::windows_webview::apply_pet_canvas_scale(webview.as_ref(), *scale_factor);
         }
     }
+
+    if let Some(always_on_top) = main_pet_always_on_top_for_console_event(window.label(), event) {
+        set_main_pet_always_on_top(window.app_handle(), always_on_top);
+    }
+
     if matches!(
         window.label(),
         PET_CHAT_WINDOW_LABEL | PET_CONSOLE_WINDOW_LABEL
@@ -427,6 +499,24 @@ pub(crate) fn clear_chat_handoff_visibility_reason<R: Runtime>(manager: &impl Ma
     }
 }
 
+/// ZP-2026-0076 Wave 2: the global quick input entry focuses the full chat
+/// composer when the chat window is already open (single input focus),
+/// otherwise it opens or focuses the lightweight quick input overlay. It
+/// never runs the chat companion handoff, so the desktop pet stays visible.
+pub(crate) fn open_quick_input_surface<R: Runtime>(
+    manager: &impl Manager<R>,
+) -> Result<(), String> {
+    if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
+        show_and_focus_webview_window(manager, &chat_window)?;
+        chat_window
+            .emit(PET_CHAT_FOCUS_COMPOSER_EVENT, ())
+            .map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+
+    open_or_focus_tool_window(manager, ToolWindowKind::QuickInput)
+}
+
 pub(crate) fn open_or_focus_tool_window<R: Runtime>(
     manager: &impl Manager<R>,
     kind: ToolWindowKind,
@@ -443,7 +533,9 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
                 &window,
                 listener_ids.clone(),
             );
-            if let Err(error) = window.emit(
+            if let Err(error) = crate::commands::chat_event_relay::emit_native_event(
+                manager,
+                PET_CHAT_WINDOW_LABEL,
                 PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
                 ChatHandoffRequestPayload::new(handoff_id),
             ) {
@@ -459,7 +551,16 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
                 )
                 .map_err(|error| error.to_string())?;
         }
-        show_and_focus_webview_window(manager, &window)?;
+        let is_console = matches!(kind, ToolWindowKind::Console);
+        if is_console {
+            set_main_pet_always_on_top(manager, false);
+        }
+        if let Err(error) = show_and_focus_webview_window(manager, &window) {
+            if is_console {
+                set_main_pet_always_on_top(manager, true);
+            }
+            return Err(error);
+        }
         refresh_shell_presence_menu(manager);
         return Ok(());
     }
@@ -483,7 +584,16 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
     {
         register_native_chat_window_destroyed_recovery(manager, handoff_id, &window, listener_ids);
     }
-    show_and_focus_webview_window(manager, &window)?;
+    let is_console = matches!(kind, ToolWindowKind::Console);
+    if is_console {
+        set_main_pet_always_on_top(manager, false);
+    }
+    if let Err(error) = show_and_focus_webview_window(manager, &window) {
+        if is_console {
+            set_main_pet_always_on_top(manager, true);
+        }
+        return Err(error);
+    }
     refresh_shell_presence_menu(manager);
     Ok(())
 }
@@ -518,13 +628,10 @@ fn tool_window_url(config: &ToolWindowConfig) -> WebviewUrl {
 }
 
 fn create_chat_handoff_id() -> String {
-    format!(
-        "tray-chat-handoff-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or_default()
-    )
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut bytes = [0u8; 24];
+    SystemRandom::new().fill(&mut bytes).expect("secure random source for handoff id");
+    format!("tray-chat-handoff-{}", bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>())
 }
 
 #[derive(Clone, Deserialize)]
@@ -615,6 +722,7 @@ fn recover_native_chat_handoff<R: Runtime>(
     handoff_id: &str,
     reason: &str,
 ) {
+    crate::commands::chat_event_relay::cancel_native_handoff(handoff_id);
     cleanup_native_chat_handoff_listeners(handle, listener_ids);
     if get_pet_visibility_reason(handle) == PetVisibilityReason::HiddenByUser {
         return;
@@ -633,6 +741,9 @@ fn register_native_chat_handoff<R: Runtime>(
     manager: &impl Manager<R>,
     handoff_id: &str,
 ) -> std::sync::Arc<Mutex<Vec<EventId>>> {
+    if let Err(error) = crate::commands::chat_event_relay::register_native_handoff(handoff_id) {
+        crate::commands::diagnostics::append_native_diagnostic_event("system-presence-chat-handoff-register", "warn", &error);
+    }
     let handle = manager.app_handle().clone();
     let handoff_id = handoff_id.to_string();
     let listener_ids = std::sync::Arc::new(Mutex::new(Vec::<EventId>::new()));
@@ -642,6 +753,7 @@ fn register_native_chat_handoff<R: Runtime>(
     let ready_handoff_id = handoff_id.clone();
     let ready_activation_listener_ids = activation_listener_ids.clone();
     let ready_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_READY_EVENT, move |event| {
+        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_READY_EVENT, MAIN_WINDOW_LABEL) { return; }
         if parse_chat_handoff_payload(event.payload(), &ready_handoff_id).is_none() {
             return;
         }
@@ -678,6 +790,7 @@ fn register_native_chat_handoff<R: Runtime>(
     let failed_handoff_id = handoff_id.clone();
     let failed_listener_ids = listener_ids.clone();
     let failed_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, move |event| {
+        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_FAILED_EVENT, MAIN_WINDOW_LABEL) { return; }
         let Some(reason) = parse_chat_handoff_payload(event.payload(), &failed_handoff_id) else {
             return;
         };
@@ -692,6 +805,7 @@ fn register_native_chat_handoff<R: Runtime>(
     let closing_handoff_id = handoff_id.clone();
     let closing_listener_ids = listener_ids.clone();
     let closing_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, move |event| {
+        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, MAIN_WINDOW_LABEL) { return; }
         let Some(reason) = parse_chat_handoff_payload(event.payload(), &closing_handoff_id) else {
             return;
         };
@@ -743,6 +857,7 @@ fn register_native_chat_window_destroyed_recovery<R: Runtime>(
             .expect("native chat handoff listeners lock should not be poisoned")
             .clone();
         cleanup_native_chat_handoff_listeners(&handle, &ids);
+        crate::commands::chat_event_relay::cancel_native_handoff(&handoff_id);
 
         if get_pet_visibility_reason(&handle) != PetVisibilityReason::HiddenByChatHandoff {
             return;
@@ -789,14 +904,29 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
         .title(config.title)
         .inner_size(config.default_width as f64, config.default_height as f64)
         .min_inner_size(config.min_width as f64, config.min_height as f64)
-        .max_inner_size(config.max_width as f64, config.max_height as f64)
         .center()
         .resizable(config.resizable)
         .decorations(config.decorations)
         .transparent(config.transparent)
+        .shadow(config.shadow)
+        .always_on_top(config.always_on_top)
+        .skip_taskbar(config.skip_taskbar)
         .focused(config.focus);
 
+    // Windows custom chrome keeps the native resize, maximize and Snap paths.
+    // The compact launch size must not cap a maximized/snapped tool window;
+    // the frontend window helpers likewise set no maximum size constraint.
+    let builder = if uses_tool_window_max_size(config) {
+        builder.max_inner_size(config.max_width as f64, config.max_height as f64)
+    } else {
+        builder
+    };
+
     apply_platform_tool_window_style(builder, config)
+}
+
+fn uses_tool_window_max_size(config: &ToolWindowConfig) -> bool {
+    !cfg!(target_os = "windows") || !config.resizable
 }
 
 #[cfg(target_os = "macos")]
@@ -853,13 +983,18 @@ mod tests {
         assert_eq!(config.max_height, 780);
         assert!(config.center);
         assert!(config.resizable);
-        assert!(config.decorations);
+        assert_eq!(config.decorations, !cfg!(target_os = "windows"));
         assert!(config.title_bar_overlay);
         assert!(config.hidden_title);
         assert_eq!(config.traffic_light_x, 16.0);
         assert_eq!(config.traffic_light_y, 18.0);
         assert!(!config.transparent);
+        assert!(config.shadow);
         assert!(config.focus);
+        assert_eq!(
+            uses_tool_window_max_size(&config),
+            !cfg!(target_os = "windows")
+        );
     }
 
     #[test]
@@ -879,13 +1014,89 @@ mod tests {
         assert_eq!(config.max_height, 860);
         assert!(config.center);
         assert!(config.resizable);
-        assert!(config.decorations);
+        assert_eq!(config.decorations, !cfg!(target_os = "windows"));
         assert!(config.title_bar_overlay);
         assert!(config.hidden_title);
         assert_eq!(config.traffic_light_x, 16.0);
         assert_eq!(config.traffic_light_y, 18.0);
         assert!(!config.transparent);
+        assert!(config.shadow);
         assert!(config.focus);
+        assert!(!config.always_on_top);
+        assert!(!config.skip_taskbar);
+        assert_eq!(
+            uses_tool_window_max_size(&config),
+            !cfg!(target_os = "windows")
+        );
+    }
+
+    #[test]
+    fn console_layer_events_lower_and_restore_the_main_pet() {
+        assert_eq!(
+            main_pet_always_on_top_for_console_event(
+                PET_CONSOLE_WINDOW_LABEL,
+                &WindowEvent::Focused(true),
+            ),
+            Some(false)
+        );
+        assert_eq!(
+            main_pet_always_on_top_for_console_event(
+                PET_CONSOLE_WINDOW_LABEL,
+                &WindowEvent::Destroyed,
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            main_pet_always_on_top_for_console_event(
+                PET_CONSOLE_WINDOW_LABEL,
+                &WindowEvent::Focused(false),
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            main_pet_always_on_top_for_console_event(
+                PET_CHAT_WINDOW_LABEL,
+                &WindowEvent::Focused(true),
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn quick_input_window_config_matches_frontend_helper_contract() {
+        let config = ToolWindowKind::QuickInput.config();
+
+        assert_eq!(config.label, "pet-quick-input");
+        assert_eq!(config.view, "quick-input");
+        assert_eq!(config.handoff_id, None);
+        assert_eq!(config.section, None);
+        assert_eq!(config.title, "z-pet Quick Input");
+        assert_eq!(config.default_width, 480);
+        assert_eq!(config.default_height, 180);
+        assert_eq!(config.min_width, 480);
+        assert_eq!(config.min_height, 180);
+        assert_eq!(config.max_width, 480);
+        assert_eq!(config.max_height, 180);
+        assert!(config.center);
+        assert!(!config.resizable);
+        assert!(!config.decorations);
+        assert!(!config.title_bar_overlay);
+        assert!(config.transparent);
+        assert!(!config.shadow);
+        assert!(config.focus);
+        assert!(uses_tool_window_max_size(&config));
+        assert!(config.always_on_top);
+        assert!(config.skip_taskbar);
+    }
+
+    #[test]
+    fn quick_input_tool_window_url_uses_quick_input_view_query() {
+        let config = ToolWindowKind::QuickInput.config();
+
+        assert_eq!(
+            tool_window_url(&config),
+            WebviewUrl::App("index.html?view=quick-input".into()),
+        );
     }
 
     #[test]

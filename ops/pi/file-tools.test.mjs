@@ -65,6 +65,44 @@ describe("assistant file contract", () => {
       expect(() => validateFileResult({ ok: true, code: "read", ...patch })).toThrow("invalid-tool-result");
     }
   });
+  it("carries bounded logical history pagination through existing result fields", () => {
+    const revision = "c".repeat(64);
+    const sessionPath = `zpet-history:/sessions/session-1?revision=${revision}`;
+    const messagePath = `zpet-history:/sessions/session-1/messages/message-1?revision=${revision}`;
+    const nextPage = "zpet-history:/sessions?from=2026-10-10&to=2026-10-10&page=2";
+    const list = { ok: true, code: "history-listed", path: "zpet-history:/", entries: [
+      { sessionId: "session-1", title: "Morning", firstUserAt: "2026-10-10T00:00:00Z", messageCount: 2, path: sessionPath },
+      { nextPage: true, path: nextPage },
+    ], truncated: true };
+    const search = { ok: true, code: "history-searched", path: sessionPath, matches: [
+      { messageId: "message-1", role: "user", excerpt: "Project plan", path: messagePath },
+      { nextPage: true, path: `${sessionPath}&page=2` },
+    ], truncated: true };
+    const read = { ok: true, code: "history-read", path: messagePath, content: "Project plan", hash: revision, totalLines: 8, nextOffset: 2, truncated: true };
+    for (const result of [list, search, read, { ok: false, code: "history-expired" }, { ok: false, code: "history-unavailable" }]) {
+      expect(validateFileResult(result)).toEqual(result);
+    }
+    expect(validateFileArguments("ls", { path: nextPage })).toEqual({ path: nextPage });
+    expect(validateFileArguments("grep", { path: sessionPath, pattern: "plan", literal: true, ignoreCase: true, context: 0 })).toHaveProperty("path", sessionPath);
+    expect(validateFileArguments("read", { path: messagePath, offset: 2, limit: 1 })).toHaveProperty("offset", 2);
+    for (const field of ["nextPage", "cursor", "revision", "suiteId"]) {
+      expect(() => validateFileResult({ ...list, [field]: "forbidden-top-level-field" })).toThrow("invalid-tool-result");
+    }
+  });
+  it("advertises history only through the three read operations and its Skill", () => {
+    const tools = fileTools(vi.fn());
+    expect(FILE_CAPABILITY).toContain("supported full pet-chat requests");
+    expect(FILE_CAPABILITY).toContain("load zpet-guide and its chat-history reference");
+    expect(FILE_CAPABILITY).toContain("Never open the raw chat database");
+    for (const name of ["ls", "grep", "read"]) {
+      const tool = tools.find((item) => item.name === name);
+      expect(tool.description).toContain("zpet-history:/");
+      expect(tool.parameters.properties.path.description).toContain("zpet-guide");
+    }
+    for (const name of ["write", "edit", "bash", "find", "read_text_file"]) {
+      expect(tools.find((item) => item.name === name).description).not.toContain("zpet-history:/");
+    }
+  });
   it("excludes approval waits from the active deadline without resetting consumed time", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     try {

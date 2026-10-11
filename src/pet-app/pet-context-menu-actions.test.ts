@@ -20,9 +20,9 @@ function flattenIds(
 
 describe("pet context menu action model", () => {
 	it("keeps the desktop pet context menu action set stable", () => {
+		// ZP-2026-0099：异闻簿产品线冻结，open-story 不出现在任何表面。
 		expect(flattenIds("desktop")).toEqual([
 			"open-chat",
-			"open-story",
 			"open-settings",
 			"resize",
 			"hide-pet",
@@ -30,7 +30,6 @@ describe("pet context menu action model", () => {
 		]);
 		expect(flattenLabels("desktop")).toEqual([
 			"打开聊天窗口",
-			"异闻簿",
 			"打开控制台",
 			"调整大小",
 			"隐藏桌宠",
@@ -40,15 +39,15 @@ describe("pet context menu action model", () => {
 
 	it("adapts chat docked actions without offering a second open-chat or resize command", () => {
 		expect(flattenIds("chatDocked")).toEqual([
-			"open-story",
 			"close-chat",
+			"adjust-chat-stage",
 			"open-settings",
 			"hide-pet",
 			"close-window",
 		]);
 		expect(flattenLabels("chatDocked")).toEqual([
-			"异闻簿",
 			"关闭聊天",
+			"调整聊天舞台",
 			"打开控制台",
 			"折叠桌宠",
 			"关闭桌宠",
@@ -57,8 +56,8 @@ describe("pet context menu action model", () => {
 
 	it("maps hidden chat presence to an expand action", () => {
 		expect(flattenIds("chatDocked", { chatPresenceFolded: true })).toEqual([
-			"open-story",
 			"close-chat",
+			"adjust-chat-stage",
 			"open-settings",
 			"show-pet",
 			"close-window",

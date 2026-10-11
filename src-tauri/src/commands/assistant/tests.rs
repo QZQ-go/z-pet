@@ -26,6 +26,47 @@ impl Drop for Fixture {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
+#[test]
+fn verified_inbox_package_path_requires_managed_payload_and_matching_hash() {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("app");
+    let state = suite(&root, "pet-inbox-path").unwrap();
+    let workspace = state.lock().unwrap().workspace.clone();
+    let source = fixture.0.join("source.zpet");
+    fs::write(&source, b"verified package fixture").unwrap();
+    let request = inbox::deliver(&workspace, &source).unwrap();
+    let payload = inbox::verify_payload(&workspace, &request).unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_ok());
+    assert!(verify_inbox_package_path_in_root(&root, &source).is_err());
+    assert!(verify_inbox_package_path_in_root(&fixture.0.join("other-app"), &payload).is_err());
+    let request_file = payload.parent().unwrap().join("request.json");
+    assert!(verify_inbox_package_path_in_root(&root, &request_file).is_err());
+    fs::write(&payload, b"tampered package fixture").unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn verified_inbox_package_path_rejects_payload_and_workspace_symlinks() {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("app");
+    let state = suite(&root, "pet-inbox-symlink").unwrap();
+    let workspace = state.lock().unwrap().workspace.clone();
+    let source = fixture.0.join("source.zpet");
+    fs::write(&source, b"verified package fixture").unwrap();
+    let request = inbox::deliver(&workspace, &source).unwrap();
+    let payload = inbox::verify_payload(&workspace, &request).unwrap();
+    fs::remove_file(&payload).unwrap();
+    std::os::unix::fs::symlink(&source, &payload).unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
+    fs::remove_file(&payload).unwrap();
+    fs::write(&payload, b"verified package fixture").unwrap();
+    let moved_workspace = workspace.with_file_name("workspace-original");
+    fs::rename(&workspace, &moved_workspace).unwrap();
+    std::os::unix::fs::symlink(&moved_workspace, &workspace).unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
+}
 async fn pending(state: &Shared) -> Approval {
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
         loop {
@@ -83,6 +124,47 @@ fn chat_request_ids_can_start_assistant_tasks() {
     )
     .is_err());
 }
+
+#[tokio::test]
+async fn quick_input_can_start_a_full_task_without_changing_suite_permission() {
+    let f = Fixture::new();
+    let mut task = begin_task_at(
+        &f.0.join("app"),
+        "pet-1",
+        "quick-task",
+        "pet-quick-input",
+        "整理笔记",
+    )
+    .unwrap();
+    assert_eq!(task.permission_mode(), "full");
+    assert_eq!(
+        execute(
+            &mut task,
+            "write",
+            json!({"path":"quick.md","content":"快捷输入"}),
+        )
+        .await["ok"],
+        true
+    );
+    assert_eq!(
+        task.state.lock().unwrap().permission,
+        "approval",
+        "quick input must not mutate the suite-wide permission setting",
+    );
+    task.finish("completed");
+}
+
+#[test]
+fn unrelated_windows_cannot_start_assistant_tasks() {
+    let f = Fixture::new();
+    for owner in ["main", "pet-console", "pet-assistant-space", "unknown"] {
+        assert_eq!(
+            begin_task_at(&f.0.join("app"), "pet-1", owner, owner, "工作").is_ok(),
+            false,
+            "{owner} must not own an assistant task",
+        );
+    }
+}
 #[test]
 fn legacy_tasks_without_chat_origin_remain_readable() {
     let f = Fixture::new();
@@ -139,6 +221,8 @@ async fn chat_origin_survives_work_completion_and_restart() {
             "整理笔记",
             Some("conversation-1"),
             Some(&message_id),
+            None,
+            None,
         )
         .unwrap();
         let started = test_snapshot(&root, "pet-1");
@@ -699,7 +783,10 @@ fn space_window_can_browse_but_cannot_control_work_or_permissions() {
     ] {
         assert_eq!(
             super::check_assistant_window(label, true).is_ok(),
-            matches!(label, "pet-chat" | "pet-assistant-space")
+            matches!(
+                label,
+                "pet-chat" | "pet-quick-input" | "pet-assistant-space"
+            )
         );
         assert_eq!(
             super::check_assistant_window(label, false).is_ok(),

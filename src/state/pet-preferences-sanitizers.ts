@@ -6,7 +6,6 @@ import type {
 import {
   adaptAppliedPetActionForMode,
   getAppliedPetActionsForMode,
-  getFreeActivityActionTemplateCatalog,
 } from '../runtime/pet-applied-actions';
 import {
   getPetActionEditorActionGroupDefinition,
@@ -25,6 +24,7 @@ import {
   DEFAULT_DIVIDER_PERCENT,
   DEFAULT_PERFORMANCE_POWER_MODE,
   DEFAULT_PET_SCALE,
+  DEFAULT_PET_THEME_PREFERENCE,
   MAX_DIVIDER_PERCENT,
   MAX_IDLE_REST_DELAY_MS,
   MAX_PET_SCALE,
@@ -42,6 +42,7 @@ import type {
   PetActionGroupMaterialRef,
   PetGalleryItem,
   PetRendererPreference,
+  PetThemePreference,
   PetWindowPosition,
   SuiteAppearanceRefs,
   SuiteAssetRef,
@@ -107,6 +108,11 @@ export function sanitizePerformancePowerMode(value: unknown): PetPerformancePowe
 
 export function sanitizeRendererPreference(_value: unknown): PetRendererPreference {
   return 'webview';
+}
+
+/** 非法 / 缺失的主题偏好回落浅色（app-scoped，不随套组迁移）。 */
+export function sanitizeThemePreference(value: unknown): PetThemePreference {
+  return value === 'dark' ? 'dark' : DEFAULT_PET_THEME_PREFERENCE;
 }
 
 export function sanitizePetWindowPosition(value: unknown): PetWindowPosition | undefined {
@@ -398,10 +404,10 @@ function sanitizeActionEditorActionGroupSetting(
 	const storedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
 		? selectedAppliedActionId
 		: null;
+	// Explicit ids are references, including user/imported or temporarily missing
+	// definitions. Only the registry may decide whether they can execute.
 	const resolvedSelectedAppliedActionId = storedSelectedAppliedActionId !== null
-		? runtimeActions.some((action) => action.reviewActionId === storedSelectedAppliedActionId)
-			? storedSelectedAppliedActionId
-			: runtimeDefaultAppliedActionId
+		? storedSelectedAppliedActionId
 		: hasLegacyActionType
 			? runtimeDefaultAppliedActionId
 			: null;
@@ -505,7 +511,6 @@ function sanitizeCreatedActionGroup(
 	const visualSlot = candidate.visualSlot as PetVisualSlot;
 	const selectedAppliedActionId = candidate.selectedAppliedActionId;
 	const resolvedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
-		&& getFreeActivityActionTemplateCatalog().some((action) => action.reviewActionId === selectedAppliedActionId)
 		? selectedAppliedActionId
 		: null;
 	const requiredMotionDurationMs = resolveCreatedActionGroupRequiredMotionDurationMs(visualSlot, resolvedSelectedAppliedActionId);
@@ -551,10 +556,20 @@ function sanitizeActionGroupMaterialRef(value: unknown): PetActionGroupMaterialR
 	}
 
 	const label = typeof candidate.label === 'string' ? candidate.label.trim() : '';
+	const weight = typeof candidate.weight === 'number' && Number.isFinite(candidate.weight)
+		? Math.max(0, candidate.weight)
+		: undefined;
+	const tags = Array.isArray(candidate.tags)
+		? candidate.tags
+			.filter((tag): tag is string => typeof tag === 'string' && tag.trim().length > 0)
+			.map((tag) => tag.trim())
+		: undefined;
 	return {
 		assetRef,
 		enabled: candidate.enabled,
 		...(label.length > 0 ? { label } : {}),
+		...(weight !== undefined ? { weight } : {}),
+		...(tags && tags.length > 0 ? { tags } : {}),
 	};
 }
 

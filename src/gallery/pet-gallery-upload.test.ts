@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
-import type { InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
+import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
+import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
 import { sanitizePetPreferences, type PetGalleryItem } from '../state/pet-preferences';
 import { exportActivePetSuitePackageArchive } from '../suite/pet-suite-package-export';
 import { importPetSuitePackageArchive } from '../suite/pet-suite-package-import';
@@ -26,7 +26,7 @@ function createDriver(): AppDataAssetStoreDriver & {
     async writeAssetFile(path, bytes) { files.set(path, bytes); return path; },
     async deleteAssetFile(path) { files.delete(path); },
     assetPathToSrc(path) { return `asset://local/${path}`; },
-    async readAssetBytes(asset) { return files.get(asset.src.replace('asset://local/', '')) ?? null; },
+    async readAssetBytes(asset) { return files.get(resolveInstalledUserAssetPath(asset)!) ?? null; },
   };
 }
 
@@ -34,10 +34,17 @@ describe('pet-gallery-upload', () => {
   it('installs every file in a batch with persistent asset IDs and no inline payloads', async () => {
     const driver = createDriver();
     const items = await installPetGalleryUploads([createItem('first'), createItem('second')], driver);
+    const index = await loadAppDataAssetStoreIndex(driver);
 
     expect(items.map((item) => item.assetId)).toEqual(['user:upload/first', 'user:upload/second']);
-    expect(items.map((item) => item.src)).toEqual(['asset://local/uploads/first.png', 'asset://local/uploads/second.png']);
-    expect(JSON.parse((await driver.readIndexJson())!).assets).toHaveLength(2);
+    expect(items.map((item) => item.src)).toEqual(index.assets.map((asset) => asset.src));
+    expect(index.assets).toHaveLength(2);
+    for (const asset of index.assets) {
+      const name = asset.assetId.slice('user:upload/'.length);
+      expect(asset.installedPath).toMatch(new RegExp(`^uploads/${name}\\.[a-f0-9]{32}\\.png$`));
+      expect(asset.src).toBe(driver.assetPathToSrc(asset.installedPath!));
+      expect(driver.files.get(asset.installedPath!)).toEqual(PNG_BYTES);
+    }
     expect([...driver.files.values()]).toEqual([PNG_BYTES, PNG_BYTES]);
   });
 
@@ -74,10 +81,15 @@ describe('pet-gallery-upload', () => {
       precomputeTransparentBounds: async () => true,
     });
     const importedSuite = imported?.suiteLibrary.suites[imported.suiteLibrary.suites.length - 1];
+    const installed = (await loadAppDataAssetStoreIndex(importDriver)).assets.find(
+      (asset) => asset.assetId === 'user:imported/roundtrip/uploaded',
+    );
+    expect(installed?.installedPath).toMatch(/^imported\/roundtrip\/uploaded\.[a-f0-9]{32}\.png$/);
+    expect(installed?.src).toBe(importDriver.assetPathToSrc(installed!.installedPath!));
     expect(importedSuite?.galleryItems).toContainEqual(expect.objectContaining({
       name: 'uploaded',
       assetId: 'user:imported/roundtrip/uploaded',
-      src: 'asset://local/imported/roundtrip/uploaded.png',
+      src: installed!.src,
     }));
     expect([...importDriver.files.values()]).toEqual([PNG_BYTES]);
   });

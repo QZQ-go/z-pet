@@ -7,6 +7,7 @@ import {
 	createStoredAiSettingsState,
 } from "./ai-settings-persistence";
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from "./ai-settings-store";
+import { createIntentAiCredentialStore, type AiCredentialIntentDriver } from "./ai-credential-store";
 
 function createStorageStub(): Pick<Storage, "getItem" | "setItem"> {
 	const map = new Map<string, string>();
@@ -320,5 +321,73 @@ describe("independent model choices and historical connection tests", () => {
     await reloaded.refresh!();
     expect(reloaded.getConfigurations()[0].connectionTest).toBeUndefined();
     expect(reloaded.getLastUsedModel()).toEqual({ configurationId: second.id, modelId: "second" });
+  });
+});
+
+describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
+  it("lets a chat window read the exact connection, credentialRef and model the console saved", async () => {
+    // 控制台窗口：保存连接 → 写凭据 → flush 落盘（与 ai-settings-configuration-save-flow 同序）。
+    const appStore = createAppStoreStub();
+    const consoleStore = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    const saved = consoleStore.saveConfiguration({
+      providerId: "openai",
+      serviceName: "Work endpoint",
+      modelId: "gpt-4o-mini",
+      modelIds: ["gpt-4o-mini"],
+      baseURL: "https://api.example.com/v1",
+    });
+    await consoleStore.flush?.();
+
+    // 聊天窗口：稍后打开，从同一 canonical 文件解析出同一条连接。
+    const chatStore = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    const chatConfiguration = chatStore
+      .getConfigurations()
+      .find((configuration) => configuration.id === saved.id);
+    expect(chatConfiguration).toBeDefined();
+    expect(chatConfiguration?.credentialRef).toBe(saved.credentialRef);
+    expect(chatConfiguration?.providerId).toBe("openai");
+    expect(chatConfiguration?.modelIds).toEqual(["gpt-4o-mini"]);
+  });
+
+  it("lets a chat credential store refresh read the key the console window persisted", async () => {
+    // ZP-2026-0085：intent 语义——控制台单项保存后，聊天窗口 refresh 只同步
+    // ref 存在性；发起请求前经 resolveCredential 按需取单个明文。
+    const refs: import("./ai-credential-store").AiCredentialStoreRef[] = [];
+    const resolvedValues: Record<string, string | undefined> = {};
+    const driver: AiCredentialIntentDriver = {
+      async listRefs() {
+        return [...refs];
+      },
+      async resolveCredential(query) {
+        return query.credentialRef ? resolvedValues[query.credentialRef] : undefined;
+      },
+      async saveCredential(credentialRef, key) {
+        refs.push(credentialRef);
+        resolvedValues[credentialRef] = key;
+      },
+      async deleteCredential(credentialRef) {
+        const index = refs.indexOf(credentialRef);
+        if (index >= 0) refs.splice(index, 1);
+        delete resolvedValues[credentialRef];
+      },
+    };
+    const consoleCredentialStore = await createIntentAiCredentialStore(driver);
+    // 聊天窗口 bootstrap 早于控制台保存：初始 refs 为空。
+    const chatRefs: import("./ai-credential-store").AiCredentialStoreRef[] = [];
+    const chatCredentialStore = await createIntentAiCredentialStore({
+      ...driver,
+      listRefs: async () => [...chatRefs],
+      resolveCredential: async (query) => (query.credentialRef ? resolvedValues[query.credentialRef] : undefined),
+    });
+
+    await consoleCredentialStore.setCredential("ai-connection:work", "work-key");
+    chatRefs.push("ai-connection:work");
+    await chatCredentialStore.refresh?.();
+
+    expect(chatCredentialStore.getCredentialStatus("ai-connection:work").status).toBe("configured");
+    await expect(chatCredentialStore.resolveCredential?.({
+      providerId: "openai",
+      credentialRef: "ai-connection:work",
+    })).resolves.toBe("work-key");
   });
 });

@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pet-gallery-preview",
+  "description": "Local gallery preview preferences and window chrome only",
+  "local": true,
+  "windows": ["pet-gallery-preview"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
+  ]
+}

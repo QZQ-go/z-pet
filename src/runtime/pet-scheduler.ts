@@ -60,6 +60,8 @@ export function createPetScheduler({
   let restReturnTimeoutId: TimerHandle = null;
   let activeRestReturnTimer: ActiveRestReturnTimer | null = null;
   let previousRestTargetKey: string | null = null;
+  let shuffleBag: number[] = [];
+  let shuffleBagSignature = '';
 
   function normalizeRestTargetCandidates(
     candidates: PetSchedulerRestTargetCandidate[] | undefined,
@@ -90,16 +92,35 @@ export function createPetScheduler({
     return Math.round(baseMs + getJitterOffset(jitterMs));
   }
 
+  // Pool-route selection policy (shuffle bag): draw one uniformly random
+  // candidate per pick, remove it from the bag, refill only after every
+  // candidate has been drawn once, and never repeat the previous target
+  // across a refill boundary.
+  function getRestTargetCandidatesSignature(): string {
+    return restTargetCandidates.map(getRestTargetCandidateKey).join('\u0000');
+  }
+
   function chooseRestTarget(): PetSchedulerRestTargetCandidate {
+    if (
+      shuffleBag.length === 0 ||
+      shuffleBagSignature !== getRestTargetCandidatesSignature()
+    ) {
+      shuffleBagSignature = getRestTargetCandidatesSignature();
+      shuffleBag = restTargetCandidates.map((_, index) => index);
+    }
+
     const randomUnit = clampRandomUnit(random());
     const candidateIndex = Math.min(
-      restTargetCandidates.length - 1,
-      Math.floor(randomUnit * restTargetCandidates.length),
+      shuffleBag.length - 1,
+      Math.floor(randomUnit * shuffleBag.length),
     );
-    const rawTarget = restTargetCandidates[candidateIndex] ?? restTargetCandidates[0];
-    const nextTarget = getRestTargetCandidateKey(rawTarget) === previousRestTargetKey
-      ? restTargetCandidates[(candidateIndex + 1) % restTargetCandidates.length]
-      : rawTarget;
+    const nextBagIndex = getRestTargetCandidateKey(
+      restTargetCandidates[shuffleBag[candidateIndex] ?? 0]!,
+    ) === previousRestTargetKey && shuffleBag.length > 1
+      ? (candidateIndex + 1) % shuffleBag.length
+      : candidateIndex;
+    const selectedCandidateIndex = shuffleBag.splice(nextBagIndex, 1)[0] ?? 0;
+    const nextTarget = restTargetCandidates[selectedCandidateIndex]!;
 
     previousRestTargetKey = getRestTargetCandidateKey(nextTarget);
 

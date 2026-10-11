@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
+import { loadPetPreferences } from '../state/pet-preferences';
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from '../asset-store/pet-bundled-assets';
 import type { PetHitTester } from '../runtime/pet-hit-test';
 import {
@@ -14,6 +14,7 @@ import {
   resolvePetLayoutContract,
 } from '../pet-app';
 import {
+  commitSandboxPreferencesFromAnotherWindow,
   createHitTesterSpy,
   createStorageStub,
   createTestAppearance,
@@ -21,6 +22,8 @@ import {
   enterResizeMode,
   flushMicrotasks,
   getVisiblePetImage,
+  seedSandboxPreferences,
+  stubGlobalLocalStorage,
 } from './test-helpers';
 
 describe('pet-app', () => {
@@ -128,6 +131,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -178,6 +182,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -193,8 +198,9 @@ describe('pet-app', () => {
     enableWindowsTauriRuntime();
     const root = document.createElement('div');
     const storage = createStorageStub();
+    stubGlobalLocalStorage(storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -203,6 +209,7 @@ describe('pet-app', () => {
     });
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       storage,
       windowController: createWindowControllerSpy(),
@@ -221,6 +228,7 @@ describe('pet-app', () => {
     const storage = createStorageStub();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       performancePowerModeOverride: 'low-power',
       storage,
@@ -235,11 +243,55 @@ describe('pet-app', () => {
     expect(loadPetPreferences(storage).performancePowerMode).toBe('default');
   });
 
+  it('applies the committed theme preference to the document and stops following after unload', async () => {
+    const storage = createStorageStub();
+    stubGlobalLocalStorage(storage);
+
+    await seedSandboxPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 50,
+      themePreference: 'dark',
+    });
+
+    const root = document.createElement('div');
+    await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    // ZP-2026-0097.4：首帧渲染前已应用已提交主题；主窗口菜单与舞台同 document。
+    expect(document.documentElement.dataset.petTheme).toBe('dark');
+
+    // 其他窗口提交（revision 链路）→ 主窗口订阅追平。
+    commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+      ...preferences,
+      themePreference: 'light',
+    }));
+    await flushMicrotasks(4);
+    expect(document.documentElement.dataset.petTheme).toBe('light');
+
+    // beforeunload 停止订阅：后续提交不再更新本 document。
+    window.dispatchEvent(new Event('beforeunload'));
+    commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+      ...preferences,
+      themePreference: 'dark',
+    }));
+    await flushMicrotasks(4);
+    expect(document.documentElement.dataset.petTheme).toBe('light');
+
+    delete document.documentElement.dataset.petTheme;
+  });
+
   it('enters the shy feedback pose when the mounted pet card is clicked below the configured head area from preferences', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
+    stubGlobalLocalStorage(storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -247,6 +299,7 @@ describe('pet-app', () => {
     });
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       storage,
       windowController: createWindowControllerSpy(),
@@ -289,6 +342,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -324,6 +378,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });
@@ -346,6 +401,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
@@ -371,6 +427,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
+      hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       windowController,
     });

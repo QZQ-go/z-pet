@@ -222,4 +222,33 @@ describe('createPetScheduler', () => {
 
     expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-phone' });
   });
+
+  it('exhausts the shuffle bag before redrawing the same candidate pool', () => {
+    const onIntent = vi.fn();
+    const scheduler = createPetScheduler({
+      getMode: () => 'idle',
+      isEligibleForRest: () => true,
+      onIntent,
+      random: vi.fn(() => 0),
+    });
+
+    const targets: string[] = [];
+    const tick = () => {
+      scheduler.refresh();
+      vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
+      targets.push(onIntent.mock.calls[onIntent.mock.calls.length - 1]?.[0].target);
+    };
+
+    // Five draws over the four-candidate pool: the first round covers
+    // every candidate exactly once (0 draws map to phone, tiptoe,
+    // popsicle, looking in bag order), then the bag refills.
+    for (let index = 0; index < 5; index += 1) {
+      tick();
+    }
+
+    const firstRound = targets.slice(0, 4).sort();
+    expect(firstRound).toEqual(['rest-looking', 'rest-phone', 'rest-popsicle', 'rest-tiptoe']);
+    expect(new Set(firstRound).size).toBe(4);
+    expect(targets[4]).toBe('rest-phone');
+  });
 });

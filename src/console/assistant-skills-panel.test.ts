@@ -1,0 +1,240 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn(async () => ({ ok: true, code: 'ok' })) }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
+
+import { mountAssistantSkillsPanelInteractions, renderAssistantSkillsPanel } from './assistant-skills-panel';
+import type { PetSkillRegistryClient } from '../skills/pet-skill-registry-client';
+import { createTauriSkillRegistryClient } from '../skills/pet-skill-registry-client';
+import type { PetSkillRegistrySnapshot } from '../skills/pet-skill-contract';
+
+function snapshot(overrides: Partial<PetSkillRegistrySnapshot> = {}): PetSkillRegistrySnapshot {
+	return {
+		format: 'z-pet-skills-registry',
+		version: 1,
+		policy: { externalDiscovery: false },
+		sources: [
+			{ sourceId: 'builtin', label: 'builtin', kind: 'builtin', path: '', enabled: true, state: 'ready' },
+			{ sourceId: 'global:agents', label: 'agents', kind: 'global', path: '/x/.agents/skills', enabled: false, state: 'disabled' },
+		],
+		skills: [
+			{
+				descriptor: {
+					skillId: 'builtin/hatch-pet',
+					name: 'hatch-pet',
+					description: 'Hatch a new pet.',
+					sourceKind: 'builtin',
+					sourceLabel: 'builtin',
+					directoryPath: '/app/skills/hatch-pet',
+					fingerprint: 'a'.repeat(64),
+					entryBytes: 100,
+					updatedAt: 1,
+					hasScripts: false,
+					unknownFrontmatter: {
+						'x-zpet-display-name-zh-CN': '创建桌宠',
+						'x-zpet-display-description-zh-CN': '从一张参考图生成桌宠，包含交互澄清、生成、抠图、质检、打包、预览和安装确认。',
+					},
+				},
+				diagnostic: 'ready',
+			},
+			{
+				descriptor: {
+					skillId: 'builtin/zpet-guide',
+					name: 'zpet-guide',
+					description: 'Route z-pet operations and references.',
+					sourceKind: 'builtin',
+					sourceLabel: 'builtin',
+					directoryPath: '/app/skills/zpet-guide',
+					fingerprint: 'c'.repeat(64),
+					entryBytes: 120,
+					updatedAt: 1,
+					hasScripts: false,
+					unknownFrontmatter: {
+						'x-zpet-display-name-zh-CN': 'z-pet 使用指南',
+						'x-zpet-display-description-zh-CN': '按需查找操作、数据和历史资料。',
+					},
+				},
+				diagnostic: 'ready',
+			},
+			{
+				descriptor: {
+					skillId: 'import/banana-image-gen',
+					name: 'banana-image-gen',
+					description: 'Generate images.',
+					sourceKind: 'import',
+					sourceLabel: 'import',
+					directoryPath: '/app/skills/imported/banana-image-gen',
+					fingerprint: 'b'.repeat(64),
+					entryBytes: 200,
+					updatedAt: 2,
+					hasScripts: true,
+					unknownFrontmatter: {},
+				},
+				diagnostic: 'ready',
+			},
+		],
+		imports: [
+			{
+				skillId: 'import/banana-image-gen',
+				name: 'banana-image-gen',
+				originPath: '/Users/x/.agents/skills/banana-image-gen',
+				mode: 'copy',
+				importedAt: 5,
+			},
+		],
+		scannedAt: 5,
+		...overrides,
+	};
+}
+
+function createMockClient(snap: PetSkillRegistrySnapshot) {
+	return {
+		registrySnapshot: vi.fn(async () => snap),
+		refresh: vi.fn(async () => snap),
+		setExternalDiscovery: vi.fn(async (enabled: boolean) => ({ externalDiscovery: enabled })),
+		chatSnapshot: vi.fn(async () => undefined),
+	} as unknown as PetSkillRegistryClient;
+}
+
+function createToast() {
+	return { show: vi.fn() };
+}
+
+async function mountPanel(client: PetSkillRegistryClient) {
+	const root = document.createElement('div');
+	root.innerHTML = renderAssistantSkillsPanel();
+	const cleanup = mountAssistantSkillsPanelInteractions({
+		root,
+		client,
+		toastController: createToast(),
+		getActiveSuiteId: () => 'suite-1',
+		getActiveSuiteName: () => '风铃',
+	});
+	await vi.waitFor(() => {
+		expect(root.querySelector('[data-skills-list]')).not.toBeNull();
+	});
+	return { root, cleanup };
+}
+
+describe('assistant skills console panel', () => {
+	beforeEach(() => {
+		vi.stubGlobal('localStorage', {
+			getItem: () => null,
+			setItem: () => undefined,
+			removeItem: () => undefined,
+		});
+		(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = { mock: true };
+	});
+
+	it('renders the registry snapshot with source metadata and import controls', async () => {
+		const { root, cleanup } = await mountPanel(createMockClient(snapshot()));
+		expect(root.querySelectorAll('[data-skill-invocation]')).toHaveLength(0);
+		expect(root.querySelectorAll('[data-skill-invocation-menu]')).toHaveLength(0);
+		expect(root.textContent).toContain('创建桌宠');
+		expect(root.textContent).toContain('z-pet 使用指南');
+		expect(root.textContent).toContain('$hatch-pet');
+		expect(root.textContent).not.toContain('Hatch a new pet.');
+		expect(root.textContent).toContain('banana-image-gen');
+		expect(root.textContent).toContain('复制快照');
+		expect(root.textContent).toContain('全局目录当前关闭');
+		expect(root.querySelector('.pet-assistant-skills__skill-list')).not.toBeNull();
+		expect(root.textContent).not.toContain('/Users/x/.agents/skills/banana-image-gen');
+		cleanup();
+	});
+
+	it('toggling the external source calls the policy command', async () => {
+		const client = createMockClient(snapshot());
+		const { root, cleanup } = await mountPanel(client);
+		root.querySelector<HTMLButtonElement>('[data-skills-toggle-external]')?.click();
+		await vi.waitFor(() => {
+			expect(client.setExternalDiscovery).toHaveBeenCalledWith(true);
+		});
+		cleanup();
+	});
+
+	it('shows discovered globals as available skills without per-item invocation controls', async () => {
+		const skillId = 'global:agents/banana-image-gen';
+		const snap = snapshot({ policy: { externalDiscovery: true }, imports: [] });
+		const imported = snap.skills.find((skill) => skill.descriptor.name === 'banana-image-gen')!;
+		imported.descriptor = {
+			...imported.descriptor,
+			skillId,
+			sourceKind: 'global',
+			sourceLabel: 'agents',
+		};
+		const call = vi.fn(async (command: string) => {
+			if (command === 'skills_registry_snapshot') return snap;
+			throw new Error(`Unexpected command: ${command}`);
+		});
+		const client = createTauriSkillRegistryClient(call as Parameters<typeof createTauriSkillRegistryClient>[0]);
+		const { root, cleanup } = await mountPanel(client);
+		try {
+			expect(root.textContent).toContain('已开启');
+			expect(root.textContent).toContain('$banana-image-gen');
+			expect(root.querySelector(`[data-skill-id="${skillId}"]`)).toBeNull();
+		expect(Array.from(root.querySelectorAll('.pet-assistant-skills__skill-row')).find((row) => row.textContent?.includes('$banana-image-gen'))?.textContent).toContain('全局');
+		} finally {
+			cleanup();
+		}
+	});
+
+	it('retains diagnostic failures while keeping the row visible', async () => {
+		const snap = snapshot();
+		snap.skills[0].diagnostic = 'missing-dependency';
+		const client = createMockClient(snap);
+		const { root, cleanup } = await mountPanel(client);
+		const row = root.querySelector('.pet-assistant-skills__skill-row')!;
+		expect(row.textContent).toContain('声明的依赖路径缺失');
+		expect(row.querySelector('[data-skill-invocation]')).toBeNull();
+		cleanup();
+	});
+
+	it('searching filters the visible skill rows', async () => {
+		const { root, cleanup } = await mountPanel(createMockClient(snapshot()));
+		const search = root.querySelector<HTMLInputElement>('[data-skills-search]');
+		expect(search).not.toBeNull();
+		search!.value = 'banana';
+		search!.dispatchEvent(new Event('input'));
+		const list = root.querySelector('[data-skills-list]');
+		expect(list?.textContent).toContain('banana-image-gen');
+		expect(list?.textContent).not.toContain('hatch-pet');
+		search!.value = '创建桌宠';
+		search!.dispatchEvent(new Event('input'));
+		expect(list?.textContent).toContain('创建桌宠');
+		expect(list?.textContent).not.toContain('banana-image-gen');
+		cleanup();
+	});
+
+	it('removing an import asks for a second confirming click', async () => {
+		const client = createMockClient(snapshot());
+		const toast = createToast();
+		const root = document.createElement('div');
+		root.innerHTML = renderAssistantSkillsPanel();
+		const cleanup = mountAssistantSkillsPanelInteractions({
+			root,
+			client,
+			toastController: toast,
+			getActiveSuiteId: () => 'suite-1',
+			getActiveSuiteName: () => '风铃',
+		});
+		await vi.waitFor(() => {
+			expect(root.querySelector('[data-skill-remove]')).not.toBeNull();
+		});
+		const remove = root.querySelector<HTMLButtonElement>('[data-skill-remove]');
+		expect(remove?.textContent).toContain('移除');
+		remove?.click();
+		await vi.waitFor(() => {
+			expect(root.querySelector<HTMLButtonElement>('[data-skill-remove]')?.textContent).toContain('确认移除');
+		});
+		invokeMock.mockClear();
+		root.querySelector<HTMLButtonElement>('[data-skill-remove]')?.click();
+		await vi.waitFor(() => {
+			expect(invokeMock).toHaveBeenCalledWith('skills_remove_import', { skillId: 'import/banana-image-gen' });
+		});
+		await vi.waitFor(() => {
+			expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ title: '已移除导入的 Skill' }));
+		});
+		cleanup();
+	});
+});

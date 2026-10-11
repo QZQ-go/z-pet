@@ -1,5 +1,6 @@
 export type AiChatErrorKind =
   | "missing-credential"
+  | "missing-base-url"
   | "invalid-credential"
   | "provider-unavailable"
   | "model-unavailable"
@@ -15,6 +16,7 @@ export type AiChatErrorKind =
 
 const AI_CHAT_ERROR_KINDS: Record<AiChatErrorKind, true> = {
   "missing-credential": true,
+  "missing-base-url": true,
   "invalid-credential": true,
   "provider-unavailable": true,
   "model-unavailable": true,

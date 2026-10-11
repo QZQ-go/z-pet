@@ -187,22 +187,86 @@ pub(super) fn resolve_hatch_status_run_dir(
     task_id: Option<&str>,
 ) -> Result<PathBuf, String> {
     match (run_dir, task_id) {
-        (Some(run_dir), None) => resolve_hatch_run_dir(run_dir),
+        (Some(run_dir), None) => {
+            resolve_managed_hatch_run_dir(&hatch_task_root(app_handle)?, run_dir)
+        }
         (None, Some(task_id)) => resolve_hatch_run_dir_for_task_id(app_handle, task_id),
         (Some(_), Some(_)) => Err("Hatch task status accepts either runDir or taskId".to_string()),
         (None, None) => Err("Hatch task status requires runDir or taskId".to_string()),
     }
 }
 
+pub(super) fn resolve_managed_hatch_run_dir(root: &Path, path: &str) -> Result<PathBuf, String> {
+    if let Some(parent) = Path::new(path).parent() {
+        reject_symlink_path(parent, "Hatch task directory must not be a symlink")?;
+    }
+    let run = resolve_hatch_run_dir(path)?;
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|_| "Hatch task root could not be resolved".to_string())?;
+    reject_symlink_path(root, "Hatch task root must not be a symlink")?;
+    let relative = run
+        .strip_prefix(&canonical_root)
+        .map_err(|_| "Hatch run directory escaped the managed task root".to_string())?;
+    let parts: Vec<_> = relative.components().collect();
+    if parts.len() != 2 || parts[1].as_os_str() != "run" {
+        return Err("Hatch run directory must be a managed task run".to_string());
+    }
+    let task_id = parts[0]
+        .as_os_str()
+        .to_str()
+        .ok_or_else(|| "Invalid hatch task id".to_string())?;
+    let task = resolve_hatch_task_dir_in_root(root, task_id)?;
+    if run != task.join("run") {
+        return Err("Hatch run directory escaped the managed task root".to_string());
+    }
+    Ok(run)
+}
+
+pub(super) fn validate_hatch_package_output_for_run(
+    run: &Path,
+    output: Option<&str>,
+) -> Result<(), String> {
+    let Some(output) = output else {
+        return Ok(());
+    };
+    let output = Path::new(output);
+    let task = run
+        .parent()
+        .ok_or_else(|| "Invalid hatch task run directory".to_string())?;
+    if !output.is_absolute()
+        || output.extension().and_then(|ext| ext.to_str()) != Some("zpet")
+        || output
+            .parent()
+            .and_then(|parent| parent.canonicalize().ok())
+            .as_deref()
+            != Some(task)
+    {
+        return Err("Hatch package output must be inside its managed task directory".to_string());
+    }
+    reject_symlink_path(output, "Hatch task package output must not be a symlink")?;
+    Ok(())
+}
+
 pub(super) fn resolve_hatch_task_dir_for_task_id(
     app_handle: &tauri::AppHandle,
     task_id: &str,
 ) -> Result<PathBuf, String> {
+    let root = hatch_task_root(app_handle)?;
+    resolve_hatch_task_dir_in_root(&root, task_id)
+}
+
+/// Root-explicit variant used by the assistant app-tool broker, which holds
+/// the app data root instead of an `AppHandle`.
+pub(super) fn resolve_hatch_task_dir_in_root(
+    root: &Path,
+    task_id: &str,
+) -> Result<PathBuf, String> {
+    reject_symlink_path(root, "Hatch task root must not be a symlink")?;
     if !is_safe_hatch_task_id(task_id) {
         return Err("Invalid hatch task id".to_string());
     }
 
-    let root = hatch_task_root(app_handle)?;
     let task_dir = root.join(task_id);
     let metadata = task_dir
         .symlink_metadata()
@@ -235,8 +299,8 @@ pub(super) fn resolve_hatch_run_dir_for_task_id(
         return Err("Invalid hatch task id".to_string());
     }
 
-    let root = hatch_task_root(app_handle)?;
-    let run_dir = root.join(task_id).join("run");
+    let task_dir = resolve_hatch_task_dir_for_task_id(app_handle, task_id)?;
+    let run_dir = task_dir.join("run");
     resolve_hatch_run_dir(
         run_dir
             .to_str()

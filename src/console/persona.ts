@@ -1,8 +1,4 @@
-import {
-	createDefaultPetAiPersona,
-	sanitizePetAiPersona,
-	type PetAiPersona,
-} from "../ai/pet-ai-persona";
+import { sanitizePetAiPersona, type PetAiPersona } from "../ai/pet-ai-persona";
 import {
 	resolveAssetForSlot,
 	type PetAppearanceConfig,
@@ -82,11 +78,7 @@ export function resolvePetTraitsAvatarSrc(traitsDraft: PetTraitsDraft): string {
 export function resolvePetTraitsDisplayAvatarSrc(
 	traitsDraft: PetTraitsDraft,
 ): string {
-	return (
-		resolvePetTraitsAvatarSrc(traitsDraft) ||
-		createDefaultPetAiPersona().identity.avatarSrc?.trim() ||
-		""
-	);
+	return resolvePetTraitsAvatarSrc(traitsDraft);
 }
 
 function resolvePetTraitsDetailValue(value: string): string {
@@ -111,10 +103,10 @@ export function formatPetTraitsCopyText(traitsDraft: PetTraitsDraft): string {
 
 export function renderPetTraitsHeaderActions(): string {
 	return `
-		<div class="pet-console-traits-actions" data-traits-actions data-console-workspace-actions>
+		<div class="pet-console-workspace-actions pet-console-traits-actions" data-traits-actions data-console-workspace-actions>
 			<div class="pet-console-traits-actions__controls">
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-copy-persona>复制人设</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-traits-copy-persona>复制人设</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-traits-mode-action="edit">编辑</button>
 			</div>
 		</div>
 	`.trim();
@@ -171,7 +163,7 @@ export function renderPetTraitsPanel({
 			⋯
 		</button>
 		<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-traits-preview__menu" data-traits-preview-menu role="menu" hidden>
-			<button class="pet-context-menu__action" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
 		</div>
 	`.trim();
 	const traitsPreviewStageMarkup = renderConsolePetStageFrame({
@@ -273,16 +265,8 @@ export function renderPetTraitsPanel({
 												<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
 											</div>
 											<div class="pet-console-traits-avatar-editor__controls" data-traits-avatar-controls>
-												<span class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-traits-avatar-editor__upload">
-													上传头像
-													<input
-														id="console-pet-traits-avatar"
-														data-traits-setting="avatarSrc"
-														type="file"
-														accept="image/png,image/webp,image/jpeg"
-													/>
-												</span>
 												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
+												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-edit>编辑头像</button>
 												<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
 											</div>
 										</div>
@@ -305,7 +289,7 @@ export function renderPetTraitsPanel({
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">身份简介</span>
 										</div>
-										<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--compact" data-traits-setting="identityBrief" rows="2" placeholder="一句话说明它是谁。">${escapedIdentityBrief}</textarea>
+										<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="identityBrief" rows="2" placeholder="一句话说明它是谁。">${escapedIdentityBrief}</textarea>
 									</label>
 								</div>
 							</section>
@@ -319,7 +303,7 @@ export function renderPetTraitsPanel({
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">灵魂设定</span>
 										</div>
-										<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--large" data-traits-setting="soulPrompt" rows="4" placeholder="性格、说话方式、和用户的关系。">${escapedSoulPrompt}</textarea>
+										<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--large" data-traits-setting="soulPrompt" rows="4" placeholder="性格、说话方式、和用户的关系。">${escapedSoulPrompt}</textarea>
 									</label>
 									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--memory" for="console-pet-traits-memory">
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
@@ -327,7 +311,7 @@ export function renderPetTraitsPanel({
 										</div>
 										<textarea
 											id="console-pet-traits-memory"
-											class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--compact"
+											class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact"
 											data-traits-setting="memorySummary"
 											rows="3"
 											placeholder="记录称呼、长期约定或偏好的互动方式。"

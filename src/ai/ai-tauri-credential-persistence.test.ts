@@ -1,123 +1,143 @@
 import { describe, expect, test } from "vitest"
 
 import {
-  AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND,
-  AI_KEYCHAIN_GET_CREDENTIAL_COMMAND,
-  AI_KEYCHAIN_SET_CREDENTIAL_COMMAND,
-  AI_LOCAL_CREDENTIALS_READ_COMMAND,
-  AI_LOCAL_CREDENTIALS_WRITE_COMMAND,
-  createTauriKeychainAiCredentialPersistence,
-  createTauriLocalFileAiCredentialPersistence,
+	AI_DELETE_LOCAL_CREDENTIAL_COMMAND,
+	AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND,
+	AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND,
+	AI_SAVE_LOCAL_CREDENTIAL_COMMAND,
+	createTauriLocalFileAiCredentialIntentDriver,
 } from "./ai-tauri-credential-persistence"
 
-describe("Tauri AI credential persistence", () => {
-  test("loads provider credentials from OS keychain commands", async () => {
-    const calls: unknown[] = []
-    const persistence = createTauriKeychainAiCredentialPersistence({
-      async invoke(command, args) {
-        calls.push([command, args])
+describe("Tauri AI credential intent driver (ZP-2026-0085)", () => {
+	test("lists configured credential refs without secret values", async () => {
+		const calls: unknown[] = []
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke(command, args) {
+				calls.push([command, args])
+				return ["openai", "ai-connection:icu", "hatch-provider:email", "unknown-ref"]
+			},
+		})
 
-        if (args?.providerId === "openai") {
-          return "stored-openai-key"
-        }
+		await expect(driver.listRefs()).resolves.toEqual([
+			"openai",
+			"ai-connection:icu",
+			"hatch-provider:email",
+		])
+		expect(calls).toEqual([[AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND, undefined]])
+	})
 
-        return null
-      },
-    })
+	test("rejects malformed credential ref lists", async () => {
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke() {
+				return { not: "an array" }
+			},
+		})
 
-    await expect(persistence.load()).resolves.toEqual({ openai: "stored-openai-key" })
-    expect(calls).toContainEqual([AI_KEYCHAIN_GET_CREDENTIAL_COMMAND, { providerId: "openai" }])
-    expect(calls).toContainEqual([AI_KEYCHAIN_GET_CREDENTIAL_COMMAND, { providerId: "anthropic" }])
-  })
+		await expect(driver.listRefs()).rejects.toThrow("credential-refs-unavailable")
+	})
 
-  test("ignores malformed keychain credential values", async () => {
-    const persistence = createTauriKeychainAiCredentialPersistence({
-      async invoke(_command, args) {
-        return args?.providerId === "openai" ? "   " : 42
-      },
-    })
+	test("translates the chat-window policy rejection for ref enumeration", async () => {
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke() {
+				throw {
+					code: "caller-window-not-allowed",
+					stage: "authorize",
+					retryable: false,
+					message: `${AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND} is not available to window pet-chat`,
+				}
+			},
+		})
 
-    await expect(persistence.load()).resolves.toEqual({})
-  })
+		await expect(driver.listRefs()).rejects.toThrow("ai-credential-window-not-allowed")
+	})
 
-  test("saves provider credentials through keychain set/delete commands", async () => {
-    const calls: unknown[] = []
-    const persistence = createTauriKeychainAiCredentialPersistence({
-      async invoke(command, args) {
-        calls.push([command, args])
-      },
-    })
+	test("does not hide unrelated policy rejections", async () => {
+		const error = {
+			code: "caller-window-not-allowed",
+			stage: "authorize",
+			retryable: false,
+			message: "ai_resolve_local_credential is not available to window pet-chat",
+		}
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke() {
+				throw error
+			},
+		})
 
-    await persistence.save({ anthropic: "stored-anthropic-key" })
+		await expect(driver.listRefs()).rejects.toMatchObject(error)
+	})
 
-    expect(calls).toContainEqual([
-      AI_KEYCHAIN_SET_CREDENTIAL_COMMAND,
-      { providerId: "anthropic", credential: "stored-anthropic-key" },
-    ])
-    expect(calls).toContainEqual([
-      AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND,
-      { providerId: "openai" },
-    ])
-    expect(calls).toContainEqual([
-      AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND,
-      { providerId: "openai-compatible" },
-    ])
-  })
+	test("resolves a single plaintext credential for provider requests", async () => {
+		const calls: unknown[] = []
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke(command, args) {
+				calls.push([command, args])
+				return " stored-icu-key "
+			},
+		})
 
-  test("loads provider credentials from the local z-pet credentials file command", async () => {
-    const calls: unknown[] = []
-    const persistence = createTauriLocalFileAiCredentialPersistence({
-      async invoke(command, args) {
-        calls.push([command, args])
+		await expect(driver.resolveCredential({
+			providerId: "openai-compatible",
+			credentialRef: "ai-connection:icu",
+		})).resolves.toBe("stored-icu-key")
+		expect(calls).toEqual([
+			[AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND, {
+				providerId: "openai-compatible",
+				credentialRef: "ai-connection:icu",
+			}],
+		])
+	})
 
-        return {
-          openai: " stored-openai-key ",
-          "ai-connection:icu": " stored-icu-key ",
-          "hatch-provider:email": " account@example.test ",
-          "hatch-provider:password": " super-secret-password ",
-          anthropic: "   ",
-          "unknown-provider": "ignored-key",
-        }
-      },
-    })
+	test("omits the credential ref argument when it equals the provider id", async () => {
+		const calls: unknown[] = []
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke(command, args) {
+				calls.push([command, args])
+				return null
+			},
+		})
 
-    await expect(persistence.load()).resolves.toEqual({
-      openai: "stored-openai-key",
-      "ai-connection:icu": "stored-icu-key",
-      "hatch-provider:email": "account@example.test",
-      "hatch-provider:password": "super-secret-password",
-    })
-    expect(calls).toEqual([[AI_LOCAL_CREDENTIALS_READ_COMMAND, undefined]])
-  })
+		await expect(driver.resolveCredential({ providerId: "openai" })).resolves.toBeUndefined()
+		expect(calls).toEqual([
+			[AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND, { providerId: "openai" }],
+		])
+	})
 
-  test("saves normalized provider credentials to the local z-pet credentials file command", async () => {
-    const calls: unknown[] = []
-    const persistence = createTauriLocalFileAiCredentialPersistence({
-      async invoke(command, args) {
-        calls.push([command, args])
-      },
-    })
+	test("saves a single credential ref", async () => {
+		const calls: unknown[] = []
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke(command, args) {
+				calls.push([command, args])
+			},
+		})
 
-    await persistence.save({
-      openai: " stored-openai-key ",
-      "ai-connection:icu": " stored-icu-key ",
-      "hatch-provider:email": " account@example.test ",
-      "hatch-provider:password": " super-secret-password ",
-      anthropic: "   ",
-    })
+		await driver.saveCredential("ai-connection:icu", "icu-key")
 
-    expect(calls).toEqual([
-      [
-        AI_LOCAL_CREDENTIALS_WRITE_COMMAND,
-        {
-          credentials: {
-            openai: "stored-openai-key",
-            "ai-connection:icu": "stored-icu-key",
-            "hatch-provider:email": "account@example.test",
-            "hatch-provider:password": "super-secret-password",
-          },
-        },
-      ],
-    ])
-  })
+		expect(calls).toEqual([
+			[AI_SAVE_LOCAL_CREDENTIAL_COMMAND, {
+				credentialRef: "ai-connection:icu",
+				credential: "icu-key",
+			}],
+		])
+	})
+
+	test("deletes a credential ref and optional legacy provider key", async () => {
+		const calls: unknown[] = []
+		const driver = createTauriLocalFileAiCredentialIntentDriver({
+			async invoke(command, args) {
+				calls.push([command, args])
+			},
+		})
+
+		await driver.deleteCredential("ai-connection:icu", "openai-compatible")
+		await driver.deleteCredential("openai")
+
+		expect(calls).toEqual([
+			[AI_DELETE_LOCAL_CREDENTIAL_COMMAND, {
+				credentialRef: "ai-connection:icu",
+				legacyProviderId: "openai-compatible",
+			}],
+			[AI_DELETE_LOCAL_CREDENTIAL_COMMAND, { credentialRef: "openai" }],
+		])
+	})
 })

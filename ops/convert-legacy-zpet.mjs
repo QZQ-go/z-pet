@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 /**
- * Convert legacy `z-pet-suite` v1 archives into the open `zpet` v1 format.
+ * Convert legacy `z-pet-suite` v1 archives and `zpet` v1 packages into the
+ * canonical `zpet` v2 format (action groups + declarative action routes).
+ *
+ * The script is a developer ops tool: it is not referenced by `src/` runtime
+ * code, the Tauri bundle, or the user-facing import path. Relationships the
+ * legacy contract could not represent are derived on a best-effort basis and
+ * every unprovable fact is reported as a warning instead of being silently
+ * guessed.
  *
  * Usage:
  *   node ops/convert-legacy-zpet.mjs /path/Old.zpet
- *   node ops/convert-legacy-zpet.mjs /path/A.zpet /path/B.zpet --output-dir /tmp/zpet-v1
- *   node ops/convert-legacy-zpet.mjs /path/Old.zpet --output /path/New.v1.zpet
+ *   node ops/convert-legacy-zpet.mjs /path/A.zpet /path/B.zpet --output-dir /tmp/zpet-v2
+ *   node ops/convert-legacy-zpet.mjs /path/Old.zpet --output /path/New.v2.zpet --report /tmp/report.json
  *   node ops/convert-legacy-zpet.mjs /path/Old.zpet --output-format directory --output /tmp/OldPet
  */
 
@@ -16,7 +23,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const LEGACY_PACKAGE_FORMAT = 'z-pet-suite';
 const ZPET_PACKAGE_FORMAT = 'zpet';
-const ZPET_PACKAGE_VERSION = 1;
+const ZPET_PACKAGE_VERSION = 2;
+const LEGACY_ZPET_VERSION = 1;
 const MANIFEST_ARCHIVE_PATH = 'manifest.json';
 const ASSET_ARCHIVE_PATH_PREFIX = 'assets/';
 const PREVIEW_ARCHIVE_PATH = 'thumbnails/preview.webp';
@@ -33,6 +41,7 @@ const LIMITS = {
   pathMaxLength: 160,
   assetIdMaxLength: 80,
   metadataTextMaxLength: 80,
+  actionGroupIdMaxLength: 128,
 };
 
 const SUPPORTED_VISUAL_SLOTS = [
@@ -56,8 +65,81 @@ const SUPPORTED_VISUAL_SLOTS = [
   'expression-confused',
 ];
 
+const PET_TRIGGER_TOKENS = [
+  'pet-click.head',
+  'pet-click.body',
+  'context-menu.feedback',
+  'scheduler.free-activity',
+  'ai.action.expression',
+  'ai.action.expression-singing',
+  'ai.action.expression-crying',
+  'ai.action.expression-angry',
+  'ai.action.expression-happy',
+  'ai.action.expression-sleepy',
+  'ai.action.expression-smug',
+  'ai.action.expression-confused',
+  'ai.expression.happy',
+  'ai.expression.shy',
+  'ai.presence.thinking',
+  'ai.presence.working',
+];
+
+const SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID = 'scheduler.free-activity.pool';
+
+const DEFAULT_PET_TRIGGER_BINDINGS = {
+  'pet-click.head': 'feedback-head-pat',
+  'pet-click.body': 'feedback-shy',
+  'context-menu.feedback': 'feedback-phone-call',
+  'scheduler.free-activity': SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
+  'ai.action.expression': 'expression',
+  'ai.action.expression-singing': 'expression-singing',
+  'ai.action.expression-crying': 'expression-crying',
+  'ai.action.expression-angry': 'expression-angry',
+  'ai.action.expression-happy': 'expression-happy',
+  'ai.action.expression-sleepy': 'expression-sleepy',
+  'ai.action.expression-smug': 'expression-smug',
+  'ai.action.expression-confused': 'expression-confused',
+  'ai.expression.happy': 'expression-happy',
+  'ai.expression.shy': 'feedback-shy',
+  'ai.presence.thinking': 'feedback-thinking',
+  'ai.presence.working': 'working',
+};
+
+// Canonical built-in action groups (id, state group, visual slot, display
+// name) in editor order. Mirrors the src-side definitions closely enough for
+// conversion; display strings are not a runtime contract.
+const BUILT_IN_ACTION_GROUPS = [
+  { id: 'idle', stateGroupId: 'idle', visualSlot: 'idle', name: '默认动作组' },
+  { id: 'rest-phone', stateGroupId: 'free-activity', visualSlot: 'rest-phone', name: '手机动作组' },
+  { id: 'rest-tiptoe', stateGroupId: 'free-activity', visualSlot: 'rest-tiptoe', name: '踮脚动作组' },
+  { id: 'rest-popsicle', stateGroupId: 'free-activity', visualSlot: 'rest-popsicle', name: '冰棍动作组' },
+  { id: 'feedback-head-pat', stateGroupId: 'user-feedback', visualSlot: 'feedback-head-pat', name: '摸头反馈组' },
+  { id: 'feedback-shy', stateGroupId: 'user-feedback', visualSlot: 'feedback-shy', name: '害羞反馈组' },
+  { id: 'feedback-phone-call', stateGroupId: 'user-feedback', visualSlot: 'feedback-phone-call', name: '电话反馈组' },
+  { id: 'feedback-thinking', stateGroupId: 'user-feedback', visualSlot: 'feedback-thinking', name: '思考反馈组' },
+  { id: 'expression', stateGroupId: 'expression', visualSlot: 'expression', name: '表情动作组' },
+  { id: 'expression-singing', stateGroupId: 'expression', visualSlot: 'expression-singing', name: '唱歌表情组' },
+  { id: 'expression-crying', stateGroupId: 'expression', visualSlot: 'expression-crying', name: '哭泣表情组' },
+  { id: 'expression-angry', stateGroupId: 'expression', visualSlot: 'expression-angry', name: '生气表情组' },
+  { id: 'expression-happy', stateGroupId: 'expression', visualSlot: 'expression-happy', name: '开心表情组' },
+  { id: 'expression-sleepy', stateGroupId: 'expression', visualSlot: 'expression-sleepy', name: '困倦表情组' },
+  { id: 'expression-smug', stateGroupId: 'expression', visualSlot: 'expression-smug', name: '得意表情组' },
+  { id: 'expression-confused', stateGroupId: 'expression', visualSlot: 'expression-confused', name: '疑惑表情组' },
+  { id: 'working', stateGroupId: 'working', visualSlot: 'working', name: '工作动作组' },
+];
+
+const BUILT_IN_ACTION_GROUP_IDS = new Set(BUILT_IN_ACTION_GROUPS.map((group) => group.id));
+
+const V2_STATE_GROUP_IDS = new Set(['idle', 'free-activity', 'user-feedback', 'expression', 'working']);
+
+// Legacy state group ids that predate the `user-feedback` rename.
+const LEGACY_STATE_GROUP_ID_ALIASES = new Map([
+  ['feedback', 'user-feedback'],
+]);
+
 const PACKAGE_ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*\.(?:png|webp)$/i;
+const ACTION_GROUP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const URL_PROTOCOL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
 export function convertLegacyZpetArchive(archiveBytes, options = {}) {
@@ -67,6 +149,7 @@ export function convertLegacyZpetArchive(archiveBytes, options = {}) {
     bytes: serializeConvertedArchiveEntries(converted.entries),
     manifest: converted.manifest,
     summary: converted.summary,
+    report: converted.report,
   };
 }
 
@@ -91,6 +174,7 @@ export function convertLegacyZpetArchiveToDirectoryEntries(archiveBytes, options
     entries,
     manifest: converted.manifest,
     summary: createConvertedSummary(converted),
+    report: createConversionReport(converted, options),
   };
 }
 
@@ -108,10 +192,12 @@ function readLegacyManifest(files) {
   }
 
   if (manifest?.format === ZPET_PACKAGE_FORMAT && manifest?.version === ZPET_PACKAGE_VERSION) {
-    throw new Error('Archive is already zpet v1; no legacy conversion is needed.');
+    throw new Error('Archive is already zpet v2; no legacy conversion is needed.');
   }
 
-  if (manifest?.format !== LEGACY_PACKAGE_FORMAT || manifest?.version !== ZPET_PACKAGE_VERSION) {
+  const isLegacyZpetV1 = manifest?.format === ZPET_PACKAGE_FORMAT && manifest?.version === LEGACY_ZPET_VERSION;
+  const isLegacySuite = manifest?.format === LEGACY_PACKAGE_FORMAT && manifest?.version === LEGACY_ZPET_VERSION;
+  if (!isLegacyZpetV1 && !isLegacySuite) {
     throw new Error(`Unsupported legacy package format: ${String(manifest?.format)} v${String(manifest?.version)}.`);
   }
 
@@ -127,6 +213,7 @@ function readLegacyManifest(files) {
 }
 
 function convertLegacyManifest(legacyManifest, files, options) {
+  const warnings = [];
   const suiteName = sanitizePortableText(legacyManifest.suite.name, LIMITS.metadataTextMaxLength)
     ?? basename(options.inputPath ?? 'Imported Pet', extname(options.inputPath ?? ''))
     ?? 'Imported Pet';
@@ -139,17 +226,26 @@ function convertLegacyManifest(legacyManifest, files, options) {
   const galleryItems = convertGalleryItems(legacyManifest.suite.galleryItems, assetRecords);
   ensureAllAssetsHaveGalleryItems(galleryItems, assetRecords);
 
-  const actionGroups = convertActionGroups(legacyManifest.suite.actionGroups, appearanceRefs, assetRecords);
-  const createdActionGroups = convertActionGroups(legacyManifest.suite.createdActionGroups, appearanceRefs, assetRecords);
+  const { actionGroups, triggerBindings } = convertActionGroupsV2(legacyManifest.suite, {
+    appearanceRefs,
+    assetRecords,
+    warnings,
+  });
+  const actionRoutes = deriveActionRoutes(triggerBindings, actionGroups, warnings);
   const usedAssetIds = collectReferencedPackageAssetIds({
     appearanceRefs,
     actionGroups,
-    createdActionGroups,
     galleryItems,
   });
+
+  for (const assetId of Object.keys(assetRecords)) {
+    if (!usedAssetIds.has(assetId)) {
+      warnings.push(`asset "${assetId}" is not referenced by any appearance slot, gallery item or action group; it stays in the package as a gallery candidate.`);
+    }
+  }
+
   const assets = Object.fromEntries(
     Object.entries(assetRecords)
-      .filter(([assetId]) => usedAssetIds.has(assetId))
       .map(([assetId, record]) => [
         assetId,
         {
@@ -160,7 +256,7 @@ function convertLegacyManifest(legacyManifest, files, options) {
       ]),
   );
 
-  validateConvertedAssets(assets, assetRecords, usedAssetIds);
+  validateConvertedAssets(assets, usedAssetIds);
 
   return {
     manifest: {
@@ -170,20 +266,15 @@ function convertLegacyManifest(legacyManifest, files, options) {
         id: createMetadataId(suiteName),
         name: suiteName,
         author: '',
-        version: '1.0.0',
+        version: '2.0.0',
         description: '',
       },
       suite: {
         name: suiteName,
-        schedulerConfig: convertSchedulerConfig(legacyManifest.suite.restConfig),
+        schedulerConfig: convertSchedulerConfig(legacyManifest.suite),
         appearanceRefs,
-        actionEditorActionGroupSettings: sanitizePlainObject(legacyManifest.suite.actionEditorActionGroupSettings),
         actionGroups,
-        createdActionGroups,
-        removedActionEditorActionGroupIds: Array.isArray(legacyManifest.suite.removedActionEditorActionGroupIds)
-          ? legacyManifest.suite.removedActionEditorActionGroupIds
-          : [],
-        triggerBindings: sanitizePlainObject(legacyManifest.suite.triggerBindings),
+        actionRoutes,
         galleryItems,
         ...(typeof legacyManifest.suite.aiPersona === 'object' && legacyManifest.suite.aiPersona !== null
           ? { aiPersona: legacyManifest.suite.aiPersona }
@@ -194,7 +285,350 @@ function convertLegacyManifest(legacyManifest, files, options) {
     previewPath: files[PREVIEW_ARCHIVE_PATH] && isValidPackageImagePayload(files[PREVIEW_ARCHIVE_PATH], 'image/webp')
       ? PREVIEW_ARCHIVE_PATH
       : undefined,
+    warnings,
+    inputFormat: `${String(legacyManifest.format)} v${String(legacyManifest.version)}`,
   };
+}
+
+function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warnings }) {
+  const settings = sanitizePlainObject(legacySuite.actionEditorActionGroupSettings);
+  const legacyDurationFallbackMs = Number.isFinite(Number(legacySuite.restConfig?.restDurationMs))
+    ? Math.round(Number(legacySuite.restConfig.restDurationMs))
+    : undefined;
+  const activeGroupsById = new Map();
+  const appendLegacyGroup = (group, source) => {
+    if (typeof group !== 'object' || group === null) {
+      return;
+    }
+    if (typeof group.id !== 'string' || !isSafeActionGroupId(group.id)) {
+      warnings.push(`legacy action group with invalid id "${String(group.id)}" was dropped.`);
+      return;
+    }
+    if (activeGroupsById.has(group.id)) {
+      return;
+    }
+    activeGroupsById.set(group.id, { group, source });
+  };
+
+  if (Array.isArray(legacySuite.actionGroups)) {
+    for (const group of legacySuite.actionGroups) {
+      appendLegacyGroup(group, 'explicit');
+    }
+  }
+  if (Array.isArray(legacySuite.createdActionGroups)) {
+    for (const group of legacySuite.createdActionGroups) {
+      appendLegacyGroup(group, 'created');
+    }
+  }
+
+  const removedIds = Array.isArray(legacySuite.removedActionEditorActionGroupIds)
+    ? legacySuite.removedActionEditorActionGroupIds.filter((id) => typeof id === 'string')
+    : [];
+  const materialPoolsByActionGroupId = new Map(
+    (Array.isArray(legacySuite.actionGroupMaterialPools) ? legacySuite.actionGroupMaterialPools : [])
+      .filter((pool) => typeof pool === 'object' && pool !== null && typeof pool.actionGroupId === 'string')
+      .map((pool) => [pool.actionGroupId, pool]),
+  );
+
+  const groups = [];
+  const seenGroupIds = new Set();
+
+  const projectGroup = ({ legacyGroup, definition, source, lifecycleState }) => {
+    const id = legacyGroup?.id ?? definition.id;
+    if (seenGroupIds.has(id)) {
+      return;
+    }
+    seenGroupIds.add(id);
+
+    const visualSlot = resolveVisualSlot(legacyGroup, definition, warnings);
+    const setting = settings[visualSlot];
+    const durationMs = sanitizePositiveInteger(
+      legacyGroup?.durationMs ?? setting?.durationMs
+        ?? (visualSlot.startsWith('rest-') ? legacyDurationFallbackMs : undefined),
+      5000,
+    );
+    const selectedAppliedActionId = legacyGroup?.selectedAppliedActionId ?? setting?.selectedAppliedActionId ?? null;
+    const stateGroupId = resolveStateGroupId(legacyGroup, definition, visualSlot, warnings);
+    const name = sanitizePortableText(legacyGroup?.name, LIMITS.metadataTextMaxLength) ?? definition?.name ?? id;
+    const materialPool = projectMaterialPool({
+      actionGroupId: id,
+      legacyGroup,
+      definition,
+      visualSlot,
+      materialPool: materialPoolsByActionGroupId.get(id),
+      appearanceRefs,
+      assetRecords,
+      fallbackLabel: name,
+      warnings,
+    });
+
+    groups.push({
+      id,
+      source,
+      lifecycle: { state: lifecycleState },
+      display: { name },
+      behavior: {
+        stateGroupId,
+        trigger: { triggerRef: null },
+        motion: { selectedAppliedActionId: selectedAppliedActionId ?? null },
+        duration: { type: 'fixed', durationMs },
+        returnTarget: { type: stateGroupId === 'user-feedback' ? 'previous' : 'idle' },
+      },
+      visual: {
+        slotRef: visualSlot,
+        materialPool,
+      },
+    });
+  };
+
+  // Explicit and created groups win over synthesized defaults.
+  for (const [id, entry] of activeGroupsById) {
+    const definition = BUILT_IN_ACTION_GROUPS.find((candidate) => candidate.id === id);
+    projectGroup({
+      legacyGroup: entry.group,
+      definition,
+      source: definition ? 'system' : 'imported',
+      lifecycleState: 'active',
+    });
+  }
+
+  // Synthesized built-ins keep v1 packages without explicit action groups
+  // importable; every built-in that is neither active nor removed is added
+  // so the v2 manifest describes the same default behaviour the app would
+  // have projected.
+  for (const definition of BUILT_IN_ACTION_GROUPS) {
+    if (seenGroupIds.has(definition.id) || removedIds.includes(definition.id)) {
+      continue;
+    }
+    projectGroup({ legacyGroup: undefined, definition, source: 'system', lifecycleState: 'active' });
+  }
+
+  for (const removedId of removedIds) {
+    if (seenGroupIds.has(removedId)) {
+      continue;
+    }
+    const definition = BUILT_IN_ACTION_GROUPS.find((candidate) => candidate.id === removedId);
+    if (!definition) {
+      warnings.push(`removed action group id "${removedId}" is not a built-in group and cannot be reconstructed; it was dropped.`);
+      continue;
+    }
+    projectGroup({ legacyGroup: undefined, definition, source: 'system', lifecycleState: 'removed' });
+  }
+
+  const triggerBindings = resolveTriggerBindings(legacySuite.triggerBindings, groups, warnings);
+
+  return { actionGroups: { version: 2, groups }, triggerBindings };
+}
+
+function resolveVisualSlot(legacyGroup, definition, warnings) {
+  const candidate = typeof legacyGroup?.visualSlot === 'string' ? legacyGroup.visualSlot : definition?.visualSlot;
+  if (candidate && SUPPORTED_VISUAL_SLOTS.includes(candidate)) {
+    return candidate;
+  }
+
+  const fallback = definition?.visualSlot ?? 'idle';
+  warnings.push(`action group "${String(legacyGroup?.id ?? definition?.id)}" has unsupported visual slot "${String(candidate)}"; it was converted to "${fallback}".`);
+  return fallback;
+}
+
+function resolveStateGroupId(legacyGroup, definition, visualSlot, warnings) {
+  const raw = typeof legacyGroup?.stateGroupId === 'string' ? legacyGroup.stateGroupId : definition?.stateGroupId;
+  const mapped = LEGACY_STATE_GROUP_ID_ALIASES.get(raw) ?? raw;
+  if (mapped && V2_STATE_GROUP_IDS.has(mapped)) {
+    return mapped;
+  }
+
+  const fallback = visualSlot.startsWith('rest-')
+    ? 'free-activity'
+    : visualSlot.startsWith('feedback-')
+      ? 'user-feedback'
+      : visualSlot.startsWith('expression')
+        ? 'expression'
+        : visualSlot === 'working'
+          ? 'working'
+          : 'idle';
+  warnings.push(`action group "${String(legacyGroup?.id ?? definition?.id)}" has unknown state group "${String(raw)}"; it was converted to "${fallback}".`);
+  return fallback;
+}
+
+function projectMaterialPool({
+  actionGroupId,
+  legacyGroup,
+  definition,
+  visualSlot,
+  materialPool,
+  appearanceRefs,
+  assetRecords,
+  fallbackLabel,
+  warnings,
+}) {
+  if (materialPool && Array.isArray(materialPool.materialRefs)) {
+    const materials = materialPool.materialRefs.flatMap((materialRef) => {
+      const assetRef = sanitizePackageRef(materialRef?.assetRef, assetRecords);
+      if (!assetRef) {
+        warnings.push(`material for action group "${actionGroupId}" references an asset outside this package; the material was dropped.`);
+        return [];
+      }
+
+      return [{
+        id: createMaterialId(actionGroupId, assetRef.type, assetRef.assetId),
+        assetRef,
+        enabled: materialRef.enabled === true,
+        ...(sanitizePortableText(materialRef.label, LIMITS.metadataTextMaxLength)
+          ? { label: sanitizePortableText(materialRef.label, LIMITS.metadataTextMaxLength) }
+          : {}),
+      }];
+    });
+    if (materials.length === 0) {
+      warnings.push(`action group "${actionGroupId}" has an empty material pool; its route will be unavailable until materials are added.`);
+    }
+    const coverAssetRef = materialPool.coverAssetRef
+      ? sanitizePackageRef(materialPool.coverAssetRef, assetRecords)
+      : undefined;
+    const coverMaterial = coverAssetRef
+      ? materials.find((material) => material.assetRef.assetId === coverAssetRef.assetId)
+      : undefined;
+
+    return {
+      ...(materials[0] ? { coverMaterialId: (coverMaterial ?? materials[0]).id } : {}),
+      materials,
+    };
+  }
+
+  const legacyAssetRef = typeof legacyGroup?.assetRef === 'object' && legacyGroup.assetRef !== null
+    ? legacyGroup.assetRef
+    : undefined;
+  const assetRef = sanitizePackageRef(legacyAssetRef, assetRecords)
+    ?? (appearanceRefs[visualSlot]?.type === 'package' ? appearanceRefs[visualSlot] : undefined);
+  if (!assetRef) {
+    // Built-in groups keep the v1 implicit fallback: the app borrowed the
+    // system default asset for the slot. The v2 manifest says so explicitly
+    // instead of silently borrowing on the receiving side.
+    if (definition) {
+      const systemMaterial = {
+        id: createMaterialId(actionGroupId, 'system', `default-pet/${visualSlot}`),
+        assetRef: { type: 'system', assetId: `default-pet/${visualSlot}` },
+        enabled: true,
+        ...(fallbackLabel ? { label: fallbackLabel } : {}),
+      };
+      return {
+        coverMaterialId: systemMaterial.id,
+        materials: [systemMaterial],
+      };
+    }
+
+    warnings.push(`action group "${actionGroupId ?? legacyGroup?.id}" has no package material (no asset ref, material pool or appearance slot); it was converted with an empty material pool.`);
+    return { materials: [] };
+  }
+
+  const material = {
+    id: createMaterialId(actionGroupId, assetRef.type, assetRef.assetId),
+    assetRef,
+    enabled: true,
+    ...(fallbackLabel ? { label: fallbackLabel } : {}),
+  };
+
+  return {
+    coverMaterialId: material.id,
+    materials: [material],
+  };
+}
+
+function resolveTriggerBindings(rawBindings, groups, warnings) {
+  const bindings = { ...DEFAULT_PET_TRIGGER_BINDINGS };
+  if (typeof rawBindings === 'object' && rawBindings !== null) {
+    for (const [token, actionGroupId] of Object.entries(rawBindings)) {
+      if (!PET_TRIGGER_TOKENS.includes(token)) {
+        warnings.push(`trigger binding has unknown token "${token}"; it was dropped.`);
+        continue;
+      }
+      bindings[token] = typeof actionGroupId === 'string' ? actionGroupId : null;
+    }
+  }
+
+  // Warn about bindings the v1 contract could not fully represent: a group
+  // bound by several tokens kept only its first reverse-projected entry.
+  const activeGroupIds = new Set(
+    groups.filter((group) => group.lifecycle.state === 'active').map((group) => group.id),
+  );
+  const tokensByGroupId = new Map();
+  for (const token of PET_TRIGGER_TOKENS) {
+    const actionGroupId = bindings[token];
+    if (!actionGroupId || actionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
+      continue;
+    }
+    if (!activeGroupIds.has(actionGroupId)) {
+      warnings.push(`trigger "${token}" is bound to action group "${actionGroupId}" which is missing or removed; the route was dropped.`);
+      continue;
+    }
+    const tokens = tokensByGroupId.get(actionGroupId) ?? [];
+    tokens.push(token);
+    tokensByGroupId.set(actionGroupId, tokens);
+  }
+  for (const [actionGroupId, tokens] of tokensByGroupId) {
+    if (tokens.length > 1) {
+      warnings.push(`action group "${actionGroupId}" is bound by ${tokens.length} triggers (${tokens.join(', ')}); v2 routes preserve every entry, which v1 packages could only represent for the first token.`);
+    }
+  }
+
+  return bindings;
+}
+
+function deriveActionRoutes(triggerBindings, actionGroupsContainer, warnings) {
+  const activeGroupsById = new Map(
+    actionGroupsContainer.groups
+      .filter((group) => group.lifecycle.state === 'active')
+      .map((group) => [group.id, group]),
+  );
+  const routes = [];
+
+  for (const token of PET_TRIGGER_TOKENS) {
+    const boundActionGroupId = triggerBindings[token];
+    if (!boundActionGroupId) {
+      continue;
+    }
+
+    if (
+      token === 'scheduler.free-activity' &&
+      boundActionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+    ) {
+      const poolGroupIds = actionGroupsContainer.groups
+        .filter((group) => group.lifecycle.state === 'active' && group.behavior.stateGroupId === 'free-activity')
+        .map((group) => group.id);
+      if (poolGroupIds.length === 0) {
+        warnings.push('scheduler.free-activity is bound to the legacy pool sentinel but the package has no active free-activity groups; the route was dropped.');
+        continue;
+      }
+
+      routes.push({
+        id: `route:${token}`,
+        trigger: { token },
+        selection: {
+          type: 'pool',
+          actionGroupIds: poolGroupIds,
+          policy: 'shuffle-bag',
+          avoidImmediateRepeat: true,
+        },
+        completion: { type: 'return', target: 'idle' },
+      });
+      continue;
+    }
+
+    const group = activeGroupsById.get(boundActionGroupId);
+    if (!group) {
+      // resolveTriggerBindings already warned for these.
+      continue;
+    }
+
+    routes.push({
+      id: `route:${token}`,
+      trigger: { token },
+      selection: { type: 'single', actionGroupId: group.id },
+      completion: { type: 'return', target: group.behavior.returnTarget.type },
+    });
+  }
+
+  return { version: 1, routes };
 }
 
 function readAssetRecords(rawAssets, files) {
@@ -332,39 +766,7 @@ function ensureAllAssetsHaveGalleryItems(galleryItems, assetRecords) {
   }
 }
 
-function convertActionGroups(rawGroups, appearanceRefs, assetRecords) {
-  if (!Array.isArray(rawGroups)) {
-    return [];
-  }
-
-  return rawGroups.flatMap((group) => {
-    if (typeof group !== 'object' || group === null) {
-      return [];
-    }
-
-    const {
-      imageSrc: _imageSrc,
-      src: _src,
-      assetId: _assetId,
-      suiteId: _suiteId,
-      assetRef: rawAssetRef,
-      ...portableGroup
-    } = group;
-    const explicitRef = sanitizePackageRef(rawAssetRef, assetRecords);
-    const visualSlot = typeof portableGroup.visualSlot === 'string' ? portableGroup.visualSlot : '';
-    const fallbackRef = appearanceRefs[visualSlot]?.type === 'package'
-      ? appearanceRefs[visualSlot]
-      : undefined;
-    const assetRef = explicitRef ?? fallbackRef;
-
-    return [{
-      ...portableGroup,
-      ...(assetRef ? { assetRef } : {}),
-    }];
-  });
-}
-
-function collectReferencedPackageAssetIds({ appearanceRefs, actionGroups, createdActionGroups, galleryItems }) {
+function collectReferencedPackageAssetIds({ appearanceRefs, actionGroups, galleryItems }) {
   const ids = new Set();
   for (const ref of Object.values(appearanceRefs)) {
     if (ref?.type === 'package') {
@@ -376,22 +778,24 @@ function collectReferencedPackageAssetIds({ appearanceRefs, actionGroups, create
       ids.add(item.assetRef.assetId);
     }
   }
-  for (const group of [...actionGroups, ...createdActionGroups]) {
-    if (group.assetRef?.type === 'package') {
-      ids.add(group.assetRef.assetId);
+  for (const group of actionGroups.groups) {
+    for (const material of group.visual.materialPool.materials) {
+      if (material.assetRef?.type === 'package') {
+        ids.add(material.assetRef.assetId);
+      }
     }
   }
   return ids;
 }
 
-function validateConvertedAssets(assets, assetRecords, usedAssetIds) {
+function validateConvertedAssets(assets, usedAssetIds) {
   const assetIds = Object.keys(assets);
   if (assetIds.length === 0) {
     throw new Error('Converted package would not contain any referenced assets.');
   }
 
   for (const assetId of usedAssetIds) {
-    if (!assetRecords[assetId] || !assets[assetId]) {
+    if (!assets[assetId]) {
       throw new Error(`Converted package references a missing asset: ${assetId}`);
     }
   }
@@ -404,7 +808,29 @@ function createConvertedSummary(converted) {
     assetCount: Object.keys(converted.manifest.assets).length,
     galleryItemCount: converted.manifest.suite.galleryItems.length,
     appearanceSlotCount: Object.keys(converted.manifest.suite.appearanceRefs).length,
+    actionGroupCount: converted.manifest.suite.actionGroups.groups.length,
+    routeCount: converted.manifest.suite.actionRoutes.routes.length,
+    warningCount: converted.warnings.length,
     hasPreview: Boolean(converted.previewPath),
+  };
+}
+
+function createConversionReport(converted, options) {
+  return {
+    inputFormat: converted.inputFormat,
+    inputPath: options.inputPath ?? null,
+    outputFormat: 'zpet',
+    outputVersion: ZPET_PACKAGE_VERSION,
+    summary: createConvertedSummary(converted),
+    warnings: converted.warnings,
+    derived: {
+      actionGroupsVersion: 2,
+      actionRoutesVersion: 1,
+      notes: [
+        'action routes were derived from legacy trigger bindings; multi-trigger groups now keep every entry',
+        'material identities were regenerated as stable ids; legacy pools carried no material ids',
+      ],
+    },
   };
 }
 
@@ -442,7 +868,15 @@ function serializeConvertedArchiveEntries(entries) {
   return zipSync(archiveEntries, { level: 6, mtime: FIXED_ARCHIVE_MTIME });
 }
 
-function convertSchedulerConfig(restConfig) {
+function convertSchedulerConfig(legacySuite) {
+  if (typeof legacySuite.schedulerConfig === 'object' && legacySuite.schedulerConfig !== null) {
+    return {
+      freeActivityDelayMs: sanitizePositiveInteger(legacySuite.schedulerConfig.freeActivityDelayMs, 20000),
+      freeActivityDelayJitterMs: sanitizeNonNegativeInteger(legacySuite.schedulerConfig.freeActivityDelayJitterMs, 2000),
+    };
+  }
+
+  const restConfig = legacySuite.restConfig;
   if (typeof restConfig !== 'object' || restConfig === null) {
     return {
       freeActivityDelayMs: 20000,
@@ -525,6 +959,23 @@ function createUniqueGalleryId(candidate, usedIds) {
   return id;
 }
 
+// Mirrors createPersistedMaterialId in src/suite/pet-action-group-v2.ts so
+// converted material ids stay stable across repeated conversions.
+function createMaterialId(actionGroupId, assetRefType, assetId) {
+  return `mat_${hashStableString(`${actionGroupId}:${assetRefType}:${assetId}:0`)}`;
+}
+
+function hashStableString(value) {
+  let hash = 0x811c9dc5;
+
+  for (const character of value) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193);
+  }
+
+  return (hash >>> 0).toString(36);
+}
+
 function validateArchiveEntries(files) {
   const paths = Object.keys(files);
   const totalBytes = Object.values(files).reduce((total, bytes) => total + bytes.byteLength, 0);
@@ -547,6 +998,12 @@ function isSafePackageAssetId(assetId) {
   return assetId.length > 0
     && assetId.length <= LIMITS.assetIdMaxLength
     && PACKAGE_ASSET_ID_PATTERN.test(assetId);
+}
+
+function isSafeActionGroupId(actionGroupId) {
+  return actionGroupId.length > 0
+    && actionGroupId.length <= LIMITS.actionGroupIdMaxLength
+    && ACTION_GROUP_ID_PATTERN.test(actionGroupId);
 }
 
 function isSafePackageAssetPath(path) {
@@ -688,6 +1145,7 @@ function parseArgs(argv) {
     output: null,
     outputDir: null,
     outputFormat: 'zpet',
+    report: null,
     force: false,
     dryRun: false,
     help: false,
@@ -709,6 +1167,10 @@ function parseArgs(argv) {
       args.outputFormat = argv[++index];
     } else if (arg.startsWith('--output-format=')) {
       args.outputFormat = arg.slice('--output-format='.length);
+    } else if (arg === '--report' && index + 1 < argv.length) {
+      args.report = resolve(argv[++index]);
+    } else if (arg.startsWith('--report=')) {
+      args.report = resolve(arg.slice('--report='.length));
     } else if (arg === '--force') {
       args.force = true;
     } else if (arg === '--dry-run') {
@@ -745,7 +1207,7 @@ function resolveOutputTarget(inputPath, args) {
     return join(outputDirectory, inputBaseName);
   }
 
-  return join(outputDirectory, `${inputBaseName}.v1.${args.outputFormat}`);
+  return join(outputDirectory, `${inputBaseName}.v2.${args.outputFormat}`);
 }
 
 function writeOutput(result, outputTarget, args) {
@@ -780,12 +1242,22 @@ function writeDirectory(entries, outputDirectory, args) {
   }
 }
 
+function writeReport(result, reportPath, inputPath) {
+  mkdirSync(dirname(reportPath), { recursive: true });
+  writeFileSync(reportPath, JSON.stringify(
+    { ...result.report, inputPath, outputFormatPath: reportPath },
+    null,
+    2,
+  ));
+}
+
 function printUsage() {
   console.log(`Usage:
   node ops/convert-legacy-zpet.mjs <legacy.zpet> [...more.zpet]
-  node ops/convert-legacy-zpet.mjs <legacy.zpet> --output <converted.v1.zpet>
+  node ops/convert-legacy-zpet.mjs <legacy.zpet> --output <converted.v2.zpet>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> [...more.zpet] --output-dir <dir>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> --output-format directory --output <authoring-dir>
+  node ops/convert-legacy-zpet.mjs <legacy.zpet> --report <conversion-report.json>
 
 Options:
   --dry-run       Validate and print the conversion summary without writing files.
@@ -793,6 +1265,7 @@ Options:
   --output        Output path for a single input package.
   --output-dir    Parent output directory for one or more input packages.
   --output-format Output carrier: zpet, zip, or directory. Defaults to zpet.
+  --report        Write a machine-readable conversion report (warnings included).
 `);
 }
 
@@ -813,13 +1286,23 @@ function run() {
 
     const result = convertLegacyZpetArchiveToDirectoryEntries(readFileSync(inputPath), { inputPath });
     console.log(`${inputPath}`);
+    console.log(`  input format: ${result.report.inputFormat}`);
     console.log(`  suite: ${result.summary.suiteName}`);
     console.log(`  assets: ${result.summary.assetCount}, gallery: ${result.summary.galleryItemCount}, appearance slots: ${result.summary.appearanceSlotCount}`);
+    console.log(`  action groups: ${result.summary.actionGroupCount}, routes: ${result.summary.routeCount}, warnings: ${result.summary.warningCount}`);
     console.log(`  output format: ${args.outputFormat}`);
+
+    for (const warning of result.report.warnings) {
+      console.log(`  warning: ${warning}`);
+    }
 
     if (!args.dryRun) {
       writeOutput(result, outputTarget, args);
       console.log(`  wrote: ${outputTarget}`);
+      if (args.report) {
+        writeReport(result, args.report, inputPath);
+        console.log(`  report: ${args.report}`);
+      }
     }
   }
 }

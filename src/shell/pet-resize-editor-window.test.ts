@@ -24,7 +24,7 @@ const {
 	}>,
 	showMock: vi.fn(async () => undefined),
 	setFocusMock: vi.fn(async () => undefined),
-	emitMock: vi.fn(async () => undefined),
+	emitMock: vi.fn(async (_eventName: string, _payload: unknown) => undefined),
 	closeMock: vi.fn(async () => undefined),
 	recordRendererDiagnosticMock: vi.fn(),
 }));
@@ -49,6 +49,16 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
 
 vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 	recordRendererDiagnostic: recordRendererDiagnosticMock,
+}));
+
+vi.mock("./pet-chat-event-relay", () => ({
+  emitAuthenticatedChatEvent: async (eventName: string, envelope: Record<string, unknown>) => {
+    const { sourceWindow, targetWindow, transportId, ...payload } = envelope;
+    expect(sourceWindow).toBe("main");
+    expect(targetWindow).toBe("pet-resize-editor");
+    expect(transportId).toEqual(expect.any(String));
+    return emitMock(eventName, payload);
+  },
 }));
 
 import {

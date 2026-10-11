@@ -1,3 +1,5 @@
+import { PET_STORY_FEATURE_ENABLED } from "../story/pet-story-feature";
+
 export type PetContextMenuSurface = "desktop" | "chatDocked";
 
 export type PetContextMenuActionId =
@@ -6,6 +8,7 @@ export type PetContextMenuActionId =
 	| "close-chat"
 	| "open-settings"
 	| "resize"
+	| "adjust-chat-stage"
 	| "hide-pet"
 	| "show-pet"
 	| "close-window";
@@ -63,6 +66,11 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 		label: "Pet settings",
 		actions: [
 			{
+				id: "adjust-chat-stage",
+				chatDockedLabel: "调整聊天舞台",
+				surfaces: ["chatDocked"],
+			},
+			{
 				id: "open-settings",
 				desktopLabel: "打开控制台",
 				chatDockedLabel: "打开控制台",
@@ -113,6 +121,10 @@ export function getPetContextMenuGroups(
 			kind: group.kind,
 			actions: group.actions.flatMap((action) => {
 				if (!action.surfaces.includes(surface)) {
+					return [];
+				}
+				// ZP-2026-0099：异闻簿产品线冻结，菜单入口整体下线。
+				if (action.id === "open-story" && !PET_STORY_FEATURE_ENABLED) {
 					return [];
 				}
 				if (surface === "chatDocked") {

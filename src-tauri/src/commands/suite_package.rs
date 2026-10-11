@@ -8,9 +8,9 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::ipc::Response;
+use tauri::{ipc::Response, Manager, WebviewWindow};
 
-use super::diagnostics;
+use super::{diagnostics, policy};
 
 const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
 const ALLOWED_DIRECTORY_ENTRY_ROOTS: [&str; 2] = ["assets", "thumbnails"];
@@ -24,7 +24,17 @@ pub(crate) struct SuitePackageDirectoryEntry {
 }
 
 #[tauri::command]
-pub(crate) fn write_suite_package_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
+pub(crate) fn write_suite_package_file(
+    window: WebviewWindow,
+    path: String,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    policy::require_window_label(&window, &["pet-console"], "write_suite_package_file")?;
+    policy::require_selected_path(&window, Path::new(&path))?;
+    write_suite_package_file_at_path(path, bytes)
+}
+
+fn write_suite_package_file_at_path(path: String, bytes: Vec<u8>) -> Result<(), String> {
     let started_at = Instant::now();
     let byte_len = bytes.len();
     let result: Result<(), String> = (|| {
@@ -45,7 +55,22 @@ pub(crate) fn write_suite_package_file(path: String, bytes: Vec<u8>) -> Result<(
 }
 
 #[tauri::command]
-pub(crate) fn read_suite_package_file(path: String) -> Result<Response, String> {
+pub(crate) fn read_suite_package_file(
+    window: WebviewWindow,
+    path: String,
+) -> Result<Response, String> {
+    policy::require_window_label(
+        &window,
+        &[
+            "main",
+            "pet-console",
+            "pet-chat",
+            "pet-story",
+            "pet-gallery-preview",
+        ],
+        "read_suite_package_file",
+    )?;
+    authorize_package_read_path(&window, &path)?;
     let started_at = Instant::now();
     let result: Result<Response, String> = (|| {
         let package_path = resolve_suite_package_read_path(&path)?;
@@ -62,8 +87,15 @@ pub(crate) fn read_suite_package_file(path: String) -> Result<Response, String> 
 
 #[tauri::command]
 pub(crate) fn read_suite_package_directory(
+    window: WebviewWindow,
     path: String,
 ) -> Result<Vec<SuitePackageDirectoryEntry>, String> {
+    policy::require_window_label(
+        &window,
+        &["pet-console", "pet-chat"],
+        "read_suite_package_directory",
+    )?;
+    authorize_package_read_path(&window, &path)?;
     let started_at = Instant::now();
     let result: Result<Vec<SuitePackageDirectoryEntry>, String> = (|| {
         let package_path = resolve_suite_package_directory_path(&path)?;
@@ -80,6 +112,16 @@ pub(crate) fn read_suite_package_directory(
     }
 
     result
+}
+
+fn authorize_package_read_path(window: &WebviewWindow, path: &str) -> Result<(), String> {
+    let candidate = Path::new(path);
+    if window.label() == "pet-chat"
+        && super::assistant::verify_inbox_package_path(window.app_handle(), candidate).is_ok()
+    {
+        return Ok(());
+    }
+    policy::require_selected_path(window, candidate)
 }
 
 fn record_suite_package_command_diagnostic(
@@ -813,7 +855,7 @@ mod tests {
         let root = create_test_root();
         let invalid_extension_path = root.join("pet.txt");
 
-        let result = write_suite_package_file(
+        let result = write_suite_package_file_at_path(
             invalid_extension_path
                 .to_str()
                 .expect("test path should be valid unicode")

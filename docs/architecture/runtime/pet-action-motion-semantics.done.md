@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-24
-> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-catalog.ts` 中的动作定义变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
+> 最后更新：2026-10-05
+> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts` 中的 V1 动作模板变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
 
 ## 职责
 
@@ -24,10 +24,10 @@
 
 当前仓库里，动作相关语义分散在几层代码里：
 
+- `src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts`
+	- 内置 V1 definition 的唯一手写来源，以及 builtin / user / imported 的统一查询和校验入口
 - `src/runtime/pet-action-template-catalog.ts`
-	- 当前最接近 canonical action lexicon 的来源
-	- 持有 `PetActionReviewDefinition.id`、`label`、`englishName`、`baseSlot`、`effectPresets`、`durationMs`、`loopMode`、`notes`
-	- 继续持有 base slot 的中英语义事实：`PET_ACTION_REVIEW_BASE_SLOTS.*.englishName`
+	- 只保留从 registry 派生的 legacy review / 诊断投影，不是生产模板事实源
 - `src/runtime/pet-motion-contract.ts`
 	- 当前 motion semantics 的共享 contract 来源
 	- 持有 `PetActionEffectPreset`、`PET_ACTION_EFFECT_PRESET_SEMANTICS`、preset-to-layer 映射、once duration metadata、runtime-once unsafe preset 列表和 runtime action validation helper
@@ -52,7 +52,7 @@
 
 canonical action expression 指的是一条“桌宠要表达什么表演”的稳定定义。
 
-在当前代码里，它至少由下面这些字段共同表达，来源是 `src/runtime/pet-action-template-catalog.ts`：
+在当前代码里，它至少由下面这些字段共同表达，来源是 `src/runtime/pet-action-template-builtin.ts` 的 V1 definition，并通过 registry 查询：
 
 - `id`
 - `label`
@@ -162,7 +162,7 @@ derived summary 是从 runtime 或 action editor model 算出来的摘要，不�
 
 | 层级 | 当前代码位置 | 允许包含什么 | 不允许拿来做什么 |
 | --- | --- | --- | --- |
-| Canonical action facts | `src/runtime/pet-action-template-catalog.ts` | action id、中文标签、英文显示名、base slot、effect preset 引用、时长、loop mode、说明 | 不允许被 UI 文案覆盖成新的 canonical 名字，也不允许把英文显示名和技术 ID / token 混写 |
+| Canonical action facts | `src/runtime/pet-action-template-builtin.ts` + `src/runtime/pet-action-template-registry.ts` | action id、中文标签、英文显示名、base slot、effect preset 引用、时长、loop mode、说明 | 不允许被 UI 文案覆盖成新的 canonical 名字，也不允许把英文显示名和技术 ID / token 混写 |
 | Canonical motion contract facts | `src/runtime/pet-motion-contract.ts` | motion preset token、中文标签、英文显示名、handoff metadata、canonical motion layer、once duration、runtime-once safety rule | 不允许由 review model、action editor summary、CSS selector 或 renderer dataset 反向重定义 |
 | Editable projection | `src/suite/pet-action-editor-model.ts` 中 `editable`，以及与之配套的 appearance / duration 设置 | 当前开放编辑的 `durationMs`、`selectedAppliedActionId`，以及该动作组对应素材是否自定义 | 不允许伪装成动作 contract 全量字段 |
 | Derived summary | `src/suite/pet-action-editor-model.ts` 中 `summary`，`src/console/app.ts` 中的动作编辑文案 | 当前动作摘要、候选 applied action、可切换性、effect preset 摘要字符串、运行时投影 label | 不允许反向定义 canonical action 或 motion token |
@@ -177,8 +177,8 @@ derived summary 是从 runtime 或 action editor model 算出来的摘要，不�
 
 | 名称 | 当前来源 | 当前层级 | 正确理解 |
 | --- | --- | --- | --- |
-| `待机` | `src/runtime/pet-action-template-catalog.ts` 中 `PET_ACTION_REVIEW_BASE_SLOTS.idle.label` | base slot label | 基础姿态名，不是 action 名 |
-| `轻呼吸` | `src/runtime/pet-action-template-catalog.ts` 中 `soft-breath.label` | canonical action label | `soft-breath` 这条 action definition 的中文名 |
+| `待机` | `src/asset-store/pet-visual-slots.ts` 中 `PET_VISUAL_SLOTS.idle.label` | base slot label | 基础姿态名，不是 action 名 |
+| `轻呼吸` | `src/runtime/pet-action-template-builtin.ts` 中 `soft-breath.display.label` | canonical action label | `soft-breath` 这条 action definition 的中文名 |
 | `静息` | `src/runtime/pet-applied-actions.ts` 中 `runtimeLabelOverride` | runtime projection label | applied action 的运行时别名，不是 canonical action id |
 
 稳定规则只有一句话：
@@ -231,28 +231,27 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 
 ## Canonical action mapping
 
-下表收口当前所有 action definition。action definition 来源是 `src/runtime/pet-action-template-catalog.ts`；motion preset 的中英标签和 layer contract 来源是 `src/runtime/pet-motion-contract.ts`。
+下表收口当前所有 action definition。action definition 来源是 `src/runtime/pet-action-template-builtin.ts`；motion preset 的中英标签和 layer contract 来源是 `src/runtime/pet-motion-contract.ts`。
 
 | Technical action ID | Chinese label | Human-readable English name | Motion preset tokens | Motion Chinese labels | Meaning note |
 | --- | --- | --- | --- | --- | --- |
 | `soft-breath` | 轻呼吸 | soft breath | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 低存在感呼吸感，当前绑定 `idle`，运行时别名是 `静息` |
 | `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的眨眼节奏，当前绑定 `feedback-shy` |
-| `drowsy-drop` | 困倦下坠 | drowsy drop | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 轻轻下坠，表现快要打盹，当前绑定 `rest-looking` |
-| `stretch-pop` | 跳一跳 | stretch pop | `overshoot-bounce`, `scale-pulse` | 回弹过冲，轻微缩放 | 偏夸张的醒神伸展，当前绑定 `rest-tiptoe` |
 | `sleepy-float` | 昏昏漂浮 | sleepy float | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 半睡半醒的漂浮感，当前绑定 `rest-popsicle` |
-| `peek-out` | 快乐摇摆 | peek out | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 带一点偷看的好奇感，当前绑定 `feedback-head-pat` |
+| `happy-sway` | 快乐摇摆 | happy sway | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 明确 loop，左右往返摇摆；`feedback-head-pat` 的默认模板 |
+| `peek-out` | 探头显现 | peek out | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 明确 once，从侧面探出后回到中心；保持旧非摸头槽位的单次轨迹，也作为 `rest-looking` 默认模板 |
 | `double-take` | 嘿！ | double take | `alert-pop`, `freeze-then-release` | 警觉弹起，停顿后释放 | 快速回看和受惊感，当前绑定 `feedback-phone-call` |
-| `stumble-bounce` | 踉跄回弹 | stumble bounce | `overshoot-bounce`, `micro-tilt` | 回弹过冲，细小歪头 | 差点摔倒又弹回来的笨拙感，当前绑定 `working` |
-| `smug-tilt` | 得意歪头 | smug tilt | `micro-tilt`, `scale-pulse` | 细小歪头，轻微缩放 | 小角度得意表情，当前绑定 `feedback-shy` |
-| `panic-shake` | 害羞抖动 | panic shake | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 小尺寸下可读的慌乱抖动，当前绑定 `feedback-shy` |
+| `expression-pop` | 强调弹出 | accent expression pop | `alert-pop`, `scale-pulse` | 警觉弹起，轻微缩放 | 醒神和表情强调的代表组合，当前绑定 `expression`，也复用到 `rest-tiptoe` |
+| `expression-singing-pop` | 轻快歪头弹出 | bright tilt expression pop | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 轻快或得意的单次表达，当前绑定 `expression-singing` |
+| `expression-crying-pop` | 停顿歪头弹出 | pause tilt expression pop | `freeze-then-release`, `micro-tilt` | 停顿后释放，细小歪头 | 难过、困倦或疑惑的单次表达，当前绑定 `expression-crying` |
+| `expression-angry-pop` | 强力回弹歪头 | strong rebound tilt | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 明确回应或强烈反应的代表组合，当前绑定 `expression-angry`，也复用到 `working`、`rest-phone` 和 `feedback-shy` |
+| `smug-tilt` | 轻轻歪头 | gentle tilt | `micro-tilt`, `scale-pulse` | 细小歪头，轻微缩放 | 轻柔、俏皮的反馈，当前暂借 `feedback-shy` 素材 |
 | `notice-pop` | 注意到你 | notice pop | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 短促注意到用户的反馈，当前绑定 `feedback-head-pat` |
+| `notice-loop` | 轻快回应 | bright response | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 明确 loop，保留旧摸头槽位的持续回应轨迹 |
 | `shy-hide` | 害羞躲闪 | shy hide | `peek-hide-reveal`, `soft-opacity-breath` | 探头显隐，呼吸明暗 | 被看见后轻轻缩回去，当前绑定 `feedback-shy` |
-| `paw-tap` | 爪爪轻点 | paw tap | `overshoot-bounce`, `micro-tilt` | 回弹过冲，细小歪头 | 轻巧点一下的互动感，当前绑定 `rest-phone` |
-| `follow-look` | 跟随视线 | follow look | `micro-tilt`, `translate-y-bob` | 细小歪头，上下轻晃 | 低调陪伴式地跟着看，当前绑定 `rest-looking` |
 | `tiny-wave` | 小小挥手 | tiny wave | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 小幅友好挥手，当前绑定 `feedback-phone-call` |
-| `thinking-tilt` | 思考歪头 | thinking tilt | `micro-tilt`, `soft-opacity-breath` | 细小歪头，呼吸明暗 | 工作边上的轻微思考感，当前绑定 `working` |
+| `thinking-tilt` | 思考歪头 | thinking tilt | `micro-tilt`, `soft-opacity-breath` | 细小歪头，呼吸明暗 | 工作边上的轻微思考感，当前绑定 `feedback-thinking` |
 | `loading-sway` | 加载摇摆 | loading sway | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 低优先级等待中的小动作，当前绑定 `idle` |
-| `edge-peek` | 边缘探头 | edge peek | `peek-hide-reveal`, `alert-pop` | 探头显隐，警觉弹起 | 从桌面边缘探出一点点，当前绑定 `rest-looking` |
 
 ## 命名与引用规则
 
@@ -279,6 +278,94 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 - 禁止让控制台上的“当前动作”文案反向定义 contract
 - 禁止让 motion preset 绕过 canonical motion layer 直接定义长期 `.pet-image` selector 行为
 
+## V1 动作模板定义与 registry
+
+自 ZP-2026-0101 起，动作模板的可序列化事实源是
+`src/runtime/pet-action-template-registry.ts` 的
+`PetActionTemplateDefinitionV1`。它只保存动作身份、展示信息、基础槽位、
+安全 motion preset 组合、播放类型、节奏策略和模板自己的 `motionCycleMs`：
+
+```ts
+{
+  schemaVersion: 1,
+  id,
+  display: { label, englishName?, description? },
+  baseSlot,
+  motion: { effectPresets, playbackType, motionCycleMs, timingPolicy? },
+  notes?
+}
+```
+
+内置模板直接以 V1 definition 定义在 `src/runtime/pet-action-template-builtin.ts`，
+由 `src/runtime/pet-action-template-registry.ts` 与用户 / 导入模板使用同一套
+validator、查询和 target-slot adaptation。旧 catalog 只从 registry 单向派生
+review / 诊断结构，不再作为生产模板事实源。`runtimeRegistered`、来源、可删除性
+和 fallback anchor 属于 registry entry，不进入 portable definition。
+旧 catalog 的 `durationMs` / `loopMode` 只在迁移时映射为
+`motion.motionCycleMs` / `motion.playbackType`。
+
+ID 在套组内唯一，内置 ID 保留。作者入口建议使用 `user/` 前缀，但合法的
+历史 / 导入 ID 不因缺少前缀被改写；不同套组可以独立拥有同名模板。复制套组
+深拷贝定义，切换套组同时替换模板投影。包导入在写入素材前拒绝重复 ID、
+内置 ID 冲突、未知版本和非法 motion 定义，本地损坏数据恢复可以过滤非法
+定义，但保留动作组的显式引用用于诊断。
+
+`baseSlot` 记录创作的基础姿态，不限制在其他有效视觉槽位使用该模板。用户
+模板的周期是 500–60000ms 的整数，并需满足各 preset 的最短运动时长；同一
+validator 用于作者保存、包导入和 runtime 适配。`motion.timingPolicy` 是 V1 的
+向后兼容可选字段，值为 `uniform` 或 `preset`：省略时沿用旧用户定义的统一
+周期，`motionCycleMs` 同时驱动各动效层与 once 完成计时；`preset` 使用 motion
+contract 中各层独立的 once / loop 节奏，不向 CSS 施加统一周期。
+
+内置定义显式使用 `preset`；原样复制保留该策略，执行解释不再由 registry
+source 决定。preset once 的完成预算保留 `motionCycleMs`，但 working 槽位
+会在最长 preset 层结束时交还基础动效；loop 没有 once 完成计时。作者可显式
+切换为统一周期。旧用户模板及修复前已保存的副本不自动改写，以免覆盖其创作
+节奏；需要保留内置原速时重新复制或选择预设节奏。克隆、套组切换和 `.zpet`
+往返保留显式策略。
+
+动作组仍单独持有停留时长、触发、素材池和回落目标。动作组引用模板 ID；模板
+缺失或目标槽位不兼容时，validator 返回结构化 reason，editor、preview 和
+runtime 将该选择标记为不可用，不静默改用另一模板。
+
+### 预览执行上下文（ZP-2026-0102）
+
+2026-10-05 起，模板的 `motion.playbackType` 决定所有可用目标槽位的播放方式。
+runtime 不再把 `manual + feedback-head-pat + once` 隐式变为 loop。
+`happy-sway` 与 `peek-out` 分别代表左右循环摇摆和单次探头，`notice-loop`
+与 `notice-pop` 分别代表持续与单次回应；preset 的 loop / once 轨迹仍保持各自
+现有实现。同一模板跨槽位、复制后、在模板页 / 蓝图 / runtime 中沿用同一轨迹。
+默认 head-pat 的无显式选择轮换仅使用循环候选；显式选择可使用单次模板。
+preview override 只服务受控预览请求，不替代模板保存事实。预置各层周期与
+uniform 周期分开展示，once 完成时间从 lifecycle resolver 推导。
+
+旧套组与包的 `actionTemplatePlaybackVersion` 缺失时，由读取迁移边界一次性
+物化旧 head-pat 的实际效果：默认 / `peek-out` 引用转为 `happy-sway`，
+`notice-pop` 转为 `notice-loop`，其他有效 once 模板生成保留原 preset、周期
+和策略的套组级循环副本，并仅替换该 head-pat 动作组的引用。非 head-pat 的
+原引用保持 once。迁移后版本为 2，随复制与包往返保留；新配置不再重复迁移。
+V2 动作组优先，旧字段由更新后的 canonical 重新投影；素材、触发和停留不变。
+实施与回归见 [ZP-2026-0107](../../tasks/done/ZP-2026-0107-explicit-action-template-playback.md)。
+
+当前套组或蓝图指定的目标动作组身份在浏览模板时保留，跨槽位适配沿用该组的
+槽位、素材池和停留上下文。无目标时使用模板基础槽位的第一组，模板库使用
+默认桌宠 bundled 素材；当前桌宠动作分区只投影有可用素材的动作组。隔离替换按
+动作组 ID 生效，不合并同槽位实例。
+预览继承宿主平台与功耗 profile，过滤效果与正常 runtime 相同。
+正常 runtime 的直接播放、绑定触发和 scheduler 同样以目标组的模板选择
+执行，避免同槽位其他组的选择覆盖本组。显式素材池缺少可用资源时不借用
+旧图片字段；模板库仍可使用明确标示的默认 bundled 预览素材。
+
+`idle` 是基础待机驱动的 fallback anchor，orchestrator 不创建 idle applied
+action。模板页禁用该目标的播放并显示“待机模板暂不支持试演”，共享 session
+拒绝该请求，不将基础呼吸报告为模板执行；idle-base 模板仍可适配到有效的
+非 idle 目标试演。循环试演的持续 presence lease、蓝图试演的有界 loop（按动作组
+停留时长回落，不再依赖租约）与动作卡片的可感知性 cadence 仍是显式受控例外，见
+[preview lifecycle](./action-editor-once-preview-lifecycle.done.md)。
+
+调查基线及复现范围见[调查报告](../../material/reports/action-template-runtime-consistency-investigation-2026-10-04.md)，
+修复与验证已完成，回执见[ZP-2026-0102](../../tasks/done/ZP-2026-0102-action-template-runtime-consistency.md)。
+
 ## 与其他文档的关系
 
 - `docs/architecture/runtime/pet-action-group-contract.done.md` 定义动作组 contract、ownership 和 action editor 投影边界
@@ -286,7 +373,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 - `docs/architecture/runtime/pet-runtime.done.md` 定义 runtime-aligned preview、unified action item 与 runtime motion layer invariant
 - `docs/architecture/runtime/pet-orchestrator-design.done.md`、`pet-scheduler-design.done.md` 继续分别负责行为组织和调度时机
 
-如果以后继续拆分 `src/runtime/pet-action-template-catalog.ts` 或 `src/runtime/pet-motion-contract.ts`，本文件应更新代码位置，但**不要改变这里已经确立的术语边界**，除非上游 contract 本身真的变化。
+如果以后继续拆分 `src/runtime/pet-action-template-builtin.ts`、`src/runtime/pet-action-template-registry.ts` 或 `src/runtime/pet-motion-contract.ts`，本文件应更新代码位置，但**不要改变这里已经确立的术语边界**，除非上游 contract 本身真的变化。
 
 ## Summary
 

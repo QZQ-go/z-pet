@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	PET_MOTION_PRESET_ONCE_DURATIONS_MS,
+	PET_MOTION_PRESET_LOOP_DURATIONS_MS,
 	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
 } from './runtime/pet-motion-contract';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './runtime/pet-action-template-catalog';
+import { getBuiltInPetActionTemplateEntries } from './runtime/pet-action-template-registry';
 import {
 	styles,
 	runtimeOnceActionPresets,
@@ -107,11 +108,12 @@ describe('runtime motion styles contract', () => {
 				loop: /animation:\s*pet-action-review-alert-loop\s+1\.3s\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+infinite;/,
 				once: /animation:\s*pet-action-review-alert-once\s+780ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
 			},
-		];
+		] as const;
 
 		for (const { preset, target, loop, once } of cases) {
 			expectRuleContains(`.pet-stage[data-pet-effect-presets~="${preset}"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] ${target}`, [loop]);
 			expectRuleContains(`.pet-stage[data-pet-effect-presets~="${preset}"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] ${target}`, [once]);
+			expect(getAnimationDurationMs(loop)).toBe(PET_MOTION_PRESET_LOOP_DURATIONS_MS[preset]);
 		}
 	});
 
@@ -177,17 +179,17 @@ describe('runtime motion styles contract', () => {
 	});
 
 	it('keeps runtime once-action CSS animation durations within action durations', () => {
-		const runtimeOnceActions = PET_ACTION_REVIEW_CANONICAL_ITEMS.filter(
-			(item) => item.runtimeRegistered && item.role === 'action-template' && item.playbackType === 'once',
+		const runtimeOnceActions = getBuiltInPetActionTemplateEntries().filter(
+			(entry) => entry.runtimeRegistered && !entry.isFallbackAnchor && entry.definition.motion.playbackType === 'once',
 		);
 
 		expect(runtimeOnceActions.length).toBeGreaterThan(0);
 
 		for (const action of runtimeOnceActions) {
-			for (const preset of action.effectPresets) {
+			for (const preset of action.definition.motion.effectPresets) {
 				const cssContract = oncePresetCssContracts[preset];
 
-				expect(cssContract, `Expected ${action.id}/${preset} to have a CSS duration contract`).toBeDefined();
+				expect(cssContract, `Expected ${action.definition.id}/${preset} to have a CSS duration contract`).toBeDefined();
 
 				if (!cssContract) {
 					continue;
@@ -196,7 +198,7 @@ describe('runtime motion styles contract', () => {
 				const durationMs = getAnimationDurationMs(cssContract.onceAnimation);
 
 				expect(durationMs).toBe(PET_MOTION_PRESET_ONCE_DURATIONS_MS[preset]);
-				expect(durationMs, `Expected ${preset} CSS once animation to fit inside ${action.id} duration`).toBeLessThanOrEqual(action.durationMs);
+				expect(durationMs, `Expected ${preset} CSS once animation to fit inside ${action.definition.id} duration`).toBeLessThanOrEqual(action.definition.motion.motionCycleMs);
 			}
 		}
 	});

@@ -1,17 +1,7 @@
 import { strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
-import { DEFAULT_PET_TRIGGER_BINDINGS } from '../state/pet-preferences';
 import { createPetSuitePackageBundleFromEntries } from './pet-suite-package-source';
-import type { PetSuitePackageManifest } from './pet-suite-package-manifest';
-
-const IDLE_ACTION_GROUP = {
-  id: 'idle',
-  stateGroupId: 'idle',
-  visualSlot: 'idle',
-  durationMs: 5000,
-  selectedAppliedActionId: null,
-};
+import { createPetSuitePackageManifestFixture } from './pet-suite-package-manifest-fixture';
 
 function createWebpBytes(width = 1, height = 1): Uint8Array {
   return new Uint8Array([
@@ -30,39 +20,11 @@ function createWebpBytes(width = 1, height = 1): Uint8Array {
   ]);
 }
 
-function createManifest(): PetSuitePackageManifest {
-  const idleBytes = createWebpBytes();
-
-  return {
-    format: 'zpet',
-    version: 1,
-    metadata: {
-      id: 'source-pet',
-      name: 'Source Pet',
-      author: '',
-      version: '',
-      description: '',
-    },
-    suite: {
-      name: 'Source Pet',
-      schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
-      appearanceSources: {},
-      appearanceRefs: {
-        idle: { type: 'package', assetId: 'idle' },
-        working: { type: 'system', assetId: 'default-pet/working' },
-      },
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [],
-      galleryItems: [],
-    },
-    assets: {
-      idle: {
-        path: 'assets/idle.webp',
-        mime: 'image/webp',
-        size: idleBytes.byteLength,
-      },
-    },
-  };
+function createManifest() {
+  return createPetSuitePackageManifestFixture({
+    metadata: { id: 'source-pet', name: 'Source Pet' },
+    suiteName: 'Source Pet',
+  });
 }
 
 function createEntries(overrides: Record<string, Uint8Array> = {}) {
@@ -79,16 +41,7 @@ describe('pet-suite-package-source', () => {
     const bundle = createPetSuitePackageBundleFromEntries(createEntries());
 
     expect(bundle).toEqual({
-      manifest: {
-        ...createManifest(),
-        suite: {
-          ...createManifest().suite,
-          actionGroups: [IDLE_ACTION_GROUP],
-          actionGroupMaterialPools: [],
-          removedActionEditorActionGroupIds: [],
-          triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-        },
-      },
+      manifest: createManifest(),
       assets: {
         idle: {
           path: 'assets/idle.webp',

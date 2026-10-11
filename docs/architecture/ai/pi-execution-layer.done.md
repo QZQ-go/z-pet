@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-09-20
+> 最后更新：2026-09-27（应用工具改为下划线命名）
 
 ## 所有权与支持范围
 
@@ -56,13 +56,13 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 `pi_runtime.rs` 使用 Tauri resource directory；release、macOS debug `.app` 和移出 Cargo 开发输出目录的 Windows debug 应用均不允许源码回退。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、协议版本、SDK 版本、entrypoint、文件长度和 SHA-256；JSONL ready 再确认协议与 SDK 版本。Windows 的 Node 探测与 worker 使用隐藏子进程，不弹出终端窗口。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
 
-第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行需要维护者审阅，见 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
+第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行前的维护者审阅已于 2026-09-26 通过，见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 
 ## 请求与进程生命周期
 
 每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
 
-模型活跃等待预算 120 秒，native 审批与工具 RPC 等待不消耗这项预算；Node 版本探测另有限时 3 秒且包含在请求时限内。请求 512 KiB / 128 消息；普通帧 64 KiB，工具调用帧 2 MiB（容纳写入参数的 JSON 转义）；累计输出 4 MiB / 32768 帧；每模型回复 8192 tokens。协议 v5 显式声明 webSearch；文件 / 终端 / 搜索 RPC 共享工作预算，搜索另限 8 次，桌宠动作 RPC 独立计数，`suggest_pet_action` 最多一次且不能消耗或扩张文件预算。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
+模型活跃等待预算 120 秒，native 审批与工具 RPC 等待不消耗这项预算；Node 版本探测另有限时 3 秒且包含在请求时限内。请求 512 KiB / 128 消息；普通帧 64 KiB，工具调用帧 2 MiB（容纳写入参数的 JSON 转义）；累计输出 4 MiB / 32768 帧；每模型回复 8192 tokens。协议 v6 显式声明 webSearch 与 appTools；文件 / 终端 / 搜索 / 应用工具 RPC 共享工作预算，搜索另限 8 次，桌宠动作 RPC 独立计数，`suggest_pet_action` 最多一次且不能消耗或扩张文件预算。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
 
 受控文件 / 终端 / 搜索工具调用在 native streaming 边界转换为 provider-neutral `chat-execution-started` / `chat-execution-ended`，一轮内使用短 execution ID 配对。聊天事件仅携带 `category: "work"` 与 `succeeded | failed | cancelled`；审批和文件路径通过当前 suite 的独立 assistant 快照展示。授权通过后才发送 started，拒绝与等待不冒充正在工作。每个已开始的调用在 broker 返回或取消后先发唯一 ended，再把脱敏结果送回 worker。`suggest_pet_action` 不产生 working lifecycle；合法参数被净化为带 `source: "pi-pet-feedback"` 的内部 stream chunk，Gateway 再补齐 conversation、message 和 suite identity。
 
@@ -72,7 +72,9 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 `bash` 保留统一工具名：macOS 执行受 Seatbelt 约束的 Bash，Windows 执行当前用户 Windows PowerShell 5.1，模型提示与 schema 明确语法差异。Windows 终端不提供 OS 文件系统隔离；应用仍默认需审批，只读任务直接拒绝终端并使用结构化读取工具。固定引导程序在 Job Object 绑定成功前不接收用户脚本；正常结束、超时、取消及 future 丢弃回收 Job 内后代。服务、WMI、计划任务等外部委托不在该后代监管范围，模型契约禁止启动。具体边界见上述助理架构。
 
-`web_search` 通过独立工具结果契约接入同一工作循环，native 从固定 Exa 匿名 MCP 入口获取公共检索结果。无需搜索 Key，模型凭据不发送给 Exa。只有具备当前桌宠 task 的助理请求启用，标题请求关闭；每次网络 25 秒、256 KiB HTTP 预算，摘录 24 KiB，输出 64 KiB。授权、来源、取消与记录契约见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。协议 v5 的 native、worker 与 manifest 必须一起升级。
+`web_search` 通过独立工具结果契约接入同一工作循环，native 从固定 Exa 匿名 MCP 入口获取公共检索结果。无需搜索 Key，模型凭据不发送给 Exa。只有具备当前桌宠 task 的助理请求启用，标题请求关闭；每次网络 25 秒、256 KiB HTTP 预算，摘录 24 KiB，输出 64 KiB。授权、来源、取消与记录契约见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。协议 v6 的 native、worker 与 manifest 必须一起升级；应用工具的确认卡与 inbox 契约见 [应用工具与桌宠包导入](./companion-assistant-workspace.done.md#应用工具与桌宠包导入)。
+
+应用工具集当前共十八个（应用工具契约为 v5，传输协议仍为 v6）：ZP-2026-0081 在原有十个之上加入 `skills_list` / `skills_set_external_discovery` 与 `pet_hatch_start` / `pet_hatch_status` / `pet_hatch_cancel` / `pet_hatch_prepare_install`，ZP-2026-0110 再加入只读 `skills_load`，本次增加只读 `skills_read_reference`，让 Agent 根据自然语言意图读取入口及其有界 reference；消息中的 `$name` 仍可作为一次性指定入口，旧 `$chat-history` / `$character-context` token 回退到当前两个 bundled 入口。它们复用同一 `appTools` 协议能力位、每任务共享调用预算与严格 per-tool 结果 schema；worker 侧契约仍在 `ops/pi/app-tools.mjs` 单点维护，与 native broker、宿主执行器三层镜像。Skill 来源开关与生成启动都必须经宿主确认卡，模型无法自行修改。`pet_hatch_start` 由前端执行器调用既有 hatch facade 命令并只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` / `pet_hatch_prepare_install` 为 Rust 本地执行的低敏投影。边界细节见 [助理工作空间架构](./companion-assistant-workspace.done.md#agent-skill-注册表-zp-2026-0081)。
 
 ## 开发日志与错误归属
 
@@ -93,10 +95,10 @@ worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provide
 - `ops/pi/build-runtime.mjs`：可复现资源、实际分发依赖和许可输出。
 - `ops/pi/prepare-node-runtime.mjs`、`node-runtime.lock.json`：构建期私有 Node 准备与版本锁。
 
-分发验收与仍待人工确认的事项记录在 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
+分发验收与维护者人工审阅结论（2026-09-26 通过）记录在 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 
-助理 v1 的文件、权限、UI 与隔离资料验收见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)。
+助理 v1 的文件、权限、UI 与隔离资料验收见 [ZP-2026-0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md)。
 
-通用操作基线、命令权限及七工具端到端验收见 [ZP-2026-0049](../../tasks/verifying/ZP-2026-0049-assistant-pi-operation-baseline.md)。
+通用操作基线、命令权限及七工具端到端验收见 [ZP-2026-0049](../../tasks/done/ZP-2026-0049-assistant-pi-operation-baseline.md)。
 
 Windows 实现与验收见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assistant.md)：三个真实 Pi SDK / loopback / native broker 集成测试通过；WebView 默认 auto 路由经 OpenCode Go `deepseek-flash` 完成八种工具、九次操作，覆盖中文空格文件、编辑备份、PowerShell 重命名及 Exa 实际来源。任务保留本机与分发验证进度，不改变上述既有任务的审核状态。

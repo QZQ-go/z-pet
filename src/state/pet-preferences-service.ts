@@ -3,6 +3,7 @@ import {
   type PetActionGroupSetting,
 } from '../suite/pet-action-editor-model';
 import { type PetAiPersona } from '../ai/pet-ai-persona';
+import type { PetChatStageProfile } from './pet-chat-stage-profile';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
@@ -15,6 +16,7 @@ import {
   type PetGalleryItem,
   type PetPreferences,
   type PetSuite,
+  type PetSuiteAvatar,
   type PetPreferencesLoadOptions,
   type PetRendererPreference,
   type PetWindowPosition,
@@ -84,6 +86,8 @@ export interface PetPreferencesService {
   deleteGalleryItem(itemId: string): PetPreferences;
   setGallerySystemItemName(itemId: string, name: string): PetPreferences;
   setActiveSuitePersona(aiPersona: PetAiPersona): PetPreferences;
+  setActiveSuiteAvatar(avatar: PetSuiteAvatar | undefined): PetPreferences;
+  setActiveSuiteChatStage(chatStage: PetChatStageProfile | undefined): PetPreferences;
   resetSurfaceEditablePreferences(): PetPreferences;
 }
 
@@ -626,6 +630,16 @@ export function createPetPreferencesService({
     },
     setActiveSuitePersona(aiPersona) {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { aiPersona }));
+    },
+    setActiveSuiteAvatar(avatar) {
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { avatar }));
+    },
+    setActiveSuiteChatStage(chatStage) {
+      // Undefined clears the override so the suite falls back to the
+      // identity default instead of persisting an explicit identity value.
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
+        ...(chatStage ? { chatStage } : { chatStage: undefined }),
+      }));
     },
     resetSurfaceEditablePreferences() {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {

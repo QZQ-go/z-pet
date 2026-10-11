@@ -38,15 +38,22 @@ describe("AI provider runtime boundary", () => {
 
   test("uses the local z-pet credentials file as the default persisted AI credential backend", () => {
     const mainSource = readProjectFile("../main.ts")
-    const consoleBootstrapSource = readProjectFile("../bootstrap/console-app.ts")
+    const persistenceBootstrapSource = readProjectFile("./ai-persistence-bootstrap.ts")
     const responderSource = readProjectFile("../chat/pet-chat-ai-responder.ts")
 
     expect(mainSource).not.toContain("createTauriLocalFileAiCredentialPersistence")
     expect(mainSource).not.toContain("createPersistentAiCredentialStore")
-    expect(consoleBootstrapSource).toContain("createTauriLocalFileAiCredentialPersistence")
-    expect(consoleBootstrapSource).toContain("createPersistentAiCredentialStore")
-    expect(consoleBootstrapSource).not.toContain("createTauriKeychainAiCredentialPersistence")
-    expect(responderSource).toContain("createTauriLocalFileAiCredentialPersistence")
+    // ZP-2026-0084：canonical 凭据持久化由统一 bootstrap 模块拥有；
+    // ZP-2026-0085：桌面默认 intent store——只持有 ref 存在性，明文按需
+    // 单项解析，不再整表读进 WebView。
+    expect(persistenceBootstrapSource).toContain("createTauriLocalFileAiCredentialIntentDriver")
+    expect(persistenceBootstrapSource).toContain("createIntentAiCredentialStore")
+    expect(persistenceBootstrapSource).not.toContain("createTauriLocalFileAiCredentialPersistence")
+    expect(persistenceBootstrapSource).not.toContain("createPersistentAiCredentialStore")
+    expect(persistenceBootstrapSource).not.toContain("createTauriKeychainAiCredentialPersistence")
+    expect(responderSource).toContain("getDefaultAiPersistenceBootstrap")
+    expect(responderSource).not.toContain("createIntentAiCredentialStore")
+    expect(responderSource).not.toContain("createPersistentAiCredentialStore")
     expect(responderSource).not.toContain("createTauriKeychainAiCredentialPersistence")
   })
 
@@ -96,7 +103,16 @@ describe("AI provider runtime boundary", () => {
     const diagnosticRunnerSource = readProjectFile("./ai-tauri-connection-test-runner.ts")
 
     expect(tauriAiCommandSource).toContain("ai_test_connection")
-    expect(tauriAiCommandSource).toContain("ai_read_local_credentials")
+    // ZP-2026-0085：批量 secret-return / 整表写入命令不再出现在 AI 命令面；
+    // 凭据 IPC 只保留单项 intent 命令。
+    expect(tauriAiCommandSource).not.toContain("ai_read_local_credentials")
+    expect(tauriAiCommandSource).not.toContain("ai_write_local_credentials")
+    expect(tauriAiCommandSource).not.toMatch(/fn ai_get_credential\b(?!_storage_health)/)
+    expect(tauriAiCommandSource).toContain("ai_save_local_credential")
+    expect(tauriAiCommandSource).toContain("ai_delete_local_credential")
+    expect(tauriAiCommandSource).toContain("ai_list_local_credential_refs")
+    expect(tauriAiCommandSource).toContain("authorize_ai_credential_mutation")
+    expect(tauriAiCommandSource).toContain("authorize_ai_credential_resolution")
     expect(tauriAiCommandSource).toContain("AI_LOCAL_CREDENTIALS_FILE")
     expect(tauriAiCommandSource).toContain("AiConnectionDiagnostic")
     expect(tauriAiCommandSource).toContain("AI_CONNECTION_TEST_TIMEOUT")
@@ -124,5 +140,92 @@ describe("AI provider runtime boundary", () => {
     expect(tauriAiCommandSource).not.toContain("AI_LOCAL_HTTP_PROXY")
     expect(tauriLibSource).not.toContain("127.0.0.1:7890")
     expect(tauriAiCommandSource).not.toContain("127.0.0.1:7890")
+  })
+
+  test("registers only intent credential commands on the Tauri handler (ZP-2026-0085)", () => {
+    const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
+
+    // 已移除的批量 secret-return / 整表写入命令不得回到 invoke handler
+    // （行尾逗号锚定，避免误伤 ai_get_credential_storage_health）。
+    for (const removedCommand of [
+      "ai::ai_get_credential,",
+      "ai::ai_set_credential,",
+      "ai::ai_delete_credential,",
+      "ai::ai_read_local_credentials,",
+      "ai::ai_write_local_credentials,",
+    ]) {
+      expect(tauriLibSource).not.toContain(removedCommand)
+    }
+
+    for (const intentCommand of [
+      "ai::ai_save_local_credential,",
+      "ai::ai_delete_local_credential,",
+      "ai::ai_list_local_credential_refs,",
+      "ai::ai_resolve_local_credential,",
+      "ai::ai_has_chat_credential,",
+    ]) {
+      expect(tauriLibSource).toContain(intentCommand)
+    }
+  })
+
+  test("keeps credential values out of production frontend command references (ZP-2026-0085)", () => {
+    const frontendRoot = new URL("../", import.meta.url)
+    const violations: string[] = []
+    // 批量 secret-return 命令名不得再被任何前端生产源码引用；测试文件可以
+    // 引用命令名做静态断言，但不允许引用旧实现工厂。
+    const forbidden = [
+      "createTauriKeychainAiCredentialPersistence",
+      "createTauriLocalFileAiCredentialPersistence(",
+    ]
+
+    const walk = (directory: string): string[] => {
+      const entries = readdirSync(directory, { withFileTypes: true })
+      const files: string[] = []
+      for (const entry of entries) {
+        const entryPath = `${directory.replace(/\/$/, "")}/${entry.name}`
+        if (entry.isDirectory()) {
+          files.push(...walk(entryPath))
+        } else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
+          files.push(entryPath)
+        }
+      }
+      return files
+    }
+
+    for (const file of walk(frontendRoot.pathname)) {
+      const source = readFileSync(file, "utf8")
+      if (forbidden.some((token) => source.includes(token))) {
+        violations.push(file)
+      }
+    }
+    // 已移除的命令字符串同样不得出现在任何源码（含测试）里。
+    const allFiles = [...walk(frontendRoot.pathname)]
+    for (const file of allFiles) {
+      const source = readFileSync(file, "utf8")
+      if (
+        source.includes("ai_read_local_credentials")
+        || source.includes("ai_write_local_credentials")
+      ) {
+        violations.push(file)
+      }
+    }
+
+    expect(
+      violations,
+      "以下前端文件仍引用已移除的批量凭据命令；请改用 intent 命令（ai_save_local_credential / ai_delete_local_credential / ai_list_local_credential_refs / ai_resolve_local_credential）：" +
+        violations.join("、"),
+    ).toEqual([])
+  })
+
+  test("keeps credential values out of native command diagnostics (ZP-2026-0085)", () => {
+    const aiCommandSource = readProjectFile("../../src-tauri/src/commands/ai.rs")
+
+    // 诊断 payload 只允许 ref 名与布尔存在性信号；凭据值变量不得进入
+    // serde_json::json! payload（运行时由 record_ai_string_command_diagnostic 统一落库）。
+    expect(aiCommandSource).toContain('"credentialPresent"')
+    expect(aiCommandSource).toContain('"hasCredentialRef"')
+    expect(aiCommandSource).not.toMatch(/"credential"\s*:\s*[a-z_][a-z0-9_]*,?\s*(credential|[a-z_]*key)/i)
+    // 单项解析命令的返回值走 Result 通道，不进诊断 payload。
+    expect(aiCommandSource).not.toContain('"credentialValue"')
   })
 })

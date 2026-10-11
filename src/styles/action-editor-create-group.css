@@ -38,21 +38,6 @@
   min-width: 38px;
   min-height: 36px;
   padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--pet-console-text);
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-.pet-action-editor-create-group-page__menu-trigger:hover,
-.pet-action-editor-create-group-page__menu-trigger:focus-visible,
-.pet-action-editor-create-group-page__menu-trigger[aria-expanded="true"] {
-  color: var(--pet-console-text);
-  border-color: transparent;
-  background: color-mix(in srgb, var(--pet-console-text) 7%, transparent);
-  box-shadow: none;
 }
 
 .pet-action-editor-create-group-page__menu {
@@ -60,19 +45,11 @@
   top: 54px;
   right: 10px;
   z-index: 6;
-  display: flex;
-  flex-direction: column;
+  /* 外壳（border / 背景 / 阴影 / 毛玻璃）由共享 .pet-ui-menu 提供；本层只保留
+     领域定位与紧凑密度。 */
   min-width: 156px;
   padding: 5px;
-  gap: 0;
-  border: 1px solid var(--pet-context-menu-border);
   border-radius: 8px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.72)),
-    var(--pet-context-menu-fill);
-  box-shadow: var(--pet-context-menu-shadow);
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
 
 .pet-action-editor-create-group-page__menu[hidden] {
@@ -111,7 +88,7 @@
 
 .pet-action-editor-create-group-page__inspector-header p {
   margin: 0 0 3px;
-  color: var(--pet-console-accent);
+  color: var(--pet-ui-accent);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -121,8 +98,8 @@
 .pet-action-editor-create-group-page__inspector-header h3 {
   margin: 0;
   overflow: hidden;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-display);
   font-size: 17px;
   line-height: 1.2;
   font-weight: 650;
@@ -152,8 +129,8 @@
 
 .pet-action-editor-create-group-page__group-eyebrow {
   margin: 0;
-  color: var(--pet-console-accent);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-accent);
+  font-family: var(--pet-ui-font-display);
   font-size: 10px;
   font-weight: 700;
   line-height: 1.2;
@@ -163,8 +140,8 @@
 
 .pet-action-editor-create-group-page__group-header h2 {
   margin: 0;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 650;
   line-height: 1.25;
@@ -176,9 +153,9 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 86%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
 }
 
 .pet-action-editor-create-group-page__field-section {
@@ -187,13 +164,13 @@
   gap: 8px;
   min-width: 0;
   padding-top: 10px;
-  border-top: 1px solid var(--pet-console-border);
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-create-group-page__section-label {
   margin: 0;
   padding: 0;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.04em;
@@ -243,7 +220,7 @@
 }
 
 .pet-action-editor-create-group-page__field--row + .pet-action-editor-create-group-page__field--row {
-  border-top: 1px solid var(--pet-console-border);
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-create-group-page__field--row .pet-console-field__title {
@@ -282,14 +259,129 @@
   margin: 0;
 }
 
+/* ZP-2026-0097.5 批次 B：颜色 / mono / 12px 由共享 .pet-ui-field output 基线提供；
+   本层只保留领域几何与 tabular 数字。 */
 .pet-action-editor-create-group-page__duration-control output {
   flex: 0 0 auto;
   min-width: 4ch;
-  color: var(--pet-console-muted);
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
   text-align: right;
+}
+
+.pet-action-editor-create-group-page__template-authoring {
+  display: grid;
+  gap: 10px;
+  margin: 10px 14px 0;
+  padding: 12px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, transparent);
+}
+
+.pet-action-editor-create-group-page__template-authoring-header,
+.pet-action-editor-create-group-page__template-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pet-action-editor-create-group-page__template-authoring-header h3 {
+  margin: 0;
+  color: var(--pet-ui-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.pet-action-editor-create-group-page__template-help {
+  margin: 4px 0 0;
+  color: var(--pet-ui-text-subtle);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.pet-action-editor-create-group-page__template-authoring-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.pet-action-editor-create-group-page__template-editor {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-editor-create-group-page__template-editor[hidden] {
+  display: none;
+}
+
+.pet-action-editor-create-group-page__template-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pet-action-editor-create-group-page__template-editor-grid .pet-action-editor-create-group-page__field {
+  gap: 6px;
+}
+
+.pet-action-editor-create-group-page__template-editor-grid .pet-action-editor-create-group-page__field[hidden] {
+  display: none;
+}
+
+.pet-action-editor-create-group-page__template-editor-grid :is(input, select, textarea) {
+  --pet-ui-control-font-size: 13px;
+  --pet-ui-control-radius: 7px;
+  min-height: 32px;
+}
+
+.pet-action-editor-create-group-page__template-description {
+  grid-column: 1 / -1;
+}
+
+.pet-action-editor-create-group-page__template-description textarea {
+  min-height: 48px;
+  resize: vertical;
+}
+
+.pet-action-editor-create-group-page__template-presets {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 7px;
+}
+
+.pet-action-editor-create-group-page__template-presets legend {
+  padding: 0 4px;
+  color: var(--pet-ui-text-subtle);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.pet-action-editor-create-group-page__template-preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.pet-action-editor-create-group-page__template-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pet-ui-text);
+  font-size: 12px;
+}
+
+.pet-action-editor-create-group-page__template-error {
+  margin: 0;
+  color: var(--pet-ui-danger);
+  font-size: 11px;
 }
 
 .pet-action-editor-create-group-page__footer {
@@ -299,7 +391,7 @@
   gap: 8px;
   margin-top: 0;
   padding-top: 12px;
-  border-top: 1px solid var(--pet-console-border);
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-create-group-page__footer > .pet-ui-button {
@@ -321,4 +413,36 @@
   .pet-action-editor-create-group-page__preview-header {
     width: min(100%, 420px, calc((100vh - 180px) * 7 / 8));
   }
+
+}
+
+@media (max-width: 640px) {
+  .pet-action-editor-create-group-page__template-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pet-action-editor-create-group-page__preview-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pet-action-editor-create-group-page__preview-host .pet-stage {
+  position: absolute;
+}
+
+.pet-action-editor-create-group-page__preview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: var(--pet-console-stage-frame-width);
+  min-width: 0;
+}
+
+.pet-action-editor-create-group-page__preview-controls [role="status"] {
+  flex: 1;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
 }

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-12
-> 更新触发：PetStageViewport 开始消费 visual bounds / geometry status，聊天 rail-stage 以 fallback geometry 接入共享 viewport fit
+> 最后更新：2026-09-24
+> 更新触发：PetStageViewport 开始消费 visual bounds / geometry status，聊天 rail-stage 接入 idle 素材真实几何与 suite chatStage profile 变换
 
 ## 职责
 
@@ -120,7 +120,7 @@ interface PetAssetGeometrySnapshot {
 - `pending` 不允许隐藏 resize UI；消费方应保留上一帧或使用 fallback。
 - `failed` 是诊断状态，不直接决定 UI 隐藏。
 
-`PetStageViewport` 消费的是 `geometry.bounds` 的 ratio 形状和 `status` 摘要，而不是图片 URL 或 resolver 内部来源。当前聊天 `rail-stage` 先使用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` 作为 fallback visual bounds，并在 diagnostics 中标记 `visualGeometryStatus: "fallback"`；后续如把当前可见素材的 ready geometry snapshot 接入聊天内嵌舞台，也应只替换输入 bounds / status，不改变聊天布局或 runtime 行为语义。
+`PetStageViewport` 消费的是 `geometry.bounds` 的 ratio 形状和 `status` 摘要，而不是图片 URL 或 resolver 内部来源。聊天 `rail-stage` 已接入当前 idle 素材的真实几何（ZP-2026-0075）：挂载先用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback fit，随后通过 resolver（含 installed metadata cache）异步解析 idle 素材透明边界，ready 后先通过 `resolveContainedImageRect()` 把 source-image alpha bounds 映射到 320×440 subject frame（包含 `object-fit: contain` 的留白），再以 `geometry-update` reason 重算 fit；pending / failed / fallback 保持默认几何，不隐藏舞台。聊天侧参考几何固定为挂载时 idle 素材，动作切换不重算，避免舞台跳动；切换套组则以 suite ID 重建 runtime 和几何基线。CSS 保留算法给出的完整 frame 尺寸，允许透明画布越界，不用 max-width/max-height 二次压缩；floor 宽度取最终 visualRect。suite 级展示覆盖由 `PetSuite.chatStage` 在 `resolvePetStageViewportProfileLayout()` 中于 auto fit 之后应用。
 
 ## Geometry Resolver / Cache
 
@@ -205,7 +205,7 @@ preferencesService.setActiveSuiteId(suiteId)
 3. `src/pet-app/visual-geometry.integration.test.ts`：custom asset geometry 返回 null 时，resize overlay 使用 full-frame ratios，保存和取消保持可见。
 4. `src/pet-app/app.integration.test.ts`：切换 suite 后保留 `petScale`，并触发当前 slot 的 geometry refresh。
 5. `src/asset-store/pet-asset-registry.test.ts`：system / user refs 均解析为 runtime-facing src / hitTestSrc，缺失 ref 不让 runtime 接触坏路径。
-6. 单独任务：`src/suite/pet-ganyu-suite-import.test.ts` 覆盖中文文件名 id 唯一性，作为导入数据完整性修复，不耦合进 resize 几何改造。
+6. 单独任务：`src/suite/pet-ganyu-suite-import.test.ts` 覆盖中文文件名 id 唯一性，作为导入数据完整性修复，不耦合进 resize 几何改造。（历史路径：该测试随 ZP-2026-0111 退役临时导入通道一并删除；id 唯一性事实由打包工具链的 stable id 规则延续。）
 
 ## 实施阶段
 
@@ -241,13 +241,13 @@ installed asset store 先保存并消费 `imageSize` 与可信 `transparentBound
 - `src/asset-store/pet-asset-geometry.ts` 在 metadata 的 `alphaThreshold` / `algorithmVersion` 匹配当前请求时，使用 persisted transparent bounds 生成 `metadata-cache` ready snapshot；在 runtime decode 失败或返回 `null` 时，使用 `imageSize` metadata 生成 `metadata-fallback` snapshot，bounds 仍是完整 frame；在 runtime 成功计算 bounds 时，通过 computed event 触发 app-data index 回写。
 - `src/asset-store/pet-app-data-asset-store.ts` 提供 `persistAppDataAssetTransparentBounds()`，只为存在合法 `sha256` 的 installed user asset 写入 bounds；asset 缺失、缺少 hash、bounds 非法或写盘失败时安全 no-op。
 - `src/asset-store/pet-app-data-asset-geometry.ts` 负责在安装/导入阶段调用 browser 几何 loader，并把成功结果回写到 app-data index。
-- `src/suite/pet-suite-package-import.ts`、`src/suite/pet-ganyu-suite-import.ts`、`src/suite/pet-firefly-suite-import.ts` 已在各自安装流程中接入预计算，优先在素材导入落盘时生成 transparent bounds。
+- `src/suite/pet-suite-package-import.ts` 已在安装流程中接入预计算，优先在素材导入落盘时生成 transparent bounds。（历史：`pet-ganyu-suite-import.ts` / `pet-firefly-suite-import.ts` 两条临时导入链路也曾接入，随 ZP-2026-0111 退役删除。）
 
 安装/导入时自动预生成 transparent bounds 已完成；`.zpet` 导入仍然只信任 package 内 manifest / asset 对应关系，不直接携带外部几何事实。
 
 ### Phase 5：导入数据完整性单独收口
 
-已单独修复 Ganyu 中文文件名 gallery id 碰撞，避免和 resize 几何边界改造耦合。`src/suite/pet-ganyu-suite-import.test.ts` 覆盖 Ganyu source file name 生成的 gallery item id 与 asset id 唯一性。
+已单独修复 Ganyu 中文文件名 gallery id 碰撞，避免和 resize 几何边界改造耦合。当时由历史路径 `src/suite/pet-ganyu-suite-import.test.ts` 覆盖 Ganyu source file name 生成的 gallery item id 与 asset id 唯一性；该测试随 ZP-2026-0111 退役临时导入通道删除，id 唯一性由 `.zpet` 打包工具链的 stable id 规则与导入侧 package manifest 索引延续。
 
 ## Invariants
 

@@ -1,6 +1,6 @@
 # 0011：蓝图标题菜单承接工作区命令
 
-> 状态：accepted
+> 状态：accepted / partial superseded by [0015](./0015-title-breadcrumb-and-end-menu.md)（标题归位为面包屑、命令入口移至标题行右端、状态组下拉保持轻量形态；菜单内容、互斥与键盘约定继续有效）
 > 日期：2026-09-16
 > 影响范围：正式控制台与 standalone 蓝图的顶部命令入口
 > Partial supersedes：[0009](./0009-canvas-first-workspace.md) 中新增动作作为顶部独立按钮的布局；[0010](./0010-unified-canvas-input.md) 的统一输入规则继续有效

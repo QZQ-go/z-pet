@@ -1,23 +1,16 @@
-export const PET_TRIGGER_TOKENS = [
-  "pet-click.head",
-  "pet-click.body",
-  "context-menu.feedback",
-  "scheduler.free-activity",
-  "ai.action.expression",
-  "ai.action.expression-singing",
-  "ai.action.expression-crying",
-  "ai.action.expression-angry",
-  "ai.action.expression-happy",
-  "ai.action.expression-sleepy",
-  "ai.action.expression-smug",
-  "ai.action.expression-confused",
-  "ai.expression.happy",
-  "ai.expression.shy",
-  "ai.presence.thinking",
-  "ai.presence.working",
-] as const;
-
-export type PetTriggerToken = (typeof PET_TRIGGER_TOKENS)[number];
+export {
+  PET_TRIGGER_SEMANTICS,
+  PET_TRIGGER_SEMANTICS_BY_TOKEN,
+  PET_TRIGGER_TOKENS,
+  type PetTriggerSemantic,
+  type PetTriggerSourceKey,
+  type PetTriggerToken,
+} from './pet-trigger-semantics';
+import {
+  PET_TRIGGER_TOKENS,
+  type PetTriggerToken,
+} from './pet-trigger-semantics';
+import { PET_ACTION_DEFAULT_TRIGGER_BINDINGS } from './pet-action-capability-registry';
 
 export type PetTriggerBindings = Record<
   Exclude<PetTriggerToken, "ai.presence.working">,
@@ -28,22 +21,7 @@ export const SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID =
   "scheduler.free-activity.pool";
 
 export const DEFAULT_PET_TRIGGER_BINDINGS: PetTriggerBindings = {
-  "pet-click.head": "feedback-head-pat",
-  "pet-click.body": "feedback-shy",
-  "context-menu.feedback": "feedback-phone-call",
-  "scheduler.free-activity": SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
-  "ai.action.expression": "expression",
-  "ai.action.expression-singing": "expression-singing",
-  "ai.action.expression-crying": "expression-crying",
-  "ai.action.expression-angry": "expression-angry",
-  "ai.action.expression-happy": "expression-happy",
-  "ai.action.expression-sleepy": "expression-sleepy",
-  "ai.action.expression-smug": "expression-smug",
-  "ai.action.expression-confused": "expression-confused",
-  "ai.expression.happy": "expression-happy",
-  "ai.expression.shy": "feedback-shy",
-  "ai.presence.thinking": "feedback-thinking",
-  "ai.presence.working": "working",
+  ...PET_ACTION_DEFAULT_TRIGGER_BINDINGS,
 };
 
 export function clonePetTriggerBindings(

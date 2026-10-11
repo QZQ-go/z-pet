@@ -1,9 +1,11 @@
 import type {
   PetActionEditorActionGroup,
+  PetActionEditorActionGroupSummary,
   PetActionEditorStateGroupId,
   PetActionGroupMaterialProjection,
 } from "../suite/pet-action-editor-model";
 import type { PetTriggerBindings } from "../state/pet-preferences";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import {
   renderActionEditorActionGroupPreviewMedia,
   renderActionEditorEmptyPreview,
@@ -405,9 +407,9 @@ function renderActionEditorGalleryMaterialTile({
 				<div class="pet-action-editor-gallery-row__material-menu-wrap">
 					<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-gallery-row__material-menu-trigger" type="button" data-action-editor-material-menu-trigger="${escapedMaterialMenuId}" aria-haspopup="menu" aria-controls="action-editor-material-menu-${escapedMaterialMenuId}" aria-expanded="${materialMenuOpen ? "true" : "false"}" aria-label="${label}更多操作">⋯</button>
 					<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-gallery-row__material-menu" id="action-editor-material-menu-${escapedMaterialMenuId}" data-action-editor-material-menu="${escapedMaterialMenuId}" role="menu"${materialMenuOpen ? "" : " hidden"}>
-						<button class="pet-context-menu__action" type="button" role="menuitem" data-action-editor-material-toggle="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}">${material.enabled ? "停用" : "启用"}</button>
-						<button class="pet-context-menu__action" type="button" role="menuitem" data-action-editor-material-cover="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}"${coverActionAttributes}>设为封面</button>
-						<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-material-remove="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}">移除</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-material-toggle="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}">${material.enabled ? "停用" : "启用"}</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-material-cover="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}"${coverActionAttributes}>设为封面</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}" type="button" role="menuitem" data-destructive="true" data-action-editor-material-remove="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}">移除</button>
 					</div>
 				</div>
 			`.trim();
@@ -511,6 +513,7 @@ function renderActionEditorMaterialPreviewPanel({
   addActionLabel = "添加素材",
   stageVariant,
   openMaterialMenuId = null,
+  performanceProfile,
 }: {
   actionGroup: PetActionEditorActionGroup;
   activeMaterialId: string | null;
@@ -523,6 +526,7 @@ function renderActionEditorMaterialPreviewPanel({
   addActionLabel?: string;
   stageVariant?: ConsolePetStageVariant;
   openMaterialMenuId?: string | null;
+  performanceProfile?: PetPerformanceProfile;
 }): string {
   const resolvedStageVariant = stageVariant ?? "authoring-compact";
   const selectedMaterial = resolveActionEditorSelectedMaterial({
@@ -556,6 +560,11 @@ function renderActionEditorMaterialPreviewPanel({
     previewRuntimePlaybackType: actionGroup.summary.previewRuntimePlaybackType,
     previewAppliedActionEffectPresets:
       actionGroup.summary.previewAppliedActionEffectPresets,
+    previewAppliedActionMotionCycleMs:
+      actionGroup.summary.previewAppliedActionMotionCycleMs,
+    previewAppliedActionMotionDurationMs:
+      actionGroup.summary.previewAppliedActionMotionDurationMs,
+    performanceProfile,
     stageVariant: resolvedStageVariant,
   });
   const previewStageMarkup = renderConsolePetStageFrame({
@@ -696,9 +705,9 @@ function renderActionEditorActionGroupMenu({
 			<div class="pet-action-editor-action-card__menu-wrap">
 				<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroupId}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
 				<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroupId}" role="menu"${menuOpen ? "" : " hidden"}>
-					${showManageMaterials ? `<button class="pet-context-menu__action" type="button" role="menuitem" data-action-editor-manage-materials="${actionGroupId}">管理素材</button>` : ""}
-					<button class="pet-context-menu__action" type="button" role="menuitem" ${resetImageAttributes}>恢复默认</button>
-					<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroupId}"${disabledDeleteAttributes}>删除动作组</button>
+					${showManageMaterials ? `<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-manage-materials="${actionGroupId}">管理素材</button>` : ""}
+					<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" ${resetImageAttributes}>恢复默认</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroupId}"${disabledDeleteAttributes}>删除动作组</button>
 				</div>
 			</div>
 		`.trim();
@@ -735,7 +744,7 @@ function renderActionEditorActionGroupActions({
 
 	return `
 			<div class="pet-action-editor-gallery-row__actions">
-				<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
 				${renderActionEditorActionGroupMenu({
         actionGroupId: actionGroup.id,
         openMenuId,
@@ -745,6 +754,29 @@ function renderActionEditorActionGroupActions({
       })}
 		</div>
 	`.trim();
+}
+
+function renderActionTemplateOptions(
+  summary: PetActionEditorActionGroupSummary,
+): string {
+  if (summary.availableAppliedActions.length === 0) {
+    return '<option value="" selected>该动作组尚未注册模板</option>';
+  }
+
+  const renderOption = (action: { id: string; label: string }): string =>
+    `<option value="${escapeHtml(action.id)}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${escapeHtml(action.label)}</option>`;
+
+  const groups = summary.templateCandidateGroups ?? [];
+  if (groups.length === 0) {
+    return summary.availableAppliedActions.map(renderOption).join("");
+  }
+
+  return groups
+    .map(
+      (group) =>
+        `<optgroup label="${escapeHtml(group.label)}">${group.options.map(renderOption).join("")}</optgroup>`,
+    )
+    .join("");
 }
 
 function renderActionEditorAdvancedControls({
@@ -799,12 +831,7 @@ function renderActionEditorAdvancedControls({
 							${
             summary.availableAppliedActions.length === 0
               ? `<option value="" selected>该动作组尚未注册模板</option>`
-              : `${idleDefaultOption}${summary.availableAppliedActions
-                  .map(
-                    (action) =>
-                      `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-                  )
-	                  .join("")}`
+              : `${idleDefaultOption}${renderActionTemplateOptions(summary)}`
           }
 						</select>
 					</label>
@@ -883,6 +910,7 @@ export function renderActionEditorAdvancedWorkspace({
   activeActionGroupId,
   activeMaterialId,
   activeTriggerToken,
+  performanceProfile,
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
   triggerBindings: PetTriggerBindings;
@@ -891,6 +919,7 @@ export function renderActionEditorAdvancedWorkspace({
   activeActionGroupId: string | null;
   activeMaterialId?: string | null;
   activeTriggerToken?: string | null;
+  performanceProfile?: PetPerformanceProfile;
 }): string {
   const selectedActionGroup =
     actionGroups.find((actionGroup) => actionGroup.id === activeActionGroupId) ??
@@ -954,7 +983,7 @@ export function renderActionEditorAdvancedWorkspace({
           })}
 				</label>
 				<div class="pet-action-editor-advanced-toolbar__summary" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${escapeHtml(summary.runtimeActionSummary)}">
-					<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${escapeHtml(groupDefinition.behaviorState)}">${escapeHtml(groupDefinition.stateGroupTag)}</span>
+					<span class="${PET_CONSOLE_UI_CLASSES.tagActionEditorState}" data-action-editor-state-tag="${escapeHtml(groupDefinition.behaviorState)}">${escapeHtml(groupDefinition.stateGroupTag)}</span>
 					<strong data-settings-status="${actionGroupId}">${statusLabel}</strong>
 					<small>${escapeHtml(`${gallerySummary} · ${summary.runtimeActionSummary}`)}</small>
 				</div>
@@ -972,6 +1001,7 @@ export function renderActionEditorAdvancedWorkspace({
 	            showMaterialCaptions: false,
 	            stageVariant: "authoring-main",
 	            openMaterialMenuId: openMaterialMenuId ?? null,
+            performanceProfile,
 	          })}
 				</section>
 				<aside class="pet-action-editor-advanced-inspector" data-action-editor-inspector>
@@ -1060,6 +1090,7 @@ export function renderActionEditorActionCardList({
   activePreviewActionGroupId,
   activePreviewMaterialId,
   mode = "materials",
+  performanceProfile,
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
   triggerBindings: PetTriggerBindings;
@@ -1070,6 +1101,7 @@ export function renderActionEditorActionCardList({
   activePreviewActionGroupId?: string | null;
   activePreviewMaterialId?: string | null;
   mode?: PetActionEditorActionCardListMode;
+  performanceProfile?: PetPerformanceProfile;
 }): string {
   const isAdvancedMode = mode === "advanced";
   const resolvedPreviewActionGroup =
@@ -1109,11 +1141,11 @@ export function renderActionEditorActionCardList({
             ).slice(0, 1);
           const triggerTagsMarkup =
             boundTriggerOptions.length === 0
-              ? `<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-trigger-tag="unbound">未绑定触发</span>`
+              ? `<span class="${PET_CONSOLE_UI_CLASSES.tagActionEditorTrigger}" data-action-editor-trigger-tag="unbound">未绑定触发</span>`
               : boundTriggerOptions
                   .map(
                     ({ token, label }) =>
-                      `<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-trigger-tag="${token}">${label}</span>`,
+                      `<span class="${PET_CONSOLE_UI_CLASSES.tagActionEditorTrigger}" data-action-editor-trigger-tag="${token}">${label}</span>`,
                   )
                   .join("");
           const gallerySummary = formatActionEditorMaterialCountSummary(actionGroup);
@@ -1144,7 +1176,7 @@ export function renderActionEditorActionCardList({
 								<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
 							</div>
 							<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
-								<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+								<span class="${PET_CONSOLE_UI_CLASSES.tagActionEditorState}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
 								${triggerTagsMarkup}
 								<strong class="${PET_CONSOLE_UI_CLASSES.tag}" data-settings-status="${actionGroupId}">${statusLabel}</strong>
 							</div>
@@ -1178,6 +1210,7 @@ export function renderActionEditorActionCardList({
                     showMaterialCaptions: true,
                     showRailSelectedLabel: true,
                     openMaterialMenuId: openMaterialMenuId ?? null,
+                    performanceProfile,
                   })}
 								</div>` : `
 								${infoMarkup}

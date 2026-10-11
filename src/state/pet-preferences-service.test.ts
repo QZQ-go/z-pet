@@ -98,6 +98,49 @@ describe('createPetPreferencesService', () => {
 		expect(storedPreferences.suiteLibrary).not.toHaveProperty('rendererPreference');
 	});
 
+	it('keeps the app-scoped theme preference across active suite switches in storage', () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				themePreference: 'dark',
+				suiteLibrary: {
+					activeSuiteId: 'suite-a',
+					suites: [
+						{
+							id: 'suite-a',
+							name: 'Suite A',
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+						},
+						{
+							id: 'suite-b',
+							name: 'Suite B',
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+						},
+					],
+				},
+			}),
+		);
+		const service = createPetPreferencesService({ storage });
+
+		const switched = service.setActiveSuiteId('suite-b');
+		const stored = JSON.parse(
+			storage.getItem(PREFERENCES_KEY) ?? '{}',
+		) as Record<string, unknown>;
+
+		expect(switched.themePreference).toBe('dark');
+		expect(createPetPreferencesService({ storage }).getSnapshot().themePreference).toBe('dark');
+		expect(stored.themePreference).toBe('dark');
+		expect(stored.suiteLibrary).not.toHaveProperty('themePreference');
+		expect(stored.localAppState).not.toHaveProperty('themePreference');
+	});
+
   it('persists pet window position without changing suite authoring state', () => {
     const storage = createStorageStub();
     const service = createPetPreferencesService({ storage });
@@ -427,7 +470,7 @@ describe('createPetPreferencesService', () => {
 				stateGroupId: 'free-activity' as const,
 				visualSlot: 'rest-tiptoe' as const,
 				durationMs: 5200,
-				selectedAppliedActionId: 'stretch-pop',
+				selectedAppliedActionId: 'expression-pop',
 			},
 		];
 		const snapshot = service.getSnapshot();
@@ -610,12 +653,12 @@ describe('createPetPreferencesService', () => {
 
 		service.setActionEditorActionGroupSetting('feedback-shy', {
 			durationMs: 7_500,
-			selectedAppliedActionId: 'panic-shake',
+			selectedAppliedActionId: 'expression-angry-pop',
 		});
 
 		expect(service.getSnapshot().actionGroups?.find((group) => group.id === 'feedback-shy')).toMatchObject({
 			durationMs: 7_500,
-			selectedAppliedActionId: 'panic-shake',
+			selectedAppliedActionId: 'expression-angry-pop',
 		});
 	});
 
@@ -958,6 +1001,114 @@ describe('createPetPreferencesService', () => {
 		expect(updated.localAppState.dividerPercent).toBe(35);
 	});
 
+  it('does not leak the previous active suite avatar into an avatar-less suite on switch', () => {
+    const suiteAAvatar = {
+      schemaVersion: 1,
+      assetRef: { type: 'user', assetId: 'user:upload/avatar-a' },
+    };
+    const storage = createStorageStub();
+    storage.setItem(
+      'z-pet:preferences',
+      JSON.stringify({
+        suiteLibrary: {
+          activeSuiteId: 'suite-a',
+          suites: [
+            {
+              id: 'suite-a',
+              name: 'Suite A',
+              avatar: suiteAAvatar,
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {},
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+            {
+              id: 'suite-b',
+              name: 'Suite B',
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {},
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+          ],
+        },
+        localAppState: {
+          petScale: 1,
+          galleryItems: [],
+          gallerySystemItemNames: {},
+          dividerPercent: 50,
+        },
+      }),
+    );
+    const service = createPetPreferencesService({ storage });
+
+    const switched = service.setActiveSuiteId('suite-b');
+
+    expect(switched.avatar).toBeUndefined();
+    expect(switched.suiteLibrary.suites[0].avatar).toEqual(suiteAAvatar);
+    expect(switched.suiteLibrary.suites[1].avatar).toBeUndefined();
+
+    const reloaded = createPetPreferencesService({ storage }).getSnapshot();
+    expect(reloaded.suiteLibrary.suites[1].avatar).toBeUndefined();
+    expect(reloaded.suiteLibrary.suites[0].avatar).toEqual(suiteAAvatar);
+  });
+
+  it('re-derives the top-level avatar from the target suite on switch', () => {
+    const suiteBAvatar = {
+      schemaVersion: 1,
+      assetRef: { type: 'user', assetId: 'user:upload/avatar-b' },
+    };
+    const storage = createStorageStub();
+    storage.setItem(
+      'z-pet:preferences',
+      JSON.stringify({
+        suiteLibrary: {
+          activeSuiteId: 'suite-a',
+          suites: [
+            {
+              id: 'suite-a',
+              name: 'Suite A',
+              avatar: {
+                schemaVersion: 1,
+                assetRef: { type: 'user', assetId: 'user:upload/avatar-a' },
+              },
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {},
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+            {
+              id: 'suite-b',
+              name: 'Suite B',
+              avatar: suiteBAvatar,
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {},
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+          ],
+        },
+        localAppState: {
+          petScale: 1,
+          galleryItems: [],
+          gallerySystemItemNames: {},
+          dividerPercent: 50,
+        },
+      }),
+    );
+    const service = createPetPreferencesService({ storage });
+
+    const switched = service.setActiveSuiteId('suite-b');
+
+    expect(switched.avatar).toEqual(suiteBAvatar);
+    expect(switched.suiteLibrary.suites[1].avatar).toEqual(suiteBAvatar);
+    expect(switched.suiteLibrary.suites[0].avatar).not.toEqual(suiteBAvatar);
+  });
+
   it('switches the active suite projection while preserving local app state', () => {
     const storage = createStorageStub();
     storage.setItem(
@@ -1229,6 +1380,40 @@ describe('createPetPreferencesService', () => {
       speechStyle: { tone: '元气' },
     });
     expect(duplicatedSuite?.aiPersona).toEqual(service.getSnapshot().aiPersona);
+  });
+
+  it('sets and clears the suite chat stage profile without touching other suites or local state', () => {
+    const service = createSeededService();
+    const profile = { schemaVersion: 1 as const, scaleMultiplier: 1.3, offsetX: 0.1, offsetY: -0.2 };
+    const originalPetScale = service.getSnapshot().localAppState.petScale;
+
+    const updated = service.setActiveSuiteChatStage(profile);
+    const activeSuiteId = updated.suiteLibrary.activeSuiteId;
+    expect(updated.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)?.chatStage)
+      .toEqual(profile);
+    // Suite-owned only: no top-level projection and no local app state drift.
+    expect(updated).not.toHaveProperty('chatStage');
+    expect(updated.localAppState.petScale).toBe(originalPetScale);
+    for (const suite of updated.suiteLibrary.suites) {
+      if (suite.id !== activeSuiteId) {
+        expect(suite).not.toHaveProperty('chatStage');
+      }
+    }
+
+    const duplicated = service.duplicateActiveSuite('Stage Copy');
+    const duplicatedSuiteId = duplicated.suiteLibrary.activeSuiteId;
+    const duplicatedSuite = duplicated.suiteLibrary.suites.find(
+      (suite) => suite.id === duplicatedSuiteId,
+    );
+    expect(duplicatedSuite?.chatStage).toEqual(profile);
+
+    // Clearing only touches the active (duplicated) suite; the original suite
+    // keeps its own profile, which is what per-suite isolation requires.
+    const cleared = service.setActiveSuiteChatStage(undefined);
+    expect(cleared.suiteLibrary.suites.find((suite) => suite.id === duplicatedSuiteId))
+      .not.toHaveProperty('chatStage');
+    expect(cleared.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)?.chatStage)
+      .toEqual(profile);
   });
 
   it('returns cloned top-level AI persona snapshots', () => {

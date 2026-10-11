@@ -6,10 +6,15 @@ import {
   type PetActionEditorSuiteActionGroupInput,
 } from '../suite/pet-action-editor-model';
 import { clonePetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
+import { clonePetActionRoutesV1 } from '../suite/pet-action-routes';
 import { updatePetActionGroupState } from '../suite/pet-action-group-updates';
 import {
   clonePetAiPersona,
 } from '../ai/pet-ai-persona';
+import { clonePetSuiteAvatar } from './pet-suite-avatar';
+import { clonePetChatStageProfile } from './pet-chat-stage-profile';
+import { clonePetActionTemplates } from './pet-preferences-suite-library';
+import { stripSuiteOwnedOptionalProjections } from './pet-suite-owned-projections';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
@@ -53,6 +58,7 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
     appearanceSources: {},
     appearanceRefs: {},
     actionEditorActionGroupSettings: {},
+    actionTemplatePlaybackVersion: 2,
     actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
     createdActionGroups: [],
     actionGroupMaterialPools: [],
@@ -201,20 +207,30 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
   return {
     id: overrides.id,
     name: overrides.name,
+    ...(suite.packageMetadata ? { packageMetadata: { ...suite.packageMetadata } } : {}),
+    ...(suite.interactionProfile ? { interactionProfile: { ...suite.interactionProfile,
+      ...(suite.interactionProfile.freeActivity ? { freeActivity: [...suite.interactionProfile.freeActivity] } : {}),
+      ...(suite.interactionProfile.forbiddenStates ? { forbiddenStates: [...suite.interactionProfile.forbiddenStates] } : {}),
+    } } : {}),
     provenance: { type: 'user' },
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     restConfig: { ...(suite.restConfig ?? DEFAULT_PET_REST_CONFIG) },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: { ...suite.appearanceRefs },
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
+    actionTemplatePlaybackVersion: suite.actionTemplatePlaybackVersion,
     actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
     ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+    ...(suite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(suite.actionRoutes) } : {}),
+    ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
     actionGroupMaterialPools: cloneActionGroupMaterialPools(suite.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
+    ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
     ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
+    ...(suite.chatStage ? { chatStage: clonePetChatStageProfile(suite.chatStage) } : {}),
   };
 }
 
@@ -267,6 +283,40 @@ export function resetSuiteFromTemplateInPreferences(
     ...preferences,
     ...resetSuite,
     suiteLibrary,
+  };
+}
+
+/**
+ * 切换 active suite：顶层投影字段（schedulerConfig、appearance、动作组等）
+ * 改由目标套组派生，避免旧顶层默认值经 synchronizeSuiteLibraryInput 反向
+ * 覆盖目标套组的配置（丢失目标套组的 idle 延迟等设置）。
+ *
+ * 可选的 suite-owned 投影字段（见 pet-suite-owned-projections 的清单与
+ * 编译期护栏）必须同样由目标套组完全重派生：目标套组没有该字段时要从
+ * 顶层移除旧值，否则旧 active suite 的头像 / 人设会在下一次持久化时经
+ * synchronizeSuiteLibraryInput 写进新激活的套组。
+ */
+export function setActiveSuiteInPreferences(
+  preferences: PetPreferences,
+  suiteId: string,
+): PetPreferences {
+  if (preferences.suiteLibrary.activeSuiteId === suiteId) {
+    return preferences;
+  }
+
+  const targetSuite = preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+
+  if (!targetSuite) {
+    return preferences;
+  }
+
+  return {
+    ...stripSuiteOwnedOptionalProjections(preferences),
+    ...targetSuite,
+    suiteLibrary: {
+      ...preferences.suiteLibrary,
+      activeSuiteId: suiteId,
+    },
   };
 }
 
@@ -325,13 +375,17 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     appearanceRefs: { ...preferences.appearanceRefs },
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(preferences.actionEditorActionGroupSettings),
     ...(preferences.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(preferences.actionGroupsV2) } : {}),
+    ...(preferences.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(preferences.actionRoutes) } : {}),
+    ...(preferences.actionTemplates ? { actionTemplates: clonePetActionTemplates(preferences.actionTemplates) } : {}),
     createdActionGroups: preferences.createdActionGroups.map((group) => ({ ...group })),
     actionGroupMaterialPools: cloneActionGroupMaterialPools(preferences.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(preferences.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(preferences.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(preferences.galleryItems),
+    ...(getActiveSuite(preferences).avatar ? { avatar: clonePetSuiteAvatar(getActiveSuite(preferences).avatar!) } : {}),
     performancePowerMode: preferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference,
+    themePreference: preferences.themePreference,
     ...(preferences.aiPersona ? { aiPersona: clonePetAiPersona(preferences.aiPersona) } : {}),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
     suiteLibrary: {
@@ -344,11 +398,14 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
         actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
         actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
         ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+        ...(suite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(suite.actionRoutes) } : {}),
+        ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
         actionGroupMaterialPools: cloneActionGroupMaterialPools(suite.actionGroupMaterialPools ?? []),
         removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
         triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
         galleryItems: cloneGalleryItems(suite.galleryItems),
+        ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
         ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
       })),
     },

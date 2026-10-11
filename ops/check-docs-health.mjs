@@ -2,7 +2,10 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
 import { checkTaskIndex } from './docs-task-index.mjs';
+import { checkCharacterContextBoundary } from './check-character-context-boundary.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -19,6 +22,7 @@ const activeDocRoots = [
   'docs/KB',
   'docs/material',
   'docs/records',
+  'docs/ops',
   'docs/development/README.md',
   'docs/development/done/documentation-system-refresh.md',
   'docs/issue/README.md',
@@ -30,11 +34,21 @@ const excludedPathRoots = [
 ];
 
 const activePathRoots = ['src', 'src-tauri', 'docs'];
+// ZP-2026-0111 retired the hardcoded single-machine gallery reimport channel;
+// docs keep historical references to these deleted paths with legacy context markers.
 const legacyPathReferences = new Set([
   'src/pet-runtime.ts',
   'src/pet-runtime-renderer.ts',
   'src/pet-visual-frame.ts',
   'src/pet-stage.ts',
+  'src-tauri/src/commands/gallery_import.rs',
+  'src/gallery/pet-gallery-import.ts',
+  'src/gallery/pet-gallery-import.test.ts',
+  'src/suite/pet-ganyu-suite-import.ts',
+  'src/suite/pet-ganyu-suite-import.test.ts',
+  'src/suite/pet-firefly-suite-import.ts',
+  'src/suite/pet-firefly-suite-import.test.ts',
+  'src/suite/bundled-suite-import-preferences-port.ts',
 ]);
 // The v2.0 event ledger was named docs/logs until 2026-09-09 (paradigm revision), then renamed to
 // docs/records. Historical bodies (done tasks, existing ledger entries) keep the old path as written.
@@ -51,6 +65,14 @@ const legacyPathContextPattern = /旧路径|历史路径|历史资料|历史正�
 const pathPattern = /\b(?:src|src-tauri|docs)\/[^\s`"'()[\]{}<>，。；：、]+/g;
 
 const failures = [];
+const warnings = [];
+
+export const requiredArchitectureFreshnessDocs = new Set([
+  'docs/architecture/overview.md',
+  'docs/architecture/runtime/pet-scheduler-design.done.md',
+  'docs/architecture/state/scheduler-config-and-action-duration.done.md',
+  'docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md',
+]);
 
 function toPosixPath(value) {
   return value.split(path.sep).join('/');
@@ -132,7 +154,219 @@ function shouldSkipPathReference(docRelativePath, reference, line) {
 }
 
 function normalizeReference(rawReference) {
-  return rawReference.replace(/[.,;:!?]+$/u, '');
+  return rawReference.replace(/[.,;:!?]+$/u, '').split('#')[0];
+}
+
+function validDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+
+function typescriptDeclarations(reference, source) {
+  const declarations = new Set();
+  const file = ts.createSourceFile(reference, source, ts.ScriptTarget.Latest, true);
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) ||
+      ts.isClassDeclaration(node) || ts.isClassExpression(node) ||
+      ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) ||
+      ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) ||
+      ts.isVariableDeclaration(node) || ts.isBindingElement(node) ||
+      ts.isMethodDeclaration(node) || ts.isMethodSignature(node) ||
+      ts.isPropertyDeclaration(node) || ts.isPropertySignature(node) ||
+      ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node) ||
+      ts.isEnumMember(node)) {
+      if (node.name && ts.isIdentifier(node.name)) declarations.add(node.name.text);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return declarations;
+}
+
+function rustDeclarations(source) {
+  const code = [];
+  let index = 0;
+  // Rust block comments nest, and raw strings may contain both comment markers and quotes.
+  while (index < source.length) {
+    if (source.startsWith('//', index)) {
+      const end = source.indexOf('\n', index + 2);
+      index = end < 0 ? source.length : end;
+      code.push(' ');
+    } else if (source.startsWith('/*', index)) {
+      let depth = 1;
+      index += 2;
+      while (index < source.length && depth > 0) {
+        if (source.startsWith('/*', index)) { depth += 1; index += 2; }
+        else if (source.startsWith('*/', index)) { depth -= 1; index += 2; }
+        else index += 1;
+      }
+      code.push(' ');
+    } else {
+      const raw = (source[index] === 'r' || source[index] === 'b') &&
+        source.slice(index).match(/^(?:br|r)(#*)"/);
+      if (raw) {
+        const endMarker = `"${raw[1]}`;
+        const end = source.indexOf(endMarker, index + raw[0].length);
+        index = end < 0 ? source.length : end + endMarker.length;
+        code.push(' ');
+      } else if (source[index] === '"') {
+        index += 1;
+        while (index < source.length) {
+          if (source[index] === '\\') index += 2;
+          else if (source[index++] === '"') break;
+        }
+        code.push(' ');
+      } else {
+        const character = source[index] === "'" && source.slice(index)
+          .match(/^'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.)|[^'\\\r\n])'/u);
+        if (character) { index += character[0].length; code.push(' '); }
+        else code.push(source[index++]);
+      }
+    }
+  }
+  const text = code.join('');
+  return new Set([
+    ...text.matchAll(/\b(?:fn|struct|enum|trait|type|mod|union|macro)\s+(?:r#)?([A-Za-z_]\w*)\b/g),
+    ...text.matchAll(/\b(?:const|static)\s+(?:mut\s+)?(?:r#)?([A-Za-z_]\w*)\s*(?=[:=])/g),
+    ...text.matchAll(/\bmacro_rules!\s*(?:r#)?([A-Za-z_]\w*)\b/g),
+  ].map((match) => match[1]));
+}
+
+function codeDeclarations(reference, source) {
+  if (/\.(?:[cm]?ts|tsx|[cm]?js|jsx)$/.test(reference)) return typescriptDeclarations(reference, source);
+  if (reference.endsWith('.rs')) return rustDeclarations(source);
+  return new Set();
+}
+
+function isHistoricalHeading(title) {
+  if (/[（(]\s*历史\s*[）)]/.test(title)) return true;
+  return /^(?:历史|早期)(?:阶段|记录|基线|交接记录|推进记录|验收记录)(?:\s*(?:[（(](?:\d{4}-\d{2}-\d{2}|Phase\s*\d|Wave\s*\d)[^）)]*[）)]|[：:]\s*(?:\d{4}-\d{2}-\d{2}|Phase\s*\d|Wave\s*\d).*))?\s*$/i.test(title);
+}
+
+const unfinishedWorkSource = String.raw`\bTODO\b|未完成|进行中|待(?:[：:]|办|补充|补齐|确认|验收|验证|完成|实现|处理|决策|核对|复核|修复|推进|人工|提交|合并|发布|测试|收口)`;
+const unfinishedWorkPattern = new RegExp(unfinishedWorkSource, 'i');
+const resolvedWorkPattern = new RegExp(`(?:${unfinishedWorkSource})(?:事项|项目|清单|任务|条目|项)?[ \\t：:]*(?:已(?:全部)?|(?:均|都)已)(?:关闭|完成|解决|补齐)`, 'gi');
+
+export async function checkArchitectureFreshness(root, markdownFiles, {
+  today = new Date().toLocaleDateString('en-CA'),
+  maxAgeDays = 90,
+} = {}) {
+  const result = { failures: [], warnings: [] };
+  const declarationsByFile = new Map();
+  for (const filePath of markdownFiles) {
+    const relative = toPosixPath(path.relative(root, filePath));
+    if (!relative.startsWith('docs/architecture/')) continue;
+    const content = await readFile(filePath, 'utf8');
+    const header = content.split(/^##\s/m)[0];
+    const verified = header.match(/^>\s*Verified:[ \t]*(\S+)[ \t]*$/m)?.[1];
+    const anchors = [...header.matchAll(/^>\s*Code-Anchor:[ \t]*`?([^`\s]+)`?[ \t]*$/gm)]
+      .map((match) => match[1]);
+    const required = requiredArchitectureFreshnessDocs.has(relative);
+    if (!required && !/^>\s*(?:Verified|Code-Anchor):/m.test(header)) continue;
+    if (relative.endsWith('.done.md') || relative === 'docs/architecture/overview.md') {
+      if (header.match(/^>\s*状态：([^\n]+)/m)?.[1].trim() !== 'done') {
+        result.failures.push(`${relative} has a done filename/role but its header state is not done`);
+      }
+    }
+    if (!validDate(verified)) {
+      result.failures.push(`${relative} requires Verified: YYYY-MM-DD with a valid calendar date`);
+    } else {
+      const ageDays = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${verified}T00:00:00Z`)) / 86_400_000;
+      if (ageDays < 0) result.failures.push(`${relative} has a future Verified date: ${verified}`);
+      else if (ageDays > maxAgeDays) {
+        result.warnings.push(`${relative} was last verified ${ageDays} days ago (${verified}); review its anchors and current facts`);
+      }
+    }
+    if (anchors.length === 0) {
+      result.failures.push(`${relative} requires at least one Code-Anchor: repo/path#symbol`);
+    }
+    for (const anchor of anchors) {
+      const match = anchor.match(/^((?:src|src-tauri|ops|contracts)\/[^#]+)#([A-Za-z_$][\w$]*)$/);
+      if (!match || match[1].split('/').some((part) => part === '..') || match[1].includes('*')) {
+        result.failures.push(`${relative} has an invalid code anchor: ${anchor}`);
+        continue;
+      }
+      const [, reference, symbol] = match;
+      const source = await readFile(path.join(root, reference), 'utf8').catch(() => null);
+      if (source === null) {
+        result.failures.push(`${relative} references missing code anchor file: ${reference}`);
+      } else {
+        if (!declarationsByFile.has(reference)) declarationsByFile.set(reference, codeDeclarations(reference, source));
+        if (!declarationsByFile.get(reference).has(symbol)) {
+          result.failures.push(`${relative} references missing code anchor symbol declaration: ${anchor}`);
+        }
+      }
+    }
+  }
+  return result;
+}
+
+export function findDoneTaskHandoffConflicts(content) {
+  const conflicts = [];
+  let handoffLevel = null;
+  let historyLevel = null;
+  let fence = null;
+  let inComment = false;
+  const lines = content.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    let line = lines[index];
+    const codeFence = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (fence !== null) {
+      if (codeFence && codeFence[1][0] === fence.character &&
+        codeFence[1].length >= fence.length && codeFence[2].trim() === '') fence = null;
+      continue;
+    }
+    if (inComment) {
+      if (!line.includes('-->')) continue;
+      line = line.slice(line.indexOf('-->') + 3);
+      inComment = false;
+    }
+    if (line.includes('<!--')) {
+      const start = line.indexOf('<!--');
+      const end = line.indexOf('-->', start + 4);
+      inComment = end < 0;
+      line = line.slice(0, start) + (end < 0 ? '' : line.slice(end + 3));
+    }
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      fence = { character: fenceMatch[1][0], length: fenceMatch[1].length };
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.+)/);
+    if (heading) {
+      const level = heading[1].length;
+      if (handoffLevel !== null && level <= handoffLevel) {
+        handoffLevel = null;
+        historyLevel = null;
+      }
+      if (/当前交接摘要/.test(heading[2]) && !isHistoricalHeading(heading[2])) {
+        handoffLevel = level;
+      }
+      if (historyLevel !== null && level <= historyLevel) historyLevel = null;
+      if (handoffLevel !== null && isHistoricalHeading(heading[2])) historyLevel = level;
+      continue;
+    }
+    if (handoffLevel === null || historyLevel !== null || /^\s*(?:[-*]\s+)?(?:历史|基线|早期)[：:（(]/.test(line)) continue;
+    const current = line.replace(/(?:无需|不再|没有|不存在|无任何|无)[ \t]*(?:待[^\s，。；：:;]+|未完成(?:事项)?|TODO|进行中)/gi, '')
+      .replace(resolvedWorkPattern, '');
+    if (unfinishedWorkPattern.test(current) || /^\s*[-*]\s+\[ \]/.test(current)) {
+      conflicts.push({ line: index + 1, text: line.trim() });
+    }
+  }
+  return conflicts;
+}
+
+export async function checkDoneTaskHandoffs(root, markdownFiles) {
+  const result = [];
+  for (const filePath of markdownFiles) {
+    const relative = toPosixPath(path.relative(root, filePath));
+    if (!relative.startsWith('docs/tasks/done/')) continue;
+    for (const conflict of findDoneTaskHandoffConflicts(await readFile(filePath, 'utf8'))) {
+      result.push(`${relative}:${conflict.line} is done but its current handoff may contain unfinished work: ${conflict.text}`);
+    }
+  }
+  return result;
 }
 
 async function checkNoDsStore() {
@@ -307,8 +541,17 @@ async function main() {
   await checkRecordsTracked();
   await checkPlannedLinks(uniqueMarkdownFiles);
   await checkDoneDocsHaveNoDriftSection(uniqueMarkdownFiles);
+  const freshness = await checkArchitectureFreshness(repoRoot, uniqueMarkdownFiles);
+  failures.push(...freshness.failures);
+  warnings.push(...freshness.warnings, ...await checkDoneTaskHandoffs(repoRoot, uniqueMarkdownFiles));
   await checkDevelopmentReadmeGrouping(uniqueMarkdownFiles);
   failures.push(...await checkTaskIndex(repoRoot));
+  failures.push(...await checkCharacterContextBoundary(repoRoot));
+
+  if (warnings.length > 0) {
+    console.warn('Docs health warnings (manual review required):');
+    for (const warning of warnings) console.warn(`- ${warning}`);
+  }
 
   if (failures.length > 0) {
     console.error('Docs health check failed:');
@@ -322,7 +565,9 @@ async function main() {
   console.log('Docs health check passed.');
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

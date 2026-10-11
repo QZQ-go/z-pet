@@ -6,7 +6,6 @@ import type { PetHitTester } from "../runtime/pet-hit-test";
 import {
 	DEFAULT_PET_REST_CONFIG,
 } from "../runtime/pet-runtime-contract";
-import { savePetPreferences } from "../state/pet-preferences";
 import {
 	createHitTesterSpy,
 	createStorageStub,
@@ -18,6 +17,7 @@ import {
 	openChatWindowFromMenu,
 	openContextMenu,
 	openSettingsConsole,
+	seedSandboxPreferences,
 } from "./test-helpers";
 
 const {
@@ -57,6 +57,12 @@ vi.mock("@tauri-apps/api/event", () => ({
 	emit: emitMock,
 }));
 
+vi.mock("../shell/pet-chat-event-relay", () => ({
+	listenAuthenticatedChatEvent: listenMock,
+	emitAuthenticatedChatEvent: emitMock,
+	cancelChatRuntimeHandoff: vi.fn(async () => undefined),
+}));
+
 vi.mock("../shell/pet-console-window", () => ({
 	openPetConsoleWindow: openPetConsoleWindowMock,
 }));
@@ -75,6 +81,8 @@ vi.mock("../shell/pet-resize-editor-window", () => ({
 describe("pet-app control surface", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+		// jsdom 下 Node 实验 localStorage 缺少 getItem：legacy 候选采集需要可用桩。
+		vi.stubGlobal("localStorage", createStorageStub());
 		openPetConsoleWindowMock.mockClear();
 		openPetChatWindowMock.mockClear();
 		listenMock.mockClear();
@@ -110,6 +118,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -152,8 +161,9 @@ describe("pet-app control surface", () => {
 	it("opens resize mode from the persisted 50 percent scale instead of jumping to 100 percent", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
+		vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 0.5,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -166,6 +176,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -184,8 +195,9 @@ describe("pet-app control surface", () => {
 	it("clamps resize mode to the 100 percent user-facing max when the configured scale is larger", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
+		vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1.25,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -198,6 +210,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -216,8 +229,9 @@ describe("pet-app control surface", () => {
 	it("keeps the mounted display at the effective 100 percent max when stored configured scale is larger", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
+		vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 2,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -230,6 +244,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -241,8 +256,9 @@ describe("pet-app control surface", () => {
 	it("opens resize mode from the configured 100 percent scale at 827px available height", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
+		vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -255,6 +271,7 @@ describe("pet-app control surface", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -275,6 +292,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -284,7 +302,7 @@ describe("pet-app control surface", () => {
 		await Promise.resolve();
 
 		expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
-		expect(openPetConsoleWindowMock).toHaveBeenCalledWith();
+		expect(openPetConsoleWindowMock).toHaveBeenCalledWith({ section: "ai", aiSetup: "first-run" });
 		expect(root.querySelector(".pet-settings-panel")).toBeNull();
 	});
 
@@ -292,6 +310,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -307,6 +326,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -323,6 +343,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -339,6 +360,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -354,6 +376,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -411,6 +434,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -428,6 +452,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -484,6 +509,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController: createWindowControllerSpy(),
@@ -544,6 +570,7 @@ describe("pet-app control surface", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -562,6 +589,7 @@ describe("pet-app control surface", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -580,6 +608,7 @@ describe("pet-app control surface", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,

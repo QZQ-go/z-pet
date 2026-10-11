@@ -9,6 +9,7 @@ export type LocalDiagnosticSurface =
 	| "gallery-preview"
 	| "lab"
 	| "playground"
+	| "quick-input"
 	| "unknown";
 
 export type LocalDiagnosticPayloadValue = string | number | boolean | null;
@@ -120,13 +121,29 @@ function resolveBrowserDiagnosticStorage(): LocalDiagnosticStorage | null {
 	}
 }
 
+function truncateUtf16(value: string, maxLength: number): string {
+	if (value.length <= maxLength) {
+		return value;
+	}
+
+	let end = maxLength;
+	if (end > 0) {
+		const previous = value.charCodeAt(end - 1);
+		if (previous >= 0xd800 && previous <= 0xdbff) {
+			end -= 1;
+		}
+	}
+
+	return value.slice(0, end);
+}
+
 function sanitizeText(value: string, maxLength = 200): string {
 	if (SENSITIVE_VALUE_PATTERN.test(value) || LOCAL_PATH_PATTERN.test(value)) {
 		return "redacted";
 	}
 
 	return value.length > maxLength
-		? `${value.slice(0, maxLength - 3)}...`
+		? `${truncateUtf16(value, maxLength - 3)}...`
 		: value;
 }
 
@@ -439,7 +456,8 @@ export function resolveDiagnosticSurfaceFromView(
 		view === "gallery-preview" ||
 		view === "lab" ||
 		view === "playground" ||
-		view === "pet-resize-editor"
+		view === "pet-resize-editor" ||
+		view === "quick-input"
 	) {
 		return view === "pet-resize-editor" ? "main" : view;
 	}

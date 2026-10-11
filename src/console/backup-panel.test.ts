@@ -37,6 +37,12 @@ describe("backup settings", () => {
 		const trigger = get<HTMLButtonElement>("[data-backup-export]");
 		click("[data-backup-export]");
 		await vi.waitFor(() => expect(get<HTMLInputElement>("[data-backup-credentials]").checked).toBe(false));
+		// 窗口消费共享紧凑二级窗口与紧凑控件密度；焦点 / Escape 行为不受迁移影响。
+		const dialog = get<HTMLElement>("[role=dialog]");
+		expect(dialog.classList.contains("pet-ui-secondary-window--compact")).toBe(true);
+		expect(dialog.classList.contains("pet-ui-compact-controls")).toBe(true);
+		// ZP-2026-0097.3：按钮 32px / 0 12px / 13px 密度由共享 standard-actions 上下文承接。
+		expect(dialog.classList.contains("pet-ui-standard-actions")).toBe(true);
 		expect(get<HTMLElement>("main").hasAttribute("inert")).toBe(true);
 		expect(get<HTMLElement>("[data-backup-body]").textContent).toContain("3 个");
 		click("[data-backup-submit]");
@@ -123,6 +129,17 @@ describe("backup settings", () => {
 		expect(root.querySelector("[data-backup-modal]")).toBeNull();
 		expect(document.activeElement).toBe(trigger);
 		expect(service.importBackup).not.toHaveBeenCalled();
+	});
+
+	it("renders the backup settings group on the shared settings composition", () => {
+		// ZP-2026-0097.2/.3：备份分组与高级页共用 pet-ui-settings-* 组合；业务 class 保留语义钩子。
+		const markup = renderBackupSettingsGroup();
+		expect(markup).toContain('class="pet-ui-settings-group pet-console-advanced-group"');
+		expect(markup).toContain('class="pet-ui-settings-group__header pet-console-advanced-group__header"');
+		expect(markup).toContain('class="pet-ui-settings-block pet-console-advanced-block"');
+		expect(markup).toContain('class="pet-ui-settings-row pet-console-advanced-row"');
+		expect(markup).toContain('class="pet-ui-settings-row__copy pet-console-advanced-row__copy"');
+		expect(markup).toContain('class="pet-ui-settings-row__actions pet-console-advanced-row__actions"');
 	});
 
 	it("disables credential export in browser preview", async () => {

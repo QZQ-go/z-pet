@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { loadPetPreferences } from "../state/pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	createStorageStub,
@@ -11,11 +11,16 @@ import {
 	openGalleryPanel,
 	openSuitePanel,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import type { PetGalleryItem } from "../state/pet-preferences";
 import * as galleryUpload from "../gallery/pet-gallery-upload";
-import { createPetPreferencesService } from "../state/pet-preferences-service";
+import {
+	createBlankSuite,
+	setActiveSuiteInPreferences,
+} from "../state/pet-preferences-service-state";
+import { commitSandboxPreferencesFromAnotherWindow } from "../pet-app/test-helpers";
 
 const {
 	openPetGalleryPreviewWindowMock,
@@ -87,11 +92,12 @@ describe("gallery-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("renders the gallery as a flat image-first grid with centered captions and read-only system menus", () => {
+	it("renders the gallery as a flat image-first grid with centered captions and read-only system menus", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -111,7 +117,7 @@ describe("gallery-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			installedAssetRegistry: {
@@ -248,11 +254,12 @@ describe("gallery-panel", () => {
 			),
 		).toBeNull();
 
-		const preferencesBeforePreview = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		const preferencesBeforePreview = readSandboxPreferences(storage);
 
 		userPreview.click();
 
-		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
+		expect(readSandboxPreferences(storage)).toEqual(preferencesBeforePreview);
 		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
 			itemId: "gallery-1",
 			src: "data:image/png;base64,gallery-idle",
@@ -291,8 +298,9 @@ describe("gallery-panel", () => {
 
 		deleteAction?.click();
 
-		expectActiveDefaultSuiteGalleryProjection(loadPetPreferences(storage).galleryItems);
-		expect(loadPetPreferences(storage).appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
+		await flushMicrotasks(12);
+		expectActiveDefaultSuiteGalleryProjection(readSandboxPreferences(storage).galleryItems);
+		expect(readSandboxPreferences(storage).appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
 		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
 		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
@@ -300,11 +308,12 @@ describe("gallery-panel", () => {
 		);
 	});
 
-	it("prefers user-defined, then original, then legacy names for gallery captions and preview labels", () => {
+	it("prefers user-defined, then original, then legacy names for gallery captions and preview labels", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -338,7 +347,7 @@ describe("gallery-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -425,11 +434,12 @@ describe("gallery-panel", () => {
 		});
 	});
 
-	it("renders bundled gallery-only system images without binding them to runtime slots", () => {
+	it("renders bundled gallery-only system images without binding them to runtime slots", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createDefaultBundledTestAppearance(),
 			storage,
 			bundledGalleryItems: [
@@ -477,11 +487,12 @@ describe("gallery-panel", () => {
 		).toBe("Q版小舞（触发态-打电话）");
 	});
 
-	it("hides bundled system images that duplicate runtime slot sources", () => {
+	it("hides bundled system images that duplicate runtime slot sources", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createDefaultBundledTestAppearance(),
 			storage,
 			bundledGalleryItems: [
@@ -515,12 +526,13 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
 	});
 
-	it("dismisses an open gallery menu on outside click and Escape", () => {
+	it("dismisses an open gallery menu on outside click and Escape", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -537,7 +549,7 @@ describe("gallery-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -587,12 +599,200 @@ describe("gallery-panel", () => {
 		).toBe(true);
 	});
 
-	it("toggles gallery menus without rebuilding the gallery DOM", () => {
+	it("moves keyboard focus into gallery menus, skips disabled items and restores triggers", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		// suite-1-gallery-idle 被动作组引用：删除项 disabled，方向键须跳过。
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-idle",
+								name: "idle",
+								originalImageName: "idle.webp",
+								userImageName: "",
+								src: "/idle.webp",
+								assetId: "user:imported/pkg-1/idle",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openGalleryPanel(root);
+
+		const itemTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-menu-trigger="suite-1-gallery-idle"]',
+		);
+		if (!itemTrigger) {
+			throw new Error("Expected gallery menu trigger to mount");
+		}
+
+		itemTrigger.click();
+
+		const menu = root.querySelector<HTMLElement>(
+			'[data-gallery-menu="suite-1-gallery-idle"]',
+		);
+		if (!menu) {
+			throw new Error("Expected gallery menu to mount");
+		}
+		const detailsAction = menu.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="details"]',
+		);
+		const deleteAction = menu.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="delete"]',
+		);
+		if (!detailsAction || !deleteAction) {
+			throw new Error("Expected gallery menu items to mount");
+		}
+
+		expect(menu.hidden).toBe(false);
+		expect(deleteAction.disabled).toBe(true);
+		expect(document.activeElement).toBe(detailsAction);
+
+		detailsAction.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "ArrowDown", bubbles: true,
+		}));
+		expect(document.activeElement).toBe(detailsAction);
+
+		detailsAction.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Escape", bubbles: true,
+		}));
+		expect(menu.hidden).toBe(true);
+		expect(document.activeElement).toBe(itemTrigger);
+
+		const toolbarTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-gallery-toolbar-menu-trigger]",
+		);
+		if (!toolbarTrigger) {
+			throw new Error("Expected gallery toolbar menu trigger to mount");
+		}
+		toolbarTrigger.click();
+
+		const toolbarMenu = root.querySelector<HTMLElement>("[data-gallery-toolbar-menu]");
+		if (!toolbarMenu) {
+			throw new Error("Expected gallery toolbar menu to mount");
+		}
+		expect(toolbarMenu.hidden).toBe(false);
+		expect(document.activeElement).toBe(
+			toolbarMenu.querySelector<HTMLButtonElement>('[role="menuitem"]'),
+		);
+
+		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "Escape", bubbles: true,
+		}));
+		expect(toolbarMenu.hidden).toBe(true);
+		expect(document.activeElement).toBe(toolbarTrigger);
+	});
+
+	it("returns focus to the gallery toolbar entry after an owned delete flow", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-unused",
+								name: "unused",
+								originalImageName: "unused.webp",
+								userImageName: "",
+								src: "/unused.webp",
+								assetId: "user:imported/pkg-1/unused",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openGalleryPanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-menu-trigger="suite-1-gallery-unused"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-action="delete"][data-gallery-item-id="suite-1-gallery-unused"]',
+			)
+			?.click();
+
+		// 菜单立即关闭并回到触发入口；提交完成后卡片消失，焦点交给稳定入口。
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-menu="suite-1-gallery-unused"]')
+				?.hidden,
+		).toBe(true);
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-gallery-menu-trigger="suite-1-gallery-unused"]'),
+		);
+
+		await flushMicrotasks(12);
+
+		expect(
+			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
+		).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector("[data-gallery-toolbar-menu-trigger]"),
+		);
+	});
+
+	it("toggles gallery menus without rebuilding the gallery DOM", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -609,7 +809,7 @@ describe("gallery-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -645,6 +845,16 @@ describe("gallery-panel", () => {
 		);
 		expect(galleryMenu.hidden).toBe(false);
 		expect(galleryTrigger.getAttribute("aria-expanded")).toBe("true");
+		// ZP-2026-0097.5 第二批：图库菜单项接共享 pet-ui-menu__item，删除为 --danger。
+		const galleryMenuItems = Array.from(galleryMenu.querySelectorAll("[role='menuitem']"));
+		expect(galleryMenuItems.length).toBeGreaterThan(0);
+		for (const item of galleryMenuItems) {
+			expect(item.classList.contains("pet-ui-menu__item")).toBe(true);
+			expect(item.classList.contains("pet-context-menu__action")).toBe(false);
+		}
+		expect(
+			galleryMenu.querySelector('[data-gallery-action="delete"]')?.classList.contains("pet-ui-menu__item--danger"),
+		).toBe(true);
 
 		root.querySelector<HTMLElement>(".pet-console-sidebar__intro")?.click();
 
@@ -665,6 +875,7 @@ describe("gallery-panel", () => {
 	it("keeps upload persistence in the gallery and routes new actions through placeholder menus", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		class MockFileReader {
 			result: string | ArrayBuffer | null = null;
@@ -686,7 +897,7 @@ describe("gallery-panel", () => {
 
 		vi.stubGlobal("FileReader", MockFileReader);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -749,10 +960,10 @@ describe("gallery-panel", () => {
 
 		uploadInput.dispatchEvent(new Event("change", { bubbles: true }));
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		await Promise.resolve();
-		await Promise.resolve();
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
 
-		const uploadedPreferences = loadPetPreferences(storage);
+		const uploadedPreferences = readSandboxPreferences(storage);
 		const uploadedUserItems = getUserGalleryItems(uploadedPreferences.galleryItems);
 
 		expect(uploadedPreferences.appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
@@ -811,8 +1022,9 @@ describe("gallery-panel", () => {
 			originalImageName: "quiet-room.png",
 			editable: true,
 		});
-		expect(getUserGalleryItems(loadPetPreferences(storage).galleryItems)).toHaveLength(1);
-		expect(loadPetPreferences(storage).appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
+		await flushMicrotasks(12);
+		expect(getUserGalleryItems(readSandboxPreferences(storage).galleryItems)).toHaveLength(1);
+		expect(readSandboxPreferences(storage).appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
 		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
 		expect(
 			root
@@ -833,21 +1045,35 @@ describe("gallery-panel", () => {
 		);
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const unmount = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+	  vi.stubGlobal("localStorage", storage);
+		const unmount = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		openGalleryPanel(root);
-		const originalSuiteId = loadPetPreferences(storage).suiteLibrary.activeSuiteId;
+		await flushMicrotasks(12);
+		const originalSuiteId = readSandboxPreferences(storage).suiteLibrary.activeSuiteId;
 		const input = root.querySelector<HTMLInputElement>("[data-gallery-upload]")!;
 		Object.defineProperty(input, "files", { value: [new File(["image"], "upload.png", { type: "image/png" })] });
 		input.dispatchEvent(new Event("change"));
 		await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
 
-		const service = createPetPreferencesService({ storage });
-		const switched = service.createSuite("Another suite");
-		const activeSuiteId = switched.suiteLibrary.activeSuiteId;
+		// 模拟另一窗口并发创建并激活新套组：直接推进 sandbox canonical revision。
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => {
+			const suite = createBlankSuite(preferences, "Another suite");
+			return setActiveSuiteInPreferences(
+				{
+					...preferences,
+					suiteLibrary: {
+						...preferences.suiteLibrary,
+						suites: [...preferences.suiteLibrary.suites, suite],
+					},
+				},
+				suite.id,
+			);
+		});
+		const activeSuiteId = readSandboxPreferences(storage).suiteLibrary.activeSuiteId;
 		finishUpload([{ ...upload.mock.calls[0][0][0], assetId: "user:upload/upload", src: "asset://local/uploads/upload.png" }]);
 		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "图片已加入图库" })));
 
-		const preferences = loadPetPreferences(storage);
+		const preferences = readSandboxPreferences(storage);
 		expect(preferences.suiteLibrary.activeSuiteId).toBe(activeSuiteId);
 		expect(preferences.galleryItems).not.toContainEqual(expect.objectContaining({ assetId: "user:upload/upload" }));
 		expect(preferences.suiteLibrary.suites.find((suite) => suite.id === originalSuiteId)?.galleryItems).toContainEqual(
@@ -856,12 +1082,13 @@ describe("gallery-panel", () => {
 		unmount();
 	});
 
-	it("opens a system gallery image preview in a standalone window", () => {
+	it("opens a system gallery image preview in a standalone window", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const preferencesBeforePreview = loadPetPreferences(storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -878,16 +1105,18 @@ describe("gallery-panel", () => {
 			originalImageName: "pet-xiaoz-idle.webp",
 			editable: true,
 		});
-		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage)).toEqual(preferencesBeforePreview);
 		expect(root.querySelector("[data-gallery-preview-overlay]")).toBeNull();
 	});
 
 
-	it("does not render active appearance fallback as main gallery items for non-default suites", () => {
+	it("does not render active appearance fallback as main gallery items for non-default suites", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -923,7 +1152,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -938,6 +1167,7 @@ describe("gallery-panel", () => {
 		}
 
 		switchToGanyu.click();
+		await flushMicrotasks(12);
 		openGalleryPanel(root);
 
 		expect(root.querySelector('[data-gallery-item-id="idle"]')).toBeNull();
@@ -947,11 +1177,12 @@ describe("gallery-panel", () => {
 	});
 
 
-	it("shows only the active Ganyu suite library instead of mixing XiaoWu and Ganyu images", () => {
+	it("shows only the active Ganyu suite library instead of mixing XiaoWu and Ganyu images", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1005,7 +1236,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			bundledGalleryItems: [
@@ -1024,6 +1255,7 @@ describe("gallery-panel", () => {
 				'[data-suite-switch="user-ganyu-suite"]',
 			)
 			?.click();
+		await flushMicrotasks(12);
 		openGalleryPanel(root);
 
 		expect(
@@ -1040,11 +1272,12 @@ describe("gallery-panel", () => {
 	});
 
 
-	it("scopes uploaded gallery images by active suite id for future pet suites", () => {
+	it("scopes uploaded gallery images by active suite id for future pet suites", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1096,7 +1329,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1105,6 +1338,7 @@ describe("gallery-panel", () => {
 		root
 			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-luna"]')
 			?.click();
+		await flushMicrotasks(12);
 		openGalleryPanel(root);
 
 		expect(
@@ -1118,11 +1352,12 @@ describe("gallery-panel", () => {
 	});
 
 
-	it("renders the gallery from the active suite material library only", () => {
+	it("renders the gallery from the active suite material library only", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1175,7 +1410,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		openGalleryPanel(root);
 
 		expect(
@@ -1190,11 +1425,12 @@ describe("gallery-panel", () => {
 	});
 
 
-	it("marks non-deletable current-suite gallery materials as locked", () => {
+	it("marks non-deletable current-suite gallery materials as locked", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1229,7 +1465,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		openGalleryPanel(root);
 
 		const lockBadge = root.querySelector<HTMLElement>(
@@ -1250,11 +1486,12 @@ describe("gallery-panel", () => {
 	});
 
 
-	it("disables deleting locked active-suite gallery materials with an explanatory title", () => {
+	it("disables deleting locked active-suite gallery materials with an explanatory title", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1289,7 +1526,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		openGalleryPanel(root);
 
 		const deleteAction = root.querySelector<HTMLButtonElement>(
@@ -1304,11 +1541,12 @@ describe("gallery-panel", () => {
 	});
 
 
-	it("removes an unlocked active-suite gallery card through the delete action", () => {
+	it("removes an unlocked active-suite gallery card through the delete action", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1341,7 +1579,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		openGalleryPanel(root);
 
 		expect(
@@ -1359,12 +1597,13 @@ describe("gallery-panel", () => {
 			)
 			?.click();
 
+		await flushMicrotasks(12);
 		expect(
 			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
 		).toBeNull();
-		expect(getUserGalleryItems(loadPetPreferences(storage).galleryItems)).toEqual([]);
+		expect(getUserGalleryItems(readSandboxPreferences(storage).galleryItems)).toEqual([]);
 			expect(
-				loadPetPreferences(storage).suiteLibrary.suites[0]?.galleryItems,
+				readSandboxPreferences(storage).suiteLibrary.suites[0]?.galleryItems,
 			).toEqual([]);
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "已从当前套组移除",
@@ -1389,8 +1628,9 @@ describe("gallery-panel", () => {
 
 			const root = document.createElement("div");
 			const storage = createStorageStub();
+		  vi.stubGlobal("localStorage", storage);
 
-			savePetPreferences(storage, {
+			await seedSandboxPreferences(storage, {
 				petScale: 1,
 				restConfig: DEFAULT_PET_REST_CONFIG,
 				appearanceSources: {},
@@ -1407,7 +1647,7 @@ describe("gallery-panel", () => {
 				dividerPercent: 50,
 			});
 
-			mountPetConsoleApp(root, {
+			await mountPetConsoleApp(root, {
 				appearance: createTestAppearance(),
 				storage,
 			});
@@ -1423,12 +1663,12 @@ describe("gallery-panel", () => {
 				value: [new File(["broken"], "broken.png", { type: "image/png" })],
 			});
 			uploadInput.dispatchEvent(new Event("change", { bubbles: true }));
-			await Promise.resolve();
-			await Promise.resolve();
-			await Promise.resolve();
+			await flushMicrotasks(12);
+			await flushMicrotasks(12);
+			await flushMicrotasks(12);
 			await new Promise((resolve) => setTimeout(resolve, 0));
 
-			expect(getUserGalleryItems(loadPetPreferences(storage).galleryItems)).toHaveLength(1);
+			expect(getUserGalleryItems(readSandboxPreferences(storage).galleryItems)).toHaveLength(1);
 			expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "上传失败",
@@ -1437,11 +1677,12 @@ describe("gallery-panel", () => {
 		});
 
 
-		it("does not duplicate user gallery assets as system gallery cards when they share the same image", () => {
+		it("does not duplicate user gallery assets as system gallery cards when they share the same image", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1492,7 +1733,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1522,9 +1763,10 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(2);
 	});
 
-	it("paginates gallery items and filters by action group usage with a select", () => {
+	it("paginates gallery items and filters by action group usage with a select", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const galleryItems = Array.from({ length: 30 }, (_, index) => {
 			const itemNumber = index + 1;
 
@@ -1539,7 +1781,7 @@ describe("gallery-panel", () => {
 			};
 		});
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1595,7 +1837,7 @@ describe("gallery-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});

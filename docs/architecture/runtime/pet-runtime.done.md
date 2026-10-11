@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-21
-> 更新触发：工作态按实际 preset 时长交接基础动效，呼吸从中性姿态平滑起步
+> 最后更新：2026-10-07
+> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛
 
 ## 职责
 
@@ -31,15 +31,18 @@
 - `src/runtime/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/runtime/pet-runtime-contract.ts`：运行时命令和默认节奏配置
+- `src/state/pet-action-capability-registry.ts`：AI action capability、共享 trigger token / fallback 表和 canonical route diagnostics compiler
 - `src/runtime/pet-state.ts`：模式类型与基础状态工具
 - `src/runtime/pet-stage-viewport.ts`：嵌入式桌宠舞台的纯 viewport fit contract，输入为外部可用矩形、subject base size、visual bounds、insets、min/max scale 和 anchor，输出 scale、subject frame、offset、visual rect 与 overflow / unfit 诊断事实
 - `src/runtime/pet-stage-diagnostics.ts`：stage fit trace、layout health snapshot、最近 100 条 ring buffer 与低敏 diagnostics copy；只记录白名单 CSS 变量和结构化 rect 数值，不记录素材 URL、data URL、本机路径、聊天正文或 provider payload
 - `src/asset-store/pet-appearance.ts`：按模式解析素材；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export
 - `src/runtime/pet-feedback-target.ts`：点击反馈语义判断
 - `src/runtime/pet-stage.ts`：把运行时结果渲染到舞台
-- `src/runtime/pet-hit-test.ts`：按透明度判断是否命中桌宠
+- `src/runtime/pet-hit-test.ts`：alpha raster 缓存、失败诊断与重试、同步和异步命中查询
+- `src/runtime/pet-hit-test-geometry.ts`：可见图片的二维逆变换与保守几何校验
 - `src/asset-store/pet-geometry.ts`：视觉边界和缩放相关几何数据
-- `src/pet-app/runtime-projection.ts`：把 suite / preferences / action editor model 投影成 runtime 可消费的 action groups、trigger bindings 与 selected applied actions
+- `src/pet-app/runtime-projection.ts`：把 suite / preferences / canonical routes 投影成 editor 兼容视图、trigger bindings 与 selected applied actions
+- `src/pet-app/runtime-action-adapter.ts`：把 editor 投影单向编译为 `PetRuntimeActionGroup` DTO；`src/pet-app/runtime-preferences.ts` 以单一带 generation 的 `PetRuntimeSnapshot` 提交运行时
 - native-renderer-frame-projection（2026-08-28 已剔除）：把 runtime projection 与 image manager snapshot 转成 Windows native renderer 可缓存的 idle / once / loop frame plan 与低敏 manifest
 - native-renderer-controller（2026-08-28 已剔除）：在 native renderer 接管 host visibility 时，把 runtime command result 转交 adapter，并暂停 / 恢复 WebView runtime rendering activity
 
@@ -53,6 +56,10 @@
 - 来自应用状态 / 偏好设置边界整理后的配置，例如 `schedulerConfig`、appearance config、divider config、trigger bindings、action groups、free activity action groups
 - 来自宿主环境的上下文，例如窗口交互状态、鼠标位置、命中检测结果
 - 来自渲染边界的点击位置语义，例如头部反馈区或下半身反馈区
+
+运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance 和 generation；`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
+
+route projection 对单路由、多目标 pool、缺失 / inactive group、idle anchor 和 malformed route 都输出结构化 `actionRouteDiagnostics`。idle group 只能作为回退锚点，不能成为 runtime action target；sanitizer 在保留兼容 DTO 形状的同时，通过带诊断的内存边界把 malformed entry 传给 projection，capability registry 复用同一份诊断。portable package 的公开 v2 action groups / routes 仍只承载合法 canonical 数据，坏输入在导入边界拒绝或进入诊断，不被 runtime 私有 fallback 掩盖。
 
 当前与动作组相关的 runtime command 主要包括：
 
@@ -111,6 +118,16 @@
 
 基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入单一 `--pet-idle-transform` motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。driver 必须同时响应 DOM `visibilitychange` 与 shell-level rendering-active 信号：前者覆盖浏览器 / WebView 页面可见性，后者覆盖 Tauri 原生 `window.hide()`、托盘和快捷键路径。`setRenderingActive(false)` 只清理 idle frame 与 CSS 变量，不清空 scheduler / mode / applied action 语义；恢复为 true 后，如果仍处于可见基础 idle 条件，则继续按 profile 调度。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。用户可通过 `PetPreferences.performancePowerMode` 请求低功耗；主桌宠装配层用 `createPetPerformanceProfile(platform, { powerMode })` 解析最终 profile，并在偏好变化时通过 `runtime.setPerformanceProfile(profile)` 即时更新 idle driver policy 与当前 applied action 渲染。Windows production 测量可以通过 Host Shell 暴露的本次启动诊断 override 临时请求 `low-power`，但这个 override 只影响装配层传入的最终 profile，不写入 `PetPreferences`，控制面仍显示用户真实保存的性能模式。Windows 与 Mac 会实际进入 `low-power`：Windows 降到 `15fps` 和更低 idle 幅度；Mac 首版实验降到 `30fps` 和较低 idle 幅度，并允许 dev-only `VITE_ZPET_IDLE_EXPERIMENT=continuous-24fps` 做 24fps 对照采样。两端都会通过装配层写入 `.pet-stage` 的 `data-pet-performance-power-mode` / `data-pet-visual-effects` 触发主桌宠表面的轻量视觉降级；默认路径不进入低功耗，也不把平台识别逻辑下放给 runtime。
 
+### WebView 透明像素命中与输入同步
+
+2026-09-26（ZP-2026-0077）起，`pet-hit-test.ts` 以 renderer 当前可见 face 保存的 `{ assetKey, src, hitTestSrc }` 快照作为 raster 身份，不按 mode 重新随机解析 action-group material。图片未就绪、翻牌中、来源不一致或无法可靠映射几何时返回未命中；解码完成后再次核对图片和实时几何。`pet-hit-test-geometry.ts` 将可逆的二维位移、缩放、倾斜旋转及落定背面的镜像映射回图片内容框；部分 3D 翻牌、透视、裁剪或 mask 等不支持的情况保守穿透，并计入祖先透明度。
+
+alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、尺寸未就绪、Canvas context / draw / getImageData 与 SecurityError 分别诊断，失败不回退为整卡矩形。临时失败以 1 秒到 30 秒退避重试，稳定不支持等待显式失效；appearance 更新、图片 load、页面恢复可见或 shell rendering-active 恢复会使失败可立即重试。成功 raster 继续缓存。持久诊断只记录素材身份指纹、来源种类和失败阶段，不保存原始 URL、本机路径或浏览器错误正文；可选内存 observer 接收原始 snapshot 供调试。
+
+运行时保留 100ms native cursor watchdog，并用 `pointermove` 即时刷新。每轮采样、异步解码与串行原生写入队列都检查请求代次；可见素材 revision 改变时重新采样，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 仍按各自控制面命中规则参与交互。
+
+卡片 pointer click 在派发反馈前调用 `isInteractiveAtSettled()`，透明或未解析点不能利用旧 native interactive 状态触发摸头；mousedown / contextmenu 捕获阶段也执行相同保护。键盘 Enter/Space 激活和 `dispatchClickAtPoint()` 命令入口保持既有语义；拒绝拖拽末尾的透明 click 时消费该次 click suppression，避免吞掉下一次主体点击。这些保护不承诺将已经被原生窗口截获的同一次 click 重放给后层应用。
+
 当前 `PetMode` 由 `src/runtime/pet-state.ts` 定义，覆盖：
 
 - 主线状态：`idle`
@@ -149,7 +166,7 @@ runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返�
 
 `ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，当前 active feedback target 再通过 trigger binding 转成 `play-action-group` command：聊天内 companion stage ready 时 target 是 `pet-chat` 内的 embedded runtime；否则 fallback 到 `main` 主桌宠窗口 runtime。已被 adapter/runtime 接受的 thinking presence 会在 chat bridge 层保证约 700ms 最短可见时长，再把 `presence-ended/thinking` 转成 scoped `stop-action-group`；如果绑定被禁用、动作不可用或套组缺少 thinking 素材，则保持静息 / rejected 语义，不为了最短时长强行调度空素材动作。
 
-thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter 按 conversation / message / slot 构造；生命周期跟随 presence end，不使用动作组 `editable.durationMs` 或默认 5 秒时长提前返回。这条规则按命令来源生效，同一动作组的手动播放、预览、点击反馈和自动自由活动仍使用原有计时规则。once applied action 仍按原契约完成并回交当前语义态的基础动效，不因 presence 自动改成循环。默认 `working` 的 `stumble-bounce` 入场完成后清除 applied action / effect / playback 数据，让基础 idle animation driver 在 `working` 姿态上持续呼吸和轻摆；这一交接保留当前抽取的素材、action group 和 presence 租赁，只有动画投影 generation 增加一次。后续工具、流式文字和续租不重播入场；自定义 `loop` 动作继续占有 motion layer，直到动作组结束或被打断。
+thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter 按 conversation / message / slot 构造；生命周期跟随 presence end，不使用动作组 `editable.durationMs` 或默认 5 秒时长提前返回。这条规则按命令来源生效，同一动作组的手动播放、预览、点击反馈和自动自由活动仍使用原有计时规则。once applied action 仍按原契约完成并回交当前语义态的基础动效，不因 presence 自动改成循环。默认 `working` 的 `expression-angry-pop` 入场完成后清除 applied action / effect / playback 数据，让基础 idle animation driver 在 `working` 姿态上持续呼吸和轻摆；这一交接保留当前抽取的素材、action group 和 presence 租赁，只有动画投影 generation 增加一次。后续工具、流式文字和续租不重播入场；自定义 `loop` 动作继续占有 motion layer，直到动作组结束或被打断。
 
 聊天表现层每 15 秒发送一次 `presence-renewed`；adapter 经开始时租赁的目标派发 `renew-action-group-presence`，只重置 120 秒失联 watchdog，不重播动画、不重新抽取素材。stop / renew 必须匹配租赁 ID、action token 和 group ID；旧轮次事件不能影响新轮次或同组的手动播放，过期或被打断的租赁不能由迟到心跳复活。正常 end、显式中断、动作组移除与 detach 清理租赁；缺失 end 且持续收不到心跳时回 idle。无关 scheduler / free activity 配置更新不得丢失 presence 的归属或 watchdog。
 
@@ -249,10 +266,10 @@ thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter �
 once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-lifecycle.ts` 负责：
 
 - 根据 live playback mode 判断是否需要 armed completion timer；
-- `working` 的 once 入场按 effect presets 中最长的实际动效时长完成，动画投影复用同一 duration resolver；默认 `stumble-bounce` 在 980ms 交给基础动效，不等待模板 1700ms 中多余的 720ms 静态保持。无 preset 时保留模板时长；其他模式、loop 播放和动作组 / presence 持续时间沿用原契约；
+- `working` 的 once 入场按 effect presets 中最长的实际动效时长完成，动画投影复用同一 duration resolver；默认 `expression-angry-pop` 在 900ms 交给基础动效，不等待模板 1200ms 完成预算中的静态保持。无 preset 时保留模板时长；其他模式、loop 播放和动作组 / presence 持续时间沿用原契约；
 - 用 completion key 避免同一 once action 在重复 render 时重启 timer；
 - 用 stale token 忽略被后续 action 替换后的旧完成回调；
-- 把 manual `feedback-head-pat` once action 的 live playback 投影为 `loop`，让 runtime 和 action editor preview 在这类反馈上保持一致。
+- 按模板声明判断 once / loop，不因 manual `feedback-head-pat` 改变轨迹；快乐摇摆与轻快回应以独立 loop 模板保留旧循环效果，探头显现与注意到你在所有槽位都按 once 完成。
 
 `src/runtime/pet-runtime-renderer.ts` 只消费 runtime 注入的 `resolveLivePlaybackMode()`，并把结果同步到 `data-pet-playback-mode`。renderer 不应重新拥有 once completion callback、timer 或 handoff 语义。
 
@@ -266,7 +283,7 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 这条 invariant 当前由以下回归约束共同守住：
 
 - `src/runtime/pet-runtime.test.ts`：一次性 rest/action 与 working 入场播放完成后必须清掉 stage 上的 applied action 数据；working 必须继续输出基础 motion，保留素材与 presence 租赁，续租不重播，旧入场完成不能清掉新轮次入场，自定义 loop 保持原播放方式；
-- `src/runtime/pet-motion-lifecycle.test.ts`：工作态不同模板按实际最长动效完成、其他 once completion、重复 sync、不新旧 action completion 混淆，以及 manual head-pat live loop 投影；
+- `src/runtime/pet-motion-lifecycle.test.ts`：工作态不同模板按实际最长动效完成、其他 once completion、重复 sync、不新旧 action completion 混淆，以及模板跨槽位与复制后的声明播放一致性；
 - `src/runtime/pet-idle-animation-driver.test.ts`：工作入场的中性姿态接管、下一帧开始轻摆、呼吸完整幅度与帧清理；
 - `src/styles.test.ts`：一次性动作终帧必须回到 motion layer ownership 下的接管姿态；外层 sublayer 不能复制基础 `pet-sway` 的旋转；
 - `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md`：保留这条规则形成时的排障复盘，但不再作为唯一事实来源。

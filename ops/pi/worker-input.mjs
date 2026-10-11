@@ -1,5 +1,6 @@
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
 import { FILE_TOOL_NAMES, MAX_TOOL_RESULT_FRAME_BYTES, validateFileArguments } from "./file-tools.mjs";
+import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import {
   FILE_TOOL_NAME,
   MAX_REQUEST_BYTES,
@@ -23,6 +24,7 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
   let workSequence = 0;
   let searchSequence = 0;
   let actionSequence = 0;
+  let appSequence = 0;
   let ended = false;
   let failure;
   let resolveRequest;
@@ -50,7 +52,9 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
       || value.id !== pending.id || Object.keys(value).length !== 4) throw new Error("worker-input");
     const result = FILE_TOOL_NAMES.includes(pending.name)
       ? validateToolResult(value.result)
-      : pending.name === WEB_SEARCH_TOOL_NAME ? validateSearchResult(value.result) : validatePetActionResult(value.result);
+      : pending.name === WEB_SEARCH_TOOL_NAME ? validateSearchResult(value.result)
+      : APP_TOOL_NAMES.includes(pending.name) ? validateAppToolResult(pending.name, value.result)
+      : validatePetActionResult(value.result);
     const completion = pending;
     pending = undefined;
     pendingChanged(false);
@@ -92,13 +96,15 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
     readRequest: () => firstRequest,
     executeTool: async (name, args, signal) => {
       const isWork = FILE_TOOL_NAMES.includes(name) || name === WEB_SEARCH_TOOL_NAME;
-      const enabled = FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === WEB_SEARCH_TOOL_NAME ? request?.webSearch : name === PET_ACTION_TOOL_NAME && request?.petFeedback;
+      const enabled = FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === WEB_SEARCH_TOOL_NAME ? request?.webSearch : name === PET_ACTION_TOOL_NAME ? request?.petFeedback : APP_TOOL_NAMES.includes(name) ? request?.appTools : false;
       if (!enabled || failure || ended || pending || signal?.aborted
         || (isWork && workSequence >= MAX_TOOL_CALLS)
         || (name === WEB_SEARCH_TOOL_NAME && searchSequence >= MAX_SEARCH_CALLS)
-        || (name === PET_ACTION_TOOL_NAME && actionSequence >= 1)) throw new Error("tool-unavailable");
+        || (name === PET_ACTION_TOOL_NAME && actionSequence >= 1)
+        || (APP_TOOL_NAMES.includes(name) && appSequence >= MAX_APP_TOOL_CALLS)) throw new Error("tool-unavailable");
       if (FILE_TOOL_NAMES.includes(name)) validateFileArguments(name, args);
       if (name === WEB_SEARCH_TOOL_NAME) { validateSearchArguments(args); searchSequence++; }
+      if (APP_TOOL_NAMES.includes(name)) { validateAppToolArguments(name, args); appSequence++; }
       if (isWork) workSequence++;
       else actionSequence++;
       const id = `tool-${++sequence}`;

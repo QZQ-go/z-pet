@@ -4,12 +4,13 @@ import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geom
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
+import { mountPetTheme } from "./pet-theme";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
-import { createPetAppInitialMountState } from "./pet-app/initial-mount-state";
+import { createPetAppInitialMountState, PetAppPreferencesBootstrapError, type PetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
-import { persistPetHostPreference } from './pet-app/preferences-persistence';
+import { persistPetHostPreferenceCommit } from './pet-app/preferences-persistence';
 import { createMountedPetRuntime } from "./pet-app/runtime";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
@@ -56,8 +57,9 @@ import {
 	resolveResizeEditorSafeMainWindowPosition,
 } from "./shell/pet-resize-editor-geometry";
 import { createPetResizeEditorSession } from "./pet-app/resize-editor-session";
-import { listen } from "@tauri-apps/api/event";
+import { createWindowHandoffId } from "./shell/window-handoff-id";
 import {
+	listenPetResizeEditorEvent as listen,
 	PET_RESIZE_EDITOR_APPLY_EVENT,
 	PET_RESIZE_EDITOR_CANCEL_EVENT,
 	PET_RESIZE_EDITOR_CLOSED_EVENT,
@@ -80,6 +82,7 @@ interface MountPetAppOptions {
 		alphaThreshold: number;
 		geometry: ComputedPetAssetGeometryEvent["geometry"];
 	}) => Promise<void> | void;
+	interactiveOverlays?: Set<HTMLElement>;
 }
 
 export { resolvePetLayoutContract } from "./pet-app/layout";
@@ -103,7 +106,7 @@ function resolveDevIdleAnimationExperiment(): PetIdleAnimationExperiment | undef
 		: undefined;
 }
 
-export function mountPetApp(
+export async function mountPetApp(
 	root: HTMLElement,
 	{
 		appearance,
@@ -111,12 +114,41 @@ export function mountPetApp(
 		installedAssetRegistry,
 		performancePowerModeOverride: providedPerformancePowerModeOverride,
 		persistComputedAssetGeometry,
+		interactiveOverlays: providedInteractiveOverlays,
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
 ): Promise<void> {
+	let initialMountState: PetAppInitialMountState;
+
+	try {
+		initialMountState = await createPetAppInitialMountState({
+			appearance,
+			storage,
+			installedAssetRegistry,
+		});
+	} catch (error) {
+		const status = error instanceof PetAppPreferencesBootstrapError
+			? error.status
+			: 'storage-failure';
+		recordRendererDiagnostic({
+			surface: "main",
+			category: "pet-preferences-bootstrap-failed",
+			severity: "warn",
+			message: "pet preferences bootstrap failed; pet stays in read-only fallback",
+			payload: { status },
+		});
+		root.innerHTML = `
+			<div class="pet-stage" data-pet-stage>
+				<p>偏好设置暂不可用（${status}）。桌宠保持会话内默认状态，请从控制台重试或恢复。</p>
+			</div>
+		`.trim();
+		return;
+	}
+
 	const {
 		preferencesService,
+		preferencesOperations,
 		initialPreferences,
 		state,
 		maxPetScale,
@@ -127,11 +159,12 @@ export function mountPetApp(
 		activeImageManager,
 		savedWindowPosition,
 		initialAsset,
-	} = createPetAppInitialMountState({
-		appearance,
-		storage,
-		installedAssetRegistry,
-	});
+	} = initialMountState;
+
+	// ZP-2026-0097.4：主题只写 data-pet-theme，透明宿主背景不由 helper 负责。
+	const unmountPetTheme = mountPetTheme(preferencesService);
+	window.addEventListener("beforeunload", unmountPetTheme, { once: true });
+
 	let currentEffectivePetScale = initialEffectivePetScale;
 	let currentMode: PetMode = state.mode;
 	const performancePlatform = resolvePlatformOs();
@@ -202,8 +235,7 @@ export function mountPetApp(
 	}
 
 	function createResizeEditorHandoffId(): string {
-		return globalThis.crypto?.randomUUID?.() ??
-			`resize-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+		return createWindowHandoffId();
 	}
 
 	async function listenForResizeEditorPreviewReady(
@@ -445,10 +477,6 @@ export function mountPetApp(
 		};
 		if (shouldRestoreOriginalPosition) {
 			await windowController.setWindowOuterPosition?.(visibleOuterPositionPhysicalPx);
-			persistPetHostPreference(
-				() => preferencesService.setPetWindowPosition(visibleOuterPositionPhysicalPx),
-				'legacy-window-position',
-			);
 		}
 		recordRendererDiagnostic({
 			surface: "main",
@@ -507,10 +535,6 @@ export function mountPetApp(
 			}
 
 			await windowController.setWindowOuterPosition?.(outerPositionPhysicalPx);
-			persistPetHostPreference(
-				() => preferencesService.setPetWindowPosition(outerPositionPhysicalPx),
-				'legacy-window-position',
-			);
 		};
 			const unlisteners: Array<() => void> = [];
 			let editorPresenceWatchdog: number | null = null;
@@ -559,7 +583,10 @@ export function mountPetApp(
 						event.payload.previewBottomCenterPhysicalPx,
 					)
 						.then(() => {
-							persistPetHostPreference(() => preferencesService.setConfiguredPetScale(nextScale), 'resize-scale');
+							void persistPetHostPreferenceCommit(
+								() => preferencesOperations.setConfiguredPetScale(nextScale),
+								'resize-scale',
+							);
 						})
 							.finally(async () => {
 								await restoreMainWindow();
@@ -570,7 +597,7 @@ export function mountPetApp(
 			),
 		);
 			const handleCancel = (payloadHandoffId?: string): void => {
-				if (payloadHandoffId && payloadHandoffId !== handoffId) {
+				if (payloadHandoffId !== handoffId) {
 					return;
 				}
 				if (!resizeEditorSession.beginTerminal("cancel")) {
@@ -646,6 +673,7 @@ export function mountPetApp(
 
 	let runtime: PetRuntime;
 	let controlSurface: PetControlSurface;
+	const interactiveOverlays = providedInteractiveOverlays ?? new Set<HTMLElement>();
 	const getRuntime = (): PetRuntime => runtime;
 	const getControlSurface = (): PetControlSurface => controlSurface;
 	const dispatchRuntimeCommand = async (
@@ -665,6 +693,7 @@ export function mountPetApp(
 		getControlSurface,
 		getActiveHitTester: () =>
 			preferencesSnapshotController.getActiveHitTester(),
+		getInteractiveOverlays: () => Array.from(interactiveOverlays),
 		onModeChanged(mode) {
 			currentMode = mode;
 			refreshVisualBounds(mode);
@@ -732,6 +761,7 @@ export function mountPetApp(
 		configuredPetScale,
 		maxPetScale,
 		preferencesService,
+		preferencesOperations,
 		windowController,
 		applyPetScale,
 		syncWindowLayout: windowLayoutSync.syncWindowLayout,
@@ -749,7 +779,6 @@ export function mountPetApp(
 	void dispatchRuntimeCommand({ type: "set-interactive", interactive: false });
 	attachPetWindowListeners({
 		windowController,
-		preferencesService,
 		runtime,
 		controlSurface,
 		maxPetScale,

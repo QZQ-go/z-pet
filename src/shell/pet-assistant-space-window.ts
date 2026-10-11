@@ -1,6 +1,6 @@
-import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
+import { resolveNativeToolWindowChrome } from './window-chrome-policy';
 
 export const PET_ASSISTANT_SPACE_WINDOW_LABEL = 'pet-assistant-space';
 export const PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY = 'z-pet.assistant-space.identity';
@@ -109,10 +109,7 @@ async function openNativeWindow(options: OpenPetAssistantSpaceWindowOptions): Pr
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     resizable: true,
-    decorations: true,
-    titleBarStyle: 'overlay',
-    hiddenTitle: true,
-    trafficLightPosition: new LogicalPosition(16, 18),
+    ...resolveNativeToolWindowChrome(),
     transparent: false,
     focus: true,
   });

@@ -304,3 +304,56 @@ async fn ordinary_diagnostics_keep_identity_and_cause_without_request_bodies() {
     assert!(!json.contains("PRIVATE_REPLY"));
     assert!(trace.0.lock().unwrap().reply.is_empty());
 }
+
+#[test]
+fn fallback_reasons_are_fixed_routing_facts_in_both_diagnostic_channels() {
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let dir = Temp::new();
+    let trace = dir.trace("chat-fallback-facts");
+    let file = trace.0.lock().unwrap().file.clone().unwrap();
+    let reasons = [
+        "pet-action-tools",
+        "model-namespace",
+        "opencode-go-minimax",
+        "model-reasoning-suffix",
+        "format-unsupported",
+        "missing-base-url",
+    ];
+    for reason in reasons {
+        trace.write(
+            "backend-selected",
+            json!({"backend":"native-http","fallbackReason":reason,"body":"PRIVATE_REQUEST_BODY"}),
+            false,
+        );
+    }
+    for (stage, backend, reason) in [
+        ("backend-selected", "native-http", json!("private-provider-error")),
+        ("backend-selected", "native-http", json!({"message":"PRIVATE_ERROR_BODY"})),
+        ("backend-selected", "native-http", json!(true)),
+        ("backend-selected", "genai", json!("model-namespace")),
+        ("http-error", "native-http", json!("model-namespace")),
+    ] {
+        trace.write(stage, json!({"backend":backend,"fallbackReason":reason}), false);
+    }
+    trace.finish(&Ok(()));
+    let journal = rows(&file);
+    let ordinary = crate::commands::diagnostics::diagnostics_list_recent_buffer_events(Some(200))
+        .into_iter()
+        .filter_map(|event| event.payload)
+        .filter(|payload| payload["requestId"] == "chat-fallback-facts")
+        .collect::<Vec<_>>();
+    assert_eq!(ordinary.len(), journal.len());
+    for (index, reason) in reasons.iter().enumerate() {
+        assert_eq!(journal[index + 1]["data"]["fallbackReason"], *reason);
+        assert_eq!(ordinary[index + 1]["fallbackReason"], *reason);
+    }
+    for index in reasons.len() + 1..journal.len() {
+        assert!(journal[index]["data"].get("fallbackReason").is_none());
+        assert!(ordinary[index].get("fallbackReason").is_none());
+    }
+    let summary = serde_json::to_string(&ordinary).unwrap();
+    assert!(!summary.contains("PRIVATE_REQUEST_BODY"));
+    assert!(!summary.contains("PRIVATE_ERROR_BODY"));
+    assert!(!summary.contains("private-provider-error"));
+    assert!(!fs::read_to_string(file).unwrap().contains("private-provider-error"));
+}

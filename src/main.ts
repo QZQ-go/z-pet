@@ -4,6 +4,7 @@ import {
 	resolveDiagnosticSurfaceFromView,
 } from "./diagnostics/local-diagnostics";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
+import { mountWindowsWindowChrome } from "./shell/windows-window-chrome";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
@@ -35,6 +36,14 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 		return mountChatView;
 	}
 
+	if (view === "quick-input") {
+		const { mountQuickInputView } = await import("./bootstrap/quick-input-view");
+
+		return (root) => {
+			void mountQuickInputView(root);
+		};
+	}
+
 	if (view === "assistant-space") {
 		const { mountAssistantSpaceView } = await import("./bootstrap/assistant-space-view");
 		return mountAssistantSpaceView;
@@ -50,6 +59,26 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 			await import("./bootstrap/chat-transport-smoke-view");
 
 		return mountChatTransportSmokeView;
+	}
+
+	if (view === "e2e-preferences") {
+		const { mountE2ePreferencesView } = await import(
+			"./bootstrap/e2e-preferences-view"
+		);
+
+		return (root) => {
+			void mountE2ePreferencesView(root);
+		};
+	}
+
+	if (view === "e2e-ai-persistence") {
+		const { mountE2eAiPersistenceView } = await import(
+			"./bootstrap/e2e-ai-persistence-view"
+		);
+
+		return (root) => {
+			void mountE2eAiPersistenceView(root);
+		};
 	}
 
 	if (view === "lab") {
@@ -85,6 +114,10 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 
 void (async () => {
 	const view = new URL(window.location.href).searchParams.get("view");
+	if (import.meta.env.DEV && new URL(window.location.href).searchParams.get("windowChrome") === "windows") {
+		app.dataset.os = "windows";
+	}
+	mountWindowsWindowChrome({ root: app, view: view === "console-smoke" ? "console" : view });
 	installRendererDiagnostics({
 		surface: resolveDiagnosticSurfaceFromView(view),
 	});

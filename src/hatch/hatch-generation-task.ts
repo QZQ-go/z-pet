@@ -1,5 +1,6 @@
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
+import { validateHatchInteractionProfile } from "./hatch-interaction-contract";
 
 export const HATCH_SINGLE_IMAGE_PROFILE_ID = "single-image-suite";
 export const HATCH_TASK_SNAPSHOT_FORMAT = "z-pet-hatch-task-snapshot";
@@ -84,12 +85,22 @@ export interface HatchGenerationReferenceInput extends HatchGenerationReferenceS
 	sourcePath: string;
 }
 
+/** Bounded role-aware interaction decisions (ZP-2026-0083). */
+export interface HatchGenerationInteractionProfile {
+	relationship?: string;
+	upperBodyClick?: string;
+	lowerBodyClick?: string;
+	freeActivity?: string[];
+	forbiddenStates?: string[];
+}
+
 export interface HatchGenerationTaskRequest {
 	profileId: HatchGenerationProfileId;
 	petName: string;
 	description?: string;
 	style?: string;
 	reference?: HatchGenerationReferenceSummary;
+	interaction?: HatchGenerationInteractionProfile;
 }
 
 export interface HatchGenerationTaskCreateRequest
@@ -198,7 +209,8 @@ export type HatchGenerationTaskSnapshotParseFailureReason =
 	| "format-unsupported"
 	| "version-unsupported"
 	| "status-unsupported"
-	| "profile-unsupported";
+	| "profile-unsupported"
+	| "interaction-unsupported";
 
 export type HatchGenerationTaskSnapshotParseResult =
 	| {
@@ -255,6 +267,7 @@ export function createDefaultHatchGenerationTaskRequest(
 		description?: string;
 		style?: string;
 		reference?: HatchGenerationReferenceSummary | HatchGenerationReferenceInput;
+		interaction?: HatchGenerationInteractionProfile;
 	},
 ): HatchGenerationTaskCreateRequest {
 	return {
@@ -285,7 +298,12 @@ function createHatchGenerationTaskRequestSummary(input: {
 	description?: string;
 	style?: string;
 	reference?: HatchGenerationReferenceSummary;
+	interaction?: HatchGenerationInteractionProfile;
 }): HatchGenerationTaskRequest {
+	const interaction = input.interaction === undefined ? undefined : validateHatchInteractionProfile(input.interaction);
+	if (input.interaction !== undefined && interaction === undefined) {
+		throw new Error("Invalid hatch interaction profile");
+	}
 	return {
 		profileId: HATCH_SINGLE_IMAGE_PROFILE_ID,
 		petName: normalizeHatchTaskText(input.petName) || "未命名 Hatch 桌宠",
@@ -297,6 +315,7 @@ function createHatchGenerationTaskRequestSummary(input: {
 					displayName: normalizeHatchTaskText(input.reference.displayName),
 				}
 			: undefined,
+		interaction,
 	};
 }
 
@@ -318,6 +337,16 @@ export function parseHatchGenerationTaskSnapshot(
 	if (value.profileId !== HATCH_SINGLE_IMAGE_PROFILE_ID) {
 		return { status: "invalid", reason: "profile-unsupported" };
 	}
+	const interactionForValidation = isRecord(value.interaction) && value.interaction.origin === "hatch-profile"
+		? Object.fromEntries(Object.entries(value.interaction).filter(([key]) => key !== "origin"))
+		: value.interaction;
+	const isInteractionReport = isRecord(value.interaction)
+		&& (value.interaction.origin === "hatch-default" || value.interaction.origin === "hatch-profile")
+		&& Object.keys(value.interaction).every((key) => ["origin", "appliedRoutes", "unapplied"].includes(key))
+		&& Array.isArray(value.interaction.appliedRoutes) && Array.isArray(value.interaction.unapplied);
+	if (value.interaction !== undefined && !isInteractionReport && validateHatchInteractionProfile(interactionForValidation) === undefined) {
+		return { status: "invalid", reason: "interaction-unsupported" };
+	}
 
 	return {
 		status: "parsed",
@@ -327,6 +356,7 @@ export function parseHatchGenerationTaskSnapshot(
 			request: createHatchGenerationTaskRequestSummary({
 				petName: readString(value.petName) || "Hatch 桌宠",
 				reference: parseToolReference(value.reference),
+				interaction: parseToolInteraction(value.interaction),
 			}),
 			progress: parseToolTaskProgress(value.progress, value.phase),
 			failure: parseToolTaskFailure(value.failure),
@@ -399,6 +429,7 @@ export function findHatchGenerationLowSensitivityViolations(
 		["request.description", snapshot.request.description],
 		["request.style", snapshot.request.style],
 		["request.reference.displayName", snapshot.request.reference?.displayName],
+		["request.interaction.relationship", snapshot.request.interaction?.relationship],
 		["progress.message", snapshot.progress?.message],
 		["failure.message", snapshot.failure?.message],
 		["packageResult.packageId", snapshot.packageResult?.packageId],
@@ -517,6 +548,13 @@ function parseToolTaskProgress(
 			? normalizeOptionalHatchTaskText(readString(value.message))
 			: undefined,
 	};
+}
+
+function parseToolInteraction(value: unknown): HatchGenerationInteractionProfile | undefined {
+	if (!isRecord(value) || (value.origin !== undefined && value.origin !== "hatch-profile")) {
+		return undefined;
+	}
+	return validateHatchInteractionProfile(Object.fromEntries(Object.entries(value).filter(([key]) => key !== "origin")));
 }
 
 function parseToolReference(value: unknown): HatchGenerationReferenceSummary | undefined {

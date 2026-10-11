@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-20
+> 最后更新：2026-10-10（ZP-2026-0116 模型总览入口保留指定模型；ZP-2026-0114 显式连接入口的意图生命周期与会话持久化）
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、emoji 情绪路由、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
@@ -229,6 +229,10 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 新会话或尚无选择的旧会话优先使用显式新会话默认模型，其次最近使用模型；没有历史显式选择且只有一个候选时可初始化该候选。初始化后将选择持久化，后续 app 默认或最近使用变化不覆盖已有会话；分叉会话继承原会话的选择。用户在聊天内选择模型时，同时持久化该会话选择并更新 app 最近使用记录。已有显式引用失效时保留引用，提示重选并阻止请求，不从其他连接静默补齐。保存、编辑和测试 AI 连接不改写已有会话选择。
 
+显式连接入口（[ZP-2026-0114](../../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md)）使用 `{ intentId, configurationId, modelId? }`，不传凭据或配置快照。模型总览行通过 `openPetChatWindow({ configurationId, modelId })` 指定目标模型；冷启动 URL 的 `connectionIntentId` / `configurationId` / 可选 `modelId` 与已有窗口事件使用同一身份，并沿用非空、有界标识符校验。view 在异步 bootstrap 前注册 listener 并缓存最新完整意图，读取 URL 后清除一次性参数，收到事件后确认 delivery；bootstrap 的稳定 controller 在 demo 转真实、存储恢复重挂载时保留意图及终态，重复身份不重复建会话，忙碌 / 不可用终态不自动重放。
+
+聊天域等待历史 hydration、刷新配置并重验输入与目标。显式 `modelId` 必须属于目标连接且仍启用，合法时直接选定 `{ configurationId, modelId }`，无需再次打开选择器；失效时返回 `unavailable` 并暂停发送，提供重试与返回原对话，不降级到同连接其他模型或旧会话。未指定模型的连接入口继续保持唯一模型直接进入、多个模型限定选择的行为；选模期间锁住旧 composer，取消不写入会话。重试使用新的 `intentId` 并保留原 `configurationId` 与可选 `modelId`。会话选择持久化成功后才应用并更新最近使用，写入失败回到显式阻断与重试；迟到回调由意图 revision 与实例 generation 丢弃。沿用现有 ConversationStore / SQLite 字段，无 schema migration。
+
 2026-09-19 起，schema v7 使用 `linear_history`、`history_revision` 和消息 `sequence` 表达单会话顺序历史；`parent_id` / `current_message_id` 仅保留兼容及邻接引用，不承担新版本分叉。顺序会话仅允许在当前尾部追加，摘要、计数、搜索和模型上下文均来自同一有效消息列表。
 
 `ConversationStore.replaceTail()` 经 `chat_replace_tail` 在 SQLite IMMEDIATE transaction 内校验预期 revision 与完整消息 ID 列表，删除含目标消息的后缀并可选插入新身份的替换消息。编辑、重生成和重试共用此边界；正常追加和流式更新也携带预期 revision。前端等待已有写入和用户消息持久化成功才更新当前历史并发起请求，失败保留草稿。标题回调校验生成时的消息身份 / revision，数据库标题更新同时条件检查 revision、更新时间和标题来源，避免迟到更新覆盖新的路线。
@@ -249,7 +253,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 受控 pet suggestion event 只能保存摘要。`chat_action_events` schema 与 `ConversationStore.appendActionEvent()` / `listActionEvents()` 记录 event kind、关联 session/message、action token、emotion、status、脱敏 error code 和时间字段。当前聊天 UI 在真实聊天生命周期接收 `pet-emotion-suggested` / `pet-action-suggested` 时会写入脱敏建议事件摘要；有 assistant 消息时关联 message，没有 assistant 消息时保存 session-level event。该表不承接通用 tool-call / tool-result 事件记录；后续若要补动作执行结果，也应只记录 accepted / fallback / rejected / failed 这类受控摘要。该表不得保存完整 `PetActionIntent`、provider 原始 tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization、API key 或本机敏感路径。
 
-`src/chat/pet-chat-history-store.ts` 提供 schema 2 的浏览器持久化与内存快照。桌面默认使用 SQLite，native 初始化失败时仅可使用当前 v2 浏览器数据；旧 localStorage key 永远不导入 SQLite。
+`src/chat/pet-chat-history-store.ts` 提供 schema 2 的 browser-only 持久化与内存快照。桌面正常聊天只使用 SQLite；native 初始化失败时显式阻断发送并允许重试，不创建 history adapter 或回退内存，不读写 browser history key。异步写失败按会话提示未保存，重新加载仅恢复已保存记录。旧 localStorage key 永远不导入 SQLite；存储所有权、诊断和恢复细节见 [Chat Persistence Boundary](./chat-persistence-boundary.done.md)。
 
 该 store 只允许保存用户可见消息、聊天附件 metadata 和低敏元数据，例如 provider id、model id 或脱敏错误 code。下面内容不得进入聊天历史：API key、Authorization header、provider 原始响应、raw stream chunk、请求/响应完整 payload、本机绝对路径、本机凭据文件/keychain 内容、用户选择文件的原始路径或可分享套组不应携带的私密数据。缺少凭据、连接错误等可恢复状态只能保存为脱敏后的用户可见提示，并通过 `includeInAiHistory: false` 避免再次喂给模型。
 

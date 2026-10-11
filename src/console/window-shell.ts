@@ -8,10 +8,6 @@ export interface ConsoleWindowShellSnapshot {
 	sidebarOverlay: boolean;
 }
 
-function isAuthoringSection(section: PetConsoleSection): boolean {
-	return ["blueprint", "assets", "action-editor", "action-create"].includes(section);
-}
-
 export function renderConsoleWindowToolbar(
 	section: PetConsoleSection,
 	state: ConsoleWindowShellSnapshot,
@@ -21,6 +17,7 @@ export function renderConsoleWindowToolbar(
 		<div class="pet-console-window-toolbar" data-console-window-toolbar data-tauri-drag-region="false" role="group" aria-label="窗口导航">
 			<button class="pet-ui-icon-button pet-console-window-toolbar__toggle" type="button" data-console-sidebar-toggle data-tauri-drag-region="false" aria-controls="pet-console-sidebar" aria-expanded="${!state.sidebarCollapsed}" aria-label="${toggleLabel}" title="${toggleLabel}">
 				<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3.5" y="4" width="13" height="12" rx="2.4"/><path d="M8 4.5v11"/></svg>
+				<span class="pet-console-window-toolbar__label">导航</span>
 			</button>
 		</div>
 		${section === "blueprint" ? '<div class="pet-console-blueprint-titlebar"><div class="pet-console-blueprint-toolbar" data-console-blueprint-toolbar data-tauri-drag-region="false"></div></div>' : ""}
@@ -38,7 +35,6 @@ export function createConsoleWindowShell({
 	initialSection: PetConsoleSection;
 }) {
 	let normalCollapsed = false;
-	let authoringCollapsed = true;
 	try {
 		const saved = JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY) ?? "null");
 		if (typeof saved?.normalCollapsed === "boolean") normalCollapsed = saved.normalCollapsed;
@@ -50,7 +46,7 @@ export function createConsoleWindowShell({
 
 	function getSnapshot(): ConsoleWindowShellSnapshot {
 		return {
-			sidebarCollapsed: overlay ? !overlayOpen : isAuthoringSection(section) ? authoringCollapsed : normalCollapsed,
+			sidebarCollapsed: overlay ? !overlayOpen : normalCollapsed,
 			sidebarOverlay: overlay,
 		};
 	}
@@ -97,14 +93,10 @@ export function createConsoleWindowShell({
 		if (overlay) {
 			overlayOpen = !overlayOpen;
 		} else {
-			if (isAuthoringSection(section)) {
-				authoringCollapsed = !authoringCollapsed;
-			} else {
-				normalCollapsed = !normalCollapsed;
-				try {
-					storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify({ normalCollapsed }));
-				} catch { /* Keep the choice for this window if storage is unavailable. */ }
-			}
+			normalCollapsed = !normalCollapsed;
+			try {
+				storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify({ normalCollapsed }));
+			} catch { /* Keep the choice for this window if storage is unavailable. */ }
 		}
 		sync();
 		if (overlay && overlayOpen) {
@@ -145,9 +137,6 @@ export function createConsoleWindowShell({
 		getSnapshot,
 		setSection(nextSection: PetConsoleSection) {
 			if (nextSection === section) return;
-			// Each new authoring visit starts with the canvas fully available.
-			// Internal editors share only the current visit's manual choice.
-			if (!isAuthoringSection(section) && isAuthoringSection(nextSection)) authoringCollapsed = true;
 			section = nextSection;
 			overlayOpen = false;
 		},

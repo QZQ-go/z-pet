@@ -2,16 +2,17 @@ import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import { loadPetPreferences } from "../state/pet-preferences";
-import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	createActionEditorGalleryCatalog,
 	type ActionEditorPanelState,
 } from "./action-editor-panel";
 import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
+import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import type {
 	PetConsoleAiConnectionTester,
 	PetConsoleAiModelDiscoverer,
@@ -20,6 +21,8 @@ import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
+import { resolvePlatformOs } from "../pet-app/runtime-environment";
+import { createPetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
@@ -30,14 +33,23 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	appearance: PetAppearanceConfig;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
-	preferencesService: PetPreferencesService;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
+	preferencesService: PetPreferencesOperations;
+	preferencesRepositoryService: PetPreferencesRepositoryService;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 	preferencesState: ConsolePreferencesStateController;
-	aiSettingsStore: AiSettingsStore;
-	aiCredentialStore: AiCredentialStore;
-	aiConnectionTester: PetConsoleAiConnectionTester;
-	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
+	/** AI 持久化 ready 时必有；degraded 时缺省并传 aiPersistenceFailure。 */
+	aiSettingsStore?: AiSettingsStore;
+	aiCredentialStore?: AiCredentialStore;
+	aiConnectionTester?: PetConsoleAiConnectionTester;
+	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
+	aiPersistenceFailure?: {
+		reason: string;
+		retry: () => void;
+	};
 	aiSettingsState: ConsoleAiSettingsStateController;
+	aiFirstRunSetupRecordStore?: AiFirstRunSetupRecordStore;
 	surfaceState: ConsoleSurfaceStateController;
 	actionEditorPanelState: ActionEditorPanelState;
 	suitePackageExporter: PetSuitePackageExporter;
@@ -52,14 +64,18 @@ export function createConsoleSectionInteractionMountOptions({
 	appearance,
 	bundledGalleryItems,
 	installedAssetRegistry,
+	appDataAssetStoreDriver,
 	preferencesService,
+	preferencesRepositoryService,
 	preferencesStorage,
 	preferencesState,
 	aiSettingsStore,
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiPersistenceFailure,
 	aiSettingsState,
+	aiFirstRunSetupRecordStore,
 	surfaceState,
 	actionEditorPanelState,
 	suitePackageExporter,
@@ -78,9 +94,14 @@ export function createConsoleSectionInteractionMountOptions({
 		appearanceConfig: preferencesState.getAppearanceConfig(),
 		bundledGalleryItems,
 		installedAssetRegistry,
+		appDataAssetStoreDriver,
 		preferencesService,
+		preferencesRepositoryService,
 		applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,
 		getPreferences: () => preferencesState.getPreferences(),
+		getPerformanceProfile: () => createPetPerformanceProfile(resolvePlatformOs(), {
+			powerMode: preferencesState.getPreferences().performancePowerMode,
+		}),
 		syncMarkup,
 		toastController,
 		traitsDraft: preferencesState.getTraitsDraft(),
@@ -91,22 +112,37 @@ export function createConsoleSectionInteractionMountOptions({
 		aiCredentialStore,
 		aiConnectionTester,
 		aiModelDiscoverer,
+		aiPersistenceFailure,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
+		aiFirstRunSetupView: aiState.aiFirstRunSetupView,
+		setAiFirstRunSetupView: aiSettingsState.setAiFirstRunSetupView,
+		aiFirstRunSetupRecordStore,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,
 		aiSettingsPage: aiState.aiSettingsPage,
+		aiSettingsEditingModelId: aiState.aiSettingsEditingModelId,
+		pendingAiModelTest: aiState.pendingAiModelTest,
 		openAiConfigurationMenuId: aiState.openAiConfigurationMenuId,
 		aiConfigurationOverviewId: aiState.aiConfigurationOverviewId,
+		pendingDeleteAiConfigurationId: aiState.pendingDeleteAiConfigurationId,
 		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
 		isTestingAiConnection: aiState.isTestingAiConnection,
 		isDiscoveringAiModels: aiState.isDiscoveringAiModels,
+		initialAiSettingsFormEditingApiAddress: aiState.aiSettingsFormEditingApiAddress,
 		setAiSettings: aiSettingsState.setAiSettings,
 		setAiSettingsFormDraft: aiSettingsState.setAiSettingsFormDraft,
 		setAiSettingsFormMode: aiSettingsState.setAiSettingsFormMode,
 		setAiSettingsFormStage: aiSettingsState.setAiSettingsFormStage,
 		setAiSettingsPage: aiSettingsState.setAiSettingsPage,
+		setAiModelSearchQuery: aiSettingsState.setAiModelSearchQuery,
+		setAiModelServiceFilter: aiSettingsState.setAiModelServiceFilter,
+		setAiModelConfigurationFilter: aiSettingsState.setAiModelConfigurationFilter,
+		setAiSettingsEditingModelId: aiSettingsState.setAiSettingsEditingModelId,
+		setPendingAiModelTest: aiSettingsState.setPendingAiModelTest,
 		setOpenAiConfigurationMenuId: aiSettingsState.setOpenAiConfigurationMenuId,
 		setAiConfigurationOverviewId: aiSettingsState.setAiConfigurationOverviewId,
+		setPendingDeleteAiConfigurationId: aiSettingsState.setPendingDeleteAiConfigurationId,
 		setAiSettingsFormHasDraftApiKey: aiSettingsState.setAiSettingsFormHasDraftApiKey,
+		setAiSettingsFormEditingApiAddress: aiSettingsState.setAiSettingsFormEditingApiAddress,
 		setAiConnectionDiagnostic: aiSettingsState.setAiConnectionDiagnostic,
 		setAiModelDiscoveryResult: aiSettingsState.setAiModelDiscoveryResult,
 		setIsTestingAiConnection: aiSettingsState.setIsTestingAiConnection,
@@ -144,22 +180,9 @@ export function createConsoleSectionInteractionMountOptions({
 		getIsExportingSuitePackage: () =>
 			surfaceState.getSnapshot().isExportingSuitePackage,
 		setIsExportingSuitePackage: surfaceState.setIsExportingSuitePackage,
-		refreshPreferences: () => {
-			const latestPreferences = loadPetPreferences(preferencesStorage, {
-				installedAssetRegistry,
-				onDiagnostic: (event) => {
-					recordRendererDiagnostic({
-						surface: "console",
-						category: event.category,
-						severity: "warn",
-						message: event.message,
-						error: event.reason,
-						payload: event.payload,
-					});
-				},
-			});
-			preferencesState.syncSnapshot(latestPreferences);
-			return latestPreferences;
+		refreshPreferences: async () => {
+			await preferencesRepositoryService.reload();
+			return preferencesState.getPreferences();
 		},
 		actionEditorOncePreviewLifecycle,
 		preferencesStorage,

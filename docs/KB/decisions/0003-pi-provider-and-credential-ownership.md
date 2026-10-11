@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-14
 - Deciders: qzq
-- Sources: [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)、[开源 Harness 的 Provider 与凭据边界调查](../../material/reports/open-source-harness-provider-credential-boundary-research-2026-09.md)、本次用户确认
+- Sources: [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)、[开源 Harness 的 Provider 与凭据边界调查](../../material/reports/open-source-harness-provider-credential-boundary-research-2026-09.md)、本次用户确认
 
 ## Context
 
@@ -67,6 +67,8 @@ thinking lifecycle、本地错误反馈和 assistant emoji 路由继续由 z-pet
 冻结新的 z-pet native provider wire adapter。现有 native / `rust-genai` 路线作为迁移期回滚和 Pi 尚未覆盖能力的兼容实现保留；只有在 Pi 路线完成对应 provider 的文本、图片、动作 tool、连接测试、模型发现、取消和错误验收后，才逐项移除重复实现。
 
 若 Pi 长期缺少某项 z-pet 必需能力，可以提交一个有明确范围的例外决策；不能因为单个缺口重新默认走向“所有 provider 都由 z-pet 实现”。
+
+2026-09-28 落实：[ZP-2026-0080](../../tasks/done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 裁决旧 HTTP adapter 作为迁移期兼容层暂留。保留 SDK 会改写的模型 ID 与默认关闭的非流式桌宠动作工具，收紧过宽排除，补齐 Gemini 命令入口、固定分流原因与取消回归。此结论不将 native 升格为永久 provider 实现；后续 SDK / Pi 补齐能力或产品明确取消切片时，按实际 wire 与应用契约验收后逐项删除。
 
 ## Consequences
 

@@ -1,6 +1,8 @@
 mod genai;
 mod pi;
 mod registry;
+#[cfg(test)]
+mod tests;
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
 use super::messages::{
@@ -12,7 +14,8 @@ use super::providers::{
 };
 use super::routing::{
     create_ai_chat_command_error, map_ai_http_status, map_ai_transport_error,
-    normalize_legacy_ai_provider_input, normalize_openai_compatible_base_url,
+    missing_openai_base_url_error, normalize_legacy_ai_provider_input,
+    normalize_openai_compatible_base_url, openai_compatible_route_missing_base_url,
     opencode_go_session_header, resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
@@ -27,8 +30,8 @@ use tauri::ipc::Channel;
 use tauri::{Manager, Window};
 use tokio::time::timeout;
 
-const MAX_STREAM_BYTES: usize = 4 * 1024 * 1024;
 const STREAM_TIMEOUT: Duration = Duration::from_secs(120);
+const MAX_STREAM_BYTES: usize = super::response_budget::MAX_RESPONSE_BODY_BYTES;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +58,10 @@ pub(crate) fn cancel_streams_for_window(window: &str) {
 }
 pub(crate) fn cancel_all_streams() {
     registry::registry().cancel_all();
+}
+
+pub(crate) fn has_active_streams() -> bool {
+    registry::registry().has_active_requests()
 }
 
 #[tauri::command]
@@ -88,7 +95,9 @@ pub(crate) async fn stream_chat(
             base_url.clone(),
         );
     let normalized_format = resolve_native_ai_api_format(&normalized_provider, normalized_format);
-    let assistant_candidate = owner == "pet-chat"
+    // The quick input is a first-class assistant entry point. It uses the
+    // same suite-scoped task store and permission policy as the full chat.
+    let assistant_candidate = matches!(owner.as_str(), "pet-chat" | "pet-quick-input")
         && suite_id.is_some()
         && super::pi_runtime::assistant_allowed()
         && super::pi_transport::supports_route(
@@ -102,6 +111,9 @@ pub(crate) async fn stream_chat(
             &messages,
         );
     let pet_feedback = pi::pet_feedback_enabled(&owner);
+    // Application tools need the full chat window's host UI (pickers, confirm
+    // cards, preferences service); quick input keeps the plain work tools only.
+    let app_tools = owner == "pet-chat";
     let registration = registry::registry()
         .register(&owner, &request_id)
         .map_err(|e| {
@@ -188,6 +200,7 @@ pub(crate) async fn stream_chat(
         messages,
         task.as_mut(),
         pet_feedback,
+        app_tools && has_task,
     );
     // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
     let result = if has_task {
@@ -297,6 +310,7 @@ async fn stream_impl(
     messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
+    app_tools: bool,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
@@ -307,6 +321,9 @@ async fn stream_impl(
             "unsupported-capability",
             "request-build",
         )));
+    }
+    if openai_compatible_route_missing_base_url(&provider_id, &resolved, base_url.as_deref()) {
+        return Err(StreamError::Native(missing_openai_base_url_error()));
     }
     let required = is_ai_credential_required(credential_policy.as_deref());
     let creds = if credential_policy.as_deref() == Some("none") {
@@ -322,7 +339,10 @@ async fn stream_impl(
     if creds.is_empty()
         && !required
         && provider_id == "openai-compatible"
-        && resolved == "openai-chat-completions"
+        && matches!(
+            resolved.as_str(),
+            "openai-chat-completions" | "openai-responses"
+        )
     {
         return stream_request(
             cancel,
@@ -337,6 +357,7 @@ async fn stream_impl(
             messages,
             task.as_deref_mut(),
             pet_feedback,
+            app_tools,
         )
         .await;
     }
@@ -361,6 +382,7 @@ async fn stream_impl(
             messages.clone(),
             task.as_deref_mut(),
             pet_feedback,
+            app_tools,
         )
         .await
         {
@@ -392,6 +414,7 @@ async fn stream_request(
     messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
+    app_tools: bool,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -423,27 +446,46 @@ async fn stream_request(
             tools,
             task.as_deref_mut(),
             pet_feedback,
+            app_tools,
             base,
         )
         .await;
     }
-    if super::genai_transport::supports_route(provider, model, format, base, tools) {
+    let fallback_reason =
+        super::genai_transport::fallback_reason(provider, model, format, base, tools);
+    if fallback_reason.is_none() {
         chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"genai"}));
         return genai::stream_request(
-            cancel,
-            channel,
-            request_id,
-            model,
-            &normalize_openai_compatible_base_url(base.map(str::to_string)),
-            key,
-            messages,
+            cancel, channel, request_id, provider, format, model, base, key, messages,
         )
         .await;
     }
     chat_diagnostics::record(
         "backend-selected",
-        serde_json::json!({"backend":"native-http"}),
+        serde_json::json!({"backend":"native-http", "fallbackReason":fallback_reason}),
     );
+    // Cancel the entire legacy network future, including silent first-byte and
+    // body reads. The parser's per-chunk checks alone cannot interrupt those.
+    let mut network_cancel = cancel.clone();
+    tokio::select! {
+        biased;
+        _ = network_cancel.changed() => Err(StreamError::Cancelled),
+        result = stream_native_http(cancel, channel, request_id, provider, model, format, base, key, tools, messages) => result,
+    }
+}
+
+async fn stream_native_http(
+    cancel: &mut tokio::sync::watch::Receiver<bool>,
+    channel: &Channel<AiStreamEvent>,
+    request_id: &str,
+    provider: &str,
+    model: &str,
+    format: &str,
+    base: Option<&str>,
+    key: String,
+    tools: bool,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<(), StreamError> {
     let (url, body, headers) = build_request(provider, model, format, base, key, tools, messages)
         .map_err(StreamError::Native)?;
     if chat_diagnostics::is_detailed() {
@@ -575,20 +617,22 @@ fn build_request(
     let mut headers = Vec::new();
     let (url, body) = match format {
         "openai-responses" => {
+            let Some(normalized_base_url) =
+                normalize_openai_compatible_base_url(base.map(str::to_string))
+            else {
+                return Err(missing_openai_base_url_error());
+            };
             let (ins, input) = create_openai_responses_instructions_and_input(messages)
                 .map_err(AiNativeChatError::from)?;
             let body = serde_json::json!({"model":model,"instructions":ins,"input":input,"reasoning":{"effort":"high"},"store":false,"stream":true});
-            (
-                format!(
-                    "{}/responses",
-                    normalize_openai_compatible_base_url(base.map(str::to_string))
-                ),
-                body,
-            )
+            (format!("{}/responses", normalized_base_url), body)
         }
         "openai-chat-completions" => {
-            let normalized_base_url =
-                normalize_openai_compatible_base_url(base.map(str::to_string));
+            let Some(normalized_base_url) =
+                normalize_openai_compatible_base_url(base.map(str::to_string))
+            else {
+                return Err(missing_openai_base_url_error());
+            };
             let msgs = create_openai_chat_completions_messages(messages)
                 .map_err(AiNativeChatError::from)?;
             if let Some(session_id) = opencode_go_session_header(&normalized_base_url) {

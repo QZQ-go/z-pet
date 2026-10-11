@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-14
 - Deciders: qzq
-- Sources: [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)、本次对话确认（代码 MIT、角色素材 CC BY-NC-SA 4.0）
+- Sources: [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)、本次对话确认（代码 MIT、角色素材 CC BY-NC-SA 4.0）
 
 ## Context
 

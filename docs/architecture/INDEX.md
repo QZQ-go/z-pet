@@ -24,6 +24,17 @@
 
 建议在改动同一提交中一并更新文档，避免文档晚于代码。
 
+## 核验门禁
+
+架构总览、scheduler、action-duration 和 hatch pipeline 是首批必填核验元数据的关键文档。其他长期文档可在同次事实核对中加入；一旦加入就纳入相同检查。字段放在首个 `##` 正文小节前的引用块中：
+
+```text
+> Verified: 2026-10-07
+> Code-Anchor: src/runtime/pet-scheduler.ts#createPetScheduler
+```
+
+每篇至少一个 `Code-Anchor`，可重复列举；文件路径相对仓库，`#` 后是现存代码中的具名声明。TS / JS 使用 TypeScript AST 核对 function、variable、type 等声明，Rust 先排除注释和字符串，再核对 fn、struct、enum 等声明；只有注释、示例字符串或 import / 普通引用残留不算 anchor。`npm run docs:check` 会拒绝缺失文件 / 声明、非法或未来日期，以及 `.done.md` 与顶部状态冲突。核验超过 90 天只报告 warning，提醒人工复核；日期本身和声明存在都不能证明行为正确。更新 `Verified` 前须核对本次声称的职责、代码落点和证据范围，不用批量改日期消除提醒。历史验证应注明阶段 / 日期，外部工具链证据不由本仓库日期背书。
+
 ## 状态命名规则
 
 架构文档使用文件名状态标记，格式为 `name.status.md`。这套规则只适用于 `docs/architecture/`，用来表达架构方案与当前实现之间的关系。
@@ -65,10 +76,12 @@
 | 改主桌宠窗口和控制入口 | [overview.md](./overview.md)、[state/control-surface.done.md](./state/control-surface.done.md) | `src/pet-app/`、`src/shell/` |
 | 改 runtime mode / scheduler / orchestrator | [runtime/pet-runtime.done.md](./runtime/pet-runtime.done.md)、[runtime/pet-scheduler-design.done.md](./runtime/pet-scheduler-design.done.md)、[runtime/pet-orchestrator-design.done.md](./runtime/pet-orchestrator-design.done.md) | `src/runtime/` |
 | 改动作组 contract 或动作编辑 | [runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md)、[runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)、[runtime/action-editor-once-preview-lifecycle.done.md](./runtime/action-editor-once-preview-lifecycle.done.md) | `src/console/`、`src/suite/` |
-| 改素材、套组、`.zpet` 或 hatch authoring pipeline | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/`、`tools/z-pet-tool/` |
+| 设计分享包动作链路、route 或旧包转换 | [runtime/pet-action-chain-development.done.md](./runtime/pet-action-chain-development.done.md)、[runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md) | `src/suite/`、`src/state/`、`src/pet-app/`、`src/runtime/`、`ops/` |
+| 改素材、套组、`.zpet` 或 hatch authoring pipeline | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/`；工具链本体在独立仓库 `QZQ/z-pet-tool` |
 | 改 AI provider / 设置 / 聊天动作 | [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)、[ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)、[ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)、[ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)、[ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) | `src/ai/`、`src/chat/`、`src/console/ai-settings*.ts` |
 | 桌宠助理空间、文件工具、审批与任务 | [ai/companion-assistant-workspace.done.md](./ai/companion-assistant-workspace.done.md)、[ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md) | `src/assistant/`、`src-tauri/src/commands/assistant/`、`src/chat/pet-chat-assistant-controller.ts` |
 | 自有聊天框架、轮次边界与执行 adapter | [ai/companion-chat-framework.doing.md](./ai/companion-chat-framework.doing.md)、[ai/ai-gateway.done.md](./ai/ai-gateway.done.md) | `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`、`src/chat/pet-chat-ai-responder.ts` |
+| 角色知识 Skill / lore 与按需召回 | [ai/character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md)、[ai/ai-pet-persona.done.md](./ai/ai-pet-persona.done.md) | `src/ai/pet-knowledge-skill.ts`、`src/ai/pet-knowledge-recall.ts`、`src/chat/pet-chat-ai-responder.ts` |
 | 改 Tauri 窗口或原生命令 | [host-shell-windowing.done.md](./host-shell-windowing.done.md) | `src/shell/`、`src-tauri/src/commands/` |
 | 应用备份、配置恢复与可选凭据迁移 | [state/app-backup.done.md](./state/app-backup.done.md)、[ai/ai-credential-boundary.done.md](./ai/ai-credential-boundary.done.md) | `src/backup/`、`src/console/backup-panel.ts`、`src-tauri/src/commands/backup.rs` |
 | 改本机诊断、redaction 或 producer | [local-diagnostics.done.md](./local-diagnostics.done.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs`、`src-tauri/src/commands/diagnostics_database/` |
@@ -133,6 +146,14 @@
 - 聚焦触发条件、图片语义、动作表现、持续时间与回退约束
 - 明确它与 scheduler、orchestrator、image manager、runtime 和 action editor UI 的边界
 
+#### [runtime/pet-action-chain-development.done.md](./runtime/pet-action-chain-development.done.md)
+
+回答“动作组、触发 route、runtime projection、`.zpet` v2 和旧包转换脚本如何组成一条可移植的开发链路”。
+
+- 固定应用只接受新的 canonical v2 分享包，旧包只由开发者运维脚本转换
+- 明确动作组本体与 action route 的数据边界，以及运行态不进入分享包的规则
+- 规定从 canonical suite facts 到 scheduler / orchestrator / runtime 的编译顺序、代码落点和验收矩阵（已落地并验收）
+
 #### [runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)
 
 回答“除静息状态组外，动作组如何长期开放为高自由度用户可编辑对象”。
@@ -190,9 +211,9 @@
 
 回答“从用户概念到可导入 `.zpet` 的 authoring pipeline 当前落在哪里、产出什么、由谁执行，又不应污染哪些主应用边界”。
 
-- 聚焦 `tools/z-pet-tool` 中 `zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` 的 run folder、slot profile、QA report 与 package builder 边界
+- 聚焦独立仓库 z-pet-tool（Gitea `QZQ/z-pet-tool`，2026-10 起不在本仓库内）中 `zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` 的 run folder、slot profile、QA report 与 package builder 边界
 - 明确当前 App 内生成入口使用 Tauri native 后台线程 + CLI executor，后续 sidecar 只能替换 executor 位置，不能改变 renderer-facing snapshot / package review contract
-- 明确主应用 runtime 不读取 hatch run folder，也不直接依赖 `tools/z-pet-tool`；主应用只通过既有 `.zpet` 导入链路消费结果
+- 明确主应用 runtime 不读取 hatch run folder，也不直接依赖 z-pet-tool 工具链；主应用只通过既有 `.zpet` 导入链路消费结果
 
 ### `state/`：配置、套组/profile 与控制面
 
@@ -280,6 +301,20 @@ macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与�
 - 固定 AI persona 是 suite-scoped 非敏感配置，provider settings 和 credentials 不属于 persona
 - 明确人格通过 AI Gateway / context assembler 组装成 system-level context，Pet Runtime 不解析 prompt 或 provider 协议
 
+#### [ai/character-context-sidecar.done.md](./ai/character-context-sidecar.done.md)
+
+回答“角色研究 context packet 是人工审阅证据还是应用可直接导入的格式”。
+
+- 固定 `zpet-character-context` version 1 为 research/authoring sidecar，无 runtime parser/compiler
+- canonical 文件位于 `hatch-pet/references/character-context.md`，由 `hatch-pet` 入口通过 reference reader 路由；明确 persona、lore 与 Hatch interaction 的人工映射、隐私、失败策略和防止误接入的 lint
+
+#### [ai/character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md)
+
+回答“角色百科 / lore 应该如何随桌宠保存、分享并按需进入聊天上下文”。
+
+- 固定 lore 是单文本 suite 字段（`PetKnowledgeSkill`）：随 `.zpet` 分享、导入需显式确认、按段确定性召回且受字符预算限制
+- 明确 lore 是 descriptive data：不执行、不授予工具或文件权限、不进入助理 workspace，也不与人格 `soul` 或私密记忆混存
+
 #### [ai/ai-credential-boundary.done.md](./ai/ai-credential-boundary.done.md)
 
 回答“API key、token 和本机 AI 连接凭据应该保存在哪里、哪些模块可以接触”。
@@ -293,6 +328,13 @@ macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与�
 
 - 固定 chat lifecycle event、pet expression event 和 provider connection state event 的边界
 - 明确 LLM 只能建议受控情绪 / 动作，不能直接改写套组或动作配置
+
+#### [ai/chat-persistence-boundary.done.md](./ai/chat-persistence-boundary.done.md)
+
+回答“桌面聊天 SQLite、浏览器历史与 memory store 分别拥有哪份事实”。
+
+- 固定 desktop canonical SQLite、browser-only Storage 历史与测试 / 临时 memory 实现的选择和降级边界
+- 明确 legacy 历史的处理、存储错误、重启 / 重挂载以及快速输入复用聊天 store 的契约
 
 #### [ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md)
 

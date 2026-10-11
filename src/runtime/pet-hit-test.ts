@@ -1,6 +1,8 @@
 import { resolveContainedImageRect } from '../asset-store/pet-geometry';
 import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
+import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { getHitTestTargetMode, type PetState } from './pet-state';
+import { resolvePetHitTestGeometry } from './pet-hit-test-geometry';
 
 export interface ViewportPoint {
   x: number;
@@ -31,18 +33,45 @@ export interface PetHitTestArgs {
   mode: PetState['mode'];
   cardRect: ViewportRect;
   point: ViewportPoint;
+  /** The visual actually displayed by the renderer; null means no hittable visual. */
+  snapshot?: PetHitTestSnapshot | null;
+  image?: HTMLImageElement | null;
+  transitioning?: boolean;
 }
 
 export interface PetHitTester {
   isInteractiveAt(args: PetHitTestArgs): Promise<boolean>;
+  /**
+   * Returns the settled answer without starting an image decode. An unsettled
+   * raster is deliberately treated as a miss so a stale native interactive
+   * state cannot turn a transparent click into a feedback action.
+   */
+  isInteractiveAtSettled?(args: PetHitTestArgs): boolean;
+  /** Drop transient failures so a protocol/visibility recovery can retry now. */
+  invalidate?(reason?: string): void;
 }
 
 interface CreateAlphaHitTesterOptions {
-  resolveSnapshot: (slot: PetState['mode']) => Pick<PetResolvedAppearanceSnapshot, 'assetKey' | 'hitTestSrc'>;
+  resolveSnapshot: (slot: PetState['mode']) => PetHitTestSnapshot;
   alphaThreshold?: number;
+  /** Raw sources stay in memory; persistent diagnostics contain only fingerprints. */
+  onDiagnostic?: (diagnostic: PetHitTestRasterDiagnostic) => void;
+}
+
+type PetHitTestSnapshot = Pick<PetResolvedAppearanceSnapshot, 'assetKey' | 'src' | 'hitTestSrc'>;
+
+export interface PetHitTestRasterDiagnostic {
+  snapshot: PetHitTestSnapshot;
+  phase: PetHitTestRasterFailureKind | 'ready';
+  attempt: number;
+  retry: boolean;
+  error?: unknown;
 }
 
 const DEFAULT_ALPHA_THRESHOLD = 128;
+const IMAGE_LOAD_TIMEOUT_MS = 5_000;
+const RETRY_INITIAL_DELAY_MS = 1_000;
+const RETRY_MAX_DELAY_MS = 30_000;
 
 export function mapViewportPointToImagePixel(
   point: ViewportPoint,
@@ -90,60 +119,264 @@ export function isAlphaHit(raster: AlphaRaster, pixel: ImagePixel | null, alphaT
 export function createAlphaHitTester({
   resolveSnapshot,
   alphaThreshold = DEFAULT_ALPHA_THRESHOLD,
+  onDiagnostic,
 }: CreateAlphaHitTesterOptions): PetHitTester {
-  const rasterPromises = new Map<string, Promise<AlphaRaster | null>>();
+  type RasterCacheEntry = {
+    snapshot: PetHitTestSnapshot;
+    status: 'pending' | 'ready' | 'failed';
+    promise: Promise<AlphaRaster | null>;
+    raster?: AlphaRaster;
+    attempts: number;
+    retryAt?: number;
+    reportedFailure?: PetHitTestRasterFailureKind;
+  };
 
-  function getRasterCacheKey(snapshot: Pick<PetResolvedAppearanceSnapshot, 'assetKey' | 'hitTestSrc'>): string {
-    return `${snapshot.assetKey}::${snapshot.hitTestSrc}`;
+  const rasterCache = new Map<string, RasterCacheEntry>();
+
+  function getRasterCacheKey(snapshot: PetHitTestSnapshot): string {
+    return JSON.stringify([snapshot.assetKey, snapshot.src, snapshot.hitTestSrc]);
   }
 
-  function getRasterPromise(mode: PetState['mode']): Promise<AlphaRaster | null> {
-    const snapshot = resolveSnapshot(getHitTestTargetMode(mode));
-    const cacheKey = getRasterCacheKey(snapshot);
-    const existingRasterPromise = rasterPromises.get(cacheKey);
+  function resolveHitSnapshot(args: PetHitTestArgs): PetHitTestSnapshot | null {
+    const snapshot = args.snapshot === undefined
+      ? resolveSnapshot(getHitTestTargetMode(args.mode))
+      : args.snapshot;
+    return snapshot ? { ...snapshot } : null;
+  }
 
-    if (existingRasterPromise) {
-      return existingRasterPromise;
+  function diagnose(diagnostic: PetHitTestRasterDiagnostic): void {
+    const recovered = diagnostic.phase === 'ready';
+    recordRendererDiagnostic({
+      surface: 'main',
+      category: recovered ? 'pet-hit-test-raster-recovered' : 'pet-hit-test-raster-failed',
+      severity: recovered ? 'info' : 'warn',
+      message: recovered
+        ? 'pet hit-test raster recovered'
+        : 'pet hit-test raster unavailable; keeping the window click-through',
+      // Never forward errors: browser messages/stacks can contain private URLs.
+      payload: createRasterDiagnosticPayload(diagnostic),
+    });
+    try {
+      onDiagnostic?.(diagnostic);
+    } catch {
+      // An optional observer must not alter hit-test behavior or retry state.
+    }
+  }
+
+  function getRasterEntry(snapshot: PetHitTestSnapshot): RasterCacheEntry {
+    const cacheKey = getRasterCacheKey(snapshot);
+    const existingEntry = rasterCache.get(cacheKey);
+
+    if (existingEntry && (existingEntry.status !== 'failed' || (existingEntry.retryAt ?? 0) > Date.now())) {
+      return existingEntry;
     }
 
-    const nextRasterPromise = loadAlphaRaster(snapshot.hitTestSrc).catch(() => null);
-    rasterPromises.set(cacheKey, nextRasterPromise);
-    return nextRasterPromise;
+    const hadFailure = existingEntry?.status === 'failed';
+    const entry: RasterCacheEntry = {
+      snapshot: { ...snapshot },
+      status: 'pending',
+      promise: Promise.resolve(null),
+      attempts: (existingEntry?.attempts ?? 0) + 1,
+      reportedFailure: existingEntry?.reportedFailure,
+    };
+    entry.promise = loadAlphaRaster(snapshot.hitTestSrc)
+      .then((raster) => {
+        entry.status = 'ready';
+        entry.raster = raster;
+        if (hadFailure) {
+          diagnose({
+            snapshot: { ...entry.snapshot },
+            phase: 'ready',
+            attempt: entry.attempts,
+            retry: true,
+          });
+        }
+        return raster;
+      })
+      .catch((error: unknown) => {
+        const failureKind = resolveRasterFailureKind(error);
+        entry.status = 'failed';
+        entry.retryAt = failureKind === 'unsupported'
+          ? Number.POSITIVE_INFINITY
+          : Date.now() + Math.min(RETRY_INITIAL_DELAY_MS * (2 ** (entry.attempts - 1)), RETRY_MAX_DELAY_MS);
+        // Polling may retry transient failures, but a continuing failure produces
+        // one diagnostic until its kind changes or the raster recovers.
+        if (entry.reportedFailure !== failureKind) {
+          entry.reportedFailure = failureKind;
+          diagnose({
+            snapshot: { ...entry.snapshot },
+            phase: failureKind,
+            attempt: entry.attempts,
+            retry: failureKind !== 'unsupported',
+            error,
+          });
+        }
+        return null;
+      });
+    rasterCache.set(cacheKey, entry);
+    return entry;
+  }
+
+  function resolveSettledHit(args: PetHitTestArgs): boolean {
+    const snapshot = resolveHitSnapshot(args);
+    if (!snapshot) {
+      return false;
+    }
+    const entry = rasterCache.get(getRasterCacheKey(snapshot));
+    if (!entry || entry.status !== 'ready' || !entry.raster) {
+      return false;
+    }
+
+    return resolveRasterHit(args, snapshot, entry.raster);
+  }
+
+  function resolveHitGeometry(args: PetHitTestArgs, snapshot: PetHitTestSnapshot) {
+    if (args.transitioning) return null;
+    if (args.image !== undefined) {
+      const image = args.image;
+      if (!image || !image.complete
+        || !Number.isFinite(image.naturalWidth) || !Number.isFinite(image.naturalHeight)
+        || image.naturalWidth <= 0 || image.naturalHeight <= 0
+        || image.getAttribute('src') !== snapshot.src
+        || (image.currentSrc && image.currentSrc !== image.src)) return null;
+      const card = image.closest<HTMLElement>('.pet-card');
+      if (!card) return null;
+      return resolvePetHitTestGeometry({ card, image, point: args.point, alphaThreshold });
+    }
+    return { point: args.point, cardRect: args.cardRect, opacity: 1 };
+  }
+
+  function resolveRasterHit(args: PetHitTestArgs, snapshot: PetHitTestSnapshot, raster: AlphaRaster): boolean {
+    const geometry = resolveHitGeometry(args, snapshot);
+    if (!geometry) return false;
+    return isAlphaHit(raster, mapViewportPointToImagePixel(geometry.point, geometry.cardRect, raster), alphaThreshold / geometry.opacity);
   }
 
   return {
-    async isInteractiveAt({ mode, cardRect, point }: PetHitTestArgs): Promise<boolean> {
-      const raster = await getRasterPromise(getHitTestTargetMode(mode));
+    async isInteractiveAt(args: PetHitTestArgs): Promise<boolean> {
+      const snapshot = resolveHitSnapshot(args);
+      if (!snapshot || !resolveHitGeometry(args, snapshot)) {
+        return false;
+      }
+      const cacheKey = getRasterCacheKey(snapshot);
+      const entry = getRasterEntry(snapshot);
+      const raster = await entry.promise;
 
-      if (!raster) {
-        return point.x >= cardRect.left
-          && point.x <= cardRect.right
-          && point.y >= cardRect.top
-          && point.y <= cardRect.bottom;
+      // Legacy callers can change their resolver while decoding. Explicit
+      // renderer snapshots are checked against current visuals by the caller's
+      // request generation, without re-resolving a possibly different material.
+      if (
+        (args.snapshot === undefined && getRasterCacheKey(resolveSnapshot(getHitTestTargetMode(args.mode))) !== cacheKey)
+        || entry.status !== 'ready'
+        || !raster
+      ) {
+        return false;
       }
 
-      return isAlphaHit(raster, mapViewportPointToImagePixel(point, cardRect, raster), alphaThreshold);
+      // Sample live DOM geometry after decode; CSS motion may have advanced
+      // while awaiting the raster, even if the source itself is unchanged.
+      return resolveRasterHit(args, snapshot, raster);
+    },
+    isInteractiveAtSettled: resolveSettledHit,
+    invalidate() {
+      for (const entry of rasterCache.values()) {
+        if (entry.status !== 'failed') {
+          continue;
+        }
+        entry.retryAt = 0;
+      }
     },
   };
 }
 
-async function loadAlphaRaster(imageUrl: string): Promise<AlphaRaster | null> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return null;
+type PetHitTestRasterFailureKind = 'unsupported' | 'image-not-ready' | 'decode' | 'timeout' | 'canvas-context' | 'draw-image' | 'get-image-data' | 'security-error' | 'unknown';
+
+class PetHitTestRasterError extends Error {
+  constructor(
+    readonly kind: PetHitTestRasterFailureKind,
+    message: string,
+    readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = 'PetHitTestRasterError';
+  }
+}
+
+function resolveRasterFailureKind(error: unknown): PetHitTestRasterFailureKind {
+  if (error instanceof PetHitTestRasterError) {
+    return error.kind;
+  }
+  return 'unknown';
+}
+
+function sourceFingerprint(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = Math.imul(hash ^ value.charCodeAt(index), 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function sourceKind(value: string): string {
+  const scheme = value.match(/^([a-z][a-z\d+.-]*):/i)?.[1].toLowerCase();
+  return scheme && ['asset', 'http', 'https', 'data', 'blob', 'file'].includes(scheme) ? scheme : 'path';
+}
+
+function createRasterDiagnosticPayload({
+  snapshot,
+  phase,
+  attempt,
+  retry,
+}: PetHitTestRasterDiagnostic): Record<string, string | number | boolean> {
+  return {
+    assetKeyRef: sourceFingerprint(snapshot.assetKey),
+    srcRef: sourceFingerprint(snapshot.src),
+    hitTestSrcRef: sourceFingerprint(snapshot.hitTestSrc),
+    srcKind: sourceKind(snapshot.src),
+    hitTestSrcKind: sourceKind(snapshot.hitTestSrc),
+    phase,
+    attempt,
+    retry,
+  };
+}
+
+async function loadAlphaRaster(imageUrl: string): Promise<AlphaRaster> {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof Image === 'undefined') {
+    throw new PetHitTestRasterError('unsupported', 'alpha hit-test requires a browser document');
   }
 
   const image = await loadImage(imageUrl);
+  if (!Number.isFinite(image.naturalWidth) || !Number.isFinite(image.naturalHeight) || image.naturalWidth <= 0 || image.naturalHeight <= 0) {
+    throw new PetHitTestRasterError('image-not-ready', 'Image has no decoded dimensions');
+  }
   const canvas = document.createElement('canvas');
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
 
-  const context = canvas.getContext('2d');
+  let context: CanvasRenderingContext2D | null;
+  try {
+    context = canvas.getContext('2d');
+  } catch (error) {
+    throw new PetHitTestRasterError('canvas-context', 'Canvas 2D context failed', error);
+  }
   if (!context) {
-    return null;
+    throw new PetHitTestRasterError('canvas-context', 'Canvas 2D context unavailable');
   }
 
-  context.drawImage(image, 0, 0);
-  const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+  try {
+    context.drawImage(image, 0, 0);
+  } catch (error) {
+    throw new PetHitTestRasterError('draw-image', 'Canvas drawImage failed', error);
+  }
+
+  let imageData: ImageData;
+  try {
+    imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+  } catch (error) {
+    // DOMException can come from a different realm and need not extend Error.
+    const securityError = typeof error === 'object' && error !== null && 'name' in error && error.name === 'SecurityError';
+    throw new PetHitTestRasterError(securityError ? 'security-error' : 'get-image-data', 'Canvas getImageData failed', error);
+  }
   const alpha = new Uint8ClampedArray(canvas.width * canvas.height);
 
   for (let sourceIndex = 3, alphaIndex = 0; sourceIndex < imageData.data.length; sourceIndex += 4, alphaIndex += 1) {
@@ -159,16 +392,46 @@ async function loadAlphaRaster(imageUrl: string): Promise<AlphaRaster | null> {
 
 async function loadImage(imageUrl: string): Promise<HTMLImageElement> {
   const image = new Image();
-  image.src = imageUrl;
-
-  if (typeof image.decode === 'function') {
-    await image.decode();
-    return image;
-  }
-
+  // 导入套组素材经 asset protocol（asset://localhost）提供时必须以 anonymous
+  // 加载，否则 canvas 被跨域污染，getImageData 提取 alpha 栅格时抛
+  // SecurityError，命中测试只能安全穿透，直到后续重试成功。
+  image.crossOrigin = 'anonymous';
   await new Promise<void>((resolve, reject) => {
-    image.addEventListener('load', () => resolve(), { once: true });
-    image.addEventListener('error', () => reject(new Error(`Failed to load image: ${imageUrl}`)), { once: true });
+    let settled = false;
+    const supportsDecode = typeof image.decode === 'function';
+    const settle = (error?: PetHitTestRasterError) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (!supportsDecode) {
+        image.removeEventListener('load', onLoad);
+        image.removeEventListener('error', onError);
+      }
+      if (error) reject(error);
+      else resolve();
+    };
+    const onLoad = () => settle();
+    const onError = () => settle(new PetHitTestRasterError('decode', 'Image load failed'));
+    const timeout = setTimeout(() => settle(new PetHitTestRasterError('timeout', 'Image load timed out')), IMAGE_LOAD_TIMEOUT_MS);
+
+    // Cached resources can dispatch load immediately when src is assigned.
+    if (!supportsDecode) {
+      image.addEventListener('load', onLoad, { once: true });
+      image.addEventListener('error', onError, { once: true });
+    }
+    try {
+      image.src = imageUrl;
+      if (supportsDecode) {
+        Promise.resolve(image.decode()).then(onLoad, (error: unknown) => {
+          settle(new PetHitTestRasterError('decode', 'Image decode failed', error));
+        });
+      } else if (image.complete) {
+        if (image.naturalWidth > 0 && image.naturalHeight > 0) onLoad();
+        else settle(new PetHitTestRasterError('image-not-ready', 'Complete image has no decoded dimensions'));
+      }
+    } catch (error) {
+      settle(new PetHitTestRasterError('decode', 'Image loading failed', error));
+    }
   });
 
   return image;

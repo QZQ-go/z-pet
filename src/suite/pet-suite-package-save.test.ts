@@ -47,4 +47,12 @@ describe("pet-suite-package-save", () => {
 
 		expect(invokeMock).not.toHaveBeenCalled();
 	});
+
+	it('preserves the structured native policy error when write access is denied', async () => {
+		saveMock.mockResolvedValue('/tmp/pet.zpet');
+		invokeMock.mockRejectedValue(JSON.stringify({ code: 'ipc-denied', stage: 'authorization', retryable: false, message: 'Denied window' }));
+		await expect(savePetSuitePackageArchive(new Uint8Array([1]), 'pet.zpet')).rejects.toMatchObject({
+			code: 'ipc-denied', stage: 'authorization', retryable: false, message: 'Denied window',
+		});
+	});
 });

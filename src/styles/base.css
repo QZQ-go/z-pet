@@ -6,25 +6,20 @@
   --pet-stage-width: calc(var(--pet-subject-base-width) * var(--pet-scale));
   --pet-stage-height: calc(var(--pet-subject-base-height) * var(--pet-scale));
   --pet-scale: 1;
-  --pet-breathe-duration: 4.8s;
-  --pet-sway-duration: 5.6s;
-  --pet-menu-border: rgba(38, 37, 30, 0.1);
-  --pet-menu-border-strong: rgba(38, 37, 30, 0.18);
-  --pet-menu-fill: rgba(242, 241, 237, 0.94);
-  --pet-menu-fill-strong: rgba(235, 234, 229, 0.98);
-  --pet-menu-hover-fill: rgba(255, 255, 255, 0.72);
-  --pet-menu-shadow: 0 20px 48px rgba(38, 37, 30, 0.12), 0 8px 18px rgba(38, 37, 30, 0.06);
-  --pet-menu-text: #26251e;
-  --pet-menu-muted: rgba(38, 37, 30, 0.55);
-  --pet-context-menu-border: rgba(15, 23, 42, 0.1);
-  --pet-context-menu-border-strong: rgba(15, 23, 42, 0.16);
-  --pet-context-menu-fill: rgba(255, 255, 255, 0.78);
-  --pet-context-menu-hover-fill: rgba(15, 23, 42, 0.06);
-  --pet-context-menu-shadow: 0 10px 24px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
-  --pet-context-menu-text: rgba(15, 23, 42, 0.92);
+  /*
+   * 桌宠域 token（ZP-2026-0097.5 批次 D）：值改为 canonical `--pet-ui-*` 语义映射，
+   * light/dark 由主题 token 自动跟随；html/body/#app 仍保持透明，不承载主题背景。
+   * 几何 token（resize padding / corner 尺寸 / visual ratio）与名称保持兼容。
+   */
+  --pet-context-menu-border: var(--pet-ui-border);
+  --pet-context-menu-border-strong: var(--pet-ui-border-strong);
+  --pet-context-menu-fill: color-mix(in srgb, var(--pet-ui-surface) 78%, transparent);
+  --pet-context-menu-hover-fill: color-mix(in srgb, var(--pet-ui-text) 6%, transparent);
+  --pet-context-menu-shadow: var(--pet-ui-shadow-soft), var(--pet-ui-shadow-tooltip);
+  --pet-context-menu-text: var(--pet-ui-content-primary);
   --pet-resize-frame-padding: 10px;
-  --pet-resize-frame-stroke: rgba(15, 23, 42, 0.16);
-  --pet-resize-frame-highlight: rgba(255, 255, 255, 0.22);
+  --pet-resize-frame-stroke: var(--pet-ui-border-strong);
+  --pet-resize-frame-highlight: color-mix(in srgb, var(--pet-ui-surface) 22%, transparent);
   --pet-resize-corner-stroke: rgba(255, 255, 255, 0.94);
   --pet-resize-corner-size: clamp(24px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * 0.09), 38px);
   --pet-resize-corner-thickness: 3px;
@@ -32,9 +27,9 @@
   --pet-visual-top-ratio: 0.073340;
   --pet-visual-right-ratio: 0.786789;
   --pet-visual-bottom-ratio: 0.955199;
-  --pet-menu-danger: rgba(104, 61, 48, 0.82);
-  --pet-menu-danger-hover: #cf2d56;
-  --pet-overlay-stroke: rgba(255, 255, 255, 0.42);
+  /* 危险操作沿用领域名，直接映射 status danger；resize 括角白描边保持对比度，不随主题翻转。 */
+  --pet-menu-danger: var(--pet-ui-status-danger);
+  --pet-menu-danger-hover: var(--pet-ui-status-danger-hover);
   font-family: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
   color: #111;
   background: transparent;
@@ -52,6 +47,11 @@ body,
   margin: 0;
   background: transparent;
   overflow: hidden;
+}
+
+/* UA 控件跟随主题，document 的 canvas color-scheme 保持 light，避免透明宿主被暗色画布填充。 */
+:root[data-pet-theme="dark"] #app {
+  color-scheme: dark;
 }
 
 body {

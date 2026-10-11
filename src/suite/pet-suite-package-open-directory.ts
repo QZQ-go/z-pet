@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invokeTauriCommand } from '../shell/tauri-command-policy';
 import { open } from "@tauri-apps/plugin-dialog";
 import type { PetSuitePackageSourceEntries } from "./pet-suite-package-source";
 import { createImportedSuitePackageId } from "./pet-suite-package-open";
@@ -47,7 +47,7 @@ export async function openPetSuitePackageDirectoryWithResult(
 	let entries: PetSuitePackageSourceEntries;
 	try {
 		entries = normalizeTauriDirectoryEntries(
-			await invoke<TauriSuitePackageDirectoryEntry[]>(
+			await invokeTauriCommand<TauriSuitePackageDirectoryEntry[]>(
 				"read_suite_package_directory",
 				{ path },
 			),

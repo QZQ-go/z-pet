@@ -4,10 +4,15 @@ import {
 	createPortablePetAiPersona,
 	type PetAiPersona,
 } from "../ai/pet-ai-persona";
-import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
+import type {
+	ImportedPetSuitePackageSummary,
+	ImportPetSuitePackageArchiveFailureReason,
+} from "../suite/pet-suite-package-import";
 import type { LocalDiagnosticPayload } from "../diagnostics/local-diagnostics";
+import type { PetKnowledgeSkill } from "../ai/pet-knowledge-skill";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
 import {
+	diagnosePetSuitePackageBundleEntriesFailureReason,
 	importPetSuitePackageArchiveWithResult,
 	importPetSuitePackageBundleWithResult,
 	type ImportPetSuitePackageBundleOptions,
@@ -24,7 +29,6 @@ import {
 import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import { resolveActivePetSuite } from "./panels";
 
 export type PetSuitePackageExportResult =
 	| { status: "saved"; path: string }
@@ -34,11 +38,17 @@ export type PetSuitePackageExportResult =
 export type PetSuitePackageImportFailureReason =
 	| "open-failed"
 	| "archive-invalid"
-	| "required-appearance-missing";
+	| "required-appearance-missing"
+	| "legacy-package-version"
+	| "missing-action-routes"
+	| "invalid-action-routes"
+	| "invalid-action-templates"
+	| "invalid-manifest";
 
 export interface PetSuitePackageExporter {
-	exportActiveSuite(
+	exportSuite(
 		preferences: PetPreferences,
+		suiteId: string,
 	): Promise<PetSuitePackageExportResult>;
 }
 
@@ -67,6 +77,8 @@ export interface OpenedPetSuitePackageReview {
 	};
 	// Sanitized package persona without the private memory summary, shown for review before enabling.
 	persona?: PetAiPersona;
+	// Sanitized package lore skill shown for review (source / spoiler policy / length) before enabling.
+	knowledgeSkill?: PetKnowledgeSkill;
 	preview?: {
 		kind: "package-preview" | "asset-fallback";
 		mime: PetSuitePackageAssetMime;
@@ -99,10 +111,12 @@ export interface OpenedPetSuitePackageDirectory {
 }
 
 export interface PetSuitePackageImportContext {
-	refreshPreferences?: () => PetPreferences;
+	refreshPreferences?: () => Promise<PetPreferences>;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	// Only the reviewed import flow sets this after the user inspects and enables the package persona.
 	trustImportedPersona?: boolean;
+	// Only the reviewed import flow sets this after the user inspects and enables the package lore.
+	trustImportedKnowledgeSkill?: boolean;
 }
 
 export interface PetSuitePackageImporter {
@@ -131,11 +145,27 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 	const driver = createTauriAppDataAssetStoreDriver();
 
 	return {
-		async exportActiveSuite(preferences) {
-			const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
+		async exportSuite(preferences, suiteId) {
+			const suite = preferences.suiteLibrary.suites.find(
+				(candidate) => candidate.id === suiteId,
+			);
+			if (!suite) {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-export-failed",
+					severity: "warn",
+					message: "failed to create pet suite package archive",
+					payload: {
+						suiteId,
+					},
+				});
+				return { status: "failed" };
+			}
+
 			const archiveBytes = await exportActivePetSuitePackageArchive(
 				preferences,
 				driver,
+				suiteId,
 			);
 			if (!archiveBytes) {
 				recordRendererDiagnostic({
@@ -144,7 +174,7 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 					severity: "warn",
 					message: "failed to create pet suite package archive",
 					payload: {
-						suiteId: activeSuite.id,
+						suiteId,
 					},
 				});
 				return { status: "failed" };
@@ -152,7 +182,7 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 
 			const savedPath = await savePetSuitePackageArchive(
 				archiveBytes,
-				`${sanitizeSuitePackageFileName(activeSuite.name)}.zpet`,
+				`${sanitizeSuitePackageFileName(suite.name)}.zpet`,
 			);
 
 			if (!savedPath) {
@@ -162,7 +192,7 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 					severity: "info",
 					message: "pet suite package export save was cancelled",
 					payload: {
-						suiteId: activeSuite.id,
+						suiteId,
 					},
 				});
 			}
@@ -369,7 +399,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 		openedPackage: OpenedPetSuitePackageArchive,
 		context?: PetSuitePackageImportContext,
 	): Promise<PetSuitePackageImportResult> {
-		const latestPreferences = context?.refreshPreferences?.() ?? preferences;
+		const latestPreferences = (await context?.refreshPreferences?.()) ?? preferences;
 		const importResult = await importPetSuitePackageArchiveWithResult(
 			latestPreferences,
 			openedPackage.bytes,
@@ -379,6 +409,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				createPackageInstanceId: () => createImportedSuitePackageInstanceId(),
 				sourceKind: openedPackage.sourceKind,
 				trustImportedPersona: context?.trustImportedPersona,
+				trustImportedKnowledgeSkill: context?.trustImportedKnowledgeSkill,
 			},
 		);
 
@@ -422,9 +453,12 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 		openedPackage: OpenedPetSuitePackageDirectory,
 		context?: PetSuitePackageImportContext,
 	): Promise<PetSuitePackageImportResult> {
-		const latestPreferences = context?.refreshPreferences?.() ?? preferences;
+		const latestPreferences = (await context?.refreshPreferences?.()) ?? preferences;
 		const bundle = createPetSuitePackageBundleFromEntries(openedPackage.entries);
 		if (!bundle) {
+			const reason = resolvePackageImportFailureReason(
+				diagnosePetSuitePackageBundleEntriesFailureReason(openedPackage.entries),
+			);
 			recordRendererDiagnostic({
 				surface: "console",
 				category: "suite-package-import-failed",
@@ -432,10 +466,10 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				message: "failed to inspect pet suite package directory",
 				payload: {
 					packageId: openedPackage.packageId,
-					reason: "archive-invalid",
+					reason,
 				},
 			});
-			return { status: "failed", reason: "archive-invalid" };
+			return { status: "failed", reason };
 		}
 
 		const importResult = await importPetSuitePackageBundleWithResult(
@@ -447,6 +481,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				createPackageInstanceId: () => createImportedSuitePackageInstanceId(),
 				sourceKind: "directory",
 				trustImportedPersona: context?.trustImportedPersona,
+				trustImportedKnowledgeSkill: context?.trustImportedKnowledgeSkill,
 			},
 		);
 
@@ -583,6 +618,7 @@ function createOpenedPetSuitePackageReviewFromBundle({
 	const persona = bundle.manifest.suite.aiPersona
 		? createPortablePetAiPersona(bundle.manifest.suite.aiPersona)
 		: undefined;
+	const knowledgeSkill = bundle.manifest.suite.knowledgeSkill;
 
 	return {
 		status: "opened",
@@ -600,12 +636,17 @@ function createOpenedPetSuitePackageReviewFromBundle({
 				galleryItemCount: bundle.manifest.suite.galleryItems.length > 0
 					? bundle.manifest.suite.galleryItems.length
 					: Object.keys(bundle.manifest.assets).length,
-				materialPoolCount: bundle.manifest.suite.actionGroupMaterialPools?.length,
+				routeCount: bundle.manifest.suite.actionRoutes.routes.length,
 				hasPreview: Boolean(bundle.preview),
 			},
 			...(persona
 				? {
 						persona,
+					}
+				: {}),
+			...(knowledgeSkill
+				? {
+						knowledgeSkill,
 					}
 				: {}),
 			...(preview
@@ -653,7 +694,7 @@ function hasRequiredPackageAppearanceSlots(
 }
 
 function resolvePackageImportFailureReason(
-	reason: "required-appearance-missing" | undefined,
+	reason: ImportPetSuitePackageArchiveFailureReason | undefined,
 ): Exclude<PetSuitePackageImportFailureReason, "open-failed"> {
 	return reason ?? "archive-invalid";
 }
@@ -678,8 +719,8 @@ function createSuitePackageImportDiagnosticPayload({
 					suiteName: summary.suiteName,
 					assetCount: summary.assetCount,
 					galleryItemCount: summary.galleryItemCount,
-					...(summary.materialPoolCount !== undefined
-						? { materialPoolCount: summary.materialPoolCount }
+					...(summary.routeCount !== undefined
+						? { routeCount: summary.routeCount }
 						: {}),
 					hasPreview: summary.hasPreview,
 				}

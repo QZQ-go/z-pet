@@ -6,7 +6,8 @@ import { AiTextStreamError, type AiChatStreamMessage, type AiTextStreamRunner } 
 import type { AiGatewayService, AiGatewayServiceTextChatInput } from '../ai/ai-gateway-service';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
-import { savePetPreferences } from '../state/pet-preferences';
+import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES } from './pet-chat-ai-message-projection';
+import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 
 function createStorageStub(): Storage {
@@ -45,8 +46,51 @@ async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChat
 }
 
 describe('pet chat AI responder', () => {
-  it('uses the captured conversation account even when another account is the global default', async () => {
-    const settings = createMemoryAiSettingsStore();
+  it('counts persona and skill context in the total request budget while retaining the latest user turn', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'current-suite',
+      aiPersona: {
+        schemaVersion: 1,
+        identity: { name: '小火花' },
+        soul: { coreTraits: ['温柔'] },
+        speechStyle: { tone: '轻快' },
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1', 'turn-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    const history: AiChatStreamMessage[] = Array.from({ length: 45 }, (_, index) => ({
+      role: index % 2 === 0 ? 'user' as const : 'assistant' as const,
+      content: `历史消息 ${index} ${'背景'.repeat(700)}`,
+    }));
+    history.push({ role: 'user', content: '当前问题必须保留' });
+    await collectEvents(responder({ messages: history }));
+
+    const messages = requests[0]?.messages ?? [];
+    const totalChars = messages.reduce((sum, message) => sum + getAiMessageSize(message), 0);
+    expect(totalChars).toBeLessThanOrEqual(MAX_AI_CONTEXT_CHARS);
+    expect(messages.length).toBeLessThanOrEqual(MAX_AI_CONTEXT_MESSAGES);
+    expect(messages[messages.length - 1]).toEqual({ role: 'user', content: '当前问题必须保留' });
+    expect(messages.some((message) => typeof message.content === 'string' && message.content.startsWith('[Temporary conversation summary]'))).toBe(true);
+  });
+
+  it('uses the captured conversation account even when another account is the global default', async () => {    const settings = createMemoryAiSettingsStore();
     const first = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'First', modelId: 'shared', baseURL: 'https://first.example/v1' });
     const selected = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'Selected', modelId: 'shared', baseURL: 'https://selected.example/v1' });
     settings.setDefaultChatModel({ configurationId: first.id, modelId: 'shared' });
@@ -266,8 +310,141 @@ describe('pet chat AI responder', () => {
     expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
   });
 
-  it('prepends only the app capability prompt for an empty suite persona', async () => {
+  it('appends matched lore excerpts to the system prompt and traces knowledge recall', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
+    const appendTrace = vi.fn();
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'suite-firefly',
+      aiPersona: {
+        schemaVersion: 1,
+        identity: { name: '小火花' },
+        soul: { coreTraits: ['温柔'] },
+        speechStyle: { tone: '轻快' },
+      },
+      knowledgeSkill: {
+        schemaVersion: 1,
+        kind: 'lore',
+        text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。\n\n# 乌尔比安\n\n乌尔比安是灯塔的守望者。',
+        source: '作者手记',
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({
+      conversationId: 'session-1',
+      messageId: 'message-1',
+      traceId: 'trace-1',
+      appendTrace,
+      messages: [
+        { role: 'user', content: '流萤你以前在星穹列车上做什么？' },
+      ],
+    }));
+
+    const systemMessage = requests[0]?.messages[0];
+    expect(systemMessage).toMatchObject({ role: 'system' });
+    expect(systemMessage?.content).toContain('Name: 小火花');
+    expect(systemMessage?.content).toContain('--- BEGIN SUITE CHARACTER KNOWLEDGE (read-only lore excerpts) ---');
+    expect(systemMessage?.content).toContain('[excerpt 1 — 星穹列车]');
+    expect(systemMessage?.content).toContain('见习队员');
+    expect(systemMessage?.content).not.toContain('乌尔比安');
+    expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '流萤你以前在星穹列车上做什么？' });
+    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'knowledge-recall',
+      result: 'ok',
+      traceId: 'trace-1',
+      payloadSummary: expect.objectContaining({ totalChunks: 2, injectedChars: expect.any(Number) }),
+    }));
+  });
+
+  it('skips lore injection when nothing matches and never consults it for suppressed persona requests', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const appendTrace = vi.fn();
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const knowledgeSkill = {
+      schemaVersion: 1,
+      kind: 'lore',
+      text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。',
+    } as const;
+    const createResponder = (suppressPersona?: boolean) => createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'suite-firefly',
+      knowledgeSkill,
+      ...(suppressPersona ? { suppressPersona } : {}),
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(createResponder()({
+      messages: [{ role: 'user', content: '今天天气怎么样' }],
+    }));
+    expect(requests[0]?.messages[0]?.content).not.toContain('SUITE CHARACTER KNOWLEDGE');
+
+    await collectEvents(createResponder(true)({
+      messages: [{ role: 'user', content: '流萤在星穹列车上做什么？' }],
+    }));
+    expect(requests[1]?.messages[0]?.role).toBe('user');
+    expect(appendTrace).not.toHaveBeenCalled();
+  });
+
+  it('keeps a responder on its captured lore snapshot across suite switches', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'suite-a',
+      knowledgeSkill: {
+        schemaVersion: 1,
+        kind: 'lore',
+        text: '# 套组A专属\n\n只有套组A的档案提到荧光海。',
+      },
+      createId: () => 'fixed-id',
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: '荧光海是什么？' }] }));
+
+    expect(requests[0]?.messages[0]?.content).toContain('套组A专属');
+  });
+
+  it('prepends only the app capability prompt for an empty suite persona', async () => {    const requests: AiGatewayServiceTextChatInput[] = [];
     const service: AiGatewayService = {
       streamTextChat(input) {
         requests.push(input);
@@ -388,7 +565,7 @@ describe('pet chat AI responder', () => {
     });
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
-      petPreferencesStorage: storage,
+      petPreferencesSnapshot: loadPetPreferences(storage),
       aiSettingsStore: createMemoryAiSettingsStore({
         providerId: 'openai-compatible',
         modelId: 'local-model',
@@ -451,7 +628,7 @@ describe('pet chat AI responder', () => {
     });
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
-      petPreferencesStorage: storage,
+      petPreferencesSnapshot: loadPetPreferences(storage),
       aiSettingsStore: createMemoryAiSettingsStore({
         providerId: 'openai-compatible',
         modelId: 'local-model',
@@ -478,6 +655,73 @@ describe('pet chat AI responder', () => {
     expect(runnerRequests[0]?.messages[0]?.content).not.toContain('猫娘小Z');
   });
 
+  it('loads the active suite knowledge skill for the default responder from preference storage', async () => {
+    const storage = createStorageStub();
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+      gallerySystemItemNames: {},
+      dividerPercent: 50,
+      suiteLibrary: {
+        activeSuiteId: 'firefly-suite',
+        suites: [
+          {
+            id: 'firefly-suite',
+            name: 'Q版流萤',
+            provenance: { type: 'user' },
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+            knowledgeSkill: {
+              schemaVersion: 1,
+              kind: 'lore',
+              text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。',
+            },
+          },
+        ],
+      },
+      localAppState: {
+        petScale: 1,
+        galleryItems: [],
+        gallerySystemItemNames: {},
+        dividerPercent: 50,
+      },
+    });
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const responder = await createDefaultPetChatAiResponder({
+      petPreferencesSnapshot: loadPetPreferences(storage),
+      aiSettingsStore: createMemoryAiSettingsStore({
+        providerId: 'openai-compatible',
+        modelId: 'local-model',
+        baseURL: 'http://localhost:11434/v1',
+      }),
+      credentialStore: createMemoryAiCredentialStore({
+        'openai-compatible': 'stored-compatible-key',
+      }),
+      runTextStream(request) {
+        runnerRequests.push(request);
+        return textDeltas('hello');
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: '流萤在星穹列车上做什么？' }] }));
+
+    expect(runnerRequests[0]?.messages[0]?.content).toContain('--- BEGIN SUITE CHARACTER KNOWLEDGE (read-only lore excerpts) ---');
+    expect(runnerRequests[0]?.messages[0]?.content).toContain('见习队员');
+  });
+
   it('rejects absent configuration even when a provider credential exists', async () => {
     const runTextStream = vi.fn();
     await expect(createDefaultPetChatAiResponder({
@@ -486,6 +730,107 @@ describe('pet chat AI responder', () => {
       runTextStream,
     })).rejects.toThrow('not configured');
     expect(runTextStream).not.toHaveBeenCalled();
+  });
+
+  it('injects visible skill metadata and loads explicit $name bodies with traces', async () => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const appendTrace = vi.fn();
+    const responder = await createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'local-model' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'key' }),
+      suiteId: 'suite-1',
+      skillsSnapshot: {
+        format: 'z-pet-skills-chat-snapshot',
+        version: 1,
+        skills: [
+          {
+            skillId: 'import/banana-image-gen',
+            name: 'banana-image-gen',
+            description: 'Generate images locally.',
+            fingerprint: 'a'.repeat(64),
+            body: 'Banana workflow body.',
+            bodyTruncated: false,
+          },
+          {
+            skillId: 'global:agents/notes',
+            name: 'notes',
+            description: 'Note helpers.',
+            fingerprint: 'b'.repeat(64),
+            body: 'Notes body.',
+            bodyTruncated: false,
+          },
+        ],
+      },
+      runTextStream(request) { runnerRequests.push(request); return textDeltas('ok'); },
+    });
+
+    await collectEvents(responder({
+      conversationId: 'session-1', messageId: 'user-1', traceId: 'trace-1', appendTrace,
+      messages: [{ role: 'user', content: '用 $banana-image-gen 帮我出图' }],
+    }));
+
+    const systemPrompt = runnerRequests[0].messages[0].content;
+    // Metadata lists all visible skills.
+    expect(systemPrompt).toContain('BEGIN Z-PET SKILL INDEX');
+    expect(systemPrompt).toContain('- notes: Note helpers.');
+    expect(systemPrompt).toContain('- banana-image-gen: Generate images locally.');
+    // Explicit invocation loads the body inside declared boundaries.
+    expect(systemPrompt).toContain('BEGIN Z-PET SKILL GUIDE');
+    expect(systemPrompt).toContain('Banana workflow body.');
+    expect(systemPrompt).not.toContain('Notes body.');
+    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'skill-metadata',
+      result: 'ok',
+      payloadSummary: expect.objectContaining({ skillCount: 2 }),
+    }));
+    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'skill-load',
+      result: 'ok',
+      payloadSummary: expect.objectContaining({
+        skillId: 'import/banana-image-gen',
+        fingerprint: 'a'.repeat(64),
+        sourceKind: 'import',
+        loaded: true,
+        truncated: false,
+      }),
+    }));
+  });
+
+  it('never consults skills for suppressPersona requests or without a snapshot', async () => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const appendTrace = vi.fn();
+    const options = {
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'local-model' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'key' }),
+      runTextStream(request: Parameters<AiTextStreamRunner>[0]) { runnerRequests.push(request); return textDeltas('ok'); },
+    } as const;
+    const snapshot = {
+      format: 'z-pet-skills-chat-snapshot' as const,
+      version: 1 as const,
+      skills: [{
+        skillId: 'global:agents/notes', name: 'notes', description: 'Note helpers.',
+        fingerprint: 'b'.repeat(64), body: 'Notes body.', bodyTruncated: false,
+      }],
+    };
+    const suppressed = await createDefaultPetChatAiResponder({
+      ...options,
+      skillsSnapshot: snapshot,
+      suppressPersona: true,
+    });
+    await collectEvents(suppressed({
+      conversationId: 's', messageId: 'm', traceId: 't', appendTrace,
+      messages: [{ role: 'user', content: '用 $notes 记录' }],
+    }));
+    expect(runnerRequests[0].messages[0].role).toBe('user');
+    expect(appendTrace).not.toHaveBeenCalledWith(expect.objectContaining({ step: 'skill-load' }));
+
+    runnerRequests.length = 0;
+    const withoutSnapshot = await createDefaultPetChatAiResponder(options);
+    await collectEvents(withoutSnapshot({
+      conversationId: 's', messageId: 'm', traceId: 't', appendTrace,
+      messages: [{ role: 'user', content: '用 $notes 记录' }],
+    }));
+    expect(runnerRequests[0].messages[0].content).not.toContain('Z-PET SKILL INDEX');
   });
 });
 

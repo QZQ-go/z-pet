@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { createIsolatedTauriConfig, createTauriDevInvocation, isolatedIdentifier } from "./launch-dev-pet.mjs";
 
 const launch = (args, env = process.env) => execFileSync(process.execPath, ["ops/launch-dev-pet.mjs", ...args, "--dry-run"], { encoding: "utf8", env });
 const supportsPi = (process.platform === "darwin" && process.arch === "arm64")
@@ -26,6 +27,35 @@ describe("development AI backend selection", () => {
     expect(output).not.toContain("unexpected");
     expect(output).not.toContain("ZPET_PI_FILE_TOOLS=1");
     expect(output).not.toContain("ZPET_PI_PET_FEEDBACK=1");
+  });
+  it("exposes an explicitly isolated Agent launch profile", () => {
+    const output = launch(["webview", "--isolated"]);
+    expect(output).toContain("[dev:pet] 模式: webview");
+    expect(output).toContain("dry-run 结束");
+  });
+  it("derives stable checkout-scoped identifiers and dev URL overrides", () => {
+    const identifier = isolatedIdentifier("Agent 2", "/tmp/z-pet-worktree");
+    const config = createIsolatedTauriConfig(1451, { profile: "Agent 2", cwd: "/tmp/z-pet-worktree" });
+    expect(identifier).toMatch(/^com\.qzq\.zpet\.agent-2\.[a-f0-9]{10}$/);
+    expect(config.identifier).toBe(identifier);
+    expect(config.build.devUrl).toBe("http://127.0.0.1:1451");
+    expect(config.build.beforeDevCommand).toContain("--port 1451");
+    expect(config.identifier).not.toBe("com.qzq.zpet");
+  });
+  it("invokes the local Tauri CLI directly without a shell wrapper", () => {
+    const invocation = createTauriDevInvocation();
+    expect(invocation.command).toBe(process.execPath);
+    expect(invocation.args).toEqual([
+      expect.stringContaining("node_modules/@tauri-apps/cli/tauri.js"),
+      "dev",
+    ]);
+    expect(invocation.shell).toBe(false);
+    expect(createTauriDevInvocation("/tmp/tauri.conf.json").args).toEqual([
+      expect.stringContaining("node_modules/@tauri-apps/cli/tauri.js"),
+      "dev",
+      "--config",
+      "/tmp/tauri.conf.json",
+    ]);
   });
   it("also permits explicit DComp plus Pi, but rejects incomplete backend options", () => {
     if (supportsPi) expect(launch(["dcomp", "--ai-backend", "pi"])).toContain("VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp");

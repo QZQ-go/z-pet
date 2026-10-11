@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { PET_STORY_FEATURE_ENABLED } from '../story/pet-story-feature';
+import { resolveNativeToolWindowChrome } from './window-chrome-policy';
 
 export const PET_STORY_WINDOW_LABEL = 'pet-story';
 
@@ -16,6 +17,8 @@ let opening: Promise<void> | undefined;
 
 /** Story is an independent singleton; daily chat and work keep running. */
 export function openPetStoryWindow(): Promise<void> {
+  // ZP-2026-0099：异闻簿产品线冻结，窗口创建通道关闭；直接调用不再产生窗口。
+  if (!PET_STORY_FEATURE_ENABLED) return Promise.resolve();
   if (opening) return opening;
   opening = (async () => {
     if (!('__TAURI_INTERNALS__' in window)) {
@@ -31,9 +34,8 @@ export function openPetStoryWindow(): Promise<void> {
     const storyWindow = new WebviewWindow(PET_STORY_WINDOW_LABEL, {
       url: buildPetStoryUrl(), title: '小Z的异闻簿',
       width: 1180, height: 760, minWidth: 760, minHeight: 560,
-      center: true, resizable: true, decorations: true,
-      titleBarStyle: 'overlay', hiddenTitle: true,
-      trafficLightPosition: new LogicalPosition(16, 18),
+      center: true, resizable: true,
+      ...resolveNativeToolWindowChrome(),
       transparent: false, visible: false, focus: false,
     });
     await new Promise<void>((resolve, reject) => {

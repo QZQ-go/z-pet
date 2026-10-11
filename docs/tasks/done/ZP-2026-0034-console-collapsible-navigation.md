@@ -4,7 +4,7 @@ Title: 控制台可折叠导航
 Created: 2026-09-16
 Updated: 2026-09-16
 Scope: console shell, blueprint navigation, layout preferences
-Related: docs/tasks/verifying/ZP-2026-0033-console-shell-refinement.md
+Related: docs/tasks/done/ZP-2026-0033-console-shell-refinement.md
 
 # 控制台可折叠导航
 

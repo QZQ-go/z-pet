@@ -351,11 +351,12 @@ describe("AI Gateway service", () => {
       credentialSource: "z-pet-local-file",
     })
 
+    // ZP-2026-0085：openai-compatible 默认 native route——诊断请求不携带
+    // 明文 key，凭据由原生命令在请求时解析。
     expect(calls).toEqual([
       {
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
-        apiKey: "stored-compatible-key",
         baseURL: "https://api.wecodemaster.com/v1",
       },
     ])
@@ -364,5 +365,49 @@ describe("AI Gateway service", () => {
       modelId: "openai/gpt-5.5",
       baseURL: "https://api.wecodemaster.com/v1",
     }))).not.toContain("stored-compatible-key")
+  })
+
+  test("resolves a single plaintext key only for sdk-fetch connection tests", async () => {
+    const calls: unknown[] = []
+    const gateway = createAiGatewayService({
+      env: {},
+      credentialStore: createMemoryAiCredentialStore({
+        "ai-connection:weocode": "stored-wecode-key",
+      }),
+      runTextStream() {
+        return textStream("unexpected")
+      },
+      testConnection(request) {
+        calls.push(request)
+        return Promise.resolve({
+          ok: true,
+          providerId: request.providerId,
+          modelId: request.modelId,
+          baseURL: request.baseURL ?? "",
+          apiFormat: "ai-sdk-adapter-fallback",
+          endpointKind: "sdk-adapter",
+          credentialSource: "stored",
+        })
+      },
+    })
+
+    await expect(gateway.testConnection({
+      providerId: "openai",
+      modelId: "gpt-5.5",
+      credentialRef: "ai-connection:weocode",
+      baseURL: "https://api.wecodemaster.com/v1",
+    })).resolves.toMatchObject({ ok: true, credentialSource: "stored" })
+
+    // sdk fetch 路径（openai 预设默认 adapter fallback）仍会把按需解析的
+    // 明文 key 交给 runner。
+    expect(calls).toEqual([
+      {
+        providerId: "openai",
+        modelId: "gpt-5.5",
+        credentialRef: "ai-connection:weocode",
+        apiKey: "stored-wecode-key",
+        baseURL: "https://api.wecodemaster.com/v1",
+      },
+    ])
   })
 })

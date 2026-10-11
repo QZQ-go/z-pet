@@ -1,0 +1,89 @@
+# 开源发行 Release Checklist
+
+> 维护人：qzq
+> 最后更新：2026-10-10（ZP-2026-0112：新增桌面发行与应用内更新硬门禁）
+> 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
+
+## 桌面 updater 发行门禁（ZP-2026-0112）
+
+正式 Release 由维护者手工触发。提交、合并和 tag 不会上传正式资产或推进更新清单。完成 macOS Apple Silicon 与 Windows x64 受控构建后，把同一批已签名产物放入临时 artifact 目录，并运行：
+
+```bash
+npm run release:manifests -- \
+  --version <version> \
+  --artifact-dir <artifact-dir> \
+  --github-base-url https://github.com/QZQ/z-pet/releases/download/v<version> \
+  --gitea-base-url https://qzq.zone/gitea/QZQ/z-pet/releases/download/v<version> \
+  --output-dir <manifest-dir>
+```
+
+命令中的 `--github-base-url` / `--gitea-base-url` 是当前版本 artifact 的下载基址，只用于填充 `latest.json` 中的包 URL；它们不是客户端长期访问的 feed endpoint。生成的两个清单在各自源的全部资产上传完成后，还必须发布到稳定的 `latest.json` 地址（例如 `releases/latest/download/latest.json` 或受控静态路径），应用配置只指向这些稳定 HTTPS endpoint。
+
+### 发布前与产物
+
+- 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。
+- 在受控环境按固定 commit 完成 macOS Apple Silicon 与 Windows x64 构建，并保留构建日志、版本、架构和产物文件名。Windows 构建不依赖已下线的 CI runner。
+- 首版官方渠道为 macOS `.app` / `.dmg` 与 Windows NSIS `.exe`；不上传 MSI，不承诺 Linux 官方更新。macOS 使用 ad-hoc 签名，Windows 不做 Authenticode 签名；这些平台签名边界不能替代 updater `.sig` 硬门禁。
+- 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致；私钥、密码和上传凭据只能从 qzq 控制的 CI secret 或受控发布环境取用，工作区、构建产物和发布说明不得出现私钥或密码。
+- 该 gate 强制使用 HTTPS，拒绝 MSI，并生成 `github/latest.json`、`gitea/latest.json` 与 `artifacts.sha256.json`。先核对 SHA-256 后把同一份 artifact 和对应签名上传到两个源；确认两个源资产齐全、版本相同且签名一致后，分别发布对应的 `latest.json`。缺包、缺签名、镜像不同步或校验不一致时不得推进任一源清单。
+
+### 客户端和真实包验收
+
+- 在真实 macOS 包上验证首次安装允许步骤、ad-hoc 签名、应用内更新和更新后重启；发布说明记录系统安全提示，不把 updater `.sig` 当作 Developer ID、notarization 或 Gatekeeper 通过证明。
+- 在真实 Windows NSIS `.exe` 上验证首次安装、应用内更新和重启；发布说明记录未知发布者 / SmartScreen 及额外确认步骤，不声称 Authenticode 已签名。
+- 验证更新状态、手动检查、下载进度、下载完成后不自动退出、重试和失败恢复。验证当前版本在签名错误、清单失效、包不可达、持续低速、镜像不同步时仍可运行。
+- 验证 GitHub 不可达或持续低速时最多切换一次 Gitea，并确认原下载请求已真正中止、资源已回收；切源不得降级，坏签名不得按网络失败静默处理。Linux 自行构建时更新服务应返回 `unsupported` 且不访问官方清单。
+- 更新前确认 app local data、套组、偏好、聊天历史和凭据已持久化；更新后读取结果与更新前一致。未完成真实 macOS / Windows 包验收时不得把任务或发行标记为完成。
+
+### 发布回执
+
+- 将版本、commit、目标平台 / 架构、两源清单地址、产物 SHA-256、签名验收、安装 / 更新 / 重启结果、未覆盖平台和剩余风险写入脱敏发布说明或本机 `local/` 报告；截图和原始包不入 Git。
+- 任一 P0 验收失败、签名失败、资产缺失、镜像不同步或数据连续性失败，都必须阻止正式发布并修复后重新执行本节全部门禁。
+
+## 硬门禁（任何一项失败都不得发行）
+
+1. **AI 模型配置发行 E2E（ZP-2026-0093）**：
+
+   ```bash
+   npm run ops:ai-release-e2e
+   ```
+
+   - 在隔离 identifier（`com.qzq.zpet.e2e`）+ 隔离 HOME 下，结合仅监听 `127.0.0.1` 的 loopback provider fixture（动态端口，无真实网络 / Key / 账单）运行六组动作：`fresh → configure → restart → cross-window → backup → cleanup`。
+   - 任何动作内的检查失败、编排层 fixture / secret 断言失败，脚本以非零码退出并输出 `release gate must block`；此时不得打 tag、不得发布安装包。
+   - 通过后把脱敏报告（`local/e2e/ai-release-e2e/<timestamp>/report.md`）的关键结论摘录进发布说明草稿：平台、版本 / commit、入口命令、通过的动作与检查数、未覆盖平台与剩余风险。报告与截图不入 Git。
+   - 覆盖矩阵与边界见 [ZP-2026-0093](../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)；fixture 行为契约见 `ops/ai-loopback-provider-fixture.mjs` 与其测试。
+
+2. **既有持久化门禁**：
+
+   ```bash
+   npm run ops:ai-persistence-e2e   # 保存 → 冷重启读回（ZP-2026-0084）
+   npm run ops:preferences-e2e     # preferences 隔离 canonical（ZP-2026-0069）
+   ```
+
+3. **仓库通用门禁**：
+
+   ```bash
+   npm test
+   npm run build
+   npm run docs:check
+   ```
+
+   Rust 侧按变更范围补 `cargo test --lib`（发行前至少在打包目标平台各跑一次）。
+
+## 真实 Provider 补充验收（可选，不能替代门禁）
+
+真实账号只作为显式补充证据：由维护者手工在真实安装包上完成一次「保存 Key → 重启 → 首条消息」与一次「错误 Key → 修复」。不得把真实账号结果记录为密钥、正文或截图；provider 波动 / 限流导致的失败记录为「未验证」，不得用 loopback 结果冒充。
+
+## 报告要求
+
+- 每次发行保留一份脱敏 E2E 报告（本地 `local/`，不入库），发布说明只引用结论摘要。
+- 报告必须记录：平台与架构、应用版本 / commit、入口命令、各动作状态、失败恢复路径、未覆盖平台 / 场景与剩余风险。
+- 任何 P0 场景失败：先修复再重跑全量门禁；不允许以单项重跑通过替代全量。
+
+## 当前已知边界（发布说明需如实声明）
+
+- 发行 E2E 目前仅 macOS（AppLocalData 布局与权限路径）；Windows / Linux 桌面链路未在本门禁覆盖。
+- DComp 渲染模式按仓库约定不作为默认发行门禁。
+- 安装器级安装 → 卸载 → 重装链路未纳入本门禁（使用 debug 二进制 + 隔离 identifier）。
+- 聊天窗口 GUI 级键盘输入自动化未纳入（消息经真实 native streaming 命令发送）。
+- 持久化加载超时 / 凭据文件权限失败 / 磁盘写入失败的实机注入由单元与 bootstrap 测试覆盖，未在桌面 E2E 注入。

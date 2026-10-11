@@ -1,7 +1,6 @@
-import {
-	createDefaultPetAiPersona,
-	createEmptyPetAiPersona,
-} from "../ai/pet-ai-persona";
+import { createEmptyPetAiPersona } from "../ai/pet-ai-persona";
+import { resolveSuiteAvatarSrc } from "../state/resolve-suite-avatar-src";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import {
 	applySavedAppearanceSources,
@@ -21,13 +20,19 @@ export interface ConsolePreferencesProjection {
 export function createConsolePreferencesProjection({
 	appearance,
 	preferences,
+	installedAssetRegistry,
 }: {
 	appearance: PetAppearanceConfig;
 	preferences: PetPreferences;
+	installedAssetRegistry?: InstalledAssetRegistry;
 }): ConsolePreferencesProjection {
 	const traitsDraft = createPetTraitsDraftFromPersona(
 		preferences.aiPersona ?? createEmptyPetAiPersona(),
 	);
+	const activeSuite = preferences.suiteLibrary.suites.find(
+		(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+	) ?? preferences.suiteLibrary.suites[0];
+	traitsDraft.avatarSrc = resolveSuiteAvatarSrc(activeSuite, installedAssetRegistry);
 
 	return {
 		appearanceConfig: applySavedAppearanceSources(
@@ -37,22 +42,6 @@ export function createConsolePreferencesProjection({
 				suiteLibrary: preferences.suiteLibrary,
 			}),
 		),
-		traitsDraft: normalizeTraitsDraftAvatarFallback(traitsDraft),
+		traitsDraft,
 	};
-}
-
-function normalizeTraitsDraftAvatarFallback(
-	traitsDraft: PetTraitsDraft,
-): PetTraitsDraft {
-	const defaultAvatarSrc = createDefaultPetAiPersona().identity.avatarSrc?.trim();
-	const normalizedAvatarSrc = traitsDraft.avatarSrc.trim();
-
-	if (defaultAvatarSrc && normalizedAvatarSrc === defaultAvatarSrc) {
-		return {
-			...traitsDraft,
-			avatarSrc: "",
-		};
-	}
-
-	return traitsDraft;
 }

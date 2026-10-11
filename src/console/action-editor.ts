@@ -15,6 +15,8 @@ import {
   type PetGalleryItem,
   type PetPreferences,
 } from "../state/pet-preferences";
+import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import {
   renderActionEditorActionGroupPreviewMedia,
   type PetSystemGalleryItem,
@@ -243,18 +245,22 @@ export function resolveActionEditorActionGroupPanelState({
   appearanceSources,
   actionGroupSettings,
   actionGroups,
+  actionTemplates,
   actionGroupMaterialPools,
   createdActionGroups = [],
   removedActionEditorActionGroupIds,
+  performanceProfile,
 }: {
   actionGroupId: string;
   appearance: PetAppearanceConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  actionTemplates?: readonly PetActionTemplateDefinitionV1[];
   actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds: string[];
+  performanceProfile?: PetPerformanceProfile;
 }): {
   durationMs: number;
   statusLabel: string;
@@ -269,6 +275,7 @@ export function resolveActionEditorActionGroupPanelState({
     appearanceSources,
     actionGroupSettings,
     actionGroups,
+    actionTemplates,
     actionGroupMaterialPools,
     createdActionGroups,
     removedActionEditorActionGroupIds,
@@ -307,6 +314,11 @@ export function resolveActionEditorActionGroupPanelState({
         actionGroup.summary.previewTemplatePlaybackType,
       previewAppliedActionEffectPresets:
         actionGroup.summary.previewAppliedActionEffectPresets,
+      previewAppliedActionMotionCycleMs:
+        actionGroup.summary.previewAppliedActionMotionCycleMs,
+      previewAppliedActionMotionDurationMs:
+        actionGroup.summary.previewAppliedActionMotionDurationMs,
+      performanceProfile,
     }),
   };
 }

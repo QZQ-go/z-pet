@@ -1,8 +1,9 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createPetImageManager } from "../asset-store/pet-image-manager";
-import { createPetPreferencesService } from "../state/pet-preferences-service";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import { createAppearancePreviewSources } from "../state/pet-appearance-preferences";
 import {
 	clampPetScale,
@@ -24,11 +25,17 @@ import {
 	type PetRuntimeProjection,
 } from "./runtime-projection";
 import { isPetWindowPositionVisibleOnCurrentScreen } from "./window-layout";
+import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 
-type PetAppPreferencesStorage = ReturnType<
-	typeof resolvePetAppPreferencesStorage
->;
 type PetImageManager = ReturnType<typeof createPetImageManager>;
+
+/** 主窗口偏好初始化失败：不静默退回 localStorage，由挂载层显示失败表面。 */
+export class PetAppPreferencesBootstrapError extends Error {
+	constructor(readonly status: string) {
+		super(`preferences bootstrap failed: ${status}`);
+		this.name = "PetAppPreferencesBootstrapError";
+	}
+}
 
 export interface CreatePetAppInitialMountStateOptions {
 	appearance: PetAppearanceConfig;
@@ -37,8 +44,8 @@ export interface CreatePetAppInitialMountStateOptions {
 }
 
 export interface PetAppInitialMountState {
-	preferencesStorage: PetAppPreferencesStorage;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesRepositoryService;
+	preferencesOperations: PetPreferencesOperations;
 	initialPreferences: PetPreferences;
 	state: PetState;
 	maxPetScale: number;
@@ -52,17 +59,35 @@ export interface PetAppInitialMountState {
 	initialAsset: ReturnType<PetImageManager["resolveSnapshot"]>;
 }
 
-export function createPetAppInitialMountState({
+export async function createPetAppInitialMountState({
 	appearance,
 	storage,
 	installedAssetRegistry,
-}: CreatePetAppInitialMountStateOptions): PetAppInitialMountState {
+}: CreatePetAppInitialMountStateOptions): Promise<PetAppInitialMountState> {
 	const preferencesStorage = resolvePetAppPreferencesStorage(storage);
-	const preferencesService = createPetPreferencesService({
+
+	// Tauri 桌面使用 AppLocalData canonical；测试注入 storage 或纯浏览器开发
+	// 使用显式 browser-sandbox（不是桌面数据事实源）。
+	const bootstrap = await bootstrapPetPreferences({
 		installedAssetRegistry,
-		storage: preferencesStorage,
+		...(storage || !isTauriRuntime()
+			? {
+					repository: createBrowserSandboxPreferencesRepository({
+						storage: preferencesStorage as Pick<
+							Storage,
+							"getItem" | "setItem" | "removeItem"
+						>,
+					}),
+				}
+			: {}),
 	});
-	const initialPreferences = preferencesService.getSnapshot();
+
+	if (bootstrap.status !== "ready") {
+		throw new PetAppPreferencesBootstrapError(bootstrap.status);
+	}
+
+	const { service: preferencesService, operations: preferencesOperations } = bootstrap;
+	const initialPreferences = preferencesService.getSnapshot()!;
 	const state = createPetState();
 	const maxPetScale = resolveMaxPetScaleForScreenHeight(
 		window.screen?.availHeight ?? 0,
@@ -95,8 +120,8 @@ export function createPetAppInitialMountState({
 	const initialAsset = activeImageManager.resolveSnapshot(state.mode);
 
 	return {
-		preferencesStorage,
 		preferencesService,
+		preferencesOperations,
 		initialPreferences,
 		state,
 		maxPetScale,

@@ -2,6 +2,7 @@ import {
   sanitizePetPreferences,
 } from './pet-preferences-migration';
 import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
+import { sanitizePackageMetadata } from '../suite/pet-suite-package-metadata';
 import {
   cloneGalleryItems,
   createFallbackSuite,
@@ -23,19 +24,31 @@ export function exportActivePetSuitePackage(preferences: PetPreferences): PetSui
   const activeSuite = preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
     ?? preferences.suiteLibrary.suites[0]
     ?? createFallbackSuite(preferences);
-  const packageName = activeSuite.name.trim() || 'Z-Pet Suite';
+  return createSuitePackageForExport(activeSuite);
+}
+
+export function exportPetSuitePackageById(
+  preferences: PetPreferences,
+  suiteId: string,
+): PetSuitePackage | null {
+  const suite = preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
+  return suite ? createSuitePackageForExport(suite) : null;
+}
+
+function createSuitePackageForExport(suite: PetSuite): PetSuitePackage {
+  const packageName = suite.name.trim() || 'Z-Pet Suite';
 
   return {
     format: 'zpet',
-    version: 1,
-    metadata: {
+    version: 2,
+    metadata: sanitizePackageMetadata(suite.packageMetadata) ?? {
       id: createPackageMetadataId(packageName),
       name: packageName,
       author: '',
       version: '',
       description: '',
     },
-    suite: createPortableSuite(activeSuite),
+    suite: createPortableSuite(suite),
   };
 }
 
@@ -50,24 +63,39 @@ export function importPetSuitePackage(
     return null;
   }
 
-  const { aiPersona, ...portableSuiteWithoutPersona } = portableSuite;
+  const { aiPersona, knowledgeSkill, ...portableSuiteWithoutPersona } = portableSuite;
   const importedSuiteId = createNextImportedSuiteId(preferences.suiteLibrary.suites);
   const importedSuite: PetSuite = {
     id: importedSuiteId,
     ...portableSuiteWithoutPersona,
+    importedAt: new Date().toISOString(),
+    ...(sanitizePackageMetadata((suitePackage as { metadata?: unknown }).metadata)
+      ? { packageMetadata: sanitizePackageMetadata((suitePackage as { metadata?: unknown }).metadata)! }
+      : {}),
+    name: resolveImportedSuiteName(
+      portableSuiteWithoutPersona.name,
+      preferences.suiteLibrary.suites,
+    ),
     provenance: { type: 'imported' },
-    actionGroupsV2: projectPetSuiteActionGroupsV2({
-      provenance: { type: 'imported' },
-      appearanceRefs: portableSuite.appearanceRefs,
-      actionEditorActionGroupSettings: portableSuite.actionEditorActionGroupSettings,
-      actionGroups: portableSuite.actionGroups,
-      createdActionGroups: portableSuite.createdActionGroups,
-      actionGroupMaterialPools: portableSuite.actionGroupMaterialPools,
-      removedActionEditorActionGroupIds: portableSuite.removedActionEditorActionGroupIds,
-      triggerBindings: portableSuite.triggerBindings,
-    }),
+    // Canonical V2 groups and routes survive the import unchanged; the
+    // legacy-field projection is only a fallback for suites that never
+    // carried canonical storage (never overwrites with a lossy re-projection).
+    actionGroupsV2: portableSuite.actionGroupsV2 ??
+      projectPetSuiteActionGroupsV2({
+        provenance: { type: 'imported' },
+        appearanceRefs: portableSuite.appearanceRefs,
+        actionEditorActionGroupSettings: portableSuite.actionEditorActionGroupSettings,
+        actionGroups: portableSuite.actionGroups,
+        createdActionGroups: portableSuite.createdActionGroups,
+        actionGroupMaterialPools: portableSuite.actionGroupMaterialPools,
+        removedActionEditorActionGroupIds: portableSuite.removedActionEditorActionGroupIds,
+        triggerBindings: portableSuite.triggerBindings,
+      }),
     ...(options.trustImportedPersona && aiPersona
       ? { aiPersona: createPortablePetAiPersona(aiPersona) }
+      : {}),
+    ...(options.trustImportedKnowledgeSkill && knowledgeSkill
+      ? { knowledgeSkill }
       : {}),
     galleryItems: cloneGalleryItems(portableSuite.galleryItems),
   };
@@ -95,4 +123,35 @@ function createPackageMetadataId(name: string): string {
     .slice(0, 80);
 
   return normalizedName || 'zpet-suite';
+}
+
+const IMPORTED_SUITE_DUPLICATE_SUFFIX_PATTERN = /^(.+)\uff08(\d+)\uff09$/u;
+
+/**
+ * Windows 风格的同名套组去重：导入名与库中现有套组冲突时，以剥离
+ * 尾部（n）后缀的名称为基底，取第一个空闲的（n）编号，保证连续
+ * 重复导入的标题可区分（鲸鱼娘 → 鲸鱼娘（1）→ 鲸鱼娘（2））。
+ */
+function resolveImportedSuiteName(
+  preferredName: string,
+  existingSuites: PetSuite[],
+): string {
+  const existingNames = new Set(
+    existingSuites.map((suite) => suite.name.trim()),
+  );
+
+  if (!existingNames.has(preferredName)) {
+    return preferredName;
+  }
+
+  const baseName =
+    IMPORTED_SUITE_DUPLICATE_SUFFIX_PATTERN.exec(preferredName)?.[1] ??
+    preferredName;
+
+  let duplicateIndex = 1;
+  while (existingNames.has(`${baseName}\uff08${duplicateIndex}\uff09`)) {
+    duplicateIndex += 1;
+  }
+
+  return `${baseName}\uff08${duplicateIndex}\uff09`;
 }

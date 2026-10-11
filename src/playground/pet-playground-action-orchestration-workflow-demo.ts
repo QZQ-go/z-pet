@@ -12,6 +12,7 @@ import {
 	type PetTriggerToken,
 } from '../state/pet-trigger-bindings';
 import { clampRestDurationMs } from '../state/pet-preferences';
+import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { escapeHtml } from '../console/rendering';
 import { mountActionWorkflowDropdown } from './pet-action-workflow-dropdown';
 import {
@@ -23,6 +24,7 @@ import {
 	type PetActionWorkflowTone,
 	type PetActionWorkflowTriggerSourceKey,
 } from './pet-action-orchestration-workflow-view-model';
+import { renderBlueprintActionInspectorSummary } from './blueprint-action-inspector';
 
 const ACTION_WORKFLOW_DATA = createActionWorkflowPreviewData();
 export type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
@@ -121,22 +123,16 @@ function renderActionNodeCover(coverSrc: string | null, name: string): string {
 	return `<span class="pet-action-workflow__node-cover pet-action-workflow__node-cover--empty" aria-hidden="true"></span>`;
 }
 
-function renderMaterialThumb(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number, compact = false): string {
+function renderMaterialThumb(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number): string {
 	const label = material.isCover ? `${actionName}封面` : `${actionName}素材 ${index + 1}`;
-	if (compact) {
-		return `<span class="pet-action-workflow__material-thumb is-compact${material.enabled ? '' : ' is-disabled'}" aria-hidden="true">${material.src ? `<img src="${escapeHtml(material.src)}" alt="" />` : '<span></span>'}${material.isCover ? '<small>封面</small>' : ''}</span>`;
-	}
-	return `<button class="pet-action-workflow__material-thumb${compact ? ' is-compact' : ''}${material.enabled ? '' : ' is-disabled'}" type="button" data-action-workflow-preview-material="${escapeHtml(material.src ?? '')}" data-action-workflow-preview-material-label="${escapeHtml(label)}" aria-label="预览${escapeHtml(label)}"${material.src ? '' : ' disabled'}>${material.src ? `<img src="${escapeHtml(material.src)}" alt="${escapeHtml(label)}" />` : '<span aria-hidden="true"></span>'}${material.isCover ? '<small>封面</small>' : ''}</button>`;
-}
-
-function renderNodeMaterialPeek(action: PetActionWorkflowActionGroup): string {
-	if (action.materials.length === 0) return '';
-	const visible = action.materials.slice(0, 3);
-	return `<span class="pet-action-workflow__node-materials" aria-label="${action.materialCount} 个动作素材">${visible.map((material, index) => renderMaterialThumb(material, action.name, index, true)).join('')}${action.materialCount > visible.length ? `<span class="pet-action-workflow__material-more">+${action.materialCount - visible.length}</span>` : ''}</span>`;
+	return `<button class="pet-action-workflow__material-thumb${material.enabled ? '' : ' is-disabled'}" type="button" data-action-workflow-preview-material="${escapeHtml(material.src ?? '')}" data-action-workflow-preview-material-label="${escapeHtml(label)}" aria-label="预览${escapeHtml(label)}"${material.src ? '' : ' disabled'}>${material.src ? `<img src="${escapeHtml(material.src)}" alt="${escapeHtml(label)}" />` : '<span aria-hidden="true"></span>'}${material.isCover ? '<small>封面</small>' : ''}</button>`;
 }
 
 function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: string, current: boolean): string {
 	const selected = action.id === selectedNodeId;
+	// 节点只承担识别与封面展示：模板、时长、回落目标与素材明细统一由 inspector 呈现，
+	// 常态状态（已绑定 / 系统默认 / 未连接等）不再贴 chip，仅异常态在节点上直接告警。
+	const showStatus = action.tone === 'warning' || action.tone === 'danger';
 	return `
 		<button
 			class="pet-action-workflow__node pet-action-workflow__node--action${selected ? ' pet-action-workflow__node--selected' : ''}"
@@ -150,13 +146,9 @@ function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: 
 		>
 			${renderActionNodeCover(action.coverSrc, action.name)}
 			<span class="pet-action-workflow__node-copy">
-				<span class="pet-action-workflow__node-kicker">动作组</span>
 				<strong class="pet-action-workflow__node-title">${escapeHtml(action.name)}</strong>
-				${renderNodeMaterialPeek(action)}
-				<span class="pet-action-workflow__node-meta">素材 ${action.materialCount} · 启用 ${action.enabledCount}</span>
-				<span class="pet-action-workflow__node-meta">${action.template} · ${action.duration}</span>
-				<span class="pet-action-workflow__node-meta pet-action-workflow__node-fallback" data-action-workflow-node-fallback>↩ ${action.fallback}</span>
-				${renderWorkflowChip(action.statusLabel, action.tone)}
+				<span class="pet-action-workflow__node-note">素材 ${action.materialCount} 张</span>
+				${showStatus ? renderWorkflowChip(action.statusLabel, action.tone) : ''}
 			</span>
 		</button>
 	`;
@@ -164,11 +156,11 @@ function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: 
 
 type WorkflowPhase = WorkflowPreviewPhase;
 
-const GRAPH_WIDTH = 900;
+const GRAPH_WIDTH = 770;
 const GRAPH_PADDING_TOP = 36;
-const GRAPH_ROW_HEIGHT = 176;
-const HUB_NODE = { x: 44, width: 240, height: 112 } as const;
-const ACTION_NODE = { x: 600, width: 280, portY: 56 } as const;
+const GRAPH_ROW_HEIGHT = 148;
+const HUB_NODE = { x: 44, width: 240, height: 88 } as const;
+const ACTION_NODE = { x: 480, width: 260, portY: 57 } as const;
 const GRAPH_FIT_PADDING = 40;
 const GRAPH_MIN_ZOOM = 0.25;
 const GRAPH_MAX_ZOOM = 2;
@@ -209,35 +201,69 @@ function canPreviewChain(data: ActionWorkflowWorkspaceData, chain: WorkflowChain
 		&& data.projection.actionGroups.some((group) => group.id === chain.action.id);
 }
 
-function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowChain, top: number, graphHeight: number, active: boolean, phase: WorkflowPhase, offset = 0): string {
+interface WorkflowEdgePoint {
+	x: number;
+	y: number;
+}
+
+interface WorkflowEdgeGeometry {
+	from: WorkflowEdgePoint;
+	c1: WorkflowEdgePoint;
+	c2: WorkflowEdgePoint;
+	to: WorkflowEdgePoint;
+}
+
+function triggerEdgeGeometry(top: number, graphHeight: number, offset = 0): WorkflowEdgeGeometry {
 	const from = hubPort(graphHeight);
 	const to = actionPort(top);
 	const bend = (to.x - from.x) / 2;
+	return {
+		from,
+		c1: { x: from.x + bend, y: from.y + offset },
+		c2: { x: to.x - bend, y: to.y + offset },
+		to,
+	};
+}
+
+function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowChain, top: number, graphHeight: number, active: boolean, phase: WorkflowPhase, offset = 0): string {
+	const geometry = triggerEdgeGeometry(top, graphHeight, offset);
+	// 回落阶段实线熄灭，由回程光点接管方向表达。
 	const classes = [
 		'pet-action-workflow__graph-edge',
-		active && phase !== 'idle' ? 'is-active' : '',
+		active && phase !== 'idle' && phase !== 'fallback' ? 'is-active' : '',
 		canPreviewChain(data, chain) ? '' : 'is-unbound',
 	].filter(Boolean).join(' ');
-	const d = `M ${from.x} ${from.y} C ${from.x + bend} ${from.y + offset}, ${to.x - bend} ${to.y + offset}, ${to.x} ${to.y}`;
+	const d = `M ${geometry.from.x} ${geometry.from.y} C ${geometry.c1.x} ${geometry.c1.y}, ${geometry.c2.x} ${geometry.c2.y}, ${geometry.to.x} ${geometry.to.y}`;
 	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="trigger" d="${d}" />${canPreviewChain(data, chain) ? `<path class="pet-action-workflow__graph-edge-hit" data-action-workflow-edge-trigger-chain="${chain.id}" d="${d}" aria-hidden="true" />` : ''}`;
 }
 
-function renderReturnEdge(chain: WorkflowChain, top: number, graphHeight: number, phase: WorkflowPhase): string {
-	const from = actionPort(top);
-	const to = hubPort(graphHeight);
-	const bend = (from.x - to.x) / 2;
-	const bulge = 96;
-	const classes = [
-		'pet-action-workflow__graph-edge',
-		'pet-action-workflow__graph-edge--return',
-		phase === 'fallback' ? 'is-active' : '',
-	].filter(Boolean).join(' ');
-	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="fallback" d="M ${from.x} ${from.y} C ${from.x - bend} ${from.y + bulge}, ${to.x + bend} ${to.y + bulge}, ${to.x} ${to.y}" />`;
+function prefersReducedMotion(): boolean {
+	return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * 触发/回落翻牌期间沿线飞行的光点。去程在 trigger 阶段从 hub 飞向目标动作节点，
+ * 回程在 fallback 阶段沿同一条线飞回 hub；reduced-motion 下不渲染，由节点点亮承担离散反馈。
+ */
+function renderTraveler(chain: WorkflowChain, top: number, graphHeight: number, phase: WorkflowPhase, offset = 0): string {
+	if ((phase !== 'trigger' && phase !== 'fallback') || prefersReducedMotion()) return '';
+	const geometry = triggerEdgeGeometry(top, graphHeight, offset);
+	const points = phase === 'fallback'
+		? [geometry.to, geometry.c2, geometry.c1, geometry.from]
+		: [geometry.from, geometry.c1, geometry.c2, geometry.to];
+	const [p0, p1, p2, p3] = points as [WorkflowEdgePoint, WorkflowEdgePoint, WorkflowEdgePoint, WorkflowEdgePoint];
+	return `<g class="pet-action-workflow__graph-traveler" data-action-workflow-traveler="${phase === 'fallback' ? 'inbound' : 'outbound'}" data-action-workflow-traveler-chain="${chain.id}" data-traveler-p0="${p0.x} ${p0.y}" data-traveler-p1="${p1.x} ${p1.y}" data-traveler-p2="${p2.x} ${p2.y}" data-traveler-p3="${p3.x} ${p3.y}" transform="translate(${p0.x} ${p0.y})" aria-hidden="true"><circle class="pet-action-workflow__graph-traveler-halo" r="9" /><circle class="pet-action-workflow__graph-traveler-core" r="3.5" /></g>`;
 }
 
 function triggerOffset(group: WorkflowStateGroup, chain: WorkflowChain): number {
 	const incoming = group.chains.filter((candidate) => candidate.trigger.bound && candidate.action.id === chain.action.id);
 	return (incoming.findIndex((candidate) => candidate.id === chain.id) - (incoming.length - 1) / 2) * 48;
+}
+
+function renderActiveTraveler(group: WorkflowStateGroup, layout: ReturnType<typeof createGraphLayout>, activeChainIndex: number, phase: WorkflowPhase): string {
+	const chain = group.chains[activeChainIndex];
+	if (!chain || !chain.trigger.bound) return '';
+	return renderTraveler(chain, layout.positions.get(chain.action.id) ?? 0, layout.connectedHeight, phase, triggerOffset(group, chain));
 }
 
 function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, layout: ReturnType<typeof createGraphLayout>): string {
@@ -269,9 +295,8 @@ function renderHubNode(graphHeight: number, current: boolean): string {
 	return `
 		<div class="pet-action-workflow__graph-node pet-action-workflow__graph-node--hub${current ? ' is-active' : ''}" style="left: ${HUB_NODE.x}px; top: ${hubTopFor(graphHeight)}px; width: ${HUB_NODE.width}px; height: ${HUB_NODE.height}px">
 			<div class="pet-action-workflow__hub" data-action-workflow-hub data-action-workflow-node-kind="hub" aria-current="${current}">
-				<span class="pet-action-workflow__node-kicker">出发点 · 状态锚点</span>
 				<strong class="pet-action-workflow__node-title">静息状态</strong>
-				<span class="pet-action-workflow__hub-phase">默认回落目标</span>
+				<span class="pet-action-workflow__hub-phase">出发点 · 默认回落目标</span>
 			</div>
 		</div>
 	`;
@@ -279,18 +304,11 @@ function renderHubNode(graphHeight: number, current: boolean): string {
 
 function renderWorkspaceToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup): string {
 	return `<div class="pet-action-workflow__canvas-toolbar" data-action-workflow-tab-bar data-tauri-drag-region="false">
-		<div class="pet-action-workflow__workspace-menu" data-action-workflow-menu-container>
-			<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="action-workflow-workspace-menu" data-action-workflow-menu-trigger>交互蓝图 <span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
-			<div class="pet-ui-menu pet-action-workflow__menu" id="action-workflow-workspace-menu" role="menu" aria-label="交互蓝图" data-action-workflow-menu hidden>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" aria-label="新增动作" data-action-workflow-create-action${group.id === 'idle' ? ' hidden' : ''}>新增动作…<span class="pet-action-workflow__menu-context" data-action-workflow-create-context>${escapeHtml(group.navLabel)}</span></button>
-				<div class="pet-action-workflow__menu-separator" role="separator"${group.id === 'idle' ? ' hidden' : ''}></div>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-zoom-reset>重置画布</button>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-preview-visibility>收起实时预览</button>
-			</div>
-		</div>
+		<span class="pet-action-workflow__title">交互蓝图</span>
+		<span class="pet-action-workflow__breadcrumb-separator" aria-hidden="true">›</span>
 		<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation aria-label="蓝图状态组">
 			<div class="pet-action-workflow__workspace-menu" data-action-workflow-state-menu-container>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span class="pet-action-workflow__state-picker-value" data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
 				<div class="pet-ui-menu pet-action-workflow__menu pet-action-workflow__state-menu" id="action-workflow-state-menu" role="listbox" aria-label="状态组" data-action-workflow-state-menu hidden>
 					${data.viewModel.stateGroups.map((state) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" role="option" tabindex="-1" aria-selected="${state.id === group.id}" data-action-workflow-state-option="${state.id}">${escapeHtml(state.navLabel)}</button>`).join('')}
 				</div>
@@ -299,6 +317,15 @@ function renderWorkspaceToolbar(data: ActionWorkflowWorkspaceData, group: Workfl
 				${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
 			</select>
 		</nav>
+		<div class="pet-action-workflow__workspace-menu pet-action-workflow__workspace-menu--end" data-action-workflow-menu-container>
+			<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__menu-trigger" aria-label="交互蓝图菜单" title="交互蓝图菜单" aria-haspopup="menu" aria-expanded="false" aria-controls="action-workflow-workspace-menu" data-action-workflow-menu-trigger><span class="pet-action-workflow__menu-dots" aria-hidden="true">⋯</span></button>
+			<div class="pet-ui-menu pet-action-workflow__menu" id="action-workflow-workspace-menu" role="menu" aria-label="交互蓝图" data-action-workflow-menu hidden>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" aria-label="新增动作" data-action-workflow-create-action${group.id === 'idle' ? ' hidden' : ''}>新增动作…<span class="pet-action-workflow__menu-context" data-action-workflow-create-context>${escapeHtml(group.navLabel)}</span></button>
+				<div class="pet-action-workflow__menu-separator" role="separator"${group.id === 'idle' ? ' hidden' : ''}></div>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-zoom-reset>重置画布</button>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-preview-visibility>收起实时预览</button>
+			</div>
+		</div>
 	</div>`;
 }
 
@@ -331,8 +358,9 @@ function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowSta
 							if (!chain.trigger.bound) return '';
 							const active = index === activeChainIndex;
 							const top = layout.positions.get(chain.action.id) ?? 0;
-							return `<g data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">${renderTriggerEdge(data, chain, top, layout.connectedHeight, active, phase, triggerOffset(group, chain))}${active ? renderReturnEdge(chain, top, layout.connectedHeight, phase) : ''}</g>`;
+							return `<g data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">${renderTriggerEdge(data, chain, top, layout.connectedHeight, active, phase, triggerOffset(group, chain))}</g>`;
 						}).join('')}
+						${renderActiveTraveler(group, layout, activeChainIndex, phase)}
 					</svg>
 					${renderTriggerEdgeLabels(data, group, layout)}
 					${renderHubNode(layout.connectedHeight, phase !== 'error' && settledActionId === null)}
@@ -434,6 +462,20 @@ function renderTriggerSourceOptgroup(
 	return `<optgroup label="${TRIGGER_SOURCE_GROUP_LABELS[sourceKey]}">${options.map((option) => `<option value="${option.token}"${option.token === selectedToken ? ' selected' : ''}>${option.label}</option>`).join('')}</optgroup>`;
 }
 
+function renderTemplateOptionGroups(action: PetActionWorkflowActionGroup): string {
+	if (action.templateOptionGroups.length === 0) {
+		return action.templateOptions
+			.map((option) => `<option value="${escapeHtml(option.id)}"${option.id === action.selectedAppliedActionId ? ' selected' : ''}>${escapeHtml(option.label)}</option>`)
+			.join('');
+	}
+
+	return action.templateOptionGroups
+		.map((group) => `<optgroup label="${escapeHtml(group.label)}">${group.options
+			.map((option) => `<option value="${escapeHtml(option.id)}"${option.id === action.selectedAppliedActionId ? ' selected' : ''}>${escapeHtml(option.label)}</option>`)
+			.join('')}</optgroup>`)
+		.join('');
+}
+
 function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, editable: boolean): string {
 	if (!editable) {
 		return `
@@ -463,10 +505,11 @@ function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, ed
 	const durationOutput = action.canEditDuration
 		? `<output data-action-workflow-duration-output="${action.id}">${action.duration}</output>`
 		: '';
+	const templateOptionGroups = renderTemplateOptionGroups(action);
 	const templateControl = action.canEditTemplate && action.templateOptions.length > 0
 		? `<select class="pet-ui-select" data-action-workflow-template="${action.id}" aria-label="动作模板">
 				${action.usesSystemDefault ? `<option value=""${action.selectedAppliedActionId === null ? ' selected' : ''}>默认待机</option>` : ''}
-				${action.templateOptions.map((option) => `<option value="${option.id}"${option.id === action.selectedAppliedActionId ? ' selected' : ''}>${option.label}</option>`).join('')}
+				${templateOptionGroups}
 			</select>`
 		: `<select class="pet-ui-select" disabled><option>${action.template}</option></select>`;
 	const triggerControl = action.canBindToTriggers
@@ -600,7 +643,7 @@ function renderInspector(
 				</div>
 				<div class="pet-action-workflow__inspector-chips">
 					<button type="button" class="pet-ui-icon-button" aria-label="关闭属性" title="关闭属性" data-action-workflow-inspector-close>×</button>
-					${editable && !isUnboundAction && action.canDelete ? `<details class="pet-action-workflow__action-menu" data-action-workflow-action-menu><summary class="pet-ui-menu-trigger" aria-label="动作组更多操作" title="动作组更多操作">⋯</summary><div class="pet-ui-menu"><button class="pet-context-menu__action" type="button" data-destructive="true" data-action-workflow-delete="${action.id}">删除动作组</button></div></details>` : ''}
+					${editable && !isUnboundAction && action.canDelete ? `<details class="pet-action-workflow__action-menu" data-action-workflow-action-menu><summary class="pet-ui-menu-trigger" aria-label="动作组更多操作" title="动作组更多操作">⋯</summary><div class="pet-ui-menu"><button class="pet-ui-menu__item pet-ui-menu__item--danger" type="button" data-destructive="true" data-action-workflow-delete="${action.id}">删除动作组</button></div></details>` : ''}
 				</div>
 			</header>
 			<section class="pet-action-workflow__inspector-section" aria-label="触发摘要">
@@ -623,6 +666,7 @@ function renderInspector(
 					</li>
 				</ul>
 			</section>
+			${!isUnboundAction ? renderBlueprintActionInspectorSummary(action, group.navLabel) : ''}
 			${isUnboundAction ? renderInspectorTriggerBinding(data, group, chains[0], editable) : `
 				<section class="pet-action-workflow__inspector-section" aria-label="动作素材">
 					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4><button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button></div>
@@ -633,6 +677,7 @@ function renderInspector(
 				${renderInspectorBehaviorSection(action, editable)}
 				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作操作">
 					<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-preview-action="${action.id}"${action.enabledCount > 0 ? '' : ' disabled title="没有启用素材"'}>试演动作</button>
+						<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-view-template="${action.id}">查看动作模板</button>
 				</div>
 			`}
 		</aside>
@@ -658,10 +703,8 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
 					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom)}</div>
 					${renderCanvasTools(zoom)}
-					<div class="pet-action-workflow__floating-panels" data-action-workflow-floating-panels>
-						${renderRuntimePreview()}
-						<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
-					</div>
+					${renderRuntimePreview()}
+					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
 				</div>
 			</main>
 		</div>
@@ -737,9 +780,9 @@ function setupActionWorkflowInteraction(
 			return zoom;
 		}
 		const viewport = host.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
-		// Start beside the preview on wide windows; the viewport itself stays full-width.
-		const reserve = viewport && viewport.clientWidth >= 900 ? previewPanel.getBoundingClientRect().width + 24 : 0;
-		const available = viewport ? viewport.clientWidth - reserve - GRAPH_FIT_PADDING : 0;
+		// The preview docks over the canvas instead of claiming a column, so the fitted view spans
+		// the full viewport width.
+		const available = viewport ? viewport.clientWidth - GRAPH_FIT_PADDING : 0;
 		if (!available || available <= 0) {
 			return zoom;
 		}
@@ -785,6 +828,42 @@ function setupActionWorkflowInteraction(
 		button.querySelector('span')!.textContent = selectedPlaybackPending ? '▶' : '↻';
 	};
 
+	let travelerFrame: number | null = null;
+	const cancelTraveler = (): void => {
+		if (travelerFrame !== null) {
+			cancelAnimationFrame(travelerFrame);
+			travelerFrame = null;
+		}
+	};
+	// 光点随 renderCanvas 重建而重新生成；每次重建取消上一段飞行，只对当前阶段的光点
+	// 启动一段与翻牌时长一致的 rAF 插值。重建（选择、阶段切换）会中断飞行并从新阶段重播。
+	const syncTraveler = (): void => {
+		cancelTraveler();
+		const traveler = canvasHost.querySelector<SVGGElement>('[data-action-workflow-traveler]');
+		if (!traveler) return;
+		const points = ([0, 1, 2, 3] as const).map((index) => {
+			const [x = 0, y = 0] = (traveler.dataset[`travelerP${index}`] ?? '').split(' ').map(Number);
+			return { x, y };
+		}) as [WorkflowEdgePoint, WorkflowEdgePoint, WorkflowEdgePoint, WorkflowEdgePoint];
+		const [p0, p1, p2, p3] = points;
+		let start: number | null = null;
+		const step = (now: number): void => {
+			if (!traveler.isConnected) {
+				travelerFrame = null;
+				return;
+			}
+			if (start === null) start = now;
+			const t = Math.min(1, (now - start) / PET_FLIP_TRANSITION_MS);
+			const eased = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+			const m = 1 - eased;
+			const x = m ** 3 * p0.x + 3 * m ** 2 * eased * p1.x + 3 * m * eased ** 2 * p2.x + eased ** 3 * p3.x;
+			const y = m ** 3 * p0.y + 3 * m ** 2 * eased * p1.y + 3 * m * eased ** 2 * p2.y + eased ** 3 * p3.y;
+			traveler.setAttribute('transform', `translate(${Math.round(x * 100) / 100} ${Math.round(y * 100) / 100})`);
+			travelerFrame = t < 1 ? requestAnimationFrame(step) : null;
+		};
+		travelerFrame = requestAnimationFrame(step);
+	};
+
 	let restoringCanvasFocus = false;
 	const renderCanvas = (): void => {
 		const focused = document.activeElement instanceof HTMLElement && canvasHost.contains(document.activeElement)
@@ -802,6 +881,7 @@ function setupActionWorkflowInteraction(
 			)?.focus({ preventScroll: true });
 			restoringCanvasFocus = false;
 		}
+		syncTraveler();
 	};
 	const renderInspectorSelection = (): void => {
 		const group = currentGroup();
@@ -820,16 +900,22 @@ function setupActionWorkflowInteraction(
 		if (!bounds.width || !bounds.height) return;
 		const rect = target.getBoundingClientRect();
 		let right = bounds.right - 12;
+		let left = bounds.left + 12;
 		for (const panel of [previewPanel, inspectorHost]) {
 			if (panel.hidden) continue;
 			const overlay = panel.getBoundingClientRect();
-			if (rect.bottom > overlay.top && rect.top < overlay.bottom && rect.right > overlay.left - 12) {
+			if (rect.bottom <= overlay.top || rect.top >= overlay.bottom) continue;
+			// The preview docks on the left and the inspector on the right; push the target out of
+			// whichever card covers it, towards the opposite edge.
+			if (overlay.left - bounds.left < bounds.right - overlay.right) {
+				if (rect.left < overlay.right + 12) left = Math.max(left, overlay.right + 12);
+			} else if (rect.right > overlay.left - 12) {
 				right = Math.min(right, overlay.left - 12);
 			}
 		}
 		const offset = (start: number, end: number, min: number, max: number): number =>
 			start < min ? min - start : end > max ? Math.max(min - start, max - end) : 0;
-		panX += offset(rect.left, rect.right, bounds.left + 12, right);
+		panX += offset(rect.left, rect.right, left, right);
 		panY += offset(rect.top, rect.bottom, bounds.top + 12, bounds.bottom - 48);
 		syncCanvasTransform();
 		persistWorkspaceState();
@@ -838,6 +924,20 @@ function setupActionWorkflowInteraction(
 		const node = Array.from(canvasHost.querySelectorAll<HTMLElement>('[data-action-workflow-node]'))
 			.find((candidate) => candidate.dataset.actionWorkflowNode === selectedNodeId);
 		if (node) revealCanvasTarget(node);
+	};
+	// The preview card floats over the canvas' top-left, where short graphs keep their state anchor.
+	// Nudge only the pan so that anchor stays readable; the fitted zoom never changes.
+	const clearStateAnchorFromPreview = (): void => {
+		const hub = canvasHost.querySelector<HTMLElement>('[data-action-workflow-node-kind="hub"]');
+		if (!hub) return;
+		const card = previewPanel.getBoundingClientRect();
+		const hubRect = hub.getBoundingClientRect();
+		if (!card.width || !hubRect.width || hubRect.right <= card.left || hubRect.left >= card.right) return;
+		const nudge = card.bottom + 12 - hubRect.top;
+		if (nudge <= 0) return;
+		panY += nudge;
+		syncCanvasTransform();
+		persistWorkspaceState();
 	};
 	const clearSelection = (restoreFocus = false): void => {
 		const previousId = selectedNodeId;
@@ -907,6 +1007,7 @@ function setupActionWorkflowInteraction(
 		if (select?.value) {
 			selectStateGroup(select.value as PetActionEditorStateGroupId);
 			renderCanvas();
+			clearStateAnchorFromPreview();
 			persistWorkspaceState();
 		}
 	};
@@ -1007,7 +1108,7 @@ function setupActionWorkflowInteraction(
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool]')
 			: null;
 		if (!button) {
 			if (event.target instanceof Element && graphViewportFor(event.target)
@@ -1051,6 +1152,21 @@ function setupActionWorkflowInteraction(
 		if (button.dataset.actionWorkflowPreviewAction) {
 			const action = currentGroup().actions.find((candidate) => candidate.id === button.dataset.actionWorkflowPreviewAction);
 			if (action && action.enabledCount > 0) preview.playAction(action);
+			return;
+		}
+		if (button.dataset.actionWorkflowViewTemplate) {
+			const action = currentGroup().actions.find((candidate) => candidate.id === button.dataset.actionWorkflowViewTemplate);
+			if (!action) return;
+			persistWorkspaceState();
+			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+				bubbles: true,
+				detail: {
+					section: 'action-templates',
+					actionGroupId: action.id,
+					templateId: action.selectedAppliedActionId,
+					stateGroupId,
+				},
+			}));
 			return;
 		}
 		if (button.dataset.actionWorkflowDelete) {
@@ -1155,6 +1271,7 @@ function setupActionWorkflowInteraction(
 			panX = 0;
 			panY = 0;
 			syncCanvasTransform();
+			clearStateAnchorFromPreview();
 			persistWorkspaceState();
 			return;
 		}
@@ -1165,7 +1282,10 @@ function setupActionWorkflowInteraction(
 
 	const handleResize = (): void => {
 		syncFloatingPanels();
-		if (autoFitZoom) syncCanvasTransform();
+		if (autoFitZoom) {
+			syncCanvasTransform();
+			clearStateAnchorFromPreview();
+		}
 		if (selectedNodeId) revealSelectedNode();
 	};
 	let drag: { pointerId: number; x: number; y: number; active: boolean } | null = null;
@@ -1346,6 +1466,7 @@ function setupActionWorkflowInteraction(
 		stateMenu.destroy();
 		finishCanvasDrag();
 		cancelCanvasGesture();
+		cancelTraveler();
 		persistWorkspaceState();
 		preview.destroy();
 		host.removeEventListener('click', handleClick);

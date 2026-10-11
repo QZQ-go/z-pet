@@ -26,7 +26,7 @@
   gap: 12px;
   min-width: 0;
   padding: 4px 0 9px;
-  border-bottom: 1px solid var(--pet-console-border);
+  border-bottom: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-advanced-toolbar__picker {
@@ -34,7 +34,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
 }
 
@@ -46,7 +46,7 @@
   width: min(320px, 48vw);
   min-height: 30px;
   border-radius: 7px;
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font-size: 13px;
 }
 
@@ -60,13 +60,13 @@
   justify-content: flex-end;
   gap: 8px;
   min-width: 0;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
 }
 
 .pet-action-editor-advanced-toolbar__summary > strong {
   flex: 0 0 auto;
-  color: var(--pet-console-accent);
+  color: var(--pet-ui-accent);
   font-size: 12px;
   font-weight: 650;
 }
@@ -162,7 +162,7 @@
   align-content: start;
   gap: 12px;
   padding-left: 16px;
-  border-left: 1px solid var(--pet-console-border);
+  border-left: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-advanced-inspector__header {
@@ -177,8 +177,8 @@
 .pet-action-editor-advanced-inspector__header h3 {
   margin: 0;
   overflow: hidden;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-display);
   font-size: 19px;
   line-height: 1.2;
   font-weight: 650;
@@ -190,7 +190,7 @@
   margin: 5px 0 0;
   display: -webkit-box;
   overflow: hidden;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 13px;
   line-height: 1.45;
   -webkit-box-orient: vertical;
@@ -229,7 +229,7 @@
   display: grid;
   gap: 0;
   min-width: 0;
-  border-top: 1px solid var(--pet-console-border);
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-advanced-inspector .pet-action-editor-action-card__controls > .pet-console-field {
@@ -249,7 +249,7 @@
   gap: 12px;
   min-width: 0;
   padding: 14px 0;
-  border-bottom: 1px solid var(--pet-console-border);
+  border-bottom: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-advanced-inspector .pet-action-editor-action-card__primary-controls > .pet-console-field {
@@ -271,7 +271,7 @@
 }
 
 .pet-action-editor-advanced-inspector .pet-action-editor-action-card__controls > .pet-console-field:not(:last-child) {
-  border-bottom: 1px solid var(--pet-console-border);
+  border-bottom: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-advanced-inspector .pet-console-field__header {
@@ -279,19 +279,19 @@
 }
 
 .pet-action-editor-advanced-inspector .pet-console-field__title {
-  color: var(--pet-console-text);
+  color: var(--pet-ui-text);
   font-size: 13px;
   font-weight: 650;
 }
 
 .pet-action-editor-advanced-inspector .pet-console-field__hint {
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
   line-height: 1.45;
 }
 
 .pet-action-editor-advanced-inspector .pet-console-field output {
-  font-family: var(--pet-console-font-body);
+  font-family: var(--pet-ui-font-body);
   font-size: 14px;
   font-weight: 650;
   letter-spacing: 0;
@@ -302,7 +302,7 @@
 .pet-action-editor-advanced-inspector .pet-action-editor-action-card__trigger-fixed-target {
   min-height: 34px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--pet-console-surface) 86%, var(--pet-console-surface-strong));
+  background: color-mix(in srgb, var(--pet-ui-surface) 86%, var(--pet-ui-surface-strong));
   font-size: 13px;
 }
 
@@ -324,9 +324,9 @@
   display: grid;
   place-items: center;
   min-height: 240px;
-  border: 1px dashed var(--pet-console-border);
+  border: 1px dashed var(--pet-ui-border);
   border-radius: 8px;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 13px;
 }
 
@@ -336,9 +336,9 @@
   justify-content: space-between;
   gap: 12px;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--pet-console-border) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pet-ui-border) 72%, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 68%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 68%, transparent);
   box-shadow: none;
 }
 
@@ -347,38 +347,27 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
 }
 
+/* ZP-2026-0097.5 批次 E：filter select 是隐藏的 .pet-ui-native-select-proxy 原生代理，
+   页面只保留几何与排印；border / color / background-color / box-shadow 与
+   hover / focus-visible 状态重绘由共享基线接管，不逐页重绘。 */
 .pet-action-editor-list-controls__filter-select {
   --pet-ui-control-font-size: 13px;
   --pet-ui-control-radius: 7px;
   width: 116px;
   min-height: var(--pet-ui-select-menu-trigger-height, 30px);
   padding: 0 26px 0 10px;
-  border-color: var(--pet-console-border);
   border-radius: 7px;
-  background-color: color-mix(in srgb, var(--pet-console-surface) 74%, transparent);
-  background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%;
-  background-size: 4px 4px, 4px 4px;
-  color: var(--pet-console-text);
   font-size: 13px;
   line-height: 1.2;
-  box-shadow: none;
 }
 
 .pet-action-editor-list-controls__filter-menu {
   width: 116px;
-}
-
-.pet-action-editor-list-controls__filter-select:hover,
-.pet-action-editor-list-controls__filter-select:focus-visible {
-  border-color: var(--pet-console-border-strong);
-  background-color: var(--pet-console-surface);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-console-accent) 9%, transparent);
-  outline: none;
 }
 
 .pet-action-editor-list-controls__meta {
@@ -388,7 +377,7 @@
   min-width: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
-  color: var(--pet-console-subtle);
+  color: var(--pet-ui-text-subtle);
   font-size: 13px;
 }
 
@@ -398,31 +387,19 @@
   gap: 4px;
 }
 
+/* 分页按钮只保留页面几何密度；颜色、hover / focus、shadow 与 disabled 态
+   由共享 .pet-ui-button 基线（quiet 默认变体）接管，不逐页重绘。 */
 .pet-action-editor-pagination > .pet-ui-button {
-  --pet-ui-button-min-height: var(--pet-ui-select-menu-trigger-height, 30px);
+  --pet-ui-button-min-height: 30px;
   --pet-ui-button-padding: 0 8px;
   --pet-ui-button-radius: 7px;
   --pet-ui-button-font-size: 13px;
-  --pet-ui-button-color: var(--pet-console-text);
-  --pet-ui-button-bg: transparent;
-  --pet-ui-button-border: transparent;
-  --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-console-text) 6%, transparent);
-  --pet-ui-button-hover-border: transparent;
-  --pet-ui-button-focus-bg: color-mix(in srgb, var(--pet-console-text) 6%, transparent);
-  --pet-ui-button-focus-border: transparent;
-  --pet-ui-button-focus-shadow: none;
-  box-shadow: none;
-}
-
-.pet-action-editor-pagination > .pet-ui-button:disabled {
-  color: color-mix(in srgb, var(--pet-console-text) 34%, transparent);
-  opacity: 1;
 }
 
 .pet-action-editor-pagination__status {
   min-width: 62px;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   letter-spacing: 0;
   text-align: center;

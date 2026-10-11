@@ -1,99 +1,112 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 
-import type { AiCredentialPersistenceDriver, AiMemoryCredentialStoreSeed } from "./ai-credential-store"
+import type {
+	AiCredentialIntentDriver,
+	AiCredentialResolveQuery,
+	AiCredentialStoreRef,
+} from "./ai-credential-store"
 import { isAiCredentialStoreRef } from "./ai-credential-store"
-import { AI_TEXT_STREAM_PROVIDER_IDS, type AiTextStreamProviderId } from "./ai-provider-registry"
+import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
-export const AI_KEYCHAIN_GET_CREDENTIAL_COMMAND = "ai_get_credential"
-export const AI_KEYCHAIN_SET_CREDENTIAL_COMMAND = "ai_set_credential"
-export const AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND = "ai_delete_credential"
-export const AI_LOCAL_CREDENTIALS_READ_COMMAND = "ai_read_local_credentials"
-export const AI_LOCAL_CREDENTIALS_WRITE_COMMAND = "ai_write_local_credentials"
+/**
+ * ZP-2026-0085：凭据 IPC 只保留 intent 命令——保存 / 删除单个 ref、列出
+ * ref（无值）、为发起 provider 请求解析单个明文。批量读取 / 整表写入命令
+ * 已从 Tauri handler 移除，普通 WebView 无法再获取全部明文凭据。
+ */
+export const AI_SAVE_LOCAL_CREDENTIAL_COMMAND = "ai_save_local_credential"
+export const AI_DELETE_LOCAL_CREDENTIAL_COMMAND = "ai_delete_local_credential"
+export const AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND = "ai_list_local_credential_refs"
+export const AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND = "ai_resolve_local_credential"
 
 export type AiTauriCredentialInvoker = (command: string, args?: Record<string, unknown>) => Promise<unknown>
 
-export type CreateTauriKeychainAiCredentialPersistenceInput = {
-  invoke?: AiTauriCredentialInvoker
+export type CreateTauriCredentialIntentDriverInput = {
+	invoke?: AiTauriCredentialInvoker
 }
 
-function sanitizeKeychainCredential(value: unknown): string | undefined {
-  const normalized = typeof value === "string" ? value.trim() : ""
-  return normalized || undefined
+function sanitizeRef(value: unknown): AiCredentialStoreRef | undefined {
+	return typeof value === "string" && isAiCredentialStoreRef(value) ? value : undefined
 }
 
-function sanitizeCredentialSnapshot(value: unknown): AiMemoryCredentialStoreSeed {
-  if (typeof value !== "object" || value === null) {
-    return {}
-  }
-
-  const snapshot: AiMemoryCredentialStoreSeed = {}
-  const record = value as Record<string, unknown>
-
-  for (const [credentialRef, value] of Object.entries(record)) {
-    if (!isAiCredentialStoreRef(credentialRef)) {
-      continue
-    }
-
-    const credential = sanitizeKeychainCredential(value)
-
-    if (credential) {
-      snapshot[credentialRef] = credential
-    }
-  }
-
-  return snapshot
+function sanitizeKey(value: unknown): string | undefined {
+	const normalized = typeof value === "string" ? value.trim() : ""
+	return normalized || undefined
 }
 
-export function createTauriKeychainAiCredentialPersistence(
-  input: CreateTauriKeychainAiCredentialPersistenceInput = {},
-): AiCredentialPersistenceDriver {
-  const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
-
-  return {
-    async load() {
-      const entries = await Promise.all(
-        AI_TEXT_STREAM_PROVIDER_IDS.map(async (providerId) => {
-          const credential = await invoke(AI_KEYCHAIN_GET_CREDENTIAL_COMMAND, { providerId })
-          return [providerId, sanitizeKeychainCredential(credential)] as const
-        }),
-      )
-      const seed: AiMemoryCredentialStoreSeed = {}
-
-      for (const [providerId, credential] of entries) {
-        if (credential) {
-          seed[providerId] = credential
-        }
-      }
-
-      return seed
-    },
-    async save(snapshot) {
-      await Promise.all(
-        AI_TEXT_STREAM_PROVIDER_IDS.map((providerId: AiTextStreamProviderId) => {
-          const credential = sanitizeKeychainCredential(snapshot[providerId])
-
-          return credential
-            ? invoke(AI_KEYCHAIN_SET_CREDENTIAL_COMMAND, { providerId, credential })
-            : invoke(AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND, { providerId })
-        }),
-      )
-    },
-  }
+function isCredentialRefEnumerationBoundaryError(error: unknown): boolean {
+	let candidate = error
+	if (typeof candidate === "string") {
+		try {
+			candidate = JSON.parse(candidate)
+		} catch {
+			return false
+		}
+	}
+	if (candidate instanceof Error && typeof (candidate as Error & { code?: unknown }).code === "string") {
+		candidate = {
+			code: (candidate as Error & { code: string }).code,
+			message: candidate.message,
+		}
+	}
+	if (typeof candidate !== "object" || candidate === null) return false
+	const policyError = candidate as { code?: unknown; message?: unknown }
+	return policyError.code === "caller-window-not-allowed"
+		&& typeof policyError.message === "string"
+		&& policyError.message.includes(AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND)
 }
 
-export function createTauriLocalFileAiCredentialPersistence(
-  input: CreateTauriKeychainAiCredentialPersistenceInput = {},
-): AiCredentialPersistenceDriver {
-  const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
+export function createTauriLocalFileAiCredentialIntentDriver(
+	input: CreateTauriCredentialIntentDriverInput = {},
+): AiCredentialIntentDriver {
+	const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
 
-  return {
-    async load() {
-      return sanitizeCredentialSnapshot(await invoke(AI_LOCAL_CREDENTIALS_READ_COMMAND))
-    },
-    async save(snapshot) {
-      await invoke(AI_LOCAL_CREDENTIALS_WRITE_COMMAND, {
-        credentials: sanitizeCredentialSnapshot(snapshot),
-      })
-    },
-  }
+	return {
+		async listRefs() {
+			let value: unknown
+			try {
+				value = await invoke(AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND)
+			} catch (error) {
+				// Chat windows intentionally cannot enumerate refs. The central IPC
+				// policy reports that boundary before the Rust handler can translate it.
+				if (isCredentialRefEnumerationBoundaryError(error)) {
+					throw new Error("ai-credential-window-not-allowed")
+				}
+				throw error
+			}
+			if (!Array.isArray(value)) {
+				throw new Error("credential-refs-unavailable")
+			}
+
+			return value
+				.map(sanitizeRef)
+				.filter((ref): ref is AiCredentialStoreRef => Boolean(ref))
+		},
+		async resolveCredential(query: AiCredentialResolveQuery) {
+			const credentialRef = query.credentialRef !== query.providerId
+				? query.credentialRef
+				: undefined
+			const value = await invoke(AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND, {
+				providerId: query.providerId,
+				...(credentialRef ? { credentialRef } : {}),
+			})
+			return sanitizeKey(value)
+		},
+		async saveCredential(credentialRef: AiCredentialStoreRef, key: string) {
+			await invoke(AI_SAVE_LOCAL_CREDENTIAL_COMMAND, {
+				credentialRef,
+				credential: key,
+			})
+		},
+		async deleteCredential(
+			credentialRef: AiCredentialStoreRef,
+			legacyProviderId?: AiTextStreamProviderId,
+		) {
+			await invoke(AI_DELETE_LOCAL_CREDENTIAL_COMMAND, {
+				credentialRef,
+				...(legacyProviderId && legacyProviderId !== credentialRef
+					? { legacyProviderId }
+					: {}),
+			})
+		},
+	}
 }

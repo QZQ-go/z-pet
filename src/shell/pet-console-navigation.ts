@@ -6,4 +6,6 @@ export interface PetConsoleNavigateEventPayload {
 	section: NonNullable<OpenPetConsoleWindowOptions["section"]>;
 	actionGroupId?: string;
 	stateGroupId?: string;
+	/** ZP-2026-0086：AI 面板以首启向导形态打开（无配置体验路径）。 */
+	aiSetup?: "first-run";
 }

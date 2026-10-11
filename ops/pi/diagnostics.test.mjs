@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createDiagnosticWriter, diagnosticBody, diagnosticEndpoint, MAX_DIAGNOSTIC_BYTES, MAX_DIAGNOSTIC_EVENT_BYTES } from "./diagnostics.mjs";
+import { createDiagnosticWriter, diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, MAX_DIAGNOSTIC_BYTES, MAX_DIAGNOSTIC_EVENT_BYTES } from "./diagnostics.mjs";
 import { boundedResponse } from "./agent.mjs";
 
 const capture = (mode = "detailed") => {
@@ -75,6 +75,39 @@ describe("Pi developer diagnostic isolation", () => {
       .toEqual({ origin: "https://provider.test", operation: "chat/completions" });
     expect(diagnosticBody("x".repeat(1024 * 1024 + 1))).toMatchObject({ omitted: "body-budget" });
     expect(diagnosticBody(new Uint8Array([1]))).toEqual({ omitted: "non-text-body" });
+  });
+
+  it("keeps an allowlisted failure-header digest and never a credential-bearing header", () => {
+    const headers = new Headers({
+      "content-type": "application/json",
+      "retry-after": "30",
+      "x-ratelimit-remaining-requests": "0",
+      "cf-ray": "8f1a2b3c4d5e",
+      "x-opencode-session": "z-pet",
+      "x-opencode-plan": "go",
+      authorization: "Bearer private-credential",
+      "set-cookie": "session=private-credential",
+      "x-internal-debug": "unlisted",
+    });
+    const digest = diagnosticResponseHeaders(headers);
+    expect(digest).toEqual({
+      "content-type": "application/json",
+      "retry-after": "30",
+      "x-ratelimit-remaining-requests": "0",
+      "cf-ray": "8f1a2b3c4d5e",
+      "x-opencode-plan": "go",
+    });
+    expect(JSON.stringify(digest)).not.toContain("private-credential");
+    expect(JSON.stringify(digest)).not.toContain("z-pet");
+  });
+
+  it("bounds the header digest and survives unusable input", () => {
+    const many = Object.fromEntries(Array.from({ length: 40 }, (_value, index) => [`x-ratelimit-slot-${index}`, "x".repeat(400)]));
+    const digest = diagnosticResponseHeaders(many);
+    expect(Object.keys(digest)).toHaveLength(16);
+    expect(Object.values(digest).every((value) => value.length === 200)).toBe(true);
+    expect(diagnosticResponseHeaders(new Headers({ "x-internal-debug": "unlisted" }))).toEqual({ omitted: "no-allowlisted-headers" });
+    expect(diagnosticResponseHeaders(undefined)).toEqual({ omitted: "no-allowlisted-headers" });
   });
 });
 

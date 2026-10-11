@@ -1,11 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
+use tauri::WebviewWindow;
 
 use super::diagnostics;
+use super::policy;
 
 mod action_events;
 mod attachments;
 mod connection;
+pub(crate) mod history_view;
 mod linear_history;
 mod messages;
 mod reset_history;
@@ -27,6 +30,10 @@ use sessions::*;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
+
+pub(crate) fn history_database_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    connection::chat_database_path(app)
+}
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
@@ -645,9 +652,11 @@ pub(crate) fn chat_list_action_events(
 
 #[tauri::command]
 pub(crate) fn chat_write_image_attachment_file(
+    window: WebviewWindow,
     app_handle: tauri::AppHandle,
     input: ChatWriteImageAttachmentFileInput,
 ) -> Result<ChatAttachmentFileWriteResult, String> {
+    policy::require_window_label(&window, &["pet-chat"], "chat_write_image_attachment_file")?;
     let payload = serde_json::json!({ "dataUrlLength": input.data_url.len() });
     run_chat_database_command("chat_write_image_attachment_file", Some(payload), || {
         write_chat_image_attachment_file(&app_handle, &input)
@@ -656,9 +665,15 @@ pub(crate) fn chat_write_image_attachment_file(
 
 #[tauri::command]
 pub(crate) fn chat_resolve_attachment_file_path(
+    window: WebviewWindow,
     app_handle: tauri::AppHandle,
     storage_ref: String,
 ) -> Result<String, String> {
+    policy::require_window_label(
+        &window,
+        &["pet-chat", "pet-assistant-space"],
+        "chat_resolve_attachment_file_path",
+    )?;
     run_chat_database_command("chat_resolve_attachment_file_path", None, || {
         resolve_chat_attachment_file_path(&app_handle, &storage_ref)
     })
@@ -666,9 +681,15 @@ pub(crate) fn chat_resolve_attachment_file_path(
 
 #[tauri::command]
 pub(crate) fn chat_delete_session_attachment_files(
+    window: WebviewWindow,
     app_handle: tauri::AppHandle,
     session_id: String,
 ) -> Result<(), String> {
+    policy::require_window_label(
+        &window,
+        &["pet-chat"],
+        "chat_delete_session_attachment_files",
+    )?;
     run_chat_database_command("chat_delete_session_attachment_files", None, || {
         delete_session_attachment_files(&app_handle, &session_id)
     })

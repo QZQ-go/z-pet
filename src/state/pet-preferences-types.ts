@@ -1,13 +1,25 @@
 import type { PetActionEditorCreatedActionGroupInput, PetActionEditorSuiteActionGroupInput, PetActionGroupSetting } from '../suite/pet-action-editor-model';
 import type { PetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
+import type { PetActionRoutesV1 } from '../suite/pet-action-routes';
 import type { PetAiPersona } from '../ai/pet-ai-persona';
+import type { PetKnowledgeSkill } from '../ai/pet-knowledge-skill';
+import type { PetChatStageProfile } from './pet-chat-stage-profile';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-runtime-contract';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
+import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
+import type { PetSuitePackageMetadata } from '../suite/pet-suite-package-metadata';
+import type { PetSuitePackageInteractionProfile } from '../suite/pet-suite-interaction-profile';
 
 export type PetRendererPreference = 'webview';
+
+/**
+ * App-scoped UI theme preference（ZP-2026-0097.4）：与 `performancePowerMode`
+ * 同级，不落入套组、`.zpet` 包、localAppState 或凭据。
+ */
+export type PetThemePreference = 'light' | 'dark';
 
 export interface PetPreferences {
   petScale: number;
@@ -15,19 +27,31 @@ export interface PetPreferences {
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
+  /** @deprecated Read-only editor projection. Persist V2 behavior instead. */
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  /** @deprecated Read-only editor projection. Persist `actionGroupsV2` instead. */
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  actionTemplatePlaybackVersion?: 2;
+  /** Suite-owned user/imported action templates. Built-ins stay in the runtime catalog. */
+  actionTemplates?: PetActionTemplateDefinitionV1[];
+  actionRoutes?: PetActionRoutesV1;
+  /** @deprecated Read-only editor projection. Persist V2 groups instead. */
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  /** @deprecated Read-only material-pool projection. Persist V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
+  /** @deprecated Read-only lifecycle projection. Persist V2 lifecycle instead. */
   removedActionEditorActionGroupIds?: string[];
+  /** @deprecated Read-only flat trigger projection. Persist `actionRoutes` instead. */
   triggerBindings: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
+  avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
   gallerySystemItemNames: Record<string, string>;
   dividerPercent: number;
   performancePowerMode: PetPerformancePowerMode;
   rendererPreference: PetRendererPreference;
+  themePreference: PetThemePreference;
   suiteLibrary: PetSuiteLibrary;
   localAppState: PetLocalAppState;
 }
@@ -35,6 +59,11 @@ export interface PetPreferences {
 export interface PetSuite {
   id: string;
   name: string;
+  /** Local timestamp for when this suite was imported into the current app. */
+  importedAt?: string;
+  /** Public package metadata retained across package import and re-export. */
+  packageMetadata?: PetSuitePackageMetadata;
+  interactionProfile?: PetSuitePackageInteractionProfile;
   provenance?: PetSuiteProvenance;
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
@@ -43,12 +72,25 @@ export interface PetSuite {
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  /** Version 2 stores playback in templates, including migrated head-pat loops. */
+  actionTemplatePlaybackVersion?: 2;
+  actionTemplates?: PetActionTemplateDefinitionV1[];
+  actionRoutes?: PetActionRoutesV1;
+  /** @deprecated Read-only editor projection. Persist V2 groups instead. */
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  /** @deprecated Read-only material-pool projection. Persist V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
+  /** @deprecated Read-only lifecycle projection. Persist V2 lifecycle instead. */
   removedActionEditorActionGroupIds?: string[];
+  /** @deprecated Read-only flat trigger projection. Persist `actionRoutes` instead. */
   triggerBindings?: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
+  avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
+  /** Suite-owned chat companion stage presentation override; shared with `.zpet` packages. */
+  chatStage?: PetChatStageProfile;
+  /** Suite-owned read-only character knowledge skill; travels with shared packages. */
+  knowledgeSkill?: PetKnowledgeSkill;
 }
 
 export type PetSuiteProvenance =
@@ -72,6 +114,27 @@ export type SuiteAssetRef =
 
 export type SuiteAppearanceRefs = Partial<Record<PetVisualSlot, SuiteAssetRef>>;
 
+/**
+ * Suite-owned avatar metadata.  The finished square image is the only
+ * required display value; source/crop are retained so the editor can be
+ * reopened without silently following a later idle-image change.
+ */
+export interface PetSuiteAvatar<TRef = SuiteAssetRef> {
+  schemaVersion: 1;
+  assetRef: TRef;
+  source?: {
+    assetRef: TRef;
+    crop: PetSuiteAvatarCrop;
+  };
+}
+
+export interface PetSuiteAvatarCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface PetActionGroupMaterialPool {
   actionGroupId: string;
   coverAssetRef: SuiteAssetRef | null;
@@ -82,6 +145,10 @@ export interface PetActionGroupMaterialRef {
   assetRef: SuiteAssetRef;
   enabled: boolean;
   label?: string;
+  /** @deprecated Compatibility projection of V2 material metadata. */
+  weight?: number;
+  /** @deprecated Compatibility projection of V2 material metadata. */
+  tags?: string[];
 }
 
 export interface PetSuiteLibrary {
@@ -104,19 +171,14 @@ export interface PetWindowPosition {
 
 export interface PetSuitePackage {
   format: 'zpet';
-  version: 1;
-  metadata: {
-    id: string;
-    name: string;
-    author: string;
-    version: string;
-    description: string;
-  };
+  version: 2;
+  metadata: PetSuitePackageMetadata;
   suite: PetPortableSuite;
 }
 
 export interface PetPortableSuite {
   name: string;
+  interactionProfile?: PetSuitePackageInteractionProfile;
   provenance?: PetSuiteProvenance;
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
@@ -125,12 +187,22 @@ export interface PetPortableSuite {
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  actionTemplatePlaybackVersion?: 2;
+  actionTemplates?: PetActionTemplateDefinitionV1[];
+  actionRoutes?: PetActionRoutesV1;
+  /** @deprecated Compatibility adapter for older package consumers. */
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  /** @deprecated Compatibility adapter for older package consumers. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
+  /** @deprecated Compatibility adapter for older package consumers. */
   removedActionEditorActionGroupIds?: string[];
+  /** @deprecated Compatibility adapter for older package consumers. */
   triggerBindings?: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
+  avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
+  chatStage?: PetChatStageProfile;
+  knowledgeSkill?: PetKnowledgeSkill;
 }
 
 export interface PetGalleryItem {
@@ -143,22 +215,30 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'suiteLibrary' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
   actionEditorActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupsV2?: PetSuiteActionGroupsV2;
+  actionTemplates?: PetActionTemplateDefinitionV1[];
+  actionRoutes?: PetActionRoutesV1;
+  /** @deprecated Compatibility adapter input; edit V2 groups instead. */
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+  /** @deprecated Compatibility adapter input; edit V2 pools instead. */
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
+  /** @deprecated Compatibility adapter input; edit V2 lifecycle instead. */
   removedActionEditorActionGroupIds?: string[];
+  /** @deprecated Compatibility adapter input; edit routes instead. */
   triggerBindings?: PetTriggerBindings;
   galleryItems?: PetGalleryItem[];
+  avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
   gallerySystemItemNames?: Record<string, string>;
   performancePowerMode?: PetPerformancePowerMode;
   rendererPreference?: PetRendererPreference;
+  themePreference?: PetThemePreference;
   suiteLibrary?: PetSuiteLibrary;
   localAppState?: PetLocalAppState;
   installedAssetRegistry?: InstalledAssetRegistry;
@@ -186,6 +266,8 @@ export type PetPreferencesDiagnosticEvent =
 export interface ImportPetSuitePackageOptions {
   installedAssetRegistry?: InstalledAssetRegistry;
   trustImportedPersona?: boolean;
+  /** Only the reviewed import flow sets this after the user inspects the package lore. */
+  trustImportedKnowledgeSkill?: boolean;
 }
 
 export const DEFAULT_PET_SCALE = 1;
@@ -194,6 +276,7 @@ export const MAX_PET_SCALE = 2;
 export const DEFAULT_DIVIDER_PERCENT = 50;
 export const DEFAULT_PERFORMANCE_POWER_MODE: PetPerformancePowerMode = 'default';
 export const DEFAULT_PET_RENDERER_PREFERENCE: PetRendererPreference = 'webview';
+export const DEFAULT_PET_THEME_PREFERENCE: PetThemePreference = 'light';
 export const MIN_DIVIDER_PERCENT = 0;
 export const MAX_DIVIDER_PERCENT = 100;
 export const MIN_IDLE_REST_DELAY_MS = 5_000;

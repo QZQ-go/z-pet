@@ -25,7 +25,25 @@ function fixture() {
   const aiStore = createMemoryAiSettingsStore();
   let archive = new Uint8Array();
   let credentials: BackupCredentials | undefined;
-  const service = () => createBackupService({ preferencesStorage: storage, aiSettingsStore: aiStore,
+  // Port 模拟 repository CAS：外部写 storage 推进 revision；提交时检测并发冲突。
+  let revision = 0;
+  let seenRaw: string | null = null;
+  const syncRevision = () => {
+    const raw = storage.getItem(PREFERENCES_KEY);
+    if (raw !== seenRaw) { revision += 1; seenRaw = raw; }
+  };
+  const preferencesPort: BackupServiceOptions["preferencesPort"] = {
+    getSnapshot: () => { syncRevision(); return loadPetPreferences(storage); },
+    getRevision: () => { syncRevision(); return revision; },
+    reload: async () => { syncRevision(); return loadPetPreferences(storage); },
+    async replacePreferences(next) {
+      syncRevision();
+      savePetPreferences(storage, next);
+      syncRevision();
+      return { status: "committed", snapshot: loadPetPreferences(storage) };
+    },
+  };
+  const service = () => createBackupService({ preferencesPort, aiSettingsStore: aiStore,
     assetDriver: driver, credentials, open: async () => archive, save: async (bytes) => { archive = bytes; return "saved"; } });
   return { storage, stored, driver, files, aiStore, service, get archive() { return archive; },
     set archive(bytes: Uint8Array) { archive = bytes; }, set credentials(value: BackupCredentials) { credentials = value; } };
@@ -121,7 +139,7 @@ describe("application backup", () => {
     expect(target.aiStore.getDefaultChatModel()?.configurationId).toBe(original.id);
     expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
     expect(loadPetPreferences(target.storage).suiteLibrary.activeSuiteId).toBe("default-suite");
-    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z", "朋友的小Z"]);
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z", "朋友的小Z（1）"]);
   });
 
   it("backs up settings without stock pets and keeps one default after repeated restore", async () => {
@@ -326,7 +344,12 @@ describe("application backup", () => {
 
   it("does not expose native paths or raw errors on export or file open", async () => {
     const source = fixture();
-    const service = createBackupService({ preferencesStorage: source.storage, aiSettingsStore: source.aiStore,
+    const service = createBackupService({ preferencesPort: {
+        getSnapshot: () => loadPetPreferences(source.storage),
+        getRevision: () => 0,
+        reload: async () => loadPetPreferences(source.storage),
+        replacePreferences: async (next) => { savePetPreferences(source.storage, next); return { status: "committed" as const, snapshot: loadPetPreferences(source.storage) }; },
+      }, aiSettingsStore: source.aiStore,
       assetDriver: source.driver,
       open: async () => { throw new Error("/private/path sensitive-detail"); },
       save: async () => { throw new Error("/private/path sensitive-detail"); },

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   createPetSuitePackageBundle,
   listPackageAssetRefs,
@@ -10,6 +9,11 @@ import type {
   PetSuitePackageManifest,
   PetSuitePackageManifestAsset,
 } from './pet-suite-package-manifest';
+import {
+  createFixtureActionGroup,
+  createPetSuitePackageManifestFixture,
+  createSingleMaterial,
+} from './pet-suite-package-manifest-fixture';
 
 function createWebpBytes(width = 1, height = 1): Uint8Array {
   return new Uint8Array([
@@ -32,37 +36,7 @@ const WEBP_BYTES = createWebpBytes();
 const WEBP_SIZE = WEBP_BYTES.byteLength;
 
 function createManifest(): PetSuitePackageManifest {
-  return {
-    format: 'zpet',
-    version: 1,
-    metadata: {
-      id: 'bundle-pet',
-      name: 'Bundle Pet',
-      author: '',
-      version: '',
-      description: '',
-    },
-    suite: {
-      name: 'Bundle Pet',
-      restConfig: DEFAULT_PET_REST_CONFIG,
-      appearanceSources: {},
-      appearanceRefs: {
-        idle: { type: 'package', assetId: 'idle' },
-        working: { type: 'system', assetId: 'default-pet/working' },
-      },
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [],
-      actionGroupMaterialPools: [],
-      galleryItems: [],
-    },
-    assets: {
-      idle: {
-        path: 'assets/idle.webp',
-        mime: 'image/webp',
-        size: WEBP_SIZE,
-      },
-    },
-  };
+  return createPetSuitePackageManifestFixture();
 }
 
 describe('pet-suite-package-bundle', () => {
@@ -133,16 +107,17 @@ describe('pet-suite-package-bundle', () => {
 
   it('lists package asset refs from suite action groups', () => {
     const manifest = createManifest();
-    manifest.suite.createdActionGroups = [
-      {
-        id: 'user-rest-phone-custom',
-        stateGroupId: 'free-activity',
-        visualSlot: 'rest-phone',
-        assetRef: { type: 'package', assetId: 'rest-phone' },
-        durationMs: 7000,
-        selectedAppliedActionId: null,
-      },
-    ];
+    manifest.suite.actionGroups = {
+      version: 2,
+      groups: [
+        createFixtureActionGroup({
+          id: 'user-rest-phone-custom',
+          stateGroupId: 'free-activity',
+          slotRef: 'rest-phone',
+          materials: [createSingleMaterial({ type: 'package', assetId: 'rest-phone' })],
+        }),
+      ],
+    };
     manifest.assets['rest-phone'] = {
       path: 'assets/rest-phone.webp',
       mime: 'image/webp',
@@ -154,27 +129,21 @@ describe('pet-suite-package-bundle', () => {
 
   it('lists package asset refs from action group material pools', () => {
     const manifest = createManifest();
-    manifest.suite.actionGroupMaterialPools = [
-      {
-        actionGroupId: 'rest-popsicle',
-        coverAssetRef: { type: 'package', assetId: 'popsicle-a' },
-        materialRefs: [
-          {
-            assetRef: { type: 'package', assetId: 'popsicle-a' },
-            enabled: true,
-            label: 'Popsicle A',
-          },
-          {
-            assetRef: { type: 'package', assetId: 'popsicle-b' },
-            enabled: false,
-          },
-          {
-            assetRef: { type: 'system', assetId: 'default-pet/rest-popsicle' },
-            enabled: true,
-          },
-        ],
-      },
-    ];
+    manifest.suite.actionGroups = {
+      version: 2,
+      groups: [
+        createFixtureActionGroup({
+          id: 'rest-popsicle',
+          stateGroupId: 'free-activity',
+          slotRef: 'rest-popsicle',
+          materials: [
+            createSingleMaterial({ type: 'package', assetId: 'popsicle-a' }, { label: 'Popsicle A' }),
+            createSingleMaterial({ type: 'package', assetId: 'popsicle-b' }, { enabled: false }),
+            createSingleMaterial({ type: 'system', assetId: 'default-pet/rest-popsicle' }),
+          ],
+        }),
+      ],
+    };
     manifest.assets['popsicle-a'] = {
       path: 'assets/popsicle-a.webp',
       mime: 'image/webp',
@@ -193,19 +162,27 @@ describe('pet-suite-package-bundle', () => {
     ]);
   });
 
-
   it('does not require payloads for system-only manifests', () => {
-    const manifest: PetSuitePackageManifest = {
-      ...createManifest(),
-      suite: {
-        ...createManifest().suite,
-        appearanceRefs: {
-          idle: { type: 'system', assetId: 'default-pet/idle' },
-          working: { type: 'system', assetId: 'default-pet/working' },
-        },
+    const manifest: PetSuitePackageManifest = createPetSuitePackageManifestFixture({
+      appearanceRefs: {
+        idle: { type: 'system', assetId: 'default-pet/idle' },
+        working: { type: 'system', assetId: 'default-pet/working' },
+      },
+      actionGroups: {
+        version: 2,
+        groups: [
+          createFixtureActionGroup({
+            id: 'idle',
+            stateGroupId: 'idle',
+            slotRef: 'idle',
+            materials: [createSingleMaterial({ type: 'system', assetId: 'default-pet/idle' })],
+            source: 'system',
+            returnTarget: 'idle',
+          }),
+        ],
       },
       assets: {},
-    };
+    });
 
     expect(createPetSuitePackageBundle(manifest, {})).toEqual({
       manifest,

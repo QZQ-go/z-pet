@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-16
+Updated: 2026-10-04
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -23,7 +23,18 @@ Related: docs/design/action-orchestration-workspace/README.md
 - 顶部命令收敛：新增动作已进入“交互蓝图 ▾”菜单，状态组下拉与其统一样式和键盘行为；不恢复设备选择。设计依据见 [0011](../../design/action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)，验收见下方记录。
 - 已完成独立切片：[ZP-2026-0037](../done/ZP-2026-0037-blueprint-canvas-workspace.md) 已交付全幅画布、窗口控件行工具、固定预览与按需属性卡，并完成自动检查和三档浏览器验收；下方早期常驻侧区及窄窗口顺序布局记录保留为历史，当前设计依据为 [0009](../../design/action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)。
 - 本次输入适配已验收：2026-09-16，维护者实际操作后确认“手感没问题”，统一输入完成自动检查与人工体验验收。后续继续推进前，先对照当前产品与设计确认剩余范围，再以可独立验收的切片推进。保留 doing 不代表下方早期 Wave 清单全部仍待实现。
+- 节点卡信息层级收敛：2026-10-04 起动作节点只保留封面、名字、素材计数与异常状态标记，素材明细、模板、时长、回落目标与常态状态 chip 统一由 inspector 承接；画布几何收紧后常见控制台宽度下自适应缩放回到 95-100%。设计依据见 [0012](../../design/action-orchestration-workspace/decisions/0012-node-card-visual-first.md)，验收见下方记录。
 - 下方按日期保留探索、实现和验收历史；早期“当前”“待决策”和旧归档路径只描述当时上下文，不作为新的开工指令。
+
+## 节点卡视觉优先收敛（2026-10-04）
+
+维护者反馈节点卡内容过多、字图过小（实际生效封面 48px、标题 12px、素材缩略图 22px、触发标签 10px，常见窗口缩放约 74%），要求节点优先展现素材、触发方式与名字，其余折叠进二级界面。调查确认节点上的计数、模板、时长、回落目标和状态 chip 在 inspector 均有完整副本，折叠零信息损失。第一版保留了 32px 素材缩略图条，维护者验收后确认多张小图仍无辨认价值，最终只留封面与标题。
+
+实现：动作节点只保留封面（96px）、名字（14px）、素材计数行（素材 N 张）与异常 chip（仅 warning / danger）；hub 瘦身为一行标题加一行角色说明；触发标签 10px → 12px；节点 260×118px，行高 148px，图宽 770px（x 480，portY 57）。交互语义（线路触发、节点选择、选中 / 执行分离、绿色已到达节点）不变，落点集中在 `renderActionNode` / `renderHubNode` 与 `playground-action-orchestration-workflow.css`。
+
+验证：`npm run build` 通过；蓝图相关测试（demo、view-model、console app、action-editor、console-smoke）通过；`npm run docs:check` 通过。工作区同时存在的模板 / 动效收敛 WIP 使 `npm test` 全量有 18 项失败（runtime、orchestrator、templates 等 6 个文件），已在干净 HEAD worktree 验证 251 项全部通过，确认失败与本次改动无关、属 WIP 中间态。
+
+浏览器 QA（2026-10-04，Ego Chromium，DPR 2）：正式入口 `http://localhost:1420/?view=console&section=blueprint`，`1100x760` / `820x620` 缩放 100%、`560x420` 缩放 65%，三档 scrollWidth 均等于视口宽度，无横向溢出；节点封面、名字、计数与触发标签清晰可读。选中节点后 inspector 完整呈现触发摘要（含回落目标）、模板摘要、素材与行为参数；1100 档预览按既有 900px 规则默认折叠。standalone 入口 95% 缩放正常；异常态 chip 渲染条件经 jsdom 验证（无素材节点渲染 chip、常态节点不渲染，临时测试验证后删除）。截图仅本地保存，不提交 Git。
 
 ## 标题菜单与状态组下拉统一（2026-09-16）
 

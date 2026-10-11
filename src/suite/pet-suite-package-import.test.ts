@@ -16,13 +16,24 @@ import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-pr
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
+import {
+	parsePetSuitePackageArchive,
+	serializePetSuitePackageArchive,
+} from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
+import {
+	createFixtureActionGroup,
+	createFixtureActionRoute,
+	createPetSuitePackageManifestFixture,
+	createSanitizedFixtureActionRoutes,
+	createSingleMaterial,
+} from "./pet-suite-package-manifest-fixture";
 import {
 	importPetSuitePackageArchive,
 	importPetSuitePackageArchiveWithResult,
 	importPetSuitePackageBundleWithResult,
 } from "./pet-suite-package-import";
+import { exportActivePetSuitePackageArchive, type PetSuitePackageExportDriver } from "./pet-suite-package-export";
 
 function withPackageInstanceId(packageId: string) {
 	return { createPackageInstanceId: () => packageId };
@@ -79,6 +90,35 @@ function createDriver(): AppDataAssetStoreDriver & {
 		},
 		assetPathToSrc(path) {
 			return `asset://local/${path}`;
+		},
+	};
+}
+
+function createExportDriver(): PetSuitePackageExportDriver {
+	return {
+		async readIndexJson() {
+			return JSON.stringify({
+				version: 1,
+				assets: [
+					{
+						assetId: "user:upload/custom-idle",
+						src: "asset://local/uploads/custom-idle.webp",
+						mime: "image/webp",
+						size: createWebpBytes().byteLength,
+						source: "upload",
+					},
+					{
+						assetId: "user:upload/v2-rest",
+						src: "asset://local/uploads/v2-rest.webp",
+						mime: "image/webp",
+						size: createWebpBytes(2, 2).byteLength,
+						source: "upload",
+					},
+				],
+			});
+		},
+		async readAssetBytes(asset) {
+			return asset.assetId.endsWith("v2-rest") ? createWebpBytes(2, 2) : createWebpBytes();
 		},
 	};
 }
@@ -148,66 +188,44 @@ function createBundle(): PetSuitePackageBundle {
 	const idleBytes = createWebpBytes();
 
 	return {
-		manifest: {
-			format: "zpet",
-			version: 1,
-			metadata: {
-				id: "imported-archive-pet",
-				name: "Imported Archive Pet",
-				author: "",
-				version: "",
-				description: "",
-			},
-			suite: {
-				name: "Imported Archive Pet",
-				restConfig: DEFAULT_PET_REST_CONFIG,
-				appearanceSources: {},
-				appearanceRefs: {
-					idle: { type: "package", assetId: "idle" },
-					working: { type: "system", assetId: "default-pet/working" },
-				},
-				actionEditorActionGroupSettings: {},
-				actionGroupMaterialPools: [
-					{
-						actionGroupId: "user-rest-phone-custom",
-						coverAssetRef: { type: "package", assetId: "idle" },
-						materialRefs: [
-							{
-								assetRef: { type: "package", assetId: "idle" },
-								enabled: true,
-								label: "Phone idle",
-							},
-						],
-					},
-				],
-				createdActionGroups: [
-					{
+		manifest: createPetSuitePackageManifestFixture({
+			metadata: { id: "imported-archive-pet", name: "Imported Archive Pet" },
+			suiteName: "Imported Archive Pet",
+			actionGroups: {
+				version: 2,
+				groups: [
+					createFixtureActionGroup({
+						id: "idle",
+						stateGroupId: "idle",
+						slotRef: "idle",
+						materials: [createSingleMaterial({ type: "package", assetId: "idle" })],
+						source: "system",
+						returnTarget: "idle",
+						durationMs: 5_000,
+					}),
+					createFixtureActionGroup({
 						id: "user-rest-phone-custom",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
-						assetRef: { type: "package", assetId: "idle" },
-						durationMs: 7000,
-						selectedAppliedActionId: null,
-					},
-				],
-				galleryItems: [
-					{
-						id: "gallery-idle-candidate",
-						name: "Idle candidate",
-						originalImageName: "idle.webp",
-						userImageName: "候选待机",
-						assetRef: { type: "package", assetId: "idle" },
-					},
+						slotRef: "rest-phone",
+						materials: [createSingleMaterial({ type: "package", assetId: "idle" }, { label: "Phone idle" })],
+						durationMs: 7_000,
+					}),
 				],
 			},
-			assets: {
-				idle: {
-					path: "assets/idle.webp",
-					mime: "image/webp",
-					size: idleBytes.byteLength,
+			actionRoutes: createSanitizedFixtureActionRoutes([
+				createFixtureActionRoute("scheduler.free-activity", { type: "single", actionGroupId: "user-rest-phone-custom" }, "idle"),
+				createFixtureActionRoute("pet-click.body", { type: "single", actionGroupId: "idle" }, "previous"),
+			]),
+			galleryItems: [
+				{
+					id: "gallery-idle-candidate",
+					name: "Idle candidate",
+					originalImageName: "idle.webp",
+					userImageName: "候选待机",
+					assetRef: { type: "package", assetId: "idle" },
 				},
-			},
-		},
+			],
+		}),
 		assets: {
 			idle: {
 				path: "assets/idle.webp",
@@ -224,41 +242,18 @@ function createPartiallyInvalidBundle(): PetSuitePackageBundle {
 	const invalidWorkingBytes = new Uint8Array([1, 2, 3, 4]);
 
 	return {
-		manifest: {
-			format: "zpet",
-			version: 1,
-			metadata: {
-				id: "partially-invalid-archive-pet",
-				name: "Partially Invalid Archive Pet",
-				author: "",
-				version: "",
-				description: "",
-			},
-			suite: {
-				name: "Partially Invalid Archive Pet",
-				restConfig: DEFAULT_PET_REST_CONFIG,
-				appearanceSources: {},
-				appearanceRefs: {
-					idle: { type: "package", assetId: "idle" },
-					working: { type: "package", assetId: "working" },
-				},
-				actionEditorActionGroupSettings: {},
-				createdActionGroups: [],
-				galleryItems: [],
+		manifest: createPetSuitePackageManifestFixture({
+			metadata: { id: "partially-invalid-archive-pet", name: "Partially Invalid Archive Pet" },
+			suiteName: "Partially Invalid Archive Pet",
+			appearanceRefs: {
+				idle: { type: "package", assetId: "idle" },
+				working: { type: "package", assetId: "working" },
 			},
 			assets: {
-				idle: {
-					path: "assets/idle.webp",
-					mime: "image/webp",
-					size: idleBytes.byteLength,
-				},
-				working: {
-					path: "assets/working.webp",
-					mime: "image/webp",
-					size: invalidWorkingBytes.byteLength,
-				},
+				idle: { path: "assets/idle.webp", mime: "image/webp", size: idleBytes.byteLength },
+				working: { path: "assets/working.webp", mime: "image/webp", size: invalidWorkingBytes.byteLength },
 			},
-		},
+		}),
 		assets: {
 			idle: {
 				path: "assets/idle.webp",
@@ -297,23 +292,12 @@ describe("pet-suite-package-import", () => {
 		expect(importedPreferences?.suiteLibrary.suites[1]).toMatchObject({
 			id: "suite-1",
 			name: "Imported Archive Pet",
+			importedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
 			appearanceRefs: {
 				idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
 				working: { type: "system", assetId: "default-pet/working" },
 			},
-			createdActionGroups: [
-				expect.objectContaining({
-					id: "user-rest-phone-custom",
-					assetRef: { type: "user", assetId: "user:imported/pkg-1/idle" },
-					imageSrc: "asset://local/imported/pkg-1/idle.webp",
-				}),
-			],
 		});
-		expect(
-			importedPreferences?.suiteLibrary.suites[1].actionGroups?.map(
-				(group) => group.id,
-			),
-		).toEqual(["idle", "feedback-thinking", "user-rest-phone-custom"]);
 		const importedActionGroupsV2 =
 			importedPreferences?.suiteLibrary.suites[1].actionGroupsV2;
 		const importedUserGroup = importedActionGroupsV2?.groups.find(
@@ -322,7 +306,6 @@ describe("pet-suite-package-import", () => {
 		expect(importedActionGroupsV2?.version).toBe(2);
 		expect(importedActionGroupsV2?.groups.map((group) => group.id)).toEqual([
 			"idle",
-			"feedback-thinking",
 			"user-rest-phone-custom",
 		]);
 		expect(importedUserGroup).toMatchObject({
@@ -344,18 +327,98 @@ describe("pet-suite-package-import", () => {
 				},
 			},
 		});
-		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+		// Canonical routes survive the import; the package asset rewrite only
+		// touches material refs, never route relations.
+		expect(
+			importedPreferences?.suiteLibrary.suites[1].actionRoutes?.routes.map(
+				(route) => [route.trigger.token, route.selection.type],
+			),
+		).toEqual([
+			["scheduler.free-activity", "single"],
+			["pet-click.body", "single"],
 		]);
+		expect(driver.assetWrites).toEqual([
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
+		]);
+	});
+
+	it("renames a duplicate import with a Windows-style duplicate index", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		const firstImport = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			withPackageInstanceId("pkg-dup-1"),
+		);
+		const secondImport = await importPetSuitePackageArchiveWithResult(
+			firstImport.status === "imported" ? firstImport.preferences : preferences,
+			archiveBytes,
+			driver,
+			withPackageInstanceId("pkg-dup-2"),
+		);
+
+		if (firstImport.status !== "imported" || secondImport.status !== "imported") {
+			throw new Error("both duplicate imports should succeed");
+		}
+		expect(firstImport.summary.suiteName).toBe("Imported Archive Pet");
+		expect(secondImport.summary.suiteName).toBe("Imported Archive Pet（1）");
+		expect(
+			secondImport.preferences.suiteLibrary.suites.map((suite) => suite.name),
+		).toEqual(["猫娘小Z", "Imported Archive Pet", "Imported Archive Pet（1）"]);
+	});
+
+	it("restores the package chat stage profile on the imported suite", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		bundle.manifest.suite.chatStage = {
+			schemaVersion: 1,
+			scaleMultiplier: 1.25,
+			offsetX: -0.15,
+			offsetY: 0.1,
+		};
+		const archiveBytes = await serializePetSuitePackageArchive(bundle);
+
+		const importedPreferences = await importPetSuitePackageArchive(
+			preferences,
+			archiveBytes,
+			driver,
+			withPackageInstanceId("pkg-chat-stage"),
+		);
+
+		expect(importedPreferences).not.toBeNull();
+		const importedSuite = importedPreferences?.suiteLibrary.suites[1];
+		expect(importedSuite?.chatStage).toEqual({
+			schemaVersion: 1,
+			scaleMultiplier: 1.25,
+			offsetX: -0.15,
+			offsetY: 0.1,
+		});
+		// Existing suites keep working without any chat stage override.
+		expect(importedPreferences?.suiteLibrary.suites[0]).not.toHaveProperty("chatStage");
 	});
 
 	it("keeps pool-only installed assets playable with a stale registry and after reload", async () => {
 		const bundle = createBundle();
 		bundle.manifest.assets.variant = { ...bundle.manifest.assets.idle, path: 'assets/variant.webp' };
 		bundle.assets.variant = { ...bundle.assets.idle, path: 'assets/variant.webp' };
-		const pool = bundle.manifest.suite.actionGroupMaterialPools![0];
-		pool.coverAssetRef = { type: 'package', assetId: 'variant' };
-		pool.materialRefs = [{ assetRef: { type: 'package', assetId: 'variant' }, enabled: true }];
+		const poolOnlyGroups = bundle.manifest.suite.actionGroups.groups.map((group) =>
+			group.id === 'user-rest-phone-custom'
+				? {
+						...group,
+						visual: {
+							...group.visual,
+							materialPool: {
+								materials: [createSingleMaterial({ type: 'package', assetId: 'variant' })],
+							},
+						},
+					}
+				: group,
+		);
+		bundle.manifest.suite.actionGroups = { version: 2, groups: poolOnlyGroups };
 		const store = createStorageStub();
 		const service = createPetPreferencesService({ storage: store, installedAssetRegistry: {} });
 		const result = await importPetSuitePackageBundleWithResult(
@@ -375,7 +438,7 @@ describe("pet-suite-package-import", () => {
 			expect(group?.materialPool.enabledMaterials).toEqual([
 				expect.objectContaining({
 					assetRef: { type: 'user', assetId: 'user:imported/pool-only/variant' },
-					src: 'asset://local/imported/pool-only/variant.webp',
+					src: expect.stringMatching(/^asset:\/\/local\/imported\/pool-only\/variant\.[a-f0-9]{32}\.webp$/),
 				}),
 			]);
 		}
@@ -400,7 +463,7 @@ describe("pet-suite-package-import", () => {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
-				materialPoolCount: 1,
+				routeCount: 2,
 				hasPreview: false,
 			},
 		});
@@ -423,7 +486,7 @@ describe("pet-suite-package-import", () => {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
-				materialPoolCount: 1,
+				routeCount: 2,
 				hasPreview: false,
 			},
 			preferences: {
@@ -443,7 +506,7 @@ describe("pet-suite-package-import", () => {
 			},
 		});
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 	});
 
@@ -504,6 +567,66 @@ describe("pet-suite-package-import", () => {
 			speechStyle: { tone: "元气" },
 		});
 		expect(trustedSuite?.aiPersona).not.toHaveProperty("memorySummary");
+	});
+
+	it("drops the package knowledge skill unless the reviewed import explicitly trusts it", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const baseBundle = createBundle();
+		const bundleWithKnowledge: PetSuitePackageBundle = {
+			...baseBundle,
+			manifest: {
+				...baseBundle.manifest,
+				suite: {
+					...baseBundle.manifest.suite,
+					knowledgeSkill: {
+						schemaVersion: 1,
+						kind: "lore",
+						text: "# 星穹列车\n\n流萤的虚构经历。",
+						source: "作者手记",
+						spoilerPolicy: "safe",
+					},
+				},
+			},
+		};
+
+		const untrustedResult = await importPetSuitePackageBundleWithResult(
+			preferences,
+			bundleWithKnowledge,
+			driver,
+			withPackageInstanceId("pkg-1"),
+		);
+		const untrustedSuite = untrustedResult.status === "imported"
+			? untrustedResult.preferences.suiteLibrary.suites.find(
+					(suite) => suite.id === untrustedResult.importedSuiteId,
+				)
+			: undefined;
+
+		expect(untrustedSuite).toMatchObject({ id: "suite-1" });
+		expect(untrustedSuite).not.toHaveProperty("knowledgeSkill");
+
+		const trustedResult = await importPetSuitePackageBundleWithResult(
+			preferences,
+			bundleWithKnowledge,
+			driver,
+			{
+				...withPackageInstanceId("pkg-2"),
+				trustImportedKnowledgeSkill: true,
+			},
+		);
+		const trustedSuite = trustedResult.status === "imported"
+			? trustedResult.preferences.suiteLibrary.suites.find(
+					(suite) => suite.id === trustedResult.importedSuiteId,
+				)
+			: undefined;
+
+		expect(trustedSuite?.knowledgeSkill).toEqual({
+			schemaVersion: 1,
+			kind: "lore",
+			text: "# 星穹列车\n\n流萤的虚构经历。",
+			source: "作者手记",
+			spoilerPolicy: "safe",
+		});
 	});
 
 	it("reports when imported packages include a preview thumbnail", async () => {
@@ -585,7 +708,7 @@ describe("pet-suite-package-import", () => {
 
 		expect(precomputeTransparentBounds).toHaveBeenCalledWith(driver, {
 			assetId: "user:imported/pkg-1/idle",
-			src: "asset://local/imported/pkg-1/idle.webp",
+			src: `asset://local/${driver.assetWrites[0]!.path}`,
 		});
 	});
 
@@ -622,7 +745,7 @@ describe("pet-suite-package-import", () => {
 			},
 		});
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 	});
 
@@ -648,7 +771,7 @@ describe("pet-suite-package-import", () => {
 				name: "Idle candidate",
 				userImageName: "候选待机",
 				originalImageName: "idle.webp",
-				src: "asset://local/imported/pkg-1/idle.webp",
+				src: `asset://local/${driver.assetWrites[0]!.path}`,
 				assetId: "user:imported/pkg-1/idle",
 				suiteId: "suite-1",
 			}),
@@ -684,8 +807,8 @@ describe("pet-suite-package-import", () => {
 			firstImportPreferences.suiteLibrary.activeSuiteId,
 		);
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
-			{ path: "imported/pkg-2/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-2\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 		expect(secondImportPreferences?.suiteLibrary.suites).toHaveLength(3);
 		expect(
@@ -725,15 +848,16 @@ describe("pet-suite-package-import", () => {
 		expect(secondImportResult).toMatchObject({
 			status: "imported",
 			summary: {
-				suiteName: "Imported Archive Pet",
+				// 重复导入同名套组会得到 Windows 式重复编号名
+				suiteName: "Imported Archive Pet（1）",
 				assetCount: 1,
 				galleryItemCount: 1,
 				hasPreview: false,
 			},
 		});
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
-			{ path: "imported/pkg-2/idle.webp", bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
+			{ path: expect.stringMatching(/^imported\/pkg-2\/idle\.[a-f0-9]{32}\.webp$/), bytes: createWebpBytes() },
 		]);
 	});
 
@@ -741,8 +865,7 @@ describe("pet-suite-package-import", () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createTauriLikeDriver();
 		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
-		const expectedImportedSrc =
-			"asset://localhost/%2FUsers%2Fexample%2FLibrary%2FApplication%20Support%2Fcom.qzq.zpet%2Fpet-images%2Fimported%2Fpkg-1%2Fidle.webp";
+		const writeAssetFile = vi.spyOn(driver, 'writeAssetFile');
 
 		const importedPreferences = await importPetSuitePackageArchive(
 			preferences,
@@ -756,6 +879,10 @@ describe("pet-suite-package-import", () => {
 		}
 
 		const importedSuite = importedPreferences.suiteLibrary.suites[1];
+		const expectedImportedSrc = driver.assetPathToSrc(await writeAssetFile.mock.results[0]!.value);
+		expect(writeAssetFile).toHaveBeenCalledWith(
+			expect.stringMatching(/^imported\/pkg-1\/idle\.[a-f0-9]{32}\.webp$/), createWebpBytes(),
+		);
 		expect(importedSuite.appearanceSources.idle).toBe(expectedImportedSrc);
 
 		const service = createPetPreferencesService({
@@ -842,5 +969,430 @@ describe("pet-suite-package-import", () => {
 
 		expect(driver.assetWrites).toEqual([]);
 		expect(driver.assetDeletes).toEqual([]);
+	});
+
+	it("refuses legacy v1 packages with a migration hint instead of projecting them", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const legacyBundle = createBundle();
+		// v1 header alone must classify the archive as legacy; the importer
+		// never silently upgrades the old derived-field contract.
+		const legacyManifest = {
+			...legacyBundle.manifest,
+			version: 1,
+		} as unknown as typeof legacyBundle.manifest;
+		const archiveBytes = await serializePetSuitePackageArchive({
+			manifest: legacyManifest,
+			assets: legacyBundle.assets,
+		});
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(preferences, archiveBytes, driver, withPackageInstanceId("pkg-1")),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "legacy-package-version",
+		});
+		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("refuses v2 packages that lack action routes", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		const manifest = {
+			...bundle.manifest,
+			suite: { ...bundle.manifest.suite } as typeof bundle.manifest.suite,
+		};
+		delete (manifest.suite as unknown as Record<string, unknown>).actionRoutes;
+		const archiveBytes = await serializePetSuitePackageArchive({
+			manifest,
+			assets: bundle.assets,
+		});
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(preferences, archiveBytes, driver, withPackageInstanceId("pkg-1")),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "missing-action-routes",
+		});
+		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("refuses v2 packages whose routes point at missing action groups", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		const manifest = {
+			...bundle.manifest,
+			suite: {
+				...bundle.manifest.suite,
+				actionRoutes: createSanitizedFixtureActionRoutes([
+					createFixtureActionRoute("pet-click.body", { type: "single", actionGroupId: "missing-group" }, "previous"),
+				]),
+			},
+		};
+		const archiveBytes = await serializePetSuitePackageArchive({
+			manifest,
+			assets: bundle.assets,
+		});
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(preferences, archiveBytes, driver, withPackageInstanceId("pkg-1")),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "invalid-action-routes",
+		});
+		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("keeps multi-entry touch routes and scheduler pool candidates alive across an export/import roundtrip", async () => {
+		// ZP-2026-0068 acceptance invariants 1/2/4/5 in one roundtrip:
+		// stable ids, multi-entry groups, declared-only pool candidates and
+		// the shared route -> projection -> runtime chain.
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-rt",
+				suites: [
+					{
+						id: "suite-rt",
+						name: "Roundtrip Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						actionGroups: [],
+						createdActionGroups: [],
+						actionGroupMaterialPools: [],
+						galleryItems: [],
+						actionGroupsV2: {
+							version: 2,
+							groups: [
+								{
+									id: "feedback-shy-custom",
+									source: "user",
+									lifecycle: { state: "active" },
+									display: { name: "Custom Shy" },
+									behavior: {
+										stateGroupId: "user-feedback",
+										trigger: { triggerRef: "pet-click.body" },
+										motion: { selectedAppliedActionId: null },
+										duration: { type: "fixed", durationMs: 3_200 },
+										returnTarget: { type: "previous" },
+									},
+									visual: {
+										slotRef: "feedback-shy",
+										materialPool: {
+											coverMaterialId: "mat_shy_custom",
+											materials: [
+												{
+													id: "mat_shy_custom",
+													assetRef: { type: "user", assetId: "user:upload/custom-idle" },
+													enabled: true,
+													label: "Custom Shy Image",
+												},
+											],
+										},
+									},
+								},
+								{
+									id: "rt-walk-a",
+									source: "user",
+									lifecycle: { state: "active" },
+									display: { name: "Walk A" },
+									behavior: {
+										stateGroupId: "free-activity",
+										trigger: { triggerRef: "scheduler.free-activity" },
+										motion: { selectedAppliedActionId: null },
+										duration: { type: "fixed", durationMs: 6_000 },
+										returnTarget: { type: "idle" },
+									},
+									visual: {
+										slotRef: "rest-phone",
+										materialPool: {
+											coverMaterialId: "mat_walk_a",
+											materials: [
+												{
+													id: "mat_walk_a",
+													assetRef: { type: "user", assetId: "user:upload/custom-idle" },
+													enabled: true,
+												},
+											],
+										},
+									},
+								},
+								{
+									id: "rt-walk-b",
+									source: "user",
+									lifecycle: { state: "active" },
+									display: { name: "Walk B" },
+									behavior: {
+										stateGroupId: "free-activity",
+										trigger: { triggerRef: "scheduler.free-activity" },
+										motion: { selectedAppliedActionId: null },
+										duration: { type: "fixed", durationMs: 4_400 },
+										returnTarget: { type: "idle" },
+									},
+									visual: {
+										slotRef: "rest-tiptoe",
+										materialPool: {
+											coverMaterialId: "mat_walk_b",
+											materials: [
+												{
+													id: "mat_walk_b",
+													assetRef: { type: "user", assetId: "user:upload/v2-rest" },
+													enabled: true,
+												},
+											],
+										},
+									},
+								},
+							],
+						},
+						actionRoutes: createSanitizedFixtureActionRoutes([
+							createFixtureActionRoute("pet-click.body", { type: "single", actionGroupId: "feedback-shy-custom" }, "previous"),
+							createFixtureActionRoute("ai.expression.shy", { type: "single", actionGroupId: "feedback-shy-custom" }, "previous"),
+							createFixtureActionRoute("scheduler.free-activity", {
+								type: "pool",
+								actionGroupIds: ["rt-walk-a", "rt-walk-b"],
+								policy: "shuffle-bag",
+								avoidImmediateRepeat: true,
+							}, "idle"),
+						]),
+					},
+				],
+			},
+		});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createExportDriver());
+		expect(archiveBytes).not.toBeNull();
+		if (archiveBytes === null) {
+			throw new Error("Expected roundtrip export archive bytes");
+		}
+
+		const importResult = await importPetSuitePackageArchiveWithResult(
+			sanitizePetPreferences({}),
+			archiveBytes,
+			createDriver(),
+			withPackageInstanceId("pkg-rt"),
+		);
+		expect(importResult.status).toBe("imported");
+		if (importResult.status !== "imported") {
+			throw new Error("Expected roundtrip import to succeed");
+		}
+
+		const service = createPetPreferencesService({
+			storage: createStorageStub(),
+		});
+		service.replacePreferences(importResult.preferences);
+		service.setActiveSuiteId(importResult.importedSuiteId);
+		const active = service.getSnapshot();
+		const importedSuite = active.suiteLibrary.suites.find(
+			(suite) => suite.id === importResult.importedSuiteId,
+		)!;
+
+		// Invariant 1: group and material identities survive; only the local
+		// user asset ids are rewritten to the freshly installed assets.
+		expect(importedSuite.actionGroupsV2?.groups.map((group) => group.id)).toEqual([
+			"feedback-shy-custom",
+			"rt-walk-a",
+			"rt-walk-b",
+		]);
+		expect(importedSuite.actionGroupsV2?.groups[0].visual.materialPool.materials[0]).toMatchObject({
+			id: "mat_shy_custom",
+			assetRef: { type: "user", assetId: "user:imported/pkg-rt/custom-idle" },
+		});
+		expect(importedSuite.actionRoutes?.routes.map((route) => route.trigger.token)).toEqual([
+			"pet-click.body",
+			"ai.expression.shy",
+			"scheduler.free-activity",
+		]);
+
+		const projection = createPetRuntimeProjectionFromPreferences(active);
+
+		// Invariant 2 + 5: the multi-entry feedback group answers both touch
+		// entries through the same route -> projection chain.
+		expect(projection.triggerBindings["pet-click.body"]).toMatchObject({
+			actionGroupId: "feedback-shy-custom",
+			completion: { type: "return", target: "previous" },
+		});
+		expect(projection.triggerBindings["ai.expression.shy"]).toMatchObject({
+			actionGroupId: "feedback-shy-custom",
+			completion: { type: "return", target: "previous" },
+		});
+
+		// Invariant 4: the scheduler pool contains exactly the declared
+		// groups, never a default-borrowed candidate.
+		expect(projection.triggerBindings["scheduler.free-activity"]).toMatchObject({
+			poolActionGroupIds: ["rt-walk-a", "rt-walk-b"],
+		});
+
+		// Invariant 3: no route is silently unavailable after the roundtrip.
+		expect(
+			projection.actionRouteDiagnostics.filter(
+				(diagnostic) => diagnostic.status !== "available",
+			),
+		).toEqual([]);
+	});
+
+	it("preserves removed action-group tombstones and material metadata across a portable roundtrip", async () => {
+		const activeGroup = createFixtureActionGroup({
+			id: "roundtrip-active",
+			stateGroupId: "free-activity",
+			slotRef: "rest-phone",
+			materials: [
+				createSingleMaterial(
+					{ type: "user", assetId: "user:upload/custom-idle" },
+					{
+						id: "mat-roundtrip-active",
+						label: "Weighted active material",
+						weight: 1.25,
+						tags: ["featured", "active"],
+					},
+				),
+			],
+			durationMs: 6_000,
+			returnTarget: "idle",
+			source: "user",
+		});
+		const removedGroup = createFixtureActionGroup({
+			id: "roundtrip-removed",
+			stateGroupId: "free-activity",
+			slotRef: "rest-tiptoe",
+			materials: [
+				createSingleMaterial(
+					{ type: "user", assetId: "user:upload/custom-idle" },
+					{
+						id: "mat-roundtrip-removed",
+						enabled: false,
+						label: "Archived material",
+						weight: 3.5,
+						tags: ["archived", "legacy"],
+					},
+				),
+			],
+			lifecycle: "removed",
+			source: "user",
+		});
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-portable-metadata",
+				suites: [
+					{
+						id: "suite-portable-metadata",
+						name: "Portable Metadata Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						actionGroups: [],
+						createdActionGroups: [],
+						actionGroupMaterialPools: [],
+						galleryItems: [],
+						actionGroupsV2: {
+							version: 2,
+							groups: [activeGroup, removedGroup],
+						},
+						actionRoutes: createSanitizedFixtureActionRoutes([
+							createFixtureActionRoute(
+								"scheduler.free-activity",
+								{ type: "single", actionGroupId: "roundtrip-active" },
+								"idle",
+							),
+						]),
+					},
+				],
+			},
+		});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(
+			preferences,
+			createExportDriver(),
+		);
+		expect(archiveBytes).not.toBeNull();
+		if (archiveBytes === null) {
+			throw new Error("Expected portable export archive bytes");
+		}
+
+		const exportedBundle = await parsePetSuitePackageArchive(archiveBytes);
+		const exportedGroups = exportedBundle?.manifest.suite.actionGroups.groups ?? [];
+		expect(exportedGroups.map((group) => [group.id, group.lifecycle.state])).toEqual([
+			["roundtrip-active", "active"],
+			["roundtrip-removed", "removed"],
+		]);
+		expect(exportedGroups.find((group) => group.id === "roundtrip-removed")).toMatchObject({
+			lifecycle: { state: "removed" },
+			visual: {
+				materialPool: {
+					materials: [
+						{
+							id: "mat-roundtrip-removed",
+							assetRef: { type: "package", assetId: "custom-idle" },
+							enabled: false,
+							label: "Archived material",
+							weight: 3.5,
+							tags: ["archived", "legacy"],
+						},
+					],
+				},
+			},
+		});
+		expect(exportedGroups.find((group) => group.id === "roundtrip-active")?.visual.materialPool.materials[0]).toMatchObject({
+			weight: 1.25,
+			tags: ["featured", "active"],
+		});
+
+		const importResult = await importPetSuitePackageArchiveWithResult(
+			sanitizePetPreferences({}),
+			archiveBytes,
+			createDriver(),
+			withPackageInstanceId("pkg-portable-metadata"),
+		);
+		expect(importResult.status).toBe("imported");
+		if (importResult.status !== "imported") {
+			throw new Error("Expected portable metadata import to succeed");
+		}
+
+		const importedSuite = importResult.preferences.suiteLibrary.suites.find(
+			(suite) => suite.id === importResult.importedSuiteId,
+		)!;
+		const importedGroups = importedSuite.actionGroupsV2?.groups ?? [];
+		expect(importedGroups.find((group) => group.id === "roundtrip-removed")).toMatchObject({
+			lifecycle: { state: "removed" },
+			visual: {
+				materialPool: {
+					materials: [
+						{
+							id: "mat-roundtrip-removed",
+							assetRef: {
+								type: "user",
+								assetId: "user:imported/pkg-portable-metadata/custom-idle",
+							},
+							enabled: false,
+							label: "Archived material",
+							weight: 3.5,
+							tags: ["archived", "legacy"],
+						},
+					],
+				},
+			},
+		});
+		expect(importedGroups.find((group) => group.id === "roundtrip-active")?.visual.materialPool.materials[0]).toMatchObject({
+			weight: 1.25,
+			tags: ["featured", "active"],
+		});
 	});
 });

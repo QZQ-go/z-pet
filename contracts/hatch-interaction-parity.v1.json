@@ -1,0 +1,30 @@
+{
+  "format": "z-pet-hatch-interaction-parity",
+  "version": 1,
+  "cases": [
+    {"id": "empty", "input": {}, "expected": null},
+    {"id": "missing", "input": null, "expected": null},
+    {"id": "whitespace", "input": {"relationship": "   "}, "expected": null},
+    {"id": "blank-with-route", "input": {"relationship": "  ", "upperBodyClick": "greet"}, "expected": {"upperBodyClick": "greet"}},
+    {"id": "unicode-whitespace", "input": {"relationship": "  \u4e2d\u6587\u2003\ud83d\ude42\u00a0friend\ufeff "}, "expected": {"relationship": "\u4e2d\u6587 \ud83d\ude42 friend"}},
+    {"id": "quoted-whitespace", "input": {"relationship": "  \"  boundary  \"  "}, "expected": {"relationship": "\" boundary \""}},
+    {"id": "tab", "input": {"relationship": "a\tb"}, "expected": null},
+    {"id": "newline", "input": {"relationship": "a\nb"}, "expected": null},
+    {"id": "nul", "input": {"relationship": "a\u0000b"}, "expected": null},
+    {"id": "delete", "input": {"relationship": "a\u007fb"}, "expected": null},
+    {"id": "c1", "input": {"relationship": "a\u0085b"}, "expected": null},
+    {"id": "unknown-key", "input": {"unknown": "greet"}, "expected": null},
+    {"id": "unknown-route", "input": {"upperBodyClick": "flirt"}, "expected": null},
+    {"id": "null-field", "input": {"relationship": null, "upperBodyClick": "greet"}, "expected": null},
+    {"id": "null-route", "input": {"upperBodyClick": null, "lowerBodyClick": "none"}, "expected": null},
+    {"id": "null-pool", "input": {"freeActivity": null, "upperBodyClick": "greet"}, "expected": null},
+    {"id": "empty-pool", "input": {"freeActivity": []}, "expected": null},
+    {"id": "duplicate-state", "input": {"forbiddenStates": ["shy", "shy"]}, "expected": null},
+    {"id": "unknown-state", "input": {"forbiddenStates": ["flirt"]}, "expected": null},
+    {"id": "conflicting-state", "input": {"lowerBodyClick": "shy", "forbiddenStates": ["shy"]}, "expected": null},
+    {"id": "sensitive", "input": {"relationship": "see https://example.test"}, "expected": null},
+    {"id": "valid-decisions", "input": {"upperBodyClick": "observe", "lowerBodyClick": "none", "freeActivity": ["rest-tiptoe", "rest-looking"], "forbiddenStates": ["shy"]}, "expected": {"upperBodyClick": "observe", "lowerBodyClick": "none", "freeActivity": ["rest-tiptoe", "rest-looking"], "forbiddenStates": ["shy"]}},
+    {"id": "unicode-at-limit", "input": {}, "repeatRelationship": {"text": "\ud83d\ude42", "count": 200}, "expectedRepeat": true},
+    {"id": "unicode-over-limit", "input": {}, "repeatRelationship": {"text": "\ud83d\ude42", "count": 201}, "expected": null}
+  ]
+}

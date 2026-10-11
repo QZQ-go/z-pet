@@ -314,6 +314,42 @@ describe("AI SDK text stream runner", () => {
     ).resolves.toEqual(["still chatting"])
   })
 
+  test("passes the request-level output cap through to the SDK stream input", async () => {
+    const streamCalls: unknown[] = []
+    const streamText: AiSdkStreamText<FakeModel> = (input) => {
+      streamCalls.push(input)
+      return { textStream: textStream("capped") }
+    }
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    await collectText(
+      runTextStream({
+        providerId: "openrouter",
+        modelId: "openai/gpt-4o-mini",
+        apiKey: "secret-openrouter-key",
+        maxOutputTokens: 16,
+        messages: [{ role: "user", content: "z-pet connection test" }],
+      }),
+    )
+
+    expect(streamCalls[0]).toMatchObject({ maxOutputTokens: 16 })
+
+    // 未设置时不注入字段，普通聊天输出长度保持 provider 默认。
+    streamCalls.length = 0
+    await collectText(
+      runTextStream({
+        providerId: "openrouter",
+        modelId: "openai/gpt-4o-mini",
+        apiKey: "secret-openrouter-key",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    )
+    expect(streamCalls[0]).not.toHaveProperty("maxOutputTokens")
+  })
+
   test("does not retry SDK fallback without tools when pet action tools are disabled by default", async () => {
     const streamCalls: unknown[] = []
     const streamText: AiSdkStreamText<FakeModel> = (input) => {

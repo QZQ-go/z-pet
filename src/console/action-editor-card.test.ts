@@ -6,10 +6,6 @@ import type {
   PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import {
-  loadPetPreferences,
-  savePetPreferences,
-} from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
   createStorageStub,
@@ -22,6 +18,7 @@ import {
   openRestPhoneActionEditorCard,
   seedTwoSuitePreferences,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 type CreateDesktopPetActionEditorModel = (
   input: PetActionEditorModelInput,
@@ -86,11 +83,12 @@ describe("action-editor-card", () => {
     window.history.replaceState({}, "", "http://localhost:3000/");
   });
 
-  it("renders 动作编辑 as action-group material gallery rows with visible add tiles", () => {
+  it("renders 动作编辑 as action-group material gallery rows with visible add tiles", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -140,7 +138,7 @@ describe("action-editor-card", () => {
       headPatCard.querySelector(
         '[data-action-editor-trigger-tag="pet-click.head"]',
       )?.textContent,
-    ).toBe("点击头部");
+    ).toBe("摸头");
     expect(
       headPatCard
         .querySelector('[data-action-editor-trigger-tag="pet-click.head"]')
@@ -150,7 +148,7 @@ describe("action-editor-card", () => {
       expressionCard.querySelector(
         '[data-action-editor-trigger-tag="ai.action.expression"]',
       )?.textContent,
-    ).toBe("星星眼时播放");
+    ).toBe("AI 动作 · 星星眼");
     expect(
       restPhoneCard.querySelector('[data-settings-status="rest-phone"]'),
     ).not.toBeNull();
@@ -195,12 +193,13 @@ describe("action-editor-card", () => {
     expect(expressionSingingCard.textContent).toContain("唱歌表情组");
   });
 
-  it("renders non-default suite blank optional action materials as empty states", () => {
+  it("renders non-default suite blank optional action materials as empty states", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
-    seedTwoSuitePreferences(storage, "suite-bunny");
+    vi.stubGlobal("localStorage", storage);
+    await seedTwoSuitePreferences(storage, "suite-bunny");
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -222,11 +221,12 @@ describe("action-editor-card", () => {
     expect(thinkingEmptyPreview?.textContent).toContain("未配置素材");
   });
 
-  it("renders the actionEditor gallery without five-card pagination truncation", () => {
+  it("renders the actionEditor gallery without five-card pagination truncation", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -252,11 +252,12 @@ describe("action-editor-card", () => {
     expect(nextPage?.disabled).toBe(true);
   });
 
-  it("filters actionEditor action groups by status group tags and resets pagination", () => {
+  it("filters actionEditor action groups by status group tags and resets pagination", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -356,11 +357,12 @@ describe("action-editor-card", () => {
     ).toBeNull();
   });
 
-  it("places actionEditor reset and detail actions in the gallery row action area", () => {
+  it("places actionEditor reset and detail actions in the gallery row action area", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -383,12 +385,29 @@ describe("action-editor-card", () => {
     expect(card.querySelector('[data-action-editor-manage-materials="idle"]')).not.toBeNull();
     expect(rowActions?.contains(chooseLibrary)).toBe(true);
     expect(card.querySelector(".pet-action-editor-action-card__menu")?.contains(reset)).toBe(true);
+    // ZP-2026-0097.5：动作组菜单项接共享 pet-ui-menu__item，删除为 --danger。
+    const cardMenuItems = Array.from(
+      card.querySelectorAll<HTMLElement>(
+        ".pet-action-editor-action-card__menu [role='menuitem']",
+      ),
+    );
+    expect(cardMenuItems.length).toBeGreaterThan(0);
+    for (const item of cardMenuItems) {
+      expect(item.classList.contains("pet-ui-menu__item")).toBe(true);
+      expect(item.classList.contains("pet-context-menu__action")).toBe(false);
+    }
+    expect(
+      card
+        .querySelector('[data-action-editor-delete-action-group="idle"]')
+        ?.classList.contains("pet-ui-menu__item--danger"),
+    ).toBe(true);
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
   });
 
-  it("keeps long actionEditor copy inside the info column instead of covering material tiles", () => {
+  it("keeps long actionEditor copy inside the info column instead of covering material tiles", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     createDesktopPetActionEditorModelMock.mockImplementation(() => ({
       actionGroups: [
@@ -414,14 +433,14 @@ describe("action-editor-card", () => {
           },
           summary: {
             availableAppliedActions: [
-              { id: "smug-tilt", label: "得意歪头" },
+              { id: "smug-tilt", label: "轻轻歪头" },
             ],
             defaultAppliedActionId: "smug-tilt",
             selectedAppliedActionId: "smug-tilt",
             previewAppliedActionId: "smug-tilt",
-            selectedAppliedActionLabel: "得意歪头",
-            runtimeActionLabels: ["得意歪头"],
-            runtimeActionSummary: "当前模板：得意歪头",
+            selectedAppliedActionLabel: "轻轻歪头",
+            runtimeActionLabels: ["轻轻歪头"],
+            runtimeActionSummary: "当前模板：轻轻歪头",
             canSwitchAction: true,
             selectedTemplatePlaybackType: "loop",
             selectedTemplatePlaybackLabel: "循环播放",
@@ -467,7 +486,7 @@ describe("action-editor-card", () => {
       freeActivityActionGroups: [],
     }));
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -501,7 +520,7 @@ describe("action-editor-card", () => {
     expect(description?.getAttribute("title")).toContain(
       "这是一段非常长的动作组描述",
     );
-    expect(summaryMeta?.textContent).toContain("当前模板：得意歪头");
+    expect(summaryMeta?.textContent).toContain("当前模板：轻轻歪头");
     expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).not.toBeNull();
     const previewMaterialTile = actionCard.querySelector<HTMLElement>(
       '[data-action-editor-material-preview] [data-action-editor-material-tile="feedback-shy"]',
@@ -533,9 +552,10 @@ describe("action-editor-card", () => {
     );
   });
 
-  it("renders actionEditor cards and picker copy from layered action-group fields without flat aliases", () => {
+  it("renders actionEditor cards and picker copy from layered action-group fields without flat aliases", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     createDesktopPetActionEditorModelMock.mockImplementation(() => ({
       actionGroups: [
@@ -554,20 +574,20 @@ describe("action-editor-card", () => {
           },
           editable: {
             durationMs: 7000,
-            selectedAppliedActionId: "panic-shake",
+            selectedAppliedActionId: "expression-angry-pop",
             isCustomized: true,
           },
           summary: {
             availableAppliedActions: [
-              { id: "smug-tilt", label: "得意歪头" },
-              { id: "panic-shake", label: "害羞抖动" },
+              { id: "smug-tilt", label: "轻轻歪头" },
+              { id: "expression-angry-pop", label: "强力回弹歪头" },
             ],
             defaultAppliedActionId: "smug-tilt",
-            selectedAppliedActionId: "panic-shake",
-            previewAppliedActionId: "panic-shake",
-            selectedAppliedActionLabel: "害羞抖动",
-            runtimeActionLabels: ["得意歪头", "害羞抖动"],
-            runtimeActionSummary: "当前动作：害羞抖动",
+            selectedAppliedActionId: "expression-angry-pop",
+            previewAppliedActionId: "expression-angry-pop",
+            selectedAppliedActionLabel: "强力回弹歪头",
+            runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
+            runtimeActionSummary: "当前动作：强力回弹歪头",
             canSwitchAction: true,
             selectedTemplatePlaybackType: "once",
             selectedTemplatePlaybackLabel: "单次播放",
@@ -584,7 +604,7 @@ describe("action-editor-card", () => {
       ],
     }));
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -621,15 +641,16 @@ describe("action-editor-card", () => {
     expect(pickerModal).not.toBeNull();
     expect(pickerModal?.querySelector(".pet-ui-secondary-window__title")?.textContent).toBe("害羞反馈组");
     expect(pickerModal?.textContent).toContain("Action Material");
-    expect(pickerModal?.textContent).toContain("当前动作：害羞抖动");
+    expect(pickerModal?.textContent).toContain("当前动作：强力回弹歪头");
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("keeps behavior controls out of the basic material workspace", () => {
+  it("keeps behavior controls out of the basic material workspace", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -653,11 +674,12 @@ describe("action-editor-card", () => {
     expect(root.textContent).not.toContain("修改后会在下次进入该动作组时生效");
   });
 
-  it("shows a scoped toast when resetting a actionEditor asset back to default", () => {
+  it("shows a scoped toast when resetting a actionEditor asset back to default", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -667,7 +689,7 @@ describe("action-editor-card", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -683,7 +705,8 @@ describe("action-editor-card", () => {
 
     resetButton.click();
 
-    expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
+    await flushMicrotasks(12);
+    expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "已恢复默认素材",
       message: "手机动作组",
@@ -691,11 +714,12 @@ describe("action-editor-card", () => {
     });
   });
 
-  it("clears only the current action group material pool when resetting to default", () => {
+  it("clears only the current action group material pool when resetting to default", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -729,7 +753,7 @@ describe("action-editor-card", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -745,7 +769,8 @@ describe("action-editor-card", () => {
 
     resetButton.click();
 
-    const preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const preferences = readSandboxPreferences(storage);
 
     expect(preferences.actionGroupMaterialPools).toContainEqual(
       expect.objectContaining({
@@ -779,11 +804,12 @@ describe("action-editor-card", () => {
     expectDefaultSuiteRestPhoneSource(preferences);
   });
 
-  it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", () => {
+  it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -796,7 +822,7 @@ describe("action-editor-card", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -809,7 +835,7 @@ describe("action-editor-card", () => {
     );
 
     expect(tiptoeSelect?.selectedOptions[0]?.textContent?.trim()).toBe(
-      "跳一跳",
+      "强调弹出",
     );
     expect(
       getActionEditorActionCard(root, "rest-tiptoe").textContent,
@@ -820,7 +846,7 @@ describe("action-editor-card", () => {
     );
 
     expect(shySelect?.selectedOptions[0]?.textContent?.trim()).toBe(
-      "得意歪头",
+      "轻轻歪头",
     );
     expect(shyCard.textContent).toContain("循环播放");
     expect(shyCard.textContent).toContain("动作模板");
@@ -844,11 +870,12 @@ describe("action-editor-card", () => {
     expect(shyCard.textContent).not.toContain("动作类型（兼容字段）");
   });
 
-  it("renders idle as unbound by default and keeps the card out of the empty-state branch", () => {
+  it("renders idle as unbound by default and keeps the card out of the empty-state branch", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });

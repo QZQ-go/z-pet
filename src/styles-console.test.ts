@@ -3,28 +3,72 @@ import {
 	styles,
 	uiPrimitiveAdaptersStyles,
 	consoleSuiteStyles,
+	consoleAiSettingsStyles,
+	consoleResponsiveStyles,
+	consoleAssistantSkillsStyles,
 	actionEditorStyles,
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
 	expectNoRuleIn,
 	expectRuleContains,
+	expectRuleOmits,
 	expectNoRule,
 } from './styles-contract-test-helper';
 
 describe('console styles contract', () => {
+	it('keeps action template list items keyboard-visible and quiet under reduced motion', () => {
+		expectRuleContains('.console-action-templates__item:focus-visible', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*2px;/,
+			/box-shadow:\s*var\(--pet-ui-focus-quiet-ring\);/,
+		]);
+		expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.console-action-templates__item\s*\{[\s\S]*?transition-duration:\s*0\.001ms\s*!important;/);
+	});
+
+	it('keeps model overview tools on shared icon-button variants', () => {
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-model-tool', [
+			/width:\s*30px;/,
+			/height:\s*30px;/,
+			/flex:\s*0\s+0\s+30px;/,
+		]);
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-model-tool--danger');
+	});
+
+	it('leaves header text action colors and states to shared buttons', () => {
+		expectRuleOmitsFrom(styles, '.pet-console-workspace-actions__button,\n.pet-console-workspace-actions__trigger--text', [
+			/\bbackground(?:-color)?:/,
+			/\bcolor:/,
+			/\bborder(?:-color)?:/,
+			/\bbox-shadow:/,
+		]);
+		for (const selector of [
+			'.pet-console-workspace-actions__button',
+			'.pet-console-workspace-actions__trigger',
+			'.pet-console-workspace-actions__trigger--text',
+		]) {
+			for (const state of [':hover', ':focus-visible', '[aria-expanded="true"]']) {
+				expectNoRule(`${selector}${state}`);
+			}
+		}
+	});
+
 	it('keeps pet-suite menus within the viewport', () => {
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-menu', [
 			/position:\s*fixed;/,
-			/top:\s*var\(--pet-console-suite-menu-top,\s*0\);/,
-			/left:\s*var\(--pet-console-suite-menu-left,\s*0\);/,
+			/top:\s*0;/,
+			/left:\s*0;/,
 			/z-index:\s*45;/,
 			/max-width:\s*calc\(100vw\s*-\s*16px\);/,
 		]);
-		expectRuleContainsFrom(styles, '.pet-ui-menu-trigger,\n.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
+		// ZP-2026-0097.5 第二批：suite / gallery 菜单与触发入口 adapter 退役，
+		// chrome 由共享 pet-ui-menu / pet-ui-menu-trigger 直接提供
+		// （styles-shared-ui、styles-gallery 测试锁定退役）；触发入口几何只剩
+		// 共享 menu-trigger 与 console.css 的 pet-console-image-preview__menu-trigger。
+		expectRuleContainsFrom(styles, '.pet-ui-menu-trigger', [
 			/width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 			/min-height:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 		]);
-		expectRuleContainsFrom(styles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu,\n.pet-chat-history__menu,\n.pet-chat-composer__route-menu', [
+		expectRuleContainsFrom(styles, '.pet-ui-menu', [
 			/min-width:\s*132px;/,
 			/padding:\s*4px;/,
 			/border-radius:\s*12px;/,
@@ -34,48 +78,94 @@ describe('console styles contract', () => {
 			/padding:\s*4px;/,
 			/border-radius:\s*12px;/,
 			/backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/,
+			/\bcolor:/,
+			/\bbackground:/,
+			/\bbox-shadow:/,
+			/\bborder:/,
 		]);
 	});
 
 	it('keeps pet-suite gallery cards stable with bottom actions', () => {
-		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-list,\n.pet-console-suite-grid', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-list', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/,
-			/gap:\s*12px;/,
+			/gap:\s*16px;/,
+			/width:\s*min\(100%,\s*1080px\);/,
+			/align-items:\s*start;/,
 		]);
+		// ZP-2026-0097.5 第二批：旧 suite-grid selector 已无 renderer，只保留
+		// 实际渲染的 suite-list；卡片当前态 / focus-within 外壳交给共享
+		// pet-ui-surface-card--selectable（styles-shared-ui 测试锁定变体）。
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-grid');
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card', [
 			/--pet-ui-card-radius:\s*8px;/,
 			/display:\s*grid;/,
-			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
+			/grid-template-rows:\s*auto\s+1fr\s+auto;/,
+			/overflow:\s*hidden;/,
 		]);
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-card[data-suite-active="true"]');
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-card:not([data-suite-active="true"]):focus-within');
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__preview', [
 			/width:\s*100%;/,
-			/aspect-ratio:\s*4\s*\/\s*5;/,
+			/height:\s*clamp\(220px,\s*21vw,\s*280px\);/,
+			/box-shadow:\s*none;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__content', [
 			/display:\s*grid;/,
 			/align-content:\s*start;/,
 			/min-width:\s*0;/,
 		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__title-row h3', [
+			/white-space:\s*nowrap;/,
+			/text-align:\s*left;/,
+		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-details-modal[hidden]', [
+			/display:\s*none;/,
+		]);
+		// 套组详情接入共享 dialog 骨架 + pet-ui-description-list：页面 class 只保留
+		// 视口高度约束与滚动，宽度 / padding / 网格与 header / footer 不再自造。
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-details-dialog', [
+			/max-height:\s*calc\(100dvh\s*-\s*48px\);/,
+			/overflow-y:\s*auto;/,
+		]);
+		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-suite-details-dialog', [
+			/width:/,
+			/padding:/,
+		]);
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-details-dialog__header');
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-details-dialog__grid');
+		expectNoRuleIn(consoleSuiteStyles, '.pet-console-suite-details-dialog__footer');
+		// description list 基线在共享层（styles-shared-ui 锁定契约）；AI 页旧
+		// overview-list 与无消费者的 pet-ai-diagnostic-* 死样式一并退役。
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-overview-list');
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-diagnostic-list');
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-diagnostic-dialog');
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-diagnostic-modal[hidden]');
+		expect(consoleResponsiveStyles).not.toMatch(/\.pet-ai-overview-list\s/);
+		expect(consoleResponsiveStyles).not.toMatch(/\.pet-ai-diagnostic-list\s/);
+		// ZP-2026-0097.5 第二批：删除确认窗口 modal / scrim / dialog 外壳与
+		// footer 密度全部由共享 pet-ui-modal / pet-ui-dialog /
+		// pet-ui-dialog__actions--comfortable 提供，页面不再复制任何声明。
+		expect(consoleSuiteStyles).not.toMatch(/\.pet-console-suite-delete-/);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__actions', [
-			/display:\s*flex;/,
+			/display:\s*grid;/,
 			/align-self:\s*end;/,
-			/justify-content:\s*space-between;/,
-			/min-height:\s*36px;/,
+			/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+			/min-height:\s*40px;/,
 		]);
 		expectRuleContains('.pet-console-suite-card .pet-console-button:not(.pet-console-suite-menu-trigger)', [
 			/min-width:\s*96px;/,
 			/white-space:\s*nowrap;/,
 		]);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*960px\)\s*{[\s\S]*?\.pet-console-suite-list,\s*[\s\S]*?\.pet-console-suite-grid\s*{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-suite-list,\s*[\s\S]*?\.pet-console-suite-grid\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*340px\);[\s\S]*?justify-content:\s*center;/);
 		expectNoRule('.pet-console-suite-card .pet-console-button');
+		// ZP-2026-0097.5 第二批：suite hero / hero actions 无 renderer，删除确认
+		// footer 已迁共享 pet-ui-dialog__actions--comfortable（自带换行），
+		// 窄窗口不再需要页面级 hero 折叠规则。
+		expectNoRule('.pet-console-suite-hero');
+		expectNoRule('.pet-console-suite-hero__actions');
 	});
-
-	it('stacks the pet-suite hero actions on compact console widths', () => {
-		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-suite-hero\s*{[\s\S]*?flex-direction:\s*column;[\s\S]*?align-items:\s*stretch;/);
-		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-suite-hero__actions\s*{[\s\S]*?width:\s*100%;[\s\S]*?justify-content:\s*flex-start;/);
-	});
-
 	it('stacks the traits preview and inspector before compact console fallback', () => {
 		expect(styles).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-traits-detail\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
 		expect(styles).not.toMatch(/\.pet-console-traits-inspector\s*\{[^}]*border-left:/);
@@ -86,11 +176,19 @@ describe('console styles contract', () => {
 			/--pet-ui-secondary-window-width:\s*min\(840px,\s*100%\);/,
 			/--pet-ui-secondary-window-max-height:\s*min\(620px,\s*calc\(100vh\s*-\s*48px\)\);/,
 		]);
+		// ZP-2026-0097.5 第二批：窗口底色 / 分隔线 / footer 底色重绘退役，面板
+		// 外观直接由共享 pet-ui-secondary-window 基线提供。
+		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-hatch-review-modal', [
+			/--pet-ui-secondary-window-bg:/,
+			/--pet-ui-secondary-window-divider:/,
+			/--pet-ui-secondary-window-footer-bg:/,
+		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__body', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(220px,\s*0\.9fr\)\s+minmax\(260px,\s*1fr\);/,
 			/gap:\s*14px;/,
 			/align-items:\s*stretch;/,
+			/min-height:\s*0;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__media', [
 			/display:\s*grid;/,
@@ -115,8 +213,12 @@ describe('console styles contract', () => {
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__persona', [
 			/display:\s*grid;/,
-			/border:\s*1px\s*solid\s*var\(--pet-console-border\);/,
+			/border:\s*1px\s*solid\s*var\(--pet-ui-border\);/,
 			/border-radius:\s*10px;/,
+		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__disclosure-body', [
+			/max-height:\s*min\(280px,\s*34vh\);/,
+			/overflow:\s*auto;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__persona-toggle input', [
 			/accent-color:\s*var\(--pet-ui-accent\);/,
@@ -128,24 +230,17 @@ describe('console styles contract', () => {
 	});
 
 	it('keeps the console shell and scroll regions usable', () => {
+    // ZP-2026-0097.5 批次 L：--pet-console-* 视觉 alias 已终局删除，
+    // shell 颜色 / 字体直连 --pet-ui-*，前缀只剩几何 token。
     expectRuleContains('.pet-console-shell', [
-      /--pet-console-bg:\s*var\(--pet-ui-bg\);/,
-      /--pet-console-sidebar-bg:\s*var\(--pet-ui-sidebar-bg\);/,
-      /--pet-console-surface:\s*var\(--pet-ui-surface\);/,
-      /--pet-console-surface-strong:\s*var\(--pet-ui-surface-strong\);/,
-      /--pet-console-surface-soft:\s*var\(--pet-ui-surface-soft\);/,
-      /--pet-console-border:\s*var\(--pet-ui-border\);/,
-      /--pet-console-border-strong:\s*var\(--pet-ui-border-strong\);/,
-      /--pet-console-text:\s*var\(--pet-ui-text\);/,
-      /--pet-console-muted:\s*var\(--pet-ui-text-muted\);/,
-      /--pet-console-subtle:\s*var\(--pet-ui-text-subtle\);/,
-      /--pet-console-accent:\s*var\(--pet-ui-accent\);/,
-      /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
-      /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
       /width:\s*100%;/,
       /grid-template-columns:\s*var\(--pet-console-navigation-width\)\s+minmax\(0,\s*1fr\);/,
-      /background:\s*var\(--pet-console-bg\);/,
-      /color:\s*var\(--pet-console-text\);/,
+      /background:\s*var\(--pet-ui-bg\);/,
+      /color:\s*var\(--pet-ui-text\);/,
+      /font-family:\s*var\(--pet-ui-font-body\);/,
+    ]);
+    expectRuleOmits('.pet-console-shell', [
+      /--pet-console-(?:bg|sidebar-bg|surface|border|text|accent|hover|shadow|font-)/,
     ]);
     expectRuleContains('[data-console-markup-host]', [
       /display:\s*flex;/,
@@ -161,8 +256,8 @@ describe('console styles contract', () => {
     ]);
     expectRuleContains('.pet-console-sidebar', [
       /position:\s*sticky;/,
-      /border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-      /background:\s*var\(--pet-console-sidebar-bg\);/,
+      /border-right:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+      /background:\s*var\(--pet-ui-sidebar-bg\);/,
       /overflow:\s*hidden;/,
     ]);
     expectRuleContains('.pet-console-main', [
@@ -294,7 +389,7 @@ describe('console styles contract', () => {
 			/padding:\s*0\s+2px;/,
 		]);
 		expectRuleContains('.pet-console-traits-group__eyebrow', [
-			/color:\s*var\(--pet-console-accent\);/,
+			/color:\s*var\(--pet-ui-accent\);/,
 			/font-size:\s*10px;/,
 			/font-weight:\s*700;/,
 			/letter-spacing:\s*0\.14em;/,
@@ -309,9 +404,9 @@ describe('console styles contract', () => {
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
 			/overflow:\s*hidden;/,
-			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*8px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*86%,\s*transparent\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*86%,\s*transparent\);/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row', [
 			/display:\s*grid;/,
@@ -322,7 +417,7 @@ describe('console styles contract', () => {
 			/min-height:\s*var\(--pet-console-traits-row-min-height,\s*36px\);/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row + .pet-console-traits-read__row', [
-			/border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row--avatar,\n.pet-console-traits-read__row--name,\n.pet-console-traits-name-field,\n.pet-console-traits-avatar-field', [
 			/align-items:\s*center;/,
@@ -331,7 +426,7 @@ describe('console styles contract', () => {
 			/white-space:\s*pre-wrap;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__value--strong', [
-			/color:\s*var\(--pet-console-text\);/,
+			/color:\s*var\(--pet-ui-text\);/,
 			/font-weight:\s*500;/,
 		]);
 		expectRuleContains('.pet-console-traits-avatar-value', [
@@ -387,7 +482,7 @@ describe('console styles contract', () => {
 			/background:\s*transparent;/,
 		]);
 		expectRuleContains('.pet-console-field--inline + .pet-console-field--inline', [
-			/border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 		]);
 		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls],\n[data-traits-copy-persona][aria-hidden="true"]', [
 			/opacity:\s*0;/,
@@ -408,8 +503,8 @@ describe('console styles contract', () => {
 			/font-weight:\s*500;/,
 		]);
 		expectRuleContains('.pet-console-traits-name-input:focus-visible', [
-			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*24%,\s*var\(--pet-console-border\)\);/,
-			/outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-console-text\)\s*10%,\s*transparent\);/,
+			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*24%,\s*var\(--pet-ui-border\)\);/,
+			/outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*10%,\s*transparent\);/,
 		]);
 		expectRuleContains('.pet-console-traits-avatar-editor', [
 			/display:\s*grid;/,
@@ -423,11 +518,18 @@ describe('console styles contract', () => {
 			/justify-content:\s*flex-start;/,
 			/flex-wrap:\s*wrap;/,
 		]);
-		expectRuleContains('.pet-console-traits-actions', [
+		expectRuleContains('.pet-console-workspace-actions', [
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
 			/justify-content:\s*flex-end;/,
-			/min-height:\s*30px;/,
+			/--pet-ui-menu-trigger-size:\s*32px;/,
+		]);
+		// 胶囊密度由 pet-ui-button--header-pill 承接，页头容器只保留菜单入口尺寸与排列。
+		expectRuleOmitsFrom(styles, '.pet-console-workspace-actions', [
+			/--pet-ui-button-min-height:/,
+			/--pet-ui-button-padding:/,
+			/--pet-ui-button-radius:/,
+			/--pet-ui-button-font-size:/,
 		]);
 		expectRuleContains('.pet-console-traits-actions__controls', [
 			/display:\s*flex;/,
@@ -435,22 +537,8 @@ describe('console styles contract', () => {
 			/justify-content:\s*flex-end;/,
 			/gap:\s*8px;/,
 		]);
-		expectRuleContains('.pet-console-traits-actions .pet-console-button', [
-			/--pet-ui-button-min-height:\s*30px;/,
-			/--pet-ui-button-padding:\s*4px\s+10px;/,
-			/--pet-ui-button-radius:\s*8px;/,
-			/--pet-ui-button-font-size:\s*13px;/,
-			/box-sizing:\s*border-box;/,
-		]);
-		expectRuleContains('.pet-console-traits-actions [data-traits-mode-action="done"]', [
-			/--pet-ui-button-min-height:\s*30px;/,
-			/--pet-ui-button-padding:\s*4px\s+10px;/,
-			/--pet-ui-button-radius:\s*8px;/,
-			/--pet-ui-button-font-size:\s*13px;/,
-			/box-sizing:\s*border-box;/,
-			/--pet-ui-button-bg:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*88%,\s*transparent\);/,
-			/--pet-ui-button-hover-bg:\s*var\(--pet-console-text\);/,
-		]);
+		expectNoRule('.pet-console-traits-actions .pet-console-button');
+		expectNoRule('.pet-console-traits-actions [data-traits-mode-action="done"]');
 		expectRuleContains('.pet-console-traits-avatar-editor__controls .pet-console-button', [
 			/--pet-ui-button-min-height:\s*30px;/,
 			/--pet-ui-button-padding:\s*4px\s+10px;/,
@@ -458,23 +546,30 @@ describe('console styles contract', () => {
 			/--pet-ui-button-font-size:\s*13px;/,
 			/box-sizing:\s*border-box;/,
 		]);
-		expectRuleContains('.pet-console-traits-avatar-editor__controls input[type="file"]', [
-			/position:\s*absolute;/,
-			/inset:\s*0;/,
-			/width:\s*100%;/,
-			/height:\s*100%;/,
-			/opacity:\s*0;/,
-		]);
 		expectRuleContains('.pet-console-traits-avatar-editor__status:empty', [
 			/display:\s*none;/,
 		]);
+		// ZP-2026-0097.5 批次 B：traits textarea 外壳 / hover / focus / placeholder 由共享
+		// pet-ui-textarea--quiet 提供，页面只保留领域几何（min-height / padding / 紧凑密度）与 resize。
 		expectRuleContains('.pet-console-traits-form .pet-console-textarea', [
-			/border-color:\s*transparent;/,
-			/border-radius:\s*8px;/,
-			/background:\s*transparent;/,
-			/font-size:\s*13px;/,
+			/min-height:\s*var\(--pet-console-traits-editor-min-height,\s*66px\);/,
+			/padding:\s*8px\s*10px;/,
+			/--pet-ui-control-radius:\s*8px;/,
+			/--pet-ui-control-font-size:\s*13px;/,
 			/line-height:\s*1\.5;/,
+			/resize:\s*vertical;/,
 		]);
+		expectRuleOmitsFrom(styles, '.pet-console-traits-form .pet-console-textarea', [
+			/\bcolor:/,
+			/\bbackground(?:-color)?:/,
+			/\bborder-color:/,
+			/\bborder-radius:/,
+			/(?<![\w-])font-size:/,
+			/\boutline:/,
+		]);
+		expectNoRule('.pet-console-traits-form .pet-console-textarea:hover');
+		expectNoRule('.pet-console-traits-form .pet-console-textarea:focus-visible');
+		expectNoRule('.pet-console-traits-form .pet-console-textarea::placeholder');
 		expectRuleContains('.pet-console-traits-field--identity', [
 			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*2\);/,
 		]);
@@ -485,17 +580,19 @@ describe('console styles contract', () => {
 			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*3\);/,
 		]);
 		expectNoRule('.pet-console-traits-form .pet-console-field--textarea:nth-of-type(2)');
-		expectRuleContains('.pet-console-traits-form .pet-console-textarea.pet-console-textarea--large', [
+		expectRuleContains('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--compact', [
+			/--pet-console-traits-editor-min-height:\s*66px;/,
+		]);
+		expectRuleContains('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--large', [
 			/--pet-console-traits-editor-min-height:\s*98px;/,
 		]);
-		expect(styles).not.toMatch(/(^|\n)\.pet-console-field--inline\s+\.pet-console-textarea--large\s*\{/);
-		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-panel .pet-console-field--inline .pet-console-textarea--large', [
-			/min-height:\s*188px;/,
-		]);
-		expectRuleContains('.pet-console-traits-form .pet-console-textarea:focus-visible', [
-			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*22%,\s*var\(--pet-console-border\)\);/,
-			/outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-console-text\)\s*9%,\s*transparent\);/,
-		]);
+		// ZP-2026-0097.5 批次 B：旧 pet-console-textarea--* 兼容 class 全仓退役，
+		// renderer 改用 traits 域尺寸 class + 共享 quiet 变体（traits-panel 测试锁定 DOM）。
+		expect(styles).not.toMatch(/pet-console-textarea--compact/);
+		expect(styles).not.toMatch(/pet-console-textarea--large/);
+		// ZP-2026-0097.5 第二批：pet-console-suite-panel 已无 renderer，配套
+		// textarea 尺寸规则随之删除。
+		expect(consoleSuiteStyles).not.toMatch(/pet-console-suite-panel/);
 		expect(styles).not.toMatch(/\.pet-console-traits-form\s+\.pet-console-field--textarea:nth-of-type\([123]\)\s*\{/);
 		expectRuleContains('.pet-ui-text-input,\n.pet-ui-textarea,\n.pet-ui-select', [
 			/box-sizing:\s*border-box;/,
@@ -508,49 +605,31 @@ describe('console styles contract', () => {
 			/font-size:\s*var\(--pet-ui-control-font-size,\s*14px\);/,
 			/line-height:\s*1\.35;/,
 		]);
-		expectRuleContains('.pet-chat-dialog__input', [
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
-			/color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
-		]);
+		// ZP-2026-0097.5：chat dialog 输入 adapter 退役，外壳由共享 pet-ui-text-input
+		// 提供；页面仅保留历史控件几何（styles-shared-ui 测试锁定 14px/15px/46px 契约）。
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__input');
 		expectRuleContains('.pet-ui-textarea', [
 			/resize:\s*vertical;/,
 			/min-height:\s*140px;/,
 		]);
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-textarea');
 		expectRuleContains('.pet-ui-text-input:focus-visible,\n.pet-ui-textarea:focus-visible,\n.pet-ui-select:focus-visible', [
-			/outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s*72%,\s*white\s*28%\);/,
+			/outline:\s*var\(--pet-ui-focus-field-outline\);/,
 			/outline-offset:\s*2px;/,
 		]);
 	});
 
 	it('keeps the AI settings form controls visually aligned', () => {
-		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form]', [
-			/align-items:\s*stretch;/,
-			/grid-template-columns:\s*repeat\(2,\s*minmax\(320px,\s*1fr\)\);/,
-			/gap:\s*16px;/,
-		]);
-		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field', [
-			/gap:\s*10px;/,
-			/min-height:\s*156px;/,
-			/padding:\s*20px\s+22px;/,
-		]);
-		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field__title', [
-			/font-family:\s*var\(--pet-console-font-display\);/,
-			/font-size:\s*15px;/,
-			/font-weight:\s*600;/,
-			/line-height:\s*1\.3;/,
-			/letter-spacing:\s*0;/,
-		]);
-		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field__hint', [
-			/font-size:\s*12px;/,
-			/line-height:\s*1\.5;/,
-		]);
+		// ZP-2026-0097 批次 A：.pet-console-slider-grid 家族全仓无 renderer 消费
+		//（AI 配置表单直接使用 pet-ui-* 控件），console.css / responsive.css 的
+		// 死声明与正向断言一并删除，负断言锁定其不再回流。
+		expect(styles).not.toMatch(/\.pet-console-slider-grid/);
 		expect(styles).toMatch(/\.pet-ui-text-input,\n\.pet-ui-select\s*\{[^}]*min-height:\s*var\(--pet-ui-control-min-height,\s*48px\);[^}]*padding:\s*0\s+14px;/);
 		expect(styles).toMatch(/\.pet-ui-select\s*\{[^}]*padding-right:\s*38px;/);
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-text-input,\n.pet-console-select');
 	});
 
-	it('adds a quiet console toast stack for control panel feedback', () => {
+	it('serves the console toast stack from the shared pet-ui-toast shell only (ZP-2026-0097.5)', () => {
 		expectRuleContains('.pet-ui-toast-region', [
 			/position:\s*absolute;/,
 			/top:\s*24px;/,
@@ -560,25 +639,23 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-ui-toast', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
-			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/border:\s*1px\s+solid\s*var\(--pet-ui-border\);/,
 			/border-radius:\s*16px;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*92%,\s*transparent\);/,
 		]);
-		expectRuleContains('.pet-console-toast', [
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*92%,\s*transparent\);/,
-		]);
-		expectRuleContains('.pet-console-toast__eyebrow', [
-			/color:\s*var\(--pet-console-subtle,\s*var\(--pet-ui-text-subtle\)\);/,
-		]);
-		expectRuleContains('.pet-console-toast__action', [
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface-strong,\s*var\(--pet-ui-surface-strong\)\)\s*56%,\s*transparent\);/,
-		]);
-		expectRuleContains('.pet-console-toast__action:hover', [
-			/border-color:\s*var\(--pet-console-border-strong,\s*var\(--pet-ui-border-strong\)\);/,
-			/background:\s*var\(--pet-console-surface-strong,\s*var\(--pet-ui-surface-strong\)\);/,
-		]);
+		// console-toast 外壳 / 子元素 adapter 已退役：renderer 携带 pet-ui-toast__*，
+		// 文案层级与 action / dismiss 按钮几何由共享子元素契约提供
+		// （styles-shared-ui 测试锁定 pet-ui-toast__* 与 announcer）。
+		expectNoRule('.pet-console-toast');
+		expectNoRule('.pet-console-toast__copy');
+		expectNoRule('.pet-console-toast__eyebrow');
+		expectNoRule('.pet-console-toast__title');
+		expectNoRule('.pet-console-toast__message');
+		expectNoRule('.pet-console-toast__actions');
+		expectNoRule('.pet-console-toast__action');
+		expectNoRule('.pet-console-toast__action:hover');
+		expectNoRule('.pet-console-toast__dismiss');
+		expectNoRule('.pet-console-toast-region__announcer');
 		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-console-toast[data-tone="success"]');
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*data-action-editor-runtime-preview/);
 		expect(styles).not.toMatch(/\[data-action-review-preview-stage\][^\n]*pet-action-editor-action-card__/);
@@ -590,7 +667,7 @@ describe('console styles contract', () => {
 			/--pet-console-stage-subject-width:\s*min\(62%,\s*274px\);/,
 			/aspect-ratio:\s*7\s*\/\s*8;/,
 			/border-radius:\s*10px;/,
-			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--pet-console-border\);/,
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--pet-ui-border\);/,
 		]);
 		expectRuleContains('.pet-console-pet-stage-frame[data-console-pet-stage-frame="authoring-compact"],\n.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-compact"]', [
 			/--pet-console-stage-frame-width:\s*100%;/,
@@ -632,7 +709,7 @@ describe('console styles contract', () => {
 		expect(styles).not.toMatch(/\.pet-console-nav--demo-inset/);
 	});
 
-	it('adds shared summary-row, section-summary, and advanced-disclosure primitives for the current console markup', () => {
+	it('adds shared summary-row and section-summary primitives for the current console markup', () => {
     expect(styles).not.toMatch(/\.pet-console-summary-hero\s*\{/);
     expect(styles).not.toMatch(/\.pet-console-summary-list\s*\{/);
     expectRuleContains('.pet-console-summary-row', [
@@ -640,9 +717,9 @@ describe('console styles contract', () => {
       /justify-content:\s*space-between;/,
       /gap:\s*16px;/,
       /padding:\s*10px\s+12px;/,
-      /border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/,
+      /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /border-radius:\s*10px;/,
-      /background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*transparent\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*88%,\s*transparent\);/,
       /backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
     ]);
     expectRuleContains('.pet-console-summary-row__copy', [
@@ -657,10 +734,10 @@ describe('console styles contract', () => {
       /white-space:\s*nowrap;/,
     ]);
     expectRuleContains('.pet-console-summary-row:hover,\n.pet-console-summary-row:focus-visible', [
-      /color:\s*var\(--pet-console-text\);/,
-      /border-color:\s*var\(--pet-context-menu-border-strong\);/,
-      /background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*96%,\s*var\(--pet-context-menu-hover-fill\)\);/,
-      /box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/,
+      /color:\s*var\(--pet-ui-text\);/,
+      /border-color:\s*var\(--pet-ui-border-strong\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*92%,\s*var\(--pet-ui-surface-strong\)\);/,
+      /box-shadow:\s*0\s+0\s+0\s+1px\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*8%,\s*transparent\);/,
       /outline:\s*none;/,
     ]);
     expectRuleContains('.pet-console-section__summary', [
@@ -668,22 +745,15 @@ describe('console styles contract', () => {
       /flex-direction:\s*column;/,
       /gap:\s*12px;/,
       /padding:\s*12px\s+14px;/,
-      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+      /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /border-radius:\s*8px;/,
     ]);
-    expectRuleContains('details[data-console-advanced]', [
-      /display:\s*flex;/,
-      /flex-direction:\s*column;/,
-      /gap:\s*12px;/,
-      /padding-top:\s*4px;/,
-    ]);
-    expectRuleContains(/details\[data-console-advanced\]\s*>\s*summary/, [
-      /cursor:\s*pointer;/,
-      /font-size:\s*14px;/,
-      /font-weight:\s*600;/,
-    ]);
+    // ZP-2026-0097 批次 A：details[data-console-advanced] / summary / p 家族全仓
+    // 无 TS renderer 消费（高级页由 pet-ui-settings-* 组合与 data-console-panel-tone
+    // 承接），console-controls.css 死样式删除，正向断言翻转为负断言。
+    expect(styles).not.toMatch(/details\[data-console-advanced\]/);
     expectRuleContains('.pet-console-panel[data-console-panel-tone="advanced"]', [
-      /color:\s*var\(--pet-console-text\);/,
+      /color:\s*var\(--pet-ui-text\);/,
     ]);
     expect(styles).not.toMatch(/\.pet-console-overview-grid\s*\{/);
     expect(styles).not.toMatch(/\.pet-console-overview-card\s*\{/);
@@ -699,12 +769,16 @@ describe('console styles contract', () => {
     ]);
     expectRuleContains('.pet-console-traits-preview__menu', [
       /position:\s*absolute;/,
-      /display:\s*flex;/,
-      /flex-direction:\s*column;/,
       /min-width:\s*148px;/,
       /padding:\s*5px;/,
       /border-radius:\s*8px;/,
-      /box-shadow:\s*var\(--pet-context-menu-shadow\);/,
+    ]);
+    // 外壳（border / 背景 / 阴影 / 毛玻璃）由共享 .pet-ui-menu 提供，页面层只保留定位与密度。
+    expectRuleOmitsFrom(styles, '.pet-console-traits-preview__menu', [
+      /\bborder:/,
+      /\bbackground:/,
+      /\bbox-shadow:/,
+      /\bbackdrop-filter:/,
     ]);
     expectRuleContains('.pet-console-divider-editor', [
       /position:\s*absolute;/,
@@ -760,7 +834,7 @@ describe('console styles contract', () => {
     ]);
     expectRuleContains('.pet-console-divider-preview__line', [
       /top:\s*calc\(var\(--divider-percent\)\s*\*\s*1%\);/,
-      /border-top:\s*1px\s+solid\s+rgba\(29,\s*29,\s*31,\s*0\.48\);/,
+      /border-top:\s*1px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+48%,\s*transparent\);/,
       /cursor:\s*ns-resize;/,
       /touch-action:\s*none;/,
       /pointer-events:\s*auto;/,
@@ -769,14 +843,40 @@ describe('console styles contract', () => {
       /height:\s*20px;/,
     ]);
     expectRuleContains('.pet-console-divider-preview__line:focus-visible', [
-      /outline:\s*2px\s+solid\s+var\(--pet-console-accent\);/,
+      /outline:\s*2px\s+solid\s+var\(--pet-ui-accent\);/,
     ]);
     expectRuleContains('.pet-console-divider-preview__copy', [
       /border-radius:\s*var\(--pet-ui-radius-pill\);/,
-      /background:\s*rgba\(255,\s*255,\s*255,\s*0\.9\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+90%,\s*transparent\);/,
       /font-size:\s*11px;/,
       /text-transform:\s*uppercase;/,
     ]);
     expectNoRule('.pet-console-divider-readout');
   });
+
+	it('consumes canonical ui tokens directly on the assistant skills surface', () => {
+		// ZP-2026-0097.5 批次 C：assistant-skills 的 --pet-console-* 配色 / 字体
+		// alias 逐项替换为 --pet-ui-* canonical / semantic token，页面不再经
+		// console 外壳 alias 取色。
+		expect(consoleAssistantSkillsStyles).not.toMatch(/--pet-console-/);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__lead-copy', [
+			/color:\s*var\(--pet-ui-content-secondary\);/,
+		]);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__settings-block,\n.pet-assistant-skills__skill-list', [
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/background:\s*var\(--pet-ui-surface-raised\);/,
+		]);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__status', [
+			/background:\s*var\(--pet-ui-surface-inset\);/,
+			/color:\s*var\(--pet-ui-content-low\);/,
+		]);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__setting-row.is-enabled .pet-assistant-skills__status', [
+			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+24%,\s*var\(--pet-ui-border\)\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+10%,\s*var\(--pet-ui-surface-raised\)\);/,
+			/color:\s*var\(--pet-ui-accent-hover\);/,
+		]);
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__status-copy strong', [
+			/font-family:\s*var\(--pet-ui-font-display\);/,
+		]);
+	});
 });

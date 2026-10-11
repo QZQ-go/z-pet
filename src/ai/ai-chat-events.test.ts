@@ -20,6 +20,10 @@ describe("AI chat events", () => {
     },
   )
 
+  test("accepts the missing-base-url contract error kind", () => {
+    expect(isAiChatErrorKind("missing-base-url")).toBe(true)
+  })
+
   test("creates provider-agnostic chat lifecycle events", () => {
     const base = {
       conversationId: "conversation-1",

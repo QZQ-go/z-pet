@@ -1,18 +1,22 @@
+import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type {
 	PetActionEditorActionGroup,
 	PetActionEditorModel,
 	PetActionEditorStateGroupId,
+	PetActionTemplateCandidateScope,
 } from '../suite/pet-action-editor-model';
 import {
+	PET_TRIGGER_SEMANTICS_BY_TOKEN,
 	PET_TRIGGER_TOKENS,
 	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 	type PetTriggerBindings,
+	type PetTriggerSourceKey,
 	type PetTriggerToken,
 } from '../state/pet-trigger-bindings';
 
 export type PetActionWorkflowTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
-export type PetActionWorkflowTriggerSourceKey = 'user' | 'scheduler' | 'ai';
+export type PetActionWorkflowTriggerSourceKey = PetTriggerSourceKey;
 
 export interface PetActionWorkflowMaterial {
 	name: string;
@@ -24,6 +28,13 @@ export interface PetActionWorkflowMaterial {
 export interface PetActionWorkflowTemplateOption {
 	id: string;
 	label: string;
+	baseSlot: PetVisualSlot;
+}
+
+export interface PetActionWorkflowTemplateOptionGroup {
+	scope: PetActionTemplateCandidateScope;
+	label: string;
+	options: PetActionWorkflowTemplateOption[];
 }
 
 export interface PetActionWorkflowBindableActionGroup {
@@ -47,6 +58,10 @@ export interface PetActionWorkflowActionGroup {
 	materialCount: number;
 	enabledCount: number;
 	template: string;
+	/** 当前动作模板的稳定 id；只在技术详情中展示。 */
+	templateId: string | null;
+	/** 动作模板声明的基础姿态槽位。 */
+	templateBaseSlot: string | null;
 	duration: string;
 	statusLabel: string;
 	tone: PetActionWorkflowTone;
@@ -55,12 +70,17 @@ export interface PetActionWorkflowActionGroup {
 	selectedAppliedActionId: string | null;
 	usesSystemDefault: boolean;
 	templateOptions: PetActionWorkflowTemplateOption[];
+	templateOptionGroups: PetActionWorkflowTemplateOptionGroup[];
 	canEditDuration: boolean;
 	canEditTemplate: boolean;
 	canBindToTriggers: boolean;
 	stateGroupId: PetActionEditorStateGroupId;
 	templateHint: string | null;
 	playbackLabel: string | null;
+	effectSummary: string | null;
+	requiredMotionDurationMs: number | null;
+	templateCompatibility: 'system-default' | 'compatible' | 'fallback';
+	templateFailureReason: string | null;
 	primaryTriggerToken: PetTriggerToken | null;
 	triggerTokens: PetTriggerToken[];
 	connected: boolean;
@@ -100,38 +120,12 @@ export interface PetActionWorkflowViewModel {
 	bindableActionGroups: PetActionWorkflowBindableActionGroup[];
 }
 
-interface TriggerSemantic {
-	label: string;
-	source: string;
-	sourceKey: PetActionWorkflowTriggerSourceKey;
-	domainStateGroupId: PetActionEditorStateGroupId;
-}
-
-const TRIGGER_SEMANTICS: Record<PetTriggerToken, TriggerSemantic> = {
-	'pet-click.head': { label: '摸头', source: '用户互动', sourceKey: 'user', domainStateGroupId: 'user-feedback' },
-	'pet-click.body': { label: '点击身体', source: '用户互动', sourceKey: 'user', domainStateGroupId: 'user-feedback' },
-	'context-menu.feedback': { label: '菜单反馈', source: '用户互动', sourceKey: 'user', domainStateGroupId: 'user-feedback' },
-	'scheduler.free-activity': { label: '随机自由活动池', source: '调度器', sourceKey: 'scheduler', domainStateGroupId: 'free-activity' },
-	'ai.action.expression': { label: 'AI 动作 · 星星眼', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.action.expression-singing': { label: 'AI 动作 · 唱歌', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.action.expression-crying': { label: 'AI 动作 · 大哭', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.action.expression-angry': { label: 'AI 动作 · 生气', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.action.expression-happy': { label: 'AI 动作 · 开心', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.action.expression-sleepy': { label: 'AI 动作 · 困倦', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.action.expression-smug': { label: 'AI 动作 · 得意', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.action.expression-confused': { label: 'AI 动作 · 疑惑', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.expression.happy': { label: 'AI 情绪 · 开心', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
-	'ai.expression.shy': { label: 'AI 情绪 · 害羞', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'user-feedback' },
-	'ai.presence.thinking': { label: '等待回复思考', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'user-feedback' },
-	'ai.presence.working': { label: '外部工作信号', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'working' },
-};
-
 export const PET_ACTION_WORKFLOW_TRIGGER_OPTIONS: PetActionWorkflowTriggerOption[] = PET_TRIGGER_TOKENS.map(
 	(token) => ({
 		token,
-		label: TRIGGER_SEMANTICS[token].label,
-		source: TRIGGER_SEMANTICS[token].source,
-		sourceKey: TRIGGER_SEMANTICS[token].sourceKey,
+		label: PET_TRIGGER_SEMANTICS_BY_TOKEN[token].label,
+		source: PET_TRIGGER_SEMANTICS_BY_TOKEN[token].source,
+		sourceKey: PET_TRIGGER_SEMANTICS_BY_TOKEN[token].sourceKey,
 	}),
 );
 
@@ -212,6 +206,18 @@ function projectActionGroup(
 	triggerBindings: PetTriggerBindings,
 ): PetActionWorkflowActionGroup {
 	const { statusLabel, tone } = resolveActionGroupStatus(actionGroup);
+	const templateCandidateGroups = actionGroup.summary.templateCandidateGroups ?? [];
+	const templateOptions = templateCandidateGroups.length > 0
+		? templateCandidateGroups.flatMap((group) => group.options.map((option) => ({
+			id: option.id,
+			label: option.label,
+			baseSlot: option.baseSlot,
+		})))
+		: (actionGroup.summary.availableAppliedActions ?? []).map((option) => ({
+			id: option.id,
+			label: option.label,
+			baseSlot: actionGroup.slot,
+		}));
 	const materialPool = actionGroup.materialPool ?? {
 		materials: [],
 		enabledMaterials: [],
@@ -221,6 +227,10 @@ function projectActionGroup(
 		?? (actionGroup.summary.availableAppliedActions.length === 0
 			? '该动作组尚未注册模板。'
 			: '修改后会在下次进入该动作组时生效。');
+	const templateId = actionGroup.summary.selectedAppliedActionId ?? actionGroup.summary.previewAppliedActionId;
+	const templateEntry = templateId
+		? (actionGroup.summary.templateCatalogEntries ?? []).find((entry) => entry.id === templateId)
+		: undefined;
 
 	return {
 		id: actionGroup.id,
@@ -229,6 +239,8 @@ function projectActionGroup(
 		materialCount: materialPool.materials.length,
 		enabledCount: materialPool.enabledMaterials.length,
 		template: resolveActionGroupTemplateLabel(actionGroup),
+		templateId,
+		templateBaseSlot: templateEntry?.baseSlot ?? actionGroup.slot,
 		duration: formatDurationLabel(actionGroup.editable.durationMs),
 		statusLabel,
 		tone,
@@ -241,9 +253,15 @@ function projectActionGroup(
 		durationMs: actionGroup.editable.durationMs,
 		selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,
 		usesSystemDefault: actionGroup.summary.usesSystemDefault,
-		templateOptions: actionGroup.summary.availableAppliedActions.map((option) => ({
-			id: option.id,
-			label: option.label,
+		templateOptions,
+		templateOptionGroups: templateCandidateGroups.map((group) => ({
+			scope: group.scope,
+			label: group.label,
+			options: group.options.map((option) => ({
+				id: option.id,
+				label: option.label,
+				baseSlot: option.baseSlot,
+			})),
 		})),
 		canEditDuration: actionGroup.authoringPolicy?.canEditDuration ?? true,
 		canEditTemplate: actionGroup.summary.canSwitchAction
@@ -252,6 +270,12 @@ function projectActionGroup(
 		stateGroupId: actionGroup.summary.stateGroupId,
 		templateHint,
 		playbackLabel: actionGroup.summary.selectedTemplatePlaybackLabel,
+		effectSummary: actionGroup.summary.selectedAppliedActionEffectPresets
+			|| actionGroup.summary.previewAppliedActionEffectPresets
+			|| null,
+		requiredMotionDurationMs: actionGroup.summary.requiredMotionDurationMs,
+		templateCompatibility: actionGroup.summary.selectedTemplateCompatibility,
+		templateFailureReason: actionGroup.summary.selectedTemplateFailureReason,
 		primaryTriggerToken: resolvePrimaryTriggerToken(actionGroup, triggerBindings),
 		triggerTokens: PET_TRIGGER_TOKENS.filter((token) => triggerBindings[token] === actionGroup.id
 			|| (token === 'scheduler.free-activity'
@@ -282,7 +306,7 @@ function createBoundChain(
 }
 
 function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
-	const semantic = TRIGGER_SEMANTICS[token];
+	const semantic = PET_TRIGGER_SEMANTICS_BY_TOKEN[token];
 
 	return {
 		id: createChainId('unbound', token),
@@ -307,13 +331,20 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 			durationMs: 0,
 			selectedAppliedActionId: null,
 			usesSystemDefault: false,
+			templateId: null,
+			templateBaseSlot: null,
 			templateOptions: [],
+			templateOptionGroups: [],
 			canEditDuration: false,
 			canEditTemplate: false,
 			canBindToTriggers: false,
 			stateGroupId: semantic.domainStateGroupId,
 			templateHint: null,
 			playbackLabel: null,
+			effectSummary: null,
+			requiredMotionDurationMs: null,
+			templateCompatibility: 'system-default',
+			templateFailureReason: null,
 			primaryTriggerToken: null,
 			triggerTokens: [],
 			connected: false,
@@ -367,7 +398,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 			continue;
 		}
 
-		const semantic = TRIGGER_SEMANTICS[token];
+		const semantic = PET_TRIGGER_SEMANTICS_BY_TOKEN[token];
 		const boundActionGroupId = triggerBindings[token];
 
 		if (boundActionGroupId == null) {
@@ -399,8 +430,8 @@ export function createPetActionOrchestrationWorkflowViewModel({
 	const freeActivityActionGroups = freeActivitySeeds.flatMap((seed) => seed.actionGroups);
 	const poolTrigger: PetActionWorkflowTrigger = {
 		id: 'trigger-scheduler-pool',
-		name: TRIGGER_SEMANTICS['scheduler.free-activity'].label,
-		source: TRIGGER_SEMANTICS['scheduler.free-activity'].source,
+		name: PET_TRIGGER_SEMANTICS_BY_TOKEN['scheduler.free-activity'].label,
+		source: PET_TRIGGER_SEMANTICS_BY_TOKEN['scheduler.free-activity'].source,
 		bound: true,
 	};
 

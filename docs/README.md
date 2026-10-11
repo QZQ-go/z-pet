@@ -34,6 +34,7 @@ Agent 应在同一工作单元中同步代码位置、已验证行为和失效�
 | [KB/](./KB/README.md) | 薄桥接层：承接全局 ADR 与跨域事实，不复制上述长期正文 |
 | [material/](./material/README.md) | 外部资料、报告与证据；稳定结论提升到长期事实层 |
 | [records/](./records/README.md) | 追加式事件账本；已有任务、提交或回执足够时不重复补记 |
+| [ops/](./ops/release-checklist.md) | 发行与运维检查清单；开源发行的硬门禁与报告要求 |
 | [draft/](./draft/README.md) | 尚未确认的协作草案；确认后注明提升去向 |
 | [development/](./development/README.md)、[issue/](./issue/README.md) | 2026-09-04 前的历史区；活跃项已迁入 tasks，新任务不在旧目录新增正文 |
 | [learning/](./learning/README.md) | 历史排障线索，使用前核对当前代码 |
@@ -61,11 +62,9 @@ UI 改动使用 [z-pet-ui-workflow](../.agents/skills/z-pet-ui-workflow/SKILL.md
 
 `local/reference/` 是被 Git 忽略的本机外部参考目录，不属于当前包、workspace 或 monorepo。只读任务所需文件；测试、构建、Vite、TypeScript 与文档检查默认不扫描它。
 
-## 子模块开发交付
+## 素材生产工具链边界
 
-`tools/z-pet-tool` 是独立 Git 子模块和素材生产工具链，不是 Tauri 运行时依赖；`src/runtime/` 与素材解析代码不能直接依赖它。
-
-修改、审阅或交付该子模块时使用 [z-pet-submodule-delivery](../.agents/skills/z-pet-submodule-delivery/SKILL.md)：先完成子模块提交与推送，再在主仓库提交指针。交付或换机器前运行 `npm run check:submodules`；它核对子模块工作区、父仓库指针及远程可达性。
+`z-pet-tool`（生图调用、批量抠图、`.zpet` 打包 / 校验、`zpet-hatch` 产线）是独立外部仓库，2026-10 起不再以 Git 子模块挂载在本仓库。它不是 Tauri 运行时依赖；`src/runtime/` 与素材解析代码不能直接依赖它，主应用只通过既有 `.zpet` 导入链路消费其产物。当前边界见 [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)。
 
 ## 使用建议
 

@@ -7,12 +7,15 @@ import {
 } from './pet-applied-actions';
 import type { PetRuntimeActionGroupMode } from './pet-runtime-contract';
 import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state';
+import type { PetActionTemplateDefinitionV1 } from './pet-action-template-registry';
+
+export type PetOrchestratorCompletionTarget = 'idle' | 'previous';
 
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
-  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' }
-  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call' }
-  | { type: 'play-action-group'; target: PetRuntimeActionGroupMode }
+  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking'; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
+  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call'; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
+  | { type: 'play-action-group'; target: PetRuntimeActionGroupMode; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
   | { type: 'scheduler-return' };
 
 export interface PetTransitionPlan {
@@ -27,40 +30,51 @@ export interface PetTransitionPlan {
 export function createPetOrchestrator({
 	initialMode,
 	selectedAppliedActionIds = {},
+	templateDefinitions: initialTemplateDefinitions = [],
 }: {
 	initialMode: PetMode;
 	selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
+	templateDefinitions?: readonly PetActionTemplateDefinitionV1[];
 }) {
+	let templateDefinitions = [...initialTemplateDefinitions];
   let mode = initialMode;
   let mainlineMode: PetMainlineMode = getMainlineMode(initialMode);
   let currentAppliedAction: PetAppliedPetAction | null = null;
   let preferredAppliedActionIds = { ...selectedAppliedActionIds };
   const modeActionIndexes = new Map<PetMode, number>();
+  // Compiled route completion contract of the currently active temporary
+  // action: 'previous' returns to the mainline captured at entry, 'idle'
+  // always falls back to idle. Null while no route-driven action is active.
+  let activeCompletionTarget: PetOrchestratorCompletionTarget | null = null;
 
-	const initialAppliedActions = getAppliedPetActionsForMode(initialMode);
+	const initialAppliedActions = getAppliedPetActionsForMode(initialMode, templateDefinitions);
 
 	if (initialAppliedActions.length > 0) {
 		currentAppliedAction = initialMode === 'idle'
 			? null
-			: getAppliedPetActionForMode(initialMode, preferredAppliedActionIds[initialMode]);
+			: getAppliedPetActionForMode(initialMode, preferredAppliedActionIds[initialMode], templateDefinitions);
 		modeActionIndexes.set(initialMode, 1);
 	}
 
-	function getNextAppliedAction(nextMode: PetMode): PetAppliedPetAction | null {
+	function getNextAppliedAction(nextMode: PetMode, appliedActionId?: string | null): PetAppliedPetAction | null {
 		if (nextMode === 'idle') {
 			return null;
 		}
 
-		const preferredAppliedActionId = preferredAppliedActionIds[nextMode] ?? null;
+		const preferredAppliedActionId = appliedActionId === undefined
+			? preferredAppliedActionIds[nextMode] ?? null
+			: appliedActionId;
 
 		if (preferredAppliedActionId !== null) {
 			return (
-				adaptAppliedPetActionForMode(preferredAppliedActionId, nextMode) ??
-				getAppliedPetActionForMode(nextMode, preferredAppliedActionId)
+				adaptAppliedPetActionForMode(preferredAppliedActionId, nextMode, templateDefinitions)
 			);
 		}
 
-		const candidates = getSlotLocalAppliedPetActionsForMode(nextMode);
+		// Unconfigured head feedback keeps its continuous response candidates;
+		// explicit selections above always retain the template's own playback.
+		const candidates = getSlotLocalAppliedPetActionsForMode(nextMode, templateDefinitions)
+			.filter((action) => nextMode !== 'feedback-head-pat' || action.playbackMode === 'loop');
 
 		if (candidates.length === 0) {
 			return null;
@@ -71,8 +85,8 @@ export function createPetOrchestrator({
 		return candidates[nextIndex % candidates.length] ?? null;
 	}
 
-  function buildPlan(nextMode: PetMode, returnTo: PetMode | null): PetTransitionPlan {
-	  const appliedAction = getNextAppliedAction(nextMode);
+  function buildPlan(nextMode: PetMode, returnTo: PetMode | null, appliedActionId?: string | null): PetTransitionPlan {
+	  const appliedAction = getNextAppliedAction(nextMode, appliedActionId);
     const plan: PetTransitionPlan = {
       from: mode,
       to: nextMode,
@@ -106,24 +120,34 @@ export function createPetOrchestrator({
 			};
 		},
 
+		updateTemplateDefinitions(nextTemplateDefinitions: readonly PetActionTemplateDefinitionV1[]): void {
+			templateDefinitions = [...nextTemplateDefinitions];
+		},
+
     handleIntent(intent: PetOrchestratorIntent): PetTransitionPlan {
       if (intent.type === 'toggle-working') {
+        activeCompletionTarget = null;
         return buildPlan(mode === 'working' ? 'idle' : 'working', null);
       }
 
       if (intent.type === 'scheduler-enter-rest') {
-        return buildPlan(intent.target, mainlineMode);
+        activeCompletionTarget = intent.completion ?? 'previous';
+        return buildPlan(intent.target, mainlineMode, intent.appliedActionId);
       }
 
       if (intent.type === 'user-feedback') {
-        return buildPlan(intent.target, mainlineMode);
+        activeCompletionTarget = intent.completion ?? 'previous';
+        return buildPlan(intent.target, mainlineMode, intent.appliedActionId);
       }
 
       if (intent.type === 'play-action-group') {
-        return buildPlan(intent.target, mainlineMode);
+        activeCompletionTarget = intent.completion ?? 'previous';
+        return buildPlan(intent.target, mainlineMode, intent.appliedActionId);
       }
 
-      return buildPlan(mainlineMode, null);
+      const returnMode = activeCompletionTarget === 'idle' ? 'idle' : mainlineMode;
+      activeCompletionTarget = null;
+      return buildPlan(returnMode, null);
     },
   };
 }

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-17
+> 最后更新：2026-09-25（补齐 `chatStage` 编辑、异步持久化与切套组隔离）
 > 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、头像展示身份、AI 配置或敏感凭据边界变化
 
 ## 职责
@@ -87,8 +87,11 @@
 - 套组图库 membership，以及其中已使用和候选替换的非系统素材引用
 - 与桌宠表现相关的节奏偏好
 - 非敏感 persona / prompt / 回复能力倾向
+- 聊天舞台展示覆盖（`PetSuite.chatStage`：scale multiplier + 归一化 offset，由 [ZP-2026-0075](../../tasks/done/ZP-2026-0075-chat-companion-stage-presentation.md) 引入；只保存归一化值，不携带 CSS 像素、窗口尺寸、DPR 或本机路径）
 
 这些数据共同定义一只桌宠的身份和表现，应被视为套组事实。
+
+头像归属属于 suite-scoped。当前实现使用独立的 `PetSuite.avatar` 资产引用和 crop 元数据；空头像保持缺失，不回退为默认小 Z。头像成品与 source 随套组复制、分享包、备份和 GC 生命周期处理，旧 `aiPersona.identity.avatarSrc` 只作为可重试迁移输入。实现记录见 [ZP-2026-0071](../../tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
 
 ### App-scoped Data
 
@@ -259,6 +262,17 @@ AI 能力必须拆分为两类配置：
 
 切换套组只改变当前激活套组，不应重置本机窗口状态，也不应让运行时直接读取套组原始存储。切换后应通过应用状态层重新投影 runtime-facing config。
 
+## 顶层投影重派生不变量（跨套组泄漏防线）
+
+`PetPreferences` 顶层持有 active suite 的投影副本，持久化经 `synchronizeSuiteLibraryInput` 以"顶层优先"合并回 active 套组。这个反向同步使得任何"改变 `activeSuiteId` 但顶层投影未按目标套组重派生"的提交都会把旧套组的数据写进新套组——ZP-2026-0067（scheduler/idle 配置）、ZP-2026-0071（头像）、ZP-2026-0079（人设）三次事故同根于此。不变量：
+
+- **任何改变 active suite 的提交（切换 / 新建 / 复制 / 删除回落 / 整库恢复），输入与存储基线两侧的顶层投影都必须完全按目标套组重派生**，目标套组没有的字段从顶层移除。
+- 套组自有可选投影（同时在顶层与 `PetSuite` 驻留且可缺失）的权威清单是 `src/state/pet-suite-owned-projections.ts` 的 `SUITE_OWNED_OPTIONAL_PROJECTION_KEYS`（当前为 avatar / aiPersona / actionGroupsV2 / actionRoutes）。统一用 `stripSuiteOwnedOptionalProjections` / `deriveSuiteOwnedOptionalProjections`，不要手写字段别离。
+- **新增"顶层 + 套组"双重驻留的可选字段会被 `tsc` 直接拦下**（`SUITE_OWNED_OPTIONAL_PROJECTION_COVERAGE` 编译期断言），必须显式登记进上述清单，或进 `ALWAYS_MATERIALIZED_PROJECTION_KEYS`（sanitize 保证每个套组都有具体值、`...targetSuite` 展开恒覆盖的字段）。归入后者时须同步维护物化测试。
+- 新增改变 active suite 的操作不需要各自防护：recompute 先构造"未切换"的中间态，再经 `setActiveSuiteInPreferences` 显式切换（参见 `createSuite` / `deleteSuite`）；`createPetPreferencesSaveCandidate` 的跨套组合并守卫兜底覆盖直接整对象保存的调用方。
+- 回归防线：`src/state/pet-preferences-service-operations.test.ts` 的矩阵测试（四投影 × 切换 / 新建 / 删除回落，用源套组专属标记区分"泄漏"与"默认值恰好相同"，复制为正向对照）与 `src/state/pet-suite-owned-projections.test.ts`。
+- 套组数据出现他人内容时，先核对 `.zpet` 包本身是否已被污染：导出会把套组当时的人设/头像打进包，被污染套组导出的包会在每次重新导入时带回污染。
+
 ## 助理私人空间与本机身份
 
 文件与笔记助理按本机 suiteId 关联独立 app data 目录，空间、权限、任务记录和备份均不进入 `.zpet` 或 suite persona。新建、复制、默认模板副本与导入使用全新 UUID 身份；旧套组 ID 原位保留，改名不改变身份。删除后再次新建也不会复用旧 ID，从而避免重新关联保留的私人资料或完全开放模式。
@@ -269,7 +283,7 @@ AI 能力必须拆分为两类配置：
 
 当前套组实现已经落地在统一 suite library 模型上。相关现有边界如下：
 
-- `src/state/pet-preferences.ts` 及其同目录 helper：`PetSuite`、`PetSuiteLibrary`、suite-scoped `galleryItems`、AI persona、package import/export、默认值、sanitize 和兼容旧字段的主要事实位置。
+- `src/state/pet-preferences.ts` 及其同目录 helper：`PetSuite`、`PetSuiteLibrary`、suite-scoped `galleryItems`、AI persona、`PetSuite.chatStage`（`src/state/pet-chat-stage-profile.ts` 定义 schema/sanitize/clone）、package import/export、默认值、sanitize 和兼容旧字段的主要事实位置。
 - `src/state/pet-preferences-service.ts`：应用内偏好设置快照、订阅、局部更新和回写；负责 suite CRUD、active suite 切换、图库 membership 更新、动作组编辑写回与删除护栏。
 - `src/pet-app.ts`：主桌宠窗口把 active suite 投影为 runtime-facing config。
 - `src/console/app.ts`：控制台套组管理、动作编辑、图库展示、AI/persona 设置与 `.zpet` 导入导出入口。
@@ -277,7 +291,6 @@ AI 能力必须拆分为两类配置：
 - `src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`：portable `.zpet` manifest、导出 archive、导入 staging 与 suite gallery membership 恢复边界。
 - `src/asset-store/pet-app-data-asset-store.ts`、`src/asset-store/pet-tauri-app-data-asset-store.ts`、`src-tauri/src/commands/app_data_assets.rs`、`src-tauri/src/commands/window.rs`：app data asset store、Tauri 文件写入 / staging / asset protocol 与原生命令边界。
 - `src/gallery/pet-gallery-preview-app.ts`：图库预览与命名写回。
-- `src/gallery/pet-gallery-import.ts`：前端侧本机图库导入封装。
 - `src/asset-store/pet-bundled-assets.ts`：系统内置素材来源。
 - `docs/architecture/ai/ai-gateway.done.md`：AI 接入总边界。
 - `docs/architecture/ai/ai-provider-integration.done.md`：LLM provider 接入路线。
@@ -341,3 +354,7 @@ AI 能力必须拆分为两类配置：
 - `docs/architecture/ai/ai-pet-persona.done.md`
 - `docs/architecture/ai/ai-credential-boundary.done.md`
 - `docs/architecture/ai/ai-chat-runtime-events.done.md`
+
+### 聊天舞台编辑提交边界
+
+`pet-chat-app.ts` 持有本窗口 preview draft；预览通过 companion stage controller 原位更新 fit，不写共享 snapshot。保存使用 `PetPreferencesOperations.setActiveSuiteChatStage(profile, capturedSuiteId)` 经 repository 提交，成功才退出，失败保留草稿。目标套组被删除返回 `target-suite-missing`，切换套组不会重定向已发起的提交。identity 保存为字段缺省；旧同步 service setter 保留兼容，但生产聊天入口使用异步 operations。

@@ -1,10 +1,11 @@
 import { FILE_TOOL_NAMES, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult } from "./file-tools.mjs";
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearchTool, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
+import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { diagnosticBody, diagnosticEndpoint, diagnosticResponsePreview } from "./diagnostics.mjs";
+import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 export const MAX_REQUEST_BYTES = 512 * 1024;
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export { MAX_TOOL_CALLS } from "./file-tools.mjs";
@@ -12,6 +13,24 @@ export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
 export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
+
+// A cancelled turn can leave consecutive user messages in the projected
+// history. Some OpenAI-compatible gateways accept that sequence but return a
+// 200 response that Pi cannot parse. Keep the user text while presenting one
+// valid prompt turn to the provider.
+function mergeConsecutiveUserMessages(messages) {
+  const merged = [];
+  for (const message of messages) {
+    const previous = merged.at(-1);
+    if (previous?.role === "user" && message.role === "user") {
+      previous.content = `${previous.content}\n\n${message.content}`;
+      continue;
+    }
+    merged.push({ ...message });
+  }
+  return merged;
+}
+
 function supportedBase(value) {
   try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash; }
   catch { return false; }
@@ -56,7 +75,8 @@ export function validateRequest(value) {
     || typeof value.fileTools !== "boolean"
     || typeof value.webSearch !== "boolean"
     || typeof value.petFeedback !== "boolean"
-    || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 9
+    || typeof value.appTools !== "boolean"
+    || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 10
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
@@ -135,11 +155,12 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let workToolCalls = 0;
   let searchToolCalls = 0;
   let petActionToolCalls = 0;
+  let appToolCalls = 0;
   let modelTurns = 0;
   let emittedText = false;
   let separateText = false;
   const rawArguments = new Map();
-  const hasTools = request.fileTools || request.webSearch || request.petFeedback;
+  const hasTools = request.fileTools || request.webSearch || request.petFeedback || request.appTools;
   if (hasTools && typeof executeTool !== "function") {
     diagnose("agent.guard", { reason: "tool-unavailable" });
     throw new Error("tool-unavailable");
@@ -158,7 +179,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   // provider factory; SDK wire behavior and auth resolution still stay inside Models.
   models.setProvider(createProvider({ id: model.provider, models: [model],
     auth: { apiKey: envApiKeyAuth("Connection API key", []) }, api: openAICompletionsApi() }));
-  const messages = request.messages.filter((message) => message.role !== "system").map((message) => {
+  const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
     if (message.role === "user") return { ...message, timestamp: Date.now() };
     return {
       role: "assistant", content: [{ type: "text", text: message.content }],
@@ -171,7 +192,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
         ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext] : []),
         ...(request.webSearch ? [WEB_SEARCH_CAPABILITY] : []),
-        ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : [])].join("\n\n"),
+        ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : []),
+        ...(request.appTools ? [APP_CAPABILITY] : [])].join("\n\n"),
       model, messages: messages.slice(0, -1), tools: [
         ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
           if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS) throw new Error("tool-cancelled");
@@ -223,6 +245,16 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
         },
       }] : []),
+      ...(request.appTools ? appTools(async (name, args, toolSignal) => {
+        if (failed || signal?.aborted || toolSignal?.aborted || appToolCalls >= MAX_APP_TOOL_CALLS) throw new Error("tool-cancelled");
+        appToolCalls++;
+        let result;
+        try { result = validateAppToolResult(name, await executeTool(name, args, toolSignal)); }
+        catch (error) { diagnose("tool.exception", { name, error }); throw new Error("tool-unavailable"); }
+        if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
+        if (!result.ok) throw new Error(result.code);
+        return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+      }) : []),
       ],
     },
     streamFn: (selected, context, options) => {
@@ -231,7 +263,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         modelTurns < MAX_MODEL_TURNS
         && !((FILE_TOOL_NAMES.includes(tool.name) || tool.name === WEB_SEARCH_TOOL_NAME) && workToolCalls >= MAX_TOOL_CALLS)
         && !(tool.name === WEB_SEARCH_TOOL_NAME && searchToolCalls >= MAX_SEARCH_CALLS)
-        && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1));
+        && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1)
+        && !(APP_TOOL_NAMES.includes(tool.name) && appToolCalls >= MAX_APP_TOOL_CALLS));
       const availableContext = availableTools.length === context.tools.length
         ? context
         : { ...context, tools: availableTools, systemPrompt: `${context.systemPrompt}\nAvailable tool budget is exhausted. Give your final response without another unavailable tool call.` };
@@ -250,7 +283,9 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
             status = response.status;
             diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
             return boundedResponse(response, MAX_RESPONSE_BYTES, capture && !response.ok
-              ? (detail) => diagnose("provider.response.error_body", { modelTurn: turn, status: response.status, ...detail }) : undefined);
+              ? (detail) => diagnose("provider.response.error_body", {
+                modelTurn: turn, status: response.status, responseHeaders: diagnosticResponseHeaders(response.headers), ...detail,
+              }) : undefined);
           } catch (error) {
             diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
             throw error;
@@ -263,7 +298,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       || (FILE_TOOL_NAMES.includes(toolCall.name) && (!request.fileTools || workToolCalls >= MAX_TOOL_CALLS))
       || (toolCall.name === WEB_SEARCH_TOOL_NAME && (!request.webSearch || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS))
       || (toolCall.name === PET_ACTION_TOOL_NAME && (!request.petFeedback || petActionToolCalls >= 1))
-      || ![...FILE_TOOL_NAMES, WEB_SEARCH_TOOL_NAME, PET_ACTION_TOOL_NAME].includes(toolCall.name)
+      || (APP_TOOL_NAMES.includes(toolCall.name) && (!request.appTools || appToolCalls >= MAX_APP_TOOL_CALLS))
+      || ![...FILE_TOOL_NAMES, WEB_SEARCH_TOOL_NAME, PET_ACTION_TOOL_NAME, ...APP_TOOL_NAMES].includes(toolCall.name)
       ? { block: true, reason: "Tool execution is unavailable.", terminate: true } : undefined,
     shouldStopAfterTurn: () => failed || !hasTools || signal?.aborted || modelTurns >= MAX_MODEL_TURNS,
   });
@@ -304,11 +340,13 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         const fileCalls = calls.filter((part) => FILE_TOOL_NAMES.includes(part.name)).length;
         const searchCalls = calls.filter((part) => part.name === WEB_SEARCH_TOOL_NAME).length;
         const actionCalls = calls.filter((part) => part.name === PET_ACTION_TOOL_NAME).length;
+        const appCalls = calls.filter((part) => APP_TOOL_NAMES.includes(part.name)).length;
         failed ||= event.message.stopReason !== "toolUse"
           || workToolCalls + fileCalls + searchCalls > MAX_TOOL_CALLS
           || searchToolCalls + searchCalls > MAX_SEARCH_CALLS
           || petActionToolCalls + actionCalls > 1
-          || fileCalls + searchCalls + actionCalls !== calls.length
+          || appToolCalls + appCalls > MAX_APP_TOOL_CALLS
+          || fileCalls + searchCalls + actionCalls + appCalls !== calls.length
           || modelTurns >= MAX_MODEL_TURNS;
         if (failed) failureReason ??= "invalid-tool-call-or-budget";
         // Pi salvages incomplete JSON while streaming. Never execute a salvaged call.
@@ -322,7 +360,9 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
                 ? validateSearchArguments(parsedArguments)
                 : part.name === PET_ACTION_TOOL_NAME
                   ? validatePetActionArguments(parsedArguments)
-                  : undefined;
+                  : APP_TOOL_NAMES.includes(part.name)
+                    ? validateAppToolArguments(part.name, parsedArguments)
+                    : undefined;
             failed ||= completeArguments === undefined || JSON.stringify(completeArguments) !== JSON.stringify(part.arguments);
           } catch (error) { failed = true; failureReason = "invalid-tool-arguments"; diagnose("agent.guard", { reason: failureReason, modelTurn: modelTurns, error }); }
         }
@@ -346,7 +386,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       diagnose("agent.failed", { reason: signal?.aborted ? "cancelled" : failureReason ?? (agent.state.errorMessage ? "sdk-error" : "missing-final-text"), modelTurns, status, errorMessage: agent.state.errorMessage });
       return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
     }
-    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls });
+    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls, appToolCalls });
     return { type: "completed" };
   } catch (error) {
     diagnose("agent.exception", { modelTurns, status, error });

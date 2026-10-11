@@ -1,13 +1,8 @@
 import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
-import { createPetImageManager } from '../asset-store/pet-image-manager';
-import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from '../pet-app/layout';
 import { createPetRuntimeProjection } from '../pet-app/runtime-projection';
-import { createPetRuntime } from '../runtime/pet-runtime';
-import type { PetRuntimeAnimationProjection } from '../runtime/pet-runtime-contract';
-import { createPetState } from '../runtime/pet-state';
-import { renderPetSubjectStage } from '../runtime/pet-stage';
-import { resolvePetStageViewportLayout } from '../runtime/pet-stage-viewport';
+import { createActionPreviewSession, type ActionPreviewRequest } from '../runtime/action-preview-session';
+import type { PetPerformanceProfile } from '../runtime/pet-performance-profile';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
 import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../state/pet-trigger-bindings';
@@ -24,6 +19,7 @@ import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 export function createActionWorkflowPreviewData(
 	suite: PetSuite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
 	installedAssetRegistry: InstalledAssetRegistry = {},
+	performanceProfile?: PetPerformanceProfile,
 ) {
 	const appearanceSources = resolveSuiteAppearanceSources({
 		appearanceRefs: suite.appearanceRefs,
@@ -50,6 +46,7 @@ export function createActionWorkflowPreviewData(
 		actionGroupSettings: suite.actionEditorActionGroupSettings,
 	});
 	return {
+		performanceProfile,
 		appearance: applySavedAppearanceSources(createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES), appearanceSources),
 		projection: createPetRuntimeProjection(inputs),
 		viewModel: createPetActionOrchestrationWorkflowViewModel({ suiteName: suite.name, model, triggerBindings }),
@@ -69,176 +66,55 @@ export const WORKFLOW_PREVIEW_PHASE_LABELS: Record<WorkflowPreviewPhase, string>
 	idle: '静息', trigger: '翻牌入场', action: '动作执行', hold: '姿态保持', fallback: '回到静息', error: '试演失败',
 };
 
+interface WorkflowPreviewRequest extends ActionPreviewRequest {
+	chain: PetActionWorkflowChain;
+}
+
 export function mountActionWorkflowPreview(
 	host: HTMLElement,
 	data: ReturnType<typeof createActionWorkflowPreviewData>,
 	onChange: (state: WorkflowPreviewState) => void,
 ) {
-	const imageManager = createPetImageManager({ appearance: data.appearance });
-	const idleSrc = imageManager.resolveSnapshot('idle').src;
-	host.innerHTML = renderPetSubjectStage({
-		visualSnapshot: { mode: 'idle', frontAssetSrc: idleSrc, backAssetSrc: idleSrc },
+	const session = createActionPreviewSession<WorkflowPreviewRequest>({
+		host,
+		appearance: data.appearance,
+		projection: data.projection,
+		performanceProfile: data.performanceProfile,
 		label: `${data.viewModel.suiteName}试演`,
-	});
-	const stage = host.querySelector<HTMLElement>('.pet-stage')!;
-	const card = host.querySelector<HTMLElement>('.pet-card')!;
-	let state: WorkflowPreviewState = { phase: 'idle', chain: null, lastChain: null, message: null };
-	let currentProjection: PetRuntimeAnimationProjection | null = null;
-	let pendingChain: PetActionWorkflowChain | null = null;
-	let transitionPending = false;
-	let mounted = false;
-	let disposed = false;
-	let requestGeneration = 0;
-
-	const emit = (): void => { if (!disposed) onChange({ ...state }); };
-	const settle = (): void => {
-		if (!mounted || disposed || state.phase === 'error') return;
-		if (currentProjection?.visualSlot === 'idle') {
-				state = { ...state, phase: 'idle', chain: null };
-			emit();
-			const next = pendingChain;
-			pendingChain = null;
-			if (next) start(next);
-		} else if (state.chain) {
-			state = { ...state, phase: currentProjection?.actionId ? 'action' : 'hold' };
-			emit();
-		}
-	};
-
-	const runtime = createPetRuntime({
-		stage, card,
-		frontFace: host.querySelector<HTMLElement>('.pet-card__face--front')!,
-		backFace: host.querySelector<HTMLElement>('.pet-card__face--back')!,
-		state: createPetState(),
-		imageManager,
-		controlSurface: {
-			hasActivePointerGesture: () => false, isContextMenuOpen: () => false,
-			isResizeEditing: () => false, consumeSuppressedClick: () => false,
-			syncPointerProtection: () => {},
+		isRequestPlayable: (request) => request.chain.trigger.bound || Boolean(request.chain.previewOnly),
+		messages: {
+			unavailable: '该线路没有可用动作素材',
+			dispatchRejected: '该动作暂时无法试演',
+			dispatchFailed: '动作试演失败',
+			imageError: '素材加载失败',
 		},
-		hitTester: { isInteractiveAt: async () => false },
-		windowController: {
-			setInteractive: async () => {}, getCursorPosition: async () => null,
-			getWindowOuterPosition: async () => null, getScaleFactor: async () => 1,
-		},
-		...data.projection,
-		freeActivityActionGroups: [],
-		triggerBindings: { ...data.projection.triggerBindings, 'scheduler.free-activity': null },
-		enableCardClickFeedback: false,
-		onAnimationProjectionChanged(projection) {
-			currentProjection = projection;
-			if (!mounted || disposed || state.phase === 'error') return;
-			if (projection.transition === 'flip') {
-				transitionPending = true;
-				state = { ...state, phase: projection.visualSlot === 'idle' ? 'fallback' : 'trigger' };
-				emit();
-			} else if (!transitionPending) {
-				settle();
-			}
-		},
-		onVisualTransitionComplete() {
-			transitionPending = false;
-			settle();
-		},
-	});
-	mounted = true;
-	runtime.attach();
-
-	function fail(message: string): void {
-		pendingChain = null;
-		requestGeneration += 1;
-		state = { ...state, phase: 'error', chain: null, message };
-		void runtime.dispatch({ type: currentProjection?.visualSlot === 'working' ? 'toggle-working' : 'interrupt-rest-cycle' });
-		emit();
-	}
-
-	function start(chain: PetActionWorkflowChain): void {
-		const group = data.projection.actionGroups.find((candidate) => candidate.id === chain.action.id);
-		if ((!chain.trigger.bound && !chain.previewOnly) || !group || chain.action.enabledCount === 0) {
-			fail('该线路没有可用动作素材');
-			return;
-		}
-		const generation = ++requestGeneration;
-		void runtime.dispatch({
-			type: 'update-selected-applied-actions',
-			selectedAppliedActionIds: { [group.slot]: group.summary.runtimeSelectedAppliedActionId },
-		});
-		state = { phase: 'trigger', chain, lastChain: chain, message: null };
-		emit();
-		if (group.slot === 'idle') {
-			state = { ...state, phase: 'idle', chain: null };
-			emit();
-			return;
-		}
-		void runtime.dispatch(group.slot === 'working'
-			? { type: 'toggle-working' }
-			: { type: 'play-action-group', actionToken: group.slot, actionGroupId: group.id, previewPlaybackMode: 'once' })
-			.then((result) => {
-				if (disposed || generation !== requestGeneration) return;
-				if (result.status !== 'accepted') fail('该动作暂时无法试演');
-			}).catch(() => {
-				if (!disposed && generation === requestGeneration) fail('动作试演失败');
+		onStateChange: (next) => {
+			onChange({
+				phase: next.phase,
+				chain: next.request?.chain ?? null,
+				lastChain: next.lastRequest?.chain ?? null,
+				message: next.message,
 			});
-	}
-
-	function stop(): void {
-		pendingChain = null;
-		requestGeneration += 1;
-		if (currentProjection?.visualSlot !== 'idle') {
-			void runtime.dispatch({ type: currentProjection?.visualSlot === 'working' ? 'toggle-working' : 'interrupt-rest-cycle' });
-		} else if (!transitionPending) {
-				state = { ...state, phase: 'idle', chain: null, message: null };
-			emit();
-		}
-	}
-
-	function play(chain: PetActionWorkflowChain): void {
-		if (disposed) return;
-		if (state.phase === 'error') state = { ...state, phase: 'idle', message: null };
-		if (transitionPending || currentProjection?.visualSlot !== 'idle') {
-			stop();
-			pendingChain = chain;
-		} else {
-			start(chain);
-		}
-	}
-
-	function fit(): void {
-		const rect = host.getBoundingClientRect();
-		if (!rect.width || !rect.height) return;
-		const layout = resolvePetStageViewportLayout({
-			viewportWidth: rect.width, viewportHeight: rect.height,
-			subjectBaseWidth: PET_STAGE_BASE_WIDTH_PX, subjectBaseHeight: PET_STAGE_BASE_HEIGHT_PX,
-			visualBounds: { left: 0, top: 0, right: 1, bottom: 1 },
-			minScale: 0.1, maxScale: 1.2, minScalePolicy: 'prefer-contain',
-			fitMode: 'contain', anchor: 'bottom-center',
-			reservedInsets: { left: 24, right: 24, top: 20, bottom: 16 },
+		},
+	});
+	const playChain = (chain: PetActionWorkflowChain): void => {
+		const group = data.projection.actionGroups.find((candidate) => candidate.id === chain.action.id);
+		session.play({
+			id: chain.id,
+			actionGroupId: chain.action.id,
+			playbackMode: group?.summary.previewRuntimePlaybackType ?? 'once',
+			// The blueprint is an authoring view of the runtime, so a looping
+			// action still has to land back on the hub: keep the runtime's loop
+			// motion but let the action group hold end it, like a real trigger.
+			loopHold: 'group-duration',
+			chain,
 		});
-		stage.style.setProperty('--pet-scale', String(layout.scale));
-		stage.style.setProperty('--pet-subject-frame-width', `${layout.subjectFrameWidth}px`);
-		stage.style.setProperty('--pet-subject-frame-height', `${layout.subjectFrameHeight}px`);
-		stage.style.left = `${layout.offsetX}px`;
-		stage.style.top = `${layout.offsetY}px`;
-	}
-
-	function onVisibilityChange(): void {
-		const visible = document.visibilityState !== 'hidden';
-		if (!visible) stop();
-		runtime.setRenderingActive(visible);
-	}
-	const onImageError = (): void => { if (!disposed) fail('素材加载失败'); };
-	const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
-	resizeObserver?.observe(host);
-	window.addEventListener('resize', fit);
-	document.addEventListener('visibilitychange', onVisibilityChange);
-	host.addEventListener('error', onImageError, true);
-	fit();
-	emit();
-
+	};
 	return {
-			play, stop,
+		play: playChain,
+		stop() { session.stop(); },
 		playAction(action: PetActionWorkflowActionGroup) {
-			play({
+			playChain({
 				id: `preview-action-${action.id}`,
 				previewOnly: true,
 				trigger: { id: 'manual-preview', name: '动作试演', source: '手动', bound: false },
@@ -246,17 +122,7 @@ export function mountActionWorkflowPreview(
 				fallback: action.fallback,
 			});
 		},
-		replay() { if (state.lastChain) play(state.lastChain); },
-		destroy() {
-			disposed = true;
-			requestGeneration += 1;
-			pendingChain = null;
-			resizeObserver?.disconnect();
-			window.removeEventListener('resize', fit);
-			document.removeEventListener('visibilitychange', onVisibilityChange);
-			host.removeEventListener('error', onImageError, true);
-			runtime.detach();
-			host.replaceChildren();
-		},
+		replay() { session.replay(); },
+		destroy() { session.destroy(); },
 	};
 }

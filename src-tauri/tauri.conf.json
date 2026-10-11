@@ -5,12 +5,12 @@
   "identifier": "com.qzq.zpet",
   "build": {
     "beforeDevCommand": "npm run build:pi && npm run dev",
-    "devUrl": "http://localhost:1420",
+    "devUrl": "http://127.0.0.1:1420",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
   "app": {
-    "withGlobalTauri": true,
+    "withGlobalTauri": false,
     "macOSPrivateApi": true,
     "windows": [
       {
@@ -39,9 +39,14 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["app", "dmg", "nsis"],
     "resources": {
-      "resources/pi/": "pi/"
+      "resources/pi/": "pi/",
+      "resources/skills/": "skills/",
+      "../NOTICE.md": "licenses/NOTICE.txt",
+      "../LICENSE": "licenses/z-pet-MIT.txt",
+      "../src/assets/LICENSE.md": "licenses/character-assets-CC-BY-NC-SA-4.0.txt"
     },
     "icon": [
       "icons/32x32.png",
@@ -50,5 +55,17 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY1NEY4REY4NEQ2OUQxNDcKUldSSDBXbE4rSTFQWmJ1cXJJNjNXeFdQRG1SSjZTQVd6L1poV3lYakNVMExhTWxYL1M0MHBCQVQK",
+      "endpoints": [
+        "https://github.com/QZQ/z-pet/releases/latest/download/latest.json",
+        "https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

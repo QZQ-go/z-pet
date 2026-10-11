@@ -39,4 +39,4 @@ OpenClaw 的助理空间与持续会话、OpenBitFun 的个人助理与外部目
 
 ## Implementation follow-up
 
-2026-09-15：文件与笔记 v1 的实现及验收由 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md) 承接；存储、授权和停止契约已回填 [助理文件工作架构](../../architecture/ai/companion-assistant-workspace.done.md)。本 ADR 的原始方针与决策背景保持不变。
+2026-09-15：文件与笔记 v1 的实现及验收由 [ZP-2026-0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md) 承接；存储、授权和停止契约已回填 [助理文件工作架构](../../architecture/ai/companion-assistant-workspace.done.md)。本 ADR 的原始方针与决策背景保持不变。2026-09-26 维护者人工审阅通过，任务归档。

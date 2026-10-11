@@ -4,15 +4,30 @@ import {
 	type PetActionEditorStateGroupId,
 	type PetActionGroupSetting,
 } from "../suite/pet-action-editor-model";
-import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import { mountActionEditorCreateGroupPreview } from "./action-editor-create-group-preview";
+import type { PetAppearanceConfig, PetVisualSlot } from "../asset-store/pet-appearance";
 import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
+import {
+	PET_ACTION_TEMPLATE_SCHEMA_VERSION,
+	PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS,
+	PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS,
+	getBuiltInPetActionTemplateDefinitions,
+	validatePetActionTemplateDefinition,
+	type PetActionTemplateDefinitionV1,
+	type PetActionTemplateDraft,
+	type PetActionTemplateTimingPolicy,
+	type PetActionTemplateValidationIssue,
+} from "../runtime/pet-action-template-registry";
+import type { PetActionEffectPreset } from "../runtime/pet-motion-contract";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	clampRestDurationMs,
 	type PetGalleryItem,
 	type PetPreferences,
-	savePetPreferences,
 } from "../state/pet-preferences";
+import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import {
 	createActionEditorCreatedActionGroupId,
 	createActionEditorPickerItems,
@@ -33,6 +48,28 @@ import {
 	createSelectMenuController,
 	syncSelectMenuFromSelect,
 } from "./select-menu";
+
+function describeTemplateValidationIssue(issue: PetActionTemplateValidationIssue | undefined): string {
+	switch (issue?.code) {
+		case "invalid-id":
+			return "模板 ID 需以字母或数字开头，只能包含字母、数字和 . _ : / -。";
+		case "invalid-display":
+			return "请填写模板名称。";
+		case "missing-effect-presets":
+			return "请至少选择一种动效预设。";
+		case "invalid-timing-policy":
+			return "请选择有效的动作节奏。";
+		case "runtime-once-unsafe-preset":
+		case "missing-handoff-metadata":
+			return "选中的动效预设不能单次播放，请改为循环或调整预设。";
+		case "duration-too-short":
+			return `动作周期至少需要 ${issue.requiredDurationMs}ms 才能完整播放所选动效。`;
+		case "incompatible-target-slot":
+			return "当前动作组的基准动作槽位不可用。";
+		default:
+			return "模板参数无效，请检查名称、ID、动效预设与动作周期。";
+	}
+}
 
 type ActionEditorCreateGroupAssetsPage =
 	| "list"
@@ -63,6 +100,9 @@ interface ActionEditorCreateGroupPanelState {
 }
 
 export interface MountActionEditorCreateGroupPanelInteractionsOptions {
+	signal: AbortSignal;
+	appearance: PetAppearanceConfig;
+	getPerformanceProfile?: () => PetPerformanceProfile;
 	root: HTMLElement;
 	state: ActionEditorCreateGroupPanelState;
 	navigateToActionEditor?: () => void;
@@ -70,14 +110,14 @@ export interface MountActionEditorCreateGroupPanelInteractionsOptions {
 	actionGroups: readonly PetActionEditorActionGroup[];
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	createPickerCatalog: () => ActionEditorPickerCatalog;
-	refreshPickerCatalog: () => ActionEditorPickerCatalog;
+	refreshPickerCatalog: () => Promise<ActionEditorPickerCatalog>;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
+	preferencesService: PetPreferencesOperations;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
-	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 }
 
 function resetActionEditorCreateGroupPickerState(
@@ -93,11 +133,13 @@ function createDefaultCustomActionGroupDraft({
 	actionGroupSettings,
 	createPickerCatalog,
 	initialStateGroupId,
+	actionTemplates,
 }: {
 	actionGroups: readonly PetActionEditorActionGroup[];
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	createPickerCatalog: () => ActionEditorPickerCatalog;
 	initialStateGroupId?: PetActionEditorStateGroupId;
+	actionTemplates?: readonly PetActionTemplateDefinitionV1[];
 }): CustomActionGroupDraft {
 	const slotOptions = getCustomActionGroupSlotOptions(
 		actionGroups,
@@ -114,7 +156,8 @@ function createDefaultCustomActionGroupDraft({
 		null;
 	const selectedAppliedActionId =
 		initialActionGroup?.editable.selectedAppliedActionId ??
-		getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
+		getFreeActivityActionTemplateCatalog(actionTemplates).find((action) => action.definition.baseSlot === visualSlot)?.reviewActionId ??
+		getFreeActivityActionTemplateCatalog(actionTemplates)[0]?.reviewActionId ??
 		null;
 
 	return {
@@ -135,6 +178,9 @@ function createDefaultCustomActionGroupDraft({
 
 export function mountActionEditorCreateGroupPanelInteractions({
 	root,
+	signal,
+	appearance,
+	getPerformanceProfile,
 	state,
 	navigateToActionEditor,
 	navigateToBlueprint,
@@ -144,9 +190,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 	refreshPickerCatalog,
 	applyLocalPreferenceUpdate,
 	getPreferences,
+	preferencesService,
 	syncMarkup,
 	toastController,
-	preferencesStorage,
 }: MountActionEditorCreateGroupPanelInteractionsOptions): void {
 	const createDefaultDraft = (): CustomActionGroupDraft =>
 		createDefaultCustomActionGroupDraft({
@@ -155,25 +201,30 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			createPickerCatalog,
 			initialStateGroupId: state.activeActionGroupFilter === "all"
 				? undefined : state.activeActionGroupFilter,
+			actionTemplates: getPreferences().actionTemplates ?? [],
 		});
 	const persistCreatedActionGroups = (
 		nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
-	): void => {
-		applyLocalPreferenceUpdate(() => {
-			const preferences = getPreferences();
-			const nextPreferences = updateActiveSuite(preferences, {
-				createdActionGroups: nextCreatedActionGroups,
-			});
-
-			let writeFailed = false;
-			savePetPreferences(preferencesStorage, nextPreferences, {
-				onDiagnostic: (event) => {
-					writeFailed ||= event.category === "preferences-storage-write";
+	): Promise<PetPreferencesSubmitOutcome> => {
+		const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+		return applyLocalPreferenceUpdate(() =>
+			preferencesService.submitPlan({
+				kind: "suite-field",
+				targetSuiteId,
+				fingerprintSource: {
+					operation: "set-created-action-groups",
+					actionGroupCount: nextCreatedActionGroups.length,
 				},
-			});
-			if (writeFailed) throw new Error("Created action group could not be saved");
-			return nextPreferences;
-		});
+				recompute(current) {
+					if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+						throw new PetPreferencesMutationConflictError("target-suite-missing");
+					}
+					return updateActiveSuite(current, {
+						createdActionGroups: nextCreatedActionGroups,
+					});
+				},
+			}),
+		);
 	};
 	if (state.activeAssetsPage === "create-group") {
 		state.customActionGroupDraft ??= createDefaultDraft();
@@ -210,6 +261,54 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const templateMenu = root.querySelector<HTMLElement>(
 			"[data-action-editor-create-group-template-menu]",
 		);
+		const templateAuthoringEditor = root.querySelector<HTMLElement>(
+			"[data-action-template-authoring-editor]",
+		);
+		const templateAuthoringOpenButtons = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-action-template-authoring-open]"),
+		);
+		const templateAuthoringCancel = root.querySelector<HTMLButtonElement>(
+			"[data-action-template-authoring-cancel]",
+		);
+		const templateAuthoringSave = root.querySelector<HTMLButtonElement>(
+			"[data-action-template-authoring-save]",
+		);
+		const templateAuthoringId = root.querySelector<HTMLInputElement>(
+			"[data-action-template-id]",
+		);
+		const templateAuthoringLabel = root.querySelector<HTMLInputElement>(
+			"[data-action-template-label]",
+		);
+		const templateAuthoringEnglish = root.querySelector<HTMLInputElement>(
+			"[data-action-template-english]",
+		);
+		const templateAuthoringDescription = root.querySelector<HTMLTextAreaElement>(
+			"[data-action-template-description]",
+		);
+		const templateAuthoringBaseSlot = root.querySelector<HTMLSelectElement>(
+			"[data-action-template-base-slot]",
+		);
+		const templateAuthoringPlayback = root.querySelector<HTMLSelectElement>(
+			"[data-action-template-playback]",
+		);
+		const templateAuthoringTimingPolicy = root.querySelector<HTMLSelectElement>(
+			"[data-action-template-timing-policy]",
+		);
+		const templateAuthoringCycleLabel = root.querySelector<HTMLElement>(
+			"[data-action-template-cycle-label]",
+		);
+		const templateAuthoringCycleField = root.querySelector<HTMLElement>(
+			"[data-action-template-cycle-field]",
+		);
+		const templateAuthoringCycle = root.querySelector<HTMLInputElement>(
+			"[data-action-template-cycle]",
+		);
+		const templateAuthoringPresets = Array.from(
+			root.querySelectorAll<HTMLInputElement>("[data-action-template-preset]"),
+		);
+		const templateAuthoringError = root.querySelector<HTMLElement>(
+			"[data-action-template-error]",
+		);
 		const durationInput = root.querySelector<HTMLInputElement>(
 			"[data-action-editor-create-group-duration]",
 		);
@@ -230,7 +329,6 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			actionGroups,
 			actionGroupSettings,
 		);
-
 		if (
 			!createGroupForm ||
 			!nameInput ||
@@ -240,6 +338,20 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			!stateGroupSelect ||
 			!slotSelect ||
 			!templateSelect ||
+			!templateAuthoringEditor ||
+			!templateAuthoringCancel ||
+			!templateAuthoringSave ||
+			!templateAuthoringId ||
+			!templateAuthoringLabel ||
+			!templateAuthoringEnglish ||
+			!templateAuthoringDescription ||
+			!templateAuthoringBaseSlot ||
+			!templateAuthoringPlayback ||
+			!templateAuthoringTimingPolicy ||
+			!templateAuthoringCycleLabel ||
+			!templateAuthoringCycleField ||
+			!templateAuthoringCycle ||
+			!templateAuthoringError ||
 			!durationInput ||
 			!durationOutput ||
 			submitButtons.length === 0 ||
@@ -256,7 +368,6 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			imageMenu.hidden = !isOpen;
 			imageMenuTrigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
 		};
-
 		const resolveSelectedActionGroup =
 			(): PetActionEditorActionGroup | null => {
 				const selectedStateGroupId =
@@ -302,7 +413,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				}
 
 				const selectedTemplateId = templateSelect.value.trim();
-				const availableTemplates = getFreeActivityActionTemplateCatalog();
+				const availableTemplates = getFreeActivityActionTemplateCatalog(
+					getPreferences().actionTemplates ?? [],
+				);
 				const selectedAppliedActionId = availableTemplates.some(
 					(action) => action.reviewActionId === selectedTemplateId,
 				)
@@ -323,6 +436,194 @@ export function mountActionEditorCreateGroupPanelInteractions({
 
 				return state.customActionGroupDraft;
 			};
+		const preview = mountActionEditorCreateGroupPreview({
+			form: createGroupForm,
+			signal,
+			appearance,
+			performanceProfile: getPerformanceProfile?.(),
+			getDraft: () => syncCustomActionGroupDraftFromControls() ?? createDefaultDraft(),
+			getActionTemplates: () => getPreferences().actionTemplates ?? [],
+		});
+		const resolveActionTemplateDefinitions = (): PetActionTemplateDefinitionV1[] => {
+			const seen = new Set<string>();
+			return [
+				...getBuiltInPetActionTemplateDefinitions(),
+				...(getPreferences().actionTemplates ?? []),
+			].filter((template) => {
+				if (seen.has(template.id)) return false;
+				seen.add(template.id);
+				return true;
+			});
+		};
+		const setTemplateAuthoringError = (message: string | null): void => {
+			templateAuthoringError.textContent = message ?? "";
+			templateAuthoringError.hidden = message === null;
+		};
+		const syncTemplateAuthoringTimingField = (): void => {
+			const isPreset = templateAuthoringTimingPolicy.value === "preset";
+			templateAuthoringCycleField.hidden = isPreset && templateAuthoringPlayback.value === "loop";
+			templateAuthoringCycleLabel.textContent = isPreset
+				? "完成预算（毫秒）"
+				: "统一周期（毫秒）";
+		};
+		templateAuthoringTimingPolicy.addEventListener("change", syncTemplateAuthoringTimingField, { signal });
+		templateAuthoringPlayback.addEventListener("change", syncTemplateAuthoringTimingField, { signal });
+		const fillTemplateAuthoringEditor = (mode: "create" | "copy"): void => {
+			const selected = resolveActionTemplateDefinitions().find(
+				(template) => template.id === templateSelect.value,
+			) ?? null;
+			if (mode === "copy" && !selected) {
+				setTemplateAuthoringError("请先选择一个可复制的动作模板。");
+				return;
+			}
+			const source = mode === "copy" ? selected : null;
+			templateAuthoringId.value = source?.id ? `${source.id}-copy` : "user/action-template";
+			templateAuthoringLabel.value = source ? `${source.display.label} 副本` : "新动作模板";
+			templateAuthoringEnglish.value = source?.display.englishName ?? "";
+			templateAuthoringDescription.value = source?.display.description ?? "";
+			templateAuthoringBaseSlot.value = source?.baseSlot ?? slotSelect.value;
+			templateAuthoringPlayback.value = source?.motion.playbackType ?? "once";
+			templateAuthoringTimingPolicy.value = source?.motion.timingPolicy ?? "uniform";
+			syncTemplateAuthoringTimingField();
+			templateAuthoringCycle.value = String(source?.motion.motionCycleMs ?? 3_000);
+			const selectedPresets = new Set<PetActionEffectPreset>(
+				source?.motion.effectPresets ?? ["translate-y-bob"],
+			);
+			templateAuthoringPresets.forEach((input) => {
+				input.checked = selectedPresets.has(input.value as PetActionEffectPreset);
+			});
+			setTemplateAuthoringError(null);
+			templateAuthoringEditor.hidden = false;
+			templateAuthoringId.focus();
+		};
+		templateAuthoringOpenButtons.forEach((button) => {
+			button.addEventListener("click", () => {
+				fillTemplateAuthoringEditor(button.dataset.actionTemplateAuthoringOpen === "copy" ? "copy" : "create");
+			});
+		});
+		templateAuthoringCancel.addEventListener("click", () => {
+			templateAuthoringEditor.hidden = true;
+			setTemplateAuthoringError(null);
+			templateAuthoringOpenButtons[0]?.focus();
+		});
+		let savingTemplate = false;
+		templateAuthoringSave.addEventListener("click", () => {
+			if (savingTemplate) return;
+			const id = templateAuthoringId.value.trim();
+			const label = templateAuthoringLabel.value.trim();
+			const draft: PetActionTemplateDraft = {
+				id,
+				label,
+				englishName: templateAuthoringEnglish.value.trim() || undefined,
+				description: templateAuthoringDescription.value.trim() || undefined,
+				baseSlot: templateAuthoringBaseSlot.value as PetVisualSlot,
+				effectPresets: templateAuthoringPresets
+					.filter((input) => input.checked)
+					.map((input) => input.value as PetActionEffectPreset),
+				playbackType: templateAuthoringPlayback.value as PetActionTemplateDraft["playbackType"],
+				motionCycleMs: Number(templateAuthoringCycle.value),
+				timingPolicy: templateAuthoringTimingPolicy.value as PetActionTemplateTimingPolicy,
+			};
+			if (
+				!Number.isInteger(draft.motionCycleMs) ||
+				draft.motionCycleMs < PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS ||
+				draft.motionCycleMs > PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS
+			) {
+				setTemplateAuthoringError(
+					`动作周期需为 ${PET_ACTION_TEMPLATE_MIN_MOTION_CYCLE_MS}–${PET_ACTION_TEMPLATE_MAX_MOTION_CYCLE_MS}ms 的整数。`,
+				);
+				return;
+			}
+			const validation = validatePetActionTemplateDefinition({
+				schemaVersion: PET_ACTION_TEMPLATE_SCHEMA_VERSION,
+				id: draft.id,
+				display: {
+					label: draft.label,
+					...(draft.englishName ? { englishName: draft.englishName } : {}),
+					...(draft.description ? { description: draft.description } : {}),
+				},
+				baseSlot: draft.baseSlot,
+				motion: {
+					effectPresets: draft.effectPresets,
+					playbackType: draft.playbackType,
+					motionCycleMs: draft.motionCycleMs,
+					timingPolicy: draft.timingPolicy,
+				},
+			}, { targetSlot: slotSelect.value });
+			if (!validation.valid || !validation.definition) {
+				setTemplateAuthoringError(describeTemplateValidationIssue(validation.issues[0]));
+				return;
+			}
+			const allDefinitions = resolveActionTemplateDefinitions();
+			if (allDefinitions.some((template) => template.id === validation.definition?.id)) {
+				setTemplateAuthoringError("模板 ID 已存在，请换一个稳定 ID。");
+				return;
+			}
+			const definition = validation.definition;
+			const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+			savingTemplate = true;
+			templateAuthoringSave.disabled = true;
+			setTemplateAuthoringError(null);
+			void applyLocalPreferenceUpdate(() =>
+				preferencesService.submitPlan({
+					kind: "suite-field",
+					targetSuiteId,
+					fingerprintSource: {
+						operation: "set-action-templates",
+						actionTemplateId: definition.id,
+					},
+					recompute(current) {
+						const targetSuite = current.suiteLibrary.suites.find(
+							(suite) => suite.id === targetSuiteId,
+						);
+						if (!targetSuite) {
+							throw new PetPreferencesMutationConflictError("target-suite-missing");
+						}
+						if ([...getBuiltInPetActionTemplateDefinitions(), ...(targetSuite.actionTemplates ?? [])]
+							.some((template) => template.id === definition.id)) {
+							throw new PetPreferencesMutationConflictError("action-template-id-conflict");
+						}
+						const updatedTargetSuite = {
+							...targetSuite,
+							actionTemplates: [...(targetSuite.actionTemplates ?? []), definition],
+						};
+						const suiteLibrary = {
+							...current.suiteLibrary,
+							suites: current.suiteLibrary.suites.map((suite) =>
+								suite.id === targetSuiteId ? updatedTargetSuite : suite,
+							),
+						};
+						return current.suiteLibrary.activeSuiteId === targetSuiteId
+							? { ...current, actionTemplates: updatedTargetSuite.actionTemplates, suiteLibrary }
+							: { ...current, suiteLibrary };
+					},
+				}),
+			)
+				.then((outcome) => {
+					if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+						setTemplateAuthoringError(outcome.status === "conflict" && outcome.reason === "action-template-id-conflict"
+							? "模板 ID 已存在，请换一个稳定 ID。"
+							: "模板未能保存，请重试。");
+						return;
+					}
+					if (getPreferences().suiteLibrary.activeSuiteId !== targetSuiteId) return;
+					const currentDraft = syncCustomActionGroupDraftFromControls() ?? createDefaultDraft();
+					templateSelect.value = definition.id;
+					syncSelectMenuFromSelect({ menu: templateMenu, select: templateSelect });
+					state.customActionGroupDraft = {
+						...currentDraft,
+						selectedAppliedActionId: definition.id,
+					};
+					templateAuthoringEditor.hidden = true;
+					setTemplateAuthoringError(null);
+					syncMarkup();
+				})
+				.catch(() => setTemplateAuthoringError("模板未能保存，请重试。"))
+				.finally(() => {
+					savingTemplate = false;
+					templateAuthoringSave.disabled = false;
+				});
+		});
 
 		nameInput.addEventListener("input", () => {
 			syncCustomActionGroupDraftFromControls();
@@ -358,7 +659,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				durationMs: selectedActionGroup.editable.durationMs,
 				selectedAppliedActionId:
 					selectedActionGroup.editable.selectedAppliedActionId ??
-					getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
+					getFreeActivityActionTemplateCatalog(
+						getPreferences().actionTemplates ?? [],
+					)[0]?.reviewActionId ??
 					null,
 			};
 			syncMarkup();
@@ -428,6 +731,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			);
 			syncCustomActionGroupDraftFromControls();
 		});
+		durationInput.addEventListener("change", () => preview.restart(), { signal });
 		cancelButtons.forEach((cancelButton) => {
 			cancelButton.addEventListener("click", () => returnToActionWorkspace());
 		});
@@ -445,38 +749,45 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			}
 
 			const createdActionGroupId = createActionEditorCreatedActionGroupId();
-			try {
-				persistCreatedActionGroups([
-					...getPreferences().createdActionGroups,
-					{
-						id: createdActionGroupId,
-						name: draft.name,
+			void persistCreatedActionGroups([
+				...getPreferences().createdActionGroups,
+				{
+					id: createdActionGroupId,
+					name: draft.name,
+					stateGroupId: draft.stateGroupId,
+					visualSlot: draft.visualSlot,
+					...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
+					...(draft.imageSrc.trim().length > 0
+						? { imageSrc: draft.imageSrc }
+						: {}),
+					durationMs: draft.durationMs,
+					selectedAppliedActionId: draft.selectedAppliedActionId,
+				},
+			])
+				.then((outcome) => {
+					if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+						toastController.show({
+							title: "创建失败",
+							message: "动作未能保存，请重试。",
+						});
+						return;
+					}
+					state.customActionGroupDraft = null;
+					state.activeActionGroupFilter = draft.stateGroupId;
+					state.activeActionGroupPage = 1;
+					state.activePreviewActionGroupId = createdActionGroupId;
+					state.activePreviewMaterialId = null;
+					returnToActionWorkspace({
+						actionGroupId: createdActionGroupId,
 						stateGroupId: draft.stateGroupId,
-						visualSlot: draft.visualSlot,
-						...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
-						...(draft.imageSrc.trim().length > 0
-							? { imageSrc: draft.imageSrc }
-							: {}),
-						durationMs: draft.durationMs,
-						selectedAppliedActionId: draft.selectedAppliedActionId,
-					},
-				]);
-			} catch {
-				toastController.show({
-					title: "创建失败",
-					message: "动作未能保存，请重试。",
+					});
+				})
+				.catch(() => {
+					toastController.show({
+						title: "创建失败",
+						message: "动作未能保存，请重试。",
+					});
 				});
-				return;
-			}
-			state.customActionGroupDraft = null;
-			state.activeActionGroupFilter = draft.stateGroupId;
-			state.activeActionGroupPage = 1;
-			state.activePreviewActionGroupId = createdActionGroupId;
-			state.activePreviewMaterialId = null;
-			returnToActionWorkspace({
-				actionGroupId: createdActionGroupId,
-				stateGroupId: draft.stateGroupId,
-			});
 		};
 
 		createGroupForm.addEventListener("submit", (event) => {
@@ -557,31 +868,34 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			},
 			getPreferencesSnapshot: getPreferences,
 			onSelectItem: (itemId) => {
-				const pickerCatalog = refreshPickerCatalog();
-				const resolvedItem = findActionEditorPickerItemById(
-					pickerCatalog.allItems,
-					itemId,
-				);
+				void refreshPickerCatalog()
+					.then((pickerCatalog) =>
+						findActionEditorPickerItemById(
+							pickerCatalog.allItems,
+							itemId,
+						),
+					)
+					.then((resolvedItem) => {
+						if (!resolvedItem || !state.customActionGroupDraft) {
+							state.pickerCurrentItemId = null;
+							syncMarkup();
+							toastController.show({
+								title: "选择失败",
+								message: "所选图片已无法解析，请重新选择。",
+							});
+							return;
+						}
 
-				if (!resolvedItem || !state.customActionGroupDraft) {
-					state.pickerCurrentItemId = null;
-					syncMarkup();
-					toastController.show({
-						title: "选择失败",
-						message: "所选图片已无法解析，请重新选择。",
+						state.customActionGroupDraft = {
+							...state.customActionGroupDraft,
+							imageItemId: resolvedItem.id,
+							assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
+							imageSrc: resolvedItem.src,
+						};
+						state.activeAssetsPage = "create-group";
+						resetActionEditorCreateGroupPickerState(state);
+						syncMarkup();
 					});
-					return;
-				}
-
-				state.customActionGroupDraft = {
-					...state.customActionGroupDraft,
-					imageItemId: resolvedItem.id,
-					assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
-					imageSrc: resolvedItem.src,
-				};
-				state.activeAssetsPage = "create-group";
-				resetActionEditorCreateGroupPickerState(state);
-				syncMarkup();
 			},
 		});
 	}

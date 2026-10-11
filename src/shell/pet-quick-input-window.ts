@@ -1,0 +1,58 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+
+/**
+ * ZP-2026-0076 Wave 2: lightweight quick companion input surface.
+ *
+ * The window itself is created by the Rust host shell (global shortcut), so
+ * this helper only owns the shared label / view contract and the in-window
+ * hide / close helpers used by the quick input view. It must stay in sync
+ * with `ToolWindowKind::QuickInput` in `src-tauri/src/platform/windowing.rs`
+ * and never runs the chat companion handoff.
+ */
+export const PET_QUICK_INPUT_WINDOW_LABEL = 'pet-quick-input';
+export const PET_QUICK_INPUT_VIEW = 'quick-input';
+
+export function buildPetQuickInputUrl(): string {
+	const url = new URL(window.location.href);
+	url.searchParams.set('view', PET_QUICK_INPUT_VIEW);
+	return url.toString();
+}
+
+/** Hiding keeps the WebView alive so a submitted turn keeps running. */
+export async function hidePetQuickInputWindow(): Promise<void> {
+	try {
+		await getCurrentWindow().hide();
+	} catch (error) {
+		recordRendererDiagnostic({
+			surface: 'quick-input',
+			category: 'quick-input-window-hide',
+			severity: 'warn',
+			message: 'quick input window hide failed',
+			error,
+			payload: { label: PET_QUICK_INPUT_WINDOW_LABEL },
+		});
+	}
+}
+
+export async function focusPetQuickInputWindow(): Promise<void> {
+	try {
+		const existing = await WebviewWindow.getByLabel(PET_QUICK_INPUT_WINDOW_LABEL);
+		if (existing) {
+			await existing.show();
+			await existing.setFocus();
+		} else {
+			await getCurrentWindow().setFocus();
+		}
+	} catch (error) {
+		recordRendererDiagnostic({
+			surface: 'quick-input',
+			category: 'quick-input-window-focus',
+			severity: 'warn',
+			message: 'quick input window focus failed',
+			error,
+			payload: { label: PET_QUICK_INPUT_WINDOW_LABEL },
+		});
+	}
+}

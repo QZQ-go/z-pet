@@ -1,8 +1,13 @@
+import type { AiCredentialStore } from "../ai/ai-credential-store";
 import {
-	type AiCredentialStore,
-	createMemoryAiCredentialStore,
-} from "../ai/ai-credential-store";
-import type { AiSettingsStore } from "../ai/ai-settings-store";
+	createBrowserLocalAiPersistenceOutcome,
+	type AiPersistenceBootstrapHandle,
+	type AiPersistenceReady,
+} from "../ai/ai-persistence-bootstrap";
+import {
+	createMemoryAiSettingsStore,
+	type AiSettingsStore,
+} from "../ai/ai-settings-store";
 import {
 	createConversationStoreFromPetChatHistoryStore,
 } from "../chat/conversation-history-store-adapter";
@@ -16,21 +21,21 @@ import {
 } from "../chat/pet-chat-history-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import {
 	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	type InstalledAssetStoreIndex,
 } from "../asset-store/pet-installed-asset-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
-import { PREFERENCES_KEY } from "../state/pet-preferences";
-import {
-	createPetPreferencesService,
-	isPetWindowPositionOnlyPreferencesStorageChange,
-} from "../state/pet-preferences-service";
+import { mountPetTheme } from "../pet-theme";
+import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
+import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import { renderConsoleMarkup } from "./app-rendering";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsoleSectionInteractionMountOptions } from "./app-section-interaction-context";
 import { createConsoleAiSettingsState } from "./ai-settings-state";
+import { captureAiOverviewUiPosition, restoreAiOverviewUiPosition } from "./ai-settings-model-overview-interactions";
 import { createActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	createDefaultActionEditorPanelState,
@@ -68,8 +73,14 @@ import {
 	createConsoleDiagnosticReportCopy,
 } from "../diagnostics/local-diagnostics-copy";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import type { PetPreferencesDiagnosticEvent } from "../state/pet-preferences";
 import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
+import { createDefaultAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
+import { hasAnyAiConnection } from "../ai/ai-first-run-setup";
+import packageMetadata from "../../package.json";
+import {
+	createAppUpdateService,
+	type AppUpdateService,
+} from "../update/app-update-service";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
@@ -88,8 +99,15 @@ function hasTauriRuntime(): boolean {
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
 	storage?: Storage;
+	/** 测试显式注入（ready 前提下的 store）；生产路径改传 aiPersistenceBootstrap。 */
 	aiSettingsStore?: AiSettingsStore;
 	aiCredentialStore?: AiCredentialStore;
+	/**
+	 * 生产 AI 持久化 bootstrap（ZP-2026-0084）：ready 提供 canonical stores，
+	 * degraded 渲染只读失败表面并支持重试 / 晚到恢复。未注入 stores 且未
+	 * 注入 storage 时必传；缺省时 AI 设置按降级只读处理，不回退内存实现。
+	 */
+	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
 	aiFailureDiagnosticsProvider?: () => Promise<readonly AiFailureDiagnosticSummary[]>;
@@ -98,6 +116,22 @@ interface MountPetConsoleAppOptions {
 	suitePackageImporter?: PetSuitePackageImporter;
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
+	licenseNoticesRevealer?: () => Promise<void>;
+	appUpdateService?: AppUpdateService;
+}
+
+async function revealBundledLicenseNotices(): Promise<void> {
+	if (!hasTauriRuntime()) {
+		throw new Error("Bundled license notices are only available in the installed app.");
+	}
+
+	const [{ resolveResource }, { revealItemInDir }] = await Promise.all([
+		import("@tauri-apps/api/path"),
+		import("@tauri-apps/plugin-opener"),
+	]);
+	const noticePath = await resolveResource("licenses/NOTICE.txt");
+	await revealItemInDir(noticePath);
 }
 
 async function createDefaultAiFailureDiagnosticsProvider(
@@ -116,13 +150,14 @@ async function createDefaultAiFailureDiagnosticsProvider(
 	).getAiFailureDiagnostics({ limit: 10 });
 }
 
-export function mountPetConsoleApp(
+export async function mountPetConsoleApp(
 	root: HTMLElement,
 	{
 		appearance,
 		storage,
 		aiSettingsStore: aiSettingsStoreOption,
-		aiCredentialStore = createMemoryAiCredentialStore(),
+		aiCredentialStore: aiCredentialStoreOption,
+		aiPersistenceBootstrap,
 		aiConnectionTester: aiConnectionTesterOption,
 		aiModelDiscoverer: aiModelDiscovererOption,
 		aiFailureDiagnosticsProvider,
@@ -131,23 +166,164 @@ export function mountPetConsoleApp(
 		suitePackageImporter = createDefaultSuitePackageImporter(),
 		installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 		installedAssetRegistry,
+		appDataAssetStoreDriver,
+		licenseNoticesRevealer = revealBundledLicenseNotices,
+		appUpdateService: appUpdateServiceOption,
 	}: MountPetConsoleAppOptions,
-): () => void {
+): Promise<() => void> {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveConsolePreferencesStorage(storage);
-	const { aiSettingsStore, aiConnectionTester, aiModelDiscoverer } =
-		resolveConsoleAiSettingsWiring({
-			preferencesStorage,
-			aiSettingsStore: aiSettingsStoreOption,
-			aiCredentialStore,
+	const appUpdateService = appUpdateServiceOption ?? createAppUpdateService({
+		currentVersion: packageMetadata.version,
+	});
+
+	// preferences bootstrap：注入 storage（测试/浏览器开发）走 browser sandbox，
+	// 否则 Tauri AppLocalData canonical（legacy localStorage 不再自动采集，ZP-2026-0070）。
+	const injectedRepository = storage
+		? createBrowserSandboxPreferencesRepository({
+				storage: preferencesStorage as Pick<
+					Storage,
+					"getItem" | "setItem" | "removeItem"
+				>,
+			})
+		: undefined;
+	const bootstrap = await bootstrapPetPreferences({
+		...(injectedRepository ? { repository: injectedRepository } : {}),
+		installedAssetRegistry,
+		onDiagnostic: (event) => {
+			recordRendererDiagnostic({
+				surface: "console",
+				category: event.category,
+				severity: "warn",
+				message: event.message,
+				payload: event.detail,
+			});
+		},
+	});
+
+	if (bootstrap.status !== "ready") {
+		recordRendererDiagnostic({
+			surface: "console",
+			category: "pet-preferences-bootstrap-failed",
+			severity: "warn",
+			message: "console preferences bootstrap failed; console stays read-only",
+			payload: { status: bootstrap.status },
+		});
+		root.innerHTML = `
+			<div class="console-bootstrap-failure" data-console-bootstrap-failure>
+				<p>偏好设置暂不可用（${bootstrap.status}）。控制台保持只读，请重试或从备份恢复。</p>
+			</div>
+		`.trim();
+		return () => {
+			root.replaceChildren();
+		};
+	}
+
+	const { service: preferencesRepositoryService, operations: preferencesService } = bootstrap;
+
+	const unmountPetTheme = mountPetTheme(preferencesRepositoryService);
+
+	// AI 持久化解析（ZP-2026-0084）：
+	// 1. 显式注入 stores（测试）→ 直接使用；
+	// 2. 注入 storage（浏览器 demo / 测试）→ 显式 browser-local，不是桌面事实源；
+	// 3. 生产 bootstrap handle → canonical ready / degraded；
+	// 4. 其余情况（调用方缺参）→ AI 设置只读降级，绝不隐式回退内存实现。
+	let aiSettingsStore: AiSettingsStore | undefined;
+	let aiCredentialStore: AiCredentialStore | undefined;
+	let aiPersistenceFailureReason: string | undefined;
+	let aiWiring: ReturnType<typeof resolveConsoleAiSettingsWiring> | undefined;
+	let consoleDisposed = false;
+	let aiSettingsMounted = false;
+	let aiSettingsRenderQueued = false;
+	let unsubscribeAiSettings: (() => void) | undefined;
+	function subscribeAiSettings(store: AiSettingsStore): void {
+		unsubscribeAiSettings?.();
+		unsubscribeAiSettings = store.subscribe?.(() => {
+			if (!aiSettingsMounted || consoleDisposed || aiSettingsRenderQueued) return;
+			aiSettingsRenderQueued = true;
+			queueMicrotask(() => {
+				aiSettingsRenderQueued = false;
+				if (consoleDisposed || aiSettingsStore !== store || surfaceState.getSnapshot().activeSection !== "ai") return;
+				// Store notifications must not discard transient form inputs, especially an unsaved Key.
+				const dialog = root.querySelector<HTMLElement>("[data-ai-settings-form]");
+				const controls = Array.from(dialog?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input[id], textarea[id], select[id]") ?? []);
+				const values = controls.map((control) => ({ id: control.id, value: control.value,
+					checked: control instanceof HTMLInputElement ? control.checked : undefined }));
+				const active = root.ownerDocument.activeElement;
+				const focusedId = active instanceof HTMLElement && dialog?.contains(active) ? active.id : undefined;
+				const selection = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+					? { start: active.selectionStart, end: active.selectionEnd } : undefined;
+				const body = dialog?.querySelector<HTMLElement>(".pet-ai-config-dialog__body");
+				const scrollTop = body?.scrollTop ?? 0;
+				syncMarkup();
+				const nextDialog = root.querySelector<HTMLElement>("[data-ai-settings-form]");
+				for (const value of values) {
+					const control = Array.from(nextDialog?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input[id], textarea[id], select[id]") ?? []).find((candidate) => candidate.id === value.id);
+					if (!control) continue;
+					control.value = value.value;
+					if (control instanceof HTMLInputElement && value.checked !== undefined) control.checked = value.checked;
+					if (control.hasAttribute("data-ai-credential-input")) control.dispatchEvent(new Event("input", { bubbles: true }));
+				}
+				const nextBody = nextDialog?.querySelector<HTMLElement>(".pet-ai-config-dialog__body");
+				if (nextBody) nextBody.scrollTop = scrollTop;
+				const nextFocus = Array.from(nextDialog?.querySelectorAll<HTMLElement>("[id]") ?? []).find((candidate) => candidate.id === focusedId);
+				nextFocus?.focus({ preventScroll: true });
+				if ((nextFocus instanceof HTMLInputElement || nextFocus instanceof HTMLTextAreaElement) && selection?.start != null) {
+					nextFocus.setSelectionRange(selection.start, selection.end ?? selection.start);
+				}
+			});
+		});
+	}
+	const aiFirstRunSetupRecordStore = await createDefaultAiFirstRunSetupRecordStore({
+		browserStorage: preferencesStorage,
+	});
+
+	function applyReadyAiPersistence(ready: {
+		aiSettingsStore: AiSettingsStore;
+		aiCredentialStore: AiCredentialStore;
+	}): void {
+		aiSettingsStore = ready.aiSettingsStore;
+		subscribeAiSettings(ready.aiSettingsStore);
+		aiCredentialStore = ready.aiCredentialStore;
+		aiPersistenceFailureReason = undefined;
+		aiWiring = resolveConsoleAiSettingsWiring({
+			aiSettingsStore: ready.aiSettingsStore,
+			aiCredentialStore: ready.aiCredentialStore,
 			aiConnectionTester: aiConnectionTesterOption,
 			aiModelDiscoverer: aiModelDiscovererOption,
 		});
-	const preferencesService = createPetPreferencesService({
-		installedAssetRegistry,
-		onDiagnostic: recordConsolePreferencesDiagnostic,
-		storage: preferencesStorage,
-	});
+	}
+
+	if (aiSettingsStoreOption && aiCredentialStoreOption) {
+		applyReadyAiPersistence({
+			aiSettingsStore: aiSettingsStoreOption,
+			aiCredentialStore: aiCredentialStoreOption,
+		});
+	} else if (storage && !aiPersistenceBootstrap) {
+		// 注入 storage = 浏览器 demo / 测试语义：缺省的 store 显式取
+		// browser-local（易失，非桌面事实源），已注入的 store 保持不变。
+		const browserLocal = createBrowserLocalAiPersistenceOutcome(preferencesStorage);
+		applyReadyAiPersistence({
+			aiSettingsStore: aiSettingsStoreOption ?? browserLocal.aiSettingsStore,
+			aiCredentialStore: aiCredentialStoreOption ?? browserLocal.aiCredentialStore,
+		});
+	} else {
+		const outcome = aiPersistenceBootstrap?.getOutcome();
+		if (outcome?.status === "ready") {
+			applyReadyAiPersistence(outcome);
+		} else {
+			aiPersistenceFailureReason =
+				outcome?.status === "degraded" ? outcome.reason : "load-failed";
+			recordRendererDiagnostic({
+				surface: "console",
+				category: "ai-persistence-bootstrap-degraded",
+				severity: "warn",
+				message: "console AI persistence bootstrap degraded; AI settings stay read-only",
+				payload: { reason: aiPersistenceFailureReason },
+			});
+		}
+	}
+
 	const consoleMarkupHost = document.createElement("div");
 	const consoleToastHost = document.createElement("div");
 	consoleMarkupHost.dataset.consoleMarkupHost = "true";
@@ -165,11 +341,47 @@ export function mountPetConsoleApp(
 	const initialSection = url.searchParams.get("section") ?? undefined;
 	const preferencesState = createConsolePreferencesState({
 		appearance,
-		preferences: preferencesService.getSnapshot(),
+		preferences: preferencesRepositoryService.getSnapshot()!,
+		installedAssetRegistry,
 	});
-	const aiSettingsState = createConsoleAiSettingsState(
-		aiSettingsStore.getSnapshot(),
+	// degraded 时用默认空快照建状态：AI 面板只渲染失败表面，不消费该状态。
+	let aiSettingsState = createConsoleAiSettingsState(
+		aiSettingsStore?.getSnapshot() ?? createMemoryAiSettingsStore().getSnapshot(),
 	);
+	const requestedAiFirstRunSetup = url.searchParams.get("aiSetup") === "first-run";
+	if (requestedAiFirstRunSetup && !hasAnyAiConnection(aiSettingsStore)) {
+		aiSettingsState.setAiFirstRunSetupView("landing");
+	}
+	/** 晚到 ready / 手动重试成功后重建 AI wiring 与状态并刷新。 */
+	function restoreAiPersistence(ready: AiPersistenceReady): void {
+		if (aiSettingsStore === ready.aiSettingsStore) {
+			return;
+		}
+		applyReadyAiPersistence(ready);
+		aiSettingsState = createConsoleAiSettingsState(ready.aiSettingsStore.getSnapshot());
+		recordRendererDiagnostic({
+			surface: "console",
+			category: "ai-persistence-bootstrap-recovered",
+			severity: "info",
+			message: "console AI persistence became ready; AI settings re-enabled",
+			payload: { origin: ready.origin },
+		});
+		syncMarkup();
+	}
+
+	const unsubscribeAiPersistence = aiPersistenceBootstrap?.subscribe((outcome) => {
+		if (outcome.status === "ready") {
+			restoreAiPersistence(outcome);
+		} else if (aiSettingsStore) {
+			// 重试后仍失败：回到只读失败表面。
+			unsubscribeAiSettings?.();
+			aiSettingsStore = undefined;
+			aiCredentialStore = undefined;
+			aiWiring = undefined;
+			aiPersistenceFailureReason = outcome.reason;
+			syncMarkup();
+		}
+	});
 	const surfaceState = createConsoleSurfaceState({ initialSection });
 	const windowShell = createConsoleWindowShell({ root, storage: preferencesStorage, initialSection: surfaceState.getSnapshot().activeSection });
 	const actionEditorPanelState = createDefaultActionEditorPanelState();
@@ -197,7 +409,7 @@ export function mountPetConsoleApp(
 		}
 	}
 
-	const unsubscribePreferences = preferencesService.subscribe(
+	const unsubscribePreferences = preferencesRepositoryService.subscribe(
 		(nextPreferences) => {
 			preferencesState.syncSnapshot(nextPreferences);
 
@@ -210,6 +422,9 @@ export function mountPetConsoleApp(
 	);
 
 	function renderCurrentConsoleMarkup(): string {
+		if (aiSettingsStore && hasAnyAiConnection(aiSettingsStore)) {
+			aiSettingsState.setAiFirstRunSetupView(null);
+		}
 		windowShell.setSection(surfaceState.getSnapshot().activeSection);
 		return renderConsoleMarkup({
 			windowShell: windowShell.getSnapshot(),
@@ -220,14 +435,18 @@ export function mountPetConsoleApp(
 				actionEditorPanelState,
 				aiSettingsStore,
 				aiCredentialStore,
+				aiPersistenceFailureReason,
 				bundledGalleryItems,
 				installedAssetStoreIndex,
 				installedAssetRegistry,
+				appUpdateService,
 			}),
 		});
 	}
 
 	function syncMarkup(): void {
+		if (consoleDisposed) return;
+		const aiOverviewPosition = captureAiOverviewUiPosition(root);
 		const navigationHadFocus = root.contains(document.activeElement) && document.activeElement?.closest("[data-console-nav], [data-console-current-suite]");
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
@@ -258,13 +477,25 @@ export function mountPetConsoleApp(
 				appearance,
 				bundledGalleryItems,
 				installedAssetRegistry,
+				appDataAssetStoreDriver,
 				preferencesService,
+				preferencesRepositoryService,
 				preferencesStorage,
 				preferencesState,
 				aiSettingsStore,
 				aiCredentialStore,
-				aiConnectionTester,
-				aiModelDiscoverer,
+				aiConnectionTester: aiWiring?.aiConnectionTester,
+				aiModelDiscoverer: aiWiring?.aiModelDiscoverer,
+				aiPersistenceFailure:
+					aiPersistenceBootstrap && aiPersistenceFailureReason
+						? {
+							reason: aiPersistenceFailureReason,
+							retry: () => {
+								aiPersistenceBootstrap.retry();
+							},
+						}
+						: undefined,
+				aiFirstRunSetupRecordStore,
 				aiSettingsState,
 				surfaceState,
 				actionEditorPanelState,
@@ -277,6 +508,51 @@ export function mountPetConsoleApp(
 		);
 
 		mountLocalDiagnosticCopyAction();
+		restoreAiOverviewUiPosition(root, aiOverviewPosition);
+		mountLicenseNoticesAction();
+		mountAppUpdateActions();
+	}
+
+	function mountAppUpdateActions(): void {
+		const checkAction = root.querySelector<HTMLButtonElement>("[data-app-update-check]");
+		const downloadAction = root.querySelector<HTMLButtonElement>("[data-app-update-download]");
+		const installAction = root.querySelector<HTMLButtonElement>("[data-app-update-install]");
+		const autoCheckAction = root.querySelector<HTMLButtonElement>("[data-app-update-auto-check]");
+		checkAction?.addEventListener("click", () => { void appUpdateService.checkForUpdates({ force: true }); });
+		downloadAction?.addEventListener("click", () => { void appUpdateService.downloadUpdate(); });
+		installAction?.addEventListener("click", () => { void appUpdateService.installUpdate(); });
+		autoCheckAction?.addEventListener("click", () => {
+			const enabled = autoCheckAction.getAttribute("aria-checked") !== "true";
+			appUpdateService.setAutoCheckEnabled(enabled);
+		});
+	}
+
+	function mountLicenseNoticesAction(): void {
+		const revealAction = root.querySelector<HTMLButtonElement>(
+			"[data-license-notices-reveal]",
+		);
+
+		revealAction?.addEventListener("click", () => {
+			revealAction.disabled = true;
+			void licenseNoticesRevealer()
+				.then(() => {
+					toastController.show({
+						title: "许可证目录已打开",
+						message: "已定位分发声明，完整授权文本位于同一目录。",
+						tone: "success",
+					});
+				})
+				.catch(() => {
+					toastController.show({
+						title: "无法打开许可证目录",
+						message: "请重新安装应用，或从发布包中查看许可证文件。",
+						tone: "neutral",
+					});
+				})
+				.finally(() => {
+					revealAction.disabled = false;
+				});
+		});
 	}
 
 	function mountLocalDiagnosticCopyAction(): void {
@@ -309,8 +585,14 @@ export function mountPetConsoleApp(
 							aiSettingsState.getSnapshot().aiConnectionDiagnostic,
 						aiFailureDiagnostics,
 						savedConfigurationDiagnostics: createSavedAiConfigurationDiagnostics({
-							aiConfigurations: aiSettingsStore.getConfigurations(),
-							aiCredentialStore,
+							aiConfigurations: aiSettingsStore?.getConfigurations() ?? [],
+							aiCredentialStore: aiCredentialStore ?? {
+								getCredential: () => undefined,
+								setCredential: () => undefined,
+								deleteCredential: () => undefined,
+								getCredentialStatus: () => ({ status: "missing" }),
+								getSnapshot: () => ({}),
+							},
 						}),
 					}),
 				)
@@ -333,6 +615,9 @@ export function mountPetConsoleApp(
 	}
 
 	syncActionEditorPageForSection(surfaceState.getSnapshot().activeSection);
+	const unsubscribeAppUpdate = appUpdateService.subscribe(() => syncMarkup());
+	appUpdateService.start();
+	aiSettingsMounted = true;
 	syncMarkup();
 
 	const consoleNavigationRequestUnlisten = hasTauriRuntime()
@@ -344,9 +629,17 @@ export function mountPetConsoleApp(
 							const section = event.payload?.section;
 
 							if (
-								!isPetConsoleSection(section) ||
-								section === surfaceState.getSnapshot().activeSection
+								!isPetConsoleSection(section)
 							) {
+								return;
+							}
+							const sectionChanged = section !== surfaceState.getSnapshot().activeSection;
+							if (event.payload?.aiSetup === "first-run" && section === "ai") {
+								aiSettingsState.setAiFirstRunSetupView(
+									hasAnyAiConnection(aiSettingsStore) ? null : "landing",
+								);
+							}
+							if (!sectionChanged && event.payload?.aiSetup !== "first-run") {
 								return;
 							}
 
@@ -368,49 +661,25 @@ export function mountPetConsoleApp(
 				.catch(() => null)
 		: Promise.resolve(null);
 
-	const handleStorage = (event: StorageEvent): void => {
-		if (event.key && event.key !== PREFERENCES_KEY) {
-			return;
-		}
-
-		if (
-			isPetWindowPositionOnlyPreferencesStorageChange({
-				oldValue: event.oldValue,
-				newValue: event.newValue,
-				currentPreferences: preferencesState.getPreferences(),
-			})
-		) {
-			return;
-		}
-
-		preferencesService.reloadFromStorage();
-	};
-
-	window.addEventListener("storage", handleStorage);
+	// 跨窗口 preferences 同步由 repository service 的 revision 订阅承接；
+	// 本层不再监听 legacy PREFERENCES_KEY storage 事件。
 
 	return () => {
+		consoleDisposed = true;
+		unsubscribeAiSettings?.();
 		windowShell.destroy();
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
 		void consoleNavigationRequestUnlisten.then((unlisten) => {
 			unlisten?.();
 		});
+		unsubscribeAiPersistence?.();
 		unsubscribePreferences();
-		window.removeEventListener("storage", handleStorage);
+		unsubscribeAppUpdate();
+		appUpdateService.dispose();
+		unmountPetTheme();
+		preferencesRepositoryService.unmount();
 		cleanupPersistenceErrors();
 		toastController.destroy();
 	};
-}
-
-function recordConsolePreferencesDiagnostic(
-	event: PetPreferencesDiagnosticEvent,
-): void {
-	recordRendererDiagnostic({
-		surface: "console",
-		category: event.category,
-		severity: "warn",
-		message: event.message,
-		error: event.reason,
-		payload: event.payload,
-	});
 }

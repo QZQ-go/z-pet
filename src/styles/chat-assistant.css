@@ -47,11 +47,22 @@
 }
 
 .pet-chat-assistant__permission[data-permission="full"] {
-  color: #b46b32;
+  color: var(--pet-ui-status-warning);
 }
 
-.pet-chat-assistant__permission:has(select:disabled) {
+.pet-chat-assistant__permission:has(.pet-ui-select-menu__trigger:disabled) {
   opacity: 0.5;
+}
+
+/* 权限选择器的闭合态由共享 quiet select-menu 变体提供；弹层只保留领域定位。 */
+.pet-chat-assistant__permission .pet-ui-select-menu__list {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 12;
+  width: max-content;
+  min-width: 100%;
 }
 
 .pet-chat-assistant__capability {
@@ -71,22 +82,6 @@
 
 .pet-chat-assistant__capability > button {
   flex-shrink: 0;
-}
-
-.pet-chat-assistant__permission select {
-  height: 32px;
-  padding: 3px 2px;
-  border: 0;
-  border-radius: var(--pet-ui-radius-control);
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-
-.pet-chat-assistant__permission select:hover,
-.pet-chat-assistant__permission select:focus-visible {
-  background: var(--pet-ui-surface-soft);
 }
 
 .pet-chat-assistant__activity {
@@ -385,7 +380,7 @@
     max-height: none;
     border-right: 1px solid var(--pet-ui-border);
     background: var(--pet-ui-sidebar-bg, var(--pet-ui-surface));
-    box-shadow: 8px 0 20px rgba(36, 36, 33, 0.08);
+    box-shadow: var(--pet-ui-shadow-soft);
   }
 
   .pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="true"] .pet-chat-history {

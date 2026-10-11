@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
 import packageMetadata from '../package.json';
 import { resolvePetWindowLayout } from './pet-app/layout';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 interface TauriWindowConfig {
   width: number;
@@ -67,14 +69,54 @@ describe('tauri window config', () => {
   });
 });
 
+describe('tauri updater config', () => {
+  it('ships signed macOS/Windows updater artifacts and stable HTTPS feeds', () => {
+    const config = tauriConfig as {
+      bundle: { createUpdaterArtifacts?: boolean; targets: string[] };
+      plugins?: { updater?: { pubkey?: string; endpoints?: string[]; windows?: { installMode?: string } } };
+    };
+
+    expect(config.bundle.createUpdaterArtifacts).toBe(true);
+    expect(config.bundle.targets).toEqual(['app', 'dmg', 'nsis']);
+    expect(config.plugins?.updater?.pubkey).toMatch(/^dW50cnVzdGVkIGNvbW1lbnQ6/);
+    expect(config.plugins?.updater?.endpoints).toEqual([
+      'https://github.com/QZQ/z-pet/releases/latest/download/latest.json',
+      'https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json',
+    ]);
+    expect(config.plugins?.updater?.endpoints?.every((endpoint) => endpoint.startsWith('https://'))).toBe(true);
+    expect(config.plugins?.updater?.windows?.installMode).toBe('passive');
+  });
+});
+
 describe('Pi runtime resource config', () => {
   it('builds and maps the complete worker and license directory into app resources', () => {
     expect(packageMetadata.scripts['build:pi']).toBe('node ops/pi/build-runtime.mjs');
     expect(packageMetadata.scripts.build).toContain('npm run build:pi');
     expect(tauriConfig.build.beforeDevCommand).toBe('npm run build:pi && npm run dev');
     expect(tauriConfig.build.beforeBuildCommand).toBe('npm run build');
-    expect(tauriConfig.bundle.resources).toEqual({ 'resources/pi/': 'pi/' });
+    expect(tauriConfig.bundle.resources).toEqual({
+      'resources/pi/': 'pi/',
+      'resources/skills/': 'skills/',
+      '../NOTICE.md': 'licenses/NOTICE.txt',
+      '../LICENSE': 'licenses/z-pet-MIT.txt',
+      '../src/assets/LICENSE.md': 'licenses/character-assets-CC-BY-NC-SA-4.0.txt',
+    });
   });
+
+  it('ships the project and character asset license sources referenced by the bundle', () => {
+    const notice = readFileSync(resolve('NOTICE.md'), 'utf8');
+    const projectLicense = readFileSync(resolve('LICENSE'), 'utf8');
+    const assetLicense = readFileSync(resolve('src/assets/LICENSE.md'), 'utf8');
+
+    expect(notice).toContain('licenses/z-pet-MIT.txt');
+    expect(notice).toContain('licenses/character-assets-CC-BY-NC-SA-4.0.txt');
+    expect(notice).toContain('pi/THIRD-PARTY-NOTICES.txt');
+    expect(projectLicense).toContain('MIT License');
+    expect(projectLicense).toContain('Copyright (c) 2026 qzq');
+    expect(assetLicense).toContain('CC BY-NC-SA 4.0');
+    expect(assetLicense).toContain('qzq / z-pet');
+  });
+
 });
 
 describe('tauri asset protocol config', () => {

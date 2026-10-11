@@ -232,6 +232,92 @@ pub(super) fn read_expected(path: &Path, expected: Option<&Identity>) -> Result<
     Ok((text, hash))
 }
 
+/// Read-only scoped resources reuse descriptor-pinned file operations without
+/// exposing an arbitrary path tool. Every intermediate directory stays pinned
+/// from preparation until the final read is revalidated.
+pub(crate) struct PinnedTextResource {
+    path: PathBuf,
+    identity: Identity,
+    directories: Vec<Directory>,
+}
+
+impl PinnedTextResource {
+    pub(crate) fn prepare(root: &Path, relative: &Path) -> Result<Self> {
+        if !root.is_absolute()
+            || relative.is_absolute()
+            || relative
+                .components()
+                .any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return Err("invalid-path");
+        }
+        let mut path = root.to_owned();
+        let mut directories = vec![Directory::open(root)?];
+        let parents = relative.parent().ok_or("invalid-path")?;
+        for component in parents.components() {
+            path.push(component);
+            directories.push(Directory::open(&path)?);
+        }
+        path.push(relative.file_name().ok_or("invalid-path")?);
+        let identity = inspect(&path)?;
+        if identity.directory {
+            return Err("unsupported-file-type");
+        }
+        Ok(Self {
+            path,
+            identity,
+            directories,
+        })
+    }
+
+    pub(crate) fn read(&self, max_bytes: u64) -> Result<Vec<u8>> {
+        for directory in &self.directories {
+            directory.validate().map_err(|error| match error {
+                "not-found" => "resource-changed",
+                other => other,
+            })?;
+        }
+        let parent = self.directories.last().ok_or("invalid-path")?;
+        let file = parent.target(
+            self.path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or("invalid-path")?,
+            false,
+        ).map_err(|error| match error {
+            "not-found" => "resource-changed",
+            other => other,
+        })?;
+        let before = file_identity(&file)?;
+        if self.identity != before {
+            return Err("resource-changed");
+        }
+        if before.len > max_bytes {
+            return Err("content-too-large");
+        }
+        let mut bytes = Vec::with_capacity(before.len as usize);
+        (&file)
+            .take(max_bytes + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "io-error")?;
+        if bytes.len() as u64 > max_bytes {
+            return Err("content-too-large");
+        }
+        let after_file = file_identity(&file).map_err(|_| "resource-changed")?;
+        let after_path = inspect(&self.path).map_err(|_| "resource-changed")?;
+        if after_file != before || after_path != before {
+            return Err("resource-changed");
+        }
+        for directory in &self.directories {
+            directory.validate().map_err(|error| match error {
+                "not-found" => "resource-changed",
+                other => other,
+            })?;
+        }
+        Ok(bytes)
+    }
+}
+
 pub(super) fn create(path: &Path, content: &str, cancel: impl Fn() -> bool) -> Result<()> {
     validate_content(path, content)?;
     Directory::open(path.parent().ok_or("invalid-path")?)?.create(
@@ -871,4 +957,60 @@ pub(super) fn safe_to_open(path: &Path) -> bool {
             | "odt"
             | "ods"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().canonicalize().expect("canonical root");
+        let path = root.join("references/nested/notes.md");
+        fs::create_dir_all(path.parent().unwrap()).expect("reference directories");
+        fs::write(&path, b"original").expect("reference");
+        (temp, root, path)
+    }
+
+    #[test]
+    fn pinned_text_resource_rejects_file_replacement_after_prepare() {
+        let (_temp, root, path) = reference_fixture();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let resource = PinnedTextResource::prepare(&root, Path::new("references/nested/notes.md"))
+            .expect("prepare");
+        assert_eq!(resource.read(64).unwrap(), b"original");
+        fs::rename(&path, path.with_extension("old")).expect("move original");
+        fs::write(&path, b"original").expect("replacement with the same content");
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(resource.read(64), Err("resource-changed"));
+    }
+
+    #[test]
+    fn pinned_text_resource_rejects_intermediate_directory_replacement() {
+        let (_temp, root, path) = reference_fixture();
+        let resource = PinnedTextResource::prepare(&root, Path::new("references/nested/notes.md"))
+            .expect("prepare");
+        let nested = path.parent().unwrap();
+        let moved = root.join("references/moved");
+        #[cfg(windows)]
+        {
+            assert!(
+                fs::rename(nested, moved).is_err(),
+                "pinned directory cannot be moved"
+            );
+            assert_eq!(resource.read(64).unwrap(), b"original");
+        }
+        #[cfg(not(windows))]
+        {
+            fs::rename(nested, moved).expect("move intermediate directory");
+            fs::create_dir(nested).expect("replacement directory");
+            fs::write(&path, b"original").expect("replacement reference");
+            assert_eq!(resource.read(64), Err("resource-changed"));
+        }
+    }
 }

@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "windows-tool-chrome",
+  "description": "Window controls for the custom Windows tool titlebar",
+  "local": true,
+  "platforms": ["windows"],
+  "windows": ["pet-chat", "pet-console", "pet-story", "pet-assistant-space", "pet-gallery-preview", "pet-lab"],
+  "permissions": [
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-is-focused"
+  ]
+}

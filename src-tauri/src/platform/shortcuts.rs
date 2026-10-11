@@ -1,11 +1,15 @@
 use crate::platform::windowing::{
-    dispatch_shell_presence_action, read_pet_presence_snapshot, PetPresenceSnapshot,
-    PetPresenceTarget, PetVisibilityReason, ShellPresenceAction,
+    dispatch_shell_presence_action, open_quick_input_surface, read_pet_presence_snapshot,
+    PetPresenceSnapshot, PetPresenceTarget, PetVisibilityReason, ShellPresenceAction,
 };
 use tauri::App;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub(crate) const SYSTEM_PRESENCE_SHORTCUT: &str = "CommandOrControl+Alt+P";
+/// ZP-2026-0076 Wave 2: quick companion input. Must not reuse the presence
+/// toggle and must not collide with macOS Spotlight (Cmd+Space); the exact
+/// combo still needs real keyboard / IME validation on each platform.
+pub(crate) const QUICK_INPUT_SHORTCUT: &str = "CommandOrControl+Shift+Space";
 
 pub(crate) fn resolve_pet_visibility_shortcut_action(
     snapshot: PetPresenceSnapshot,
@@ -43,6 +47,25 @@ pub(crate) fn register_system_presence_shortcuts(app: &App) -> Result<(), String
                     &error,
                 );
                 eprintln!("Failed to handle system presence shortcut: {error}");
+            }
+        })
+        .map_err(|error| error.to_string())
+}
+
+pub(crate) fn register_quick_input_shortcut(app: &App) -> Result<(), String> {
+    app.global_shortcut()
+        .on_shortcut(QUICK_INPUT_SHORTCUT, |app, _shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+
+            if let Err(error) = open_quick_input_surface(app) {
+                crate::commands::diagnostics::append_native_diagnostic_event(
+                    "quick-input-shortcut-action",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to handle quick input shortcut: {error}");
             }
         })
         .map_err(|error| error.to_string())

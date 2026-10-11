@@ -3,10 +3,14 @@ import {
 } from './pet-preferences-types';
 export type {
   PetTriggerBindings,
+  PetTriggerSemantic,
+  PetTriggerSourceKey,
   PetTriggerToken,
 } from './pet-trigger-bindings';
 export {
   DEFAULT_PET_TRIGGER_BINDINGS,
+  PET_TRIGGER_SEMANTICS,
+  PET_TRIGGER_SEMANTICS_BY_TOKEN,
   PET_TRIGGER_TOKENS,
   SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
   sanitizePetTriggerBindings,
@@ -19,6 +23,7 @@ import {
 } from './pet-preferences-migration';
 import {
   createPetPreferencesSaveCandidate,
+  createStoredPetPreferencesValue,
   notifyPreferenceStorageDiagnostic,
   parseStoredPetPreferencesCandidate,
   summarizePreferenceStorageError,
@@ -45,6 +50,7 @@ export {
   sanitizePetWindowPosition,
   sanitizePerformancePowerMode,
   sanitizeRendererPreference,
+  sanitizeThemePreference,
   sanitizeRemovedActionEditorActionGroupIds,
   sanitizeRestConfig,
   sanitizeSchedulerConfig,
@@ -55,7 +61,23 @@ export {
   sanitizePetPreferences,
 } from './pet-preferences-migration';
 export {
+  arePetSuiteAvatarsEqual,
+  clonePetSuiteAvatar,
+  isPetSuiteAvatarCropSquare,
+  sanitizePetSuiteAvatar,
+  sanitizePetSuiteAvatarCrop,
+} from './pet-suite-avatar';
+export {
+  arePetChatStageProfilesEqual,
+  clonePetChatStageProfile,
+  DEFAULT_PET_CHAT_STAGE_PROFILE,
+  isDefaultPetChatStageProfile,
+  sanitizePetChatStageProfile,
+} from './pet-chat-stage-profile';
+export type { PetChatStageProfile } from './pet-chat-stage-profile';
+export {
   exportActivePetSuitePackage,
+  exportPetSuitePackageById,
   importPetSuitePackage,
 } from './pet-preferences-suite-package';
 export {
@@ -69,6 +91,7 @@ export {
   DEFAULT_PET_SCALE,
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
+  DEFAULT_PET_THEME_PREFERENCE,
   DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
   DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   MAX_DIVIDER_PERCENT,
@@ -92,8 +115,11 @@ export type {
   PetPreferencesDiagnosticEvent,
   PetPreferencesInput,
   PetRendererPreference,
+  PetThemePreference,
   PetPreferencesLoadOptions,
   PetSuite,
+  PetSuiteAvatar,
+  PetSuiteAvatarCrop,
   PetSuiteLibrary,
   PetSuitePackage,
   PetSuitePolicy,
@@ -141,16 +167,7 @@ export function savePetPreferences(
   const sanitizedPreferences = sanitizePetPreferences(createPetPreferencesSaveCandidate(preferences, currentPreferences));
 
   try {
-    const { restConfig: _legacyRestConfig, ...storedPreferences } = {
-      ...sanitizedPreferences,
-      suiteLibrary: {
-        ...sanitizedPreferences.suiteLibrary,
-        suites: sanitizedPreferences.suiteLibrary.suites.map((suite) => {
-          const { restConfig: _suiteLegacyRestConfig, ...storedSuite } = suite;
-          return storedSuite;
-        }),
-      },
-    };
+    const storedPreferences = createStoredPetPreferencesValue(sanitizedPreferences);
     storage.setItem(PREFERENCES_KEY, JSON.stringify(storedPreferences));
   } catch (error) {
     notifyPreferenceStorageDiagnostic(options, {

@@ -45,6 +45,9 @@ pub(super) fn build_task_snapshot_with_status_override(
         json!(profile_id_for_request(request)),
     );
     snapshot.insert("petName".to_string(), json!(pet_name_for_request(request)));
+    if let Some(interaction) = super::interaction::interaction_snapshot(request) {
+        snapshot.insert("interaction".to_string(), interaction);
+    }
     if let Some(reference) = reference_snapshot_for_request(request) {
         snapshot.insert("reference".to_string(), reference);
     }

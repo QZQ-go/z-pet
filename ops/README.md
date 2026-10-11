@@ -2,13 +2,56 @@
 
 `ops/` contains local maintenance and verification helpers for this package.
 
+## macOS Native Unicode Input E2E (ZP-2026-0023.1)
+
+Run the isolated real-window chat input smoke with:
+
+```bash
+npm run ops:desktop-input-e2e
+```
+
+The runner builds a unique debug app, uses a loopback provider, opens the real `pet-chat` window, and delegates focus, paste, AX readback, and send-button activation to the stable Swift helper at `ops/macos-native-input-helper.swift`. The five synthetic cases cover ASCII, Chinese, mixed text, Chinese punctuation, and emoji/non-BMP characters. Reports contain hashes, scalar counts, target PID/helper identity, fixture request facts, and cleanup status; they never contain the clipboard or message body.
+
+Use `-- --help`, `-- --dry-run`, `-- --repeat 5`, or `-- --timeout 30000` for local diagnostics. macOS Accessibility permission must be granted to the compiled helper identity. The runner takes a global input lock and refuses concurrent runs. A clipboard change made by another process is reported as interference and is not overwritten. `typeText` / IME / marked-text input remains outside this task's pass criteria.
+
+Use `npm run ops:desktop-input-e2e -- --request-permissions` to explicitly request the macOS permission prompt for the stable helper; approve it in System Settings. `--check-permissions` reads the current grants without prompting. Both modes exit before building or launching the app and before clipboard or input operations; a pending grant exits non-zero and does not count as an E2E pass.
+
+## AI Release E2E Gate (ZP-2026-0093)
+
+The open-source release hard gate for AI model configuration. It starts a loopback-only provider fixture (dynamic port on `127.0.0.1`, no real network, keys, or billing), builds the debug binary with an isolated identifier, and drives six app actions (`fresh → configure → restart → cross-window → backup → cleanup`) against it:
+
+```bash
+npm run ops:ai-release-e2e
+```
+
+Any failed check exits non-zero (`release gate must block`); a sanitized report is written under `local/e2e/ai-release-e2e/<timestamp>/` (gitignored). Release requirements live in [docs/ops/release-checklist.md](../docs/ops/release-checklist.md). `--action configure,cross-window` re-runs a subset for debugging only — it does not reset isolated data and never replaces a full run as the gate. Every synthetic fixture token exported by the fixture module (current and rotated-stale) is scanned across app stdout, the report itself, and all isolated-HOME files except `credentials.json`.
+
+The fixture itself is `ops/ai-loopback-provider-fixture.mjs` (scenario is the first URL path segment, e.g. `http://127.0.0.1:<port>/guarded/v1`); it covers minimal/streaming responses, first-chunk-then-fail SSE, 401/402/403/429/5xx, `/models` variations, model-not-found, out-of-plan models, balance errors, hangs, and bad JSON. The DNS-failure scenario uses the RFC 6761 reserved `.invalid` TLD, which is guaranteed never to resolve. Observations are redacted (method, path, status, Authorization presence, model id) and never contain secrets or chat bodies. `node ops/ai-loopback-provider-fixture.mjs --self-check` verifies it standalone.
+
+The earlier persistence gate remains available:
+
+```bash
+npm run ops:ai-persistence-e2e   # save → cold-restart read-back (ZP-2026-0084)
+```
+
+## Lore Zpet Builder
+
+Build a ready-to-import `.zpet` package that carries a user-authored plain-text character knowledge skill (lore). This is the playtest on-ramp for the suite knowledge skill MVP (ZP-2026-0074): the imported pet uses built-in system assets, and the console import review shows the lore source / spoiler level / body length before enabling it.
+
+```bash
+npm run ops:build-lore-zpet -- lore.txt --name 流萤 --source 作者手记 --spoiler safe
+npm run ops:build-lore-zpet -- lore.txt --persona-name 小火花 --out /tmp/lore.zpet
+```
+
+The lore file is plain text: use `# 标题` or blank lines to separate topics so the runtime recall can slice it into excerpts. The script validates the body against the same minimal rules as the app (50,000 char budget, control-character stripping) and refuses overlong input instead of truncating. `ops/build-lore-zpet.test.mjs` cross-checks the produced archive against the real app parser and bundle importer.
+
 ## Gitea Platform Runners
 
 The repository-level macOS and Windows runner deployment templates live in `ops/gitea-runner/`. They provide native Tauri compile checks for pull requests without exposing signing or deployment credentials. See `ops/gitea-runner/README.md` before installing, upgrading, or troubleshooting either host.
 
 ## Dev Pet Launcher
 
-Use this helper to launch the desktop pet dev instance with an explicit, mutually exclusive renderer mode instead of hand-assembled env vars. It refuses to start when port 1420 is already listening (another branch's instance or an orphaned vite process).
+Use this helper to launch the desktop pet dev instance with an explicit, mutually exclusive renderer mode instead of hand-assembled env vars. It refuses to start when port 1420 is already listening (another branch's instance or an orphaned vite process). The launcher invokes the local Tauri CLI directly instead of adding an npm shell wrapper, so Ctrl+C and terminal close propagate through the Tauri/Cargo process tree without leaving a debug pet behind.
 
 ```bash
 npm run dev:pet              # webview renderer (default)
@@ -18,6 +61,8 @@ npm run dev:pet:dcomp:flip   # dcomp 3d flip smoke
 ```
 
 Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Mode semantics are documented in `docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md`.
+
+The documented `npm run tauri dev` entry also performs a 1420 preflight before invoking the Tauri CLI. This matters because Tauri starts `beforeDevCommand` and Cargo concurrently; a Vite port error by itself can otherwise still leave `target/debug/z-pet` running.
 
 ## Visible Pet Performance Measurement
 

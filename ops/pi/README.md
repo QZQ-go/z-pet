@@ -59,7 +59,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 5`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 6`,
 `sdkVersion: "0.85.1"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
@@ -81,7 +81,7 @@ runtime lookup paths. There are no build timestamps or machine paths, so the
 same target, lockfile and input bytes produce identical output.
 
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
-Protocol v5 declares `fileTools`, `webSearch`, `assistantContext`, and `petFeedback` independently.
+Protocol v6 declares `fileTools`, `webSearch`, `assistantContext`, `petFeedback`, and `appTools` independently.
 The host supplies the current suite workspace and permission context; this never
 comes from imported persona or file contents. The primary operations match Pi's
 `read`, `write`, `edit`, `bash`, `grep`, `find`, and `ls` surface. Native owns
@@ -122,6 +122,39 @@ other worker output frames remain at 64 KiB. Host result frames allow 64 KiB
 plus 1 KiB for the protocol envelope. `suggest_pet_action` retains its separate
 one-call budget.
 
+On supported full `pet-chat` requests, the same `ls`, `grep` and `read` tools
+also accept the host's `zpet-history:/` logical namespace. This is a read-only
+view of the current pet's canonical effective SQLite history, not a disk path.
+The bundled `zpet-guide` Skill supplies the project guide and routes history
+questions to its `references/chat-history.md` reference; load the entry with
+`skills_load`, then read that reference with `skills_read_reference`. Quick
+input and other chat routes do not expose the view. Native enforces 20 sessions
+per list, 10 search matches with 300-character excerpts, 6 messages per session
+fragment, 3,000 characters / 16 KiB per result, and 8 queries / 12,000 characters
+per task. Revisions invalidate old locators after history changes. Continuation
+paths live inside `entries` or `matches`; message fragments use existing
+`totalLines`, `nextOffset` and `truncated`. Protocol v6 and the result-envelope
+whitelist stay unchanged. Raw SQLite, filesystem exports, writes, legacy file
+interfaces and terminal cwd/scope are unavailable through this namespace.
+
+`history-worker.integration.test.mjs` exercises the real worker subprocess and
+Pi SDK over loopback SSE with five synthetic sessions and a bounded test host.
+The Rust `assistant::history_integration_tests` test uses
+`fixture-history-worker.mjs` to connect that SDK loop to the actual native Skill
+registry and SQLite broker, checking source isolation and byte-identical
+history/active-session state. Neither test reads user history or credentials.
+
+On macOS, `npm run ops:chat-history-e2e -- --connection <saved service name>`
+builds a unique isolated WebView profile and reuses only the saved opaque
+credential reference through the normal host resolver. The production composer
+asks a natural-language question against five synthetic sessions. Before removing
+the profile, the runner projects temporary detailed diagnostics into a report
+under `local/e2e/chat-history/`: exact `builtin/zpet-guide` load and
+`references/chat-history.md` read, logical tool paths, and the synthetic history
+markers present in each provider request.
+Reports contain no prompts, credentials or message bodies. Failed and timed-out
+runs also write a report; the detailed temporary profile is removed afterward.
+
 On macOS Apple Silicon and Windows x64, eligible desktop chat automatically uses Pi for configured OpenAI
 Chat Completions connections after the bundled Node and worker preflight passes.
 Explicit `ZPET_PI_NODE` / local `nodePath` take precedence for diagnostics. Explicit
@@ -138,6 +171,33 @@ budget bounds model/worker work; waiting for the native tool broker pauses the
 worker clock, and native approval waits consume no model deadline. EOF, window
 closure and cancellation still terminate the worker. Approval does not start
 an execution lifecycle; only a prepared native operation does.
+
+## Application Tools
+
+When the host enables `appTools` (pet-chat chat window only), the worker exposes
+Eighteen read-only and host-confirmed application tools owned by `app-tools.mjs`:
+`app_list_capabilities`, `app_explain_workflow`, `suite_list`,
+`ai_connection_list`, `inbox_status`, `suite_package_select`,
+`suite_package_inspect`, `suite_package_preview_install`,
+`suite_package_install`, `suite_activate`, `skills_list`,
+`skills_load`, `skills_read_reference`, `skills_set_external_discovery`, `pet_hatch_start`,
+`pet_hatch_status`, `pet_hatch_cancel`, and `pet_hatch_prepare_install`.
+Read-only tools execute in the Rust host; side-effect tools pause the task in
+`waiting-host` and are resolved by the chat window's confirmation card through
+`assistant_resolve_app_tool`. Host results are validated against a strict
+per-tool schema before reaching the model, so a malformed host reply cannot be
+presented as success. The worker shares the 64-call work budget; these tools
+never carry credentials, absolute private paths, or raw package bytes.
+
+`skills_read_reference({skillId, path, offset?, limit?, expectedHash?})` is a
+read-only host operation for one Markdown/text file under the selected visible,
+ready Skill's `references/` directory. The path is not a generic file path and
+cannot escape that directory. Reads are bounded by line count and content size;
+an offset continuation or chapter jump must include the prior page's `hash` as
+`expectedHash`, and a changed resource fails closed. The result returns the
+canonical Skill ID, relative reference path, resource hash, bounded content and
+`nextOffset`/`truncated` metadata. It grants no filesystem permission and does
+not recursively load other references.
 
 ## Public Web Search
 

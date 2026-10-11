@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-18
+> 最后更新：2026-09-28
 > 更新触发：新增 AI 接入代码、引入外部 Agent/Provider、定义应用级 AI 事件或命令、桌宠套组中的 AI 个性配置或本机凭据边界变化
 
 ## 职责
@@ -25,7 +25,7 @@
 - `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用默认本机 `~/.zpet/credentials.json` 凭据文件的持久化驱动；legacy keychain 驱动保留为兼容能力
 - `src-tauri/src/commands/ai.rs`：Tauri 侧 AI command 入口，保留 `ai_complete_text_chat`、`ai_test_connection`、`ai_discover_models` 与凭据命令的对外路径
 - `src-tauri/src/commands/ai/`：Tauri 侧 AI native implementation，按 credentials、routing、messages、discovery、connection tests、pet action tools 和 provider runner 拆分；从 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 请求 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 或 Gemini GenerateContent
-- `src-tauri/src/commands/ai/genai_transport/`：`rust-genai` 薄适配层，首轮承担 OpenCode Go 的流式和非流式文本 / 图片聊天；返回内部文本或脱敏错误，不向前端泄漏第三方库类型。迁移范围见 [Provider Integration](./ai-provider-integration.done.md#rust-genai-native-transport)
+- `src-tauri/src/commands/ai/genai_transport/`：`rust-genai` 薄适配层，承担未被 Pi 接管且符合模型保真条件的四格式流式 / 非流式文本与图片输入；返回内部文本或脱敏错误，不向前端泄漏第三方库类型。迁移范围见 [Provider Integration](./ai-provider-integration.done.md#rust-genai-native-transport)
 - `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`ops/pi/`：macOS Pi AI / Agent Core 请求进程，复用凭据与事件边界；安装包自带执行资源与私有 Node，文件助理在受支持路线自动启用。见 [Pi 执行层](./pi-execution-layer.done.md)
 - `src/ai/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 的 responder，组装 persona / 消息并进入自有轮次边界
@@ -67,7 +67,7 @@ native runner 对未知内部错误码保留受限 causeCode 与合法阶段，U
 - 请求与流式响应的规范化
 - provider-neutral text / image message parts 到 native provider payload 的内部转换；不支持 vision 的 route transport / model 在 provider 调用前返回脱敏 `unsupported-capability`
 - AI 状态到应用级聊天事件的映射
-- 错误状态与 recoverable setup 状态；native registry 与 Channel 承接取消，rust-genai 路径可在等待 HTTP 首包或后续增量时直接丢弃网络流
+- 错误状态与 recoverable setup 状态；native registry 与 Channel 承接取消，rust-genai 与 legacy HTTP 路径均可在等待 HTTP 首包或后续正文时直接丢弃网络流
 - 模型原生 tool/function calling、assistant emoji 情绪标记、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前不从 assistant 普通文本关键词推断情绪或动作，普通聊天的基础表情反馈可由 assistant 自愿输出的 emoji 情绪标记触发，provider-native `suggest_pet_action` 切片作为 post-MVP / advanced 能力保留
 
 典型输出应是类似下面的高层信号：

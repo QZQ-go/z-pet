@@ -7,10 +7,12 @@
 @import "./styles/console.css";
 @import "./styles/console-ai-settings.css";
 @import "./styles/console-backup.css";
+@import "./styles/console-legacy-recovery.css";
 @import "./styles/console-divider.css";
 @import "./styles/console-traits.css";
 @import "./styles/console-suite.css";
 @import "./styles/console-responsive.css";
+@import "./styles/console-assistant-skills.css";
 @import "./styles/action-editor.css";
 @import "./styles/action-editor-card.css";
 @import "./styles/action-editor-picker-page.css";
@@ -18,6 +20,7 @@
 @import "./styles/action-editor-picker.css";
 @import "./styles/action-editor-material-pool.css";
 @import "./styles/console-assets-gallery.css";
+@import "./styles/console-action-templates.css";
 @import "./styles/playground.css";
 @import "./styles/playground-ui-governance.css";
 @import "./styles/playground-action-orchestration-workflow.css";
@@ -26,9 +29,12 @@
 @import "./styles/lab.css";
 @import "./styles/chat.css";
 @import "./styles/chat-assistant.css";
+@import "./styles/quick-input.css";
+@import "./styles/pet-reply-bubble.css";
 @import "./styles/assistant-space.css";
 @import "./styles/chat-story.css";
 @import "./styles/story-window.css";
 @import "./styles/resize-editor.css";
 @import "./styles/responsive.css";
 @import "./styles/motion-keyframes.css";
+@import "./styles/window-chrome.css";

@@ -307,6 +307,9 @@ async fn windows_shell_does_not_execute_user_command_before_job_assignment() {
         )
         .await
         .unwrap();
+    let PreparedOperation::File(op) = op else {
+        panic!("bash should prepare a file operation");
+    };
     let context = op.prepare(&|| false).unwrap();
     let (mut child, job) = spawn(&op.parsed, &context).unwrap();
     tokio::time::sleep(Duration::from_millis(750)).await;

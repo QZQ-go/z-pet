@@ -255,7 +255,7 @@ export function renderActionEditorMaterialPoolPage({
 					<div class="pet-action-editor-action-card__menu-wrap">
 						<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger}" type="button" data-action-editor-material-pool-menu-trigger aria-label="素材池更多操作" title="素材池更多操作" aria-haspopup="menu" aria-expanded="false" aria-controls="action-editor-material-pool-menu-${actionGroupId}">&#8943;</button>
 						<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-action-card__menu" id="action-editor-material-pool-menu-${actionGroupId}" data-action-editor-material-pool-menu role="menu" hidden>
-							<button class="pet-context-menu__action" type="button" role="menuitem" data-action-editor-reset-action-group-image="${actionGroupId}">恢复默认素材</button>
+							<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-reset-action-group-image="${actionGroupId}">恢复默认素材</button>
 						</div>
 					</div>
 				</div>

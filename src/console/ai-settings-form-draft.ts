@@ -13,6 +13,8 @@ export function readAiSettingsFormDraft({
 	servicePresetInput,
 	apiFormatSelect,
 	baseUrlInput,
+	authPolicySelect,
+	discovery,
 }: {
 	serviceNameInput: HTMLInputElement | null;
 	providerSelect: HTMLSelectElement | HTMLInputElement;
@@ -22,6 +24,9 @@ export function readAiSettingsFormDraft({
 	servicePresetInput?: HTMLSelectElement | HTMLInputElement | null;
 	apiFormatSelect?: HTMLSelectElement | HTMLInputElement | null;
 	baseUrlInput: HTMLInputElement | null;
+	authPolicySelect?: HTMLSelectElement | HTMLInputElement | null;
+	/** ZP-2026-0088：连接级发现状态由面板持有，随草稿读取透传保存。 */
+	discovery?: AiSettingsSnapshot["discovery"];
 }): ConsoleAiSettingsFormDraft {
 	const snapshot = sanitizeAiSettingsSnapshot({
 		serviceName: serviceNameInput?.value,
@@ -35,6 +40,10 @@ export function readAiSettingsFormDraft({
 			? undefined
 			: apiFormatSelect?.value,
 		baseURL: baseUrlInput?.value,
+		authPolicy: authPolicySelect instanceof HTMLSelectElement && authPolicySelect.disabled
+			? undefined
+			: authPolicySelect?.value,
+		...(discovery ? { discovery } : {}),
 	});
 
 	return createConsoleAiSettingsFormDraft(snapshot, modelItems, modelMetadata);
@@ -65,12 +74,13 @@ export function getModelDiscoveryForSnapshot(
 }
 
 export function getCredentialPolicyForSnapshot(
-	snapshot: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
+	snapshot: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL" | "authPolicy">,
 ): AiCredentialPolicy {
 	return getAiCredentialPolicyForSettings({
 		providerId: snapshot.providerId,
 		servicePresetId: snapshot.servicePresetId,
 		baseURL: snapshot.baseURL,
+		authPolicy: snapshot.authPolicy,
 	});
 }
 
@@ -111,8 +121,16 @@ export function createSnapshotFromConfiguration(
 		snapshot.baseURL = configuration.baseURL;
 	}
 
+	if (configuration.authPolicy) {
+		snapshot.authPolicy = configuration.authPolicy;
+	}
+
 	if (configuration.modelDiscovery) {
 		snapshot.modelDiscovery = { ...configuration.modelDiscovery };
+	}
+
+	if (configuration.discovery) {
+		snapshot.discovery = { ...configuration.discovery };
 	}
 
 	return snapshot;

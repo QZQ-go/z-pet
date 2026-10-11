@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { resolvePetLayoutContract } from "../pet-app/layout";
@@ -7,6 +6,8 @@ import { isTauriRuntime } from "../pet-app/runtime-environment";
 import { renderPetSubjectStage } from "../runtime/pet-stage";
 import { clampPetScale } from "../state/pet-preferences";
 import {
+  emitPetResizeEditorEvent as emit,
+  listenPetResizeEditorEvent as listen,
   PET_RESIZE_EDITOR_APPLY_EVENT,
   PET_RESIZE_EDITOR_CANCEL_EVENT,
   PET_RESIZE_EDITOR_CLOSED_EVENT,

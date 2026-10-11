@@ -42,9 +42,9 @@ function hasMainRuntimeTrace(events: readonly AiChatTraceEvent[]): boolean {
 
 function renderSmokeResult(root: HTMLElement, status: "running" | "passed" | "failed", copyText: string): void {
 	root.innerHTML = `
-		<main data-chat-transport-smoke="${status}" style="font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 16px; color: #1f2937; background: #f8fafc; min-height: 100vh;">
+		<main data-chat-transport-smoke="${status}" style="font: 13px/1.5 var(--pet-ui-font-mono); padding: 16px; color: var(--pet-ui-content-primary); background: var(--pet-ui-bg); min-height: 100vh;">
 			<h1 style="font-size: 16px; margin: 0 0 10px;">AI chat transport smoke: ${status}</h1>
-			<pre data-chat-transport-smoke-json style="white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid #cbd5e1; background: white;">${copyText}</pre>
+			<pre data-chat-transport-smoke-json style="white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--pet-ui-border-strong); background: var(--pet-ui-surface-raised);">${copyText}</pre>
 		</main>
 	`;
 }

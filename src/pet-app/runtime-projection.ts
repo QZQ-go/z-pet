@@ -10,6 +10,14 @@ import {
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetTriggerBindingsFromActionGroupsV2,
 } from "../suite/pet-action-group-v2";
+import {
+  derivePetActionRoutesFromLegacy,
+  getPetActionRouteSanitizationDiagnostics,
+  resolvePetActionRoutesForRuntime,
+  type PetActionRouteDiagnostic,
+  type PetActionRoutesV1,
+  type ResolvedPetActionRouteTarget,
+} from "../suite/pet-action-routes";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
   DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS,
@@ -17,11 +25,20 @@ import {
 } from "../asset-store/pet-asset-registry";
 import {
   clampRestDurationMs,
+  DEFAULT_PET_TRIGGER_BINDINGS,
   type PetTriggerBindings,
-  type PetTriggerToken,
   type PetPreferences,
   SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 } from "../state/pet-preferences";
+import {
+  compilePetActionCapabilityRegistry,
+  PET_ACTION_CAPABILITY_DEFINITIONS,
+  PET_ACTION_TRIGGER_TOKENS,
+} from "../state/pet-action-capability-registry";
+import type {
+  PetActionCapabilityRouteDiagnostic,
+  PetActionCapabilityToken,
+} from "../state/pet-action-capability-registry";
 import type {
   PetRuntimeAvailableActionGroupMode,
   PetRuntimeActionGroupMode,
@@ -33,6 +50,13 @@ import type {
 import type { PetMode } from "../runtime/pet-state";
 import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
 import { isTemplateSeededSuite } from "../state/pet-suite-policy";
+import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
+import {
+  compilePetRuntimeActionGroups,
+} from "./runtime-action-adapter";
+import type {
+  PetRuntimeActionGroup,
+} from "../runtime/pet-runtime-contract";
 
 function isUnmodifiedDefaultSystemMaterialPool(
   pool: PetActionEditorResolvedActionGroupMaterialPool,
@@ -107,34 +131,44 @@ function mergeResolvedMaterialSources(
 export interface PetRuntimeProjection {
   actionGroups: PetActionEditorActionGroup[];
   freeActivityActionGroups: PetActionEditorActionGroup[];
+  runtimeActionGroups: PetRuntimeActionGroup[];
+  runtimeFreeActivityActionGroups: PetRuntimeActionGroup[];
   availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
   selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
+  actionTemplates: readonly PetActionTemplateDefinitionV1[];
   triggerBindings: PetRuntimeTriggerBindings;
+  actionRouteDiagnostics: PetActionRouteDiagnostic[];
+  actionCapabilityRegistry: ReadonlyMap<PetActionCapabilityToken, PetActionCapabilityRouteDiagnostic>;
 }
 
 export function createPetRuntimeProjection({
   appearanceSources,
   actionEditorActionGroupSettings,
   actionGroups,
+  actionTemplates,
   createdActionGroups = [],
   actionGroupMaterialPools = [],
   removedActionEditorActionGroupIds = [],
   triggerBindings,
+  actionRoutes,
 }: {
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   actionEditorActionGroupSettings: Partial<
     Record<PetVisualSlot, PetActionGroupSetting>
   >;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  actionTemplates?: readonly PetActionTemplateDefinitionV1[];
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
   removedActionEditorActionGroupIds?: string[];
   triggerBindings?: PetTriggerBindings;
+  actionRoutes?: PetActionRoutesV1;
 }): PetRuntimeProjection {
   const actionEditorModel = createDesktopPetActionEditorModel({
     appearanceSources,
     actionGroupSettings: actionEditorActionGroupSettings,
     actionGroups,
+    actionTemplates,
     createdActionGroups,
     actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
@@ -152,11 +186,52 @@ export function createPetRuntimeProjection({
   const availableActionGroupIds = new Set(
     runtimeActionGroups.map((actionGroup) => actionGroup.id),
   );
-  const actionGroupModeById = new Map(
-    runtimeActionGroups.map((actionGroup) => [
-      actionGroup.id,
-      actionGroup.slot as PetRuntimeActionGroupMode,
-    ]),
+  const existingActionGroupIds = new Set(
+    actionEditorModel.actionGroups.map((actionGroup) => actionGroup.id),
+  );
+  const actionGroupModeEntries: Array<[string, PetRuntimeActionGroupMode]> = [];
+  for (const actionGroup of runtimeActionGroups) {
+    if (actionGroup.slot !== "idle") {
+      actionGroupModeEntries.push([actionGroup.id, actionGroup.slot]);
+    }
+  }
+  const actionGroupModeById = new Map(actionGroupModeEntries);
+  const idleActionGroupIds = new Set(
+    actionEditorModel.actionGroups
+      .filter((actionGroup) => actionGroup.slot === "idle")
+      .map((actionGroup) => actionGroup.id),
+  );
+
+  const resolvedActionRoutes = resolvePetActionRoutesForRuntime({
+    actionRoutes,
+    runtimeActiveActionGroupIds: availableActionGroupIds,
+    existingActionGroupIds,
+    idleActionGroupIds,
+  });
+  const actionRouteDiagnostics = [
+    ...getPetActionRouteSanitizationDiagnostics(actionRoutes),
+    ...resolvedActionRoutes.map((target) => target.diagnostic),
+  ];
+  const actionCapabilityRegistry = compilePetActionCapabilityRegistry(
+    actionRouteDiagnostics.flatMap((diagnostic) => {
+      if (!diagnostic.token) {
+        return [];
+      }
+      const capability = PET_ACTION_CAPABILITY_DEFINITIONS.find(
+        (definition) => definition.triggerToken === diagnostic.token,
+      );
+      if (!capability) {
+        return [];
+      }
+
+      return [{
+        token: capability.token,
+        routeId: diagnostic.routeId,
+        status: diagnostic.status,
+        ...(diagnostic.reason ? { reason: diagnostic.reason } : {}),
+        skippedActionGroupIds: diagnostic.skippedActionGroupIds,
+      }];
+    }),
   );
 
   return {
@@ -164,20 +239,92 @@ export function createPetRuntimeProjection({
     freeActivityActionGroups: runtimeActionGroups.filter(
       (actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
     ),
+    runtimeActionGroups: compilePetRuntimeActionGroups(runtimeActionGroups),
+    runtimeFreeActivityActionGroups: compilePetRuntimeActionGroups(
+      runtimeActionGroups.filter(
+        (actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
+      ),
+    ),
     availableActionGroupModes,
     selectedAppliedActionIds: runtimeActionGroups.reduce<
       Partial<Record<PetVisualSlot, string | null>>
     >((selectedAppliedActionIds, actionGroup) => {
       selectedAppliedActionIds[actionGroup.slot] =
-        actionGroup.summary.runtimeSelectedAppliedActionId;
+        actionGroup.summary.selectedTemplateFailureReason !== null
+          ? actionGroup.summary.selectedAppliedActionId
+          : actionGroup.summary.runtimeSelectedAppliedActionId;
       return selectedAppliedActionIds;
     }, {}),
-    triggerBindings: resolveRuntimeTriggerBindings(
-      triggerBindings,
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
+    actionTemplates: actionTemplates ?? [],
+    triggerBindings: actionRoutes
+      ? resolveRuntimeTriggerBindingsFromRoutes(
+          resolvedActionRoutes,
+          actionGroupModeById,
+        )
+      : resolveRuntimeTriggerBindings(
+          triggerBindings,
+          availableActionGroupIds,
+          actionGroupModeById,
+        ),
+    actionRouteDiagnostics,
+    actionCapabilityRegistry,
   };
+}
+
+/**
+ * Compile the declarative routes into the runtime trigger bindings: each
+ * available route becomes a runnable target (pool routes carry their
+ * runnable group ids for the scheduler), unavailable routes resolve to a
+ * disabled binding while their reason stays visible in the diagnostics.
+ */
+function resolveRuntimeTriggerBindingsFromRoutes(
+  resolvedActionRoutes: ResolvedPetActionRouteTarget[],
+  actionGroupModeById: ReadonlyMap<string, PetRuntimeActionGroupMode>,
+): PetRuntimeTriggerBindings {
+  const routesByToken = new Map(
+    resolvedActionRoutes.map((target) => [target.token, target]),
+  );
+  return PET_ACTION_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>(
+    (bindings, token) => {
+      const route = routesByToken.get(token);
+
+      if (!route || route.diagnostic.status === "unavailable") {
+        bindings[token] = null;
+        return bindings;
+      }
+
+      if (route.selection.type === "single") {
+        const actionToken = actionGroupModeById.get(
+          route.selection.actionGroupId,
+        );
+        bindings[token] = actionToken
+          ? {
+              actionGroupId: route.selection.actionGroupId,
+              actionToken,
+              completion: route.completion,
+            }
+          : null;
+        return bindings;
+      }
+
+      const firstPoolActionGroupId = route.selection.actionGroupIds.find(
+        (actionGroupId) => actionGroupModeById.has(actionGroupId),
+      );
+      const actionToken = firstPoolActionGroupId
+        ? actionGroupModeById.get(firstPoolActionGroupId)
+        : undefined;
+      bindings[token] = actionToken
+        ? {
+            actionGroupId: "",
+            actionToken,
+            completion: route.completion,
+            poolActionGroupIds: [...route.selection.actionGroupIds],
+          }
+        : null;
+      return bindings;
+    },
+    {} as PetRuntimeTriggerBindings,
+  );
 }
 
 function isRuntimeActiveActionGroup(
@@ -186,6 +333,10 @@ function isRuntimeActiveActionGroup(
 ): boolean {
   if (actionGroup.definition.isFallbackAnchor || actionGroup.slot === "idle") {
     return true;
+  }
+
+  if (actionGroup.summary.selectedTemplateFailureReason !== null) {
+    return false;
   }
 
   if (actionGroup.materialPool && !actionGroup.materialPool.usesLegacySingleMaterial) {
@@ -205,110 +356,20 @@ function resolveRuntimeTriggerBindings(
   availableActionGroupIds: ReadonlySet<string>,
   actionGroupModeById: ReadonlyMap<string, PetRuntimeActionGroupMode>,
 ): PetRuntimeTriggerBindings {
-  const fallbackBindings = {
-    "pet-click.head": "feedback-head-pat",
-    "pet-click.body": "feedback-shy",
-    "context-menu.feedback": "feedback-phone-call",
-    "scheduler.free-activity": SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
-    "ai.action.expression": "expression",
-    "ai.action.expression-singing": "expression-singing",
-    "ai.action.expression-crying": "expression-crying",
-    "ai.action.expression-angry": "expression-angry",
-    "ai.action.expression-happy": "expression-happy",
-    "ai.action.expression-sleepy": "expression-sleepy",
-    "ai.action.expression-smug": "expression-smug",
-    "ai.action.expression-confused": "expression-confused",
-    "ai.expression.happy": "expression-happy",
-    "ai.expression.shy": "feedback-shy",
-    "ai.presence.thinking": "feedback-thinking",
-    "ai.presence.working": "working",
-  } satisfies Partial<Record<PetTriggerToken, string | null>>;
-  const bindings = triggerBindings ?? (fallbackBindings as PetTriggerBindings);
+  const bindings = triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS;
 
-  return {
-    "pet-click.head": resolveRuntimeTriggerBinding(
-      bindings["pet-click.head"],
+  return PET_ACTION_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>((nextBindings, token) => {
+    const configuredActionGroupId = bindings[token];
+    const actionGroupId = configuredActionGroupId === undefined
+      ? DEFAULT_PET_TRIGGER_BINDINGS[token] ?? null
+      : configuredActionGroupId;
+    nextBindings[token] = resolveRuntimeTriggerBinding(
+      actionGroupId,
       availableActionGroupIds,
       actionGroupModeById,
-    ),
-    "pet-click.body": resolveRuntimeTriggerBinding(
-      bindings["pet-click.body"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "context-menu.feedback": resolveRuntimeTriggerBinding(
-      bindings["context-menu.feedback"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "scheduler.free-activity": resolveRuntimeTriggerBinding(
-      bindings["scheduler.free-activity"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-singing": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-singing"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-crying": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-crying"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-angry": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-angry"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-happy": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-happy"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-sleepy": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-sleepy"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-smug": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-smug"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.action.expression-confused": resolveRuntimeTriggerBinding(
-      bindings["ai.action.expression-confused"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.expression.happy": resolveRuntimeTriggerBinding(
-      bindings["ai.expression.happy"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.expression.shy": resolveRuntimeTriggerBinding(
-      bindings["ai.expression.shy"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.presence.thinking": resolveRuntimeTriggerBinding(
-      bindings["ai.presence.thinking"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-    "ai.presence.working": resolveRuntimeTriggerBinding(
-      bindings["ai.presence.working"] === undefined
-        ? fallbackBindings["ai.presence.working"]
-        : bindings["ai.presence.working"],
-      availableActionGroupIds,
-      actionGroupModeById,
-    ),
-  };
+    );
+    return nextBindings;
+  }, {} as PetRuntimeTriggerBindings);
 }
 
 function resolveRuntimeTriggerBinding(
@@ -346,6 +407,8 @@ export function createPetRuntimeProjectionFromPreferences(
     | "actionEditorActionGroupSettings"
     | "actionGroups"
     | "actionGroupsV2"
+    | "actionTemplates"
+    | "actionRoutes"
     | "createdActionGroups"
     | "actionGroupMaterialPools"
     | "removedActionEditorActionGroupIds"
@@ -372,6 +435,16 @@ export function createPetRuntimeProjectionFromPreferences(
     preferences.actionGroupsV2,
     preferences.triggerBindings,
   ) ?? preferences.triggerBindings;
+  // Routes are the canonical trigger contract: use the stored routes, or
+  // derive them once from the canonical V2 groups plus the legacy bindings.
+  const actionRoutes = preferences.actionRoutes ??
+    activeSuite?.actionRoutes ??
+    (preferences.actionGroupsV2
+      ? derivePetActionRoutesFromLegacy({
+          actionGroupsV2: preferences.actionGroupsV2,
+          triggerBindings,
+        })
+      : undefined);
 
   return createPetRuntimeProjection({
     appearanceSources,
@@ -405,11 +478,13 @@ export function createPetRuntimeProjectionFromPreferences(
             !hasDefaultSystemMultiMaterialPool(pool.actionGroupId))
         );
       }) ?? preferences.actionGroupMaterialPools,
+    actionTemplates: preferences.actionTemplates ?? activeSuite?.actionTemplates,
     removedActionEditorActionGroupIds:
       actionGroupsV2Projection?.removedActionEditorActionGroupIds ??
       preferences.removedActionEditorActionGroupIds ??
       [],
     triggerBindings,
+    actionRoutes,
   });
 }
 

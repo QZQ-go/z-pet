@@ -2,6 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
+import { createPetPerformanceProfile, type PetPerformanceProfile } from '../runtime/pet-performance-profile';
+import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
 import { createActionWorkflowPreviewData, mountActionWorkflowPreview, type WorkflowPreviewState } from './pet-action-workflow-preview';
 
 let dispose: (() => void) | undefined;
@@ -13,15 +15,23 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-function mountPreview() {
-	const data = createActionWorkflowPreviewData();
+function mountPreview(data = createActionWorkflowPreviewData()) {
 	const host = document.createElement('div');
 	let snapshot: WorkflowPreviewState;
-	const preview = mountActionWorkflowPreview(host, data, (next) => { snapshot = next; });
+	let emissions = 0;
+	const preview = mountActionWorkflowPreview(host, data, (next) => { snapshot = next; emissions += 1; });
 	dispose = preview.destroy;
 	const chain = (id: string) => data.viewModel.stateGroups.flatMap(group => group.chains)
 		.find(candidate => candidate.id === id)!;
-	return { host, preview, chain, state: () => snapshot };
+	return { host, preview, chain, data, state: () => snapshot, emissions: () => emissions };
+}
+
+function createTemplatePreviewData(templateId: string, performanceProfile?: PetPerformanceProfile, actionGroupId = 'rest-phone') {
+	const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+	suite.actionGroups = suite.actionGroups!.map((group) => group.id === actionGroupId
+		? { ...group, selectedAppliedActionId: templateId }
+		: group);
+	return createActionWorkflowPreviewData(suite, {}, performanceProfile);
 }
 
 describe('action workflow preview session', () => {
@@ -65,13 +75,76 @@ describe('action workflow preview session', () => {
 		expect(state().phase).toBe('idle');
 	});
 
-	it('plays a feedback action once and returns to idle', () => {
-		const { host, preview, chain, state } = mountPreview();
+	it('returns a looping head-pat to idle at the action group hold', () => {
+		const { host, preview, data, chain, state } = mountPreview();
+		const holdMs = data.projection.actionGroups.find((group) => group.slot === 'feedback-head-pat')!.editable.durationMs;
 		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('once');
+		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(stage.dataset.petAppliedActionId).toBe('happy-sway');
+		expect(stage.dataset.petPlaybackMode).toBe('loop');
 		expect(state().phase).toBe('action');
-		vi.advanceTimersByTime(5_000);
+		vi.advanceTimersByTime(holdMs - PET_FLIP_TRANSITION_MS - 1);
+		expect(state().phase).toBe('action');
+		vi.advanceTimersByTime(1);
+		expect(state().phase).toBe('fallback');
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('idle');
+	});
+
+	it.each(['happy-sway', 'sleepy-float', 'smug-tilt', 'soft-breath', 'thinking-tilt'])('preserves %s loop motion on an adapted action group', (templateId) => {
+		const { host, preview, data, state } = mountPreview(createTemplatePreviewData(templateId));
+		const action = data.viewModel.stateGroups.flatMap((group) => group.chains)
+			.find((chain) => chain.action.id === 'rest-phone')!.action;
+		preview.playAction(action);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(stage.classList.contains('pet--rest-phone')).toBe(true);
+		expect(stage.dataset.petAppliedActionId).toBe(templateId);
+		expect(stage.dataset.petPlaybackMode).toBe('loop');
+		if (templateId === 'sleepy-float' || templateId === 'thinking-tilt') {
+			expect(stage.dataset.petEffectPresets).toContain('soft-opacity-breath');
+		}
+		const holdMs = data.projection.actionGroups.find((group) => group.id === 'rest-phone')!.editable.durationMs;
+		vi.advanceTimersByTime(holdMs - PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('fallback');
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('idle');
+	});
+
+	it('uses the host low-power profile when rendering a loop preview', () => {
+		const data = createTemplatePreviewData('sleepy-float', createPetPerformanceProfile('mac', { powerMode: 'low-power' }));
+		const { host, preview, state } = mountPreview(data);
+		const action = data.viewModel.stateGroups.flatMap((group) => group.chains)
+			.find((chain) => chain.action.id === 'rest-phone')!.action;
+		preview.playAction(action);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(stage.dataset.petPlaybackMode).toBe('loop');
+		expect(stage.dataset.petEffectPresets).toBe('translate-y-bob');
+		expect(state().phase).toBe('action');
+	});
+
+	it.each([
+		{ templateId: 'peek-out', playback: 'once' },
+		{ templateId: 'happy-sway', playback: 'loop' },
+	].flatMap((template) => ['feedback-head-pat', 'expression-crying', 'rest-phone'].map((actionGroupId) => ({
+		...template, actionGroupId,
+	}))))('uses $templateId playback unchanged on $actionGroupId', ({ templateId, playback, actionGroupId }) => {
+		const { host, preview, data, state } = mountPreview(createTemplatePreviewData(templateId, undefined, actionGroupId));
+		const action = data.viewModel.stateGroups.flatMap((group) => group.actions)
+			.find((candidate) => candidate.id === actionGroupId)!;
+		preview.playAction(action);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
+		expect(stage.dataset.petAppliedActionId).toBe(templateId);
+		expect(stage.dataset.petPlaybackMode).toBe(playback);
+		expect(stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		vi.advanceTimersByTime(1800);
+		expect(state().phase).toBe(playback === 'loop' ? 'action' : 'hold');
+		const holdMs = data.projection.actionGroups.find((group) => group.id === actionGroupId)!.editable.durationMs;
+		vi.advanceTimersByTime(holdMs - PET_FLIP_TRANSITION_MS - 1800);
+		expect(state().phase).toBe('fallback');
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(state().phase).toBe('idle');
 	});
@@ -84,5 +157,47 @@ describe('action workflow preview session', () => {
 		expect(state().phase).toBe('error');
 		expect(state().message).toBe('素材加载失败');
 		expect(host.querySelector('.pet-stage')?.classList.contains('pet--idle')).toBe(true);
+	});
+
+	it('lands repeated chain requests on the latest chain after stopping the previous one', () => {
+		const { host, preview, chain, state } = mountPreview();
+		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
+		vi.advanceTimersByTime(1_000);
+		expect(state().chain?.action.id).toBe('feedback-head-pat');
+		preview.play(chain('chain-pet-click.body-feedback-shy'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(state().phase).toBe('action');
+		expect(state().chain?.action.id).toBe('feedback-shy');
+		expect(state().lastChain?.action.id).toBe('feedback-shy');
+		expect(host.querySelector('.pet-stage')?.classList.contains('pet--feedback-shy')).toBe(true);
+	});
+
+	it('replays the last chain after a once playback settles back to idle', () => {
+		const { preview, chain, state } = mountPreview();
+		preview.play(chain('chain-context-menu.feedback-feedback-phone-call'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS + 5_000 + PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('idle');
+		expect(state().chain).toBeNull();
+		preview.replay();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('action');
+		expect(state().chain?.action.id).toBe('feedback-phone-call');
+	});
+
+	it('clears the stage and freezes emissions after destroy', () => {
+		const { host, preview, chain, state, emissions } = mountPreview();
+		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(state().phase).toBe('action');
+		preview.destroy();
+		dispose = undefined;
+		expect(host.querySelector('.pet-stage')).toBeNull();
+		const frozen = emissions();
+		vi.advanceTimersByTime(60_000);
+		expect(emissions()).toBe(frozen);
+		preview.play(chain('chain-pet-click.body-feedback-shy'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(emissions()).toBe(frozen);
+		expect(state().phase).toBe('action');
 	});
 });

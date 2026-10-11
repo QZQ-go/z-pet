@@ -89,18 +89,20 @@ function resolveActionEditorPickerAppliedItemId({
   appearance,
   systemItems,
   galleryItems,
+  fallbackToFirstItem,
 }: {
   slot: PetVisualSlot;
   appearance: PetAppearanceConfig;
   systemItems: readonly PetSystemGalleryItem[];
   galleryItems: readonly PetGalleryItem[];
+  fallbackToFirstItem: boolean;
 }): string | null {
   const appliedSrc = resolveAssetForSlot(appearance, slot).src;
   const combinedItems = [...galleryItems, ...systemItems];
 
   return (
     combinedItems.find((item) => item.src === appliedSrc)?.id ??
-    systemItems.find((item) => item.id === slot)?.id ??
+    (fallbackToFirstItem ? systemItems.find((item) => item.id === slot)?.id : null) ??
     null
   );
 }
@@ -109,21 +111,23 @@ export function resolveActionEditorPickerAppliedItemIdBySrc({
   imageSrc,
   systemItems,
   galleryItems,
+  fallbackToFirstItem = true,
 }: {
   imageSrc: string;
   systemItems: readonly PetSystemGalleryItem[];
   galleryItems: readonly PetGalleryItem[];
+  fallbackToFirstItem?: boolean;
 }): string | null {
   const normalizedImageSrc = imageSrc.trim();
   const combinedItems = [...galleryItems, ...systemItems];
 
   if (normalizedImageSrc.length === 0) {
-    return combinedItems[0]?.id ?? null;
+    return fallbackToFirstItem ? combinedItems[0]?.id ?? null : null;
   }
 
   return (
     combinedItems.find((item) => item.src.trim() === normalizedImageSrc)?.id ??
-    combinedItems[0]?.id ??
+    (fallbackToFirstItem ? combinedItems[0]?.id : null) ??
     null
   );
 }
@@ -152,20 +156,24 @@ export function resolveActionEditorPickerViewModel({
   slot,
   appearance,
   appliedImageSrc,
+  appliedItemId: requestedAppliedItemId,
   systemItems,
   galleryItems,
   searchQuery,
   preferencesSnapshot,
   currentItemId,
+  fallbackToFirstItem = true,
 }: {
   slot: PetVisualSlot;
   appearance: PetAppearanceConfig;
   appliedImageSrc?: string | null;
+  appliedItemId?: string | null;
   systemItems: readonly PetSystemGalleryItem[];
   galleryItems: readonly PetGalleryItem[];
   searchQuery: string;
   preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
   currentItemId: string | null;
+  fallbackToFirstItem?: boolean;
 }): ActionEditorPickerViewModel {
   const pickerItems = createActionEditorPickerItems({
     systemItems,
@@ -173,19 +181,22 @@ export function resolveActionEditorPickerViewModel({
     searchQuery,
     preferencesSnapshot,
   });
-  const appliedItemId =
-    appliedImageSrc === undefined
-      ? resolveActionEditorPickerAppliedItemId({
-          slot,
-          appearance,
-          systemItems,
-          galleryItems,
-        })
-      : resolveActionEditorPickerAppliedItemIdBySrc({
-          imageSrc: appliedImageSrc ?? "",
-          systemItems,
-          galleryItems,
-        });
+  const appliedItemId = requestedAppliedItemId === undefined
+    ? (appliedImageSrc === undefined
+        ? resolveActionEditorPickerAppliedItemId({
+            slot,
+            appearance,
+            systemItems,
+            galleryItems,
+            fallbackToFirstItem,
+          })
+        : resolveActionEditorPickerAppliedItemIdBySrc({
+            imageSrc: appliedImageSrc ?? "",
+            systemItems,
+            galleryItems,
+            fallbackToFirstItem,
+          }))
+    : findActionEditorPickerItemById([...galleryItems, ...systemItems], requestedAppliedItemId)?.id ?? null;
   const activeCurrentItemId =
     currentItemId ??
     resolveActionEditorPickerDefaultCurrentItemId({
@@ -206,12 +217,20 @@ export function renderActionEditorPickerItemsMarkup({
   activeCurrentItemId,
   appliedItemId,
   preferencesSnapshot,
+  canSelectItem = (item) => Boolean(resolveActionEditorPickerItemAssetRef(item)),
+  searchQuery = "",
 }: Pick<
   ActionEditorPickerViewModel,
   "pickerItems" | "activeCurrentItemId" | "appliedItemId"
 > & {
   preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  canSelectItem?: (item: PetGalleryItem | PetSystemGalleryItem) => boolean;
+  searchQuery?: string;
 }): string {
+  if (pickerItems.length === 0) {
+    return `<p class="pet-ui-compact-empty pet-action-editor-picker__empty" role="status" data-action-editor-picker-empty>${searchQuery.trim() ? "没有匹配的图片" : "图库暂无图片"}</p>`;
+  }
+
   return pickerItems
     .map((item) => {
       const itemId = escapeHtml(item.id);
@@ -223,7 +242,7 @@ export function renderActionEditorPickerItemsMarkup({
 				<button
 					class="pet-action-editor-picker__item"
 					type="button"
-					${resolveActionEditorPickerItemAssetRef(item) ? "" : 'disabled aria-disabled="true"'}
+					${canSelectItem(item) ? "" : 'disabled aria-disabled="true"'}
 					data-action-editor-picker-item="${itemId}"
 					data-action-editor-picker-item-src="${escapeHtml(item.src)}"
 					data-action-editor-picker-item-title="${title}"
@@ -252,6 +271,7 @@ export function mountActionEditorPickerInteractions({
   resolvePickerState,
   getPreferencesSnapshot,
   onSelectItem,
+  canSelectItem = (item) => Boolean(resolveActionEditorPickerItemAssetRef(item)),
 }: {
   pickerRoot: HTMLElement;
   pickerSearchInput: HTMLInputElement;
@@ -262,6 +282,7 @@ export function mountActionEditorPickerInteractions({
   resolvePickerState: () => ActionEditorPickerViewModel;
   getPreferencesSnapshot: () => Pick<PetPreferences, "gallerySystemItemNames">;
   onSelectItem: (itemId: string) => void;
+  canSelectItem?: (item: PetGalleryItem | PetSystemGalleryItem) => boolean;
 }): void {
   const syncPickerSubtree = ({
     replaceGrid,
@@ -289,6 +310,8 @@ export function mountActionEditorPickerInteractions({
       pickerGrid.innerHTML = renderActionEditorPickerItemsMarkup({
         ...pickerState,
         preferencesSnapshot: getPreferencesSnapshot(),
+        canSelectItem,
+        searchQuery,
       });
       attachPickerItemListeners();
       return;
@@ -342,6 +365,13 @@ export function mountActionEditorPickerInteractions({
         setPickerCurrentItem(null);
       });
       item.addEventListener("click", () => {
+        const selectedItem = findActionEditorPickerItemById(
+          resolvePickerState().pickerItems,
+          itemId,
+        );
+        if (item.disabled || !selectedItem || !canSelectItem(selectedItem)) {
+          return;
+        }
         onSelectItem(itemId);
       });
     });
@@ -361,6 +391,7 @@ export function renderActionEditorPicker({
   actionSummary,
   appearance,
   appliedImageSrc,
+  appliedItemId,
   systemItems,
   galleryItems,
   searchQuery,
@@ -368,11 +399,14 @@ export function renderActionEditorPicker({
   preferencesSnapshot,
   variant = "page",
   showHeader = true,
+  canSelectItem,
+  fallbackToFirstItem = true,
 }: {
   slot: PetVisualSlot;
   actionSummary: string;
   appearance: PetAppearanceConfig;
   appliedImageSrc?: string | null;
+  appliedItemId?: string | null;
   systemItems: readonly PetSystemGalleryItem[];
   galleryItems: readonly PetGalleryItem[];
   searchQuery: string;
@@ -380,16 +414,20 @@ export function renderActionEditorPicker({
   preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
   variant?: "page" | "secondary-window";
   showHeader?: boolean;
+  canSelectItem?: (item: PetGalleryItem | PetSystemGalleryItem) => boolean;
+  fallbackToFirstItem?: boolean;
 }): string {
   const viewModel = resolveActionEditorPickerViewModel({
     slot,
     appearance,
     appliedImageSrc,
+    appliedItemId,
     systemItems,
     galleryItems,
     searchQuery,
     preferencesSnapshot,
     currentItemId,
+    fallbackToFirstItem,
   });
 
   return `
@@ -432,6 +470,8 @@ export function renderActionEditorPicker({
 				${renderActionEditorPickerItemsMarkup({
           ...viewModel,
           preferencesSnapshot,
+          canSelectItem,
+          searchQuery,
         })}
 			</div>
 		</section>

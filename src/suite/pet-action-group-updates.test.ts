@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultTemplateSeededSuite } from '../state/pet-system-suite-template';
-import { updatePetActionGroupState } from './pet-action-group-updates';
+import { projectPetActionGroupState, updatePetActionGroupState } from './pet-action-group-updates';
 import { loadPetPreferences, savePetPreferences, sanitizePetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
 import { updateActiveSuite } from '../state/pet-preferences-service-state';
 import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
 import type { PetActionEditorResolvedActionGroupMaterialPool } from './pet-action-editor-model';
+import { clonePetActionRoutesV1 } from './pet-action-routes';
 
 function storage() {
   const values = new Map<string, string>();
@@ -15,6 +16,14 @@ function storage() {
 }
 
 describe('canonical action group updates', () => {
+  it('keeps the canonical material pool when only a reference URL cache changes', () => {
+    const suite = projectPetActionGroupState(createDefaultTemplateSeededSuite());
+    const updated = updatePetActionGroupState(suite, {
+      actionGroups: suite.actionGroups?.map((group) => ({ ...group, imageSrc: '/assets/resolved-cache.webp' })),
+    });
+    expect(updated.actionGroupsV2?.groups.map((group) => group.visual.materialPool))
+      .toEqual(suite.actionGroupsV2?.groups.map((group) => group.visual.materialPool));
+  });
   it('keeps imported materials playable through pool edits, save and reload', () => {
     const ref = { type: 'user' as const, assetId: 'user:imported/whale/feedback-shy' };
     const src = 'asset://local/imported/whale/feedback-shy.webp';
@@ -111,7 +120,12 @@ describe('canonical action group updates', () => {
     expect(loaded.actionGroupsV2).toEqual(canonical);
     expect(loaded.actionGroups?.find((group) => group.id === phone.id)?.durationMs).toBe(7300);
     expect(loaded.actionGroupMaterialPools?.find((pool) => pool.actionGroupId === phone.id)?.materialRefs).toEqual([
-      { assetRef: phone.visual.materialPool.materials[0].assetRef, enabled: false },
+      {
+        assetRef: phone.visual.materialPool.materials[0].assetRef,
+        enabled: false,
+        weight: 3,
+        tags: ['custom'],
+      },
     ]);
     savePetPreferences(store, { ...loaded, petScale: 1.2 });
     expect(loadPetPreferences(store).actionGroupsV2).toEqual(canonical);
@@ -162,5 +176,73 @@ describe('canonical action group updates', () => {
     });
     savePetPreferences(store, { ...saved, ...empty });
     expect(loadPetPreferences(store).actionGroupsV2!.groups.find((group) => group.id === phone.id)?.visual.materialPool.materials).toEqual([]);
+  });
+
+  it('keeps canonical multi-target routes and completion through legacy projections and reload', () => {
+    const store = storage();
+    const initial = loadPetPreferences(store);
+    const route = {
+      id: 'route:custom-feedback',
+      trigger: { token: 'pet-click.body' as const, eligibilityRef: 'eligibility/cooldown' },
+      selection: {
+        type: 'pool' as const,
+        actionGroupIds: ['feedback-shy', 'feedback-phone-call'],
+        policy: 'shuffle-bag' as const,
+        avoidImmediateRepeat: true,
+      },
+      completion: { type: 'return' as const, target: 'previous' as const },
+    };
+    const routes = {
+      version: 1 as const,
+      routes: [route],
+    };
+
+    const next = updatePetActionGroupState(initial, { actionRoutes: routes });
+    expect(next.actionRoutes).toEqual(routes);
+    expect(next.actionGroupsV2?.groups.find((group) => group.id === 'feedback-shy')?.behavior.trigger.triggerRef)
+      .toBe('pet-click.body');
+    expect(next.actionGroupsV2?.groups.find((group) => group.id === 'feedback-phone-call')?.behavior.trigger.triggerRef)
+      .toBe('pet-click.body');
+
+    savePetPreferences(store, { ...initial, ...next });
+    const reloaded = loadPetPreferences(store);
+    expect(reloaded.actionRoutes).toEqual(clonePetActionRoutesV1(routes));
+    expect(reloaded.actionRoutes?.routes[0]?.completion).toEqual({ type: 'return', target: 'previous' });
+    expect(reloaded.triggerBindings['pet-click.body']).toBe('feedback-shy');
+  });
+
+  it('prunes a route target only after its action group is removed', () => {
+    const initial = loadPetPreferences(storage());
+    const route = {
+      version: 1 as const,
+      routes: [{
+        id: 'route:custom-pool',
+        trigger: { token: 'pet-click.body' as const },
+        selection: {
+          type: 'pool' as const,
+          actionGroupIds: ['feedback-shy', 'feedback-phone-call'],
+          policy: 'shuffle-bag' as const,
+          avoidImmediateRepeat: true,
+        },
+        completion: { type: 'return' as const, target: 'idle' as const },
+      }],
+    };
+    const routed = updatePetActionGroupState(initial, { actionRoutes: route });
+    const pruned = updatePetActionGroupState({ ...initial, ...routed }, {
+      actionGroupsV2: {
+        ...routed.actionGroupsV2!,
+        groups: routed.actionGroupsV2!.groups.map((group) => group.id === 'feedback-phone-call'
+          ? { ...group, lifecycle: { state: 'removed' as const } }
+          : group),
+      },
+    });
+    expect(pruned.actionRoutes?.routes[0]?.selection).toEqual({
+      type: 'pool',
+      actionGroupIds: ['feedback-shy'],
+      policy: 'shuffle-bag',
+      avoidImmediateRepeat: true,
+    });
+    expect(pruned.actionGroupsV2?.groups.find((group) => group.id === 'feedback-phone-call')?.lifecycle.state)
+      .toBe('removed');
   });
 });

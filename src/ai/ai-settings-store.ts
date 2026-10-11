@@ -6,8 +6,10 @@ import {
 import {
   getAiServicePreset,
   inferAiServicePresetId,
+  isAiCredentialPolicy,
   isAiServicePresetId,
   normalizeAiServiceBaseURL,
+  type AiCredentialPolicy,
   type AiServicePresetId,
 } from "./ai-service-preset-catalog"
 import type { AiModelDiscoveryConfig } from "./ai-model-discovery"
@@ -30,9 +32,32 @@ export type AiSettingsSnapshot = {
   modelId: string
   apiFormat?: AiApiFormat
   baseURL?: string
+  /** ZP-2026-0087：自定义 OpenAI 兼容服务的连接级认证模式覆盖；其余预设忽略。 */
+  authPolicy?: AiCredentialPolicy
   credentialRef?: AiCredentialRef
   modelDiscovery?: AiModelDiscoveryConfig
   models?: AiConnectionModel[]
+  /** ZP-2026-0088：连接级远端发现状态（目录版本、最近发现时间与失效原因）。 */
+  discovery?: AiConnectionDiscoveryRecord
+}
+
+/**
+ * ZP-2026-0088：远端模型目录的连接级事实。只记录"上次刷新发生了什么"，
+ * 不代表服务端当前真实目录；刷新失败不清除已保存模型。
+ */
+export type AiConnectionDiscoveryRecord = {
+  /** 最近一次刷新成功时间；成功时与 lastRefreshAt 一致。 */
+  lastSeenAt?: string
+  /** 最近一次刷新尝试时间（无论成败）。 */
+  lastRefreshAt?: string
+  /** 最近一次刷新失败类别；下次成功后清除。 */
+  errorKind?: AiChatErrorKind
+  /** 最近一次刷新的 HTTP 状态码（仅数字，不含响应体）。 */
+  statusCode?: number
+  /** 最近一次成功发现的远端模型数量。 */
+  modelCount?: number
+  /** 远端目录内容版本（按排序后的模型 ID 摘要生成，仅用于对比目录是否变化）。 */
+  catalogVersion?: string
 }
 
 export type AiConnectionModelSource = "recommended" | "remote" | "manual" | "legacy"
@@ -192,7 +217,10 @@ function sanitizeAiModelApiFormat(providerId: AiTextStreamProviderId, value: unk
     return undefined
   }
 
-  if (providerId === "openai-compatible" && value === "anthropic-messages") {
+  if (
+    providerId === "openai-compatible"
+    && (value === "anthropic-messages" || value === "gemini-generate-content")
+  ) {
     return value
   }
 
@@ -239,6 +267,70 @@ function sanitizeAiServicePresetId(
 
 function sanitizeAiCredentialRef(value: unknown): AiCredentialRef | undefined {
   return isAiCredentialRef(value) ? value : undefined
+}
+
+function readOptionalStatusCode(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 999) {
+    return undefined
+  }
+
+  return Math.round(value)
+}
+
+function readOptionalNonNegativeInteger(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return undefined
+  }
+
+  return Math.floor(value)
+}
+
+function sanitizeAiConnectionDiscoveryRecord(
+  value: unknown,
+): AiConnectionDiscoveryRecord | undefined {
+  const candidate = readRecord(value)
+  const record: AiConnectionDiscoveryRecord = {}
+  const lastSeenAt = readOptionalTrimmedString(candidate.lastSeenAt)
+  const lastRefreshAt = readOptionalTrimmedString(candidate.lastRefreshAt)
+  const catalogVersion = readOptionalTrimmedString(candidate.catalogVersion)
+  const statusCode = readOptionalStatusCode(candidate.statusCode)
+  const modelCount = readOptionalNonNegativeInteger(candidate.modelCount)
+
+  if (lastSeenAt) {
+    record.lastSeenAt = lastSeenAt
+  }
+  if (lastRefreshAt) {
+    record.lastRefreshAt = lastRefreshAt
+  }
+  if (isAiChatErrorKind(candidate.errorKind)) {
+    record.errorKind = candidate.errorKind
+  }
+  if (statusCode) {
+    record.statusCode = statusCode
+  }
+  if (modelCount !== undefined) {
+    record.modelCount = modelCount
+  }
+  if (catalogVersion) {
+    record.catalogVersion = catalogVersion
+  }
+
+  return Object.keys(record).length > 0 ? record : undefined
+}
+
+/**
+ * ZP-2026-0087：只持久化自定义 OpenAI 兼容服务的非默认认证模式。
+ * "required" 是预设默认，保持省略以兼容既有持久化结构；其余预设忽略覆盖。
+ */
+function sanitizeAiAuthPolicy(
+  servicePresetId: AiServicePresetId | undefined,
+  value: unknown,
+): AiCredentialPolicy | undefined {
+  if (servicePresetId !== "custom-openai-compatible" || !isAiCredentialPolicy(value)) {
+    return undefined
+  }
+
+  return value === "required" ? undefined : value
 }
 
 function readRecord(value: unknown): Record<string, unknown> {
@@ -490,6 +582,11 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
     snapshot.baseURL = normalizedBaseURL || servicePreset?.defaultBaseURL || provider.defaultBaseURL
   }
 
+  const authPolicy = sanitizeAiAuthPolicy(servicePresetId, candidate.authPolicy)
+  if (authPolicy) {
+    snapshot.authPolicy = authPolicy
+  }
+
   const credentialRef = sanitizeAiCredentialRef(candidate.credentialRef)
   if (credentialRef) {
     snapshot.credentialRef = credentialRef
@@ -498,6 +595,11 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
   const modelDiscovery = sanitizeAiModelDiscoveryConfig(candidate.modelDiscovery)
   if (modelDiscovery) {
     snapshot.modelDiscovery = modelDiscovery
+  }
+
+  const discovery = sanitizeAiConnectionDiscoveryRecord(candidate.discovery)
+  if (discovery) {
+    snapshot.discovery = discovery
   }
 
   return snapshot
@@ -823,8 +925,16 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
     snapshot.baseURL = activeConfiguration.baseURL
   }
 
+  if (activeConfiguration.authPolicy) {
+    snapshot.authPolicy = activeConfiguration.authPolicy
+  }
+
   if (activeConfiguration.modelDiscovery) {
     snapshot.modelDiscovery = { ...activeConfiguration.modelDiscovery }
+  }
+
+  if (activeConfiguration.discovery) {
+    snapshot.discovery = { ...activeConfiguration.discovery }
   }
 
   return snapshot

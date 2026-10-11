@@ -334,6 +334,68 @@ fn revision_and_exact_ids_detect_other_window_appends() {
 }
 
 #[test]
+fn simultaneous_window_appends_keep_one_canonical_tail_after_reopen() {
+    let (root, mut connection) = database();
+    create(&mut connection, "s");
+    append(&mut connection, "s", "u", None);
+    drop(connection);
+
+    let database_path = root.join("chat.sqlite");
+    let mut left = Connection::open(&database_path).unwrap();
+    let mut right = Connection::open(&database_path).unwrap();
+    for writer in [&left, &right] {
+        writer
+            .busy_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        writer.pragma_update(None, "foreign_keys", "ON").unwrap();
+    }
+    let barrier = std::sync::Barrier::new(2);
+    let results = std::thread::scope(|scope| {
+        let left = scope.spawn(|| {
+            let mut input = message("s", "a-left", Some("u"));
+            input.expected_history_revision = Some(0);
+            barrier.wait();
+            append_chat_message(&mut left, &input)
+        });
+        let right = scope.spawn(|| {
+            let mut input = message("s", "a-right", Some("u"));
+            input.expected_history_revision = Some(0);
+            barrier.wait();
+            append_chat_message(&mut right, &input)
+        });
+        [left.join().unwrap(), right.join().unwrap()]
+    });
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    assert_eq!(results.iter().filter(|result| result.is_err()).count(), 1);
+    assert_eq!(
+        results
+            .iter()
+            .find_map(|result| result.as_ref().err().map(String::as_str)),
+        Some(CONFLICT)
+    );
+    let winner = results
+        .iter()
+        .find_map(|result| result.as_ref().ok())
+        .unwrap();
+    drop(left);
+    drop(right);
+
+    let reopened = Connection::open(database_path).unwrap();
+    let session = get(&reopened, "s");
+    assert_eq!(ids(&session), ["u".to_string(), winner.id.clone()]);
+    assert_eq!(session.messages[1].content, winner.content);
+    assert_eq!(session.messages[1].parent_id.as_deref(), Some("u"));
+    assert_eq!(session.messages[1].sequence, Some(1));
+    assert_eq!(
+        session.current_message_id.as_deref(),
+        Some(winner.id.as_str())
+    );
+    assert_eq!(session.history_revision, 0);
+    drop(reopened);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn linear_sequence_and_attempt_identity_survive_reopen_and_retry_tail_removal() {
     let (root, mut connection) = database();
     create(&mut connection, "s");

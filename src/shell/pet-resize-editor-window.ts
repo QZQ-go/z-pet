@@ -1,7 +1,7 @@
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { currentMonitor, monitorFromPoint, type Monitor } from "@tauri-apps/api/window";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import { PET_RESIZE_EDITOR_INIT_EVENT } from "../resize-editor/events";
+import { emitPetResizeEditorEvent, PET_RESIZE_EDITOR_INIT_EVENT } from "../resize-editor/events";
 import type { PhysicalPoint } from "./pet-window";
 
 export const PET_RESIZE_EDITOR_WINDOW_LABEL = "pet-resize-editor";
@@ -221,7 +221,7 @@ export async function openPetResizeEditorWindow({
 			await existingWindow.show();
 			await existingWindow.setFocus();
 			if (initPayload !== undefined) {
-				await existingWindow.emit(PET_RESIZE_EDITOR_INIT_EVENT, initPayload);
+				await emitPetResizeEditorEvent(PET_RESIZE_EDITOR_INIT_EVENT, initPayload);
 			}
 			return overlay;
 		}
@@ -284,7 +284,7 @@ export async function emitPetResizeEditorInitPayload(
 			return false;
 		}
 
-		await existingWindow.emit(PET_RESIZE_EDITOR_INIT_EVENT, initPayload);
+		await emitPetResizeEditorEvent(PET_RESIZE_EDITOR_INIT_EVENT, initPayload);
 		return true;
 	} catch (error) {
 		recordRendererDiagnostic({

@@ -18,6 +18,29 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+#[test]
+fn ipc_hatch_paths_are_bound_to_one_managed_task() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("hatch-tasks");
+    let task = root.join("hatch-abc123");
+    let run = task.join("run");
+    fs::create_dir_all(&run).unwrap();
+    let canonical_run = run.canonicalize().unwrap();
+    assert_eq!(resolve_managed_hatch_run_dir(&root, run.to_str().unwrap()).unwrap(), canonical_run);
+    let outside = temp.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    assert!(resolve_managed_hatch_run_dir(&root, outside.to_str().unwrap()).is_err());
+    assert!(resolve_managed_hatch_run_dir(&root, task.to_str().unwrap()).is_err());
+    assert!(validate_hatch_package_output_for_run(&canonical_run, Some(task.join("pet.zpet").to_str().unwrap())).is_ok());
+    assert!(validate_hatch_package_output_for_run(&canonical_run, Some(temp.path().join("other.zpet").to_str().unwrap())).is_err());
+    #[cfg(unix)] {
+        std::os::unix::fs::symlink(&outside, task.join("pet.zpet")).unwrap();
+        assert!(validate_hatch_package_output_for_run(&canonical_run, Some(task.join("pet.zpet").to_str().unwrap())).is_err());
+        std::os::unix::fs::symlink(&task, root.join("hatch-alias")).unwrap();
+        assert!(resolve_managed_hatch_run_dir(&root, root.join("hatch-alias/run").to_str().unwrap()).is_err());
+    }
+}
+
 struct WaitingFakeChild {
     killed: bool,
     waited: bool,
@@ -274,6 +297,106 @@ fn write_minimal_run(run_dir: &Path) {
 
 mod reference_staging {
     use super::*;
+
+    #[test]
+    fn hatch_task_create_persists_interaction_profile() {
+        let root = create_test_root();
+        let snapshot = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "守夜人",
+                "interactionProfile": {
+                    "relationship": "  高冷的男性守夜人，公事公办  ",
+                    "upperBodyClick": "observe",
+                    "lowerBodyClick": "none",
+                    "freeActivity": ["rest-tiptoe", "rest-looking"],
+                    "forbiddenStates": ["shy"],
+                },
+            }),
+        )
+        .expect("task with valid profile should be created");
+
+        assert_eq!(snapshot["interaction"]["origin"], "hatch-profile");
+        assert_eq!(
+            snapshot["interaction"]["relationship"],
+            "高冷的男性守夜人，公事公办"
+        );
+        assert_eq!(snapshot["interaction"]["upperBodyClick"], "observe");
+        assert_eq!(snapshot["interaction"]["lowerBodyClick"], "none");
+        assert_eq!(snapshot["interaction"]["forbiddenStates"], json!(["shy"]));
+
+        let task_id = snapshot["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let run_dir = root
+            .join(task_id)
+            .join("run")
+            .canonicalize()
+            .expect("run dir should resolve");
+        let request =
+            read_required_run_json(&run_dir, "zpet_request.json").expect("request should read");
+        assert_eq!(request["pet"]["interaction"]["upperBodyClick"], "observe");
+        assert_eq!(request["pet"]["interaction"]["lowerBodyClick"], "none");
+        assert_eq!(
+            request["pet"]["interaction"]["forbiddenStates"],
+            json!(["shy"])
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_create_rejects_invalid_interaction_profiles() {
+        let root = create_test_root();
+        let invalid_profiles = [
+            json!({"salute": "always"}),
+            json!({"relationship": "长".repeat(201)}),
+            json!({"relationship": "bad\u{7f}value"}),
+            json!({"relationship": "bad\u{0}value"}),
+            json!({"upperBodyClick": "flirt"}),
+            json!({"relationship": "see https://example.test/key"}),
+            json!({"freeActivity": []}),
+            json!({"freeActivity": ["rest-phone", "rest-phone"]}),
+            json!({"forbiddenStates": []}),
+            json!({"forbiddenStates": ["shy", "shy"]}),
+            json!({}),
+            json!({"lowerBodyClick": "shy", "forbiddenStates": ["shy"]}),
+            json!({"upperBodyClick": "smug", "forbiddenStates": ["smug"]}),
+        ];
+        for profile in invalid_profiles {
+            let result = create_hatch_task_in_root(
+                &root,
+                &json!({
+                    "profileId": "single-image-suite",
+                    "petName": "小Z",
+                    "interactionProfile": profile,
+                }),
+            );
+            assert!(
+                result.is_err(),
+                "expected profile to be rejected: {profile}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn corrupt_persisted_interaction_is_rejected_before_snapshot_and_executor() {
+        let root = create_test_root();
+        let snapshot = create_hatch_task_in_root(&root, &json!({"petName": "fixture"})).unwrap();
+        let task_dir = root.join(snapshot["taskId"].as_str().unwrap());
+        let run_dir = task_dir.join("run").canonicalize().unwrap();
+        let mut request = read_required_run_json(&run_dir, "zpet_request.json").unwrap();
+        request["pet"]["interaction"] = json!({"upperBodyClick": "unknown-route"});
+        write_hatch_run_json(&run_dir.join("zpet_request.json"), &request).unwrap();
+        assert!(load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted).is_err());
+        let executor = FakeHatchTaskExecutor::default();
+        assert!(execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor).is_err());
+        assert!(executor.calls.borrow().is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
 
     #[test]
     fn hatch_task_create_prepares_queued_run_without_paths() {
@@ -1412,5 +1535,75 @@ mod diagnostics_contract {
         assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
 
         let _ = fs::remove_dir_all(root);
+    }
+}
+
+mod app_tool_bridge {
+    use super::*;
+
+    #[test]
+    fn app_tool_status_reports_low_sensitive_snapshot() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({"profileId": "single-image-suite", "petName": "桥接小宠"}),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"].as_str().expect("task id").to_owned();
+
+        let status = app_tool_hatch_status(&root, &task_id).expect("status should load");
+        assert_eq!(status["taskId"], json!(task_id));
+        assert_eq!(status["status"], json!("queued"));
+        assert!(status.get("runDir").is_none() || status["runDir"].is_null());
+
+        let missing = app_tool_hatch_status(&root, "hatch-doesnotexist");
+        assert!(missing.is_err());
+        let invalid = app_tool_hatch_status(&root, "../escape");
+        assert!(invalid.is_err());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn app_tool_cancel_writes_the_marker_and_reports_cancelled() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({"profileId": "single-image-suite", "petName": "取消小宠"}),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"].as_str().expect("task id").to_owned();
+
+        let snapshot = app_tool_hatch_cancel(&root, &task_id).expect("cancel should succeed");
+        assert_eq!(snapshot["status"], json!("cancelled"));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn app_tool_package_path_requires_a_finished_package() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({"profileId": "single-image-suite", "petName": "打包小宠"}),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"].as_str().expect("task id").to_owned();
+
+        let early = app_tool_hatch_package_path(&root, &task_id);
+        assert!(early.is_err());
+
+        let package = root.join(&task_id).join(HATCH_TASK_PACKAGE_FILE_NAME);
+        fs::write(&package, b"fake-zpet-bytes").expect("package should be written");
+        let resolved = app_tool_hatch_package_path(&root, &task_id).expect("package resolves");
+        assert!(resolved.ends_with(HATCH_TASK_PACKAGE_FILE_NAME));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_root_for_app_data_joins_the_directory() {
+        let root = hatch_task_root_for_app_data(std::path::Path::new("/app-data"));
+        assert_eq!(root, std::path::PathBuf::from("/app-data/hatch-tasks"));
     }
 }

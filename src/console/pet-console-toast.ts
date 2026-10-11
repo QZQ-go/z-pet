@@ -58,17 +58,17 @@ function renderToastMarkup(toast: StoredPetConsoleToast): string {
 
 	return `
 		<li class="${PET_CONSOLE_UI_CLASSES.toast}" data-console-toast-item="${toast.id}" data-tone="${toast.tone}">
-			<div class="pet-console-toast__copy">
-				<p class="pet-console-toast__eyebrow">${getToastToneLabel(toast.tone)}</p>
-				<p class="pet-console-toast__title">${escapedTitle}</p>
-				${toast.message.length > 0 ? `<p class="pet-console-toast__message">${escapedMessage}</p>` : ''}
+			<div class="pet-ui-toast__copy pet-console-toast__copy">
+				<p class="pet-ui-toast__eyebrow pet-console-toast__eyebrow">${getToastToneLabel(toast.tone)}</p>
+				<p class="pet-ui-toast__title pet-console-toast__title">${escapedTitle}</p>
+				${toast.message.length > 0 ? `<p class="pet-ui-toast__message pet-console-toast__message">${escapedMessage}</p>` : ''}
 			</div>
-			<div class="pet-console-toast__actions">
+			<div class="pet-ui-toast__actions pet-console-toast__actions">
 				${
 					toast.action
 						? `
 							<button
-								class="pet-console-toast__action"
+								class="pet-ui-button pet-ui-button--ghost pet-ui-toast__action pet-console-toast__action"
 								type="button"
 								data-console-toast-action="${toast.id}"
 							>
@@ -78,7 +78,7 @@ function renderToastMarkup(toast: StoredPetConsoleToast): string {
 						: ''
 				}
 				<button
-					class="pet-console-toast__dismiss"
+					class="pet-ui-button pet-ui-toast__dismiss pet-console-toast__dismiss"
 					type="button"
 					data-console-toast-dismiss="${toast.id}"
 					aria-label="关闭通知：${escapedTitle}"
@@ -97,7 +97,7 @@ export function createPetConsoleToastController(
 	container.innerHTML = `
 		<div class="${PET_CONSOLE_UI_CLASSES.toastRegion}" data-console-toast-region aria-label="设置反馈通知">
 			<div
-				class="pet-console-toast-region__announcer"
+				class="pet-ui-toast-region__announcer pet-console-toast-region__announcer"
 				data-console-toast-announcer
 				role="status"
 				aria-live="polite"

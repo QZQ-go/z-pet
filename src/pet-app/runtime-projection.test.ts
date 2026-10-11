@@ -7,12 +7,60 @@ import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import type { PetActionGroupMaterialPool } from "../state/pet-preferences";
+import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
+import { getAppliedPetActionForMode } from "../runtime/pet-applied-actions";
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
 }
 
 describe("createPetRuntimeProjection", () => {
+	it.each(['', 'missing-template'])("preserves an unavailable idle template %s without enabling default motion", (selectedAppliedActionId) => {
+		const projection = createPetRuntimeProjection({
+			appearanceSources: {},
+			actionEditorActionGroupSettings: { idle: { durationMs: 5_000, selectedAppliedActionId } },
+		});
+		expect(projection.availableActionGroupModes).toContain('idle');
+		expect(projection.actionGroups.find((group) => group.slot === 'idle')?.summary.selectedTemplateFailureReason).toBeTruthy();
+		expect(projection.selectedAppliedActionIds.idle).toBe(selectedAppliedActionId);
+		expect(getAppliedPetActionForMode('idle', projection.selectedAppliedActionIds.idle)).toBeNull();
+	});
+
+	it.each(['', 'missing-template', 'slow-blink'])("disables an action group whose explicit template %s cannot run", (selectedAppliedActionId) => {
+		const projection = createPetRuntimeProjection({
+			appearanceSources: { 'rest-phone': '/phone.webp' },
+			actionEditorActionGroupSettings: { 'rest-phone': { durationMs: 5_000, selectedAppliedActionId } },
+			triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS, 'scheduler.free-activity': 'rest-phone' },
+		});
+		expect(projection.actionGroups.some((group) => group.id === 'rest-phone')).toBe(false);
+		expect(projection.freeActivityActionGroups.some((group) => group.id === 'rest-phone')).toBe(false);
+		expect(projection.availableActionGroupModes).not.toContain('rest-phone');
+		expect(projection.triggerBindings['scheduler.free-activity']).toBeNull();
+	});
+
+	it("carries suite-owned templates into runtime action-group projections", () => {
+		const projection = createPetRuntimeProjection({
+			appearanceSources: { working: "data:image/png;base64,working" },
+			actionEditorActionGroupSettings: {
+				working: { durationMs: 5000, selectedAppliedActionId: "user/tiny-cheer" },
+			},
+			actionTemplates: [{
+				schemaVersion: 1,
+				id: "user/tiny-cheer",
+				display: { label: "小小欢呼" },
+				baseSlot: "idle",
+				motion: { effectPresets: ["scale-pulse"], playbackType: "once", motionCycleMs: 900 },
+			}],
+		});
+		const working = projection.actionGroups.find((group) => group.slot === "working");
+
+		expect(projection.actionTemplates).toHaveLength(1);
+		expect(working?.summary).toMatchObject({
+			runtimeSelectedAppliedActionId: "user/tiny-cheer",
+			selectedAppliedActionLabel: "小小欢呼",
+		});
+	});
+
   it("projects created free-activity groups into the runtime-facing candidate list", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
@@ -451,7 +499,7 @@ describe("createPetRuntimeProjection", () => {
           stateGroupId: "user-feedback",
           visualSlot: "feedback-shy",
           durationMs: 7_000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       ],
       createdActionGroups: [],
@@ -463,7 +511,7 @@ describe("createPetRuntimeProjection", () => {
       "feedback-shy",
     ]);
     expect(projection.selectedAppliedActionIds["feedback-shy"]).toBe(
-      "panic-shake",
+      "expression-angry-pop",
     );
   });
 
@@ -488,7 +536,7 @@ describe("createPetRuntimeProjection", () => {
       actionEditorActionGroupSettings: {
         "feedback-shy": {
           durationMs: 7000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       },
       createdActionGroups: [],
@@ -496,9 +544,9 @@ describe("createPetRuntimeProjection", () => {
 
     expect(projection.selectedAppliedActionIds.idle).toBeNull();
     expect(projection.selectedAppliedActionIds["feedback-shy"]).toBe(
-      "panic-shake",
+      "expression-angry-pop",
     );
-    expect(projection.selectedAppliedActionIds["rest-phone"]).toBe("paw-tap");
+    expect(projection.selectedAppliedActionIds["rest-phone"]).toBe("expression-angry-pop");
   });
 });
 
@@ -527,7 +575,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
       actionEditorActionGroupSettings: {
         "feedback-shy": {
           durationMs: 7000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       },
       actionGroups: [
@@ -543,7 +591,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
           stateGroupId: "user-feedback",
           visualSlot: "feedback-shy",
           durationMs: 7_000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       ],
       createdActionGroups: [
@@ -597,7 +645,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
       actionEditorActionGroupSettings: {
         "feedback-shy": {
           durationMs: 7_000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       },
       actionGroups: [
@@ -606,7 +654,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
           stateGroupId: "user-feedback",
           visualSlot: "feedback-shy",
           durationMs: 7_000,
-          selectedAppliedActionId: "panic-shake",
+          selectedAppliedActionId: "expression-angry-pop",
         },
       ],
       actionGroupsV2: {

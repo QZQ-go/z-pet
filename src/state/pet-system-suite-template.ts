@@ -8,6 +8,7 @@ import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtim
 import {
   DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS,
   DEFAULT_SYSTEM_ASSET_IDS,
+  DEFAULT_SYSTEM_AVATAR_ASSET_ID,
 } from '../asset-store/pet-asset-registry';
 import { materializePetSuiteActionGroupsV2, projectPetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
 import {
@@ -75,6 +76,15 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
   id: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
   version: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   createWorkingSuite(overrides = {}) {
+    const defaultPersona = createDefaultPetAiPersona();
+    // The template owns its avatar through the suite asset ref. Keep the
+    // legacy persona field absent so new saves cannot reintroduce a display
+    // fallback from persona.identity.avatarSrc.
+    const { avatarSrc: _legacyAvatarSrc, ...defaultIdentity } = defaultPersona.identity;
+    const templatePersona = {
+      ...defaultPersona,
+      identity: defaultIdentity,
+    };
     const appearanceRefs = createDefaultSystemSuiteAppearanceRefs();
     const actionEditorActionGroupSettings = {};
     const actionGroups = createDefaultSystemSuiteActionGroups({
@@ -95,6 +105,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       appearanceSources: {},
       appearanceRefs,
       actionEditorActionGroupSettings,
+      actionTemplatePlaybackVersion: 2,
       actionGroups,
       actionGroupsV2: materializePetSuiteActionGroupsV2(projectPetSuiteActionGroupsV2({
         provenance: {
@@ -113,7 +124,11 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       removedActionEditorActionGroupIds: [],
       triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
       galleryItems: createDefaultSystemSuiteGalleryItems(overrides.id ?? DEFAULT_PET_SUITE_ID),
-      aiPersona: createDefaultPetAiPersona(),
+      avatar: {
+        schemaVersion: 1,
+        assetRef: { type: 'system', assetId: DEFAULT_SYSTEM_AVATAR_ASSET_ID },
+      },
+      aiPersona: templatePersona,
     };
   },
 };

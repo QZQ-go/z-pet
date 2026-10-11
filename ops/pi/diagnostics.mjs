@@ -116,3 +116,34 @@ export function diagnosticResponsePreview(value, truncated, contentType) {
   const boundary = Math.max(value.lastIndexOf("\n"), value.lastIndexOf(" "), value.lastIndexOf(","));
   return boundary < 0 ? "[truncated]" : `${value.slice(0, boundary)} [truncated]`;
 }
+
+// Provider failures sometimes return a terse body that carries no reason. Keep a
+// bounded, allowlisted header digest so the failing hop (edge, gateway, upstream)
+// and any rate-limit signal stay visible; credential-bearing names never qualify.
+const RESPONSE_HEADER_NAMES = new Set([
+  "content-type", "content-length", "date", "server", "via", "retry-after",
+  "request-id", "x-request-id", "x-trace-id", "cf-ray", "cf-cache-status", "cf-mitigated",
+]);
+const RESPONSE_HEADER_PREFIXES = ["x-opencode-", "x-ratelimit-", "x-zen-"];
+const UNSAFE_RESPONSE_HEADER = /(?:auth|cookie|token|secret|key|credential|session)/i;
+const MAX_RESPONSE_HEADER_ENTRIES = 16;
+const MAX_RESPONSE_HEADER_VALUE_CHARS = 200;
+
+export function diagnosticResponseHeaders(headers) {
+  let entries;
+  try {
+    entries = typeof headers?.entries === "function" ? [...headers.entries()]
+      : headers && typeof headers === "object" ? Object.entries(headers) : [];
+  } catch { return { omitted: "unreadable-headers" }; }
+
+  const digest = {};
+  let kept = 0;
+  for (const [rawName, rawValue] of entries) {
+    const name = String(rawName).toLowerCase().slice(0, 64);
+    if (UNSAFE_RESPONSE_HEADER.test(name)) continue;
+    if (!RESPONSE_HEADER_NAMES.has(name) && !RESPONSE_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix))) continue;
+    if (kept++ >= MAX_RESPONSE_HEADER_ENTRIES) break;
+    digest[name] = String(rawValue).slice(0, MAX_RESPONSE_HEADER_VALUE_CHARS);
+  }
+  return kept ? digest : { omitted: "no-allowlisted-headers" };
+}

@@ -8,8 +8,9 @@ use super::providers::{
     supports_openai_chat_completions_pet_action_tools,
 };
 use super::routing::{
-    create_ai_chat_command_error, normalize_legacy_ai_provider_input,
-    normalize_openai_compatible_base_url, resolve_native_ai_api_format, validate_ai_provider_id,
+    create_ai_chat_command_error, missing_openai_base_url_error,
+    normalize_legacy_ai_provider_input, openai_compatible_route_missing_base_url,
+    resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
     is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
@@ -26,6 +27,37 @@ pub(crate) async fn ai_complete_text_chat(
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
+    complete_text_chat_with_credential_lookup(
+        provider_id,
+        model_id,
+        api_format,
+        credential_ref,
+        credential_policy,
+        base_url,
+        enable_pet_action_tools,
+        messages,
+        ai_get_local_credential_for_ref,
+    )
+    .await
+}
+
+// Keep validation and transport selection shared with isolated HTTP tests;
+// only credential lookup is supplied by the native command boundary.
+pub(super) async fn complete_text_chat_with_credential_lookup(
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    credential_policy: Option<String>,
+    base_url: Option<String>,
+    enable_pet_action_tools: Option<bool>,
+    messages: Vec<AiTextOnlyChatMessage>,
+    credential_lookup: impl FnOnce(
+        Option<String>,
+        String,
+        Option<String>,
+    ) -> Result<Option<String>, String>,
+) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
     let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)
@@ -41,6 +73,20 @@ pub(crate) async fn ai_complete_text_chat(
         .to_string();
     let resolved_api_format = resolve_native_ai_api_format(&provider_id, api_format);
     let credential_required = is_ai_credential_required(credential_policy.as_deref());
+
+    if openai_compatible_route_missing_base_url(
+        &provider_id,
+        &resolved_api_format,
+        base_url.as_deref(),
+    ) {
+        return Err(create_ai_chat_command_error(
+            &provider_id,
+            &model_id,
+            &resolved_api_format,
+            base_url.as_deref(),
+            missing_openai_base_url_error(),
+        ));
+    }
 
     if model_id.trim().is_empty() || messages.is_empty() {
         return Err(create_ai_chat_command_error(
@@ -66,7 +112,7 @@ pub(crate) async fn ai_complete_text_chat(
     let credentials = if credential_policy.as_deref() == Some("none") {
         Vec::new()
     } else {
-        ai_get_local_credential_for_ref(credential_ref, provider_id.clone(), legacy_provider_id)
+        credential_lookup(credential_ref, provider_id.clone(), legacy_provider_id)
             .map_err(|error| {
                 create_ai_chat_command_error(
                     &provider_id,
@@ -84,8 +130,10 @@ pub(crate) async fn ai_complete_text_chat(
     let credentials = if credentials.is_empty()
         && !credential_required
         && provider_id == "openai-compatible"
-        && resolved_api_format == "openai-chat-completions"
-    {
+        && matches!(
+            resolved_api_format.as_str(),
+            "openai-chat-completions" | "openai-responses"
+        ) {
         vec![String::new()]
     } else {
         credentials
@@ -135,8 +183,10 @@ pub(crate) async fn ai_complete_text_chat(
     ) {
         return super::genai_transport::complete_text_chat(
             credentials,
+            &provider_id,
+            &resolved_api_format,
             &model_id,
-            &normalize_openai_compatible_base_url(base_url.clone()),
+            base_url.as_deref(),
             messages,
         )
         .await
@@ -175,7 +225,7 @@ pub(crate) async fn ai_complete_text_chat(
         return complete_openai_chat_completions_text_chat_with_credentials(
             credentials,
             model_id.clone(),
-            normalize_openai_compatible_base_url(base_url.clone()),
+            base_url.clone(),
             messages,
             enable_pet_action_tools
                 && supports_openai_chat_completions_pet_action_tools(&provider_id, &model_id),
@@ -214,7 +264,9 @@ pub(crate) async fn ai_complete_text_chat(
         });
     }
 
-    if provider_id == "gemini" && resolved_api_format == "gemini-generate-content" {
+    if (provider_id == "gemini" || provider_id == "openai-compatible")
+        && resolved_api_format == "gemini-generate-content"
+    {
         return complete_gemini_generate_content_text_chat_with_credentials(
             credentials,
             model_id.clone(),

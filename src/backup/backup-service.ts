@@ -8,7 +8,14 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import { exportActivePetSuitePackageArchive, type PetSuitePackageExportDriver } from "../suite/pet-suite-package-export";
 import { importPetSuitePackageBundleWithResult } from "../suite/pet-suite-package-import";
-import { loadPetPreferences, savePetPreferences, sanitizePetPreferences, PREFERENCES_KEY, type PetPreferences, type PetSuite } from "../state/pet-preferences";
+import {
+  beginImportTransaction,
+  finishImportTransaction,
+  markImportAssetsInstalled,
+  markImportPreferencesCommitted,
+} from "../state/pet-preferences-imports-journal";
+import { sanitizePetPreferences, type PetPreferences, type PetSuite } from "../state/pet-preferences";
+import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { getSystemSuiteTemplate } from "../state/pet-system-suite-template";
 import { findBundledDefaultSuites, getBackupSuites } from "./backup-suites";
@@ -18,6 +25,19 @@ export interface BackupPreview {
   suiteCount: number;
   connectionCount: number;
   hasCredentials: boolean;
+}
+
+/**
+ * ZP-2026-0067 Wave 4：备份的 preferences 读写端口。
+ * 读取走 repository snapshot；导入提交与补偿回滚走 CAS 整库替换
+ * （`replacePreferences` 不自动 rebase，冲突即失败）；补偿前用
+ * `getRevision` 绑定导入提交结果，外部提交后不覆盖并报告部分恢复。
+ */
+export interface BackupPreferencesPort {
+  getSnapshot(): PetPreferences | null;
+  getRevision(): number | null;
+  replacePreferences(next: PetPreferences, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
+  reload(): Promise<PetPreferences>;
 }
 interface CredentialSource { id: string; credentialRef: string; providerId: string; legacyProviderId?: string }
 interface CredentialMapping { id: string; credentialRef: string }
@@ -34,7 +54,7 @@ export interface BackupService {
   importBackup(preview: BackupPreview, password?: string): Promise<void>;
 }
 export interface BackupServiceOptions {
-  preferencesStorage: Pick<Storage, "getItem" | "setItem">;
+  preferencesPort: BackupPreferencesPort;
   aiSettingsStore: AiSettingsStore;
   assetDriver: AppDataAssetStoreDriver & PetSuitePackageExportDriver;
   credentials?: BackupCredentials;
@@ -44,7 +64,7 @@ export interface BackupServiceOptions {
 }
 
 export function createBackupService(options: BackupServiceOptions): BackupService {
-  const { preferencesStorage: storage, aiSettingsStore: aiStore, assetDriver: driver, credentials } = options;
+  const { preferencesPort: preferencesPortOption, aiSettingsStore: aiStore, assetDriver: driver, credentials } = options;
   const opened = new WeakMap<BackupPreview, { parsed: ParsedBackup; skippedSuites: Set<number> }>();
   let busy = false;
   async function exclusive<T>(action: () => Promise<T>): Promise<T> {
@@ -56,7 +76,11 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
       throw new BackupError("备份操作失败，请检查文件和存储空间后重试。");
     } finally { busy = false; }
   }
-  function preferences() { return loadPetPreferences(storage, { installedAssetRegistry: options.installedAssetRegistry }); }
+  function preferences(): PetPreferences {
+    const snapshot = preferencesPortOption.getSnapshot();
+    if (!snapshot) throw new BackupError("偏好设置尚未就绪，请稍后重试。");
+    return snapshot;
+  }
   return {
     credentialsSupported: Boolean(credentials),
     async getSummary() {
@@ -135,16 +159,31 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         let previousAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
         let writtenAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
         let preferencesWritten = false;
-        let writtenPreferences: string | null = null;
-        let previousPreferences: string | null = null;
+        let committedRevision: number | null = null;
+        let previousPreferences: PetPreferences | undefined;
         const packageIds = new Set<string>();
         const importedSuites: PetSuite[] = [];
         let restoredActiveSuiteId: string | undefined;
+        // imports 事务 journal（Wave 4）：登记失败不阻断导入（reconciliation
+        // 缺席时回退既有补偿回滚语义）。
+        const journalOperationId = `import:${restoreId}`;
+        const journal = async (action: () => Promise<void>): Promise<void> => {
+          try { await action(); } catch { /* journal 尽力而为 */ }
+        };
+        await journal(() => beginImportTransaction({
+          transactionId: restoreId,
+          operationId: journalOperationId,
+          kind: "backup-restore",
+          // packageIds 在资产安装循环中才确定；journal 意图先于资产落盘，
+          // 清单以 mark_assets_installed 的 assetIds 为准。
+          packageIds: [],
+        }));
         try {
           // Authenticate before installing any assets or publishing connections.
           if (backup.envelope) credentialTransaction = await credentials!.restore(backup.envelope, password, backup.context,
             sourceAi.connections.map((connection) => ({ id: connection.id, credentialRef: `ai-connection:${idMap.get(connection.id)!}` })));
           const stagedPreferences = preferences();
+          previousPreferences = stagedPreferences;
           for (const [index, bundle] of backup.bundles.entries()) {
             if (skippedSuites.has(index)) continue;
             const packageId = `${restoreId}-${index}`;
@@ -166,15 +205,22 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           }
           await aiStore.refresh?.();
           previousAi = createStoredAiSettingsState(aiStore);
-          previousPreferences = storage.getItem(PREFERENCES_KEY);
-          const latest = preferences();
+          // Asset installation can take a while: re-read the canonical state before merging.
+          const latest = await preferencesPortOption.reload();
+          const assetIndex = await loadAppDataAssetStoreIndex(driver);
+          const registry = buildInstalledUserAssetRegistry(assetIndex);
+          const installedAssetIds = [...new Set(
+            assetIndex.assets
+              .map((asset) => asset.packageId && packageIds.has(asset.packageId) ? asset.assetId : null)
+              .filter((assetId): assetId is string => Boolean(assetId)),
+          )];
+          await journal(() => markImportAssetsInstalled(restoreId, installedAssetIds));
           const emptyAi = previousAi.configurations.length === 0 && !previousAi.modelSelectionInitialized;
           const pristine = emptyAi && isPristinePreferences(latest);
           const nextAi = createMemoryAiSettingsStore({ ...previousAi, configurations: [...previousAi.configurations, ...connections],
             ...(pristine ? { defaultChatModel: remap(sourceAi.defaultChatModel), lastUsedModel: remap(sourceAi.lastUsedModel),
               titleTaskModel: remap(sourceAi.titleTaskModel), modelSelectionInitialized: sourceAi.modelSelectionInitialized } : {}) });
           writtenAi = createStoredAiSettingsState(nextAi);
-          const registry = buildInstalledUserAssetRegistry(await loadAppDataAssetStoreIndex(driver));
           const nextPreferences = sanitizePetPreferences({ ...latest, installedAssetRegistry: registry,
             suiteLibrary: { suites: [...latest.suiteLibrary.suites, ...importedSuites],
               activeSuiteId: pristine && restoredActiveSuiteId ? restoredActiveSuiteId : latest.suiteLibrary.activeSuiteId },
@@ -182,27 +228,41 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
               localAppState: { ...latest.localAppState, petScale: backup.manifest.preferences.petScale } } : {}),
           });
           await aiStore.replaceState(writtenAi, previousAi);
-          // Another window can change preferences while assets are being installed or AI settings are saved.
-          if (storage.getItem(PREFERENCES_KEY) !== previousPreferences) throw new BackupError("配置在导入期间发生变化，请重新导入。");
-          savePetPreferences(storage, { ...nextPreferences, installedAssetRegistry: registry });
+          // CAS commit: a concurrent change during import fails instead of overwriting.
+          const outcome = await preferencesPortOption.replacePreferences(nextPreferences, { operationId: journalOperationId });
+          if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+            throw new BackupError(outcome.status === "conflict"
+              ? "配置在导入期间发生变化，请重新导入。"
+              : "偏好设置保存失败，请检查存储空间后重试。");
+          }
           preferencesWritten = true;
-          writtenPreferences = storage.getItem(PREFERENCES_KEY);
+          committedRevision = preferencesPortOption.getRevision();
+          await journal(() => markImportPreferencesCommitted(restoreId));
           if (credentialTransaction) await credentials!.finish(credentialTransaction, false);
           credentialTransaction = undefined;
           if (options.installedAssetRegistry) Object.assign(options.installedAssetRegistry, registry);
           opened.delete(preview);
+          await journal(() => finishImportTransaction(restoreId));
         } catch (error) {
           let rollbackFailed = false;
           let canDeleteAssets = true;
           if (preferencesWritten) {
+            // 补偿回滚绑定导入提交产生的 revision：外部提交后不覆盖其更改，
+            // 保留资产并报告部分恢复。
             try {
-              if (storage.getItem(PREFERENCES_KEY) !== writtenPreferences) {
+              if (preferencesPortOption.getRevision() !== committedRevision) {
                 rollbackFailed = true;
                 canDeleteAssets = false;
+              } else {
+                const rollback = await preferencesPortOption.replacePreferences(
+                  previousPreferences ?? createDefaultPetPreferences(),
+                );
+                if (rollback.status !== "committed" && rollback.status !== "unchanged") {
+                  rollbackFailed = true;
+                  canDeleteAssets = false;
+                }
               }
-              else storage.setItem(PREFERENCES_KEY, previousPreferences ?? JSON.stringify(createDefaultPetPreferences()));
-            }
-            catch { rollbackFailed = true; canDeleteAssets = false; }
+            } catch { rollbackFailed = true; canDeleteAssets = false; }
           }
           if (previousAi && writtenAi) {
             try {
@@ -223,6 +283,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
               }
             }
           } catch { rollbackFailed = true; }
+          // 补偿完全成功时闭环 journal；部分恢复保留事务，由启动
+          // reconciliation 以 operationId 回执或引用检查收尾。
+          if (!rollbackFailed) await journal(() => finishImportTransaction(restoreId));
           if (rollbackFailed) throw new BackupError("导入失败，部分新增数据未能清理。请重新打开应用检查配置后再试。");
           if (error instanceof BackupError) throw error;
           if (backup.envelope && !credentialTransaction && !packageIds.size) throw new BackupError("无法解锁 AI 凭据，请检查备份密码，或确认文件没有损坏。");
@@ -240,8 +303,9 @@ function isPristinePreferences(preferences: PetPreferences): boolean {
 }
 
 export function createDefaultBackupService(options: {
-  preferencesStorage: Pick<Storage, "getItem" | "setItem">;
-  aiSettingsStore: AiSettingsStore;
+  preferencesPort: BackupPreferencesPort;
+  /** ZP-2026-0084：AI 持久化 degraded 时缺省；备份的 AI 部分显式失败，不静默当作空配置。 */
+  aiSettingsStore?: AiSettingsStore;
   aiCredentialStore?: AiCredentialStore;
   installedAssetRegistry?: InstalledAssetRegistry;
   onImported?: () => void;
@@ -252,7 +316,10 @@ export function createDefaultBackupService(options: {
     return invoke<T>(command, args);
   };
   const driver = createTauriAppDataAssetStoreDriver();
-  const service = createBackupService({ ...options, assetDriver: native ? driver : browserAssetDriver(),
+  const service = createBackupService({
+    ...options,
+    aiSettingsStore: options.aiSettingsStore ?? createUnavailableAiSettingsStore(),
+    assetDriver: native ? driver : browserAssetDriver(),
     credentials: native ? {
       seal: (password, context, connections) => nativeInvoke("backup_seal_credentials", { password, context, connections }),
       restore: (envelope, password, context, mappings) => nativeInvoke("backup_restore_credentials", { envelope, password, context, mappings }),
@@ -289,8 +356,40 @@ export function createDefaultBackupService(options: {
   } };
 }
 
-function openBrowserBackup(): Promise<Uint8Array | null> {
-  return new Promise((resolve, reject) => {
+/**
+ * ZP-2026-0084：AI 持久化 degraded 时的拒绝型 store。备份的 AI 部分
+ * （连接清单、设置恢复）显式失败并提示恢复路径，绝不把"读不到配置"
+ * 静默当作"没有配置"。
+ */
+function createUnavailableAiSettingsStore(): AiSettingsStore {
+  const unavailable = (): never => {
+    throw new BackupError("AI 配置存储暂不可用，请先在 AI 设置中重试恢复，再进行备份操作。");
+  };
+  return {
+    getSnapshot: unavailable,
+    subscribe: () => () => undefined,
+    refresh: unavailable,
+    flush: unavailable,
+    replaceState: unavailable,
+    setSnapshot: unavailable,
+    getConfigurations: unavailable,
+    getLastUsedModel: unavailable,
+    setLastUsedModel: unavailable,
+    getDefaultChatModel: unavailable,
+    setDefaultChatModel: unavailable,
+    hasExplicitModelSelection: unavailable,
+    recordConnectionTest: unavailable,
+    getActiveConfigurationId: unavailable,
+    getTitleTaskModel: unavailable,
+    setTitleTaskModel: unavailable,
+    saveConfiguration: unavailable,
+    activateConfiguration: unavailable,
+    deactivateConfiguration: unavailable,
+    deleteConfiguration: unavailable,
+  };
+}
+
+function openBrowserBackup(): Promise<Uint8Array | null> {  return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file"; input.accept = ".zpetbackup";
     input.addEventListener("cancel", () => resolve(null), { once: true });

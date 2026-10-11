@@ -3,7 +3,7 @@ import { escapeHtml } from '../chat/chat-html';
 import type { PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 
 const FILE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 2.5h6l4 4v11H5Zm6 0v4h4M7.5 10h5m-5 3h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-const TASK_LABELS: Record<AssistantTask['status'], string> = { running: '正在处理', 'waiting-approval': '等待授权', completed: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' };
+const TASK_LABELS: Record<AssistantTask['status'], string> = { running: '正在处理', 'waiting-approval': '等待授权', 'waiting-host': '等待应用操作', completed: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' };
 const TOOL_LABELS = ASSISTANT_TOOL_LABELS;
 
 export interface AssistantSpaceAppOptions {
@@ -44,9 +44,9 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
       <h1 data-space-name></h1>
       <div class="pet-assistant-space__menu-anchor" data-tauri-drag-region="false">
         <button class="pet-ui-icon-button" data-space-menu-toggle type="button" aria-label="空间选项" aria-haspopup="menu" aria-expanded="false" aria-controls="space-options"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/></g></svg></button>
-        <div class="pet-context-menu pet-assistant-space__menu" id="space-options" data-space-menu role="menu" aria-label="空间选项" hidden>
-          <button class="pet-context-menu__action" role="menuitem" data-space-refresh type="button">刷新文件</button>
-          <button class="pet-context-menu__action" role="menuitem" data-space-location-toggle type="button">空间位置</button>
+        <div class="pet-ui-menu pet-assistant-space__menu" id="space-options" data-space-menu role="menu" aria-label="空间选项" hidden>
+          <button class="pet-ui-menu__item" role="menuitem" data-space-refresh type="button">刷新文件</button>
+          <button class="pet-ui-menu__item" role="menuitem" data-space-location-toggle type="button">空间位置</button>
         </div>
       </div>
       <button class="pet-ui-icon-button" data-space-close type="button" aria-label="关闭空间" data-tauri-drag-region="false"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>

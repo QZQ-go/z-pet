@@ -1,10 +1,10 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-	createPersistentAiCredentialStore,
+	createIntentAiCredentialStore,
 	type AiCredentialStore,
 	type HatchProviderCredentialRef,
 } from "../ai/ai-credential-store";
-import { createTauriLocalFileAiCredentialPersistence } from "../ai/ai-tauri-credential-persistence";
+import { createTauriLocalFileAiCredentialIntentDriver } from "../ai/ai-tauri-credential-persistence";
 import {
 	createDefaultSuitePackageImporter,
 	type OpenedPetSuitePackageReview,
@@ -26,10 +26,11 @@ import {
 } from "../hatch/hatch-generation-task";
 import { openHatchTaskPackageForReview } from "../hatch/hatch-task-package-review";
 import { createTauriHatchGenerationTaskRunner } from "../hatch/hatch-tauri-task-runner";
-import {
-	createPetPreferencesService,
-	type PetPreferencesService,
-} from "../state/pet-preferences-service";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { mountPetTheme } from "../pet-theme";
+import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 
 interface LabWorkflowStep {
 	id: string;
@@ -38,12 +39,16 @@ interface LabWorkflowStep {
 	status: "ready" | "active" | "review";
 }
 
+export interface PetLabPreferencesContext {
+	repositoryService: PetPreferencesRepositoryService;
+	operations: PetPreferencesOperations;
+}
+
 export interface PetLabAppOptions {
 	chrome?: "standalone" | "embedded";
 	taskRunner?: HatchGenerationTaskRunner;
 	credentialStore?: AiCredentialStore | Promise<AiCredentialStore>;
-	preferencesService?: PetPreferencesService;
-	preferencesStorage?: Pick<Storage, "getItem" | "setItem">;
+	preferences?: PetLabPreferencesContext;
 	suitePackageImporter?: PetSuitePackageImporter;
 	taskPackageReviewer?: HatchTaskPackageReviewer;
 }
@@ -372,16 +377,35 @@ function renderPetLabMarkup({
 	`.trim();
 }
 
-export function mountPetLabApp(
+export async function mountPetLabApp(
 	root: HTMLElement,
 	options: PetLabAppOptions = {},
-): () => void {
+): Promise<() => void> {
 	const taskRunner = options.taskRunner ?? createTauriHatchGenerationTaskRunner();
-	const preferencesService =
-		options.preferencesService ??
-		createPetPreferencesService({
-			storage: options.preferencesStorage ?? window.localStorage,
-		});
+	let preferences = options.preferences;
+
+	if (!preferences) {
+		// 与其他窗口一致：Tauri → AppLocalData canonical；纯浏览器 → sandbox。
+		const bootstrap = await bootstrapPetPreferences();
+
+		if (bootstrap.status !== "ready") {
+			root.replaceChildren();
+			root.innerHTML = `<div class="pet-lab-bootstrap-failure" data-lab-bootstrap-failure>偏好设置暂不可用（${bootstrap.status}）。Lab 保持只读，请重试或从备份恢复。</div>`.trim();
+			return () => {
+				root.replaceChildren();
+			};
+		}
+
+		preferences = {
+			repositoryService: bootstrap.service,
+			operations: bootstrap.operations,
+		};
+	}
+
+	const preferencesContext = preferences;
+	const unmountPetTheme = mountPetTheme(preferencesContext.repositoryService);
+	const readPreferencesSnapshot = () =>
+		preferencesContext.repositoryService.getSnapshot() ?? createDefaultPetPreferences();
 	const suitePackageImporter =
 		options.suitePackageImporter ?? createDefaultSuitePackageImporter();
 	const taskPackageReviewer =
@@ -778,7 +802,8 @@ export function mountPetLabApp(
 			}
 			void runLabPackageInstallAction({
 				openedPackage,
-				preferencesService,
+				readPreferencesSnapshot,
+				preferencesContext,
 				suitePackageImporter,
 				onInstalled: () => {
 					openedTaskPackage = null;
@@ -797,6 +822,7 @@ export function mountPetLabApp(
 
 	return () => {
 		stopPipelinePolling();
+		unmountPetTheme();
 		root.replaceChildren();
 	};
 }
@@ -829,8 +855,8 @@ function resolveLabCredentialStore(
 		return Promise.resolve(store);
 	}
 
-	return createPersistentAiCredentialStore(
-		createTauriLocalFileAiCredentialPersistence(),
+	return createIntentAiCredentialStore(
+		createTauriLocalFileAiCredentialIntentDriver(),
 	);
 }
 
@@ -889,7 +915,8 @@ async function runLabPackageOpenAction({
 
 async function runLabPackageInstallAction({
 	openedPackage,
-	preferencesService,
+	readPreferencesSnapshot,
+	preferencesContext,
 	suitePackageImporter,
 	onInstalled,
 	setMessage,
@@ -897,7 +924,8 @@ async function runLabPackageInstallAction({
 	syncTaskStatus,
 }: {
 	openedPackage: OpenedPetSuitePackageReview;
-	preferencesService: PetPreferencesService;
+	readPreferencesSnapshot: () => ReturnType<typeof createDefaultPetPreferences>;
+	preferencesContext: PetLabPreferencesContext;
 	suitePackageImporter: PetSuitePackageImporter;
 	onInstalled: () => void;
 	setMessage: (message: LabPackageStatusMessage | null) => void;
@@ -917,10 +945,13 @@ async function runLabPackageInstallAction({
 	setPending(true);
 	try {
 		const result = await suitePackageImporter.importOpenedSuitePackage(
-			preferencesService.getSnapshot(),
+			readPreferencesSnapshot(),
 			openedPackage,
 			{
-				refreshPreferences: () => preferencesService.reloadFromStorage(),
+				refreshPreferences: async () => {
+					await preferencesContext.repositoryService.reload();
+					return readPreferencesSnapshot();
+				},
 				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
 			},
 		);
@@ -935,7 +966,7 @@ async function runLabPackageInstallAction({
 			setMessage(null);
 			return;
 		}
-		preferencesService.replacePreferences(result.preferences);
+		await preferencesContext.operations.replacePreferences(result.preferences);
 		setMessage({
 			tone: "success",
 			text: `已安装 ${result.summary?.suiteName ?? openedPackage.summary.suiteName}，可回到控制台继续编辑。`,

@@ -33,6 +33,7 @@ import {
   PET_REST_DURATION_MS,
   type PetRuntimeAnimationProjection,
   type PetRuntimeCommand,
+  type PetRuntimeSnapshot,
   type PetRuntimeTriggerBindings,
 } from "./pet-runtime-contract";
 import { createPetState } from "./pet-state";
@@ -233,6 +234,7 @@ function createRuntimeHarness() {
     isResizeEditing: vi.fn(() => false),
     consumeSuppressedClick: vi.fn(() => false),
     syncPointerProtection: vi.fn(),
+    isInteractiveOverlayAt: vi.fn((_point: { x: number; y: number }) => false),
   };
 
   return {
@@ -578,25 +580,25 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("stretch-pop");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("跳一跳");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("强调弹出");
     expect(harness.stage.dataset.petEffectPresets).toBe(
-      "overshoot-bounce scale-pulse",
+      "alert-pop scale-pulse",
     );
 
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("stretch-pop");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("跳一跳");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("强调弹出");
     expect(harness.stage.dataset.petEffectPresets).toBe(
-      "overshoot-bounce scale-pulse",
+      "alert-pop scale-pulse",
     );
 
     harness.card.dispatchEvent(
       new MouseEvent("click", { bubbles: true, clientY: 40 }),
     );
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
@@ -610,7 +612,7 @@ describe("pet-runtime", () => {
 
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
@@ -639,7 +641,7 @@ describe("pet-runtime", () => {
       appearance: createTestAppearance(),
     });
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petAppliedActionLabel).toBe("快乐摇摆");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
@@ -662,7 +664,7 @@ describe("pet-runtime", () => {
       appearance: createTestAppearance(),
     });
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
@@ -671,7 +673,7 @@ describe("pet-runtime", () => {
       createPetPerformanceProfile("windows", { powerMode: "low-power" }),
     );
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petEffectPresets).toBe("micro-tilt");
     expect(harness.stage.dataset.petPlaybackMode).toBe("loop");
   });
@@ -707,6 +709,96 @@ describe("pet-runtime", () => {
     expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
   });
 
+  it("hydrates a suite-owned template through action-group updates", async () => {
+    const harness = createRuntimeHarness();
+    const template = {
+      schemaVersion: 1 as const,
+      id: "user/runtime-cheer",
+      display: { label: "运行时欢呼" },
+      baseSlot: "idle" as const,
+      motion: {
+        effectPresets: ["scale-pulse"] as const,
+        playbackType: "once" as const,
+        motionCycleMs: 3_400,
+      },
+    };
+    const model = createDesktopPetActionEditorModel({
+      appearanceSources: { working: "/working.webp" },
+      actionGroupSettings: {
+        working: { durationMs: 5_000, selectedAppliedActionId: template.id },
+      },
+      actionTemplates: [template],
+    });
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      appearance: createTestAppearance(),
+      actionGroups: model.actionGroups,
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "update-action-groups",
+      actionGroups: model.actionGroups,
+      templateDefinitions: [template],
+    });
+    await runtime.dispatch({
+      type: "update-selected-applied-actions",
+      selectedAppliedActionIds: { working: template.id },
+    });
+    await runtime.dispatch({
+      type: "play-action-group",
+      actionToken: "working",
+      actionGroupId: "working",
+    });
+
+    expect(runtime.getAnimationProjection()).toMatchObject({
+      actionId: template.id,
+      playbackMode: "once",
+      effectPresets: ["scale-pulse"],
+    });
+    expect(harness.stage.dataset.petAppliedActionId).toBe(template.id);
+    expect(harness.stage.style.getPropertyValue('--pet-action-motion-cycle')).toBe('3400ms');
+    vi.advanceTimersByTime(3_399);
+    expect(runtime.getAnimationProjection().actionId).toBe(template.id);
+    vi.advanceTimersByTime(1);
+    expect(runtime.getAnimationProjection().actionId).toBeNull();
+    expect(harness.stage.classList.contains('pet--working')).toBe(true);
+    expect(harness.stage.style.getPropertyValue('--pet-action-motion-cycle')).toBe('');
+    runtime.detach();
+  });
+
+  it("rejects missing or invalid group references even when the target mode is otherwise available", async () => {
+    const harness = createRuntimeHarness();
+    const model = createDesktopPetActionEditorModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+      createdActionGroups: [{
+        id: "broken-working",
+        name: "Missing template",
+        stateGroupId: "working",
+        visualSlot: "working",
+        imageSrc: "/working.webp",
+        durationMs: 5_000,
+        selectedAppliedActionId: "missing-template",
+      }],
+    });
+    const runtime = createPetRuntime({
+      ...harness,
+      appearance: createTestAppearance(),
+      actionGroups: model.actionGroups,
+      availableActionGroupModes: ["idle", "working"],
+    });
+    runtime.attach();
+    for (const actionGroupId of ["broken-working", "removed-working"]) {
+      expect(await runtime.dispatch({ type: "play-action-group", actionToken: "working", actionGroupId })).toMatchObject({
+        status: "ignored", reason: "unavailable-action", mode: "idle",
+      });
+    }
+    expect(runtime.getAnimationProjection().actionId).toBeNull();
+    runtime.detach();
+  });
+
   it("keeps manual head-pat feedback active until the configured feedback timeout elapses", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
@@ -738,6 +830,44 @@ describe("pet-runtime", () => {
 
     await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS - 1_500);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
+  });
+
+  it.each([
+    ["peek-out", "feedback-head-pat", "once"],
+    ["peek-out", "expression-crying", "once"],
+    ["happy-sway", "feedback-head-pat", "loop"],
+    ["happy-sway", "expression-crying", "loop"],
+  ] as const)("plays %s in %s with its authored %s completion behavior", async (templateId, mode, playbackMode) => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      selectedAppliedActionIds: { [mode]: templateId },
+    });
+
+    runtime.attach();
+    expect(await runtime.dispatch({ type: "play-action-group", actionToken: mode })).toMatchObject({ status: "accepted", mode });
+    expect(harness.stage.dataset.petAppliedActionId).toBe(templateId);
+    expect(harness.stage.dataset.petPlaybackMode).toBe(playbackMode);
+    expect(harness.stage.dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(harness.stage.dataset.petAppliedActionId).toBe(templateId);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe(`pet-stage pet--${mode}`);
+    expect(harness.stage.dataset.petAppliedActionId).toBe(playbackMode === "once" ? undefined : templateId);
+    expect(harness.stage.dataset.petPlaybackMode).toBe(playbackMode === "once" ? undefined : "loop");
+    runtime.detach();
   });
 
   it("uses configured click-feedback duration overrides for head-pat feedback", async () => {
@@ -839,12 +969,12 @@ describe("pet-runtime", () => {
     );
 
     expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
-    expect(harness.stage.dataset.petAppliedActionId).toBe("stretch-pop");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
     expect(harness.stage.dataset.petPlaybackMode).toBe("once");
 
-    await vi.advanceTimersByTimeAsync(1_599);
+    await vi.advanceTimersByTimeAsync(1_199);
     expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
-    expect(harness.stage.dataset.petAppliedActionId).toBe("stretch-pop");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
 
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
@@ -1769,10 +1899,10 @@ describe("pet-runtime", () => {
       await runtime.dispatch({ type: "play-action-group", ...target });
       const entry = runtime.getAnimationProjection();
       const assetKey = runtime.getDiagnosticSnapshot().assetKey;
-      expect(entry).toMatchObject({ actionId: "stumble-bounce", playbackMode: "once", durationMs: 980 });
+      expect(entry).toMatchObject({ actionId: "expression-angry-pop", playbackMode: "once", durationMs: 900 });
 
       await vi.advanceTimersByTimeAsync(entry.durationMs! - 1);
-      expect(harness.stage.dataset.petAppliedActionId).toBe("stumble-bounce");
+      expect(harness.stage.dataset.petAppliedActionId).toBe("expression-angry-pop");
       expect(harness.stage.dataset.petIdleMotion).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
 
@@ -1833,7 +1963,7 @@ describe("pet-runtime", () => {
       const nextEntry = runtime.getAnimationProjection();
       await vi.advanceTimersByTimeAsync(duration - 800);
       expect(runtime.getAnimationProjection()).toEqual(nextEntry);
-      expect(harness.stage.dataset.petAppliedActionId).toBe("stumble-bounce");
+      expect(harness.stage.dataset.petAppliedActionId).toBe("expression-angry-pop");
       await vi.advanceTimersByTimeAsync(800);
       expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
       expect(runtime.getDiagnosticSnapshot().mode).toBe("working");
@@ -2462,6 +2592,34 @@ describe("pet-runtime", () => {
     expect(harness.windowController.setInteractiveCalls).toEqual([true]);
   });
 
+  it("keeps a visible desktop reply overlay clickable while the pet pixels stay click-through", async () => {
+    const harness = createRuntimeHarness();
+    harness.windowController.cursorPosition = { x: 220, y: 120 };
+    harness.controlSurface.isInteractiveOverlayAt.mockImplementation(({ x, y }) =>
+      x >= 200 && x <= 340 && y >= 90 && y <= 160,
+    );
+
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+    });
+
+    await runtime.syncInteractivityFromCursor();
+    expect(harness.windowController.setInteractiveCalls).toEqual([true]);
+
+    harness.windowController.cursorPosition = { x: 500, y: 500 };
+    await runtime.syncInteractivityFromCursor();
+    expect(harness.windowController.setInteractiveCalls).toEqual([true, false]);
+  });
+
   it("uses the updated mode for hit testing after a flip", async () => {
     const harness = createRuntimeHarness();
     harness.windowController.cursorPosition = { x: 60, y: 80 };
@@ -2761,7 +2919,9 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-popsicle");
+    // Shuffle-bag round 2: rest-phone was already drawn in round 1, so the
+    // 0.7 draw maps onto the remaining bag [tiptoe, popsicle, looking].
+    expect(harness.stage.className).toBe("pet-stage pet--rest-looking");
     expect(random).toHaveBeenCalledTimes(6);
   });
 
@@ -2795,6 +2955,63 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(4_999);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+  });
+
+  it("applies a snapshot when its scheduler config returns to the initial value", async () => {
+    const harness = createRuntimeHarness();
+    const initialSchedulerConfig = {
+      freeActivityDelayMs: 1_500,
+      freeActivityDelayJitterMs: 0,
+    };
+    const runtimeGroups = createRuntimeFreeActivityGroups();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      schedulerConfig: initialSchedulerConfig,
+      freeActivityActionGroups: runtimeGroups,
+      triggerBindings: createTestTriggerBindings(),
+      random: vi.fn(() => 0),
+    });
+
+    const createSnapshot = (generation: number, schedulerConfig: typeof initialSchedulerConfig): PetRuntimeSnapshot => ({
+      generation,
+      schedulerConfig,
+      restDurationOverrides: {},
+      feedbackDurationOverrides: {},
+      selectedAppliedActionIds: {},
+      templateDefinitions: [],
+      triggerBindings: createTestTriggerBindings(),
+      capabilityDiagnostics: [],
+      actionGroups: runtimeGroups,
+      freeActivityActionGroups: runtimeGroups,
+      availableActionGroupModes: ["rest-phone"],
+      dividerPercent: 50,
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "commit-snapshot",
+      snapshot: createSnapshot(1, { freeActivityDelayMs: 2_000, freeActivityDelayJitterMs: 0 }),
+    });
+    await runtime.dispatch({
+      type: "commit-snapshot",
+      snapshot: createSnapshot(2, initialSchedulerConfig),
+    });
+
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
   });

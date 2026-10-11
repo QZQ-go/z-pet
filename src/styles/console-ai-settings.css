@@ -1,33 +1,21 @@
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace="ai"]),
-.pet-console-workspace[data-console-workspace="ai"] {
-  --pet-ui-control-min-height: 34px;
-  --pet-ui-control-radius: 7px;
-  --pet-ui-control-font-size: 13px;
-  --pet-ai-accent-soft: rgba(31, 169, 154, 0.1);
-  --pet-ai-accent-softer: rgba(31, 169, 154, 0.06);
-  --pet-ai-accent-border: rgba(31, 169, 154, 0.24);
-  --pet-ai-accent-border-strong: rgba(31, 169, 154, 0.36);
-  --pet-ai-focus-ring: 0 0 0 3px rgba(31, 169, 154, 0.12);
-  --pet-ai-danger-focus-ring: 0 0 0 3px rgba(159, 75, 67, 0.1);
-}
-
 .pet-ai-config-card h3,
 .pet-ai-config-dialog h3,
 .pet-ai-config-form-section h4 {
   margin: 0;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   line-height: 1.14;
   letter-spacing: 0;
   font-weight: 600;
 }
 
-.pet-ai-config-form-row__control small,
+/* ZP-2026-0097.3：字段反馈改由 pet-ui-field-feedback 承载，通用 small 说明不再覆盖它。 */
+.pet-ai-config-form-row__control small:not(.pet-ui-field-feedback),
 .pet-ai-config-model-box__header span,
 .pet-ai-config-mini-field span,
 .pet-ai-config-form-section--advanced p {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -42,8 +30,8 @@
 .pet-ai-diagnostic-details summary {
   width: fit-content;
   cursor: pointer;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
   font-size: 12px;
   line-height: 1.35;
   font-weight: 600;
@@ -70,10 +58,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-text);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-content-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 12px;
   line-height: 1.5;
@@ -84,6 +72,306 @@
   gap: 20px;
   border-bottom: 1px solid var(--pet-ui-border);
   margin-bottom: 0;
+}
+
+.pet-ai-model-workspace {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pet-ai-model-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-ai-model-search {
+  position: relative;
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+
+.pet-ai-model-search > svg {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  color: var(--pet-ui-content-secondary);
+  pointer-events: none;
+}
+
+.pet-ai-model-search > input {
+  width: 100%;
+  padding-left: 32px;
+}
+
+.pet-ai-model-filter,
+.pet-ai-model-add {
+  min-width: 0;
+  max-width: 220px;
+  flex: 0 1 auto;
+}
+
+.pet-ai-model-filter .pet-ui-select-menu,
+.pet-ai-model-add .pet-ui-select-menu {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pet-ai-model-filter .pet-ui-select-menu__trigger,
+.pet-ai-model-add .pet-ui-select-menu__trigger {
+  width: 100%;
+  max-width: 100%;
+}
+
+.pet-ai-model-filter .pet-ui-select-menu__trigger span,
+.pet-ai-model-add .pet-ui-select-menu__trigger span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pet-ai-model-toolbar .pet-ui-select-menu__list {
+  width: max-content;
+  min-width: 100%;
+  max-width: min(300px, calc(100vw - 60px));
+}
+
+.pet-ai-model-add .pet-ui-select-menu__list {
+  right: 0;
+  left: auto;
+}
+
+.pet-ai-model-toolbar .pet-ui-select-menu__option span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pet-ai-model-list {
+  min-width: 0;
+  border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-ai-model-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 76px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--pet-ui-border);
+}
+
+.pet-ai-model-row__identity,
+.pet-ai-model-row__status {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pet-ai-model-row__identity strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pet-ai-model-row__source,
+.pet-ai-model-row__id,
+.pet-ai-model-row__status,
+.pet-ai-model-test-risk {
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pet-ai-model-row__source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-ai-model-row__status [data-ai-model-status="success"] {
+  color: var(--pet-ui-accent);
+}
+
+.pet-ai-model-row__status [data-ai-model-status="failure"],
+.pet-ai-model-row__missing-key {
+  color: var(--pet-ui-danger);
+}
+
+.pet-ai-model-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pet-ai-model-tool {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+}
+
+.pet-ai-model-test-risk {
+  margin: 0;
+  max-width: 760px;
+}
+
+@media (max-width: 940px) {
+  .pet-ai-model-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 14px;
+  }
+  .pet-ai-model-row__status {
+    grid-column: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .pet-ai-model-row__actions {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+
+@media (max-width: 620px) {
+  .pet-ai-model-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .pet-ai-model-row__actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .pet-ai-model-search {
+    flex-basis: 100%;
+  }
+  .pet-ai-model-filter {
+    flex: 1 1 130px;
+  }
+}
+
+.pet-ai-first-run {
+  --pet-ai-accent-softer: color-mix(in srgb, var(--pet-ui-accent) 6%, transparent);
+  --pet-ai-accent-border: color-mix(in srgb, var(--pet-ui-accent) 24%, transparent);
+  --pet-ai-accent-border-strong: color-mix(in srgb, var(--pet-ui-accent) 36%, transparent);
+  display: grid;
+  gap: 18px;
+  margin-bottom: 22px;
+  padding: 22px;
+  border: 1px solid var(--pet-ai-accent-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pet-ai-accent-softer) 72%, var(--pet-ui-surface) 28%);
+}
+
+.pet-ai-first-run__heading {
+  display: grid;
+  gap: 7px;
+  max-width: 620px;
+}
+
+.pet-ai-first-run__heading h2,
+.pet-ai-first-run__heading p {
+  margin: 0;
+}
+
+.pet-ai-first-run__heading h2 {
+  font-size: 22px;
+}
+
+.pet-ai-first-run__heading > p:last-child,
+.pet-ai-first-run__footer {
+  color: var(--pet-ui-content-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-ai-first-run__recommendation {
+  padding: 9px 11px;
+  border-left: 3px solid var(--pet-ai-accent-border-strong);
+  background: var(--pet-ai-accent-softer);
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-ai-first-run__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pet-ai-first-run__choice {
+  display: grid;
+  gap: 7px;
+  min-height: 92px;
+  padding: 14px 15px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.pet-ai-first-run__choice:hover,
+button.pet-ai-first-run__choice:focus-visible {
+  border-color: var(--pet-ui-border-strong);
+  background: var(--pet-ui-surface-strong);
+}
+
+.pet-ai-first-run__choice strong {
+  font-size: 14px;
+}
+
+.pet-ai-first-run__choice span {
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pet-ai-first-run__choice--local {
+  cursor: default;
+}
+
+.pet-ai-first-run__local-actions,
+.pet-ai-first-run__actions,
+.pet-ai-first-run__footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ZP-2026-0097.3：本地模型入口改用共享 pill-action，页面只保留 28/4 9/12 尺寸上下文。 */
+.pet-ai-first-run__local-actions .pet-ui-pill-action {
+  --pet-ui-pill-action-min-height: 28px;
+  --pet-ui-pill-action-padding: 4px 9px;
+  --pet-ui-pill-action-font-size: 12px;
+}
+
+.pet-ai-first-run__footer {
+  justify-content: space-between;
+  padding-top: 2px;
+}
+
+@media (max-width: 680px) {
+  .pet-ai-first-run {
+    padding: 16px;
+  }
+
+  .pet-ai-first-run__choices {
+    grid-template-columns: 1fr;
+  }
+
+  .pet-ai-first-run__footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 .pet-ai-settings-nav button {
@@ -104,8 +392,8 @@
 }
 
 .pet-ai-settings-nav button:focus-visible,
-.pet-ai-config-card__model-heading button:focus-visible,
-.pet-ai-service-preset-card:focus-visible {
+.pet-ai-service-preset-card:focus-visible,
+button.pet-ai-first-run__choice:focus-visible {
   outline: var(--pet-ui-focus-outline);
   outline-offset: 2px;
 }
@@ -200,20 +488,6 @@
   font-size: 12px;
 }
 
-.pet-ai-config-card__model-heading button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--pet-ui-text-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.pet-ai-config-card__model-heading button:hover {
-  color: var(--pet-ui-accent-hover);
-  text-decoration: underline;
-}
-
 .pet-ai-config-card .pet-ai-config-model-select-menu {
   width: 100%;
 }
@@ -228,9 +502,22 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
-  width: 138px;
+  max-width: 348px;
   min-width: 0;
+}
+
+/* ZP-2026-0091：地址错配 / 最近失败的就地修复提示；缺 Key 状态由摘要行表达。 */
+.pet-ai-config-card__issue {
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--pet-ui-danger);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .pet-ai-config-card__model-summary,
@@ -269,9 +556,6 @@
 }
 
 .pet-ai-config-card__actions > .pet-console-button {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 0 10px;
-  --pet-ui-button-font-size: 12px;
   white-space: nowrap;
 }
 
@@ -288,16 +572,9 @@
   font-weight: 500;
 }
 
-.pet-ai-advanced-setting-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.8fr);
-  align-items: center;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface);
-}
+/* 设置行外壳（两列 grid / padding / 边界 / 圆角 / 底色）由共享
+   pet-ui-settings-row pet-ui-settings-row--standalone 变体承接（ZP-2026-0097.2/.3）；
+   本文件只保留 copy 排版、select 行为与窄窗口列覆盖。 */
 
 .pet-ai-advanced-setting-row__copy {
   min-width: 0;
@@ -347,142 +624,60 @@
   width: min(420px, calc(100vw - 40px));
 }
 
-.pet-ai-overview-list {
-  display: grid;
-  gap: 0;
+/* ZP-2026-0085：删除连接确认框——凭据清理选项与保留原因说明。 */
+.pet-ai-config-delete-credential-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--pet-ui-content-primary);
+  cursor: pointer;
+}
+
+.pet-ai-config-delete-credential-option input[type="checkbox"] {
   margin: 0;
-  padding: 0;
+  flex: none;
 }
 
-.pet-ai-overview-list div {
-  display: grid;
-  grid-template-columns: minmax(110px, 0.36fr) minmax(0, 1fr);
-  gap: 14px;
-  align-items: baseline;
-  min-width: 0;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--pet-console-border);
-}
-
-.pet-ai-overview-list div:first-child {
-  padding-top: 0;
-}
-
-.pet-ai-overview-list div:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.pet-ai-overview-list dt,
-.pet-ai-overview-list dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.45;
-}
-
-.pet-ai-overview-list dt {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+.pet-ai-config-delete-credential-note {
+  margin: 4px 0 0;
+  color: var(--pet-ui-content-secondary);
   font-size: 12px;
+  line-height: 1.5;
 }
 
-.pet-ai-overview-list dd {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 13px;
-  font-weight: 600;
+.pet-ai-config-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
 }
 
-.pet-ai-diagnostic-modal[hidden] {
-  display: none;
-}
-
-.pet-ai-diagnostic-dialog {
-  width: min(680px, 100%);
-}
-
-.pet-ai-diagnostic-list {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-}
-
-.pet-ai-diagnostic-list div {
-  display: grid;
-  grid-template-columns: minmax(120px, 0.34fr) minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
-  min-width: 0;
-  padding: 13px 0;
-  border-bottom: 1px solid var(--pet-console-border);
-}
-
-.pet-ai-diagnostic-list div:first-child {
-  padding-top: 0;
-}
-
-.pet-ai-diagnostic-list div:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.pet-ai-diagnostic-list dt,
-.pet-ai-diagnostic-list dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.45;
-}
-
-.pet-ai-diagnostic-list dt {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
-  font-size: 13px;
-}
-
-.pet-ai-diagnostic-list dd {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 14px;
-  font-weight: 600;
+.pet-ai-config-credential-clear {
+  justify-self: start;
+  margin-top: 6px;
 }
 
 .pet-ai-config-empty p {
   margin: 0;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.55;
 }
 
 .pet-ai-config-empty strong {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 16px;
 }
 
 .pet-ai-config-modal {
   z-index: 42;
-}
-
-.pet-ai-config-modal__scrim {
-  --pet-ui-secondary-window-scrim-bg: rgba(29, 29, 31, 0.28);
-}
-
-.pet-ai-config-dialog {
-  --pet-ui-secondary-window-width: min(720px, 100%);
-  --pet-ui-secondary-window-radius: 10px;
-  --pet-ui-secondary-window-body-padding: 16px;
-  --pet-ui-secondary-window-body-gap: 12px;
-  --pet-ui-secondary-window-bar-padding: 14px 16px;
-  --pet-ui-secondary-window-bar-gap: 8px;
-  --pet-ui-secondary-window-title-size: 18px;
-  --pet-ui-secondary-window-bg: var(--pet-console-bg);
-  --pet-ui-secondary-window-divider: var(--pet-console-border);
-  --pet-ui-secondary-window-close-hover-bg: var(--pet-context-menu-hover-fill);
-  --pet-ui-secondary-window-footer-bg: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
 }
 
 .pet-ai-config-dialog__topbar h3 {
@@ -509,6 +704,28 @@
   color: var(--pet-ui-text-muted);
   font-size: 12px;
   font-weight: 500;
+}
+
+/* ZP-2026-0091：更多服务是目录导航入口，按低频链接动作降权呈现。
+   ZP-2026-0097.3：外壳 / hover / focus 由共享 pet-ui-link-action 承载，页面只保留尺寸布局。 */
+.pet-ai-provider-picker__more {
+  justify-self: start;
+  margin-top: -6px;
+  padding: 2px 0;
+  font-size: 12px;
+  text-align: left;
+}
+
+.pet-ai-provider-picker__full {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-ai-provider-picker__full[hidden] {
+  display: none;
 }
 
 .pet-ai-service-preset-grid {
@@ -539,8 +756,8 @@
 }
 
 .pet-ai-service-preset-card:hover {
-  border-color: var(--pet-ai-accent-border-strong);
-  background: var(--pet-ai-accent-softer);
+  border-color: var(--pet-ui-border-strong);
+  background: var(--pet-ui-surface-strong);
 }
 
 .pet-ai-service-preset-card__arrow {
@@ -553,9 +770,9 @@
 
 .pet-ai-config-form-table {
   display: grid;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface);
+  background: var(--pet-ui-surface-raised);
 }
 
 .pet-ai-config-form-row {
@@ -565,7 +782,7 @@
   align-items: center;
   min-width: 0;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--pet-console-border);
+  border-bottom: 1px solid var(--pet-ui-border);
 }
 
 .pet-ai-config-form-row:last-child {
@@ -573,8 +790,8 @@
 }
 
 .pet-ai-config-form-row__label {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 14px;
   line-height: 1.35;
   font-weight: 600;
@@ -591,9 +808,9 @@
   min-height: 38px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.35;
 }
@@ -603,9 +820,9 @@
   gap: 14px;
   margin: 0 18px 18px 198px;
   padding: 16px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
+  background: var(--pet-ui-surface-soft);
 }
 
 .pet-ai-config-form-row--models {
@@ -645,6 +862,22 @@
   max-width: 100%;
 }
 
+.pet-ai-config-form-select-field {
+  position: relative;
+  min-width: 0;
+}
+
+.pet-ai-config-form-select-menu {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pet-ai-config-form-select-menu.is-opening-up .pet-ui-select-menu__list {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.pet-ai-config-form-select-menu .pet-ui-select-menu__trigger span,
 .pet-ai-config-model-select-menu .pet-ui-select-menu__trigger span {
   min-width: 0;
   overflow: hidden;
@@ -652,15 +885,8 @@
   white-space: nowrap;
 }
 
-.pet-ai-config-field-feedback,
-.pet-ai-config-dialog__footer-note,
-.pet-ai-config-test-save-status {
-  color: var(--pet-ui-danger);
-  font-family: var(--pet-console-font-body);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
+/* ZP-2026-0097.3：字段错误 / footer 说明 / 测试保存状态的色彩与字体
+   由 pet-ui-field-feedback(--danger) 承载，页面只保留布局。 */
 .pet-ai-config-test-save-status {
   max-width: 220px;
   overflow-wrap: anywhere;
@@ -691,11 +917,11 @@
   max-width: 100%;
   min-height: 34px;
   padding: 7px 10px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-body);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.3;
 }
@@ -706,8 +932,8 @@
 
 .pet-ai-config-recommended-models__empty {
   margin: 0;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -716,9 +942,9 @@
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
+  background: var(--pet-ui-surface-soft);
 }
 
 .pet-ai-config-discovery__header {
@@ -737,8 +963,8 @@
 }
 
 .pet-ai-config-discovery__header strong {
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 14px;
   line-height: 1.3;
 }
@@ -748,11 +974,27 @@
   gap: 4px;
 }
 
+/* ZP-2026-0088：批量启用候选与刷新动作并排，窄宽度换行。 */
+.pet-ai-config-discovery__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pet-ai-config-model-catalog-note {
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .pet-ai-config-discovery__diagnostic summary {
   width: fit-content;
   cursor: pointer;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
@@ -771,11 +1013,11 @@
   max-width: 100%;
   min-height: 34px;
   padding: 7px 10px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-console-surface);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-body);
+  background: var(--pet-ui-surface-raised);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.3;
 }
@@ -791,8 +1033,8 @@
 
 .pet-ai-config-manual-models summary {
   cursor: pointer;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
@@ -829,16 +1071,16 @@
 .pet-ai-config-model-item strong {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 14px;
   line-height: 1.35;
   font-weight: 600;
 }
 
 .pet-ai-config-model-item span {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.35;
 }
@@ -852,10 +1094,10 @@
 
 .pet-ai-config-model-badges span {
   padding: 3px 7px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 999px;
-  background: var(--pet-console-surface);
-  color: var(--pet-console-muted);
+  background: var(--pet-ui-surface-raised);
+  color: var(--pet-ui-content-secondary);
   font-size: 11px;
   line-height: 1.25;
 }
@@ -876,8 +1118,8 @@
 .pet-ai-config-model-item__advanced summary {
   width: fit-content;
   cursor: pointer;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
   font-size: 12px;
   line-height: 1.35;
   font-weight: 600;
@@ -895,14 +1137,14 @@
   gap: 12px;
   min-width: 0;
   padding-bottom: 12px;
-  border-bottom: 1px dashed var(--pet-console-border);
+  border-bottom: 1px dashed var(--pet-ui-border);
 }
 
 .pet-ai-config-model-box__header strong {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
   font-size: 16px;
   line-height: 1.3;
 }
@@ -923,11 +1165,11 @@
   max-width: 100%;
   overflow-wrap: anywhere;
   padding: 6px 10px;
-  border: 1px solid var(--pet-console-border);
+  border: 1px solid var(--pet-ui-border);
   border-radius: 999px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.3;
 }
@@ -936,11 +1178,6 @@
   display: grid;
   gap: 6px;
   min-width: 0;
-}
-
-.pet-ai-config-mini-field .pet-console-text-input,
-.pet-ai-config-mini-field .pet-console-select {
-  min-height: 34px;
 }
 
 .pet-ai-config-form-section--advanced {

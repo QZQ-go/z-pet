@@ -9,17 +9,36 @@ import { getConsoleAiModelOptions } from "./ai-settings-wiring";
 import type { RenderConsoleMarkupOptions } from "./app-rendering";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
+import type { AppUpdateService } from "../update/app-update-service";
+import { normalizeAiModelOverviewFilters } from "./ai-settings-model-overview";
+
+/**
+ * degraded 占位：AI 持久化不可用时 render 模型仍需要满足类型，
+ * 但该分支只渲染失败表面，不会消费任何凭据状态。
+ */
+function createNoopAiCredentialStore(): AiCredentialStore {
+	return {
+		getCredential: () => undefined,
+		setCredential: () => undefined,
+		deleteCredential: () => undefined,
+		getCredentialStatus: () => ({ status: "missing" }),
+		getSnapshot: () => ({}),
+	};
+}
 
 export interface CreateConsoleRenderModelOptions {
 	preferencesState: ConsolePreferencesStateController;
 	aiSettingsState: ConsoleAiSettingsStateController;
 	surfaceState: ConsoleSurfaceStateController;
 	actionEditorPanelState: ActionEditorPanelState;
-	aiSettingsStore: AiSettingsStore;
-	aiCredentialStore: AiCredentialStore;
+	/** AI 持久化 ready 时必有；degraded 时缺省并传 aiPersistenceFailureReason。 */
+	aiSettingsStore?: AiSettingsStore;
+	aiCredentialStore?: AiCredentialStore;
+	aiPersistenceFailureReason?: string;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	appUpdateService?: AppUpdateService;
 }
 
 export function createConsoleRenderModel({
@@ -29,17 +48,27 @@ export function createConsoleRenderModel({
 	actionEditorPanelState,
 	aiSettingsStore,
 	aiCredentialStore,
+	aiPersistenceFailureReason,
 	bundledGalleryItems,
 	installedAssetStoreIndex,
 	installedAssetRegistry,
+	appUpdateService,
 }: CreateConsoleRenderModelOptions): RenderConsoleMarkupOptions {
 	const preferences = preferencesState.getPreferences();
 	const aiState = aiSettingsState.getSnapshot();
+	const aiConfigurations = aiSettingsStore?.getConfigurations() ?? [];
+	const filters = normalizeAiModelOverviewFilters(aiConfigurations, {
+		query: aiState.aiModelSearchQuery, service: aiState.aiModelServiceFilter,
+		configurationId: aiState.aiModelConfigurationFilter,
+	});
+	aiSettingsState.setAiModelServiceFilter(filters.service);
+	aiSettingsState.setAiModelConfigurationFilter(filters.configurationId);
 	const surfaceSnapshot = surfaceState.getSnapshot();
 
 	return {
 		dividerPercent: preferences.dividerPercent,
 		performancePowerMode: preferences.performancePowerMode,
+		themePreference: preferences.themePreference,
 		appearance: preferencesState.getAppearanceConfig(),
 		appearanceSources: preferences.appearanceSources,
 		gallerySystemItemNames: preferences.gallerySystemItemNames,
@@ -49,6 +78,7 @@ export function createConsoleRenderModel({
 		actionEditorActionGroupSettings:
 			preferences.actionEditorActionGroupSettings,
 		actionGroups: preferences.actionGroups,
+		actionTemplates: preferences.actionTemplates,
 		createdActionGroups: preferences.createdActionGroups,
 		actionGroupMaterialPools: preferences.actionGroupMaterialPools,
 		removedActionEditorActionGroupIds:
@@ -59,21 +89,31 @@ export function createConsoleRenderModel({
 		aiSettingsFormMode: aiState.aiSettingsFormMode,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,
 		aiSettingsPage: aiState.aiSettingsPage,
+		aiModelSearchQuery: filters.query,
+		aiModelServiceFilter: filters.service,
+		aiModelConfigurationFilter: filters.configurationId,
+		aiSettingsEditingModelId: aiState.aiSettingsEditingModelId,
+		pendingAiModelTest: aiState.pendingAiModelTest,
+		aiFirstRunSetupView: aiState.aiFirstRunSetupView,
 		openAiConfigurationMenuId: aiState.openAiConfigurationMenuId,
 		aiConfigurationOverviewId: aiState.aiConfigurationOverviewId,
+		pendingDeleteAiConfigurationId: aiState.pendingDeleteAiConfigurationId,
 		aiSettingsEditingConfigurationId: aiState.aiSettingsEditingConfigurationId,
 		aiSettingsFormHasDraftApiKey: aiState.aiSettingsFormHasDraftApiKey,
+		aiSettingsFormEditingApiAddress: aiState.aiSettingsFormEditingApiAddress,
 		aiModelOptions: getConsoleAiModelOptions(
 			aiState.aiSettingsFormDraft.providerId,
 			aiState.aiSettingsFormDraft.apiFormat,
 			aiState.aiSettingsFormDraft.servicePresetId,
 		),
-		aiConfigurations: aiSettingsStore.getConfigurations(),
-		defaultChatModel: aiSettingsStore.getDefaultChatModel(),
-		titleTaskModel: aiSettingsStore.getTitleTaskModel(),
-		aiCredentialStore,
+		aiConfigurations,
+		defaultChatModel: aiSettingsStore?.getDefaultChatModel() ?? null,
+		titleTaskModel: aiSettingsStore?.getTitleTaskModel() ?? null,
+		aiCredentialStore: aiCredentialStore ?? createNoopAiCredentialStore(),
+		aiPersistenceFailureReason,
 		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
 		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
+		appUpdateSnapshot: appUpdateService?.getSnapshot(),
 		isTestingAiConnection: aiState.isTestingAiConnection,
 		isDiscoveringAiModels: aiState.isDiscoveringAiModels,
 		bundledGalleryItems,
@@ -91,6 +131,7 @@ export function createConsoleRenderModel({
 		activeActionEditorTriggerToken: actionEditorPanelState.activeTriggerToken,
 		returnToBlueprint: actionEditorPanelState.returnToBlueprint,
 		blueprintWorkspaceState: actionEditorPanelState.blueprintWorkspaceState,
+		actionTemplateState: actionEditorPanelState.actionTemplateState,
 		pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,
 		activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
 		activeActionEditorPickerActionGroupId:

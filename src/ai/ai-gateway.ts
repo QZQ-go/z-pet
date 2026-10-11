@@ -23,6 +23,7 @@ import { AI_PET_ACTION_TOOL_CALLS_ENABLED } from "./ai-pet-action-tool-call-poli
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 import type { AiCredentialPolicy } from "./ai-service-preset-catalog"
 import { createEmojiEmotionPetActionIntent, extractEmojiEmotionSignal } from "./emoji-emotion-router"
+import { getPetActionCapabilityLabel } from "../state/pet-action-capability-registry"
 import type { AppendAiChatTraceInput } from "../chat/pet-chat-observability"
 
 export type AiTextOnlyChatMessage = {
@@ -63,6 +64,12 @@ export type AiTextStreamRequest = {
   apiKey?: string
   baseURL?: string
   disablePetActionTools?: boolean
+  /**
+   * ZP-2026-0089：SDK fallback 路线的请求级输出上限（AI SDK `maxOutputTokens`）。
+   * 连接测试用它兑现"输出上限 16 token"的费用披露；普通聊天不设置，
+   * 输出长度仍由 provider / 模型默认值决定。
+   */
+  maxOutputTokens?: number
   messages: readonly AiChatStreamMessage[]
   signal?: AbortSignal
   trace?: AiTextStreamRequestTraceContext
@@ -126,63 +133,7 @@ export class AiTextStreamError extends Error {
 const DEFAULT_TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT = "好呀，我摆出了开心表情～"
 
 function getPetActionDisplayName(actionToken: string | undefined): string | undefined {
-  if (actionToken === "expression") {
-    return "星星眼表情"
-  }
-
-  if (actionToken === "expression-singing") {
-    return "唱歌表情"
-  }
-
-  if (actionToken === "expression-crying") {
-    return "大哭表情"
-  }
-
-  if (actionToken === "expression-angry") {
-    return "生气表情"
-  }
-
-  if (actionToken === "expression-happy") {
-    return "开心表情"
-  }
-
-  if (actionToken === "expression-sleepy") {
-    return "困倦表情"
-  }
-
-  if (actionToken === "expression-smug") {
-    return "得意表情"
-  }
-
-  if (actionToken === "expression-confused") {
-    return "疑惑表情"
-  }
-
-  if (actionToken === "feedback-shy") {
-    return "害羞反应"
-  }
-
-  if (actionToken === "feedback-head-pat") {
-    return "摸头反应"
-  }
-
-  if (actionToken === "rest-phone") {
-    return "玩手机休息动作"
-  }
-
-  if (actionToken === "rest-tiptoe") {
-    return "踮脚休息动作"
-  }
-
-  if (actionToken === "rest-popsicle") {
-    return "吃冰棍休息动作"
-  }
-
-  if (actionToken === "rest-looking") {
-    return "张望休息动作"
-  }
-
-  return undefined
+  return getPetActionCapabilityLabel(actionToken)
 }
 
 function createToolOnlyPetActionAcknowledgement(intent: PetActionIntent | undefined): string {
@@ -568,7 +519,7 @@ export async function* streamAiTextChat(
       },
     }
 
-    if (input.credential.status === "available" && !isNativeOpenAiCompatibleCredentialBoundary) {
+    if (input.credential.status === "available" && !isNativeOpenAiCompatibleCredentialBoundary && input.credential.key) {
       request.apiKey = input.credential.key
     }
 

@@ -7,8 +7,9 @@ import {
 	PET_IDLE_REST_DELAY_JITTER_MS,
 	PET_IDLE_REST_DELAY_MS,
 } from "../runtime/pet-runtime-contract";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
 import {
+	commitSandboxPreferencesFromAnotherWindow,
+	createHitTesterSpy,
 	createStorageStub,
 	createTestAppearance,
 	createWindowControllerSpy,
@@ -16,6 +17,8 @@ import {
 	flushMicrotasks,
 	getLastItem,
 	getResizeHandle,
+	readSandboxPreferences,
+	seedSandboxPreferences,
 } from "./test-helpers";
 import type {
 	PetResizeEditorApplyPayload,
@@ -76,6 +79,12 @@ vi.mock("@tauri-apps/api/event", () => ({
 	emit: emitMock,
 }));
 
+vi.mock("../shell/pet-chat-event-relay", () => ({
+	listenAuthenticatedChatEvent: listenMock,
+	emitAuthenticatedChatEvent: emitMock,
+	cancelChatRuntimeHandoff: vi.fn(async () => undefined),
+}));
+
 vi.mock("../shell/pet-resize-editor-window", () => ({
 	resolveResizeEditorOverlayMetrics: resolveResizeEditorOverlayMetricsMock,
 	openPetResizeEditorWindow: openPetResizeEditorWindowMock,
@@ -96,6 +105,8 @@ vi.mock("../shell/native-pet-surface-spike", () => ({
 describe("pet-app window layout", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+		// jsdom 下 Node 实验 localStorage 缺少 getItem：legacy 候选采集需要可用桩。
+		vi.stubGlobal("localStorage", createStorageStub());
 		Object.defineProperty(window.screen, "availHeight", {
 			configurable: true,
 			value: 1600,
@@ -118,10 +129,11 @@ describe("pet-app window layout", () => {
 
 	it("restores the saved desktop pet window position after the initial layout sync", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -136,6 +148,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -159,11 +172,12 @@ describe("pet-app window layout", () => {
 
 	it("uses shell desktop pet window state over legacy positions before revealing the window", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		windowController.savedWindowOuterPosition = { x: 480, y: 180 };
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -178,6 +192,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -199,6 +214,7 @@ describe("pet-app window layout", () => {
 
 	it("ignores legacy desktop pet window positions outside the current screen before revealing", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 
@@ -211,7 +227,7 @@ describe("pet-app window layout", () => {
 			value: 900,
 		});
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -226,6 +242,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -253,6 +270,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -275,12 +293,14 @@ describe("pet-app window layout", () => {
 		expect(windowController.showWindowCalls).toBe(1);
 	});
 
-	it("saves moved desktop pet window positions into local app state", async () => {
+	it("saves moved desktop pet window positions through the host shell", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -288,29 +308,33 @@ describe("pet-app window layout", () => {
 
 		await windowController.triggerMove({ x: 320, y: 240 });
 
-		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({
-			x: 320,
-			y: 240,
-		});
+		// 窗口位置唯一事实源是 Host Shell 的 pet-window-state.json；
+		// preferences 不再写 localAppState.petWindowPosition。
 		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({
 			x: 320,
 			y: 240,
 		});
+		expect(
+			readSandboxPreferences(storage).localAppState.petWindowPosition,
+		).toBeUndefined();
 	});
 
 	it("ignores bootstrap move events until the saved placement has been restored and shown", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		let resolvePosition!: (position: { x: number; y: number }) => void;
-		windowController.loadSavedWindowOuterPosition = vi.fn(() => new Promise<{ x: number; y: number }>((resolve) => {
+		const loadSavedWindowOuterPosition = vi.fn(() => new Promise<{ x: number; y: number }>((resolve) => {
 			resolvePosition = resolve;
 		}));
-		const mounted = mountPetApp(root, { appearance: createTestAppearance(), storage, windowController });
-		await flushMicrotasks();
+		windowController.loadSavedWindowOuterPosition = loadSavedWindowOuterPosition;
+		const mounted = mountPetApp(root, { hitTester: createHitTesterSpy(), appearance: createTestAppearance(), storage, windowController });
+		await vi.waitFor(() => {
+			expect(loadSavedWindowOuterPosition).toHaveBeenCalled();
+		});
 		await windowController.triggerMove({ x: 0, y: 0 });
 		expect(windowController.saveWindowOuterPositionCalls).toEqual([]);
-		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toBeUndefined();
 		expect(windowController.showWindowCalls).toBe(0);
 		resolvePosition({ x: 2894, y: 374 });
 		await mounted;
@@ -322,20 +346,18 @@ describe("pet-app window layout", () => {
 		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({ x: 2800, y: 500 });
 	});
 
-	it("saves moved positions through the native host when legacy preferences cannot be written", async () => {
+	it("saves moved positions through the host shell without writing preferences storage", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		await mountPetApp(root, { appearance: createTestAppearance(), storage, windowController });
+		await mountPetApp(root, { hitTester: createHitTesterSpy(), appearance: createTestAppearance(), storage, windowController });
+		const canonicalBefore = storage.getItem("z-pet:preferences:sandbox");
 		vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("Storage full"); });
 		await windowController.triggerMove({ x: 320, y: 240 });
 
 		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({ x: 320, y: 240 });
-		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toBeUndefined();
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
-			category: "pet-host-preferences-save-failed",
-			payload: { operation: "legacy-window-position" },
-		}));
+		expect(storage.getItem("z-pet:preferences:sandbox")).toBe(canonicalBefore);
 	});
 
 	it("opens the isolated resize editor instead of entering main-window handle editing", async () => {
@@ -349,10 +371,12 @@ describe("pet-app window layout", () => {
 		);
 
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -393,8 +417,8 @@ describe("pet-app window layout", () => {
 			1,
 			3,
 		);
-		expect(loadPetPreferences(storage).petScale).toBe(1);
-		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({
+		expect(readSandboxPreferences(storage).petScale).toBe(1);
+		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({
 			x: 320,
 			y: 240,
 		});
@@ -435,6 +459,7 @@ describe("pet-app window layout", () => {
 		);
 
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		windowController.windowOuterPosition = { x: 100, y: 420 };
@@ -443,6 +468,7 @@ describe("pet-app window layout", () => {
 			.windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -468,25 +494,26 @@ describe("pet-app window layout", () => {
 				outerPositionPhysicalPx: { x: 100, y: 42 },
 			}),
 		}));
-		if (!writeFails) {
-			expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({ x: 100, y: 42 });
-		}
+		// 窗口位置由 Host Shell 管理：preferences 不记录临时安全区位置。
+		expect(
+			readSandboxPreferences(storage).localAppState.petWindowPosition,
+		).toBeUndefined();
 
+		const handoffId = (getFirstResizeEditorOpenOptions()?.initPayload as { handoffId: string }).handoffId;
+		cancelListener?.({ payload: { handoffId: "other-handoff" } });
 		cancelListener?.({ payload: {} });
+		await flushMicrotasks(2);
+		expect(getLastItem(windowController.setWindowOuterPositionCalls)).toEqual({ x: 100, y: 42 });
+		cancelListener?.({ payload: { handoffId } });
 		await flushMicrotasks(8);
 
 		expect(getLastItem(windowController.setWindowOuterPositionCalls)).toEqual({
 			x: 100,
 			y: 420,
 		});
-		if (writeFails) {
-			expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
-				category: "pet-host-preferences-save-failed",
-				payload: { operation: "legacy-window-position" },
-			}));
-		} else {
-			expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({ x: 100, y: 420 });
-		}
+		expect(
+			readSandboxPreferences(storage).localAppState.petWindowPosition,
+		).toBeUndefined();
 		expect(windowController.showWindowCalls).toBeGreaterThan(0);
 	});
 
@@ -508,7 +535,8 @@ describe("pet-app window layout", () => {
 		});
 
 		const storage = createStorageStub();
-		savePetPreferences(storage, {
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
 			petScale: 0.57,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -522,6 +550,7 @@ describe("pet-app window layout", () => {
 			.windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -604,6 +633,7 @@ describe("pet-app window layout", () => {
 		);
 
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		windowController.setWindowPlacementLayout = vi.fn();
@@ -613,6 +643,7 @@ describe("pet-app window layout", () => {
 			.windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -661,12 +692,12 @@ describe("pet-app window layout", () => {
 		});
 		expect(windowController.setWindowPlacementLayout).toHaveBeenLastCalledWith(resolvePetLayoutContract(0.8, false));
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(0.8);
-		expect(loadPetPreferences(storage).petScale).toBe(writeFails ? 1 : 0.8);
+		expect(readSandboxPreferences(storage).petScale).toBe(writeFails ? 1 : 0.8);
 		expect(windowController.showWindowCalls).toBeGreaterThan(0);
 		if (writeFails) {
 			expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
 				category: "pet-host-preferences-save-failed",
-				payload: { operation: "resize-scale" },
+				payload: expect.objectContaining({ operation: "resize-scale" }),
 			}));
 		}
 	});
@@ -681,6 +712,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -733,6 +765,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -772,6 +805,7 @@ describe("pet-app window layout", () => {
 		};
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -815,6 +849,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -845,6 +880,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -880,6 +916,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -922,6 +959,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -971,6 +1009,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1020,6 +1059,7 @@ describe("pet-app window layout", () => {
 		});
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1054,6 +1094,7 @@ describe("pet-app window layout", () => {
 		).windowSize;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1098,6 +1139,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1128,6 +1170,7 @@ describe("pet-app window layout", () => {
 		vi.spyOn(Math, "random").mockReturnValue(0);
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 			windowController,
@@ -1157,10 +1200,12 @@ describe("pet-app window layout", () => {
 
 	it("saves a resized scale and restores it on remount", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
@@ -1190,6 +1235,7 @@ describe("pet-app window layout", () => {
 
 		const remountRoot = document.createElement("div");
 		await mountPetApp(remountRoot, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController: createWindowControllerSpy(),
@@ -1202,29 +1248,26 @@ describe("pet-app window layout", () => {
 
 	it("keeps externally reloaded scale as the resize baseline after preferences service updates", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const externallyUpdatedScale = 1;
+		const externallyUpdatedScale = 0.8;
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
 		});
 
-		savePetPreferences(storage, {
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
 			petScale: externallyUpdatedScale,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
-			dividerPercent: 50,
-		});
-
-		window.dispatchEvent(
-			new StorageEvent("storage", {
-				key: "z-pet:preferences",
-				newValue: storage.getItem("z-pet:preferences"),
-			}),
-		);
+			localAppState: {
+				...preferences.localAppState,
+				petScale: externallyUpdatedScale,
+			},
+		}));
 		await flushMicrotasks(4);
 
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(
@@ -1240,7 +1283,7 @@ describe("pet-app window layout", () => {
 			externallyUpdatedScale,
 		);
 		expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
-			resolvePetLayoutContract(1, true).windowSize,
+			resolvePetLayoutContract(externallyUpdatedScale, true).windowSize,
 		);
 
 		root
@@ -1264,6 +1307,7 @@ describe("pet-app window layout", () => {
 			const windowController = createWindowControllerSpy();
 
 			await mountPetApp(root, {
+				hitTester: createHitTesterSpy(),
 				appearance: createTestAppearance(),
 				storage: createStorageStub(),
 				windowController,
@@ -1287,20 +1331,18 @@ describe("pet-app window layout", () => {
 	it("applies the resized scale even when saving preferences throws", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const storage = {
-			getItem(): string | null {
-				return null;
-			},
-			setItem(): void {
-				throw new Error("quota exceeded");
-			},
-		} as unknown as Storage;
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
 		});
+
+		// canonical 建立后让 sandbox 提交失败：会话内缩放仍生效，只记录低敏诊断。
+		vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("quota exceeded"); });
 
 		enterResizeMode(root);
 
@@ -1323,19 +1365,22 @@ describe("pet-app window layout", () => {
 
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
 		await vi.advanceTimersByTimeAsync(250);
+		await flushMicrotasks(4);
 		expect(root.querySelector<HTMLElement>(".pet-resize-overlay")?.hidden).toBe(true);
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
 			category: "pet-host-preferences-save-failed",
-			payload: { operation: "resize-scale" },
+			payload: expect.objectContaining({ operation: "resize-scale" }),
 		}));
 	});
 
 	it("cancels resize edits and restores the saved scale without flipping the pet", async () => {
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 
 		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
 			storage,
 			windowController,
