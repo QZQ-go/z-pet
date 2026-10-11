@@ -35,6 +35,7 @@ export interface PetChatLayoutModel {
   readinessMessage?: string;
   /** ZP-2026-0088：ready 状态下的非阻断模型验证提示（结构已配置 ≠ 已验证可用）。 */
   readinessNote?: string;
+  contextBudgetHtml?: string;
   isReadinessChecking?: boolean;
   isReadinessRetryable?: boolean;
   isConversationPersistenceUnavailable?: boolean;
@@ -179,6 +180,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
         ${model.typingMessageHtml}
       </section>
       <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
+        <div data-chat-context-budget-slot>${model.contextBudgetHtml ?? ''}</div>
         <div class="pet-ui-composer-surface pet-ui-composer-surface--subtle pet-chat-composer__surface" data-chat-composer-surface>
           ${model.readinessMessage ? `<div class="pet-chat-composer__readiness" data-chat-readiness role="status">
             <span>${escapeHtml(model.readinessMessage)}</span>

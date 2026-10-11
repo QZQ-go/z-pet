@@ -1,7 +1,7 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-10-10
+> Verified: 2026-10-11
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
@@ -53,7 +53,9 @@ ZP-2026-0115 的 `zpet-history:/` 视图即时读取上述同一个 AppLocalData
 
 ## 历史与导入
 
-2026-09-19 的 [ZP-2026-0055](../../tasks/done/ZP-2026-0055-chat-development-history-reset.md) 已确认 schema v8 开发期重置，关闭旧树转换、归档恢复和 localStorage 导入 API。该决定继续生效；本次不新增只读导入或自动迁移生产路径。
+2026-09-19 的 [ZP-2026-0055](../../tasks/done/ZP-2026-0055-chat-development-history-reset.md) 已确认 schema v8 开发期重置，关闭旧树转换、归档恢复和 localStorage 导入 API。该重置仅对应 v8，不表示后续每次 schema 更新都清空聊天。
+
+[ZP-2026-0118.5](../../tasks/done/ZP-2026-0118.5-context-budget-user-feedback.md) 的 v9 只给 `chat_messages` 添加可空 `context_budget` 列，保留 v8 会话、消息、附件、活动会话和 revision。metadata 只接受 `full | summarized | trimmed`；browser schema 2 与 memory store 同样保留这枚可选字段，不保存摘要正文或完整请求。用户消息上的标记表示本轮实际装配结果，分支复制时保留；无标记旧消息不补算提示。预算标记在 responder 事件消费前立即入写队列，普通文本 delta 仍合并延迟写入，避免旧 user 更新时间晚于 assistant 写入。正式集成应明确此增量迁移，旧 v8 程序不能直接读取 v9 库；回退须使用迁移前备份或支持 v9 的版本。
 
 browser-only store 仅接受 schema 2，构造时按既有开发期规则清除旧 v1 key；v1 数据放入 v2 key 也不视为当前会话。桌面保留 browser key 原值，不消费它们。历史清理脚本和 native v8 pending cleanup 的边界见 [聊天事件架构](./ai-chat-runtime-events.done.md)，不因初始化失败自行清空 SQLite。
 
@@ -63,6 +65,8 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src/chat/pet-chat-bootstrap.test.ts`：初始化失败、重试与草稿、实际 dispose / remount、旧历史不导入。
 - `src/chat/pet-chat-linear-history.test.ts`：写失败即时提示、冲突保留草稿、显式重新加载。
 - `src/chat/pet-chat-persistence-boundary.test.ts`：实例释放、套组往返与会话级故障隔离。
+- `src/chat/pet-chat-context-budget-feedback.test.ts` 与 `src/chat/pet-chat-persistence-controller.test.ts`：预算边界、最终装配结果重开、delta / 焦点 / 滚动稳定、快速回复的写入顺序。
+- `src-tauri/src/commands/chat_database/context_budget_tests.rs`：v8→v9 保留数据、metadata 白名单、CRUD / 搜索 / 分支和 SQLite 重开。
 - `src-tauri/src/commands/chat_database/linear_history/tests.rs`：双连接同时竞争写与重新打开保留赢家。
 - `src-tauri/src/commands/chat_database/reset_history/tests.rs`：v8 一次性重置、清理重试、新会话重启保留。
 - `src-tauri/src/commands/chat_database/history_view/tests.rs` 与 `src-tauri/src/commands/assistant/history.rs` 的测试：合成会话只读查询、有效历史 / suite 隔离、日期与稳定排序、分页 / 超长消息、过期定位、取消和累计预算。

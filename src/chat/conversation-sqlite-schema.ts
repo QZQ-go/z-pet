@@ -1,4 +1,4 @@
-export const CHAT_DATABASE_SCHEMA_VERSION = 8;
+export const CHAT_DATABASE_SCHEMA_VERSION = 9;
 
 export const CHAT_DATABASE_MIGRATIONS: readonly string[] = [
 	`
@@ -130,6 +130,9 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.upd
 INSERT INTO chat_meta (key, value, updated_at)
 VALUES ('chat_history_v8_cleanup_pending', '1', datetime('now'))
 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+`,
+	`
+ALTER TABLE chat_messages ADD COLUMN context_budget TEXT;
 `,
 ];
 

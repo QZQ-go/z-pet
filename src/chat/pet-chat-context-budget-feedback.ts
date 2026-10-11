@@ -1,0 +1,29 @@
+import { ChevronDown, X } from 'lucide';
+import { escapeHtml } from './chat-html';
+import type { PetChatMessage, PetChatSession } from './pet-chat-session-state';
+import { getVisibleMessages } from './pet-chat-session-state';
+
+export function getLatestContextBudgetMessage(session: PetChatSession): PetChatMessage | undefined {
+	const messages = getVisibleMessages(session);
+	for (let index = messages.length - 1; index >= 0; index -= 1) {
+		if (messages[index].role === 'user' && messages[index].includeInAiHistory) return messages[index];
+	}
+	return undefined;
+}
+
+export function renderContextBudgetFeedback(
+	message: PetChatMessage | undefined,
+	options: { expanded: boolean; dismissed: boolean },
+): string {
+	const budget = message?.metadata?.contextBudget;
+	if (!budget || budget === 'full') return '';
+	const label = budget === 'summarized' ? '本轮已压缩较早内容' : '本轮部分上下文未完整发送';
+	const icon = (nodes: typeof X) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(' ')} />`).join('')}</svg>`;
+	return `<div class="pet-chat-context-budget" data-chat-context-budget-notice data-chat-context-budget-dismissed="${options.dismissed}"${options.dismissed ? ' aria-hidden="true" inert' : ''}>
+		<details data-chat-context-budget-details${options.expanded && !options.dismissed ? ' open' : ''}>
+			<summary data-chat-context-budget-summary title="查看上下文提示"><span role="status">${label}</span>${icon(ChevronDown)}</summary>
+			<div class="pet-chat-context-budget__detail">聊天记录仍保留在窗口中，部分内容可能未完整发送。继续旧话题时，可补充关键背景。</div>
+		</details>
+		<button class="pet-ui-icon-button pet-ui-icon-button--quiet" data-chat-context-budget-dismiss type="button" aria-label="忽略本轮上下文提示" title="忽略本轮上下文提示">${icon(X)}</button>
+	</div>`;
+}

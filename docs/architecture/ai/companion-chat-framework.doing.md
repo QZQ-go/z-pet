@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-10-10（按需跨会话历史检索；保留 ZP-2026-0018 上下文与 native / Pi 验收边界）
+> 最后更新：2026-10-11（本轮上下文预算反馈；保留 ZP-2026-0018 上下文与 native / Pi 验收边界）
 
 ## 方向与事实源
 
@@ -103,6 +103,7 @@ flowchart TD
 
 - **ConversationStore**：用户可见的会话和消息事实，不保存 provider raw body、secret 或任意工具 payload。
 - **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；套组切换会取消活动轮次并隔离非当前套组历史。每轮投影已有消息数和字符上限；responder 创建时已固定 persona 快照，request assembly trace 记录上下文字符数；套组可选的角色知识 Skill 与 Agent Skill 同样在发送边界固定快照并按轮装配（[Character Knowledge Skill](./character-knowledge-skill.done.md)）；统一预算覆盖 system、历史、附件和临时摘要，超限历史使用不落盘的有界摘要。作者手写 `memorySummary` 保留，自动长期记忆不做。
+- **Budget feedback**：[ZP-2026-0118.5](../../tasks/done/ZP-2026-0118.5-context-budget-user-feedback.md) 保持上述预算、摘要和请求内容。`assembleAiContextFromSession` / `assembleAiContextMessages` 返回 `full | summarized | trimmed`，以实际保留内容与临时摘要的身份判断，不靠 prompt 文本推断。reply controller 合并历史投影和 responder 最终装配结果，通过本地 `onContextBudget` 回调记录在用户消息 metadata；quick input 同样记录，回调受轮次 token / AbortSignal 约束。该字段不进入 provider request、lifecycle / presence 或模型消息。聊天 UI 读取最新有效用户消息的已存结果，只在受限时显示一次可展开 / 忽略提示，不按 delta 插入，也不在重开时按新 persona 重新计算。
 - **当前 bridge**：只约束一次被消费的事件流；run controller 和 native registry 分别负责 WebView 取消与窗口请求资源。
 - **未来 Chat Runtime**：应拥有取消、重试、suite 切换失效、运行中状态和恢复策略。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。

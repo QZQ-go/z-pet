@@ -7,7 +7,7 @@ import type {
 import type { AiChatStreamMessage } from '../ai/ai-gateway';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import {
-	createAiMessagesFromSession,
+	assembleAiContextFromSession,
 	summarizeAiRequestAssembly,
 } from './pet-chat-ai-message-projection';
 import { createAiChatRoundTraceId, type AppendAiChatTraceInput } from './pet-chat-observability';
@@ -26,6 +26,7 @@ import {
 } from './pet-chat-runtime-status';
 import { getCurrentMessageId, type PetChatMessage, type PetChatSession } from './pet-chat-session-state';
 import { canGenerateTitleForCompletedReply } from './pet-chat-title-task';
+import type { ConversationContextBudget } from './conversation-store';
 
 export const SIMULATED_REPLY_DELAY_MS = 650;
 export const SIMULATED_REPLY = '我听到啦。等接上模型后，我就能更认真地陪你聊天了。';
@@ -37,6 +38,8 @@ export interface PetChatResponderInput {
 	traceId?: string;
 	appendTrace?: (input: AppendAiChatTraceInput) => void;
 	signal?: AbortSignal;
+	/** Local assembly feedback, never added to the model messages or event stream. */
+	onContextBudget?: (budget: ConversationContextBudget) => void;
 }
 
 export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<AiChatEvent>;
@@ -309,6 +312,7 @@ export interface CreatePetChatReplyControllerOptions {
 	applyEffects: (session: PetChatSession, effects: readonly PetChatReplyControllerEffect[]) => void;
 	renderStreamingMessage?: (session: PetChatSession, message: PetChatMessage) => void;
 	finishStreamingMessage?: (session: PetChatSession, messageId: string) => void;
+	onContextBudget?: (session: PetChatSession, messageId: string, budget: ConversationContextBudget) => void;
 	render: () => void;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
 }
@@ -337,6 +341,7 @@ export function createPetChatReplyController({
 	applyEffects,
 	renderStreamingMessage,
 	finishStreamingMessage,
+	onContextBudget,
 	render,
 	setTimeout = (handler, timeout) => window.setTimeout(handler, timeout),
 }: CreatePetChatReplyControllerOptions): PetChatReplyController {
@@ -425,7 +430,8 @@ export function createPetChatReplyController({
 		previous?.controller.abort();
 		activeRuns.set(sessionId, { controller: runController, token, session, messageId });
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
-		const aiMessages = createAiMessagesFromSession(session);
+		const projection = assembleAiContextFromSession(session);
+		const aiMessages = projection.messages;
 		const aiSettings = getAiSettings();
 		let replyState: PetChatReplyControllerState = {
 			isThinking: true,
@@ -444,6 +450,15 @@ export function createPetChatReplyController({
 				throw new Error('AI responder is not available');
 			}
 
+			let reportedBudget: ConversationContextBudget | undefined;
+			const reportContextBudget = (budget: ConversationContextBudget) => {
+				if (!isCurrentRun(sessionId, token) || runController.signal.aborted) return;
+				const combined = budget === 'full' ? projection.contextBudget : budget;
+				if (reportedBudget === combined) return;
+				reportedBudget = combined;
+				onContextBudget?.(session, messageId, combined);
+			};
+
 			appendTrace({
 				traceId,
 				step: 'request-assembly',
@@ -453,14 +468,18 @@ export function createPetChatReplyController({
 				result: 'ok',
 			});
 
-			for await (const event of activeRespond({
+			const events = activeRespond({
 				messages: aiMessages,
 				conversationId: session.id,
 				messageId,
 				traceId,
 				appendTrace,
 				signal: runController.signal,
-			})) {
+				onContextBudget: reportContextBudget,
+			});
+			// Custom/demo responders may not perform a second assembly.
+			if (reportedBudget === undefined) reportContextBudget('full');
+			for await (const event of events) {
 				if (!isCurrentRun(sessionId, token) || runController.signal.aborted) {
 					return;
 				}

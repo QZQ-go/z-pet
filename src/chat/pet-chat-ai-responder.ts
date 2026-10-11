@@ -206,6 +206,8 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       },
     );
 
+    responderInput.onContextBudget?.(assembledMessages.contextBudget);
+
     return bridge.streamTurn({
       turn: {
         conversationId,

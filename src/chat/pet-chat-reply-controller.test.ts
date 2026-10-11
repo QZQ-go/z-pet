@@ -15,6 +15,7 @@ import {
 	getStreamingRuntimeStatus,
 } from './pet-chat-runtime-status';
 import type { PetChatSession } from './pet-chat-session-state';
+import type { ConversationContextBudget } from './conversation-store';
 
 function createSession(): PetChatSession {
 	return {
@@ -636,8 +637,12 @@ describe('pet-chat-reply-controller', () => {
 		const lifecycleEvents: AiChatEvent[] = [];
 		const effects: PetChatReplyControllerEffect[] = [];
 		let release: (() => void) | undefined;
+		let reportBudget: ((budget: ConversationContextBudget) => void) | undefined;
+		const budgetReports = vi.fn();
 		const controller = createPetChatReplyController({
-			respond: ({ signal }) => (async function* () {
+			onContextBudget: budgetReports,
+			respond: ({ signal, onContextBudget }) => (async function* () {
+				reportBudget = onContextBudget;
 				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'message-1', delta: '部分回复' };
 				await new Promise<void>((resolve) => {
 					release = resolve;
@@ -664,6 +669,7 @@ describe('pet-chat-reply-controller', () => {
 		await vi.waitFor(() => expect(effects).toHaveLength(1));
 		session.currentMessageId = 'message-99';
 		controller.cancelReply(session.id);
+		reportBudget?.('summarized');
 		release?.();
 		await pending;
 
@@ -671,6 +677,8 @@ describe('pet-chat-reply-controller', () => {
 		expect(lifecycleEvents[1]).toMatchObject({ messageId: 'message-1' });
 		expect(effects).toHaveLength(1);
 		expect(effects.some((effect) => effect.type === 'start-title-task')).toBe(false);
+		expect(budgetReports).toHaveBeenCalledTimes(1);
+		expect(budgetReports).toHaveBeenCalledWith(session, 'message-1', 'full');
 	});
 
 	it('cancels delayed simulated replies and disposes active turns', () => {

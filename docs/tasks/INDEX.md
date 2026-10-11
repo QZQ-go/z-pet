@@ -44,7 +44,6 @@
 | [ZP-2026-0118.2](./ready/ZP-2026-0118.2-chat-message-persistence-integrity.md) | AI 聊天消息与会话持久化完整性 | 2026-10-11 |
 | [ZP-2026-0118.3](./ready/ZP-2026-0118.3-chat-session-draft-retention.md) | AI 聊天会话草稿保留与输入稳定性 | 2026-10-11 |
 | [ZP-2026-0118.4](./ready/ZP-2026-0118.4-interrupted-chat-recovery.md) | AI 聊天中断状态与可恢复重试 | 2026-10-11 |
-| [ZP-2026-0118.5](./ready/ZP-2026-0118.5-context-budget-user-feedback.md) | AI 聊天上下文预算低噪音用户提示 | 2026-10-11 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-04 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
@@ -72,6 +71,7 @@
 | --- | --- | --- |
 | [ZP-2026-0023.1](./done/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) | macOS 原生聊天 Unicode 输入 E2E 最小闭环 | 2026-10-11 |
 | [ZP-2026-0089](./done/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-10-11 |
+| [ZP-2026-0118.5](./done/ZP-2026-0118.5-context-budget-user-feedback.md) | AI 聊天上下文预算低噪音用户提示 | 2026-10-11 |
 | [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-10-10 |
 | [ZP-2026-0113](./done/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses 连接探测的生成终态与输出预算 | 2026-10-10 |
 | [ZP-2026-0114](./done/ZP-2026-0114-connection-scoped-chat-entry.md) | 连接卡聊天入口传递连接意图与会话选模 | 2026-10-10 |

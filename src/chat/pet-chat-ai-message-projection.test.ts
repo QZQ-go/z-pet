@@ -175,6 +175,32 @@ describe("pet-chat-ai-message-projection", () => {
 });
 
 describe('AI context budget', () => {
+  it('only reports reduction beyond the character and message boundaries', () => {
+    const messages = [{ role: 'assistant' as const, content: 'abc' }, { role: 'user' as const, content: 'def' }];
+    expect(assembleAiContextMessages(messages, { maxChars: 6, maxMessages: 2 }).contextBudget).toBe('full');
+    expect(assembleAiContextMessages(messages, { maxChars: 5, maxMessages: 2, summaryMaxChars: 0 }).contextBudget).toBe('trimmed');
+    expect(assembleAiContextMessages(messages, { maxChars: 6, maxMessages: 1 }).contextBudget).toBe('trimmed');
+    expect(assembleAiContextMessages([], { maxChars: 0 }).contextBudget).toBe('full');
+  });
+
+  it('reports summaries even when their bounded prefix is shorter than the summary header', () => {
+    const result = assembleAiContextMessages([
+      { role: 'assistant', content: 'a'.repeat(100) },
+      { role: 'user', content: 'current' },
+    ], { maxChars: 50, summaryMaxChars: 10 });
+    expect(result.contextBudget).toBe('summarized');
+    expect(result.messages[result.messages.length - 1]?.content).toBe('current');
+  });
+
+  it('includes current image parts in the reduction signal without changing their projection', () => {
+    const current = createAiMessage({ id: 'current', role: 'user', text: '看图', includeInAiHistory: true, createdAt: 1, attachments: [createImageAttachment()] }, true);
+    const messages = [{ role: 'assistant' as const, content: 'a'.repeat(30) }, current];
+    expect(assembleAiContextMessages(messages, { maxChars: 64, summaryMaxChars: 0 }).contextBudget).toBe('full');
+    const reduced = assembleAiContextMessages(messages, { maxChars: 63, summaryMaxChars: 0 });
+    expect(reduced.contextBudget).toBe('trimmed');
+    expect(reduced.messages).toEqual([current]);
+    expect(reduced.messages[0]).toBe(current);
+  });
   it('keeps the newest messages within the count budget and preserves the current turn', () => {
     const messages = Array.from({ length: 50 }, (_, index) => ({
       id: `message-${index + 1}`,
@@ -204,6 +230,7 @@ describe('AI context budget', () => {
     });
 
     expect(result.summaryIncluded).toBe(true);
+    expect(result.contextBudget).toBe('summarized');
     expect(result.messages[result.messages.length - 1]).toEqual({ role: 'user', content: '当前问题需要保留' });
     expect(result.totalCharCount).toBeLessThanOrEqual(80);
     expect(result.summaryCharCount).toBeLessThanOrEqual(50);

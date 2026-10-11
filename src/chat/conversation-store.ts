@@ -5,7 +5,10 @@ export type ConversationModelSelection = {
 
 export type ConversationMessageRole = 'user' | 'assistant' | 'system';
 
+export type ConversationContextBudget = 'full' | 'summarized' | 'trimmed';
+
 export type ConversationMessageMetadata = {
+	contextBudget?: ConversationContextBudget;
 	workRequestId?: string;
 	providerId?: string;
 	modelId?: string;

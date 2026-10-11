@@ -55,6 +55,7 @@ pub(super) fn read_chat_message_from_offset(
     let status_code: Option<i64> = row.get(offset + 14)?;
     let failure_stage: Option<String> = row.get(offset + 15)?;
     let metadata = sanitize_chat_message_metadata(Some(ChatMessageMetadata {
+        context_budget: row.get(offset + 20)?,
         work_request_id: row.get(offset + 19)?,
         provider_id,
         model_id,

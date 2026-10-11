@@ -217,6 +217,7 @@ pub(crate) struct ChatWriteImageAttachmentFileInput {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageMetadata {
+    context_budget: Option<String>,
     work_request_id: Option<String>,
     provider_id: Option<String>,
     model_id: Option<String>,
@@ -736,3 +737,6 @@ fn classify_chat_database_error(error: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod context_budget_tests;

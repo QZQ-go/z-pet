@@ -71,6 +71,7 @@ pub(super) fn sanitize_chat_message_metadata(
 ) -> Option<ChatMessageMetadata> {
     let metadata = metadata?;
     let sanitized = ChatMessageMetadata {
+        context_budget: sanitize_context_budget(metadata.context_budget.as_deref()),
         work_request_id: sanitize_metadata_value(metadata.work_request_id.as_deref()),
         provider_id: sanitize_metadata_value(metadata.provider_id.as_deref()),
         model_id: sanitize_metadata_value(metadata.model_id.as_deref()),
@@ -93,10 +94,18 @@ pub(super) fn sanitize_chat_message_metadata(
         || sanitized.status_code.is_some()
         || sanitized.failure_stage.is_some()
         || sanitized.work_request_id.is_some()
+        || sanitized.context_budget.is_some()
     {
         Some(sanitized)
     } else {
         None
+    }
+}
+
+fn sanitize_context_budget(value: Option<&str>) -> Option<String> {
+    match value {
+        Some("full" | "summarized" | "trimmed") => value.map(ToOwned::to_owned),
+        _ => None,
     }
 }
 

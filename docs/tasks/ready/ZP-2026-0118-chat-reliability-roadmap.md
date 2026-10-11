@@ -26,7 +26,7 @@ Related: ZP-2026-0017, ZP-2026-0075, docs/architecture/ai/companion-chat-framewo
 2. [ZP-2026-0118.2](./ZP-2026-0118.2-chat-message-persistence-integrity.md)：消息与会话持久化完整性（P0）。依赖统一回合终态，确保保存、重开、重试和分支不重复或串会话。
 3. [ZP-2026-0118.3](./ZP-2026-0118.3-chat-session-draft-retention.md)：会话草稿保留与输入稳定性（P1）。可与 0118.2 并行开发，但验收需覆盖稳定的会话 / 消息边界。
 4. [ZP-2026-0118.4](./ZP-2026-0118.4-interrupted-chat-recovery.md)：中断回合的诚实状态与重试（P1）。依赖 0118.1、0118.2，不恢复后台网络任务，只恢复已显示内容和用户控制权。
-5. [ZP-2026-0118.5](./ZP-2026-0118.5-context-budget-user-feedback.md)：上下文预算的低噪音提示（P1）。在现有预算和摘要策略上补可见反馈，不引入 token 仪表盘或手动记忆系统。
+5. [ZP-2026-0118.5](../done/ZP-2026-0118.5-context-budget-user-feedback.md)：上下文预算的低噪音提示（P1，已验收）。在现有预算和摘要策略上补可见反馈，不引入 token 仪表盘或手动记忆系统。
 
 ## 共同验收基线
 
@@ -45,4 +45,6 @@ Related: ZP-2026-0017, ZP-2026-0075, docs/architecture/ai/companion-chat-framewo
 ## 验收结果记录
 
 实施完成后在本节追加各子任务的测试命令、覆盖路径、已知限制和桌宠表现验收证据；本路线保持 ready，直到所有子任务完成并回填。
+
+2026-10-11：0118.5 已完成本轮预算 typed signal、user metadata / SQLite v9 增量列和 composer 可展开 / 忽略提示。完整 Vitest 4216 项通过、1 项跳过，构建通过，原生数据库 48 项通过，浏览器 1100×760、820×620、560×420 验收无横向溢出并验证焦点、滚动与重开。结果不进入模型 / presence，未改变预算和摘要算法；正式集成的迁移风险及未覆盖的真实 provider / 原生 E2E 见子任务证据。
 

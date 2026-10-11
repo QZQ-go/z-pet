@@ -1,4 +1,4 @@
-import type { ConversationMessageOrigin, ConversationModelSelection } from './conversation-store';
+import type { ConversationContextBudget, ConversationMessageOrigin, ConversationModelSelection } from './conversation-store';
 
 export const PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v2';
 export const OBSOLETE_PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v1';
@@ -6,6 +6,7 @@ export const OBSOLETE_PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v1';
 export type PetChatHistoryMessageRole = 'user' | 'assistant' | 'system';
 
 export type PetChatHistoryMessageMetadata = {
+  contextBudget?: ConversationContextBudget;
   workRequestId?: string;
   provider?: string;
   model?: string;
@@ -161,6 +162,9 @@ function normalizeOptionalString(value: unknown): string | undefined {
 function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undefined {
   const candidate = readRecord(value);
   const metadata: PetChatHistoryMessageMetadata = {};
+  if (candidate.contextBudget === 'full' || candidate.contextBudget === 'summarized' || candidate.contextBudget === 'trimmed') {
+    metadata.contextBudget = candidate.contextBudget;
+  }
   const workRequestId = readString(candidate.workRequestId);
   if (workRequestId) metadata.workRequestId = workRequestId;
   const provider = readString(candidate.provider);

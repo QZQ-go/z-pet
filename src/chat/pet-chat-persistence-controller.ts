@@ -37,7 +37,7 @@ export interface PetChatPersistenceController {
 	persistSessionFallbackTitle(session: PetChatSession, expectedUpdatedAt: number): void;
 	persistGeneratedSessionTitle(input: PersistGeneratedSessionTitleInput): void;
 	persistSessionTitleGenerationFailure(input: PersistSessionTitleGenerationFailureInput): void;
-	persistMessageContent(session: PetChatSession, message: PetChatMessage): void;
+	persistMessageContent(session: PetChatSession, message: PetChatMessage, options?: { immediate?: boolean }): void;
 	persistCurrentMessage(session: PetChatSession): void;
 }
 
@@ -432,7 +432,7 @@ export function createPetChatPersistenceController({
 			}).then(() => undefined), session.id);
 		},
 
-		persistMessageContent(session, message) {
+		persistMessageContent(session, message, options) {
 			const store = conversationStore;
 			if (!store) {
 				return;
@@ -448,7 +448,8 @@ export function createPetChatPersistenceController({
 				metadata: createMessagePersistenceMetadata(message),
 			};
 			pendingMessageContentUpdates.set(`${session.id}\0${message.id}`, update);
-			schedulePendingMessageContentUpdates();
+			if (options?.immediate) enqueuePendingMessageContentUpdates();
+			else schedulePendingMessageContentUpdates();
 		},
 
 		persistCurrentMessage(session) {

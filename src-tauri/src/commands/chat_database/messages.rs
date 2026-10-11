@@ -92,9 +92,9 @@ pub(super) fn append_chat_message_in_transaction(
                    base_url_origin,
                    credential_source,
                    status_code,
-                   failure_stage, work_request_id
+                   failure_stage, work_request_id, context_budget
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
                  ON CONFLICT(id) DO UPDATE SET
                    session_id = excluded.session_id,
                    parent_id = excluded.parent_id,
@@ -111,7 +111,8 @@ pub(super) fn append_chat_message_in_transaction(
                    credential_source = excluded.credential_source,
                    status_code = excluded.status_code,
                    failure_stage = excluded.failure_stage,
-                   work_request_id = excluded.work_request_id",
+                   work_request_id = excluded.work_request_id,
+                   context_budget = excluded.context_budget",
                 params![
                     id,
                     session_id,
@@ -148,6 +149,9 @@ pub(super) fn append_chat_message_in_transaction(
                     metadata
                         .as_ref()
                         .and_then(|metadata| metadata.work_request_id.clone()),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.context_budget.clone()),
                 ],
             )
             .map_err(|error| error.to_string())?;
@@ -170,9 +174,9 @@ pub(super) fn append_chat_message_in_transaction(
                    base_url_origin,
                    credential_source,
                    status_code,
-                   failure_stage, work_request_id
+                   failure_stage, work_request_id, context_budget
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
                 params![
                     id,
                     session_id,
@@ -207,6 +211,7 @@ pub(super) fn append_chat_message_in_transaction(
                         .as_ref()
                         .and_then(|metadata| metadata.failure_stage.clone()),
                     metadata.as_ref().and_then(|metadata| metadata.work_request_id.clone()),
+                    metadata.as_ref().and_then(|metadata| metadata.context_budget.clone()),
                 ],
             )
             .map_err(|error| error.to_string())?;
@@ -268,7 +273,7 @@ pub(super) fn update_chat_message_content(
                      base_url_origin = ?9,
                      credential_source = ?10,
                      status_code = ?11,
-                     failure_stage = ?12, work_request_id = ?13
+                     failure_stage = ?12, work_request_id = ?13, context_budget = ?14
                  WHERE session_id = ?1 AND id = ?2",
                 params![
                     session_id,
@@ -284,6 +289,7 @@ pub(super) fn update_chat_message_content(
                     metadata.status_code,
                     metadata.failure_stage,
                     metadata.work_request_id,
+                    metadata.context_budget,
                 ],
             )
             .map_err(|error| error.to_string())?
@@ -412,7 +418,7 @@ pub(super) fn search_chat_messages(
                m.credential_source,
                m.status_code,
                m.failure_stage,
-               m.sequence, m.origin_session_id, m.origin_message_id, m.work_request_id
+               m.sequence, m.origin_session_id, m.origin_message_id, m.work_request_id, m.context_budget
              FROM chat_messages AS m
              INNER JOIN chat_sessions AS s ON s.id = m.session_id
              WHERE (?1 = 1 OR s.archived_at IS NULL)
@@ -492,6 +498,7 @@ pub(super) fn get_chat_ai_failure_diagnostics(
                     status_code: row.get(7)?,
                     failure_stage: row.get(8)?,
                     error_code: row.get(0)?,
+                    ..Default::default()
                 }))
                 .ok_or_else(|| rusqlite::Error::InvalidQuery)?;
                 let error_code = metadata
@@ -541,7 +548,7 @@ pub(super) fn list_chat_messages_for_session(
                credential_source,
                status_code,
                failure_stage,
-               sequence, origin_session_id, origin_message_id, work_request_id
+               sequence, origin_session_id, origin_message_id, work_request_id, context_budget
              FROM chat_messages
              WHERE session_id = ?1
              ORDER BY sequence ASC, created_at ASC, rowid ASC",
@@ -580,7 +587,7 @@ pub(super) fn get_chat_message(
                credential_source,
                status_code,
                failure_stage,
-               sequence, origin_session_id, origin_message_id, work_request_id
+               sequence, origin_session_id, origin_message_id, work_request_id, context_budget
              FROM chat_messages
              WHERE id = ?1",
             [message_id],

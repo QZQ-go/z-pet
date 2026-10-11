@@ -132,6 +132,9 @@ function normalizeMetadata(metadata: ConversationMessageMetadata | undefined): C
 	}
 
 	const normalized: ConversationMessageMetadata = {};
+	if (metadata.contextBudget === 'full' || metadata.contextBudget === 'summarized' || metadata.contextBudget === 'trimmed') {
+		normalized.contextBudget = metadata.contextBudget;
+	}
 	const workRequestId = readString(metadata.workRequestId);
 	if (workRequestId) normalized.workRequestId = workRequestId;
 	const providerId = readString(metadata.providerId);

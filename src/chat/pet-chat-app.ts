@@ -68,6 +68,7 @@ import {
 } from './pet-chat-composer-rendering';
 import { renderPetChatLayout, type PetChatLayoutVariant } from './pet-chat-layout';
 import { renderPetChatLayoutInto } from './pet-chat-layout-dom';
+import { getLatestContextBudgetMessage, renderContextBudgetFeedback } from './pet-chat-context-budget-feedback';
 import { resolvePetChatLayoutVariant } from './pet-chat-layout-variant';
 import { createPetChatSidebarResizeController } from './pet-chat-sidebar-resize';
 import {
@@ -470,6 +471,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let isReadingAttachmentDrafts = false;
   let historyMutation = false;
   let historyNotice: string | undefined;
+  const dismissedContextBudgets = new Set<string>();
+  const expandedContextBudgets = new Set<string>();
 	let pendingConnectionIntent: {
 		intent: PetChatConnectionIntent;
 		phase: 'preparing' | 'selecting' | 'committing';
@@ -677,6 +680,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     applyEffects: applyReplyControllerEffects,
 		renderStreamingMessage: scheduleStreamingMessageRender,
 		finishStreamingMessage,
+    onContextBudget: (session, messageId, budget) => {
+      const message = session.messages.find((candidate) => candidate.id === messageId && candidate.role === 'user');
+      if (!message || message.metadata?.contextBudget === budget) return;
+      if (budget === 'full' && !message.metadata?.contextBudget) return;
+      message.metadata = { ...message.metadata, contextBudget: budget };
+      persistence.persistMessageContent(session, message, { immediate: true });
+      if (activeSessionId === session.id) syncContextBudgetFeedback();
+    },
     render,
   });
   // Host-executed application tools (ZP-2026-0073) run only with the full chat
@@ -1510,6 +1521,54 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return notices.join('');
   }
 
+  function contextBudgetKey(session: PetChatSession): string {
+    return `${session.id}/${getLatestContextBudgetMessage(session)?.id ?? ''}`;
+  }
+
+  function contextBudgetHtml(session: PetChatSession): string {
+    const key = contextBudgetKey(session);
+    return renderContextBudgetFeedback(getLatestContextBudgetMessage(session), {
+      dismissed: dismissedContextBudgets.has(key),
+      expanded: expandedContextBudgets.has(key),
+    });
+  }
+
+  function syncContextBudgetFeedback(): void {
+    const slot = root.querySelector<HTMLElement>('[data-chat-context-budget-slot]');
+    if (!slot) return;
+    const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
+    const scrollTop = messages?.scrollTop;
+    slot.innerHTML = contextBudgetHtml(getActiveSession());
+    bindContextBudgetFeedback();
+    if (messages && scrollTop !== undefined && messages.scrollTop !== scrollTop) {
+      messages.style.scrollBehavior = 'auto';
+      messages.scrollTop = scrollTop;
+      messages.style.removeProperty('scroll-behavior');
+    }
+  }
+
+  function bindContextBudgetFeedback(): void {
+    const key = contextBudgetKey(getActiveSession());
+    const details = root.querySelector<HTMLDetailsElement>('[data-chat-context-budget-details]');
+    details?.addEventListener('toggle', () => {
+      if (details.open) expandedContextBudgets.add(key);
+      else expandedContextBudgets.delete(key);
+    });
+    details?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !details.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      details.open = false;
+      details.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+    });
+    root.querySelector<HTMLButtonElement>('[data-chat-context-budget-dismiss]')?.addEventListener('click', () => {
+      dismissedContextBudgets.add(key);
+      expandedContextBudgets.delete(key);
+      syncContextBudgetFeedback();
+      root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus({ preventScroll: true });
+    });
+  }
+
   function renderRegenerationNotice(messageId: string): string {
     if (pendingRegeneration !== messageId) return '';
     const messages = getActiveSession().messages;
@@ -1650,6 +1709,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     initializeSessionModel(getActiveSession());
     renderedReadinessKey = readinessRenderKey();
 		const previousActiveElement = root.ownerDocument.activeElement;
+    const previousBudgetFocus = previousActiveElement instanceof HTMLElement && previousActiveElement.closest('[data-chat-context-budget-slot]')
+      ? previousActiveElement.matches('[data-chat-context-budget-dismiss]') ? '[data-chat-context-budget-dismiss]' : '[data-chat-context-budget-summary]'
+      : undefined;
 		const previousComposerInput = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
 		const composerWasFocused = previousActiveElement === previousComposerInput;
 		const composerSelection = previousComposerInput
@@ -1741,6 +1803,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				readinessMessage: readiness.status === 'ready' ? undefined : readiness.message,
 				// ZP-2026-0088：ready 时显示非阻断验证提示，区分"结构已配置"与"已验证可用"。
 				readinessNote: readiness.status === 'ready' ? readiness.note : undefined,
+        contextBudgetHtml: contextBudgetHtml(activeSession),
 				isReadinessChecking: readiness.status === 'checking',
 				isReadinessRetryable: readiness.retryable,
 				isConversationPersistenceUnavailable: Boolean(options.conversationPersistenceFailure),
@@ -1795,6 +1858,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		sessionManagement.bindDialogs();
 		bindMessageActions();
 		bindComposer();
+    bindContextBudgetFeedback();
+    if (previousBudgetFocus) root.querySelector<HTMLElement>(previousBudgetFocus)?.focus({ preventScroll: true });
 		if (composerWasFocused && composerSelection) {
 			const composer = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
 			composer?.focus({ preventScroll: true });
@@ -2641,7 +2706,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
 
+    // A full render replaces the scroller; settle before the next delta/render reads its position.
+    messagesElement.style.scrollBehavior = 'auto';
     messagesElement.scrollTop = messagesElement.scrollHeight;
+    messagesElement.style.removeProperty('scroll-behavior');
   }
 
   function resetRuntimeStatus(): void {

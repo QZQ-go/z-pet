@@ -330,6 +330,12 @@ export function createCompanionTurnCoordinator({
 	});
 
 	const replyController = createPetChatReplyController({
+		onContextBudget: (session, messageId, budget) => {
+			const message = session.messages.find((candidate) => candidate.id === messageId && candidate.role === 'user');
+			if (!message || message.metadata?.contextBudget === budget || (budget === 'full' && !message.metadata?.contextBudget)) return;
+			message.metadata = { ...message.metadata, contextBudget: budget };
+			persistence.persistMessageContent(session, message, { immediate: true });
+		},
 		respond: wrappedRespond,
 		createResponder: wrappedCreateResponder,
 		getAiSettings: () => getAiSettings(getSessionById(settingsSessionId)),

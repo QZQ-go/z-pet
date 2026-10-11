@@ -33,6 +33,27 @@ describe('session model persistence', () => {
 		expect(controller.hasLocalConversationChanges).toBe(true);
 	});
 
+	it('saves a turn budget marker before a fast assistant append without rolling back session time', async () => {
+		const store = createMemoryConversationStore();
+		const session: PetChatSession = {
+			id: 'session-fast', title: '快速回复', titleSource: 'user-renamed', messages: [], createdAt: 1, updatedAt: 1,
+		};
+		const user = { id: 'user-fast', role: 'user' as const, text: '继续', includeInAiHistory: true, createdAt: 2,
+			metadata: { contextBudget: 'trimmed' as const } };
+		const controller = createPetChatPersistenceController({ conversationStore: store, getSessionById: () => session });
+		session.messages.push(user); session.updatedAt = 2;
+		await controller.appendUserMessage(session, user);
+		controller.persistMessageContent(session, user, { immediate: true });
+		const assistant = { id: 'assistant-fast', parentId: user.id, role: 'pet' as const, text: '回复', includeInAiHistory: true, createdAt: 3 };
+		session.messages.push(assistant); session.updatedAt = 3;
+		controller.persistMessageAppended(session, assistant);
+		await controller.flush();
+		const saved = (await store.getSession({ sessionId: session.id }))!;
+		expect(saved.messages[0].metadata?.contextBudget).toBe('trimmed');
+		expect(saved.currentMessageId).toBe(assistant.id);
+		expect(saved.updatedAt).toBe(new Date(3).toISOString());
+	});
+
 	it('coalesces bursty streamed content into one latest-message write', async () => {
 		vi.useFakeTimers();
 		try {

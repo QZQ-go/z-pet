@@ -6,7 +6,7 @@ import {
 } from '../ai/ai-gateway';
 import type { AiChatTracePayloadSummary } from './pet-chat-observability';
 import { getCurrentMessageId, getVisibleMessages, type PetChatMessage, type PetChatSession } from './pet-chat-session-state';
-import type { ConversationMessageAttachment } from './conversation-store';
+import type { ConversationContextBudget, ConversationMessageAttachment } from './conversation-store';
 
 export const MAX_AI_CONTEXT_MESSAGES = 40;
 export const MAX_AI_CONTEXT_CHARS = 24_000;
@@ -26,6 +26,7 @@ export interface AiContextBudgetOptions {
 }
 
 export interface AiContextAssembly {
+	contextBudget: ConversationContextBudget;
 	messages: AiChatStreamMessage[];
 	totalCharCount: number;
 	maxChars: number;
@@ -38,11 +39,18 @@ export function createAiMessagesFromSession(
 	session: PetChatSession,
 	options: AiContextBudgetOptions = {},
 ): AiChatStreamMessage[] {
+	return assembleAiContextFromSession(session, options).messages;
+}
+
+export function assembleAiContextFromSession(
+	session: PetChatSession,
+	options: AiContextBudgetOptions = {},
+): AiContextAssembly {
 	const currentMessageId = getCurrentMessageId(session);
 	const candidates = getVisibleMessages(session).filter((message) => message.includeInAiHistory);
 	const projected = candidates.map((message) => createAiMessage(message, message.id === currentMessageId));
 	const currentIndex = candidates.findIndex((message) => message.id === currentMessageId);
-	return createAiMessagesWithinBudget(projected, {
+	return assembleAiContextMessages(projected, {
 		...options,
 		maxChars: options.maxChars ?? MAX_AI_CONTEXT_CHARS,
 		maxMessages: options.maxMessages ?? MAX_AI_CONTEXT_MESSAGES,
@@ -71,6 +79,7 @@ export function assembleAiContextMessages(
 	const summaryMaxChars = normalizeBudget(options.summaryMaxChars, MAX_AI_CONTEXT_SUMMARY_CHARS);
 	if (messages.length === 0 || maxMessages === 0 || maxChars === 0) {
 		return {
+			contextBudget: messages.length > 0 ? 'trimmed' : 'full',
 			messages: [],
 			totalCharCount: 0,
 			maxChars,
@@ -185,7 +194,12 @@ export function assembleAiContextMessages(
 	// Selection above is conservative, but the final pass protects the hard
 	// budget if a message was truncated by a preceding preserved message.
 	const bounded = enforceFinalAiContextBudget(result, maxChars, maxMessages, currentIndex >= 0 ? result.findIndex((message) => message === preservedMessages.get(currentIndex)) : -1);
+	// Identity is retained for every unmodified input message. Compare against
+	// the final request, including the hard guard, without inspecting prompt text.
+	const reduced = messages.some((message) => !bounded.includes(message));
+	const summaryIncluded = Boolean(summary && bounded.includes(summary));
 	return {
+		contextBudget: reduced ? (summaryIncluded ? 'summarized' : 'trimmed') : 'full',
 		messages: bounded,
 		totalCharCount: bounded.reduce((sum, message) => sum + getAiMessageSize(message), 0),
 		maxChars,

@@ -909,6 +909,7 @@ mod messages {
                     credential_source: Some("z-pet-local-file".to_string()),
                     status_code: Some(401),
                     failure_stage: Some("credential".to_string()),
+                    ..Default::default()
                 }),
                 attachments: None,
             },
@@ -959,6 +960,7 @@ mod messages {
                     credential_source: Some("z-pet-local-file".to_string()),
                     status_code: Some(401),
                     failure_stage: Some("credential".to_string()),
+                    ..Default::default()
                 }),
                 attachments: None,
             },
@@ -986,6 +988,7 @@ mod messages {
                     credential_source: Some("z-pet-local-file".to_string()),
                     status_code: Some(404),
                     failure_stage: Some("chat-request".to_string()),
+                    ..Default::default()
                 }),
                 attachments: None,
             },
