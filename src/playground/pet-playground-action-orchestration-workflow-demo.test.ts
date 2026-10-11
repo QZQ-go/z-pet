@@ -1357,6 +1357,34 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('connects an unbound source port to an action target port with a controlled route event', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+		const events: ActionWorkflowTriggerUpdateDetail[] = [];
+		root.addEventListener('pet-action-workflow:update-trigger', (event) => {
+			events.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
+		});
+		const source = root.querySelector<HTMLElement>('[data-action-workflow-trigger-source-port="pet-click.head"]');
+		const target = root.querySelector<HTMLElement>('[data-action-workflow-target-port="feedback-head-pat"]');
+		expect(source).not.toBeNull();
+		expect(target).not.toBeNull();
+		pointer(source!, 'pointerdown', 40, 60);
+		pointer(window, 'pointermove', 180, 120);
+		pointer(target!, 'pointerup', 220, 160);
+		expect(events).toEqual([{
+			actionGroupId: 'feedback-head-pat',
+			previousToken: null,
+			nextToken: 'pet-click.head',
+			nextActionGroupId: 'feedback-head-pat',
+			label: '摸头反馈组',
+			operation: 'bind',
+		}]);
+		cleanup();
+	});
+
 	it('binds the scheduler free-activity pool inline from an unbound pool edge', () => {
 		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
 		const { root, cleanup } = mountEditableDemo({

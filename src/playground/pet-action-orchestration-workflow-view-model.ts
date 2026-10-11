@@ -13,6 +13,8 @@ import {
 	type PetTriggerSourceKey,
 	type PetTriggerToken,
 } from '../state/pet-trigger-bindings';
+import type { PetActionRoutesV1 } from '../suite/pet-action-routes';
+import { projectPetTriggerBindingsFromActionRoutes } from '../suite/pet-action-routes';
 
 export type PetActionWorkflowTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
@@ -116,6 +118,8 @@ export interface PetActionWorkflowStateGroup {
 export interface PetActionWorkflowViewModel {
 	suiteName: string;
 	source: 'pet-action-editor-model';
+	/** Canonical route graph used to build the canvas relation projection. */
+	actionRoutes?: PetActionRoutesV1;
 	stateGroups: PetActionWorkflowStateGroup[];
 	bindableActionGroups: PetActionWorkflowBindableActionGroup[];
 }
@@ -180,7 +184,16 @@ function resolveActionGroupStatus(
 function resolvePrimaryTriggerToken(
 	actionGroup: PetActionEditorActionGroup,
 	triggerBindings: PetTriggerBindings,
+	actionRoutes?: PetActionRoutesV1,
 ): PetTriggerToken | null {
+	if (actionRoutes) {
+		for (const route of actionRoutes.routes) {
+			const targets = route.selection.type === 'single'
+				? [route.selection.actionGroupId]
+				: route.selection.actionGroupIds;
+			if (targets.includes(actionGroup.id)) return route.trigger.token;
+		}
+	}
 	for (const token of PET_TRIGGER_TOKENS) {
 		const binding = triggerBindings[token];
 		if (
@@ -204,6 +217,7 @@ function resolvePrimaryTriggerToken(
 function projectActionGroup(
 	actionGroup: PetActionEditorActionGroup,
 	triggerBindings: PetTriggerBindings,
+	actionRoutes?: PetActionRoutesV1,
 ): PetActionWorkflowActionGroup {
 	const { statusLabel, tone } = resolveActionGroupStatus(actionGroup);
 	const templateCandidateGroups = actionGroup.summary.templateCandidateGroups ?? [];
@@ -276,11 +290,18 @@ function projectActionGroup(
 		requiredMotionDurationMs: actionGroup.summary.requiredMotionDurationMs,
 		templateCompatibility: actionGroup.summary.selectedTemplateCompatibility,
 		templateFailureReason: actionGroup.summary.selectedTemplateFailureReason,
-		primaryTriggerToken: resolvePrimaryTriggerToken(actionGroup, triggerBindings),
-		triggerTokens: PET_TRIGGER_TOKENS.filter((token) => triggerBindings[token] === actionGroup.id
-			|| (token === 'scheduler.free-activity'
-				&& triggerBindings[token] === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
-				&& actionGroup.summary.stateGroupId === 'free-activity')),
+		primaryTriggerToken: resolvePrimaryTriggerToken(actionGroup, triggerBindings, actionRoutes),
+		triggerTokens: actionRoutes
+			? actionRoutes.routes.filter((route) => {
+				const targets = route.selection.type === 'single'
+					? [route.selection.actionGroupId]
+					: route.selection.actionGroupIds;
+				return targets.includes(actionGroup.id);
+			}).map((route) => route.trigger.token)
+			: PET_TRIGGER_TOKENS.filter((token) => triggerBindings[token] === actionGroup.id
+				|| (token === 'scheduler.free-activity'
+					&& triggerBindings[token] === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+					&& actionGroup.summary.stateGroupId === 'free-activity')),
 		connected: false,
 		canDelete: actionGroup.authoringPolicy?.canDelete ?? !actionGroup.definition.isFallbackAnchor,
 		fallback: STATE_GROUP_FALLBACK_LABEL[actionGroup.summary.stateGroupId],
@@ -296,11 +317,12 @@ function createBoundChain(
 	trigger: PetActionWorkflowTrigger,
 	actionGroup: PetActionEditorActionGroup,
 	triggerBindings: PetTriggerBindings,
+	actionRoutes?: PetActionRoutesV1,
 ): PetActionWorkflowChain {
 	return {
 		id: createChainId(prefix, actionGroup.id),
 		trigger,
-		action: projectActionGroup(actionGroup, triggerBindings),
+		action: projectActionGroup(actionGroup, triggerBindings, actionRoutes),
 		fallback: STATE_GROUP_FALLBACK_LABEL[actionGroup.summary.stateGroupId],
 	};
 }
@@ -359,11 +381,19 @@ export function createPetActionOrchestrationWorkflowViewModel({
 	suiteName,
 	model,
 	triggerBindings,
+	actionRoutes,
 }: {
 	suiteName: string;
 	model: PetActionEditorModel;
 	triggerBindings: PetTriggerBindings;
+	actionRoutes?: PetActionRoutesV1;
 }): PetActionWorkflowViewModel {
+	const canonicalBindings = actionRoutes
+		? projectPetTriggerBindingsFromActionRoutes(actionRoutes, triggerBindings)
+		: triggerBindings;
+	const routesByToken = new Map(
+		(actionRoutes?.routes ?? []).map((route) => [route.trigger.token, route]),
+	);
 	const actionGroupById = new Map(
 		model.actionGroups.map((actionGroup) => [actionGroup.id, actionGroup]),
 	);
@@ -399,7 +429,10 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		}
 
 		const semantic = PET_TRIGGER_SEMANTICS_BY_TOKEN[token];
-		const boundActionGroupId = triggerBindings[token];
+		const route = routesByToken.get(token);
+		const boundActionGroupId = route?.selection.type === 'single'
+			? route.selection.actionGroupId
+			: canonicalBindings[token];
 
 		if (boundActionGroupId == null) {
 			fallbackChainsFor(semantic.domainStateGroupId).push(createUnboundChain(token));
@@ -412,18 +445,19 @@ export function createPetActionOrchestrationWorkflowViewModel({
 			continue;
 		}
 
-		fallbackChainsFor(actionGroup.summary.stateGroupId).push(
+			fallbackChainsFor(actionGroup.summary.stateGroupId).push(
 			createBoundChain(token, {
 				id: `trigger-${token}`,
 				token,
 				name: semantic.label,
 				source: semantic.source,
 				bound: true,
-			}, actionGroup, triggerBindings),
+			}, actionGroup, canonicalBindings, actionRoutes),
 		);
 	}
 
-	const freeActivityPoolBinding = triggerBindings['scheduler.free-activity'];
+	const freeActivityRoute = routesByToken.get('scheduler.free-activity');
+	const freeActivityPoolBinding = canonicalBindings['scheduler.free-activity'];
 	const freeActivitySeeds = stateGroupSeeds.filter(
 		(seed) => seed.stateGroupId === 'free-activity',
 	);
@@ -435,17 +469,20 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		bound: true,
 	};
 
-	if (freeActivityPoolBinding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
-		for (const actionGroup of freeActivityActionGroups) {
+	if (freeActivityRoute?.selection.type === 'pool' || freeActivityPoolBinding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
+		const poolIds = freeActivityRoute?.selection.type === 'pool'
+			? new Set(freeActivityRoute.selection.actionGroupIds)
+			: null;
+		for (const actionGroup of freeActivityActionGroups.filter((candidate) => !poolIds || poolIds.has(candidate.id))) {
 			fallbackChainsFor('free-activity').push(
-				createBoundChain('pool', poolTrigger, actionGroup, triggerBindings),
+				createBoundChain('pool', poolTrigger, actionGroup, canonicalBindings, actionRoutes),
 			);
 		}
 	} else if (freeActivityPoolBinding) {
 		const actionGroup = actionGroupById.get(freeActivityPoolBinding);
 		if (actionGroup) {
 			fallbackChainsFor(actionGroup.summary.stateGroupId).push(
-				createBoundChain('pool', poolTrigger, actionGroup, triggerBindings),
+				createBoundChain('pool', poolTrigger, actionGroup, canonicalBindings, actionRoutes),
 			);
 		} else {
 			fallbackChainsFor('free-activity').push(createUnboundChain('scheduler.free-activity'));
@@ -462,7 +499,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: '外部工作信号',
 				source: '系统信号',
 				bound: true,
-			}, actionGroup, triggerBindings),
+			}, actionGroup, canonicalBindings, actionRoutes),
 		);
 	}
 
@@ -474,7 +511,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: '系统静息',
 				source: '系统信号',
 				bound: true,
-			}, actionGroup, triggerBindings),
+			}, actionGroup, canonicalBindings, actionRoutes),
 		);
 	}
 
@@ -486,7 +523,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		}
 
 		const actions = seed.actionGroups.map((actionGroup) => {
-			const action = projectActionGroup(actionGroup, triggerBindings);
+			const action = projectActionGroup(actionGroup, canonicalBindings, actionRoutes);
 			action.connected = chains.some((chain) => chain.trigger.bound && chain.action.id === action.id);
 			if (!action.connected) {
 				action.statusLabel = '未连接';
@@ -512,6 +549,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 	return {
 		suiteName,
 		source: 'pet-action-editor-model',
+		...(actionRoutes ? { actionRoutes } : {}),
 		stateGroups,
 		bindableActionGroups: model.actionGroups
 			.filter((actionGroup) => actionGroup.authoringPolicy?.canBindToTriggers ?? true)

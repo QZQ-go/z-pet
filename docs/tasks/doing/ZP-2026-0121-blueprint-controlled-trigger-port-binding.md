@@ -4,7 +4,7 @@ Priority: P1
 Title: 交互蓝图受控端口连线与关系编辑
 Owner: qzq
 Created: 2026-10-11
-Updated: 2026-10-11
+Updated: 2026-10-12
 Scope: action-orchestration-workspace
 Source: 用户确认交互蓝图关系编辑改造方向
 Parent: -
@@ -139,6 +139,18 @@ Related: docs/design/action-orchestration-workspace/interaction-model.md, docs/d
 
 任务完成前不得把“支持受控拖线”写成“支持任意图编辑”。
 
+## 当前进度
+
+- Wave 0 已完成：新增受控端口连线 decision；蓝图 view model 在存在时从 canonical `actionRoutes` 投影普通 source / chain；新增 single-route bind / unbind mutation contract，并让正式控制台写入复用该边界。
+- Wave 1 已完成首个 MVP：未绑定普通 source port 可拖到当前状态组动作节点 target port；支持 pointer capture、Escape / cancel 回滚、非法目标不写入、键盘 Enter / Space 等价入口；pool 与系统线路仍保留 Inspector 入口。
+- 现有线路左键试演、节点点击选择、右键解除绑定和 Inspector 绑定继续保留。
+
+## 证据与回执
+
+- `src/suite/pet-action-routes.test.ts`：mutation 的 committed / conflict / unsupported route 覆盖。
+- `src/playground/pet-playground-action-orchestration-workflow-view-model.test.ts`：canonical route 投影覆盖。
+- `src/playground/pet-playground-action-orchestration-workflow-demo.test.ts`：source → target 端口拖线事件、取消与既有交互覆盖。
+
 ## 当前下一步
 
-先完成 Wave 0 的 decision、route adapter 和 mutation contract 设计，再进入 Wave 1 UI 实现。实现工作开始后，将本任务从 `ready/` 移入 `doing/`，并按实际交付切分子任务。
+后续波次仍需支持既有线路端点重绑、更细粒度失败反馈，以及随机活动池专用端口和跨状态组可达性设计；本任务当前实现停留在 Wave 1 MVP。当前普通 single route 成功写入已提供撤销 toast。
