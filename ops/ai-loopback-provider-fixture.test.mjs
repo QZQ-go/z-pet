@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
 	AI_LOOPBACK_FIXTURE_STALE_TOKEN,
 	AI_LOOPBACK_FIXTURE_TOKEN,
+	hashSyntheticUserText,
 	startAiLoopbackProviderFixture,
 } from "./ai-loopback-provider-fixture.mjs";
 
@@ -204,6 +205,30 @@ describe("loopback fixture: 凭据行为", () => {
 		expect(withAuth.status).toBe(401);
 		const withoutAuth = await postJson(url("noauth", "/v1/chat/completions"), chatBody());
 		expect(withoutAuth.status).toBe(200);
+	});
+});
+
+describe("loopback fixture: desktop input opt-in observation", () => {
+	test("records only a hash and Unicode scalar count for synthetic user text", async () => {
+		const observedFixture = startAiLoopbackProviderFixture({ captureSyntheticUser: true });
+		try {
+			const text = "中文 mixed，emoji 🐱‍👤";
+			const address = await observedFixture.address();
+			const response = await fetch(`http://${address.host}:${address.port}/ok/v1/chat/completions`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ model: "loopback-primary", messages: [{ role: "user", content: text }] }),
+			});
+			expect(response.status).toBe(200);
+			expect(observedFixture.observations()).toEqual([expect.objectContaining({
+				userMessageCount: 1,
+				userTextSha256: hashSyntheticUserText(text),
+				userTextScalarCount: [...text].length,
+			})]);
+			expect(JSON.stringify(observedFixture.observations())).not.toContain(text);
+		} finally {
+			await observedFixture.close();
+		}
 	});
 });
 

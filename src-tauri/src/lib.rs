@@ -66,7 +66,16 @@ fn preferences_e2e_url() -> Url {
 /// 导航到 e2e-ai-persistence view（save/read → `e2e_report_result`）。
 /// 凭据文件跟随进程 HOME，由编排脚本指向隔离目录。
 fn should_run_ai_persistence_e2e() -> bool {
-    std::env::var("ZPET_AI_PERSISTENCE_E2E").as_deref() == Ok("1")
+    if std::env::var("ZPET_AI_PERSISTENCE_E2E").as_deref() != Ok("1") {
+        return false;
+    }
+    let action = std::env::var("ZPET_AI_PERSISTENCE_E2E_ACTION").unwrap_or_default();
+    // The native desktop-input preparation route is a debug-only test surface;
+    // production bundles must never open an externally driven chat fixture.
+    if action == "desktop-input" && !cfg!(debug_assertions) {
+        return false;
+    }
+    true
 }
 
 fn ai_persistence_e2e_url() -> Url {

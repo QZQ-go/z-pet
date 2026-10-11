@@ -18,6 +18,7 @@
 // 该 fixture 同时被 `ops/run-ai-release-e2e.mjs`（桌面 E2E 编排）和
 // `ops/ai-loopback-provider-fixture.test.mjs`（契约测试）复用。
 
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 /** 固定合成 token：仅是 loopback 行为开关，不是任何真实服务的凭据格式。 */
@@ -35,6 +36,35 @@ export const AI_LOOPBACK_FIXTURE_SECRET_TOKENS = [
 	{ id: "fixture-token", value: AI_LOOPBACK_FIXTURE_TOKEN },
 	{ id: "fixture-stale-token", value: AI_LOOPBACK_FIXTURE_STALE_TOKEN },
 ];
+
+/** Stable, low-sensitivity identity for a synthetic user message. */
+export function hashSyntheticUserText(text) {
+	return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+function collectUserTexts(body) {
+	const texts = [];
+	for (const message of Array.isArray(body?.messages) ? body.messages : []) {
+		if (message?.role !== "user") continue;
+		if (typeof message.content === "string") {
+			texts.push(message.content);
+		} else if (Array.isArray(message.content)) {
+			for (const part of message.content) {
+				if (typeof part?.text === "string") texts.push(part.text);
+			}
+		}
+	}
+	for (const item of Array.isArray(body?.input) ? body.input : []) {
+		if (item?.role !== "user") continue;
+		if (typeof item.content === "string") texts.push(item.content);
+		else if (Array.isArray(item.content)) {
+			for (const part of item.content) {
+				if (typeof part?.text === "string") texts.push(part.text);
+			}
+		}
+	}
+	return texts;
+}
 
 /** fixture 支持的全部 scenario id；供契约测试核对场景覆盖。 */
 export const AI_LOOPBACK_FIXTURE_SCENARIO_IDS = [
@@ -315,6 +345,7 @@ export function startAiLoopbackProviderFixture(options = {}) {
 		}
 		const modelId = typeof body?.model === "string" ? body.model : undefined;
 		const stream = body?.stream === true;
+		const syntheticUserTexts = options.captureSyntheticUser ? collectUserTexts(body) : [];
 		const base = {
 			scenario,
 			method,
@@ -324,6 +355,11 @@ export function startAiLoopbackProviderFixture(options = {}) {
 			...(typeof body?.stream === "boolean" ? { stream: body.stream } : {}),
 			...(typeof body?.max_output_tokens === "number" ? { maxOutputTokens: body.max_output_tokens } : {}),
 			...(typeof body?.store === "boolean" ? { store: body.store } : {}),
+			...(options.captureSyntheticUser && syntheticUserTexts.length > 0 ? {
+				userMessageCount: syntheticUserTexts.length,
+				userTextSha256: hashSyntheticUserText(syntheticUserTexts.at(-1)),
+				userTextScalarCount: [...syntheticUserTexts.at(-1)].length,
+			} : {}),
 			...(endpoint === "responses" ? {
 				minimalProbeInput: body?.instructions === "You are a z-pet connection test responder."
 					&& Array.isArray(body?.input) && body.input.length === 1

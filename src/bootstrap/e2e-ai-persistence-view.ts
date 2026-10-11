@@ -1289,6 +1289,57 @@ async function runCleanupAction(
 	}
 }
 
+/** ZP-2026-0023.1: seed one loopback connection and open the real chat window.
+ * The external macOS driver performs all input and send actions through AX.
+ */
+async function runDesktopInputPrepareAction(
+	root: HTMLElement,
+	store: AiSettingsStore,
+	credentialStore: AiCredentialStore,
+	flush: (() => Promise<void>) | undefined,
+	fixtureBase: string,
+): Promise<void> {
+	const recorder = new E2eRecorder();
+	try {
+		const configuration = store.saveConfiguration({
+			providerId: 'openai-compatible',
+			serviceName: 'zpet-desktop-input-e2e',
+			authPolicy: 'required',
+			apiFormat: 'openai-chat-completions',
+			baseURL: fixtureScenarioUrl(fixtureBase, 'guarded', '/v1'),
+			modelId: 'loopback-primary',
+			modelIds: ['loopback-primary'],
+			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
+		});
+		await credentialStore.setCredential(configuration.credentialRef, E2E_FIXTURE_TOKEN);
+		await flush?.();
+		await openPetChatWindow({ configurationId: configuration.id });
+		recorder.equal('desktop-input:configuration-id', true, Boolean(configuration.id));
+		recorder.equal('desktop-input:fixture-base', true, Boolean(fixtureBase));
+		await report(root, {
+			status: recorder.allOk() ? 'desktop-input-ready' : 'desktop-input-prepare-failed',
+			operation: 'desktop-input',
+			checks: recorder.toJSON(),
+			facts: {
+				configurationId: configuration.id,
+				credentialRef: configuration.credentialRef,
+				modelId: configuration.modelId,
+				windowLabel: 'pet-chat',
+				inputRole: 'AXTextArea',
+				inputName: '输入消息',
+				sendName: '发送消息',
+			},
+		});
+	} catch (error) {
+		await report(root, {
+			status: 'desktop-input-prepare-error',
+			operation: 'desktop-input',
+			checks: recorder.toJSON(),
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
 // ---------------------------------------------------------------------------
 // 二级窗口（pet-chat / pet-console 标签）的 observe 动作
 // ---------------------------------------------------------------------------
@@ -1771,6 +1822,20 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 	if (action === 'connection-entry') {
 		if (!fixtureBase) throw new Error('connection entry loopback fixture is missing');
 		await runConnectionEntryAction(root, aiSettingsStore, aiCredentialStore, fixtureBase);
+		return;
+	}
+	if (action === 'desktop-input') {
+		if (!fixtureBase) {
+			await report(root, { status: 'desktop-input-missing-fixture', operation: 'desktop-input', checks: [] });
+			return;
+		}
+		await runDesktopInputPrepareAction(
+			root,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiSettingsStore.flush?.bind(aiSettingsStore),
+			fixtureBase,
+		);
 		return;
 	}
 

@@ -2,6 +2,18 @@
 
 `ops/` contains local maintenance and verification helpers for this package.
 
+## macOS Native Unicode Input E2E (ZP-2026-0023.1)
+
+Run the isolated real-window chat input smoke with:
+
+```bash
+npm run ops:desktop-input-e2e
+```
+
+The runner builds a unique debug app, uses a loopback provider, opens the real `pet-chat` window, and delegates focus, paste, AX readback, and send-button activation to the stable Swift helper at `ops/macos-native-input-helper.swift`. The five synthetic cases cover ASCII, Chinese, mixed text, Chinese punctuation, and emoji/non-BMP characters. Reports contain hashes, scalar counts, target PID/helper identity, fixture request facts, and cleanup status; they never contain the clipboard or message body.
+
+Use `-- --help`, `-- --dry-run`, `-- --repeat 5`, or `-- --timeout 30000` for local diagnostics. macOS Accessibility permission must be granted to the compiled helper identity. The runner takes a global input lock and refuses concurrent runs. A clipboard change made by another process is reported as interference and is not overwritten. `typeText` / IME / marked-text input remains outside this task's pass criteria.
+
 ## AI Release E2E Gate (ZP-2026-0093)
 
 The open-source release hard gate for AI model configuration. It starts a loopback-only provider fixture (dynamic port on `127.0.0.1`, no real network, keys, or billing), builds the debug binary with an isolated identifier, and drives six app actions (`fresh → configure → restart → cross-window → backup → cleanup`) against it:

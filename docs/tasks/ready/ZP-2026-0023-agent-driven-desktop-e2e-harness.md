@@ -14,7 +14,7 @@ Related: ZP-2026-0020, ZP-2026-0021, ZP-2026-0022
 
 ## 当前交接摘要
 
-2026-10-10 中文原生自动化输入调查已完成，具体实现尚未开始。优先开发 [ZP-2026-0023.1 macOS Unicode 输入最小闭环](./ZP-2026-0023.1-macos-native-unicode-input-e2e.md)，交付受控粘贴、发送前读回、真实 GUI 发送与持久化核对；父任务继续承接完整生命周期、工具、live smoke 与视觉验收。
+2026-10-10 中文原生自动化输入调查已完成。[ZP-2026-0023.1 macOS Unicode 输入最小闭环](../doing/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) 已交付仓库内 macOS AX / paste / readback / send driver、隔离 loopback 编排和 SQLite / fixture 三方核对；真实桌面连续 5 次门禁需在 Tauri 依赖版本一致且权限满足的环境执行。父任务继续承接完整生命周期、工具、live smoke 与视觉验收。
 
 ## 目标
 

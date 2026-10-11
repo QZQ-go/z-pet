@@ -2,13 +2,13 @@
 
 ## 结论
 
-“原生 Accessibility 输入对中文测试词丢字”目前应归类为 **桌面自动化输入 driver 的 Unicode 注入缺口**，不能归因于 z-pet 正常中文输入、AI provider 或聊天传输。它与 [ZP-2026-0023](../../tasks/ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) 直接相关：该任务计划把临时 macOS Accessibility 操作整理成正式 driver，但输入 driver 交付项仍未实现。
+“原生 Accessibility 输入对中文测试词丢字”目前应归类为 **桌面自动化输入 driver 的 Unicode 注入缺口**，不能归因于 z-pet 正常中文输入、AI provider 或聊天传输。它与 [ZP-2026-0023](../../tasks/ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) 直接相关；其切片 [ZP-2026-0023.1](../../tasks/doing/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) 已交付仓库内的原生 paste/readback/send driver，键盘 / IME 路径仍未覆盖。
 
 ## 已有记录与覆盖边界
 
 - 唯一历史记录是 [2026-10-09 真实供应商页面联调](./zpet-live-provider-page-chat-experiment-2026-10-09.md#过程中的额外现象)：只写了中文测试词存在丢字，因此改用 ASCII；没有保存原词、期望 / 实际值、AX API、工具版本或原始事件日志。
 - 本轮进一步只读追溯原实验会话：输入动作是 `cua_repl` 的原生 app `typeText`，文本包含中文指令及 `DeepSeek`、`2+2`、`OpenCode Go`。隔离应用历史中的对应用户消息仅剩这些 ASCII 片段，能核对“中文在输入 / 发送前已丢失”的现象；原会话接口没有返回当时完整 AX 快照，因此不能重建事件级证据。
-- [ZP-2026-0023](../../tasks/ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) 仍在 `ready/`，其中“将临时 macOS Accessibility 操作整理为可测试 driver”仍是待办。
+- [ZP-2026-0023.1](../../tasks/doing/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) 已实现仓库内 AX / paste / readback / click driver；完整父 Harness 与连续 5 次真实桌面验收仍在推进。
 - 现有 AI release E2E 明确把操作系统 Accessibility 层输入列为 `notCovered`（[ops/run-ai-release-e2e.mjs](../../../ops/run-ai-release-e2e.mjs)）；其 connection-entry 场景直接写 DOM composer 并派发 `input`，不能验证原生 Unicode 注入。
 - 仓库没有已提交的 AX / `osascript` / `CGEvent` 输入实现或复现脚本。
 
@@ -34,7 +34,7 @@ Apple 的 Quartz 键盘事件 API 允许附带 Unicode 字符串，但官方同�
 
 ## 0023 应补的验收
 
-2026-10-10 用户确认先交付受控粘贴与逐字读回的最小链路，已登记为 [ZP-2026-0023.1](../../tasks/ready/ZP-2026-0023.1-macos-native-unicode-input-e2e.md)。该任务仍在 `ready/`，尚未实现；键盘 / IME 路径与完整 Harness 继续独立验收。
+2026-10-10 用户确认先交付受控粘贴与逐字读回的最小链路，已登记为 [ZP-2026-0023.1](../../tasks/doing/ZP-2026-0023.1-macos-native-unicode-input-e2e.md)。仓库实现已落地；键盘 / IME 路径与完整 Harness 继续独立验收。
 
 正式 driver 应把输入完整性作为结构化事实，而不是依赖截图或模型回复：
 
