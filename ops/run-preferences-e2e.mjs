@@ -20,6 +20,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import net from "node:net";
 
 // cargo 不在默认 PATH 时（常见安装位置）补上，避免 tauri CLI 找不到工具链。
 const cargoBin = join(homedir(), ".cargo", "bin");
@@ -43,6 +44,20 @@ const RUN_TIMEOUT_MS = 240_000;
 
 function log(message) {
 	console.log(`[preferences-e2e] ${message}`);
+}
+
+function isPortOpen(port) {
+	return new Promise((resolvePort) => {
+		const socket = net.connect({ host: "127.0.0.1", port });
+		socket.once("connect", () => {
+			socket.destroy();
+			resolvePort(true);
+		});
+		socket.once("error", () => {
+			socket.destroy();
+			resolvePort(false);
+		});
+	});
 }
 
 function run(command, args, options = {}) {
@@ -147,17 +162,30 @@ function runE2eBinary(action, value) {
 	});
 }
 
-function runE2eDevOrigin() {
+async function runE2eDevOrigin() {
+	const reuseExistingDevServer = await isPortOpen(1420);
+	const tauriArgs = ["tauri", "dev", "--no-watch"];
+	if (reuseExistingDevServer) {
+		// The user's dev server already owns Vite's fixed port. Override only the
+		// Tauri hook so this isolated E2E can reuse that origin without starting
+		// a second Vite process.
+		tauriArgs.push("--config", JSON.stringify({
+			identifier: E2E_IDENTIFIER,
+			build: { beforeDevCommand: "" },
+		}));
+		log("reusing existing dev server at http://127.0.0.1:1420");
+	}
 	return new Promise((resolveRun, rejectRun) => {
 		let result = null;
 		let settled = false;
-		const child = spawn("npx", ["tauri", "dev"], {
+		const child = spawn("npx", tauriArgs, {
 			cwd: REPO_ROOT,
 			stdio: ["ignore", "pipe", "pipe"],
 			env: {
 				...process.env,
 				ZPET_PREFERENCES_E2E: "1",
 				ZPET_PREFERENCES_E2E_ACTION: "read",
+				ZPET_E2E_EXIT: "1",
 			},
 			detached: true,
 		});
@@ -165,6 +193,8 @@ function runE2eDevOrigin() {
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
+			// Only descendants of this detached Tauri invocation belong to this
+			// group. An existing Vite server is outside it.
 			killProcessGroup(child);
 			if (error) rejectRun(error);
 			else resolveRun(value);
@@ -179,7 +209,6 @@ function runE2eDevOrigin() {
 			if (marker >= 0 && !result) {
 				try {
 					result = JSON.parse(line.slice(marker + RESULT_PREFIX.length).trim());
-					finish(null, result);
 				} catch {
 					// 等待下一条可解析结果行。
 				}
@@ -196,7 +225,9 @@ function runE2eDevOrigin() {
 		});
 		child.on("close", (code, signal) => {
 			if (pendingStdout) handleStdoutLine(pendingStdout);
-			if (!settled && !result) {
+			if (result) {
+				finish(null, result);
+			} else if (!settled) {
 				finish(new Error(`dev-origin process exited before result (code=${code}, signal=${signal ?? "none"})`));
 			}
 		});
@@ -251,7 +282,10 @@ async function main() {
 		if (!existsSync(DEBUG_BINARY)) {
 			log("building debug binary (first run may take a while)...");
 		}
-		await run("npx", ["tauri", "build", "--debug", "--no-bundle"], { timeoutMs: BUILD_TIMEOUT_MS });
+		await run("npx", [
+			"tauri", "build", "--debug", "--no-bundle",
+			"--config", JSON.stringify({ identifier: E2E_IDENTIFIER }),
+		], { timeoutMs: BUILD_TIMEOUT_MS });
 		assert(existsSync(DEBUG_BINARY), "debug binary exists");
 
 		// 3. packaged origin：读 → 写 → 再读。
