@@ -44,6 +44,7 @@
 | [ZP-2026-0118.2](./ready/ZP-2026-0118.2-chat-message-persistence-integrity.md) | AI 聊天消息与会话持久化完整性 | 2026-10-11 |
 | [ZP-2026-0118.3](./ready/ZP-2026-0118.3-chat-session-draft-retention.md) | AI 聊天会话草稿保留与输入稳定性 | 2026-10-11 |
 | [ZP-2026-0118.4](./ready/ZP-2026-0118.4-interrupted-chat-recovery.md) | AI 聊天中断状态与可恢复重试 | 2026-10-11 |
+| [ZP-2026-0119](./ready/ZP-2026-0119-gallery-batch-operations.md) | 图片库批量操作 | 2026-10-11 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-04 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
