@@ -14,6 +14,8 @@ The runner builds a unique debug app, uses a loopback provider, opens the real `
 
 Use `-- --help`, `-- --dry-run`, `-- --repeat 5`, or `-- --timeout 30000` for local diagnostics. macOS Accessibility permission must be granted to the compiled helper identity. The runner takes a global input lock and refuses concurrent runs. A clipboard change made by another process is reported as interference and is not overwritten. `typeText` / IME / marked-text input remains outside this task's pass criteria.
 
+Use `npm run ops:desktop-input-e2e -- --request-permissions` to explicitly request the macOS permission prompt for the stable helper; approve it in System Settings. `--check-permissions` reads the current grants without prompting. Both modes exit before building or launching the app and before clipboard or input operations; a pending grant exits non-zero and does not count as an E2E pass.
+
 ## AI Release E2E Gate (ZP-2026-0093)
 
 The open-source release hard gate for AI model configuration. It starts a loopback-only provider fixture (dynamic port on `127.0.0.1`, no real network, keys, or billing), builds the debug binary with an isolated identifier, and drives six app actions (`fresh → configure → restart → cross-window → backup → cleanup`) against it:

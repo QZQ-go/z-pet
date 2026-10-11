@@ -151,6 +151,11 @@ function runHelper(helperPath, request, timeoutMs) {
   });
 }
 
+export async function getMacOSInputPermissions({ request = false } = {}) {
+  const { helperPath } = ensureMacOSNativeHelper();
+  return runHelper(helperPath, { command: "permissions", prompt: request === true }, 10_000);
+}
+
 export function createMacOSAccessibilityDriver({
   pid,
   helperPath = DEFAULT_HELPER_PATH,

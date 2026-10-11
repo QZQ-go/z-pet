@@ -258,6 +258,7 @@ private func pasteboardSnapshot(_ pasteboard: NSPasteboard) -> [PasteboardItemSn
 
 private func restorePasteboard(_ pasteboard: NSPasteboard, _ snapshot: [PasteboardItemSnapshot]) -> Bool {
     pasteboard.clearContents()
+    if snapshot.isEmpty { return true }
     let items = snapshot.map { item in
         let pasteboardItem = NSPasteboardItem()
         for entry in item.entries { pasteboardItem.setData(entry.data, forType: entry.type) }
@@ -294,6 +295,17 @@ private func preflight(_ request: [String: Any]) -> Response {
         response.ok = false; response.code = "event-post-permission"; response.message = "macOS event-post permission is required for native paste."
     }
     return response
+}
+
+private func permissions(prompt: Bool) -> Response {
+    var trusted = AXIsProcessTrusted()
+    if prompt && !trusted {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        trusted = AXIsProcessTrustedWithOptions(options)
+    }
+    var eventPost = CGPreflightPostEventAccess()
+    if prompt && trusted && !eventPost { eventPost = CGRequestPostEventAccess() }
+    return Response(ok: true, code: trusted && eventPost ? "permissions-granted" : "permissions-pending", driverPath: driverPath(), trusted: trusted, eventPost: eventPost)
 }
 
 private func performPasteAndSend(_ request: [String: Any], pid: pid_t, app: NSRunningApplication, expectedPath: String, expectedStart: Double) -> Response {
@@ -368,6 +380,7 @@ private func performPasteAndSend(_ request: [String: Any], pid: pid_t, app: NSRu
 
 let request = requestObject()
 let command = requestString(request, "command")
+if command == "permissions" { writeJSON(permissions(prompt: request["prompt"] as? Bool == true)) }
 if command == "preflight" { writeJSON(preflight(request)) }
 guard command == "pasteAndSend" else { invalidRequest("unsupported-command", "Unsupported native helper command: \(command).") }
 let targetPid = requestPid(request)

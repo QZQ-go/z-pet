@@ -27,7 +27,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-11 |
-| [ZP-2026-0023.1](./doing/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) | macOS 原生聊天 Unicode 输入 E2E 最小闭环 | 2026-10-10 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-08 |
 | [ZP-2026-0108](./doing/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-05 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-04 |
@@ -56,6 +55,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0023.2](./deferred/ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) | macOS 原生聊天 Unicode 输入负例矩阵与异常恢复 | 2026-10-11 |
 | [ZP-2026-0051](./deferred/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-10-02 |
 | [ZP-2026-0078](./deferred/ZP-2026-0078-story-first-replaceable-participant.md) | 异闻篇章解绑定与可替换同行角色 | 2026-10-02 |
 | [ZP-2026-0003](./deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md) | Pet Resize Interaction Strategy Unification | 2026-09-04 |
@@ -64,6 +64,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0023.1](./done/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) | macOS 原生聊天 Unicode 输入 E2E 最小闭环 | 2026-10-11 |
 | [ZP-2026-0089](./done/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-10-11 |
 | [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-10-10 |
 | [ZP-2026-0113](./done/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses 连接探测的生成终态与输出预算 | 2026-10-10 |

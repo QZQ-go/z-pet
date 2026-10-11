@@ -11,4 +11,9 @@ describe("desktop input e2e runner contract", () => {
     expect(args(["--repeat", "5", "--timeout", "12000"])).toMatchObject({ repeat: 5, timeout: 12000 });
     expect(args(["--repeat", "0", "--timeout", "1"])).toMatchObject({ repeat: 1, timeout: 5000 });
   });
+
+  test("parses permission-only diagnostics without enabling the run", () => {
+    expect(args(["--check-permissions"])).toMatchObject({ checkPermissions: true, requestPermissions: false });
+    expect(args(["--request-permissions"])).toMatchObject({ checkPermissions: false, requestPermissions: true });
+  });
 });

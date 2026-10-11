@@ -7,14 +7,14 @@ Created: 2026-09-14
 Updated: 2026-10-10
 Scope: testing, tauri, desktop-ui, ai-chat, agent-workflow
 Source: user-request（将真实桌宠窗口自动化和 Agent 视觉验收沉淀为可重复 E2E）
-Children: ZP-2026-0023.1
+Children: ZP-2026-0023.1, ZP-2026-0023.2
 Related: ZP-2026-0020, ZP-2026-0021, ZP-2026-0022
 
 # Agent 驱动的桌面 E2E Harness
 
 ## 当前交接摘要
 
-2026-10-10 中文原生自动化输入调查已完成。[ZP-2026-0023.1 macOS Unicode 输入最小闭环](../doing/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) 已交付仓库内 macOS AX / paste / readback / send driver、隔离 loopback 编排和 SQLite / fixture 三方核对；真实桌面连续 5 次门禁需在 Tauri 依赖版本一致且权限满足的环境执行。父任务继续承接完整生命周期、工具、live smoke 与视觉验收。
+2026-10-10 中文原生自动化输入调查已完成。[ZP-2026-0023.1 macOS Unicode 输入最小闭环](../done/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) 已交付仓库内 macOS AX / paste / readback / send driver、隔离 loopback 编排和 SQLite / fixture 三方核对，真实桌面连续 5 次门禁已通过；[ZP-2026-0023.2 负例矩阵与异常恢复](../deferred/ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) 延期承接异常路径，不作为当前发布阻塞项。父任务继续承接完整生命周期、工具、live smoke 与视觉验收。
 
 ## 目标
 

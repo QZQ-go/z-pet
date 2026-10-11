@@ -16,6 +16,7 @@ import {
   createMacOSAccessibilityDriver,
   createSanitizedInputFacts,
   ensureMacOSNativeHelper,
+  getMacOSInputPermissions,
   DesktopInputError,
 } from "./desktop-input-driver.mjs";
 
@@ -30,7 +31,7 @@ const CASES = [
 ];
 
 function usage() {
-  console.log("Usage: npm run ops:desktop-input-e2e [-- --help|--dry-run|--repeat N|--timeout MS]");
+  console.log("Usage: npm run ops:desktop-input-e2e [-- --help|--dry-run|--check-permissions|--request-permissions|--repeat N|--timeout MS]");
   console.log("Requires macOS Accessibility permission for the stable helper identity.");
 }
 
@@ -39,7 +40,7 @@ function args(argv) {
     const index = argv.indexOf(name);
     return index >= 0 ? Number(argv[index + 1]) : fallback;
   };
-  return { help: argv.includes("--help"), dryRun: argv.includes("--dry-run"), repeat: Math.max(1, value("--repeat", 1)), timeout: Math.max(5_000, value("--timeout", 30_000)) };
+  return { help: argv.includes("--help"), dryRun: argv.includes("--dry-run"), checkPermissions: argv.includes("--check-permissions"), requestPermissions: argv.includes("--request-permissions"), repeat: Math.max(1, value("--repeat", 1)), timeout: Math.max(5_000, value("--timeout", 30_000)) };
 }
 
 function hashFile(path) {
@@ -75,7 +76,7 @@ function readLatestPersistedUserMessage(databasePath) {
   try {
     const output = execFileSync("sqlite3", ["-readonly", "-json", databasePath,
       "SELECT id, session_id, content FROM chat_messages WHERE role = 'user' ORDER BY created_at DESC, rowid DESC LIMIT 1;"],
-      { encoding: "utf8", timeout: 3000, maxBuffer: 64 * 1024 });
+      { encoding: "utf8", timeout: 3000, maxBuffer: 64 * 1024, stdio: ["ignore", "pipe", "ignore"] });
     const rows = JSON.parse(output || "[]");
     return Array.isArray(rows) && rows[0] ? rows[0] : null;
   } catch {
@@ -92,6 +93,18 @@ async function waitForPersistedUserMessage(databasePath, expectedHash, timeoutMs
     await new Promise((resolveWait) => setTimeout(resolveWait, 100));
   }
   return latest;
+}
+
+async function waitForFixtureUserRequest(fixture, beforeRequestCount, expectedHash, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let observations = [];
+  while (Date.now() < deadline) {
+    observations = fixture.observations().filter((entry) => entry.method === "POST" && entry.path.endsWith("/chat/completions"));
+    const newRequests = observations.slice(beforeRequestCount);
+    if (newRequests.some((entry) => entry.userTextSha256 === expectedHash)) return observations;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+  }
+  return observations;
 }
 
 async function launchApp({ binary, env, timeout }) {
@@ -131,6 +144,12 @@ async function main() {
   const options = args(process.argv.slice(2));
   if (options.help) { usage(); return; }
   if (platform() !== "darwin") throw new DesktopInputError("unsupported-platform", "desktop-input-e2e currently targets macOS.");
+  if (options.checkPermissions || options.requestPermissions) {
+    const permissions = await getMacOSInputPermissions({ request: options.requestPermissions });
+    console.log(JSON.stringify(permissions, null, 2));
+    if (!permissions.trusted || !permissions.eventPost) process.exitCode = 1;
+    return;
+  }
   if (!existsSync(join(ROOT, "src-tauri", "capabilities"))) throw new Error("capabilities directory missing");
   const lock = await acquireDesktopInputLock({ waitMs: 0 });
   const runId = `${new Date().toISOString().replace(/[:.]/g, "-")}-${process.pid}`;
@@ -182,9 +201,9 @@ async function main() {
             const result = await driver.pasteAndSend(text);
             const facts = createSanitizedInputFacts({ expected: text, actual: result.readback });
             const expectedHash = facts.expectedHash;
+            const observedRequests = await waitForFixtureUserRequest(fixture, beforeRequests, expectedHash, options.timeout);
             const persisted = await waitForPersistedUserMessage(databasePath, expectedHash, options.timeout);
-            const afterRequests = fixture.observations().filter((entry) => entry.method === "POST" && entry.path.endsWith("/chat/completions"));
-            const requestDelta = afterRequests.length - beforeRequests;
+            const requestDelta = observedRequests.length - beforeRequests;
             if (requestDelta !== 1) throw new DesktopInputError("request-count-mismatch", "Expected exactly one fixture generation request.", { requestDelta });
             if (!persisted || hashSyntheticUserText(persisted.content) !== expectedHash) {
               throw new DesktopInputError("persistence-mismatch", "Persisted user message did not match the native readback.", { expectedHash, actualHash: persisted ? hashSyntheticUserText(persisted.content) : null });
