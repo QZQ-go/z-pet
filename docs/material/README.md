@@ -78,5 +78,6 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 - [AI 设置流程与界面模式调查](./reports/ai-settings-ui-patterns-research-2026-09.md)：固定 OpenBitFun / OpenCode 源码版本，核对服务商列表、添加流程、默认模型与高级设置行的组织。
 - [助理工作空间与权限产品形态调研](./reports/assistant-workspace-permission-product-research-2026-09-15.md)：核对 OpenClaw / OpenBitFun 的自有空间、空间外访问、审批与持续助理机制，为 z-pet 两档权限方向提供证据。
 - [AI Chat / Agent 轻量架构调查](./reports/ai-chat-agent-lightweight-architecture-research-2026-09.md)：桌面 AI Chat、Agent Runtime 与扩展宿主的架构比较。
+- [BitFun / ZCode AI 聊天窗口对标与 z-pet 缺口调查](./reports/bitfun-zcode-chat-window-gap-research-2026-10-11.md)：固定 2026-10-11 上游 HEAD / release 页面与公开事件源码，核对聊天时间线、后台任务、上下文、资料、草稿和会话组织；区分当前已实现基线与 P0/P1/P2/P3 缺口，并记录 GitHub 直连超时导致未完成运行态 UX 验证。
 - [开源 Harness 的 Provider 与凭据边界调查](./reports/open-source-harness-provider-credential-boundary-research-2026-09.md)：比较 OpenBitFun、Pi、DSH、OpenCode、Aider、Goose、Roo Code、OpenHands 与 ACP 的协议适配、凭据和 OAuth 责任边界。
 - [OpenBitFun macOS JavaScript 运行时分发调查](./reports/openbitfun-macos-javascript-runtime-distribution-2026-09.md)：核对安装包是否附带或自动安装 Node，并拆分开发机路径、用户运行时和核心原生化三个问题。
