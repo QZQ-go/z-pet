@@ -309,6 +309,7 @@ export interface CreatePetChatReplyControllerOptions {
 	applyEffects: (session: PetChatSession, effects: readonly PetChatReplyControllerEffect[]) => void;
 	renderStreamingMessage?: (session: PetChatSession, message: PetChatMessage) => void;
 	finishStreamingMessage?: (session: PetChatSession, messageId: string) => void;
+	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled') => void;
 	render: () => void;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
 }
@@ -337,6 +338,7 @@ export function createPetChatReplyController({
 	applyEffects,
 	renderStreamingMessage,
 	finishStreamingMessage,
+	onReplyTerminal,
 	render,
 	setTimeout = (handler, timeout) => window.setTimeout(handler, timeout),
 }: CreatePetChatReplyControllerOptions): PetChatReplyController {
@@ -365,6 +367,7 @@ export function createPetChatReplyController({
 		setThinkingSessionId(undefined);
 		setRuntimeStatus(resetRuntimeStatus());
 		render();
+		onReplyTerminal?.(run.session, 'cancelled');
 	}
 	function applyEventResult(
 		session: PetChatSession,
@@ -481,6 +484,9 @@ export function createPetChatReplyController({
 				if (event.type === 'chat-text-delta' && replyState.assistantMessage) {
 					renderStreamingMessage?.(session, replyState.assistantMessage);
 				}
+				if (event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled') {
+					onReplyTerminal?.(session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled');
+				}
 				if (result.shouldStop) {
 					activeRuns.delete(sessionId);
 					return;
@@ -496,6 +502,7 @@ export function createPetChatReplyController({
 			finishStreamingMessage?.(session, messageId);
 			const result = handleEvent(session, replyState, failedEvent);
 			applyEventResult(session, result);
+			onReplyTerminal?.(session, 'failed');
 			activeRuns.delete(sessionId);
 			return;
 		}
@@ -537,6 +544,7 @@ export function createPetChatReplyController({
 			});
 			applyEffects(session, [{ type: 'append-message', message }]);
 			render();
+			onReplyTerminal?.(session, 'completed');
 			activeRuns.delete(sessionId);
 		}, SIMULATED_REPLY_DELAY_MS);
 	}

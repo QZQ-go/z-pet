@@ -566,6 +566,10 @@ describe("pet-chat-app", () => {
 			const saved = await conversationStore.getSession({ sessionId: session.id });
 			expect(JSON.stringify(saved)).not.toContain("LATE-SUITE-REPLY");
 		}
+		if (observed?.conversationId) {
+			findSessionRowByDataset(root, observed.conversationId).click();
+			expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("before suite switch");
+		}
 		controller.dispose();
 	});
 
@@ -1523,6 +1527,35 @@ describe("pet-chat-app", () => {
 				.querySelector<HTMLButtonElement>('[data-chat-session-id="session-1"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
+	});
+
+	it("restores the full composer draft snapshot when the chat app remounts", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "vision-openai-compatible",
+			configurations: [{
+				id: "vision-openai-compatible",
+				providerId: "openai-compatible",
+				baseURL: "http://localhost:11434/v1",
+				modelId: "gpt-4o-mini",
+				apiFormat: "openai-responses",
+				models: [{ id: "gpt-4o-mini", enabled: true, supportsVision: true }],
+			}],
+		});
+		const first = mountPetChatApp(root, { aiSettingsStore });
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) throw new Error("Expected chat input");
+		input.value = "跨重挂载保留的草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		await selectChatAttachment(root, [new File(["image"], "remount.png", { type: "image/png" })]);
+		await selectChatAttachment(root, [new File(["bad"], "notes.txt", { type: "text/plain" })]);
+		const draft = first.getDraftState();
+		first.dispose();
+
+		mountPetChatApp(root, { aiSettingsStore, initialDraftState: draft });
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("跨重挂载保留的草稿");
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("remount.png");
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("只支持 PNG、JPEG 或 WebP 图片");
 	});
 
 	it("resolves persisted image attachment refs when the chat app remounts", async () => {
@@ -2789,6 +2822,116 @@ describe("pet-chat-app", () => {
 
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).not.toContain("first.png");
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("second.webp");
+	});
+
+	it("retains each session's text, image drafts, and validation notice across session switches", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "vision-openai-compatible",
+			configurations: [{
+				id: "vision-openai-compatible",
+				providerId: "openai-compatible",
+				baseURL: "http://localhost:11434/v1",
+				modelId: "gpt-4o-mini",
+				apiFormat: "openai-responses",
+				models: [{ id: "gpt-4o-mini", enabled: true, supportsVision: true }],
+			}],
+		});
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			conversationStore: createConversationStoreFromPetChatHistoryStore(createTwoConversationHistoryStore()),
+		});
+
+		await vi.waitFor(() => expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(2));
+		const firstSessionId = currentSessionId(root);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) throw new Error("Expected chat input");
+		input.value = "A 会话的未发送草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		await selectChatAttachment(root, [new File(["image"], "a.png", { type: "image/png" })]);
+		await selectChatAttachment(root, [new File(["bad"], "notes.txt", { type: "text/plain" })]);
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("a.png");
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("只支持 PNG、JPEG 或 WebP 图片");
+
+		const secondSessionId = firstSessionId === "session-1" ? "session-2" : "session-1";
+		findSessionRowByDataset(root, secondSessionId).click();
+		expect(currentSessionId(root)).toBe(secondSessionId);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("");
+		expect(root.querySelector("[data-chat-attachment-drafts]")).toBeNull();
+		input.value = "B 会话的未发送草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		findSessionRowByDataset(root, firstSessionId).click();
+		expect(currentSessionId(root)).toBe(firstSessionId);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("A 会话的未发送草稿");
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("a.png");
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("只支持 PNG、JPEG 或 WebP 图片");
+	});
+
+	it("keeps an attachment that finishes reading after switching sessions", async () => {
+		let releaseRead: (() => void) | undefined;
+		class DeferredFileReader {
+			result: string | ArrayBuffer | null = null;
+			private listeners = new Map<string, Array<() => void>>();
+
+			addEventListener(type: string, listener: () => void): void {
+				this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+			}
+
+			readAsDataURL(file: File): void {
+				this.result = `data:${file.type};base64,${btoa(file.name)}`;
+				releaseRead = () => this.listeners.get("load")?.forEach((listener) => listener());
+			}
+		}
+		vi.stubGlobal("FileReader", DeferredFileReader);
+
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "vision-openai-compatible",
+			configurations: [{
+				id: "vision-openai-compatible",
+				providerId: "openai-compatible",
+				baseURL: "http://localhost:11434/v1",
+				modelId: "gpt-4o-mini",
+				apiFormat: "openai-responses",
+				models: [{ id: "gpt-4o-mini", enabled: true, supportsVision: true }],
+			}],
+		});
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			conversationStore: createConversationStoreFromPetChatHistoryStore(createTwoConversationHistoryStore()),
+		});
+		await vi.waitFor(() => expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(2));
+		const firstSessionId = currentSessionId(root);
+		const secondSessionId = firstSessionId === "session-1" ? "session-2" : "session-1";
+		const input = root.querySelector<HTMLInputElement>("[data-chat-attachment-input]");
+		if (!input) throw new Error("Expected attachment input");
+		setInputFiles(input, [new File(["image"], "late.png", { type: "image/png" })]);
+		input.dispatchEvent(new Event("change", { bubbles: true }));
+		findSessionRowByDataset(root, secondSessionId).click();
+		releaseRead?.();
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-attachment-drafts]")).toBeNull());
+
+		findSessionRowByDataset(root, firstSessionId).click();
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("late.png"));
+	});
+
+	it("starts a blank session without discarding an unsent draft", async () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+		const firstSessionId = currentSessionId(root);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) throw new Error("Expected chat input");
+
+		input.value = "留在 A 会话里的草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+
+		const secondSessionId = currentSessionId(root);
+		expect(secondSessionId).not.toBe(firstSessionId);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("");
+		findSessionRowByDataset(root, firstSessionId).click();
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("留在 A 会话里的草稿");
 	});
 
 	it("moves focus from the attachment button into its menu", () => {
@@ -4663,6 +4806,7 @@ describe("pet-chat-app", () => {
 		expect(root.textContent).not.toContain("api-key");
 		expect(root.textContent).not.toContain("Authorization");
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("在吗？");
 	});
 
 	it("persists AI chat failure diagnostics as low-sensitivity metadata", async () => {

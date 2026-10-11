@@ -314,14 +314,14 @@ export async function mountDefaultPetChatApp(
 				);
 	};
 
-	function mountChatInstance(initialDraftText?: string): PetChatAppController {
+	function mountChatInstance(initialDraftState?: ReturnType<PetChatAppController['getDraftState']>): PetChatAppController {
 		latestConnectionIntent = options.readPendingConnectionIntent?.() ?? latestConnectionIntent;
 		const generation = ++instanceGeneration;
 		return mountPetChatApp(root, {
 			createResponder: dynamicCreateResponder,
 			aiSettingsStore,
 			requireAiConfiguration: true,
-			...(initialDraftText ? { initialDraftText } : {}),
+			...(initialDraftState ? { initialDraftState } : {}),
 			...(aiPersistence.bootstrap
 				? {
 						aiPersistenceFailure: resolveAiPersistenceFailureInput(aiPersistence.bootstrap, aiSettingsStore),
@@ -383,7 +383,7 @@ export async function mountDefaultPetChatApp(
 	 * 明确标记"演示模式"；不接 conversationStore / attachmentStorage /
 	 * titleGenerator，演示历史绝不混入真实会话存储。
 	 */
-	function mountDemoChatInstance(initialDraftText?: string): PetChatAppController {
+	function mountDemoChatInstance(initialDraftState?: ReturnType<PetChatAppController['getDraftState']>): PetChatAppController {
 		const generation = ++instanceGeneration;
 		const demoCompanionIdentity = resolveCompanionIdentityFromSnapshot(
 			preferencesService?.getSnapshot() ?? null,
@@ -411,7 +411,7 @@ export async function mountDefaultPetChatApp(
 			onRetryConnectionIntent(intent) {
 				void stableController.applyConnectionIntent(intent);
 			},
-			...(initialDraftText ? { initialDraftText } : {}),
+			...(initialDraftState ? { initialDraftState } : {}),
 		});
 	}
 
@@ -500,7 +500,7 @@ export async function mountDefaultPetChatApp(
 	function remountActiveController(): void {
 		if (disposed) return;
 		const previous = activeController;
-		const preservedDraft = previous?.getDraftText() ?? "";
+		const preservedDraft = previous?.getDraftState();
 		unsubscribeCompanionIdentity?.();
 		instanceGeneration += 1;
 		previous?.dispose();
@@ -548,6 +548,9 @@ export async function mountDefaultPetChatApp(
 		},
 		getDraftText() {
 			return activeController?.getDraftText() ?? "";
+		},
+		getDraftState() {
+			return activeController?.getDraftState() ?? { sessionId: '', text: '', attachments: [] };
 		},
 		dispose() {
 			disposed = true;
