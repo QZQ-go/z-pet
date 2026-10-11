@@ -940,7 +940,7 @@ export function mountActiveConsoleSectionInteractions({
 						syncMarkup();
 						toastController.show({
 							title: "触发映射已保存",
-							message: detail.nextActionGroupId ? detail.label : "无响应",
+							message: detail.nextToken === null ? "触发映射已解除" : detail.label,
 							tone: "success",
 						});
 					} else {

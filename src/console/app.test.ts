@@ -585,6 +585,34 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("persists a context-menu unbind without deleting the action or its other trigger", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const before = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		root.querySelector('path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')!.dispatchEvent(
+			new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+		);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')!.click();
+		await flushMicrotasks(12);
+		const after = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		expect(after.triggerBindings?.['ai.expression.shy']).toBeNull();
+		expect(after.triggerBindings?.['pet-click.body']).toBe('feedback-shy');
+		expect(after.actionGroupsV2).toEqual(before.actionGroupsV2);
+		expect(root.querySelector('[data-action-workflow-edge="chain-ai.expression.shy-feedback-shy"]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-edge="chain-pet-click.body-feedback-shy"]')).not.toBeNull();
+		cleanup();
+		const remountedRoot = document.createElement('div');
+		const cleanupRemount = await mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
+		remountedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		expect(remountedRoot.querySelector('[data-action-workflow-edge="chain-ai.expression.shy-feedback-shy"]')).toBeNull();
+		expect(remountedRoot.querySelector('[data-action-workflow-node="feedback-shy"]')).not.toBeNull();
+		cleanupRemount();
+	});
+
 	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -959,7 +987,7 @@ describe("console app", () => {
 			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
 		).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith(
-			expect.objectContaining({ title: "触发映射已保存", message: "无响应" }),
+			expect.objectContaining({ title: "触发映射已保存", message: "触发映射已解除" }),
 		);
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 

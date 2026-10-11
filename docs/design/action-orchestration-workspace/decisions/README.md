@@ -21,6 +21,7 @@
 | [0013](./0013-traveler-execution-feedback.md) | 光点沿线飞行表达触发与回落迁移，移除虚线回边 | accepted | 2026-10-04 |
 | [0014](./0014-preview-dock-top-left.md) | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 | accepted | 2026-10-04 |
 | [0015](./0015-title-breadcrumb-and-end-menu.md) | 标题归位为面包屑，命令入口收至标题行右端 | accepted | 2026-10-05 |
+| [0016](./0016-edge-binding-context-menu.md) | 既有触发线路提供解除绑定上下文菜单 | accepted | 2026-10-11 |
 
 ## 状态
 

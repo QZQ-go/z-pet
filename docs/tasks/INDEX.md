@@ -73,6 +73,7 @@
 | [ZP-2026-0023.1](./done/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) | macOS 原生聊天 Unicode 输入 E2E 最小闭环 | 2026-10-11 |
 | [ZP-2026-0089](./done/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-10-11 |
 | [ZP-2026-0118.5](./done/ZP-2026-0118.5-context-budget-user-feedback.md) | AI 聊天上下文预算低噪音用户提示 | 2026-10-11 |
+| [ZP-2026-0120](./done/ZP-2026-0120-blueprint-edge-unbind-menu.md) | 交互蓝图线路解除绑定菜单 | 2026-10-11 |
 | [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-10-10 |
 | [ZP-2026-0113](./done/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses 连接探测的生成终态与输出预算 | 2026-10-10 |
 | [ZP-2026-0114](./done/ZP-2026-0114-connection-scoped-chat-entry.md) | 连接卡聊天入口传递连接意图与会话选模 | 2026-10-10 |

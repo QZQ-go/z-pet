@@ -1180,6 +1180,100 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('opens a context menu for an editable edge and emits an unbind update', () => {
+		const { root, cleanup } = mountEditableDemo();
+		const events: ActionWorkflowTriggerUpdateDetail[] = [];
+		root.addEventListener('pet-action-workflow:update-trigger', (event) => {
+			events.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
+		});
+		const edge = root.querySelector<SVGPathElement>(
+			'path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]',
+		);
+		expect(edge).not.toBeNull();
+		const contextMenuEvent = new MouseEvent('contextmenu', {
+			bubbles: true,
+			cancelable: true,
+			clientX: 320,
+			clientY: 180,
+		});
+		edge!.dispatchEvent(contextMenuEvent);
+
+		expect(contextMenuEvent.defaultPrevented).toBe(true);
+		const menu = root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]');
+		expect(menu?.hidden).toBe(false);
+		expect(menu?.textContent).toContain('AI 情绪 · 害羞 · 害羞反馈组');
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+
+		menu?.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')?.click();
+		expect(events).toEqual([{
+			actionGroupId: 'feedback-shy',
+			previousToken: 'ai.expression.shy',
+			nextToken: null,
+			nextActionGroupId: null,
+			label: '害羞反馈组',
+			operation: 'unbind',
+		}]);
+		expect(menu?.hidden).toBe(true);
+
+		cleanup();
+	});
+
+	it('opens the same edge context menu with Shift+F10 and keeps standalone read-only', () => {
+		const editable = mountEditableDemo();
+		document.body.appendChild(editable.root);
+		const label = editable.root.querySelector<HTMLButtonElement>(
+			'button[data-action-workflow-edge-context-chain="chain-pet-click.head-feedback-head-pat"]',
+		)!;
+		label.focus();
+		const keyEvent = new KeyboardEvent('keydown', {
+			bubbles: true,
+			cancelable: true,
+			key: 'F10',
+			shiftKey: true,
+		});
+		label.dispatchEvent(keyEvent);
+		expect(keyEvent.defaultPrevented).toBe(true);
+		expect(editable.root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(false);
+		expect(document.activeElement).toBe(editable.root.querySelector('[data-action-workflow-unbind-edge]'));
+		document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+		expect(editable.root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(true);
+		expect(document.activeElement).toBe(label);
+		label.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+		expect(editable.root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(false);
+		document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect(editable.root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(true);
+		editable.cleanup();
+		editable.root.remove();
+
+		const standalone = mountDemo();
+		expect(standalone.root.querySelector('[data-action-workflow-edge-menu]')).toBeNull();
+		expect(standalone.root.querySelector('[data-action-workflow-edge-context-chain]')).toBeNull();
+		standalone.cleanup();
+	});
+
+	it('allows unbinding a route without playable materials and excludes system pool lines', () => {
+		const data = createActionWorkflowPreviewData();
+		for (const group of data.viewModel.stateGroups) {
+			for (const chain of group.chains) chain.action.enabledCount = 0;
+		}
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(
+			data,
+			createDefaultActionWorkflowWorkspaceState(),
+			{ behaviorEditable: true },
+		);
+		const cleanup = mountActionWorkflowWorkspace(root, data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
+		cleanups.push(cleanup);
+		const label = root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')!;
+		expect(label.getAttribute('data-action-workflow-edge-unavailable')).toBe('chain-ai.expression.shy-feedback-shy');
+		expect(root.querySelector('path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')).not.toBeNull();
+		label.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(false);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="free-activity"]')!.click();
+		expect(root.querySelector('[data-action-workflow-edge-context-chain]')).toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(true);
+	});
+
 	it('binds an unbound trigger inline without dispatching a navigation event', () => {
 		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
 		const { root, cleanup } = mountEditableDemo({

@@ -982,7 +982,7 @@ export function mountActionEditorPanelInteractions({
         )?.definition.name ?? actionGroupId;
       toastController.show({
         title: "触发映射已保存",
-        message: nextActionGroupId ? actionGroupTitle : "无响应",
+        message: nextToken === null ? "触发映射已解除" : actionGroupTitle,
         tone: "success",
       });
     };

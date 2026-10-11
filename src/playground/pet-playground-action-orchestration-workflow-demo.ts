@@ -49,6 +49,7 @@ export interface ActionWorkflowTriggerUpdateDetail {
 	nextToken: PetTriggerToken | null;
 	nextActionGroupId: string | null;
 	label: string;
+	operation?: 'bind' | 'unbind';
 }
 
 export interface ActionWorkflowWorkspaceOptions {
@@ -201,6 +202,12 @@ function canPreviewChain(data: ActionWorkflowWorkspaceData, chain: WorkflowChain
 		&& data.projection.actionGroups.some((group) => group.id === chain.action.id);
 }
 
+function resolveUnbindableEdgeToken(chain: WorkflowChain): PetTriggerToken | null {
+	return chain.trigger.bound && chain.trigger.token !== 'scheduler.free-activity' && chain.action.canBindToTriggers
+		? chain.trigger.token ?? null
+		: null;
+}
+
 interface WorkflowEdgePoint {
 	x: number;
 	y: number;
@@ -225,7 +232,7 @@ function triggerEdgeGeometry(top: number, graphHeight: number, offset = 0): Work
 	};
 }
 
-function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowChain, top: number, graphHeight: number, active: boolean, phase: WorkflowPhase, offset = 0): string {
+function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowChain, top: number, graphHeight: number, active: boolean, phase: WorkflowPhase, offset = 0, editable = false): string {
 	const geometry = triggerEdgeGeometry(top, graphHeight, offset);
 	// 回落阶段实线熄灭，由回程光点接管方向表达。
 	const classes = [
@@ -234,7 +241,11 @@ function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowCha
 		canPreviewChain(data, chain) ? '' : 'is-unbound',
 	].filter(Boolean).join(' ');
 	const d = `M ${geometry.from.x} ${geometry.from.y} C ${geometry.c1.x} ${geometry.c1.y}, ${geometry.c2.x} ${geometry.c2.y}, ${geometry.to.x} ${geometry.to.y}`;
-	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="trigger" d="${d}" />${canPreviewChain(data, chain) ? `<path class="pet-action-workflow__graph-edge-hit" data-action-workflow-edge-trigger-chain="${chain.id}" d="${d}" aria-hidden="true" />` : ''}`;
+	const contextAttribute = editable && resolveUnbindableEdgeToken(chain)
+		? ` data-action-workflow-edge-context-chain="${chain.id}"` : '';
+	const previewAttribute = canPreviewChain(data, chain)
+		? ` data-action-workflow-edge-trigger-chain="${chain.id}"` : '';
+	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="trigger" d="${d}" />${previewAttribute || contextAttribute ? `<path class="pet-action-workflow__graph-edge-hit"${previewAttribute}${contextAttribute} d="${d}" aria-hidden="true" />` : ''}`;
 }
 
 function prefersReducedMotion(): boolean {
@@ -266,7 +277,7 @@ function renderActiveTraveler(group: WorkflowStateGroup, layout: ReturnType<type
 	return renderTraveler(chain, layout.positions.get(chain.action.id) ?? 0, layout.connectedHeight, phase, triggerOffset(group, chain));
 }
 
-function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, layout: ReturnType<typeof createGraphLayout>): string {
+function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, layout: ReturnType<typeof createGraphLayout>, editable: boolean): string {
 	const chainIndicesByTriggerId = new Map<string, number[]>();
 	group.chains.forEach((chain, index) => {
 		if (!chain.trigger.bound) return;
@@ -285,9 +296,11 @@ function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: Workf
 		const to = actionPort(layout.positions.get(chain.action.id) ?? 0);
 		const midX = (from.x + to.x) / 2;
 		const midY = (from.y + to.y) / 2 + triggerOffset(group, chain) * 0.75;
+		const contextAttributes = editable && resolveUnbindableEdgeToken(chain)
+			? ` data-action-workflow-edge-context-chain="${chain.id}" aria-haspopup="menu" aria-controls="action-workflow-edge-menu"` : '';
 		return canPreviewChain(data, chain)
-				? `<button type="button" class="pet-action-workflow__edge-label" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" data-action-workflow-edge-trigger-chain="${chain.id}" aria-label="触发${escapeHtml(chain.action.name)}">${chain.trigger.name}</button>`
-				: `<button type="button" class="pet-action-workflow__edge-label is-unbound" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" data-action-workflow-edge-unavailable="${chain.id}" aria-label="${chain.trigger.bound ? '没有可用动作素材' : '未绑定动作组'}：${chain.trigger.name}">${chain.trigger.name}</button>`;
+				? `<button type="button" class="pet-action-workflow__edge-label" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" data-action-workflow-edge-trigger-chain="${chain.id}"${contextAttributes} aria-label="触发${escapeHtml(chain.action.name)}">${chain.trigger.name}</button>`
+				: `<button type="button" class="pet-action-workflow__edge-label is-unbound" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" data-action-workflow-edge-unavailable="${chain.id}"${contextAttributes} aria-label="${chain.trigger.bound ? '没有可用动作素材' : '未绑定动作组'}：${chain.trigger.name}">${chain.trigger.name}</button>`;
 	}).join('');
 }
 
@@ -338,7 +351,14 @@ function renderCanvasTools(zoom: number): string {
 	</div>`;
 }
 
-function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledActionId: string | null = null): string {
+function renderEdgeContextMenu(): string {
+	return `<div class="pet-ui-menu pet-action-workflow__edge-context-menu" id="action-workflow-edge-menu" role="menu" aria-label="触发线路操作" data-action-workflow-edge-menu hidden>
+		<div class="pet-action-workflow__edge-context-menu-label" data-action-workflow-edge-menu-label></div>
+		<button class="pet-ui-menu__item pet-ui-menu__item--danger" type="button" role="menuitem" data-action-workflow-unbind-edge>解除触发绑定</button>
+	</div>`;
+}
+
+function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledActionId: string | null = null, editable = false): string {
 	const layout = createGraphLayout(group);
 	const graphHeight = layout.height;
 	const unbound = group.chains.filter((chain) => !chain.trigger.bound);
@@ -358,11 +378,11 @@ function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowSta
 							if (!chain.trigger.bound) return '';
 							const active = index === activeChainIndex;
 							const top = layout.positions.get(chain.action.id) ?? 0;
-							return `<g data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">${renderTriggerEdge(data, chain, top, layout.connectedHeight, active, phase, triggerOffset(group, chain))}</g>`;
+							return `<g data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">${renderTriggerEdge(data, chain, top, layout.connectedHeight, active, phase, triggerOffset(group, chain), editable)}</g>`;
 						}).join('')}
 						${renderActiveTraveler(group, layout, activeChainIndex, phase)}
 					</svg>
-					${renderTriggerEdgeLabels(data, group, layout)}
+					${renderTriggerEdgeLabels(data, group, layout, editable)}
 					${renderHubNode(layout.connectedHeight, phase !== 'error' && settledActionId === null)}
 					${layout.disconnectedTop === null ? '' : `<div class="pet-action-workflow__disconnected-label" style="left: ${ACTION_NODE.x}px; top: ${layout.disconnectedTop}px" data-action-workflow-disconnected-label>未连接</div>`}
 					${layout.nodes.map((action) => {
@@ -701,10 +721,11 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 				${renderRouteOverview(data, group.id)}
 				${renderWorkspaceToolbar(data, group)}
 				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
-					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom)}</div>
+					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom, null, editable)}</div>
 					${renderCanvasTools(zoom)}
 					${renderRuntimePreview()}
 					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
+					${editable ? renderEdgeContextMenu() : ''}
 				</div>
 			</main>
 		</div>
@@ -749,8 +770,41 @@ function setupActionWorkflowInteraction(
 	const stateMenu = mountActionWorkflowDropdown(tabBar.querySelector<HTMLElement>('[data-action-workflow-state-menu-container]')!, () => workspaceMenu.close());
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
+	const workspace = host.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
+	const edgeContextMenu = host.querySelector<HTMLElement>('[data-action-workflow-edge-menu]');
+	const edgeContextMenuLabel = edgeContextMenu?.querySelector<HTMLElement>('[data-action-workflow-edge-menu-label]') ?? null;
+	const edgeContextMenuAction = edgeContextMenu?.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]') ?? null;
 	const previewHost = host.querySelector<HTMLElement>('[data-action-workflow-runtime-pet]')!;
 	const previewPanel = host.querySelector<HTMLElement>('[data-action-workflow-runtime]')!;
+	let edgeContextChainId: string | null = null;
+	const closeEdgeContextMenu = (restoreFocus = false): void => {
+		if (!edgeContextMenu) return;
+		const chainId = edgeContextChainId;
+		edgeContextChainId = null;
+		edgeContextMenu.hidden = true;
+		if (restoreFocus && chainId) {
+			canvasHost.querySelector<HTMLButtonElement>(`button[data-action-workflow-edge-context-chain="${chainId}"]`)?.focus({ preventScroll: true });
+		}
+	};
+	const openEdgeContextMenu = (chain: WorkflowChain, clientX: number, clientY: number, event?: Event): boolean => {
+		if (!edgeContextMenu || !resolveUnbindableEdgeToken(chain)) return false;
+		event?.preventDefault();
+		event?.stopPropagation();
+		workspaceMenu.close();
+		stateMenu.close();
+		edgeContextChainId = chain.id;
+		if (edgeContextMenuLabel) edgeContextMenuLabel.textContent = `${chain.trigger.name} · ${chain.action.name}`;
+		edgeContextMenu.hidden = false;
+		const workspaceBounds = workspace.getBoundingClientRect();
+		const menuBounds = edgeContextMenu.getBoundingClientRect();
+		const padding = 8;
+		const left = Math.max(padding, Math.min(clientX - workspaceBounds.left, workspaceBounds.width - menuBounds.width - padding));
+		const top = Math.max(padding, Math.min(clientY - workspaceBounds.top, workspaceBounds.height - menuBounds.height - padding));
+		edgeContextMenu.style.left = `${left}px`;
+		edgeContextMenu.style.top = `${top}px`;
+		edgeContextMenuAction?.focus({ preventScroll: true });
+		return true;
+	};
 	const syncFloatingPanels = (): void => {
 		const compact = (canvasHost.clientWidth > 0 && canvasHost.clientWidth < 900)
 			|| (canvasHost.clientHeight > 0 && canvasHost.clientHeight < 500);
@@ -872,7 +926,7 @@ function setupActionWorkflowInteraction(
 		const focusedNode = focused?.dataset.actionWorkflowNode;
 		const group = currentGroup();
 		const activeIndex = group.chains.findIndex((chain) => chain.id === playback.chain?.id);
-		canvasHost.innerHTML = renderGraphCanvas(data, group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledActionId);
+		canvasHost.innerHTML = renderGraphCanvas(data, group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledActionId, editable);
 		syncCanvasTransform();
 		if (focusedChain || focusedNode) {
 			restoringCanvasFocus = true;
@@ -940,6 +994,7 @@ function setupActionWorkflowInteraction(
 		persistWorkspaceState();
 	};
 	const clearSelection = (restoreFocus = false): void => {
+		closeEdgeContextMenu();
 		const previousId = selectedNodeId;
 		selectedNodeId = '';
 		selectedPlaybackPending = false;
@@ -972,6 +1027,7 @@ function setupActionWorkflowInteraction(
 
 	const selectStateGroup = (nextStateGroupId: PetActionEditorStateGroupId): void => {
 		pinch = null;
+		closeEdgeContextMenu();
 		preview.stop();
 		stateGroupId = nextStateGroupId;
 		selectedNodeId = '';
@@ -1108,7 +1164,7 @@ function setupActionWorkflowInteraction(
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
 			: null;
 		if (!button) {
 			if (event.target instanceof Element && graphViewportFor(event.target)
@@ -1116,6 +1172,24 @@ function setupActionWorkflowInteraction(
 			return;
 		}
 		if (!(host.contains(button) || tabBarHost.contains(button))) return;
+		if (button.dataset.actionWorkflowUnbindEdge !== undefined) {
+			const chain = edgeContextChainId
+				? currentGroup().chains.find((candidate) => candidate.id === edgeContextChainId)
+				: undefined;
+			const previousToken = chain ? resolveUnbindableEdgeToken(chain) : null;
+			if (chain && previousToken) {
+				closeEdgeContextMenu(true);
+				dispatchTriggerUpdate({
+					actionGroupId: chain.action.id,
+					previousToken,
+					nextToken: null,
+					nextActionGroupId: null,
+					label: chain.action.name,
+					operation: 'unbind',
+				});
+			}
+			return;
+		}
 		if (button.dataset.actionWorkflowStateOption) {
 			if (button.dataset.actionWorkflowStateOption === stateGroupId) return;
 			const select = tabBar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
@@ -1340,6 +1414,30 @@ function setupActionWorkflowInteraction(
 	const handleCanvasDragStart = (event: DragEvent): void => {
 		if (graphViewportFor(event.target)) event.preventDefault();
 	};
+	const handleEdgeContextMenu = (event: MouseEvent): void => {
+		if (!edgeContextMenu || !(event.target instanceof Element)) return;
+		const target = event.target.closest<HTMLElement>('[data-action-workflow-edge-context-chain]');
+		if (!target) return;
+		const chainId = target.dataset.actionWorkflowEdgeContextChain;
+		const chain = chainId ? currentGroup().chains.find((candidate) => candidate.id === chainId) : undefined;
+		if (chain) openEdgeContextMenu(chain, event.clientX, event.clientY, event);
+	};
+	const handleEdgeKeyboardContextMenu = (event: KeyboardEvent): void => {
+		if (!edgeContextMenu || (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey))) return;
+		const target = event.target instanceof Element
+			? event.target.closest<HTMLElement>('[data-action-workflow-edge-context-chain]')
+			: null;
+		const chainId = target?.dataset.actionWorkflowEdgeContextChain;
+		const chain = chainId ? currentGroup().chains.find((candidate) => candidate.id === chainId) : undefined;
+		if (!target || !chain) return;
+		const bounds = target.getBoundingClientRect();
+		openEdgeContextMenu(chain, bounds.left + bounds.width / 2, bounds.bottom, event);
+	};
+	const handleEdgeContextOutside = (event: Event): void => {
+		if (edgeContextMenu && !edgeContextMenu.hidden && event.target instanceof Node && !edgeContextMenu.contains(event.target)) {
+			closeEdgeContextMenu();
+		}
+	};
 	const handleCanvasWheel = (event: WheelEvent): void => {
 		const viewport = graphViewportFor(event.target);
 		if (!viewport) return;
@@ -1402,7 +1500,18 @@ function setupActionWorkflowInteraction(
 		revealCanvasTarget(event.target);
 	};
 	const handleKeydown = (event: KeyboardEvent): void => {
+		handleEdgeKeyboardContextMenu(event);
+		if (event.defaultPrevented) return;
+		if (event.key === 'Tab' && edgeContextMenu && !edgeContextMenu.hidden) {
+			closeEdgeContextMenu(true);
+			return;
+		}
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		if (edgeContextMenu && !edgeContextMenu.hidden) {
+			closeEdgeContextMenu(true);
+			event.preventDefault();
+			return;
+		}
 		const material = host.querySelector<HTMLElement>('[data-action-workflow-material-preview]');
 		if (material && !material.hidden) {
 			material.hidden = true;
@@ -1423,9 +1532,11 @@ function setupActionWorkflowInteraction(
 	};
 
 	host.addEventListener('click', handleClick);
+	host.addEventListener('contextmenu', handleEdgeContextMenu);
 	host.addEventListener('input', handleInspectorInput);
 	host.addEventListener('change', handleInspectorChange);
 	host.addEventListener('keydown', handleKeydown);
+	document.addEventListener('pointerdown', handleEdgeContextOutside, true);
 	canvasHost.addEventListener('pointerdown', handleCanvasPointerDown);
 	canvasHost.addEventListener('lostpointercapture', finishCanvasDrag);
 	canvasHost.addEventListener('click', handleCanvasClick, true);
@@ -1470,9 +1581,11 @@ function setupActionWorkflowInteraction(
 		persistWorkspaceState();
 		preview.destroy();
 		host.removeEventListener('click', handleClick);
+		host.removeEventListener('contextmenu', handleEdgeContextMenu);
 		host.removeEventListener('input', handleInspectorInput);
 		host.removeEventListener('change', handleInspectorChange);
 		host.removeEventListener('keydown', handleKeydown);
+		document.removeEventListener('pointerdown', handleEdgeContextOutside, true);
 		canvasHost.removeEventListener('pointerdown', handleCanvasPointerDown);
 		canvasHost.removeEventListener('lostpointercapture', finishCanvasDrag);
 		canvasHost.removeEventListener('click', handleCanvasClick, true);

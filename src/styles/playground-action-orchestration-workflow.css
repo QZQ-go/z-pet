@@ -609,6 +609,23 @@
 	pointer-events: stroke;
 }
 
+.pet-action-workflow__edge-context-menu {
+	position: absolute;
+	min-width: 188px;
+	z-index: 12;
+}
+
+.pet-action-workflow__edge-context-menu-label {
+	max-width: 240px;
+	padding: 5px 9px 4px;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	line-height: 1.3;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 .pet-action-workflow__graph-edge:has(+ .pet-action-workflow__graph-edge-hit:hover) {
 	stroke: var(--pet-ui-accent);
 	stroke-width: 2.5;
