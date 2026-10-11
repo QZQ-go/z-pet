@@ -9,7 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0089](./verifying/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-10-10 |
+| [ZP-2026-0097.6](./verifying/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-11 |
 | [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-10 |
 | [ZP-2026-0112](./verifying/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-10 |
 | [ZP-2026-0097.5](./verifying/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-06 |
@@ -26,11 +26,10 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-11 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-08 |
 | [ZP-2026-0108](./doing/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-05 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-04 |
-| [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-02 |
-| [ZP-2026-0097.6](./doing/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-02 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-09-04 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-09-04 |
 | [ZP-2026-0006](./doing/ZP-2026-0006-dcomp-revival-roadmap.md) | DComp Revival Roadmap | 2026-09-04 |
@@ -65,6 +64,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0089](./done/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-10-11 |
 | [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-10-10 |
 | [ZP-2026-0113](./done/ZP-2026-0113-native-responses-connection-probe-contract.md) | 原生 Responses 连接探测的生成终态与输出预算 | 2026-10-10 |
 | [ZP-2026-0114](./done/ZP-2026-0114-connection-scoped-chat-entry.md) | 连接卡聊天入口传递连接意图与会话选模 | 2026-10-10 |

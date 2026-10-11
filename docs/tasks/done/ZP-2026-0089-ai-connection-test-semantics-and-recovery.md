@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 连接测试语义、费用提示与失败恢复
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-10-10
+Updated: 2026-10-11
 Scope: ai, console, chat, diagnostics
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084, ZP-2026-0087, ZP-2026-0088
@@ -18,9 +18,9 @@ Related: ZP-2026-0026, ZP-2026-0035, ZP-2026-0113
 
 ## 当前交接摘要（2026-10-10）
 
-已完成实现与本地验证，进入 verifying：契约、runner 修复与控制台接线已落地并附单测 / 集成测试；2026-09-29 补强 SDK fallback probe 的费用封顶与排空超时（`maxOutputTokens` 请求级上限、30s 超时按 `request-timeout` 上报）。等待人工验收与 0093 的发行级 E2E。剩余事项见“非目标、风险与回滚”。
+已完成实现与维护者验收：契约、runner 修复与控制台接线已落地；SDK fallback probe 的费用封顶与排空超时（`maxOutputTokens` 请求级上限、30s 超时按 `request-timeout` 上报）已由单测和发行级隔离 E2E 复放。真实 Provider、跨平台发行和原生故障注入仍由 0093 的范围与未覆盖清单承接。
 
-2026-10-10 原生 Responses 的独立缺口由 [ZP-2026-0113](../done/ZP-2026-0113-native-responses-connection-probe-contract.md) 补齐并通过 macOS 隔离 WebView 验收：每个候选请求发送 `max_output_tokens: 16`，有界读取正文，要求合法终态与非空 assistant 文本。该能力不计为本任务 SDK fallback 修复的交付；原任务继续保留在 verifying 等待其既有人工验收。证据见 [验收报告](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)。
+2026-10-10 原生 Responses 的独立缺口由 [ZP-2026-0113](../done/ZP-2026-0113-native-responses-connection-probe-contract.md) 补齐并通过 macOS 隔离 WebView 验收：每个候选请求发送 `max_output_tokens: 16`，有界读取正文，要求合法终态与非空 assistant 文本。该能力不计为本任务 SDK fallback 修复的交付；原生 Responses 的后续边界由 0113 与 0093 承接。证据见 [验收报告](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)。
 
 ## 当前事实与入口
 
@@ -53,7 +53,7 @@ Related: ZP-2026-0026, ZP-2026-0035, ZP-2026-0113
 - 保留现有“测试失败不自动禁用连接”的产品决策，但必须让未验证状态可见。
 - 当前所有路线的连接测试都是最小生成 probe（固定一句话）；SDK fallback 请求级 `maxOutputTokens` 16、排空时限 30s；native 路线使用各协议 16 token 请求预算，每个候选 HTTP 请求时限 10s。原生 Responses 的预算和合法终态 + assistant 文本判定独立来自 ZP-2026-0113，预算包含 reasoning、不保证可见 token 数量或实际账单；本任务只交付 SDK fallback 终态修复。Messages / GenerateContent 当前仍只按成功状态码判定，不能将非流式等同于生成终态校验。廉价 `/models` probe 只用于模型发现，不能证明所选模型可生成，因此未作为连接测试终态证据。契约以 `AiConnectionTestProbeKind` 预留免生成 probe 扩展。
 - 控制台 UI 改动限于契约接线（表单页脚披露行、卡片状态标签 / tooltip、触发 toast 文案），未改布局与 CSS；未做视觉 QA 截图（无布局变更，jsdom 断言覆盖文案存在性）。0091 重构连接列表时应直接消费 verification / recovery 契约。
-- 发行级 loopback E2E（真实安装、跨窗口、流式首块后失败的端到端复放）归 [ZP-2026-0093](./ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。
+- 发行级 loopback E2E（真实安装、跨窗口、流式首块后失败的端到端复放）归 [ZP-2026-0093](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。
 
 ## 证据与回执
 
@@ -61,3 +61,9 @@ Related: ZP-2026-0026, ZP-2026-0035, ZP-2026-0113
 - 相关测试：`src/ai/ai-connection-test-semantics.test.ts`（16 例）、`src/ai/ai-sdk-connection-test-runner.test.ts`（7 例，含超时与封顶）、`src/ai/ai-sdk-text-stream-runner.test.ts`（10 例，含 maxOutputTokens 透传）、`src/ai/ai-settings-store.test.ts`、`src/console/ai-settings-panel.test.ts`。
 - 2026-09-29 全量门禁：`npm test` 288/288 文件通过（3287 通过 + 1 跳过，此前基线失败的 `ops/pi/build-runtime.test.mjs` 在依赖可解析后通过）；`npm run build`（含 `build:pi`、tsc、vite）通过；`npm run docs:check` 通过，`docs:index` 已同步。
 - `npm run check:submodules` 在本 worktree 无法通过：`tools/z-pet-tool` 子模块未在 `.worktrees/zp-2026-0089` 内检出（空目录，`git submodule status` 前缀 `-`），checker 的 `git -C` 上溯到父仓库产生误报。本任务未改动子模块指针（gitlink 仍为 `4f1938b9`），该项由交付 agent 在子模块可用环境中复核。
+
+## 收尾记录（2026-10-10）
+
+- 维护者复验：`npm test` 333 个文件、4190 通过 / 1 跳过；`npm run build`、`npm run docs:check` 通过；连接测试相关 8 个测试文件 237 项通过。
+- 发行级复放：`npm run ops:ai-release-e2e` 在 macOS arm64 隔离 WebView 通过，`fresh` 6/6、`configure` 238/238、`restart` 23/23、`cross-window` 6/6、`backup` 7/7、`connection-entry` 46/46、`cleanup` 3/3；fixture 观察、旧凭据拒绝、无鉴权不发送 Authorization、Responses 预算 / 超时和报告 / 隔离目录 secret 扫描均通过。脱敏报告保留于 `local/e2e/ai-release-e2e/2026-10-10T15-56-34-358Z/`。
+- 本次验收使用 debug WebView 和合成 loopback，不代表真实 Provider、Windows / Linux、安装器或原生持久化故障注入；这些边界由 `ZP-2026-0093` 继续记录。

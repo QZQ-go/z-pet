@@ -4,7 +4,7 @@ Priority: P1
 Title: UI 架构收敛与可替换主题路线
 Owner: qzq
 Created: 2026-09-30
-Updated: 2026-10-02
+Updated: 2026-10-11
 Scope: ui-architecture, design-system, console, chat, theme
 Source: docs/material/reports/openbitfun-ui-visual-architecture-research-2026-09-29.md
 Parent: -
@@ -14,12 +14,12 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 # UI 架构收敛与可替换主题路线
 
-## 当前交接摘要（2026-10-02，批次 M）
+## 当前交接摘要（2026-10-11，批次 N）
 
-- `.1/.2/.3/.4` 的实现与自动化已完成，仍在 verifying；`.5` 已进入 verifying，`.6` 保持 doing。语义 token、共享 primitive、双主题 app 偏好与九视图接线已落地；adapter 选择器已清空，app-shell 的 console 视觉 alias 已删除，仅保留领域几何。
+- `.1/.2/.3/.4` 的实现与自动化已完成，仍在 verifying；`.5` 已进入 verifying，`.6` 已转入 verifying（代码门禁收口，等待 native / visual 验收）。语义 token、共享 primitive、双主题 app 偏好与九视图接线已落地；adapter 选择器已清空，app-shell 的 console 视觉 alias 已删除，仅保留领域几何。
 - 浏览器视觉：批次 J 已完成 AI 列表 / 高级页 / 新建连接二级窗口的三档截图；本轮批次 M 补齐套组列表、图库、聊天 chrome、快捷输入的 light/dark × 三档成图，另完成快捷输入 480×180、深色套组详情与聊天模型菜单键盘回焦。证据与局限见 `.5` 批次 M，当前验收矩阵见 `.6`。
 - 验收时发现并修复 Vite 实际忽略嵌套于 `server` 的 `optimizeDeps`：移到顶层，扫描入口固定 `index.html`，监听排除本机参考资料。正式聊天入口由 504 outdated-dep 白屏恢复；回归测试改为检查 Vite 最终解析配置。
-- 原生证据仅覆盖隔离 preferences E2E 的 packaged 冷启动 / dev-origin 读回、一个 `pet-chat` 标签的 E2E 观察 WebView 中的生产主题 helper、revision 传播与 DOM 透明。观察页并非生产聊天页，九视图入口静态契约也并非九窗口运行矩阵。
+- 原生证据仅覆盖隔离 preferences E2E 的 packaged 冷启动 / dev-origin 读回、一个 `pet-chat` 标签的 E2E 观察 WebView 中的生产主题 helper、revision 传播与 DOM 透明。观察页并非生产聊天页，九视图入口静态契约也并非九窗口运行矩阵；`.6` 的 CSS / 自动化实现已转入 verifying。
 - 剩余：原生九生产窗口同时打开的主题传播、新窗口 / 重启视觉、真实 focus / visibility 丢事件追赶、透明宿主 compositor alpha；浏览器尚未闭合全部菜单 / dialog / toast / gallery-preview / authoring 状态成图。DComp 不作为门禁；整体目标尚未关闭。
 
 ## 目标
@@ -53,7 +53,7 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 | A | [AI 设置纵向试点](../verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
 | B | [第二主题与跨窗口运行时](../verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
 | C | [兼容层收缩与逐面迁移](../verifying/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
-| D | [边界检查与视觉验收门禁](./ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；在 `.3` 起持续执行 |
+| D | [边界检查与视觉验收门禁](../verifying/ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；代码门禁已收口，等待 native / visual 验收 |
 
 ## 决策门与推进纪律
 

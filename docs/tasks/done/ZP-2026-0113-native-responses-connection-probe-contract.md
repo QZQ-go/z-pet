@@ -22,7 +22,7 @@ Related: ZP-2026-0089, ZP-2026-0093, ZP-2026-0017, ZP-2026-0114
 - [Responses 探测](../../../src-tauri/src/commands/ai/connection_tests.rs) 的 `test_openai_compatible_connection` 构造 `stream: false` 的请求（调查基线第 563 行），收到 2xx 立即返回 `ok: true`（第 602 行），不读取成功响应正文。
 - [probe 专用请求类型](../../../src-tauri/src/commands/ai/types.rs) `OpenAiConnectionTestResponsesRequest` 没有 `max_output_tokens`；前端 [风险披露](../../../src/ai/ai-connection-test-semantics.ts) 却声明 16 token 上限。现有 10s `AI_CONNECTION_TEST_TIMEOUT` 配在每个 HTTP 请求上；当前成功路径未读 body，不能据此声称已等待生成结束或整个候选重试只花 10s。
 - [最小请求测试](../../../src-tauri/src/commands/ai/tests.rs) `openai_compatible_connection_test_uses_minimal_responses_payload` 的成功样本只有 `output_text: "ok"`，没有 `status`，也没有预算断言。现有聊天响应类型只含文本 / output，不足以验证 probe 的 `status`、`error` 和 `incomplete_details`。
-- [ZP-2026-0089](../verifying/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) 的生成终态、`maxOutputTokens: 16` 和 30s 排空修复属于 SDK fallback runner；本任务承接独立的 Rust 原生 Responses 缺口，不重开或重复该切片。
+- [ZP-2026-0089](./ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) 的生成终态、`maxOutputTokens: 16` 和 30s 排空修复属于 SDK fallback runner；本任务承接独立的 Rust 原生 Responses 缺口，不重开或重复该切片。
 
 ## 目标与实施契约
 
@@ -59,7 +59,7 @@ Related: ZP-2026-0089, ZP-2026-0093, ZP-2026-0017, ZP-2026-0114
 - probe 使用独立请求 / 响应类型，正式聊天预算与解析保持原契约。标准 `output` 要求 `type: message`、`role: assistant`、`content.type: output_text`；顶层兼容 `output_text` 也需合法终态且无 `error`。completed 携带非空 incomplete reason 时拒绝矛盾状态。
 - `response_budget` 仍在底层产生字节超限原因；probe 使用已有脱敏 `provider-unavailable` 表达成功正文超限与无有效生成证据，无需扩展 Rust / TS 错误枚举。非 2xx 超限正文保留 HTTP 分类与明确模型不可用的候选兼容重试，读取超时则保留状态码并返回 `request-timeout`。
 - 400 / 422 明确拒绝 `max_output_tokens` 时归 `unsupported-capability`，不会去预算或改候选来伪造成功；每个实际候选有独立 10s 请求时限，并非整次探测共用 10s。
-- [AI 配置架构](../../architecture/ai/ai-provider-configuration.done.md)、[0089 边界](../verifying/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md)、[0093 补充证据](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 已同步；0093 原有维护者验收和跨平台范围继续由其任务承接。
+- [AI 配置架构](../../architecture/ai/ai-provider-configuration.done.md)、[0089 边界](./ZP-2026-0089-ai-connection-test-semantics-and-recovery.md)、[0093 补充证据](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 已同步；0093 原有维护者验收和跨平台范围继续由其任务承接。
 
 ## 范围与收尾
 
