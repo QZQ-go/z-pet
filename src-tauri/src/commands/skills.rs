@@ -37,11 +37,30 @@ impl SkillsEnv {
             .path()
             .app_local_data_dir()
             .map_err(|_| "skills-data-dir-unavailable".to_string())?;
-        let builtin_root = app_handle
-            .path()
-            .resource_dir()
-            .ok()
-            .map(|dir| dir.join(SKILLS_DIRECTORY));
+        // Tauri's debug resource mirror is incremental: removing a bundled
+        // skill from `resources/skills` does not remove its old copy under
+        // `target/debug/skills`. Read the checkout directly in debug builds
+        // so deleted entries cannot remain visible until a clean build.
+        let builtin_root = if cfg!(debug_assertions) {
+            let source_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("resources")
+                .join(SKILLS_DIRECTORY);
+            if source_root.is_dir() {
+                Some(source_root)
+            } else {
+                app_handle
+                    .path()
+                    .resource_dir()
+                    .ok()
+                    .map(|dir| dir.join(SKILLS_DIRECTORY))
+            }
+        } else {
+            app_handle
+                .path()
+                .resource_dir()
+                .ok()
+                .map(|dir| dir.join(SKILLS_DIRECTORY))
+        };
         let home = app_handle
             .path()
             .home_dir()
