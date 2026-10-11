@@ -42,6 +42,11 @@ downloading. The native build also rejects macOS targets other than aarch64.
 Build preparation does not execute the downloaded binary. Intel Mac builds and acceptance are out of scope;
 see [ADR 0005](../../docs/KB/decisions/0005-macos-apple-silicon-only.md).
 Official Node 24.21.0 requires macOS 13.5; the macOS bundle declares this floor.
+When a build runner needs an explicit proxy, set `ZPET_NODE_DOWNLOAD_PROXY` to an
+`http(s)://`, `socks5://` or `socks5h://` proxy URL without embedded credentials. The preparation script invokes
+`curl` through that proxy because Node's native `fetch` does not consume the usual
+proxy environment variables. The downloaded archive still passes the same size and
+SHA-256 checks before entering the cache.
 Node runs with its normal V8/WebAssembly support: Node fetch uses a WebAssembly
 HTTP parser, so `--jitless` is unsuitable. `src-tauri/Entitlements.plist` grants
 `com.apple.security.cs.allow-jit` for hardened signing. Tauri applies this file

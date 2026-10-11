@@ -15,6 +15,9 @@ export const NODE_LOCK_FILE = fileURLToPath(new URL("./node-runtime.lock.json", 
 export const DEFAULT_NODE_CACHE = path.join(ROOT, "local/cache/node-runtime");
 export const DEFAULT_NODE_BINARIES = path.join(ROOT, "src-tauri/binaries");
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
+const NODE_DOWNLOAD_PROXY_ENV = "ZPET_NODE_DOWNLOAD_PROXY";
+const NODE_DOWNLOAD_TIMEOUT_MS = 120_000;
+const SUPPORTED_PROXY_PROTOCOLS = new Set(["http:", "https:", "socks5:", "socks5h:"]);
 export const NODE_TARGETS = {
   "aarch64-apple-darwin": { platform: "darwin", arch: "arm64", archive: "darwin-arm64.tar.gz", entrypoint: "bin/node", executable: "zpet-node" },
   "x86_64-pc-windows-msvc": { platform: "win32", arch: "x64", archive: "win-x64.zip", entrypoint: "node.exe", executable: "zpet-node.exe" },
@@ -38,9 +41,34 @@ async function fileSha256(filename) {
   return hash.digest("hex");
 }
 
+export function resolveNodeDownloadProxy(value = process.env[NODE_DOWNLOAD_PROXY_ENV]) {
+  const raw = value?.trim();
+  if (!raw) return null;
+  let proxy;
+  try {
+    proxy = new URL(raw);
+  } catch {
+    throw new Error(`${NODE_DOWNLOAD_PROXY_ENV} must be a valid proxy URL`);
+  }
+  if (!SUPPORTED_PROXY_PROTOCOLS.has(proxy.protocol) || !proxy.hostname || proxy.username || proxy.password || (proxy.pathname && proxy.pathname !== "/") || proxy.search || proxy.hash) {
+    throw new Error(`${NODE_DOWNLOAD_PROXY_ENV} must use http(s), socks5, or socks5h without credentials, path, query, or fragment`);
+  }
+  return proxy.toString();
+}
+
 // This runs only during an explicit build/preparation, never in the installed app.
 async function downloadOfficialArchive(url, destination) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(120_000), redirect: "error" });
+  const proxy = resolveNodeDownloadProxy();
+  if (proxy) {
+    await execFileAsync("curl", [
+      "--disable", "--fail", "--silent", "--show-error", "--proto", "=https",
+      "--connect-timeout", "20", "--max-time", String(NODE_DOWNLOAD_TIMEOUT_MS / 1000),
+      "--noproxy", "", "--proxy", proxy,
+      "--max-filesize", String(MAX_ARCHIVE_BYTES), "--output", destination, url,
+    ], { timeout: NODE_DOWNLOAD_TIMEOUT_MS, maxBuffer: 1024 * 1024, windowsHide: true });
+    return;
+  }
+  const response = await fetch(url, { signal: AbortSignal.timeout(NODE_DOWNLOAD_TIMEOUT_MS), redirect: "error" });
   if (!response.ok || !response.body) throw new Error(`Node archive download failed: HTTP ${response.status}`);
   if (Number(response.headers.get("content-length")) > MAX_ARCHIVE_BYTES) throw new Error("Node archive exceeds download size limit");
   let bytes = 0;
