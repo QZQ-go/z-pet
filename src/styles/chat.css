@@ -823,6 +823,12 @@
   gap: 6px;
 }
 
+.pet-chat-message__status {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
 .pet-chat-message__content p,
 .pet-chat-message__content ul,
 .pet-chat-message__content ol,

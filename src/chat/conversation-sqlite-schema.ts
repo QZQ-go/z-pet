@@ -1,4 +1,4 @@
-export const CHAT_DATABASE_SCHEMA_VERSION = 9;
+export const CHAT_DATABASE_SCHEMA_VERSION = 10;
 
 export const CHAT_DATABASE_MIGRATIONS: readonly string[] = [
 	`
@@ -133,6 +133,10 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.upd
 `,
 	`
 ALTER TABLE chat_messages ADD COLUMN context_budget TEXT;
+`,
+	`
+ALTER TABLE chat_messages ADD COLUMN status TEXT;
+ALTER TABLE chat_messages ADD COLUMN interruption_reason TEXT;
 `,
 ];
 

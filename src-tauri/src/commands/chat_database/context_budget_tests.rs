@@ -93,7 +93,7 @@ fn v8_to_v9_preserves_existing_history_attachments_and_active_session() {
     drop(connection);
 
     let status = initialize_chat_database_at_path(&database_path).unwrap();
-    assert_eq!(status.schema_version, 9);
+    assert_eq!(status.schema_version, CHAT_DATABASE_SCHEMA_VERSION);
     let connection = Connection::open(&database_path).unwrap();
     let session = get_chat_session(&connection, "session-v8")
         .unwrap()
@@ -140,6 +140,45 @@ fn v8_to_v9_preserves_existing_history_attachments_and_active_session() {
     drop(connection);
     initialize_chat_database_at_path(&database_path).unwrap();
     assert_eq!(fs::read(&attachment_path).unwrap(), b"image fixture");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn v9_to_v10_adds_terminal_metadata_without_losing_history() {
+    let root = create_test_root();
+    let database_path = root.join("chat.sqlite");
+    let connection = Connection::open(&database_path).unwrap();
+    for migration in &CHAT_DATABASE_MIGRATIONS[..9] {
+        connection.execute_batch(migration).unwrap();
+    }
+    write_chat_database_schema_version(&connection, 9).unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO chat_sessions (id, title, title_source, suite_id, created_at, updated_at,
+               current_message_id, linear_history, history_revision)
+             VALUES ('session-v9', 'v9 history', 'user-renamed', 'suite-v9', 'now', 'now',
+               'message-v9', 1, 0);
+             INSERT INTO chat_messages (id, session_id, role, content, include_in_ai_history,
+               created_at, sequence, context_budget)
+             VALUES ('message-v9', 'session-v9', 'assistant', 'retained v9 reply', 1, 'now', 0, 'trimmed');",
+        )
+        .unwrap();
+    drop(connection);
+
+    let status = initialize_chat_database_at_path(&database_path).unwrap();
+    assert_eq!(status.schema_version, CHAT_DATABASE_SCHEMA_VERSION);
+    let connection = Connection::open(&database_path).unwrap();
+    let session = get_chat_session(&connection, "session-v9").unwrap().unwrap();
+    assert_eq!(session.messages[0].content, "retained v9 reply");
+    assert_eq!(budget(&session.messages[0]), Some("trimmed"));
+    let columns: Vec<String> = connection
+        .prepare("SELECT name FROM pragma_table_info('chat_messages') WHERE name IN ('status', 'interruption_reason') ORDER BY name")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(columns, vec!["interruption_reason", "status"]);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -346,5 +385,53 @@ fn forked_session_keeps_context_budget_with_independent_message_ids() {
         vec![Some("full"), Some("summarized"), Some("trimmed")]
     );
     drop(reopened);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn terminal_status_and_interruption_reason_survive_update_and_reopen() {
+    let (root, mut connection) = create_database();
+    let mut input = message_input(Some("assistant-terminal"), None, None);
+    input.role = "assistant".into();
+    input.content = "partial reply".into();
+    input.metadata = Some(ChatMessageMetadata {
+        status: Some("cancelled".into()),
+        interruption_reason: Some("session-switch".into()),
+        ..Default::default()
+    });
+    append_chat_message(&mut connection, &input).unwrap();
+
+    let reopened = Connection::open(root.join("chat.sqlite")).unwrap();
+    let cancelled = messages::get_chat_message(&reopened, "assistant-terminal")
+        .unwrap()
+        .unwrap();
+    assert_eq!(cancelled.metadata.as_ref().unwrap().status.as_deref(), Some("cancelled"));
+    assert_eq!(
+        cancelled.metadata.as_ref().unwrap().interruption_reason.as_deref(),
+        Some("session-switch")
+    );
+
+    let updated = update_chat_message_content(
+        &mut connection,
+        &ChatUpdateMessageContentInput {
+            expected_history_revision: Some(0),
+            session_id: "session-1".into(),
+            message_id: "assistant-terminal".into(),
+            content: "stopped reply".into(),
+            updated_at: None,
+            metadata: Some(ChatMessageMetadata {
+                status: Some("interrupted".into()),
+                interruption_reason: Some("disposed".into()),
+                ..Default::default()
+            }),
+        },
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(updated.metadata.as_ref().unwrap().status.as_deref(), Some("interrupted"));
+    assert_eq!(
+        updated.metadata.as_ref().unwrap().interruption_reason.as_deref(),
+        Some("disposed")
+    );
     fs::remove_dir_all(root).unwrap();
 }

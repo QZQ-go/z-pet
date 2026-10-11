@@ -22,6 +22,8 @@ export interface PetChatPersistenceController {
 	readonly hasPendingWrites: boolean;
 	queue(operation: () => Promise<void>, sessionId?: string): void;
 	flush(): Promise<void>;
+	retryFailedWrites(): Promise<readonly (string | undefined)[]>;
+	discardFailedWrites(sessionId: string | undefined): void;
 	appendUserMessage(session: PetChatSession, message: PetChatMessage): Promise<void>;
 	replaceTail(session: PetChatSession, messageId: string, replacement?: PetChatMessage): Promise<PetChatSession>;
 	forkSession(session: PetChatSession, messageId: string): Promise<PetChatSession>;
@@ -76,7 +78,8 @@ export function createPetChatPersistenceController({
 }: CreatePetChatPersistenceControllerOptions): PetChatPersistenceController {
 	let persistenceQueue: Promise<void> = Promise.resolve();
 	let hasLocalConversationChanges = false;
-	let lastWriteFailure: unknown;
+	const writeFailures = new Map<string | undefined, unknown>();
+	const failedWrites: Array<{ operation: () => Promise<void>; sessionId?: string }> = [];
 	const persistedSessionIds = new Set<string>();
 	const pendingMessageContentUpdates = new Map<string, Parameters<ConversationStore['updateMessageContent']>[0]>();
 	let messageContentWriteTimer: unknown;
@@ -88,10 +91,19 @@ export function createPetChatPersistenceController({
 		}
 
 		pendingWrites += 1;
+		const execute = async (): Promise<void> => {
+			if (sessionId !== undefined && writeFailures.has(sessionId)) {
+				failedWrites.push({ operation, sessionId });
+				onWriteFailure?.(sessionId);
+				return;
+			}
+			await operation();
+		};
 		persistenceQueue = persistenceQueue
-			.then(operation)
+			.then(execute)
 			.catch((error) => {
-				lastWriteFailure = error;
+				writeFailures.set(sessionId, error);
+				failedWrites.push({ operation, sessionId });
 				onWriteFailure?.(sessionId);
 			})
 			.finally(() => { pendingWrites -= 1; });
@@ -105,7 +117,12 @@ export function createPetChatPersistenceController({
 		const updates = [...pendingMessageContentUpdates.values()];
 		pendingMessageContentUpdates.clear();
 		for (const update of updates) {
-			queue(() => conversationStore!.updateMessageContent(update).then(() => undefined), update.sessionId);
+			queue(async () => {
+				const persisted = await conversationStore!.updateMessageContent(update);
+				if (!persisted) {
+					throw new Error(`CHAT_HISTORY_MESSAGE_NOT_FOUND: ${update.messageId}`);
+				}
+			}, update.sessionId);
 		}
 	}
 
@@ -119,14 +136,36 @@ export function createPetChatPersistenceController({
 		}, Math.max(0, messageContentWriteDelayMs));
 	}
 
-	async function flush(): Promise<void> {
+	async function flush(sessionId?: string): Promise<void> {
 		enqueuePendingMessageContentUpdates();
 		await persistenceQueue;
-		if (lastWriteFailure) {
-			const failure = lastWriteFailure;
-			lastWriteFailure = undefined;
+		const failure = sessionId !== undefined
+			? writeFailures.get(sessionId)
+			: writeFailures.values().next().value;
+		if (failure) {
 			throw failure;
 		}
+	}
+
+	async function retryFailedWrites(): Promise<readonly (string | undefined)[]> {
+		enqueuePendingMessageContentUpdates();
+		await persistenceQueue;
+		const retries = failedWrites.splice(0);
+		for (const sessionId of new Set(retries.map((retry) => retry.sessionId))) writeFailures.delete(sessionId);
+		for (const retry of retries) {
+			queue(retry.operation, retry.sessionId);
+		}
+		await persistenceQueue;
+		const remainingFailure = writeFailures.values().next().value;
+		if (remainingFailure) throw remainingFailure;
+		return [...new Set(retries.map((retry) => retry.sessionId))];
+	}
+
+	function discardFailedWrites(sessionId: string | undefined): void {
+		for (let index = failedWrites.length - 1; index >= 0; index -= 1) {
+			if (failedWrites[index].sessionId === sessionId) failedWrites.splice(index, 1);
+		}
+		writeFailures.delete(sessionId);
 	}
 
 	function messageInput(session: PetChatSession, message: PetChatMessage): AppendMessageInput {
@@ -166,18 +205,24 @@ export function createPetChatPersistenceController({
 			return hasLocalConversationChanges;
 		},
 		get hasPendingWrites() {
-			return pendingWrites > 0 || pendingMessageContentUpdates.size > 0;
+			return pendingWrites > 0 || pendingMessageContentUpdates.size > 0 || failedWrites.length > 0;
 		},
 
 		queue,
 		flush,
+		retryFailedWrites,
+		discardFailedWrites,
 		async appendUserMessage(session, message) {
 			markLocalConversationChanged();
 			const input = messageInput(session, message);
-			await flush();
+			if (writeFailures.has(session.id)) discardFailedWrites(session.id);
+			await flush(session.id);
 			if (!conversationStore) return;
-			await ensureSessionPersisted(session);
-			await conversationStore.appendMessage(input);
+			queue(async () => {
+				await ensureSessionPersisted(session);
+				await conversationStore.appendMessage(input);
+			}, session.id);
+			await flush(session.id);
 		},
 
 		async replaceTail(session, messageId, replacement) {
@@ -189,7 +234,7 @@ export function createPetChatPersistenceController({
 				expectedMessageIds: session.messages.map((message) => message.id),
 				replacement: replacement ? messageInput(session, replacement) : undefined,
 			};
-			await flush();
+			await flush(session.id);
 			if (conversationStore) {
 				await ensureSessionPersisted(session);
 				const result = await conversationStore.replaceTail(input);
@@ -211,7 +256,7 @@ export function createPetChatPersistenceController({
 				expectedMessageIds: session.messages.map((message) => message.id),
 				title: `${getPersistedSessionTitle(session)} · 分支`,
 			};
-			await flush();
+			await flush(session.id);
 			if (conversationStore) {
 				await ensureSessionPersisted(session);
 				const result = await conversationStore.forkSession(input);

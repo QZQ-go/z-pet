@@ -5689,6 +5689,7 @@ describe("pet-chat-app", () => {
 			"请流式回答",
 			"第一段，第二段",
 		]);
+		expect(session?.messages[1]?.metadata).toMatchObject({ status: "completed" });
 	});
 
 	it("generates an AI title after the first assistant reply without adding chat messages", async () => {

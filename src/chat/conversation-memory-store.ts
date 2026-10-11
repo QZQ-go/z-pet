@@ -135,6 +135,12 @@ function normalizeMetadata(metadata: ConversationMessageMetadata | undefined): C
 	if (metadata.contextBudget === 'full' || metadata.contextBudget === 'summarized' || metadata.contextBudget === 'trimmed') {
 		normalized.contextBudget = metadata.contextBudget;
 	}
+	if (metadata.status === 'streaming' || metadata.status === 'completed' || metadata.status === 'failed' || metadata.status === 'cancelled' || metadata.status === 'interrupted') {
+		normalized.status = metadata.status;
+	}
+	if (metadata.interruptionReason === 'user-stop' || metadata.interruptionReason === 'session-switch' || metadata.interruptionReason === 'suite-switch' || metadata.interruptionReason === 'disposed' || metadata.interruptionReason === 'superseded' || metadata.interruptionReason === 'worker-execution' || metadata.interruptionReason === 'channel' || metadata.interruptionReason === 'persistence' || metadata.interruptionReason === 'unknown') {
+		normalized.interruptionReason = metadata.interruptionReason;
+	}
 	const workRequestId = readString(metadata.workRequestId);
 	if (workRequestId) normalized.workRequestId = workRequestId;
 	const providerId = readString(metadata.providerId);

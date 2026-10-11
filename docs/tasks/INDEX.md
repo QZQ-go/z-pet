@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0118.2](./verifying/ZP-2026-0118.2-chat-message-persistence-integrity.md) | AI 聊天消息与会话持久化完整性 | 2026-10-12 |
 | [ZP-2026-0097.6](./verifying/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-11 |
 | [ZP-2026-0118.1](./verifying/ZP-2026-0118.1-chat-turn-lifecycle-and-pet-presence.md) | AI 聊天回合状态闭环与桌宠表现联动 | 2026-10-11 |
 | [ZP-2026-0118.3](./verifying/ZP-2026-0118.3-chat-session-draft-retention.md) | AI 聊天会话草稿保留与输入稳定性 | 2026-10-11 |
@@ -42,7 +43,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0118](./ready/ZP-2026-0118-chat-reliability-roadmap.md) | 桌宠聊天稳定性与表现联动收敛路线 | 2026-10-11 |
-| [ZP-2026-0118.2](./ready/ZP-2026-0118.2-chat-message-persistence-integrity.md) | AI 聊天消息与会话持久化完整性 | 2026-10-11 |
 | [ZP-2026-0118.4](./ready/ZP-2026-0118.4-interrupted-chat-recovery.md) | AI 聊天中断状态与可恢复重试 | 2026-10-11 |
 | [ZP-2026-0119](./ready/ZP-2026-0119-gallery-batch-operations.md) | 图片库批量操作 | 2026-10-11 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |

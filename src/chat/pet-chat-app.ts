@@ -1600,7 +1600,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			if (!result?.message) continue;
 			notices.push(`<div class="pet-chat-history-notice" data-chat-connection-intent-notice role="status">${escapeHtml(result.message)}${!pendingConnectionIntent ? '<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-connection-intent-retry type="button">重试连接入口</button><button class="pet-ui-pill-action" data-chat-connection-intent-cancel type="button">返回原对话</button></div>' : ''}</div>`);
 		}
-    if (failedPersistenceSessions.has(activeSessionId) || failedPersistenceSessions.has(undefined)) notices.push('<div class="pet-chat-history-notice" role="alert">部分消息尚未保存，请保留当前窗口；重新加载只恢复已保存记录。<button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载已保存记录</button></div>');
+	    if (failedPersistenceSessions.has(activeSessionId) || failedPersistenceSessions.has(undefined)) notices.push('<div class="pet-chat-history-notice" role="alert">部分消息尚未保存，请保留当前窗口；重新加载只恢复已保存记录。<button class="pet-ui-pill-action" type="button" data-chat-history-retry-write>重试保存</button><button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载已保存记录</button></div>');
     if (historyLoadStatus === 'failed') notices.push('<div class="pet-chat-history-notice" role="alert">历史暂时无法读取，原记录已保留。<button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载</button></div>');
     if (session.forkedFrom) notices.push('<div class="pet-chat-history-notice" role="status">分支对话 · 已保留此前的上下文</div>');
     if (historyNotice) notices.push(`<div class="pet-chat-history-notice" role="status">${escapeHtml(historyNotice)}<button class="pet-ui-pill-action" data-chat-history-dismiss type="button" aria-label="关闭对话提示">知道了</button><button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载</button></div>`);
@@ -2509,6 +2509,20 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			requestConnectionIntentRetry();
 		});
     root.querySelector<HTMLButtonElement>('[data-chat-history-dismiss]')?.addEventListener('click', () => { historyNotice = undefined; render({ preserveMessageScroll: true }); });
+	    root.querySelector<HTMLButtonElement>('[data-chat-history-retry-write]')?.addEventListener('click', async () => {
+	      if (historyMutation || thinkingSessionId) return;
+	      historyMutation = true;
+	      try {
+	        const recoveredSessionIds = await persistence.retryFailedWrites();
+	        for (const sessionId of recoveredSessionIds) failedPersistenceSessions.delete(sessionId);
+	        historyNotice = '消息已保存。';
+	      } catch {
+	        historyNotice = '保存仍未完成，请稍后重试。';
+	      } finally {
+	        historyMutation = false;
+	        render({ preserveMessageScroll: true });
+	      }
+	    });
     root.querySelectorAll<HTMLButtonElement>('[data-chat-history-reload]').forEach((button) => button.addEventListener('click', async () => {
       if (historyMutation || thinkingSessionId) return;
       historyMutation = true;
@@ -2522,7 +2536,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			draftState.setText(activeSessionId, messageEditing.text);
 			messageEditing = undefined;
 		}
-        if (session) { replaceSession(session); historyLoadStatus = 'ready'; historyNotice = undefined; failedPersistenceSessions.delete(session.id); }
+        if (session) {
+	      persistence.discardFailedWrites(session.id);
+	      persistence.discardFailedWrites(undefined);
+	      replaceSession(session); historyLoadStatus = 'ready'; historyNotice = undefined;
+	      failedPersistenceSessions.delete(session.id); failedPersistenceSessions.delete(undefined);
+	    }
         else { historyNotice = '这段对话已不可用，请新建对话。'; }
       } catch { historyNotice = '历史仍然无法读取，请稍后重试。'; }
       finally { historyMutation = false; render({ preserveMessageScroll: true }); }

@@ -7,8 +7,23 @@ export type ConversationMessageRole = 'user' | 'assistant' | 'system';
 
 export type ConversationContextBudget = 'full' | 'summarized' | 'trimmed';
 
+export type ConversationMessageStatus = 'streaming' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+
+export type ConversationMessageInterruptionReason =
+	| 'user-stop'
+	| 'session-switch'
+	| 'suite-switch'
+	| 'disposed'
+	| 'superseded'
+	| 'worker-execution'
+	| 'channel'
+	| 'persistence'
+	| 'unknown';
+
 export type ConversationMessageMetadata = {
 	contextBudget?: ConversationContextBudget;
+	status?: ConversationMessageStatus;
+	interruptionReason?: ConversationMessageInterruptionReason;
 	workRequestId?: string;
 	providerId?: string;
 	modelId?: string;

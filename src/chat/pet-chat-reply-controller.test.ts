@@ -196,6 +196,33 @@ describe('pet-chat-reply-controller', () => {
 		expect(session.updatedAt).toBe(3);
 	});
 
+	it('stages leading whitespace and does not create an empty assistant message', () => {
+		const session = createSession();
+		const createMessageId = createMessageIdFactory();
+		const whitespace = handlePetChatReplyEvent({
+			session,
+			state: createState(),
+			event: { type: 'chat-text-delta', conversationId: session.id, messageId: 'reply-1', delta: '  \n' },
+			createMessageId,
+			canGenerateTitle: false,
+			resetRuntimeStatus: () => createState().runtimeStatus,
+		});
+		expect(session.messages).toHaveLength(1);
+		expect(whitespace.state.pendingWhitespace).toBe('  \n');
+
+		const visible = handlePetChatReplyEvent({
+			session,
+			state: whitespace.state,
+			event: { type: 'chat-text-delta', conversationId: session.id, messageId: 'reply-1', delta: '回复' },
+			createMessageId,
+			canGenerateTitle: false,
+			resetRuntimeStatus: () => createState().runtimeStatus,
+		});
+		expect(session.messages).toHaveLength(2);
+		expect(visible.state.assistantMessage).toMatchObject({ text: '  \n回复', metadata: { status: 'streaming' } });
+		expect(visible.effects).toHaveLength(1);
+	});
+
 	it('appends a low-sensitive recoverable failure message and stops the reply', () => {
 		const session = createSession();
 		const result = handleEvent({
@@ -229,6 +256,7 @@ describe('pet-chat-reply-controller', () => {
 						providerId: 'openai-compatible',
 						modelId: 'gpt-5.5',
 						apiFormat: 'openai-chat-completions',
+						status: 'failed',
 					},
 				}),
 			},
@@ -292,6 +320,40 @@ describe('pet-chat-reply-controller', () => {
 		]);
 	});
 
+	it('ignores action suggestions whose intent belongs to another suite', async () => {
+		const session = { ...createSession(), suiteId: 'suite-a' };
+		const appliedEffects: PetChatReplyControllerEffect[] = [];
+		const traces: string[] = [];
+		const controller = createPetChatReplyController({
+			respond: () => streamEvents([
+				{
+					type: 'pet-action-suggested', conversationId: session.id, messageId: 'message-1',
+					intent: {
+						schemaVersion: 1, conversationId: session.id, suiteId: 'suite-b', source: 'assistant-emoji', reason: 'assistant-reply', actionToken: 'expression-happy',
+					},
+				},
+				{ type: 'chat-completed', conversationId: session.id, messageId: 'message-1' },
+			]),
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setThinkingSessionId: vi.fn(),
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => createState().runtimeStatus,
+			traceChatLifecycleEvent: vi.fn(),
+			routePresenceFeedback: vi.fn(),
+			appendTrace: vi.fn((input) => traces.push(input.result ?? '')),
+			applyEffects: (_session, effects) => appliedEffects.push(...effects),
+			render: vi.fn(),
+		});
+
+		await controller.queueAiReply(session.id);
+		expect(appliedEffects.some((effect) => effect.type === 'persist-action-suggestion')).toBe(false);
+		expect(traces).toContain('ignored');
+	});
+
 	it('triggers title generation on completed first assistant reply and resets transient status', () => {
 		const session = createSession();
 		const message = {
@@ -323,6 +385,10 @@ describe('pet-chat-reply-controller', () => {
 			kind: 'connected',
 		});
 		expect(result.effects).toEqual([
+			{
+				type: 'update-message-content',
+				message: expect.objectContaining({ id: 'message-2', metadata: { status: 'completed' } }),
+			},
 			{
 				type: 'start-title-task',
 				sessionId: 'session-1',
@@ -444,7 +510,7 @@ describe('pet-chat-reply-controller', () => {
 			'chat-completed',
 		]);
 		expect(presenceEvents).toEqual(lifecycleEvents);
-		expect(appliedEffects).toEqual([
+		expect(appliedEffects).toEqual(expect.arrayContaining([
 			{
 				type: 'append-message',
 				message: expect.objectContaining({
@@ -453,7 +519,8 @@ describe('pet-chat-reply-controller', () => {
 					parentId: 'message-1',
 				}),
 			},
-		]);
+		]));
+		expect(appliedEffects).toHaveLength(2);
 		expect(setThinkingSessionId).toHaveBeenLastCalledWith(undefined);
 		expect(render).toHaveBeenCalledTimes(1);
 		controller.cancelReply('session-1');
@@ -553,6 +620,18 @@ describe('pet-chat-reply-controller', () => {
 		expect(presenceEvents).toEqual(lifecycleEvents);
 	});
 
+	it('excludes a partial failed assistant from the next AI context', () => {
+		const session = createSession();
+		const message = { id: 'message-2', parentId: 'message-1', role: 'pet' as const, text: '部分回复', includeInAiHistory: true, createdAt: 2 };
+		session.messages.push(message);
+		const result = handleEvent({
+			session,
+			state: { ...createState(), assistantMessage: message },
+			event: { type: 'chat-failed', conversationId: session.id, messageId: 'reply-1', error: 'unknown', recoverable: true },
+		});
+		expect(result.state.assistantMessage).toMatchObject({ text: '部分回复', includeInAiHistory: false, metadata: { status: 'failed' } });
+	});
+
 	it('converts responder creation failure into provider-unavailable failure copy', async () => {
 		const session = createSession();
 		const appliedEffects: PetChatReplyControllerEffect[] = [];
@@ -600,6 +679,7 @@ describe('pet-chat-reply-controller', () => {
 					errorKind: 'provider-unavailable',
 					metadata: {
 						errorCode: 'provider-unavailable',
+						status: 'failed',
 					},
 				}),
 			},
@@ -661,7 +741,7 @@ describe('pet-chat-reply-controller', () => {
 		expect(setRuntimeStatus).toHaveBeenCalledWith(expect.objectContaining({
 			kind: 'connected',
 		}));
-		expect(appliedEffects).toEqual([
+		expect(appliedEffects).toEqual(expect.arrayContaining([
 			{
 				type: 'append-message',
 				message: expect.objectContaining({
@@ -670,8 +750,33 @@ describe('pet-chat-reply-controller', () => {
 					parentId: 'message-1',
 				}),
 			},
-		]);
+		]));
+		expect(appliedEffects).toHaveLength(2);
 		expect(render).toHaveBeenCalledTimes(1);
+	});
+
+	it('turns an empty completed stream into a recoverable failed message', async () => {
+		const session = createSession();
+		const effects: PetChatReplyControllerEffect[] = [];
+		const lifecycleEvents: AiChatEvent[] = [];
+		const controller = createPetChatReplyController({
+			respond: async function* () {
+				yield { type: 'chat-completed', conversationId: session.id, messageId: 'message-1' };
+			},
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(), setThinkingSessionId: vi.fn(), hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => createState().runtimeStatus,
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event), routePresenceFeedback: vi.fn(), appendTrace: vi.fn(),
+			applyEffects: (_session, nextEffects) => effects.push(...nextEffects), render: vi.fn(),
+		});
+
+		await controller.queueAiReply(session.id);
+		expect(lifecycleEvents.map((event) => event.type)).toEqual(['chat-failed']);
+		expect(effects).toHaveLength(1);
+		expect(effects[0]).toMatchObject({ type: 'append-message', message: { errorKind: 'unknown', metadata: { status: 'failed' } } });
 	});
 
 	it('cancels an active responder without appending an error or title task', async () => {
@@ -717,7 +822,7 @@ describe('pet-chat-reply-controller', () => {
 
 		expect(lifecycleEvents.map((event) => event.type)).toEqual(['chat-text-delta', 'chat-cancelled']);
 		expect(lifecycleEvents[1]).toMatchObject({ messageId: 'message-1' });
-		expect(effects).toHaveLength(1);
+		expect(effects).toHaveLength(2);
 		expect(effects.some((effect) => effect.type === 'start-title-task')).toBe(false);
 		expect(budgetReports).toHaveBeenCalledTimes(1);
 		expect(budgetReports).toHaveBeenCalledWith(session, 'message-1', 'full');
@@ -760,7 +865,7 @@ describe('pet-chat-reply-controller', () => {
 
 		expect(lifecycleEvents.map((event) => event.type)).toEqual(['chat-text-delta', 'chat-cancelled']);
 		expect(lifecycleEvents[1]).toMatchObject({ type: 'chat-cancelled', reason: 'session-switch', turnId: 'turn-old' });
-		expect(effects).toHaveLength(1);
+		expect(effects).toHaveLength(2);
 		expect(JSON.stringify(effects)).not.toContain('不应写入');
 	});
 
