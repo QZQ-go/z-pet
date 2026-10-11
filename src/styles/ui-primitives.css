@@ -171,6 +171,10 @@
   --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-ui-text) 7%, transparent);
   --pet-ui-icon-button-hover-color: var(--pet-ui-content-primary);
 }
+.pet-ui-icon-button--danger {
+  --pet-ui-icon-button-color: var(--pet-ui-danger);
+  --pet-ui-icon-button-hover-color: var(--pet-ui-danger);
+}
 .pet-ui-icon-button--solid {
   --pet-ui-icon-button-bg: var(--pet-ui-action-solid);
   --pet-ui-icon-button-color: var(--pet-ui-on-action);
@@ -658,6 +662,33 @@
   border-color: var(--pet-ui-border);
   background: color-mix(in srgb, var(--pet-ui-surface-raised) 74%, transparent);
   box-shadow: none;
+}
+.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger {
+  gap: 5px;
+  width: auto;
+  padding: 3px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger::after {
+  border-top-color: currentColor;
+  opacity: 0.6;
+}
+.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:hover:not(:disabled),
+.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:active:not(:disabled),
+.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--pet-ui-surface-soft);
+  box-shadow: none;
+}
+.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:focus-visible {
+  border-color: transparent;
+  background: var(--pet-ui-surface-soft);
+  box-shadow: none;
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -1px;
 }
 .pet-ui-select-menu__trigger:hover:not(:disabled),
 .pet-ui-select-menu__trigger:active:not(:disabled),

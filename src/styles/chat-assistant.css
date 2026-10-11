@@ -54,43 +54,7 @@
   opacity: 0.5;
 }
 
-/* 自绘权限选择器：闭合态沿用原透明低调外观，弹层使用共享 select-menu 基线并向上展开。 */
-.pet-chat-assistant__permission {
-  --pet-ui-select-menu-trigger-height: 32px;
-  --pet-ui-select-menu-font-size: 12px;
-}
-
-.pet-chat-assistant__permission .pet-ui-select-menu__trigger {
-  gap: 5px;
-  width: auto;
-  padding: 3px 6px;
-  border-color: transparent;
-  background: transparent;
-  color: inherit;
-  box-shadow: none;
-}
-
-.pet-chat-assistant__permission .pet-ui-select-menu__trigger::after {
-  border-top-color: currentColor;
-  opacity: 0.6;
-}
-
-.pet-chat-assistant__permission .pet-ui-select-menu__trigger:hover:not(:disabled),
-.pet-chat-assistant__permission .pet-ui-select-menu__trigger:active:not(:disabled),
-.pet-chat-assistant__permission .pet-ui-select-menu__trigger[aria-expanded="true"] {
-  border-color: transparent;
-  background: var(--pet-ui-surface-soft);
-  box-shadow: none;
-}
-
-.pet-chat-assistant__permission .pet-ui-select-menu__trigger:focus-visible {
-  border-color: transparent;
-  background: var(--pet-ui-surface-soft);
-  box-shadow: none;
-  outline: var(--pet-ui-focus-outline);
-  outline-offset: -1px;
-}
-
+/* 权限选择器的闭合态由共享 quiet select-menu 变体提供；弹层只保留领域定位。 */
 .pet-chat-assistant__permission .pet-ui-select-menu__list {
   top: auto;
   right: auto;

@@ -288,6 +288,23 @@ describe('shared UI styles contract', () => {
 			/--pet-ui-select-menu-caret-height:\s*4px;/,
 			/--pet-ui-select-menu-caret-width:\s*4px;/,
 		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button--danger', [
+			/--pet-ui-icon-button-color:\s*var\(--pet-ui-danger\);/,
+			/--pet-ui-icon-button-hover-color:\s*var\(--pet-ui-danger\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger', [
+			/gap:\s*5px;/,
+			/width:\s*auto;/,
+			/padding:\s*3px\s+6px;/,
+			/border-color:\s*transparent;/,
+			/background:\s*transparent;/,
+			/box-shadow:\s*none;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:focus-visible', [
+			/background:\s*var\(--pet-ui-surface-soft\);/,
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+			/outline-offset:\s*-1px;/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--compact .pet-ui-select-menu__trigger', [
 			/border-color:\s*var\(--pet-ui-border\);/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-raised\)\s*74%,\s*transparent\);/,

@@ -25,6 +25,15 @@ describe('console styles contract', () => {
 		expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.console-action-templates__item\s*\{[\s\S]*?transition-duration:\s*0\.001ms\s*!important;/);
 	});
 
+	it('keeps model overview tools on shared icon-button variants', () => {
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-model-tool', [
+			/width:\s*30px;/,
+			/height:\s*30px;/,
+			/flex:\s*0\s+0\s+30px;/,
+		]);
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-model-tool--danger');
+	});
+
 	it('leaves header text action colors and states to shared buttons', () => {
 		expectRuleOmitsFrom(styles, '.pet-console-workspace-actions__button,\n.pet-console-workspace-actions__trigger--text', [
 			/\bbackground(?:-color)?:/,

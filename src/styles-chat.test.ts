@@ -673,6 +673,11 @@ describe('chat styles contract', () => {
     expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-assistant__permission[data-permission="full"]', [
       /color:\s*var\(--pet-ui-status-warning\);/,
     ]);
+		expectNoRuleIn(chatAssistantStyles, '.pet-chat-assistant__permission .pet-ui-select-menu__trigger');
+		expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-assistant__permission .pet-ui-select-menu__list', [
+			/bottom:\s*calc\(100%\s+\+\s+4px\);/,
+			/width:\s*max-content;/,
+		]);
     expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history', [
       /box-shadow:\s*var\(--pet-ui-shadow-soft\);/,
     ]);

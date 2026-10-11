@@ -217,10 +217,6 @@
   flex: 0 0 30px;
 }
 
-.pet-ai-model-tool--danger:not(:disabled):hover {
-  color: var(--pet-ui-danger);
-}
-
 .pet-ai-model-test-risk {
   margin: 0;
   max-width: 760px;

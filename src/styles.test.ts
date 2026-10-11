@@ -865,6 +865,7 @@ const RAW_COLOR_SHEET_NAMES = [
 	'chat', 'quick-input', 'console-suite', 'console-assets-gallery', 'gallery-preview',
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 	'console', 'action-editor-create-group', 'action-editor-material-pool',
+	'console-action-templates',
 	// ZP-2026-0097 review convergence: production chat extensions, Lab, reply bubble,
 	// and the shared custom titlebar now consume canonical theme values as well.
 	'chat-assistant', 'chat-story', 'lab', 'pet-reply-bubble', 'window-chrome',
@@ -895,6 +896,7 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['action-editor', ['console']],
 	['action-editor-card', ['console']],
 	['action-editor-picker', ['console']],
+	['console-action-templates', []],
 	// 批次 G1：四张 clean-page sheet own 为空，页面没有需要保留的业务
 	// namespace，console / chat 等任何跨面 alias 都是回流。
 	['action-editor-picker-page', []],
@@ -916,11 +918,12 @@ const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
 	'console', 'console-controls', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
 	'console-responsive', 'responsive',
 ] as const;
-const MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES = ['chat', 'quick-input'] as const;
+const MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES = ['chat', 'quick-input', 'chat-assistant'] as const;
 const MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES = ['console-suite', 'console-assets-gallery', 'gallery-preview'] as const;
 const MIGRATED_CONSOLE_FAMILY_SHEET_NAMES = [
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 	'console', 'action-editor-create-group', 'action-editor-material-pool', 'console-traits',
+	'console-action-templates',
 ] as const;
 // console-traits 的 avatar crop dialog 是 body-hosted 领域窗口：它保留
 // `--pet-ui-secondary-window-*` 密度输入与裁切专属外壳，不把该领域窗口误判为
@@ -928,6 +931,7 @@ const MIGRATED_CONSOLE_FAMILY_SHEET_NAMES = [
 const MIGRATED_CONSOLE_FAMILY_REPAINT_SHEET_NAMES = [
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 	'console', 'action-editor-create-group', 'action-editor-material-pool',
+	'console-action-templates',
 ] as const;
 const CONSOLE_VISUAL_ALIAS_PATTERN = /^--pet-console-(?:bg|sidebar-bg|surface(?:-strong|-soft)?|border(?:-strong)?|text|muted|subtle|accent|hover|shadow|font-(?:display|body|mono|ui))(?:$|-)/;
 const PAGE_REPAINT_SHEET_NAMES = [
@@ -1099,6 +1103,37 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		const findings = PAGE_REPAINT_SHEET_NAMES.flatMap((name) => controlRestyleFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'page control restyle gate findings').toEqual([]);
+	});
+
+	it('keeps console action template variables local to their owning sheet', () => {
+		const namespace = '--console-action-templates-';
+		const namespacePattern = new RegExp(`^${namespace}`);
+		const owner = repoSheet('console-action-templates');
+		const declared = new Set(owner.flatMap((rule) => rule.declarations
+			.filter((declaration) => namespacePattern.test(declaration.property))
+			.map((declaration) => declaration.property)));
+		const external: string[] = [];
+		for (const sheetName of ALL_STYLE_SHEET_NAMES) {
+			if (sheetName === 'src/styles.css') continue;
+			const shortName = sheetName === 'src/styles/tokens.css'
+				? 'tokens'
+				: sheetName.replace(/^src\/styles\//, '').replace(/\.css$/, '');
+			for (const rule of repoSheet(shortName)) {
+				for (const declaration of rule.declarations) {
+					if (sheetName !== 'src/styles/console-action-templates.css' && namespacePattern.test(declaration.property)) {
+						external.push(`${sheetName} | ${rule.selector} | ${declaration.property}`);
+					}
+					eachValueNode(rule, declaration, (node) => {
+						const reference = firstVarName(node);
+						if (reference && namespacePattern.test(reference.name) &&
+							(sheetName !== 'src/styles/console-action-templates.css' || !declared.has(reference.name))) {
+							external.push(`${sheetName} | ${rule.selector} | ${declaration.property} | ${reference.name}`);
+						}
+					});
+				}
+			}
+		}
+		expect(external, 'action template local namespace ownership').toEqual([]);
 	});
 
 	it('keeps the --pet-ui- namespace registered and owned by the shared layer', () => {
@@ -1412,6 +1447,16 @@ describe('UI boundary gate fixtures', () => {
 .pet-chat-code-block pre { background: var(--pet-ui-code-surface); color: var(--pet-ui-code-text); }
 .pet-chat-stop__icon { background: currentcolor; }
 `)).toEqual([]);
+	});
+
+	it('control restyle: guards chat assistant shared permission menu repaint', () => {
+		expect(run(controlRestyleFindings, 'fixture:chat-assistant.css', `
+.pet-chat-assistant__permission .pet-ui-select-menu__trigger { background: var(--pet-ui-surface-soft); }
+`)).toEqual([[
+			'.pet-chat-assistant__permission .pet-ui-select-menu__trigger',
+			'background',
+			'shared control pet-ui-select-menu__trigger',
+		]]);
 	});
 
 	it('control restyle: flags ZP-2026-0097.5 suite / gallery chrome repaints, keeps domain content out', () => {

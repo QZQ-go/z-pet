@@ -14,7 +14,7 @@
 
 .console-action-templates {
   --console-action-templates-line: color-mix(in srgb, var(--pet-ui-border) 78%, transparent);
-  --console-action-templates-soft: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, white 28%);
+  --console-action-templates-soft: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, var(--pet-ui-surface-raised) 28%);
   --console-action-templates-selected: color-mix(in srgb, var(--pet-ui-accent) 9%, var(--pet-ui-surface));
   display: flex;
   flex-direction: column;
