@@ -425,6 +425,7 @@ fn unknown_schema_is_reported_independently_and_never_restores_backup() {
 }
 
 #[test]
+#[cfg(unix)]
 fn symlinked_canonical_is_rejected() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());

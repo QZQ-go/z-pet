@@ -1046,7 +1046,8 @@ fn credential_storage_health_reports_platform_policy_and_unix_permissions() {
     assert_eq!(health.platform, std::env::consts::OS);
     assert_eq!(health.policy, credential_storage_policy());
     assert_eq!(health.risk_notice, credential_storage_risk_notice());
-    if cfg!(unix) {
+    #[cfg(unix)]
+    {
         use std::os::unix::fs::PermissionsExt;
 
         // 健康检查必须如实报告实测权限（fixture 未经过应用收紧路径），
@@ -1076,7 +1077,9 @@ fn credential_storage_health_reports_platform_policy_and_unix_permissions() {
         let tightened = credential_storage_health_at(&credential_root).unwrap();
         assert_eq!(tightened.directory_private, Some(true));
         assert_eq!(tightened.file_private, Some(true));
-    } else {
+    }
+    #[cfg(windows)]
+    {
         assert_eq!(health.directory_private, None);
         assert_eq!(health.file_private, None);
         assert_eq!(health.policy, "windows-user-profile-acl");
