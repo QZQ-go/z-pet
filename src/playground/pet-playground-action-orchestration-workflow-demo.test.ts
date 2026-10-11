@@ -174,6 +174,8 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('.pet-ui-status-strip')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime-pet]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-create-action-anchor]')).not.toBeNull();
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]')?.ariaLabel).toContain('添加动作组');
 		expect(root.querySelector('[data-action-workflow-runtime-pet]')?.classList.contains('pet-action-workflow__live-pet')).toBe(true);
 		expect(root.querySelector('.pet-action-workflow__live-stage > .pet-action-workflow__live-status')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime-pet] .pet-action-workflow__live-status')).toBeNull();
@@ -891,6 +893,48 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('keeps a visible floating action-group creation affordance in the canvas context', () => {
+		const { root, cleanup } = mountDemo();
+		const events: Array<{ section: string; stateGroupId: string }> = [];
+		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
+			events.push((event as CustomEvent<{ section: string; stateGroupId: string }>).detail);
+		});
+		const createAction = root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]')!;
+
+		expect(createAction.type).toBe('button');
+		expect(createAction.getAttribute('aria-label')).toBe('添加动作组 · 用户反馈');
+		expect(createAction.getAttribute('title')).toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')?.hidden).toBe(false);
+		createAction.click();
+
+		expect(events).toEqual([{ section: 'action-create', stateGroupId: 'user-feedback' }]);
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-menu]')!.hidden).toBe(true);
+		cleanup();
+	});
+
+	it('hides the floating creation affordance for idle and refreshes its state context', () => {
+		const { root, cleanup } = mountDemo();
+		const events: Array<{ section: string; stateGroupId: string }> = [];
+		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
+			events.push((event as CustomEvent<{ section: string; stateGroupId: string }>).detail);
+		});
+		const anchor = root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')!;
+		const createAction = root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]')!;
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+
+		stateSelect.value = 'idle';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(anchor.hidden).toBe(true);
+		createAction.click();
+		expect(events).toHaveLength(0);
+		stateSelect.value = 'expression';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(anchor.hidden).toBe(false);
+		expect(createAction.ariaLabel).toBe('添加动作组 · 表情');
+		expect(createAction.getAttribute('title')).toBeNull();
+		cleanup();
+	});
+
 	it('navigates the title menu by keyboard and dismisses it before clearing the selected node', () => {
 		const { root, cleanup } = mountEditableDemo();
 		document.body.append(root);
@@ -936,6 +980,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			expect(document.activeElement).toBe(menu.querySelector('[data-action-workflow-zoom-reset]'));
 			root.querySelector<HTMLButtonElement>('[data-action-workflow-state-menu-trigger]')!.focus();
 			expect(menu.hidden).toBe(true);
+			expect(root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')?.hidden).toBe(true);
 		} finally {
 			root.remove();
 		}

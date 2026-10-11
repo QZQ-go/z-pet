@@ -14,6 +14,7 @@ import {
 import { clampRestDurationMs } from '../state/pet-preferences';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { escapeHtml } from '../console/rendering';
+import { renderConsoleFloatingAction } from '../console/workspace-header-actions';
 import { mountActionWorkflowDropdown } from './pet-action-workflow-dropdown';
 import {
 	PET_ACTION_WORKFLOW_TRIGGER_OPTIONS,
@@ -340,6 +341,24 @@ function renderWorkspaceToolbar(data: ActionWorkflowWorkspaceData, group: Workfl
 			</div>
 		</div>
 	</div>`;
+}
+
+function actionGroupCreateLabel(group: WorkflowStateGroup): string {
+	return `添加动作组 · ${group.navLabel}`;
+}
+
+function renderCreateActionAffordance(group: WorkflowStateGroup): string {
+	const label = actionGroupCreateLabel(group);
+	return `
+		<div class="pet-action-workflow__create-action-anchor" data-action-workflow-create-action-anchor${group.id === 'idle' ? ' hidden' : ''}>
+			${renderConsoleFloatingAction({
+				label,
+				title: null,
+				attributes: { 'data-action-workflow-create-action-float': '' },
+				extraClassName: 'pet-action-workflow__create-action-button',
+			})}
+		</div>
+	`.trim();
 }
 
 function renderCanvasTools(zoom: number): string {
@@ -723,6 +742,7 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
 					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom, null, editable)}</div>
 					${renderCanvasTools(zoom)}
+					${renderCreateActionAffordance(group)}
 					${renderRuntimePreview()}
 					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
 					${editable ? renderEdgeContextMenu() : ''}
@@ -1036,6 +1056,14 @@ function setupActionWorkflowInteraction(
 		tabBar.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.hidden = stateGroupId === 'idle';
 		tabBar.querySelector<HTMLElement>('[data-action-workflow-create-context]')!.textContent = currentGroup().navLabel;
 		tabBar.querySelector<HTMLElement>('[role="separator"]')!.hidden = stateGroupId === 'idle';
+		const createActionAnchor = host.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]');
+		const createActionFloat = createActionAnchor?.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]');
+		if (createActionAnchor && createActionFloat) {
+			const label = actionGroupCreateLabel(currentGroup());
+			createActionAnchor.hidden = stateGroupId === 'idle';
+			createActionFloat.ariaLabel = label;
+			createActionFloat.removeAttribute('title');
+		}
 		panX = 0;
 		panY = 0;
 		workspaceState.inspectorScrollTop = 0;
@@ -1164,7 +1192,7 @@ function setupActionWorkflowInteraction(
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
 			: null;
 		if (!button) {
 			if (event.target instanceof Element && graphViewportFor(event.target)
@@ -1252,7 +1280,7 @@ function setupActionWorkflowInteraction(
 				detail: { actionGroupId: action.id },
 			}));
 			return;
-		} else if ('actionWorkflowCreateAction' in button.dataset && stateGroupId !== 'idle') {
+		} else if (('actionWorkflowCreateAction' in button.dataset || 'actionWorkflowCreateActionFloat' in button.dataset) && stateGroupId !== 'idle') {
 			persistWorkspaceState();
 			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
 				bubbles: true,
