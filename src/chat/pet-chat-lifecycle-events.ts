@@ -6,6 +6,7 @@ import {
 } from './pet-chat-observability';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
 import { getCurrentMessageId, type PetChatSession } from './pet-chat-session-state';
+import { DEFAULT_PET_SUITE_ID } from '../state/pet-preferences-types';
 
 export function getAiChatEventMessageId(event: AiChatEvent): string | undefined {
 	return 'messageId' in event ? event.messageId : undefined;
@@ -58,6 +59,13 @@ export function summarizeChatLifecycleEvent(event: AiChatEvent): AiChatTracePayl
 		};
 	}
 
+	if (event.type === 'chat-cancelled') {
+		return {
+			eventType: event.type,
+			reason: event.reason ?? 'unknown',
+		};
+	}
+
 	if (event.type === 'pet-emotion-suggested') {
 		return {
 			eventType: event.type,
@@ -91,7 +99,10 @@ export function createChatLifecycleTraceInput(event: AiChatEvent): AppendAiChatT
 		step: 'chat-lifecycle',
 		conversationId: event.conversationId,
 		messageId,
-		payloadSummary: summarizeChatLifecycleEvent(event),
+		payloadSummary: {
+			...summarizeChatLifecycleEvent(event),
+			...(event.turnId ? { turnId: event.turnId } : {}),
+		},
 		result: event.type === 'chat-failed' ? 'failed' : 'ok',
 		reason: event.type === 'chat-failed' ? event.error : undefined,
 	};
@@ -151,13 +162,18 @@ export function createPresenceFeedbackFailedTraceInput(
 	};
 }
 
-export function createLocalThinkingStartedEvent(session: PetChatSession): AiChatEvent {
+export function createLocalThinkingStartedEvent(session: PetChatSession, turnId?: string): AiChatEvent {
 	return {
 		type: 'chat-started',
 		conversationId: session.id,
 		messageId: getCurrentMessageId(session) ?? session.id,
-		suiteId: 'local-chat',
+		// The default AI responder uses the canonical fallback suite when no
+		// companion suite is selected. Keep the local lifecycle anchor on that
+		// same identity so later structured pet actions can be validated against
+		// the round instead of being dropped as cross-suite events.
+		suiteId: session.suiteId ?? DEFAULT_PET_SUITE_ID,
 		providerId: 'local',
 		modelId: 'local',
+		...(turnId ? { turnId } : {}),
 	};
 }

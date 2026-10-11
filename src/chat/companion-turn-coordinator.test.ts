@@ -283,7 +283,7 @@ describe("createCompanionTurnCoordinator", () => {
 		expect(submission.status).toBe("submitted");
 		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
 		expect(harness.settled[0]!.outcome).toBe("failed");
-		expect(harness.settled[0]!.assistantText).toBe("半截回复");
+		expect(harness.settled[0]!.assistantText).toBe("AI 聊天遇到未知问题，请稍后再试。");
 	});
 
 	it("records entry point metadata in the low-sensitivity trace and keeps presence signals flowing", async () => {

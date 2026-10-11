@@ -129,6 +129,44 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 		expect(dispatchRuntimeCommand).not.toHaveBeenCalled();
 	});
 
+	it("keeps runtime presence leases separate for retried turns", async () => {
+		const dispatchRuntimeCommand = vi.fn(async () => ({
+			status: "accepted" as const,
+			mode: "idle" as const,
+			actionToken: "feedback-thinking" as const,
+			actionGroupId: "thinking-group",
+			snapshot: {
+				mode: "idle" as const,
+				visualSlot: "idle" as const,
+				assetKey: "idle",
+				assetSrcKind: "system" as const,
+				updatedAt: "2026-06-02T00:00:00.000Z",
+			},
+		}));
+		const bridge = createPetChatCompanionRuntimeBridge({
+			getAvailableActionTokens: () => ["feedback-thinking"],
+			getTriggerBindings: createTriggerBindings,
+			dispatchRuntimeCommand,
+		});
+		const start: AiChatPresenceFeedbackSignal = {
+			type: "presence-started",
+			slot: "thinking",
+			conversationId: "conversation-1",
+			messageId: "reply-1",
+			turnId: "turn-2",
+		};
+
+		await bridge.dispatchPresenceFeedback(start);
+		await bridge.dispatchPresenceFeedback({ ...start, type: "presence-ended", reason: "cancelled" });
+
+		expect(dispatchRuntimeCommand).toHaveBeenNthCalledWith(1, expect.objectContaining({
+			presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "turn-2", "thinking"]),
+		}));
+		expect(dispatchRuntimeCommand).toHaveBeenNthCalledWith(2, expect.objectContaining({
+			presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "turn-2", "thinking"]),
+		}));
+	});
+
 	it("keeps accepted thinking presence visible for a minimum duration before stopping", async () => {
 		vi.useFakeTimers();
 		const dispatchRuntimeCommand = vi.fn(async (command) => {

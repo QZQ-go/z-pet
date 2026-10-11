@@ -102,6 +102,33 @@ describe('pet-chat-reply-controller', () => {
 		expect(result.shouldStop).toBe(false);
 	});
 
+	it('ignores deltas after a terminal phase has been reached', () => {
+		const session = createSession();
+		const completed = handleEvent({
+			session,
+			event: {
+				type: 'chat-completed',
+				conversationId: session.id,
+				messageId: 'reply-1',
+			},
+		});
+		const late = handleEvent({
+			session,
+			state: completed.state,
+			event: {
+				type: 'chat-text-delta',
+				conversationId: session.id,
+				messageId: 'reply-1',
+				delta: '迟到内容',
+			},
+		});
+
+		expect(completed.state.phase).toBe('completed');
+		expect(late.effects).toEqual([]);
+		expect(late.state).toBe(completed.state);
+		expect(session.currentMessageId).toBe('message-1');
+	});
+
 	it('appends the first streaming delta once and updates later content', () => {
 		const session = createSession();
 		const createMessageId = createMessageIdFactory();
@@ -395,7 +422,7 @@ describe('pet-chat-reply-controller', () => {
 			],
 			appendTrace: expect.any(Function),
 		}));
-		expect(traces).toEqual([
+		expect(traces).toEqual(expect.arrayContaining([
 			expect.objectContaining({
 				step: 'request-assembly',
 				conversationId: 'session-1',
@@ -405,7 +432,12 @@ describe('pet-chat-reply-controller', () => {
 					visibleMessageCount: 1,
 				}),
 			}),
-		]);
+			expect.objectContaining({
+				step: 'chat-lifecycle',
+				result: 'ignored',
+				reason: 'turn-identity-mismatch',
+			}),
+		]));
 		expect(lifecycleEvents.map((event) => event.type)).toEqual([
 			'chat-text-delta',
 			'chat-completed',
@@ -473,9 +505,11 @@ describe('pet-chat-reply-controller', () => {
 		expect(responder).toHaveBeenCalledTimes(1);
 	});
 
-	it('finishes an unterminated stream with the original round message identity', async () => {
+	it('settles an unterminated stream as a recoverable failure for the original round', async () => {
 		const session = createSession();
 		const finishStreamingMessage = vi.fn();
+		const lifecycleEvents: AiChatEvent[] = [];
+		const presenceEvents: AiChatEvent[] = [];
 		const controller = createPetChatReplyController({
 			respond: () => streamEvents([
 				{
@@ -493,8 +527,8 @@ describe('pet-chat-reply-controller', () => {
 			setThinkingSessionId: vi.fn(),
 			hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => createState().runtimeStatus,
-			traceChatLifecycleEvent: vi.fn(),
-			routePresenceFeedback: vi.fn(),
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
+			routePresenceFeedback: (event) => presenceEvents.push(event),
 			appendTrace: vi.fn(),
 			applyEffects: (_session, effects) => {
 				const appendedMessage = effects.find((effect) => effect.type === 'append-message')?.message;
@@ -506,9 +540,16 @@ describe('pet-chat-reply-controller', () => {
 
 		await controller.queueAiReply('session-1');
 
-		expect(session.currentMessageId).toBe('message-2');
+		expect(session.currentMessageId).toBe('message-3');
 		expect(finishStreamingMessage).toHaveBeenCalledOnce();
 		expect(finishStreamingMessage).toHaveBeenCalledWith(session, 'message-1');
+		expect(lifecycleEvents.map((event) => event.type)).toEqual(['chat-text-delta', 'chat-failed']);
+		expect(lifecycleEvents[1]).toMatchObject({
+		 type: 'chat-failed',
+		 error: 'unknown',
+		 turnId: expect.any(String),
+	});
+		expect(presenceEvents).toEqual(lifecycleEvents);
 	});
 
 	it('converts responder creation failure into provider-unavailable failure copy', async () => {
@@ -607,16 +648,17 @@ describe('pet-chat-reply-controller', () => {
 		scheduled[0]?.handler();
 
 		expect(lifecycleEvents).toEqual([
-			{
+			expect.objectContaining({
 				type: 'chat-completed',
 				conversationId: 'session-1',
 				messageId: 'message-1',
-			},
+				turnId: expect.any(String),
+			}),
 		]);
 		expect(presenceEvents).toEqual(lifecycleEvents);
 		expect(setThinkingSessionId).toHaveBeenCalledWith(undefined);
 		expect(setRuntimeStatus).toHaveBeenCalledWith(expect.objectContaining({
-			kind: 'mock',
+			kind: 'connected',
 		}));
 		expect(appliedEffects).toEqual([
 			{
@@ -671,6 +713,47 @@ describe('pet-chat-reply-controller', () => {
 		expect(lifecycleEvents[1]).toMatchObject({ messageId: 'message-1' });
 		expect(effects).toHaveLength(1);
 		expect(effects.some((effect) => effect.type === 'start-title-task')).toBe(false);
+	});
+
+	it('cancels a switched-away session and rejects its late delta', async () => {
+		const session = createSession();
+		const effects: PetChatReplyControllerEffect[] = [];
+		const lifecycleEvents: AiChatEvent[] = [];
+		let release: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => { release = resolve; });
+		const controller = createPetChatReplyController({
+			respond: ({ signal }) => (async function* () {
+				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'message-1', delta: '保留的前半段' };
+				await gate;
+				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'message-1', delta: '不应写入' };
+				yield { type: 'chat-completed', conversationId: session.id, messageId: 'message-1' };
+				void signal;
+			})(),
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setThinkingSessionId: vi.fn(),
+			hasTitleGenerator: () => true,
+			resetRuntimeStatus: () => getIdleRuntimeStatus({ hasResponder: true, routeCapability: 'pet-actions' }),
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
+			routePresenceFeedback: vi.fn(),
+			appendTrace: vi.fn(),
+			applyEffects: (_session, nextEffects) => effects.push(...nextEffects),
+			render: vi.fn(),
+		});
+
+		const pending = controller.queueAiReply(session.id, 'turn-old');
+		await vi.waitFor(() => expect(effects).toHaveLength(1));
+		controller.cancelReply(session.id, 'session-switch');
+		release?.();
+		await pending;
+
+		expect(lifecycleEvents.map((event) => event.type)).toEqual(['chat-text-delta', 'chat-cancelled']);
+		expect(lifecycleEvents[1]).toMatchObject({ type: 'chat-cancelled', reason: 'session-switch', turnId: 'turn-old' });
+		expect(effects).toHaveLength(1);
+		expect(JSON.stringify(effects)).not.toContain('不应写入');
 	});
 
 	it('cancels delayed simulated replies and disposes active turns', () => {

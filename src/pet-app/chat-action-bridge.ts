@@ -128,7 +128,7 @@ export function attachPetChatActionRuntimeBridge({
 	}
 
 	function getPresenceLeaseKey(event: AiChatPresenceFeedbackSignal): string {
-		return `${event.conversationId}\u0000${event.messageId}\u0000${event.slot}`;
+		return `${event.conversationId}\u0000${event.messageId}\u0000${event.turnId ?? ""}\u0000${event.slot}`;
 	}
 
 	function appendTransportReceiptTrace(

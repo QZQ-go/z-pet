@@ -17,7 +17,10 @@ interface Options {
 }
 
 function samePresence(left: AiChatPresenceFeedbackSignal, right: AiChatPresenceFeedbackSignal): boolean {
-  return left.conversationId === right.conversationId && left.messageId === right.messageId && left.slot === right.slot;
+  return left.conversationId === right.conversationId
+    && left.messageId === right.messageId
+    && left.turnId === right.turnId
+    && left.slot === right.slot;
 }
 
 /** Serializes visual feedback only; chat text and execution facts never wait here. */

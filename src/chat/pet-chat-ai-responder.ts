@@ -42,6 +42,7 @@ import {
 import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companion-identity';
 import type { PetPreferences } from '../state/pet-preferences';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
+import { DEFAULT_PET_SUITE_ID } from '../state/pet-preferences-types';
 
 export type PetChatIdFactory = () => string;
 
@@ -88,7 +89,7 @@ export interface CreateDefaultPetChatAiResponderInput {
   createId?: PetChatIdFactory;
 }
 
-const DEFAULT_SUITE_ID = 'current-suite';
+const DEFAULT_SUITE_ID = DEFAULT_PET_SUITE_ID;
 
 function createRandomId(): string {
   return crypto.randomUUID();
@@ -211,7 +212,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
         conversationId,
         messageId,
         suiteId: input.suiteId,
-        turnId: createId(),
+        turnId: responderInput.turnId ?? createId(),
       },
       signal: responderInput.signal,
       traceId: responderInput.traceId,

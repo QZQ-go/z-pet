@@ -235,6 +235,7 @@ describe("pet chat presence feedback router", () => {
     };
     const { signals, actions } = routeEvents([
       started,
+      { ...action, intent: { ...action.intent, suiteId: "other-suite" } },
       action,
       { type: "chat-failed", conversationId: "conversation-1", messageId: "reply-1", error: "unknown", recoverable: true },
       executionStarted("late-work"),
@@ -254,5 +255,54 @@ describe("pet chat presence feedback router", () => {
       { type: "presence-ended", slot: "working", conversationId: "conversation-1", messageId: "reply-1", reason: "superseded" },
       { type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "reply-2" },
     ]);
+  });
+
+  it("allows a retry with the same message identity while dropping the old turn", () => {
+    const firstStarted = { ...started, turnId: "turn-1" } as AiChatEvent;
+    const secondStarted = { ...started, turnId: "turn-2" } as AiChatEvent;
+    const firstDelta = {
+      type: "chat-text-delta",
+      conversationId: "conversation-1",
+      messageId: "reply-1",
+      turnId: "turn-1",
+      delta: "late",
+    } as AiChatEvent;
+    const secondDelta = {
+      type: "chat-text-delta",
+      conversationId: "conversation-1",
+      messageId: "reply-1",
+      turnId: "turn-2",
+      delta: "fresh",
+    } as AiChatEvent;
+    const { state, signals } = routeEvents([
+      firstStarted,
+      { type: "chat-completed", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-1" } as AiChatEvent,
+      secondStarted,
+      firstDelta,
+      secondDelta,
+      { type: "chat-completed", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-2" } as AiChatEvent,
+      firstStarted,
+    ]);
+
+    expect(signals).toEqual([
+      { type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-1" },
+      { type: "presence-ended", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-1", reason: "completed" },
+      { type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-2" },
+      { type: "presence-ended", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-2", reason: "first-text-delta" },
+    ]);
+    expect(state.activeRound).toBeUndefined();
+  });
+
+  it("ignores a superseded turn's late started event while the retry is active", () => {
+    const firstStarted = { ...started, turnId: "turn-1" } as AiChatEvent;
+    const secondStarted = { ...started, turnId: "turn-2" } as AiChatEvent;
+    const { signals, state } = routeEvents([firstStarted, secondStarted, firstStarted]);
+
+    expect(signals).toEqual([
+      { type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-1" },
+      { type: "presence-ended", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-1", reason: "superseded" },
+      { type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", turnId: "turn-2" },
+    ]);
+    expect(state.activeRound?.turnId).toBe("turn-2");
   });
 });
