@@ -200,6 +200,23 @@
   margin-top: 4px;
 }
 
+.pet-assistant-skills__registry-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-assistant-skills__source-filter {
+  flex: 0 0 132px;
+  min-width: 0;
+}
+
+.pet-assistant-skills__source-filter-menu {
+  width: 100%;
+}
+
 .pet-assistant-skills__search {
   position: relative;
   display: flex;
@@ -435,6 +452,17 @@
   }
 
   .pet-assistant-skills__search {
+    width: 100%;
+  }
+
+  .pet-assistant-skills__registry-controls {
+    width: 100%;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .pet-assistant-skills__source-filter {
+    flex-basis: auto;
     width: 100%;
   }
 

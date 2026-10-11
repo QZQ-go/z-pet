@@ -6,17 +6,29 @@ import {
 	type PetSkillImportMode,
 	type PetSkillRegistrySnapshot,
 	type PetSkillRegistrySkill,
+	type PetSkillSourceKind,
 } from '../skills/pet-skill-contract';
 import type { PetSkillRegistryClient } from '../skills/pet-skill-registry-client';
 import { resolvePetSkillDisplay } from '../skills/pet-skill-display';
+import { createSelectMenuController, renderSelectMenu } from './select-menu';
 
 interface AssistantSkillsPanelState {
 	snapshot: PetSkillRegistrySnapshot | null;
 	loadError: string | null;
 	search: string;
+	sourceFilter: SkillSourceFilter;
 	busy: boolean;
 	confirmRemoveSkillId: string | null;
 }
+
+type SkillSourceFilter = 'all' | PetSkillSourceKind;
+
+const SOURCE_FILTER_OPTIONS: readonly { value: SkillSourceFilter; label: string }[] = [
+	{ value: 'all', label: '全部来源' },
+	{ value: 'builtin', label: '内置' },
+	{ value: 'import', label: '导入' },
+	{ value: 'global', label: '全局' },
+];
 
 export function renderAssistantSkillsPanel(): string {
 	return `
@@ -62,10 +74,12 @@ export function mountAssistantSkillsPanelInteractions({
 }): () => void {
 	const controller = new AbortController();
 	let disposed = false;
+	let sourceFilterController: ReturnType<typeof createSelectMenuController> | null = null;
 	const state: AssistantSkillsPanelState = {
 		snapshot: null,
 		loadError: null,
 		search: '',
+		sourceFilter: 'all',
 		busy: false,
 		confirmRemoveSkillId: null,
 	};
@@ -120,6 +134,8 @@ export function mountAssistantSkillsPanelInteractions({
 	function render(): void {
 		const container = body();
 		if (!container) return;
+		sourceFilterController?.dispose();
+		sourceFilterController = null;
 		container.innerHTML = renderBody(state, {
 			activeSuiteName: getActiveSuiteName(),
 			hasSuite: Boolean(getActiveSuiteId()),
@@ -129,6 +145,25 @@ export function mountAssistantSkillsPanelInteractions({
 
 	function bindEvents(container: HTMLElement): void {
 		const { signal } = controller;
+		const sourceFilterSelect = container.querySelector<HTMLSelectElement>('[data-skills-source-filter]');
+		const sourceFilterMenu = container.querySelector<HTMLElement>('[data-skills-source-filter-menu]');
+		if (sourceFilterSelect && sourceFilterMenu) {
+			sourceFilterController = createSelectMenuController({
+				menus: [sourceFilterMenu],
+				signal,
+				dismissOnOutsidePointerDown: true,
+				dismissOnScroll: true,
+			});
+			sourceFilterController.mountSelectMenu({ menu: sourceFilterMenu, select: sourceFilterSelect });
+			sourceFilterSelect.addEventListener('change', () => {
+				state.sourceFilter = sourceFilterSelect.value as SkillSourceFilter;
+				const list = container.querySelector('[data-skills-list]');
+				if (list instanceof HTMLElement) {
+					list.innerHTML = renderSkillRows(state);
+					bindSkillRows(list);
+				}
+			}, { signal });
+		}
 
 		container.querySelector<HTMLInputElement>('[data-skills-search]')?.addEventListener(
 			'input',
@@ -313,11 +348,26 @@ function renderBody(
 
 		<div class="pet-assistant-skills__section-heading pet-assistant-skills__registry-heading">
 			<h2>已注册 Skill <span>${snapshot.skills.length}</span></h2>
-			<label class="pet-assistant-skills__search">
-				<span class="sr-only">搜索 Skill</span>
-				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
-				<input class="${ui.textInput}" type="search" placeholder="搜索名称或描述" value="${escapeHtml(state.search)}" data-skills-search ${state.busy ? 'disabled' : ''}>
-			</label>
+			<div class="pet-assistant-skills__registry-controls">
+				<div class="pet-assistant-skills__source-filter">
+					<select hidden data-skills-source-filter aria-label="按来源筛选 Skill"${state.busy ? ' disabled' : ''}>
+						${SOURCE_FILTER_OPTIONS.map((option) => `<option value="${option.value}"${option.value === state.sourceFilter ? ' selected' : ''}>${option.label}</option>`).join('')}
+					</select>
+					${renderSelectMenu({
+						options: SOURCE_FILTER_OPTIONS,
+						currentValue: state.sourceFilter,
+						ariaLabel: '来源筛选',
+						menuAttribute: 'data-skills-source-filter-menu',
+						className: 'pet-assistant-skills__source-filter-menu',
+						disabled: state.busy,
+					})}
+				</div>
+				<label class="pet-assistant-skills__search">
+					<span class="sr-only">搜索 Skill</span>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+					<input class="${ui.textInput}" type="search" placeholder="搜索名称或描述" value="${escapeHtml(state.search)}" data-skills-search ${state.busy ? 'disabled' : ''}>
+				</label>
+			</div>
 		</div>
 		<div class="pet-assistant-skills__skill-list" data-skills-list>${renderSkillRows(state)}</div>
 	`;
@@ -329,6 +379,7 @@ function renderSkillRows(state: AssistantSkillsPanelState): string {
 	const query = state.search.trim().toLowerCase();
 	const rows = snapshot.skills
 		.filter((skill) => {
+			if (state.sourceFilter !== 'all' && skill.descriptor.sourceKind !== state.sourceFilter) return false;
 			if (!query) return true;
 			const display = resolvePetSkillDisplay(skill.descriptor);
 			return [

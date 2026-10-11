@@ -206,6 +206,52 @@ describe('assistant skills console panel', () => {
 		cleanup();
 	});
 
+	it('filters registered skills by source and combines the filter with search', async () => {
+		const snap = snapshot();
+		snap.skills.push({
+			...snap.skills[2],
+			descriptor: {
+				...snap.skills[2].descriptor,
+				skillId: 'global:agents/global-image-gen',
+				name: 'global-image-gen',
+				sourceKind: 'global',
+				sourceLabel: 'agents',
+			},
+		});
+		const { root, cleanup } = await mountPanel(createMockClient(snap));
+		const select = root.querySelector<HTMLSelectElement>('[data-skills-source-filter]');
+		const trigger = root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-trigger]');
+		expect(select?.value).toBe('all');
+		expect(trigger?.textContent).toContain('全部来源');
+
+		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="builtin"]')?.click();
+		let list = root.querySelector('[data-skills-list]');
+		expect(select?.value).toBe('builtin');
+		expect(list?.textContent).toContain('创建桌宠');
+		expect(list?.textContent).toContain('z-pet 使用指南');
+		expect(list?.textContent).not.toContain('banana-image-gen');
+
+		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="global"]')?.click();
+		list = root.querySelector('[data-skills-list]');
+		expect(list?.textContent).toContain('global-image-gen');
+		expect(list?.textContent).not.toContain('创建桌宠');
+
+		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="builtin"]')?.click();
+
+		const search = root.querySelector<HTMLInputElement>('[data-skills-search]');
+		search!.value = 'z-pet';
+		search!.dispatchEvent(new Event('input'));
+		list = root.querySelector('[data-skills-list]');
+		expect(list?.textContent).toContain('z-pet 使用指南');
+		expect(list?.textContent).not.toContain('创建桌宠');
+
+		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="import"]')?.click();
+		list = root.querySelector('[data-skills-list]');
+		expect(list?.textContent).toContain('没有匹配的 Skill');
+		expect(list?.textContent).not.toContain('z-pet 使用指南');
+		cleanup();
+	});
+
 	it('removing an import asks for a second confirming click', async () => {
 		const client = createMockClient(snapshot());
 		const toast = createToast();
