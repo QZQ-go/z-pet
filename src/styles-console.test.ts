@@ -848,6 +848,7 @@ describe('console styles contract', () => {
     expectRuleContains('.pet-console-divider-preview__copy', [
       /border-radius:\s*var\(--pet-ui-radius-pill\);/,
       /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+90%,\s*transparent\);/,
+      /box-shadow:\s*var\(--pet-ui-shadow-floating\);/,
       /font-size:\s*11px;/,
       /text-transform:\s*uppercase;/,
     ]);

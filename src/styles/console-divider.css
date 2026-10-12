@@ -246,7 +246,7 @@
   border: 1px solid var(--pet-ui-border);
   border-radius: var(--pet-ui-radius-pill);
   background: color-mix(in srgb, var(--pet-ui-surface) 90%, transparent);
-  box-shadow: var(--pet-ui-shadow-card);
+  box-shadow: var(--pet-ui-shadow-floating);
   color: var(--pet-ui-text);
   font-family: var(--pet-ui-font-display);
   font-size: 11px;
@@ -262,11 +262,11 @@
 }
 
 .pet-console-divider-preview__copy--head {
-  top: 12px;
+  top: 16px;
 }
 
 .pet-console-divider-preview__copy--body {
-  bottom: 12px;
+  bottom: 16px;
 }
 
 .pet-console-divider-editor .pet-console-divider-preview__copy--body {

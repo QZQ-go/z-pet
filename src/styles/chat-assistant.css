@@ -380,7 +380,7 @@
     max-height: none;
     border-right: 1px solid var(--pet-ui-border);
     background: var(--pet-ui-sidebar-bg, var(--pet-ui-surface));
-    box-shadow: var(--pet-ui-shadow-soft);
+    box-shadow: var(--pet-ui-shadow-floating);
   }
 
   .pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="true"] .pet-chat-history {

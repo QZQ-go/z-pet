@@ -263,6 +263,11 @@
   box-shadow: inset 0 0 0 1px var(--pet-ui-border);
 }
 
+/* Menus belong to the console surface, not the clipped image viewport. */
+.pet-console-image-preview:has(.pet-ui-menu) {
+  overflow: visible;
+}
+
 .pet-console-image-preview__menu-trigger {
   --pet-ui-menu-trigger-size: 32px;
   position: absolute;
@@ -573,7 +578,7 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
   color: var(--pet-ui-accent);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--pet-ui-scrim) 61%, transparent);
+  box-shadow: var(--pet-ui-shadow-floating);
   cursor: pointer;
   pointer-events: auto;
   opacity: 0.62;
@@ -626,7 +631,7 @@
   border-color: var(--pet-ui-border-strong);
   background: var(--pet-ui-surface-strong);
   color: var(--pet-ui-text);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--pet-ui-scrim) 67%, transparent);
+  box-shadow: var(--pet-ui-shadow-floating);
   outline: none;
   opacity: 1;
   transform: translateY(-1px);

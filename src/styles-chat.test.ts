@@ -621,7 +621,10 @@ describe('chat styles contract', () => {
     expectRuleContainsFrom(chatStyles, '.pet-chat-stage-adjustment', [
       /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /background:\s*var\(--pet-ui-overlay-surface\);/,
-      /box-shadow:\s*var\(--pet-ui-shadow-card\);/,
+      /bottom:\s*20px;/,
+      /right:\s*20px;/,
+      /width:\s*min\(246px,\s*calc\(100vw - 40px\)\);/,
+      /box-shadow:\s*var\(--pet-ui-shadow-floating\);/,
       /color:\s*var\(--pet-ui-text\);/,
     ]);
     // 收尾收敛：页面不保留 raw 色值；代码块底 / 文案与 tooltip 阴影走中央语义 token。
@@ -679,7 +682,7 @@ describe('chat styles contract', () => {
 			/width:\s*max-content;/,
 		]);
     expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history', [
-      /box-shadow:\s*var\(--pet-ui-shadow-soft\);/,
+      /box-shadow:\s*var\(--pet-ui-shadow-floating\);/,
     ]);
 
     expect(chatStoryStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
@@ -689,6 +692,9 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContainsFrom(chatStoryStyles, '.pet-adventure__art-dialog::backdrop', [
       /background:\s*var\(--pet-ui-scrim-strong\);/,
+    ]);
+    expectRuleContainsFrom(chatStoryStyles, '.pet-adventure__art-dialog', [
+      /box-shadow:\s*none;/,
     ]);
 
     expect(windowChromeStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
@@ -703,7 +709,10 @@ describe('chat styles contract', () => {
     expect(petReplyBubbleStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expectRuleContainsFrom(petReplyBubbleStyles, '.pet-reply-bubble-host', [
       /background:color-mix\(in srgb,var\(--pet-ui-surface-raised\) 96%,var\(--pet-ui-accent\) 4%\);/,
-      /box-shadow:var\(--pet-ui-shadow-soft\);/,
+      /right:20px;/,
+      /bottom:20px;/,
+      /width:min\(340px,calc\(100vw - 40px\)\);/,
+      /box-shadow:var\(--pet-ui-shadow-floating\);/,
     ]);
   });
 });

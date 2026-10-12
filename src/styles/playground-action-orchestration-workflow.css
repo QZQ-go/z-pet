@@ -1872,15 +1872,15 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__canvas-tools {
 	position: absolute;
-	left: 12px;
-	bottom: 12px;
+	left: 20px;
+	bottom: 20px;
 	z-index: 4;
 	gap: 2px;
 	padding: 4px;
 	border: 1px solid var(--pet-ui-border);
 	border-radius: 8px;
 	background: var(--pet-ui-surface);
-	box-shadow: var(--pet-ui-shadow-soft);
+	box-shadow: var(--pet-ui-shadow-floating);
 }
 
 .pet-action-workflow__canvas-tools [data-action-workflow-zoom] {
@@ -1896,7 +1896,7 @@ button.pet-action-workflow__node:focus-visible {
 .pet-action-workflow__create-action-anchor {
 	position: absolute;
 	left: 50%;
-	bottom: 12px;
+	bottom: 20px;
 	z-index: 5;
 	display: grid;
 	place-items: center;
@@ -2040,8 +2040,8 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__inspector-host { inset: 8px 8px 48px auto; }
 	.pet-action-workflow__live-header { min-height: 34px; }
 	.pet-action-workflow__live-stage { height: 120px; }
-	.pet-action-workflow__canvas-tools { left: 8px; bottom: 8px; }
-	.pet-action-workflow__create-action-anchor { bottom: 8px; }
+	.pet-action-workflow__canvas-tools { left: 16px; bottom: 16px; }
+	.pet-action-workflow__create-action-anchor { bottom: 16px; }
 	.pet-action-workflow__unbound-triggers { margin-left: 244px; }
 }
 
