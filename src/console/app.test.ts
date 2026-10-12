@@ -991,6 +991,53 @@ describe("console app", () => {
 		);
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 
+		const addTrigger = root.querySelector<HTMLSelectElement>(
+			'[data-action-workflow-trigger="feedback-head-pat"][data-action-workflow-trigger-current=""]',
+		)!;
+		addTrigger.value = "pet-click.head";
+		addTrigger.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+		const reboundSuite = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		expect(reboundSuite.triggerBindings?.["pet-click.head"]).toBe("feedback-head-pat");
+		expect(reboundSuite.actionRoutes?.routes.find(
+			(route) => route.trigger.token === "pet-click.head",
+		)?.completion).toEqual({ type: "return", target: "previous" });
+
+		cleanup();
+	});
+
+	it("persists removal of the random activity pool from the blueprint inspector", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		stateSelect.value = "free-activity";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-phone"]')!.click();
+		const poolTrigger = root.querySelector<HTMLSelectElement>(
+			'[data-action-workflow-trigger-current="scheduler.free-activity"]',
+		)!;
+		poolTrigger.value = "";
+		poolTrigger.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		const suite = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		expect(suite.triggerBindings?.["scheduler.free-activity"]).toBeNull();
+		expect(suite.actionRoutes?.routes.some(
+			(route) => route.trigger.token === "scheduler.free-activity",
+		)).toBe(false);
+		expect(suite.actionRoutes?.routes.find(
+			(route) => route.trigger.token === "pet-click.head",
+		)?.completion).toEqual({ type: "return", target: "previous" });
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "触发映射已保存", message: "触发映射已解除" }),
+		);
 		cleanup();
 	});
 

@@ -12,15 +12,15 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: ZP-2026-0010, ZP-2026-0109.2
-Related: docs/design/action-orchestration-workspace/interaction-model.md, docs/design/action-orchestration-workspace/decisions/0016-edge-binding-context-menu.md, docs/tasks/done/ZP-2026-0120-blueprint-edge-unbind-menu.md
+Related: docs/design/action-orchestration-workspace/interaction-model.md, docs/design/action-orchestration-workspace/decisions/0016-edge-binding-context-menu.md, docs/tasks/done/ZP-2026-0120-blueprint-edge-unbind-menu.md, docs/design/action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md, docs/material/reports/blueprint-port-binding-decision-review-2026-10-12.md
 
 # 交互蓝图受控端口连线与关系编辑
 
 ## 当前交接摘要
 
-已确认当前蓝图的关系创建藏在动作节点 Inspector 下拉框中，画布线路只负责展示和试演。用户确认需要把关系创建移到画布上，但仍应遵守当前动作 route 的受控语义。
+2026-10-12，维护者在复审后明确决定先撤回，MVP 前暂缓端口连线。`5e10680a` 的全部 `src/` 增量已经反向应用，恢复 `2cedb741` 第一父提交的运行时代码；任务移入 deferred，当前使用原有关系图示、线路试演和 Inspector 绑定。
 
-下一步先完成关系编辑 contract 与 canonical route 写入边界，再实现首个可交付波次：把可编辑的未绑定触发源拖到当前画布中的动作节点。Inspector 下拉继续作为键盘、无障碍、窄窗口和特殊 route 的等价入口。
+已确认的布局、输入反馈、回落语义、交错撤销与随机池解绑问题及后续方案保留在 [复审报告](../../material/reports/blueprint-port-binding-decision-review-2026-10-12.md)。当前产品决定和重启条件见 [0019](../../design/action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md)。下文原目标、方案和 Wave 计划为历史材料，不构成继续开发授权。
 
 ## 目标
 
@@ -28,7 +28,9 @@ Related: docs/design/action-orchestration-workspace/interaction-model.md, docs/d
 
 关系编辑采用受控端口连线，不引入任意节点图编辑器。可编辑关系只表达固定 trigger token 到动作组 route 的合法映射；动作组之间的任意跳转、条件分支、循环和新建 trigger 不在本任务范围内。
 
-## 当前事实与代码入口
+## 立项时的事实与代码入口
+
+以下是实施前基线；当前实现及回归以文末进度和复审报告为准。
 
 - 当前 SVG 线路由 hub 指向动作节点，画布没有真实触发源端口；实现见 [`pet-playground-action-orchestration-workflow-demo.ts`](../../../src/playground/pet-playground-action-orchestration-workflow-demo.ts) 的 `renderGraphCanvas`、`renderTriggerEdge`。
 - 当前线路左键试演、节点点击选择，画布拖动只负责平移；端口拖线尚未存在。
@@ -139,18 +141,28 @@ Related: docs/design/action-orchestration-workspace/interaction-model.md, docs/d
 
 任务完成前不得把“支持受控拖线”写成“支持任意图编辑”。
 
-## 当前进度
+## 实现与复审历史（已撤回）
 
-- Wave 0 已完成：新增受控端口连线 decision；蓝图 view model 在存在时从 canonical `actionRoutes` 投影普通 source / chain；新增 single-route bind / unbind mutation contract，并让正式控制台写入复用该边界。
-- Wave 1 已完成首个 MVP：未绑定普通 source port 可拖到当前状态组动作节点 target port；支持 pointer capture、Escape / cancel 回滚、非法目标不写入、键盘 Enter / Space 等价入口；pool 与系统线路仍保留 Inspector 入口。
-- 现有线路左键试演、节点点击选择、右键解除绑定和 Inspector 绑定继续保留。
+- Wave 0 已落地部分实现：canonical `actionRoutes` 优先读取及 single-route mutation 已接入，但 completion 保留、随机池解绑和交错 Undo 存在回归；普通 token 的多目标 pool 仍未完整表达。
+- Wave 1 已落地端口及基本拖线：精确落在 target port 可保存；取消、反馈、命中区域和布局没有完整验收，不能标记为可交付 MVP。
+- 现有线路试演、节点选择、右键解绑和 Inspector 控件仍存在；控件存在不等于原有保存语义全部保留，具体缺口见复审报告。
 
-## 证据与回执
+## 原实现的证据与回执（已撤回）
 
 - `src/suite/pet-action-routes.test.ts`：mutation 的 committed / conflict / unsupported route 覆盖。
 - `src/playground/pet-playground-action-orchestration-workflow-view-model.test.ts`：canonical route 投影覆盖。
-- `src/playground/pet-playground-action-orchestration-workflow-demo.test.ts`：source → target 端口拖线事件、取消与既有交互覆盖。
+- `src/playground/pet-playground-action-orchestration-workflow-demo.test.ts`：本提交新增 source → target 合成 pointer 绑定事件用例；没有新增完整的取消、真实坐标命中及布局验证。原有交互测试继续存在。
+- 2026-10-12 复审：3 个相关文件共 97 个现有测试通过；真实页面仍复现上述问题，详见复审报告的浏览器证据及测试覆盖局限。
 
-## 当前下一步
+## 暂缓与重启条件
 
-后续波次仍需支持既有线路端点重绑、更细粒度失败反馈，以及随机活动池专用端口和跨状态组可达性设计；本任务当前实现停留在 Wave 1 MVP。当前普通 single route 成功写入已提供撤销 toast。
+- MVP 前沿用属性绑定，当前不继续后续 Wave。
+- 维护者重新确认优先级后，先读复审报告和 0019，在隔离原型验证触发源与实际边对应、点击选择目标、整卡落点、已有关系直接改绑及单关系撤销。
+- 原型通过后，再独立验收 canonical 写入、completion/eligibility 保留、pool/系统语义、持久化重载、交错操作和失败回滚；不得原样恢复本次 mutation 与全表快照 Undo。
+- 已保存数据不会被代码撤回自动修复；如需核对此前的 completion，必须依赖可信旧配置或备份。
+
+## 撤回验收
+
+2026-10-12：运行时代码精确恢复 `2cedb741` 合入前第一父提交，保留其他任务能力；另在 `src/console/app.test.ts` 补充摸头重绑回落和随机活动池解绑的落盘回归验证。`npm test` 通过（336 文件，4259 通过、1 跳过），`npm run build` 与 `npm run docs:check` 通过。
+
+真实控制台隔离页面验证右键解绑、未绑定入口选择目标后绑定、线路试演、随机池解绑与恢复；1180×720、1100×760、820×620、560×420 均无页面级溢出，新 source/target port 均不存在，资产加载正常，预览与 Inspector 不相交，菜单 Escape 关闭并恢复焦点。截图接口超时，未完成新截图视觉验收；没有运行原生 Tauri 或用户配置重载验收。完整范围与限制见 [复审报告的撤回验证](../../material/reports/blueprint-port-binding-decision-review-2026-10-12.md#撤回验证)。

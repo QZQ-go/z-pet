@@ -7,7 +7,6 @@ import {
 	type PetTriggerBindings,
 } from '../state/pet-trigger-bindings';
 import { createPetActionOrchestrationWorkflowViewModel } from './pet-action-orchestration-workflow-view-model';
-import { createDefaultPetActionRoutes, unbindPetActionRoute } from '../suite/pet-action-routes';
 
 function createModelWithDefaults(overrides: Partial<Parameters<typeof createDesktopPetActionEditorModel>[0]> = {}) {
 	return createDesktopPetActionEditorModel({
@@ -18,20 +17,6 @@ function createModelWithDefaults(overrides: Partial<Parameters<typeof createDesk
 }
 
 describe('pet-action-orchestration-workflow-view-model', () => {
-	it('projects canonical routes instead of reconstructing a flat binding map', () => {
-		const routes = createDefaultPetActionRoutes();
-		const withoutHead = unbindPetActionRoute(routes, { token: 'pet-click.head' }).actionRoutes;
-		const view = createPetActionOrchestrationWorkflowViewModel({
-			suiteName: '测试',
-			model: createModelWithDefaults(),
-			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-			actionRoutes: withoutHead,
-		});
-		const feedback = view.stateGroups.find((group) => group.id === 'user-feedback')!;
-		expect(feedback.chains.some((chain) => chain.trigger.token === 'pet-click.head' && !chain.trigger.bound)).toBe(true);
-		expect(feedback.actions.find((action) => action.id === 'feedback-shy')?.triggerTokens)
-			.toEqual(['pet-click.body', 'ai.expression.shy']);
-	});
 	it('keeps actions independent of their incoming triggers and shares one node across multiple paths', () => {
 		const model = createModelWithDefaults();
 		const view = createPetActionOrchestrationWorkflowViewModel({

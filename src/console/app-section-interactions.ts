@@ -11,7 +11,6 @@ import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
 	clampRestDurationMs,
-	type PetTriggerBindings,
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
@@ -34,11 +33,6 @@ import { formatDuration } from "./rendering";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
-import {
-	bindPetActionRoute,
-	derivePetActionRoutesFromLegacy,
-	unbindPetActionRoute,
-} from "../suite/pet-action-routes";
 import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
@@ -946,83 +940,30 @@ export function mountActiveConsoleSectionInteractions({
 				const detail = (event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail;
 				if (!detail) return;
 				const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
-				const suiteBeforeUpdate = resolveActivePetSuite(getPreferences().suiteLibrary);
-				const previousActionRoutes = suiteBeforeUpdate.actionRoutes ?? derivePetActionRoutesFromLegacy({
-					actionGroupsV2: suiteBeforeUpdate.actionGroupsV2,
-					triggerBindings: suiteBeforeUpdate.triggerBindings,
-				});
-				const submitUndo = (): void => {
-					void applyLocalPreferenceUpdate(() =>
-						preferencesService.submitPlan({
-							kind: "suite-field",
-							targetSuiteId,
-							fingerprintSource: { operation: "undo-action-route" },
-							recompute(current) {
-								if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
-									throw new PetPreferencesMutationConflictError("target-suite-missing");
-								}
-								return updateActiveSuite(current, { actionRoutes: previousActionRoutes });
-							},
-						}),
-					).then((undoOutcome) => {
-						if (undoOutcome.status === "committed" || undoOutcome.status === "unchanged") {
-							syncMarkup();
-							toastController.show({ title: "已撤销触发映射", tone: "success" });
-						} else {
-							toastController.show({ title: "撤销失败", message: "当前套组已发生变化，请检查触发线路。" });
-						}
-					});
-				};
 				void applyLocalPreferenceUpdate(() =>
 					preferencesService.submitPlan({
 						kind: "suite-field",
 						targetSuiteId,
 						fingerprintSource: {
-							operation: "set-action-route",
+							operation: "set-trigger-bindings",
 							previousToken: detail.previousToken ?? null,
 							nextToken: detail.nextToken ?? null,
 							nextActionGroupId: detail.nextActionGroupId,
 						},
 						recompute(current) {
-							const activeSuite = current.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId);
-							if (!activeSuite) {
+							if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
 								throw new PetPreferencesMutationConflictError("target-suite-missing");
 							}
-							// The scheduler pool remains on its dedicated Inspector path. A
-							// canvas drop always arrives as an ordinary single route.
-							if (detail.nextToken === "scheduler.free-activity") {
-								const nextTriggerBindings = { ...activeSuite.triggerBindings } as PetTriggerBindings;
-								if (detail.previousToken) nextTriggerBindings[detail.previousToken] = null;
-								if (detail.nextToken) nextTriggerBindings[detail.nextToken] = detail.nextActionGroupId;
-								return updateActiveSuite(current, { triggerBindings: nextTriggerBindings });
-							}
-
-							let nextRoutes = activeSuite.actionRoutes ?? derivePetActionRoutesFromLegacy({
-								actionGroupsV2: activeSuite.actionGroupsV2,
-								triggerBindings: activeSuite.triggerBindings,
-							});
-							if (detail.previousToken && detail.previousToken !== detail.nextToken) {
-								const removed = unbindPetActionRoute(nextRoutes, { token: detail.previousToken });
-								if (removed.status === "conflict" || removed.status === "failed") {
-									throw new PetPreferencesMutationConflictError(`route-${removed.reason ?? "unbind-failed"}`);
-								}
-								nextRoutes = removed.actionRoutes;
+							const nextTriggerBindings = { ...current.triggerBindings };
+							if (detail.previousToken) {
+								nextTriggerBindings[detail.previousToken] = null;
 							}
 							if (detail.nextToken) {
-								if (!detail.nextActionGroupId) {
-									throw new PetPreferencesMutationConflictError("route-target-missing");
-								}
-								const bound = bindPetActionRoute(nextRoutes, {
-									token: detail.nextToken,
-									actionGroupId: detail.nextActionGroupId,
-									replace: Boolean(detail.previousToken),
-								});
-								if (bound.status === "conflict" || bound.status === "failed") {
-									throw new PetPreferencesMutationConflictError(`route-${bound.reason ?? "bind-failed"}`);
-								}
-								nextRoutes = bound.actionRoutes;
+								nextTriggerBindings[detail.nextToken] = detail.nextActionGroupId;
 							}
-							return updateActiveSuite(current, { actionRoutes: nextRoutes });
+							return updateActiveSuite(current, {
+								triggerBindings: nextTriggerBindings,
+							});
 						},
 					}),
 				).then((outcome) => {
@@ -1032,7 +973,6 @@ export function mountActiveConsoleSectionInteractions({
 							title: "触发映射已保存",
 							message: detail.nextToken === null ? "触发映射已解除" : detail.label,
 							tone: "success",
-							action: { label: "撤销", onClick: submitUndo },
 						});
 					} else {
 						toastController.show({

@@ -30,7 +30,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0121](./doing/ZP-2026-0121-blueprint-controlled-trigger-port-binding.md) | 交互蓝图受控端口连线与关系编辑 | 2026-10-12 |
 | [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-11 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-08 |
 | [ZP-2026-0108](./doing/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-05 |
@@ -62,6 +61,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0121](./deferred/ZP-2026-0121-blueprint-controlled-trigger-port-binding.md) | 交互蓝图受控端口连线与关系编辑 | 2026-10-12 |
 | [ZP-2026-0023.2](./deferred/ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) | macOS 原生聊天 Unicode 输入负例矩阵与异常恢复 | 2026-10-11 |
 | [ZP-2026-0051](./deferred/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-10-02 |
 | [ZP-2026-0078](./deferred/ZP-2026-0078-story-first-replaceable-participant.md) | 异闻篇章解绑定与可替换同行角色 | 2026-10-02 |

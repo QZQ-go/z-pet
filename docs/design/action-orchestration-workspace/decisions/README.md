@@ -23,7 +23,8 @@
 | [0015](./0015-title-breadcrumb-and-end-menu.md) | 标题归位为面包屑，命令入口收至标题行右端 | accepted | 2026-10-05 |
 | [0016](./0016-edge-binding-context-menu.md) | 既有触发线路提供解除绑定上下文菜单 | accepted | 2026-10-11 |
 | [0017](./0017-floating-create-action-affordance.md) | 蓝图底部提供浅色添加动作组浮动入口 | accepted | 2026-10-11 |
-| [0018](./0018-controlled-trigger-port-binding.md) | 触发源端口到动作组节点的受控连线 | proposed | 2026-10-11 |
+| [0018](./0018-controlled-trigger-port-binding.md) | 触发源端口到动作组节点的受控连线 | superseded by 0019 | 2026-10-12 |
+| [0019](./0019-defer-port-binding-before-mvp.md) | 撤回端口连线实现，MVP 前使用属性绑定，原型验证后再评估重启 | accepted | 2026-10-12 |
 
 ## 状态
 

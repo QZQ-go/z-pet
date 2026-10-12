@@ -7,11 +7,9 @@ import {
 	createDefaultPetActionRoutes,
 	createPetActionRouteId,
 	clonePetActionRoutesV1,
-	bindPetActionRoute,
 	derivePetActionRoutesFromLegacy,
 	getPetActionRouteSanitizationDiagnostics,
 	projectPetTriggerBindingsFromActionRoutes,
-	unbindPetActionRoute,
 	resolvePetActionRoutesForRuntime,
 	sanitizePetActionRoutesV1,
 	sanitizePetActionRoutesV1WithDiagnostics,
@@ -30,26 +28,6 @@ function findRoute(routes: ReturnType<typeof createDefaultPetActionRoutes>, toke
 }
 
 describe("pet-action-routes schema", () => {
-	it("binds and unbinds only controlled single routes", () => {
-		const initial = createDefaultPetActionRoutes();
-		const unbound = unbindPetActionRoute(initial, { token: "pet-click.head" });
-		expect(unbound.status).toBe("committed");
-		const bound = bindPetActionRoute(unbound.actionRoutes, {
-			token: "pet-click.head",
-			actionGroupId: "feedback-head-pat",
-		});
-		expect(bound.status).toBe("committed");
-		expect(bound.actionRoutes.routes.find((route) => route.trigger.token === "pet-click.head")?.selection)
-			.toEqual({ type: "single", actionGroupId: "feedback-head-pat" });
-		expect(bindPetActionRoute(bound.actionRoutes, {
-			token: "pet-click.head",
-			actionGroupId: "feedback-shy",
-		}).status).toBe("conflict");
-		expect(bindPetActionRoute(bound.actionRoutes, {
-			token: "scheduler.free-activity",
-			actionGroupId: "feedback-shy",
-		}).status).toBe("failed");
-	});
 	it("builds default routes from the default bindings", () => {
 		const routes = createDefaultPetActionRoutes();
 

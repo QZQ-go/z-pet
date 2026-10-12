@@ -6,7 +6,6 @@ import type { PetPerformanceProfile } from '../runtime/pet-performance-profile';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
 import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../state/pet-trigger-bindings';
-import { projectPetTriggerBindingsFromActionRoutes, sanitizePetActionRoutesV1 } from '../suite/pet-action-routes';
 import type { PetSuite } from '../state/pet-preferences-types';
 import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
 import {
@@ -33,13 +32,7 @@ export function createActionWorkflowPreviewData(
 		suite.actionGroupMaterialPools ?? [],
 		installedAssetRegistry,
 	);
-	const storedActionRoutes = sanitizePetActionRoutesV1(suite.actionRoutes);
-	const triggerBindings = storedActionRoutes
-		? projectPetTriggerBindingsFromActionRoutes(
-			storedActionRoutes,
-			sanitizePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
-		)
-		: sanitizePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS);
+	const triggerBindings = sanitizePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS);
 	const inputs = {
 		...suite,
 		actionGroups,
@@ -56,12 +49,7 @@ export function createActionWorkflowPreviewData(
 		performanceProfile,
 		appearance: applySavedAppearanceSources(createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES), appearanceSources),
 		projection: createPetRuntimeProjection(inputs),
-		viewModel: createPetActionOrchestrationWorkflowViewModel({
-			suiteName: suite.name,
-			model,
-			triggerBindings,
-			...(storedActionRoutes ? { actionRoutes: storedActionRoutes } : {}),
-		}),
+		viewModel: createPetActionOrchestrationWorkflowViewModel({ suiteName: suite.name, model, triggerBindings }),
 	};
 }
 

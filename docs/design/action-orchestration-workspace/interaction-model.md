@@ -1,7 +1,7 @@
 # 动作编排工作区交互模型
 
 > 状态：active design contract
-> 最后更新：2026-10-04
+> 最后更新：2026-10-12
 
 ## Surface 定位
 
@@ -93,7 +93,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 循环动作在蓝图里不被改写为单次播放，也不会永久占用节点：预览请求按动作组的实际 loop 语义播放，但不建立 presence lease，由 runtime 自身的临时态返回在动作组停留时长到期时结束本次试演。因此蓝图不存在“必须手动停止才能离开”的循环节点，回落路径与一次触发完全一致。需要长期观察模板本体的 `动作模板` 页仍走租约通道，见 [控制台设计](../control-console-ui-design.md)。
 
-缺少必要素材或不可预览的已绑定线路显示不可用状态，点击时不静默执行其他 fallback。尚未绑定或目标缺失的触发位于“未绑定触发”紧凑入口中；普通触发也可从 source port 拖到当前状态组动作节点的 target port 进行受控 single route 绑定，随机自由活动池和系统线路继续在 inspector 提供专用入口。端口连线不开放任意图编辑，依据见 [0006](./decisions/0006-independent-action-nodes.md) 与 [0018](./decisions/0018-controlled-trigger-port-binding.md)。
+缺少必要素材或不可预览的已绑定线路显示不可用状态，点击时不静默执行其他 fallback。尚未绑定或目标缺失的触发位于“未绑定触发”紧凑入口中，点击后在 inspector 选择目标并绑定。节点属性逐项管理已有触发，随机自由活动池和系统线路使用专用入口。MVP 前不提供画布端口拖线；2026-10-12 的实现撤回和重启条件见 [0019](./decisions/0019-defer-port-binding-before-mvp.md)，独立动作与绑定边界继续遵守 [0006](./decisions/0006-independent-action-nodes.md)。
 
 ## 节点点击选择
 

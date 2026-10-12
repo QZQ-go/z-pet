@@ -18,7 +18,7 @@
 - 同组的 `动作模板` 页是只读理解 / 浏览入口（2026-10-02 裁决、已实现 MVP）：可试演模板但不保存任何配置，蓝图 inspector 的“查看动作模板”只是携带上下文跳转，不改变唯一创作入口结论。方案见 [模板展览页方案](../../tasks/done/ZP-2026-0100-action-template-effect-viewer.md)。
 - 蓝图 inspector 就地编辑停留时长、动作模板与触发方式；未绑定线路点击后就地修复，不再跳转编辑页（见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)）。
 - 正式控制台的普通已绑定线路支持右键“解除触发绑定”，解除关系后保留动作节点与其他绑定；standalone 保持只读（见 [0016](./decisions/0016-edge-binding-context-menu.md)）。
-- 正式控制台允许未绑定的普通触发源端口拖到当前状态组动作节点端口，创建 canonical `actionRoutes` 的单目标关系；随机池、系统线路与跨状态目标继续走 Inspector，端点重绑留待后续波次（见 [0018](./decisions/0018-controlled-trigger-port-binding.md)）。
+- MVP 前使用 Inspector 创建或修改触发关系；端口连线实现已经撤回并暂缓。未来须先验证完整交互原型和可靠的保存/撤销边界，不能照搬旧实现重新开工（见 [0019](./decisions/0019-defer-port-binding-before-mvp.md) 与 [复审报告](../../material/reports/blueprint-port-binding-decision-review-2026-10-12.md)）。
 - 动作节点卡只保留封面、名字、素材计数与异常状态标记；素材明细、模板、时长、回落目标与常态状态 chip 统一由 inspector 承接，hub 节点为一行标题加一行角色说明（见 [0012](./decisions/0012-node-card-visual-first.md)）。
 - 画布采用统一输入：滚动平移、Shift＋滚轮横向平移、Ctrl/⌘＋滚动或捏合缩放，均支持左键或中键拖动；不区分设备或平台（见 [0010](./decisions/0010-unified-canvas-input.md)）。缩放围绕指针，拖动结束不触发节点或线路，重置恢复初始视图。
 - 内部编辑子页保持蓝图导航选中并提供返回命令；返回后恢复状态组、所选动作、缩放、画布平移和 inspector 滚动。
@@ -49,7 +49,8 @@
 | [decisions/0014-preview-dock-top-left.md](./decisions/0014-preview-dock-top-left.md) | accepted | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 |
 | [decisions/0015-title-breadcrumb-and-end-menu.md](./decisions/0015-title-breadcrumb-and-end-menu.md) | accepted | 标题归位为面包屑，命令入口收至标题行右端 |
 | [decisions/0016-edge-binding-context-menu.md](./decisions/0016-edge-binding-context-menu.md) | accepted | 既有触发线路提供解除绑定上下文菜单 |
-| [decisions/0018-controlled-trigger-port-binding.md](./decisions/0018-controlled-trigger-port-binding.md) | accepted | 受控触发源端口到动作节点端口的关系创建 |
+| [decisions/0018-controlled-trigger-port-binding.md](./decisions/0018-controlled-trigger-port-binding.md) | superseded by 0019 | 已撤回端口连线方案，保留历史 |
+| [decisions/0019-defer-port-binding-before-mvp.md](./decisions/0019-defer-port-binding-before-mvp.md) | accepted | MVP 前使用属性绑定，保存复审问题与重启条件 |
 
 ## 开放问题
 
