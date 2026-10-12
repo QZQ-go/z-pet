@@ -2,17 +2,24 @@ import { openPetGalleryPreviewWindow } from "../shell/pet-gallery-preview-window
 import { installPetGalleryUploads } from "../gallery/pet-gallery-upload";
 import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
-import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import type {
+	PetGalleryBatchDeleteSubmitOutcome,
+	PetPreferencesOperations,
+} from "../state/pet-preferences-service-operations";
+import type { GalleryDeleteRequest } from "./surface-state";
 import { findActionEditorPickerItemById } from "./action-editor";
 import type { PetConsoleToastController } from "./pet-console-toast";
-import type { PetGalleryUsageFilter } from "./panels";
 import {
 	createGalleryDetailWindowOptions,
 	createGalleryItemId,
+	createSuiteScopedGalleryItems,
 	formatGalleryItemName,
+	getGallerySelectableItemIds,
+	type PetGalleryUsageFilter,
 	type PetSystemGalleryItem,
 } from "./panels";
 import { createSelectMenuController } from "./select-menu";
+import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 
 type GalleryCatalogItem = PetGalleryItem | PetSystemGalleryItem;
 
@@ -44,6 +51,16 @@ export interface MountGalleryPanelInteractionsOptions {
 	setGalleryUsageFilter: (filter: PetGalleryUsageFilter) => void;
 	getGalleryPage: () => number;
 	setGalleryPage: (page: number) => void;
+	getGallerySelectionMode: () => boolean;
+	setGallerySelectionMode: (enabled: boolean) => void;
+	getGallerySelectedItemIds: () => readonly string[];
+	setGallerySelectedItemIds: (itemIds: readonly string[]) => void;
+	toggleGallerySelectedItemId: (itemId: string) => void;
+	clearGallerySelection: () => void;
+	getPendingGalleryDeleteRequest: () => GalleryDeleteRequest | null;
+	setPendingGalleryDeleteRequest: (request: GalleryDeleteRequest | null) => void;
+	getIsDeletingGalleryItems: () => boolean;
+	setIsDeletingGalleryItems: (isDeleting: boolean) => void;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
 }
@@ -97,6 +114,16 @@ export function mountGalleryPanelInteractions({
 	setGalleryUsageFilter,
 	getGalleryPage,
 	setGalleryPage,
+	getGallerySelectionMode,
+	setGallerySelectionMode,
+	getGallerySelectedItemIds,
+	setGallerySelectedItemIds,
+	toggleGallerySelectedItemId,
+	clearGallerySelection,
+	getPendingGalleryDeleteRequest,
+	setPendingGalleryDeleteRequest,
+	getIsDeletingGalleryItems,
+	setIsDeletingGalleryItems,
 	syncMarkup,
 	toastController,
 }: MountGalleryPanelInteractionsOptions): void {
@@ -107,6 +134,96 @@ export function mountGalleryPanelInteractions({
 	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
 		menus: usageFilterMenu ? [usageFilterMenu] : [],
 	});
+	const getSelectableFilteredIds = (): string[] => {
+		const preferences = getPreferences();
+		const suite = preferences.suiteLibrary.suites.find((item) => item.id === preferences.suiteLibrary.activeSuiteId);
+		return suite ? getGallerySelectableItemIds(
+			createSuiteScopedGalleryItems(suite),
+			collectGalleryAssetUsage(preferences.suiteLibrary),
+			getGalleryUsageFilter(),
+		) : [];
+	};
+	const focusControl = (selector: string): void => {
+		root.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+	};
+	const matchesPendingRequest = (request: GalleryDeleteRequest): boolean => {
+		const pending = getPendingGalleryDeleteRequest();
+		return pending?.suiteId === request.suiteId && pending.itemIds.length === request.itemIds.length &&
+			pending.itemIds.every((id, index) => id === request.itemIds[index]);
+	};
+
+	const closeGalleryDeleteDialog = (): void => {
+		if (getIsDeletingGalleryItems()) {
+			return;
+		}
+		setPendingGalleryDeleteRequest(null);
+		syncMarkup();
+		focusControl("[data-gallery-selection-delete]");
+	};
+
+	const reportBatchDeleteOutcome = (
+		outcome: PetGalleryBatchDeleteSubmitOutcome,
+		request: GalleryDeleteRequest,
+	): void => {
+		setIsDeletingGalleryItems(false);
+		const ownsCurrentRequest = matchesPendingRequest(request) &&
+			getPreferences().suiteLibrary.activeSuiteId === request.suiteId;
+		if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+			// A stale response still has to release the busy flag, while the
+			// current suite's selection and pending request remain untouched.
+			syncMarkup();
+			toastController.show({
+				title: outcome.status === "conflict" ? "图片库已发生变化" : "删除失败",
+				message: outcome.status === "conflict"
+					? "套组或图片引用已变化，请检查后重试。"
+					: "图片没有删除，当前选择仍保留。",
+			});
+			return;
+		}
+
+		const { summary } = outcome;
+		if (ownsCurrentRequest) {
+			setGallerySelectionMode(false);
+			syncMarkup();
+			focusControl("[data-gallery-toolbar-menu-trigger]");
+		} else {
+			syncMarkup();
+		}
+		const message = [
+			`${summary.removedCount} 张已移除`,
+			...(summary.lockedCount ? [`${summary.lockedCount} 张正在被引用或属于系统图片`] : []),
+			...(summary.missingCount ? [`${summary.missingCount} 张已不存在`] : []),
+		].join("，");
+		toastController.show({
+			title: summary.removedCount > 0 ? "图片库已更新" : "没有图片被删除",
+			message,
+			...(summary.removedCount > 0 ? { tone: "success" as const } : {}),
+		});
+	};
+
+	const confirmGalleryDelete = async (): Promise<void> => {
+		const request = getPendingGalleryDeleteRequest();
+		if (!request || getIsDeletingGalleryItems()) {
+			return;
+		}
+		setIsDeletingGalleryItems(true);
+		syncMarkup();
+		try {
+			let batchOutcome: PetGalleryBatchDeleteSubmitOutcome | undefined;
+			await applyLocalPreferenceUpdate(async () => {
+				batchOutcome = await preferencesService.deleteSuiteGalleryItems(request.suiteId, request.itemIds);
+				return batchOutcome;
+			});
+			if (batchOutcome) reportBatchDeleteOutcome(batchOutcome, request);
+		} catch {
+			setIsDeletingGalleryItems(false);
+			syncMarkup();
+			toastController.show({
+				title: "删除失败",
+				message: "图片没有删除，当前选择仍保留。",
+			});
+		}
+	};
 
 	const syncGalleryMenuState = (): void => {
 		toolbarMenuTrigger?.setAttribute(
@@ -206,6 +323,100 @@ export function mountGalleryPanelInteractions({
 
 			closeSelectMenus();
 			closeAllMenus();
+		},
+		{ signal },
+	);
+
+	root.addEventListener(
+		"click",
+		(event) => {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+			const action = target.closest<HTMLElement>("[data-gallery-selection-action]");
+			const itemControl = target.closest<HTMLElement>("[data-gallery-selection-item]");
+			const selectionToggle = target.closest<HTMLElement>("[data-gallery-selection-toggle]");
+			if (itemControl || selectionToggle) {
+				const itemId = (itemControl ?? selectionToggle)?.dataset.gallerySelectionItem ??
+					(selectionToggle?.dataset.gallerySelectionToggle ?? "");
+				if (itemId && getGallerySelectionMode()) {
+					toggleGallerySelectedItemId(itemId);
+					syncMarkup();
+				}
+				return;
+			}
+			if (!action) return;
+			const actionType = action.dataset.gallerySelectionAction;
+			if (actionType === "enter") {
+				isToolbarMenuOpen = false;
+				setOpenGalleryMenuId(null);
+				setGallerySelectionMode(true);
+				setGallerySelectedItemIds([]);
+				syncGalleryMenuState();
+				syncMarkup();
+				focusControl("[data-gallery-selection-all-current]");
+				return;
+			}
+			if (actionType === "exit") {
+				setGallerySelectionMode(false);
+				syncMarkup();
+				focusControl("[data-gallery-toolbar-menu-trigger]");
+				return;
+			}
+			if (actionType === "clear") {
+				clearGallerySelection();
+				syncMarkup();
+				return;
+			}
+			if (actionType === "select-all") {
+				const ids = getSelectableFilteredIds();
+				setGallerySelectedItemIds(Array.from(new Set([...getGallerySelectedItemIds(), ...ids])));
+				syncMarkup();
+				return;
+			}
+			if (actionType === "delete") {
+				const itemIds = [...getGallerySelectedItemIds()];
+				if (itemIds.length === 0 || getIsDeletingGalleryItems()) return;
+				const suiteId = getPreferences().suiteLibrary.activeSuiteId;
+				const request = { suiteId, itemIds } satisfies GalleryDeleteRequest;
+				setPendingGalleryDeleteRequest(request);
+				const dialog = root.querySelector<HTMLElement>("[data-gallery-delete-dialog]");
+				if (dialog) dialog.hidden = false;
+				syncMarkup();
+				focusControl("[data-gallery-delete-dialog] [data-gallery-delete-cancel]");
+				return;
+			}
+			if (actionType === "cancel") {
+				closeGalleryDeleteDialog();
+				return;
+			}
+			if (actionType === "confirm") {
+				void confirmGalleryDelete();
+			}
+		},
+		{ signal },
+	);
+
+	root.addEventListener(
+		"keydown",
+		(event) => {
+			const dialog = root.querySelector<HTMLElement>("[data-gallery-delete-dialog]");
+			if (!dialog || dialog.hidden) return;
+			if (event.key === "Escape") {
+				event.preventDefault();
+				closeGalleryDeleteDialog();
+				return;
+			}
+			if (event.key !== "Tab") return;
+			const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+				"button:not(:disabled), [href], input:not(:disabled), [tabindex=\"0\"]",
+			));
+			if (controls.length === 0) return;
+			const currentIndex = controls.indexOf(document.activeElement as HTMLElement);
+			const nextIndex = event.shiftKey
+				? (currentIndex <= 0 ? controls.length - 1 : currentIndex - 1)
+				: (currentIndex === controls.length - 1 ? 0 : currentIndex + 1);
+			event.preventDefault();
+			controls[nextIndex]?.focus();
 		},
 		{ signal },
 	);

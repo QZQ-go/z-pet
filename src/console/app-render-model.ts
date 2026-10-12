@@ -63,6 +63,15 @@ export function createConsoleRenderModel({
 	});
 	aiSettingsState.setAiModelServiceFilter(filters.service);
 	aiSettingsState.setAiModelConfigurationFilter(filters.configurationId);
+	const activeSuite = preferences.suiteLibrary.suites.find(
+		(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+	) ?? preferences.suiteLibrary.suites[0];
+	if (activeSuite) {
+		surfaceState.reconcileGallerySelection(
+			activeSuite.id,
+			activeSuite.galleryItems.map((item) => item.id),
+		);
+	}
 	const surfaceSnapshot = surfaceState.getSnapshot();
 
 	return {
@@ -121,6 +130,11 @@ export function createConsoleRenderModel({
 		openGalleryMenuId: surfaceSnapshot.openGalleryMenuId,
 		galleryUsageFilter: surfaceSnapshot.galleryUsageFilter,
 		galleryPage: surfaceSnapshot.galleryPage,
+		gallerySelectionMode: surfaceSnapshot.gallerySelectionMode,
+		gallerySelectionSuiteId: surfaceSnapshot.gallerySelectionSuiteId,
+		gallerySelectedItemIds: surfaceSnapshot.gallerySelectedItemIds,
+		pendingGalleryDeleteRequest: surfaceSnapshot.pendingGalleryDeleteRequest,
+		isDeletingGalleryItems: surfaceSnapshot.isDeletingGalleryItems,
 		openSuiteMenuId: surfaceSnapshot.openSuiteMenuId,
 		openActionGroupMenuId: actionEditorPanelState.openActionGroupMenuId,
 		openActionEditorMaterialMenuId: actionEditorPanelState.openMaterialMenuId,

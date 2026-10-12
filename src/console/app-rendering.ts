@@ -111,6 +111,11 @@ export interface RenderConsoleMarkupOptions {
 	openGalleryMenuId: string | null;
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
+	gallerySelectionMode: boolean;
+	gallerySelectionSuiteId: string | null;
+	gallerySelectedItemIds: readonly string[];
+	pendingGalleryDeleteRequest: import("./surface-state").GalleryDeleteRequest | null;
+	isDeletingGalleryItems: boolean;
 	openSuiteMenuId: string | null;
 	openActionGroupMenuId: string | null;
 	openActionEditorMaterialMenuId: string | null;
@@ -691,6 +696,7 @@ function renderConsoleWorkspaceHeaderActions({
 			},
 			menuItemsMarkup: `
 				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-gallery-toolbar-upload>上传图片</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-gallery-toolbar-select data-gallery-selection-action="enter">选择图片</button>
 			`.trim(),
 		});
 	}
@@ -774,6 +780,11 @@ export function renderConsoleMarkup({
 	openGalleryMenuId,
 	galleryUsageFilter,
 	galleryPage,
+	gallerySelectionMode,
+	gallerySelectionSuiteId,
+	gallerySelectedItemIds,
+	pendingGalleryDeleteRequest,
+	isDeletingGalleryItems,
 	openSuiteMenuId,
 	openActionGroupMenuId,
 	openActionEditorMaterialMenuId,
@@ -916,6 +927,12 @@ export function renderConsoleMarkup({
 										openMenuId: openGalleryMenuId,
 										usageFilter: galleryUsageFilter,
 										activePage: galleryPage,
+																selectionMode: gallerySelectionMode,
+																selectionSuiteId: gallerySelectionSuiteId,
+																selectedItemIds: gallerySelectedItemIds,
+																pendingDeleteRequest: pendingGalleryDeleteRequest,
+																isDeletingGalleryItems,
+																activeSuiteName: activeSuite.name,
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"

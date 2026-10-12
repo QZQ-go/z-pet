@@ -30,11 +30,78 @@ describe("console surface state", () => {
 			openGalleryMenuId: "gallery-item-1",
 			galleryUsageFilter: "action-group-used",
 			galleryPage: 3,
+			gallerySelectionMode: false,
+			gallerySelectionSuiteId: null,
+			gallerySelectedItemIds: [],
+			pendingGalleryDeleteRequest: null,
+			isDeletingGalleryItems: false,
 			openSuiteMenuId: "suite-1",
 			pendingDeleteSuiteId: "suite-2",
 			recentlyImportedSuiteId: null,
 			isExportingSuitePackage: true,
 			isImportingSuitePackage: true,
 		});
+	});
+
+	it("keeps gallery selection suite scoped and freezes delete requests", () => {
+		const state = createConsoleSurfaceState({ initialSection: "gallery" });
+		state.setGallerySelectionMode(true);
+		state.setGallerySelectionSuiteId("suite-a");
+		state.setGallerySelectionMode(true);
+		state.setGallerySelectedItemIds(["one", "one", "two"]);
+		state.setPendingGalleryDeleteRequest({ suiteId: "suite-a", itemIds: ["one", "two"] });
+		state.setIsDeletingGalleryItems(true);
+
+		expect(state.getSnapshot().gallerySelectedItemIds).toEqual(["one", "two"]);
+		expect(state.getSnapshot().pendingGalleryDeleteRequest).toEqual({
+			suiteId: "suite-a",
+			itemIds: ["one", "two"],
+		});
+
+		state.reconcileGallerySelection("suite-a", ["two"]);
+		expect(state.getSnapshot().gallerySelectedItemIds).toEqual(["two"]);
+		expect(state.getSnapshot().pendingGalleryDeleteRequest).toEqual({
+			suiteId: "suite-a",
+			itemIds: ["one", "two"],
+		});
+
+		state.setGallerySelectionSuiteId("suite-b");
+		expect(state.getSnapshot().gallerySelectionMode).toBe(false);
+		expect(state.getSnapshot().gallerySelectedItemIds).toEqual([]);
+		expect(state.getSnapshot().pendingGalleryDeleteRequest).toBeNull();
+		expect(state.getSnapshot().isDeletingGalleryItems).toBe(true);
+	});
+
+	it.each(["exit-selection", "leave-gallery"] as const)("clears selection and confirmation when %s", (reason) => {
+		const state = createConsoleSurfaceState({ initialSection: "gallery" });
+		state.setGallerySelectionSuiteId("suite-a");
+		state.setGallerySelectionMode(true);
+		state.toggleGallerySelectedItemId("one");
+		state.setPendingGalleryDeleteRequest({ suiteId: "suite-a", itemIds: ["one"] });
+
+		if (reason === "exit-selection") {
+			state.setGallerySelectionMode(false);
+		} else {
+			state.setActiveSection("traits");
+		}
+
+		expect(state.getSnapshot().gallerySelectionMode).toBe(false);
+		expect(state.getSnapshot().gallerySelectionSuiteId).toBeNull();
+		expect(state.getSnapshot().gallerySelectedItemIds).toEqual([]);
+		expect(state.getSnapshot().pendingGalleryDeleteRequest).toBeNull();
+	});
+
+	it("returns detached selection and request arrays", () => {
+		const state = createConsoleSurfaceState({ initialSection: "gallery" });
+		const ids = ["one", "two"];
+		state.setGallerySelectedItemIds(ids);
+		state.setPendingGalleryDeleteRequest({ suiteId: "suite-a", itemIds: ids });
+		ids.push("caller-mutated");
+		const snapshot = state.getSnapshot();
+		(snapshot.gallerySelectedItemIds as string[]).push("snapshot-mutated");
+		(snapshot.pendingGalleryDeleteRequest!.itemIds as string[]).push("snapshot-mutated");
+
+		expect(state.getSnapshot().gallerySelectedItemIds).toEqual(["one", "two"]);
+		expect(state.getSnapshot().pendingGalleryDeleteRequest?.itemIds).toEqual(["one", "two"]);
 	});
 });

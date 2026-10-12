@@ -5,6 +5,11 @@ import {
   collectGalleryAssetUsage,
   resolveGalleryItemUsage,
 } from '../gallery/pet-gallery-usage';
+import {
+  planPetGalleryBatchDeletion,
+  pruneBatchDeletedGalleryLegacyItems,
+  type PetGalleryBatchDeleteSummary,
+} from '../gallery/pet-gallery-batch-deletion';
 import { type PetActionGroupSetting, createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
 import { updatePetActionGroupState } from '../suite/pet-action-group-updates';
 import {
@@ -97,6 +102,10 @@ export interface PetPreferencesOperations {
   deleteCreatedActionGroup(actionGroupId: string): Promise<PetPreferencesSubmitOutcome>;
   setGalleryItems(galleryItems: PetGalleryItem[]): Promise<PetPreferencesSubmitOutcome>;
   appendSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): Promise<PetPreferencesSubmitOutcome>;
+  deleteSuiteGalleryItems(
+    suiteId: string,
+    itemIds: readonly string[],
+  ): Promise<PetGalleryBatchDeleteSubmitOutcome>;
   setGalleryItemUserImageName(itemId: string, userImageName: string): Promise<PetPreferencesSubmitOutcome>;
   deleteGalleryItem(itemId: string): Promise<PetPreferencesSubmitOutcome>;
   setGallerySystemItemName(itemId: string, name: string): Promise<PetPreferencesSubmitOutcome>;
@@ -105,6 +114,13 @@ export interface PetPreferencesOperations {
   setActiveSuiteChatStage(chatStage: PetChatStageProfile | undefined, suiteId?: string): Promise<PetPreferencesSubmitOutcome>;
   resetSurfaceEditablePreferences(): Promise<PetPreferencesSubmitOutcome>;
 }
+
+export type PetGalleryBatchDeleteSubmitOutcome =
+  | { status: 'committed'; snapshot: PetPreferences; summary: PetGalleryBatchDeleteSummary }
+  | { status: 'unchanged'; snapshot: PetPreferences; summary: PetGalleryBatchDeleteSummary }
+  | Exclude<PetPreferencesSubmitOutcome, { status: 'committed' | 'unchanged' }>;
+
+export type { PetGalleryBatchDeleteSummary } from '../gallery/pet-gallery-batch-deletion';
 
 export function createPetPreferencesOperations(
   service: PetPreferencesRepositoryService,
@@ -641,6 +657,67 @@ export function createPetPreferencesOperations(
             [...targetSuite.galleryItems, ...additions],
           );
         },
+      });
+    },
+
+    deleteSuiteGalleryItems(suiteId, itemIds) {
+      const requestedItemIds = [...new Set(itemIds)];
+      let lastSummary: PetGalleryBatchDeleteSummary | null = null;
+
+      const outcomePromise = submit({
+        kind: 'suite-field',
+        targetSuiteId: suiteId,
+        fingerprintSource: {
+          operation: 'delete-suite-gallery-items',
+          suiteId,
+          itemIds: requestedItemIds,
+        },
+        recompute: (current) => {
+          const plan = planPetGalleryBatchDeletion(
+            current,
+            suiteId,
+            requestedItemIds,
+            { installedAssetRegistry },
+          );
+          if (!plan) {
+            throw new PetPreferencesMutationConflictError('target-suite-missing');
+          }
+
+          lastSummary = plan.summary;
+          if (plan.summary.removedCount === 0) {
+            return current;
+          }
+
+          return pruneBatchDeletedGalleryLegacyItems(
+            updateSuiteGalleryItemsById(current, suiteId, plan.nextGalleryItems),
+            plan,
+          );
+        },
+      });
+
+      return outcomePromise.then((outcome): PetGalleryBatchDeleteSubmitOutcome => {
+        if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
+          return outcome;
+        }
+
+        // The last classification belongs to the successfully submitted or
+        // unchanged recompute, after any revision-conflict retry.
+        const summary = lastSummary ?? planPetGalleryBatchDeletion(
+          outcome.snapshot,
+          suiteId,
+          requestedItemIds,
+          { installedAssetRegistry },
+        )?.summary;
+
+        return {
+          ...outcome,
+          summary: summary ?? {
+            requestedCount: requestedItemIds.length,
+            removedCount: 0,
+            lockedCount: 0,
+            missingCount: requestedItemIds.length,
+          },
+        };
       });
     },
 

@@ -909,6 +909,78 @@ describe('createPetPreferencesService', () => {
     ]);
   });
 
+  it('deletes a batch only from the explicit suite and keeps locked or system items', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const suiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
+    const userItem = (id: string, assetId = `user:gallery/${id}`) => ({
+      id,
+      name: id,
+      originalImageName: `${id}.webp`,
+      userImageName: '',
+      src: `/${id}.webp`,
+      assetId,
+      suiteId,
+    });
+
+    service.setGalleryItems([
+      userItem('free'),
+      userItem('locked'),
+      userItem('system', 'system:bundled/test'),
+    ]);
+    service.setAppearanceSource('idle', '/locked.webp');
+
+    const next = service.deleteSuiteGalleryItems(suiteId, [
+      'free',
+      'free',
+      'locked',
+      'system',
+      'missing',
+    ]);
+
+    expect(next.galleryItems.map((item) => item.id)).toEqual(['locked', 'system']);
+    expect(
+      next.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.galleryItems.map((item) => item.id),
+    ).toEqual(['locked', 'system']);
+  });
+
+  it('deletes a non-active suite batch without changing the active gallery projection', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    service.createSuite('Second suite');
+    const targetSuiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
+    const activeSuiteId = service.getSnapshot().suiteLibrary.suites.find(
+      (suite) => suite.id !== targetSuiteId,
+    )!.id;
+    service.appendSuiteGalleryItems(targetSuiteId, [{
+      id: 'target-only',
+      name: 'target-only',
+      originalImageName: 'target-only.webp',
+      userImageName: '',
+      src: '/target-only.webp',
+      assetId: 'user:gallery/target-only',
+      suiteId: targetSuiteId,
+    }]);
+    service.setActiveSuiteId(activeSuiteId);
+
+    const before = service.getSnapshot();
+    const next = service.deleteSuiteGalleryItems(targetSuiteId, ['target-only']);
+
+    expect(next.suiteLibrary.activeSuiteId).toBe(activeSuiteId);
+    expect(next.galleryItems).toEqual(before.galleryItems);
+    expect(next.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)?.galleryItems)
+      .toEqual(before.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)?.galleryItems
+        .filter((item) => item.id !== 'target-only'));
+  });
+
+  it('rejects a batch when its target suite no longer exists', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+
+    expect(() => service.deleteSuiteGalleryItems('removed-suite', ['item'])).toThrow(
+      'Target suite no longer exists',
+    );
+  });
+
   it('preserves actionEditor action-group settings when resetting only surface-editable preferences', () => {
     const service = createSeededService();
 
