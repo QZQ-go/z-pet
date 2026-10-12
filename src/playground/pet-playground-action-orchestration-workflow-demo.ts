@@ -152,17 +152,25 @@ function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: 
 				<span class="pet-action-workflow__node-note">素材 ${action.materialCount} 张</span>
 				${showStatus ? renderWorkflowChip(action.statusLabel, action.tone) : ''}
 			</span>
+			<span
+				class="pet-action-workflow__target-port"
+				role="button"
+				tabindex="0"
+				data-action-workflow-target-port="${escapeHtml(action.id)}"
+				aria-label="连接到${escapeHtml(action.name)}"
+				aria-describedby="action-workflow-connect-help"
+			></span>
 		</button>
 	`;
 }
 
 type WorkflowPhase = WorkflowPreviewPhase;
 
-const GRAPH_WIDTH = 770;
+const GRAPH_WIDTH = 930;
 const GRAPH_PADDING_TOP = 36;
 const GRAPH_ROW_HEIGHT = 148;
-const HUB_NODE = { x: 44, width: 240, height: 88 } as const;
-const ACTION_NODE = { x: 480, width: 260, portY: 57 } as const;
+const HUB_NODE = { x: 250, width: 240, height: 88 } as const;
+const ACTION_NODE = { x: 620, width: 260, portY: 57 } as const;
 const GRAPH_FIT_PADDING = 40;
 const GRAPH_MIN_ZOOM = 0.25;
 const GRAPH_MAX_ZOOM = 2;
@@ -381,10 +389,18 @@ function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowSta
 	const layout = createGraphLayout(group);
 	const graphHeight = layout.height;
 	const unbound = group.chains.filter((chain) => !chain.trigger.bound);
+	const sourceChains = group.chains.filter((chain) => chain.trigger.token && chain.trigger.token !== 'scheduler.free-activity');
+	const sourcePorts = sourceChains.map((chain) => {
+		const token = chain.trigger.token!;
+		const bound = chain.trigger.bound;
+		return `<button type="button" class="pet-action-workflow__trigger-source-port${bound ? ' is-bound' : ''}" data-action-workflow-trigger-source-port="${escapeHtml(token)}" data-action-workflow-trigger-source-bound="${bound}" aria-disabled="${bound}" aria-label="${bound ? '已连接' : '连接'}触发源：${escapeHtml(chain.trigger.name)}"><span class="pet-action-workflow__trigger-source-port-dot" aria-hidden="true"></span><span>${escapeHtml(chain.trigger.name)}</span><small>${escapeHtml(chain.trigger.source)}</small></button>`;
+	}).join('');
 	return `
 		<div class="pet-action-workflow__canvas" data-action-workflow-canvas>
+			<p class="pet-action-workflow__connect-help" id="action-workflow-connect-help">拖动未连接的触发源端口到动作组端口以创建关系；随机池和系统线路请在属性卡中编辑。</p>
 
 			<div class="pet-action-workflow__graph-viewport" data-action-workflow-graph-viewport>
+				${sourcePorts ? `<div class="pet-action-workflow__trigger-source-list" aria-label="触发源端口">${sourcePorts}</div>` : ''}
 				${unbound.length ? `<div class="pet-action-workflow__unbound-triggers" aria-label="未绑定触发入口"><span>未绑定触发</span>${unbound.map((chain) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edge-unavailable="${chain.id}" data-action-workflow-edge-trigger="${chain.trigger.id}" aria-label="绑定触发：${chain.trigger.name}">${chain.trigger.name}</button>`).join('')}</div>` : ''}
 				<div class="pet-action-workflow__graph-size" style="width: ${GRAPH_WIDTH * zoom}px; height: ${graphHeight * zoom}px">
 				<div class="pet-action-workflow__graph" data-action-workflow-graph style="width: ${GRAPH_WIDTH}px; height: ${graphHeight}px; transform: scale(${zoom});">
@@ -1108,6 +1124,56 @@ function setupActionWorkflowInteraction(
 			detail,
 		}));
 	};
+	let connection: {
+		pointerId: number;
+		token: PetTriggerToken;
+		source: HTMLElement;
+		active: boolean;
+	} | null = null;
+	let keyboardConnectionToken: PetTriggerToken | null = null;
+	const clearConnection = (): void => {
+		connection?.source.classList.remove('is-connecting');
+		canvasHost.querySelector<HTMLElement>('.is-drop-target')?.classList.remove('is-drop-target');
+		connection = null;
+		canvasHost.classList.remove('is-connecting');
+	};
+	const resolveTargetPort = (event: Event): HTMLElement | null => {
+		const pointer = 'clientX' in event && 'clientY' in event ? event as PointerEvent : null;
+		const eventTarget = event.target instanceof Element
+			? event.target.closest<HTMLElement>('[data-action-workflow-target-port]')
+			: null;
+		if (eventTarget) return eventTarget;
+		const pointed = pointer && typeof document.elementFromPoint === 'function'
+			? document.elementFromPoint(pointer.clientX, pointer.clientY)
+			: null;
+		return pointed instanceof Element
+			? pointed.closest<HTMLElement>('[data-action-workflow-target-port]')
+			: null;
+	};
+	const commitConnection = (target: HTMLElement | null): void => {
+		if (!connection || !editable) {
+			clearConnection();
+			return;
+		}
+		const actionGroupId = target?.dataset.actionWorkflowTargetPort;
+		const action = actionGroupId
+			? currentGroup().actions.find((candidate) => candidate.id === actionGroupId)
+			: undefined;
+		if (!actionGroupId || !action || !action.canBindToTriggers || action.id.startsWith('unbound-')) {
+			clearConnection();
+			return;
+		}
+		dispatchTriggerUpdate({
+			actionGroupId,
+			previousToken: null,
+			nextToken: connection.token,
+			nextActionGroupId: actionGroupId,
+			label: action.name,
+			operation: 'bind',
+		});
+		keyboardConnectionToken = null;
+		clearConnection();
+	};
 	const resolveInspectorActionName = (actionGroupId: string): string =>
 		currentGroup().actions.find((candidate) => candidate.id === actionGroupId)?.name ?? actionGroupId;
 
@@ -1192,7 +1258,7 @@ function setupActionWorkflowInteraction(
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-trigger-source-port], [data-action-workflow-target-port], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
 			: null;
 		if (!button) {
 			if (event.target instanceof Element && graphViewportFor(event.target)
@@ -1200,6 +1266,19 @@ function setupActionWorkflowInteraction(
 			return;
 		}
 		if (!(host.contains(button) || tabBarHost.contains(button))) return;
+		if (button.dataset.actionWorkflowTargetPort !== undefined) return;
+		if (button.dataset.actionWorkflowTriggerSourcePort !== undefined) {
+			if (button.dataset.actionWorkflowTriggerSourceBound === 'true') return;
+			const token = button.dataset.actionWorkflowTriggerSourcePort as PetTriggerToken;
+			const chain = currentGroup().chains.find((candidate) => candidate.trigger.token === token);
+			if (chain) {
+				selectedNodeId = chain.action.id.startsWith('unbound-') ? '' : chain.action.id;
+				renderInspectorSelection();
+				syncPlaybackControl();
+				renderCanvas();
+			}
+			return;
+		}
 		if (button.dataset.actionWorkflowUnbindEdge !== undefined) {
 			const chain = edgeContextChainId
 				? currentGroup().chains.find((candidate) => candidate.id === edgeContextChainId)
@@ -1396,6 +1475,14 @@ function setupActionWorkflowInteraction(
 	const graphViewportFor = (target: EventTarget | null): HTMLElement | null =>
 		target instanceof Element && !target.closest('.pet-action-workflow__unbound-triggers')
 			? target.closest<HTMLElement>('[data-action-workflow-graph-viewport]') : null;
+	const sourcePortFor = (target: EventTarget | null): HTMLElement | null =>
+		target instanceof Element
+			? target.closest<HTMLElement>('[data-action-workflow-trigger-source-port]')
+			: null;
+	const targetPortFor = (target: EventTarget | null): HTMLElement | null =>
+		target instanceof Element
+			? target.closest<HTMLElement>('[data-action-workflow-target-port]')
+			: null;
 	const finishCanvasDrag = (): void => {
 		const pointerId = drag?.pointerId;
 		if (drag?.active) suppressCanvasClick = true;
@@ -1405,12 +1492,39 @@ function setupActionWorkflowInteraction(
 	};
 	const handleCanvasPointerDown = (event: PointerEvent): void => {
 		suppressCanvasClick = false;
+		const source = sourcePortFor(event.target);
+		const token = source?.dataset.actionWorkflowTriggerSourcePort as PetTriggerToken | undefined;
+		if (editable && source && token && source.dataset.actionWorkflowTriggerSourceBound !== 'true' && event.isPrimary !== false) {
+			event.preventDefault();
+			event.stopPropagation();
+			connection = { pointerId: event.pointerId, token, source, active: false };
+			canvasHost.setPointerCapture?.(event.pointerId);
+			return;
+		}
 		if (drag || !graphViewportFor(event.target) || (event.button !== 0 && event.button !== 1) || event.isPrimary === false) return;
 		pinch = null;
 		drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false };
 		if (event.button === 1) event.preventDefault();
 	};
 	const handleCanvasPointerMove = (event: PointerEvent): void => {
+		const pendingConnection = connection;
+		if (pendingConnection !== null && event.pointerId === pendingConnection.pointerId) {
+			if (event.buttons === 0) {
+				clearConnection();
+				return;
+			}
+			if (!pendingConnection.active && Math.hypot(event.clientX - (pendingConnection.source.getBoundingClientRect().left + 8), event.clientY - (pendingConnection.source.getBoundingClientRect().top + 8)) >= 4) {
+				pendingConnection.active = true;
+				pendingConnection.source.classList.add('is-connecting');
+				canvasHost.classList.add('is-connecting');
+			}
+			if (pendingConnection.active) {
+				event.preventDefault();
+				canvasHost.querySelector<HTMLElement>('.is-drop-target')?.classList.remove('is-drop-target');
+				resolveTargetPort(event)?.classList.add('is-drop-target');
+			}
+			return;
+		}
 		if (!drag || event.pointerId !== drag.pointerId) return;
 		if (event.buttons === 0) { finishCanvasDrag(); return; }
 		const dx = event.clientX - drag.x;
@@ -1431,6 +1545,13 @@ function setupActionWorkflowInteraction(
 		persistWorkspaceState();
 	};
 	const handleCanvasPointerEnd = (event: PointerEvent): void => {
+		const pendingConnection = connection;
+		if (pendingConnection !== null && pendingConnection.pointerId === event.pointerId) {
+			const target = pendingConnection.active ? resolveTargetPort(event) : null;
+			commitConnection(target);
+			if (canvasHost.hasPointerCapture?.(event.pointerId)) canvasHost.releasePointerCapture(event.pointerId);
+			return;
+		}
 		if (drag?.pointerId === event.pointerId) finishCanvasDrag();
 	};
 	const handleCanvasClick = (event: MouseEvent): void => {
@@ -1528,6 +1649,28 @@ function setupActionWorkflowInteraction(
 		revealCanvasTarget(event.target);
 	};
 	const handleKeydown = (event: KeyboardEvent): void => {
+		const source = sourcePortFor(event.target);
+		const target = targetPortFor(event.target);
+		if ((event.key === 'Enter' || event.key === ' ') && source && editable && source.dataset.actionWorkflowTriggerSourceBound !== 'true') {
+			keyboardConnectionToken = source.dataset.actionWorkflowTriggerSourcePort as PetTriggerToken;
+			source.classList.add('is-connecting');
+			canvasHost.classList.add('is-connecting');
+			event.preventDefault();
+			return;
+		}
+		if ((event.key === 'Enter' || event.key === ' ') && target && keyboardConnectionToken) {
+			const token = keyboardConnectionToken;
+			const actionGroupId = target.dataset.actionWorkflowTargetPort;
+			const action = actionGroupId ? currentGroup().actions.find((candidate) => candidate.id === actionGroupId) : undefined;
+			if (action && action.canBindToTriggers) {
+				dispatchTriggerUpdate({ actionGroupId: action.id, previousToken: null, nextToken: token, nextActionGroupId: action.id, label: action.name, operation: 'bind' });
+			}
+			keyboardConnectionToken = null;
+			canvasHost.querySelector<HTMLElement>('.is-connecting')?.classList.remove('is-connecting');
+			canvasHost.classList.remove('is-connecting');
+			event.preventDefault();
+			return;
+		}
 		handleEdgeKeyboardContextMenu(event);
 		if (event.defaultPrevented) return;
 		if (event.key === 'Tab' && edgeContextMenu && !edgeContextMenu.hidden) {
@@ -1535,6 +1678,12 @@ function setupActionWorkflowInteraction(
 			return;
 		}
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		if (connection || keyboardConnectionToken) {
+			clearConnection();
+			keyboardConnectionToken = null;
+			event.preventDefault();
+			return;
+		}
 		if (edgeContextMenu && !edgeContextMenu.hidden) {
 			closeEdgeContextMenu(true);
 			event.preventDefault();
@@ -1566,6 +1715,8 @@ function setupActionWorkflowInteraction(
 	host.addEventListener('keydown', handleKeydown);
 	document.addEventListener('pointerdown', handleEdgeContextOutside, true);
 	canvasHost.addEventListener('pointerdown', handleCanvasPointerDown);
+	canvasHost.addEventListener('pointerup', handleCanvasPointerEnd);
+	canvasHost.addEventListener('pointercancel', handleCanvasPointerEnd);
 	canvasHost.addEventListener('lostpointercapture', finishCanvasDrag);
 	canvasHost.addEventListener('click', handleCanvasClick, true);
 	canvasHost.addEventListener('dragstart', handleCanvasDragStart);
@@ -1615,6 +1766,8 @@ function setupActionWorkflowInteraction(
 		host.removeEventListener('keydown', handleKeydown);
 		document.removeEventListener('pointerdown', handleEdgeContextOutside, true);
 		canvasHost.removeEventListener('pointerdown', handleCanvasPointerDown);
+		canvasHost.removeEventListener('pointerup', handleCanvasPointerEnd);
+		canvasHost.removeEventListener('pointercancel', handleCanvasPointerEnd);
 		canvasHost.removeEventListener('lostpointercapture', finishCanvasDrag);
 		canvasHost.removeEventListener('click', handleCanvasClick, true);
 		canvasHost.removeEventListener('dragstart', handleCanvasDragStart);

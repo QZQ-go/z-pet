@@ -30,6 +30,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0121](./doing/ZP-2026-0121-blueprint-controlled-trigger-port-binding.md) | 交互蓝图受控端口连线与关系编辑 | 2026-10-12 |
 | [ZP-2026-0097](./doing/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-11 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-08 |
 | [ZP-2026-0108](./doing/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-05 |
@@ -45,7 +46,6 @@
 | --- | --- | --- |
 | [ZP-2026-0118](./ready/ZP-2026-0118-chat-reliability-roadmap.md) | 桌宠聊天稳定性与表现联动收敛路线 | 2026-10-11 |
 | [ZP-2026-0118.4](./ready/ZP-2026-0118.4-interrupted-chat-recovery.md) | AI 聊天中断状态与可恢复重试 | 2026-10-11 |
-| [ZP-2026-0121](./ready/ZP-2026-0121-blueprint-controlled-trigger-port-binding.md) | 交互蓝图受控端口连线与关系编辑 | 2026-10-11 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-04 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
