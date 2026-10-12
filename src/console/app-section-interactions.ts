@@ -68,6 +68,7 @@ import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel"
 import { createTauriSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAnyAiConnection } from "../ai/ai-first-run-setup";
+import type { GalleryDeleteRequest } from "./surface-state";
 
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
@@ -218,6 +219,16 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setGalleryUsageFilter: (filter: PetGalleryUsageFilter) => void;
 	getGalleryPage: () => number;
 	setGalleryPage: (page: number) => void;
+	getGallerySelectionMode: () => boolean;
+	setGallerySelectionMode: (enabled: boolean) => void;
+	getGallerySelectedItemIds: () => readonly string[];
+	setGallerySelectedItemIds: (itemIds: readonly string[]) => void;
+	toggleGallerySelectedItemId: (itemId: string) => void;
+	clearGallerySelection: () => void;
+	getPendingGalleryDeleteRequest: () => GalleryDeleteRequest | null;
+	setPendingGalleryDeleteRequest: (request: GalleryDeleteRequest | null) => void;
+	getIsDeletingGalleryItems: () => boolean;
+	setIsDeletingGalleryItems: (isDeleting: boolean) => void;
 	getOpenSuiteMenuId: () => string | null;
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
@@ -300,6 +311,16 @@ export function mountActiveConsoleSectionInteractions({
 	setGalleryUsageFilter,
 	getGalleryPage,
 	setGalleryPage,
+	getGallerySelectionMode,
+	setGallerySelectionMode,
+	getGallerySelectedItemIds,
+	setGallerySelectedItemIds,
+	toggleGallerySelectedItemId,
+	clearGallerySelection,
+	getPendingGalleryDeleteRequest,
+	setPendingGalleryDeleteRequest,
+	getIsDeletingGalleryItems,
+	setIsDeletingGalleryItems,
 	getOpenSuiteMenuId,
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
@@ -752,6 +773,16 @@ export function mountActiveConsoleSectionInteractions({
 			setGalleryUsageFilter,
 			getGalleryPage,
 			setGalleryPage,
+			getGallerySelectionMode,
+			setGallerySelectionMode,
+			getGallerySelectedItemIds,
+			setGallerySelectedItemIds,
+			toggleGallerySelectedItemId,
+			clearGallerySelection,
+			getPendingGalleryDeleteRequest,
+			setPendingGalleryDeleteRequest,
+			getIsDeletingGalleryItems,
+			setIsDeletingGalleryItems,
 			syncMarkup,
 			toastController,
 		});

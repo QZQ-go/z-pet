@@ -4,7 +4,7 @@ Priority: P1
 Title: 图片库批量操作
 Owner: qzq
 Created: 2026-10-11
-Updated: 2026-10-11
+Updated: 2026-10-12
 Scope: console-gallery
 Source: user-request
 Parent: -
@@ -18,7 +18,7 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md
 
 ## 当前交接摘要
 
-开发方案已整理，任务进入可开工状态。本次提交方案与任务索引；实现阶段从状态层批量删除操作开始，再接选择态 UI，最后完成测试和视觉验收。
+批量选择、跨页全选、确认删除、目标套组绑定和最新引用重检已实现，任务进入 verifying。选择集合只存在于控制台 surface state；系统素材与全库引用素材不可选，删除只更新套组成员，不删除底层 user asset。待维护者复核当前分支，并处理环境相关的 Pi runtime 依赖审计 / 构建网络问题后再决定是否进入 done。
 
 ## 目标
 
@@ -69,10 +69,12 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md
 4. 增加渲染、surface state、交互挂载、偏好服务和 operations 测试，覆盖空选择、重复 / 已不存在 ID、外观和动作引用、其他套组引用、翻页 / 筛选全选、提交期间新增引用或切换套组、取消、重复确认、冲突及存储失败。
 5. 运行 `npm test`、`npm run build`、`npm run docs:check`，并按 UI workflow 在 `1100x760`、`820x620`、`560x420` 检查图库布局、弹窗、溢出、焦点和锁定提示。
 
-## 方案提交证据
+## 实现与验证证据（2026-10-12）
 
-- `npm run docs:index`：通过，已生成任务索引。
-- `npm run docs:check`：通过。
-- `npm run build`：通过；本次只提交方案，构建结果用于确认当前工作区基线可构建。
-- `npm test`：4219 passed、1 failed、1 skipped；唯一失败来自同时存在的 `ZP-2026-0120` 蓝图线路解除绑定改动，测试期望事件包含 `operation: "unbind"`，当前收到事件缺少该字段。图库相关 `src/console/gallery-panel.test.ts` 通过（21 tests）。该失败不归属于本方案，待对应蓝图任务修复后重新跑全量门禁。这里保留精确失败证据，不把全量测试误报为通过。
-- 视觉验收：本次未改变运行时 UI，因此不执行浏览器视觉验收；实现阶段按实施顺序中的三个 viewport 记录结果。
+- 状态层新增 `src/gallery/pet-gallery-batch-deletion.ts`，同步 service 与 repository operations 均按显式 `suiteId` 一次提交；CAS 重试重新收集全库引用，并清理兼容图库投影中的已删成员，不触发物理 asset 删除或 GC。
+- 控制台新增 surface selection state、跨页全选和冻结 `{ suiteId, itemIds }` 的确认弹窗；成功、无可删除项、冲突和存储失败均反馈，失败保留当前选择。系统素材与引用素材在渲染层和操作层双重保护；“未被动作组使用”改为“未被引用”。
+- `npx tsc --noEmit`：通过。
+- `npx vite build`：通过（2585 modules transformed）。`npm run build` 在 `build:pi` 的远程依赖 fetch 阶段失败，Node 报 `self-signed certificate`；不是 TypeScript / Vite 编译错误。
+- `npm test`：`4240 passed、8 skipped、1 failed`。唯一失败为 `ops/pi/build-runtime.test.mjs` 的既有依赖审计：`@earendil-works/chord@0.85.1` 未被锁定 / 审核；图库相关 `src/console/gallery-panel.test.ts` 为 23 tests 全部通过，批量 operations / service / surface-state 测试也通过。
+- `npm run docs:check`：通过；`git diff --check`：通过。
+- 浏览器 QA 使用 `http://127.0.0.1:1422/?view=console-smoke&section=gallery`。在 `1100x760`、`820x620`、`560x420` 下检查了 DOM 布局：页面宽度无横向溢出，选择工具栏在窄视口保持可见并换行；截图接口在当前 ego-browser 会话中因 `Page.captureScreenshot` 超时，未产生可持久化 PNG。烟雾 fixture 只有系统图库成员，因此全选按钮按预期禁用；确认弹窗的用户素材路径由渲染测试覆盖。

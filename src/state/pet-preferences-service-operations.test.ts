@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createFakePreferencesRepository } from './pet-preferences-repository-fake';
 import { encodePreferencesEnvelope } from './pet-preferences-envelope';
 import {
@@ -15,6 +15,7 @@ import {
   projectPetSuiteActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import { derivePetActionRoutesFromLegacy } from '../suite/pet-action-routes';
+import { setActiveSuiteInPreferences } from './pet-preferences-service-state';
 
 let operationCounter = 0;
 
@@ -340,6 +341,245 @@ describe('createPetPreferencesOperations', () => {
     if (outcome.status === 'conflict') {
       expect(outcome.reason).toBe('target-suite-missing');
     }
+  });
+
+  it('deletes a deduplicated batch with reliable removed, locked, and missing counts', async () => {
+    const { operations, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    const item = (id: string, src = `/${id}.webp`) => ({
+      id,
+      name: id,
+      originalImageName: `${id}.webp`,
+      userImageName: '',
+      src,
+      assetId: `user:gallery/${id}`,
+      suiteId,
+    });
+
+    await operations.appendSuiteGalleryItems(suiteId, [item('free'), item('locked')]);
+    await operations.setAppearanceSource('idle', '/locked.webp');
+
+    const outcome = await operations.deleteSuiteGalleryItems(suiteId, [
+      'free',
+      'free',
+      'locked',
+      'missing',
+    ]);
+
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.summary).toEqual({
+      requestedCount: 3,
+      removedCount: 1,
+      lockedCount: 1,
+      missingCount: 1,
+    });
+    expect(
+      outcome.snapshot.suiteLibrary.suites
+        .find((suite) => suite.id === suiteId)
+        ?.galleryItems.some((galleryItem) => galleryItem.id === 'free'),
+    ).toBe(false);
+    expect(
+      outcome.snapshot.suiteLibrary.suites
+        .find((suite) => suite.id === suiteId)
+        ?.galleryItems.some((galleryItem) => galleryItem.id === 'locked'),
+    ).toBe(true);
+  });
+
+  it('locks a target item referenced by another suite and binds deletion to the target suite', async () => {
+    const { operations, service } = await createMountedOperations();
+    const firstSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.appendSuiteGalleryItems(firstSuiteId, [{
+      id: 'shared-item',
+      name: 'shared-item',
+      originalImageName: 'shared-item.webp',
+      userImageName: '',
+      src: '/shared.webp',
+      assetId: 'user:gallery/shared',
+      suiteId: firstSuiteId,
+    }]);
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'add-second-suite-for-gallery-batch',
+      recompute: addSecondSuite,
+    });
+    await operations.setActiveSuiteId('second-suite');
+    await operations.setAppearanceSource('idle', '/shared.webp');
+
+    const outcome = await operations.deleteSuiteGalleryItems(firstSuiteId, ['shared-item']);
+
+    expect(outcome.status).toBe('unchanged');
+    if (outcome.status !== 'unchanged') return;
+    expect(outcome.summary).toEqual({
+      requestedCount: 1,
+      removedCount: 0,
+      lockedCount: 1,
+      missingCount: 0,
+    });
+    expect(
+      outcome.snapshot.suiteLibrary.suites
+        .find((suite) => suite.id === firstSuiteId)
+        ?.galleryItems.map((galleryItem) => galleryItem.id),
+    ).toContain('shared-item');
+  });
+
+  it('returns a target-suite conflict and preserves the request when the suite is removed', async () => {
+    const { operations, service } = await createMountedOperations();
+    const targetSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'add-second-suite-for-removal-conflict',
+      recompute: addSecondSuite,
+    });
+
+    const envelope = service.getSnapshot()!;
+    await operations.deleteSuite(targetSuiteId);
+    const outcome = await operations.deleteSuiteGalleryItems(targetSuiteId, ['item']);
+
+    expect(outcome.status).toBe('conflict');
+    if (outcome.status === 'conflict') {
+      expect(outcome.reason).toBe('target-suite-missing');
+      expect(outcome.snapshot.suiteLibrary.suites.some((suite) => suite.id === envelope.suiteLibrary.activeSuiteId)).toBe(false);
+    }
+  });
+
+  it('does not report a batch as committed when storage fails', async () => {
+    const { operations, repository, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.appendSuiteGalleryItems(suiteId, [{
+      id: 'storage-failure-item',
+      name: 'storage-failure-item',
+      originalImageName: 'storage-failure-item.webp',
+      userImageName: '',
+      src: '/storage-failure.webp',
+      assetId: 'user:gallery/storage-failure',
+      suiteId,
+    }]);
+    repository.setNextCommitFault('storage-failure');
+
+    const outcome = await operations.deleteSuiteGalleryItems(suiteId, ['storage-failure-item']);
+
+    expect(outcome.status).toBe('storage-failure');
+    expect(service.getSnapshot()!.suiteLibrary.suites
+      .find((suite) => suite.id === suiteId)
+      ?.galleryItems.some((galleryItem) => galleryItem.id === 'storage-failure-item')).toBe(true);
+  });
+
+  it('performs one repository submission for the batch and does not delete system items', async () => {
+    const { operations, repository, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.appendSuiteGalleryItems(suiteId, ['one', 'two'].map((id) => ({
+      id,
+      name: id,
+      originalImageName: `${id}.webp`,
+      userImageName: '',
+      src: `/${id}.webp`,
+      assetId: `user:gallery/${id}`,
+      suiteId,
+    })));
+    const systemItemId = 'unreferenced-system-item';
+    await operations.appendSuiteGalleryItems(suiteId, [{
+      id: systemItemId,
+      name: systemItemId,
+      originalImageName: 'system.webp',
+      userImageName: '',
+      src: '/system.webp',
+      assetId: 'system:bundled/test-system-item',
+      suiteId,
+    }]);
+    const commitSpy = vi.spyOn(repository, 'commit');
+
+    const outcome = await operations.deleteSuiteGalleryItems(suiteId, ['one', 'two', systemItemId]);
+
+    expect(commitSpy).toHaveBeenCalledTimes(1);
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.summary).toEqual({
+      requestedCount: 3,
+      removedCount: 2,
+      lockedCount: 1,
+      missingCount: 0,
+    });
+    expect(outcome.snapshot.suiteLibrary.suites
+      .find((suite) => suite.id === suiteId)
+      ?.galleryItems.some((item) => item.id === systemItemId)).toBe(true);
+  });
+
+  it('rechecks all-suite references after a CAS retry and keeps the original target suite', async () => {
+    const { operations, repository, service } = await createMountedOperations();
+    const targetSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.appendSuiteGalleryItems(targetSuiteId, ['newly-used', 'still-free'].map((id) => ({
+      id,
+      name: id,
+      originalImageName: `${id}.webp`,
+      userImageName: '',
+      src: `/${id}.webp`,
+      assetId: `user:gallery/${id}`,
+      suiteId: targetSuiteId,
+    })));
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-second-suite-for-gallery-conflict',
+      recompute: addSecondSuite,
+    });
+    const envelope = repository.readDecodedEnvelope()!;
+    const switched = setActiveSuiteInPreferences(envelope.preferences, 'second-suite');
+    const concurrent = {
+      ...switched,
+      appearanceSources: { ...switched.appearanceSources, idle: '/newly-used.webp' },
+      suiteLibrary: {
+        ...switched.suiteLibrary,
+        suites: switched.suiteLibrary.suites.map((suite) => suite.id === 'second-suite'
+          ? { ...suite, appearanceSources: { ...suite.appearanceSources, idle: '/newly-used.webp' } }
+          : suite),
+      },
+    };
+    repository.writeCanonicalRaw(encodePreferencesEnvelope({
+      ...envelope,
+      revision: envelope.revision + 1,
+      revisionWatermark: envelope.revision + 1,
+      updatedAt: '2026-10-11T00:00:01Z',
+      preferences: concurrent,
+    }));
+    const commitSpy = vi.spyOn(repository, 'commit');
+
+    const outcome = await operations.deleteSuiteGalleryItems(targetSuiteId, ['newly-used', 'still-free']);
+
+    expect(commitSpy).toHaveBeenCalledTimes(2);
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.snapshot.suiteLibrary.activeSuiteId).toBe('second-suite');
+    expect(outcome.summary).toEqual({
+      requestedCount: 2,
+      removedCount: 1,
+      lockedCount: 1,
+      missingCount: 0,
+    });
+    expect(outcome.snapshot.suiteLibrary.suites
+      .find((suite) => suite.id === targetSuiteId)
+      ?.galleryItems.map((item) => item.id)).toContain('newly-used');
+    expect(outcome.snapshot.suiteLibrary.suites
+      .find((suite) => suite.id === targetSuiteId)
+      ?.galleryItems.map((item) => item.id)).not.toContain('still-free');
+  });
+
+  it('reports unchanged with zero deletions for an empty or missing-only batch', async () => {
+    const { operations, repository, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    const commitSpy = vi.spyOn(repository, 'commit');
+
+    const empty = await operations.deleteSuiteGalleryItems(suiteId, []);
+    const missing = await operations.deleteSuiteGalleryItems(suiteId, ['gone', 'gone']);
+
+    expect(empty.status).toBe('unchanged');
+    if (empty.status === 'unchanged') {
+      expect(empty.summary).toEqual({ requestedCount: 0, removedCount: 0, lockedCount: 0, missingCount: 0 });
+    }
+    expect(missing.status).toBe('unchanged');
+    if (missing.status === 'unchanged') {
+      expect(missing.summary).toEqual({ requestedCount: 1, removedCount: 0, lockedCount: 0, missingCount: 1 });
+    }
+    expect(commitSpy).not.toHaveBeenCalled();
   });
 
   it('assigns a fresh suite id when an imported suite id collides', async () => {

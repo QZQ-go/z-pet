@@ -10,6 +10,7 @@ import {
   collectGalleryAssetUsage,
   resolveGalleryItemUsage,
 } from '../gallery/pet-gallery-usage';
+import { planPetGalleryBatchDeletion, pruneBatchDeletedGalleryLegacyItems } from '../gallery/pet-gallery-batch-deletion';
 import {
   loadPetPreferences,
   PREFERENCES_KEY,
@@ -82,6 +83,7 @@ export interface PetPreferencesService {
   deleteCreatedActionGroup(actionGroupId: string): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
   appendSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): PetPreferences;
+  deleteSuiteGalleryItems(suiteId: string, itemIds: readonly string[]): PetPreferences;
   setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
   deleteGalleryItem(itemId: string): PetPreferences;
   setGallerySystemItemName(itemId: string, name: string): PetPreferences;
@@ -567,6 +569,42 @@ export function createPetPreferencesService({
             ),
           },
         };
+      });
+    },
+    deleteSuiteGalleryItems(suiteId, itemIds) {
+      return commit((currentSnapshot) => {
+        const plan = planPetGalleryBatchDeletion(
+          currentSnapshot,
+          suiteId,
+          itemIds,
+          { installedAssetRegistry },
+        );
+        if (!plan) {
+          throw new Error('Target suite no longer exists');
+        }
+
+        if (plan.summary.removedCount === 0) {
+          return currentSnapshot;
+        }
+
+        if (suiteId === currentSnapshot.suiteLibrary.activeSuiteId) {
+          return pruneBatchDeletedGalleryLegacyItems(
+            updateActiveSuiteGalleryItems(currentSnapshot, plan.nextGalleryItems),
+            plan,
+          );
+        }
+
+        return pruneBatchDeletedGalleryLegacyItems({
+          ...currentSnapshot,
+          suiteLibrary: {
+            ...currentSnapshot.suiteLibrary,
+            suites: currentSnapshot.suiteLibrary.suites.map((suite) =>
+              suite.id === suiteId
+                ? { ...suite, galleryItems: plan.nextGalleryItems }
+                : suite,
+            ),
+          },
+        }, plan);
       });
     },
     setGalleryItemUserImageName(itemId, userImageName) {

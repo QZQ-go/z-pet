@@ -21,6 +21,7 @@ import {
 	setActiveSuiteInPreferences,
 } from "../state/pet-preferences-service-state";
 import { commitSandboxPreferencesFromAnotherWindow } from "../pet-app/test-helpers";
+import { renderGalleryPanel } from "./panels";
 
 const {
 	openPetGalleryPreviewWindowMock,
@@ -90,6 +91,111 @@ describe("gallery-panel", () => {
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("renders batch selection controls with protected gallery members disabled", () => {
+		const root = document.createElement("div");
+		root.innerHTML = renderGalleryPanel({
+			systemItems: [],
+			galleryItems: [
+				{
+					id: "free",
+					name: "Free",
+					originalImageName: "free.webp",
+					userImageName: "",
+					src: "/free.webp",
+					assetId: "user:free",
+				},
+				{
+					id: "locked",
+					name: "Locked",
+					originalImageName: "locked.webp",
+					userImageName: "",
+					src: "/locked.webp",
+					assetId: "user:locked",
+				},
+				{
+					id: "system",
+					name: "System",
+					originalImageName: "system.webp",
+					userImageName: "",
+					src: "/system.webp",
+					assetId: "system:bundled/test",
+				},
+			],
+			usage: {
+				byAssetId: {
+					"user:locked": { active: true, locked: true, references: [] },
+				},
+				bySrc: {},
+			},
+			openMenuId: null,
+			usageFilter: "all",
+			activePage: 1,
+			selectionMode: true,
+			selectionSuiteId: "suite-1",
+			selectedItemIds: ["free"],
+			pendingDeleteRequest: { suiteId: "suite-1", itemIds: ["free"] },
+			isDeletingGalleryItems: false,
+			activeSuiteName: "Test suite",
+			preferencesSnapshot: { gallerySystemItemNames: {} },
+		});
+
+		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 1 项");
+		expect(root.querySelector("[data-gallery-toolbar]")?.getAttribute("data-gallery-selectable-ids")).toBe("free");
+		expect(root.querySelector<HTMLInputElement>('[data-gallery-selection-item="free"]')?.checked).toBe(true);
+		expect(root.querySelector<HTMLInputElement>('[data-gallery-selection-item="locked"]')?.disabled).toBe(true);
+		expect(root.querySelector<HTMLInputElement>('[data-gallery-selection-item="system"]')?.disabled).toBe(true);
+		expect(root.querySelector("[data-gallery-delete-modal]")?.textContent).toContain("Test suite");
+		expect(root.querySelector("[data-gallery-delete-confirm]")?.textContent).toContain("确认删除");
+	});
+
+	it("selects across pages and confirms one frozen gallery deletion request", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const galleryItems = Array.from({ length: 26 }, (_, index) => ({
+			id: `candidate-${index + 1}`,
+			name: `Candidate ${index + 1}`,
+			originalImageName: `candidate-${index + 1}.webp`,
+			userImageName: "",
+			src: `/candidate-${index + 1}.webp`,
+			suiteId: "batch-suite",
+		}));
+		const preferences = loadPetPreferences(storage);
+		const suite = { ...createBlankSuite(preferences, "Batch suite"), id: "batch-suite", galleryItems };
+		await seedSandboxPreferences(storage, {
+			...preferences,
+			...suite,
+			suiteLibrary: { activeSuiteId: suite.id, suites: [suite] },
+			localAppState: { ...preferences.localAppState, galleryItems },
+		});
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-gallery-toolbar-menu-trigger]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-gallery-toolbar-select]")?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-toggle="candidate-1"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-pagination="next"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-toggle="candidate-26"]')?.click();
+		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 2 项");
+		root.querySelector<HTMLButtonElement>("[data-gallery-selection-select-all]")?.click();
+		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 26 项");
+		root.querySelector<HTMLButtonElement>("[data-gallery-selection-delete]")?.click();
+		expect(root.querySelector("[data-gallery-delete-dialog]")?.textContent).toContain("删除 26 项图片");
+		expect(document.activeElement).toBe(root.querySelector("[data-gallery-delete-dialog] [data-gallery-delete-cancel]"));
+		root.querySelector<HTMLButtonElement>("[data-gallery-delete-dialog] [data-gallery-delete-cancel]")?.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+		expect(root.querySelector("[data-gallery-delete-dialog]")).toBeNull();
+		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 26 项");
+		expect(document.activeElement).toBe(root.querySelector("[data-gallery-selection-delete]"));
+		root.querySelector<HTMLButtonElement>("[data-gallery-selection-delete]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-gallery-delete-confirm]")?.click();
+		await flushMicrotasks(16);
+		expect(root.querySelector("[data-gallery-selection-toolbar]")).toBeNull();
+		expect(readSandboxPreferences(storage).suiteLibrary.suites[0].galleryItems).toEqual([]);
+		expect(toastControllerShowMock).toHaveBeenLastCalledWith(expect.objectContaining({ title: "图片库已更新" }));
 	});
 
 	it("renders the gallery as a flat image-first grid with centered captions and read-only system menus", async () => {

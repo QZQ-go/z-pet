@@ -118,6 +118,11 @@ describe("console app render model", () => {
 		expect(model.openGalleryMenuId).toBe("gallery-item-1");
 		expect(model.galleryUsageFilter).toBe("action-group-unused");
 		expect(model.galleryPage).toBe(2);
+		expect(model.gallerySelectionMode).toBe(false);
+		expect(model.gallerySelectionSuiteId).toBeNull();
+		expect(model.gallerySelectedItemIds).toEqual([]);
+		expect(model.pendingGalleryDeleteRequest).toBeNull();
+		expect(model.isDeletingGalleryItems).toBe(false);
 		expect(model.openActionGroupMenuId).toBe("rest-phone");
 		expect(model.activeActionEditorAssetsPage).toBe("picker");
 		expect(model.activeActionEditorPickerActionGroupId).toBe("rest-phone");
