@@ -307,7 +307,7 @@ export async function mountQuickInputView(
 					<button class="pet-ui-icon-button quick-input-surface__close" type="button" data-quick-input-close aria-label="收起快速输入" title="收起">×</button>
 			</header>
 			<textarea id="quick-input-text" class="pet-ui-textarea pet-ui-textarea--quiet quick-input-surface__textarea" data-quick-input-text
-				rows="3" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
+				rows="2" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
 			<div class="quick-input-surface__footer">
 				<span class="quick-input-surface__status" data-quick-input-status role="status" aria-live="polite"></span>
 				<div class="quick-input-surface__actions">

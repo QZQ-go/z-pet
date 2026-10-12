@@ -35,7 +35,9 @@ const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1280;
 const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 860;
 
 const PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH: u32 = 480;
-const PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT: u32 = 180;
+// 200px 高度承接单行头部 + 两行输入区：180px 时代头部两行堆叠挤压输入框，
+// rows=3 的空内容高度超过剩余空间，Windows 上 textarea 常驻滚动条。
+const PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT: u32 = 200;
 
 pub(crate) fn handle_page_load<R: Runtime>(
     webview: &tauri::Webview<R>,
@@ -1072,11 +1074,11 @@ mod tests {
         assert_eq!(config.section, None);
         assert_eq!(config.title, "z-pet Quick Input");
         assert_eq!(config.default_width, 480);
-        assert_eq!(config.default_height, 180);
+        assert_eq!(config.default_height, 200);
         assert_eq!(config.min_width, 480);
-        assert_eq!(config.min_height, 180);
+        assert_eq!(config.min_height, 200);
         assert_eq!(config.max_width, 480);
-        assert_eq!(config.max_height, 180);
+        assert_eq!(config.max_height, 200);
         assert!(config.center);
         assert!(!config.resizable);
         assert!(!config.decorations);

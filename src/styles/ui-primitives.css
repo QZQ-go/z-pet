@@ -561,6 +561,10 @@
 .pet-ui-textarea--quiet {
   border-color: transparent;
   background: color-mix(in srgb, var(--pet-ui-surface-inset) 72%, transparent);
+  /* 低噪音滚动条与聊天历史同语言：默认透明，仅悬停 / 聚焦且内容溢出时显形，
+     避免紧凑输入区（快捷输入、traits 表单）常驻一根实体滑块。 */
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
   transition:
     background-color var(--pet-ui-motion-fast),
     border-color var(--pet-ui-motion-fast),
@@ -570,6 +574,26 @@
   border-color: color-mix(in srgb, var(--pet-ui-accent) 45%, transparent);
   background: var(--pet-ui-surface-raised);
   box-shadow: var(--pet-ui-focus-ring);
+}
+.pet-ui-textarea--quiet::-webkit-scrollbar {
+  width: 8px;
+}
+.pet-ui-textarea--quiet::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pet-ui-textarea--quiet::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-clip: content-box;
+}
+.pet-ui-textarea--quiet:hover,
+.pet-ui-textarea--quiet:focus {
+  scrollbar-color: color-mix(in srgb, var(--pet-ui-text) 18%, transparent) transparent;
+}
+.pet-ui-textarea--quiet:hover::-webkit-scrollbar-thumb,
+.pet-ui-textarea--quiet:focus::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--pet-ui-text) 18%, transparent);
 }
 /* ZP-2026-0097.5 批次 B：field 内 range / output 的最小共享基线。
    range 只声明 canonical accent，不绘制 track / thumb（聊天舞台等自绘滑杆仍是领域 owner）；
@@ -726,7 +750,7 @@
   border: 1px solid var(--pet-ui-border);
   border-radius: var(--pet-ui-select-menu-list-radius, 12px);
   background: var(--pet-ui-overlay-surface);
-  box-shadow: var(--pet-ui-shadow-card);
+  box-shadow: var(--pet-ui-shadow-floating);
   backdrop-filter: blur(16px) saturate(135%);
   -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
@@ -1265,7 +1289,7 @@
   border: 1px solid var(--pet-ui-border);
   border-radius: 12px;
   background: var(--pet-ui-overlay-surface);
-  box-shadow: var(--pet-ui-shadow-card);
+  box-shadow: var(--pet-ui-shadow-floating);
   backdrop-filter: blur(16px) saturate(135%);
   -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
