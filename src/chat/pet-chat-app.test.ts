@@ -4732,6 +4732,12 @@ describe("pet-chat-app", () => {
 						},
 					},
 					{
+						type: "chat-text-delta",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
+						delta: "动作完成。",
+					},
+					{
 						type: "chat-completed",
 						conversationId: input.conversationId ?? "chat-1",
 						messageId: input.messageId ?? "reply-1",
@@ -4765,7 +4771,7 @@ describe("pet-chat-app", () => {
 			expect(events[0]).not.toHaveProperty("messageId");
 		});
 		expect(onPetActionSuggested).toHaveBeenCalledTimes(1);
-		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(2);
 	});
 
 	it("renders a recoverable AI chat failure without leaking raw provider details", async () => {
@@ -5003,7 +5009,7 @@ describe("pet-chat-app", () => {
 
 		await vi.waitFor(() => expect(root.textContent).toContain("这次连上了。"));
 
-		expect(root.textContent).not.toContain("现在暂时连不上 AI 服务");
+  expect(root.textContent).toContain("现在暂时连不上 AI 服务");
 		expect(submittedMessages).toEqual([
 			[{ role: "user", content: "在吗？" }],
 			[{ role: "user", content: "在吗？" }],

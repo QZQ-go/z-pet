@@ -466,6 +466,7 @@ mod messages {
                 expected_history_revision: None,
                 session_id: "session-1".to_string(),
                 message_id: assistant_message.id.clone(),
+                include_in_ai_history: None,
                 content: "收到，我们先把 repository contract 和 schema registry 稳住。".to_string(),
                 updated_at: Some("2026-05-25T01:03:00.000Z".to_string()),
                 metadata: None,

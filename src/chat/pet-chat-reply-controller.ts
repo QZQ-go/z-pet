@@ -16,8 +16,8 @@ import {
 } from './pet-chat-ai-message-projection';
 import { createAiChatRoundTraceId, type AppendAiChatTraceInput } from './pet-chat-observability';
 import {
-	appendAssistantErrorMessage,
 	appendAssistantMessage,
+	createAiFailureMessageMetadata,
 } from './pet-chat-reply-message';
 import {
 	getErrorRuntimeStatus,
@@ -212,13 +212,13 @@ export function handlePetChatReplyEvent({
 
 	if (event.type === 'chat-cancelled') {
 		const effects: PetChatReplyControllerEffect[] = [];
-		if (state.assistantMessage) {
-			state.assistantMessage.includeInAiHistory = false;
-			state.assistantMessage.metadata = { ...state.assistantMessage.metadata, status: 'cancelled', interruptionReason: event.reason };
-			effects.push({ type: 'update-message-content', message: state.assistantMessage });
-		}
+		const assistantMessage = state.assistantMessage ?? appendAssistantMessage({ session, id: createMessageId(), text: '', now });
+		assistantMessage.includeInAiHistory = false;
+		assistantMessage.metadata = { ...assistantMessage.metadata,
+			status: event.reason === 'user-stop' ? 'cancelled' : 'interrupted', interruptionReason: event.reason };
+		effects.push({ type: state.assistantMessage ? 'update-message-content' : 'append-message', message: assistantMessage });
 		return {
-			state: { ...state, isThinking: false, pendingWhitespace: undefined, runtimeStatus: resetRuntimeStatus() },
+			state: { ...state, assistantMessage, isThinking: false, pendingWhitespace: undefined, runtimeStatus: resetRuntimeStatus() },
 			effects,
 			shouldRender: true,
 			shouldStop: true,
@@ -226,23 +226,15 @@ export function handlePetChatReplyEvent({
 	}
 
 	if (event.type === 'chat-failed') {
-		const errorMessage = appendAssistantErrorMessage({
-			session,
-			id: createMessageId(),
-			event,
-			now,
-		});
-		errorMessage.metadata = { ...errorMessage.metadata, status: 'failed' };
-
-		if (state.assistantMessage) {
-			state.assistantMessage.includeInAiHistory = false;
-			state.assistantMessage.metadata = { ...state.assistantMessage.metadata, status: 'failed' };
-		}
-		const effects: PetChatReplyControllerEffect[] = [{ type: 'append-message', message: errorMessage }];
-		if (state.assistantMessage) effects.push({ type: 'update-message-content', message: state.assistantMessage });
+		const assistantMessage = state.assistantMessage ?? appendAssistantMessage({ session, id: createMessageId(), text: '', now });
+		assistantMessage.includeInAiHistory = false;
+		assistantMessage.errorKind = event.error;
+		assistantMessage.metadata = { ...assistantMessage.metadata, ...createAiFailureMessageMetadata(event), status: 'failed' };
+		const effects: PetChatReplyControllerEffect[] = [{ type: state.assistantMessage ? 'update-message-content' : 'append-message', message: assistantMessage }];
 		return {
 			state: {
 				...state,
+				assistantMessage,
 				isThinking: false,
 				runtimeStatus: getErrorRuntimeStatus(event.error), pendingWhitespace: undefined,
 			},
@@ -263,7 +255,7 @@ export function handlePetChatReplyEvent({
 				{
 					type: 'persist-emotion-suggestion',
 					event,
-					assistantMessage: state.assistantMessage,
+					assistantMessage: state.assistantMessage?.text.trim() ? state.assistantMessage : undefined,
 				},
 				{
 					type: 'notify-emotion-suggestion',
@@ -286,7 +278,7 @@ export function handlePetChatReplyEvent({
 				{
 					type: 'persist-action-suggestion',
 					event,
-					assistantMessage: state.assistantMessage,
+					assistantMessage: state.assistantMessage?.text.trim() ? state.assistantMessage : undefined,
 				},
 			],
 			shouldRender: false,
@@ -299,6 +291,7 @@ export function handlePetChatReplyEvent({
 	}
 	const effects: PetChatReplyControllerEffect[] = [];
 	if (state.assistantMessage) {
+		state.assistantMessage.includeInAiHistory = true;
 		state.assistantMessage.metadata = { ...state.assistantMessage.metadata, status: 'completed' };
 		effects.push({ type: 'update-message-content', message: state.assistantMessage });
 	}
@@ -355,6 +348,7 @@ export interface CreatePetChatReplyControllerOptions {
 	routePresenceFeedback: (event: AiChatEvent) => void;
 	appendTrace: (input: AppendAiChatTraceInput) => void;
 	applyEffects: (session: PetChatSession, effects: readonly PetChatReplyControllerEffect[]) => void;
+	prepareReply?: (session: PetChatSession) => Promise<void>;
 	renderStreamingMessage?: (session: PetChatSession, message: PetChatMessage) => void;
 	finishStreamingMessage?: (session: PetChatSession, messageId: string) => void;
 	onContextBudget?: (session: PetChatSession, messageId: string, budget: ConversationContextBudget) => void;
@@ -364,8 +358,8 @@ export interface CreatePetChatReplyControllerOptions {
 }
 
 export interface PetChatReplyController {
-	queueAiReply(sessionId: string, turnId?: string): Promise<void>;
-	queueSimulatedReply(sessionId: string, turnId?: string): void;
+	queueAiReply(sessionId: string, turnId?: string, userMessageId?: string): Promise<void>;
+	queueSimulatedReply(sessionId: string, turnId?: string, userMessageId?: string): void;
 	cancelReply(sessionId?: string, reason?: AiChatCancellationReason): void;
 	dispose(): void;
 }
@@ -385,6 +379,7 @@ export function createPetChatReplyController({
 	routePresenceFeedback,
 	appendTrace,
 	applyEffects,
+	prepareReply,
 	renderStreamingMessage,
 	finishStreamingMessage,
 	onContextBudget,
@@ -445,8 +440,7 @@ export function createPetChatReplyController({
 
 	function settle(run: ActiveRun, event: AiChatEvent): void {
 		if (isAiChatTerminalPhase(run.state.phase ?? 'starting')) return;
-		const observedEvent = event;
-		if (event.type === 'chat-completed' && !run.state.assistantMessage && !run.state.hasSideEffectSuggestion) {
+		if (event.type === 'chat-completed' && !run.state.assistantMessage?.text.trim()) {
 			event = { type: 'chat-failed', conversationId: run.session.id, messageId: run.messageId,
 				turnId: run.turnId, error: 'unknown', recoverable: true };
 		}
@@ -455,7 +449,7 @@ export function createPetChatReplyController({
 		run.state = result.state;
 		if (activeRuns.get(run.session.id) === run) activeRuns.delete(run.session.id);
 		traceChatLifecycleEvent(event);
-		routePresenceFeedback(observedEvent);
+		routePresenceFeedback(event);
 		applyEventResult(run.session, result);
 		finishStreamingMessage?.(run.session, run.messageId);
 		if (event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled') {
@@ -471,19 +465,23 @@ export function createPetChatReplyController({
 			messageId: run.messageId, turnId: run.turnId, reason });
 	}
 
-	function beginRun(session: PetChatSession, turnId = `turn-${crypto.randomUUID()}`): ActiveRun {
+	function beginRun(session: PetChatSession, turnId = `turn-${crypto.randomUUID()}`, userMessageId?: string): ActiveRun {
 		const previous = activeRuns.get(session.id);
 		if (previous) cancelRun(previous, 'superseded');
+		const messageId = userMessageId ?? [...session.messages].reverse().find(message => message.role === 'user')?.id ?? session.id;
+		const message = appendAssistantMessage({ session, id: createMessageId(), text: '', includeInAiHistory: false });
+		message.metadata = { status: 'streaming' };
 		const run: ActiveRun = {
 			controller: new AbortController(), turnId, session,
-			messageId: getCurrentMessageId(session) ?? session.id,
-			state: { phase: 'starting', isThinking: true, runtimeStatus: getRuntimeStatus() },
+			messageId,
+			state: { phase: 'starting', isThinking: true, runtimeStatus: getRuntimeStatus(), assistantMessage: message },
 		};
 		activeRuns.set(session.id, run);
+		applyEffects(session, [{ type: 'append-message', message }]);
 		return run;
 	}
 
-	async function queueAiReply(sessionId: string, turnId?: string): Promise<void> {
+	async function queueAiReply(sessionId: string, turnId?: string, userMessageId?: string): Promise<void> {
 		if (disposed || (!respond && !createResponder)) {
 			return;
 		}
@@ -493,15 +491,18 @@ export function createPetChatReplyController({
 			return;
 		}
 
-		const run = beginRun(session, turnId);
+		const run = beginRun(session, turnId, userMessageId);
 		const { controller: runController, messageId } = run;
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
-		const projection = assembleAiContextFromSession(session);
+		const userIndex = session.messages.findIndex((message) => message.id === messageId);
+		const projection = assembleAiContextFromSession({ ...session, messages: session.messages.slice(0, userIndex + 1), currentMessageId: messageId });
 		const aiMessages = projection.messages;
 		const aiSettings = getAiSettings();
 		let started = false;
 
 		try {
+			if (prepareReply) await prepareReply(session);
+			if (!isCurrentRun(run) || runController.signal.aborted) return;
 			const activeRespond = createResponder && aiSettings
 				? await createResponder(aiSettings)
 				: respond;
@@ -594,23 +595,17 @@ export function createPetChatReplyController({
 		}
 	}
 
-	function queueSimulatedReply(sessionId: string, turnId?: string): void {
+	function queueSimulatedReply(sessionId: string, turnId?: string, userMessageId?: string): void {
 		if (disposed) return;
 		const session = getSessionById(sessionId);
 		if (!session) return;
-		const run = beginRun(session, turnId);
+		const run = beginRun(session, turnId, userMessageId);
 		setTimeout(() => {
 			if (run.controller.signal.aborted || !isCurrentRun(run)) {
 				return;
 			}
 
-			const message = appendAssistantMessage({
-				session,
-				id: createMessageId(),
-				text: SIMULATED_REPLY,
-			});
-			applyEffects(session, [{ type: 'append-message', message }]);
-			run.state.assistantMessage = message;
+			run.state.assistantMessage!.text = SIMULATED_REPLY;
 			settle(run, { type: 'chat-completed', conversationId: session.id,
 				messageId: run.messageId, turnId: run.turnId });
 		}, SIMULATED_REPLY_DELAY_MS);

@@ -148,6 +148,7 @@ pub(crate) struct ChatUpdateMessageContentInput {
     content: String,
     updated_at: Option<String>,
     metadata: Option<ChatMessageMetadata>,
+    include_in_ai_history: Option<bool>,
 }
 
 #[derive(Deserialize)]

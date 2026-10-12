@@ -47,7 +47,8 @@ export function assembleAiContextFromSession(
 	options: AiContextBudgetOptions = {},
 ): AiContextAssembly {
 	const currentMessageId = getCurrentMessageId(session);
-	const candidates = getVisibleMessages(session).filter((message) => message.includeInAiHistory);
+	const candidates = getVisibleMessages(session).filter((message) => message.includeInAiHistory
+		&& (!message.metadata?.status || message.metadata.status === 'completed'));
 	const projected = candidates.map((message) => createAiMessage(message, message.id === currentMessageId));
 	const currentIndex = candidates.findIndex((message) => message.id === currentMessageId);
 	return assembleAiContextMessages(projected, {

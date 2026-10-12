@@ -55,6 +55,7 @@ import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { escapeHtml } from './chat-html';
 import { createMessageCopyFeedback } from './pet-chat-message-actions';
+import { getChatRecoveryTarget, isRecoverableChatMessage } from './pet-chat-recovery';
 import { createTauriAssistantClient, isAssistantDesktopAvailable, type AssistantAppToolClient, type AssistantClient } from '../assistant/assistant-client';
 import { createAssistantAppToolExecutor } from '../assistant/assistant-app-tools';
 import { openPetAssistantSpaceWindow, type PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
@@ -684,6 +685,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     routePresenceFeedback,
     appendTrace,
     applyEffects: applyReplyControllerEffects,
+    prepareReply: session => persistence.flush(session.id),
 		renderStreamingMessage: scheduleStreamingMessageRender,
 		finishStreamingMessage,
     onContextBudget: (session, messageId, budget) => {
@@ -1658,6 +1660,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   function renderRegenerationNotice(messageId: string): string {
     if (pendingRegeneration !== messageId) return '';
     const messages = getActiveSession().messages;
+    const recovery = getChatRecoveryTarget(getActiveSession(), messageId);
+    if (recovery) return `<div class="pet-chat-history-notice" role="region" aria-label="重新生成确认">重试会移除后续 ${recovery.followingCount} 条消息，保留本轮未完成回复。已执行的操作不会撤销。<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-regenerate-cancel type="button">取消</button><button class="pet-ui-pill-action" data-chat-fork-message data-chat-message-id="${escapeHtml(messageId)}" type="button">先创建分支</button><button class="pet-ui-pill-action" data-chat-regenerate-confirm type="button"${historyMutation ? ' disabled' : ''}>重试</button></div></div>`;
     const count = messages.length - messages.findIndex((message) => message.id === messageId) - 1;
     return `<div class="pet-chat-history-notice" role="region" aria-label="重新生成确认">重新生成会移除这条回复和之后的 ${count} 条消息。已执行的操作不会撤销。<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-regenerate-cancel type="button">取消</button><button class="pet-ui-pill-action" data-chat-fork-message data-chat-message-id="${escapeHtml(messageId)}" type="button">先创建分支</button><button class="pet-ui-pill-action" data-chat-regenerate-confirm type="button"${historyMutation ? ' disabled' : ''}>重新生成</button></div></div>`;
   }
@@ -1884,7 +1888,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
 				shouldShowIntro,
-				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => renderMessage(message, companionIdentity, { editing: messageEditing, busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) }) + (message.role === 'user' ? assistant.activityHtml(message.id) : '') + renderRegenerationNotice(message.id)).join(''),
+				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) }) + (message.role === 'user' ? assistant.activityHtml(message.id) : '') + renderRegenerationNotice(message.id)).join(''),
 				typingMessageHtml: isThinking
 					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
@@ -2834,11 +2838,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     });
   }
 
-  function startReplyForSession(session: PetChatSession): void {
+  function startReplyForSession(session: PetChatSession, userMessageId = getCurrentMessageId(session)): void {
     if (getReadiness().status !== 'ready') { render(); return; }
     historyNotice = undefined;
     pendingRegeneration = undefined;
-    const userId = getCurrentMessageId(session);
+    const userId = userMessageId;
     if (userId) {
       workRequests.delete(`${session.id}/${userId}`);
       assistant.beginAttempt(userId);
@@ -2847,32 +2851,34 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     runtimeStatus = getSubmittedThinkingRuntimeStatus();
     render();
     const turnId = `turn-${crypto.randomUUID()}`;
-    const localThinkingEvent = createLocalThinkingStartedEvent(session, turnId);
+    const localThinkingEvent = createLocalThinkingStartedEvent({ ...session, currentMessageId: userId }, turnId);
     traceChatLifecycleEvent(localThinkingEvent);
     routePresenceFeedback(localThinkingEvent);
 
     if (respond || createResponder) {
-      void replyController.queueAiReply(session.id, turnId);
+      void replyController.queueAiReply(session.id, turnId, userId);
       return;
     }
 
-    replyController.queueSimulatedReply(session.id, turnId);
+    replyController.queueSimulatedReply(session.id, turnId, userId);
   }
 
   async function retryFromMessage(messageId: string, confirmed = false): Promise<void> {
-    if (messageEditing || historyMutation || thinkingSessionId || isConnectionIntentPending() || connectionIntentFailure) return;
+    if (messageEditing || historyMutation || thinkingSessionId || isCheckingSubmission || isConnectionIntentPending() || connectionIntentFailure) return;
     const session = getActiveSession();
     const index = session.messages.findIndex((message) => message.id === messageId && message.role === 'pet');
     if (index < 0 || !isSessionUsableForCurrentSuite(session)) return;
-    if (index < session.messages.length - 1 && !confirmed) {
+    const recovery = getChatRecoveryTarget(session, messageId);
+    if (isRecoverableChatMessage(session.messages[index]) && !recovery) return;
+    if ((recovery ? recovery.followingCount > 0 : index < session.messages.length - 1) && !confirmed) {
       pendingRegeneration = messageId;
       render({ preserveMessageScroll: true });
       root.querySelector<HTMLButtonElement>('[data-chat-regenerate-confirm]')?.focus({ preventScroll: true });
       return;
     }
     const submittedSettings = settingsKey();
-    if (!await prepareChatSubmission() || activeSessionId !== session.id || submittedSettings !== settingsKey()) return;
-    if (session.messages[index - 1]?.attachments?.length && !getActiveRouteVisionCapability()) {
+    if (!await prepareChatSubmission() || activeSessionId !== session.id || getActiveSession() !== session || historyMutation || thinkingSessionId || submittedSettings !== settingsKey()) return;
+    if ((recovery?.userMessage ?? session.messages[index - 1])?.attachments?.length && !getActiveRouteVisionCapability()) {
       historyNotice = '当前模型还不能看图，原对话已保留；请换成支持视觉的模型后重试。';
       render({ preserveMessageScroll: true });
       return;
@@ -2881,10 +2887,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     historyNotice = undefined;
     render({ preserveMessageScroll: true });
     try {
-      const next = await resolveSessionAttachmentSources(await persistence.replaceTail(session, messageId));
-      replaceSession(next);
+      let next = session;
+      if (!recovery || recovery.followingMessageId) {
+        next = await resolveSessionAttachmentSources(await persistence.replaceTail(session, recovery?.followingMessageId ?? messageId));
+        replaceSession(next);
+      } else {
+        await persistence.flush(session.id);
+      }
       pendingRegeneration = undefined;
-      if (!readinessDisposed && activeSessionId === session.id) startReplyForSession(next);
+      if (!readinessDisposed && activeSessionId === session.id) startReplyForSession(next, recovery?.userMessage.id);
     } catch {
       historyNotice = '暂时无法更新这段对话，原记录已保留。请重试；若其他窗口修改了对话，请重新加载。';
     } finally {
@@ -3120,7 +3131,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   ): void {
     for (const effect of effects) {
       if (effect.type === 'append-message') {
-        const userId = effect.message.parentId;
+        const messageIndex = session.messages.indexOf(effect.message);
+        const userId = session.messages.slice(0, messageIndex).reverse().find(message => message.role === 'user')?.id;
         const workRequestId = workRequests.get(`${session.id}/${userId}`);
         if (workRequestId || (session.historyRevision ?? 0) > 0) {
           effect.message.metadata = { ...effect.message.metadata, workRequestId: workRequestId ?? 'none' };
@@ -3130,7 +3142,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
 
       if (effect.type === 'update-message-content') {
-        persistence.persistMessageContent(session, effect.message);
+        const messageIndex = session.messages.indexOf(effect.message);
+        const userId = session.messages.slice(0, messageIndex).reverse().find(message => message.role === 'user')?.id;
+        const workRequestId = workRequests.get(`${session.id}/${userId}`);
+        if (workRequestId) effect.message.metadata = { ...effect.message.metadata, workRequestId };
+        persistence.persistMessageContent(session, effect.message, { immediate: effect.message.metadata?.status !== 'streaming' });
         continue;
       }
 
@@ -3417,7 +3433,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       });
     });
 		root.querySelectorAll<HTMLButtonElement>('[data-chat-retry-message], [data-chat-regenerate-message]').forEach((button) => {
-			button.disabled = getReadiness().status !== 'ready' || Boolean(thinkingSessionId || messageEditing || historyMutation || isCheckingSubmission || isConnectionIntentPending() || connectionIntentFailure);
+			button.disabled = getReadiness().status !== 'ready' || Boolean(thinkingSessionId || messageEditing || historyMutation || isCheckingSubmission || isConnectionIntentPending() || connectionIntentFailure)
+        || (button.hasAttribute('data-chat-retry-message') && !getChatRecoveryTarget(getActiveSession(), button.dataset.chatMessageId ?? ''));
     });
     input.addEventListener('input', syncSendState);
     input.addEventListener('keydown', (event) => {

@@ -21,7 +21,7 @@ export interface PetChatPersistenceController {
 	readonly hasLocalConversationChanges: boolean;
 	readonly hasPendingWrites: boolean;
 	queue(operation: () => Promise<void>, sessionId?: string): void;
-	flush(): Promise<void>;
+	flush(sessionId?: string): Promise<void>;
 	retryFailedWrites(): Promise<readonly (string | undefined)[]>;
 	discardFailedWrites(sessionId: string | undefined): void;
 	appendUserMessage(session: PetChatSession, message: PetChatMessage): Promise<void>;
@@ -215,14 +215,19 @@ export function createPetChatPersistenceController({
 		async appendUserMessage(session, message) {
 			markLocalConversationChanged();
 			const input = messageInput(session, message);
-			if (writeFailures.has(session.id)) discardFailedWrites(session.id);
 			await flush(session.id);
 			if (!conversationStore) return;
 			queue(async () => {
 				await ensureSessionPersisted(session);
 				await conversationStore.appendMessage(input);
 			}, session.id);
-			await flush(session.id);
+			try {
+				await flush(session.id);
+			} catch (error) {
+				// A rejected user submission stays in the composer, never in a replay queue.
+				discardFailedWrites(session.id);
+				throw error;
+			}
 		},
 
 		async replaceTail(session, messageId, replacement) {
@@ -491,6 +496,7 @@ export function createPetChatPersistenceController({
 				expectedHistoryRevision: session.historyRevision ?? 0,
 				updatedAt: toPersistedDate(session.updatedAt),
 				metadata: createMessagePersistenceMetadata(message),
+				includeInAiHistory: message.includeInAiHistory,
 			};
 			pendingMessageContentUpdates.set(`${session.id}\0${message.id}`, update);
 			if (options?.immediate) enqueuePendingMessageContentUpdates();

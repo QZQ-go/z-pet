@@ -235,6 +235,7 @@ export type UpdateMessageContentInput = {
 	content: string;
 	updatedAt?: string;
 	metadata?: ConversationMessageMetadata;
+	includeInAiHistory?: boolean;
 };
 
 export type SetCurrentMessageInput = {

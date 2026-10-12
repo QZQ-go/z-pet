@@ -137,6 +137,7 @@ fn replaces_tail_atomically_and_rejects_stale_callbacks_and_hidden_branches() {
             session_id: "s".into(),
             message_id: "u1".into(),
             content: "late mutation".into(),
+            include_in_ai_history: None,
             updated_at: None,
             metadata: None
         }

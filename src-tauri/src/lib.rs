@@ -72,7 +72,7 @@ fn should_run_ai_persistence_e2e() -> bool {
     let action = std::env::var("ZPET_AI_PERSISTENCE_E2E_ACTION").unwrap_or_default();
     // The native desktop-input preparation route is a debug-only test surface;
     // production bundles must never open an externally driven chat fixture.
-    if action == "desktop-input" && !cfg!(debug_assertions) {
+    if (action == "desktop-input" || action.starts_with("chat-recovery-")) && !cfg!(debug_assertions) {
         return false;
     }
     true

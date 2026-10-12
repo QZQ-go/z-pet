@@ -45,12 +45,12 @@ pub(super) fn append_chat_message_in_transaction(
         create_unique_chat_id(connection, "message")?
     };
     let role = sanitize_chat_message_role(&input.role)?;
-    let content = sanitize_required_string(&input.content, "Invalid chat message content")?;
+    let metadata = sanitize_chat_message_metadata(input.metadata.clone());
+    let content = sanitize_message_content(&input.content, &role, metadata.as_ref())?;
     let parent_id = sanitize_optional_string(input.parent_id.as_deref());
     let created_at =
         sanitize_optional_string(input.created_at.as_deref()).unwrap_or_else(current_timestamp);
     let include_in_ai_history = input.include_in_ai_history.unwrap_or(true);
-    let metadata = sanitize_chat_message_metadata(input.metadata.clone());
     let attachments = sanitize_chat_message_attachments(
         input.attachments.as_deref().unwrap_or(&[]),
         &session_id,
@@ -253,7 +253,6 @@ pub(super) fn update_chat_message_content(
 ) -> Result<Option<ChatMessage>, String> {
     let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
     let message_id = sanitize_required_string(&input.message_id, "Invalid chat message id")?;
-    let content = sanitize_required_string(&input.content, "Invalid chat message content")?;
     let updated_at =
         sanitize_optional_string(input.updated_at.as_deref()).unwrap_or_else(current_timestamp);
     let metadata = sanitize_chat_message_metadata(input.metadata.clone());
@@ -265,6 +264,19 @@ pub(super) fn update_chat_message_content(
         &transaction,
         &session_id,
         input.expected_history_revision,
+    )?;
+    let role: Option<String> = transaction
+        .query_row(
+            "SELECT role FROM chat_messages WHERE session_id = ?1 AND id = ?2",
+            params![session_id, message_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+    let content = sanitize_message_content(
+        &input.content,
+        role.as_deref().unwrap_or_default(),
+        metadata.as_ref(),
     )?;
     let updated_count = if let Some(metadata) = metadata {
         transaction
@@ -316,6 +328,13 @@ pub(super) fn update_chat_message_content(
         return Ok(None);
     }
 
+    if let Some(include) = input.include_in_ai_history {
+        transaction.execute(
+            "UPDATE chat_messages SET include_in_ai_history = ?3 WHERE session_id = ?1 AND id = ?2",
+            params![session_id, message_id, if include { 1 } else { 0 }],
+        ).map_err(|error| error.to_string())?;
+    }
+
     transaction
         .execute(
             "UPDATE chat_sessions
@@ -330,6 +349,24 @@ pub(super) fn update_chat_message_content(
     transaction.commit().map_err(|error| error.to_string())?;
 
     Ok(message)
+}
+
+fn sanitize_message_content(
+    content: &str,
+    role: &str,
+    metadata: Option<&ChatMessageMetadata>,
+) -> Result<String, String> {
+    let status = metadata.and_then(|metadata| metadata.status.as_deref());
+    if role == "assistant"
+        && content.trim().is_empty()
+        && matches!(
+            status,
+            Some("streaming" | "failed" | "cancelled" | "interrupted")
+        )
+    {
+        return Ok(String::new());
+    }
+    sanitize_required_string(content, "Invalid chat message content")
 }
 
 // Streaming updates keep the UI generation token. Retrieval cursors need a separate
