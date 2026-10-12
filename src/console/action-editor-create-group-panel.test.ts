@@ -203,12 +203,15 @@ describe("action-editor-create-group-panel", () => {
 		const previewMenuAction = previewMenu?.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-image-picker-open]",
 		);
+		const previewReplaceAction = previewColumn?.querySelector<HTMLButtonElement>(
+			".pet-action-editor-create-group-page__preview-actions [data-action-editor-create-group-image-picker-open]",
+		);
 		const toolbar = form.querySelector<HTMLElement>(".pet-console-toolbar");
 		const submitButton = toolbar?.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-submit]",
 		);
 
-		if (!layout || !previewColumn || !parameterColumn || !previewStage || !previewMenuTrigger || !previewMenu || !previewMenuAction || !toolbar || !submitButton) {
+		if (!layout || !previewColumn || !parameterColumn || !previewStage || !previewMenuTrigger || !previewMenu || !previewMenuAction || !previewReplaceAction || !toolbar || !submitButton) {
 			throw new Error("Expected custom action-group split form layout to mount");
 		}
 		const fieldGrid = parameterColumn.querySelector<HTMLElement>(
@@ -224,7 +227,12 @@ describe("action-editor-create-group-panel", () => {
 		expect(previewColumn.querySelector("[data-action-editor-create-group-image-preview-trigger]")).toBeNull();
 		expect(previewMenuTrigger.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(previewMenu.hidden).toBe(true);
-		expect(previewMenuAction.textContent).toContain("替换图片素材");
+		expect(previewMenuAction.textContent).toContain("替换素材");
+		expect(previewColumn.querySelector(".pet-action-editor-create-group-page__preview-header .pet-action-editor-create-group-page__preview-replace")).toBeNull();
+		expect(previewReplaceAction.textContent).toContain("替换素材");
+		expect(previewReplaceAction.getAttribute("aria-label")).toBe("替换当前预览素材");
+		expect(previewReplaceAction.classList.contains("pet-ui-button--ghost")).toBe(true);
+		expect(previewColumn.querySelector(".pet-action-editor-create-group-page__preview-actions-divider")).not.toBeNull();
 		// ZP-2026-0097.5：预览菜单项接共享 pet-ui-menu__item。
 		expect(previewMenuAction.classList.contains("pet-ui-menu__item")).toBe(true);
 		expect(previewMenuAction.classList.contains("pet-context-menu__action")).toBe(false);
@@ -858,11 +866,8 @@ describe("action-editor-create-group-panel", () => {
 		const nameInput = form.querySelector<HTMLInputElement>(
 			"[data-action-editor-create-group-name]",
 		);
-		const imageMenuTrigger = form.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-menu-trigger]",
-		);
 		const imagePickerOpenAction = form.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-image-picker-open]",
+			".pet-action-editor-create-group-page__preview-actions [data-action-editor-create-group-image-picker-open]",
 		);
 		const stateGroupSelect = form.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-state-group]",
@@ -879,7 +884,6 @@ describe("action-editor-create-group-panel", () => {
 
 		if (
 			!nameInput ||
-			!imageMenuTrigger ||
 			!imagePickerOpenAction ||
 			!stateGroupSelect ||
 			!templateSelect ||
@@ -895,10 +899,9 @@ describe("action-editor-create-group-panel", () => {
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		durationInput.value = "7500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
-		imageMenuTrigger.click();
 		expect(
 			form.querySelector<HTMLElement>("[data-action-editor-create-group-menu]")?.hidden,
-		).toBe(false);
+		).toBe(true);
 		imagePickerOpenAction.click();
 
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();

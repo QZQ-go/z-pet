@@ -240,8 +240,10 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const imageMenu = root.querySelector<HTMLElement>(
 			"[data-action-editor-create-group-menu]",
 		);
-		const imagePickerOpenAction = root.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-image-picker-open]",
+		const imagePickerOpenActions = Array.from(
+			root.querySelectorAll<HTMLButtonElement>(
+				"[data-action-editor-create-group-image-picker-open]",
+			),
 		);
 		const stateGroupSelect = root.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-state-group]",
@@ -334,7 +336,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			!nameInput ||
 			!imageMenuTrigger ||
 			!imageMenu ||
-			!imagePickerOpenAction ||
+			imagePickerOpenActions.length === 0 ||
 			!stateGroupSelect ||
 			!slotSelect ||
 			!templateSelect ||
@@ -703,15 +705,17 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		imageMenuTrigger.addEventListener("click", () => {
 			setImageMenuOpen(imageMenu.hidden);
 		});
-		imagePickerOpenAction.addEventListener("click", () => {
-			if (!syncCustomActionGroupDraftFromControls()) {
-				return;
-			}
+		imagePickerOpenActions.forEach((imagePickerOpenAction) => {
+			imagePickerOpenAction.addEventListener("click", () => {
+				if (!syncCustomActionGroupDraftFromControls()) {
+					return;
+				}
 
-			setImageMenuOpen(false);
-			state.activeAssetsPage = "create-group-picker";
-			resetActionEditorCreateGroupPickerState(state);
-			syncMarkup();
+				setImageMenuOpen(false);
+				state.activeAssetsPage = "create-group-picker";
+				resetActionEditorCreateGroupPickerState(state);
+				syncMarkup();
+			});
 		});
 		root.addEventListener("click", (event) => {
 			if (

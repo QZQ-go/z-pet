@@ -83,6 +83,25 @@ describe('action editor styles contract', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__preview-header', [
 			/width:\s*var\(--pet-console-stage-frame-width\);/,
 		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-controls', [
+			/display:\s*flex;/,
+			/justify-content:\s*space-between;/,
+			/flex-wrap:\s*wrap;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-actions', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/flex:\s*0\s+0\s+auto;/,
+			/gap:\s*6px;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-actions > .pet-ui-button', [
+			/--pet-ui-button-min-height:\s*30px;/,
+			/--pet-ui-button-padding:\s*0\s+clamp\(6px,\s*1vw,\s*10px\);/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-actions-divider', [
+			/width:\s*1px;/,
+			/height:\s*16px;/,
+		]);
 		expectRuleContains('.pet-action-editor-create-group-page__menu-trigger', [
 			/position:\s*absolute;/,
 			/top:\s*10px;/,

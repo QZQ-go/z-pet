@@ -435,14 +435,37 @@
 .pet-action-editor-create-group-page__preview-controls {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   width: var(--pet-console-stage-frame-width);
   min-width: 0;
 }
 
 .pet-action-editor-create-group-page__preview-controls [role="status"] {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--pet-ui-text-muted);
   font-size: 12px;
+}
+
+.pet-action-editor-create-group-page__preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.pet-action-editor-create-group-page__preview-actions > .pet-ui-button {
+  --pet-ui-button-min-height: 30px;
+  --pet-ui-button-padding: 0 clamp(6px, 1vw, 10px);
+  --pet-ui-button-radius: 7px;
+}
+
+.pet-action-editor-create-group-page__preview-actions-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--pet-ui-border);
 }

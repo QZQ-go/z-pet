@@ -281,7 +281,7 @@ export function renderCustomActionGroupForm({
 			⋯
 		</button>
 		<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-create-group-page__menu" data-action-editor-create-group-menu role="menu" hidden>
-			<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-create-group-image-picker-open>替换图片素材</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-create-group-image-picker-open>替换素材</button>
 		</div>
 	`.trim();
   const previewStageMarkup = renderConsolePetStageFrame({
@@ -306,8 +306,12 @@ export function renderCustomActionGroupForm({
 					${previewStageMarkup}
 					<div class="pet-action-editor-create-group-page__preview-controls">
 						<span data-action-editor-create-group-preview-status role="status">待命</span>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-preview-play>播放</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-preview-stop disabled>停止</button>
+						<div class="pet-action-editor-create-group-page__preview-actions" role="group" aria-label="预览操作">
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-image-picker-open aria-label="替换当前预览素材">替换素材</button>
+							<span class="pet-action-editor-create-group-page__preview-actions-divider" aria-hidden="true"></span>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-preview-play>重播</button>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-preview-stop disabled>停止</button>
+						</div>
 					</div>
 				</div>
 					<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
