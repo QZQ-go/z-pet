@@ -4,7 +4,7 @@ Priority: P2
 Title: 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放）
 Owner: qzq
 Created: 2026-09-21
-Updated: 2026-10-04
+Updated: 2026-10-12
 Scope: assets / suite-packaging
 Parent: -
 Children: -
@@ -122,3 +122,5 @@ Related: ZP-2026-0008（动画双会话总计划，动画路线已归档）；ZP
 - 控制台针对性回归 4 文件/69 项通过，包含实际 mount→picker/管理素材按钮点击→保存→重载→V2 引用；URL 差异写入测试 Storage 后再挂载。无资产身份的来源保留预览但禁用选择。独立状态审阅发现的损坏旧池输入恢复问题已补 `{}` / `[null]` 回归并通过。
 - 最终冻结后 `npm test`：2521 passed、6 failed、9 skipped；所有失败位于未修改的 ops：诊断目录跨平台路径分隔符断言 1 项、symlink EPERM 1 项、tar 将 Windows `C:` 当远端主机 3 项、Pi 重建测试 5 秒超时 1 项。Pi 构建测试独立运行 6/6 通过。日志保存在本机 `local/whale-material-fix-tests-verified.log`。不能称全量测试通过。
 - `npm run build`（类型检查及生产构建）、`npm run docs:check`、`npm run check:submodules` 通过。未提交或推送。代码完成后按用户要求重启 WebView；只读截图已确认鲸鱼娘可见，GUI 输入仍受此前 emergency stop 限制，未绕过该限制，实机加入素材操作留待用户复验。原生闪退原因仍未独立定位，不纳入已修复声明。
+
+**2026-10-12 补记（本机素材事实，非本任务执行）**：2026-10-05 晚，维护者确认本机鲸鱼娘 17 个素材池中仅 `feedback-thinking` 为空后，agent 用 `gpt-image-2.5`（ICU 中转）补齐了专属思考素材并装入本机套组（第一版风格偏差撤回，第二版 chroma-key 生成 + isnet-anime 抠图过 QA；canonical 回执 `op-manual-whale-feedback-thinking-2026-10-05-v2`，revision 62→63）。该素材只存在于本机 AppLocalData，未进入任何 `.zpet` 包：NAS `鲸鱼娘.zpet`（2026-10-01 重打包）不含它且思考槽未绑定。后续执行本任务时：重打包 spec 需纳入 `feedback-thinking`（批 2 该槽位视为已有 1 帧），2026-09-21 回执里「思考反馈复用 working-research、不生成新图」不再代表本机现状。事件明细见 [records 2026-10-05](../../records/2026/2026-10/2026-10-05.md)。
