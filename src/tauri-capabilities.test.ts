@@ -114,6 +114,10 @@ describe('tauri capability isolation', () => {
     }
   });
 
+	it('allows the borderless quick input surface to start native window dragging', () => {
+		expect(permissionsFor('pet-quick-input').has('core:window:allow-start-dragging')).toBe(true);
+	});
+
   it('limits custom caption permissions to Windows tool windows', () => {
     const profile = capabilityProfiles.find((entry) => entry.identifier === 'windows-tool-chrome');
     expect(profile?.platforms).toEqual(['windows']);

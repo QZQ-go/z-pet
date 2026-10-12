@@ -178,6 +178,10 @@ describe("mountQuickInputView", () => {
 
 	it("wires close, submit and the composer onto shared UI primitives (ZP-2026-0097.5)", async () => {
 		const harness = await mountView();
+		expect(harness.root.querySelector("[data-quick-input-surface]")?.querySelector(".quick-input-surface__header")?.getAttribute("data-tauri-drag-region")).toBe("deep");
+		expect(harness.root.querySelector("[data-quick-input-close]")?.getAttribute("data-tauri-drag-region")).toBe("false");
+		expect(harness.controller.getInput()?.getAttribute("aria-labelledby")).toBe("quick-input-label");
+		expect(harness.root.querySelector("#quick-input-label")?.tagName).toBe("SPAN");
 		expect(harness.root.querySelector("[data-quick-input-close]")?.classList.contains("pet-ui-icon-button")).toBe(true);
 		expect(harness.root.querySelector("[data-quick-input-submit]")?.classList.contains("pet-ui-button--primary")).toBe(true);
 		expect(harness.controller.getInput()?.classList.contains("pet-ui-textarea--quiet")).toBe(true);

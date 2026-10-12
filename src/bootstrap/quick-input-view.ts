@@ -299,15 +299,15 @@ export async function mountQuickInputView(
 
 	root.innerHTML = `
 		<div class="quick-input-surface" data-quick-input-surface>
-			<header class="quick-input-surface__header">
+			<header class="quick-input-surface__header" data-tauri-drag-region="deep">
 				<div class="quick-input-surface__identity">
 					<span class="quick-input-surface__eyebrow">快速陪伴</span>
-					<label class="quick-input-surface__label" for="quick-input-text"></label>
+					<span id="quick-input-label" class="quick-input-surface__label"></span>
 				</div>
-					<button class="pet-ui-icon-button quick-input-surface__close" type="button" data-quick-input-close aria-label="收起快速输入" title="收起">×</button>
+					<button class="pet-ui-icon-button quick-input-surface__close" type="button" data-quick-input-close data-tauri-drag-region="false" aria-label="收起快速输入" title="收起">×</button>
 			</header>
 			<textarea id="quick-input-text" class="pet-ui-textarea pet-ui-textarea--quiet quick-input-surface__textarea" data-quick-input-text
-				rows="2" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
+				rows="2" aria-labelledby="quick-input-label" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
 			<div class="quick-input-surface__footer">
 				<span class="quick-input-surface__status" data-quick-input-status role="status" aria-live="polite"></span>
 				<div class="quick-input-surface__actions">
