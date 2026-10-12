@@ -1,4 +1,4 @@
-import type { ConversationContextBudget, ConversationMessageOrigin, ConversationModelSelection } from './conversation-store';
+import type { ConversationContextBudget, ConversationMessageInterruptionReason, ConversationMessageOrigin, ConversationMessageStatus, ConversationModelSelection } from './conversation-store';
 
 export const PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v2';
 export const OBSOLETE_PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v1';
@@ -7,6 +7,8 @@ export type PetChatHistoryMessageRole = 'user' | 'assistant' | 'system';
 
 export type PetChatHistoryMessageMetadata = {
   contextBudget?: ConversationContextBudget;
+  status?: ConversationMessageStatus;
+  interruptionReason?: ConversationMessageInterruptionReason;
   workRequestId?: string;
   provider?: string;
   model?: string;
@@ -164,6 +166,12 @@ function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undef
   const metadata: PetChatHistoryMessageMetadata = {};
   if (candidate.contextBudget === 'full' || candidate.contextBudget === 'summarized' || candidate.contextBudget === 'trimmed') {
     metadata.contextBudget = candidate.contextBudget;
+  }
+  if (candidate.status === 'streaming' || candidate.status === 'completed' || candidate.status === 'failed' || candidate.status === 'cancelled' || candidate.status === 'interrupted') {
+    metadata.status = candidate.status;
+  }
+  if (candidate.interruptionReason === 'user-stop' || candidate.interruptionReason === 'session-switch' || candidate.interruptionReason === 'suite-switch' || candidate.interruptionReason === 'disposed' || candidate.interruptionReason === 'superseded' || candidate.interruptionReason === 'worker-execution' || candidate.interruptionReason === 'channel' || candidate.interruptionReason === 'persistence' || candidate.interruptionReason === 'unknown') {
+    metadata.interruptionReason = candidate.interruptionReason;
   }
   const workRequestId = readString(candidate.workRequestId);
   if (workRequestId) metadata.workRequestId = workRequestId;

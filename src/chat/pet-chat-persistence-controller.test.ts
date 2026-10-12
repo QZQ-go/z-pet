@@ -94,4 +94,100 @@ describe('session model persistence', () => {
 			vi.useRealTimers();
 		}
 	});
+
+	it('retains a missing-message update as a failed write instead of silently dropping it', async () => {
+		const store = createMemoryConversationStore();
+		const session: PetChatSession = { id: 'session-missing-update', title: '缺失消息', titleSource: 'default', messages: [], createdAt: 1, updatedAt: 1 };
+		const message = { id: 'message-missing-update', role: 'pet' as const, text: '迟到内容', includeInAiHistory: true, createdAt: 2 };
+		const controller = createPetChatPersistenceController({ conversationStore: store, getSessionById: () => session });
+		session.messages.push(message);
+		controller.persistMessageContent(session, message, { immediate: true });
+		await expect(controller.flush()).rejects.toThrow('CHAT_HISTORY_MESSAGE_NOT_FOUND');
+		expect(controller.hasPendingWrites).toBe(true);
+	});
+
+	it('retains a failed append for an explicit retry without duplicating the user message', async () => {
+		const store = createMemoryConversationStore();
+		const appendMessage = vi.spyOn(store, 'appendMessage');
+		appendMessage.mockRejectedValueOnce(new Error('temporary write failure'));
+		const session: PetChatSession = {
+			id: 'session-retry', title: '重试会话', titleSource: 'default', messages: [], createdAt: 1, updatedAt: 1,
+		};
+		const user = { id: 'user-retry', role: 'user' as const, text: '保留这条消息', includeInAiHistory: true, createdAt: 2 };
+		const controller = createPetChatPersistenceController({ conversationStore: store, getSessionById: () => session });
+
+		await expect(controller.appendUserMessage(session, user)).rejects.toThrow('temporary write failure');
+		expect((await store.getSession({ sessionId: session.id }))?.messages).toEqual([]);
+		expect(controller.hasPendingWrites).toBe(true);
+
+		await controller.retryFailedWrites();
+		const saved = await store.getSession({ sessionId: session.id });
+		expect(saved?.messages).toHaveLength(1);
+		expect(saved?.messages[0]).toMatchObject({ id: user.id, content: user.text });
+		expect(appendMessage).toHaveBeenCalledTimes(2);
+		expect(controller.hasPendingWrites).toBe(false);
+	});
+
+	it('keeps another session writable while one session has a retained failure', async () => {
+		const store = createMemoryConversationStore();
+		const appendMessage = vi.spyOn(store, 'appendMessage');
+		appendMessage.mockRejectedValueOnce(new Error('session A unavailable'));
+		const sessionA: PetChatSession = { id: 'session-a', title: 'A', titleSource: 'default', messages: [], createdAt: 1, updatedAt: 1 };
+		const sessionB: PetChatSession = { id: 'session-b', title: 'B', titleSource: 'default', messages: [], createdAt: 1, updatedAt: 1 };
+		const controller = createPetChatPersistenceController({ conversationStore: store, getSessionById: (id) => id === sessionA.id ? sessionA : sessionB });
+		await expect(controller.appendUserMessage(sessionA, { id: 'user-a', role: 'user', text: 'A', includeInAiHistory: true, createdAt: 2 })).rejects.toThrow();
+		await controller.appendUserMessage(sessionB, { id: 'user-b', role: 'user', text: 'B', includeInAiHistory: true, createdAt: 2 });
+		expect((await store.getSession({ sessionId: sessionB.id }))?.messages.map((message) => message.id)).toEqual(['user-b']);
+	});
+
+	it('retains same-session content and terminal metadata behind a failed assistant append', async () => {
+		const store = createMemoryConversationStore();
+		const originalAppendMessage = store.appendMessage.bind(store);
+		const appendMessage = vi.spyOn(store, 'appendMessage');
+		let assistantFailures = 0;
+		appendMessage.mockImplementation(async (input) => {
+			if (input.role === 'assistant' && assistantFailures++ === 0) throw new Error('assistant append unavailable');
+			return await originalAppendMessage(input);
+		});
+		const session: PetChatSession = { id: 'session-assistant-retry', title: '重试 assistant', titleSource: 'default', messages: [], createdAt: 1, updatedAt: 1 };
+		const user = { id: 'user-assistant-retry', role: 'user' as const, text: '继续', includeInAiHistory: true, createdAt: 2 };
+		const assistant = {
+			id: 'assistant-assistant-retry', parentId: user.id, role: 'pet' as const, text: '最终回复', includeInAiHistory: true, createdAt: 3,
+			metadata: { status: 'completed' as const },
+		};
+		const controller = createPetChatPersistenceController({ conversationStore: store, getSessionById: () => session });
+		await controller.appendUserMessage(session, user);
+		session.messages.push(user, { ...assistant, text: '' });
+		controller.persistMessageAppended(session, { ...assistant, text: '' });
+		assistant.text = '最终回复';
+		session.updatedAt = 4;
+		controller.persistMessageContent(session, assistant, { immediate: true });
+		await expect(controller.flush()).rejects.toThrow('assistant append unavailable');
+		expect((await store.getSession({ sessionId: session.id }))?.messages).toHaveLength(1);
+
+		await controller.retryFailedWrites();
+		const saved = await store.getSession({ sessionId: session.id });
+		expect(saved?.messages).toHaveLength(2);
+		expect(saved?.messages[1]).toMatchObject({ content: '最终回复', metadata: { status: 'completed' } });
+	});
+
+	it('persists terminal assistant status and interruption reason through reopen', async () => {
+		const store = createMemoryConversationStore();
+		const session: PetChatSession = {
+			id: 'session-terminal', title: '终态会话', titleSource: 'default', messages: [], createdAt: 1, updatedAt: 1,
+		};
+		const user = { id: 'user-terminal', role: 'user' as const, text: '继续', includeInAiHistory: true, createdAt: 2 };
+		const assistant = {
+			id: 'assistant-terminal', parentId: user.id, role: 'pet' as const, text: '保留的部分回复', includeInAiHistory: true, createdAt: 3,
+			metadata: { status: 'cancelled' as const, interruptionReason: 'session-switch' as const },
+		};
+		const controller = createPetChatPersistenceController({ conversationStore: store, getSessionById: () => session });
+		await controller.appendUserMessage(session, user);
+		session.messages.push(user, assistant);
+		controller.persistMessageAppended(session, assistant);
+		await controller.flush();
+
+		const reopened = await store.getSession({ sessionId: session.id });
+		expect(reopened?.messages[1].metadata).toMatchObject({ status: 'cancelled', interruptionReason: 'session-switch' });
+	});
 });

@@ -81,6 +81,8 @@ export type PetChatReplyControllerEffect =
 
 export interface PetChatReplyControllerState {
 	assistantMessage?: PetChatMessage;
+	pendingWhitespace?: string;
+	hasSideEffectSuggestion?: boolean;
 	runtimeStatus: PetChatRuntimeStatus;
 	isThinking: boolean;
 	phase?: AiChatTurnPhase;
@@ -116,22 +118,32 @@ function appendStreamingAssistantDelta({
 	createMessageId: () => string;
 	now?: number;
 }): {
-	assistantMessage: PetChatMessage;
-	effect: PetChatReplyControllerEffect;
+	assistantMessage?: PetChatMessage;
+	pendingWhitespace?: string;
+	effect?: PetChatReplyControllerEffect;
 } {
+	if (!state.assistantMessage && !event.delta.trim()) {
+		return {
+			pendingWhitespace: `${state.pendingWhitespace ?? ''}${event.delta}`,
+		};
+	}
 	const isFirstDelta = !state.assistantMessage;
 	const assistantMessage = state.assistantMessage ?? appendAssistantMessage({
 		session,
 		id: createMessageId(),
-		text: '',
+		text: state.pendingWhitespace ?? '',
 		now,
 	});
+	if (isFirstDelta) {
+		assistantMessage.metadata = { ...assistantMessage.metadata, status: 'streaming' };
+	}
 
 	assistantMessage.text += event.delta;
 	session.updatedAt = now ?? Date.now();
 
 	return {
 		assistantMessage,
+		pendingWhitespace: undefined,
 		effect: isFirstDelta
 			? { type: 'append-message', message: assistantMessage }
 			: { type: 'update-message-content', message: assistantMessage },
@@ -165,7 +177,7 @@ export function handlePetChatReplyEvent({
 
 	if (event.type === 'chat-text-delta') {
 		if (!event.delta.length) return { state, effects: [], shouldRender: false, shouldStop: false };
-		const { assistantMessage, effect } = appendStreamingAssistantDelta({
+		const { assistantMessage, pendingWhitespace, effect } = appendStreamingAssistantDelta({
 			session,
 			state,
 			event,
@@ -173,10 +185,14 @@ export function handlePetChatReplyEvent({
 			now,
 		});
 
+		if (!assistantMessage || !effect) {
+			return { state: { ...state, pendingWhitespace }, effects: [], shouldRender: false, shouldStop: false };
+		}
 		return {
 			state: {
 				...state,
 				assistantMessage,
+				pendingWhitespace,
 				runtimeStatus: getStreamingRuntimeStatus(),
 			},
 			effects: [effect],
@@ -195,9 +211,15 @@ export function handlePetChatReplyEvent({
 	}
 
 	if (event.type === 'chat-cancelled') {
+		const effects: PetChatReplyControllerEffect[] = [];
+		if (state.assistantMessage) {
+			state.assistantMessage.includeInAiHistory = false;
+			state.assistantMessage.metadata = { ...state.assistantMessage.metadata, status: 'cancelled', interruptionReason: event.reason };
+			effects.push({ type: 'update-message-content', message: state.assistantMessage });
+		}
 		return {
-			state: { ...state, isThinking: false, runtimeStatus: resetRuntimeStatus() },
-			effects: [],
+			state: { ...state, isThinking: false, pendingWhitespace: undefined, runtimeStatus: resetRuntimeStatus() },
+			effects,
 			shouldRender: true,
 			shouldStop: true,
 		};
@@ -210,14 +232,21 @@ export function handlePetChatReplyEvent({
 			event,
 			now,
 		});
+		errorMessage.metadata = { ...errorMessage.metadata, status: 'failed' };
 
+		if (state.assistantMessage) {
+			state.assistantMessage.includeInAiHistory = false;
+			state.assistantMessage.metadata = { ...state.assistantMessage.metadata, status: 'failed' };
+		}
+		const effects: PetChatReplyControllerEffect[] = [{ type: 'append-message', message: errorMessage }];
+		if (state.assistantMessage) effects.push({ type: 'update-message-content', message: state.assistantMessage });
 		return {
 			state: {
 				...state,
 				isThinking: false,
-				runtimeStatus: getErrorRuntimeStatus(event.error),
+				runtimeStatus: getErrorRuntimeStatus(event.error), pendingWhitespace: undefined,
 			},
-			effects: [{ type: 'append-message', message: errorMessage }],
+			effects,
 			shouldRender: true,
 			shouldStop: true,
 		};
@@ -227,6 +256,7 @@ export function handlePetChatReplyEvent({
 		return {
 			state: {
 				...state,
+				hasSideEffectSuggestion: true,
 				runtimeStatus: getEmotionRuntimeStatus(event.emotion),
 			},
 			effects: [
@@ -249,6 +279,7 @@ export function handlePetChatReplyEvent({
 		return {
 			state: {
 				...state,
+				hasSideEffectSuggestion: true,
 				runtimeStatus: getPetActionRuntimeStatus(event),
 			},
 			effects: [
@@ -266,8 +297,11 @@ export function handlePetChatReplyEvent({
 	if (event.type !== 'chat-completed') {
 		return { state, effects: [], shouldRender: false, shouldStop: false };
 	}
-
 	const effects: PetChatReplyControllerEffect[] = [];
+	if (state.assistantMessage) {
+		state.assistantMessage.metadata = { ...state.assistantMessage.metadata, status: 'completed' };
+		effects.push({ type: 'update-message-content', message: state.assistantMessage });
+	}
 	if (
 		state.assistantMessage &&
 		canGenerateTitleForCompletedReply(session, state.assistantMessage, canGenerateTitle)
@@ -324,7 +358,7 @@ export interface CreatePetChatReplyControllerOptions {
 	renderStreamingMessage?: (session: PetChatSession, message: PetChatMessage) => void;
 	finishStreamingMessage?: (session: PetChatSession, messageId: string) => void;
 	onContextBudget?: (session: PetChatSession, messageId: string, budget: ConversationContextBudget) => void;
-	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled') => void;
+	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled', reason?: AiChatCancellationReason, assistantMessage?: PetChatMessage) => void;
 	render: () => void;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
 }
@@ -411,16 +445,21 @@ export function createPetChatReplyController({
 
 	function settle(run: ActiveRun, event: AiChatEvent): void {
 		if (isAiChatTerminalPhase(run.state.phase ?? 'starting')) return;
+		const observedEvent = event;
+		if (event.type === 'chat-completed' && !run.state.assistantMessage && !run.state.hasSideEffectSuggestion) {
+			event = { type: 'chat-failed', conversationId: run.session.id, messageId: run.messageId,
+				turnId: run.turnId, error: 'unknown', recoverable: true };
+		}
 		// Lock the terminal before callbacks can start another turn or abort this one.
 		const result = handleEvent(run.session, run.state, event);
 		run.state = result.state;
 		if (activeRuns.get(run.session.id) === run) activeRuns.delete(run.session.id);
 		traceChatLifecycleEvent(event);
-		routePresenceFeedback(event);
-		finishStreamingMessage?.(run.session, run.messageId);
+		routePresenceFeedback(observedEvent);
 		applyEventResult(run.session, result);
+		finishStreamingMessage?.(run.session, run.messageId);
 		if (event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled') {
-			onReplyTerminal?.(run.session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled');
+			onReplyTerminal?.(run.session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled', event.type === 'chat-cancelled' ? event.reason : undefined, run.state.assistantMessage);
 		}
 	}
 
@@ -514,8 +553,12 @@ export function createPetChatReplyController({
 					event.conversationId !== session.id
 					|| (event.turnId !== undefined && event.turnId !== run.turnId)
 					|| ('messageId' in event && event.messageId !== undefined && event.messageId !== messageId)
+					|| (event.type === 'chat-started' && session.suiteId !== undefined && event.suiteId !== session.suiteId)
+					|| (event.type === 'pet-action-suggested'
+						&& session.suiteId !== undefined
+						&& event.intent.suiteId !== session.suiteId)
 				) {
-					traceIgnored(run, event, 'turn-identity-mismatch');
+					traceIgnored(run, event, event.type === 'pet-action-suggested' ? 'suite-identity-mismatch' : 'turn-identity-mismatch');
 					continue;
 				}
 				if ((event.type === 'chat-text-delta' && !event.delta.length) || (event.type === 'chat-started' && started)) {

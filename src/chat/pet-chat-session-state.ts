@@ -147,7 +147,9 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 			sequence: message.sequence,
 			origin: message.origin,
 			errorKind: isAiChatErrorKind(message.metadata?.errorCode) ? message.metadata.errorCode : undefined,
-			metadata: message.metadata,
+			metadata: message.metadata?.status === 'streaming'
+				? { ...message.metadata, status: 'interrupted', interruptionReason: 'unknown' }
+				: message.metadata,
 			attachments: message.attachments?.map((attachment) => ({ ...attachment })),
 		})),
 	};

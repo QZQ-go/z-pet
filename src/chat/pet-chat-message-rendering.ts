@@ -18,6 +18,13 @@ export interface PetChatRenderableMessage {
   attachments?: ConversationMessageAttachment[];
 }
 
+function renderMessageTerminalStatus(metadata: ConversationMessageMetadata | undefined): string {
+  if (metadata?.status === 'cancelled') return '<p class="pet-chat-message__status" role="status">已停止，可重试</p>';
+  if (metadata?.status === 'failed') return '<p class="pet-chat-message__status" role="status">本轮失败，可重试</p>';
+  if (metadata?.status === 'interrupted') return '<p class="pet-chat-message__status" role="status">本轮中断，可重试</p>';
+  return '';
+}
+
 export interface ResolvedPetChatCompanionIdentity {
   name: string;
   avatarSrc: string;
@@ -153,7 +160,7 @@ export function renderMessage(
       <div class="pet-chat-message__stack">
         <div class="pet-chat-message__bubble">
           ${renderMessageAttachments(message.attachments)}
-          ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text)}</div>`}
+          ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text)}</div>${renderMessageTerminalStatus(message.metadata)}`}
         </div>
         ${editing ? '' : `<div class="pet-chat-message__actions" role="group" aria-label="消息操作">
           ${renderMessageAction('复制消息', 'copy', `data-chat-copy-message ${attributes}`)}

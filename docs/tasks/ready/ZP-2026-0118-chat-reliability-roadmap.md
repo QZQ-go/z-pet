@@ -23,7 +23,7 @@ Related: ZP-2026-0017, ZP-2026-0075, docs/architecture/ai/companion-chat-framewo
 ## 子任务与顺序
 
 1. [ZP-2026-0118.1](../verifying/ZP-2026-0118.1-chat-turn-lifecycle-and-pet-presence.md)：回合状态闭环与桌宠表现联动（P0）。先固定状态和终态语义，防止后续修复各自定义“完成 / 失败 / 停止”。
-2. [ZP-2026-0118.2](./ZP-2026-0118.2-chat-message-persistence-integrity.md)：消息与会话持久化完整性（P0）。依赖统一回合终态，确保保存、重开、重试和分支不重复或串会话。
+2. [ZP-2026-0118.2](../verifying/ZP-2026-0118.2-chat-message-persistence-integrity.md)：消息与会话持久化完整性（P0）。依赖统一回合终态，确保保存、重开、重试和分支不重复或串会话。
 3. [ZP-2026-0118.3](../verifying/ZP-2026-0118.3-chat-session-draft-retention.md)：会话草稿保留与输入稳定性（P1）。可与 0118.2 并行开发，但验收需覆盖稳定的会话 / 消息边界。
 4. [ZP-2026-0118.4](./ZP-2026-0118.4-interrupted-chat-recovery.md)：中断回合的诚实状态与重试（P1）。依赖 0118.1、0118.2，不恢复后台网络任务，只恢复已显示内容和用户控制权。
 5. [ZP-2026-0118.5](../done/ZP-2026-0118.5-context-budget-user-feedback.md)：上下文预算的低噪音提示（P1，已验收）。在现有预算和摘要策略上补可见反馈，不引入 token 仪表盘或手动记忆系统。

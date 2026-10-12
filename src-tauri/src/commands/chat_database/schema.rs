@@ -1,9 +1,9 @@
 use rusqlite::{Connection, OptionalExtension};
 
-pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 9;
+pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 10;
 pub(super) const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 
-pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 9] = [
+pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 10] = [
     r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
   key TEXT PRIMARY KEY,
@@ -136,6 +136,10 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.upd
 "#,
     r#"
 ALTER TABLE chat_messages ADD COLUMN context_budget TEXT;
+"#,
+    r#"
+ALTER TABLE chat_messages ADD COLUMN status TEXT;
+ALTER TABLE chat_messages ADD COLUMN interruption_reason TEXT;
 "#,
 ];
 

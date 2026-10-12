@@ -218,6 +218,8 @@ pub(crate) struct ChatWriteImageAttachmentFileInput {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageMetadata {
     context_budget: Option<String>,
+    status: Option<String>,
+    interruption_reason: Option<String>,
     work_request_id: Option<String>,
     provider_id: Option<String>,
     model_id: Option<String>,

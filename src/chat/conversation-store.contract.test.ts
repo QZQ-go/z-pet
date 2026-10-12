@@ -615,8 +615,8 @@ describe('conversation store contracts', () => {
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(9);
-		expect(getChatDatabaseMigrationStatements()).toHaveLength(9);
+	expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(10);
+	expect(getChatDatabaseMigrationStatements()).toHaveLength(10);
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');
