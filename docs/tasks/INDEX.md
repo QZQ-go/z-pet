@@ -9,11 +9,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0118.2](./verifying/ZP-2026-0118.2-chat-message-persistence-integrity.md) | AI 聊天消息与会话持久化完整性 | 2026-10-12 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库批量操作 | 2026-10-12 |
 | [ZP-2026-0097.6](./verifying/ZP-2026-0097.6-ui-governance-regression-gates.md) | UI 架构边界检查与视觉验收门禁 | 2026-10-11 |
-| [ZP-2026-0118.1](./verifying/ZP-2026-0118.1-chat-turn-lifecycle-and-pet-presence.md) | AI 聊天回合状态闭环与桌宠表现联动 | 2026-10-11 |
-| [ZP-2026-0118.3](./verifying/ZP-2026-0118.3-chat-session-draft-retention.md) | AI 聊天会话草稿保留与输入稳定性 | 2026-10-11 |
 | [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-10 |
 | [ZP-2026-0112](./verifying/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-10 |
 | [ZP-2026-0097.5](./verifying/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | UI Surface 迁移与 Adapter 退场 | 2026-10-06 |
@@ -43,7 +40,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0118](./ready/ZP-2026-0118-chat-reliability-roadmap.md) | 桌宠聊天稳定性与表现联动收敛路线 | 2026-10-12 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-04 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
@@ -70,6 +66,10 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0118](./done/ZP-2026-0118-chat-reliability-roadmap.md) | 桌宠聊天稳定性与表现联动收敛路线 | 2026-10-12 |
+| [ZP-2026-0118.1](./done/ZP-2026-0118.1-chat-turn-lifecycle-and-pet-presence.md) | AI 聊天回合状态闭环与桌宠表现联动 | 2026-10-12 |
+| [ZP-2026-0118.2](./done/ZP-2026-0118.2-chat-message-persistence-integrity.md) | AI 聊天消息与会话持久化完整性 | 2026-10-12 |
+| [ZP-2026-0118.3](./done/ZP-2026-0118.3-chat-session-draft-retention.md) | AI 聊天会话草稿保留与输入稳定性 | 2026-10-12 |
 | [ZP-2026-0118.4](./done/ZP-2026-0118.4-interrupted-chat-recovery.md) | AI 聊天中断状态与可恢复重试 | 2026-10-12 |
 | [ZP-2026-0023.1](./done/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) | macOS 原生聊天 Unicode 输入 E2E 最小闭环 | 2026-10-11 |
 | [ZP-2026-0089](./done/ZP-2026-0089-ai-connection-test-semantics-and-recovery.md) | AI 连接测试语义、费用提示与失败恢复 | 2026-10-11 |
