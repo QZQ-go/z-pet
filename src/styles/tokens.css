@@ -130,6 +130,8 @@
   --pet-ui-shadow-secondary-window: 0 24px 70px rgba(0, 0, 0, 0.24);
   --pet-ui-shadow-toast: 0 18px 36px rgba(15, 23, 42, 0.12);
   --pet-ui-shadow-tooltip: 0 2px 8px rgba(0, 0, 0, 0.06);
+  /* 透明工具窗悬浮卡片阴影：收敛双层，向外延伸 ≤18px，须小于卡片到窗口边缘的透明边距 */
+  --pet-ui-shadow-floating: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 12px rgba(0, 0, 0, 0.08);
 }
 
 :root[data-pet-theme="dark"] {
@@ -207,4 +209,5 @@
   --pet-ui-shadow-secondary-window: 0 24px 70px rgba(0, 0, 0, 0.48);
   --pet-ui-shadow-toast: 0 18px 36px rgba(0, 0, 0, 0.32);
   --pet-ui-shadow-tooltip: 0 2px 8px rgba(0, 0, 0, 0.24);
+  --pet-ui-shadow-floating: 0 1px 3px rgba(0, 0, 0, 0.24), 0 6px 12px rgba(0, 0, 0, 0.28);
 }

@@ -4,15 +4,18 @@
    ZP-2026-0097.5: close / submit / status actions consume pet-ui-icon-button /
    pet-ui-button variants and the textarea consumes pet-ui-textarea--quiet;
    this file keeps only domain card geometry, layout, status colors, caret /
-   busy feedback, motion opt-out and responsive behavior. */
+   busy feedback, motion opt-out and responsive behavior.
+   2026-10-12 阴影收尾：透明边距 12px → 20px 并改用收敛的 --pet-ui-shadow-floating，
+   此前 12px 边距放不下 --pet-ui-shadow-soft（0 12px 32px）的衰减范围，
+   阴影被 #app 的 overflow 与视口硬裁，呈现偏深、被削平的边缘。 */
 
 .quick-input-surface {
 	display: flex;
 	flex-direction: column;
 	box-sizing: border-box;
-	width: calc(100vw - 24px);
-	height: calc(100vh - 24px);
-	margin: 12px;
+	width: calc(100vw - 40px);
+	height: calc(100vh - 40px);
+	margin: 20px;
 	min-width: 0;
 	padding: 12px 14px 10px;
 	gap: 8px;
@@ -21,7 +24,7 @@
 	font-family: var(--pet-ui-font-body);
 	border: 1px solid color-mix(in srgb, var(--pet-ui-border-strong) 78%, transparent);
 	border-radius: 16px;
-	box-shadow: var(--pet-ui-shadow-soft);
+	box-shadow: var(--pet-ui-shadow-floating);
 }
 
 .quick-input-surface__header,

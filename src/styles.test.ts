@@ -92,6 +92,8 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-shadow-toast',
 	// 微浮层阴影（ZP-2026-0097.5）：聊天 action tooltip / 轻量提示共用
 	'--pet-ui-shadow-tooltip',
+	// 透明工具窗悬浮卡片阴影（2026-10-12）：quick input 等收敛双层浮影
+	'--pet-ui-shadow-floating',
 ];
 
 // =============================================================================
