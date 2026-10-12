@@ -50,6 +50,67 @@ fn budget(message: &ChatMessage) -> Option<&str> {
 }
 
 #[test]
+fn recovery_placeholder_and_terminal_history_membership_survive_reopen() {
+    let (root, mut connection) = create_database();
+    let mut input = message_input(Some("user"), None, None);
+    append_chat_message(&mut connection, &input).unwrap();
+    input.id = Some("reply".into());
+    input.parent_id = Some("user".into());
+    input.role = "assistant".into();
+    input.content = String::new();
+    input.include_in_ai_history = Some(false);
+    input.metadata = Some(ChatMessageMetadata {
+        status: Some("streaming".into()),
+        ..Default::default()
+    });
+    append_chat_message(&mut connection, &input).unwrap();
+    for (status, content, include) in [
+        ("failed", "", false),
+        ("interrupted", "partial reply", false),
+        ("completed", "full reply", true),
+    ] {
+        update_chat_message_content(
+            &mut connection,
+            &ChatUpdateMessageContentInput {
+                expected_history_revision: Some(0),
+                session_id: "session-1".into(),
+                message_id: "reply".into(),
+                content: content.into(),
+                updated_at: None,
+                include_in_ai_history: Some(include),
+                metadata: Some(ChatMessageMetadata {
+                    status: Some(status.into()),
+                    ..Default::default()
+                }),
+            },
+        )
+        .unwrap();
+        let reopened = Connection::open(root.join("chat.sqlite")).unwrap();
+        let reply = messages::get_chat_message(&reopened, "reply")
+            .unwrap()
+            .unwrap();
+        assert_eq!(reply.content, content);
+        assert_eq!(reply.include_in_ai_history, include);
+        assert_eq!(reply.metadata.unwrap().status.as_deref(), Some(status));
+    }
+    input.id = Some("invalid-empty".into());
+    input.parent_id = Some("reply".into());
+    input.metadata = Some(ChatMessageMetadata {
+        status: Some("completed".into()),
+        ..Default::default()
+    });
+    assert!(append_chat_message(&mut connection, &input).is_err());
+    input.role = "user".into();
+    input.metadata = Some(ChatMessageMetadata {
+        status: Some("streaming".into()),
+        ..Default::default()
+    });
+    assert!(append_chat_message(&mut connection, &input).is_err());
+    drop(connection);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn v8_to_v9_preserves_existing_history_attachments_and_active_session() {
     let root = create_test_root();
     let database_path = root.join("chat.sqlite");
@@ -202,6 +263,7 @@ fn context_budget_survives_append_upsert_update_search_and_reopen() {
             session_id: "session-1".into(),
             message_id: "message-1".into(),
             content: "trimmed budget fixture".into(),
+            include_in_ai_history: None,
             updated_at: None,
             metadata: Some(ChatMessageMetadata {
                 context_budget: Some("trimmed".into()),
@@ -219,6 +281,7 @@ fn context_budget_survives_append_upsert_update_search_and_reopen() {
             session_id: "session-1".into(),
             message_id: "message-1".into(),
             content: "streamed budget fixture".into(),
+            include_in_ai_history: None,
             updated_at: None,
             metadata: None,
         },
@@ -293,6 +356,7 @@ fn context_budget_filters_invalid_values_on_write_update_and_read() {
             session_id: "session-1".into(),
             message_id: "invalid-0".into(),
             content: "invalid budget fixture".into(),
+            include_in_ai_history: None,
             updated_at: None,
             metadata: Some(ChatMessageMetadata {
                 context_budget: Some("payload".into()),
@@ -418,6 +482,7 @@ fn terminal_status_and_interruption_reason_survive_update_and_reopen() {
             session_id: "session-1".into(),
             message_id: "assistant-terminal".into(),
             content: "stopped reply".into(),
+            include_in_ai_history: Some(false),
             updated_at: None,
             metadata: Some(ChatMessageMetadata {
                 status: Some("interrupted".into()),

@@ -299,6 +299,12 @@ describe('pet chat bootstrap', () => {
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => (input) =>
       streamEvents([
         {
+          type: 'chat-text-delta',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
+          delta: '收到，做个动作。',
+        },
+        {
           type: 'pet-action-suggested',
           conversationId: input.conversationId ?? 'missing-conversation',
           messageId: input.messageId ?? 'missing-message',

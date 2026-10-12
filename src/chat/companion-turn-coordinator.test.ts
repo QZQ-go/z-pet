@@ -247,6 +247,7 @@ describe("createCompanionTurnCoordinator", () => {
 
 		const submission = await harness.coordinator.submit({ text: "会被取消" });
 		expect(submission.status).toBe("submitted");
+		await vi.waitFor(() => expect(release).toBeTypeOf("function"));
 		harness.coordinator.cancelActiveTurn();
 		release?.();
 		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
@@ -283,7 +284,8 @@ describe("createCompanionTurnCoordinator", () => {
 		expect(submission.status).toBe("submitted");
 		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
 		expect(harness.settled[0]!.outcome).toBe("failed");
-		expect(harness.settled[0]!.assistantText).toBe("AI 聊天遇到未知问题，请稍后再试。");
+		expect(harness.settled[0]!.assistantText).toBe("半截回复");
+		expect(harness.settled[0]!.errorKind).toBe("unknown");
 	});
 
 	it("records entry point metadata in the low-sensitivity trace and keeps presence signals flowing", async () => {

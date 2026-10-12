@@ -266,7 +266,10 @@ export function createCompanionTurnCoordinator({
 			}
 
 			if (effect.type === 'update-message-content') {
-				persistence.persistMessageContent(session, effect.message);
+				const userId = effect.message.parentId;
+				const workRequestId = workRequests.get(`${session.id}/${userId}`);
+				if (workRequestId) effect.message.metadata = { ...effect.message.metadata, workRequestId };
+				persistence.persistMessageContent(session, effect.message, { immediate: effect.message.metadata?.status !== 'streaming' });
 				continue;
 			}
 
@@ -350,6 +353,7 @@ export function createCompanionTurnCoordinator({
 		routePresenceFeedback,
 		appendTrace,
 		applyEffects,
+		prepareReply: session => persistence.flush(session.id),
 		render: () => {},
 	});
 
@@ -372,7 +376,7 @@ export function createCompanionTurnCoordinator({
 			turn,
 			outcome,
 			assistantMessageId: assistantMessage?.id,
-			assistantText: assistantMessage?.text,
+			assistantText: assistantMessage?.text || undefined,
 			errorKind: assistantMessage?.errorKind,
 			workRequestId: assistantMessage?.metadata?.workRequestId,
 			settledAt: now(),

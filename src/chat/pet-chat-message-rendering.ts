@@ -5,6 +5,8 @@ import { formatChatAttachmentSize } from './chat-attachment-draft';
 import { escapeHtml } from './chat-html';
 import { renderMessageAction } from './pet-chat-message-actions';
 import type { ConversationMessageAttachment, ConversationMessageMetadata } from './conversation-store';
+import { isRecoverableChatMessage } from './pet-chat-recovery';
+import { getPetChatErrorMessage } from './pet-chat-runtime-status';
 
 export type PetChatRenderableMessageRole = 'pet' | 'user';
 
@@ -19,9 +21,9 @@ export interface PetChatRenderableMessage {
 }
 
 function renderMessageTerminalStatus(metadata: ConversationMessageMetadata | undefined): string {
-  if (metadata?.status === 'cancelled') return '<p class="pet-chat-message__status" role="status">已停止，可重试</p>';
-  if (metadata?.status === 'failed') return '<p class="pet-chat-message__status" role="status">本轮失败，可重试</p>';
-  if (metadata?.status === 'interrupted') return '<p class="pet-chat-message__status" role="status">本轮中断，可重试</p>';
+  if (metadata?.status === 'cancelled') return '<p class="pet-chat-message__status" role="status">已停止</p>';
+  if (metadata?.status === 'failed') return '<p class="pet-chat-message__status" role="status">本轮失败</p>';
+  if (metadata?.status === 'interrupted') return '<p class="pet-chat-message__status" role="status">本轮中断</p>';
   return '';
 }
 
@@ -140,27 +142,28 @@ function renderMessageEditor(editing: PetChatMessageEditingState): string {
 export function renderMessage(
   message: PetChatRenderableMessage,
   companionIdentity: ResolvedPetChatCompanionIdentity,
-  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean } = {},
+  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canRetry?: boolean } = {},
 ): string {
+  if (message.metadata?.status === 'streaming' && !message.text.trim()) return '';
   const escapedMessageId = escapeHtml(message.id);
   const editing = !options.readOnly && options.editing?.messageId === message.id ? options.editing : undefined;
   const attributes = `data-chat-message-id="${escapedMessageId}"`;
   const mutationDisabled = options.busy || options.readOnly;
   const actionButton = message.role === 'user'
     ? renderMessageAction('编辑消息', 'edit', `data-chat-edit-message ${attributes}`, mutationDisabled)
-    : message.errorKind
-      ? renderMessageAction('重试', 'retry', `data-chat-retry-message ${attributes}`, mutationDisabled)
+    : isRecoverableChatMessage(message)
+      ? renderMessageAction('重试', 'retry', `data-chat-retry-message ${attributes}`, mutationDisabled || options.canRetry === false)
       : message.includeInAiHistory
         ? renderMessageAction('重新生成', 'retry', `data-chat-regenerate-message ${attributes}`, mutationDisabled)
         : '';
-  const canFork = message.role === 'user' || message.includeInAiHistory || Boolean(message.errorKind);
+  const canFork = message.role === 'user' || message.includeInAiHistory || isRecoverableChatMessage(message);
 
   return `
     <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}${editing ? ' pet-chat-message--editing' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}" aria-label="${message.role === 'user' ? '你的消息' : `${escapeHtml(companionIdentity.name)}的消息`}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
       <div class="pet-chat-message__stack">
         <div class="pet-chat-message__bubble">
           ${renderMessageAttachments(message.attachments)}
-          ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text)}</div>${renderMessageTerminalStatus(message.metadata)}`}
+          ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text || (message.errorKind ? getPetChatErrorMessage(message.errorKind) : ''))}</div>${renderMessageTerminalStatus(message.metadata)}`}
         </div>
         ${editing ? '' : `<div class="pet-chat-message__actions" role="group" aria-label="消息操作">
           ${renderMessageAction('复制消息', 'copy', `data-chat-copy-message ${attributes}`)}

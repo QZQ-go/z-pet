@@ -106,7 +106,7 @@ describe('session model persistence', () => {
 		expect(controller.hasPendingWrites).toBe(true);
 	});
 
-	it('retains a failed append for an explicit retry without duplicating the user message', async () => {
+	it('keeps a rejected user submission out of write replay and lets the composer submit it once', async () => {
 		const store = createMemoryConversationStore();
 		const appendMessage = vi.spyOn(store, 'appendMessage');
 		appendMessage.mockRejectedValueOnce(new Error('temporary write failure'));
@@ -118,9 +118,11 @@ describe('session model persistence', () => {
 
 		await expect(controller.appendUserMessage(session, user)).rejects.toThrow('temporary write failure');
 		expect((await store.getSession({ sessionId: session.id }))?.messages).toEqual([]);
-		expect(controller.hasPendingWrites).toBe(true);
+		expect(controller.hasPendingWrites).toBe(false);
 
 		await controller.retryFailedWrites();
+		expect((await store.getSession({ sessionId: session.id }))?.messages).toEqual([]);
+		await controller.appendUserMessage(session, user);
 		const saved = await store.getSession({ sessionId: session.id });
 		expect(saved?.messages).toHaveLength(1);
 		expect(saved?.messages[0]).toMatchObject({ id: user.id, content: user.text });

@@ -224,7 +224,7 @@ fn list(
                 THEN julianday(m.created_at) END) first_user_time
          FROM chat_sessions s JOIN chat_messages m ON m.session_id = s.id
          WHERE s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
-           AND m.include_in_ai_history = 1 AND m.sequence >= 0
+           AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
            AND m.sequence <= (SELECT tail.sequence FROM chat_messages tail WHERE tail.session_id = s.id AND tail.id = s.current_message_id)
          GROUP BY s.id HAVING first_time IS NOT NULL
          ORDER BY first_user_time IS NULL, first_time, s.id LIMIT ?4 OFFSET ?5",
@@ -371,7 +371,7 @@ fn read_session(
     let count: i64 = connection.query_row(
         "SELECT COUNT(*) FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
          WHERE s.id = ?2 AND s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
-           AND m.include_in_ai_history = 1 AND m.sequence >= 0
+           AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
            AND m.sequence <= (SELECT sequence FROM chat_messages WHERE id = s.current_message_id AND session_id = s.id)
            AND (?3 IS NULL OR (m.origin_session_id IS NULL AND julianday(m.created_at) >= julianday(?3) AND julianday(m.created_at) < julianday(?4)))",
         params![suite, session, start, end], |row| row.get(0),
@@ -391,7 +391,7 @@ fn read_session(
         "SELECT m.id, m.session_id, m.role, m.created_at, substr(m.content, 1, 240), length(m.content), m.origin_session_id, m.origin_message_id
          FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
          WHERE s.id = ?2 AND s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
-           AND m.include_in_ai_history = 1 AND m.sequence >= 0
+           AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
            AND m.sequence <= (SELECT sequence FROM chat_messages WHERE id = s.current_message_id AND session_id = s.id)
            AND (?3 IS NULL OR (m.origin_session_id IS NULL AND julianday(m.created_at) >= julianday(?3) AND julianday(m.created_at) < julianday(?4)))
          ORDER BY m.sequence, m.id LIMIT ?5 OFFSET ?6",
@@ -463,7 +463,7 @@ fn read_message(
         "SELECT m.id, m.session_id, m.role, m.created_at, '', length(m.content), m.origin_session_id, m.origin_message_id
          FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
          WHERE s.suite_id = ?1 AND s.id = ?2 AND m.id = ?3 AND s.archived_at IS NULL AND s.linear_history = 1
-           AND m.include_in_ai_history = 1 AND m.sequence >= 0
+           AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
            AND m.sequence <= (SELECT sequence FROM chat_messages WHERE id = s.current_message_id AND session_id = s.id)",
         params![suite, session, message], message_row,
     ).optional().map_err(database_error)?.ok_or("history-not-found")?;
@@ -480,7 +480,7 @@ fn read_message(
             metadata(&message, context).to_string()
         } else {
             let text: String = connection.query_row(
-                "SELECT substr(content, ?3, ?4) FROM chat_messages WHERE session_id = ?1 AND id = ?2 AND include_in_ai_history = 1",
+                "SELECT substr(content, ?3, ?4) FROM chat_messages WHERE session_id = ?1 AND id = ?2 AND include_in_ai_history = 1 AND (status IS NULL OR status = 'completed')",
                 params![session, message.id, ((line_number - 2) * MESSAGE_CHUNK_CHARS + 1) as i64, MESSAGE_CHUNK_CHARS as i64],
                 |row| row.get(0),
             ).map_err(database_error)?;
@@ -543,7 +543,7 @@ fn search(
         "SELECT m.id, m.session_id, m.role, m.created_at, '', length(m.content), m.origin_session_id, m.origin_message_id
          FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
          WHERE s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
-           AND (?2 IS NULL OR s.id = ?2) AND m.include_in_ai_history = 1 AND m.sequence >= 0
+           AND (?2 IS NULL OR s.id = ?2) AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
            AND m.sequence <= (SELECT sequence FROM chat_messages WHERE id = s.current_message_id AND session_id = s.id)
            AND (?3 IS NULL OR (julianday(m.created_at) >= julianday(?3) AND julianday(m.created_at) < julianday(?4)))
            AND (?3 IS NULL OR m.origin_session_id IS NULL)
@@ -591,7 +591,7 @@ fn search(
                 break;
             }
             let text: String = connection.query_row(
-                "SELECT substr(content, ?3, ?4) FROM chat_messages WHERE session_id = ?1 AND id = ?2 AND include_in_ai_history = 1",
+                "SELECT substr(content, ?3, ?4) FROM chat_messages WHERE session_id = ?1 AND id = ?2 AND include_in_ai_history = 1 AND (status IS NULL OR status = 'completed')",
                 params![message.session, message.id, (chunk + 1) as i64, SEARCH_WINDOW_CHARS as i64], |row| row.get(0),
             ).map_err(database_error)?;
             let window_chars = text.chars().count();

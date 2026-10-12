@@ -136,13 +136,13 @@ it('keeps a normal send as a draft when another window extended the same linear 
 });
 
 
-it('can reload after a failed assistant append and continue without retrying the obsolete append', async () => {
+it('can reload after a failed assistant update and continue without retrying the obsolete update', async () => {
   const f = await setup();
-  const append = f.store.appendMessage.bind(f.store);
+  const update = f.store.updateMessageContent.bind(f.store);
   let failReply = true;
-  vi.spyOn(f.store, 'appendMessage').mockImplementation(async input => {
-    if (input.role === 'assistant' && failReply) { failReply = false; throw new Error('disk full'); }
-    return append(input);
+  vi.spyOn(f.store, 'updateMessageContent').mockImplementation(async input => {
+    if (input.metadata?.status === 'completed' && failReply) { failReply = false; throw new Error('disk full'); }
+    return update(input);
   });
   const send = (text: string) => {
     const input = f.root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
@@ -162,5 +162,5 @@ it('can reload after a failed assistant append and continue without retrying the
   expect(f.root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('继续的草稿');
   click(f.root, '[data-chat-send]');
   await vi.waitFor(() => expect(f.respond).toHaveBeenCalledTimes(2));
-  await vi.waitFor(async () => expect((await f.store.getSession({sessionId:'chat'}))?.messages.map(m => m.content)).toEqual(['旧问题', '旧回复', '后续问题', '后续回复', '第一条新消息', '继续的草稿', '新回复']));
+  await vi.waitFor(async () => expect((await f.store.getSession({sessionId:'chat'}))?.messages.map(m => m.content)).toEqual(['旧问题', '旧回复', '后续问题', '后续回复', '第一条新消息', '', '继续的草稿', '新回复']));
 });

@@ -870,6 +870,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 
 			message.content = input.content;
 			message.metadata = normalizeMetadata(input.metadata) ?? message.metadata;
+			if (input.includeInAiHistory !== undefined) message.includeInAiHistory = input.includeInAiHistory;
 			session.updatedAt = normalizeDateString(input.updatedAt, nowIsoString());
 
 			return cloneMessage(message);

@@ -1,7 +1,7 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-10-11
+> Verified: 2026-10-12
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
@@ -31,9 +31,19 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 异步写入失败按 session 保留“部分消息尚未保存”提示。切换会话或重新加载另一段会话不能清除失败会话的提示；显式重新加载该会话只恢复已保存记录，并清除该会话的提示。用户消息提交失败时保留草稿且不调用 responder。窗口内消息是可见投影，不能因为仍显示在屏幕上就视为持久化成功。
 
+被拒绝的用户消息留在 composer，不留在写入重放队列；再次发送必须重新提交。新发送和回复重试不能丢弃此前失败的 assistant 写入，必须先显式重试保存或重新加载。
+
 低敏诊断类别为 `chat-persistence-initialize` 和 `chat-persistence-write`。初始化只记录后端和 `fallback: false`，不记录原始异常、路径、SQL、消息正文、凭据或 provider payload。原生详细证据和聊天请求诊断仍按各自保留规则管理。
 
 重建实例前释放旧偏好订阅并 dispose 旧 controller；异步历史读取与 AI 恢复结果不能在 dispose 后重绘。`flush()` 汇总写入失败；页面退出的异步 flush 属于尽力提交，不能证明进程终止前完成落盘。
+
+## 未完成回复与重试
+
+[ZP-2026-0118.4](../../tasks/done/ZP-2026-0118.4-interrupted-chat-recovery.md) 复用 v10 的 `status / interruptionReason`，不增加 schema 或迁移。真实请求前先写入空的 assistant `streaming` 占位并等待同会话 flush；保存失败不调用 responder。正文 delta 按既有 300ms 合并策略保存，终态立即入队，并把 `includeInAiHistory` 和 metadata 同事务更新。空正文仅允许 assistant 的未完成状态，空 user 和空 completed 仍拒绝。
+
+用户主动停止为 `cancelled / user-stop`；已知 provider、网络和空结果失败为 `failed`；controller 销毁、切换取消及未知终态为 `interrupted`。重开时遗留 `streaming` 只在可见投影中归一为 `interrupted / unknown`，保留已保存正文，不推断成功或重新发起请求。退出后的最后一次写入仍为尽力提交；强杀只恢复成功落盘部分。
+
+重试引用原 user ID、附件和截至该用户消息的上下文，创建新的 turn 和 assistant ID，在同一用户回合追加尝试，保留旧失败 / 停止 / 中断记录。已有后续用户消息时须确认移除后续路线；已有成功回复时旧失败入口禁用。未完成回复不进入初始 AI 投影或原生只读历史工具，即便旧数据的 `includeInAiHistory` 为 true；停止 / 失败 / 中断只清理 thinking，不触发完成动作。
 
 ## 并发与套组
 
@@ -65,8 +75,10 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src/chat/pet-chat-bootstrap.test.ts`：初始化失败、重试与草稿、实际 dispose / remount、旧历史不导入。
 - `src/chat/pet-chat-linear-history.test.ts`：写失败即时提示、冲突保留草稿、显式重新加载。
 - `src/chat/pet-chat-persistence-boundary.test.ts`：实例释放、套组往返与会话级故障隔离。
+- `src/chat/pet-chat-recovery.test.ts`：空占位、保存先于请求、停止 / 失败 / 销毁 / 重开、连续重试、图片与上下文保留、重复点击、迟到事件和后续路线确认。
 - `src/chat/pet-chat-context-budget-feedback.test.ts` 与 `src/chat/pet-chat-persistence-controller.test.ts`：预算边界、最终装配结果重开、delta / 焦点 / 滚动稳定、快速回复的写入顺序。
 - `src-tauri/src/commands/chat_database/context_budget_tests.rs`：v8→v9 保留数据、metadata 白名单、CRUD / 搜索 / 分支和 SQLite 重开。
 - `src-tauri/src/commands/chat_database/linear_history/tests.rs`：双连接同时竞争写与重新打开保留赢家。
 - `src-tauri/src/commands/chat_database/reset_history/tests.rs`：v8 一次性重置、清理重试、新会话重启保留。
 - `src-tauri/src/commands/chat_database/history_view/tests.rs` 与 `src-tauri/src/commands/assistant/history.rs` 的测试：合成会话只读查询、有效历史 / suite 隔离、日期与稳定排序、分页 / 超长消息、过期定位、取消和累计预算。
+- `node ops/run-chat-recovery-e2e.mjs`：macOS 隔离 debug WebView，合成回复配合真实 SQLite 分两次进程启动验证恢复与重试；独立 profile 验收后清理，低敏回执写入忽略的 `local/e2e/chat-recovery/`。

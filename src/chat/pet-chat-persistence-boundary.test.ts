@@ -156,10 +156,10 @@ describe('chat persistence boundary UI contracts with an injected canonical memo
 			activeSessionId: 'session-a',
 			sessions: [session('session-a', 'suite-a', 'Saved A message'), session('session-b', 'suite-a', 'Saved B message')],
 		});
-		const append = store.appendMessage.bind(store);
-		vi.spyOn(store, 'appendMessage').mockImplementation(async input => {
-			if (input.role === 'assistant' && input.sessionId === 'session-a') throw new Error('A disk write failed');
-			return append(input);
+		const update = store.updateMessageContent.bind(store);
+		vi.spyOn(store, 'updateMessageContent').mockImplementation(async input => {
+			if (input.sessionId === 'session-a' && input.metadata?.status === 'completed') throw new Error('A disk write failed');
+			return update(input);
 		});
 		const respond = responder();
 		mount(root, { conversationStore: store, respond, companionIdentity: { suiteId: 'suite-a' } });
@@ -170,7 +170,7 @@ describe('chat persistence boundary UI contracts with an injected canonical memo
 			expect(root.querySelector('.pet-chat-history-notice[role="alert"]')).not.toBeNull();
 			expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('Reply to A unsaved reply');
 		});
-		expect((await store.getSession({ sessionId: 'session-a' }))?.messages.some(message => message.role === 'assistant')).toBe(false);
+		expect((await store.getSession({ sessionId: 'session-a' }))?.messages.some(message => message.metadata?.status === 'completed')).toBe(false);
 
 		const getSession = store.getSession.bind(store);
 		vi.spyOn(store, 'getSession').mockImplementationOnce(async input => {
@@ -187,6 +187,6 @@ describe('chat persistence boundary UI contracts with an injected canonical memo
 		click(root, '[data-chat-session-row][data-chat-session-id="session-a"]');
 		expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('Reply to A unsaved reply');
 		expect(root.querySelector('.pet-chat-history-notice[role="alert"]')).not.toBeNull();
-		expect((await store.getSession({ sessionId: 'session-a' }))?.messages.some(message => message.role === 'assistant')).toBe(false);
+		expect((await store.getSession({ sessionId: 'session-a' }))?.messages.some(message => message.metadata?.status === 'completed')).toBe(false);
 	});
 });

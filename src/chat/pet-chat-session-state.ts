@@ -141,7 +141,7 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 			id: message.id,
 			role: message.role === 'user' ? 'user' : 'pet',
 			text: message.content,
-			includeInAiHistory: message.includeInAiHistory,
+			includeInAiHistory: message.includeInAiHistory && (!message.metadata?.status || message.metadata.status === 'completed'),
 			createdAt: fromPersistedDate(message.createdAt),
 			parentId: message.parentId,
 			sequence: message.sequence,
