@@ -80,7 +80,7 @@
 
 `performancePowerMode` 和 `rendererPreference` 都是 app-scoped 本机体验偏好，不属于 suite-scoped data，也不随 `.zpet` 套组导出。`performancePowerMode` 只表达当前 WebView / runtime profile 的默认或低功耗视觉策略；`rendererPreference` 只表达用户是否选择 Windows experimental native layered renderer。二者不能互相推导：保存 `low-power` 不应自动切换 renderer，保存 experimental native renderer 也不应改写套组、动作组、素材、缩放或位置事实。native renderer 初始化失败时仍必须由 Host Shell / renderer controller fallback 到 WebView，而不是由 preferences 层清空用户设置。
 
-`themePreference` 同样是顶层 app-scoped 偏好，独立于以上模式，不属于 `localAppState` 或套组。控制台「高级 → 外观」通过 `setThemePreference` 的 `app-field` mutation 提交；只有 confirmed snapshot 才驱动主题，失败保持旧值并提示。窗口 UI 层的 `src/pet-theme.ts` 复用已有 repository service，在首帧业务 markup 前读取快照、订阅 revision 更新，并在 focus / visible 时 reload 追平漏事件；不新增主题存储键、IPC 协议或 Rust 权限。透明宿主与视觉验收边界见 [0097.4](../../tasks/verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md)。
+`themePreference` 同样是顶层 app-scoped 偏好，独立于以上模式，不属于 `localAppState` 或套组。控制台「高级 → 外观」通过 `setThemePreference` 的 `app-field` mutation 提交；只有 confirmed snapshot 才驱动主题，失败保持旧值并提示。窗口 UI 层的 `src/pet-theme.ts` 复用已有 repository service，在首帧业务 markup 前读取快照、订阅 revision 更新，并在 focus / visible 时 reload 追平漏事件；不新增主题存储键、IPC 协议或 Rust 权限。透明宿主与视觉验收边界见 [0097.4](../../tasks/done/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md)，最终报告见 [UI 架构收敛验收报告](../../material/reports/ui-architecture-acceptance-2026-10-13.md)。
 
 ## 当前代码位置
 

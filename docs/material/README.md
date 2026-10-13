@@ -36,6 +36,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 调查报告
 
+- [UI 架构收敛验收](./reports/ui-architecture-acceptance-2026-10-13.md)：ZP-2026-0097 及 `.1` 至 `.6` 的浏览器三档、聊天 / 桌宠菜单、原生九视图主题运行时、透明合成和最终工程门禁；列明真实供应商、备份恢复、DComp 等非目标。
+
 - [交互蓝图端口连线复审与 MVP 取舍](./reports/blueprint-port-binding-decision-review-2026-10-12.md)：保留 ZP-2026-0121 的布局、输入、保存、撤销回归和后续方向；维护者已确认撤回并在 MVP 前暂缓，当前决定及重启条件见工作区 decision 0019。
 
 - [Skill 总纲与 Reference 按需阅读验收](./reports/skill-routing-reference-acceptance-2026-10-10.md)：ZP-2026-0117 的两入口中文展示、搜索、旧 token 发送和三档浏览器窗口度量，独立 Agent 四路创作审阅，以及生产 WebView / 真实模型精确历史工具证据；区分三类验证与生成、安装等未覆盖范围。

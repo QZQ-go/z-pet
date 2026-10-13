@@ -4,7 +4,7 @@ Priority: P1
 Title: UI 架构收敛与可替换主题路线
 Owner: qzq
 Created: 2026-09-30
-Updated: 2026-10-11
+Updated: 2026-10-13
 Scope: ui-architecture, design-system, console, chat, theme
 Source: docs/material/reports/openbitfun-ui-visual-architecture-research-2026-09-29.md
 Parent: -
@@ -14,7 +14,19 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 # UI 架构收敛与可替换主题路线
 
-## 当前交接摘要（2026-10-11，批次 N）
+## 收尾记录与验收证据（2026-10-13）
+
+ZP-2026-0097 及 `.1` 至 `.6` 的可验收范围已完成，任务状态随本次文档整理移入 `done/`。语义 token、共享 primitive owner、AI 设置纵向试点、双主题跨窗口运行时、surface 迁移与 adapter 退场、治理门禁均有实现与验收证据。
+
+- 浏览器：控制台 / AI / 套组 / 图库 / 预览 / 编辑 / 素材 / Toast 双主题三档通过；桌宠与聊天 domain 矩阵 60/60 通过，0 page errors、0 横向溢出、图片全部加载。
+- 原生：九个生产视图初始化、主题广播、二级窗口重开、进程重启、漏 revision、focus / visibility 追赶 15/15 通过；AI 编辑 / 概览三档复验和透明合成 alpha 统计已保存。
+- 修复：AI 概览窄窗滚动与关闭按钮折行、companion Escape 回焦及抽屉二次折叠、AI 服务文档链接共享样式。
+- 工程门禁：`npm test` 338 files、4292 passed、1 skipped；`npm run build`、`npm run docs:check`、`git diff --check` 通过。
+- 明确非目标：正式供应商调用、实际备份恢复、休眠 story / lab 功能、无 payload 编辑器业务、全平台发布和 DComp。
+
+完整方法、证据路径和限制见 [UI 架构收敛验收报告](../../material/reports/ui-architecture-acceptance-2026-10-13.md)。
+
+## 历史交接摘要（2026-10-11，批次 N；已由本次验收关闭）
 
 - `.1/.2/.3/.4` 的实现与自动化已完成，仍在 verifying；`.5` 已进入 verifying，`.6` 已转入 verifying（代码门禁收口，等待 native / visual 验收）。语义 token、共享 primitive、双主题 app 偏好与九视图接线已落地；adapter 选择器已清空，app-shell 的 console 视觉 alias 已删除，仅保留领域几何。
 - 浏览器视觉：批次 J 已完成 AI 列表 / 高级页 / 新建连接二级窗口的三档截图；本轮批次 M 补齐套组列表、图库、聊天 chrome、快捷输入的 light/dark × 三档成图，另完成快捷输入 480×180、深色套组详情与聊天模型菜单键盘回焦。证据与局限见 `.5` 批次 M，当前验收矩阵见 `.6`。
@@ -48,12 +60,12 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 
 | 阶段 | 任务 | 交付结果 | 依赖 |
 | --- | --- | --- | --- |
-| 0 | [语义 token 与主题契约](../verifying/ZP-2026-0097.1-ui-semantic-token-contract.md) | 固定 token 语义、尺度角色、默认主题映射和主题覆盖矩阵 | 本任务决策 |
-| 0 | [Primitive 与组合模式 owner](../verifying/ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 固定按钮、字段、菜单、dialog、设置行、页头操作区和二级窗口的变体 / owner | `.1` |
-| A | [AI 设置纵向试点](../verifying/ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
-| B | [第二主题与跨窗口运行时](../verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
-| C | [兼容层收缩与逐面迁移](../verifying/ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
-| D | [边界检查与视觉验收门禁](../verifying/ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；代码门禁已收口，等待 native / visual 验收 |
+| 0 | [语义 token 与主题契约](./ZP-2026-0097.1-ui-semantic-token-contract.md) | 固定 token 语义、尺度角色、默认主题映射和主题覆盖矩阵 | 本任务决策 |
+| 0 | [Primitive 与组合模式 owner](./ZP-2026-0097.2-ui-primitive-ownership-contract.md) | 固定按钮、字段、菜单、dialog、设置行、页头操作区和二级窗口的变体 / owner | `.1` |
+| A | [AI 设置纵向试点](./ZP-2026-0097.3-ai-settings-ui-architecture-pilot.md) | AI 设置、高级页和一个真实二级窗口完成从页面覆盖到共享变体的迁移 | `.1`, `.2` |
+| B | [第二主题与跨窗口运行时](./ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) | 默认浅色 + 一套深色主题完整切换、初始化、同步和回滚 | `.1`, `.3` |
+| C | [兼容层收缩与逐面迁移](./ZP-2026-0097.5-ui-surface-migration-and-adapter-retirement.md) | 聊天 chrome、套组 / 图库、菜单 / 快捷输入按清单迁移并删除对应 adapter | `.3`, `.4` |
+| D | [边界检查与视觉验收门禁](./ZP-2026-0097.6-ui-governance-regression-gates.md) | 检出 raw color、未登记 token、跨层 alias 和重复控件状态，形成真实页面验收矩阵 | `.1`, `.2`；代码、浏览器与原生门禁完成 |
 
 ## 决策门与推进纪律
 
@@ -76,9 +88,9 @@ Related: docs/design/ui-governance.md, docs/design/ui-reference-surfaces.md, doc
 - 主要风险是主题 token 不完整导致局部旧色残留、adapter 删除过早导致聊天 / 菜单回归，以及把有用途的页面差异误压成同一尺寸。通过 `.3` 纵向试点、`.4` 第二主题压力验证和 `.6` 真实消费者清单降低风险。
 - 回滚按阶段提交回退：`.1/.2` 可保留兼容 alias；`.3` 逐页回退到旧 class；`.4` 主题选择失败恢复默认快照；`.5` 只恢复对应 adapter，不回滚业务数据。
 
-## 长期结论回填
+## 长期结论回填（已完成）
 
-只有 `.3/.4` 通过并完成 `.6` 的边界检查后，才把已验证的 token、primitive / combination owner 和主题偏好事实回填 `docs/design/ui-governance.md`、相关架构文档及偏好文档；本任务本身不把外部调查建议写成已落地事实。
+`.3/.4` 已通过并完成 `.6` 的边界检查；已验证的 token、primitive / combination owner 和主题偏好事实已回填 `docs/design/ui-governance.md`、相关架构文档及偏好文档。本任务不把外部调查建议写成已落地事实。
 
 ## 本次规划验证（2026-09-30）
 
