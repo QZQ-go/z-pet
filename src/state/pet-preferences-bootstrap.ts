@@ -7,7 +7,6 @@ import {
 	resolveInstalledAssetRegistryRefreshDriver,
 } from '../asset-store/pet-app-data-asset-store';
 import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
-import { sanitizePetPreferences } from './pet-preferences-migration';
 import {
   countInlineImages,
   migrateInlineImagesToAssetStore,
@@ -26,6 +25,7 @@ import {
 import {
   createTauriAppDataPreferencesRepository,
 } from './pet-preferences-tauri-repository';
+import { sanitizePetPreferences } from './pet-preferences-migration';
 import {
   createPetPreferencesRepositoryService,
   type PetPreferencesRepositoryService,
@@ -40,6 +40,9 @@ import type {
   PreferencesSnapshot,
 } from './pet-preferences-repository';
 import type { PetPreferences } from './pet-preferences-types';
+import { normalizeSuiteGalleryCatalog } from './pet-suite-asset-catalog';
+import { createStoredPetPreferencesValue } from './pet-preferences-storage';
+import { createPreferencesMutationIdentity } from './pet-preferences-repository';
 
 /**
  * 各窗口统一的 preferences bootstrap（ZP-2026-0067 Wave 2）：
@@ -87,13 +90,15 @@ function withInstalledAssetRefResolution(
 		return repository;
 	}
 
-	const resolveSnapshot = (snapshot: PreferencesSnapshot): PreferencesSnapshot => ({
-		revision: snapshot.revision,
-		preferences: sanitizePetPreferences({
-			...snapshot.preferences,
-			installedAssetRegistry,
-		}),
-	});
+  const resolveSnapshot = (snapshot: PreferencesSnapshot): PreferencesSnapshot => {
+    return {
+      revision: snapshot.revision,
+      preferences: sanitizePetPreferences({
+        ...snapshot.preferences,
+        installedAssetRegistry,
+      }),
+    };
+  };
 	const resolveSnapshotAfterRegistrySync = async (snapshot: PreferencesSnapshot): Promise<PreferencesSnapshot> => {
 		if (refreshDriver) {
 			await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
@@ -163,6 +168,13 @@ export async function bootstrapPetPreferences(options: {
     installedAssetRegistry: options.installedAssetRegistry,
   });
 
+  await convergeSuiteGalleryCatalog({
+    service,
+    repository,
+    installedAssetRegistry: options.installedAssetRegistry,
+    onDiagnostic: options.onDiagnostic,
+  });
+
   await convergeInlineImages({
     service,
     operations,
@@ -176,6 +188,80 @@ export async function bootstrapPetPreferences(options: {
     service,
     operations,
   };
+}
+
+
+async function convergeSuiteGalleryCatalog({
+  service,
+  repository,
+  installedAssetRegistry,
+  onDiagnostic,
+}: {
+  service: PetPreferencesRepositoryService;
+  repository: PetPreferencesRepository;
+  installedAssetRegistry?: InstalledAssetRegistry;
+  onDiagnostic?: PetPreferencesRepositoryServiceOptions['onDiagnostic'];
+}): Promise<void> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const current = service.getSnapshot();
+    const revision = service.getRevision();
+    if (!current || revision === null) {
+      return;
+    }
+
+    const suites = current.suiteLibrary.suites.map((suite) => {
+      const normalized = normalizeSuiteGalleryCatalog(suite, { installedAssetRegistry });
+      for (const diagnostic of normalized.diagnostics) {
+        onDiagnostic?.({
+          category: 'preferences-repository',
+          message: `suite gallery catalog ${diagnostic.code}`,
+          detail: {
+            ...(diagnostic.assetId ? { assetId: diagnostic.assetId } : {}),
+            location: diagnostic.location,
+          },
+        });
+      }
+      return normalized.changed ? { ...suite, galleryItems: normalized.galleryItems } : suite;
+    });
+    // The mounted service already exposes the canonical runtime projection.
+    // Convergence only changes suite gallery memberships; re-running the full
+    // sanitizer here would re-resolve legacy/system appearance sources and can
+    // overwrite an intentional user source before the first render.
+    const next: PetPreferences = {
+      ...current,
+      suiteLibrary: { ...current.suiteLibrary, suites },
+    };
+    if (JSON.stringify(next) === JSON.stringify(current)) {
+      return;
+    }
+
+    const result = await repository.commit({
+      expectedRevision: revision,
+      operationId: `suite-gallery-convergence-${revision}-${attempt + 1}`,
+      mutation: createPreferencesMutationIdentity('library-restore', {
+        fingerprintSource: next,
+      }),
+      nextPreferences: createStoredPetPreferencesValue(next),
+    });
+    if (result.status === 'committed' || result.status === 'already-committed') {
+      await service.reload();
+      return;
+    }
+    if (result.status !== 'revision-conflict' && result.status !== 'commit-outcome-unknown') {
+      onDiagnostic?.({
+        category: 'preferences-repository',
+        message: 'suite gallery catalog convergence commit failed; the previous snapshot remains active',
+        detail: { outcome: result.status },
+      });
+      return;
+    }
+    await service.reload();
+  }
+
+  onDiagnostic?.({
+    category: 'preferences-repository',
+    message: 'suite gallery catalog convergence exceeded CAS retry limit; the previous snapshot remains active',
+  });
 }
 
 /**

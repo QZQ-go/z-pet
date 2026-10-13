@@ -14,7 +14,7 @@ export interface GalleryAssetUsageState {
 export interface GalleryAssetUsageReference {
 	suiteId: string;
 	suiteName: string;
-	kind: "appearance" | "action-group";
+	kind: "appearance" | "action-group" | "avatar";
 	slot: PetVisualSlot;
 	actionGroupId?: string;
 	actionGroupName?: string;
@@ -118,6 +118,24 @@ export function collectGalleryAssetUsage(
 				);
 			});
 
+			if (suite.avatar) {
+				const avatarUsage = createLockedGalleryAssetUsageState({
+					active: isActiveSuite,
+					suiteId: suite.id,
+					suiteName: suite.name,
+					kind: "avatar",
+					slot: "idle",
+				});
+				for (const ref of [suite.avatar.assetRef, suite.avatar.source?.assetRef]) {
+					if (ref) {
+						usage.byAssetId[ref.assetId] = mergeGalleryAssetUsageState(
+							usage.byAssetId[ref.assetId],
+							avatarUsage,
+						);
+					}
+				}
+			}
+
 			for (const group of [
 				...(suite.createdActionGroups ?? []),
 				...(suite.actionGroups ?? []),
@@ -181,6 +199,12 @@ export function collectGalleryAssetUsage(
 							usage.byAssetId[materialRef.assetRef.assetId],
 							lockedState,
 						);
+				}
+				if (pool.coverAssetRef) {
+					usage.byAssetId[pool.coverAssetRef.assetId] = mergeGalleryAssetUsageState(
+						usage.byAssetId[pool.coverAssetRef.assetId],
+						lockedState,
+					);
 				}
 			}
 
@@ -261,7 +285,14 @@ export function resolveGalleryItemUsage(
 	item: PetGalleryItem,
 	usage: GalleryAssetUsageMap,
 ): GalleryAssetUsageState {
-	const assetUsage = item.assetId ? usage.byAssetId[item.assetId] : undefined;
+	const canonicalAssetId = item.assetRef?.assetId ?? item.assetId;
+	const assetIds = canonicalAssetId
+		? [canonicalAssetId, canonicalAssetId.startsWith("system:") ? canonicalAssetId.slice("system:".length) : undefined]
+		: [];
+	const assetUsage = assetIds.reduce<GalleryAssetUsageState | undefined>(
+		(current, assetId) => current ?? (assetId ? usage.byAssetId[assetId] : undefined),
+		undefined,
+	);
 	const srcUsage = usage.bySrc[item.src];
 
 	if (assetUsage || srcUsage) {

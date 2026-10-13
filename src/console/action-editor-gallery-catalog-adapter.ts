@@ -1,4 +1,4 @@
-import type { PetAppearanceConfig, PetVisualSlot } from "../asset-store/pet-appearance";
+import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
@@ -32,33 +32,14 @@ export function createActionEditorPickerCatalog({
     activeSuite.appearanceRefs,
   );
   const galleryItems = createSuiteScopedGalleryItems(activeSuite);
-  const seenAssetIds = new Set(galleryItems.map((item) => item.assetId));
-
-  // Gallery membership and appearance refs carry identity independently of URL
-  // spelling. Reuse membership when present; expose ref-only user appearances
-  // as user items so selecting them never manufactures a default system ref.
-  for (const [slot, ref] of Object.entries(activeSuite.appearanceRefs)) {
-    if (!ref || ref.type !== "user" || seenAssetIds.has(ref.assetId)) continue;
-    const src = preferencesSnapshot.appearanceSources[slot as PetVisualSlot]
-      ?? activeSuite.appearanceSources[slot as PetVisualSlot];
-    if (!src) continue;
-    seenAssetIds.add(ref.assetId);
-    galleryItems.push({
-      id: `appearance:${ref.assetId}`,
-      assetId: ref.assetId,
-      suiteId: activeSuite.id,
-      name: slot,
-      originalImageName: "",
-      userImageName: "",
-      src,
-    });
-  }
-
+  // User appearance refs are normalized into suite gallery membership at the
+  // canonical preference boundary. Do not synthesize picker candidates here;
+  // missing membership is a migration diagnostic, not a selectable asset.
+  // Keep legacy source-only appearances visible for repair context, but their
+  // missing identity makes the picker renderer disable selection.
   for (const [slot, src] of Object.entries(preferencesSnapshot.appearanceSources)) {
-    if (!src || activeSuite.appearanceRefs[slot as PetVisualSlot]
+    if (!src || activeSuite.appearanceRefs[slot as keyof typeof activeSuite.appearanceRefs]
       || galleryItems.some((item) => item.src === src)) continue;
-    // Legacy source-only appearances remain visible, but have no selectable
-    // asset identity until they are imported into the library.
     galleryItems.push({
       id: `appearance-source:${slot}`, suiteId: activeSuite.id,
       name: slot, originalImageName: "", userImageName: "", src,

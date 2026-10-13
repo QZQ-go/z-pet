@@ -411,34 +411,44 @@ function createImportedSuiteGalleryItems({
 	packageAssets: Record<string, { path: string }>;
 	suiteId: string;
 }): PetGalleryItem[] {
-  if (manifestGalleryItems.length > 0) {
-    return manifestGalleryItems.flatMap((item) => {
-      const galleryItem = createImportedSuiteGalleryItemFromManifest({
-        item,
-        installedAssets,
-        suiteId,
-      });
-      return galleryItem ? [galleryItem] : [];
+  const galleryItems = manifestGalleryItems.flatMap((item) => {
+    const galleryItem = createImportedSuiteGalleryItemFromManifest({
+      item,
+      installedAssets,
+      suiteId,
     });
+    return galleryItem ? [galleryItem] : [];
+  });
+  const knownAssetIds = new Set(
+    galleryItems
+      .map((item) => item.assetId)
+      .filter((assetId): assetId is string => typeof assetId === "string"),
+  );
+
+  // Older packages may carry a partial gallery manifest while appearance,
+  // avatar or V2 materials still reference other payloads. Every installed
+  // payload is a valid suite candidate, so union it into the catalog rather
+  // than dropping it when the manifest contains one or more entries.
+  for (const [packageAssetId, installedAsset] of Object.entries(installedAssets)) {
+    if (knownAssetIds.has(installedAsset.assetId)) continue;
+    const originalImageName =
+      packageAssets[packageAssetId]?.path.split("/").pop() ??
+      `${packageAssetId}.webp`;
+
+    galleryItems.push({
+      id: `${suiteId}-gallery-${packageAssetId}`,
+      assetRef: { type: "user", assetId: installedAsset.assetId },
+      name: packageAssetId,
+      originalImageName,
+      userImageName: "",
+      src: installedAsset.src,
+      assetId: installedAsset.assetId,
+      suiteId,
+    });
+    knownAssetIds.add(installedAsset.assetId);
   }
 
-	return Object.entries(installedAssets).map(
-		([packageAssetId, installedAsset]) => {
-			const originalImageName =
-				packageAssets[packageAssetId]?.path.split("/").pop() ??
-				`${packageAssetId}.webp`;
-
-			return {
-				id: `${suiteId}-gallery-${packageAssetId}`,
-				name: packageAssetId,
-				originalImageName,
-				userImageName: "",
-				src: installedAsset.src,
-				assetId: installedAsset.assetId,
-				suiteId,
-			};
-		},
-	);
+  return galleryItems;
 }
 
 function createImportedSuiteGalleryItemFromManifest({
@@ -458,6 +468,7 @@ function createImportedSuiteGalleryItemFromManifest({
 
     return {
       id: item.id,
+      assetRef: { type: "user", assetId: installedAsset.assetId },
       name: item.name,
       originalImageName: item.originalImageName,
       userImageName: item.userImageName,
@@ -469,6 +480,9 @@ function createImportedSuiteGalleryItemFromManifest({
 
   return {
     id: item.id,
+    ...(item.assetRef?.type === "system"
+      ? { assetRef: { type: "system" as const, assetId: item.assetRef.assetId } }
+      : {}),
     name: item.name,
     originalImageName: item.originalImageName,
     userImageName: item.userImageName,

@@ -207,6 +207,8 @@ export interface PetPortableSuite {
 
 export interface PetGalleryItem {
   id: string;
+  /** Canonical suite membership identity. `assetId` remains a read-only legacy alias. */
+  assetRef?: SuiteAssetRef;
   assetId?: string;
   name: string;
   originalImageName: string;

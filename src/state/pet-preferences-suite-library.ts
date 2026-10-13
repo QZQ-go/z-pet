@@ -270,7 +270,10 @@ function resolveTemplateSeededProvenanceAfterDefaultBackfill(
 }
 
 export function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryItem[] {
-  return galleryItems.map((item) => ({ ...item }));
+  return galleryItems.map((item) => ({
+    ...item,
+    ...(item.assetRef ? { assetRef: { ...item.assetRef } } : {}),
+  }));
 }
 
 export function clonePetActionTemplates(
@@ -628,9 +631,12 @@ function sanitizeSuite(
   const galleryItems = sanitizeGalleryItems(candidate.galleryItems);
   const localAssetRegistry: InstalledAssetRegistry = {};
   for (const item of galleryItems) {
-    if (item.assetId?.startsWith('user:')) {
-      localAssetRegistry[item.assetId] = {
-        type: 'user', assetId: item.assetId, src: item.src, hitTestSrc: item.src,
+    const itemRef = item.assetRef ?? (item.assetId?.startsWith('user:')
+      ? { type: 'user' as const, assetId: item.assetId }
+      : undefined);
+    if (itemRef?.type === 'user' && item.src.trim().length > 0) {
+      localAssetRegistry[itemRef.assetId] = {
+        type: 'user', assetId: itemRef.assetId, src: item.src, hitTestSrc: item.src,
       };
     }
   }
@@ -766,7 +772,7 @@ function sanitizeSuite(
   const shouldDropLegacyDefaultAvatar = provenance.type !== 'template-seeded' &&
     isDefaultPetSuiteAvatar(nextAvatar);
 
-  return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
+  const canonicalSuite = migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id,
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
@@ -811,6 +817,7 @@ function sanitizeSuite(
     ...(nextChatStage ? { chatStage: nextChatStage } : {}),
     ...(nextKnowledgeSkill ? { knowledgeSkill: nextKnowledgeSkill } : {}),
   }));
+  return canonicalSuite;
 }
 
 function sanitizeSuiteImportedAt(value: unknown): string | undefined {

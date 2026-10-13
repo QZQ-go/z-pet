@@ -110,7 +110,7 @@ export interface PetPreferencesOperations {
   deleteGalleryItem(itemId: string): Promise<PetPreferencesSubmitOutcome>;
   setGallerySystemItemName(itemId: string, name: string): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuitePersona(aiPersona: PetAiPersona): Promise<PetPreferencesSubmitOutcome>;
-  setActiveSuiteAvatar(avatar: PetSuiteAvatar | undefined): Promise<PetPreferencesSubmitOutcome>;
+  setActiveSuiteAvatar(avatar: PetSuiteAvatar | undefined, galleryItems?: PetGalleryItem[]): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuiteChatStage(chatStage: PetChatStageProfile | undefined, suiteId?: string): Promise<PetPreferencesSubmitOutcome>;
   resetSurfaceEditablePreferences(): Promise<PetPreferencesSubmitOutcome>;
 }
@@ -787,10 +787,25 @@ export function createPetPreferencesOperations(
         updateActiveSuite(current, { aiPersona }),
       );
     },
-    setActiveSuiteAvatar(avatar) {
-      return activeSuitePlan('set-active-suite-avatar', { avatar: avatar ?? null }, (current) =>
-        updateActiveSuite(current, { avatar }),
-      );
+    setActiveSuiteAvatar(avatar, galleryItems = []) {
+      return activeSuitePlan('set-active-suite-avatar', { avatar: avatar ?? null }, (current) => {
+        const existing = getActiveSuite(current).galleryItems;
+        const seen = new Set(existing.map((item) => item.assetRef
+          ? `${item.assetRef.type}:${item.assetRef.assetId}`
+          : item.assetId ?? item.id));
+        const memberships = galleryItems.filter((item) => {
+          const ref = item.assetRef;
+          if (!ref || ref.type !== 'user') return false;
+          const key = `${ref.type}:${ref.assetId}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        return updateActiveSuite(current, {
+          avatar,
+          ...(memberships.length > 0 ? { galleryItems: [...existing, ...memberships] } : {}),
+        });
+      });
     },
 
     setActiveSuiteChatStage(chatStage, suiteId = requireActiveSuiteId()) {

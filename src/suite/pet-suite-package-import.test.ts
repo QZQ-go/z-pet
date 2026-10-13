@@ -427,7 +427,13 @@ describe("pet-suite-package-import", () => {
 		expect(result.status).toBe('imported');
 		if (result.status !== 'imported') throw new Error('import failed');
 		const suite = result.preferences.suiteLibrary.suites.find(item => item.id === result.importedSuiteId)!;
-		expect(suite.galleryItems).toHaveLength(1);
+		expect(suite.galleryItems).toHaveLength(2);
+		expect(suite.galleryItems.map((item) => item.assetId)).toEqual(
+		expect.arrayContaining([
+			'user:imported/pool-only/idle',
+			'user:imported/pool-only/variant',
+		]),
+		);
 		service.appendImportedSuite(suite);
 		service.setActiveSuiteId(suite.id);
 		const active = service.getSnapshot();

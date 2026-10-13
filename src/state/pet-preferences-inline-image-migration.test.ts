@@ -249,6 +249,9 @@ describe('migrateInlineImagesToAssetStore', () => {
 		expect(migrated.suiteLibrary.suites[0].avatar?.assetRef.assetId).toMatch(
 			/^user:imported\/legacy-preferences\//,
 		);
+		expect(migrated.suiteLibrary.suites[0].galleryItems).toContainEqual(expect.objectContaining({
+			assetRef: migrated.suiteLibrary.suites[0].avatar?.assetRef,
+		}));
 		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBeUndefined();
 	});
 

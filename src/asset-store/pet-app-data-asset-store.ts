@@ -382,16 +382,49 @@ export function collectAppDataAssetReferenceCounts(
     }
 
     for (const group of suite.createdActionGroups) {
+      if (group.assetRef?.type === 'user') {
+        incrementAssetReference(byAssetId, group.assetRef.assetId);
+      }
       incrementSrcReference(byAssetId, assetIdBySrc, group.imageSrc);
     }
 
     for (const group of suite.actionGroups ?? []) {
+      if (group.assetRef?.type === 'user') {
+        incrementAssetReference(byAssetId, group.assetRef.assetId);
+      }
       incrementSrcReference(byAssetId, assetIdBySrc, group.imageSrc);
     }
 
+    for (const group of suite.actionGroupsV2?.groups ?? []) {
+      for (const material of group.visual.materialPool.materials) {
+        if (material.assetRef.type === 'user') {
+          incrementAssetReference(byAssetId, material.assetRef.assetId);
+        }
+      }
+    }
+
+    for (const pool of suite.actionGroupMaterialPools ?? []) {
+      if (pool.coverAssetRef?.type === 'user') {
+        incrementAssetReference(byAssetId, pool.coverAssetRef.assetId);
+      }
+      for (const material of pool.materialRefs) {
+        if (material.assetRef.type === 'user') {
+          incrementAssetReference(byAssetId, material.assetRef.assetId);
+        }
+      }
+    }
+
     for (const item of suite.galleryItems) {
-      if (item.assetId && isUserAssetId(item.assetId)) {
-        incrementAssetReference(byAssetId, item.assetId);
+      const itemRef = item.assetRef;
+      const itemAssetId = itemRef?.type === 'user'
+        ? itemRef.assetId
+        : itemRef?.type === 'system'
+          ? undefined
+          : item.assetId?.startsWith('system:')
+            ? undefined
+            : item.assetId;
+      if (itemAssetId && isUserAssetId(itemAssetId)) {
+        incrementAssetReference(byAssetId, itemAssetId);
       } else {
         incrementSrcReference(byAssetId, assetIdBySrc, item.src);
       }
