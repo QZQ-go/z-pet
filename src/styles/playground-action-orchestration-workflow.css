@@ -53,6 +53,17 @@
 	box-shadow: none;
 }
 
+/* 默认审阅框架里 demo 上方还有导航区（≤1120px 时折成顶部横条），视口相对高度
+   会把底部锚定的画布工具顶出首屏；蓝图工作区自己承担内部滚动，直接填满 stage。 */
+.pet-playground-stage:has(> .pet-action-workflow) {
+	grid-template-rows: minmax(0, 1fr);
+}
+
+.pet-playground-stage > .pet-action-workflow {
+	align-self: stretch;
+	min-height: 0;
+}
+
 .pet-action-workflow__sidebar,
 .pet-action-workflow__main,
 .pet-action-workflow__state-nav,

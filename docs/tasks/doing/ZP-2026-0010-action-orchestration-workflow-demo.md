@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-10-04
+Updated: 2026-10-12
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -25,6 +25,12 @@ Related: docs/design/action-orchestration-workspace/README.md
 - 本次输入适配已验收：2026-09-16，维护者实际操作后确认“手感没问题”，统一输入完成自动检查与人工体验验收。后续继续推进前，先对照当前产品与设计确认剩余范围，再以可独立验收的切片推进。保留 doing 不代表下方早期 Wave 清单全部仍待实现。
 - 节点卡信息层级收敛：2026-10-04 起动作节点只保留封面、名字、素材计数与异常状态标记，素材明细、模板、时长、回落目标与常态状态 chip 统一由 inspector 承接；画布几何收紧后常见控制台宽度下自适应缩放回到 95-100%。设计依据见 [0012](../../design/action-orchestration-workspace/decisions/0012-node-card-visual-first.md)，验收见下方记录。
 - 下方按日期保留探索、实现和验收历史；早期“当前”“待决策”和旧归档路径只描述当时上下文，不作为新的开工指令。
+
+## 蓝图 playground 默认框架纵向溢出修复（2026-10-12）
+
+2026-10-12 阴影收敛验收时发现 `?view=playground` 默认框架 1100×760 下 stage 有 36px 竖向滚动、底部锚定的缩放工具条与创建动作低于首屏约 16px，当时按“inspector 内容撑高 workspace”记入遗留。本次复查实测纠正该判断：inspector 为绝对定位浮层且内部滚动正常，真实原因是 demo 窗口高度 `min(820px, calc(100vh - 28px))` 未扣除默认框架 ≤1120px 时折成顶部横条的导航区（64.4px），36px ≈ 64.4px - 28px。修复：stage 对蓝图 demo 提供 `minmax(0, 1fr)` 行，demo `align-self: stretch` 且 `min-height: 0`，窗口收缩进 stage 实际高度；画布与 inspector 的内部滚动责任不变，standalone 入口与控制台蓝图页不受影响。
+
+浏览器 QA（2026-10-12，headless Chrome，DPR 2）：`?view=playground` 1100×760 / 820×620 / 560×420 / 1454×820 四档 stage scrollHeight = clientHeight、document 无溢出；缩放工具条与创建动作底部距视口底 20px（560 档 16px），修复前分别低首屏约 16 / 20px；选中节点后 inspector 保持内部滚动（1100 档 801px 内容收于 655px 宿主）。standalone 三档度量与修复前逐项一致（窗口 720 / 580 / 380，工具条底部 740 / 600 / 404）；控制台蓝图页 1100×760 document 无溢出。新增 styles-playground 契约锁定 stage 行与 demo 对齐规则。验证：`npm test`（337 文件 / 4268 项）、`npm run build`、`npm run docs:check`、`git diff --check` 通过。截图仅本机保存，不提交 Git。
 
 ## 节点卡视觉优先收敛（2026-10-04）
 
