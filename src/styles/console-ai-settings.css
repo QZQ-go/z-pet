@@ -622,6 +622,21 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-overview-dialog {
   width: min(420px, calc(100vw - 40px));
+  max-height: min(560px, calc(100vh - 48px));
+  overflow: hidden;
+}
+
+.pet-ai-overview-dialog > .pet-ui-dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pet-ai-overview-dialog .pet-ui-dialog__copy {
+  min-width: 0;
+}
+
+.pet-ai-overview-dialog > .pet-ui-dialog__header > button {
+  flex-shrink: 0;
 }
 
 /* ZP-2026-0085：删除连接确认框——凭据清理选项与保留原因说明。 */

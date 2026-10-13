@@ -1622,6 +1622,7 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("官方标注的视觉实验模型是 deepseek-v4-flash-vision-exp");
 		expect(root.textContent).toContain("远端模型列表可能包含订阅范围外的模型");
 		expect(root.querySelector('a[href="https://opencode.ai/docs/go/"]')?.textContent).toContain("查看服务文档");
+		expect(root.querySelector('a[href="https://opencode.ai/docs/go/"]')?.classList.contains("pet-ui-link-action")).toBe(true);
 		expect(
 			root.querySelector("[data-ai-api-address-row]")?.textContent,
 		).not.toContain("POST /chat/completions");

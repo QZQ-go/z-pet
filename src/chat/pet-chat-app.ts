@@ -2437,12 +2437,19 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				return;
 			}
 			const wasModelMenuOpen = Boolean(openRoutingMenu);
+			const wasCompanionMenuOpen = Boolean(openCompanionMenu);
+			const companionMenuOpenedByButton = Boolean(openCompanionMenu?.trigger);
 			const openMenuSessionId = root.querySelector<HTMLElement>('[data-chat-session-menu]')?.dataset.chatSessionId;
 			if (closeTransientMenus()) {
 				event.preventDefault();
 				render();
-        if (wasModelMenuOpen) root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.focus();
+				if (wasModelMenuOpen) root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.focus();
 				else if (openMenuSessionId) focusSessionRow(openMenuSessionId);
+				else if (wasCompanionMenuOpen) {
+					root.querySelector<HTMLElement>(companionMenuOpenedByButton
+						? '[data-chat-companion-menu-button]'
+						: '[data-chat-companion-stage]')?.focus({ preventScroll: true });
+				}
 			}
 		}, { signal: persistentLayoutBindings?.signal });
 	}
@@ -3484,7 +3491,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     syncSidebarCollapsedState();
   };
   const dismissCompactNavigation = (event: Event) => {
-    if (isChatStageAdjusting) return;
+    if (event.defaultPrevented || isChatStageAdjusting) return;
     if (!compactNavigation || isSidebarCollapsed) return;
     if (event.type === 'pointerdown' && event.target instanceof Element && event.target.closest('[data-chat-sidebar-toggle]')) return;
     if (event instanceof KeyboardEvent ? event.key !== 'Escape' : !(event.target instanceof Element && event.target.closest('[data-chat-workspace]'))) return;

@@ -2071,15 +2071,23 @@ describe("pet-chat-app", () => {
 		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
 	});
 
-	it("returns focus to the session row after the rename and delete dialogs close", async () => {
+	it.each(["classic", "rail-stage"] as const)("returns focus to the session row after the rename and delete dialogs close in %s layout", async (layoutVariant) => {
+		if (layoutVariant === "rail-stage") {
+			vi.stubGlobal("innerWidth", 560);
+			vi.stubGlobal("innerHeight", 420);
+		}
 		const root = document.createElement("div");
 		document.body.append(root);
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
 		mountPetChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
-			layoutVariant: "classic",
+			layoutVariant,
 		});
+		if (layoutVariant === "rail-stage") {
+			root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")!.click();
+			root.querySelector<HTMLButtonElement>('[data-chat-companion-presence-target="history"]')!.click();
+		}
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
@@ -2100,6 +2108,7 @@ describe("pet-chat-app", () => {
 		expect(document.activeElement).toBe(
 			root.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]'),
 		);
+		expect(root.querySelector<HTMLElement>(".pet-chat-shell")?.dataset.chatSidebarCollapsed).toBe("false");
 
 		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
 		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
@@ -2113,6 +2122,7 @@ describe("pet-chat-app", () => {
 		expect(document.activeElement).toBe(
 			root.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]'),
 		);
+		expect(root.querySelector<HTMLElement>(".pet-chat-shell")?.dataset.chatSidebarCollapsed).toBe("false");
 	});
 
 	it("restores focus for session ids containing selector-breaking characters", async () => {
@@ -4015,6 +4025,44 @@ describe("pet-chat-app", () => {
 		});
 
 		root.remove();
+	});
+
+	it.each([
+		["button", 1100, 760], ["stage", 1100, 760], ["button", 560, 420], ["stage", 560, 420],
+	] as const)("returns focus to the %s after Escape closes its companion menu at %ix%i", async (source, width, height) => {
+		vi.stubGlobal("innerWidth", width);
+		vi.stubGlobal("innerHeight", height);
+		const root = document.createElement("div");
+		document.body.append(root);
+		const controller = mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences({ getItem: vi.fn(() => null) }),
+			},
+			companionStageEmit: async () => undefined,
+		});
+		try {
+			await vi.waitFor(() => {
+				expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+			});
+			if (width === 560) root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")!.click();
+			const sourceSelector = source === "button" ? "[data-chat-companion-menu-button]" : "[data-chat-companion-stage]";
+			const trigger = root.querySelector<HTMLElement>(sourceSelector)!;
+			trigger.focus();
+			if (source === "button") trigger.click();
+			else trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+			expect(document.activeElement).toBe(root.querySelector("[data-chat-companion-action]"));
+			document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+			expect(document.activeElement).toBe(root.querySelectorAll("[data-chat-companion-action]")[1]);
+			document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(document.activeElement).toBe(root.querySelector(sourceSelector));
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("false");
+			expect(root.querySelector<HTMLElement>(".pet-chat-shell")?.dataset.chatSidebarCollapsed).toBe("false");
+		} finally {
+			controller.dispose();
+			root.remove();
+		}
 	});
 
 	it("keeps pet context-menu state separate from the stage menu button", async () => {

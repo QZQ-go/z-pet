@@ -715,7 +715,7 @@ export function renderAiSettingsFormDialog({
 	const endpointKind = route.endpointKind;
 	const endpointPath = formatAiConnectionEndpointPath(endpointKind);
 	const servicePresetHelpLink = servicePreset.helpURL
-		? `<a href="${escapeHtml(servicePreset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
+		? `<a class="pet-ui-link-action" href="${escapeHtml(servicePreset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
 		: "";
 	const servicePresetNote = servicePresetHelpLink;
 	const advancedServicePresetNote = servicePreset.note
