@@ -109,6 +109,8 @@ export interface RenderConsoleMarkupOptions {
 	blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 	actionTemplateState: ActionTemplatePanelState;
 	openGalleryMenuId: string | null;
+	gallerySourceFilter: import("./panels").PetGallerySourceFilter;
+	gallerySearchQuery: string;
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
 	gallerySelectionMode: boolean;
@@ -587,6 +589,7 @@ function renderConsoleWorkspace({
 	activeActionEditorAssetsPage,
 	returnToBlueprint,
 	actionTemplateState,
+	gallerySelectionMode,
 }: {
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
@@ -595,6 +598,7 @@ function renderConsoleWorkspace({
 	aiPersistenceFailureReason?: string;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	actionTemplateState: ActionTemplatePanelState;
+	gallerySelectionMode: boolean;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
 	const workspaceMeta =
@@ -611,6 +615,7 @@ function renderConsoleWorkspace({
 		aiPersistenceFailureReason,
 		returnToBlueprint,
 		actionTemplateState,
+		gallerySelectionMode,
 	});
 	const isImmersiveWorkspace = activeSection === "blueprint";
 	// AI 设置 workspace 消费共享紧凑控件密度；弹窗另在自身 class 上显式声明。
@@ -640,12 +645,14 @@ function renderConsoleWorkspaceHeaderActions({
 	aiPersistenceFailureReason,
 	returnToBlueprint,
 	actionTemplateState,
+	gallerySelectionMode,
 }: {
 	activeSection: PetConsoleSection;
 	aiSettingsPage: ConsoleAiSettingsPage;
 	aiPersistenceFailureReason?: string;
 	returnToBlueprint: boolean;
 	actionTemplateState: ActionTemplatePanelState;
+	gallerySelectionMode: boolean;
 }): string {
 	if (activeSection === "traits") {
 		return renderPetTraitsHeaderActions();
@@ -686,19 +693,16 @@ function renderConsoleWorkspaceHeaderActions({
 	}
 
 	if (activeSection === "gallery") {
-		return renderConsoleWorkspaceHeaderMenuAction({
-			label: "图片库操作",
-			icon: null,
-			menuId: "gallery-toolbar-menu",
-			menuDataAttribute: "data-gallery-toolbar-menu",
-			attributes: {
-				"data-gallery-toolbar-menu-trigger": null,
-			},
-			menuItemsMarkup: `
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-gallery-toolbar-upload>上传图片</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-gallery-toolbar-select data-gallery-selection-action="enter">选择图片</button>
-			`.trim(),
-		});
+		// 页头一级入口：浏览态为「批量选择」+ 主色「上传图片」；选择态只保留退出。
+		if (gallerySelectionMode) {
+			return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-gallery-selection-action="exit" data-gallery-selection-exit>退出选择</button>
+			</div>`;
+		}
+		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-gallery-selection-action="enter">批量选择</button>
+			<button class="pet-ui-button pet-ui-button--primary pet-ui-button--header-pill pet-console-button pet-console-button--primary pet-console-workspace-actions__button" type="button" data-gallery-upload-trigger>上传图片</button>
+		</div>`;
 	}
 
 	if (activeSection !== "suite") {
@@ -778,6 +782,8 @@ export function renderConsoleMarkup({
 	blueprintWorkspaceState,
 	actionTemplateState,
 	openGalleryMenuId,
+	gallerySourceFilter,
+	gallerySearchQuery,
 	galleryUsageFilter,
 	galleryPage,
 	gallerySelectionMode,
@@ -925,7 +931,9 @@ export function renderConsoleMarkup({
 										galleryItems: scopedGalleryItems,
 										usage: galleryUsage,
 										openMenuId: openGalleryMenuId,
+										sourceFilter: gallerySourceFilter,
 										usageFilter: galleryUsageFilter,
+										searchQuery: gallerySearchQuery,
 										activePage: galleryPage,
 																selectionMode: gallerySelectionMode,
 																selectionSuiteId: gallerySelectionSuiteId,
@@ -966,6 +974,7 @@ export function renderConsoleMarkup({
 						activeActionEditorAssetsPage,
 						returnToBlueprint,
 						actionTemplateState,
+						gallerySelectionMode,
 	        })}
 	      </main>
 	      ${materialManagerModalMarkup}

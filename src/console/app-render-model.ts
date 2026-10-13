@@ -128,6 +128,8 @@ export function createConsoleRenderModel({
 		bundledGalleryItems,
 		activeSection: surfaceSnapshot.activeSection,
 		openGalleryMenuId: surfaceSnapshot.openGalleryMenuId,
+		gallerySourceFilter: surfaceSnapshot.gallerySourceFilter,
+		gallerySearchQuery: surfaceSnapshot.gallerySearchQuery,
 		galleryUsageFilter: surfaceSnapshot.galleryUsageFilter,
 		galleryPage: surfaceSnapshot.galleryPage,
 		gallerySelectionMode: surfaceSnapshot.gallerySelectionMode,

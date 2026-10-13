@@ -157,6 +157,12 @@ export function createConsoleSectionInteractionMountOptions({
 		getOpenGalleryMenuId: () =>
 			surfaceState.getSnapshot().openGalleryMenuId,
 		setOpenGalleryMenuId: surfaceState.setOpenGalleryMenuId,
+		getGallerySourceFilter: () =>
+			surfaceState.getSnapshot().gallerySourceFilter,
+		setGallerySourceFilter: surfaceState.setGallerySourceFilter,
+		getGallerySearchQuery: () =>
+			surfaceState.getSnapshot().gallerySearchQuery,
+		setGallerySearchQuery: surfaceState.setGallerySearchQuery,
 		getGalleryUsageFilter: () =>
 			surfaceState.getSnapshot().galleryUsageFilter,
 		setGalleryUsageFilter: surfaceState.setGalleryUsageFilter,

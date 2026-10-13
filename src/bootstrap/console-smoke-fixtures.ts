@@ -8,9 +8,65 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import { DEFAULT_INSTALLED_ASSET_STORE_INDEX } from "../asset-store/pet-installed-asset-store";
 import type { PetConsoleAiConnectionTester, PetConsoleAiModelDiscoverer } from "../console/ai-settings-wiring";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
-import { type PetSuite } from "../state/pet-preferences";
+import { type PetGalleryItem, type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { ConsoleSmokeScenarioId } from "./console-smoke-scenarios";
+
+/** 图库 smoke：被默认套组外观引用，用于展示「使用中」锁定态的用户资产。 */
+const SMOKE_GALLERY_LOCKED_ASSET_ID = "user:smoke-gallery/phone-alt";
+
+function createSmokeGalleryImageSrc(hue: number): string {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="18" fill="hsl(${hue} 68% 64%)"/><circle cx="34" cy="40" r="9" fill="rgba(255,255,255,0.85)"/><circle cx="62" cy="40" r="9" fill="rgba(255,255,255,0.85)"/><path d="M30 62q18 14 36 0" stroke="rgba(255,255,255,0.9)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
+	// 偏好清洗只接受 base64 data URL；SVG 内容为纯 ASCII，可直接 btoa。
+	return `data:image/svg+xml;base64,${btoa(svg)}`;
+}
+
+function createSmokeGalleryUserItems(suiteId: string): PetGalleryItem[] {
+	const candidates: {
+		id: string;
+		name: string;
+		originalImageName: string;
+		assetId?: string;
+	}[] = [
+		{ id: "smoke-gallery-nap", name: "打个盹", originalImageName: "nap.svg" },
+		{ id: "smoke-gallery-bird", name: "看鸟", originalImageName: "bird.svg" },
+		{ id: "smoke-gallery-desk", name: "整理桌面", originalImageName: "desk.svg" },
+		{ id: "smoke-gallery-haircut", name: "新发型", originalImageName: "haircut.svg" },
+		{ id: "smoke-gallery-snack", name: "吃点心", originalImageName: "snack.svg" },
+		{ id: "smoke-gallery-music", name: "听歌", originalImageName: "music.svg" },
+		{ id: "smoke-gallery-rain", name: "听雨", originalImageName: "rain.svg" },
+		{ id: "smoke-gallery-ball", name: "追球", originalImageName: "ball.svg" },
+		{
+			id: "smoke-gallery-phone-alt",
+			name: "玩手机候选",
+			originalImageName: "phone-alt.svg",
+			assetId: SMOKE_GALLERY_LOCKED_ASSET_ID,
+		},
+	];
+	return candidates.map((candidate, index) => ({
+		id: candidate.id,
+		...(candidate.assetId ? { assetId: candidate.assetId } : {}),
+		name: candidate.name,
+		originalImageName: candidate.originalImageName,
+		userImageName: "",
+		src: createSmokeGalleryImageSrc(28 + index * 32),
+		suiteId,
+	}));
+}
+
+/** 图库 smoke：默认套组补充用户资产，其中一项被外观引用（锁定态）。 */
+function seedSmokeGalleryAssets(suite: PetSuite): void {
+	suite.galleryItems = [
+		...suite.galleryItems,
+		...createSmokeGalleryUserItems(suite.id),
+	];
+	// 用外观引用建立锁定态：默认套组的 legacy 素材池 / 自建动作组在偏好清洗时
+	// 会按模板重建，只有显式 appearanceRef 的 user 引用能稳定保留。
+	suite.appearanceRefs = {
+		...suite.appearanceRefs,
+		"rest-phone": { type: "user", assetId: SMOKE_GALLERY_LOCKED_ASSET_ID },
+	};
+}
 
 function createConsoleSmokeStorage(): Storage {
 	const map = new Map<string, string>();
@@ -58,6 +114,9 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 		} : {}),
 	}));
 	if (scenario === "suite-list") preferences.suiteLibrary.suites.push(...suites);
+	// 图库 smoke：默认套组始终带用户资产，?view=console-smoke&section=gallery
+	// 与 scenario=gallery-assets 都能看到普通网格、可选 / 锁定 / 系统卡片。
+	seedSmokeGalleryAssets(template);
 
 	// ZP-2026-0070：legacy localStorage 不再自动采集，smoke 种子直接写 sandbox canonical。
 	const repository = createBrowserSandboxPreferencesRepository({ storage, eventTarget: null });
@@ -78,7 +137,11 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 
 export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId, dark = false) {
 	const storage = createConsoleSmokeStorage();
-	if (scenario === "suite-list" || dark) await seedPreferences(storage, scenario, dark);
+	// suite-list / gallery-assets 场景、dark 主题，以及无 scenario 的默认 smoke 视图
+	// 都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
+	if (scenario === undefined || scenario === "suite-list" || scenario === "gallery-assets" || dark) {
+		await seedPreferences(storage, scenario, dark);
+	}
 	const aiCredentialStore = createMemoryAiCredentialStore();
 	const aiSettingsStore = createMemoryAiSettingsStore(scenario === "ai-empty" ? undefined : {
 		providerId: "openai-compatible",

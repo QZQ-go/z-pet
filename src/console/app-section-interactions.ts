@@ -53,6 +53,7 @@ import { mountGalleryPanelInteractions } from "./gallery-panel";
 import {
 	resolveActivePetSuite,
 	type PetConsoleSection,
+	type PetGallerySourceFilter,
 	type PetGalleryUsageFilter,
 } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
@@ -215,6 +216,10 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	) => ReturnType<typeof createActionEditorGalleryCatalog>;
 	getOpenGalleryMenuId: () => string | null;
 	setOpenGalleryMenuId: (menuId: string | null) => void;
+	getGallerySourceFilter: () => PetGallerySourceFilter;
+	setGallerySourceFilter: (filter: PetGallerySourceFilter) => void;
+	getGallerySearchQuery: () => string;
+	setGallerySearchQuery: (query: string) => void;
 	getGalleryUsageFilter: () => PetGalleryUsageFilter;
 	setGalleryUsageFilter: (filter: PetGalleryUsageFilter) => void;
 	getGalleryPage: () => number;
@@ -307,6 +312,10 @@ export function mountActiveConsoleSectionInteractions({
 	createGalleryCatalog,
 	getOpenGalleryMenuId,
 	setOpenGalleryMenuId,
+	getGallerySourceFilter,
+	setGallerySourceFilter,
+	getGallerySearchQuery,
+	setGallerySearchQuery,
 	getGalleryUsageFilter,
 	setGalleryUsageFilter,
 	getGalleryPage,
@@ -714,14 +723,14 @@ export function mountActiveConsoleSectionInteractions({
 		const galleryUploadInput = root.querySelector<HTMLInputElement>(
 			"[data-gallery-upload]",
 		);
-		const galleryToolbarMenuTrigger = root.querySelector<HTMLButtonElement>(
-			"[data-gallery-toolbar-menu-trigger]",
+		const galleryUploadTriggers = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-gallery-upload-trigger]"),
 		);
-		const galleryToolbarMenu = root.querySelector<HTMLElement>(
-			"[data-gallery-toolbar-menu]",
+		const gallerySearchInput = root.querySelector<HTMLInputElement>(
+			"[data-gallery-search]",
 		);
-		const galleryToolbarUploadAction = root.querySelector<HTMLButtonElement>(
-			"[data-gallery-toolbar-upload]",
+		const gallerySourceButtons = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-gallery-source]"),
 		);
 		const previewActions = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
@@ -754,9 +763,9 @@ export function mountActiveConsoleSectionInteractions({
 			signal: mounted.galleryRootEventsController.signal,
 			previewActions,
 			uploadInput: galleryUploadInput,
-			toolbarMenuTrigger: galleryToolbarMenuTrigger,
-			toolbarMenu: galleryToolbarMenu,
-			toolbarUploadAction: galleryToolbarUploadAction,
+			uploadTriggers: galleryUploadTriggers,
+			searchInput: gallerySearchInput,
+			sourceButtons: gallerySourceButtons,
 			menuTriggers,
 			menus,
 			menuActions,
@@ -766,6 +775,10 @@ export function mountActiveConsoleSectionInteractions({
 			createGalleryCatalog,
 			getOpenGalleryMenuId,
 			setOpenGalleryMenuId,
+			getGallerySourceFilter,
+			setGallerySourceFilter,
+			getGallerySearchQuery,
+			setGallerySearchQuery,
 			usageFilterSelect,
 			previousPageAction,
 			nextPageAction,

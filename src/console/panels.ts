@@ -46,7 +46,6 @@ import {
 } from "./pet-preview-stage";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { renderSelectMenu } from "./select-menu";
-import { renderConsoleFloatingAction } from "./workspace-header-actions";
 import type { GalleryDeleteRequest } from "./surface-state";
 import {
 	formatPaginatedListRangeLabel,
@@ -58,6 +57,7 @@ export type PetGalleryUsageFilter =
 	| "all"
 	| "action-group-used"
 	| "action-group-unused";
+export type PetGallerySourceFilter = "user" | "system" | "all";
 
 export const GALLERY_ITEMS_PER_PAGE = 24;
 
@@ -65,9 +65,18 @@ const PET_GALLERY_USAGE_FILTER_OPTIONS: readonly {
 	value: PetGalleryUsageFilter;
 	label: string;
 }[] = [
-	{ value: "all", label: "全部图片" },
-	{ value: "action-group-used", label: "动作组使用" },
+	{ value: "all", label: "全部引用状态" },
+	{ value: "action-group-used", label: "正在使用" },
 	{ value: "action-group-unused", label: "未被引用" },
+];
+
+export const PET_GALLERY_SOURCE_FILTER_OPTIONS: readonly {
+	value: PetGallerySourceFilter;
+	label: string;
+}[] = [
+	{ value: "user", label: "用户资产" },
+	{ value: "system", label: "系统素材" },
+	{ value: "all", label: "全部图片" },
 ];
 
 interface PetGalleryRenderableItem {
@@ -1133,89 +1142,98 @@ export function renderGalleryCards({
 			const lockHint = escapeHtml(lockedReason);
 			const isSelected = selectedItemIds.includes(item.id);
 			const canSelect = origin === "user" && !isDeleteLocked;
-			const selectionControl = selectionMode
-				? `<label class="pet-gallery-card__selection" data-gallery-selection-label>
-					<input type="checkbox" data-gallery-selection-item="${itemId}" data-gallery-selection-toggle="${itemId}"${canSelect ? "" : " data-gallery-selection-disabled disabled"}${isSelected ? " checked" : ""} aria-label="选择 ${title}" />
-					<span aria-hidden="true"></span>
-				</label>`
+			// 选择态使用整卡高亮 + 左上角圆形勾选；锁定 / 系统卡不出选择控件，
+			// 只保留锁定徽标并降不透明度，仍可预览。
+			const selectionIndicator = selectionMode && canSelect
+				? `<span class="pet-gallery-card__check" data-gallery-selection-check aria-hidden="true"></span>`
+				: "";
+			const lockBadgeLabel = isSystemItem ? "系统" : "使用中";
+			const lockBadge = lockedReason
+				? `
+					<span
+						class="pet-gallery-card__lock-badge"
+						data-gallery-lock-badge
+						tabindex="0"
+						aria-describedby="${lockHintId}"
+					>${lockBadgeLabel}</span>
+					<span
+						class="pet-gallery-card__lock-hint"
+						id="${lockHintId}"
+						data-gallery-lock-hint
+					>${lockHint}</span>
+				`.trim()
 				: "";
 			const previewMarkup = selectionMode
-				? `<button class="pet-gallery-card__preview-button pet-gallery-card__preview-button--selectable" type="button" data-gallery-selection-toggle="${itemId}" aria-pressed="${isSelected ? "true" : "false"}"${canSelect ? "" : " data-gallery-selection-disabled disabled"} aria-label="${isSelected ? "取消选择" : "选择"} ${title}"><img class="pet-gallery-card__image" src="${src}" alt="${title}" /></button>`
+				? canSelect
+					? `<button class="pet-gallery-card__preview-button pet-gallery-card__preview-button--selectable" type="button" data-gallery-selection-toggle="${itemId}" aria-pressed="${isSelected ? "true" : "false"}" aria-label="${isSelected ? "取消选择" : "选择"} ${title}"><img class="pet-gallery-card__image" src="${src}" alt="${title}" /></button>`
+					: `<button class="pet-gallery-card__preview-button" type="button" data-gallery-preview-open="${itemId}" data-gallery-item-src="${src}" data-gallery-item-title="${title}" aria-label="预览 ${title}"><img class="pet-gallery-card__image" src="${src}" alt="${title}" /></button>`
 				: `<button class="pet-gallery-card__preview-button" type="button" data-gallery-preview-open="${itemId}" data-gallery-item-src="${src}" data-gallery-item-title="${title}" aria-label="预览 ${title}"><img class="pet-gallery-card__image" src="${src}" alt="${title}" /></button>`;
+			const cardStateClass = selectionMode
+				? `${canSelect ? " pet-gallery-card--selectable" : " pet-gallery-card--locked"}${isSelected ? " pet-gallery-card--selected" : ""}`
+				: "";
+			const menuMarkup = selectionMode
+				? ""
+				: `
+					<button
+						class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-image-preview__menu-trigger pet-gallery-card__menu-trigger"
+						type="button"
+						data-gallery-menu-trigger="${itemId}"
+						aria-haspopup="menu"
+						aria-controls="gallery-menu-${itemId}"
+						aria-expanded="${isMenuOpen ? "true" : "false"}"
+						aria-label="更多操作"
+					>
+						⋯
+					</button>
+					<div
+						class="${PET_CONSOLE_UI_CLASSES.menu} pet-gallery-card__menu"
+						id="gallery-menu-${itemId}"
+						data-gallery-menu="${itemId}"
+						role="menu"
+						${isMenuOpen ? "" : "hidden"}
+					>
+						<button
+							class="${PET_CONSOLE_UI_CLASSES.menuItem}"
+							type="button"
+							data-gallery-action="details"
+							data-gallery-item-id="${itemId}"
+							role="menuitem"
+						>
+							查看详情
+						</button>
+						${
+							origin === "user"
+								? `
+								<button
+									class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}"
+									type="button"
+									data-gallery-action="delete"
+									data-gallery-item-id="${itemId}"
+									data-destructive="true"
+									role="menuitem"
+									${isDeleteLocked ? "disabled" : ""}
+									${deleteTitle ? `title="${escapeHtml(deleteTitle)}"` : ""}
+								>
+									移出当前套组
+								</button>
+							`.trim()
+								: ""
+						}
+					</div>
+				`.trim();
 
 			return `
 				<article
-					class="pet-gallery-card"
+					class="pet-gallery-card${cardStateClass}"
 					data-gallery-card
 					data-gallery-origin="${origin}"
 					data-gallery-item-id="${itemId}"
 				>
 					<div class="pet-console-image-preview pet-gallery-card__preview">
-						${selectionControl}
-						${
-							lockedReason
-								? `
-									<span
-										class="pet-gallery-card__lock-badge"
-										data-gallery-lock-badge
-										tabindex="0"
-										aria-describedby="${lockHintId}"
-									>locked</span>
-									<span
-										class="pet-gallery-card__lock-hint"
-										id="${lockHintId}"
-										data-gallery-lock-hint
-									>${lockHint}</span>
-								`.trim()
-								: ""
-						}
+						${selectionIndicator}
+						${lockBadge}
 						${previewMarkup}
-						<button
-							class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-image-preview__menu-trigger pet-gallery-card__menu-trigger"
-							type="button"
-							data-gallery-menu-trigger="${itemId}"
-							aria-haspopup="menu"
-							aria-controls="gallery-menu-${itemId}"
-							aria-expanded="${isMenuOpen ? "true" : "false"}"
-							aria-label="更多操作"
-						>
-							⋯
-						</button>
-						<div
-							class="${PET_CONSOLE_UI_CLASSES.menu} pet-gallery-card__menu"
-							id="gallery-menu-${itemId}"
-							data-gallery-menu="${itemId}"
-							role="menu"
-							${isMenuOpen ? "" : "hidden"}
-						>
-							<button
-								class="${PET_CONSOLE_UI_CLASSES.menuItem}"
-								type="button"
-								data-gallery-action="details"
-								data-gallery-item-id="${itemId}"
-								role="menuitem"
-							>
-								查看详情
-							</button>
-							${
-								origin === "user"
-									? `
-									<button
-										class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}"
-										type="button"
-										data-gallery-action="delete"
-										data-gallery-item-id="${itemId}"
-										data-destructive="true"
-										role="menuitem"
-										${isDeleteLocked ? "disabled" : ""}
-										${deleteTitle ? `title="${escapeHtml(deleteTitle)}"` : ""}
-									>
-										删除
-									</button>
-								`.trim()
-									: ""
-							}
-						</div>
+						${menuMarkup}
 					</div>
 					<p class="pet-gallery-card__caption" data-gallery-caption title="${title}">${title}</p>
 				</article>
@@ -1224,116 +1242,163 @@ export function renderGalleryCards({
 		.join("");
 }
 
-function isGalleryItemUsedByActionGroup(
-	item: PetGalleryRenderableItem,
-): boolean {
-	return item.usage?.references.some((reference) => reference.kind === "action-group") ?? false;
-}
-
 function isGalleryItemReferenced(item: PetGalleryRenderableItem): boolean {
+	// 系统素材始终视为正在使用：它属于套组的内置内容，不进入「未被引用」。
+	if (item.origin === "system") {
+		return true;
+	}
+
 	return (item.usage?.references.length ?? 0) > 0;
 }
 
-function filterGalleryItemsByUsage({
-	items,
-	filter,
-}: {
-	items: readonly PetGalleryRenderableItem[];
-	filter: PetGalleryUsageFilter;
-}): PetGalleryRenderableItem[] {
-	if (filter === "action-group-used") {
-		return items.filter(isGalleryItemUsedByActionGroup);
-	}
-
-	if (filter === "action-group-unused") {
-		return items.filter((item) => !isGalleryItemReferenced(item));
-	}
-
-	return [...items];
+export interface GalleryItemFilterOptions {
+	usageFilter?: PetGalleryUsageFilter;
+	sourceFilter?: PetGallerySourceFilter;
+	searchQuery?: string;
+	preferencesSnapshot?: Pick<PetPreferences, "gallerySystemItemNames">;
 }
 
-function getGalleryUsageFilterLabel(filter: PetGalleryUsageFilter): string {
-	if (filter === "action-group-used") {
-		return "动作组使用";
+function matchesGallerySearchQuery(
+	entry: PetGalleryRenderableItem,
+	searchQuery: string,
+	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">,
+): boolean {
+	const query = searchQuery.trim().toLowerCase();
+	if (query.length === 0) {
+		return true;
 	}
 
-	if (filter === "action-group-unused") {
-		return "未被引用";
-	}
+	const label = resolveGalleryItemLabel(entry.item, preferencesSnapshot);
+	return (
+		label.toLowerCase().includes(query) ||
+		resolveGalleryOriginalImageName(entry.item).toLowerCase().includes(query)
+	);
+}
 
-	return "全部图片";
+function filterGalleryRenderableItems(
+	items: readonly PetGalleryRenderableItem[],
+	{
+		usageFilter = "all",
+		sourceFilter = "all",
+		searchQuery = "",
+		preferencesSnapshot = { gallerySystemItemNames: {} },
+	}: GalleryItemFilterOptions = {},
+): PetGalleryRenderableItem[] {
+	return items.filter((entry) => {
+		if (sourceFilter !== "all" && entry.origin !== sourceFilter) {
+			return false;
+		}
+		if (usageFilter === "action-group-used" && !isGalleryItemReferenced(entry)) {
+			return false;
+		}
+		if (usageFilter === "action-group-unused" && isGalleryItemReferenced(entry)) {
+			return false;
+		}
+		return matchesGallerySearchQuery(entry, searchQuery, preferencesSnapshot);
+	});
+}
+
+export function getGallerySourceFilterLabel(
+	filter: PetGallerySourceFilter,
+): string {
+	return (
+		PET_GALLERY_SOURCE_FILTER_OPTIONS.find((option) => option.value === filter)
+			?.label ?? "全部图片"
+	);
 }
 
 export function getGallerySelectableItemIds(
 	galleryItems: readonly PetGalleryItem[],
 	usage: GalleryAssetUsageMap,
-	filter: PetGalleryUsageFilter = "all",
+	options: GalleryItemFilterOptions = {},
 ): string[] {
-	return filterGalleryItemsByUsage({
-		items: galleryItems.map((item) => ({
+	return filterGalleryRenderableItems(
+		galleryItems.map((item) => ({
 			item,
 			origin: "user" as const,
 			usage: resolveGalleryItemUsage(item, usage),
 		})),
-		filter,
-	})
+		options,
+	)
 					.filter((entry) => !isSystemGalleryAsset(entry.item.assetId) && !entry.usage?.locked)
 		.map((entry) => entry.item.id);
 }
 
-function renderGalleryLibraryToolbar({
-	filter,
-	pagination,
-	selectionMode = false,
+function renderGallerySelectionToolbar({
 	selectedCount = 0,
 	selectableCount = 0,
 	selectedOutsideFilterCount = 0,
 	isDeleting = false,
-	selectableIds = [],
 }: {
-	filter: PetGalleryUsageFilter;
-	pagination: ReturnType<typeof paginateListItems<PetGalleryRenderableItem>>;
-	selectionMode?: boolean;
 	selectedCount?: number;
 	selectableCount?: number;
 	selectedOutsideFilterCount?: number;
 	isDeleting?: boolean;
-	selectableIds?: readonly string[];
 }): string {
 	const selectedOutsideLabel = selectedOutsideFilterCount > 0
-		? ` · ${selectedOutsideFilterCount} 项不在当前筛选`
+		? `<span class="pet-gallery-library__selection-outside"> · ${selectedOutsideFilterCount} 项不在当前筛选</span>`
 		: "";
 	return `
+		<div class="pet-gallery-library__selection-toolbar" data-gallery-selection-toolbar>
+			<strong class="pet-gallery-library__selection-count" data-gallery-selection-count>已选 ${selectedCount} 项${selectedOutsideLabel}</strong>
+			<div class="pet-gallery-library__selection-actions">
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-gallery-selection-action="select-all" data-gallery-selection-select-all data-gallery-selection-all-current${selectableCount === 0 ? " disabled" : ""}>全选当前结果</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-gallery-selection-action="clear" data-gallery-selection-clear${selectedCount === 0 ? " disabled" : ""}>清空</button>
+			</div>
+			<span class="pet-gallery-library__selection-hint">单击选择 · 双击 / Enter 预览 · Esc 退出</span>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonDanger} pet-gallery-library__selection-delete" type="button" data-gallery-selection-action="delete" data-gallery-selection-delete${selectedCount === 0 || isDeleting ? " disabled" : ""}>${isDeleting ? "移出中…" : "移出当前套组"}</button>
+		</div>
+	`.trim();
+}
+
+function renderGalleryLibraryToolbar({
+	sourceFilter,
+	usageFilter,
+	searchQuery,
+	pagination,
+	selectableIds = [],
+}: {
+	sourceFilter: PetGallerySourceFilter;
+	usageFilter: PetGalleryUsageFilter;
+	searchQuery: string;
+	pagination: ReturnType<typeof paginateListItems<PetGalleryRenderableItem>>;
+	selectableIds?: readonly string[];
+}): string {
+	return `
 		<div class="pet-ui-list-toolbar pet-gallery-library__toolbar" data-gallery-toolbar data-gallery-selectable-ids="${escapeHtml(selectableIds.join(","))}">
-			${selectionMode ? `
-				<div class="pet-gallery-library__selection-toolbar" data-gallery-selection-toolbar>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-gallery-selection-action="exit" data-gallery-selection-exit>退出选择</button>
-					<strong data-gallery-selection-count>已选 ${selectedCount} 项${selectedOutsideLabel}</strong>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-gallery-selection-action="select-all" data-gallery-selection-select-all data-gallery-selection-all-current${selectableCount === 0 ? " disabled" : ""}>全选当前筛选</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-gallery-selection-action="clear" data-gallery-selection-clear${selectedCount === 0 ? " disabled" : ""}>清空</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonDanger}" type="button" data-gallery-selection-action="delete" data-gallery-selection-delete${selectedCount === 0 || isDeleting ? " disabled" : ""}>${isDeleting ? "删除中…" : "删除所选"}</button>
-				</div>
-		` : ""}
+			<input
+				type="search"
+				class="${PET_CONSOLE_UI_CLASSES.textInput} pet-gallery-library__search"
+				data-gallery-search
+				placeholder="搜索名称 / 原始文件名"
+				aria-label="搜索图片"
+				value="${escapeHtml(searchQuery)}"
+			/>
+			<div class="pet-ui-segmented-control pet-gallery-library__source" role="group" aria-label="图片来源" data-gallery-source-filter>
+				${PET_GALLERY_SOURCE_FILTER_OPTIONS.map(
+					(option) => `<button type="button" class="pet-ui-segmented-control__item" data-gallery-source="${option.value}" aria-pressed="${sourceFilter === option.value ? "true" : "false"}">${escapeHtml(option.label)}</button>`,
+				).join("")}
+			</div>
 			<label class="pet-gallery-library__filter" for="gallery-usage-filter">
-				<span>筛选</span>
-				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select pet-ui-native-select-proxy" data-gallery-usage-filter aria-label="图片库筛选" aria-hidden="true" tabindex="-1">
+				<span>引用状态</span>
+				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select pet-ui-native-select-proxy" data-gallery-usage-filter aria-label="引用状态筛选" aria-hidden="true" tabindex="-1">
 					${PET_GALLERY_USAGE_FILTER_OPTIONS
 						.map(
 							(option) =>
-								`<option value="${option.value}"${filter === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
+								`<option value="${option.value}"${usageFilter === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
 						)
 						.join("")}
 				</select>
 				${renderSelectMenu({
 					options: PET_GALLERY_USAGE_FILTER_OPTIONS,
-					currentValue: filter,
-					ariaLabel: "图片库筛选",
+					currentValue: usageFilter,
+					ariaLabel: "引用状态筛选",
 					menuAttribute: "data-gallery-usage-filter-menu",
 					className: "pet-gallery-library__filter-menu",
 				})}
 			</label>
 			<div class="pet-ui-list-toolbar__meta pet-gallery-library__meta">
-				<span data-gallery-list-summary>${escapeHtml(getGalleryUsageFilterLabel(filter))} · ${formatPaginatedListRangeLabel(pagination)}</span>
+				<span data-gallery-list-summary>${escapeHtml(getGallerySourceFilterLabel(sourceFilter))} · ${formatPaginatedListRangeLabel(pagination)}</span>
 				<div class="pet-ui-pagination pet-gallery-pagination" data-gallery-pagination-controls>
 					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="previous"${pagination.page <= 1 ? " disabled" : ""}>上一页</button>
 					<span class="pet-ui-pagination__status" data-gallery-pagination-status>第 ${pagination.page}/${pagination.pageCount} 页</span>
@@ -1344,10 +1409,36 @@ function renderGalleryLibraryToolbar({
 	`.trim();
 }
 
-function renderGalleryEmptyState(filter: PetGalleryUsageFilter): string {
+function renderGalleryEmptyState({
+	suiteName,
+	sourceFilter,
+	isFiltered,
+	sourceHasItems,
+}: {
+	suiteName: string;
+	sourceFilter: PetGallerySourceFilter;
+	isFiltered: boolean;
+	sourceHasItems: boolean;
+}): string {
+	if (!sourceHasItems && !isFiltered && sourceFilter !== "system") {
+		return `
+			<div class="pet-gallery-library__empty" data-gallery-empty>
+				<div class="pet-gallery-library__empty-icon" aria-hidden="true">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 18l5-5 3.5 3.5L17 12l2.5 2.5"/></svg>
+				</div>
+				<p class="pet-gallery-library__empty-title">「${escapeHtml(suiteName)}」还没有图片</p>
+				<p class="pet-gallery-library__empty-hint">上传的图片只属于当前套组，可作为外观或动作素材使用。</p>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary} pet-gallery-library__empty-upload" type="button" data-gallery-upload-trigger>上传图片</button>
+			</div>
+		`.trim();
+	}
+
+	const message = sourceHasItems || isFiltered
+		? "没有匹配的图片"
+		: "当前套组没有系统素材";
 	return `
-		<div class="pet-gallery-library__empty" data-gallery-empty>
-			${escapeHtml(filter === "action-group-used" ? "暂无动作组使用的图片" : "暂无图片")}
+		<div class="pet-gallery-library__empty pet-gallery-library__empty--quiet" data-gallery-empty>
+			${escapeHtml(message)}
 		</div>
 	`.trim();
 }
@@ -1368,12 +1459,12 @@ export function renderGalleryDeleteConfirmation({
 			<section class="pet-ui-dialog pet-gallery-delete-dialog" data-gallery-delete-dialog role="dialog" aria-modal="true" aria-labelledby="gallery-delete-title" aria-describedby="gallery-delete-description" tabindex="-1">
 				<div class="pet-ui-dialog__copy">
 					<p class="pet-ui-dialog__eyebrow">图片库</p>
-					<h3 id="gallery-delete-title" class="pet-ui-dialog__title">删除 ${itemCount} 项图片？</h3>
-					<p id="gallery-delete-description" class="pet-ui-dialog__body">将从套组「${escapeHtml(activeSuiteName)}」移除这些图库成员。底层图片文件会保留；确认时会再次检查最新引用。</p>
+					<h3 id="gallery-delete-title" class="pet-ui-dialog__title">移出 ${itemCount} 项图片？</h3>
+					<p id="gallery-delete-description" class="pet-ui-dialog__body">将从套组「${escapeHtml(activeSuiteName)}」移除这些图库成员。底层图片文件会保留，其他套组不受影响；确认时会再次检查最新引用。</p>
 				</div>
 				<div class="pet-ui-dialog__actions pet-ui-dialog__actions--comfortable">
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-gallery-selection-action="cancel" data-gallery-delete-cancel${isDeleting ? " disabled" : ""}>取消</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonDanger}" type="button" data-gallery-selection-action="confirm" data-gallery-delete-confirm data-gallery-delete-suite-id="${escapeHtml(request.suiteId)}"${isDeleting ? " disabled" : ""}>${isDeleting ? "删除中…" : "确认删除"}</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonDanger}" type="button" data-gallery-selection-action="confirm" data-gallery-delete-confirm data-gallery-delete-suite-id="${escapeHtml(request.suiteId)}"${isDeleting ? " disabled" : ""}>${isDeleting ? "移出中…" : "确认移出"}</button>
 				</div>
 			</section>
 		</div>
@@ -1385,7 +1476,9 @@ export function renderGalleryPanel({
 	galleryItems,
 	usage,
 	openMenuId,
+	sourceFilter = "user",
 	usageFilter,
+	searchQuery = "",
 	activePage,
 	preferencesSnapshot,
 	selectionMode = false,
@@ -1399,7 +1492,9 @@ export function renderGalleryPanel({
 	galleryItems: readonly PetGalleryItem[];
 	usage: GalleryAssetUsageMap;
 	openMenuId: string | null;
+	sourceFilter?: PetGallerySourceFilter;
 	usageFilter: PetGalleryUsageFilter;
+	searchQuery?: string;
 	activePage: number;
 	selectionSuiteId?: string | null;
 	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
@@ -1421,36 +1516,52 @@ export function renderGalleryPanel({
 			usage: null,
 		})),
 	];
-	const filteredItems = filterGalleryItemsByUsage({
-		items: combinedItems,
-		filter: usageFilter,
+	const filterOptions: GalleryItemFilterOptions = {
+		usageFilter,
+		sourceFilter,
+		searchQuery,
+		preferencesSnapshot,
+	};
+	const sourceItems = filterGalleryRenderableItems(combinedItems, {
+		sourceFilter,
+		preferencesSnapshot,
 	});
+	const filteredItems = filterGalleryRenderableItems(combinedItems, filterOptions);
 	const pagination = paginateListItems({
 		items: filteredItems,
 		page: activePage,
 		itemsPerPage: GALLERY_ITEMS_PER_PAGE,
 	});
 	const selectedSet = new Set(selectedItemIds);
-	const selectableIds = getGallerySelectableItemIds(galleryItems, usage, usageFilter);
+	const selectableIds = getGallerySelectableItemIds(galleryItems, usage, filterOptions);
 	const selectedOutsideFilterCount = selectedItemIds.filter((itemId) => !selectableIds.includes(itemId)).length;
+	const isFiltered = searchQuery.trim().length > 0 || usageFilter !== "all";
 
 	return `
 		<section class="pet-console-panel" data-console-panel="gallery">
 			<div class="pet-gallery-library" data-gallery-library data-gallery-selection-mode="${selectionMode ? "true" : "false"}"${selectionSuiteId ? ` data-gallery-selection-suite-id="${escapeHtml(selectionSuiteId)}"` : ""}>
 				${renderGalleryLibraryToolbar({
-					filter: usageFilter,
+					sourceFilter,
+					usageFilter,
+					searchQuery,
 					pagination,
-					selectionMode,
+					selectableIds,
+				})}
+				${selectionMode ? renderGallerySelectionToolbar({
 					selectedCount: selectedItemIds.length,
 					selectableCount: selectableIds.length,
 					selectedOutsideFilterCount,
 					isDeleting: isDeletingGalleryItems,
-					selectableIds,
-				})}
+				}) : ""}
 				<div class="pet-gallery-library__main" data-gallery-library-main>
 					${
 						pagination.pageItems.length === 0
-							? renderGalleryEmptyState(usageFilter)
+							? renderGalleryEmptyState({
+								suiteName: activeSuiteName,
+								sourceFilter,
+								isFiltered,
+								sourceHasItems: sourceItems.length > 0,
+							})
 							: `
 								<div class="pet-gallery-grid" data-gallery-grid>
 									${pagination.pageItems
@@ -1475,15 +1586,14 @@ export function renderGalleryPanel({
 					activeSuiteName,
 					isDeleting: isDeletingGalleryItems,
 				}) : ""}
-				<div class="pet-gallery-library__floating-action" data-gallery-upload-action>
-					${renderConsoleFloatingAction({
-						label: "上传图片",
-						title: "上传图片",
-						as: "label",
-						childrenMarkup: '<input data-gallery-upload type="file" accept="image/*" multiple />',
-						extraClassName: "pet-gallery-library__upload-action",
-					})}
-				</div>
+				<input
+					class="pet-gallery-library__upload-input"
+					data-gallery-upload
+					type="file"
+					accept="image/*"
+					multiple
+					hidden
+				/>
 			</div>
 		</section>
 	`.trim();

@@ -75,6 +75,8 @@ describe("console app render model", () => {
 			initialSection: "gallery",
 		});
 		surfaceState.setOpenGalleryMenuId("gallery-item-1");
+		surfaceState.setGallerySourceFilter("system");
+		surfaceState.setGallerySearchQuery("手机");
 		surfaceState.setGalleryUsageFilter("action-group-unused");
 		surfaceState.setGalleryPage(2);
 		const actionEditorPanelState = createDefaultActionEditorPanelState();
@@ -116,6 +118,8 @@ describe("console app render model", () => {
 		);
 		expect(model.activeSection).toBe("gallery");
 		expect(model.openGalleryMenuId).toBe("gallery-item-1");
+		expect(model.gallerySourceFilter).toBe("system");
+		expect(model.gallerySearchQuery).toBe("手机");
 		expect(model.galleryUsageFilter).toBe("action-group-unused");
 		expect(model.galleryPage).toBe(2);
 		expect(model.gallerySelectionMode).toBe(false);

@@ -30,6 +30,21 @@ describe("console smoke scenarios", () => {
 		if (scenario.id === "suite-list") {
 			expect(root.querySelectorAll("[data-suite-card]")).toHaveLength(7);
 			expect(root.querySelector('[data-suite-card="smoke-suite-3"]')?.textContent).toContain("无预览");
+		} else if (scenario.id === "gallery-assets") {
+			// 默认「用户资产」视图：9 张用户图，其中 1 张被素材池引用（使用中）。
+			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(9);
+			expect(
+				root.querySelector('[data-gallery-item-id="smoke-gallery-phone-alt"] [data-gallery-lock-badge]')?.textContent,
+			).toBe("使用中");
+			expect(root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')).not.toBeNull();
+			// 选择态下可选 / 锁定 / 系统来源卡片齐全。
+			root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')!.click();
+			expect(root.querySelectorAll("[data-gallery-selection-toggle]")).toHaveLength(8);
+			root.querySelector<HTMLButtonElement>('[data-gallery-source="system"]')!.click();
+			// smoke fixtures 带 bundled 系统素材：18 个槽位 + bundled 项去重后 24 张。
+			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(24);
+			expect(root.querySelectorAll("[data-gallery-selection-toggle]")).toHaveLength(0);
+			expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(24);
 		} else if (scenario.id === "ai-empty") {
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(0);
 			root.querySelector<HTMLButtonElement>('[data-ai-settings-form-open="create"]')!.click();
@@ -119,6 +134,21 @@ describe("console smoke scenarios", () => {
 		expect(root.querySelector("[data-console-sidebar-toggle]")?.getAttribute("aria-expanded")).toBe("false");
 		const expanded = await mount("scenario=ai-list&sidebar=expanded");
 		expect(expanded.querySelector("[data-console-sidebar-toggle]")?.getAttribute("aria-expanded")).toBe("true");
+	});
+
+	it("seeds user gallery assets for the plain gallery smoke URL", async () => {
+		// ?view=console-smoke&section=gallery（无 scenario）也要能看到普通网格，
+		// 选择态可选 / 锁定 / 系统卡片齐全；刷新（重挂）恢复初始种子。
+		const root = await mount("section=gallery");
+		expect(root.querySelector('[data-console-workspace="gallery"]')).not.toBeNull();
+		expect(root.querySelector("[data-gallery-empty]")).toBeNull();
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(9);
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')!.click();
+		expect(root.querySelectorAll("[data-gallery-selection-toggle]")).toHaveLength(8);
+		cleanups.pop()!();
+		const next = await mount("section=gallery");
+		expect(next.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(9);
+		expect(next.querySelector("[data-gallery-selection-toolbar]")).toBeNull();
 	});
 
 	it("preserves the legacy entry and falls back for an unknown scenario", async () => {

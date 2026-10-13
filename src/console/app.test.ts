@@ -194,17 +194,29 @@ describe("console app", () => {
 			?.click();
 
 		expect(root.querySelector('[data-console-workspace="gallery"]')).not.toBeNull();
+		// ZP-2026-0119：图库页头一级入口为「批量选择」+ 主色「上传图片」，不再走三点菜单。
 		expect(
-			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-gallery-toolbar-menu-trigger]"),
+			root.querySelector("[data-gallery-toolbar-menu-trigger]"),
+		).toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-gallery-selection-action=\"enter\"]"),
 		).not.toBeNull();
 		expect(
-			root.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger].pet-console-workspace-actions__trigger--text")?.textContent?.trim(),
-		).toBe("图片库操作");
+			root.querySelector("[data-console-workspace-header] [data-gallery-selection-action=\"enter\"]")?.textContent?.trim(),
+		).toBe("批量选择");
 		expect(
 			root
-				.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger]")
+				.querySelector("[data-console-workspace-header] [data-gallery-selection-action=\"enter\"]")
 				?.classList.contains("pet-ui-button--header-pill"),
 		).toBe(true);
+		const galleryUploadTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-console-workspace-header] [data-gallery-upload-trigger]",
+		);
+		expect(galleryUploadTrigger).not.toBeNull();
+		expect(galleryUploadTrigger?.textContent?.trim()).toBe("上传图片");
+		expect(galleryUploadTrigger?.className).toBe(
+			"pet-ui-button pet-ui-button--primary pet-ui-button--header-pill pet-console-button pet-console-button--primary pet-console-workspace-actions__button",
+		);
 	});
 
 	it("renders action assets with a single workspace title", async () => {

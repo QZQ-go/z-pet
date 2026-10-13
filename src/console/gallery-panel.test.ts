@@ -143,11 +143,37 @@ describe("gallery-panel", () => {
 
 		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 1 项");
 		expect(root.querySelector("[data-gallery-toolbar]")?.getAttribute("data-gallery-selectable-ids")).toBe("free");
-		expect(root.querySelector<HTMLInputElement>('[data-gallery-selection-item="free"]')?.checked).toBe(true);
-		expect(root.querySelector<HTMLInputElement>('[data-gallery-selection-item="locked"]')?.disabled).toBe(true);
-		expect(root.querySelector<HTMLInputElement>('[data-gallery-selection-item="system"]')?.disabled).toBe(true);
+		// 选择态卡片是整卡 aria-pressed 切换按钮；锁定 / 系统卡不出选择控件，仍可预览。
+		expect(
+			root.querySelector('[data-gallery-selection-toggle="free"]')?.getAttribute("aria-pressed"),
+		).toBe("true");
+		expect(
+			root.querySelector('[data-gallery-selection-toggle="locked"]'),
+		).toBeNull();
+		expect(
+			root.querySelector('[data-gallery-selection-toggle="system"]'),
+		).toBeNull();
+		expect(
+			root.querySelector('[data-gallery-preview-open="locked"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector('[data-gallery-preview-open="system"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="locked"]')?.classList.contains("pet-gallery-card--locked"),
+		).toBe(true);
+		expect(
+			root.querySelector('[data-gallery-item-id="system"]')?.classList.contains("pet-gallery-card--locked"),
+		).toBe(true);
+		expect(
+			root.querySelector('[data-gallery-item-id="locked"] [data-gallery-lock-badge]')?.textContent,
+		).toBe("使用中");
+		expect(
+			root.querySelector('[data-gallery-item-id="system"] [data-gallery-lock-badge]')?.textContent,
+		).toBe("系统");
 		expect(root.querySelector("[data-gallery-delete-modal]")?.textContent).toContain("Test suite");
-		expect(root.querySelector("[data-gallery-delete-confirm]")?.textContent).toContain("确认删除");
+		expect(root.querySelector("[data-gallery-delete-confirm]")?.textContent).toContain("确认移出");
+		expect(root.querySelector("[data-gallery-delete-modal]")?.textContent).toContain("底层图片文件会保留，其他套组不受影响");
 	});
 
 	it("selects across pages and confirms one frozen gallery deletion request", async () => {
@@ -173,8 +199,8 @@ describe("gallery-panel", () => {
 		});
 		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		openGalleryPanel(root);
-		root.querySelector<HTMLButtonElement>("[data-gallery-toolbar-menu-trigger]")?.click();
-		root.querySelector<HTMLButtonElement>("[data-gallery-toolbar-select]")?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')?.click();
+		expect(document.activeElement).toBe(root.querySelector("[data-gallery-selection-all-current]"));
 		root.querySelector<HTMLButtonElement>('[data-gallery-selection-toggle="candidate-1"]')?.click();
 		root.querySelector<HTMLButtonElement>('[data-gallery-pagination="next"]')?.click();
 		root.querySelector<HTMLButtonElement>('[data-gallery-selection-toggle="candidate-26"]')?.click();
@@ -182,7 +208,7 @@ describe("gallery-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-gallery-selection-select-all]")?.click();
 		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 26 项");
 		root.querySelector<HTMLButtonElement>("[data-gallery-selection-delete]")?.click();
-		expect(root.querySelector("[data-gallery-delete-dialog]")?.textContent).toContain("删除 26 项图片");
+		expect(root.querySelector("[data-gallery-delete-dialog]")?.textContent).toContain("移出 26 项图片");
 		expect(document.activeElement).toBe(root.querySelector("[data-gallery-delete-dialog] [data-gallery-delete-cancel]"));
 		root.querySelector<HTMLButtonElement>("[data-gallery-delete-dialog] [data-gallery-delete-cancel]")?.dispatchEvent(
 			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -241,41 +267,41 @@ describe("gallery-panel", () => {
 		const galleryPanel = root.querySelector<HTMLElement>(
 			'[data-console-panel="gallery"]',
 		);
-		const galleryToolbarMenuTrigger = root.querySelector<HTMLElement>(
-			"[data-gallery-toolbar-menu-trigger]",
+		const galleryHeaderEnterAction = root.querySelector<HTMLElement>(
+			'[data-console-workspace-header] [data-gallery-selection-action="enter"]',
 		);
-		const galleryUploadAction = root.querySelector<HTMLElement>(
-			"[data-gallery-upload-action]",
+		const galleryHeaderUploadTrigger = root.querySelector<HTMLElement>(
+			'[data-console-workspace-header] [data-gallery-upload-trigger]',
 		);
 		const galleryLibrary = root.querySelector<HTMLElement>("[data-gallery-library]");
 		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
-		const idleMenuTrigger = root.querySelector<HTMLButtonElement>(
-			'[data-gallery-menu-trigger="idle"]',
-		);
-		const userPreview = root.querySelector<HTMLButtonElement>(
-			'[data-gallery-preview-open="gallery-1"]',
-		);
-		const userMenuTrigger = root.querySelector<HTMLButtonElement>(
-			'[data-gallery-menu-trigger="gallery-1"]',
-		);
 
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		// 默认来源是「用户资产」：只显示用户上传的 1 张，系统素材需切换来源。
 		expect(root.querySelector("[data-gallery-toolbar]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-toolbar-summary]")).toBeNull();
+		expect(root.querySelector("[data-gallery-search]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-usage-filter]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-usage-filter-menu]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-source-filter]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-pagination-controls]")).not.toBeNull();
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-19 / 19 项");
-		expect(galleryToolbarMenuTrigger).not.toBeNull();
-		expect(galleryUploadAction).not.toBeNull();
-		expect(galleryUploadAction?.querySelector("[data-gallery-upload]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-1 / 1 项");
+		expect(galleryHeaderEnterAction).not.toBeNull();
+		expect(galleryHeaderUploadTrigger).not.toBeNull();
+		expect(root.querySelector("[data-gallery-toolbar-menu-trigger]")).toBeNull();
 		expect(galleryLibrary).not.toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")).toBeNull();
 		expect(root.querySelector("[data-gallery-inspector]")).toBeNull();
 		expect(galleryGrid).not.toBeNull();
-		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
-		expect(root.querySelector("[data-gallery-content]")).toBeNull();
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(0);
+
+		// 切到「全部图片」后用户 + 系统卡片同时出现。
+		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-19 / 19 项");
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
 		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(19);
 		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(
@@ -291,7 +317,7 @@ describe("gallery-panel", () => {
 			0,
 		);
 		expect(systemLockBadges).toHaveLength(18);
-		expect(systemLockBadges[0]?.textContent).toBe("locked");
+		expect(systemLockBadges[0]?.textContent).toBe("系统");
 		expect(systemLockBadges[0]?.hasAttribute("title")).toBe(false);
 		expect(
 			root.querySelector<HTMLElement>(
@@ -300,6 +326,15 @@ describe("gallery-panel", () => {
 		).toBe("系统内置图片，不能删除");
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
 			19,
+		);
+		const idleMenuTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-menu-trigger="idle"]',
+		);
+		const userPreview = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-preview-open="gallery-1"]',
+		);
+		const userMenuTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-menu-trigger="gallery-1"]',
 		);
 		expect(idleMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(userMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
@@ -459,6 +494,7 @@ describe("gallery-panel", () => {
 		});
 
 		openGalleryPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
 
 		expect(
 			root.querySelector<HTMLElement>(
@@ -559,6 +595,7 @@ describe("gallery-panel", () => {
 		});
 
 		openGalleryPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
 
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
@@ -618,6 +655,7 @@ describe("gallery-panel", () => {
 		});
 
 		openGalleryPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
 
 		expect(
 			root.querySelector('[data-gallery-preview-open="rest-phone"]'),
@@ -792,29 +830,6 @@ describe("gallery-panel", () => {
 		}));
 		expect(menu.hidden).toBe(true);
 		expect(document.activeElement).toBe(itemTrigger);
-
-		const toolbarTrigger = root.querySelector<HTMLButtonElement>(
-			"[data-gallery-toolbar-menu-trigger]",
-		);
-		if (!toolbarTrigger) {
-			throw new Error("Expected gallery toolbar menu trigger to mount");
-		}
-		toolbarTrigger.click();
-
-		const toolbarMenu = root.querySelector<HTMLElement>("[data-gallery-toolbar-menu]");
-		if (!toolbarMenu) {
-			throw new Error("Expected gallery toolbar menu to mount");
-		}
-		expect(toolbarMenu.hidden).toBe(false);
-		expect(document.activeElement).toBe(
-			toolbarMenu.querySelector<HTMLButtonElement>('[role="menuitem"]'),
-		);
-
-		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
-			key: "Escape", bubbles: true,
-		}));
-		expect(toolbarMenu.hidden).toBe(true);
-		expect(document.activeElement).toBe(toolbarTrigger);
 	});
 
 	it("returns focus to the gallery toolbar entry after an owned delete flow", async () => {
@@ -888,7 +903,7 @@ describe("gallery-panel", () => {
 			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
 		).toBeNull();
 		expect(document.activeElement).toBe(
-			root.querySelector("[data-gallery-toolbar-menu-trigger]"),
+			root.querySelector('[data-gallery-selection-action="enter"]'),
 		);
 	});
 
@@ -1013,42 +1028,28 @@ describe("gallery-panel", () => {
 		const galleryPanel = root.querySelector<HTMLElement>(
 			'[data-console-panel="gallery"]',
 		);
-		const galleryUploadAction = root.querySelector<HTMLElement>(
-			"[data-gallery-upload-action]",
+		const galleryHeaderUploadTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-console-workspace-header] [data-gallery-upload-trigger]',
 		);
 		const galleryLibrary = root.querySelector<HTMLElement>("[data-gallery-library]");
-		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
 
+		// 默认「用户资产」视图没有用户图片：展示套组空态与上传主动作。
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-toolbar]")).not.toBeNull();
 		expect(root.querySelector('[data-console-summary="gallery"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-usage-filter]")).not.toBeNull();
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-18 / 18 项");
-		expect(galleryUploadAction).not.toBeNull();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 0 项");
+		expect(root.querySelector("[data-gallery-grid]")).toBeNull();
+		expect(
+			root.querySelector("[data-gallery-empty]")?.textContent,
+		).toContain("还没有图片");
+		expect(galleryHeaderUploadTrigger).not.toBeNull();
 		expect(galleryLibrary).not.toBeNull();
 		expect(root.querySelector("[data-gallery-inspector]")).toBeNull();
-		expect(galleryGrid).not.toBeNull();
-		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
-		expect(root.querySelector("[data-gallery-content]")).toBeNull();
-		expect(
-			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(18);
-		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
-			0,
-		);
-		expect(
-			root.querySelectorAll(
-				'[data-gallery-origin="system"] [data-gallery-lock-badge]',
-			),
-		).toHaveLength(18);
-		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
-			18,
-		);
-		expect(root.querySelector("[data-gallery-caption]")).not.toBeNull();
 
-		if (!galleryUploadAction || !galleryGrid) {
-			throw new Error("Expected gallery upload action and grid to mount");
+		if (!galleryHeaderUploadTrigger) {
+			throw new Error("Expected gallery upload trigger to mount");
 		}
 
 		const uploadInput = root.querySelector<HTMLInputElement>(
@@ -1058,6 +1059,11 @@ describe("gallery-panel", () => {
 		if (!uploadInput) {
 			throw new Error("Expected gallery upload input to mount");
 		}
+
+		// 页头上传入口直接触发隐藏 file input。
+		const uploadInputClickSpy = vi.spyOn(uploadInput, "click");
+		galleryHeaderUploadTrigger.click();
+		expect(uploadInputClickSpy).toHaveBeenCalledOnce();
 
 		Object.defineProperty(uploadInput, "files", {
 			configurable: true,
@@ -1090,9 +1096,12 @@ describe("gallery-panel", () => {
 				.querySelector('[data-console-nav="gallery"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
+		// 上传后的新图落在默认「用户资产」视图；切到全部图片可见系统素材共存。
 		expect(
 			root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]'),
 		).toHaveLength(1);
+		expect(root.querySelector("[data-gallery-empty]")).toBeNull();
+		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
 		expect(
 			root.querySelectorAll(
 				'[data-gallery-card][data-gallery-origin="system"]',
@@ -1200,6 +1209,7 @@ describe("gallery-panel", () => {
 		});
 
 		openGalleryPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-gallery-source="system"]')?.click();
 
 		openSystemGalleryPreview(root);
 
@@ -1280,6 +1290,10 @@ describe("gallery-panel", () => {
 		expect(root.querySelector('[data-gallery-item-id="working"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-origin="system"]')).toBeNull();
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(0);
+		// 空图库展示套组空态 + 上传主动作，不用默认桌宠图填充。
+		const emptyState = root.querySelector<HTMLElement>("[data-gallery-empty]");
+		expect(emptyState?.textContent).toContain("甘雨套组」还没有图片");
+		expect(emptyState?.querySelector("[data-gallery-upload-trigger]")).not.toBeNull();
 	});
 
 
@@ -1578,7 +1592,7 @@ describe("gallery-panel", () => {
 			'[data-gallery-item-id="suite-1-gallery-idle"] [data-gallery-lock-badge]',
 		);
 
-		expect(lockBadge?.textContent).toBe("locked");
+		expect(lockBadge?.textContent).toBe("使用中");
 		expect(lockBadge?.hasAttribute("title")).toBe(false);
 		const lockHint = root.querySelector<HTMLElement>(
 			'[data-gallery-item-id="suite-1-gallery-idle"] [data-gallery-lock-hint]',
@@ -1961,7 +1975,7 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(24);
 		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).toBeNull();
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-24 / 30 项");
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-24 / 30 项");
 		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 1/2 页");
 
 		nextPageAction?.click();
@@ -1969,7 +1983,7 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(6);
 		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 25-30 / 30 项");
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 25-30 / 30 项");
 		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 2/2 页");
 
 		const updatedFilterSelect = root.querySelector<HTMLSelectElement>(
@@ -1995,11 +2009,367 @@ describe("gallery-panel", () => {
 			root.querySelector<HTMLElement>(
 				"[data-gallery-usage-filter-menu] [data-select-menu-trigger]",
 			)?.textContent,
-		).toContain("动作组使用");
+		).toContain("正在使用");
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("动作组使用 · 1-1 / 1 项");
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-1 / 1 项");
 		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 1/1 页");
+	});
+
+	it("filters gallery items by search query across names and original file names", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-nap",
+								name: "打盹",
+								originalImageName: "nap.webp",
+								userImageName: "",
+								src: "data:image/png;base64,nap",
+								suiteId: "suite-1",
+							},
+							{
+								id: "suite-1-desk",
+								name: "Desk cleanup",
+								originalImageName: "整理桌面.webp",
+								userImageName: "",
+								src: "data:image/png;base64,desk",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(2);
+
+		const searchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		if (!searchInput) {
+			throw new Error("Expected gallery search input to mount");
+		}
+
+		// 按用户可见名称搜索（忽略大小写由实现保证，中文直接子串匹配）。
+		searchInput.value = "打盹";
+		searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+		const filteredSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
+		expect(root.querySelector('[data-gallery-item-id="suite-1-nap"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="suite-1-desk"]')).toBeNull();
+		expect(filteredSearchInput?.value).toBe("打盹");
+		// syncMarkup 重挂后焦点和光标回到搜索框末尾。
+		expect(document.activeElement).toBe(filteredSearchInput);
+		expect(filteredSearchInput?.selectionStart).toBe("打盹".length);
+		expect(filteredSearchInput?.selectionEnd).toBe("打盹".length);
+
+		// 也匹配原始文件名，并清空恢复全部结果。
+		const nextSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		nextSearchInput!.value = "NAP.webp";
+		nextSearchInput!.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
+		expect(root.querySelector('[data-gallery-item-id="suite-1-nap"]')).not.toBeNull();
+
+		const clearSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		clearSearchInput!.value = "";
+		clearSearchInput!.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(2);
+
+		// 搜索无结果时展示安静空态，而不是上传 CTA。
+		const noResultSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		noResultSearchInput!.value = "不存在的图片";
+		noResultSearchInput!.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(root.querySelector("[data-gallery-grid]")).toBeNull();
+		expect(root.querySelector("[data-gallery-empty]")?.textContent).toContain("没有匹配的图片");
+		expect(
+			root.querySelector("[data-gallery-empty] [data-gallery-upload-trigger]"),
+		).toBeNull();
+	});
+
+	it("switches the gallery source filter and keeps focus on the segmented control", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-1",
+					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "",
+					src: "data:image/png;base64,gallery-idle",
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		// 默认来源是「用户资产」。
+		expect(
+			root.querySelector<HTMLButtonElement>('[data-gallery-source="user"]')?.getAttribute("aria-pressed"),
+		).toBe("true");
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(0);
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-source="system"]')?.click();
+
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(0);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(18);
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("系统素材");
+		expect(
+			root.querySelector<HTMLButtonElement>('[data-gallery-source="system"]')?.getAttribute("aria-pressed"),
+		).toBe("true");
+		expect(
+			root.querySelector<HTMLButtonElement>('[data-gallery-source="user"]')?.getAttribute("aria-pressed"),
+		).toBe("false");
+		// 重挂后焦点保持在切换后的 segmented 按钮上。
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-gallery-source="system"]'),
+		);
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
+
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("全部图片");
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-gallery-source="all"]'),
+		);
+	});
+
+	it("previews selection-mode cards with double click and keyboard while single click toggles", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-free",
+								name: "free",
+								originalImageName: "free.webp",
+								userImageName: "",
+								src: "/free.webp",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')?.click();
+
+		// 选择态不渲染单卡 ⋯ 菜单；页头只剩「退出选择」。
+		expect(root.querySelector("[data-gallery-menu-trigger]")).toBeNull();
+		expect(root.querySelector('[data-gallery-selection-action="enter"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-selection-exit]")).not.toBeNull();
+
+		const toggle = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-selection-toggle="suite-1-free"]',
+		);
+		if (!toggle) {
+			throw new Error("Expected selection toggle to mount");
+		}
+
+		toggle.click();
+		expect(root.querySelector('[data-gallery-selection-toggle="suite-1-free"]')?.getAttribute("aria-pressed")).toBe("true");
+		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 1 项");
+
+		// 双击打开预览且不改变选择集合。
+		const requeryToggle = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-selection-toggle="suite-1-free"]',
+		)!;
+		requeryToggle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		await flushMicrotasks(4);
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledTimes(1);
+		expect(root.querySelector('[data-gallery-selection-toggle="suite-1-free"]')?.getAttribute("aria-pressed")).toBe("true");
+
+		// 卡片按钮焦点下 Enter / Space 预览，且不再触发 click 切换选择。
+		const focusedToggle = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-selection-toggle="suite-1-free"]',
+		)!;
+		focusedToggle.focus();
+		focusedToggle.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+		await flushMicrotasks(4);
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledTimes(2);
+		expect(root.querySelector('[data-gallery-selection-toggle="suite-1-free"]')?.getAttribute("aria-pressed")).toBe("true");
+
+		focusedToggle.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+		await flushMicrotasks(4);
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledTimes(3);
+		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 1 项");
+
+		// 退出选择回到页头按钮并恢复浏览态控件。
+		root.querySelector<HTMLButtonElement>("[data-gallery-selection-exit]")?.click();
+		expect(root.querySelector("[data-gallery-selection-toolbar]")).toBeNull();
+		expect(root.querySelector('[data-gallery-selection-action="enter"]')).not.toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-gallery-selection-action="enter"]'),
+		);
+	});
+
+	it("exits gallery selection mode with Escape when no menu or dialog is open", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-free",
+								name: "free",
+								originalImageName: "free.webp",
+								userImageName: "",
+								src: "/free.webp",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-toggle="suite-1-free"]')?.click();
+		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 1 项");
+
+		root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+		expect(root.querySelector("[data-gallery-selection-toolbar]")).toBeNull();
+		expect(root.querySelector('[data-gallery-selection-action="enter"]')).not.toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-gallery-selection-action="enter"]'),
+		);
+
+		// 弹窗打开时 Escape 只关弹窗，不退出选择态。
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-selection-toggle="suite-1-free"]')?.click();
+		root.querySelector<HTMLButtonElement>("[data-gallery-selection-delete]")?.click();
+		expect(root.querySelector("[data-gallery-delete-dialog]")).not.toBeNull();
+
+		root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+		expect(root.querySelector("[data-gallery-delete-dialog]")).toBeNull();
+		expect(root.querySelector("[data-gallery-selection-toolbar]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-selection-count]")?.textContent).toContain("已选 1 项");
+	});
+
+	it("triggers the upload input from the empty gallery call to action", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-empty",
+				suites: [
+					{
+						id: "suite-empty",
+						name: "空图库套组",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		const uploadInput = root.querySelector<HTMLInputElement>("[data-gallery-upload]");
+		if (!uploadInput) {
+			throw new Error("Expected gallery upload input to mount");
+		}
+		const emptyUploadTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-gallery-empty] [data-gallery-upload-trigger]",
+		);
+		if (!emptyUploadTrigger) {
+			throw new Error("Expected empty gallery upload trigger to mount");
+		}
+
+		const uploadInputClickSpy = vi.spyOn(uploadInput, "click");
+		emptyUploadTrigger.click();
+		expect(uploadInputClickSpy).toHaveBeenCalledOnce();
 	});
 
 });

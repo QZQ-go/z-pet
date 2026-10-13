@@ -1,5 +1,6 @@
 import {
 	type PetConsoleSection,
+	type PetGallerySourceFilter,
 	type PetGalleryUsageFilter,
 	isPetConsoleSection,
 } from "./panels";
@@ -7,6 +8,8 @@ import {
 export interface ConsoleSurfaceStateSnapshot {
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
+	gallerySourceFilter: PetGallerySourceFilter;
+	gallerySearchQuery: string;
 	galleryUsageFilter: PetGalleryUsageFilter;
 	galleryPage: number;
 	gallerySelectionMode: boolean;
@@ -30,6 +33,8 @@ export interface ConsoleSurfaceStateController {
 	getSnapshot(): ConsoleSurfaceStateSnapshot;
 	setActiveSection(activeSection: PetConsoleSection): void;
 	setOpenGalleryMenuId(menuId: string | null): void;
+	setGallerySourceFilter(filter: PetGallerySourceFilter): void;
+	setGallerySearchQuery(query: string): void;
 	setGalleryUsageFilter(filter: PetGalleryUsageFilter): void;
 	setGalleryPage(page: number): void;
 	setGallerySelectionMode(enabled: boolean): void;
@@ -56,6 +61,8 @@ export function createConsoleSurfaceState({
 		? initialSection
 		: "traits";
 	let openGalleryMenuId: string | null = null;
+	let gallerySourceFilter: PetGallerySourceFilter = "user";
+	let gallerySearchQuery = "";
 	let galleryUsageFilter: PetGalleryUsageFilter = "all";
 	let galleryPage = 1;
 	let gallerySelectionMode = false;
@@ -74,6 +81,8 @@ export function createConsoleSurfaceState({
 			return {
 				activeSection,
 				openGalleryMenuId,
+				gallerySourceFilter,
+				gallerySearchQuery,
 				galleryUsageFilter,
 				galleryPage,
 				gallerySelectionMode,
@@ -101,6 +110,12 @@ export function createConsoleSurfaceState({
 		},
 		setOpenGalleryMenuId(menuId) {
 			openGalleryMenuId = menuId;
+		},
+		setGallerySourceFilter(filter) {
+			gallerySourceFilter = filter;
+		},
+		setGallerySearchQuery(query) {
+			gallerySearchQuery = query;
 		},
 		setGalleryUsageFilter(filter) {
 			galleryUsageFilter = filter;

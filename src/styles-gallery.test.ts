@@ -50,7 +50,9 @@ describe('gallery styles contract', () => {
 	      /font-size:\s*12px;/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select', [
-	      /width:\s*116px;/,
+	      /width:\s*auto;/,
+	      /min-width:\s*128px;/,
+	      /white-space:\s*nowrap;/,
 	      /min-height:\s*var\(--pet-ui-select-menu-trigger-height,\s*30px\);/,
 	      /padding:\s*0\s+26px\s+0\s+10px;/,
 	      /border-color:\s*var\(--pet-ui-border\);/,
@@ -131,18 +133,16 @@ describe('gallery styles contract', () => {
 	    ]);
 	    expectRuleContains('.pet-gallery-card__lock-badge', [
 	      /position:\s*absolute;/,
-	      /left:\s*12px;/,
+	      /left:\s*10px;/,
 	      /cursor:\s*help;/,
-	      /padding:\s*0;/,
+	      /padding:\s*1px\s+7px;/,
 	      /border:\s*0;/,
-	      /background:\s*transparent;/,
-	      /font-size:\s*9px;/,
-	      /backdrop-filter:\s*none;/,
-	      /text-transform:\s*uppercase;/,
+	      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+74%,\s*transparent\);/,
+	      /font-size:\s*10px;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card__lock-hint', [
 	      /position:\s*absolute;/,
-	      /left:\s*12px;/,
+	      /left:\s*10px;/,
 	      /opacity:\s*0;/,
 	      /pointer-events:\s*none;/,
 	      /font-size:\s*11px;/,
@@ -195,7 +195,9 @@ describe('gallery styles contract', () => {
 	      /opacity:\s*var\(--pet-ui-disabled-opacity\);/,
 	    ]);
 	    expect(consoleAssetsGalleryStyles).not.toMatch(/pet-context-menu/);
-	    expectRuleContains('.pet-gallery-card__caption', [
+	    // 基线 caption 规则需锚定行首：选择态新增了
+	    // `.pet-gallery-card--locked .pet-gallery-card__caption` 状态规则。
+	    expectRuleContains(/^\.pet-gallery-card__caption/m, [
 	      /margin:\s*0;/,
 	      /padding:\s*0\s+4px;/,
 	      /color:\s*var\(--pet-ui-text-subtle\);/,

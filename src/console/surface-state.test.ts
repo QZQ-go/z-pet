@@ -18,6 +18,8 @@ describe("console surface state", () => {
 		});
 		state.setActiveSection("gallery");
 		state.setOpenGalleryMenuId("gallery-item-1");
+		state.setGallerySourceFilter("system");
+		state.setGallerySearchQuery("手机");
 		state.setGalleryUsageFilter("action-group-used");
 		state.setGalleryPage(3);
 		state.setOpenSuiteMenuId("suite-1");
@@ -28,6 +30,8 @@ describe("console surface state", () => {
 		expect(state.getSnapshot()).toEqual({
 			activeSection: "gallery",
 			openGalleryMenuId: "gallery-item-1",
+			gallerySourceFilter: "system",
+			gallerySearchQuery: "手机",
 			galleryUsageFilter: "action-group-used",
 			galleryPage: 3,
 			gallerySelectionMode: false,
@@ -70,6 +74,29 @@ describe("console surface state", () => {
 		expect(state.getSnapshot().gallerySelectedItemIds).toEqual([]);
 		expect(state.getSnapshot().pendingGalleryDeleteRequest).toBeNull();
 		expect(state.getSnapshot().isDeletingGalleryItems).toBe(true);
+	});
+
+	it("defaults the gallery source filter to user assets with an empty search query", () => {
+		const state = createConsoleSurfaceState({ initialSection: "gallery" });
+		const snapshot = state.getSnapshot();
+
+		expect(snapshot.gallerySourceFilter).toBe("user");
+		expect(snapshot.gallerySearchQuery).toBe("");
+	});
+
+	it("keeps gallery source filter and search query when leaving the gallery section", () => {
+		const state = createConsoleSurfaceState({ initialSection: "gallery" });
+		state.setGallerySelectionMode(true);
+		state.toggleGallerySelectedItemId("one");
+		state.setGallerySourceFilter("system");
+		state.setGallerySearchQuery("手机");
+
+		state.setActiveSection("traits");
+
+		expect(state.getSnapshot().gallerySelectionMode).toBe(false);
+		expect(state.getSnapshot().gallerySelectedItemIds).toEqual([]);
+		expect(state.getSnapshot().gallerySourceFilter).toBe("system");
+		expect(state.getSnapshot().gallerySearchQuery).toBe("手机");
 	});
 
 	it.each(["exit-selection", "leave-gallery"] as const)("clears selection and confirmation when %s", (reason) => {
