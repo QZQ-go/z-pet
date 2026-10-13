@@ -294,7 +294,7 @@ Manifest 中禁止出现：
 
 包内 `assets/` 应包含恢复当前套组图库空间所需的非系统素材。
 
-导出不应默认打包用户本机全局图库；它应打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中被当前 suite 实际引用但缺少图库条目的 user asset。系统内置素材可以通过稳定 system asset id 引用恢复，不需要重复塞进每个包，除非后续产品明确支持“自包含导出所有系统素材”的离线兼容模式。
+导出不应默认打包用户本机全局图库；它应打包当前 suite gallery space 中的 user/imported assets。旧数据兼容窗口内可以补充打包被当前 suite 实际引用但缺少图库条目的 user asset，同时保留 migration diagnostic；经过 canonical sanitize / bootstrap convergence 后的新数据必须在导出前已经具备 membership。系统内置素材可以通过稳定 system asset id 引用恢复，不需要重复塞进每个包，除非后续产品明确支持“自包含导出所有系统素材”的离线兼容模式。
 
 ### Versioning
 
@@ -366,7 +366,7 @@ PetVisualSlot
 
 1. 读取当前 active suite。
 2. 收集 active suite gallery space 中的 asset refs。
-3. 补充收集 suite 中实际使用、但历史数据里尚未进入 gallery membership 的 user asset refs。
+3. 对历史数据兼容路径，补充收集 suite 中实际使用但尚未进入 gallery membership 的 user asset refs；新写入路径由 suite catalog normalizer 先补齐 membership。
 4. 对 system asset ref：写入稳定 system asset id。
 5. 对 user/imported asset ref：从 installed asset store 读取文件，复制进 package `assets/`，并在 manifest 中写入相对路径、mime 和 size。
 6. 排除 local app state、窗口状态、控制台草稿、图库浏览偏好、API key、token、账号凭据和本机私有路径。
@@ -590,7 +590,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
 - open package 导入是否仍先 staging、校验、再安装。
 - 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 package validation 直接写 suite library / preferences / runtime。
-- suite export 是否仍打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中实际使用但缺少 gallery item 的 user assets。
+- suite export 是否仍打包当前 suite gallery space 中的 user/imported assets；历史孤立引用是否只在兼容窗口补收并留下诊断。
 - System Suite Template 与用户 working suite 是否仍保持 seed / reset 关系，而不是把模板本体作为用户日常编辑套组暴露。
 - template-seeded/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。
 - runtime 是否仍只消费解析后的 runtime-facing config。

@@ -61,12 +61,23 @@ export function findActionEditorPickerItemById(
 export function resolveActionEditorPickerItemAssetRef(
   item: PetGalleryItem | PetSystemGalleryItem,
 ): SuiteAssetRef | undefined {
+  const canonicalRef = "assetRef" in item ? item.assetRef : undefined;
+  if (
+    canonicalRef &&
+    (canonicalRef.type === "system" || canonicalRef.type === "user") &&
+    typeof canonicalRef.assetId === "string" &&
+    canonicalRef.assetId.trim().length > 0
+  ) {
+    return { type: canonicalRef.type, assetId: canonicalRef.assetId.trim() };
+  }
+
   if (!item.assetId) {
     return undefined;
   }
 
   if (item.assetId.startsWith("system:")) {
-    return { type: "system", assetId: item.assetId.slice("system:".length) };
+    const assetId = item.assetId.slice("system:".length).trim();
+    return assetId ? { type: "system", assetId } : undefined;
   }
 
   if (item.assetId.startsWith("user:")) {
@@ -79,7 +90,8 @@ export function resolveActionEditorPickerItemAssetRef(
 export function resolveActionEditorPickerGalleryMembership(
   item: PetGalleryItem | PetSystemGalleryItem,
 ): PetGalleryItem | undefined {
-  return "originalImageName" in item && item.assetId?.startsWith("user:")
+  const ref = resolveActionEditorPickerItemAssetRef(item);
+  return "originalImageName" in item && ref?.type === "user"
     ? item
     : undefined;
 }

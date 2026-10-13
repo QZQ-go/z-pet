@@ -96,7 +96,7 @@
 1. 当前桌宠表现：动作组、外观槽位、节奏和其他 suite metadata
 2. 当前套组图库空间：已使用素材和作者提供的候选替换素材
 
-因此，导出包不应只收集当前动作实际引用到的 user asset。它应收集当前 suite gallery space 中所有非系统素材，并补充收集历史数据里“被动作实际引用但还没有图库条目”的 user asset，避免迁移期丢失表现。
+因此，导出包不应只收集当前动作实际引用到的 user asset。它应收集当前 suite gallery space 中所有非系统素材；旧数据兼容窗口内，仍可补充收集“被动作实际引用但还没有图库条目”的 user asset，并在归一化诊断中标记该迁移路径。新写入和归一化后的 canonical suite 不应继续产生这种孤立状态。
 
 长期 manifest 中应显式包含 suite gallery membership。每个图库条目应指向稳定资产引用：
 
@@ -120,7 +120,7 @@ type SuiteGalleryAssetRef =
 1. 读取 active suite。
 2. 读取 active suite 的 gallery items。
 3. 收集 gallery items 中所有非系统 asset refs。
-4. 补充收集动作组、外观槽位或 created action group 实际引用但缺失 gallery item 的 user refs。
+4. 对旧数据兼容路径，补充收集动作组、外观槽位或 created action group 实际引用但缺失 gallery item 的 user refs；canonical suite 必须先完成 membership convergence。
 5. 对 system refs 写入稳定 system asset id。
 6. 对 user/imported refs 从 installed asset store 读取文件并写入 package `assets/`。
 7. 排除本机窗口状态、图库浏览偏好、临时 UI 草稿、本机私有路径和敏感凭据。

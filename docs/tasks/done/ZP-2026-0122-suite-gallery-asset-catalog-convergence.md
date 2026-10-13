@@ -4,7 +4,7 @@ Priority: P1
 Title: 套组图库资产目录收敛与孤立引用迁移
 Owner: qzq
 Created: 2026-10-12
-Updated: 2026-10-12
+Updated: 2026-10-13
 Scope: suite-assets, gallery, preferences, package, migration
 Source: user-request
 Parent: -
@@ -18,7 +18,7 @@ Related: ZP-2026-0066, ZP-2026-0109.5, ZP-2026-0119, docs/architecture/state/pet
 
 ## 当前交接摘要
 
-已完成只读调查，尚未修改运行时代码。当前实现把 suite gallery membership、`SuiteAssetRef` 引用和本机 Installed Asset Store 分开维护；因此鲸鱼娘的 `feedback-thinking` 可以被外观 / 动作组使用，却不出现在该套组图库主列表。下一步先落地 Phase 0 的数据契约和迁移 fixture，再按写入路径、读取 / 删除、package 兼容和启动收敛分批实现。
+已在独立工作树完成实现。Phase 0–1 已加入 suite 目录收敛函数、稳定引用与兼容字段扫描、缺失 bytes 诊断、偏好 sanitize 集成及一次性 bootstrap CAS convergence；Phase 2 已覆盖上传、动作选择、头像裁切与 inline migration；Phase 3 已统一 gallery usage / asset-store GC 的 avatar、V2 material、legacy cover 和兼容动作引用保护；Phase 4 已完成部分 gallery manifest 与安装 payload 的 union；长期架构文档已回填。新写入通过 canonical ref-first membership，旧 source-only / orphan 数据保留诊断并在兼容路径修复。
 
 本任务中的“图库成为唯一图片资产事实”指：**在一个 suite 内，所有可持久化的 user / imported 图片必须有且只有一个 suite gallery membership，所有外观、动作、头像引用只能指向该 membership 的稳定资产身份**。文件字节仍归 Installed Asset Store，内置素材身份仍归 built-in registry；图库不替代这两个底层职责。
 
@@ -39,7 +39,7 @@ Related: ZP-2026-0066, ZP-2026-0109.5, ZP-2026-0119, docs/architecture/state/pet
 - package import 目前只有在 manifest 完全没有 gallery items 时才从已安装 payload 合成图库；manifest 已有部分条目、但另有 appearance / V2 action / avatar 引用的资产仍会留在图库之外。新导入必须对 manifest membership 与所有重写后的非 system refs 做 union。
 - gallery 删除锁定由 [`src/gallery/pet-gallery-usage.ts`](../../../src/gallery/pet-gallery-usage.ts) 计算，asset-store GC 由 [`src/asset-store/pet-app-data-asset-store.ts`](../../../src/asset-store/pet-app-data-asset-store.ts) 计算，两者当前覆盖范围不一致：gallery usage 未纳入 avatar / avatar source 和 legacy `coverAssetRef`；GC 虽统计 avatar，却没有完整扫描 V2 material refs、legacy group `assetRef` 和 V2 / legacy cover。V2-only user asset 在迁移完成前存在被 GC 误判为孤儿的风险。
 - 长期边界文档已经把 suite gallery 定义为套组 membership，但仍把“被引用但没有图库条目”的补收写成迁移期要求：[`docs/architecture/state/pet-suite-gallery-space.done.md`](../../architecture/state/pet-suite-gallery-space.done.md)、[`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`](../../architecture/assets/pet-suite-package-and-asset-store.done.md)。
-- 鲸鱼娘案例记录在 [`docs/records/2026/2026-10/2026-10-05.md`](../../records/2026/2026-10/2026-10-05.md) 和 [`ZP-2026-0066`](ZP-2026-0066-whale-chan-diff-frames-zpet.md)：`feedback-thinking` 已安装并被动作 / 外观引用，但当前 suite galleryItems 没有对应条目。
+- 鲸鱼娘案例记录在 [`docs/records/2026/2026-10/2026-10-05.md`](../../records/2026/2026-10/2026-10-05.md) 和 [`ZP-2026-0066`](../ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md)：`feedback-thinking` 已安装并被动作 / 外观引用，但当前 suite galleryItems 没有对应条目。
 
 ## 目标数据契约
 
@@ -72,6 +72,8 @@ Built-in Asset Registry: system asset identity and bundled source
 
 ### Phase 0：契约、fixture 和迁移报告（先行）
 
+状态：完成。`SuiteAssetRef`、`collectSuiteAssetRefs`、`normalizeSuiteGalleryCatalog` 与幂等 / missing-bytes / source-only diagnostics 已落地。
+
 - 在 `pet-preferences-types.ts` 固化 ref-first 的 gallery record 类型；先兼容读取旧的 `assetId? + src`，新写入要求 user / imported 记录拥有稳定 ref。决定是否以可选 `assetCatalogSchemaVersion: 1` 标记迁移，不复用 preferences envelope 或 `.zpet` version。
 - 新增纯函数 `collectSuiteAssetRefs` / `normalizeSuiteGalleryCatalog`（名称可按现有模块调整），集中扫描最终 canonical suite 的 appearance、V2 groups、avatar、cover、兼容字段和 gallery，报告 duplicate、missing membership、missing bytes、source-only legacy。
 - 明确 diagnostics 结构和幂等规则：同一个 asset ref 只补一次；补出的条目保留现有 `userImageName` / `originalImageName`，无元数据时使用可解释的 slot / asset basename；不能解出 bytes 的项只记录 violation。
@@ -79,12 +81,16 @@ Built-in Asset Registry: system asset identity and bundled source
 
 ### Phase 1：canonical sanitize、启动收敛和 CAS 写入边界
 
+状态：完成。最终 suite sanitize 会归一化 membership；bootstrap 使用独立一次性 CAS convergence，冲突按最新 snapshot 重算并只在成功后 reload 发布。
+
 - 在 `pet-preferences-suite-library.ts` 的最终 `sanitizeSuite` 结果上做 catalog normalization；先完成 V2 precedence，再扫描 canonical fields，避免顶层旧投影覆盖 suite 事实。
 - 在 `pet-preferences-service-operations.ts` 的统一提交路径加入 `ensureSuiteGalleryAsset` / normalize 结果；按最新 snapshot 重算并提交，revision conflict 时重试当前 suite，不能用整库 `replacePreferences` 直接覆盖。
 - 在 bootstrap 的 ready 阶段执行一次可重试的 convergence journal：只有 CAS 成功才发布新 snapshot；失败保留旧 canonical 状态和诊断，下一次启动继续尝试。不要让 Rust preferences store 理解 Installed Asset Store 或 suite 引用业务。
 - 缺 bytes 的 user ref 不删除、不补假 URL；保留可重试原始输入，并让导出在确实无法读取 payload 时显式失败。
 
 ### Phase 2：收敛所有写入路径
+
+状态：完成。上传、动作 picker / group、头像裁切、package import 与 inline migration 均写入 ref-first membership；picker 不再合成 source-only 候选。
 
 - gallery upload/import：先顺序安装 asset store，再以稳定 ref upsert gallery record；保留现有失败回滚。
 - action editor：动作 picker 只从当前 suite catalog 和明确的 system candidates 取项；选择素材、创建 action group、更新 V2 material pool / cover 时统一调用 `ensureSuiteGalleryAsset`，同一 asset ref 幂等复用记录。
@@ -94,12 +100,16 @@ Built-in Asset Registry: system asset identity and bundled source
 
 ### Phase 3：收故读取、删除和 GC
 
+状态：完成。usage map 与 GC 已覆盖 avatar / source、V2 material、legacy group ref / cover，并保留 suite-local membership 删除语义。
+
 - 删除 action-editor picker 中的 ref-only user 合成条目；缺 membership 的旧数据只能显示修复提示，不能继续伪装成正常图库候选。
 - 用同一 `collectSuiteAssetRefs` 驱动 gallery usage、批量删除锁定和 AppData GC。补齐 avatar / avatar source、V2 material ref、legacy group `assetRef`、legacy `coverAssetRef`，并继续保护 disabled material 和跨 suite 引用；在迁移完成前先把 canonical V2 ref 纳入 GC 保护，防止孤立状态触发误删。
 - gallery 删除仍只移除当前 suite membership，不直接删除共享物理文件；只有独立 GC 在全局引用计数为零时回收。
 - UI 锁定提示增加头像 / 其他引用的语义，避免只显示“先到动作编辑解除引用”。保留 `ZP-2026-0119` 的最新 CAS 重检、目标 suite 绑定和失败可重试语义。
 
 ### Phase 4：package manifest、旧包兼容和导出收敛
+
+状态：完成。导入对部分 manifest 与全部安装 payload 做 union；导出优先 canonical ref，并保留旧孤立引用的兼容补收。
 
 - 新导出的 package 将完整 suite gallery 作为目录；所有新的 user / imported refs 必须能在 manifest gallery membership 找到，缺失时生成显式 package validation error。
 - 旧 v2 package 仍可导入：在 staging 中从 appearance / action / avatar refs 补建 gallery membership，写入 migration warning；payload 缺失则整个导入回滚并保留诊断。
@@ -108,6 +118,8 @@ Built-in Asset Registry: system asset identity and bundled source
 - package roundtrip 必须验证 gallery、appearance、V2 material、avatar 和 bytes 的 identity 一致；`src` 不进入 portable manifest canonical facts。
 
 ### Phase 5：现有本机数据迁移与验收
+
+状态：完成。`npm test`（338 files, 4275 passed, 1 skipped）、`npm run build`、`npm run docs:check` 和 `git diff --check` 均通过。
 
 - 首次 bootstrap 对所有 suite 做 dry-run 统计，再按 Phase 1 的 CAS convergence 写回。迁移必须覆盖鲸鱼娘当前的 `feedback-thinking`，使其在图库中可见，同时保持现有思考动作触发结果不变。
 - 迁移报告至少包含：补建 membership 数、重复 ref、缺 bytes、source-only legacy、未能自动修复的 suite / slot；报告可重试、不可把“无报告”当成成功。

@@ -458,6 +458,12 @@ describe("traits-panel", () => {
 			expect(entry.src).toMatch(/^asset:\/\/resolved\/abs\/uploads\/avatar-/);
 			expect(entry.hitTestSrc).toBe(entry.src);
 		}
+		const saved = readSandboxPreferences(storage);
+		const activeSuite = saved.suiteLibrary.suites.find(
+			(suite) => suite.id === saved.suiteLibrary.activeSuiteId,
+		);
+		expect(activeSuite?.galleryItems.filter((item) => item.assetRef?.type === "user").length)
+			.toBeGreaterThanOrEqual(1);
 	});
 
 	it("folds existing sectioned AI persona data into compact editable text", async () => {

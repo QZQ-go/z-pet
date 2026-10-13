@@ -20,6 +20,7 @@ import {
 import type {
   PetPreferences,
 } from './pet-preferences-types';
+import { normalizeSuiteGalleryCatalog } from './pet-suite-asset-catalog';
 
 export function sanitizePetPreferences(preferences: PetPreferencesCandidate): PetPreferences {
   const fallbackSuite = createFallbackSuite(preferences);
@@ -33,10 +34,19 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     ...sanitizeGalleryItems(preferences.galleryItems),
     ...localAppState.galleryItems,
   ];
-  const suiteLibrary = attachLegacyGalleryItemsToSuites(
+  const suiteLibraryWithLegacyGallery = attachLegacyGalleryItemsToSuites(
     sanitizeSuiteLibrary(preferences.suiteLibrary, fallbackSuite, preferences.installedAssetRegistry),
     legacyGalleryItems,
   );
+  const suiteLibrary = {
+    ...suiteLibraryWithLegacyGallery,
+    suites: suiteLibraryWithLegacyGallery.suites.map((suite) => {
+      const normalized = normalizeSuiteGalleryCatalog(suite, {
+        installedAssetRegistry: preferences.installedAssetRegistry,
+      });
+      return normalized.changed ? { ...suite, galleryItems: normalized.galleryItems } : suite;
+    }),
+  };
 
   return {
     ...projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState),

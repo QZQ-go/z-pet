@@ -37,6 +37,10 @@ describe('pet-gallery-upload', () => {
     const index = await loadAppDataAssetStoreIndex(driver);
 
     expect(items.map((item) => item.assetId)).toEqual(['user:upload/first', 'user:upload/second']);
+    expect(items.map((item) => item.assetRef)).toEqual([
+      { type: 'user', assetId: 'user:upload/first' },
+      { type: 'user', assetId: 'user:upload/second' },
+    ]);
     expect(items.map((item) => item.src)).toEqual(index.assets.map((asset) => asset.src));
     expect(index.assets).toHaveLength(2);
     for (const asset of index.assets) {

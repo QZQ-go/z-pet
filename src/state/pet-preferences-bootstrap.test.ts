@@ -10,7 +10,7 @@ import { bootstrapPetPreferences } from "./pet-preferences-bootstrap";
 import { countInlineImages } from "./pet-preferences-inline-image-migration";
 import { createDefaultPetPreferences } from "./pet-preferences-defaults";
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
-import type { PetPreferencesRepository, PreferencesSnapshot } from "./pet-preferences-repository";
+import type { PetPreferencesRepository, PreferencesCommitRequest, PreferencesSnapshot } from "./pet-preferences-repository";
 
 function createReadyRepository(snapshot: PreferencesSnapshot): PetPreferencesRepository {
 	return {
@@ -31,6 +31,52 @@ function createReadyRepository(snapshot: PreferencesSnapshot): PetPreferencesRep
 			},
 		}),
 	};
+}
+
+function createOrphanAppearanceSnapshot(revision = 3): PreferencesSnapshot {
+	const preferences = createDefaultPetPreferences();
+	const activeSuite = preferences.suiteLibrary.suites.find(
+		(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+	)!;
+	activeSuite.appearanceRefs.idle = { type: "user", assetId: "user:upload/orphan-idle" };
+	preferences.appearanceRefs = { ...activeSuite.appearanceRefs };
+	return { revision, preferences };
+}
+
+function createConvergenceRepository(
+	initial: PreferencesSnapshot,
+	options: { failCommit?: boolean; conflictOnceWith?: PreferencesSnapshot } = {},
+): { repository: PetPreferencesRepository; commits: PreferencesCommitRequest[] } {
+	let current = initial;
+	let conflictSnapshot = options.conflictOnceWith;
+	const commits: PreferencesCommitRequest[] = [];
+	const repository: PetPreferencesRepository = {
+		kind: "test-fake",
+		load: async () => ({ status: "ready", snapshot: current }),
+		initializeDefault: async () => ({ status: "ready", snapshot: current }),
+		commit: async (request) => {
+			commits.push(request);
+			if (conflictSnapshot) {
+				current = conflictSnapshot;
+				conflictSnapshot = undefined;
+				return { status: "revision-conflict", currentRevision: current.revision };
+			}
+			if (options.failCommit) return { status: "storage-failure" };
+			current = { revision: current.revision + 1, preferences: request.nextPreferences };
+			return {
+				status: "committed",
+				receipt: {
+					operationId: request.operationId,
+					mutation: request.mutation,
+					committedRevision: current.revision,
+					committedAt: "2026-10-12T00:00:00.000Z",
+				},
+				snapshot: current,
+			};
+		},
+		loadAndSubscribe: async () => ({ status: "ready", snapshot: current, unsubscribe: () => undefined }),
+	};
+	return { repository, commits };
 }
 
 describe("bootstrapPetPreferences reconciliation guard", () => {
@@ -92,6 +138,58 @@ describe("bootstrapPetPreferences reconciliation guard", () => {
 });
 
 describe("bootstrapPetPreferences installed asset registry refresh", () => {
+	it("publishes a repaired catalog only after its CAS commit succeeds", async () => {
+		invokeMock.mockResolvedValue([]);
+		const { repository, commits } = createConvergenceRepository(createOrphanAppearanceSnapshot());
+		const bootstrap = await bootstrapPetPreferences({ repository });
+
+		expect(bootstrap.status).toBe("ready");
+		expect(commits).toHaveLength(1);
+		expect(commits[0].mutation.kind).toBe("library-restore");
+		if (bootstrap.status !== "ready") return;
+		const suite = bootstrap.service.getSnapshot()?.suiteLibrary.suites[0];
+		expect(suite?.galleryItems).toContainEqual(expect.objectContaining({
+			assetRef: { type: "user", assetId: "user:upload/orphan-idle" },
+			src: "",
+		}));
+	});
+
+	it("keeps the original snapshot active when convergence commit fails", async () => {
+		invokeMock.mockResolvedValue([]);
+		const { repository, commits } = createConvergenceRepository(createOrphanAppearanceSnapshot(), { failCommit: true });
+		const onDiagnostic = vi.fn();
+		const bootstrap = await bootstrapPetPreferences({ repository, onDiagnostic });
+
+		expect(bootstrap.status).toBe("ready");
+		expect(commits).toHaveLength(1);
+		if (bootstrap.status !== "ready") return;
+		expect(bootstrap.service.getSnapshot()?.suiteLibrary.suites[0].galleryItems).not.toEqual(
+			expect.arrayContaining([expect.objectContaining({ assetId: "user:upload/orphan-idle" })]),
+		);
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			message: expect.stringContaining("previous snapshot remains active"),
+		}));
+	});
+
+	it("recomputes convergence against the latest snapshot after a revision conflict", async () => {
+		invokeMock.mockResolvedValue([]);
+		const initial = createOrphanAppearanceSnapshot();
+		const concurrent = createOrphanAppearanceSnapshot(4);
+		concurrent.preferences.themePreference = "dark";
+		const { repository, commits } = createConvergenceRepository(initial, { conflictOnceWith: concurrent });
+		const bootstrap = await bootstrapPetPreferences({ repository });
+
+		expect(bootstrap.status).toBe("ready");
+		expect(commits).toHaveLength(2);
+		expect(commits[1].expectedRevision).toBe(4);
+		expect(commits[1].nextPreferences.themePreference).toBe("dark");
+		if (bootstrap.status !== "ready") return;
+		expect(bootstrap.service.getSnapshot()?.themePreference).toBe("dark");
+		expect(bootstrap.service.getSnapshot()?.suiteLibrary.suites[0].galleryItems).toContainEqual(
+			expect.objectContaining({ assetId: "user:upload/orphan-idle" }),
+		);
+	});
+
 	it("merges assets installed after the registry snapshot on every load", async () => {
 		const defaultPreferences = createDefaultPetPreferences();
 		expect(countInlineImages(defaultPreferences)).toBe(0);

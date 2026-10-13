@@ -36,6 +36,7 @@ import {
   type PetSuiteActionGroupsV2Portable,
 } from './pet-suite-package-manifest';
 import type { PetSuiteAvatar } from '../state/pet-preferences-types';
+import { collectSuiteAssetRefs } from '../state/pet-suite-asset-catalog';
 
 export interface PetSuitePackageExportDriver {
   readIndexJson(): Promise<string | null>;
@@ -62,6 +63,9 @@ export async function exportActivePetSuitePackageArchive(
   const exportSourceSuite = preferences.suiteLibrary.suites.find(
     (suite) => suite.id === (suiteId ?? preferences.suiteLibrary.activeSuiteId),
   );
+  if (exportSourceSuite && hasUncataloguedUserReference(exportSourceSuite)) {
+    return null;
+  }
   const exportAppearanceRefs = resolveExportAppearanceRefs(exportSourceSuite, suitePackage.suite.appearanceRefs);
   const packagedAssetsByUserAssetId = new Map<string, string>();
 
@@ -195,6 +199,18 @@ export async function exportActivePetSuitePackageArchive(
 
   const archiveBytes = await serializePetSuitePackageArchive(bundle);
   return archiveBytes.byteLength > 0 ? archiveBytes : null;
+}
+
+function hasUncataloguedUserReference(
+  suite: NonNullable<PetPreferences['suiteLibrary']['suites'][number]>,
+): boolean {
+  const catalogued = new Set(
+    suite.galleryItems.flatMap((item) => item.assetRef?.type === 'user'
+      ? [item.assetRef.assetId]
+      : item.assetId?.startsWith('user:') ? [item.assetId] : []),
+  );
+  return collectSuiteAssetRefs(suite).some((usage) =>
+    usage.ref?.type === 'user' && !catalogued.has(usage.ref.assetId));
 }
 
 async function packageAvatar({
@@ -414,14 +430,20 @@ async function packageGalleryItemAssetRef({
   packagedAssetsByUserAssetId: Map<string, string>;
   driver: PetSuitePackageExportDriver;
 }): Promise<SuiteAssetRef | { type: 'package'; assetId: string } | undefined> {
-  if (item.assetId?.startsWith('system:')) {
-    return { type: 'system', assetId: item.assetId.slice('system:'.length) };
+  const canonicalRef = item.assetRef;
+  const legacyAssetId = item.assetId;
+  if (canonicalRef?.type === 'system') {
+    return { type: 'system', assetId: canonicalRef.assetId };
   }
-  if (item.assetId && BUILT_IN_ASSET_REGISTRY[item.assetId]?.type === 'system') {
-    return { type: 'system', assetId: item.assetId };
+  if (legacyAssetId?.startsWith('system:')) {
+    return { type: 'system', assetId: legacyAssetId.slice('system:'.length) };
+  }
+  if (legacyAssetId && BUILT_IN_ASSET_REGISTRY[legacyAssetId]?.type === 'system') {
+    return { type: 'system', assetId: legacyAssetId };
   }
 
-  if (!item.assetId?.startsWith('user:')) {
+  const userAssetId = canonicalRef?.type === 'user' ? canonicalRef.assetId : legacyAssetId;
+  if (!userAssetId?.startsWith('user:')) {
     const payload = await readPetImageDataUrl(item.src);
     if (!payload) {
       return undefined;
@@ -442,8 +464,8 @@ async function packageGalleryItemAssetRef({
   }
 
   const packageAssetId = await packageUserAsset({
-    userAssetId: item.assetId,
-    packageAssetId: createPackageAssetIdFromUserAssetId(item.assetId),
+    userAssetId,
+    packageAssetId: createPackageAssetIdFromUserAssetId(userAssetId),
     installedAssetsById,
     manifestAssets,
     payloads,

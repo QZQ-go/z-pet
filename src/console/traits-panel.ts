@@ -21,7 +21,7 @@ import {
 import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { resolveAssetForSlot, type PetAppearanceConfig } from "../asset-store/pet-appearance";
-import type { PetSuiteAvatar } from "../state/pet-preferences";
+import type { PetGalleryItem, PetSuiteAvatar } from "../state/pet-preferences";
 import { openAvatarCropDialog, type AvatarCropResult } from "./avatar-crop-dialog";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import { createPetIdleAnimationDriver } from "../runtime/pet-idle-animation-driver";
@@ -334,6 +334,7 @@ export function mountTraitsPanelInteractions({
 					assertCurrent();
 					let displaySrc = result.dataUrl;
 					let avatar: PetSuiteAvatar | undefined;
+					const avatarGalleryItems: PetGalleryItem[] = [];
 					if (appDataAssetStoreDriver) {
 						const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 						const payload = await readPetImageDataUrl(result.dataUrl);
@@ -346,6 +347,12 @@ export function mountTraitsPanelInteractions({
 						});
 						if (!asset) throw new Error("头像保存失败，请重试。");
 						displaySrc = asset.src;
+						avatarGalleryItems.push({
+							id: asset.assetId,
+							assetRef: { type: 'user', assetId: asset.assetId },
+							assetId: asset.assetId,
+							name: 'Avatar', originalImageName: 'avatar.png', userImageName: '', src: asset.src,
+						});
 						let persistedSourceRef = sourceRef;
 						if (!persistedSourceRef) {
 							const sourcePayload = await readPetImageDataUrl(source);
@@ -357,6 +364,12 @@ export function mountTraitsPanelInteractions({
 							});
 							if (!sourceAsset) throw new Error("默认人设图保存失败，请重试。");
 							persistedSourceRef = { type: "user", assetId: sourceAsset.assetId };
+							avatarGalleryItems.push({
+								id: sourceAsset.assetId,
+								assetRef: { type: 'user', assetId: sourceAsset.assetId },
+								assetId: sourceAsset.assetId,
+								name: 'Avatar source', originalImageName: 'avatar-source.png', userImageName: '', src: sourceAsset.src,
+							});
 						}
 						avatar = {
 							schemaVersion: 1,
@@ -368,7 +381,7 @@ export function mountTraitsPanelInteractions({
 					const outcome = await applyLocalPreferenceUpdate(() => {
 						assertCurrent();
 						return appDataAssetStoreDriver
-							? preferencesService.setActiveSuiteAvatar(avatar)
+							? preferencesService.setActiveSuiteAvatar(avatar, avatarGalleryItems)
 							: preferencesService.setActiveSuitePersona(createPetAiPersonaFromTraitsDraft(
 								{ ...traitsDraft, avatarSrc: displaySrc },
 								getPreferences().aiPersona ?? createEmptyPetAiPersona(),

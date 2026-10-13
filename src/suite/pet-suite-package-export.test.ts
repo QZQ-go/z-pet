@@ -122,6 +122,17 @@ describe('pet-suite-package-export', () => {
 		await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
 	});
 
+	it('rejects a raw canonical suite with an uncatalogued user reference', async () => {
+		const preferences = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: 'orphan', suites: [{
+			id: 'orphan', name: 'Orphan', appearanceSources: {},
+			appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/custom-idle' } },
+			actionEditorActionGroupSettings: {}, createdActionGroups: [], galleryItems: [],
+		}] } });
+		preferences.suiteLibrary.suites[0].galleryItems = [];
+
+		await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
+	});
+
 	it('exports the default suite with built-in system asset refs', async () => {
 		const preferences = sanitizePetPreferences({});
 
