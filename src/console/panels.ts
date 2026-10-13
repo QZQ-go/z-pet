@@ -1355,13 +1355,11 @@ function renderGalleryLibraryToolbar({
 	sourceFilter,
 	usageFilter,
 	searchQuery,
-	pagination,
 	selectableIds = [],
 }: {
 	sourceFilter: PetGallerySourceFilter;
 	usageFilter: PetGalleryUsageFilter;
 	searchQuery: string;
-	pagination: ReturnType<typeof paginateListItems<PetGalleryRenderableItem>>;
 	selectableIds?: readonly string[];
 }): string {
 	return `
@@ -1397,13 +1395,26 @@ function renderGalleryLibraryToolbar({
 					className: "pet-gallery-library__filter-menu",
 				})}
 			</label>
-			<div class="pet-ui-list-toolbar__meta pet-gallery-library__meta">
-				<span data-gallery-list-summary>${escapeHtml(getGallerySourceFilterLabel(sourceFilter))} · ${formatPaginatedListRangeLabel(pagination)}</span>
-				<div class="pet-ui-pagination pet-gallery-pagination" data-gallery-pagination-controls>
-					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="previous"${pagination.page <= 1 ? " disabled" : ""}>上一页</button>
-					<span class="pet-ui-pagination__status" data-gallery-pagination-status>第 ${pagination.page}/${pagination.pageCount} 页</span>
-					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="next"${pagination.page >= pagination.pageCount ? " disabled" : ""}>下一页</button>
-				</div>
+		</div>
+	`.trim();
+}
+
+/* 结果摘要与分页固定在网格下方状态行：工具栏只承接筛选控件，浏览状态不再随
+   窗口宽度折回工具栏形成两行割裂。 */
+function renderGalleryLibraryFooter({
+	sourceFilter,
+	pagination,
+}: {
+	sourceFilter: PetGallerySourceFilter;
+	pagination: ReturnType<typeof paginateListItems<PetGalleryRenderableItem>>;
+}): string {
+	return `
+		<div class="pet-gallery-library__footer" data-gallery-footer>
+			<span data-gallery-list-summary>${escapeHtml(getGallerySourceFilterLabel(sourceFilter))} · ${formatPaginatedListRangeLabel(pagination)}</span>
+			<div class="pet-ui-pagination pet-gallery-pagination" data-gallery-pagination-controls>
+				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="previous"${pagination.page <= 1 ? " disabled" : ""}>上一页</button>
+				<span class="pet-ui-pagination__status" data-gallery-pagination-status>第 ${pagination.page}/${pagination.pageCount} 页</span>
+				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="next"${pagination.page >= pagination.pageCount ? " disabled" : ""}>下一页</button>
 			</div>
 		</div>
 	`.trim();
@@ -1544,7 +1555,6 @@ export function renderGalleryPanel({
 					sourceFilter,
 					usageFilter,
 					searchQuery,
-					pagination,
 					selectableIds,
 				})}
 				${selectionMode ? renderGallerySelectionToolbar({
@@ -1581,6 +1591,10 @@ export function renderGalleryPanel({
 							`.trim()
 					}
 				</div>
+				${renderGalleryLibraryFooter({
+					sourceFilter,
+					pagination,
+				})}
 				${pendingDeleteRequest ? renderGalleryDeleteConfirmation({
 					request: pendingDeleteRequest,
 					activeSuiteName,

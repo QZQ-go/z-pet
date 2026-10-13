@@ -68,12 +68,16 @@ describe('gallery styles contract', () => {
 	      /background-color:\s*var\(--pet-ui-surface\);/,
 	      /box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+9%,\s*transparent\);/,
 	    ]);
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__meta', [
-	      /gap:\s*10px;/,
-	      /justify-content:\s*flex-end;/,
+	    // 摘要与分页固定在网格下方状态行：工具栏只留筛选控件，浏览状态不再
+	    // 折回工具栏形成两行割裂。
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__footer', [
+	      /display:\s*flex;/,
+	      /align-items:\s*center;/,
+	      /justify-content:\s*space-between;/,
 	      /color:\s*var\(--pet-ui-text-subtle\);/,
-	      /font-size:\s*13px;/,
+	      /font-size:\s*12px;/,
 	    ]);
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-library__meta');
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination', [
 	      /gap:\s*4px;/,
 	    ]);

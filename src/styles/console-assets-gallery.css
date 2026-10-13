@@ -218,14 +218,19 @@
   outline: none;
 }
 
-.pet-gallery-library__meta {
-  gap: 10px;
-  min-width: 0;
+/* 结果摘要与分页固定在网格下方的状态行：左侧摘要、右侧分页，低调无边框，
+   与上方工具栏盒区分开；窄窗口允许换行但不再折进工具栏。 */
+.pet-gallery-library__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-left: auto;
+  gap: 6px 10px;
+  min-width: 0;
+  padding: 0 2px;
   color: var(--pet-ui-text-subtle);
-  font-size: 13px;
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
 }
 
 .pet-gallery-pagination {
@@ -513,8 +518,7 @@
 		width: auto;
 	}
 
-	.pet-gallery-library__filter,
-	.pet-gallery-library__meta {
+	.pet-gallery-library__filter {
 		width: 100%;
 		justify-content: space-between;
 	}

@@ -286,6 +286,10 @@ describe("gallery-panel", () => {
 		expect(root.querySelector("[data-gallery-usage-filter-menu]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-source-filter]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-pagination-controls]")).not.toBeNull();
+		// 摘要与分页位于网格下方状态行，不再折进工具栏。
+		expect(root.querySelector("[data-gallery-footer]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-toolbar] [data-gallery-pagination-controls]")).toBeNull();
+		expect(root.querySelector("[data-gallery-footer] [data-gallery-list-summary]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-1 / 1 项");
 		expect(galleryHeaderEnterAction).not.toBeNull();
 		expect(galleryHeaderUploadTrigger).not.toBeNull();
