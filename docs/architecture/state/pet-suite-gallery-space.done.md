@@ -174,7 +174,7 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 - `src/state/pet-preferences.ts`：当前 `PetSuite.galleryItems`、`PetGalleryItem`、suite library 和 package import/export 的主要事实位置；`PetPortableSuite` 已包含 suite gallery membership，并由 `exportActivePetSuitePackage()` / `importPetSuitePackage()` 保留。
 - `src/state/pet-preferences-service.ts`：当前 `updateActiveSuiteGalleryItems()` 会把图库变更写回 active suite，并同步 active suite 投影。
 - `src/gallery/pet-gallery-upload.ts`：桌面上传先串行安装到 app data asset store，保存 `user:upload/` 引用与本机图片 URL；非 PNG / WebP 图片先解码为 PNG。浏览器预览保留 Data URL fallback。同批失败会回滚已安装素材，重叠上传通过队列避免覆盖素材索引。
-- `src/console/gallery-panel.ts`：上传开始时固定目标 suite id，完成后通过 `appendSuiteGalleryItems()` 合并到该套组的最新图库；用户期间切换套组不会把图片写入另一只桌宠。
+- `src/console/gallery-panel.ts`：上传开始时固定目标 suite id，完成后通过 `prependSuiteGalleryItems()` 把新图片按本批顺序置于该套组最新图库的首位；用户期间切换套组不会把图片写入另一只桌宠。其他需要保留历史顺序的合并路径继续使用 `appendSuiteGalleryItems()`。
 - `src/suite/pet-suite-package-manifest.ts`：当前 portable manifest 已包含 suite gallery membership，并会把 gallery item 中的 user refs 重写为 package refs。
 - `src/suite/pet-suite-package-export.ts`：当前 export 服务会收集 active suite gallery space 中的 user/imported assets，并把 appearance refs、动作组 refs 与图库 refs 统一打包为 portable package assets。
 - `src/suite/pet-suite-package-import.ts`：当前 import 服务会把 manifest 中的 gallery items 恢复到新导入 suite 的 gallery membership，并把 package refs 重写成本机 user refs。

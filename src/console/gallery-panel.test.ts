@@ -1219,6 +1219,75 @@ describe("gallery-panel", () => {
 		unmount();
 	});
 
+	it("shows uploaded images first in batch order and returns to the first page", async () => {
+		class MockFileReader extends EventTarget {
+			result = "data:image/png;base64,Zmlyc3Q=";
+			readAsDataURL(file: File): void {
+				this.result = file.name === "first-new.png"
+					? "data:image/png;base64,Zmlyc3Q="
+					: "data:image/png;base64,c2Vjb25k";
+				this.dispatchEvent(new Event("load"));
+			}
+		}
+		vi.stubGlobal("FileReader", MockFileReader);
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const oldItems = Array.from({ length: 30 }, (_, index) => ({
+			id: `old-gallery-${index + 1}`,
+			name: `Old image ${index + 1}`,
+			originalImageName: `old-${index + 1}.png`,
+			userImageName: "",
+			src: `data:image/png;base64,old-${index + 1}`,
+		}));
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [{
+					id: "suite-1",
+					name: "Upload test suite",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceRefs: {},
+					appearanceSources: {},
+					actionEditorActionGroupSettings: {},
+					createdActionGroups: [],
+					galleryItems: oldItems,
+				}],
+			},
+		});
+		const unmount = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-gallery-pagination="next"]')?.click();
+		expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("2");
+		const input = root.querySelector<HTMLInputElement>("[data-gallery-upload]")!;
+		Object.defineProperty(input, "files", {
+			value: [
+				new File(["first"], "first-new.png", { type: "image/png" }),
+				new File(["second"], "second-new.png", { type: "image/png" }),
+			],
+		});
+		input.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "图片已加入图库" }),
+		));
+
+		expect(getUserGalleryItems(readSandboxPreferences(storage).galleryItems)
+			.map((item) => item.originalImageName).slice(0, 3)).toEqual([
+			"first-new.png", "second-new.png", "old-1.png",
+		]);
+		expect(Array.from(root.querySelectorAll<HTMLElement>("[data-gallery-caption]"))
+			.map((caption) => caption.textContent).slice(0, 3)).toEqual([
+			"first-new", "second-new", "Old image 1",
+		]);
+		expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("1");
+		unmount();
+	});
+
 	it("opens a system gallery image preview in a standalone window", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

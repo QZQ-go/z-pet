@@ -662,12 +662,13 @@ export function mountGalleryPanelInteractions({
 				const nextGalleryItems = await installPetGalleryUploads(uploadItems);
 
 				const outcome = await applyLocalPreferenceUpdate(() =>
-					preferencesService.appendSuiteGalleryItems(targetSuiteId, nextGalleryItems),
+					preferencesService.prependSuiteGalleryItems(targetSuiteId, nextGalleryItems),
 				);
 				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
 					throw new Error("preferences commit failed");
 				}
 				setOpenGalleryMenuId(null);
+				setGalleryPage(1);
 				uploadInput.value = "";
 				syncMarkup();
 				toastController.show({

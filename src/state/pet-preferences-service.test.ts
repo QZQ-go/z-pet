@@ -731,6 +731,55 @@ describe('createPetPreferencesService', () => {
       .toEqual(updated.galleryItems);
   });
 
+	it('prepends uploaded gallery items while preserving their batch order', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		service.createSuite('Upload target');
+		const suiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
+		service.appendSuiteGalleryItems(suiteId, [{
+			id: 'existing-upload',
+			name: 'Existing image',
+			originalImageName: 'existing.png',
+			userImageName: '',
+			src: 'data:image/png;base64,existing',
+		}]);
+		const beforeDuplicate = service.getSnapshot();
+
+		const updated = service.prependSuiteGalleryItems(suiteId, [
+			{
+				id: 'first-upload',
+				name: 'First image',
+				originalImageName: 'first.png',
+				userImageName: '',
+				src: 'data:image/png;base64,first',
+			},
+			{
+				id: 'second-upload',
+				name: 'Second image',
+				originalImageName: 'second.png',
+				userImageName: '',
+				src: 'data:image/png;base64,second',
+			},
+		]);
+
+		expect(updated.galleryItems.map((item) => item.id)).toEqual([
+			'first-upload',
+			'second-upload',
+			'existing-upload',
+		]);
+		expect(updated.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.galleryItems
+			.map((item) => item.id)).toEqual([
+			'first-upload',
+			'second-upload',
+			'existing-upload',
+		]);
+
+		const unchanged = service.prependSuiteGalleryItems(suiteId, [
+			{ ...updated.galleryItems[0], name: 'duplicate should be ignored' },
+		]);
+		expect(unchanged.galleryItems).toEqual(updated.galleryItems);
+		expect(unchanged.galleryItems).not.toEqual(beforeDuplicate.galleryItems);
+	});
+
   it('rejects gallery additions when the target suite was deleted during upload', () => {
     const storage = createStorageStub();
     const service = createPetPreferencesService({ storage });

@@ -152,7 +152,7 @@
 
 对于图库数据，这意味着 preferences service 可以提供 active suite gallery 的便捷读写入口，但写回必须落到当前 suite 的 gallery membership。窗口层、控制台和图库预览不应重新维护一份全局图库事实。
 
-异步上传通过 `appendSuiteGalleryItems(suiteId, items)` 追加素材：表面层在开始上传时捕获目标套组 ID，服务在提交时读取该套组的最新 membership，保留已有同 ID 条目并追加新条目，不改变当前激活套组。目标套组已删除时显式报错，不能把素材写入另一个套组。
+异步上传通过 `prependSuiteGalleryItems(suiteId, items)` 把新素材置于图库首位：表面层在开始上传时捕获目标套组 ID，服务在提交时读取该套组的最新 membership，保留已有同 ID 条目并按本批输入顺序置于其前，不改变当前激活套组。通用的 `appendSuiteGalleryItems(suiteId, items)` 仍保留追加语义，供需要维持历史顺序的合并路径使用。目标套组已删除时显式报错，不能把素材写入另一个套组。
 
 ### 3. UI-Specific Editing State
 

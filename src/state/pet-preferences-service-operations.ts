@@ -102,6 +102,7 @@ export interface PetPreferencesOperations {
   deleteCreatedActionGroup(actionGroupId: string): Promise<PetPreferencesSubmitOutcome>;
   setGalleryItems(galleryItems: PetGalleryItem[]): Promise<PetPreferencesSubmitOutcome>;
   appendSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): Promise<PetPreferencesSubmitOutcome>;
+  prependSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): Promise<PetPreferencesSubmitOutcome>;
   deleteSuiteGalleryItems(
     suiteId: string,
     itemIds: readonly string[],
@@ -655,6 +656,41 @@ export function createPetPreferencesOperations(
             current,
             suiteId,
             [...targetSuite.galleryItems, ...additions],
+          );
+        },
+      });
+    },
+
+    prependSuiteGalleryItems(suiteId, galleryItems) {
+      return submit({
+        kind: 'suite-field',
+        targetSuiteId: suiteId,
+        fingerprintSource: {
+          operation: 'prepend-suite-gallery-items',
+          suiteId,
+          itemIds: galleryItems.map((item) => item.id),
+        },
+        recompute: (current) => {
+          const targetSuite = current.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+          if (!targetSuite) {
+            throw new PetPreferencesMutationConflictError('target-suite-missing');
+          }
+
+          const existingIds = new Set(targetSuite.galleryItems.map((item) => item.id));
+          const additions = galleryItems.filter((item) => {
+            if (existingIds.has(item.id)) return false;
+            existingIds.add(item.id);
+            return true;
+          }).map((item) => ({ ...item, suiteId }));
+
+          if (additions.length === 0) {
+            return current;
+          }
+
+          return updateSuiteGalleryItemsById(
+            current,
+            suiteId,
+            [...additions, ...targetSuite.galleryItems],
           );
         },
       });

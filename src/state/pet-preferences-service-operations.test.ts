@@ -323,6 +323,69 @@ describe('createPetPreferencesOperations', () => {
     );
   });
 
+  it('prepends gallery items in batch order without switching the active suite', async () => {
+    const { operations, service } = await createMountedOperations();
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-second-suite-for-prepend',
+      recompute: (current) => addSecondSuite(current),
+    });
+
+    const targetSuiteId = 'second-suite';
+    await operations.appendSuiteGalleryItems(targetSuiteId, [{
+      id: 'existing-gallery-item',
+      name: 'existing',
+      originalImageName: 'existing.png',
+      userImageName: '',
+      src: 'asset://local/uploads/existing.png',
+      suiteId: targetSuiteId,
+    }]);
+
+    const outcome = await operations.prependSuiteGalleryItems(targetSuiteId, [
+      {
+        id: 'first-new-gallery-item',
+        name: 'first-new',
+        originalImageName: 'first-new.png',
+        userImageName: '',
+        src: 'asset://local/uploads/first-new.png',
+        suiteId: targetSuiteId,
+      },
+      {
+        id: 'second-new-gallery-item',
+        name: 'second-new',
+        originalImageName: 'second-new.png',
+        userImageName: '',
+        src: 'asset://local/uploads/second-new.png',
+        suiteId: targetSuiteId,
+      },
+      {
+        id: 'first-new-gallery-item',
+        name: 'duplicate-first-new',
+        originalImageName: 'duplicate-first-new.png',
+        userImageName: '',
+        src: 'asset://local/uploads/duplicate-first-new.png',
+        suiteId: targetSuiteId,
+      },
+    ]);
+
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.snapshot.suiteLibrary.activeSuiteId).not.toBe(targetSuiteId);
+    expect(outcome.snapshot.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)
+      ?.galleryItems.map((item) => item.id)).toEqual([
+      'first-new-gallery-item',
+      'second-new-gallery-item',
+      'existing-gallery-item',
+    ]);
+    expect(outcome.snapshot.galleryItems.map((item) => item.id)).not.toContain('first-new-gallery-item');
+    expect(service.getSnapshot()?.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)
+      ?.galleryItems.map((item) => item.id)).toEqual([
+      'first-new-gallery-item',
+      'second-new-gallery-item',
+      'existing-gallery-item',
+    ]);
+  });
+
   it('reports conflict when appending to a missing suite', async () => {
     const { operations } = await createMountedOperations();
 

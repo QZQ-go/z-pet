@@ -4,7 +4,7 @@ Priority: P1
 Title: 图片库资产管理重设计与批量操作
 Owner: qzq
 Created: 2026-10-11
-Updated: 2026-10-13
+Updated: 2026-10-14
 Scope: console-gallery
 Source: user-request
 Parent: -
@@ -119,6 +119,13 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md
 4. 在 UI 方案确认后，扩展 `panels.ts`、`gallery-panel.ts` 与图库 CSS；复用已实现的跨页选择、确认弹窗、最新引用重检和一次提交逻辑。
 5. 补充渲染和交互测试，覆盖普通浏览、选择态、系统 / 引用锁定、搜索 / 来源 / 引用状态筛选 / 分页、跨页选择、预览与焦点恢复、取消和提交失败；补充默认 / 自定义 / 导入套组切换、显式系统成员、空图库与运行时兜底、复制后成员独立的回归场景。
 6. 运行 `npm test`、`npm run build`、`npm run docs:check`，并按 UI workflow 在 `1100x760`、`820x620`、`560x420` 检查图库布局、弹窗、溢出、焦点和锁定提示。
+
+## 实施与验证证据（2026-10-14，上传素材置顶）
+
+- 上传提交改走新增的 `prependSuiteGalleryItems()`：上传开始时捕获的目标套组不变，提交时读取该套组最新 membership，把本批图片按输入顺序置于图库首位，保留已有同 ID 条目、不切换激活套组、目标套组已删除仍报冲突。`appendSuiteGalleryItems()` 保留追加语义，供需要维持历史顺序的合并路径继续使用。
+- 提交成功后图库页码重置到第 1 页，用户停留在第 2 页上传也能立刻看到新图；架构文档 `pet-suite-gallery-space.done.md` 与 `preferences-state.done.md` 已同步该语义。
+- 验证：`npx vitest run src/console/gallery-panel.test.ts src/state/pet-preferences-service.test.ts src/state/pet-preferences-service-operations.test.ts` 110 通过；`npm test` 338 文件 4299 通过 / 1 跳过；`npm run build`、`npm run docs:check` 通过。
+- 未做浏览器三档 QA：本次 diff 未改样式文件或布局结构，只改上传调用、状态层 prepend 提交与页码重置；置顶顺序、页码与 toast 反馈已由 `gallery-panel.test.ts` 的 DOM 级断言与状态层测试覆盖。
 
 ## 实施与验证证据（2026-10-13，UI 重排落地）
 

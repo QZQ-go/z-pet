@@ -83,6 +83,7 @@ export interface PetPreferencesService {
   deleteCreatedActionGroup(actionGroupId: string): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
   appendSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): PetPreferences;
+  prependSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): PetPreferences;
   deleteSuiteGalleryItems(suiteId: string, itemIds: readonly string[]): PetPreferences;
   setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
   deleteGalleryItem(itemId: string): PetPreferences;
@@ -556,6 +557,37 @@ export function createPetPreferencesService({
         if (additions.length === 0) return currentSnapshot;
 
         const nextGalleryItems = [...targetSuite.galleryItems, ...additions];
+        if (suiteId === currentSnapshot.suiteLibrary.activeSuiteId) {
+          return updateActiveSuiteGalleryItems(currentSnapshot, nextGalleryItems);
+        }
+
+        return {
+          ...currentSnapshot,
+          suiteLibrary: {
+            ...currentSnapshot.suiteLibrary,
+            suites: currentSnapshot.suiteLibrary.suites.map((suite) =>
+              suite.id === suiteId ? { ...suite, galleryItems: nextGalleryItems } : suite,
+            ),
+          },
+        };
+      });
+    },
+    prependSuiteGalleryItems(suiteId, galleryItems) {
+      return commit((currentSnapshot) => {
+        const targetSuite = currentSnapshot.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+        if (!targetSuite) {
+          throw new Error('Target suite no longer exists');
+        }
+
+        const existingIds = new Set(targetSuite.galleryItems.map((item) => item.id));
+        const additions = galleryItems.filter((item) => {
+          if (existingIds.has(item.id)) return false;
+          existingIds.add(item.id);
+          return true;
+        }).map((item) => ({ ...item, suiteId }));
+        if (additions.length === 0) return currentSnapshot;
+
+        const nextGalleryItems = [...additions, ...targetSuite.galleryItems];
         if (suiteId === currentSnapshot.suiteLibrary.activeSuiteId) {
           return updateActiveSuiteGalleryItems(currentSnapshot, nextGalleryItems);
         }
