@@ -159,9 +159,9 @@ export function mountActionEditorPanelInteractions({
     updatePools: (
       pools: PetActionGroupMaterialPool[],
     ) => PetActionGroupMaterialPool[],
-  ): void => {
+  ): Promise<PetPreferencesSubmitOutcome> => {
     const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
-    void applyLocalPreferenceUpdate(() =>
+    return applyLocalPreferenceUpdate(() =>
       preferencesService.submitPlan({
         kind: "suite-field",
         targetSuiteId,
@@ -211,8 +211,8 @@ export function mountActionEditorPanelInteractions({
     updatePool: (
       pool: PetActionGroupMaterialPool,
     ) => PetActionGroupMaterialPool,
-  ): void => {
-    persistActionGroupMaterialPools((pools) => {
+  ): Promise<PetPreferencesSubmitOutcome> => {
+    return persistActionGroupMaterialPools((pools) => {
       const existingIndex = pools.findIndex(
         (pool) => pool.actionGroupId === actionGroupId,
       );
@@ -244,11 +244,15 @@ export function mountActionEditorPanelInteractions({
   }: {
     actionGroupId: string;
     item: PetGalleryItem | PetSystemGalleryItem;
-  }): { added: boolean; materialKey: string | null } => {
+  }): Promise<{
+    added: boolean;
+    materialKey: string | null;
+    outcome: PetPreferencesSubmitOutcome | null;
+  }> => {
     const assetRef = resolveActionEditorPickerItemAssetRef(item);
 
     if (!assetRef) {
-      return { added: false, materialKey: null };
+      return Promise.resolve({ added: false, materialKey: null, outcome: null });
     }
     const materialKey = formatSuiteAssetRefKey(assetRef);
 
@@ -256,7 +260,7 @@ export function mountActionEditorPanelInteractions({
       gallerySystemItemNames: getPreferences().gallerySystemItemNames,
     });
 
-    upsertActionGroupMaterialPool(actionGroupId, (pool) => {
+    const outcome = upsertActionGroupMaterialPool(actionGroupId, (pool) => {
       if (
         pool.materialRefs.some((materialRef) =>
           areSuiteAssetRefsEqual(materialRef.assetRef, assetRef),
@@ -286,7 +290,11 @@ export function mountActionEditorPanelInteractions({
       );
     });
 
-    return { added: true, materialKey };
+    return outcome.then((resolvedOutcome) => ({
+      added: true,
+      materialKey,
+      outcome: resolvedOutcome,
+    }));
   };
   const toggleActionGroupMaterial = ({
     actionGroupId,
@@ -294,8 +302,8 @@ export function mountActionEditorPanelInteractions({
   }: {
     actionGroupId: string;
     assetRef: SuiteAssetRef;
-  }): void => {
-    upsertActionGroupMaterialPool(actionGroupId, (pool) => {
+  }): Promise<PetPreferencesSubmitOutcome> => {
+    return upsertActionGroupMaterialPool(actionGroupId, (pool) => {
       const materialRefs = pool.materialRefs.map((materialRef) =>
         areSuiteAssetRefsEqual(materialRef.assetRef, assetRef)
           ? {
@@ -324,8 +332,8 @@ export function mountActionEditorPanelInteractions({
   }: {
     actionGroupId: string;
     assetRef: SuiteAssetRef;
-  }): void => {
-    upsertActionGroupMaterialPool(actionGroupId, (pool) => ({
+  }): Promise<PetPreferencesSubmitOutcome> => {
+    return upsertActionGroupMaterialPool(actionGroupId, (pool) => ({
       ...pool,
       coverAssetRef: { ...assetRef },
     }));
@@ -336,8 +344,8 @@ export function mountActionEditorPanelInteractions({
   }: {
     actionGroupId: string;
     assetRef: SuiteAssetRef;
-  }): void => {
-    upsertActionGroupMaterialPool(actionGroupId, (pool) => {
+  }): Promise<PetPreferencesSubmitOutcome> => {
+    return upsertActionGroupMaterialPool(actionGroupId, (pool) => {
       const materialRefs = pool.materialRefs.filter(
         (materialRef) =>
           !areSuiteAssetRefsEqual(materialRef.assetRef, assetRef),
@@ -465,6 +473,30 @@ export function mountActionEditorPanelInteractions({
     if (nextScrollHost) {
       nextScrollHost.scrollTop = scrollTop;
     }
+  };
+  const isMaterialPersistenceSuccessful = (
+    outcome: PetPreferencesSubmitOutcome,
+  ): boolean => outcome.status === "committed" || outcome.status === "unchanged";
+  const showMaterialPersistenceFailure = (): void => {
+    toastController.show({
+      title: "保存失败",
+      message: "素材未能保存，请重试。",
+    });
+  };
+  const runMaterialMutation = (
+    mutation: () => Promise<PetPreferencesSubmitOutcome>,
+    onSuccess: () => void,
+  ): void => {
+    void mutation()
+      .then((outcome) => {
+        if (!isMaterialPersistenceSuccessful(outcome)) {
+          showMaterialPersistenceFailure();
+          return;
+        }
+
+        onSuccess();
+      })
+      .catch(showMaterialPersistenceFailure);
   };
   mountActionEditorCreateGroupPanelInteractions({
     root,
@@ -780,14 +812,18 @@ export function mountActionEditorPanelInteractions({
             return;
           }
 
-          toggleActionGroupMaterial({ actionGroupId, assetRef });
-          state.openMaterialMenuId = null;
-          syncMarkupPreservingConsoleScroll();
-          toastController.show({
-            title: "素材状态已更新",
-            message: formatSuiteAssetRefKey(assetRef),
-            tone: "success",
-          });
+          runMaterialMutation(
+            () => toggleActionGroupMaterial({ actionGroupId, assetRef }),
+            () => {
+              state.openMaterialMenuId = null;
+              syncMarkupPreservingConsoleScroll();
+              toastController.show({
+                title: "素材状态已更新",
+                message: formatSuiteAssetRefKey(assetRef),
+                tone: "success",
+              });
+            },
+          );
         });
       });
 
@@ -804,14 +840,18 @@ export function mountActionEditorPanelInteractions({
             return;
           }
 
-          setActionGroupMaterialCover({ actionGroupId, assetRef });
-          state.openMaterialMenuId = null;
-          syncMarkupPreservingConsoleScroll();
-          toastController.show({
-            title: "封面素材已更新",
-            message: formatSuiteAssetRefKey(assetRef),
-            tone: "success",
-          });
+          runMaterialMutation(
+            () => setActionGroupMaterialCover({ actionGroupId, assetRef }),
+            () => {
+              state.openMaterialMenuId = null;
+              syncMarkupPreservingConsoleScroll();
+              toastController.show({
+                title: "封面素材已更新",
+                message: formatSuiteAssetRefKey(assetRef),
+                tone: "success",
+              });
+            },
+          );
         });
       });
 
@@ -828,17 +868,21 @@ export function mountActionEditorPanelInteractions({
             return;
           }
 
-          removeActionGroupMaterial({ actionGroupId, assetRef });
-          state.openMaterialMenuId = null;
-          if (state.activePreviewActionGroupId === actionGroupId) {
-            state.activePreviewMaterialId = null;
-          }
-          syncMarkupPreservingConsoleScroll();
-          toastController.show({
-            title: "素材已移除",
-            message: formatSuiteAssetRefKey(assetRef),
-            tone: "success",
-          });
+          runMaterialMutation(
+            () => removeActionGroupMaterial({ actionGroupId, assetRef }),
+            () => {
+              state.openMaterialMenuId = null;
+              if (state.activePreviewActionGroupId === actionGroupId) {
+                state.activePreviewMaterialId = null;
+              }
+              syncMarkupPreservingConsoleScroll();
+              toastController.show({
+                title: "素材已移除",
+                message: formatSuiteAssetRefKey(assetRef),
+                tone: "success",
+              });
+            },
+          );
         });
       });
 
@@ -1194,16 +1238,17 @@ export function mountActionEditorPanelInteractions({
               return;
             }
 
-            applyResolvedMaterial(actionGroupId, resolvedItem);
-          });
+            return applyResolvedMaterial(actionGroupId, resolvedItem);
+          })
+          .catch(showMaterialPersistenceFailure);
       });
     });
 
-    const applyResolvedMaterial = (
+    const applyResolvedMaterial = async (
       actionGroupId: string,
       resolvedItem: NonNullable<ReturnType<typeof findActionEditorPickerItemById>>,
-    ): void => {
-      const result = addActionGroupMaterial({
+    ): Promise<void> => {
+      const result = await addActionGroupMaterial({
         actionGroupId,
         item: resolvedItem,
       });
@@ -1213,6 +1258,10 @@ export function mountActionEditorPanelInteractions({
           title: "加入失败",
           message: "该素材没有可保存的套组引用。",
         });
+        return;
+      }
+      if (!result.outcome || !isMaterialPersistenceSuccessful(result.outcome)) {
+        showMaterialPersistenceFailure();
         return;
       }
 
@@ -1240,13 +1289,17 @@ export function mountActionEditorPanelInteractions({
           return;
         }
 
-        toggleActionGroupMaterial({ actionGroupId, assetRef });
-        syncMarkup();
-        toastController.show({
-          title: "素材状态已更新",
-          message: formatSuiteAssetRefKey(assetRef),
-          tone: "success",
-        });
+        runMaterialMutation(
+          () => toggleActionGroupMaterial({ actionGroupId, assetRef }),
+          () => {
+            syncMarkup();
+            toastController.show({
+              title: "素材状态已更新",
+              message: formatSuiteAssetRefKey(assetRef),
+              tone: "success",
+            });
+          },
+        );
       });
     });
 
@@ -1261,13 +1314,17 @@ export function mountActionEditorPanelInteractions({
           return;
         }
 
-        setActionGroupMaterialCover({ actionGroupId, assetRef });
-        syncMarkup();
-        toastController.show({
-          title: "封面素材已更新",
-          message: formatSuiteAssetRefKey(assetRef),
-          tone: "success",
-        });
+        runMaterialMutation(
+          () => setActionGroupMaterialCover({ actionGroupId, assetRef }),
+          () => {
+            syncMarkup();
+            toastController.show({
+              title: "封面素材已更新",
+              message: formatSuiteAssetRefKey(assetRef),
+              tone: "success",
+            });
+          },
+        );
       });
     });
 
@@ -1282,13 +1339,17 @@ export function mountActionEditorPanelInteractions({
           return;
         }
 
-        removeActionGroupMaterial({ actionGroupId, assetRef });
-        syncMarkup();
-        toastController.show({
-          title: "素材已移除",
-          message: formatSuiteAssetRefKey(assetRef),
-          tone: "success",
-        });
+        runMaterialMutation(
+          () => removeActionGroupMaterial({ actionGroupId, assetRef }),
+          () => {
+            syncMarkup();
+            toastController.show({
+              title: "素材已移除",
+              message: formatSuiteAssetRefKey(assetRef),
+              tone: "success",
+            });
+          },
+        );
       });
     });
   }
@@ -1376,7 +1437,7 @@ export function mountActionEditorPanelInteractions({
               itemId,
             ),
           )
-          .then((resolvedItem) => {
+          .then(async (resolvedItem) => {
             if (!resolvedItem) {
               state.pickerCurrentItemId = null;
               syncMarkup();
@@ -1391,7 +1452,7 @@ export function mountActionEditorPanelInteractions({
               gallerySystemItemNames: getPreferences().gallerySystemItemNames,
             });
 
-            const result = addActionGroupMaterial({
+            const result = await addActionGroupMaterial({
               actionGroupId: actionGroup.id,
               item: resolvedItem,
             });
@@ -1403,6 +1464,10 @@ export function mountActionEditorPanelInteractions({
               });
               return;
             }
+            if (!result.outcome || !isMaterialPersistenceSuccessful(result.outcome)) {
+              showMaterialPersistenceFailure();
+              return;
+            }
             state.activePreviewActionGroupId = actionGroup.id;
             state.activePreviewMaterialId = null;
             resetActionEditorPickerState(state);
@@ -1412,6 +1477,9 @@ export function mountActionEditorPanelInteractions({
               message: resolvedItemTitle,
               tone: "success",
             });
+          })
+          .catch(() => {
+            showMaterialPersistenceFailure();
           });
       },
     });

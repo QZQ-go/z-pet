@@ -142,7 +142,7 @@ describe("action-editor-panel", () => {
     expect(button).not.toBeNull();
     if (!manager) expect(decodeURIComponent(button?.querySelector("img")?.getAttribute("src") ?? "")).toBe(decodeURIComponent(chosen.src));
     button?.click();
-    await flushMicrotasks(12);
+    await flushMicrotasks(32);
     const saved = readSandboxPreferences(storage);
     const pool = getActionGroupMaterialPool(saved, "rest-phone");
     expect(pool?.materialRefs).toEqual([{ assetRef: { type: "user", assetId }, enabled: true, label: membership ? "鲸鱼娘开心" : "expression-happy" }]);
@@ -516,6 +516,7 @@ describe("action-editor-panel", () => {
       )
       ?.click();
     clickMaterialAction('[data-action-editor-picker-item="gallery-2"]');
+    await flushMicrotasks(32);
     getActionEditorActionCard(root, "rest-phone")
       .querySelector<HTMLButtonElement>(
         '[data-action-editor-add-material="rest-phone"]',
@@ -662,6 +663,70 @@ describe("action-editor-panel", () => {
       message: "user:user:gallery-2",
       tone: "success",
     });
+
+    expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(3);
+    expect(
+      root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
+    ).toBe("3 张素材");
+  });
+
+  it("updates the material manager immediately when adding and removing a catalog item", async () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
+
+    await seedSandboxPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      galleryItems: [
+        {
+          id: "gallery-1",
+          assetId: "user:gallery-1",
+          name: "Quiet idle",
+          originalImageName: "quiet-idle.png",
+          userImageName: "",
+          src: "data:image/png;base64,gallery-idle",
+        },
+      ],
+      dividerPercent: 50,
+    });
+
+    await mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    openBlueprintMaterialPool(root, "rest-phone");
+
+    const addAction = root.querySelector<HTMLButtonElement>(
+      '[data-action-editor-material-add="rest-phone"][data-action-editor-material-catalog-item="gallery-1"]',
+    );
+    expect(addAction).not.toBeNull();
+    addAction?.click();
+    await flushMicrotasks(12);
+
+    expect(
+      root.querySelector('[data-action-editor-material-item="user:user:gallery-1"]'),
+    ).not.toBeNull();
+    expect(
+      root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
+    ).toBe("4 张素材");
+
+    const removeAction = root.querySelector<HTMLButtonElement>(
+      '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-1"]',
+    );
+    expect(removeAction).not.toBeNull();
+    removeAction?.click();
+    await flushMicrotasks(12);
+
+    expect(
+      root.querySelector('[data-action-editor-material-item="user:user:gallery-1"]'),
+    ).toBeNull();
+    expect(
+      root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
+    ).toBe("3 张素材");
   });
 
   it("keeps the advanced editor free of material switching controls", async () => {
