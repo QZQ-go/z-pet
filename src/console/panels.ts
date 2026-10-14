@@ -1373,11 +1373,24 @@ function renderGalleryLibraryToolbar({
 				aria-label="搜索图片"
 				value="${escapeHtml(searchQuery)}"
 			/>
-			<div class="pet-ui-segmented-control pet-gallery-library__source" role="group" aria-label="图片来源" data-gallery-source-filter>
-				${PET_GALLERY_SOURCE_FILTER_OPTIONS.map(
-					(option) => `<button type="button" class="pet-ui-segmented-control__item" data-gallery-source="${option.value}" aria-pressed="${sourceFilter === option.value ? "true" : "false"}">${escapeHtml(option.label)}</button>`,
-				).join("")}
-			</div>
+			<label class="pet-gallery-library__filter" for="gallery-source-filter">
+				<span>图片来源</span>
+				<select id="gallery-source-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select pet-ui-native-select-proxy" data-gallery-source-filter aria-label="图片来源筛选" aria-hidden="true" tabindex="-1">
+					${PET_GALLERY_SOURCE_FILTER_OPTIONS
+						.map(
+							(option) =>
+								`<option value="${option.value}"${sourceFilter === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
+						)
+						.join("")}
+				</select>
+				${renderSelectMenu({
+					options: PET_GALLERY_SOURCE_FILTER_OPTIONS,
+					currentValue: sourceFilter,
+					ariaLabel: "图片来源筛选",
+					menuAttribute: "data-gallery-source-filter-menu",
+					className: "pet-gallery-library__filter-menu",
+				})}
+			</label>
 			<label class="pet-gallery-library__filter" for="gallery-usage-filter">
 				<span>引用状态</span>
 				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select pet-ui-native-select-proxy" data-gallery-usage-filter aria-label="引用状态筛选" aria-hidden="true" tabindex="-1">

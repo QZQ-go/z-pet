@@ -40,8 +40,13 @@ describe("console smoke scenarios", () => {
 			// 选择态下可选 / 锁定 / 系统来源卡片齐全。
 			root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')!.click();
 			expect(root.querySelectorAll("[data-gallery-selection-toggle]")).toHaveLength(8);
-			root.querySelector<HTMLButtonElement>('[data-gallery-source="system"]')!.click();
 			// smoke fixtures 带 bundled 系统素材：18 个槽位 + bundled 项去重后 24 张。
+			const sourceSelect = root.querySelector<HTMLSelectElement>(
+				"[data-gallery-source-filter]",
+			);
+			expect(sourceSelect).not.toBeNull();
+			sourceSelect!.value = "system";
+			sourceSelect!.dispatchEvent(new Event("change", { bubbles: true }));
 			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(24);
 			expect(root.querySelectorAll("[data-gallery-selection-toggle]")).toHaveLength(0);
 			expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(24);

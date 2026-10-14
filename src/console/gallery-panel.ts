@@ -31,7 +31,7 @@ export interface MountGalleryPanelInteractionsOptions {
 	uploadInput: HTMLInputElement | null;
 	uploadTriggers: HTMLButtonElement[];
 	searchInput: HTMLInputElement | null;
-	sourceButtons: HTMLButtonElement[];
+	sourceFilterSelect: HTMLSelectElement | null;
 	menuTriggers: HTMLButtonElement[];
 	menus: HTMLElement[];
 	menuActions: HTMLButtonElement[];
@@ -103,7 +103,7 @@ export function mountGalleryPanelInteractions({
 	uploadInput,
 	uploadTriggers,
 	searchInput,
-	sourceButtons,
+	sourceFilterSelect,
 	menuTriggers,
 	menus,
 	menuActions,
@@ -138,11 +138,16 @@ export function mountGalleryPanelInteractions({
 	syncMarkup,
 	toastController,
 }: MountGalleryPanelInteractionsOptions): void {
+	const sourceFilterMenu = root.querySelector<HTMLElement>(
+		"[data-gallery-source-filter-menu]",
+	);
 	const usageFilterMenu = root.querySelector<HTMLElement>(
 		"[data-gallery-usage-filter-menu]",
 	);
 	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
-		menus: usageFilterMenu ? [usageFilterMenu] : [],
+		menus: [sourceFilterMenu, usageFilterMenu].filter(
+			(menu): menu is HTMLElement => menu !== null,
+		),
 	});
 	const getSelectableFilteredIds = (): string[] => {
 		const preferences = getPreferences();
@@ -321,6 +326,7 @@ export function mountGalleryPanelInteractions({
 			if (
 				target.closest("[data-gallery-menu]") ||
 				target.closest("[data-gallery-menu-trigger]") ||
+				target.closest("[data-gallery-source-filter-menu]") ||
 				target.closest("[data-gallery-usage-filter-menu]")
 			) {
 				return;
@@ -514,34 +520,32 @@ export function mountGalleryPanelInteractions({
 		{ signal },
 	);
 
-	sourceButtons.forEach((button) => {
-		button.addEventListener(
-			"click",
-			() => {
-				const nextFilter = button.dataset.gallerySource;
-				if (
-					nextFilter !== "user" &&
-					nextFilter !== "system" &&
-					nextFilter !== "all"
-				) {
-					return;
-				}
-				if (nextFilter === getGallerySourceFilter()) {
-					return;
-				}
+	sourceFilterSelect?.addEventListener(
+		"change",
+		() => {
+			const nextFilter = sourceFilterSelect.value as PetGallerySourceFilter;
+
+			if (nextFilter !== getGallerySourceFilter()) {
 				setGallerySourceFilter(nextFilter);
 				setGalleryPage(1);
 				setOpenGalleryMenuId(null);
 				syncMarkup();
-				// 重挂后把焦点还给同一来源 segmented 按钮。
-				Array.from(
-					root.querySelectorAll<HTMLButtonElement>("[data-gallery-source]"),
-				)
-					.find((candidate) => candidate.dataset.gallerySource === nextFilter)
+				// 重挂后把焦点还给来源筛选 trigger，保持筛选切换的键盘连续性。
+				root
+					.querySelector<HTMLElement>(
+						"[data-gallery-source-filter-menu] [data-select-menu-trigger]",
+					)
 					?.focus({ preventScroll: true });
-			},
-			{ signal },
-		);
+			}
+		},
+		{ signal },
+	);
+	mountSelectMenu({
+		menu: sourceFilterMenu,
+		select: sourceFilterSelect,
+		onBeforeOpen: () => {
+			closeAllMenus();
+		},
 	});
 
 	window.addEventListener(

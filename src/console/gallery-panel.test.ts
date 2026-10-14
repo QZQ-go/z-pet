@@ -66,6 +66,23 @@ function openSystemGalleryPreview(
 	return trigger;
 }
 
+/** 走来源筛选下拉的原生 change 代理路径（与 select menu 选中触发的路径一致）。 */
+function switchGallerySource(
+	root: HTMLElement,
+	filter: "user" | "system" | "all",
+): void {
+	const sourceSelect = root.querySelector<HTMLSelectElement>(
+		"[data-gallery-source-filter]",
+	);
+
+	if (!sourceSelect) {
+		throw new Error("Expected gallery source filter to mount");
+	}
+
+	sourceSelect.value = filter;
+	sourceSelect.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 function expectActiveDefaultSuiteGalleryProjection(
 	galleryItems: readonly PetGalleryItem[] | undefined,
 ): void {
@@ -285,6 +302,7 @@ describe("gallery-panel", () => {
 		expect(root.querySelector("[data-gallery-usage-filter]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-usage-filter-menu]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-source-filter]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-source-filter-menu]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-pagination-controls]")).not.toBeNull();
 		// 摘要与分页位于网格下方状态行，不再折进工具栏。
 		expect(root.querySelector("[data-gallery-footer]")).not.toBeNull();
@@ -304,7 +322,7 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(0);
 
 		// 切到「全部图片」后用户 + 系统卡片同时出现。
-		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
+		switchGallerySource(root, "all");
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-19 / 19 项");
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
 		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(19);
@@ -498,7 +516,7 @@ describe("gallery-panel", () => {
 		});
 
 		openGalleryPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
+		switchGallerySource(root, "all");
 
 		expect(
 			root.querySelector<HTMLElement>(
@@ -599,7 +617,7 @@ describe("gallery-panel", () => {
 		});
 
 		openGalleryPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
+		switchGallerySource(root, "all");
 
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
@@ -659,7 +677,7 @@ describe("gallery-panel", () => {
 		});
 
 		openGalleryPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
+		switchGallerySource(root, "all");
 
 		expect(
 			root.querySelector('[data-gallery-preview-open="rest-phone"]'),
@@ -1105,7 +1123,7 @@ describe("gallery-panel", () => {
 			root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]'),
 		).toHaveLength(1);
 		expect(root.querySelector("[data-gallery-empty]")).toBeNull();
-		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
+		switchGallerySource(root, "all");
 		expect(
 			root.querySelectorAll(
 				'[data-gallery-card][data-gallery-origin="system"]',
@@ -1213,7 +1231,7 @@ describe("gallery-panel", () => {
 		});
 
 		openGalleryPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-gallery-source="system"]')?.click();
+		switchGallerySource(root, "system");
 
 		openSystemGalleryPreview(root);
 
@@ -2125,7 +2143,7 @@ describe("gallery-panel", () => {
 		).toBeNull();
 	});
 
-	it("switches the gallery source filter and keeps focus on the segmented control", async () => {
+	it("switches the gallery source filter and keeps focus on the filter trigger", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
@@ -2153,33 +2171,45 @@ describe("gallery-panel", () => {
 
 		// 默认来源是「用户资产」。
 		expect(
-			root.querySelector<HTMLButtonElement>('[data-gallery-source="user"]')?.getAttribute("aria-pressed"),
-		).toBe("true");
+			root.querySelector<HTMLSelectElement>("[data-gallery-source-filter]")?.value,
+		).toBe("user");
+		expect(
+			root.querySelector<HTMLElement>("[data-gallery-source-filter-menu] [data-select-menu-trigger]")
+				?.textContent,
+		).toContain("用户资产");
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(0);
 
-		root.querySelector<HTMLButtonElement>('[data-gallery-source="system"]')?.click();
+		root
+			.querySelector<HTMLButtonElement>("[data-gallery-source-filter-menu] [data-select-menu-trigger]")
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-source-filter-menu] [data-select-menu-value="system"]',
+			)
+			?.click();
 
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(0);
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(18);
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("系统素材");
 		expect(
-			root.querySelector<HTMLButtonElement>('[data-gallery-source="system"]')?.getAttribute("aria-pressed"),
-		).toBe("true");
+			root.querySelector<HTMLSelectElement>("[data-gallery-source-filter]")?.value,
+		).toBe("system");
 		expect(
-			root.querySelector<HTMLButtonElement>('[data-gallery-source="user"]')?.getAttribute("aria-pressed"),
-		).toBe("false");
-		// 重挂后焦点保持在切换后的 segmented 按钮上。
+			root.querySelector<HTMLElement>("[data-gallery-source-filter-menu] [data-select-menu-trigger]")
+				?.textContent,
+		).toContain("系统素材");
+		// 重挂后焦点回到来源筛选 trigger，保持键盘连续性。
 		expect(document.activeElement).toBe(
-			root.querySelector('[data-gallery-source="system"]'),
+			root.querySelector("[data-gallery-source-filter-menu] [data-select-menu-trigger]"),
 		);
 
-		root.querySelector<HTMLButtonElement>('[data-gallery-source="all"]')?.click();
+		switchGallerySource(root, "all");
 
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("全部图片");
 		expect(document.activeElement).toBe(
-			root.querySelector('[data-gallery-source="all"]'),
+			root.querySelector("[data-gallery-source-filter-menu] [data-select-menu-trigger]"),
 		);
 	});
 

@@ -729,8 +729,8 @@ export function mountActiveConsoleSectionInteractions({
 		const gallerySearchInput = root.querySelector<HTMLInputElement>(
 			"[data-gallery-search]",
 		);
-		const gallerySourceButtons = Array.from(
-			root.querySelectorAll<HTMLButtonElement>("[data-gallery-source]"),
+		const sourceFilterSelect = root.querySelector<HTMLSelectElement>(
+			"[data-gallery-source-filter]",
 		);
 		const previewActions = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
@@ -768,7 +768,7 @@ export function mountActiveConsoleSectionInteractions({
 			uploadInput: galleryUploadInput,
 			uploadTriggers: galleryUploadTriggers,
 			searchInput: gallerySearchInput,
-			sourceButtons: gallerySourceButtons,
+			sourceFilterSelect,
 			menuTriggers,
 			menus,
 			menuActions,
