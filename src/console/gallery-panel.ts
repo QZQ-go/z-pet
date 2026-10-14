@@ -501,24 +501,41 @@ export function mountGalleryPanelInteractions({
 		);
 	});
 
-	searchInput?.addEventListener(
-		"input",
-		() => {
-			const value = searchInput.value;
-			setGallerySearchQuery(value);
-			setGalleryPage(1);
-			setOpenGalleryMenuId(null);
-			syncMarkup();
-			// syncMarkup 重挂 DOM 会让输入框失焦：重新聚焦并把光标放回末尾。
-			const nextSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
-			nextSearchInput?.focus({ preventScroll: true });
-			if (nextSearchInput) {
-				const cursor = value.length;
-				nextSearchInput.setSelectionRange(cursor, cursor);
-			}
-		},
-		{ signal },
-	);
+	let isGallerySearchComposing = false;
+	const commitGallerySearch = (): void => {
+		if (!searchInput || searchInput.value === getGallerySearchQuery()) return;
+		const value = searchInput.value;
+		const hadFocus = searchInput.ownerDocument.activeElement === searchInput;
+		const selectionStart = searchInput.selectionStart;
+		const selectionEnd = searchInput.selectionEnd;
+		const selectionDirection = searchInput.selectionDirection;
+		setGallerySearchQuery(value);
+		setGalleryPage(1);
+		setOpenGalleryMenuId(null);
+		syncMarkup();
+		// 筛选会重挂 DOM；只恢复搜索框原本持有的焦点及真实选区，不把光标挪到末尾。
+		const nextSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		if (hadFocus && nextSearchInput) {
+			nextSearchInput.focus({ preventScroll: true });
+			nextSearchInput.setSelectionRange(
+				selectionStart ?? value.length,
+				selectionEnd ?? value.length,
+				selectionDirection ?? "none",
+			);
+		}
+	};
+	searchInput?.addEventListener("compositionstart", () => {
+		isGallerySearchComposing = true;
+	}, { signal });
+	searchInput?.addEventListener("compositionend", () => {
+		isGallerySearchComposing = false;
+		commitGallerySearch();
+	}, { signal });
+	searchInput?.addEventListener("input", (event) => {
+		// 组合期间重建输入节点会打断中文候选输入；兼容最终 input 早于 compositionend。
+		if (isGallerySearchComposing || (event as InputEvent).isComposing) return;
+		commitGallerySearch();
+	}, { signal });
 
 	sourceFilterSelect?.addEventListener(
 		"change",

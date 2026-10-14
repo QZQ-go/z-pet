@@ -120,6 +120,13 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md
 5. 补充渲染和交互测试，覆盖普通浏览、选择态、系统 / 引用锁定、搜索 / 来源 / 引用状态筛选 / 分页、跨页选择、预览与焦点恢复、取消和提交失败；补充默认 / 自定义 / 导入套组切换、显式系统成员、空图库与运行时兜底、复制后成员独立的回归场景。
 6. 运行 `npm test`、`npm run build`、`npm run docs:check`，并按 UI workflow 在 `1100x760`、`820x620`、`560x420` 检查图库布局、弹窗、溢出、焦点和锁定提示。
 
+## 实施与验证证据（2026-10-14，图库搜索输入法）
+
+- 搜索输入事件此前每次都会调用 `syncMarkup()`，重建控制台 DOM 并替换正在编辑的输入框，导致中文输入法候选输入被中断、输入框显示拼音，且光标编辑位置会丢失。
+- 搜索框现在在 `compositionstart` 至 `compositionend` 期间跳过筛选与 DOM 更新，并兼容 `compositionend` 前先到达的最终 `input` 事件。组合结束后才提交查询；普通输入仅在查询值变化时更新，并在重挂后恢复原输入框焦点与选区。
+- 回归测试覆盖组合输入节点与焦点稳定、最终事件顺序、中文提交后的过滤、普通输入光标位置、重复提交不重挂，以及无结果状态。`npx vitest run src/console/gallery-panel.test.ts`：29 项通过；`npm test`：338 个文件、4299 项通过、1 项跳过；`npm run build` 与 `npm run docs:check` 均通过。
+- 浏览器验证 URL：`http://127.0.0.1:1421/?view=console-smoke&scenario=gallery-assets&section=gallery`，DPR 1。1100x760、820x620、560x420 三档均验证搜索结果、输入焦点、清空恢复；页面和主内容区横向溢出为 0，图库图片加载正常。组合事件模拟中，输入法组合阶段保持同一输入节点与焦点，最终中文确认后得到正确的单项结果并保留光标位置。浏览器截图接口在 `Page.captureScreenshot` 超时，未保存 QA 截图。
+
 ## 实施与验证证据（2026-10-14，上传素材置顶）
 
 - 上传提交改走新增的 `prependSuiteGalleryItems()`：上传开始时捕获的目标套组不变，提交时读取该套组最新 membership，把本批图片按输入顺序置于图库首位，保留已有同 ID 条目、不切换激活套组、目标套组已删除仍报冲突。`appendSuiteGalleryItems()` 保留追加语义，供需要维持历史顺序的合并路径继续使用。

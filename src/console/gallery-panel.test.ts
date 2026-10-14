@@ -2175,16 +2175,27 @@ describe("gallery-panel", () => {
 			throw new Error("Expected gallery search input to mount");
 		}
 
-		// 按用户可见名称搜索（忽略大小写由实现保证，中文直接子串匹配）。
+		searchInput.focus();
+		searchInput.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+		searchInput.value = "da'ge'dun";
+		searchInput.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+		expect(root.querySelector("[data-gallery-search]")).toBe(searchInput);
+		expect(document.activeElement).toBe(searchInput);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(2);
+
+		// 部分输入法在 compositionend 前发送 isComposing=false 的最终 input。
 		searchInput.value = "打盹";
-		searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+		searchInput.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: false }));
+		expect(root.querySelector("[data-gallery-search]")).toBe(searchInput);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(2);
+		searchInput.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "打盹" }));
 
 		const filteredSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
 		expect(root.querySelector('[data-gallery-item-id="suite-1-nap"]')).not.toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="suite-1-desk"]')).toBeNull();
 		expect(filteredSearchInput?.value).toBe("打盹");
-		// syncMarkup 重挂后焦点和光标回到搜索框末尾。
+		// 组合提交后应用筛选并恢复焦点和实际光标位置。
 		expect(document.activeElement).toBe(filteredSearchInput);
 		expect(filteredSearchInput?.selectionStart).toBe("打盹".length);
 		expect(filteredSearchInput?.selectionEnd).toBe("打盹".length);
@@ -2192,19 +2203,35 @@ describe("gallery-panel", () => {
 		// 也匹配原始文件名，并清空恢复全部结果。
 		const nextSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
 		nextSearchInput!.value = "NAP.webp";
+		nextSearchInput!.setSelectionRange(1, 1);
 		nextSearchInput!.dispatchEvent(new Event("input", { bubbles: true }));
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
 		expect(root.querySelector('[data-gallery-item-id="suite-1-nap"]')).not.toBeNull();
+		const editedSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		expect(document.activeElement).toBe(editedSearchInput);
+		expect(editedSearchInput?.selectionStart).toBe(1);
+		expect(editedSearchInput?.selectionEnd).toBe(1);
 
 		const clearSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
 		clearSearchInput!.value = "";
 		clearSearchInput!.dispatchEvent(new Event("input", { bubbles: true }));
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(2);
 
-		// 搜索无结果时展示安静空态，而不是上传 CTA。
+		// 仅收到 InputEvent.isComposing 时也必须保留输入节点与现有结果。
 		const noResultSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		noResultSearchInput!.value = "bu'cun'zai";
+		noResultSearchInput!.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+		expect(root.querySelector("[data-gallery-search]")).toBe(noResultSearchInput);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(2);
 		noResultSearchInput!.value = "不存在的图片";
-		noResultSearchInput!.dispatchEvent(new Event("input", { bubbles: true }));
+		noResultSearchInput!.setSelectionRange(1, 3, "backward");
+		noResultSearchInput!.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "不存在的图片" }));
+		const noResultCommittedInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+		expect(noResultCommittedInput?.value).toBe("不存在的图片");
+		expect(noResultCommittedInput?.selectionStart).toBe(1);
+		expect(noResultCommittedInput?.selectionEnd).toBe(3);
+		expect(noResultCommittedInput?.selectionDirection).toBe("backward");
+		// 搜索无结果时展示安静空态，而不是上传 CTA。
 		expect(root.querySelector("[data-gallery-grid]")).toBeNull();
 		expect(root.querySelector("[data-gallery-empty]")?.textContent).toContain("没有匹配的图片");
 		expect(
