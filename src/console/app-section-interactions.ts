@@ -753,6 +753,9 @@ export function mountActiveConsoleSectionInteractions({
 		const nextPageAction = root.querySelector<HTMLButtonElement>(
 			'[data-gallery-pagination="next"]',
 		);
+		const pageActions = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-gallery-pagination-page]"),
+		);
 		if (!galleryPanel) {
 			throw new Error("Console gallery controls failed to mount");
 		}
@@ -782,6 +785,7 @@ export function mountActiveConsoleSectionInteractions({
 			usageFilterSelect,
 			previousPageAction,
 			nextPageAction,
+			pageActions,
 			getGalleryUsageFilter,
 			setGalleryUsageFilter,
 			getGalleryPage,

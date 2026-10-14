@@ -68,6 +68,23 @@ function seedSmokeGalleryAssets(suite: PetSuite): void {
 	};
 }
 
+/** 图库分页 smoke：补足到三页用户资产（24/24/10），承接分页控件与页码跳转的视觉验收。 */
+function seedSmokeGalleryPagedAssets(suite: PetSuite): void {
+	const extraItems: PetGalleryItem[] = Array.from({ length: 49 }, (_, index) => {
+		const order = index + 10;
+		return {
+			id: `smoke-gallery-page-${order}`,
+			name: `分页样本 ${order}`,
+			originalImageName: `page-${order}.svg`,
+			userImageName: "",
+			// 小数 hue 避开基础样本的整数色相：内联图按内容指纹去重，同色会被合并。
+			src: createSmokeGalleryImageSrc(((order * 47) % 360) + 0.5),
+			suiteId: suite.id,
+		};
+	});
+	suite.galleryItems = [...suite.galleryItems, ...extraItems];
+}
+
 function createConsoleSmokeStorage(): Storage {
 	const map = new Map<string, string>();
 	return {
@@ -117,6 +134,10 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 	// 图库 smoke：默认套组始终带用户资产，?view=console-smoke&section=gallery
 	// 与 scenario=gallery-assets 都能看到普通网格、可选 / 锁定 / 系统卡片。
 	seedSmokeGalleryAssets(template);
+	// gallery-pages 场景补足三页用户资产，验收分页控件状态与页码跳转。
+	if (scenario === "gallery-pages") {
+		seedSmokeGalleryPagedAssets(template);
+	}
 
 	// ZP-2026-0070：legacy localStorage 不再自动采集，smoke 种子直接写 sandbox canonical。
 	const repository = createBrowserSandboxPreferencesRepository({ storage, eventTarget: null });
@@ -137,9 +158,9 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 
 export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId, dark = false) {
 	const storage = createConsoleSmokeStorage();
-	// suite-list / gallery-assets 场景、dark 主题，以及无 scenario 的默认 smoke 视图
-	// 都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
-	if (scenario === undefined || scenario === "suite-list" || scenario === "gallery-assets" || dark) {
+	// suite-list / gallery-assets / gallery-pages 场景、dark 主题，以及无 scenario 的默认
+	// smoke 视图都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
+	if (scenario === undefined || scenario === "suite-list" || scenario === "gallery-assets" || scenario === "gallery-pages" || dark) {
 		await seedPreferences(storage, scenario, dark);
 	}
 	const aiCredentialStore = createMemoryAiCredentialStore();

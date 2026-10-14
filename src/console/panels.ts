@@ -49,6 +49,7 @@ import { renderSelectMenu } from "./select-menu";
 import type { GalleryDeleteRequest } from "./surface-state";
 import {
 	formatPaginatedListRangeLabel,
+	getPaginatedListPageTokens,
 	paginateListItems,
 } from "./paginated-list";
 
@@ -1400,7 +1401,41 @@ function renderGalleryLibraryToolbar({
 }
 
 /* 结果摘要与分页固定在网格下方状态行：工具栏只承接筛选控件，浏览状态不再随
-   窗口宽度折回工具栏形成两行割裂。 */
+   窗口宽度折回工具栏形成两行割裂。分页是带边界的整体控件：chevron 翻页 +
+   可点击页码（窗口化 + 省略号），当前页用共享选中态表达。 */
+function renderGalleryLibraryPagination({
+	pagination,
+}: {
+	pagination: ReturnType<typeof paginateListItems<PetGalleryRenderableItem>>;
+}): string {
+	const pageTokens = getPaginatedListPageTokens({
+		page: pagination.page,
+		pageCount: pagination.pageCount,
+	});
+	const pages = pageTokens
+		.map((token) => {
+			if (token === "ellipsis") {
+				return `<span class="pet-ui-pagination__ellipsis" aria-hidden="true">…</span>`;
+			}
+			const isCurrent = token === pagination.page;
+			return `<button class="pet-ui-pagination__page" type="button" data-gallery-pagination-page="${token}" aria-label="第 ${token} 页"${isCurrent ? ' aria-current="page"' : ""}>${token}</button>`;
+		})
+		.join("");
+	return `
+		<div class="pet-ui-pagination" data-gallery-pagination-controls>
+			<button class="pet-ui-pagination__action" type="button" data-gallery-pagination="previous" aria-label="上一页" title="上一页"${pagination.page <= 1 ? " disabled" : ""}>
+				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 4-4 4 4 4"/></svg>
+			</button>
+			<div class="pet-ui-pagination__pages" role="group" aria-label="页码">
+				${pages}
+			</div>
+			<button class="pet-ui-pagination__action" type="button" data-gallery-pagination="next" aria-label="下一页" title="下一页"${pagination.page >= pagination.pageCount ? " disabled" : ""}>
+				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+			</button>
+		</div>
+	`.trim();
+}
+
 function renderGalleryLibraryFooter({
 	sourceFilter,
 	pagination,
@@ -1411,11 +1446,7 @@ function renderGalleryLibraryFooter({
 	return `
 		<div class="pet-gallery-library__footer" data-gallery-footer>
 			<span data-gallery-list-summary>${escapeHtml(getGallerySourceFilterLabel(sourceFilter))} · ${formatPaginatedListRangeLabel(pagination)}</span>
-			<div class="pet-ui-pagination pet-gallery-pagination" data-gallery-pagination-controls>
-				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="previous"${pagination.page <= 1 ? " disabled" : ""}>上一页</button>
-				<span class="pet-ui-pagination__status" data-gallery-pagination-status>第 ${pagination.page}/${pagination.pageCount} 页</span>
-				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="next"${pagination.page >= pagination.pageCount ? " disabled" : ""}>下一页</button>
-			</div>
+			${renderGalleryLibraryPagination({ pagination })}
 		</div>
 	`.trim();
 }

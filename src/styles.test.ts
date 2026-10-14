@@ -173,16 +173,16 @@ const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|chat|console|backup|legacy)-[a
 // （不含字形子元素）、伙伴舞台菜单入口；快捷输入 close / submit / textarea；
 // console toast root 与子元素（不含 -region 布局壳）。
 // 第二批：suite 菜单 / trigger、gallery 菜单 / trigger、gallery-preview
-// name-input 与 gallery 分页容器；suite 卡根 + __status / __active-action /
+// name-input；suite 卡根 + __status / __active-action /
 // __details（选中环 / 焦点环 / 选中 tag / 禁用态迁共享 --selectable /
 // tag--selected / ghost disabled 变体），不含 __preview / __coverage 等子领域
 // 结构。消息内容控件（pet-chat-message*、code-block、editor）、gallery
 // caption / status / 图片 / stage 与舞台领域结构不属于已迁移 chrome，
-// 不得加入此列表。
+// 不得加入此列表。gallery 分页容器已随共享 pet-ui-pagination 重设计整体退役。
 // 批次 C 后续：action-editor 的隐藏原生筛选代理与材料菜单入口已复用共享
 // select/menu-trigger 状态，不再由页面定义控件外壳；新增动作预览菜单入口同样只保留
 // 定位与尺寸。
-const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-gallery-pagination$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$|^pet-action-editor-(?:list-controls__filter-select|gallery-row__material-menu-trigger|create-group-page__menu-trigger)$/;
+const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$|^pet-action-editor-(?:list-controls__filter-select|gallery-row__material-menu-trigger|create-group-page__menu-trigger)$/;
 
 // --pet-ui- 命名空间三段式：系统尺度查 tokens.css 声明；theme canonical 族
 // （content/surface/action/status/on-action/scrim/focus/field/disabled/bg/text/
@@ -1467,9 +1467,6 @@ describe('UI boundary gate fixtures', () => {
 .pet-console-suite-menu-trigger { color: var(--pet-ui-text); }
 .pet-gallery-card__menu { border: 1px solid var(--pet-ui-border); box-shadow: var(--pet-ui-shadow-card); }
 .pet-gallery-card__menu-trigger { --pet-ui-icon-button-color: var(--pet-ui-text-muted); }
-.pet-gallery-pagination { background: var(--pet-ui-surface); }
-.pet-gallery-pagination > .pet-ui-button { --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-ui-text) 6%, transparent); --pet-ui-button-focus-bg: var(--pet-ui-surface-strong); }
-.pet-gallery-pagination > .pet-ui-button:disabled { color: var(--pet-ui-text-subtle); }
 .pet-gallery-preview-window__name-input { border-color: var(--pet-ui-border); background: var(--pet-ui-surface); }
 .pet-gallery-preview-window__name-input:focus-visible { outline: none; box-shadow: var(--pet-ui-focus-ring); }
 .pet-console-suite-card { --pet-ui-card-shadow: none; }
@@ -1483,10 +1480,6 @@ describe('UI boundary gate fixtures', () => {
 			['.pet-gallery-card__menu', 'border', 'business chrome pet-gallery-card__menu'],
 			['.pet-gallery-card__menu', 'box-shadow', 'business chrome pet-gallery-card__menu'],
 			['.pet-gallery-card__menu-trigger', '--pet-ui-icon-button-color', 'business chrome pet-gallery-card__menu-trigger'],
-			['.pet-gallery-pagination', 'background', 'business chrome pet-gallery-pagination'],
-			['.pet-gallery-pagination > .pet-ui-button', '--pet-ui-button-hover-bg', 'shared control pet-ui-button'],
-			['.pet-gallery-pagination > .pet-ui-button', '--pet-ui-button-focus-bg', 'shared control pet-ui-button'],
-			['.pet-gallery-pagination > .pet-ui-button:disabled', 'color', 'shared control pet-ui-button'],
 			['.pet-gallery-preview-window__name-input', 'border-color', 'business chrome pet-gallery-preview-window__name-input'],
 			['.pet-gallery-preview-window__name-input', 'background', 'business chrome pet-gallery-preview-window__name-input'],
 			['.pet-gallery-preview-window__name-input:focus-visible', 'outline', 'business chrome pet-gallery-preview-window__name-input'],
@@ -1502,7 +1495,7 @@ describe('UI boundary gate fixtures', () => {
 			['.pet-console-suite-card__active-action:disabled', 'color', 'business chrome pet-console-suite-card__active-action'],
 		]);
 
-		// 菜单定位 / name-input 几何（含 control 变量与 caret）与分页几何上下文允许；
+		// 菜单定位与 name-input 几何（含 control 变量与 caret）允许；
 		// suite 卡只保留圆角等几何，选中环 / 焦点环 / 选中 tag / 禁用态由共享变体承接；
 		// gallery caption / 图片 / stage 与 suite 卡 __preview 等子领域
 		// 结构是领域内容，不是控件，重绘不在此门禁内。
@@ -1511,8 +1504,6 @@ describe('UI boundary gate fixtures', () => {
 .pet-console-suite-menu-trigger { --pet-ui-menu-trigger-size: 32px; }
 .pet-gallery-card__menu { position: absolute; top: 44px; right: 12px; z-index: 6; }
 .pet-gallery-card__menu-trigger { --pet-ui-menu-trigger-size: 32px; }
-.pet-gallery-pagination { gap: 4px; }
-.pet-gallery-pagination > .pet-ui-button { --pet-ui-button-min-height: 30px; --pet-ui-button-padding: 0 8px; --pet-ui-button-radius: 8px; --pet-ui-button-font-size: 13px; }
 .pet-gallery-preview-window__name-input { width: 100%; min-height: 36px; padding: 0 12px; --pet-ui-control-radius: 12px; caret-color: var(--pet-ui-accent); }
 .pet-gallery-card__caption { color: var(--pet-ui-text-subtle); font-size: 12px; text-align: center; }
 .pet-console-suite-card { --pet-ui-card-radius: 8px; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }

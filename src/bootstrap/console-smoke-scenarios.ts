@@ -2,6 +2,7 @@
 export const CONSOLE_SMOKE_SCENARIOS = [
 	{ id: "suite-list", section: "suite", label: "套组长列表", description: "多卡片、长名称、无预览与底部菜单" },
 	{ id: "gallery-assets", section: "gallery", label: "图库资产", description: "用户 / 系统 / 锁定卡片、搜索与来源筛选、批量选择" },
+	{ id: "gallery-pages", section: "gallery", label: "图库分页", description: "三页用户资产，检查分页控件状态与页码跳转" },
 	{ id: "ai-empty", section: "ai", label: "AI 空列表", description: "未添加连接，从空状态新建" },
 	{ id: "ai-list", section: "ai", label: "AI 多连接", description: "长名称、已配置与缺少密钥" },
 	{ id: "ai-overview", section: "ai", label: "AI 模型总览", description: "跨连接搜索、供应商筛选与逐模型操作" },

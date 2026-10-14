@@ -20,10 +20,20 @@ describe('gallery styles contract', () => {
 	      /gap:\s*12px;/,
 	      /border-radius:\s*8px;/,
 	    ]);
-	    expectRuleContainsFrom(styles, '.pet-ui-pagination', [
+	    // 分页控件由共享 pet-ui-pagination 承接：整体 hairline 外框 + surface 底 +
+	    // 轻投影，内部 chevron 与页码按钮几何统一；当前页使用共享选中色。
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-pagination', [
 	      /display:\s*inline-flex;/,
 	      /align-items:\s*center;/,
-	      /gap:\s*8px;/,
+	      /padding:\s*3px;/,
+	      /border:\s*1px solid var\(--pet-ui-border\);/,
+	      /border-radius:\s*10px;/,
+	      /background:\s*var\(--pet-ui-surface\);/,
+	      /box-shadow:\s*var\(--pet-ui-shadow-surface\);/,
+	    ]);
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-pagination__page[aria-current="page"]', [
+	      /background:\s*var\(--pet-ui-action-selected-bg\);/,
+	      /color:\s*var\(--pet-ui-action-selected-text\);/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library', [
 	      /display:\s*grid;/,
@@ -69,40 +79,19 @@ describe('gallery styles contract', () => {
 	      /box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+9%,\s*transparent\);/,
 	    ]);
 	    // 摘要与分页固定在网格下方状态行：工具栏只留筛选控件，浏览状态不再
-	    // 折回工具栏形成两行割裂。
+	    // 折回工具栏形成两行割裂；摘要数字用 tabular-nums 保持翻页宽度稳定。
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__footer', [
 	      /display:\s*flex;/,
 	      /align-items:\s*center;/,
 	      /justify-content:\s*space-between;/,
 	      /color:\s*var\(--pet-ui-text-subtle\);/,
 	      /font-size:\s*12px;/,
+	      /font-variant-numeric:\s*tabular-nums;/,
 	    ]);
 	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-library__meta');
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination', [
-	      /gap:\s*4px;/,
-	    ]);
-	    // 分页按钮只保留页面几何密度；颜色 / hover / focus / disabled 状态回归共享按钮基线。
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination > .pet-ui-button', [
-	      /--pet-ui-button-min-height:\s*30px;/,
-	      /--pet-ui-button-padding:\s*0\s+8px;/,
-	      /--pet-ui-button-radius:\s*8px;/,
-	      /--pet-ui-button-font-size:\s*13px;/,
-	    ]);
-	    expectRuleOmitsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination > .pet-ui-button', [
-	      /--pet-ui-button-(?:bg|color|border|hover|focus)/,
-	      /(^|\n)\s*(?:color|background|border|box-shadow):/,
-	    ]);
-	    expect(consoleAssetsGalleryStyles).not.toMatch(
-	      /\.pet-gallery-pagination > \.pet-ui-button:disabled\s*\{[^}]*(?:color|background|border|box-shadow):/,
-	    );
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination .pet-ui-pagination__status', [
-	      /min-width:\s*62px;/,
-	      /color:\s*var\(--pet-ui-text-subtle\);/,
-	      /font-family:\s*var\(--pet-ui-font-body\);/,
-	      /font-size:\s*13px;/,
-	      /letter-spacing:\s*0;/,
-	      /text-align:\s*center;/,
-	    ]);
+	    // 分页本体不再保留页面级 override：几何、颜色与状态全部来自共享
+	    // pet-ui-pagination，gallery 不重复定义 quiet button 变体或状态文本样式。
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-pagination');
 	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-library__inspector');
 	    // ZP-2026-0097.5 第二批死规则消亡：面板 selection / meta / feedback 与
 	    // system-badge 已无 renderer 消费，不再保留页面规则。

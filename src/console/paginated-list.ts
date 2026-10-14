@@ -56,6 +56,31 @@ export function paginateListItems<T>({
 	};
 }
 
+export type PaginatedListPageToken = number | "ellipsis";
+
+/* 页码窗口：页数少时全列；页数多时锁定首尾两页，当前页左右各留一页，
+   缺口用省略号承接，保证控件宽度不随页数膨胀。 */
+export function getPaginatedListPageTokens({
+	page,
+	pageCount,
+}: {
+	page: number;
+	pageCount: number;
+}): PaginatedListPageToken[] {
+	const total = Math.max(1, Math.trunc(pageCount) || 1);
+	const current = Math.min(Math.max(Math.trunc(page) || 1, 1), total);
+	if (total <= 7) {
+		return Array.from({ length: total }, (_, index) => index + 1);
+	}
+	if (current <= 4) {
+		return [1, 2, 3, 4, 5, "ellipsis", total];
+	}
+	if (current >= total - 3) {
+		return [1, "ellipsis", total - 4, total - 3, total - 2, total - 1, total];
+	}
+	return [1, "ellipsis", current - 1, current, current + 1, "ellipsis", total];
+}
+
 export function formatPaginatedListRangeLabel({
 	totalCount,
 	startIndex,

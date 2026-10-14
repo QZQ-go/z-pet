@@ -38,6 +38,7 @@ export interface MountGalleryPanelInteractionsOptions {
 	usageFilterSelect: HTMLSelectElement | null;
 	previousPageAction: HTMLButtonElement | null;
 	nextPageAction: HTMLButtonElement | null;
+	pageActions: HTMLButtonElement[];
 	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
 		update: () => Promise<PetPreferencesSubmitOutcome>,
@@ -109,6 +110,7 @@ export function mountGalleryPanelInteractions({
 	usageFilterSelect,
 	previousPageAction,
 	nextPageAction,
+	pageActions,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
@@ -615,6 +617,22 @@ export function mountGalleryPanelInteractions({
 		},
 		{ signal },
 	);
+
+	pageActions.forEach((pageAction) => {
+		pageAction.addEventListener(
+			"click",
+			() => {
+				const targetPage = Number(pageAction.dataset.galleryPaginationPage);
+				if (!Number.isFinite(targetPage)) {
+					return;
+				}
+				setGalleryPage(targetPage);
+				setOpenGalleryMenuId(null);
+				syncMarkup();
+			},
+			{ signal },
+		);
+	});
 
 	uploadInput?.addEventListener(
 		"change",

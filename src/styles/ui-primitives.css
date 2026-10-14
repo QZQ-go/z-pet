@@ -625,15 +625,84 @@
   color: var(--pet-ui-text-muted);
   font-size: 12px;
 }
+/* 分页控件：整体 hairline 外框 + surface 底，把 chevron 翻页与可点击页码收进
+   同一个有边界的对象；当前页使用共享选中色（accent 浅底），hover 走中性
+   quiet surface，focus 用 accent outline，与按钮 / 列表选中语义一致。 */
 .pet-ui-pagination {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 10px;
+  background: var(--pet-ui-surface);
+  box-shadow: var(--pet-ui-shadow-surface);
 }
-.pet-ui-pagination__status {
-  font-family: var(--pet-ui-font-mono);
+.pet-ui-pagination__pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pet-ui-pagination__action,
+.pet-ui-pagination__page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
-  letter-spacing: 0.06em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--pet-ui-motion-fast),
+    color var(--pet-ui-motion-fast);
+}
+.pet-ui-pagination__page {
+  color: var(--pet-ui-text);
+}
+.pet-ui-pagination__action svg {
+  width: 14px;
+  height: 14px;
+}
+.pet-ui-pagination__action:hover:not(:disabled),
+.pet-ui-pagination__page:hover:not(:disabled):not([aria-current="page"]) {
+  background: var(--pet-ui-action-quiet-hover);
+  color: var(--pet-ui-text);
+}
+.pet-ui-pagination__page[aria-current="page"] {
+  background: var(--pet-ui-action-selected-bg);
+  color: var(--pet-ui-action-selected-text);
+  font-weight: 600;
+  cursor: default;
+}
+.pet-ui-pagination__action:focus-visible,
+.pet-ui-pagination__page:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
+}
+.pet-ui-pagination__action:disabled,
+.pet-ui-pagination__page:disabled {
+  opacity: var(--pet-ui-disabled-opacity);
+  cursor: default;
+}
+.pet-ui-pagination__ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 26px;
+  color: var(--pet-ui-text-subtle);
+  font-size: 12px;
+  line-height: 1;
+  user-select: none;
 }
 .pet-ui-select-menu {
   position: relative;

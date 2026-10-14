@@ -218,8 +218,9 @@
   outline: none;
 }
 
-/* 结果摘要与分页固定在网格下方的状态行：左侧摘要、右侧分页，低调无边框，
-   与上方工具栏盒区分开；窄窗口允许换行但不再折进工具栏。 */
+/* 结果摘要与分页固定在网格下方的状态行：左侧摘要、右侧分页控件，与上方工具栏盒
+   区分开；窄窗口允许换行但不再折进工具栏。摘要数字用 tabular-nums 保持翻页时
+   宽度稳定；分页控件本体的边界与状态由共享 pet-ui-pagination 承接。 */
 .pet-gallery-library__footer {
   display: flex;
   align-items: center;
@@ -231,28 +232,7 @@
   color: var(--pet-ui-text-subtle);
   font-family: var(--pet-ui-font-body);
   font-size: 12px;
-}
-
-.pet-gallery-pagination {
-  gap: 4px;
-}
-
-/* 分页按钮只保留页面几何密度；底色、hover、focus 与 disabled 状态直接吃共享
-   quiet button 基线，不再逐页重绘。 */
-.pet-gallery-pagination > .pet-ui-button {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 0 8px;
-  --pet-ui-button-radius: 8px;
-  --pet-ui-button-font-size: 13px;
-}
-
-.pet-gallery-pagination .pet-ui-pagination__status {
-  min-width: 62px;
-  color: var(--pet-ui-text-subtle);
-  font-family: var(--pet-ui-font-body);
-  font-size: 13px;
-  letter-spacing: 0;
-  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .pet-gallery-library__empty {

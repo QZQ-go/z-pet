@@ -45,6 +45,16 @@ describe("console smoke scenarios", () => {
 			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(24);
 			expect(root.querySelectorAll("[data-gallery-selection-toggle]")).toHaveLength(0);
 			expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(24);
+		} else if (scenario.id === "gallery-pages") {
+			// 三页用户资产（24/24/10）：分页控件展示页码、边界禁用与直跳。
+			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(24);
+			expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-24 / 58 项");
+			expect(root.querySelectorAll("[data-gallery-pagination-page]")).toHaveLength(3);
+			expect(root.querySelector('[data-gallery-pagination="previous"]')?.hasAttribute("disabled")).toBe(true);
+			root.querySelector<HTMLButtonElement>('[data-gallery-pagination-page="3"]')!.click();
+			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(10);
+			expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("3");
+			expect(root.querySelector('[data-gallery-pagination="next"]')?.hasAttribute("disabled")).toBe(true);
 		} else if (scenario.id === "ai-empty") {
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(0);
 			root.querySelector<HTMLButtonElement>('[data-ai-settings-form-open="create"]')!.click();

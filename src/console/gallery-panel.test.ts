@@ -1980,7 +1980,7 @@ describe("gallery-panel", () => {
 		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-24 / 30 项");
-		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 1/2 页");
+		expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("1");
 
 		nextPageAction?.click();
 
@@ -1988,7 +1988,18 @@ describe("gallery-panel", () => {
 		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 25-30 / 30 项");
-		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 2/2 页");
+		expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("2");
+
+		// 页码直跳回第一页。
+		root.querySelector<HTMLButtonElement>('[data-gallery-pagination-page="1"]')?.click();
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(24);
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-24 / 30 项");
+		expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("1");
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-pagination="next"]')?.click();
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(6);
+		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
 
 		const updatedFilterSelect = root.querySelector<HTMLSelectElement>(
 			"[data-gallery-usage-filter]",
@@ -2017,7 +2028,8 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-1 / 1 项");
-		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 1/1 页");
+		expect(root.querySelectorAll("[data-gallery-pagination-page]")).toHaveLength(1);
+		expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("1");
 	});
 
 	it("filters gallery items by search query across names and original file names", async () => {
