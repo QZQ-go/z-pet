@@ -130,7 +130,7 @@ window-chrome.css
 - button、ghost / primary / danger button，以及 `compact`、`header-pill`、`ghost-danger` 具名变体。文字菜单入口使用 ghost button；`aria-haspopup="menu"` 且 `aria-expanded="true"` 时复用共享 hover 状态，键盘焦点继续走共享 focus-visible。三点图标入口使用下述 menu trigger，不与文字按钮叠加视觉类。
 - 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；`pet-ui-compact-controls` 为 AI 设置及同密度工具窗口提供 34px / 7px / 13px 上下文，不影响其他 surface。
 - icon button、sidebar action、sidebar row。icon button 提供具名变体 `--quiet`（低对比入口，hover 回到主文本色）与 `--solid`（`action-solid` 实心底 + `on-action` 文字，深色主题不把亮文本当底色）；sidebar row 提供 `--quiet` 变体，收窄当前项底色。
-- search input、field、text input、textarea、select、compact field。textarea 的 `--quiet` 变体默认内嵌浅底，聚焦转为 `surface-raised` 底、强调色细边与共享 focus ring，不写死白底；滚动条保持低噪音——默认透明，仅悬停 / 聚焦且内容溢出时才显形。
+- search input、field、text input、textarea、select、compact field。textarea 的 `--quiet` 变体默认内嵌浅底，聚焦转为 `surface-raised` 底、强调色细边与共享 focus ring，不写死白底；滚动条保持低噪音——默认透明，仅悬停 / 聚焦且内容溢出时才显形。会触发 DOM 重渲染的文本输入必须复用 `src/text-input.ts` 的组合输入提交、焦点和选区恢复行为，避免输入法组合期间重挂节点或把光标强制移到末尾；仅同步状态且不替换输入节点的表单不需要额外重挂保护。
 - list row、description list、status strip、disclosure、segmented control。
 - empty state、compact empty。
 - modal、dialog、secondary window、dialog header / body / footer、toast；footer 的 `actions--comfortable` 变体提供 36px 胶囊按钮的舒适密度；toast 的 action / dismiss 子元素复用共享 button，子元素样式只覆盖按钮几何参数（高度、圆角、字号、padding），不自建独立外壳。`pet-ui-secondary-window--compact` 表达已认可的紧凑二级窗口密度，业务层只覆盖宽度与内容布局。

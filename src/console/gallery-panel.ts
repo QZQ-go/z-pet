@@ -21,6 +21,7 @@ import {
 } from "./panels";
 import { createSelectMenuController } from "./select-menu";
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
+import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
 
 type GalleryCatalogItem = PetGalleryItem | PetSystemGalleryItem;
 
@@ -501,41 +502,20 @@ export function mountGalleryPanelInteractions({
 		);
 	});
 
-	let isGallerySearchComposing = false;
-	const commitGallerySearch = (): void => {
-		if (!searchInput || searchInput.value === getGallerySearchQuery()) return;
-		const value = searchInput.value;
-		const hadFocus = searchInput.ownerDocument.activeElement === searchInput;
-		const selectionStart = searchInput.selectionStart;
-		const selectionEnd = searchInput.selectionEnd;
-		const selectionDirection = searchInput.selectionDirection;
-		setGallerySearchQuery(value);
-		setGalleryPage(1);
-		setOpenGalleryMenuId(null);
-		syncMarkup();
-		// 筛选会重挂 DOM；只恢复搜索框原本持有的焦点及真实选区，不把光标挪到末尾。
-		const nextSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
-		if (hadFocus && nextSearchInput) {
-			nextSearchInput.focus({ preventScroll: true });
-			nextSearchInput.setSelectionRange(
-				selectionStart ?? value.length,
-				selectionEnd ?? value.length,
-				selectionDirection ?? "none",
-			);
-		}
-	};
-	searchInput?.addEventListener("compositionstart", () => {
-		isGallerySearchComposing = true;
-	}, { signal });
-	searchInput?.addEventListener("compositionend", () => {
-		isGallerySearchComposing = false;
-		commitGallerySearch();
-	}, { signal });
-	searchInput?.addEventListener("input", (event) => {
-		// 组合期间重建输入节点会打断中文候选输入；兼容最终 input 早于 compositionend。
-		if (isGallerySearchComposing || (event as InputEvent).isComposing) return;
-		commitGallerySearch();
-	}, { signal });
+	if (searchInput) {
+		bindComposingTextInput(searchInput, {
+			signal,
+			onCommit: (input, selection) => {
+				if (input.value === getGallerySearchQuery()) return;
+				setGallerySearchQuery(input.value);
+				setGalleryPage(1);
+				setOpenGalleryMenuId(null);
+				syncMarkup();
+				const nextSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+				if (nextSearchInput) restoreTextInputSelection(nextSearchInput, selection);
+			},
+		});
+	}
 
 	sourceFilterSelect?.addEventListener(
 		"change",

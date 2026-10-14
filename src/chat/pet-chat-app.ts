@@ -144,6 +144,7 @@ import {
 	type PetChatConnectionIntentResult,
 	type PetChatConnectionSelection,
 } from './pet-chat-connection-intent';
+import { bindComposingTextInput, captureTextInputSelection, restoreTextInputSelection } from '../text-input';
 
 export type { PetChatRouteCapability } from './pet-chat-runtime-status';
 type PetChatRoutingMenuKind = 'model';
@@ -263,10 +264,6 @@ function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): 
 
 function isComposingInputText(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229;
-}
-
-function isComposingInputEvent(event: Event): boolean {
-	return 'isComposing' in event && Boolean((event as InputEvent).isComposing);
 }
 
 function getAttachmentErrorMessage(errors: readonly { message: string }[]): string | undefined {
@@ -763,9 +760,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       } : undefined);
     },
   });
+	let isSessionSearchComposing = false;
+	let pendingSessionSearchRender = false;
+	const requestSessionSearchRender = (): void => {
+		if (isSessionSearchComposing) {
+			pendingSessionSearchRender = true;
+			return;
+		}
+		render();
+	};
 	const sessionSearch = createPetChatSessionSearchController({
 		conversationStore,
-		onResultsChanged: render,
+		onResultsChanged: requestSessionSearchRender,
 	});
 	const companionStageLifecycle = createPetChatCompanionStageLifecycleController({
 		root,
@@ -1812,10 +1818,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			previousActiveElement instanceof HTMLElement
 			&& previousActiveElement.closest('[data-chat-session-search-dialog]'),
 		);
-		const previousSearchCursorPosition =
+		const previousSearchSelection =
 			previousActiveElement instanceof HTMLInputElement
 			&& previousActiveElement.matches('[data-chat-session-search]')
-				? previousActiveElement.selectionStart
+				? captureTextInputSelection(previousActiveElement)
 				: undefined;
 		const activeSession = getActiveSession();
 
@@ -1975,7 +1981,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		companionStageLifecycle.ensurePresenceCommandListener(companionStageSnapshot);
 		void companionStageLifecycle.sync(companionStageSnapshot, companionStageMountKeyNext);
 		if (shouldShowSessionSearch && shouldRestoreSessionSearchFocus) {
-			focusSessionSearchInput(previousSearchCursorPosition);
+			const nextSearchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
+			if (nextSearchInput && previousSearchSelection) {
+				restoreTextInputSelection(nextSearchInput, previousSearchSelection);
+			} else {
+				focusSessionSearchInput();
+			}
 		}
     if (preserveMessageScroll) {
       const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
@@ -2578,26 +2589,28 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		});
 
 		const searchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
-		let isSessionSearchComposing = false;
-		const commitSessionSearchInput = (input: HTMLInputElement): void => {
-			sessionSearch.commitQuery(input.value);
-			render();
-			focusSessionSearchInput();
-		};
-		searchInput?.addEventListener('compositionstart', () => {
-			isSessionSearchComposing = true;
-		});
-		searchInput?.addEventListener('compositionend', () => {
-			isSessionSearchComposing = false;
-			commitSessionSearchInput(searchInput);
-		});
-		searchInput?.addEventListener('input', (event) => {
-			if (isSessionSearchComposing || isComposingInputEvent(event)) {
-				return;
-			}
-
-			commitSessionSearchInput(searchInput);
-		});
+		if (searchInput) {
+			bindComposingTextInput(searchInput, {
+				signal: persistentLayoutBindings?.signal,
+				onCompositionStart: () => {
+					isSessionSearchComposing = true;
+				},
+				onCompositionEnd: () => {
+					isSessionSearchComposing = false;
+					if (pendingSessionSearchRender) {
+						pendingSessionSearchRender = false;
+						render();
+					}
+				},
+				onCommit: (input, selection) => {
+					pendingSessionSearchRender = false;
+					sessionSearch.commitQuery(input.value);
+					render();
+					const nextSearchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
+					if (nextSearchInput) restoreTextInputSelection(nextSearchInput, selection);
+				},
+			});
+		}
 		root.querySelector<HTMLElement>('[data-chat-session-search-close]')?.addEventListener('click', () => {
 			closeSessionSearchDialog({ clearQuery: true });
 			render();

@@ -2,6 +2,7 @@ import { openPetChatWindow } from "../shell/pet-chat-window";
 import type { ConsoleAiSettingsStateController, ConsoleAiSettingsPage } from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { createSelectMenuController } from "./select-menu";
+import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
 
 export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toastController, setAiSettingsPage,
 	setAiModelSearchQuery, setAiModelServiceFilter, setAiModelConfigurationFilter }: {
@@ -23,10 +24,18 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			}
 		}, { signal });
 	});
-	root.querySelector<HTMLInputElement>("[data-ai-model-search]")?.addEventListener("input", (event) => {
-		setAiModelSearchQuery((event.currentTarget as HTMLInputElement).value);
-		syncMarkup();
-	}, { signal });
+	const modelSearch = root.querySelector<HTMLInputElement>("[data-ai-model-search]");
+	if (modelSearch) {
+		bindComposingTextInput(modelSearch, {
+			signal,
+			onCommit: (input, selection) => {
+				setAiModelSearchQuery(input.value);
+				syncMarkup();
+				const nextSearch = root.querySelector<HTMLInputElement>("[data-ai-model-search]");
+				if (nextSearch) restoreTextInputSelection(nextSearch, selection);
+			},
+		});
+	}
 	root.querySelector<HTMLButtonElement>("[data-ai-model-clear-filters]")?.addEventListener("click", () => {
 		setAiModelSearchQuery(""); setAiModelServiceFilter(null); setAiModelConfigurationFilter(null);
 		syncMarkup();

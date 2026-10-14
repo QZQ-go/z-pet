@@ -104,6 +104,26 @@ describe("AI model overview console interactions", () => {
 		expect(rows(root)).toHaveLength(3);
 	});
 
+	it("keeps the model search mounted during input method composition", async () => {
+		const { root } = await mountOverview();
+		const initialSearch = search(root);
+		initialSearch.focus();
+		initialSearch.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+		initialSearch.value = "comp";
+		initialSearch.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+		expect(root.querySelector("[data-ai-model-search]")).toBe(initialSearch);
+		expect(rows(root)).toHaveLength(5);
+
+		initialSearch.value = "companion";
+		initialSearch.setSelectionRange(2, 6, "backward");
+		initialSearch.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "companion" }));
+		const committedSearch = search(root);
+		expect(committedSearch).not.toBe(initialSearch);
+		expect(rows(root)).toHaveLength(3);
+		expect(document.activeElement).toBe(committedSearch);
+		expect([committedSearch.selectionStart, committedSearch.selectionEnd, committedSearch.selectionDirection]).toEqual([2, 6, "backward"]);
+	});
+
 	it("uses the shared filter keyboard contract and restores trigger focus after Escape and selection", async () => {
 		const { root } = await mountOverview();
 		const initialMenu = filterMenu(root, "service");
