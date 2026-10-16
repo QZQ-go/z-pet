@@ -235,6 +235,40 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		]);
 	});
 
+	it('exposes expression-pop as the shared representative for head-pat templates', () => {
+		const viewModel = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '默认桌宠',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+		});
+
+		const userFeedback = viewModel.stateGroups.find((group) => group.id === 'user-feedback');
+		const headPat = userFeedback?.actions.find((action) => action.id === 'feedback-head-pat');
+		const groups = headPat?.templateOptionGroups ?? [];
+
+		expect(groups.map(({ scope, label }) => ({ scope, label }))).toEqual([
+			{ scope: 'slot-local', label: '当前动作组模板' },
+			{ scope: 'shared-representative', label: '共享代表模板' },
+			{ scope: 'cross-slot', label: '其他动作组模板' },
+		]);
+		expect(groups.find((group) => group.scope === 'slot-local')?.options.map((option) => option.id)).toEqual(
+			expect.arrayContaining(['happy-sway', 'notice-loop']),
+		);
+		expect(groups.find((group) => group.scope === 'shared-representative')?.options).toEqual([
+			{
+				id: 'expression-pop',
+				label: '弹起回落',
+				baseSlot: 'expression',
+			},
+		]);
+		expect(groups.find((group) => group.scope === 'cross-slot')?.options.map((option) => option.id)).toEqual(
+			expect.arrayContaining(['soft-breath']),
+		);
+		expect(headPat?.templateOptions).toEqual(expect.arrayContaining([
+			expect.objectContaining({ id: 'expression-pop', label: '弹起回落', baseSlot: 'expression' }),
+		]));
+	});
+
 	it('keeps technical ids out of user-facing labels', () => {
 		const viewModel = createPetActionOrchestrationWorkflowViewModel({
 			suiteName: '默认桌宠',

@@ -835,7 +835,7 @@ describe("action-editor-card", () => {
     );
 
     expect(tiptoeSelect?.selectedOptions[0]?.textContent?.trim()).toBe(
-      "强调弹出",
+      "弹起回落",
     );
     expect(
       getActionEditorActionCard(root, "rest-tiptoe").textContent,

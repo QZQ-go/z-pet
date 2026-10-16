@@ -502,13 +502,21 @@ function renderTriggerSourceOptgroup(
 }
 
 function renderTemplateOptionGroups(action: PetActionWorkflowActionGroup): string {
+	const selectedTemplateId = action.selectedAppliedActionId;
+	const hasSelectedOption = selectedTemplateId !== null
+		&& selectedTemplateId.length > 0
+		&& !action.templateOptions.some((option) => option.id === selectedTemplateId);
+	const unavailableOption = hasSelectedOption
+		? `<option value="${escapeHtml(selectedTemplateId)}" selected disabled data-action-workflow-unavailable-template="true">不可用：${escapeHtml(selectedTemplateId)}</option>`
+		: '';
+
 	if (action.templateOptionGroups.length === 0) {
-		return action.templateOptions
+		return unavailableOption + action.templateOptions
 			.map((option) => `<option value="${escapeHtml(option.id)}"${option.id === action.selectedAppliedActionId ? ' selected' : ''}>${escapeHtml(option.label)}</option>`)
 			.join('');
 	}
 
-	return action.templateOptionGroups
+	return unavailableOption + action.templateOptionGroups
 		.map((group) => `<optgroup label="${escapeHtml(group.label)}">${group.options
 			.map((option) => `<option value="${escapeHtml(option.id)}"${option.id === action.selectedAppliedActionId ? ' selected' : ''}>${escapeHtml(option.label)}</option>`)
 			.join('')}</optgroup>`)
@@ -545,7 +553,10 @@ function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, ed
 		? `<output data-action-workflow-duration-output="${action.id}">${action.duration}</output>`
 		: '';
 	const templateOptionGroups = renderTemplateOptionGroups(action);
-	const templateControl = action.canEditTemplate && action.templateOptions.length > 0
+	const hasExplicitUnavailableTemplate = action.selectedAppliedActionId !== null
+		&& action.selectedAppliedActionId.length > 0
+		&& !action.templateOptions.some((option) => option.id === action.selectedAppliedActionId);
+	const templateControl = action.canEditTemplate && (action.templateOptions.length > 0 || hasExplicitUnavailableTemplate)
 		? `<select class="pet-ui-select" data-action-workflow-template="${action.id}" aria-label="动作模板">
 				${action.usesSystemDefault ? `<option value=""${action.selectedAppliedActionId === null ? ' selected' : ''}>默认待机</option>` : ''}
 				${templateOptionGroups}

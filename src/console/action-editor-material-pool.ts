@@ -207,6 +207,15 @@ export function renderActionEditorMaterialPoolPage({
   const idleDefaultOption = summary.usesSystemDefault
     ? '<option value="" selected>默认待机</option>'
     : "";
+  const selectedTemplateId = summary.selectedAppliedActionId;
+  const hasExplicitUnavailableTemplate = selectedTemplateId !== null
+    && selectedTemplateId.length > 0
+    && !summary.availableAppliedActions.some(
+      (action) => action.id === selectedTemplateId,
+    );
+  const unavailableTemplateOption = hasExplicitUnavailableTemplate
+    ? `<option value="${escapeHtml(selectedTemplateId)}" selected disabled data-action-editor-unavailable-template="true">不可用：${escapeHtml(selectedTemplateId)}</option>`
+    : "";
 
   const advancedInspectorMarkup = showAdvancedInspector
     ? `
@@ -224,16 +233,16 @@ export function renderActionEditorMaterialPoolPage({
 							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
 						</div>
 						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-							${
-                summary.availableAppliedActions.length === 0
-                  ? `<option value="" selected>该动作组尚未注册模板</option>`
-                  : `${idleDefaultOption}${summary.availableAppliedActions
-                      .map(
-                        (action) =>
-                          `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-                      )
-                      .join("")}`
-              }
+							${unavailableTemplateOption}${idleDefaultOption}${
+								summary.availableAppliedActions.length === 0
+									? '<option value="" selected>该动作组尚未注册模板</option>'
+									: summary.availableAppliedActions
+										.map(
+											(action) =>
+												`<option value="${escapeHtml(action.id)}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${escapeHtml(action.label)}</option>`,
+										)
+										.join("")
+							}}
 						</select>
 						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
 					</label>

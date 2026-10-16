@@ -581,7 +581,7 @@ describe("pet-runtime", () => {
     );
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("强调弹出");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("弹起回落");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "alert-pop scale-pulse",
     );
@@ -589,7 +589,7 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("强调弹出");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("弹起回落");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "alert-pop scale-pulse",
     );

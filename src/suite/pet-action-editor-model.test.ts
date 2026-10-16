@@ -796,11 +796,11 @@ describe("pet-action-editor-model", () => {
 
 	it("exposes basic LLM-controlled expression action templates", () => {
 		const expectations = [
-			["expression", "expression-pop", "强调弹出"],
+			["expression", "expression-pop", "弹起回落"],
 			["expression-singing", "expression-singing-pop", "探头显现"],
 			["expression-crying", "expression-crying-pop", "停顿歪头弹出"],
 			["expression-angry", "expression-angry-pop", "强力回弹歪头"],
-			["expression-happy", "expression-pop", "强调弹出"],
+			["expression-happy", "expression-pop", "弹起回落"],
 			["expression-sleepy", "expression-crying-pop", "停顿歪头弹出"],
 			["expression-smug", "expression-singing-pop", "探头显现"],
 			["expression-confused", "expression-crying-pop", "停顿歪头弹出"],
@@ -885,8 +885,8 @@ describe("pet-action-editor-model", () => {
 				selectedAppliedActionId: "expression-pop",
 			},
 				summary: {
-					runtimeActionSummary: "当前模板：强调弹出",
-					selectedAppliedActionLabel: "强调弹出",
+					runtimeActionSummary: "当前模板：弹起回落",
+					selectedAppliedActionLabel: "弹起回落",
 					selectedTemplatePlaybackType: "once",
 					selectedTemplatePlaybackLabel: "单次播放",
 					previewRuntimePlaybackType: "once",
@@ -907,7 +907,7 @@ describe("pet-action-editor-model", () => {
 				selectedTemplatePlaybackLabel: "循环播放",
 			},
 		});
-		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("强调弹出");
+		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("弹起回落");
 		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("强力回弹歪头");
 		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
 			id: "smug-tilt",

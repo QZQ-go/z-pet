@@ -35,7 +35,7 @@ describe('createPetOrchestrator', () => {
 		expect(orchestrator.getCurrentAppliedAction()).toBeNull();
 	});
 
-	it.each(['expression-singing-pop', 'notice-pop'])('keeps an explicitly selected head-pat %s as a once action', (id) => {
+	it.each(['expression-singing-pop', 'expression-pop'])('keeps an explicitly selected head-pat %s as a once action', (id) => {
 		const orchestrator = createPetOrchestrator({
 			initialMode: 'idle',
 			selectedAppliedActionIds: { 'feedback-head-pat': id },
@@ -46,6 +46,18 @@ describe('createPetOrchestrator', () => {
 			mode: 'feedback-head-pat',
 			playbackMode: 'once',
 		});
+	});
+
+	it.each([
+		['double-take', 'feedback-phone-call'],
+		['notice-pop', 'feedback-head-pat'],
+	] as const)('does not apply retired builtin %s when explicitly selected for %s', (id, target) => {
+		const orchestrator = createPetOrchestrator({
+			initialMode: 'idle',
+			selectedAppliedActionIds: { [target]: id },
+		});
+
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target }).appliedAction).toBeNull();
 	});
 
 	it('uses a suite-owned template for a selected target mode', () => {
@@ -106,7 +118,7 @@ describe('createPetOrchestrator', () => {
       returnTo: 'idle',
 		appliedAction: expect.objectContaining({
 			reviewActionId: 'expression-pop',
-			label: '强调弹出',
+				label: '弹起回落',
 		}),
     });
     expect(orchestrator.getMode()).toBe('rest-tiptoe');

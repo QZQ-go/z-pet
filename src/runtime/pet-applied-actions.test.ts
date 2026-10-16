@@ -31,7 +31,7 @@ describe('pet-applied-actions', () => {
 	it('keeps every runtime builtin copy on the same preset cadence and completion rules', () => {
 		const definitions = getBuiltInPetActionTemplateDefinitions();
 		const runtimeTemplates = getRuntimeActionTemplateCatalog();
-		expect(runtimeTemplates).toHaveLength(12);
+		expect(runtimeTemplates).toHaveLength(10);
 		for (const original of runtimeTemplates) {
 			const source = definitions.find((definition) => definition.id === original.reviewActionId)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${source.id}-copy` })!;
@@ -98,12 +98,12 @@ describe('pet-applied-actions', () => {
 		]);
 		expect(getAppliedPetActionsForMode('feedback-head-pat').map((action) => action.reviewActionId)).toEqual([
 			'happy-sway',
-			'notice-pop',
+			'expression-pop',
 			'notice-loop',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('feedback-phone-call').map((action) => action.reviewActionId)).toEqual([
-			'double-take',
+			'expression-pop',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('feedback-thinking').map((action) => action.reviewActionId)).toEqual([
@@ -160,6 +160,7 @@ describe('pet-applied-actions', () => {
 		expect(resolveDefaultAppliedActionIdForMode('feedback-shy')).toBe('smug-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-thinking')).toBe('thinking-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-head-pat')).toBe('happy-sway');
+		expect(resolveDefaultAppliedActionIdForMode('feedback-phone-call')).toBe('expression-pop');
 		expect(resolveDefaultAppliedActionIdForMode('rest-looking')).toBe('expression-singing-pop');
 		expect(resolveDefaultAppliedActionIdForMode('expression')).toBe('expression-pop');
 		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('expression-angry-pop');
@@ -233,6 +234,8 @@ describe('pet-applied-actions', () => {
 
 	it('does not replace an explicit missing template with a default action', () => {
 		expect(getAppliedPetActionForMode('feedback-shy', 'missing-template')).toBeNull();
+		expect(adaptAppliedPetActionForMode('double-take', 'feedback-phone-call')).toBeNull();
+		expect(adaptAppliedPetActionForMode('notice-pop', 'feedback-head-pat')).toBeNull();
 	});
 
 	it('uses registry precedence for duplicate and reserved catalog ids', () => {

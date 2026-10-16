@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07（canonical builder parity、素材身份优先级与 Hatch provenance 校验）
-> 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化
+> 最后更新：2026-10-16（动作模板合并、旧模板 ID 失效边界与 package migration 语义）
+> 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
 
@@ -274,7 +274,7 @@ my-pet/
 
 - `metadata`：包级公开展示信息，包括 id、name、author、version 和 description；`metadata.id` 不参与本机 namespace、覆盖或去重。
 - `actionGroups`：`version: 2` canonical action groups，可携带素材池、`durationMs`、`selectedAppliedActionId` 和 package asset refs
-- `actionTemplates` 与 `actionTemplatePlaybackVersion: 2`：携带套组自有模板及显式播放语义。新导出始终保留版本标记；缺失标记的旧包在导入时迁移旧摸头循环，历史 `peek-out` / 默认选择转为 `happy-sway`，`notice-pop` 转为 `notice-loop`，其他 once 模板生成独立 loop 副本。版本 2 的选择直接遵循模板定义，不再次迁移；未知版本拒绝导入。
+- `actionTemplates` 与 `actionTemplatePlaybackVersion: 2`：携带套组自有模板及显式播放语义。新导出始终保留版本标记；缺失标记的旧包在导入时迁移旧摸头循环，历史 `peek-out` / 默认选择转为 `happy-sway`，其他仍可解析的 once 模板在该摸头动作组中生成独立 loop 副本。已退役的 `double-take` / `notice-pop` 保留为不可用显式引用，不转为 `notice-loop` 或 `expression-pop`，不生成专用副本；动作组、素材、触发、停留和回落配置仍保留，用户可在导入后重选有效模板。版本 2 的选择直接遵循模板定义，不再次迁移；未知版本拒绝导入。
 - `actionRoutes`：`version: 1` canonical trigger、pool 和 completion routes
 - `galleryItems`
 - `aiPersona`

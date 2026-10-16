@@ -109,7 +109,7 @@ describe("action-templates-view-model", () => {
 				motion: { effectPresets: ["peek-hide-reveal", "micro-tilt"], playbackType: "once", motionCycleMs: 1500, timingPolicy: "preset" },
 			}],
 		});
-		for (const id of ["expression-singing-pop", "notice-pop", "user/copied-peek"]) {
+		for (const id of ["expression-singing-pop", "expression-pop", "user/copied-peek"]) {
 			const template = findTemplate(viewModel, id);
 			expect(template.timingPolicy).toBe("preset");
 			expect(template.runtime.playbackBySlot).toMatchObject({
@@ -128,6 +128,7 @@ describe("action-templates-view-model", () => {
 			});
 		}
 		expect(findTemplate(viewModel, "expression-singing-pop")).toMatchObject({ label: "探头显现" });
+		expect(findTemplate(viewModel, "expression-pop")).toMatchObject({ label: "弹起回落" });
 		expect(findTemplate(viewModel, "happy-sway")).toMatchObject({ label: "快乐摇摆" });
 		expect(findTemplate(viewModel, "expression-singing-pop").runtime.motionDurationBySlot).toMatchObject({
 			working: 900,
@@ -141,12 +142,12 @@ describe("action-templates-view-model", () => {
 			actionGroupSettings: {},
 		});
 
-		expect(viewModel.allTemplates).toHaveLength(17);
+		expect(viewModel.allTemplates).toHaveLength(15);
 		expect(viewModel.allTemplates.map((template) => template.id)).toEqual(
 			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "expression-angry-pop"]),
 		);
 
-		expect(viewModel.exhibitTemplates).toHaveLength(12);
+		expect(viewModel.exhibitTemplates).toHaveLength(10);
 		expect(viewModel.exhibitTemplates.every((template) => template.runtime.registered)).toBe(true);
 		expect(
 			viewModel.exhibitTemplates.every(
@@ -155,6 +156,9 @@ describe("action-templates-view-model", () => {
 		).toBe(true);
 		expect(viewModel.exhibitTemplates.map((template) => template.id)).not.toEqual(
 			expect.arrayContaining(UNREGISTERED_TEMPLATE_IDS),
+		);
+		expect(viewModel.allTemplates.map((template) => template.id)).not.toEqual(
+			expect.arrayContaining(["double-take", "notice-pop"]),
 		);
 
 		for (const template of viewModel.exhibitTemplates) {

@@ -330,15 +330,15 @@ describe('pet-runtime boundary composition', () => {
 			mode: 'feedback-phone-call';
 			triggerType: 'manual';
 			label: string;
-			effectPresets: readonly ['alert-pop', 'freeze-then-release'];
+			effectPresets: readonly ['alert-pop', 'scale-pulse'];
 			playbackMode: 'once';
 			definition: {
 				schemaVersion: 1;
-				id: 'double-take';
+				id: 'expression-pop';
 				display: { label: string; description: string };
 				baseSlot: 'feedback-phone-call';
 				motion: {
-					effectPresets: readonly ['alert-pop', 'freeze-then-release'];
+					effectPresets: readonly ['alert-pop', 'scale-pulse'];
 					motionCycleMs: 1200;
 					playbackType: 'once';
 				};
@@ -347,19 +347,19 @@ describe('pet-runtime boundary composition', () => {
 		} | null = null;
 
 		const feedbackPhoneCallAction = {
-			reviewActionId: 'double-take',
+			reviewActionId: 'expression-pop',
 			mode: 'feedback-phone-call' as const,
 			triggerType: 'manual' as const,
-			label: '嘿！',
-			effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+			label: '弹起回落',
+			effectPresets: ['alert-pop', 'scale-pulse'] as const,
 			playbackMode: 'once' as const,
 			definition: {
 				schemaVersion: 1 as const,
-				id: 'double-take' as const,
-				display: { label: '嘿！', description: '测试用动作。' },
+				id: 'expression-pop' as const,
+				display: { label: '弹起回落', description: '测试用动作。' },
 				baseSlot: 'feedback-phone-call' as const,
 				motion: {
-					effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+					effectPresets: ['alert-pop', 'scale-pulse'] as const,
 					motionCycleMs: 1200 as const,
 					playbackType: 'once' as const,
 				},

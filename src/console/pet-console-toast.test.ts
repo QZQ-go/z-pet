@@ -21,7 +21,7 @@ describe('pet-console-toast', () => {
 
 		const firstToastId = controller.show({
 			title: '动作模板已更新',
-			message: '摸头反馈改为 注意到你。',
+			message: '摸头反馈改为 弹起回落。',
 		});
 		controller.show({
 			title: '动作组设置已保存',
@@ -53,7 +53,7 @@ describe('pet-console-toast', () => {
 		expect(firstToast?.querySelector('.pet-ui-toast__title')?.classList.contains('pet-console-toast__title')).toBe(true);
 		expect(firstToast?.querySelector('.pet-ui-toast__title')?.textContent).toBe('动作模板已更新');
 		expect(firstToast?.querySelector('.pet-ui-toast__message')?.classList.contains('pet-console-toast__message')).toBe(true);
-		expect(firstToast?.querySelector('.pet-ui-toast__message')?.textContent).toBe('摸头反馈改为 注意到你。');
+		expect(firstToast?.querySelector('.pet-ui-toast__message')?.textContent).toBe('摸头反馈改为 弹起回落。');
 		expect(firstToast?.querySelector('.pet-ui-toast__actions')?.classList.contains('pet-console-toast__actions')).toBe(true);
 		expect(firstToast?.querySelector('.pet-ui-toast__action')).toBeNull();
 		expect(host.querySelector('[data-tone="success"] .pet-ui-toast__eyebrow')?.textContent).toBe('已保存');

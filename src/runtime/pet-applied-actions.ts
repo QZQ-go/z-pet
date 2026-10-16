@@ -60,7 +60,7 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	'rest-popsicle': 'sleepy-float',
 	'feedback-head-pat': 'happy-sway',
 	'feedback-shy': 'smug-tilt',
-	'feedback-phone-call': 'double-take',
+	'feedback-phone-call': 'expression-pop',
 	'feedback-thinking': 'thinking-tilt',
 	expression: 'expression-pop',
 	'expression-singing': 'expression-singing-pop',
@@ -79,6 +79,8 @@ const SHARED_APPLIED_ACTION_IDS_BY_MODE: Partial<Record<PetMode, readonly string
 	'rest-tiptoe': ['expression-pop'],
 	'rest-looking': ['expression-singing-pop'],
 	'feedback-shy': ['expression-angry-pop'],
+	'feedback-head-pat': ['expression-pop'],
+	'feedback-phone-call': ['expression-pop'],
 };
 
 const BUILT_IN_TEMPLATE_REGISTRY = createPetActionTemplateRegistry();

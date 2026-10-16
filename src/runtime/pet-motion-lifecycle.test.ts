@@ -9,15 +9,15 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 		reviewActionId: 'expression-pop',
 		mode: 'rest-tiptoe',
 		triggerType: 'automatic',
-		label: '强调弹出',
+		label: '弹起回落',
 		effectPresets: ['alert-pop', 'scale-pulse'],
 		playbackMode: 'once',
 		definition: {
 			schemaVersion: 1,
 			id: 'expression-pop',
 			display: {
-				label: '强调弹出',
-				englishName: 'accent expression pop',
+				label: '弹起回落',
+				englishName: 'pop and settle',
 				description: 'test action',
 			},
 			baseSlot: 'rest-tiptoe',
@@ -41,8 +41,8 @@ describe('pet motion lifecycle', () => {
 		['expression-singing-pop', 'expression-crying', 1200],
 		['expression-singing-pop', 'rest-looking', 1200],
 		['expression-singing-pop', 'working', 900],
-		['notice-pop', 'feedback-head-pat', 1100],
-		['notice-pop', 'expression-crying', 1100],
+		['expression-pop', 'feedback-head-pat', 1200],
+		['expression-pop', 'expression-crying', 1200],
 	] as const)('completes %s and its preset copy together in %s', (id, mode, durationMs) => {
 		vi.useFakeTimers();
 		try {

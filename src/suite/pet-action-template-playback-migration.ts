@@ -19,7 +19,6 @@ export function migratePetSuiteActionTemplatePlayback<T extends PetSuite>(suite:
   const existingIds = new Set(registry.entries.map((entry) => entry.definition.id));
   function migrateSelection(id: string | null): string | null {
     if (id === null || id === 'peek-out') return 'happy-sway';
-    if (id === 'notice-pop') return 'notice-loop';
     const previous = selectedIds.get(id);
     if (previous) return previous;
     const source = registry.get(id);

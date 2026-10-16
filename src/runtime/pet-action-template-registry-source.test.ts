@@ -7,9 +7,9 @@ import { PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE } from './pet-action-template
 describe('action template registry source boundary', () => {
 	it('preserves the frozen baseline while registering distinct loop templates', () => {
 		const entries = getBuiltInPetActionTemplateEntries();
-		expect(entries).toHaveLength(17);
-		expect(PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE).toHaveLength(15);
-		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(12);
+		expect(entries).toHaveLength(15);
+		expect(PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE).toHaveLength(13);
+		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(10);
 		expect(entries.filter((entry) => !entry.runtimeRegistered && !entry.isFallbackAnchor)).toHaveLength(4);
 		expect(entries.filter((entry) => entry.isFallbackAnchor)).toHaveLength(1);
 		for (const expected of PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE) {
@@ -54,6 +54,19 @@ describe('action template registry source boundary', () => {
 			definition: {
 				display: { label: '探头显现', englishName: 'peek out' },
 				motion: { effectPresets: ['scale-pulse', 'micro-tilt'], playbackType: 'once' },
+			},
+			runtimeRegistered: true,
+		});
+		expect(entries.find((entry) => entry.definition.id === 'double-take')).toBeUndefined();
+		expect(entries.find((entry) => entry.definition.id === 'notice-pop')).toBeUndefined();
+		expect(entries.find((entry) => entry.definition.id === 'expression-pop')).toMatchObject({
+			definition: {
+				display: {
+					label: '弹起回落',
+					englishName: 'pop and settle',
+					description: '放大并向上弹起，再轻轻回弹，恢复原位。',
+				},
+				motion: { effectPresets: ['alert-pop', 'scale-pulse'], playbackType: 'once', motionCycleMs: 1200 },
 			},
 			runtimeRegistered: true,
 		});

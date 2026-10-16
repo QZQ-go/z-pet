@@ -759,19 +759,29 @@ function renderActionEditorActionGroupActions({
 function renderActionTemplateOptions(
   summary: PetActionEditorActionGroupSummary,
 ): string {
-  if (summary.availableAppliedActions.length === 0) {
-    return '<option value="" selected>该动作组尚未注册模板</option>';
-  }
-
   const renderOption = (action: { id: string; label: string }): string =>
     `<option value="${escapeHtml(action.id)}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${escapeHtml(action.label)}</option>`;
 
-  const groups = summary.templateCandidateGroups ?? [];
-  if (groups.length === 0) {
-    return summary.availableAppliedActions.map(renderOption).join("");
+  // Keep a stale explicit reference round-trippable while making the repair
+  // path visible. Duration/material edits must not silently clear it.
+  const selectedId = summary.selectedAppliedActionId;
+  const hasSelectedOption = selectedId !== null
+    && selectedId.length > 0
+    && !summary.availableAppliedActions.some((action) => action.id === selectedId);
+  const unavailableOption = hasSelectedOption
+    ? `<option value="${escapeHtml(selectedId)}" selected disabled data-action-editor-unavailable-template="true">不可用：${escapeHtml(selectedId)}</option>`
+    : "";
+
+  if (summary.availableAppliedActions.length === 0) {
+    return unavailableOption || '<option value="" selected>该动作组尚未注册模板</option>';
   }
 
-  return groups
+  const groups = summary.templateCandidateGroups ?? [];
+  if (groups.length === 0) {
+    return unavailableOption + summary.availableAppliedActions.map(renderOption).join("");
+  }
+
+  return unavailableOption + groups
     .map(
       (group) =>
         `<optgroup label="${escapeHtml(group.label)}">${group.options.map(renderOption).join("")}</optgroup>`,
@@ -828,11 +838,7 @@ function renderActionEditorAdvancedControls({
 							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
 						</div>
 						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-							${
-            summary.availableAppliedActions.length === 0
-              ? `<option value="" selected>该动作组尚未注册模板</option>`
-              : `${idleDefaultOption}${renderActionTemplateOptions(summary)}`
-          }
+							${idleDefaultOption}${renderActionTemplateOptions(summary)}
 						</select>
 					</label>
 					<span class="${PET_CONSOLE_UI_CLASSES.fieldHint} pet-action-editor-action-card__primary-hint">${escapeHtml(`时长会同步保存；${actionFieldHint}`)}</span>

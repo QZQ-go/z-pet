@@ -522,12 +522,13 @@ describe("action-templates-page", () => {
 
 		// Switch to another template on the same slot, then replay: the page
 		// auto-plays the current selection instead of retaining the stale request.
-		clickTemplateCard(host, "notice-pop");
+		clickTemplateCard(host, "expression-pop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).toContain("alert-pop");
 		expect(stage(host).getAttribute("data-pet-effect-presets")).not.toContain("peek-hide-reveal");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
+		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toContain("弹起回落");
 		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("单次播放");
 		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 		vi.advanceTimersByTime(1500);

@@ -399,6 +399,72 @@ describe("action-editor-duration-template", () => {
 		expect(actionCard.textContent).toContain("轻轻歪头");
 	});
 
+	it.each([
+		["notice-pop", "feedback-head-pat"],
+		["double-take", "feedback-phone-call"],
+	] as const)("round-trips retired template %s while editing %s duration", async (retiredId, actionGroupId) => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {
+				[actionGroupId]: {
+					durationMs: 7000,
+					selectedAppliedActionId: retiredId,
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const detail = openActionGroupDetail(root, actionGroupId);
+		const durationInput = detail.querySelector<HTMLInputElement>(
+			`[data-action-editor-duration="${actionGroupId}"]`,
+		);
+		const actionTemplateSelect = detail.querySelector<HTMLSelectElement>(
+			`[data-action-editor-action-template="${actionGroupId}"]`,
+		);
+		const unavailableOption = detail.querySelector<HTMLOptionElement>(
+			"[data-action-editor-unavailable-template]",
+		);
+
+		if (!durationInput || !actionTemplateSelect || !unavailableOption) {
+			throw new Error(`Expected ${actionGroupId} stale-template controls to mount`);
+		}
+
+		expect(actionTemplateSelect.value).toBe(retiredId);
+		expect(unavailableOption.value).toBe(retiredId);
+		expect(unavailableOption.disabled).toBe(true);
+		expect(unavailableOption.textContent?.trim()).toBe(`不可用：${retiredId}`);
+
+		durationInput.value = "7500";
+		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
+		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		expect(readSandboxPreferences(storage).actionEditorActionGroupSettings[actionGroupId]).toEqual({
+			durationMs: 7500,
+			selectedAppliedActionId: retiredId,
+		});
+
+		actionTemplateSelect.value = "expression-pop";
+		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		expect(readSandboxPreferences(storage).actionEditorActionGroupSettings[actionGroupId]).toEqual({
+			durationMs: 7500,
+			selectedAppliedActionId: "expression-pop",
+		});
+	});
+
 
 	it("updates the current actionEditor action card in place when changing an action template", async () => {
 		const root = document.createElement("div");

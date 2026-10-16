@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07
-> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛
+> 最后更新：2026-10-16
+> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化
 
 ## 职责
 
@@ -269,7 +269,7 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 - `working` 的 once 入场按 effect presets 中最长的实际动效时长完成，动画投影复用同一 duration resolver；默认 `expression-angry-pop` 在 900ms 交给基础动效，不等待模板 1200ms 完成预算中的静态保持。无 preset 时保留模板时长；其他模式、loop 播放和动作组 / presence 持续时间沿用原契约；
 - 用 completion key 避免同一 once action 在重复 render 时重启 timer；
 - 用 stale token 忽略被后续 action 替换后的旧完成回调；
-- 按模板声明判断 once / loop，不因 manual `feedback-head-pat` 改变轨迹；快乐摇摆与轻快回应以独立 loop 模板保留旧循环效果，探头显现与注意到你在所有槽位都按 once 完成。
+- 按模板声明判断 once / loop，不因 manual `feedback-head-pat` 改变轨迹；快乐摇摆与轻快回应以独立 loop 模板保留旧循环效果，探头显现与弹起回落在所有有效槽位都按 once 完成。
 
 `src/runtime/pet-runtime-renderer.ts` 只消费 runtime 注入的 `resolveLivePlaybackMode()`，并把结果同步到 `data-pet-playback-mode`。renderer 不应重新拥有 once completion callback、timer 或 handoff 语义。
 
