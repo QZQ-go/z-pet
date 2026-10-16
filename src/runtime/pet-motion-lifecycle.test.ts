@@ -37,10 +37,10 @@ describe('pet motion lifecycle', () => {
 		['expression-angry-pop', 'working', 900],
 		['expression-angry-pop', 'rest-phone', 1200],
 		['expression-crying-pop', 'working', 1200],
-		['peek-out', 'feedback-head-pat', 1500],
-		['peek-out', 'expression-crying', 1500],
-		['peek-out', 'rest-looking', 1500],
-		['peek-out', 'working', 1100],
+		['expression-singing-pop', 'feedback-head-pat', 1200],
+		['expression-singing-pop', 'expression-crying', 1200],
+		['expression-singing-pop', 'rest-looking', 1200],
+		['expression-singing-pop', 'working', 900],
 		['notice-pop', 'feedback-head-pat', 1100],
 		['notice-pop', 'expression-crying', 1100],
 	] as const)('completes %s and its preset copy together in %s', (id, mode, durationMs) => {
@@ -191,7 +191,7 @@ describe('pet motion lifecycle', () => {
 		});
 
 		lifecycle.syncAppliedAction(createAction({
-			reviewActionId: 'peek-out',
+			reviewActionId: 'expression-singing-pop',
 			mode: 'feedback-head-pat',
 			triggerType: 'manual',
 			playbackMode: 'once',
@@ -200,9 +200,9 @@ describe('pet motion lifecycle', () => {
 		vi.advanceTimersByTime(1199);
 		expect(completed).toEqual([]);
 		vi.advanceTimersByTime(1);
-		expect(completed).toEqual(['peek-out']);
+		expect(completed).toEqual(['expression-singing-pop']);
 		vi.advanceTimersByTime(5000);
-		expect(completed).toEqual(['peek-out']);
+		expect(completed).toEqual(['expression-singing-pop']);
 		vi.useRealTimers();
 	});
 });

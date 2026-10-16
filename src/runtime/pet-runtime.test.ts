@@ -693,11 +693,11 @@ describe("pet-runtime", () => {
       state: { mode: "feedback-head-pat" },
       appearance: createTestAppearance(),
       selectedAppliedActionIds: {
-        "feedback-head-pat": "peek-out",
+        "feedback-head-pat": "expression-singing-pop",
       },
     });
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-singing-pop");
 
     await runtime.dispatch({
       type: "update-selected-applied-actions",
@@ -706,7 +706,7 @@ describe("pet-runtime", () => {
       },
     });
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-singing-pop");
   });
 
   it("hydrates a suite-owned template through action-group updates", async () => {
@@ -833,8 +833,8 @@ describe("pet-runtime", () => {
   });
 
   it.each([
-    ["peek-out", "feedback-head-pat", "once"],
-    ["peek-out", "expression-crying", "once"],
+    ["expression-singing-pop", "feedback-head-pat", "once"],
+    ["expression-singing-pop", "expression-crying", "once"],
     ["happy-sway", "feedback-head-pat", "loop"],
     ["happy-sway", "expression-crying", "loop"],
   ] as const)("plays %s in %s with its authored %s completion behavior", async (templateId, mode, playbackMode) => {
@@ -858,9 +858,10 @@ describe("pet-runtime", () => {
     expect(await runtime.dispatch({ type: "play-action-group", actionToken: mode })).toMatchObject({ status: "accepted", mode });
     expect(harness.stage.dataset.petAppliedActionId).toBe(templateId);
     expect(harness.stage.dataset.petPlaybackMode).toBe(playbackMode);
-    expect(harness.stage.dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+    expect(harness.stage.dataset.petEffectPresets).toBe(templateId === "expression-singing-pop" ? "scale-pulse micro-tilt" : "peek-hide-reveal micro-tilt");
 
-    await vi.advanceTimersByTimeAsync(1_499);
+    const completionLeadMs = templateId === "expression-singing-pop" ? 1_199 : 1_499;
+    await vi.advanceTimersByTimeAsync(completionLeadMs);
     expect(harness.stage.dataset.petAppliedActionId).toBe(templateId);
 
     await vi.advanceTimersByTimeAsync(1);

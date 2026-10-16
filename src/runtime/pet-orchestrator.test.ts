@@ -35,7 +35,7 @@ describe('createPetOrchestrator', () => {
 		expect(orchestrator.getCurrentAppliedAction()).toBeNull();
 	});
 
-	it.each(['peek-out', 'notice-pop'])('keeps an explicitly selected head-pat %s as a once action', (id) => {
+	it.each(['expression-singing-pop', 'notice-pop'])('keeps an explicitly selected head-pat %s as a once action', (id) => {
 		const orchestrator = createPetOrchestrator({
 			initialMode: 'idle',
 			selectedAppliedActionIds: { 'feedback-head-pat': id },

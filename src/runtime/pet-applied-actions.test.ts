@@ -31,7 +31,7 @@ describe('pet-applied-actions', () => {
 	it('keeps every runtime builtin copy on the same preset cadence and completion rules', () => {
 		const definitions = getBuiltInPetActionTemplateDefinitions();
 		const runtimeTemplates = getRuntimeActionTemplateCatalog();
-		expect(runtimeTemplates).toHaveLength(13);
+		expect(runtimeTemplates).toHaveLength(12);
 		for (const original of runtimeTemplates) {
 			const source = definitions.find((definition) => definition.id === original.reviewActionId)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${source.id}-copy` })!;
@@ -54,9 +54,9 @@ describe('pet-applied-actions', () => {
 	});
 
 	it.each([
-		['peek-out', '探头显现', 'once'],
-		['happy-sway', '快乐摇摆', 'loop'],
-	] as const)('keeps %s playback and motion presets stable across action groups', (id, label, playbackMode) => {
+		['expression-singing-pop', '探头显现', 'once', ['scale-pulse', 'micro-tilt']],
+		['happy-sway', '快乐摇摆', 'loop', ['peek-hide-reveal', 'micro-tilt']],
+	] as const)('keeps %s playback and motion presets stable across action groups', (id, label, playbackMode, effectPresets) => {
 		for (const mode of ['feedback-head-pat', 'expression-crying', 'rest-looking', 'working'] as const) {
 			const action = adaptAppliedPetActionForMode(id, mode)!;
 			expect(action).toMatchObject({
@@ -64,7 +64,7 @@ describe('pet-applied-actions', () => {
 				mode,
 				label,
 				playbackMode,
-				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+				effectPresets,
 			});
 			expect(resolveAppliedActionLivePlaybackMode(action)).toBe(playbackMode);
 		}
@@ -93,12 +93,11 @@ describe('pet-applied-actions', () => {
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('rest-looking').map((action) => action.reviewActionId)).toEqual([
-			'peek-out',
+			'expression-singing-pop',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('feedback-head-pat').map((action) => action.reviewActionId)).toEqual([
 			'happy-sway',
-			'peek-out',
 			'notice-pop',
 			'notice-loop',
 			'soft-breath',
@@ -161,7 +160,7 @@ describe('pet-applied-actions', () => {
 		expect(resolveDefaultAppliedActionIdForMode('feedback-shy')).toBe('smug-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-thinking')).toBe('thinking-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-head-pat')).toBe('happy-sway');
-		expect(resolveDefaultAppliedActionIdForMode('rest-looking')).toBe('peek-out');
+		expect(resolveDefaultAppliedActionIdForMode('rest-looking')).toBe('expression-singing-pop');
 		expect(resolveDefaultAppliedActionIdForMode('expression')).toBe('expression-pop');
 		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('expression-angry-pop');
 	});

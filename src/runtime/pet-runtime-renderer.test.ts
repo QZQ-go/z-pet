@@ -351,16 +351,16 @@ describe('pet-runtime-renderer', () => {
 			animateFlip: false,
 			from: 'feedback-head-pat',
 			appliedAction: {
-				reviewActionId: 'peek-out',
+				reviewActionId: 'expression-singing-pop',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
 				label: '探头显现',
-				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+				effectPresets: ['scale-pulse', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: createTestTemplateDefinition({
-					id: 'peek-out', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
-					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
+					id: 'expression-singing-pop', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
+					baseSlot: 'expression-singing', effectPresets: ['scale-pulse', 'micro-tilt'],
+					motionCycleMs: 1200, playbackType: 'once', notes: '测试用动作。',
 				}),
 			},
 		});
@@ -393,22 +393,22 @@ describe('pet-runtime-renderer', () => {
 			animateFlip: false,
 			from: 'feedback-head-pat',
 			appliedAction: {
-				reviewActionId: 'peek-out',
+				reviewActionId: 'expression-singing-pop',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
 				label: '探头显现',
-				effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
+				effectPresets: ['scale-pulse', 'micro-tilt', 'alert-pop'],
 				playbackMode: 'once',
 				definition: createTestTemplateDefinition({
-					id: 'peek-out', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
-					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
-					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
+					id: 'expression-singing-pop', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
+					baseSlot: 'expression-singing', effectPresets: ['scale-pulse', 'micro-tilt', 'alert-pop'],
+					motionCycleMs: 1200, playbackType: 'once', notes: '测试用动作。',
 				}),
 			},
 		});
 
-		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
-		expect(harness.stage.dataset.petEffectPresets).toBe('micro-tilt');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('expression-singing-pop');
+		expect(harness.stage.dataset.petEffectPresets).toBe('scale-pulse micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
 	});
 

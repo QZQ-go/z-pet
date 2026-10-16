@@ -72,9 +72,9 @@
 
 `actionTemplatePlaybackVersion: 2` 随套组新建、复制、导入导出与顶层投影保留。
 缺少该标记的旧套组读取时一次性将 head-pat 的隐式循环物化为显式模板：
-默认 / peek-out 转为 happy-sway，notice-pop 转为 notice-loop，其他 once
+默认 / 历史 peek-out 转为 happy-sway，notice-pop 转为 notice-loop，其他 once
 引用保留为套组级循环副本。原模板在其他槽位继续 once，已有素材、时长、
-触发和 V2 素材身份不变。带版本 2 的新 peek-out / notice-pop 选择不会再次迁移。
+触发和 V2 素材身份不变。带版本 2 的新选择直接遵循模板定义，不再把当前模板库中的 `expression-singing-pop` 改写为旧 ID。
 这属于 suite 数据的兼容解释，不使用 repository envelope 或默认套组 provenance
 版本代替；具体规则见 [motion semantics](../runtime/pet-action-motion-semantics.done.md)。
 

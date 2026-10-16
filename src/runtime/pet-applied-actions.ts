@@ -54,7 +54,7 @@ export type AdaptAppliedPetActionResult =
 const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	idle: 'soft-breath',
 	working: 'expression-angry-pop',
-	'rest-looking': 'peek-out',
+	'rest-looking': 'expression-singing-pop',
 	'rest-phone': 'expression-angry-pop',
 	'rest-tiptoe': 'expression-pop',
 	'rest-popsicle': 'sleepy-float',
@@ -77,7 +77,7 @@ const SHARED_APPLIED_ACTION_IDS_BY_MODE: Partial<Record<PetMode, readonly string
 	working: ['expression-angry-pop'],
 	'rest-phone': ['expression-angry-pop'],
 	'rest-tiptoe': ['expression-pop'],
-	'rest-looking': ['peek-out'],
+	'rest-looking': ['expression-singing-pop'],
 	'feedback-shy': ['expression-angry-pop'],
 };
 

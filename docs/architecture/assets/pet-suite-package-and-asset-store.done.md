@@ -274,7 +274,7 @@ my-pet/
 
 - `metadata`：包级公开展示信息，包括 id、name、author、version 和 description；`metadata.id` 不参与本机 namespace、覆盖或去重。
 - `actionGroups`：`version: 2` canonical action groups，可携带素材池、`durationMs`、`selectedAppliedActionId` 和 package asset refs
-- `actionTemplates` 与 `actionTemplatePlaybackVersion: 2`：携带套组自有模板及显式播放语义。新导出始终保留版本标记；缺失标记的旧包在导入时迁移旧摸头循环，`peek-out` / 默认选择转为 `happy-sway`，`notice-pop` 转为 `notice-loop`，其他 once 模板生成独立 loop 副本。版本 2 的选择直接遵循模板定义，不再次迁移；未知版本拒绝导入。
+- `actionTemplates` 与 `actionTemplatePlaybackVersion: 2`：携带套组自有模板及显式播放语义。新导出始终保留版本标记；缺失标记的旧包在导入时迁移旧摸头循环，历史 `peek-out` / 默认选择转为 `happy-sway`，`notice-pop` 转为 `notice-loop`，其他 once 模板生成独立 loop 副本。版本 2 的选择直接遵循模板定义，不再次迁移；未知版本拒绝导入。
 - `actionRoutes`：`version: 1` canonical trigger、pool 和 completion routes
 - `galleryItems`
 - `aiPersona`

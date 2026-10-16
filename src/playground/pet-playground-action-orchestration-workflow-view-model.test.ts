@@ -73,7 +73,7 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 	});
 
 	it.each([
-		{ templateId: 'peek-out', label: '探头显现', playbackLabel: '单次播放' },
+		{ templateId: 'expression-singing-pop', label: '探头显现', playbackLabel: '单次播放' },
 		{ templateId: 'happy-sway', label: '快乐摇摆', playbackLabel: '循环播放' },
 	])('presents $templateId with the same playback on feedback, expression and free-activity groups', ({ templateId, label, playbackLabel }) => {
 		const view = createPetActionOrchestrationWorkflowViewModel({
@@ -91,7 +91,7 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 			const action = view.stateGroups.flatMap((group) => group.actions).find((candidate) => candidate.id === actionGroupId)!;
 			expect(action).toMatchObject({ templateId, template: label, playbackLabel, templateCompatibility: 'compatible' });
 			expect(action.templateOptions).toEqual(expect.arrayContaining([
-				expect.objectContaining({ id: 'peek-out', label: '探头显现' }),
+				expect.objectContaining({ id: 'expression-singing-pop', label: '探头显现' }),
 				expect.objectContaining({ id: 'happy-sway', label: '快乐摇摆' }),
 			]));
 		}

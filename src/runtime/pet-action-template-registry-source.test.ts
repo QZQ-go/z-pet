@@ -7,9 +7,9 @@ import { PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE } from './pet-action-template
 describe('action template registry source boundary', () => {
 	it('preserves the frozen baseline while registering distinct loop templates', () => {
 		const entries = getBuiltInPetActionTemplateEntries();
-		expect(entries).toHaveLength(18);
-		expect(PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE).toHaveLength(16);
-		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(13);
+		expect(entries).toHaveLength(17);
+		expect(PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE).toHaveLength(15);
+		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(12);
 		expect(entries.filter((entry) => !entry.runtimeRegistered && !entry.isFallbackAnchor)).toHaveLength(4);
 		expect(entries.filter((entry) => entry.isFallbackAnchor)).toHaveLength(1);
 		for (const expected of PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE) {
@@ -28,7 +28,7 @@ describe('action template registry source boundary', () => {
 				runtimeRegistered: entry.runtimeRegistered,
 				deletable: entry.deletable,
 				isFallbackAnchor: entry.isFallbackAnchor,
-			}).toMatchObject(expected.id === 'peek-out' ? { ...expected, label: '探头显现' } : expected);
+			}).toMatchObject(expected);
 		}
 		expect(entries.find((entry) => entry.definition.id === 'happy-sway')).toMatchObject({
 			definition: {
@@ -49,6 +49,13 @@ describe('action template registry source boundary', () => {
 			},
 			runtimeRegistered: true,
 			isFallbackAnchor: false,
+		});
+		expect(entries.find((entry) => entry.definition.id === 'expression-singing-pop')).toMatchObject({
+			definition: {
+				display: { label: '探头显现', englishName: 'peek out' },
+				motion: { effectPresets: ['scale-pulse', 'micro-tilt'], playbackType: 'once' },
+			},
+			runtimeRegistered: true,
 		});
 	});
 

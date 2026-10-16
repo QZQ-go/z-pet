@@ -94,7 +94,7 @@ describe('action preview session', () => {
 	});
 
 	it.each([
-		{ templateId: 'peek-out', playback: 'once' },
+		{ templateId: 'expression-singing-pop', playback: 'once' },
 		{ templateId: 'happy-sway', playback: 'loop' },
 	].flatMap((template) => ['feedback-head-pat', 'expression-crying', 'rest-phone'].map((targetSlot) => ({
 		...template, targetSlot,
@@ -113,7 +113,7 @@ describe('action preview session', () => {
 		const previewStage = host.querySelector<HTMLElement>('.pet-stage')!;
 		expect(previewStage.dataset.petAppliedActionId).toBe(templateId);
 		expect(previewStage.dataset.petPlaybackMode).toBe(playback);
-		expect(previewStage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		expect(previewStage.dataset.petEffectPresets).toBe(templateId === 'expression-singing-pop' ? 'scale-pulse micro-tilt' : 'peek-hide-reveal micro-tilt');
 		expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
 		vi.advanceTimersByTime(1800);
 		expect(session.getState().phase).toBe(playback === 'loop' ? 'action' : 'hold');

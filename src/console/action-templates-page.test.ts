@@ -262,7 +262,7 @@ describe("action-templates-page", () => {
 		const filter = host.querySelector<HTMLSelectElement>("[data-action-templates-state-filter]")!;
 		filter.value = "user-feedback";
 		filter.dispatchEvent(new Event("change", { bubbles: true }));
-		clickTemplateCard(host, "peek-out");
+		clickTemplateCard(host, "happy-sway");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
 		expectStageMaterial(host, "/gallery-custom.webp");
@@ -273,7 +273,7 @@ describe("action-templates-page", () => {
 		clickReplay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
-		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("peek-out");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("happy-sway");
 		expectStageMaterial(host, "/gallery-custom.webp");
 	});
 
@@ -328,7 +328,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("searches the gallery and closes without restarting the running preview", () => {
-		const { host } = mountPage({ initialTemplateId: "peek-out", initialViewMode: "all" });
+		const { host } = mountPage({ initialTemplateId: "expression-singing-pop", initialViewMode: "all" });
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		const originalStage = stage(host);
@@ -361,7 +361,7 @@ describe("action-templates-page", () => {
 			...catalog.galleryItems[0]!, id: "gallery-duplicate", assetId: "user:preview/duplicate", userImageName: "同源备选图",
 		});
 		catalog.allItems = [...catalog.galleryItems, ...catalog.systemItems];
-		const { host } = mountPage({ initialTemplateId: "peek-out", getGalleryCatalog: () => catalog, initialViewMode: "all" });
+		const { host } = mountPage({ initialTemplateId: "expression-singing-pop", getGalleryCatalog: () => catalog, initialViewMode: "all" });
 		selectGalleryItem(host, "gallery-duplicate");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		click(host.querySelector("[data-action-templates-material-open]"));
@@ -373,7 +373,7 @@ describe("action-templates-page", () => {
 
 	it("rejects a gallery item that disappeared while the picker was open and keeps the old image", () => {
 		let catalog = createGalleryCatalog();
-		const { host } = mountPage({ initialTemplateId: "peek-out", getGalleryCatalog: () => catalog, initialViewMode: "all" });
+		const { host } = mountPage({ initialTemplateId: "expression-singing-pop", getGalleryCatalog: () => catalog, initialViewMode: "all" });
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		click(host.querySelector("[data-action-templates-material-open]"));
@@ -549,7 +549,7 @@ describe("action-templates-page", () => {
 			previewData,
 			editorInput: {
 				appearanceSources: { "rest-phone": material.src },
-				actionGroupSettings: { "rest-phone": { durationMs: 8000, selectedAppliedActionId: "peek-out" } },
+				actionGroupSettings: { "rest-phone": { durationMs: 8000, selectedAppliedActionId: "expression-singing-pop" } },
 			},
 			initialActionGroupId: "rest-phone",
 			initialViewMode: "current-suite",
@@ -557,7 +557,7 @@ describe("action-templates-page", () => {
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
-		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("peek-out");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-singing-pop");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === material.src)).toBe(true);
 		const detail = host.querySelector("[data-action-templates-detail]")!;
@@ -569,15 +569,15 @@ describe("action-templates-page", () => {
 		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
 
 		click(host.querySelector('[data-action-templates-view="all"]'));
-		clickTemplateCard(host, "peek-out");
+		clickTemplateCard(host, "expression-singing-pop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
-		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("peek-out");
+		expect(stage(host).classList.contains("pet--expression-singing")).toBe(true);
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-singing-pop");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("当前动作组 · 手机动作组");
-		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === viewModel.templateLibraryItems.find((template) => template.id === "peek-out")?.templateLibraryPreviewAsset.src)).toBe(true);
+		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === viewModel.templateLibraryItems.find((template) => template.id === "expression-singing-pop")?.templateLibraryPreviewAsset.src)).toBe(true);
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/target-phone.webp")).toBe(false);
 
 		click(host.querySelector('[data-action-templates-view="current-suite"]'));
@@ -601,11 +601,11 @@ describe("action-templates-page", () => {
 	});
 
 	it.each([
-		{ templateId: "peek-out", label: "探头显现", playback: "once" },
-		{ templateId: "happy-sway", label: "快乐摇摆", playback: "loop" },
+		{ templateId: "expression-singing-pop", label: "探头显现", playback: "once", effectPresets: "scale-pulse micro-tilt" },
+		{ templateId: "happy-sway", label: "快乐摇摆", playback: "loop", effectPresets: "peek-hide-reveal micro-tilt" },
 	].flatMap((template) => ["feedback-head-pat", "expression-crying", "rest-phone"].map((targetSlot) => ({
 		...template, targetSlot,
-	}))))("keeps $templateId playback consistent between the library and $targetSlot", ({ templateId, label, playback, targetSlot }) => {
+	}))))("keeps $templateId playback consistent between the library and $targetSlot", ({ templateId, label, playback, effectPresets, targetSlot }) => {
 		const { host } = mountPage({
 			editorInput: {
 				appearanceSources: { [targetSlot]: "/target-material.webp" },
@@ -619,7 +619,7 @@ describe("action-templates-page", () => {
 		expect(stage(host).classList.contains(`pet--${targetSlot}`)).toBe(true);
 		expect(stage(host).dataset.petAppliedActionId).toBe(templateId);
 		expect(stage(host).dataset.petPlaybackMode).toBe(playback);
-		expect(stage(host).dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+		expect(stage(host).dataset.petEffectPresets).toBe(effectPresets);
 		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toBe(label);
 		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain(playback === "loop" ? "循环播放" : "单次播放");
 		vi.advanceTimersByTime(1800);
@@ -629,10 +629,10 @@ describe("action-templates-page", () => {
 		click(host.querySelector('[data-action-templates-view="all"]'));
 		clickTemplateCard(host, templateId);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
+		expect(stage(host).classList.contains(templateId === "expression-singing-pop" ? "pet--expression-singing" : "pet--feedback-head-pat")).toBe(true);
 		expect(stage(host).dataset.petAppliedActionId).toBe(templateId);
 		expect(stage(host).dataset.petPlaybackMode).toBe(playback);
-		expect(stage(host).dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+		expect(stage(host).dataset.petEffectPresets).toBe(effectPresets);
 		vi.advanceTimersByTime(1800);
 		expect(phase(host)).toBe(playback === "loop" ? "action" : "hold");
 	});
@@ -648,7 +648,7 @@ describe("action-templates-page", () => {
 				appearanceSources: {}, actionGroupSettings: {},
 				createdActionGroups: [{
 					id: "empty-phone-target", name: "空素材目标组", stateGroupId: "free-activity", visualSlot: "rest-phone",
-					durationMs: 8000, selectedAppliedActionId: "peek-out",
+					durationMs: 8000, selectedAppliedActionId: "expression-singing-pop",
 					...(hasStaleImage ? { imageSrc: "/stale-legacy.webp" } : {}),
 				}],
 				...(hasPool ? {
@@ -669,9 +669,9 @@ describe("action-templates-page", () => {
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
-		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("peek-out");
+		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-singing-pop");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
-		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src")?.includes("feedback-head-pat.webp"))).toBe(true);
+		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src")?.includes("expression-singing.webp"))).toBe(true);
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/stale-legacy.webp")).toBe(false);
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("当前动作组 · 空素材目标组");
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("8s");
@@ -709,10 +709,10 @@ describe("action-templates-page", () => {
 	});
 
 	it("shows the once completion budget separately from preset timing", () => {
-		const { host } = mountPage({ initialTemplateId: "peek-out" });
+		const { host } = mountPage({ initialTemplateId: "expression-singing-pop" });
 		const detail = host.querySelector("[data-action-templates-detail]")!;
 		expect(detail.textContent).toContain("预置节奏");
-		expect(detail.querySelector("[data-action-templates-motion-duration]")?.textContent).toContain("动作完成约 1.5s");
+		expect(detail.querySelector("[data-action-templates-motion-duration]")?.textContent).toContain("动作完成约 1.2s");
 		expect(detail.querySelector("[data-action-templates-preset-timing]")).toBeNull();
 	});
 

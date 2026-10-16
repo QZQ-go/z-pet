@@ -109,7 +109,7 @@ describe("action-templates-view-model", () => {
 				motion: { effectPresets: ["peek-hide-reveal", "micro-tilt"], playbackType: "once", motionCycleMs: 1500, timingPolicy: "preset" },
 			}],
 		});
-		for (const id of ["peek-out", "notice-pop", "user/copied-peek"]) {
+		for (const id of ["expression-singing-pop", "notice-pop", "user/copied-peek"]) {
 			const template = findTemplate(viewModel, id);
 			expect(template.timingPolicy).toBe("preset");
 			expect(template.runtime.playbackBySlot).toMatchObject({
@@ -127,11 +127,11 @@ describe("action-templates-view-model", () => {
 				working: "loop",
 			});
 		}
-		expect(findTemplate(viewModel, "peek-out")).toMatchObject({ label: "探头显现" });
+		expect(findTemplate(viewModel, "expression-singing-pop")).toMatchObject({ label: "探头显现" });
 		expect(findTemplate(viewModel, "happy-sway")).toMatchObject({ label: "快乐摇摆" });
-		expect(findTemplate(viewModel, "peek-out").runtime.motionDurationBySlot).toMatchObject({
-			working: 1100,
-			"rest-phone": 1500,
+		expect(findTemplate(viewModel, "expression-singing-pop").runtime.motionDurationBySlot).toMatchObject({
+			working: 900,
+			"rest-phone": 1200,
 		});
 	});
 
@@ -141,12 +141,12 @@ describe("action-templates-view-model", () => {
 			actionGroupSettings: {},
 		});
 
-		expect(viewModel.allTemplates).toHaveLength(18);
+		expect(viewModel.allTemplates).toHaveLength(17);
 		expect(viewModel.allTemplates.map((template) => template.id)).toEqual(
 			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "expression-angry-pop"]),
 		);
 
-		expect(viewModel.exhibitTemplates).toHaveLength(13);
+		expect(viewModel.exhibitTemplates).toHaveLength(12);
 		expect(viewModel.exhibitTemplates.every((template) => template.runtime.registered)).toBe(true);
 		expect(
 			viewModel.exhibitTemplates.every(

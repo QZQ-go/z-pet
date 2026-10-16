@@ -133,7 +133,7 @@
 
 这里表达的是“这组表演怎么动”，例如静息呼吸、踮脚、害羞反馈等。它应被理解为动作表现的**语义 key / 描述符 / 引用**，而不是 DOM 动画实现本身。它是编排层和运行时都需要消费的核心语义，不应只存在于控制台 UI 的展示文案里。
 
-模板决定运动轨迹和 once / loop 类型，动作组的 slot、触发或停留不能隐式改变模板轨迹。左右循环摇摆与单次探头分别使用 `happy-sway` 和 `peek-out`，持续回应与单次回应分别使用 `notice-loop` 和 `notice-pop`。旧 head-pat 的隐式循环通过 suite-scoped `actionTemplatePlaybackVersion: 2` 读取迁移成明确模板引用，详见 [motion semantics](./pet-action-motion-semantics.done.md)。
+模板决定运动轨迹和 once / loop 类型，动作组的 slot、触发或停留不能隐式改变模板轨迹。左右循环摇摆与单次探头分别使用 `happy-sway` 和 `expression-singing-pop`，持续回应与单次回应分别使用 `notice-loop` 和 `notice-pop`。旧 head-pat 的隐式循环通过 suite-scoped `actionTemplatePlaybackVersion: 2` 读取迁移成明确模板引用，历史 `peek-out` ID 只作为兼容输入，详见 [motion semantics](./pet-action-motion-semantics.done.md)。
 
 ### 5. Duration Contract
 

@@ -121,7 +121,7 @@ describe('explicit action template playback migration', () => {
     const reloaded = sanitizePetPreferences(parseStoredPetPreferencesCandidate(JSON.stringify(createStoredPetPreferencesValue(normalized)))!);
     expect(headSelection(reloaded.suiteLibrary.suites[0])).toBe('peek-out');
     expect(reloaded.actionTemplatePlaybackVersion).toBe(2);
-    expect(resolveAppliedActionLivePlaybackMode(adaptAppliedPetActionForMode('peek-out', 'feedback-head-pat'))).toBe('once');
+    expect(adaptAppliedPetActionForMode('peek-out', 'feedback-head-pat')).toBeNull();
   });
 
   it('marks new and duplicated suites and keeps an empty canonical group catalog empty', () => {
