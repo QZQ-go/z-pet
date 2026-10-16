@@ -46,7 +46,7 @@ export function createDefaultActionTemplatePanelState(): ActionTemplatePanelStat
     initialActionGroupId: null,
     source: "console",
     fromBlueprint: false,
-    viewMode: "all",
+    viewMode: "current-suite",
     stateFilter: "all",
   };
 }

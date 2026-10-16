@@ -169,6 +169,7 @@ describe("action-templates-page", () => {
 				appearanceSources: { "rest-phone": "/rest-phone.webp" },
 				actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
 			},
+			initialViewMode: "all",
 		});
 		clickTemplateCard(host, "expression-angry-pop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
@@ -198,7 +199,7 @@ describe("action-templates-page", () => {
 				selectedTemplateFailureReason: "Action template unknown.idle-template is not registered.",
 			},
 		}];
-		const { host } = mountPage({ previewData });
+		const { host } = mountPage({ previewData, initialViewMode: "all" });
 		clickTemplateCard(host, "expression-angry-pop");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
@@ -206,12 +207,22 @@ describe("action-templates-page", () => {
 		expect(previewData.projection.actionGroups[0]?.summary.selectedTemplateFailureReason).toContain("unknown.idle-template");
 	});
 
-	it("enters on the all-templates view by default with template cards only", () => {
-		const { host } = mountPage();
-		expect(host.querySelector<HTMLButtonElement>('[data-action-templates-view="all"]')?.getAttribute("aria-pressed")).toBe("true");
-		expect(host.querySelector<HTMLButtonElement>('[data-action-templates-view="current-suite"]')?.getAttribute("aria-pressed")).toBe("false");
-		expect(host.querySelector("[data-action-templates-suite-group]")).toBeNull();
-		expect(host.querySelectorAll("[data-action-templates-template]").length).toBeGreaterThan(1);
+	it("enters on the current-pet view by default with the library tab second", () => {
+		const { host } = mountPage({
+			editorInput: {
+				appearanceSources: { "rest-phone": "/rest-phone.webp" },
+				actionGroupSettings: {},
+			},
+		});
+		const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>("[data-action-templates-view]"));
+		expect(tabs.map((tab) => tab.dataset.actionTemplatesView)).toEqual(["current-suite", "all"]);
+		expect(tabs[0]?.getAttribute("aria-pressed")).toBe("true");
+		expect(tabs[1]?.getAttribute("aria-pressed")).toBe("false");
+		expect(host.querySelector("[data-action-templates-suite-group]")).not.toBeNull();
+		// 套组条目自身携带模板引用属性，判定标准是轨道内全部为套组卡片。
+		const railItems = Array.from(host.querySelectorAll<HTMLElement>("[data-action-templates-rail] .console-action-templates__item"));
+		expect(railItems.length).toBeGreaterThan(0);
+		expect(railItems.every((item) => item.matches("[data-action-templates-suite-group]"))).toBe(true);
 	});
 
 	it("selects a gallery image for the page without changing the host projection or catalog", () => {
@@ -219,7 +230,7 @@ describe("action-templates-page", () => {
 		const catalog = createGalleryCatalog();
 		const hostSnapshot = structuredClone(previewData);
 		const catalogSnapshot = structuredClone(catalog);
-		const { host, viewModel } = mountPage({ previewData, getGalleryCatalog: () => catalog });
+		const { host, viewModel } = mountPage({ previewData, getGalleryCatalog: () => catalog, initialViewMode: "all" });
 		expect(host.querySelector('[data-action-templates-view="all"]')?.textContent).toBe("模板库");
 		expect(host.querySelector('[data-action-templates-view="current-suite"]')?.textContent).toBe("当前桌宠动作");
 		clickTemplateCard(host, "expression-angry-pop");
@@ -240,7 +251,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("keeps one gallery image across slots, filtering, natural fallback, stop and replay", () => {
-		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop", initialViewMode: "all" });
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expectStageMaterial(host, "/gallery-custom.webp");
@@ -283,6 +294,7 @@ describe("action-templates-page", () => {
 				actionGroupSettings: {},
 			},
 			initialTemplateId: "expression-angry-pop",
+			initialViewMode: "all",
 		});
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
@@ -300,7 +312,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("allows a valid legacy gallery image without a saved asset reference", () => {
-		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop", initialViewMode: "all" });
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		click(host.querySelector("[data-action-templates-material-open]"));
@@ -316,7 +328,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("searches the gallery and closes without restarting the running preview", () => {
-		const { host } = mountPage({ initialTemplateId: "peek-out" });
+		const { host } = mountPage({ initialTemplateId: "peek-out", initialViewMode: "all" });
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		const originalStage = stage(host);
@@ -349,7 +361,7 @@ describe("action-templates-page", () => {
 			...catalog.galleryItems[0]!, id: "gallery-duplicate", assetId: "user:preview/duplicate", userImageName: "同源备选图",
 		});
 		catalog.allItems = [...catalog.galleryItems, ...catalog.systemItems];
-		const { host } = mountPage({ initialTemplateId: "peek-out", getGalleryCatalog: () => catalog });
+		const { host } = mountPage({ initialTemplateId: "peek-out", getGalleryCatalog: () => catalog, initialViewMode: "all" });
 		selectGalleryItem(host, "gallery-duplicate");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		click(host.querySelector("[data-action-templates-material-open]"));
@@ -361,7 +373,7 @@ describe("action-templates-page", () => {
 
 	it("rejects a gallery item that disappeared while the picker was open and keeps the old image", () => {
 		let catalog = createGalleryCatalog();
-		const { host } = mountPage({ initialTemplateId: "peek-out", getGalleryCatalog: () => catalog });
+		const { host } = mountPage({ initialTemplateId: "peek-out", getGalleryCatalog: () => catalog, initialViewMode: "all" });
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		click(host.querySelector("[data-action-templates-material-open]"));
@@ -378,7 +390,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("drops the temporary gallery choice and dialog when the page is destroyed", () => {
-		const { host } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		const { host } = mountPage({ initialTemplateId: "expression-angry-pop", initialViewMode: "all" });
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		click(host.querySelector("[data-action-templates-material-open]"));
@@ -387,7 +399,7 @@ describe("action-templates-page", () => {
 		expect(host.querySelector("[data-action-templates-gallery-modal]")).toBeNull();
 		expect(host.querySelector(".pet-stage")).toBeNull();
 		host.remove();
-		const remounted = mountPage({ initialTemplateId: "expression-angry-pop" });
+		const remounted = mountPage({ initialTemplateId: "expression-angry-pop", initialViewMode: "all" });
 		expect(remounted.host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
 		expect(remounted.host.querySelector<HTMLButtonElement>("[data-action-templates-material-reset]")?.disabled).toBe(true);
 		clickPlay(remounted.host);
@@ -414,7 +426,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("disables unavailable initial templates without blocking later available selections", () => {
-		const { host } = mountPage({ initialTemplateId: "slow-blink" });
+		const { host } = mountPage({ initialTemplateId: "slow-blink", initialViewMode: "all" });
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
 		expect(host.querySelector<HTMLElement>("[data-action-templates-detail]")?.textContent).toContain("改选已注册模板");
 		clickTemplateCard(host, "expression-angry-pop");
@@ -433,7 +445,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("previews idle templates in the library without changing the current-pet idle contract", () => {
-		const { host } = mountPage();
+		const { host } = mountPage({ initialViewMode: "all" });
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
 		expect(host.querySelector("[data-action-templates-hud-detail]")?.textContent).toBe("选择模板后自动播放");
 		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("循环播放");
@@ -455,7 +467,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("plays templates on their base slots through one persistent session", () => {
-		const { host, previewData } = mountPage();
+		const { host, previewData } = mountPage({ initialViewMode: "all" });
 		const initialStage = stage(host);
 
 		// Selecting a card starts one preview so the new template is immediately understandable.
@@ -496,7 +508,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("replays the template the stage shows, not a stale previous request", () => {
-		const { host } = mountPage();
+		const { host } = mountPage({ initialViewMode: "all" });
 		clickTemplateCard(host, "happy-sway");
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
@@ -725,6 +737,7 @@ describe("action-templates-page", () => {
 				actionTemplates: [SUITE_LESS_TEMPLATE],
 			},
 			previewData,
+			initialViewMode: "all",
 		});
 		const suiteLessTemplate = viewModel.allTemplates.find((template) => template.id === SUITE_LESS_TEMPLATE_ID)!;
 		expect(suiteLessTemplate.previewAsset.isSampleAsset).toBe(true);
@@ -769,6 +782,7 @@ describe("action-templates-page", () => {
 				actionGroupSettings: {},
 				actionTemplates: [SUITE_LESS_TEMPLATE],
 			},
+			initialViewMode: "all",
 		});
 		clickTemplateCard(host, SUITE_LESS_TEMPLATE_ID);
 		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]")!;
@@ -777,7 +791,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("categorizes image failures and gives a repair direction", () => {
-		const { host, viewModel } = mountPage({ initialTemplateId: "expression-angry-pop" });
+		const { host, viewModel } = mountPage({ initialTemplateId: "expression-angry-pop", initialViewMode: "all" });
 		selectGalleryItem(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expectStageMaterial(host, "/gallery-custom.webp");

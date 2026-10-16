@@ -444,10 +444,14 @@ describe("console app", () => {
 		vi.useFakeTimers();
 		try {
 			root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
+			// 直接导航默认落在“当前桌宠动作”，模板卡片需先切到“模板库”。
+			root.querySelector<HTMLElement>('[data-action-templates-view="all"]')!.click();
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 			const card = root.querySelector<HTMLElement>('[data-action-templates-template="user/viewer-bob"]');
 			expect(card?.textContent).toContain("套组轻晃");
 			card!.click();
-			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			// 先前页签自动起播的预览需要先回落，再进入新模板的动作。
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 			expect(root.querySelector("[data-action-templates-page]")?.getAttribute("data-action-templates-phase")).toBe("action");
 			expect(root.querySelector("[data-action-templates-preview-host] .pet-stage")?.getAttribute("data-pet-effect-presets")).toBe("translate-y-bob");
 		} finally {
@@ -466,6 +470,8 @@ describe("console app", () => {
 		try {
 			const playHeadPat = () => {
 				root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
+				// 直接导航默认落在“当前桌宠动作”，模板卡片需先切到“模板库”。
+				root.querySelector<HTMLElement>('[data-action-templates-view="all"]')!.click();
 				root.querySelector<HTMLButtonElement>('[data-action-templates-template="happy-sway"]')!.click();
 				vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 				return root.querySelector<HTMLElement>("[data-action-templates-preview-host] .pet-stage")!;

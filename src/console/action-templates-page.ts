@@ -356,8 +356,8 @@ function renderPageShell(
 			<aside class="console-action-templates__browser" aria-label="动作模板浏览">
 				<div class="console-action-templates__browser-controls">
 					<div class="console-action-templates__view-switch" role="group" aria-label="模板范围">
-						<button class="console-action-templates__view-tab${state.viewMode === "all" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "all"}" data-action-templates-view="all">模板库</button>
 						<button class="console-action-templates__view-tab${state.viewMode === "current-suite" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "current-suite"}" data-action-templates-view="current-suite">当前桌宠动作</button>
+						<button class="console-action-templates__view-tab${state.viewMode === "all" ? " is-active" : ""}" type="button" aria-pressed="${state.viewMode === "all"}" data-action-templates-view="all">模板库</button>
 					</div>
 					<select class="pet-ui-select pet-ui-select--compact console-action-templates__filter pet-ui-native-select-proxy" data-action-templates-state-filter aria-label="状态组筛选" aria-hidden="true" tabindex="-1">${renderStateFilterOptions(state.stateFilter)}</select>
 					${renderSelectMenu({
@@ -675,7 +675,7 @@ function resolvePreviewFailurePresentation(
 export function renderActionTemplatesPage(options: ActionTemplatesPageRenderOptions): string {
 	const selectedTemplateId = normalizeTemplateId(options.viewModel, options.initialTemplateId, options.initialActionGroupId);
 	const state: ActionTemplatesPageState = {
-		viewMode: options.initialViewMode ?? "all",
+		viewMode: options.initialViewMode ?? "current-suite",
 		stateFilter: options.initialStateFilter ?? "all",
 		selectedTemplateId,
 		selectedActionGroupId: options.initialActionGroupId ?? null,
@@ -691,7 +691,7 @@ export function mountActionTemplatesPage(
 ): () => void {
 	const selectedTemplateId = normalizeTemplateId(options.viewModel, options.initialTemplateId, options.initialActionGroupId);
 	const state: ActionTemplatesPageState = {
-		viewMode: options.initialViewMode ?? "all",
+		viewMode: options.initialViewMode ?? "current-suite",
 		stateFilter: options.initialStateFilter ?? "all",
 		selectedTemplateId,
 		selectedActionGroupId: options.initialActionGroupId ?? null,
