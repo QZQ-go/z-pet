@@ -49,6 +49,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0123](./deferred/ZP-2026-0123-pop-and-settle-template-consolidation.md) | 单次弹起动作模板三合一：弹起回落 | 2026-10-16 |
 | [ZP-2026-0121](./deferred/ZP-2026-0121-blueprint-controlled-trigger-port-binding.md) | 交互蓝图受控端口连线与关系编辑 | 2026-10-12 |
 | [ZP-2026-0023.2](./deferred/ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) | macOS 原生聊天 Unicode 输入负例矩阵与异常恢复 | 2026-10-11 |
 | [ZP-2026-0051](./deferred/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-10-02 |
