@@ -59,7 +59,7 @@ describe('explicit action template playback migration', () => {
     expect(migrated.actionGroupsV2?.groups.find((group) => group.visual.slotRef === 'expression-crying')?.behavior.motion.selectedAppliedActionId).toBeNull();
   });
 
-	it.each(['notice-pop', 'double-take'] as const)('preserves retired builtin %s as an invalid explicit selection', (retiredId) => {
+	it.each(['notice-pop', 'double-take', 'expression-crying-pop'] as const)('preserves retired builtin %s as an invalid explicit selection', (retiredId) => {
 		const migrated = migratePetSuiteActionTemplatePlayback(createLegacySuite(retiredId));
 		expect(headSelection(migrated)).toBe(retiredId);
 		expect(migrated.actionTemplates).toEqual([CUSTOM_ONCE]);

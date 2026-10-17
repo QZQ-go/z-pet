@@ -60,6 +60,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0124](./done/ZP-2026-0124-retire-pause-tilt-expression-template.md) | 退役停顿歪头弹出并收敛表情默认模板 | 2026-10-17 |
 | [ZP-2026-0123](./done/ZP-2026-0123-pop-and-settle-template-consolidation.md) | 单次弹起动作模板三合一：弹起回落 | 2026-10-16 |
 | [ZP-2026-0097](./done/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-13 |
 | [ZP-2026-0097.1](./done/ZP-2026-0097.1-ui-semantic-token-contract.md) | UI 语义 token 与主题契约 | 2026-10-13 |

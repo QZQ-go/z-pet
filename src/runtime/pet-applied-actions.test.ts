@@ -31,7 +31,7 @@ describe('pet-applied-actions', () => {
 	it('keeps every runtime builtin copy on the same preset cadence and completion rules', () => {
 		const definitions = getBuiltInPetActionTemplateDefinitions();
 		const runtimeTemplates = getRuntimeActionTemplateCatalog();
-		expect(runtimeTemplates).toHaveLength(10);
+		expect(runtimeTemplates).toHaveLength(9);
 		for (const original of runtimeTemplates) {
 			const source = definitions.find((definition) => definition.id === original.reviewActionId)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${source.id}-copy` })!;
@@ -236,6 +236,7 @@ describe('pet-applied-actions', () => {
 		expect(getAppliedPetActionForMode('feedback-shy', 'missing-template')).toBeNull();
 		expect(adaptAppliedPetActionForMode('double-take', 'feedback-phone-call')).toBeNull();
 		expect(adaptAppliedPetActionForMode('notice-pop', 'feedback-head-pat')).toBeNull();
+		expect(adaptAppliedPetActionForMode('expression-crying-pop', 'expression-crying')).toBeNull();
 	});
 
 	it('uses registry precedence for duplicate and reserved catalog ids', () => {

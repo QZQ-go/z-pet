@@ -7,9 +7,9 @@ import { PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE } from './pet-action-template
 describe('action template registry source boundary', () => {
 	it('preserves the frozen baseline while registering distinct loop templates', () => {
 		const entries = getBuiltInPetActionTemplateEntries();
-		expect(entries).toHaveLength(15);
-		expect(PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE).toHaveLength(13);
-		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(10);
+		expect(entries).toHaveLength(14);
+		expect(PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE).toHaveLength(12);
+		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(9);
 		expect(entries.filter((entry) => !entry.runtimeRegistered && !entry.isFallbackAnchor)).toHaveLength(4);
 		expect(entries.filter((entry) => entry.isFallbackAnchor)).toHaveLength(1);
 		for (const expected of PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE) {
@@ -59,6 +59,7 @@ describe('action template registry source boundary', () => {
 		});
 		expect(entries.find((entry) => entry.definition.id === 'double-take')).toBeUndefined();
 		expect(entries.find((entry) => entry.definition.id === 'notice-pop')).toBeUndefined();
+		expect(entries.find((entry) => entry.definition.id === 'expression-crying-pop')).toBeUndefined();
 		expect(entries.find((entry) => entry.definition.id === 'expression-pop')).toMatchObject({
 			definition: {
 				display: {

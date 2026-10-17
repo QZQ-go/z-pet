@@ -64,12 +64,12 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	'feedback-thinking': 'thinking-tilt',
 	expression: 'expression-pop',
 	'expression-singing': 'expression-singing-pop',
-	'expression-crying': 'expression-crying-pop',
+	'expression-crying': 'smug-tilt',
 	'expression-angry': 'expression-angry-pop',
 	'expression-happy': 'expression-pop',
-	'expression-sleepy': 'expression-crying-pop',
+	'expression-sleepy': 'sleepy-float',
 	'expression-smug': 'expression-singing-pop',
-	'expression-confused': 'expression-crying-pop',
+	'expression-confused': 'smug-tilt',
 };
 
 /** A representative template may be shared by slots with the same motion semantics. */

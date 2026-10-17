@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-16
-> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts` 中的 V1 动作模板变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
+> 最后更新：2026-10-17
+> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts` 中的 V1 动作模板变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化；内置模板收敛、默认候选或退休 ID 失效边界变化
 
 ## 职责
 
@@ -236,12 +236,11 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 | Technical action ID | Chinese label | Human-readable English name | Motion preset tokens | Motion Chinese labels | Meaning note |
 | --- | --- | --- | --- | --- | --- |
 | `soft-breath` | 轻呼吸 | soft breath | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 低存在感呼吸感，当前绑定 `idle`，运行时别名是 `静息` |
-| `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的眨眼节奏，当前绑定 `feedback-shy` |
+| `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的 authoring 候选，当前未注册到 runtime 模板库，也没有动作组默认绑定 |
 | `sleepy-float` | 昏昏漂浮 | sleepy float | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 半睡半醒的漂浮感，当前绑定 `rest-popsicle` |
 | `happy-sway` | 快乐摇摆 | happy sway | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 明确 loop，左右往返摇摆；`feedback-head-pat` 的默认模板 |
 | `expression-pop` | 弹起回落 | pop and settle | `alert-pop`, `scale-pulse` | 警觉弹起，轻微缩放 | 通用单次弹起回落，当前绑定 `expression`、`expression-happy`、`rest-tiptoe`、`feedback-phone-call`，并作为 `feedback-head-pat` 的共享单次候选 |
 | `expression-singing-pop` | 探头显现 | peek out | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 保留轻快歪头弹出的丰富动效并统一为探头显现；当前绑定 `expression-singing`、`expression-smug`，也作为 `rest-looking` 默认模板 |
-| `expression-crying-pop` | 停顿歪头弹出 | pause tilt expression pop | `freeze-then-release`, `micro-tilt` | 停顿后释放，细小歪头 | 难过、困倦或疑惑的单次表达，当前绑定 `expression-crying` |
 | `expression-angry-pop` | 强力回弹歪头 | strong rebound tilt | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 明确回应或强烈反应的代表组合，当前绑定 `expression-angry`，也复用到 `working`、`rest-phone` 和 `feedback-shy` |
 | `smug-tilt` | 轻轻歪头 | gentle tilt | `micro-tilt`, `scale-pulse` | 细小歪头，轻微缩放 | 轻柔、俏皮的反馈，当前暂借 `feedback-shy` 素材 |
 | `notice-loop` | 轻快回应 | bright response | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 独立的 loop 模板，保留摸头槽位的持续回应轨迹；单次回应使用共享的 `expression-pop` |
@@ -249,6 +248,8 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 | `tiny-wave` | 小小挥手 | tiny wave | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 小幅友好挥手，当前绑定 `feedback-phone-call` |
 | `thinking-tilt` | 思考歪头 | thinking tilt | `micro-tilt`, `soft-opacity-breath` | 细小歪头，呼吸明暗 | 工作边上的轻微思考感，当前绑定 `feedback-thinking` |
 | `loading-sway` | 加载摇摆 | loading sway | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 低优先级等待中的小动作，当前绑定 `idle` |
+
+当前表情默认模板为：`expression-crying → smug-tilt`（大哭使用轻轻歪头）、`expression-sleepy → sleepy-float`（困倦使用昏昏漂浮）、`expression-confused → smug-tilt`（疑惑使用轻轻歪头）。已退役的 `expression-crying-pop` 只作为旧配置中的不可用显式引用保留，不建立 alias、自动替换或兼容副本。
 
 ## 命名与引用规则
 

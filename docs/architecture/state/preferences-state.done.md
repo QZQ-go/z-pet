@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-16
+> 最后更新：2026-10-17
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
 
 ## 职责
@@ -75,6 +75,8 @@
 默认 / 历史 `peek-out` 转为 `happy-sway`，其他仍可解析的 once 引用保留为套组级
 循环副本。已退役的 `double-take` / `notice-pop` 不再解析为内置模板，读取时保留
 显式 ID 并标记为不可用，不转成 `notice-loop` 或 `expression-pop`，也不生成专用副本。
+同样，已退役的 `expression-crying-pop` 不转成 `smug-tilt` 或 `sleepy-float`，保留为
+不可用显式引用。
 原模板在其他槽位继续 once，已有动作组、素材、时长、触发、回落和 V2 素材身份不变；
 用户可重新选择有效模板恢复动效。带版本 2 的新选择直接遵循模板定义，不再把当前模板库中的 `expression-singing-pop` 改写为旧 ID。
 这属于 suite 数据的兼容解释，不使用 repository envelope 或默认套组 provenance

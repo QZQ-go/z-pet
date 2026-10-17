@@ -798,12 +798,12 @@ describe("pet-action-editor-model", () => {
 		const expectations = [
 			["expression", "expression-pop", "弹起回落"],
 			["expression-singing", "expression-singing-pop", "探头显现"],
-			["expression-crying", "expression-crying-pop", "停顿歪头弹出"],
+			["expression-crying", "smug-tilt", "轻轻歪头"],
 			["expression-angry", "expression-angry-pop", "强力回弹歪头"],
 			["expression-happy", "expression-pop", "弹起回落"],
-			["expression-sleepy", "expression-crying-pop", "停顿歪头弹出"],
+			["expression-sleepy", "sleepy-float", "昏昏漂浮"],
 			["expression-smug", "expression-singing-pop", "探头显现"],
-			["expression-confused", "expression-crying-pop", "停顿歪头弹出"],
+			["expression-confused", "smug-tilt", "轻轻歪头"],
 		] as const;
 
 		for (const [slot, selectedAppliedActionId, label] of expectations) {
@@ -817,7 +817,7 @@ describe("pet-action-editor-model", () => {
 					selectedAppliedActionLabel: label,
 					canSwitchAction: true,
 					hasRuntimeAction: true,
-					previewRuntimePlaybackType: "once",
+					previewRuntimePlaybackType: ["smug-tilt", "sleepy-float"].includes(selectedAppliedActionId) ? "loop" : "once",
 				},
 			});
 			expect(expressionGroup.summary.availableAppliedActions).toContainEqual({

@@ -22,14 +22,14 @@ export interface PetActionTemplateBuiltinMetadata {
 
 const runtimeRegistered = new Set([
 	'soft-breath', 'sleepy-float', 'happy-sway', 'notice-loop',
-	'expression-pop', 'expression-singing-pop', 'expression-crying-pop',
+	'expression-pop', 'expression-singing-pop',
 	'expression-angry-pop', 'smug-tilt', 'thinking-tilt',
 ]);
 
 const groups: Record<PetActionTemplateBuiltinId, PetActionTemplateBuiltinGroup> = {
 	'idle-baseline': 'system', 'soft-breath': 'healing', 'slow-blink': 'healing', 'sleepy-float': 'healing',
 	'happy-sway': 'mischievous', 'expression-pop': 'interaction',
-	'expression-singing-pop': 'interaction', 'expression-crying-pop': 'interaction', 'expression-angry-pop': 'interaction',
+	'expression-singing-pop': 'interaction', 'expression-angry-pop': 'interaction',
 	'smug-tilt': 'mischievous', 'notice-loop': 'interaction', 'shy-hide': 'interaction', 'tiny-wave': 'interaction',
 	'thinking-tilt': 'interaction', 'loading-sway': 'work-interruption',
 };

@@ -27,7 +27,6 @@ const FIXTURE_ROWS: readonly FixtureTuple[] = [
 	['sleepy-float', '昏昏漂浮', 'sleepy float', 'rest-popsicle', ['translate-y-bob', 'soft-opacity-breath'], 'loop', 2600, 'action-template', 'healing', true, true, true, false],
 	['expression-pop', '弹起回落', 'pop and settle', 'expression', ['alert-pop', 'scale-pulse'], 'once', 1200, 'action-template', 'interaction', false, true, true, false],
 	['expression-singing-pop', '探头显现', 'peek out', 'expression-singing', ['scale-pulse', 'micro-tilt'], 'once', 1200, 'action-template', 'interaction', false, true, true, false],
-	['expression-crying-pop', '停顿歪头弹出', 'pause tilt expression pop', 'expression-crying', ['freeze-then-release', 'micro-tilt'], 'once', 1400, 'action-template', 'interaction', false, true, true, false],
 	['expression-angry-pop', '强力回弹歪头', 'strong rebound tilt', 'expression-angry', ['alert-pop', 'micro-tilt'], 'once', 1200, 'action-template', 'interaction', false, true, true, false],
 	['smug-tilt', '轻轻歪头', 'gentle tilt', 'feedback-shy', ['micro-tilt', 'scale-pulse'], 'loop', 1400, 'action-template', 'mischievous', true, true, true, false],
 	['shy-hide', '害羞躲闪', 'shy hide', 'feedback-shy', ['peek-hide-reveal', 'soft-opacity-breath'], 'loop', 1400, 'action-template', 'interaction', false, false, true, false],

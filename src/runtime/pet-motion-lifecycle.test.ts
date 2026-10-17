@@ -36,7 +36,6 @@ describe('pet motion lifecycle', () => {
 	it.each([
 		['expression-angry-pop', 'working', 900],
 		['expression-angry-pop', 'rest-phone', 1200],
-		['expression-crying-pop', 'working', 1200],
 		['expression-singing-pop', 'feedback-head-pat', 1200],
 		['expression-singing-pop', 'expression-crying', 1200],
 		['expression-singing-pop', 'rest-looking', 1200],
@@ -114,7 +113,6 @@ describe('pet motion lifecycle', () => {
 
 	it.each([
 		['expression-angry-pop', 900],
-		['expression-crying-pop', 1200],
 	] as const)('hands working %s to base motion as soon as its longest preset finishes', (id, durationMs) => {
 		vi.useFakeTimers();
 		try {
