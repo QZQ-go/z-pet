@@ -16,6 +16,8 @@ import type { PetRuntimeActionGroup } from "../runtime/pet-runtime-contract";
 import { escapeHtml } from "./rendering";
 import {
 	createActionTemplatesViewModel,
+	filterCurrentSuiteTemplates,
+	type ActionTemplateCurrentSuiteTemplateView,
 	createMissingActionTemplateView,
 	type ActionTemplatePreviewMaterialOverride,
 	type ActionTemplateCurrentSuiteGroupView,
@@ -62,6 +64,7 @@ interface ActionTemplatesPageState {
 	stateFilter: ActionTemplatesStateFilter;
 	selectedTemplateId: string;
 	selectedActionGroupId: string | null;
+	selectedMaterialId: string | null;
 	/** One page-only image shared by all template-library previews. */
 	libraryMaterialOverride: ActionTemplatePreviewMaterialOverride | null;
 	preview: ActionPreviewSessionState<ActionTemplatePreviewRequest>;
@@ -73,6 +76,7 @@ interface ActionTemplatePreviewRequest {
 	playbackMode: "once" | "loop";
 	templateId: string;
 	source: "template-library" | "current-pet";
+	materialId: string | null;
 }
 
 const STATE_GROUP_LABELS: Record<ActionTemplatesStateFilter, string> = {
@@ -94,9 +98,6 @@ function normalizeTemplateId(
 	templateId: string | null | undefined,
 	actionGroupId: string | null | undefined,
 ): string {
-	if (templateId !== null && templateId !== undefined) {
-		return templateId;
-	}
 	// Entering from the blueprint anchors on the group's effective template
 	// first, so the stage and the group context agree before any click.
 	if (actionGroupId) {
@@ -107,6 +108,7 @@ function normalizeTemplateId(
 			return groupTemplateId;
 		}
 	}
+	if (templateId !== null && templateId !== undefined) return templateId;
 	return viewModel.templateLibraryItems[0]?.id ?? viewModel.allTemplates[0]?.id ?? "idle-baseline";
 }
 
@@ -120,11 +122,35 @@ function resolveCurrentGroup(
 	selectedTemplateId: string,
 	selectedActionGroupId: string | null,
 ): ActionTemplateCurrentSuiteGroupView | null {
-	if (selectedActionGroupId) {
-		return viewModel.currentSuiteGroups.find((group) => group.actionGroupId === selectedActionGroupId) ?? null;
+	const usages = viewModel.currentSuiteTemplates.find((entry) => entry.templateId === selectedTemplateId)?.usages ?? [];
+	return usages.find((group) => group.actionGroupId === selectedActionGroupId) ?? null;
+}
+
+/** Keep template, usage and material identities within the visible subset. */
+function reconcileSelection(viewModel: ActionTemplatesViewModel, state: ActionTemplatesPageState, preserveUnknown = false): void {
+	if (state.viewMode === "all") {
+		const templates = resolveVisibleTemplates(viewModel, state);
+		if (!templates.some((template) => template.id === state.selectedTemplateId) && !preserveUnknown) {
+			state.selectedTemplateId = templates[0]?.id ?? "";
+		}
+		state.selectedActionGroupId = null;
+		state.selectedMaterialId = null;
+		return;
 	}
-	const template = resolveTemplate(viewModel, selectedTemplateId);
-	return viewModel.currentSuiteGroups.find((group) => group.slotId === template.baseSlot.id) ?? null;
+	const entries = resolveVisibleSuiteTemplates(viewModel, state);
+	const entry = entries.find((candidate) => candidate.templateId === state.selectedTemplateId)
+		?? (preserveUnknown && !viewModel.allTemplates.some((template) => template.id === state.selectedTemplateId) ? null : entries[0]);
+	if (!entry) {
+		state.selectedActionGroupId = null;
+		state.selectedMaterialId = null;
+		return;
+	}
+	state.selectedTemplateId = entry.templateId;
+	const group = entry.usages.find((usage) => usage.actionGroupId === state.selectedActionGroupId) ?? entry.usages[0]!;
+	const sameUsage = state.selectedActionGroupId === group.actionGroupId;
+	state.selectedActionGroupId = group.actionGroupId;
+	state.selectedMaterialId = (sameUsage ? group.materials.find((material) => material.id === state.selectedMaterialId) : null)?.id
+		?? group.materials.find((material) => material.enabled)?.id ?? group.materials[0]!.id;
 }
 
 function resolvePreviewPlaybackType(template: ActionTemplateView, targetSlot: string): "once" | "loop" {
@@ -165,39 +191,16 @@ function renderTemplateListItem(template: ActionTemplateView, selectedTemplateId
 	`.trim();
 }
 
-/**
- * “当前套组” list entries are action groups, not filtered template cards: the
- * group's effective template stays the headline while the group name and
- * material status carry the suite context. Groups without usable materials are
- * omitted because this view previews the current pet rather than catalog art.
- */
-function renderCurrentSuiteGroupListItem(
-	group: ActionTemplateCurrentSuiteGroupView,
-	selectedTemplateId: string,
-	selectedActionGroupId: string | null,
-): string {
-	const templateId = group.selectedTemplate.templateId;
-	const selected = selectedActionGroupId
-		? group.actionGroupId === selectedActionGroupId
-		: templateId !== null && templateId === selectedTemplateId;
-	const headline = group.selectedTemplate.label ?? templateId ?? group.name;
-	const assetMeta = group.asset.status === "ready" ? `启用素材 ${group.asset.enabledMaterialCount}` : "缺少素材 · 使用示例";
-	const statusLabel = group.selectedTemplate.failureReason
-		? "不可用"
-		: group.slotId === "idle"
-			? "基础待机"
-			: group.templatePlayback.runtimeLivePlaybackType
-				? getPetActionPlaybackSemantics(group.templatePlayback.runtimeLivePlaybackType).label
-				: null;
-	return `
-		<button class="console-action-templates__item${selected ? " is-selected" : ""}" type="button"
-			data-action-templates-suite-group="${escapeHtml(group.actionGroupId)}"
-			${templateId !== null ? `data-action-templates-template="${escapeHtml(templateId)}"` : ""}
-			aria-pressed="${selected}">
-			<span class="console-action-templates__item-title">${escapeHtml(headline)}${statusLabel ? `<small class="console-action-templates__item-status${group.selectedTemplate.failureReason ? " is-warning" : ""}">${escapeHtml(statusLabel)}</small>` : ""}</span>
-			<span class="console-action-templates__item-meta">${escapeHtml(group.name)} · ${escapeHtml(group.stateGroup.tag)} · ${escapeHtml(assetMeta)}</span>
-		</button>
-	`.trim();
+function renderCurrentSuiteTemplateListItem(entry: ActionTemplateCurrentSuiteTemplateView, selectedTemplateId: string): string {
+	const selected = entry.templateId === selectedTemplateId;
+	const count = entry.usageCount === entry.totalUsageCount
+		? `${entry.usageCount} 处使用` : `${entry.usageCount} / ${entry.totalUsageCount} 处使用`;
+	return `<button class="console-action-templates__item${selected ? " is-selected" : ""}" type="button"
+		data-action-templates-current-template="${escapeHtml(entry.templateId)}"
+		data-action-templates-template="${escapeHtml(entry.templateId)}" aria-pressed="${selected}">
+		<span class="console-action-templates__item-title">${escapeHtml(entry.template.displayLabel)}${entry.template.runtime.availability.status === "unavailable" ? '<small class="console-action-templates__item-status is-warning">不可用</small>' : ""}</span>
+		<span class="console-action-templates__item-meta">${count}</span>
+	</button>`;
 }
 
 function resolveVisibleTemplates(
@@ -217,14 +220,11 @@ function resolveVisibleTemplates(
 	});
 }
 
-function resolveVisibleSuiteGroups(
+function resolveVisibleSuiteTemplates(
 	viewModel: ActionTemplatesViewModel,
 	state: Pick<ActionTemplatesPageState, "stateFilter">,
-): ActionTemplateCurrentSuiteGroupView[] {
-	return viewModel.currentPetActionGroups.filter((group) =>
-		group.asset.status === "ready" &&
-		(state.stateFilter === "all" || group.stateGroup.id === state.stateFilter),
-	);
+): readonly ActionTemplateCurrentSuiteTemplateView[] {
+	return filterCurrentSuiteTemplates(viewModel.currentSuiteTemplates, state.stateFilter === "all" ? null : state.stateFilter);
 }
 
 function renderTemplateList(
@@ -232,14 +232,14 @@ function renderTemplateList(
 	state: Pick<ActionTemplatesPageState, "viewMode" | "stateFilter" | "selectedTemplateId" | "selectedActionGroupId">,
 ): string {
 	const isCurrentSuite = state.viewMode === "current-suite";
-	const visibleSuiteGroups = isCurrentSuite ? resolveVisibleSuiteGroups(viewModel, state) : [];
+	const visibleSuiteGroups = isCurrentSuite ? resolveVisibleSuiteTemplates(viewModel, state) : [];
 	const visibleTemplates = isCurrentSuite ? [] : resolveVisibleTemplates(viewModel, state);
 	const emptyState = isCurrentSuite
 		? `<div class="pet-ui-empty pet-ui-empty--compact console-action-templates__empty"><strong>当前桌宠没有匹配的动作组</strong><span>调整状态组筛选，或切换到模板库浏览其他动作。</span></div>`
 		: `<div class="pet-ui-empty pet-ui-empty--compact console-action-templates__empty"><strong>没有匹配的模板</strong><span>调整状态组筛选，先浏览其他已注册动作。</span></div>`;
 	return isCurrentSuite
 		? (visibleSuiteGroups.length > 0
-			? visibleSuiteGroups.map((group) => renderCurrentSuiteGroupListItem(group, state.selectedTemplateId, state.selectedActionGroupId)).join("")
+			? visibleSuiteGroups.map((entry) => renderCurrentSuiteTemplateListItem(entry, state.selectedTemplateId)).join("")
 			: emptyState)
 		: (visibleTemplates.length > 0
 			? visibleTemplates.map((template) => renderTemplateListItem(template, state.selectedTemplateId)).join("")
@@ -250,6 +250,27 @@ function renderTemplateList(
  * 模板库素材操作并入查看器控制条：整组只在模板库视图显示，当前桌宠动作
  * 视图隐藏；当前素材名由舞台下方注解行承接，不再铺设独立卡片。
  */
+function renderUsageBrowser(viewModel: ActionTemplatesViewModel, state: ActionTemplatesPageState): string {
+	if (state.viewMode !== "current-suite") return "";
+	const entry = resolveVisibleSuiteTemplates(viewModel, state).find((candidate) => candidate.templateId === state.selectedTemplateId);
+	if (!entry || entry.usages.length < 2) return "";
+	return `<label class="console-action-templates__usage-label">使用场景 <span>${entry.usageCount}</span>
+		<select class="pet-ui-select pet-ui-select--compact" data-action-templates-usage aria-label="动作组使用场景">${entry.usages.map((usage) =>
+			`<option value="${escapeHtml(usage.actionGroupId)}"${usage.actionGroupId === state.selectedActionGroupId ? " selected" : ""}>${escapeHtml(usage.name)} · ${escapeHtml(usage.stateGroup.tag)} · ${escapeHtml(usage.slotLabel ?? usage.slotId)}</option>`).join("")}</select></label>`;
+}
+
+function renderMaterialBrowser(viewModel: ActionTemplatesViewModel, state: ActionTemplatesPageState): string {
+	if (state.viewMode !== "current-suite" || !state.selectedActionGroupId) return "";
+	const group = resolveCurrentGroup(viewModel, state.selectedTemplateId, state.selectedActionGroupId);
+	if (!group || group.materials.length < 2) return "";
+	return `<div class="console-action-templates__materials-heading">预览素材 <span>${group.materials.length}</span></div>
+		<div class="console-action-templates__materials-list" role="group" aria-label="动作组预览素材">${group.materials.map((material) =>
+			`<button type="button" class="console-action-templates__material${material.id === state.selectedMaterialId ? " is-selected" : ""}" data-action-templates-current-material="${escapeHtml(material.id)}" aria-pressed="${material.id === state.selectedMaterialId}">
+				<img src="${escapeHtml(material.src)}" alt="" loading="lazy" />
+				<span><strong>${escapeHtml(material.label ?? "未命名素材")}</strong><small>${material.previewOnly ? "已停用 · 仅预览" : "已启用"}</small></span>
+			</button>`).join("")}</div>`;
+}
+
 function renderLibraryMaterialControls(
 	state: Pick<ActionTemplatesPageState, "viewMode" | "libraryMaterialOverride">,
 ): string {
@@ -290,7 +311,7 @@ function renderViewerTags(
  */
 function renderViewerNote(
 	viewModel: ActionTemplatesViewModel,
-	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "selectedActionGroupId" | "libraryMaterialOverride">,
+	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "selectedActionGroupId" | "selectedMaterialId" | "libraryMaterialOverride">,
 ): string {
 	const template = resolveTemplate(viewModel, state.selectedTemplateId);
 	const currentGroup = state.viewMode === "current-suite"
@@ -306,7 +327,7 @@ function renderViewerNote(
 		templateMotionCycleMs: template.templateMotionCycleMs,
 		actionGroupStayMs: currentGroup?.duration.actionGroupStayMs,
 	});
-	const description = template.description.trim() || template.notes.trim() || "暂无备注";
+	const description = currentGroup?.description.trim() || template.description.trim() || template.notes.trim() || "暂无备注";
 	const meta: string[] = [];
 	if (!missingTemplate && !idleUnavailable) {
 		meta.push(usesPresetTiming ? "预置节奏" : `运动周期约 ${escapeHtml(duration.templateMotionCycleText)}`);
@@ -318,19 +339,15 @@ function renderViewerNote(
 		const override = state.libraryMaterialOverride;
 		const overrideLabel = override?.label ? `「${escapeHtml(override.label)}」` : "";
 		meta.push(override ? `临时素材${overrideLabel} · 仅用于本次预览` : "默认桌宠素材 · 仅用于预览");
-	} else if (currentGroup) {
-		const isSelectedInGroup = currentGroup.selectedTemplate.templateId === template.id;
-		meta.push(isSelectedInGroup ? `当前动作组 · ${escapeHtml(currentGroup.name)}` : "当前动作组未选择此模板");
-		if (isSelectedInGroup && duration.hasSeparatedStayDuration && duration.actionGroupStayText) {
-			meta.push(playbackType === "loop"
-				? `停留 ${escapeHtml(duration.actionGroupStayText)}，期间持续循环`
-				: `停留 ${escapeHtml(duration.actionGroupStayText)}`);
-		}
+	} else if (currentGroup && state.selectedActionGroupId) {
+		meta.push(`当前动作组 · ${escapeHtml(currentGroup.name)}`);
+		meta.push(`${escapeHtml(currentGroup.stateGroup.tag)} · ${escapeHtml(currentGroup.slotLabel ?? currentGroup.slotId)}`);
+		if (duration.actionGroupStayText) meta.push(`停留 ${escapeHtml(duration.actionGroupStayText)}`);
+		if (currentGroup.returnTargetLabel) meta.push(`回落 ${escapeHtml(currentGroup.returnTargetLabel)}`);
+		const material = currentGroup.materials.find((candidate) => candidate.id === state.selectedMaterialId);
+		if (material) meta.push(`素材「${escapeHtml(material.label ?? "未命名素材")}」${material.previewOnly ? " · 已停用 / 仅预览" : ""}`);
 	} else {
-		meta.push("当前套组未选择此模板");
-	}
-	if (state.viewMode === "current-suite" && currentGroup?.asset.status !== "ready") {
-		meta.push(currentGroup ? "当前动作组缺少可用素材，预览使用示例素材" : "示例素材，不代表已保存配置");
+		meta.push("当前筛选下没有可预览的动作组");
 	}
 	if (template.runtime.availability.status === "unavailable") {
 		meta.push(`${escapeHtml(template.runtime.availability.message)} · 修复：${escapeHtml(template.runtime.availability.repairDirection)}`);
@@ -350,7 +367,7 @@ function renderPageShell(
 	const currentGroup = isCurrentSuite
 		? resolveCurrentGroup(viewModel, template.id, state.selectedActionGroupId)
 		: null;
-	const canPlay = template.runtime.availability.status === "available" && !isIdlePreview(template, currentGroup, state.viewMode);
+	const canPlay = template.runtime.availability.status === "available" && (!isCurrentSuite || Boolean(currentGroup && state.selectedActionGroupId)) && !isIdlePreview(template, currentGroup, state.viewMode);
 	return `
 		<section class="console-action-templates" data-action-templates-page data-action-templates-phase="${escapeHtml(state.preview.phase)}">
 			<aside class="console-action-templates__browser" aria-label="动作模板浏览">
@@ -368,7 +385,7 @@ function renderPageShell(
 						className: "console-action-templates__filter-menu",
 					})}
 				</div>
-				<div class="console-action-templates__list" data-action-templates-rail role="group" aria-label="${isCurrentSuite ? "当前套组动作组列表" : "动作模板列表"}">${renderTemplateList(viewModel, state)}</div>
+				<div class="console-action-templates__list" data-action-templates-rail role="group" aria-label="${isCurrentSuite ? "当前桌宠模板列表" : "动作模板列表"}">${renderTemplateList(viewModel, state)}</div>
 			</aside>
 			<div class="console-action-templates__viewer">
 				<header class="console-action-templates__viewer-head">
@@ -376,7 +393,9 @@ function renderPageShell(
 					<span class="console-action-templates__viewer-tags" data-action-templates-viewer-tags>${renderViewerTags(viewModel, state)}</span>
 					<span class="console-action-templates__phase" data-action-templates-phase-label aria-live="polite" aria-atomic="true">${state.preview.phase === "idle" ? "待命" : "动作执行"}</span>
 				</header>
+				<div class="console-action-templates__usage" data-action-templates-usage-browser>${renderUsageBrowser(viewModel, state)}</div>
 				<div class="console-action-templates__stage" data-action-templates-preview-host aria-label="动作模板实时预览"></div>
+				<div class="console-action-templates__materials" data-action-templates-material-browser>${renderMaterialBrowser(viewModel, state)}</div>
 				<div class="console-action-templates__bar">
 					<div class="console-action-templates__hud" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${state.preview.phase === "idle" ? "准备播放" : escapeHtml(template.displayLabel)}</strong><span data-action-templates-hud-detail>${state.preview.phase === "idle" ? "选择模板后自动播放一次" : escapeHtml(template.playback.label)}</span></div>
 					<div class="console-action-templates__controls" role="toolbar" aria-label="舞台与素材控制"><button class="pet-ui-button pet-ui-button--primary" type="button" data-action-templates-play${canPlay ? "" : " disabled"}>播放</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-replay disabled>重播</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-stop disabled>停止</button>${renderLibraryMaterialControls(state)}</div>
@@ -397,10 +416,6 @@ function renderPageShell(
  * agree with each other.
  */
 const ACTION_TEMPLATE_PREVIEW_GROUP_ID_PREFIX = "action-template-preview:";
-
-function isSyntheticTemplatePreviewGroupId(actionGroupId: string): boolean {
-	return actionGroupId.startsWith(ACTION_TEMPLATE_PREVIEW_GROUP_ID_PREFIX);
-}
 
 function createTemplatePreviewMaterial(id: string, src: string | null, label: string) {
 	return {
@@ -524,24 +539,19 @@ function createTemplatePreviewGroupResolver(
 	return (request: ActionTemplatePreviewRequest, group: PetRuntimeActionGroup): PetRuntimeActionGroup => {
 		const selected = resolveTemplate(viewModel, request.templateId);
 		const playbackType = resolvePreviewPlaybackType(selected, group.slot);
-		const keepsOwnSuiteMaterial = request.source === "current-pet"
-			&& !isSyntheticTemplatePreviewGroupId(group.id)
-			&& (group.materialPool.enabledMaterials.some((material) => Boolean(material.src))
-				|| (group.materialPool.usesLegacySingleMaterial && Boolean(group.resolvedVisual?.src)));
-		// Library defaults never borrow active-suite group imagery.
+		const currentMaterial = request.source === "current-pet"
+			? viewModel.currentSuiteGroups.find((usage) => usage.actionGroupId === request.actionGroupId)?.materials.find((material) => material.id === request.materialId)
+			: null;
 		const libraryMaterial = request.source === "template-library"
 			? getLibraryMaterial(selected)
 			: null;
-		const asset = libraryMaterial?.src
-			?? selected.templateLibraryPreviewAsset.src
-			?? selected.catalogBaseAssetSrc;
-		const substituteMaterial = !keepsOwnSuiteMaterial && asset
-			? createTemplatePreviewMaterial(
-				libraryMaterial?.assetKey ?? `action-template-preview:${selected.id}`,
-				asset,
-				libraryMaterial?.label ?? "默认桌宠素材",
-			)
-			: null;
+		const asset = request.source === "current-pet" ? currentMaterial?.src
+			: libraryMaterial?.src ?? selected.templateLibraryPreviewAsset.src ?? selected.catalogBaseAssetSrc;
+		if (!asset) throw new Error("Selected preview material is unavailable.");
+		const substituteMaterial = createTemplatePreviewMaterial(
+			currentMaterial?.id ?? libraryMaterial?.assetKey ?? `action-template-preview:${selected.id}`,
+			asset, currentMaterial?.label ?? libraryMaterial?.label ?? "默认桌宠素材",
+		);
 		return {
 			...group,
 			...(substituteMaterial
@@ -607,7 +617,7 @@ function updatePhaseUi(
 		)
 		: null;
 	const title = root.querySelector<HTMLElement>("[data-action-templates-hud-title]");
-	const unavailable = template.runtime.availability.status === "unavailable";
+	const unavailable = template.runtime.availability.status === "unavailable" || (viewMode === "current-suite" && !group);
 	const idleUnavailable = isIdlePreview(template, group, viewMode);
 	const playback = getPetActionPlaybackSemantics(resolvePreviewPlaybackType(template, resolvePreviewTargetSlot(template, group)));
 	if (title) title.textContent = state.phase === "error"
@@ -618,7 +628,7 @@ function updatePhaseUi(
 	const detail = root.querySelector<HTMLElement>("[data-action-templates-hud-detail]");
 	if (detail) detail.textContent = state.phase === "error"
 		? previewFailure?.detail ?? state.message ?? template.playback.label
-		: unavailable ? template.runtime.availability.message
+		: unavailable ? template.runtime.availability.message ?? "当前筛选下没有可预览的动作组"
 		: idleUnavailable ? "待机模板暂不支持试演"
 		: state.message ?? (state.phase === "idle" ? "选择模板后自动播放" : playback.label);
 	root.querySelector<HTMLButtonElement>("[data-action-templates-play]")!.disabled = unavailable || idleUnavailable;
@@ -679,9 +689,11 @@ export function renderActionTemplatesPage(options: ActionTemplatesPageRenderOpti
 		stateFilter: options.initialStateFilter ?? "all",
 		selectedTemplateId,
 		selectedActionGroupId: options.initialActionGroupId ?? null,
+		selectedMaterialId: null,
 		libraryMaterialOverride: null,
 		preview: { phase: "idle", request: null, lastRequest: null, message: null },
 	};
+	reconcileSelection(options.viewModel, state, options.initialTemplateId != null && !options.initialActionGroupId);
 	return renderPageShell(options.viewModel, state);
 }
 
@@ -695,15 +707,17 @@ export function mountActionTemplatesPage(
 		stateFilter: options.initialStateFilter ?? "all",
 		selectedTemplateId,
 		selectedActionGroupId: options.initialActionGroupId ?? null,
+		selectedMaterialId: null,
 		libraryMaterialOverride: null,
 		preview: { phase: "idle", request: null, lastRequest: null, message: null },
 	};
+	reconcileSelection(options.viewModel, state, options.initialTemplateId != null && !options.initialActionGroupId);
 	root.innerHTML = renderPageShell(options.viewModel, state);
 	const page = root.querySelector<HTMLElement>("[data-action-templates-page]")!;
 	const previewHost = page.querySelector<HTMLElement>("[data-action-templates-preview-host]")!;
 	const filterSelect = page.querySelector<HTMLSelectElement>("[data-action-templates-state-filter]");
 	const filterMenu = page.querySelector<HTMLElement>("[data-action-templates-state-filter-menu]");
-	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
+	const { closeSelectMenus, mountSelectMenu, dispose: disposeSelectMenus } = createSelectMenuController({
 		menus: filterMenu ? [filterMenu] : [],
 	});
 	let disposed = false;
@@ -718,7 +732,7 @@ export function mountActionTemplatesPage(
 	// `resolveActionGroup` override keep the session, the preview projection
 	// and the runtime dispatches consistent while switching templates.
 	const getTemplate = (): ActionTemplateView => resolveTemplate(options.viewModel, state.selectedTemplateId);
-	const getCurrentGroup = (): ActionTemplateCurrentSuiteGroupView | null => state.viewMode === "current-suite"
+	const getCurrentGroup = (): ActionTemplateCurrentSuiteGroupView | null => state.viewMode === "current-suite" && state.selectedActionGroupId !== null
 		? resolveCurrentGroup(options.viewModel, state.selectedTemplateId, state.selectedActionGroupId)
 		: null;
 	const previewRuntime = createTemplatePreviewRuntime(options.previewData, options.viewModel);
@@ -741,7 +755,7 @@ export function mountActionTemplatesPage(
 		appearance: options.previewData.appearance,
 		projection: previewRuntime.projection,
 		performanceProfile: options.previewData.performanceProfile,
-		label: `${resolveTemplate(options.viewModel, selectedTemplateId).displayLabel}预览`,
+		label: `${getTemplate().displayLabel}预览`,
 		isRequestPlayable: (request, group) =>
 			(request.source === "template-library" || group.slot !== "idle")
 				&& resolveTemplate(options.viewModel, request.templateId).runtime.availability.status === "available",
@@ -764,11 +778,19 @@ export function mountActionTemplatesPage(
 		previewHost.querySelector<HTMLElement>(".pet-card")?.setAttribute("aria-label", stageLabel);
 		previewHost.querySelectorAll("img").forEach((image) => image.setAttribute("alt", stageLabel));
 	};
+	let renderedActionGroupId = state.selectedActionGroupId;
 	const renderRailAndDetail = (): void => {
+		const materialScrollTop = renderedActionGroupId === state.selectedActionGroupId
+			? page.querySelector<HTMLElement>(".console-action-templates__materials-list")?.scrollTop ?? 0 : 0;
 		page.querySelector<HTMLElement>("[data-action-templates-rail]")!.innerHTML = renderTemplateList(options.viewModel, state);
-		page.querySelector<HTMLElement>("[data-action-templates-rail]")!.setAttribute("aria-label", state.viewMode === "current-suite" ? "当前套组动作组列表" : "动作模板列表");
+		page.querySelector<HTMLElement>("[data-action-templates-rail]")!.setAttribute("aria-label", state.viewMode === "current-suite" ? "当前桌宠模板列表" : "动作模板列表");
 		page.querySelector<HTMLElement>("[data-action-templates-detail]")!.innerHTML = renderViewerNote(options.viewModel, state);
 		page.querySelector<HTMLElement>("[data-action-templates-viewer-tags]")!.innerHTML = renderViewerTags(options.viewModel, state);
+		page.querySelector<HTMLElement>("[data-action-templates-usage-browser]")!.innerHTML = renderUsageBrowser(options.viewModel, state);
+		page.querySelector<HTMLElement>("[data-action-templates-material-browser]")!.innerHTML = renderMaterialBrowser(options.viewModel, state);
+		const materialList = page.querySelector<HTMLElement>(".console-action-templates__materials-list");
+		if (materialList) materialList.scrollTop = materialScrollTop;
+		renderedActionGroupId = state.selectedActionGroupId;
 		const materialControls = page.querySelector<HTMLElement>("[data-action-templates-material-controls]");
 		if (materialControls) materialControls.hidden = state.viewMode !== "all";
 		const materialReset = page.querySelector<HTMLButtonElement>("[data-action-templates-material-reset]");
@@ -783,37 +805,41 @@ export function mountActionTemplatesPage(
 		updateStageLabel(template);
 		updatePhaseUi(page, state.preview, template, getCurrentGroup(), state.viewMode);
 	};
-	const playSelectedTemplate = (): void => {
+	const createSelectedRequest = (): ActionTemplatePreviewRequest | null => {
 		const template = getTemplate();
 		const currentGroup = getCurrentGroup();
-		if (template.runtime.availability.status !== "available" || isIdlePreview(template, currentGroup, state.viewMode)) return;
+		if (template.runtime.availability.status !== "available" || isIdlePreview(template, currentGroup, state.viewMode)
+			|| (state.viewMode === "current-suite" && !currentGroup)) return null;
 		const actionGroupId = previewRuntime.resolveActionGroupId(
 			template,
 			state.viewMode === "current-suite" ? state.selectedActionGroupId : null,
 		);
-		if (!actionGroupId) return;
-		preview.play({
-			id: `template:${template.id}`,
+		if (!actionGroupId) return null;
+		const source = state.viewMode === "current-suite" ? "current-pet" : "template-library";
+		const materialId = source === "current-pet" ? state.selectedMaterialId : state.libraryMaterialOverride?.id ?? null;
+		return {
+			id: JSON.stringify([source, template.id, actionGroupId, materialId, source === "template-library" ? state.libraryMaterialOverride?.src ?? null : null]),
 			actionGroupId,
+			materialId,
 			playbackMode: resolvePreviewPlaybackType(template, resolvePreviewTargetSlot(template, currentGroup)),
 			templateId: template.id,
-			source: state.viewMode === "current-suite" ? "current-pet" : "template-library",
-		});
+			source,
+		};
+	};
+	const playSelectedTemplate = (): void => {
+		const request = createSelectedRequest();
+		if (request) preview.play(request);
 	};
 	updatePreviewAppearance();
 	const selectAndPlayTemplate = (): void => {
 		preview.stop();
+		reconcileSelection(options.viewModel, state);
 		renderRailAndDetail();
 		playSelectedTemplate();
 	};
 	const focusSelectedRailItem = (): void => {
-		const candidates = state.viewMode === "current-suite"
-			? Array.from(page.querySelectorAll<HTMLButtonElement>("[data-action-templates-suite-group]"))
-			: Array.from(page.querySelectorAll<HTMLButtonElement>("[data-action-templates-template]"));
-		const selected = candidates.find((candidate) => state.viewMode === "current-suite"
-			? candidate.dataset.actionTemplatesSuiteGroup === state.selectedActionGroupId
-			: candidate.dataset.actionTemplatesTemplate === state.selectedTemplateId);
-		selected?.focus({ preventScroll: true });
+		Array.from(page.querySelectorAll<HTMLButtonElement>("[data-action-templates-template]"))
+			.find((candidate) => candidate.dataset.actionTemplatesTemplate === state.selectedTemplateId)?.focus({ preventScroll: true });
 	};
 
 	const handleClick = (event: Event): void => {
@@ -823,6 +849,7 @@ export function mountActionTemplatesPage(
 		if (view) {
 			closeSelectMenus();
 			state.viewMode = view.dataset.actionTemplatesView as ActionTemplatesViewMode;
+			reconcileSelection(options.viewModel, state);
 			preview.stop();
 			updatePreviewAppearance();
 			renderRailAndDetail();
@@ -868,20 +895,28 @@ export function mountActionTemplatesPage(
 			return;
 		}
 		const filter = target?.closest<HTMLSelectElement>("[data-action-templates-state-filter]");
-		if (filter) {
+		if (filter && event.type === "change") {
 			state.stateFilter = filter.value as ActionTemplatesStateFilter;
 			syncSelectMenuFromSelect({ menu: filterMenu, select: filterSelect });
-			renderRailAndDetail();
+			selectAndPlayTemplate();
 			return;
 		}
-		const suiteGroupCard = target?.closest<HTMLButtonElement>("[data-action-templates-suite-group]");
-		if (suiteGroupCard) {
-			closeSelectMenus();
-			state.selectedActionGroupId = suiteGroupCard.dataset.actionTemplatesSuiteGroup ?? null;
-			const templateId = suiteGroupCard.dataset.actionTemplatesTemplate;
-			if (templateId !== undefined) state.selectedTemplateId = normalizeTemplateId(options.viewModel, templateId, state.selectedActionGroupId);
+		const usage = target?.closest<HTMLSelectElement>("[data-action-templates-usage]");
+		if (usage && event.type === "change") {
+			state.selectedActionGroupId = usage.value;
+			state.selectedMaterialId = null;
 			selectAndPlayTemplate();
-			focusSelectedRailItem();
+			page.querySelector<HTMLElement>("[data-action-templates-usage]")?.focus({ preventScroll: true });
+			return;
+		}
+		const material = target?.closest<HTMLButtonElement>("[data-action-templates-current-material]");
+		if (material) {
+			state.selectedMaterialId = material.dataset.actionTemplatesCurrentMaterial ?? null;
+			selectAndPlayTemplate();
+			const selectedMaterial = Array.from(page.querySelectorAll<HTMLButtonElement>("[data-action-templates-current-material]"))
+				.find((candidate) => candidate.dataset.actionTemplatesCurrentMaterial === state.selectedMaterialId);
+			selectedMaterial?.focus({ preventScroll: true });
+			selectedMaterial?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 			return;
 		}
 		const card = target?.closest<HTMLButtonElement>("[data-action-templates-template]");
@@ -901,12 +936,18 @@ export function mountActionTemplatesPage(
 			// 重播始终对着舞台当前展示的模板：同一模板重放最近一次请求，
 			// 切换过模板则从当前模板重新起播，避免舞台与播放目标错位。
 			const lastRequest = state.preview.lastRequest;
-			if (lastRequest && lastRequest.templateId === state.selectedTemplateId) preview.replay();
+			if (lastRequest && lastRequest.id === createSelectedRequest()?.id) preview.replay();
 			else playSelectedTemplate();
 			return;
 		}
 		if (target?.closest("[data-action-templates-stop]")) { preview.stop(); return; }
 	};
+	const handleKeyDown = (event: KeyboardEvent): void => {
+		if (event.key !== "Escape" || closeGallery || event.defaultPrevented) return;
+		closeSelectMenus();
+		preview.stop();
+	};
+	page.addEventListener("keydown", handleKeyDown);
 	page.addEventListener("click", handleClick);
 	page.addEventListener("change", handleClick);
 	state.preview = preview.getState();
@@ -915,7 +956,9 @@ export function mountActionTemplatesPage(
 		disposed = true;
 		closeGallery?.();
 		state.libraryMaterialOverride = null;
-		closeSelectMenus();
+		state.selectedMaterialId = null;
+		disposeSelectMenus();
+		page.removeEventListener("keydown", handleKeyDown);
 		page.removeEventListener("click", handleClick);
 		page.removeEventListener("change", handleClick);
 		preview.destroy();

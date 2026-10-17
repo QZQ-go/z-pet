@@ -60,6 +60,21 @@ describe("console smoke scenarios", () => {
 			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(10);
 			expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("3");
 			expect(root.querySelector('[data-gallery-pagination="next"]')?.hasAttribute("disabled")).toBe(true);
+		} else if (scenario.id === "action-templates") {
+			expect(root.querySelectorAll("[data-action-templates-current-template]")).toHaveLength(3);
+			const template = root.querySelector<HTMLButtonElement>('[data-action-templates-current-template="user/smoke-material-browser"]')!;
+			expect(template.textContent).toContain("3 处使用");
+			template.click();
+			const usage = root.querySelector<HTMLSelectElement>("[data-action-templates-usage]")!;
+			expect(Array.from(usage.options).map((option) => option.value)).toEqual(["smoke-phone", "smoke-feedback", "smoke-disabled-only"]);
+			expect(root.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(3);
+			expect(root.querySelector("[data-action-templates-material-browser]")?.textContent).toContain("已停用");
+			const images = root.querySelectorAll<HTMLImageElement>("[data-action-templates-current-material] img");
+			expect(images[0].src).toBe(images[2].src);
+			usage.value = "smoke-disabled-only";
+			usage.dispatchEvent(new Event("change", { bubbles: true }));
+			expect(root.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(0);
+			expect(root.querySelector("[data-action-templates-detail]")?.textContent).toContain("已停用 / 仅预览");
 		} else if (scenario.id === "ai-empty") {
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(0);
 			root.querySelector<HTMLButtonElement>('[data-ai-settings-form-open="create"]')!.click();
@@ -93,7 +108,7 @@ describe("console smoke scenarios", () => {
 		expect(write).not.toHaveBeenCalled();
 	});
 
-	it.each(["ai-empty", "suite-list"])("seeds dark %s in isolated preferences and resets without the query", async (scenario) => {
+	it.each(["ai-empty", "suite-list", "action-templates"])("seeds dark %s in isolated preferences and resets without the query", async (scenario) => {
 		const read = vi.spyOn(Storage.prototype, "getItem");
 		const write = vi.spyOn(Storage.prototype, "setItem");
 		const root = await mount(`scenario=${scenario}&section=advanced&theme=dark`);

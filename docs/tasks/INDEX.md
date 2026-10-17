@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0125](./verifying/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-18 |
 | [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-10 |
 | [ZP-2026-0112](./verifying/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-10 |
 | [ZP-2026-0098](./verifying/ZP-2026-0098-z-pet-tool-submodule-removal.md) | 移除 tools/z-pet-tool 子模块，工具链转为独立仓库 | 2026-10-02 |
@@ -33,7 +34,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0125](./ready/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-17 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-12 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |

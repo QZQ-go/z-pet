@@ -10,6 +10,7 @@ import type { PetConsoleAiConnectionTester, PetConsoleAiModelDiscoverer } from "
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import { type PetGalleryItem, type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import type { PetSuiteActionGroupV2 } from "../suite/pet-action-group-v2";
 import type { ConsoleSmokeScenarioId } from "./console-smoke-scenarios";
 
 /** 图库 smoke：被默认套组外观引用，用于展示「使用中」锁定态的用户资产。 */
@@ -85,6 +86,65 @@ function seedSmokeGalleryPagedAssets(suite: PetSuite): void {
 	suite.galleryItems = [...suite.galleryItems, ...extraItems];
 }
 
+/** Browser QA fixture only: canonical groups stay isolated in this smoke suite. */
+function createSmokeActionTemplateSuite(template: PetSuite): PetSuite {
+	const suite = structuredClone(template);
+	suite.id = "smoke-action-template-suite";
+	suite.name = "动作模板素材浏览验收桌宠";
+	suite.provenance = { type: "user" };
+	const templateId = "user/smoke-material-browser";
+	suite.actionTemplates = [...(suite.actionTemplates ?? []), {
+		schemaVersion: 1,
+		id: templateId,
+		display: { label: "轻轻弹起再落下——跨状态组与长名称素材浏览验收模板", description: "同一模板在自由活动、点击反馈与工作场景中使用。" },
+		baseSlot: "rest-phone",
+		motion: { effectPresets: ["scale-pulse"], playbackType: "once", motionCycleMs: 1200 },
+	}];
+	const group = (
+		id: string,
+		name: string,
+		stateGroupId: PetSuiteActionGroupV2["behavior"]["stateGroupId"],
+		slotRef: PetSuiteActionGroupV2["visual"]["slotRef"],
+		materials: PetSuiteActionGroupV2["visual"]["materialPool"]["materials"],
+		selectedAppliedActionId = templateId,
+	): PetSuiteActionGroupV2 => ({
+		id, source: "user", lifecycle: { state: "active" }, display: { name },
+		behavior: {
+			stateGroupId, trigger: { triggerRef: null }, motion: { selectedAppliedActionId },
+			duration: { type: "fixed", durationMs: stateGroupId === "user-feedback" ? 2400 : 5000 },
+			returnTarget: { type: stateGroupId === "user-feedback" ? "previous" : "idle" },
+		},
+		visual: { slotRef, materialPool: { coverMaterialId: materials[0]?.id, materials } },
+	});
+	const material = (id: string, assetId: string, label: string, enabled = true) => ({
+		id, assetRef: { type: "system" as const, assetId }, enabled, label,
+	});
+	const baseline = suite.actionGroupsV2?.groups.find((entry) => entry.id === "idle");
+	suite.actionGroupsV2 = { version: 2, groups: [
+		...(baseline ? [baseline] : []),
+		group("smoke-phone", "午后拿起手机查看新消息并轻轻点头——长动作组名称验收", "free-activity", "rest-phone", [
+			material("phone-primary", "default-pet/rest-phone", "手机正面——当前启用素材"),
+			material("phone-disabled", "bundled/xiaoz-rest-phone-2", "手机侧面与认真阅读的表情——已停用但仍可独立预览的长素材名称", false),
+			material("phone-same-url", "default-pet/rest-phone", "手机正面副本——同一图片的另一素材条目"),
+			material("phone-unresolved", "smoke/missing-material", "无法解析的素材，不进入选择器"),
+		]),
+		group("smoke-feedback", "摸头后的短暂回应", "user-feedback", "feedback-head-pat", [
+			material("feedback-primary", "default-pet/feedback-head-pat", "摸头回应"),
+		]),
+		group("smoke-disabled-only", "仅保留停用素材的工作场景", "working", "working", [
+			material("working-disabled", "default-pet/working", "工作素材——已停用，仅供预览", false),
+		]),
+		group("smoke-empty", "没有素材的动作组，不进入列表", "free-activity", "rest-looking", []),
+		group("smoke-unresolved", "只有无法解析素材的动作组，不进入列表", "expression", "expression-happy", [
+			material("missing-only", "smoke/missing-only", "无法解析的停用素材", false),
+		]),
+		group("smoke-sway", "开心摇摆", "expression", "expression-happy", [
+			material("sway-primary", "default-pet/expression-happy", "开心表情"),
+		], "happy-sway"),
+	] };
+	return suite;
+}
+
 function createConsoleSmokeStorage(): Storage {
 	const map = new Map<string, string>();
 	return {
@@ -138,6 +198,11 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 	if (scenario === "gallery-pages") {
 		seedSmokeGalleryPagedAssets(template);
 	}
+	if (scenario === "action-templates") {
+		const actionTemplateSuite = createSmokeActionTemplateSuite(template);
+		preferences.suiteLibrary.suites.push(actionTemplateSuite);
+		preferences.suiteLibrary.activeSuiteId = actionTemplateSuite.id;
+	}
 
 	// ZP-2026-0070：legacy localStorage 不再自动采集，smoke 种子直接写 sandbox canonical。
 	const repository = createBrowserSandboxPreferencesRepository({ storage, eventTarget: null });
@@ -158,9 +223,9 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 
 export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId, dark = false) {
 	const storage = createConsoleSmokeStorage();
-	// suite-list / gallery-assets / gallery-pages 场景、dark 主题，以及无 scenario 的默认
+	// 套组、图库和动作模板场景、dark 主题，以及无 scenario 的默认
 	// smoke 视图都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
-	if (scenario === undefined || scenario === "suite-list" || scenario === "gallery-assets" || scenario === "gallery-pages" || dark) {
+	if (scenario === undefined || scenario === "suite-list" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || dark) {
 		await seedPreferences(storage, scenario, dark);
 	}
 	const aiCredentialStore = createMemoryAiCredentialStore();

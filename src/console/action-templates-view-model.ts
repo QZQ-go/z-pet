@@ -129,6 +129,16 @@ export interface ActionTemplatePlaybackProjectionView {
 	readonly differsFromRuntime: boolean;
 }
 
+/** Resolved group-scoped entry for the page-local, read-only material browser. */
+export interface ActionTemplateCurrentSuiteMaterialView {
+	/** Group-local entry identity, never derived from its URL. */
+	readonly id: string;
+	readonly src: string;
+	readonly label: string | null;
+	readonly enabled: boolean;
+	readonly previewOnly: boolean;
+}
+
 export interface ActionTemplateCurrentSuiteGroupView {
 	readonly actionGroupId: string;
 	/** Preserve editor groups filtered out of normal runtime due to missing material. */
@@ -150,7 +160,20 @@ export interface ActionTemplateCurrentSuiteGroupView {
 	readonly duration: PetActionDurationPresentationView;
 	readonly asset: ActionGroupAssetStatus;
 	readonly previewAsset: ActionTemplatePreviewAssetView;
+	/** Includes resolved disabled entries without changing the runtime material pool. */
+	readonly materials: readonly ActionTemplateCurrentSuiteMaterialView[];
 	readonly authoringPolicy: PetActionGroupAuthoringPolicy;
+}
+
+/** One effective template with its previewable action-group usages in editor order. */
+export interface ActionTemplateCurrentSuiteTemplateView {
+	readonly templateId: string;
+	readonly template: ActionTemplateView;
+	readonly usages: readonly ActionTemplateCurrentSuiteGroupView[];
+	/** Number of usages visible after a state-group filter. */
+	readonly usageCount: number;
+	/** Number of previewable usages before a state-group filter. */
+	readonly totalUsageCount: number;
 }
 
 export interface ActionTemplateView {
@@ -212,6 +235,8 @@ export interface ActionTemplatesViewModel {
 	readonly currentSuiteGroups: readonly ActionTemplateCurrentSuiteGroupView[];
 	/** Semantic alias for the current-pet section. */
 	readonly currentPetActionGroups: readonly ActionTemplateCurrentSuiteGroupView[];
+	/** Current-pet browser projection; excludes usages without resolved material. */
+	readonly currentSuiteTemplates: readonly ActionTemplateCurrentSuiteTemplateView[];
 	/** 当前套组显式选择或系统默认生效的模板 id（按动作组顺序去重）。 */
 	readonly currentSuiteSelectedTemplateIds: readonly string[];
 }
@@ -290,6 +315,61 @@ function normalizeMaterialSrc(src: string | null | undefined): string | null {
 	const normalizedSrc = typeof src === "string" ? src.trim() : "";
 
 	return normalizedSrc.length > 0 ? normalizedSrc : null;
+}
+
+function createCurrentSuiteMaterials(
+	group: PetActionEditorActionGroup,
+): readonly ActionTemplateCurrentSuiteMaterialView[] {
+	const materials: ActionTemplateCurrentSuiteMaterialView[] = [];
+	const usedIds = new Set<string>();
+	group.materialPool.materials.forEach((material, index) => {
+		const src = normalizeMaterialSrc(material.src);
+		if (src === null) return;
+		const baseId = material.id?.trim() || `${group.id}:preview-material-${index + 1}`;
+		let id = baseId;
+		let duplicate = 1;
+		while (usedIds.has(id)) id = `${baseId}:entry-${++duplicate}`;
+		usedIds.add(id);
+		materials.push({
+			id,
+			src,
+			label: material.label ?? null,
+			enabled: material.enabled,
+			previewOnly: !material.enabled,
+		});
+	});
+	return materials;
+}
+
+function aggregateCurrentSuiteTemplates(
+	groups: readonly ActionTemplateCurrentSuiteGroupView[],
+	templates: readonly ActionTemplateView[],
+): readonly ActionTemplateCurrentSuiteTemplateView[] {
+	const templatesById = new Map(templates.map((template) => [template.id, template]));
+	const usagesByTemplateId = new Map<string, ActionTemplateCurrentSuiteGroupView[]>();
+	for (const group of groups) {
+		const templateId = group.selectedTemplate.templateId;
+		if (templateId === null || group.materials.length === 0) continue;
+		const usages = usagesByTemplateId.get(templateId) ?? [];
+		usages.push(group);
+		usagesByTemplateId.set(templateId, usages);
+	}
+	return [...usagesByTemplateId].flatMap(([templateId, usages]) => {
+		const template = templatesById.get(templateId);
+		return template ? [{ templateId, template, usages, usageCount: usages.length, totalUsageCount: usages.length }] : [];
+	});
+}
+
+/** Filter usages before counting; no empty template rows or source mutations. */
+export function filterCurrentSuiteTemplates(
+	templates: readonly ActionTemplateCurrentSuiteTemplateView[],
+	stateGroupId: PetActionEditorStateGroupId | null,
+): readonly ActionTemplateCurrentSuiteTemplateView[] {
+	if (stateGroupId === null) return templates;
+	return templates.flatMap((entry) => {
+		const usages = entry.usages.filter((usage) => usage.stateGroup.id === stateGroupId);
+		return usages.length > 0 ? [{ ...entry, usages, usageCount: usages.length }] : [];
+	});
 }
 
 /**
@@ -746,6 +826,7 @@ function createCurrentSuiteGroupView(
 		}),
 		asset: context.asset,
 		previewAsset: createGroupPreviewAssetView(context),
+		materials: createCurrentSuiteMaterials(group),
 		authoringPolicy: group.authoringPolicy,
 	};
 }
@@ -817,6 +898,7 @@ export function createActionTemplatesViewModel({
 		templateLibraryItems,
 		currentSuiteGroups,
 		currentPetActionGroups: currentSuiteGroups,
+		currentSuiteTemplates: aggregateCurrentSuiteTemplates(currentSuiteGroups, allTemplates),
 		currentSuiteSelectedTemplateIds,
 	};
 }

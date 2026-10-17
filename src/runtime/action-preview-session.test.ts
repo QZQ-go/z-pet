@@ -7,12 +7,14 @@ import { createPetImageManager } from '../asset-store/pet-image-manager';
 import { getBuiltInPetActionTemplateEntries } from './pet-action-template-registry';
 import { createPetPerformanceProfile, type PetPerformanceProfile } from './pet-performance-profile';
 import { createPetRuntime } from './pet-runtime';
+import * as petRuntimeModule from './pet-runtime';
 import { createPetState } from './pet-state';
 import { renderPetSubjectStage } from './pet-stage';
 import {
 	PET_FLIP_TRANSITION_MS,
 	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
 	PET_PRESENCE_LEASE_TIMEOUT_MS,
+	type PetRuntimeActionGroup,
 } from './pet-runtime-contract';
 import {
 	createActionPreviewSession,
@@ -416,6 +418,141 @@ describe('action preview session', () => {
 		expect(group.resolvedVisual).toBeUndefined();
 	});
 
+	it('isolates a disabled material override from another session and the host projection', () => {
+		const { host, session, projection, appearance, request, originalProjection } = mountMaterialPreviewSession();
+		const normalHost = document.createElement('div');
+		const normalSession = createActionPreviewSession({ host: normalHost, appearance, projection });
+		destroy = () => { session.destroy(); normalSession.destroy(); };
+		session.play(request('feedback-head-pat', 'disabled'));
+		normalSession.play({ id: 'normal', actionGroupId: 'feedback-head-pat' });
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(previewImageSources(host)).toContain('/feedback-head-pat-disabled.webp');
+		expect(previewImageSources(normalHost)).toContain('/feedback-head-pat-enabled.webp');
+		expect(previewImageSources(normalHost)).not.toContain('/feedback-head-pat-disabled.webp');
+		expect(JSON.stringify(projection)).toBe(originalProjection);
+	});
+
+	it.each(['stop', 'natural-idle', 'hidden', 'image-error'] as const)(
+		'restores the original material pool after %s', async (ending) => {
+			const { host, session, runtime, dispatch, projection, request, originalProjection } = mountMaterialPreviewSession();
+			session.play({ ...request('feedback-head-pat', 'disabled'), loopHold: 'group-duration' });
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			expect(previewImageSources(host)).toContain('/feedback-head-pat-disabled.webp');
+			if (ending === 'natural-idle') {
+				vi.advanceTimersByTime(5_000 + PET_FLIP_TRANSITION_MS);
+			} else {
+				if (ending === 'hidden') {
+					const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+					document.dispatchEvent(new Event('visibilitychange'));
+					visibility.mockReturnValue('visible');
+					document.dispatchEvent(new Event('visibilitychange'));
+				} else if (ending === 'image-error') {
+					host.querySelector('img')!.dispatchEvent(new Event('error'));
+				} else {
+					session.stop();
+				}
+				vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			}
+			expect(session.getState().phase).toBe(ending === 'image-error' ? 'error' : 'idle');
+			expectRestoredMaterialPool(dispatch, projection, 'feedback-head-pat');
+			// Bypass the page resolver to prove that the isolated runtime itself
+			// has the real pool again, rather than merely preserving host data.
+			await runtime.dispatch({ type: 'play-action-group', actionToken: 'feedback-head-pat', actionGroupId: 'feedback-head-pat' });
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			expect(previewImageSources(host)).toContain('/feedback-head-pat-enabled.webp');
+			expect(previewImageSources(host)).not.toContain('/feedback-head-pat-disabled.webp');
+			expect(JSON.stringify(projection)).toBe(originalProjection);
+		},
+	);
+
+	it('resolves replay from the original group while retaining the selected disabled material', () => {
+		const { host, session, resolveActionGroup, request } = mountMaterialPreviewSession();
+		const selected = request('feedback-head-pat', 'disabled');
+		session.play(selected);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		session.replay();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(session.getState()).toMatchObject({ phase: 'action', request: selected, lastRequest: selected });
+		expect(previewImageSources(host)).toContain('/feedback-head-pat-disabled.webp');
+		expect(resolveActionGroup).toHaveBeenCalledTimes(2);
+		for (const [, group] of resolveActionGroup.mock.calls) {
+			expect(group.materialPool.enabledMaterials.map((material) => material.src)).toEqual(['/feedback-head-pat-enabled.webp']);
+			expect(group.materialPool.materials.find((material) => material.src === '/feedback-head-pat-disabled.webp')?.enabled).toBe(false);
+		}
+	});
+
+	it('restarts the same template for each concrete usage and material request', () => {
+		const { host, session, request } = mountMaterialPreviewSession();
+		for (const [groupId, material] of [
+			['feedback-head-pat', 'disabled'],
+			['feedback-shy', 'disabled'],
+			['feedback-shy', 'enabled'],
+		] as const) {
+			const next = request(groupId, material);
+			session.play(next);
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+			expect(session.getState()).toMatchObject({ phase: 'action', request: next, lastRequest: next });
+			expect(previewImageSources(host)).toContain(`/${groupId}-${material}.webp`);
+			expect(host.querySelector<HTMLElement>('.pet-stage')!.dataset.petAppliedActionId).toBe('happy-sway');
+		}
+	});
+
+	it('recovers a resolver exception after an overridden preview without leaking the previous pool', () => {
+		const { host, session, dispatch, resolveActionGroup, projection, request, originalProjection } = mountMaterialPreviewSession();
+		session.play(request('feedback-head-pat', 'disabled'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		resolveActionGroup.mockImplementationOnce(() => { throw new Error('Material selection expired'); });
+		session.play(request('feedback-shy', 'disabled'));
+		expect(() => vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2)).not.toThrow();
+		expect(session.getState()).toMatchObject({ phase: 'error', request: null, message: '动作试演失败' });
+		expectRestoredMaterialPool(dispatch, projection, 'feedback-head-pat');
+		expect(previewImageSources(host)).not.toContain('/feedback-head-pat-disabled.webp');
+		session.play(request('feedback-shy', 'enabled'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(session.getState().phase).toBe('action');
+		expect(previewImageSources(host)).toContain('/feedback-shy-enabled.webp');
+		expect(JSON.stringify(projection)).toBe(originalProjection);
+	});
+
+	it.each(['rejected', 'failed'] as const)('restores an override when runtime playback is %s', async (failure) => {
+		const { session, dispatch, dispatchCommand, projection, resolveActionGroup, request } = mountMaterialPreviewSession();
+		if (failure === 'rejected') {
+			const resolve = resolveActionGroup.getMockImplementation()!;
+			resolveActionGroup.mockImplementationOnce((next, group) => {
+				const resolved = resolve(next, group);
+				return { ...resolved, summary: { ...resolved.summary, selectedTemplateFailureReason: 'unavailable-template' } };
+			});
+		} else {
+			dispatch.mockImplementation((command) => command.type === 'play-action-group'
+				? Promise.reject(new Error('Playback failed'))
+				: dispatchCommand(command));
+		}
+		session.play(request('feedback-head-pat', 'disabled'));
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(session.getState()).toMatchObject({
+			phase: 'error', request: null,
+			message: failure === 'rejected' ? '该动作暂时无法试演' : '动作试演失败',
+		});
+		expectRestoredMaterialPool(dispatch, projection, 'feedback-head-pat');
+	});
+
+	it('restores a disabled-material override before detaching and ignores further material requests', () => {
+		const { host, session, runtime, dispatch, projection, resolveActionGroup, request } = mountMaterialPreviewSession();
+		const detach = vi.spyOn(runtime, 'detach');
+		session.play(request('feedback-head-pat', 'disabled'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		session.destroy();
+		destroy = undefined;
+		expectRestoredMaterialPool(dispatch, projection, 'feedback-head-pat');
+		expect(dispatch.mock.invocationCallOrder[dispatch.mock.invocationCallOrder.length - 1]).toBeLessThan(detach.mock.invocationCallOrder[0]!);
+		expect(host.childElementCount).toBe(0);
+		expect(vi.getTimerCount()).toBe(0);
+		session.play(request('feedback-shy', 'disabled'));
+		session.replay();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(resolveActionGroup).toHaveBeenCalledTimes(1);
+	});
+
 	it.each([
 		['empty-pool', false],
 		['unresolved-asset', false],
@@ -512,6 +649,73 @@ describe('action preview session', () => {
 interface FakePreviewResizeObserver {
 	readonly observed: Element[];
 	disconnectCount: number;
+}
+
+interface MaterialPreviewRequest extends ActionPreviewRequest {
+	source: 'current-suite';
+	templateId: string;
+	materialId: string;
+}
+
+function mountMaterialPreviewSession() {
+	const data = createActionWorkflowPreviewData();
+	const slots = ['feedback-head-pat', 'feedback-shy'] as const;
+	const projection = createPetRuntimeProjection({
+		appearanceSources: {},
+		actionEditorActionGroupSettings: Object.fromEntries(slots.map((slot) => [slot, { durationMs: 5_000, selectedAppliedActionId: 'happy-sway' }])),
+		actionGroupMaterialPools: slots.map((slot) => ({
+			actionGroupId: slot,
+			coverAssetRef: { type: 'user' as const, assetId: `${slot}-enabled` },
+			materialRefs: ['enabled', 'disabled'].map((material) => ({
+				assetRef: { type: 'user' as const, assetId: `${slot}-${material}` },
+				enabled: material === 'enabled',
+			})),
+			resolvedMaterialSources: {
+				[`${slot}-enabled`]: `/${slot}-enabled.webp`,
+				[`${slot}-disabled`]: `/${slot}-disabled.webp`,
+			},
+		})),
+	});
+	const originalProjection = JSON.stringify(projection);
+	const createRuntime = petRuntimeModule.createPetRuntime;
+	let runtime!: ReturnType<typeof createPetRuntime>;
+	vi.spyOn(petRuntimeModule, 'createPetRuntime').mockImplementation((options) => {
+		runtime = createRuntime(options);
+		return runtime;
+	});
+	const resolveActionGroup = vi.fn((request: MaterialPreviewRequest, group: PetRuntimeActionGroup) => {
+		const material = group.materialPool.materials.find((candidate) => candidate.id === request.materialId)!;
+		const enabledMaterial = { ...material, enabled: true };
+		return {
+			...group,
+			materialPool: { ...group.materialPool, materials: [enabledMaterial], enabledMaterials: [enabledMaterial], coverMaterial: enabledMaterial, usesLegacySingleMaterial: false },
+			resolvedVisual: { src: material.src!, hitTestSrc: material.src!, assetKey: material.id },
+		};
+	});
+	const host = document.createElement('div');
+	const session = createActionPreviewSession<MaterialPreviewRequest>({ host, appearance: data.appearance, projection, resolveActionGroup });
+	const dispatchCommand = runtime.dispatch.bind(runtime);
+	const dispatch = vi.spyOn(runtime, 'dispatch');
+	destroy = session.destroy;
+	const request = (actionGroupId: typeof slots[number], kind: 'enabled' | 'disabled'): MaterialPreviewRequest => ({
+		id: 'same-template', source: 'current-suite', templateId: 'happy-sway', actionGroupId,
+		materialId: projection.actionGroups.find((group) => group.id === actionGroupId)!.materialPool.materials.find((material) => material.src === `/${actionGroupId}-${kind}.webp`)!.id,
+	});
+	return { host, session, runtime, dispatch, dispatchCommand, projection, appearance: data.appearance, resolveActionGroup, request, originalProjection };
+}
+
+function previewImageSources(host: HTMLElement): (string | null)[] {
+	return Array.from(host.querySelectorAll('img')).map((image) => image.getAttribute('src'));
+}
+
+function expectRestoredMaterialPool(
+	dispatch: ReturnType<typeof mountMaterialPreviewSession>['dispatch'],
+	projection: ReturnType<typeof createPetRuntimeProjection>,
+	groupId: string,
+) {
+	const groupUpdates = dispatch.mock.calls.map(([command]) => command).filter((command) => command.type === 'update-action-groups');
+	const groupUpdate = groupUpdates[groupUpdates.length - 1];
+	expect(groupUpdate?.actionGroups.find((group) => group.id === groupId)?.materialPool).toEqual(projection.actionGroups.find((group) => group.id === groupId)!.materialPool);
 }
 
 function mountRuntimeComparison(

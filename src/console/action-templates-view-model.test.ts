@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PetActionEditorModelInput } from "../suite/pet-action-editor-model";
 import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
-import { createActionTemplatesViewModel } from "./action-templates-view-model";
+import { createActionTemplatesViewModel, filterCurrentSuiteTemplates } from "./action-templates-view-model";
 
 function createViewModelFromInput(input: PetActionEditorModelInput) {
 	return createActionTemplatesViewModel({
@@ -33,7 +33,142 @@ function findGroup(viewModel: ReturnType<typeof createViewModelFromInput>, actio
 
 const UNREGISTERED_TEMPLATE_IDS = ["slow-blink", "shy-hide", "tiny-wave", "loading-sway"];
 
+function createAggregationEditorModel() {
+	return createDesktopPetActionEditorModel({
+		appearanceSources: {},
+		actionGroupSettings: {},
+		actionGroups: [
+			{ id: "phone", name: "看手机", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/fixtures/phone.webp", durationMs: 4300, selectedAppliedActionId: "expression-pop" },
+			{ id: "work", name: "工作", stateGroupId: "working", visualSlot: "working", imageSrc: "/fixtures/work.webp", durationMs: 6000, selectedAppliedActionId: "happy-sway" },
+			{ id: "feedback", name: "摸头", stateGroupId: "user-feedback", visualSlot: "feedback-head-pat", imageSrc: "/fixtures/feedback.webp", durationMs: 2200, selectedAppliedActionId: "expression-pop" },
+			{ id: "eat", name: "吃点心", stateGroupId: "free-activity", visualSlot: "rest-popsicle", imageSrc: "/fixtures/eat.webp", durationMs: 5100, selectedAppliedActionId: "expression-pop" },
+		],
+	});
+}
+
 describe("action-templates-view-model", () => {
+	it("aggregates effective template IDs in first-seen order without losing usage context", () => {
+		const actionEditorModel = createAggregationEditorModel();
+		const sourceSnapshot = JSON.stringify(actionEditorModel);
+		const viewModel = createActionTemplatesViewModel({ actionEditorModel });
+
+		expect(viewModel.currentSuiteTemplates.map((entry) => entry.templateId)).toEqual(["expression-pop", "happy-sway"]);
+		const pop = viewModel.currentSuiteTemplates[0];
+		expect(pop.template).toBe(findTemplate(viewModel, "expression-pop"));
+		expect(pop.usageCount).toBe(3);
+		expect(pop.totalUsageCount).toBe(3);
+		expect(pop.usages.map((usage) => usage.actionGroupId)).toEqual(["phone", "feedback", "eat"]);
+		expect(pop.usages.map((usage) => [usage.name, usage.stateGroup.id, usage.slotId, usage.duration.actionGroupStayText])).toEqual([
+			["看手机", "free-activity", "rest-phone", "4.3s"],
+			["摸头", "user-feedback", "feedback-head-pat", "2.2s"],
+			["吃点心", "free-activity", "rest-popsicle", "5.1s"],
+		]);
+		expect(pop.usages[1].returnTargetLabel).toBe("结束后回到触发前的状态");
+		expect(pop.usages[0]).toBe(findGroup(viewModel, "phone"));
+		expect(JSON.stringify(actionEditorModel)).toBe(sourceSnapshot);
+	});
+
+	it("filters usages before recomputing counts and removes empty aggregate rows", () => {
+		const viewModel = createActionTemplatesViewModel({ actionEditorModel: createAggregationEditorModel() });
+		const filtered = filterCurrentSuiteTemplates(viewModel.currentSuiteTemplates, "free-activity");
+
+		expect(filtered).toHaveLength(1);
+		expect(filtered[0]).toMatchObject({ templateId: "expression-pop", usageCount: 2, totalUsageCount: 3 });
+		expect(filtered[0].usages.map((usage) => usage.actionGroupId)).toEqual(["phone", "eat"]);
+		expect(filterCurrentSuiteTemplates(viewModel.currentSuiteTemplates, "expression")).toEqual([]);
+		expect(filterCurrentSuiteTemplates(viewModel.currentSuiteTemplates, null)).toBe(viewModel.currentSuiteTemplates);
+		expect(viewModel.currentSuiteTemplates[0].usageCount).toBe(3);
+		expect(viewModel.currentSuiteTemplates[0].usages).toHaveLength(3);
+	});
+
+	it("keeps resolved disabled entries preview-only and distinguishes entries with the same URL", () => {
+		const viewModel = createViewModelFromInput({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			actionGroupMaterialPools: [{
+				actionGroupId: "rest-phone",
+				coverAssetRef: null,
+				materialRefs: [
+					{ assetRef: { type: "user", assetId: "first" }, enabled: true, label: "当前素材" },
+					{ assetRef: { type: "user", assetId: "second" }, enabled: false, label: "停用素材" },
+					{ assetRef: { type: "user", assetId: "unresolved" }, enabled: true },
+				],
+				resolvedMaterialSources: { first: " /fixtures/shared.webp ", second: "/fixtures/shared.webp" },
+			}],
+		});
+		const group = findGroup(viewModel, "rest-phone");
+
+		expect(group.materials).toEqual([
+			{ id: "rest-phone:material-1", src: "/fixtures/shared.webp", label: "当前素材", enabled: true, previewOnly: false },
+			{ id: "rest-phone:material-2", src: "/fixtures/shared.webp", label: "停用素材", enabled: false, previewOnly: true },
+		]);
+		expect(viewModel.currentSuiteTemplates).toHaveLength(1);
+		expect(viewModel.currentSuiteTemplates[0].usages).toEqual([group]);
+		expect(group.previewActionGroup.materialPool.enabledMaterials.map((material) => material.id)).toEqual(["rest-phone:material-1", "rest-phone:material-3"]);
+	});
+
+	it("excludes empty and unresolved usages but retains disabled-only and missing-template usages", () => {
+		const actionEditorModel = createAggregationEditorModel();
+		const phone = actionEditorModel.actionGroups.find((group) => group.id === "phone")!;
+		const work = actionEditorModel.actionGroups.find((group) => group.id === "work")!;
+		const feedback = actionEditorModel.actionGroups.find((group) => group.id === "feedback")!;
+		const eat = actionEditorModel.actionGroups.find((group) => group.id === "eat")!;
+		phone.materialPool.materials[0].enabled = false;
+		phone.materialPool.enabledMaterials = [];
+		work.materialPool.materials = [];
+		feedback.materialPool.materials[0].src = "  ";
+		eat.summary.previewAppliedActionId = "missing.template";
+		const viewModel = createActionTemplatesViewModel({ actionEditorModel });
+
+		expect(viewModel.currentSuiteTemplates.map((entry) => entry.templateId)).toEqual(["expression-pop", "missing.template"]);
+		expect(viewModel.currentSuiteTemplates[0]).toMatchObject({ usageCount: 1, totalUsageCount: 1 });
+		expect(viewModel.currentSuiteTemplates[0].usages[0].materials[0].previewOnly).toBe(true);
+		expect(viewModel.currentSuiteTemplates[1].template.runtime.availability.reasonCode).toBe("missing-template");
+		expect(viewModel.currentSuiteTemplates.flatMap((entry) => entry.usages.map((usage) => usage.actionGroupId))).toEqual(["phone", "eat"]);
+		expect(viewModel.currentSuiteGroups.map((group) => group.actionGroupId)).toEqual(["idle", "phone", "work", "feedback", "eat"]);
+	});
+
+	it("aggregates by effective ID and keeps same-name templates distinct", () => {
+		const actionEditorModel = createDesktopPetActionEditorModel({
+			appearanceSources: { working: "/fixtures/shared.webp", "rest-phone": "/fixtures/shared.webp" },
+			actionGroupSettings: {
+				working: { durationMs: 5000, selectedAppliedActionId: "user/one" },
+				"rest-phone": { durationMs: 5000, selectedAppliedActionId: "user/two" },
+			},
+			actionTemplates: ["user/one", "user/two"].map((id) => ({
+				schemaVersion: 1, id, display: { label: "同名模板" }, baseSlot: "working",
+				motion: { effectPresets: ["scale-pulse"], playbackType: "once", motionCycleMs: 900 },
+			})),
+		});
+		const viewModel = createActionTemplatesViewModel({ actionEditorModel });
+		expect(viewModel.currentSuiteTemplates).toHaveLength(2);
+		expect(new Set(viewModel.currentSuiteTemplates.map((entry) => entry.templateId))).toEqual(new Set(["user/one", "user/two"]));
+		expect(viewModel.currentSuiteTemplates.map((entry) => entry.template.label)).toEqual(["同名模板", "同名模板"]);
+
+		const phone = actionEditorModel.actionGroups.find((group) => group.id === "rest-phone")!;
+		phone.summary.previewAppliedActionId = "user/one";
+		const fallbackView = createActionTemplatesViewModel({ actionEditorModel });
+		expect(fallbackView.currentSuiteTemplates).toHaveLength(1);
+		expect(fallbackView.currentSuiteTemplates[0]).toMatchObject({ templateId: "user/one", usageCount: 2 });
+		expect(findGroup(fallbackView, "rest-phone").selectedTemplate.explicitSelectedTemplateId).toBe("user/two");
+	});
+
+	it("gives missing and duplicate material IDs distinct stable page identities", () => {
+		const actionEditorModel = createAggregationEditorModel();
+		const phone = actionEditorModel.actionGroups.find((group) => group.id === "phone")!;
+		const material = phone.materialPool.materials[0];
+		phone.materialPool.materials = [
+			{ ...material, id: "" },
+			{ ...material, id: "same-entry" },
+			{ ...material, id: "same-entry" },
+		];
+		const viewModel = createActionTemplatesViewModel({ actionEditorModel });
+		const ids = findGroup(viewModel, "phone").materials.map((entry) => entry.id);
+		expect(new Set(ids).size).toBe(3);
+		expect(ids[1]).toBe("same-entry");
+		expect(findGroup(createActionTemplatesViewModel({ actionEditorModel }), "phone").materials.map((entry) => entry.id)).toEqual(ids);
+	});
+
 	it("keeps missing suite template references visible as unavailable entries", () => {
 		const viewModel = createViewModelFromInput({
 			appearanceSources: {},
@@ -142,12 +277,12 @@ describe("action-templates-view-model", () => {
 			actionGroupSettings: {},
 		});
 
-		expect(viewModel.allTemplates).toHaveLength(15);
+		expect(viewModel.allTemplates).toHaveLength(14);
 		expect(viewModel.allTemplates.map((template) => template.id)).toEqual(
 			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "expression-angry-pop"]),
 		);
 
-		expect(viewModel.exhibitTemplates).toHaveLength(10);
+		expect(viewModel.exhibitTemplates).toHaveLength(9);
 		expect(viewModel.exhibitTemplates.every((template) => template.runtime.registered)).toBe(true);
 		expect(
 			viewModel.exhibitTemplates.every(
