@@ -2514,4 +2514,79 @@ describe("gallery-panel", () => {
 		expect(uploadInputClickSpy).toHaveBeenCalledOnce();
 	});
 
+	it("hides avatar-derived gallery items from the suite gallery", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-avatar",
+				suites: [
+					{
+						id: "suite-avatar",
+						name: "头像套组",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						avatar: {
+							schemaVersion: 1,
+							assetRef: { type: "user", assetId: "user:upload/avatar-1" },
+							source: {
+								assetRef: { type: "user", assetId: "user:upload/avatar-source-1" },
+								crop: { x: 0, y: 0, width: 1, height: 1 },
+							},
+						},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "user:upload/avatar-1",
+								assetRef: { type: "user", assetId: "user:upload/avatar-1" },
+								assetId: "user:upload/avatar-1",
+								name: "Avatar",
+								originalImageName: "avatar.png",
+								userImageName: "",
+								src: "data:image/png;base64,avatar",
+							},
+							{
+								id: "user:upload/avatar-source-1",
+								assetRef: { type: "user", assetId: "user:upload/avatar-source-1" },
+								assetId: "user:upload/avatar-source-1",
+								name: "Avatar source",
+								originalImageName: "avatar-source.png",
+								userImageName: "",
+								src: "data:image/png;base64,avatar-source",
+							},
+							{
+								id: "user:upload/normal-1",
+								assetRef: { type: "user", assetId: "user:upload/normal-1" },
+								assetId: "user:upload/normal-1",
+								name: "Normal",
+								originalImageName: "normal.png",
+								userImageName: "",
+								src: "data:image/png;base64,normal",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		// 头像成品与裁切源在图库中不可见，普通用户图片照常展示。
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelector('[data-gallery-item-id="user:upload/avatar-1"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="user:upload/avatar-source-1"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="user:upload/normal-1"]')).not.toBeNull();
+	});
+
 });

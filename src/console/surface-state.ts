@@ -61,7 +61,7 @@ export function createConsoleSurfaceState({
 		? initialSection
 		: "traits";
 	let openGalleryMenuId: string | null = null;
-	let gallerySourceFilter: PetGallerySourceFilter = "user";
+	let gallerySourceFilter: PetGallerySourceFilter = "all";
 	let gallerySearchQuery = "";
 	let galleryUsageFilter: PetGalleryUsageFilter = "all";
 	let galleryPage = 1;

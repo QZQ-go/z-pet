@@ -987,8 +987,16 @@ export function shouldHideUserGalleryDuplicateSystemItem({
 export function createSuiteScopedGalleryItems(
 	activeSuite: PetSuite,
 ): PetGalleryItem[] {
+	const avatarDerivedAssetIds = new Set(
+		[
+			activeSuite.avatar?.assetRef,
+			activeSuite.avatar?.source?.assetRef,
+		]
+			.flatMap((ref) => (ref?.type === "user" ? [ref.assetId] : [])),
+	);
 	return activeSuite.galleryItems
 		.filter((item) => !isSystemSuiteGalleryItem(item))
+		.filter((item) => item.assetId != null && !avatarDerivedAssetIds.has(item.assetId))
 		.map((item) => ({
 			...item,
 			suiteId: activeSuite.id,

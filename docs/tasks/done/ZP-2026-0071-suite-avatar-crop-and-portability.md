@@ -185,3 +185,5 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 ## 收尾记录
 
 2026-09-26：维护者本机原生 WebView 人工验收通过，此前记录的全部待办人工门禁均已确认：头像保存 → 重启后成品与裁切位置保留；设置头像 → 导出 `.zpet` → 导入后不重启即可在新套组属性页 / 聊天看到头像（registry 刷新修复生效）；对导入套组执行 idle 裁切保存不再报 `SecurityError`，导入套组透明边界与点击穿透正常。验收矩阵全部勾选；三轮修复的自动化证据见上文验证记录。任务迁入 `done/`。
+
+2026-10-18 产品行为变更（ZP-2026-0126）：头像成品与裁切源不再在套组图库中展示（数据层 membership、引用统计、导出与备份语义不变），图库来源筛选默认值从「用户资产」改为「全部图片」。实现见 `src/console/panels.ts` 的 `createSuiteScopedGalleryItems` 过滤与 `src/console/surface-state.ts` 默认值调整。
