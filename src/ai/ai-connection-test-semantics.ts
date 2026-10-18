@@ -118,7 +118,8 @@ export function resolveAiConnectionVerification(input: {
     }
   }
 
-  const connectionTest = configuration.connectionTest
+  const connectionTest = configuration.modelTests?.find((record) => record.modelId === configuration.modelId)
+    ?? configuration.connectionTest
   if (connectionTest && connectionTest.modelId === configuration.modelId) {
     if (connectionTest.ok) {
       return {

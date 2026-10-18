@@ -299,6 +299,27 @@ describe('chat configuration lifecycle persistence', () => {
 });
 
 describe("independent model choices and historical connection tests", () => {
+  test("keeps empty and disabled model pools consistent across windows and cold starts", async () => {
+    const appStore = createAppStoreStub();
+    const firstWindow = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    const original = firstWindow.saveConfiguration({ providerId: "openai", modelId: "only" });
+    await firstWindow.flush!();
+    const secondWindow = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    firstWindow.saveConfiguration({ ...original, models: original.models.map((model) => ({ ...model, enabled: false })) });
+    await firstWindow.flush!();
+    await secondWindow.refresh!();
+    expect(secondWindow.getConfigurations()[0].models).toMatchObject([{ id: "only", added: true, enabled: false }]);
+    expect(secondWindow.getLastUsedModel()).toBeNull();
+    secondWindow.saveConfiguration({ ...secondWindow.getConfigurations()[0], models: [] });
+    await secondWindow.flush!();
+    await firstWindow.refresh!();
+    expect(firstWindow.getConfigurations()[0]).toMatchObject({ id: original.id, credentialRef: original.credentialRef, models: [], modelIds: [] });
+    const restarted = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    expect(restarted.getConfigurations()[0].models).toEqual([]);
+    expect(restarted.getLastUsedModel()).toBeNull();
+    expect(restarted.hasExplicitModelSelection()).toBe(true);
+  });
+
   test("round trips default, last-used and sanitized test results without activation", async () => {
     const appStore = createAppStoreStub();
     const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
@@ -315,7 +336,7 @@ describe("independent model choices and historical connection tests", () => {
     expect(reloaded.getLastUsedModel()).toEqual({ configurationId: second.id, modelId: "second" });
     expect(reloaded.getConfigurations()[0].connectionTest).toEqual({ modelId: "first", ok: true, testedAt: "2026-09-16T06:00:00.000Z" });
     expect(appStore.state.state).not.toHaveProperty("activeConfigurationId");
-    const saved = reloaded.saveConfiguration(reloaded.getConfigurations()[0]);
+    const saved = reloaded.saveConfiguration(reloaded.getConfigurations()[0], { invalidateTests: true });
     expect(reloaded.recordConnectionTest(first.id, { modelId: "first", ok: true, testedAt: "2026-09-16T06:01:00Z" }, first.testRevision)).toBe(false);
     expect(saved.testRevision).toBeGreaterThan(first.testRevision);
     await reloaded.refresh!();

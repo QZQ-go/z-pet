@@ -24,6 +24,73 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			}
 		}, { signal });
 	});
+	const closeModelMenus = (restoreFocus = false): void => {
+		root.querySelectorAll<HTMLElement>(".pet-ai-model-more").forEach((container) => {
+			const trigger = container.querySelector<HTMLButtonElement>("[data-ai-model-more]");
+			const menu = container.querySelector<HTMLElement>('[role="menu"]');
+			if (menu && !menu.hidden) {
+				menu.hidden = true;
+				trigger?.setAttribute("aria-expanded", "false");
+				if (restoreFocus) trigger?.focus();
+			}
+		});
+	};
+	root.querySelectorAll<HTMLButtonElement>("[data-ai-model-more]").forEach((button) => {
+		button.addEventListener("keydown", (event) => {
+			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+				event.preventDefault();
+				if (button.getAttribute("aria-expanded") !== "true") button.click();
+			}
+		}, { signal });
+		button.addEventListener("click", () => {
+			const menu = button.parentElement?.querySelector<HTMLElement>('[role="menu"]');
+			if (!menu) return;
+			const opening = menu.hidden;
+			closeModelMenus();
+			menu.hidden = !opening;
+			button.setAttribute("aria-expanded", String(opening));
+			if (opening) {
+				const anchor = button.getBoundingClientRect();
+				const bounds = menu.getBoundingClientRect();
+				menu.style.position = "fixed";
+				menu.style.left = `${Math.max(8, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 8))}px`;
+				menu.style.top = `${anchor.bottom + bounds.height + 8 <= window.innerHeight ? anchor.bottom + 4 : Math.max(8, anchor.top - bounds.height - 4)}px`;
+				menu.style.right = "auto";
+				menu.querySelector<HTMLButtonElement>("button")?.focus();
+			}
+		}, { signal });
+	});
+	root.addEventListener("keydown", (event) => {
+		if (event.key === "Escape" && root.querySelector('[data-ai-model-more][aria-expanded="true"]')) {
+			event.preventDefault(); closeModelMenus(true);
+		}
+		if (event.key === "Tab") closeModelMenus();
+	}, { signal });
+	root.ownerDocument.addEventListener("pointerdown", (event) => {
+		if (event.target instanceof Element && !event.target.closest(".pet-ai-model-more")) closeModelMenus();
+	}, { signal });
+	root.querySelector("[data-console-main-scroll]")?.addEventListener("scroll", () => closeModelMenus(), { signal });
+	const closeServices = (): void => {
+		setAiSettingsPage("models"); syncMarkup();
+		root.querySelector<HTMLButtonElement>("[data-ai-manage-services]")?.focus();
+	};
+	root.querySelectorAll<HTMLButtonElement>("[data-ai-services-close]").forEach((button) => button.addEventListener("click", closeServices, { signal }));
+	const services = root.querySelector<HTMLElement>('[data-ai-services-dialog] [role="dialog"]');
+	if (services) {
+		services.querySelector<HTMLButtonElement>("[data-ai-services-close]")?.focus();
+		services.addEventListener("keydown", (event) => {
+			if (event.key === "Escape") {
+				if (services.querySelector('[aria-expanded="true"]')) return;
+				event.preventDefault(); closeServices();
+			}
+			if (event.key === "Tab") {
+				const focusable = Array.from(services.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex="0"]')).filter((element) => !element.hidden && !element.closest("[hidden]"));
+				const first = focusable[0], last = focusable[focusable.length - 1];
+				if (event.shiftKey && (document.activeElement === first || !services.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+				else if (!event.shiftKey && (document.activeElement === last || !services.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+			}
+		}, { signal });
+	}
 	const modelSearch = root.querySelector<HTMLInputElement>("[data-ai-model-search]");
 	if (modelSearch) {
 		bindComposingTextInput(modelSearch, {
@@ -41,21 +108,15 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 		syncMarkup();
 		root.querySelector<HTMLInputElement>("[data-ai-model-search]")?.focus({ preventScroll: true });
 	}, { signal });
-	const menus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-filter-menu], [data-ai-model-add-menu]"));
+	const menus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-filter-menu]"));
 	const controller = createSelectMenuController({ menus, signal, dismissOnOutsidePointerDown: true, dismissOnScroll: true });
 	for (const menu of menus) {
 		const name = menu.dataset.aiModelFilterMenu;
-		const select = name ? root.querySelector<HTMLSelectElement>(`[data-ai-model-filter="${name}"]`)
-			: root.querySelector<HTMLSelectElement>("[data-ai-model-add-select]");
+		const select = root.querySelector<HTMLSelectElement>(`[data-ai-model-filter="${name}"]`);
 		controller.mountSelectMenu({ menu, select });
 		select?.addEventListener("change", () => {
 			if (name === "service") setAiModelServiceFilter(select.value || null);
 			else if (name === "connection") setAiModelConfigurationFilter(select.value || null);
-			else {
-				const target = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-model-add]")).find((button) => button.dataset.configurationId === select.value);
-				target?.click();
-				return;
-			}
 			syncMarkup();
 		}, { signal });
 	}
@@ -86,7 +147,7 @@ export function captureAiOverviewUiPosition(root: HTMLElement): AiOverviewUiPosi
 	} else if (active instanceof HTMLElement) {
 		const filter = active.closest<HTMLElement>("[data-ai-model-filter-menu]");
 		if (filter) focus = { kind: "filter", value: filter.dataset.aiModelFilterMenu };
-		else if (active.closest("[data-ai-model-add-menu], [data-ai-model-add]")) focus = { kind: "add" };
+		else if (active.closest("[data-ai-add-model], [data-ai-model-add]")) focus = { kind: "add" };
 		else if (active.dataset.aiModelAction) focus = { kind: "action", value: active.dataset.aiModelAction, configurationId: active.dataset.configurationId, modelId: active.dataset.modelId };
 		else if (active.dataset.aiSettingsPageOpen) focus = { kind: "page", value: active.dataset.aiSettingsPageOpen };
 	}
@@ -99,11 +160,11 @@ export function restoreAiOverviewUiPosition(root: HTMLElement, position: AiOverv
 	if (main) main.scrollTop = position.scrollTop;
 	if (!position.focus || root.querySelector('[role="dialog"]')) return;
 	const focus = position.focus;
-	const candidates = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-search], [data-select-menu-trigger], [data-ai-model-add], [data-ai-model-action], [data-ai-settings-page-open]"));
+	const candidates = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-search], [data-select-menu-trigger], [data-ai-add-model], [data-ai-model-add], [data-ai-model-action], [data-ai-settings-page-open]"));
 	let target = candidates.find((candidate) => {
 		if (focus.kind === "search") return candidate.hasAttribute("data-ai-model-search");
 		if (focus.kind === "filter") return candidate.closest<HTMLElement>("[data-ai-model-filter-menu]")?.dataset.aiModelFilterMenu === focus.value;
-		if (focus.kind === "add") return !!candidate.closest("[data-ai-model-add-menu]") || (candidate.hasAttribute("data-ai-model-add") && !candidate.hidden);
+		if (focus.kind === "add") return candidate.hasAttribute("data-ai-add-model") || (candidate.hasAttribute("data-ai-model-add") && !candidate.hidden);
 		if (focus.kind === "page") return candidate.dataset.aiSettingsPageOpen === focus.value;
 		return candidate.dataset.aiModelAction === focus.value && candidate.dataset.configurationId === focus.configurationId && candidate.dataset.modelId === focus.modelId;
 	});

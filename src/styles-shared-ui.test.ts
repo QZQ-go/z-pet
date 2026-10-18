@@ -903,7 +903,7 @@ describe('shared UI styles contract', () => {
 		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-advanced-setting-row', [
 			/display:\s*grid;/,
 			/align-items:/,
-			/padding:/,
+			/(?:^|\n)\s*padding:/,
 			/border:\s*1px\s+solid/,
 			/background:/,
 			/border-radius:/,
@@ -918,12 +918,8 @@ describe('shared UI styles contract', () => {
 		expect(consoleAiSettingsStyles).not.toMatch(/--pet-ai-danger-focus-ring/);
 		expect(consoleAiSettingsStyles).not.toMatch(/--pet-ai-accent-soft:/);
 		expect(consoleAiSettingsStyles).not.toMatch(/rgba\(31,\s*169,\s*154/);
-		// first-run 的 accent 透明色从 canonical accent 派生。
-		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-first-run', [
-			/--pet-ai-accent-softer:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+6%,\s*transparent\);/,
-			/--pet-ai-accent-border:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+24%,\s*transparent\);/,
-			/--pet-ai-accent-border-strong:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+36%,\s*transparent\);/,
-		]);
+		// 首启复用模型添加流程，不保留已退役的独立落地页样式。
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-first-run');
 		// 连接卡行内操作密度改用 pet-ui-button--compact，页面只保留换行行为。
 		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-card__actions > .pet-console-button', [
 			/white-space:\s*nowrap;/,

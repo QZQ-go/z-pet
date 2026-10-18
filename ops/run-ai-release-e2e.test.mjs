@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { AI_LOOPBACK_FIXTURE_SECRET_TOKENS, AI_LOOPBACK_FIXTURE_SCENARIO_IDS } from "./ai-loopback-provider-fixture.mjs";
-import { AI_RELEASE_E2E_ACTIONS, createConnectionEntryObservationChecks, createResponsesProbeObservationChecks } from "./run-ai-release-e2e.mjs";
+import { AI_RELEASE_E2E_ACTIONS, createConnectionEntryObservationChecks, createModelPoolObservationChecks, createResponsesProbeObservationChecks } from "./run-ai-release-e2e.mjs";
 import { createE2eFailureMatrix, createE2eResponsesProbeMatrix } from "../src/bootstrap/e2e-ai-persistence-view";
 import { resolveAiConnectionFailureRecovery } from "../src/ai/ai-connection-test-semantics";
 
@@ -25,6 +25,31 @@ describe("发行 E2E 动作顺序", () => {
 	test("包含跨窗口与备份动作", () => {
 		expect(AI_RELEASE_E2E_ACTIONS).toContain("cross-window");
 		expect(AI_RELEASE_E2E_ACTIONS).toContain("backup");
+	});
+
+	test("真实添加与删空冷启动链路先于历史发行矩阵", () => {
+		const lifecycle = ["model-pool-only-save", "model-pool-verify-chat", "model-pool-restart-delete", "model-pool-empty-readd"];
+		expect(AI_RELEASE_E2E_ACTIONS.slice(1, 5)).toEqual(lifecycle);
+		expect(AI_RELEASE_E2E_ACTIONS.indexOf(lifecycle.at(-1))).toBeLessThan(AI_RELEASE_E2E_ACTIONS.indexOf("configure"));
+	});
+});
+
+describe("真实模型池提交与 provider 请求证据", () => {
+	test.each(["model-pool-only-save", "model-pool-restart-delete", "model-pool-empty-readd"])("%s 不得产生 provider 请求", (action) => {
+		expect(createModelPoolObservationChecks(action, []).every((check) => check.ok)).toBe(true);
+		expect(createModelPoolObservationChecks(action, [{ method: "POST", path: "/v1/chat/completions" }]).every((check) => check.ok)).toBe(false);
+	});
+
+	test("保存只验证新增主模型，真实 composer 使用显式次模型", () => {
+		const observation = { method: "POST", path: "/v1/chat/completions", status: 200, authorization: "present" };
+		const entries = [
+			{ ...observation, modelId: "loopback-primary", stream: false },
+			{ ...observation, modelId: "loopback-secondary", stream: true },
+		];
+		expect(createModelPoolObservationChecks("model-pool-verify-chat", entries).every((check) => check.ok)).toBe(true);
+		expect(createModelPoolObservationChecks("model-pool-verify-chat", entries.slice(1)).every((check) => check.ok)).toBe(false);
+		entries.push(entries[0]);
+		expect(createModelPoolObservationChecks("model-pool-verify-chat", entries).every((check) => check.ok)).toBe(false);
 	});
 });
 

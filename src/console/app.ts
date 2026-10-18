@@ -75,7 +75,7 @@ import {
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
 import { createDefaultAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
-import { hasAnyAiConnection } from "../ai/ai-first-run-setup";
+import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
 import packageMetadata from "../../package.json";
 import {
 	createAppUpdateService,
@@ -348,9 +348,17 @@ export async function mountPetConsoleApp(
 	let aiSettingsState = createConsoleAiSettingsState(
 		aiSettingsStore?.getSnapshot() ?? createMemoryAiSettingsStore().getSnapshot(),
 	);
-	const requestedAiFirstRunSetup = url.searchParams.get("aiSetup") === "first-run";
-	if (requestedAiFirstRunSetup && !hasAnyAiConnection(aiSettingsStore)) {
+	let pendingAiFirstRunSetup = url.searchParams.get("aiSetup") === "first-run";
+	function openAiFirstRunModelSetup(): void {
+		if (!aiSettingsStore || hasAddedAiChatModel(aiSettingsStore)
+			|| aiSettingsState.getSnapshot().aiSettingsFormMode !== "closed") return;
+		// Retain the origin for the deferred-on-close behavior; the editor is the only visible setup flow.
 		aiSettingsState.setAiFirstRunSetupView("landing");
+		aiSettingsState.setAiSettingsFormMode("create");
+	}
+	if (pendingAiFirstRunSetup && aiSettingsStore) {
+		openAiFirstRunModelSetup();
+		pendingAiFirstRunSetup = false;
 	}
 	/** 晚到 ready / 手动重试成功后重建 AI wiring 与状态并刷新。 */
 	function restoreAiPersistence(ready: AiPersistenceReady): void {
@@ -359,6 +367,10 @@ export async function mountPetConsoleApp(
 		}
 		applyReadyAiPersistence(ready);
 		aiSettingsState = createConsoleAiSettingsState(ready.aiSettingsStore.getSnapshot());
+		if (pendingAiFirstRunSetup) {
+			openAiFirstRunModelSetup();
+			pendingAiFirstRunSetup = false;
+		}
 		recordRendererDiagnostic({
 			surface: "console",
 			category: "ai-persistence-bootstrap-recovered",
@@ -422,7 +434,7 @@ export async function mountPetConsoleApp(
 	);
 
 	function renderCurrentConsoleMarkup(): string {
-		if (aiSettingsStore && hasAnyAiConnection(aiSettingsStore)) {
+		if (hasAddedAiChatModel(aiSettingsStore)) {
 			aiSettingsState.setAiFirstRunSetupView(null);
 		}
 		windowShell.setSection(surfaceState.getSnapshot().activeSection);
@@ -635,9 +647,8 @@ export async function mountPetConsoleApp(
 							}
 							const sectionChanged = section !== surfaceState.getSnapshot().activeSection;
 							if (event.payload?.aiSetup === "first-run" && section === "ai") {
-								aiSettingsState.setAiFirstRunSetupView(
-									hasAnyAiConnection(aiSettingsStore) ? null : "landing",
-								);
+								if (aiSettingsStore) openAiFirstRunModelSetup();
+								else pendingAiFirstRunSetup = true;
 							}
 							if (!sectionChanged && event.payload?.aiSetup !== "first-run") {
 								return;

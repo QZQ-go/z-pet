@@ -6,6 +6,8 @@
 // fixture（ops/ai-loopback-provider-fixture.mjs，仅 127.0.0.1、动态端口）多次
 // 启动 debug 二进制，覆盖发行矩阵：
 //   1. fresh      全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked。
+//      model-pool-* 真实添加 / 仅保存 / 保存验证 / 精确模型聊天；冷启动删除
+//                   最后模型，再次冷启动确认空池并复用服务重新添加。
 //   2. configure  API Key 推荐路径（错 Key→修复→验证）、无 Key 本地服务、
 //                 智谱四预设（Coding Plan 发现 / 套餐外模型 / 余额）、失败矩阵、
 //                 原生 Responses 生成终态 / 输出预算 / 验证状态、
@@ -13,7 +15,7 @@
 //   3. restart    冷启动读回连接 / 验证状态 / 凭据，并用同一连接发首条消息。
 //   4. cross-window 主窗口改设置后 pet-chat 标签第二窗口 refresh 读到新状态。
 //   5. backup     pet-console 标签第二窗口执行凭据密封 / 恢复（脱敏摘要）。
-//   6. connection-entry 真实连接卡 / 模型行进入聊天，指定非默认模型和双账号发送与重开。
+//   6. connection-entry 真实模型池进入聊天，指定非默认模型和双账号发送与重开。
 //   7. cleanup    删除全部 e2e 连接与本机凭据。
 //
 // 全程不使用真实网络、真实 Key 或真实账单；app stdout 与隔离 HOME 内除
@@ -45,13 +47,19 @@ const REPO_ROOT = resolve(new URL(".", import.meta.url).pathname, "..");
 const TAURI_CONF = join(REPO_ROOT, "src-tauri", "tauri.conf.json");
 const E2E_IDENTIFIER = "com.qzq.zpet.e2e";
 const E2E_APP_DATA = join(homedir(), "Library", "Application Support", E2E_IDENTIFIER);
-const DEBUG_BINARY = join(REPO_ROOT, "src-tauri", "target", "debug", "z-pet");
+const CARGO_TARGET_DIR = process.env.CARGO_TARGET_DIR
+	? resolve(REPO_ROOT, process.env.CARGO_TARGET_DIR)
+	: join(REPO_ROOT, "src-tauri", "target");
+const DEBUG_BINARY = join(CARGO_TARGET_DIR, "debug", "z-pet");
 const RESULT_PREFIX = "ZPET_E2E_RESULT:";
 const BUILD_TIMEOUT_MS = 15 * 60 * 1000;
 const RUN_TIMEOUT_MS = 240_000;
 const REPORT_ROOT = join(REPO_ROOT, "local", "e2e", "ai-release-e2e");
 /** 发行 E2E 的 app 动作顺序；fresh 必须先于 configure，restart 依赖 configure。 */
-export const AI_RELEASE_E2E_ACTIONS = ["fresh", "configure", "restart", "cross-window", "backup", "connection-entry", "cleanup"];
+export const AI_RELEASE_E2E_ACTIONS = [
+	"fresh", "model-pool-only-save", "model-pool-verify-chat", "model-pool-restart-delete", "model-pool-empty-readd",
+	"configure", "restart", "cross-window", "backup", "connection-entry", "cleanup",
+];
 
 function log(message) {
 	console.log(`[ai-release-e2e] ${message}`);
@@ -81,7 +89,7 @@ function run(command, args, options = {}) {
 			if (code === 0 || options.acceptAnyExit) {
 				resolveRun({ stdout, stderr });
 			} else {
-				rejectRun(new Error(`command failed (${code}): ${command} ${args.join(" ")}\n${stderr.slice(-2000)}`));
+				rejectRun(new Error(`command failed (${code}): ${command} ${args.join(" ")}\n${stdout.slice(-2000)}\n${stderr.slice(-2000)}`));
 			}
 		});
 	});
@@ -189,6 +197,14 @@ function gitCommit() {
 	}
 }
 
+function gitWorkingTreeDirty() {
+	try {
+		return execFileSync("git", ["status", "--porcelain"], { cwd: REPO_ROOT, encoding: "utf8" }).trim().length > 0;
+	} catch {
+		return null;
+	}
+}
+
 function summarizeObservations(observations) {
 	const summary = {};
 	for (const entry of observations) {
@@ -254,6 +270,21 @@ export function createConnectionEntryObservationChecks(accountAObservations, acc
 	return checks;
 }
 
+export function createModelPoolObservationChecks(action, observations) {
+	if (["model-pool-only-save", "model-pool-restart-delete", "model-pool-empty-readd"].includes(action)) {
+		return [{ id: `fixture:${action}-no-provider-requests`, ok: observations.length === 0, expected: 0, actual: observations.length }];
+	}
+	if (action !== "model-pool-verify-chat") return [];
+	const generated = observations.filter((entry) => entry.method === "POST" && entry.path.endsWith("/chat/completions"));
+	const verified = generated.filter((entry) => entry.modelId === "loopback-primary" && entry.stream === false);
+	const chatted = generated.filter((entry) => entry.modelId === "loopback-secondary" && entry.stream === true);
+	return [
+		{ id: "fixture:model-pool-save-verified-added-model", ok: verified.length === 1 && verified[0].status === 200, expected: 1, actual: verified.length },
+		{ id: "fixture:model-pool-exact-nondefault-model-real-chat", ok: chatted.length === 1 && chatted[0].status === 200, expected: 1, actual: chatted.length },
+		{ id: "fixture:model-pool-saved-synthetic-credential-used", ok: generated.length === 2 && generated.every((entry) => entry.authorization === "present"), expected: 2, actual: generated.length },
+	];
+}
+
 function renderMarkdownReport(report) {
 	const lines = [];
 	lines.push(`# AI 模型配置发行 E2E 报告（${report.meta.generatedAt}）`);
@@ -263,6 +294,7 @@ function renderMarkdownReport(report) {
 	lines.push(`- 平台：${report.meta.platform} (${report.meta.arch}, ${report.meta.release})`);
 	lines.push(`- Node：${report.meta.node}`);
 	lines.push(`- 分支提交：${report.meta.commit}`);
+	lines.push(`- 构建时工作树：${report.meta.workingTreeDirty === null ? "未知" : report.meta.workingTreeDirty ? "dirty（包含尚未提交的修改）" : "clean"}`);
 	lines.push(`- 隔离 identifier：${report.meta.identifier}`);
 	lines.push(`- fixture：${report.meta.fixture}（仅 127.0.0.1，动态端口）`);
 	lines.push(`- 已扫描的合成 token：${report.meta.secretsScanned.join(", ")}（stdout / 报告 / credentials.json 之外的隔离文件）`);
@@ -383,12 +415,16 @@ async function main() {
 	const allStdout = [];
 	const allFixtureObservations = [];
 	let aborted = false;
+	const buildSnapshot = { commit: gitCommit(), workingTreeDirty: gitWorkingTreeDirty() };
 
 	try {
 		if (!existsSync(DEBUG_BINARY)) {
 			log("building debug binary (first run may take a while)...");
 		}
-		await run("npx", ["tauri", "build", "--debug", "--no-bundle", "--config", configOverlay], { timeoutMs: BUILD_TIMEOUT_MS });
+		await run("npx", ["tauri", "build", "--debug", "--no-bundle", "--config", configOverlay], {
+			timeoutMs: BUILD_TIMEOUT_MS,
+			env: { CARGO_TARGET_DIR },
+		});
 		if (!existsSync(DEBUG_BINARY)) {
 			throw new Error("debug binary missing after build");
 		}
@@ -451,6 +487,9 @@ async function main() {
 			// ---- 编排层 fixture 观察 / secret 断言 -----------------------
 			const observations = fixture.observations();
 			allFixtureObservations.push(...observations.map((entry) => ({ action, ...(action === "connection-entry" ? { fixtureAccount: "A" } : {}), ...entry })));
+			for (const check of createModelPoolObservationChecks(action, observations)) {
+				assertCheck(orchestratorChecks, check.id, check.ok, check.expected, check.actual);
+			}
 			if (action === "connection-entry") {
 				const accountBObservations = accountBFixture.observations();
 				allFixtureObservations.push(...accountBObservations.map((entry) => ({ action, fixtureAccount: "B", ...entry })));
@@ -541,8 +580,9 @@ async function main() {
 				release: release(),
 				arch: arch(),
 				node: process.version,
-				commit: gitCommit(),
+				...buildSnapshot,
 				identifier: E2E_IDENTIFIER,
+				binary: DEBUG_BINARY,
 				fixture: fixtureOrigin,
 				...(actionReports.some((entry) => entry.action === "connection-entry") ? { connectionEntryAccountBFixture: accountBOrigin } : {}),
 				entry: `npm run ops:ai-release-e2e${filterActions ? ` -- --action ${filterActions.join(",")}` : ""}`,
@@ -558,6 +598,8 @@ async function main() {
 			coverage: {
 				covered: [
 					"全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked（fresh）",
+					"真实模型池首次添加 / 仅保存零请求 / 已有服务复用追加 / 保存后验证 / 精确非默认模型 composer 回复（model-pool-only-save / model-pool-verify-chat）",
+					"真实 renderer 删除全部模型含最后一项 / 服务与凭据保留 / 冷启动仍为空 / 复用服务重新添加（model-pool-restart-delete / model-pool-empty-readd）",
 					"API Key 推荐路径保存→错 Key 失败→轮换修复→连接测试验证（configure）",
 					"无 Key 本地 OpenAI-compatible 服务保存、测试与首条消息（configure）",
 					"智谱 BigModel / Z.ai 通用与 Coding Plan endpoint、/models 发现与套餐外模型（configure）",
@@ -570,7 +612,7 @@ async function main() {
 					"冷重启读回连接 / 验证状态 / 凭据并发送首条消息（restart）",
 					"跨窗口设置刷新（pet-chat 标签第二窗口 refresh，cross-window）",
 					"凭据密封 / 恢复（pet-console 标签第二窗口，脱敏摘要，backup）",
-					"真实控制台卡片 / 模型行 -> 新 / 已有聊天窗口 -> 非默认模型无需选模 -> composer/native streaming 双 loopback 账号发送，旧历史保留与关闭重开（connection-entry）",
+					"真实模型池 -> 新 / 已有聊天窗口 -> 非默认模型无需选模 -> composer/native streaming 双 loopback 账号发送，旧历史保留与关闭重开（connection-entry）",
 					"删除连接与本机凭据（cleanup）",
 					"IPC 边界：批量明文命令不可调用、refs 列表无值、备份命令窗口边界（configure）",
 					"全部合成 token（当前 Key 与轮换旧 Key）不出现在 stdout / 报告 / credentials.json 之外的隔离文件",
@@ -587,8 +629,8 @@ async function main() {
 		};
 		if (filterActions?.length === 1 && filterActions[0] === "connection-entry") {
 			report.coverage.covered = [
-				"真实连接卡 -> shell 新建 WebView pet-chat -> 唯一模型 -> 实际 composer/native streaming 发送",
-				"已有 pet-chat -> 第二连接卡 -> 仅目标连接多模型 -> 选择同名模型 -> 不同 loopback endpoint 和不同合成凭据真实发送",
+				"真实模型池 -> shell 新建 WebView pet-chat -> 显式模型 -> 实际 composer/native streaming 发送",
+				"已有 pet-chat -> 第二服务的同名模型 -> 精确模型无需选模 -> 不同 loopback endpoint 和不同合成凭据真实发送",
 				"真实模型总览 A2 行 -> 新建 pet-chat -> A1/A2 中直接使用 A2 无需 picker -> 实际 model=loopback-secondary；连接测试模型及固定默认仍是 A1",
 				"真实 A/B 同名模型行 -> 已有 pet-chat 无需 picker -> 两个 loopback endpoint 和独立合成凭据分别真实发送 loopback-primary",
 				"SQLite 会话 selection、旧 A 历史、canonical lastUsedModel、固定默认分离与普通关闭重开恢复",
@@ -600,6 +642,10 @@ async function main() {
 				"真实 Provider / 真实账号、Windows / Linux、DComp、安装器级验收",
 				"草稿 / 附件 / streaming 忙碌竞态、bootstrap 晚到与存储失败由定向自动测试和 UI 验收覆盖",
 			];
+		} else if (filterActions) {
+			report.coverage.covered = actionReports.filter((entry) => entry.status.endsWith("-ok"))
+				.map((entry) => `${entry.action}：${entry.checkCount ?? 0} 项 renderer / native 检查`);
+			report.coverage.notCovered.unshift(`本次为筛选运行，未执行动作：${AI_RELEASE_E2E_ACTIONS.filter((action) => !filterActions.includes(action)).join("、")}`);
 		}
 
 		// 报告本身也要过 secret 扫描：序列化初版 → 并入检查 → 计算终态 → 重新序列化写盘。

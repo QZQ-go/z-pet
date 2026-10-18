@@ -68,7 +68,7 @@ import { mountLegacyRecoveryPanelInteractions } from "./legacy-recovery-panel";
 import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
 import { createTauriSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
-import { hasAnyAiConnection } from "../ai/ai-first-run-setup";
+import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
 import type { GalleryDeleteRequest } from "./surface-state";
 
 type PetConsoleAiConnectionTester = (
@@ -710,7 +710,7 @@ export function mountActiveConsoleSectionInteractions({
 					openPetConsoleWindow({ section: "ai", aiSetup: "first-run" }),
 				);
 			},
-			shouldOfferAiSetup: () => !hasAnyAiConnection(aiSettingsStore),
+			shouldOfferAiSetup: () => !hasAddedAiChatModel(aiSettingsStore),
 			installedAssetRegistry,
 			appDataAssetStoreDriver,
 		});

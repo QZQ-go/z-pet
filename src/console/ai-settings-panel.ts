@@ -3,7 +3,6 @@ import type {
 	AiSettingsSnapshot,
 	AiSettingsStore,
 } from "../ai/ai-settings-store";
-import { getEnabledAiConfigurationModels } from "./ai-settings-model-overview";
 import {
 	type AiConnectionDiagnostic,
 	redactAiConnectionBaseURL,
@@ -31,6 +30,7 @@ import {
 	getCredentialPolicyForSnapshot,
 	readAiSettingsFormDraft,
 	readConfigurationById,
+	parseAiModelListInput,
 } from "./ai-settings-form-draft";
 import {
 	createAiSettingsConnectionTestFailureDiagnostic,
@@ -55,6 +55,7 @@ import type { PetConsoleToastController } from "./pet-console-toast";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import type { ConsoleAiFirstRunSetupView } from "./ai-settings-state";
 import { openPetChatWindow } from "../shell/pet-chat-window";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 export interface MountAiSettingsPanelInteractionsOptions {
 	root: HTMLElement;
@@ -114,19 +115,74 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	toastController: PetConsoleToastController;
 }
 
-// A credential clear can outlive a markup refresh. Keep the lock by root so a
-// remounted interaction surface cannot save a new key before the old one is gone.
-const aiCredentialClearLocks = new WeakMap<HTMLElement, boolean>();
-
 type AiSettingsDialogOrigin = {
 	attributes: [string, string][];
-	modelAddMenu: boolean;
 	scrollTop: number;
 };
 const aiSettingsDialogOrigins = new WeakMap<HTMLElement, AiSettingsDialogOrigin>();
 const aiModelMutationLocks = new WeakSet<HTMLElement>();
 const aiModelEditorBaselines = new WeakMap<HTMLElement, string[]>();
 const aiSettingsFormSessions = new WeakMap<HTMLElement, symbol>();
+const aiConfigurationEditorBaselines = new WeakMap<HTMLElement, string>();
+const aiFormDraftBaselines = new WeakMap<HTMLElement, string>();
+type RetainedAiDraft = {
+	draft: ConsoleAiSettingsFormDraft;
+	mode: ConsoleAiSettingsFormMode;
+	stage: ConsoleAiSettingsFormStage;
+	configurationId: string | null;
+	modelId: string | null;
+	apiKey: string;
+	baseline?: string;
+	formBaseline?: string;
+};
+const retainedAiDrafts = new WeakMap<HTMLElement, RetainedAiDraft>();
+const aiDiscoveryRequestScopes = new WeakMap<HTMLElement, number>();
+
+function showAiSettingsChoice(root: HTMLElement, title: string, message: string, choices: readonly { id: string; label: string; primary?: boolean }[]): Promise<string> {
+	return new Promise((resolve) => {
+		const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const modal = document.createElement("div");
+		modal.className = `${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal`;
+		modal.dataset.aiSettingsChoiceDialog = "";
+		const panel = document.createElement("section");
+		panel.className = `${PET_CONSOLE_UI_CLASSES.secondaryWindowCompact} pet-ai-config-dialog`;
+		panel.setAttribute("role", "alertdialog");
+		panel.setAttribute("aria-modal", "true");
+		panel.setAttribute("aria-label", title);
+		const heading = document.createElement("h3");
+		heading.className = PET_CONSOLE_UI_CLASSES.secondaryWindowTitle;
+		heading.textContent = title;
+		const body = document.createElement("p");
+		body.textContent = message;
+		const content = document.createElement("div");
+		content.className = PET_CONSOLE_UI_CLASSES.secondaryWindowBody;
+		content.append(heading, body);
+		const footer = document.createElement("div");
+		footer.className = PET_CONSOLE_UI_CLASSES.secondaryWindowFooter;
+		const finish = (id: string): void => { modal.remove(); origin?.focus(); resolve(id); };
+		choices.forEach((choice) => {
+			const button = document.createElement("button");
+			button.type = "button";
+			button.textContent = choice.label;
+			button.dataset.aiSettingsChoice = choice.id;
+			if (choice.id === "delete") button.dataset.aiModelDeleteConfirm = "";
+			button.className = choice.primary ? PET_CONSOLE_UI_CLASSES.buttonPrimary : PET_CONSOLE_UI_CLASSES.buttonGhost;
+			button.addEventListener("click", () => finish(choice.id));
+			footer.append(button);
+		});
+		panel.append(content, footer);
+		modal.append(panel);
+		modal.addEventListener("keydown", (event) => {
+			if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish("continue"); }
+			if (event.key !== "Tab") return;
+			const buttons = Array.from(footer.querySelectorAll("button"));
+			if (event.shiftKey && document.activeElement === buttons[0]) { event.preventDefault(); buttons[buttons.length - 1]?.focus(); }
+			else if (!event.shiftKey && document.activeElement === buttons[buttons.length - 1]) { event.preventDefault(); buttons[0]?.focus(); }
+		});
+		root.append(modal);
+		footer.querySelector("button")?.focus();
+	});
+}
 
 export function mountAiSettingsPanelInteractions({
 	root,
@@ -138,7 +194,6 @@ export function mountAiSettingsPanelInteractions({
 	initialAiSettingsFormDraft,
 	initialAiSettingsFormStage,
 	initialAiSettingsPage,
-	initialAiSettingsEditingModelId,
 	initialPendingAiModelTest,
 	initialOpenAiConfigurationMenuId,
 	initialAiConfigurationOverviewId,
@@ -147,17 +202,14 @@ export function mountAiSettingsPanelInteractions({
 	initialIsTestingAiConnection,
 	initialIsDiscoveringAiModels,
 	initialAiSettingsFormEditingApiAddress,
+	aiFirstRunSetupView,
 	aiFirstRunSetupRecordStore,
 	setAiFirstRunSetupView,
 	setAiSettings,
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
 	setAiSettingsFormStage,
-	setAiSettingsPage,
 	setAiSettingsEditingModelId,
-	setAiModelConfigurationFilter,
-	setAiModelServiceFilter,
-	setAiModelSearchQuery,
 	setPendingAiModelTest,
 	setOpenAiConfigurationMenuId,
 	setAiConfigurationOverviewId,
@@ -176,12 +228,12 @@ export function mountAiSettingsPanelInteractions({
 	let aiSettingsPage = initialAiSettingsPage;
 	let pendingAiModelTest = initialPendingAiModelTest;
 	const rememberDialogOrigin = (trigger: HTMLElement): void => {
+		aiFormDraftBaselines.delete(root);
 		aiSettingsFormSessions.set(root, Symbol("ai-settings-form"));
 		const actualTrigger = trigger.hidden
-			? root.querySelector<HTMLElement>("[data-ai-model-add-menu] [data-select-menu-trigger]") ?? trigger
+			? root.querySelector<HTMLElement>("[data-ai-add-model], [data-ai-settings-form-open]") ?? trigger
 			: trigger;
 		aiSettingsDialogOrigins.set(root, {
-			modelAddMenu: Boolean(actualTrigger.closest("[data-ai-model-add-menu]")),
 			attributes: Array.from(actualTrigger.attributes)
 				.filter((attribute) => attribute.name.startsWith("data-"))
 				.map((attribute) => [attribute.name, attribute.value]),
@@ -194,9 +246,8 @@ export function mountAiSettingsPanelInteractions({
 		if (!origin) return;
 		const trigger = Array.from(root.querySelectorAll<HTMLElement>("button, [role=button]"))
 			.find((element) => !element.matches(":disabled, [hidden]")
-				&& (!origin.modelAddMenu || Boolean(element.closest("[data-ai-model-add-menu]")))
 				&& origin.attributes.every(([name, value]) => element.getAttribute(name) === value))
-			?? root.querySelector<HTMLElement>("[data-ai-model-action]:not(:disabled), [data-ai-model-add]:not([hidden]):not(:disabled), [data-ai-model-add-menu] [data-select-menu-trigger], [data-ai-settings-form-open]");
+			?? root.querySelector<HTMLElement>("[data-ai-model-action]:not(:disabled), [data-ai-add-model], [data-ai-settings-form-open]");
 		const main = root.querySelector<HTMLElement>("[data-console-main-scroll]");
 		if (main) main.scrollTop = origin.scrollTop;
 		trigger?.focus({ preventScroll: true });
@@ -209,7 +260,6 @@ export function mountAiSettingsPanelInteractions({
 	let aiConfigurationOverviewId = initialAiConfigurationOverviewId;
 	let pendingDeleteAiConfigurationId = initialPendingDeleteAiConfigurationId;
 	let isTestingAiConnection = initialIsTestingAiConnection;
-	let isClearingStoredCredential = aiCredentialClearLocks.get(root) === true;
 	let modelItems = [...aiSettingsFormDraft.modelIds];
 	let modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 	if (initialAiModelDiscoveryResult) {
@@ -302,11 +352,14 @@ export function mountAiSettingsPanelInteractions({
 	};
 
 	const focusFormEntry = (): void => {
+		const credentialInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		const missingRequiredCredential = getCredentialPolicyForSnapshot(aiSettingsFormDraft) === "required"
+			&& aiCredentialStore.getCredentialStatus(aiSettingsFormDraft.credentialRef ?? aiSettingsFormDraft.providerId, aiSettingsFormDraft.providerId).status === "missing";
 		const target = root.querySelector<HTMLElement>("[data-ai-service-preset-search]")
-			?? root.querySelector<HTMLElement>("[data-ai-model-display-name]")
-			?? root.querySelector<HTMLElement>("[data-ai-model-sources] input, [data-ai-model-list-input]")
-			?? root.querySelector<HTMLElement>("[data-ai-credential-input]")
+			?? root.querySelector<HTMLElement>('[data-ai-settings-form-mode="edit-model"] [data-ai-model-display-name]')
+			?? (missingRequiredCredential ? credentialInput : null)
 			?? root.querySelector<HTMLElement>('[data-ai-setting="serviceName"]:not([type="hidden"])')
+			?? root.querySelector<HTMLElement>("[data-ai-model-sources] input, [data-ai-model-list-input]")
 			?? root.querySelector<HTMLElement>('[data-ai-settings-dialog] [role="dialog"] button');
 		target?.focus();
 	};
@@ -492,7 +545,11 @@ export function mountAiSettingsPanelInteractions({
 		feedback.hidden = !mismatch;
 	};
 
-	const closeSettingsForm = (source?: Element | null): void => {
+	const performCloseSettingsForm = (source?: Element | null): void => {
+		if (aiFirstRunSetupView) {
+			aiFirstRunSetupRecordStore?.defer();
+			setAiFirstRunSetupView(null);
+		}
 		aiSettingsFormSessions.delete(root);
 		const editingId = root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration;
 		source?.closest("form")?.reset();
@@ -518,6 +575,23 @@ export function mountAiSettingsPanelInteractions({
 			: root.querySelector<HTMLElement>('[data-ai-settings-form-open="create"]');
 		if (aiSettingsDialogOrigins.has(root)) restoreDialogOrigin();
 		else trigger?.focus();
+	};
+	const closeSettingsForm = (source?: Element | null): void => {
+		if (root.querySelector("[data-ai-settings-choice-dialog]")) return;
+		updateFormDraft();
+		const apiKey = root.querySelector<HTMLInputElement>("[data-ai-credential-input]")?.value ?? "";
+		const dirty = Boolean(apiKey) || (aiFormDraftBaselines.has(root) && aiFormDraftBaselines.get(root) !== JSON.stringify(aiSettingsFormDraft));
+		if (!dirty) { performCloseSettingsForm(source); return; }
+		void showAiSettingsChoice(root, "保留未保存的修改？", "草稿只保留在当前控制台窗口，关闭窗口后会清除。", [
+			{ id: "preserve", label: "保留并关闭", primary: true }, { id: "discard", label: "放弃修改" }, { id: "continue", label: "继续编辑" },
+		]).then((choice) => {
+			if (choice === "continue") return;
+			if (choice === "preserve") {
+				const dialog = root.querySelector<HTMLElement>("[data-ai-settings-dialog]");
+				retainedAiDrafts.set(root, { draft: structuredClone(aiSettingsFormDraft), mode: (dialog?.dataset.aiSettingsFormMode ?? "create") as ConsoleAiSettingsFormMode, stage: aiSettingsFormStage, configurationId: dialog?.dataset.aiEditingConfiguration ?? null, modelId: dialog?.dataset.aiEditingModel ?? null, apiKey, baseline: aiConfigurationEditorBaselines.get(root), formBaseline: aiFormDraftBaselines.get(root) });
+			} else retainedAiDrafts.delete(root);
+			performCloseSettingsForm(source);
+		});
 	};
 
 	const readDraftApiKey = (): string | undefined => {
@@ -655,7 +729,6 @@ export function mountAiSettingsPanelInteractions({
 	const editingConfigurationId = root.querySelector<HTMLElement>(
 		"[data-ai-settings-dialog]",
 	)?.dataset.aiEditingConfiguration ?? null;
-	const isModelManagementForm = Boolean(root.querySelector("[data-ai-model-management-section]"));
 	const currentFormDialog = root.querySelector<HTMLElement>("[data-ai-settings-dialog]");
 	if (currentFormDialog && !aiSettingsFormSessions.has(root)) aiSettingsFormSessions.set(root, Symbol("ai-settings-form"));
 	const formSession = aiSettingsFormSessions.get(root);
@@ -666,20 +739,6 @@ export function mountAiSettingsPanelInteractions({
 			&& dialog.dataset.aiEditingConfiguration === currentFormDialog.dataset.aiEditingConfiguration
 			&& dialog.dataset.aiEditingModel === currentFormDialog.dataset.aiEditingModel);
 	};
-
-	const applyCredentialClearLock = (locked: boolean): void => {
-		isClearingStoredCredential = locked;
-		if (!locked) {
-			aiCredentialClearLocks.delete(root);
-			return;
-		}
-		aiCredentialClearLocks.set(root, true);
-		if (saveConfigurationAction) saveConfigurationAction.disabled = locked;
-		if (testSaveConfigurationAction) testSaveConfigurationAction.disabled = locked;
-		if (clearStoredCredentialAction) clearStoredCredentialAction.disabled = locked;
-	};
-
-	applyCredentialClearLock(isClearingStoredCredential);
 
 	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
 		menus: selectMenus,
@@ -763,7 +822,7 @@ export function mountAiSettingsPanelInteractions({
 		syncMarkup();
 	};
 
-	const confirmConfigurationDelete = (): void => {
+	const confirmConfigurationDelete = async (): Promise<void> => {
 		const configurationId = pendingDeleteAiConfigurationId;
 		if (!configurationId) {
 			return;
@@ -779,16 +838,24 @@ export function mountAiSettingsPanelInteractions({
 		pendingDeleteAiConfigurationId = null;
 		setPendingDeleteAiConfigurationId(null);
 		aiSettingsStore.deleteConfiguration(configurationId);
-
-		if (!configuration) {
-			const nextAiSettings = aiSettingsStore.getSnapshot();
+		const nextAiSettings = aiSettingsStore.getSnapshot();
+		if (!root.querySelector("[data-ai-settings-dialog]")) {
 			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
 			modelItems = [...aiSettingsFormDraft.modelIds];
 			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
-			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
-			syncMarkup();
+		}
+		setAiSettings(nextAiSettings);
+		syncMarkupPreservingDialogScroll();
+		try {
+			await aiSettingsStore.flush?.();
+		} catch {
+			toastController.show({ title: "服务删除未能写入磁盘", message: "本机 Key 尚未清理。当前会话中的删除可能在重启后丢失，请检查存储后重试。" });
+			return;
+		}
+
+		if (!configuration) {
 			return;
 		}
 
@@ -809,10 +876,10 @@ export function mountAiSettingsPanelInteractions({
 					toastController.show({
 						title: "连接已删除，本机 Key 清理失败",
 						message: "该 Key 仍保留在本机凭据文件中；请检查凭据存储权限后重试删除或手动清除。",
+						action: { label: "重试清理 Key", onClick: () => {
+							void Promise.resolve(aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId)).then(() => toastController.show({ title: "本机 Key 已清理", tone: "success" })).catch(() => toastController.show({ title: "本机 Key 清理仍然失败", message: "请检查本机凭据存储权限。" }));
+						} },
 					});
-				})
-				.finally(() => {
-					syncMarkup();
 				});
 		} else {
 			toastController.show({
@@ -821,22 +888,11 @@ export function mountAiSettingsPanelInteractions({
 			});
 		}
 
-		const nextAiSettings = aiSettingsStore.getSnapshot();
-		aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
-		modelItems = [...aiSettingsFormDraft.modelIds];
-		modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
-		setAiSettings(nextAiSettings);
-		setAiSettingsFormDraft(aiSettingsFormDraft);
-		setAiConnectionDiagnostic(null);
-		syncMarkup();
 	};
 
-	const updateFormDraft = (): void => {
-		if (!providerSelect || !modelInput) {
-			return;
-		}
-
-		aiSettingsFormDraft = readAiSettingsFormDraft({
+	const readRenderedFormDraft = (): ConsoleAiSettingsFormDraft | null => {
+		if (!providerSelect || !modelInput) return null;
+		return { ...readAiSettingsFormDraft({
 			serviceNameInput,
 			providerSelect,
 			modelInput,
@@ -849,7 +905,14 @@ export function mountAiSettingsPanelInteractions({
 			authPolicySelect,
 			baseUrlInput,
 			discovery: aiSettingsFormDraft.discovery,
-		});
+			modelDiscovery: aiSettingsFormDraft.modelDiscovery,
+		}), ...(aiSettingsFormDraft.clearStoredCredential ? { clearStoredCredential: true } : {}) };
+	};
+	if (currentFormDialog && !aiFormDraftBaselines.has(root)) aiFormDraftBaselines.set(root, JSON.stringify(readRenderedFormDraft() ?? aiSettingsFormDraft));
+	const updateFormDraft = (): void => {
+		const next = readRenderedFormDraft();
+		if (!next) return;
+		aiSettingsFormDraft = next;
 		modelItems = [...aiSettingsFormDraft.modelIds];
 		setAiSettingsFormDraft(aiSettingsFormDraft);
 		setAiConnectionDiagnostic(null);
@@ -882,10 +945,10 @@ export function mountAiSettingsPanelInteractions({
 			const credentialPolicy = getCredentialPolicyForSnapshot(aiSettingsFormDraft);
 			const hasCredential = credentialPolicy !== "required"
 				|| Boolean(apiKeyInput?.value.trim())
-				|| aiCredentialStore.getCredentialStatus(
+				|| (!aiSettingsFormDraft.clearStoredCredential && aiCredentialStore.getCredentialStatus(
 					aiSettingsFormDraft.credentialRef ?? aiSettingsFormDraft.providerId,
 					providerSelect.value as AiSettingsSnapshot["providerId"],
-				).status === "configured";
+				).status === "configured");
 
 		if (!hasCredential) {
 			return {
@@ -1009,6 +1072,7 @@ export function mountAiSettingsPanelInteractions({
 				authPolicySelect,
 				baseUrlInput,
 				discovery: aiSettingsFormDraft.discovery,
+				modelDiscovery: aiSettingsFormDraft.modelDiscovery,
 			});
 		},
 		getDraftApiKey: readDraftApiKey,
@@ -1027,14 +1091,94 @@ export function mountAiSettingsPanelInteractions({
 		},
 		updateFormDraft,
 		setAiModelDiscoveryResult,
-		setIsDiscoveringAiModels,
+		setIsDiscoveringAiModels: (discovering) => {
+			setIsDiscoveringAiModels(discovering);
+			const refresh = root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]");
+			if (refresh) {
+				const unsupported = (aiSettingsFormDraft.modelDiscovery ?? getServicePresetForSettings(aiSettingsFormDraft).modelDiscovery)?.type === "none";
+				refresh.disabled = discovering || unsupported;
+				refresh.textContent = discovering ? "刷新中…" : unsupported ? "手动管理" : "刷新模型";
+			}
+		},
 		syncMarkupPreservingDialogScroll,
+		isCurrentForm,
+		getRequestIdentity: () => JSON.stringify(Array.from(root.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-ai-setting], [data-ai-credential-input], [data-ai-recommended-model], [data-ai-discovered-model]")).map((input) => [input.getAttribute("data-ai-setting"), input.value, input instanceof HTMLInputElement ? input.checked : null])),
+		getRequestScope: () => aiDiscoveryRequestScopes.get(root) ?? 0,
+		invalidateRequestScope: () => { aiDiscoveryRequestScopes.set(root, (aiDiscoveryRequestScopes.get(root) ?? 0) + 1); },
 	});
 
 	mountAiServicePresetSearch(root);
+	root.querySelector<HTMLInputElement>("[data-ai-model-candidate-search]")?.addEventListener("input", (event) => {
+		const query = (event.currentTarget as HTMLInputElement).value.trim().toLowerCase();
+		root.querySelectorAll<HTMLElement>(".pet-ai-config-recommended-model, .pet-ai-config-discovered-model").forEach((option) => { option.hidden = Boolean(query) && !option.textContent?.toLowerCase().includes(query); });
+	});
+	const resumeRetainedDraft = (): void => {
+		const retained = retainedAiDrafts.get(root);
+		if (!retained) return;
+		if (retained.configurationId) {
+			const current = readConfigurationById({ aiSettingsStore, configurationId: retained.configurationId });
+			if (!current || (retained.baseline && JSON.stringify(current) !== retained.baseline)) {
+				void showAiSettingsChoice(root, "草稿与已保存配置冲突", "服务或模型已在其他窗口修改或删除。请放弃旧草稿后重新打开，避免覆盖新配置。", [{ id: "continue", label: "保留草稿" }, { id: "discard", label: "放弃草稿", primary: true }]).then((choice) => {
+					if (choice === "discard") { retainedAiDrafts.delete(root); syncMarkup(); }
+				});
+				return;
+			}
+		}
+		aiSettingsFormSessions.set(root, Symbol("ai-settings-resume"));
+		aiSettingsFormDraft = structuredClone(retained.draft);
+		modelItems = [...aiSettingsFormDraft.modelIds];
+		modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
+		setAiSettingsFormDraft(aiSettingsFormDraft);
+		setAiSettingsFormMode(retained.mode, retained.configurationId);
+		setAiSettingsEditingModelId(retained.modelId);
+		setAiSettingsFormStage(retained.stage);
+		if (retained.baseline) aiConfigurationEditorBaselines.set(root, retained.baseline);
+		if (retained.formBaseline) aiFormDraftBaselines.set(root, retained.formBaseline);
+		setAiSettingsFormHasDraftApiKey(Boolean(retained.apiKey));
+		retainedAiDrafts.delete(root);
+		syncMarkup();
+		const key = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+		if (key) { key.value = retained.apiKey; key.dispatchEvent(new Event("input", { bubbles: true })); }
+		focusFormEntry();
+	};
+	const deferForRetainedDraft = (open: () => void): boolean => {
+		if (!retainedAiDrafts.has(root)) return false;
+		void showAiSettingsChoice(root, "已有未保存的草稿", "继续原来的编辑，或放弃草稿后编辑所选模型或服务。", [{ id: "resume", label: "继续编辑", primary: true }, { id: "discard", label: "放弃草稿并切换" }, { id: "continue", label: "取消" }]).then((choice) => {
+			if (choice === "resume") resumeRetainedDraft();
+			else if (choice === "discard") { retainedAiDrafts.delete(root); open(); }
+		});
+		return true;
+	};
+	if (retainedAiDrafts.has(root) && !currentFormDialog) {
+		const banner = document.createElement("div");
+		banner.className = "pet-ai-draft-notice";
+		banner.dataset.aiRetainedDraft = "";
+		const label = document.createElement("span");
+		label.textContent = "有未保存的模型草稿";
+		const resume = document.createElement("button");
+		resume.type = "button";
+		resume.className = PET_CONSOLE_UI_CLASSES.buttonGhost;
+		resume.dataset.aiSettingsDraftResume = "";
+		resume.textContent = "继续编辑";
+		resume.addEventListener("click", resumeRetainedDraft);
+		const discard = document.createElement("button");
+		discard.type = "button";
+		discard.className = PET_CONSOLE_UI_CLASSES.buttonGhost;
+		discard.dataset.aiSettingsDraftDiscard = "";
+		discard.textContent = "放弃草稿";
+		discard.addEventListener("click", () => { retainedAiDrafts.delete(root); syncMarkup(); });
+		banner.append(label, resume, discard);
+		root.querySelector("[data-ai-model-overview]")?.prepend(banner);
+	}
 
 	openFormActions.forEach((action) => {
-		action.addEventListener("click", () => {
+		action.addEventListener("click", async () => {
+			if (retainedAiDrafts.has(root)) {
+				const choice = await showAiSettingsChoice(root, "已有未保存的草稿", "继续原来的编辑，或放弃草稿后添加模型。", [{ id: "resume", label: "继续编辑", primary: true }, { id: "discard", label: "放弃草稿并添加" }, { id: "continue", label: "取消" }]);
+				if (choice === "resume") { resumeRetainedDraft(); return; }
+				if (choice !== "discard") return;
+				retainedAiDrafts.delete(root);
+			}
 			rememberDialogOrigin(action);
 			setAiSettingsEditingModelId(null);
 			setOpenConfigurationMenu(null);
@@ -1064,6 +1208,7 @@ export function mountAiSettingsPanelInteractions({
 		configurationId: string | undefined,
 		repairField?: string,
 	): void => {
+		if (deferForRetainedDraft(() => openConnectionEditor(configurationId, repairField))) return;
 		const configuration = readConfigurationById({
 			aiSettingsStore,
 			configurationId,
@@ -1074,6 +1219,7 @@ export function mountAiSettingsPanelInteractions({
 		}
 
 		aiSettingsFormDraft = createDraftFromConfiguration(configuration);
+		aiConfigurationEditorBaselines.set(root, JSON.stringify(configuration));
 		modelItems = [...aiSettingsFormDraft.modelIds];
 		modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 		setAiSettingsFormDraft(aiSettingsFormDraft);
@@ -1137,21 +1283,18 @@ export function mountAiSettingsPanelInteractions({
 
 	addModelActions.forEach((action) => {
 		action.addEventListener("click", () => {
-			setOpenConfigurationMenu(null);
-			setAiModelConfigurationFilter(action.dataset.aiConfigurationAddModel ?? null);
-			setAiModelServiceFilter(null);
-			setAiModelSearchQuery("");
-			setAiSettingsPage("models");
-			syncMarkup();
-			root.querySelector<HTMLElement>("[data-ai-model-add]")?.focus();
+			action.dataset.configurationId = action.dataset.aiConfigurationAddModel;
+			openModelEditor(action);
 		});
 	});
 
 	const openModelEditor = (action: HTMLButtonElement, editingModelId?: string): void => {
+		if (deferForRetainedDraft(() => openModelEditor(action, editingModelId))) return;
 		const configuration = readConfigurationById({ aiSettingsStore, configurationId: action.dataset.configurationId });
-		if (!configuration || (editingModelId && !configuration.modelIds.includes(editingModelId))) return;
+		if (!configuration || (editingModelId && !configuration.models.some((model) => model.id === editingModelId && (model.added ?? model.enabled)))) return;
 		rememberDialogOrigin(action);
 		aiModelEditorBaselines.set(root, [...configuration.modelIds]);
+		aiConfigurationEditorBaselines.set(root, JSON.stringify(configuration));
 		collapseApiAddressEditing();
 		aiSettingsFormDraft = createDraftFromConfiguration(configuration);
 		modelItems = [...aiSettingsFormDraft.modelIds];
@@ -1170,37 +1313,48 @@ export function mountAiSettingsPanelInteractions({
 	root.querySelectorAll<HTMLButtonElement>("[data-ai-model-add][data-configuration-id]").forEach((action) => {
 		action.addEventListener("click", () => openModelEditor(action));
 	});
+	root.querySelectorAll<HTMLButtonElement>("[data-ai-saved-service-choose]").forEach((action) => {
+		action.addEventListener("click", () => {
+			action.dataset.configurationId = action.dataset.aiSavedServiceChoose;
+			openModelEditor(action);
+		});
+	});
 	root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="edit"]').forEach((action) => {
 		action.addEventListener("click", () => {
 			if (action.dataset.modelId) openModelEditor(action, action.dataset.modelId);
 		});
 	});
-	root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="remove"]').forEach((action) => {
+	root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="remove"], [data-ai-model-action="delete"], [data-ai-model-action="toggle"]').forEach((action) => {
 		action.addEventListener("click", () => {
 			if (aiModelMutationLocks.has(root)) return;
 			const configuration = readConfigurationById({ aiSettingsStore, configurationId: action.dataset.configurationId });
 			const modelId = action.dataset.modelId;
-			const enabledModels = configuration ? getEnabledAiConfigurationModels(configuration) : [];
-			if (!configuration || !modelId || !enabledModels.some((model) => model.id === modelId) || enabledModels.length <= 1) return;
+			const target = configuration?.models.find((model) => model.id === modelId && (model.added ?? model.enabled));
+			if (!configuration || !modelId || !target) return;
+			const deleting = action.dataset.aiModelAction !== "toggle";
 			aiModelMutationLocks.add(root);
 			action.disabled = true;
-			void Promise.resolve().then(() => {
+			const confirmation = deleting
+				? showAiSettingsChoice(root, `删除模型「${target.displayName || modelId}」？`, "新会话默认、最近使用和自动命名引用会清理；已有会话需要重新选择模型，聊天历史保留。服务与本机 Key 会保留，供重新添加使用。", [{ id: "continue", label: "取消" }, { id: "delete", label: "删除模型", primary: true }])
+				: Promise.resolve("delete");
+			void confirmation.then((choice) => {
+				if (choice !== "delete") return false;
 				const current = readConfigurationById({ aiSettingsStore, configurationId: configuration.id });
-				const currentEnabledModels = current ? getEnabledAiConfigurationModels(current) : [];
-				if (!current || !currentEnabledModels.some((model) => model.id === modelId) || currentEnabledModels.length <= 1) throw new Error("The model removal target changed");
-				const remainingModelIds = current.modelIds.filter((id) => id !== modelId);
-				const remainingEnabledModelIds = currentEnabledModels.filter((model) => model.id !== modelId).map((model) => model.id);
+				const currentTarget = current?.models.find((model) => model.id === modelId && (model.added ?? model.enabled));
+				if (!current || !currentTarget) throw new Error("The model target changed");
+				const enabling = !deleting && !currentTarget.enabled;
+				const remainingModelIds = enabling ? [...new Set([...current.modelIds, modelId])] : current.modelIds.filter((id) => id !== modelId);
 				aiSettingsStore.saveConfiguration({
 					...current,
-					modelId: current.modelId === modelId || !remainingEnabledModelIds.includes(current.modelId) ? remainingEnabledModelIds[0] : current.modelId,
+					modelId: remainingModelIds.includes(current.modelId) ? current.modelId : remainingModelIds[0] ?? "",
 					modelIds: remainingModelIds,
-					models: current.models.map((model) => model.id === modelId ? { ...model, enabled: false } : model),
+					models: deleting ? current.models.filter((model) => model.id !== modelId) : current.models.map((model) => model.id === modelId ? { ...model, added: true, enabled: enabling } : model),
 				});
-				return aiSettingsStore.flush?.();
-			}).then(() => {
-				toastController.show({ title: "模型已移除", message: modelId, tone: "success" });
+				return Promise.resolve(aiSettingsStore.flush?.()).then(() => true);
+			}).then((changed) => {
+				if (changed) toastController.show({ title: deleting ? "模型已删除" : target.enabled ? "模型已停用" : "模型已启用", message: deleting ? `${modelId}；服务与本机 Key 已保留。` : modelId, tone: "success" });
 			}).catch(() => {
-				toastController.show({ title: "模型移除未能保存", message: "本机存储写入失败，请检查存储后重试；当前会话中的修改可能在重启后丢失。" });
+				toastController.show({ title: "模型修改未能保存", message: "本机存储写入失败，请检查存储后重试；当前会话中的修改可能在重启后丢失。" });
 			}).finally(() => {
 				aiModelMutationLocks.delete(root);
 				setAiSettings(aiSettingsStore.getSnapshot());
@@ -1213,7 +1367,7 @@ export function mountAiSettingsPanelInteractions({
 			if (isTestingAiConnection || pendingAiModelTest) return;
 			const configuration = readConfigurationById({ aiSettingsStore, configurationId: action.dataset.configurationId });
 			const modelId = action.dataset.modelId;
-			if (!configuration || !modelId || !configuration.modelIds.includes(modelId)) return;
+			if (!configuration || !modelId || !configuration.models.some((model) => model.id === modelId && (model.added ?? model.enabled) && model.enabled)) return;
 			pendingAiModelTest = { configurationId: configuration.id, modelId };
 			setPendingAiModelTest(pendingAiModelTest);
 			isTestingAiConnection = true;
@@ -1430,12 +1584,22 @@ export function mountAiSettingsPanelInteractions({
 
 			aiSettingsFormEditingApiAddress = true;
 			setAiSettingsFormEditingApiAddress(true);
-			syncMarkup();
+			syncMarkupPreservingDialogScroll();
 			root.querySelector<HTMLInputElement>("[data-ai-base-url-field]")?.focus();
 		});
 	});
 
 	if (providerSelect && modelInput && (saveConfigurationAction || testSaveConfigurationAction)) {
+		root.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-ai-model-metadata]").forEach((input) => {
+			input.addEventListener("change", () => {
+				const field = input.dataset.aiModelMetadata;
+				if (!field) return;
+				const value = field === "supportsVision" || field === "supportsToolCalls" ? input.value === "" ? undefined : input.value === "true"
+					: field === "contextWindowTokens" || field === "maxOutputTokens" ? Number(input.value) > 0 ? Math.floor(Number(input.value)) : undefined : input.value.trim() || undefined;
+				modelMetadata = modelMetadata.map((model) => model.id === input.dataset.modelId ? { ...model, [field]: value } : model);
+				updateFormDraft();
+			});
+		});
 		root.querySelectorAll<HTMLInputElement>("[data-ai-model-display-name]").forEach((input) => {
 			input.addEventListener("input", () => {
 				modelMetadata = modelMetadata.map((model) => model.id === input.dataset.aiModelDisplayName
@@ -1718,7 +1882,9 @@ export function mountAiSettingsPanelInteractions({
 		});
 
 		addModelToDraftAction?.addEventListener("click", () => {
+			const duplicates = parseAiModelListInput(modelListInput?.value ?? "").filter((id) => modelMetadata.some((model) => model.id === id && (model.added ?? model.enabled)));
 			const added = addDraftModels(modelListInput?.value ?? "");
+			if (duplicates.length) toastController.show({ title: "模型已在此服务中添加", message: duplicates.join("、") });
 
 			if (added && modelListInput) {
 				modelListInput.value = "";
@@ -1735,7 +1901,9 @@ export function mountAiSettingsPanelInteractions({
 			}
 
 			event.preventDefault();
+			const duplicates = parseAiModelListInput(modelListInput.value).filter((id) => modelMetadata.some((model) => model.id === id && (model.added ?? model.enabled)));
 			const added = addDraftModels(modelListInput.value);
+			if (duplicates.length) toastController.show({ title: "模型已在此服务中添加", message: duplicates.join("、") });
 
 			if (added) {
 				modelListInput.value = "";
@@ -1766,10 +1934,6 @@ export function mountAiSettingsPanelInteractions({
 				}
 
 				const nextModelItems = modelItems.filter((candidate) => candidate !== modelId);
-
-				if (!nextModelItems.length) {
-					return;
-				}
 
 			modelItems = nextModelItems;
 			disableModelMetadata(modelId);
@@ -1815,36 +1979,13 @@ export function mountAiSettingsPanelInteractions({
 				authPolicySelect,
 				baseUrlInput,
 					discovery: aiSettingsFormDraft.discovery,
+					modelDiscovery: aiSettingsFormDraft.modelDiscovery,
 				});
-				if (!isModelManagementForm || !editingConfigurationId) return draft;
-				const current = readConfigurationById({ aiSettingsStore, configurationId: editingConfigurationId });
-				if (!current) throw new Error("The edited connection no longer exists");
-				if (initialAiSettingsEditingModelId) {
-					if (!current.modelIds.includes(initialAiSettingsEditingModelId)) throw new Error("The edited model no longer exists");
-					const edited = draft.models.find((model) => model.id === initialAiSettingsEditingModelId);
-					return createDraftFromConfiguration({
-						...current,
-						models: current.models.map((model) => model.id === initialAiSettingsEditingModelId
-							? { ...model, displayName: edited?.displayName, apiFormat: edited?.apiFormat } : model),
-					});
+				if (editingConfigurationId) {
+					const current = readConfigurationById({ aiSettingsStore, configurationId: editingConfigurationId });
+					if (!current || (aiConfigurationEditorBaselines.has(root) && JSON.stringify(current) !== aiConfigurationEditorBaselines.get(root))) throw new Error("配置冲突：服务或模型已被其他窗口修改或删除，请刷新后重新编辑。草稿仍保留。");
 				}
-				const baselineIds = aiModelEditorBaselines.get(root) ?? current.modelIds;
-				const addedIds = draft.modelIds.filter((id) => !baselineIds.includes(id));
-				const newMetadata = draft.models.filter((model) => !current.models.some((candidate) => candidate.id === model.id));
-				return createDraftFromConfiguration({
-					...current,
-					modelIds: [...new Set([...current.modelIds, ...addedIds])],
-					models: [
-						...current.models.map((model) => {
-							const candidate = draft.models.find((item) => item.id === model.id);
-							if (addedIds.includes(model.id)) return { ...model, ...candidate, enabled: true };
-							return candidate?.source === "remote" && candidate.lastSeenAt !== model.lastSeenAt
-								? { ...model, ...candidate, enabled: model.enabled, apiFormat: model.apiFormat } : model;
-						}),
-						...newMetadata,
-					],
-					...(draft.discovery ? { discovery: draft.discovery } : {}),
-				});
+				return { ...draft, ...(aiSettingsFormDraft.clearStoredCredential ? { clearStoredCredential: true } : {}) };
 			},
 			readApiKey: () => apiKeyInput?.value.trim() ?? "",
 			clearApiKeyInput: () => {
@@ -1852,7 +1993,7 @@ export function mountAiSettingsPanelInteractions({
 					apiKeyInput.value = "";
 				}
 			},
-			readSaveValidationError: getBaseURLSaveError,
+			readSaveValidationError: () => getBaseURLSaveError() ?? (!editingConfigurationId && modelItems.length === 0 ? "至少选择一个要添加的模型。" : null),
 			onSaveValidationError: (message) => {
 				updateTestSaveControls();
 				updateFieldFeedback("baseURL", message);
@@ -1872,8 +2013,41 @@ export function mountAiSettingsPanelInteractions({
 			setAiConnectionDiagnostic,
 			setAiSettingsFormModeClosed: () => {
 				aiSettingsFormSessions.delete(root);
+				retainedAiDrafts.delete(root);
+				aiFormDraftBaselines.delete(root);
+				setAiFirstRunSetupView(null);
 				setAiSettingsFormMode("closed");
 				setAiSettingsEditingModelId(null);
+			},
+			onConfigurationCommitted: (configuration) => {
+				aiConfigurationEditorBaselines.set(root, JSON.stringify(configuration));
+				if (modelInput) modelInput.dataset.aiCredentialRef = configuration.credentialRef;
+			},
+			onPendingChange: (pending) => {
+				const form = root.querySelector<HTMLFormElement>("[data-ai-settings-form]");
+				form?.setAttribute("aria-busy", String(pending));
+				form?.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-save], [data-ai-configuration-test-save]").forEach((button) => { button.disabled = pending; });
+			},
+			onValidationProgress: (message, pending) => {
+				let progress = root.querySelector<HTMLElement>("[data-ai-save-verification-progress]");
+				if (!progress) {
+					progress = document.createElement("div");
+					progress.dataset.aiSaveVerificationProgress = "";
+					progress.setAttribute("role", "status");
+					const text = document.createElement("p");
+					text.dataset.aiSaveVerificationMessage = "";
+					const cancel = document.createElement("button");
+					cancel.type = "button";
+					cancel.className = PET_CONSOLE_UI_CLASSES.buttonGhost;
+					cancel.dataset.aiSaveVerificationCancel = "";
+					cancel.textContent = "取消后续验证";
+					cancel.addEventListener("click", () => { configurationSaveFlow.cancelPendingTests(); cancel.disabled = true; cancel.textContent = "已取消后续验证"; });
+					progress.append(text, cancel);
+					root.querySelector("[data-ai-settings-form] .pet-ai-config-dialog__footer")?.prepend(progress);
+				}
+				const text = progress.querySelector<HTMLElement>("[data-ai-save-verification-message]");
+				if (text) text.textContent = message;
+				progress.hidden = !pending;
 			},
 			setIsTestingAiConnection,
 			isCurrentForm,
@@ -1885,27 +2059,16 @@ export function mountAiSettingsPanelInteractions({
 
 		aiSettingsForm?.addEventListener("submit", (event) => {
 			event.preventDefault();
-			if (isClearingStoredCredential) {
-				return;
-			}
-			if (isModelManagementForm) {
-				void configurationSaveFlow.saveConfiguration({ closeForm: true, showToast: true });
-			} else configurationSaveFlow.testAndSaveConfiguration();
+			configurationSaveFlow.testAndSaveConfiguration();
 		});
 
 		saveConfigurationAction?.addEventListener("click", (event) => {
 			event.preventDefault();
-			if (isClearingStoredCredential) {
-				return;
-			}
 			void configurationSaveFlow.saveConfiguration({ closeForm: true, showToast: true });
 		});
 
 		testSaveConfigurationAction?.addEventListener("click", (event) => {
 			event.preventDefault();
-			if (isClearingStoredCredential) {
-				return;
-			}
 			configurationSaveFlow.testAndSaveConfiguration();
 		});
 	}
@@ -1954,42 +2117,11 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
-	// ZP-2026-0085：换 Key 场景下显式清除本机旧 Key（含旧 provider id
-	// fallback key），不必先删除连接。
 	clearStoredCredentialAction?.addEventListener("click", () => {
-		if (isClearingStoredCredential) {
-			return;
-		}
-
-		const editingId = root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration;
-		const configuration = editingId
-			? aiSettingsStore.getConfigurations().find((candidate) => candidate.id === editingId)
-			: undefined;
-
-		if (!configuration) {
-			return;
-		}
-
-		applyCredentialClearLock(true);
-		void Promise.resolve()
-			.then(() => aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId))
-			.then(() => {
-				toastController.show({
-					title: "本机 Key 已清除",
-					message: "已删除该连接保存在本机的 API Key（含旧版共享 Key）。保存新 Key 前连接将不可用。",
-					tone: "success",
-				});
-			})
-			.catch(() => {
-				toastController.show({
-					title: "本机 Key 清除失败",
-					message: "请检查凭据存储权限后重试。",
-				});
-			})
-			.finally(() => {
-				applyCredentialClearLock(false);
-				syncMarkup();
-			});
+		aiSettingsFormDraft = { ...aiSettingsFormDraft, clearStoredCredential: !aiSettingsFormDraft.clearStoredCredential };
+		setAiSettingsFormDraft(aiSettingsFormDraft);
+		modelDiscoveryController.resetForConnectionChange();
+		syncMarkupPreservingDialogScroll();
 	});
 
 	testConfigurationActions.forEach((action) => {

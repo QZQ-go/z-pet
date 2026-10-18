@@ -238,7 +238,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 			});
 		});
 	}
-	if (chatUrl.searchParams.get("action") === "connection-entry" && chatUrl.searchParams.has("fixture")) {
+	if (["connection-entry", "model-pool-verify-chat"].includes(chatUrl.searchParams.get("action") ?? "") && chatUrl.searchParams.has("fixture")) {
 		const { mountConnectionEntryE2eObserver } = await import("./e2e-ai-persistence-view");
 		await mountConnectionEntryE2eObserver(root, mounted.controller);
 	}

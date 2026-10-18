@@ -49,12 +49,20 @@ async function mountModelPage(aiConnectionTester?: (input: AiSettingsSnapshot) =
 	const action = (kind: string, configurationId = a.id, modelId = "shared") => Array.from(root.querySelectorAll<HTMLButtonElement>(`[data-ai-model-action="${kind}"]`))
 		.find((button) => button.dataset.configurationId === configurationId && button.dataset.modelId === modelId)!;
 	const add = () => {
-		const button = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-model-add][data-configuration-id]"))
-			.find((candidate) => candidate.dataset.configurationId === a.id);
-		expect(button).toBeDefined();
-		button!.click();
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-form-open="create"]')!.click();
+		const service = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-saved-service-choose]"))
+			.find((candidate) => candidate.dataset.aiSavedServiceChoose === a.id);
+		expect(service).toBeDefined();
+		service!.click();
 	};
-	return { root, store, credentials, a, b, action, add, cleanup };
+	const remove = async (configurationId = a.id, modelId = "shared") => {
+		const row = action("delete", configurationId, modelId).closest<HTMLElement>("[data-ai-model-row]")!;
+		row.querySelector<HTMLButtonElement>("[data-ai-model-more]")!.click();
+		action("delete", configurationId, modelId).click();
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="delete"]')!.click();
+		await flushMicrotasks(6);
+	};
+	return { root, store, credentials, a, b, action, add, remove, cleanup };
 }
 
 function diagnostic(input: AiSettingsSnapshot): AiConnectionDiagnostic {
@@ -75,7 +83,8 @@ describe("AI model overview actions", () => {
 		expect(action("test", b.id).closest("[data-ai-model-row]")?.querySelector("[data-ai-model-status]")?.getAttribute("data-ai-model-status")).toBe("untested");
 		resolveTest(diagnostic(input));
 		await vi.waitFor(() => expect(store.getConfigurations()[0].connectionTest?.modelId).toBe("shared"));
-		expect(store.getConfigurations().map(({ connectionTest: _test, ...configuration }) => configuration)).toEqual(previous);
+		expect(store.getConfigurations()[0].modelTests).toEqual([expect.objectContaining({ modelId: "shared", ok: true })]);
+		expect(store.getConfigurations().map(({ connectionTest: _test, modelTests: _modelTests, ...configuration }) => configuration)).toEqual(previous);
 		expect(store.getDefaultChatModel()).toEqual({ configurationId: a.id, modelId: "A1" });
 		expect(store.getLastUsedModel()).toEqual({ configurationId: a.id, modelId: "A1" });
 		expect(store.getTitleTaskModel()).toEqual({ configurationId: a.id, modelId: "A1" });
@@ -107,6 +116,8 @@ describe("AI model overview actions", () => {
 		format.value = "gemini-generate-content";
 		format.dispatchEvent(new Event("change", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="discard"]')!.click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
 		expect(store.getConfigurations()).toEqual(before);
 		expect(document.activeElement).toBe(action("edit"));
 		action("edit").click();
@@ -116,7 +127,7 @@ describe("AI model overview actions", () => {
 		const nextFormat = root.querySelector<HTMLSelectElement>("[data-ai-model-list-api-format]")!;
 		nextFormat.value = "gemini-generate-content";
 		nextFormat.dispatchEvent(new Event("change", { bubbles: true }));
-		root.querySelector<HTMLFormElement>("[data-ai-settings-form]")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
 		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
 		const saved = store.getConfigurations()[0];
 		expect(saved).toMatchObject({ credentialRef: a.credentialRef, baseURL: a.baseURL, authPolicy: "optional", apiFormat: a.apiFormat, modelId: "A1" });
@@ -136,8 +147,10 @@ describe("AI model overview actions", () => {
 		root.querySelector<HTMLButtonElement>("[data-ai-model-list-add]")!.click();
 		expect(store.getConfigurations()).toEqual(before);
 		root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="discard"]')!.click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
 		expect(store.getConfigurations()).toEqual(before);
-		expect(document.activeElement).toBe(root.querySelector("[data-ai-model-add-menu] [data-select-menu-trigger]"));
+		expect(document.activeElement).toBe(root.querySelector('[data-ai-settings-form-open="create"]'));
 		add();
 		root.querySelector<HTMLTextAreaElement>("[data-ai-model-list-input]")!.value = "new-one\nnew-two";
 		root.querySelector<HTMLButtonElement>("[data-ai-model-list-add]")!.click();
@@ -148,10 +161,31 @@ describe("AI model overview actions", () => {
 		expect(store.getDefaultChatModel()).toEqual({ configurationId: a.id, modelId: "A1" });
 	});
 
-	it("removes only the target model, clears invalid defaults, and protects each connection's last model", async () => {
-		const { store, credentials, a, b, action } = await mountModelPage();
-		expect(action("remove", b.id).disabled).toBe(true);
-		action("remove", a.id, "A1").click();
+	it("preserves a paused member and its discovery source when editing its route override", async () => {
+		const tester = vi.fn(async (input: AiSettingsSnapshot) => diagnostic(input));
+		const { root, store, a, action } = await mountModelPage(tester);
+		store.saveConfiguration({ ...a, models: a.models.map((model) => model.id === "shared" ? { ...model, enabled: false } : model) });
+		await vi.waitFor(() => expect(action("toggle").getAttribute("aria-checked")).toBe("false"));
+		expect(action("test").disabled).toBe(true);
+		action("test").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		await flushMicrotasks(6);
+		expect(tester).not.toHaveBeenCalled();
+		action("edit").click();
+		const format = root.querySelector<HTMLSelectElement>("[data-ai-model-list-api-format]")!;
+		format.value = "gemini-generate-content";
+		format.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+		expect(store.getConfigurations()[0].models.find((model) => model.id === "shared")).toMatchObject({
+			added: true, enabled: false, source: "remote", apiFormat: "gemini-generate-content", supportsVision: true,
+		});
+		expect(store.getConfigurations()[0].modelIds).toEqual(["A1"]);
+	});
+
+	it("deletes the target and last model while clearing invalid defaults and retaining services and keys", async () => {
+		const { store, credentials, a, b, action, remove } = await mountModelPage();
+		expect(action("delete", b.id).disabled).toBe(false);
+		await remove(a.id, "A1");
 		await vi.waitFor(() => expect(store.getConfigurations()[0].modelIds).toEqual(["shared"]));
 		expect(store.getConfigurations()[0].modelId).toBe("shared");
 		expect(store.getConfigurations()[1]).toEqual(b);
@@ -159,7 +193,11 @@ describe("AI model overview actions", () => {
 		expect(store.getLastUsedModel()).toBeNull();
 		expect(store.getTitleTaskModel()).toBeNull();
 		expect(credentials.getCredential(a.credentialRef)).toBe("key-a");
-		await vi.waitFor(() => expect(action("remove").disabled).toBe(true));
+		await remove();
+		await vi.waitFor(() => expect(store.getConfigurations()[0].models).toEqual([]));
+		expect(store.getConfigurations()[0].modelIds).toEqual([]);
+		expect(store.getConfigurations()[1]).toEqual(b);
+		expect(credentials.getCredential(a.credentialRef)).toBe("key-a");
 	});
 
 	it("keeps the model editor and draft after disk persistence fails without reporting success", async () => {
@@ -199,12 +237,13 @@ describe("AI model overview actions", () => {
 		expect(root.querySelector("[data-ai-model-row]")).not.toBeNull();
 		const connectionsPage = root.querySelector<HTMLButtonElement>("[data-ai-settings-page-open=connections]")!;
 		connectionsPage.click();
-		expect(connectionsPage.getAttribute("aria-current")).toBe("false");
+		expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+		expect(markupHost.querySelector("[data-review-sentinel]")).toBe(sentinel);
 	});
 
-	it.each(["save", "remove"] as const)("does not repaint or reattach listeners when a model %s flush finishes after cleanup", async (operation) => {
+	it.each(["save", "delete"] as const)("does not repaint or reattach listeners when a model %s flush finishes after cleanup", async (operation) => {
 		let finishFlush!: () => void;
-		const { root, store, action, cleanup } = await mountModelPage();
+		const { root, store, action, remove, cleanup } = await mountModelPage();
 		store.flush = vi.fn(() => new Promise<void>((resolve) => {
 			finishFlush = resolve;
 		}));
@@ -214,7 +253,7 @@ describe("AI model overview actions", () => {
 			name.value = "Pending save";
 			name.dispatchEvent(new Event("input", { bubbles: true }));
 			root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
-		} else action("remove").click();
+		} else await remove();
 		await vi.waitFor(() => expect(store.flush).toHaveBeenCalledOnce());
 		const markupHost = root.querySelector<HTMLElement>("[data-console-markup-host]")!;
 		const cleanupIndex = cleanups.indexOf(cleanup);
@@ -229,7 +268,8 @@ describe("AI model overview actions", () => {
 		expect(markupHost.querySelector("[data-review-sentinel]")).toBe(sentinel);
 		expect(root.querySelector("[data-ai-settings-page-open=connections]")).toBe(connectionsPage);
 		connectionsPage.click();
-		expect(connectionsPage.getAttribute("aria-current")).toBe("false");
+		expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+		expect(markupHost.querySelector("[data-review-sentinel]")).toBe(sentinel);
 	});
 
 	it("keeps a newly opened different model draft when an earlier save finishes", async () => {
@@ -279,34 +319,36 @@ describe("AI model overview actions", () => {
 		expect(root.querySelector<HTMLInputElement>("[data-ai-model-display-name]")?.value).toBe("Reopened draft stays");
 	});
 
-	it("refuses a stale remove click when an external update leaves only one enabled model", async () => {
-		const { store, a, action } = await mountModelPage();
-		const staleRemove = action("remove", a.id, "shared");
+	it("deletes from a stale row using the latest members even when it leaves no enabled model", async () => {
+		const { root, store, a, action } = await mountModelPage();
+		const staleDelete = action("delete", a.id, "shared");
 		store.saveConfiguration({
 			...a,
 			models: a.models.map((model) => model.id === "A1" ? { ...model, enabled: false } : model),
 		});
-		staleRemove.click();
+		staleDelete.click();
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="delete"]')!.click();
 		await flushMicrotasks(12);
 		const current = store.getConfigurations()[0];
-		expect(current.models.find((model) => model.id === "shared")?.enabled).toBe(true);
-		expect(current.models.filter((model) => model.enabled).map((model) => model.id)).toEqual(["shared"]);
+		expect(current.models.find((model) => model.id === "shared")).toBeUndefined();
+		expect(current.models).toEqual([expect.objectContaining({ id: "A1", added: true, enabled: false })]);
+		expect(current.modelIds).toEqual([]);
 	});
 
-	it("removes a model with a disabled primary and keeps the fallback enabled model selected", async () => {
-		const { store, a, action } = await mountModelPage();
+	it("deletes a model with a disabled primary and keeps the fallback enabled model selected", async () => {
+		const { store, a, action, remove } = await mountModelPage();
 		store.saveConfiguration({
 			...a,
 			modelId: "A1",
 			modelIds: ["A1", "shared", "third"],
 			models: [
-				{ id: "A1", enabled: false, source: "manual" },
+				{ id: "A1", added: true, enabled: false, source: "manual" },
 				{ id: "shared", enabled: true, source: "manual" },
 				{ id: "third", enabled: true, source: "manual" },
 			],
 		});
-		await vi.waitFor(() => expect(action("remove", a.id, "shared")).toBeTruthy());
-		action("remove", a.id, "shared").click();
+		await vi.waitFor(() => expect(action("delete", a.id, "shared")).toBeTruthy());
+		await remove();
 		await vi.waitFor(() => expect(store.getConfigurations()[0].modelId).toBe("third"));
 		expect(store.getConfigurations()[0].models.filter((model) => model.enabled).map((model) => model.id)).toEqual(["third"]);
 	});

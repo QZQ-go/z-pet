@@ -190,8 +190,8 @@ export async function createTauriAppScopedAiSettingsStore({
 			memoryStore.setTitleTaskModel(config);
 			persistBestEffort();
 		},
-		saveConfiguration(snapshot: unknown): AiSettingsConfiguration {
-			const configuration = memoryStore.saveConfiguration(snapshot);
+		saveConfiguration(snapshot: unknown, options?: { invalidateTests?: boolean }): AiSettingsConfiguration {
+			const configuration = memoryStore.saveConfiguration(snapshot, options);
 			persistBestEffort();
 			return configuration;
 		},

@@ -15,6 +15,7 @@ export function readAiSettingsFormDraft({
 	baseUrlInput,
 	authPolicySelect,
 	discovery,
+	modelDiscovery,
 }: {
 	serviceNameInput: HTMLInputElement | null;
 	providerSelect: HTMLSelectElement | HTMLInputElement;
@@ -27,6 +28,7 @@ export function readAiSettingsFormDraft({
 	authPolicySelect?: HTMLSelectElement | HTMLInputElement | null;
 	/** ZP-2026-0088：连接级发现状态由面板持有，随草稿读取透传保存。 */
 	discovery?: AiSettingsSnapshot["discovery"];
+	modelDiscovery?: AiSettingsSnapshot["modelDiscovery"];
 }): ConsoleAiSettingsFormDraft {
 	const snapshot = sanitizeAiSettingsSnapshot({
 		serviceName: serviceNameInput?.value,
@@ -44,6 +46,7 @@ export function readAiSettingsFormDraft({
 			? undefined
 			: authPolicySelect?.value,
 		...(discovery ? { discovery } : {}),
+		...(modelDiscovery ? { modelDiscovery } : {}),
 	});
 
 	return createConsoleAiSettingsFormDraft(snapshot, modelItems, modelMetadata);

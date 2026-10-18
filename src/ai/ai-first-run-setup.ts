@@ -4,7 +4,7 @@ import type { AiSettingsStore } from "./ai-settings-store"
  * ZP-2026-0086：AI 首次启动配置向导状态机。
  *
  * 本模块只回答"向导该不该出现、退出后怎么恢复"，不保存连接或凭据事实：
- * - 是否已配置以 settings store 的连接为唯一事实；
+ * - 是否已配置以 settings store 的模型池成员为唯一事实；
  * - 向导记录只表达用户是否明确选过"稍后设置"；
  * - 四条路径（API Key / 账号连接 / 本地模型 / 稍后设置）的退出与恢复语义
  *   由 AI_FIRST_RUN_SETUP_PATH_SEMANTICS 描述，供向导 UI 与入口共用。
@@ -13,7 +13,7 @@ import type { AiSettingsStore } from "./ai-settings-store"
 /** 首启向导的四条路径。 */
 export type AiFirstRunSetupPathId = "api-key" | "account" | "local-model" | "later"
 
-/** 向导交互记录；配置完成不写记录（以已保存连接为事实），只记录显式推迟。 */
+/** 向导交互记录；配置完成不写记录（以模型池成员为事实），只记录显式推迟。 */
 export type AiFirstRunSetupRecord = {
 	status: "pending" | "deferred"
 	/** 最近一次选择"稍后设置"的时间（ISO 8601 字符串）。 */
@@ -45,9 +45,15 @@ export function deferAiFirstRunSetup(
 	return { status: "deferred", deferredAt }
 }
 
-/** 本机是否已保存任何 AI 连接；已配置用户永不弹出向导。 */
+/** 本机是否已保存任何 AI 服务；零模型服务不表示已完成模型设置。 */
 export function hasAnyAiConnection(store: AiSettingsStore | undefined): boolean {
 	return (store?.getConfigurations().length ?? 0) > 0
+}
+
+/** 停用模型仍属于模型池；只有候选或空服务不算已完成设置。 */
+export function hasAddedAiChatModel(store: AiSettingsStore | undefined): boolean {
+	return store?.getConfigurations().some((configuration) =>
+		configuration.models.some((model) => model.added ?? model.enabled)) ?? false
 }
 
 /** 是否存在已启用的聊天模型候选；演示模式只为零配置用户提供。 */
@@ -58,7 +64,7 @@ export function hasEnabledAiChatModel(store: AiSettingsStore | undefined): boole
 
 /**
  * 向导可见性决策：
- * - configured：本机已有连接 → 不再出现向导（含导入套组等一切场景）；
+ * - configured：本机模型池已有成员 → 不再出现向导；
  * - offer：未配置且从未推迟 → 首次打开聊天 / 首启可自动提供向导；
  * - resume：未配置但选过"稍后设置" → 不自动弹出，入口仍可恢复向导。
  */
@@ -71,12 +77,14 @@ export function resolveAiFirstRunSetupDecision(input: {
 	aiSettingsStore?: AiSettingsStore
 	record?: AiFirstRunSetupRecord | null
 }): AiFirstRunSetupDecision {
-	if (hasAnyAiConnection(input.aiSettingsStore)) {
+	if (hasAddedAiChatModel(input.aiSettingsStore)) {
 		return { kind: "configured" }
 	}
 
 	const record = input.record ? sanitizeAiFirstRunSetupRecord(input.record) : DEFAULT_AI_FIRST_RUN_SETUP_RECORD
-	return record.status === "deferred" ? { kind: "resume" } : { kind: "offer" }
+	return record.status === "deferred" || input.aiSettingsStore?.hasExplicitModelSelection()
+		? { kind: "resume" }
+		: { kind: "offer" }
 }
 
 /** 四条路径的退出与恢复语义（ZP-2026-0086 验收第 3 条）。 */

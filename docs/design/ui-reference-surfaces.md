@@ -22,11 +22,11 @@
 
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
-| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 一个页头；模型 / 连接 / 高级同级；已启用模型搜索与筛选；逐模型操作；连接共享边界；添加和单模型编辑分层 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
+| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 常驻添加、默认模型池；停用成员与候选区分；逐模型操作；共享服务二级窗口；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
 | 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；窗口控件行工具；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；次级复制诊断操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
-AI 设置至少看默认模型总览、搜索与组合筛选、逐模型操作、连接列表、新建服务商、连接编辑和模型添加 / 编辑窗口。连接页「管理模型」应定位该连接的总览；同名模型跨连接时仍须能区分。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口，检查卡片遮挡和视图连续性；快捷键看分组与键位在紧凑窗口的排布。连接列表可能为空，视觉检查需要数据时使用本机隔离测试数据，不提交凭据或个人配置。
+AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；实现验收与维护者最终审查分别记录在任务中。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口；快捷键看紧凑窗口排布。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
 
 ## 稳定的共同语言
 
@@ -57,11 +57,15 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 | `gallery-assets` | 图库普通网格：用户 / 系统 / 锁定卡片、搜索与来源筛选、批量选择 |
 | `gallery-pages` | 三页用户资产（24/24/10）：分页控件边界禁用、页码选中与直跳 |
 | `action-templates` | 3 个聚合模板；长名称模板含跨状态组的 3 个 usage，包含启用 / 停用 / 同 URL 素材、disabled-only 组、空池与不可解析项；用于只读浏览和隔离预览验收 |
-| `ai-empty` | 无连接，从空状态进入新建 |
-| `ai-list` | 3 个连接：无需密钥、已保存示例密钥、缺少密钥；含长名称和长模型名 |
+| `ai-empty` | 无服务，从空池进入添加模型 |
+| `ai-list` | 3 个服务的模型池：无需密钥、已保存示例密钥、缺少密钥；含长名称和长模型名 |
 | `ai-overview` | 默认模型总览，包含跨连接模型、服务商筛选、搜索和逐模型操作 |
-| `ai-edit` | 直接打开已配置连接的编辑窗口 |
-| `ai-models` | 从连接定位模型总览并打开添加窗口，检查候选、手动添加与刷新模型 |
+| `ai-edit` | 从模型行直接打开完整编辑窗口 |
+| `ai-models` | 从已有服务打开追加模型窗口，检查候选、手动添加与刷新模型 |
+| `ai-single` | 单个 DeepSeek 模型，验证停用与最后一项删除 |
+| `ai-accounts` | 同名服务的独立账号与同名模型，检查身份和操作目标 |
+| `ai-disabled` | 已添加停用成员、失败记录与未添加候选 |
+| `ai-zero-service` | 池已删空、服务和 Key 保留，检查重新添加 |
 
 页面内正常操作，刷新恢复初始数据。套组、AI 设置、凭据与导航偏好使用每次挂载新建的内存存储；AI 连接测试和模型获取注入固定本地结果，不访问真实 provider。示例已配置连接测试成功，缺少密钥时失败；刷新模型返回两个示例模型。这些结果只供 UI 检查，不证明真实服务或原生文件导入导出可用。
 

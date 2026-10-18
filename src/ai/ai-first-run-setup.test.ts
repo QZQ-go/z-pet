@@ -5,6 +5,7 @@ import {
 	DEFAULT_AI_FIRST_RUN_SETUP_RECORD,
 	deferAiFirstRunSetup,
 	getAiFirstRunSetupPathSemantics,
+	hasAddedAiChatModel,
 	hasAnyAiConnection,
 	hasEnabledAiChatModel,
 	resolveAiFirstRunSetupDecision,
@@ -87,6 +88,40 @@ describe("connection facts", () => {
 
 		const enabled = createStoreWithConnection();
 		expect(hasEnabledAiChatModel(enabled)).toBe(true);
+	});
+
+	it("does not treat empty services or legacy disabled candidates as configured", () => {
+		const store = createMemoryAiSettingsStore();
+		const service = store.saveConfiguration({ providerId: "openai", modelId: "stale", models: [] });
+		expect(hasAnyAiConnection(store)).toBe(true);
+		expect(hasAddedAiChatModel(store)).toBe(false);
+		expect(resolveAiFirstRunSetupDecision({ aiSettingsStore: store })).toEqual({ kind: "offer" });
+		store.saveConfiguration({ ...service, models: [{ id: "candidate", enabled: false, source: "remote" }] });
+		expect(resolveAiFirstRunSetupDecision({ aiSettingsStore: store })).toEqual({ kind: "offer" });
+		store.saveConfiguration({ ...service, models: [{ id: "disabled", added: true, enabled: false, source: "manual" }] });
+		expect(hasAddedAiChatModel(store)).toBe(true);
+		expect(resolveAiFirstRunSetupDecision({ aiSettingsStore: store })).toEqual({ kind: "configured" });
+	});
+
+	it("keeps a resumable entry after deleting the last model instead of reopening setup", () => {
+		const store = createStoreWithConnection();
+		store.saveConfiguration({ ...store.getConfigurations()[0], models: [] });
+		expect(hasEnabledAiChatModel(store)).toBe(false);
+		expect(resolveAiFirstRunSetupDecision({ aiSettingsStore: store })).toEqual({ kind: "resume" });
+		const reloaded = createMemoryAiSettingsStore({ configurations: store.getConfigurations(),
+			modelSelectionInitialized: store.hasExplicitModelSelection(), lastUsedModel: store.getLastUsedModel() });
+		expect(resolveAiFirstRunSetupDecision({ aiSettingsStore: reloaded })).toEqual({ kind: "resume" });
+	});
+
+	it("remembers completed model setup even when no default was selected for a batch", () => {
+		const store = createMemoryAiSettingsStore();
+		const configuration = store.saveConfiguration({ providerId: "openai", modelId: "first", models: [
+			{ id: "first", added: true, enabled: true, source: "remote" },
+			{ id: "second", added: true, enabled: true, source: "remote" },
+		] });
+		expect(store.getLastUsedModel()).toBeNull();
+		store.saveConfiguration({ ...configuration, models: [] });
+		expect(resolveAiFirstRunSetupDecision({ aiSettingsStore: store })).toEqual({ kind: "resume" });
 	});
 });
 

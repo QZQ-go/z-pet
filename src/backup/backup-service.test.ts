@@ -90,6 +90,34 @@ async function legacyArchive(source: ReturnType<typeof fixture>, encrypted = fal
 }
 
 describe("application backup", () => {
+  it("round trips zero-model services, disabled members and candidate membership without reviving deleted models", async () => {
+    const source = fixture();
+    const original = addConnection(source);
+    source.aiStore.saveConfiguration({ ...original, models: [] });
+    source.aiStore.saveConfiguration({ providerId: "openai-compatible", servicePresetId: "custom-openai-compatible",
+      serviceName: "Local", baseURL: "http://127.0.0.1:11434/v1", authPolicy: "none", modelId: "disabled",
+      models: [
+        { id: "disabled", added: true, enabled: false, source: "manual" },
+        { id: "candidate", added: false, enabled: false, source: "remote" },
+      ] });
+    await source.service().exportBackup({ includeCredentials: false });
+    const text = strFromU8(unzipSync(source.archive)["manifest.json"]);
+    expect(text).not.toMatch(/credentialRef|connectionTest|modelTests/);
+    const target = fixture(); target.archive = source.archive;
+    const service = target.service();
+    const preview = (await service.openBackup())!;
+    expect(preview.connectionCount).toBe(2);
+    await service.importBackup(preview);
+    const connections = target.aiStore.getConfigurations();
+    expect(connections[0]).toMatchObject({ models: [], modelIds: [] });
+    expect(connections[1]).toMatchObject({ authPolicy: "none", modelIds: [], models: [
+      { id: "disabled", added: true, enabled: false },
+      { id: "candidate", added: false, enabled: false },
+    ] });
+    expect(target.aiStore.getLastUsedModel()).toBeNull();
+    expect(target.aiStore.getDefaultChatModel()).toBeNull();
+  });
+
   it("round trips multiple suites, persona, assets and model selections without credential refs or private state", async () => {
     const source = fixture();
     const prefs = createPetPreferencesService({ storage: source.storage });

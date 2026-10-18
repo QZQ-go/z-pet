@@ -1,4 +1,4 @@
-import { Search, Pencil, Trash2, FlaskConical } from "lucide";
+import { Search, Pencil, Ellipsis, FlaskConical, Plus } from "lucide";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { describeAiConnectionTestRisk } from "../ai/ai-connection-test-semantics";
 import { getAiCredentialPolicyForSettings, getAiServicePreset } from "../ai/ai-service-preset-catalog";
@@ -25,11 +25,15 @@ export interface AiModelOverviewRow extends AiModelSelection {
 	status: "untested" | "success" | "failure" | "pending";
 	statusLabel: string;
 	canRemove: boolean;
+	enabled: boolean;
 }
 
 export function getEnabledAiConfigurationModels(configuration: AiSettingsConfiguration): AiConnectionModel[] {
-	const models = configuration.models.filter((model) => model.enabled);
-	return configuration.models.length ? models : configuration.modelIds.map((id) => ({ id, enabled: true, source: "legacy" }));
+	return configuration.models.filter((model) => model.enabled && (model.added ?? model.enabled));
+}
+
+export function getAddedAiConfigurationModels(configuration: AiSettingsConfiguration): AiConnectionModel[] {
+	return configuration.models.filter((model) => model.added ?? model.enabled);
 }
 
 export function getAiModelOverviewService(configuration: AiSettingsConfiguration): { key: string; name: string } {
@@ -48,26 +52,32 @@ export function createAiModelOverviewRows(
 	credentialStore: AiCredentialStore,
 	pending: AiModelSelection | null = null,
 ): AiModelOverviewRow[] {
+	const sourceNames = configurations.map((configuration) => configuration.serviceName?.trim() || getAiModelOverviewService(configuration).name);
 	return configurations.flatMap((configuration) => {
 		const service = getAiModelOverviewService(configuration);
-		const models = getEnabledAiConfigurationModels(configuration);
+		const sourceName = configuration.serviceName?.trim() || service.name;
+		const sameNames = configurations.filter((_, index) => sourceNames[index] === sourceName);
+		const connectionName = sameNames.length > 1 ? `${sourceName} · 账号 ${sameNames.indexOf(configuration) + 1}` : sourceName;
+		const models = getAddedAiConfigurationModels(configuration);
 		const required = getAiCredentialPolicyForSettings(configuration) === "required";
 		const missing = required && credentialStore.getCredentialStatus(configuration.credentialRef, configuration.providerId).status === "missing";
 		return models.map((model) => {
 			const testing = pending?.configurationId === configuration.id && pending.modelId === model.id;
-			const result = configuration.connectionTest?.modelId === model.id ? configuration.connectionTest : undefined;
+			const result = configuration.modelTests?.find((record) => record.modelId === model.id)
+				?? (configuration.connectionTest?.modelId === model.id ? configuration.connectionTest : undefined);
 			const status = testing ? "pending" : result ? result.ok ? "success" : "failure" : "untested";
 			return {
 				configurationId: configuration.id, modelId: model.id,
 				key: JSON.stringify([configuration.id, model.id]),
 				label: model.displayName?.trim() || model.id,
-				connectionName: configuration.serviceName?.trim() || service.name,
+				connectionName,
 				serviceKey: service.key, serviceName: service.name,
 				credentialLabel: required ? missing ? "待填写密钥" : "密钥已保存" : "无需密钥",
 				missingCredential: missing,
 				status,
-				statusLabel: testing ? "测试中" : result ? result.ok ? "已验证" : "测试失败" : "未测试",
-				canRemove: models.length > 1,
+				statusLabel: !model.enabled ? "已停用" : testing ? "测试中" : result ? result.ok ? "已验证" : "测试失败" : "未测试",
+				canRemove: true,
+				enabled: model.enabled,
 			};
 		});
 	});
@@ -88,8 +98,8 @@ export function filterAiModelOverviewRows(rows: readonly AiModelOverviewRow[], f
 		&& (!query || [row.label, row.modelId, row.connectionName, row.serviceName].some((value) => value.toLocaleLowerCase().includes(query))));
 }
 
-function renderModelIcon(name: "Search" | "Pencil" | "Trash2" | "FlaskConical"): string {
-	const nodes = { Search, Pencil, Trash2, FlaskConical }[name];
+export function renderAiSettingsIcon(name: "Search" | "Pencil" | "Ellipsis" | "FlaskConical" | "Plus"): string {
+	const nodes = { Search, Pencil, Ellipsis, FlaskConical, Plus }[name];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(" ")} />`).join("")}</svg>`;
 }
 
@@ -110,33 +120,23 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 	const rows = createAiModelOverviewRows(configurations, credentialStore, pending);
 	const effective = normalizeAiModelOverviewFilters(configurations, filters);
 	const visible = filterAiModelOverviewRows(rows, effective);
-	const services = Array.from(new Map(configurations.map((configuration) => {
-		const service = getAiModelOverviewService(configuration);
-		return [service.key, { value: service.key, label: service.name }];
-	})).values());
-	const connections = configurations.map((configuration) => ({ value: configuration.id, label: configuration.serviceName?.trim() || getAiModelOverviewService(configuration).name }));
-	const add = effective.configurationId
-		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-add data-configuration-id="${escapeHtml(effective.configurationId)}">添加模型</button>`
-		: configurations.length === 0
-			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-open="create">添加连接</button>`
-			: `<div class="pet-ai-model-add">
-				<select hidden data-ai-model-add-select><option value="">添加模型</option>${connections.map((option) => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`).join("")}</select>
-				${renderSelectMenu({ options: [{ value: "", label: "添加模型" }, ...connections], currentValue: "", ariaLabel: "添加模型到连接", menuAttribute: "data-ai-model-add-menu" })}
-				${connections.map((option) => `<button hidden type="button" data-ai-model-add data-configuration-id="${escapeHtml(option.value)}"></button>`).join("")}
-			</div>`;
+	const services = Array.from(new Map(rows.map((row) => [row.serviceKey, { value: row.serviceKey, label: row.serviceName }])).values());
 	const list = visible.length ? visible.map((row) => {
 		const identity = `data-configuration-id="${escapeHtml(row.configurationId)}" data-model-id="${escapeHtml(row.modelId)}"`;
-		const tool = (action: string, label: string, icon: "Pencil" | "Trash2" | "FlaskConical", disabled = false) => `<button class="pet-ui-icon-button${action === "remove" ? " pet-ui-icon-button--danger" : ""} pet-ai-model-tool" type="button" data-ai-model-action="${action}" ${identity} aria-label="${escapeHtml(`${label} ${row.label}`)}" title="${escapeHtml(disabled && action === "remove" ? "至少保留一个模型" : label)}" ${disabled ? "disabled" : ""}>${renderModelIcon(icon)}</button>`;
-		return `<div class="pet-ai-model-row" data-ai-model-row ${identity}>
+		const tool = (action: string, label: string, icon: "Pencil" | "FlaskConical", disabled = false) => `<button class="pet-ui-icon-button pet-ai-model-tool" type="button" data-ai-model-action="${action}" ${identity} aria-label="${escapeHtml(`${label} ${row.label}`)}" title="${escapeHtml(label)}" ${disabled ? "disabled" : ""}>${renderAiSettingsIcon(icon)}</button>`;
+		return `<div class="pet-ai-model-row" data-ai-model-row data-enabled="${row.enabled}" ${identity}>
 			<div class="pet-ai-model-row__identity"><strong title="${escapeHtml(row.modelId)}">${escapeHtml(row.label)}</strong>${row.label !== row.modelId ? `<span class="pet-ai-model-row__id">${escapeHtml(row.modelId)}</span>` : ""}<span class="pet-ai-model-row__source">${escapeHtml(row.connectionName)}${row.connectionName !== row.serviceName ? ` · ${escapeHtml(row.serviceName)}` : ""}</span></div>
 			<div class="pet-ai-model-row__status"><span data-ai-model-status="${row.status}" role="status">${escapeHtml(row.statusLabel)}</span><span${row.missingCredential ? ' class="pet-ai-model-row__missing-key"' : ""}>${escapeHtml(row.credentialLabel)}</span></div>
-			<div class="pet-ai-model-row__actions"><button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-model-action="chat" ${identity} ${row.missingCredential ? "disabled" : ""} title="${row.missingCredential ? "请先在连接页填写密钥" : "开始聊天"}">开始聊天</button>${tool("test", "测试", "FlaskConical", testing)}${tool("edit", "编辑", "Pencil")}${tool("remove", "移除", "Trash2", !row.canRemove)}</div>
+			<div class="pet-ai-model-row__actions"><button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-model-action="chat" ${identity} ${row.missingCredential || !row.enabled ? "disabled" : ""} title="${!row.enabled ? "先启用模型" : row.missingCredential ? "请编辑模型填写密钥" : "开始聊天"}">开始聊天</button>${tool("test", row.enabled ? "测试" : "先启用模型后测试", "FlaskConical", testing || !row.enabled)}${tool("edit", "编辑", "Pencil")}
+				<button class="pet-ai-model-toggle" type="button" role="switch" aria-checked="${row.enabled}" aria-label="${escapeHtml(`${row.enabled ? "停用" : "启用"} ${row.label}`)}" title="${row.enabled ? "停用模型" : "启用模型"}" data-ai-model-action="toggle" ${identity}><span></span></button>
+				<div class="pet-ai-model-more"><button class="pet-ui-icon-button pet-ai-model-tool" type="button" data-ai-model-more ${identity} aria-label="${escapeHtml(`更多操作 ${row.label}`)}" title="更多操作" aria-haspopup="menu" aria-expanded="false">${renderAiSettingsIcon("Ellipsis")}</button><div class="${PET_CONSOLE_UI_CLASSES.menu} pet-ai-model-more__menu" role="menu" hidden><button class="${PET_CONSOLE_UI_CLASSES.menuItem} pet-ui-menu__item--danger" role="menuitem" type="button" data-ai-model-action="delete" ${identity}>删除模型</button></div></div>
+			</div>
 		</div>`;
 	}).join("") : `<div class="pet-ui-empty pet-ai-model-empty" data-ai-model-empty><p><strong>${rows.length ? "没有匹配的模型" : "尚未添加模型"}</strong></p>${rows.length ? '<button class="pet-ui-button pet-ui-button--ghost" type="button" data-ai-model-clear-filters>清除筛选</button>' : ""}</div>`;
 	return `<div class="pet-ai-model-workspace" data-ai-model-overview>
-		<div class="pet-ai-model-toolbar"><label class="pet-ai-model-search">${renderModelIcon("Search")}<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
-			${renderFilter("service", "供应商", [{ value: "", label: "全部供应商" }, ...services], effective.service ?? "")}
-			${configurations.length > 1 || effective.configurationId ? renderFilter("connection", "连接", [{ value: "", label: "全部连接" }, ...connections], effective.configurationId ?? "") : ""}${add}
+		<div class="pet-ai-model-heading"><h2>模型池 <span>${rows.length}</span></h2><button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-settings-page-open="connections" data-ai-manage-services>管理服务</button></div>
+		<div class="pet-ai-model-toolbar"><label class="pet-ai-model-search">${renderAiSettingsIcon("Search")}<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
+			${services.length > 1 ? renderFilter("service", "供应商", [{ value: "", label: "全部供应商" }, ...services], effective.service ?? "") : ""}
 		</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型">${list}</div>
 		<p class="pet-ai-model-test-risk">${escapeHtml(describeAiConnectionTestRisk().summary)}</p>
 	</div>`;

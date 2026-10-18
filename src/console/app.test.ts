@@ -1769,7 +1769,7 @@ describe("console app", () => {
 			};
 		}
 
-		async function mountDegradedConsole(createCanonicalStores: () => { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> }) {
+		async function mountDegradedConsole(createCanonicalStores: () => { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> }, firstRunSetup = false) {
 			vi.stubGlobal("localStorage", createStorageStub());
 			const handle = bootstrapAiPersistence({
 				isTauri: () => true,
@@ -1780,7 +1780,7 @@ describe("console app", () => {
 			expect(handle.getOutcome()).toMatchObject({ status: "degraded" });
 
 			const root = document.createElement("div");
-			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+			window.history.replaceState({}, "", `http://localhost:3000/?view=console&section=ai${firstRunSetup ? "&aiSetup=first-run" : ""}`);
 			const cleanup = await mountPetConsoleApp(root, {
 				appearance: createTestAppearance(),
 				aiPersistenceBootstrap: handle,
@@ -1866,6 +1866,27 @@ describe("console app", () => {
 				"Recovered endpoint",
 			);
 
+			cleanup();
+		});
+
+		it("waits for persistence recovery before opening the requested model setup", async () => {
+			const failing = createDeferredCanonicalStores();
+			failing.rejectSettings(new Error("canonical read failed"));
+			const createCanonicalStores = vi.fn(() => failing.promise);
+			const { root, cleanup } = await mountDegradedConsole(createCanonicalStores, true);
+			expect(root.querySelector("[data-ai-persistence-failure]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			const settings = createMemoryAiSettingsStore();
+			settings.saveConfiguration({ providerId: "openai", modelId: "stale", models: [] });
+			createCanonicalStores.mockReturnValue({
+				settings: Promise.resolve(settings),
+				credentials: Promise.resolve(createMemoryAiCredentialStore()),
+			});
+			root.querySelector<HTMLButtonElement>("[data-ai-persistence-retry]")?.click();
+			await flushMicrotasks(10);
+			expect(root.querySelector("[data-ai-persistence-failure]")).toBeNull();
+			expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-first-run-setup]")).toBeNull();
 			cleanup();
 		});
 
