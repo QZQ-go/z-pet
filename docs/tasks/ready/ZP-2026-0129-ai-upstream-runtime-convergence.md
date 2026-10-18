@@ -1,22 +1,22 @@
 ID: ZP-2026-0129
 Kind: maintenance
 Priority: P1
-Title: AI 外部执行层与目录同步收敛方案
+Title: AI 外部执行层与目录同步收敛实施计划
 Owner: qzq
 Created: 2026-10-18
 Updated: 2026-10-18
 Scope: ai, pi, provider-catalog, credentials, upstream-maintenance
 Source: 用户要求桌宠专注自身逻辑，AI 尽量采用外部现成方案并减少维护
-Depends-On: ZP-2026-0128
-Related: ZP-2026-0036, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-provider-and-credential-ownership.md
+Children: ZP-2026-0036
+Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-provider-and-credential-ownership.md
 
-# AI 外部执行层与目录同步收敛方案
+# AI 外部执行层与目录同步收敛实施计划
 
 ## 当前交接摘要
 
-2026-10-18 用户确认产品原则：z-pet 的主要维护投入应放在桌宠；AI 对话尽量复用外部方案，接受定期跟随 OpenCode 等上游。本文交付具体工程方案，不把尚未实施的迁移写成当前架构。现有 ADR 0001 / 0003 已允许复用底层执行库，并优先选择 Pi；本方案以完成该收敛、删除重复实现为主线，同时核对完整 OpenCode sidecar 的替代价值。
+2026-10-18 用户确认 AI 尽量外部化的产品原则，并要求继续把本方案细化为可开工计划。本轮确定首批 26 项预设绑定、请求 / 目录 / 认证契约、PR 顺序、删除条件和平台门禁；现有 ADR 0001 / 0003 的 Pi 库边界继续有效，无需重新做 Pi / OpenCode 架构选型。详细绑定表与 provider 接入契约集中在子任务 [ZP-2026-0036](../ready/ZP-2026-0036-pi-provider-credential-productization.md)。
 
-本轮只产出方案与事实修订，不切换用户连接、不迁移凭据、不启用定时任务。实施时按下述切片逐项验收，不能用“多接了一套引擎”代替减少维护。
+本任务进入 ready，下一步从 0036 的 P1“目录与精确绑定”开工；0129 管整体减负、退役与维护自动化。计划已就绪不等于迁移已实现：本轮仍只修改文档，未切换用户连接、迁移凭据或启用定时任务。
 
 ## 目标与衡量方式
 
@@ -29,7 +29,7 @@ Related: ZP-2026-0036, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 ## 当前基线
 
 - 原目录方案和日期见 [维护调查](../../material/reports/ai-provider-catalog-maintenance-research-2026-10-18.md)。26 个服务预设是产品配置，不等于 26 套协议；当前重复面主要在静态推荐、连接测试 / 发现、native / genai / AI SDK / Pi 路由并存。
-- 当前工作区已锁定 Pi AI / Agent Core 1.3.0，相关升级在 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md) 验收阶段；其全量测试记录存在既有失败，不能把版本已改视为完整发行验收通过。
+- 当前工作区已锁定 Pi AI / Agent Core 1.3.0，相关升级在 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md) 验收阶段。该任务早期记录 24 项既有失败；2026-10-18 本方案提交前，共享工作区已重跑至 344 个文件、4,396 项通过 / 1 项跳过，构建与文档检查通过。旧失败不再作为本方案当前开工阻塞，但共享树结果不代替目标平台安装包或真实 provider 验收。
 - Pi worker 已有 `createModels` / `createProvider`，但仍手工构造单个模型、固定 Chat Completions API，并逐请求传入单个 Key。它已经支持多种兼容端点的受限文本路线，不再仅限 OpenCode Go。
 - [ADR 0003](../../KB/decisions/0003-pi-provider-and-credential-ownership.md) 已确定把 provider catalog / wire / auth 实现交给 Pi；[ZP-2026-0036](../ready/ZP-2026-0036-pi-provider-credential-productization.md) 仍未完成，需要按 API key 先行、可验收即删除重复实现的方式切片，避免与新方案平行重复建设。
 
@@ -55,9 +55,42 @@ flowchart LR
 
 ## 实施切片与验收
 
+### 开工批次与唯一归属
+
+下面 P1—P4 是执行顺序；后面的 0—4 保留主题说明。绑定表中的 P2 / P3 同样指这里的执行批次。每批按路线可拆小 PR，不先创建大量空任务。
+
+| 批次 / 归属 | 具体交付与允许变更 | 验收 / 可删除内容 | 后续依赖 |
+| --- | --- | --- | --- |
+| **P1 / 0036：目录与精确绑定** | 一份共享 preset→profile 表；已接入 Pi factory 目录；无 secret 的有界 DTO；`servicePresetId` 贯穿聊天、标题、设置调用；resolver 的明确协议与端点规则；worker 只读查询契约 | 26/26 映射测试、别名/套餐/自定义覆盖、目录缺项与离线、无 Key 的目录查询、两连接隔离通过；移除已由新入口替代的重复推荐定义。执行路由与用户设置文件不变 | 无新增产品选择；固定 Pi 1.3.0 与现有协议基线即可开发 |
+| **P2a / 0036：兼容 Chat 文本闭环** | 私有 worker 注册共享 Pi Chat API 与匹配 factory；同连接 API key / keyless 适配；聊天、标题、auth-status、16-token probe 共用 resolver；Go / 自定义 / 本地端点先验收 | 原模型 ID、最终 URL、auth、tool/no-tool、取消、唯一终态、无环境凭据串用；按平台启用已验收路线。迁出对应独立 probe 分支；旧图片 / A/G 覆盖路径暂留 | P1；默认切换另需平台与真实连接证据 |
+| **P2b / 0036：官方与兼容 Responses** | OpenAI 官方默认 Responses、xAI Responses、自定义 Responses；OpenRouter 保持旧默认 Chat，不因 Pi 目录改成 Messages | 标题无工具、Responses 非空文本及合法终态、单模型显式 Chat 覆盖、16-token 请求预算；移除已不再引用的桌面 SDK 分派。尚有生产调用者时不删除整个依赖 | P2a 的共同执行包装；可与剩余 Chat provider 验收并行 |
+| **P3 / 0036 接入、0129 退役** | Anthropic / Gemini、图片和已有单模型 A/G 覆盖按实际路线迁移；共享原取消 / 权限 / 预算 / 诊断外壳 | 每个路线 PR 同时列接管与删除清单；旧 HTTP/SSE、genai、AI SDK 只在所有实际调用者及平台处置完成后删除。共享代码残留必须登记，不宣称全仓库为零 | 每路线对应 P2 基础；不等待 OAuth |
+| **P4 / 0129：上游维护入口** | 一个可本地重复执行的升级检查脚本，生成版本、目录、API/端点、工件/许可差异；复用 Gitea 的周检与候选升级 PR | 固定输入可复现；无变化不产生重复 PR；失败保留旧锁版；无需模型 Key；无 CI 写权限时交付同格式报告与手动命令并注明未启用自动 PR | P1 目录工件和 P2/P3 contract 成形；不阻塞执行迁移 |
+
+P1 只改目录读取与候选合成，不做设置页视觉重设计。涉及设置行为仍遵守 UI workflow 的对应测试；默认模型、账号成员、手工覆盖和持久化来源语义不随查询改写。P2 覆盖的是 24 个预设的默认文本路线，P3 承接 Anthropic / Gemini 默认路线以及各预设的图片 / 特殊覆盖，不能把“24 项”当作全功能验收。
+
+**P1 开始时的具体操作**：在 0036 标记 doing；建立共享绑定表与纯 resolver，先用当前 26 项保存配置作为 fixture，随后接入有界目录查询，再将调用端传参补齐；每一步保持既有默认执行不变。P1 的字段、文件落点和必须通过的回归见 0036“首批接口与实现约定”，执行者不再重新决定套餐匹配或 IPC 形态。
+
+### 开发、默认切换、删除和发行的不同门禁
+
+| 门禁 | 必须满足的证据 | 不应被误用为 |
+| --- | --- | --- |
+| 开发 / 合入 P1 | 固定 SDK / lock，26 项绑定与 contract fixtures，`npm test` / build / docs；新协议同包握手一致 | 等 Windows 实机或 OAuth 做完才允许写目录代码 |
+| 每平台、每路线默认切换 | 该路线真实 SDK fixture、同最终 URL / model ID / Key 范围、实际新版应用包自检和有预算真实 provider 回执；无系统 Node 可运行 | SDK 有 factory 或模型在目录里就算支持 |
+| 删除旧路线 | 全部生产调用者已迁移；图片 / 自定义协议 / 非目标平台残留逐项处置；取消/失败不跨后端重放；回滚已验收 | 新路线开发通过就先删除旧兼容路径 |
+| 正式发行 | 当前发布清单、更新签名、平台安装与人工发行确认；沿用现有 macOS ad-hoc / Windows 发布政策 | 额外要求 Developer ID、公证或 Authenticode 才能开工 |
+
+0128 的 Windows 新包、真实 Go smoke 等缺项分别阻止对应平台/路线的切换，不是 P1 全局阻塞。2026-10-18 的全量绿灯针对当时共享工作区；实施 PR 仍需在自身提交与 lock 上重跑，不沿用另一工作树结果。
+
+### 本轮核心完成范围与后续范围
+
+0129 核心完成需要 P1—P4 和正式支持平台的默认执行收敛 / 旧路径处置证据。0036 的 OAuth、OS secure backend 独立后续，目录热更及完整 OpenCode 替代也不属于核心完成前置；0036 如仍有这些未完切片，保持自己的真实状态，不随父任务自动关闭。
+
+P4 的自动 PR 若受现有 CI 权限限制，可先完成可运行的本地维护入口，但仍把“定时自动 PR”列为明确未启用项，不能宣称全自动维护已完成。Linux / Windows ARM64 的源码兼容若仍引用旧 wire，记录调用者和复核点；核心可按支持范围验收，**全仓库自有 wire 为零**另须所有残留处置后才能宣称。
+
 ### 0. 固定迁移基线，限制新增维护面
 
-交付：完成 ZP-2026-0128 剩余门禁，确认 macOS Apple Silicon / Windows x64 的可发布执行资源；建立现有 26 个 preset 的绑定表。新增 provider 默认复用 Pi factory 或已有通用兼容 factory，不新增品牌专用 HTTP / SSE 实现。
+交付：固定 Pi 1.3.0 基线与现有 26 个 preset 的绑定表；按平台记录 ZP-2026-0128 的剩余门禁。目录 / resolver / API key 开发可先行，某平台的默认切换与旧路径删除必须等待该平台安装包及对应 provider 验收。新增 provider 默认复用 Pi factory 或已有通用兼容 factory，不新增品牌专用 HTTP / SSE 实现。
 
 绑定表至少记录 `servicePresetId → upstreamProviderId + api + endpointProfile + authPolicy`、已保存连接的迁移行为、支持的 text/image/tools、是否已实测，以及仍需 native 的明确原因。品牌名称不能作为唯一匹配条件。
 
@@ -66,7 +99,7 @@ flowchart LR
 退出条件：
 
 - 已保存配置有确定的映射或明确保留原路线，无隐式 endpoint / protocol / default-model 更改。
-- 单一受支持平台范围明确；Linux / Windows ARM64 当前不在 Pi 支持范围，不能删除其可用路径后再宣称全平台收敛。最终删除前要补齐对应执行资源，或通过产品决定明确不支持范围。
+- 本任务正式交付范围沿用 macOS Apple Silicon 与 Windows x64；macOS Intel 按现有产品约定不支持。本任务不扩展 Linux / Windows ARM64 Pi 资源，也不借收敛目标删除其仍可用的源码兼容路径；共享 wire 代码若被这些路径引用，登记有限例外，最终物理删除依赖单独的平台处置决定。
 - 全量门禁与现有失败归属明确；不将上游 SDK 版本更新成功当作本阶段验收。
 
 ### 1. 接入 Pi 目录和连接解析，停止手抄型号
@@ -77,7 +110,7 @@ flowchart LR
 | --- | --- | --- |
 | `ops/pi/model-catalog.mjs` | 从已注册的 Pi provider 读取随包目录，输出无 secret 的 DTO、SDK 版本、目录生成时间、支持等级 | 替代多处手写型号与能力清单 |
 | `ops/pi/model-resolver.mjs` | 由当前连接解析 Pi provider/model，保留 custom compatible 路径 | 移除 agent 内单条硬编码模型构造和品牌猜测 |
-| `ops/pi/worker-input.mjs` / `worker-runtime.mjs` | 在现有 JSONL 协议扩展 list、auth-status、probe 请求；与 native 一起升版本 | 不引入新的 HTTP 服务或额外 IPC 框架 |
+| `ops/pi/worker-input.mjs` / `worker-runtime.mjs` | 按0036的v7契约扩展catalog-list、auth-status、probe，chat保留现有事件；与native同包升级 | 不引入新的 HTTP 服务或额外 IPC 框架 |
 | 在 `src/ai/` 新增 `ai-model-catalog.ts`（计划） | 消费宿主 DTO，合成目录、用户模型与候选展示 | WebView 不加载完整 Pi provider 包或私有类型 |
 | `src/ai/ai-service-preset-catalog.ts` | 保留旧 ID 兼容、区域/套餐、本地服务、少量文案和绑定引用；由一份共享映射驱动前后端 | 不在 TS 与 worker 分别维护两套套餐/协议表 |
 
@@ -186,7 +219,7 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 ## 最终验收清单
 
 - [ ] 正式桌面支持范围内，普通聊天、标题、图片、受控工具和连接 probe 进入同一个上游执行层。
-- [ ] z-pet 自有 provider wire/SSE 实现为零；任何尚存例外有明确范围、证据和退出条件，总任务不在例外未处置时宣称全部完成。
+- [ ] 正式支持平台的默认执行不再经过自有 provider wire/SSE；仍被其他平台或兼容路线引用的代码逐项记录调用者、范围、证据与退出条件。存在残留时不宣称“全仓库 wire 为零”，未登记的生产兜底不能通过验收。
 - [ ] 新型号常规进入流程是更新上游目录/SDK，不是修改 TS 推荐数组、Rust parser 和前端特例。
 - [ ] 用户原 connectionId、modelId、endpoint、套餐、手填覆盖和会话归属保持；同名跨账号隔离，不导入用户 CLI 的隐式凭据。
 - [ ] 断网、目录坏数据、Key 失效、轮次取消、进程崩溃和升级失败可恢复，已开始请求不跨引擎重放。
@@ -197,7 +230,7 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 
 ## 任务与决策归属
 
-- 本任务是整体收敛路线，当前位于 proposed；用户已确认“AI 尽量外部化”的原则，具体切片尚未实施。后续开工先将实际范围明确的切片设为 ready，不一次创建大量空子任务。
+- 本任务是 ready 的整体实施计划；用户已确认产品原则并要求推进实施规划，当前完成的是规划与接口核对。第一份实现 PR 归属 0036 的 P1，开工时将该子任务移动到 doing；后续按实际独立验收需要拆分，不一次创建大量空子任务。
 - ZP-2026-0036 继续作为 provider/credential 接入切片的唯一现有任务，更新其过时基线；不要另建同职责的凭据系统。OAuth、secure store不阻塞前期API key执行收敛。
 - Pi 收敛落实 ADR 0001 / 0003，不推翻桌宠产品所有权；采用 Pi 同源目录也与“provider/model目录归Pi”一致。若完整 OpenCode/ACP 替代成为默认，另行记录替代 ADR，保留旧决策追溯。
 - 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
@@ -218,4 +251,8 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 
 本轮经运行时边界、目录同步两路只读复核，修正了 OpenAI Responses 分期、目录按需导入、认证状态接线和 probe 预算。已生成任务索引，`npm run docs:check` 与 `git diff --check` 通过。方案初稿仅验证源码/API事实与文档引用，实际迁移、上游升级自动化、OAuth与热更验收均属于后续切片。
 
-2026-10-18 提交前验证：当前共享工作区 `npm test` 通过（344 个测试文件；4,396 项通过、1 项跳过），`npm run build` 通过（含 Pi worker 打包、TypeScript 和 Vite；保留既有大 chunk 提示），文档与 diff 检查通过。此结果不替代目标平台安装包或真实 provider 验收；本次提交仅包含本方案、目录维护调查、0036 事实修订及相关索引，并行 UI / 记忆调研改动不纳入。
+2026-10-18 初稿提交 `8bc4bc88` 前验证：当时共享工作区 `npm test` 通过（344 个测试文件；4,396 项通过、1 项跳过），`npm run build` 通过（含 Pi worker 打包、TypeScript 和 Vite；保留既有大 chunk 提示），文档与 diff 检查通过。此结果不替代目标平台安装包或真实 provider 验收；该提交仅包含本方案、目录维护调查、0036 事实修订及相关索引，并行 UI / 记忆调研改动不纳入。
+
+2026-10-18 实施规划轮验收：目录映射、运行时边界、平台与退役门禁经三路只读复核；补齐 keyless、unknown 元数据、分页 cursor、请求归属及成功终态约束。程序比对确认 0036 表中 26 个 preset ID 与当前源码逐项、同序、无重复对应；0129 唯一状态位置已移至 ready，索引和引用已更新。`npm run docs:index`、`npm run docs:check` 与工作区 / 暂存区 `git diff --check` 通过。本轮仅修改规划文档，未重跑运行时代码测试或构建，不把初稿的验证结果记为后续实现证据。
+
+2026-10-18 用户要求提交后，在当前 `dev` 工作区补跑提交门禁：`npm test` 通过（344 个测试文件，4,396 项通过、1 项跳过），`npm run build` 通过（含 Pi 打包、TypeScript 与 Vite，保留既有大 chunk 提示），`npm run docs:check` 与 diff 检查通过。提交范围仅为本轮实施规划、任务状态、关联索引 / 引用及 0128 验收基线说明；不表示执行迁移或真实 provider 验收已完成。

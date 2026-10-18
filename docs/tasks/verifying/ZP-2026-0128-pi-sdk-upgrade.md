@@ -10,7 +10,9 @@ Related: docs/architecture/ai/pi-execution-layer.done.md
 
 ## 当前交接摘要
 
-用户已确认升级并要求提交现有工作。任务分支 `codex/pi-sdk-1.3.0` 已将 Pi AI / Agent Core 从 0.85.1 精确升级至 1.3.0，完成 SDK API、资源清单、native preflight / ready 握手和许可迁移。Pi 专项 250 项、相关 Native 集成、生产前端构建、macOS 应用包 15 项安装自检与文档检查通过；最终低并发全量为 4,312 通过 / 24 失败，失败名单与原 HEAD 基线逐项相同。升级实现和本机验收记录已齐备；全量门禁仍未变绿，任务保留在 verifying，后续先修复对应界面的既有失败再重跑门禁。本轮仅保存本地任务分支提交，不推送或发布。
+用户已确认升级并要求提交现有工作。任务分支 `codex/pi-sdk-1.3.0` 已将 Pi AI / Agent Core 从 0.85.1 精确升级至 1.3.0，完成 SDK API、资源清单、native preflight / ready 握手和许可迁移。Pi 专项 250 项、相关 Native 集成、生产前端构建、macOS 应用包 15 项安装自检与文档检查通过。升级阶段的低并发全量曾为 4,312 通过 / 24 失败，失败名单与原 HEAD 基线逐项相同；这是下文保留的历史记录。
+
+2026-10-18 后续事实：ZP-2026-0129 文档提交 `8bc4bc88` 前，共享工作区 `npm test` 已通过（344 个文件、4,396 项通过 / 1 项跳过），`npm run build` 与 `npm run docs:check` 通过，原 24 项失败不再作为当前开发阻塞。该次结果针对当时共享工作树，不能追溯为原升级提交的独立验收。任务暂留 verifying，需把合入基线与既有 Pi / native 证据对应、补齐实际承诺平台的验收记录；Windows 新安装包和真实 provider 验收尚无本任务证据。此状态不阻塞 0129 的目录 / resolver 开发；正式切换、旧路径删除和发行分别遵守其平台及发布门禁，不据此自动发布。
 
 ## 验收标准
 
@@ -74,7 +76,7 @@ Related: docs/architecture/ai/pi-execution-layer.done.md
 | `src/console/ai-settings-panel.test.ts` | 98 | 0 | 低并发通过 |
 | `src/styles.test.ts` | 47 | 0 | 低并发通过 |
 
-全量门禁目前仍未变绿；以上对照只证明这些失败在升级前存在，不豁免门禁。下一步由对应界面工作修复既有失败后，再运行全量检查。本次没有扩大范围修改图库或界面行为。
+历史阶段结论：该升级分支当时全量门禁未绿；以上对照只证明这些失败在升级前存在，不豁免门禁。后续共享工作区重跑结果见当前交接摘要，不覆盖当时的失败证据。本次升级没有扩大范围修改图库或界面行为。
 
 原始本机日志为临时证据，不保证跨会话持久：`/tmp/zpet-pi-upgrade-tests.log`、`/tmp/zpet-pi-upgrade-pi-final.{log,json}`、`/tmp/zpet-pi-upgrade-focused.{log,json}`、`/tmp/z-pet-pi-sdk-baseline-{tests,extra-tests}.{log,json}`、`/tmp/z-pet-pi-sdk-baseline-summary.json` 和 `/tmp/zpet-pi-upgrade-build.log`。Native 首轮结果由本次执行回执记录，未单独保存原始日志；可用上述命令复现。
 
