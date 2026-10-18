@@ -3608,13 +3608,13 @@ describe("ai-settings-panel", () => {
 			if (!trigger || !menu) throw new Error("Expected connection menu controls to mount");
 			const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
 			expect(items.map((item) => item.textContent?.trim())).toEqual([
-				"查看概览", "删除并清除本机 Key",
+				"查看概览",
 			]);
 			// 菜单项只消费共享 menu item 基线，不再携带 context-menu 兼容 class。
 			expect(items[0].classList.contains("pet-ui-menu__item")).toBe(true);
 			expect(items[0].classList.contains("pet-context-menu__action")).toBe(false);
-			expect(items[1].classList.contains("pet-ui-menu__item--danger")).toBe(true);
-			expect(items[1].classList.contains("pet-context-menu__action")).toBe(false);
+			expect(root.querySelector("[data-ai-configuration-delete]")?.closest('[role="menu"]')).toBeNull();
+			expect(root.querySelector("[data-ai-configuration-delete]")?.textContent).toBe("删除服务商");
 			// 连接卡行内操作消费 ghost + compact 具名变体。
 			const cardActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>(".pet-ai-config-card__actions > button.pet-console-button:not(.pet-ui-menu-trigger)"),
@@ -3637,7 +3637,7 @@ describe("ai-settings-panel", () => {
 				expect(event.defaultPrevented).toBe(true);
 			};
 			pressKey("ArrowDown");
-			expect(document.activeElement).toBe(items[1]);
+			expect(document.activeElement).toBe(items[0]);
 			pressKey("End");
 			expect(document.activeElement).toBe(items[items.length - 1]);
 			pressKey("ArrowDown");

@@ -309,6 +309,7 @@ export function mountAiSettingsPanelInteractions({
 		const scrollTop = dialogBody?.scrollTop;
 		const scrollLeft = dialogBody?.scrollLeft;
 		const advancedOpen = root.querySelector<HTMLDetailsElement>("[data-ai-settings-advanced-section]")?.open;
+		const modelManagementOpen = root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]")?.open;
 		const focusedTrigger = root.querySelector<HTMLElement>("[data-ai-form-select-menu] [data-select-menu-trigger]:focus");
 		const focusedTriggerId = focusedTrigger?.id;
 		// Keep an unsaved key only in the input across model/discovery redraws.
@@ -318,6 +319,14 @@ export function mountAiSettingsPanelInteractions({
 		syncMarkup();
 		const nextMain = root.querySelector<HTMLElement>("[data-console-main-scroll]");
 		if (nextMain && mainScrollTop !== undefined) nextMain.scrollTop = mainScrollTop;
+		const nextAdvanced = root.querySelector<HTMLDetailsElement>("[data-ai-settings-advanced-section]");
+		if (nextAdvanced && advancedOpen !== undefined) {
+			nextAdvanced.open = advancedOpen;
+		}
+		const nextModelManagement = root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]");
+		if (nextModelManagement && modelManagementOpen !== undefined) {
+			nextModelManagement.open = modelManagementOpen;
+		}
 		if (activeAttributes.length > 0) {
 			Array.from(root.querySelectorAll<HTMLElement>("button, input, textarea, select"))
 				.find((element) => activeAttributes.every((attribute) => element.getAttribute(attribute.name) === attribute.value))
@@ -327,10 +336,6 @@ export function mountAiSettingsPanelInteractions({
 		const nextApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
 		if (nextApiKeyInput && draftApiKey !== undefined) {
 			nextApiKeyInput.value = draftApiKey;
-		}
-		const nextAdvanced = root.querySelector<HTMLDetailsElement>("[data-ai-settings-advanced-section]");
-		if (nextAdvanced && advancedOpen !== undefined) {
-			nextAdvanced.open = advancedOpen;
 		}
 		if (focusedTriggerId) {
 			root.querySelector<HTMLElement>(`#${focusedTriggerId}`)?.focus({ preventScroll: true });
@@ -395,9 +400,13 @@ export function mountAiSettingsPanelInteractions({
 			return;
 		}
 		if (field === "modelId") {
-			const modelTrigger = root.querySelector<HTMLElement>("[data-ai-default-model-menu] [data-ai-select-menu-trigger]");
-			if (modelTrigger) {
-				modelTrigger.focus();
+			const modelSection = root.querySelector<HTMLElement>("[data-ai-model-management-section]");
+			if (modelSection instanceof HTMLDetailsElement) modelSection.open = true;
+			const modelSources = modelSection?.querySelector<HTMLDetailsElement>("details[data-ai-model-sources]");
+			if (modelSources) modelSources.open = true;
+			const modelInput = modelSection?.querySelector<HTMLElement>("[data-ai-model-candidate-search], [data-ai-model-list-input]");
+			if (modelInput) {
+				modelInput.focus();
 				return;
 			}
 			focusFormEntry();
@@ -831,9 +840,10 @@ export function mountAiSettingsPanelInteractions({
 		const configuration = aiSettingsStore
 			.getConfigurations()
 			.find((candidate) => candidate.id === configurationId);
-		const shouldDeleteCredential = Boolean(
-			root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]")?.checked,
-		);
+		const credentialDeleteOption = root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]");
+		const shouldDeleteCredential = Boolean(credentialDeleteOption?.checked);
+		const hasOtherProviderConfigurations = Boolean(configuration && aiSettingsStore.getConfigurations()
+			.some((candidate) => candidate.id !== configurationId && candidate.providerId === configuration.providerId));
 
 		pendingDeleteAiConfigurationId = null;
 		setPendingDeleteAiConfigurationId(null);
@@ -860,31 +870,48 @@ export function mountAiSettingsPanelInteractions({
 		}
 
 		const serviceName = configuration.serviceName?.trim() || configuration.providerId;
+		const clearConfigurationCredential = async (): Promise<boolean> => {
+			// An individual account must not remove a fallback key used by another account.
+			// Retry can narrow this scope if a new account was added, but never broaden it.
+			const preserveSharedCredential = hasOtherProviderConfigurations || aiSettingsStore.getConfigurations()
+				.some((candidate) => candidate.providerId === configuration.providerId);
+			if (preserveSharedCredential) {
+				await aiCredentialStore.deleteCredential(configuration.credentialRef);
+			} else {
+				await aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId);
+			}
+			return preserveSharedCredential;
+		};
+		const credentialCleanupMessage = (preservedSharedCredential: boolean): string => preservedSharedCredential
+			? `已删除「${serviceName}」并清理此配置独立保存的 API Key；其他配置及旧版共享 Key 保留。`
+			: `「${serviceName}」与本机保存的 API Key 已一并删除，该服务商的旧版共享 Key 也已清理。`;
 		// 连接已删除；凭据清理失败时仍完成删除，但必须把残留 key 明确告知用户。
 		if (shouldDeleteCredential) {
-			void Promise.resolve(
-				aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId),
-			)
-				.then(() => {
+			void clearConfigurationCredential()
+				.then((preservedSharedCredential) => {
 					toastController.show({
 						title: "AI 连接已删除",
-						message: `「${serviceName}」与本机保存的 API Key 已一并删除。`,
+						message: credentialCleanupMessage(preservedSharedCredential),
 						tone: "success",
 					});
 				})
 				.catch(() => {
 					toastController.show({
 						title: "连接已删除，本机 Key 清理失败",
-						message: "该 Key 仍保留在本机凭据文件中；请检查凭据存储权限后重试删除或手动清除。",
+						message: "此配置的本机 Key 未能清理；请检查凭据存储权限后重试。",
 						action: { label: "重试清理 Key", onClick: () => {
-							void Promise.resolve(aiCredentialStore.deleteCredential(configuration.credentialRef, configuration.providerId)).then(() => toastController.show({ title: "本机 Key 已清理", tone: "success" })).catch(() => toastController.show({ title: "本机 Key 清理仍然失败", message: "请检查本机凭据存储权限。" }));
+							void clearConfigurationCredential()
+								.then((preservedSharedCredential) => toastController.show({ title: "本机 Key 已清理", message: credentialCleanupMessage(preservedSharedCredential), tone: "success" }))
+								.catch(() => toastController.show({ title: "本机 Key 清理仍然失败", message: "请检查本机凭据存储权限。" }));
 						} },
 					});
 				});
 		} else {
 			toastController.show({
 				title: "AI 连接已删除",
-				message: "按你的选择保留了本机 API Key：它仍在本机凭据文件中，可被同一服务商的其他连接继续使用；如需彻底清除，请在对应连接中选择清除。",
+				message: credentialDeleteOption
+					? "按你的选择保留了本机 API Key；现有凭据仍存储在本机凭据文件中，独立 Key 不会自动分配给其他配置。"
+					: "已删除此连接配置；没有需要清理的已保存本机 API Key。",
 			});
 		}
 
@@ -2140,17 +2167,23 @@ export function mountAiSettingsPanelInteractions({
 				return;
 			}
 
+			const enabledModels = configuration.models.filter((model) => (model.added ?? model.enabled) && model.enabled);
+			const modelId = enabledModels.find((model) => model.id === configuration.modelId)?.id ?? enabledModels[0]?.id;
+			if (!modelId) {
+				return;
+			}
+
 			isTestingAiConnection = true;
 			setIsTestingAiConnection(true);
 			// ZP-2026-0089：触发时再次披露真实请求 / 额度 / 限流风险（按钮 tooltip 与表单已提前展示）。
 			toastController.show({
 				title: "正在测试 AI 连接",
-				message: `${configuration.providerId} / ${configuration.modelId} · ${describeAiConnectionTestRisk().summary}`,
+				message: `${configuration.providerId} / ${modelId} · ${describeAiConnectionTestRisk().summary}`,
 				durationMs: 2200,
 			});
 			syncMarkup();
 			void aiConnectionTester(
-				createAiSettingsConnectionTestSnapshot(configuration),
+				createAiSettingsConnectionTestSnapshot(configuration, modelId),
 			)
 				.then((diagnostic) => {
 					aiSettingsStore.recordConnectionTest(configuration.id, { ...diagnostic, testedAt: new Date().toISOString() }, configuration.testRevision);
@@ -2165,7 +2198,7 @@ export function mountAiSettingsPanelInteractions({
 					});
 				})
 				.catch(() => {
-					const diagnostic = createAiSettingsConnectionTestFailureDiagnostic(configuration);
+					const diagnostic = createAiSettingsConnectionTestFailureDiagnostic(configuration, modelId);
 					aiSettingsStore.recordConnectionTest(configuration.id, { ...diagnostic, testedAt: new Date().toISOString() }, configuration.testRevision);
 					setAiConnectionDiagnostic(diagnostic);
 					showAiConnectionTestResultToast({

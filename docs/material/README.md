@@ -38,6 +38,7 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 调查报告
 
+- [AI 服务商独立维护验收](./reports/ai-provider-management-acceptance-2026-10-18.md)：服务商直接编辑 / 删除、模型来源快捷入口、同名账号与零模型、Key 隔离、焦点恢复与三档浏览器检查。
 - [AI 设置 OpenBitFun 采用验收](./reports/ai-settings-openbitfun-acceptance-2026-10-18.md)：模型池与完整配置流程、成员 / 删空兼容、三档浅深色浏览器、草稿与并发回归、隔离 WebView 11 动作和最终工程门禁；维护者整体流程复核仍待完成。
 
 - [AI 设置采用 OpenBitFun 的固定版本证据](./reports/ai-settings-openbitfun-adoption-2026-10-18.md)：固定 v1.0.6，核对主页面、添加与发现、保存后验证、模型操作、共享服务和草稿恢复；关联整页改造计划，区分上游源码事实与本地隔离页面观察。

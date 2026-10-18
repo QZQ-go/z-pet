@@ -9,6 +9,77 @@ import { createStorageStub, createTestAppearance, openAiPanel, openAiSettingsFor
 describe("continuous AI model editor", () => {
 	afterEach(() => { document.body.replaceChildren(); });
 
+	it("keeps associated models expanded and restores the active candidate after redraw", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const store = createMemoryAiSettingsStore({ providerId: "openai", modelId: "saved-model" });
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
+		try {
+			openAiPanel(root);
+			root.querySelector<HTMLButtonElement>("[data-ai-service-edit]")!.click();
+			const models = root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]")!;
+			expect(models.open).toBe(false);
+			models.open = true;
+			root.querySelector<HTMLElement>(".pet-ai-config-dialog__body")!.scrollTop = 165;
+			const candidate = root.querySelector<HTMLInputElement>("[data-ai-recommended-model]:not(:checked)")!;
+			const modelId = candidate.dataset.aiRecommendedModel;
+			candidate.focus();
+			candidate.checked = true;
+			candidate.dispatchEvent(new Event("change", { bubbles: true }));
+			const nextModels = root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]")!;
+			const nextCandidate = Array.from(root.querySelectorAll<HTMLInputElement>("[data-ai-recommended-model]"))
+				.find((input) => input.dataset.aiRecommendedModel === modelId)!;
+			expect(nextModels.open).toBe(true);
+			expect(nextCandidate.checked).toBe(true);
+			expect(document.activeElement).toBe(nextCandidate);
+			expect(root.querySelector<HTMLElement>(".pet-ai-config-dialog__body")?.scrollTop).toBe(165);
+			expect(store.getConfigurations()[0].modelIds).toEqual(["saved-model"]);
+		} finally { cleanup(); }
+	});
+
+	it("opens associated models and focuses model search when repairing a model failure", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const store = createMemoryAiSettingsStore({ providerId: "openai", modelId: "saved-model" });
+		const configuration = store.getConfigurations()[0];
+		store.recordConnectionTest(configuration.id, { modelId: configuration.modelId, testedAt: new Date().toISOString(), ok: false, errorKind: "model-unavailable" }, configuration.testRevision);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
+		try {
+			openAiPanel(root);
+			root.querySelector<HTMLButtonElement>('[data-ai-configuration-repair-field="modelId"]')!.click();
+			expect(root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]")?.open).toBe(true);
+			expect(root.querySelector<HTMLDetailsElement>("details[data-ai-model-sources]")?.open).toBe(true);
+			expect(document.activeElement).toBe(root.querySelector("[data-ai-model-candidate-search]"));
+		} finally { cleanup(); }
+	});
+
+	it.each(["cancel", "save"] as const)("returns focus to the service management edit button after %s", async (action) => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const store = createMemoryAiSettingsStore({ providerId: "openai", modelId: "saved-model" });
+		const configuration = store.getConfigurations()[0];
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
+		try {
+			openAiPanel(root);
+			expect(root.querySelector("[data-ai-model-source][data-ai-configuration-edit]")).not.toBeNull();
+			root.querySelector<HTMLButtonElement>("[data-ai-services-dialog] [data-ai-service-edit]")!.click();
+			if (action === "save") {
+				const name = root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')!;
+				name.value = "Renamed service";
+				name.dispatchEvent(new Event("input", { bubbles: true }));
+				root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
+				await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+			} else {
+				root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+			}
+			const expected = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-services-dialog] [data-ai-service-edit]"))
+				.find((button) => button.dataset.aiConfigurationEdit === configuration.id);
+			expect(expected).toBeDefined();
+			expect(document.activeElement).toBe(expected);
+			expect(document.activeElement?.closest("[data-ai-services-dialog]")).not.toBeNull();
+		} finally { cleanup(); }
+	});
+
 	it("keeps a secret draft only in this console and supports resume and discard", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);

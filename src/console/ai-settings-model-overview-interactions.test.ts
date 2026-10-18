@@ -70,6 +70,32 @@ function press(element: Element, key: string): void {
 }
 
 describe("AI model overview console interactions", () => {
+	it("edits a service from its model source without changing model membership or another account", async () => {
+		const { root, fixture, local, configured } = await mountOverview();
+		const before = fixture.aiSettingsStore.getConfigurations().find((item) => item.id === local.id)!;
+		const other = fixture.aiSettingsStore.getConfigurations().find((item) => item.id === configured.id)!;
+		const source = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-model-source]"))
+			.find((button) => button.dataset.aiConfigurationEdit === local.id)!;
+		const modelId = source.dataset.aiModelSource;
+		source.click();
+		expect(root.querySelector('[data-ai-settings-form-mode="edit"]')?.getAttribute("data-ai-editing-configuration")).toBe(local.id);
+		expect(root.querySelector("#ai-connection-form-title")?.textContent).toBe("编辑服务商");
+		expect(root.querySelector<HTMLDetailsElement>("[data-ai-model-management-section]")?.open).toBe(false);
+		const name = root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')!;
+		name.value = "工作用本地服务";
+		name.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+		const after = fixture.aiSettingsStore.getConfigurations().find((item) => item.id === local.id)!;
+		expect(after.serviceName).toBe("工作用本地服务");
+		expect(after.credentialRef).toBe(before.credentialRef);
+		expect(after.models).toEqual(before.models);
+		expect(after.modelIds).toEqual(before.modelIds);
+		expect(fixture.aiSettingsStore.getConfigurations().find((item) => item.id === configured.id)).toEqual(other);
+		expect(document.activeElement).toBe(Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-model-source]"))
+			.find((button) => button.dataset.aiConfigurationEdit === local.id && button.dataset.aiModelSource === modelId));
+	});
+
 	it("opens a flat model pool with permanent addition and secondary service management", async () => {
 		const { root, fixture } = await mountOverview();
 		expect(root.querySelector('[data-ai-settings-form-open="create"]')).not.toBeNull();

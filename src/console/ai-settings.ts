@@ -235,10 +235,10 @@ export function renderAiSettingsPanel({
 			</details>`;
 	const services = aiSettingsPage === "connections" && aiSettingsFormMode === "closed" && !aiConfigurationOverviewId && !pendingDeleteAiConfigurationId ? `
 		<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-services-dialog>
-			<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim}" type="button" data-ai-services-close aria-label="关闭管理服务"></button>
+			<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim}" type="button" data-ai-services-close aria-label="关闭管理服务商"></button>
 			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-ai-services-panel" role="dialog" aria-modal="true" aria-labelledby="ai-services-title" tabindex="-1">
-				<header class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader}"><h2 id="ai-services-title" class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">管理服务</h2><button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-services-close>关闭</button></header>
-				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-list" data-ai-configuration-list aria-label="共享服务">
+				<header class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader}"><h2 id="ai-services-title" class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">管理服务商</h2><button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-services-close>关闭</button></header>
+				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-list" data-ai-configuration-list aria-label="服务商配置">
 					${configurationCards}
 				</div>
 			</div>

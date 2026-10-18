@@ -763,7 +763,7 @@ export function renderAiSettingsFormDialog({
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
 	const dialogTitle =
 		aiSettingsFormMode === "edit"
-			? "编辑服务"
+			? "编辑服务商"
 			: aiSettingsFormMode === "add-model"
 				? "添加模型"
 				: aiSettingsFormMode === "edit-model"
@@ -915,7 +915,7 @@ export function renderAiSettingsFormDialog({
 							}
 						</div>
 					${isModelForm ? "</details>" : "</section>"}
-					<section class="pet-ai-config-form-section" data-ai-model-management-section><h4>${aiSettingsFormMode === "edit-model" ? "模型" : "选择模型"}</h4>${modelEditor}${renderAiFieldFeedback("modelId", fieldFeedback.modelId)}</section>
+					${aiSettingsFormMode === "edit" ? `<details class="pet-ui-disclosure pet-ai-config-form-section" data-ai-model-management-section><summary>关联模型 · ${aiSettings.models.filter((model) => model.added ?? model.enabled).length}</summary>${modelEditor}${renderAiFieldFeedback("modelId", fieldFeedback.modelId)}</details>` : `<section class="pet-ai-config-form-section" data-ai-model-management-section><h4>${aiSettingsFormMode === "edit-model" ? "模型" : "选择模型"}</h4>${modelEditor}${renderAiFieldFeedback("modelId", fieldFeedback.modelId)}</section>`}
 					<details class="pet-ui-disclosure pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>
 						<summary>高级兼容设置</summary>
 						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced" for="console-ai-request-format-trigger">

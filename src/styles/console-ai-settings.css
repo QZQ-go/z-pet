@@ -114,6 +114,19 @@
   --pet-ui-secondary-window-width: min(800px, 100%);
 }
 
+@media (max-width: 640px) {
+  .pet-ai-services-panel .pet-ai-config-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-ai-services-panel .pet-ai-config-card__actions {
+    grid-column: 1;
+    grid-row: 3;
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
+
 .pet-ai-model-toggle {
   width: 30px;
   height: 18px;
@@ -278,6 +291,10 @@
 }
 
 .pet-ai-model-row__source {
+  display: block;
+  max-width: 100%;
+  width: fit-content;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

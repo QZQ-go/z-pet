@@ -114,9 +114,26 @@ export function groupAiConfigurations(
 ): AiConfigurationCardGroup[] {
 	return configurations.map((configuration) => ({
 		key: configuration.id,
-		serviceName: getAiServiceName(configuration.providerId, configuration.servicePresetId, configuration.serviceName),
+		serviceName: getConfigurationDisplayName(configuration, configurations),
 		configurations: [configuration],
 	}));
+}
+
+function getConfigurationDisplayName(
+	configuration: AiSettingsConfiguration,
+	configurations: readonly AiSettingsConfiguration[],
+): string {
+	const serviceName = getAiServiceName(configuration.providerId, configuration.servicePresetId, configuration.serviceName);
+	const sameNames = configurations.filter((candidate) =>
+		getAiServiceName(candidate.providerId, candidate.servicePresetId, candidate.serviceName) === serviceName,
+	);
+	return sameNames.length > 1
+		? `${serviceName} · 账号 ${sameNames.findIndex((candidate) => candidate.id === configuration.id) + 1}`
+		: serviceName;
+}
+
+function getAddedModels(configuration: AiSettingsConfiguration) {
+	return configuration.models.filter((model) => model.added ?? model.enabled);
 }
 
 /**
@@ -183,10 +200,10 @@ export function renderAiConfigurationCard({
 		configuration.credentialRef,
 		configuration.providerId,
 	).status;
-	const modelIds = configuration.modelIds.length > 0
-		? configuration.modelIds
-		: [configuration.modelId];
-	const modelSummary = modelIds.map((modelId) => getAiConnectionModelMetadata(configuration.models, modelId)?.displayName ?? modelId).join("、");
+	const models = getAddedModels(configuration);
+	const hasEnabledModels = models.some((model) => model.enabled);
+	const unavailableModelHint = models.length > 0 ? "先启用模型" : "先添加模型";
+	const modelSummary = models.map((model) => model.displayName ?? model.id).join("、") || "暂无模型";
 	const connectionTest = formatConnectionTest(configuration, credentialStatus);
 	const isMenuOpen = openMenuId === configuration.id;
 	const menuId = `ai-configuration-menu-${escapedConfigurationId}`;
@@ -206,7 +223,7 @@ export function renderAiConfigurationCard({
 	const repair = resolveAiConnectionCardRepair({ configuration, credentialStatus });
 	const primaryAction = repair
 		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-repair="${escapedConfigurationId}" data-ai-configuration-repair-field="${repair.field}" aria-label="修复 ${escapedServiceName}">${escapeHtml(repair.label)}</button>`
-		: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-chat="${escapedConfigurationId}" aria-label="用 ${escapedServiceName} 开始聊天">开始聊天</button>`;
+		: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-chat="${escapedConfigurationId}" aria-label="用 ${escapedServiceName} 开始聊天" ${hasEnabledModels ? "" : `disabled title="${unavailableModelHint}"`}>开始聊天</button>`;
 	const issueRow = repair?.showHint
 		? `<p class="pet-ai-config-card__issue"${repair.field === "baseURL" ? ' data-ai-connection-address-error="true"' : ""} data-ai-connection-repair-hint title="${escapeHtml(repair.message)}">${escapeHtml(repair.message)}</p>`
 		: "";
@@ -224,15 +241,16 @@ export function renderAiConfigurationCard({
 				</div>
 			</div>
 			<div class="pet-ai-config-card__model">
-				<div class="pet-ai-config-card__model-heading"><span>${modelIds.length} 个模型</span><button class="pet-ui-link-action" type="button" data-ai-configuration-add-model="${escapedConfigurationId}" aria-label="管理 ${escapedServiceName} 的模型">管理模型</button></div>
+				<div class="pet-ai-config-card__model-heading"><span>${models.length} 个模型</span><button class="pet-ui-link-action" type="button" data-ai-configuration-add-model="${escapedConfigurationId}" aria-label="管理 ${escapedServiceName} 的模型">管理模型</button></div>
 				<p class="pet-ai-config-card__model-summary" title="${escapeHtml(modelSummary)}">${escapeHtml(modelSummary)}</p>
 				<p class="pet-ai-config-card__test" data-ai-connection-test-status="${connectionTest.status}" role="status" title="${escapeHtml(connectionTest.detail)}"><span class="pet-ai-config-card__test-label">${escapeHtml(connectionTest.label)}</span>${connectionTest.model ? `<span class="pet-ai-config-card__test-model">${escapeHtml(connectionTest.model)}</span><time datetime="${escapeHtml(connectionTest.testedAt)}">${escapeHtml(connectionTest.time)}</time>` : ""}</p>
 				${issueRow}
 			</div>
 			<div class="pet-ai-config-card__actions">
 				${primaryAction}
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-test="${escapedConfigurationId}" title="${escapeHtml(describeAiConnectionTestRisk().summary)}" ${isTestingAiConnection ? "disabled" : ""}>测试</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-edit="${escapedConfigurationId}" aria-label="编辑 ${escapedServiceName}">编辑</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-test="${escapedConfigurationId}" title="${escapeHtml(hasEnabledModels ? describeAiConnectionTestRisk().summary : `${unavailableModelHint}后测试`)}" ${isTestingAiConnection || !hasEnabledModels ? "disabled" : ""}>测试</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-edit="${escapedConfigurationId}" data-ai-service-edit aria-label="编辑服务商 ${escapedServiceName}">编辑服务商</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostDanger} pet-ui-button--compact" type="button" data-destructive="true" data-ai-configuration-delete="${escapedConfigurationId}" aria-label="删除服务商 ${escapedServiceName}">删除服务商</button>
 				<span class="pet-ai-config-menu-wrap">
 					<button
 						class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-ai-config-menu-trigger"
@@ -250,9 +268,8 @@ export function renderAiConfigurationCard({
 						role="menu"
 						${isMenuOpen ? "" : "hidden"}
 					>
-						${repair ? `<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-ai-configuration-chat="${escapedConfigurationId}">开始聊天</button>` : ""}
+						${repair ? `<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-ai-configuration-chat="${escapedConfigurationId}" ${hasEnabledModels ? "" : `disabled title="${unavailableModelHint}"`}>开始聊天</button>` : ""}
 						<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-ai-configuration-overview="${escapedConfigurationId}">查看概览</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}" type="button" role="menuitem" data-destructive="true" data-ai-configuration-delete="${escapedConfigurationId}">删除并清除本机 Key</button>
 					</div>
 				</span>
 			</div>
@@ -277,9 +294,8 @@ function formatAiConfigurationOverviewRows({
 		configuration.servicePresetId,
 		configuration.serviceName,
 	);
-	const modelIds = configuration.modelIds.length > 0
-		? configuration.modelIds
-		: [configuration.modelId];
+	const models = getAddedModels(configuration);
+	const enabledModels = models.filter((model) => model.enabled);
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
 		configuration.credentialRef,
 		configuration.providerId,
@@ -293,7 +309,7 @@ function formatAiConfigurationOverviewRows({
 		: credentialStatus === "configured" ? "密钥已保存"
 		: credentialPolicy === "optional" ? "密钥可选" : "待填写密钥";
 	const route = getAiSettingsModelRoute(configuration);
-	const model = getAiConnectionModelMetadata(configuration.models, configuration.modelId);
+	const model = enabledModels.find((candidate) => candidate.id === configuration.modelId) ?? enabledModels[0];
 	const connectionTest = formatConnectionTest(configuration, credentialStatus);
 	// ZP-2026-0088：连接级模型目录状态——最近刷新、目录版本与上次失效原因。
 	const lastDiscoveryLabel = formatAiModelLastSeenLabel(configuration.discovery?.lastSeenAt);
@@ -308,18 +324,18 @@ function formatAiConfigurationOverviewRows({
 		["服务商", servicePreset.displayName || provider?.displayName || configuration.providerId],
 		["认证方式", credentialPolicy === "none" ? "无需 API Key" : credentialPolicy === "optional" ? "API Key 可选" : "API Key（必填）"],
 		["凭据状态", credentialStatusLabel],
-		["测试模型", model?.displayName ?? configuration.modelId],
-		["模型数量", `${modelIds.length} 个模型`],
+		["测试模型", model?.displayName ?? model?.id ?? (models.length > 0 ? "暂无启用模型" : "暂无模型")],
+		["模型数量", `${models.length} 个模型`],
 		["模型目录", discoveryLabel],
 		["最近测试", [connectionTest.label, connectionTest.model ? `${connectionTest.model} · ${connectionTest.time}` : ""].filter(Boolean).join(" · ")],
 		["基础表情反馈", formatAiBasicEmotionFeedbackCapability()],
-		["结构化动作建议", route.toolCalls ? "当前路线支持" : "当前路线不支持"],
+		["结构化动作建议", enabledModels.length === 0 ? "暂无启用模型" : route.toolCalls ? "当前路线支持" : "当前路线不支持"],
 	];
 }
 
 /**
- * ZP-2026-0085：删除连接确认框。默认勾选“同时删除本机 API Key”，并同步
- * 清理旧 provider id fallback key；保留时明确显示保留原因。
+ * 删除连接确认框默认勾选清理本机 Key；仍有同 provider 配置时保留
+ * 旧版共享 Key，最后一个账号删除时才一并清理。
  */
 export function renderAiConfigurationDeleteDialog({
 	configurationId,
@@ -342,11 +358,9 @@ export function renderAiConfigurationDeleteDialog({
 		return "";
 	}
 
-	const serviceName = getAiServiceName(
-		configuration.providerId,
-		configuration.servicePresetId,
-		configuration.serviceName,
-	);
+	const serviceName = getConfigurationDisplayName(configuration, aiConfigurations);
+	const models = getAddedModels(configuration);
+	const modelSummary = models.map((model) => model.displayName ?? model.id).join("、");
 	const provider = listAiProviders().find(
 		(candidate) => candidate.id === configuration.providerId,
 	);
@@ -355,6 +369,9 @@ export function renderAiConfigurationDeleteDialog({
 		configuration.providerId,
 	).status;
 	const hasStoredCredential = credentialStatus === "configured";
+	const hasOtherProviderConfigurations = aiConfigurations.some((candidate) =>
+		candidate.id !== configuration.id && candidate.providerId === configuration.providerId,
+	);
 	const providerName = provider?.displayName ?? configuration.providerId;
 	const escapedConfigurationId = escapeHtml(configuration.id);
 	const escapedServiceName = escapeHtml(serviceName);
@@ -365,21 +382,22 @@ export function renderAiConfigurationDeleteDialog({
 			<div class="pet-ui-dialog pet-ai-overview-dialog" data-ai-configuration-delete-dialog role="dialog" aria-modal="true" aria-labelledby="ai-configuration-delete-title" tabindex="-1">
 				<div class="pet-ui-dialog__header">
 					<div class="pet-ui-dialog__copy">
-						<p class="pet-ui-dialog__eyebrow">删除 AI 连接</p>
+						<p class="pet-ui-dialog__eyebrow">删除服务商</p>
 						<h3 id="ai-configuration-delete-title">删除「${escapedServiceName}」？</h3>
 					</div>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-delete-cancel>取消</button>
 				</div>
 				<div class="pet-ui-dialog__body">
 					<p>此操作会从本机移除「${escapedServiceName}」的连接配置（${escapeHtml(providerName)}）。</p>
+					<p data-ai-configuration-delete-models>${models.length > 0 ? `同时删除该服务商下的 ${models.length} 个模型：${escapeHtml(modelSummary)}。` : "该服务商当前有 0 个模型（暂无模型）。"}其他服务商配置和聊天历史保留。</p>
 					${
 						hasStoredCredential
 							? `
 						<label class="pet-ai-config-delete-credential-option">
 							<input type="checkbox" data-ai-configuration-delete-credential checked />
-							<span>同时删除本机保存的 API Key（含该服务商的旧版共享 Key）</span>
+							<span>同时删除本机保存的 API Key${hasOtherProviderConfigurations ? "（仅此账号的独立 Key）" : "（含该服务商的旧版共享 Key）"}</span>
 						</label>
-						<p class="pet-ai-config-delete-credential-note" data-ai-configuration-delete-note>不勾选时会保留本机 Key：它仍存储在本机凭据文件中，可被同一服务商的其他连接或旧版本继续使用；如需彻底清除，请勾选后再删除。</p>
+						<p class="pet-ai-config-delete-credential-note" data-ai-configuration-delete-note>${hasOtherProviderConfigurations ? "其他账号的独立 Key 和可能仍在使用的旧版共享 Key 会保留；最后一个同服务商账号删除时，才可一并清理旧版共享 Key。" : "这是该服务商的最后一个账号，勾选后会一并清理旧版共享 Key。"}不勾选时，本机凭据文件中的 Key 会保留。</p>
 						`
 							: `<p>该连接没有已保存的本机 API Key。</p>`
 					}
@@ -414,11 +432,7 @@ export function renderAiConfigurationOverviewDialog({
 		return "";
 	}
 
-	const serviceName = getAiServiceName(
-		configuration.providerId,
-		configuration.servicePresetId,
-		configuration.serviceName,
-	);
+	const serviceName = getConfigurationDisplayName(configuration, aiConfigurations);
 	const rows = formatAiConfigurationOverviewRows({
 		configuration,
 			aiCredentialStore,
