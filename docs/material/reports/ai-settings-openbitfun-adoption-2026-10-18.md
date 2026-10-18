@@ -1,6 +1,6 @@
 # AI 设置采用 OpenBitFun 的固定版本证据
 
-核对日期：2026-10-18（UTC+8）。来源类型：client-derived，官方源码与 z-pet 本地运行观察。产品决定与开发范围见 [ZP-2026-0127](../../tasks/ready/ZP-2026-0127-ai-settings-openbitfun-adoption.md)；本文只记录调查证据。
+核对日期：2026-10-18（UTC+8）。来源类型：client-derived，官方源码与 z-pet 本地运行观察。产品决定与开发范围见 [ZP-2026-0127](../../tasks/doing/ZP-2026-0127-ai-settings-openbitfun-adoption.md)；本文只记录调查证据。
 
 ## 来源和方法
 
@@ -37,4 +37,4 @@
 
 ## 采用结论的归属
 
-用户于 2026-10-18 明确要求 AI 设置 UI 与产品流程全面参考 OpenBitFun，以降低个人开源维护成本；已接受默认模型池与常显添加按钮。开发计划、必要适配、明确非目标和验收标准统一进入 [ZP-2026-0127](../../tasks/ready/ZP-2026-0127-ai-settings-openbitfun-adoption.md)。本报告不修改现行架构已实现状态，也不把上游的全部账号、订阅和推理运行时能力视为 z-pet 承诺。
+用户于 2026-10-18 明确要求 AI 设置 UI 与产品流程全面参考 OpenBitFun，以降低个人开源维护成本；已接受默认模型池与常显添加按钮。开发计划、必要适配、明确非目标和验收标准统一进入 [ZP-2026-0127](../../tasks/doing/ZP-2026-0127-ai-settings-openbitfun-adoption.md)。本报告不修改现行架构已实现状态，也不把上游的全部账号、订阅和推理运行时能力视为 z-pet 承诺。

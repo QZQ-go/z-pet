@@ -10,7 +10,7 @@ export const BACKUP_MAX_BYTES = 256 * 1024 * 1024;
 export const BACKUP_MAX_OBJECTS = 100;
 const JSON_MAX_BYTES = 2 * 1024 * 1024;
 const CREDENTIALS_PATH = "credentials.enc.json";
-export type BackupConnection = Omit<AiSettingsConfiguration, "credentialRef" | "testRevision" | "connectionTest">;
+export type BackupConnection = Omit<AiSettingsConfiguration, "credentialRef" | "testRevision" | "connectionTest" | "modelTests">;
 export interface BackupManifest {
   format: "zpet-backup";
   version: 1 | 2;
@@ -59,7 +59,7 @@ export function portableConnection(connection: AiSettingsConfiguration, id: stri
   return {
     id, providerId: clean.providerId, serviceName: clean.serviceName,
     servicePresetId: clean.servicePresetId, modelId: clean.modelId,
-    modelIds: clean.modelIds, apiFormat: clean.apiFormat, baseURL,
+    modelIds: clean.modelIds, apiFormat: clean.apiFormat, baseURL, authPolicy: clean.authPolicy,
     modelDiscovery: clean.modelDiscovery?.type === "openai-models"
       ? { type: "openai-models", ...(clean.modelDiscovery.path && isSafeAiModelDiscoveryPath(clean.modelDiscovery.path) ? { path: clean.modelDiscovery.path } : {}) }
       : clean.modelDiscovery ? { type: clean.modelDiscovery.type } : undefined,
@@ -104,7 +104,7 @@ function readManifest(bytes: Uint8Array): BackupManifest {
   const connections = raw.ai.connections.map((connection, index) => {
     if (!connection || connection.id !== `connection-${index}` || !AI_TEXT_STREAM_PROVIDER_IDS.includes(connection.providerId)
       || typeof connection.modelId !== "string" || !connection.modelId.trim()
-      || !Array.isArray(connection.models) || !connection.models.length || connection.models.length > 1000) invalidBackup();
+      || !Array.isArray(connection.models) || connection.models.length > 1000) invalidBackup();
     if (connection.baseURL) {
       try {
         const url = new URL(connection.baseURL);

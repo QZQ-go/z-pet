@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryAiSettingsStore, getActiveAiSettings } from './ai-settings-store';
+import { createMemoryAiSettingsStore } from './ai-settings-store';
 import { resolveAiChatReadiness, readAiCredentialStatus } from './ai-chat-readiness';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 
 function connection(overrides: Record<string, unknown> = {}) {
-  return getActiveAiSettings(createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'saved-model', ...overrides }))!;
+  return createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'saved-model', ...overrides }).getConfigurations()[0];
 }
 
 describe('chat readiness', () => {
@@ -56,6 +56,17 @@ describe('chat readiness', () => {
     const readiness = resolveAiChatReadiness(settings, 'available');
     expect(readiness.status).toBe('ready');
     expect(readiness.note).toContain('尚未验证');
+  });
+
+  it('uses the selected model result after another model was tested more recently', () => {
+    const settings = connection({ models: [
+      { id: 'saved-model', added: true, enabled: true, source: 'manual' },
+      { id: 'other-model', added: true, enabled: true, source: 'manual' },
+    ], modelTests: [{ modelId: 'saved-model', testedAt: '2026-10-18T01:00:00Z', ok: false, errorKind: 'model-unavailable' }],
+    connectionTest: { modelId: 'other-model', testedAt: '2026-10-18T02:00:00Z', ok: true } });
+    const readiness = resolveAiChatReadiness(settings, 'available');
+    expect(readiness.status).toBe('ready');
+    expect(readiness.note).toContain('model-unavailable');
   });
 
   it.each(['ollama', 'lm-studio'])('does not require a key for %s', async (servicePresetId) => {

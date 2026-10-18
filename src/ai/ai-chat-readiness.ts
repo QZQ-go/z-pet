@@ -20,7 +20,8 @@ export type AiChatReadiness = {
 function resolveAiModelVerificationNote(
   settings: AiSettingsConfiguration,
 ): string | undefined {
-  const connectionTest = settings.connectionTest;
+  const connectionTest = settings.modelTests?.find((record) => record.modelId === settings.modelId)
+    ?? settings.connectionTest;
   if (!connectionTest || connectionTest.modelId !== settings.modelId) {
     return '配置已就绪，但该模型尚未验证；首次发送如不可用会说明具体原因。';
   }

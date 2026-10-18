@@ -48,7 +48,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 - 每条 AI 连接的用户自定义显示名，用来让用户区分“这条连接叫什么”，而不是把 provider preset 当成名字
 - 每条 AI 连接下的模型集合；同一个服务名、provider preset、请求格式和 API 根路径保存不同模型时，应合并到同一条连接记录，而不是新增重复连接
-- 每条连接的测试模型 `modelId`；它用于连接表单和测试，不决定当前聊天模型。`modelIds` 表达同一连接下的模型集合，`models: AiConnectionModel[]` 保存来源、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`
+- 每条连接的测试模型 `modelId`；它用于连接表单和测试，不决定当前聊天模型。`modelIds` 保留兼容投影，`models: AiConnectionModel[]` 保存来源、`added` 成员资格、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`。已添加停用项为 `added: true, enabled: false`；未添加候选为 `added: false`。无标记旧配置只以原启用状态恢复成员，显式空模型数组是权威，不再从 legacy ID 补回。零模型服务和凭据可保留；备份读取遵守同一规则（ZP-2026-0127）。
 - 新会话默认模型 `defaultChatModel` 与最近使用模型 `lastUsedModel`，均使用 `{ configurationId, modelId }` 引用，不能只按 provider 或模型字符串识别；具体会话的 `modelSelection` 由聊天历史域持久化
 - OpenAI-compatible 自定义 API 根路径
 - 当前配置解析出的 `apiFormat` 或用于迁移旧配置的格式推断结果

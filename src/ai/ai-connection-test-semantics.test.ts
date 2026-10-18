@@ -96,6 +96,18 @@ describe("connection verification status (ZP-2026-0089)", () => {
     expect(verification.connectionTest?.modelId).toBe("other-model")
   })
 
+  test("prefers the selected model's result over another model's most recent test", () => {
+    const verification = resolveAiConnectionVerification({
+      configuration: configuration({
+        modelTests: [{ modelId: "saved-model", testedAt: "2026-10-18T01:00:00.000Z", ok: true }],
+        connectionTest: { modelId: "other-model", testedAt: "2026-10-18T02:00:00.000Z", ok: false, errorKind: "model-unavailable" },
+      }),
+      credentialStatus: "configured",
+    })
+    expect(verification.status).toBe("verified")
+    expect(verification.connectionTest?.modelId).toBe("saved-model")
+  })
+
   test("credential read failures block the verdict, but a missing key does not mask test history", () => {
     const testedAt = "2026-09-27T00:00:00.000Z"
     const withFailure = configuration({
