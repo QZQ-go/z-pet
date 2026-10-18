@@ -9,6 +9,14 @@
   font-weight: 600;
 }
 
+[data-console-workspace="ai"] > .pet-console-workspace__header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: 4px;
+  background: var(--pet-ui-bg);
+}
+
 /* ZP-2026-0097.3：字段反馈改由 pet-ui-field-feedback 承载，通用 small 说明不再覆盖它。 */
 .pet-ai-config-form-row__control small:not(.pet-ui-field-feedback),
 .pet-ai-config-model-box__header span,
@@ -67,11 +75,91 @@
   line-height: 1.5;
 }
 
-.pet-ai-settings-nav {
+.pet-ai-model-heading {
   display: flex;
-  gap: 20px;
-  border-bottom: 1px solid var(--pet-ui-border);
-  margin-bottom: 0;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.pet-console-panel .pet-ai-model-heading h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pet-ai-model-heading h2 span {
+  margin-left: 6px;
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pet-ai-more-settings {
+  border-top: 1px solid var(--pet-ui-border);
+  padding-top: 14px;
+}
+
+.pet-ai-more-settings > summary {
+  cursor: pointer;
+  color: var(--pet-ui-content-secondary);
+  font-size: 13px;
+}
+
+.pet-ai-more-settings[open] > summary {
+  margin-bottom: 16px;
+}
+
+.pet-ai-services-panel {
+  --pet-ui-secondary-window-width: min(800px, 100%);
+}
+
+.pet-ai-model-toggle {
+  width: 30px;
+  height: 18px;
+  flex: 0 0 30px;
+  padding: 2px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 999px;
+  background: var(--pet-ui-surface-soft);
+  cursor: pointer;
+}
+
+.pet-ai-model-toggle > span {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pet-ui-content-secondary);
+  transition: transform 120ms;
+}
+
+.pet-ai-model-toggle[aria-checked="true"] {
+  background: var(--pet-ui-accent);
+  border-color: var(--pet-ui-accent);
+}
+
+.pet-ai-model-toggle[aria-checked="true"] > span {
+  background: var(--pet-ui-on-action);
+  transform: translateX(12px);
+}
+
+.pet-ai-model-toggle:focus-visible {
+  outline: 2px solid var(--pet-ui-accent);
+  outline-offset: 3px;
+}
+
+.pet-ai-model-more {
+  position: relative;
+  flex: 0 0 30px;
+}
+
+.pet-ai-model-more__menu {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  right: 0;
+  min-width: 120px;
 }
 
 .pet-ai-model-workspace {
@@ -256,144 +344,7 @@
   }
 }
 
-.pet-ai-first-run {
-  --pet-ai-accent-softer: color-mix(in srgb, var(--pet-ui-accent) 6%, transparent);
-  --pet-ai-accent-border: color-mix(in srgb, var(--pet-ui-accent) 24%, transparent);
-  --pet-ai-accent-border-strong: color-mix(in srgb, var(--pet-ui-accent) 36%, transparent);
-  display: grid;
-  gap: 18px;
-  margin-bottom: 22px;
-  padding: 22px;
-  border: 1px solid var(--pet-ai-accent-border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--pet-ai-accent-softer) 72%, var(--pet-ui-surface) 28%);
-}
-
-.pet-ai-first-run__heading {
-  display: grid;
-  gap: 7px;
-  max-width: 620px;
-}
-
-.pet-ai-first-run__heading h2,
-.pet-ai-first-run__heading p {
-  margin: 0;
-}
-
-.pet-ai-first-run__heading h2 {
-  font-size: 22px;
-}
-
-.pet-ai-first-run__heading > p:last-child,
-.pet-ai-first-run__footer {
-  color: var(--pet-ui-content-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.pet-ai-first-run__recommendation {
-  padding: 9px 11px;
-  border-left: 3px solid var(--pet-ai-accent-border-strong);
-  background: var(--pet-ai-accent-softer);
-  color: var(--pet-ui-text-muted);
-}
-
-.pet-ai-first-run__choices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.pet-ai-first-run__choice {
-  display: grid;
-  gap: 7px;
-  min-height: 92px;
-  padding: 14px 15px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface);
-  color: var(--pet-ui-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-button.pet-ai-first-run__choice:hover,
-button.pet-ai-first-run__choice:focus-visible {
-  border-color: var(--pet-ui-border-strong);
-  background: var(--pet-ui-surface-strong);
-}
-
-.pet-ai-first-run__choice strong {
-  font-size: 14px;
-}
-
-.pet-ai-first-run__choice span {
-  color: var(--pet-ui-content-secondary);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.pet-ai-first-run__choice--local {
-  cursor: default;
-}
-
-.pet-ai-first-run__local-actions,
-.pet-ai-first-run__actions,
-.pet-ai-first-run__footer {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* ZP-2026-0097.3：本地模型入口改用共享 pill-action，页面只保留 28/4 9/12 尺寸上下文。 */
-.pet-ai-first-run__local-actions .pet-ui-pill-action {
-  --pet-ui-pill-action-min-height: 28px;
-  --pet-ui-pill-action-padding: 4px 9px;
-  --pet-ui-pill-action-font-size: 12px;
-}
-
-.pet-ai-first-run__footer {
-  justify-content: space-between;
-  padding-top: 2px;
-}
-
-@media (max-width: 680px) {
-  .pet-ai-first-run {
-    padding: 16px;
-  }
-
-  .pet-ai-first-run__choices {
-    grid-template-columns: 1fr;
-  }
-
-  .pet-ai-first-run__footer {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-}
-
-.pet-ai-settings-nav button {
-  padding: 8px 0 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--pet-ui-text-muted);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.pet-ai-settings-nav button[aria-current="page"] {
-  color: var(--pet-ui-accent-hover);
-  border-bottom-color: var(--pet-ui-accent);
-  font-weight: 600;
-}
-
-.pet-ai-settings-nav button:focus-visible,
-.pet-ai-service-preset-card:focus-visible,
-button.pet-ai-first-run__choice:focus-visible {
+.pet-ai-service-preset-card:focus-visible {
   outline: var(--pet-ui-focus-outline);
   outline-offset: 2px;
 }
@@ -572,9 +523,9 @@ button.pet-ai-first-run__choice:focus-visible {
   font-weight: 500;
 }
 
-/* 设置行外壳（两列 grid / padding / 边界 / 圆角 / 底色）由共享
-   pet-ui-settings-row pet-ui-settings-row--standalone 变体承接（ZP-2026-0097.2/.3）；
-   本文件只保留 copy 排版、select 行为与窄窗口列覆盖。 */
+.pet-ai-advanced-setting-row {
+  --pet-ui-settings-row-padding: 8px 0;
+}
 
 .pet-ai-advanced-setting-row__copy {
   min-width: 0;
@@ -903,8 +854,14 @@ button.pet-ai-first-run__choice:focus-visible {
 /* ZP-2026-0097.3：字段错误 / footer 说明 / 测试保存状态的色彩与字体
    由 pet-ui-field-feedback(--danger) 承载，页面只保留布局。 */
 .pet-ai-config-test-save-status {
-  max-width: 220px;
+  order: 2;
+  flex-basis: 100%;
   overflow-wrap: anywhere;
+}
+
+.pet-ai-config-dialog__footer-note {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .pet-ai-config-model-entry {

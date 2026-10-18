@@ -56,7 +56,8 @@ import {
  * - `backup`：`pet-console` 标签的第二个真实窗口执行凭据密封 / 恢复 / 提交，
  *   报告只含脱敏摘要（信封长度、恢复 ref、存在性）。
  * - `cleanup`：删除全部 e2e 连接与本机凭据，验证 refs 清空。
- * - `connection-entry`：真实控制台连接卡与模型行进入新 / 已有 pet-chat WebView，
+ * - `model-pool-*`：真实添加 / 仅保存 / 保存验证 / 聊天 / 删空 / 冷启动重加。
+ * - `connection-entry`：真实控制台模型池进入新 / 已有 pet-chat WebView，
  *   验证显式非默认模型无需选模、同名模型的账号隔离、历史保留与重开。
  *
  * 结果统一经 `e2e_report_result` 打印（`ZPET_E2E_RESULT:` 行）；二级窗口只经
@@ -516,6 +517,7 @@ async function runConfigureAction(
 			modelIds: ['loopback-primary'],
 			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
 		});
+		store.setLastUsedModel({ configurationId: recommendedFirst.id, modelId: 'loopback-primary' });
 		await credentialStore.setCredential(recommendedFirst.credentialRef, E2E_FIXTURE_STALE_TOKEN);
 		await flush?.();
 
@@ -571,8 +573,9 @@ async function runConfigureAction(
 			afterFix ? verificationStatusFor(afterFix, 'configured') : 'missing-connection',
 		);
 
-		// --- 保存使旧测试结果失效（testRevision 递增并清除记录） -----------
+		// Re-entering a Key invalidates prior evidence even when the other fields match.
 		const beforeResave = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		await credentialStore.setCredential(recommendedFirst.credentialRef, E2E_FIXTURE_TOKEN);
 		const reSaved = store.saveConfiguration({
 			id: recommendedFirst.id,
 			providerId: 'openai-compatible',
@@ -584,7 +587,7 @@ async function runConfigureAction(
 			modelId: 'loopback-primary',
 			modelIds: ['loopback-primary'],
 			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
-		});
+		}, { invalidateTests: true });
 		recorder.check(
 			'stale-results:revision-incremented',
 			reSaved.testRevision > (beforeResave?.testRevision ?? 0),
@@ -1510,17 +1513,6 @@ async function runConnectionEntryAction(
 			appearance: context.appearance, aiSettingsStore: store, aiCredentialStore: credentials,
 			installedAssetRegistry: context.installedAssetRegistry, installedAssetStoreIndex: context.installedAssetStoreIndex,
 		});
-		const openAiPage = (page: 'connections' | 'models'): void => {
-			const button = root.querySelector<HTMLButtonElement>(`[data-ai-settings-page-open="${page}"]`)
-				?? (page === 'connections' ? root.querySelector<HTMLButtonElement>('[data-ai-settings-page-back]') : null);
-			if (!button) throw new Error(`real AI settings ${page} navigation is missing`);
-			button.click();
-		};
-		const clickCard = (configurationId: string): void => {
-			const button = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-configuration-chat]')].find((entry) => entry.dataset.aiConfigurationChat === configurationId);
-			if (!button) throw new Error('real connection card chat button is missing');
-			button.click();
-		};
 		const clickModel = (configurationId: string, modelId: string): void => {
 			const button = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="chat"]')]
 				.find((entry) => entry.dataset.configurationId === configurationId && entry.dataset.modelId === modelId);
@@ -1536,12 +1528,11 @@ async function runConnectionEntryAction(
 			if (result.id !== id || result.error) throw new Error(result.error ?? 'connection entry command identity mismatch');
 			return result;
 		};
-		openAiPage('connections');
 		const ready = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
-		clickCard(accountA.id);
+		clickModel(accountA.id, CONNECTION_ENTRY_MODEL);
 		await ready;
 		secondary = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
-		recorder.equal('entry:cold-card-created-real-chat-window', true, secondary !== undefined);
+		recorder.equal('entry:cold-pool-model-created-real-chat-window', true, secondary !== undefined);
 		const first = await command({ action: 'snapshot', configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
 		recorder.equal('entry:cold-single-model-selected', accountA.id, first.configurationId);
 		recorder.check('entry:cold-intent-overrides-fixed-default-B', first.configurationId !== store.getDefaultChatModel()?.configurationId, true, first.configurationId !== store.getDefaultChatModel()?.configurationId);
@@ -1551,12 +1542,9 @@ async function runConnectionEntryAction(
 		recorder.equal('entry:real-composer-A-persisted-user-and-reply', 2, sentA.messageCount);
 		store.setDefaultChatModel({ configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
 		await store.flush?.();
-		clickCard(accountB.id);
-		const menu = await command({ action: 'snapshot', waitForMenu: true });
-		recorder.equal('entry:existing-window-awaits-B-model-choice', true, menu.menuOpen);
-		recorder.equal('entry:B-menu-only-B-models', JSON.stringify([CONNECTION_ENTRY_MODEL, 'loopback-secondary'].map((modelId) => getChatModelKey({ configurationId: accountB.id, modelId })).sort()), JSON.stringify(menu.menuModelKeys.sort()));
-		recorder.equal('entry:B-choice-keeps-A-session-until-confirmed', sentA.sessionId, menu.sessionId);
-		const selectedB = await command({ action: 'select', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
+		clickModel(accountB.id, CONNECTION_ENTRY_MODEL);
+		const selectedB = await command({ action: 'snapshot', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
+		recorder.equal('entry:existing-window-exact-B-model-without-picker', false, selectedB.menuOpen);
 		recorder.equal('entry:B-created-empty-session', 0, selectedB.messageCount);
 		recorder.check('entry:B-is-distinct-session', selectedB.sessionId !== sentA.sessionId, true, selectedB.sessionId !== sentA.sessionId);
 		recorder.equal('entry:B-selection-credential-ref', accountB.credentialRef ?? 'none', selectedB.credentialRef);
@@ -1570,14 +1558,13 @@ async function runConnectionEntryAction(
 		recorder.equal('entry:last-used-canonical-is-B', accountB.id, store.getLastUsedModel()?.configurationId ?? 'none');
 		recorder.equal('entry:fixed-default-remains-A', accountA.id, store.getDefaultChatModel()?.configurationId ?? 'none');
 
-		// Keep the original connection entry checks above, then exercise the actual model overview.
+		// Add A2 to verify exact model identity independently of the fixed default.
 		const multiModelA = store.saveConfiguration({
 			...accountA,
 			modelIds: [CONNECTION_ENTRY_MODEL, CONNECTION_ENTRY_ALTERNATE_MODEL],
 			models: [CONNECTION_ENTRY_MODEL, CONNECTION_ENTRY_ALTERNATE_MODEL].map((id) => ({ id, enabled: true, source: 'manual' })),
 		});
 		await store.flush?.();
-		openAiPage('models');
 		recorder.equal('model-entry:overview-fixture-model-row-count', 4,
 			[...root.querySelectorAll<HTMLElement>('[data-ai-model-action="chat"]')]
 				.filter((entry) => entry.dataset.configurationId === accountA.id || entry.dataset.configurationId === accountB.id).length);
@@ -1819,6 +1806,12 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 	}
 
 	const { aiSettingsStore, aiCredentialStore } = outcome;
+	if (action.startsWith('model-pool-')) {
+		if (!fixtureBase) throw new Error('model pool loopback fixture is missing');
+		const { runAiModelPoolE2e } = await import('./e2e-ai-model-pool-view');
+		await runAiModelPoolE2e(root, action, aiSettingsStore, aiCredentialStore, fixtureBase);
+		return;
+	}
 	if (action === 'chat-history') {
 		const { runChatHistoryE2eAction } = await import('./e2e-chat-history-view');
 		await runChatHistoryE2eAction(root, aiSettingsStore);

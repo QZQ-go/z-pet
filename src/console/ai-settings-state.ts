@@ -11,6 +11,8 @@ export type ConsoleAiFirstRunSetupView = "landing" | "account";
 export type ConsoleAiSettingsFormDraft = AiSettingsSnapshot & {
 	modelIds: string[];
 	models: AiConnectionModel[];
+	/** In-memory intent; committed only by the explicit save action. */
+	clearStoredCredential?: boolean;
 };
 
 export interface ConsoleAiSettingsStateSnapshot {
@@ -75,18 +77,22 @@ export interface ConsoleAiSettingsStateController {
 
 export function createConsoleAiSettingsFormDraft(
 	aiSettings: AiSettingsSnapshot,
-	modelIds: readonly string[] = [aiSettings.modelId],
-	models: readonly AiConnectionModel[] = [],
+	modelIds?: readonly string[],
+	models?: readonly AiConnectionModel[],
 ): ConsoleAiSettingsFormDraft {
-	const uniqueModelIds = [aiSettings.modelId, ...modelIds]
+	const metadata = models ?? aiSettings.models ?? [];
+	const selectedIds = modelIds ?? (aiSettings as AiSettingsSnapshot & { modelIds?: readonly string[] }).modelIds
+		?? (metadata.length ? metadata.filter((model) => model.added !== false && model.enabled).map((model) => model.id) : [aiSettings.modelId]);
+	const uniqueModelIds = [...selectedIds]
 		.map((modelId) => modelId.trim())
 		.filter((modelId, index, allModelIds) => (
 			modelId.length > 0 && allModelIds.indexOf(modelId) === index
 		));
 	const uniqueModels: AiConnectionModel[] = [];
-	[...models, ...uniqueModelIds.map((modelId) => ({
+	[...metadata, ...uniqueModelIds.filter((id) => !metadata.some((model) => model.id === id)).map((modelId) => ({
 		id: modelId,
 		enabled: true,
+		added: true,
 		source: "legacy" as const,
 	}))].forEach((model) => {
 		const modelId = model.id.trim();
@@ -99,14 +105,14 @@ export function createConsoleAiSettingsFormDraft(
 		const nextModel = {
 			...model,
 			id: modelId,
-			enabled: model.enabled !== false,
+			enabled: uniqueModelIds.includes(modelId),
+			added: uniqueModelIds.includes(modelId) || (model.added ?? model.enabled !== false),
 		};
 
 		if (existingIndex >= 0) {
 			uniqueModels[existingIndex] = {
 				...uniqueModels[existingIndex],
 				...nextModel,
-				enabled: uniqueModels[existingIndex].enabled || nextModel.enabled,
 				source: nextModel.source === "legacy" && uniqueModels[existingIndex].source !== "legacy"
 					? uniqueModels[existingIndex].source
 					: nextModel.source,
@@ -119,7 +125,8 @@ export function createConsoleAiSettingsFormDraft(
 
 	return {
 		...aiSettings,
-		modelIds: uniqueModelIds.length > 0 ? uniqueModelIds : [aiSettings.modelId],
+		modelId: uniqueModelIds.includes(aiSettings.modelId) ? aiSettings.modelId : uniqueModelIds[0] ?? "",
+		modelIds: uniqueModelIds,
 		models: uniqueModels,
 	};
 }

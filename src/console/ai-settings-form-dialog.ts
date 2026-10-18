@@ -14,6 +14,7 @@ import type {
 	AiConnectionDiscoveryRecord,
 	AiConnectionModel,
 	AiConnectionModelSource,
+	AiSettingsConfiguration,
 } from "../ai/ai-settings-store";
 import type { ConsoleAiSettingsFormDraft, ConsoleAiSettingsFormMode, ConsoleAiSettingsFormStage } from "./ai-settings-state";
 import {
@@ -32,7 +33,6 @@ import {
 	type AiApiBaseURLValidation,
 } from "./ai-settings-render-utils";
 import { renderAiServicePresetChooser } from "./ai-settings-provider-picker";
-import { renderAiDefaultModelSelector } from "./ai-settings-model-selector";
 import { escapeHtml } from "./rendering";
 import { renderSelectMenu } from "./select-menu";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
@@ -235,7 +235,7 @@ function getAiConnectionTestSaveBlocker({
 		aiSettings.providerId,
 	).status;
 
-	if (credentialPolicy === "required" && credentialStatus !== "configured" && !hasDraftApiKey) {
+	if (credentialPolicy === "required" && (credentialStatus !== "configured" || aiSettings.clearStoredCredential) && !hasDraftApiKey) {
 		return {
 			field: "credential",
 			message: "缺少 API Key，填写后才能测试连接。",
@@ -326,9 +326,9 @@ function renderAiSettingsModelEditor({
 	editingModelId?: string | null;
 	existingModelIds?: readonly string[];
 }): string {
-	const modelIds = aiSettings.modelIds.length > 0
-		? aiSettings.modelIds
-		: [aiSettings.modelId];
+	const modelIds = mode === "edit"
+		? aiSettings.models.filter((model) => model.added ?? model.enabled).map((model) => model.id)
+		: aiSettings.modelIds;
 	const escapedCurrentModelId = escapeHtml(aiSettings.modelId);
 	const modelOptions = aiModelOptions
 		.map((modelId) => `<option value="${escapeHtml(modelId)}"></option>`)
@@ -350,6 +350,8 @@ function renderAiSettingsModelEditor({
 						<details class="pet-ai-config-model-item__advanced"${mode === "edit" ? " open" : ""}>
 							<summary>高级模型设置</summary>
 							${renderAiConnectionModelBadges(model)}
+							${mode !== "edit" ? `<label class="pet-ai-config-mini-field"><span>模型名称（可选）</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-display-name="${escapedModelId}" value="${escapeHtml(model?.displayName ?? "")}" placeholder="${escapedModelId}" /></label>` : ""}
+							${mode === "edit" ? `<label class="pet-ai-config-mini-field"><span>上游模型 ID</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="upstreamModelId" data-model-id="${escapedModelId}" value="${escapeHtml(model?.upstreamModelId ?? "")}" placeholder="${escapedModelId}" /></label><label class="pet-ai-config-mini-field"><span>模型别名</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="modelAlias" data-model-id="${escapedModelId}" value="${escapeHtml(model?.modelAlias ?? "")}" /></label>${(["contextWindowTokens", "maxOutputTokens"] as const).map((field) => `<label class="pet-ai-config-mini-field"><span>${field === "contextWindowTokens" ? "上下文长度" : "最大输出长度"}</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" min="1" step="1" data-ai-model-metadata="${field}" data-model-id="${escapedModelId}" value="${model?.[field] ?? ""}" /></label>`).join("")}${(["supportsVision", "supportsToolCalls"] as const).map((field) => `<label class="pet-ai-config-mini-field"><span>${field === "supportsVision" ? "视觉能力" : "工具调用"}</span><select class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-model-metadata="${field}" data-model-id="${escapedModelId}"><option value=""${model?.[field] === undefined ? " selected" : ""}>未知</option><option value="true"${model?.[field] === true ? " selected" : ""}>支持</option><option value="false"${model?.[field] === false ? " selected" : ""}>不支持</option></select></label>`).join("")}` : ""}
 							<label class="pet-ai-config-mini-field" for="${formatSelectId}">
 								<span>兼容模式</span>
 								<select id="${formatSelectId}" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-model-list-api-format="${escapedModelId}">
@@ -368,7 +370,7 @@ function renderAiSettingsModelEditor({
 					</div>
 					${mode !== "edit" ? `<div class="pet-ai-config-model-item__actions">
 						${mode === "manage" ? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-default="${escapedModelId}" ${isDefault ? "disabled" : ""}>${isDefault ? "测试模型" : "用于测试"}</button>` : ""}
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-remove="${escapedModelId}" ${modelIds.length <= 1 ? "disabled" : ""}>移除</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-remove="${escapedModelId}">移除</button>
 					</div>` : ""}
 				</li>
 			`;
@@ -380,7 +382,8 @@ function renderAiSettingsModelEditor({
 			<div class="pet-ai-config-form-row__control">
 				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
 				<ul class="pet-ai-config-model-list" data-ai-model-list>${modelRows}</ul>
-				${mode !== "edit" ? `<details class="pet-ai-model-sources" data-ai-model-sources${mode === "add" ? " open" : ""}><summary>添加模型</summary>
+				${mode !== "edit" ? `<details class="pet-ai-model-sources" data-ai-model-sources open><summary>快速添加</summary>
+				<input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-candidate-search type="search" aria-label="搜索模型" placeholder="搜索模型名称或 ID" />
 				<div class="pet-ai-config-recommended-models" data-ai-recommended-models>
 					<small class="pet-ai-config-model-catalog-note">内置推荐 · 目录 ${escapeHtml(AI_RECOMMENDED_MODEL_CATALOG_REVISION)} · 未逐一验证，以服务端实际可用为准。</small>
 					${renderAiRecommendedModelOptions({
@@ -399,7 +402,7 @@ function renderAiSettingsModelEditor({
 					discovery: aiSettings.discovery,
 				})}
 				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
-				<details class="pet-ai-config-manual-models" data-ai-manual-models>
+				</details><details class="pet-ai-config-manual-models" data-ai-manual-models open>
 					<summary>手动添加模型 ID</summary>
 					<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未验证”状态，可用连接测试确认真实可用性。</small>
 					<div class="pet-ai-config-model-entry">
@@ -407,7 +410,7 @@ function renderAiSettingsModelEditor({
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-add>添加</button>
 					</div>
 				</details>
-				</details>` : ""}
+				` : ""}
 			</div>
 		</div>
 	`.trim();
@@ -637,6 +640,7 @@ export function renderAiSettingsFormDialog({
 	aiSettingsEditingConfigurationId,
 	aiSettingsEditingModelId = null,
 	existingModelIds = [],
+	configurations = [],
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	hasDraftApiKey = false,
@@ -651,6 +655,7 @@ export function renderAiSettingsFormDialog({
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsEditingModelId?: string | null;
 	existingModelIds?: readonly string[];
+	configurations?: readonly AiSettingsConfiguration[];
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	hasDraftApiKey?: boolean;
@@ -687,9 +692,7 @@ export function renderAiSettingsFormDialog({
 		aiSettings.authPolicy,
 	);
 	const isModelForm = aiSettingsFormMode === "add-model" || aiSettingsFormMode === "edit-model";
-	const testSaveBlocker = isModelForm
-		? null
-		: getAiConnectionTestSaveBlocker({
+	const testSaveBlocker = getAiConnectionTestSaveBlocker({
 				aiSettings,
 				aiCredentialStore,
 				shouldShowApiAddressField,
@@ -699,7 +702,7 @@ export function renderAiSettingsFormDialog({
 				baseURLValidation,
 			});
 	const fieldFeedback = getAiConnectionFormFeedback(
-		isModelForm ? null : aiConnectionDiagnostic,
+		aiConnectionDiagnostic,
 		{
 			servicePresetId: aiSettings.servicePresetId,
 			// 地址输入折叠 / 留空时按预设默认地址解析，保证错配提示基于实际生效端点。
@@ -760,12 +763,12 @@ export function renderAiSettingsFormDialog({
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
 	const dialogTitle =
 		aiSettingsFormMode === "edit"
-			? "编辑 AI 连接"
+			? "编辑服务"
 			: aiSettingsFormMode === "add-model"
 				? "添加模型"
 				: aiSettingsFormMode === "edit-model"
 					? "编辑模型"
-				: "新建 AI 连接";
+				: "添加模型";
 	const editingAttribute = aiSettingsEditingConfigurationId
 		? ` data-ai-editing-configuration="${escapeHtml(aiSettingsEditingConfigurationId)}"`
 		: "";
@@ -780,50 +783,6 @@ export function renderAiSettingsFormDialog({
 		editingModelId: aiSettingsEditingModelId,
 		existingModelIds,
 	});
-	const defaultModelSelector = renderAiDefaultModelSelector({
-		aiSettings,
-		modelDiscovery,
-		aiModelOptions,
-		aiModelDiscoveryResult,
-		isDiscoveringAiModels,
-		fieldFeedback: fieldFeedback.modelId,
-	});
-
-	if (isModelForm) {
-		return `
-			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog data-ai-settings-form-mode="${escapeHtml(aiSettingsFormMode)}"${aiSettingsEditingModelId ? ` data-ai-editing-model="${escapeHtml(aiSettingsEditingModelId)}"` : ""}${editingAttribute}>
-				<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 模型管理" data-ai-settings-form-cancel></button>
-				<form class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCompact} ${PET_CONSOLE_UI_CLASSES.compactControls} pet-ai-config-dialog" data-ai-settings-form role="dialog" aria-modal="true" aria-labelledby="ai-connection-form-title">
-					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
-						<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
-							<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow} pet-console-section__eyebrow">AI 模型</p>
-							<h3 id="ai-connection-form-title" class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">${dialogTitle}</h3>
-						</div>
-						<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose} pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
-					</div>
-					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-dialog__body">
-						<section class="pet-ai-config-form-section" data-ai-model-management-section>
-							<h4>${escapedServiceName}</h4>
-							<div class="pet-ai-model-manager-fields">
-								<input data-ai-setting="serviceName" type="hidden" value="${escapedServiceName}" />
-								<input data-ai-setting="servicePresetId" type="hidden" value="${escapeHtml(aiSettings.servicePresetId ?? "")}" />
-								<input data-ai-model-provider-id type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
-								${aiSettings.baseURL ? `<input data-ai-model-base-url type="hidden" value="${escapedBaseURL}" />` : ""}
-								<input data-ai-model-api-format type="hidden" value="${escapeHtml(route.apiFormat)}" />
-								<input data-ai-model-auth-policy type="hidden" value="${escapeHtml(aiSettings.authPolicy ?? "")}" />
-								${modelEditor}
-							</div>
-						</section>
-					</div>
-					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-ai-configuration-save>保存模型</button>
-					</div>
-				</form>
-			</div>
-		`.trim();
-	}
-
 	if (aiSettingsFormMode === "create" && aiSettingsFormStage === "provider-selection") {
 		return `
 			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog>
@@ -832,12 +791,12 @@ export function renderAiSettingsFormDialog({
 					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
 						<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
 							<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow} pet-console-section__eyebrow">AI 服务</p>
-							<h3 id="console-ai-service-preset-title" class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">新建 AI 连接</h3>
+							<h3 id="console-ai-service-preset-title" class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">添加模型</h3>
 						</div>
 						<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose} pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
 					</div>
 					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-dialog__body">
-						${renderAiServicePresetChooser()}
+						${renderAiServicePresetChooser(configurations)}
 					</div>
 					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
@@ -848,7 +807,7 @@ export function renderAiSettingsFormDialog({
 	}
 
 	return `
-		<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
+		<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog data-ai-settings-form-mode="${escapeHtml(aiSettingsFormMode)}"${aiSettingsEditingModelId ? ` data-ai-editing-model="${escapeHtml(aiSettingsEditingModelId)}"` : ""}${editingAttribute}>
 			<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 配置表单" data-ai-settings-form-cancel></button>
 			<form class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCompact} ${PET_CONSOLE_UI_CLASSES.compactControls} pet-ai-config-dialog" data-ai-settings-form role="dialog" aria-modal="true" aria-labelledby="ai-connection-form-title">
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
@@ -859,10 +818,10 @@ export function renderAiSettingsFormDialog({
 					<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose} pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
 				</div>
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-dialog__body">
-					<section class="pet-ai-config-form-section" data-ai-settings-basic-section>
+					${isModelForm ? `<details class="pet-ui-disclosure pet-ai-config-form-section" data-ai-shared-service-settings><summary>服务设置 · ${escapedServiceName}</summary><p class="pet-ui-field-help">共享修改影响 ${aiSettings.models.filter((model) => model.added ?? model.enabled).length} 个模型：${escapeHtml(aiSettings.models.filter((model) => model.added ?? model.enabled).map((model) => model.displayName || model.id).join("、") || "暂无模型")}。</p>` : `<section class="pet-ai-config-form-section" data-ai-settings-basic-section>`}
 						<div class="pet-ai-config-form-table">
 							<label class="pet-ai-config-form-row" for="console-ai-service-name">
-								<span class="pet-ai-config-form-row__label">连接名称 *</span>
+								<span class="pet-ai-config-form-row__label">服务名称 *</span>
 								<span class="pet-ai-config-form-row__control">
 									<input id="console-ai-service-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-setting="serviceName" type="text" value="${escapedServiceName}" placeholder="例如：工作用 OpenAI" />
 								</span>
@@ -908,10 +867,10 @@ export function renderAiSettingsFormDialog({
 										<label class="pet-ai-config-form-row" for="console-ai-api-key">
 											<span class="pet-ai-config-form-row__label">${escapeHtml(formatAiCredentialPolicyLabel(credentialPolicy))}</span>
 											<span class="pet-ai-config-form-row__control">
-												<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="${aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured" ? "已保存，留空保留原密钥" : "输入 API Key"}" />
+												<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="${aiSettings.clearStoredCredential ? "保存后清除原密钥；也可填写新 Key" : aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured" ? "已保存，留空保留原密钥" : "输入 API Key"}" />
 												${
 													aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured"
-														? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-config-credential-clear" type="button" data-ai-credential-clear>清除已保存的 Key</button>`
+														? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-config-credential-clear" type="button" data-ai-credential-clear>${aiSettings.clearStoredCredential ? "撤销清除 Key" : "保存时清除 Key"}</button>${aiSettings.clearStoredCredential ? '<small role="status">原密钥将在保存时清除，放弃修改会保留原密钥。</small>' : ""}`
 														: ""
 												}
 												<small>${escapeHtml(credentialPolicyHelp)}</small>
@@ -954,9 +913,9 @@ export function renderAiSettingsFormDialog({
 									`
 									: ""
 							}
-							${defaultModelSelector}
 						</div>
-					</section>
+					${isModelForm ? "</details>" : "</section>"}
+					<section class="pet-ai-config-form-section" data-ai-model-management-section><h4>${aiSettingsFormMode === "edit-model" ? "模型" : "选择模型"}</h4>${modelEditor}${renderAiFieldFeedback("modelId", fieldFeedback.modelId)}</section>
 					<details class="pet-ui-disclosure pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>
 						<summary>高级兼容设置</summary>
 						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced" for="console-ai-request-format-trigger">
@@ -988,7 +947,7 @@ export function renderAiSettingsFormDialog({
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
 					${fieldFeedback.summary ? `<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} ${PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger} pet-ai-config-dialog__footer-note">${escapeHtml(fieldFeedback.summary)}</p>` : ""}
 					${/* ZP-2026-0089：触发前披露连接测试的真实请求 / 额度 / 限流风险。 */""}
-					<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} ${PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger} pet-ai-config-dialog__footer-note" data-ai-connection-test-risk>${escapeHtml(describeAiConnectionTestRisk().summary)}</p>
+					<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} ${PET_CONSOLE_UI_CLASSES.fieldFeedback} pet-ai-config-dialog__footer-note" data-ai-connection-test-risk title="${escapeHtml(describeAiConnectionTestRisk().summary)}">保存后逐项发送真实请求验证，可能消耗额度并计入限流。</p>
 					${
 						aiSettingsFormMode === "create"
 							? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-service-preset-back>更换服务商</button>`
@@ -997,7 +956,7 @@ export function renderAiSettingsFormDialog({
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-save>仅保存</button>
 					<span class="${PET_CONSOLE_UI_CLASSES.fieldFeedbackDanger} pet-ai-config-test-save-status" id="ai-test-save-reason" role="status" data-ai-test-save-disabled-reason ${testSaveBlocker ? "" : "hidden"}>${escapeHtml(testSaveBlocker?.message ?? "")}</span>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-ai-configuration-test-save aria-describedby="ai-test-save-reason" ${testSaveBlocker ? "disabled" : ""}>测试并保存</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-ai-configuration-test-save aria-describedby="ai-test-save-reason" ${testSaveBlocker ? "disabled" : ""}>${aiSettingsFormMode === "edit" || aiSettingsFormMode === "edit-model" ? "保存修改" : "添加模型"}</button>
 				</div>
 			</form>
 		</div>

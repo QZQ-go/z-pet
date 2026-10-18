@@ -72,7 +72,7 @@ function withoutSnapshotModelMetadata<T>(value: T): T {
 
 		for (const [key, item] of Object.entries(value)) {
 			// ZP-2026-0088：discovery 记录属于模型目录 metadata，同样不计入快照形状断言。
-			if (key !== "credentialRef" && key !== "models" && key !== "discovery") {
+			if (key !== "credentialRef" && key !== "models" && key !== "discovery" && key !== "modelDiscovery") {
 				next[key] = withoutSnapshotModelMetadata(item);
 			}
 		}
@@ -108,7 +108,7 @@ describe("ai-settings-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("renders the first-run wizard and keeps all four setup paths actionable", async () => {
+	it("routes first-run setup directly to adding a model and remembers cancellation", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai&aiSetup=first-run");
@@ -118,36 +118,57 @@ describe("ai-settings-panel", () => {
 			storage,
 		});
 
-		expect(root.querySelector("[data-ai-first-run-setup]")).not.toBeNull();
-		expect(root.querySelector("[data-ai-first-run-recommendation]")?.textContent).toContain("浏览器预览推荐");
-		expect(root.querySelectorAll("[data-ai-first-run-setup] button")).toHaveLength(7);
-		// ZP-2026-0097.3：本地模型入口消费共享 pill-action，页面仅保留尺寸变量。
-		const localPresets = Array.from(
-			root.querySelectorAll<HTMLButtonElement>("[data-ai-first-run-local-preset]"),
-		);
-		expect(localPresets.map((button) => button.classList.contains("pet-ui-pill-action"))).toEqual([true, true, true]);
-		expect(localPresets.every((button) => !button.classList.contains("pet-ui-button"))).toBe(true);
-
-		root.querySelector<HTMLButtonElement>("[data-ai-first-run-account]")?.click();
-		expect(root.querySelector("[data-ai-first-run-setup]")?.textContent).toContain("连接你的 AI 账号");
-		root.querySelector<HTMLButtonElement>("[data-ai-first-run-back]")?.click();
-		expect(root.querySelector("[data-ai-first-run-setup]")?.textContent).toContain("让桌宠开口");
-
-		root.querySelector<HTMLButtonElement>("[data-ai-first-run-local-preset='ollama']")?.click();
 		expect(root.querySelector("[data-ai-first-run-setup]")).toBeNull();
-		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="servicePresetId"]')?.value).toBe("ollama");
+		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+		root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")?.click();
+		expect(root.querySelector("[data-ai-service-preset-chooser]")).toBeNull();
+		expect(JSON.parse(storage.getItem(AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY) ?? "{}").status).toBe("deferred");
 
 		cleanup();
 		root.replaceChildren();
-		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai&aiSetup=first-run");
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
 		const secondCleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
-		root.querySelector<HTMLButtonElement>("[data-ai-first-run-later]")?.click();
 		expect(root.querySelector("[data-ai-first-run-setup]")).toBeNull();
-		expect(JSON.parse(storage.getItem(AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY) ?? "{}").status).toBe("deferred");
+		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		expect(root.querySelector('[data-ai-settings-form-open="create"]')).not.toBeNull();
 		secondCleanup();
+	});
+
+	it("lets an explicit first-run entry add to an empty saved service without reopening for a configured pool", async () => {
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const emptyService = aiSettingsStore.saveConfiguration({ providerId: "openai", serviceName: "Saved account", modelId: "deleted", models: [] });
+		storage.setItem(AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY, JSON.stringify({ status: "deferred" }));
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai&aiSetup=first-run");
+		const root = document.createElement("div");
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, aiSettingsStore });
+		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+		expect(Array.from(root.querySelectorAll<HTMLElement>("[data-ai-saved-service-choose]")).map((button) => button.dataset.aiSavedServiceChoose)).toContain(emptyService.id);
+		expect(JSON.parse(storage.getItem(AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY) ?? "{}").status).toBe("deferred");
+		cleanup();
+		aiSettingsStore.saveConfiguration({ ...emptyService, models: [{ id: "disabled", added: true, enabled: false, source: "manual" }] });
+		const configuredCleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, aiSettingsStore });
+		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		expect(root.querySelector("[data-ai-model-overview]")?.textContent).toContain("disabled");
+		configuredCleanup();
+	});
+
+	it("keeps a deleted pool empty on a normal settings visit and leaves explicit addition available", async () => {
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const configuration = aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "deleted" });
+		aiSettingsStore.saveConfiguration({ ...configuration, models: [] });
+		const root = document.createElement("div");
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore });
+		expect(root.querySelector("[data-ai-first-run-setup]")).toBeNull();
+		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		expect(root.querySelector("[data-ai-model-overview]")?.textContent).not.toContain("deleted");
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-form-open="create"]')?.click();
+		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+		cleanup();
 	});
 
 	it("starts new AI connections from a short recommended list with the full catalog behind more and search (ZP-2026-0091)", async () => {
@@ -662,10 +683,9 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector('[data-console-workspace-header] [data-ai-settings-form-open="create"]'),
 		).not.toBeNull();
-		expect(
-			root.querySelector('nav[aria-label="AI 设置页面"] [data-ai-settings-page-open="advanced"]'),
-		).not.toBeNull();
-		expect(root.querySelector("[data-ai-provider-workspace]")).not.toBeNull();
+		expect(root.querySelector('nav[aria-label="AI 设置页面"]')).toBeNull();
+		expect(root.querySelector("[data-ai-more-settings]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-provider-list]")).toBeNull();
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
 		expect(root.querySelector("[data-ai-configuration-list]")?.textContent).toContain(
@@ -685,9 +705,6 @@ describe("ai-settings-panel", () => {
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
 		);
-		const defaultModelSelect = root.querySelector<HTMLSelectElement>(
-			"[data-ai-default-model-select]",
-		);
 		const baseUrlInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="baseURL"]',
 		);
@@ -702,7 +719,6 @@ describe("ai-settings-panel", () => {
 			!providerSelect ||
 			!servicePresetSelect ||
 			!modelInput ||
-			!defaultModelSelect ||
 			!baseUrlInput ||
 			!apiKeyInput ||
 			!saveConfigAction
@@ -714,12 +730,8 @@ describe("ai-settings-panel", () => {
 		expect(servicePresetSelect.value).toBe("custom-openai-compatible");
 		expect(modelInput.value).toBe("gpt-4o-mini");
 		expect(baseUrlInput.value).toBe("");
-		expect(defaultModelSelect.classList.contains("pet-ai-config-native-select")).toBe(true);
-		expect(defaultModelSelect.getAttribute("aria-hidden")).toBe("true");
-		expect(
-			root.querySelector("[data-ai-default-model-menu] .pet-ui-select-menu__trigger")
-				?.textContent,
-		).toContain("gpt-4o-mini");
+		expect(root.querySelector("[data-ai-model-management-section]")).not.toBeNull();
+		expect(root.querySelector('[data-ai-recommended-model="gpt-4o-mini"]')).not.toBeNull();
 		expect(root.querySelector('[data-ai-credential-action="save"]')).toBeNull();
 		expect(
 			root.querySelector('[data-ai-credential-action="delete"]'),
@@ -741,8 +753,8 @@ describe("ai-settings-panel", () => {
 			baseURL: "http://localhost:11434/v1",
 		});
 
-		apiKeyInput.value = "new-anthropic-key";
-		saveConfigAction.click();
+		root.querySelector<HTMLInputElement>("[data-ai-credential-input]")!.value = "new-anthropic-key";
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
 
 		await vi.waitFor(() =>
 			expect(aiCredentialStore.getCredential(aiSettingsStore.getConfigurations().find((configuration) => configuration.providerId === "anthropic")!.credentialRef, "anthropic")).toBe(
@@ -824,10 +836,8 @@ describe("ai-settings-panel", () => {
 
 		addModelAction.click();
 
-		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
-		expect(root.querySelector('[data-ai-settings-page-open="models"]')?.getAttribute("aria-current")).toBe("page");
+		expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
 		expect(root.querySelectorAll("[data-ai-model-row]")).toHaveLength(2);
-		root.querySelector<HTMLButtonElement>("[data-ai-model-add]:not([hidden])")?.click();
 		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain(
 			"添加模型",
 		);
@@ -840,12 +850,12 @@ describe("ai-settings-panel", () => {
 		).toBe("ICU");
 		expect(root.querySelectorAll("[data-ai-model-list-item]")).toHaveLength(0);
 		expect(
-			root.querySelector<HTMLInputElement>("[data-ai-model-base-url]")?.value,
+			root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')?.value,
 		).toBe("https://rehdasu.cn/v1");
-		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
-		expect(root.querySelector('[data-ai-setting="providerId"]')).toBeNull();
-		expect(root.querySelector('[data-ai-setting="baseURL"]')).toBeNull();
-		expect(root.querySelector('[data-ai-setting="apiFormat"]')).toBeNull();
+		expect(root.querySelector("[data-ai-credential-input]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-shared-service-settings]")?.textContent).toContain("共享修改影响 2 个模型");
+		expect(root.querySelector('[data-ai-setting="providerId"]')).not.toBeNull();
+		expect(root.querySelector('[data-ai-setting="apiFormat"]')).not.toBeNull();
 	});
 
 	// ZP-2026-0089：连接卡片用统一 verification 契约区分五种状态。
@@ -1160,7 +1170,7 @@ describe("ai-settings-panel", () => {
 			repairAction?.click();
 
 			expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
-			expect(document.activeElement?.closest("[data-ai-default-model-menu]")).not.toBeNull();
+			expect(document.activeElement?.closest("[data-ai-settings-dialog]")).not.toBeNull();
 		} finally {
 			cleanup();
 			root.remove();
@@ -1225,26 +1235,15 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 
-		expect(root.querySelector("[data-ai-title-task-model-select]")).toBeNull();
-		const advancedSettingsAction = root.querySelector<HTMLButtonElement>(
-			"[data-ai-settings-page-open=\"advanced\"]",
-		);
-		if (!advancedSettingsAction) {
-			throw new Error("Expected AI advanced settings action to mount");
-		}
-		expect(
-			advancedSettingsAction.closest('nav[aria-label="AI 设置页面"]'),
-		).not.toBeNull();
-		expect(advancedSettingsAction.getAttribute("aria-current")).toBe("false");
-		advancedSettingsAction.click();
-		expect(root.querySelector('[data-ai-settings-page-open="advanced"]')?.getAttribute("aria-current")).toBe("page");
+		const moreSettings = root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]");
+		expect(moreSettings).not.toBeNull();
+		if (moreSettings) moreSettings.open = true;
 		expect(root.querySelector('label[for="console-ai-title-task-model"]')?.textContent).toBe("自动命名");
-		// ZP-2026-0097.2/.3：AI 高级设置行消费共享独立设置行变体，保留原 grid / 尺寸 / 圆角，不并入分组块。
+		// AI 高级设置沿用共享设置行，页面分区保持紧凑。
 		const advancedSettingRows = root.querySelectorAll<HTMLElement>(".pet-ai-advanced-setting-row");
 		expect(advancedSettingRows.length).toBeGreaterThan(0);
 		for (const row of advancedSettingRows) {
 			expect(row.classList.contains("pet-ui-settings-row")).toBe(true);
-			expect(row.classList.contains("pet-ui-settings-row--standalone")).toBe(true);
 		}
 
 		const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
@@ -1309,16 +1308,8 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getDefaultChatModel()).toBeNull();
 		expect(aiSettingsStore.getLastUsedModel()).toEqual(lastUsedModel);
 
-		const backAction = root.querySelector<HTMLButtonElement>(
-			"[data-ai-settings-page-back]",
-		);
-		if (!backAction) {
-			throw new Error("Expected AI settings back action to mount");
-		}
-		backAction.click();
-		expect(root.querySelector("[data-ai-title-task-model-select]")).toBeNull();
-		expect(root.querySelector("[data-ai-settings-page-back]")?.getAttribute("aria-current")).toBe("page");
-		expect(root.querySelector("[data-ai-settings-page-open=\"advanced\"]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-settings-page-back]")).toBeNull();
 	});
 
 	it("creates one AI connection with a manually entered default model from the first dialog", async () => {
@@ -1343,11 +1334,11 @@ describe("ai-settings-panel", () => {
 		const baseUrlInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="baseURL"]',
 		);
-		const manualModelInput = root.querySelector<HTMLInputElement>(
-			"[data-ai-default-model-manual-input]",
+		const manualModelInput = root.querySelector<HTMLTextAreaElement>(
+			"[data-ai-model-list-input]",
 		);
 		const addManualModelAction = root.querySelector<HTMLButtonElement>(
-			"[data-ai-default-model-manual-add]",
+			"[data-ai-model-list-add]",
 		);
 		const saveConfigAction = root.querySelector<HTMLButtonElement>(
 			"[data-ai-configuration-save]",
@@ -1381,10 +1372,10 @@ describe("ai-settings-panel", () => {
 		rerenderedSaveConfigAction.click();
 
 		await vi.waitFor(() =>
-			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+			expect(aiSettingsStore.getConfigurations()[0]).toMatchObject({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
-				modelId: "gpt-5.5",
+				modelId: "gpt-4o-mini",
 				apiFormat: "openai-responses",
 				baseURL: "https://rehdasu.cn/v1",
 			}),
@@ -1393,10 +1384,10 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getConfigurations()).toMatchObject([
 			{
 				serviceName: "ICU",
-				modelId: "gpt-5.5",
+				modelId: "gpt-4o-mini",
 				modelIds: [
-					"gpt-5.5",
 					"gpt-4o-mini",
+					"gpt-5.5",
 				],
 			},
 		]);
@@ -1404,7 +1395,7 @@ describe("ai-settings-panel", () => {
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
 		});
 		expect(root.textContent).toContain("2 个模型");
-		expect(aiCredentialStore.getCredential(aiSettingsStore.getSnapshot().credentialRef!, "openai-compatible"))
+		expect(aiCredentialStore.getCredential(aiSettingsStore.getConfigurations()[0].credentialRef, "openai-compatible"))
 			.toBe("unsaved-manual-model-key");
 	});
 
@@ -1524,10 +1515,10 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).not.toContain("产品运行时暂未启用");
 		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini"]);
-		expect(root.querySelector("[data-ai-provider-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-status]")).toBeNull();
 		expect(root.querySelector("[data-ai-settings-basic-section]")?.textContent).not.toContain("OPENAI_API_KEY");
-		expect(root.textContent).toContain("连接名称");
+		expect(root.textContent).toContain("服务名称");
 	});
 
 	it("renders generic OpenAI-compatible settings without special supplier defaults", async () => {
@@ -1554,15 +1545,11 @@ describe("ai-settings-panel", () => {
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
 		);
-		const defaultModelSelect = root.querySelector<HTMLSelectElement>(
-			"[data-ai-default-model-select]",
-		);
-
 		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
 		);
 
-		if (!providerSelect || !modelInput || !defaultModelSelect || !apiFormatSelect) {
+		if (!providerSelect || !modelInput || !apiFormatSelect) {
 			throw new Error("Expected OpenAI-compatible AI controls to mount");
 		}
 
@@ -1690,7 +1677,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-settings-basic-section]")?.textContent).not.toContain("GEMINI_API_KEY");
 	});
 
-	it("discovers remote models when opening the default model selector", async () => {
+	it("discovers selectable remote candidates from quick add without saving", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -1720,25 +1707,18 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsFormForPreset(root, "custom-openai-compatible");
 
-		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
-			?.dispatchEvent(new Event("focus"));
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {
 			expect(getAiModelOptionValues(root)).toContain("remote-alpha");
 		});
 
-		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
-			?.dispatchEvent(new Event("focus"));
 		expect(calls).toHaveLength(1);
-
-		const defaultModelSelect = root.querySelector<HTMLSelectElement>(
-			"[data-ai-default-model-select]",
-		);
-		if (!defaultModelSelect) {
-			throw new Error("Expected default model selector to mount");
-		}
-		defaultModelSelect.value = "remote-alpha";
-		defaultModelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(aiSettingsStore.getConfigurations()).toHaveLength(0);
+		const candidate = root.querySelector<HTMLInputElement>('[data-ai-discovered-model="remote-alpha"]')!;
+		candidate.checked = true;
+		candidate.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-4o-mini"]')?.click();
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
 		await vi.waitFor(() =>
@@ -1796,8 +1776,7 @@ describe("ai-settings-panel", () => {
 
 		apiKeyInput.value = "draft-discovery-key";
 		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
-		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
-			?.dispatchEvent(new Event("focus"));
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {
 			expect(getAiModelOptionValues(root)).toContain("draft-key-model");
@@ -1813,7 +1792,7 @@ describe("ai-settings-panel", () => {
 		expect(root.innerHTML).not.toContain("draft-discovery-key");
 	});
 
-	it("retries automatic model discovery after the API key changes", async () => {
+	it("retries quick-add discovery after the API key changes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -1837,17 +1816,10 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsFormForPreset(root, "custom-openai-compatible");
 
-		const modelSelect = root.querySelector<HTMLSelectElement>(
-			"[data-ai-default-model-select]",
-		);
-		if (!modelSelect) {
-			throw new Error("Expected model select and API key input to mount");
-		}
-
-		modelSelect.dispatchEvent(new Event("focus"));
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 		await vi.waitFor(() => expect(calls).toHaveLength(1));
 		await vi.waitFor(() => {
-			expect(root.querySelector("[data-ai-default-model-select]")?.textContent).toContain(
+			expect(root.querySelector("[data-ai-settings-dialog] [data-ai-model-list]")?.textContent).toContain(
 				"gpt-4o-mini",
 			);
 			expect(root.querySelector("[data-ai-model-discovery-refresh]")?.textContent).toContain(
@@ -1864,8 +1836,7 @@ describe("ai-settings-panel", () => {
 
 		apiKeyInput.value = "retry-discovery-key";
 		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
-		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
-			?.dispatchEvent(new Event("focus"));
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => expect(calls).toHaveLength(2));
 		expect(calls[1]).toEqual(expect.objectContaining({
@@ -1895,22 +1866,21 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 		openAiSettingsFormForPreset(root, "anthropic");
-		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
-			?.dispatchEvent(new Event("focus"));
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		expect(calls).toEqual([]);
 		expect(getAiModelOptionValues(root)).toEqual([
 			"claude-sonnet-4-5",
 			"claude-haiku-4-5",
 		]);
-		expect(root.querySelector("[data-ai-model-discovery-refresh]")).toBeNull();
-		const manualInput = root.querySelector<HTMLInputElement>("[data-ai-default-model-manual-input]");
-		const useModelAction = root.querySelector<HTMLButtonElement>("[data-ai-default-model-manual-add]");
+		expect(root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.disabled).toBe(true);
+		const manualInput = root.querySelector<HTMLTextAreaElement>("[data-ai-model-list-input]");
+		const useModelAction = root.querySelector<HTMLButtonElement>("[data-ai-model-list-add]");
 		if (!manualInput || !useModelAction) throw new Error("Expected manual model controls to mount");
 		manualInput.value = "claude-custom-model";
 		manualInput.dispatchEvent(new Event("input", { bubbles: true }));
 		useModelAction.click();
-		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("claude-custom-model");
+		expect(root.querySelector('[data-ai-model-list-item="claude-custom-model"]')).not.toBeNull();
 		expect(getAiModelOptionValues(root)).toContain("claude-custom-model");
 		expect(calls).toEqual([]);
 	});
@@ -1990,7 +1960,7 @@ describe("ai-settings-panel", () => {
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
-			root.querySelector("[data-ai-configuration-card]")?.textContent,
+			root.querySelector("[data-ai-model-overview]")?.textContent,
 		).not.toContain("基础表情反馈可用");
 		expect(root.textContent).not.toContain("结构化动作建议");
 	});
@@ -2163,6 +2133,7 @@ describe("ai-settings-panel", () => {
 		});
 		openAiPanel(root);
 		openAiSettingsForm(root);
+		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-4o-mini"]')?.click();
 
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -2205,7 +2176,7 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("gpt-4.1-mini");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "AI 配置已保存",
-			message: "连接和模型已保存。",
+			message: "模型已保存；本次未发送验证请求。",
 			tone: "success",
 		});
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
@@ -2214,7 +2185,7 @@ describe("ai-settings-panel", () => {
 		expect(aiConnectionTester).not.toHaveBeenCalled();
 	});
 
-	it("blocks saving a replacement key until clearing the old key finishes", async () => {
+	it("stages clearing the old key and lets a replacement key supersede that draft change", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -2226,15 +2197,8 @@ describe("ai-settings-panel", () => {
 		const baseCredentialStore = createMemoryAiCredentialStore({
 			[configuration.credentialRef]: "old-key",
 		});
-		let releaseDeletion!: () => void;
-		const deletion = new Promise<void>((resolve) => {
-			releaseDeletion = resolve;
-		});
 		const setCredential = vi.fn(baseCredentialStore.setCredential);
-		const deleteCredential = vi.fn<AiCredentialStore["deleteCredential"]>(async (credentialRef, legacyProviderId) => {
-			await deletion;
-			await baseCredentialStore.deleteCredential(credentialRef, legacyProviderId);
-		});
+		const deleteCredential = vi.fn(baseCredentialStore.deleteCredential);
 		const aiCredentialStore: AiCredentialStore = {
 			...baseCredentialStore,
 			setCredential,
@@ -2259,27 +2223,9 @@ describe("ai-settings-panel", () => {
 
 		clearAction.click();
 		await Promise.resolve();
-		expect(deleteCredential).toHaveBeenCalledTimes(1);
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.disabled).toBe(true);
-		// A refresh while the IPC is pending must preserve the lock on the remounted form.
-		root.querySelector<HTMLButtonElement>("[data-ai-settings-page-open=\"advanced\"]")?.click();
-		root.querySelector<HTMLButtonElement>("[data-ai-settings-page-back]")?.click();
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.disabled).toBe(true);
-		const pendingApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
-		const pendingForm = root.querySelector<HTMLFormElement>("[data-ai-settings-form]");
-		if (!pendingApiKeyInput || !pendingForm) {
-			throw new Error("Expected remounted credential controls to stay available");
-		}
-		pendingApiKeyInput.value = "replacement-key";
-		pendingForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-		await Promise.resolve();
-		expect(setCredential).not.toHaveBeenCalled();
-
-		releaseDeletion();
-		await vi.waitFor(() => {
-			expect(root.querySelector("[data-ai-credential-clear]")).toBeNull();
-			expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.disabled).toBe(false);
-		});
+		expect(deleteCredential).not.toHaveBeenCalled();
+		expect(aiCredentialStore.getCredential(configuration.credentialRef)).toBe("old-key");
+		expect(root.querySelector("[data-ai-credential-clear]")?.textContent).toContain("撤销清除 Key");
 
 		const nextApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
 		const nextSaveAction = root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]");
@@ -2287,8 +2233,12 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected unlocked credential save controls to mount");
 		}
 		nextApiKeyInput.value = "replacement-key";
+		nextApiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
 		nextSaveAction.click();
 		await vi.waitFor(() => expect(setCredential).toHaveBeenCalledTimes(1));
+		expect(setCredential).toHaveBeenCalledWith(configuration.credentialRef, "replacement-key");
+		expect(deleteCredential).not.toHaveBeenCalled();
+		expect(aiCredentialStore.getCredential(configuration.credentialRef)).toBe("replacement-key");
 	});
 
 	it("explains why test-and-save is disabled in the connection form", async () => {
@@ -2336,10 +2286,9 @@ describe("ai-settings-panel", () => {
 		const footerNotes = Array.from(root.querySelectorAll<HTMLElement>(".pet-ai-config-dialog__footer-note"));
 		expect(footerNotes.length).toBeGreaterThan(0);
 		for (const note of footerNotes) {
-			expect(note.classList.contains("pet-ui-field-feedback")).toBe(true);
-			expect(note.classList.contains("pet-ui-field-feedback--danger")).toBe(true);
+			expect(note.textContent?.trim()).not.toBe("");
 		}
-		expect(root.querySelector<HTMLElement>("[data-ai-connection-test-risk]")?.classList.contains("pet-ui-field-feedback--danger")).toBe(true);
+		expect(root.querySelector<HTMLElement>("[data-ai-connection-test-risk]")?.textContent).toContain("可能消耗");
 
 		apiKeyInput.value = "openai-compatible-key";
 		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2528,8 +2477,7 @@ describe("ai-settings-panel", () => {
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 
 		// 无 Key 自定义服务同样可以按无鉴权策略发现模型。
-		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
-			?.dispatchEvent(new Event("focus"));
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		await vi.waitFor(() => {
 			expect(getAiModelOptionValues(root)).toContain("gateway-model");
@@ -2607,8 +2555,9 @@ describe("ai-settings-panel", () => {
 		recommendedToggle?.dispatchEvent(new Event("change", { bubbles: true }));
 		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')).not.toBeNull();
 
-		baseUrlInput.value = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
-		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		const regionalBaseUrlInput = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')!;
+		regionalBaseUrlInput.value = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
+		regionalBaseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 		expect(root.querySelector("[data-ai-effective-base-url]")?.textContent).toContain(
 			"dashscope-intl.aliyuncs.com",
 		);
@@ -2720,7 +2669,7 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 		await vi.waitFor(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith(
-				expect.objectContaining({ title: "API 地址无法保存" }),
+				expect.objectContaining({ title: "配置无法保存" }),
 			);
 		});
 		expect(aiSettingsStore.getConfigurations()).toHaveLength(0);
@@ -2781,14 +2730,14 @@ describe("ai-settings-panel", () => {
 
 		// 编辑态下已保存的 Key 显示“留空保留原密钥”。
 		expect(apiKeyInput.placeholder).toContain("已保存，留空保留原密钥");
-		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain("编辑 AI 连接");
+		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain("编辑服务");
 
 		servicePresetSelect.value = "moonshot-kimi";
 		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		// 切换预设：编辑态分离为新建连接，旧 Key 不带入。
 		const dialog = root.querySelector<HTMLElement>("[data-ai-settings-dialog]");
-		expect(dialog?.textContent).toContain("新建 AI 连接");
+		expect(dialog?.textContent).toContain("添加模型");
 		const rerenderedApiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
 		expect(rerenderedApiKeyInput?.value).toBe("");
 		expect(rerenderedApiKeyInput?.placeholder).not.toContain("已保存");
@@ -2830,7 +2779,7 @@ describe("ai-settings-panel", () => {
 			?.toMatchObject({ serviceName: "DeepSeek 工作号" });
 	});
 
-	it("tests and saves a connection, closing the form only after a successful diagnostic", async () => {
+	it("saves a connection and verifies its selected model before returning to the pool", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -2906,15 +2855,16 @@ describe("ai-settings-panel", () => {
 			}),
 		]);
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		expect(aiSettingsStore.getConfigurations()[0].modelDiscovery).toEqual({ type: "openai-models" });
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "AI 连接已测试并保存",
-			message: "所选模型测试通过。",
+			title: "AI 配置已保存",
+			message: "已验证 1 个模型，全部通过。",
 			tone: "success",
 		});
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain("openai-compatible-key");
 	});
 
-	it("keeps an edited connection in the form after a failed test without changing the recent chat selection", async () => {
+	it("returns a failed edited model to the pool without changing the recent chat selection", async () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({ providerId: "openai", modelId: "gpt-4o-mini" });
 		const otherConnection = aiSettingsStore.saveConfiguration({ providerId: "anthropic", modelId: "claude-sonnet-4-5" });
@@ -2933,16 +2883,26 @@ describe("ai-settings-panel", () => {
 		});
 		openAiPanel(root);
 		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-edit]")).find((button) => button.dataset.aiConfigurationEdit === otherConnection.id)!.click();
+		const replacementKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]")!;
+		replacementKeyInput.value = "replacement-other-key";
+		replacementKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test-save]")!.click();
-		await vi.waitFor(() => expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === otherConnection.id)?.connectionTest?.ok).toBe(false));
+		await vi.waitFor(() => {
+			expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === otherConnection.id)?.connectionTest?.ok).toBe(false);
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		});
 		expect(calls).toEqual([expect.objectContaining({ providerId: "anthropic", modelId: "claude-sonnet-4-5", credentialRef: otherConnection.credentialRef })]);
-		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("claude-sonnet-4-5");
-		expect(root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]')?.value).toBe("anthropic");
+		root.querySelector<HTMLButtonElement>("[data-ai-services-close]")?.click();
+		expect(Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-row]")).map((row) => ({
+			configurationId: row.dataset.configurationId,
+			modelId: row.dataset.modelId,
+			status: row.querySelector("[data-ai-model-status]")?.textContent,
+		}))).toContainEqual({ configurationId: otherConnection.id, modelId: "claude-sonnet-4-5", status: "测试失败" });
 		expect(aiSettingsStore.getLastUsedModel()).toEqual(lastUsedModel);
 		expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === otherConnection.id)?.connectionTest).toMatchObject({ ok: false, modelId: "claude-sonnet-4-5" });
 	});
 
-	it("keeps the form open and maps failed test diagnostics to the relevant field", async () => {
+	it("keeps failed models saved and presents safe credential repair advice from the pool", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -2991,11 +2951,18 @@ describe("ai-settings-panel", () => {
 		testSaveAction.click();
 
 		await vi.waitFor(() => {
-			expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
-			expect(root.querySelector('[data-ai-field-feedback="credential"]')?.textContent).toContain(
-				"Key 被服务商拒绝",
-			);
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(aiSettingsStore.getConfigurations()[0]?.modelTests).toEqual([
+				expect.objectContaining({ modelId: "gpt-4o-mini", ok: false, errorKind: "invalid-credential" }),
+			]);
 		});
+		root.querySelector<HTMLButtonElement>("[data-ai-services-close]")?.click();
+		expect(root.querySelector('[data-ai-model-status="failure"]')?.textContent).toBe("测试失败");
+		root.querySelector<HTMLButtonElement>('[data-ai-model-action="test"]')?.click();
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
+			title: "API Key 无效",
+			message: expect.stringContaining("请检查 API Key"),
+		})));
 		expect(root.textContent).not.toContain("secret");
 		expect(root.textContent).not.toContain("bad-key");
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
@@ -3052,11 +3019,16 @@ describe("ai-settings-panel", () => {
 		testSaveAction.click();
 
 		await vi.waitFor(() => {
-			expect(root.querySelector('[data-ai-field-feedback="credential"]')?.textContent).toContain(
-				"编程套餐专用 Key",
-			);
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(aiSettingsStore.getConfigurations()[0]?.modelTests?.[0]).toMatchObject({ ok: false, errorKind: "invalid-credential" });
 		});
-		expect(root.querySelector('[data-ai-field-feedback="credential"]')?.textContent).toContain("不通用");
+		root.querySelector<HTMLButtonElement>("[data-ai-services-close]")?.click();
+		root.querySelector<HTMLButtonElement>('[data-ai-model-action="test"]')?.click();
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
+			title: "API Key 无效",
+			message: expect.stringContaining("编程套餐专用 Key"),
+		})));
+		expect(JSON.stringify(toastControllerShowMock.mock.calls)).toContain("不通用");
 		expect(root.textContent).not.toContain("zhipu-coding-key");
 	});
 
@@ -3172,6 +3144,7 @@ describe("ai-settings-panel", () => {
 		}
 		servicePresetSelect.value = "custom-openai-compatible";
 		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-4o-mini"]')?.click();
 
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -3315,7 +3288,7 @@ describe("ai-settings-panel", () => {
 		await vi.waitFor(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "AI 配置保存失败",
-				message: "配置或本机 Key 暂时无法保存，请检查连接与存储后重试。",
+				message: "配置或本机 Key 暂时无法保存，草稿已保留，请检查后重试。",
 			});
 		});
 		expect(setCredential).toHaveBeenCalledWith(
@@ -3392,13 +3365,13 @@ describe("ai-settings-panel", () => {
 		await vi.waitFor(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "AI 配置保存失败",
-				message: "配置或本机 Key 暂时无法保存，请检查连接与存储后重试。",
+				message: "配置或本机 Key 暂时无法保存，草稿已保留，请检查后重试。",
 			});
 		});
 		expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
 		expect(aiSettingsStore.getConfigurations()[0]).toMatchObject({
 			id: originalConfiguration.id,
-			serviceName: "ICU Renamed",
+			serviceName: "ICU",
 		});
 		expect(aiCredentialStore.getCredential(originalConfiguration.credentialRef, "openai-compatible"))
 			.toBe("earlier-icu-key");
@@ -3444,7 +3417,7 @@ describe("ai-settings-panel", () => {
 		await vi.waitFor(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "AI 配置未能写入本机磁盘",
-				message: "配置已在当前会话生效，但写入磁盘失败，重启后可能丢失；请检查本机存储后重试。",
+				message: "当前会话中的修改可能在重启后丢失；草稿已保留，请检查本机存储后重试。",
 			});
 		});
 		expect(flush).toHaveBeenCalledTimes(1);
@@ -3801,8 +3774,10 @@ describe("ai-settings-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")?.click();
 
-		expect(root.textContent).not.toContain("claude-sonnet-4-5");
-		expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
+		await vi.waitFor(() => {
+			expect(root.textContent).not.toContain("claude-sonnet-4-5");
+			expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
+		});
 	});
 
 	it("deletes the local credential only when the user opts in and explains retention (ZP-2026-0085)", async () => {
@@ -3857,20 +3832,19 @@ describe("ai-settings-panel", () => {
 
 		expect(aiSettingsStore.getConfigurations().map((configuration) => configuration.id)).not.toContain(removedConnection.id);
 		expect(aiCredentialStore.getCredential(removedConnection.credentialRef)).toBe("removed-key");
-		expect(toastControllerShowMock).toHaveBeenCalledWith(
-			expect.objectContaining({
-				title: "AI 连接已删除",
-				message: expect.stringContaining("保留了本机 API Key"),
-			}),
-		);
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "AI 连接已删除", message: expect.stringContaining("保留了本机 API Key") }),
+		));
 
 		// 清理凭据：保持勾选确认，连接级 ref 与旧 provider id key 一并删除。
 		deleteActionFor(keptConnection.id)?.click();
 		expect(root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]")?.checked).toBe(true);
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")?.click();
 
-		expect(aiCredentialStore.getCredential(keptConnection.credentialRef)).toBeUndefined();
-		expect(aiCredentialStore.getCredential("openai-compatible")).toBeUndefined();
+		await vi.waitFor(() => {
+			expect(aiCredentialStore.getCredential(keptConnection.credentialRef)).toBeUndefined();
+			expect(aiCredentialStore.getCredential("openai-compatible")).toBeUndefined();
+		});
 	});
 
 	it("keeps chat action diagnostics out of the visible diagnostics page", async () => {
@@ -4167,7 +4141,9 @@ describe("ai-settings-panel", () => {
 		await vi.waitFor(() =>
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
+				servicePresetId: "custom-openai-compatible",
 				modelId: "manual-model",
+				apiFormat: "openai-responses",
 				baseURL: "https://api.example.com/v1",
 			}),
 		);

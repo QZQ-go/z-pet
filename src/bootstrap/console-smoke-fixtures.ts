@@ -229,7 +229,8 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 		await seedPreferences(storage, scenario, dark);
 	}
 	const aiCredentialStore = createMemoryAiCredentialStore();
-	const aiSettingsStore = createMemoryAiSettingsStore(scenario === "ai-empty" ? undefined : {
+	const focusedAiScenario = ["ai-empty", "ai-single", "ai-accounts", "ai-disabled", "ai-zero-service"].includes(scenario ?? "");
+	const aiSettingsStore = createMemoryAiSettingsStore(focusedAiScenario ? undefined : {
 		providerId: "openai-compatible",
 		servicePresetId: "ollama",
 		serviceName: "Local endpoint",
@@ -237,7 +238,26 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 		modelIds: ["local-model", "local-fast"],
 		baseURL: "http://localhost:11434/v1",
 	});
-	if (scenario?.startsWith("ai-") && scenario !== "ai-empty") {
+	if (focusedAiScenario && scenario !== "ai-empty") {
+		const saved = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible", servicePresetId: "deepseek", serviceName: "DeepSeek · 个人账号",
+			modelId: "deepseek-chat", baseURL: "https://api.deepseek.com/v1",
+			models: scenario === "ai-zero-service" ? [] : [
+				{ id: "deepseek-chat", displayName: "DeepSeek Chat", enabled: scenario !== "ai-disabled", added: true, source: "manual" },
+				...(scenario === "ai-disabled" ? [
+					{ id: "deepseek-reasoner", enabled: true, added: true, source: "manual" },
+					{ id: "catalog-only", enabled: false, added: false, source: "remote" },
+				] : []),
+			],
+		});
+		aiCredentialStore.setCredential(saved.credentialRef, "ui-fixture-personal-placeholder");
+		if (scenario === "ai-accounts") {
+			const second = aiSettingsStore.saveConfiguration({ ...saved, id: "smoke-work-account", credentialRef: "ai-connection:smoke-work-account", serviceName: "DeepSeek · 工作账号" });
+			aiCredentialStore.setCredential(second.credentialRef, "ui-fixture-work-placeholder");
+		}
+		if (scenario === "ai-disabled") aiSettingsStore.recordConnectionTest(saved.id, { modelId: "deepseek-reasoner", testedAt: "2026-10-18T12:00:00Z", ok: false, errorKind: "model-unavailable" }, saved.testRevision);
+	}
+	if (scenario?.startsWith("ai-") && !focusedAiScenario) {
 		const longName = "陪伴与创作专用连接——用于检查名称、模型和行内操作在紧凑窗口中的排布";
 		const models = Array.from({ length: scenario === "ai-overview" ? 5 : 14 }, (_, index) => ({
 			id: index === 0 ? "companion-model-with-a-long-name-for-layout-checking" : `companion-model-${index + 1}`,

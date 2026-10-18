@@ -1,4 +1,5 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
@@ -584,7 +585,6 @@ function renderAdvancedWorkspace(
 function renderConsoleWorkspace({
 	activeSection,
 	panelMarkup,
-	aiSettingsPage,
 	aiPersistenceFailureReason,
 	activeActionEditorAssetsPage,
 	returnToBlueprint,
@@ -594,7 +594,6 @@ function renderConsoleWorkspace({
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
 	panelMarkup: string;
-	aiSettingsPage: ConsoleAiSettingsPage;
 	aiPersistenceFailureReason?: string;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	actionTemplateState: ActionTemplatePanelState;
@@ -611,7 +610,6 @@ function renderConsoleWorkspace({
 				: sectionMeta;
 	const headerActions = renderConsoleWorkspaceHeaderActions({
 		activeSection,
-		aiSettingsPage,
 		aiPersistenceFailureReason,
 		returnToBlueprint,
 		actionTemplateState,
@@ -641,14 +639,12 @@ function renderConsoleWorkspace({
 
 function renderConsoleWorkspaceHeaderActions({
 	activeSection,
-	aiSettingsPage,
 	aiPersistenceFailureReason,
 	returnToBlueprint,
 	actionTemplateState,
 	gallerySelectionMode,
 }: {
 	activeSection: PetConsoleSection;
-	aiSettingsPage: ConsoleAiSettingsPage;
 	aiPersistenceFailureReason?: string;
 	returnToBlueprint: boolean;
 	actionTemplateState: ActionTemplatePanelState;
@@ -686,9 +682,9 @@ function renderConsoleWorkspaceHeaderActions({
 		});
 	}
 
-	if (activeSection === "ai" && aiSettingsPage === "connections" && !aiPersistenceFailureReason) {
+	if (activeSection === "ai" && !aiPersistenceFailureReason) {
 		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
-			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
+			<button class="pet-ui-button pet-ui-button--primary pet-ui-button--header-pill pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create" data-ai-add-model>${renderAiSettingsIcon("Plus")}添加模型</button>
 		</div>`;
 	}
 
@@ -969,7 +965,6 @@ export function renderConsoleMarkup({
 	        ${renderConsoleWorkspace({
 						activeSection,
 						panelMarkup,
-						aiSettingsPage,
 						aiPersistenceFailureReason,
 						activeActionEditorAssetsPage,
 						returnToBlueprint,

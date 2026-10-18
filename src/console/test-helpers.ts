@@ -383,8 +383,11 @@ export function getAiModelOptionValues(root: HTMLElement): string[] {
 		throw new Error("Expected AI model datalist to mount");
 	}
 
-	return Array.from(modelOptions.querySelectorAll<HTMLOptionElement>("option"))
-		.map((option) => option.value);
+	return [...new Set([
+		...Array.from(modelOptions.querySelectorAll<HTMLOptionElement>("option")).map((option) => option.value),
+		...Array.from(root.querySelectorAll<HTMLInputElement>("[data-ai-discovered-model]")).map((input) => input.value),
+		...Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-list-item]")).map((item) => item.dataset.aiModelListItem!),
+	])];
 }
 
 export async function seedTwoSuitePreferences(

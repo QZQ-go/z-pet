@@ -134,7 +134,7 @@ describe("AI connection form select menus", () => {
 
 		expect(requireElement<HTMLSelectElement>(root, '[data-ai-setting="servicePresetId"]').value)
 			.toBe("moonshot-kimi");
-		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain("新建 AI 连接");
+		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain("添加模型");
 		const keyInput = requireElement<HTMLInputElement>(root, "[data-ai-credential-input]");
 		expect(keyInput.value).toBe("");
 		expect(keyInput.placeholder).not.toContain("已保存");
@@ -173,8 +173,9 @@ describe("AI connection form select menus", () => {
 		typeInput(root, '[data-ai-setting="baseURL"]', "http://gateway.internal/v1");
 		typeInput(root, "[data-ai-credential-input]", "unsaved-current-service-key");
 		chooseOption(root, "apiFormat", "openai-chat-completions");
-		typeInput(root, "[data-ai-default-model-manual-input]", "custom-gateway-model");
-		requireElement<HTMLButtonElement>(root, "[data-ai-default-model-manual-add]").click();
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-model-list-remove]").forEach((button) => button.click());
+		typeInput(root, "[data-ai-model-list-input]", "custom-gateway-model");
+		requireElement<HTMLButtonElement>(root, "[data-ai-model-list-add]").click();
 		const { trigger, list } = getMenu(root, "servicePresetId");
 
 		chooseOption(root, "servicePresetId", "custom-openai-compatible");
@@ -248,6 +249,8 @@ describe("AI connection form select menus", () => {
 		expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
 
 		pressKey(trigger, "Escape");
+		requireElement<HTMLButtonElement>(root, '[data-ai-settings-choice="discard"]').click();
+		await Promise.resolve();
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 	});
 
@@ -319,6 +322,8 @@ describe("AI connection form select menus", () => {
 		const nextRegistered = [...additions.mock.calls];
 		expect(nextRegistered.length).toBeGreaterThan(0);
 		requireElement<HTMLButtonElement>(root, ".pet-ai-config-dialog__close").click();
+		requireElement<HTMLButtonElement>(root, '[data-ai-settings-choice="discard"]').click();
+		await Promise.resolve();
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		assertDisposed(nextRegistered);
 	});
