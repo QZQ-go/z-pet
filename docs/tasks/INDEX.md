@@ -35,16 +35,17 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-18 |
 | [ZP-2026-0126](./ready/ZP-2026-0126-gallery-hide-avatar-derived-assets.md) | 图库隐藏头像衍生资产并默认展示全部来源 | 2026-10-18 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-12 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
-| [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
 
 ## proposed
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0129](./proposed/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛方案 | 2026-10-18 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
 

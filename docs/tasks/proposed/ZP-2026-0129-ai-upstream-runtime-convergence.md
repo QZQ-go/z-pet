@@ -1,0 +1,221 @@
+ID: ZP-2026-0129
+Kind: maintenance
+Priority: P1
+Title: AI 外部执行层与目录同步收敛方案
+Owner: qzq
+Created: 2026-10-18
+Updated: 2026-10-18
+Scope: ai, pi, provider-catalog, credentials, upstream-maintenance
+Source: 用户要求桌宠专注自身逻辑，AI 尽量采用外部现成方案并减少维护
+Depends-On: ZP-2026-0128
+Related: ZP-2026-0036, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-provider-and-credential-ownership.md
+
+# AI 外部执行层与目录同步收敛方案
+
+## 当前交接摘要
+
+2026-10-18 用户确认产品原则：z-pet 的主要维护投入应放在桌宠；AI 对话尽量复用外部方案，接受定期跟随 OpenCode 等上游。本文交付具体工程方案，不把尚未实施的迁移写成当前架构。现有 ADR 0001 / 0003 已允许复用底层执行库，并优先选择 Pi；本方案以完成该收敛、删除重复实现为主线，同时核对完整 OpenCode sidecar 的替代价值。
+
+本轮只产出方案与事实修订，不切换用户连接、不迁移凭据、不启用定时任务。实施时按下述切片逐项验收，不能用“多接了一套引擎”代替减少维护。
+
+## 目标与衡量方式
+
+- 桌面正式版最终只维护一个默认 AI 执行适配入口，协议、SSE、模型工具调用和 provider 认证细节跟随锁定的外部 SDK。
+- 型号 / 能力目录通过上游数据自动生成或由上游 provider 提供，不再按季度手工重写模型 ID 大清单。
+- z-pet 保留桌宠人格与上下文策略、会话用户数据、动作映射与最终裁决、工具权限、连接身份和凭据存储生命周期。通用 Agent loop 和模型通讯不在产品层重做。
+- 每个迁移切片必须同时列出“接管什么”和“删除什么”；生产路径保留的 provider 私有补丁有来源、适用范围和退出条件。
+- 不新建一个通用 AI 平台、不为目录维护专门搭建常驻服务、不同时长期维护 Pi / OpenCode 两套完整产品后端。
+
+## 当前基线
+
+- 原目录方案和日期见 [维护调查](../../material/reports/ai-provider-catalog-maintenance-research-2026-10-18.md)。26 个服务预设是产品配置，不等于 26 套协议；当前重复面主要在静态推荐、连接测试 / 发现、native / genai / AI SDK / Pi 路由并存。
+- 当前工作区已锁定 Pi AI / Agent Core 1.3.0，相关升级在 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md) 验收阶段；其全量测试记录存在既有失败，不能把版本已改视为完整发行验收通过。
+- Pi worker 已有 `createModels` / `createProvider`，但仍手工构造单个模型、固定 Chat Completions API，并逐请求传入单个 Key。它已经支持多种兼容端点的受限文本路线，不再仅限 OpenCode Go。
+- [ADR 0003](../../KB/decisions/0003-pi-provider-and-credential-ownership.md) 已确定把 provider catalog / wire / auth 实现交给 Pi；[ZP-2026-0036](../ready/ZP-2026-0036-pi-provider-credential-productization.md) 仍未完成，需要按 API key 先行、可验收即删除重复实现的方式切片，避免与新方案平行重复建设。
+
+## 推荐目标
+
+推荐以现有私有 Node worker 为隔离边界，消费 Pi 的公开 provider / Models API 和同源模型目录，把 AI SDK、genai 和自写 wire adapter 逐条退役。OpenCode / Models.dev 作为上游目录及兼容变化的参考来源；“同步上游”优先定义为锁定 Pi 公开依赖和目录版本的升级，不是定期复制 OpenCode 内部 provider 源码。
+
+**本次新增判断：不需要先做 OpenCode / Models.dev → Pi 转换器。** 核对 Pi v1.3.0 后发现，它的官方生成器已经读取 Models.dev、OpenRouter、Vercel AI Gateway 和 Radius，并处理协议、端点、thinking 与 compat 差异。直接用其生成后的目录，能把这部分兼容劳动一起交给上游。[P1][P2]
+
+```mermaid
+flowchart LR
+  Pet[桌宠人格、历史、动作与权限] --> Gateway[z-pet AI Gateway 与窄适配器]
+  Gateway --> Worker[现有私有 Node worker]
+  Worker --> Pi[Pi Models 与 Agent Core]
+  Pi --> Providers[外部模型服务]
+  Shared[Models.dev 等公共事实] --> Catalog[Pi 官方生成目录与锁定版本]
+  Catalog --> Pi
+  Pi --> Events[统一文本、工具与终态事件]
+  Events --> Pet
+```
+
+产品层不得依赖 Pi 内部类型；继续使用已有 `AiChatEvent`、provider-neutral message parts、`PetActionIntent` 和 Rust 工具 broker。能通过现有 contract 扩展的能力不另建通用插件框架。
+
+## 实施切片与验收
+
+### 0. 固定迁移基线，限制新增维护面
+
+交付：完成 ZP-2026-0128 剩余门禁，确认 macOS Apple Silicon / Windows x64 的可发布执行资源；建立现有 26 个 preset 的绑定表。新增 provider 默认复用 Pi factory 或已有通用兼容 factory，不新增品牌专用 HTTP / SSE 实现。
+
+绑定表至少记录 `servicePresetId → upstreamProviderId + api + endpointProfile + authPolicy`、已保存连接的迁移行为、支持的 text/image/tools、是否已实测，以及仍需 native 的明确原因。品牌名称不能作为唯一匹配条件。
+
+必须保留现有产品身份：例如 Pi 的 `zai` factory 默认指向全球 Coding Plan，而 z-pet 的 `zai-glm` 是通用按量；四条 BigModel / Z.ai 路线必须精确区分，不能因同属 GLM 就改变用户套餐或凭据目的地。自定义 endpoint、无 Key 本地服务、单模型 API 覆盖也不能丢失。
+
+退出条件：
+
+- 已保存配置有确定的映射或明确保留原路线，无隐式 endpoint / protocol / default-model 更改。
+- 单一受支持平台范围明确；Linux / Windows ARM64 当前不在 Pi 支持范围，不能删除其可用路径后再宣称全平台收敛。最终删除前要补齐对应执行资源，或通过产品决定明确不支持范围。
+- 全量门禁与现有失败归属明确；不将上游 SDK 版本更新成功当作本阶段验收。
+
+### 1. 接入 Pi 目录和连接解析，停止手抄型号
+
+建议代码落点（新文件名是计划，不代表已经存在）：
+
+| 位置 | 作用 | 减少的维护 |
+| --- | --- | --- |
+| `ops/pi/model-catalog.mjs` | 从已注册的 Pi provider 读取随包目录，输出无 secret 的 DTO、SDK 版本、目录生成时间、支持等级 | 替代多处手写型号与能力清单 |
+| `ops/pi/model-resolver.mjs` | 由当前连接解析 Pi provider/model，保留 custom compatible 路径 | 移除 agent 内单条硬编码模型构造和品牌猜测 |
+| `ops/pi/worker-input.mjs` / `worker-runtime.mjs` | 在现有 JSONL 协议扩展 list、auth-status、probe 请求；与 native 一起升版本 | 不引入新的 HTTP 服务或额外 IPC 框架 |
+| 在 `src/ai/` 新增 `ai-model-catalog.ts`（计划） | 消费宿主 DTO，合成目录、用户模型与候选展示 | WebView 不加载完整 Pi provider 包或私有类型 |
+| `src/ai/ai-service-preset-catalog.ts` | 保留旧 ID 兼容、区域/套餐、本地服务、少量文案和绑定引用；由一份共享映射驱动前后端 | 不在 TS 与 worker 分别维护两套套餐/协议表 |
+
+运行时只注册并打包经过接入验收的 provider factory；可以在开发期使用 `providers/all` 做差异分析，不应为了拉清单把全部 cloud SDK 加入生产 worker。每次扩大 factory 集合都更新 bundle 许可和体积清单。
+
+初期目录随锁定 Pi SDK 发布，生产 worker 从已注册 provider factory 的 `getModels()` 读取模型。`getBuiltinModels` / `getBuiltinModelDataGeneratedAt` 位于 `providers/all`，留在构建或开发期生成目录来源信息与差异，避免生产为了读目录导入全量 factory。Pi 1.3.0 本次实际包含 42 个 provider、1,614 个 chat model，但这只是上游覆盖，不是 z-pet 支持承诺。[P1]
+
+集合和来源分开：
+
+- 公共目录负责可参考的模型事实；已添加、启用和默认模型继续属于用户。
+- 旧推荐在迁移期只保留必要首配项；逐步取消每家都维护一长串“推荐型号”的要求。用户已用模型与最近选择优先显示，目录新增不自动设默认。
+- Pi 聊天目录主要收录支持 tool calling 的模型；目录外的纯文本模型仍可手填或通过连接发现加入，不以目录缺失删除用户配置。
+- 本地请求上限、上游模型容量、未知价格三者区分；不能把适配层占位的 0 价格显示为免费，也不能把当前 32K / 8192 本地限额冒充模型官方容量。
+
+退出条件：同名模型跨供应商 / 套餐不串用，目录返回不包含凭据，刷新不更改用户成员/默认/手工字段；常规型号新增不再要求编辑 z-pet TS 型号数组。
+
+### 2. 让聊天与设置使用同一 Pi 执行路径
+
+先完成 API key / 无 Key 场景，不让完整 OAuth 产品化成为所有迁移的前置。继续复用现有 connection-scoped credential ref；由宿主解析或 broker 提供凭据，并接入同连接的受限临时 `CredentialStore` / auth adapter。仅在请求 options 传 Key 不足以供 `checkAuth()` 读取状态；无 Key 本地服务需显式 keyless auth 语义。worker 的 `authContext` 不自动继承用户全局 provider 环境或 CLI 文件。
+
+推荐分两批交付：
+
+1. **标准 API key 路线**：现有兼容 Chat Completions、OpenCode Go、自定义/本地服务，以及 OpenAI / OpenRouter 默认文本路由进入 Pi。OpenAI 官方 factory 使用 Responses，本批必须验收该协议，不为了迁移强制改成 Chat Completions。先移除对应桌面路径的 WebView AI SDK 执行与读 Key 依赖；标题等无工具请求仍必须无工具。
+2. **其余多协议及多模态**：Anthropic Messages、Gemini、自定义 Responses / 单模型 API 覆盖与图片输入进入同一 provider resolver。普通对话直接使用 Pi Models 的完成/流接口，需要工具时使用已有 Agent Core；不另写 Agent loop。两种模式共用取消、预算、诊断和错误包装。
+
+UI 的“凭据已配置”取自 Pi 认证配置检查；“连接测试成功”必须由同一实际模型、同一 endpoint、同一 auth、同一执行器发出有预算的无工具 probe。Pi `checkAuth()` 不验证网络可用，`getAvailable()` 不证明账号权益。测试保留目前费用提示，不在目录刷新时自动执行付费生成。[P1]
+
+probe 共享聊天的 provider resolver、认证、取消、响应预算、诊断与错误归一化，使用固定测试 prompt，不附带聊天历史或工具。保留当前 `ai-connection-test-semantics.ts` 的 16-token 输出预算和真实终态判定；Responses 还需非空 assistant 文本。当前 worker 的 8192 硬编码上限须改为传递请求级预算，不能因为复用 worker 就扩大测试费用。
+
+模型发现分成三种来源，界面不混称“全部可用”：Pi 随包公共目录；Pi 确实实现了 `refreshModels` 的动态目录；当前连接级 `/models` 候选。静态 Pi provider 的 `refresh()` 是 no-op，不能据此删除现有发现。确需保留的发现实现收敛为一个通用适配器，缺少支持的厂商仍允许手填，不另做每品牌爬虫。[P1]
+
+单连接内按配置选择 provider；同一 provider 的不同连接隔离 Models/credential scope。请求开始前完成能力选择，开始后不自动重放到另一 backend。模型 ID 按用户设置原样发送，不从 ID 后缀猜 reasoning 参数或偷偷重试别名。
+
+退出条件：
+
+- text、image、tool/no-tool、cancel、错误终态与 response budget 在当前承诺范围内等价；图片不被悄悄降为文本，纯聊天不获得文件/终端工具。
+- settings probe、聊天、标题、模型解析使用同一 provider 绑定；模型工具能力还需经过产品开关和宿主 allowlist。
+- API key 不再通过桌面 WebView fallback 读回；已有两账号、无 Key 本地、自定义 endpoint、套餐路径均可用。
+- 实际打包的 macOS / Windows WebView 完成验收，用户无需安装 Node。DComp 按仓库规则不作本任务默认门禁。
+
+### 3. 删除旧执行实现，让维护面真正减少
+
+每条路线通过上一阶段验收后即安排退役 PR，不等所有 OAuth 能力齐全。退役顺序及门槛：
+
+| 待退役内容 | 退出条件 | 保留内容 |
+| --- | --- | --- |
+| 桌面 `ai-sdk-text-stream-runner.ts` / `ai-sdk-connection-test-runner.ts`、`ai-default-connection-test-runner.ts` 的 SDK 分派及对应 provider 依赖 | OpenAI / OpenRouter 等全部生产调用入口均走宿主 Pi，确认无其他产品引用 | 浏览器 smoke 用 fixture；不为了 demo 保留第二套正式聊天引擎 |
+| native 独立 connection probe 实现 | Pi probe 覆盖当前状态、错误、预算和真实终态语义 | 原 command 名可作薄代理，避免大规模 UI 改造 |
+| 四种手写 native provider HTTP / SSE adapter | 对应文本、图片、ID 保真、取消和工具切片通过 | native 生命周期、权限、持久化、脱敏及预算边界 |
+| `genai_transport` 与 `genai` 依赖、相关重复 routing/fallback | 对应路线均已迁移，依赖引用清零，目标平台验收完成 | 明确列出的短期例外，不保留兜底所有未知情形的泛化入口 |
+| 重复模型推荐、wire fixtures 与专属 parser 测试 | 新 contract 测试覆盖产品不变量，旧实现已不存在 | 少量实际 SDK + 确定性 HTTP fixture，以及必要真实供应商 smoke |
+
+每个剩余例外必须记录具体连接/能力、上游问题或差异、复核条件和退出方式。默认在下一次 SDK 升级 PR 复核；连续两次仍无法退出时作明确选择：补上游、保留一个有限例外，或经产品决定缩小承诺，不能让例外无期限扩张。
+
+迁移期可在请求前选择旧路线回滚；某路线已退役后通过回退整个已验收应用/worker版本处理，不能一边宣称只剩一个执行层，一边永久保留全部旧代码。任何凭据或用户配置格式变更须保持向后读兼容或提供已验证备份恢复。
+
+### 4. 按真实需求接入 OAuth 和独立目录热更
+
+两项各自验收，不捆绑到前三阶段。
+
+**OAuth**：只为实际需要的订阅登录接入 Pi 的公开 login / refresh，z-pet 提供统一交互和 opaque typed secret 持久化。Pi 1.3.0 `CredentialStore` 实际接口为 `read/list/modify/delete`；`modify` 是唯一写路径。宿主 credential broker 必须使同连接多 worker 的 read-modify-write 原子串行，且删除/重新登录与刷新竞争可恢复；不能仅在单个 worker 放 mutex。通用 secure store 和旧文件迁移属于原 ZP-2026-0036，单独审查用户数据风险，不自己维护每家 refresh 算法。[P3]
+
+**目录热更**：Pi 官方已有同源远端目录和版本化路由，后续优先复用该数据，避免从 Models.dev 重新翻译协议。建议 4 小时新鲜度、访问时后台检查、手动刷新、最后有效缓存与随包快照回退；网络不阻塞聊天和首屏。目录请求不携带模型服务 Key。[P4][P5]
+
+具体门槛：
+
+- 固定 SDK 版本参数，官方客户端通过 User-Agent 路由到版本化目录，z-pet 可显式发送 `pi-version=<locked-version>`；不默认获取只适配新 SDK 的模型。
+- `types=chat` 选择的是 typed representation，并不保证只返回 chat，必须在本地过滤 type 并验证完整 schema。
+- 上游远端模型可以包含新增 ID，但仅在当前已注册 provider、已支持 API、匹配的 endpoint profile 下进入执行目录。未知 api 不猜成 OpenAI；协议、endpoint、headers、auth 变化只进入差异，不能带着旧 Key 静默换目的地。
+- `withRemoteCatalog` 目前是 coding-agent 内部模块，非稳定公开 export；`pi-ai` 没有完整远端 catalog validator 的公开入口。首选推动上游提供小型公开包/入口；若采用本地薄 fetch/cache/validator，固定来源和许可，不能深 import 未公开文件或搬入整套 coding-agent 只为读目录。
+- 引用版本 + schema + ETag/Last-Modified + 摘要；校验失败保留旧数据；目录移除或不再收录不删除用户已保存模型。Pi Model 没有通用 lifecycle/status 字段，随包目录与远端 overlay 又采用合并，差集不能直接当作官方退役证据；只有取得明确来源才标“退役”。
+
+这项能让用户不升级 z-pet 也看到兼容新型号，但不更新可执行代码。新增协议/factory仍需要受测的应用升级。若热更 wrapper 演变成大型 model 转换器，停止扩展，继续锁版目录与上游 PR 路线。
+
+## 定期同步到底同步什么
+
+建议采用一个维护脚本入口与一个合并中的更新 PR，复用仓库 Gitea CI，不新增常驻后台服务。以下为建议配置，本轮不创建自动任务或 CI 凭据。
+
+| 频率 | 动作 | 交付 |
+| --- | --- | --- |
+| 每周一 10:00（Asia/Shanghai）及发版前手动触发 | 检查 Pi 稳定版，使用版本号与 lock integrity 固定依赖；同时读取 OpenCode 稳定版变更，标记值得回补的接入差异 | 一个候选升级 PR，没变化不通知 |
+| 每次候选升级 | 同步 pi-ai / pi-agent-core 兼容版本、生成新旧 provider/model/API 差异；检查 bundle 实际依赖、Node兼容、许可和运行资源 manifest | 可重复构建的候选资源与验收结果 |
+| 开启目录热更后 | 客户端按锁定 Pi 版本取兼容目录，4 小时新鲜度；SDK版本仍不变 | 只更新本地目录缓存，不自动启用模型 |
+| 每次遇到 provider 特例 | 优先修正接入配置或提交上游；临时本地补丁登记复核/退场条件 | 小范围可追溯例外 |
+
+只有已发布版本进入依赖候选，绝不运行时 `npm install latest`，不定时 cherry-pick OpenCode 内部文件，不自动跟随 dev。OpenCode 变更是比较信号，模型执行和数据主链仍为 Pi；相同能力不分别接两家目录再让应用处理冲突。
+
+脚本预期输出：旧/新 SDK 版本、目录生成时间、模型新增/移除或不再收录/元数据变化、API / endpoint / auth 相关变化、工件和许可差异、测试结果、人工核验项；官方退役另附证据。CI PR 写权限与 Secret 由维护者按现有治理配置；缺少写权限时先输出同格式报告和本地可运行命令，不为此修改仓库权限。
+
+升级门禁：`npm test`、`npm run build`、`npm run docs:check`，相关 native/worker contract，目标平台安装包自检。真实付费 provider smoke 复用既有受控验收和明确预算，不因每周检查而自动使用用户 Key。API/认证/端点变化要有针对性验收；全量门禁未绿不自动合并。
+
+## 为什么暂不把完整 OpenCode 设为默认引擎
+
+这不是因为已经用了 Pi 就不能换，而是当前证据显示它会引入另一组需要 z-pet 维护的产品边界。固定 OpenCode v1.19.3 有可用的 `serve` + 官方 HTTP/SDK，可接管更多目录、认证和执行；但它不是只有模型调用的轻库。[O1]
+
+- 自定义 `agent.prompt` 可替换 coding prompt，但请求仍注入环境和指令；message.system 只是追加。压缩、标题等内部调用也需验证普通陪伴语义。[O2]
+- 自定义 config directory 不是完整隔离；系统 managed 配置仍可覆盖，`PURE` 也不等于不加载所有本地工具。用户已有 OpenCode 配置与插件不能悄悄影响桌宠。[O3]
+- OpenCode 自己持有会话和 auth store，会新增与 z-pet 历史、备份、删除、多账号与 token 生命周期的适配；不能因它有 OAuth 就认为应用数据责任消失。
+- MCP 可以接桌宠工具，但该版本向 MCP 发送 name/arguments，不带可信 session/pet/call 身份；动作归属、取消和去重还需要宿主绑定。[O4]
+- 带来新的服务进程、端口/鉴权、跨平台二进制分发与数据库升级/回滚面，不能长期与 Pi 两套并行。
+
+推荐先完成 Pi 单执行层收敛。只有 Pi 仍无法提供必需能力，且 OpenCode 有公开、稳定的隔离/扩展边界时，才启动限量替代 PoC：纯陪伴真实出站 prompt、双账号隔离、图片、一项受控桌宠工具、取消不重复执行、会话删除/恢复、macOS/Windows随包运行、升级回滚全部验证。若必须持续 fork OpenCode 的配置/session/provider 内核才能达标，就不满足减负目标。通过后再选择替换 Pi，不能增加第五条永久生产路径。
+
+使用 OpenCode 时只通过公开 HTTP/SDK；其 core 包和 provider 内部源码不作为独立稳定 SDK。ACP 面向完整 agent，不能天然消除上述陪伴产品适配问题。[O1]
+
+## 最终验收清单
+
+- [ ] 正式桌面支持范围内，普通聊天、标题、图片、受控工具和连接 probe 进入同一个上游执行层。
+- [ ] z-pet 自有 provider wire/SSE 实现为零；任何尚存例外有明确范围、证据和退出条件，总任务不在例外未处置时宣称全部完成。
+- [ ] 新型号常规进入流程是更新上游目录/SDK，不是修改 TS 推荐数组、Rust parser 和前端特例。
+- [ ] 用户原 connectionId、modelId、endpoint、套餐、手填覆盖和会话归属保持；同名跨账号隔离，不导入用户 CLI 的隐式凭据。
+- [ ] 断网、目录坏数据、Key 失效、轮次取消、进程崩溃和升级失败可恢复，已开始请求不跨引擎重放。
+- [ ] 桌宠 persona、emoji、PetActionIntent、动作调度、工具权限、记忆与用户数据策略仍由 z-pet 决定。
+- [ ] 依赖/工件/许可/安装包与工程门禁通过，已删除的实现和测试不再被构建、路由或文档暗中引用。
+
+维护指标按每个 PR 记录：生产执行层数量、自有 wire adapter 数量、供应商专属 override 数量、手写型号数量、一次 SDK 升级需人工修改的文件/原因。目标是后续更新以依赖锁和生成产物为主，而不是承诺“永远零维护”。
+
+## 任务与决策归属
+
+- 本任务是整体收敛路线，当前位于 proposed；用户已确认“AI 尽量外部化”的原则，具体切片尚未实施。后续开工先将实际范围明确的切片设为 ready，不一次创建大量空子任务。
+- ZP-2026-0036 继续作为 provider/credential 接入切片的唯一现有任务，更新其过时基线；不要另建同职责的凭据系统。OAuth、secure store不阻塞前期API key执行收敛。
+- Pi 收敛落实 ADR 0001 / 0003，不推翻桌宠产品所有权；采用 Pi 同源目录也与“provider/model目录归Pi”一致。若完整 OpenCode/ACP 替代成为默认，另行记录替代 ADR，保留旧决策追溯。
+- 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
+
+## 来源与核验
+
+核验日期 2026-10-18（UTC+8）。Pi 官方源码固定 v1.3.0 / `71023aec1546d6d677a65669c5665c0927ce0dd0`；本机已安装同版本 pi-ai/pi-agent-core。OpenCode 固定 v1.19.3 / `e3c4eb242585dcd77be1a867391b7c25fd47ce52`。当前目录请求只读，无用户 Key；没有运行完整 OpenCode 原型，未把源码可行性当作已通过实机验收。
+
+- [P1] [Pi AI provider/Models、动态目录和认证契约](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/packages/ai/README.md)、[公开 Models 类型](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/packages/ai/src/models.ts)。本机快照生成时间为 2026-10-15T19:00:55.287Z；静态 provider 不自动刷新。
+- [P2] [Pi 官方模型生成器](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/packages/ai/scripts/generate-models.ts)、[官方目录发布工作流](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/.github/workflows/publish-model-catalog.yml)。
+- [P3] [Pi CredentialStore 类型](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/packages/ai/src/auth/types.ts)。
+- [P4] [Pi coding-agent 内部远端目录包装](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/packages/coding-agent/src/core/remote-catalog-provider.ts)、[ModelRuntime](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/packages/coding-agent/src/core/model-runtime.ts)。不把内部 loader 当公开 API，不只为读目录引入完整 coding-agent。
+- [P5] [Pi 目录表示与版本路由](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/scripts/model-catalog-protocol.ts)、[最低客户端版本](https://github.com/earendil-works/pi/blob/71023aec1546d6d677a65669c5665c0927ce0dd0/scripts/publish-model-catalog.mjs)。当日读取带 `pi-version=1.3.0` 的 OpenAI typed shard 成功，含 45 条模型，返回 ETag 和 Last-Modified；不代表其他 shard 已逐一验收。
+- [O1] [OpenCode server](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/web/src/content/docs/server.mdx)、[SDK 启动 helper](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/sdk/js/src/v2/server.ts)、[core package](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/core/package.json)。
+- [O2] [OpenCode prompt 合成](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/opencode/src/session/llm/request.ts#L57)、[环境注入](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/opencode/src/session/system.ts#L69)。
+- [O3] [OpenCode managed 配置](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/opencode/src/config/config.ts#L530)、[工具发现](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/opencode/src/tool/registry.ts#L184)。
+- [O4] [OpenCode MCP 工具调用](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/opencode/src/mcp/catalog.ts#L42)、[可信 tool hook](https://github.com/anomalyco/opencode/blob/e3c4eb242585dcd77be1a867391b7c25fd47ce52/packages/opencode/src/session/tools.ts#L393)。
+
+本轮经运行时边界、目录同步两路只读复核，修正了 OpenAI Responses 分期、目录按需导入、认证状态接线和 probe 预算。已生成任务索引，`npm run docs:check` 与 `git diff --check` 通过。方案初稿仅验证源码/API事实与文档引用，实际迁移、上游升级自动化、OAuth与热更验收均属于后续切片。
+
+2026-10-18 提交前验证：当前共享工作区 `npm test` 通过（344 个测试文件；4,396 项通过、1 项跳过），`npm run build` 通过（含 Pi worker 打包、TypeScript 和 Vite；保留既有大 chunk 提示），文档与 diff 检查通过。此结果不替代目标平台安装包或真实 provider 验收；本次提交仅包含本方案、目录维护调查、0036 事实修订及相关索引，并行 UI / 记忆调研改动不纳入。
