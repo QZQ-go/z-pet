@@ -996,7 +996,7 @@ export function createSuiteScopedGalleryItems(
 	);
 	return activeSuite.galleryItems
 		.filter((item) => !isSystemSuiteGalleryItem(item))
-		.filter((item) => item.assetId != null && !avatarDerivedAssetIds.has(item.assetId))
+		.filter((item) => !item.assetId || !avatarDerivedAssetIds.has(item.assetId))
 		.map((item) => ({
 			...item,
 			suiteId: activeSuite.id,

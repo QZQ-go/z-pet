@@ -8,7 +8,7 @@ import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	createStorageStub,
 	createTestAppearance,
-	openGalleryPanel,
+	openGalleryPanel as openGalleryPanelDefault,
 	openSuitePanel,
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
@@ -81,6 +81,11 @@ function switchGallerySource(
 
 	sourceSelect.value = filter;
 	sourceSelect.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function openGalleryPanel(root: HTMLElement): void {
+	openGalleryPanelDefault(root);
+	switchGallerySource(root, "user");
 }
 
 function expectActiveDefaultSuiteGalleryProjection(
@@ -280,6 +285,7 @@ describe("gallery-panel", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+		switchGallerySource(root, "user");
 
 		const galleryPanel = root.querySelector<HTMLElement>(
 			'[data-console-panel="gallery"]',
@@ -295,7 +301,7 @@ describe("gallery-panel", () => {
 
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-		// 默认来源是「用户资产」：只显示用户上传的 1 张，系统素材需切换来源。
+		// 显式筛选用户资产，只显示用户上传的 1 张。
 		expect(root.querySelector("[data-gallery-toolbar]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-toolbar-summary]")).toBeNull();
 		expect(root.querySelector("[data-gallery-search]")).not.toBeNull();
@@ -1046,6 +1052,7 @@ describe("gallery-panel", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+		switchGallerySource(root, "user");
 
 		const galleryPanel = root.querySelector<HTMLElement>(
 			'[data-console-panel="gallery"]',

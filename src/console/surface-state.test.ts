@@ -76,11 +76,11 @@ describe("console surface state", () => {
 		expect(state.getSnapshot().isDeletingGalleryItems).toBe(true);
 	});
 
-	it("defaults the gallery source filter to user assets with an empty search query", () => {
+	it("defaults the gallery source filter to all images with an empty search query", () => {
 		const state = createConsoleSurfaceState({ initialSection: "gallery" });
 		const snapshot = state.getSnapshot();
 
-		expect(snapshot.gallerySourceFilter).toBe("user");
+		expect(snapshot.gallerySourceFilter).toBe("all");
 		expect(snapshot.gallerySearchQuery).toBe("");
 	});
 
