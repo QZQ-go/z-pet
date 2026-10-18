@@ -83,9 +83,12 @@ describe("Pi resource distribution", () => {
   it("rebuilds identical resources from locked inputs and ships every recorded license", async () => {
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
-    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "0.85.1", protocolVersion: 6,
+    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "1.3.0", protocolVersion: 6,
       entrypoint: "worker.mjs", platform: process.platform, node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
-    expect(built.manifest.packages).toHaveLength(9);
+    expect(built.manifest.packages.map(({ name, version }) => `${name}@${version}`)).toEqual([
+      "@earendil-works/pi-agent-core@1.3.0", "@earendil-works/pi-ai@1.3.0",
+      "openai@7.19.0", "partial-json@0.1.7", "typebox@1.3.27",
+    ]);
     for (const [filename, record] of Object.entries(built.manifest.files)) {
       const bytes = await readFile(path.join(built.directory, filename));
       expect(bytes.length).toBe(record.bytes);
@@ -96,8 +99,17 @@ describe("Pi resource distribution", () => {
       expect(pkg.licenseFiles.length).toBeGreaterThan(0);
       for (const filename of pkg.licenseFiles) expect(built.manifest.files[filename]).toBeDefined();
     }
-    expect(await readFile(path.join(built.directory, "licenses/openai@6.40.0/src/internal/qs/LICENSE.md"), "utf8")).toContain("Nathan LaFreniere");
-    expect(await readFile(path.join(built.directory, "licenses/@earendil-works__pi-ai@0.85.1/LICENSE"), "utf8")).toContain("Copyright (c) 2025 Mario Zechner");
+    expect(await readFile(path.join(built.directory, "licenses/openai@7.19.0/src/internal/qs/LICENSE.md"), "utf8")).toContain("Nathan LaFreniere");
+    const parserLicense = await readFile(path.join(built.directory, "licenses/openai@7.19.0/src/_vendor/partial-json-parser/LICENSE"), "utf8");
+    expect(parserLicense).toContain("Copyright (c) 2023 Promplate Dev Team");
+    expect(parserLicense).toBe(await readFile(path.join(built.directory, "licenses/partial-json@0.1.7/LICENSE"), "utf8"));
+    expect(built.manifest.vendoredComponents).toContainEqual(expect.objectContaining({
+      name: "partial-json", within: "openai@7.19.0", version: "0.1.7; vendored and modified by OpenAI",
+      licenseFile: "licenses/openai@7.19.0/src/_vendor/partial-json-parser/LICENSE",
+    }));
+    const piLicense = await readFile(path.join(built.directory, "licenses/@earendil-works__pi-ai@1.3.0/LICENSE"));
+    expect(piLicense.toString()).toContain("Copyright (c) 2025 Mario Zechner");
+    expect(createHash("sha256").update(piLicense).digest("hex")).toBe("0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48");
     expect(await readdir(built.directory)).not.toContain("node_modules");
   });
 
@@ -105,7 +117,7 @@ describe("Pi resource distribution", () => {
     const result = await runWorker(directory, fileTools);
     expect(result.code, JSON.stringify(result)).toBe(0);
     expect(result.buffer).toBe("");
-    expect(result.frames[0]).toEqual({ version: 6, event: { type: "ready", sdk: "0.85.1", node: process.versions.node } });
+    expect(result.frames[0]).toEqual({ version: 6, event: { type: "ready", sdk: "1.3.0", node: process.versions.node } });
     expect(result.frames.at(-1)).toEqual({ version: 6, event: { type: "completed" } });
     expect(result.frames.filter((frame) => frame.event.type === "text-delta").map((frame) => frame.event.delta).join("")).toBe("standalone response");
     expect(result.frames.filter((frame) => frame.event.type === "tool-call")).toHaveLength(fileTools ? 1 : 0);

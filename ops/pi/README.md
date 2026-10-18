@@ -60,7 +60,7 @@ cannot borrow resources or sidecars from the original checkout.
 ## Manifest Contract
 
 `runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 6`,
-`sdkVersion: "0.85.1"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
+`sdkVersion: "1.3.0"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
 `target`, `executable: "zpet-node"` or `"zpet-node.exe"`, official `archiveSha256` and `licenseFile`.
@@ -164,6 +164,17 @@ reports the actual route and Node/resource prerequisites without credentials or
 network access, so the chat UI can explain unavailable file work. The worker
 uses Pi `Models` with a custom provider factory for user-configured compatible
 endpoints; Pi owns the wire protocol. Keyless connections send no auth header.
+
+Pi AI and Agent Core are pinned to 1.3.0. The stream adapter reads tool
+declarations from Pi's transcript system messages with `getCurrentTools` and
+appends a request-local `toolsRemoved` delta when budgets expire. Persona and
+history remain intact, and unspent tool groups remain available until their own
+budget or the 66-turn limit is reached. `finishTurn` replaces the removed
+`shouldStopAfterTurn` callback; error and aborted responses remain hard exits.
+The compatible provider no longer sends strict tool mode by default, so the
+worker retains complete raw JSON parsing, business argument validation and Pi's
+schema validation before every host call. SDK support for other providers or
+the separate durable harness does not expand this worker's accepted routes.
 
 No file-tool debug switch is required. Development-only pet-action suggestions
 remain independently gated with `--pi-pet-feedback`. A 120-second active-time

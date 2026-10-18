@@ -39,7 +39,7 @@ async function worker(mode, fileTools = false) {
   const lines = createInterface({ input: child.stdout });
   lines.on("line", (line) => frames.push(JSON.parse(line).event));
   child.once("close", () => { children.delete(child); lines.close(); });
-  await vi.waitFor(() => expect(frames[0]).toMatchObject({ type: "ready", sdk: "0.85.1", node: process.versions.node }), { timeout: 10_000 });
+  await vi.waitFor(() => expect(frames[0]).toMatchObject({ type: "ready", sdk: "1.3.0", node: process.versions.node }), { timeout: 10_000 });
   child.stdin.write(`${JSON.stringify(request(fileTools))}\n`);
   await vi.waitFor(() => expect(frames[1]).toEqual({ type: "text-delta", delta: "started" }), { timeout: 10_000 });
   return { child, exited, frames, stderr: () => stderr };
@@ -182,7 +182,7 @@ describe("Pi worker process lifecycle", () => {
     lines.on("line", (line) => frames.push(JSON.parse(line).event));
     let pid;
     try {
-      await vi.waitFor(() => expect(frames.at(-1)).toEqual({ type: "text-delta", delta: "started" }));
+      await vi.waitFor(() => expect(frames.at(-1)).toEqual({ type: "text-delta", delta: "started" }), { timeout: 10_000 });
       pid = frames[0].pid;
       expect(pid).toBeGreaterThan(0);
       parent.kill("SIGKILL");

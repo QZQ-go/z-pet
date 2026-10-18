@@ -40,7 +40,7 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
   const deadline = createActiveDeadline(abort, deadlineMs);
   const input = createWorkerInput(process.stdin, controller, emit, (pending) => pending ? deadline.pause() : deadline.resume());
   try {
-    await emit({ type: "ready", sdk: "0.85.1", node: process.versions.node });
+    await emit({ type: "ready", sdk: "1.3.0", node: process.versions.node });
     const request = await input.readRequest();
     diagnostic.registerSecret(request.apiKey);
     diagnostic("worker.request", { model: request.model, messageCount: request.messages.length, fileTools: request.fileTools, webSearch: false, petFeedback: request.petFeedback, appTools: request.appTools });

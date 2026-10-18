@@ -414,8 +414,8 @@ impl TextStream {
         }
         match ready?.event {
             Event::Ready { sdk, node }
-                if sdk == "0.85.1" && super::pi_runtime::supported_version(&format!("v{node}")) => {
-            }
+                if sdk == super::pi_runtime::SDK_VERSION
+                    && super::pi_runtime::supported_version(&format!("v{node}")) => {}
             _ => {
                 return Err(AiNativeChatError::with_stage(
                     "pi-ready-invalid",

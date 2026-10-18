@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { boundedResponse, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 
 const input = () => ({
@@ -223,6 +223,62 @@ describe("Pi executor", () => {
     const calls = Array.from({ length: MAX_TOOL_CALLS + 1 }, () => ({ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"}' }));
     expect((await runTurn(toolInput(), () => {}, { fetchImpl: async () => toolResponse(calls), executeTool })).type).toBe("error");
     expect(executeTool).not.toHaveBeenCalled();
+  });
+
+  it("preserves persona, history and unspent tools when a transcript tool budget expires", async () => {
+    const executeTool = vi.fn(async () => ({ ok: false, code: "permission-denied" }));
+    let initialNames;
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const names = (body.tools ?? []).map((tool) => tool.function.name);
+      initialNames ??= names;
+      const prompt = body.messages[0].content;
+      expect(prompt).toContain("Persona");
+      expect(prompt).toContain("Workspace: /pet-space");
+      expect(body.messages.filter((message) => message.role === "system")).toHaveLength(1);
+      expect(body.messages.some((message) => message.content === "Earlier")).toBe(true);
+      expect(body.messages.some((message) => message.content === "History")).toBe(true);
+      if (fetchImpl.mock.calls.length <= 8) {
+        expect(names).toEqual(initialNames);
+        return toolResponse([{ name: "web_search", arguments: '{"query":"fixture"}' }]);
+      }
+      expect(names).toEqual(initialNames.filter((name) => name !== "web_search"));
+      expect(names).toEqual(expect.arrayContaining(["read", "suggest_pet_action", "app_list_capabilities"]));
+      expect(body.messages.filter((message) => message.role === "tool")).toHaveLength(8);
+      expect(prompt.match(/Available tool budget is exhausted/g)).toHaveLength(1);
+      return response(delta("Search budget exhausted; other tools remain available.") + done);
+    });
+    expect(await runTurn({ ...toolInput(), webSearch: true, petFeedback: true, appTools: true }, () => {}, { fetchImpl, executeTool }))
+      .toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(8);
+    expect(fetchImpl).toHaveBeenCalledTimes(9);
+  });
+
+  it.each([false, true])("enforces the last model turn across independent tool budgets (extra call=%s)", async (extraCall) => {
+    const executeTool = vi.fn(async (name) => name === "suggest_pet_action"
+      ? { ok: true, code: "accepted" } : { ok: true, code: "created", bytes: 5 });
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const turn = fetchImpl.mock.calls.length;
+      const body = JSON.parse(init.body);
+      expect(turn).toBeLessThanOrEqual(MAX_MODEL_TURNS);
+      if (turn <= MAX_TOOL_CALLS) return toolResponse();
+      if (turn === MAX_TOOL_CALLS + 1) {
+        const names = body.tools.map((tool) => tool.function.name);
+        expect(names).not.toContain("create_text_file");
+        expect(names).toContain("suggest_pet_action");
+        return toolResponse([{ name: "suggest_pet_action", arguments: '{"actionToken":"expression-happy"}' }]);
+      }
+      expect(body.tools ?? []).toEqual([]);
+      expect(body.messages[0].content).toContain("Persona");
+      expect(body.messages.filter((message) => message.role === "tool")).toHaveLength(MAX_MODEL_TURNS - 1);
+      return extraCall ? toolResponse([{ name: "app_list_capabilities", arguments: "{}" }])
+        : response(delta("All bounded work finished.") + done);
+    });
+    const result = await runTurn({ ...toolInput(), petFeedback: true, appTools: true }, () => {}, { fetchImpl, executeTool });
+    expect(result.type).toBe(extraCall ? "error" : "completed");
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_MODEL_TURNS);
+    expect(executeTool).toHaveBeenCalledTimes(MAX_TOOL_CALLS + 1);
+    expect(executeTool.mock.calls.some(([name]) => name === "app_list_capabilities")).toBe(false);
   });
 
   it("does not accept pre-tool text in place of a final assistant reply", async () => {

@@ -2,11 +2,13 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-09-27（应用工具改为下划线命名）
+> 最后更新：2026-10-18（ZP-2026-0128：Pi SDK 1.3.0 与 transcript / 停止钩子迁移）
 
 ## 所有权与支持范围
 
-Pi AI / Agent Core 0.85.1 承担一次请求内的模型 HTTP / SSE 调用和 Agent loop。z-pet 拥有会话、人格与上下文、凭据、请求身份与取消、工具授权和桌宠表现，不加载完整 coding-agent、Pi 配置、技能或外部会话。
+Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Agent loop。z-pet 拥有会话、人格与上下文、凭据、请求身份与取消、工具授权和桌宠表现，不加载完整 coding-agent、Pi 配置、技能或外部会话。
+
+1.3.0 的 stream function 接收 `TranscriptContext`：system prompt 与工具声明位于 `messages` 内。预算过滤使用 Pi 的 `getCurrentTools` 解析当前声明，再添加仅本次请求可见的 system `toolsRemoved` delta；不会丢失人格、历史或其他未耗尽工具，也不向持久历史累积预算提示。旧 `shouldStopAfterTurn` 已迁移为 `finishTurn`，正常停止返回 `{ action: "end" }`；错误和取消继续硬退出。generic Chat Completions 不默认发送 `function.strict`，因此原始参数 JSON 完整性、业务白名单与 SDK schema 校验仍全部保留。
 
 当前支持 macOS 13.5 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 约束 macOS 的芯片范围，不排除 Windows；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。默认配置为 auto：当前桌宠的兼容 Chat Completions 纯文本流请求，在 Node 与资源自检通过后使用 Pi 文件、终端与公共网页搜索工具。显式 native 配置可回滚。前提不满足时保留普通聊天，能力查询返回具体缺项；已开始执行后的失败不会重放到其他执行器。
 
@@ -57,6 +59,8 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 `pi_runtime.rs` 使用 Tauri resource directory；release、macOS debug `.app` 和移出 Cargo 开发输出目录的 Windows debug 应用均不允许源码回退。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、协议版本、SDK 版本、entrypoint、文件长度和 SHA-256；JSONL ready 再确认协议与 SDK 版本。Windows 的 Node 探测与 worker 使用隐藏子进程，不弹出终端窗口。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
 
 第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行前的维护者审阅已于 2026-09-26 通过，见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
+
+1.3.0 资源实际分发五个 npm 包：Pi AI、Pi Agent Core、OpenAI 7.19.0、partial-json 0.1.7 和 typebox 1.3.27。Pi Telemetry 虽是安装依赖但不贡献 bundle 字节，Chord / ignore / yaml 也不再分发。构建比对已核验的版本、许可和 npm integrity 清单；Pi npm 包缺少 LICENSE 的部分由官方 v1.3.0 标签的完整 MIT 文本补齐。资源 manifest、worker ready 与 native SDK 版本检查必须一起升级，旧 0.85.1 资源和握手被拒绝。此次代码验收不替代新安装包的 Windows 实机、正式签名与发布验收。
 
 ## 请求与进程生命周期
 

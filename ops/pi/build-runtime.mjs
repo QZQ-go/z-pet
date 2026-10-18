@@ -10,7 +10,7 @@ import { NODE_TARGETS, prepareNodeRuntime } from "./prepare-node-runtime.mjs";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = fileURLToPath(new URL("./third-party/", import.meta.url));
 export const DEFAULT_OUTPUT = path.join(ROOT, "src-tauri/resources/pi");
-const SDK_VERSION = "0.85.1";
+const SDK_VERSION = "1.3.0";
 const sha256 = (content) => createHash("sha256").update(content).digest("hex");
 const json = async (filename) => JSON.parse(await readFile(filename, "utf8"));
 const portable = (filename) => filename.split(path.sep).join("/");
@@ -88,7 +88,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
     const approval = reviewed.get(metadata.name);
     const lockEntry = lock.packages[portable(path.relative(ROOT, directory))];
     if (!approval || approval.version !== metadata.version || approval.license !== metadata.license
-      || lockEntry?.version !== metadata.version || !lockEntry.integrity) {
+      || lockEntry?.version !== metadata.version || !lockEntry.integrity || approval.integrity !== lockEntry.integrity) {
       throw new Error(`Unreviewed or unlocked runtime dependency: ${metadata.name}@${metadata.version}`);
     }
     const prefix = `licenses/${metadata.name.replaceAll("/", "__")}@${metadata.version}`;

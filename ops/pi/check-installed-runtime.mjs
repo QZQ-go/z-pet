@@ -30,6 +30,7 @@ try {
   mkdirSync(path.join(home, ".zpet"), { recursive: true, mode: 0o700 });
   const resources = path.join(copy, "Contents/Resources/pi");
   const manifest = JSON.parse(readFileSync(path.join(resources, "runtime-manifest.json"), "utf8"));
+  assert.equal(manifest.sdkVersion, "1.3.0");
   assert.equal(manifest.node.bundled, true);
   assert.equal(manifest.node.executable, "zpet-node");
   const bundledNode = path.join(copy, "Contents/MacOS/zpet-node");
@@ -49,7 +50,7 @@ try {
     assert.equal(result.error, undefined, label);
     assert.equal(result.status, expected ? 1 : 0, `${label}: ${result.stdout}`);
     const value = JSON.parse(result.stdout);
-    assert.deepEqual(value, { backend: "pi", sdkVersion: "0.85.1", ok: !expected, errorKind: expected });
+    assert.deepEqual(value, { backend: "pi", sdkVersion: "1.3.0", ok: !expected, errorKind: expected });
     assert.equal(result.stderr, "", label);
     records.push({ check: label, ok: true, elapsedMs: Math.round(performance.now() - started) });
   }
@@ -115,6 +116,8 @@ try {
   const manifestPath = path.join(resources, "runtime-manifest.json");
   writeFileSync(manifestPath, JSON.stringify({ ...manifest, node: { ...manifest.node, target: "wrong-platform" } }));
   check("wrong-runtime-architecture", undefined, "pi-runtime-invalid");
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, sdkVersion: "0.85.1" }));
+  check("old-runtime-sdk-version", undefined, "pi-runtime-invalid");
   writeFileSync(manifestPath, JSON.stringify(manifest));
   writeFileSync(path.join(resources, "worker.mjs"), "corrupt");
   check("damaged-bundle", nodes[0], "pi-runtime-invalid");
