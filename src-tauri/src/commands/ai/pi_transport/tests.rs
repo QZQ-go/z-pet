@@ -397,6 +397,26 @@ async fn protocol_streams_and_requires_clean_exit() {
 }
 
 #[tokio::test]
+async fn rejects_an_old_sdk_ready_handshake_before_sending_a_request() {
+    let directory =
+        std::env::temp_dir().join(format!("zpet-pi-old-sdk-ready-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let script = directory.join("worker.mjs");
+    std::fs::write(
+        &script,
+        r#"process.stdout.write('{"version":6,"event":{"type":"ready","sdk":"0.85.1","node":"24.0.0"}}\n');"#,
+    )
+    .unwrap();
+    let error = TextStream::spawn(Path::new("node"), &script, b"{}", false, false, false)
+        .await
+        .err()
+        .expect("old SDK workers must fail before a request is sent");
+    assert_eq!(error.kind, "pi-ready-invalid");
+    assert_eq!(error.failure_stage, "worker-start");
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[tokio::test]
 async fn rejects_untrusted_frames_and_maps_sanitized_error() {
     for mode in [
         "oversized",
@@ -663,7 +683,7 @@ async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::pa
 import {createInterface} from 'node:readline';
 const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();
 const emit=event=>process.stdout.write(JSON.stringify({version:6,event})+'\n');
-emit({type:'ready',sdk:'0.85.1',node:'24.0.0'});
+emit({type:'ready',sdk:'1.3.0',node:'24.0.0'});
 const args=JSON.parse((await lines.next()).value);
 for(let i=1;i<=9;i++){
   emit({type:'tool-call',id:`tool-${i}`,name:'web_search',arguments:args});

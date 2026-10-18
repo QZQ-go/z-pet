@@ -4,7 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const emit = (event) => process.stdout.write(`${JSON.stringify({ version: 6, event })}\n`);
-emit({ type: "ready", sdk: "0.85.1", node: "24.0.0" });
+emit({ type: "ready", sdk: "1.3.0", node: "24.0.0" });
 const { mode, args, question } = JSON.parse((await lines.next()).value);
 if (mode === "skills-list-then-load") {
   if (typeof question !== "string" || question.includes("$")) process.exit(1);

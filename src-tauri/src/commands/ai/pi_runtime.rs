@@ -10,6 +10,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
 static RESOURCE_DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
+pub(super) const SDK_VERSION: &str = "1.3.0";
 
 fn bundled_target() -> Option<(&'static str, &'static str)> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
@@ -84,7 +85,7 @@ pub(crate) fn check_installed_runtime() -> bool {
     println!(
         "{}",
         serde_json::json!({
-            "ok": ok, "backend": "pi", "sdkVersion": "0.85.1",
+            "ok": ok, "backend": "pi", "sdkVersion": SDK_VERSION,
             "errorKind": result.err().map(|error| error.kind),
         })
     );
@@ -270,7 +271,7 @@ fn read_manifest(directory: &Path) -> Result<Manifest, AiNativeChatError> {
             .map_err(|_| invalid())?;
     if manifest.schema_version != 1
         || manifest.protocol_version != 6
-        || manifest.sdk_version != "0.85.1"
+        || manifest.sdk_version != SDK_VERSION
         || manifest.entrypoint != "worker.mjs"
     {
         return Err(invalid());
@@ -512,6 +513,30 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
+    #[test]
+    fn rejects_manifests_with_a_different_sdk_version() {
+        let directory =
+            std::env::temp_dir().join(format!("zpet-pi-sdk-manifest-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("runtime-manifest.json");
+        let mut manifest = serde_json::json!({
+            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": SDK_VERSION,
+            "entrypoint": "worker.mjs", "files": {}, "node": { "bundled": false }
+        });
+        std::fs::write(&path, manifest.to_string()).unwrap();
+        assert!(read_manifest(&directory).is_ok());
+        for sdk_version in ["0.85.1", "1.3.1"] {
+            manifest["sdkVersion"] = serde_json::json!(sdk_version);
+            std::fs::write(&path, manifest.to_string()).unwrap();
+            assert_eq!(
+                read_manifest(&directory).err().unwrap().kind,
+                "pi-runtime-invalid",
+                "{sdk_version}"
+            );
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[tokio::test]
     async fn generated_private_node_matches_the_manifest_without_a_system_runtime() {
         if !supported_platform() {
@@ -547,7 +572,7 @@ mod tests {
         std::fs::create_dir_all(&resources).unwrap();
         std::fs::create_dir_all(node.parent().unwrap()).unwrap();
         let manifest = serde_json::json!({
-            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": "0.85.1",
+            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": SDK_VERSION,
             "entrypoint": "worker.mjs", "files": {},
             "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": binary_name }
         });

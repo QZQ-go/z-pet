@@ -173,7 +173,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
   };
-  const { createModels, createProvider, envApiKeyAuth } = await import("@earendil-works/pi-ai");
+  const { createModels, createProvider, envApiKeyAuth, getCurrentTools } = await import("@earendil-works/pi-ai");
   const models = createModels({ authContext: { env: {} } });
   // A user-configured compatible endpoint has no Pi catalog identity. Register it through Pi's
   // provider factory; SDK wire behavior and auth resolution still stay inside Models.
@@ -259,15 +259,23 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     },
     streamFn: (selected, context, options) => {
       modelTurns++;
-      const availableTools = context.tools.filter((tool) =>
+      const declaredTools = getCurrentTools(context.messages);
+      const availableTools = declaredTools.filter((tool) =>
         modelTurns < MAX_MODEL_TURNS
         && !((FILE_TOOL_NAMES.includes(tool.name) || tool.name === WEB_SEARCH_TOOL_NAME) && workToolCalls >= MAX_TOOL_CALLS)
         && !(tool.name === WEB_SEARCH_TOOL_NAME && searchToolCalls >= MAX_SEARCH_CALLS)
         && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1)
         && !(APP_TOOL_NAMES.includes(tool.name) && appToolCalls >= MAX_APP_TOOL_CALLS));
-      const availableContext = availableTools.length === context.tools.length
+      // Pi 1.x streams carry prompts and declarations in system messages. A
+      // transcript delta removes spent tools without replacing persona/history.
+      const availableNames = new Set(availableTools.map((tool) => tool.name));
+      const availableContext = availableTools.length === declaredTools.length
         ? context
-        : { ...context, tools: availableTools, systemPrompt: `${context.systemPrompt}\nAvailable tool budget is exhausted. Give your final response without another unavailable tool call.` };
+        : { messages: [...context.messages, {
+          role: "system", content: "Available tool budget is exhausted. Give your final response without another unavailable tool call.",
+          toolsRemoved: declaredTools.filter((tool) => !availableNames.has(tool.name)).map((tool) => ({ name: tool.name })),
+          timestamp: Date.now(),
+        }] };
       return models.streamSimple(selected, availableContext, {
         ...options, apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: 8192, maxRetries: 0, timeoutMs: 120000,
         headers: { ...(request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
@@ -301,7 +309,11 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       || (APP_TOOL_NAMES.includes(toolCall.name) && (!request.appTools || appToolCalls >= MAX_APP_TOOL_CALLS))
       || ![...FILE_TOOL_NAMES, WEB_SEARCH_TOOL_NAME, PET_ACTION_TOOL_NAME, ...APP_TOOL_NAMES].includes(toolCall.name)
       ? { block: true, reason: "Tool execution is unavailable.", terminate: true } : undefined,
-    shouldStopAfterTurn: () => failed || !hasTools || signal?.aborted || modelTurns >= MAX_MODEL_TURNS,
+    finishTurn: ({ message }) => {
+      // Pi hard-exits errors/aborts; preserve the old normal-turn-only stop hook.
+      if (message.stopReason === "error" || message.stopReason === "aborted") return;
+      if (failed || !hasTools || signal?.aborted || modelTurns >= MAX_MODEL_TURNS) return { action: "end" };
+    },
   });
   agent.subscribe(async (event) => {
     if (event.type === "message_start" && event.message.role === "assistant") {
