@@ -16,7 +16,7 @@
 
 ## 当前对标基线
 
-2026-10-18 专项决定：AI 设置 UI 与配置产品流程优先采用 OpenBitFun 已发布版本，避免在基础设置功能上重复设计；证据见 [采用调查](./reports/ai-settings-openbitfun-adoption-2026-10-18.md)，开发与复核见 [ZP-2026-0127](../tasks/verifying/ZP-2026-0127-ai-settings-openbitfun-adoption.md)。这不改变其他 Agent 领域或外部协议事实的对标范围。
+2026-10-18 专项决定：AI 设置 UI 与配置产品流程优先采用 OpenBitFun 已发布版本，避免在基础设置功能上重复设计；证据见 [采用调查](./reports/ai-settings-openbitfun-adoption-2026-10-18.md)，实现、验收与维护者批准见 [ZP-2026-0127](../tasks/done/ZP-2026-0127-ai-settings-openbitfun-adoption.md)。这不改变其他 Agent 领域或外部协议事实的对标范围。
 
 [ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md)（2026-09-29 增补）将 OpenBitFun、OpenClaw、OpenCode、智谱 ZCode 定为 Agent 产品与架构的一级开源对标。分别重点观察桌面 Agent 工作台与会话投影、长驻 Gateway / 工作空间 / 权限与后台任务、Agent loop / 持久化 / 日志和终端工作流、provider 账号连接 / 订阅与通用 endpoint 区分 / 首启配置与远端模型权限。涉及流式性能、工具生命周期、恢复或诊断时，优先从前三类实现取证；涉及 provider 账号连接与订阅 endpoint 时优先从 ZCode 取证。
 

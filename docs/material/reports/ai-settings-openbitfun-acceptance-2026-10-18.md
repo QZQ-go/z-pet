@@ -1,6 +1,6 @@
 # AI 设置 OpenBitFun 采用验收（2026-10-18）
 
-关联任务：[ZP-2026-0127](../../tasks/verifying/ZP-2026-0127-ai-settings-openbitfun-adoption.md)。本报告记录实现与自动验收；整体产品流程仍待维护者复核，不代表正式发布或收费服务商验收。
+关联任务：[ZP-2026-0127](../../tasks/done/ZP-2026-0127-ai-settings-openbitfun-adoption.md)。本报告记录实现与自动验收；维护者于 2026-10-18 明确批准合入 `dev` 并安全清理，任务已进入 `done`。最终集成结果见 [PR #28](https://qzq.zone/gitea/QZQ/z-pet/pulls/28)；正式发布和收费服务商另行验收。
 
 ## 版本与环境
 
@@ -19,7 +19,7 @@
 - `npm run docs:check`、`git diff --check`：通过；任务状态移动后重新生成索引并复查。
 - `npm run ops:ai-release-e2e`：11 个动作全部通过，363 项 renderer / native 检查、36 项编排检查，退出码 0。编排契约测试另有 32 项通过。
 
-最终原生回执为本机忽略目录 `local/e2e/ai-release-e2e/2026-10-18T13-47-42-751Z/report.json` 和 `report.md`。构建开始时记录 `8536e4b8 + workingTreeDirty=true`，其产品源码随后完整提交为 `66bd6bb0`；构建开始后没有再改产品源码。回执、普通截图和日志仅本机暂存，可在任务合并后清理，本报告永久保留脱敏结论与复现方法。
+最终原生回执生成于任务工作树的忽略目录 `local/e2e/ai-release-e2e/2026-10-18T13-47-42-751Z/`。原始 `report.json`、`report.md` 和 `full-test-bounded.log` 已转存到主工作区（非任务工作树）的忽略目录 `local/e2e/ZP-2026-0127-2026-10-18/`，逐文件 SHA-256 核对一致；清理后从该目录读取原始证据。构建开始时记录 `8536e4b8 + workingTreeDirty=true`，产品源码随后完整提交为 `66bd6bb0`；构建开始后没有再改产品源码。本报告永久保留脱敏结论与复现方法。
 
 | 原生动作 | 检查数 | 结果与主要边界 |
 | --- | ---: | --- |
@@ -56,7 +56,7 @@
 - 管理服务窗口 Escape 关闭并返回入口；更多菜单 Escape 返回原触发器。560×420 的菜单边界为 `x=120..250, y=293.5..331.5`，未越出 viewport。
 - 空池、单模型 DeepSeek、多账号同名模型、停用 / 失败成员、保留 Key 的零模型服务、快捷多选、手动添加与模型编辑均通过真实页面场景或对应 DOM 交互测试覆盖。
 
-最终截图本机位于 `local/e2e/ai-final-pool-<width>-<theme>.png`、`ai-final-form-<width>-<theme>.png`；菜单、服务窗口、固定页头另有临时截图，不提交 Git。
+最终截图曾生成于任务工作树的 `local/e2e/ai-final-pool-<width>-<theme>.png`、`ai-final-form-<width>-<theme>.png`；菜单、服务窗口、固定页头另有临时截图。截图不提交 Git，将随任务工作树安全清理删除，不承诺清理后仍可访问；表中的度量、观察结论与复现入口永久保留。
 
 ## 产品矩阵与修复
 
@@ -83,4 +83,5 @@
 - 未执行 DComp、Windows / Linux 实机验收；本任务默认门禁为 macOS WebView。
 - 未修改 Tauri 权限、正式发布配置或用户日常 AppLocalData；没有清空用户配置或重建凭据库。
 - UI 可单独回退，必须保留 `8536e4b8` 的成员与显式空数组兼容修复；不承诺整体降级到旧 normalization 后仍有相同删空语义。
-- 任务保持 `verifying`，等待维护者复核完整流程后再进入 `done`。
+- 2026-10-18 维护者明确回复「好，合到dev然后进行安全清理吧」，批准合入 `dev` 与安全清理，任务移入 `done`。
+- 合入入口：[PR #28](https://qzq.zone/gitea/QZQ/z-pet/pulls/28)，保留最终合并提交与状态。

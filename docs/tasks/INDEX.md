@@ -10,7 +10,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0125](./verifying/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-18 |
-| [ZP-2026-0127](./verifying/ZP-2026-0127-ai-settings-openbitfun-adoption.md) | AI 设置全面采用 OpenBitFun 模型池与配置流程 | 2026-10-18 |
 | [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-10 |
 | [ZP-2026-0112](./verifying/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-10 |
 | [ZP-2026-0098](./verifying/ZP-2026-0098-z-pet-tool-submodule-removal.md) | 移除 tools/z-pet-tool 子模块，工具链转为独立仓库 | 2026-10-02 |
@@ -62,6 +61,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0127](./done/ZP-2026-0127-ai-settings-openbitfun-adoption.md) | AI 设置全面采用 OpenBitFun 模型池与配置流程 | 2026-10-18 |
 | [ZP-2026-0124](./done/ZP-2026-0124-retire-pause-tilt-expression-template.md) | 退役停顿歪头弹出并收敛表情默认模板 | 2026-10-17 |
 | [ZP-2026-0123](./done/ZP-2026-0123-pop-and-settle-template-consolidation.md) | 单次弹起动作模板三合一：弹起回落 | 2026-10-16 |
 | [ZP-2026-0097](./done/ZP-2026-0097-ui-architecture-convergence-roadmap.md) | UI 架构收敛与可替换主题路线 | 2026-10-13 |
