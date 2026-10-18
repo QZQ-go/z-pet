@@ -95,7 +95,7 @@
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 8px;
-  background: var(--pet-ui-surface-strong);
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-editor-material-pool__thumb img {
@@ -173,7 +173,7 @@
   padding: 6px;
   box-sizing: border-box;
   border-radius: 7px;
-  background: var(--pet-ui-surface-strong);
+  background: var(--pet-ui-surface-media-stage);
   object-fit: contain;
   object-position: center;
 }

@@ -67,6 +67,9 @@
   --pet-ui-surface-raised: var(--pet-ui-surface);
   --pet-ui-surface-hover: var(--pet-ui-surface-strong);
   --pet-ui-surface-inset: var(--pet-ui-surface-soft);
+  /* 素材舞台：角色图片预览 / 缩略图 / 画布节点的统一底色，默认即主题 surface
+     （浅色纯白；深色比页面与卡内嵌套面提亮半级），页面不再各自决定。 */
+  --pet-ui-surface-media-stage: var(--pet-ui-surface);
   /* 代码内容采用固定深色表面，两主题保持可读对比。 */
   --pet-ui-code-surface: #1d1d1f;
   --pet-ui-code-text: #ffffff;
@@ -159,6 +162,7 @@
   --pet-ui-surface-raised: var(--pet-ui-surface);
   --pet-ui-surface-hover: var(--pet-ui-surface-strong);
   --pet-ui-surface-inset: var(--pet-ui-surface-soft);
+  --pet-ui-surface-media-stage: var(--pet-ui-surface);
   /* 代码内容采用固定深色表面，两主题保持可读对比。 */
   --pet-ui-code-surface: #1d1d1f;
   --pet-ui-code-text: #ffffff;

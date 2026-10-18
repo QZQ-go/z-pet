@@ -179,7 +179,7 @@
 	overflow: hidden;
 	border: 1px solid var(--pet-action-workflow-hairline);
 	border-radius: 8px;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__runtime-stage img {
@@ -799,7 +799,7 @@
 	overflow: hidden;
 	border: 1px solid var(--pet-action-workflow-hairline);
 	border-radius: 8px;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__hub-stage img {
@@ -982,7 +982,7 @@ button.pet-action-workflow__node:focus-visible {
 	border-radius: 8px;
 	object-fit: contain;
 	object-position: center bottom;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__node--action .pet-action-workflow__node-cover--empty {
@@ -1023,7 +1023,7 @@ button.pet-action-workflow__node:focus-visible {
 	padding: 2px;
 	border: 1px solid var(--pet-ui-border);
 	border-radius: 6px;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 	cursor: pointer;
 	overflow: hidden;
 }
@@ -1162,7 +1162,7 @@ button.pet-action-workflow__node:focus-visible {
 	overflow: hidden;
 	border: 1px solid var(--pet-action-workflow-hairline);
 	border-radius: 10px;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__preview-stage img {

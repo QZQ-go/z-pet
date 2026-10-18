@@ -17,7 +17,7 @@
   padding: 12px;
   border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-ui-surface-soft);
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-console-asset-card__preview-button {
@@ -307,7 +307,6 @@
 
 .pet-gallery-card__preview {
   aspect-ratio: 1 / 1;
-  background: var(--pet-ui-surface);
 }
 
 .pet-gallery-card__preview-button {

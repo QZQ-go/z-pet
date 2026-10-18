@@ -61,6 +61,7 @@ window-chrome.css
 | 侧栏背景 | `--pet-ui-sidebar-bg` | `#fbfbf8` | 设置类 shell 侧栏和低噪音导航区 |
 | Surface | `--pet-ui-surface` | `#ffffff` | 内容面、卡片和表单基础底色 |
 | Strong / soft surface | `--pet-ui-surface-strong` / `--pet-ui-surface-soft` | `#eeeee9` / `#f0f0ec` | hover、inset、选中弱背景和状态 chip |
+| 素材舞台底 | `--pet-ui-surface-media-stage` | 默认 `var(--pet-ui-surface)`（浅色纯白，深色 `#2c302d` 比周围提亮半级） | 角色图片预览、缩略图和画布节点的统一底色；页面不再各自决定素材底 |
 | 主文本 | `--pet-ui-text` | `#242421` | 标题、正文和主要控件文本 |
 | 弱文本 | `--pet-ui-text-muted` / `--pet-ui-text-subtle` | `rgba(36, 36, 33, 0.66)` / `rgba(36, 36, 33, 0.46)` | 摘要、说明和低频辅助信息 |
 | 边界 | `--pet-ui-border` / `--pet-ui-border-strong` | `rgba(36, 36, 33, 0.09)` / `rgba(36, 36, 33, 0.16)` | hairline、控件边界和 selected 边界 |
@@ -69,7 +70,7 @@ window-chrome.css
 
 这套色卡以默认灰色桌宠的灰底气质为基础，用青绿色提供轻微生命感和项目识别度。新增 shared token 或长期 surface 不应重新引入 Apple Blue 作为默认交互色。
 
-`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`action-solid/solid-hover/solid-pressed`、`on-action`、`status-danger/success/warning`、`code-surface/code-text`、overlay / scrim、field、focus 和 shadow token（含独立的 `shadow-tooltip`）。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。实心图标操作（如聊天发送 / 停止）使用 `action-solid` 三档底色搭配 `on-action` 文字；`code-surface` / `code-text` 是双主题同值的深底浅字代码配对，tooltip 阴影为独立 token，不从内容色派生。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供；`:root[data-pet-theme="dark"]` 提供同一 canonical key 闭集的暖中性深色值。深色中亮青绿用于文本与焦点，实心主操作使用独立的较深 `action-primary` 底色搭配白色 `on-action`，不能把亮色文本直接当作按钮底色。主题偏好在应用级保存，不写入套组或 `.zpet`。运行时仅改变根 `data-pet-theme`，`color-scheme` 限定 `#app` 子树，html / body / #app 背景保持透明；2026-10-13 的浏览器、原生九视图、透明合成和剩余 surface 验收见 [UI 架构收敛验收报告](../material/reports/ui-architecture-acceptance-2026-10-13.md)；0097.4 与 .5 已完成本轮可验收范围，正式供应商 / 备份恢复 / DComp 保持非目标。
+`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset/media-stage`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`action-solid/solid-hover/solid-pressed`、`on-action`、`status-danger/success/warning`、`code-surface/code-text`、overlay / scrim、field、focus 和 shadow token（含独立的 `shadow-tooltip`）。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。实心图标操作（如聊天发送 / 停止）使用 `action-solid` 三档底色搭配 `on-action` 文字；`code-surface` / `code-text` 是双主题同值的深底浅字代码配对，tooltip 阴影为独立 token，不从内容色派生。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供；`:root[data-pet-theme="dark"]` 提供同一 canonical key 闭集的暖中性深色值。深色中亮青绿用于文本与焦点，实心主操作使用独立的较深 `action-primary` 底色搭配白色 `on-action`，不能把亮色文本直接当作按钮底色。主题偏好在应用级保存，不写入套组或 `.zpet`。运行时仅改变根 `data-pet-theme`，`color-scheme` 限定 `#app` 子树，html / body / #app 背景保持透明；2026-10-13 的浏览器、原生九视图、透明合成和剩余 surface 验收见 [UI 架构收敛验收报告](../material/reports/ui-architecture-acceptance-2026-10-13.md)；0097.4 与 .5 已完成本轮可验收范围，正式供应商 / 备份恢复 / DComp 保持非目标。
 
 普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、选择菜单、聊天快捷操作和浮动入口。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
 
@@ -189,7 +190,7 @@ http://localhost:1420/?view=playground&demo=ui-governance&frame=standalone
 - 套组管理保留 active suite toolbar、资源 row list、导入 / 导出和套组状态语义。
 - 动作编辑保留 action group list、preview / inspector、动作字段网格和 picker。
 - 图库保留图片比例、资源 grid / row、preview detail、lock badge 和素材语义。
-- 属性、套组和图库的图片容器共用控制台领域样式 `pet-console-image-preview`，提供底色、轻边界、圆角与右上角操作位置；各页面保留比例和内容布局，菜单按钮沿用 shared primitive。该样式不改变运行时桌宠或动作创作舞台。
+- 属性、套组和图库的图片容器共用控制台领域样式 `pet-console-image-preview`，提供轻边界、圆角与右上角操作位置；各页面保留比例和内容布局，菜单按钮沿用 shared primitive。该样式不改变运行时桌宠或动作创作舞台。所有素材舞台（含动作编辑舞台、动作模板详情舞台、Hatch 审阅媒体区、蓝图节点与检查器预览、素材缩略图）的底色统一消费 `--pet-ui-surface-media-stage`，页面不得再各自指定图片底。
 - 诊断区只保留统一脱敏导出动作；兼容摘要、低频细节和维护信息进入导出物，不作为常驻 UI 模块。
 
 这些真实控制台 section 都应进入统一 workspace scaffold：workspace header 表达当前对象和主操作，status anchor 承接持续状态或空锚点，body 承接 section 自己的业务结构。Scaffold 统一不等于版式统一；各 section 不应重新发明 shell 级 padding、scroll owner、窄窗口导航或大块 summary card，也不应为了套用 lane 把自然的全宽列表或表单硬拆成两栏。

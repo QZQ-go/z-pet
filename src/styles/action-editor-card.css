@@ -222,7 +222,7 @@
   padding: 8px;
   box-sizing: border-box;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--pet-ui-surface-strong) 54%, transparent);
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb img {

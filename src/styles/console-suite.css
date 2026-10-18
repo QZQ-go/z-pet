@@ -57,13 +57,7 @@
   overflow: hidden;
   border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--pet-ui-surface-raised) 76%, transparent),
-      transparent
-    ),
-    var(--pet-ui-surface-inset);
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-console-hatch-review__image {
@@ -327,6 +321,8 @@
   gap: 8px;
   min-width: 0;
   padding: 14px 16px 16px;
+  /* 预览区与信息区同为素材舞台白底后，由这条 hairline 承担内部分区。 */
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-console-suite-card__title-row {

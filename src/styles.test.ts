@@ -39,6 +39,8 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-surface-raised',
 	'--pet-ui-surface-hover',
 	'--pet-ui-surface-inset',
+	// 素材舞台底（2026-10-18）：角色图片预览 / 缩略图 / 画布节点的统一语义底色
+	'--pet-ui-surface-media-stage',
 	// code theme family（ZP-2026-0097.5）：聊天代码块的两主题固定深色表面对，归 canonical
 	'--pet-ui-code-surface',
 	'--pet-ui-code-text',

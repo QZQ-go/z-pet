@@ -152,9 +152,7 @@
   padding: var(--pet-console-stage-frame-padding);
   overflow: hidden;
   border-radius: 10px;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 72%, transparent), color-mix(in srgb, var(--pet-ui-surface) 18%, transparent)),
-    color-mix(in srgb, var(--pet-ui-surface-soft) 82%, var(--pet-ui-surface) 18%);
+  background: var(--pet-ui-surface-media-stage);
   box-shadow: inset 0 0 0 1px var(--pet-ui-border);
 }
 
@@ -237,12 +235,7 @@
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--pet-ui-border) 64%, transparent);
   border-radius: 8px;
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--pet-ui-surface-strong) 72%, transparent),
-      color-mix(in srgb, var(--pet-ui-surface) 94%, transparent)
-    );
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-compact"] > .pet-action-editor-action-card__preview,
@@ -259,7 +252,7 @@
   box-sizing: border-box;
   overflow: hidden;
   border-radius: var(--pet-ui-radius-control);
-  background: var(--pet-ui-surface-soft);
+  background: var(--pet-ui-surface-media-stage);
   box-shadow: inset 0 0 0 1px var(--pet-ui-border);
 }
 

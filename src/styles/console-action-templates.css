@@ -185,7 +185,7 @@
 .console-action-templates__gallery-modal .pet-action-editor-picker__item-image {
   height: 104px;
   border-radius: 6px;
-  background: var(--pet-ui-surface-soft);
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .console-action-templates__gallery-modal [data-action-editor-picker-item] > span {
@@ -354,7 +354,7 @@
   overflow: hidden;
   border: 1px solid var(--console-action-templates-line);
   border-radius: var(--pet-ui-radius-card);
-  background: var(--pet-ui-surface-soft);
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .console-action-templates__stage [data-embedded-pet-stage],
