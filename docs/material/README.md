@@ -16,6 +16,8 @@
 
 ## 当前对标基线
 
+2026-10-18 专项决定：AI 设置 UI 与配置产品流程优先采用 OpenBitFun 已发布版本，避免在基础设置功能上重复设计；证据见 [采用调查](./reports/ai-settings-openbitfun-adoption-2026-10-18.md)，开发计划见 [ZP-2026-0127](../tasks/ready/ZP-2026-0127-ai-settings-openbitfun-adoption.md)。这不改变其他 Agent 领域或外部协议事实的对标范围。
+
 [ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md)（2026-09-29 增补）将 OpenBitFun、OpenClaw、OpenCode、智谱 ZCode 定为 Agent 产品与架构的一级开源对标。分别重点观察桌面 Agent 工作台与会话投影、长驻 Gateway / 工作空间 / 权限与后台任务、Agent loop / 持久化 / 日志和终端工作流、provider 账号连接 / 订阅与通用 endpoint 区分 / 首启配置与远端模型权限。涉及流式性能、工具生命周期、恢复或诊断时，优先从前三类实现取证；涉及 provider 账号连接与订阅 endpoint 时优先从 ZCode 取证。
 
 Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、provider 设置 IA 和管理界面等局部问题，但报告必须写明适用表面，不得将局部 UI 参考扩张为整体 Agent 架构结论。各对标对象的不可照搬边界见 ADR 0006 Decision 一节；ZCode 的细化边界见 [ZCode 连接与 Provider 配置调查](./reports/zcode-provider-connection-research-2026-09-28.md)。
@@ -35,6 +37,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 - [AI 角色陪伴与角色扮演](./topics/ai-character-companion/README.md)：角色卡、剧情模式、世界书、故事记忆、市场机会、z-pet 适配度与拟人化互动安全合规。
 
 ## 调查报告
+
+- [AI 设置采用 OpenBitFun 的固定版本证据](./reports/ai-settings-openbitfun-adoption-2026-10-18.md)：固定 v1.0.6，核对主页面、添加与发现、保存后验证、模型操作、共享服务和草稿恢复；关联整页改造计划，区分上游源码事实与本地隔离页面观察。
 
 - [UI 架构收敛验收](./reports/ui-architecture-acceptance-2026-10-13.md)：ZP-2026-0097 及 `.1` 至 `.6` 的浏览器三档、聊天 / 桌宠菜单、原生九视图主题运行时、透明合成和最终工程门禁；列明真实供应商、备份恢复、DComp 等非目标。
 

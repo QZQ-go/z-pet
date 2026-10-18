@@ -67,10 +67,8 @@ describe("console smoke scenarios", () => {
 			template.click();
 			const usage = root.querySelector<HTMLSelectElement>("[data-action-templates-usage]")!;
 			expect(Array.from(usage.options).map((option) => option.value)).toEqual(["smoke-phone", "smoke-feedback", "smoke-disabled-only"]);
-			expect(root.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(3);
-			expect(root.querySelector("[data-action-templates-material-browser]")?.textContent).toContain("已停用");
-			const images = root.querySelectorAll<HTMLImageElement>("[data-action-templates-current-material] img");
-			expect(images[0].src).toBe(images[2].src);
+				expect(root.querySelector("[data-action-templates-material-browser]")).toBeNull();
+				expect(root.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(0);
 			usage.value = "smoke-disabled-only";
 			usage.dispatchEvent(new Event("change", { bubbles: true }));
 			expect(root.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(0);

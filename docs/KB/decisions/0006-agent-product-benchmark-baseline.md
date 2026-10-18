@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-09-20
 - Amended: 2026-09-29（[ZP-2026-0092](../../tasks/done/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md)：增补智谱 ZCode 为第四个一级对标对象，限定 Provider / 账号连接与首启配置参考；原有三个对象的范围不变，并逐项补充不可照搬边界）
+- Amended: 2026-10-18（维护者确认 AI 设置整页的 UI 与产品流程优先采用 OpenBitFun 成熟方案，控制个人开源维护投入；范围与计划见 [ZP-2026-0127](../../tasks/ready/ZP-2026-0127-ai-settings-openbitfun-adoption.md)）
 - Deciders: qzq
 - Sources: 用户确认“现在对标的是 OpenBitFun / OpenClaw / OpenCode 这种偏 Agent 的开源项目”；[OpenBitFun 工作流程 UI 调研](../../material/reports/openbitfun-work-timeline-research-2026-09-19.md)、[Agent 日志自排障调查](../../material/reports/agent-log-self-diagnosis-research-2026-09-18.md)、[助理工作空间与权限产品形态调研](../../material/reports/assistant-workspace-permission-product-research-2026-09-15.md)、[AI 设置流程与界面模式调查](../../material/reports/ai-settings-ui-patterns-research-2026-09.md)；2026-09-29 增补来源：[智谱 ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。
 
@@ -21,6 +22,16 @@ z-pet 已不只是带桌宠舞台的聊天客户端。当前产品边界已经�
 - **智谱 ZCode** 主要用于对标首启账号连接 / API Key 三入口、Coding Plan 专属 endpoint 与通用余额 endpoint 的显式区分、账号权益驱动的模型候选与能力未知三态、兼容协议自定义供应商和设置页组织；不可照搬其 OAuth 账号服务、套餐购买与额度展示、团队席位管理、`~/.zcode` 本机配置和服务端下发模型窗口的机制。事实固定在 [ZCode 调查报告](../../material/reports/zcode-provider-connection-research-2026-09-28.md)，落地范围由已完成的 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 裁决。
 - Cherry Studio、Open WebUI 等项目降为二级专项参考，只在聊天信息密度、provider 设置 IA、列表 / 表单布局或管理界面等明确范围内使用。文档必须写明适用范围，不能再把它们表述为 z-pet 的整体产品或 Agent 架构对标。
 - “对标”不等于引入上游运行时或复制全部交互。调查必须固定上游版本或提交，先记录到 `docs/material/`，稳定结论再按性质晋升到 product、architecture、design、KB 或 task；实现仍服从 z-pet 自有框架、桌宠身份和两档权限等既有决策。对标资料不自动引入 OAuth、外部 harness 或账号服务。
+
+### AI 设置的专项采用决定（2026-10-18）
+
+维护者明确将 AI 设置定位为模型对话的基础前置功能，主要精力继续投入桌宠运行逻辑。该表面以 **OpenBitFun 已发布版本的 UI 和完整产品流程**为首要采用基线，涵盖模型池、显眼添加入口、添加 / 发现 / 编辑、共享服务维护、保存与验证、删除和失败恢复，不再为这些通用流程另行设计一套体系。
+
+- 当前固定基线为 OpenBitFun v1.0.6；[采用证据](../../material/reports/ai-settings-openbitfun-adoption-2026-10-18.md)记录 SHA、代码位置与验证局限。实现时只为 z-pet 已有数据、真实能力和原生边界做必要适配，记录原因，不追随浮动 main 或反复横向选型。
+- 已确认的页面方向为默认模型池与常驻「添加模型」主按钮，供应商 / 连接降为来源和次级维护；允许删除最后模型并回到正常空态。
+- 保留当前模型身份、凭据与持久化、聊天选模和 Provider 运行时，不引入上游 React、外部 harness、凭据存储格式、未支持的订阅能力或尚未开放的模式。采用产品流程不等于复制整个系统。
+- 这项决定仅收敛 **AI 设置 UI 与配置产品流程**的选型优先级；对外部账号 / 协议事实及其他 Agent 领域的对标边界仍按上文执行。
+- 这是已接受的方向，尚不表示新页面已实现。实施状态、必要适配与验收由 ZP-2026-0127 承接，现行实现文档在落地时同步。
 
 ## Consequences
 

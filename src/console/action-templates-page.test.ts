@@ -194,33 +194,6 @@ describe("action-templates-page", () => {
 		expect(Array.from(stage(host).querySelectorAll("img")).map((image) => image.alt)).toEqual([`${title}预览`, `${title}预览`]);
 	});
 
-	it("preserves the material list scroll position and selected focus after choosing a later material", () => {
-		const materialIds = Array.from({ length: 12 }, (_, index) => `material-${index + 1}`);
-		const { host } = mountPage({
-			editorInput: {
-				appearanceSources: {},
-				actionGroupSettings: { "rest-phone": { durationMs: 6000, selectedAppliedActionId: "expression-pop" } },
-				actionGroupMaterialPools: [{
-					actionGroupId: "rest-phone", coverAssetRef: null,
-					materialRefs: materialIds.map((assetId, index) => ({ assetRef: { type: "user" as const, assetId }, enabled: true, label: `手机素材 ${index + 1}` })),
-					resolvedMaterialSources: Object.fromEntries(materialIds.map((id) => [id, `/${id}.webp`])),
-				}],
-			},
-			initialActionGroupId: "rest-phone",
-		});
-		const materialList = host.querySelector<HTMLElement>(".console-action-templates__materials-list")!;
-		expect(materialList.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(12);
-		materialList.scrollTop = 240;
-		click(host.querySelector('[data-action-templates-current-material="rest-phone:material-10"]'));
-		const updatedList = host.querySelector<HTMLElement>(".console-action-templates__materials-list")!;
-		const selectedMaterial = host.querySelector<HTMLButtonElement>('[data-action-templates-current-material="rest-phone:material-10"]')!;
-		expect(updatedList.scrollTop).toBe(240);
-		expect(selectedMaterial.getAttribute("aria-pressed")).toBe("true");
-		expect(document.activeElement).toBe(selectedMaterial);
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-		expectStageMaterial(host, "/material-10.webp");
-	});
-
 	it("aggregates template rows and filters usage counts before restoring a visible selection", () => {
 		const fixture = createCurrentPetBrowserFixture();
 		const { host } = mountPage({ ...fixture, initialActionGroupId: "feedback", initialTemplateId: "happy-sway" });
@@ -231,6 +204,8 @@ describe("action-templates-page", () => {
 		const usage = host.querySelector<HTMLSelectElement>("[data-action-templates-usage]")!;
 		expect(usage.value).toBe("feedback");
 		expect(Array.from(usage.options).map((option) => option.value)).toEqual(["phone-first", "feedback", "phone-second"]);
+		expect(host.querySelector("[data-action-templates-material-browser]")).toBeNull();
+		expect(host.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(0);
 		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toContain("弹起回落");
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("摸头回应");
 
@@ -287,45 +262,6 @@ describe("action-templates-page", () => {
 		clickReplay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expectStageMaterial(host, "/second-phone.webp");
-	});
-
-	it("previews disabled materials by entry identity and restores normal state on Escape", () => {
-		const fixture = createCurrentPetBrowserFixture();
-		const sourceSnapshot = structuredClone(fixture);
-		const { host, viewModel } = mountPage({ ...fixture, initialActionGroupId: "phone-first" });
-		const viewSnapshot = structuredClone(viewModel);
-		const materials = Array.from(host.querySelectorAll<HTMLButtonElement>("[data-action-templates-current-material]"));
-		expect(materials).toHaveLength(3);
-		expect(materials[0]?.getAttribute("aria-pressed")).toBe("true");
-		expect(materials[1]?.textContent).toContain("已停用 · 仅预览");
-		expect(materials[1]?.disabled).toBe(false);
-
-		click(materials[1]);
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expectStageMaterial(host, "/disabled-phone.webp");
-		expect(host.querySelector('[data-action-templates-current-material="phone-first:material-2"]')?.getAttribute("aria-pressed")).toBe("true");
-		expect(document.activeElement).toBe(host.querySelector('[data-action-templates-current-material="phone-first:material-2"]'));
-		vi.advanceTimersByTime(1600);
-		expect(phase(host)).toBe("hold");
-
-		click(host.querySelector('[data-action-templates-current-material="phone-first:material-3"]'));
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expect(phase(host)).toBe("action");
-		expectStageMaterial(host, "/disabled-phone.webp");
-		expect(host.querySelector('[data-action-templates-current-material="phone-first:material-2"]')?.getAttribute("aria-pressed")).toBe("false");
-		const selectedMaterial = host.querySelector<HTMLButtonElement>('[data-action-templates-current-material="phone-first:material-3"]')!;
-		expect(selectedMaterial.getAttribute("aria-pressed")).toBe("true");
-		expect(document.activeElement).toBe(selectedMaterial);
-		selectedMaterial.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expect(phase(host)).toBe("idle");
-		expect(stage(host).classList.contains("pet--idle")).toBe(true);
-		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/disabled-phone.webp")).toBe(false);
-		clickReplay(host);
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expectStageMaterial(host, "/disabled-phone.webp");
-		expect(fixture).toEqual(sourceSnapshot);
-		expect(viewModel).toEqual(viewSnapshot);
 	});
 
 	it("previews a disabled-only usage absent from runtime without enabling its material", () => {
@@ -385,9 +321,6 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expectStageMaterial(host, "/first-phone.webp");
 		expect(host.querySelector<HTMLSelectElement>("[data-action-templates-usage]")?.value).toBe("phone-first");
-		click(host.querySelector('[data-action-templates-current-material="phone-first:material-2"]'));
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expectStageMaterial(host, "/disabled-phone.webp");
 		click(host.querySelector('[data-action-templates-view="all"]'));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expectStageMaterial(host, "/gallery-custom.webp");

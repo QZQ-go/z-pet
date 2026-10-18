@@ -259,18 +259,6 @@ function renderUsageBrowser(viewModel: ActionTemplatesViewModel, state: ActionTe
 			`<option value="${escapeHtml(usage.actionGroupId)}"${usage.actionGroupId === state.selectedActionGroupId ? " selected" : ""}>${escapeHtml(usage.name)} · ${escapeHtml(usage.stateGroup.tag)} · ${escapeHtml(usage.slotLabel ?? usage.slotId)}</option>`).join("")}</select></label>`;
 }
 
-function renderMaterialBrowser(viewModel: ActionTemplatesViewModel, state: ActionTemplatesPageState): string {
-	if (state.viewMode !== "current-suite" || !state.selectedActionGroupId) return "";
-	const group = resolveCurrentGroup(viewModel, state.selectedTemplateId, state.selectedActionGroupId);
-	if (!group || group.materials.length < 2) return "";
-	return `<div class="console-action-templates__materials-heading">预览素材 <span>${group.materials.length}</span></div>
-		<div class="console-action-templates__materials-list" role="group" aria-label="动作组预览素材">${group.materials.map((material) =>
-			`<button type="button" class="console-action-templates__material${material.id === state.selectedMaterialId ? " is-selected" : ""}" data-action-templates-current-material="${escapeHtml(material.id)}" aria-pressed="${material.id === state.selectedMaterialId}">
-				<img src="${escapeHtml(material.src)}" alt="" loading="lazy" />
-				<span><strong>${escapeHtml(material.label ?? "未命名素材")}</strong><small>${material.previewOnly ? "已停用 · 仅预览" : "已启用"}</small></span>
-			</button>`).join("")}</div>`;
-}
-
 function renderLibraryMaterialControls(
 	state: Pick<ActionTemplatesPageState, "viewMode" | "libraryMaterialOverride">,
 ): string {
@@ -395,7 +383,6 @@ function renderPageShell(
 				</header>
 				<div class="console-action-templates__usage" data-action-templates-usage-browser>${renderUsageBrowser(viewModel, state)}</div>
 				<div class="console-action-templates__stage" data-action-templates-preview-host aria-label="动作模板实时预览"></div>
-				<div class="console-action-templates__materials" data-action-templates-material-browser>${renderMaterialBrowser(viewModel, state)}</div>
 				<div class="console-action-templates__bar">
 					<div class="console-action-templates__hud" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${state.preview.phase === "idle" ? "准备播放" : escapeHtml(template.displayLabel)}</strong><span data-action-templates-hud-detail>${state.preview.phase === "idle" ? "选择模板后自动播放一次" : escapeHtml(template.playback.label)}</span></div>
 					<div class="console-action-templates__controls" role="toolbar" aria-label="舞台与素材控制"><button class="pet-ui-button pet-ui-button--primary" type="button" data-action-templates-play${canPlay ? "" : " disabled"}>播放</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-replay disabled>重播</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-stop disabled>停止</button>${renderLibraryMaterialControls(state)}</div>
@@ -778,19 +765,12 @@ export function mountActionTemplatesPage(
 		previewHost.querySelector<HTMLElement>(".pet-card")?.setAttribute("aria-label", stageLabel);
 		previewHost.querySelectorAll("img").forEach((image) => image.setAttribute("alt", stageLabel));
 	};
-	let renderedActionGroupId = state.selectedActionGroupId;
 	const renderRailAndDetail = (): void => {
-		const materialScrollTop = renderedActionGroupId === state.selectedActionGroupId
-			? page.querySelector<HTMLElement>(".console-action-templates__materials-list")?.scrollTop ?? 0 : 0;
 		page.querySelector<HTMLElement>("[data-action-templates-rail]")!.innerHTML = renderTemplateList(options.viewModel, state);
 		page.querySelector<HTMLElement>("[data-action-templates-rail]")!.setAttribute("aria-label", state.viewMode === "current-suite" ? "当前桌宠模板列表" : "动作模板列表");
 		page.querySelector<HTMLElement>("[data-action-templates-detail]")!.innerHTML = renderViewerNote(options.viewModel, state);
 		page.querySelector<HTMLElement>("[data-action-templates-viewer-tags]")!.innerHTML = renderViewerTags(options.viewModel, state);
 		page.querySelector<HTMLElement>("[data-action-templates-usage-browser]")!.innerHTML = renderUsageBrowser(options.viewModel, state);
-		page.querySelector<HTMLElement>("[data-action-templates-material-browser]")!.innerHTML = renderMaterialBrowser(options.viewModel, state);
-		const materialList = page.querySelector<HTMLElement>(".console-action-templates__materials-list");
-		if (materialList) materialList.scrollTop = materialScrollTop;
-		renderedActionGroupId = state.selectedActionGroupId;
 		const materialControls = page.querySelector<HTMLElement>("[data-action-templates-material-controls]");
 		if (materialControls) materialControls.hidden = state.viewMode !== "all";
 		const materialReset = page.querySelector<HTMLButtonElement>("[data-action-templates-material-reset]");
@@ -907,16 +887,6 @@ export function mountActionTemplatesPage(
 			state.selectedMaterialId = null;
 			selectAndPlayTemplate();
 			page.querySelector<HTMLElement>("[data-action-templates-usage]")?.focus({ preventScroll: true });
-			return;
-		}
-		const material = target?.closest<HTMLButtonElement>("[data-action-templates-current-material]");
-		if (material) {
-			state.selectedMaterialId = material.dataset.actionTemplatesCurrentMaterial ?? null;
-			selectAndPlayTemplate();
-			const selectedMaterial = Array.from(page.querySelectorAll<HTMLButtonElement>("[data-action-templates-current-material]"))
-				.find((candidate) => candidate.dataset.actionTemplatesCurrentMaterial === state.selectedMaterialId);
-			selectedMaterial?.focus({ preventScroll: true });
-			selectedMaterial?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 			return;
 		}
 		const card = target?.closest<HTMLButtonElement>("[data-action-templates-template]");
