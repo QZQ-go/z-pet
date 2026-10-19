@@ -1,0 +1,213 @@
+{
+  "kind": "zpet-pi-upstream-lock",
+  "schemaVersion": 1,
+  "snapshot": {
+    "apis": [
+      {
+        "id": "openai-completions",
+        "owner": "Pi",
+        "support": "compatible-text"
+      }
+    ],
+    "artifacts": {
+      "files": [],
+      "nodeTargets": [
+        {
+          "archive": "node-v24.21.0-darwin-arm64.tar.gz",
+          "sha256": "bed7eea5325e1108f32ce5228ddd6a5f0f08a499ee42aa7442aea583702f6057",
+          "target": "aarch64-apple-darwin"
+        },
+        {
+          "archive": "node-v24.21.0-win-x64.zip",
+          "sha256": "158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541",
+          "target": "x86_64-pc-windows-msvc"
+        }
+      ],
+      "packages": [
+        {
+          "integrity": "sha512-2jvpxZs47PFD5mSQb/yK0pGHJ5yO7Nu22u9mFjHbSLRgu62vZ9rupimDSIp4arnqOadyv0AWvYHtCSpFoJV7ag==",
+          "license": "MIT",
+          "name": "@earendil-works/pi-agent-core",
+          "resolved": "https://registry.npmjs.org/@earendil-works/pi-agent-core/-/pi-agent-core-1.3.0.tgz",
+          "version": "1.3.0"
+        },
+        {
+          "integrity": "sha512-KaBI8x7q7sPoFUXICNGD9efHzDG+oRNwVvkA9jdIsSQWH1RjFssOlEGsbLtewUPPgCrvmz0l2KTgSLXTyj3acw==",
+          "license": "MIT",
+          "name": "@earendil-works/pi-ai",
+          "resolved": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.3.0.tgz",
+          "version": "1.3.0"
+        },
+        {
+          "integrity": "sha512-MX2s3u2L5racTO0CC/SWpCOasJQBCJrqLKXK+l82cAhdeF8mPMBEe/gxMm0ZFa2xpKpOFLRjxv5afYEZbBXmbQ==",
+          "license": "Apache-2.0",
+          "name": "openai",
+          "resolved": "https://registry.npmjs.org/openai/-/openai-7.19.0.tgz",
+          "version": "7.19.0"
+        },
+        {
+          "integrity": "sha512-Njv/59hHaokb/hRUjce3Hdv12wd60MtM9Z5Olmn+nehe0QDAsRtRbJPvJ0Z91TusF0SuZRIvnM+S4l6EIP8leA==",
+          "license": "MIT",
+          "name": "partial-json",
+          "resolved": "https://registry.npmjs.org/partial-json/-/partial-json-0.1.7.tgz",
+          "version": "0.1.7"
+        },
+        {
+          "integrity": "sha512-zu+jc1pcy4UiNThxikUr36f0Rybk9PEeCg/NE6adeWr/SKsdNO4EzZHYRDlv2YCVAfj3Odq3dESSo/jNyoBXzA==",
+          "license": "MIT",
+          "name": "typebox",
+          "resolved": "https://registry.npmjs.org/typebox/-/typebox-1.3.27.tgz",
+          "version": "1.3.27"
+        }
+      ],
+      "vendoredComponents": [
+        {
+          "license": "BSD-3-Clause",
+          "licenseFile": "licenses/openai@7.19.0/src/internal/qs/LICENSE.md",
+          "name": "neoqs / qs",
+          "source": "https://github.com/openai/openai-node/tree/v7.19.0/src/internal/qs",
+          "version": "vendored by OpenAI; no independent version declared",
+          "within": "openai@7.19.0"
+        },
+        {
+          "license": "MIT",
+          "licenseFile": "licenses/openai@7.19.0/src/_vendor/partial-json-parser/LICENSE",
+          "name": "partial-json",
+          "source": "https://github.com/openai/openai-node/tree/v7.19.0/src/_vendor/partial-json-parser",
+          "version": "0.1.7; vendored and modified by OpenAI",
+          "within": "openai@7.19.0"
+        }
+      ]
+    },
+    "catalog": {
+      "chatModelCount": 1614,
+      "etag": null,
+      "generatedAt": "2026-10-15T19:00:55.287Z",
+      "lastModified": null,
+      "models": [],
+      "providerCount": 42,
+      "providers": [],
+      "sdkVersion": "1.3.0",
+      "source": "Pi generated catalog (local lock baseline)"
+    },
+    "endpoints": [
+      {
+        "authPolicy": "connection-scoped-api-key-or-keyless",
+        "id": "connection-supplied",
+        "profile": "custom-compatible"
+      }
+    ],
+    "licenses": {
+      "files": [],
+      "packages": [
+        {
+          "attributionFiles": [],
+          "integrity": "sha512-2jvpxZs47PFD5mSQb/yK0pGHJ5yO7Nu22u9mFjHbSLRgu62vZ9rupimDSIp4arnqOadyv0AWvYHtCSpFoJV7ag==",
+          "license": "MIT",
+          "licenseOverride": "pi-1.3.0.LICENSE",
+          "licenseSource": "https://github.com/earendil-works/pi/blob/v1.3.0/LICENSE",
+          "name": "@earendil-works/pi-agent-core",
+          "version": "1.3.0"
+        },
+        {
+          "attributionFiles": [],
+          "integrity": "sha512-KaBI8x7q7sPoFUXICNGD9efHzDG+oRNwVvkA9jdIsSQWH1RjFssOlEGsbLtewUPPgCrvmz0l2KTgSLXTyj3acw==",
+          "license": "MIT",
+          "licenseOverride": "pi-1.3.0.LICENSE",
+          "licenseSource": "https://github.com/earendil-works/pi/blob/v1.3.0/LICENSE",
+          "name": "@earendil-works/pi-ai",
+          "version": "1.3.0"
+        },
+        {
+          "attributionFiles": [
+            "src/internal/qs/README.md",
+            "src/_vendor/partial-json-parser/README.md"
+          ],
+          "integrity": "sha512-MX2s3u2L5racTO0CC/SWpCOasJQBCJrqLKXK+l82cAhdeF8mPMBEe/gxMm0ZFa2xpKpOFLRjxv5afYEZbBXmbQ==",
+          "license": "Apache-2.0",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "openai",
+          "version": "7.19.0"
+        },
+        {
+          "attributionFiles": [],
+          "integrity": "sha512-Njv/59hHaokb/hRUjce3Hdv12wd60MtM9Z5Olmn+nehe0QDAsRtRbJPvJ0Z91TusF0SuZRIvnM+S4l6EIP8leA==",
+          "license": "MIT",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "partial-json",
+          "version": "0.1.7"
+        },
+        {
+          "attributionFiles": [],
+          "integrity": "sha512-zu+jc1pcy4UiNThxikUr36f0Rybk9PEeCg/NE6adeWr/SKsdNO4EzZHYRDlv2YCVAfj3Odq3dESSo/jNyoBXzA==",
+          "license": "MIT",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "typebox",
+          "version": "1.3.27"
+        }
+      ],
+      "vendoredComponents": [
+        {
+          "license": "BSD-3-Clause",
+          "licenseFile": "licenses/openai@7.19.0/src/internal/qs/LICENSE.md",
+          "name": "neoqs / qs",
+          "source": "https://github.com/openai/openai-node/tree/v7.19.0/src/internal/qs",
+          "version": "vendored by OpenAI; no independent version declared",
+          "within": "openai@7.19.0"
+        },
+        {
+          "license": "MIT",
+          "licenseFile": "licenses/openai@7.19.0/src/_vendor/partial-json-parser/LICENSE",
+          "name": "partial-json",
+          "source": "https://github.com/openai/openai-node/tree/v7.19.0/src/_vendor/partial-json-parser",
+          "version": "0.1.7; vendored and modified by OpenAI",
+          "within": "openai@7.19.0"
+        }
+      ]
+    },
+    "versions": {
+      "packageLockVersion": 3,
+      "packages": [
+        {
+          "integrity": "sha512-2jvpxZs47PFD5mSQb/yK0pGHJ5yO7Nu22u9mFjHbSLRgu62vZ9rupimDSIp4arnqOadyv0AWvYHtCSpFoJV7ag==",
+          "license": "MIT",
+          "name": "@earendil-works/pi-agent-core",
+          "resolved": "https://registry.npmjs.org/@earendil-works/pi-agent-core/-/pi-agent-core-1.3.0.tgz",
+          "version": "1.3.0"
+        },
+        {
+          "integrity": "sha512-KaBI8x7q7sPoFUXICNGD9efHzDG+oRNwVvkA9jdIsSQWH1RjFssOlEGsbLtewUPPgCrvmz0l2KTgSLXTyj3acw==",
+          "license": "MIT",
+          "name": "@earendil-works/pi-ai",
+          "resolved": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.3.0.tgz",
+          "version": "1.3.0"
+        },
+        {
+          "integrity": "sha512-MX2s3u2L5racTO0CC/SWpCOasJQBCJrqLKXK+l82cAhdeF8mPMBEe/gxMm0ZFa2xpKpOFLRjxv5afYEZbBXmbQ==",
+          "license": "Apache-2.0",
+          "name": "openai",
+          "resolved": "https://registry.npmjs.org/openai/-/openai-7.19.0.tgz",
+          "version": "7.19.0"
+        },
+        {
+          "integrity": "sha512-Njv/59hHaokb/hRUjce3Hdv12wd60MtM9Z5Olmn+nehe0QDAsRtRbJPvJ0Z91TusF0SuZRIvnM+S4l6EIP8leA==",
+          "license": "MIT",
+          "name": "partial-json",
+          "resolved": "https://registry.npmjs.org/partial-json/-/partial-json-0.1.7.tgz",
+          "version": "0.1.7"
+        },
+        {
+          "integrity": "sha512-zu+jc1pcy4UiNThxikUr36f0Rybk9PEeCg/NE6adeWr/SKsdNO4EzZHYRDlv2YCVAfj3Odq3dESSo/jNyoBXzA==",
+          "license": "MIT",
+          "name": "typebox",
+          "resolved": "https://registry.npmjs.org/typebox/-/typebox-1.3.27.tgz",
+          "version": "1.3.27"
+        }
+      ],
+      "sdkVersion": "1.3.0"
+    }
+  }
+}

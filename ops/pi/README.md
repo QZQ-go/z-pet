@@ -254,6 +254,35 @@ separate narrow command while the chat worker continues to use protocol 6.
 
 See [third-party/README.md](./third-party/README.md) for license scope and gaps.
 
+## Upstream maintenance check (ZP-2026-0129 P4)
+
+`upstream-check.mjs` compares a captured, fixed upstream snapshot with the
+checked-in `upstream-lock.json`. It is deliberately offline: the input is a
+reviewed JSON capture, and no provider/model key or network request is used.
+The report includes version, catalog, API, endpoint, artifact and license
+differences. Candidate PR creation is disabled until CI write permission is
+configured; the report prints the manual command instead.
+
+The capture uses schema version `1` and keeps the comparison domains explicit:
+`versions`, `catalog` (`providers` / `models`), `apis`, `endpoints`,
+`artifacts` (`packages` / `files` / `nodeTargets`) and `licenses`.
+Collections should carry a stable `id`, `name`, `path`, `file` or `target`
+field so additions and removals are attributable.
+
+```bash
+npm run ops:pi-upstream-check -- \
+  --input /path/to/fixed-candidate.json \
+  --report /tmp/pi-upstream-report.json \
+  --update-lock
+```
+
+`--update-lock` writes only after the snapshot validates, using a temporary
+file and atomic rename. Parse, schema, or credential-field failures leave the
+previous lock unchanged. Identical snapshots do not rewrite the lock and are
+reported as `no-change`, so a weekly check does not create a duplicate PR.
+Use `--format markdown` for a human review report; JSON is deterministic and
+suited to CI artifacts.
+
 After building a macOS application, check the actual executable and copied
 resources outside the checkout:
 
