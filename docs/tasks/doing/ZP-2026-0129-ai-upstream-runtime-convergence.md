@@ -249,6 +249,8 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - 后续真实验收修复和新版 macOS 调试包证据见 [2026-10-19 报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。私有 Node 的真实集成覆盖替代早先系统 Node 22.15 提前跳过的结果，不能再将该入口标为本轮未验收。
 - 2026-10-19 后续提交：`c4923504` 接入设置页连接认证状态入口，并以 `configured` / `missing` / `unavailable` 三态展示宿主返回值；新增设置面板、runner、应用状态和 Tauri 边界的定向回归，共 113 项通过。该提交不改变默认 `ai_test_connection` 路由，也不把配置状态宣称为 Pi `checkAuth()` 或网络连通性证明。随后 `8c5221b5` 整理 AI 服务编辑弹窗布局；两者均属于当前 `dev` 工作区提交。
 - 2026-10-19 继续核验时完整 `npm test` 曾在当前会话超过观察窗口而无终态输出，不能把该次超时当作通过或失败证据；应在后续阶段重新运行并记录明确终态。P2a 仍未闭环：共享 resolver 复用、Pi `checkAuth()`、probe 诊断与默认 `ai_test_connection` 接线、16-token 真实 provider 兼容性、Windows 证据及旧 native 路线退役仍待完成。
+- 2026-10-19 运行时继续推进提交 `e862b6ec`：构建期目录快照新增受限的 `reasoning`、`compat`、`thinkingLevelMap` 执行元数据；Pi turn 仅在精确 `servicePresetId`、`catalogProviderId`、模型 ID 与 API 匹配时合并，未命中保持原兼容模型。16-token probe 显式请求 `reasoning: "off"`，DeepSeek loopback 验证发出 `thinking: { type: "disabled" }`；OpenCode Go 的目录/API 不匹配验证不会猜测 thinking 字段。当前定向 Pi 测试 16 文件 / 340 项通过。
+- 同日重新运行完整 `npm test`：356 个测试文件、4,639 项通过、1 项跳过；`npm run build` 通过。该提交仍只改善探针兼容元数据，不接入默认 `ai_test_connection`，也不把 loopback 证据升级为真实 provider 或 Windows 验收。
 
 ## 来源与核验
 
