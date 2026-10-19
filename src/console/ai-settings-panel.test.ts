@@ -1207,6 +1207,36 @@ describe("ai-settings-panel", () => {
 		expect(formRisk?.textContent).toContain("限流");
 	});
 
+	// ZP-2026-0131：更多设置改为手动展开即填充凭据存储说明，不再依赖 page=advanced。
+	it("fills the credential storage notice when more settings is expanded manually", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "gpt-4o-mini" });
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		const notice = () => root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]")?.textContent ?? "";
+		expect(notice()).toContain("正在读取");
+
+		const moreSettings = root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]");
+		expect(moreSettings).not.toBeNull();
+		moreSettings!.open = true;
+		moreSettings!.dispatchEvent(new Event("toggle"));
+
+		await vi.waitFor(() => {
+			expect(notice()).not.toContain("正在读取");
+			expect(notice().length).toBeGreaterThan(0);
+		});
+	});
+
 	it("keeps new-session defaults, title models and recent chat selection independent", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

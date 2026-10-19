@@ -2218,6 +2218,14 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
+	// ZP-2026-0131：更多设置是原生 details，用户手动展开时也要填充凭据存储说明，
+	// 不再只依赖 page === "advanced" 的初始状态。
+	root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]")?.addEventListener("toggle", (event) => {
+		if ((event.currentTarget as HTMLDetailsElement).open) {
+			fillCredentialStorageNotice();
+		}
+	}, { signal });
+
 	if (aiSettingsPage === "advanced") {
 		fillCredentialStorageNotice();
 	}

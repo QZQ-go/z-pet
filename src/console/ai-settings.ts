@@ -23,7 +23,7 @@ import {
 	renderAiConfigurationOverviewDialog,
 } from "./ai-settings-configuration-card";
 import { renderAiSettingsFormDialog } from "./ai-settings-form-dialog";
-import { getEnabledAiConfigurationModels, renderAiModelOverview } from "./ai-settings-model-overview";
+import { createAiServiceSummaries, getEnabledAiConfigurationModels, renderAiModelOverview } from "./ai-settings-model-overview";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 export {
@@ -111,27 +111,58 @@ function renderAiTitleTaskModelSetting({
 	}).join("");
 	const hasOptions = options.length > 0;
 
+	return part === "default" ? `
+		<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-default-model-setting>
+			<div class="pet-ai-advanced-setting-row__copy">
+				<label for="console-ai-default-chat-model">新会话默认模型</label>
+				<p id="ai-default-chat-model-help">聊天中可随时切换；已有会话保留自己的选择。</p>
+			</div>
+			<select id="console-ai-default-chat-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-default-chat-model-select aria-describedby="ai-default-chat-model-help" ${hasOptions ? "" : "disabled"}>
+				<option value="" ${defaultChatModel ? "" : "selected"}>最近使用的模型</option>
+				${defaultOptions}
+			</select>
+		</div>` : `
+		<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-title-task-model-setting>
+			<div class="pet-ai-advanced-setting-row__copy">
+				<label for="console-ai-title-task-model">自动命名</label>
+				<p id="ai-title-task-help">${hasOptions ? "选择模型后，每次新会话额外调用一次来生成标题。" : "先添加模型，再选择用于命名的模型。"}</p>
+			</div>
+			<select id="console-ai-title-task-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-title-task-model-select aria-describedby="ai-title-task-help" ${hasOptions ? "" : "disabled"}>
+				<option value="" ${titleTaskModel ? "" : "selected"}>关闭 · 使用首条消息</option>
+				${options}
+			</select>
+		</div>`;
+}
+
+/**
+ * ZP-2026-0131：「模型服务」分组——chip 列表概览已配置服务，
+ * 点击 chip 直接进入该服务编辑表单；低频维护仍收进「管理服务商」二级窗口。
+ */
+function renderAiServicesGroup({
+	aiConfigurations,
+	aiCredentialStore,
+}: {
+	aiConfigurations: readonly AiSettingsConfiguration[];
+	aiCredentialStore: AiCredentialStore;
+}): string {
+	const summaries = createAiServiceSummaries(aiConfigurations, aiCredentialStore);
+	const chips = summaries.map((summary) => {
+		const stateLabel = summary.missingCredential ? "，待填写密钥" : "";
+		return `<button class="pet-ai-service-chip" type="button" data-ai-service-chip data-ai-configuration-edit="${escapeHtml(summary.configurationId)}"${summary.missingCredential ? " data-ai-credential-missing=\"true\"" : ""} title="编辑 ${escapeHtml(summary.name)} 的认证、地址与模型" aria-label="${escapeHtml(`编辑服务 ${summary.name}，${summary.modelCount} 个模型${stateLabel}`)}">${summary.missingCredential ? '<span class="pet-ai-service-chip__dot" aria-hidden="true"></span>' : ""}<span class="pet-ai-service-chip__name">${escapeHtml(summary.name)}</span><span class="pet-ai-service-chip__count">${summary.modelCount}</span></button>`;
+	}).join("");
+	const body = summaries.length
+		? `<div class="pet-ai-service-chip-list">${chips}</div>`
+		: `<div class="pet-ai-services-empty" data-ai-services-empty>
+			<p>尚未配置服务。添加模型时可以新建服务，或复用已保存的服务。</p>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-settings-form-open="create">添加模型</button>
+		</div>`;
 	return `
-		<section class="pet-ai-advanced-section" ${part === "title" ? "data-ai-title-task-model-setting" : "data-ai-default-model-setting"}>
-			${part === "default" ? `<div class="pet-ui-settings-row pet-ai-advanced-setting-row">
-				<div class="pet-ai-advanced-setting-row__copy">
-					<label for="console-ai-default-chat-model">新会话默认模型</label>
-					<p id="ai-default-chat-model-help">聊天中可随时切换；已有会话保留自己的选择。</p>
-				</div>
-				<select id="console-ai-default-chat-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-default-chat-model-select aria-describedby="ai-default-chat-model-help" ${hasOptions ? "" : "disabled"}>
-					<option value="" ${defaultChatModel ? "" : "selected"}>最近使用的模型</option>
-					${defaultOptions}
-				</select>
-			</div>` : `<div class="pet-ui-settings-row pet-ai-advanced-setting-row">
-				<div class="pet-ai-advanced-setting-row__copy">
-					<label for="console-ai-title-task-model">自动命名</label>
-					<p id="ai-title-task-help">${hasOptions ? "选择模型后，每次新会话额外调用一次来生成标题。" : "先添加模型，再选择用于命名的模型。"}</p>
-				</div>
-				<select id="console-ai-title-task-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-title-task-model-select aria-describedby="ai-title-task-help" ${hasOptions ? "" : "disabled"}>
-					<option value="" ${titleTaskModel ? "" : "selected"}>关闭 · 使用首条消息</option>
-					${options}
-				</select>
-			</div>`}
+		<section class="pet-ai-group" data-ai-services-group>
+			<div class="pet-ai-group__header">
+				<h2>模型服务${summaries.length ? ` <span>${summaries.length}</span>` : ""}</h2>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-settings-page-open="connections" data-ai-manage-services title="单独编辑或删除服务商配置">管理服务商${summaries.length ? ` · ${summaries.length}` : ""}</button>
+			</div>
+			<div class="pet-ai-group__card pet-ai-services-card">${body}</div>
 		</section>
 	`.trim();
 }
@@ -218,15 +249,13 @@ export function renderAiSettingsPanel({
 		hasDraftApiKey: aiSettingsFormHasDraftApiKey, editingApiAddress: aiSettingsFormEditingApiAddress,
 	});
 	const moreSettings = `
-			<details class="pet-ai-more-settings" data-ai-more-settings ${aiSettingsPage === "advanced" ? "open" : ""}>
-				<summary>更多设置</summary>
-				<div class="pet-ai-advanced-list">
-					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, part: "title" })}
+			<details class="pet-ai-group pet-ai-more-settings" data-ai-more-settings ${aiSettingsPage === "advanced" ? "open" : ""}>
+				<summary class="pet-ai-more-settings__summary"><h2>更多设置</h2></summary>
+				<div class="pet-ai-group__card pet-ai-more-settings__card">
 					<section class="pet-ai-advanced-section" data-ai-credential-storage-notice aria-labelledby="ai-credential-storage-heading">
-						<h3 id="ai-credential-storage-heading">本机凭据存储</h3>
-						<div class="pet-ui-settings-row pet-ui-settings-row--standalone pet-ai-advanced-setting-row">
+						<div class="pet-ui-settings-row pet-ai-advanced-setting-row">
 							<div class="pet-ai-advanced-setting-row__copy">
-								<label>存储策略</label>
+								<label id="ai-credential-storage-heading">本机凭据存储</label>
 								<p data-ai-credential-storage-notice-text>正在读取本机存储策略…</p>
 							</div>
 						</div>
@@ -244,11 +273,18 @@ export function renderAiSettingsPanel({
 			</div>
 		</div>` : "";
 	return `
-		<section class="pet-console-panel" data-console-panel="ai">
-			${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, part: "default" })}
+		<section class="pet-console-panel pet-ai-panel" data-console-panel="ai">
+			${renderAiServicesGroup({ aiConfigurations, aiCredentialStore })}
 			${renderAiModelOverview({ configurations: aiConfigurations, credentialStore: aiCredentialStore,
 				filters: { query: aiModelSearchQuery, service: aiModelServiceFilter, configurationId: aiModelConfigurationFilter },
 				pending: pendingAiModelTest, testing: isTestingAiConnection })}
+			<section class="pet-ai-group" data-ai-defaults-group>
+				<div class="pet-ai-group__header"><h2>默认模型</h2></div>
+				<div class="pet-ai-group__card pet-ai-defaults-card">
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, part: "default" })}
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, part: "title" })}
+				</div>
+			</section>
 			${moreSettings}${services}
 			${renderAiConfigurationOverviewDialog({
 				configurationId: aiConfigurationOverviewId,

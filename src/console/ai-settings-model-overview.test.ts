@@ -3,6 +3,7 @@ import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore, type AiSettingsConfiguration } from "../ai/ai-settings-store";
 import {
 	createAiModelOverviewRows,
+	createAiServiceSummaries,
 	filterAiModelOverviewRows,
 	getAiModelOverviewService,
 	getAddedAiConfigurationModels,
@@ -161,5 +162,35 @@ describe("AI model overview rows", () => {
 		settings.deleteConfiguration(saved.id);
 		expect(settings.recordConnectionTest(saved.id, result, saved.testRevision)).toBe(false);
 		expect(createAiModelOverviewRows(settings.getConfigurations(), credentials, { configurationId: saved.id, modelId: "shared" })).toEqual([]);
+	});
+});
+
+describe("AI service summaries (ZP-2026-0131)", () => {
+	it("keeps zero-model services, counts added members and flags missing keys", () => {
+		const credentials = createMemoryAiCredentialStore({ "ai-connection:with-key": "synthetic-key" });
+		const summaries = createAiServiceSummaries([
+			configuration("with-key", { models: [
+				{ id: "shared", enabled: true, source: "manual" },
+				{ id: "paused", added: true, enabled: false, source: "manual" },
+				{ id: "recommended-only", enabled: false, source: "recommended" },
+			] }),
+			configuration("emptied", { models: [], modelIds: [] }),
+			configuration("local", { servicePresetId: "ollama", models: [] }),
+		], credentials);
+		expect(summaries.map((summary) => summary.configurationId)).toEqual(["with-key", "emptied", "local"]);
+		expect(summaries.map((summary) => summary.modelCount)).toEqual([2, 0, 0]);
+		expect(summaries.map((summary) => summary.missingCredential)).toEqual([false, true, false]);
+		expect(summaries[0].name).toBe("with-key");
+	});
+
+	it("disambiguates same-name accounts with the same 账号 N rule as model rows", () => {
+		const configurations = [
+			configuration("personal", { servicePresetId: "deepseek", serviceName: "DeepSeek" }),
+			configuration("work", { servicePresetId: "deepseek", serviceName: "DeepSeek" }),
+		];
+		const summaries = createAiServiceSummaries(configurations, createMemoryAiCredentialStore());
+		const rows = createAiModelOverviewRows(configurations, createMemoryAiCredentialStore());
+		expect(summaries.map((summary) => summary.name)).toEqual(["DeepSeek · 账号 1", "DeepSeek · 账号 2"]);
+		expect(rows.map((row) => row.connectionName)).toEqual(summaries.map((summary) => summary.name));
 	});
 });
