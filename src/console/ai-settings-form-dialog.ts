@@ -818,15 +818,15 @@ export function renderAiSettingsFormDialog({
 					<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose} pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
 				</div>
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-dialog__body">
-					${isModelForm ? `<details class="pet-ui-disclosure pet-ai-config-form-section" data-ai-shared-service-settings><summary>服务设置 · ${escapedServiceName}</summary><p class="pet-ui-field-help">共享修改影响 ${aiSettings.models.filter((model) => model.added ?? model.enabled).length} 个模型：${escapeHtml(aiSettings.models.filter((model) => model.added ?? model.enabled).map((model) => model.displayName || model.id).join("、") || "暂无模型")}。</p>` : `<section class="pet-ai-config-form-section" data-ai-settings-basic-section>`}
+					${isModelForm ? `<details class="pet-ui-disclosure pet-ai-config-form-section" data-ai-shared-service-settings><summary class="pet-ui-disclosure__summary">服务设置 · ${escapedServiceName}</summary><div class="pet-ui-disclosure__body"><p class="pet-ui-field-help">共享修改影响 ${aiSettings.models.filter((model) => model.added ?? model.enabled).length} 个模型：${escapeHtml(aiSettings.models.filter((model) => model.added ?? model.enabled).map((model) => model.displayName || model.id).join("、") || "暂无模型")}。</p>` : `<section class="pet-ai-config-form-section" data-ai-settings-basic-section>`}
 						<div class="pet-ai-config-form-table">
-							<label class="pet-ai-config-form-row" for="console-ai-service-name">
+							<label class="pet-ai-config-form-row pet-ai-config-form-row--top" for="console-ai-service-name">
 								<span class="pet-ai-config-form-row__label">服务名称 *</span>
 								<span class="pet-ai-config-form-row__control">
 									<input id="console-ai-service-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-setting="serviceName" type="text" value="${escapedServiceName}" placeholder="例如：工作用 OpenAI" />
 								</span>
 							</label>
-							<label class="pet-ai-config-form-row" for="console-ai-service-preset-trigger">
+							<label class="pet-ai-config-form-row pet-ai-config-form-row--top" for="console-ai-service-preset-trigger">
 								<span class="pet-ai-config-form-row__label">服务商 *</span>
 								<span class="pet-ai-config-form-row__control">
 									${renderAiFormSelect({
@@ -844,7 +844,7 @@ export function renderAiSettingsFormDialog({
 							${
 								servicePreset.id === "custom-openai-compatible"
 									? `
-										<label class="pet-ai-config-form-row" for="console-ai-auth-policy-trigger">
+										<label class="pet-ai-config-form-row pet-ai-config-form-row--top" for="console-ai-auth-policy-trigger">
 											<span class="pet-ai-config-form-row__label">认证方式</span>
 											<span class="pet-ai-config-form-row__control">
 												${renderAiFormSelect({
@@ -864,15 +864,18 @@ export function renderAiSettingsFormDialog({
 							${
 								shouldRenderCredentialInput
 									? `
-										<label class="pet-ai-config-form-row" for="console-ai-api-key">
+										<label class="pet-ai-config-form-row pet-ai-config-form-row--top" for="console-ai-api-key">
 											<span class="pet-ai-config-form-row__label">${escapeHtml(formatAiCredentialPolicyLabel(credentialPolicy))}</span>
 											<span class="pet-ai-config-form-row__control">
-												<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="${aiSettings.clearStoredCredential ? "保存后清除原密钥；也可填写新 Key" : aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured" ? "已保存，留空保留原密钥" : "输入 API Key"}" />
-												${
-													aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured"
-														? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-config-credential-clear" type="button" data-ai-credential-clear>${aiSettings.clearStoredCredential ? "撤销清除 Key" : "保存时清除 Key"}</button>${aiSettings.clearStoredCredential ? '<small role="status">原密钥将在保存时清除，放弃修改会保留原密钥。</small>' : ""}`
-														: ""
-												}
+												<span class="pet-ai-config-credential-fields">
+													<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="${aiSettings.clearStoredCredential ? "保存后清除原密钥；也可填写新 Key" : aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured" ? "已保存，留空保留原密钥" : "输入 API Key"}" />
+													${
+														aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured"
+															? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-config-credential-clear" type="button" data-ai-credential-clear>${aiSettings.clearStoredCredential ? "撤销清除 Key" : "保存时清除 Key"}</button>`
+															: ""
+													}
+												</span>
+												${aiSettings.clearStoredCredential ? '<small role="status">原密钥将在保存时清除，放弃修改会保留原密钥。</small>' : ""}
 												<small>${escapeHtml(credentialPolicyHelp)}</small>
 												${renderAiFieldFeedback("credential", fieldFeedback.credential)}
 											</span>
@@ -891,7 +894,7 @@ export function renderAiSettingsFormDialog({
 							${
 								shouldShowApiAddressField
 									? `
-										<div class="pet-ai-config-form-row" data-ai-api-address-row>
+										<div class="pet-ai-config-form-row pet-ai-config-form-row--top" data-ai-api-address-row>
 											<span class="pet-ai-config-form-row__label">API 地址</span>
 											<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
 												<input id="console-ai-base-url" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />
@@ -902,11 +905,13 @@ export function renderAiSettingsFormDialog({
 									`
 									: provider?.requiresBaseUrl
 									? `
-										<div class="pet-ai-config-form-row" data-ai-api-address-summary-row>
+										<div class="pet-ai-config-form-row pet-ai-config-form-row--top" data-ai-api-address-summary-row>
 											<span class="pet-ai-config-form-row__label">API 地址</span>
 											<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
-												<small>${escapeHtml(defaultApiAddressCopy)}</small>
-												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-api-address-edit>修改 API 地址</button>
+												<span class="pet-ai-config-endpoint-summary">
+													<small>${escapeHtml(defaultApiAddressCopy)}</small>
+													<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-api-address-edit>修改 API 地址</button>
+												</span>
 												${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
 											</span>
 										</div>
@@ -914,11 +919,12 @@ export function renderAiSettingsFormDialog({
 									: ""
 							}
 						</div>
-					${isModelForm ? "</details>" : "</section>"}
-					${aiSettingsFormMode === "edit" ? `<details class="pet-ui-disclosure pet-ai-config-form-section" data-ai-model-management-section><summary>关联模型 · ${aiSettings.models.filter((model) => model.added ?? model.enabled).length}</summary>${modelEditor}${renderAiFieldFeedback("modelId", fieldFeedback.modelId)}</details>` : `<section class="pet-ai-config-form-section" data-ai-model-management-section><h4>${aiSettingsFormMode === "edit-model" ? "模型" : "选择模型"}</h4>${modelEditor}${renderAiFieldFeedback("modelId", fieldFeedback.modelId)}</section>`}
+					${isModelForm ? "</div></details>" : "</section>"}
+					${aiSettingsFormMode === "edit" ? `<details class="pet-ui-disclosure pet-ai-config-form-section" data-ai-model-management-section><summary class="pet-ui-disclosure__summary">关联模型 · ${aiSettings.models.filter((model) => model.added ?? model.enabled).length}</summary><div class="pet-ui-disclosure__body">${modelEditor}${renderAiFieldFeedback("modelId", fieldFeedback.modelId)}</div></details>` : `<section class="pet-ai-config-form-section" data-ai-model-management-section><h4>${aiSettingsFormMode === "edit-model" ? "模型" : "选择模型"}</h4>${modelEditor}${renderAiFieldFeedback("modelId", fieldFeedback.modelId)}</section>`}
 					<details class="pet-ui-disclosure pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>
-						<summary>高级兼容设置</summary>
-						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced" for="console-ai-request-format-trigger">
+						<summary class="pet-ui-disclosure__summary">高级兼容设置</summary>
+						<div class="pet-ui-disclosure__body">
+						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced pet-ai-config-form-row--top" for="console-ai-request-format-trigger">
 							<span class="pet-ai-config-form-row__label">兼容模式</span>
 							<span class="pet-ai-config-form-row__control">
 								${renderAiFormSelect({
@@ -942,6 +948,7 @@ export function renderAiSettingsFormDialog({
 						</div>
 						${defaultApiAddressSummary}
 						${advancedServicePresetNote}
+						</div>
 					</details>
 				</div>
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
