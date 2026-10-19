@@ -13,7 +13,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
   const searchScenario = scenario === 'search-approval';
   const previewQuery = 'Tauri 2 桌面应用 Web Search 开源实现：免 API Key、结果来源与权限审批';
   const previewCommand = `mv -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/未命名 "配置".md' '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'\nls -l -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'`;
-  const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow', 'history'].includes(scenario ?? '');
+  const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details'].includes(scenario ?? '');
   const state: AssistantSnapshot = {
     suiteId, workspacePath: '/开发预览/小 Z 的空间', permission: 'approval',
     files: [{ path: '/开发预览/小 Z 的空间/上周问题清单.md', name: '上周问题清单.md', bytes: 2048, modifiedAt: 1 }],
@@ -47,6 +47,20 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       { id: 'command', tool: 'bash', path: state.workspacePath, command: "ls -lh -- 'Obsidian/设备配置.md'\nwc -l -- 'Obsidian/设备配置.md'", code: scenario === 'running' ? 'started' : 'ok', ok: scenario !== 'running', at: turnTime + 3000, bytes: null, backupPath: null, ...(scenario === 'running' ? {} : { exitCode: 0, outputPath: '/开发预览/小 Z 的空间/命令输出.txt' }) },
     ];
     if (scenario === 'workflow') state.tasks[0].operations.push({ id: 'write', tool: 'write', path: '/开发预览/小 Z 的空间/笔记整理.md', code: 'ok', ok: true, at: turnTime + 4000, bytes: 1024, backupPath: null });
+  }
+  if (scenario === 'operation-details') {
+    const base = { path: '', code: 'ok', ok: true, at: turnTime + 1500, bytes: null, backupPath: null };
+    state.tasks[0].operations = [
+      { ...base, id: 'legacy-list', tool: 'skills_list' },
+      { ...base, id: 'skill-list', tool: 'skills_list', summary: { itemCount: 2, externalDiscovery: false } },
+      { ...base, id: 'skill-failed', tool: 'skills_load', skillId: 'builtin/missing-guide', ok: false, code: 'skill-not-found' },
+      { ...base, id: 'skill-load', tool: 'skills_load', skillId: 'builtin/zpet-guide', bytes: 1500, summary: { target: '桌宠使用指南', sourceKind: 'builtin', truncated: false } },
+      { ...base, id: 'skill-ref', tool: 'skills_read_reference', skillId: 'builtin/zpet-guide', path: 'references/generation-and-install.md', referencePath: 'references/generation-and-install.md', bytes: 500, summary: { target: 'builtin/zpet-guide', truncated: true } },
+      { ...base, id: 'capabilities', tool: 'app_list_capabilities', summary: { itemCount: 18 } },
+      { ...base, id: 'command', tool: 'bash', path: state.workspacePath, command: 'echo 验证完成', exitCode: 0, outputPath: '/开发预览/小 Z 的空间/命令输出.txt' },
+      { ...base, id: 'read', tool: 'read', path: '/开发预览/小 Z 的空间/中文资料与较长文件名称示例.md', bytes: 256 },
+      { ...base, id: 'suite', tool: 'suite_package_install', summary: { target: '猫娘小 Z', assetCount: 8 } },
+    ];
   }
   let reads = 0;
   const unavailable = async () => { throw new Error('Development UI preview does not open files.'); };

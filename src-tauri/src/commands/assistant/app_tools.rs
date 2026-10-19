@@ -134,18 +134,35 @@ pub(crate) struct ParsedAppTool {
     pub hatch_task_id: Option<String>,
 }
 
-#[derive(Clone)]
-pub(super) struct ReferenceAuditIdentity {
-    pub(super) skill_id: String,
-    pub(super) path: String,
+#[derive(Clone, Default)]
+pub(super) struct AppAuditContext {
+    pub(super) skill_id: Option<String>,
+    pub(super) reference_path: Option<String>,
+    pub(super) summary: super::OperationSummary,
 }
 
 impl ParsedAppTool {
-    pub(super) fn reference_audit_identity(&self) -> Option<ReferenceAuditIdentity> {
-        (self.name == "skills_read_reference").then(|| ReferenceAuditIdentity {
-            skill_id: self.skill_id.clone().expect("validated skill id"),
-            path: self.payload_path.clone().expect("validated reference path"),
-        })
+    /// Capture only validated semantic identity before execution, so rejection
+    /// and cancellation retain the target without copying arbitrary arguments.
+    pub(super) fn audit_context(&self) -> AppAuditContext {
+        let skill_id = matches!(self.name.as_str(), "skills_load" | "skills_read_reference")
+            .then(|| self.skill_id.clone())
+            .flatten();
+        AppAuditContext {
+            skill_id: skill_id.clone(),
+            reference_path: (self.name == "skills_read_reference")
+                .then(|| self.payload_path.clone())
+                .flatten(),
+            summary: super::OperationSummary {
+                target: skill_id
+                    .or_else(|| self.workflow.map(str::to_owned))
+                    .or_else(|| self.suite_id.clone())
+                    .or_else(|| self.request_id.clone())
+                    .or_else(|| self.pet_name.as_deref().and_then(audit_label))
+                    .or_else(|| self.hatch_task_id.clone()),
+                ..Default::default()
+            },
+        }
     }
 
     pub(crate) fn new(name: &str, args: &Value) -> Result<Self, &'static str> {
@@ -1276,6 +1293,117 @@ pub(crate) fn max_app_tool_calls() -> usize {
     MAX_INBOX_TOOL_CALLS
 }
 
+/// Names are descriptive UI labels, not a channel for paths, prompts, or raw
+/// errors. Keep the already schema-selected field single-line and bounded;
+/// invalid labels fall back to the validated call identity.
+fn audit_label(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()
+        && value.len() <= 200
+        && !value.chars().any(|character| {
+            character.is_control()
+                || matches!(character as u32, 0x2f | 0x5c | 0x200b..=0x200f | 0x2028..=0x202e | 0x2066..=0x2069)
+        }))
+    .then(|| value.to_owned())
+}
+
+pub(super) fn nonempty_summary(
+    summary: super::OperationSummary,
+) -> Option<super::OperationSummary> {
+    (summary != super::OperationSummary::default()).then_some(summary)
+}
+
+/// Each tool opts into explicit semantic facts. Array sizes describe the
+/// returned page, never an inferred total. Nested objects, tool text and
+/// arbitrary result fields cannot enter persisted operation summaries.
+fn app_operation_summary(
+    tool: &str,
+    context: &AppAuditContext,
+    result: &Value,
+) -> Option<super::OperationSummary> {
+    let mut summary = context.summary.clone();
+    if result["ok"] != true || !valid_result(tool, result) {
+        return nonempty_summary(summary);
+    }
+    let count = |field: &str| result[field].as_array().map(|items| items.len() as u64);
+    let label = |field: &str| result[field].as_str().and_then(audit_label);
+    let identifier = |field: &str| {
+        result[field]
+            .as_str()
+            .filter(|value| valid_id(value))
+            .map(str::to_owned)
+    };
+    let source = |allowed: &[&str]| {
+        result["sourceKind"]
+            .as_str()
+            .filter(|value| allowed.contains(value))
+            .map(str::to_owned)
+    };
+    let hatch_status = |value: &Value| {
+        value
+            .as_str()
+            .filter(|value| {
+                matches!(
+                    *value,
+                    "queued" | "running" | "needs-review" | "completed" | "failed" | "cancelled"
+                )
+            })
+            .map(str::to_owned)
+    };
+    match tool {
+        "app_list_capabilities" => summary.item_count = count("capabilities"),
+        "app_explain_workflow" => summary.item_count = count("steps"),
+        "suite_list" => summary.item_count = count("suites"),
+        "ai_connection_list" => summary.item_count = count("connections"),
+        "inbox_status" => summary.item_count = count("requests"),
+        "suite_package_select" | "pet_hatch_prepare_install" => {
+            summary.target = summary.target.or_else(|| identifier("requestId"));
+            summary.source_kind = source(&["zpet", "zip", "directory"]);
+        }
+        "suite_package_inspect" => {
+            summary.target = label("packageName").or(summary.target);
+            summary.asset_count = result["assetCount"].as_u64();
+            summary.route_count = result["routeCount"].as_u64();
+        }
+        "suite_package_preview_install" | "suite_package_install" => {
+            summary.target = label("suiteName")
+                .or_else(|| identifier("suiteId"))
+                .or(summary.target);
+            summary.asset_count = result["assetCount"].as_u64();
+            if tool == "suite_package_preview_install" {
+                summary.route_count = result["routeCount"].as_u64();
+            }
+        }
+        "suite_activate" => {} // The validated requested suite identity is authoritative.
+        "skills_list" => {
+            summary.item_count = count("skills");
+            summary.external_discovery = result["externalDiscovery"].as_bool();
+        }
+        "skills_load" => {
+            summary.target = label("name").or(summary.target);
+            summary.source_kind = source(&["builtin", "import", "global"]);
+            summary.truncated = result["bodyTruncated"].as_bool();
+        }
+        "skills_read_reference" => summary.truncated = result["truncated"].as_bool(),
+        "skills_set_external_discovery" => {
+            summary.external_discovery = result["externalDiscovery"].as_bool();
+        }
+        "pet_hatch_start" => {
+            summary.target = label("petName").or(summary.target);
+            summary.status = hatch_status(&result["status"]);
+        }
+        "pet_hatch_status" | "pet_hatch_cancel" => {
+            summary.target = result["task"]["petName"]
+                .as_str()
+                .and_then(audit_label)
+                .or(summary.target);
+            summary.status = hatch_status(&result["task"]["status"]);
+        }
+        _ => return None,
+    }
+    nonempty_summary(summary)
+}
+
 /// Bounded check for the interaction summary fields host executors attach to
 /// package inspect/preview results (ZP-2026-0083).
 fn valid_interaction_routes_result(origin: &Value, routes: &Value) -> bool {
@@ -1316,7 +1444,7 @@ pub(crate) struct PreparedAppOperation {
     pub(super) operation_id: String,
     pub(super) plan: AppToolPlan,
     pub(super) local: Option<LocalContext>,
-    pub(super) reference_identity: Option<ReferenceAuditIdentity>,
+    pub(super) audit_context: AppAuditContext,
 }
 
 impl PreparedAppOperation {
@@ -1331,7 +1459,7 @@ impl PreparedAppOperation {
             operation_id,
             plan,
             local,
-            reference_identity,
+            audit_context,
         } = self;
         let result = match plan {
             AppToolPlan::Local(execution) => {
@@ -1385,7 +1513,7 @@ impl PreparedAppOperation {
             &task_id,
             &tool,
             &operation_id,
-            reference_identity.as_ref(),
+            &audit_context,
             result,
         )
     }
@@ -1396,7 +1524,7 @@ fn record_app_result(
     task_id: &str,
     tool: &str,
     operation_id: &str,
-    reference_identity: Option<&ReferenceAuditIdentity>,
+    audit_context: &AppAuditContext,
     mut result: Value,
 ) -> Value {
     if serde_json::to_vec(&result).map_or(true, |bytes| bytes.len() > MAX_RESULT_BYTES) {
@@ -1405,34 +1533,43 @@ fn record_app_result(
     let Ok(mut locked) = state.lock() else {
         return fail("state-unavailable");
     };
-    let successful_reference = reference_identity.is_some() && result["ok"] == true;
+    let successful = result["ok"] == true && valid_result(tool, &result);
+    let successful_reference = audit_context.reference_path.is_some() && successful;
     let operation = super::Operation {
         id: operation_id.to_owned(),
         tool: tool.to_owned(),
-        path: reference_identity.map_or_else(String::new, |identity| identity.path.clone()),
+        path: audit_context.reference_path.clone().unwrap_or_default(),
         code: result["code"].as_str().unwrap_or("io-error").into(),
         ok: result["ok"] == true,
         at: now_ms(),
-        bytes: if successful_reference {
-            result["content"]
-                .as_str()
-                .map(|content| content.len() as u64)
+        bytes: if !successful {
+            None
         } else {
-            result["payloadBytes"].as_u64()
+            match tool {
+                "skills_load" => result["body"].as_str().map(|body| body.len() as u64),
+                "skills_read_reference" => result["content"]
+                    .as_str()
+                    .map(|content| content.len() as u64),
+                "suite_package_select" | "pet_hatch_prepare_install" => {
+                    result["payloadBytes"].as_u64()
+                }
+                _ => None,
+            }
         },
         backup_path: None,
         command: None,
         query: None,
         exit_code: None,
         output_path: None,
-        skill_id: reference_identity.map(|identity| identity.skill_id.clone()),
-        reference_path: reference_identity.map(|identity| identity.path.clone()),
+        skill_id: audit_context.skill_id.clone(),
+        reference_path: audit_context.reference_path.clone(),
         fingerprint: successful_reference
             .then(|| result["fingerprint"].as_str().map(str::to_owned))
             .flatten(),
         hash: successful_reference
             .then(|| result["hash"].as_str().map(str::to_owned))
             .flatten(),
+        summary: app_operation_summary(tool, audit_context, &result),
     };
     if let Ok(task) = locked.task_mut(task_id) {
         if task.operations.len() < super::MAX_OPERATIONS {

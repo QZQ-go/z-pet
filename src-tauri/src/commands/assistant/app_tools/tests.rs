@@ -647,6 +647,320 @@ async fn local_inbox_status_tool_executes_and_records_an_operation() {
         .any(|operation| operation["tool"] == "inbox_status" && operation["ok"] == true));
 }
 
+fn successful_audit_result(tool: &str) -> Value {
+    let payload = match tool {
+        "app_list_capabilities" => {
+            json!({"toolVersion": 5, "appVersion": "test", "platform": "darwin", "capabilities": []})
+        }
+        "app_explain_workflow" => {
+            json!({"workflow": "import-pet-package", "steps": ["raw-step-marker"]})
+        }
+        "suite_list" => json!({"suites": [{"name": "private-suite-marker"}]}),
+        "ai_connection_list" => {
+            json!({"connections": [{"name": "private-connection-marker", "apiKey": "secret-key-marker"}]})
+        }
+        "inbox_status" => json!({"requests": [{"payloadPath": "/private/payload-marker"}]}),
+        "suite_package_select" | "pet_hatch_prepare_install" => {
+            json!({"requestId": "req-1", "sourceKind": "zpet", "payloadBytes": 42, "payloadSha256": "a".repeat(64)})
+        }
+        "suite_package_inspect" => {
+            json!({"requestId": "req-1", "packageName": "小宠", "packageId": "package-1", "author": "author-marker", "version": "1", "assetCount": 2, "routeCount": 3, "personaSummary": "private-persona-marker", "interactionOrigin": null, "interactionRoutes": [], "warnings": ["raw-warning-marker"]})
+        }
+        "suite_package_preview_install" => {
+            json!({"requestId": "req-1", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2, "routeCount": 3, "personaImported": true, "knowledgeSkillImported": true, "interactionOrigin": null, "interactionRoutes": [], "risks": ["raw-risk-marker"], "previewFingerprint": "a".repeat(64)})
+        }
+        "suite_package_install" => {
+            json!({"requestId": "req-1", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2})
+        }
+        "suite_activate" => json!({"suiteId": "firefly", "previousSuiteId": "old-suite-marker"}),
+        "skills_list" => {
+            json!({"externalDiscovery": false, "skills": [{"skillId": "builtin/guide", "name": "guide", "description": "private-description-marker", "sourceKind": "builtin", "diagnostic": "ready", "hasScripts": false}], "sources": [{"path": "/private/source-marker"}]})
+        }
+        "skills_load" => {
+            json!({"skillId": "builtin/zpet-guide", "name": "zpet-guide", "description": "private-description-marker", "sourceKind": "builtin", "diagnostic": "ready", "fingerprint": "a".repeat(64), "body": "private-body-marker-界", "bodyTruncated": true})
+        }
+        "skills_read_reference" => {
+            json!({"skillId": "builtin/zpet-guide", "path": "references/app-operations.md", "fingerprint": "a".repeat(64), "hash": "b".repeat(64), "content": "private-content-marker-界", "totalLines": 8, "nextOffset": 2, "truncated": true})
+        }
+        "skills_set_external_discovery" => json!({"externalDiscovery": true}),
+        "pet_hatch_start" => {
+            json!({"taskId": "hatch-abc123", "status": "queued", "phase": "prepare", "petName": "小宠"})
+        }
+        "pet_hatch_status" | "pet_hatch_cancel" => {
+            json!({"task": {"taskId": "hatch-abc123", "status": if tool == "pet_hatch_cancel" { "cancelled" } else { "running" }, "phase": "generate", "petName": "小宠", "progress": {"prompt": "private-progress-marker"}, "failure": {"message": "private-failure-marker"}, "artifact": {"path": "/private/artifact-marker"}}})
+        }
+        _ => panic!("missing audit result for {tool}"),
+    };
+    let mut result = json!({"ok": true, "code": "ok"});
+    result
+        .as_object_mut()
+        .unwrap()
+        .extend(payload.as_object().unwrap().clone());
+    assert!(valid_result(tool, &result), "invalid audit fixture: {tool}");
+    result
+}
+
+#[test]
+fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
+    let fixture = TaskFixture::new("all-app-audits", "检查操作摘要");
+    let expected = [
+        json!({"itemCount": 0}),
+        json!({"target": "import-pet-package", "itemCount": 1}),
+        json!({"itemCount": 1}),
+        json!({"itemCount": 1}),
+        json!({"itemCount": 1}),
+        json!({"target": "req-1", "sourceKind": "zpet"}),
+        json!({"target": "小宠", "assetCount": 2, "routeCount": 3}),
+        json!({"target": "小宠", "assetCount": 2, "routeCount": 3}),
+        json!({"target": "小宠", "assetCount": 2}),
+        json!({"target": "firefly"}),
+        json!({"itemCount": 1, "externalDiscovery": false}),
+        json!({"target": "zpet-guide", "sourceKind": "builtin", "truncated": true}),
+        json!({"target": "builtin/zpet-guide", "truncated": true}),
+        json!({"externalDiscovery": true}),
+        json!({"target": "小宠", "status": "queued"}),
+        json!({"target": "小宠", "status": "running"}),
+        json!({"target": "小宠", "status": "cancelled"}),
+        json!({"target": "hatch-abc123", "sourceKind": "zpet"}),
+    ];
+    assert_eq!(expected.len(), APP_TOOL_NAMES.len());
+    for (index, tool) in APP_TOOL_NAMES.iter().enumerate() {
+        let parsed = ParsedAppTool::new(tool, &arguments(tool)).unwrap();
+        let result = successful_audit_result(tool);
+        assert_eq!(
+            record_app_result(
+                &fixture.state(),
+                "all-app-audits",
+                tool,
+                &format!("op-{index}"),
+                &parsed.audit_context(),
+                result.clone()
+            ),
+            result
+        );
+    }
+    let snapshot = fixture.snapshot_value();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), APP_TOOL_NAMES.len());
+    for ((operation, tool), expected) in operations.iter().zip(APP_TOOL_NAMES).zip(expected) {
+        assert_eq!(operation["summary"], expected, "tool {tool}");
+        assert!(
+            !operation.to_string().contains("marker"),
+            "private result leaked: {tool}"
+        );
+        assert!(
+            !operation.to_string().contains("/private/"),
+            "private path leaked: {tool}"
+        );
+    }
+    assert_eq!(operations[11]["bytes"], "private-body-marker-界".len());
+    assert_eq!(operations[12]["bytes"], "private-content-marker-界".len());
+    let directory = fixture.state().lock().unwrap().directory.clone();
+    super::super::registry().lock().unwrap().remove(&directory);
+    let reopened = fixture.snapshot_value();
+    assert_eq!(
+        reopened["tasks"][0]["operations"],
+        snapshot["tasks"][0]["operations"]
+    );
+
+    // Old state files remain readable, including summaries with omitted fields.
+    let state_path = directory.join("state.json");
+    let mut legacy: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
+    for operation in legacy["tasks"][0]["operations"].as_array_mut().unwrap() {
+        operation.as_object_mut().unwrap().remove("summary");
+    }
+    std::fs::write(&state_path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    super::super::registry().lock().unwrap().remove(&directory);
+    let old_snapshot = fixture.snapshot_value();
+    assert_eq!(
+        old_snapshot["tasks"][0]["operations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        APP_TOOL_NAMES.len()
+    );
+    assert!(old_snapshot["tasks"][0]["operations"][0]
+        .get("summary")
+        .is_none());
+    let partial: super::super::OperationSummary =
+        serde_json::from_value(json!({"itemCount": 0})).unwrap();
+    assert_eq!(partial.item_count, Some(0));
+    assert!(partial.target.is_none());
+}
+
+#[test]
+fn app_audit_rejects_unbounded_labels_unknown_enums_and_unsuccessful_result_facts() {
+    for (tool, field, value) in [
+        ("suite_package_install", "suiteName", json!("x".repeat(201))),
+        (
+            "suite_package_install",
+            "suiteName",
+            json!("/private/path-marker"),
+        ),
+        (
+            "suite_package_install",
+            "suiteName",
+            json!("name\nsecret-marker"),
+        ),
+        (
+            "suite_package_install",
+            "suiteName",
+            json!("\u{202e}secret-marker"),
+        ),
+        ("skills_load", "sourceKind", json!("private-source-marker")),
+        ("pet_hatch_start", "status", json!("private-status-marker")),
+    ] {
+        let context = ParsedAppTool::new(tool, &arguments(tool))
+            .unwrap()
+            .audit_context();
+        let mut result = successful_audit_result(tool);
+        result[field] = value;
+        let summary = app_operation_summary(tool, &context, &result).unwrap();
+        let text = serde_json::to_string(&summary).unwrap();
+        assert!(!text.contains("marker"));
+        assert!(!text.contains(&"x".repeat(201)));
+    }
+    for tool in APP_TOOL_NAMES {
+        let context = ParsedAppTool::new(tool, &arguments(tool))
+            .unwrap()
+            .audit_context();
+        for code in ["cancelled", "user-denied", "io-error"] {
+            let result = json!({"ok": false, "code": code, "body": "private-body-marker", "externalDiscovery": true, "assetCount": 99});
+            assert_eq!(
+                app_operation_summary(tool, &context, &result),
+                nonempty_summary(context.summary.clone()),
+                "tool {tool}, code {code}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_app_tool_failure_and_cancellation_record_only_validated_call_facts() {
+    let fixture = TaskFixture::new("app-failure-audits", "检查失败操作");
+    for tool in APP_TOOL_NAMES {
+        let context = ParsedAppTool::new(tool, &arguments(tool))
+            .unwrap()
+            .audit_context();
+        for code in ["cancelled", "user-denied", "io-error"] {
+            // A failure never gets to import apparent result metadata, even
+            // when an internal producer accidentally includes extra fields.
+            let result = json!({"ok": false, "code": code, "body": "private-body-marker", "payloadBytes": 99, "sourceKind": "global", "status": "running", "assetCount": 99});
+            record_app_result(
+                &fixture.state(),
+                "app-failure-audits",
+                tool,
+                &format!("{tool}-{code}"),
+                &context,
+                result,
+            );
+            let state = fixture.state();
+            let locked = state.lock().unwrap();
+            let operation = locked.tasks[0].operations.last().unwrap();
+            assert_eq!(operation.summary, nonempty_summary(context.summary.clone()));
+            assert_eq!(operation.skill_id, context.skill_id);
+            assert_eq!(operation.reference_path, context.reference_path);
+            assert_eq!(operation.code, code);
+            assert!(!operation.ok);
+            assert!(operation.bytes.is_none());
+            assert!(operation.fingerprint.is_none());
+            assert!(operation.hash.is_none());
+            assert!(!serde_json::to_string(operation).unwrap().contains("marker"));
+        }
+    }
+    assert_eq!(
+        fixture.snapshot_value()["tasks"][0]["operations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        APP_TOOL_NAMES.len() * 3
+    );
+}
+
+#[tokio::test]
+async fn skill_load_audit_retains_identity_on_success_failure_cancel_and_rejection() {
+    let mut fixture = TaskFixture::new("skill-load-audit", "读取 Skill");
+    let builtin = fixture.root.join("builtin");
+    std::fs::create_dir_all(builtin.join("guide")).unwrap();
+    std::fs::write(
+        builtin.join("guide/SKILL.md"),
+        "---\nname: guide\ndescription: A guide.\n---\nprivate-load-body-marker-界\n",
+    )
+    .unwrap();
+    let skills_root = fixture.root.join("skills");
+    fixture
+        .guard()
+        .set_test_skills_env(crate::commands::skills::SkillsEnv {
+            root: skills_root,
+            builtin_root: Some(builtin.clone()),
+            global_roots: Vec::new(),
+        });
+    let (send, mut cancel) = tokio::sync::watch::channel(false);
+    let args = json!({"skillId": "builtin/guide"});
+    let prepared = fixture
+        .guard()
+        .authorize_app_tool("skills_load", &args, &mut cancel)
+        .await
+        .unwrap();
+    let success = prepared.execute_async(&mut cancel).await;
+    assert_eq!(success["ok"], true);
+    std::fs::remove_file(builtin.join("guide/SKILL.md")).unwrap();
+    let prepared = fixture
+        .guard()
+        .authorize_app_tool("skills_load", &args, &mut cancel)
+        .await
+        .unwrap();
+    let failed = prepared.execute_async(&mut cancel).await;
+    assert_eq!(failed["ok"], false);
+    let prepared = fixture
+        .guard()
+        .authorize_app_tool("skills_load", &args, &mut cancel)
+        .await
+        .unwrap();
+    send.send(true).unwrap();
+    assert_eq!(
+        prepared.execute_async(&mut cancel).await["code"],
+        "cancelled"
+    );
+    assert!(fixture
+        .guard()
+        .authorize_app_tool("skills_load", &args, &mut cancel)
+        .await
+        .is_err());
+    assert!(fixture
+        .guard()
+        .authorize_app_tool(
+            "skills_load",
+            &json!({"skillId": "private/../unsafe-marker"}),
+            &mut cancel
+        )
+        .await
+        .is_err());
+    let snapshot = fixture.snapshot_value();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 5);
+    for operation in &operations[..4] {
+        assert_eq!(operation["skillId"], "builtin/guide");
+        assert!(operation["path"].as_str().unwrap().is_empty());
+        assert!(!operation.to_string().contains("private-load-body-marker"));
+    }
+    assert_eq!(
+        operations[0]["summary"],
+        json!({"target": "guide", "sourceKind": "builtin", "truncated": false})
+    );
+    assert_eq!(
+        operations[0]["bytes"],
+        success["body"].as_str().unwrap().len()
+    );
+    for operation in &operations[1..4] {
+        assert_eq!(operation["summary"], json!({"target": "builtin/guide"}));
+        assert!(operation["bytes"].is_null());
+    }
+    assert!(operations[4].get("skillId").is_none());
+    assert!(operations[4].get("summary").is_none());
+    assert!(!operations[4].to_string().contains("unsafe-marker"));
+}
+
 #[tokio::test]
 async fn reference_audit_retains_validated_identity_on_success_failure_and_cancel() {
     let mut fixture = TaskFixture::new("reference-audit", "读取资料");

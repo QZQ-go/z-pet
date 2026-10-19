@@ -123,6 +123,10 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 ## 代码与验收
 
+操作记录的可选 `summary` 是白名单的本机审计投影，不是原始工具结果。18 个应用工具按类型保留有界对象名称或已校验标识、实际返回数量、来源、外部 Skill 源开关、截断标记、生成状态和素材/路由数量；`skills_load` 与 reference 的成功、失败、取消及授权拒绝保留已验证调用对象，读取字节数沿用顶层 `bytes`。不保存 Skill 正文、原始响应、任意嵌套对象、连接配置或生成 prompt；旧 state 缺少 summary 时直接兼容。摘要与任务一起持久化，重开不读取当前 Skill 文件来补造历史。
+
+`src/assistant/assistant-operation-presentation.ts` 为聊天与空间提供统一的目标、状态、失败短说明和可选详情。`started` 在终态任务中显示已停止，`cancelled` 和 `user-declined` 不计为失败；生成 `needs-review` 显示待审阅。展示层按真实详情决定 disclosure，文件成果与命令输出继续沿既有验证过的打开入口。验证与用户界面契约见 [ZP-2026-0131](../../tasks/done/ZP-2026-0131-operation-record-disclosure.md) 和[聊天设计](../../design/chat-window-ui-design.md#工作过程时间线)。
+
 - `src-tauri/src/commands/assistant/{mod.rs,files.rs,native.rs,shell.rs}`：持久状态、审批、文件执行与结果入口；`shell/windows.rs`：PowerShell 与 Job Object 生命周期。
 - `src-tauri/src/commands/assistant/{app_tools.rs,inbox.rs}`：应用工具解析、只读执行、宿主转发与结果校验；inbox 投递 / 校验 / 回执协议。
 - `src-tauri/src/commands/chat_database/history_view.rs`、`src-tauri/src/commands/assistant/history.rs`：canonical 聊天库的只读有界查询与虚拟路径任务分流（ZP-2026-0115）。

@@ -105,7 +105,7 @@ describe('independent assistant space', () => {
     const { root, app, client } = mount({ ...snapshot(), files: [], tasks: [work] });
     await app.refresh();
     expect(root.textContent).toContain(`查询：${query}`);
-    expect(root.textContent).toContain('联网搜索 · 已完成');
+    expect(root.textContent).toContain('联网搜索 · 完成');
     expect(root.textContent).toContain('搜索超时');
     expect(root.textContent).not.toContain('https://mcp.exa.ai');
     expect(root.querySelector('script, [data-space-open], [data-space-reveal]')).toBeNull();
@@ -120,6 +120,66 @@ describe('independent assistant space', () => {
     await app.refresh(); expect(root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(false);
     click(root, '[data-space-retry]');
     await vi.waitFor(() => expect(root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(true));
+  });
+
+  it('shares Skill summaries and readable failures while rendering no empty detail paragraphs', async () => {
+    const base = { ...task('work', true).operations[0], path: '', bytes: null };
+    const work: AssistantTask = { ...task('work', true), operations: [
+      { ...base, id: 'empty', tool: 'future_tool', path: ' ', backupPath: ' ' },
+      { ...base, id: 'skill', tool: 'skills_load', skillId: 'builtin/hatch', bytes: 512, summary: { target: '<桌宠生成>', sourceKind: 'builtin' } },
+      { ...base, id: 'error', tool: 'skills_load', ok: false, code: 'skill-not-found', skillId: 'builtin/missing' },
+      { ...base, id: 'unknown', tool: 'future_tool', ok: false, code: 'RAW PRIVATE RESPONSE' },
+    ] };
+    const f = mount({ ...snapshot(), files: [], tasks: [work] }); await f.app.refresh();
+    expect(f.root.textContent).toContain('读取 Skill 说明 · 完成 · <桌宠生成>');
+    expect(f.root.textContent).toContain('读取：512 B');
+    expect(f.root.textContent).toContain('来源：应用内置');
+    expect(f.root.textContent).toContain('未找到该 Skill');
+    expect(f.root.textContent).toContain('未记录可读的失败原因');
+    expect(f.root.textContent).not.toContain('RAW PRIVATE RESPONSE');
+    expect([...f.root.querySelectorAll('.pet-assistant-space__records p')].every(el => el.textContent!.trim())).toBe(true);
+    expect(f.root.querySelector('[data-space-operation=empty] p, script')).toBeNull();
+  });
+
+  it.each(['completed', 'failed', 'cancelled', 'interrupted'] as const)('shows unfinished operations stopped after task %s', async (status) => {
+    const base = { ...task('work', true).operations[0], path: '', bytes: null, ok: false };
+    const work: AssistantTask = { ...task('work', true), status, operations: [
+      { ...base, id: 'pending', tool: 'skills_load', code: 'started' },
+      { ...base, id: 'cancel', tool: 'web_search', code: 'cancelled' },
+      { ...base, id: 'decline', tool: 'suite_package_select', code: 'user-declined' },
+    ] };
+    const f = mount({ ...snapshot(), files: [], tasks: [work] }); await f.app.refresh();
+    const rows = [...f.root.querySelectorAll<HTMLElement>('[data-space-operation]')];
+    expect(rows.every(row => row.dataset.operationState === 'stopped' && row.textContent!.includes('已停止'))).toBe(true);
+    expect(rows.every(row => !row.textContent!.includes('失败'))).toBe(true);
+  });
+
+  it('keeps zero-operation approval work visible as a static row through completion', async () => {
+    const pending: AssistantTask = { ...task('pending', false), title: '读取资料', status: 'waiting-approval', approval: { id: 'approval', taskId: 'pending', path: '/notes', scope: '/notes', operation: 'read', directory: false, remoteContent: false } };
+    const f = mount({ ...snapshot(), files: [], tasks: [pending] }); await f.app.refresh();
+    expect(f.root.querySelector('[data-space-disclosure=pending]')).toBeNull();
+    const row = f.root.querySelector<HTMLElement>('[data-space-task=pending]')!;
+    expect(row.textContent).toBe('等待授权 · 读取资料');
+    expect(row.querySelector('summary, button, [tabindex]')).toBeNull();
+    expect(f.root.textContent).not.toContain('尚无执行记录');
+    f.set({ ...snapshot(), files: [], tasks: [{ ...pending, status: 'cancelled', approval: null }] });
+    await f.app.refresh();
+    expect(f.root.querySelector('[data-space-task=pending]')!.textContent).toBe('已停止 · 读取资料');
+  });
+
+  it('preserves focused commands and falls back to the work summary when detail disappears', async () => {
+    const work: AssistantTask = { ...task('command-task', true), operations: [{ ...task('work', true).operations[0], tool: 'bash', command: 'pwd' }] };
+    const f = mount({ ...snapshot(), files: [], tasks: [work] }); await f.app.refresh();
+    for (const details of f.root.querySelectorAll<HTMLDetailsElement>('[data-space-disclosure]')) { details.open = true; details.dispatchEvent(new Event('toggle')); }
+    f.root.querySelector<HTMLElement>('[data-space-command]')!.focus();
+    f.set({ ...snapshot(), files: [], tasks: [{ ...work, finishedAt: 3 }] });
+    await f.app.refresh();
+    expect((document.activeElement as HTMLElement).dataset.spaceCommand).toBe('op-1');
+    // A task can lose its detail on a status-only legacy snapshot.
+    f.root.querySelector<HTMLElement>('[data-space-disclosure=command-task] > summary')!.focus();
+    f.set({ ...snapshot(), files: [], tasks: [{ ...work, operations: [] }] });
+    await f.app.refresh();
+    expect(document.activeElement).toBe(f.root.querySelector('[data-space-disclosure=work] > summary'));
   });
 
   it('retains prior files on a read failure and recovers without losing the window', async () => {

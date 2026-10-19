@@ -38,6 +38,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 调查报告
 
+- [聊天操作记录空折叠项调查](./reports/chat-operation-disclosure-investigation-2026-10-19.md)：复现 Skill 成功和失败记录的空详情，定位原生摘要缺失与无条件 disclosure；全工具按内容展开、有限摘要和失败解释已由 [ZP-2026-0131](../tasks/done/ZP-2026-0131-operation-record-disclosure.md) 实施并验收。
+
 - [Agent 自维护记忆调查](./reports/agent-managed-memory-research-2026-10-18.md)：固定 OpenClaw、Hermes、OpenBitFun 源码，区分轻量工具记忆、助理本地资料与重型后台管线；核对 z-pet 写回闭环、聊天路线与备份缺口。后续 [ZP-2026-0130 开发计划](../tasks/proposed/ZP-2026-0130-companion-memory-markdown-context.md) 规划长期记忆与 Markdown 正文，尚未实施。
 
 - [模型供应商与模型目录维护机制调查](./reports/ai-provider-catalog-maintenance-research-2026-10-18.md)：追溯本项目人工预设与连接级发现，核对 OpenBitFun / OpenCode 的共享目录、缓存刷新和 Models.dev 自动同步机制；列出版本差异及分层维护建议，尚未形成实施决定。

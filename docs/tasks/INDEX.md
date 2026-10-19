@@ -64,6 +64,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0131](./done/ZP-2026-0131-operation-record-disclosure.md) | 全工具操作记录按内容展开与可读结果摘要 | 2026-10-19 |
 | [ZP-2026-0127](./done/ZP-2026-0127-ai-settings-openbitfun-adoption.md) | AI 设置全面采用 OpenBitFun 模型池与配置流程 | 2026-10-18 |
 | [ZP-2026-0124](./done/ZP-2026-0124-retire-pause-tilt-expression-template.md) | 退役停顿歪头弹出并收敛表情默认模板 | 2026-10-17 |
 | [ZP-2026-0123](./done/ZP-2026-0123-pop-and-settle-template-consolidation.md) | 单次弹起动作模板三合一：弹起回落 | 2026-10-16 |

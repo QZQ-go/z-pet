@@ -219,7 +219,7 @@ describe('assistant chat state and authorization', () => {
     const record = root.querySelector('[data-assistant-disclosure="operation-search"]')!;
     expect(record.querySelector('.pet-chat-assistant__record-target')!.textContent).toBe(query);
     expect(record.textContent).toContain(`查询：${query}`);
-    if (message) expect(record.textContent).toContain(message);
+    if (message) expect(record.closest('[data-assistant-operation]')!.textContent).toContain(message);
     expect(record.textContent).not.toContain('https://mcp.exa.ai');
     expect(root.querySelector('img, [data-assistant-open], [data-assistant-reveal]')).toBeNull();
     expect(client.openResult).not.toHaveBeenCalled();
@@ -276,6 +276,121 @@ describe('assistant chat state and authorization', () => {
     expect(document.activeElement).toBe(draft);
     expect(draft.value).toBe('帮我继续整理');
     expect(root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure]')!.open).toBe(true);
+  });
+
+  it.each(['skills_list', 'skills_load', 'app_list_capabilities', 'suite_list', 'unknown-tool', 'bash', 'read'])(
+    'renders legacy %s without readable details as a static status row', async (tool) => {
+      const operation = { id: 'empty', tool, path: '  ', code: 'ok', ok: true, at: 1, bytes: null, backupPath: null, command: '  ', outputPath: '  ' };
+      const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+      const { client } = createClient(fixture('pet-a', [task]));
+      const { root, controller } = mount(client);
+      await controller.refresh();
+      const row = root.querySelector('[data-assistant-operation="empty"]')!;
+      expect(row.querySelector('details, summary, p, pre, button')).toBeNull();
+      expect(row.querySelector('.pet-chat-assistant__record-line--static')!.getAttribute('tabindex')).toBe('-1');
+      expect(row.textContent).toContain('完成');
+      expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).not.toBeNull();
+    },
+  );
+
+  it('keeps a failed skill reason visible without an empty disclosure', async () => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'failed-skill', tool: 'skills_load', path: '', code: 'skill-not-found', ok: false, at: 1, bytes: null, backupPath: null },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const row = root.querySelector('[data-assistant-operation="failed-skill"]')!;
+    expect(row.querySelector('details')).toBeNull();
+    const notice = row.querySelector('.pet-chat-assistant__record-notice')!;
+    expect(notice.textContent).toMatch(/Skill/);
+    expect(notice.textContent).not.toBe('失败');
+    expect(notice.closest('.pet-chat-assistant__record-details')).toBeNull();
+  });
+
+  it('only exposes nonempty skill and application summaries as readable details', async () => {
+    const base = { path: '', code: 'ok', ok: true, at: 1, bytes: null, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { ...base, id: 'list', tool: 'skills_list', summary: { itemCount: 0, externalDiscovery: false } },
+      { ...base, id: 'load', tool: 'skills_load', skillId: 'builtin/guide', bytes: 512, summary: { target: '桌宠指南', sourceKind: 'builtin', truncated: true } },
+      { ...base, id: 'ref', tool: 'skills_read_reference', path: 'references/install.md', skillId: 'builtin/guide', bytes: 256 },
+      { ...base, id: 'install', tool: 'suite_package_install', summary: { target: '小 Z', assetCount: 6 } },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    for (const row of root.querySelectorAll('[data-assistant-operation]')) {
+      expect(row.querySelector('details')).not.toBeNull();
+      const paragraphs = [...row.querySelectorAll('.pet-chat-assistant__record-paths p')];
+      expect(paragraphs.length).toBeGreaterThan(0);
+      expect(paragraphs.every((p) => !!p.textContent?.trim())).toBe(true);
+    }
+    expect(root.querySelector('[data-assistant-operation="load"] .pet-chat-assistant__record-target')!.textContent).toBe('桌宠指南');
+  });
+
+  it('keeps zero-operation work static through approval and completion', async () => {
+    const task = waitingTask();
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBeNull();
+    expect(root.querySelector('[data-assistant-approve]')).not.toBeNull();
+    for (const status of ['running', 'waiting-host', 'completed', 'failed'] as const) {
+      f.set(fixture('pet-a', [{ ...task, approval: null, status }]));
+      await controller.refresh();
+      expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBeNull();
+      expect(root.querySelector('.pet-chat-assistant__execution-summary--static')).not.toBeNull();
+    }
+  });
+
+  it('preserves focus when an operation and its parent become static', async () => {
+    const operation = { id: 'changing', tool: 'read', path: '/notes/file.md', code: 'started', ok: false, at: 1, bytes: null, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    root.querySelector<HTMLElement>('[data-assistant-focus="operation-changing"]')!.focus();
+    f.set(fixture('pet-a', [{ ...task, operations: [{ ...operation, path: '', code: 'ok', ok: true }] }]));
+    await controller.refresh();
+    expect(document.activeElement).toBe(root.querySelector('.pet-chat-assistant__record-line--static'));
+    root.querySelector<HTMLElement>('[data-assistant-focus="task-task-pet-a"]')!.focus();
+    f.set(fixture('pet-a', [{ ...task, operations: [] }]));
+    await controller.refresh();
+    expect(document.activeElement).toBe(root.querySelector('.pet-chat-assistant__execution-summary--static'));
+  });
+
+  it('does not steal the draft focus when details arrive and preserves a manual collapse', async () => {
+    const operation = { id: 'changing', tool: 'skills_load', path: '', code: 'started', ok: false, at: 1, bytes: null, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    const draft = root.querySelector<HTMLTextAreaElement>('[data-user-draft]')!;
+    draft.focus(); draft.value = '继续';
+    const richer = { ...operation, skillId: 'builtin/guide', summary: { sourceKind: 'builtin' }, bytes: 512 };
+    f.set(fixture('pet-a', [{ ...task, operations: [richer] }]));
+    await controller.refresh();
+    expect(document.activeElement).toBe(draft);
+    const details = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-changing"]')!;
+    details.open = false;
+    f.set(fixture('pet-a', [{ ...task, operations: [{ ...richer, code: 'ok', ok: true }] }]));
+    await controller.refresh();
+    expect(root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-changing"]')!.open).toBe(false);
+    expect(draft.value).toBe('继续');
+  });
+
+  it('returns focus to the task heading when completion folds the focused operation', async () => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'active', tool: 'read', path: '/notes/file.md', code: 'started', ok: false, at: 1, bytes: null, backupPath: null },
+    ] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    root.querySelector<HTMLElement>('[data-assistant-focus="operation-active"]')!.focus();
+    f.set(fixture('pet-a', [{ ...task, status: 'completed' }]));
+    await controller.refresh();
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-focus="task-task-pet-a"]'));
+    expect(root.querySelector('[data-assistant-operation="active"]')!.getAttribute('data-operation-state')).toBe('stopped');
   });
 
   it('folds execution into a summary without repeating the prompt or a full path', async () => {
@@ -397,10 +512,10 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('.pet-chat-assistant__record-status')!.textContent).toBe('失败');
   });
 
-  it('does not count a cancelled operation as a failure in a stopped task', async () => {
+  it.each(['cancelled', 'user-declined', ' started '])('does not count a %s operation as a failure in a stopped task', async (code) => {
     const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
       { id: 'op-done', tool: 'bash', path: '/command/cwd', command: 'echo done', code: 'executed', ok: true, at: 1, bytes: 4, backupPath: null, exitCode: 0 },
-      { id: 'op-stopped', tool: 'bash', path: '/command/cwd', command: 'ping 192.168.31.66', code: 'cancelled', ok: false, at: 2, bytes: null, backupPath: null },
+      { id: 'op-stopped', tool: 'bash', path: '/command/cwd', command: 'ping 192.168.31.66', code, ok: false, at: 2, bytes: null, backupPath: null },
     ] };
     const f = createClient(fixture('pet-a', [task]));
     const { client } = f;

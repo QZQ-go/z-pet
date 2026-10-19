@@ -338,6 +338,7 @@ fn operation(id: String, query: String, code: &str, ok: bool, bytes: Option<u64>
         reference_path: None,
         fingerprint: None,
         hash: None,
+        summary: None,
     }
 }
 impl TaskGuard {

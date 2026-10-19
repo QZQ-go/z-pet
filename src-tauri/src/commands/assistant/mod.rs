@@ -87,6 +87,29 @@ pub(crate) struct Operation {
     fingerprint: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    summary: Option<OperationSummary>,
+}
+/// Optional, low-sensitive facts for the operation UI. Never stores tool bodies.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OperationSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    item_count: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    external_discovery: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    truncated: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    asset_count: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    route_count: Option<u64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -737,6 +760,7 @@ impl TaskGuard {
                             reference_path: None,
                             fingerprint: None,
                             hash: None,
+                            summary: None,
                         });
                     }
                 }
@@ -908,9 +932,10 @@ impl TaskGuard {
     ) -> Result<PreparedAppOperation, Value> {
         let result = self.authorize_app_tool_inner(name, args, cancel).await;
         if let Err(error) = &result {
-            let reference_identity = ParsedAppTool::new(name, args)
+            let audit_context = ParsedAppTool::new(name, args)
                 .ok()
-                .and_then(|parsed| parsed.reference_audit_identity());
+                .map(|parsed| parsed.audit_context())
+                .unwrap_or_default();
             if let Ok(mut state) = self.state.lock() {
                 let attempt = state.active.get(&self.id).map_or(0, |a| a.attempts);
                 if let Ok(task) = state.task_mut(&self.id) {
@@ -918,16 +943,7 @@ impl TaskGuard {
                         task.operations.push(Operation {
                             id: format!("rejected-{}-{}", self.id, attempt),
                             tool: name.chars().take(80).collect(),
-                            path: reference_identity.as_ref().map_or_else(
-                                || {
-                                    args["requestId"]
-                                        .as_str()
-                                        .or_else(|| args["suiteId"].as_str())
-                                        .unwrap_or_default()
-                                        .to_owned()
-                                },
-                                |identity| identity.path.clone(),
-                            ),
+                            path: audit_context.reference_path.clone().unwrap_or_default(),
                             code: error["code"].as_str().unwrap_or("invalid-arguments").into(),
                             ok: false,
                             at: now(),
@@ -937,14 +953,11 @@ impl TaskGuard {
                             query: None,
                             exit_code: None,
                             output_path: None,
-                            skill_id: reference_identity
-                                .as_ref()
-                                .map(|identity| identity.skill_id.clone()),
-                            reference_path: reference_identity
-                                .as_ref()
-                                .map(|identity| identity.path.clone()),
+                            skill_id: audit_context.skill_id,
+                            reference_path: audit_context.reference_path,
                             fingerprint: None,
                             hash: None,
+                            summary: app_tools::nonempty_summary(audit_context.summary),
                         });
                     }
                 }
@@ -964,7 +977,7 @@ impl TaskGuard {
             self.finish("cancelled");
             return Err(fail("cancelled"));
         }
-        let (plan, attempt, reference_identity) = {
+        let (plan, attempt, audit_context) = {
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
                 .active
@@ -986,7 +999,7 @@ impl TaskGuard {
                 return Err(fail("user-read-only"));
             }
             let parsed = ParsedAppTool::new(name, args).map_err(fail)?;
-            let reference_identity = parsed.reference_audit_identity();
+            let audit_context = parsed.audit_context();
             let attempt = active.attempts;
             let plan = app_tools::plan(
                 &mut state,
@@ -1001,7 +1014,7 @@ impl TaskGuard {
                 task.host_request = Some(request.clone());
                 state.persist().map_err(|_| fail("state-write-failed"))?;
             }
-            (plan, attempt, reference_identity)
+            (plan, attempt, audit_context)
         };
         if *cancel.borrow() {
             self.finish("cancelled");
@@ -1013,7 +1026,7 @@ impl TaskGuard {
             tool: name.to_owned(),
             operation_id: format!("operation-{}-{}", self.id, attempt),
             plan,
-            reference_identity,
+            audit_context,
             local: Some(LocalContext {
                 workspace: self.workspace.clone(),
                 preferences_root: self.preferences_root.clone(),
@@ -1312,6 +1325,7 @@ impl PreparedFileOperation {
             reference_path: None,
             fingerprint: None,
             hash: None,
+            summary: None,
         });
         state.persist().map_err(|_| "state-write-failed")?;
         Ok(context)
@@ -1353,6 +1367,7 @@ impl PreparedFileOperation {
             reference_path: None,
             fingerprint: None,
             hash: None,
+            summary: None,
         };
         if let Ok(task) = state.task_mut(&self.task_id) {
             if let Some(pending) = task.operations.iter_mut().find(|o| o.id == operation.id) {
