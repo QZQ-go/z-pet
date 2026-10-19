@@ -1,4 +1,5 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type { AiAuthStatusValue } from "../ai/ai-auth-status";
 import {
 	describeAiConnectionTestRisk,
 	formatAiConnectionRepairTargetLabel,
@@ -181,11 +182,13 @@ export function renderAiConfigurationCard({
 	isTestingAiConnection,
 	aiCredentialStore,
 	openMenuId,
+	aiAuthStatus,
 }: {
 	group: AiConfigurationCardGroup;
 	isTestingAiConnection: boolean;
 	aiCredentialStore: AiCredentialStore;
 	openMenuId: string | null;
+	aiAuthStatus?: AiAuthStatusValue;
 }): string {
 	const configuration = group.configurations[0];
 	const provider = listAiProviders().find(
@@ -219,6 +222,7 @@ export function renderAiConfigurationCard({
 		: credentialPolicy === "optional" ? "密钥可选" : "待填写密钥";
 	const presetName = servicePreset.displayName || providerName;
 	const overviewLabel = [presetName === group.serviceName ? "" : presetName, credentialLabel].filter(Boolean).join(" · ");
+	const authStatusLabel = aiAuthStatus === "configured" ? "认证已配置" : aiAuthStatus === "missing" ? "认证缺失" : aiAuthStatus === "unavailable" ? "认证状态不可用" : "未检查认证";
 	// ZP-2026-0091：状态驱动的“下一步”动作——可聊天走开始聊天，可修正状态走修复连接。
 	const repair = resolveAiConnectionCardRepair({ configuration, credentialStatus });
 	const primaryAction = repair
@@ -244,11 +248,13 @@ export function renderAiConfigurationCard({
 				<div class="pet-ai-config-card__model-heading"><span>${models.length} 个模型</span><button class="pet-ui-link-action" type="button" data-ai-configuration-add-model="${escapedConfigurationId}" aria-label="管理 ${escapedServiceName} 的模型">管理模型</button></div>
 				<p class="pet-ai-config-card__model-summary" title="${escapeHtml(modelSummary)}">${escapeHtml(modelSummary)}</p>
 				<p class="pet-ai-config-card__test" data-ai-connection-test-status="${connectionTest.status}" role="status" title="${escapeHtml(connectionTest.detail)}"><span class="pet-ai-config-card__test-label">${escapeHtml(connectionTest.label)}</span>${connectionTest.model ? `<span class="pet-ai-config-card__test-model">${escapeHtml(connectionTest.model)}</span><time datetime="${escapeHtml(connectionTest.testedAt)}">${escapeHtml(connectionTest.time)}</time>` : ""}</p>
+				<p class="pet-ai-config-card__auth-status" data-ai-auth-status="${aiAuthStatus ?? "unknown"}" role="status">${escapeHtml(authStatusLabel)}</p>
 				${issueRow}
 			</div>
 			<div class="pet-ai-config-card__actions">
 				${primaryAction}
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-test="${escapedConfigurationId}" title="${escapeHtml(hasEnabledModels ? describeAiConnectionTestRisk().summary : `${unavailableModelHint}后测试`)}" ${isTestingAiConnection || !hasEnabledModels ? "disabled" : ""}>测试</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-auth-status="${escapedConfigurationId}" title="只检查认证配置状态，不发送模型请求">检查认证</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-configuration-edit="${escapedConfigurationId}" data-ai-service-edit aria-label="编辑服务商 ${escapedServiceName}">编辑服务商</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostDanger} pet-ui-button--compact" type="button" data-destructive="true" data-ai-configuration-delete="${escapedConfigurationId}" aria-label="删除服务商 ${escapedServiceName}">删除服务商</button>
 				<span class="pet-ai-config-menu-wrap">

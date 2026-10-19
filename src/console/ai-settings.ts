@@ -1,4 +1,5 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import type { AiAuthStatusValue } from "../ai/ai-auth-status";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type {
@@ -188,6 +189,7 @@ export function renderAiSettingsPanel({
 	defaultChatModel,
 	titleTaskModel,
 	aiCredentialStore,
+	aiAuthStatuses = {},
 	aiConnectionDiagnostic,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
@@ -214,6 +216,7 @@ export function renderAiSettingsPanel({
 	defaultChatModel: AiModelSelection | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
+	aiAuthStatuses?: Readonly<Record<string, AiAuthStatusValue>>;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
@@ -228,6 +231,7 @@ export function renderAiSettingsPanel({
 							group,
 							isTestingAiConnection,
 							aiCredentialStore,
+							aiAuthStatus: aiAuthStatuses[group.configurations[0].id],
 							openMenuId: openAiConfigurationMenuId,
 						}),
 					)

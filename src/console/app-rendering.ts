@@ -1,4 +1,5 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import type { AiAuthStatusValue } from "../ai/ai-auth-status";
 import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
@@ -162,6 +163,7 @@ export interface RenderConsoleMarkupOptions {
 	defaultChatModel: AiTitleTaskModelConfig | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
+	aiAuthStatuses?: Readonly<Record<string, AiAuthStatusValue>>;
 	/** AI 持久化 degraded（ZP-2026-0084）：AI 面板替换为只读失败表面。 */
 	aiPersistenceFailureReason?: string;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -767,6 +769,7 @@ export function renderConsoleMarkup({
 	defaultChatModel,
 	titleTaskModel,
 	aiCredentialStore,
+	aiAuthStatuses = {},
 	aiPersistenceFailureReason,
 	aiConnectionDiagnostic,
 	aiModelDiscoveryResult,
@@ -870,6 +873,7 @@ export function renderConsoleMarkup({
 							defaultChatModel,
 							titleTaskModel,
 							aiCredentialStore,
+							aiAuthStatuses,
 							aiConnectionDiagnostic,
 							aiModelDiscoveryResult,
 							isTestingAiConnection,

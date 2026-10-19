@@ -710,6 +710,26 @@
   color: var(--pet-ui-danger);
 }
 
+/* ZP-2026-0129：连接卡上的三态认证状态行，与测试状态行共用排版与截断。 */
+.pet-ai-config-card__auth-status {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pet-ai-config-card__auth-status[data-ai-auth-status="configured"] {
+  color: var(--pet-ui-accent-hover);
+}
+
+.pet-ai-config-card__auth-status[data-ai-auth-status="missing"],
+.pet-ai-config-card__auth-status[data-ai-auth-status="unavailable"] {
+  color: var(--pet-ui-danger);
+}
+
 .pet-ai-config-card__actions > .pet-console-button {
   white-space: nowrap;
 }

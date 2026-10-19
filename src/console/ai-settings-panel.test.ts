@@ -917,6 +917,74 @@ describe("ai-settings-panel", () => {
 		});
 	});
 
+	it("checks a connection's auth status on demand without exposing credentials", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai",
+			serviceName: "OpenAI",
+			modelId: "model-a",
+			baseURL: "https://api.example.test/v1",
+		});
+		await aiCredentialStore.setCredential(configuration.credentialRef, "private-secret");
+		const calls: unknown[] = [];
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiAuthStatusRunner: async (input) => {
+				calls.push(input);
+				return {
+					status: "configured",
+					authType: "api-key",
+					source: "connection",
+					binding: {
+						providerId: "openai",
+						upstreamProviderId: "custom",
+						api: "openai-completions",
+						apiFormat: "openai-chat-completions",
+						endpointProfile: "custom-compatible",
+						authPolicy: "required",
+						supported: ["text"],
+						status: "supported",
+					},
+				};
+			},
+		});
+
+		openAiPanel(root);
+		const card = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+			.find((candidate) => candidate.dataset.aiConfigurationCard === configuration.id)!;
+		const action = card.querySelector<HTMLButtonElement>("[data-ai-configuration-auth-status]")!;
+		expect(card.querySelector("[data-ai-auth-status]")?.textContent).toContain("未检查认证");
+		action.click();
+		await vi.waitFor(() => expect(card.querySelector("[data-ai-auth-status]")?.textContent).toContain("认证已配置"));
+		expect(calls).toEqual([expect.objectContaining({
+			providerId: "openai",
+			modelId: "model-a",
+			credentialRef: configuration.credentialRef,
+		})]);
+		expect(JSON.stringify(calls)).not.toContain("private-secret");
+
+		const unavailableRoot = document.createElement("div");
+		await mountPetConsoleApp(unavailableRoot, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiAuthStatusRunner: async () => { throw new Error("credential-unavailable"); },
+		});
+		openAiPanel(unavailableRoot);
+		const unavailableCard = Array.from(unavailableRoot.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+			.find((candidate) => candidate.dataset.aiConfigurationCard === configuration.id)!;
+		unavailableCard.querySelector<HTMLButtonElement>("[data-ai-configuration-auth-status]")!.click();
+		await vi.waitFor(() => expect(unavailableCard.querySelector("[data-ai-auth-status]")?.textContent).toContain("认证状态不可用"));
+	});
+
 	it.each([
 		["provider-unavailable", 200] as const,
 		["request-timeout", 200] as const,

@@ -68,6 +68,7 @@ import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel"
 import { createTauriSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
+import type { PetConsoleAiAuthStatusRunner } from "./ai-settings-wiring";
 import type { GalleryDeleteRequest } from "./surface-state";
 
 type PetConsoleAiConnectionTester = (
@@ -167,6 +168,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiAuthStatusRunner?: PetConsoleAiAuthStatusRunner;
 	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
 	aiPersistenceFailure?: {
 		reason: string;
@@ -207,6 +209,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiModelDiscoveryResult: (
 		aiModelDiscoveryResult: AiModelDiscoveryResult | null,
 	) => void;
+	setAiAuthStatus: (configurationId: string, status: import("../ai/ai-auth-status").AiAuthStatusValue) => void;
 	setIsTestingAiConnection: (isTestingAiConnection: boolean) => void;
 	setIsDiscoveringAiModels: (isDiscoveringAiModels: boolean) => void;
 	createGalleryCatalog: (
@@ -272,6 +275,7 @@ export function mountActiveConsoleSectionInteractions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiAuthStatusRunner,
 	aiPersistenceFailure,
 	aiFirstRunSetupRecordStore,
 	aiFirstRunSetupView,
@@ -304,6 +308,7 @@ export function mountActiveConsoleSectionInteractions({
 	setAiSettingsFormEditingApiAddress,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
+	setAiAuthStatus,
 	setIsTestingAiConnection,
 	setIsDiscoveringAiModels,
 	createGalleryCatalog,
@@ -563,6 +568,7 @@ export function mountActiveConsoleSectionInteractions({
 				aiCredentialStore,
 				aiConnectionTester: aiConnectionTester!,
 				aiModelDiscoverer: aiModelDiscoverer!,
+				aiAuthStatusRunner: aiAuthStatusRunner!,
 				initialAiSettingsFormDraft: aiSettingsFormDraft,
 				initialAiSettingsFormStage: aiSettingsFormStage,
 				initialAiSettingsEditingModelId: aiSettingsEditingModelId ?? null,
@@ -594,6 +600,7 @@ export function mountActiveConsoleSectionInteractions({
 				setAiSettingsFormEditingApiAddress,
 				setAiConnectionDiagnostic,
 				setAiModelDiscoveryResult,
+				setAiAuthStatus,
 				setIsTestingAiConnection,
 				setIsDiscoveringAiModels,
 				syncMarkup,

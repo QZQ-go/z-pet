@@ -38,6 +38,12 @@ function renderCard(saved: AiSettingsConfiguration, configurations = [saved]): H
 }
 
 describe("AI service configuration cards", () => {
+	it("renders auth status line and manual check action", () => {
+		const root = renderCard(configuration("auth"));
+		expect(root.querySelector("[data-ai-auth-status]")?.textContent).toContain("未检查认证");
+		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-auth-status]"))?.toBeTruthy();
+	});
+
 	it("exposes independent edit and delete actions outside the service menu", () => {
 		const saved = configuration("personal");
 		const root = renderCard(saved);

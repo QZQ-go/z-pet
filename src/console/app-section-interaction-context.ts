@@ -16,6 +16,7 @@ import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persis
 import type {
 	PetConsoleAiConnectionTester,
 	PetConsoleAiModelDiscoverer,
+	PetConsoleAiAuthStatusRunner,
 } from "./ai-settings-wiring";
 import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section-interactions";
 import type { PetConsoleToastController } from "./pet-console-toast";
@@ -43,6 +44,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiAuthStatusRunner?: PetConsoleAiAuthStatusRunner;
 	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
 	aiPersistenceFailure?: {
 		reason: string;
@@ -73,6 +75,7 @@ export function createConsoleSectionInteractionMountOptions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiAuthStatusRunner,
 	aiPersistenceFailure,
 	aiSettingsState,
 	aiFirstRunSetupRecordStore,
@@ -112,6 +115,7 @@ export function createConsoleSectionInteractionMountOptions({
 		aiCredentialStore,
 		aiConnectionTester,
 		aiModelDiscoverer,
+		aiAuthStatusRunner,
 		aiPersistenceFailure,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
 		aiFirstRunSetupView: aiState.aiFirstRunSetupView,
@@ -144,6 +148,7 @@ export function createConsoleSectionInteractionMountOptions({
 		setAiSettingsFormEditingApiAddress: aiSettingsState.setAiSettingsFormEditingApiAddress,
 		setAiConnectionDiagnostic: aiSettingsState.setAiConnectionDiagnostic,
 		setAiModelDiscoveryResult: aiSettingsState.setAiModelDiscoveryResult,
+		setAiAuthStatus: aiSettingsState.setAiAuthStatus,
 		setIsTestingAiConnection: aiSettingsState.setIsTestingAiConnection,
 		setIsDiscoveringAiModels: aiSettingsState.setIsDiscoveringAiModels,
 		createGalleryCatalog(preferencesSnapshot = preferencesState.getPreferences()) {

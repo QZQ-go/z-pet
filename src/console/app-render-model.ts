@@ -121,6 +121,7 @@ export function createConsoleRenderModel({
 		aiCredentialStore: aiCredentialStore ?? createNoopAiCredentialStore(),
 		aiPersistenceFailureReason,
 		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
+		aiAuthStatuses: aiState.aiAuthStatuses,
 		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
 		appUpdateSnapshot: appUpdateService?.getSnapshot(),
 		isTestingAiConnection: aiState.isTestingAiConnection,

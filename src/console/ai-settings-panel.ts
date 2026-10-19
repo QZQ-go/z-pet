@@ -56,6 +56,7 @@ import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persis
 import type { ConsoleAiFirstRunSetupView } from "./ai-settings-state";
 import { openPetChatWindow } from "../shell/pet-chat-window";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import type { PetConsoleAiAuthStatusRunner } from "./ai-settings-wiring";
 
 export interface MountAiSettingsPanelInteractionsOptions {
 	root: HTMLElement;
@@ -68,6 +69,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	aiModelDiscoverer: (
 		input: AiSettingsSnapshot,
 	) => Promise<AiModelDiscoveryResult>;
+	aiAuthStatusRunner: PetConsoleAiAuthStatusRunner;
 	initialAiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	initialAiSettingsFormStage: ConsoleAiSettingsFormStage;
 	initialAiSettingsEditingModelId: string | null;
@@ -108,6 +110,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	setAiModelDiscoveryResult: (
 		aiModelDiscoveryResult: AiModelDiscoveryResult | null,
 	) => void;
+	setAiAuthStatus: (configurationId: string, status: import("../ai/ai-auth-status").AiAuthStatusValue) => void;
 	setIsTestingAiConnection: (isTestingAiConnection: boolean) => void;
 	setIsDiscoveringAiModels: (isDiscoveringAiModels: boolean) => void;
 	syncMarkup: () => void;
@@ -190,6 +193,7 @@ export function mountAiSettingsPanelInteractions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiAuthStatusRunner,
 	initialAiSettingsFormDraft,
 	initialAiSettingsFormStage,
 	initialPendingAiModelTest,
@@ -216,6 +220,7 @@ export function mountAiSettingsPanelInteractions({
 	setAiSettingsFormEditingApiAddress,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
+	setAiAuthStatus,
 	setIsTestingAiConnection,
 	setIsDiscoveringAiModels,
 	syncMarkup,
@@ -2212,6 +2217,32 @@ export function mountAiSettingsPanelInteractions({
 					setIsTestingAiConnection(false);
 					syncMarkup();
 			});
+		});
+	});
+
+	root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-auth-status]").forEach((action) => {
+		action.addEventListener("click", () => {
+			const configurationId = action.dataset.aiConfigurationAuthStatus;
+			const configuration = configurationId ? aiSettingsStore.getConfigurations().find((candidate) => candidate.id === configurationId) : undefined;
+			if (!configuration) return;
+			action.disabled = true;
+			const statusNode = action.closest<HTMLElement>("[data-ai-configuration-card]")?.querySelector<HTMLElement>("[data-ai-auth-status]");
+			if (statusNode) { statusNode.dataset.aiAuthStatus = "pending"; statusNode.textContent = "正在检查认证"; }
+			void aiAuthStatusRunner({
+				providerId: configuration.providerId,
+				servicePresetId: configuration.servicePresetId,
+				modelId: configuration.modelId,
+				apiFormat: configuration.apiFormat,
+				credentialRef: configuration.credentialRef,
+				credentialPolicy: configuration.authPolicy,
+				baseURL: configuration.baseURL,
+			}).then((result) => {
+				setAiAuthStatus(configuration.id, result.status);
+				if (statusNode) { statusNode.dataset.aiAuthStatus = result.status; statusNode.textContent = result.status === "configured" ? "认证已配置" : result.status === "missing" ? "认证缺失" : "认证状态不可用"; }
+			}).catch(() => {
+				setAiAuthStatus(configuration.id, "unavailable");
+				if (statusNode) { statusNode.dataset.aiAuthStatus = "unavailable"; statusNode.textContent = "认证状态不可用"; }
+			}).finally(() => { action.disabled = false; });
 		});
 	});
 

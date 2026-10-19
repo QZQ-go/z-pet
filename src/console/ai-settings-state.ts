@@ -1,6 +1,7 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiConnectionModel, AiModelSelection, AiSettingsSnapshot } from "../ai/ai-settings-store";
+import type { AiAuthStatusValue } from "../ai/ai-auth-status";
 import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 
 export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model" | "edit-model";
@@ -37,6 +38,7 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	aiAuthStatuses: Readonly<Record<string, AiAuthStatusValue>>;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
 }
@@ -71,6 +73,7 @@ export interface ConsoleAiSettingsStateController {
 		aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null,
 	): void;
 	setAiModelDiscoveryResult(aiModelDiscoveryResult: AiModelDiscoveryResult | null): void;
+	setAiAuthStatus(configurationId: string, status: AiAuthStatusValue): void;
 	setIsTestingAiConnection(isTestingAiConnection: boolean): void;
 	setIsDiscoveringAiModels(isDiscoveringAiModels: boolean): void;
 }
@@ -154,6 +157,7 @@ export function createConsoleAiSettingsState(
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
 	let aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null = null;
 	let aiModelDiscoveryResult: AiModelDiscoveryResult | null = null;
+	let aiAuthStatuses: Record<string, AiAuthStatusValue> = {};
 	let isTestingAiConnection = false;
 	let isDiscoveringAiModels = false;
 
@@ -180,6 +184,7 @@ export function createConsoleAiSettingsState(
 				aiConnectionDiagnostic,
 				aiFailureDiagnostics,
 				aiModelDiscoveryResult,
+				aiAuthStatuses,
 				isTestingAiConnection,
 				isDiscoveringAiModels,
 			};
@@ -243,6 +248,9 @@ export function createConsoleAiSettingsState(
 		},
 		setAiModelDiscoveryResult(nextAiModelDiscoveryResult) {
 			aiModelDiscoveryResult = nextAiModelDiscoveryResult;
+		},
+		setAiAuthStatus(configurationId, status) {
+			aiAuthStatuses = { ...aiAuthStatuses, [configurationId]: status };
 		},
 		setIsTestingAiConnection(nextIsTestingAiConnection) {
 			isTestingAiConnection = nextIsTestingAiConnection;
