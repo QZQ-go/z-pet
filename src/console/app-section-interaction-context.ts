@@ -118,7 +118,6 @@ export function createConsoleSectionInteractionMountOptions({
 		setAiFirstRunSetupView: aiSettingsState.setAiFirstRunSetupView,
 		aiFirstRunSetupRecordStore,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,
-		aiSettingsPage: aiState.aiSettingsPage,
 		aiSettingsEditingModelId: aiState.aiSettingsEditingModelId,
 		pendingAiModelTest: aiState.pendingAiModelTest,
 		openAiConfigurationMenuId: aiState.openAiConfigurationMenuId,

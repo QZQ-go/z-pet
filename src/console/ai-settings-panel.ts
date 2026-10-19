@@ -70,7 +70,6 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	) => Promise<AiModelDiscoveryResult>;
 	initialAiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	initialAiSettingsFormStage: ConsoleAiSettingsFormStage;
-	initialAiSettingsPage: ConsoleAiSettingsPage;
 	initialAiSettingsEditingModelId: string | null;
 	initialPendingAiModelTest: AiModelSelection | null;
 	initialOpenAiConfigurationMenuId: string | null;
@@ -193,7 +192,6 @@ export function mountAiSettingsPanelInteractions({
 	aiModelDiscoverer,
 	initialAiSettingsFormDraft,
 	initialAiSettingsFormStage,
-	initialAiSettingsPage,
 	initialPendingAiModelTest,
 	initialOpenAiConfigurationMenuId,
 	initialAiConfigurationOverviewId,
@@ -225,7 +223,6 @@ export function mountAiSettingsPanelInteractions({
 }: MountAiSettingsPanelInteractionsOptions): void {
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let aiSettingsFormStage = initialAiSettingsFormStage;
-	let aiSettingsPage = initialAiSettingsPage;
 	let pendingAiModelTest = initialPendingAiModelTest;
 	const rememberDialogOrigin = (trigger: HTMLElement): void => {
 		aiFormDraftBaselines.delete(root);
@@ -266,9 +263,9 @@ export function mountAiSettingsPanelInteractions({
 		setAiModelDiscoveryResult(initialAiModelDiscoveryResult);
 	}
 
-	// ZP-2026-0085：高级页"本机凭据存储"提示——桌面读原生健康检查（无
-	// secret），浏览器 demo 显示显式沙箱语义。syncMarkup 会重建整段 HTML，
-	// 切回高级页后重新填充（结果缓存）。
+	// ZP-2026-0085：AI 设置中的"本机凭据存储"提示——桌面读原生健康检查
+	// （无 secret），浏览器 demo 显示显式沙箱语义。syncMarkup 会重建整段
+	// HTML；结果缓存后由挂载时的读取填充当前节点。
 	let credentialStorageNoticeText: string | undefined;
 	const fillCredentialStorageNotice = (): void => {
 		const target = root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]");
@@ -2218,7 +2215,5 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
-	if (aiSettingsPage === "advanced") {
-		fillCredentialStorageNotice();
-	}
+	fillCredentialStorageNotice();
 }

@@ -46,7 +46,6 @@ import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormStage,
 	ConsoleAiSettingsStateController,
-	ConsoleAiSettingsPage,
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
@@ -178,7 +177,6 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiFirstRunSetupView: (view: import("./ai-settings-state").ConsoleAiFirstRunSetupView | null) => void;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
-	aiSettingsPage: ConsoleAiSettingsPage;
 	aiSettingsEditingModelId?: string | null;
 	pendingAiModelTest?: import("../ai/ai-settings-store").AiModelSelection | null;
 	openAiConfigurationMenuId: string | null;
@@ -280,7 +278,6 @@ export function mountActiveConsoleSectionInteractions({
 	setAiFirstRunSetupView,
 	aiSettingsFormDraft,
 	aiSettingsFormStage,
-	aiSettingsPage,
 	aiSettingsEditingModelId,
 	pendingAiModelTest,
 	openAiConfigurationMenuId,
@@ -568,7 +565,6 @@ export function mountActiveConsoleSectionInteractions({
 				aiModelDiscoverer: aiModelDiscoverer!,
 				initialAiSettingsFormDraft: aiSettingsFormDraft,
 				initialAiSettingsFormStage: aiSettingsFormStage,
-				initialAiSettingsPage: aiSettingsPage,
 				initialAiSettingsEditingModelId: aiSettingsEditingModelId ?? null,
 				initialPendingAiModelTest: pendingAiModelTest ?? null,
 				initialOpenAiConfigurationMenuId: openAiConfigurationMenuId,
