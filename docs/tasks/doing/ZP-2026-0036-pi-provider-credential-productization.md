@@ -4,7 +4,7 @@ Priority: P1
 Title: Pi provider 与凭据产品化
 Owner: qzq
 Created: 2026-09-14
-Updated: 2026-10-18
+Updated: 2026-10-19
 Scope: ai, settings, credentials, tauri, pi
 Source: follow-up from ZP-2026-0024 and ADR 0003
 Parent: ZP-2026-0129
@@ -15,7 +15,7 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-2026-10-18：本任务尚未实施本轮迁移，继续保持 ready，作为 [ZP-2026-0129](../ready/ZP-2026-0129-ai-upstream-runtime-convergence.md) 的 provider / credential 唯一执行子任务。已补齐 26 项预设绑定、首批接口、P1—P3 验收与删除门槛，下一步直接从 P1 目录与精确绑定开工，不再重做架构选型。Pi 1.3.0 的升级证据见 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md)；其未闭平台验收约束正式切换，不阻塞 P1 开发。OAuth / secure backend 独立后续，本次不迁移用户凭据。
+2026-10-19：P1 目录与精确绑定已在共享工作区实现：26 项绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、宿主 request registry/取消清理、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现和安装包快照均已接入并通过针对性测试。任务进入 doing；P2a Chat / probe / auth-status、P2b Responses、P3 多协议与旧 native 退役、OAuth / secure backend 仍未完成。父任务 [ZP-2026-0129](../doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) 继续负责整体减负与上游维护入口。Pi 1.3.0 的升级证据见 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md)。
 
 ## 编号记录
 
@@ -53,9 +53,9 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 API key 目录、解析和执行先行；下面 typed secret、secure backend 与 OAuth 切片独立推进。Pi `checkAuth()` 只检查配置，静态 provider 的 `refresh()` 不执行在线发现，不能将二者等同于实际调用验收。连接测试须用同一模型 / endpoint / auth 发出有预算的无工具请求；保留连接级通用发现与手填入口。
 
-### 本次开工顺序（实施项均未完成）
+### 本次开工顺序
 
-- [ ] **P1**：实现下面的一份共享绑定表、纯 resolver、目录 DTO 与只读查询；补齐 `servicePresetId` 传递。保持旧默认执行和存储格式，P1 验收通过再进入 P2。
+- [x] **P1**：实现下面的一份共享绑定表、纯 resolver、目录 DTO 与只读查询；补齐 `servicePresetId` 传递。保持旧默认执行和存储格式，P1 验收通过再进入 P2。
 - [ ] **P2a**：兼容 Chat 文本、连接级 API key / keyless、无工具标题与 probe、auth-status 共用解析和执行包装；保留动态发现语义。
 - [ ] **P2b**：OpenAI 官方 / xAI / custom Responses；OpenRouter 继续原 Chat；未迁移的单模型 A/G 或图片显式留原路线。
 - [ ] **P3**：Anthropic / Gemini、图片和现有协议覆盖；逐路线验收后在 0129 退役清单登记并删除重复执行，更新受影响的当前架构与配置文档。

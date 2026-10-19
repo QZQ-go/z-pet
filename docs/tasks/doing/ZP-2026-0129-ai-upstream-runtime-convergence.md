@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 外部执行层与目录同步收敛实施计划
 Owner: qzq
 Created: 2026-10-18
-Updated: 2026-10-18
+Updated: 2026-10-19
 Scope: ai, pi, provider-catalog, credentials, upstream-maintenance
 Source: 用户要求桌宠专注自身逻辑，AI 尽量采用外部现成方案并减少维护
 Children: ZP-2026-0036
@@ -14,9 +14,9 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-2026-10-18 用户确认 AI 尽量外部化的产品原则，并要求继续把本方案细化为可开工计划。本轮确定首批 26 项预设绑定、请求 / 目录 / 认证契约、PR 顺序、删除条件和平台门禁；现有 ADR 0001 / 0003 的 Pi 库边界继续有效，无需重新做 Pi / OpenCode 架构选型。详细绑定表与 provider 接入契约集中在子任务 [ZP-2026-0036](../ready/ZP-2026-0036-pi-provider-credential-productization.md)。
+2026-10-19 已在共享工作区推进 P1 与 P4：26 项预设绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现、协议 7 `catalog-list` 窄 worker、宿主 request registry 与取消清理、安装包目录快照和离线 upstream-check 已实现并有针对性测试。Pi 聊天仍保持协议 6；P2/P3 的多协议默认切换、真实 provider / 平台验收、旧 native 路线退役和 OAuth 仍未完成。详细绑定表与 provider 接入契约集中在子任务 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)。
 
-本任务进入 ready，下一步从 0036 的 P1“目录与精确绑定”开工；0129 管整体减负、退役与维护自动化。计划已就绪不等于迁移已实现：本轮仍只修改文档，未切换用户连接、迁移凭据或启用定时任务。
+本任务进入 doing，下一步从 0036 的 P2a 共享 Pi Chat / probe / auth-status 闭环开工；0129 继续维护 P4 报告入口、退役清单与平台门禁。当前实现没有切换用户默认连接、迁移凭据或启用定时自动 PR。
 
 ## 目标与衡量方式
 
@@ -31,7 +31,7 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 - 原目录方案和日期见 [维护调查](../../material/reports/ai-provider-catalog-maintenance-research-2026-10-18.md)。26 个服务预设是产品配置，不等于 26 套协议；当前重复面主要在静态推荐、连接测试 / 发现、native / genai / AI SDK / Pi 路由并存。
 - 当前工作区已锁定 Pi AI / Agent Core 1.3.0，相关升级在 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md) 验收阶段。该任务早期记录 24 项既有失败；2026-10-18 本方案提交前，共享工作区已重跑至 344 个文件、4,396 项通过 / 1 项跳过，构建与文档检查通过。旧失败不再作为本方案当前开工阻塞，但共享树结果不代替目标平台安装包或真实 provider 验收。
 - Pi worker 已有 `createModels` / `createProvider`，但仍手工构造单个模型、固定 Chat Completions API，并逐请求传入单个 Key。它已经支持多种兼容端点的受限文本路线，不再仅限 OpenCode Go。
-- [ADR 0003](../../KB/decisions/0003-pi-provider-and-credential-ownership.md) 已确定把 provider catalog / wire / auth 实现交给 Pi；[ZP-2026-0036](../ready/ZP-2026-0036-pi-provider-credential-productization.md) 仍未完成，需要按 API key 先行、可验收即删除重复实现的方式切片，避免与新方案平行重复建设。
+- [ADR 0003](../../KB/decisions/0003-pi-provider-and-credential-ownership.md) 已确定把 provider catalog / wire / auth 实现交给 Pi；[ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 仍未完成，需要按 API key 先行、可验收即删除重复实现的方式切片，避免与新方案平行重复建设。
 
 ## 推荐目标
 
@@ -234,6 +234,15 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - ZP-2026-0036 继续作为 provider/credential 接入切片的唯一现有任务，更新其过时基线；不要另建同职责的凭据系统。OAuth、secure store不阻塞前期API key执行收敛。
 - Pi 收敛落实 ADR 0001 / 0003，不推翻桌宠产品所有权；采用 Pi 同源目录也与“provider/model目录归Pi”一致。若完整 OpenCode/ACP 替代成为默认，另行记录替代 ADR，保留旧决策追溯。
 - 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
+
+## 本轮实现与核验
+
+- `src/ai/ai-provider-bindings.json`、`ai-provider-bindings.ts` 和 `ops/pi/model-resolver.mjs` 现在共同覆盖 26 个 preset；未知 preset / API、provider mismatch、keyless compatible 和四条 GLM / Z.ai 套餐路线有边界测试。
+- `ops/pi/model-catalog.mjs` 与 protocol-7 `model-catalog-worker.mjs` 提供无密钥、稳定排序、revision/profile/filter 绑定的分页 DTO；`npm run build:pi` 在构建期生成 `model-catalog-data.json`，运行时不导入 `providers/all`。
+- `ai_get_model_catalog` 与 `ai-tauri-model-catalog-runner.ts` 接入窄目录查询；普通聊天协议仍为 v6，`servicePresetId` 已贯穿 Tauri 文本 / 流式 Pi 请求并保留旧调用兼容。
+- `ops/pi/upstream-check.mjs` 和 `npm run ops:pi-upstream-check` 提供离线候选快照、锁文件原子更新、差异报告和无重复 PR 判定；CI 自动建 PR 仍未启用。
+- 本轮针对性 Vitest、TypeScript、Rust、Pi 构建和目录 worker 实际调用均通过；完整 `npm test`（350 个文件、4430 项通过、1 项跳过）、`npm run build`、完整 Rust 测试（550 项通过、13 项跳过）、`npm run docs:check` 与 `git diff --check` 均通过。P2a/P2b/P3 的真实 provider、目标平台安装包和旧路线删除证据尚未完成，因此任务保持 doing。
+- 2026-10-19 实现在 `dev` 提交：P1 为 `5b5623ed`，P4 为 `dde71ae7`；提交前重跑上述门禁，并实测 `npm run ops:pi-upstream-check` 对相同快照返回 `no-change` 且不改写锁文件。
 
 ## 来源与核验
 
