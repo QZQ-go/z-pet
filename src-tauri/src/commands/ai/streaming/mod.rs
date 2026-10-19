@@ -64,6 +64,15 @@ pub(crate) fn has_active_streams() -> bool {
     registry::registry().has_active_requests()
 }
 
+pub(crate) fn register_generated_request(
+    owner: &str,
+    prefix: &str,
+) -> Result<(String, registry::Registration<'static>), super::types::AiNativeChatError> {
+    let request_id = registry::generated_request_id(prefix);
+    let registration = registry::registry().register(owner, &request_id)?;
+    Ok((request_id, registration))
+}
+
 #[tauri::command]
 pub(crate) fn cancel_chat(window: Window, request_id: String) -> bool {
     registry::registry().cancel(window.label(), &request_id)
@@ -85,6 +94,7 @@ pub(crate) async fn stream_chat(
     messages: Vec<AiTextOnlyChatMessage>,
     request_id: String,
     on_event: Channel<AiStreamEvent>,
+    service_preset_id: Option<String>,
 ) -> Result<(), AiChatCommandError> {
     let owner = window.label().to_string();
     // Native owns workspace, grants and execution identity. Chat origin IDs only locate the UI turn.
@@ -201,6 +211,7 @@ pub(crate) async fn stream_chat(
         task.as_mut(),
         pet_feedback,
         app_tools && has_task,
+        service_preset_id,
     );
     // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
     let result = if has_task {
@@ -311,6 +322,7 @@ async fn stream_impl(
     mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
     app_tools: bool,
+    service_preset_id: Option<String>,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
@@ -358,6 +370,7 @@ async fn stream_impl(
             task.as_deref_mut(),
             pet_feedback,
             app_tools,
+            service_preset_id.as_deref(),
         )
         .await;
     }
@@ -383,6 +396,7 @@ async fn stream_impl(
             task.as_deref_mut(),
             pet_feedback,
             app_tools,
+            service_preset_id.as_deref(),
         )
         .await
         {
@@ -415,6 +429,7 @@ async fn stream_request(
     mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
     app_tools: bool,
+    service_preset_id: Option<&str>,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -436,7 +451,7 @@ async fn stream_request(
     }
     if pi_selected && super::pi_transport::supports_request(tools, &messages) {
         chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"pi"}));
-        return pi::stream_request(
+        return pi::stream_request_with_preset(
             cancel,
             channel,
             request_id,
@@ -448,6 +463,7 @@ async fn stream_request(
             pet_feedback,
             app_tools,
             base,
+            service_preset_id,
         )
         .await;
     }

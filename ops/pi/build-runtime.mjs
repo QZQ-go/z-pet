@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, version as esbuildVersion } from "esbuild";
 import { NODE_TARGETS, prepareNodeRuntime } from "./prepare-node-runtime.mjs";
+import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = fileURLToPath(new URL("./third-party/", import.meta.url));
@@ -72,15 +73,39 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
     throw new Error("Pi bundle contains unresolved non-Node imports");
   }
 
-  const content = new Map(result.outputFiles.map((file) => [path.basename(file.path), file.contents]));
+  const catalogResult = await build({
+    absWorkingDir: ROOT, entryPoints: ["ops/pi/model-catalog-worker.mjs"], outfile: "model-catalog-worker.mjs",
+    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
+    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
+    banner: { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  });
+  if (catalogResult.warnings.length) throw new Error(`Pi catalog bundling needs review: ${catalogResult.warnings.map((warning) => warning.text).join("; ")}`);
+  const catalogOutput = catalogResult.metafile.outputs["model-catalog-worker.mjs"];
+  if (!catalogOutput || catalogOutput.imports.some((entry) => !entry.external || !builtins.has(entry.path))) {
+    throw new Error("Pi catalog bundle contains unresolved non-Node imports");
+  }
+
+  const content = new Map([
+    ...result.outputFiles.map((file) => [path.basename(file.path), file.contents]),
+    ...catalogResult.outputFiles.map((file) => [path.basename(file.path), file.contents]),
+  ]);
+  const bindingDocument = await json(path.join(ROOT, "src/ai/ai-provider-bindings.json"));
+  const catalogProviderIds = [...new Set(Object.values(bindingDocument.bindings)
+    .map((binding) => binding.catalogProviderId)
+    .filter((providerId) => typeof providerId === "string" && providerId.length > 0))].sort();
+  content.set("model-catalog-data.json", Buffer.from(JSON.stringify(
+    getBuiltinCatalogData(catalogProviderIds),
+  )));
   const included = new Map();
   const sourceHashes = {};
-  for (const [filename, contribution] of Object.entries(output.inputs).sort(([a], [b]) => a.localeCompare(b))) {
-    if (!contribution.bytesInOutput) continue;
-    sourceHashes[portable(filename)] = sha256(await readFile(path.resolve(ROOT, filename)));
-    if (!filename.includes("node_modules/")) continue;
-    const pkg = await packageForInput(filename);
-    included.set(pkg.directory, pkg.metadata);
+  for (const bundle of [output, catalogOutput]) {
+    for (const [filename, contribution] of Object.entries(bundle.inputs).sort(([a], [b]) => a.localeCompare(b))) {
+      if (!contribution.bytesInOutput) continue;
+      sourceHashes[portable(filename)] = sha256(await readFile(path.resolve(ROOT, filename)));
+      if (!filename.includes("node_modules/")) continue;
+      const pkg = await packageForInput(filename);
+      included.set(pkg.directory, pkg.metadata);
+    }
   }
 
   const packages = [];
@@ -142,7 +167,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   ].join("\n");
   content.set("THIRD-PARTY-NOTICES.txt", Buffer.from(notice));
   const manifest = {
-    schemaVersion: 1, protocolVersion: 6, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
+    schemaVersion: 1, protocolVersion: 6, catalogProtocolVersion: 7, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
     platform: preparedNode ? NODE_TARGETS[preparedNode.target].platform : process.platform, node,
     build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(lockBytes), sourceSha256: sourceHashes },
     packages, vendoredComponents: inventory.vendoredComponents,

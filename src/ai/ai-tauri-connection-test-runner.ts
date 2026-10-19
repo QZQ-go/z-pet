@@ -24,6 +24,7 @@ export type CreateTauriAiConnectionTestRunnerInput = {
 
 type TauriConnectionTestCommandArgs = {
   providerId: AiConnectionTestRequest["providerId"]
+  servicePresetId?: AiConnectionTestRequest["servicePresetId"]
   modelId: string
   apiFormat?: AiConnectionTestRequest["apiFormat"]
   credentialRef?: AiConnectionTestRequest["credentialRef"]
@@ -43,6 +44,7 @@ function createTauriConnectionTestCommandArgs(
 
   return {
     providerId: request.providerId,
+    servicePresetId: request.servicePresetId,
     modelId: route.modelId,
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),

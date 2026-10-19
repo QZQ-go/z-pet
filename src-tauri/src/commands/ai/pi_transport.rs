@@ -20,6 +20,36 @@ const MAX_TOOL_RESULT_BYTES: usize = 64 * 1024;
 const MAX_WORK_CALLS: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FRAMES: usize = 32768;
+const CATALOG_PROTOCOL_VERSION: u8 = 7;
+const MAX_CATALOG_RESPONSE_BYTES: usize = 1024 * 1024;
+
+struct CatalogChild {
+    child: Option<Child>,
+}
+
+impl Drop for CatalogChild {
+    fn drop(&mut self) {
+        // `tokio::process::Child` does not kill or reap a process when dropped.
+        // Catalog requests are cancellable, so hand the child to a short-lived
+        // task that performs both operations when the request future is dropped.
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let _ = child.kill().await;
+            });
+        } else {
+            let _ = child.start_kill();
+        }
+    }
+}
+
+impl CatalogChild {
+    fn child_mut(&mut self) -> Result<&mut Child, AiNativeChatError> {
+        self.child.as_mut().ok_or_else(unavailable)
+    }
+}
 
 pub(super) fn selected(provider: &str, model: &str, format: &str, base: Option<&str>) -> bool {
     super::pi_runtime::enabled() && supports_route(provider, model, format, base)
@@ -56,6 +86,87 @@ pub(super) fn supports_route(
             })
 }
 
+pub(super) async fn model_catalog(
+    request_id: &str,
+    provider_id: &str,
+    service_preset_id: Option<&str>,
+    api_format: Option<&str>,
+    base_url: Option<&str>,
+    model_id: Option<&str>,
+    cursor: Option<&str>,
+) -> Result<Value, AiNativeChatError> {
+    let (node, script) = super::pi_runtime::resolve_catalog().await?;
+    let mut command = super::pi_runtime::clean_command(&node);
+    command
+        .arg(script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let child = command
+        .spawn()
+        .map_err(|_| AiNativeChatError::with_stage("pi-spawn-failed", "worker-start"))?;
+    let mut process = CatalogChild { child: Some(child) };
+    let mut payload = json!({
+        "version": CATALOG_PROTOCOL_VERSION,
+        "requestId": request_id,
+        "operation": "catalog-list",
+        "providerId": provider_id,
+        "servicePresetId": service_preset_id,
+        "apiFormat": api_format,
+        "baseURL": base_url,
+        "modelId": model_id,
+        "cursor": cursor,
+    });
+    // The worker contract distinguishes omitted optional fields from null;
+    // do not send credential/profile options that the caller did not provide.
+    if let Some(object) = payload.as_object_mut() {
+        object.retain(|_, value| !value.is_null());
+    }
+    let mut stdin = process.child_mut()?.stdin.take().ok_or_else(unavailable)?;
+    let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
+    stdin.write_all(&bytes).await.map_err(|_| unavailable())?;
+    stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
+    stdin.shutdown().await.map_err(|_| unavailable())?;
+    let stdout = process.child_mut()?.stdout.take().ok_or_else(unavailable)?;
+    let mut output = Vec::new();
+    tokio::time::timeout(Duration::from_secs(10), stdout.take((MAX_CATALOG_RESPONSE_BYTES + 1) as u64).read_to_end(&mut output))
+        .await
+        .map_err(|_| AiNativeChatError::new("request-timeout"))?
+        .map_err(|_| unavailable())?;
+    let status = process.child_mut()?.wait().await.map_err(|_| unavailable())?;
+    // The worker is already reaped; avoid spawning a second kill/reap task in
+    // CatalogChild::drop on the normal success and clean-error paths.
+    process.child = None;
+    if !status.success() || output.len() > MAX_CATALOG_RESPONSE_BYTES {
+        return Err(unavailable());
+    }
+    let text = String::from_utf8(output).map_err(|_| unavailable())?;
+    let frames = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| unavailable())?;
+    if frames.len() != 2 {
+        return Err(AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol"));
+    }
+    let ready = &frames[0];
+    let frame = &frames[1];
+    if ready["version"] != CATALOG_PROTOCOL_VERSION
+        || ready["event"]["type"] != "ready"
+        || !ready["event"]["sdk"].is_string()
+        || !ready["event"]["node"].is_string()
+        || frame["version"] != CATALOG_PROTOCOL_VERSION
+        || frame["event"]["type"] != "operation-result"
+        || frame["event"]["operation"] != "catalog-list"
+        || frame["event"]["requestId"] != request_id
+        || !frame["event"]["result"].is_object()
+    {
+        return Err(AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol"));
+    }
+    Ok(frame["event"]["result"].clone())
+}
+
 pub(super) const FILE_TOOL_NAMES: &[&str] = &[
     "read",
     "write",
@@ -88,6 +199,7 @@ fn request(
     app_tools: bool,
     base: Option<&str>,
     assistant_context: &str,
+    service_preset_id: Option<&str>,
 ) -> Result<Vec<u8>, AiNativeChatError> {
     if tools
         || messages.len() > 128
@@ -123,9 +235,13 @@ fn request(
     let Some(base_url) = normalize_openai_compatible_base_url(base.map(str::to_string)) else {
         return Err(unavailable());
     };
-    let bytes = serde_json::to_vec(&json!({
+    let mut payload = json!({
         "version": 6, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools,
-    })).map_err(|_| unavailable())?;
+    });
+    if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
+        payload["servicePresetId"] = json!(service_preset_id);
+    }
+    let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
     if bytes.len() > MAX_REQUEST_BYTES {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
@@ -690,7 +806,7 @@ pub(super) async fn start_text_stream(
     tools: bool,
     base: Option<&str>,
 ) -> Result<TextStream, AiNativeChatError> {
-    start_stream(model, key, messages, tools, false, false, false, base, "").await
+    start_stream_with_preset(model, key, messages, tools, false, false, false, base, "", None).await
 }
 
 pub(super) async fn start_stream(
@@ -704,6 +820,21 @@ pub(super) async fn start_stream(
     base: Option<&str>,
     assistant_context: &str,
 ) -> Result<TextStream, AiNativeChatError> {
+    start_stream_with_preset(model, key, messages, tools, file_tools, pet_feedback, app_tools, base, assistant_context, None).await
+}
+
+pub(super) async fn start_stream_with_preset(
+    model: &str,
+    key: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    file_tools: bool,
+    pet_feedback: bool,
+    app_tools: bool,
+    base: Option<&str>,
+    assistant_context: &str,
+    service_preset_id: Option<&str>,
+) -> Result<TextStream, AiNativeChatError> {
     let bytes = request(
         model,
         key,
@@ -714,6 +845,7 @@ pub(super) async fn start_stream(
         app_tools,
         base,
         assistant_context,
+        service_preset_id,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
     TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
@@ -726,12 +858,23 @@ pub(super) async fn complete_text_chat(
     tools: bool,
     base: Option<&str>,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
+    complete_text_chat_with_preset(credentials, model, messages, tools, base, None).await
+}
+
+pub(super) async fn complete_text_chat_with_preset(
+    credentials: Vec<String>,
+    model: &str,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    base: Option<&str>,
+    service_preset_id: Option<&str>,
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let key = credentials
         .into_iter()
         .next()
         .ok_or_else(|| AiNativeChatError::with_stage("missing-credential", "credential"))?;
     tokio::time::timeout(Duration::from_secs(120), async {
-        let mut stream = start_text_stream(model, key, messages, tools, base).await?;
+        let mut stream = start_stream_with_preset(model, key, messages, tools, false, false, false, base, "", service_preset_id).await?;
         let mut text = String::new();
         while let Some(delta) = stream.next_text().await? {
             text.push_str(&delta);

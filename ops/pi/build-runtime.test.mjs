@@ -70,6 +70,29 @@ function runWorker(directory, fileTools = false, requestPatch = {}) {
   });
 }
 
+function runCatalogWorker(directory, request) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(directory, "pi", "model-catalog-worker.mjs")], {
+      cwd: directory,
+      env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "" },
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    const timeout = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("Standalone catalog worker timed out")); }, 10000);
+    child.on("error", (error) => { clearTimeout(timeout); reject(error); });
+    child.stdout.on("data", (bytes) => { stdout += bytes; });
+    child.stderr.on("data", (bytes) => { stderr += bytes; });
+    child.stdin.on("error", () => {});
+    child.stdin.end(`${JSON.stringify(request)}\n`);
+    child.on("close", (code) => {
+      clearTimeout(timeout);
+      resolve({ code, stdout, stderr });
+    });
+  });
+}
+
 describe("Pi resource distribution", () => {
   let directory;
   let built;
@@ -84,7 +107,9 @@ describe("Pi resource distribution", () => {
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
     expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "1.3.0", protocolVersion: 6,
-      entrypoint: "worker.mjs", platform: process.platform, node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
+      catalogProtocolVersion: 7, entrypoint: "worker.mjs", platform: process.platform,
+      node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
+    expect(built.manifest.files["model-catalog-worker.mjs"]).toBeDefined();
     expect(built.manifest.packages.map(({ name, version }) => `${name}@${version}`)).toEqual([
       "@earendil-works/pi-agent-core@1.3.0", "@earendil-works/pi-ai@1.3.0",
       "openai@7.19.0", "partial-json@0.1.7", "typebox@1.3.27",
@@ -124,6 +149,26 @@ describe("Pi resource distribution", () => {
     const usage = JSON.parse(result.stderr);
     expect(usage.maxRssKiB).toBeGreaterThan(0);
     console.info(`Pi standalone Node ${process.version}, tools=${fileTools}: ready=${result.readyMs.toFixed(1)}ms total=${result.totalMs.toFixed(1)}ms peakRSS=${usage.maxRssKiB}KiB`);
+  });
+
+  it("runs the packaged keyless catalog worker without provider credentials", async () => {
+    const result = await runCatalogWorker(directory, {
+      version: 7,
+      requestId: "catalog-build-test",
+      operation: "catalog-list",
+      providerId: "openai",
+      servicePresetId: "openai",
+    });
+    expect(result.code, JSON.stringify(result)).toBe(0);
+    expect(result.stderr).toBe("");
+    const frames = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+    expect(frames[0]).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.3.0" } });
+    expect(frames[1]).toMatchObject({
+      version: 7,
+      event: { type: "operation-result", requestId: "catalog-build-test", operation: "catalog-list" },
+    });
+    expect(frames).toHaveLength(2);
+    expect(frames[1].event.result.models.length).toBeGreaterThan(0);
   });
 
   it.each([

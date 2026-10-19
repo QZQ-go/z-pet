@@ -35,6 +35,7 @@ describe("conversation title generator", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const configuration = aiSettingsStore.saveConfiguration({
 			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
 			serviceName: "Title Tasks",
 			modelId: "main-chat",
 			apiFormat: "openai-chat-completions",
@@ -104,6 +105,7 @@ describe("conversation title generator", () => {
 		expect(runTextStream).toHaveBeenCalledTimes(1);
 		expect(requests[0]).toMatchObject({
 			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
 			modelId: "mini-title",
 			apiFormat: "openai-chat-completions",
 			model: {

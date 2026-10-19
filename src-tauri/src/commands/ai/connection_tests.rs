@@ -28,6 +28,7 @@ pub(crate) async fn ai_test_connection(
     credential_ref: Option<String>,
     credential_policy: Option<String>,
     base_url: Option<String>,
+    service_preset_id: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
     test_connection_with_credential_lookup(
         provider_id,
@@ -36,6 +37,7 @@ pub(crate) async fn ai_test_connection(
         credential_ref,
         credential_policy,
         base_url,
+        service_preset_id,
         ai_get_local_credential_for_ref,
     )
     .await
@@ -50,6 +52,7 @@ pub(super) async fn test_connection_with_credential_lookup(
     credential_ref: Option<String>,
     credential_policy: Option<String>,
     base_url: Option<String>,
+    _service_preset_id: Option<String>,
     credential_lookup: impl FnOnce(
         Option<String>,
         String,

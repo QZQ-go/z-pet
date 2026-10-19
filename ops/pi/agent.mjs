@@ -76,7 +76,9 @@ export function validateRequest(value) {
     || typeof value.webSearch !== "boolean"
     || typeof value.petFeedback !== "boolean"
     || typeof value.appTools !== "boolean"
-    || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 10
+    || !value || typeof value !== "object" || Array.isArray(value)
+    || (Object.keys(value).length !== 10 && (Object.keys(value).length !== 11 || value.servicePresetId === undefined))
+    || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128

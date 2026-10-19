@@ -27,7 +27,7 @@ pub(crate) async fn ai_complete_text_chat(
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
-    complete_text_chat_with_credential_lookup(
+    ai_complete_text_chat_with_preset(
         provider_id,
         model_id,
         api_format,
@@ -36,13 +36,39 @@ pub(crate) async fn ai_complete_text_chat(
         base_url,
         enable_pet_action_tools,
         messages,
+        None,
+    )
+    .await
+}
+
+pub(crate) async fn ai_complete_text_chat_with_preset(
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    credential_policy: Option<String>,
+    base_url: Option<String>,
+    enable_pet_action_tools: Option<bool>,
+    messages: Vec<AiTextOnlyChatMessage>,
+    service_preset_id: Option<String>,
+) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
+    complete_text_chat_with_credential_lookup_and_preset(
+        provider_id,
+        model_id,
+        api_format,
+        credential_ref,
+        credential_policy,
+        base_url,
+        enable_pet_action_tools,
+        messages,
+        service_preset_id,
         ai_get_local_credential_for_ref,
     )
     .await
 }
 
-// Keep validation and transport selection shared with isolated HTTP tests;
-// only credential lookup is supplied by the native command boundary.
+// Keep the original helper signature for native transport tests and rollback callers.
+// The preset-aware command uses the sibling helper below.
 pub(super) async fn complete_text_chat_with_credential_lookup(
     provider_id: String,
     model_id: String,
@@ -58,6 +84,39 @@ pub(super) async fn complete_text_chat_with_credential_lookup(
         Option<String>,
     ) -> Result<Option<String>, String>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
+    complete_text_chat_with_credential_lookup_and_preset(
+        provider_id,
+        model_id,
+        api_format,
+        credential_ref,
+        credential_policy,
+        base_url,
+        enable_pet_action_tools,
+        messages,
+        None,
+        credential_lookup,
+    )
+    .await
+}
+
+pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    credential_policy: Option<String>,
+    base_url: Option<String>,
+    enable_pet_action_tools: Option<bool>,
+    messages: Vec<AiTextOnlyChatMessage>,
+    service_preset_id: Option<String>,
+    credential_lookup: impl FnOnce(
+        Option<String>,
+        String,
+        Option<String>,
+    ) -> Result<Option<String>, String>,
+) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
+    // Validation and transport selection stay shared with isolated HTTP tests;
+    // only credential lookup and the non-sensitive preset identity cross this boundary.
     let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)
@@ -155,12 +214,13 @@ pub(super) async fn complete_text_chat_with_credential_lookup(
         ));
     }
     if pi_selected && super::pi_transport::supports_request(enable_pet_action_tools, &messages) {
-        return super::pi_transport::complete_text_chat(
+        return super::pi_transport::complete_text_chat_with_preset(
             credentials,
             &model_id,
             messages,
             enable_pet_action_tools,
             base_url.as_deref(),
+            service_preset_id.as_deref(),
         )
         .await
         .map_err(|error| {

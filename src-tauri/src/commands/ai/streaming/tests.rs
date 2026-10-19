@@ -90,6 +90,7 @@ async fn assert_legacy_cancellation(response: SilentResponse) {
         None,
         false,
         false,
+        None,
     );
     let stop = async {
         received.await.unwrap();
@@ -197,6 +198,7 @@ async fn compatible_gemini_format_reaches_genai_and_legacy_http_routes() {
                 None,
                 false,
                 false,
+                None,
             ),
         )
         .await

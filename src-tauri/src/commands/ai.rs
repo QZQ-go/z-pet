@@ -63,6 +63,7 @@ pub(crate) async fn ai_stream_text_chat(
     request_id: String,
     diagnostic_context: Option<chat_diagnostics::DiagnosticContext>,
     on_event: tauri::ipc::Channel<streaming::AiStreamEvent>,
+    service_preset_id: Option<String>,
 ) -> Result<(), AiChatCommandError> {
     let diagnostic_context = diagnostic_context.unwrap_or_default();
     let conversation_id = diagnostic_context.conversation_id.clone();
@@ -92,6 +93,7 @@ pub(crate) async fn ai_stream_text_chat(
             messages,
             request_id,
             on_event,
+            service_preset_id,
         ))
         .await;
     if let Err(error) = &mut result {
@@ -125,6 +127,7 @@ pub(crate) async fn ai_complete_text_chat(
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
+    service_preset_id: Option<String>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
     let started_at = Instant::now();
     let payload = serde_json::json!({
@@ -134,10 +137,11 @@ pub(crate) async fn ai_complete_text_chat(
         "credentialPolicy": credential_policy,
         "hasCredentialRef": credential_ref.is_some(),
         "hasBaseUrl": base_url.is_some(),
+        "servicePresetId": service_preset_id,
         "enablePetActionTools": enable_pet_action_tools,
         "messageCount": messages.len(),
     });
-    let result = chat::ai_complete_text_chat(
+    let result = chat::ai_complete_text_chat_with_preset(
         provider_id,
         model_id,
         api_format,
@@ -146,6 +150,7 @@ pub(crate) async fn ai_complete_text_chat(
         base_url,
         enable_pet_action_tools,
         messages,
+        service_preset_id,
     )
     .await;
 
@@ -172,6 +177,7 @@ pub(crate) async fn ai_test_connection(
     credential_ref: Option<String>,
     credential_policy: Option<String>,
     base_url: Option<String>,
+    service_preset_id: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
     let started_at = Instant::now();
     let payload = serde_json::json!({
@@ -181,6 +187,7 @@ pub(crate) async fn ai_test_connection(
         "credentialPolicy": credential_policy,
         "hasCredentialRef": credential_ref.is_some(),
         "hasBaseUrl": base_url.is_some(),
+        "servicePresetId": service_preset_id,
     });
     let result = connection_tests::ai_test_connection(
         provider_id,
@@ -189,6 +196,7 @@ pub(crate) async fn ai_test_connection(
         credential_ref,
         credential_policy,
         base_url,
+        service_preset_id,
     )
     .await;
 
@@ -214,6 +222,7 @@ pub(crate) async fn ai_discover_models(
     credential_policy: Option<String>,
     base_url: Option<String>,
     model_discovery: Option<AiModelDiscoveryConfig>,
+    service_preset_id: Option<String>,
 ) -> Result<AiModelDiscoveryResult, String> {
     let started_at = Instant::now();
     let payload = serde_json::json!({
@@ -224,6 +233,7 @@ pub(crate) async fn ai_discover_models(
         "hasApiKey": api_key.is_some(),
         "hasBaseUrl": base_url.is_some(),
         "hasModelDiscovery": model_discovery.is_some(),
+        "servicePresetId": service_preset_id,
     });
     let result = discovery::ai_discover_models(
         provider_id,
@@ -233,6 +243,7 @@ pub(crate) async fn ai_discover_models(
         credential_policy,
         base_url,
         model_discovery,
+        service_preset_id,
     )
     .await;
 
@@ -247,6 +258,41 @@ pub(crate) async fn ai_discover_models(
     }
 
     result
+}
+
+/// Returns the lock-pinned, credential-free Pi catalog page for one product binding.
+#[tauri::command]
+pub(crate) async fn ai_get_model_catalog(
+    window: tauri::Window,
+    provider_id: String,
+    service_preset_id: Option<String>,
+    api_format: Option<String>,
+    base_url: Option<String>,
+    model_id: Option<String>,
+    cursor: Option<String>,
+) -> Result<serde_json::Value, String> {
+    if provider_id.trim().is_empty() {
+        return Err("invalid-provider".to_string());
+    }
+    let owner = window.label().to_string();
+    let (request_id, registration) = streaming::register_generated_request(&owner, "catalog")
+        .map_err(|error| error.kind)?;
+    let mut cancel = registration.receiver.clone();
+    let result = tokio::select! {
+        biased;
+        _ = cancel.changed() => Err(crate::commands::ai::types::AiNativeChatError::new("cancelled")),
+        result = pi_transport::model_catalog(
+            &request_id,
+            &provider_id,
+            service_preset_id.as_deref(),
+            api_format.as_deref(),
+            base_url.as_deref(),
+            model_id.as_deref(),
+            cursor.as_deref(),
+        ) => result,
+    };
+    drop(registration);
+    result.map_err(|error| error.kind)
 }
 
 /// A local preflight check; never returns secret material or contacts a provider.

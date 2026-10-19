@@ -236,6 +236,8 @@ async fn check_node(node: &Path) -> Result<String, AiNativeChatError> {
 struct Manifest {
     schema_version: u8,
     protocol_version: u8,
+    #[serde(default)]
+    catalog_protocol_version: Option<u8>,
     sdk_version: String,
     entrypoint: String,
     files: std::collections::BTreeMap<String, ResourceFile>,
@@ -284,6 +286,26 @@ fn worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
     let manifest = read_manifest(directory)?;
     let file = manifest.files.get("worker.mjs").ok_or_else(invalid)?;
     let worker = directory.join("worker.mjs");
+    if file.bytes > 8 * 1024 * 1024
+        || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
+    {
+        return Err(invalid());
+    }
+    let bytes = std::fs::read(&worker).map_err(|_| invalid())?;
+    if format!("{:x}", Sha256::digest(bytes)) != file.sha256 {
+        return Err(invalid());
+    }
+    Ok(worker)
+}
+
+fn catalog_worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
+    let invalid = || error("pi-runtime-invalid");
+    let manifest = read_manifest(directory)?;
+    if manifest.catalog_protocol_version != Some(7) {
+        return Err(invalid());
+    }
+    let file = manifest.files.get("model-catalog-worker.mjs").ok_or_else(invalid)?;
+    let worker = directory.join("model-catalog-worker.mjs");
     if file.bytes > 8 * 1024 * 1024
         || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
     {
@@ -370,6 +392,12 @@ pub(super) async fn resolve() -> Result<(PathBuf, PathBuf), AiNativeChatError> {
         return Err(error("pi-runtime-invalid"));
     }
     Ok((node, worker))
+}
+
+pub(super) async fn resolve_catalog() -> Result<(PathBuf, PathBuf), AiNativeChatError> {
+    let (node, worker) = resolve().await?;
+    let catalog = catalog_worker_at(worker.parent().ok_or_else(|| error("pi-runtime-invalid"))?)?;
+    Ok((node, catalog))
 }
 
 #[cfg(test)]

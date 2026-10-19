@@ -5,7 +5,7 @@ import { createCompanionAgentBridge } from '../ai/companion-agent-bridge';
 import { createCompanionGatewayAdapter } from '../ai/companion-gateway-adapter';
 import type { AiApiFormat } from '../ai/ai-model-routing';
 import type { AiTextStreamProviderId } from '../ai/ai-provider-registry';
-import { getAiCredentialPolicyForSettings, type AiCredentialPolicy } from '../ai/ai-service-preset-catalog';
+import { getAiCredentialPolicyForSettings, type AiCredentialPolicy, type AiServicePresetId } from '../ai/ai-service-preset-catalog';
 import {
   type AiConnectionModel,
   type AiSettingsStore,
@@ -49,6 +49,7 @@ export type PetChatIdFactory = () => string;
 export interface CreatePetChatAiResponderInput {
   service: AiGatewayService;
   providerId: AiTextStreamProviderId;
+  servicePresetId?: AiServicePresetId;
   modelId: string;
   apiFormat?: AiApiFormat;
   model?: AiConnectionModel | null;
@@ -74,6 +75,7 @@ export interface CreateDefaultPetChatAiResponderInput {
   credentialStore?: AiCredentialStore;
   runTextStream?: AiTextStreamRunner;
   providerId?: AiTextStreamProviderId;
+  servicePresetId?: AiServicePresetId;
   modelId?: string;
   apiFormat?: AiApiFormat;
   model?: AiConnectionModel | null;
@@ -105,6 +107,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
   const skillsSnapshot = input.skillsSnapshot;
   const bridge = createCompanionAgentBridge(createCompanionGatewayAdapter(input.service, {
     providerId: input.providerId,
+    servicePresetId: input.servicePresetId,
     modelId: input.modelId,
     apiFormat: input.apiFormat,
     model: input.model,
@@ -293,6 +296,7 @@ export async function createDefaultPetChatAiResponder(
   return createPetChatAiResponder({
     service,
     providerId: input.providerId ?? aiSettings.providerId,
+    servicePresetId: input.servicePresetId ?? aiSettings.servicePresetId,
     modelId: input.modelId ?? aiSettings.modelId,
     apiFormat: input.apiFormat ?? aiSettings.apiFormat,
     model: input.model ?? findAiSettingsModelMetadata(aiSettings, input.modelId ?? aiSettings.modelId),

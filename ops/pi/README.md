@@ -244,6 +244,14 @@ network requests are needed. Run Vitest with each supported Node version when
 validating a release. Cold-start and peak RSS values are printed for the fixture
 process; they are measurements, not network latency or model benchmarks.
 
+The keyless catalog contract is implemented by `model-catalog-worker.mjs`. It
+accepts one bounded `catalog-list` JSONL request (protocol 7), emits a `ready`
+handshake, then returns one `operation-result` page with a revision-bound cursor
+and non-secret binding summary. The build reads Pi's full provider registry only during catalog
+generation; the packaged command consumes `model-catalog-data.json`, so the
+chat worker does not carry the `providers/all` factory bundle. It remains a
+separate narrow command while the chat worker continues to use protocol 6.
+
 See [third-party/README.md](./third-party/README.md) for license scope and gaps.
 
 After building a macOS application, check the actual executable and copied

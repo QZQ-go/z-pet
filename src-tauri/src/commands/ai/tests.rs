@@ -251,6 +251,7 @@ fn native_chat_without_openai_base_url_fails_with_missing_base_url() {
                 content: "hello".to_string(),
                 ..Default::default()
             }],
+            None,
         ));
 
         let error = result.expect_err("missing root should fail before any request");
@@ -273,6 +274,7 @@ fn connection_test_without_openai_base_url_reports_missing_base_url() {
             Some(api_format.to_string()),
             None,
             Some("none".to_string()),
+            None,
             None,
         ))
         .expect("connection test should return a diagnostic");
@@ -496,6 +498,7 @@ fn unsupported_model_discovery_strategy_returns_before_credentials() {
         Some(AiModelDiscoveryConfig::None {
             reason: Some("manual".to_string()),
         }),
+        None,
     ))
     .expect("discovery command should return a result");
 
@@ -530,6 +533,7 @@ fn local_model_discovery_allows_missing_credentials_when_policy_is_none() {
         Some("none".to_string()),
         Some(base_url),
         Some(AiModelDiscoveryConfig::OpenAiModels { path: None }),
+        None,
     ))
     .expect("local discovery should return a result");
 
@@ -1696,6 +1700,7 @@ fn native_chat_rejects_too_many_image_parts_before_provider_request() {
         Some("https://api.example.com/v1".to_string()),
         Some(false),
         vec![message],
+        None,
     ));
 
     assert_eq!(
@@ -1922,6 +1927,7 @@ fn local_chat_command_allows_missing_credentials_when_policy_is_none() {
             content: "hello".to_string(),
             ..Default::default()
         }],
+        None,
     ));
 
     assert_eq!(
@@ -2228,6 +2234,7 @@ fn local_connection_test_allows_missing_credentials_when_policy_is_none() {
         Some("ai-connection:local".to_string()),
         Some("none".to_string()),
         Some(base_url),
+        None,
     ))
     .expect("local connection test should return a diagnostic");
 
@@ -2471,6 +2478,7 @@ fn zhipu_coding_endpoint_connection_test_posts_chat_completions_under_coding_roo
             Some("ai-connection:zhipu-coding-fixture".into()),
             Some("required".into()),
             Some(base_url),
+            None,
             |credential_ref, provider_id, legacy_provider_id| {
                 assert_eq!(
                     credential_ref.as_deref(),
@@ -3021,6 +3029,7 @@ fn responses_connection_probe_uses_connection_credential_ref_and_optional_authen
                 Some("ai-connection:probe-fixture".to_string()),
                 Some(policy.to_string()),
                 Some(base_url),
+                None,
                 |credential_ref, provider_id, legacy_provider_id| {
                     assert_ne!(policy, "none", "none policy must skip credential lookup");
                     assert_eq!(
@@ -3564,6 +3573,7 @@ fn compatible_gemini_connection_command_route_uses_generate_content() {
             Some("connection:gemini-fixture".into()),
             None,
             Some(base_url),
+            None,
             |credential_ref, provider_id, legacy_provider_id| {
                 assert_eq!(credential_ref.as_deref(), Some("connection:gemini-fixture"));
                 assert_eq!(provider_id, "openai-compatible");

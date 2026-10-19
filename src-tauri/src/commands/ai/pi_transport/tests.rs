@@ -352,6 +352,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
             false,
             Some("https://opencode.ai/zen/go/v1"),
             "",
+            None,
         )
         .unwrap(),
     )
@@ -366,7 +367,8 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         false,
         false,
         None,
-        ""
+        "",
+        None
     )
     .is_err());
     assert!(request(
@@ -378,7 +380,8 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         false,
         false,
         None,
-        ""
+        "",
+        None
     )
     .is_err());
 }
@@ -586,6 +589,7 @@ async fn development_journal_captures_real_worker_http_failure_and_survives_proc
         false,
         Some(&server.url),
         "",
+        None,
     )
     .unwrap();
     let error = trace
@@ -769,6 +773,7 @@ fn request_v6_advertises_tool_families_for_owned_assistant_tasks() {
                 false,
                 Some("https://api.example.com/v1"),
                 "",
+                None,
             )
             .unwrap(),
         )
@@ -788,6 +793,7 @@ fn request_v6_advertises_tool_families_for_owned_assistant_tasks() {
                 true,
                 Some("https://api.example.com/v1"),
                 "",
+                None,
             )
             .unwrap(),
         )

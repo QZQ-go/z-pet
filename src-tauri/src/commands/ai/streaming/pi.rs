@@ -45,6 +45,23 @@ pub(super) async fn stream_request(
     app_tools: bool,
     base: Option<&str>,
 ) -> Result<(), StreamError> {
+    stream_request_with_preset(cancel, channel, request_id, model, key, messages, tools, task, pet_feedback, app_tools, base, None).await
+}
+
+pub(super) async fn stream_request_with_preset(
+    cancel: &mut watch::Receiver<bool>,
+    channel: &Channel<AiStreamEvent>,
+    request_id: &str,
+    model: &str,
+    key: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    task: Option<&mut TaskGuard>,
+    pet_feedback: bool,
+    app_tools: bool,
+    base: Option<&str>,
+    service_preset_id: Option<&str>,
+) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
     }
@@ -55,7 +72,7 @@ pub(super) async fn stream_request(
     let stream = tokio::select! {
         biased;
         _ = cancel.changed() => return Err(StreamError::Cancelled),
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, base, &context)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_preset(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, base, &context, service_preset_id)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
     };
     forward_stream(cancel, channel, request_id, stream, task).await
 }

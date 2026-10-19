@@ -23,6 +23,7 @@ import {
 } from "./ai-model-routing"
 import { type AiTextStreamProviderId, getAiProvider } from "./ai-provider-registry"
 import type { AiCredentialPolicy } from "./ai-service-preset-catalog"
+import type { AiServicePresetId } from "./ai-service-preset-catalog"
 
 export type AiGatewayServiceTextStreamRunner = AiTextStreamRunner
 
@@ -38,6 +39,7 @@ export type AiGatewayServiceTextChatInput = {
   messageId: string
   suiteId: string
   providerId: AiTextStreamProviderId
+  servicePresetId?: AiServicePresetId
   modelId: string
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null
@@ -52,6 +54,7 @@ export type AiGatewayServiceTextChatInput = {
 
 export type AiGatewayServiceConnectionTestInput = {
   providerId: AiTextStreamProviderId
+  servicePresetId?: AiServicePresetId
   modelId: string
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null

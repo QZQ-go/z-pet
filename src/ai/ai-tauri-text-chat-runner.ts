@@ -42,6 +42,7 @@ export type CreateTauriAiTextStreamRunnerInput = {
 type TauriTextChatCommandArgs = {
   suiteId?: string
   providerId: AiTextStreamRequest["providerId"]
+  servicePresetId?: AiTextStreamRequest["servicePresetId"]
   modelId: string
   apiFormat?: AiTextStreamRequest["apiFormat"]
   credentialRef?: AiTextStreamRequest["credentialRef"]
@@ -224,6 +225,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
 
   return {
     providerId: request.providerId,
+    ...(request.servicePresetId ? { servicePresetId: request.servicePresetId } : {}),
     modelId: route.modelId,
     ...(request.suiteId ? { suiteId: request.suiteId } : {}),
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,

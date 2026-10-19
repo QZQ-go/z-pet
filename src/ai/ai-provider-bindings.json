@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": "1.3.0",
+  "bindings": {
+    "openai": { "upstreamProviderId": "openai", "catalogProviderId": "openai", "api": "openai-responses", "endpointProfile": "openai-api", "authPolicy": "required", "supported": ["text", "tools"] },
+    "anthropic": { "upstreamProviderId": "anthropic", "catalogProviderId": "anthropic", "api": "anthropic-messages", "endpointProfile": "anthropic-api", "authPolicy": "required", "supported": ["text", "tools"] },
+    "gemini": { "upstreamProviderId": "google", "catalogProviderId": "google", "api": "google-generative-ai", "endpointProfile": "google-gemini-api", "authPolicy": "required", "supported": ["text", "tools"] },
+    "openrouter": { "upstreamProviderId": "openrouter", "catalogProviderId": "openrouter", "api": "openai-completions", "endpointProfile": "openrouter-legacy-chat", "authPolicy": "required", "supported": ["text", "tools"] },
+    "deepseek": { "upstreamProviderId": "deepseek", "catalogProviderId": "deepseek", "api": "openai-completions", "endpointProfile": "deepseek-api", "authPolicy": "required", "supported": ["text", "tools"] },
+    "qwen-dashscope": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "dashscope-cn-payg", "authPolicy": "required", "supported": ["text", "tools"] },
+    "moonshot-kimi": { "upstreamProviderId": "moonshotai", "catalogProviderId": "moonshotai", "api": "openai-completions", "endpointProfile": "moonshot-global-api", "authPolicy": "required", "supported": ["text", "tools"] },
+    "siliconflow": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "siliconflow-cn-api", "authPolicy": "required", "supported": ["text", "tools"] },
+    "groq": { "upstreamProviderId": "groq", "catalogProviderId": "groq", "api": "openai-completions", "endpointProfile": "groq-api", "authPolicy": "required", "supported": ["text", "tools"] },
+    "mistral": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "mistral-legacy-chat", "authPolicy": "required", "supported": ["text", "tools"] },
+    "perplexity": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "perplexity-sonar-api", "authPolicy": "required", "supported": ["text"] },
+    "minimax": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "minimax-global-chat", "authPolicy": "required", "supported": ["text", "tools"] },
+    "xai": { "upstreamProviderId": "xai", "catalogProviderId": "xai", "api": "openai-responses", "endpointProfile": "xai-responses", "authPolicy": "required", "supported": ["text", "tools"] },
+    "zhipu-glm": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "bigmodel-cn-payg", "authPolicy": "required", "supported": ["text", "tools"] },
+    "zhipu-glm-coding": { "upstreamProviderId": "zai-coding-cn", "catalogProviderId": "zai-coding-cn", "api": "openai-completions", "endpointProfile": "bigmodel-cn-coding", "authPolicy": "required", "supported": ["text", "tools"] },
+    "zai-glm": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "zai-global-payg", "authPolicy": "required", "supported": ["text", "tools"] },
+    "zai-glm-coding": { "upstreamProviderId": "zai", "catalogProviderId": "zai", "api": "openai-completions", "endpointProfile": "zai-global-coding", "authPolicy": "required", "supported": ["text", "tools"] },
+    "volcengine-doubao": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "volcengine-ark-cn", "authPolicy": "required", "supported": ["text", "tools"] },
+    "baidu-qianfan": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "qianfan-cn-v2", "authPolicy": "required", "supported": ["text", "tools"] },
+    "tencent-hunyuan": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "hunyuan-legacy-api", "authPolicy": "required", "supported": ["text", "tools"] },
+    "ollama": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "ollama-local-chat", "authPolicy": "none", "supported": ["text", "tools"] },
+    "lm-studio": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "lmstudio-local-chat", "authPolicy": "none", "supported": ["text", "tools"] },
+    "llama-cpp": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "llamacpp-local-chat", "authPolicy": "none", "supported": ["text", "tools"] },
+    "vllm": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "vllm-compatible-chat", "authPolicy": "optional", "supported": ["text", "tools"] },
+    "custom-openai-compatible": { "upstreamProviderId": "openai-compatible", "catalogProviderId": null, "api": "openai-completions", "endpointProfile": "custom-compatible", "authPolicy": "required", "supported": ["text", "tools"] },
+    "opencode-go": { "upstreamProviderId": "opencode-go", "catalogProviderId": "opencode-go", "api": "openai-completions", "endpointProfile": "opencode-go-legacy-chat", "authPolicy": "required", "supported": ["text", "tools"] }
+  }
+}

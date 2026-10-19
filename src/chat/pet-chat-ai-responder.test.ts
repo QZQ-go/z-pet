@@ -92,7 +92,7 @@ describe('pet chat AI responder', () => {
 
   it('uses the captured conversation account even when another account is the global default', async () => {    const settings = createMemoryAiSettingsStore();
     const first = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'First', modelId: 'shared', baseURL: 'https://first.example/v1' });
-    const selected = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'Selected', modelId: 'shared', baseURL: 'https://selected.example/v1' });
+    const selected = settings.saveConfiguration({ providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', serviceName: 'Selected', modelId: 'shared', baseURL: 'https://selected.example/v1' });
     settings.setDefaultChatModel({ configurationId: first.id, modelId: 'shared' });
     const requests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
@@ -102,7 +102,7 @@ describe('pet chat AI responder', () => {
       runTextStream(request) { requests.push(request); return textDeltas('收到'); },
     });
     await collectEvents(responder({ messages: [{ role: 'user', content: '你好' }] }));
-    expect(requests).toEqual([expect.objectContaining({ apiKey: 'selected-key', baseURL: selected.baseURL, modelId: 'shared' })]);
+    expect(requests).toEqual([expect.objectContaining({ apiKey: 'selected-key', baseURL: selected.baseURL, modelId: 'shared', servicePresetId: 'custom-openai-compatible' })]);
   });
 
   it('keeps persona, branch history, image parts and trace through the gateway adapter', async () => {

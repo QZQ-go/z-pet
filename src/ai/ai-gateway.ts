@@ -17,6 +17,7 @@ import {
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
 import type { AiCredentialRef } from "./ai-credential-store"
+import type { AiServicePresetId } from "./ai-service-preset-catalog"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import type { AiApiFormat, AiModelRouteModelMetadata } from "./ai-model-routing"
 import { AI_PET_ACTION_TOOL_CALLS_ENABLED } from "./ai-pet-action-tool-call-policy"
@@ -56,6 +57,7 @@ export type AiTextStreamRequest = {
   /** Local pet identity for native assistant work; never derived from model output. */
   suiteId?: string
   providerId: AiTextStreamProviderId
+  servicePresetId?: AiServicePresetId
   modelId: string
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null
@@ -281,6 +283,7 @@ export type StreamAiTextChatInput = {
   messageId: string
   suiteId: string
   providerId: AiTextStreamProviderId
+  servicePresetId?: AiServicePresetId
   modelId: string
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null
@@ -503,6 +506,7 @@ export async function* streamAiTextChat(
     const request: AiTextStreamRequest = {
       suiteId: input.suiteId,
       providerId: input.providerId,
+      servicePresetId: input.servicePresetId,
       modelId: input.modelId,
       apiFormat: input.apiFormat,
       model: input.model,

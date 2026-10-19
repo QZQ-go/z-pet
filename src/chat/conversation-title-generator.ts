@@ -229,6 +229,7 @@ async function collectTitleTextFromStream(
 	for await (const chunk of request.runTextStream({
 		providerId,
 		modelId: request.route.modelId,
+		servicePresetId: request.route.servicePresetId,
 		apiFormat: request.route.apiFormat,
 		model: request.route.model,
 		credentialRef: request.route.credentialRef,
