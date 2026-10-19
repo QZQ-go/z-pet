@@ -18,6 +18,13 @@ export function listModelBindings() {
   }));
 }
 
+export function getModelBinding(servicePresetId) {
+  if (typeof servicePresetId !== "string" || !servicePresetId.trim()) return undefined;
+  const id = servicePresetId.trim();
+  const binding = bindingsDocument.bindings[id];
+  return binding ? { servicePresetId: id, ...binding } : undefined;
+}
+
 export function resolveModelRoute(input) {
   if (!input || typeof input !== "object") throw new Error("invalid-model-route");
   const requestedPresetId = typeof input.servicePresetId === "string" && input.servicePresetId.trim()

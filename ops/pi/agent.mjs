@@ -4,6 +4,7 @@ import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateA
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
+import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 
 export const PROTOCOL_VERSION = 6;
 export const MAX_REQUEST_BYTES = 512 * 1024;
@@ -151,7 +152,7 @@ export async function boundedResponse(response, limit = MAX_RESPONSE_BYTES, obse
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic } = {}) {
+export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning } = {}) {
   const diagnose = (stage, detail) => {
     try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Optional sink. */ }
   };
@@ -175,6 +176,9 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     diagnose("agent.guard", { reason: "tool-unavailable" });
     throw new Error("tool-unavailable");
   }
+  const catalogModel = request.servicePresetId
+    ? resolveCatalogModelMetadata(request, catalogData ?? await readBundledCatalogData())
+    : undefined;
   const model = {
     id: request.model, name: request.model, provider: request.baseUrl === "https://opencode.ai/zen/go/v1" ? "opencode-go" : "zpet-compatible", api: "openai-completions",
     baseUrl: request.baseUrl, reasoning: false, input: ["text"],
@@ -182,6 +186,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     contextWindow: 32768, maxTokens: 8192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
+    ...(catalogModel ?? {}),
   };
   const { createModels, createProvider, envApiKeyAuth, getCurrentTools } = await import("@earendil-works/pi-ai");
   const models = createModels({ authContext: { env: {} } });
@@ -287,7 +292,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           timestamp: Date.now(),
         }] };
       return models.streamSimple(selected, availableContext, {
-        ...options, apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
+        ...options, ...(reasoning ? { reasoning } : {}), apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
         headers: { ...(request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
         fetch: async (url, init) => {
           const headers = new Headers(init?.headers);

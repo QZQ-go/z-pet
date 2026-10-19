@@ -50,7 +50,7 @@ export function validateProbeRequest(value) {
   };
 }
 
-export async function runProbe(request, { run = runTurn, fetchImpl, signal } = {}) {
+export async function runProbe(request, { run = runTurn, fetchImpl, signal, catalogData } = {}) {
   request = validateProbeRequest(request);
   const route = resolveModelRoute({ ...request, modelId: request.model });
   if (route.reason) throw new Error(route.reason);
@@ -74,7 +74,7 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal } = {
     messages: [{ role: "user", content: PROBE_PROMPT }],
   }, (event) => {
     events.push(event);
-  }, { signal: activeSignal, fetchImpl });
+  }, { signal: activeSignal, fetchImpl, catalogData, reasoning: "off" });
   if (activeSignal.aborted) throw activeSignal.reason instanceof Error ? activeSignal.reason : new Error("operation-cancelled");
   const text = events.filter((event) => event.type === "text-delta").map((event) => event.delta).join("");
   if (result?.type !== "completed") throw new Error(result?.kind || "probe-failed");
@@ -82,13 +82,13 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal } = {
   return { status: "completed", hasAssistantText: true };
 }
 
-export async function runProbeWorker({ run = runTurn, fetchImpl, ...options } = {}) {
+export async function runProbeWorker({ run = runTurn, fetchImpl, catalogData, ...options } = {}) {
   return runOperationWorker({
     ...options,
     deadlineMs: options.deadlineMs ?? 35_000,
     operation: PROBE_OPERATION,
     validate: validateProbeRequest,
-    execute: (request, context) => runProbe(request, { run, fetchImpl, ...context }),
+    execute: (request, context) => runProbe(request, { run, fetchImpl, catalogData, ...context }),
   });
 }
 

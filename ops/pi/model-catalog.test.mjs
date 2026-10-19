@@ -62,6 +62,35 @@ describe("Pi model catalog", () => {
     expect(toCatalogModel({ id: "model", provider: " " })).toBeUndefined();
   });
 
+  it("projects only bounded execution metadata", () => {
+    expect(toCatalogModel({
+      id: "deepseek-chat",
+      provider: "deepseek",
+      api: "openai-completions",
+      reasoning: true,
+      compat: {
+        supportsDeveloperRole: false,
+        supportsReasoningEffort: false,
+        maxTokensField: "max_tokens",
+        thinkingFormat: "deepseek",
+        secret: "must-not-enter-catalog",
+      },
+      thinkingLevelMap: { off: null, low: "low", max: "max", extra: "drop" },
+    })).toMatchObject({
+      reasoning: true,
+      compat: {
+        supportsDeveloperRole: false,
+        supportsReasoningEffort: false,
+        maxTokensField: "max_tokens",
+        thinkingFormat: "deepseek",
+      },
+      thinkingLevelMap: { off: null, low: "low", max: "max" },
+    });
+    expect(JSON.stringify(toCatalogModel({
+      id: "deepseek-chat", provider: "deepseek", compat: { secret: "must-not-enter-catalog" },
+    }))).not.toContain("secret");
+  });
+
   it("does not project a catalog across a provider or API mismatch", () => {
     const page = listPiModelCatalogPage({
       providerId: "openai-compatible",

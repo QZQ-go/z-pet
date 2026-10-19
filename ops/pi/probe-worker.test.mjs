@@ -36,8 +36,11 @@ describe("Pi probe operation", () => {
 
   it("uses a fixed prompt, disables tools and enforces a 16-token output budget", async () => {
     let seen;
+    let runOptions;
     const result = await runProbe(request(), {
-      run: async (input, emit, { signal }) => {
+      run: async (input, emit, options) => {
+        runOptions = options;
+        const { signal } = options;
         seen = input;
         expect(signal.aborted).toBe(false);
         await emit({ type: "text-delta", delta: "ok" });
@@ -54,6 +57,59 @@ describe("Pi probe operation", () => {
       appTools: false,
       messages: [{ role: "user", content: PROBE_PROMPT }],
     });
+    expect(runOptions).toMatchObject({ reasoning: "off" });
+  });
+
+  it("applies exact catalog metadata to a DeepSeek probe", async () => {
+    const seenBodies = [];
+    await expect(runProbe(request({
+      servicePresetId: "deepseek",
+      model: "deepseek-chat",
+      baseURL: "https://provider.example/v1",
+    }), {
+      catalogData: { providers: { deepseek: [{
+        id: "deepseek-chat",
+        provider: "deepseek",
+        api: "openai-completions",
+        reasoning: true,
+        compat: { supportsReasoningEffort: false, maxTokensField: "max_tokens", thinkingFormat: "deepseek" },
+        thinkingLevelMap: { minimal: null },
+      }] } },
+      fetchImpl: async (_url, init) => {
+        seenBodies.push(JSON.parse(init.body));
+        return new Response("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":null}]}\n\n"
+          + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+          + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+      },
+    })).resolves.toEqual({ status: "completed", hasAssistantText: true });
+    expect(seenBodies).toHaveLength(1);
+    expect(seenBodies[0]).toMatchObject({ max_tokens: PROBE_MAX_OUTPUT_TOKENS, thinking: { type: "disabled" } });
+  });
+
+  it("does not guess thinking fields for a catalog API mismatch", async () => {
+    const seenBodies = [];
+    await expect(runProbe(request({
+      servicePresetId: "opencode-go",
+      model: "deepseek-v4.1-flash",
+      baseURL: "https://provider.example/v1",
+    }), {
+      catalogData: { providers: { "opencode-go": [{
+        id: "deepseek-v4.1-flash",
+        provider: "opencode-go",
+        api: "anthropic-messages",
+        reasoning: true,
+        compat: { thinkingFormat: "deepseek" },
+      }] } },
+      fetchImpl: async (_url, init) => {
+        seenBodies.push(JSON.parse(init.body));
+        return new Response("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":null}]}\n\n"
+          + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+          + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+      },
+    })).resolves.toEqual({ status: "completed", hasAssistantText: true });
+    expect(seenBodies).toHaveLength(1);
+    expect(seenBodies[0]).toMatchObject({ max_tokens: PROBE_MAX_OUTPUT_TOKENS });
+    expect(seenBodies[0].thinking).toBeUndefined();
   });
 
   it("rejects an empty assistant result", async () => {

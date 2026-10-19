@@ -76,6 +76,8 @@ export function catalogBindingSummary(route) {
 
 export function toCatalogModel(model) {
   if (!model || typeof model.id !== "string" || !model.id.trim() || typeof model.provider !== "string" || !model.provider.trim()) return undefined;
+  const compat = boundedCompat(model.compat);
+  const thinkingLevelMap = boundedThinkingLevelMap(model.thinkingLevelMap);
   return {
     id: model.id.trim(),
     providerId: model.provider.trim(),
@@ -85,7 +87,36 @@ export function toCatalogModel(model) {
     ...(positive(model.maxTokens) ? { maxOutputTokens: model.maxTokens } : {}),
     supportsVision: Array.isArray(model.input) ? model.input.includes("image") : "unknown",
     supportsToolCalls: toolCapability(model),
+    ...(typeof model.reasoning === "boolean" ? { reasoning: model.reasoning } : {}),
+    ...(compat ? { compat } : {}),
+    ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
   };
+}
+
+const COMPAT_BOOLEAN_KEYS = [
+  "supportsStore", "supportsDeveloperRole", "supportsReasoningEffort",
+  "supportsStrictMode", "supportsMidConvoSystemMessages",
+  "requiresReasoningContentOnAssistantMessages",
+];
+const COMPAT_STRING_KEYS = ["maxTokensField", "thinkingFormat"];
+const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+function boundedCompat(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const result = {};
+  for (const key of COMPAT_BOOLEAN_KEYS) if (typeof value[key] === "boolean") result[key] = value[key];
+  if (value.maxTokensField === "max_tokens" || value.maxTokensField === "max_completion_tokens") result.maxTokensField = value.maxTokensField;
+  if (typeof value.thinkingFormat === "string" && /^[a-z-]{1,32}$/.test(value.thinkingFormat)) result.thinkingFormat = value.thinkingFormat;
+  return Object.keys(result).length ? result : undefined;
+}
+
+function boundedThinkingLevelMap(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const result = {};
+  for (const level of THINKING_LEVELS) {
+    if (value[level] === null || (typeof value[level] === "string" && value[level].length <= 32)) result[level] = value[level];
+  }
+  return Object.keys(result).length ? result : undefined;
 }
 
 function toolCapability(model) {
