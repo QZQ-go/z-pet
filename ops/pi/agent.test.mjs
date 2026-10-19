@@ -76,6 +76,17 @@ describe("Pi executor", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("passes a bounded request-level output budget to the Pi provider", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_tokens).toBe(16);
+      return response(delta("OK") + done);
+    });
+    expect(await runTurn({ ...input(), maxOutputTokens: 16 }, () => {}, { fetchImpl }))
+      .toEqual({ type: "completed" });
+    expect(() => validateRequest({ ...input(), maxOutputTokens: 0 })).toThrow("invalid-request");
+    expect(() => validateRequest({ ...input(), maxOutputTokens: 8193 })).toThrow("invalid-request");
+  });
+
   it("coalesces consecutive user messages left by a cancelled turn", async () => {
     const fetchImpl = vi.fn(async (_url, init) => {
       const body = JSON.parse(init.body);
@@ -154,6 +165,7 @@ describe("Pi executor", () => {
       { messages: [{ role: "user", content: "x".repeat(512 * 1024) }] }]) {
       expect(() => validateRequest({ ...input(), ...patch })).toThrow("invalid-request");
     }
+    expect(() => validateRequest({ ...input(), maxOutputTokens: 16, unexpected: true })).toThrow("invalid-request");
   });
 
   it("runs a registered tool through Pi and feeds its result into the final model reply", async () => {

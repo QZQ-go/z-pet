@@ -1,0 +1,208 @@
+import { PassThrough } from "node:stream";
+import { describe, expect, it } from "vitest";
+import {
+  PROBE_MAX_OUTPUT_TOKENS,
+  PROBE_OPERATION,
+  PROBE_PROMPT,
+  PROBE_READY_FRAME,
+  runProbe,
+  runProbeWorker,
+  validateProbeRequest,
+} from "./probe-worker.mjs";
+
+const request = (overrides = {}) => ({
+  version: 7,
+  requestId: "probe-test",
+  operation: PROBE_OPERATION,
+  providerId: "openai-compatible",
+  servicePresetId: "custom-openai-compatible",
+  apiFormat: "openai-chat-completions",
+  baseURL: "https://provider.example/v1",
+  model: "fixture-model",
+  apiKey: "fixture-secret",
+  ...overrides,
+});
+
+describe("Pi probe operation", () => {
+  it("defines a versioned ready handshake", () => {
+    expect(PROBE_READY_FRAME).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.3.0" } });
+  });
+
+  it("accepts only the fixed profile input and rejects external messages/tools", () => {
+    expect(validateProbeRequest(request())).toMatchObject({ model: "fixture-model", apiKey: "fixture-secret" });
+    expect(() => validateProbeRequest({ ...request(), messages: [{ role: "user", content: "override" }] })).toThrow("invalid-probe-request");
+    expect(() => validateProbeRequest({ ...request(), tools: [] })).toThrow("invalid-probe-request");
+  });
+
+  it("uses a fixed prompt, disables tools and enforces a 16-token output budget", async () => {
+    let seen;
+    const result = await runProbe(request(), {
+      run: async (input, emit, { signal }) => {
+        seen = input;
+        expect(signal.aborted).toBe(false);
+        await emit({ type: "text-delta", delta: "ok" });
+        return { type: "completed" };
+      },
+    });
+    expect(result).toEqual({ status: "completed", hasAssistantText: true });
+    expect(seen).toMatchObject({
+      version: 6,
+      maxOutputTokens: PROBE_MAX_OUTPUT_TOKENS,
+      fileTools: false,
+      webSearch: false,
+      petFeedback: false,
+      appTools: false,
+      messages: [{ role: "user", content: PROBE_PROMPT }],
+    });
+  });
+
+  it("rejects an empty assistant result", async () => {
+    await expect(runProbe(request(), {
+      run: async () => ({ type: "completed" }),
+    })).rejects.toThrow("probe-empty-text");
+  });
+
+  it("requires the resolved route to be Chat Completions and enforces required credentials", async () => {
+    await expect(runProbe(request({ apiKey: "" }), {
+      run: async () => ({ type: "completed" }),
+    })).rejects.toThrow("missing-credential");
+    await expect(runProbe(request({
+      providerId: "openai",
+      servicePresetId: "openai",
+      apiFormat: "ai-sdk-adapter-fallback",
+      baseURL: "https://api.openai.com/v1",
+    }), {
+      run: async () => ({ type: "completed" }),
+    })).rejects.toThrow("unsupported-capability");
+    await expect(runProbe(request({ servicePresetId: undefined, apiKey: "" }), {
+      run: async (_input, emit) => {
+        await emit({ type: "text-delta", delta: "keyless" });
+        return { type: "completed" };
+      },
+    })).resolves.toMatchObject({ status: "completed" });
+  });
+
+  it("rejects unbound compatible requests with a required but missing credential", async () => {
+    await expect(runProbe(request({ servicePresetId: undefined, credentialPolicy: "required", apiKey: "" }), {
+      run: async () => { throw new Error("must-not-execute"); },
+    })).rejects.toThrow("missing-credential");
+  });
+
+  it.each(["custom-openai-compatible", undefined])("uses optional and none credential policies for %s keyless routes", async (servicePresetId) => {
+    await expect(runProbe(request({ servicePresetId, credentialPolicy: "optional", apiKey: "" }), {
+      run: async (input, emit) => {
+        expect(input.apiKey).toBe("");
+        await emit({ type: "text-delta", delta: "optional-keyless" });
+        return { type: "completed" };
+      },
+    })).resolves.toMatchObject({ status: "completed" });
+
+    await expect(runProbe(request({ servicePresetId, credentialPolicy: "none", apiKey: "should-not-be-forwarded" }), {
+      run: async (input, emit) => {
+        expect(input.apiKey).toBe("");
+        await emit({ type: "text-delta", delta: "none-keyless" });
+        return { type: "completed" };
+      },
+    })).resolves.toMatchObject({ status: "completed" });
+  });
+
+  it("runs the real Pi SDK against a fixture and emits one bounded operation result", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on("data", (chunk) => chunks.push(chunk));
+    const fetchImpl = async (url, init) => {
+      expect(String(url)).toBe("https://provider.example/v1/chat/completions");
+      const body = JSON.parse(init.body);
+      expect(body.max_tokens).toBe(PROBE_MAX_OUTPUT_TOKENS);
+      expect(body.messages.at(-1).content).toBe(PROBE_PROMPT);
+      expect(body.tools).toBeUndefined();
+      expect(new Headers(init.headers).get("authorization")).toBe("Bearer fixture-secret");
+      return new Response("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":null}]}\n\n"
+        + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+        + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+    };
+    const running = runProbeWorker({ input, output, fetchImpl });
+    input.end(`${JSON.stringify(request({ requestId: "sdk-fixture" }))}\n`);
+    await running;
+    const frames = Buffer.concat(chunks).toString("utf8").trim().split("\n").map(JSON.parse);
+    expect(frames).toHaveLength(2);
+    expect(frames[0]).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.3.0" } });
+    expect(frames[1]).toMatchObject({
+      version: 7,
+      event: {
+        type: "operation-result",
+        requestId: "sdk-fixture",
+        operation: "probe",
+        result: { status: "completed", hasAssistantText: true },
+      },
+    });
+    expect(JSON.stringify(frames)).not.toContain("fixture-secret");
+  });
+
+  it("keeps keyless probes keyless even when a process environment key is present", async () => {
+    const previous = process.env.OPENAI_API_KEY;
+    process.env.OPENAI_API_KEY = "polluted-environment-secret";
+    try {
+      const input = new PassThrough();
+      const output = new PassThrough();
+      const chunks = [];
+      output.on("data", (chunk) => chunks.push(chunk));
+      const fetchImpl = async (_url, init) => {
+        expect(new Headers(init.headers).get("authorization")).toBeNull();
+        return new Response("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":null}]}\n\n"
+          + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+          + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+      };
+      const running = runProbeWorker({ input, output, fetchImpl });
+      input.end(`${JSON.stringify(request({ requestId: "keyless-fixture", servicePresetId: undefined, credentialPolicy: "none", apiKey: "should-not-be-forwarded" }))}\n`);
+      await running;
+      const frames = Buffer.concat(chunks).toString("utf8").trim().split("\n").map(JSON.parse);
+      expect(frames.at(-1)).toMatchObject({ event: { type: "operation-result", result: { hasAssistantText: true } } });
+      expect(JSON.stringify(frames)).not.toContain("polluted-environment-secret");
+    } finally {
+      if (previous === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = previous;
+    }
+  });
+
+  it("does not turn a provider error terminal into a successful result", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on("data", (chunk) => chunks.push(chunk));
+    const running = runProbeWorker({
+      input,
+      output,
+      run: async () => ({ type: "error", kind: "provider-unavailable" }),
+    });
+    input.end(`${JSON.stringify(request({ requestId: "error-terminal" }))}\n`);
+    await expect(running).rejects.toThrow("provider-unavailable");
+    const frames = Buffer.concat(chunks).toString("utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
+    expect(frames).toHaveLength(2);
+    expect(frames[0].event.type).toBe("ready");
+    expect(frames[1]).toMatchObject({
+      version: 7,
+      event: { type: "error", requestId: "error-terminal", operation: "probe", kind: "provider-unavailable" },
+    });
+    expect(JSON.stringify(frames)).not.toContain("message");
+  });
+
+  it("does not emit a successful result after cancellation", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on("data", (chunk) => chunks.push(chunk));
+    const controller = new AbortController();
+    const running = runProbeWorker({ input, output, signal: controller.signal, run: async (_input, _emit, { signal }) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(signal.aborted).toBe(true);
+      return { type: "completed" };
+    } });
+    input.end(`${JSON.stringify(request({ requestId: "cancel-test" }))}\n`);
+    setTimeout(() => controller.abort(new Error("cancelled")), 5);
+    await expect(running).rejects.toThrow("cancelled");
+    const frames = Buffer.concat(chunks).toString("utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
+    expect(frames.some((frame) => frame.event.type === "operation-result")).toBe(false);
+  });
+});

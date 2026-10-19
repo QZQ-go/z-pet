@@ -295,6 +295,54 @@ pub(crate) async fn ai_get_model_catalog(
     result.map_err(|error| error.kind)
 }
 
+/// Returns Pi's connection-scoped auth configuration state without exposing a
+/// credential. The host reads the one allowed ref, reduces it to a three-state
+/// status, and only sends that status to the operation worker.
+#[tauri::command]
+pub(crate) async fn ai_get_auth_status(
+    window: tauri::Window,
+    provider_id: String,
+    model_id: Option<String>,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    credential_policy: Option<String>,
+    base_url: Option<String>,
+    service_preset_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let owner = window.label().to_string();
+    let (request_id, registration) = streaming::register_generated_request(&owner, "auth-status")
+        .map_err(|error| error.kind)?;
+    let credential_status = match credentials::ai_get_local_credential_for_ref(
+        credential_ref,
+        provider_id.clone(),
+        None,
+    ) {
+        Ok(Some(value)) if !value.trim().is_empty() => "configured",
+        Ok(_) => "missing",
+        // A storage read failure is intentionally indistinguishable from any
+        // other unavailable credential backend at the worker boundary.
+        Err(_) => "unavailable",
+    };
+    let policy = credential_policy.as_deref().unwrap_or("required");
+    let mut cancel = registration.receiver.clone();
+    let result = tokio::select! {
+        biased;
+        _ = cancel.changed() => Err(crate::commands::ai::types::AiNativeChatError::new("cancelled")),
+        result = pi_transport::auth_status(
+            &request_id,
+            &provider_id,
+            service_preset_id.as_deref(),
+            api_format.as_deref(),
+            base_url.as_deref(),
+            model_id.as_deref(),
+            policy,
+            credential_status,
+        ) => result,
+    };
+    drop(registration);
+    result.map_err(|error| error.kind)
+}
+
 /// A local preflight check; never returns secret material or contacts a provider.
 #[tauri::command]
 pub(crate) fn ai_has_chat_credential(

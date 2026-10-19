@@ -1,7 +1,76 @@
 import { describe, expect, it } from "vitest";
+import { listAiServicePresets } from "../../src/ai/ai-service-preset-catalog.ts";
 import { resolveModelRoute } from "./model-resolver.mjs";
 
 describe("Pi model resolver", () => {
+  it.each(listAiServicePresets())("accepts the product provider for $id", (preset) => {
+    const route = resolveModelRoute({
+      servicePresetId: preset.id,
+      providerId: preset.providerId,
+      modelId: preset.defaultModelId,
+      baseURL: preset.defaultBaseURL ?? (preset.id === "custom-openai-compatible" ? "https://fixture.invalid/v1" : undefined),
+    });
+    expect(route.reason).toBeUndefined();
+  });
+
+  it("preserves the OpenCode Go product identity and legacy Chat endpoint", () => {
+    const route = resolveModelRoute({
+      servicePresetId: "opencode-go",
+      providerId: "openai-compatible",
+      modelId: "deepseek-v4-flash",
+      baseURL: "https://opencode.ai/zen/go/v1",
+    });
+    expect(route.reason).toBeUndefined();
+    expect(route).toMatchObject({
+      upstreamProviderId: "opencode-go",
+      endpointProfile: "opencode-go-legacy-chat",
+      api: "openai-completions",
+      baseURL: "https://opencode.ai/zen/go/v1",
+    });
+  });
+
+  it.each([
+    ["opencode-go", "openai"],
+    ["opencode-go", "openrouter"],
+    ["openai", "openai-compatible"],
+    ["anthropic", "openai-compatible"],
+    ["gemini", "openai-compatible"],
+  ])("rejects preset %s with mismatched provider %s", (servicePresetId, providerId) => {
+    expect(resolveModelRoute({
+      servicePresetId,
+      providerId,
+      modelId: "fixture-model",
+      baseURL: "https://fixture.invalid/v1",
+    }).reason).toBe("provider-mismatch");
+  });
+
+  it.each(["required", "optional", "none"])("honors explicit %s auth for an unbound compatible connection", (credentialPolicy) => {
+    expect(resolveModelRoute({
+      providerId: "openai-compatible",
+      modelId: "fixture-model",
+      baseURL: "https://fixture.invalid/v1",
+      credentialPolicy,
+    })).toMatchObject({ endpointProfile: "legacy-unbound", authPolicy: credentialPolicy });
+  });
+
+  it("keeps the legacy optional policy when no compatible policy is supplied", () => {
+    expect(resolveModelRoute({
+      providerId: "openai-compatible",
+      modelId: "fixture-model",
+      baseURL: "https://fixture.invalid/v1",
+    }).authPolicy).toBe("optional");
+  });
+
+  it("keeps fixed preset authentication even when a caller requests none", () => {
+    expect(resolveModelRoute({
+      servicePresetId: "opencode-go",
+      providerId: "openai-compatible",
+      modelId: "fixture-model",
+      baseURL: "https://opencode.ai/zen/go/v1",
+      credentialPolicy: "none",
+    }).authPolicy).toBe("required");
+  });
+
   it("uses the binding API when the request omits an explicit API format", () => {
     expect(resolveModelRoute({
       servicePresetId: "xai",

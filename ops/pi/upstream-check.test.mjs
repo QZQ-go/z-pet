@@ -91,6 +91,23 @@ describe("Pi upstream maintenance check", () => {
     expect(await readFile(lock, "utf8")).toBe("{not-json");
   });
 
+  it("fails closed when the lock envelope schema is unsupported", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "z-pet upstream check schema "));
+    temporaryDirectories.push(directory);
+    const baseline = await readRepositorySnapshot(ROOT);
+    const lock = path.join(directory, "upstream-lock.json");
+    const input = path.join(directory, "candidate.json");
+    const report = path.join(directory, "nested", "report.json");
+    await writeFile(lock, stableJson({ schemaVersion: 2, kind: "zpet-pi-upstream-lock", snapshot: baseline }));
+    const before = await readFile(lock, "utf8");
+    await writeFile(input, stableJson(baseline));
+    const result = await runUpstreamCheck({ root: ROOT, input, lock, report, updateLock: true });
+    expect(result.exitCode).toBe(1);
+    expect(result.report.error.message).toContain("unsupported snapshot schemaVersion: 2");
+    expect(await readFile(lock, "utf8")).toBe(before);
+    expect(JSON.parse(await readFile(report, "utf8"))).toEqual(result.report);
+  });
+
   it("does not rewrite the lock or report a PR candidate when there are no changes", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "z-pet upstream check unchanged "));
     temporaryDirectories.push(directory);

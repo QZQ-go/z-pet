@@ -22,15 +22,21 @@ const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FRAMES: usize = 32768;
 const CATALOG_PROTOCOL_VERSION: u8 = 7;
 const MAX_CATALOG_RESPONSE_BYTES: usize = 1024 * 1024;
+const OPERATION_PROTOCOL_VERSION: u8 = super::pi_runtime::OPERATION_PROTOCOL_VERSION;
+const MAX_OPERATION_REQUEST_BYTES: usize = 64 * 1024;
+const MAX_OPERATION_FRAME_BYTES: u64 = 64 * 1024;
+const MAX_OPERATION_RESPONSE_BYTES: usize = 2 * MAX_OPERATION_FRAME_BYTES as usize;
+const OPERATION_READY_TIMEOUT: Duration = Duration::from_secs(5);
+const OPERATION_QUERY_TIMEOUT: Duration = Duration::from_secs(5);
 
-struct CatalogChild {
+struct OperationChild {
     child: Option<Child>,
 }
 
-impl Drop for CatalogChild {
+impl Drop for OperationChild {
     fn drop(&mut self) {
         // `tokio::process::Child` does not kill or reap a process when dropped.
-        // Catalog requests are cancellable, so hand the child to a short-lived
+        // Operation requests are cancellable, so hand the child to a short-lived
         // task that performs both operations when the request future is dropped.
         let Some(mut child) = self.child.take() else {
             return;
@@ -45,7 +51,7 @@ impl Drop for CatalogChild {
     }
 }
 
-impl CatalogChild {
+impl OperationChild {
     fn child_mut(&mut self) -> Result<&mut Child, AiNativeChatError> {
         self.child.as_mut().ok_or_else(unavailable)
     }
@@ -105,7 +111,7 @@ pub(super) async fn model_catalog(
     let child = command
         .spawn()
         .map_err(|_| AiNativeChatError::with_stage("pi-spawn-failed", "worker-start"))?;
-    let mut process = CatalogChild { child: Some(child) };
+    let mut process = OperationChild { child: Some(child) };
     let mut payload = json!({
         "version": CATALOG_PROTOCOL_VERSION,
         "requestId": request_id,
@@ -127,6 +133,8 @@ pub(super) async fn model_catalog(
     stdin.write_all(&bytes).await.map_err(|_| unavailable())?;
     stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
     stdin.shutdown().await.map_err(|_| unavailable())?;
+    // ChildStdin::shutdown does not close the Unix pipe; the worker requires EOF.
+    drop(stdin);
     let stdout = process.child_mut()?.stdout.take().ok_or_else(unavailable)?;
     let mut output = Vec::new();
     tokio::time::timeout(Duration::from_secs(10), stdout.take((MAX_CATALOG_RESPONSE_BYTES + 1) as u64).read_to_end(&mut output))
@@ -135,7 +143,7 @@ pub(super) async fn model_catalog(
         .map_err(|_| unavailable())?;
     let status = process.child_mut()?.wait().await.map_err(|_| unavailable())?;
     // The worker is already reaped; avoid spawning a second kill/reap task in
-    // CatalogChild::drop on the normal success and clean-error paths.
+    // OperationChild::drop on the normal success and clean-error paths.
     process.child = None;
     if !status.success() || output.len() > MAX_CATALOG_RESPONSE_BYTES {
         return Err(unavailable());
@@ -165,6 +173,299 @@ pub(super) async fn model_catalog(
         return Err(AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol"));
     }
     Ok(frame["event"]["result"].clone())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OperationFrame {
+    version: u8,
+    event: OperationEvent,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+enum OperationEvent {
+    Ready { sdk: String, node: String },
+    OperationResult {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        operation: String,
+        result: Value,
+    },
+    Error {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        operation: String,
+        kind: String,
+    },
+}
+
+fn operation_protocol_error() -> AiNativeChatError {
+    AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol")
+}
+
+fn parse_operation_frame(bytes: &[u8]) -> Result<OperationFrame, AiNativeChatError> {
+    if bytes.len() > MAX_OPERATION_FRAME_BYTES as usize || bytes.last() != Some(&b'\n') {
+        return Err(operation_protocol_error());
+    }
+    let frame: OperationFrame =
+        serde_json::from_slice(bytes).map_err(|_| operation_protocol_error())?;
+    if frame.version != OPERATION_PROTOCOL_VERSION {
+        return Err(operation_protocol_error());
+    }
+    Ok(frame)
+}
+
+fn validate_operation_ready(bytes: &[u8]) -> Result<(), AiNativeChatError> {
+    match parse_operation_frame(bytes)?.event {
+        OperationEvent::Ready { sdk, node }
+            if sdk == super::pi_runtime::SDK_VERSION
+                && super::pi_runtime::supported_version(&format!("v{node}")) => Ok(()),
+        _ => Err(operation_protocol_error()),
+    }
+}
+
+fn parse_operation_output(
+    output: &[u8],
+    request_id: &str,
+    operation: &str,
+) -> Result<Value, AiNativeChatError> {
+    let frames = output.split_inclusive(|byte| *byte == b'\n').collect::<Vec<_>>();
+    if frames.len() != 2 {
+        return Err(operation_protocol_error());
+    }
+    validate_operation_ready(frames[0])?;
+    match parse_operation_frame(frames[1])?.event {
+        OperationEvent::OperationResult {
+            request_id: frame_request_id,
+            operation: frame_operation,
+            result,
+        } if frame_request_id == request_id && frame_operation == operation && result.is_object() => {
+            Ok(result)
+        }
+        OperationEvent::Error {
+            request_id: frame_request_id,
+            operation: frame_operation,
+            kind,
+        } if frame_request_id == request_id
+            && frame_operation == operation
+            && matches!(
+                kind.as_str(),
+                "missing-credential"
+                    | "missing-base-url"
+                    | "invalid-credential"
+                    | "provider-unavailable"
+                    | "model-unavailable"
+                    | "rate-limited"
+                    | "request-timeout"
+                    | "unsupported-capability"
+                    | "pi-node-missing"
+                    | "pi-node-invalid"
+                    | "pi-node-version"
+                    | "pi-runtime-invalid"
+                    | "pi-config-invalid"
+                    | "unknown"
+            ) => Err(AiNativeChatError::with_stage(kind, "worker-execution")),
+        _ => Err(operation_protocol_error()),
+    }
+}
+
+async fn run_operation_worker(
+    request_id: &str,
+    operation: &str,
+    worker_name: &str,
+    payload: Value,
+) -> Result<Value, AiNativeChatError> {
+    let (node, script) = super::pi_runtime::resolve_operation_worker(worker_name).await?;
+    run_operation_worker_at(&node, &script, request_id, operation, payload).await
+}
+
+async fn run_operation_worker_at(
+    node: &Path,
+    script: &Path,
+    request_id: &str,
+    operation: &str,
+    payload: Value,
+) -> Result<Value, AiNativeChatError> {
+    let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
+    if bytes.len() > MAX_OPERATION_REQUEST_BYTES {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
+    let mut command = super::pi_runtime::clean_command(node);
+    command
+        .arg(script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let child = command
+        .spawn()
+        .map_err(|_| AiNativeChatError::with_stage("pi-spawn-failed", "worker-start"))?;
+    let mut process = OperationChild { child: Some(child) };
+    let stdout = process.child_mut()?.stdout.take().ok_or_else(unavailable)?;
+    let mut stdout = BufReader::new(stdout);
+    let mut output = Vec::new();
+    tokio::time::timeout(
+        OPERATION_READY_TIMEOUT,
+        (&mut stdout)
+            .take(MAX_OPERATION_FRAME_BYTES + 1)
+            .read_until(b'\n', &mut output),
+    )
+    .await
+    .map_err(|_| AiNativeChatError::with_stage("request-timeout", "worker-start"))?
+    .map_err(|_| unavailable())?;
+    validate_operation_ready(&output)?;
+    let mut stdin = process.child_mut()?.stdin.take().ok_or_else(unavailable)?;
+    let execution_timeout = if operation == "probe" {
+        Duration::from_secs(30)
+    } else {
+        OPERATION_QUERY_TIMEOUT
+    };
+    let status = tokio::time::timeout(execution_timeout, async {
+        stdin.write_all(&bytes).await.map_err(|_| unavailable())?;
+        stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
+        stdin.shutdown().await.map_err(|_| unavailable())?;
+        drop(stdin);
+        stdout
+            .take((MAX_OPERATION_RESPONSE_BYTES + 1) as u64)
+            .read_to_end(&mut output)
+            .await
+            .map_err(|_| unavailable())?;
+        process.child_mut()?.wait().await.map_err(|_| unavailable())
+    })
+    .await
+    .map_err(|_| AiNativeChatError::new("request-timeout"))??;
+    process.child = None;
+    if output.len() > MAX_OPERATION_RESPONSE_BYTES {
+        return Err(unavailable());
+    }
+    match (parse_operation_output(&output, request_id, operation), status.code()) {
+        (Ok(result), Some(0)) => Ok(result),
+        (Ok(_), _) => Err(unavailable()),
+        (Err(error), Some(1)) if error.failure_stage == "worker-execution" => Err(error),
+        (Err(error), _) if error.failure_stage == "worker-execution" => {
+            Err(operation_protocol_error())
+        }
+        (Err(error), _) => Err(error),
+    }
+}
+
+/// Run the Pi auth-status operation without passing a secret into the worker.
+/// `credential_status` is the host-side read result, never the credential value.
+pub(super) async fn auth_status(
+    request_id: &str,
+    provider_id: &str,
+    service_preset_id: Option<&str>,
+    api_format: Option<&str>,
+    base_url: Option<&str>,
+    model_id: Option<&str>,
+    credential_policy: &str,
+    credential_status: &str,
+) -> Result<Value, AiNativeChatError> {
+    if request_id.trim() != request_id
+        || request_id.is_empty()
+        || request_id.len() > 128
+        || provider_id.trim().is_empty()
+        || provider_id.len() > 128
+        || !matches!(credential_policy, "required" | "optional" | "none")
+        || !matches!(credential_status, "configured" | "missing" | "unavailable")
+    {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
+    let mut payload = json!({
+        "version": OPERATION_PROTOCOL_VERSION,
+        "requestId": request_id,
+        "operation": "auth-status",
+        "providerId": provider_id,
+        "credentialPolicy": credential_policy,
+        "credentialStatus": credential_status,
+    });
+    let object = payload.as_object_mut().expect("auth-status payload object");
+    for (key, value) in [
+        ("servicePresetId", service_preset_id),
+        ("apiFormat", api_format),
+        ("baseURL", base_url),
+        ("modelId", model_id),
+    ] {
+        if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+            object.insert(key.to_string(), Value::String(value.to_string()));
+        }
+    }
+    let result = run_operation_worker(
+        request_id,
+        "auth-status",
+        "auth-status-worker.mjs",
+        payload,
+    )
+    .await?;
+    if !matches!(result["status"].as_str(), Some("configured" | "missing" | "unavailable"))
+        || !matches!(result["authType"].as_str(), Some("api-key" | "keyless"))
+        || !matches!(result["source"].as_str(), Some("connection" | "none" | "unavailable"))
+        || !result["binding"].is_object()
+        || result.as_object().map_or(true, |object| {
+            object.keys().any(|key| !matches!(key.as_str(), "status" | "authType" | "source" | "binding" | "reason"))
+        })
+    {
+        return Err(operation_protocol_error());
+    }
+    Ok(result)
+}
+
+/// Run the fixed, no-tool, 16-token Pi generation probe. The API key is scoped
+/// to this one worker request and never appears in the result or diagnostics.
+pub(super) async fn probe(
+    request_id: &str,
+    provider_id: &str,
+    service_preset_id: Option<&str>,
+    api_format: Option<&str>,
+    credential_policy: Option<&str>,
+    base_url: &str,
+    model: &str,
+    api_key: &str,
+) -> Result<Value, AiNativeChatError> {
+    if request_id.trim() != request_id
+        || request_id.is_empty()
+        || request_id.len() > 128
+        || provider_id.trim().is_empty()
+        || credential_policy.is_some_and(|value| !matches!(value, "required" | "optional" | "none"))
+        || base_url.trim().is_empty()
+        || model.trim().is_empty()
+        || api_key.len() > 4096
+    {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
+    let mut payload = json!({
+        "version": OPERATION_PROTOCOL_VERSION,
+        "requestId": request_id,
+        "operation": "probe",
+        "providerId": provider_id,
+        "baseURL": base_url,
+        "model": model,
+        "apiKey": api_key,
+    });
+    let object = payload.as_object_mut().expect("probe payload object");
+    for (key, value) in [
+        ("servicePresetId", service_preset_id),
+        ("apiFormat", api_format),
+        ("credentialPolicy", credential_policy),
+    ] {
+        if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+            object.insert(key.to_string(), Value::String(value.to_string()));
+        }
+    }
+    let result = run_operation_worker(request_id, "probe", "probe-worker.mjs", payload).await?;
+    if result["status"] != "completed" || result["hasAssistantText"] != true {
+        return Err(operation_protocol_error());
+    }
+    Ok(result)
 }
 
 pub(super) const FILE_TOOL_NAMES: &[&str] = &[

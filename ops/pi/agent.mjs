@@ -13,6 +13,10 @@ export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
 export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
+const REQUEST_KEYS = new Set([
+  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools",
+  "model", "apiKey", "baseUrl", "messages", "servicePresetId", "maxOutputTokens",
+]);
 
 // A cancelled turn can leave consecutive user messages in the projected
 // history. Some OpenAI-compatible gateways accept that sequence but return a
@@ -77,8 +81,12 @@ export function validateRequest(value) {
     || typeof value.petFeedback !== "boolean"
     || typeof value.appTools !== "boolean"
     || !value || typeof value !== "object" || Array.isArray(value)
-    || (Object.keys(value).length !== 10 && (Object.keys(value).length !== 11 || value.servicePresetId === undefined))
+    || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
+    || (Object.keys(value).length < 10 || Object.keys(value).length > 12
+      || (Object.keys(value).length === 11 && value.servicePresetId === undefined && value.maxOutputTokens === undefined)
+      || (Object.keys(value).length === 12 && (value.servicePresetId === undefined || value.maxOutputTokens === undefined)))
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
+    || (value.maxOutputTokens !== undefined && (!Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 8192))
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
@@ -279,7 +287,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           timestamp: Date.now(),
         }] };
       return models.streamSimple(selected, availableContext, {
-        ...options, apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: 8192, maxRetries: 0, timeoutMs: 120000,
+        ...options, apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
         headers: { ...(request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
         fetch: async (url, init) => {
           const headers = new Headers(init?.headers);

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-18（ZP-2026-0128：Pi AI / Agent Core 升级 1.3.0）
+> 最后更新：2026-10-19（ZP-2026-0129 P1：Pi 公共模型目录与连接级发现分层）
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -85,7 +85,7 @@ Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作�
 - `ai_complete_text_chat` 也使用 SDK，保留旧非流式路径的 reasoning-only 文本 fallback 和凭据轮换行为。新 transport 的单次请求总时限为 120 秒，流式路径使用原有外层总超时。
 - SDK 的 HTTP 状态（包括流式嵌套错误）映射到既有错误种类与状态码。普通错误摘要不格式化或保存 SDK 原始错误；debug 流式请求的独立详细日志提取可识别的 HTTP status / body 及 SDK 错误详情，并经过凭据脱敏、图片省略和限额处理。
 - 工具开启与含 `::` namespace 的模型不进入 genai。Chat Completions 排除 `none/low/medium/high/xhigh/max/minimal` 后缀；Gemini 额外排除 `zero`；Anthropic 排除 `minimal/low/medium/high/xhigh/max/None`（大写 N，小写 `none` 与 `zero` 可保留）。这些字面后缀会被 genai 0.6.5 裁剪并注入 reasoning / thinking。Responses 已显式传 `High`，不会推断后缀，因此无需排除。只有 Go 根地址的 Chat Completions 额外排除大小写不敏感的 `minimax-*`，避免 SDK 改用 Anthropic 协议；普通兼容端点的 MiniMax 可使用 genai。所有排除均由 `fallback_reason` 统一判定，流式 / 非流式共享 eligibility。
-- [ZP-2026-0080](../../tasks/done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 于 2026-09-28 裁决旧 native HTTP adapter 作为迁移期兼容层暂留：仅承接默认关闭的非流式桌宠动作工具和上述模型保真缺口，冻结新增 wire adapter，后续按 Pi / SDK 能力验收逐项退出。隐式默认 endpoint（wecodemaster 兜底）已于 09-26 删除，不再是残余流量。连接测试与模型发现仍是独立的最小请求实现，不经过聊天 transport。legacy 流式网络 future 已接入取消，覆盖首包、SSE、JSON 与错误正文静默等待。
+- [ZP-2026-0080](../../tasks/done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 于 2026-09-28 裁决旧 native HTTP adapter 作为迁移期兼容层暂留：仅承接默认关闭的非流式桌宠动作工具和上述模型保真缺口，冻结新增 wire adapter，后续按 Pi / SDK 能力验收逐项退出。隐式默认 endpoint（wecodemaster 兜底）已于 09-26 删除，不再是残余流量。连接测试与连接级远程模型发现仍是独立的最小请求实现，不经过聊天 transport；Pi 公共随包目录由独立 protocol 7 catalog worker 提供，不携带连接凭据，也不把目录候选当作连接可用性证据。legacy 流式网络 future 已接入取消，覆盖首包、SSE、JSON 与错误正文静默等待。
 
 自 2026-09-26 起，z-pet 自有的全部 native HTTP 响应读取由 `src-tauri/src/commands/ai/response_budget.rs` 统一限制（`MAX_RESPONSE_BODY_BYTES = 4 MiB`）：native provider 成功 / 错误响应、Responses SSE 累积、连接测试与模型发现先校验 `Content-Length` 再按 chunk 累计，超限返回 `response-byte-limit` causeCode 或退回状态码分类，不保留完整响应内容（见 [ZP-2026-0017](../../tasks/done/ZP-2026-0017-native-ai-response-budget.md)）。genai 层的解析内容预算仍为 4 MiB；但 `genai` SDK 内部原始 HTTP body、错误 body 的读取仍缺乏前置字节上限。SDK 使用 `reqwest 0.13`，现有 native adapter 仍使用 `0.12`，暂时共存；新增 TLS / 压缩依赖需纳入后续打包验证。
 
@@ -136,6 +136,8 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 桌宠聊天第一阶段以 text streaming 为基础能力；图片输入由 `resolveAiModelRoute(...).vision` 和连接 / 模型 metadata 中的 `supportsVision` 显式控制。OpenAI-compatible endpoint 不能只因为协议兼容就默认支持图片；只有当前 route 拥有 native image-part transform 且当前 model 明确 `supportsVision: true` 时，Gateway 才会允许 image parts 进入 native adapter。OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 作为 advanced 能力切片保留，但由 `src/ai/ai-pet-action-tool-call-policy.ts` 控制，MVP 前默认 disabled。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须同时区分 `resolveAiModelRoute(...).toolCalls` 能力与当前 product runtime policy，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
 
 当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧经 `src-tauri/src/commands/ai.rs` 命令入口进入 `src-tauri/src/commands/ai/discovery.rs`，使用当前连接的 provider、base URL、`apiFormat`、credential ref 和 credential policy 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；本地 OpenAI-compatible 服务在 credential policy 允许时可以无 key 发现模型，Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
+
+公共 Pi 目录是另一条无凭据候选来源：`ops/pi/model-catalog-dev.mjs` 在构建期从已注册 provider factory 生成有界 `model-catalog-data.json`，生产只打包该快照和 `model-catalog-worker.mjs`，不把 `providers/all` 导入运行时。`src-tauri/src/commands/ai.rs` 的 `ai_get_model_catalog` 通过 `src-tauri/src/commands/ai/pi_transport.rs` 的 protocol 7 `catalog-list` 请求读取该快照；`src/ai/ai-tauri-model-catalog-runner.ts` 和 `src/ai/ai-model-catalog.ts` 校验并投影 `profileId`、`upstreamProviderId`、`catalogRevision`、binding 摘要、模型能力和分页 cursor。投影结果只作为 `source: "catalog"` 候选，保留用户已有成员，不能改写 added / enabled / default / 手工 apiFormat，也不能替代连接级 `/models`、连接测试或真实账号权限判断。
 
 ### Provider Adapter
 

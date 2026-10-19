@@ -90,7 +90,7 @@ Tauri 侧本机凭据能力只通过 intent 命令暴露，全部经参数校验
 默认后端维持本机凭据文件 `~/.zpet/credentials.json` + 平台权限：
 
 - macOS / Linux：目录 `0700`、文件 `0600`，每次读写路径强制收紧（含 symlink 拒绝与原子替换写入）；健康检查命令如实报告实测权限。
-- Windows：无 Unix 权限模型，依赖用户 profile 的 NTFS ACL；同一用户下的进程可读取明文，UI（AI 设置 → 高级设置 → 本机凭据存储）明示该风险。
+- Windows：无 Unix 权限模型，依赖用户 profile 的 NTFS ACL；同一用户下的进程可读取明文，UI（AI 设置 → 更多设置 → 本机凭据存储）明示该风险。
 
 系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service）经评估**不作为默认后端**，keyring 依赖已移除：
 

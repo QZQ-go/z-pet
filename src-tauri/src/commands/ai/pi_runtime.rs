@@ -11,6 +11,7 @@ use tokio::process::Command;
 
 static RESOURCE_DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
 pub(super) const SDK_VERSION: &str = "1.3.0";
+pub(super) const OPERATION_PROTOCOL_VERSION: u8 = 7;
 
 fn bundled_target() -> Option<(&'static str, &'static str)> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
@@ -238,6 +239,8 @@ struct Manifest {
     protocol_version: u8,
     #[serde(default)]
     catalog_protocol_version: Option<u8>,
+    #[serde(default)]
+    operation_protocol_version: Option<u8>,
     sdk_version: String,
     entrypoint: String,
     files: std::collections::BTreeMap<String, ResourceFile>,
@@ -306,6 +309,31 @@ fn catalog_worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
     }
     let file = manifest.files.get("model-catalog-worker.mjs").ok_or_else(invalid)?;
     let worker = directory.join("model-catalog-worker.mjs");
+    if file.bytes > 8 * 1024 * 1024
+        || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
+    {
+        return Err(invalid());
+    }
+    let bytes = std::fs::read(&worker).map_err(|_| invalid())?;
+    if format!("{:x}", Sha256::digest(bytes)) != file.sha256 {
+        return Err(invalid());
+    }
+    Ok(worker)
+}
+
+fn operation_worker_at(directory: &Path, filename: &str) -> Result<PathBuf, AiNativeChatError> {
+    let invalid = || error("pi-runtime-invalid");
+    // Keep the operation surface explicit. This function receives a resource
+    // name, so arbitrary path components must never become a file lookup.
+    if !matches!(filename, "auth-status-worker.mjs" | "probe-worker.mjs") {
+        return Err(invalid());
+    }
+    let manifest = read_manifest(directory)?;
+    if manifest.operation_protocol_version != Some(OPERATION_PROTOCOL_VERSION) {
+        return Err(invalid());
+    }
+    let file = manifest.files.get(filename).ok_or_else(invalid)?;
+    let worker = directory.join(filename);
     if file.bytes > 8 * 1024 * 1024
         || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
     {
@@ -398,6 +426,19 @@ pub(super) async fn resolve_catalog() -> Result<(PathBuf, PathBuf), AiNativeChat
     let (node, worker) = resolve().await?;
     let catalog = catalog_worker_at(worker.parent().ok_or_else(|| error("pi-runtime-invalid"))?)?;
     Ok((node, catalog))
+}
+
+pub(super) async fn resolve_operation_worker(
+    filename: &str,
+) -> Result<(PathBuf, PathBuf), AiNativeChatError> {
+    let (node, worker) = resolve().await?;
+    let operation = operation_worker_at(
+        worker
+            .parent()
+            .ok_or_else(|| error("pi-runtime-invalid"))?,
+        filename,
+    )?;
+    Ok((node, operation))
 }
 
 #[cfg(test)]
@@ -536,6 +577,42 @@ mod tests {
         std::fs::write(directory.join("worker.mjs"), "corrupted").unwrap();
         assert_eq!(
             worker_at(&directory).err().unwrap().kind,
+            "pi-runtime-invalid"
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn operation_worker_requires_manifest_protocol_and_known_filename() {
+        let directory = std::env::temp_dir().join(format!(
+            "zpet-pi-operation-resource-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let bytes = b"operation fixture";
+        std::fs::write(directory.join("auth-status-worker.mjs"), bytes).unwrap();
+        let hash = format!("{:x}", Sha256::digest(bytes));
+        let manifest = serde_json::json!({
+            "schemaVersion": 1,
+            "protocolVersion": 6,
+            "catalogProtocolVersion": 7,
+            "operationProtocolVersion": OPERATION_PROTOCOL_VERSION,
+            "sdkVersion": SDK_VERSION,
+            "entrypoint": "worker.mjs",
+            "files": { "auth-status-worker.mjs": { "sha256": hash, "bytes": bytes.len() } },
+            "node": { "bundled": false }
+        });
+        std::fs::write(
+            directory.join("runtime-manifest.json"),
+            manifest.to_string(),
+        )
+        .unwrap();
+        assert!(operation_worker_at(&directory, "auth-status-worker.mjs").is_ok());
+        assert_eq!(
+            operation_worker_at(&directory, "../worker.mjs")
+                .err()
+                .unwrap()
+                .kind,
             "pi-runtime-invalid"
         );
         std::fs::remove_dir_all(directory).unwrap();

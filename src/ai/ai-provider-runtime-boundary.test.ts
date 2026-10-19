@@ -101,8 +101,10 @@ describe("AI provider runtime boundary", () => {
   test("exposes native connection diagnostics without moving credentials into TypeScript args", () => {
     const tauriAiCommandSource = readTauriAiCommandSources()
     const diagnosticRunnerSource = readProjectFile("./ai-tauri-connection-test-runner.ts")
+    const authStatusRunnerSource = readProjectFile("./ai-tauri-auth-status-runner.ts")
 
     expect(tauriAiCommandSource).toContain("ai_test_connection")
+    expect(tauriAiCommandSource).toContain("ai_get_auth_status")
     // ZP-2026-0085：批量 secret-return / 整表写入命令不再出现在 AI 命令面；
     // 凭据 IPC 只保留单项 intent 命令。
     expect(tauriAiCommandSource).not.toContain("ai_read_local_credentials")
@@ -123,6 +125,9 @@ describe("AI provider runtime boundary", () => {
     expect(diagnosticRunnerSource).toContain("AI_TAURI_TEST_CONNECTION_COMMAND")
     expect(diagnosticRunnerSource).not.toContain("apiKey:")
     expect(diagnosticRunnerSource).not.toContain("request.apiKey")
+    expect(authStatusRunnerSource).toContain("AI_TAURI_AUTH_STATUS_COMMAND")
+    expect(authStatusRunnerSource).not.toContain("apiKey:")
+    expect(authStatusRunnerSource).not.toContain("request.apiKey")
   })
 
   test("keeps OpenCode Go model suggestions static without native catalog fetching", () => {

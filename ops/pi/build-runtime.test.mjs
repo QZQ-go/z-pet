@@ -107,9 +107,11 @@ describe("Pi resource distribution", () => {
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
     expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "1.3.0", protocolVersion: 6,
-      catalogProtocolVersion: 7, entrypoint: "worker.mjs", platform: process.platform,
+      catalogProtocolVersion: 7, operationProtocolVersion: 7, entrypoint: "worker.mjs", platform: process.platform,
       node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
     expect(built.manifest.files["model-catalog-worker.mjs"]).toBeDefined();
+    expect(built.manifest.files["auth-status-worker.mjs"]).toBeDefined();
+    expect(built.manifest.files["probe-worker.mjs"]).toBeDefined();
     expect(built.manifest.packages.map(({ name, version }) => `${name}@${version}`)).toEqual([
       "@earendil-works/pi-agent-core@1.3.0", "@earendil-works/pi-ai@1.3.0",
       "openai@7.19.0", "partial-json@0.1.7", "typebox@1.3.27",

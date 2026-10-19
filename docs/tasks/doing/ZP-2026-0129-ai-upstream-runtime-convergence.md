@@ -14,9 +14,11 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-2026-10-19 已在共享工作区推进 P1 与 P4：26 项预设绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现、协议 7 `catalog-list` 窄 worker、宿主 request registry 与取消清理、安装包目录快照和离线 upstream-check 已实现并有针对性测试。Pi 聊天仍保持协议 6；P2/P3 的多协议默认切换、真实 provider / 平台验收、旧 native 路线退役和 OAuth 仍未完成。详细绑定表与 provider 接入契约集中在子任务 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)。
+2026-10-19 已在共享工作区推进 P1、P2a 契约基础与 P4：26 项预设绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现、协议 7 `catalog-list` 窄 worker、operationProtocolVersion 7 的 operation worker / auth-status / probe 工件、宿主 request registry 与取消清理、安装包目录快照和离线 upstream-check 已实现并有针对性测试。auth-status 的宿主边界只向 worker 传 `configured` / `missing` / `unavailable`；TS 窄 runner 与 Tauri 命令已接入，但 UI 尚未消费，尚未接到 Pi `checkAuth()`。probe 复用协议 6 `runTurn`，固定 16-token、无工具、固定 prompt、排空至非空文本、不继承环境 Key，并携带 `required` / `optional` / `none` 认证策略（`none` 强制 keyless）；但尚未接入默认 `ai_test_connection`，聊天也尚未与该 resolver 共用。Pi 聊天仍保持协议 6；P2a 的共享 auth adapter / resolver、P2/P3 的多协议默认切换、真实 provider / 平台验收、旧 native 路线退役和 OAuth 仍未完成。详细绑定表与 provider 接入契约集中在子任务 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)。
 
-本任务进入 doing，下一步从 0036 的 P2a 共享 Pi Chat / probe / auth-status 闭环开工；0129 继续维护 P4 报告入口、退役清单与平台门禁。当前实现没有切换用户默认连接、迁移凭据或启用定时自动 PR。
+本轮继续完成有限真实验收：修复 Go preset 被错误拒绝、无 preset 兼容连接忽略显式认证策略，以及 Rust 单请求 worker 的 stdin EOF 未关闭。Go / DeepSeek 真实短文本、Go 一次受控读取和修复后 macOS 调试包 checkout 外验收已通过；16-token 真实 probe 仍返回失败（DeepSeek 观察到推理耗尽预算），没有据此放宽终态要求或切换默认路由。版本、预算、失败与覆盖边界见 [脱敏验收报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。
+
+本任务保持 doing，下一步继续完成 0036 的 P2a 共享 auth adapter / resolver、Pi `checkAuth()`、probe 诊断与 `ai_test_connection` 接线，并解决真实16-token probe兼容性、补 Windows 平台证据；0129 继续维护 P4 报告入口、退役清单与平台门禁。当前实现没有切换用户默认连接、迁移凭据或启用定时自动 PR。
 
 ## 目标与衡量方式
 
@@ -230,7 +232,7 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 
 ## 任务与决策归属
 
-- 本任务是 ready 的整体实施计划；用户已确认产品原则并要求推进实施规划，当前完成的是规划与接口核对。第一份实现 PR 归属 0036 的 P1，开工时将该子任务移动到 doing；后续按实际独立验收需要拆分，不一次创建大量空子任务。
+- 本任务是整体实施与退役计划，当前位于 doing；0036 的 P1 已完成，P2a 已实现契约基础并取得有限真实验收。后续按实际独立验收需要拆分，不一次创建大量空子任务。
 - ZP-2026-0036 继续作为 provider/credential 接入切片的唯一现有任务，更新其过时基线；不要另建同职责的凭据系统。OAuth、secure store不阻塞前期API key执行收敛。
 - Pi 收敛落实 ADR 0001 / 0003，不推翻桌宠产品所有权；采用 Pi 同源目录也与“provider/model目录归Pi”一致。若完整 OpenCode/ACP 替代成为默认，另行记录替代 ADR，保留旧决策追溯。
 - 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
@@ -240,9 +242,11 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - `src/ai/ai-provider-bindings.json`、`ai-provider-bindings.ts` 和 `ops/pi/model-resolver.mjs` 现在共同覆盖 26 个 preset；未知 preset / API、provider mismatch、keyless compatible 和四条 GLM / Z.ai 套餐路线有边界测试。
 - `ops/pi/model-catalog.mjs` 与 protocol-7 `model-catalog-worker.mjs` 提供无密钥、稳定排序、revision/profile/filter 绑定的分页 DTO；`npm run build:pi` 在构建期生成 `model-catalog-data.json`，运行时不导入 `providers/all`。
 - `ai_get_model_catalog` 与 `ai-tauri-model-catalog-runner.ts` 接入窄目录查询；普通聊天协议仍为 v6，`servicePresetId` 已贯穿 Tauri 文本 / 流式 Pi 请求并保留旧调用兼容。
-- `ops/pi/upstream-check.mjs` 和 `npm run ops:pi-upstream-check` 提供离线候选快照、锁文件原子更新、差异报告和无重复 PR 判定；CI 自动建 PR 仍未启用。
-- 本轮针对性 Vitest、TypeScript、Rust、Pi 构建和目录 worker 实际调用均通过；完整 `npm test`（350 个文件、4430 项通过、1 项跳过）、`npm run build`、完整 Rust 测试（550 项通过、13 项跳过）、`npm run docs:check` 与 `git diff --check` 均通过。P2a/P2b/P3 的真实 provider、目标平台安装包和旧路线删除证据尚未完成，因此任务保持 doing。
+- `ops/pi/upstream-check.mjs` 和 `npm run ops:pi-upstream-check` 提供离线候选快照、schema envelope 校验、锁文件随机临时名原子更新、可创建父目录的 nested report、差异报告和无重复 PR 判定；CI 自动建 PR 仍未启用。
+- P2a 契约基础已打包：`operation-worker.mjs`、`auth-status-worker.mjs`、`probe-worker.mjs` 使用 `operationProtocolVersion: 7`；Rust 独立 ready 5 秒、auth-status 执行 5 秒、probe 执行 30 秒，并严格要求 ready + 单一 operation frame、request/operation 匹配、EOF 与 exit 0。probe 的自定义兼容路线显式传递 `credentialPolicy`，`none` 不向 Pi SDK 转发 key；合法请求失败只返回有限 `error` frame，未知错误归一为 `provider-unavailable`，不带 message、status 或 secret；当前仍不能据此宣称 P2a 闭环或默认连接测试已迁移。
+- 本轮针对性 worker / runner / TypeScript / Rust 和 Pi 构建测试均通过；最终私有 Node 24.21 下完整 `npm test` 为356个文件 / 4,633项通过 / 无跳过，完整 Rust 测试为563项通过 / 13项忽略；另4项原生确定性 ignored loopback显式通过。最终 `npm run build` 及修复后 macOS 调试包15项自检通过。有限真实 provider 与新版 macOS 工件已取得证据，但 P2a/P2b/P3 完整路线、Windows 和旧实现删除仍未完成，任务保持 doing。
 - 2026-10-19 实现在 `dev` 提交：P1 为 `5b5623ed`，P4 为 `dde71ae7`；提交前重跑上述门禁，并实测 `npm run ops:pi-upstream-check` 对相同快照返回 `no-change` 且不改写锁文件。
+- 后续真实验收修复和新版 macOS 调试包证据见 [2026-10-19 报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)；本轮尚未提交。私有 Node 的真实集成覆盖替代早先系统 Node 22.15 提前跳过的结果，不能再将该入口标为本轮未验收。
 
 ## 来源与核验
 

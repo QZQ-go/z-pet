@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -84,6 +84,9 @@ function normalizeCatalog(value) {
 function normalizeSnapshot(value) {
   if (!isObject(value)) throw new Error("snapshot must be a JSON object");
   assertNoCredentials(value);
+  if (value.schemaVersion !== undefined && value.schemaVersion !== SCHEMA_VERSION) {
+    throw new Error(`unsupported snapshot schemaVersion: ${String(value.schemaVersion)}`);
+  }
   const source = isObject(value.snapshot) ? value.snapshot : value;
   if (source.schemaVersion !== undefined && source.schemaVersion !== SCHEMA_VERSION) {
     throw new Error(`unsupported snapshot schemaVersion: ${String(source.schemaVersion)}`);
@@ -224,7 +227,7 @@ export async function readRepositorySnapshot(root = ROOT) {
 async function readLock(filename, fallback) {
   if (!existsSync(filename)) return fallback;
   const lock = await readJson(filename);
-  return normalizeSnapshot(lock.snapshot ?? lock);
+  return normalizeSnapshot(lock);
 }
 
 function emptyDiff(section) {
@@ -267,13 +270,19 @@ export function buildReport({ previous, next, inputSha256, lockUpdated = false, 
 async function writeLock(filename, snapshot) {
   const resolved = path.resolve(filename);
   await mkdir(path.dirname(resolved), { recursive: true });
-  const temporary = `${resolved}.tmp-${process.pid}`;
+  const temporary = `${resolved}.tmp-${process.pid}-${randomUUID()}`;
   try {
     await writeFile(temporary, stableJson({ schemaVersion: SCHEMA_VERSION, kind: "zpet-pi-upstream-lock", snapshot }), "utf8");
     await rename(temporary, resolved);
   } finally {
     await rm(temporary, { force: true });
   }
+}
+
+async function writeReport(filename, contents) {
+  const resolved = path.resolve(filename);
+  await mkdir(path.dirname(resolved), { recursive: true });
+  await writeFile(resolved, contents, "utf8");
 }
 
 function parseArgs(argv) {
@@ -325,7 +334,7 @@ export async function runUpstreamCheck({ input, lock = DEFAULT_LOCK, report = nu
   let inputSha256;
   if (baselineError) {
     const output = buildReport({ previous, inputSha256, error: new Error(`cannot read upstream lock: ${baselineError.message}`) });
-    if (report) await writeFile(path.resolve(root, report), format === "markdown" ? markdownReport(output) : stableJson(output));
+    if (report) await writeReport(path.resolve(root, report), format === "markdown" ? markdownReport(output) : stableJson(output));
     return { report: output, exitCode: 1 };
   }
   try {
@@ -334,7 +343,7 @@ export async function runUpstreamCheck({ input, lock = DEFAULT_LOCK, report = nu
     next = normalizeSnapshot(JSON.parse(bytes.toString("utf8")));
   } catch (error) {
     const output = buildReport({ previous, inputSha256, error });
-    if (report) await writeFile(path.resolve(root, report), format === "markdown" ? markdownReport(output) : stableJson(output));
+    if (report) await writeReport(path.resolve(root, report), format === "markdown" ? markdownReport(output) : stableJson(output));
     return { report: output, exitCode: 1 };
   }
   const diff = compareSnapshots(previous, next);
@@ -345,12 +354,12 @@ export async function runUpstreamCheck({ input, lock = DEFAULT_LOCK, report = nu
       lockUpdated = true;
     } catch (error) {
       const output = buildReport({ previous, next, inputSha256, error: new Error(`cannot update upstream lock: ${error.message}`) });
-      if (report) await writeFile(path.resolve(root, report), format === "markdown" ? markdownReport(output) : stableJson(output));
+      if (report) await writeReport(path.resolve(root, report), format === "markdown" ? markdownReport(output) : stableJson(output));
       return { report: output, exitCode: 1 };
     }
   }
   const output = buildReport({ previous, next, inputSha256, lockUpdated });
-  if (report) await writeFile(path.resolve(root, report), format === "markdown" ? markdownReport(output) : stableJson(output));
+  if (report) await writeReport(path.resolve(root, report), format === "markdown" ? markdownReport(output) : stableJson(output));
   return { report: output, exitCode: 0 };
 }
 

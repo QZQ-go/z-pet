@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-18（ZP-2026-0127 采用模型池、统一添加编辑与保存后验证流程）
+> 最后更新：2026-10-19（ZP-2026-0129 P1：公共目录候选与连接级发现分层）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -63,6 +63,8 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 智谱四个预设（ZP-2026-0090）都是 `providerId: "openai-compatible"` + `openai-chat-completions` + 各自官方根地址：BigModel 通用 `https://open.bigmodel.cn/api/paas/v4`、BigModel Coding Plan `https://open.bigmodel.cn/api/coding/paas/v4`、Z.ai 通用 `https://api.z.ai/api/paas/v4`、Z.ai Coding Plan `https://api.z.ai/api/coding/paas/v4`。Coding Plan 与通用余额不是同一 API 地址，官方明确 Coding 端点不能替换为通用端点；`src/ai/ai-zhipu-route.ts` 基于非敏感连接事实（预设 + 规整后地址）提供端点错配检测与错误类别到修复建议的映射，供连接表单字段反馈与连接测试 toast 消费，也可被连接卡片重排（ZP-2026-0091）与聊天失败摘要（ZP-2026-0093）复用。四个预设的远端模型发现走 `openai-models`（`GET /models`），发现结果按 ZP-2026-0088 候选语义处理；Coding 预设的内置推荐只列官方套餐事实源模型，订阅外模型由远端候选与手动添加承接。z-pet 不实现 ZCode 式账号登录 / OAuth，也不读取 ZCode 本地配置；外部证据见 [material 报告](../../material/reports/zhipu-bigmodel-zai-api-endpoint-research-2026-09-28.md)。
 
 `ai_discover_models` 的 IPC wire tag 必须与前端目录保持一致（ZP-2026-0093 修复）：前端 `AiModelDiscoveryConfig` 与持久化统一使用 `{"type":"openai-models"}`，Rust `AiModelDiscoveryConfig` 枚举显式 `rename = "openai-models"`（`open-ai-models` 保留为 alias）。kebab-case 推导 tag 曾使真实控制台的发现刷新全部被反序列化拒绝——Rust loopback 测试直接构造枚举、前端测试 mock runner 都看不到 wire 层，这类契约由发行 E2E（`npm run ops:ai-release-e2e` 的 configure 动作对 fixture `/models` 的真实调用）守护。
+
+设置候选还可来自 Pi 随包公共目录。构建期把已注册 provider factory 的 chat model 投影为 `model-catalog-data.json`，生产 worker 通过 protocol 7 `catalog-list` 返回无凭据、稳定排序和 cursor 分页的 `AiModelCatalogDto`。`projectAiModelCatalog` 将其转换为 `source: "catalog"`、`added: false`、`enabled: false` 的候选；已保存模型继续以 `source: "user"` 保留，即使它不再出现在当前快照中。公共目录只提供版本化推荐事实，不证明当前连接的 `/models` 权限或生成能力；连接级 discovery、probe 和 credential policy 仍按连接事实执行。
 
 波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。连接级 `apiFormat` 是默认路线，模型级 `AiConnectionModel.apiFormat` 是可选覆盖；最终请求格式按“模型级覆盖优先，连接级默认其次，provider catalog 默认兜底”解析。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；OpenCode Go 当前订阅模型固定使用 `openai-chat-completions`；其他 OpenAI-compatible 服务的单个模型仍可手动覆盖为 `anthropic-messages` 以走 `/messages`。Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
 
@@ -282,6 +284,10 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-connection-test-semantics.ts`：连接测试语义契约——probe 风险披露、五态连接验证状态与失败修复方向映射（ZP-2026-0089）
 - `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约；`computeAiModelCatalogVersion` / `createAiConnectionDiscoveryRecordFromResult` 派生连接级目录版本与刷新记录（ZP-2026-0088）
 - `src/ai/ai-tauri-model-discovery-runner.ts`：连接级远端模型发现 runner
+- `src/ai/ai-model-catalog.ts`：Pi 公共目录 DTO 校验、binding 匹配与用户候选投影
+- `src/ai/ai-tauri-model-catalog-runner.ts`：Tauri protocol 7 公共目录 runner
+- `src/ai/ai-auth-status.ts`：连接级三态认证状态与非敏感 binding 摘要
+- `src/ai/ai-tauri-auth-status-runner.ts`：Tauri auth-status 窄 runner；不接收或返回凭据
 - `src/console/ai-settings-model-discovery-controller.ts`：草稿内发现候选与 discovery 记录、切换目标时隔离晚结果、端点变化清除目录记录
 - `src/ai/ai-credential-store.ts`：credential store 抽象
 - `src/ai/ai-tauri-credential-persistence.ts`：Tauri local file credential persistence 与 legacy keychain persistence
@@ -289,7 +295,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-gateway.ts`：聊天事件与错误分类
 - `src/ai/ai-gateway-service.ts`：settings / credential / provider / connection diagnostics 的装配入口
 - `src/ai/ai-tauri-text-chat-runner.ts`：OpenAI-compatible native runner
-- `src-tauri/src/commands/ai.rs`：Tauri native command、provider HTTP 请求、连接测试诊断和远端模型发现
+- `src-tauri/src/commands/ai.rs`：Tauri native command、provider HTTP 请求、连接测试诊断、远端模型发现、`ai_get_model_catalog` 和 `ai_get_auth_status`
 - `src/console/app.ts`：控制台 AI 设置入口
 - `src/console/ai-settings.ts`：设置页和连接诊断中的动作能力提示
 - `src/console/ai-settings-state.ts`：模型池、次级服务窗口、搜索筛选、连续编辑和测试目标的窗口级状态

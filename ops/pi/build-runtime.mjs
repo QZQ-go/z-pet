@@ -85,9 +85,35 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
     throw new Error("Pi catalog bundle contains unresolved non-Node imports");
   }
 
+  const authStatusResult = await build({
+    absWorkingDir: ROOT, entryPoints: ["ops/pi/auth-status-worker.mjs"], outfile: "auth-status-worker.mjs",
+    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
+    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
+    banner: { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  });
+  if (authStatusResult.warnings.length) throw new Error(`Pi auth-status bundling needs review: ${authStatusResult.warnings.map((warning) => warning.text).join("; ")}`);
+  const authStatusOutput = authStatusResult.metafile.outputs["auth-status-worker.mjs"];
+  if (!authStatusOutput || authStatusOutput.imports.some((entry) => !entry.external || !builtins.has(entry.path))) {
+    throw new Error("Pi auth-status bundle contains unresolved non-Node imports");
+  }
+
+  const probeResult = await build({
+    absWorkingDir: ROOT, entryPoints: ["ops/pi/probe-worker.mjs"], outfile: "probe-worker.mjs",
+    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
+    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
+    banner: { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  });
+  if (probeResult.warnings.length) throw new Error(`Pi probe bundling needs review: ${probeResult.warnings.map((warning) => warning.text).join("; ")}`);
+  const probeOutput = probeResult.metafile.outputs["probe-worker.mjs"];
+  if (!probeOutput || probeOutput.imports.some((entry) => !entry.external || !builtins.has(entry.path))) {
+    throw new Error("Pi probe bundle contains unresolved non-Node imports");
+  }
+
   const content = new Map([
     ...result.outputFiles.map((file) => [path.basename(file.path), file.contents]),
     ...catalogResult.outputFiles.map((file) => [path.basename(file.path), file.contents]),
+    ...authStatusResult.outputFiles.map((file) => [path.basename(file.path), file.contents]),
+    ...probeResult.outputFiles.map((file) => [path.basename(file.path), file.contents]),
   ]);
   const bindingDocument = await json(path.join(ROOT, "src/ai/ai-provider-bindings.json"));
   const catalogProviderIds = [...new Set(Object.values(bindingDocument.bindings)
@@ -98,7 +124,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   )));
   const included = new Map();
   const sourceHashes = {};
-  for (const bundle of [output, catalogOutput]) {
+  for (const bundle of [output, catalogOutput, authStatusOutput, probeOutput]) {
     for (const [filename, contribution] of Object.entries(bundle.inputs).sort(([a], [b]) => a.localeCompare(b))) {
       if (!contribution.bytesInOutput) continue;
       sourceHashes[portable(filename)] = sha256(await readFile(path.resolve(ROOT, filename)));
@@ -167,7 +193,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   ].join("\n");
   content.set("THIRD-PARTY-NOTICES.txt", Buffer.from(notice));
   const manifest = {
-    schemaVersion: 1, protocolVersion: 6, catalogProtocolVersion: 7, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
+    schemaVersion: 1, protocolVersion: 6, catalogProtocolVersion: 7, operationProtocolVersion: 7, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
     platform: preparedNode ? NODE_TARGETS[preparedNode.target].platform : process.platform, node,
     build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(lockBytes), sourceSha256: sourceHashes },
     packages, vendoredComponents: inventory.vendoredComponents,

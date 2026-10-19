@@ -386,6 +386,211 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
     .is_err());
 }
 
+#[test]
+fn operation_frames_require_v7_ready_and_matching_result_identity() {
+    let output = format!(
+        "{}\n{}\n",
+        serde_json::json!({
+            "version": OPERATION_PROTOCOL_VERSION,
+            "event": { "type": "ready", "sdk": super::super::pi_runtime::SDK_VERSION, "node": "24.21.0" }
+        }),
+        serde_json::json!({
+            "version": OPERATION_PROTOCOL_VERSION,
+            "event": { "type": "operation-result", "requestId": "auth-status-test", "operation": "auth-status", "result": { "status": "configured" } }
+        }),
+    );
+    let result = parse_operation_output(output.as_bytes(), "auth-status-test", "auth-status")
+        .unwrap();
+    assert_eq!(result["status"], "configured");
+
+    for (request_id, operation) in [("other-request", "auth-status"), ("auth-status-test", "probe")] {
+        assert_eq!(
+            parse_operation_output(output.as_bytes(), request_id, operation)
+                .err()
+                .unwrap()
+                .kind,
+            "pi-frame-invalid"
+        );
+    }
+}
+
+#[test]
+fn operation_frames_reject_extra_fields_terminal_data_and_tool_calls() {
+    let ready = json!({
+        "version": OPERATION_PROTOCOL_VERSION,
+        "event": { "type": "ready", "sdk": super::super::pi_runtime::SDK_VERSION, "node": "24.21.0" }
+    });
+    let result = json!({
+        "version": OPERATION_PROTOCOL_VERSION,
+        "event": { "type": "operation-result", "requestId": "op-test", "operation": "auth-status", "result": { "status": "configured" } }
+    });
+    let valid = format!("{ready}\n{result}\n");
+    for output in [
+        format!("{valid}{result}\n"),
+        format!("{ready}\n{result}"),
+        format!("{ready}\n\n{result}\n"),
+        format!("{ready}\n{}\n", json!({"version":7,"event":{"type":"tool-call","id":"tool-1","name":"read","arguments":{}}})),
+        format!("{}\n{result}\n", json!({"version":7,"event":{"type":"ready","sdk":super::super::pi_runtime::SDK_VERSION,"node":"24.21.0","requestId":"op-test"}})),
+        format!("{ready}\n{}\n", json!({"version":7,"event":{"type":"operation-result","requestId":"op-test","operation":"auth-status","result":{},"apiKey":"unexpected"}})),
+    ] {
+        assert!(
+            parse_operation_output(output.as_bytes(), "op-test", "auth-status").is_err(),
+            "unexpected operation output accepted"
+        );
+    }
+}
+
+#[test]
+fn operation_error_terminal_is_allowlisted_and_identity_bound() {
+    let output = format!(
+        "{}\n{}\n",
+        json!({
+            "version": OPERATION_PROTOCOL_VERSION,
+            "event": { "type": "ready", "sdk": super::super::pi_runtime::SDK_VERSION, "node": "24.21.0" }
+        }),
+        json!({
+            "version": OPERATION_PROTOCOL_VERSION,
+            "event": { "type": "error", "requestId": "op-error", "operation": "auth-status", "kind": "provider-unavailable" }
+        }),
+    );
+    let error = parse_operation_output(output.as_bytes(), "op-error", "auth-status")
+        .err()
+        .unwrap();
+    assert_eq!(error.kind, "provider-unavailable");
+    assert_eq!(error.failure_stage, "worker-execution");
+
+    let unknown = output.replace("provider-unavailable", "private-provider-body");
+    assert_eq!(
+        parse_operation_output(unknown.as_bytes(), "op-error", "auth-status")
+            .err()
+            .unwrap()
+            .kind,
+        "pi-frame-invalid"
+    );
+}
+
+#[tokio::test]
+async fn auth_operation_launch_reads_ready_before_sending_one_request() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    let result = auth_status(
+        "auth-direct-test",
+        "openai-compatible",
+        Some("custom-openai-compatible"),
+        Some("openai-chat-completions"),
+        Some("https://provider.example/v1"),
+        None,
+        "required",
+        "missing",
+    )
+    .await
+    .unwrap();
+    assert_eq!(result["status"], "missing");
+    assert_eq!(result["source"], "connection");
+}
+
+#[tokio::test]
+async fn bundled_catalog_receives_request_eof_and_returns_models() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    let result = model_catalog(
+        "catalog-eof-test",
+        "openai",
+        Some("openai"),
+        Some("openai-responses"),
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result["sdkVersion"], super::super::pi_runtime::SDK_VERSION);
+    assert_eq!(result["binding"]["upstreamProviderId"], "openai");
+    assert!(!result["models"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn bundled_probe_uses_fixed_budget_without_tools_or_credentials() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    use super::super::genai_transport::tests::{delta, end, serve, sse_headers};
+    use std::io::Write;
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    let server = serve(|socket| {
+        sse_headers(socket);
+        socket.write_all(delta("OK").as_bytes()).unwrap();
+        socket.write_all(end().as_bytes()).unwrap();
+    });
+    let result = probe(
+        "probe-loopback-test",
+        "openai-compatible",
+        Some("custom-openai-compatible"),
+        Some("openai-chat-completions"),
+        Some("none"),
+        &server.url,
+        "fixture-model",
+        "must-not-be-forwarded",
+    )
+    .await
+    .unwrap();
+    assert_eq!(result, json!({"status":"completed","hasAssistantText":true}));
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(!headers.contains("authorization:"));
+    assert!(!headers.contains("must-not-be-forwarded"));
+    assert_eq!(body["max_tokens"], 16);
+    assert_eq!(body["model"], "fixture-model");
+    assert_eq!(body["messages"], json!([{
+        "role":"user", "content":"Reply with a short confirmation."
+    }]));
+    assert!(body.get("tools").is_none());
+    server.finish().await;
+}
+
+#[test]
+fn auth_status_request_rejects_invalid_host_state_without_starting_a_worker() {
+    let result = tauri::async_runtime::block_on(auth_status(
+        "auth-status-test",
+        "openai-compatible",
+        None,
+        None,
+        None,
+        None,
+        "required",
+        "secret",
+    ));
+    let error = result.err().expect("invalid status should fail before resolve");
+    assert_eq!(error.kind, "unsupported-capability");
+    assert_eq!(error.failure_stage, "request-build");
+}
+
+#[test]
+fn probe_request_rejects_invalid_credential_policy_before_starting_a_worker() {
+    let result = tauri::async_runtime::block_on(probe(
+        "probe-test",
+        "openai-compatible",
+        Some("custom-openai-compatible"),
+        Some("openai-chat-completions"),
+        Some("invalid"),
+        "https://provider.example/v1",
+        "fixture-model",
+        "",
+    ));
+    let error = result.err().expect("invalid probe policy should fail before resolve");
+    assert_eq!(error.kind, "unsupported-capability");
+    assert_eq!(error.failure_stage, "request-build");
+}
+
 #[tokio::test]
 async fn protocol_streams_and_requires_clean_exit() {
     let mut stream = fixture("ok").await;

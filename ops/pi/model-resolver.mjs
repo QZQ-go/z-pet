@@ -57,6 +57,8 @@ export function resolveModelRoute(input) {
     supported: ["text", "tools"],
     status: "legacy-only",
   };
+  const canOverrideAuthPolicy = requestedPresetId === "custom-openai-compatible"
+    || (!requestedPresetId && providerId === "openai-compatible");
   return {
     servicePresetId: requestedPresetId,
     providerId,
@@ -67,7 +69,7 @@ export function resolveModelRoute(input) {
     upstreamProviderId: fallback.upstreamProviderId,
     catalogProviderId: fallback.catalogProviderId,
     endpointProfile: fallback.endpointProfile,
-    authPolicy: requestedPresetId === "custom-openai-compatible" && ["required", "optional", "none"].includes(input.credentialPolicy)
+    authPolicy: canOverrideAuthPolicy && ["required", "optional", "none"].includes(input.credentialPolicy)
       ? input.credentialPolicy
       : fallback.authPolicy,
     supported: [...fallback.supported],
@@ -111,7 +113,7 @@ function isApiCompatible(apiFormat, api) {
 }
 
 function isProviderCompatible(providerId, upstreamProviderId) {
-  if (providerId === "openai-compatible") return upstreamProviderId === "openai-compatible" || upstreamProviderId === "deepseek" || upstreamProviderId === "moonshotai" || upstreamProviderId === "groq" || upstreamProviderId === "xai" || upstreamProviderId === "zai" || upstreamProviderId === "zai-coding-cn";
+  if (providerId === "openai-compatible") return upstreamProviderId === "openai-compatible" || upstreamProviderId === "deepseek" || upstreamProviderId === "moonshotai" || upstreamProviderId === "groq" || upstreamProviderId === "xai" || upstreamProviderId === "zai" || upstreamProviderId === "zai-coding-cn" || upstreamProviderId === "opencode-go";
   if (providerId === "openai") return upstreamProviderId === "openai";
   if (providerId === "anthropic") return upstreamProviderId === "anthropic";
   if (providerId === "gemini") return upstreamProviderId === "google";
