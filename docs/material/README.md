@@ -40,7 +40,7 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 - [Pi 收敛切片真实调用与随包验收](./reports/pi-convergence-live-acceptance-2026-10-19.md)：Go / DeepSeek 的真实文本、Go 单次受控读取、固定16-token probe负例，以及 resolver 认证策略和原生 EOF 修复；记录 P2a 尚未闭环的范围。
 
-- [聊天操作记录空折叠项调查](./reports/chat-operation-disclosure-investigation-2026-10-19.md)：复现 Skill 成功和失败记录的空详情，定位原生摘要缺失与无条件 disclosure；全工具按内容展开、有限摘要和失败解释已由 [ZP-2026-0131](../tasks/done/ZP-2026-0131-operation-record-disclosure.md) 实施并验收。
+- [聊天操作记录空折叠项调查](./reports/chat-operation-disclosure-investigation-2026-10-19.md)：复现 Skill 成功和失败记录的空详情，定位原生摘要缺失与无条件 disclosure；全工具按内容展开、有限摘要和失败解释已由 [ZP-2026-0132](../tasks/done/ZP-2026-0132-operation-record-disclosure.md) 实施并验收。
 
 - [Agent 自维护记忆调查](./reports/agent-managed-memory-research-2026-10-18.md)：固定 OpenClaw、Hermes、OpenBitFun 源码，区分轻量工具记忆、助理本地资料与重型后台管线；核对 z-pet 写回闭环、聊天路线与备份缺口。后续 [ZP-2026-0130 开发计划](../tasks/proposed/ZP-2026-0130-companion-memory-markdown-context.md) 规划长期记忆与 Markdown 正文，尚未实施。
 
