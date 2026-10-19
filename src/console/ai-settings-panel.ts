@@ -2215,5 +2215,13 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
+	// ZP-2026-0131：更多设置是原生 details，用户手动展开时也要填充凭据存储说明；
+	// 挂载时先填充当前节点，避免展开后停留在「正在读取…」。
+	root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]")?.addEventListener("toggle", (event) => {
+		if ((event.currentTarget as HTMLDetailsElement).open) {
+			fillCredentialStorageNotice();
+		}
+	}, { signal });
+
 	fillCredentialStorageNotice();
 }

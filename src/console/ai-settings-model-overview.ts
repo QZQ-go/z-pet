@@ -47,6 +47,37 @@ export function getAiModelOverviewService(configuration: AiSettingsConfiguration
 	return { key: configuration.providerId, name: getAiProviderDisplayName(configuration.providerId) };
 }
 
+export interface AiServiceSummary {
+	configurationId: string;
+	name: string;
+	modelCount: number;
+	missingCredential: boolean;
+}
+
+/**
+ * ZP-2026-0131：主页面「模型服务」分组的 chip 视图模型。
+ * 命名与模型行共用同一套去重规则（同名服务追加「· 账号 N」），
+ * 服务即使没有任何已添加模型也会保留（池可被删空，服务与 Key 仍在）。
+ */
+export function createAiServiceSummaries(
+	configurations: readonly AiSettingsConfiguration[],
+	credentialStore: AiCredentialStore,
+): AiServiceSummary[] {
+	const sourceNames = configurations.map((configuration) => configuration.serviceName?.trim() || getAiModelOverviewService(configuration).name);
+	return configurations.map((configuration, index) => {
+		const sourceName = sourceNames[index];
+		const sameNames = configurations.filter((_, candidateIndex) => sourceNames[candidateIndex] === sourceName);
+		const required = getAiCredentialPolicyForSettings(configuration) === "required";
+		const missing = required && credentialStore.getCredentialStatus(configuration.credentialRef, configuration.providerId).status === "missing";
+		return {
+			configurationId: configuration.id,
+			name: sameNames.length > 1 ? `${sourceName} · 账号 ${sameNames.indexOf(configuration) + 1}` : sourceName,
+			modelCount: getAddedAiConfigurationModels(configuration).length,
+			missingCredential: missing,
+		};
+	});
+}
+
 export function createAiModelOverviewRows(
 	configurations: readonly AiSettingsConfiguration[],
 	credentialStore: AiCredentialStore,
@@ -132,12 +163,14 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 				<div class="pet-ai-model-more"><button class="pet-ui-icon-button pet-ai-model-tool" type="button" data-ai-model-more ${identity} aria-label="${escapeHtml(`更多操作 ${row.label}`)}" title="更多操作" aria-haspopup="menu" aria-expanded="false">${renderAiSettingsIcon("Ellipsis")}</button><div class="${PET_CONSOLE_UI_CLASSES.menu} pet-ai-model-more__menu" role="menu" hidden><button class="${PET_CONSOLE_UI_CLASSES.menuItem} pet-ui-menu__item--danger" role="menuitem" type="button" data-ai-model-action="delete" ${identity}>删除模型</button></div></div>
 			</div>
 		</div>`;
-	}).join("") : `<div class="pet-ui-empty pet-ai-model-empty" data-ai-model-empty><p><strong>${rows.length ? "没有匹配的模型" : "尚未添加模型"}</strong></p>${rows.length ? '<button class="pet-ui-button pet-ui-button--ghost" type="button" data-ai-model-clear-filters>清除筛选</button>' : ""}</div>`;
-	return `<div class="pet-ai-model-workspace" data-ai-model-overview>
-		<div class="pet-ai-model-heading"><h2>模型池 <span>${rows.length}</span></h2><button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-settings-page-open="connections" data-ai-manage-services title="单独编辑或删除服务商配置">管理服务商${configurations.length ? ` · ${configurations.length}` : ""}</button></div>
-		<div class="pet-ai-model-toolbar"><label class="pet-ai-model-search">${renderAiSettingsIcon("Search")}<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
-			${services.length > 1 ? renderFilter("service", "供应商", [{ value: "", label: "全部供应商" }, ...services], effective.service ?? "") : ""}
-		</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型">${list}</div>
-		<p class="pet-ai-model-test-risk">${escapeHtml(describeAiConnectionTestRisk().summary)}</p>
-	</div>`;
+	}).join("") : `<div class="pet-ui-empty pet-ai-model-empty" data-ai-model-empty><p><strong>${rows.length ? "没有匹配的模型" : "尚未添加模型"}</strong></p>${rows.length ? '<button class="pet-ui-button pet-ui-button--ghost" type="button" data-ai-model-clear-filters>清除筛选</button>' : "<p>通过右上角「添加模型」把模型加入模型池。</p>"}</div>`;
+	return `<section class="pet-ai-group pet-ai-model-group" data-ai-model-overview>
+		<div class="pet-ai-group__header"><h2>模型池 <span>${rows.length}</span></h2></div>
+		<div class="pet-ai-group__card pet-ai-model-card">
+			<div class="pet-ai-model-toolbar"><label class="pet-ai-model-search">${renderAiSettingsIcon("Search")}<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
+				${services.length > 1 ? renderFilter("service", "供应商", [{ value: "", label: "全部供应商" }, ...services], effective.service ?? "") : ""}
+			</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型">${list}</div>
+			<p class="pet-ai-model-test-risk">${escapeHtml(describeAiConnectionTestRisk().summary)}</p>
+		</div>
+	</section>`;
 }

@@ -22,11 +22,11 @@
 
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
-| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 常驻添加、默认模型池；停用成员与候选区分；逐模型操作；服务商独立编辑 / 删除；模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
+| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型、更多设置；常驻添加；停用成员与候选区分；逐模型操作；服务商独立编辑 / 删除；模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
 | 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；窗口控件行工具；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；次级复制诊断操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
-AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务商和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；实现验收与维护者最终审查分别记录在任务中。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口；快捷键看紧凑窗口排布。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
+AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务商和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；2026-10-19 的 ZP-2026-0131 在保留该流程与 DOM 契约的前提下把主页重构为「模型服务 / 模型池 / 默认模型 / 更多设置」分组卡片结构（维护者要求参考 OpenBitFun 设置页的组织方式）。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口；快捷键看紧凑窗口排布。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
 
 ## 稳定的共同语言
 
