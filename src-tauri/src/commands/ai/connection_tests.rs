@@ -52,7 +52,7 @@ pub(super) async fn test_connection_with_credential_lookup(
     credential_ref: Option<String>,
     credential_policy: Option<String>,
     base_url: Option<String>,
-    _service_preset_id: Option<String>,
+    service_preset_id: Option<String>,
     credential_lookup: impl FnOnce(
         Option<String>,
         String,
@@ -138,6 +138,63 @@ pub(super) async fn test_connection_with_credential_lookup(
             });
         }
     };
+
+    // P2a: compatible Chat routes use the same Pi resolver and bounded probe
+    // as ordinary Pi text requests. Keep the established native HTTP probes
+    // for Responses, Anthropic, Gemini, and any route Pi does not own yet.
+    if super::pi_transport::selected(
+        &provider_id,
+        &model_id,
+        &api_format,
+        base_url.as_deref(),
+    ) {
+        let credential_source = if api_key.trim().is_empty() {
+            "not-required".to_string()
+        } else {
+            "z-pet-local-file".to_string()
+        };
+        let probe_result = super::pi_transport::probe(
+            &format!(
+                "connection-test-{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_nanos())
+                    .unwrap_or_default()
+            ),
+            &provider_id,
+            service_preset_id.as_deref(),
+            Some(&api_format),
+            credential_policy.as_deref(),
+            base_url.as_deref().unwrap_or_default(),
+            &model_id,
+            &api_key,
+        )
+        .await;
+        return Ok(match probe_result {
+            Ok(_) => AiConnectionDiagnostic {
+                ok: true,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format,
+                endpoint_kind,
+                credential_source,
+                status_code: None,
+                error_kind: None,
+            },
+            Err(error) => AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format,
+                endpoint_kind,
+                credential_source,
+                status_code: None,
+                error_kind: Some(error.kind),
+            },
+        });
+    }
 
     if api_format == "ai-sdk-adapter-fallback" {
         return Ok(AiConnectionDiagnostic {
