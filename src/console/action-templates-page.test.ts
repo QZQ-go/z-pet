@@ -244,7 +244,9 @@ describe("action-templates-page", () => {
 
 		const usage = selectUsage(host, "feedback");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expect(document.activeElement).toBe(usage);
+		expect(usage.value).toBe("feedback");
+		// 焦点落在重建后的可见菜单触发器上，而不是隐藏的原生 select 代理。
+		expect(document.activeElement).toBe(host.querySelector("[data-action-templates-usage-menu] [data-select-menu-trigger]"));
 		expect(stage(host)).toBe(originalStage);
 		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
 		expect(stage(host).dataset.petAppliedActionId).toBe("expression-pop");
@@ -262,6 +264,28 @@ describe("action-templates-page", () => {
 		clickReplay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expectStageMaterial(host, "/second-phone.webp");
+	});
+
+	it("switches usages through the shared select menu and rewires it after viewer re-renders", () => {
+		const fixture = createCurrentPetBrowserFixture();
+		const { host } = mountPage({ ...fixture, initialActionGroupId: "phone-first" });
+		const trigger = host.querySelector<HTMLButtonElement>("[data-action-templates-usage-menu] [data-select-menu-trigger]")!;
+		expect(trigger).not.toBeNull();
+		trigger.click();
+		expect(trigger.getAttribute("aria-expanded")).toBe("true");
+		const options = Array.from(host.querySelectorAll<HTMLButtonElement>("[data-action-templates-usage-menu] [data-select-menu-option]"));
+		expect(options.map((option) => option.dataset.selectMenuValue)).toEqual(["phone-first", "feedback", "phone-second"]);
+
+		options[1]!.click();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(host.querySelector<HTMLSelectElement>("[data-action-templates-usage]")!.value).toBe("feedback");
+		expectStageMaterial(host, "/feedback.webp");
+		// 标题行随切换重绘：焦点回到重建后的可见触发器，菜单在新节点上仍可开合。
+		const nextTrigger = host.querySelector<HTMLButtonElement>("[data-action-templates-usage-menu] [data-select-menu-trigger]")!;
+		expect(document.activeElement).toBe(nextTrigger);
+		nextTrigger.click();
+		expect(nextTrigger.getAttribute("aria-expanded")).toBe("true");
+		expect(host.querySelectorAll("[data-action-templates-usage-menu] [data-select-menu-option]")).toHaveLength(3);
 	});
 
 	it("previews a disabled-only usage absent from runtime without enabling its material", () => {

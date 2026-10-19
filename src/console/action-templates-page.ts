@@ -250,13 +250,33 @@ function renderTemplateList(
  * 模板库素材操作并入查看器控制条：整组只在模板库视图显示，当前桌宠动作
  * 视图隐藏；当前素材名由舞台下方注解行承接，不再铺设独立卡片。
  */
+/**
+ * 使用场景上下文并入查看器标题行：隐藏原生 select 承接值与 change 链路，
+ * 可见交互复用共享紧凑选择菜单（与状态组筛选同一语言），避免原生弹层与
+ * 全宽行把标题和舞台撑开。单 usage 不渲染，由注解行保留名称和上下文。
+ */
 function renderUsageBrowser(viewModel: ActionTemplatesViewModel, state: ActionTemplatesPageState): string {
 	if (state.viewMode !== "current-suite") return "";
 	const entry = resolveVisibleSuiteTemplates(viewModel, state).find((candidate) => candidate.templateId === state.selectedTemplateId);
 	if (!entry || entry.usages.length < 2) return "";
-	return `<label class="console-action-templates__usage-label">使用场景 <span>${entry.usageCount}</span>
-		<select class="pet-ui-select pet-ui-select--compact" data-action-templates-usage aria-label="动作组使用场景">${entry.usages.map((usage) =>
-			`<option value="${escapeHtml(usage.actionGroupId)}"${usage.actionGroupId === state.selectedActionGroupId ? " selected" : ""}>${escapeHtml(usage.name)} · ${escapeHtml(usage.stateGroup.tag)} · ${escapeHtml(usage.slotLabel ?? usage.slotId)}</option>`).join("")}</select></label>`;
+	const options = entry.usages.map((usage) => ({
+		value: usage.actionGroupId,
+		label: `${usage.name} · ${usage.stateGroup.tag} · ${usage.slotLabel ?? usage.slotId}`,
+	}));
+	return `
+		<span class="console-action-templates__usage-label">使用场景 ${entry.usageCount}</span>
+		<span class="console-action-templates__usage-select">
+			<select class="pet-ui-select pet-ui-select--compact pet-ui-native-select-proxy" data-action-templates-usage aria-label="动作组使用场景" aria-hidden="true" tabindex="-1">${options.map((option) =>
+				`<option value="${escapeHtml(option.value)}"${option.value === state.selectedActionGroupId ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select>
+			${renderSelectMenu({
+				options,
+				currentValue: state.selectedActionGroupId ?? entry.usages[0]!.actionGroupId,
+				ariaLabel: "使用场景",
+				menuAttribute: "data-action-templates-usage-menu",
+				className: "console-action-templates__usage-menu",
+			})}
+		</span>
+	`.trim();
 }
 
 function renderLibraryMaterialControls(
@@ -379,9 +399,9 @@ function renderPageShell(
 				<header class="console-action-templates__viewer-head">
 					<h2 data-action-templates-stage-title>${escapeHtml(template.displayLabel)}</h2>
 					<span class="console-action-templates__viewer-tags" data-action-templates-viewer-tags>${renderViewerTags(viewModel, state)}</span>
+					<span class="console-action-templates__usage" data-action-templates-usage-browser>${renderUsageBrowser(viewModel, state)}</span>
 					<span class="console-action-templates__phase" data-action-templates-phase-label aria-live="polite" aria-atomic="true">${state.preview.phase === "idle" ? "待命" : "动作执行"}</span>
 				</header>
-				<div class="console-action-templates__usage" data-action-templates-usage-browser>${renderUsageBrowser(viewModel, state)}</div>
 				<div class="console-action-templates__stage" data-action-templates-preview-host aria-label="动作模板实时预览"></div>
 				<div class="console-action-templates__bar">
 					<div class="console-action-templates__hud" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${state.preview.phase === "idle" ? "准备播放" : escapeHtml(template.displayLabel)}</strong><span data-action-templates-hud-detail>${state.preview.phase === "idle" ? "选择模板后自动播放一次" : escapeHtml(template.playback.label)}</span></div>
@@ -704,14 +724,24 @@ export function mountActionTemplatesPage(
 	const previewHost = page.querySelector<HTMLElement>("[data-action-templates-preview-host]")!;
 	const filterSelect = page.querySelector<HTMLSelectElement>("[data-action-templates-state-filter]");
 	const filterMenu = page.querySelector<HTMLElement>("[data-action-templates-state-filter-menu]");
+	// 使用场景菜单随查看器标题行重绘重建，controller 的 menus 用同一数组按当前
+	// DOM 更新引用，保证互斥关闭始终落在活节点上。
+	const managedSelectMenus: HTMLElement[] = [];
+	if (filterMenu) managedSelectMenus.push(filterMenu);
+	const initialUsageMenu = page.querySelector<HTMLElement>("[data-action-templates-usage-menu]");
+	if (initialUsageMenu) managedSelectMenus.push(initialUsageMenu);
 	const { closeSelectMenus, mountSelectMenu, dispose: disposeSelectMenus } = createSelectMenuController({
-		menus: filterMenu ? [filterMenu] : [],
+		menus: managedSelectMenus,
 	});
 	let disposed = false;
 	let closeGallery: (() => void) | null = null;
 	mountSelectMenu({
 		menu: filterMenu,
 		select: filterSelect,
+	});
+	mountSelectMenu({
+		menu: initialUsageMenu,
+		select: page.querySelector<HTMLSelectElement>("[data-action-templates-usage]"),
 	});
 
 	// One isolated runtime for the whole page stay. Template selection only
@@ -770,7 +800,16 @@ export function mountActionTemplatesPage(
 		page.querySelector<HTMLElement>("[data-action-templates-rail]")!.setAttribute("aria-label", state.viewMode === "current-suite" ? "当前桌宠模板列表" : "动作模板列表");
 		page.querySelector<HTMLElement>("[data-action-templates-detail]")!.innerHTML = renderViewerNote(options.viewModel, state);
 		page.querySelector<HTMLElement>("[data-action-templates-viewer-tags]")!.innerHTML = renderViewerTags(options.viewModel, state);
-		page.querySelector<HTMLElement>("[data-action-templates-usage-browser]")!.innerHTML = renderUsageBrowser(options.viewModel, state);
+		const usageBrowser = page.querySelector<HTMLElement>("[data-action-templates-usage-browser]")!;
+		usageBrowser.innerHTML = renderUsageBrowser(options.viewModel, state);
+		const staleUsageMenuIndex = managedSelectMenus.findIndex((menu) => menu.hasAttribute("data-action-templates-usage-menu"));
+		if (staleUsageMenuIndex >= 0) managedSelectMenus.splice(staleUsageMenuIndex, 1);
+		const usageMenu = usageBrowser.querySelector<HTMLElement>("[data-action-templates-usage-menu]");
+		if (usageMenu) managedSelectMenus.push(usageMenu);
+		mountSelectMenu({
+			menu: usageMenu,
+			select: usageBrowser.querySelector<HTMLSelectElement>("[data-action-templates-usage]"),
+		});
 		const materialControls = page.querySelector<HTMLElement>("[data-action-templates-material-controls]");
 		if (materialControls) materialControls.hidden = state.viewMode !== "all";
 		const materialReset = page.querySelector<HTMLButtonElement>("[data-action-templates-material-reset]");
@@ -886,7 +925,7 @@ export function mountActionTemplatesPage(
 			state.selectedActionGroupId = usage.value;
 			state.selectedMaterialId = null;
 			selectAndPlayTemplate();
-			page.querySelector<HTMLElement>("[data-action-templates-usage]")?.focus({ preventScroll: true });
+			page.querySelector<HTMLElement>("[data-action-templates-usage-menu] [data-select-menu-trigger]")?.focus({ preventScroll: true });
 			return;
 		}
 		const card = target?.closest<HTMLButtonElement>("[data-action-templates-template]");

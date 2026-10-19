@@ -458,9 +458,14 @@
   color: var(--pet-ui-text-subtle);
 }
 
-/* Current-pet context stays beside the stage. */
+/* 使用场景：查看器标题行内的当前动作组上下文，标签 + 共享紧凑选择菜单；
+   单 usage 不渲染，模板库视图保持为空锚点。 */
 .console-action-templates__usage {
-  flex: 0 0 auto;
+  display: flex;
+  position: relative;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -469,20 +474,31 @@
 }
 
 .console-action-templates__usage-label {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-  color: var(--pet-ui-text-muted);
+  flex: 0 0 auto;
+  color: var(--pet-ui-text-subtle);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.console-action-templates__usage-label select {
-  flex: 1 1 220px;
-  width: 0;
+/* 选择器宽度跟随当前动作组名，收敛在标题行可承受的区间内；
+   relative 承载隐藏的原生 select 代理，避免代理坐标扩大 overflow。 */
+.console-action-templates__usage-select {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 180px;
+  max-width: 380px;
+}
+
+.console-action-templates__usage-menu {
+  width: 100%;
+}
+
+.console-action-templates__usage-menu .pet-ui-select-menu__trigger span {
   min-width: 0;
-  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
