@@ -163,7 +163,13 @@ Pi mode also accepts text-only `openai-responses` routes for OpenAI, xAI and
 custom compatible connections; Responses does not become an auto route in this
 slice. OpenAI's existing default SDK route and OpenRouter's default Chat route
 stay unchanged; an explicit OpenAI model-level Chat override stays Chat. Other
-formats and image requests use existing routes. `ai_assistant_capability`
+formats use existing routes. The anthropic / gemini preset routes carry image
+parts through the same v6 worker contract: user messages may include bounded
+`parts` (up to four base64 images of 8 MiB each; the text frame keeps its
+512 KiB budget with image data elided), the worker maps them to Pi image
+content, and worker diagnostics omit provider wire image payloads. Image
+requests on other providers and single-model A/G overrides stay on native.
+`ai_assistant_capability`
 reports the actual route and Node/resource prerequisites without credentials or
 network access, so the chat UI can explain unavailable file work. The worker
 uses Pi `Models` with a custom provider factory for user-configured compatible

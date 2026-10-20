@@ -43,7 +43,9 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
     await emit({ type: "ready", sdk: "1.3.0", node: process.versions.node });
     const request = await input.readRequest();
     diagnostic.registerSecret(request.apiKey);
-    diagnostic("worker.request", { model: request.model, servicePresetId: request.servicePresetId, messageCount: request.messages.length, fileTools: request.fileTools, webSearch: false, petFeedback: request.petFeedback, appTools: request.appTools });
+    const imagePartCount = request.messages.reduce((count, message) =>
+      count + (Array.isArray(message.parts) ? message.parts.filter((part) => part?.type === "image").length : 0), 0);
+    diagnostic("worker.request", { model: request.model, servicePresetId: request.servicePresetId, messageCount: request.messages.length, imagePartCount, fileTools: request.fileTools, webSearch: false, petFeedback: request.petFeedback, appTools: request.appTools });
     await emit(await run(request, emit, { signal: controller.signal, executeTool: input.executeTool, diagnostic }));
   } catch (error) {
     diagnostic("worker.exception", { error });

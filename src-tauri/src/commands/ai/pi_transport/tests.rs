@@ -418,6 +418,221 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
     .is_err());
 }
 
+fn image_part(data_url: &str) -> AiChatMessagePart {
+    AiChatMessagePart::Image {
+        attachment_id: "image-1".into(),
+        media_type: "image/png".into(),
+        name: "image.png".into(),
+        size_bytes: 3,
+        width: Some(1),
+        height: Some(1),
+        data_url: Some(data_url.into()),
+    }
+}
+
+fn image_user_message(parts: Vec<AiChatMessagePart>) -> AiTextOnlyChatMessage {
+    AiTextOnlyChatMessage {
+        role: "user".into(),
+        content: String::new(),
+        parts,
+    }
+}
+
+fn anthropic_request_with_messages(
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<Vec<u8>, AiNativeChatError> {
+    request_with_route(
+        "claude-fixture",
+        "test-key".into(),
+        messages,
+        false,
+        false,
+        false,
+        false,
+        Some("https://api.anthropic.com/v1"),
+        "",
+        Some("anthropic"),
+        None,
+        "anthropic",
+        "anthropic-messages",
+    )
+}
+
+#[test]
+fn chat_image_requests_route_only_on_migrated_ag_presets() {
+    let image = image_user_message(vec![image_part("data:image/png;base64,YWJj")]);
+    assert!(supports_chat_request(
+        "anthropic",
+        "anthropic-messages",
+        false,
+        &[image.clone()]
+    ));
+    assert!(supports_chat_request(
+        "gemini",
+        "gemini-generate-content",
+        false,
+        &[image.clone()]
+    ));
+    assert!(!supports_chat_request(
+        "openai-compatible",
+        "openai-chat-completions",
+        false,
+        &[image.clone()]
+    ));
+    assert!(!supports_chat_request(
+        "openai-compatible",
+        "anthropic-messages",
+        false,
+        &[image.clone()]
+    ));
+    assert!(!supports_chat_request(
+        "anthropic",
+        "anthropic-messages",
+        true,
+        &[image.clone()]
+    ));
+    // The assistant workspace gate keeps rejecting image turns.
+    assert!(!supports_request(false, &[image]));
+}
+
+#[test]
+fn request_projects_image_parts_into_the_worker_contract() {
+    let mut captioned = image_user_message(vec![
+        AiChatMessagePart::Text {
+            text: "  What is this? ".into(),
+        },
+        image_part("data:image/png;base64,YWJj"),
+    ]);
+    // The frontend sends content as the text projection of parts; an empty
+    // content defers to the parts text like any native transport projection.
+    captioned.content = String::new();
+    let image_only = image_user_message(vec![
+        image_part("data:image/png;base64,ZGVm"),
+        AiChatMessagePart::Text {
+            text: "   ".into(),
+        },
+    ]);
+    let value: Value = serde_json::from_slice(
+        &anthropic_request_with_messages(vec![
+            AiTextOnlyChatMessage {
+                role: "system".into(),
+                content: "system persona".into(),
+                parts: Vec::new(),
+            },
+            message("earlier"),
+            captioned,
+            image_only,
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    // The payload keeps z-pet's saved /v1 form; the worker applies the
+    // endpoint-profile conversion before the SDK sees the root.
+    assert_eq!(value["baseUrl"], "https://api.anthropic.com/v1");
+    assert_eq!(value["messages"].as_array().unwrap().len(), 4);
+    assert_eq!(value["messages"][0], json!({"role": "system", "content": "system persona"}));
+    // A multimodal user turn keeps its ordered parts projection while content
+    // stays the plain text projection; the worker turns parts into Pi content.
+    assert_eq!(value["messages"][2]["content"], "What is this?");
+    assert_eq!(
+        value["messages"][2]["parts"],
+        json!([
+            {"type": "text", "text": "What is this?"},
+            {"type": "image", "mimeType": "image/png", "data": "YWJj"}
+        ])
+    );
+    // Image-only turns survive with empty content and whitespace text dropped.
+    assert_eq!(value["messages"][3]["content"], "");
+    assert_eq!(
+        value["messages"][3]["parts"],
+        json!([{"type": "image", "mimeType": "image/png", "data": "ZGVm"}])
+    );
+    assert_eq!(value["messages"][3]["role"], "user");
+}
+
+#[test]
+fn request_rejects_invalid_image_shapes_before_the_worker() {
+    let assistant_image = AiTextOnlyChatMessage {
+        role: "assistant".into(),
+        content: "history".into(),
+        parts: vec![image_part("data:image/png;base64,YWJj")],
+    };
+    let error = anthropic_request_with_messages(vec![
+        message("hi"),
+        assistant_image,
+    ])
+    .unwrap_err();
+    assert_eq!(error.kind, "unsupported-capability");
+
+    // Missing data URL, wrong prefix and unsupported media type all fail early.
+    for data_url in [
+        None,
+        Some("https://example.com/image.png"),
+        Some("data:image/gif;base64,YWJj"),
+    ] {
+        let part = AiChatMessagePart::Image {
+            attachment_id: "image-1".into(),
+            media_type: "image/png".into(),
+            name: "image.png".into(),
+            size_bytes: 3,
+            width: None,
+            height: None,
+            data_url: data_url.map(str::to_string),
+        };
+        assert!(
+            anthropic_request_with_messages(vec![image_user_message(vec![part])])
+                .is_err()
+        );
+    }
+
+    // OpenAI-family routes never receive image parts through the worker.
+    assert!(request_with_route(
+        "kimi-k3",
+        "test-key".into(),
+        vec![image_user_message(vec![image_part("data:image/png;base64,YWJj")])],
+        false,
+        false,
+        false,
+        false,
+        Some("https://opencode.ai/zen/go/v1"),
+        "",
+        None,
+        None,
+        "openai-compatible",
+        "openai-chat-completions",
+    )
+    .is_err());
+}
+
+#[test]
+fn request_budget_excludes_bounded_image_data() {
+    // A bounded image payload larger than the whole text budget is admitted.
+    let data = "A".repeat(600 * 1024);
+    let big_image = AiChatMessagePart::Image {
+        attachment_id: "image-1".into(),
+        media_type: "image/png".into(),
+        name: "image.png".into(),
+        size_bytes: 600 * 1024,
+        width: None,
+        height: None,
+        data_url: Some(format!("data:image/png;base64,{data}")),
+    };
+    let bytes = anthropic_request_with_messages(vec![image_user_message(vec![
+        AiChatMessagePart::Text {
+            text: "describe".into(),
+        },
+        big_image,
+    ])])
+    .unwrap();
+    assert!(bytes.len() > MAX_REQUEST_BYTES);
+
+    // The same text volume without images still fails the 512 KiB frame budget.
+    assert!(anthropic_request_with_messages(vec![message(&"x".repeat(
+        MAX_REQUEST_BYTES
+    ))])
+    .is_err());
+}
+
 #[test]
 fn operation_frames_require_v7_ready_and_matching_result_identity() {
     let output = format!(

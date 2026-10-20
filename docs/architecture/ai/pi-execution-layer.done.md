@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-10-21（ZP-2026-0129 P3：Anthropic / Gemini 文本接入 Pi；此前 P2a/P2b 见 10 月 20 日记录）
+> 最后更新：2026-10-22（ZP-2026-0129 P3：Anthropic / Gemini 图片消息接入 Pi worker 契约；此前文本切片见 10 月 21 日记录）
 
 ## 所有权与支持范围
 
@@ -16,9 +16,10 @@ Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Age
 | --- | --- |
 | 已匹配连接的 Chat Completions 纯文本聊天 | 原有 auto 助理选择不变；显式 Pi 走 Pi，显式 native 可回滚 |
 | OpenAI / xAI / 自定义兼容连接的显式 Responses 纯文本路线 | 显式选择 Pi 时走共享 worker；不改为 auto 默认，不替代 OpenAI 原有默认 SDK 路线；OpenRouter 默认仍为 Chat |
-| Anthropic / Gemini 预设的纯文本聊天（2026-10-21） | `anthropic-messages` / `gemini-generate-content` 走 Pi 公开 Messages / GenerateContent SDK；官方 profile 支持隐式默认根，anthropic `/v1` 端点形态精确转换；openai-compatible 单模型 A/G 覆盖与图片仍走 native |
+| Anthropic / Gemini 预设的纯文本聊天（2026-10-21） | `anthropic-messages` / `gemini-generate-content` 走 Pi 公开 Messages / GenerateContent SDK；官方 profile 支持隐式默认根，anthropic `/v1` 端点形态精确转换；openai-compatible 单模型 A/G 覆盖仍走 native |
 | 上述路由的非流式标题 | 收集同一 Pi 流；文件、搜索、应用和桌宠动作工具全部关闭 |
-| 图片请求 | Pi 尚未验收；请求前选择现有 native / genai，仍服从 Gateway 模型视觉能力门控 |
+| Anthropic / Gemini 预设的图片聊天（2026-10-22） | 同一 v6 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧仍 512 KiB）；Pi 适配器转为 anthropic base64 source / gemini inlineData；模型 input 显式带 `image`，禁止 SDK 静默降级为占位文本；openai 家族与单模型 A/G 覆盖的图片仍走 native / genai |
+| 图片请求（其他路线） | Pi 未接管；请求前选择现有 native / genai，仍服从 Gateway 模型视觉能力门控 |
 | 结构化桌宠动作工具 | 受支持平台 debug、`pet-chat`、显式 Pi 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
 | assistant emoji 表情反馈 | 继续由 z-pet Gateway 归一化并交给受控动作入口 |
 | Pi 随包公共模型目录 | 由构建期 Pi provider 快照和独立 protocol 7 catalog worker 提供；无凭据、无 provider 网络请求，只返回有界分页目录，不改变用户成员或默认模型 |
@@ -27,7 +28,7 @@ Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Age
 | 其他供应商、模型、API 格式 | 既有路由，不因 Pi SDK 的支持列表扩大承诺 |
 | 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId、受支持纯文本路线与 Node 使用正式原生 broker；Chat Completions 原有 auto 条件不变，Responses 仍要求显式 Pi，不扩大默认启用范围 |
 
-这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_request` 在流式和非流式两个入口一致使用；通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。现有 genai 是关闭 Pi 后的回退及图片路径；扩大 Pi 范围时，应以验收矩阵为单位移除对应旧实现，不再添加第三套同能力默认分支。
+这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_chat_request` 在流式和非流式两个入口一致使用，图片仅对已迁移的 A/G 预设路线放行；assistant 任务门控继续用文本版 `supports_request`，图片轮次走普通聊天路线而不是助理任务。通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。现有 genai 是关闭 Pi 后的回退及未迁移图片路线；扩大 Pi 范围时，应以验收矩阵为单位移除对应旧实现，不再添加第三套同能力默认分支。
 
 ## 安装与本机配置
 

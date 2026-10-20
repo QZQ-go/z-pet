@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 外部执行层与目录同步收敛实施计划
 Owner: qzq
 Created: 2026-10-18
-Updated: 2026-10-21
+Updated: 2026-10-22
 Scope: ai, pi, provider-catalog, credentials, upstream-maintenance
 Source: 用户要求桌宠专注自身逻辑，AI 尽量采用外部现成方案并减少维护
 Children: ZP-2026-0036
@@ -14,11 +14,11 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-截至 2026-10-21，P1 目录与精确绑定、P4 离线 upstream-check、P2a 诊断 / 固定预算 probe 闭环、P2b custom Responses 切片及 macOS Pi / Responses WebView 全链路均已完成（详见下文与 10 月 20 日两份报告）。
+截至 2026-10-22，P1 目录与精确绑定、P4 离线 upstream-check、P2a 诊断 / 固定预算 probe 闭环、P2b custom Responses 切片、macOS Pi / Responses WebView 全链路及 P3 的 Anthropic / Gemini 文本与**图片消息契约（含真实有预算回执）**均已完成（详见下文与 10 月 20—22 日报告/记录）。图片切片把 provider-neutral image parts 经 Rust 投影为 v6 worker 契约的 user 消息 `parts`（≤4 张、base64 ≤8 MiB/张，文本帧预算不含图片数据），worker 转 Pi image content 并显式声明模型 `input` 含 image 防 SDK 静默降级；anthropic / gemini 预设的图片聊天自动走 Pi 并在 macOS 用 Go 原生协议端点完成两家真实回执（模型准确识别合成测试图的左右色块颜色，证明图片真实到达），openai 家族与单模型 A/G 覆盖图片仍走 native / genai，诊断双侧省略图片 payload；顺带修复了仓库 olive/violet PNG fixture 的损坏。证据见 [图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)。
 
-2026-10-21 新增 **P3 首个切片：Anthropic / Gemini 文本接入 Pi**。anthropic / gemini 预设的聊天、无工具标题、auth-status 与 16-token probe 共用 Pi resolver、连接认证与公开 Messages / GenerateContent SDK；Rust `supports_route` 扩展后聊天、标题、连接测试、auth-status 自动路由到 Pi，native 回滚保留。修复 Pi 1.3.0 两处 SDK 边界：anthropic 显式 reasoning "off" 产生 NaN thinking 预算（probe 改为省略、provider default 禁用思考），google 适配器拒绝 per-call fetch（单请求 worker 以同一引用替换模块级 `globalThis.fetch` 并在 turn 后恢复）。anthropic 端点 profile 精确转换 `/v1`（官方与镜像该形态的代理最终 URL 与 native 一致）；A/G 目录元数据合并要求转换后 base 与目录根精确相等。生产 worker 新增 31 个分发包并全部登记许可清单（共 36 个，资源 4.96→12.85 MB）。用户授权的 OpenCode Go key 在 macOS 通过构建产物 worker + 私有 Node 完成 Anthropic / Gemini 各三次真实有预算实测（probe 16 / 聊天 128 / 标题 128，全部唯一终态、exit 0、无泄漏），Gemini 前置的 workspace 训练授权开关由用户明确要求开启。证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)。
+2026-10-21 完成 **P3 首个切片：Anthropic / Gemini 文本接入 Pi**。anthropic / gemini 预设的聊天、无工具标题、auth-status 与 16-token probe 共用 Pi resolver、连接认证与公开 Messages / GenerateContent SDK；Rust `supports_route` 扩展后聊天、标题、连接测试、auth-status 自动路由到 Pi，native 回滚保留。修复 Pi 1.3.0 两处 SDK 边界：anthropic 显式 reasoning "off" 产生 NaN thinking 预算（probe 改为省略、provider default 禁用思考），google 适配器拒绝 per-call fetch（单请求 worker 以同一引用替换模块级 `globalThis.fetch` 并在 turn 后恢复）。anthropic 端点 profile 精确转换 `/v1`（官方与镜像该形态的代理最终 URL 与 native 一致）；A/G 目录元数据合并要求转换后 base 与目录根精确相等。生产 worker 新增 31 个分发包并全部登记许可清单（共 36 个，资源 4.96→12.85 MB）。用户授权的 OpenCode Go key 在 macOS 通过构建产物 worker + 私有 Node 完成 Anthropic / Gemini 各三次真实有预算实测（probe 16 / 聊天 128 / 标题 128，全部唯一终态、exit 0、无泄漏），Gemini 前置的 workspace 训练授权开关由用户明确要求开启。证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)。
 
-本任务保持 doing：官方 Anthropic / Google 账号端点与 Windows x64 工件未实测，A/G 图片、openai-compatible 单模型 A/G 覆盖、旧 native / genai / AI SDK 退役及全 provider 默认切换仍待推进。openai-compatible 单模型 A/G 覆盖本轮保持 native，不做隐式协议迁移。
+本任务保持 doing：官方 Anthropic / Google 账号端点与 Windows x64 工件未实测，openai-compatible 单模型 A/G 覆盖、旧 native / genai / AI SDK 退役及全 provider 默认切换仍待推进。openai-compatible 单模型 A/G 覆盖本轮保持 native，不做隐式协议迁移。
 
 ## 目标与衡量方式
 
@@ -238,6 +238,18 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
 
 ## 本轮实现与核验
+
+### 2026-10-22 P3 图片消息契约与跨层传递
+
+- [x] v6 worker 契约扩展：user 消息可选 `parts`（`text` / `image{mimeType,data}`），仅 user 角色允许 parts、image-only 轮次允许空 content；≤4 张图、单张 base64 ≤8 MiB、单消息 parts ≤16；文本帧预算保持 512 KiB（图片 data 置空后计量），worker 输入行预算独立放大到文本帧 + 4×8 MiB。
+- [x] Rust `pi_transport`：新增 `supports_chat_request`（流式 / 非流式入口共用，图片仅对 anthropic / gemini 预设路线放行），`supports_request` 保留文本语义供 assistant 任务门控；消息投影保留 parts 顺序、复用 `validate_ai_chat_image_limits` / data URL 解码，请求预算改为 512 KiB 文本帧 + 实际图片字节。
+- [x] worker `runTurn`：parts 转 Pi `TextContent` / `ImageContent`，请求含图时模型 `input: ["text","image"]` 防 Pi 1.3.0 `downgradeUnsupportedImages` 静默换占位文本；连续 user 合并保留 parts 顺序；`worker.request` 诊断只记 imagePartCount。
+- [x] 诊断边界：worker `diagnosticBody` 对 anthropic base64 source / openai `image_url`·`input_image` / gemini `inlineData` 形态统一省略（对齐宿主 `without_images`），图片数据不进 stderr journal。
+- [x] 回归：worker 侧 34 项 A/G 图片契约 + 真实 SDK fixture 出站断言（anthropic source.base64 / gemini inlineData、无占位降级、合并保序）；Rust 侧 38 项 pi_transport 测试（路由门控、投影、非法形态、图片预算）；完整 `npm test` 362 文件 / 4,773 项通过、1 项跳过，完整 Rust 580 项通过 / 13 项忽略，`npm run build`（含 build:pi 重建 worker）通过。
+- [x] macOS 真实有预算回执（用户授权 OpenCode Go key，Go 原生协议端点）：anthropic `claude-haiku-5-5` 与 gemini `gemini-4-argon-contributor` 各一次 `completed`（128 token 出站预算），模型准确识别合成图左右色块（橄榄 / 紫），唯一终态、exit 0、零工具、无泄漏；坏图触发网关 400 "Could not process image" 被正确归一。顺带修复 `genai_transport` olive/violet PNG fixture 损坏（IDAT CRC 错误 + 尾部垃圾）。
+- [ ] 官方 Anthropic / Google 账号端点、Windows x64、openai 家族图片路线迁移与旧执行层退役。
+
+**官方端点实测暂缓决定（2026-10-22，用户确认）**：OpenCode Go 订阅 key（`oc_sk_`）只在 opencode.ai 网关有效，不能替代官方账号凭据；用户 vault 内其他供应商（DeepSeek 官方 / GLM Coding / Kimi Code / ICU 中转，ICU 仅 GPT 系 OpenAI 协议）也没有 Anthropic / Google 官方 key。后续路径：Google 官方端点可随时用 AI Studio 免费 key 补测（免费层足够一次 128-token 图片回执）；Anthropic 官方 API 需 console 充值（最低 $5），暂不为该门禁开消费。在此之前不宣称官方端点默认路线验收完成；Go 代理形态回执与"官方端点未实测"的既有口径保持不变。
 
 ### 2026-10-21 P3 Anthropic / Gemini 文本切片
 

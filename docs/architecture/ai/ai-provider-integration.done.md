@@ -70,7 +70,7 @@ macOS Apple Silicon / Windows x64 的受支持 Chat Completions 纯文本助理�
 
 显式 Pi 还支持 OpenAI / xAI / 自定义兼容连接的 Responses 纯文本路线；该切片不把 Responses 改为 auto 默认，OpenAI 原有默认 SDK 路线、OpenRouter 默认 Chat 和显式模型级 Chat 覆盖不变。聊天、标题、auth-status 与固定 16-token probe 共用连接 resolver 与临时凭据 store。模型 ID、协议和规整后的显式 endpoint 保真；Responses 执行元数据另要求精确 catalog endpoint 匹配，不能让同名代理模型继承官方 compat / reasoning 策略。`required` / `optional` / `none` 沿用连接策略，无密钥请求不发送 Authorization，也不读取环境凭据。
 
-Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.3.0，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片在请求前选择既有 native / genai。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口、显式 Pi 和 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。已选择 Pi 的文本请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
+Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.3.0，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片按路线分流：Anthropic / Gemini 预设经 Pi worker 契约携带 `parts`，其余路线在请求前选择既有 native / genai。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口、显式 Pi 和 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。已选择 Pi 的文本请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
 
 当前正式文件 / 终端工具由 native assistant broker 负责作用域、审批、取消与记录，协议 v6 同时承载搜索、应用工具及独立桌宠建议预算；旧 `--pi-file-tools` 和固定测试目录实验已经被替代。现行权限与工具契约见 [助理工作空间架构](./companion-assistant-workspace.done.md) 与 [Pi 执行层](./pi-execution-layer.done.md)；[ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md) 仅保存早期实验历史。
 

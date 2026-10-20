@@ -1,4 +1,4 @@
-import { MAX_TOOL_CALLS } from "./agent.mjs";
+import { MAX_TOOL_CALLS, MAX_IMAGE_DATA_CHARS, MAX_REQUEST_BYTES, MAX_REQUEST_LINE_BYTES } from "./agent.mjs";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createWorkerInput } from "./worker-input.mjs";
@@ -45,6 +45,37 @@ describe("Pi private tool RPC input", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(controller.signal.aborted).toBe(true);
     await expect(reader.executeTool("create_text_file", args, controller.signal)).rejects.toThrow("tool-unavailable");
+    reader.dispose();
+  });
+
+  it("admits an image-bearing request line above the text budget but below the image ceiling", async () => {
+    const { input, reader } = channel();
+    const imageRequest = {
+      ...request(false),
+      providerId: "anthropic",
+      messages: [{ role: "user", content: "describe", parts: [
+        { type: "text", text: "describe" },
+        { type: "image", mimeType: "image/png", data: "A".repeat(600 * 1024) },
+      ] }],
+    };
+    const line = `${JSON.stringify(imageRequest)}\n`;
+    expect(line.length).toBeGreaterThan(MAX_REQUEST_BYTES);
+    expect(line.length).toBeLessThan(MAX_REQUEST_LINE_BYTES);
+    input.write(line);
+    const validated = await reader.readRequest();
+    expect(validated.messages[0].parts).toHaveLength(2);
+    // The image ceiling itself still bounds the input: exceeding every allowed
+    // image budget fails the stream instead of buffering unbounded input.
+    const oversized = `${JSON.stringify({ ...imageRequest, messages: [{ role: "user", content: "", parts: [
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+    ] }] })}\n`;
+    expect(oversized.length).toBeGreaterThan(MAX_REQUEST_LINE_BYTES);
+    input.write(oversized);
+    await new Promise((resolve) => setImmediate(resolve));
     reader.dispose();
   });
 

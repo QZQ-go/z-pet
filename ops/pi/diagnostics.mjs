@@ -100,11 +100,30 @@ export function diagnosticEndpoint(value) {
   } catch { return { origin: "invalid", operation: "unknown" }; }
 }
 
+// Provider wire image containers (Anthropic base64 blocks, OpenAI image_url /
+// input_image parts, Gemini inlineData) never enter the diagnostic journal;
+// the host-side counterpart is chat_diagnostics::without_images.
+const IMAGE_BLOCK_TYPES = new Set(["image", "input_image", "image_url"]);
+const IMAGE_DATA_KEYS = new Set(["inlineData", "inline_data"]);
+
+function withoutImagePayloads(value) {
+  if (Array.isArray(value)) return value.map(withoutImagePayloads);
+  if (!value || typeof value !== "object") return value;
+  if (typeof value.type === "string" && IMAGE_BLOCK_TYPES.has(value.type)) {
+    return { omitted: true, reason: "image-content" };
+  }
+  const result = {};
+  for (const [key, item] of Object.entries(value)) {
+    result[key] = IMAGE_DATA_KEYS.has(key) ? { omitted: true, reason: "image-content" } : withoutImagePayloads(item);
+  }
+  return result;
+}
+
 export function diagnosticBody(value) {
   if (typeof value !== "string") return { omitted: "non-text-body" };
   // SDK requests may include previous tool results; don't parse an unbounded body for logging.
   if (value.length > 1024 * 1024) return { omitted: "body-budget", characters: value.length };
-  try { return JSON.parse(value); } catch { return value; }
+  try { return withoutImagePayloads(JSON.parse(value)); } catch { return value; }
 }
 
 // A preview ends at an arbitrary byte boundary. Omit its final word/JSON fragment

@@ -1700,7 +1700,10 @@ async fn live_opencode_go_image_chat() {
     )
     .unwrap()
     .expect("configured credential");
-    const OLIVE_VIOLET_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAIAAABdtOgoAAAA3ElEQVR4nO3RQQnAQADEwJN+Iuqshiqij2EhEAWTc++Z7jnvdF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEdswHBesAHbccEGeMQGDOcFG7AdF2yAR2zAcF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEdswHBesAHbccEGeMQGDOcFG7AdF2yAR2zAcF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEdswHBesAHbccEGeMQGDOcFG7AdF2yAR2zAcF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEdswHBesAHbccEGeMQGDOcFG7AdF2yAR2zAcF6wAdtxwQZ4xAYM5wUbsB0XbIBHbMBwXrAB23HBBnjEBgznBRuwHRdsgEf80we1rHI7JQfavAAAAABJRU5ErkJggg==";
+    // Left half olive, right half blueviolet; regenerated 2026-10-22 after the
+    // old fixture decoded with a broken IDAT CRC and trailing bytes, which the
+    // live Anthropic path rejected with "Could not process image".
+    const OLIVE_VIOLET_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAIAAABdtOgoAAAAjElEQVR42u3RQQkAAAgEsOtjSd/GNIk5hMEaLN15bWpfiwABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIEFB7itVyaCRzu5gAAAAASUVORK5CYII=";
     let run = async {
         let mut stream = start_text_stream(
             "openai-compatible",
@@ -1726,7 +1729,7 @@ async fn live_opencode_go_image_chat() {
                             attachment_id: "image-live-1".into(),
                             media_type: "image/png".into(),
                             name: "olive-violet.png".into(),
-                            size_bytes: 277,
+                            size_bytes: 197,
                             width: Some(128),
                             height: Some(64),
                             data_url: Some(format!(

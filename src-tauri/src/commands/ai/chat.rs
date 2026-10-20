@@ -213,7 +213,14 @@ pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
             AiNativeChatError::with_stage("unsupported-capability", "request-build"),
         ));
     }
-    if pi_selected && super::pi_transport::supports_request(enable_pet_action_tools, &messages) {
+    if pi_selected
+        && super::pi_transport::supports_chat_request(
+            &provider_id,
+            &resolved_api_format,
+            enable_pet_action_tools,
+            &messages,
+        )
+    {
         return super::pi_transport::complete_text_chat_with_route(
             credentials,
             &model_id,

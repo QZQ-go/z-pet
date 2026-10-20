@@ -3,7 +3,7 @@ import { FILE_TOOL_NAMES, MAX_TOOL_RESULT_FRAME_BYTES, validateFileArguments } f
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import {
   FILE_TOOL_NAME,
-  MAX_REQUEST_BYTES,
+  MAX_REQUEST_LINE_BYTES,
   MAX_TOOL_CALLS,
   PET_ACTION_TOOL_NAME,
   PROTOCOL_VERSION,
@@ -65,11 +65,11 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
     if (failure) return;
     try {
       bytes += chunk.length;
-      if (bytes > MAX_REQUEST_BYTES + (MAX_TOOL_CALLS + 1) * (MAX_RESULT_BYTES + 1) + 1) throw new Error("input-budget");
+      if (bytes > MAX_REQUEST_LINE_BYTES + (MAX_TOOL_CALLS + 1) * (MAX_RESULT_BYTES + 1) + 1) throw new Error("input-budget");
       buffer = Buffer.concat([buffer, chunk]);
       for (;;) {
         const newline = buffer.indexOf(10);
-        const limit = request ? MAX_RESULT_BYTES : MAX_REQUEST_BYTES;
+        const limit = request ? MAX_RESULT_BYTES : MAX_REQUEST_LINE_BYTES;
         if (newline === -1) {
           if (buffer.length > limit) throw new Error("input-budget");
           break;

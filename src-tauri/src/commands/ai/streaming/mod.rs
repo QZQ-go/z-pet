@@ -107,6 +107,8 @@ pub(crate) async fn stream_chat(
     let normalized_format = resolve_native_ai_api_format(&normalized_provider, normalized_format);
     // The quick input is a first-class assistant entry point. It uses the
     // same suite-scoped task store and permission policy as the full chat.
+    // Image turns stay on the plain chat route; the assistant prompt
+    // projection is text-only, so supports_request keeps rejecting them here.
     let assistant_candidate = matches!(owner.as_str(), "pet-chat" | "pet-quick-input")
         && suite_id.is_some()
         && super::pi_transport::assistant_route_allowed(
@@ -487,7 +489,9 @@ async fn stream_request_with_policy(
             "request-build",
         )));
     }
-    if pi_selected && super::pi_transport::supports_request(tools, &messages) {
+    if pi_selected
+        && super::pi_transport::supports_chat_request(provider, format, tools, &messages)
+    {
         chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"pi"}));
         return pi::stream_request_with_preset(
             cancel,

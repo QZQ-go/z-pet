@@ -13,6 +13,14 @@ import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./mod
 
 export const PROTOCOL_VERSION = 6;
 export const MAX_REQUEST_BYTES = 512 * 1024;
+// Image parts are bounded separately from the text frame so the 512 KiB text
+// budget keeps its exact meaning for text-only requests. The per-image cap
+// matches the native decode limit; the count matches the attachment limit.
+export const MAX_IMAGE_PARTS = 4;
+export const MAX_IMAGE_DATA_CHARS = 8 * 1024 * 1024;
+export const MAX_MESSAGE_PARTS = 16;
+// The host request line may carry bounded image data on top of the text frame.
+export const MAX_REQUEST_LINE_BYTES = MAX_REQUEST_BYTES + MAX_IMAGE_PARTS * (MAX_IMAGE_DATA_CHARS + 4096);
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export { MAX_TOOL_CALLS } from "./file-tools.mjs";
 export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
@@ -28,12 +36,22 @@ const REQUEST_KEYS = new Set([
 // history. Some OpenAI-compatible gateways accept that sequence but return a
 // 200 response that Pi cannot parse. Keep the user text while presenting one
 // valid prompt turn to the provider.
+function userMessageParts(message) {
+  if (Array.isArray(message.parts)) return message.parts;
+  return message.content.trim() ? [{ type: "text", text: message.content }] : [];
+}
+
 function mergeConsecutiveUserMessages(messages) {
   const merged = [];
   for (const message of messages) {
     const previous = merged.at(-1);
     if (previous?.role === "user" && message.role === "user") {
-      previous.content = `${previous.content}\n\n${message.content}`;
+      if (Array.isArray(previous.parts) || Array.isArray(message.parts)) {
+        previous.parts = [...userMessageParts(previous), ...userMessageParts(message)];
+      }
+      previous.content = previous.content.trim() && message.content.trim()
+        ? `${previous.content}\n\n${message.content}`
+        : previous.content.trim() || message.content;
       continue;
     }
     merged.push({ ...message });
@@ -79,6 +97,49 @@ export function validatePetActionResult(value) {
   return value;
 }
 
+const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const BASE64_DATA = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function validRequestMessage(message) {
+  if (!message || typeof message !== "object" || Array.isArray(message)) return false;
+  if (!["system", "user", "assistant"].includes(message.role)) return false;
+  if (typeof message.content !== "string") return false;
+  if (message.parts === undefined) {
+    return Object.keys(message).length === 2 && message.content.trim().length > 0;
+  }
+  // Parts are the ordered multimodal projection of one user turn; image-only
+  // turns therefore allow an empty content string. Other roles stay text-only.
+  if (message.role !== "user" || Object.keys(message).length !== 3
+    || !Array.isArray(message.parts) || message.parts.length === 0 || message.parts.length > MAX_MESSAGE_PARTS) return false;
+  return message.parts.every((part) => part && typeof part === "object" && !Array.isArray(part)
+    && (part.type === "text"
+      ? Object.keys(part).length === 2 && typeof part.text === "string" && part.text.trim().length > 0
+      : part.type === "image"
+        ? Object.keys(part).length === 3 && typeof part.mimeType === "string" && IMAGE_MIME_TYPES.has(part.mimeType)
+          && typeof part.data === "string" && part.data.length > 0 && part.data.length <= MAX_IMAGE_DATA_CHARS
+          && BASE64_DATA.test(part.data)
+        : false));
+}
+
+function validRequestImageBudget(messages) {
+  let images = 0;
+  for (const message of messages) {
+    if (!Array.isArray(message?.parts)) continue;
+    for (const part of message.parts) {
+      if (part?.type !== "image") continue;
+      images++;
+      if (images > MAX_IMAGE_PARTS) return false;
+    }
+  }
+  return true;
+}
+
+// The text frame keeps the original 512 KiB budget with image payloads elided;
+// the image data itself is bounded per part and per request above.
+function requestFrameBytes(value) {
+  return Buffer.byteLength(JSON.stringify(value, (key, item) => (key === "data" && typeof item === "string" ? "" : item)));
+}
+
 export function validateRequest(value) {
   if (value?.version !== PROTOCOL_VERSION || !supportedBase(value.baseUrl)
     || typeof value.assistantContext !== "string" || value.assistantContext.length > 8192
@@ -98,11 +159,10 @@ export function validateRequest(value) {
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
-    || value.messages.some((message) => !message || typeof message !== "object" || Array.isArray(message)
-      || Object.keys(message).length !== 2 || !["system", "user", "assistant"].includes(message.role)
-      || typeof message.content !== "string" || !message.content.trim())
+    || value.messages.some((message) => !validRequestMessage(message))
+    || !validRequestImageBudget(value.messages)
     || value.messages.at(-1).role !== "user"
-    || Buffer.byteLength(JSON.stringify(value)) > MAX_REQUEST_BYTES) {
+    || requestFrameBytes(value) > MAX_REQUEST_BYTES) {
     throw new Error("invalid-request");
   }
   return value;
@@ -215,9 +275,15 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const catalogModel = request.servicePresetId
     ? resolveCatalogModelMetadata({ ...request, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
     : undefined;
+  const hasRequestImages = request.messages.some((message) => Array.isArray(message.parts)
+    && message.parts.some((part) => part?.type === "image"));
   const model = {
     id: route.wireModelId, name: route.wireModelId, provider: route.upstreamProviderId, api: route.api,
-    baseUrl: modelBaseUrl, reasoning: false, input: ["text"],
+    baseUrl: modelBaseUrl, reasoning: false,
+    // The host already gated image parts on explicit vision metadata. Declaring
+    // the input modality here keeps Pi's downgradeUnsupportedImages from
+    // silently swapping user images for a placeholder text block.
+    input: hasRequestImages ? ["text", "image"] : ["text"],
     // Local request limits, not advertised model capacities or subscription prices.
     contextWindow: 32768, maxTokens: 8192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -247,7 +313,16 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     && (route.api === "anthropic-messages" || model.thinkingLevelMap?.off === null);
   if (useProviderReasoningDefault) diagnose("agent.reasoning", { requested: "off", applied: "provider-default", reason: "unsupported-off" });
   const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
-    if (message.role === "user") return { ...message, timestamp: Date.now() };
+    if (message.role === "user") {
+      return {
+        role: "user", timestamp: Date.now(),
+        content: Array.isArray(message.parts)
+          ? message.parts.map((part) => part.type === "text"
+            ? { type: "text", text: part.text }
+            : { type: "image", mimeType: part.mimeType, data: part.data })
+          : message.content,
+      };
+    }
     return {
       role: "assistant", content: [{ type: "text", text: message.content }],
       api: model.api, provider: model.provider, model: model.id, stopReason: "stop", timestamp: Date.now(),

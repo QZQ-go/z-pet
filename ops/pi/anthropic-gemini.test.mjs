@@ -214,3 +214,123 @@ describe("Pi Anthropic / Gemini text slice", () => {
     expect(piBaseUrlForRoute({ api: "anthropic-messages" })).toBeUndefined();
   });
 });
+
+describe("Pi image message contract", () => {
+  const imagePart = (data = "YWJj", mimeType = "image/png") => ({ type: "image", mimeType, data });
+  const imageInput = (provider, patch = {}) => ({
+    ...(provider === "anthropic" ? anthropicInput() : geminiInput()),
+    messages: [
+      { role: "system", content: "Pet persona" },
+      { role: "user", content: "What is in this picture?", parts: [{ type: "text", text: "What is in this picture?" }, imagePart()] },
+    ],
+    ...patch,
+  });
+
+  it("accepts bounded image parts on user messages, including image-only turns", () => {
+    expect(() => validateRequest(imageInput("anthropic"))).not.toThrow();
+    expect(() => validateRequest(imageInput("gemini"))).not.toThrow();
+    expect(() => validateRequest(imageInput("anthropic", {
+      messages: [{ role: "user", content: "", parts: [imagePart("YWJj", "image/jpeg"), imagePart("ZGVm", "image/webp")] }],
+    }))).not.toThrow();
+  });
+
+  it.each([
+    ["image part on an assistant message", { messages: [
+      { role: "user", content: "hi" }, { role: "assistant", content: "look", parts: [imagePart()] },
+    ] }],
+    ["image part on a system message", { messages: [
+      { role: "system", content: "persona", parts: [imagePart()] }, { role: "user", content: "hi" },
+    ] }],
+    ["unsupported media type", { messages: [{ role: "user", content: "", parts: [imagePart("YWJj", "image/gif")] }] }],
+    ["non-base64 data", { messages: [{ role: "user", content: "", parts: [imagePart("not base64!")] }] }],
+    ["empty image data", { messages: [{ role: "user", content: "", parts: [imagePart("")] }] }],
+    ["oversized image data", { messages: [{ role: "user", content: "", parts: [imagePart("A".repeat(8 * 1024 * 1024 + 1))] }] }],
+    ["more than four images", { messages: [
+      { role: "user", content: "many", parts: [imagePart(), imagePart(), imagePart(), imagePart(), imagePart()] },
+    ] }],
+    ["empty parts array", { messages: [{ role: "user", content: "hi", parts: [] }] }],
+    ["unknown part type", { messages: [{ role: "user", content: "", parts: [{ type: "video", data: "x" }] }] }],
+    ["empty text-only message with parts", { messages: [{ role: "user", content: "", parts: [{ type: "text", text: "  " }] }] }],
+    ["text frame beyond the 512 KiB budget", { messages: [{ role: "user", content: "", parts: [
+      { type: "text", text: "a".repeat(600 * 1024) }, imagePart(),
+    ] }] }],
+  ])("rejects %s", (name, patch) => {
+    expect(() => validateRequest(imageInput("anthropic", patch))).toThrow("invalid-request");
+  });
+
+  it("keeps image data outside the text frame budget", () => {
+    // A bounded image payload larger than the whole 512 KiB text budget stays valid.
+    expect(() => validateRequest(imageInput("anthropic", {
+      messages: [{ role: "user", content: "describe", parts: [
+        { type: "text", text: "describe" }, imagePart("A".repeat(600 * 1024)),
+      ] }],
+    }))).not.toThrow();
+  });
+
+  it("sends anthropic image parts as base64 source blocks without silent downgrade", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const blocks = body.messages.at(-1).content;
+      const imageBlock = blocks.find((block) => block.type === "image");
+      // The adapter may add its own cache_control hint on the last block.
+      expect(imageBlock).toMatchObject({
+        type: "image",
+        source: { type: "base64", media_type: "image/png", data: "YWJj" },
+      });
+      // The image must reach the provider, not Pi's non-vision placeholder.
+      expect(JSON.stringify(body)).toContain("YWJj");
+      expect(JSON.stringify(body)).not.toContain("model does not support images");
+      return response(anthropicTextStream("A chart"));
+    });
+    expect(await runTurn(imageInput("anthropic"), () => {}, { fetchImpl })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends gemini image parts as inlineData without a data URL prefix", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const parts = body.contents.at(-1).parts;
+      expect(parts).toEqual([
+        { text: "What is in this picture?" },
+        { inlineData: { mimeType: "image/png", data: "YWJj" } },
+      ]);
+      return response(geminiTextStream("A chart"));
+    });
+    expect(await runTurn(imageInput("gemini"), () => {}, { fetchImpl })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an image-only turn promptable and preserves earlier image history", async () => {
+    const seen = [];
+    const fetchImpl = vi.fn(async (_url, init) => {
+      seen.push(JSON.parse(init.body).messages);
+      return response(anthropicTextStream("ok"));
+    });
+    expect(await runTurn(imageInput("anthropic", {
+      messages: [
+        { role: "user", content: "", parts: [imagePart("YWJj")] },
+        { role: "assistant", content: "It is a circle." },
+        { role: "user", content: "", parts: [imagePart("ZGVm", "image/jpeg")] },
+      ],
+    }), () => {}, { fetchImpl })).toEqual({ type: "completed" });
+    expect(seen.at(-1).map((message) => message.role)).toEqual(["user", "assistant", "user"]);
+    const historyImage = seen.at(-1)[0].content.find((block) => block.type === "image");
+    expect(historyImage.source).toEqual({ type: "base64", media_type: "image/png", data: "YWJj" });
+  });
+
+  it("merges consecutive user turns while keeping their parts order", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      // Both user turns collapse into one provider turn with text and image blocks.
+      expect(body.messages).toHaveLength(1);
+      expect(body.messages[0].content.map((block) => block.type)).toEqual(["text", "image", "text"]);
+      return response(anthropicTextStream("ok"));
+    });
+    expect(await runTurn(imageInput("anthropic", {
+      messages: [
+        { role: "user", content: "first", parts: [{ type: "text", text: "first" }, imagePart()] },
+        { role: "user", content: "second" },
+      ],
+    }), () => {}, { fetchImpl })).toEqual({ type: "completed" });
+  });
+});

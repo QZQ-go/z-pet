@@ -1,5 +1,5 @@
 use super::chat_diagnostics;
-use super::messages::ai_chat_message_text_content;
+use super::messages::{ai_chat_message_parts, ai_chat_message_text_content};
 use super::routing::normalize_openai_compatible_base_url;
 use super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
@@ -106,6 +106,8 @@ pub(super) fn assistant_route_allowed(
 }
 
 pub(super) fn supports_request(tools: bool, messages: &[AiTextOnlyChatMessage]) -> bool {
+    // The assistant workspace prompt projection stays text-only; image turns
+    // keep using the plain chat route instead of an assistant task.
     !tools
         && !messages.iter().any(|message| {
             message
@@ -113,6 +115,34 @@ pub(super) fn supports_request(tools: bool, messages: &[AiTextOnlyChatMessage]) 
                 .iter()
                 .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
         })
+}
+
+/// P3 image slice: only routes whose text execution already runs on Pi carry
+/// image parts through the worker. OpenAI-family and single-model A/G overrides
+/// keep their existing native image handling until their own slice lands.
+pub(super) fn supports_image_route(provider: &str, format: &str) -> bool {
+    matches!(
+        (provider, format),
+        ("anthropic", "anthropic-messages") | ("gemini", "gemini-generate-content")
+    )
+}
+
+pub(super) fn supports_chat_request(
+    provider: &str,
+    format: &str,
+    tools: bool,
+    messages: &[AiTextOnlyChatMessage],
+) -> bool {
+    if tools {
+        return false;
+    }
+    let has_images = messages.iter().any(|message| {
+        message
+            .parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
+    });
+    !has_images || supports_image_route(provider, format)
 }
 
 pub(super) fn supports_route(
@@ -785,31 +815,90 @@ fn request_with_route(
             "request-build",
         ));
     }
-    if tools
-        || messages.len() > 128
-        || messages.iter().any(|message| {
-            message
-                .parts
-                .iter()
-                .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
-        })
-    {
+    let has_images = messages.iter().any(|message| {
+        message
+            .parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
+    });
+    if tools || messages.len() > 128 || (has_images && !supports_image_route(provider_id, api_format)) {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",
         ));
     }
-    let messages = messages
-        .into_iter()
-        .filter_map(|message| {
-            let text = ai_chat_message_text_content(&message);
-            if text.is_empty() || !matches!(message.role.as_str(), "system" | "user" | "assistant")
-            {
-                return None;
+    if has_images {
+        // Shared image attachment limits: count, size, metadata and data URL
+        // decoding, identical to the native transport's request validation.
+        super::messages::validate_ai_chat_image_limits(&messages).map_err(|_| {
+            AiNativeChatError::with_stage("unsupported-capability", "request-build")
+        })?;
+    }
+    // Bounded image base64 data is budgeted separately from the 512 KiB text
+    // frame; the worker applies the same split when re-validating the request.
+    let mut image_data_bytes = 0usize;
+    let mut projected_messages = Vec::new();
+    for message in messages {
+        let message_has_image = message
+            .parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }));
+        let text = ai_chat_message_text_content(&message);
+        if !message_has_image {
+            if text.is_empty() || !matches!(message.role.as_str(), "system" | "user" | "assistant") {
+                continue;
             }
-            Some(json!({"role": message.role, "content": text}))
-        })
-        .collect::<Vec<_>>();
+            projected_messages.push(json!({"role": message.role, "content": text}));
+            continue;
+        }
+        if message.role != "user" {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        let mut parts = Vec::new();
+        for part in ai_chat_message_parts(&message) {
+            match part {
+                AiChatMessagePart::Text { text } => {
+                    let text = text.trim().to_string();
+                    if !text.is_empty() {
+                        parts.push(json!({"type": "text", "text": text}));
+                    }
+                }
+                AiChatMessagePart::Image {
+                    attachment_id,
+                    media_type,
+                    name,
+                    size_bytes,
+                    data_url,
+                    ..
+                } => {
+                    super::messages::validate_ai_image_part_metadata(
+                        &attachment_id,
+                        &name,
+                        size_bytes,
+                    )
+                    .map_err(|_| {
+                        AiNativeChatError::with_stage("unsupported-capability", "request-build")
+                    })?;
+                    let data = super::messages::decode_ai_image_data_url(
+                        &media_type,
+                        data_url.as_ref(),
+                    )
+                    .map_err(|_| {
+                        AiNativeChatError::with_stage("unsupported-capability", "request-build")
+                    })?;
+                    image_data_bytes += data.len();
+                    parts.push(json!({"type": "image", "mimeType": media_type, "data": data}));
+                }
+            }
+        }
+        if !parts.is_empty() {
+            projected_messages.push(json!({"role": message.role, "content": text, "parts": parts}));
+        }
+    }
+    let messages = projected_messages;
     if messages.last().and_then(|message| message["role"].as_str()) != Some("user") {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
@@ -835,7 +924,7 @@ fn request_with_route(
         payload["credentialPolicy"] = json!(credential_policy);
     }
     let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
-    if bytes.len() > MAX_REQUEST_BYTES {
+    if bytes.len() > MAX_REQUEST_BYTES + image_data_bytes {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",
