@@ -214,7 +214,7 @@ pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
         ));
     }
     if pi_selected && super::pi_transport::supports_request(enable_pet_action_tools, &messages) {
-        return super::pi_transport::complete_text_chat_with_preset_and_policy(
+        return super::pi_transport::complete_text_chat_with_route(
             credentials,
             &model_id,
             messages,
@@ -222,6 +222,8 @@ pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
             base_url.as_deref(),
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
+            &provider_id,
+            &resolved_api_format,
         )
         .await
         .map_err(|error| {
@@ -262,7 +264,11 @@ pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
         });
     }
 
-    if provider_id == "openai-compatible" && resolved_api_format == "openai-responses" {
+    if matches!(
+        provider_id.as_str(),
+        "openai-compatible" | "openai" | "openrouter"
+    ) && resolved_api_format == "openai-responses"
+    {
         return complete_openai_compatible_text_chat_with_credentials(
             credentials,
             model_id.clone(),
@@ -282,7 +288,12 @@ pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
         });
     }
 
-    if resolved_api_format == "openai-chat-completions" && provider_id == "openai-compatible" {
+    if resolved_api_format == "openai-chat-completions"
+        && matches!(
+            provider_id.as_str(),
+            "openai-compatible" | "openai" | "openrouter"
+        )
+    {
         return complete_openai_chat_completions_text_chat_with_credentials(
             credentials,
             model_id.clone(),

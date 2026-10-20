@@ -159,7 +159,8 @@ function defaultPiApi(providerId: AiTextStreamProviderId): AiPiApi {
 
 function resolvePiApi(apiFormat: AiApiFormat, fallback: AiPiApi): AiPiApi {
   if (apiFormat === "openai-responses") return "openai-responses"
-  if (apiFormat === "openai-chat-completions" || apiFormat === "ai-sdk-adapter-fallback") return fallback
+  if (apiFormat === "openai-chat-completions") return "openai-completions"
+  if (apiFormat === "ai-sdk-adapter-fallback") return fallback
   if (apiFormat === "anthropic-messages") return "anthropic-messages"
   if (apiFormat === "gemini-generate-content") return "google-generative-ai"
   return fallback
@@ -167,6 +168,9 @@ function resolvePiApi(apiFormat: AiApiFormat, fallback: AiPiApi): AiPiApi {
 
 function isSupportedApiFormat(apiFormat: AiApiFormat, binding: AiProviderBinding): boolean {
   if (apiFormat === "ai-sdk-adapter-fallback") return true
+  if (["openai", "xai", "custom-openai-compatible"].includes(binding.servicePresetId)
+    && ["openai-responses", "openai-chat-completions"].includes(apiFormat)
+    && ["openai-responses", "openai-completions"].includes(binding.api)) return true
   return (apiFormat === "openai-responses" && binding.api === "openai-responses")
     || (apiFormat === "openai-chat-completions" && binding.api === "openai-completions")
     || (apiFormat === "anthropic-messages" && binding.api === "anthropic-messages")

@@ -1,5 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
+import { createDiagnosticWriter } from "./diagnostics.mjs";
 import {
   PROBE_MAX_OUTPUT_TOKENS,
   PROBE_OPERATION,
@@ -118,7 +119,7 @@ describe("Pi probe operation", () => {
     })).rejects.toThrow("probe-empty-text");
   });
 
-  it("requires the resolved route to be Chat Completions and enforces required credentials", async () => {
+  it("allows the resolved Responses route and enforces required credentials", async () => {
     await expect(runProbe(request({ apiKey: "" }), {
       run: async () => ({ type: "completed" }),
     })).rejects.toThrow("missing-credential");
@@ -128,8 +129,11 @@ describe("Pi probe operation", () => {
       apiFormat: "ai-sdk-adapter-fallback",
       baseURL: "https://api.openai.com/v1",
     }), {
-      run: async () => ({ type: "completed" }),
-    })).rejects.toThrow("unsupported-capability");
+      run: async (_input, emit) => {
+        await emit({ type: "text-delta", delta: "responses" });
+        return { type: "completed" };
+      },
+    })).resolves.toMatchObject({ status: "completed" });
     await expect(runProbe(request({ servicePresetId: undefined, apiKey: "" }), {
       run: async (_input, emit) => {
         await emit({ type: "text-delta", delta: "keyless" });
@@ -213,6 +217,26 @@ describe("Pi probe operation", () => {
       },
     });
     expect(JSON.stringify(frames)).not.toContain("fixture-secret");
+  });
+
+  it("passes real probe request and terminal evidence through the isolated detailed sink", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const lines = [];
+    const chunks = [];
+    output.on("data", (chunk) => chunks.push(chunk));
+    const diagnostic = createDiagnosticWriter({ mode: "detailed", write: (line) => lines.push(JSON.parse(line)) });
+    const running = runProbeWorker({ input, output, diagnostic, fetchImpl: async () => new Response(
+      'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      { headers: { "content-type": "text/event-stream" } },
+    ) });
+    input.end(`${JSON.stringify(request())}\n`);
+    await running;
+    expect(lines.find((line) => line.stage === "provider.request").detail.body).toMatchObject({ max_tokens: 16 });
+    expect(lines.find((line) => line.stage === "agent.message_end").detail).toMatchObject({ rawStopReason: "stop", hasAssistantText: true, reasoningApplied: "off" });
+    expect(lines.at(-1).stage).toBe("operation.completed");
+    expect(JSON.stringify(lines)).not.toContain("fixture-secret");
+    expect(Buffer.concat(chunks).toString()).not.toContain("provider.request");
   });
 
   it("keeps keyless probes keyless even when a process environment key is present", async () => {

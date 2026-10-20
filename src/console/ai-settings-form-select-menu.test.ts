@@ -282,7 +282,7 @@ describe("AI connection form select menus", () => {
 
 	it("keeps the sole compatibility mode disabled in both the trigger and native proxy", async () => {
 		const { root } = await mountConsole();
-		openAiSettingsFormForPreset(root, "openai");
+		openAiSettingsFormForPreset(root, "openrouter");
 		const select = requireElement<HTMLSelectElement>(root, '[data-ai-setting="apiFormat"]');
 		const { trigger, list } = getMenu(root, "apiFormat");
 		expect(select.options).toHaveLength(1);
@@ -292,6 +292,24 @@ describe("AI connection form select menus", () => {
 		pressKey(trigger, "ArrowDown");
 		expect(list.hidden).toBe(true);
 		expect(select.value).toBe("ai-sdk-adapter-fallback");
+	});
+
+	it("lets OpenAI explicitly choose Responses and Chat while retaining the SDK default", async () => {
+		const { root, aiSettingsStore } = await mountConsole();
+		openAiSettingsFormForPreset(root, "openai");
+		const select = requireElement<HTMLSelectElement>(root, '[data-ai-setting="apiFormat"]');
+		expect(select.value).toBe("ai-sdk-adapter-fallback");
+		expect(Array.from(select.options, (option) => option.value)).toEqual([
+			"ai-sdk-adapter-fallback", "openai-responses", "openai-chat-completions",
+		]);
+		expect(getMenu(root, "apiFormat").trigger.disabled).toBe(false);
+		for (const format of ["openai-responses", "openai-chat-completions"]) {
+			chooseOption(root, "apiFormat", format);
+			expect(requireElement<HTMLSelectElement>(root, '[data-ai-setting="apiFormat"]').value).toBe(format);
+			expect(requireElement<HTMLInputElement>(root, '[data-ai-setting="providerId"]').value).toBe("openai");
+			expect(getMenu(root, "apiFormat").list.hidden).toBe(true);
+		}
+		expect(aiSettingsStore.getConfigurations()).toHaveLength(0);
 	});
 
 	it("disposes document menu listeners when the form rerenders and closes", async () => {

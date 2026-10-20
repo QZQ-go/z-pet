@@ -17,6 +17,24 @@ pub(crate) fn normalize_legacy_ai_provider_input(
     api_format: Option<String>,
     base_url: Option<String>,
 ) -> (String, Option<String>, Option<String>, Option<String>) {
+    // Explicit official OpenAI protocol overrides keep the same root that its
+    // prior SDK route used. Custom compatible profiles still require a root.
+    if provider_id == "openai"
+        && matches!(
+            api_format.as_deref(),
+            Some("openai-chat-completions" | "openai-responses")
+        )
+        && base_url
+            .as_deref()
+            .map_or(true, |value| value.trim().is_empty())
+    {
+        return (
+            provider_id,
+            api_format,
+            Some("https://api.openai.com/v1".to_string()),
+            None,
+        );
+    }
     if provider_id != "opencode-go" {
         return (provider_id, api_format, base_url, None);
     }
@@ -123,7 +141,7 @@ pub(crate) fn openai_compatible_route_missing_base_url(
     api_format: &str,
     base_url: Option<&str>,
 ) -> bool {
-    provider_id == "openai-compatible"
+    matches!(provider_id, "openai-compatible" | "openai" | "openrouter")
         && matches!(api_format, "openai-chat-completions" | "openai-responses")
         && normalize_openai_compatible_base_url(base_url.map(str::to_string)).is_none()
 }
@@ -210,6 +228,14 @@ pub(crate) fn resolve_native_ai_api_format(
     api_format: Option<String>,
 ) -> String {
     match provider_id {
+        "openai" | "openrouter"
+            if matches!(
+                api_format.as_deref(),
+                Some("openai-chat-completions" | "openai-responses")
+            ) =>
+        {
+            api_format.unwrap()
+        }
         "openai-compatible" => {
             if api_format.as_deref() == Some("openai-chat-completions") {
                 "openai-chat-completions".to_string()

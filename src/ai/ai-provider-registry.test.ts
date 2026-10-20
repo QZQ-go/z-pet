@@ -28,7 +28,7 @@ describe("AI provider registry", () => {
       defaultModelId: "gpt-4o-mini",
       recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
       defaultApiFormat: "ai-sdk-adapter-fallback",
-      supportedApiFormats: ["ai-sdk-adapter-fallback"],
+      supportedApiFormats: ["ai-sdk-adapter-fallback", "openai-responses", "openai-chat-completions"],
       phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
 
@@ -91,7 +91,7 @@ describe("AI provider registry", () => {
     )).toEqual({
       openai: {
         defaultApiFormat: "ai-sdk-adapter-fallback",
-        supportedApiFormats: ["ai-sdk-adapter-fallback"],
+        supportedApiFormats: ["ai-sdk-adapter-fallback", "openai-responses", "openai-chat-completions"],
       },
       anthropic: {
         defaultApiFormat: "anthropic-messages",

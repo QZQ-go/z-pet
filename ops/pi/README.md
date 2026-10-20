@@ -158,12 +158,29 @@ runs also write a report; the detailed temporary profile is removed afterward.
 On macOS Apple Silicon and Windows x64, eligible desktop chat automatically uses Pi for configured OpenAI
 Chat Completions connections after the bundled Node and worker preflight passes.
 Explicit `ZPET_PI_NODE` / local `nodePath` take precedence for diagnostics. Explicit
-`backend: "native"` or `ZPET_AI_BACKEND=native` remains a rollback. Other
-formats and image requests use existing chat routes. `ai_assistant_capability`
+`backend: "native"` or `ZPET_AI_BACKEND=native` remains a rollback. Explicit
+Pi mode also accepts text-only `openai-responses` routes for OpenAI, xAI and
+custom compatible connections; Responses does not become an auto route in this
+slice. OpenAI's existing default SDK route and OpenRouter's default Chat route
+stay unchanged; an explicit OpenAI model-level Chat override stays Chat. Other
+formats and image requests use existing routes. `ai_assistant_capability`
 reports the actual route and Node/resource prerequisites without credentials or
 network access, so the chat UI can explain unavailable file work. The worker
 uses Pi `Models` with a custom provider factory for user-configured compatible
-endpoints; Pi owns the wire protocol. Keyless connections send no auth header.
+endpoints; Pi owns the wire protocol. `providerId`, `apiFormat`, preset, model id
+and credential policy reach the shared resolver. No model alias, endpoint,
+credential destination or backend is retried after execution starts. Keyless
+connections send no auth header even if ambient credentials are present.
+
+Chat, title, auth-status and probe share this resolved connection. Titles and
+probes always disable file, search, application and pet-action tools. Responses
+uses Pi's public `openAIResponsesApi`; the adapter observes public SDK hooks to
+require a terminal event/status match and a bounded `max_output_tokens`. A
+missing budget (including an SDK auth heuristic), duplicate terminal or event
+after terminal fails before success; no local Responses wire parser is added.
+Executable Responses catalog metadata additionally requires an exact catalog
+endpoint match, so a proxy does not inherit official compatibility policy just
+because its model id matches.
 
 Pi AI and Agent Core are pinned to 1.3.0. The stream adapter reads tool
 declarations from Pi's transcript system messages with `getCurrentTools` and
@@ -251,6 +268,35 @@ and non-secret binding summary. The build reads Pi's full provider registry only
 generation; the packaged command consumes `model-catalog-data.json`, so the
 chat worker does not carry the `providers/all` factory bundle. It remains a
 separate narrow command while the chat worker continues to use protocol 6.
+
+`auth-status-worker.mjs` and `probe-worker.mjs` use the same single-request
+protocol 7 envelope. The host checks ready, request/operation identity, one
+terminal frame, EOF and exit code, and bounds startup, execution and stderr
+draining. Auth-status calls Pi `checkAuth()` with a temporary connection-scoped
+store only for the selected Pi route; its public result is `configured`,
+`missing` or `unavailable`, never a network-availability claim. Probe sends one
+fixed prompt with exactly 16 output tokens and no tools. Responses requires
+nonempty assistant output text and `completed`, or the existing permitted
+`incomplete` caused by `max_output_tokens`; refusal-only, reasoning-only,
+queued, unknown/missing status and malformed/truncated streams fail.
+
+A probe requests reasoning off only when exact model metadata permits it. If
+the catalog marks off unsupported, the worker leaves reasoning at the provider
+default and records that choice instead of allowing Pi to clamp off upward to
+low/max. This does not guarantee visible text within 16 tokens, enlarge the
+budget, or turn a reasoning-only result into success.
+
+In a Rust debug build with detailed logging enabled, operation workers receive
+`ZPET_CHAT_DIAGNOSTICS=detailed` from the host and write bounded, redacted stderr
+to the same private request journal as chat. Evidence includes
+`operation.request`, SDK request/HTTP error details, reasoning policy, terminal
+status/visible-text presence and completion/failure. stdout remains business
+JSONL only; credentials are registered for redaction before SDK work, and SDK
+console output stays behind that boundary. Release cannot enable detailed
+capture; ordinary diagnostic exports retain only low-sensitivity summaries.
+See [local diagnostics](../../docs/architecture/local-diagnostics.done.md).
+These implementation contracts do not replace per-provider live evidence or
+per-platform installed-package acceptance before default switching/retirement.
 
 See [third-party/README.md](./third-party/README.md) for license scope and gaps.
 

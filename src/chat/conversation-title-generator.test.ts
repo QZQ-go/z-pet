@@ -10,6 +10,25 @@ import {
 } from "./conversation-title-generator";
 
 describe("conversation title generator", () => {
+	it.each(["openai", "openai-compatible"] as const)("keeps explicit %s Responses titles tool-free and credentials in the host", async (providerId) => {
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId, serviceName: "Responses title", modelId: "title-alias",
+			apiFormat: "openai-responses", baseURL: "https://responses.example.test/v1",
+			models: [{ id: "title-alias", enabled: true, source: "manual", apiFormat: "openai-responses", upstreamModelId: "exact/title-id" }],
+		});
+		aiSettingsStore.setTitleTaskModel({ configurationId: configuration.id, modelId: "title-alias" });
+		const credentialStore = createMemoryAiCredentialStore({ [configuration.credentialRef]: "stored-title-secret" });
+		const readKey = vi.spyOn(credentialStore, "getCredential");
+		const requests: AiTextStreamRequest[] = [];
+		const runTextStream: AiTextStreamRunner = async function* (request) { requests.push(request); yield "Responses 标题"; };
+		runTextStream.usesNativeCredentialBoundary = true;
+		const generator = createAiConversationTitleGenerator({ aiSettingsStore, credentialStore, runTextStream });
+		await expect(generator({ sessionId: "session-responses", fallbackTitle: "标题", userMessage: { role: "user", text: "给这次聊天起名" } })).resolves.toMatchObject({ status: "generated", modelId: "exact/title-id" });
+		expect(requests[0]).toMatchObject({ providerId, credentialRef: configuration.credentialRef, disablePetActionTools: true, model: { apiFormat: "openai-responses", upstreamModelId: "exact/title-id" } });
+		expect(requests[0]).not.toHaveProperty("apiKey");
+		expect(readKey).not.toHaveBeenCalled();
+	});
 	it("skips without a configured title task model and does not call the runner", async () => {
 		const runTextStream = vi.fn(async function* () {
 			yield "不该调用";

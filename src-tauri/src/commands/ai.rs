@@ -35,7 +35,7 @@ pub(crate) async fn ai_assistant_capability(
     if !pi_runtime::assistant_allowed() {
         return serde_json::json!({"available":false,"reason":"pi-disabled"});
     }
-    if !pi_transport::supports_route(&provider, &model_id, &format, base.as_deref()) {
+    if !pi_transport::assistant_route_allowed(&provider, &model_id, &format, base.as_deref()) {
         return serde_json::json!({"available":false,"reason":"unsupported-route"});
     }
     match pi_runtime::resolve().await {
@@ -171,6 +171,7 @@ pub(crate) async fn ai_complete_text_chat(
 
 #[tauri::command]
 pub(crate) async fn ai_test_connection(
+    window: tauri::Window,
     provider_id: String,
     model_id: String,
     api_format: Option<String>,
@@ -189,16 +190,47 @@ pub(crate) async fn ai_test_connection(
         "hasBaseUrl": base_url.is_some(),
         "servicePresetId": service_preset_id,
     });
-    let result = connection_tests::ai_test_connection(
-        provider_id,
-        model_id,
-        api_format,
-        credential_ref,
-        credential_policy,
-        base_url,
-        service_preset_id,
-    )
-    .await;
+    let (request_id, registration) =
+        streaming::register_generated_request(window.label(), "connection-test")
+            .map_err(|error| error.kind)?;
+    let trace = chat_diagnostics::ChatTrace::new(
+        window.app_handle(),
+        &request_id,
+        Default::default(),
+        None,
+        &provider_id,
+        &model_id,
+    );
+    let mut cancel = registration.receiver.clone();
+    let result = trace
+        .scope(async {
+            tokio::select! {
+                biased;
+                _ = cancel.changed() => Err("cancelled".to_string()),
+                result = connection_tests::ai_test_connection(
+                    provider_id, model_id, api_format, credential_ref, credential_policy,
+                    base_url, service_preset_id,
+                ) => result,
+            }
+        })
+        .await;
+    let trace_result = match &result {
+        Ok(diagnostic) if diagnostic.ok => Ok(()),
+        Ok(diagnostic) => Err(types::AiNativeChatError {
+            kind: diagnostic
+                .error_kind
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
+            status_code: diagnostic.status_code,
+            failure_stage: "connection-test".to_string(),
+        }),
+        Err(error) => Err(types::AiNativeChatError::with_stage(
+            error,
+            "connection-test",
+        )),
+    };
+    trace.finish_operation(&trace_result);
+    drop(registration);
 
     match &result {
         Ok(diagnostic) => record_ai_connection_test_diagnostic(started_at, diagnostic, payload),
@@ -278,8 +310,8 @@ pub(crate) async fn ai_get_model_catalog(
         return Err("invalid-provider".to_string());
     }
     let owner = window.label().to_string();
-    let (request_id, registration) = streaming::register_generated_request(&owner, "catalog")
-        .map_err(|error| error.kind)?;
+    let (request_id, registration) =
+        streaming::register_generated_request(&owner, "catalog").map_err(|error| error.kind)?;
     let mut cancel = registration.receiver.clone();
     let result = tokio::select! {
         biased;
@@ -317,15 +349,24 @@ pub(crate) async fn ai_get_auth_status(
         routing::normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let api_format = routing::resolve_native_ai_api_format(&provider_id, api_format);
     let owner = window.label().to_string();
-    let (request_id, registration) = streaming::register_generated_request(&owner, "auth-status")
-        .map_err(|error| error.kind)?;
-    let (credential_status, credential) = match credentials::ai_get_local_credential_for_ref(
-        credential_ref,
-        provider_id.clone(),
-        legacy_provider_id,
-    ) {
+    let (request_id, registration) =
+        streaming::register_generated_request(&owner, "auth-status").map_err(|error| error.kind)?;
+    let policy = credential_policy.as_deref().unwrap_or("required");
+    let credential_result = if policy == "none" {
+        Ok(None)
+    } else {
+        credentials::ai_get_local_credential_for_ref(
+            credential_ref,
+            provider_id.clone(),
+            legacy_provider_id,
+        )
+    };
+    let (credential_status, credential) = match credential_result {
         Ok(value) => (
-            if value.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+            if value
+                .as_deref()
+                .is_some_and(|value| !value.trim().is_empty())
+            {
                 "configured"
             } else {
                 "missing"
@@ -336,19 +377,27 @@ pub(crate) async fn ai_get_auth_status(
         // other unavailable credential backend at the worker boundary.
         Err(_) => ("unavailable", None),
     };
-    let policy = credential_policy.as_deref().unwrap_or("required");
     let pi_credential = if pi_transport::selected(
         &provider_id,
         model_id.as_deref().unwrap_or("__auth-status__"),
         &api_format,
         base_url.as_deref(),
-    ) && policy != "none" {
+    ) && policy != "none"
+    {
         credential.as_deref()
     } else {
         None
     };
+    let trace = chat_diagnostics::ChatTrace::new(
+        window.app_handle(),
+        &request_id,
+        Default::default(),
+        None,
+        &provider_id,
+        model_id.as_deref().unwrap_or("__auth-status__"),
+    );
     let mut cancel = registration.receiver.clone();
-    let result = tokio::select! {
+    let result = trace.scope(async { tokio::select! {
         biased;
         _ = cancel.changed() => Err(crate::commands::ai::types::AiNativeChatError::new("cancelled")),
         result = pi_transport::auth_status(
@@ -362,7 +411,8 @@ pub(crate) async fn ai_get_auth_status(
             credential_status,
             pi_credential,
         ) => result,
-    };
+    } }).await;
+    trace.finish_operation(&result);
     drop(registration);
     result.map_err(|error| error.kind)
 }
@@ -381,8 +431,8 @@ pub(crate) fn ai_has_chat_credential(
 /// ZP-2026-0085：只读存储健康检查——平台策略、权限实测与风险提示 key。
 /// 不返回任何 secret，也不修改权限。
 #[tauri::command]
-pub(crate) fn ai_get_credential_storage_health()
--> Result<credentials::AiCredentialStorageHealth, String> {
+pub(crate) fn ai_get_credential_storage_health(
+) -> Result<credentials::AiCredentialStorageHealth, String> {
     let started_at = Instant::now();
     let result = credentials::credential_storage_health();
 
@@ -468,9 +518,7 @@ pub(crate) fn ai_delete_local_credential(
 
 /// ZP-2026-0085：列出已配置的 credential ref；永不返回明文值。
 #[tauri::command]
-pub(crate) fn ai_list_local_credential_refs(
-    window: tauri::Window,
-) -> Result<Vec<String>, String> {
+pub(crate) fn ai_list_local_credential_refs(window: tauri::Window) -> Result<Vec<String>, String> {
     let started_at = Instant::now();
     let result = (|| {
         credentials::authorize_ai_credential_mutation(window.label())?;
@@ -509,7 +557,11 @@ pub(crate) fn ai_resolve_local_credential(
     });
     let result = (|| {
         credentials::authorize_ai_credential_resolution(window.label())?;
-        credentials::ai_get_local_credential_for_ref(credential_ref, provider_id, legacy_provider_id)
+        credentials::ai_get_local_credential_for_ref(
+            credential_ref,
+            provider_id,
+            legacy_provider_id,
+        )
     })();
 
     if let Err(error) = &result {
@@ -551,10 +603,7 @@ fn record_ai_connection_test_diagnostic(
     let payload = connection_test_diagnostic_payload(
         diagnostic,
         request_payload,
-        started_at
-            .elapsed()
-            .as_millis()
-            .min(u128::from(u32::MAX)) as u64,
+        started_at.elapsed().as_millis().min(u128::from(u32::MAX)) as u64,
     );
     diagnostics::append_native_diagnostic_event_with_payload(
         "ai-connection-test",
@@ -571,15 +620,27 @@ fn connection_test_diagnostic_payload(
     duration_ms: u64,
 ) -> serde_json::Value {
     let mut payload = serde_json::Map::new();
-    payload.insert("command".to_string(), serde_json::json!("ai_test_connection"));
+    payload.insert(
+        "command".to_string(),
+        serde_json::json!("ai_test_connection"),
+    );
     payload.insert(
         "result".to_string(),
         serde_json::json!(if diagnostic.ok { "success" } else { "error" }),
     );
     payload.insert("durationMs".to_string(), serde_json::json!(duration_ms));
-    payload.insert("providerId".to_string(), serde_json::json!(diagnostic.provider_id));
-    payload.insert("modelId".to_string(), serde_json::json!(diagnostic.model_id));
-    payload.insert("apiFormat".to_string(), serde_json::json!(diagnostic.api_format));
+    payload.insert(
+        "providerId".to_string(),
+        serde_json::json!(diagnostic.provider_id),
+    );
+    payload.insert(
+        "modelId".to_string(),
+        serde_json::json!(diagnostic.model_id),
+    );
+    payload.insert(
+        "apiFormat".to_string(),
+        serde_json::json!(diagnostic.api_format),
+    );
     payload.insert(
         "endpointKind".to_string(),
         serde_json::json!(diagnostic.endpoint_kind),

@@ -1602,14 +1602,16 @@ describe("ai-settings-panel", () => {
 		expect(apiFormatSelect.value).toBe("ai-sdk-adapter-fallback");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
 			"ai-sdk-adapter-fallback",
+			"openai-responses",
+			"openai-chat-completions",
 		]);
-		expect(apiFormatSelect.disabled).toBe(true);
+		expect(apiFormatSelect.disabled).toBe(false);
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("兼容模式");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("此服务商只有一个可用兼容模式。");
+		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).not.toContain("产品运行时暂未启用");
 		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini"]);
@@ -2084,7 +2086,7 @@ describe("ai-settings-panel", () => {
 
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("此服务商只有一个可用兼容模式。");
+		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(root.textContent).not.toContain("基础表情反馈可用");
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.querySelector("[data-ai-action-capability-warning]")).toBeNull();

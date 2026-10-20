@@ -16,11 +16,11 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 截至 2026-10-20，P1 目录与精确绑定已完成：26 项预设绑定表、共享 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现、宿主请求归属与取消清理、安装包目录快照均已接入。P4 已交付离线 upstream-check、差异报告和锁文件保护；定时检查与自动 PR 尚未启用。详细绑定与 provider 接入契约见子任务 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)。
 
-P2a 的兼容 Chat 共用链路已接通，尚未完成闭环验收。最新切片 `21949e26` 已使聊天、标题、auth-status 和 probe 共用 provider/model 解析与连接认证策略；宿主通过一次性 stdin 将当前连接的 key 交给 provider-scoped 临时 CredentialStore，`none` 策略不向上游发送 Authorization，且不继承环境凭据。auth-status 在已接管范围内调用 Pi `checkAuth()`，renderer 仅收到 `configured` / `missing` / `unavailable`；默认 `ai_test_connection` 的同范围路线已接入 protocol-7 probe，复用协议 6 `runTurn`，保持固定 16-token、无工具、固定 prompt 和非空文本成功终态要求。有限 HTTP 状态及连接测试低敏结果摘要已回接；operation worker 的详细 stderr / 完整 trace 仍待接回。
+2026-10-20 本轮已完成 **P2a 诊断与固定预算 probe 闭环，以及一个显式 custom Responses 文本迁移切片**。operation 的 requestId、窗口归属、ready / exit、受限 stderr、实际 SDK 请求 / HTTP 错误、reasoning 与终态接入既有私有日志；凭据先注册脱敏，普通诊断只含低敏摘要。取消与超时回收 worker，不跨后端重放。Go `kimi-k3` 和 DeepSeek `deepseek-flash` 的真实 probe 均在原 16-token 预算、无工具、非空助手文本判定下通过，修复前失败保留在 10 月 19 日历史报告。
 
-已有有限真实验收：Go / DeepSeek 短文本、Go 一次受控读取及修复后 macOS 调试包 checkout 外验收通过。固定 16-token probe 尚未取得足以完成闭环的成功证据；当前子任务与后续核验记录仍将 OpenCode Go `kimi-k3` probe 记为 `provider-unavailable` 失败。原摘要中的成功表述与这些记录冲突，现予以更正，不作为通过依据。2026-10-19 的版本、预算、失败原因及覆盖边界见 [脱敏验收报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)，不将短文本成功外推为 probe 或其他平台通过。
+Responses 的聊天、无工具标题、auth-status 与 probe 现已共用 Pi resolver / 连接认证和公开 SDK。OpenAI / xAI / custom 的显式协议、原模型 ID、endpoint 和模型级覆盖有契约回归；官方 OpenAI 的显式 Chat / Responses 进入宿主凭据边界，未设置协议 / SDK 默认不变。用户授权的 compatible Responses 连接使用新版 macOS 应用包内 worker 完成三次有预算实测：probe 16、短聊天 128、标题 128，全部 HTTP 200、唯一合法终态、exit 0、无工具、输出无密钥。完整结果和工件哈希见 [2026-10-20 脱敏验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。
 
-本任务保持 doing。下一步先补齐 P2a operation 详细诊断、解决真实 16-token probe 兼容性并补全路线与 Windows 平台证据；P2b Responses 可在共享执行基础上继续开发，不必等待全部平台验收。P3 Anthropic / Gemini、图片及协议覆盖迁移和旧 native / genai / AI SDK 路线退役仍未完成，逐路线切换与删除继续遵守平台门禁。OAuth / OS secure backend 由 0036 独立承接，不阻塞 0129 核心收敛。当前未更改用户默认连接或迁移凭据。
+本任务保持 doing：上述闭环不等于所有 provider / 平台默认切换。Responses 仍显式选择 Pi；官方 OpenAI / xAI 真实账号、Windows x64 新包、专用 Responses WebView 全链路验收，以及 P3 Anthropic / Gemini、图片、旧 native / genai / AI SDK 退役仍待推进。当前 WebView harness 固定 native Chat，不能冒充本切片的 GUI 证据。OAuth / OS secure backend 由 0036 独立承接。未修改用户默认连接、账户或凭据存储；未推送或发行。
 
 ## 目标与衡量方式
 
@@ -34,7 +34,7 @@ P2a 的兼容 Chat 共用链路已接通，尚未完成闭环验收。最新切�
 
 - 原目录方案和日期见 [维护调查](../../material/reports/ai-provider-catalog-maintenance-research-2026-10-18.md)。26 个服务预设是产品配置，不等于 26 套协议；当前重复面主要在静态推荐、连接测试 / 发现、native / genai / AI SDK / Pi 路由并存。
 - 当前工作区已锁定 Pi AI / Agent Core 1.3.0，相关升级在 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md) 验收阶段。该任务早期记录 24 项既有失败；2026-10-18 本方案提交前，共享工作区已重跑至 344 个文件、4,396 项通过 / 1 项跳过，构建与文档检查通过。旧失败不再作为本方案当前开工阻塞，但共享树结果不代替目标平台安装包或真实 provider 验收。
-- Pi worker 已有 `createModels` / `createProvider`，但仍手工构造单个模型、固定 Chat Completions API，并逐请求传入单个 Key。它已经支持多种兼容端点的受限文本路线，不再仅限 OpenCode Go。
+- 开工时 Pi worker 固定 Chat Completions，逐请求手工构造模型并传入 Key；2026-10-20 已收敛到共享 resolver / 临时连接认证与 Chat + 显式 Responses 公开 SDK。其余协议、图片和旧调用者仍按路线迁移，不能据此宣称单执行层目标完成。
 - [ADR 0003](../../KB/decisions/0003-pi-provider-and-credential-ownership.md) 已确定把 provider catalog / wire / auth 实现交给 Pi；[ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 仍未完成，需要按 API key 先行、可验收即删除重复实现的方式切片，避免与新方案平行重复建设。
 
 ## 推荐目标
@@ -234,12 +234,24 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 
 ## 任务与决策归属
 
-- 本任务是整体实施与退役计划，当前位于 doing；0036 的 P1 已完成，P2a 已实现契约基础并取得有限真实验收。后续按实际独立验收需要拆分，不一次创建大量空子任务。
+- 本任务是整体实施与退役计划，当前位于 doing；0036 的 P1 已完成，P2a 本轮诊断 / probe 与 custom Responses 切片已取得真实 macOS worker 验收，其他路线及平台切换仍待完成。后续按实际独立验收需要拆分，不一次创建大量空子任务。
 - ZP-2026-0036 继续作为 provider/credential 接入切片的唯一现有任务，更新其过时基线；不要另建同职责的凭据系统。OAuth、secure store不阻塞前期API key执行收敛。
 - Pi 收敛落实 ADR 0001 / 0003，不推翻桌宠产品所有权；采用 Pi 同源目录也与“provider/model目录归Pi”一致。若完整 OpenCode/ACP 替代成为默认，另行记录替代 ADR，保留旧决策追溯。
 - 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
 
 ## 本轮实现与核验
+
+### 2026-10-20 诊断闭环与 Responses 切片
+
+- [x] operation 私有详细诊断、同 requestId / owner、凭据脱敏、ready / terminal / exit 校验和取消回收。
+- [x] DeepSeek 与 OpenCode Go 实际 16-token probe 成功；不提高预算，不把 reasoning-only / HTTP 200 当成功。
+- [x] custom Responses 的 chat / title / auth / probe 共用实现；真实 SDK fixtures、宿主 loopback 与三次有预算实网验收完成。
+- [x] 显式 OpenAI Chat / Responses 配置可选择并保存；连接身份、credentialRef、wire model 与默认选择不丢失。
+- [ ] 全 provider / Windows 默认切换、专用 Responses WebView 验收及其后旧执行层删除。
+
+接管 / 删除 / 保留调用者清单、工程门禁与证据边界统一见 [本轮验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。以下为按时点追加的历史记录；早期“仍待接回 / probe 失败”不覆盖当前摘要。
+
+### 历史推进记录
 
 - `src/ai/ai-provider-bindings.json`、`ai-provider-bindings.ts` 和 `ops/pi/model-resolver.mjs` 现在共同覆盖 26 个 preset；未知 preset / API、provider mismatch、keyless compatible 和四条 GLM / Z.ai 套餐路线有边界测试。
 - `ops/pi/model-catalog.mjs` 与 protocol-7 `model-catalog-worker.mjs` 提供无密钥、稳定排序、revision/profile/filter 绑定的分页 DTO；`npm run build:pi` 在构建期生成 `model-catalog-data.json`，运行时不导入 `providers/all`。

@@ -20,6 +20,7 @@ export function getBuiltinCatalogData(providerIds) {
         provider: model.provider,
         ...(model.name ? { name: model.name } : {}),
         ...(model.api ? { api: model.api } : {}),
+        ...(model.baseUrl ? { baseUrl: model.baseUrl } : {}),
         ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
         ...(model.maxTokens ? { maxTokens: model.maxTokens } : {}),
         ...(model.input ? { input: model.input } : {}),

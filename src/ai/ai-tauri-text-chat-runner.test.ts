@@ -58,6 +58,19 @@ function installNativeChannelHarness() {
 }
 
 describe("Tauri AI text chat runner", () => {
+  test.each(["openai-responses", "openai-chat-completions"] as const)("sends explicit OpenAI %s through the native boundary without replay or secrets", async (apiFormat) => {
+    const invoke = vi.fn().mockResolvedValue("你好 😊")
+    const fallbackRunner = vi.fn(async function* () { yield "unexpected fallback" })
+    const runner = createTauriAiTextStreamRunner({ invoke, fallbackRunner })
+    const request = { ...baseRequest, providerId: "openai" as const, apiFormat: "ai-sdk-adapter-fallback" as const, model: { apiFormat, upstreamModelId: "exact/model" }, credentialRef: "ai-connection:responses" as const, disablePetActionTools: true }
+    await expect(collectText(runner(request))).resolves.toEqual(["你好 😊"])
+    expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ providerId: "openai", modelId: "exact/model", apiFormat, credentialRef: request.credentialRef, enablePetActionTools: false }))
+    expect(JSON.stringify(invoke.mock.calls)).not.toContain("secret-wecode-key")
+    expect(fallbackRunner).not.toHaveBeenCalled()
+    invoke.mockRejectedValueOnce({ kind: "provider-unavailable" })
+    await expect(collectText(runner(request))).rejects.toThrow()
+    expect(fallbackRunner).not.toHaveBeenCalled()
+  })
   afterEach(() => { vi.unstubAllGlobals() })
 
   test("calls the native chat command without passing the API key through command args", async () => {

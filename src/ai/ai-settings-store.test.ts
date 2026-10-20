@@ -478,7 +478,7 @@ describe("AI settings store", () => {
     expect(sanitizeAiSettingsSnapshot({
       providerId: "openai",
       modelId: "gpt-4o-mini",
-      apiFormat: "openai-responses",
+      apiFormat: "anthropic-messages",
     })).toEqual({
       providerId: "openai",
       modelId: "gpt-4o-mini",
@@ -1105,6 +1105,71 @@ describe("conversation model selections", () => {
     expect(store.getConfigurations()).toHaveLength(1)
     expect(resolveAiModelSelection(store, selection)?.baseURL).toBe("https://new.example.com/v1")
     expect(createMemoryAiSettingsStore({ configurations: store.getConfigurations(), lastUsedModel: selection }).getLastUsedModel()).toEqual(selection)
+  })
+
+  test("round-trips an official OpenAI model Responses override without changing connection identity or selections", () => {
+    const storage = createStorageStub()
+    const store = createStorageAiSettingsStore(storage)
+    const secret = "synthetic-openai-key-must-not-persist"
+    const original = store.saveConfiguration({
+      providerId: "openai",
+      servicePresetId: "openai",
+      serviceName: "Official OpenAI",
+      modelId: "saved-model-alias",
+      apiFormat: "ai-sdk-adapter-fallback",
+      credentialRef: "ai-connection:official-openai-stable",
+      apiKey: secret,
+      models: [
+        { id: "saved-model-alias", enabled: true, source: "manual", upstreamModelId: "exact-upstream-model" },
+        { id: "untouched-model", enabled: true, source: "manual" },
+      ],
+    })
+    const selection = { configurationId: original.id, modelId: "saved-model-alias" }
+    const lastUsed = { configurationId: original.id, modelId: "untouched-model" }
+    store.setDefaultChatModel(selection)
+    store.setTitleTaskModel(selection)
+    store.setLastUsedModel(lastUsed)
+
+    const editingStore = createStorageAiSettingsStore(storage)
+    const saved = editingStore.getConfigurations()[0]
+    expect(saved).toEqual(original)
+    const edited = editingStore.saveConfiguration({
+      ...saved,
+      apiKey: secret,
+      models: saved.models.map((model) => model.id === selection.modelId
+        ? { ...model, apiFormat: "openai-responses" }
+        : model),
+    })
+
+    const reloaded = createStorageAiSettingsStore(storage)
+    expect(reloaded.getConfigurations()).toEqual([edited])
+    expect(edited).toMatchObject({
+      id: original.id,
+      providerId: "openai",
+      servicePresetId: "openai",
+      credentialRef: original.credentialRef,
+      apiFormat: "ai-sdk-adapter-fallback",
+      modelIds: original.modelIds,
+    })
+    expect(edited.baseURL).toBeUndefined()
+    expect(edited.models.find((model) => model.id === "untouched-model")).toEqual(
+      original.models.find((model) => model.id === "untouched-model"),
+    )
+    expect(reloaded.getDefaultChatModel()).toEqual(selection)
+    expect(reloaded.getTitleTaskModel()).toEqual(selection)
+    expect(reloaded.getLastUsedModel()).toEqual(lastUsed)
+    const resolved = resolveAiModelSelection(reloaded)!
+    expect(resolved).toMatchObject({ id: original.id, credentialRef: original.credentialRef, modelId: selection.modelId })
+    expect(resolved.models.find((model) => model.id === selection.modelId)).toMatchObject({
+      id: "saved-model-alias",
+      upstreamModelId: "exact-upstream-model",
+      apiFormat: "openai-responses",
+      source: "manual",
+      enabled: true,
+    })
+    const persisted = storage.getItem(AI_SETTINGS_KEY)!
+    expect(persisted).not.toContain(secret)
+    expect(persisted).not.toContain('"apiKey"')
   })
 
   test("persists only sanitized historical test data and rejects stale diagnostics after every save", () => {

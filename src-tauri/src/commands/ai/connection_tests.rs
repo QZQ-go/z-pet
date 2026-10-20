@@ -77,7 +77,15 @@ pub(super) async fn test_connection_with_credential_lookup(
         ));
     }
 
-    if provider_id != "openai-compatible" && provider_id != "anthropic" && provider_id != "gemini" {
+    if !matches!(
+        provider_id.as_str(),
+        "openai-compatible" | "anthropic" | "gemini"
+    ) && !(matches!(provider_id.as_str(), "openai" | "openrouter")
+        && matches!(
+            api_format.as_str(),
+            "openai-chat-completions" | "openai-responses"
+        ))
+    {
         return Ok(AiConnectionDiagnostic {
             ok: false,
             provider_id,
@@ -139,27 +147,23 @@ pub(super) async fn test_connection_with_credential_lookup(
         }
     };
 
-    // P2a: compatible Chat routes use the same Pi resolver and bounded probe
-    // as ordinary Pi text requests. Keep the established native HTTP probes
-    // for Responses, Anthropic, Gemini, and any route Pi does not own yet.
-    if super::pi_transport::selected(
-        &provider_id,
-        &model_id,
-        &api_format,
-        base_url.as_deref(),
-    ) {
+    // Explicit Pi Chat / Responses routes share the same resolver and bounded
+    // probe as text chat. Other routes retain their established native probes.
+    if super::pi_transport::selected(&provider_id, &model_id, &api_format, base_url.as_deref()) {
         let credential_source = if api_key.trim().is_empty() {
             "not-required".to_string()
         } else {
             "z-pet-local-file".to_string()
         };
-        let request_id = format!(
-            "connection-test-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|duration| duration.as_nanos())
-                .unwrap_or_default()
-        );
+        let request_id = super::chat_diagnostics::current_request_id().unwrap_or_else(|| {
+            format!(
+                "connection-test-{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_nanos())
+                    .unwrap_or_default()
+            )
+        });
         let probe_result = super::pi_transport::probe(
             &request_id,
             &provider_id,

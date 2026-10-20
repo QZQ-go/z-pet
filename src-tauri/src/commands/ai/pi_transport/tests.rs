@@ -325,7 +325,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         "openai-chat-completions",
         Some("https://opencode.ai/zen/go/v1")
     ));
-    assert!(!supports_route(
+    assert!(supports_route(
         "openai-compatible",
         "kimi-k3",
         "openai-responses",
@@ -431,11 +431,14 @@ fn operation_frames_require_v7_ready_and_matching_result_identity() {
             "event": { "type": "operation-result", "requestId": "auth-status-test", "operation": "auth-status", "result": { "status": "configured" } }
         }),
     );
-    let result = parse_operation_output(output.as_bytes(), "auth-status-test", "auth-status")
-        .unwrap();
+    let result =
+        parse_operation_output(output.as_bytes(), "auth-status-test", "auth-status").unwrap();
     assert_eq!(result["status"], "configured");
 
-    for (request_id, operation) in [("other-request", "auth-status"), ("auth-status-test", "probe")] {
+    for (request_id, operation) in [
+        ("other-request", "auth-status"),
+        ("auth-status-test", "probe"),
+    ] {
         assert_eq!(
             parse_operation_output(output.as_bytes(), request_id, operation)
                 .err()
@@ -461,9 +464,18 @@ fn operation_frames_reject_extra_fields_terminal_data_and_tool_calls() {
         format!("{valid}{result}\n"),
         format!("{ready}\n{result}"),
         format!("{ready}\n\n{result}\n"),
-        format!("{ready}\n{}\n", json!({"version":7,"event":{"type":"tool-call","id":"tool-1","name":"read","arguments":{}}})),
-        format!("{}\n{result}\n", json!({"version":7,"event":{"type":"ready","sdk":super::super::pi_runtime::SDK_VERSION,"node":"24.21.0","requestId":"op-test"}})),
-        format!("{ready}\n{}\n", json!({"version":7,"event":{"type":"operation-result","requestId":"op-test","operation":"auth-status","result":{},"apiKey":"unexpected"}})),
+        format!(
+            "{ready}\n{}\n",
+            json!({"version":7,"event":{"type":"tool-call","id":"tool-1","name":"read","arguments":{}}})
+        ),
+        format!(
+            "{}\n{result}\n",
+            json!({"version":7,"event":{"type":"ready","sdk":super::super::pi_runtime::SDK_VERSION,"node":"24.21.0","requestId":"op-test"}})
+        ),
+        format!(
+            "{ready}\n{}\n",
+            json!({"version":7,"event":{"type":"operation-result","requestId":"op-test","operation":"auth-status","result":{},"apiKey":"unexpected"}})
+        ),
     ] {
         assert!(
             parse_operation_output(output.as_bytes(), "op-test", "auth-status").is_err(),
@@ -599,15 +611,21 @@ async fn bundled_probe_uses_fixed_budget_without_tools_or_credentials() {
     )
     .await
     .unwrap();
-    assert_eq!(result, json!({"status":"completed","hasAssistantText":true}));
+    assert_eq!(
+        result,
+        json!({"status":"completed","hasAssistantText":true})
+    );
     let (headers, body) = server.request.recv().unwrap();
     assert!(!headers.contains("authorization:"));
     assert!(!headers.contains("must-not-be-forwarded"));
     assert_eq!(body["max_tokens"], 16);
     assert_eq!(body["model"], "fixture-model");
-    assert_eq!(body["messages"], json!([{
-        "role":"user", "content":"Reply with a short confirmation."
-    }]));
+    assert_eq!(
+        body["messages"],
+        json!([{
+            "role":"user", "content":"Reply with a short confirmation."
+        }])
+    );
     assert!(body.get("tools").is_none());
     server.finish().await;
 }
@@ -625,7 +643,9 @@ fn auth_status_request_rejects_invalid_host_state_without_starting_a_worker() {
         "secret",
         None,
     ));
-    let error = result.err().expect("invalid status should fail before resolve");
+    let error = result
+        .err()
+        .expect("invalid status should fail before resolve");
     assert_eq!(error.kind, "unsupported-capability");
     assert_eq!(error.failure_stage, "request-build");
 }
@@ -642,7 +662,9 @@ fn probe_request_rejects_invalid_credential_policy_before_starting_a_worker() {
         "fixture-model",
         "",
     ));
-    let error = result.err().expect("invalid probe policy should fail before resolve");
+    let error = result
+        .err()
+        .expect("invalid probe policy should fail before resolve");
     assert_eq!(error.kind, "unsupported-capability");
     assert_eq!(error.failure_stage, "request-build");
 }
@@ -1062,4 +1084,480 @@ fn request_v6_advertises_tool_families_for_owned_assistant_tasks() {
         assert_eq!(app["appTools"], true);
         assert_eq!(app["petFeedback"], false);
     }
+}
+
+#[test]
+fn route_request_preserves_explicit_responses_and_no_tool_title_boundary() {
+    for (provider, preset, format) in [
+        (
+            "openai-compatible",
+            "custom-openai-compatible",
+            "openai-responses",
+        ),
+        ("openai", "openai", "openai-responses"),
+        ("openai", "openai", "openai-chat-completions"),
+        ("openrouter", "openrouter", "openai-chat-completions"),
+    ] {
+        let payload: Value = serde_json::from_slice(
+            &request_with_route(
+                "exact-model-id",
+                "connection-key".into(),
+                vec![message("Generate a title")],
+                false,
+                false,
+                false,
+                false,
+                Some("https://example.test/v1/responses"),
+                "",
+                Some(preset),
+                Some("required"),
+                provider,
+                format,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(payload["providerId"], provider);
+        assert_eq!(payload["apiFormat"], format);
+        assert_eq!(payload["servicePresetId"], preset);
+        assert_eq!(payload["baseUrl"], "https://example.test/v1");
+        assert_eq!(payload["model"], "exact-model-id");
+        assert_eq!(payload["assistantContext"], "");
+        for capability in ["fileTools", "webSearch", "petFeedback", "appTools"] {
+            assert_eq!(payload[capability], false);
+        }
+    }
+    for format in [
+        "anthropic-messages",
+        "gemini-generate-content",
+        "ai-sdk-adapter-fallback",
+    ] {
+        assert!(!supports_route(
+            "openai-compatible",
+            "fixture",
+            format,
+            Some("https://example.test/v1")
+        ));
+    }
+}
+
+fn operation_fixture(mode: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let directory = tempfile::tempdir().unwrap();
+    let script = directory.path().join("operation.mjs");
+    let source = r#"
+import { writeFileSync } from 'node:fs';
+writeFileSync(new URL('./pid', import.meta.url), String(process.pid));
+const mode = MODE;
+const ready = { version: 7, event: { type:'ready', sdk:'1.3.0', node:'24.21.0' } };
+const emit = value => process.stdout.write(JSON.stringify(value)+'\n');
+if (mode === 'no-ready') { setInterval(()=>{},1000); }
+else {
+  if (mode === 'bad-ready') ready.version = 6;
+  emit(ready);
+  let input = '';
+  for await (const chunk of process.stdin) input += chunk;
+  writeFileSync(new URL('./received', import.meta.url), input);
+  const request = JSON.parse(input);
+  if (process.env.ZPET_CHAT_DIAGNOSTICS === 'detailed') {
+    process.stderr.write(JSON.stringify({stage:'provider.request',detail:{apiKey:request.apiKey,body:{input:'private-operation-context '+request.apiKey,max_output_tokens:16}}})+'\n');
+    process.stderr.write(JSON.stringify({stage:'provider.response',detail:{status:401,body:'private failure '+request.apiKey}})+'\n');
+  }
+  const result = {version:7,event:{type:'operation-result',requestId:request.requestId,operation:request.operation,result:{status:'completed',hasAssistantText:true}}};
+  if (mode === 'stall') { setInterval(()=>{},1000); }
+  else if (mode === 'oversized') { process.stdout.write('X'.repeat(140000)); setInterval(()=>{},1000); }
+  else if (mode === 'eof') { process.exitCode = 0; }
+  else if (mode === 'wrong-request') { result.event.requestId='foreign'; emit(result); }
+  else if (mode === 'extra-terminal') { emit(result); emit(result); }
+  else if (mode === 'wrong-exit') { emit(result); process.exitCode=1; }
+  else if (mode === 'unauthorized') { emit({version:7,event:{type:'error',requestId:request.requestId,operation:request.operation,kind:'invalid-credential',status:401}}); process.exitCode=1; }
+  else { emit(result); }
+}
+"#;
+    std::fs::write(
+        &script,
+        source.replace("MODE", &serde_json::to_string(mode).unwrap()),
+    )
+    .unwrap();
+    (directory, script)
+}
+
+fn journal_rows(root: &Path) -> (String, Vec<Value>) {
+    let run = std::fs::read_dir(root)
+        .unwrap()
+        .filter_map(Result::ok)
+        .find(|entry| entry.file_name().to_string_lossy().starts_with("run-"))
+        .unwrap();
+    let file = std::fs::read_dir(run.path())
+        .unwrap()
+        .filter_map(Result::ok)
+        .find(|entry| {
+            entry
+                .path()
+                .extension()
+                .is_some_and(|value| value == "jsonl")
+        })
+        .unwrap();
+    let raw = std::fs::read_to_string(file.path()).unwrap();
+    let rows = raw
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    (raw, rows)
+}
+
+#[tokio::test]
+async fn operation_diagnostics_capture_private_evidence_and_redact_key_before_terminal() {
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let (directory, script) = operation_fixture("unauthorized");
+    let trace_root = directory.path().join("diagnostics");
+    let trace = chat_diagnostics::ChatTrace::at_root(
+        Some(&trace_root),
+        "probe-diagnostic",
+        Default::default(),
+        None,
+        "openai-compatible",
+        "fixture",
+    );
+    let result = trace.scope(run_operation_worker_at(
+        Path::new("node"), &script, "probe-diagnostic", "probe",
+        json!({"requestId":"probe-diagnostic","operation":"probe","apiKey":"arbitrary-private-key"}),
+    )).await;
+    trace.finish_operation(&result);
+    let error = result.unwrap_err();
+    assert_eq!(error.kind, "invalid-credential");
+    assert_eq!(error.status_code, Some(401));
+    let (raw, rows) = journal_rows(&trace_root);
+    assert!(!raw.contains("arbitrary-private-key"));
+    assert!(raw.contains("private-operation-context"));
+    assert!(rows
+        .iter()
+        .any(|row| row["stage"] == "worker-diagnostic"
+            && row["data"]["stage"] == "provider.response"));
+    assert!(rows
+        .iter()
+        .all(|row| row["requestId"] == "probe-diagnostic"));
+    assert_eq!(rows.last().unwrap()["stage"], "request-end");
+    assert_eq!(rows.last().unwrap()["data"]["statusCode"], 401);
+    assert_eq!(rows.last().unwrap()["data"]["outcome"], "failed");
+    let public = serde_json::to_string(
+        &crate::commands::diagnostics::diagnostics_list_recent_buffer_events(Some(500)),
+    )
+    .unwrap();
+    for private in [
+        "arbitrary-private-key",
+        "private-operation-context",
+        "private failure",
+    ] {
+        assert!(!public.contains(private));
+    }
+}
+
+#[tokio::test]
+async fn operation_lifecycle_rejects_invalid_ready_identity_terminal_exit_and_eof() {
+    for mode in [
+        "bad-ready",
+        "wrong-request",
+        "extra-terminal",
+        "wrong-exit",
+        "eof",
+        "oversized",
+    ] {
+        let (directory, script) = operation_fixture(mode);
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            run_operation_worker_at(
+                Path::new("node"),
+                &script,
+                "operation-test",
+                "probe",
+                json!({"requestId":"operation-test","operation":"probe","apiKey":"private-key"}),
+            ),
+        )
+        .await
+        .expect("invalid output must fail without waiting for the operation timeout");
+        assert_eq!(result.unwrap_err().kind, "pi-frame-invalid", "{mode}");
+        if mode == "bad-ready" {
+            assert!(!directory.path().join("received").exists());
+        }
+        #[cfg(unix)]
+        {
+            let pid: u32 = std::fs::read_to_string(directory.path().join("pid"))
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_process_reaped(pid).await;
+        }
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dropped_operation_kills_and_reaps_worker_before_and_after_ready() {
+    for mode in ["no-ready", "stall"] {
+        let (directory, script) = operation_fixture(mode);
+        let pending = tokio::spawn(async move {
+            run_operation_worker_at(
+                Path::new("node"),
+                &script,
+                "cancel-test",
+                "probe",
+                json!({"requestId":"cancel-test","operation":"probe"}),
+            )
+            .await
+        });
+        let pid_path = directory.path().join("pid");
+        let pid = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                if let Ok(pid) = std::fs::read_to_string(&pid_path) {
+                    break pid.parse::<u32>().unwrap();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        pending.abort();
+        let _ = pending.await;
+        assert_process_reaped(pid).await;
+    }
+}
+
+fn responses_stream(text: &str, terminal: bool) -> String {
+    let item = json!({"type":"message","id":"msg_host","role":"assistant","status":"completed",
+        "content":[{"type":"output_text","text":text,"annotations":[]}]});
+    let mut events = vec![
+        json!({"type":"response.created","response":{"id":"resp_host","status":"in_progress"}}),
+        json!({"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_host","role":"assistant","status":"in_progress","content":[]}}),
+        json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":text}),
+        json!({"type":"response.output_item.done","output_index":0,"item":item}),
+    ];
+    if terminal {
+        events.push(json!({"type":"response.completed","response":{"id":"resp_host","status":"completed","output":[item]}}));
+    }
+    events
+        .into_iter()
+        .map(|event| format!("data: {event}\n\n"))
+        .collect()
+}
+
+#[tokio::test]
+async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    use super::super::genai_transport::tests::{serve_requests, sse_headers};
+    use std::io::Write;
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    let server = serve_requests(3, |_, socket| {
+        sse_headers(socket);
+        socket
+            .write_all(responses_stream("你好 😊", true).as_bytes())
+            .unwrap();
+    });
+    let base = format!("{}/responses", server.url);
+    let mut stream = start_stream_with_route(
+        "model/exact-id",
+        "private-responses-key".into(),
+        vec![message("你好")],
+        false,
+        false,
+        false,
+        false,
+        Some(&base),
+        "",
+        Some("custom-openai-compatible"),
+        Some("required"),
+        "openai-compatible",
+        "openai-responses",
+    )
+    .await
+    .unwrap();
+    let mut text = String::new();
+    while let Some(delta) = stream.next_text().await.unwrap() {
+        text.push_str(&delta);
+    }
+    assert_eq!(text, "你好 😊");
+    let title = complete_text_chat_with_route(
+        vec!["private-responses-key".into()],
+        "model/exact-id",
+        vec![message("Generate a title")],
+        false,
+        Some(&base),
+        Some("custom-openai-compatible"),
+        Some("required"),
+        "openai-compatible",
+        "openai-responses",
+    )
+    .await
+    .unwrap();
+    assert_eq!(title.text, "你好 😊");
+    assert!(title.pet_action_suggestions.is_empty());
+    let probe_result = probe(
+        "responses-probe",
+        "openai-compatible",
+        Some("custom-openai-compatible"),
+        Some("openai-responses"),
+        Some("none"),
+        &base,
+        "model/exact-id",
+        "not-forwarded",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        probe_result,
+        json!({"status":"completed","hasAssistantText":true})
+    );
+    for index in 0..3 {
+        let (headers, body) = server.request.recv().unwrap();
+        assert!(headers.starts_with("post /v1/responses "), "{headers}");
+        assert!(!headers.contains("not-forwarded"));
+        assert_eq!(
+            headers.contains("authorization: bearer private-responses-key"),
+            index < 2
+        );
+        assert_eq!(body["model"], "model/exact-id");
+        assert_eq!(
+            body["max_output_tokens"],
+            if index == 2 { 16 } else { 8192 }
+        );
+        assert!(body["tools"].as_array().map_or(true, Vec::is_empty));
+        assert!(!body.to_string().contains("suggest_pet_action"));
+        if index == 2 {
+            assert!(body
+                .to_string()
+                .contains("Reply with a short confirmation."));
+            assert!(!body.to_string().contains("Generate a title"));
+        }
+    }
+    server.finish().await;
+    let auth = auth_status(
+        "responses-auth",
+        "openai-compatible",
+        Some("custom-openai-compatible"),
+        Some("openai-responses"),
+        Some(&base),
+        Some("model/exact-id"),
+        "required",
+        "configured",
+        Some("private-responses-key"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(auth["status"], "configured");
+    assert_eq!(auth["binding"]["api"], "openai-responses");
+    assert!(!auth.to_string().contains("private-responses-key"));
+}
+
+#[tokio::test]
+async fn bundled_responses_probe_rejects_missing_terminal_and_preserves_401() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    use super::super::genai_transport::tests::{serve, sse_headers};
+    use std::io::Write;
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    for unauthorized in [false, true] {
+        let server = serve(move |socket| {
+            if unauthorized {
+                let body = r#"{"error":{"message":"private provider error"}}"#;
+                write!(socket, "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+            } else {
+                sse_headers(socket);
+                socket
+                    .write_all(responses_stream("partial", false).as_bytes())
+                    .unwrap();
+            }
+        });
+        let error = probe(
+            "responses-failed",
+            "openai-compatible",
+            Some("custom-openai-compatible"),
+            Some("openai-responses"),
+            Some("required"),
+            &server.url,
+            "model/exact-id",
+            "private-key",
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error.kind,
+            if unauthorized {
+                "invalid-credential"
+            } else {
+                "provider-unavailable"
+            }
+        );
+        assert_eq!(
+            error.status_code,
+            if unauthorized { Some(401) } else { None }
+        );
+        assert!(!error.kind.contains("private"));
+        let (_, body) = server.request.recv().unwrap();
+        assert_eq!(body["max_output_tokens"], 16);
+        server.finish().await;
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn operation_ready_and_execution_deadlines_reap_worker() {
+    for (mode, operation, stage) in [
+        ("no-ready", "auth-status", "worker-start"),
+        ("stall", "auth-status", "worker-execution"),
+    ] {
+        let (directory, script) = operation_fixture(mode);
+        let result = tokio::time::timeout(
+            Duration::from_secs(7),
+            run_operation_worker_at(
+                Path::new("node"),
+                &script,
+                "deadline-test",
+                operation,
+                json!({"requestId":"deadline-test","operation":operation}),
+            ),
+        )
+        .await
+        .unwrap();
+        let error = result.unwrap_err();
+        assert_eq!(error.kind, "request-timeout");
+        assert_eq!(error.failure_stage, stage);
+        let pid = std::fs::read_to_string(directory.path().join("pid"))
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_process_reaped(pid).await;
+    }
+}
+
+#[tokio::test]
+async fn metadata_only_operation_does_not_enable_worker_body_capture() {
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let (_directory, script) = operation_fixture("unauthorized");
+    let trace = chat_diagnostics::ChatTrace::at_root(
+        None,
+        "operation-no-body",
+        Default::default(),
+        None,
+        "p",
+        "m",
+    );
+    let result = trace.scope(run_operation_worker_at(Path::new("node"), &script, "operation-no-body", "probe",
+        json!({"requestId":"operation-no-body","operation":"probe","apiKey":"never-public-key"}))).await;
+    trace.finish_operation(&result);
+    assert_eq!(result.unwrap_err().status_code, Some(401));
+    let public = serde_json::to_string(
+        &crate::commands::diagnostics::diagnostics_list_recent_buffer_events(Some(500)),
+    )
+    .unwrap();
+    assert!(public.contains("operation-no-body"));
+    assert!(!public.contains("never-public-key"));
+    assert!(!public.contains("private-operation-context"));
+    assert!(!public.contains("private failure"));
 }

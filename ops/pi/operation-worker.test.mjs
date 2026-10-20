@@ -1,5 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
+import { createDiagnosticWriter } from "./diagnostics.mjs";
 import {
   MAX_OPERATION_REQUEST_BYTES,
   operationWorkerIsMain,
@@ -117,5 +118,27 @@ describe("Pi v7 operation worker", () => {
         ? { type: "error", requestId: "operation-test", operation: "fixture", kind: "rate-limited", status: 429 }
         : { type: "error", requestId: "operation-test", operation: "fixture", kind: "rate-limited" });
     }
+  });
+
+  it.each([undefined, "off", "detailed"])("keeps operation diagnostics gated and secrets redacted in %s mode", async (mode) => {
+    const lines = [];
+    const diagnostic = createDiagnosticWriter({ mode, write: (line) => lines.push(line) });
+    const output = new PassThrough();
+    let result = "";
+    output.on("data", (chunk) => { result += chunk; });
+    await expect(runOperationWorker({
+      operation: "fixture", validate: (value) => value,
+      input: inputOf(`${JSON.stringify({ ...request, apiKey: "exact-private-key" })}\n`), output, diagnostic,
+      execute: async (_request, context) => {
+        context.diagnostic("provider.request", { body: { prompt: "fixed probe", echoed: "exact-private-key" } });
+        throw new Error("provider rejected exact-private-key");
+      },
+    })).rejects.toThrow("provider rejected");
+    expect(result).not.toContain("exact-private-key");
+    expect(lines.join("")).not.toContain("exact-private-key");
+    if (mode === "detailed") {
+      expect(lines.map((line) => JSON.parse(line).stage)).toEqual(["operation.request", "provider.request", "operation.exception"]);
+      expect(lines.join("")).toContain("[redacted]");
+    } else expect(lines).toEqual([]);
   });
 });

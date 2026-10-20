@@ -96,7 +96,7 @@ export function diagnosticEndpoint(value) {
   try {
     const url = new URL(String(value));
     // No credentials, query parameters, fragments, or arbitrary endpoint path segments.
-    return { origin: url.origin, operation: url.pathname.endsWith("/chat/completions") ? "chat/completions" : "other" };
+    return { origin: url.origin, operation: url.pathname.endsWith("/chat/completions") ? "chat/completions" : url.pathname.endsWith("/responses") ? "responses" : "other" };
   } catch { return { origin: "invalid", operation: "unknown" }; }
 }
 

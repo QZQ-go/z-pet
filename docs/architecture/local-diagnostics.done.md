@@ -2,12 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-06
-> 更新触发：聊天后端与固定兼容分流原因的低敏投影和 CLI 汇总；2026-10-06 补充 UTF-8 安全截断与 payload 大小预算（ZP-2026-0109.11）
+> 最后更新：2026-10-20
+> 更新触发：ZP-2026-0129 将 Pi auth-status / probe 接入独立请求日志；保留低敏导出、构建门控、脱敏与容量边界
 
 ## 边界定义
 
-本机诊断提供低敏事件与独立的开发环境聊天详细日志。低敏通道把 renderer 全局异常、renderer producer 摘要和 native command 失败摘要整理成统一脱敏报告；详细日志保留一次原生流式请求的阶段和受限正文，供开发者 / 编码 Agent 直接查询。它们都保存在本机，不发送远程遥测。
+本机诊断提供低敏事件与独立的开发环境请求详细日志。低敏通道把 renderer 全局异常、renderer producer 摘要和 native command 失败摘要整理成统一脱敏报告；详细日志保留原生流式请求及连接测试 / auth-status 的阶段和受限证据，供开发者 / 编码 Agent 直接查询。它们都保存在本机，不发送远程遥测。
 
 低敏诊断 SQLite、renderer buffer 与普通剪贴板报告可以记录：
 
@@ -112,9 +112,11 @@ Tauri command 边界暴露：
 
 ## 开发环境聊天日志
 
-用户在 [ZP-2026-0047](../tasks/done/ZP-2026-0047-chat-development-diagnostics.md) 中确认开发环境默认多记录聊天现场。Rust debug 构建默认开启独立详细日志；`ZPET_CHAT_DIAGNOSTICS=off`、`0` 或 `false` 关闭正文采集，低敏 native 事件仍可记录。release 构建始终禁止正文采集，环境变量不能解除构建门控。浏览器 / AI SDK fallback、非流式 `ai_complete_text_chat`、连接测试与模型发现不在本次详细日志范围内。
+用户在 [ZP-2026-0047](../tasks/done/ZP-2026-0047-chat-development-diagnostics.md) 中确认开发环境默认多记录聊天现场。Rust debug 构建默认开启独立详细日志；`ZPET_CHAT_DIAGNOSTICS=off`、`0` 或 `false` 关闭正文采集，低敏 native 事件仍可记录。release 构建始终禁止正文采集，环境变量不能解除构建门控。自 2026-10-20 起，`ai_test_connection` 与 `ai_get_auth_status` 也创建独立请求日志，选中 Pi 时收集 operation worker 的受限证据。浏览器 / AI SDK fallback、非流式 `ai_complete_text_chat` 标题和模型发现仍不采集详细正文；连接测试的旧 native 路线只记录外层阶段，不承诺 Pi 的最终 wire 证据。
 
 原生 `ai_stream_text_chat` 在校验和执行前创建请求日志；每次调用使用独立 `chat-<UUID>` requestId，重试不复用工作任务或授权。可选 `diagnosticContext` 携带前端 traceId、conversationId、messageId；日志将 conversationId 写作 sessionId。每行 JSONL 都包含 schemaVersion、runId、requestId、关联身份、providerId、modelId、createdAt、sequence、stage、elapsedMs 与 data。`request-end` 以 `failed`、`completed`、`cancelled` 或 `interrupted` 表达终态。失败摘要将 requestId 和受限 causeCode 返回 native runner，未知内部错误不会因 UI 不认识而丢失原因或被归为 provider 故障。
+
+连接测试与认证状态分别使用 `connection-test-<UUID>` 和 `auth-status-<UUID>`，Pi worker 复用相同 requestId。宿主记录 `operation-start` / `operation-end`、worker ready / exit 与 `request-end`；成功、失败、取消均回收 worker 并有界排空 stderr。auth-status 只是本地凭据状态投影，不发生成请求；probe 仍是固定 16 token、禁用全部工具的最小生成请求。
 
 文件位置是 Tauri app local data 下的 `diagnostics/chat/run-*/request-<hash>.jsonl`；文件名使用 requestId 的 SHA-256 前 24 位，不把会话标题或正文写入路径。CLI 自动定位：
 
@@ -137,6 +139,7 @@ Tauri command 边界暴露：
 | legacy native HTTP | 组装输入、实际 `request-body`、HTTP 失败正文、归一化回复 / 响应正文 | JSON 经过脱敏与限额处理，不保存原始网络字节 |
 | Pi | 组装输入、worker stderr 中 `provider.request` 的实际 SDK 请求、HTTP 状态 / 错误预览与脱敏响应头摘要、worker 异常和工具上下文 | 原生外层事件为 `worker-diagnostic`，具体 worker 阶段在 data.stage；stdout 继续只传业务协议。响应头摘要只保留 `content-type`、`server`、`via`、`date`、`retry-after`、`request-id` / `x-request-id` / `x-trace-id`、`cf-*`、`x-opencode-*`、`x-ratelimit-*`、`x-zen-*` 这类定位字段，最多 16 项、每项 200 字符；名称含 auth / cookie / token / secret / key / credential / session 的头一律丢弃 |
 | rust-genai | 组装输入、可提取的 HTTP 错误正文、归一化回复及 SDK 错误详情 | 不承诺 SDK 内部最终 wire request 或原始 SSE，可见组装输入不等于实际网络请求 |
+| Pi probe / auth-status | operation 输入与生命周期、共享 SDK 的实际请求 / HTTP 错误证据、reasoning 选择、原始 stop reason 的有界值、Responses 终态和可见文本是否存在 | 同一 `worker-diagnostic` 私有 stderr 通道；stdout 仍只有业务协议。auth-status 不产生网络证据；仅有 HTTP 成功、空文本预算耗尽、reasoning-only 或非合法终态不能当作成功。普通导出不包含这些正文 |
 
 凭据按已解析 key 和敏感字段 / 值脱敏，URL 去除用户信息、query 与 fragment；图片二进制与 data URL 省略。脱敏后的 prompt、回复、工具结果和错误预览仍可能包含私人内容。普通 SQLite 只收到显式枚举、ID、状态码等摘要，`request-assembled`、`request-body`、`response-body`、stream 与 worker 详情不进入普通导出。控制台“清除诊断记录”沿用低敏通道范围，独立日志按自身保留规则维护。
 
@@ -172,7 +175,7 @@ native producer 通过 `src-tauri/src/commands/diagnostics.rs` 写入。当前�
 - `src-tauri/src/commands/app_data_assets.rs`：app data asset index、asset 文件、staging、删除和路径解析命令失败摘要
 - `src-tauri/src/commands/chat_database.rs`：SQLite 初始化、session / message / action event、AI failure diagnostics、localStorage v1 import marker 与 image attachment 文件命令失败摘要
 - `src-tauri/src/commands/ai.rs`：AI chat native request、连接测试、模型发现、keychain credential 与本机 credential 文件命令失败摘要
-- `src-tauri/src/commands/ai/chat_diagnostics.rs`：流式请求身份、后端、阶段、HTTP 状态与终态摘要；正文只进入独立开发日志
+- `src-tauri/src/commands/ai/chat_diagnostics.rs`：流式和 operation 请求身份、后端、阶段、HTTP 状态与终态摘要；正文只进入独立开发日志
 - `src-tauri/src/commands/window.rs`：cursor、native activate、窗口状态读写与主窗口 frame sync 命令失败摘要
 - `src-tauri/src/platform/shortcuts.rs` 与 `src-tauri/src/lib.rs`：系统级全局快捷键注册失败和快捷键 action 失败摘要，当前类别为 `system-presence-shortcut-register` 与 `system-presence-shortcut-action`
 
@@ -198,7 +201,7 @@ AI chat observability 的 action / presence trace 仍是聊天动作链路的专
 - `src-tauri/src/commands/diagnostics.rs`：native diagnostics facade、redaction、producer helper、SQLite 优先写入与 ring buffer fallback
 - `src-tauri/src/commands/ai/chat_diagnostics.rs`、`chat_diagnostics/tests.rs`：开发日志、凭据脱敏、限额、保留策略和低敏摘要；`chat_diagnostics_guide.md` 写入日志根目录作为读取指引
 - `ops/read-chat-diagnostics.mjs`、`ops/read-chat-diagnostics.test.mjs`：只读日志查询、覆盖范围报告与回归
-- `ops/pi/diagnostics.mjs`：Pi worker stderr 的受限诊断与 HTTP 预览脱敏
+- `ops/pi/diagnostics.mjs`、`operation-worker.mjs`、`probe-worker.mjs`：Pi chat / operation worker stderr 的受限诊断、SDK console 捕获与 HTTP 预览脱敏
 - `src-tauri/src/commands/diagnostics_database/`：native diagnostics SQLite path、schema migration、event CRUD、retention、status 与测试
 - `src-tauri/src/lib.rs`：diagnostics command 注册、启动期 diagnostics database 初始化 / prune 与 native producer
 - `src-tauri/src/commands/app_data_assets.rs`、`src-tauri/src/commands/chat_database.rs`、`src-tauri/src/commands/ai.rs`、`src-tauri/src/commands/window.rs`、`src-tauri/src/commands/suite_package.rs`：native command 失败摘要 producer

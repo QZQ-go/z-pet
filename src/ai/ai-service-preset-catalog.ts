@@ -109,7 +109,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     defaultModelId: "gpt-4o-mini",
     recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
     defaultApiFormat: "ai-sdk-adapter-fallback",
-    supportedApiFormats: ["ai-sdk-adapter-fallback"],
+    supportedApiFormats: ["ai-sdk-adapter-fallback", "openai-responses", "openai-chat-completions"],
     modelDiscovery: { type: "openai-models" },
   },
   anthropic: {

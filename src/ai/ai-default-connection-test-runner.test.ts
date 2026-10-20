@@ -3,6 +3,15 @@ import { describe, expect, test, vi } from "vitest"
 import { createDefaultAiConnectionTestRunner } from "./ai-default-connection-test-runner"
 
 describe("default AI connection test runner", () => {
+  test.each(["openai-responses", "openai-chat-completions"] as const)("dispatches explicit OpenAI %s diagnostics through the host", async (apiFormat) => {
+    const nativeRunner = vi.fn().mockResolvedValue({ ok: true })
+    const sdkRunner = vi.fn().mockResolvedValue({ ok: true })
+    const runner = createDefaultAiConnectionTestRunner({ nativeRunner, sdkRunner })
+    const request = { providerId: "openai" as const, modelId: "alias", apiFormat: "ai-sdk-adapter-fallback" as const, model: { apiFormat, upstreamModelId: "exact-id" }, credentialRef: "ai-connection:test" as const }
+    await runner(request)
+    expect(nativeRunner).toHaveBeenCalledWith(request)
+    expect(sdkRunner).not.toHaveBeenCalled()
+  })
   test("dispatches OpenAI-compatible responses diagnostics to the native runner", async () => {
     const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openai-compatible", modelId: "gpt-4o-mini" })
     const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openai-compatible", modelId: "gpt-4o-mini" })

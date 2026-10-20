@@ -64,7 +64,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     defaultModelId: "gpt-4o-mini",
     recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
     defaultApiFormat: "ai-sdk-adapter-fallback",
-    supportedApiFormats: ["ai-sdk-adapter-fallback"],
+    supportedApiFormats: ["ai-sdk-adapter-fallback", "openai-responses", "openai-chat-completions"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_SDK_TOOLS,
   },
   anthropic: {

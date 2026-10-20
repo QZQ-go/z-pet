@@ -3,6 +3,7 @@ import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearc
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
@@ -18,7 +19,7 @@ export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
   "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools",
-  "model", "apiKey", "baseUrl", "messages", "servicePresetId", "credentialPolicy", "maxOutputTokens",
+  "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
 ]);
 
 // A cancelled turn can leave consecutive user messages in the projected
@@ -85,8 +86,10 @@ export function validateRequest(value) {
     || typeof value.appTools !== "boolean"
     || !value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
-    || (Object.keys(value).length < 10 || Object.keys(value).length > 13)
-    || ["servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
+    || (Object.keys(value).length < 10 || Object.keys(value).length > 15)
+    || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
+    || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter"].includes(value.providerId))
+    || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "ai-sdk-adapter-fallback"].includes(value.apiFormat))
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
     || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
     || (value.maxOutputTokens !== undefined && (!Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 8192))
@@ -154,7 +157,7 @@ export async function boundedResponse(response, limit = MAX_RESPONSE_BYTES, obse
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning, routeInput } = {}) {
+export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning, routeInput, requireAssistantOutputText = false } = {}) {
   const diagnose = (stage, detail) => {
     try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Optional sink. */ }
   };
@@ -183,12 +186,12 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     : {};
   const providerId = typeof routeOverrides.providerId === "string" && routeOverrides.providerId.trim()
     ? routeOverrides.providerId.trim()
-    : providerIdForPreset(request.servicePresetId) ?? "openai-compatible";
+    : request.providerId ?? providerIdForPreset(request.servicePresetId) ?? "openai-compatible";
   const route = resolveModelRoute({
     servicePresetId: routeOverrides.servicePresetId ?? request.servicePresetId,
     providerId,
     modelId: routeOverrides.modelId ?? request.model,
-    apiFormat: routeOverrides.apiFormat,
+    apiFormat: routeOverrides.apiFormat ?? request.apiFormat,
     credentialPolicy: routeOverrides.credentialPolicy ?? request.credentialPolicy,
     baseURL: routeOverrides.baseURL ?? request.baseUrl,
   });
@@ -196,7 +199,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     diagnose("agent.route_error", { reason: route.reason, providerId, servicePresetId: request.servicePresetId });
     return { type: "error", kind: route.reason };
   }
-  if (route.api !== "openai-completions") {
+  if (!["openai-completions", "openai-responses"].includes(route.api)
+    || (route.api === "openai-responses" && request.maxOutputTokens !== undefined && request.maxOutputTokens < 16)) {
     diagnose("agent.route_error", { reason: "unsupported-capability", api: route.api, providerId, servicePresetId: request.servicePresetId });
     return { type: "error", kind: "unsupported-capability" };
   }
@@ -206,7 +210,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   }
   const connectionApiKey = route.authPolicy === "none" ? "" : request.apiKey;
   const catalogModel = request.servicePresetId
-    ? resolveCatalogModelMetadata({ ...request, model: route.wireModelId }, catalogData ?? await readBundledCatalogData())
+    ? resolveCatalogModelMetadata({ ...request, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
     : undefined;
   const model = {
     id: route.wireModelId, name: route.wireModelId, provider: route.upstreamProviderId, api: route.api,
@@ -214,7 +218,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     // Local request limits, not advertised model capacities or subscription prices.
     contextWindow: 32768, maxTokens: 8192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
+    ...(route.api === "openai-completions" ? { compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" } } : {}),
     ...(catalogModel ?? {}),
   };
   const { createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
@@ -226,7 +230,13 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   // A user-configured compatible endpoint has no Pi catalog identity. Register it through Pi's
   // provider factory; SDK wire behavior and auth resolution still stay inside Models.
   models.setProvider(createProvider({ id: model.provider, models: [model],
-    auth: { apiKey: createConnectionApiKeyAuth({ allowKeyless: true }) }, api: openAICompletionsApi() }));
+    auth: { apiKey: createConnectionApiKeyAuth({ allowKeyless: true }) },
+    api: route.api === "openai-responses" ? openAIResponsesApi() : openAICompletionsApi() }));
+  // Pi clamps an unsupported "off" to a supported reasoning level (even max).
+  // A fixed-budget probe must not opt into stronger reasoning accidentally.
+  // Keep the catalog's unsupported-off truth and use the provider default.
+  const useProviderReasoningDefault = reasoning === "off" && model.thinkingLevelMap?.off === null;
+  if (useProviderReasoningDefault) diagnose("agent.reasoning", { requested: "off", applied: "provider-default", reason: "unsupported-off" });
   const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
     if (message.role === "user") return { ...message, timestamp: Date.now() };
     return {
@@ -324,9 +334,36 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           toolsRemoved: declaredTools.filter((tool) => !availableNames.has(tool.name)).map((tool) => ({ name: tool.name })),
           timestamp: Date.now(),
         }] };
+      let responsesTerminalSeen = false;
       return models.streamSimple(selected, availableContext, {
-        ...options, ...(reasoning ? { reasoning } : {}), env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
+        ...options, ...(reasoning ? { reasoning: useProviderReasoningDefault ? undefined : reasoning } : {}), env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
         headers: { ...(model.provider === "opencode-go" || request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
+        ...(route.api === "openai-responses" ? { onProviderStreamEvent: (event) => {
+          // Observe Pi's public event hook; wire parsing stays in the SDK.
+          // A terminal is final and its event type must agree with its status.
+          if (responsesTerminalSeen) throw new Error("event-after-responses-terminal");
+          if (["response.completed", "response.incomplete", "response.failed"].includes(event.type)) {
+            responsesTerminalSeen = true;
+            const completed = event.type === "response.completed" && event.response?.status === "completed";
+            const truncated = event.type === "response.incomplete"
+              && event.response?.status === "incomplete" && event.response?.incomplete_details?.reason === "max_output_tokens";
+            diagnose("provider.terminal", { type: event.type, status: event.response?.status, reason: event.response?.incomplete_details?.reason });
+            if ((!completed && !truncated) || event.response?.error) throw new Error("invalid-responses-terminal");
+            // The connection-test contract requires assistant output_text; a
+            // refusal, reasoning-only item or user echo is not a probe success.
+            if (requireAssistantOutputText) {
+              const hasAssistantText = (typeof event.response?.output_text === "string" && event.response.output_text.trim())
+                || event.response?.output?.some?.((item) => item.type === "message" && item.role === "assistant"
+                  && item.content?.some?.((part) => part.type === "output_text" && typeof part.text === "string" && part.text.trim()));
+              if (!hasAssistantText) throw new Error("invalid-responses-assistant-text");
+            }
+          }
+        }, onPayload: (payload) => {
+          // Public SDK hook protects the request ceiling, including SDK auth
+          // heuristics that would otherwise omit max_output_tokens.
+          if (!Number.isInteger(payload.max_output_tokens) || payload.max_output_tokens < 1
+            || payload.max_output_tokens > (request.maxOutputTokens ?? 8192)) throw new Error("response-budget-contract");
+        } } : {}),
         fetch: async (url, init) => {
           const headers = new Headers(init?.headers);
           // Pi requires a value internally; keyless connections still send no auth header.
@@ -395,6 +432,14 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       }
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
+      diagnose("agent.message_end", { modelTurn: modelTurns, stopReason: event.message.stopReason, rawStopReason: event.message.rawStopReason, hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()), reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "agent-default" });
+      // Pi 1.3 maps missing/queued/in_progress Responses status to stop. The
+      // desktop contract accepts only a completed response or budget truncation.
+      if (route.api === "openai-responses"
+        && !["completed", "incomplete.max_output_tokens"].includes(event.message.rawStopReason)) {
+        failed = true;
+        failureReason = "invalid-responses-terminal";
+      }
       const calls = event.message.content.filter((part) => part.type === "toolCall");
       if (calls.length) {
         const fileCalls = calls.filter((part) => FILE_TOOL_NAMES.includes(part.name)).length;

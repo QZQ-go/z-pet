@@ -15,6 +15,16 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
+2026-10-20 本轮：已完成 **P2a operation 详细诊断与固定预算 probe 闭环，以及显式 custom Responses 文本切片**。Go `kimi-k3` 与 DeepSeek `deepseek-flash` 的 16-token probe 均实测成功；修复 Pi 对不支持 off 的模型提升 reasoning 档位的问题，改为省略显式 reasoning、保留 provider default，不提高预算或放宽成功标准。
+
+Responses 的 chat、无工具 title、auth-status 和 probe 共用 Pi 模型 / 连接认证解析。OpenAI / xAI / custom 的协议、model ID 和 endpoint 有真实 SDK fixtures，宿主有完整 loopback；用户授权的 compatible Responses 连接通过应用包内 worker 完成 probe 16、聊天 128、标题 128 三次实网请求，全部通过。官方 OpenAI 的显式 C/R 选择、存储、标题与宿主凭据边界已补齐，默认 SDK 路线不变。证据、工程门禁及删除 / 保留清单见 [本轮验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。
+
+任务保持 doing：Responses 仍显式 opt-in，Windows x64、官方 OpenAI / xAI 账号、专用 Responses WebView 全链路尚未验收；其他协议、图片、旧 native 退役、OAuth / secure backend 未完成。父任务 0129 继续承接默认执行收敛与上游维护。
+
+### 本轮开工前快照
+
+下面保留早期证据的时点；其中“probe 失败 / 详细诊断待接入 / Responses 未完成”已由本轮摘要更新，不作为当前阻塞。
+
 2026-10-20：P1 目录与精确绑定已在共享工作区实现：26 项绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、宿主 request registry/取消清理、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现和安装包快照均已接入并通过针对性测试。P2a 的 operationProtocolVersion 7 契约基础随后已打包：共享 operation worker、auth-status worker、probe worker、窄 Tauri auth-status 命令和 TS runner 已加入；本轮将已保存的 connection-scoped key 仅通过一次性 worker stdin 交给 Pi `checkAuth()`，renderer 仍只收到严格三态 DTO，worker 结果与诊断不含 key。probe 复用协议 6 `runTurn`，固定 16-token、无工具、固定 prompt、非空文本终态和不继承环境 Key；默认 `ai_test_connection` 的 Pi 已支持兼容 Chat 路线已接入同一 protocol-7 probe，聊天与标题、auth-status、probe 已共享 provider/model 解析与认证策略。后续实测已修复 Go provider 身份、无 preset 兼容认证策略和原生 stdin EOF；Go/DeepSeek 文本与 Go 一次受控读取、新版 macOS 调试包验收通过，真实 OpenCode Go `kimi-k3` 16-token probe 仍以 `provider-unavailable` 失败保留，见 [脱敏报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。任务保持 doing；P2a 的 operation 详细诊断、真实路线矩阵、P2b Responses、P3 多协议与旧 native 退役、OAuth / secure backend 仍未完成。父任务 [ZP-2026-0129](../doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) 继续负责整体减负与上游维护入口。Pi 1.3.0 的升级证据见 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md)。
 
 ## 编号记录
@@ -27,7 +37,7 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 ## 当前事实
 
-- 当前 Pi worker 已使用 `createModels` / `createProvider`，但仍手工构造单个模型、固定 Chat Completions API，并由 z-pet 为每次请求解析并传入单个 API key。支持多种兼容端点的受限文本路线，不等于全部协议已迁入 Pi。
+- 当前 Pi worker 使用 `createModels` / `createProvider`、共享 resolver 和临时 connection-scoped 认证，支持 Chat 与显式 Responses 文本；z-pet 仍拥有凭据生命周期。其他协议 / 图片 / 生产调用者尚未全部迁入 Pi。
 - 设置页、连接测试和模型发现仍有 native provider 事实源；若聊天先迁移到 Pi 而这些能力不迁移，会产生连接状态和实际执行不一致。
 - z-pet 已有 connection-scoped `credentialRef`、0600 本机凭据文件和 provider fallback；该文件权限不是加密，也不能直接承担长期 OAuth refresh token 的强隔离承诺。
 - Pi `CredentialStore` 以 provider 为键，而 z-pet 允许同一 provider 多连接；适配器必须绑定当前 `connectionId`，不能把 Pi 的 provider scope 直接升级为应用全局数据模型。
@@ -56,8 +66,10 @@ API key 目录、解析和执行先行；下面 typed secret、secure backend �
 ### 本次开工顺序
 
 - [x] **P1**：实现下面的一份共享绑定表、纯 resolver、目录 DTO 与只读查询；补齐 `servicePresetId` 传递。保持旧默认执行和存储格式，P1 验收通过再进入 P2。
-- [ ] **P2a**：兼容 Chat 文本、连接级 API key / keyless、无工具标题与 probe、auth-status 共用解析和执行包装；保留动态发现语义。当前已完成 protocol-7 auth-status 的临时 provider-scoped CredentialStore / Pi `checkAuth()` 接线、默认 `ai_test_connection` 的 Pi probe 路由，以及聊天、标题和 auth-status 的共用 provider-scoped auth adapter；聊天与 probe 已复用 `model-resolver.mjs` 的 preset/provider/API/wire-model 解析，probe 的有限 HTTP status 和连接测试的低敏结果摘要已安全回接；operation worker 的详细 stderr / 完整 trace 与真实路线矩阵仍未完成。
-- [ ] **P2b**：OpenAI 官方 / xAI / custom Responses；OpenRouter 继续原 Chat；未迁移的单模型 A/G 或图片显式留原路线。
+- [ ] **P2a 全路线 / 平台验收**：共享 Chat 文本 / 标题 / auth / probe 与详细诊断已完成；DeepSeek / Go 实际 16-token、keyless loopback 与 macOS 应用包通过。Windows 和其他 provider 默认切换仍按平台门禁验收。
+- [x] **P2a 本轮闭环**：operation trace、实际请求 / 失败证据、取消 / deadline / exit、密钥脱敏和固定预算成功 probe。
+- [ ] **P2b 全 provider 推广**：OpenAI 官方 / xAI / custom Responses 的实现与契约已接入；官方 / xAI 真实账号、默认切换与平台矩阵未完成。OpenRouter 继续原 Chat，单模型 A/G 和图片留原路线。
+- [x] **P2b 本轮完整切片**：显式 custom Responses 的 chat / title / auth / probe、宿主与 UI 配置回归及真实短请求验收；具体边界见报告。
 - [ ] **P3**：Anthropic / Gemini、图片和现有协议覆盖；逐路线验收后在 0129 退役清单登记并删除重复执行，更新受影响的当前架构与配置文档。
 
 ### 独立后续（不阻塞 P1—P3）
@@ -223,6 +235,8 @@ P1至少运行相关绑定/目录/worker/native contract及`npm test`、`npm run
 - 没有服务请求、用户Key、生成费用；未修改用户连接；本表是计划而非执行接入结果。
 
 ### Keyless 实现前置（追加核验）
+
+2026-10-20：已新增 custom Responses 的 none / optional 与污染环境专用 fixture，验证出站无 Authorization；这是 Responses 的独立证据，不从 Chat 成功外推，也不代表所有实际本地服务器已经验收。以下为开工前核验。
 
 Pi1.3 的 openai-completions API 仍要求非空 apiKey 或非空 auth header。仅让自定义 auth.resolve 返回 {auth:{}} 会在发HTTP前报 No API key。2026-10-18 通过无网络 fetch fixture 验证：共享keyless adapter可在进程内提供固定非秘密占位apiKey，同时 headers.Authorization=null；Pi/OpenAI SDK抑制出站Authorization，fixture完成stop，未访问实际服务。因此‘零Key’指用户无需提供/保存Key且HTTP不携带认证，不应写成内部绝无占位。该兼容处理集中一个adapter、附上游退出条件；custom Responses还需单独fixture验收，不能从Chat成功外推。
 

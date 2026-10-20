@@ -109,8 +109,7 @@ pub(crate) async fn stream_chat(
     // same suite-scoped task store and permission policy as the full chat.
     let assistant_candidate = matches!(owner.as_str(), "pet-chat" | "pet-quick-input")
         && suite_id.is_some()
-        && super::pi_runtime::assistant_allowed()
-        && super::pi_transport::supports_route(
+        && super::pi_transport::assistant_route_allowed(
             &normalized_provider,
             &model_id,
             &normalized_format,
@@ -504,6 +503,8 @@ async fn stream_request_with_policy(
             base,
             service_preset_id,
             credential_policy,
+            provider,
+            format,
         )
         .await;
     }

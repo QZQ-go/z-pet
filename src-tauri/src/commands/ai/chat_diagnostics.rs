@@ -163,6 +163,25 @@ impl ChatTrace {
         CURRENT.scope(self.clone(), future).await
     }
 
+    /// Operations have no renderer stream terminal. Close the same private
+    /// request journal explicitly with a bounded, credential-free error shape.
+    pub(super) fn finish_operation<T>(&self, result: &Result<T, super::types::AiNativeChatError>) {
+        let data = match result {
+            Ok(_) => json!({"outcome":"completed"}),
+            Err(error) if error.kind == "cancelled" => json!({"outcome":"cancelled"}),
+            Err(error) => json!({"outcome":"failed","causeCode":error.kind,
+                "failureStage":error.failure_stage,"statusCode":error.status_code}),
+        };
+        self.write("request-end", data, true);
+        if let Ok(state) = self.0.lock() {
+            if let Some(path) = &state.file {
+                if let Ok(mut active) = ACTIVE_FILES.get_or_init(Default::default).lock() {
+                    active.remove(path);
+                }
+            }
+        }
+    }
+
     fn detailed(&self) -> bool {
         self.0.lock().is_ok_and(|s| s.file.is_some())
     }
@@ -346,6 +365,16 @@ pub(super) fn is_detailed() -> bool {
 }
 pub(super) fn current() -> Option<ChatTrace> {
     CURRENT.try_with(Clone::clone).ok()
+}
+pub(super) fn current_request_id() -> Option<String> {
+    CURRENT
+        .try_with(|trace| {
+            trace.0.lock().ok()?.metadata["requestId"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .ok()
+        .flatten()
 }
 pub(super) async fn read_worker_stderr(
     stderr: tokio::process::ChildStderr,

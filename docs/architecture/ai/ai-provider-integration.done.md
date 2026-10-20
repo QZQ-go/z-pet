@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-19（ZP-2026-0129 P1：Pi 公共模型目录与连接级发现分层）
+> 最后更新：2026-10-20（ZP-2026-0129：显式 Pi Responses 文本切片与 operation 详细诊断）
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -68,9 +68,11 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 
 macOS Apple Silicon / Windows x64 的受支持 Chat Completions 纯文本助理请求在 auto 配置与运行资源自检通过后优先进入 Pi；显式 `ZPET_AI_BACKEND=pi` 可选择匹配的文本路线，`native` 可回滚到现有 native / genai。开发入口为 `npm run dev:pet:pi`。安装包包含独立执行资源与固定版本私有 Node 24；用户无需准备运行时。文件助理在受支持的兼容 Chat Completions 纯文本路线自动启用，完整配置、能力矩阵、打包与生命周期见 [Pi 执行层](./pi-execution-layer.done.md)。
 
-Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.3.0，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片在请求前选择既有 native / genai；结构化桌宠动作工具明确拒绝，避免 legacy 流式实现忽略 tools。已选择 Pi 的文本请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，始终没有文件工具权限。
+显式 Pi 还支持 OpenAI / xAI / 自定义兼容连接的 Responses 纯文本路线；该切片不把 Responses 改为 auto 默认，OpenAI 原有默认 SDK 路线、OpenRouter 默认 Chat 和显式模型级 Chat 覆盖不变。聊天、标题、auth-status 与固定 16-token probe 共用连接 resolver 与临时凭据 store。模型 ID、协议和规整后的显式 endpoint 保真；Responses 执行元数据另要求精确 catalog endpoint 匹配，不能让同名代理模型继承官方 compat / reasoning 策略。`required` / `optional` / `none` 沿用连接策略，无密钥请求不发送 Authorization，也不读取环境凭据。
 
-macOS debug 模式可通过 `--pi-file-tools` 为 `pet-chat` 窗口的 Pi 请求启用唯一 `create_text_file`：Pi Agent 调度、Rust broker 执行，目录固定为宿主 Desktop 下的 `z-pet-pi-test`。只允许新建至多 16 KiB 的单层 ASCII `.txt`，每轮最多 3 次工具 / 4 次模型调用，不覆盖或读取已有文件，不执行终端。双向 JSONL v2 严格校验工具 ID 和固定结果；工具 lifecycle 进入低敏 native diagnostics，不进入 Pet Runtime 或动作建议表。实现、风险与实测见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。启动开关是开发者对该受限范围的授权，不是逐工具批准 UI 或 OS 沙箱。
+Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.3.0，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片在请求前选择既有 native / genai。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口、显式 Pi 和 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。已选择 Pi 的文本请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
+
+当前正式文件 / 终端工具由 native assistant broker 负责作用域、审批、取消与记录，协议 v6 同时承载搜索、应用工具及独立桌宠建议预算；旧 `--pi-file-tools` 和固定测试目录实验已经被替代。现行权限与工具契约见 [助理工作空间架构](./companion-assistant-workspace.done.md) 与 [Pi 执行层](./pi-execution-layer.done.md)；[ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md) 仅保存早期实验历史。
 
 Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作为 Tauri 资源交付，不进入 WebView bundle。当前支持 macOS Apple Silicon 与 Windows x64，Linux 尚不选择 Pi。auto 只接管满足助理前提的请求，其余仍按 native / genai 能力分工；具体选择条件以 Pi 执行层为准。许可边界、安装包与验收记录见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)，早期真实聊天证据见 [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md)。
 
@@ -85,7 +87,7 @@ Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作�
 - `ai_complete_text_chat` 也使用 SDK，保留旧非流式路径的 reasoning-only 文本 fallback 和凭据轮换行为。新 transport 的单次请求总时限为 120 秒，流式路径使用原有外层总超时。
 - SDK 的 HTTP 状态（包括流式嵌套错误）映射到既有错误种类与状态码。普通错误摘要不格式化或保存 SDK 原始错误；debug 流式请求的独立详细日志提取可识别的 HTTP status / body 及 SDK 错误详情，并经过凭据脱敏、图片省略和限额处理。
 - 工具开启与含 `::` namespace 的模型不进入 genai。Chat Completions 排除 `none/low/medium/high/xhigh/max/minimal` 后缀；Gemini 额外排除 `zero`；Anthropic 排除 `minimal/low/medium/high/xhigh/max/None`（大写 N，小写 `none` 与 `zero` 可保留）。这些字面后缀会被 genai 0.6.5 裁剪并注入 reasoning / thinking。Responses 已显式传 `High`，不会推断后缀，因此无需排除。只有 Go 根地址的 Chat Completions 额外排除大小写不敏感的 `minimax-*`，避免 SDK 改用 Anthropic 协议；普通兼容端点的 MiniMax 可使用 genai。所有排除均由 `fallback_reason` 统一判定，流式 / 非流式共享 eligibility。
-- [ZP-2026-0080](../../tasks/done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 于 2026-09-28 裁决旧 native HTTP adapter 作为迁移期兼容层暂留：仅承接默认关闭的非流式桌宠动作工具和上述模型保真缺口，冻结新增 wire adapter，后续按 Pi / SDK 能力验收逐项退出。隐式默认 endpoint（wecodemaster 兜底）已于 09-26 删除，不再是残余流量。连接测试与连接级远程模型发现仍是独立的最小请求实现，不经过聊天 transport；Pi 公共随包目录由独立 protocol 7 catalog worker 提供，不携带连接凭据，也不把目录候选当作连接可用性证据。legacy 流式网络 future 已接入取消，覆盖首包、SSE、JSON 与错误正文静默等待。
+- [ZP-2026-0080](../../tasks/done/ZP-2026-0080-native-ai-legacy-adapter-retirement.md) 于 2026-09-28 裁决旧 native HTTP adapter 作为迁移期兼容层暂留：仅承接默认关闭的非流式桌宠动作工具和上述模型保真缺口，冻结新增 wire adapter，后续按 Pi / SDK 能力验收逐项退出。隐式默认 endpoint（wecodemaster 兜底）已于 09-26 删除，不再是残余流量。未选择 Pi 的连接测试与连接级远程模型发现保留原有最小请求实现；选中 Pi 的连接测试复用共享 resolver 与无工具 runTurn，但通过独立 protocol 7 probe worker 执行，仍独立于实际会话。Pi 公共随包目录由独立 protocol 7 catalog worker 提供，不携带连接凭据，也不把目录候选当作连接可用性证据。legacy 流式网络 future 已接入取消，覆盖首包、SSE、JSON 与错误正文静默等待。
 
 自 2026-09-26 起，z-pet 自有的全部 native HTTP 响应读取由 `src-tauri/src/commands/ai/response_budget.rs` 统一限制（`MAX_RESPONSE_BODY_BYTES = 4 MiB`）：native provider 成功 / 错误响应、Responses SSE 累积、连接测试与模型发现先校验 `Content-Length` 再按 chunk 累计，超限返回 `response-byte-limit` causeCode 或退回状态码分类，不保留完整响应内容（见 [ZP-2026-0017](../../tasks/done/ZP-2026-0017-native-ai-response-budget.md)）。genai 层的解析内容预算仍为 4 MiB；但 `genai` SDK 内部原始 HTTP body、错误 body 的读取仍缺乏前置字节上限。SDK 使用 `reqwest 0.13`，现有 native adapter 仍使用 `0.12`，暂时共存；新增 TLS / 压缩依赖需纳入后续打包验证。
 
@@ -95,7 +97,9 @@ Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作�
 
 三条路线都记录凭据解析后的 `request-assembled` 和归一化回复。`backend-selected` 表达请求前后端选择；`native-http` 附带固定 `fallbackReason`，CLI 默认汇总后端与原因计数，缺失原因标记为 `unrecorded`（非流式不在此采集范围）。legacy HTTP 额外记录实际 `request-body`、HTTP 错误和非流式响应正文；Pi 的 `worker-diagnostic` 包含 `provider.request` 实际 SDK 请求以及 HTTP 错误预览。genai 提供应用组装输入、可提取的 HTTP / SDK 错误详情与归一化回复，不承诺最终 wire request。原始 SSE 不逐 token 保存，回复先合并再脱敏。诊断文件的限额不替代上游 SDK 网络读取预算。
 
-正文与工具上下文属于私人开发证据，凭据脱敏、图片省略，普通低敏 SQLite 和剪贴板导出不读取它们。浏览器 / SDK fallback、非流式 `ai_complete_text_chat` 不在本次详细日志范围内。文件位置、7 天 / 200 请求 / 64 MiB / 单请求 4 MiB 预算、截断解释与 `npm run ops:chat-diagnostics -- --latest` 用法统一见 [本机诊断架构](../local-diagnostics.done.md)。
+连接测试与 auth-status 现有独立 requestId 和请求终态；选中 Pi 时 operation worker 的实际 SDK 请求、HTTP 错误、reasoning 选择、终态与可见文本是否存在进入相同私有 stderr 通道。stdout 仍只有业务协议，取消与错误路径回收 worker 并有界排空 stderr。固定 16-token probe 不因推理预算耗尽而增加上限或把空文本视为成功；目录声明 reasoning off 不受支持时使用 provider default，并记录这一事实，不冒充已关闭推理。
+
+正文与工具上下文属于私人开发证据，凭据脱敏、图片省略，普通低敏 SQLite 和剪贴板导出不读取它们。浏览器 / SDK fallback、非流式 `ai_complete_text_chat` 不在本次详细日志范围内；旧 native 连接测试仅有外层阶段，不具有 Pi worker 的最终 wire 证据。文件位置、7 天 / 200 请求 / 64 MiB / 单请求 4 MiB 预算、截断解释与 `npm run ops:chat-diagnostics -- --latest` 用法统一见 [本机诊断架构](../local-diagnostics.done.md)。
 
 ### Provider Registry
 

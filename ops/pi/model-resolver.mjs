@@ -64,7 +64,7 @@ export function resolveModelRoute(input) {
       ? "provider-mismatch"
       : hasUnsupportedApiFormat
         ? "unsupported-api"
-        : !isApiCompatible(apiFormat, preset?.api)
+        : !isApiCompatible(apiFormat, preset?.api, preset?.id)
           ? "unsupported-api"
           : providerId === "openai-compatible" && !baseURL
             ? "missing-base-url"
@@ -124,8 +124,13 @@ function resolvePiApi(apiFormat, fallback) {
   return apiFormat === "openai-chat-completions" ? "openai-completions" : fallback;
 }
 
-function isApiCompatible(apiFormat, api) {
+function isApiCompatible(apiFormat, api, servicePresetId) {
   if (!api || apiFormat === "ai-sdk-adapter-fallback") return true;
+  // An explicit model override changes only the API, never its connection,
+  // credential scope, model id or endpoint. Other protocols stay outside P2b.
+  if (["openai", "xai", "custom-openai-compatible"].includes(servicePresetId)
+    && ["openai-responses", "openai-chat-completions"].includes(apiFormat)
+    && ["openai-responses", "openai-completions"].includes(api)) return true;
   return (apiFormat === "openai-responses" && api === "openai-responses")
     || (apiFormat === "openai-chat-completions" && api === "openai-completions")
     || (apiFormat === "anthropic-messages" && api === "anthropic-messages")

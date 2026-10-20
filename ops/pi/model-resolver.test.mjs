@@ -110,6 +110,16 @@ describe("Pi model resolver", () => {
     });
   });
 
+  it.each([
+    ["openai", "openai", "openai-chat-completions", "openai-completions"],
+    ["xai", "openai-compatible", "openai-chat-completions", "openai-completions"],
+    ["custom-openai-compatible", "openai-compatible", "openai-responses", "openai-responses"],
+  ])("preserves an explicit %s model protocol override", (servicePresetId, providerId, apiFormat, api) => {
+    const route = resolveModelRoute({ servicePresetId, providerId, apiFormat, modelId: "exact-model", baseURL: "https://exact.example/v1" });
+    expect(route.reason).toBeUndefined();
+    expect(route).toMatchObject({ modelId: "exact-model", wireModelId: "exact-model", baseURL: "https://exact.example/v1", api });
+  });
+
   it("rejects an unknown explicit API instead of silently changing protocol", () => {
     expect(resolveModelRoute({
       servicePresetId: "deepseek",

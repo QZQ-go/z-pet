@@ -16,10 +16,14 @@ export async function readBundledCatalogData() {
 
 export function resolveCatalogModelMetadata(request, catalogData = {}) {
   const binding = getModelBinding(request?.servicePresetId);
-  if (!binding?.catalogProviderId || binding.api !== "openai-completions") return undefined;
+  const api = request?.api ?? binding?.api;
+  if (!binding?.catalogProviderId || !["openai-completions", "openai-responses"].includes(api)) return undefined;
   const model = catalogData?.providers?.[binding.catalogProviderId]?.find?.((candidate) =>
-    candidate?.id === request.model && candidate?.provider === binding.catalogProviderId && candidate?.api === binding.api);
+    candidate?.id === request.model && candidate?.provider === binding.catalogProviderId && candidate?.api === api);
   if (!model) return undefined;
+  // Responses metadata is executable compatibility policy: never apply the
+  // official profile to a user-overridden proxy merely because ids match.
+  if (api === "openai-responses" && model.baseUrl !== request.baseUrl) return undefined;
   const metadata = {};
   if (typeof model.reasoning === "boolean") metadata.reasoning = model.reasoning;
   const compat = boundedCompat(model.compat);

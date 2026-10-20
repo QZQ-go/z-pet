@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-19（ZP-2026-0129 P1：公共目录候选与连接级发现分层）
+> 最后更新：2026-10-20（ZP-2026-0129：显式 Pi Responses probe 与认证状态投影）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -126,6 +126,8 @@ UI 新建服务生成独立 id 与连接级 `credentialRef`；追加模型必须
 
 Native `ai_has_chat_credential` 复用当前聊天的本机连接级凭据 / 旧 provider key fallback 查找，只返回 boolean，读取失败只返回固定错误；不读取其他账号密钥给 UI、不联网测试、不返回 key 或原始异常。当前 native 路径的存在性检查与实际本机凭据解析一致；服务预设 `optional / none` 不要求凭据存在。发送、重试、重新生成和编辑重发共用前置检查，在写入消息与触发 thinking 前阻断已知不可用配置。
 
+`ai_get_auth_status` 另通过独立 protocol 7 worker 返回连接级 `configured` / `missing` / `unavailable`、认证类型和非敏感 binding 摘要。选中 Pi 的 Chat / Responses 路线可将当前连接 Key 经一次性 stdin 放入临时 provider-scoped store，调用 Pi `checkAuth()`；`none` 不转发 Key，不读取环境或其他账号凭据。未选中 Pi 时保留宿主已解析的凭据状态，不因 worker 未拿到 Key 错报 missing。这不是联网认证或生成成功证据，也不替代最小 probe。
+
 App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊天在返回窗口和提交前刷新。旧异步凭据检查用 revision 隔离；配置失效时保留草稿与历史。已有 app store 的空配置是用户事实，不再从遗留 localStorage 复活连接；旧 `activeConfigurationId` 迁移为最近使用选择，旧显式未选择状态也须保留。删除连接或模型时清理失效的 app 默认 / 最近使用 / 标题模型引用，已有会话仍保留原引用并提示重选，不能自动复活或替换该选择。
 
 控制台订阅同一设置存储的变化，排队刷新模型总览与连接列表；有效的搜索 / 筛选、滚动、焦点和打开的编辑草稿保留。外部变化使筛选目标失效时回落到有效范围，不能用旧列表覆盖新的连接事实。
@@ -153,12 +155,15 @@ ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` �
 测试请求要求：
 
 - 通过 AI Gateway 或 Tauri native command 发起，不能从 UI 直接拼 provider 请求。
+- 显式选中 Pi 的 Chat / Responses 路线通过独立 protocol 7 probe worker，复用聊天与标题的连接 resolver、模型 ID、协议、endpoint 和临时凭据 store；其余保留现有路线。Responses 此时仍需显式 Pi，不改变默认后端。Pi probe 只发一次固定 prompt，请求预算严格为 16，关闭全部工具，不自动改模型、重试 endpoint 或跨后端重放。
 - 使用当前 provider settings、当前连接 credential ref 和 credential store。
 - 使用当前 service preset 推导出的 credential policy 判断是否必须提供密钥；无需密钥的本地兼容服务可以跳过 credential lookup 并继续执行 native 诊断。
 - 请求 payload 尽量小，避免消耗大量 token。
 - 测试成功需取得有效生成证据，不能仅证明请求受理。SDK fallback 消费流到结束，首块后立即失败不会报成功（ZP-2026-0089）；native chat-completions 有界读取正文并检查非空文本。原生 Responses（ZP-2026-0113）固定非流式，复用 `response_budget` 的 4 MiB 字节上限读完并解析 JSON，要求无生成错误且有非空 assistant 文本：接受 `completed`，或 `incomplete_details.reason == "max_output_tokens"` 的 `incomplete`；兼容顶层 `output_text` 也必须满足终态条件。非终态、未知 / 缺失 status、content_filter、空文本、reasoning-only、refusal-only、坏 JSON、超限、提前 EOF 均失败，不因 2xx 或部分文本记录为已验证。本切片仅证明最小文本生成；16 token 全用在 reasoning 导致失败不表示模型永久不可聊天。Messages / GenerateContent 仍仅按 HTTP 2xx 判成功，不能据此宣称已验证生成终态。
 - SDK 排空由 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）兜底；native 每个候选 HTTP 请求（含 Responses body 读取）由 Rust `AI_CONNECTION_TEST_TIMEOUT`（10s）约束，候选重试没有共享的 10s 总时限。Responses headers 后挂起归 `request-timeout`，成功正文超限 / 无有效生成证据归已有 `provider-unavailable`；保留 HTTP status 与非 2xx 既有分类，不返回 provider 原始正文或凭据。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
+- Pi Responses 以流式 SDK 的完整终态为证据，沿用原生 Responses 的成功语义：事件与 status 一致，且有非空 assistant `output_text` 的 `completed`，或 `max_output_tokens` 导致的 `incomplete`。重复 / 终态后事件、缺失 status、queued / in_progress、refusal-only、reasoning-only 和 user echo 均不能验证成功。公开 SDK hook 要求最终 payload 仍有合法的 16-token 预算；上游认证推断若移除预算，失败关闭，不以无上限请求代替。
+- Pi ready 上限 5 秒，probe 执行上限 30 秒；取消和超时回收 worker，并有界排空私有诊断 stderr。若目录明确声明 reasoning off 不受支持，probe 省略显式 reasoning 并记录 provider default，避免 SDK 自动升级 off；不保证 16 token 内一定出现可见文本。实现与 fixture 不替代各服务商的真实 probe 验收。
 - 控制台第一层只展示普通摘要和下一步建议，例如“连接正常”“缺少 API Key”“API Key 无效”“模型不可用”“服务暂不可用”“请求超时”；provider、model、兼容模式、endpoint、credential source 和 HTTP status 放入折叠诊断详情。
 - 诊断详情可展示由应用生成的脱敏结构化摘要，字段只能来自下列允许清单和桌宠能力摘要，不能展示 provider 原始响应或任何 secret；复制 / 导出动作统一由控制台诊断页的 `导出诊断` 承接，普通 AI 设置页不保留局部复制按钮。
 

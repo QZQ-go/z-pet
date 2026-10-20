@@ -71,11 +71,12 @@ fn test_image_part(index: usize) -> AiChatMessagePart {
 // `open-ai-models` 会让真实控制台刷新全部被反序列化拒绝（发行 E2E 捕获）。
 #[test]
 fn model_discovery_config_accepts_frontend_wire_tags() {
-    let frontend = serde_json::from_str::<AiModelDiscoveryConfig>(
-        r#"{"type":"openai-models"}"#,
-    )
-    .expect("frontend wire tag must deserialize");
-    assert!(matches!(frontend, AiModelDiscoveryConfig::OpenAiModels { path: None }));
+    let frontend = serde_json::from_str::<AiModelDiscoveryConfig>(r#"{"type":"openai-models"}"#)
+        .expect("frontend wire tag must deserialize");
+    assert!(matches!(
+        frontend,
+        AiModelDiscoveryConfig::OpenAiModels { path: None }
+    ));
 
     let with_path = serde_json::from_str::<AiModelDiscoveryConfig>(
         r#"{"type":"openai-models","path":"/models"}"#,
@@ -86,15 +87,19 @@ fn model_discovery_config_accepts_frontend_wire_tags() {
         AiModelDiscoveryConfig::OpenAiModels { path: Some(_) }
     ));
 
-    let legacy = serde_json::from_str::<AiModelDiscoveryConfig>(
-        r#"{"type":"open-ai-models"}"#,
-    )
-    .expect("legacy kebab-case tag stays accepted as alias");
-    assert!(matches!(legacy, AiModelDiscoveryConfig::OpenAiModels { path: None }));
+    let legacy = serde_json::from_str::<AiModelDiscoveryConfig>(r#"{"type":"open-ai-models"}"#)
+        .expect("legacy kebab-case tag stays accepted as alias");
+    assert!(matches!(
+        legacy,
+        AiModelDiscoveryConfig::OpenAiModels { path: None }
+    ));
 
     let none = serde_json::from_str::<AiModelDiscoveryConfig>(r#"{"type":"none"}"#)
         .expect("none tag must deserialize");
-    assert!(matches!(none, AiModelDiscoveryConfig::None { reason: None }));
+    assert!(matches!(
+        none,
+        AiModelDiscoveryConfig::None { reason: None }
+    ));
 }
 
 #[test]
@@ -268,7 +273,7 @@ fn native_chat_without_openai_base_url_fails_with_missing_base_url() {
 #[test]
 fn connection_test_without_openai_base_url_reports_missing_base_url() {
     for api_format in ["openai-chat-completions", "openai-responses"] {
-        let diagnostic = tauri::async_runtime::block_on(ai_test_connection(
+        let diagnostic = tauri::async_runtime::block_on(connection_tests::ai_test_connection(
             "openai-compatible".to_string(),
             "llama3.2".to_string(),
             Some(api_format.to_string()),
@@ -2262,7 +2267,7 @@ fn local_connection_test_allows_missing_credentials_when_policy_is_none() {
         );
     });
 
-    let diagnostic = tauri::async_runtime::block_on(ai_test_connection(
+    let diagnostic = tauri::async_runtime::block_on(connection_tests::ai_test_connection(
         "openai-compatible".to_string(),
         "llama3.2".to_string(),
         Some("openai-chat-completions".to_string()),
@@ -4098,4 +4103,38 @@ fn read_http_request_without_body(stream: &mut TcpStream) -> RawHttpRequest {
 
 fn find_header_end(buffer: &[u8]) -> Option<usize> {
     buffer.windows(4).position(|window| window == b"\r\n\r\n")
+}
+
+#[test]
+fn official_openai_explicit_protocol_keeps_sdk_root_without_changing_default() {
+    for format in ["openai-responses", "openai-chat-completions"] {
+        let (provider, requested, base, legacy) = normalize_legacy_ai_provider_input(
+            "openai".to_string(),
+            Some(format.to_string()),
+            None,
+        );
+        assert_eq!(provider, "openai");
+        assert_eq!(resolve_native_ai_api_format(&provider, requested), format);
+        assert_eq!(base.as_deref(), Some("https://api.openai.com/v1"));
+        assert!(legacy.is_none());
+        let (_, _, custom_base, _) = normalize_legacy_ai_provider_input(
+            "openai".to_string(),
+            Some(format.to_string()),
+            Some("https://custom.test/v1".to_string()),
+        );
+        assert_eq!(custom_base.as_deref(), Some("https://custom.test/v1"));
+    }
+    let (provider, requested, base, _) =
+        normalize_legacy_ai_provider_input("openai".to_string(), None, None);
+    assert_eq!(
+        resolve_native_ai_api_format(&provider, requested),
+        "ai-sdk-adapter-fallback"
+    );
+    assert!(base.is_none());
+    let (_, _, custom_base, _) = normalize_legacy_ai_provider_input(
+        "openai-compatible".to_string(),
+        Some("openai-responses".to_string()),
+        None,
+    );
+    assert!(custom_base.is_none());
 }

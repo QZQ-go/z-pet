@@ -87,11 +87,14 @@ describe("Pi executor", () => {
     expect(() => validateRequest({ ...input(), maxOutputTokens: 8193 })).toThrow("invalid-request");
   });
 
-  it("does not silently run a Responses preset through the Chat worker", async () => {
-    const fetchImpl = vi.fn(async () => response(delta("must-not-run") + done));
+  it("does not silently accept Chat wire from a Responses preset", async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      expect(String(url)).toBe(`${input().baseUrl}/responses`);
+      return response(delta("must-not-run") + done);
+    });
     await expect(runTurn({ ...input(), servicePresetId: "xai" }, () => {}, { fetchImpl }))
-      .resolves.toEqual({ type: "error", kind: "unsupported-capability" });
-    expect(fetchImpl).not.toHaveBeenCalled();
+      .resolves.toEqual({ type: "error", kind: "provider-unavailable" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an unknown preset before constructing a provider request", async () => {

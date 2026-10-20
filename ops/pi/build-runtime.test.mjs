@@ -7,6 +7,7 @@ import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildRuntime } from "./build-runtime.mjs";
+import { responsesTextStream } from "./responses-fixture.mjs";
 
 const fixture = `import assert from "node:assert/strict";
 let calls = 0;
@@ -26,10 +27,10 @@ globalThis.fetch = async (url, init) => {
 process.on("exit", () => process.stderr.write(JSON.stringify({ maxRssKiB: process.resourceUsage().maxRSS })));
 `;
 
-function runWorker(directory, fileTools = false, requestPatch = {}) {
+function runWorker(directory, fileTools = false, requestPatch = {}, fixtureName = "fixture.mjs") {
   return new Promise((resolve, reject) => {
     const started = performance.now();
-    const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(directory, "fixture.mjs")).href, path.join(directory, "pi", "worker.mjs")], {
+    const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(directory, fixtureName)).href, path.join(directory, "pi", "worker.mjs")], {
       cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "",
         ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } : {}) },
       windowsHide: true,
@@ -70,11 +71,11 @@ function runWorker(directory, fileTools = false, requestPatch = {}) {
   });
 }
 
-function runCatalogWorker(directory, request) {
+function runCatalogWorker(directory, request, entrypoint = "model-catalog-worker.mjs", fixtureName, detailed = false) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(directory, "pi", "model-catalog-worker.mjs")], {
+    const child = spawn(process.execPath, [...(fixtureName ? ["--import", pathToFileURL(path.join(directory, fixtureName)).href] : []), path.join(directory, "pi", entrypoint)], {
       cwd: directory,
-      env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "" },
+      env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "", ...(detailed ? { ZPET_CHAT_DIAGNOSTICS: "detailed" } : {}) },
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -100,6 +101,18 @@ describe("Pi resource distribution", () => {
     directory = await mkdtemp(path.join(tmpdir(), "z-pet standalone pi "));
     built = await buildRuntime({ outputDirectory: path.join(directory, "pi") });
     await writeFile(path.join(directory, "fixture.mjs"), fixture);
+    await writeFile(path.join(directory, "responses-fixture.mjs"), `
+      import assert from "node:assert/strict";
+      globalThis.fetch = async (url, init) => {
+        assert.equal(String(url), "https://responses.example/v1/responses");
+        assert.equal(new Headers(init.headers).get("authorization"), null);
+        const body = JSON.parse(init.body);
+        assert.equal(body.max_output_tokens, 16);
+        assert.equal(body.model, "exact-model");
+        assert.equal(body.tools, undefined);
+        return new Response(${JSON.stringify(responsesTextStream("standalone Responses 😊"))}, { headers: { "content-type": "text/event-stream" } });
+      };
+    `);
   });
   afterAll(async () => { await rm(directory, { recursive: true, force: true }); });
 
@@ -171,6 +184,24 @@ describe("Pi resource distribution", () => {
     });
     expect(frames).toHaveLength(2);
     expect(frames[1].event.result.models.length).toBeGreaterThan(0);
+  });
+
+  it("runs the packaged Responses chat and probe outside the checkout", async () => {
+    const route = { providerId: "openai-compatible", servicePresetId: "custom-openai-compatible", apiFormat: "openai-responses", credentialPolicy: "none", model: "exact-model", apiKey: "never-send-key" };
+    const chat = await runWorker(directory, false, { ...route, baseUrl: "https://responses.example/v1", maxOutputTokens: 16 }, "responses-fixture.mjs");
+    expect(chat.code, JSON.stringify(chat)).toBe(0);
+    expect(chat.frames.at(-1).event).toEqual({ type: "completed" });
+    expect(chat.frames.filter((frame) => frame.event.type === "text-delta").map((frame) => frame.event.delta).join("")).toBe("standalone Responses 😊");
+    expect(chat.stderr).toBe("");
+    const probe = await runCatalogWorker(directory, { ...route, baseURL: "https://responses.example/v1", version: 7, operation: "probe", requestId: "packaged-responses-probe" }, "probe-worker.mjs", "responses-fixture.mjs", true);
+    expect(probe.code, probe.stderr).toBe(0);
+    const frames = probe.stdout.trim().split("\n").map(JSON.parse);
+    expect(frames).toHaveLength(2);
+    expect(frames.at(-1).event).toMatchObject({ type: "operation-result", result: { status: "completed", hasAssistantText: true } });
+    const diagnostic = probe.stderr.trim().split("\n").map(JSON.parse);
+    expect(diagnostic.find((event) => event.stage === "provider.request").detail).toMatchObject({ endpoint: { operation: "responses" }, body: { max_output_tokens: 16 } });
+    expect(diagnostic.at(-1).stage).toBe("operation.completed");
+    expect(probe.stdout + probe.stderr).not.toContain("never-send-key");
   });
 
   it.each([

@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-10-19（ZP-2026-0129 P1/P2a：公共目录与 operation worker 契约基础）
+> 最后更新：2026-10-20（ZP-2026-0129 P2a/P2b：operation 详细诊断与显式 Pi Responses 文本切片）
 
 ## 所有权与支持范围
 
@@ -14,15 +14,17 @@ Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Age
 
 | 能力 | 执行归属 |
 | --- | --- |
-| 官方 OpenCode Go 根地址、Chat Completions、`deepseek-flash` / `kimi-k3` 文本聊天 | 启用 Pi 时走 Pi；关闭时走现有 native |
-| 上述路由的非流式标题 | 收集同一 Pi 流；始终无文件工具权限 |
+| 已匹配连接的 Chat Completions 纯文本聊天 | 原有 auto 助理选择不变；显式 Pi 走 Pi，显式 native 可回滚 |
+| OpenAI / xAI / 自定义兼容连接的显式 Responses 纯文本路线 | 显式选择 Pi 时走共享 worker；不改为 auto 默认，不替代 OpenAI 原有默认 SDK 路线；OpenRouter 默认仍为 Chat |
+| 上述路由的非流式标题 | 收集同一 Pi 流；文件、搜索、应用和桌宠动作工具全部关闭 |
 | 图片请求 | Pi 尚未验收；请求前选择现有 native / genai，仍服从 Gateway 模型视觉能力门控 |
 | 结构化桌宠动作工具 | 受支持平台 debug、`pet-chat`、显式 Pi 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
 | assistant emoji 表情反馈 | 继续由 z-pet Gateway 归一化并交给受控动作入口 |
 | Pi 随包公共模型目录 | 由构建期 Pi provider 快照和独立 protocol 7 catalog worker 提供；无凭据、无 provider 网络请求，只返回有界分页目录，不改变用户成员或默认模型 |
-| 连接测试、连接级模型发现 | 继续由 native provider 实现；probe 使用当前连接、模型、endpoint 和认证，连接成功不等于 Node 环境可用 |
+| 连接测试与认证状态 | Pi 选中路线共用 resolver、临时凭据 store 和 protocol 7 probe/auth-status；其余保留原执行入口，连接成功不等于 Node 环境可用 |
+| 连接级模型发现 | 保留当前 `/models` 实现，不因 Pi 静态目录而删除 |
 | 其他供应商、模型、API 格式 | 既有路由，不因 Pi SDK 的支持列表扩大承诺 |
-| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId、OpenAI / OpenRouter / OpenAI-compatible Chat Completions 纯文本路线与受支持 Node；自动启用正式原生 broker |
+| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId、受支持纯文本路线与 Node 使用正式原生 broker；Chat Completions 原有 auto 条件不变，Responses 仍要求显式 Pi，不扩大默认启用范围 |
 
 这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_request` 在流式和非流式两个入口一致使用；通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。现有 genai 是关闭 Pi 后的回退及图片路径；扩大 Pi 范围时，应以验收矩阵为单位移除对应旧实现，不再添加第三套同能力默认分支。
 
@@ -65,15 +67,21 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 ## 请求与进程生命周期
 
-每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
+每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求或 Pi operation 开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
 
 模型活跃等待预算 120 秒，native 审批与工具 RPC 等待不消耗这项预算；Node 版本探测另有限时 3 秒且包含在请求时限内。请求 512 KiB / 128 消息；普通帧 64 KiB，工具调用帧 2 MiB（容纳写入参数的 JSON 转义）；累计输出 4 MiB / 32768 帧；每模型回复 8192 tokens。协议 v6 显式声明 webSearch 与 appTools；文件 / 终端 / 搜索 / 应用工具 RPC 共享工作预算，搜索另限 8 次，桌宠动作 RPC 独立计数，`suggest_pet_action` 最多一次且不能消耗或扩张文件预算。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
 
 公共目录查询使用独立的 protocol v7 worker，不复用聊天协议或 provider 凭据。宿主发送 `catalog-list` 请求，最多携带 provider、service preset、api format、规整后的根地址、模型过滤和 cursor；worker 只读取构建期的 `model-catalog-data.json`，返回 SDK / catalog revision、binding 摘要和有界模型页。Tauri request registry 负责窗口关闭或取消时回收该 worker；坏 cursor、越界输入、协议 / manifest 不匹配和超出响应上限均失败关闭。目录候选是推荐事实，不能证明连接或账号权益，也不会自动加入模型池、修改默认值或覆盖用户 metadata。
 
-auth-status 与 probe 使用独立的 `operationProtocolVersion: 7` worker。Rust 宿主在 ready 阶段使用独立 5 秒上限，auth-status 执行上限 5 秒，probe 执行上限 30 秒，并要求恰好 ready + 一个 operation frame、requestId / operation 匹配、正常 EOF 和 exit 0；重复帧、额外 stdout、协议版本或结果形状错误失败关闭。合法请求失败只返回有限 `error` frame，未知错误归一为 `provider-unavailable`，不带 message、status 或 secret。auth-status 接收宿主压缩后的 `configured` / `missing` / `unavailable`，并在 Pi 接管的兼容 Chat 路线通过一次性 stdin 临时 provider-scoped CredentialStore 调用 `checkAuth()`；`none` 不转发 key。probe 复用协议 6 `runTurn`，固定 prompt、16-token、无工具、排空至非空文本且不继承环境 Key；自定义兼容路线显式传递 `credentialPolicy`，`none` 强制 keyless，默认 `ai_test_connection` 已接入同一 probe。聊天、标题、auth-status 与 probe 共享 `model-resolver.mjs` 的 provider/API/model 解析和认证策略；连接测试结果与有限 HTTP 状态写入低敏诊断摘要，operation worker 的详细 stderr / 完整 trace 仍待接入。当前 operation worker 契约基础不代表 P2a 产品闭环。
+auth-status 与 probe 使用独立的 `operationProtocolVersion: 7` worker。Rust 宿主在 ready 阶段使用独立 5 秒上限，auth-status 执行上限 5 秒，probe 执行上限 30 秒，并要求恰好 ready + 一个 operation frame、requestId / operation 匹配、正常 EOF 和成功退出；合法 error frame 需要对应 exit 1。重复帧、额外 stdout、协议版本或结果形状错误失败关闭。未知执行错误归一为 `provider-unavailable`；错误帧只可附带有界 HTTP status，不带原始 message 或 secret。取消、超时和协议错误回收子进程并有界排空 stderr。
 
-单请求的 operation / catalog helper 写完后显式释放 stdin，向 worker 发送 EOF；Tokio Unix `ChildStdin.shutdown()` 本身不关闭管道。无 preset 的旧兼容调用同样遵守显式 `credentialPolicy`，未提供时保留 legacy optional，固定套餐策略保持不受覆盖。2026-10-19 新版 macOS 调试包的 checkout 外自检、Go/DeepSeek 真实短文本及 Go 单次受控 worker 工具往返已通过；真实16-token probe仍失败，完整结果与 P2a 边界见 [脱敏验收报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。
+auth-status 接收宿主压缩后的 `configured` / `missing` / `unavailable`，并在 Pi 选中的 Chat / Responses 路线通过一次性 stdin 临时 provider-scoped CredentialStore 调用 `checkAuth()`；`none` 不转发 key。未选中 Pi 的路线保留宿主凭据状态，不把未传给 worker 的 key 判为缺失。probe 复用协议 6 `runTurn`，固定 prompt、16-token、无工具、排空至合法终态与非空 assistant 文本，且不继承环境 Key；自定义兼容路线传递 `credentialPolicy`，`none` 强制 keyless。`ai_test_connection` 在相同 Pi 选择条件下接入该 probe。聊天、标题、auth-status 与 probe 共用 `model-resolver.mjs`；v6 可携带 `providerId` / `apiFormat`，不猜测模型别名、不更换 endpoint 或认证目的地，执行失败不跨后端重放。
+
+Responses 由 Pi 公开 `openAIResponsesApi` 执行；公开 SDK hook 校验最终 payload 仍含有界 `max_output_tokens`，不自行拼接 wire。仅接受事件类型与 status 一致的 `completed`，或 `incomplete_details.reason == "max_output_tokens"` 的 `incomplete`；重复终态、终态后事件、缺失 / 非终态 status、provider error 均失败。probe 还要求 assistant `output_text`，拒绝 refusal-only、reasoning-only 和 user echo。显式模型 Chat 覆盖仍走 Chat；Responses 可执行目录元数据还要求快照 endpoint 精确匹配，不把官方 reasoning / compat 自动带到自定义代理。
+
+固定 probe 请求 reasoning off；若精确模型目录声明 `thinkingLevelMap.off == null`，省略显式 reasoning 并记录 `provider-default`，避免 Pi 把 off 自动升级为 low / max。该处理不冒充服务端已关闭推理，不增加预算，不接受空文本；推理模型仍可能耗尽 16 token。详细诊断已连接 operation stderr，但实现与 fixture 通过不等于所有 provider / 平台的 P2a/P2b 闭环。
+
+单请求的 operation / catalog helper 写完后显式释放 stdin，向 worker 发送 EOF；Tokio Unix `ChildStdin.shutdown()` 本身不关闭管道。无 preset 的旧兼容调用同样遵守显式 `credentialPolicy`，未提供时保留 legacy optional，固定套餐策略保持不受覆盖。2026-10-19 新版 macOS 调试包的 checkout 外自检、Go/DeepSeek 真实短文本及 Go 单次受控 worker 工具往返已通过；该次历史验收中的真实 16-token probe 失败；本次修复不改写旧结果，完整历史证据见 [脱敏验收报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。
 
 受控文件 / 终端 / 搜索工具调用在 native streaming 边界转换为 provider-neutral `chat-execution-started` / `chat-execution-ended`，一轮内使用短 execution ID 配对。聊天事件仅携带 `category: "work"` 与 `succeeded | failed | cancelled`；审批和文件路径通过当前 suite 的独立 assistant 快照展示。授权通过后才发送 started，拒绝与等待不冒充正在工作。每个已开始的调用在 broker 返回或取消后先发唯一 ended，再把脱敏结果送回 worker。`suggest_pet_action` 不产生 working lifecycle；合法参数被净化为带 `source: "pi-pet-feedback"` 的内部 stream chunk，Gateway 再补齐 conversation、message 和 suite identity。
 
@@ -89,9 +97,13 @@ auth-status 与 probe 使用独立的 `operationProtocolVersion: 7` worker。Rus
 
 ## 开发日志与错误归属
 
-debug 默认保存一次原生流式请求的独立详细日志；`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 关闭，release 不允许开启。宿主捕获启动 / 握手 / 协议 / 执行错误，并将 requestId、causeCode、failureStage 返回低敏 native summary；前端不认识的新内部 code 映射为 `unknown`，仍保留原因及 worker 阶段。
+2026-10-20 的 operation 诊断、Go / DeepSeek 固定预算 probe、显式 compatible Responses 实网切片和新版 macOS 工件证据见 [本轮验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。该报告明确区分 SDK / 宿主 / 应用包 worker 验证和未完成的专用 WebView、Windows、默认推广门禁。
+
+debug 默认保存原生流式请求及连接测试 / auth-status 的独立请求日志；Pi operation 的 requestId 与 worker 协议身份一致。`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 关闭正文采集，release 不允许开启。宿主捕获启动 / 握手 / 协议 / 执行错误，并将 requestId、causeCode、failureStage 返回低敏 native summary；前端不认识的新内部 code 映射为 `unknown`，仍保留原因及 worker 阶段。
 
 worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provider.response` 记录 HTTP 状态与耗时，`provider.response.error_body` 提供有字节上限的错误预览。错误兜底也会输出受限 worker 异常；stdout 不混入诊断。stderr 在原生日志中以 `stage: "worker-diagnostic"` 保存，worker 阶段位于 data.stage。日志采集有独立的事件 / 总量限额和截断标记，异常不能改变业务协议或聊天结果。
+
+operation 另外记录 `operation-start` / `operation-end`、worker ready / exit 与 `request-end`；worker `operation.request` / completed / exception 表达单请求生命周期。`agent.reasoning`、`agent.message_end` 和 Responses `provider.terminal` 记录请求的 reasoning 选择、实际终态及是否有可见文本，便于区分固定预算耗尽与 HTTP / 协议失败。SDK console 输出同样经过 stderr 脱敏边界，包含取消后的收尾阶段。连接测试旧 native 路线只有外层阶段，不能据此宣称其具备 Pi 的最终 wire 证据。
 
 凭据、Authorization 和敏感字段先由 worker 脱敏，再通过 native 日志的统一详细清洗；请求、回复与工具上下文仍属于私人数据。普通低敏 SQLite 和报告只收阶段 / 状态摘要。用 `npm run ops:chat-diagnostics -- --latest` 找到失败编号，再按 `--request <requestId> --details` 查看；文件路径、保留期及各后端覆盖边界见 [本机诊断架构](../local-diagnostics.done.md)。非流式标题请求不进入本次详细日志。
 

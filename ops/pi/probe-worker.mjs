@@ -15,7 +15,7 @@ export const PROBE_READY_FRAME = {
   event: { type: "ready", sdk: "1.3.0" },
 };
 
-const API_FORMATS = new Set(["openai-chat-completions", "ai-sdk-adapter-fallback"]);
+const API_FORMATS = new Set(["openai-responses", "openai-chat-completions", "ai-sdk-adapter-fallback"]);
 const AUTH_POLICIES = new Set(["required", "optional", "none"]);
 const REQUEST_KEYS = new Set([
   "version", "requestId", "operation", "providerId", "servicePresetId", "apiFormat", "baseURL", "model", "apiKey", "credentialPolicy",
@@ -50,11 +50,11 @@ export function validateProbeRequest(value) {
   };
 }
 
-export async function runProbe(request, { run = runTurn, fetchImpl, signal, catalogData } = {}) {
+export async function runProbe(request, { run = runTurn, fetchImpl, signal, catalogData, diagnostic } = {}) {
   request = validateProbeRequest(request);
   const route = resolveModelRoute({ ...request, modelId: request.model });
   if (route.reason) throw new Error(route.reason);
-  if (route.api !== "openai-completions") throw new Error("unsupported-capability");
+  if (!["openai-completions", "openai-responses"].includes(route.api)) throw new Error("unsupported-capability");
   if (route.authPolicy === "required" && !request.apiKey.trim()) throw new Error("missing-credential");
   const apiKey = route.authPolicy === "none" ? "" : request.apiKey;
   const activeSignal = signal ?? new AbortController().signal;
@@ -78,7 +78,9 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal, cata
     signal: activeSignal,
     fetchImpl,
     catalogData,
+    diagnostic,
     reasoning: "off",
+    requireAssistantOutputText: true,
     // Keep the operation's resolved route and credential policy intact when
     // it enters the shared turn executor. Without this, a keyless custom
     // preset is re-resolved from its binding and incorrectly becomes required.

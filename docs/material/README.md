@@ -24,6 +24,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 入库规则
 
+本轮运行时收敛证据：[Pi 诊断 / probe 闭环与 Responses 文本切片验收](./reports/pi-responses-slice-acceptance-2026-10-20.md)，记录固定 16-token 实网 probe、三次有预算 Responses 请求、macOS 工件和仍未覆盖的平台 / WebView 门禁。
+
 - 外部物料尽量保留来源 URL、获取时间、版本或哈希；不具备时不伪造完整元数据。
 - 原始资料与项目解释分离：物料文件本身不改写，项目结论写在任务或 KB 中并链接物料。
 - 个人信息、凭据、未脱敏 token 不入库；只保留脱敏摘要、哈希或安全存储引用。

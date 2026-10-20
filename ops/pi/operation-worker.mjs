@@ -1,3 +1,5 @@
+import { createDiagnosticWriter } from "./diagnostics.mjs";
+
 export const OPERATION_PROTOCOL_VERSION = 7;
 export const PI_SDK_VERSION = "1.3.0";
 export const MAX_OPERATION_REQUEST_BYTES = 64 * 1024;
@@ -61,11 +63,25 @@ export async function runOperationWorker({
   output = process.stdout,
   signal: externalSignal,
   deadlineMs = DEFAULT_OPERATION_DEADLINE_MS,
+  diagnostic = createDiagnosticWriter(),
+  captureConsole = input === process.stdin && output === process.stdout,
 } = {}) {
   if (typeof operation !== "string" || !operation || typeof validate !== "function" || typeof execute !== "function") {
     throw new Error("invalid-operation-worker");
   }
   if (!Number.isFinite(deadlineMs) || deadlineMs <= 0) throw new Error("invalid-operation-deadline");
+  const diagnose = (stage, detail) => {
+    try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Diagnostics remain optional. */ }
+  };
+  if (captureConsole) {
+    process.stderr.on("error", () => {});
+    // Provider SDK console output must not corrupt stdout or bypass redaction.
+    // This is a dedicated one-request child: keep the boundary through shutdown,
+    // including a dependency that resolves after cancellation.
+    for (const method of ["debug", "error", "info", "log", "warn", "dir", "trace"]) {
+      console[method] = (...values) => diagnose(`worker.console.${method}`, { values });
+    }
+  }
   const controller = new AbortController();
   const abort = () => controller.abort(externalSignal?.reason ?? new Error("operation-cancelled"));
   if (externalSignal?.aborted) abort();
@@ -86,11 +102,14 @@ export async function runOperationWorker({
     failIfAborted();
     if (request.operation !== operation) throw new Error("invalid-operation");
     acceptedRequest = request;
-    const result = await execute(request, { signal: controller.signal });
+    try { diagnostic?.registerSecret?.(request.apiKey); } catch { /* Optional sink. */ }
+    diagnose("operation.request", { operation, requestId: request.requestId, providerId: request.providerId, servicePresetId: request.servicePresetId, apiFormat: request.apiFormat, model: request.model ?? request.modelId });
+    const result = await execute(request, { signal: controller.signal, diagnostic });
     failIfAborted();
     const frame = operationResultFrame(request.requestId, operation, result);
     terminalStarted = true;
     await writeFrame(output, frame);
+    diagnose("operation.completed", { operation, requestId: request.requestId, status: result?.status });
     return frame;
   })();
   // A blocked input/provider must observe cancellation even if it never resolves.
@@ -104,6 +123,7 @@ export async function runOperationWorker({
   try {
     return await Promise.race([run, cancelled]);
   } catch (error) {
+    diagnose("operation.exception", { operation, requestId: acceptedRequest?.requestId, error });
     if (acceptedRequest && !terminalStarted) {
       terminalStarted = true;
       await writeFrame(output, operationErrorFrame(acceptedRequest.requestId, operation, error)).catch(() => {});

@@ -5,6 +5,21 @@ import { listAiProviders } from "./ai-provider-registry"
 import { resolveAiModelRoute, resolveAiTitleTaskModelRoute } from "./ai-model-routing"
 
 describe("AI model routing", () => {
+  test.each([
+    ["openai-responses", "native-openai-responses", "responses"],
+    ["openai-chat-completions", "native-openai-chat-completions", "chat-completions"],
+  ] as const)("preserves explicit OpenAI %s overrides through the host boundary", (apiFormat, transport, endpointKind) => {
+    expect(resolveAiModelRoute({
+      providerId: "openai",
+      modelId: "local-alias",
+      apiFormat: "ai-sdk-adapter-fallback",
+      model: { apiFormat, upstreamModelId: "provider/exact-model", supportsVision: true },
+    })).toMatchObject({
+      modelId: "provider/exact-model", apiFormat, transport, endpointKind,
+      usesNativeCredentialBoundary: true, vision: false,
+    })
+    expect(resolveAiModelRoute("openai", "local-alias")).toMatchObject({ transport: "sdk-openai" })
+  })
   test("keeps provider preset default API formats aligned with model routing", () => {
     for (const provider of listAiProviders()) {
       expect(resolveAiModelRoute(provider.id, provider.defaultModelId).apiFormat).toBe(provider.defaultApiFormat)

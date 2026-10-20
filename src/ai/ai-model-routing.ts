@@ -87,6 +87,15 @@ export function resolveAiModelRoute(
   const routeModelId = input.model?.upstreamModelId?.trim() || input.modelId
   apiFormat = input.model?.apiFormat ?? input.apiFormat
 
+  // Explicit protocol choices use the host credential boundary. Keep the
+  // unset / SDK default unchanged until the default-route rollout is accepted.
+  if (providerId === "openai" && apiFormat === "openai-responses") {
+    return createAiModelRoute(providerId, routeModelId, apiFormat, "native-openai-responses", "responses", true, false)
+  }
+  if (providerId === "openai" && apiFormat === "openai-chat-completions") {
+    return createAiModelRoute(providerId, routeModelId, apiFormat, "native-openai-chat-completions", "chat-completions", true, false)
+  }
+
   if (apiFormat === "openai-chat-completions" && providerId === "openai-compatible") {
     return createAiModelRoute(providerId, routeModelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true, getNativeRouteVisionCapability(input.model))
   }

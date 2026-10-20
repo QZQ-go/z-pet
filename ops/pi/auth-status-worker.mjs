@@ -2,6 +2,7 @@ import { catalogBindingSummary } from "./model-catalog-core.mjs";
 import { resolveModelRoute } from "./model-resolver.mjs";
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
 import {
   OPERATION_PROTOCOL_VERSION,
@@ -100,7 +101,7 @@ export function resolveAuthStatus(input) {
 }
 
 function piCheckRoute(route, request) {
-  return route.api === "openai-completions"
+  return ["openai-completions", "openai-responses"].includes(route.api)
     && !route.reason
     && route.authPolicy !== "none"
     && typeof request.baseURL === "string"
@@ -134,21 +135,21 @@ export async function resolveAuthStatusWithPi(input, { createModelsImpl = create
     id: request.modelId || "__auth-status__",
     name: request.modelId || "__auth-status__",
     provider: providerId,
-    api: "openai-completions",
+    api: route.api,
     baseUrl: request.baseURL,
     reasoning: false,
     input: ["text"],
     contextWindow: 32768,
     maxTokens: 8192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
+    ...(route.api === "openai-completions" ? { compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" } } : {}),
   };
   models.setProvider(createProvider({
     id: providerId,
     models: [model],
     baseUrl: request.baseURL,
     auth: { apiKey: createConnectionApiKeyAuth() },
-    api: openAICompletionsApi(),
+    api: route.api === "openai-responses" ? openAIResponsesApi() : openAICompletionsApi(),
   }));
   try {
     const auth = await models.checkAuth(providerId, { signal });

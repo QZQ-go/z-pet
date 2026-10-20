@@ -45,7 +45,24 @@ pub(super) async fn stream_request(
     app_tools: bool,
     base: Option<&str>,
 ) -> Result<(), StreamError> {
-    stream_request_with_preset(cancel, channel, request_id, model, key, messages, tools, task, pet_feedback, app_tools, base, None, None).await
+    stream_request_with_preset(
+        cancel,
+        channel,
+        request_id,
+        model,
+        key,
+        messages,
+        tools,
+        task,
+        pet_feedback,
+        app_tools,
+        base,
+        None,
+        None,
+        "openai-compatible",
+        "openai-chat-completions",
+    )
+    .await
 }
 
 pub(super) async fn stream_request_with_preset(
@@ -62,6 +79,8 @@ pub(super) async fn stream_request_with_preset(
     base: Option<&str>,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
+    provider_id: &str,
+    api_format: &str,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -73,7 +92,7 @@ pub(super) async fn stream_request_with_preset(
     let stream = tokio::select! {
         biased;
         _ = cancel.changed() => return Err(StreamError::Cancelled),
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_preset_and_policy(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, base, &context, service_preset_id, credential_policy)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, base, &context, service_preset_id, credential_policy, provider_id, api_format)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
     };
     forward_stream(cancel, channel, request_id, stream, task).await
 }
