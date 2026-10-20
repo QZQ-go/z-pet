@@ -24,7 +24,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-22 |
-| [ZP-2026-0129](./doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-10-22 |
+| [ZP-2026-0129](./doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-10-20 |
 | [ZP-2026-0119](./doing/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-14 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-12 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-08 |

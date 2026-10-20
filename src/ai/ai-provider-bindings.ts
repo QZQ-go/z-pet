@@ -96,7 +96,7 @@ export function resolveAiProviderBinding(input: {
       ? "unknown-preset"
       : validPresetId && input.providerId !== preset?.providerId
         ? "provider-mismatch"
-        : apiFormat !== "ai-sdk-adapter-fallback" && !isSupportedApiFormat(apiFormat, binding)
+        : apiFormat !== "ai-sdk-adapter-fallback" && !isSupportedApiFormat(apiFormat, binding, input.providerId)
           ? "unsupported-api"
           : input.providerId === "openai-compatible" && !baseURL
             ? "missing-base-url"
@@ -168,8 +168,16 @@ function resolvePiApi(apiFormat: AiApiFormat, fallback: AiPiApi): AiPiApi {
   return fallback
 }
 
-function isSupportedApiFormat(apiFormat: AiApiFormat, binding: AiProviderBinding): boolean {
+function isSupportedApiFormat(
+  apiFormat: AiApiFormat,
+  binding: AiProviderBinding,
+  providerId: AiTextStreamProviderId,
+): boolean {
   if (apiFormat === "ai-sdk-adapter-fallback") return true
+  // An openai-compatible connection accepts every wire format: the settings UI
+  // offers the single-model A/G protocol overrides per model, the connection
+  // carries an explicit user root, and the host route gate allows the same set.
+  if (providerId === "openai-compatible") return true
   if (["openai", "xai", "custom-openai-compatible"].includes(binding.servicePresetId)
     && ["openai-responses", "openai-chat-completions"].includes(apiFormat)
     && ["openai-responses", "openai-completions"].includes(binding.api)) return true

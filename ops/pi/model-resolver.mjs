@@ -63,7 +63,7 @@ export function resolveModelRoute(input) {
       ? "provider-mismatch"
       : hasUnsupportedApiFormat
         ? "unsupported-api"
-        : !isApiCompatible(apiFormat, preset?.api, preset?.id)
+        : !isApiCompatible(apiFormat, preset?.api, preset?.id, providerId)
           ? "unsupported-api"
           : providerId === "openai-compatible" && !baseURL
             ? "missing-base-url"
@@ -133,8 +133,13 @@ function resolvePiApi(apiFormat, fallback) {
   return apiFormat === "openai-chat-completions" ? "openai-completions" : fallback;
 }
 
-function isApiCompatible(apiFormat, api, servicePresetId) {
+function isApiCompatible(apiFormat, api, servicePresetId, providerId) {
   if (!api) return true;
+  // An openai-compatible connection accepts every wire format. The settings UI
+  // exposes the single-model A/G protocol overrides per model, the connection
+  // always carries a user-provided root, and the host route gate allows the
+  // same set — so the worker must not reject what the product can send.
+  if (providerId === "openai-compatible") return true;
   // An explicit model override changes only the API, never its connection,
   // credential scope, model id or endpoint. Other protocols stay outside P2b.
   if (["openai", "xai", "custom-openai-compatible"].includes(servicePresetId)

@@ -120,6 +120,27 @@ describe("Pi model resolver", () => {
     expect(route).toMatchObject({ modelId: "exact-model", wireModelId: "exact-model", baseURL: "https://exact.example/v1", api });
   });
 
+  it.each(["custom-openai-compatible", "deepseek", "opencode-go"])(
+    "accepts the single-model A/G override on the %s openai-compatible connection", (servicePresetId) => {
+      for (const [apiFormat, api] of [
+        ["anthropic-messages", "anthropic-messages"],
+        ["gemini-generate-content", "google-generative-ai"],
+      ]) {
+        const route = resolveModelRoute({ servicePresetId, providerId: "openai-compatible", apiFormat, modelId: "exact-model", baseURL: "https://exact.example/v1" });
+        expect(route.reason).toBeUndefined();
+        expect(route).toMatchObject({ apiFormat, api, baseURL: "https://exact.example/v1" });
+      }
+    });
+
+  it("keeps the branded preset protocol families closed to foreign overrides", () => {
+    expect(resolveModelRoute({
+      servicePresetId: "anthropic", providerId: "anthropic", apiFormat: "openai-responses", modelId: "claude-fixture", baseURL: "https://proxy.example/v1",
+    })).toMatchObject({ reason: "unsupported-api" });
+    expect(resolveModelRoute({
+      servicePresetId: "gemini", providerId: "gemini", apiFormat: "anthropic-messages", modelId: "gemini-fixture", baseURL: "https://proxy.example/v1",
+    })).toMatchObject({ reason: "unsupported-api" });
+  });
+
   it("rejects an unknown explicit API instead of silently changing protocol", () => {
     expect(resolveModelRoute({
       servicePresetId: "deepseek",

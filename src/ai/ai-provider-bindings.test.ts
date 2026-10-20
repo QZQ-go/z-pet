@@ -20,8 +20,24 @@ describe("Pi provider bindings (ZP-2026-0129 P1)", () => {
       })
     }
   })
-  test("covers every product preset exactly once", () => {
-    const bindings = listAiProviderBindings()
+  test("accepts the single-model A/G override on openai-compatible connections", () => {
+    for (const apiFormat of ["anthropic-messages", "gemini-generate-content"] as const) {
+      const result = resolveAiProviderBinding({ servicePresetId: "custom-openai-compatible", providerId: "openai-compatible", modelId: "exact/model", apiFormat, baseURL: "https://custom.example.test/v1" })
+      expect(result.reason).toBeUndefined()
+      expect(result).toMatchObject({
+        servicePresetId: "custom-openai-compatible",
+        wireModelId: "exact/model",
+        apiFormat,
+        api: apiFormat === "anthropic-messages" ? "anthropic-messages" : "google-generative-ai",
+        baseURL: "https://custom.example.test/v1",
+      })
+    }
+    // The branded presets keep their own protocol family.
+    expect(resolveAiProviderBinding({ servicePresetId: "gemini", providerId: "gemini", modelId: "gemini-2.5-flash", apiFormat: "openai-responses" }).reason).toBe("unsupported-api")
+    expect(resolveAiProviderBinding({ servicePresetId: "anthropic", providerId: "anthropic", modelId: "claude-sonnet-4-5", apiFormat: "openai-chat-completions" }).reason).toBe("unsupported-api")
+  })
+
+  test("covers every product preset exactly once", () => {    const bindings = listAiProviderBindings()
     expect(bindings.map((binding) => binding.servicePresetId)).toEqual([...AI_SERVICE_PRESET_IDS])
     expect(new Set(bindings.map((binding) => binding.servicePresetId)).size).toBe(26)
     expect(bindings.every((binding) => binding.endpointProfile && binding.authPolicy)).toBe(true)
