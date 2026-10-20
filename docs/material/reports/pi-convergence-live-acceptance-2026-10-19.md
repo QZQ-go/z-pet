@@ -4,6 +4,8 @@
 
 本轮验证 operation/auth-status/probe 基础、兼容 Chat 的真实文本与一次受控工具往返，并修复验收发现的路由、认证策略和原生 EOF 问题。P2a 仍未闭环，默认连接测试尚未迁入 Pi。
 
+这是 2026-10-19 的验收快照，记录当日提交前后的状态。2026-10-20 后续切片已将 Pi 已接管的兼容 Chat `ai_test_connection` 接入 protocol-7 probe，并让同范围 auth-status 通过一次性 stdin 临时 CredentialStore 调用 Pi `checkAuth()`；本报告中的“尚未”措辞仅适用于本快照时点。
+
 ## 环境与方法
 
 - macOS 27.0.1 / Apple Silicon；基于 `4608ef7291d535a2adf5b42acb39e5e55ff8a84d` 加本轮未提交工作区。

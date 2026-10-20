@@ -352,8 +352,8 @@ async fn run_operation_worker_at(
     }
 }
 
-/// Run the Pi auth-status operation without passing a secret into the worker.
-/// `credential_status` is the host-side read result, never the credential value.
+/// Run the Pi auth-status operation. A key, when present, is scoped to this
+/// one worker stdin request and never appears in the result or diagnostics.
 pub(super) async fn auth_status(
     request_id: &str,
     provider_id: &str,
@@ -363,6 +363,7 @@ pub(super) async fn auth_status(
     model_id: Option<&str>,
     credential_policy: &str,
     credential_status: &str,
+    api_key: Option<&str>,
 ) -> Result<Value, AiNativeChatError> {
     if request_id.trim() != request_id
         || request_id.is_empty()
@@ -371,6 +372,7 @@ pub(super) async fn auth_status(
         || provider_id.len() > 128
         || !matches!(credential_policy, "required" | "optional" | "none")
         || !matches!(credential_status, "configured" | "missing" | "unavailable")
+        || api_key.is_some_and(|value| value.len() > 4096)
     {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
@@ -395,6 +397,9 @@ pub(super) async fn auth_status(
         if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
             object.insert(key.to_string(), Value::String(value.to_string()));
         }
+    }
+    if let Some(api_key) = api_key {
+        object.insert("apiKey".to_string(), Value::String(api_key.to_string()));
     }
     let result = run_operation_worker(
         request_id,

@@ -1,5 +1,8 @@
 import { catalogBindingSummary } from "./model-catalog-core.mjs";
 import { resolveModelRoute } from "./model-resolver.mjs";
+import { createModels, createProvider } from "@earendil-works/pi-ai/models";
+import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
 import {
   OPERATION_PROTOCOL_VERSION,
   operationWorkerIsMain,
@@ -20,7 +23,7 @@ const AUTH_POLICIES = new Set(["required", "optional", "none"]);
 const CREDENTIAL_STATUSES = new Set(["configured", "missing", "unavailable"]);
 const REQUEST_KEYS = new Set([
   "version", "requestId", "operation", "providerId", "servicePresetId", "apiFormat", "baseURL", "modelId",
-  "credentialPolicy", "credentialStatus",
+  "credentialPolicy", "credentialStatus", "apiKey",
 ]);
 
 export const AUTH_STATUS_READY_FRAME = {
@@ -40,7 +43,8 @@ export function validateAuthStatusRequest(value) {
     || (value.baseURL !== undefined && (typeof value.baseURL !== "string" || value.baseURL.length > 2048 || !safeBaseURL(value.baseURL)))
     || (value.modelId !== undefined && (typeof value.modelId !== "string" || value.modelId.length > 256))
     || typeof value.credentialPolicy !== "string" || !AUTH_POLICIES.has(value.credentialPolicy)
-    || typeof value.credentialStatus !== "string" || !CREDENTIAL_STATUSES.has(value.credentialStatus)) {
+    || typeof value.credentialStatus !== "string" || !CREDENTIAL_STATUSES.has(value.credentialStatus)
+    || (value.apiKey !== undefined && (typeof value.apiKey !== "string" || value.apiKey.length > 4096 || value.credentialPolicy === "none"))) {
     throw new Error("invalid-auth-status-request");
   }
   return {
@@ -54,6 +58,7 @@ export function validateAuthStatusRequest(value) {
     ...(value.modelId !== undefined ? { modelId: value.modelId.trim() } : {}),
     credentialPolicy: value.credentialPolicy,
     credentialStatus: value.credentialStatus,
+    ...(value.apiKey !== undefined ? { apiKey: value.apiKey } : {}),
   };
 }
 
@@ -94,12 +99,71 @@ export function resolveAuthStatus(input) {
   };
 }
 
+function piCheckRoute(route, request) {
+  return route.api === "openai-completions"
+    && !route.reason
+    && route.authPolicy !== "none"
+    && typeof request.baseURL === "string"
+    && request.baseURL.length > 0
+    && request.credentialStatus === "configured"
+    && typeof request.apiKey === "string"
+    && request.apiKey.trim().length > 0;
+}
+
+export async function resolveAuthStatusWithPi(input, { createModelsImpl = createModels, signal } = {}) {
+  const request = validateAuthStatusRequest(input);
+  const result = resolveAuthStatus(request);
+  const route = resolveModelRoute({
+    ...request,
+    modelId: request.modelId || "__auth-status__",
+    credentialPolicy: request.credentialPolicy,
+    defaultBaseURL: request.baseURL,
+  });
+  if (!piCheckRoute(route, request)) return result;
+
+  const credentials = createConnectionCredentialStore("zpet-compatible", request.apiKey);
+  const models = createModelsImpl({
+    credentials,
+    authContext: {
+      env: async () => undefined,
+      fileExists: async () => false,
+    },
+  });
+  const model = {
+    id: request.modelId || "__auth-status__",
+    name: request.modelId || "__auth-status__",
+    provider: "zpet-compatible",
+    api: "openai-completions",
+    baseUrl: request.baseURL,
+    reasoning: false,
+    input: ["text"],
+    contextWindow: 32768,
+    maxTokens: 8192,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
+  };
+  models.setProvider(createProvider({
+    id: "zpet-compatible",
+    models: [model],
+    baseUrl: request.baseURL,
+    auth: { apiKey: createConnectionApiKeyAuth() },
+    api: openAICompletionsApi(),
+  }));
+  try {
+    const auth = await models.checkAuth("zpet-compatible", { signal });
+    if (auth) return result;
+    return { ...result, status: "missing", source: "connection", reason: "pi-auth-missing" };
+  } catch {
+    return { ...result, status: "unavailable", source: "unavailable", reason: "pi-auth-unavailable" };
+  }
+}
+
 export async function runAuthStatusWorker(options = {}) {
   return runOperationWorker({
     ...options,
     operation: AUTH_STATUS_OPERATION,
     validate: validateAuthStatusRequest,
-    execute: resolveAuthStatus,
+    execute: (request, context) => resolveAuthStatusWithPi(request, { signal: context.signal }),
   });
 }
 

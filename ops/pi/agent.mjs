@@ -5,6 +5,7 @@ import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
+import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
 
 export const PROTOCOL_VERSION = 6;
 export const MAX_REQUEST_BYTES = 512 * 1024;
@@ -188,12 +189,16 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
     ...(catalogModel ?? {}),
   };
-  const { createModels, createProvider, envApiKeyAuth, getCurrentTools } = await import("@earendil-works/pi-ai");
-  const models = createModels({ authContext: { env: {} } });
+  const { createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
+  const credentials = createConnectionCredentialStore(model.provider, request.apiKey);
+  const models = createModels({
+    credentials,
+    authContext: { env: async () => undefined, fileExists: async () => false },
+  });
   // A user-configured compatible endpoint has no Pi catalog identity. Register it through Pi's
   // provider factory; SDK wire behavior and auth resolution still stay inside Models.
   models.setProvider(createProvider({ id: model.provider, models: [model],
-    auth: { apiKey: envApiKeyAuth("Connection API key", []) }, api: openAICompletionsApi() }));
+    auth: { apiKey: createConnectionApiKeyAuth({ allowKeyless: true }) }, api: openAICompletionsApi() }));
   const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
     if (message.role === "user") return { ...message, timestamp: Date.now() };
     return {
@@ -292,7 +297,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           timestamp: Date.now(),
         }] };
       return models.streamSimple(selected, availableContext, {
-        ...options, ...(reasoning ? { reasoning } : {}), apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
+        ...options, ...(reasoning ? { reasoning } : {}), env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
         headers: { ...(request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
         fetch: async (url, init) => {
           const headers = new Headers(init?.headers);

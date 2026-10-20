@@ -5,6 +5,7 @@ import {
   AUTH_STATUS_PROTOCOL_VERSION,
   AUTH_STATUS_READY_FRAME,
   resolveAuthStatus,
+  resolveAuthStatusWithPi,
   runAuthStatusWorker,
   validateAuthStatusRequest,
 } from "./auth-status-worker.mjs";
@@ -80,10 +81,48 @@ describe("Pi auth-status operation", () => {
     });
   });
 
-  it("rejects secret-shaped and unknown input fields", () => {
-    expect(() => validateAuthStatusRequest({ ...request(), apiKey: "must-not-enter" })).toThrow("invalid-auth-status-request");
+  it("accepts a bounded worker-scoped key and rejects unknown secret fields", () => {
+    expect(validateAuthStatusRequest({ ...request(), apiKey: "worker-scoped-key" })).toMatchObject({ apiKey: "worker-scoped-key" });
+    expect(() => validateAuthStatusRequest({ ...request(), apiKey: "x".repeat(4097) })).toThrow("invalid-auth-status-request");
     expect(() => validateAuthStatusRequest({ ...request(), authorization: "Bearer must-not-enter" })).toThrow("invalid-auth-status-request");
     expect(() => validateAuthStatusRequest({ ...request(), credentialStatus: "unknown" })).toThrow("invalid-auth-status-request");
+  });
+
+  it("uses Pi checkAuth with a temporary provider-scoped store and redacts the key from the result", async () => {
+    let checkedProvider;
+    let checkedCredential;
+    const result = await resolveAuthStatusWithPi(
+      request({ credentialStatus: "configured", apiKey: "worker-scoped-key" }),
+      {
+        createModelsImpl: ({ credentials }) => ({
+          setProvider: (provider) => { checkedProvider = provider; },
+          checkAuth: async (providerId) => {
+            checkedCredential = await credentials.read(providerId);
+            return checkedCredential ? { type: "api_key", source: "stored credential" } : undefined;
+          },
+        }),
+      },
+    );
+    expect(checkedProvider).toMatchObject({ id: "zpet-compatible", baseUrl: "https://provider.example/v1" });
+    expect(checkedCredential).toEqual({ type: "api_key", key: "worker-scoped-key" });
+    expect(result).toMatchObject({ status: "configured", source: "connection" });
+    expect(JSON.stringify(result)).not.toContain("worker-scoped-key");
+  });
+
+  it("does not pass a stored key to Pi for an explicit keyless route", async () => {
+    let called = false;
+    const result = await resolveAuthStatusWithPi(
+      request({ credentialPolicy: "none", credentialStatus: "configured" }),
+      {
+        createModelsImpl: () => ({
+          setProvider: () => {},
+          checkAuth: async () => { called = true; return { type: "api_key" }; },
+        }),
+      },
+    );
+    expect(called).toBe(false);
+    expect(result).toMatchObject({ status: "configured", authType: "keyless", source: "none" });
+    expect(() => validateAuthStatusRequest(request({ credentialPolicy: "none", apiKey: "must-not-enter" }))).toThrow("invalid-auth-status-request");
   });
 
   it("emits exactly one ready frame followed by one operation result", async () => {

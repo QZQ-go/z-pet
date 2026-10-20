@@ -296,8 +296,9 @@ pub(crate) async fn ai_get_model_catalog(
 }
 
 /// Returns Pi's connection-scoped auth configuration state without exposing a
-/// credential. The host reads the one allowed ref, reduces it to a three-state
-/// status, and only sends that status to the operation worker.
+/// credential to the renderer. For Pi-owned compatible Chat routes, the host
+/// sends the resolved key only over the one-shot worker stdin so Pi's
+/// `checkAuth()` can read a temporary connection-scoped credential store.
 #[tauri::command]
 pub(crate) async fn ai_get_auth_status(
     window: tauri::Window,
@@ -312,18 +313,34 @@ pub(crate) async fn ai_get_auth_status(
     let owner = window.label().to_string();
     let (request_id, registration) = streaming::register_generated_request(&owner, "auth-status")
         .map_err(|error| error.kind)?;
-    let credential_status = match credentials::ai_get_local_credential_for_ref(
+    let (credential_status, credential) = match credentials::ai_get_local_credential_for_ref(
         credential_ref,
         provider_id.clone(),
         None,
     ) {
-        Ok(Some(value)) if !value.trim().is_empty() => "configured",
-        Ok(_) => "missing",
+        Ok(value) => (
+            if value.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+                "configured"
+            } else {
+                "missing"
+            },
+            value,
+        ),
         // A storage read failure is intentionally indistinguishable from any
         // other unavailable credential backend at the worker boundary.
-        Err(_) => "unavailable",
+        Err(_) => ("unavailable", None),
     };
     let policy = credential_policy.as_deref().unwrap_or("required");
+    let pi_credential = if pi_transport::selected(
+        &provider_id,
+        model_id.as_deref().unwrap_or("__auth-status__"),
+        api_format.as_deref().unwrap_or("openai-chat-completions"),
+        base_url.as_deref(),
+    ) && policy != "none" {
+        credential.as_deref()
+    } else {
+        None
+    };
     let mut cancel = registration.receiver.clone();
     let result = tokio::select! {
         biased;
@@ -337,6 +354,7 @@ pub(crate) async fn ai_get_auth_status(
             model_id.as_deref(),
             policy,
             credential_status,
+            pi_credential,
         ) => result,
     };
     drop(registration);

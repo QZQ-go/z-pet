@@ -486,6 +486,7 @@ async fn auth_operation_launch_reads_ready_before_sending_one_request() {
         None,
         "required",
         "missing",
+        None,
     )
     .await
     .unwrap();
@@ -568,6 +569,7 @@ fn auth_status_request_rejects_invalid_host_state_without_starting_a_worker() {
         None,
         "required",
         "secret",
+        None,
     ));
     let error = result.err().expect("invalid status should fail before resolve");
     assert_eq!(error.kind, "unsupported-capability");
