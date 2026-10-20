@@ -39,11 +39,11 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 ## 画布与固定工具层
 
-正式控制台将“交互蓝图 ▾”标题菜单与状态组选择器融入系统窗口控件所在行，避让红绿灯与侧栏开关，并保留窗口拖动空白。标题菜单承接新增动作、重置画布与收起 / 展开实时预览；画布底部的添加动作组入口定位在工作区内部，不新增菜单栏行，也不恢复旧的顶部实心新增按钮。菜单支持方向键、Home / End、Escape 和 Tab；Escape 先关闭菜单并恢复标题焦点，不清除所选节点。外部点击或焦点离开关闭菜单。完整边界见 [0011](./decisions/0011-blueprint-title-menu.md) 与 [0017](./decisions/0017-floating-create-action-affordance.md)。
+正式控制台把窗口控件行留给系统层：不放页面标题、不承接领域控件，只保留右端 ⋯ 命令菜单承接新增动作、重置画布与收起 / 展开实时预览，左侧留作窗口拖动留白。状态组切换作为画布上下文条沉入画布视口：显性 pill（浅色底、细边框、纯组名加 caret）固定在预览卡右侧、与预览卡 header 同排，未绑定触发入口跟在其后按需出现；上下文条不随画布平移缩放，容器空白处保持画布平移可用。画布底部的添加动作组入口定位在工作区内部，不新增菜单栏行，也不恢复旧的顶部实心新增按钮。菜单支持方向键、Home / End、Escape 和 Tab；Escape 先关闭菜单并恢复焦点，不清除所选节点。外部点击或焦点离开关闭菜单。完整边界见 [0011](./decisions/0011-blueprint-title-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md) 与 [0021](./decisions/0021-state-group-picker-canvas-context-bar.md)。
 
 画布角落继续提供缩放与重置；滚动和缩放采用统一输入规则，不再选择设备模式。standalone 复用同职责的紧凑工具区。
 
-标题菜单与状态组下拉统一为透明底入口和同样的菜单表面。命令菜单使用 menu / menuitem，状态组使用 listbox / option 并标记当前项；状态组打开时聚焦当前选项，选中后更新画布与新增动作上下文。两者互斥展开，重复选择当前状态组不重置工作区。
+命令菜单使用 menu / menuitem，状态组使用 listbox / option 并标记当前项，两者共用同样的菜单表面；状态组打开时聚焦当前选项，选中后更新画布与新增动作上下文。两者互斥展开，重复选择当前状态组不重置工作区。
 
 标题栏以下由画布铺满，不为预览或属性预留整列。预览卡固定在视口左上角，inspector 卡固定在视口右上角；同一时间只出现一张 inspector 卡，位置稳定、内容随选择更新。两者不属于画布节点坐标，不随画布缩放和平移，也不参与节点布局。
 

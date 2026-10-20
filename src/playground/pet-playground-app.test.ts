@@ -124,7 +124,7 @@ describe('pet-playground-app', () => {
 		expect(url.searchParams.get('frame')).toBe('standalone');
 	});
 
-	it('hosts the action workflow state tabs inside the standalone titlebar slot', () => {
+	it('hosts the action workflow command menu inside the standalone titlebar slot', () => {
 		const root = document.createElement('div');
 
 		window.history.replaceState(
@@ -135,11 +135,15 @@ describe('pet-playground-app', () => {
 		mountPetPlaygroundApp(root);
 
 		const slot = root.querySelector('[data-playground-titlebar-slot]');
-		expect(slot?.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
-		expect(slot?.textContent).toContain('用户反馈');
+		expect(slot?.querySelector('[data-action-workflow-tab-bar] [data-action-workflow-menu-trigger]')).not.toBeNull();
+		expect(slot?.querySelector('[data-action-workflow-state-navigation]')).toBeNull();
 		expect(root.querySelector('[data-playground-demo-stage] [data-action-workflow-tab-bar]')).toBeNull();
 
-		const stateSelect = slot?.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		const contextBar = root.querySelector('[data-playground-demo-stage] [data-action-workflow-canvas-context]');
+		expect(contextBar?.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
+		expect(contextBar?.textContent).toContain('用户反馈');
+
+		const stateSelect = contextBar?.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
 		expect(stateSelect).not.toBeNull();
 		if (stateSelect) {
 			stateSelect.value = 'expression';

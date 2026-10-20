@@ -316,21 +316,8 @@ function renderHubNode(graphHeight: number, current: boolean): string {
 	`;
 }
 
-function renderWorkspaceToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup): string {
+function renderWorkspaceToolbar(group: WorkflowStateGroup): string {
 	return `<div class="pet-action-workflow__canvas-toolbar" data-action-workflow-tab-bar data-tauri-drag-region="false">
-		<span class="pet-action-workflow__title">交互蓝图</span>
-		<span class="pet-action-workflow__breadcrumb-separator" aria-hidden="true">›</span>
-		<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation aria-label="蓝图状态组">
-			<div class="pet-action-workflow__workspace-menu" data-action-workflow-state-menu-container>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span class="pet-action-workflow__state-picker-value" data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
-				<div class="pet-ui-menu pet-action-workflow__menu pet-action-workflow__state-menu" id="action-workflow-state-menu" role="listbox" aria-label="状态组" data-action-workflow-state-menu hidden>
-					${data.viewModel.stateGroups.map((state) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" role="option" tabindex="-1" aria-selected="${state.id === group.id}" data-action-workflow-state-option="${state.id}">${escapeHtml(state.navLabel)}</button>`).join('')}
-				</div>
-			</div>
-			<select data-action-workflow-state-select aria-label="状态组" hidden>
-				${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
-			</select>
-		</nav>
 		<div class="pet-action-workflow__workspace-menu pet-action-workflow__workspace-menu--end" data-action-workflow-menu-container>
 			<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__menu-trigger" aria-label="交互蓝图菜单" title="交互蓝图菜单" aria-haspopup="menu" aria-expanded="false" aria-controls="action-workflow-workspace-menu" data-action-workflow-menu-trigger><span class="pet-action-workflow__menu-dots" aria-hidden="true">⋯</span></button>
 			<div class="pet-ui-menu pet-action-workflow__menu" id="action-workflow-workspace-menu" role="menu" aria-label="交互蓝图" data-action-workflow-menu hidden>
@@ -361,6 +348,32 @@ function renderCreateActionAffordance(group: WorkflowStateGroup): string {
 	`.trim();
 }
 
+/**
+ * 画布顶部左侧常驻上下文条：状态组 pill 与按需出现的未绑定触发入口同排，
+ * 浮动在预览卡右侧，与预览卡 header 对齐；不属于节点世界，不随画布平移缩放。
+ */
+function renderCanvasContext(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup): string {
+	return `<div class="pet-action-workflow__canvas-context" data-action-workflow-canvas-context>
+		<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation aria-label="蓝图状态组">
+			<div class="pet-action-workflow__workspace-menu" data-action-workflow-state-menu-container>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span class="pet-action-workflow__state-picker-value" data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
+				<div class="pet-ui-menu pet-action-workflow__menu pet-action-workflow__state-menu" id="action-workflow-state-menu" role="listbox" aria-label="状态组" data-action-workflow-state-menu hidden>
+					${data.viewModel.stateGroups.map((state) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" role="option" tabindex="-1" aria-selected="${state.id === group.id}" data-action-workflow-state-option="${state.id}">${escapeHtml(state.navLabel)}</button>`).join('')}
+				</div>
+			</div>
+			<select data-action-workflow-state-select aria-label="状态组" hidden>
+				${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
+			</select>
+		</nav>
+		${renderUnboundTriggers(group)}
+	</div>`;
+}
+
+function renderUnboundTriggers(group: WorkflowStateGroup): string {
+	const unbound = group.chains.filter((chain) => !chain.trigger.bound);
+	return `<div class="pet-action-workflow__unbound-triggers" aria-label="未绑定触发入口" data-action-workflow-unbound-triggers${unbound.length ? '' : ' hidden'}><span>未绑定触发</span>${unbound.map((chain) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edge-unavailable="${chain.id}" data-action-workflow-edge-trigger="${chain.trigger.id}" aria-label="绑定触发：${chain.trigger.name}">${chain.trigger.name}</button>`).join('')}</div>`;
+}
+
 function renderCanvasTools(zoom: number): string {
 	return `<div class="pet-action-workflow__canvas-tools" role="toolbar" aria-label="画布工具" title="滚动平移 · Shift＋滚动横向平移 · Ctrl/⌘＋滚动或双指捏合缩放">
 		<button type="button" class="pet-ui-icon-button" title="缩小画布" aria-label="缩小画布" data-action-workflow-zoom-out>−</button>
@@ -380,12 +393,10 @@ function renderEdgeContextMenu(): string {
 function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledActionId: string | null = null, editable = false): string {
 	const layout = createGraphLayout(group);
 	const graphHeight = layout.height;
-	const unbound = group.chains.filter((chain) => !chain.trigger.bound);
 	return `
 		<div class="pet-action-workflow__canvas" data-action-workflow-canvas>
 
 			<div class="pet-action-workflow__graph-viewport" data-action-workflow-graph-viewport>
-				${unbound.length ? `<div class="pet-action-workflow__unbound-triggers" aria-label="未绑定触发入口"><span>未绑定触发</span>${unbound.map((chain) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edge-unavailable="${chain.id}" data-action-workflow-edge-trigger="${chain.trigger.id}" aria-label="绑定触发：${chain.trigger.name}">${chain.trigger.name}</button>`).join('')}</div>` : ''}
 				<div class="pet-action-workflow__graph-size" style="width: ${GRAPH_WIDTH * zoom}px; height: ${graphHeight * zoom}px">
 				<div class="pet-action-workflow__graph" data-action-workflow-graph style="width: ${GRAPH_WIDTH}px; height: ${graphHeight}px; transform: scale(${zoom});">
 					<svg class="pet-action-workflow__graph-edges" viewBox="0 0 ${GRAPH_WIDTH} ${graphHeight}" style="width: ${GRAPH_WIDTH}px; height: ${graphHeight}px" aria-label="触发线路">
@@ -749,9 +760,10 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 					<span class="pet-ui-status-strip__meta">${group.chains.length} 条 · ${group.navLabel}</span>
 				</div>
 				${renderRouteOverview(data, group.id)}
-				${renderWorkspaceToolbar(data, group)}
+				${renderWorkspaceToolbar(group)}
 				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
 					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom, null, editable)}</div>
+					${renderCanvasContext(data, group)}
 					${renderCanvasTools(zoom)}
 					${renderCreateActionAffordance(group)}
 					${renderRuntimePreview()}
@@ -797,8 +809,9 @@ function setupActionWorkflowInteraction(
 	const tabBar = host.querySelector<HTMLElement>('[data-action-workflow-tab-bar]')!;
 	if (titlebarSlot) titlebarSlot.appendChild(tabBar);
 	const tabBarHost = titlebarSlot ?? host;
+	const canvasContext = host.querySelector<HTMLElement>('[data-action-workflow-canvas-context]')!;
 	const workspaceMenu = mountActionWorkflowDropdown(tabBar.querySelector<HTMLElement>('[data-action-workflow-menu-container]')!, () => stateMenu.close());
-	const stateMenu = mountActionWorkflowDropdown(tabBar.querySelector<HTMLElement>('[data-action-workflow-state-menu-container]')!, () => workspaceMenu.close());
+	const stateMenu = mountActionWorkflowDropdown(canvasContext.querySelector<HTMLElement>('[data-action-workflow-state-menu-container]')!, () => workspaceMenu.close());
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const workspace = host.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
@@ -1036,7 +1049,7 @@ function setupActionWorkflowInteraction(
 		if (restoreFocus) {
 			const previous = Array.from(canvasHost.querySelectorAll<HTMLButtonElement>('[data-action-workflow-node]'))
 				.find((node) => node.dataset.actionWorkflowNode === previousId);
-			(previous ?? tabBar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]'))?.focus({ preventScroll: true });
+			(previous ?? canvasContext.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]'))?.focus({ preventScroll: true });
 		}
 	};
 	syncFloatingPanels();
@@ -1080,13 +1093,14 @@ function setupActionWorkflowInteraction(
 		workspaceState.inspectorScrollTop = 0;
 		inspectorHost.scrollTop = 0;
 		host.querySelector<HTMLElement>('[data-action-workflow-state]')!.dataset.actionWorkflowState = stateGroupId;
-		const currentStateSelect = tabBarHost.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		const currentStateSelect = canvasContext.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
 		if (currentStateSelect) currentStateSelect.value = stateGroupId;
-		tabBar.querySelector<HTMLElement>('[data-action-workflow-state-label]')!.textContent = currentGroup().navLabel;
-		tabBar.querySelector<HTMLElement>('[data-action-workflow-state-menu-trigger]')!.ariaLabel = `状态组：${currentGroup().navLabel}`;
-		for (const option of tabBar.querySelectorAll<HTMLElement>('[data-action-workflow-state-option]')) {
+		canvasContext.querySelector<HTMLElement>('[data-action-workflow-state-label]')!.textContent = currentGroup().navLabel;
+		canvasContext.querySelector<HTMLElement>('[data-action-workflow-state-menu-trigger]')!.ariaLabel = `状态组：${currentGroup().navLabel}`;
+		for (const option of canvasContext.querySelectorAll<HTMLElement>('[data-action-workflow-state-option]')) {
 			option.setAttribute('aria-selected', String(option.dataset.actionWorkflowStateOption === stateGroupId));
 		}
+		canvasContext.querySelector<HTMLElement>('[data-action-workflow-unbound-triggers]')!.outerHTML = renderUnboundTriggers(currentGroup());
 		for (const route of host.querySelectorAll<HTMLElement>('[data-action-workflow-route-state]')) {
 			route.classList.toggle('is-current', route.dataset.actionWorkflowRouteState === stateGroupId);
 		}
@@ -1231,7 +1245,7 @@ function setupActionWorkflowInteraction(
 		}
 		if (button.dataset.actionWorkflowStateOption) {
 			if (button.dataset.actionWorkflowStateOption === stateGroupId) return;
-			const select = tabBar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+			const select = canvasContext.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
 			select.value = button.dataset.actionWorkflowStateOption;
 			select.dispatchEvent(new Event('change', { bubbles: true }));
 			return;
@@ -1590,7 +1604,7 @@ function setupActionWorkflowInteraction(
 	window.addEventListener('pointerup', handleCanvasPointerEnd);
 	window.addEventListener('pointercancel', handleCanvasPointerEnd);
 	window.addEventListener('blur', finishCanvasDrag);
-	tabBarHost.addEventListener('change', handleStateSelect);
+	host.addEventListener('change', handleStateSelect);
 	if (tabBarHost !== host) {
 		tabBarHost.addEventListener('click', handleClick);
 		tabBarHost.addEventListener('keydown', handleKeydown);
@@ -1639,7 +1653,7 @@ function setupActionWorkflowInteraction(
 		window.removeEventListener('pointerup', handleCanvasPointerEnd);
 		window.removeEventListener('pointercancel', handleCanvasPointerEnd);
 		window.removeEventListener('blur', finishCanvasDrag);
-		tabBarHost.removeEventListener('change', handleStateSelect);
+		host.removeEventListener('change', handleStateSelect);
 		if (tabBarHost !== host) {
 			tabBarHost.removeEventListener('click', handleClick);
 			tabBarHost.removeEventListener('keydown', handleKeydown);

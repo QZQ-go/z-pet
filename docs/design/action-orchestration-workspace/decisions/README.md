@@ -20,11 +20,13 @@
 | [0012](./0012-node-card-visual-first.md) | 节点卡只保留封面与识别，细节折叠进 inspector | accepted | 2026-10-04 |
 | [0013](./0013-traveler-execution-feedback.md) | 光点沿线飞行表达触发与回落迁移，移除虚线回边 | accepted | 2026-10-04 |
 | [0014](./0014-preview-dock-top-left.md) | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 | accepted | 2026-10-04 |
-| [0015](./0015-title-breadcrumb-and-end-menu.md) | 标题归位为面包屑，命令入口收至标题行右端 | accepted | 2026-10-05 |
+| [0015](./0015-title-breadcrumb-and-end-menu.md) | 标题归位为面包屑，命令入口收至标题行右端 | accepted / partial superseded by 0020 | 2026-10-05 |
 | [0016](./0016-edge-binding-context-menu.md) | 既有触发线路提供解除绑定上下文菜单 | accepted | 2026-10-11 |
 | [0017](./0017-floating-create-action-affordance.md) | 蓝图底部提供浅色添加动作组浮动入口 | accepted | 2026-10-11 |
 | [0018](./0018-controlled-trigger-port-binding.md) | 触发源端口到动作组节点的受控连线 | superseded by 0019 | 2026-10-12 |
 | [0019](./0019-defer-port-binding-before-mvp.md) | 撤回端口连线实现，MVP 前使用属性绑定，原型验证后再评估重启 | accepted | 2026-10-12 |
+| [0020](./0020-explicit-state-group-picker.md) | 移除页面标题，状态组选择器显性 pill 化 | accepted / partial superseded by 0021 | 2026-10-20 |
+| [0021](./0021-state-group-picker-canvas-context-bar.md) | 状态组 pill 移入画布上下文条，窗口控件行只留命令入口 | accepted | 2026-10-20 |
 
 ## 状态
 

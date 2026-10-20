@@ -217,13 +217,15 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const slot = shell.querySelector<HTMLElement>('[data-playground-titlebar-slot]')!;
 		const toolbar = slot.querySelector('[data-action-workflow-tab-bar]');
 		expect(toolbar).not.toBeNull();
-		expect(slot.querySelector('nav[aria-label="蓝图状态组"]')).not.toBeNull();
+		expect(slot.querySelector('[data-action-workflow-menu-trigger]')).not.toBeNull();
+		expect(slot.querySelector('nav[aria-label="蓝图状态组"]')).toBeNull();
+		expect(stage.querySelector('[data-action-workflow-canvas-context] nav[aria-label="蓝图状态组"]')).not.toBeNull();
 		expect(stage.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
 		expect(stage.querySelector('[data-action-workflow-zoom-in]')).not.toBeNull();
 		const navigate = vi.fn();
 		stage.addEventListener('pet-action-workflow:navigate-editor', navigate);
 
-		const stateSelect = slot.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		const stateSelect = stage.querySelector<HTMLSelectElement>('[data-action-workflow-canvas-context] [data-action-workflow-state-select]');
 		expect(stateSelect).not.toBeNull();
 		if (stateSelect) {
 			stateSelect.value = 'expression';
@@ -1356,6 +1358,30 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			label: '摸头反馈组',
 		}]);
 		expect(navigateEvents).toEqual([]);
+
+		cleanup();
+	});
+
+	it('keeps unbound trigger entries in the canvas context bar and refreshes them across state groups', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+
+		const contextBar = root.querySelector<HTMLElement>('[data-action-workflow-canvas-context]')!;
+		const unbound = contextBar.querySelector<HTMLElement>('[data-action-workflow-unbound-triggers]')!;
+		expect(unbound.hidden).toBe(false);
+		expect(unbound.textContent).toContain('摸头');
+		expect(root.querySelector('[data-action-workflow-graph-viewport] [data-action-workflow-unbound-triggers]')).toBeNull();
+
+		const select = contextBar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		select.value = 'idle';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+
+		const refreshed = root.querySelector<HTMLElement>('[data-action-workflow-canvas-context] [data-action-workflow-unbound-triggers]')!;
+		expect(refreshed.hidden).toBe(true);
+		expect(refreshed.textContent).not.toContain('摸头');
 
 		cleanup();
 	});

@@ -538,7 +538,7 @@ describe("console app", () => {
 		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
 		expect(root.querySelector("[data-action-workflow-blueprint-root] [data-action-workflow-tab-bar]")).toBeNull();
 		expect(root.querySelector("[data-action-workflow-inspector]")).toBeNull();
-		const stateSelect = slot.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!;
+		const stateSelect = root.querySelector<HTMLSelectElement>("[data-action-workflow-canvas-context] [data-action-workflow-state-select]")!;
 		stateSelect.value = "expression";
 		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		slot.querySelector<HTMLButtonElement>("[data-action-workflow-create-action]")!.click();

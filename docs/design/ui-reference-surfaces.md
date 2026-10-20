@@ -12,6 +12,8 @@
 
 2026-10-05，维护者指出标题菜单与状态组下拉同构并置易被误读为面包屑、页面缺少标题锚点，且评审否决了“标题 + 左侧 ⋯ + 分隔线 + pill 选择器”的中间形态（元素碎、pill 过重）；最终确认窗口控件行改为「交互蓝图 › 状态组 ▾」面包屑靠左、⋯ 命令入口收右端。见 [0015](./action-orchestration-workspace/decisions/0015-title-breadcrumb-and-end-menu.md)。
 
+2026-10-20，维护者实机评审认定 0015 的面包屑伪装使状态组筛选入口完全不可发现：移除「交互蓝图」页面标题（页面身份由侧栏导航选中项承担），状态组选择器升级为显性 pill（浅色底、细边框、纯组名加 caret），⋯ 命令入口保持右端不变。同轮评审进一步确认 pill 不宜挤在窗口 chrome 行，最终沉入画布视口：固定在预览卡右侧、与预览卡 header 同排组成画布上下文条，未绑定触发入口跟在其后，窗口控件行只留 ⋯。见 [0020](./action-orchestration-workspace/decisions/0020-explicit-state-group-picker.md) 与 [0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md)。
+
 2026-10-12，维护者否决 ZP-2026-0121 新增的常驻触发源列表与端口连线交互，并决定先撤回、MVP 前暂缓。遮挡预览、重复圆圈、点击无反馈以及保存与撤销回归见 [复审报告](../material/reports/blueprint-port-binding-decision-review-2026-10-12.md)。当前参考继续使用原图示、线路试演与 Inspector 绑定；这次端口实现不属于已认可页面，未来重启先按 [0019](./action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md) 验证完整原型。
 
 2026-09-27，维护者确认控制台页头文字操作的浅色实心胶囊作为当前 UI 基调：默认 32px 高、999px 圆角、`5px 12px` 内边距。该规则覆盖属性、AI 设置、套组和图片库的页头操作；正文主流程按钮仍按动作语义保留主色。2026-09-29 进一步收敛为共享按钮体系：页头文字操作使用共享 ghost button 的 surface、边界、hover 和 focus 状态；页头只保留尺寸、排列和菜单展开行为的上下文规则。
