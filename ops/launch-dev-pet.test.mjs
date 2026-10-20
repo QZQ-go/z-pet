@@ -1,6 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createIsolatedTauriConfig, createTauriDevInvocation, isolatedIdentifier } from "./launch-dev-pet.mjs";
+
+// CLI 入口路径由平台原生 resolve 生成；断言使用同一 path.join 拼接，
+// 避免 Windows 反斜杠路径无法匹配硬编码的 "/" 形式。
+const tauriCliPath = path.join("node_modules", "@tauri-apps", "cli", "tauri.js");
 
 const launch = (args, env = process.env) => execFileSync(process.execPath, ["ops/launch-dev-pet.mjs", ...args, "--dry-run"], { encoding: "utf8", env });
 const supportsPi = (process.platform === "darwin" && process.arch === "arm64")
@@ -44,12 +49,12 @@ describe("development AI backend selection", () => {
     const invocation = createTauriDevInvocation();
     expect(invocation.command).toBe(process.execPath);
     expect(invocation.args).toEqual([
-      expect.stringContaining("node_modules/@tauri-apps/cli/tauri.js"),
+      expect.stringContaining(tauriCliPath),
       "dev",
     ]);
     expect(invocation.shell).toBe(false);
     expect(createTauriDevInvocation("/tmp/tauri.conf.json").args).toEqual([
-      expect.stringContaining("node_modules/@tauri-apps/cli/tauri.js"),
+      expect.stringContaining(tauriCliPath),
       "dev",
       "--config",
       "/tmp/tauri.conf.json",

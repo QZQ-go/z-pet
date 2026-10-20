@@ -1,4 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { describe, expect, test } from "vitest"
 
@@ -177,7 +179,9 @@ describe("AI provider runtime boundary", () => {
   })
 
   test("keeps credential values out of production frontend command references (ZP-2026-0085)", () => {
-    const frontendRoot = new URL("../", import.meta.url)
+    // fileURLToPath 保留平台原生分隔符；URL pathname 在 Windows 上会得到
+    // "/C:/..." 并被解析成 "C:\C:\..." 之类的无效路径。
+    const frontendRoot = fileURLToPath(new URL("../", import.meta.url))
     const violations: string[] = []
     // 批量 secret-return 命令名不得再被任何前端生产源码引用；测试文件可以
     // 引用命令名做静态断言，但不允许引用旧实现工厂。
@@ -190,7 +194,7 @@ describe("AI provider runtime boundary", () => {
       const entries = readdirSync(directory, { withFileTypes: true })
       const files: string[] = []
       for (const entry of entries) {
-        const entryPath = `${directory.replace(/\/$/, "")}/${entry.name}`
+        const entryPath = path.join(directory, entry.name)
         if (entry.isDirectory()) {
           files.push(...walk(entryPath))
         } else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
@@ -200,14 +204,14 @@ describe("AI provider runtime boundary", () => {
       return files
     }
 
-    for (const file of walk(frontendRoot.pathname)) {
+    for (const file of walk(frontendRoot)) {
       const source = readFileSync(file, "utf8")
       if (forbidden.some((token) => source.includes(token))) {
         violations.push(file)
       }
     }
     // 已移除的命令字符串同样不得出现在任何源码（含测试）里。
-    const allFiles = [...walk(frontendRoot.pathname)]
+    const allFiles = [...walk(frontendRoot)]
     for (const file of allFiles) {
       const source = readFileSync(file, "utf8")
       if (

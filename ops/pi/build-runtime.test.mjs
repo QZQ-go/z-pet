@@ -113,7 +113,9 @@ describe("Pi resource distribution", () => {
         return new Response(${JSON.stringify(responsesTextStream("standalone Responses 😊"))}, { headers: { "content-type": "text/event-stream" } });
       };
     `);
-  });
+    // Windows 上 esbuild 打包 + 资源复制明显慢于 macOS；默认 10s hook 超时会
+    // 在真实构建完成前中止套件。
+  }, 120_000);
   afterAll(async () => { await rm(directory, { recursive: true, force: true }); });
 
   it("rebuilds identical resources from locked inputs and ships every recorded license", async () => {
@@ -161,7 +163,7 @@ describe("Pi resource distribution", () => {
     expect(piLicense.toString()).toContain("Copyright (c) 2025 Mario Zechner");
     expect(createHash("sha256").update(piLicense).digest("hex")).toBe("0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48");
     expect(await readdir(built.directory)).not.toContain("node_modules");
-  });
+  }, 120_000);
 
   it.each([false, true])("runs the real SDK away from the checkout with fileTools=%s", async (fileTools) => {
     const result = await runWorker(directory, fileTools);
@@ -234,7 +236,7 @@ describe("Pi resource distribution", () => {
     });
     expect(Object.keys(bundled.manifest.files).some((filename) => filename.includes("zpet-node"))).toBe(false);
     expect(await readFile(path.join(bundled.directory, "THIRD-PARTY-NOTICES.txt"), "utf8")).toContain(`Node.js 24.21.0 (${target})`);
-  });
+  }, 120_000);
 
   it("rejects unsupported payloads without calling a provider", async () => {
     const result = await runWorker(directory, false, { model: "" });

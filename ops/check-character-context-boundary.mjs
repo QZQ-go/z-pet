@@ -36,9 +36,12 @@ async function filesUnder(root) {
 }
 
 function isProductionSource(file) {
+  // Windows 上 path.join 产出反斜杠路径；先归一为 POSIX 分隔符再匹配
+  // test / tests 排除规则，否则 src-tauri/src/commands/tests.rs 会被误判为生产源码。
+  const posix = file.split(path.sep).join('/');
   return sourceExtensions.has(path.extname(file))
-    && !/\.(?:test|spec)\./u.test(file)
-    && !/(?:^|\/)tests(?:\/|\.rs$)/u.test(file);
+    && !/\.(?:test|spec)\./u.test(posix)
+    && !/(?:^|\/)tests(?:\/|\.rs$)/u.test(posix);
 }
 
 export async function checkCharacterContextBoundary(repoRoot) {
