@@ -1,6 +1,6 @@
 # 0020：移除页面标题，状态组选择器显性 pill 化
 
-> 状态：accepted / partial superseded by [0021](./0021-state-group-picker-canvas-context-bar.md)（pill 移出窗口控件行、沉入画布上下文条；pill 形态与移除页面标题的决定继续有效）
+> 状态：accepted / partial superseded by [0021](./0021-state-group-picker-canvas-context-bar.md)（移出窗口控件行）与 [0023](./0023-state-group-picker-canvas-toolbar.md)（选择器移至齿轮左侧，改为小圆角矩形）；移除页面标题的决定继续有效
 > 日期：2026-10-20
 > 影响范围：正式控制台与 standalone 蓝图的窗口控件行标题区
 > 关系：partial supersedes [0015](./0015-title-breadcrumb-and-end-menu.md) 中「纯文字标题 › 轻量状态组下拉」面包屑与"状态组下拉保持 ghost 轻量形态、不加边框"的约定；0015 的右端 ⋯ 命令入口、单行窗口工具区约定继续有效

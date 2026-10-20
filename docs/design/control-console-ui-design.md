@@ -76,7 +76,7 @@
 - 所有 section 使用同一套左侧导航，分组、顺序、图标与当前项保持一致；不再将蓝图或窄窗口的全局导航切成横栏。侧栏顶部保留品牌与当前套组入口。
 - 窗口级导航入口按平台落在合适的 chrome：macOS 放在系统红绿灯右侧、与其垂直中心对齐并退出拖拽区域；Windows 放在与页面同色的定制顶栏左侧，与右侧窗口按钮共用一行，不叠加原生标题栏。展开 / 折叠时入口保持可见、可聚焦，侧栏设置 `aria-hidden` / `inert`；导航内容单独滚动，工具行不随侧栏内容滚动。
 - 控制台侧栏默认展开并记住手动选择，普通设置、交互蓝图和内部创作子流程共用同一折叠偏好；切换页面或直接打开蓝图不自动折叠。动作创作分组中，`动作模板` 位于 `交互蓝图` 上方。
-- 蓝图使用全幅画布与按需 inspector 卡。窗口 chrome 行只服务系统层，蓝图不渲染窗口控件行内容：命令入口为浮动在画布右上角的齿轮菜单（新增动作、重置及预览折叠），inspector 顶部下移为其让位；显性 pill 状态组选择器（浅色底、细边框、纯组名加 caret）固定在画布视口内预览卡右侧、与预览卡 header 同排，未绑定触发入口跟在其后并避让齿轮（见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)、[0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md) 与 [0022](./action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md)）。侧栏展开时工具位于分隔线右侧，收起后让出红绿灯和开关的位置；保留可拖动空白，交互控件不作为窗口拖动热区。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
+- 蓝图使用全幅画布与按需 inspector 卡。窗口 chrome 行只服务系统层，蓝图不渲染窗口控件行内容：命令入口为浮动在画布右上角的齿轮菜单（新增动作、重置及预览折叠），inspector 顶部下移为其让位；状态组选择器以小圆角矩形放在齿轮左侧，同高并排组成右上角工具组；未绑定触发入口留在预览右侧并避让工具组，窄画布时下移（当前形态见 [0023](./action-orchestration-workspace/decisions/0023-state-group-picker-canvas-toolbar.md)，历史边界见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)、[0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md) 与 [0022](./action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md)）。侧栏展开时工具位于分隔线右侧，收起后让出红绿灯和开关的位置；保留可拖动空白，交互控件不作为窗口拖动热区。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
 - 蓝图顶部工具区兼顾平台安全区和紧凑操作高度；画布紧接其下，不叠加独立画布工具栏行、空白行或内容上边距。缩放与重置位于画布角落，不再提供输入方式菜单；滚动平移，Ctrl/⌘＋滚动或捏合缩放。预览停靠在画布视口左上角、属性停在右上角，两者都不占布局列；预览可折叠，属性仅在选中对象时出现，初始适配不再为预览预留宽度（见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md) 与 [0014](./action-orchestration-workspace/decisions/0014-preview-dock-top-left.md)）。
 - 低于 960px 的浏览器 / 异常小窗口以临时覆盖侧栏承接导航：默认关闭，打开后主区域 inert，焦点进入当前导航项，Tab 留在导航与开关之间；Escape、点击遮罩或选择导航项收起并妥善恢复焦点。临时展开不覆盖正常窗口的偏好。
 - 侧栏开关只更新 shell，不重建工作区、不停止试演、不清空表单；保留节点、手动缩放、平移和 inspector 滚动。处于自动适配模式时画布通过容器尺寸观察器适配剩余宽度；窄画布工具栏允许换行，标签不可被压没。
@@ -105,7 +105,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `traits` | object detail workspace | 有真实预览需求时使用 selected pet summary + preview / inspector + field rows |
 | `ai` | provider settings workspace | 主页分组卡片：模型服务 chip 概览、模型池行列表、默认模型设置行；服务商逐行维护收进「管理服务商」二级窗口，编辑 / 模型管理复用 dialog；只有出现真正 selected provider detail 时才使用 list / detail |
 | `suite` | resource library workspace | 右上角文字菜单承接全局套组操作 + 舞台优先的 suite gallery；卡片承接对象摘要、当前状态、切换和单卡低频菜单 |
-| `blueprint` | primary action authoring workspace | 顶部标题菜单 / 状态组 + 全幅线路画布 + 固定预览卡 + 按需 inspector 卡；动作素材、行为编辑与新增动作从当前上下文进入 |
+| `blueprint` | primary action authoring workspace | 右上角状态组下拉框 / 齿轮菜单 + 全幅线路画布 + 固定预览卡 + 按需 inspector 卡；动作素材、行为编辑与新增动作从当前上下文进入 |
 | `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
 | `action-templates` | read-only template exhibit workspace | 舞台优先的浏览页：左侧模板浏览列（独立滚动）+ 右侧实时预览查看器；宽窗口锁定可视高度，切换模板无需滚动页面；只读理解与显式试演，不承接编辑 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |

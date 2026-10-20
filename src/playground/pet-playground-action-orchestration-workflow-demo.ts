@@ -351,14 +351,13 @@ function renderCreateActionAffordance(group: WorkflowStateGroup): string {
 }
 
 /**
- * 画布顶部左侧常驻上下文条：状态组 pill 与按需出现的未绑定触发入口同排，
- * 浮动在预览卡右侧，与预览卡 header 对齐；不属于节点世界，不随画布平移缩放。
+ * 画布右上角工具组：状态组选择器与命令菜单并排，不随画布平移缩放。
  */
-function renderCanvasContext(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup): string {
-	return `<div class="pet-action-workflow__canvas-context" data-action-workflow-canvas-context>
+function renderCanvasToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup): string {
+	return `<div class="pet-action-workflow__canvas-toolbar" data-action-workflow-canvas-toolbar>
 		<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation aria-label="蓝图状态组">
-			<div class="pet-action-workflow__workspace-menu" data-action-workflow-state-menu-container>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span class="pet-action-workflow__state-picker-value" data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><span class="pet-action-workflow__menu-caret" aria-hidden="true">▾</span></button>
+			<div class="pet-action-workflow__workspace-menu pet-action-workflow__workspace-menu--end" data-action-workflow-state-menu-container>
+				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span class="pet-action-workflow__state-picker-value" data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><svg class="pet-action-workflow__menu-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
 				<div class="pet-ui-menu pet-action-workflow__menu pet-action-workflow__state-menu" id="action-workflow-state-menu" role="listbox" aria-label="状态组" data-action-workflow-state-menu hidden>
 					${data.viewModel.stateGroups.map((state) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" role="option" tabindex="-1" aria-selected="${state.id === group.id}" data-action-workflow-state-option="${state.id}">${escapeHtml(state.navLabel)}</button>`).join('')}
 				</div>
@@ -367,8 +366,12 @@ function renderCanvasContext(data: ActionWorkflowWorkspaceData, group: WorkflowS
 				${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
 			</select>
 		</nav>
-		${renderUnboundTriggers(group)}
+		${renderWorkspaceToolbar(group)}
 	</div>`;
+}
+
+function renderCanvasContext(group: WorkflowStateGroup): string {
+	return `<div class="pet-action-workflow__canvas-context" data-action-workflow-canvas-context>${renderUnboundTriggers(group)}</div>`;
 }
 
 function renderUnboundTriggers(group: WorkflowStateGroup): string {
@@ -764,8 +767,8 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 				${renderRouteOverview(data, group.id)}
 				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
 					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom, null, editable)}</div>
-					${renderWorkspaceToolbar(group)}
-					${renderCanvasContext(data, group)}
+					${renderCanvasToolbar(data, group)}
+					${renderCanvasContext(group)}
 					${renderCanvasTools(zoom)}
 					${renderCreateActionAffordance(group)}
 					${renderRuntimePreview()}
@@ -805,10 +808,10 @@ function setupActionWorkflowInteraction(
 	let selectedNodeId = initialSelection.selectedActionGroupId;
 	const currentGroup = (): WorkflowStateGroup => data.viewModel.stateGroups.find((group) => group.id === stateGroupId)!;
 	host.innerHTML = renderWorkspace(data, currentGroup(), selectedNodeId, -1, 'idle', 1, editable);
-	const canvasContext = host.querySelector<HTMLElement>('[data-action-workflow-canvas-context]')!;
+	const canvasToolbar = host.querySelector<HTMLElement>('[data-action-workflow-canvas-toolbar]')!;
 	const menuContainer = host.querySelector<HTMLElement>('[data-action-workflow-menu-container]')!;
 	const workspaceMenu = mountActionWorkflowDropdown(menuContainer, () => stateMenu.close());
-	const stateMenu = mountActionWorkflowDropdown(canvasContext.querySelector<HTMLElement>('[data-action-workflow-state-menu-container]')!, () => workspaceMenu.close());
+	const stateMenu = mountActionWorkflowDropdown(canvasToolbar.querySelector<HTMLElement>('[data-action-workflow-state-menu-container]')!, () => workspaceMenu.close());
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const workspace = host.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
@@ -1046,7 +1049,7 @@ function setupActionWorkflowInteraction(
 		if (restoreFocus) {
 			const previous = Array.from(canvasHost.querySelectorAll<HTMLButtonElement>('[data-action-workflow-node]'))
 				.find((node) => node.dataset.actionWorkflowNode === previousId);
-			(previous ?? canvasContext.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]'))?.focus({ preventScroll: true });
+			(previous ?? canvasToolbar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]'))?.focus({ preventScroll: true });
 		}
 	};
 	syncFloatingPanels();
@@ -1090,14 +1093,14 @@ function setupActionWorkflowInteraction(
 		workspaceState.inspectorScrollTop = 0;
 		inspectorHost.scrollTop = 0;
 		host.querySelector<HTMLElement>('[data-action-workflow-state]')!.dataset.actionWorkflowState = stateGroupId;
-		const currentStateSelect = canvasContext.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		const currentStateSelect = canvasToolbar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
 		if (currentStateSelect) currentStateSelect.value = stateGroupId;
-		canvasContext.querySelector<HTMLElement>('[data-action-workflow-state-label]')!.textContent = currentGroup().navLabel;
-		canvasContext.querySelector<HTMLElement>('[data-action-workflow-state-menu-trigger]')!.ariaLabel = `状态组：${currentGroup().navLabel}`;
-		for (const option of canvasContext.querySelectorAll<HTMLElement>('[data-action-workflow-state-option]')) {
+		canvasToolbar.querySelector<HTMLElement>('[data-action-workflow-state-label]')!.textContent = currentGroup().navLabel;
+		canvasToolbar.querySelector<HTMLElement>('[data-action-workflow-state-menu-trigger]')!.ariaLabel = `状态组：${currentGroup().navLabel}`;
+		for (const option of canvasToolbar.querySelectorAll<HTMLElement>('[data-action-workflow-state-option]')) {
 			option.setAttribute('aria-selected', String(option.dataset.actionWorkflowStateOption === stateGroupId));
 		}
-		canvasContext.querySelector<HTMLElement>('[data-action-workflow-unbound-triggers]')!.outerHTML = renderUnboundTriggers(currentGroup());
+		host.querySelector<HTMLElement>('[data-action-workflow-canvas-context] [data-action-workflow-unbound-triggers]')!.outerHTML = renderUnboundTriggers(currentGroup());
 		for (const route of host.querySelectorAll<HTMLElement>('[data-action-workflow-route-state]')) {
 			route.classList.toggle('is-current', route.dataset.actionWorkflowRouteState === stateGroupId);
 		}
@@ -1242,7 +1245,7 @@ function setupActionWorkflowInteraction(
 		}
 		if (button.dataset.actionWorkflowStateOption) {
 			if (button.dataset.actionWorkflowStateOption === stateGroupId) return;
-			const select = canvasContext.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+			const select = canvasToolbar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
 			select.value = button.dataset.actionWorkflowStateOption;
 			select.dispatchEvent(new Event('change', { bubbles: true }));
 			return;

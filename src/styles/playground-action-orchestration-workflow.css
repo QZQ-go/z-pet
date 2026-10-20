@@ -1664,15 +1664,15 @@ button.pet-action-workflow__node:focus-visible {
 	pointer-events: auto;
 }
 
-/* 命令入口从窗口控件行沉入画布：齿轮触发器固定在画布右上角浮动，
-   与状态组 pill、缩放工具共用同一浮动语言；层级高于按需出现的 inspector，
-   保证 inspector 打开时菜单仍然可达。 */
-.pet-action-workflow__canvas-menu {
+/* 状态组选择器与齿轮集中在右上角，层级高于按需 inspector。 */
+.pet-action-workflow__canvas-toolbar {
 	position: absolute;
 	top: 12px;
 	right: 12px;
 	z-index: 6;
 	display: flex;
+	align-items: center;
+	gap: 8px;
 }
 
 .pet-action-workflow__workspace-menu--end .pet-action-workflow__menu {
@@ -1704,8 +1704,9 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__menu-caret {
 	flex: none;
+	width: 12px;
+	height: 12px;
 	color: var(--pet-ui-text-muted);
-	font-size: 10px;
 }
 
 .pet-action-workflow__menu {
@@ -1742,17 +1743,16 @@ button.pet-action-workflow__node:focus-visible {
 	background: var(--pet-ui-border);
 }
 
-/* 状态组选择器是蓝图唯一的常驻筛选入口：显性 pill 形态浮动在画布上下文条中，
-   浅色底 + 细边框 + 投影让人一眼认出可点击控件，不再与页面标题共用面包屑读法。 */
+/* 固定宽度的小圆角下拉框与齿轮同高，切换组名时工具位置保持稳定。 */
 .pet-action-workflow__state-menu-trigger {
-	--pet-ui-control-min-height: 26px;
-	width: auto;
+	--pet-ui-menu-trigger-size: 30px;
+	width: 120px;
 	min-width: 0;
-	max-width: 160px;
-	gap: 6px;
+	justify-content: space-between;
+	gap: 12px;
 	padding: 0 10px;
 	border: 1px solid var(--pet-ui-border-strong);
-	border-radius: var(--pet-ui-radius-pill);
+	border-radius: 8px;
 	background: var(--pet-ui-surface);
 	box-shadow: var(--pet-ui-shadow-floating);
 	font-size: 13px;
@@ -1772,12 +1772,6 @@ button.pet-action-workflow__node:focus-visible {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-
-@media (max-width: 620px) {
-	.pet-action-workflow__state-menu-trigger {
-		max-width: 120px;
-	}
 }
 
 .pet-action-workflow__state-menu {
@@ -1848,13 +1842,13 @@ button.pet-action-workflow__node:focus-visible {
 
 /* Floating cards never claim a canvas column: the live preview docks over the canvas' top-left
    corner so the fitted graph can keep the full width, and the inspector appears on the right. */
-/* 右端为右上角浮动齿轮菜单留出安全区（12 + 30 + 8），未绑定触发入口不伸到齿轮下方。 */
+/* 未绑定触发留在预览右侧，并为完整的右上角工具组留出安全区。 */
 .pet-action-workflow__canvas-context {
 	position: absolute;
 	z-index: 3;
 	top: 12px;
 	left: 324px;
-	right: 50px;
+	right: 180px;
 	display: flex;
 	align-items: center;
 	gap: 10px;
@@ -1866,7 +1860,7 @@ button.pet-action-workflow__node:focus-visible {
 	pointer-events: auto;
 }
 
-.pet-action-workflow__canvas-context .pet-action-workflow__state-nav {
+.pet-action-workflow__canvas-toolbar .pet-action-workflow__state-nav {
 	align-items: center;
 }
 
@@ -1994,8 +1988,9 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__live-stage { height: 120px; }
 	.pet-action-workflow__canvas-tools { left: 16px; bottom: 16px; }
 	.pet-action-workflow__create-action-anchor { bottom: 16px; }
-	.pet-action-workflow__canvas-context { top: 8px; left: 268px; right: 44px; }
-	.pet-action-workflow__canvas-menu { top: 8px; right: 8px; }
+	.pet-action-workflow__canvas-context { top: 44px; left: 268px; right: 8px; }
+	.pet-action-workflow__canvas-toolbar { top: 8px; right: 8px; }
+	.pet-action-workflow__state-menu-trigger { --pet-ui-menu-trigger-size: 28px; }
 	.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger { --pet-ui-menu-trigger-size: 28px; }
 }
 

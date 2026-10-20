@@ -138,11 +138,11 @@ describe('pet-playground-app', () => {
 		expect(slot?.querySelector('[data-action-workflow-menu-container]')).toBeNull();
 		expect(root.querySelector('[data-playground-demo-stage] [data-action-workflow-workspace] [data-action-workflow-menu-trigger]')).not.toBeNull();
 
-		const contextBar = root.querySelector('[data-playground-demo-stage] [data-action-workflow-canvas-context]');
-		expect(contextBar?.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
-		expect(contextBar?.textContent).toContain('用户反馈');
+		const toolbar = root.querySelector('[data-playground-demo-stage] [data-action-workflow-canvas-toolbar]');
+		expect(toolbar?.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
+		expect(toolbar?.textContent).toContain('用户反馈');
 
-		const stateSelect = contextBar?.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		const stateSelect = toolbar?.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
 		expect(stateSelect).not.toBeNull();
 		if (stateSelect) {
 			stateSelect.value = 'expression';

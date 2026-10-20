@@ -39,7 +39,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 ## 画布与固定工具层
 
-正式控制台的窗口 chrome 行只服务系统层：蓝图不再渲染任何窗口控件行内容，macOS 顶部系统行只保留红绿灯与侧栏开关。命令菜单沉入画布视口：齿轮触发器固定在画布右上角浮动（白底、细边框、投影，层级高于按需 inspector），承接新增动作、重置画布与收起 / 展开实时预览；inspector 顶部下移为齿轮让位，二者不重叠。状态组切换作为画布上下文条沉入画布视口：显性 pill（浅色底、细边框、纯组名加 caret）固定在预览卡右侧、与预览卡 header 同排，未绑定触发入口跟在其后按需出现，上下文条右端避让齿轮；上下文条不随画布平移缩放，容器空白处保持画布平移可用。画布底部的添加动作组入口定位在工作区内部，不新增菜单栏行，也不恢复旧的顶部实心新增按钮。菜单支持方向键、Home / End、Escape 和 Tab；Escape 先关闭菜单并恢复焦点，不清除所选节点。外部点击或焦点离开关闭菜单。完整边界见 [0011](./decisions/0011-blueprint-title-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md) 与 [0022](./decisions/0022-canvas-floating-gear-menu.md)。
+正式控制台的窗口 chrome 行只服务系统层：蓝图不再渲染任何窗口控件行内容，macOS 顶部系统行只保留红绿灯与侧栏开关。命令菜单沉入画布视口：齿轮触发器固定在画布右上角浮动（白底、细边框、投影，层级高于按需 inspector），承接新增动作、重置画布与收起 / 展开实时预览；inspector 顶部下移为齿轮让位，二者不重叠。状态组选择器以小圆角矩形固定在齿轮左侧，两个控件同高、间距 8px，组成右上角浮动工具组；状态组弹层右缘对齐选择器。未绑定触发入口留在预览右侧按需出现，宽画布避让完整工具组，窄画布下移到工具组下方。工具组与上下文条不随画布平移缩放，容器空白处保持画布平移可用。当前形态与位置见 [0023](./decisions/0023-state-group-picker-canvas-toolbar.md)。画布底部的添加动作组入口定位在工作区内部，不新增菜单栏行，也不恢复旧的顶部实心新增按钮。菜单支持方向键、Home / End、Escape 和 Tab；Escape 先关闭菜单并恢复焦点，不清除所选节点。外部点击或焦点离开关闭菜单。完整边界见 [0011](./decisions/0011-blueprint-title-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md) 与 [0022](./decisions/0022-canvas-floating-gear-menu.md)。
 
 画布角落继续提供缩放与重置；滚动和缩放采用统一输入规则，不再选择设备模式。standalone 复用同职责的紧凑工具区。
 

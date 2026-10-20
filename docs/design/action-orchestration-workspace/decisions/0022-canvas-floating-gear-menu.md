@@ -1,6 +1,6 @@
 # 0022：命令入口齿轮化并沉入画布，移除蓝图窗口控件行
 
-> 状态：accepted
+> 状态：accepted / partial superseded by [0023](./0023-state-group-picker-canvas-toolbar.md)（选择器与齿轮并排，扩大上下文条的工具避让范围）；浮动齿轮与移除窗口控件行的决定继续有效
 > 日期：2026-10-20
 > 影响范围：正式控制台与 standalone 蓝图的画布浮动层与窗口 chrome 行
 > 关系：supersedes [0021](./0021-state-group-picker-canvas-context-bar.md) 中"窗口控件行只保留右端 ⋯ 命令菜单"的位置约定；0021 的状态组 pill 画布上下文条、0020 的 pill 形态与无页面标题决定继续有效
