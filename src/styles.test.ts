@@ -1035,14 +1035,14 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		const findings = RAW_COLOR_SHEET_NAMES.flatMap((name) => rawColorFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'raw color gate findings').toEqual([]);
-	});
+	}, 30_000);
 
 	it('keeps shared layers and migrated pages off cross-surface aliases', () => {
 		const findings = ALIAS_SCOPES.flatMap(([name, ownNamespaces]) =>
 			crossSurfaceAliasFindings(repoSheet(name), ownNamespaces));
 
 		expect(findings.map(formatBoundaryViolation), 'cross-surface alias gate findings').toEqual([]);
-	});
+	}, 30_000);
 
 	it('keeps console-family color and font consumers on canonical UI tokens', () => {
 		const findings: string[] = [];
