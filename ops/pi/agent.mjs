@@ -4,10 +4,12 @@ import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateA
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
+import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
+import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
-import { providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
+import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 
 export const PROTOCOL_VERSION = 6;
 export const MAX_REQUEST_BYTES = 512 * 1024;
@@ -88,8 +90,8 @@ export function validateRequest(value) {
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
     || (Object.keys(value).length < 10 || Object.keys(value).length > 15)
     || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
-    || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter"].includes(value.providerId))
-    || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "ai-sdk-adapter-fallback"].includes(value.apiFormat))
+    || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
+    || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "ai-sdk-adapter-fallback", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
     || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
     || (value.maxOutputTokens !== undefined && (!Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 8192))
@@ -199,7 +201,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     diagnose("agent.route_error", { reason: route.reason, providerId, servicePresetId: request.servicePresetId });
     return { type: "error", kind: route.reason };
   }
-  if (!["openai-completions", "openai-responses"].includes(route.api)
+  if (!["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"].includes(route.api)
     || (route.api === "openai-responses" && request.maxOutputTokens !== undefined && request.maxOutputTokens < 16)) {
     diagnose("agent.route_error", { reason: "unsupported-capability", api: route.api, providerId, servicePresetId: request.servicePresetId });
     return { type: "error", kind: "unsupported-capability" };
@@ -209,12 +211,13 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     return { type: "error", kind: "missing-credential" };
   }
   const connectionApiKey = route.authPolicy === "none" ? "" : request.apiKey;
+  const modelBaseUrl = piBaseUrlForRoute(route) ?? request.baseUrl;
   const catalogModel = request.servicePresetId
-    ? resolveCatalogModelMetadata({ ...request, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
+    ? resolveCatalogModelMetadata({ ...request, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
     : undefined;
   const model = {
     id: route.wireModelId, name: route.wireModelId, provider: route.upstreamProviderId, api: route.api,
-    baseUrl: route.baseURL ?? request.baseUrl, reasoning: false, input: ["text"],
+    baseUrl: modelBaseUrl, reasoning: false, input: ["text"],
     // Local request limits, not advertised model capacities or subscription prices.
     contextWindow: 32768, maxTokens: 8192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -231,11 +234,17 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   // provider factory; SDK wire behavior and auth resolution still stay inside Models.
   models.setProvider(createProvider({ id: model.provider, models: [model],
     auth: { apiKey: createConnectionApiKeyAuth({ allowKeyless: true }) },
-    api: route.api === "openai-responses" ? openAIResponsesApi() : openAICompletionsApi() }));
+    api: route.api === "openai-responses" ? openAIResponsesApi()
+      : route.api === "anthropic-messages" ? anthropicMessagesApi()
+        : route.api === "google-generative-ai" ? googleGenerativeAIApi()
+          : openAICompletionsApi() }));
   // Pi clamps an unsupported "off" to a supported reasoning level (even max).
   // A fixed-budget probe must not opt into stronger reasoning accidentally.
   // Keep the catalog's unsupported-off truth and use the provider default.
-  const useProviderReasoningDefault = reasoning === "off" && model.thinkingLevelMap?.off === null;
+  // The Anthropic adapter additionally turns any explicit "off" into a NaN
+  // thinking budget (Pi 1.3.0); omitting it disables thinking deterministically.
+  const useProviderReasoningDefault = reasoning === "off"
+    && (route.api === "anthropic-messages" || model.thinkingLevelMap?.off === null);
   if (useProviderReasoningDefault) diagnose("agent.reasoning", { requested: "off", applied: "provider-default", reason: "unsupported-off" });
   const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
     if (message.role === "user") return { ...message, timestamp: Date.now() };
@@ -245,6 +254,37 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { ...model.cost, total: 0 } },
     };
   });
+  const providerFetch = async (url, init) => {
+    const headers = new Headers(init?.headers);
+    // Pi requires a value internally; keyless connections still send no auth header.
+    if (!connectionApiKey) headers.delete("authorization");
+    const turn = modelTurns;
+    const started = performance.now();
+    if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });
+    try {
+      const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
+      status = response.status;
+      diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
+      return boundedResponse(response, MAX_RESPONSE_BYTES, capture && !response.ok
+        ? (detail) => diagnose("provider.response.error_body", {
+          modelTurn: turn, status: response.status, responseHeaders: diagnosticResponseHeaders(response.headers), ...detail,
+        }) : undefined);
+    } catch (error) {
+      diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
+      throw error;
+    }
+  };
+  // The Google adapter rejects a per-call fetch ("Custom fetch is not
+  // supported") but honors the module-global one. This worker serves exactly
+  // one host request, so swap the global for the turn's wrapper and pass the
+  // same reference: the adapter's own guard then sees them equal. The default
+  // fetchImpl is globalThis.fetch itself, so the swap must happen regardless.
+  let restoreGlobalFetch;
+  if (route.api === "google-generative-ai") {
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = providerFetch;
+    restoreGlobalFetch = () => { globalThis.fetch = previousFetch; };
+  }
   const agent = new Agent({
     initialState: {
       systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
@@ -337,7 +377,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       let responsesTerminalSeen = false;
       return models.streamSimple(selected, availableContext, {
         ...options, ...(reasoning ? { reasoning: useProviderReasoningDefault ? undefined : reasoning } : {}), env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
-        headers: { ...(model.provider === "opencode-go" || request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
+        headers: { ...(model.provider === "opencode-go" || request.baseUrl?.startsWith("https://opencode.ai/")
+          // The Go gateway requires a session header on every endpoint family,
+          // including the native-protocol inference routes used by A/G bases.
+          ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
         ...(route.api === "openai-responses" ? { onProviderStreamEvent: (event) => {
           // Observe Pi's public event hook; wire parsing stays in the SDK.
           // A terminal is final and its event type must agree with its status.
@@ -364,26 +407,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           if (!Number.isInteger(payload.max_output_tokens) || payload.max_output_tokens < 1
             || payload.max_output_tokens > (request.maxOutputTokens ?? 8192)) throw new Error("response-budget-contract");
         } } : {}),
-        fetch: async (url, init) => {
-          const headers = new Headers(init?.headers);
-          // Pi requires a value internally; keyless connections still send no auth header.
-          if (!connectionApiKey) headers.delete("authorization");
-          const turn = modelTurns;
-          const started = performance.now();
-          if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });
-          try {
-            const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
-            status = response.status;
-            diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
-            return boundedResponse(response, MAX_RESPONSE_BYTES, capture && !response.ok
-              ? (detail) => diagnose("provider.response.error_body", {
-                modelTurn: turn, status: response.status, responseHeaders: diagnosticResponseHeaders(response.headers), ...detail,
-              }) : undefined);
-          } catch (error) {
-            diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
-            throw error;
-          }
-        },
+        fetch: providerFetch,
       });
     },
     toolExecution: "sequential",
@@ -500,5 +524,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     signal?.removeEventListener("abort", abort);
     agent.abort();
     await agent.waitForIdle();
+    // Only after the agent is idle can no in-flight SDK fetch still observe the swap.
+    restoreGlobalFetch?.();
   }
 }

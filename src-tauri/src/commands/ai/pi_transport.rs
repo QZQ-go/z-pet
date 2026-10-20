@@ -121,19 +121,52 @@ pub(super) fn supports_route(
     format: &str,
     base: Option<&str>,
 ) -> bool {
-    matches!(provider, "openai-compatible" | "openai" | "openrouter")
+    let provider_format_supported = matches!(provider, "openai-compatible" | "openai" | "openrouter")
         && matches!(format, "openai-chat-completions" | "openai-responses")
-        && !model.trim().is_empty()
-        && normalize_openai_compatible_base_url(base.map(str::to_string))
+        || (provider == "anthropic" && format == "anthropic-messages")
+        || (provider == "gemini" && format == "gemini-generate-content");
+    // The Anthropic / Gemini official profiles have implicit default roots, so
+    // an absent base URL still resolves; OpenAI-family roots stay explicit.
+    let base_supported = if matches!(provider, "anthropic" | "gemini") {
+        normalized_pi_route_base_url(provider, format, base)
+            .and_then(|base| reqwest::Url::parse(&base).ok())
+            .is_some_and(|url| valid_pi_route_url(&url))    } else {
+        normalize_openai_compatible_base_url(base.map(str::to_string))
             .as_deref()
             .and_then(|base| reqwest::Url::parse(base).ok())
-            .is_some_and(|url| {
-                matches!(url.scheme(), "https" | "http")
-                    && url.username().is_empty()
-                    && url.password().is_none()
-                    && url.query().is_none()
-                    && url.fragment().is_none()
-            })
+            .is_some_and(|url| valid_pi_route_url(&url))
+    };
+    provider_format_supported && !model.trim().is_empty() && base_supported
+}
+
+fn valid_pi_route_url(url: &reqwest::Url) -> bool {
+    matches!(url.scheme(), "https" | "http")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
+/// Normalize a route base URL for the Pi worker. OpenAI-family roots keep the
+/// explicit-only rule; the Anthropic / Gemini official profiles substitute
+/// their documented default roots (still in z-pet's saved `/v1`-style form —
+/// the worker applies the endpoint-profile conversion before the SDK sees it).
+pub(super) fn normalized_pi_route_base_url(
+    provider: &str,
+    format: &str,
+    base: Option<&str>,
+) -> Option<String> {
+    match (provider, format) {
+        ("anthropic", "anthropic-messages") => Some(super::routing::normalize_anthropic_messages_base_url(
+            base.map(str::to_string),
+        )),
+        ("gemini", "gemini-generate-content") => {
+            Some(super::routing::normalize_gemini_generate_content_base_url(
+                base.map(str::to_string),
+            ))
+        }
+        _ => normalize_openai_compatible_base_url(base.map(str::to_string)),
+    }
 }
 
 pub(super) async fn model_catalog(
@@ -539,6 +572,23 @@ pub(super) async fn auth_status(
         if let Some(base) = normalize_openai_compatible_base_url(base_url.map(str::to_string)) {
             object.insert("baseURL".to_string(), Value::String(base));
         }
+    } else if provider_id == "anthropic" && api_format.is_some_and(|value| value == "anthropic-messages")
+    {
+        object.insert(
+            "baseURL".to_string(),
+            Value::String(super::routing::normalize_anthropic_messages_base_url(
+                base_url.map(str::to_string),
+            )),
+        );
+    } else if provider_id == "gemini"
+        && api_format.is_some_and(|value| value == "gemini-generate-content")
+    {
+        object.insert(
+            "baseURL".to_string(),
+            Value::String(super::routing::normalize_gemini_generate_content_base_url(
+                base_url.map(str::to_string),
+            )),
+        );
     }
     let result =
         run_operation_worker(request_id, "auth-status", "auth-status-worker.mjs", payload).await?;
@@ -582,7 +632,6 @@ pub(super) async fn probe(
         || request_id.len() > 128
         || provider_id.trim().is_empty()
         || credential_policy.is_some_and(|value| !matches!(value, "required" | "optional" | "none"))
-        || base_url.trim().is_empty()
         || model.trim().is_empty()
         || api_key.len() > 4096
     {
@@ -591,8 +640,20 @@ pub(super) async fn probe(
             "request-build",
         ));
     }
-    let base_url = normalize_openai_compatible_base_url(Some(base_url.to_string()))
-        .ok_or_else(super::routing::missing_openai_base_url_error)?;
+    // The Anthropic / Gemini official profiles substitute their default roots
+    // when the caller has no saved base URL; OpenAI-family roots stay required.
+    let base_url = if provider_id == "anthropic"
+        && api_format.map_or(true, |value| value == "anthropic-messages")
+    {
+        super::routing::normalize_anthropic_messages_base_url(Some(base_url.to_string()))
+    } else if provider_id == "gemini"
+        && api_format.map_or(true, |value| value == "gemini-generate-content")
+    {
+        super::routing::normalize_gemini_generate_content_base_url(Some(base_url.to_string()))
+    } else {
+        normalize_openai_compatible_base_url(Some(base_url.to_string()))
+            .ok_or_else(super::routing::missing_openai_base_url_error)?
+    };
     let mut payload = json!({
         "version": OPERATION_PROTOCOL_VERSION,
         "requestId": request_id,
@@ -755,7 +816,7 @@ fn request_with_route(
             "request-build",
         ));
     }
-    let Some(base_url) = normalize_openai_compatible_base_url(base.map(str::to_string)) else {
+    let Some(base_url) = normalized_pi_route_base_url(provider_id, api_format, base) else {
         return Err(unavailable());
     };
     let mut payload = json!({

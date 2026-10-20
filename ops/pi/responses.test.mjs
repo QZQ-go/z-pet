@@ -70,7 +70,10 @@ describe("Pi Responses text slice", () => {
     await expect(runProbe(probe({ apiKey: "" }), { fetchImpl })).rejects.toThrow("missing-credential");
     expect(await runTurn(input({ maxOutputTokens: 15 }), () => {}, { fetchImpl })).toEqual({ type: "error", kind: "unsupported-capability" });
     expect(fetchImpl).not.toHaveBeenCalled();
-    expect(() => validateRequest(input({ apiFormat: "anthropic-messages" }))).toThrow("invalid-request");
+    // The openai preset stays on OpenAI protocols; anthropic-messages belongs to the P3 slice.
+    expect(() => validateRequest(input({ providerId: "anthropic", apiFormat: "anthropic-messages" }))).not.toThrow();
+    expect(await runTurn(input({ providerId: "anthropic", apiFormat: "anthropic-messages" }), () => {}, { fetchImpl }))
+      .toEqual({ type: "error", kind: "provider-mismatch" });
   });
 
   it.each(["completed", "incomplete"])("accepts the existing %s probe terminal only with visible assistant text", async (status) => {

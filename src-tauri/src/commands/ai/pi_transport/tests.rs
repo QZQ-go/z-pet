@@ -1,4 +1,4 @@
-use super::super::genai_transport::tests::message;
+use super::super::genai_transport::tests::{message, serve, sse_headers};
 use super::*;
 use serde_json::Value;
 
@@ -626,6 +626,212 @@ async fn bundled_probe_uses_fixed_budget_without_tools_or_credentials() {
             "role":"user", "content":"Reply with a short confirmation."
         }])
     );
+    assert!(body.get("tools").is_none());
+    server.finish().await;
+}
+
+#[test]
+fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
+    // Official profiles resolve without an explicit base URL; z-pet's saved
+    // /v1-style official roots and proxies stay on the same final endpoint.
+    assert!(supports_route(
+        "anthropic",
+        "claude-fable-5",
+        "anthropic-messages",
+        None
+    ));
+    assert!(supports_route(
+        "anthropic",
+        "claude-fable-5",
+        "anthropic-messages",
+        Some("https://api.anthropic.com/v1")
+    ));
+    assert!(supports_route(
+        "anthropic",
+        "claude-fable-5",
+        "anthropic-messages",
+        Some("https://proxy.example.com/v1")
+    ));
+    assert!(supports_route(
+        "gemini",
+        "gemini-2.5-flash",
+        "gemini-generate-content",
+        None
+    ));
+    assert!(supports_route(
+        "gemini",
+        "gemini-2.5-flash",
+        "gemini-generate-content",
+        Some("https://generativelanguage.googleapis.com/v1beta")
+    ));
+    // Provider and protocol never cross, and single-model A/G overrides on
+    // compatible connections stay on the native route for now.
+    assert!(!supports_route(
+        "anthropic",
+        "claude-fable-5",
+        "openai-chat-completions",
+        Some("https://api.anthropic.com/v1")
+    ));
+    assert!(!supports_route(
+        "gemini",
+        "gemini-2.5-flash",
+        "anthropic-messages",
+        None
+    ));
+    assert!(!supports_route(
+        "openai-compatible",
+        "claude-fable-5",
+        "anthropic-messages",
+        Some("https://proxy.example.com")
+    ));
+    assert!(!supports_route("anthropic", "   ", "anthropic-messages", None));
+
+    let anthropic: Value = serde_json::from_slice(
+        &request_with_route(
+            "claude-fable-5",
+            "test-key".into(),
+            vec![message("hello")],
+            false,
+            false,
+            false,
+            false,
+            Some("https://api.anthropic.com/v1"),
+            "",
+            Some("anthropic"),
+            None,
+            "anthropic",
+            "anthropic-messages",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(anthropic["providerId"], "anthropic");
+    assert_eq!(anthropic["apiFormat"], "anthropic-messages");
+    // The wire keeps z-pet's saved root; the worker applies the SDK conversion.
+    assert_eq!(anthropic["baseUrl"], "https://api.anthropic.com/v1");
+
+    let gemini: Value = serde_json::from_slice(
+        &request_with_route(
+            "gemini-2.5-flash",
+            "test-key".into(),
+            vec![message("hello")],
+            false,
+            false,
+            false,
+            false,
+            None,
+            "",
+            Some("gemini"),
+            None,
+            "gemini",
+            "gemini-generate-content",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(gemini["providerId"], "gemini");
+    assert_eq!(gemini["apiFormat"], "gemini-generate-content");
+    assert_eq!(
+        gemini["baseUrl"],
+        "https://generativelanguage.googleapis.com/v1beta"
+    );
+}
+
+#[tokio::test]
+async fn bundled_probe_reaches_anthropic_messages_with_profile_conversion() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    use std::io::Write;
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    let server = serve(|socket| {
+        sse_headers(socket);
+        socket
+            .write_all(
+                concat!(
+                    "event: message_start\r\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\r\n\r\n",
+                    "event: content_block_start\r\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\r\n\r\n",
+                    "event: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"OK\"}}\r\n\r\n",
+                    "event: content_block_stop\r\ndata: {\"type\":\"content_block_stop\",\"index\":0}\r\n\r\n",
+                    "event: message_delta\r\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":1}}\r\n\r\n",
+                    "event: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n",
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+    });
+    let result = probe(
+        "probe-anthropic-loopback",
+        "anthropic",
+        Some("anthropic"),
+        Some("anthropic-messages"),
+        Some("required"),
+        // The loopback URL already mirrors z-pet's saved /v1-style profile.
+        &server.url,
+        "claude-fixture",
+        "anthropic-test-key",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        result,
+        json!({"status":"completed","hasAssistantText":true})
+    );
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.contains("x-api-key: anthropic-test-key"));
+    assert!(!headers.contains("authorization:"));
+    assert_eq!(body["max_tokens"], 16);
+    // An explicit reasoning "off" would become a NaN thinking budget in the
+    // Anthropic adapter; the probe must leave the field absent.
+    assert!(body.get("thinking").is_none());
+    assert!(body.get("tools").is_none());
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn bundled_probe_reaches_gemini_generate_content() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    use std::io::Write;
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    let server = serve(|socket| {
+        sse_headers(socket);
+        socket
+            .write_all(
+                concat!(
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}],\"role\":\"model\"},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":1,\"totalTokenCount\":2}}\r\n\r\n",
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":1,\"totalTokenCount\":2}}\r\n\r\n",
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+    });
+    let result = probe(
+        "probe-gemini-loopback",
+        "gemini",
+        Some("gemini"),
+        Some("gemini-generate-content"),
+        Some("required"),
+        // The loopback URL carries a version path like the Gemini default root.
+        &server.url,
+        "gemini-fixture",
+        "gemini-test-key",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        result,
+        json!({"status":"completed","hasAssistantText":true})
+    );
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.contains("x-goog-api-key: gemini-test-key"));
+    assert!(!headers.contains("authorization:"));
+    assert_eq!(body["generationConfig"]["maxOutputTokens"], 16);
     assert!(body.get("tools").is_none());
     server.finish().await;
 }

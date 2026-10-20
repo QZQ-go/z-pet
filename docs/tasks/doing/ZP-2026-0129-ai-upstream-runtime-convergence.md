@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 外部执行层与目录同步收敛实施计划
 Owner: qzq
 Created: 2026-10-18
-Updated: 2026-10-20
+Updated: 2026-10-21
 Scope: ai, pi, provider-catalog, credentials, upstream-maintenance
 Source: 用户要求桌宠专注自身逻辑，AI 尽量采用外部现成方案并减少维护
 Children: ZP-2026-0036
@@ -14,15 +14,11 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-截至 2026-10-20，P1 目录与精确绑定已完成：26 项预设绑定表、共享 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现、宿主请求归属与取消清理、安装包目录快照均已接入。P4 已交付离线 upstream-check、差异报告和锁文件保护；定时检查与自动 PR 尚未启用。详细绑定与 provider 接入契约见子任务 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)。
+截至 2026-10-21，P1 目录与精确绑定、P4 离线 upstream-check、P2a 诊断 / 固定预算 probe 闭环、P2b custom Responses 切片及 macOS Pi / Responses WebView 全链路均已完成（详见下文与 10 月 20 日两份报告）。
 
-2026-10-20 本轮已完成 **P2a 诊断与固定预算 probe 闭环，以及一个显式 custom Responses 文本迁移切片**。operation 的 requestId、窗口归属、ready / exit、受限 stderr、实际 SDK 请求 / HTTP 错误、reasoning 与终态接入既有私有日志；凭据先注册脱敏，普通诊断只含低敏摘要。取消与超时回收 worker，不跨后端重放。Go `kimi-k3` 和 DeepSeek `deepseek-flash` 的真实 probe 均在原 16-token 预算、无工具、非空助手文本判定下通过，修复前失败保留在 10 月 19 日历史报告。
+2026-10-21 新增 **P3 首个切片：Anthropic / Gemini 文本接入 Pi**。anthropic / gemini 预设的聊天、无工具标题、auth-status 与 16-token probe 共用 Pi resolver、连接认证与公开 Messages / GenerateContent SDK；Rust `supports_route` 扩展后聊天、标题、连接测试、auth-status 自动路由到 Pi，native 回滚保留。修复 Pi 1.3.0 两处 SDK 边界：anthropic 显式 reasoning "off" 产生 NaN thinking 预算（probe 改为省略、provider default 禁用思考），google 适配器拒绝 per-call fetch（单请求 worker 以同一引用替换模块级 `globalThis.fetch` 并在 turn 后恢复）。anthropic 端点 profile 精确转换 `/v1`（官方与镜像该形态的代理最终 URL 与 native 一致）；A/G 目录元数据合并要求转换后 base 与目录根精确相等。生产 worker 新增 31 个分发包并全部登记许可清单（共 36 个，资源 4.96→12.85 MB）。用户授权的 OpenCode Go key 在 macOS 通过构建产物 worker + 私有 Node 完成 Anthropic / Gemini 各三次真实有预算实测（probe 16 / 聊天 128 / 标题 128，全部唯一终态、exit 0、无泄漏），Gemini 前置的 workspace 训练授权开关由用户明确要求开启。证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)。
 
-Responses 的聊天、无工具标题、auth-status 与 probe 现已共用 Pi resolver / 连接认证和公开 SDK。OpenAI / xAI / custom 的显式协议、原模型 ID、endpoint 和模型级覆盖有契约回归；官方 OpenAI 的显式 Chat / Responses 进入宿主凭据边界，未设置协议 / SDK 默认不变。用户授权的 compatible Responses 连接使用新版 macOS 应用包内 worker 完成三次有预算实测：probe 16、短聊天 128、标题 128，全部 HTTP 200、唯一合法终态、exit 0、无工具、输出无密钥。完整结果和工件哈希见 [2026-10-20 脱敏验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。
-
-同日补齐 **macOS Pi / Responses WebView 全链路验收**：专用隔离 runner 驱动生产设置页保存连接，冷启动后执行固定 16-token probe、真实聊天和自动标题，再次冷启动核对三会话 / 六消息与实际 DOM。文本 emoji 到真实宠物表情及 idle 恢复、双击停止、HTTP 503 失败均通过；五次出站请求各一次，取消在下一请求前断流，保存 / reopen 零生成请求。独立审阅补强取消时序和诊断缺段的负例，最终三进程均通过，见 [WebView 脱敏验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。此证据使用真实 WebView / Rust / Pi SDK 与 loopback 服务，不混称新的实网账号验收。
-
-本任务保持 doing：上述闭环不等于所有 provider / 平台默认切换。Responses 仍显式选择 Pi；官方 OpenAI / xAI 真实账号、Windows x64 新包，以及 P3 Anthropic / Gemini、图片、旧 native / genai / AI SDK 退役仍待推进。旧 native Chat harness 保持原范围；本轮新增专用 Pi / Responses action。OAuth / OS secure backend 由 0036 独立承接。未修改用户默认连接、账户或凭据存储；未推送或发行。
+本任务保持 doing：官方 Anthropic / Google 账号端点与 Windows x64 工件未实测，A/G 图片、openai-compatible 单模型 A/G 覆盖、旧 native / genai / AI SDK 退役及全 provider 默认切换仍待推进。openai-compatible 单模型 A/G 覆盖本轮保持 native，不做隐式协议迁移。
 
 ## 目标与衡量方式
 
@@ -242,6 +238,15 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
 
 ## 本轮实现与核验
+
+### 2026-10-21 P3 Anthropic / Gemini 文本切片
+
+- [x] worker / Rust 双侧放行 anthropic-messages 与 gemini-generate-content：v6/v7 请求契约、`supports_route`、probe / auth-status / 聊天 / 标题路由。
+- [x] Pi 1.3.0 SDK 边界修复：anthropic 显式 reasoning off 的 NaN 预算防御（省略 + provider default）；google per-call fetch 拒绝（模块级 fetch 同引用替换 / 恢复，含默认 fetchImpl 情形）。
+- [x] 端点 profile：anthropic 精确 `/v1` 转换保证最终 URL 与 native 一致；A/G 目录元数据合并要求 base 精确匹配；opencode.ai 域 session 头扩展。
+- [x] 生产 worker 依赖登记：36 个分发包（新增 `@anthropic-ai/sdk`、`@google/genai` 及传递树），许可 / integrity / 确定性重建测试通过；资源 4.96→12.85 MB。
+- [x] macOS 真实有预算实测：Anthropic / Gemini 各 probe 16 / 聊天 128 / 标题 128（Go 原生协议端点、用户授权 key），全部唯一终态、exit 0、无泄漏。
+- [ ] 官方 Anthropic / Google 账号端点、Windows x64、A/G 图片、单模型 A/G 覆盖迁移与旧执行层退役。
 
 ### 2026-10-20 诊断闭环与 Responses 切片
 

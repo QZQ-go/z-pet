@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-10-20（ZP-2026-0129 P2a/P2b：operation 详细诊断、显式 Pi Responses 文本切片与 macOS WebView 全链路）
+> 最后更新：2026-10-21（ZP-2026-0129 P3：Anthropic / Gemini 文本接入 Pi；此前 P2a/P2b 见 10 月 20 日记录）
 
 ## 所有权与支持范围
 
@@ -16,6 +16,7 @@ Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Age
 | --- | --- |
 | 已匹配连接的 Chat Completions 纯文本聊天 | 原有 auto 助理选择不变；显式 Pi 走 Pi，显式 native 可回滚 |
 | OpenAI / xAI / 自定义兼容连接的显式 Responses 纯文本路线 | 显式选择 Pi 时走共享 worker；不改为 auto 默认，不替代 OpenAI 原有默认 SDK 路线；OpenRouter 默认仍为 Chat |
+| Anthropic / Gemini 预设的纯文本聊天（2026-10-21） | `anthropic-messages` / `gemini-generate-content` 走 Pi 公开 Messages / GenerateContent SDK；官方 profile 支持隐式默认根，anthropic `/v1` 端点形态精确转换；openai-compatible 单模型 A/G 覆盖与图片仍走 native |
 | 上述路由的非流式标题 | 收集同一 Pi 流；文件、搜索、应用和桌宠动作工具全部关闭 |
 | 图片请求 | Pi 尚未验收；请求前选择现有 native / genai，仍服从 Gateway 模型视觉能力门控 |
 | 结构化桌宠动作工具 | 受支持平台 debug、`pet-chat`、显式 Pi 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
@@ -79,6 +80,8 @@ auth-status 接收宿主压缩后的 `configured` / `missing` / `unavailable`，
 
 Responses 由 Pi 公开 `openAIResponsesApi` 执行；公开 SDK hook 校验最终 payload 仍含有界 `max_output_tokens`，不自行拼接 wire。仅接受事件类型与 status 一致的 `completed`，或 `incomplete_details.reason == "max_output_tokens"` 的 `incomplete`；重复终态、终态后事件、缺失 / 非终态 status、provider error 均失败。probe 还要求 assistant `output_text`，拒绝 refusal-only、reasoning-only 和 user echo。显式模型 Chat 覆盖仍走 Chat；Responses 可执行目录元数据还要求快照 endpoint 精确匹配，不把官方 reasoning / compat 自动带到自定义代理。
 
+Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativeAIApi` 执行（2026-10-21）。两处锁定版本 SDK 边界有防御：anthropic 适配器把显式 `reasoning: "off"` 算成 NaN thinking 预算，probe 对 anthropic-messages 一律省略显式 reasoning（provider default 即禁用思考）；google 适配器拒绝 per-call fetch，单请求 worker 在 turn 期间以同一引用替换模块级 `globalThis.fetch` 并在 agent idle 后恢复。端点 profile：z-pet 保存的 anthropic 官方 `/v1` 形态被精确剥去 `/v1` 交给 SDK 根（最终 `.../v1/messages`，SDK 附加 `?beta=true` 属同端点），其余代理形态原样转发不猜测；Gemini base 携带版本路径原样使用。A/G 目录元数据合并同样要求转换后 base 与目录根精确相等。认证分别走 `x-api-key` 与 `x-goog-api-key`，均不发送 `Authorization`；opencode.ai 域全部端点族附加必需的 `x-opencode-session`。openai-compatible 单模型 A/G 覆盖与 A/G 图片输入不在该路线内，继续 native。
+
 固定 probe 请求 reasoning off；若精确模型目录声明 `thinkingLevelMap.off == null`，省略显式 reasoning 并记录 `provider-default`，避免 Pi 把 off 自动升级为 low / max。该处理不冒充服务端已关闭推理，不增加预算，不接受空文本；推理模型仍可能耗尽 16 token。详细诊断已连接 operation stderr，但实现与 fixture 通过不等于所有 provider / 平台的 P2a/P2b 闭环。
 
 单请求的 operation / catalog helper 写完后显式释放 stdin，向 worker 发送 EOF；Tokio Unix `ChildStdin.shutdown()` 本身不关闭管道。无 preset 的旧兼容调用同样遵守显式 `credentialPolicy`，未提供时保留 legacy optional，固定套餐策略保持不受覆盖。2026-10-19 新版 macOS 调试包的 checkout 外自检、Go/DeepSeek 真实短文本及 Go 单次受控 worker 工具往返已通过；该次历史验收中的真实 16-token probe 失败；本次修复不改写旧结果，完整历史证据见 [脱敏验收报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。
@@ -98,6 +101,8 @@ Responses 由 Pi 公开 `openAIResponsesApi` 执行；公开 SDK hook 校验最�
 ## 开发日志与错误归属
 
 2026-10-20 的 operation 诊断、Go / DeepSeek 固定预算 probe、显式 compatible Responses 实网切片和新版 macOS 工件证据见 [切片验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。同日后续 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)补齐 macOS 生产设置保存 → probe → 聊天 → 自动标题及冷启动历史，覆盖真实表情反馈、取消、503 失败和五次请求各一次。该全链路使用真实 SDK / native 与 loopback fixture，Windows、官方账号和默认推广仍是独立门禁。
+
+2026-10-21 的 Anthropic / Gemini 文本切片以构建产物 worker + 私有 Node 在 macOS 完成用户授权的真实有预算实测（OpenCode Go 原生协议端点，A/G 各 probe 16 / 聊天 128 / 标题 128），证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)；官方 Anthropic / Google 账号端点、Windows x64 与 A/G 图片未实测。生产 worker 依赖清单因此扩至 36 个分发包（新增 `@anthropic-ai/sdk`、`@google/genai` 及传递树），资源目录约 12.85 MB。
 
 debug 默认保存原生流式请求及连接测试 / auth-status 的独立请求日志；Pi operation 的 requestId 与 worker 协议身份一致。`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 关闭正文采集，release 不允许开启。宿主捕获启动 / 握手 / 协议 / 执行错误，并将 requestId、causeCode、failureStage 返回低敏 native summary；前端不认识的新内部 code 映射为 `unknown`，仍保留原因及 worker 阶段。
 

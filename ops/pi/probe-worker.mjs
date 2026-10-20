@@ -15,7 +15,7 @@ export const PROBE_READY_FRAME = {
   event: { type: "ready", sdk: "1.3.0" },
 };
 
-const API_FORMATS = new Set(["openai-responses", "openai-chat-completions", "ai-sdk-adapter-fallback"]);
+const API_FORMATS = new Set(["openai-responses", "openai-chat-completions", "ai-sdk-adapter-fallback", "anthropic-messages", "gemini-generate-content"]);
 const AUTH_POLICIES = new Set(["required", "optional", "none"]);
 const REQUEST_KEYS = new Set([
   "version", "requestId", "operation", "providerId", "servicePresetId", "apiFormat", "baseURL", "model", "apiKey", "credentialPolicy",
@@ -54,7 +54,7 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal, cata
   request = validateProbeRequest(request);
   const route = resolveModelRoute({ ...request, modelId: request.model });
   if (route.reason) throw new Error(route.reason);
-  if (!["openai-completions", "openai-responses"].includes(route.api)) throw new Error("unsupported-capability");
+  if (!["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"].includes(route.api)) throw new Error("unsupported-capability");
   if (route.authPolicy === "required" && !request.apiKey.trim()) throw new Error("missing-credential");
   const apiKey = route.authPolicy === "none" ? "" : request.apiKey;
   const activeSignal = signal ?? new AbortController().signal;

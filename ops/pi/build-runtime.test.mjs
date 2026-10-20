@@ -126,8 +126,18 @@ describe("Pi resource distribution", () => {
     expect(built.manifest.files["auth-status-worker.mjs"]).toBeDefined();
     expect(built.manifest.files["probe-worker.mjs"]).toBeDefined();
     expect(built.manifest.packages.map(({ name, version }) => `${name}@${version}`)).toEqual([
-      "@earendil-works/pi-agent-core@1.3.0", "@earendil-works/pi-ai@1.3.0",
-      "openai@7.19.0", "partial-json@0.1.7", "typebox@1.3.27",
+      // The Anthropic / Gemini text slice adds the Pi public Messages and
+      // GenerateContent adapters plus their transitive dependency trees.
+      "@anthropic-ai/sdk@0.129.0", "@earendil-works/pi-agent-core@1.3.0", "@earendil-works/pi-ai@1.3.0",
+      "@google/genai@2.21.0", "@stablelib/base64@1.0.1", "agent-base@7.1.4", "base64-js@1.5.1",
+      "bignumber.js@9.3.1", "buffer-equal-constant-time@1.0.1", "data-uri-to-buffer@4.0.1",
+      "debug@4.4.3", "ecdsa-sig-formatter@1.0.11", "extend@3.0.2", "fast-sha256@1.3.0",
+      "fetch-blob@3.2.0", "formdata-polyfill@4.0.10", "gaxios@7.3.1", "gcp-metadata@8.1.2",
+      "google-auth-library@10.9.1", "google-logging-utils@1.1.3", "https-proxy-agent@7.0.6",
+      "json-bigint@1.0.0", "jwa@2.0.1", "jws@4.0.1", "ms@2.1.3", "node-domexception@1.0.0",
+      "node-fetch@3.3.2", "openai@7.19.0", "p-retry@4.6.2", "partial-json@0.1.7",
+      "retry@0.13.1", "safe-buffer@5.2.1", "standardwebhooks@1.1.1", "typebox@1.3.27",
+      "web-streams-polyfill@3.3.3", "ws@8.21.0",
     ]);
     for (const [filename, record] of Object.entries(built.manifest.files)) {
       const bytes = await readFile(path.join(built.directory, filename));

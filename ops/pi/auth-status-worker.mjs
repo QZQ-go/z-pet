@@ -3,7 +3,10 @@ import { resolveModelRoute } from "./model-resolver.mjs";
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
+import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
+import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
+import { piBaseUrlForRoute } from "./model-resolver.mjs";
 import {
   OPERATION_PROTOCOL_VERSION,
   operationWorkerIsMain,
@@ -101,7 +104,7 @@ export function resolveAuthStatus(input) {
 }
 
 function piCheckRoute(route, request) {
-  return ["openai-completions", "openai-responses"].includes(route.api)
+  return ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"].includes(route.api)
     && !route.reason
     && route.authPolicy !== "none"
     && typeof request.baseURL === "string"
@@ -136,7 +139,7 @@ export async function resolveAuthStatusWithPi(input, { createModelsImpl = create
     name: request.modelId || "__auth-status__",
     provider: providerId,
     api: route.api,
-    baseUrl: request.baseURL,
+    baseUrl: piBaseUrlForRoute(route) ?? request.baseURL,
     reasoning: false,
     input: ["text"],
     contextWindow: 32768,
@@ -147,9 +150,12 @@ export async function resolveAuthStatusWithPi(input, { createModelsImpl = create
   models.setProvider(createProvider({
     id: providerId,
     models: [model],
-    baseUrl: request.baseURL,
+    baseUrl: piBaseUrlForRoute(route) ?? request.baseURL,
     auth: { apiKey: createConnectionApiKeyAuth() },
-    api: route.api === "openai-responses" ? openAIResponsesApi() : openAICompletionsApi(),
+    api: route.api === "openai-responses" ? openAIResponsesApi()
+      : route.api === "anthropic-messages" ? anthropicMessagesApi()
+        : route.api === "google-generative-ai" ? googleGenerativeAIApi()
+          : openAICompletionsApi(),
   }));
   try {
     const auth = await models.checkAuth(providerId, { signal });

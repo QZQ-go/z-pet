@@ -99,6 +99,16 @@ export function resolveModelRoute(input) {
   };
 }
 
+// The Anthropic SDK appends `/v1/messages` to the client root, while z-pet
+// saves the official profile with the `/v1` suffix. Convert exactly that
+// suffix so the final request URL stays identical; any other proxy shape is
+// forwarded untouched instead of guessing a different endpoint.
+export function piBaseUrlForRoute(route) {
+  if (typeof route?.baseURL !== "string" || !route.baseURL) return undefined;
+  if (route.api !== "anthropic-messages") return route.baseURL;
+  return route.baseURL.replace(/\/v1\/?$/, "");
+}
+
 function defaultApiFormat(providerId, bindingApi) {
   if (bindingApi === "openai-responses") return "openai-responses";
   if (bindingApi === "openai-completions") return "openai-chat-completions";

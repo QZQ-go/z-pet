@@ -4,7 +4,7 @@ Priority: P1
 Title: Pi provider 与凭据产品化
 Owner: qzq
 Created: 2026-09-14
-Updated: 2026-10-20
+Updated: 2026-10-21
 Scope: ai, settings, credentials, tauri, pi
 Source: follow-up from ZP-2026-0024 and ADR 0003
 Parent: ZP-2026-0129
@@ -15,13 +15,11 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-2026-10-20 本轮：已完成 **P2a operation 详细诊断与固定预算 probe 闭环，以及显式 custom Responses 文本切片**。Go `kimi-k3` 与 DeepSeek `deepseek-flash` 的 16-token probe 均实测成功；修复 Pi 对不支持 off 的模型提升 reasoning 档位的问题，改为省略显式 reasoning、保留 provider default，不提高预算或放宽成功标准。
+2026-10-21 本轮新增 **P3 首个切片：Anthropic / Gemini 文本接入**。anthropic / gemini 预设的聊天、无工具标题、auth-status 与 16-token probe 共用 Pi resolver、连接认证与公开 Messages / GenerateContent SDK；Rust 路由扩展后连接测试 / auth-status / 聊天 / 标题自动走 Pi，native 回滚保留。修复 Pi 1.3.0 anthropic 显式 reasoning "off" 的 NaN thinking 预算（省略 + provider default）与 google 适配器 per-call fetch 拒绝（模块级 fetch 同引用替换）；anthropic `/v1` 端点 profile 精确转换；A/G 目录元数据合并要求 base 精确匹配；生产 worker 依赖清单扩至 36 个分发包。macOS 用构建产物 worker + 私有 Node 完成用户授权的 Anthropic / Gemini 各三次真实有预算实测（Go 原生协议端点：probe 16 / 聊天 128 / 标题 128），全部唯一终态、exit 0、无泄漏；Gemini 的 workspace 训练授权开关由用户明确要求开启。证据见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)。
 
-Responses 的 chat、无工具 title、auth-status 和 probe 共用 Pi 模型 / 连接认证解析。OpenAI / xAI / custom 的协议、model ID 和 endpoint 有真实 SDK fixtures，宿主有完整 loopback；用户授权的 compatible Responses 连接通过应用包内 worker 完成 probe 16、聊天 128、标题 128 三次实网请求，全部通过。官方 OpenAI 的显式 C/R 选择、存储、标题与宿主凭据边界已补齐，默认 SDK 路线不变。证据、工程门禁及删除 / 保留清单见 [本轮验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。
+此前（2026-10-20）：P2a operation 详细诊断与固定预算 probe 闭环、显式 custom Responses 文本切片、macOS Pi / Responses WebView 全链路验收均已完成，见 [切片报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md) 与 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。
 
-同日专用 **Pi / Responses WebView 全链路** 已在 macOS Apple Silicon 通过：生产设置页保存、下一进程 probe、聊天与自动标题、第三进程恢复配置和三会话历史；实际宠物表情、取消保留部分回复、503 失败及各一次请求均核验。取消必须先于下一请求断流；保存与重启恢复不生成请求。使用真实 WebView / Rust / Pi SDK 与合成本机 endpoint，未新增付费账号请求，完整方法、冷启动 DOM 和诊断覆盖局限见 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。
-
-任务保持 doing：Responses 仍显式 opt-in，Windows x64、官方 OpenAI / xAI 账号尚未验收；其他协议、图片、旧 native 退役、OAuth / secure backend 未完成。父任务 0129 继续承接默认执行收敛与上游维护。
+任务保持 doing：官方 Anthropic / Google 账号端点与 Windows x64 未实测；A/G 图片、openai-compatible 单模型 A/G 覆盖（本轮保持 native）、其他协议默认切换、旧 native 退役、OAuth / secure backend 未完成。父任务 0129 继续承接默认执行收敛与上游维护。
 
 ### 本轮开工前快照
 
@@ -72,7 +70,7 @@ API key 目录、解析和执行先行；下面 typed secret、secure backend �
 - [x] **P2a 本轮闭环**：operation trace、实际请求 / 失败证据、取消 / deadline / exit、密钥脱敏和固定预算成功 probe。
 - [ ] **P2b 全 provider 推广**：OpenAI 官方 / xAI / custom Responses 的实现与契约已接入；官方 / xAI 真实账号、默认切换与平台矩阵未完成。OpenRouter 继续原 Chat，单模型 A/G 和图片留原路线。
 - [x] **P2b 本轮完整切片**：显式 custom Responses 的 chat / title / auth / probe、宿主与 UI 配置回归及真实短请求验收；具体边界见报告。
-- [ ] **P3**：Anthropic / Gemini、图片和现有协议覆盖；逐路线验收后在 0129 退役清单登记并删除重复执行，更新受影响的当前架构与配置文档。
+- [ ] **P3**：**文本路线已接入**（2026-10-21 anthropic / gemini 预设 chat / title / auth / probe 走 Pi，macOS 真实回执 + 工程门禁通过）；剩余图片、单模型 A/G 覆盖迁移、官方账号 / Windows 平台矩阵。逐路线验收后在 0129 退役清单登记并删除重复执行，更新受影响的当前架构与配置文档。
 
 ### 独立后续（不阻塞 P1—P3）
 

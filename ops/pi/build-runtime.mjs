@@ -16,6 +16,12 @@ const sha256 = (content) => createHash("sha256").update(content).digest("hex");
 const json = async (filename) => JSON.parse(await readFile(filename, "utf8"));
 const portable = (filename) => filename.split(path.sep).join("/");
 const builtins = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
+// Optional runtime lookups referenced by bundled SDKs: `ws` native accelerators
+// and terminal color detection. They are unguarded by contract but always
+// optional; the workers never need them and resolve nothing at runtime.
+const optionalSdkLookups = new Set(["supports-color", "bufferutil", "utf-8-validate"]);
+const unresolvedImport = (entry) => !entry.external
+  || (!builtins.has(entry.path) && !optionalSdkLookups.has(entry.path));
 
 async function packageForInput(filename) {
   let directory = path.dirname(path.resolve(ROOT, filename));
@@ -69,7 +75,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   });
   if (result.warnings.length) throw new Error(`Pi bundling needs review: ${result.warnings.map((warning) => warning.text).join("; ")}`);
   const output = result.metafile.outputs["worker.mjs"];
-  if (!output || output.imports.some((entry) => !entry.external || !builtins.has(entry.path))) {
+  if (!output || output.imports.some(unresolvedImport)) {
     throw new Error("Pi bundle contains unresolved non-Node imports");
   }
 
@@ -81,7 +87,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   });
   if (catalogResult.warnings.length) throw new Error(`Pi catalog bundling needs review: ${catalogResult.warnings.map((warning) => warning.text).join("; ")}`);
   const catalogOutput = catalogResult.metafile.outputs["model-catalog-worker.mjs"];
-  if (!catalogOutput || catalogOutput.imports.some((entry) => !entry.external || !builtins.has(entry.path))) {
+  if (!catalogOutput || catalogOutput.imports.some(unresolvedImport)) {
     throw new Error("Pi catalog bundle contains unresolved non-Node imports");
   }
 
@@ -93,7 +99,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   });
   if (authStatusResult.warnings.length) throw new Error(`Pi auth-status bundling needs review: ${authStatusResult.warnings.map((warning) => warning.text).join("; ")}`);
   const authStatusOutput = authStatusResult.metafile.outputs["auth-status-worker.mjs"];
-  if (!authStatusOutput || authStatusOutput.imports.some((entry) => !entry.external || !builtins.has(entry.path))) {
+  if (!authStatusOutput || authStatusOutput.imports.some(unresolvedImport)) {
     throw new Error("Pi auth-status bundle contains unresolved non-Node imports");
   }
 
@@ -105,7 +111,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   });
   if (probeResult.warnings.length) throw new Error(`Pi probe bundling needs review: ${probeResult.warnings.map((warning) => warning.text).join("; ")}`);
   const probeOutput = probeResult.metafile.outputs["probe-worker.mjs"];
-  if (!probeOutput || probeOutput.imports.some((entry) => !entry.external || !builtins.has(entry.path))) {
+  if (!probeOutput || probeOutput.imports.some(unresolvedImport)) {
     throw new Error("Pi probe bundle contains unresolved non-Node imports");
   }
 
