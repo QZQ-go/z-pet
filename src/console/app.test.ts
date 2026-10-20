@@ -522,7 +522,7 @@ describe("console app", () => {
 		}
 	});
 
-	it("keeps blueprint authoring controls in the window toolbar and cleans them up across routes", async () => {
+	it("keeps the blueprint command menu floating inside the canvas workspace across routes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -531,33 +531,32 @@ describe("console app", () => {
 			storage,
 		});
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
-		const slot = root.querySelector<HTMLElement>("[data-console-blueprint-toolbar]")!;
-		expect(slot).not.toBeNull();
-		expect(slot.getAttribute("data-tauri-drag-region")).toBe("false");
-		expect(slot.querySelector("[data-action-workflow-tab-bar]")).not.toBeNull();
-		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
-		expect(root.querySelector("[data-action-workflow-blueprint-root] [data-action-workflow-tab-bar]")).toBeNull();
+		expect(root.querySelector("[data-console-blueprint-toolbar]")).toBeNull();
+		expect(root.querySelector(".pet-console-blueprint-titlebar")).toBeNull();
+		expect(root.querySelectorAll("[data-action-workflow-menu-container]")).toHaveLength(1);
+		expect(root.querySelector("[data-action-workflow-workspace] [data-action-workflow-menu-container]")).not.toBeNull();
+		expect(root.querySelector("[data-action-workflow-menu-trigger] svg")).not.toBeNull();
 		expect(root.querySelector("[data-action-workflow-inspector]")).toBeNull();
 		const stateSelect = root.querySelector<HTMLSelectElement>("[data-action-workflow-canvas-context] [data-action-workflow-state-select]")!;
 		stateSelect.value = "expression";
 		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
-		slot.querySelector<HTMLButtonElement>("[data-action-workflow-create-action]")!.click();
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-create-action]")!.click();
 		expect(root.querySelector('[data-console-workspace="action-create"]')).not.toBeNull();
 		expect(root.querySelector<HTMLSelectElement>("[data-action-editor-create-group-state-group]")!.value).toBe("expression");
-		expect(root.querySelector("[data-action-workflow-tab-bar]")).toBeNull();
+		expect(root.querySelector("[data-action-workflow-menu-container]")).toBeNull();
 
 		root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')!.click();
-		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-action-workflow-menu-container]")).toHaveLength(1);
 		expect(root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!.value).toBe("expression");
 		expect(root.querySelector("[data-action-workflow-inspector]")).toBeNull();
 		root.querySelector<HTMLElement>('[data-console-nav="advanced"]')!.click();
-		expect(root.querySelector("[data-action-workflow-tab-bar]")).toBeNull();
+		expect(root.querySelector("[data-action-workflow-menu-container]")).toBeNull();
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
-		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-action-workflow-menu-container]")).toHaveLength(1);
 		const navigate = vi.fn();
 		root.addEventListener("pet-action-workflow:navigate-editor", navigate);
 		root.querySelector<HTMLButtonElement>("[data-action-workflow-menu-trigger]")!.click();
-		root.querySelector<HTMLButtonElement>("[data-console-blueprint-toolbar] [data-action-workflow-create-action]")!.click();
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-menu-container] [data-action-workflow-create-action]")!.click();
 		expect(navigate).toHaveBeenCalledTimes(1);
 		cleanup();
 	});

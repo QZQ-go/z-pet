@@ -491,29 +491,6 @@
 	background: #f0f1ee;
 }
 
-.pet-action-workflow__canvas-toolbar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	min-height: 42px;
-	padding: 7px 10px;
-	border-bottom: 1px solid var(--pet-action-workflow-hairline);
-	background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
-}
-
-.pet-action-workflow__canvas-toolbar-context {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-width: 0;
-}
-
-.pet-action-workflow__canvas-toolbar b {
-	font-size: 12px;
-	font-weight: 600;
-}
-
 .pet-action-workflow__canvas-tools {
 	display: inline-flex;
 	align-items: center;
@@ -1350,32 +1327,6 @@ button.pet-action-workflow__node:focus-visible {
 	display: none;
 }
 
-/* Standalone frame: the tab bar moves into the shell titlebar slot. */
-.pet-playground-titlebar__slot .pet-action-workflow__sidebar {
-	flex: 1 1 auto;
-	align-items: center;
-	gap: 10px;
-	min-height: 0;
-	padding: 0 12px 0 10px;
-	border: 0;
-	background: transparent;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar-context {
-	gap: 6px;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__state-picker-label {
-	color: var(--pet-ui-text-subtle);
-	font-size: 10px;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__state-picker .pet-ui-select {
-	min-height: 28px;
-	padding-left: 8px;
-	font-size: 12px;
-}
-
 .pet-action-workflow__main {
 	display: grid;
 	grid-template-rows: auto auto minmax(0, 1fr);
@@ -1412,15 +1363,6 @@ button.pet-action-workflow__node:focus-visible {
 	border-radius: 6px;
 	background: #f2f3f0;
 }
-
-.pet-action-workflow__canvas-toolbar {
-	min-height: 24px;
-	padding: 3px 8px;
-	background: rgba(255, 255, 255, 0.72);
-}
-
-.pet-action-workflow__canvas-toolbar b { font-size: 11px; }
-.pet-action-workflow__canvas-toolbar small { font-size: 10px; }
 
 .pet-action-workflow__graph-viewport {
 	min-height: 0;
@@ -1664,9 +1606,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 /* One continuous canvas, with stable controls above its coordinate space. */
-.pet-action-workflow [hidden],
-.pet-console-blueprint-toolbar [hidden],
-.pet-playground-titlebar__slot [data-action-workflow-tab-bar] [hidden] {
+.pet-action-workflow [hidden] {
 	display: none !important;
 }
 
@@ -1714,15 +1654,6 @@ button.pet-action-workflow__node:focus-visible {
 	padding: 20px 20px 60px;
 }
 
-.pet-action-workflow__canvas-toolbar {
-	flex: none;
-	justify-content: flex-start;
-	gap: 7px;
-	min-height: 32px;
-	padding: 4px 12px;
-	background: var(--pet-ui-bg);
-}
-
 .pet-action-workflow__workspace-menu {
 	position: relative;
 	display: flex;
@@ -1733,10 +1664,15 @@ button.pet-action-workflow__node:focus-visible {
 	pointer-events: auto;
 }
 
-/* 页面标题不再占用窗口控件行：左侧只保留显性 pill 状态组选择器，命令入口 ⋯ 收在右端。 */
-
-.pet-action-workflow__workspace-menu--end {
-	margin-left: auto;
+/* 命令入口从窗口控件行沉入画布：齿轮触发器固定在画布右上角浮动，
+   与状态组 pill、缩放工具共用同一浮动语言；层级高于按需出现的 inspector，
+   保证 inspector 打开时菜单仍然可达。 */
+.pet-action-workflow__canvas-menu {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	z-index: 6;
+	display: flex;
 }
 
 .pet-action-workflow__workspace-menu--end .pet-action-workflow__menu {
@@ -1744,15 +1680,26 @@ button.pet-action-workflow__node:focus-visible {
 	left: auto;
 }
 
-.pet-action-workflow__menu-trigger {
-	--pet-ui-menu-trigger-size: 24px;
-	font-size: 14px;
-	line-height: 1;
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger {
+	--pet-ui-menu-trigger-size: 30px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-text-muted);
 }
 
-.pet-action-workflow__menu-dots {
-	display: block;
-	margin-top: -2px;
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger:hover:not(:disabled),
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger:focus-visible,
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger[aria-expanded="true"] {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+}
+
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger svg {
+	width: 16px;
+	height: 16px;
 }
 
 .pet-action-workflow__menu-caret {
@@ -1828,11 +1775,6 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 @media (max-width: 620px) {
-	.pet-action-workflow__canvas-toolbar {
-		gap: 5px;
-		padding: 4px 8px;
-	}
-
 	.pet-action-workflow__state-menu-trigger {
 		max-width: 120px;
 	}
@@ -1854,10 +1796,6 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__state-menu > button[aria-selected="true"]::before {
 	content: '✓';
-}
-
-.pet-action-workflow__canvas-toolbar .pet-action-workflow__state-picker-label {
-	display: none;
 }
 
 .pet-action-workflow__canvas-tools {
@@ -1910,12 +1848,13 @@ button.pet-action-workflow__node:focus-visible {
 
 /* Floating cards never claim a canvas column: the live preview docks over the canvas' top-left
    corner so the fitted graph can keep the full width, and the inspector appears on the right. */
+/* 右端为右上角浮动齿轮菜单留出安全区（12 + 30 + 8），未绑定触发入口不伸到齿轮下方。 */
 .pet-action-workflow__canvas-context {
 	position: absolute;
 	z-index: 3;
 	top: 12px;
 	left: 324px;
-	right: 12px;
+	right: 50px;
 	display: flex;
 	align-items: center;
 	gap: 10px;
@@ -1980,8 +1919,9 @@ button.pet-action-workflow__node:focus-visible {
 	border-top: 1px solid var(--pet-ui-border);
 }
 
+/* 顶部为右上角浮动齿轮菜单留出安全区：inspector 从齿轮下方开始，二者不重叠。 */
 .pet-action-workflow__inspector-host {
-	inset: 12px 12px 52px auto;
+	inset: 50px 12px 52px auto;
 	overflow: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
@@ -2049,12 +1989,14 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__live-preview,
 	.pet-action-workflow__inspector-host { width: 248px; }
 	.pet-action-workflow__live-preview { inset: 8px auto auto 8px; }
-	.pet-action-workflow__inspector-host { inset: 8px 8px 48px auto; }
+	.pet-action-workflow__inspector-host { inset: 44px 8px 48px auto; }
 	.pet-action-workflow__live-header { min-height: 34px; }
 	.pet-action-workflow__live-stage { height: 120px; }
 	.pet-action-workflow__canvas-tools { left: 16px; bottom: 16px; }
 	.pet-action-workflow__create-action-anchor { bottom: 16px; }
-	.pet-action-workflow__canvas-context { top: 8px; left: 268px; right: 8px; }
+	.pet-action-workflow__canvas-context { top: 8px; left: 268px; right: 44px; }
+	.pet-action-workflow__canvas-menu { top: 8px; right: 8px; }
+	.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger { --pet-ui-menu-trigger-size: 28px; }
 }
 
 /* The shell owns the only titlebar; overlays never consume a canvas column. */
@@ -2101,32 +2043,4 @@ button.pet-action-workflow__node:focus-visible {
 .pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__window {
 	height: 100%;
 	min-height: 0;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar,
-.pet-console-blueprint-toolbar .pet-action-workflow__canvas-toolbar {
-	width: 100%;
-	min-height: 0;
-	padding: 0;
-	border: 0;
-	background: transparent;
-}
-
-.pet-playground-titlebar__slot {
-	min-width: 0;
-}
-
-.pet-playground-titlebar__slot:has([data-action-workflow-tab-bar]) {
-	pointer-events: none;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar {
-	flex: 1;
-	width: auto;
-	min-width: 0;
-	margin: 0 12px;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar :is(button, select) {
-	pointer-events: auto;
 }

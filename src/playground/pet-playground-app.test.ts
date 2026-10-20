@@ -124,7 +124,7 @@ describe('pet-playground-app', () => {
 		expect(url.searchParams.get('frame')).toBe('standalone');
 	});
 
-	it('hosts the action workflow command menu inside the standalone titlebar slot', () => {
+	it('keeps the action workflow command menu floating inside the standalone canvas', () => {
 		const root = document.createElement('div');
 
 		window.history.replaceState(
@@ -135,9 +135,8 @@ describe('pet-playground-app', () => {
 		mountPetPlaygroundApp(root);
 
 		const slot = root.querySelector('[data-playground-titlebar-slot]');
-		expect(slot?.querySelector('[data-action-workflow-tab-bar] [data-action-workflow-menu-trigger]')).not.toBeNull();
-		expect(slot?.querySelector('[data-action-workflow-state-navigation]')).toBeNull();
-		expect(root.querySelector('[data-playground-demo-stage] [data-action-workflow-tab-bar]')).toBeNull();
+		expect(slot?.querySelector('[data-action-workflow-menu-container]')).toBeNull();
+		expect(root.querySelector('[data-playground-demo-stage] [data-action-workflow-workspace] [data-action-workflow-menu-trigger]')).not.toBeNull();
 
 		const contextBar = root.querySelector('[data-playground-demo-stage] [data-action-workflow-canvas-context]');
 		expect(contextBar?.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();

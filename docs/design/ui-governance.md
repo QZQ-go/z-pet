@@ -120,7 +120,7 @@ window-chrome.css
 
 控制台使用同一套可折叠 sidebar，窗口级开关始终留在顶部，macOS 避让系统红绿灯。侧栏背景与分隔线延伸至窗口顶部，透明控件层与内容区标题分开，导航内容独立滚动。所有页面默认展开并共用手动折叠偏好，进入蓝图创作不自动折叠；低于 960px 时使用临时覆盖侧栏，关闭后不占宽度。折叠只修改 shell 的布局与可访问性，不重建工作区；具体导航、焦点与返回规则见控制台规范。这个 fallback 不表示移动端产品兼容目标。
 
-蓝图窗口控件行只保留右端 ⋯ 命令菜单，不渲染页面标题或领域控件；shell 负责红绿灯、侧栏开关和拖动区域的安全边界。状态组 pill 与未绑定触发入口组成画布上下文条，由蓝图 renderer 渲染在画布视口内预览卡右侧同排。其全幅画布、固定预览卡和按需属性卡属于蓝图专属布局，不提升成所有设置页面的共享样板；具体契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)、[0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md) 与 [0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md)。
+蓝图不再渲染窗口控件行内容，窗口 chrome 行只服务系统层；命令菜单为浮动在画布右上角的齿轮触发器。shell 负责红绿灯、侧栏开关和拖动区域的安全边界。状态组 pill 与未绑定触发入口组成画布上下文条，由蓝图 renderer 渲染在画布视口内预览卡右侧同排，右端避让齿轮。其全幅画布、固定预览卡和按需属性卡属于蓝图专属布局，不提升成所有设置页面的共享样板；具体契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)、[0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)、[0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md) 与 [0022](./action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md)。
 
 ## Primitive 与 Adapter
 

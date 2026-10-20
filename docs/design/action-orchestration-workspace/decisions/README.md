@@ -26,7 +26,8 @@
 | [0018](./0018-controlled-trigger-port-binding.md) | 触发源端口到动作组节点的受控连线 | superseded by 0019 | 2026-10-12 |
 | [0019](./0019-defer-port-binding-before-mvp.md) | 撤回端口连线实现，MVP 前使用属性绑定，原型验证后再评估重启 | accepted | 2026-10-12 |
 | [0020](./0020-explicit-state-group-picker.md) | 移除页面标题，状态组选择器显性 pill 化 | accepted / partial superseded by 0021 | 2026-10-20 |
-| [0021](./0021-state-group-picker-canvas-context-bar.md) | 状态组 pill 移入画布上下文条，窗口控件行只留命令入口 | accepted | 2026-10-20 |
+| [0021](./0021-state-group-picker-canvas-context-bar.md) | 状态组 pill 移入画布上下文条，窗口控件行只留命令入口 | accepted / partial superseded by 0022 | 2026-10-20 |
+| [0022](./0022-canvas-floating-gear-menu.md) | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 | accepted | 2026-10-20 |
 
 ## 状态
 

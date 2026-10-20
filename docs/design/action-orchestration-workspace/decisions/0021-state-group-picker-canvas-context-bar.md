@@ -1,6 +1,6 @@
 # 0021：状态组 pill 移入画布上下文条，窗口控件行只留命令入口
 
-> 状态：accepted
+> 状态：accepted / partial superseded by [0022](./0022-canvas-floating-gear-menu.md)（命令入口改为画布右上角浮动齿轮，窗口控件行整体移除；状态组 pill 画布上下文条约定继续有效）
 > 日期：2026-10-20
 > 影响范围：正式控制台与 standalone 蓝图的画布浮动层与窗口控件行
 > 关系：partial supersedes [0020](./0020-explicit-state-group-picker.md) 中"状态组 pill 留在窗口控件行左侧"的位置约定；0020 的 pill 控件形态与移除页面标题的决定继续有效

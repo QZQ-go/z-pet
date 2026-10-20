@@ -616,6 +616,20 @@ Wave 1 以后如需真实业务投影，优先增加独立的 workflow view mode
 
 截图仅本机临时产物，不提交。
 
+### 画布浮动齿轮菜单迭代记录（2026-10-20，DPR 2，ego-browser，真实控制台入口）
+
+维护者指出窗口控件行右端 ⋯ 入口太不显眼，且该行已无其他承载。处理方式：命令触发器改为齿轮图标（stroke SVG）并沉入画布视口右上角浮动（`pet-action-workflow__canvas-menu`，top/right 12px，z-index 高于按需 inspector）；蓝图窗口控件行（`pet-console-blueprint-titlebar`）整体移除，窗口拖动继续由 shell 独立 drag region 承担；inspector 顶部下移（默认 50px、窄容器 44px）与画布上下文条右端收缩（50/44px）为齿轮让位。菜单内容、互斥与键盘行为不变；standalone 帧 titlebar 保留返回按钮，slot 不再承接蓝图控件。长期规则见 [0022](../../design/action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md)。
+
+复验结果（`?view=console&section=blueprint` 与 standalone 帧）：
+
+| 尺寸 | 观察 |
+| --- | --- |
+| `1100x760` | 旧控件行消失、画布铺满；齿轮清晰悬浮右上角；菜单右缘对齐展开；inspector 打开时与齿轮无重叠（inspector top 94 > 齿轮 bottom 86） |
+| `820x620` | 覆盖侧栏模式下齿轮、上下文条、inspector 位置稳定，无横向溢出 |
+| `560x420` | 齿轮收缩为 28px，inspector top 88 > 齿轮 bottom 80；上下文条右端 516 < 齿轮左缘 524；无横向溢出 |
+
+截图仅本机临时产物，不提交。
+
 ## 风险与待决策项
 
 ### 已决策（Wave 0）

@@ -164,7 +164,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-action-workflow-demo-root]')).not.toBeNull();
-		expect(root.querySelector('[data-action-workflow-tab-bar]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-workspace] [data-action-workflow-menu-container]')).not.toBeNull();
 		expect(root.querySelector('nav[aria-label="蓝图状态组"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-state-select]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-canvas]')).not.toBeNull();
@@ -201,7 +201,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('moves the authoring toolbar into the standalone titlebar and keeps its events connected', () => {
+	it('keeps the command menu floating inside the canvas in the standalone frame and keeps its events connected', () => {
 		const demo = getPetPlaygroundDemoById('action-orchestration-workflow');
 		const shell = document.createElement('div');
 		shell.setAttribute('data-playground-shell', '');
@@ -215,12 +215,10 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanups.push(cleanup);
 
 		const slot = shell.querySelector<HTMLElement>('[data-playground-titlebar-slot]')!;
-		const toolbar = slot.querySelector('[data-action-workflow-tab-bar]');
-		expect(toolbar).not.toBeNull();
-		expect(slot.querySelector('[data-action-workflow-menu-trigger]')).not.toBeNull();
-		expect(slot.querySelector('nav[aria-label="蓝图状态组"]')).toBeNull();
+		expect(slot.querySelector('[data-action-workflow-menu-container]')).toBeNull();
+		expect(stage.querySelector('[data-action-workflow-workspace] [data-action-workflow-menu-container]')).not.toBeNull();
+		expect(stage.querySelector('[data-action-workflow-menu-trigger] svg')).not.toBeNull();
 		expect(stage.querySelector('[data-action-workflow-canvas-context] nav[aria-label="蓝图状态组"]')).not.toBeNull();
-		expect(stage.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
 		expect(stage.querySelector('[data-action-workflow-zoom-in]')).not.toBeNull();
 		const navigate = vi.fn();
 		stage.addEventListener('pet-action-workflow:navigate-editor', navigate);
@@ -233,13 +231,11 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		}
 		expect(stage.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
 		expect(stateSelect?.value).toBe('expression');
-		expect(slot.querySelector('[data-action-workflow-tab-bar]')).toBe(toolbar);
-		slot.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
-		slot.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
+		stage.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
+		stage.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
 		expect(navigate).toHaveBeenCalledTimes(1);
 		expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({ section: 'action-create', stateGroupId: 'expression' });
 		cleanup();
-		expect(slot.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
 	});
 
 	it('zooms the graph without changing the workflow selection', () => {

@@ -14,6 +14,8 @@
 
 2026-10-20，维护者实机评审认定 0015 的面包屑伪装使状态组筛选入口完全不可发现：移除「交互蓝图」页面标题（页面身份由侧栏导航选中项承担），状态组选择器升级为显性 pill（浅色底、细边框、纯组名加 caret），⋯ 命令入口保持右端不变。同轮评审进一步确认 pill 不宜挤在窗口 chrome 行，最终沉入画布视口：固定在预览卡右侧、与预览卡 header 同排组成画布上下文条，未绑定触发入口跟在其后，窗口控件行只留 ⋯。见 [0020](./action-orchestration-workspace/decisions/0020-explicit-state-group-picker.md) 与 [0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md)。
 
+同日晚些，维护者确认 ⋯ 入口太不显眼且窗口控件行已无其他承载：命令入口改为齿轮图标直接浮动在画布右上角（白底细边框投影，层级高于按需 inspector），蓝图窗口控件行整体移除，macOS 顶部系统行只保留红绿灯与侧栏开关；inspector 顶部下移为齿轮让位，上下文条右端避让。见 [0022](./action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md)。
+
 2026-10-12，维护者否决 ZP-2026-0121 新增的常驻触发源列表与端口连线交互，并决定先撤回、MVP 前暂缓。遮挡预览、重复圆圈、点击无反馈以及保存与撤销回归见 [复审报告](../material/reports/blueprint-port-binding-decision-review-2026-10-12.md)。当前参考继续使用原图示、线路试演与 Inspector 绑定；这次端口实现不属于已认可页面，未来重启先按 [0019](./action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md) 验证完整原型。
 
 2026-09-27，维护者确认控制台页头文字操作的浅色实心胶囊作为当前 UI 基调：默认 32px 高、999px 圆角、`5px 12px` 内边距。该规则覆盖属性、AI 设置、套组和图片库的页头操作；正文主流程按钮仍按动作语义保留主色。2026-09-29 进一步收敛为共享按钮体系：页头文字操作使用共享 ghost button 的 surface、边界、hover 和 focus 状态；页头只保留尺寸、排列和菜单展开行为的上下文规则。
@@ -25,7 +27,7 @@
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
 | 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型、更多设置；常驻添加；停用成员与候选区分；逐模型操作；服务商独立编辑 / 删除；模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
-| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；窗口控件行工具；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
+| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；画布右上角浮动齿轮命令菜单与角落画布工具；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；次级复制诊断操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
 AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务商和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；2026-10-19 的 ZP-2026-0131 在保留该流程与 DOM 契约的前提下把主页重构为「模型服务 / 模型池 / 默认模型 / 更多设置」分组卡片结构（维护者要求参考 OpenBitFun 设置页的组织方式）。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口；快捷键看紧凑窗口排布。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
