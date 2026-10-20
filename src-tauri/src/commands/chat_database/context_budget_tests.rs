@@ -500,7 +500,8 @@ fn terminal_status_and_interruption_reason_survive_update_and_reopen() {
         updated.metadata.as_ref().unwrap().interruption_reason.as_deref(),
         Some("disposed")
     );
-    // Windows 不允许删除仍被 SQLite 连接打开的文件；先关闭连接再清理。
+    // Windows 不允许删除仍被 SQLite 连接打开的文件；先关闭全部连接再清理。
+    drop(reopened);
     drop(connection);
     fs::remove_dir_all(root).unwrap();
 }

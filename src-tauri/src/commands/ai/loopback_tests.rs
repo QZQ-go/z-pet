@@ -88,16 +88,18 @@ fn test_server_url(listener: &TcpListener) -> String {
 }
 
 fn accept_request(listener: &TcpListener) -> TcpStream {
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    // 并行测试会同时冷启动多个 node worker；Windows 上杀毒扫描与进程调度会把
+    // 首次连接推后，5 秒上限会在负载下变成 flake。期限只是上限，正常路径不等待。
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     loop {
         match listener.accept() {
             Ok((socket, _)) => {
                 socket.set_nonblocking(false).unwrap();
                 socket
-                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .set_read_timeout(Some(Duration::from_secs(30)))
                     .unwrap();
                 socket
-                    .set_write_timeout(Some(Duration::from_secs(5)))
+                    .set_write_timeout(Some(Duration::from_secs(30)))
                     .unwrap();
                 return socket;
             }
