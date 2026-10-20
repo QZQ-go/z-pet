@@ -1124,6 +1124,20 @@ async fn protocol_streams_and_requires_clean_exit() {
     }
 }
 
+/// Windows 在子进程退出后会短暂保留文件句柄，删除刚启动过 worker 的临时目录
+/// 需要重试，避免清理竞态把已通过的断言变成 sharing violation。
+fn remove_temp_dir_with_retry(path: &std::path::Path) {
+    for attempt in 0..20 {
+        match std::fs::remove_dir_all(path) {
+            Ok(()) => return,
+            Err(error) if attempt == 19 => {
+                panic!("failed to remove {}: {error}", path.display());
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    }
+}
+
 #[tokio::test]
 async fn rejects_an_old_sdk_ready_handshake_before_sending_a_request() {
     let directory =
@@ -1141,7 +1155,7 @@ async fn rejects_an_old_sdk_ready_handshake_before_sending_a_request() {
         .expect("old SDK workers must fail before a request is sent");
     assert_eq!(error.kind, "pi-ready-invalid");
     assert_eq!(error.failure_stage, "worker-start");
-    std::fs::remove_dir_all(directory).unwrap();
+    remove_temp_dir_with_retry(&directory);
 }
 
 #[tokio::test]
@@ -1905,6 +1919,153 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
     assert_eq!(auth["status"], "configured");
     assert_eq!(auth["binding"]["api"], "openai-responses");
     assert!(!auth.to_string().contains("private-responses-key"));
+}
+
+#[tokio::test]
+async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    use super::super::loopback_tests::{serve_requests, sse_headers};
+    use std::io::Write;
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    // A compatible connection keeps its identity and credentials while a single
+    // model overrides the wire protocol; chat and probe share that one route.
+    let anthropic = serve_requests(2, |_, socket| {
+        sse_headers(socket);
+        socket
+            .write_all(
+                concat!(
+                    "event: message_start\r\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\r\n\r\n",
+                    "event: content_block_start\r\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\r\n\r\n",
+                    "event: content_block_delta\r\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"OK\"}}\r\n\r\n",
+                    "event: content_block_stop\r\ndata: {\"type\":\"content_block_stop\",\"index\":0}\r\n\r\n",
+                    "event: message_delta\r\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":1}}\r\n\r\n",
+                    "event: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n",
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+    });
+    let mut stream = start_stream_with_route(
+        "claude-fixture",
+        "private-ag-key".into(),
+        vec![message("hello")],
+        false,
+        false,
+        false,
+        false,
+        // The loopback URL mirrors z-pet's saved /v1-style profile root.
+        Some(&anthropic.url),
+        "",
+        Some("custom-openai-compatible"),
+        Some("required"),
+        "openai-compatible",
+        "anthropic-messages",
+    )
+    .await
+    .unwrap();
+    let mut text = String::new();
+    while let Some(delta) = stream.next_text().await.unwrap() {
+        text.push_str(&delta);
+    }
+    assert_eq!(text, "OK");
+    let probe_result = probe(
+        "ag-anthropic-probe",
+        "openai-compatible",
+        Some("custom-openai-compatible"),
+        Some("anthropic-messages"),
+        Some("required"),
+        &anthropic.url,
+        "claude-fixture",
+        "private-ag-key",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        probe_result,
+        json!({"status":"completed","hasAssistantText":true})
+    );
+    for index in 0..2 {
+        let (headers, body) = anthropic.request.recv().unwrap();
+        assert!(headers.starts_with("post /v1/messages"), "{headers}");
+        assert!(headers.contains("x-api-key: private-ag-key"));
+        assert!(!headers.contains("authorization:"));
+        assert_eq!(body["model"], "claude-fixture");
+        assert_eq!(body["max_tokens"], if index == 1 { 16 } else { 8192 });
+        if index == 1 {
+            // An explicit reasoning "off" would become a NaN thinking budget.
+            assert!(body.get("thinking").is_none());
+        }
+    }
+    anthropic.finish().await;
+
+    let gemini = serve_requests(2, |_, socket| {
+        sse_headers(socket);
+        socket
+            .write_all(
+                concat!(
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}],\"role\":\"model\"},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":1,\"totalTokenCount\":2}}\r\n\r\n",
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":1,\"candidatesTokenCount\":1,\"totalTokenCount\":2}}\r\n\r\n",
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+    });
+    let mut stream = start_stream_with_route(
+        "gemini-fixture",
+        "private-ag-key".into(),
+        vec![message("hello")],
+        false,
+        false,
+        false,
+        false,
+        Some(&gemini.url),
+        "",
+        Some("custom-openai-compatible"),
+        Some("required"),
+        "openai-compatible",
+        "gemini-generate-content",
+    )
+    .await
+    .unwrap();
+    let mut text = String::new();
+    while let Some(delta) = stream.next_text().await.unwrap() {
+        text.push_str(&delta);
+    }
+    assert_eq!(text, "OK");
+    let probe_result = probe(
+        "ag-gemini-probe",
+        "openai-compatible",
+        Some("custom-openai-compatible"),
+        Some("gemini-generate-content"),
+        Some("required"),
+        &gemini.url,
+        "gemini-fixture",
+        "private-ag-key",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        probe_result,
+        json!({"status":"completed","hasAssistantText":true})
+    );
+    for index in 0..2 {
+        let (headers, body) = gemini.request.recv().unwrap();
+        assert!(
+            headers.starts_with("post /v1/models/gemini-fixture:streamgeneratecontent"),
+            "{headers}"
+        );
+        assert!(headers.contains("x-goog-api-key: private-ag-key"));
+        assert!(!headers.contains("authorization:"));
+        assert_eq!(
+            body["generationConfig"]["maxOutputTokens"],
+            if index == 1 { 16 } else { 8192 }
+        );
+    }
+    gemini.finish().await;
 }
 
 #[tokio::test]

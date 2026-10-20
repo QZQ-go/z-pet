@@ -240,6 +240,8 @@ fn v9_to_v10_adds_terminal_metadata_without_losing_history() {
         .map(Result::unwrap)
         .collect();
     assert_eq!(columns, vec!["interruption_reason", "status"]);
+    // Windows 不允许删除仍被 SQLite 连接打开的文件；先关闭连接再清理。
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -498,5 +500,7 @@ fn terminal_status_and_interruption_reason_survive_update_and_reopen() {
         updated.metadata.as_ref().unwrap().interruption_reason.as_deref(),
         Some("disposed")
     );
+    // Windows 不允许删除仍被 SQLite 连接打开的文件；先关闭连接再清理。
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }

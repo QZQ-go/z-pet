@@ -468,6 +468,15 @@ fn commit_failure_leaves_canonical_unchanged_and_survives_temp_residue() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o500)).expect("perm");
     }
+    // Windows 没有目录权限等价物：把 canonical 设为只读，让原子 rename 以
+    // ACCESS_DENIED 失败（MoveFileEx 拒绝覆盖只读目标），同样落在写入步骤。
+    #[cfg(windows)]
+    {
+        let canonical = state_dir.join("preferences.json");
+        let mut permissions = std::fs::metadata(&canonical).expect("canonical").permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&canonical, permissions).expect("readonly canonical");
+    }
 
     let preferences = valid_preferences();
     let outcome = store.commit(&commit_request(1, "op-2", "fp-1", &preferences));
@@ -477,6 +486,13 @@ fn commit_failure_leaves_canonical_unchanged_and_survives_temp_residue() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o700))
             .expect("restore perm");
+    }
+    #[cfg(windows)]
+    {
+        let canonical = state_dir.join("preferences.json");
+        let mut permissions = std::fs::metadata(&canonical).expect("canonical").permissions();
+        permissions.set_readonly(false);
+        std::fs::set_permissions(&canonical, permissions).expect("restore canonical");
     }
 
     assert!(matches!(outcome, CommitOutcome::StorageFailure));
