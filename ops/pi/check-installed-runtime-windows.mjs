@@ -49,7 +49,15 @@ const sandbox = mkdtempSync(path.join(tmpdir(), "zpet-nsis-"));
 const installDir = path.join(sandbox, "installed app");
 const webviewDir = path.join(sandbox, "webview2");
 const temporary = path.join(sandbox, "temp");
-for (const directory of [temporary, webviewDir]) mkdirSync(directory, { recursive: true });
+// Windows resolves the known Local/Roaming AppData folders as
+// %USERPROFILE%\AppData\... from the process environment and fails when those
+// directories are missing. The sandboxed USERPROFILE below needs them, or the
+// app cannot resolve its data dir and never shows a window.
+const sandboxProfileFolders = ["Local", "Roaming"]
+  .map((name) => path.join(sandbox, "AppData", name));
+for (const directory of [temporary, webviewDir, ...sandboxProfileFolders]) {
+  mkdirSync(directory, { recursive: true });
+}
 const instanceEnv = {
   SystemRoot: process.env.SystemRoot, windir: process.env.windir,
   PATHEXT: process.env.PATHEXT,
