@@ -74,10 +74,32 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal, cata
     messages: [{ role: "user", content: PROBE_PROMPT }],
   }, (event) => {
     events.push(event);
-  }, { signal: activeSignal, fetchImpl, catalogData, reasoning: "off" });
+  }, {
+    signal: activeSignal,
+    fetchImpl,
+    catalogData,
+    reasoning: "off",
+    // Keep the operation's resolved route and credential policy intact when
+    // it enters the shared turn executor. Without this, a keyless custom
+    // preset is re-resolved from its binding and incorrectly becomes required.
+    routeInput: {
+      providerId: request.providerId,
+      ...(request.servicePresetId ? { servicePresetId: request.servicePresetId } : {}),
+      modelId: request.model,
+      ...(request.apiFormat ? { apiFormat: request.apiFormat } : {}),
+      ...(request.credentialPolicy ? { credentialPolicy: request.credentialPolicy } : {}),
+      baseURL: request.baseURL,
+    },
+  });
   if (activeSignal.aborted) throw activeSignal.reason instanceof Error ? activeSignal.reason : new Error("operation-cancelled");
   const text = events.filter((event) => event.type === "text-delta").map((event) => event.delta).join("");
-  if (result?.type !== "completed") throw new Error(result?.kind || "probe-failed");
+  if (result?.type !== "completed") {
+    const error = new Error(result?.kind || "probe-failed");
+    if (Number.isInteger(result?.status) && result.status >= 100 && result.status <= 599) {
+      error.statusCode = result.status;
+    }
+    throw error;
+  }
   if (!text.trim()) throw new Error("probe-empty-text");
   return { status: "completed", hasAssistantText: true };
 }

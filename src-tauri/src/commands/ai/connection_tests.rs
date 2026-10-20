@@ -153,14 +153,15 @@ pub(super) async fn test_connection_with_credential_lookup(
         } else {
             "z-pet-local-file".to_string()
         };
+        let request_id = format!(
+            "connection-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or_default()
+        );
         let probe_result = super::pi_transport::probe(
-            &format!(
-                "connection-test-{}",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|duration| duration.as_nanos())
-                    .unwrap_or_default()
-            ),
+            &request_id,
             &provider_id,
             service_preset_id.as_deref(),
             Some(&api_format),
@@ -190,7 +191,7 @@ pub(super) async fn test_connection_with_credential_lookup(
                 api_format,
                 endpoint_kind,
                 credential_source,
-                status_code: None,
+                status_code: error.status_code,
                 error_kind: Some(error.kind),
             },
         });

@@ -71,7 +71,7 @@ describe("Pi executor", () => {
       expect(body.tools).toBeUndefined();
       return response(delta("hello") + delta("hello") + done);
     });
-    expect(await runTurn(input(), (event) => events.push(event), { fetchImpl })).toEqual({ type: "completed" });
+    expect(await runTurn({ ...input(), servicePresetId: "opencode-go" }, (event) => events.push(event), { fetchImpl })).toEqual({ type: "completed" });
     expect(events).toEqual([{ type: "text-delta", delta: "hello" }, { type: "text-delta", delta: "hello" }]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
@@ -85,6 +85,20 @@ describe("Pi executor", () => {
       .toEqual({ type: "completed" });
     expect(() => validateRequest({ ...input(), maxOutputTokens: 0 })).toThrow("invalid-request");
     expect(() => validateRequest({ ...input(), maxOutputTokens: 8193 })).toThrow("invalid-request");
+  });
+
+  it("does not silently run a Responses preset through the Chat worker", async () => {
+    const fetchImpl = vi.fn(async () => response(delta("must-not-run") + done));
+    await expect(runTurn({ ...input(), servicePresetId: "xai" }, () => {}, { fetchImpl }))
+      .resolves.toEqual({ type: "error", kind: "unsupported-capability" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown preset before constructing a provider request", async () => {
+    const fetchImpl = vi.fn(async () => response(delta("must-not-run") + done));
+    await expect(runTurn({ ...input(), servicePresetId: "unknown-preset" }, () => {}, { fetchImpl }))
+      .resolves.toEqual({ type: "error", kind: "unknown-preset" });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("coalesces consecutive user messages left by a cancelled turn", async () => {
@@ -444,6 +458,49 @@ it("preserves keyless compatible connection semantics", async () => {
     return response(delta("Hello") + done);
   };
   expect((await runTurn({ ...input(), baseUrl: "http://localhost:1234/v1", apiKey: "" }, () => {}, { fetchImpl })).type).toBe("completed");
+});
+
+it("does not send credentials for a preset whose auth policy is none", async () => {
+  const fetchImpl = async (_url, init) => {
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    return response(delta("Hello") + done);
+  };
+  expect((await runTurn({
+    ...input(),
+    servicePresetId: "ollama",
+    baseUrl: "http://localhost:11434/v1",
+    apiKey: "must-not-be-sent",
+  }, () => {}, { fetchImpl })).type).toBe("completed");
+});
+
+it("honors an operation auth policy override for a compatible keyless probe", async () => {
+  const fetchImpl = async (_url, init) => {
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    return response(delta("Hello") + done);
+  };
+  expect((await runTurn({ ...input(), apiKey: "" }, () => {}, {
+    fetchImpl,
+    routeInput: {
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      apiFormat: "openai-chat-completions",
+      credentialPolicy: "none",
+    },
+  })).type).toBe("completed");
+});
+
+it("honors a chat request auth policy override without sending a key", async () => {
+  const fetchImpl = async (_url, init) => {
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    return response(delta("Hello") + done);
+  };
+  expect((await runTurn({
+    ...input(),
+    servicePresetId: "custom-openai-compatible",
+    baseUrl: "http://localhost:1234/v1",
+    credentialPolicy: "none",
+    apiKey: "must-not-be-sent",
+  }, () => {}, { fetchImpl })).type).toBe("completed");
 });
 
 

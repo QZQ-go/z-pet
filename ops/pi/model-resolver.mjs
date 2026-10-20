@@ -25,6 +25,19 @@ export function getModelBinding(servicePresetId) {
   return binding ? { servicePresetId: id, ...binding } : undefined;
 }
 
+// The product provider id is not stored in the worker binding document. Keep
+// the small translation here so chat, probe, and auth-status do not each infer
+// a provider from endpoint strings or model names.
+export function providerIdForPreset(servicePresetId) {
+  const binding = getModelBinding(servicePresetId);
+  if (!binding) return undefined;
+  if (binding.upstreamProviderId === "openai") return "openai";
+  if (binding.upstreamProviderId === "anthropic") return "anthropic";
+  if (binding.upstreamProviderId === "google") return "gemini";
+  if (binding.upstreamProviderId === "openrouter") return "openrouter";
+  return "openai-compatible";
+}
+
 export function resolveModelRoute(input) {
   if (!input || typeof input !== "object") throw new Error("invalid-model-route");
   const requestedPresetId = typeof input.servicePresetId === "string" && input.servicePresetId.trim()

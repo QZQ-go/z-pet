@@ -27,10 +27,19 @@ export function operationResultFrame(requestId, operation, result) {
   };
 }
 
-export function operationErrorFrame(requestId, operation, kind) {
+export function operationErrorFrame(requestId, operation, error) {
+  const kind = normalizeOperationErrorKind(error);
+  const status = Number.isInteger(error?.statusCode)
+    ? error.statusCode
+    : Number.isInteger(error?.status)
+      ? error.status
+      : undefined;
   return {
     version: OPERATION_PROTOCOL_VERSION,
-    event: { type: "error", requestId, operation, kind: normalizeOperationErrorKind(kind) },
+    event: {
+      type: "error", requestId, operation, kind,
+      ...(status >= 100 && status <= 599 ? { status } : {}),
+    },
   };
 }
 

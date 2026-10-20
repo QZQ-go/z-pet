@@ -214,13 +214,14 @@ pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
         ));
     }
     if pi_selected && super::pi_transport::supports_request(enable_pet_action_tools, &messages) {
-        return super::pi_transport::complete_text_chat_with_preset(
+        return super::pi_transport::complete_text_chat_with_preset_and_policy(
             credentials,
             &model_id,
             messages,
             enable_pet_action_tools,
             base_url.as_deref(),
             service_preset_id.as_deref(),
+            credential_policy.as_deref(),
         )
         .await
         .map_err(|error| {

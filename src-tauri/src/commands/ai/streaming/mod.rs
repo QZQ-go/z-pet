@@ -356,7 +356,7 @@ async fn stream_impl(
             "openai-chat-completions" | "openai-responses"
         )
     {
-        return stream_request(
+        return stream_request_with_policy(
             cancel,
             channel,
             request_id,
@@ -371,6 +371,7 @@ async fn stream_impl(
             pet_feedback,
             app_tools,
             service_preset_id.as_deref(),
+            credential_policy.as_deref(),
         )
         .await;
     }
@@ -382,7 +383,7 @@ async fn stream_impl(
     }
     let mut last = None;
     for cred in creds {
-        match stream_request(
+        match stream_request_with_policy(
             cancel,
             channel,
             request_id,
@@ -397,6 +398,7 @@ async fn stream_impl(
             pet_feedback,
             app_tools,
             service_preset_id.as_deref(),
+            credential_policy.as_deref(),
         )
         .await
         {
@@ -426,10 +428,47 @@ async fn stream_request(
     key: String,
     tools: bool,
     messages: Vec<AiTextOnlyChatMessage>,
+    task: Option<&mut TaskGuard>,
+    pet_feedback: bool,
+    app_tools: bool,
+    service_preset_id: Option<&str>,
+) -> Result<(), StreamError> {
+    stream_request_with_policy(
+        cancel,
+        channel,
+        request_id,
+        provider,
+        model,
+        format,
+        base,
+        key,
+        tools,
+        messages,
+        task,
+        pet_feedback,
+        app_tools,
+        service_preset_id,
+        None,
+    )
+    .await
+}
+
+async fn stream_request_with_policy(
+    cancel: &mut tokio::sync::watch::Receiver<bool>,
+    channel: &Channel<AiStreamEvent>,
+    request_id: &str,
+    provider: &str,
+    model: &str,
+    format: &str,
+    base: Option<&str>,
+    key: String,
+    tools: bool,
+    messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
     app_tools: bool,
     service_preset_id: Option<&str>,
+    credential_policy: Option<&str>,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -464,6 +503,7 @@ async fn stream_request(
             app_tools,
             base,
             service_preset_id,
+            credential_policy,
         )
         .await;
     }

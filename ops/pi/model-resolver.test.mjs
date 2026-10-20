@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { listAiServicePresets } from "../../src/ai/ai-service-preset-catalog.ts";
-import { resolveModelRoute } from "./model-resolver.mjs";
+import { providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 
 describe("Pi model resolver", () => {
+  it.each([
+    ["openai", "openai"],
+    ["anthropic", "anthropic"],
+    ["gemini", "gemini"],
+    ["openrouter", "openrouter"],
+    ["opencode-go", "openai-compatible"],
+    ["deepseek", "openai-compatible"],
+  ])("maps %s to its product provider id", (servicePresetId, providerId) => {
+    expect(providerIdForPreset(servicePresetId)).toBe(providerId);
+  });
+
+  it("does not invent a provider for an unknown preset", () => {
+    expect(providerIdForPreset("unknown-preset")).toBeUndefined();
+  });
+
   it.each(listAiServicePresets())("accepts the product provider for $id", (preset) => {
     const route = resolveModelRoute({
       servicePresetId: preset.id,

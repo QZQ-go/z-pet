@@ -103,7 +103,7 @@ describe("Pi auth-status operation", () => {
         }),
       },
     );
-    expect(checkedProvider).toMatchObject({ id: "zpet-compatible", baseUrl: "https://provider.example/v1" });
+    expect(checkedProvider).toMatchObject({ id: "openai-compatible", baseUrl: "https://provider.example/v1" });
     expect(checkedCredential).toEqual({ type: "api_key", key: "worker-scoped-key" });
     expect(result).toMatchObject({ status: "configured", source: "connection" });
     expect(JSON.stringify(result)).not.toContain("worker-scoped-key");

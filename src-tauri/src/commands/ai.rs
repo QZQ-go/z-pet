@@ -200,14 +200,17 @@ pub(crate) async fn ai_test_connection(
     )
     .await;
 
-    if let Err(error) = &result {
-        record_ai_string_command_diagnostic(
+    match &result {
+        Ok(diagnostic) => record_ai_connection_test_diagnostic(started_at, diagnostic, payload),
+        Err(error) => diagnostics::append_native_command_failure_diagnostic(
+            "ai-connection-test",
+            "AI connection test failed",
             "ai_test_connection",
             started_at,
             error,
             classify_ai_command_error(error),
             Some(payload),
-        );
+        ),
     }
 
     result
@@ -310,13 +313,16 @@ pub(crate) async fn ai_get_auth_status(
     base_url: Option<String>,
     service_preset_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    let (provider_id, api_format, base_url, legacy_provider_id) =
+        routing::normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
+    let api_format = routing::resolve_native_ai_api_format(&provider_id, api_format);
     let owner = window.label().to_string();
     let (request_id, registration) = streaming::register_generated_request(&owner, "auth-status")
         .map_err(|error| error.kind)?;
     let (credential_status, credential) = match credentials::ai_get_local_credential_for_ref(
         credential_ref,
         provider_id.clone(),
-        None,
+        legacy_provider_id,
     ) {
         Ok(value) => (
             if value.as_deref().is_some_and(|value| !value.trim().is_empty()) {
@@ -334,7 +340,7 @@ pub(crate) async fn ai_get_auth_status(
     let pi_credential = if pi_transport::selected(
         &provider_id,
         model_id.as_deref().unwrap_or("__auth-status__"),
-        api_format.as_deref().unwrap_or("openai-chat-completions"),
+        &api_format,
         base_url.as_deref(),
     ) && policy != "none" {
         credential.as_deref()
@@ -349,7 +355,7 @@ pub(crate) async fn ai_get_auth_status(
             &request_id,
             &provider_id,
             service_preset_id.as_deref(),
-            api_format.as_deref(),
+            Some(&api_format),
             base_url.as_deref(),
             model_id.as_deref(),
             policy,
@@ -535,6 +541,72 @@ fn record_ai_string_command_diagnostic(
         error_kind,
         payload,
     );
+}
+
+fn record_ai_connection_test_diagnostic(
+    started_at: Instant,
+    diagnostic: &types::AiConnectionDiagnostic,
+    request_payload: serde_json::Value,
+) {
+    let payload = connection_test_diagnostic_payload(
+        diagnostic,
+        request_payload,
+        started_at
+            .elapsed()
+            .as_millis()
+            .min(u128::from(u32::MAX)) as u64,
+    );
+    diagnostics::append_native_diagnostic_event_with_payload(
+        "ai-connection-test",
+        if diagnostic.ok { "info" } else { "warn" },
+        "AI connection test completed",
+        diagnostic.error_kind.as_deref(),
+        Some(payload),
+    );
+}
+
+fn connection_test_diagnostic_payload(
+    diagnostic: &types::AiConnectionDiagnostic,
+    request_payload: serde_json::Value,
+    duration_ms: u64,
+) -> serde_json::Value {
+    let mut payload = serde_json::Map::new();
+    payload.insert("command".to_string(), serde_json::json!("ai_test_connection"));
+    payload.insert(
+        "result".to_string(),
+        serde_json::json!(if diagnostic.ok { "success" } else { "error" }),
+    );
+    payload.insert("durationMs".to_string(), serde_json::json!(duration_ms));
+    payload.insert("providerId".to_string(), serde_json::json!(diagnostic.provider_id));
+    payload.insert("modelId".to_string(), serde_json::json!(diagnostic.model_id));
+    payload.insert("apiFormat".to_string(), serde_json::json!(diagnostic.api_format));
+    payload.insert(
+        "endpointKind".to_string(),
+        serde_json::json!(diagnostic.endpoint_kind),
+    );
+    payload.insert(
+        "credentialSource".to_string(),
+        serde_json::json!(diagnostic.credential_source),
+    );
+    payload.insert(
+        "statusCode".to_string(),
+        serde_json::json!(diagnostic.status_code),
+    );
+    payload.insert(
+        "errorKind".to_string(),
+        serde_json::json!(diagnostic.error_kind),
+    );
+    if let serde_json::Value::Object(request_payload) = request_payload {
+        for (key, value) in request_payload {
+            if matches!(
+                key.as_str(),
+                "credentialPolicy" | "hasCredentialRef" | "hasBaseUrl" | "servicePresetId"
+            ) {
+                payload.entry(key).or_insert(value);
+            }
+        }
+    }
+    serde_json::Value::Object(payload)
 }
 
 fn classify_ai_command_error(error: &str) -> &'static str {

@@ -121,7 +121,8 @@ export async function resolveAuthStatusWithPi(input, { createModelsImpl = create
   });
   if (!piCheckRoute(route, request)) return result;
 
-  const credentials = createConnectionCredentialStore("zpet-compatible", request.apiKey);
+  const providerId = route.upstreamProviderId;
+  const credentials = createConnectionCredentialStore(providerId, request.apiKey);
   const models = createModelsImpl({
     credentials,
     authContext: {
@@ -132,7 +133,7 @@ export async function resolveAuthStatusWithPi(input, { createModelsImpl = create
   const model = {
     id: request.modelId || "__auth-status__",
     name: request.modelId || "__auth-status__",
-    provider: "zpet-compatible",
+    provider: providerId,
     api: "openai-completions",
     baseUrl: request.baseURL,
     reasoning: false,
@@ -143,14 +144,14 @@ export async function resolveAuthStatusWithPi(input, { createModelsImpl = create
     compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
   };
   models.setProvider(createProvider({
-    id: "zpet-compatible",
+    id: providerId,
     models: [model],
     baseUrl: request.baseURL,
     auth: { apiKey: createConnectionApiKeyAuth() },
     api: openAICompletionsApi(),
   }));
   try {
-    const auth = await models.checkAuth("zpet-compatible", { signal });
+    const auth = await models.checkAuth(providerId, { signal });
     if (auth) return result;
     return { ...result, status: "missing", source: "connection", reason: "pi-auth-missing" };
   } catch {

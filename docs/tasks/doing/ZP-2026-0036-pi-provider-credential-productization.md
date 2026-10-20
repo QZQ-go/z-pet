@@ -15,7 +15,7 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-2026-10-20：P1 目录与精确绑定已在共享工作区实现：26 项绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、宿主 request registry/取消清理、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现和安装包快照均已接入并通过针对性测试。P2a 的 operationProtocolVersion 7 契约基础随后已打包：共享 operation worker、auth-status worker、probe worker、窄 Tauri auth-status 命令和 TS runner 已加入；本轮将已保存的 connection-scoped key 仅通过一次性 worker stdin 交给 Pi `checkAuth()`，renderer 仍只收到严格三态 DTO，worker 结果与诊断不含 key。probe 复用协议 6 `runTurn`，固定 16-token、无工具、固定 prompt、非空文本终态和不继承环境 Key；默认 `ai_test_connection` 的 Pi 已支持兼容 Chat 路线已接入同一 protocol-7 probe，聊天已与 auth-status 共用 provider-scoped auth adapter，但尚未与 probe 完成同一 model resolver。后续实测已修复 Go provider 身份、无 preset 兼容认证策略和原生 stdin EOF；Go/DeepSeek 文本与 Go 一次受控读取、新版 macOS 调试包验收通过，真实 OpenCode Go `kimi-k3` 16-token probe 仍以 `provider-unavailable` 失败保留，见 [脱敏报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。任务保持 doing；P2a 共享 model resolver、probe 诊断完整回接、P2b Responses、P3 多协议与旧 native 退役、OAuth / secure backend 仍未完成。父任务 [ZP-2026-0129](../doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) 继续负责整体减负与上游维护入口。Pi 1.3.0 的升级证据见 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md)。
+2026-10-20：P1 目录与精确绑定已在共享工作区实现：26 项绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、宿主 request registry/取消清理、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现和安装包快照均已接入并通过针对性测试。P2a 的 operationProtocolVersion 7 契约基础随后已打包：共享 operation worker、auth-status worker、probe worker、窄 Tauri auth-status 命令和 TS runner 已加入；本轮将已保存的 connection-scoped key 仅通过一次性 worker stdin 交给 Pi `checkAuth()`，renderer 仍只收到严格三态 DTO，worker 结果与诊断不含 key。probe 复用协议 6 `runTurn`，固定 16-token、无工具、固定 prompt、非空文本终态和不继承环境 Key；默认 `ai_test_connection` 的 Pi 已支持兼容 Chat 路线已接入同一 protocol-7 probe，聊天与标题、auth-status、probe 已共享 provider/model 解析与认证策略。后续实测已修复 Go provider 身份、无 preset 兼容认证策略和原生 stdin EOF；Go/DeepSeek 文本与 Go 一次受控读取、新版 macOS 调试包验收通过，真实 OpenCode Go `kimi-k3` 16-token probe 仍以 `provider-unavailable` 失败保留，见 [脱敏报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。任务保持 doing；P2a 的 operation 详细诊断、真实路线矩阵、P2b Responses、P3 多协议与旧 native 退役、OAuth / secure backend 仍未完成。父任务 [ZP-2026-0129](../doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) 继续负责整体减负与上游维护入口。Pi 1.3.0 的升级证据见 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md)。
 
 ## 编号记录
 
@@ -56,7 +56,7 @@ API key 目录、解析和执行先行；下面 typed secret、secure backend �
 ### 本次开工顺序
 
 - [x] **P1**：实现下面的一份共享绑定表、纯 resolver、目录 DTO 与只读查询；补齐 `servicePresetId` 传递。保持旧默认执行和存储格式，P1 验收通过再进入 P2。
-- [ ] **P2a**：兼容 Chat 文本、连接级 API key / keyless、无工具标题与 probe、auth-status 共用解析和执行包装；保留动态发现语义。当前已完成 protocol-7 auth-status 的临时 provider-scoped CredentialStore / Pi `checkAuth()` 接线、默认 `ai_test_connection` 的 Pi probe 路由，以及聊天与 auth-status 的共用 provider-scoped auth adapter；标题与 probe 的共用 model resolver、诊断完整回接和真实路线矩阵仍未完成。
+- [ ] **P2a**：兼容 Chat 文本、连接级 API key / keyless、无工具标题与 probe、auth-status 共用解析和执行包装；保留动态发现语义。当前已完成 protocol-7 auth-status 的临时 provider-scoped CredentialStore / Pi `checkAuth()` 接线、默认 `ai_test_connection` 的 Pi probe 路由，以及聊天、标题和 auth-status 的共用 provider-scoped auth adapter；聊天与 probe 已复用 `model-resolver.mjs` 的 preset/provider/API/wire-model 解析，probe 的有限 HTTP status 和连接测试的低敏结果摘要已安全回接；operation worker 的详细 stderr / 完整 trace 与真实路线矩阵仍未完成。
 - [ ] **P2b**：OpenAI 官方 / xAI / custom Responses；OpenRouter 继续原 Chat；未迁移的单模型 A/G 或图片显式留原路线。
 - [ ] **P3**：Anthropic / Gemini、图片和现有协议覆盖；逐路线验收后在 0129 退役清单登记并删除重复执行，更新受影响的当前架构与配置文档。
 
@@ -139,11 +139,11 @@ operation v7 已更新 `ops/pi/operation-worker.mjs`、`auth-status-worker.mjs`�
 ### 本轮 P2a 交接（2026-10-19—2026-10-20）
 
 - auth-status 的凭据事实只由宿主读取当前 ref 后压缩为 `configured` / `missing` / `unavailable`；Pi 已接管的兼容 Chat 路线另将当前 key 通过一次性 stdin 写入临时 provider-scoped CredentialStore，worker 不回传或记录 secret，renderer 仍只收到窄状态 DTO。
-- probe 以固定 prompt、16-token、关闭全部工具的方式复用 v6 `runTurn`，要求 completed 与非空 assistant 文本；请求显式携带自定义兼容路线的 `credentialPolicy`，`none` 强制不向 Pi SDK 转发 key，keyless fixture 验证不继承环境 Key。聊天已与 auth-status 共用 provider-scoped auth adapter；标题、probe 和诊断尚未与这一路径共用完整 model resolver，兼容 Chat 的 `ai_test_connection` 已接入 Pi probe。
-- 下一步：将同一 model resolver 接入 chat、title 与 probe；解决真实16-token probe兼容性，并把有限错误、预算和终态摘要接回现有连接诊断；继续补齐 Windows 工件与其他路线的有预算验收。P2a 保持未勾选。
+- probe 以固定 prompt、16-token、关闭全部工具的方式复用 v6 `runTurn`，要求 completed 与非空 assistant 文本；请求显式携带自定义兼容路线的 `credentialPolicy`，`none` 强制不向 Pi SDK 转发 key，keyless fixture 验证不继承环境 Key。聊天、标题和 auth-status 已与 probe 共用 provider-scoped auth adapter / model resolver；连接测试的有限错误、预算、终态和 HTTP 状态摘要已接回低敏诊断。
+- 下一步：把 operation worker 的有限 stderr / 完整 trace 接入现有诊断边界，解决真实16-token probe兼容性，并继续补齐 Windows 工件与其他路线的有预算验收。P2a 保持未勾选。
 - 本轮最终验证：私有 Node 24.21 下完整 `npm test` 为356个文件 / 4,633项通过 / 无跳过；完整 Rust 为563项通过 / 13项忽略，另4项原生确定性 ignored loopback显式通过。auth/catalog/probe 真实 bundled helper回归已实际启动，`npm run build` 与修复后 macOS 调试包15项自检通过。
 - 后续补验：使用私有 Node 24.21 真实启动 Rust auth/catalog/probe，暴露并修复 Tokio Unix `ChildStdin.shutdown()` 不关闭管道的问题；operation/catalog 写完显式 drop stdin，保留严格 EOF 校验。Go provider 身份及 no-preset 的 `required`/`optional`/`none` 有回归，后者验证 `none + 非空Key + 污染环境` 仍无出站 Authorization。完整前端测试 356 个文件 / 4,633 项通过 / 无跳过，最终原生与安装包详情见上述报告。
-- 2026-10-20：`ops/pi/connection-auth.mjs` 抽出聊天与 auth-status 共用的 provider-scoped CredentialStore / API-key resolver；聊天不再通过 `streamSimple` 请求选项绕过 resolver，keyless 继续使用内部占位并在 fetch 边界移除 Authorization。新增隔离与无 ambient credential 回归；当前完整门禁为 `npm test` 357 个文件 / 4,645 项通过 / 1 项跳过，Rust 563 项通过 / 13 项忽略，`npm run build` 与 `npm run docs:check` 通过。P2a 仍未完成共享 model resolver、诊断完整回接和 Windows / 真实路线矩阵。
+- 2026-10-20：`ops/pi/connection-auth.mjs` 抽出聊天与 auth-status 共用的 provider-scoped CredentialStore / API-key resolver；聊天不再通过 `streamSimple` 请求选项绕过 resolver，keyless 继续使用内部占位并在 fetch 边界移除 Authorization。新增隔离与无 ambient credential 回归；随后聊天 / 标题 / probe 接入同一 `model-resolver.mjs` 和显式 `credentialPolicy`，legacy auth-status 统一按上游 provider 隔离临时凭据，连接测试写入低敏完成摘要。最终门禁数字以本轮重跑结果为准；P2a 仍未完成 operation 详细诊断、Windows / 真实路线矩阵。
 
 ### D. 目录 DTO 与用户数据边界
 

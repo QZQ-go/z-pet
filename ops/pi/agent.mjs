@@ -6,6 +6,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
+import { providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 
 export const PROTOCOL_VERSION = 6;
 export const MAX_REQUEST_BYTES = 512 * 1024;
@@ -17,7 +18,7 @@ export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
   "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools",
-  "model", "apiKey", "baseUrl", "messages", "servicePresetId", "maxOutputTokens",
+  "model", "apiKey", "baseUrl", "messages", "servicePresetId", "credentialPolicy", "maxOutputTokens",
 ]);
 
 // A cancelled turn can leave consecutive user messages in the projected
@@ -84,10 +85,10 @@ export function validateRequest(value) {
     || typeof value.appTools !== "boolean"
     || !value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
-    || (Object.keys(value).length < 10 || Object.keys(value).length > 12
-      || (Object.keys(value).length === 11 && value.servicePresetId === undefined && value.maxOutputTokens === undefined)
-      || (Object.keys(value).length === 12 && (value.servicePresetId === undefined || value.maxOutputTokens === undefined)))
+    || (Object.keys(value).length < 10 || Object.keys(value).length > 13)
+    || ["servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
+    || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
     || (value.maxOutputTokens !== undefined && (!Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 8192))
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
@@ -153,7 +154,7 @@ export async function boundedResponse(response, limit = MAX_RESPONSE_BYTES, obse
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning } = {}) {
+export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning, routeInput } = {}) {
   const diagnose = (stage, detail) => {
     try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Optional sink. */ }
   };
@@ -177,12 +178,39 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     diagnose("agent.guard", { reason: "tool-unavailable" });
     throw new Error("tool-unavailable");
   }
+  const routeOverrides = routeInput && typeof routeInput === "object" && !Array.isArray(routeInput)
+    ? routeInput
+    : {};
+  const providerId = typeof routeOverrides.providerId === "string" && routeOverrides.providerId.trim()
+    ? routeOverrides.providerId.trim()
+    : providerIdForPreset(request.servicePresetId) ?? "openai-compatible";
+  const route = resolveModelRoute({
+    servicePresetId: routeOverrides.servicePresetId ?? request.servicePresetId,
+    providerId,
+    modelId: routeOverrides.modelId ?? request.model,
+    apiFormat: routeOverrides.apiFormat,
+    credentialPolicy: routeOverrides.credentialPolicy ?? request.credentialPolicy,
+    baseURL: routeOverrides.baseURL ?? request.baseUrl,
+  });
+  if (route.reason) {
+    diagnose("agent.route_error", { reason: route.reason, providerId, servicePresetId: request.servicePresetId });
+    return { type: "error", kind: route.reason };
+  }
+  if (route.api !== "openai-completions") {
+    diagnose("agent.route_error", { reason: "unsupported-capability", api: route.api, providerId, servicePresetId: request.servicePresetId });
+    return { type: "error", kind: "unsupported-capability" };
+  }
+  if (route.authPolicy === "required" && !request.apiKey.trim()) {
+    diagnose("agent.route_error", { reason: "missing-credential", providerId, servicePresetId: request.servicePresetId });
+    return { type: "error", kind: "missing-credential" };
+  }
+  const connectionApiKey = route.authPolicy === "none" ? "" : request.apiKey;
   const catalogModel = request.servicePresetId
-    ? resolveCatalogModelMetadata(request, catalogData ?? await readBundledCatalogData())
+    ? resolveCatalogModelMetadata({ ...request, model: route.wireModelId }, catalogData ?? await readBundledCatalogData())
     : undefined;
   const model = {
-    id: request.model, name: request.model, provider: request.baseUrl === "https://opencode.ai/zen/go/v1" ? "opencode-go" : "zpet-compatible", api: "openai-completions",
-    baseUrl: request.baseUrl, reasoning: false, input: ["text"],
+    id: route.wireModelId, name: route.wireModelId, provider: route.upstreamProviderId, api: route.api,
+    baseUrl: route.baseURL ?? request.baseUrl, reasoning: false, input: ["text"],
     // Local request limits, not advertised model capacities or subscription prices.
     contextWindow: 32768, maxTokens: 8192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -190,7 +218,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     ...(catalogModel ?? {}),
   };
   const { createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
-  const credentials = createConnectionCredentialStore(model.provider, request.apiKey);
+  const credentials = createConnectionCredentialStore(model.provider, connectionApiKey);
   const models = createModels({
     credentials,
     authContext: { env: async () => undefined, fileExists: async () => false },
@@ -298,11 +326,11 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         }] };
       return models.streamSimple(selected, availableContext, {
         ...options, ...(reasoning ? { reasoning } : {}), env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
-        headers: { ...(request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
+        headers: { ...(model.provider === "opencode-go" || request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
         fetch: async (url, init) => {
           const headers = new Headers(init?.headers);
           // Pi requires a value internally; keyless connections still send no auth header.
-          if (!request.apiKey) headers.delete("authorization");
+          if (!connectionApiKey) headers.delete("authorization");
           const turn = modelTurns;
           const started = performance.now();
           if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });

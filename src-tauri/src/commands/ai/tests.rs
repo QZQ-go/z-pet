@@ -287,6 +287,41 @@ fn connection_test_without_openai_base_url_reports_missing_base_url() {
 }
 
 #[test]
+fn connection_test_diagnostic_summary_keeps_route_facts_without_secret_payload() {
+    let diagnostic = AiConnectionDiagnostic {
+        ok: false,
+        provider_id: "openai-compatible".to_string(),
+        model_id: "fixture-model".to_string(),
+        base_url: Some("https://api.example.test/v1".to_string()),
+        api_format: "openai-chat-completions".to_string(),
+        endpoint_kind: "chat-completions".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: Some(401),
+        error_kind: Some("invalid-credential".to_string()),
+    };
+    let payload = super::connection_test_diagnostic_payload(
+        &diagnostic,
+        serde_json::json!({
+            "credentialPolicy": "required",
+            "hasCredentialRef": true,
+            "hasBaseUrl": true,
+            "servicePresetId": "openai",
+            "apiKey": "must-not-be-captured",
+        }),
+        12,
+    );
+
+    assert_eq!(payload["result"], "error");
+    assert_eq!(payload["statusCode"], 401);
+    assert_eq!(payload["errorKind"], "invalid-credential");
+    assert_eq!(payload["servicePresetId"], "openai");
+    assert!(payload.get("apiKey").is_none());
+    assert!(!serde_json::to_string(&payload)
+        .unwrap()
+        .contains("must-not-be-captured"));
+}
+
+#[test]
 fn model_discovery_without_openai_compatible_base_url_reports_missing_base_url() {
     let result = tauri::async_runtime::block_on(discover_openai_models(
         String::new(),

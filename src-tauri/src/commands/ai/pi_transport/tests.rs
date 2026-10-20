@@ -358,6 +358,38 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
     )
     .unwrap();
     assert_eq!(value["messages"][0]["content"], "preferred");
+    let policy_value: Value = serde_json::from_slice(
+        &request_with_policy(
+            "kimi-k3",
+            "test-key".into(),
+            vec![message("policy")],
+            false,
+            false,
+            false,
+            false,
+            Some("https://opencode.ai/zen/go/v1"),
+            "",
+            Some("custom-openai-compatible"),
+            Some("none"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(policy_value["credentialPolicy"], "none");
+    assert!(request_with_policy(
+        "kimi-k3",
+        "test-key".into(),
+        vec![message("invalid policy")],
+        false,
+        false,
+        false,
+        false,
+        Some("https://opencode.ai/zen/go/v1"),
+        "",
+        None,
+        Some("invalid"),
+    )
+    .is_err());
     assert!(request(
         "kimi-k3",
         "test-key".into(),
@@ -458,6 +490,28 @@ fn operation_error_terminal_is_allowlisted_and_identity_bound() {
         .unwrap();
     assert_eq!(error.kind, "provider-unavailable");
     assert_eq!(error.failure_stage, "worker-execution");
+
+    let with_status = output.replace(
+        "\"kind\":\"provider-unavailable\"",
+        "\"kind\":\"provider-unavailable\",\"status\":429",
+    );
+    let error = parse_operation_output(with_status.as_bytes(), "op-error", "auth-status")
+        .err()
+        .unwrap();
+    assert_eq!(error.kind, "provider-unavailable");
+    assert_eq!(error.status_code, Some(429));
+
+    let invalid_status = output.replace(
+        "\"kind\":\"provider-unavailable\"",
+        "\"kind\":\"provider-unavailable\",\"status\":700",
+    );
+    assert_eq!(
+        parse_operation_output(invalid_status.as_bytes(), "op-error", "auth-status")
+            .err()
+            .unwrap()
+            .kind,
+        "pi-frame-invalid"
+    );
 
     let unknown = output.replace("provider-unavailable", "private-provider-body");
     assert_eq!(

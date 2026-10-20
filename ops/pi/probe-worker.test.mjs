@@ -162,6 +162,25 @@ describe("Pi probe operation", () => {
     })).resolves.toMatchObject({ status: "completed" });
   });
 
+  it("passes the resolved credential policy into the shared turn executor", async () => {
+    let seenOptions;
+    await expect(runProbe(request({ credentialPolicy: "none", apiKey: "must-not-forward" }), {
+      run: async (_input, emit, options) => {
+        seenOptions = options;
+        await emit({ type: "text-delta", delta: "policy-forwarded" });
+        return { type: "completed" };
+      },
+    })).resolves.toMatchObject({ status: "completed" });
+    expect(seenOptions.routeInput).toEqual({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      modelId: "fixture-model",
+      apiFormat: "openai-chat-completions",
+      credentialPolicy: "none",
+      baseURL: "https://provider.example/v1",
+    });
+  });
+
   it("runs the real Pi SDK against a fixture and emits one bounded operation result", async () => {
     const input = new PassThrough();
     const output = new PassThrough();
@@ -242,6 +261,24 @@ describe("Pi probe operation", () => {
       event: { type: "error", requestId: "error-terminal", operation: "probe", kind: "provider-unavailable" },
     });
     expect(JSON.stringify(frames)).not.toContain("message");
+  });
+
+  it("forwards only the bounded HTTP status through the error terminal", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks = [];
+    output.on("data", (chunk) => chunks.push(chunk));
+    const running = runProbeWorker({
+      input,
+      output,
+      run: async () => ({ type: "error", kind: "rate-limited", status: 429, detail: "private-provider-body" }),
+    });
+    input.end(`${JSON.stringify(request({ requestId: "status-terminal" }))}\n`);
+    await expect(running).rejects.toThrow("rate-limited");
+    const frames = Buffer.concat(chunks).toString("utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
+    expect(frames[1].event).toEqual({
+      type: "error", requestId: "status-terminal", operation: "probe", kind: "rate-limited", status: 429,
+    });
   });
 
   it("does not emit a successful result after cancellation", async () => {

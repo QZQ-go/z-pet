@@ -197,6 +197,7 @@ enum OperationEvent {
         request_id: String,
         operation: String,
         kind: String,
+        status: Option<u16>,
     },
 }
 
@@ -247,6 +248,7 @@ fn parse_operation_output(
             request_id: frame_request_id,
             operation: frame_operation,
             kind,
+            status,
         } if frame_request_id == request_id
             && frame_operation == operation
             && matches!(
@@ -265,7 +267,16 @@ fn parse_operation_output(
                     | "pi-runtime-invalid"
                     | "pi-config-invalid"
                     | "unknown"
-            ) => Err(AiNativeChatError::with_stage(kind, "worker-execution")),
+            ) => {
+                if status.is_some_and(|value| !(100..=599).contains(&value)) {
+                    return Err(operation_protocol_error());
+                }
+                Err(AiNativeChatError {
+                    kind,
+                    status_code: status,
+                    failure_stage: "worker-execution".to_string(),
+                })
+            }
         _ => Err(operation_protocol_error()),
     }
 }
@@ -507,6 +518,34 @@ fn request(
     assistant_context: &str,
     service_preset_id: Option<&str>,
 ) -> Result<Vec<u8>, AiNativeChatError> {
+    request_with_policy(
+        model,
+        key,
+        messages,
+        tools,
+        file_tools,
+        pet_feedback,
+        app_tools,
+        base,
+        assistant_context,
+        service_preset_id,
+        None,
+    )
+}
+
+fn request_with_policy(
+    model: &str,
+    key: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    file_tools: bool,
+    pet_feedback: bool,
+    app_tools: bool,
+    base: Option<&str>,
+    assistant_context: &str,
+    service_preset_id: Option<&str>,
+    credential_policy: Option<&str>,
+) -> Result<Vec<u8>, AiNativeChatError> {
     if tools
         || messages.len() > 128
         || messages.iter().any(|message| {
@@ -546,6 +585,15 @@ fn request(
     });
     if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
         payload["servicePresetId"] = json!(service_preset_id);
+    }
+    if let Some(credential_policy) = credential_policy.filter(|value| !value.trim().is_empty()) {
+        if !["required", "optional", "none"].contains(&credential_policy) {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        payload["credentialPolicy"] = json!(credential_policy);
     }
     let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
     if bytes.len() > MAX_REQUEST_BYTES {
@@ -1141,7 +1189,7 @@ pub(super) async fn start_stream_with_preset(
     assistant_context: &str,
     service_preset_id: Option<&str>,
 ) -> Result<TextStream, AiNativeChatError> {
-    let bytes = request(
+    start_stream_with_preset_and_policy(
         model,
         key,
         messages,
@@ -1152,6 +1200,36 @@ pub(super) async fn start_stream_with_preset(
         base,
         assistant_context,
         service_preset_id,
+        None,
+    )
+    .await
+}
+
+pub(super) async fn start_stream_with_preset_and_policy(
+    model: &str,
+    key: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    file_tools: bool,
+    pet_feedback: bool,
+    app_tools: bool,
+    base: Option<&str>,
+    assistant_context: &str,
+    service_preset_id: Option<&str>,
+    credential_policy: Option<&str>,
+) -> Result<TextStream, AiNativeChatError> {
+    let bytes = request_with_policy(
+        model,
+        key,
+        messages,
+        tools,
+        file_tools,
+        pet_feedback,
+        app_tools,
+        base,
+        assistant_context,
+        service_preset_id,
+        credential_policy,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
     TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
@@ -1175,12 +1253,46 @@ pub(super) async fn complete_text_chat_with_preset(
     base: Option<&str>,
     service_preset_id: Option<&str>,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
+    complete_text_chat_with_preset_and_policy(
+        credentials,
+        model,
+        messages,
+        tools,
+        base,
+        service_preset_id,
+        None,
+    )
+    .await
+}
+
+pub(super) async fn complete_text_chat_with_preset_and_policy(
+    credentials: Vec<String>,
+    model: &str,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    base: Option<&str>,
+    service_preset_id: Option<&str>,
+    credential_policy: Option<&str>,
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let key = credentials
         .into_iter()
         .next()
         .ok_or_else(|| AiNativeChatError::with_stage("missing-credential", "credential"))?;
     tokio::time::timeout(Duration::from_secs(120), async {
-        let mut stream = start_stream_with_preset(model, key, messages, tools, false, false, false, base, "", service_preset_id).await?;
+        let mut stream = start_stream_with_preset_and_policy(
+            model,
+            key,
+            messages,
+            tools,
+            false,
+            false,
+            false,
+            base,
+            "",
+            service_preset_id,
+            credential_policy,
+        )
+        .await?;
         let mut text = String::new();
         while let Some(delta) = stream.next_text().await? {
             text.push_str(&delta);

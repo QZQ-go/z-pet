@@ -97,4 +97,25 @@ describe("Pi v7 operation worker", () => {
     });
     expect(result).not.toContain("fixture-key");
   });
+
+  it("attaches only a bounded HTTP status to allowlisted error kinds", async () => {
+    for (const [status, present] of [[429, true], [700, false], ["private", false]]) {
+      const input = inputOf(`${JSON.stringify(request)}\n`);
+      const output = new PassThrough();
+      let result = "";
+      output.on("data", (chunk) => { result += chunk; });
+      const running = runOperationWorker({
+        operation: "fixture",
+        validate: (value) => value,
+        execute: async () => { throw Object.assign(new Error("rate-limited"), { status }); },
+        input,
+        output,
+      });
+      await expect(running).rejects.toThrow("rate-limited");
+      const frame = result.trim().split("\n").map(JSON.parse)[1];
+      expect(frame.event).toEqual(present
+        ? { type: "error", requestId: "operation-test", operation: "fixture", kind: "rate-limited", status: 429 }
+        : { type: "error", requestId: "operation-test", operation: "fixture", kind: "rate-limited" });
+    }
+  });
 });
