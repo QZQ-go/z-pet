@@ -440,26 +440,6 @@ fn image_payload(value: &Value) -> bool {
             .any(|key| value.get(key).is_some()))
 }
 
-// Omit provider-specific image containers before cloning a transport payload.
-pub(super) fn without_images(value: &Value) -> Value {
-    if image_payload(value) {
-        return json!({"omitted":true,"reason":"image-content"});
-    }
-    match value {
-        Value::Object(object) => Value::Object(
-            object
-                .iter()
-                .map(|(key, value)| (key.clone(), without_images(value)))
-                .collect(),
-        ),
-        Value::Array(values) => Value::Array(values.iter().map(without_images).collect()),
-        Value::String(text) if text.starts_with("data:") => {
-            json!({"omitted":true,"reason":"image-content"})
-        }
-        other => other.clone(),
-    }
-}
-
 fn sensitive_key(key: &str) -> bool {
     let key: String = key
         .chars()

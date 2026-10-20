@@ -1,4 +1,4 @@
-use super::super::genai_transport::tests::{message, serve, sse_headers};
+use super::super::loopback_tests::{message, serve, sse_headers};
 use super::*;
 use serde_json::Value;
 
@@ -473,15 +473,23 @@ fn chat_image_requests_route_only_on_migrated_ag_presets() {
         false,
         &[image.clone()]
     ));
-    assert!(!supports_chat_request(
+    // ZP-2026-0129 default switch: every supported wire format carries images
+    // through the worker's protocol-neutral image projection.
+    assert!(supports_chat_request(
         "openai-compatible",
         "openai-chat-completions",
         false,
         &[image.clone()]
     ));
-    assert!(!supports_chat_request(
+    assert!(supports_chat_request(
         "openai-compatible",
         "anthropic-messages",
+        false,
+        &[image.clone()]
+    ));
+    assert!(supports_chat_request(
+        "openai-compatible",
+        "gemini-generate-content",
         false,
         &[image.clone()]
     ));
@@ -585,7 +593,7 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
         );
     }
 
-    // OpenAI-family routes never receive image parts through the worker.
+    // Valid image parts now project onto every wire format through the worker.
     assert!(request_with_route(
         "kimi-k3",
         "test-key".into(),
@@ -601,7 +609,7 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
         "openai-compatible",
         "openai-chat-completions",
     )
-    .is_err());
+    .is_ok());
 }
 
 #[test]
@@ -804,7 +812,7 @@ async fn bundled_probe_uses_fixed_budget_without_tools_or_credentials() {
     if !super::super::pi_runtime::supported_platform() {
         return;
     }
-    use super::super::genai_transport::tests::{delta, end, serve, sse_headers};
+    use super::super::loopback_tests::{delta, end, serve, sse_headers};
     use std::io::Write;
     super::super::pi_runtime::use_test_resources(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
@@ -879,8 +887,8 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
         "gemini-generate-content",
         Some("https://generativelanguage.googleapis.com/v1beta")
     ));
-    // Provider and protocol never cross, and single-model A/G overrides on
-    // compatible connections stay on the native route for now.
+    // Provider and protocol never cross for the branded presets, while the
+    // single-model A/G overrides on compatible connections now ride Pi too.
     assert!(!supports_route(
         "anthropic",
         "claude-fable-5",
@@ -893,11 +901,24 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
         "anthropic-messages",
         None
     ));
-    assert!(!supports_route(
+    assert!(supports_route(
         "openai-compatible",
         "claude-fable-5",
         "anthropic-messages",
         Some("https://proxy.example.com")
+    ));
+    assert!(supports_route(
+        "openai-compatible",
+        "gemini-2.5-flash",
+        "gemini-generate-content",
+        Some("https://proxy.example.com")
+    ));
+    // Compatible A/G overrides still require an explicit root.
+    assert!(!supports_route(
+        "openai-compatible",
+        "claude-fable-5",
+        "anthropic-messages",
+        None
     ));
     assert!(!supports_route("anthropic", "   ", "anthropic-messages", None));
 
@@ -1186,7 +1207,7 @@ async fn live_pi_opencode_go_chat() {
             "openai-chat-completions",
             Some("https://opencode.ai/zen/go/v1")
         ),
-        "enable ZPET_AI_BACKEND=pi"
+        "Pi is the default executor on supported platforms"
     );
     let key = super::super::credentials::ai_get_local_credential_for_ref(
         Some(credential_ref.clone()),
@@ -1197,12 +1218,20 @@ async fn live_pi_opencode_go_chat() {
     .expect("saved credential required");
     for model in ["deepseek-flash", "kimi-k3"] {
         let started = std::time::Instant::now();
-        let mut stream = start_text_stream(
+        let mut stream = start_stream_with_route(
             model,
             key.clone(),
             vec![message("Reply with exactly OK.")],
             false,
+            false,
+            false,
+            false,
             Some("https://opencode.ai/zen/go/v1"),
+            "",
+            None,
+            None,
+            "openai-compatible",
+            "openai-chat-completions",
         )
         .await
         .unwrap();
@@ -1236,7 +1265,7 @@ async fn live_pi_opencode_go_chat() {
             started.elapsed().as_millis()
         );
     }
-    let result = super::super::chat::ai_complete_text_chat(
+    let result = super::super::chat::ai_complete_text_chat_with_preset(
         "openai-compatible".into(),
         "deepseek-flash".into(),
         Some("openai-chat-completions".into()),
@@ -1245,6 +1274,7 @@ async fn live_pi_opencode_go_chat() {
         Some("https://opencode.ai/zen/go/v1".into()),
         Some(false),
         vec![message("Reply with exactly OK.")],
+        None,
     )
     .await
     .unwrap();
@@ -1257,7 +1287,7 @@ async fn live_pi_opencode_go_chat() {
 async fn development_journal_captures_real_worker_http_failure_and_survives_process_read() {
     use super::super::{
         chat_diagnostics::{self, ChatTrace, DiagnosticContext},
-        genai_transport::tests::serve,
+        loopback_tests::serve,
     };
     use std::io::Write;
     let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
@@ -1548,12 +1578,16 @@ fn route_request_preserves_explicit_responses_and_no_tool_title_boundary() {
             assert_eq!(payload[capability], false);
         }
     }
-    for format in [
-        "anthropic-messages",
-        "gemini-generate-content",
+    // The retired SDK adapter format no longer routes; A/G single-model
+    // overrides on compatible connections now ride Pi as well.
+    assert!(!supports_route(
+        "openai-compatible",
+        "fixture",
         "ai-sdk-adapter-fallback",
-    ] {
-        assert!(!supports_route(
+        Some("https://example.test/v1")
+    ));
+    for format in ["anthropic-messages", "gemini-generate-content"] {
+        assert!(supports_route(
             "openai-compatible",
             "fixture",
             format,
@@ -1767,7 +1801,7 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
     if !super::super::pi_runtime::supported_platform() {
         return;
     }
-    use super::super::genai_transport::tests::{serve_requests, sse_headers};
+    use super::super::loopback_tests::{serve_requests, sse_headers};
     use std::io::Write;
     super::super::pi_runtime::use_test_resources(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
@@ -1878,7 +1912,7 @@ async fn bundled_responses_probe_rejects_missing_terminal_and_preserves_401() {
     if !super::super::pi_runtime::supported_platform() {
         return;
     }
-    use super::super::genai_transport::tests::{serve, sse_headers};
+    use super::super::loopback_tests::{serve, sse_headers};
     use std::io::Write;
     super::super::pi_runtime::use_test_resources(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),

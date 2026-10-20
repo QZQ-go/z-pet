@@ -1,8 +1,8 @@
 # Pi 执行层
 
-> 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；受支持路由自动启用）
+> 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-10-22（ZP-2026-0129 P3：Anthropic / Gemini 图片消息接入 Pi worker 契约；此前文本切片见 10 月 21 日记录）
+> 最后更新：2026-10-22（ZP-2026-0129：默认切换到 Pi 并退役 genai / native wire / WebView AI SDK 执行器；此前文本与图片切片见当月记录）
 
 ## 所有权与支持范围
 
@@ -10,42 +10,40 @@ Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Age
 
 1.3.0 的 stream function 接收 `TranscriptContext`：system prompt 与工具声明位于 `messages` 内。预算过滤使用 Pi 的 `getCurrentTools` 解析当前声明，再添加仅本次请求可见的 system `toolsRemoved` delta；不会丢失人格、历史或其他未耗尽工具，也不向持久历史累积预算提示。旧 `shouldStopAfterTurn` 已迁移为 `finishTurn`，正常停止返回 `{ action: "end" }`；错误和取消继续硬退出。generic Chat Completions 不默认发送 `function.strict`，因此原始参数 JSON 完整性、业务白名单与 SDK schema 校验仍全部保留。
 
-当前支持 macOS 13.5 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 约束 macOS 的芯片范围，不排除 Windows；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。默认配置为 auto：当前桌宠的兼容 Chat Completions 纯文本流请求，在 Node 与资源自检通过后使用 Pi 文件、终端与公共网页搜索工具。显式 native 配置可回滚。前提不满足时保留普通聊天，能力查询返回具体缺项；已开始执行后的失败不会重放到其他执行器。
+当前支持 macOS 13.5 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 约束 macOS 的芯片范围，不排除 Windows；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。自 ZP-2026-0129（2026-10-22）起，Pi 是全部受支持 AI 路线的唯一默认执行层：普通聊天、标题、图片、连接测试 / probe 与 auth-status 在 Node 与资源自检通过后统一进入 Pi worker，`ZPET_AI_BACKEND` 环境变量与 pi-runtime.json 的 `backend` 回滚开关已删除（旧配置中的 backend 字段被忽略）。某路线出现问题时通过回退整个已验收应用 / worker 版本处理，不再支持按请求切回旧执行器；已开始执行后的失败不会重放到其他执行器。
 
 | 能力 | 执行归属 |
 | --- | --- |
-| 已匹配连接的 Chat Completions 纯文本聊天 | 原有 auto 助理选择不变；显式 Pi 走 Pi，显式 native 可回滚 |
-| OpenAI / xAI / 自定义兼容连接的显式 Responses 纯文本路线 | 显式选择 Pi 时走共享 worker；不改为 auto 默认，不替代 OpenAI 原有默认 SDK 路线；OpenRouter 默认仍为 Chat |
-| Anthropic / Gemini 预设的纯文本聊天（2026-10-21） | `anthropic-messages` / `gemini-generate-content` 走 Pi 公开 Messages / GenerateContent SDK；官方 profile 支持隐式默认根，anthropic `/v1` 端点形态精确转换；openai-compatible 单模型 A/G 覆盖仍走 native |
+| 兼容 Chat Completions 纯文本聊天 | Pi worker（含桌宠助理 auto 路线） |
+| OpenAI / xAI / 自定义兼容连接的 Responses 路线 | Pi `openAIResponsesApi`；OpenAI 官方默认即为 Responses，OpenRouter 官方默认仍为 Chat |
+| Anthropic / Gemini 预设的纯文本聊天（2026-10-21） | `anthropic-messages` / `gemini-generate-content` 走 Pi 公开 Messages / GenerateContent SDK；官方 profile 支持隐式默认根，anthropic `/v1` 端点形态精确转换；openai-compatible 单模型 A/G 覆盖（2026-10-22 起同样经 Pi 执行，仍要求显式根地址） |
 | 上述路由的非流式标题 | 收集同一 Pi 流；文件、搜索、应用和桌宠动作工具全部关闭 |
-| Anthropic / Gemini 预设的图片聊天（2026-10-22） | 同一 v6 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧仍 512 KiB）；Pi 适配器转为 anthropic base64 source / gemini inlineData；模型 input 显式带 `image`，禁止 SDK 静默降级为占位文本；openai 家族与单模型 A/G 覆盖的图片仍走 native / genai |
-| 图片请求（其他路线） | Pi 未接管；请求前选择现有 native / genai，仍服从 Gateway 模型视觉能力门控 |
-| 结构化桌宠动作工具 | 受支持平台 debug、`pet-chat`、显式 Pi 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
+| 图片聊天（全部受支持格式，2026-10-22） | 同一 v6 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧仍 512 KiB）；Pi 适配器转为 openai `input_image` / anthropic base64 source / gemini inlineData；模型 input 显式带 `image`，禁止 SDK 静默降级为占位文本 |
+| 结构化桌宠动作工具 | 受支持平台 debug、`pet-chat` 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
 | assistant emoji 表情反馈 | 继续由 z-pet Gateway 归一化并交给受控动作入口 |
 | Pi 随包公共模型目录 | 由构建期 Pi provider 快照和独立 protocol 7 catalog worker 提供；无凭据、无 provider 网络请求，只返回有界分页目录，不改变用户成员或默认模型 |
-| 连接测试与认证状态 | Pi 选中路线共用 resolver、临时凭据 store 和 protocol 7 probe/auth-status；其余保留原执行入口，连接成功不等于 Node 环境可用 |
-| 连接级模型发现 | 保留当前 `/models` 实现，不因 Pi 静态目录而删除 |
-| 其他供应商、模型、API 格式 | 既有路由，不因 Pi SDK 的支持列表扩大承诺 |
-| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId、受支持纯文本路线与 Node 使用正式原生 broker；Chat Completions 原有 auto 条件不变，Responses 仍要求显式 Pi，不扩大默认启用范围 |
+| 连接测试与认证状态 | 全部路线共用 resolver、临时凭据 store 和 protocol 7 probe/auth-status；连接成功不等于 Node 环境可用 |
+| 连接级模型发现 | 保留当前 `/models` 实现（Rust 侧最小请求），不因 Pi 静态目录而删除 |
+| 其他供应商、模型、API 格式 | 按 Pi 已注册 factory 与 resolver 规则解析，不因 Pi SDK 的支持列表扩大承诺 |
+| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId 与受支持纯文本路线使用正式原生 broker |
 
-这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_chat_request` 在流式和非流式两个入口一致使用，图片仅对已迁移的 A/G 预设路线放行；assistant 任务门控继续用文本版 `supports_request`，图片轮次走普通聊天路线而不是助理任务。通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。现有 genai 是关闭 Pi 后的回退及未迁移图片路线；扩大 Pi 范围时，应以验收矩阵为单位移除对应旧实现，不再添加第三套同能力默认分支。
+这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_chat_request` 在流式和非流式两个入口一致使用，图片对全部受支持格式放行；assistant 任务门控继续用文本版 `supports_request`。通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。旧 genai / native wire 与 WebView AI SDK 执行器已删除，不存在第二套同能力默认分支。
 
 ## 安装与本机配置
 
 macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.21.0**，普通用户无需安装 Node、npm、Homebrew 或创建运行时配置。macOS 最低系统为 **13.5**，与官方 Node 二进制的 `LC_BUILD_VERSION` 要求一致，并在 Tauri macOS 配置中声明。运行时随应用升级，不修改系统环境。应用默认不探测系统 Node，也不运行 shell 初始化文件。
 
-仅开发、排障或显式回滚时，可在 macOS 的 `~/.zpet/pi-runtime.json` 或 Windows 的 `%USERPROFILE%\.zpet\pi-runtime.json` 配置；以下为 macOS 路径示例，Windows 覆盖需使用 JSON 转义后的绝对路径：
+仅开发、排障或本机 Node 覆盖时，可在 macOS 的 `~/.zpet/pi-runtime.json` 或 Windows 的 `%USERPROFILE%\.zpet\pi-runtime.json` 配置；以下为 macOS 路径示例，Windows 覆盖需使用 JSON 转义后的绝对路径：
 
 ```json
 {
-  "backend": "auto",
   "nodePath": "/absolute/path/to/node"
 }
 ```
 
-`nodePath` 必须是绝对路径，显式覆盖仍接受 **22.19.0 及以上的 22.x，或 24.x**；省略时使用 macOS 包内 `Contents/MacOS/zpet-node` 或 Windows 应用可执行文件旁的 `zpet-node.exe`。包内运行时缺失、损坏、目标架构或精确版本错配均报 `pi-runtime-invalid`，不会借用系统 Node 掩盖分发错误。配置至多 8 KiB，未知字段和无效 JSON 明确报错；配置不保存凭据，也不进入 preferences 或套组导出。
+`nodePath` 必须是绝对路径，显式覆盖仍接受 **22.19.0 及以上的 22.x，或 24.x**；省略时使用 macOS 包内 `Contents/MacOS/zpet-node` 或 Windows 应用可执行文件旁的 `zpet-node.exe`。包内运行时缺失、损坏、目标架构或精确版本错配均报 `pi-runtime-invalid`，不会借用系统 Node 掩盖分发错误。配置至多 8 KiB，未知字段和无效 JSON 明确报错（旧配置遗留的 `backend` 字段在 ZP-2026-0129 后被忽略，不再具有回滚语义）；配置不保存凭据，也不进入 preferences 或套组导出。
 
-`ZPET_AI_BACKEND=pi` / `native` 优先于配置中的 backend；`ZPET_PI_NODE` 优先于 nodePath。用 `backend: "native"` 或 `ZPET_AI_BACKEND=native` 回退，不改聊天历史和凭据。开发启动 `npm run dev:pet:pi -- --open-chat`，可用 `ZPET_PI_NODE` 指定受支持版本；桌宠动作实验按需追加 `--pi-pet-feedback`。普通 `npm run dev:pet` 清空实验门控，但空 backend 不禁止正式助理自动选择；需要回滚应显式设置 native。旧 `--pi-file-tools` 不再控制正式工具。
+`ZPET_PI_NODE` 优先于 nodePath。开发启动 `npm run dev:pet -- --open-chat`（或对应的 `dev:pet:agent` 隔离入口），可用 `ZPET_PI_NODE` 指定受支持版本；桌宠动作实验按需追加 `--pi-pet-feedback`。`ZPET_AI_BACKEND` 与 `dev:pet:pi` / `--ai-backend` 已随单执行层收敛删除。旧 `--pi-file-tools` 不再控制正式工具。
 
 启动前用清空环境的 `node --version` 做限时、限长校验；包内版本必须与 manifest 完全一致。`pi-node-invalid` / `pi-node-version` 用于显式覆盖的诊断，`pi-node-missing` 保留历史错误兼容；本机配置无效为 `pi-config-invalid`。普通界面引导组件故障用户更新或重新安装应用，自定义配置故障则提示移除覆盖；普通诊断摘要不暴露本机路径、API key 或 SDK 原始错误。debug 独立详细日志按下述边界保留受限错误现场。
 
@@ -77,11 +75,11 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 auth-status 与 probe 使用独立的 `operationProtocolVersion: 7` worker。Rust 宿主在 ready 阶段使用独立 5 秒上限，auth-status 执行上限 5 秒，probe 执行上限 30 秒，并要求恰好 ready + 一个 operation frame、requestId / operation 匹配、正常 EOF 和成功退出；合法 error frame 需要对应 exit 1。重复帧、额外 stdout、协议版本或结果形状错误失败关闭。未知执行错误归一为 `provider-unavailable`；错误帧只可附带有界 HTTP status，不带原始 message 或 secret。取消、超时和协议错误回收子进程并有界排空 stderr。
 
-auth-status 接收宿主压缩后的 `configured` / `missing` / `unavailable`，并在 Pi 选中的 Chat / Responses 路线通过一次性 stdin 临时 provider-scoped CredentialStore 调用 `checkAuth()`；`none` 不转发 key。未选中 Pi 的路线保留宿主凭据状态，不把未传给 worker 的 key 判为缺失。probe 复用协议 6 `runTurn`，固定 prompt、16-token、无工具、排空至合法终态与非空 assistant 文本，且不继承环境 Key；自定义兼容路线传递 `credentialPolicy`，`none` 强制 keyless。`ai_test_connection` 在相同 Pi 选择条件下接入该 probe。聊天、标题、auth-status 与 probe 共用 `model-resolver.mjs`；v6 可携带 `providerId` / `apiFormat`，不猜测模型别名、不更换 endpoint 或认证目的地，执行失败不跨后端重放。
+auth-status 接收宿主压缩后的 `configured` / `missing` / `unavailable`，并通过一次性 stdin 临时 provider-scoped CredentialStore 调用 `checkAuth()`；`none` 不转发 key。probe 复用协议 6 `runTurn`，固定 prompt、16-token、无工具、排空至合法终态与非空 assistant 文本，且不继承环境 Key；自定义兼容路线传递 `credentialPolicy`，`none` 强制 keyless。`ai_test_connection` 接入该 probe。聊天、标题、auth-status 与 probe 共用 `model-resolver.mjs`；v6 可携带 `providerId` / `apiFormat`，不猜测模型别名、不更换 endpoint 或认证目的地，执行失败不跨后端重放。
 
 Responses 由 Pi 公开 `openAIResponsesApi` 执行；公开 SDK hook 校验最终 payload 仍含有界 `max_output_tokens`，不自行拼接 wire。仅接受事件类型与 status 一致的 `completed`，或 `incomplete_details.reason == "max_output_tokens"` 的 `incomplete`；重复终态、终态后事件、缺失 / 非终态 status、provider error 均失败。probe 还要求 assistant `output_text`，拒绝 refusal-only、reasoning-only 和 user echo。显式模型 Chat 覆盖仍走 Chat；Responses 可执行目录元数据还要求快照 endpoint 精确匹配，不把官方 reasoning / compat 自动带到自定义代理。
 
-Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativeAIApi` 执行（2026-10-21）。两处锁定版本 SDK 边界有防御：anthropic 适配器把显式 `reasoning: "off"` 算成 NaN thinking 预算，probe 对 anthropic-messages 一律省略显式 reasoning（provider default 即禁用思考）；google 适配器拒绝 per-call fetch，单请求 worker 在 turn 期间以同一引用替换模块级 `globalThis.fetch` 并在 agent idle 后恢复。端点 profile：z-pet 保存的 anthropic 官方 `/v1` 形态被精确剥去 `/v1` 交给 SDK 根（最终 `.../v1/messages`，SDK 附加 `?beta=true` 属同端点），其余代理形态原样转发不猜测；Gemini base 携带版本路径原样使用。A/G 目录元数据合并同样要求转换后 base 与目录根精确相等。认证分别走 `x-api-key` 与 `x-goog-api-key`，均不发送 `Authorization`；opencode.ai 域全部端点族附加必需的 `x-opencode-session`。openai-compatible 单模型 A/G 覆盖与 A/G 图片输入不在该路线内，继续 native。
+Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativeAIApi` 执行（2026-10-21）。两处锁定版本 SDK 边界有防御：anthropic 适配器把显式 `reasoning: "off"` 算成 NaN thinking 预算，probe 对 anthropic-messages 一律省略显式 reasoning（provider default 即禁用思考）；google 适配器拒绝 per-call fetch，单请求 worker 在 turn 期间以同一引用替换模块级 `globalThis.fetch` 并在 agent idle 后恢复。端点 profile：z-pet 保存的 anthropic 官方 `/v1` 形态被精确剥去 `/v1` 交给 SDK 根（最终 `.../v1/messages`，SDK 附加 `?beta=true` 属同端点），其余代理形态原样转发不猜测；Gemini base 携带版本路径原样使用。A/G 目录元数据合并同样要求转换后 base 与目录根精确相等。认证分别走 `x-api-key` 与 `x-goog-api-key`，均不发送 `Authorization`；opencode.ai 域全部端点族附加必需的 `x-opencode-session`。openai-compatible 单模型 A/G 覆盖自 2026-10-22 起同样经 Pi 执行（仍要求显式根地址），不再保留 native 路线。
 
 固定 probe 请求 reasoning off；若精确模型目录声明 `thinkingLevelMap.off == null`，省略显式 reasoning 并记录 `provider-default`，避免 Pi 把 off 自动升级为 low / max。该处理不冒充服务端已关闭推理，不增加预算，不接受空文本；推理模型仍可能耗尽 16 token。详细诊断已连接 operation stderr，但实现与 fixture 通过不等于所有 provider / 平台的 P2a/P2b 闭环。
 
@@ -103,13 +101,15 @@ Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativ
 
 2026-10-20 的 operation 诊断、Go / DeepSeek 固定预算 probe、显式 compatible Responses 实网切片和新版 macOS 工件证据见 [切片验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。同日后续 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)补齐 macOS 生产设置保存 → probe → 聊天 → 自动标题及冷启动历史，覆盖真实表情反馈、取消、503 失败和五次请求各一次。该全链路使用真实 SDK / native 与 loopback fixture，Windows、官方账号和默认推广仍是独立门禁。
 
-2026-10-21 的 Anthropic / Gemini 文本切片以构建产物 worker + 私有 Node 在 macOS 完成用户授权的真实有预算实测（OpenCode Go 原生协议端点，A/G 各 probe 16 / 聊天 128 / 标题 128），证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)；官方 Anthropic / Google 账号端点、Windows x64 与 A/G 图片未实测。生产 worker 依赖清单因此扩至 36 个分发包（新增 `@anthropic-ai/sdk`、`@google/genai` 及传递树），资源目录约 12.85 MB。
+2026-10-21 的 Anthropic / Gemini 文本切片以构建产物 worker + 私有 Node 在 macOS 完成用户授权的真实有预算实测（OpenCode Go 原生协议端点，A/G 各 probe 16 / 聊天 128 / 标题 128），证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)；官方 Anthropic / Google 账号端点与 Windows x64 未实测。生产 worker 依赖清单因此扩至 36 个分发包（新增 `@anthropic-ai/sdk`、`@google/genai` 及传递树），资源目录约 12.85 MB。
+
+2026-10-22 完成默认切换与退役：openai 家族图片与 openai-compatible 单模型 A/G 覆盖显式迁到 Pi（[图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)），随后全局默认路由到 Pi 并删除 genai / 四种手写 native wire adapter / WebView AI SDK 执行器及其依赖；`ZPET_AI_BACKEND` 与 `backend` 回滚开关同步删除。Windows x64 新版安装包实测、真实 provider 回执（openai 家族图片与单模型 A/G 覆盖路线）与官方 Anthropic / Google 账号端点登记为后续补验项，回滚方式为回退整个已验收应用版本。
 
 debug 默认保存原生流式请求及连接测试 / auth-status 的独立请求日志；Pi operation 的 requestId 与 worker 协议身份一致。`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 关闭正文采集，release 不允许开启。宿主捕获启动 / 握手 / 协议 / 执行错误，并将 requestId、causeCode、failureStage 返回低敏 native summary；前端不认识的新内部 code 映射为 `unknown`，仍保留原因及 worker 阶段。
 
 worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provider.response` 记录 HTTP 状态与耗时，`provider.response.error_body` 提供有字节上限的错误预览。错误兜底也会输出受限 worker 异常；stdout 不混入诊断。stderr 在原生日志中以 `stage: "worker-diagnostic"` 保存，worker 阶段位于 data.stage。日志采集有独立的事件 / 总量限额和截断标记，异常不能改变业务协议或聊天结果。
 
-operation 另外记录 `operation-start` / `operation-end`、worker ready / exit 与 `request-end`；worker `operation.request` / completed / exception 表达单请求生命周期。`agent.reasoning`、`agent.message_end` 和 Responses `provider.terminal` 记录请求的 reasoning 选择、实际终态及是否有可见文本，便于区分固定预算耗尽与 HTTP / 协议失败。SDK console 输出同样经过 stderr 脱敏边界，包含取消后的收尾阶段。连接测试旧 native 路线只有外层阶段，不能据此宣称其具备 Pi 的最终 wire 证据。
+operation 另外记录 `operation-start` / `operation-end`、worker ready / exit 与 `request-end`；worker `operation.request` / completed / exception 表达单请求生命周期。`agent.reasoning`、`agent.message_end` 和 Responses `provider.terminal` 记录请求的 reasoning 选择、实际终态及是否有可见文本，便于区分固定预算耗尽与 HTTP / 协议失败。SDK console 输出同样经过 stderr 脱敏边界，包含取消后的收尾阶段。
 
 凭据、Authorization 和敏感字段先由 worker 脱敏，再通过 native 日志的统一详细清洗；请求、回复与工具上下文仍属于私人数据。普通低敏 SQLite 和报告只收阶段 / 状态摘要。用 `npm run ops:chat-diagnostics -- --latest` 找到失败编号，再按 `--request <requestId> --details` 查看；文件路径、保留期及各后端覆盖边界见 [本机诊断架构](../local-diagnostics.done.md)。Pi 标题虽向调用者返回一次性文本，底层仍收集同一 worker stream，本轮 Responses 标题的实际请求与终态进入独立详细日志；不能据此推断其他非流式后端同样具备覆盖。
 

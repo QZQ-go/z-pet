@@ -282,7 +282,7 @@ describe("AI connection form select menus", () => {
 
 	it("keeps the sole compatibility mode disabled in both the trigger and native proxy", async () => {
 		const { root } = await mountConsole();
-		openAiSettingsFormForPreset(root, "openrouter");
+		openAiSettingsFormForPreset(root, "anthropic");
 		const select = requireElement<HTMLSelectElement>(root, '[data-ai-setting="apiFormat"]');
 		const { trigger, list } = getMenu(root, "apiFormat");
 		expect(select.options).toHaveLength(1);
@@ -291,16 +291,16 @@ describe("AI connection form select menus", () => {
 		trigger.click();
 		pressKey(trigger, "ArrowDown");
 		expect(list.hidden).toBe(true);
-		expect(select.value).toBe("ai-sdk-adapter-fallback");
+		expect(select.value).toBe("anthropic-messages");
 	});
 
-	it("lets OpenAI explicitly choose Responses and Chat while retaining the SDK default", async () => {
+	it("lets OpenAI explicitly choose Chat while Responses is the default", async () => {
 		const { root, aiSettingsStore } = await mountConsole();
 		openAiSettingsFormForPreset(root, "openai");
 		const select = requireElement<HTMLSelectElement>(root, '[data-ai-setting="apiFormat"]');
-		expect(select.value).toBe("ai-sdk-adapter-fallback");
+		expect(select.value).toBe("openai-responses");
 		expect(Array.from(select.options, (option) => option.value)).toEqual([
-			"ai-sdk-adapter-fallback", "openai-responses", "openai-chat-completions",
+			"openai-responses", "openai-chat-completions",
 		]);
 		expect(getMenu(root, "apiFormat").trigger.disabled).toBe(false);
 		for (const format of ["openai-responses", "openai-chat-completions"]) {

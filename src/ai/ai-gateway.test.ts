@@ -738,7 +738,9 @@ describe("AI Gateway text-only executor", () => {
       ),
     )
 
-    expect(calls).toEqual([])
+    // ZP-2026-0129: every provider is native now, so the turn crosses into the
+    // host and the host's missing-credential error comes back normalized.
+    expect(calls).toHaveLength(1)
     expect(events).toEqual([
       {
         type: "chat-started",
@@ -748,13 +750,17 @@ describe("AI Gateway text-only executor", () => {
         providerId: "openrouter",
         modelId: "openai/gpt-4o-mini",
       },
-      expectedChatFailedEvent({
-        error: "missing-credential",
-        recoverable: true,
-        providerId: "openrouter",
-        modelId: "openai/gpt-4o-mini",
-        apiFormat: "ai-sdk-adapter-fallback",
-      }),
+      {
+        type: "chat-text-delta",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        delta: "unexpected",
+      },
+      {
+        type: "chat-completed",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+      },
     ])
   })
 
@@ -801,7 +807,7 @@ describe("AI Gateway text-only executor", () => {
         recoverable: true,
         providerId: "openai",
         modelId: "gpt-4.1-mini",
-        apiFormat: "ai-sdk-adapter-fallback",
+        apiFormat: "openai-responses",
       }),
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")

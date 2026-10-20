@@ -67,9 +67,6 @@ export function formatAiApiFormatLabel(
   if (apiFormat === "gemini-generate-content") {
     return "Gemini GenerateContent";
   }
-  if (apiFormat === "ai-sdk-adapter-fallback") {
-    return "SDK 兼容模式";
-  }
   return "跟随服务商";
 }
 
@@ -219,7 +216,7 @@ export function getAiApiFormatOptions(
   }
 
   return listAiProviders().find((candidate) => candidate.id === providerId)
-    ?.supportedApiFormats ?? ["ai-sdk-adapter-fallback"];
+    ?.supportedApiFormats ?? ["openai-responses"];
 }
 
 /**

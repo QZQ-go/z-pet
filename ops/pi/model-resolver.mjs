@@ -5,7 +5,6 @@ const API_FORMATS = new Set([
   "openai-chat-completions",
   "anthropic-messages",
   "gemini-generate-content",
-  "ai-sdk-adapter-fallback",
 ]);
 
 export function listModelBindings() {
@@ -114,7 +113,7 @@ function defaultApiFormat(providerId, bindingApi) {
   if (bindingApi === "openai-completions") return "openai-chat-completions";
   if (bindingApi === "anthropic-messages") return "anthropic-messages";
   if (bindingApi === "google-generative-ai") return "gemini-generate-content";
-  if (providerId === "openai") return "ai-sdk-adapter-fallback";
+  if (providerId === "openai") return "openai-responses";
   if (providerId === "anthropic") return "anthropic-messages";
   if (providerId === "gemini") return "gemini-generate-content";
   return "openai-chat-completions";
@@ -135,7 +134,7 @@ function resolvePiApi(apiFormat, fallback) {
 }
 
 function isApiCompatible(apiFormat, api, servicePresetId) {
-  if (!api || apiFormat === "ai-sdk-adapter-fallback") return true;
+  if (!api) return true;
   // An explicit model override changes only the API, never its connection,
   // credential scope, model id or endpoint. Other protocols stay outside P2b.
   if (["openai", "xai", "custom-openai-compatible"].includes(servicePresetId)

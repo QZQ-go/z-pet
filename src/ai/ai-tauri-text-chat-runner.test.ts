@@ -60,16 +60,13 @@ function installNativeChannelHarness() {
 describe("Tauri AI text chat runner", () => {
   test.each(["openai-responses", "openai-chat-completions"] as const)("sends explicit OpenAI %s through the native boundary without replay or secrets", async (apiFormat) => {
     const invoke = vi.fn().mockResolvedValue("你好 😊")
-    const fallbackRunner = vi.fn(async function* () { yield "unexpected fallback" })
-    const runner = createTauriAiTextStreamRunner({ invoke, fallbackRunner })
-    const request = { ...baseRequest, providerId: "openai" as const, apiFormat: "ai-sdk-adapter-fallback" as const, model: { apiFormat, upstreamModelId: "exact/model" }, credentialRef: "ai-connection:responses" as const, disablePetActionTools: true }
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    const request = { ...baseRequest, providerId: "openai" as const, model: { apiFormat, upstreamModelId: "exact/model" }, credentialRef: "ai-connection:responses" as const, disablePetActionTools: true }
     await expect(collectText(runner(request))).resolves.toEqual(["你好 😊"])
     expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ providerId: "openai", modelId: "exact/model", apiFormat, credentialRef: request.credentialRef, enablePetActionTools: false }))
     expect(JSON.stringify(invoke.mock.calls)).not.toContain("secret-wecode-key")
-    expect(fallbackRunner).not.toHaveBeenCalled()
     invoke.mockRejectedValueOnce({ kind: "provider-unavailable" })
     await expect(collectText(runner(request))).rejects.toThrow()
-    expect(fallbackRunner).not.toHaveBeenCalled()
   })
   afterEach(() => { vi.unstubAllGlobals() })
 
@@ -633,9 +630,6 @@ describe("Tauri AI text chat runner", () => {
         calls.push([command, args])
         return "OpenAI-compatible native reply"
       },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
-      },
     })
 
     await expect(collectText(runner({
@@ -670,9 +664,6 @@ describe("Tauri AI text chat runner", () => {
       async invoke(command, args) {
         calls.push([command, args])
         return "看到了"
-      },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
       },
     })
 
@@ -754,9 +745,6 @@ describe("Tauri AI text chat runner", () => {
         calls.push([command, args])
         return "OpenAI-compatible messages reply"
       },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
-      },
     })
 
     await expect(collectText(runner({
@@ -783,80 +771,12 @@ describe("Tauri AI text chat runner", () => {
     ])
   })
 
-  test("routes non-native providers through the fallback runner", async () => {
-    const calls: unknown[] = []
-    const runner = createTauriAiTextStreamRunner({
-      async invoke() {
-        throw new Error("native runner should not be called")
-      },
-      fallbackRunner(request) {
-        calls.push(request)
-        return collectableTextStream("来自 SDK fallback")
-      },
-    })
-
-    await expect(collectText(runner({
-      ...baseRequest,
-      providerId: "openrouter",
-      modelId: "openai/gpt-4o-mini",
-      baseURL: undefined,
-    }))).resolves.toEqual(["来自 SDK fallback"])
-
-    expect(calls).toEqual([
-      {
-        ...baseRequest,
-        providerId: "openrouter",
-        modelId: "openai/gpt-4o-mini",
-        baseURL: undefined,
-      },
-    ])
-  })
-
-  test("passes SDK fallback pet action suggestion chunks through unchanged", async () => {
-    const runner = createTauriAiTextStreamRunner({
-      async invoke() {
-        throw new Error("native runner should not be called")
-      },
-      fallbackRunner() {
-        return collectableTextStream(
-          "来自 SDK fallback",
-          {
-            type: "pet-action-suggestion",
-            intent: {
-              actionToken: "expression-happy",
-              emotion: "happy",
-            },
-          },
-        )
-      },
-    })
-
-    await expect(collectText(runner({
-      ...baseRequest,
-      providerId: "openai",
-      modelId: "gpt-4.1-mini",
-      baseURL: undefined,
-    }))).resolves.toEqual([
-      "来自 SDK fallback",
-      {
-        type: "pet-action-suggestion",
-        intent: {
-          actionToken: "expression-happy",
-          emotion: "happy",
-        },
-      },
-    ])
-  })
-
   test("passes explicit chat-completions format to the native command", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
       async invoke(command, args) {
         calls.push([command, args])
         return "custom compatible reply"
-      },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
       },
     })
 
@@ -889,9 +809,6 @@ describe("Tauri AI text chat runner", () => {
       async invoke(command, args) {
         calls.push([command, args])
         return "anthropic native reply"
-      },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
       },
     })
 
@@ -926,9 +843,6 @@ describe("Tauri AI text chat runner", () => {
         calls.push([command, args])
         return "gemini native reply"
       },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
-      },
     })
 
     await expect(collectText(runner({
@@ -959,9 +873,3 @@ describe("Tauri AI text chat runner", () => {
     expect(createTauriAiTextStreamRunner().usesNativeCredentialBoundary).toBe(true)
   })
 })
-
-async function* collectableTextStream(...deltas: AiTextStreamChunk[]): AsyncGenerator<AiTextStreamChunk> {
-  for (const delta of deltas) {
-    yield delta
-  }
-}

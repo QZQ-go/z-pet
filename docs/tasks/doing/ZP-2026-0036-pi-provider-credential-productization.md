@@ -178,11 +178,11 @@ DTO 只含 schemaVersion、sdkVersion、catalogRevision、generatedAt、profileI
 | 生命周期 / IPC | v6-v7/manifest不匹配拒绝、错误operation、重复终态、查询工具注入、broken pipe/取消/owner丢失、超大帧/输出、助理工具/history既有contract保持 | `ops/pi/worker-input.test.mjs`、`ops/pi/worker-runtime.test.mjs`、`ops/pi/history-worker.integration.test.mjs`、`src-tauri/src/commands/ai/pi_transport/tests.rs` |
 | 实际工件 | Pi/Node随包、checkout外无系统Node启动；每目标平台独立证据，真实provider smoke有预算和脱敏终态 | `ops/pi/check-installed-runtime.mjs` 与0128既有复现命令；正式切换前补新版工件验收 |
 
-P1至少运行相关绑定/目录/worker/native contract及`npm test`、`npm run build`、`npm run docs:check`、`git diff --check`；运行新增设置交互时按repo UI workflow验证。每份P2/P3 PR列明旧runner/probe/wire/依赖的保留调用者。对仍有Anthropic/Gemini SDK fallback、OpenRouter旧Completion特殊模型、图片或非目标平台引用的依赖不提前删；对应调用迁出后同PR移除死分支/测试，最后引用清零才删包。删除genai前迁出Pi/streaming测试借用的 `genai_transport::tests` helpers，避免测试把旧引擎留活。浏览器验证用fixture，不能因此长期保留第二套正式执行引擎。
+P1至少运行相关绑定/目录/worker/native contract及`npm test`、`npm run build`、`npm run docs:check`、`git diff --check`；运行新增设置交互时按repo UI workflow验证。每份P2/P3 PR列明旧runner/probe/wire/依赖的保留调用者。（2026-10-22 已按 ZP-2026-0129 执行完毕：Anthropic/Gemini SDK fallback、OpenRouter旧Completion特殊模型、图片与非目标平台引用全部迁出，旧 runner/probe/wire 分支与测试同 PR 移除，`genai_transport` 测试 helpers 已随 genai 删除一并清理，最后引用清零后删除 `genai`、`futures-util` 与 7 个 WebView AI SDK 依赖包；浏览器验证使用 loopback fixture，不再保留第二套正式执行引擎。）
 
 ## 26 个现有预设的 Pi 1.3.0 迁移绑定表（源码核验，非服务实测）
 
-核验于 2026-10-18；来源为当前 src/ai/ai-service-preset-catalog.ts、ai-provider-catalog.ts、ai-model-routing.ts、ai-settings-store.ts、ai-sdk-text-stream-runner.ts 以及已装 pi-ai@1.3.0 的公开 providers/*。下表不代表网络、账号权益、工具或图片已经实测。
+核验于 2026-10-18；来源为当前 src/ai/ai-service-preset-catalog.ts、ai-provider-catalog.ts、ai-model-routing.ts、ai-settings-store.ts（当时的 ai-sdk-text-stream-runner.ts 已随 ZP-2026-0129 退役删除）以及已装 pi-ai@1.3.0 的公开 providers/*。下表不代表网络、账号权益、工具或图片已经实测。
 
 缩写：compat=openai-compatible；C=当前 openai-chat-completions / Pi openai-completions；R=openai-responses；A=anthropic-messages；G=当前 gemini-generate-content / Pi google-generative-ai；F=ai-sdk-adapter-fallback。K=required、N=none、O=optional；D=openai-models、OR=openrouter-models、—=none。API 首项为现有默认，括号为 preset 宣告的其他格式。已保存模型覆盖优先，见表后规则。
 
@@ -233,7 +233,7 @@ P1至少运行相关绑定/目录/worker/native contract及`npm test`、`npm run
 - 已执行listAiServicePresets()提取，表共26项；当前默认required=22、none=3、optional=1，custom另外允许none/optional覆盖。
 - 当前发现配置openai-models=18、openrouter-models=1、none=7。已保存discovery.path仍需保留。
 - 原生factory：node_modules/@earendil-works/pi-ai/dist/providers/{openai,anthropic,google,openrouter,deepseek,moonshotai,groq,mistral,minimax,xai,zai,zai-coding-cn,qwen-token-plan-cn,opencode,opencode-go,amazon-bedrock}.js；均1.3.0。
-- 旧默认wire：`src/ai/ai-sdk-text-stream-runner.ts` 第199行；已装 @ai-sdk/openai 与 @openrouter/ai-sdk-provider 的 `createLanguageModel`。现有Gemini默认地址见 `src-tauri/src/commands/ai/types.rs`。
+- 旧默认wire：当时的 ai-sdk-text-stream-runner 第199行（已随 ZP-2026-0129 退役删除）；已装 @ai-sdk/openai 与 @openrouter/ai-sdk-provider 的 `createLanguageModel`。现有Gemini默认地址见 `src-tauri/src/commands/ai/types.rs`。
 - 没有服务请求、用户Key、生成费用；未修改用户连接；本表是计划而非执行接入结果。
 
 ### Keyless 实现前置（追加核验）

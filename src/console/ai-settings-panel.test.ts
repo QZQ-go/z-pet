@@ -433,7 +433,7 @@ describe("ai-settings-panel", () => {
 			presetId: "openai",
 			providerId: "openai",
 			modelId: "gpt-4o-mini",
-			apiFormat: "ai-sdk-adapter-fallback",
+			apiFormat: "openai-responses",
 			showsBaseURL: false,
 		},
 		{
@@ -1599,9 +1599,8 @@ describe("ai-settings-panel", () => {
 		expect(Array.from(servicePresetSelect.options).map((option) => option.textContent)).toContain("OpenCode Go");
 		expect(modelInput.value).toBe("gpt-4o-mini");
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
-		expect(apiFormatSelect.value).toBe("ai-sdk-adapter-fallback");
+		expect(apiFormatSelect.value).toBe("openai-responses");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
-			"ai-sdk-adapter-fallback",
 			"openai-responses",
 			"openai-chat-completions",
 		]);
@@ -1755,9 +1754,9 @@ describe("ai-settings-panel", () => {
 		expect(apiFormatSelect.value).toBe("gemini-generate-content");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
 			"gemini-generate-content",
-			"ai-sdk-adapter-fallback",
 		]);
-		expect(apiFormatSelect.disabled).toBe(false);
+		// A single preset protocol keeps the selector locked.
+		expect(apiFormatSelect.disabled).toBe(true);
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
 		expect(root.querySelector("[data-ai-api-address-row]")).toBeNull();
 		expect(
@@ -1765,7 +1764,7 @@ describe("ai-settings-panel", () => {
 		).not.toContain("Google Gemini 默认 API 地址");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
+		).not.toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("使用 Google Gemini 内建默认 API 地址。");
@@ -2037,14 +2036,13 @@ describe("ai-settings-panel", () => {
 		);
 	});
 
-	it("hides provider-specific action details for unverified SDK fallback routes", async () => {
+	it("hides provider-specific action details for unverified protocol routes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "gemini",
 			modelId: "gemini-2.5-flash",
-			apiFormat: "ai-sdk-adapter-fallback",
 		});
 
 		await mountPetConsoleApp(root, {
@@ -2058,21 +2056,20 @@ describe("ai-settings-panel", () => {
 
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
+		).not.toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
 			root.querySelector("[data-ai-model-overview]")?.textContent,
 		).not.toContain("基础表情反馈可用");
 		expect(root.textContent).not.toContain("结构化动作建议");
 	});
 
-	it("keeps capable SDK fallback action-route details out of the user-facing settings", async () => {
+	it("keeps capable preset action-route details out of the user-facing settings", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai",
 			modelId: "gpt-4.1-mini",
-			apiFormat: "ai-sdk-adapter-fallback",
 		});
 
 		await mountPetConsoleApp(root, {
@@ -2103,7 +2100,7 @@ describe("ai-settings-panel", () => {
 		const textOnlyConfig = aiSettingsStore.saveConfiguration({
 			providerId: "gemini",
 			modelId: "gemini-2.5-flash",
-			apiFormat: "ai-sdk-adapter-fallback",
+			apiFormat: "openai-responses",
 		});
 
 		await mountPetConsoleApp(root, {
@@ -2130,7 +2127,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "gemini",
 			modelId: "gemini-2.5-flash",
-			apiFormat: "ai-sdk-adapter-fallback",
+			apiFormat: "openai-responses",
 		});
 
 		await mountPetConsoleApp(root, {
@@ -2153,7 +2150,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected AI provider and request format controls to mount");
 		}
 
-		expect(apiFormatSelect.value).toBe("ai-sdk-adapter-fallback");
+		expect(apiFormatSelect.value).toBe("openai-responses");
 
 		servicePresetSelect.value = "anthropic";
 		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -2168,7 +2165,6 @@ describe("ai-settings-panel", () => {
 		expect(nextApiFormatSelect.value).toBe("anthropic-messages");
 		expect(Array.from(nextApiFormatSelect.options).map((option) => option.value)).toEqual([
 			"anthropic-messages",
-			"ai-sdk-adapter-fallback",
 		]);
 		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-4-5", "claude-haiku-4-5"]);
 	});
@@ -2261,7 +2257,7 @@ describe("ai-settings-panel", () => {
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai",
 			servicePresetId: "openai",
-			apiFormat: "ai-sdk-adapter-fallback",
+			apiFormat: "openai-responses",
 			modelId: "gpt-4.1-mini",
 		});
 		await vi.waitFor(() => {

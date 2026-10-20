@@ -218,24 +218,6 @@ async fn reply_capture_masks_split_credentials_and_truncated_prefixes() {
 }
 
 #[test]
-fn provider_image_formats_are_omitted_without_removing_text_or_tool_arguments() {
-    let input = json!({"messages":[{"content":[
-        {"type":"image","source":{"type":"base64","media_type":"image/png","data":"ANTHROPIC_IMAGE"}},
-        {"type":"input_image","image_url":"data:image/png;base64,OPENAI_IMAGE"},
-        {"inline_data":{"mime_type":"image/png","data":"GEMINI_IMAGE"}},
-        {"type":"text","text":"preserved"},
-        {"tool_arguments":{"data":"ordinary text"}}
-    ]}]});
-    let output = without_images(&input).to_string();
-    for secret in ["ANTHROPIC_IMAGE", "OPENAI_IMAGE", "GEMINI_IMAGE"] {
-        assert!(!output.contains(secret));
-    }
-    assert!(output.contains("preserved"));
-    assert!(output.contains("ordinary text"));
-    assert!(output.contains("image-content"));
-}
-
-#[test]
 fn dynamic_json_keys_are_also_redacted() {
     let input = json!({"custom-provider-value":"invalid","safe":"custom-provider-value"});
     let result = sanitize(input, &["custom-provider-value".into()], 0).to_string();

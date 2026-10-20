@@ -21,7 +21,6 @@ const API_FORMATS = new Set([
   "openai-chat-completions",
   "anthropic-messages",
   "gemini-generate-content",
-  "ai-sdk-adapter-fallback",
 ]);
 const AUTH_POLICIES = new Set(["required", "optional", "none"]);
 const CREDENTIAL_STATUSES = new Set(["configured", "missing", "unavailable"]);

@@ -14,7 +14,6 @@ pub(super) fn pet_feedback_enabled(owner: &str) -> bool {
     cfg!(debug_assertions)
         && super::super::pi_runtime::supported_platform()
         && matches!(owner, "pet-chat" | "pet-quick-input")
-        && std::env::var("ZPET_AI_BACKEND").as_deref() == Ok("pi")
         && std::env::var("ZPET_PI_PET_FEEDBACK").as_deref() == Ok("1")
 }
 
@@ -30,39 +29,6 @@ fn trace_execution(execution_id: &str, state: &str, outcome: Option<&str>) {
         None,
         Some(json!({"executionId":execution_id,"category":"work","state":state,"outcome":outcome})),
     );
-}
-
-pub(super) async fn stream_request(
-    cancel: &mut watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
-    request_id: &str,
-    model: &str,
-    key: String,
-    messages: Vec<AiTextOnlyChatMessage>,
-    tools: bool,
-    task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
-    base: Option<&str>,
-) -> Result<(), StreamError> {
-    stream_request_with_preset(
-        cancel,
-        channel,
-        request_id,
-        model,
-        key,
-        messages,
-        tools,
-        task,
-        pet_feedback,
-        app_tools,
-        base,
-        None,
-        None,
-        "openai-compatible",
-        "openai-chat-completions",
-    )
-    .await
 }
 
 pub(super) async fn stream_request_with_preset(

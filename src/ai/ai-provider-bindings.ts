@@ -143,10 +143,12 @@ function createFallbackBinding(providerId: AiTextStreamProviderId): AiProviderBi
 }
 
 function defaultApiFormat(providerId: AiTextStreamProviderId): AiApiFormat {
-  if (providerId === "openai") return "ai-sdk-adapter-fallback"
+  // ZP-2026-0129 default switch: matches the Rust normalization — OpenAI
+  // resolves to Responses, OpenRouter keeps Chat Completions.
+  if (providerId === "openai") return "openai-responses"
   if (providerId === "anthropic") return "anthropic-messages"
   if (providerId === "gemini") return "gemini-generate-content"
-  if (providerId === "openrouter") return "ai-sdk-adapter-fallback"
+  if (providerId === "openrouter") return "openai-chat-completions"
   return "openai-chat-completions"
 }
 

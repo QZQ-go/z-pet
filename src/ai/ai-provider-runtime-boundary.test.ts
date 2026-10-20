@@ -83,19 +83,22 @@ describe("AI provider runtime boundary", () => {
     expect(rootConsoleBootstrapSource).toMatch(/from\s+["']\.\/bootstrap\/console-app["']/)
   })
 
-  test("exposes native OpenAI-compatible and OpenCode Go chat only behind the AI gateway runner boundary", () => {
+  test("exposes chat only through the Pi gateway runner boundary", () => {
     const tauriAiCommandSource = readTauriAiCommandSources()
     const cargoManifest = readProjectFile("../../src-tauri/Cargo.toml")
 
     expect(tauriAiCommandSource).toContain("ai_complete_text_chat")
-    expect(tauriAiCommandSource).toContain("OpenAiResponsesRequest")
-    expect(tauriAiCommandSource).toContain("/responses")
-    expect(tauriAiCommandSource).toContain("/chat/completions")
+    // ZP-2026-0129 retirement: the hand-written provider wire types and the
+    // genai crate are gone; the locked Pi worker owns every protocol.
+    expect(tauriAiCommandSource).toContain("pi_transport")
     expect(tauriAiCommandSource).toContain("OPENCODE_GO_BASE_URL")
+    expect(tauriAiCommandSource).not.toContain("OpenAiResponsesRequest")
+    expect(tauriAiCommandSource).not.toContain("genai_transport")
     expect(tauriAiCommandSource).not.toContain(".config/opencode")
     expect(tauriAiCommandSource).not.toContain("opencode.json")
     expect(tauriAiCommandSource).not.toContain("auth.json")
     expect(cargoManifest).toContain("reqwest")
+    expect(cargoManifest).not.toContain("genai")
   })
 
   test("exposes native connection diagnostics without moving credentials into TypeScript args", () => {

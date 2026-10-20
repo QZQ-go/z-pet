@@ -89,22 +89,6 @@ pub(super) fn selected(provider: &str, model: &str, format: &str, base: Option<&
     super::pi_runtime::enabled() && supports_route(provider, model, format, base)
 }
 
-/// Responses stays opt-in until the provider/platform default-switch gate is met.
-/// Existing Chat assistant defaults remain unchanged.
-pub(super) fn assistant_route_allowed(
-    provider: &str,
-    model: &str,
-    format: &str,
-    base: Option<&str>,
-) -> bool {
-    supports_route(provider, model, format, base)
-        && if format == "openai-responses" {
-            super::pi_runtime::enabled()
-        } else {
-            super::pi_runtime::assistant_allowed()
-        }
-}
-
 pub(super) fn supports_request(tools: bool, messages: &[AiTextOnlyChatMessage]) -> bool {
     // The assistant workspace prompt projection stays text-only; image turns
     // keep using the plain chat route instead of an assistant task.
@@ -117,14 +101,12 @@ pub(super) fn supports_request(tools: bool, messages: &[AiTextOnlyChatMessage]) 
         })
 }
 
-/// P3 image slice: only routes whose text execution already runs on Pi carry
-/// image parts through the worker. OpenAI-family and single-model A/G overrides
-/// keep their existing native image handling until their own slice lands.
-pub(super) fn supports_image_route(provider: &str, format: &str) -> bool {
-    matches!(
-        (provider, format),
-        ("anthropic", "anthropic-messages") | ("gemini", "gemini-generate-content")
-    )
+/// ZP-2026-0129 default switch: every supported wire format may carry image
+/// parts. The worker maps provider-neutral image parts onto each protocol
+/// (anthropic base64 blocks, openai image_url / input_image, gemini
+/// inlineData), so no preset family keeps a private image transport.
+pub(super) fn supports_image_route(_provider: &str, _format: &str) -> bool {
+    true
 }
 
 pub(super) fn supports_chat_request(
@@ -151,16 +133,31 @@ pub(super) fn supports_route(
     format: &str,
     base: Option<&str>,
 ) -> bool {
-    let provider_format_supported = matches!(provider, "openai-compatible" | "openai" | "openrouter")
-        && matches!(format, "openai-chat-completions" | "openai-responses")
-        || (provider == "anthropic" && format == "anthropic-messages")
-        || (provider == "gemini" && format == "gemini-generate-content");
+    // The openai-compatible connection accepts every wire format, including
+    // the single-model A/G protocol overrides. The branded presets stay on
+    // their own protocol family so a preset never silently changes protocol.
+    let provider_format_supported = match (provider, format) {
+        (
+            "openai-compatible",
+            "openai-chat-completions"
+            | "openai-responses"
+            | "anthropic-messages"
+            | "gemini-generate-content",
+        ) => true,
+        ("openai" | "openrouter", "openai-chat-completions" | "openai-responses") => true,
+        ("anthropic", "anthropic-messages") => true,
+        ("gemini", "gemini-generate-content") => true,
+        _ => false,
+    };
     // The Anthropic / Gemini official profiles have implicit default roots, so
-    // an absent base URL still resolves; OpenAI-family roots stay explicit.
+    // an absent base URL still resolves. OpenAI-family roots stay explicit:
+    // that includes the single-model A/G overrides on an openai-compatible
+    // connection, which always carry a user-provided compatible root.
     let base_supported = if matches!(provider, "anthropic" | "gemini") {
         normalized_pi_route_base_url(provider, format, base)
             .and_then(|base| reqwest::Url::parse(&base).ok())
-            .is_some_and(|url| valid_pi_route_url(&url))    } else {
+            .is_some_and(|url| valid_pi_route_url(&url))
+    } else {
         normalize_openai_compatible_base_url(base.map(str::to_string))
             .as_deref()
             .and_then(|base| reqwest::Url::parse(base).ok())
@@ -1479,31 +1476,6 @@ pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
     })
     .await
     .map_err(|_| AiNativeChatError::with_stage("pi-runtime-invalid", "request-build"))?
-}
-
-pub(super) async fn start_text_stream(
-    model: &str,
-    key: String,
-    messages: Vec<AiTextOnlyChatMessage>,
-    tools: bool,
-    base: Option<&str>,
-) -> Result<TextStream, AiNativeChatError> {
-    start_stream_with_route(
-        model,
-        key,
-        messages,
-        tools,
-        false,
-        false,
-        false,
-        base,
-        "",
-        None,
-        None,
-        "openai-compatible",
-        "openai-chat-completions",
-    )
-    .await
 }
 
 pub(super) async fn start_stream_with_route(

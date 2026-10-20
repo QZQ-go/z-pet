@@ -5,7 +5,6 @@ import type {
 } from "../ai/ai-gateway";
 import { resolveAiCredential } from "../ai/ai-credential-boundary";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
-import { resolveAiCredentialKey } from "../ai/ai-credential-store";
 import {
 	resolveAiTitleTaskModelRoute,
 	type AiResolvedTitleTaskModelRoute,
@@ -198,31 +197,26 @@ async function collectTitleTextFromStream(
 ): Promise<string> {
 	const providerId = request.route.providerId;
 	const provider = getAiProvider(providerId);
-	const usesNativeCredentialBoundary =
-		request.runTextStream.usesNativeCredentialBoundary
-		&& request.route.route.usesNativeCredentialBoundary;
-	// ZP-2026-0085：native 路径只用存在性；sdk fetch 路径实时解析单个明文。
+	// ZP-2026-0129 retirement: title turns run on the native boundary, so only
+	// credential presence is read here; plaintext keys stay in the host.
 	const storedConfigured = request.credentialStore.getCredentialStatus(
 		request.route.credentialRef ?? providerId,
 		providerId,
 	).status === "configured";
-	const storedKey = usesNativeCredentialBoundary
-		? undefined
-		: await resolveAiCredentialKey(request.credentialStore, {
-			providerId,
-			...(request.route.credentialRef ? { credentialRef: request.route.credentialRef } : {}),
-		});
 	const credential = resolveAiCredential({
 		providerId,
 		credentialRef: request.route.credentialRef,
-		storedKey,
+		storedKey: undefined,
 		storedConfigured,
 		env: request.env,
 		envVarNames: provider.credentialEnvVars,
 	});
 	const chunks: string[] = [];
+	const credentialPolicy = getAiCredentialPolicyForSettings(request.route);
 
-	if (credential.status === "missing" && !usesNativeCredentialBoundary) {
+	// Keyless local services keep a missing credential by design; every other
+	// route reports the missing key before the host turn starts.
+	if (credential.status === "missing" && credentialPolicy !== "none") {
 		throw Object.assign(new Error(credential.error), { chatErrorKind: credential.error });
 	}
 
@@ -233,7 +227,7 @@ async function collectTitleTextFromStream(
 		apiFormat: request.route.apiFormat,
 		model: request.route.model,
 		credentialRef: request.route.credentialRef,
-		credentialPolicy: getAiCredentialPolicyForSettings(request.route),
+		credentialPolicy,
 		baseURL: request.route.baseURL,
 		disablePetActionTools: true,
 		messages: request.messages,
@@ -242,9 +236,6 @@ async function collectTitleTextFromStream(
 			conversationId: request.sessionId,
 			messageId: "title-task",
 		},
-		...(credential.status === "available" && !usesNativeCredentialBoundary && credential.key
-			? { apiKey: credential.key }
-			: {}),
 	})) {
 		if (typeof chunk === "string") {
 			chunks.push(chunk);

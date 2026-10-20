@@ -56,8 +56,7 @@ export function isAiApiFormat(value: string): value is AiApiFormat {
 	return value === "openai-responses"
 		|| value === "openai-chat-completions"
 		|| value === "anthropic-messages"
-		|| value === "gemini-generate-content"
-		|| value === "ai-sdk-adapter-fallback";
+		|| value === "gemini-generate-content";
 }
 
 export function getModelDiscoveryForSnapshot(

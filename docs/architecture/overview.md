@@ -135,16 +135,16 @@
 
 ### AI Gateway
 
-负责 AI 接入边界。当前已落地第一阶段文本聊天、provider registry、AI SDK adapter、credential boundary 和控制台 AI 设置，但必须保持独立，避免 AI 逻辑直接混入运行时、普通偏好设置层和窗口层。
+负责 AI 接入边界。当前已落地文本聊天、provider registry、credential boundary 和控制台 AI 设置；模型 HTTP / SSE 协议自 ZP-2026-0129 起统一收敛到 Pi 执行层，不再维护自有 wire adapter 或 WebView AI SDK fallback。它必须保持独立，避免 AI 逻辑直接混入运行时、普通偏好设置层和窗口层。
 
-第一阶段 AI Gateway 采用 provider registry + AI SDK provider adapter + provider transform 路线；provider 私有协议、API key / token 和流式响应解析都应被收口在 AI Gateway 及其子边界中，再输出应用级聊天事件给 UI 和运行时。
+AI Gateway 采用 provider registry + provider transform 路线；provider 私有协议、API key / token 和流式响应解析收口在 AI Gateway、Rust 宿主边界与 Pi 私有 Node worker 中，再输出应用级聊天事件给 UI 和运行时。
 
 当前主要代码位置：
 
 - `src/ai/ai-provider-registry.ts`
 - `src/ai/ai-gateway.ts`
 - `src/ai/ai-gateway-service.ts`
-- `src/ai/ai-sdk-text-stream-runner.ts`
+- `src/ai/ai-model-routing.ts`
 - `src/ai/ai-credential-store.ts`
 - `src/ai/ai-tauri-credential-persistence.ts`
 - `src/ai/ai-settings-store.ts`

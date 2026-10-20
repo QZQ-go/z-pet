@@ -25,7 +25,6 @@ import {
 } from "./ai-connection-diagnostic"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
-import { createDefaultAiSdkTextStreamRunner } from "./ai-sdk-text-stream-runner"
 
 export const AI_TAURI_TEXT_CHAT_COMMAND = "ai_complete_text_chat"
 export const AI_TAURI_STREAM_TEXT_CHAT_COMMAND = "ai_stream_text_chat"
@@ -36,7 +35,6 @@ export type AiTauriTextChatInvoker = (command: string, args?: Record<string, unk
 export type CreateTauriAiTextStreamRunnerInput = {
   invoke?: AiTauriTextChatInvoker
   streamInvoke?: AiTauriTextChatInvoker
-  fallbackRunner?: AiTextStreamRunner
 }
 
 type TauriTextChatCommandArgs = {
@@ -472,7 +470,6 @@ export function createTauriAiTextStreamRunner(
 ): AiTextStreamRunner {
   const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
   const streamInvoke = input.streamInvoke ?? (input.invoke ? undefined : ((command, args) => tauriInvoke(command, args)))
-  const fallbackRunner = input.fallbackRunner ?? createDefaultAiSdkTextStreamRunner()
 
   const runner: AiTextStreamRunner = async function* runTauriTextStream(request) {
     const route = resolveAiModelRoute({
@@ -481,11 +478,6 @@ export function createTauriAiTextStreamRunner(
       apiFormat: request.apiFormat,
       model: request.model,
     })
-
-    if (!route.usesNativeCredentialBoundary) {
-      yield* fallbackRunner(request)
-      return
-    }
 
     // A retry of the same message is a new task and must not inherit its grants.
     const requestId = streamInvoke ? `chat-${crypto.randomUUID()}` : undefined

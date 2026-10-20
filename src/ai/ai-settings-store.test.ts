@@ -493,6 +493,8 @@ describe("AI settings store", () => {
       modelId: "gemini-2.5-flash",
     })
 
+    // ZP-2026-0129: the retired SDK adapter format is no longer a supported
+    // override, so a legacy value is dropped instead of persisted.
     expect(sanitizeAiSettingsSnapshot({
       providerId: "gemini",
       modelId: "gemini-2.5-flash",
@@ -500,7 +502,6 @@ describe("AI settings store", () => {
     })).toEqual({
       providerId: "gemini",
       modelId: "gemini-2.5-flash",
-      apiFormat: "ai-sdk-adapter-fallback",
     })
   })
 
@@ -1116,7 +1117,6 @@ describe("conversation model selections", () => {
       servicePresetId: "openai",
       serviceName: "Official OpenAI",
       modelId: "saved-model-alias",
-      apiFormat: "ai-sdk-adapter-fallback",
       credentialRef: "ai-connection:official-openai-stable",
       apiKey: secret,
       models: [
@@ -1148,7 +1148,6 @@ describe("conversation model selections", () => {
       providerId: "openai",
       servicePresetId: "openai",
       credentialRef: original.credentialRef,
-      apiFormat: "ai-sdk-adapter-fallback",
       modelIds: original.modelIds,
     })
     expect(edited.baseURL).toBeUndefined()

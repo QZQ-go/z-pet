@@ -152,7 +152,7 @@ export function validateRequest(value) {
     || (Object.keys(value).length < 10 || Object.keys(value).length > 15)
     || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
     || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
-    || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "ai-sdk-adapter-fallback", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
+    || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
     || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
     || (value.maxOutputTokens !== undefined && (!Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 8192))

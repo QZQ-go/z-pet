@@ -1,22 +1,11 @@
-mod genai;
 mod pi;
 mod registry;
-#[cfg(test)]
-mod tests;
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
-use super::messages::{
-    create_openai_chat_completions_messages, create_openai_responses_instructions_and_input,
-};
-use super::providers::{
-    anthropic_messages_url, create_anthropic_messages, create_gemini_generate_content_messages,
-    gemini_stream_generate_content_url, openai_chat_completions_url,
-};
 use super::routing::{
-    create_ai_chat_command_error, map_ai_http_status, map_ai_transport_error,
-    missing_openai_base_url_error, normalize_legacy_ai_provider_input,
-    normalize_openai_compatible_base_url, openai_compatible_route_missing_base_url,
-    opencode_go_session_header, resolve_native_ai_api_format, validate_ai_provider_id,
+    create_ai_chat_command_error, missing_openai_base_url_error, normalize_legacy_ai_provider_input,
+    openai_compatible_route_missing_base_url, resolve_native_ai_api_format,
+    validate_ai_provider_id,
 };
 use super::types::{
     is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
@@ -24,14 +13,13 @@ use super::types::{
 };
 use crate::commands::assistant::{self, TaskGuard};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json;
 use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{Manager, Window};
 use tokio::time::timeout;
 
 const STREAM_TIMEOUT: Duration = Duration::from_secs(120);
-const MAX_STREAM_BYTES: usize = super::response_budget::MAX_RESPONSE_BODY_BYTES;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,7 +99,7 @@ pub(crate) async fn stream_chat(
     // projection is text-only, so supports_request keeps rejecting them here.
     let assistant_candidate = matches!(owner.as_str(), "pet-chat" | "pet-quick-input")
         && suite_id.is_some()
-        && super::pi_transport::assistant_route_allowed(
+        && super::pi_transport::selected(
             &normalized_provider,
             &model_id,
             &normalized_format,
@@ -131,7 +119,7 @@ pub(crate) async fn stream_chat(
             command_error(
                 &provider_id,
                 &model_id,
-                api_format.as_deref(),
+                Some(normalized_format.as_str()),
                 base_url.as_deref(),
                 e,
             )
@@ -160,7 +148,7 @@ pub(crate) async fn stream_chat(
         command_error(
             &provider_id,
             &model_id,
-            api_format.as_deref(),
+            Some(normalized_format.as_str()),
             base_url.as_deref(),
             AiNativeChatError::with_stage("channel-send-failed", "channel"),
         )
@@ -187,7 +175,7 @@ pub(crate) async fn stream_chat(
                 command_error(
                     &provider_id,
                     &model_id,
-                    api_format.as_deref(),
+                    Some(normalized_format.as_str()),
                     base_url.as_deref(),
                     AiNativeChatError::with_stage(code, "request-build"),
                 )
@@ -250,21 +238,21 @@ pub(crate) async fn stream_chat(
         Ok(Err(StreamError::Channel)) => Err(command_error(
             &provider_id,
             &model_id,
-            api_format.as_deref(),
+            Some(normalized_format.as_str()),
             base_url.as_deref(),
             AiNativeChatError::with_stage("channel-send-failed", "channel"),
         )),
         Ok(Err(StreamError::Native(e))) => Err(command_error(
             &provider_id,
             &model_id,
-            api_format.as_deref(),
+            Some(normalized_format.as_str()),
             base_url.as_deref(),
             e,
         )),
         Err(_) => Err(command_error(
             &provider_id,
             &model_id,
-            api_format.as_deref(),
+            Some(normalized_format.as_str()),
             base_url.as_deref(),
             AiNativeChatError::new("request-timeout"),
         )),
@@ -284,13 +272,7 @@ fn command_error(
     base: Option<&str>,
     e: AiNativeChatError,
 ) -> AiChatCommandError {
-    create_ai_chat_command_error(
-        provider,
-        model,
-        format.unwrap_or("ai-sdk-adapter-fallback"),
-        base,
-        e,
-    )
+    create_ai_chat_command_error(provider, model, format.unwrap_or("openai-responses"), base, e)
 }
 fn send(channel: &Channel<AiStreamEvent>, event: AiStreamEvent) -> Result<(), ()> {
     if let Some(delta) = &event.delta {
@@ -418,42 +400,6 @@ fn validate_native(id: &str) -> Result<String, AiNativeChatError> {
         .map_err(|e| AiNativeChatError::with_stage(e, "request-build"))
 }
 
-async fn stream_request(
-    cancel: &mut tokio::sync::watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
-    request_id: &str,
-    provider: &str,
-    model: &str,
-    format: &str,
-    base: Option<&str>,
-    key: String,
-    tools: bool,
-    messages: Vec<AiTextOnlyChatMessage>,
-    task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
-    service_preset_id: Option<&str>,
-) -> Result<(), StreamError> {
-    stream_request_with_policy(
-        cancel,
-        channel,
-        request_id,
-        provider,
-        model,
-        format,
-        base,
-        key,
-        tools,
-        messages,
-        task,
-        pet_feedback,
-        app_tools,
-        service_preset_id,
-        None,
-    )
-    .await
-}
-
 async fn stream_request_with_policy(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
     channel: &Channel<AiStreamEvent>,
@@ -512,353 +458,20 @@ async fn stream_request_with_policy(
         )
         .await;
     }
-    let fallback_reason =
-        super::genai_transport::fallback_reason(provider, model, format, base, tools);
-    if fallback_reason.is_none() {
-        chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"genai"}));
-        return genai::stream_request(
-            cancel, channel, request_id, provider, format, model, base, key, messages,
-        )
-        .await;
-    }
+    // ZP-2026-0129 retirement: the genai and hand-written native HTTP/SSE
+    // executors are gone. Requests that Pi cannot serve (unsupported build
+    // target, tool-enabled turns, or an invalid route) fail fast instead of
+    // silently replaying onto a second backend.
     chat_diagnostics::record(
         "backend-selected",
-        serde_json::json!({"backend":"native-http", "fallbackReason":fallback_reason}),
+        serde_json::json!({"backend":"pi", "fallbackReason":"pi-route-unsupported"}),
     );
-    // Cancel the entire legacy network future, including silent first-byte and
-    // body reads. The parser's per-chunk checks alone cannot interrupt those.
-    let mut network_cancel = cancel.clone();
-    tokio::select! {
-        biased;
-        _ = network_cancel.changed() => Err(StreamError::Cancelled),
-        result = stream_native_http(cancel, channel, request_id, provider, model, format, base, key, tools, messages) => result,
-    }
-}
-
-async fn stream_native_http(
-    cancel: &mut tokio::sync::watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
-    request_id: &str,
-    provider: &str,
-    model: &str,
-    format: &str,
-    base: Option<&str>,
-    key: String,
-    tools: bool,
-    messages: Vec<AiTextOnlyChatMessage>,
-) -> Result<(), StreamError> {
-    let (url, body, headers) = build_request(provider, model, format, base, key, tools, messages)
-        .map_err(StreamError::Native)?;
-    if chat_diagnostics::is_detailed() {
-        chat_diagnostics::record(
-            "request-body",
-            serde_json::json!({"url":url,"body":chat_diagnostics::without_images(&body)}),
-        );
-    }
-    let client = reqwest::Client::builder()
-        .user_agent(super::types::AI_HTTP_USER_AGENT)
-        .build()
-        .map_err(|_| StreamError::Native(AiNativeChatError::new("provider-unavailable")))?;
-    let mut req = client.post(url).json(&body);
-    for (k, v) in headers {
-        req = req.header(k, v);
-    }
-    let response = req.send().await.map_err(|e| {
-        chat_diagnostics::record(
-            "transport-error",
-            serde_json::json!({"outcome":"failed","detail":e.to_string()}),
-        );
-        StreamError::Native(AiNativeChatError::new(map_ai_transport_error(e)))
-    })?;
-    let status = response.status();
-    chat_diagnostics::record(
-        "http-response",
-        serde_json::json!({"statusCode":status.as_u16()}),
-    );
-    if !status.is_success() {
-        let b = bounded_text(response).await.map_err(StreamError::Native)?;
-        chat_diagnostics::record(
-            "http-error",
-            serde_json::json!({"outcome":"failed","statusCode":status.as_u16(),"body":b}),
-        );
-        return Err(StreamError::Native(AiNativeChatError::with_status(
-            map_ai_http_status(status, &b),
-            status.as_u16(),
-        )));
-    }
-    let event_stream = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.to_ascii_lowercase().contains("text/event-stream"));
-    if event_stream {
-        parse_sse(cancel, channel, request_id, format, response).await?;
-    } else {
-        let body = bounded_text(response).await.map_err(StreamError::Native)?;
-        if chat_diagnostics::is_detailed() {
-            chat_diagnostics::record("response-body", serde_json::json!({"body":body}));
-        }
-        let text = parse_json_text(format, &body);
-        if text.is_empty() {
-            return Err(StreamError::Native(AiNativeChatError::new(
-                "provider-unavailable",
-            )));
-        }
-        if *cancel.borrow() {
-            return Err(StreamError::Cancelled);
-        }
-        send(
-            channel,
-            AiStreamEvent {
-                request_id: request_id.into(),
-                event_type: "text-delta".into(),
-                delta: Some(text),
-                intent: None,
-                execution_id: None,
-                category: None,
-                outcome: None,
-                source: None,
-            },
-        )
-        .map_err(|_| StreamError::Channel)?;
-    }
-    if *cancel.borrow() {
-        return Err(StreamError::Cancelled);
-    }
-    send(
-        channel,
-        AiStreamEvent {
-            request_id: request_id.into(),
-            event_type: "completed".into(),
-            delta: None,
-            intent: None,
-            execution_id: None,
-            category: None,
-            outcome: None,
-            source: None,
+    Err(StreamError::Native(AiNativeChatError::with_stage(
+        if tools {
+            "unsupported-capability"
+        } else {
+            "provider-unavailable"
         },
-    )
-    .map_err(|_| StreamError::Channel)?;
-    Ok(())
-}
-
-async fn bounded_text(response: reqwest::Response) -> Result<String, AiNativeChatError> {
-    let mut response = response;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(map_ai_transport_error)
-        .map_err(AiNativeChatError::from)?
-    {
-        if bytes.len() + chunk.len() > MAX_STREAM_BYTES {
-            chat_diagnostics::record(
-                "response-limit",
-                serde_json::json!({"outcome":"failed","causeCode":"response-byte-limit"}),
-            );
-            return Err(AiNativeChatError::with_stage(
-                "response-byte-limit",
-                "stream-parse",
-            ));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-fn build_request(
-    _provider: &str,
-    model: &str,
-    format: &str,
-    base: Option<&str>,
-    key: String,
-    _tools: bool,
-    messages: Vec<AiTextOnlyChatMessage>,
-) -> Result<(String, Value, Vec<(&'static str, String)>), AiNativeChatError> {
-    let mut headers = Vec::new();
-    let (url, body) = match format {
-        "openai-responses" => {
-            let Some(normalized_base_url) =
-                normalize_openai_compatible_base_url(base.map(str::to_string))
-            else {
-                return Err(missing_openai_base_url_error());
-            };
-            let (ins, input) = create_openai_responses_instructions_and_input(messages)
-                .map_err(AiNativeChatError::from)?;
-            let body = serde_json::json!({"model":model,"instructions":ins,"input":input,"reasoning":{"effort":"high"},"store":false,"stream":true});
-            (format!("{}/responses", normalized_base_url), body)
-        }
-        "openai-chat-completions" => {
-            let Some(normalized_base_url) =
-                normalize_openai_compatible_base_url(base.map(str::to_string))
-            else {
-                return Err(missing_openai_base_url_error());
-            };
-            let msgs = create_openai_chat_completions_messages(messages)
-                .map_err(AiNativeChatError::from)?;
-            if let Some(session_id) = opencode_go_session_header(&normalized_base_url) {
-                headers.push(("x-opencode-session", session_id.into()));
-            }
-            (
-                openai_chat_completions_url(&normalized_base_url),
-                serde_json::json!({"model":model,"messages":msgs,"stream":true}),
-            )
-        }
-        "anthropic-messages" => {
-            let (system, msgs) =
-                create_anthropic_messages(messages).map_err(AiNativeChatError::from)?;
-            headers.push(("x-api-key", key.clone()));
-            headers.push(("anthropic-version", super::types::ANTHROPIC_VERSION.into()));
-            (
-                anthropic_messages_url(&super::routing::normalize_anthropic_messages_base_url(
-                    base.map(str::to_string),
-                )),
-                serde_json::json!({"model":model,"messages":msgs,"max_tokens":1024,"stream":true,"system":system}),
-            )
-        }
-        "gemini-generate-content" => {
-            let (sys, contents) = create_gemini_generate_content_messages(messages)
-                .map_err(AiNativeChatError::from)?;
-            headers.push(("x-goog-api-key", key.clone()));
-            (
-                gemini_stream_generate_content_url(
-                    &super::routing::normalize_gemini_generate_content_base_url(
-                        base.map(str::to_string),
-                    ),
-                    model,
-                ),
-                serde_json::json!({"contents":contents,"systemInstruction":sys,"generationConfig":{"maxOutputTokens":1024}}),
-            )
-        }
-        _ => return Err(AiNativeChatError::new("unsupported-capability")),
-    };
-    if format.starts_with("openai") && !key.is_empty() {
-        headers.push(("authorization", format!("Bearer {key}")));
-    }
-    Ok((url, body, headers))
-}
-
-async fn parse_sse(
-    cancel: &mut tokio::sync::watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
-    rid: &str,
-    format: &str,
-    mut response: reqwest::Response,
-) -> Result<(), StreamError> {
-    let mut buf = Vec::new();
-    let mut finished = false;
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| StreamError::Native(AiNativeChatError::new(map_ai_transport_error(e))))?
-    {
-        if *cancel.borrow() {
-            return Err(StreamError::Cancelled);
-        }
-        buf.extend_from_slice(&chunk);
-        if buf.len() > MAX_STREAM_BYTES {
-            return Err(StreamError::Native(AiNativeChatError::new(
-                "provider-unavailable",
-            )));
-        }
-        while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
-            let line = String::from_utf8_lossy(&buf[..pos])
-                .trim_end_matches('\r')
-                .to_string();
-            buf.drain(..=pos);
-            if let Some(v) = line.strip_prefix("data:") {
-                let d = v.trim();
-                if d == "[DONE]" {
-                    finished = true;
-                    continue;
-                }
-                if let Some(t) = extract_delta(format, d) {
-                    if !t.is_empty() {
-                        send(
-                            channel,
-                            AiStreamEvent {
-                                request_id: rid.into(),
-                                event_type: "text-delta".into(),
-                                delta: Some(t),
-                                intent: None,
-                                execution_id: None,
-                                category: None,
-                                outcome: None,
-                                source: None,
-                            },
-                        )
-                        .map_err(|_| StreamError::Channel)?;
-                    }
-                }
-                if is_finished(format, d) {
-                    finished = true;
-                }
-            }
-        }
-    }
-    if !finished {
-        return Err(StreamError::Native(AiNativeChatError::with_stage(
-            "stream-ended-without-terminal",
-            "stream-parse",
-        )));
-    }
-    Ok(())
-}
-fn is_finished(format: &str, d: &str) -> bool {
-    match format {
-        "openai-responses" => d.contains("response.completed"),
-        "openai-chat-completions" => {
-            d.contains("finish_reason") && !d.contains("\"finish_reason\":null")
-        }
-        "anthropic-messages" => d.contains("message_stop"),
-        _ => d.contains("finishReason") || d.contains("STOP"),
-    }
-}
-fn extract_delta(format: &str, d: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(d).ok()?;
-    match format {
-        "openai-responses" => v
-            .pointer("/delta")
-            .and_then(Value::as_str)
-            .or_else(|| v.pointer("/output_text/delta").and_then(Value::as_str))
-            .map(str::to_string),
-        "openai-chat-completions" => v
-            .pointer("/choices/0/delta/content")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        "anthropic-messages" => v
-            .pointer("/delta/text")
-            .and_then(Value::as_str)
-            .or_else(|| v.pointer("/content_block/text").and_then(Value::as_str))
-            .map(str::to_string),
-        _ => v
-            .pointer("/candidates/0/content/parts/0/text")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-    }
-}
-fn parse_json_text(format: &str, b: &str) -> String {
-    let v: Value = serde_json::from_str(b).unwrap_or_default();
-    match format {
-        "openai-responses" => v
-            .pointer("/output_text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string(),
-        "openai-chat-completions" => v
-            .pointer("/choices/0/message/content")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string(),
-        "anthropic-messages" => v
-            .pointer("/content/0/text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string(),
-        _ => v
-            .pointer("/candidates/0/content/parts/0/text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string(),
-    }
+        "request-build",
+    )))
 }

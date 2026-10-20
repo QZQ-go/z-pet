@@ -102,7 +102,8 @@ describe('pet chat AI responder', () => {
       runTextStream(request) { requests.push(request); return textDeltas('收到'); },
     });
     await collectEvents(responder({ messages: [{ role: 'user', content: '你好' }] }));
-    expect(requests).toEqual([expect.objectContaining({ apiKey: 'selected-key', baseURL: selected.baseURL, modelId: 'shared', servicePresetId: 'custom-openai-compatible' })]);
+    expect(requests).toEqual([expect.objectContaining({ baseURL: selected.baseURL, modelId: 'shared', servicePresetId: 'custom-openai-compatible' })]);
+    expect(requests[0].apiKey).toBeUndefined();
   });
 
   it('keeps persona, branch history, image parts and trace through the gateway adapter', async () => {
@@ -511,7 +512,6 @@ describe('pet chat AI responder', () => {
       expect.objectContaining({
         providerId: 'openai-compatible',
         modelId: 'local-model',
-        apiKey: 'stored-compatible-key',
         baseURL: 'http://localhost:11434/v1',
         messages: [
           expect.objectContaining({ role: 'system' }),

@@ -51,7 +51,6 @@ function parseArgs(argv) {
     openChat: argv.includes("--open-chat"),
     piFileTools: argv.includes("--pi-file-tools"),
     piPetFeedback: argv.includes("--pi-pet-feedback"),
-    aiBackend: argv.includes("--ai-backend") ? (argv[argv.indexOf("--ai-backend") + 1] ?? "") : undefined,
   };
 }
 
@@ -122,14 +121,11 @@ function printUsage() {
 }
 
 async function main() {
-  const { mode, dryRun, isolated, persist, aiBackend, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
-  if (aiBackend !== undefined && aiBackend !== "pi") {
-    throw new Error("Unsupported AI backend; use pi to select the desktop assistant runtime.");
-  }
-  if (piFileTools && (aiBackend !== "pi" || !SUPPORTS_PI)) {
+  const { mode, dryRun, isolated, persist, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
+  if (piFileTools && !SUPPORTS_PI) {
     throw new Error("The legacy --pi-file-tools option requires Pi on macOS Apple Silicon or Windows x64.");
   }
-  if (piPetFeedback && (aiBackend !== "pi" || !SUPPORTS_PI)) {
+  if (piPetFeedback && !SUPPORTS_PI) {
     throw new Error("Pet feedback requires Pi on macOS Apple Silicon or Windows x64.");
   }
   const definition = MODES[mode];
@@ -144,13 +140,14 @@ async function main() {
   const resolvedEnv = {
     ...definition.env,
     ...(persist && mode.startsWith("dcomp") ? { VITE_ZPET_DCOMP_PERSIST: "1" } : {}),
-    ZPET_AI_BACKEND: "",
     ZPET_PI_NODE: "",
     ZPET_PI_FILE_TOOLS: piFileTools ? "1" : "",
     ZPET_PI_PET_FEEDBACK: piPetFeedback ? "1" : "",
     ZPET_DEV_OPEN_CHAT: openChat ? "1" : "",
   };
-  if (aiBackend === "pi") {
+  // ZP-2026-0129 default switch: Pi is the default and only AI executor, so
+  // the --ai-backend flag is gone. A custom node override still gets checked.
+  {
     if (!SUPPORTS_PI) throw new Error("Pi supports macOS Apple Silicon and Windows x64.");
     const node = process.env.ZPET_PI_NODE;
     // The build hook prepares the private runtime. Do not pin the developer's npm host.
@@ -162,9 +159,8 @@ async function main() {
       if (version.status !== 0 || !match || !(Number(match[1]) === 24 || (Number(match[1]) === 22 && Number(match[2]) >= 19))) {
         throw new Error("Custom Pi runtime requires Node 22.19+ (22.x) or 24.x. Remove ZPET_PI_NODE to use the bundled runtime.");
       }
+      resolvedEnv.ZPET_PI_NODE = node;
     }
-    resolvedEnv.ZPET_AI_BACKEND = "pi";
-    resolvedEnv.ZPET_PI_NODE = node || "";
     console.log("[dev:pet] AI: Pi desktop assistant; file, terminal, and web tools follow the active pet's permissions.");
     if (piFileTools) console.log("[dev:pet] --pi-file-tools is a compatibility flag; assistant tools are enabled automatically for supported requests.");
     if (piPetFeedback) console.log("[dev:pet] Pet feedback: one allowlisted suggestion per turn.");

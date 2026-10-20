@@ -223,45 +223,53 @@ pub(crate) fn redact_ai_chat_base_url(api_format: &str, base_url: Option<&str>) 
     }
 }
 
+/// ZP-2026-0129 default switch: the unset/legacy SDK adapter format is gone.
+/// OpenAI resolves to its official Responses default, OpenRouter keeps the
+/// Chat Completions default it always had, and the A/G presets resolve to
+/// their own protocols. Explicit user choices still win.
 pub(crate) fn resolve_native_ai_api_format(
     provider_id: &str,
     api_format: Option<String>,
 ) -> String {
     match provider_id {
-        "openai" | "openrouter"
+        "openai" => {
             if matches!(
                 api_format.as_deref(),
                 Some("openai-chat-completions" | "openai-responses")
-            ) =>
-        {
-            api_format.unwrap()
-        }
-        "openai-compatible" => {
-            if api_format.as_deref() == Some("openai-chat-completions") {
-                "openai-chat-completions".to_string()
-            } else if api_format.as_deref() == Some("anthropic-messages") {
-                "anthropic-messages".to_string()
-            } else if api_format.as_deref() == Some("gemini-generate-content") {
-                "gemini-generate-content".to_string()
+            ) {
+                api_format.unwrap()
             } else {
                 "openai-responses".to_string()
             }
         }
-        "anthropic" => {
-            if api_format.as_deref() == Some("ai-sdk-adapter-fallback") {
-                "ai-sdk-adapter-fallback".to_string()
+        "openrouter" => {
+            if matches!(
+                api_format.as_deref(),
+                Some("openai-chat-completions" | "openai-responses")
+            ) {
+                api_format.unwrap()
             } else {
-                "anthropic-messages".to_string()
+                "openai-chat-completions".to_string()
             }
         }
-        "gemini" => {
-            if api_format.as_deref() == Some("ai-sdk-adapter-fallback") {
-                "ai-sdk-adapter-fallback".to_string()
+        "openai-compatible" => {
+            if matches!(
+                api_format.as_deref(),
+                Some(
+                    "openai-chat-completions"
+                        | "anthropic-messages"
+                        | "gemini-generate-content"
+                        | "openai-responses"
+                )
+            ) {
+                api_format.unwrap()
             } else {
-                "gemini-generate-content".to_string()
+                "openai-responses".to_string()
             }
         }
-        _ => "ai-sdk-adapter-fallback".to_string(),
+        "anthropic" => "anthropic-messages".to_string(),
+        "gemini" => "gemini-generate-content".to_string(),
+        _ => "openai-chat-completions".to_string(),
     }
 }
 
@@ -382,59 +390,4 @@ pub(crate) fn redact_native_ai_base_url(
     } else {
         redact_ai_connection_base_url(base_url)
     }
-}
-
-pub(crate) fn is_openai_responses_stream_complete(body: &str) -> bool {
-    body.contains("response.completed") || body.lines().any(|line| line.trim() == "data: [DONE]")
-}
-
-pub(crate) async fn read_openai_responses_body(
-    response: reqwest::Response,
-) -> Result<String, AiNativeChatError> {
-    let is_event_stream = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
-        .unwrap_or(false);
-
-    if !is_event_stream {
-        return super::response_budget::read_provider_response_body(response).await;
-    }
-
-    let mut response = response;
-    let mut body = String::new();
-    let mut received_bytes = 0usize;
-
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| AiNativeChatError::new(map_ai_transport_error(error)))?
-    {
-        received_bytes = received_bytes.saturating_add(chunk.len());
-        if received_bytes > super::response_budget::MAX_RESPONSE_BODY_BYTES {
-            return Err(super::response_budget::byte_limit_error());
-        }
-        body.push_str(&String::from_utf8_lossy(&chunk));
-
-        if is_openai_responses_stream_complete(&body) {
-            break;
-        }
-    }
-
-    Ok(body)
-}
-
-pub(crate) fn wecode_model_candidates(model_id: &str) -> Vec<String> {
-    let normalized = model_id.trim();
-
-    if normalized == "openai/gpt-5.5" {
-        return vec!["gpt-5.5".to_string(), "openai/gpt-5.5".to_string()];
-    }
-
-    if normalized == "gpt-5.5" {
-        return vec!["gpt-5.5".to_string(), "openai/gpt-5.5".to_string()];
-    }
-
-    vec![normalized.to_string()]
 }

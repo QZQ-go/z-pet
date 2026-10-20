@@ -133,9 +133,11 @@ describe("conversation title generator", () => {
 			},
 			credentialRef,
 			baseURL: "https://title.example.test/v1",
-			apiKey: "stored-title-key",
 			disablePetActionTools: true,
 		});
+		// ZP-2026-0129 retirement: title turns cross the native boundary, so the
+		// stored plaintext key never reaches the runner.
+		expect(requests[0].apiKey).toBeUndefined();
 		const promptJson = JSON.stringify(requests[0]?.messages);
 		expect(promptJson).toContain("[图片: 1 张]");
 		expect(promptJson).not.toContain("SECRET");

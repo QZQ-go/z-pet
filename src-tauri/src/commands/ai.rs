@@ -3,14 +3,13 @@ mod chat_diagnostics;
 mod connection_tests;
 pub(crate) mod credentials;
 mod discovery;
-mod genai_transport;
 mod messages;
-mod pet_actions;
 mod pi_runtime;
 mod pi_transport;
-mod providers;
 mod response_budget;
 mod routing;
+#[cfg(test)]
+mod loopback_tests;
 mod streaming;
 mod types;
 
@@ -32,10 +31,7 @@ pub(crate) async fn ai_assistant_capability(
     let (provider, format, base, _) =
         routing::normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let format = routing::resolve_native_ai_api_format(&provider, format);
-    if !pi_runtime::assistant_allowed() {
-        return serde_json::json!({"available":false,"reason":"pi-disabled"});
-    }
-    if !pi_transport::assistant_route_allowed(&provider, &model_id, &format, base.as_deref()) {
+    if !pi_transport::selected(&provider, &model_id, &format, base.as_deref()) {
         return serde_json::json!({"available":false,"reason":"unsupported-route"});
     }
     match pi_runtime::resolve().await {
@@ -688,7 +684,7 @@ fn classify_ai_command_error(error: &str) -> &'static str {
 
 #[cfg(test)]
 pub(crate) use self::{
-    connection_tests::*, credentials::*, discovery::*, pet_actions::*, providers::*,
+    credentials::*, discovery::*,
     response_budget::*, routing::*, types::*,
 };
 

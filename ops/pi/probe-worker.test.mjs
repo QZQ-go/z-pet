@@ -126,7 +126,7 @@ describe("Pi probe operation", () => {
     await expect(runProbe(request({
       providerId: "openai",
       servicePresetId: "openai",
-      apiFormat: "ai-sdk-adapter-fallback",
+      apiFormat: "openai-responses",
       baseURL: "https://api.openai.com/v1",
     }), {
       run: async (_input, emit) => {

@@ -14,7 +14,6 @@ const API_FORMATS = new Set([
   "openai-chat-completions",
   "anthropic-messages",
   "gemini-generate-content",
-  "ai-sdk-adapter-fallback",
 ]);
 const REQUEST_KEYS = new Set([
   "version", "requestId", "operation", "providerId", "servicePresetId",

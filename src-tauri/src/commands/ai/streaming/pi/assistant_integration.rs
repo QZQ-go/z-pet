@@ -362,7 +362,7 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
     });
     let done = AtomicBool::new(false);
     let run = async {
-        let result = stream_request(
+        let result = stream_request_with_preset(
             &mut cancel,
             &channel,
             "operations-task",
@@ -378,6 +378,10 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
             false,
             false,
             Some(&provider.base),
+            None,
+            None,
+            "openai-compatible",
+            "openai-chat-completions",
         )
         .await;
         done.store(true, Ordering::SeqCst);
@@ -493,7 +497,7 @@ async fn scenario(root: &Path, outcome: &str) {
     });
     let done = AtomicBool::new(false);
     let execute = async {
-        let result = stream_request(
+        let result = stream_request_with_preset(
             &mut cancel,
             &channel,
             outcome,
@@ -509,6 +513,10 @@ async fn scenario(root: &Path, outcome: &str) {
             false,
             false,
             Some(&provider.base),
+            None,
+            None,
+            "openai-compatible",
+            "openai-chat-completions",
         )
         .await;
         done.store(true, Ordering::SeqCst);
@@ -668,7 +676,7 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
     });
     let done = AtomicBool::new(false);
     let run = async {
-        let result = stream_request(
+        let result = stream_request_with_preset(
             &mut cancel,
             &channel,
             "search-task",
@@ -684,6 +692,10 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
             false,
             false,
             Some(&provider.base),
+            None,
+            None,
+            "openai-compatible",
+            "openai-chat-completions",
         )
         .await;
         done.store(true, Ordering::SeqCst);

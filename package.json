@@ -8,8 +8,6 @@
     "dev": "vite",
     "dev:pet": "node ops/launch-dev-pet.mjs webview",
     "dev:pet:agent": "node ops/launch-dev-pet.mjs webview --isolated",
-    "dev:pet:pi": "node ops/launch-dev-pet.mjs webview --ai-backend pi",
-    "dev:pet:agent:pi": "node ops/launch-dev-pet.mjs webview --isolated --ai-backend pi",
     "dev:pet:dcomp": "node ops/launch-dev-pet.mjs dcomp",
     "dev:pet:agent:dcomp": "node ops/launch-dev-pet.mjs dcomp --isolated",
     "dev:pet:dcomp:solid": "node ops/launch-dev-pet.mjs dcomp-solid",
@@ -48,17 +46,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ai-sdk/alibaba": "^1.0.32",
-    "@ai-sdk/anthropic": "^3.0.89",
-    "@ai-sdk/google": "^3.0.86",
-    "@ai-sdk/openai": "^3.0.77",
-    "@ai-sdk/openai-compatible": "^2.0.54",
-    "@openrouter/ai-sdk-provider": "^2.9.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.7.0",
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-store": "^2",
-    "ai": "^6.0.214",
     "fflate": "^0.8.3",
     "lucide": "^1.55.0",
     "markdown-it": "^14.3.1"

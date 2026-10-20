@@ -16,9 +16,13 @@ describe("AI model routing", () => {
       model: { apiFormat, upstreamModelId: "provider/exact-model", supportsVision: true },
     })).toMatchObject({
       modelId: "provider/exact-model", apiFormat, transport, endpointKind,
-      usesNativeCredentialBoundary: true, vision: false,
+      usesNativeCredentialBoundary: true, vision: true,
     })
-    expect(resolveAiModelRoute("openai", "local-alias")).toMatchObject({ transport: "sdk-openai" })
+    expect(resolveAiModelRoute("openai", "local-alias")).toMatchObject({
+      apiFormat: "openai-responses",
+      transport: "native-openai-responses",
+      usesNativeCredentialBoundary: true,
+    })
   })
   test("keeps provider preset default API formats aligned with model routing", () => {
     for (const provider of listAiProviders()) {
@@ -85,11 +89,11 @@ describe("AI model routing", () => {
       toolCalls: true,
     })
     expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5", "ai-sdk-adapter-fallback")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      transport: "sdk-anthropic",
-      endpointKind: "sdk-adapter",
-      usesNativeCredentialBoundary: false,
-      toolCalls: false,
+      apiFormat: "anthropic-messages",
+      transport: "native-anthropic-messages",
+      endpointKind: "messages",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
     })
   })
 
@@ -102,34 +106,34 @@ describe("AI model routing", () => {
       toolCalls: true,
     })
     expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      transport: "sdk-google",
-      endpointKind: "sdk-adapter",
-      usesNativeCredentialBoundary: false,
-      toolCalls: false,
+      apiFormat: "gemini-generate-content",
+      transport: "native-gemini-generate-content",
+      endpointKind: "generate-content",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
     })
   })
 
-  test("enables tool calls only for verified AI SDK fallback routes", () => {
+  test("keeps every preset on its native route with tool call metadata", () => {
     expect(resolveAiModelRoute("openai", "gpt-4.1-mini")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      transport: "sdk-openai",
-      usesNativeCredentialBoundary: false,
+      apiFormat: "openai-responses",
+      transport: "native-openai-responses",
+      usesNativeCredentialBoundary: true,
       toolCalls: true,
     })
     expect(resolveAiModelRoute("openrouter", "openai/gpt-4o-mini")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      transport: "sdk-openrouter",
-      usesNativeCredentialBoundary: false,
+      apiFormat: "openai-chat-completions",
+      transport: "native-openai-chat-completions",
+      usesNativeCredentialBoundary: true,
       toolCalls: true,
     })
-    expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5", "ai-sdk-adapter-fallback")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      toolCalls: false,
+    expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5")).toMatchObject({
+      apiFormat: "anthropic-messages",
+      toolCalls: true,
     })
-    expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      toolCalls: false,
+    expect(resolveAiModelRoute("gemini", "gemini-2.5-flash")).toMatchObject({
+      apiFormat: "gemini-generate-content",
+      toolCalls: true,
     })
   })
 
@@ -193,23 +197,27 @@ describe("AI model routing", () => {
     expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({
       vision: false,
     })
+    expect(resolveAiModelRoute("openai", "gpt-4o-mini")).toMatchObject({ vision: false })
   })
 
-  test("keeps SDK fallback routes text-only even when model metadata reports vision", () => {
+  test("gates branded preset vision through explicit model metadata", () => {
     expect(resolveAiModelRoute({
       providerId: "openai",
       modelId: "gpt-4o-mini",
       model: { supportsVision: true },
     })).toMatchObject({
-      transport: "sdk-openai",
-      vision: false,
+      transport: "native-openai-responses",
+      vision: true,
     })
     expect(resolveAiModelRoute({
       providerId: "openrouter",
       modelId: "openai/gpt-4o-mini",
       model: { supportsVision: true },
     })).toMatchObject({
-      transport: "sdk-openrouter",
+      transport: "native-openai-chat-completions",
+      vision: true,
+    })
+    expect(resolveAiModelRoute("openai", "gpt-4o-mini")).toMatchObject({
       vision: false,
     })
   })

@@ -15,7 +15,7 @@ export const PROBE_READY_FRAME = {
   event: { type: "ready", sdk: "1.3.0" },
 };
 
-const API_FORMATS = new Set(["openai-responses", "openai-chat-completions", "ai-sdk-adapter-fallback", "anthropic-messages", "gemini-generate-content"]);
+const API_FORMATS = new Set(["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"]);
 const AUTH_POLICIES = new Set(["required", "optional", "none"]);
 const REQUEST_KEYS = new Set([
   "version", "requestId", "operation", "providerId", "servicePresetId", "apiFormat", "baseURL", "model", "apiKey", "credentialPolicy",

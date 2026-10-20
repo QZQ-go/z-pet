@@ -48,21 +48,14 @@ fn checkout_executable(executable: &Path) -> bool {
             .is_some_and(|profile| executable.starts_with(profile))
 }
 
+// ZP-2026-0129 default switch: Pi is the only AI execution layer, so the
+// backend rollback switch and its `ZPET_AI_BACKEND` env var are gone. The
+// local config keeps the explicit node override only; a legacy `backend`
+// field from the migration window is ignored, not rejected.
 #[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct Config {
-    #[serde(default)]
-    backend: Backend,
     node_path: Option<PathBuf>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Backend {
-    Pi,
-    Native,
-    #[default]
-    Auto,
 }
 
 pub(crate) fn initialize(app: &tauri::App) {
@@ -124,33 +117,11 @@ fn read_config_at(path: &Path) -> Result<Config, AiNativeChatError> {
     serde_json::from_slice(&bytes).map_err(|_| error("pi-config-invalid"))
 }
 
+/// Pi is the default and only AI execution layer on supported platforms.
+/// Unsupported builds (non-bundled targets) report no Pi runtime and fail
+/// with their normal capability errors instead of a silent legacy fallback.
 pub(super) fn enabled() -> bool {
-    if !supported_platform() {
-        return false;
-    }
-    match std::env::var("ZPET_AI_BACKEND") {
-        Ok(value) => value == "pi",
-        // A malformed local configuration must surface an error, not silently change executor.
-        Err(_) => read_config()
-            .map(|config| matches!(config.backend, Backend::Pi))
-            .unwrap_or(true),
-    }
-}
-
-/// Ordinary desktop assistant requests may use Pi automatically. An explicit native rollback wins.
-pub(super) fn assistant_allowed() -> bool {
-    if !supported_platform() {
-        return false;
-    }
-    match std::env::var("ZPET_AI_BACKEND")
-        .ok()
-        .filter(|value| !value.is_empty())
-    {
-        Some(value) => value == "pi",
-        None => read_config()
-            .map(|config| !matches!(config.backend, Backend::Native))
-            .unwrap_or(true),
-    }
+    supported_platform()
 }
 
 fn explicit_node_path(config: Config) -> Result<Option<PathBuf>, AiNativeChatError> {
@@ -455,20 +426,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn assistant_defaults_to_auto_and_preserves_explicit_native_rollback() {
-        assert!(matches!(Config::default().backend, Backend::Auto));
-        assert!(matches!(
-            serde_json::from_str::<Config>(r#"{"backend":"native"}"#)
-                .unwrap()
-                .backend,
-            Backend::Native
-        ));
-        assert!(matches!(
-            serde_json::from_str::<Config>(r#"{"backend":"pi"}"#)
-                .unwrap()
-                .backend,
-            Backend::Pi
-        ));
+    fn legacy_backend_switch_is_ignored_and_node_path_stays_typed() {
+        let config: Config = serde_json::from_str(
+            r#"{"backend":"native","nodePath":"/usr/local/bin/node"}"#,
+        )
+        .unwrap();
+        assert_eq!(config.node_path, Some(PathBuf::from("/usr/local/bin/node")));
+        // The rollback switch no longer exists; unknown fields are ignored so a
+        // migration-window config keeps parsing instead of breaking the runtime.
+        assert!(serde_json::from_str::<Config>(r#"{"backend":"other"}"#).is_ok());
+        for input in [r#"{"nodePath":1}"#] {
+            assert!(serde_json::from_str::<Config>(input).is_err());
+        }
     }
 
     #[test]
@@ -514,18 +483,8 @@ mod tests {
     }
 
     #[test]
-    fn config_is_strict_and_bounded() {
-        assert!(serde_json::from_str::<Config>(
-            r#"{"backend":"pi","nodePath":"/usr/local/bin/node"}"#
-        )
-        .is_ok());
-        for input in [
-            r#"{"backend":"other"}"#,
-            r#"{"apiKey":"secret"}"#,
-            r#"{"nodePath":1}"#,
-        ] {
-            assert!(serde_json::from_str::<Config>(input).is_err());
-        }
+    fn config_is_bounded_and_rejects_malformed_files() {
+        assert!(serde_json::from_str::<Config>(r#"{"nodePath":"/usr/local/bin/node"}"#).is_ok());
         let path = std::env::temp_dir().join(format!("zpet-pi-config-{}", std::process::id()));
         std::fs::write(&path, vec![b' '; 8193]).unwrap();
         assert_eq!(

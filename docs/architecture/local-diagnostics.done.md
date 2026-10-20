@@ -130,15 +130,13 @@ Tauri command 边界暴露：
 
 可见回复先合并再脱敏，最多保留 256 KiB，在请求退出时写入；不逐 token 写入原始 SSE，以免跨片段凭据绕过脱敏或频繁文件 IO。进程异常退出可能没有回复记录和终态。
 
-三条 native 流式路线共用 `request-start`、后端选择、执行生命周期、受限的归一化回复与 `request-end`。凭据解析后才记录 `request-assembled`；此前拒绝的请求可能仅有阶段和原因。具体采集范围为：
+Pi 流式请求共用 `request-start`、执行生命周期、受限的归一化回复与 `request-end`。凭据解析后才记录 `request-assembled`；此前拒绝的请求可能仅有阶段和原因。具体采集范围为：
 
-自 2026-09-28 起，`backend-selected` 的 `native-http` 选择附带固定 `fallbackReason`：`pet-action-tools`、`model-namespace`、`opencode-go-minimax`、`model-reasoning-suffix`、`format-unsupported`、`missing-base-url`。它描述请求发出前 genai 不适用的原因，不是网络失败后的重放；最后两项是 eligibility 防御分类，正常 command 会更早拒绝无效输入。原因仅在上述 stage / backend 组合中按枚举接收，未知值丢弃；低敏 SQLite 也可记录，不包含模型、endpoint 或 provider 错误文本。CLI 默认显示请求后端及原因，JSON `summary` 提供 `requestCount`、`backendCounts`、`fallbackReasonCounts`，只统计筛选后展示的请求；旧日志缺少后端或原因计入 `unrecorded`，不能推断为零流量。范围与采集缺失仍以 coverage warnings 为准。
+历史版本的 `backend-selected` / `native-http` `fallbackReason` 与 rust-genai 正文证据已随 ZP-2026-0129 执行层退役删除（2026-10-22）；既有日志文件按保留规则自然过期，读取旧日志时 CLI 仍可解析历史后端 / 原因字段。当前 JSON `summary` 提供 `requestCount`、`backendCounts` 与（仅存在时的）`fallbackReasonCounts`，只统计筛选后展示的请求；范围与采集缺失仍以 coverage warnings 为准。
 
 | 后端 | 可用正文证据 | 解释边界 |
 | --- | --- | --- |
-| legacy native HTTP | 组装输入、实际 `request-body`、HTTP 失败正文、归一化回复 / 响应正文 | JSON 经过脱敏与限额处理，不保存原始网络字节 |
 | Pi | 组装输入、worker stderr 中 `provider.request` 的实际 SDK 请求、HTTP 状态 / 错误预览与脱敏响应头摘要、worker 异常和工具上下文 | 原生外层事件为 `worker-diagnostic`，具体 worker 阶段在 data.stage；stdout 继续只传业务协议。响应头摘要只保留 `content-type`、`server`、`via`、`date`、`retry-after`、`request-id` / `x-request-id` / `x-trace-id`、`cf-*`、`x-opencode-*`、`x-ratelimit-*`、`x-zen-*` 这类定位字段，最多 16 项、每项 200 字符；名称含 auth / cookie / token / secret / key / credential / session 的头一律丢弃 |
-| rust-genai | 组装输入、可提取的 HTTP 错误正文、归一化回复及 SDK 错误详情 | 不承诺 SDK 内部最终 wire request 或原始 SSE，可见组装输入不等于实际网络请求 |
 | Pi probe / auth-status | operation 输入与生命周期、共享 SDK 的实际请求 / HTTP 错误证据、reasoning 选择、原始 stop reason 的有界值、Responses 终态和可见文本是否存在 | 同一 `worker-diagnostic` 私有 stderr 通道；stdout 仍只有业务协议。auth-status 不产生网络证据；仅有 HTTP 成功、空文本预算耗尽、reasoning-only 或非合法终态不能当作成功。普通导出不包含这些正文 |
 
 凭据按已解析 key 和敏感字段 / 值脱敏，URL 去除用户信息、query 与 fragment；图片二进制与 data URL 省略。脱敏后的 prompt、回复、工具结果和错误预览仍可能包含私人内容。普通 SQLite 只收到显式枚举、ID、状态码等摘要，`request-assembled`、`request-body`、`response-body`、stream 与 worker 详情不进入普通导出。控制台“清除诊断记录”沿用低敏通道范围，独立日志按自身保留规则维护。

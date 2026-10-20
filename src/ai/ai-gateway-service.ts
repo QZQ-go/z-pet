@@ -8,18 +8,16 @@ import {
 } from "./ai-connection-diagnostic"
 import { resolveAiCredential } from "./ai-credential-boundary"
 import type { AiCredentialRef, AiCredentialStore } from "./ai-credential-store"
-import { resolveAiCredentialKey } from "./ai-credential-store"
-import { createDefaultAiConnectionTestRunner } from "./ai-default-connection-test-runner"
+import { createTauriAiConnectionTestRunner } from "./ai-tauri-connection-test-runner"
 import {
   type AiChatTraceAppender,
   type AiChatStreamMessage,
   type AiTextStreamRunner,
   streamAiTextChat,
 } from "./ai-gateway"
-import {
-  type AiApiFormat,
-  type AiModelRouteModelMetadata,
-  resolveAiModelRoute,
+import type {
+  AiApiFormat,
+  AiModelRouteModelMetadata,
 } from "./ai-model-routing"
 import { type AiTextStreamProviderId, getAiProvider } from "./ai-provider-registry"
 import type { AiCredentialPolicy } from "./ai-service-preset-catalog"
@@ -69,36 +67,22 @@ export type AiGatewayService = {
 }
 
 export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGatewayService {
-  const testConnection = input.testConnection ?? createDefaultAiConnectionTestRunner()
+  const testConnection = input.testConnection ?? createTauriAiConnectionTestRunner()
 
   return {
     async *streamTextChat(chatInput) {
       const provider = getAiProvider(chatInput.providerId)
-      const route = resolveAiModelRoute({
-        providerId: chatInput.providerId,
-        modelId: chatInput.modelId,
-        apiFormat: chatInput.apiFormat,
-        model: chatInput.model,
-      })
-      const usesNativeCredentialBoundary =
-        Boolean(input.runTextStream.usesNativeCredentialBoundary)
-        && route.usesNativeCredentialBoundary
-      const credentialQuery = {
-        providerId: provider.id,
-        ...(chatInput.credentialRef ? { credentialRef: chatInput.credentialRef } : {}),
-      }
       const storedConfigured = input.credentialStore.getCredentialStatus(
         chatInput.credentialRef ?? provider.id,
         provider.id,
       ).status === "configured"
-      // sdk fetch 路径实时解析单个明文；native 路径保持无明文。
-      const storedKey = usesNativeCredentialBoundary
-        ? undefined
-        : await resolveAiCredentialKey(input.credentialStore, credentialQuery)
+      // ZP-2026-0129 retirement: every desktop route crosses the native
+      // credential boundary, so plaintext keys are never resolved into the
+      // WebView for an in-page SDK fetch.
       const credential = resolveAiCredential({
         providerId: provider.id,
         credentialRef: chatInput.credentialRef,
-        storedKey,
+        storedKey: undefined,
         storedConfigured,
         env: input.env,
         envVarNames: provider.credentialEnvVars,
@@ -114,27 +98,16 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
     },
     async testConnection(connectionInput) {
       const provider = getAiProvider(connectionInput.providerId)
-      const route = resolveAiModelRoute({
-        providerId: connectionInput.providerId,
-        modelId: connectionInput.modelId,
-        apiFormat: connectionInput.apiFormat,
-        model: connectionInput.model,
-      })
-      const credentialQuery = {
-        providerId: provider.id,
-        ...(connectionInput.credentialRef ? { credentialRef: connectionInput.credentialRef } : {}),
-      }
       const storedConfigured = input.credentialStore.getCredentialStatus(
         connectionInput.credentialRef ?? provider.id,
         provider.id,
       ).status === "configured"
-      const storedKey = route.usesNativeCredentialBoundary
-        ? undefined
-        : await resolveAiCredentialKey(input.credentialStore, credentialQuery)
+      // Native boundary only: the probe command resolves the credential
+      // itself, so the WebView never reads back a plaintext key.
       const credential = resolveAiCredential({
         providerId: provider.id,
         credentialRef: connectionInput.credentialRef,
-        storedKey,
+        storedKey: undefined,
         storedConfigured,
         env: input.env,
         envVarNames: provider.credentialEnvVars,
@@ -153,34 +126,7 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
         }
       }
 
-      if (credential.status === "missing" && !route.usesNativeCredentialBoundary) {
-        return {
-          ok: false,
-          providerId: connectionInput.providerId,
-          modelId: connectionInput.modelId,
-          baseURL: redactAiConnectionBaseURL(connectionInput.baseURL),
-          apiFormat: route.apiFormat,
-          endpointKind: route.endpointKind,
-          credentialSource: "missing",
-          errorKind: credential.error,
-        }
-      }
-
-      const diagnostic = await testConnection({
-        ...connectionInput,
-        ...(credential.status === "available" && credential.key ? { apiKey: credential.key } : {}),
-      })
-
-      if (route.usesNativeCredentialBoundary) {
-        return diagnostic
-      }
-
-      return {
-        ...diagnostic,
-        credentialSource: credential.status === "available"
-          ? (credential.source === "env" ? "env-var" : "stored")
-          : diagnostic.credentialSource,
-      }
+      return testConnection(connectionInput)
     },
   }
 }

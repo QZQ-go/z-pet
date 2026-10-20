@@ -14,11 +14,15 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-截至 2026-10-22，P1 目录与精确绑定、P4 离线 upstream-check、P2a 诊断 / 固定预算 probe 闭环、P2b custom Responses 切片、macOS Pi / Responses WebView 全链路及 P3 的 Anthropic / Gemini 文本与**图片消息契约（含真实有预算回执）**均已完成（详见下文与 10 月 20—22 日报告/记录）。图片切片把 provider-neutral image parts 经 Rust 投影为 v6 worker 契约的 user 消息 `parts`（≤4 张、base64 ≤8 MiB/张，文本帧预算不含图片数据），worker 转 Pi image content 并显式声明模型 `input` 含 image 防 SDK 静默降级；anthropic / gemini 预设的图片聊天自动走 Pi 并在 macOS 用 Go 原生协议端点完成两家真实回执（模型准确识别合成测试图的左右色块颜色，证明图片真实到达），openai 家族与单模型 A/G 覆盖图片仍走 native / genai，诊断双侧省略图片 payload；顺带修复了仓库 olive/violet PNG fixture 的损坏。证据见 [图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)。
+截至 2026-10-22 晚，**默认切换与旧执行器退役已完成**：全部受支持 AI 路线（聊天、标题、图片、连接 probe、auth-status）在 macOS Apple Silicon / Windows x64 统一路由到 Pi worker；`ZPET_AI_BACKEND` 与 pi-runtime.json `backend` 回滚开关删除；`genai_transport/`、四种手写 native HTTP/SSE adapter、WebView AI SDK 执行器（`ai-sdk-text-stream-runner` 等）及其 npm / cargo 依赖全部删除；openai 家族图片与 openai-compatible 单模型 A/G 覆盖显式迁到 Pi（loopback fixture 确定性验收）。门禁全绿：npm test 359 文件 / 4,746 项通过、cargo test 486 项通过、build（含 build:pi）与 docs:check 通过。详见下文“默认切换与旧执行器退役”章节。
+
+仍登记的补验项：Windows x64 新版安装包实测与真实 provider 回执；openai 家族图片与单模型 A/G 覆盖路线的真实 provider 回执（当前为 loopback fixture 验收）；官方 Anthropic / Google 账号端点实测（见下文暂缓决定）。回滚方式为回退整个已验收应用版本。任务保持 doing 直至上述补验完成或明确豁免。
+
+2026-10-22 完成 **P3 图片消息契约**。图片切片把 provider-neutral image parts 经 Rust 投影为 v6 worker 契约的 user 消息 `parts`（≤4 张、base64 ≤8 MiB/张，文本帧预算不含图片数据），worker 转 Pi image content 并显式声明模型 `input` 含 image 防 SDK 静默降级；anthropic / gemini 预设的图片聊天自动走 Pi 并在 macOS 用 Go 原生协议端点完成两家真实回执（模型准确识别合成测试图的左右色块颜色，证明图片真实到达）；诊断双侧省略图片 payload；顺带修复了仓库 olive/violet PNG fixture 的损坏。证据见 [图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)。
 
 2026-10-21 完成 **P3 首个切片：Anthropic / Gemini 文本接入 Pi**。anthropic / gemini 预设的聊天、无工具标题、auth-status 与 16-token probe 共用 Pi resolver、连接认证与公开 Messages / GenerateContent SDK；Rust `supports_route` 扩展后聊天、标题、连接测试、auth-status 自动路由到 Pi，native 回滚保留。修复 Pi 1.3.0 两处 SDK 边界：anthropic 显式 reasoning "off" 产生 NaN thinking 预算（probe 改为省略、provider default 禁用思考），google 适配器拒绝 per-call fetch（单请求 worker 以同一引用替换模块级 `globalThis.fetch` 并在 turn 后恢复）。anthropic 端点 profile 精确转换 `/v1`（官方与镜像该形态的代理最终 URL 与 native 一致）；A/G 目录元数据合并要求转换后 base 与目录根精确相等。生产 worker 新增 31 个分发包并全部登记许可清单（共 36 个，资源 4.96→12.85 MB）。用户授权的 OpenCode Go key 在 macOS 通过构建产物 worker + 私有 Node 完成 Anthropic / Gemini 各三次真实有预算实测（probe 16 / 聊天 128 / 标题 128，全部唯一终态、exit 0、无泄漏），Gemini 前置的 workspace 训练授权开关由用户明确要求开启。证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)。
 
-本任务保持 doing：官方 Anthropic / Google 账号端点与 Windows x64 工件未实测，openai-compatible 单模型 A/G 覆盖、旧 native / genai / AI SDK 退役及全 provider 默认切换仍待推进。openai-compatible 单模型 A/G 覆盖本轮保持 native，不做隐式协议迁移。
+本任务保持 doing：官方 Anthropic / Google 账号端点与 Windows x64 工件未实测，openai 家族图片与单模型 A/G 覆盖的真实 provider 回执待补。openai-compatible 单模型 A/G 覆盖与全部图片路线已随本轮退役显式迁到 Pi，不再保持独立 native 实现。
 
 ## 目标与衡量方式
 
@@ -232,12 +236,23 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 
 ## 任务与决策归属
 
-- 本任务是整体实施与退役计划，当前位于 doing；0036 的 P1 已完成，P2a 本轮诊断 / probe 与 custom Responses 切片已取得真实 macOS worker 验收，其他路线及平台切换仍待完成。后续按实际独立验收需要拆分，不一次创建大量空子任务。
+- 本任务是整体实施与退役计划，当前位于 doing：P1—P4 与默认切换 / 退役实现已完成，剩余为 Windows x64 实测、openai 家族图片与单模型 A/G 覆盖的真实 provider 回执及官方端点补验。0036 的 P1—P3 切片已随本轮全部执行完毕。后续按实际独立验收需要拆分，不一次创建大量空子任务。
 - ZP-2026-0036 继续作为 provider/credential 接入切片的唯一现有任务，更新其过时基线；不要另建同职责的凭据系统。OAuth、secure store不阻塞前期API key执行收敛。
 - Pi 收敛落实 ADR 0001 / 0003，不推翻桌宠产品所有权；采用 Pi 同源目录也与“provider/model目录归Pi”一致。若完整 OpenCode/ACP 替代成为默认，另行记录替代 ADR，保留旧决策追溯。
 - 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
 
 ## 本轮实现与核验
+
+### 2026-10-22 默认切换与旧执行器退役
+
+- [x] 全局默认路由到 Pi（macOS + Windows 同步）：`pi_runtime.rs` 删除 `ZPET_AI_BACKEND` env 与 pi-runtime.json `backend` 回滚开关（`Backend` enum 删除，`enabled()` = `supported_platform()`，`assistant_allowed()` 删除，config 移除 `deny_unknown_fields` 使旧字段被忽略）；`pi_transport.rs` 放开 openai-compatible 单模型 A/G 覆盖路由与全部受支持格式图片路由，删除 Responses opt-in（`assistant_route_allowed`）与 `start_text_stream` wrapper；streaming 层 Pi 不可服务时 fail-fast，不再回退 genai / native。
+- [x] routing 归一：`resolve_native_ai_api_format` openai→openai-responses、openrouter→openai-chat-completions、A/G legacy fallback→各家协议，`ai-sdk-adapter-fallback` 输出消灭；删除 wire 专属判定函数。
+- [x] 删除旧执行器（Rust）：`genai_transport/`、`streaming/genai.rs`、`streaming/tests.rs`、`providers/`（四种手写 HTTP/SSE adapter）与 `pet_actions.rs` 删除；`types.rs` 删约 264 行 native wire 类型；chat.rs / connection_tests.rs 的 native complete 分支与 4 个 native probe 函数删除，missing-base-url 诊断保留，keyless probe 放开到 A/G 覆盖；新建 `loopback_tests.rs` 共享 loopback 测试工具。Cargo.toml 删 `genai`、`futures-util`。约 60 个 native/genai/probe 测试块删除（tests.rs 4140→1320 行），5 个断言反转的旧边界测试更新为新语义。
+- [x] 删除旧执行器（前端）：`ai-sdk-text-stream-runner(.test).ts`、`ai-sdk-connection-test-runner(.test).ts`、`ai-default-connection-test-runner(.test).ts`、`pet-action-tool-schema(.test).ts` 删除；`ai-model-routing.ts` 重写为 native-only transport（openai→Responses、openrouter→Chat 默认，vision 全部 metadata 驱动）；`ai-tauri-text-chat-runner` 删 fallback 通道；`ai-gateway-service` 明文 key 读回移除（storedKey 恒 undefined）、testConnection 直连 Tauri runner；`conversation-title-generator` key 读回删除；provider bindings / catalog / preset catalog 的 fallback 格式与 `adapterPackage` 字段删除；package.json 删 7 个依赖（`ai`、`@ai-sdk/openai|anthropic|google|openai-compatible`、`@openrouter/ai-sdk-provider`、`@ai-sdk/alibaba`）与 `dev:pet:pi` / `dev:pet:agent:pi` 脚本，lock 同步（removed 17 packages）；`launch-dev-pet.mjs` 删 `--ai-backend` 参数、`ZPET_PI_NODE` 校验改为无条件。约 40 个测试断言更新。
+- [x] worker 侧：model-resolver / auth-status-worker / model-catalog-worker / probe-worker 的 `API_FORMATS` 删 `ai-sdk-adapter-fallback`；agent.mjs 校验列表同步；`defaultApiFormat("openai")`→openai-responses，`isApiCompatible` fallback 分支删除。
+- [x] 文档同步：overview、ai-gateway、ai-provider-integration、pi-execution-layer、companion-chat-framework、ops/pi/README、0036 及历史 done 任务死引用按单执行层现状更新。
+- [x] 门禁：`npm test` 359 文件 / 4,746 项通过 / 1 跳过；`cargo test` 486 项通过 / 7 忽略（删测试后减少合理）；`npm run build`（含 build:pi + tsc + vite）、`npm run docs:check`、`git diff --check` 通过。
+- [ ] 补验项：Windows x64 新版安装包实测与真实回执；openai 家族图片与单模型 A/G 覆盖的真实 provider 回执（当前为 loopback fixture 确定性验收）；官方 Anthropic / Google 账号端点（见上文暂缓决定）。Linux / Windows ARM64 源码兼容随旧 wire 删除消失，按任务范围裁决不承诺；回滚 = 回退整个已验收应用版本。
 
 ### 2026-10-22 P3 图片消息契约与跨层传递
 
@@ -247,7 +262,8 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - [x] 诊断边界：worker `diagnosticBody` 对 anthropic base64 source / openai `image_url`·`input_image` / gemini `inlineData` 形态统一省略（对齐宿主 `without_images`），图片数据不进 stderr journal。
 - [x] 回归：worker 侧 34 项 A/G 图片契约 + 真实 SDK fixture 出站断言（anthropic source.base64 / gemini inlineData、无占位降级、合并保序）；Rust 侧 38 项 pi_transport 测试（路由门控、投影、非法形态、图片预算）；完整 `npm test` 362 文件 / 4,773 项通过、1 项跳过，完整 Rust 580 项通过 / 13 项忽略，`npm run build`（含 build:pi 重建 worker）通过。
 - [x] macOS 真实有预算回执（用户授权 OpenCode Go key，Go 原生协议端点）：anthropic `claude-haiku-5-5` 与 gemini `gemini-4-argon-contributor` 各一次 `completed`（128 token 出站预算），模型准确识别合成图左右色块（橄榄 / 紫），唯一终态、exit 0、零工具、无泄漏；坏图触发网关 400 "Could not process image" 被正确归一。顺带修复 `genai_transport` olive/violet PNG fixture 损坏（IDAT CRC 错误 + 尾部垃圾）。
-- [ ] 官方 Anthropic / Google 账号端点、Windows x64、openai 家族图片路线迁移与旧执行层退役。
+- [x] openai 家族图片路线迁移与旧执行层退役（同日晚间完成，见上文“默认切换与旧执行器退役”）。
+- [ ] 官方 Anthropic / Google 账号端点、Windows x64 实测补验。
 
 **官方端点实测暂缓决定（2026-10-22，用户确认）**：OpenCode Go 订阅 key（`oc_sk_`）只在 opencode.ai 网关有效，不能替代官方账号凭据；用户 vault 内其他供应商（DeepSeek 官方 / GLM Coding / Kimi Code / ICU 中转，ICU 仅 GPT 系 OpenAI 协议）也没有 Anthropic / Google 官方 key。后续路径：Google 官方端点可随时用 AI Studio 免费 key 补测（免费层足够一次 128-token 图片回执）；Anthropic 官方 API 需 console 充值（最低 $5），暂不为该门禁开消费。在此之前不宣称官方端点默认路线验收完成；Go 代理形态回执与"官方端点未实测"的既有口径保持不变。
 
@@ -258,7 +274,8 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - [x] 端点 profile：anthropic 精确 `/v1` 转换保证最终 URL 与 native 一致；A/G 目录元数据合并要求 base 精确匹配；opencode.ai 域 session 头扩展。
 - [x] 生产 worker 依赖登记：36 个分发包（新增 `@anthropic-ai/sdk`、`@google/genai` 及传递树），许可 / integrity / 确定性重建测试通过；资源 4.96→12.85 MB。
 - [x] macOS 真实有预算实测：Anthropic / Gemini 各 probe 16 / 聊天 128 / 标题 128（Go 原生协议端点、用户授权 key），全部唯一终态、exit 0、无泄漏。
-- [ ] 官方 Anthropic / Google 账号端点、Windows x64、A/G 图片、单模型 A/G 覆盖迁移与旧执行层退役。
+- [x] A/G 图片、单模型 A/G 覆盖迁移与旧执行层退役（2026-10-22 完成）。
+- [ ] 官方 Anthropic / Google 账号端点、Windows x64 实测补验。
 
 ### 2026-10-20 诊断闭环与 Responses 切片
 
@@ -267,7 +284,7 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - [x] custom Responses 的 chat / title / auth / probe 共用实现；真实 SDK fixtures、宿主 loopback 与三次有预算实网验收完成。
 - [x] 显式 OpenAI Chat / Responses 配置可选择并保存；连接身份、credentialRef、wire model 与默认选择不丢失。
 - [x] macOS 专用 Pi / Responses WebView：保存 → 冷启动 → probe → 聊天 / 自动标题 → 冷启动恢复；表情、取消、503 失败与不重放通过。
-- [ ] 全 provider / Windows 默认切换及其后旧执行层删除。
+- [x] 全 provider 默认切换及其后旧执行层删除（2026-10-22 完成）；Windows x64 实测补验待办。
 
 接管 / 删除 / 保留调用者清单与早先实网证据见 [切片报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)；专用 WebView 方法、最终工件与工程门禁见 [WebView 报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。以下为按时点追加的历史记录；早期“仍待接回 / probe 失败”不覆盖当前摘要。
 

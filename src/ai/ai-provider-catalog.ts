@@ -20,7 +20,6 @@ export type AiProviderPhaseOneCapabilities = {
 type AiProviderDescriptorBase = {
   id: AiTextStreamProviderId
   displayName: string
-  adapterPackage: string
   credentialEnvVars: readonly string[]
   defaultModelId: string
   recommendedModelIds: readonly string[]
@@ -58,56 +57,51 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
   openai: {
     id: "openai",
     displayName: "OpenAI",
-    adapterPackage: "@ai-sdk/openai",
     credentialEnvVars: ["OPENAI_API_KEY"],
     requiresBaseUrl: false,
     defaultModelId: "gpt-4o-mini",
     recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
-    defaultApiFormat: "ai-sdk-adapter-fallback",
-    supportedApiFormats: ["ai-sdk-adapter-fallback", "openai-responses", "openai-chat-completions"],
+    defaultApiFormat: "openai-responses",
+    supportedApiFormats: ["openai-responses", "openai-chat-completions"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_SDK_TOOLS,
   },
   anthropic: {
     id: "anthropic",
     displayName: "Anthropic",
-    adapterPackage: "@ai-sdk/anthropic",
     credentialEnvVars: ["ANTHROPIC_API_KEY"],
     requiresBaseUrl: true,
     defaultBaseURL: "https://api.anthropic.com/v1",
     defaultModelId: "claude-sonnet-4-5",
     recommendedModelIds: ["claude-sonnet-4-5", "claude-haiku-4-5"],
     defaultApiFormat: "anthropic-messages",
-    supportedApiFormats: ["anthropic-messages", "ai-sdk-adapter-fallback"],
+    supportedApiFormats: ["anthropic-messages"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
   },
   gemini: {
     id: "gemini",
     displayName: "Google Gemini",
-    adapterPackage: "@ai-sdk/google",
     credentialEnvVars: ["GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"],
     requiresBaseUrl: false,
     defaultModelId: "gemini-2.5-flash",
     recommendedModelIds: ["gemini-2.5-flash", "gemini-2.5-pro"],
     defaultApiFormat: "gemini-generate-content",
-    supportedApiFormats: ["gemini-generate-content", "ai-sdk-adapter-fallback"],
+    supportedApiFormats: ["gemini-generate-content"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
   },
   openrouter: {
     id: "openrouter",
     displayName: "OpenRouter",
-    adapterPackage: "@openrouter/ai-sdk-provider",
     credentialEnvVars: ["OPENROUTER_API_KEY"],
     requiresBaseUrl: false,
     defaultModelId: "openai/gpt-4o-mini",
     recommendedModelIds: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4"],
-    defaultApiFormat: "ai-sdk-adapter-fallback",
-    supportedApiFormats: ["ai-sdk-adapter-fallback"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions", "openai-responses"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_SDK_TOOLS,
   },
   "openai-compatible": {
     id: "openai-compatible",
     displayName: "OpenAI-compatible endpoint",
-    adapterPackage: "@ai-sdk/openai-compatible",
     credentialEnvVars: ["OPENAI_COMPATIBLE_API_KEY"],
     requiresBaseUrl: true,
     defaultModelId: "gpt-4o-mini",
