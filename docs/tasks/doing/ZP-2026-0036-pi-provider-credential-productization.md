@@ -19,7 +19,9 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 Responses 的 chat、无工具 title、auth-status 和 probe 共用 Pi 模型 / 连接认证解析。OpenAI / xAI / custom 的协议、model ID 和 endpoint 有真实 SDK fixtures，宿主有完整 loopback；用户授权的 compatible Responses 连接通过应用包内 worker 完成 probe 16、聊天 128、标题 128 三次实网请求，全部通过。官方 OpenAI 的显式 C/R 选择、存储、标题与宿主凭据边界已补齐，默认 SDK 路线不变。证据、工程门禁及删除 / 保留清单见 [本轮验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。
 
-任务保持 doing：Responses 仍显式 opt-in，Windows x64、官方 OpenAI / xAI 账号、专用 Responses WebView 全链路尚未验收；其他协议、图片、旧 native 退役、OAuth / secure backend 未完成。父任务 0129 继续承接默认执行收敛与上游维护。
+同日专用 **Pi / Responses WebView 全链路** 已在 macOS Apple Silicon 通过：生产设置页保存、下一进程 probe、聊天与自动标题、第三进程恢复配置和三会话历史；实际宠物表情、取消保留部分回复、503 失败及各一次请求均核验。取消必须先于下一请求断流；保存与重启恢复不生成请求。使用真实 WebView / Rust / Pi SDK 与合成本机 endpoint，未新增付费账号请求，完整方法、冷启动 DOM 和诊断覆盖局限见 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。
+
+任务保持 doing：Responses 仍显式 opt-in，Windows x64、官方 OpenAI / xAI 账号尚未验收；其他协议、图片、旧 native 退役、OAuth / secure backend 未完成。父任务 0129 继续承接默认执行收敛与上游维护。
 
 ### 本轮开工前快照
 

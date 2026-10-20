@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-10-20（ZP-2026-0129 P2a/P2b：operation 详细诊断与显式 Pi Responses 文本切片）
+> 最后更新：2026-10-20（ZP-2026-0129 P2a/P2b：operation 详细诊断、显式 Pi Responses 文本切片与 macOS WebView 全链路）
 
 ## 所有权与支持范围
 
@@ -97,7 +97,7 @@ Responses 由 Pi 公开 `openAIResponsesApi` 执行；公开 SDK hook 校验最�
 
 ## 开发日志与错误归属
 
-2026-10-20 的 operation 诊断、Go / DeepSeek 固定预算 probe、显式 compatible Responses 实网切片和新版 macOS 工件证据见 [本轮验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。该报告明确区分 SDK / 宿主 / 应用包 worker 验证和未完成的专用 WebView、Windows、默认推广门禁。
+2026-10-20 的 operation 诊断、Go / DeepSeek 固定预算 probe、显式 compatible Responses 实网切片和新版 macOS 工件证据见 [切片验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。同日后续 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)补齐 macOS 生产设置保存 → probe → 聊天 → 自动标题及冷启动历史，覆盖真实表情反馈、取消、503 失败和五次请求各一次。该全链路使用真实 SDK / native 与 loopback fixture，Windows、官方账号和默认推广仍是独立门禁。
 
 debug 默认保存原生流式请求及连接测试 / auth-status 的独立请求日志；Pi operation 的 requestId 与 worker 协议身份一致。`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 关闭正文采集，release 不允许开启。宿主捕获启动 / 握手 / 协议 / 执行错误，并将 requestId、causeCode、failureStage 返回低敏 native summary；前端不认识的新内部 code 映射为 `unknown`，仍保留原因及 worker 阶段。
 
@@ -105,7 +105,7 @@ worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provide
 
 operation 另外记录 `operation-start` / `operation-end`、worker ready / exit 与 `request-end`；worker `operation.request` / completed / exception 表达单请求生命周期。`agent.reasoning`、`agent.message_end` 和 Responses `provider.terminal` 记录请求的 reasoning 选择、实际终态及是否有可见文本，便于区分固定预算耗尽与 HTTP / 协议失败。SDK console 输出同样经过 stderr 脱敏边界，包含取消后的收尾阶段。连接测试旧 native 路线只有外层阶段，不能据此宣称其具备 Pi 的最终 wire 证据。
 
-凭据、Authorization 和敏感字段先由 worker 脱敏，再通过 native 日志的统一详细清洗；请求、回复与工具上下文仍属于私人数据。普通低敏 SQLite 和报告只收阶段 / 状态摘要。用 `npm run ops:chat-diagnostics -- --latest` 找到失败编号，再按 `--request <requestId> --details` 查看；文件路径、保留期及各后端覆盖边界见 [本机诊断架构](../local-diagnostics.done.md)。非流式标题请求不进入本次详细日志。
+凭据、Authorization 和敏感字段先由 worker 脱敏，再通过 native 日志的统一详细清洗；请求、回复与工具上下文仍属于私人数据。普通低敏 SQLite 和报告只收阶段 / 状态摘要。用 `npm run ops:chat-diagnostics -- --latest` 找到失败编号，再按 `--request <requestId> --details` 查看；文件路径、保留期及各后端覆盖边界见 [本机诊断架构](../local-diagnostics.done.md)。Pi 标题虽向调用者返回一次性文本，底层仍收集同一 worker stream，本轮 Responses 标题的实际请求与终态进入独立详细日志；不能据此推断其他非流式后端同样具备覆盖。
 
 ## 代码地图
 
@@ -120,6 +120,8 @@ operation 另外记录 `operation-start` / `operation-end`、worker ready / exit
 - `src-tauri/src/commands/ai/chat_diagnostics.rs`：请求日志身份、stderr 收集和本机详细日志；`ops/read-chat-diagnostics.mjs` 提供只读查询。
 - `ops/pi/build-runtime.mjs`：可复现资源、实际分发依赖和许可输出。
 - `ops/pi/prepare-node-runtime.mjs`、`node-runtime.lock.json`：构建期私有 Node 准备与版本锁。
+- `ops/run-pi-responses-webview-e2e.mjs`、`ops/pi-responses-webview-fixture.mjs`：macOS WebView 隔离三进程验收与真实 SDK loopback，严格核对五次请求、取消时序、终态和诊断结构完整性。
+- `src/bootstrap/e2e-pi-responses-view.ts`、`e2e-pi-responses-chat.ts`：驱动生产设置 / 聊天控件并在原生窗口读取持久化结果；仅在专用 profile 和 loopback fixture 下工作。
 
 分发验收与维护者人工审阅结论（2026-09-26 通过）记录在 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 

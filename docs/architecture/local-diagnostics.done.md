@@ -112,7 +112,7 @@ Tauri command 边界暴露：
 
 ## 开发环境聊天日志
 
-用户在 [ZP-2026-0047](../tasks/done/ZP-2026-0047-chat-development-diagnostics.md) 中确认开发环境默认多记录聊天现场。Rust debug 构建默认开启独立详细日志；`ZPET_CHAT_DIAGNOSTICS=off`、`0` 或 `false` 关闭正文采集，低敏 native 事件仍可记录。release 构建始终禁止正文采集，环境变量不能解除构建门控。自 2026-10-20 起，`ai_test_connection` 与 `ai_get_auth_status` 也创建独立请求日志，选中 Pi 时收集 operation worker 的受限证据。浏览器 / AI SDK fallback、非流式 `ai_complete_text_chat` 标题和模型发现仍不采集详细正文；连接测试的旧 native 路线只记录外层阶段，不承诺 Pi 的最终 wire 证据。
+用户在 [ZP-2026-0047](../tasks/done/ZP-2026-0047-chat-development-diagnostics.md) 中确认开发环境默认多记录聊天现场。Rust debug 构建默认开启独立详细日志；`ZPET_CHAT_DIAGNOSTICS=off`、`0` 或 `false` 关闭正文采集，低敏 native 事件仍可记录。release 构建始终禁止正文采集，环境变量不能解除构建门控。自 2026-10-20 起，`ai_test_connection` 与 `ai_get_auth_status` 也创建独立请求日志，选中 Pi 时收集 operation worker 的受限证据。浏览器 / AI SDK fallback、非流式 `ai_complete_text_chat` 和模型发现仍不采集详细正文；生产自动标题通过 text-stream runner 收集完整文本，Pi Responses 标题已在 [WebView 验收](../material/reports/pi-responses-webview-acceptance-2026-10-20.md)中记录独立请求和终态，不能按 UI 一次性呈现误判为非流式命令。连接测试的旧 native 路线只记录外层阶段，不承诺 Pi 的最终 wire 证据。
 
 原生 `ai_stream_text_chat` 在校验和执行前创建请求日志；每次调用使用独立 `chat-<UUID>` requestId，重试不复用工作任务或授权。可选 `diagnosticContext` 携带前端 traceId、conversationId、messageId；日志将 conversationId 写作 sessionId。每行 JSONL 都包含 schemaVersion、runId、requestId、关联身份、providerId、modelId、createdAt、sequence、stage、elapsedMs 与 data。`request-end` 以 `failed`、`completed`、`cancelled` 或 `interrupted` 表达终态。失败摘要将 requestId 和受限 causeCode 返回 native runner，未知内部错误不会因 UI 不认识而丢失原因或被归为 provider 故障。
 

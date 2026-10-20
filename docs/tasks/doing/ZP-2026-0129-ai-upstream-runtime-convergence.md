@@ -20,7 +20,9 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 Responses 的聊天、无工具标题、auth-status 与 probe 现已共用 Pi resolver / 连接认证和公开 SDK。OpenAI / xAI / custom 的显式协议、原模型 ID、endpoint 和模型级覆盖有契约回归；官方 OpenAI 的显式 Chat / Responses 进入宿主凭据边界，未设置协议 / SDK 默认不变。用户授权的 compatible Responses 连接使用新版 macOS 应用包内 worker 完成三次有预算实测：probe 16、短聊天 128、标题 128，全部 HTTP 200、唯一合法终态、exit 0、无工具、输出无密钥。完整结果和工件哈希见 [2026-10-20 脱敏验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。
 
-本任务保持 doing：上述闭环不等于所有 provider / 平台默认切换。Responses 仍显式选择 Pi；官方 OpenAI / xAI 真实账号、Windows x64 新包、专用 Responses WebView 全链路验收，以及 P3 Anthropic / Gemini、图片、旧 native / genai / AI SDK 退役仍待推进。当前 WebView harness 固定 native Chat，不能冒充本切片的 GUI 证据。OAuth / OS secure backend 由 0036 独立承接。未修改用户默认连接、账户或凭据存储；未推送或发行。
+同日补齐 **macOS Pi / Responses WebView 全链路验收**：专用隔离 runner 驱动生产设置页保存连接，冷启动后执行固定 16-token probe、真实聊天和自动标题，再次冷启动核对三会话 / 六消息与实际 DOM。文本 emoji 到真实宠物表情及 idle 恢复、双击停止、HTTP 503 失败均通过；五次出站请求各一次，取消在下一请求前断流，保存 / reopen 零生成请求。独立审阅补强取消时序和诊断缺段的负例，最终三进程均通过，见 [WebView 脱敏验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。此证据使用真实 WebView / Rust / Pi SDK 与 loopback 服务，不混称新的实网账号验收。
+
+本任务保持 doing：上述闭环不等于所有 provider / 平台默认切换。Responses 仍显式选择 Pi；官方 OpenAI / xAI 真实账号、Windows x64 新包，以及 P3 Anthropic / Gemini、图片、旧 native / genai / AI SDK 退役仍待推进。旧 native Chat harness 保持原范围；本轮新增专用 Pi / Responses action。OAuth / OS secure backend 由 0036 独立承接。未修改用户默认连接、账户或凭据存储；未推送或发行。
 
 ## 目标与衡量方式
 
@@ -247,9 +249,10 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - [x] DeepSeek 与 OpenCode Go 实际 16-token probe 成功；不提高预算，不把 reasoning-only / HTTP 200 当成功。
 - [x] custom Responses 的 chat / title / auth / probe 共用实现；真实 SDK fixtures、宿主 loopback 与三次有预算实网验收完成。
 - [x] 显式 OpenAI Chat / Responses 配置可选择并保存；连接身份、credentialRef、wire model 与默认选择不丢失。
-- [ ] 全 provider / Windows 默认切换、专用 Responses WebView 验收及其后旧执行层删除。
+- [x] macOS 专用 Pi / Responses WebView：保存 → 冷启动 → probe → 聊天 / 自动标题 → 冷启动恢复；表情、取消、503 失败与不重放通过。
+- [ ] 全 provider / Windows 默认切换及其后旧执行层删除。
 
-接管 / 删除 / 保留调用者清单、工程门禁与证据边界统一见 [本轮验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。以下为按时点追加的历史记录；早期“仍待接回 / probe 失败”不覆盖当前摘要。
+接管 / 删除 / 保留调用者清单与早先实网证据见 [切片报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)；专用 WebView 方法、最终工件与工程门禁见 [WebView 报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。以下为按时点追加的历史记录；早期“仍待接回 / probe 失败”不覆盖当前摘要。
 
 ### 历史推进记录
 

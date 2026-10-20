@@ -24,7 +24,7 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 ## 入库规则
 
-本轮运行时收敛证据：[Pi 诊断 / probe 闭环与 Responses 文本切片验收](./reports/pi-responses-slice-acceptance-2026-10-20.md)，记录固定 16-token 实网 probe、三次有预算 Responses 请求、macOS 工件和仍未覆盖的平台 / WebView 门禁。
+本轮运行时收敛证据：[Pi 诊断 / probe 闭环与 Responses 文本切片验收](./reports/pi-responses-slice-acceptance-2026-10-20.md)，记录固定 16-token 实网 probe、三次有预算 Responses 请求及 macOS 工件；同日后续 [Pi / Responses WebView 全链路验收](./reports/pi-responses-webview-acceptance-2026-10-20.md)补齐 macOS 保存、probe、聊天、自动标题、表情、取消 / 失败不重放与冷启动。后者是 SDK / native loopback 集成，未扩大为 Windows 或真实官方账号验收。
 
 - 外部物料尽量保留来源 URL、获取时间、版本或哈希；不具备时不伪造完整元数据。
 - 原始资料与项目解释分离：物料文件本身不改写，项目结论写在任务或 KB 中并链接物料。
