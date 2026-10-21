@@ -4,7 +4,7 @@ Priority: P2
 Title: 原生 select 统一接入共享选择菜单基线
 Owner: qzq
 Created: 2026-10-05
-Updated: 2026-10-05
+Updated: 2026-10-21
 Scope: console / chat UI；本轮仅 AI 连接表单选择器与必要共享行为
 Parent: -
 Children: -
@@ -20,6 +20,7 @@ Related: ZP-2026-0097（UI 架构收敛路线图）；ZP-2026-0100（蓝图 Insp
 - 2026-10-19：动作模板页“使用场景”选择器随查看器标题行重构接入共享紧凑菜单（隐藏原生 select 代理 + 动态重挂），不再出现原生弹层；位置与结构规范同步至 `docs/design/control-console-ui-design.md` 动作模板展览页一节。
 - Wave B2（默认聊天模型、自动命名模型、每模型兼容模式）、高级页主题、Wave C 蓝图 Inspector 与 Wave D 动作编辑子流程均留待后续，不因本轮 B1 完成而视为已交付。
 - 当前任务保持 `doing/`；本轮完整仓库测试门禁尚未闭合，B2 / C / D 与主题继续留待后续。
+- 2026-10-21：控件底色统一治理已立项为 ZP-2026-0133（ready/）；其 Slice 1 会把 select-menu trigger 静态底色统一为白色 token 并调整 hover 反馈，Slice 3 依赖本任务 B2 / C / D 剩余迁移收口。后续 Wave 实施时需同时满足 0133 的白底与 hover 约束。
 
 ## 目标
 
