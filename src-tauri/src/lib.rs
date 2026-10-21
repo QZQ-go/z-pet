@@ -17,14 +17,22 @@ fn should_run_chat_transport_smoke() -> bool {
     std::env::var("Z_PET_CHAT_TRANSPORT_SMOKE").as_deref() == Ok("1")
 }
 
-fn chat_transport_smoke_url() -> Url {
+/// E2E / smoke 显式导航使用的页面基址。Windows 的 WebView2 不识别 `tauri://`
+/// 自定义 scheme（Tauri 在 Windows 上把打包前端挂在 `http://tauri.localhost`），
+/// 硬编码 macOS 形态会让导航静默失败、e2e view 永不执行。
+fn app_page_base() -> &'static str {
     if cfg!(dev) {
-        Url::parse("http://127.0.0.1:1420/?view=chat-transport-smoke")
-            .expect("chat transport smoke dev URL must be valid")
+        "http://127.0.0.1:1420/"
+    } else if cfg!(target_os = "windows") {
+        "http://tauri.localhost/index.html"
     } else {
-        Url::parse("tauri://localhost/index.html?view=chat-transport-smoke")
-            .expect("chat transport smoke app URL must be valid")
+        "tauri://localhost/index.html"
     }
+}
+
+fn chat_transport_smoke_url() -> Url {
+    Url::parse(&format!("{}?view=chat-transport-smoke", app_page_base()))
+        .expect("chat transport smoke URL must be valid")
 }
 
 /// ZP-2026-0069：隔离 E2E——`ZPET_PREFERENCES_E2E=1` 时主窗口导航到
@@ -43,8 +51,7 @@ fn ipc_policy_e2e_url() -> Url {
     if let Ok(path) = std::env::var("ZPET_IPC_POLICY_E2E_PATH") {
         query.push_str(&format!("&value={}", urlencode(&path)));
     }
-    Url::parse(&format!("tauri://localhost/index.html?{query}"))
-        .expect("IPC policy E2E URL must be valid")
+    Url::parse(&format!("{}?{query}", app_page_base())).expect("IPC policy E2E URL must be valid")
 }
 
 fn preferences_e2e_url() -> Url {
@@ -54,12 +61,7 @@ fn preferences_e2e_url() -> Url {
         query.push_str(&format!("&value={}", urlencode(&value)));
     }
 
-    let base = if cfg!(dev) {
-        "http://127.0.0.1:1420/"
-    } else {
-        "tauri://localhost/index.html"
-    };
-    Url::parse(&format!("{}?{}", base, query)).expect("preferences e2e URL must be valid")
+    Url::parse(&format!("{}?{}", app_page_base(), query)).expect("preferences e2e URL must be valid")
 }
 
 /// ZP-2026-0084：AI 持久化隔离 E2E——`ZPET_AI_PERSISTENCE_E2E=1` 时主窗口
@@ -97,12 +99,8 @@ fn ai_persistence_e2e_url() -> Url {
         }
     }
 
-    let base = if cfg!(dev) {
-        "http://127.0.0.1:1420/"
-    } else {
-        "tauri://localhost/index.html"
-    };
-    Url::parse(&format!("{}?{}", base, query)).expect("ai persistence e2e URL must be valid")
+    Url::parse(&format!("{}?{}", app_page_base(), query))
+        .expect("ai persistence e2e URL must be valid")
 }
 
 fn urlencode(value: &str) -> String {

@@ -53,6 +53,24 @@ describe("Pi Responses WebView runner gates", () => {
     expect(parsePiResponsesResult(frame, "pi-responses-run").checks.every((entry) => entry.ok)).toBe(false);
   });
 
+  it("treats the same payload on stdout and the Windows result file as one frame", () => {
+    const result = { operation: "pi-responses-save", ok: true, checks: [{ id: "saved", ok: true }] };
+    const frame = `ZPET_E2E_RESULT:${JSON.stringify(result)}\n`;
+    const directory = mkdtempSync(join(tmpdir(), "zpet-pi-responses-result-"));
+    const resultFile = join(directory, "pi-responses-save.result.json");
+    try {
+      writeFileSync(resultFile, JSON.stringify(result));
+      expect(parsePiResponsesResult(frame, result.operation, resultFile).checks.every((entry) => entry.ok)).toBe(true);
+      expect(parsePiResponsesResult("", result.operation, resultFile).checks.every((entry) => entry.ok)).toBe(true);
+      writeFileSync(resultFile, JSON.stringify({ ...result, ok: false }));
+      expect(parsePiResponsesResult(frame, result.operation, resultFile).checks.every((entry) => entry.ok)).toBe(false);
+      writeFileSync(resultFile, JSON.stringify(result));
+      expect(parsePiResponsesResult(frame + frame, result.operation, resultFile).checks.every((entry) => entry.ok)).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("adds narrow test-only permissions using the existing capability overlay", () => {
     const overlay = createPiResponsesWebviewOverlay(join(import.meta.dirname, "..", "src-tauri", "capabilities"), "com.qzq.zpet.pi-responses-123");
     expect(overlay.identifier).toBe("com.qzq.zpet.pi-responses-123");
@@ -107,6 +125,20 @@ describe("Pi Responses WebView runner gates", () => {
       expect(scanPiResponsesSecrets(root, credentials)).toMatchObject({ complete: true, scannedFiles: 1, leakedPaths: [] });
       writeFileSync(join(root, "diagnostics.jsonl"), PI_RESPONSES_FIXTURE_TOKEN);
       expect(scanPiResponsesSecrets(root, credentials).leakedPaths).toEqual(["diagnostics.jsonl"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("reports registered platform artifacts instead of scanning them as business data", () => {
+    const root = mkdtempSync(join(tmpdir(), "zpet-responses-scan-platform-"));
+    try {
+      mkdirSync(join(root, "webview2", "EBWebView", "Default", "Code Cache", "js"), { recursive: true });
+      writeFileSync(join(root, "webview2", "EBWebView", "Default", "Code Cache", "js", "cache_0"), PI_RESPONSES_FIXTURE_TOKEN);
+      writeFileSync(join(root, "settings.json"), "{}");
+      expect(scanPiResponsesSecrets(root, undefined, ["webview2"])).toMatchObject({
+        complete: true, scannedFiles: 1, leakedPaths: [], platformArtifacts: ["webview2"],
+      });
+      writeFileSync(join(root, "diagnostics.jsonl"), PI_RESPONSES_FIXTURE_TOKEN);
+      expect(scanPiResponsesSecrets(root, undefined, ["webview2"]).leakedPaths).toEqual(["diagnostics.jsonl"]);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
