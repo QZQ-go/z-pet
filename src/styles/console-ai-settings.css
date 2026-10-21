@@ -123,6 +123,12 @@
   background: var(--pet-ui-surface);
 }
 
+/* 默认模型卡（ZP-2026-0108 Wave B2）：分组选择菜单弹层需要逃出卡下缘；
+   卡内均为透明底设置行，放行溢出不影响圆角与 hairline。 */
+.pet-ai-defaults-card {
+  overflow: visible;
+}
+
 /* 模型服务分组：chip 概览已配置服务，点击 chip 进入该服务编辑表单。 */
 .pet-ai-services-card {
   padding: 12px 14px;

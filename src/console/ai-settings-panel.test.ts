@@ -1336,7 +1336,7 @@ describe("ai-settings-panel", () => {
 		const moreSettings = root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]");
 		expect(moreSettings).not.toBeNull();
 		if (moreSettings) moreSettings.open = true;
-		expect(root.querySelector('label[for="console-ai-title-task-model"]')?.textContent).toBe("自动命名");
+		expect(root.querySelector('label[for="console-ai-title-task-model-trigger"]')?.textContent).toBe("自动命名");
 		// AI 高级设置沿用共享设置行，页面分区保持紧凑。
 		const advancedSettingRows = root.querySelectorAll<HTMLElement>(".pet-ai-advanced-setting-row");
 		expect(advancedSettingRows.length).toBeGreaterThan(0);
@@ -1353,7 +1353,10 @@ describe("ai-settings-panel", () => {
 
 		expect(titleTaskModelSelect.value).toBe("");
 		expect(titleTaskModelSelect.options[0]?.textContent).toBe("关闭 · 使用首条消息");
-		expect(titleTaskModelSelect.getAttribute("aria-hidden")).not.toBe("true");
+		// ZP-2026-0108 Wave B2：原生 select 退为隐藏状态代理，可见控件是自绘触发器。
+		expect(titleTaskModelSelect.getAttribute("aria-hidden")).toBe("true");
+		expect(titleTaskModelSelect.tabIndex).toBe(-1);
+		expect(titleTaskModelSelect.classList.contains("pet-ui-native-select-proxy")).toBe(true);
 		expect(titleTaskModelSelect.querySelector("optgroup")?.label).toBe("ICU");
 
 		const titleTaskOption = Array.from(titleTaskModelSelect.options).find(
@@ -1408,6 +1411,117 @@ describe("ai-settings-panel", () => {
 
 		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-page-back]")).toBeNull();
+	});
+
+	it("drives new-session default and title model settings through the grouped select menus", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.4-mini",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+		});
+		aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.5",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		const readMenu = (field: string) => {
+			const menu = root.querySelector<HTMLElement>(`[data-ai-defaults-select-menu="${field}"]`);
+			const trigger = menu?.querySelector<HTMLButtonElement>("[data-select-menu-trigger]");
+			const list = menu?.querySelector<HTMLElement>("[role=listbox]");
+			if (!menu || !trigger || !list) throw new Error(`Expected defaults select menu ${field} to mount`);
+			return { menu, trigger, list, options: Array.from(menu.querySelectorAll<HTMLButtonElement>("[data-select-menu-option]")) };
+		};
+
+		const titleSelect = root.querySelector<HTMLSelectElement>("[data-ai-title-task-model-select]")!;
+		const title = readMenu("titleTaskModel");
+		// 菜单与隐藏代理保持同一分组结构，空值首项不属于任何分组。
+		expect(Array.from(title.menu.querySelectorAll(".pet-ui-select-menu__group-label"), (label) => label.textContent))
+			.toEqual(Array.from(titleSelect.querySelectorAll("optgroup"), (group) => group.label));
+		expect(title.options[0]?.dataset.selectMenuValue).toBe("");
+		expect(title.options[0]?.textContent).toContain("关闭 · 使用首条消息");
+		expect(title.trigger.getAttribute("aria-describedby")).toBe("ai-title-task-help");
+		expect(title.trigger.getAttribute("aria-label")).toContain("关闭 · 使用首条消息");
+
+		title.trigger.click();
+		expect(title.list.hidden).toBe(false);
+		const titleTarget = title.options.find((option) => option.textContent?.includes("gpt-5.4-mini"));
+		if (!titleTarget) throw new Error("Expected grouped title model option to mount");
+		titleTarget.click();
+
+		expect(aiSettingsStore.getTitleTaskModel()?.modelId).toBe("gpt-5.4-mini");
+		const nextTitle = readMenu("titleTaskModel");
+		expect(nextTitle.list.hidden).toBe(true);
+		expect(document.activeElement).toBe(nextTitle.trigger);
+		expect(nextTitle.trigger.textContent).toContain("gpt-5.4-mini");
+
+		const defaultChat = readMenu("defaultChatModel");
+		expect(defaultChat.trigger.textContent).toContain("最近使用的模型");
+		expect(defaultChat.trigger.getAttribute("aria-describedby")).toBe("ai-default-chat-model-help");
+		// 同一 controller 的默认模型菜单互斥。
+		nextTitle.trigger.click();
+		expect(nextTitle.list.hidden).toBe(false);
+		defaultChat.trigger.click();
+		expect(nextTitle.list.hidden).toBe(true);
+		expect(defaultChat.list.hidden).toBe(false);
+		const defaultTarget = defaultChat.options.find((option) => option.textContent?.includes("gpt-5.5"));
+		if (!defaultTarget) throw new Error("Expected grouped default model option to mount");
+		defaultTarget.click();
+
+		expect(aiSettingsStore.getDefaultChatModel()?.modelId).toBe("gpt-5.5");
+		const nextDefaultChat = readMenu("defaultChatModel");
+		expect(document.activeElement).toBe(nextDefaultChat.trigger);
+		// 空值首项仍可还原“最近使用的模型”。
+		nextDefaultChat.trigger.click();
+		nextDefaultChat.options[0]!.click();
+		expect(aiSettingsStore.getDefaultChatModel()).toBeNull();
+		expect(readMenu("defaultChatModel").trigger.textContent).toContain("最近使用的模型");
+		root.remove();
+	});
+
+	it("keeps the default model menus disabled and option-empty when no service provides a model", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		for (const field of ["defaultChatModel", "titleTaskModel"] as const) {
+			const menu = root.querySelector<HTMLElement>(`[data-ai-defaults-select-menu="${field}"]`);
+			const select = root.querySelector<HTMLSelectElement>(field === "defaultChatModel" ? "[data-ai-default-chat-model-select]" : "[data-ai-title-task-model-select]");
+			const trigger = menu?.querySelector<HTMLButtonElement>("[data-select-menu-trigger]");
+			if (!menu || !select || !trigger) throw new Error(`Expected disabled defaults menu ${field} to mount`);
+			expect(select.disabled).toBe(true);
+			expect(trigger.disabled).toBe(true);
+			expect(menu.querySelectorAll(".pet-ui-select-menu__group-label")).toHaveLength(0);
+			expect(menu.querySelectorAll("[data-select-menu-option]")).toHaveLength(1);
+			trigger.click();
+			expect(menu.querySelector<HTMLElement>("[role=listbox]")?.hidden).toBe(true);
+		}
 	});
 
 	it("creates one AI connection with a manually entered default model from the first dialog", async () => {

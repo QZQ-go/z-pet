@@ -35,7 +35,7 @@ import {
 import { renderAiServicePresetChooser } from "./ai-settings-provider-picker";
 import { escapeHtml } from "./rendering";
 import { renderPetUiSearchFieldIcon } from "./search-field";
-import { renderSelectMenu } from "./select-menu";
+import { renderSelectMenu, type SelectMenuOption } from "./select-menu";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 function renderAiFormSelect({
@@ -72,6 +72,77 @@ function renderAiFormSelect({
 		})}
 		</div>
 	`;
+}
+
+function renderAiModelScopedSelect({
+	id,
+	selectAttributes,
+	options,
+	currentValue,
+	ariaLabel,
+	menuAttribute,
+	ariaDescribedby,
+}: {
+	id: string;
+	selectAttributes: string;
+	options: readonly SelectMenuOption[];
+	currentValue: string;
+	ariaLabel: string;
+	menuAttribute: string;
+	ariaDescribedby?: string;
+}): string {
+	return `
+		<div class="pet-ai-config-form-select-field">
+		<select id="${escapeHtml(id)}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" ${selectAttributes} aria-hidden="true" tabindex="-1">
+			${options.map((option) => `<option value="${escapeHtml(option.value)}"${option.value === currentValue ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}
+		</select>
+		${renderSelectMenu({
+			id: `${id}-trigger`,
+			options,
+			currentValue,
+			ariaLabel,
+			ariaDescribedby,
+			menuAttribute,
+			className: "pet-ai-config-form-select-menu",
+		})}
+		</div>
+	`;
+}
+
+function renderAiModelCapabilitySelects({
+	model,
+	modelId,
+	escapedModelId,
+}: {
+	model: AiConnectionModel | null;
+	modelId: string;
+	escapedModelId: string;
+}): string {
+	const modelLabel = model?.displayName ?? modelId;
+	return (["supportsVision", "supportsToolCalls"] as const)
+		.map((field) => {
+			const fieldLabel = field === "supportsVision" ? "视觉能力" : "工具调用";
+			const selectId = `console-ai-model-metadata-${field}`;
+			const fieldValue = model?.[field];
+			return `
+				<label class="pet-ai-config-mini-field" for="${selectId}-trigger">
+					<span>${fieldLabel}</span>
+					${renderAiModelScopedSelect({
+						id: selectId,
+						selectAttributes: `data-ai-model-metadata="${field}" data-model-id="${escapedModelId}"`,
+						options: [
+							{ value: "", label: "未知" },
+							{ value: "true", label: "支持" },
+							{ value: "false", label: "不支持" },
+						],
+						currentValue: fieldValue === undefined ? "" : String(fieldValue),
+						ariaLabel: `${fieldLabel}（${modelLabel}）`,
+						menuAttribute: `data-ai-model-metadata-menu="${field}" data-model-id="${escapedModelId}"`,
+					})}
+				</label>
+			`;
+		})
+		.join("");
 }
 
 function formatAiConnectionModelSource(source: AiConnectionModelSource): string {
@@ -341,7 +412,15 @@ function renderAiSettingsModelEditor({
 			const model = getAiConnectionModelMetadata(aiSettings.models, modelId);
 			const modelApiFormat = model?.apiFormat ?? "";
 			const modelApiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, getServicePresetForSettings(aiSettings));
-			const formatSelectId = `console-ai-model-api-format-${escapedModelId}`;
+			const formatSelectId = `console-ai-model-api-format-${modelId}`;
+			const modelLabel = model?.displayName ?? modelId;
+			const modelApiFormatSelectOptions: SelectMenuOption[] = [
+				{ value: "", label: "跟随连接" },
+				...modelApiFormatOptions.map((format) => ({ value: format, label: formatAiApiFormatLabel(format) })),
+				...(aiSettings.providerId === "openai-compatible"
+					? (["anthropic-messages", "gemini-generate-content"] as const).map((format) => ({ value: format, label: formatAiApiFormatLabel(format) }))
+					: []),
+			];
 
 			return `
 				<li class="pet-ai-config-model-item" data-ai-model-list-item="${escapedModelId}">
@@ -352,20 +431,19 @@ function renderAiSettingsModelEditor({
 							<summary>高级模型设置</summary>
 							${renderAiConnectionModelBadges(model)}
 							${mode !== "edit" ? `<label class="pet-ai-config-mini-field"><span>模型名称（可选）</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-display-name="${escapedModelId}" value="${escapeHtml(model?.displayName ?? "")}" placeholder="${escapedModelId}" /></label>` : ""}
-							${mode === "edit" ? `<label class="pet-ai-config-mini-field"><span>上游模型 ID</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="upstreamModelId" data-model-id="${escapedModelId}" value="${escapeHtml(model?.upstreamModelId ?? "")}" placeholder="${escapedModelId}" /></label><label class="pet-ai-config-mini-field"><span>模型别名</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="modelAlias" data-model-id="${escapedModelId}" value="${escapeHtml(model?.modelAlias ?? "")}" /></label>${(["contextWindowTokens", "maxOutputTokens"] as const).map((field) => `<label class="pet-ai-config-mini-field"><span>${field === "contextWindowTokens" ? "上下文长度" : "最大输出长度"}</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" min="1" step="1" data-ai-model-metadata="${field}" data-model-id="${escapedModelId}" value="${model?.[field] ?? ""}" /></label>`).join("")}${(["supportsVision", "supportsToolCalls"] as const).map((field) => `<label class="pet-ai-config-mini-field"><span>${field === "supportsVision" ? "视觉能力" : "工具调用"}</span><select class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-model-metadata="${field}" data-model-id="${escapedModelId}"><option value=""${model?.[field] === undefined ? " selected" : ""}>未知</option><option value="true"${model?.[field] === true ? " selected" : ""}>支持</option><option value="false"${model?.[field] === false ? " selected" : ""}>不支持</option></select></label>`).join("")}` : ""}
-							<label class="pet-ai-config-mini-field" for="${formatSelectId}">
+							${mode === "edit" ? `<label class="pet-ai-config-mini-field"><span>上游模型 ID</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="upstreamModelId" data-model-id="${escapedModelId}" value="${escapeHtml(model?.upstreamModelId ?? "")}" placeholder="${escapedModelId}" /></label><label class="pet-ai-config-mini-field"><span>模型别名</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="modelAlias" data-model-id="${escapedModelId}" value="${escapeHtml(model?.modelAlias ?? "")}" /></label>${(["contextWindowTokens", "maxOutputTokens"] as const).map((field) => `<label class="pet-ai-config-mini-field"><span>${field === "contextWindowTokens" ? "上下文长度" : "最大输出长度"}</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" min="1" step="1" data-ai-model-metadata="${field}" data-model-id="${escapedModelId}" value="${model?.[field] ?? ""}" /></label>`).join("")}${renderAiModelCapabilitySelects({ model, modelId, escapedModelId })}` : ""}
+							<label class="pet-ai-config-mini-field" for="${escapeHtml(formatSelectId)}-trigger">
 								<span>兼容模式</span>
-								<select id="${formatSelectId}" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-model-list-api-format="${escapedModelId}">
-									<option value="" ${modelApiFormat ? "" : "selected"}>跟随连接</option>
-									${modelApiFormatOptions.map((format) => `<option value="${escapeHtml(format)}" ${format === modelApiFormat ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel(format))}</option>`).join("")}
-									${
-										aiSettings.providerId === "openai-compatible"
-											? `<option value="anthropic-messages" ${modelApiFormat === "anthropic-messages" ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel("anthropic-messages"))}</option>
-									<option value="gemini-generate-content" ${modelApiFormat === "gemini-generate-content" ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel("gemini-generate-content"))}</option>`
-											: ""
-									}
-								</select>
-								<small>仅当该模型要求不同 API 兼容模式时修改。</small>
+								${renderAiModelScopedSelect({
+									id: formatSelectId,
+									selectAttributes: `data-ai-model-list-api-format="${escapedModelId}"`,
+									options: modelApiFormatSelectOptions,
+									currentValue: modelApiFormat,
+									ariaLabel: `兼容模式（${modelLabel}）`,
+									ariaDescribedby: `${formatSelectId}-help`,
+									menuAttribute: `data-ai-model-api-format-menu="${escapedModelId}"`,
+								})}
+								<small id="${escapeHtml(formatSelectId)}-help">仅当该模型要求不同 API 兼容模式时修改。</small>
 							</label>
 						</details>
 					</div>

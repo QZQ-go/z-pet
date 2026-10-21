@@ -30,6 +30,10 @@ import {
 } from "./action-editor-panel";
 import { createPersistCreatedActionGroup } from "./action-editor-card-settings-actions";
 import { formatDuration } from "./rendering";
+import {
+	createSelectMenuController,
+	syncSelectMenuFromSelect,
+} from "./select-menu";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
@@ -84,6 +88,7 @@ export interface MountedConsoleSectionInteractions {
 	galleryRootEventsController: AbortController | null;
 	suiteRootEventsController: AbortController | null;
 	actionEditorPanelRootEventsController: AbortController | null;
+	advancedRootEventsController: AbortController | null;
 	dividerPanelCleanup: (() => void) | null;
 	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
@@ -100,6 +105,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		galleryRootEventsController: null,
 		suiteRootEventsController: null,
 		actionEditorPanelRootEventsController: null,
+		advancedRootEventsController: null,
 		dividerPanelCleanup: null,
 		traitsPanelCleanup: null,
 		labCleanup: null,
@@ -118,6 +124,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.galleryRootEventsController?.abort();
 	mounted.suiteRootEventsController?.abort();
 	mounted.actionEditorPanelRootEventsController?.abort();
+	mounted.advancedRootEventsController?.abort();
 	mounted.dividerPanelCleanup?.();
 	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
@@ -131,6 +138,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.galleryRootEventsController = null;
 	mounted.suiteRootEventsController = null;
 	mounted.actionEditorPanelRootEventsController = null;
+	mounted.advancedRootEventsController = null;
 	mounted.dividerPanelCleanup = null;
 	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
@@ -426,23 +434,46 @@ export function mountActiveConsoleSectionInteractions({
 		});
 
 		// 主题选择只经 confirmed commit 生效，失败不乐观切换。
+		// 原生 select 是隐藏状态代理；可见交互与可访问名称由共享紧凑菜单触发器承担。
+		const themePreferenceMenu = root.querySelector<HTMLElement>(
+			"[data-theme-preference-menu]",
+		);
 		const themePreferenceSelect = root.querySelector<HTMLSelectElement>(
 			"[data-theme-preference-select]",
 		);
-		if (!themePreferenceSelect) {
+		if (!themePreferenceMenu || !themePreferenceSelect) {
 			throw new Error("Console advanced controls failed to mount");
 		}
+
+		mounted.advancedRootEventsController = new AbortController();
+		const themeSelectMenuController = createSelectMenuController({
+			menus: [themePreferenceMenu],
+			signal: mounted.advancedRootEventsController.signal,
+			dismissOnOutsidePointerDown: true,
+			dismissOnScroll: true,
+		});
+		themeSelectMenuController.mountSelectMenu({
+			menu: themePreferenceMenu,
+			select: themePreferenceSelect,
+		});
+		const syncThemePreferenceMenu = (): void =>
+			syncSelectMenuFromSelect({
+				menu: themePreferenceMenu,
+				select: themePreferenceSelect,
+			});
 
 		themePreferenceSelect.addEventListener("change", () => {
 			void (async () => {
 				const nextThemePreference = themePreferenceSelect.value;
 				if (nextThemePreference !== "light" && nextThemePreference !== "dark") {
 					themePreferenceSelect.value = getPreferences().themePreference;
+					syncThemePreferenceMenu();
 					return;
 				}
 
 				// pending 期间禁用，避免并行选择造成值错序。
 				themePreferenceSelect.disabled = true;
+				syncThemePreferenceMenu();
 				let saveFailed = false;
 				try {
 					const outcome = await applyLocalPreferenceUpdate(() =>
@@ -471,12 +502,17 @@ export function mountActiveConsoleSectionInteractions({
 				}
 
 				// 主题由订阅切换，只更新选择器；不重建页面而丢失其他控件的焦点。
+				// 可见焦点落点是菜单触发器，不是隐藏代理。
+				const themePreferenceTrigger = root.querySelector<HTMLButtonElement>(
+					"[data-theme-preference-menu] [data-select-menu-trigger]",
+				);
 				const shouldRestoreFocus =
-					document.activeElement === themePreferenceSelect ||
+					document.activeElement === themePreferenceTrigger ||
 					document.activeElement === document.body;
 				themePreferenceSelect.value = getPreferences().themePreference;
 				themePreferenceSelect.disabled = false;
-				if (shouldRestoreFocus) themePreferenceSelect.focus();
+				syncThemePreferenceMenu();
+				if (shouldRestoreFocus) themePreferenceTrigger?.focus();
 			})();
 		});
 	}

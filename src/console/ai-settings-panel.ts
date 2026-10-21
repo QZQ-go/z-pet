@@ -312,7 +312,7 @@ export function mountAiSettingsPanelInteractions({
 		const scrollLeft = dialogBody?.scrollLeft;
 		const advancedOpen = root.querySelector<HTMLDetailsElement>("[data-ai-settings-advanced-section]")?.open;
 		const modelManagementOpen = root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]")?.open;
-		const focusedTrigger = root.querySelector<HTMLElement>("[data-ai-form-select-menu] [data-select-menu-trigger]:focus");
+		const focusedTrigger = root.querySelector<HTMLElement>("[data-select-menu-trigger]:focus, [data-ai-select-menu-trigger]:focus");
 		const focusedTriggerId = focusedTrigger?.id;
 		// Keep an unsaved key only in the input across model/discovery redraws.
 		// It must never become part of the serializable settings draft or markup.
@@ -340,7 +340,11 @@ export function mountAiSettingsPanelInteractions({
 			nextApiKeyInput.value = draftApiKey;
 		}
 		if (focusedTriggerId) {
-			root.querySelector<HTMLElement>(`#${focusedTriggerId}`)?.focus({ preventScroll: true });
+			// 触发器 id 可能包含模型 ID 带来的任意字符（如 `openai/gpt-5.5`），
+			// 不能拼进 CSS 选择器；按 id 属性逐个比对。
+			Array.from(root.querySelectorAll<HTMLElement>("[data-select-menu-trigger][id], [data-ai-select-menu-trigger][id]"))
+				.find((element) => element.id === focusedTriggerId)
+				?.focus({ preventScroll: true });
 		}
 
 		if (scrollTop === undefined || scrollLeft === undefined) {
@@ -721,7 +725,9 @@ export function mountAiSettingsPanelInteractions({
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"),
 	);
 	const formSelectMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-form-select-menu]"));
-	const selectMenus = [...(defaultModelMenu ? [defaultModelMenu] : []), ...formSelectMenus];
+	const defaultsSelectMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-defaults-select-menu]"));
+	const modelScopedSelectMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-api-format-menu], [data-ai-model-metadata-menu]"));
+	const selectMenus = [...(defaultModelMenu ? [defaultModelMenu] : []), ...defaultsSelectMenus, ...formSelectMenus, ...modelScopedSelectMenus];
 	const recommendedModelActions = Array.from(
 		root.querySelectorAll<HTMLInputElement>("[data-ai-recommended-model]"),
 	);
@@ -757,28 +763,43 @@ export function mountAiSettingsPanelInteractions({
 		dismissOnOutsidePointerDown: true,
 		dismissOnScroll: true,
 	});
+	// 二级窗口内的菜单按 body 可用空间决定向上展开与限高；主面板（默认模型分组）
+	// 的菜单跟随页面滚动关闭，不需要这段定位。
+	const fitSelectMenuToDialogBody = (menu: HTMLElement): void => {
+		const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list");
+		const body = menu.closest<HTMLElement>(".pet-ai-config-dialog__body");
+		if (!list || !body) return;
+		const bounds = body.getBoundingClientRect();
+		const anchor = menu.getBoundingClientRect();
+		const below = Math.max(0, Math.min(bounds.bottom, window.innerHeight) - anchor.bottom - 6);
+		const above = Math.max(0, anchor.top - Math.max(bounds.top, 0) - 6);
+		const wasHidden = list.hidden;
+		list.hidden = false;
+		const preferredHeight = Math.min(220, list.scrollHeight);
+		list.hidden = wasHidden;
+		const openingUp = below < preferredHeight && above > below;
+		menu.classList.toggle("is-opening-up", openingUp);
+		menu.style.setProperty("--pet-ui-select-menu-list-max-height", `${Math.min(220, openingUp ? above : below)}px`);
+	};
 	formSelectMenus.forEach((menu) => {
 		const field = menu.dataset.aiFormSelectMenu;
 		const select = root.querySelector<HTMLSelectElement>(`select[data-ai-setting="${field}"]`);
 		mountSelectMenu({
 			menu,
 			select,
-			onBeforeOpen: () => {
-				const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list");
-				const body = menu.closest<HTMLElement>(".pet-ai-config-dialog__body");
-				if (!list || !body) return;
-				const bounds = body.getBoundingClientRect();
-				const anchor = menu.getBoundingClientRect();
-				const below = Math.max(0, Math.min(bounds.bottom, window.innerHeight) - anchor.bottom - 6);
-				const above = Math.max(0, anchor.top - Math.max(bounds.top, 0) - 6);
-				const wasHidden = list.hidden;
-				list.hidden = false;
-				const preferredHeight = Math.min(220, list.scrollHeight);
-				list.hidden = wasHidden;
-				const openingUp = below < preferredHeight && above > below;
-				menu.classList.toggle("is-opening-up", openingUp);
-				menu.style.setProperty("--pet-ui-select-menu-list-max-height", `${Math.min(220, openingUp ? above : below)}px`);
-			},
+			onBeforeOpen: () => fitSelectMenuToDialogBody(menu),
+		});
+	});
+	defaultsSelectMenus.forEach((menu) => {
+		const select = menu.closest(".pet-ai-config-form-select-field")?.querySelector<HTMLSelectElement>("select") ?? null;
+		mountSelectMenu({ menu, select });
+	});
+	modelScopedSelectMenus.forEach((menu) => {
+		const select = menu.closest(".pet-ai-config-form-select-field")?.querySelector<HTMLSelectElement>("select") ?? null;
+		mountSelectMenu({
+			menu,
+			select,
+			onBeforeOpen: () => fitSelectMenuToDialogBody(menu),
 		});
 	});
 
@@ -2104,7 +2125,7 @@ export function mountAiSettingsPanelInteractions({
 
 	defaultChatModelSelect?.addEventListener("change", () => {
 		aiSettingsStore.setDefaultChatModel(defaultChatModelSelect.value ? JSON.parse(defaultChatModelSelect.value) : null);
-		syncMarkup();
+		syncMarkupPreservingDialogScroll();
 	});
 
 	titleTaskModelSelect?.addEventListener("change", () => {
@@ -2114,12 +2135,12 @@ export function mountAiSettingsPanelInteractions({
 
 		if (!configurationId || !modelId) {
 			aiSettingsStore.setTitleTaskModel(null);
-			syncMarkup();
+			syncMarkupPreservingDialogScroll();
 			return;
 		}
 
 		aiSettingsStore.setTitleTaskModel({ configurationId, modelId });
-		syncMarkup();
+		syncMarkupPreservingDialogScroll();
 	});
 
 	deleteConfigurationActions.forEach((action) => {

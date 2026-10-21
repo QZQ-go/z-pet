@@ -80,6 +80,7 @@ import {
 	type PetTraitsDraft,
 } from "./persona";
 import { escapeHtml } from "./rendering";
+import { renderSelectMenu } from "./select-menu";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
 	renderConsoleWorkspaceHeaderAction,
@@ -454,17 +455,30 @@ function renderAdvancedWorkspace(
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>外观</h2>
 						</div>
-						<div class="pet-ui-settings-block pet-console-advanced-block">
+						<div class="pet-ui-settings-block pet-console-advanced-block pet-console-advanced-block--allow-overlay">
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<label for="pet-console-theme-preference"><strong>界面主题</strong></label>
 									<span>应用于所有窗口，不影响桌宠素材</span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
-									<select id="pet-console-theme-preference" class="${PET_CONSOLE_UI_CLASSES.select}" data-theme-preference-select>
-										<option value="light"${themePreference === "light" ? " selected" : ""}>浅色</option>
-										<option value="dark"${themePreference === "dark" ? " selected" : ""}>深色</option>
-									</select>
+									<span class="pet-console-advanced__theme-field">
+										<select id="pet-console-theme-preference" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-theme-preference-select aria-hidden="true" tabindex="-1">
+											<option value="light"${themePreference === "light" ? " selected" : ""}>浅色</option>
+											<option value="dark"${themePreference === "dark" ? " selected" : ""}>深色</option>
+										</select>
+										${renderSelectMenu({
+											id: "pet-console-theme-preference-trigger",
+											options: [
+												{ value: "light", label: "浅色" },
+												{ value: "dark", label: "深色" },
+											],
+											currentValue: themePreference,
+											ariaLabel: "界面主题",
+											menuAttribute: "data-theme-preference-menu",
+											className: "pet-console-advanced__theme-menu",
+										})}
+									</span>
 								</div>
 							</div>
 						</div>

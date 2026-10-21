@@ -1,5 +1,14 @@
 import { escapeHtml } from "./rendering";
 
+export type SelectMenuOption = {
+	value: string;
+	label: string;
+	// 可选分组标题（对应原生 optgroup label）；同组选项需连续排列，
+	// 分组变化时输出一行不可选择的 .pet-ui-select-menu__group-label，
+	// 它不参与键盘选中序列；空字符串分组与未分组选项不输出标题行。
+	group?: string;
+};
+
 export interface SelectMenuController {
 	closeSelectMenus: (exceptMenu?: HTMLElement) => void;
 	dispose: () => void;
@@ -270,7 +279,7 @@ export function renderSelectMenu({
 	ariaDescribedby,
 	id,
 }: {
-	options: readonly { value: string; label: string }[];
+	options: readonly SelectMenuOption[];
 	currentValue: string;
 	ariaLabel: string;
 	menuAttribute: string;
@@ -281,10 +290,15 @@ export function renderSelectMenu({
 }): string {
 	const currentOption =
 		options.find((option) => option.value === currentValue) ?? options[0];
+	let previousGroup: string | undefined;
 	const optionMarkup = options
 		.map((option) => {
+			const groupLabel = option.group && option.group !== previousGroup
+				? `<div class="pet-ui-select-menu__group-label" aria-hidden="true">${escapeHtml(option.group)}</div>`
+				: "";
+			previousGroup = option.group;
 			const escapedValue = escapeHtml(option.value);
-			return `
+			return `${groupLabel}
 				<button class="pet-ui-select-menu__option" type="button" role="option" aria-selected="${option.value === currentOption?.value ? "true" : "false"}" data-select-menu-option data-select-menu-value="${escapedValue}">
 					<span>${escapeHtml(option.label)}</span>
 				</button>

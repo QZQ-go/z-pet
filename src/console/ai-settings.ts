@@ -26,6 +26,7 @@ import {
 import { renderAiSettingsFormDialog } from "./ai-settings-form-dialog";
 import { createAiServiceSummaries, getEnabledAiConfigurationModels, renderAiModelOverview } from "./ai-settings-model-overview";
 import { escapeHtml } from "./rendering";
+import { renderSelectMenu, type SelectMenuOption } from "./select-menu";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 export {
 	createSavedAiConfigurationDiagnostics,
@@ -64,6 +65,37 @@ export function renderAiPersistenceFailureSurface(reason: string): string {
 	`.trim();
 }
 
+type AiModelSettingOption = {
+	value: string;
+	label: string;
+	group: string;
+	configurationId: string;
+	modelId: string;
+	selected: boolean;
+};
+
+function renderAiModelSettingOptGroups(
+	options: readonly AiModelSettingOption[],
+	renderOption: (option: AiModelSettingOption) => string,
+): string {
+	let markup = "";
+	let currentGroup: string | null = null;
+	for (const option of options) {
+		if (option.group !== currentGroup) {
+			if (currentGroup !== null) {
+				markup += "</optgroup>";
+			}
+			currentGroup = option.group;
+			markup += `<optgroup label="${escapeHtml(option.group)}">`;
+		}
+		markup += renderOption(option);
+	}
+	if (currentGroup !== null) {
+		markup += "</optgroup>";
+	}
+	return markup;
+}
+
 function renderAiTitleTaskModelSetting({
 	aiConfigurations,
 	titleTaskModel,
@@ -83,55 +115,90 @@ function renderAiTitleTaskModelSetting({
 		const duplicates = aiConfigurations.filter((_, candidateIndex) => names[candidateIndex] === name);
 		return duplicates.length > 1 ? `${name} · 账号 ${duplicates.indexOf(configuration) + 1}` : name;
 	};
-	const options = aiConfigurations
-		.map((configuration) => {
-			const serviceName = serviceLabel(configuration);
-
-			const models = getEnabledAiConfigurationModels(configuration).map((model) => {
-				const selected =
-					titleTaskModel?.configurationId === configuration.id
-					&& titleTaskModel.modelId === model.id;
-				const label = model.displayName ?? model.id;
-				const value = String(optionIndex);
-				optionIndex += 1;
-
-				return `
-					<option value="${escapeHtml(value)}" data-ai-title-task-configuration-id="${escapeHtml(configuration.id)}" data-ai-title-task-model-id="${escapeHtml(model.id)}" ${selected ? "selected" : ""}>${escapeHtml(label)}</option>
-				`.trim();
-			}).join("");
-			return models ? `<optgroup label="${escapeHtml(serviceName)}">${models}</optgroup>` : "";
-		})
-		.join("");
-	const defaultOptions = aiConfigurations.map((configuration) => {
-		const serviceName = serviceLabel(configuration);
-		const models = getEnabledAiConfigurationModels(configuration).map((model) => {
-			const selected = defaultChatModel?.configurationId === configuration.id && defaultChatModel.modelId === model.id;
-			return `<option value="${escapeHtml(JSON.stringify({ configurationId: configuration.id, modelId: model.id }))}" ${selected ? "selected" : ""}>${escapeHtml(model.displayName ?? model.id)}</option>`;
-		}).join("");
-		return models ? `<optgroup label="${escapeHtml(serviceName)}">${models}</optgroup>` : "";
-	}).join("");
-	const hasOptions = options.length > 0;
+	const titleOptions: AiModelSettingOption[] = [];
+	const defaultOptions: AiModelSettingOption[] = [];
+	aiConfigurations.forEach((configuration) => {
+		const group = serviceLabel(configuration);
+		getEnabledAiConfigurationModels(configuration).forEach((model) => {
+			const label = model.displayName ?? model.id;
+			titleOptions.push({
+				value: String(optionIndex),
+				label,
+				group,
+				configurationId: configuration.id,
+				modelId: model.id,
+				selected: titleTaskModel?.configurationId === configuration.id
+					&& titleTaskModel.modelId === model.id,
+			});
+			optionIndex += 1;
+			defaultOptions.push({
+				value: JSON.stringify({ configurationId: configuration.id, modelId: model.id }),
+				label,
+				group,
+				configurationId: configuration.id,
+				modelId: model.id,
+				selected: defaultChatModel?.configurationId === configuration.id && defaultChatModel.modelId === model.id,
+			});
+		});
+	});
+	const hasOptions = titleOptions.length > 0;
+	const partOptions = part === "default" ? defaultOptions : titleOptions;
+	const currentValue = partOptions.find((option) => option.selected)?.value ?? "";
+	const nativeOptions = part === "default"
+		? renderAiModelSettingOptGroups(defaultOptions, (option) => `<option value="${escapeHtml(option.value)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`)
+		: renderAiModelSettingOptGroups(titleOptions, (option) => `<option value="${escapeHtml(option.value)}" data-ai-title-task-configuration-id="${escapeHtml(option.configurationId)}" data-ai-title-task-model-id="${escapeHtml(option.modelId)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`);
+	const selectId = part === "default" ? "console-ai-default-chat-model" : "console-ai-title-task-model";
+	const emptyLabel = part === "default" ? "最近使用的模型" : "关闭 · 使用首条消息";
+	const ariaLabel = part === "default" ? "新会话默认模型" : "自动命名";
+	const menuOptions: SelectMenuOption[] = [
+		{ value: "", label: emptyLabel },
+		...partOptions.map(({ value, label, group }) => ({ value, label, group })),
+	];
 
 	return part === "default" ? `
 		<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-default-model-setting>
 			<div class="pet-ai-advanced-setting-row__copy">
-				<label for="console-ai-default-chat-model">新会话默认模型</label>
+				<label for="console-ai-default-chat-model-trigger">新会话默认模型</label>
 				<p id="ai-default-chat-model-help">聊天中可随时切换；已有会话保留自己的选择。</p>
 			</div>
-			<select id="console-ai-default-chat-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-default-chat-model-select aria-describedby="ai-default-chat-model-help" ${hasOptions ? "" : "disabled"}>
-				<option value="" ${defaultChatModel ? "" : "selected"}>最近使用的模型</option>
-				${defaultOptions}
-			</select>
+			<div class="pet-ai-config-form-select-field">
+				<select id="${selectId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-ai-default-chat-model-select aria-hidden="true" tabindex="-1" ${hasOptions ? "" : "disabled"}>
+					<option value="" ${currentValue ? "" : "selected"}>${emptyLabel}</option>
+					${nativeOptions}
+				</select>
+				${renderSelectMenu({
+					id: `${selectId}-trigger`,
+					options: menuOptions,
+					currentValue,
+					ariaLabel,
+					ariaDescribedby: "ai-default-chat-model-help",
+					disabled: !hasOptions,
+					menuAttribute: 'data-ai-defaults-select-menu="defaultChatModel"',
+					className: "pet-ai-config-form-select-menu",
+				})}
+			</div>
 		</div>` : `
 		<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-title-task-model-setting>
 			<div class="pet-ai-advanced-setting-row__copy">
-				<label for="console-ai-title-task-model">自动命名</label>
+				<label for="console-ai-title-task-model-trigger">自动命名</label>
 				<p id="ai-title-task-help">${hasOptions ? "选择模型后，每次新会话额外调用一次来生成标题。" : "先添加模型，再选择用于命名的模型。"}</p>
 			</div>
-			<select id="console-ai-title-task-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-title-task-model-select aria-describedby="ai-title-task-help" ${hasOptions ? "" : "disabled"}>
-				<option value="" ${titleTaskModel ? "" : "selected"}>关闭 · 使用首条消息</option>
-				${options}
-			</select>
+			<div class="pet-ai-config-form-select-field">
+				<select id="${selectId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-ai-title-task-model-select aria-hidden="true" tabindex="-1" ${hasOptions ? "" : "disabled"}>
+					<option value="" ${currentValue ? "" : "selected"}>${emptyLabel}</option>
+					${nativeOptions}
+				</select>
+				${renderSelectMenu({
+					id: `${selectId}-trigger`,
+					options: menuOptions,
+					currentValue,
+					ariaLabel,
+					ariaDescribedby: "ai-title-task-help",
+					disabled: !hasOptions,
+					menuAttribute: 'data-ai-defaults-select-menu="titleTaskModel"',
+					className: "pet-ai-config-form-select-menu",
+				})}
+			</div>
 		</div>`;
 }
 

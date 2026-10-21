@@ -346,3 +346,158 @@ describe("AI connection form select menus", () => {
 		assertDisposed(nextRegistered);
 	});
 });
+
+describe("AI per-model select menus", () => {
+	afterEach(() => {
+		for (const cleanup of cleanups.splice(0).reverse()) {
+			cleanup();
+		}
+		defaultAiChatTraceStore.clear();
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	function seedTwoModelAccount() {
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
+			serviceName: "Account A",
+			modelId: "A1",
+			modelIds: ["A1", "shared"],
+			baseURL: "https://account-a.example/v1",
+			authPolicy: "optional",
+			apiFormat: "openai-chat-completions",
+			models: [
+				{ id: "A1", enabled: true, source: "manual" },
+				{ id: "shared", enabled: true, source: "remote", supportsVision: true, apiFormat: "anthropic-messages" },
+			],
+		});
+		return aiSettingsStore;
+	}
+
+	function openModelEditor(root: HTMLElement, modelId: string): void {
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-page-open="models"]')?.click();
+		requireElement<HTMLButtonElement>(root, `[data-ai-model-action="edit"][data-model-id="${modelId}"]`).click();
+	}
+
+	function getModelMenu(root: HTMLElement, attribute: string, value: string) {
+		const menu = requireElement<HTMLElement>(root, `[${attribute}="${value}"]`);
+		return {
+			menu,
+			trigger: requireElement<HTMLButtonElement>(menu, "[data-select-menu-trigger]"),
+			list: requireElement<HTMLElement>(menu, '[role="listbox"]'),
+		};
+	}
+
+	it("drives the per-model compatibility mode through the shared menu and keeps focus across the redraw", async () => {
+		const aiSettingsStore = seedTwoModelAccount();
+		const { root } = await mountConsole({ aiSettingsStore });
+		openModelEditor(root, "shared");
+
+		const select = requireElement<HTMLSelectElement>(root, '[data-ai-model-list-api-format="shared"]');
+		expect(select.value).toBe("anthropic-messages");
+		expect(select.classList.contains("pet-ui-native-select-proxy")).toBe(true);
+		expect(select.getAttribute("aria-hidden")).toBe("true");
+		expect(select.tabIndex).toBe(-1);
+		const { menu, trigger, list } = getModelMenu(root, "data-ai-model-api-format-menu", "shared");
+		expect(trigger.textContent).toContain("Anthropic Messages");
+		expect(trigger.getAttribute("aria-describedby")).toBe(`${select.id}-help`);
+		// 空值首项“跟随连接”保留，扩展兼容模式不丢。
+		expect(Array.from(menu.querySelectorAll<HTMLButtonElement>("[data-select-menu-option]"), (option) => option.dataset.selectMenuValue))
+			.toEqual(["", "openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"]);
+
+		trigger.click();
+		expect(list.hidden).toBe(false);
+		requireElement<HTMLButtonElement>(menu, '[data-select-menu-option][data-select-menu-value="gemini-generate-content"]').click();
+
+		expect(requireElement<HTMLSelectElement>(root, '[data-ai-model-list-api-format="shared"]').value).toBe("gemini-generate-content");
+		const next = getModelMenu(root, "data-ai-model-api-format-menu", "shared");
+		expect(next.menu).not.toBe(menu);
+		expect(next.list.hidden).toBe(true);
+		expect(document.activeElement).toBe(next.trigger);
+		expect(next.trigger.textContent).toContain("Gemini GenerateContent");
+
+		requireElement<HTMLButtonElement>(root, "[data-ai-configuration-save]").click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+		expect(aiSettingsStore.getConfigurations()[0].models.find((model) => model.id === "shared"))
+			.toMatchObject({ apiFormat: "gemini-generate-content", supportsVision: true });
+	});
+
+	it("drives vision and tool-call capability menus without flattening the unknown state", async () => {
+		const aiSettingsStore = seedTwoModelAccount();
+		const { root } = await mountConsole({ aiSettingsStore });
+		openModelEditor(root, "A1");
+
+		const visionSelect = requireElement<HTMLSelectElement>(root, 'select[data-ai-model-metadata="supportsVision"]');
+		const toolsSelect = requireElement<HTMLSelectElement>(root, 'select[data-ai-model-metadata="supportsToolCalls"]');
+		expect(visionSelect.value).toBe("");
+		expect(toolsSelect.value).toBe("");
+		const vision = getModelMenu(root, "data-ai-model-metadata-menu", "supportsVision");
+		expect(vision.trigger.textContent).toContain("未知");
+
+		vision.trigger.click();
+		requireElement<HTMLButtonElement>(vision.menu, '[data-select-menu-option][data-select-menu-value="true"]').click();
+
+		expect(visionSelect.value).toBe("true");
+		// 能力字段不触发整段重绘：菜单节点保持，选择后已关闭并就地同步。
+		expect(getModelMenu(root, "data-ai-model-metadata-menu", "supportsVision").menu).toBe(vision.menu);
+		expect(vision.list.hidden).toBe(true);
+		expect(vision.trigger.textContent).toContain("支持");
+
+		requireElement<HTMLButtonElement>(root, "[data-ai-configuration-save]").click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+		const saved = aiSettingsStore.getConfigurations()[0].models.find((model) => model.id === "A1");
+		expect(saved).toMatchObject({ supportsVision: true });
+		expect(saved?.supportsToolCalls).toBeUndefined();
+	});
+
+	it("keeps per-model menus mutually exclusive in the manage list and remounts cleanly after redraw", async () => {
+		const aiSettingsStore = seedTwoModelAccount();
+		const { root } = await mountConsole({ aiSettingsStore });
+		requireElement<HTMLButtonElement>(root, "[data-ai-configuration-edit]").click();
+
+		const menus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-api-format-menu]"));
+		expect(menus.map((menu) => menu.dataset.aiModelApiFormatMenu)).toEqual(["A1", "shared"]);
+		menus.forEach((menu) => {
+			const details = menu.closest("details");
+			if (details) details.open = true;
+		});
+		const first = getModelMenu(root, "data-ai-model-api-format-menu", "A1");
+		const second = getModelMenu(root, "data-ai-model-api-format-menu", "shared");
+		const observedChanges: string[] = [];
+		root.addEventListener("change", (event) => {
+			const target = event.target;
+			if (target instanceof HTMLSelectElement && target.dataset.aiModelListApiFormat) {
+				observedChanges.push(`${target.dataset.aiModelListApiFormat}=${target.value}`);
+			}
+		});
+
+		first.trigger.click();
+		expect(first.list.hidden).toBe(false);
+		second.trigger.click();
+		expect(first.list.hidden).toBe(true);
+		expect(second.list.hidden).toBe(false);
+
+		requireElement<HTMLButtonElement>(second.menu, '[data-select-menu-option][data-select-menu-value="openai-chat-completions"]').click();
+		expect(observedChanges).toEqual(["shared=openai-chat-completions"]);
+		expect(requireElement<HTMLSelectElement>(root, '[data-ai-model-list-api-format="shared"]').value).toBe("openai-chat-completions");
+		expect(requireElement<HTMLSelectElement>(root, '[data-ai-model-list-api-format="A1"]').value).toBe("");
+
+		// 重绘后旧菜单节点移除、新节点重新可用（监听随挂载重新安装）。
+		expect(first.menu.isConnected).toBe(false);
+		const rebuilt = getModelMenu(root, "data-ai-model-api-format-menu", "shared");
+		expect(document.activeElement).toBe(rebuilt.trigger);
+		rebuilt.trigger.click();
+		expect(rebuilt.list.hidden).toBe(false);
+		const selected = requireElement<HTMLButtonElement>(rebuilt.menu, '[data-select-menu-option][aria-selected="true"]');
+		expect(pressKey(selected, "Escape").defaultPrevented).toBe(true);
+		expect(rebuilt.list.hidden).toBe(true);
+		expect(document.activeElement).toBe(rebuilt.trigger);
+		// 重复当前值不重复派发 change。
+		rebuilt.trigger.click();
+		requireElement<HTMLButtonElement>(rebuilt.menu, '[data-select-menu-option][data-select-menu-value="openai-chat-completions"]').click();
+		expect(observedChanges).toEqual(["shared=openai-chat-completions"]);
+	});
+});

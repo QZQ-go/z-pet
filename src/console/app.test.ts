@@ -1307,11 +1307,23 @@ describe("console app", () => {
 			return select;
 		}
 
+		function getThemePreferenceTrigger(root: HTMLElement): HTMLButtonElement {
+			const trigger = root.querySelector<HTMLButtonElement>(
+				"[data-theme-preference-menu] [data-select-menu-trigger]",
+			);
+
+			if (!trigger) {
+				throw new Error("Expected the theme preference menu trigger to mount");
+			}
+
+			return trigger;
+		}
+
 		afterEach(() => {
 			delete document.documentElement.dataset.petTheme;
 		});
 
-		it("renders the appearance group first with a labeled native select defaulting to light", async () => {
+		it("renders the appearance group first with a hidden select proxy and a visible shared menu trigger", async () => {
 			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 			const root = document.createElement("div");
 			const storage = createStorageStub();
@@ -1329,7 +1341,7 @@ describe("console app", () => {
 			);
 			expect(groups[0]?.getAttribute("data-theme-preference-workspace")).not.toBeNull();
 			expect(groups[0]?.textContent).toContain("外观");
-			// 两个选项的唯一入口：高级页只有这一个原生 select，且不带“跟随系统”。
+			// 两个选项的唯一入口：高级页只有这一个原生 select（隐藏状态代理），且不带“跟随系统”。
 			expect(advancedWorkspace?.querySelectorAll("select")).toHaveLength(1);
 			expect(root.querySelectorAll("[data-theme-preference-select]")).toHaveLength(1);
 
@@ -1342,13 +1354,24 @@ describe("console app", () => {
 				["light", "浅色"],
 				["dark", "深色"],
 			]);
-			// 原生 select 按行 label 可键盘操作：label 关联、可聚焦、非隐藏代理。
+			// 原生 select 保留行 label 关联，但作为隐藏代理不参与可见交互与 Tab 序。
 			const label = advancedWorkspace?.querySelector<HTMLLabelElement>(
 				`label[for="${select.id}"]`,
 			);
 			expect(label?.textContent).toContain("界面主题");
-			expect(select.getAttribute("aria-hidden")).toBeNull();
-			expect(select.getAttribute("tabindex")).toBeNull();
+			expect(select.classList.contains("pet-ui-native-select-proxy")).toBe(true);
+			expect(select.getAttribute("aria-hidden")).toBe("true");
+			expect(select.getAttribute("tabindex")).toBe("-1");
+			// 可见控件是共享紧凑菜单触发器：携带可访问名称、弹层语义与当前值。
+			const menu = root.querySelector<HTMLElement>("[data-theme-preference-menu]");
+			expect(menu).not.toBeNull();
+			const trigger = getThemePreferenceTrigger(root);
+			expect(trigger.id).toBe("pet-console-theme-preference-trigger");
+			expect(trigger.getAttribute("aria-label")).toBe("界面主题: 浅色");
+			expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
+			expect(trigger.getAttribute("aria-expanded")).toBe("false");
+			expect(trigger.textContent).toContain("浅色");
+			expect(menu?.querySelectorAll("[data-select-menu-option]")).toHaveLength(2);
 			expect(
 				select.closest(".pet-ui-settings-row")?.textContent,
 			).toContain("应用于所有窗口，不影响桌宠素材");
@@ -1358,7 +1381,7 @@ describe("console app", () => {
 			cleanup();
 		});
 
-		it("reads the persisted dark preference into the select and document theme", async () => {
+		it("reads the persisted dark preference into the proxy select, the menu trigger, and the document theme", async () => {
 			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 			const root = document.createElement("div");
 			const storage = createStorageStub();
@@ -1370,12 +1393,15 @@ describe("console app", () => {
 			});
 
 			expect(getThemePreferenceSelect(root).value).toBe("dark");
+			const trigger = getThemePreferenceTrigger(root);
+			expect(trigger.textContent).toContain("深色");
+			expect(trigger.getAttribute("aria-label")).toBe("界面主题: 深色");
 			expect(document.documentElement.dataset.petTheme).toBe("dark");
 
 			cleanup();
 		});
 
-		it("persists theme changes, follows the committed document theme, and restores select focus", async () => {
+		it("persists theme changes, follows the committed document theme, and restores trigger focus", async () => {
 			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 			const root = document.createElement("div");
 			const storage = createStorageStub();
@@ -1387,11 +1413,13 @@ describe("console app", () => {
 			document.body.append(root);
 
 			const select = getThemePreferenceSelect(root);
-			select.focus();
+			const trigger = getThemePreferenceTrigger(root);
+			trigger.focus();
 			select.value = "dark";
 			select.dispatchEvent(new Event("change", { bubbles: true }));
-			// 提交 pending 时禁用 selector，避免并行值错序。
+			// 提交 pending 时禁用代理与可见触发器，避免并行值错序。
 			expect(select.disabled).toBe(true);
+			expect(trigger.disabled).toBe(true);
 
 			await flushMicrotasks(12);
 
@@ -1401,8 +1429,12 @@ describe("console app", () => {
 			expect(nextSelect).toBe(select);
 			expect(nextSelect.value).toBe("dark");
 			expect(nextSelect.disabled).toBe(false);
-			// 选择器保留原节点，重新启用后恢复键盘焦点。
-			expect(document.activeElement).toBe(nextSelect);
+			const nextTrigger = getThemePreferenceTrigger(root);
+			expect(nextTrigger).toBe(trigger);
+			expect(nextTrigger.disabled).toBe(false);
+			expect(nextTrigger.textContent).toContain("深色");
+			// 选择器保留原节点，重新启用后把键盘焦点还给可见触发器。
+			expect(document.activeElement).toBe(nextTrigger);
 			expect(toastControllerShowMock).not.toHaveBeenCalled();
 
 			cleanup();
@@ -1434,6 +1466,10 @@ describe("console app", () => {
 			const restoredSelect = getThemePreferenceSelect(root);
 			expect(restoredSelect.value).toBe("dark");
 			expect(restoredSelect.disabled).toBe(false);
+			const restoredTrigger = getThemePreferenceTrigger(root);
+			expect(restoredTrigger.textContent).toContain("深色");
+			expect(restoredTrigger.getAttribute("aria-label")).toBe("界面主题: 深色");
+			expect(restoredTrigger.disabled).toBe(false);
 			expect(document.documentElement.dataset.petTheme).toBe("dark");
 			expect(toastControllerShowMock).toHaveBeenCalledTimes(1);
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
@@ -1467,6 +1503,9 @@ describe("console app", () => {
 			expect(select.value).toBe("light");
 			expect(readSandboxPreferences(storage).themePreference).toBe("light");
 			expect(document.documentElement.dataset.petTheme).toBe("light");
+			// 非法值回退后可见触发器同步回当前主题，不残留非法选项文案。
+			expect(getThemePreferenceTrigger(root).textContent).toContain("浅色");
+			expect(getThemePreferenceTrigger(root).textContent).not.toContain("霓虹");
 			expect(toastControllerShowMock).not.toHaveBeenCalled();
 
 			cleanup();
@@ -1487,6 +1526,7 @@ describe("console app", () => {
 			select.dispatchEvent(new Event("change", { bubbles: true }));
 			// repo 提交在回调 resolve 前已确认，但 UI 侧 outcome 仍 pending。
 			expect(select.disabled).toBe(true);
+			expect(getThemePreferenceTrigger(root).disabled).toBe(true);
 			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
 
 			root.querySelector<HTMLElement>('[data-console-nav="gallery"]')!.click();
@@ -1570,6 +1610,94 @@ describe("console app", () => {
 			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
 			// 就地同步选择值，不重建页面，也不丢失用户移动后的焦点。
 			expect(document.activeElement).toBe(otherControl);
+
+			cleanup();
+			root.remove();
+		});
+
+		it("opens the shared menu from the visible trigger and applies dark on option click", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			const menu = root.querySelector<HTMLElement>("[data-theme-preference-menu]");
+			const list = menu?.querySelector<HTMLElement>("[role=listbox]");
+			const trigger = getThemePreferenceTrigger(root);
+			expect(list?.hidden).toBe(true);
+
+			trigger.click();
+			expect(trigger.getAttribute("aria-expanded")).toBe("true");
+			expect(list?.hidden).toBe(false);
+			// 打开时焦点落在当前选中项（浅色）上。
+			expect(document.activeElement).toBe(
+				menu?.querySelector('[data-select-menu-option][aria-selected="true"]'),
+			);
+
+			const darkOption = menu?.querySelector<HTMLButtonElement>(
+				'[data-select-menu-option][data-select-menu-value="dark"]',
+			);
+			expect(darkOption).not.toBeNull();
+			darkOption!.click();
+			// 选项点击驱动隐藏代理派发 change，保存链路不变；提交期间触发器同步禁用。
+			expect(select.value).toBe("dark");
+			expect(select.disabled).toBe(true);
+			expect(trigger.disabled).toBe(true);
+			expect(list?.hidden).toBe(true);
+
+			await flushMicrotasks(12);
+
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+			expect(trigger.disabled).toBe(false);
+			expect(trigger.textContent).toContain("深色");
+			expect(document.activeElement).toBe(trigger);
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+
+			cleanup();
+			root.remove();
+		});
+
+		it("closes the menu on Escape and restores focus to the trigger without changing the theme", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			const menu = root.querySelector<HTMLElement>("[data-theme-preference-menu]");
+			const list = menu?.querySelector<HTMLElement>("[role=listbox]");
+			const trigger = getThemePreferenceTrigger(root);
+
+			trigger.click();
+			expect(list?.hidden).toBe(false);
+			const selectedOption = menu?.querySelector<HTMLElement>(
+				'[data-select-menu-option][aria-selected="true"]',
+			);
+			expect(document.activeElement).toBe(selectedOption);
+
+			selectedOption?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+			);
+
+			expect(list?.hidden).toBe(true);
+			expect(trigger.getAttribute("aria-expanded")).toBe("false");
+			expect(document.activeElement).toBe(trigger);
+			expect(select.value).toBe("light");
+			expect(readSandboxPreferences(storage).themePreference).toBe("light");
+			expect(document.documentElement.dataset.petTheme).toBe("light");
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
 
 			cleanup();
 			root.remove();
