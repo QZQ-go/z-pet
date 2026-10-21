@@ -1417,15 +1417,37 @@ button.pet-action-workflow__node:focus-visible {
 	font-size: 12px;
 }
 
-.pet-action-workflow__inspector .pet-ui-select,
 .pet-action-workflow__inspector .pet-ui-text-input {
 	min-height: 30px;
 	padding: 0 10px;
 }
 
-.pet-action-workflow__inspector .pet-ui-select {
-	padding-right: 26px;
-	background-position: calc(100% - 15px) 50%, calc(100% - 9px) 50%;
+/* Inspector 选择器（ZP-2026-0108 Wave C）：原生 select 是隐藏代理
+   （pet-ui-native-select-proxy），可视控件为共享 pet-ui-select-menu--compact。
+   沿用原 30px / 10px / 12px 几何密度，只覆盖共享变量；trigger 底色与 hover
+   由共享基线承接（ZP-2026-0133），不做任何 background 覆盖。 */
+.pet-action-workflow__inspector .pet-ui-select-menu {
+	--pet-ui-select-menu-trigger-height: 30px;
+	--pet-ui-select-menu-trigger-x-padding: 10px;
+	--pet-ui-select-menu-font-size: 12px;
+}
+
+.pet-action-workflow__select-field {
+	position: relative;
+	min-width: 0;
+}
+
+.pet-action-workflow__select-menu .pet-ui-select-menu__trigger span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* inspector 卡片 overflow:auto，下方空间不足时由 JS 切换向上展开并限高。 */
+.pet-action-workflow__select-menu.is-opening-up .pet-ui-select-menu__list {
+	top: auto;
+	bottom: calc(100% + 4px);
 }
 
 .pet-action-workflow__inspector .pet-ui-field output {

@@ -14,6 +14,12 @@ import {
 import { clampRestDurationMs } from '../state/pet-preferences';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { escapeHtml } from '../console/rendering';
+import {
+	createSelectMenuController,
+	renderSelectMenu,
+	type SelectMenuController,
+	type SelectMenuOption,
+} from '../console/select-menu';
 import { renderConsoleFloatingAction } from '../console/workspace-header-actions';
 import { mountActionWorkflowDropdown } from './pet-action-workflow-dropdown';
 import {
@@ -517,6 +523,23 @@ function renderTriggerSourceOptgroup(
 	return `<optgroup label="${TRIGGER_SOURCE_GROUP_LABELS[sourceKey]}">${options.map((option) => `<option value="${option.token}"${option.token === selectedToken ? ' selected' : ''}>${option.label}</option>`).join('')}</optgroup>`;
 }
 
+function triggerSelectMenuOptions(action: PetActionWorkflowActionGroup, token: PetTriggerToken | null): SelectMenuOption[] {
+	const sourceOptions = (sourceKey: PetActionWorkflowTriggerSourceKey): SelectMenuOption[] =>
+		PET_ACTION_WORKFLOW_TRIGGER_OPTIONS
+			.filter((option) => option.sourceKey === sourceKey)
+			.map((option) => ({
+				value: option.token,
+				label: option.label,
+				group: TRIGGER_SOURCE_GROUP_LABELS[sourceKey],
+			}));
+	return [
+		{ value: '', label: token ? '解除此触发' : action.triggerTokens.length ? '添加触发' : '无触发' },
+		...sourceOptions('user'),
+		...(action.stateGroupId === 'free-activity' ? sourceOptions('scheduler') : []),
+		...sourceOptions('ai'),
+	];
+}
+
 function renderTemplateOptionGroups(action: PetActionWorkflowActionGroup): string {
 	const selectedTemplateId = action.selectedAppliedActionId;
 	const hasSelectedOption = selectedTemplateId !== null
@@ -539,6 +562,73 @@ function renderTemplateOptionGroups(action: PetActionWorkflowActionGroup): strin
 		.join('');
 }
 
+/**
+ * 模板菜单选项与原生代理一致（空值 = 默认待机 + 分组候选）；已失效的选中模板
+ * 只保留在原生代理里作禁用展示，不进入菜单，避免重新选中不可用模板。
+ */
+function templateSelectMenuOptions(action: PetActionWorkflowActionGroup): SelectMenuOption[] {
+	const templateOptions = action.templateOptionGroups.length === 0
+		? action.templateOptions.map((option) => ({ value: option.id, label: option.label }))
+		: action.templateOptionGroups.flatMap((group) =>
+			group.options.map((option) => ({ value: option.id, label: option.label, group: group.label })),
+		);
+	return [
+		...(action.usesSystemDefault ? [{ value: '', label: '默认待机' }] : []),
+		...templateOptions,
+	];
+}
+
+/**
+ * Inspector 可编辑选择器的统一形态：隐藏原生 select 作状态代理（保留 optgroup、
+ * 空值、disabled 与 change 链路），可视控件为共享 pet-ui-select-menu--compact。
+ * 代理由相对定位容器承载，避免绝对定位代理坐标扩大 inspector 滚动范围。
+ */
+function renderInspectorSelectField({
+	selectAttributes,
+	nativeOptions,
+	menuOptions,
+	currentValue,
+	ariaLabel,
+	menuAttribute,
+	disabled = false,
+}: {
+	selectAttributes: string;
+	nativeOptions: string;
+	menuOptions: readonly SelectMenuOption[];
+	currentValue: string;
+	ariaLabel: string;
+	menuAttribute: string;
+	disabled?: boolean;
+}): string {
+	return `
+		<div class="pet-action-workflow__select-field">
+			<select class="pet-ui-select pet-ui-native-select-proxy" ${selectAttributes} aria-label="${escapeHtml(ariaLabel)}" aria-hidden="true" tabindex="-1"${disabled ? ' disabled' : ''}>
+				${nativeOptions}
+			</select>
+			${renderSelectMenu({
+				options: menuOptions,
+				currentValue,
+				ariaLabel,
+				menuAttribute,
+				className: 'pet-action-workflow__select-menu',
+				disabled,
+			})}
+		</div>
+	`;
+}
+
+/** 不可编辑时的动作模板纯展示：禁用菜单 trigger，不会打开任何弹层。 */
+function renderTemplateDisplayMenu(action: PetActionWorkflowActionGroup): string {
+	return renderSelectMenu({
+		options: [{ value: action.template, label: action.template }],
+		currentValue: action.template,
+		ariaLabel: '动作模板',
+		menuAttribute: `data-action-workflow-template-display="${action.id}"`,
+		className: 'pet-action-workflow__select-menu',
+		disabled: true,
+	});
+}
+
 function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, editable: boolean): string {
 	if (!editable) {
 		return `
@@ -548,9 +638,7 @@ function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, ed
 					<div class="pet-ui-field__header">
 						<span class="pet-ui-field__title">动作模板</span>
 					</div>
-					<select class="pet-ui-select" disabled>
-						<option>${action.template}</option>
-					</select>
+					${renderTemplateDisplayMenu(action)}
 				</label>
 				<label class="pet-ui-field">
 					<div class="pet-ui-field__header">
@@ -572,19 +660,30 @@ function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, ed
 	const hasExplicitUnavailableTemplate = action.selectedAppliedActionId !== null
 		&& action.selectedAppliedActionId.length > 0
 		&& !action.templateOptions.some((option) => option.id === action.selectedAppliedActionId);
+	const templateMenuOptions = templateSelectMenuOptions(action);
 	const templateControl = action.canEditTemplate && (action.templateOptions.length > 0 || hasExplicitUnavailableTemplate)
-		? `<select class="pet-ui-select" data-action-workflow-template="${action.id}" aria-label="动作模板">
-				${action.usesSystemDefault ? `<option value=""${action.selectedAppliedActionId === null ? ' selected' : ''}>默认待机</option>` : ''}
-				${templateOptionGroups}
-			</select>`
-		: `<select class="pet-ui-select" disabled><option>${action.template}</option></select>`;
+		? renderInspectorSelectField({
+			selectAttributes: `data-action-workflow-template="${action.id}"`,
+			nativeOptions: `${action.usesSystemDefault ? `<option value=""${action.selectedAppliedActionId === null ? ' selected' : ''}>默认待机</option>` : ''}${templateOptionGroups}`,
+			menuOptions: templateMenuOptions,
+			currentValue: action.selectedAppliedActionId ?? '',
+			ariaLabel: '动作模板',
+			menuAttribute: `data-action-workflow-select-menu="template" data-action-workflow-template-menu="${action.id}"`,
+			disabled: templateMenuOptions.length === 0,
+		})
+		: renderTemplateDisplayMenu(action);
 	const triggerControl = action.canBindToTriggers
-		? [...action.triggerTokens, null].map((token) => `<select class="pet-ui-select" data-action-workflow-trigger="${action.id}" data-action-workflow-trigger-current="${token ?? ''}" aria-label="${token ? '触发方式' : '添加触发'}">
-				<option value=""${token === null ? ' selected' : ''}>${token ? '解除此触发' : action.triggerTokens.length ? '添加触发' : '无触发'}</option>
+		? [...action.triggerTokens, null].map((token) => renderInspectorSelectField({
+			selectAttributes: `data-action-workflow-trigger="${action.id}" data-action-workflow-trigger-current="${token ?? ''}"`,
+			nativeOptions: `<option value=""${token === null ? ' selected' : ''}>${token ? '解除此触发' : action.triggerTokens.length ? '添加触发' : '无触发'}</option>
 				${renderTriggerSourceOptgroup('user', token)}
 				${action.stateGroupId === 'free-activity' ? renderTriggerSourceOptgroup('scheduler', token) : ''}
-				${renderTriggerSourceOptgroup('ai', token)}
-			</select>`).join('')
+				${renderTriggerSourceOptgroup('ai', token)}`,
+			menuOptions: triggerSelectMenuOptions(action, token),
+			currentValue: token ?? '',
+			ariaLabel: token ? '触发方式' : '添加触发',
+			menuAttribute: `data-action-workflow-select-menu="trigger:${token ?? ''}" data-action-workflow-trigger-menu="${action.id}" data-action-workflow-trigger-menu-current="${token ?? ''}"`,
+		})).join('')
 		: `<span class="pet-ui-field__hint">这个动作组暂不支持触发绑定。</span>`;
 
 	return `
@@ -674,13 +773,25 @@ function renderInspectorTriggerBinding(
 				<div class="pet-ui-field__header">
 					<span class="pet-ui-field__title">目标动作组</span>
 				</div>
-				<select class="pet-ui-select" data-action-workflow-bind-target${editable ? '' : ' disabled'} aria-label="目标动作组">
-					${[...candidatesByStateGroup.values()].map((candidatesInGroup) => `
+				${renderInspectorSelectField({
+					selectAttributes: 'data-action-workflow-bind-target',
+					nativeOptions: [...candidatesByStateGroup.values()].map((candidatesInGroup) => `
 						<optgroup label="${candidatesInGroup[0]?.stateGroupLabel ?? ''}">
 							${candidatesInGroup.map((candidate) => `<option value="${escapeHtml(candidate.id)}"${candidate.id === defaultSelectedId ? ' selected' : ''}>${escapeHtml(candidate.name)}</option>`).join('')}
 						</optgroup>
-					`).join('')}
-				</select>
+					`).join(''),
+					menuOptions: [...candidatesByStateGroup.values()].flatMap((candidatesInGroup) =>
+						candidatesInGroup.map((candidate) => ({
+							value: candidate.id,
+							label: candidate.name,
+							group: candidatesInGroup[0]?.stateGroupLabel ?? '',
+						})),
+					),
+					currentValue: defaultSelectedId ?? '',
+					ariaLabel: '目标动作组',
+					menuAttribute: 'data-action-workflow-select-menu="bind-target" data-action-workflow-bind-target-menu',
+					disabled: !editable,
+				})}
 				<span class="pet-ui-field__hint">绑定后由该动作组响应「${chain.trigger.name}」，原绑定动作组自动解绑。</span>
 			</label>
 			<div class="pet-action-workflow__inspector-actions">
@@ -962,6 +1073,49 @@ function setupActionWorkflowInteraction(
 		travelerFrame = requestAnimationFrame(step);
 	};
 
+	// Inspector 内的自绘选择菜单随选中对象重绘重建：每次重绘先 dispose 上一批
+	// controller（连带 document 级外点 / 滚动监听），再为新 DOM 重新挂载。
+	let inspectorSelectMenus: SelectMenuController | null = null;
+	const disposeInspectorSelectMenus = (): void => {
+		inspectorSelectMenus?.dispose();
+		inspectorSelectMenus = null;
+	};
+	// 弹层位于 overflow:auto 的 inspector 卡片内，按卡片可视空间决定向下 / 向上展开并限高。
+	const fitInspectorSelectMenu = (menu: HTMLElement): void => {
+		const list = menu.querySelector<HTMLElement>('.pet-ui-select-menu__list');
+		if (!list) return;
+		const bounds = inspectorHost.getBoundingClientRect();
+		const anchor = menu.getBoundingClientRect();
+		// 卡片本身常常高于视口：可用空间取「卡片 ∩ 视口」；锚点超出视口时按视口收口，
+		// 避免焦点恢复等无鼠标路径下弹层向视口外溢出。
+		const below = Math.max(0, Math.min(bounds.bottom, window.innerHeight) - anchor.bottom - 6);
+		const above = Math.max(0, Math.min(anchor.top, window.innerHeight) - Math.max(bounds.top, 0) - 6);
+		const wasHidden = list.hidden;
+		list.hidden = false;
+		const preferredHeight = Math.min(220, list.scrollHeight);
+		list.hidden = wasHidden;
+		const openingUp = below < preferredHeight && above > below;
+		menu.classList.toggle('is-opening-up', openingUp);
+		menu.style.setProperty('--pet-ui-select-menu-list-max-height', `${Math.min(220, openingUp ? above : below)}px`);
+	};
+	const mountInspectorSelectMenus = (): void => {
+		disposeInspectorSelectMenus();
+		const menus = Array.from(inspectorHost.querySelectorAll<HTMLElement>('[data-action-workflow-select-menu]'));
+		if (menus.length === 0) return;
+		inspectorSelectMenus = createSelectMenuController({
+			menus,
+			dismissOnOutsidePointerDown: true,
+			dismissOnScroll: true,
+		});
+		for (const menu of menus) {
+			inspectorSelectMenus.mountSelectMenu({
+				menu,
+				select: menu.closest('.pet-action-workflow__select-field')?.querySelector<HTMLSelectElement>('select') ?? null,
+				onBeforeOpen: () => fitInspectorSelectMenu(menu),
+			});
+		}
+	};
+
 	let restoringCanvasFocus = false;
 	const renderCanvas = (): void => {
 		const focused = document.activeElement instanceof HTMLElement && canvasHost.contains(document.activeElement)
@@ -984,6 +1138,11 @@ function setupActionWorkflowInteraction(
 	const renderInspectorSelection = (): void => {
 		const group = currentGroup();
 		const action = inspectorAction(group, selectedNodeId);
+		// 重绘替换整个 inspector DOM；焦点落在自绘菜单内时记录菜单键，重绘后回到同一控件。
+		const focusedMenuKey = document.activeElement instanceof HTMLElement && inspectorHost.contains(document.activeElement)
+			? document.activeElement.closest<HTMLElement>('[data-action-workflow-select-menu]')?.dataset.actionWorkflowSelectMenu ?? null
+			: null;
+		disposeInspectorSelectMenus();
 		inspectorHost.hidden = !action;
 		if (!action) {
 			inspectorHost.innerHTML = '';
@@ -991,7 +1150,14 @@ function setupActionWorkflowInteraction(
 		}
 		selectedNodeId = action.id;
 		inspectorHost.innerHTML = renderInspector(data, group, action, editable);
+		mountInspectorSelectMenus();
+		if (focusedMenuKey) {
+			const menu = Array.from(inspectorHost.querySelectorAll<HTMLElement>('[data-action-workflow-select-menu]'))
+				.find((candidate) => candidate.dataset.actionWorkflowSelectMenu === focusedMenuKey);
+			menu?.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')?.focus({ preventScroll: true });
+		}
 	};
+	mountInspectorSelectMenus();
 	const revealCanvasTarget = (target: HTMLElement): void => {
 		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
 		const bounds = viewport.getBoundingClientRect();
@@ -1624,6 +1790,7 @@ function setupActionWorkflowInteraction(
 	return () => {
 		workspaceMenu.destroy();
 		stateMenu.destroy();
+		disposeInspectorSelectMenus();
 		finishCanvasDrag();
 		cancelCanvasGesture();
 		cancelTraveler();

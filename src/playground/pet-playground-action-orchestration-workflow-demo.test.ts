@@ -1226,6 +1226,284 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('renders grouped custom menus over hidden native proxies in the inspector', () => {
+		const { root, cleanup } = mountEditableDemo();
+		selectAction(root);
+
+		const templateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-template="feedback-head-pat"]')!;
+		expect(templateSelect.classList.contains('pet-ui-native-select-proxy')).toBe(true);
+		expect(templateSelect.getAttribute('aria-hidden')).toBe('true');
+		expect(templateSelect.tabIndex).toBe(-1);
+		const templateMenu = root.querySelector<HTMLElement>('[data-action-workflow-template-menu="feedback-head-pat"]')!;
+		expect(Array.from(templateMenu.querySelectorAll('.pet-ui-select-menu__group-label')).map((label) => label.textContent)).toEqual([
+			'当前动作组模板',
+			'共享代表模板',
+			'其他动作组模板',
+		]);
+		const templateOptions = Array.from(templateMenu.querySelectorAll<HTMLButtonElement>('[data-select-menu-option]'));
+		expect(templateOptions.map((option) => option.dataset.selectMenuValue)).toEqual(
+			Array.from(templateSelect.options).filter((option) => !option.disabled).map((option) => option.value),
+		);
+		expect(templateOptions.find((option) => option.dataset.selectMenuValue === templateSelect.value)?.getAttribute('aria-selected')).toBe('true');
+
+		const triggerMenu = root.querySelector<HTMLElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current="pet-click.head"]')!;
+		expect(Array.from(triggerMenu.querySelectorAll('.pet-ui-select-menu__group-label')).map((label) => label.textContent)).toEqual(['用户互动', 'AI 聊天']);
+		expect(triggerMenu.querySelector('[data-select-menu-option][data-select-menu-value=""]')?.textContent).toContain('解除此触发');
+		const addMenu = root.querySelector<HTMLElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current=""]')!;
+		expect(addMenu.querySelector('[data-select-menu-option][data-select-menu-value=""]')?.textContent).toContain('添加触发');
+		expect(addMenu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')?.textContent).toContain('添加触发');
+		expect(addMenu.querySelector('.pet-ui-select-menu__group-label')?.textContent).toBe('用户互动');
+
+		cleanup();
+	});
+
+	it('commits template and trigger choices from the custom menus through the hidden proxies', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root);
+			const behaviorEvents: ActionWorkflowBehaviorUpdateDetail[] = [];
+			root.addEventListener('pet-action-workflow:update-behavior', (event) => {
+				behaviorEvents.push((event as CustomEvent<ActionWorkflowBehaviorUpdateDetail>).detail);
+			});
+			const triggerEvents: ActionWorkflowTriggerUpdateDetail[] = [];
+			root.addEventListener('pet-action-workflow:update-trigger', (event) => {
+				triggerEvents.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
+			});
+
+			const templateMenu = root.querySelector<HTMLElement>('[data-action-workflow-template-menu="feedback-head-pat"]')!;
+			const templateTrigger = templateMenu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+			templateTrigger.click();
+			expect(templateTrigger.getAttribute('aria-expanded')).toBe('true');
+			templateMenu.querySelector<HTMLButtonElement>('[data-select-menu-option][data-select-menu-value="expression-pop"]')!.click();
+			const templateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-template="feedback-head-pat"]')!;
+			expect(templateSelect.value).toBe('expression-pop');
+			expect(behaviorEvents[behaviorEvents.length - 1]).toMatchObject({
+				actionGroupId: 'feedback-head-pat',
+				kind: 'template',
+				phase: 'commit',
+				patch: { selectedAppliedActionId: 'expression-pop' },
+				templateLabel: '弹起回落',
+			});
+			expect(templateTrigger.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(templateTrigger);
+			expect(templateTrigger.textContent).toContain('弹起回落');
+
+			const triggerMenu = root.querySelector<HTMLElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current="pet-click.head"]')!;
+			triggerMenu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!.click();
+			triggerMenu.querySelector<HTMLButtonElement>('[data-select-menu-option][data-select-menu-value=""]')!.click();
+			expect(triggerEvents).toEqual([{
+				actionGroupId: 'feedback-head-pat',
+				previousToken: 'pet-click.head',
+				nextToken: null,
+				nextActionGroupId: null,
+				label: '摸头反馈组',
+			}]);
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('rebuilds trigger menus across selection changes without stale listeners', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root, 'feedback-shy');
+			const shyMenus = Array.from(root.querySelectorAll<HTMLElement>('[data-action-workflow-trigger-menu="feedback-shy"]'));
+			expect(shyMenus).toHaveLength(3);
+			const openTrigger = shyMenus[0]!.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+			openTrigger.click();
+			expect(openTrigger.getAttribute('aria-expanded')).toBe('true');
+
+			selectAction(root, 'feedback-head-pat');
+			expect(root.querySelector('[data-action-workflow-trigger-menu="feedback-shy"]')).toBeNull();
+			expect(shyMenus[0]!.isConnected).toBe(false);
+			expect(openTrigger.getAttribute('aria-expanded')).toBe('false');
+			expect(root.querySelector('[data-action-workflow-select-menu] [aria-expanded="true"]')).toBeNull();
+
+			// 旧菜单已随重绘 dispose：再触发旧 trigger 不影响新 DOM。
+			openTrigger.click();
+			expect(root.querySelector('[data-action-workflow-select-menu] [aria-expanded="true"]')).toBeNull();
+
+			const headPatTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current="pet-click.head"] [data-select-menu-trigger]')!;
+			headPatTrigger.click();
+			expect(headPatTrigger.getAttribute('aria-expanded')).toBe('true');
+			expect(headPatTrigger.closest('.pet-ui-select-menu')!.querySelector<HTMLElement>('.pet-ui-select-menu__list')!.hidden).toBe(false);
+
+			document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+			expect(headPatTrigger.getAttribute('aria-expanded')).toBe('false');
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('restores focus to the matching inspector menu trigger when the selection re-renders', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root);
+			const templateTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-template-menu="feedback-head-pat"] [data-select-menu-trigger]')!;
+			templateTrigger.focus();
+			expect(document.activeElement).toBe(templateTrigger);
+			selectAction(root, 'feedback-shy');
+			const nextTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-template-menu="feedback-shy"] [data-select-menu-trigger]');
+			expect(nextTrigger).not.toBeNull();
+			expect(document.activeElement).toBe(nextTrigger);
+
+			// 动态触发实例按 token 键恢复：同一节点重绘（再次点击选中节点）后回到同一实例。
+			const shyAiTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-trigger-menu="feedback-shy"][data-action-workflow-trigger-menu-current="ai.expression.shy"] [data-select-menu-trigger]')!;
+			shyAiTrigger.focus();
+			selectAction(root, 'feedback-shy');
+			expect(document.activeElement).toBe(
+				root.querySelector('[data-action-workflow-trigger-menu="feedback-shy"][data-action-workflow-trigger-menu-current="ai.expression.shy"] [data-select-menu-trigger]'),
+			);
+			// 目标菜单键在新选中对象上不存在时不强行恢复焦点。
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-trigger-menu="feedback-shy"][data-action-workflow-trigger-menu-current="ai.expression.shy"] [data-select-menu-trigger]')!.focus();
+			selectAction(root, 'feedback-head-pat');
+			expect(root.querySelector('[data-action-workflow-trigger-menu-current="ai.expression.shy"]')).toBeNull();
+			expect(document.activeElement).toBe(document.body);
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('supports keyboard interaction and mutual exclusion between inspector menus', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root);
+			const templateTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-template-menu="feedback-head-pat"] [data-select-menu-trigger]')!;
+			templateTrigger.focus();
+			templateTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+			expect(templateTrigger.getAttribute('aria-expanded')).toBe('true');
+			const templateMenu = templateTrigger.closest('.pet-ui-select-menu')!;
+			expect(document.activeElement).toBe(templateMenu.querySelector('[data-select-menu-option][aria-selected="true"]'));
+
+			const addTriggerTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current=""] [data-select-menu-trigger]')!;
+			addTriggerTrigger.click();
+			expect(templateTrigger.getAttribute('aria-expanded')).toBe('false');
+			expect(addTriggerTrigger.getAttribute('aria-expanded')).toBe('true');
+
+			const addMenu = addTriggerTrigger.closest('.pet-ui-select-menu')!;
+			const focusedOption = addMenu.querySelector<HTMLElement>('[data-select-menu-option]')!;
+			expect(document.activeElement).toBe(focusedOption);
+			focusedOption.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			expect(addTriggerTrigger.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(addTriggerTrigger);
+			expect(root.querySelector('[data-action-workflow-inspector]')).not.toBeNull();
+
+			// 菜单已关闭时 Escape 维持既有行为：清空选中并把焦点交还画布节点。
+			addTriggerTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
+			expect(document.activeElement).toBe(root.querySelector('[data-action-workflow-node="feedback-head-pat"]'));
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('keeps the no-trigger empty option when an action has no bindings', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+		selectAction(root);
+
+		const addMenu = root.querySelector<HTMLElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current=""]')!;
+		const firstOption = addMenu.querySelector<HTMLButtonElement>('[data-select-menu-option]')!;
+		expect(firstOption.dataset.selectMenuValue).toBe('');
+		expect(firstOption.textContent).toContain('无触发');
+		expect(addMenu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!.textContent).toContain('无触发');
+		expect(root.querySelectorAll('[data-action-workflow-trigger-menu="feedback-head-pat"]')).toHaveLength(1);
+
+		cleanup();
+	});
+
+	it('shows a disabled template display that never opens a menu', () => {
+		const { root, cleanup } = mountDemo();
+		selectAction(root);
+
+		const display = root.querySelector<HTMLElement>('[data-action-workflow-template-display="feedback-head-pat"]');
+		expect(display).not.toBeNull();
+		const trigger = display!.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+		expect(trigger.disabled).toBe(true);
+		trigger.click();
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(display!.querySelector<HTMLElement>('.pet-ui-select-menu__list')!.hidden).toBe(true);
+		expect(root.querySelector('[data-action-workflow-template="feedback-head-pat"]')).toBeNull();
+
+		cleanup();
+	});
+
+	it('shows a disabled template display in the editable inspector when templates are locked', () => {
+		const data = createActionWorkflowPreviewData();
+		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
+		const action = group.actions.find((candidate) => candidate.id === 'feedback-head-pat')!;
+		action.canEditTemplate = false;
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(
+			data,
+			createDefaultActionWorkflowWorkspaceState(),
+			{ behaviorEditable: true },
+		);
+		const cleanup = mountActionWorkflowWorkspace(
+			root,
+			data,
+			createDefaultActionWorkflowWorkspaceState(),
+			{ behaviorEditable: true },
+		);
+		cleanups.push(cleanup);
+		selectAction(root);
+
+		const display = root.querySelector<HTMLElement>('[data-action-workflow-template-display="feedback-head-pat"]');
+		expect(display).not.toBeNull();
+		const trigger = display!.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+		expect(trigger.disabled).toBe(true);
+		trigger.click();
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(root.querySelector('[data-action-workflow-template="feedback-head-pat"]')).toBeNull();
+
+		cleanup();
+	});
+
+	it('binds an unbound trigger to the group chosen from the custom menu', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+		document.body.append(root);
+		try {
+			const triggerEvents: ActionWorkflowTriggerUpdateDetail[] = [];
+			root.addEventListener('pet-action-workflow:update-trigger', (event) => {
+				triggerEvents.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
+			});
+
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]')!.click();
+			const menu = root.querySelector<HTMLElement>('[data-action-workflow-bind-target-menu]')!;
+			expect(menu.querySelectorAll('.pet-ui-select-menu__group-label').length).toBeGreaterThanOrEqual(2);
+			menu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!.click();
+			menu.querySelector<HTMLButtonElement>('[data-select-menu-option][data-select-menu-value="feedback-shy"]')!.click();
+			const proxy = root.querySelector<HTMLSelectElement>('[data-action-workflow-bind-target]')!;
+			expect(proxy.value).toBe('feedback-shy');
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-bind-trigger="pet-click.head"]')!.click();
+			expect(triggerEvents).toEqual([{
+				actionGroupId: 'feedback-shy',
+				previousToken: null,
+				nextToken: 'pet-click.head',
+				nextActionGroupId: 'feedback-shy',
+				label: '害羞反馈组',
+			}]);
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
 	it('opens a context menu for an editable edge and emits an unbind update', () => {
 		const { root, cleanup } = mountEditableDemo();
 		const events: ActionWorkflowTriggerUpdateDetail[] = [];
