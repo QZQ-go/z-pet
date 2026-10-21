@@ -29,6 +29,57 @@ describe("conversation title generator", () => {
 		expect(requests[0]).not.toHaveProperty("apiKey");
 		expect(readKey).not.toHaveBeenCalled();
 	});
+	it("does not read an empty non-setting-window ref set as a missing credential on the native boundary", async () => {
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible", servicePresetId: "custom-openai-compatible", serviceName: "Title Tasks",
+			modelId: "main-chat", apiFormat: "openai-responses", baseURL: "https://title.example.test/v1",
+			models: [{ id: "main-chat", enabled: true, source: "manual" }],
+		});
+		aiSettingsStore.setTitleTaskModel({ configurationId: configuration.id, modelId: "main-chat" });
+		// pet-chat / pet-quick-input / pet-story cannot enumerate credential refs
+		// by window policy, so their local ref set stays empty.
+		const requests: AiTextStreamRequest[] = [];
+		const runTextStream: AiTextStreamRunner = async function* (request) { requests.push(request); yield "素材导入路线"; };
+		runTextStream.usesNativeCredentialBoundary = true;
+		const generator = createAiConversationTitleGenerator({
+			aiSettingsStore,
+			credentialStore: createMemoryAiCredentialStore(),
+			runTextStream,
+		});
+
+		await expect(generator({
+			sessionId: "session-1",
+			fallbackTitle: "帮我规划素材导入",
+			userMessage: { role: "user", text: "帮我规划素材导入" },
+		})).resolves.toMatchObject({ status: "generated", title: "素材导入路线" });
+		expect(requests).toHaveLength(1);
+	});
+
+	it("still fails a missing credential when the route has no native boundary", async () => {
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible", servicePresetId: "custom-openai-compatible", serviceName: "Title Tasks",
+			modelId: "main-chat", apiFormat: "openai-responses", baseURL: "https://title.example.test/v1",
+			models: [{ id: "main-chat", enabled: true, source: "manual" }],
+		});
+		aiSettingsStore.setTitleTaskModel({ configurationId: configuration.id, modelId: "main-chat" });
+		const requests: AiTextStreamRequest[] = [];
+		const runTextStream: AiTextStreamRunner = async function* (request) { requests.push(request); yield "不该调用"; };
+		const generator = createAiConversationTitleGenerator({
+			aiSettingsStore,
+			credentialStore: createMemoryAiCredentialStore(),
+			runTextStream,
+		});
+
+		await expect(generator({
+			sessionId: "session-1",
+			fallbackTitle: "帮我规划素材导入",
+			userMessage: { role: "user", text: "帮我规划素材导入" },
+		})).resolves.toMatchObject({ status: "failed", errorCode: "missing-credential" });
+		expect(requests).toHaveLength(0);
+	});
+
 	it("skips without a configured title task model and does not call the runner", async () => {
 		const runTextStream = vi.fn(async function* () {
 			yield "不该调用";

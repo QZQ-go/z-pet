@@ -214,9 +214,17 @@ async function collectTitleTextFromStream(
 	const chunks: string[] = [];
 	const credentialPolicy = getAiCredentialPolicyForSettings(request.route);
 
+	// ZP-2026-0129 retirement: the title turn shares the chat path's native
+	// credential boundary, where the host resolves the key itself. Windows that
+	// are not credential-setting surfaces (pet-chat / pet-quick-input /
+	// pet-story) cannot enumerate `ai_list_local_credential_refs` by design, so
+	// their local ref set is always empty and must not be read as a missing key.
+	const nativeCredentialBoundary = request.runTextStream.usesNativeCredentialBoundary === true
+		&& request.route.route.usesNativeCredentialBoundary === true;
+
 	// Keyless local services keep a missing credential by design; every other
 	// route reports the missing key before the host turn starts.
-	if (credential.status === "missing" && credentialPolicy !== "none") {
+	if (credential.status === "missing" && credentialPolicy !== "none" && !nativeCredentialBoundary) {
 		throw Object.assign(new Error(credential.error), { chatErrorKind: credential.error });
 	}
 
