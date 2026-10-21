@@ -119,8 +119,8 @@
   --pet-ui-focus-quiet-bg: color-mix(in srgb, var(--pet-ui-text) 8%, transparent);
   --pet-ui-focus-quiet-ring: 0 0 0 1px color-mix(in srgb, var(--pet-ui-text) 12%, transparent);
 
-  /* 语义 field：填充输入域底色（light 下向白提亮；dark 需整值替换） */
-  --pet-ui-field-bg: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, white 28%);
+  /* 语义 field：输入域底色。light 与 surface 同白，由 hairline 边框承担边界；dark 保持比 surface 略深的内陷 */
+  --pet-ui-field-bg: var(--pet-ui-surface);
 
   /* 语义 state */
   --pet-ui-disabled-opacity: 0.42;

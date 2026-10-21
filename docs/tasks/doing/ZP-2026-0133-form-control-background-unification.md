@@ -18,7 +18,8 @@ Related: ZP-2026-0108（原生 select 迁移，Slice 3 与其 Wave B2 / C / D �
 - 调查已完成（见"背景与当前事实"）：控件底色混乱是「5 套底色配方并存 + select 迁移半截 + 容器对比错觉」叠加，不是随机问题。
 - 方案已与维护者确认方向：浅色主题输入类控件统一白底（维护者明确偏好搜索框白底），一处 token 止血，再分切片收口。
 - 2026-10-21 三个设计决策已由维护者授权定案（见"已定决策"）：深色 field 保持 `#252a27` 内陷、搜索框统一带放大镜图标、select-menu trigger hover 用中性灰底。
-- 代码零改动，本任务从 `ready/` 开工。推进时按 Slice 拆分，可用子代理并行；Slice 1 是其余切片的前提，Slice 2 / 3 / 4 之间互不阻塞。
+- **Slice 1 已落地**：浅色 `--pet-ui-field-bg` → `var(--pet-ui-surface)`；`.pet-ui-search-input` 与 compact select-menu trigger 底色收敛到同一 token；trigger hover / active / focus / 展开态改为 `--pet-ui-surface-hover` 中性灰底（保留 border-strong 与 focus ring）；样式契约测试同步并加负断言锁定 compact 块不再自设底色。`npm test` 4751 通过、`npm run build` 通过、浏览器浅 / 深 × 三档窗口验收通过（见"证据与回执"）。
+- Slice 2（搜索框收口）与 Slice 4（私造覆盖清理）以子代理并行推进；Slice 3 随 ZP-2026-0108 剩余 Wave 收口，不阻塞本任务其余切片。
 
 ## 目标
 
@@ -117,3 +118,9 @@ Related: ZP-2026-0108（原生 select 迁移，Slice 3 与其 Wave B2 / C / D �
 
 - 2026-10-21 调查：设计文档（ui-governance / ui-north-star / ui-agent-contract / ui-reference-surfaces / control-console-ui-design）+ 共享层直读（`tokens.css`、`ui-primitives.css`）+ 三个并行探索子代理盘点（搜索框全分布、select/select-menu 全分布与 0108 迁移状态、其余输入控件覆盖点），关键结论经主会话复核源码确认（`select-menu.ts:294`、`ai-settings.ts:121,131`、`panels.ts:1376-1419`、`ui-primitives.css:265-282,500-507,721-794`、`tokens.css:123,206`）。
 - 用户问题截图两份：图库过滤栏、AI 设置（模型池搜索 + 默认模型区），仅存于会话上下文，不入 Git。
+
+### Slice 1（2026-10-21）
+
+- 实现：`src/styles/tokens.css`（浅色 field-bg → surface）、`src/styles/ui-primitives.css`（search-input fallback、compact trigger 删 74% 配方、trigger 交互态 → surface-hover）、契约测试 `src/styles-shared-ui.test.ts` / `src/styles-chat.test.ts` 同步，compact 块新增无 background 负断言。
+- 门禁：`npm test -- --maxWorkers=4` 359 文件 4751 通过 1 跳过；`npm run build`（tsc + vite）通过；定向样式契约 77 用例通过。
+- 视觉验收（DPR 2，本机 1420 dev server 实时加载，截图仅会话内留存）：`?view=console-smoke&scenario=ai-overview` 浅色 1100×760 / 820×620 / 560×420——模型池搜索框、来源筛选与默认模型两个原生 select 均为白底、hairline 边界可辨，无横向溢出；`&theme=dark` 1100×760——field 保持 `#252a27` 内陷，卡片对比正常；`scenario=gallery-assets` 浅色 1100×760——过滤栏三控件统一白底；`?view=playground&demo=ui-governance&frame=standalone` 输入 / 字段反馈样本白底正常；select trigger hover 实测为中性灰底 + 边框加深 + 细 ring（局部放大确认）。聊天窗口两处 search-input 消费方改动幅度为近白 → 白，未单独截图，随 Slice 2 统一复核。

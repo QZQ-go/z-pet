@@ -219,7 +219,7 @@ describe('shared UI styles contract', () => {
 			/width:\s*100%;/,
 			/min-height:\s*var\(--pet-ui-search-input-min-height,\s*38px\);/,
 			/border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
-			/background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*82%,\s*var\(--pet-ui-surface-soft\)\s*18%\)\);/,
+			/background:\s*var\(--pet-ui-search-input-bg,\s*var\(--pet-ui-field-bg\)\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-empty', [
 			/margin:\s*0;/,
@@ -307,12 +307,14 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--compact .pet-ui-select-menu__trigger', [
 			/border-color:\s*var\(--pet-ui-border\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-raised\)\s*74%,\s*transparent\);/,
 			/box-shadow:\s*none;/,
+		]);
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--compact .pet-ui-select-menu__trigger', [
+			/background/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu__trigger:hover:not(:disabled),\n.pet-ui-select-menu__trigger:active:not(:disabled),\n.pet-ui-select-menu__trigger:focus-visible,\n.pet-ui-select-menu__trigger[aria-expanded="true"]', [
 			/border-color:\s*var\(--pet-ui-border-strong\);/,
-			/background:\s*var\(--pet-ui-surface-raised\);/,
+			/background:\s*var\(--pet-ui-surface-hover\);/,
 			/box-shadow:\s*var\(--pet-ui-focus-ring\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-field', [

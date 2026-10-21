@@ -259,7 +259,7 @@ describe('chat styles contract', () => {
     expectRuleContainsFrom(styles, '.pet-ui-search-input', [
       /min-height:\s*var\(--pet-ui-search-input-min-height,\s*38px\);/,
       /border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
-      /background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*82%,\s*var\(--pet-ui-surface-soft\)\s*18%\)\);/,
+      /background:\s*var\(--pet-ui-search-input-bg,\s*var\(--pet-ui-field-bg\)\);/,
     ]);
     expectRuleContains(/}\s*\.pet-chat-history__search-summary/, [
       /padding:\s*0\s+2px;/,

@@ -269,7 +269,7 @@
   padding: var(--pet-ui-search-input-padding, 0 13px);
   border: 1px solid var(--pet-ui-search-input-border, var(--pet-ui-border));
   border-radius: var(--pet-ui-search-input-radius, var(--pet-ui-radius-control));
-  background: var(--pet-ui-search-input-bg, color-mix(in srgb, var(--pet-ui-surface) 82%, var(--pet-ui-surface-soft) 18%));
+  background: var(--pet-ui-search-input-bg, var(--pet-ui-field-bg));
   color: var(--pet-ui-search-input-color, var(--pet-ui-text));
   font: inherit;
   font-size: var(--pet-ui-search-input-font-size, 13px);
@@ -753,7 +753,6 @@
 }
 .pet-ui-select-menu--compact .pet-ui-select-menu__trigger {
   border-color: var(--pet-ui-border);
-  background: color-mix(in srgb, var(--pet-ui-surface-raised) 74%, transparent);
   box-shadow: none;
 }
 .pet-ui-select-menu--quiet .pet-ui-select-menu__trigger {
@@ -788,7 +787,7 @@
 .pet-ui-select-menu__trigger:focus-visible,
 .pet-ui-select-menu__trigger[aria-expanded="true"] {
   border-color: var(--pet-ui-border-strong);
-  background: var(--pet-ui-surface-raised);
+  background: var(--pet-ui-surface-hover);
   box-shadow: var(--pet-ui-focus-ring);
   outline: none;
 }
