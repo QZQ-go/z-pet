@@ -1206,6 +1206,7 @@ pub(crate) enum PreparedOperation {
     History(history::PreparedHistoryOperation),
 }
 impl PreparedOperation {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> Value {
         match self {
             Self::File(operation) => operation.execute(cancelled),
