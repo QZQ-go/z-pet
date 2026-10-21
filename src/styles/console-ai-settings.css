@@ -28,10 +28,14 @@
   line-height: 1.45;
 }
 
+/* details 元素的 grid gap 只作用于 summary 与匿名内容槽两个盒子之间，
+   不能分隔其余子项；折叠区间距一律改用兄弟 margin 表达。 */
 .pet-ai-diagnostic-details {
-  display: grid;
-  gap: 10px;
   min-width: 0;
+  margin-top: 10px;
+}
+
+.pet-ai-diagnostic-details[open] > * + * {
   margin-top: 10px;
 }
 
@@ -1224,9 +1228,8 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
   line-height: 1.3;
 }
 
-.pet-ai-config-discovery__diagnostic {
-  display: grid;
-  gap: 4px;
+.pet-ai-config-discovery__diagnostic > * + * {
+  margin-top: 4px;
 }
 
 /* ZP-2026-0088：批量启用候选与刷新动作并排，窄宽度换行。 */
@@ -1281,18 +1284,38 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
   overflow-wrap: anywhere;
 }
 
-.pet-ai-config-manual-models {
-  display: grid;
-  gap: 10px;
-}
-
-.pet-ai-config-manual-models summary {
+/* 「快速添加 / 手动添加」是同级的两条模型添加路径：summary 统一中性样式，
+   内容间距由 __body 普通网格容器承担（details 自身的 grid gap 不能分隔子项）。 */
+.pet-ai-model-sources > summary,
+.pet-ai-config-manual-models > summary {
+  width: fit-content;
+  padding: 8px 0;
   cursor: pointer;
-  color: var(--pet-ui-content-secondary);
+  border-radius: 6px;
+  color: var(--pet-ui-content-primary);
   font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
+}
+
+.pet-ai-model-sources > summary:hover,
+.pet-ai-config-manual-models > summary:hover {
+  color: var(--pet-ui-accent-hover);
+}
+
+.pet-ai-model-sources > summary:focus-visible,
+.pet-ai-config-manual-models > summary:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.pet-ai-model-sources__body,
+.pet-ai-config-manual-models__body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 4px;
 }
 
 .pet-ai-config-model-list {
@@ -1365,9 +1388,11 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
 }
 
 .pet-ai-config-model-item__advanced {
-  display: grid;
-  gap: 8px;
   margin-top: 4px;
+}
+
+.pet-ai-config-model-item__advanced[open] > * + * {
+  margin-top: 8px;
 }
 
 .pet-ai-config-model-item__advanced summary {
@@ -1382,7 +1407,6 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
 
 .pet-ai-config-model-item__advanced .pet-ai-config-mini-field {
   max-width: 360px;
-  padding-top: 8px;
 }
 
 .pet-ai-config-model-box__header {
@@ -1467,19 +1491,6 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
-.pet-ai-model-sources > summary {
-  padding: 10px 0;
-  color: var(--pet-ui-accent-hover);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.pet-ai-model-sources[open] {
-  display: grid;
-  gap: 10px;
-}
-
 
 .pet-ai-config-model-item + .pet-ai-config-model-item {
   border-top: 1px solid var(--pet-ui-border);

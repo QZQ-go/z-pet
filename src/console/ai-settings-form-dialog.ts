@@ -383,6 +383,7 @@ function renderAiSettingsModelEditor({
 				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
 				<ul class="pet-ai-config-model-list" data-ai-model-list>${modelRows}</ul>
 				${mode !== "edit" ? `<details class="pet-ai-model-sources" data-ai-model-sources open><summary>快速添加</summary>
+				<div class="pet-ai-model-sources__body">
 				<input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-candidate-search type="search" aria-label="搜索模型" placeholder="搜索模型名称或 ID" />
 				<div class="pet-ai-config-recommended-models" data-ai-recommended-models>
 					<small class="pet-ai-config-model-catalog-note">内置推荐 · 目录 ${escapeHtml(AI_RECOMMENDED_MODEL_CATALOG_REVISION)} · 未逐一验证，以服务端实际可用为准。</small>
@@ -402,12 +403,15 @@ function renderAiSettingsModelEditor({
 					discovery: aiSettings.discovery,
 				})}
 				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
+				</div>
 				</details><details class="pet-ai-config-manual-models" data-ai-manual-models open>
 					<summary>手动添加模型 ID</summary>
-					<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未验证”状态，可用连接测试确认真实可用性。</small>
-					<div class="pet-ai-config-model-entry">
-						<textarea id="console-ai-model-entry" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-add>添加</button>
+					<div class="pet-ai-config-manual-models__body">
+						<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未验证”状态，可用连接测试确认真实可用性。</small>
+						<div class="pet-ai-config-model-entry">
+							<textarea id="console-ai-model-entry" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-add>添加</button>
+						</div>
 					</div>
 				</details>
 				` : ""}
