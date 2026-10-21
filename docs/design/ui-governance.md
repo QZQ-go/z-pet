@@ -72,7 +72,7 @@ window-chrome.css
 
 `tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset/media-stage`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`action-solid/solid-hover/solid-pressed`、`on-action`、`status-danger/success/warning`、`code-surface/code-text`、overlay / scrim、field、focus 和 shadow token（含独立的 `shadow-tooltip`）。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。实心图标操作（如聊天发送 / 停止）使用 `action-solid` 三档底色搭配 `on-action` 文字；`code-surface` / `code-text` 是双主题同值的深底浅字代码配对，tooltip 阴影为独立 token，不从内容色派生。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供；`:root[data-pet-theme="dark"]` 提供同一 canonical key 闭集的暖中性深色值。深色中亮青绿用于文本与焦点，实心主操作使用独立的较深 `action-primary` 底色搭配白色 `on-action`，不能把亮色文本直接当作按钮底色。主题偏好在应用级保存，不写入套组或 `.zpet`。运行时仅改变根 `data-pet-theme`，`color-scheme` 限定 `#app` 子树，html / body / #app 背景保持透明；2026-10-13 的浏览器、原生九视图、透明合成和剩余 surface 验收见 [UI 架构收敛验收报告](../material/reports/ui-architecture-acceptance-2026-10-13.md)；0097.4 与 .5 已完成本轮可验收范围，正式供应商 / 备份恢复 / DComp 保持非目标。
 
-普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、选择菜单、聊天快捷操作和浮动入口。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
+普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、菜单项、聊天快捷操作和浮动入口。表单型字段（text input / textarea / search input / select trigger）属于例外：hover 不改变底色，交互反馈由边界加深与 focus ring 承担。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
 
 稳定 token 语义包括：
 
@@ -151,7 +151,7 @@ window-chrome.css
 - `pet-ui-description-list`：概览 / 详情弹窗的键值行（`dl > div > dt + dd`），标签列 + 值列 + 行间 hairline，窄窗口折成单列堆叠；AI 连接概览与套组详情是当前消费者，新只读信息弹窗直接复用，不再自造双列统计网格。
 - `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航；已选项也应保留独立可见的键盘焦点。
 - `pet-ui-search-field`：搜索框图标槽外壳——`.pet-ui-search-field` 容器 + `.pet-ui-search-field__icon` 放大镜 + 内部 `.pet-ui-search-input`，控制台与工具弹窗搜索框的统一形态（ZP-2026-0133）。
-- `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。trigger 静态底色与 field token 一致（light 白）；hover / active / focus / 展开态统一为中性 `--pet-ui-surface-hover` 底 + `--pet-ui-border-strong` 边（ZP-2026-0133），不再有独立的半透明底色配方。
+- `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。trigger 静态底色与 field token 一致（light 白）；hover / active / focus / 展开态只加深边界（`--pet-ui-border-strong`）并保留 `--pet-ui-focus-ring`，不铺底色，与同族 text input / search input 的 hover 行为一致（2026-10-21 维护者修订 ZP-2026-0133 的中性底配方，理由见下条）。`--quiet` 变体静态无底无框，仍保留 hover / 展开态的 `--pet-ui-surface-soft` 弱包裹。
 - `pet-ui-pagination`：结果列表浏览状态的分页控件——hairline 外框 + surface 底的整体容器，chevron 翻页 + 可点击页码（窗口化 + 省略号），当前页用共享选中色；当前消费者是图片库网格状态行，动作编辑器的 `pet-action-editor-pagination` 是历史副本，后续应迁入共享控件而不是继续分叉。
 - `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。紧凑窗口使用 `pet-ui-secondary-window--compact`，不再在多个页面复制同一密度变量。
 

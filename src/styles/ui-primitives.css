@@ -805,12 +805,14 @@
   outline: var(--pet-ui-focus-outline);
   outline-offset: -1px;
 }
+/* field 家族契约：select trigger 与同排的 text input / search input 同形，交互态只加深边界并保留
+   focus ring，不铺底色（2026-10-21 维护者修订 ZP-2026-0133 的 trigger 中性底配方）；按钮、菜单项、
+   列表行等动作类控件的 hover 中性底不受影响。 */
 .pet-ui-select-menu__trigger:hover:not(:disabled),
 .pet-ui-select-menu__trigger:active:not(:disabled),
 .pet-ui-select-menu__trigger:focus-visible,
 .pet-ui-select-menu__trigger[aria-expanded="true"] {
   border-color: var(--pet-ui-border-strong);
-  background: var(--pet-ui-surface-hover);
   box-shadow: var(--pet-ui-focus-ring);
   outline: none;
 }

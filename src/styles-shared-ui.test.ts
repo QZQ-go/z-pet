@@ -333,8 +333,11 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu__trigger:hover:not(:disabled),\n.pet-ui-select-menu__trigger:active:not(:disabled),\n.pet-ui-select-menu__trigger:focus-visible,\n.pet-ui-select-menu__trigger[aria-expanded="true"]', [
 			/border-color:\s*var\(--pet-ui-border-strong\);/,
-			/background:\s*var\(--pet-ui-surface-hover\);/,
 			/box-shadow:\s*var\(--pet-ui-focus-ring\);/,
+		]);
+		// field 家族契约：select trigger 交互态不铺底色，与 text input / search input 的 hover 一致。
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-select-menu__trigger:hover:not(:disabled),\n.pet-ui-select-menu__trigger:active:not(:disabled),\n.pet-ui-select-menu__trigger:focus-visible,\n.pet-ui-select-menu__trigger[aria-expanded="true"]', [
+			/background/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-field', [
 			/display:\s*grid;/,
