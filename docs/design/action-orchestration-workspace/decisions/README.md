@@ -28,7 +28,8 @@
 | [0020](./0020-explicit-state-group-picker.md) | 移除页面标题，状态组选择器显性 pill 化 | accepted / partial superseded by 0021、0023 | 2026-10-20 |
 | [0021](./0021-state-group-picker-canvas-context-bar.md) | 状态组 pill 移入画布上下文条，窗口控件行只留命令入口 | accepted / partial superseded by 0022、0023 | 2026-10-20 |
 | [0022](./0022-canvas-floating-gear-menu.md) | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 | accepted / partial superseded by 0023 | 2026-10-20 |
-| [0023](./0023-state-group-picker-canvas-toolbar.md) | 状态组选择器与齿轮并排，采用小圆角下拉框 | accepted | 2026-10-20 |
+| [0023](./0023-state-group-picker-canvas-toolbar.md) | 状态组选择器与齿轮并排，采用小圆角下拉框 | accepted / partial superseded by 0024 | 2026-10-20 |
+| [0024](./0024-canvas-pending-notices.md) | 画布待处理事项收进右下角警告弹层 | accepted | 2026-10-21 |
 
 ## 状态
 

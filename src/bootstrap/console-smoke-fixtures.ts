@@ -203,6 +203,15 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 		preferences.suiteLibrary.suites.push(actionTemplateSuite);
 		preferences.suiteLibrary.activeSuiteId = actionTemplateSuite.id;
 	}
+	if (scenario === "blueprint-notices") {
+		const triggerBindings = template.triggerBindings;
+		if (!triggerBindings) throw new Error("smoke blueprint fixture missing trigger bindings");
+		triggerBindings["ai.expression.shy"] = null;
+		triggerBindings["ai.presence.thinking"] = null;
+		const feedbackGroup = template.actionGroupsV2?.groups.find((group) => group.behavior.stateGroupId === "user-feedback");
+		if (!feedbackGroup) throw new Error("smoke blueprint fixture missing user-feedback group");
+		for (const material of feedbackGroup.visual.materialPool.materials) material.enabled = false;
+	}
 
 	// ZP-2026-0070：legacy localStorage 不再自动采集，smoke 种子直接写 sandbox canonical。
 	const repository = createBrowserSandboxPreferencesRepository({ storage, eventTarget: null });
@@ -223,9 +232,9 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 
 export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId, dark = false) {
 	const storage = createConsoleSmokeStorage();
-	// 套组、图库和动作模板场景、dark 主题，以及无 scenario 的默认
+	// 套组、图库、动作模板和蓝图场景、dark 主题，以及无 scenario 的默认
 	// smoke 视图都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
-	if (scenario === undefined || scenario === "suite-list" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || dark) {
+	if (scenario === undefined || scenario === "suite-list" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario === "blueprint-notices" || dark) {
 		await seedPreferences(storage, scenario, dark);
 	}
 	const aiCredentialStore = createMemoryAiCredentialStore();

@@ -628,7 +628,23 @@ Wave 1 以后如需真实业务投影，优先增加独立的 workflow view mode
 | `820x620` | 覆盖侧栏模式下齿轮、上下文条、inspector 位置稳定，无横向溢出 |
 | `560x420` | 齿轮收缩为 28px，inspector top 88 > 齿轮 bottom 80；上下文条右端 516 < 齿轮左缘 524；无横向溢出 |
 
+> 2026-10-21 更新：上表 `820x620` / `560x420` 行里的画布上下文条约定已由 [0024](../../design/action-orchestration-workspace/decisions/0024-canvas-pending-notices.md) 替代，未绑定触发不再留在预览右侧。
+
 截图仅本机临时产物，不提交。
+
+### 画布待处理事项弹层迭代记录（2026-10-21，DPR 2，headless Chromium，真实控制台入口）
+
+维护者实机评审指出未绑定触发不适合在预览右侧整排展开：它们不是常驻的实时状态，而是可聚合的配置提醒。处理方式：删除 `pet-action-workflow__canvas-context` 与 `__unbound-triggers`，当前状态组的未绑定触发与动作 warning / danger 状态聚合为画布视口右下角带数量角标的警告按钮（`pet-action-workflow__notices`，right / bottom 20px，z-index 7）；点击后向上展开非模态「待处理事项」面板，分「未绑定触发」与「动作提醒」两组，条目点击关闭面板并打开对应 Inspector，焦点进入绑定选择器或属性卡。面板支持 Escape 返回触发按钮、外点关闭、状态组切换重建；全部解决后入口整体隐藏。长期规则见 [0024](../../design/action-orchestration-workspace/decisions/0024-canvas-pending-notices.md)。
+
+复验结果（`?view=console-smoke&scenario=blueprint-notices&section=blueprint&sidebar=expanded`，本轮新增的隔离场景）：
+
+| 尺寸 | 观察 |
+| --- | --- |
+| `1100x760` | 收起态只有右下角 `3` 项警告按钮（未绑定触发 2 + 动作提醒 1）；面板 `(758,433)-(1080,698)` 在视口内，与缩放工具、新增动作组、预览卡无重叠；workspace clientWidth / scrollWidth 880/880 |
+| `820x620` | 面板 `(478,293)-(800,558)` 在视口内；Inspector 打开后底边与警告按钮顶边相接 2px（按钮 z-index 7 高于 Inspector 的 3，观感为贴合）；workspace 820/820 |
+| `560x420` | 面板 `(222,91)-(544,356)` 在视口内，与底部新增动作组按钮留 4px；workspace 560/560，无横向溢出 |
+
+三个尺寸均无控制台报错；Escape 关闭并回到触发按钮、外点关闭、Tab 从按钮进入首条目、切到无待处理事项的状态组后整体隐藏均通过，面板展开时缩放 / 重置与新增动作组仍可命中。窄容器下原先的面板偏移会压住新增动作组按钮顶缘 4px，本轮把 `@container (max-width: 620px)` 里的面板偏移由 8px 提到 16px 修正。截图仅本机临时产物，不提交。
 
 ## 风险与待决策项
 

@@ -72,6 +72,15 @@ function selectAction(root: HTMLElement, actionGroupId = 'feedback-head-pat'): v
 	node!.click();
 }
 
+function openNotices(root: HTMLElement): HTMLElement {
+	const trigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-notices-trigger]');
+	expect(trigger).not.toBeNull();
+	trigger!.click();
+	const panel = root.querySelector<HTMLElement>('[data-action-workflow-notices-panel]');
+	expect(panel?.hidden).toBe(false);
+	return panel!;
+}
+
 function gesture(target: EventTarget, type: string, scale: number): Event {
 	const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: 220, clientY: 130 });
 	target.dispatchEvent(event);
@@ -1483,10 +1492,13 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 				triggerEvents.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
 			});
 
+			openNotices(root);
 			root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]')!.click();
 			const menu = root.querySelector<HTMLElement>('[data-action-workflow-bind-target-menu]')!;
 			expect(menu.querySelectorAll('.pet-ui-select-menu__group-label').length).toBeGreaterThanOrEqual(2);
-			menu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!.click();
+			const menuTrigger = menu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+			expect(document.activeElement).toBe(menuTrigger);
+			menuTrigger.click();
 			menu.querySelector<HTMLButtonElement>('[data-select-menu-option][data-select-menu-value="feedback-shy"]')!.click();
 			const proxy = root.querySelector<HTMLSelectElement>('[data-action-workflow-bind-target]')!;
 			expect(proxy.value).toBe('feedback-shy');
@@ -1613,6 +1625,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			triggerEvents.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
 		});
 
+		openNotices(root);
 		const unavailableLabel = root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]');
 		expect(unavailableLabel).not.toBeNull();
 		unavailableLabel!.click();
@@ -1622,6 +1635,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(bindTarget?.value).toBe('feedback-head-pat');
 		expect(bindTarget?.querySelectorAll('optgroup').length).toBeGreaterThanOrEqual(2);
 		expect(root.querySelector('[data-action-workflow-inspector]')?.getAttribute('data-action-workflow-selected')).toBe('trigger');
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-notices-panel]')?.hidden).toBe(true);
 
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-bind-trigger="pet-click.head"]')?.click();
 		expect(triggerEvents).toEqual([{
@@ -1636,28 +1650,81 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('keeps unbound trigger entries in the canvas context bar and refreshes them across state groups', () => {
+	it('keeps unbound triggers in the bottom notice panel and refreshes them across state groups', () => {
 		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
 		const { root, cleanup } = mountEditableDemo({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
 		});
 
-		const contextBar = root.querySelector<HTMLElement>('[data-action-workflow-canvas-context]')!;
-		const unbound = contextBar.querySelector<HTMLElement>('[data-action-workflow-unbound-triggers]')!;
-		expect(unbound.hidden).toBe(false);
-		expect(unbound.textContent).toContain('摸头');
-		expect(root.querySelector('[data-action-workflow-graph-viewport] [data-action-workflow-unbound-triggers]')).toBeNull();
+		const notices = root.querySelector<HTMLElement>('[data-action-workflow-notices]')!;
+		expect(notices.hidden).toBe(false);
+		expect(openNotices(root).textContent).toContain('摸头');
+		expect(root.querySelector('[data-action-workflow-graph-viewport] [data-action-workflow-notices]')).toBeNull();
 
 		const select = root.querySelector<HTMLSelectElement>('[data-action-workflow-canvas-toolbar] [data-action-workflow-state-select]')!;
 		select.value = 'idle';
 		select.dispatchEvent(new Event('change', { bubbles: true }));
 
-		const refreshed = root.querySelector<HTMLElement>('[data-action-workflow-canvas-context] [data-action-workflow-unbound-triggers]')!;
+		const refreshed = root.querySelector<HTMLElement>('[data-action-workflow-notices]')!;
 		expect(refreshed.hidden).toBe(true);
 		expect(refreshed.textContent).not.toContain('摸头');
+		expect(refreshed.querySelector<HTMLElement>('[data-action-workflow-notices-panel]')?.hidden).toBe(true);
 
 		cleanup();
+	});
+
+	it('aggregates action warnings, dismisses the panel, and opens the action inspector', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const data = createActionWorkflowPreviewData({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
+		const warningAction = group.actions[0]!;
+		warningAction.tone = 'warning';
+		warningAction.statusLabel = '无素材';
+		warningAction.materialCount = 2;
+		warningAction.enabledCount = 0;
+		const expectedCount = group.chains.filter((chain) => !chain.trigger.bound).length
+			+ group.actions.filter((action) => action.tone === 'warning' || action.tone === 'danger').length;
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
+		const cleanup = mountActionWorkflowWorkspace(root, data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
+		cleanups.push(cleanup);
+		document.body.append(root);
+		try {
+			const trigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-notices-trigger]')!;
+			expect(trigger.getAttribute('aria-label')).toBe(`查看 ${expectedCount} 项待处理事项`);
+			expect(root.querySelector<HTMLElement>('[data-action-workflow-notices-count]')?.textContent).toBe(String(expectedCount));
+			const panel = openNotices(root);
+			expect(panel.textContent).toContain('未绑定触发');
+			expect(panel.textContent).toContain('动作提醒');
+			expect(panel.textContent).toContain(warningAction.name);
+			expect(panel.textContent).toContain('没有启用素材');
+
+			panel.querySelector<HTMLButtonElement>('button')!.dispatchEvent(new KeyboardEvent('keydown', {
+				key: 'Escape', bubbles: true, cancelable: true,
+			}));
+			expect(panel.hidden).toBe(true);
+			expect(trigger.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(trigger);
+
+			openNotices(root);
+			document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+			expect(panel.hidden).toBe(true);
+
+			openNotices(root);
+			panel.querySelector<HTMLButtonElement>(`[data-action-workflow-notice-action="${warningAction.id}"]`)!.click();
+			expect(panel.hidden).toBe(true);
+			const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+			expect(inspector.getAttribute('data-action-workflow-selected')).toBe('action');
+			expect(inspector.textContent).toContain(warningAction.name);
+			expect(document.activeElement).toBe(inspector.querySelector('[data-action-workflow-inspector-close]'));
+		} finally {
+			root.remove();
+			cleanup();
+		}
 	});
 
 	it('binds the scheduler free-activity pool inline from an unbound pool edge', () => {
@@ -1672,6 +1739,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		});
 
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-route-state="free-activity"]')?.click();
+		openNotices(root);
 		const unavailablePoolEdge = root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable]');
 		expect(unavailablePoolEdge).not.toBeNull();
 		unavailablePoolEdge!.click();

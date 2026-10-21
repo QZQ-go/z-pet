@@ -644,15 +644,6 @@
 	display: contents;
 }
 
-.pet-action-workflow__unbound-triggers {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-	font-size: 12px;
-	color: var(--pet-ui-text-muted);
-}
-
 .pet-action-workflow__disconnected-label {
 	position: absolute;
 	font-size: 12px;
@@ -1854,35 +1845,188 @@ button.pet-action-workflow__node:focus-visible {
 	transform: none;
 }
 
-/* Floating cards never claim a canvas column: the live preview docks over the canvas' top-left
-   corner so the fitted graph can keep the full width, and the inspector appears on the right. */
-/* 未绑定触发留在预览右侧，并为完整的右上角工具组留出安全区。 */
-.pet-action-workflow__canvas-context {
+.pet-action-workflow__notices {
 	position: absolute;
-	z-index: 3;
-	top: 12px;
-	left: 324px;
-	right: 180px;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-width: 0;
+	right: 20px;
+	bottom: 20px;
+	z-index: 7;
+	width: 320px;
+	max-width: calc(100% - 40px);
 	pointer-events: none;
 }
 
-.pet-action-workflow__canvas-context :is(button, select) {
+.pet-action-workflow__notices-trigger {
+	--pet-ui-icon-button-size: 34px;
+	position: relative;
+	display: grid;
+	margin-left: auto;
+	border: 1px solid color-mix(in srgb, var(--pet-ui-status-warning) 30%, var(--pet-ui-border));
+	border-radius: 50%;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-status-warning);
 	pointer-events: auto;
+}
+
+.pet-action-workflow__notices-trigger:hover:not(:disabled),
+.pet-action-workflow__notices-trigger[aria-expanded="true"] {
+	border-color: var(--pet-ui-status-warning);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-status-warning);
+}
+
+.pet-action-workflow__notices-trigger:focus-visible {
+	border-color: var(--pet-ui-accent);
+	outline: 2px solid var(--pet-ui-accent);
+	outline-offset: 2px;
+}
+
+.pet-action-workflow__notices-trigger > svg {
+	width: 17px;
+	height: 17px;
+}
+
+.pet-action-workflow__notices-count {
+	position: absolute;
+	top: -5px;
+	right: -5px;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 4px;
+	border: 2px solid var(--pet-ui-surface);
+	border-radius: 999px;
+	background: var(--pet-ui-status-warning);
+	color: var(--pet-ui-on-action);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+.pet-action-workflow__notices-panel {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 8px);
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-height: min(420px, calc(100vh - 120px));
+	overflow: hidden;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 10px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-text);
+	pointer-events: auto;
+}
+
+.pet-action-workflow__notices-header {
+	display: flex;
+	flex: none;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 11px 12px;
+	border-bottom: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-workflow__notices-header h2 {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__notices-header > span {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__notices-list {
+	min-height: 0;
+	padding: 6px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+
+.pet-action-workflow__notices-group + .pet-action-workflow__notices-group {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-workflow__notices-group h3 {
+	margin: 0;
+	padding: 4px 8px;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.pet-action-workflow__notices-group ul {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pet-action-workflow__notice-item {
+	--pet-ui-control-min-height: 44px;
+	width: 100%;
+	min-width: 0;
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 7px 8px;
+	border-radius: 6px;
+	text-align: left;
+	white-space: normal;
+}
+
+.pet-action-workflow__notice-item-copy {
+	display: grid;
+	flex: 1;
+	gap: 2px;
+	min-width: 0;
+}
+
+.pet-action-workflow__notice-item-copy strong {
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__notice-item-copy > span {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__notice-item[data-tone="warning"] .pet-action-workflow__notice-item-detail {
+	color: var(--pet-ui-status-warning);
+}
+
+.pet-action-workflow__notice-item[data-tone="danger"] .pet-action-workflow__notice-item-detail {
+	color: var(--pet-ui-status-danger);
+}
+
+.pet-action-workflow__notice-item-arrow {
+	flex: none;
+	color: var(--pet-ui-text-muted);
+	font-size: 18px;
 }
 
 .pet-action-workflow__canvas-toolbar .pet-action-workflow__state-nav {
 	align-items: center;
 }
 
-.pet-action-workflow__unbound-triggers .pet-ui-button {
-	--pet-ui-control-min-height: 26px;
-	font-size: 12px;
-}
-
+/* Floating cards never claim a canvas column: the live preview docks over the canvas' top-left
+   corner so the fitted graph can keep the full width, and the inspector appears on the right. */
 .pet-action-workflow__live-preview,
 .pet-action-workflow__inspector-host {
 	position: absolute;
@@ -1990,7 +2134,6 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__live-preview,
 	.pet-action-workflow__inspector-host { width: 270px; }
 	.pet-action-workflow__live-stage { height: 150px; }
-	.pet-action-workflow__canvas-context { left: 294px; }
 }
 
 @container (max-width: 620px) {
@@ -2002,7 +2145,10 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__live-stage { height: 120px; }
 	.pet-action-workflow__canvas-tools { left: 16px; bottom: 16px; }
 	.pet-action-workflow__create-action-anchor { bottom: 16px; }
-	.pet-action-workflow__canvas-context { top: 44px; left: 268px; right: 8px; }
+	.pet-action-workflow__notices { right: 16px; bottom: 16px; max-width: calc(100% - 32px); }
+	/* 窄容器里新增动作组占到距底部 60px，面板抬高 8px 让开它的顶缘。 */
+	.pet-action-workflow__notices-panel { bottom: calc(100% + 16px); }
+	.pet-action-workflow__notices-trigger { --pet-ui-icon-button-size: 32px; }
 	.pet-action-workflow__canvas-toolbar { top: 8px; right: 8px; }
 	.pet-action-workflow__state-menu-trigger { --pet-ui-menu-trigger-size: 28px; }
 	.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger { --pet-ui-menu-trigger-size: 28px; }

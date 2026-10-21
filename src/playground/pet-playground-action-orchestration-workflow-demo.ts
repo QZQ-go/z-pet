@@ -376,13 +376,28 @@ function renderCanvasToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowS
 	</div>`;
 }
 
-function renderCanvasContext(group: WorkflowStateGroup): string {
-	return `<div class="pet-action-workflow__canvas-context" data-action-workflow-canvas-context>${renderUnboundTriggers(group)}</div>`;
-}
-
-function renderUnboundTriggers(group: WorkflowStateGroup): string {
+function renderCanvasNotices(group: WorkflowStateGroup): string {
 	const unbound = group.chains.filter((chain) => !chain.trigger.bound);
-	return `<div class="pet-action-workflow__unbound-triggers" aria-label="未绑定触发入口" data-action-workflow-unbound-triggers${unbound.length ? '' : ' hidden'}><span>未绑定触发</span>${unbound.map((chain) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edge-unavailable="${chain.id}" data-action-workflow-edge-trigger="${chain.trigger.id}" aria-label="绑定触发：${chain.trigger.name}">${chain.trigger.name}</button>`).join('')}</div>`;
+	const actionWarnings = group.actions.filter((action) => action.tone === 'warning' || action.tone === 'danger');
+	const count = unbound.length + actionWarnings.length;
+	return `<div class="pet-action-workflow__notices" data-action-workflow-notices${count ? '' : ' hidden'}>
+		<button type="button" class="pet-ui-icon-button pet-action-workflow__notices-trigger" aria-label="查看 ${count} 项待处理事项" title="待处理事项 · ${count}" aria-expanded="false" aria-controls="action-workflow-notices-panel" data-action-workflow-notices-trigger>
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+			<span class="pet-action-workflow__notices-count" data-action-workflow-notices-count aria-hidden="true">${count > 99 ? '99+' : count}</span>
+		</button>
+		<section class="pet-action-workflow__notices-panel" id="action-workflow-notices-panel" aria-labelledby="action-workflow-notices-title" data-action-workflow-notices-panel hidden>
+			<header class="pet-action-workflow__notices-header"><h2 id="action-workflow-notices-title">待处理事项</h2><span>${escapeHtml(group.navLabel)} · ${count} 项</span></header>
+			<div class="pet-action-workflow__notices-list">
+				${unbound.length ? `<section class="pet-action-workflow__notices-group" aria-label="未绑定触发"><h3>未绑定触发 · ${unbound.length}</h3><ul>${unbound.map((chain) => `<li><button type="button" class="pet-ui-button pet-ui-button--ghost pet-action-workflow__notice-item" data-action-workflow-edge-unavailable="${escapeHtml(chain.id)}" data-action-workflow-edge-trigger="${escapeHtml(chain.trigger.id)}" aria-label="处理未绑定触发：${escapeHtml(chain.trigger.name)}"><span class="pet-action-workflow__notice-item-copy"><strong>${escapeHtml(chain.trigger.name)}</strong><span>尚未绑定动作组</span></span><span class="pet-action-workflow__notice-item-arrow" aria-hidden="true">›</span></button></li>`).join('')}</ul></section>` : ''}
+				${actionWarnings.length ? `<section class="pet-action-workflow__notices-group" aria-label="动作提醒"><h3>动作提醒 · ${actionWarnings.length}</h3><ul>${actionWarnings.map((action) => {
+					const detail = action.statusLabel === '无素材'
+						? action.materialCount > 0 ? '没有启用素材' : '尚未配置素材'
+						: action.templateFailureReason || action.statusLabel;
+					return `<li><button type="button" class="pet-ui-button pet-ui-button--ghost pet-action-workflow__notice-item" data-action-workflow-notice-action="${escapeHtml(action.id)}" data-tone="${action.tone}" aria-label="查看${escapeHtml(action.name)}：${escapeHtml(action.statusLabel)}"><span class="pet-action-workflow__notice-item-copy"><strong>${escapeHtml(action.name)}</strong><span class="pet-action-workflow__notice-item-detail">${escapeHtml(detail)}</span></span><span class="pet-action-workflow__notice-item-arrow" aria-hidden="true">›</span></button></li>`;
+				}).join('')}</ul></section>` : ''}
+			</div>
+		</section>
+	</div>`;
 }
 
 function renderCanvasTools(zoom: number): string {
@@ -879,7 +894,7 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
 					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom, null, editable)}</div>
 					${renderCanvasToolbar(data, group)}
-					${renderCanvasContext(group)}
+					${renderCanvasNotices(group)}
 					${renderCanvasTools(zoom)}
 					${renderCreateActionAffordance(group)}
 					${renderRuntimePreview()}
@@ -1266,7 +1281,7 @@ function setupActionWorkflowInteraction(
 		for (const option of canvasToolbar.querySelectorAll<HTMLElement>('[data-action-workflow-state-option]')) {
 			option.setAttribute('aria-selected', String(option.dataset.actionWorkflowStateOption === stateGroupId));
 		}
-		host.querySelector<HTMLElement>('[data-action-workflow-canvas-context] [data-action-workflow-unbound-triggers]')!.outerHTML = renderUnboundTriggers(currentGroup());
+		host.querySelector<HTMLElement>('[data-action-workflow-notices]')!.outerHTML = renderCanvasNotices(currentGroup());
 		for (const route of host.querySelectorAll<HTMLElement>('[data-action-workflow-route-state]')) {
 			route.classList.toggle('is-current', route.dataset.actionWorkflowRouteState === stateGroupId);
 		}
@@ -1379,11 +1394,31 @@ function setupActionWorkflowInteraction(
 		}
 	};
 
+	const closeCanvasNotices = (restoreFocus = false): void => {
+		const container = host.querySelector<HTMLElement>('[data-action-workflow-notices]');
+		const trigger = container?.querySelector<HTMLButtonElement>('[data-action-workflow-notices-trigger]');
+		const panel = container?.querySelector<HTMLElement>('[data-action-workflow-notices-panel]');
+		if (!trigger || !panel || panel.hidden) return;
+		panel.hidden = true;
+		trigger.setAttribute('aria-expanded', 'false');
+		if (restoreFocus) trigger.focus({ preventScroll: true });
+	};
+	const focusNoticeDestination = (): void => {
+		const target = inspectorHost.querySelector<HTMLElement>('[data-action-workflow-bind-target-menu] [data-select-menu-trigger]')
+			?? inspectorHost.querySelector<HTMLElement>('[data-action-workflow-bind-pool]')
+			?? inspectorHost.querySelector<HTMLElement>('[data-action-workflow-inspector-close]');
+		target?.focus({ preventScroll: true });
+	};
+	const handleCanvasNoticesOutside = (event: Event): void => {
+		const container = host.querySelector<HTMLElement>('[data-action-workflow-notices]');
+		if (container && event.target instanceof Node && !container.contains(event.target)) closeCanvasNotices();
+	};
+
 	const handleClick = (event: Event): void => {
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-notices-trigger], [data-action-workflow-notice-action], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
 			: null;
 		if (!button) {
 			if (event.target instanceof Element && graphViewportFor(event.target)
@@ -1391,6 +1426,20 @@ function setupActionWorkflowInteraction(
 			return;
 		}
 		if (!host.contains(button)) return;
+		if ('actionWorkflowNoticesTrigger' in button.dataset) {
+			const panel = host.querySelector<HTMLElement>('[data-action-workflow-notices-panel]');
+			if (!panel) return;
+			if (!panel.hidden) {
+				closeCanvasNotices(true);
+				return;
+			}
+			workspaceMenu.close();
+			stateMenu.close();
+			closeEdgeContextMenu();
+			panel.hidden = false;
+			button.setAttribute('aria-expanded', 'true');
+			return;
+		}
 		if (button.dataset.actionWorkflowUnbindEdge !== undefined) {
 			const chain = edgeContextChainId
 				? currentGroup().chains.find((candidate) => candidate.id === edgeContextChainId)
@@ -1512,15 +1561,32 @@ function setupActionWorkflowInteraction(
 				label: select?.selectedOptions[0]?.textContent?.trim() ?? nextActionGroupId,
 			});
 			return;
+		} else if (button.dataset.actionWorkflowNoticeAction) {
+			const action = currentGroup().actions.find((candidate) => candidate.id === button.dataset.actionWorkflowNoticeAction);
+			if (!action) return;
+			closeCanvasNotices();
+			if (selectedNodeId !== action.id) inspectorHost.scrollTop = 0;
+			selectedNodeId = action.id;
+			renderInspectorSelection();
+			selectedPlaybackPending = true;
+			syncPlaybackControl();
+			renderCanvas();
+			revealSelectedNode();
+			persistWorkspaceState();
+			focusNoticeDestination();
+			return;
 		} else if (button.dataset.actionWorkflowEdgeUnavailable) {
 			const chain = currentGroup().chains.find((candidate) => candidate.id === button.dataset.actionWorkflowEdgeUnavailable);
 			if (!chain) return;
+			const fromNotices = button.closest('[data-action-workflow-notices]') !== null;
+			if (fromNotices) closeCanvasNotices();
 			selectedNodeId = chain.action.id;
 			renderInspectorSelection();
 			selectedPlaybackPending = true;
 			syncPlaybackControl();
 			renderCanvas();
 			persistWorkspaceState();
+			if (fromNotices) focusNoticeDestination();
 			return;
 		} else if (button.dataset.actionWorkflowRouteState) {
 			selectStateGroup(button.dataset.actionWorkflowRouteState as PetActionEditorStateGroupId);
@@ -1585,8 +1651,7 @@ function setupActionWorkflowInteraction(
 	let pinch: { scale: number; x: number; y: number } | null = null;
 	let suppressCanvasClick = false;
 	const graphViewportFor = (target: EventTarget | null): HTMLElement | null =>
-		target instanceof Element && !target.closest('.pet-action-workflow__unbound-triggers')
-			? target.closest<HTMLElement>('[data-action-workflow-graph-viewport]') : null;
+		target instanceof Element ? target.closest<HTMLElement>('[data-action-workflow-graph-viewport]') : null;
 	const finishCanvasDrag = (): void => {
 		const pointerId = drag?.pointerId;
 		if (drag?.active) suppressCanvasClick = true;
@@ -1731,6 +1796,12 @@ function setupActionWorkflowInteraction(
 			event.preventDefault();
 			return;
 		}
+		const noticesPanel = host.querySelector<HTMLElement>('[data-action-workflow-notices-panel]');
+		if (noticesPanel && !noticesPanel.hidden) {
+			closeCanvasNotices(true);
+			event.preventDefault();
+			return;
+		}
 		const material = host.querySelector<HTMLElement>('[data-action-workflow-material-preview]');
 		if (material && !material.hidden) {
 			material.hidden = true;
@@ -1756,6 +1827,8 @@ function setupActionWorkflowInteraction(
 	host.addEventListener('change', handleInspectorChange);
 	host.addEventListener('keydown', handleKeydown);
 	document.addEventListener('pointerdown', handleEdgeContextOutside, true);
+	document.addEventListener('pointerdown', handleCanvasNoticesOutside, true);
+	document.addEventListener('focusin', handleCanvasNoticesOutside);
 	canvasHost.addEventListener('pointerdown', handleCanvasPointerDown);
 	canvasHost.addEventListener('lostpointercapture', finishCanvasDrag);
 	canvasHost.addEventListener('click', handleCanvasClick, true);
@@ -1802,6 +1875,8 @@ function setupActionWorkflowInteraction(
 		host.removeEventListener('change', handleInspectorChange);
 		host.removeEventListener('keydown', handleKeydown);
 		document.removeEventListener('pointerdown', handleEdgeContextOutside, true);
+		document.removeEventListener('pointerdown', handleCanvasNoticesOutside, true);
+		document.removeEventListener('focusin', handleCanvasNoticesOutside);
 		canvasHost.removeEventListener('pointerdown', handleCanvasPointerDown);
 		canvasHost.removeEventListener('lostpointercapture', finishCanvasDrag);
 		canvasHost.removeEventListener('click', handleCanvasClick, true);

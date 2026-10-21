@@ -85,6 +85,14 @@ describe("console smoke scenarios", () => {
 			usage.dispatchEvent(new Event("change", { bubbles: true }));
 			expect(root.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(0);
 			expect(root.querySelector("[data-action-templates-detail]")?.textContent).toContain("已停用 / 仅预览");
+		} else if (scenario.id === "blueprint-notices") {
+			root.querySelector<HTMLButtonElement>("[data-action-workflow-notices-trigger]")!.click();
+			const panel = root.querySelector<HTMLElement>("[data-action-workflow-notices-panel]")!;
+			expect(panel.hidden).toBe(false);
+			expect(panel.textContent).toContain("AI 情绪 · 害羞");
+			expect(panel.textContent).toContain("等待回复思考");
+			expect(panel.textContent).toContain("动作提醒");
+			expect(panel.querySelector("[data-action-workflow-notice-action]")).not.toBeNull();
 		} else if (scenario.id === "ai-empty") {
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(0);
 			root.querySelector<HTMLButtonElement>('[data-ai-settings-form-open="create"]')!.click();

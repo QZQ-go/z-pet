@@ -12,7 +12,7 @@
 - 预览标题栏保持两个播放控制：节点刚选中且存在可执行绑定时，主按钮播放该节点的第一条线路；完成播放或直接触发线路后，主按钮恢复为重播最近一次试演；停止按钮保持独立。
 - 选中态和执行态是两个独立维度，必须使用不同视觉反馈。
 - 编辑器内常驻一个隔离 runtime；预览卡停靠在画布视口左上角，可折叠，节点仅展示静态状态或封面（见 [0014](./decisions/0014-preview-dock-top-left.md)）。
-- 窗口控件行已整体移除，蓝图成为画布全覆盖工作区，macOS 顶部系统行只保留红绿灯与侧栏开关；命令入口为浮动在画布视口右上角的齿轮按钮（白底细边框投影，z-index 高于按需 inspector），承接新增动作、重置和预览折叠命令，inspector 顶部下移为其让位；状态组选择器采用小圆角矩形，固定在齿轮左侧，同高并排组成右上角工具组；未绑定触发入口留在预览右侧并避让完整工具组，窄画布时下移（见 [0023](./decisions/0023-state-group-picker-canvas-toolbar.md)）；非静息状态组的画布底部另有浅色圆形“添加动作组”入口（见 [0011](./decisions/0011-blueprint-title-menu.md)、[0015](./decisions/0015-title-breadcrumb-and-end-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md)、[0022](./decisions/0022-canvas-floating-gear-menu.md)），缩放和重置保留在画布角落，不提供输入方式选择。画布铺满工作区，初始适配不为预览预留右上角宽度，预览与属性不占布局列、不随画布变换；窄窗口预览默认折叠，属性局部滚动（见 [0009](./decisions/0009-canvas-first-workspace.md)）。
+- 窗口控件行已整体移除，蓝图成为画布全覆盖工作区，macOS 顶部系统行只保留红绿灯与侧栏开关；命令入口为浮动在画布视口右上角的齿轮按钮（白底细边框投影，z-index 高于按需 inspector），承接新增动作、重置和预览折叠命令，inspector 顶部下移为其让位；状态组选择器采用小圆角矩形，固定在齿轮左侧，同高并排组成右上角工具组（见 [0023](./decisions/0023-state-group-picker-canvas-toolbar.md)）；当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开详情，条目进入对应 inspector（见 [0024](./decisions/0024-canvas-pending-notices.md)）；非静息状态组的画布底部另有浅色圆形“添加动作组”入口（见 [0011](./decisions/0011-blueprint-title-menu.md)、[0015](./decisions/0015-title-breadcrumb-and-end-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md)、[0022](./decisions/0022-canvas-floating-gear-menu.md)），缩放和重置保留在画布角落，不提供输入方式选择。画布铺满工作区，初始适配不为预览预留右上角宽度，预览与属性不占布局列、不随画布变换；窄窗口预览默认折叠，属性局部滚动（见 [0009](./decisions/0009-canvas-first-workspace.md)）。
 - 试演使用真实翻牌、动作生命周期和时长；重触发先回落，再执行最新目标。
 - 控制台只保留 `交互蓝图` 一个动作创作一级入口；全量动作独立为节点，多入口共享节点，未连接动作仍可编辑与试演。素材总览退出正式路径。
 - 同组的 `动作模板` 页是只读理解 / 浏览入口（2026-10-02 裁决、已实现 MVP）：可试演模板但不保存任何配置，蓝图 inspector 的“查看动作模板”只是携带上下文跳转，不改变唯一创作入口结论。方案见 [模板展览页方案](../../tasks/done/ZP-2026-0100-action-template-effect-viewer.md)。
@@ -46,7 +46,7 @@
 | [decisions/0011-blueprint-title-menu.md](./decisions/0011-blueprint-title-menu.md) | accepted / partial superseded | 标题下拉菜单承接新增动作、重置和预览折叠 |
 | [decisions/0012-node-card-visual-first.md](./decisions/0012-node-card-visual-first.md) | accepted | 节点卡只保留封面 / 名字 / 素材计数 / 异常标记，细节折叠进 inspector |
 | [decisions/0013-traveler-execution-feedback.md](./decisions/0013-traveler-execution-feedback.md) | accepted | 光点沿线飞行表达触发与回落迁移，移除虚线回边 |
-| [decisions/0014-preview-dock-top-left.md](./decisions/0014-preview-dock-top-left.md) | accepted | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 |
+| [decisions/0014-preview-dock-top-left.md](./decisions/0014-preview-dock-top-left.md) | accepted / partial superseded | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 |
 | [decisions/0015-title-breadcrumb-and-end-menu.md](./decisions/0015-title-breadcrumb-and-end-menu.md) | accepted / partial superseded | 标题归位为面包屑，命令入口收至标题行右端 |
 | [decisions/0016-edge-binding-context-menu.md](./decisions/0016-edge-binding-context-menu.md) | accepted | 既有触发线路提供解除绑定上下文菜单 |
 | [decisions/0018-controlled-trigger-port-binding.md](./decisions/0018-controlled-trigger-port-binding.md) | superseded by 0019 | 已撤回端口连线方案，保留历史 |
@@ -54,7 +54,8 @@
 | [decisions/0020-explicit-state-group-picker.md](./decisions/0020-explicit-state-group-picker.md) | accepted / partial superseded | 移除页面标题，状态组选择器显性 pill 化 |
 | [decisions/0021-state-group-picker-canvas-context-bar.md](./decisions/0021-state-group-picker-canvas-context-bar.md) | accepted / partial superseded | 状态组 pill 移入画布上下文条，窗口控件行只留命令入口 |
 | [decisions/0022-canvas-floating-gear-menu.md](./decisions/0022-canvas-floating-gear-menu.md) | accepted / partial superseded | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 |
-| [decisions/0023-state-group-picker-canvas-toolbar.md](./decisions/0023-state-group-picker-canvas-toolbar.md) | accepted | 状态组选择器移到齿轮左侧，采用同高小圆角下拉框 |
+| [decisions/0023-state-group-picker-canvas-toolbar.md](./decisions/0023-state-group-picker-canvas-toolbar.md) | accepted / partial superseded | 状态组选择器移到齿轮左侧，采用同高小圆角下拉框 |
+| [decisions/0024-canvas-pending-notices.md](./decisions/0024-canvas-pending-notices.md) | accepted | 未绑定触发与动作警告收进右下角待处理弹层 |
 
 ## 开放问题
 
