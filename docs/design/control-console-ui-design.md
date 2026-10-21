@@ -160,6 +160,8 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 在 footer 之外散落多个同等权重的主按钮。
 - 常驻展示 provider id、payload、原始响应、本机路径或其他诊断信息；这些内容进入 disclosure、诊断导出或不展示。
 
+选择 / 确认类提示（如「保留未保存的修改？」「删除模型？」）不是二级窗口，不套 `pet-ui-secondary-window` 外壳：复用小尺寸 `pet-ui-modal` + `pet-ui-modal__scrim` + `pet-ui-dialog`（copy / body / actions，同删除连接确认框），遮罩与层级必须盖住其下方的二级窗口。
+
 ### Object Detail Workspace
 
 已验证样板是 `桌宠属性`。适用于当前对象明确、需要查看和轻量编辑属性的 section，例如桌宠属性、当前套组详情、选中资源详情或模型详情。

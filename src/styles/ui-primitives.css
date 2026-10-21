@@ -1164,6 +1164,15 @@
   background: var(--pet-ui-dialog-surface);
   box-shadow: var(--pet-ui-shadow-dialog);
 }
+/* dialog 容器只承接程序化焦点（tabindex=-1）：指针触发不显示环，
+   键盘触发用 token 焦点环，避免露出 UA 默认描边。 */
+.pet-ui-dialog:focus:not(:focus-visible) {
+  outline: none;
+}
+.pet-ui-dialog:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
 .pet-ui-dialog__copy {
   display: grid;
   gap: 8px;

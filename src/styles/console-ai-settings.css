@@ -837,6 +837,16 @@
   margin-top: 16px;
 }
 
+/* AI 设置选择确认框：复用小尺寸 pet-ui-dialog，叠在配置表单弹窗（z-index: 42）之上。 */
+.pet-ai-choice-modal {
+  z-index: 44;
+}
+
+.pet-ai-choice-dialog {
+  --pet-ui-dialog-title-font-size: 17px;
+  width: min(420px, calc(100vw - 40px));
+}
+
 .pet-ai-config-credential-clear {
   flex: none;
 }

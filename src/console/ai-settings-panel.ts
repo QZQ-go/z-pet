@@ -144,23 +144,28 @@ function showAiSettingsChoice(root: HTMLElement, title: string, message: string,
 	return new Promise((resolve) => {
 		const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		const modal = document.createElement("div");
-		modal.className = `${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal`;
+		modal.className = "pet-ui-modal pet-ai-choice-modal";
 		modal.dataset.aiSettingsChoiceDialog = "";
+		const scrim = document.createElement("div");
+		scrim.className = "pet-ui-modal__scrim pet-ai-choice-modal__scrim";
 		const panel = document.createElement("section");
-		panel.className = `${PET_CONSOLE_UI_CLASSES.secondaryWindowCompact} pet-ai-config-dialog`;
+		panel.className = "pet-ui-dialog pet-ai-choice-dialog";
 		panel.setAttribute("role", "alertdialog");
 		panel.setAttribute("aria-modal", "true");
 		panel.setAttribute("aria-label", title);
+		panel.tabIndex = -1;
+		const copy = document.createElement("div");
+		copy.className = "pet-ui-dialog__copy";
 		const heading = document.createElement("h3");
-		heading.className = PET_CONSOLE_UI_CLASSES.secondaryWindowTitle;
+		heading.className = "pet-ui-dialog__title";
 		heading.textContent = title;
+		copy.append(heading);
 		const body = document.createElement("p");
+		body.className = "pet-ui-dialog__body";
 		body.textContent = message;
-		const content = document.createElement("div");
-		content.className = PET_CONSOLE_UI_CLASSES.secondaryWindowBody;
-		content.append(heading, body);
-		const footer = document.createElement("div");
-		footer.className = PET_CONSOLE_UI_CLASSES.secondaryWindowFooter;
+		const actions = document.createElement("div");
+		actions.className = "pet-ui-dialog__actions";
+		const cancelChoice = choices.some((choice) => choice.id === "continue") ? "continue" : null;
 		const finish = (id: string): void => { modal.remove(); origin?.focus(); resolve(id); };
 		choices.forEach((choice) => {
 			const button = document.createElement("button");
@@ -170,19 +175,23 @@ function showAiSettingsChoice(root: HTMLElement, title: string, message: string,
 			if (choice.id === "delete") button.dataset.aiModelDeleteConfirm = "";
 			button.className = choice.primary ? PET_CONSOLE_UI_CLASSES.buttonPrimary : PET_CONSOLE_UI_CLASSES.buttonGhost;
 			button.addEventListener("click", () => finish(choice.id));
-			footer.append(button);
+			actions.append(button);
 		});
-		panel.append(content, footer);
-		modal.append(panel);
+		if (cancelChoice) scrim.addEventListener("click", () => finish(cancelChoice));
+		panel.append(copy, body, actions);
+		modal.append(scrim, panel);
 		modal.addEventListener("keydown", (event) => {
-			if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish("continue"); }
+			if (event.key === "Escape" && cancelChoice) { event.preventDefault(); event.stopPropagation(); finish(cancelChoice); }
 			if (event.key !== "Tab") return;
-			const buttons = Array.from(footer.querySelectorAll("button"));
-			if (event.shiftKey && document.activeElement === buttons[0]) { event.preventDefault(); buttons[buttons.length - 1]?.focus(); }
-			else if (!event.shiftKey && document.activeElement === buttons[buttons.length - 1]) { event.preventDefault(); buttons[0]?.focus(); }
+			const buttons = Array.from(actions.querySelectorAll("button"));
+			const first = buttons[0];
+			const last = buttons[buttons.length - 1];
+			if (!first || !last) return;
+			if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) { event.preventDefault(); last.focus(); }
+			else if (!event.shiftKey && (document.activeElement === last || document.activeElement === panel)) { event.preventDefault(); first.focus(); }
 		});
 		root.append(modal);
-		footer.querySelector("button")?.focus();
+		panel.focus();
 	});
 }
 
