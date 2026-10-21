@@ -763,16 +763,18 @@ export function mountAiSettingsPanelInteractions({
 		dismissOnOutsidePointerDown: true,
 		dismissOnScroll: true,
 	});
-	// 二级窗口内的菜单按 body 可用空间决定向上展开与限高；主面板（默认模型分组）
-	// 的菜单跟随页面滚动关闭，不需要这段定位。
-	const fitSelectMenuToDialogBody = (menu: HTMLElement): void => {
+	// 菜单按最近的可用容器决定向上展开与限高：二级窗口用 dialog body，主面板
+	// （默认模型分组）用主滚动域；两处都与视口取交集，避免弹层被视口底部裁切。
+	const fitSelectMenuToContainer = (menu: HTMLElement): void => {
 		const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list");
-		const body = menu.closest<HTMLElement>(".pet-ai-config-dialog__body");
-		if (!list || !body) return;
-		const bounds = body.getBoundingClientRect();
+		if (!list) return;
+		const container = menu.closest<HTMLElement>(".pet-ai-config-dialog__body")
+			?? menu.closest<HTMLElement>("[data-console-main-scroll]");
+		if (!container) return;
+		const bounds = container.getBoundingClientRect();
 		const anchor = menu.getBoundingClientRect();
 		const below = Math.max(0, Math.min(bounds.bottom, window.innerHeight) - anchor.bottom - 6);
-		const above = Math.max(0, anchor.top - Math.max(bounds.top, 0) - 6);
+		const above = Math.max(0, Math.min(anchor.top, window.innerHeight) - Math.max(bounds.top, 0) - 6);
 		const wasHidden = list.hidden;
 		list.hidden = false;
 		const preferredHeight = Math.min(220, list.scrollHeight);
@@ -787,19 +789,23 @@ export function mountAiSettingsPanelInteractions({
 		mountSelectMenu({
 			menu,
 			select,
-			onBeforeOpen: () => fitSelectMenuToDialogBody(menu),
+			onBeforeOpen: () => fitSelectMenuToContainer(menu),
 		});
 	});
 	defaultsSelectMenus.forEach((menu) => {
 		const select = menu.closest(".pet-ai-config-form-select-field")?.querySelector<HTMLSelectElement>("select") ?? null;
-		mountSelectMenu({ menu, select });
+		mountSelectMenu({
+			menu,
+			select,
+			onBeforeOpen: () => fitSelectMenuToContainer(menu),
+		});
 	});
 	modelScopedSelectMenus.forEach((menu) => {
 		const select = menu.closest(".pet-ai-config-form-select-field")?.querySelector<HTMLSelectElement>("select") ?? null;
 		mountSelectMenu({
 			menu,
 			select,
-			onBeforeOpen: () => fitSelectMenuToDialogBody(menu),
+			onBeforeOpen: () => fitSelectMenuToContainer(menu),
 		});
 	});
 
