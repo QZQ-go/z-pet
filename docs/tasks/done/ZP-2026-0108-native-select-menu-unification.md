@@ -5,30 +5,27 @@ Title: 原生 select 统一接入共享选择菜单基线
 Owner: qzq
 Created: 2026-10-05
 Updated: 2026-10-21
-Scope: console / chat UI；本轮仅 AI 连接表单选择器与必要共享行为
+Scope: console / chat UI：AI 设置、蓝图 inspector、动作模板页、动作编辑子流程与聊天 composer 的选择器迁移及共享选择菜单基线
 Parent: -
 Children: -
 Depends-On: -
-Related: ZP-2026-0097（UI 架构收敛路线图）；ZP-2026-0100（蓝图 Inspector 模板与触发语义）；commit 5512affc（Wave A 聊天工作权限选择器）
+Related: ZP-2026-0097（UI 架构收敛路线图）；ZP-2026-0100（蓝图 Inspector 模板与触发语义）；ZP-2026-0133（输入控件底色与 hover 约束）；commit 5512affc（Wave A 聊天工作权限选择器）
 
 # 原生 select 统一接入共享选择菜单基线
 
-## 当前交接摘要（2026-10-21）
+## 当前交接摘要（2026-10-21，收尾）
 
-- Wave A 已完成：聊天 composer 工作权限选择器，commit 5512affc。
-- Wave B1 实现与视觉验证已完成：AI 连接表单的服务商预设、认证方式、请求格式三类选择器已接入共享紧凑菜单；共享 controller 的键盘、空值、关闭、焦点与清理行为已补齐。定向 194 个用例、构建及浅深两主题三档视觉通过；全量测试仍有一项既有 Pi worker 等待超时，未视为完整门禁通过。
-- 2026-10-19：动作模板页“使用场景”选择器随查看器标题行重构接入共享紧凑菜单（隐藏原生 select 代理 + 动态重挂），不再出现原生弹层；位置与结构规范同步至 `docs/design/control-console-ui-design.md` 动作模板展览页一节。
-- Wave B2、高级页主题与 Wave C 蓝图 Inspector 已实现并提交（B2 + 主题见 commit 7e563441，Wave C 见下方证据）；Wave D 动作编辑子流程仍留待后续。
-- 当前任务保持 `doing/`，剩余范围为 Wave D 与跨波次的整体收口。
-- 2026-10-21：控件底色统一治理已立项为 ZP-2026-0133（ready/）；其 Slice 1 会把 select-menu trigger 静态底色统一为白色 token 并调整 hover 反馈，Slice 3 依赖本任务 B2 / C / D 剩余迁移收口。后续 Wave 实施时需同时满足 0133 的白底与 hover 约束。
-- 2026-10-21：Wave B2 实现完成——共享 `renderSelectMenu` 支持选项 `group` 分组渲染（`.pet-ui-select-menu__group-label` 不可选择、不参与键盘序列，空组不输出）；「新会话默认模型 / 自动命名」两条设置行与连接表单的每模型兼容模式、视觉 / 工具调用能力字段迁入共享紧凑菜单，隐藏原生 select 代理保留 optgroup、空值首项、禁用与 change / 保存链路。定向 15 个测试文件 454 个用例、styles 契约与 `tsc` 通过；三档视觉验收与完整仓库测试门禁待主会话收口。
-- 2026-10-21（续接）：B2 与高级页主题已随 commit 7e563441 提交；Wave C 实现、定向测试、浅深两主题三档视觉验收与全量 `npm test` 均完成（详见下方证据）。Wave D 未开始，任务保持 `doing/`。
+- 全部波次完成：Wave A（commit 5512affc）、Wave B1、Wave B2 + 高级页主题（commit 7e563441）、Wave C（commit 8f045c01、7551fadd）、Wave D（本次收尾提交）。控制台与聊天的可操作选择器统一为「隐藏原生 select 代理 + 共享 `pet-ui-select-menu--compact`」；全仓库 `rg -n "<select" src --glob '!*.test.ts'` 复核后不再有可见原生 select。
+- 门禁：`npx tsc --noEmit`、`npm test`（360 个文件 / 4785 通过、1 跳过）、`npm run build`、`npm run docs:check` 全部通过；Wave D 另在本机 ego-browser（`Emulation.setDeviceMetricsOverride`，DPR 2）完成浅深两主题三档矩阵与交互验收。各波次证据按节列在下方「证据与回执」。
+- 长期结论已回填：[ui-governance.md](../../design/ui-governance.md)（共享选择菜单基线、`group` 分组标题、选项级 `disabled` 语义）、[control-console-ui-design.md](../../design/control-console-ui-design.md)（AI 设置连接表单、蓝图 inspector、动作模板展览页、动作编辑子流程的选择器约束）、[chat-window-ui-design.md](../../design/chat-window-ui-design.md)（Wave A 工作权限选择器）。
+- 历史阶段（2026-10-05 ~ 2026-10-21）：Wave A / B1 / B2、高级页主题与 Wave C 的分阶段交接记录已并入下方各波次证据节，早期“下一步”不再逐条保留。
+- 已知边界与后续归属：素材池 Inspector 的 `showAdvancedInspector` 分支当前没有真实入口（兼容 / 回程分支，清理未立项）；触发目标提交后经 `syncMarkup()` 整页重绘会重置焦点，沿用迁移前语义。两项都记录在 Wave D 证据里，不在本任务继续。
 
 ## 目标
 
 按独立切片统一用户可操作的选择器，减少 macOS 系统渲染 `<select>` 弹层与项目菜单的观感差异。默认复用「隐藏原生 select 作状态代理 + `pet-ui-select-menu--compact` 自绘触发器与弹层」；迁移保留原字段的值、禁用状态、选项分组、保存与草稿语义，键盘、关闭和焦点行为必须完整。
 
-本轮只交付 Wave B1 与接入所需的最小共享 controller 行为补齐，不以全量迁移作为本轮门禁。
+最终交付覆盖普查出的全部待接入清单（AI 连接表单、AI 模型设置、高级页主题、蓝图 Inspector、动作编辑子流程），分波次独立提交与验收；共享 controller 只按各波真实语义补齐行为，未做全量选择器框架改造。
 
 ## 背景与当前事实
 
@@ -64,7 +61,7 @@ Wave B1 当前实现（2026-10-05）：
 - Wave B2（2026-10-21 实现与定向测试完成，视觉验收与全量门禁待收口）：默认聊天模型、自动命名模型、每模型兼容模式（含编辑模型的视觉 / 工具调用能力）。迁移保留了分组选项、禁用 / 空值、模型管理行的多实例与动态重绘，未把它们视为 B1 的单实例延伸。
 - 高级页主题（独立后续）：浅色 / 深色控件按二值设置语义单独评估，不改变本轮主题选择与保存行为。
 - Wave C（2026-10-21 实现、定向测试与浏览器验收完成，待本任务整体收口）：蓝图 Inspector 可编辑选择器。保留 ZP-2026-0100 已确认的模板候选 optgroup 与触发分组，以及空值对应的默认待机、解除触发、无触发；接线覆盖动态触发实例、Inspector 滚动、选中对象切换重绘后的清理与焦点恢复。不是顶部工具栏改造。
-- Wave D（后续）：先核对真实单动作编辑与素材池 Inspector 的重复 renderer，再处理低频创建 / 复制模板表单。兼容多卡分支是否继续迁移按实际消费者决定，不以“7 个源码位置”推断七个同时可见菜单。
+- Wave D（2026-10-21 完成，2026-10-21 实现 + 测试 + 浏览器验收）：动作编辑子流程剩余选择器。先核对真实消费者，再迁移正式路径（高级动作编辑卡）与低频创建 / 复制模板表单；素材池 Inspector 的重复 renderer 合并到同一实现。
 
 每波验收：
 
@@ -120,3 +117,36 @@ Wave B1 当前实现（2026-10-05）：
 - 尺寸矩阵：`1100x760 / 820x620 / 560x420` × 浅色 / 深色，共 6 个状态。全部 `document` 宽度等于视口宽度（无横向溢出），菜单位于 inspector 卡水平边界内，列表限高分别 220 / 216 / 121px；浅色 trigger 底 `rgb(255,255,255)`，深色 `rgb(37,42,39)`，沿用 ZP-2026-0133 的白底与中性 hover。
 - 交互观察：模板菜单 3 个分组标题 / 9 个可选项、触发菜单 2 个分组标题 / 16 个可选项且首项为「解除此触发」、目标动作组菜单 4 个分组标题且与原生代理 optgroup 一一对应；ArrowDown 打开并聚焦当前项、End → Enter 提交后代理值与 trigger 文本同步、Escape 关闭并把焦点还给 trigger、跨选中对象重绘后焦点回到同键选择器且旧节点脱离文档；解绑「摸头」后画布出现未绑定入口，就地重新绑定到「害羞反馈组」后线路变为 `chain-pet-click.head-feedback-shy`，未绑定入口消失。
 - 已知边界：`fitInspectorSelectMenu` 按「卡片 ∩ 视口」计算可用空间，避免弹层向视口顶部越界；但脚本（或焦点恢复后键盘）在视口外 trigger 上打开菜单时，弹层仍会越出视口底部。真实鼠标路径下 trigger 必然可见，故未把弹层定位改为 fixed 跟随视口。截图仅在本机临时查看，不入 Git。
+
+### Wave D（2026-10-21，续接会话）
+
+实现范围（8 个源文件 + 2 个样式文件 + 2 个测试文件）：
+
+- 新增 `src/console/action-editor-select-field.ts`：动作编辑子流程统一的「隐藏原生 select 代理 + 共享 `pet-ui-select-menu--compact`」字段容器，并导出共用的 `fitActionEditorSelectMenu`（按「滚动域 ∩ 视口」决定向上展开与限高）。
+- 新增 `src/console/action-editor-template-field.ts`：把高级编辑卡与素材池 Inspector 两份重复的模板 renderer 合并为一份 `resolveActionEditorTemplateFieldOptions` / `renderActionEditorActionTemplateField`，保留分组标题行、`默认待机` 空值、`usesSystemDefault` 与失效模板的 `不可用：xxx`（原生 `option[disabled]` + 菜单 disabled 行，trigger 标签如实显示当前值）。
+- `src/console/action-editor-trigger-field.ts`：触发方式（来源 / 目标）迁移；`data-action-editor-trigger-source|target` 属性与 change 链路不变。
+- `src/console/action-editor-panel.ts`：把 `resolveDefaultTriggerToken` / `persistTriggerRule` 与详情选择器挂载抽成共享逻辑，高级编辑页与素材池 Inspector 共用；焦点恢复改为回到可见 trigger；详情菜单启用外点 / 外部滚动收起。
+- `src/console/action-editor-custom-group-form.ts` + `src/console/action-editor-create-group-panel.ts`：创建 / 复制模板表单的基准槽位 / 播放方式 / 节奏迁移并接线；复制模板时代码写入代理值后同步 trigger 文本，节奏 ↔ 播放方式的周期字段联动保持。
+- `src/console/select-menu.ts` + `src/styles/ui-primitives.css`：共享原语新增 `SelectMenuOption.disabled`（保留展示、不参与点击与键盘序列）与 disabled 行样式。
+- `src/console/action-editor-card-settings-actions.ts`：模板提交后回写代理值时同步菜单 trigger。
+- 样式 `src/styles/action-editor.css` / `src/styles/action-editor-card.css`：删除失效的原生 select 几何规则，改为共享菜单密度变量（卡片 inspector / advanced 行 34px）；`src/styles-action-editor.test.ts` 契约同步。
+
+消费者核对结论：
+
+- 正式路径是高级动作编辑卡（模板 + 触发方式）。素材池 Inspector 的 `showAdvancedInspector: true` 分支当前**没有真实入口**：`activeMaterialManagerReturnPage` 只有在 `activeAssetsPage === "advanced-editor"` 时才为 `advanced-editor`，而高级编辑卡不渲染「管理素材」入口。该分支属兼容 / 回程分支，本轮合并其重复 renderer 并接入同一套共享菜单与触发持久化，未删除分支。
+- 兼容多卡分支 `renderActionEditorActionCardList({ mode: "advanced" })` 与正式路径复用同一 `renderActionEditorAdvancedControls`，无第二份实现。
+- 全仓库复核 `rg -n "<select" src --glob '!*.test.ts'`：20 处原生 select 全部是隐藏代理（`pet-ui-native-select-proxy` / `hidden` / `aria-hidden`），不再有可见原生 select。
+
+定向与门禁：
+
+- `npx tsc --noEmit`、`npm run build`、`npm run docs:check` 通过；全量 `npm test` 360 个文件 / 4785 个用例通过（1 跳过）。
+- 新增 `src/console/action-editor-select-menu.test.ts` 12 个用例（选项模型分组 / 失效项 / 占位项、字段容器与菜单 id 关联、上翻与限高、高级编辑卡模板菜单提交并落库、触发来源菜单提交并落库、token 焦点恢复、素材池 Inspector 同字段、创建 / 复制模板表单三选择器与周期联动）与 `src/console/select-menu.test.ts` 的 disabled 选项用例。
+- `src/styles-action-editor.test.ts` 两条编码旧 select 几何的契约断言改写为共享菜单变量契约（含 `expectNoRule('.pet-action-editor-action-card__select')` 负断言）。
+
+浏览器验收（本机 ego-browser，`page.cdp` 注入 `Emulation.setDeviceMetricsOverride`，DPR 2；入口 `http://127.0.0.1:1420/?view=console-smoke&section=action-editor|action-create&theme=light|dark`，内存隔离 fixture，未访问真实套组数据）：
+
+- 尺寸矩阵 6 个状态（`1100×760 / 820×620 / 560×420` × 浅色 / 深色）：`document` 宽度等于视口宽度；模板菜单 9 个选项 / 2 个分组标题与原生 optgroup 一一对应；列表限高 220px 且位于卡片 / inspector 水平边界内；隐藏代理实测 1×1px；浅色 trigger 底 `rgb(255,255,255)`、深色 `rgb(37,42,39)`（hover 态 `rgb(56,62,58)`），沿用 ZP-2026-0133 的白底与中性 hover，页面层未重声明底色。
+- 交互：点击 / ArrowDown 打开并聚焦当前项；`End` 聚焦末项后 `Enter` 提交（触发目标 `pet-click.head` → `context-menu.feedback`，代理值、规则 token 与列表关闭同步）；`Escape` 关闭并把焦点还给可见 trigger；外点收起；近底部触发时弹层向上展开（trigger 580–614 → 列表 356–576，`is-opening-up`）；`560×420` 中部触发时限高 186px 且完整落在视口内（232–418 < 420）。
+- 创建 / 复制模板表单（`section=action-create`）：打开模板编辑器后三个选择器均为隐藏代理 + 共享菜单，`1100×760` 与 `560×420` 均无横向溢出；真实点击把节奏切到「预设节奏」、播放方式切到「循环」后周期字段隐藏、标签变为「完成预算（毫秒）」，trigger 文本同步。
+- 截图仅在本机 `/tmp` 临时查看，不入 Git；ego TaskSpace 已在验收结束后 `finish({ keep: [] })` 关闭。
+- 已知边界：触发目标提交后 `persistTriggerRule` 走 `syncMarkup()` 整页重绘，焦点随之回到文档（迁移前原生 select 同样在重绘中丢失焦点）；本轮未改动该重绘语义。
