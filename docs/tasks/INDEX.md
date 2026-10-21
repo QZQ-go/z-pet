@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0133](./verifying/ZP-2026-0133-form-control-background-unification.md) | 输入控件底色统一与白底收敛 | 2026-10-21 |
 | [ZP-2026-0131](./verifying/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-10-19 |
 | [ZP-2026-0125](./verifying/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-18 |
 | [ZP-2026-0128](./verifying/ZP-2026-0128-pi-sdk-upgrade.md) | Pi SDK 升级至 1.3.0 | 2026-10-18 |
@@ -25,7 +26,6 @@
 | --- | --- | --- |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-22 |
 | [ZP-2026-0108](./doing/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-21 |
-| [ZP-2026-0133](./doing/ZP-2026-0133-form-control-background-unification.md) | 输入控件底色统一与白底收敛 | 2026-10-21 |
 | [ZP-2026-0129](./doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-10-20 |
 | [ZP-2026-0119](./doing/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-14 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-12 |
