@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0133](./verifying/ZP-2026-0133-form-control-background-unification.md) | 输入控件底色统一与白底收敛 | 2026-10-21 |
 | [ZP-2026-0131](./verifying/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-10-19 |
 | [ZP-2026-0125](./verifying/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-18 |
 | [ZP-2026-0128](./verifying/ZP-2026-0128-pi-sdk-upgrade.md) | Pi SDK 升级至 1.3.0 | 2026-10-18 |
@@ -66,6 +65,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0133](./done/ZP-2026-0133-form-control-background-unification.md) | 输入控件底色统一与白底收敛 | 2026-10-21 |
 | [ZP-2026-0132](./done/ZP-2026-0132-operation-record-disclosure.md) | 全工具操作记录按内容展开与可读结果摘要 | 2026-10-19 |
 | [ZP-2026-0127](./done/ZP-2026-0127-ai-settings-openbitfun-adoption.md) | AI 设置全面采用 OpenBitFun 模型池与配置流程 | 2026-10-18 |
 | [ZP-2026-0124](./done/ZP-2026-0124-retire-pause-tilt-expression-template.md) | 退役停顿歪头弹出并收敛表情默认模板 | 2026-10-17 |

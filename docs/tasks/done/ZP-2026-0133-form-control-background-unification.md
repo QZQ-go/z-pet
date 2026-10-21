@@ -21,8 +21,8 @@ Related: ZP-2026-0108（原生 select 迁移，Slice 3 与其 Wave B2 / C / D �
 - **Slice 1 已落地**：浅色 `--pet-ui-field-bg` → `var(--pet-ui-surface)`；`.pet-ui-search-input` 与 compact select-menu trigger 底色收敛到同一 token；trigger hover / active / focus / 展开态改为 `--pet-ui-surface-hover` 中性灰底（保留 border-strong 与 focus ring）；样式契约测试同步并加负断言锁定 compact 块不再自设底色。`npm test` 4751 通过、`npm run build` 通过、浏览器浅 / 深 × 三档窗口验收通过（见"证据与回执"）。
 - Slice 2（搜索框收口）与 Slice 4（私造覆盖清理）已完成并通过验收：控制台 5 处搜索框与选图弹窗全部迁入共享 `.pet-ui-search-input`，新增共享图标槽 `.pet-ui-search-field`（lucide Search 放大镜，`renderPetUiSearchFieldIcon()`），`pet-ui-compact-controls` 同步覆盖 search-input 密度变量；动作编辑器 88% / 86% 私造底色与 playground 状态组死规则已删除（死规则实测零消费者，深色不翻转隐患随之消除）。各搜索框迁移前后高度持平（对照表见"证据与回执"）。
 - Slice 3 随 ZP-2026-0108 剩余 Wave 收口，不阻塞本任务其余切片；0108 Wave B2 实施时同步满足白底约束即可。
-- 剩余：维护者最终确认。其后本任务可进 done；Slice 3 核对项随 0108 推进时履行。
-- 2026-10-21：维护者在原生窗口完成深色真机验收，确认深色 field 内陷方向无问题（浏览器深色验收此前已通过）。
+- 2026-10-21：维护者在原生窗口完成深色真机验收，确认深色 field 内陷方向无问题（浏览器深色验收此前已通过），并对整体结果给予最终确认，本任务收尾。
+- 收尾范围说明：Slice 1 / 2 / 4 全部完成并验收（证据见下）；Slice 3 的核对职责（0108 后续 Wave 迁完即白底、无残留灰底 select）移交 ZP-2026-0108 承接，0108 Wave B2 / C / D 实施时同步满足本任务白底与 hover 约束。
 
 ## 目标
 
