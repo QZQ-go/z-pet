@@ -16,13 +16,15 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 截至 2026-10-22 晚，**默认切换与旧执行器退役已完成**：全部受支持 AI 路线（聊天、标题、图片、连接 probe、auth-status）在 macOS Apple Silicon / Windows x64 统一路由到 Pi worker；`ZPET_AI_BACKEND` 与 pi-runtime.json `backend` 回滚开关删除；`genai_transport/`、四种手写 native HTTP/SSE adapter、WebView AI SDK 执行器（`ai-sdk-text-stream-runner` 等）及其 npm / cargo 依赖全部删除；openai 家族图片与 openai-compatible 单模型 A/G 覆盖显式迁到 Pi（loopback fixture 确定性验收）。门禁全绿：npm test 359 文件 / 4,746 项通过、cargo test 486 项通过、build（含 build:pi）与 docs:check 通过。详见下文“默认切换与旧执行器退役”章节。
 
-仍登记的补验项：Windows x64 当前 `z-pet-ci` NSIS 安装、随包 Pi/Node、WebView 启动与多实例验收已于 2026-10-21 通过；后续 Windows x64 随包 Pi worker 已用临时 Go workspace key、当前 Go Chat endpoint 和 `kimi-k3` 完成真实短文本请求。调查确认旧保存凭据返回 HTTP 401（直连 / 7890 代理相同），旧 `/zen/go/v1` endpoint 对新 key 返回 HTTP 410，当前 `/inference/go/openai/v1` 路由成功；未启用 Console PAYG 额外用量，本次不记为 Zen 钱包消费。临时 key 已撤销。具体边界见[本机报告](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)。同日 Windows x64 WebView 三进程全链路补验（loopback fixture，49 项断言、五次请求）也已跑通，并修复退役引入的自动标题 `missing-credential` 跨平台回归，见 [Windows WebView 报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)。Go 订阅页面提示 2026-11-01 前需重新授权 Alipay。**2026-10-21 已补齐 Windows x64 已安装包内的真实 provider 回执**：release CI 验收包内经生产设置面板与生产聊天窗口，对真实 OpenCode Go 订阅端点完成 probe / 聊天 / 自动标题三次请求，全部唯一 `completed`，见[报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)；同轮登记 Go 路线 16-token probe 对推理型模型（含当前默认 `kimi-k3`）必然失败的已知限制。官方 Anthropic 账号端点按下文决定暂缓。**openai 家族图片与单模型 A/G 覆盖的真实 provider 回执已于 2026-10-20 完成**，并在验收中发现、修复一处退役回归（单模型 A/G 覆盖被 worker / 前端绑定层误判 `unsupported-api`，请求不出站），见 [openai/A/G 真实回执报告](../../material/reports/pi-openai-ag-image-live-acceptance-2026-10-20.md)。**Google 官方端点已于 2026-10-20 用 AI Studio 免费层 key 完成图片回执补验**（聊天 / 图片路线可用；16-token probe 对默认思考的 Gemini 3.x 受 Pi 1.3.0 适配器限制，见 [官方 Google 端点验收报告](../../material/reports/pi-official-google-endpoint-acceptance-2026-10-20.md)）。回滚方式为回退整个已验收应用版本。任务保持 doing 直至上述补验完成或明确豁免。
+补验项（均已完成）：Windows x64 当前 `z-pet-ci` NSIS 安装、随包 Pi/Node、WebView 启动与多实例验收已于 2026-10-21 通过；后续 Windows x64 随包 Pi worker 已用临时 Go workspace key、当前 Go Chat endpoint 和 `kimi-k3` 完成真实短文本请求。调查确认旧保存凭据返回 HTTP 401（直连 / 7890 代理相同），旧 `/zen/go/v1` endpoint 对新 key 返回 HTTP 410，当前 `/inference/go/openai/v1` 路由成功；未启用 Console PAYG 额外用量，本次不记为 Zen 钱包消费。临时 key 已撤销。具体边界见[本机报告](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)。同日 Windows x64 WebView 三进程全链路补验（loopback fixture，49 项断言、五次请求）也已跑通，并修复退役引入的自动标题 `missing-credential` 跨平台回归，见 [Windows WebView 报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)。Go 订阅页面提示 2026-11-01 前需重新授权 Alipay。**2026-10-21 已补齐 Windows x64 已安装包内的真实 provider 回执**：release CI 验收包内经生产设置面板与生产聊天窗口，对真实 OpenCode Go 订阅端点完成 probe / 聊天 / 自动标题三次请求，全部唯一 `completed`，见[报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)；同轮登记 Go 路线 16-token probe 对推理型模型（含当前默认 `kimi-k3`）必然失败的已知限制。官方 Anthropic 账号端点按下文决定暂缓。**openai 家族图片与单模型 A/G 覆盖的真实 provider 回执已于 2026-10-20 完成**，并在验收中发现、修复一处退役回归（单模型 A/G 覆盖被 worker / 前端绑定层误判 `unsupported-api`，请求不出站），见 [openai/A/G 真实回执报告](../../material/reports/pi-openai-ag-image-live-acceptance-2026-10-20.md)。**Google 官方端点已于 2026-10-20 用 AI Studio 免费层 key 完成图片回执补验**（聊天 / 图片路线可用；16-token probe 对默认思考的 Gemini 3.x 受 Pi 1.3.0 适配器限制，见 [官方 Google 端点验收报告](../../material/reports/pi-official-google-endpoint-acceptance-2026-10-20.md)）。回滚方式为回退整个已验收应用版本。上述补验均已完成；官方 Anthropic 账号端点经用户明确决定不测（豁免），本任务据此收尾。
+
+**2026-10-21 macOS 侧退役后补验收已补齐**：WebView 三进程全链路 e2e 退役后重跑通过（含退役引入的自动标题 `missing-credential` 回归在 macOS 的修复验证）、随包 debug app 安装运行时自检 15 项通过、CI 身份 release `.app` 内真实 provider probe / 聊天 / 自动标题三次回执通过、退役放开的 A/G 单模型图片覆盖路线与受控工具真实回执通过，并修复两处 macOS 验收基础设施缺陷（Windows 写死的隔离目录用例、随包 Pi 资源路径）与一处 macOS 缺失断言（真实用户数据未被写入）。官方 Anthropic 账号端点经用户明确决定不测（豁免）。见[报告](../../material/reports/pi-macos-post-retirement-acceptance-2026-10-21.md)。
 
 2026-10-22 完成 **P3 图片消息契约**。图片切片把 provider-neutral image parts 经 Rust 投影为 v6 worker 契约的 user 消息 `parts`（≤4 张、base64 ≤8 MiB/张，文本帧预算不含图片数据），worker 转 Pi image content 并显式声明模型 `input` 含 image 防 SDK 静默降级；anthropic / gemini 预设的图片聊天自动走 Pi 并在 macOS 用 Go 原生协议端点完成两家真实回执（模型准确识别合成测试图的左右色块颜色，证明图片真实到达）；诊断双侧省略图片 payload；顺带修复了仓库 olive/violet PNG fixture 的损坏。证据见 [图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)。
 
 2026-10-21 完成 **P3 首个切片：Anthropic / Gemini 文本接入 Pi**。anthropic / gemini 预设的聊天、无工具标题、auth-status 与 16-token probe 共用 Pi resolver、连接认证与公开 Messages / GenerateContent SDK；Rust `supports_route` 扩展后聊天、标题、连接测试、auth-status 自动路由到 Pi，native 回滚保留。修复 Pi 1.3.0 两处 SDK 边界：anthropic 显式 reasoning "off" 产生 NaN thinking 预算（probe 改为省略、provider default 禁用思考），google 适配器拒绝 per-call fetch（单请求 worker 以同一引用替换模块级 `globalThis.fetch` 并在 turn 后恢复）。anthropic 端点 profile 精确转换 `/v1`（官方与镜像该形态的代理最终 URL 与 native 一致）；A/G 目录元数据合并要求转换后 base 与目录根精确相等。生产 worker 新增 31 个分发包并全部登记许可清单（共 36 个，资源 4.96→12.85 MB）。用户授权的 OpenCode Go key 在 macOS 通过构建产物 worker + 私有 Node 完成 Anthropic / Gemini 各三次真实有预算实测（probe 16 / 聊天 128 / 标题 128，全部唯一终态、exit 0、无泄漏），Gemini 前置的 workspace 训练授权开关由用户明确要求开启。证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)。
 
-本任务保持 doing，仅剩官方 Anthropic 账号端点按暂缓决定未做。Windows x64 当前 NSIS 工件、随包资源、WebView 单实例检查与**已安装包内真实 provider 聊天**均已通过（后者见[报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)）；随包 Pi worker 的 Go 订阅短文本回执由 worker harness 发起，不等同于应用内聊天，两者不再互相替代。openai 家族图片与单模型 A/G 覆盖的真实 provider 回执已补齐（2026-10-20，含 A/G 覆盖退役回归修复）。openai-compatible 单模型 A/G 覆盖与全部图片路线已随本轮退役显式迁到 Pi，不再保持独立 native 实现。
+本任务已完成：官方 Anthropic 账号端点经用户明确决定不测（豁免）。Windows x64 当前 NSIS 工件、随包资源、WebView 单实例检查与**已安装包内真实 provider 聊天**均已通过（后者见[报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)）；随包 Pi worker 的 Go 订阅短文本回执由 worker harness 发起，不等同于应用内聊天，两者不再互相替代。openai 家族图片与单模型 A/G 覆盖的真实 provider 回执已补齐（2026-10-20，含 A/G 覆盖退役回归修复）。openai-compatible 单模型 A/G 覆盖与全部图片路线已随本轮退役显式迁到 Pi，不再保持独立 native 实现。
 
 ## 目标与衡量方式
 
@@ -224,24 +226,36 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 
 ## 最终验收清单
 
-- [ ] 正式桌面支持范围内，普通聊天、标题、图片、受控工具和连接 probe 进入同一个上游执行层。
-- [ ] 正式支持平台的默认执行不再经过自有 provider wire/SSE；仍被其他平台或兼容路线引用的代码逐项记录调用者、范围、证据与退出条件。存在残留时不宣称“全仓库 wire 为零”，未登记的生产兜底不能通过验收。
-- [ ] 新型号常规进入流程是更新上游目录/SDK，不是修改 TS 推荐数组、Rust parser 和前端特例。
-- [ ] 用户原 connectionId、modelId、endpoint、套餐、手填覆盖和会话归属保持；同名跨账号隔离，不导入用户 CLI 的隐式凭据。
-- [ ] 断网、目录坏数据、Key 失效、轮次取消、进程崩溃和升级失败可恢复，已开始请求不跨引擎重放。
-- [ ] 桌宠 persona、emoji、PetActionIntent、动作调度、工具权限、记忆与用户数据策略仍由 z-pet 决定。
-- [ ] 依赖/工件/许可/安装包与工程门禁通过，已删除的实现和测试不再被构建、路由或文档暗中引用。
+- [x] 正式桌面支持范围内，普通聊天、标题、图片、受控工具和连接 probe 进入同一个上游执行层。（macOS 与 Windows x64 的聊天 / 标题 / probe / 图片真实回执见各轮报告；受控工具真实回执 2026-10-21 `go-tool`：两次 HTTP 200、恰好一次 `read`、随机内容完整回传、唯一 `completed`）
+- [x] 正式支持平台的默认执行不再经过自有 provider wire/SSE；仍被其他平台或兼容路线引用的代码逐项记录调用者、范围、证据与退出条件。存在残留时不宣称“全仓库 wire 为零”，未登记的生产兜底不能通过验收。（退役已删除 `genai_transport`、四种手写 native adapter 与 WebView AI SDK 执行器及其依赖；Linux / Windows ARM64 源码兼容随删除消失，按任务范围裁决不承诺）
+- [x] 新型号常规进入流程是更新上游目录/SDK，不是修改 TS 推荐数组、Rust parser 和前端特例。（P1 随包目录 + `ops/pi/upstream-check.mjs` 候选升级检查，自动 PR 仍未启用并已登记）
+- [x] 用户原 connectionId、modelId、endpoint、套餐、手填覆盖和会话归属保持；同名跨账号隔离，不导入用户 CLI 的隐式凭据。（26 项绑定表与别名 / 套餐 / 自定义覆盖边界测试；隔离验收断言生产身份数据未被写入）
+- [x] 断网、目录坏数据、Key 失效、轮次取消、进程崩溃和升级失败可恢复，已开始请求不跨引擎重放。（离线与目录边界测试、e2e 取消 / 503 失败终态与不重放断言；升级失败回滚 = 回退整个已验收应用版本）
+- [x] 桌宠 persona、emoji、PetActionIntent、动作调度、工具权限、记忆与用户数据策略仍由 z-pet 决定。（本任务未改动这些产品所有权，e2e 覆盖表情反馈 stage 与工具 schema 边界）
+- [x] 依赖/工件/许可/安装包与工程门禁通过，已删除的实现和测试不再被构建、路由或文档暗中引用。（36 个分发包许可 / integrity 清单、macOS 与 Windows x64 门禁、文档引用同步更新）
 
 维护指标按每个 PR 记录：生产执行层数量、自有 wire adapter 数量、供应商专属 override 数量、手写型号数量、一次 SDK 升级需人工修改的文件/原因。目标是后续更新以依赖锁和生成产物为主，而不是承诺“永远零维护”。
 
 ## 任务与决策归属
 
-- 本任务是整体实施与退役计划，当前位于 doing：P1—P4 与默认切换 / 退役实现已完成，openai 家族图片与单模型 A/G 覆盖的真实 provider 回执已补齐（2026-10-20，含 A/G 覆盖退役回归修复）；Windows x64 NSIS / 私有运行时 / WebView 多实例验收已通过，且随包 Pi worker 已通过当前 Go 订阅 endpoint 完成 `kimi-k3` 短文本真实请求（该 harness 回执不是 WebView 内 provider 聊天，与同日跑通的 Windows WebView 三进程全链路 fixture 验收互补，后者同时修掉一处退役引入的自动标题跨平台回归）；**2026-10-21 已安装 release CI 验收包内的真实 provider probe / 聊天 / 自动标题回执已补齐**，同轮登记 Go 16-token probe 对推理型模型的已知限制，见[报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)；旧本机 key 对新 endpoint 曾 HTTP 401，另有旧 `/zen/go/v1` 返回 HTTP 410，旧地址迁移与当前端点依据见[报告](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)。控制台 Go 订阅提示 2026-11-01 前重新授权 Alipay。官方 Anthropic 端点按既有决定暂缓（Google 官方端点已完成，probe 限制待决）。0036 的 P1—P3 切片已随本轮全部执行完毕。后续按实际独立验收需要拆分，不一次创建大量空子任务。
+- 本任务是整体实施与退役计划，已完成并进入 `done/`：P1—P4 与默认切换 / 退役实现已完成，openai 家族图片与单模型 A/G 覆盖的真实 provider 回执已补齐（2026-10-20，含 A/G 覆盖退役回归修复）；Windows x64 NSIS / 私有运行时 / WebView 多实例验收已通过，且随包 Pi worker 已通过当前 Go 订阅 endpoint 完成 `kimi-k3` 短文本真实请求（该 harness 回执不是 WebView 内 provider 聊天，与同日跑通的 Windows WebView 三进程全链路 fixture 验收互补，后者同时修掉一处退役引入的自动标题跨平台回归）；**2026-10-21 已安装 release CI 验收包内的真实 provider probe / 聊天 / 自动标题回执已补齐**，同轮登记 Go 16-token probe 对推理型模型的已知限制，见[报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)；旧本机 key 对新 endpoint 曾 HTTP 401，另有旧 `/zen/go/v1` 返回 HTTP 410，旧地址迁移与当前端点依据见[报告](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)。控制台 Go 订阅提示 2026-11-01 前重新授权 Alipay。官方 Anthropic 端点按既有决定暂缓（Google 官方端点已完成，probe 限制待决）。**2026-10-21 macOS 侧退役后补验收已补齐**（WebView e2e 重跑、随包 app 自检、CI 身份 release 包内真实 provider 三次回执、A/G 单模型图片覆盖路线回执；见[报告](../../material/reports/pi-macos-post-retirement-acceptance-2026-10-21.md)）。0036 的 P1—P3 切片已随本轮全部执行完毕。后续按实际独立验收需要拆分，不一次创建大量空子任务。
 - ZP-2026-0036 继续作为 provider/credential 接入切片的唯一现有任务，更新其过时基线；不要另建同职责的凭据系统。OAuth、secure store不阻塞前期API key执行收敛。
 - Pi 收敛落实 ADR 0001 / 0003，不推翻桌宠产品所有权；采用 Pi 同源目录也与“provider/model目录归Pi”一致。若完整 OpenCode/ACP 替代成为默认，另行记录替代 ADR，保留旧决策追溯。
 - 文档落地时同步 AI Gateway、provider integration/configuration、credential boundary、Pi execution 和运行资源说明；已完成历史报告保留原时点，不把未来方案写成 done 事实。
 
 ## 本轮实现与核验
+
+### 2026-10-21 macOS 侧退役后补验收（本机时钟）
+
+- [x] 工程门禁（macOS Apple Silicon，私有 Node 24.21.0，基线 `991a72ff`）：`npm test` 362 文件 / 4,828 项通过；`cargo test` 487 通过 / 7 忽略 / 0 失败；`npm run build`（含 build:pi）、`npm run docs:check`、`git diff --check` 通过。首轮 `npm test` 有 1 项失败：`ops/run-pi-live-webview-e2e.test.mjs` 的隔离目录用例把 Windows `AppData` 路径写死，在 macOS 必然失败（该用例此前只在 Windows 运行过），已按平台修正。
+- [x] **退役后重跑 WebView 三进程全链路 e2e**（`npm run ops:pi-responses-webview-e2e`，隔离标识 `com.qzq.zpet.pi-responses-1792591763132`）：`outcome=pass`，runner 19/19、保存 8/8、运行 33/33、冷启动 8/8，五次 fixture 请求（probe 16/0、chat 8192/31、title 8192/0、cancel client-aborted、failure 503）；诊断 `pi-only` 且五请求各唯一终态；24 文件 / 842,678 字节扫描 0 命中。**退役引入的自动标题 `missing-credential` 回归在 macOS 已验证修复**（标题请求出站 `completed`、`titleSource=ai-generated`、冷启动原样恢复）。
+- [x] 随包 app 安装运行时自检：debug `z-pet.app` 上 `check-installed-runtime.mjs` 15 项全通过（darwin、node 24.21.0、36 包；checkout 外启动、无系统 Node、PATH / NODE_OPTIONS 污染、损坏或架构错误的私有 Node、旧 SDK 版本、缺包无 checkout 回退）。Tauri 仅在 app 产出后的 updater 签名步骤因本机缺私钥报错，与 Windows 同一边界。
+- [x] **已构建 app 包内真实 provider 验收（macOS 首次）**：CI 身份 release `z-pet-ci.app`（`--emit-config` 生成配置，生产配置与正式身份未改写）内经生产设置面板与生产聊天窗口发出恰好三次真实请求（16-token probe、一次聊天、一次自动标题），全部唯一 `completed`、`backend` 仅 `pi`、`titleSource=ai-generated`；runner 23/23，save / run / reopen 各 7/7；隔离数据与报告扫描 0 命中，真实 `com.qzq.zpet` 运行前后快照一致。
+- [x] 退役放开的 A/G 单模型图片覆盖路线真实回执（同一 Go 连接、模型级协议覆盖）：anthropic `claude-haiku-5-5` 与 gemini `gemini-4-argon-contributor` 各一次 `completed`（128 token 预算、网关原生协议端点），回复同时含合成图左右两色、`imageParts=1`、零工具、无泄漏；gemini 首轮 60 s 超时后复测 49 s 成功（既有登记的 IPv6 抖动）。
+- [x] 受控工具真实回执（退役后）：`deepseek-v4.1-flash` 经随包 worker 声明 12 个工具，恰好一次 `read` 调用，随机合成文件内容完整回传，两轮各 HTTP 200、唯一 `completed`、exit 0、无泄漏。
+- [x] 本轮 ops 修复：`resolvePiArtifactDirectory`（macOS 随包 Pi 资源在 `Contents/Resources/pi`，报告恢复工件哈希）与 macOS `storage:production-identity-unmodified` 运行前后快照检查（真实 `com.qzq.zpet` 178 文件 / 72,704,627 字节运行前后一致），含 3 项单测。
+- [x] 官方 Anthropic 账号端点：用户明确决定不测（豁免），不作为本任务门禁；openai 家族图片路线退役后的新真实回执未在本轮重取，仍以 2026-10-20 报告为准。
+- 证据见 [macOS 退役后补验收报告](../../material/reports/pi-macos-post-retirement-acceptance-2026-10-21.md)。
 
 ### 2026-10-21 已安装包内真实 provider 聊天验收（Windows x64）
 
@@ -250,7 +264,7 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - [x] 结果：release CI 验收包内三次真实请求（16-token probe、一次聊天、一次自动标题）全部唯一 `completed`，回复与标题落库并可见、唯一聊天开始、无自动重试与跨后端重放；runner 24/24、每动作 7/7，连续两次 `pass`。见[报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)。
 - [x] 登记已知限制：Go 路线 16-token probe 对推理型模型（含当前默认 `kimi-k3`）必然 `missing-final-text`，验收模型改用 `qwen3.8-flash`；候选处置为放宽该类模型 probe 预算或等上游修复，下一次 Pi SDK 升级 PR 复核。
 - [x] 门禁（本机 Windows x64）：`npm test` 360 文件 / 4,801 项通过 / 10 跳过；`npm run build`、`npm run docs:check`、`git diff --check` 通过；`cargo test` 486 通过 / 7 忽略 / 10 失败（Windows 未开开发者模式的 symlink 越权平台事实，与本轮改动无关）。
-- [ ] 官方 Anthropic 账号端点仍按暂缓决定未做。
+- [x] 官方 Anthropic 账号端点：用户明确决定不测（豁免），不作为本任务门禁。
 
 ### 2026-10-22 默认切换与旧执行器退役
 
@@ -264,7 +278,7 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - [x] Windows x64 当前 NSIS `z-pet-ci` 安装包、Pi/Node 资源哈希、无系统 Node 的 worker 握手、WebView 启动 / 隐藏恢复 / 并发单实例与卸载检查通过（2026-10-21）。Tauri 只在 NSIS 完成后的 updater 签名步骤因本机缺少私钥报错；未验收更新签名或发行签名。详见[Windows 报告](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)。
 - [x] Windows x64 随包 Pi worker 真实 provider 回执：以当前 Go 订阅 endpoint `/inference/go/openai/v1`、Go workspace 临时 key、`servicePresetId: opencode-go` 和官方模型 `kimi-k3` 获得非空 `OK`、唯一 `completed`、exit 0；旧 `/zen/go/v1` 返回 HTTP 410，原保存 key 对新路由直连及 7890 代理均 HTTP 401。临时 key 已撤销，未启用 PAYG extra usage；报告明确该请求由 bundled worker harness 发起，不是已安装 WebView 内的聊天。
 - [x] openai 家族图片与单模型 A/G 覆盖的真实 provider 回执（2026-10-20，见[报告](../../material/reports/pi-openai-ag-image-live-acceptance-2026-10-20.md)）；Google 官方图片回执也已有报告。Linux / Windows ARM64 源码兼容随旧 wire 删除消失，按任务范围裁决不承诺；回滚 = 回退整个已验收应用版本。
-- [ ] 官方 Anthropic 账号端点：按上文暂缓决定，仍未进行真实账号端点验收。
+- [x] 官方 Anthropic 账号端点：用户明确决定不测（豁免），不作为本任务门禁。
 
 ### 2026-10-22 P3 图片消息契约与跨层传递
 
@@ -276,7 +290,7 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - [x] macOS 真实有预算回执（用户授权 OpenCode Go key，Go 原生协议端点）：anthropic `claude-haiku-5-5` 与 gemini `gemini-4-argon-contributor` 各一次 `completed`（128 token 出站预算），模型准确识别合成图左右色块（橄榄 / 紫），唯一终态、exit 0、零工具、无泄漏；坏图触发网关 400 "Could not process image" 被正确归一。顺带修复 `genai_transport` olive/violet PNG fixture 损坏（IDAT CRC 错误 + 尾部垃圾）。
 - [x] openai 家族图片路线迁移与旧执行层退役（同日晚间完成，见上文“默认切换与旧执行器退役”）。
 - [x] Windows x64 WebView 三进程全链路补验（2026-10-21，见[报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)）。
-- [ ] 官方 Anthropic 账号端点仍按暂缓决定未做。
+- [x] 官方 Anthropic 账号端点：用户明确决定不测（豁免），不作为本任务门禁。
 
 **官方端点实测暂缓决定（2026-10-22，用户确认）**：OpenCode Go 订阅 key（`oc_sk_`）只在 opencode.ai 网关有效，不能替代官方账号凭据；用户 vault 内其他供应商（DeepSeek 官方 / GLM Coding / Kimi Code / ICU 中转，ICU 仅 GPT 系 OpenAI 协议）也没有 Anthropic / Google 官方 key。后续路径：Google 官方端点可随时用 AI Studio 免费 key 补测（免费层足够一次 128-token 图片回执）；Anthropic 官方 API 需 console 充值（最低 $5），暂不为该门禁开消费。在此之前不宣称官方端点默认路线验收完成；Go 代理形态回执与"官方端点未实测"的既有口径保持不变。
 
@@ -300,7 +314,7 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 - [x] macOS 真实有预算实测：Anthropic / Gemini 各 probe 16 / 聊天 128 / 标题 128（Go 原生协议端点、用户授权 key），全部唯一终态、exit 0、无泄漏。
 - [x] A/G 图片、单模型 A/G 覆盖迁移与旧执行层退役（2026-10-22 完成）。
 - [x] Windows x64 WebView 三进程全链路补验（2026-10-21，见[报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)）。
-- [ ] 官方 Anthropic 账号端点仍按暂缓决定未做。
+- [x] 官方 Anthropic 账号端点：用户明确决定不测（豁免），不作为本任务门禁。
 
 ### 2026-10-20 openai 家族图片与单模型 A/G 覆盖真实回执（含退役回归修复）
 
@@ -371,3 +385,9 @@ probe 共享聊天的 provider resolver、认证、取消、响应预算、诊�
 2026-10-18 实施规划轮验收：目录映射、运行时边界、平台与退役门禁经三路只读复核；补齐 keyless、unknown 元数据、分页 cursor、请求归属及成功终态约束。程序比对确认 0036 表中 26 个 preset ID 与当前源码逐项、同序、无重复对应；0129 唯一状态位置已移至 ready，索引和引用已更新。`npm run docs:index`、`npm run docs:check` 与工作区 / 暂存区 `git diff --check` 通过。本轮仅修改规划文档，未重跑运行时代码测试或构建，不把初稿的验证结果记为后续实现证据。
 
 2026-10-18 用户要求提交后，在当前 `dev` 工作区补跑提交门禁：`npm test` 通过（344 个测试文件，4,396 项通过、1 项跳过），`npm run build` 通过（含 Pi 打包、TypeScript 与 Vite，保留既有大 chunk 提示），`npm run docs:check` 与 diff 检查通过。提交范围仅为本轮实施规划、任务状态、关联索引 / 引用及 0128 验收基线说明；不表示执行迁移或真实 provider 验收已完成。
+
+## 收尾记录
+
+2026-10-21（本机时钟）收尾。P1—P4 全部交付：随包 Pi 目录与绑定表、共享 resolver / 认证、协议 v6 聊天与 v7 operation 契约、默认切换与旧执行器（`genai_transport`、四种手写 native wire adapter、WebView AI SDK 执行器及其依赖）退役、`ops/pi/upstream-check.mjs` 候选升级检查。平台与真实 provider 证据：macOS Apple Silicon 与 Windows x64 的安装包 / 随包运行时自检、WebView 全链路 e2e、CI 身份包内真实 probe / 聊天 / 自动标题、图片与受控工具真实回执均已通过，见各轮报告与[macOS 退役后补验收报告](../../material/reports/pi-macos-post-retirement-acceptance-2026-10-21.md)。工程门禁：macOS `npm test` 362 文件 / 4,828 项、`cargo test` 487 通过 / 7 忽略 / 0 失败、`npm run build`、`npm run docs:check`、`git diff --check` 通过。
+
+明确豁免：官方 Anthropic 账号端点由用户决定不测（需 console 充值），不作为门禁；官方 Google 端点已用免费层 key 完成图片回执。未启用项：`ops/pi/upstream-check.mjs` 的 CI 自动 PR、目录热更与 OAuth 属于 ZP-2026-0036 或后续任务，不在本任务范围。回滚方式为回退整个已验收应用版本。ZP-2026-0036 保持自身真实状态，不随本任务关闭。

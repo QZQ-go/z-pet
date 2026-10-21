@@ -10,7 +10,9 @@ import {
 	mergePiLiveAcceptanceConfig,
 	readLiveAcceptanceDiagnostics,
 	resolveAppData,
+	resolvePiArtifactDirectory,
 	scanPiLiveSecrets,
+	snapshotIdentityDirectory,
 	validateAcceptanceKey,
 } from "./run-pi-live-webview-e2e.mjs";
 
@@ -106,16 +108,43 @@ describe("Pi live WebView acceptance runner", () => {
 
 	it("prefers the isolated HOME data directory when the acceptance identity wrote there", () => {
 		const home = tempDirectory("zpet-live-home-");
+		// Windows keeps Local / Roaming AppData apart and adds the real user profile as
+		// a second candidate; macOS has one Application Support directory and no
+		// user-profile fallback.
+		const localRoot = process.platform === "win32" ? join(home, "AppData", "Local") : join(home, "Library", "Application Support");
+		const roamingRoot = process.platform === "win32" ? join(home, "AppData", "Roaming") : localRoot;
 		try {
-			mkdirSync(join(home, "AppData", "Local", "com.qzq.zpet.ci"), { recursive: true });
+			mkdirSync(join(localRoot, "com.qzq.zpet.ci"), { recursive: true });
 			const resolved = resolveAppData(home, "com.qzq.zpet.ci");
 			expect(resolved.source).toBe("isolated");
-			expect(resolved.local).toBe(join(home, "AppData", "Local", "com.qzq.zpet.ci"));
-			expect(resolved.roaming).toBe(join(home, "AppData", "Roaming", "com.qzq.zpet.ci"));
-			expect(resolved.localRoot).toBe(join(home, "AppData", "Local"));
-			expect(resolved.roamingRoot).toBe(join(home, "AppData", "Roaming"));
+			expect(resolved.local).toBe(join(localRoot, "com.qzq.zpet.ci"));
+			expect(resolved.roaming).toBe(join(roamingRoot, "com.qzq.zpet.ci"));
+			expect(resolved.localRoot).toBe(localRoot);
+			expect(resolved.roamingRoot).toBe(roamingRoot);
 		} finally {
 			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
+	it("resolves the packaged Pi resources for the running platform", () => {
+		const windows = process.platform === "win32";
+		const exe = windows ? "C:\\app\\z-pet-ci.exe" : "/Applications/z-pet-ci.app/Contents/MacOS/z-pet-ci";
+		const expected = windows ? "C:\\app\\pi" : "/Applications/z-pet-ci.app/Contents/Resources/pi";
+		expect(resolvePiArtifactDirectory(exe).split("\\").join("/")).toBe(expected.split("\\").join("/"));
+	});
+
+	it("snapshots an identity directory state without reading file contents", () => {
+		const directory = tempDirectory("zpet-live-state-");
+		try {
+			expect(snapshotIdentityDirectory(join(directory, "absent"))).toEqual({ exists: false, files: 0, bytes: 0, newestMtimeMs: 0 });
+			mkdirSync(join(directory, "nested"), { recursive: true });
+			writeFileSync(join(directory, "a.json"), "{}");
+			writeFileSync(join(directory, "nested", "b.json"), "{\"x\":1}");
+			const state = snapshotIdentityDirectory(directory);
+			expect(state).toMatchObject({ exists: true, files: 2, bytes: 9 });
+			expect(state.newestMtimeMs).toBeGreaterThan(0);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
 		}
 	});
 

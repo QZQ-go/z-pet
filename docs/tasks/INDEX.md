@@ -24,7 +24,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-22 |
-| [ZP-2026-0129](./doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-10-21 |
 | [ZP-2026-0119](./doing/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-14 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-12 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-08 |
@@ -65,6 +64,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0108](./done/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-21 |
+| [ZP-2026-0129](./done/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-10-21 |
 | [ZP-2026-0133](./done/ZP-2026-0133-form-control-background-unification.md) | 输入控件底色统一与白底收敛 | 2026-10-21 |
 | [ZP-2026-0132](./done/ZP-2026-0132-operation-record-disclosure.md) | 全工具操作记录按内容展开与可读结果摘要 | 2026-10-19 |
 | [ZP-2026-0127](./done/ZP-2026-0127-ai-settings-openbitfun-adoption.md) | AI 设置全面采用 OpenBitFun 模型池与配置流程 | 2026-10-18 |

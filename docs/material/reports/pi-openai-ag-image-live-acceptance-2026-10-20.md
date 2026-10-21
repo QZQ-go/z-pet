@@ -1,6 +1,6 @@
 # Pi openai 家族图片与单模型 A/G 覆盖真实回执验收
 
-日期：2026-10-20（Asia/Shanghai）。关联 [ZP-2026-0129](../../tasks/doing/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
+日期：2026-10-20（Asia/Shanghai）。关联 [ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
 
 ## 结论与范围
 

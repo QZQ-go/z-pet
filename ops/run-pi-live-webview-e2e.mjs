@@ -161,6 +161,34 @@ export function createPiLiveDiagnosticChecks(diagnostics, expected) {
 	return checks;
 }
 
+/** 随包 Pi 资源目录：macOS 在 `.app` 包内，Windows 在可执行文件旁。 */
+export function resolvePiArtifactDirectory(exe) {
+	const directory = dirname(exe);
+	return platform() === "darwin" ? resolve(directory, "..", "Resources", "pi") : join(directory, "pi");
+}
+
+/**
+ * 生产身份数据目录的轻量状态。macOS 的隔离 HOME 只覆盖 `$HOME`，没有 Windows
+ * 那样的第二候选路径，因此验收还要证明真实用户数据在这次运行里没有被写入。
+ */
+export function snapshotIdentityDirectory(directory) {
+	if (!existsSync(directory)) return { exists: false, files: 0, bytes: 0, newestMtimeMs: 0 };
+	let files = 0, bytes = 0, newestMtimeMs = 0;
+	const walk = (current, depth) => {
+		if (depth > 12) return;
+		for (const entry of readdirSync(current, { withFileTypes: true })) {
+			const path = join(current, entry.name);
+			if (entry.isDirectory()) walk(path, depth + 1);
+			else if (entry.isFile()) {
+				const stat = statSync(path);
+				files += 1; bytes += stat.size; newestMtimeMs = Math.max(newestMtimeMs, stat.mtimeMs);
+			}
+		}
+	};
+	walk(directory, 0);
+	return { exists: true, files, bytes, newestMtimeMs: Math.round(newestMtimeMs) };
+}
+
 /** 密钥泄漏扫描：隔离数据与报告里除预置凭据文件外不得出现真实 key。 */
 export function scanPiLiveSecrets(root, secret, excludedFile, platformArtifactPrefixes = []) {
 	let scannedFiles = 0, scannedBytes = 0;
@@ -315,12 +343,19 @@ export async function main() {
 		report.meta.exe = exe;
 		report.meta.exeSha256 = sha256(exe);
 		report.meta.piArtifactSha256 = Object.fromEntries(["worker.mjs", "probe-worker.mjs", "auth-status-worker.mjs", "runtime-manifest.json"].flatMap((name) => {
-			const file = join(dirname(exe), "pi", name);
+			const file = join(resolvePiArtifactDirectory(exe), name);
 			return existsSync(file) ? [[name, sha256(file)]] : [];
 		}));
 		const credentialsFile = join(home, ".zpet", "credentials.json");
 		mkdirSync(dirname(credentialsFile), { recursive: true });
 		writeFileSync(credentialsFile, createIsolatedCredentialsFile(ACCEPTANCE_CREDENTIAL_REF, key));
+		// macOS 的隔离 HOME 没有第二候选路径，因此额外用运行前后的状态快照证明
+		// 真实用户数据目录没有被这次验收写入。
+		const productionIdentities = platform() === "darwin"
+			? PRODUCTION_IDENTIFIERS.map((identifier) => ({
+				identifier, directory: join(homedir(), "Library", "Application Support", identifier),
+			})).map((entry) => ({ ...entry, before: snapshotIdentityDirectory(entry.directory) }))
+			: [];
 		for (const action of PI_LIVE_WEBVIEW_ACTIONS) {
 			log(`running ${action}`);
 			const resultFile = join(reportDir, `${action}.result.json`);
@@ -343,6 +378,14 @@ export async function main() {
 			if (actionChecks.some((entry) => !entry.ok)) break;
 		}
 		report.checks.push(check("actions:all-completed", report.actions.length === PI_LIVE_WEBVIEW_ACTIONS.length, PI_LIVE_WEBVIEW_ACTIONS.length, report.actions.length));
+		if (productionIdentities.length > 0) {
+			for (const entry of productionIdentities) entry.after = snapshotIdentityDirectory(entry.directory);
+			report.productionIdentityState = productionIdentities.map(({ identifier, before, after }) => ({ identifier, before, after }));
+			report.checks.push(check("storage:production-identity-unmodified", productionIdentities.every(({ before, after }) =>
+				before.exists === after.exists && before.files === after.files && before.bytes === after.bytes
+				&& before.newestMtimeMs === after.newestMtimeMs), true,
+			report.productionIdentityState.map(({ identifier, before, after }) => `${identifier}:${before.files}->${after.files}`).join(",")));
+		}
 		const appData = resolveAppData(home, options.identifier);
 		report.meta.appData = { local: appData.local, roaming: appData.roaming, source: appData.source };
 		report.checks.push(check("storage:acceptance-identity-data-present", existsSync(appData.local) || existsSync(appData.roaming), true));

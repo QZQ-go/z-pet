@@ -1,6 +1,6 @@
 # Pi 已安装包内真实 provider 聊天验收（Windows x64）
 
-日期：2026-10-21（Asia/Shanghai）。关联 [ZP-2026-0129](../../tasks/doing/ZP-2026-0129-ai-upstream-runtime-convergence.md)。范围：Windows x64 已安装 NSIS 验收包内的真实 OpenCode Go 订阅路线。
+日期：2026-10-21（Asia/Shanghai）。关联 [ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。范围：Windows x64 已安装 NSIS 验收包内的真实 OpenCode Go 订阅路线。
 
 ## 结论与范围
 

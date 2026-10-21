@@ -1,6 +1,6 @@
 # Pi 官方 Google 端点验收（AI Studio 免费层）
 
-日期：2026-10-20（Asia/Shanghai）。关联 [ZP-2026-0129](../../tasks/doing/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
+日期：2026-10-20（Asia/Shanghai）。关联 [ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
 
 ## 结论与范围
 

@@ -394,6 +394,33 @@ connection-probe summary instead. The 16-token probe also requires a model that
 emits text within that budget: reasoning models, including the OpenCode Go default
 `kimi-k3`, fail it by design. See the [Windows x64 live acceptance report](../../docs/material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md).
 
+### macOS built-bundle acceptance
+
+The same live entry point accepts `--exe` on macOS Apple Silicon, so a built `.app`
+can run the identical three real requests without an installer:
+
+```bash
+# Bundled runtime, worker handshake and damaged / missing-resource boundaries.
+node ops/pi/check-installed-runtime.mjs --app src-tauri/target/debug/bundle/macos/z-pet.app \
+  --unsupported-node /usr/local/bin/node
+
+# Live provider acceptance inside the built .app (acceptance identity + grants).
+node ops/run-pi-live-webview-e2e.mjs --emit-config local/e2e/pi-live-webview/tauri.live.conf.json
+npm run tauri:build -- --bundles app --config local/e2e/pi-live-webview/tauri.live.conf.json
+node ops/run-pi-live-webview-e2e.mjs --exe src-tauri/target/release/bundle/macos/z-pet-ci.app/Contents/MacOS/z-pet-ci \
+  --key-file key.txt --model <go-model>
+```
+
+On macOS the runner resolves packaged Pi resources from `Contents/Resources/pi`
+(`resolvePiArtifactDirectory`) and additionally snapshots the real
+`~/Library/Application Support/<identity>` directories before and after the run:
+`storage:production-identity-unmodified` fails if the acceptance wrote into
+production user data, which the isolated `$HOME` alone cannot prove. The app must
+carry the isolated acceptance identity (`com.qzq.zpet.ci`); the production identity
+is refused by both the app and the runner. The bundle is produced before Tauri
+reaches its updater-signing step, so a missing `TAURI_SIGNING_PRIVATE_KEY` only
+fails that later step. See the [macOS post-retirement acceptance report](../../docs/material/reports/pi-macos-post-retirement-acceptance-2026-10-21.md).
+
 Windows implementation and acceptance are tracked in
 [ZP-2026-0061](../../docs/tasks/done/ZP-2026-0061-windows-pi-assistant.md).
 Three real SDK / loopback / native-broker integration tests passed. A real WebView
