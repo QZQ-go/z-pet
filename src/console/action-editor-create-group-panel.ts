@@ -48,6 +48,7 @@ import {
 	createSelectMenuController,
 	syncSelectMenuFromSelect,
 } from "./select-menu";
+import { fitActionEditorSelectMenu } from "./action-editor-select-field";
 
 function describeTemplateValidationIssue(issue: PetActionTemplateValidationIssue | undefined): string {
 	switch (issue?.code) {
@@ -296,6 +297,15 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const templateAuthoringTimingPolicy = root.querySelector<HTMLSelectElement>(
 			"[data-action-template-timing-policy]",
 		);
+		const templateAuthoringBaseSlotMenu = root.querySelector<HTMLElement>(
+			"[data-action-template-base-slot-menu]",
+		);
+		const templateAuthoringPlaybackMenu = root.querySelector<HTMLElement>(
+			"[data-action-template-playback-menu]",
+		);
+		const templateAuthoringTimingPolicyMenu = root.querySelector<HTMLElement>(
+			"[data-action-template-timing-policy-menu]",
+		);
 		const templateAuthoringCycleLabel = root.querySelector<HTMLElement>(
 			"[data-action-template-cycle-label]",
 		);
@@ -350,6 +360,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			!templateAuthoringBaseSlot ||
 			!templateAuthoringPlayback ||
 			!templateAuthoringTimingPolicy ||
+			!templateAuthoringBaseSlotMenu ||
+			!templateAuthoringPlaybackMenu ||
+			!templateAuthoringTimingPolicyMenu ||
 			!templateAuthoringCycleLabel ||
 			!templateAuthoringCycleField ||
 			!templateAuthoringCycle ||
@@ -362,9 +375,14 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			throw new Error("Console actionEditor create group form failed to mount");
 		}
 		const { mountSelectMenu } = createSelectMenuController({
-			menus: [stateGroupMenu, slotMenu, templateMenu].filter(
-				(menu): menu is HTMLElement => menu !== null,
-			),
+			menus: [
+				stateGroupMenu,
+				slotMenu,
+				templateMenu,
+				templateAuthoringBaseSlotMenu,
+				templateAuthoringPlaybackMenu,
+				templateAuthoringTimingPolicyMenu,
+			].filter((menu): menu is HTMLElement => menu !== null),
 		});
 		const setImageMenuOpen = (isOpen: boolean): void => {
 			imageMenu.hidden = !isOpen;
@@ -486,6 +504,19 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			templateAuthoringBaseSlot.value = source?.baseSlot ?? slotSelect.value;
 			templateAuthoringPlayback.value = source?.motion.playbackType ?? "once";
 			templateAuthoringTimingPolicy.value = source?.motion.timingPolicy ?? "uniform";
+			// 模板值先由代码写入，可见的共享菜单 trigger 需同步同一状态后再展示编辑器。
+			syncSelectMenuFromSelect({
+				menu: templateAuthoringBaseSlotMenu,
+				select: templateAuthoringBaseSlot,
+			});
+			syncSelectMenuFromSelect({
+				menu: templateAuthoringPlaybackMenu,
+				select: templateAuthoringPlayback,
+			});
+			syncSelectMenuFromSelect({
+				menu: templateAuthoringTimingPolicyMenu,
+				select: templateAuthoringTimingPolicy,
+			});
 			syncTemplateAuthoringTimingField();
 			templateAuthoringCycle.value = String(source?.motion.motionCycleMs ?? 3_000);
 			const selectedPresets = new Set<PetActionEffectPreset>(
@@ -701,6 +732,21 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		mountSelectMenu({
 			menu: templateMenu,
 			select: templateSelect,
+		});
+		mountSelectMenu({
+			menu: templateAuthoringBaseSlotMenu,
+			select: templateAuthoringBaseSlot,
+			onBeforeOpen: () => fitActionEditorSelectMenu(templateAuthoringBaseSlotMenu),
+		});
+		mountSelectMenu({
+			menu: templateAuthoringPlaybackMenu,
+			select: templateAuthoringPlayback,
+			onBeforeOpen: () => fitActionEditorSelectMenu(templateAuthoringPlaybackMenu),
+		});
+		mountSelectMenu({
+			menu: templateAuthoringTimingPolicyMenu,
+			select: templateAuthoringTimingPolicy,
+			onBeforeOpen: () => fitActionEditorSelectMenu(templateAuthoringTimingPolicyMenu),
 		});
 		imageMenuTrigger.addEventListener("click", () => {
 			setImageMenuOpen(imageMenu.hidden);

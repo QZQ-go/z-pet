@@ -60,6 +60,11 @@ import {
   createPersistCreatedActionGroup,
   mountActionGroupAdvancedControls,
 } from "./action-editor-card-settings-actions";
+import {
+  createSelectMenuController,
+  type SelectMenuController,
+} from "./select-menu";
+import { fitActionEditorSelectMenu } from "./action-editor-select-field";
 
 export {
   createDefaultActionEditorPanelState,
@@ -498,6 +503,240 @@ export function mountActionEditorPanelInteractions({
       })
       .catch(showMaterialPersistenceFailure);
   };
+  const resolveDefaultTriggerToken = (
+    source: string,
+    actionGroupId: string,
+  ): PetTriggerToken | null => {
+    if (source === "scheduler") {
+      return "scheduler.free-activity";
+    }
+
+    if (source === "user") {
+      return "pet-click.head";
+    }
+
+    if (source === "ai") {
+      if (actionGroupId === "expression") {
+        return "ai.action.expression";
+      }
+
+      if (actionGroupId === "expression-singing") {
+        return "ai.action.expression-singing";
+      }
+
+      if (actionGroupId === "expression-crying") {
+        return "ai.action.expression-crying";
+      }
+
+      if (actionGroupId === "expression-angry") {
+        return "ai.action.expression-angry";
+      }
+
+      if (actionGroupId === "expression-happy") {
+        return "ai.action.expression-happy";
+      }
+
+      if (actionGroupId === "expression-sleepy") {
+        return "ai.action.expression-sleepy";
+      }
+
+      if (actionGroupId === "expression-smug") {
+        return "ai.action.expression-smug";
+      }
+
+      if (actionGroupId === "expression-confused") {
+        return "ai.action.expression-confused";
+      }
+
+      if (actionGroupId === "feedback-shy") {
+        return "ai.expression.shy";
+      }
+
+      if (actionGroupId === "feedback-thinking") {
+        return "ai.presence.thinking";
+      }
+
+      if (actionGroupId === "working") {
+        return "ai.presence.working";
+      }
+
+      return "ai.expression.happy";
+    }
+
+    return null;
+  };
+
+  const persistTriggerRule = ({
+    actionGroupId,
+    previousToken,
+    nextToken,
+    nextActionGroupId,
+  }: {
+    actionGroupId: string;
+    previousToken: PetTriggerToken | null;
+    nextToken: PetTriggerToken | null;
+    nextActionGroupId: string | null;
+  }): void => {
+    const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+    void applyLocalPreferenceUpdate(() =>
+      preferencesService.submitPlan({
+        kind: "suite-field",
+        targetSuiteId,
+        fingerprintSource: {
+          operation: "set-trigger-rule",
+          actionGroupId,
+          previousToken,
+          nextToken,
+          nextActionGroupId,
+        },
+        recompute(current) {
+          if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+            throw new PetPreferencesMutationConflictError("target-suite-missing");
+          }
+          const nextTriggerBindings = {
+            ...current.triggerBindings,
+          };
+
+          for (const token of Object.keys(
+            nextTriggerBindings,
+          ) as PetTriggerToken[]) {
+            const binding = nextTriggerBindings[token];
+            if (
+              binding === actionGroupId ||
+              (previousToken && token === previousToken)
+            ) {
+              nextTriggerBindings[token] = null;
+            }
+          }
+
+          if (nextToken) {
+            nextTriggerBindings[nextToken] = nextActionGroupId;
+          }
+
+          return updateActiveSuite(current, {
+            triggerBindings: nextTriggerBindings,
+          });
+        },
+      }),
+    )
+      .then((outcome) => {
+        if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+          return;
+        }
+
+        syncMarkup();
+        const actionGroupTitle =
+          actionEditorModel.actionGroups.find(
+            (candidate) => candidate.id === actionGroupId,
+          )?.definition.name ?? actionGroupId;
+        toastController.show({
+          title: "触发映射已保存",
+          message: nextToken === null ? "触发映射已解除" : actionGroupTitle,
+          tone: "success",
+        });
+      });
+  };
+
+  /**
+   * 高级动作编辑卡与素材池 Inspector 的详情选择器（ZP-2026-0108 Wave D）：
+   * 原生 select 是隐藏代理，共享紧凑菜单承接交互；两者的展开方向与触发规则持久化
+   * 共用同一套实现，避免两个 renderer 各自接线。
+   */
+  const ACTION_EDITOR_SELECT_MENU_SELECTORS = [
+    "[data-action-editor-action-template-menu]",
+    "[data-action-editor-trigger-source-menu]",
+    "[data-action-editor-trigger-target-menu]",
+  ] as const;
+
+  const collectActionEditorSelectMenus = (
+    container: ParentNode,
+  ): HTMLElement[] =>
+    ACTION_EDITOR_SELECT_MENU_SELECTORS.flatMap((selector) =>
+      Array.from(container.querySelectorAll<HTMLElement>(selector)),
+    );
+
+  const mountActionEditorSelectMenus = (
+    controller: SelectMenuController,
+    menus: readonly HTMLElement[],
+  ): void => {
+    menus.forEach((menu) => {
+      controller.mountSelectMenu({
+        menu,
+        select:
+          menu
+            .closest(".pet-action-editor-select-field")
+            ?.querySelector<HTMLSelectElement>("select") ?? null,
+        onBeforeOpen: () => fitActionEditorSelectMenu(menu),
+      });
+    });
+  };
+
+  /** 触发方式（来源 / 目标）的实际字段仍是原生代理 select，change 链路保持不变。 */
+  const mountActionEditorTriggerRuleInteractions = (
+    container: ParentNode,
+  ): void => {
+    container
+      .querySelectorAll<HTMLSelectElement>("[data-action-editor-trigger-source]")
+      .forEach((select) => {
+        select.addEventListener("change", () => {
+          const actionGroupId = select.dataset.actionEditorTriggerSource;
+          const rule = select.closest<HTMLElement>(
+            "[data-action-editor-trigger-rule]",
+          );
+
+          if (!actionGroupId || !rule) {
+            return;
+          }
+
+          const previousToken = (rule.dataset.actionEditorTriggerCurrentToken ||
+            null) as PetTriggerToken | null;
+          const nextToken = resolveDefaultTriggerToken(
+            select.value,
+            actionGroupId,
+          );
+          const nextActionGroupId =
+            nextToken === null
+              ? null
+              : nextToken === "scheduler.free-activity"
+                ? SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+                : actionGroupId;
+
+          persistTriggerRule({
+            actionGroupId,
+            previousToken,
+            nextToken,
+            nextActionGroupId,
+          });
+        });
+      });
+
+    container
+      .querySelectorAll<HTMLSelectElement>("[data-action-editor-trigger-target]")
+      .forEach((select) => {
+        select.addEventListener("change", () => {
+          const actionGroupId = select.dataset.actionEditorTriggerTarget;
+          const rule = select.closest<HTMLElement>(
+            "[data-action-editor-trigger-rule]",
+          );
+          const nextToken = select.value as PetTriggerToken;
+
+          if (!actionGroupId || !rule) {
+            return;
+          }
+
+          const previousToken = (rule.dataset.actionEditorTriggerCurrentToken ||
+            null) as PetTriggerToken | null;
+
+          persistTriggerRule({
+            actionGroupId,
+            previousToken,
+            nextToken,
+            nextActionGroupId: actionGroupId,
+          });
+        });
+      });
+  };
+
   mountActionEditorCreateGroupPanelInteractions({
     root,
     signal,
@@ -551,16 +790,7 @@ export function mountActionEditorPanelInteractions({
         "[data-action-editor-action-group-menu-action]",
       ),
     );
-    const triggerRuleSourceSelects = Array.from(
-      root.querySelectorAll<HTMLSelectElement>(
-        "[data-action-editor-trigger-source]",
-      ),
-    );
-    const triggerRuleTargetSelects = Array.from(
-      root.querySelectorAll<HTMLSelectElement>(
-        "[data-action-editor-trigger-target]",
-      ),
-    );
+    const detailSelectMenus = collectActionEditorSelectMenus(root);
     const currentActionSelect = root.querySelector<HTMLSelectElement>(
       "[data-action-editor-current-action]",
     );
@@ -611,6 +841,19 @@ export function mountActionEditorPanelInteractions({
     });
     actionEditorOncePreviewLifecycle.clear();
     actionEditorOncePreviewLifecycle.arm();
+
+    if (detailSelectMenus.length > 0) {
+      mountActionEditorSelectMenus(
+        createSelectMenuController({
+          menus: detailSelectMenus,
+          signal,
+          dismissOnOutsidePointerDown: true,
+          dismissOnScroll: true,
+        }),
+        detailSelectMenus,
+      );
+    }
+    mountActionEditorTriggerRuleInteractions(root);
 
     actionCards.forEach((actionCard) => {
       const actionGroupId = actionCard.dataset.actionEditorActionCardId;
@@ -716,7 +959,13 @@ export function mountActionEditorPanelInteractions({
           ).find((control) => control.value === state.activeTriggerToken);
         if (triggerControl) {
           triggerControl.setAttribute("data-action-editor-trigger-focused", "true");
-          triggerControl.focus();
+          // 可见控件是共享菜单 trigger，焦点回到它而不是隐藏的原生代理。
+          const visibleTrigger =
+            triggerControl
+              .closest(".pet-action-editor-select-field")
+              ?.querySelector<HTMLButtonElement>("[data-select-menu-trigger]") ??
+            triggerControl;
+          visibleTrigger.focus();
           triggerCard.scrollIntoView?.({ block: "nearest" });
         }
       }
@@ -903,190 +1152,6 @@ export function mountActionEditorPanelInteractions({
         });
       });
 
-    const resolveDefaultTriggerToken = (
-      source: string,
-      actionGroupId: string,
-    ): PetTriggerToken | null => {
-      if (source === "scheduler") {
-        return "scheduler.free-activity";
-      }
-
-      if (source === "user") {
-        return "pet-click.head";
-      }
-
-      if (source === "ai") {
-        if (actionGroupId === "expression") {
-          return "ai.action.expression";
-        }
-
-        if (actionGroupId === "expression-singing") {
-          return "ai.action.expression-singing";
-        }
-
-        if (actionGroupId === "expression-crying") {
-          return "ai.action.expression-crying";
-        }
-
-        if (actionGroupId === "expression-angry") {
-          return "ai.action.expression-angry";
-        }
-
-        if (actionGroupId === "expression-happy") {
-          return "ai.action.expression-happy";
-        }
-
-        if (actionGroupId === "expression-sleepy") {
-          return "ai.action.expression-sleepy";
-        }
-
-        if (actionGroupId === "expression-smug") {
-          return "ai.action.expression-smug";
-        }
-
-        if (actionGroupId === "expression-confused") {
-          return "ai.action.expression-confused";
-        }
-
-        if (actionGroupId === "feedback-shy") {
-          return "ai.expression.shy";
-        }
-
-        if (actionGroupId === "feedback-thinking") {
-          return "ai.presence.thinking";
-        }
-
-        if (actionGroupId === "working") {
-          return "ai.presence.working";
-        }
-
-        return "ai.expression.happy";
-      }
-
-      return null;
-    };
-
-    const persistTriggerRule = ({
-      actionGroupId,
-      previousToken,
-      nextToken,
-      nextActionGroupId,
-    }: {
-      actionGroupId: string;
-      previousToken: PetTriggerToken | null;
-      nextToken: PetTriggerToken | null;
-      nextActionGroupId: string | null;
-    }): void => {
-      const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
-      void applyLocalPreferenceUpdate(() =>
-        preferencesService.submitPlan({
-          kind: "suite-field",
-          targetSuiteId,
-          fingerprintSource: {
-            operation: "set-trigger-rule",
-            actionGroupId,
-            previousToken,
-            nextToken,
-            nextActionGroupId,
-          },
-          recompute(current) {
-            if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
-              throw new PetPreferencesMutationConflictError("target-suite-missing");
-            }
-            const nextTriggerBindings = {
-              ...current.triggerBindings,
-            };
-
-            for (const token of Object.keys(
-              nextTriggerBindings,
-            ) as PetTriggerToken[]) {
-              const binding = nextTriggerBindings[token];
-              if (
-                binding === actionGroupId ||
-                (previousToken && token === previousToken)
-              ) {
-                nextTriggerBindings[token] = null;
-              }
-            }
-
-            if (nextToken) {
-              nextTriggerBindings[nextToken] = nextActionGroupId;
-            }
-
-            return updateActiveSuite(current, {
-              triggerBindings: nextTriggerBindings,
-            });
-          },
-        }),
-      );
-      syncMarkup();
-      const actionGroupTitle =
-        actionEditorModel.actionGroups.find(
-          (candidate) => candidate.id === actionGroupId,
-        )?.definition.name ?? actionGroupId;
-      toastController.show({
-        title: "触发映射已保存",
-        message: nextToken === null ? "触发映射已解除" : actionGroupTitle,
-        tone: "success",
-      });
-    };
-
-    triggerRuleSourceSelects.forEach((select) => {
-      select.addEventListener("change", () => {
-        const actionGroupId = select.dataset.actionEditorTriggerSource;
-        const rule = select.closest<HTMLElement>(
-          "[data-action-editor-trigger-rule]",
-        );
-
-        if (!actionGroupId || !rule) {
-          return;
-        }
-
-        const previousToken = (rule.dataset.actionEditorTriggerCurrentToken ||
-          null) as PetTriggerToken | null;
-        const nextToken = resolveDefaultTriggerToken(
-          select.value,
-          actionGroupId,
-        );
-        const nextActionGroupId =
-          nextToken === null
-            ? null
-            : nextToken === "scheduler.free-activity"
-              ? SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
-              : actionGroupId;
-
-        persistTriggerRule({
-          actionGroupId,
-          previousToken,
-          nextToken,
-          nextActionGroupId,
-        });
-      });
-    });
-
-    triggerRuleTargetSelects.forEach((select) => {
-      select.addEventListener("change", () => {
-        const actionGroupId = select.dataset.actionEditorTriggerTarget;
-        const rule = select.closest<HTMLElement>(
-          "[data-action-editor-trigger-rule]",
-        );
-        const nextToken = select.value as PetTriggerToken;
-
-        if (!actionGroupId || !rule) {
-          return;
-        }
-
-        const previousToken = (rule.dataset.actionEditorTriggerCurrentToken ||
-          null) as PetTriggerToken | null;
-
-        persistTriggerRule({
-          actionGroupId,
-          previousToken,
-          nextToken,
-          nextActionGroupId: actionGroupId,
-        });
-      });
-    });
   } else if (
     state.activeAssetsPage === "material-manager" &&
     state.activeMaterialManagerActionGroupId
@@ -1197,6 +1262,20 @@ export function mountActionEditorPanelInteractions({
         container: root,
         title: actionGroup.definition.name,
       });
+      // 素材池 Inspector 的模板 / 触发方式选择器与高级编辑卡共用同一套挂载与持久化。
+      const detailSelectMenus = collectActionEditorSelectMenus(root);
+      if (detailSelectMenus.length > 0) {
+        mountActionEditorSelectMenus(
+          createSelectMenuController({
+            menus: detailSelectMenus,
+            signal,
+            dismissOnOutsidePointerDown: true,
+            dismissOnScroll: true,
+          }),
+          detailSelectMenus,
+        );
+      }
+      mountActionEditorTriggerRuleInteractions(root);
     }
 
 		backAction?.addEventListener("click", closeMaterialManager);

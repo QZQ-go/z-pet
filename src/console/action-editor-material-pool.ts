@@ -18,6 +18,7 @@ import { escapeHtml, formatDuration } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { resolveActionEditorPickerItemAssetRef } from "./action-editor-picker";
 import { renderActionEditorTriggerField } from "./action-editor-trigger-field";
+import { renderActionEditorActionTemplateField } from "./action-editor-template-field";
 
 export interface ActionEditorMaterialPoolCatalogItem {
   id: string;
@@ -204,19 +205,6 @@ export function renderActionEditorMaterialPoolPage({
 					<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">播放类型由当前动作模板决定，不在这里单独修改。</span>
 				</label>
 			`.trim();
-  const idleDefaultOption = summary.usesSystemDefault
-    ? '<option value="" selected>默认待机</option>'
-    : "";
-  const selectedTemplateId = summary.selectedAppliedActionId;
-  const hasExplicitUnavailableTemplate = selectedTemplateId !== null
-    && selectedTemplateId.length > 0
-    && !summary.availableAppliedActions.some(
-      (action) => action.id === selectedTemplateId,
-    );
-  const unavailableTemplateOption = hasExplicitUnavailableTemplate
-    ? `<option value="${escapeHtml(selectedTemplateId)}" selected disabled data-action-editor-unavailable-template="true">不可用：${escapeHtml(selectedTemplateId)}</option>`
-    : "";
-
   const advancedInspectorMarkup = showAdvancedInspector
     ? `
 				<aside class="pet-action-editor-detail-page__inspector" data-action-editor-detail-inspector="${actionGroupId}">
@@ -228,22 +216,15 @@ export function renderActionEditorMaterialPoolPage({
 						<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
 						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
 					</label>
-					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}-trigger">
 						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
 						</div>
-						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-							${unavailableTemplateOption}${idleDefaultOption}${
-								summary.availableAppliedActions.length === 0
-									? '<option value="" selected>该动作组尚未注册模板</option>'
-									: summary.availableAppliedActions
-										.map(
-											(action) =>
-												`<option value="${escapeHtml(action.id)}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${escapeHtml(action.label)}</option>`,
-										)
-										.join("")
-							}}
-						</select>
+						${renderActionEditorActionTemplateField({
+              actionGroupId: actionGroup.id,
+              summary,
+              disabled: selectDisabled,
+            })}
 						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
 					</label>
 					${renderActionEditorTriggerField({ actionGroup, triggerBindings })}

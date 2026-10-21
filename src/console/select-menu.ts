@@ -7,6 +7,9 @@ export type SelectMenuOption = {
 	// 分组变化时输出一行不可选择的 .pet-ui-select-menu__group-label，
 	// 它不参与键盘选中序列；空字符串分组与未分组选项不输出标题行。
 	group?: string;
+	// 对应原生 option[disabled]：保留在菜单里展示（例如已失效的选中项），
+	// 但不参与点击与键盘选中序列。
+	disabled?: boolean;
 };
 
 export interface SelectMenuController {
@@ -299,7 +302,7 @@ export function renderSelectMenu({
 			previousGroup = option.group;
 			const escapedValue = escapeHtml(option.value);
 			return `${groupLabel}
-				<button class="pet-ui-select-menu__option" type="button" role="option" aria-selected="${option.value === currentOption?.value ? "true" : "false"}" data-select-menu-option data-select-menu-value="${escapedValue}">
+				<button class="pet-ui-select-menu__option" type="button" role="option" aria-selected="${option.value === currentOption?.value ? "true" : "false"}" data-select-menu-option data-select-menu-value="${escapedValue}"${option.disabled ? " disabled" : ""}>
 					<span>${escapeHtml(option.label)}</span>
 				</button>
 			`;

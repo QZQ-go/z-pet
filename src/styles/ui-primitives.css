@@ -915,6 +915,16 @@
   outline: var(--pet-ui-focus-outline);
   outline-offset: -2px;
 }
+/* 对应原生 option[disabled]：保留展示（例如已失效的选中项），不做悬停反馈。 */
+.pet-ui-select-menu__option:disabled {
+  color: var(--pet-ui-text-subtle);
+  cursor: default;
+  opacity: var(--pet-ui-disabled-opacity);
+}
+.pet-ui-select-menu__option:disabled:hover,
+.pet-ui-select-menu__option:disabled:active {
+  background: transparent;
+}
 .pet-ui-compact-field {
   display: grid;
   gap: var(--pet-ui-compact-field-gap, 8px);

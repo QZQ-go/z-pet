@@ -672,18 +672,34 @@ describe('action editor styles contract', () => {
 		    ]);
     expectRuleContainsFrom(
       actionEditorStyles,
-      '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__select,\n.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target',
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target',
       [
         /min-height:\s*34px;/,
         /border-radius:\s*8px;/,
         /font-size:\s*13px;/,
       ],
     );
+    // ZP-2026-0108 Wave D：advanced 行的选择器几何改由共享菜单变量承接。
+    expectRuleContainsFrom(
+      actionEditorStyles,
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-select-menu',
+      [
+        /--pet-ui-select-menu-trigger-height:\s*34px;/,
+        /--pet-ui-select-menu-trigger-radius:\s*8px;/,
+      ],
+    );
     // ZP-2026-0133 Slice 4：advanced 上下文同样不再重声明 select 底色，
     // 底色回到共享 .pet-ui-select 的 --pet-ui-field-bg，负断言锁定不再回流。
     expectRuleOmitsFrom(
       actionEditorStyles,
-      '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__select,\n.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target',
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target',
+      [
+        /background:/,
+      ],
+    );
+    expectRuleOmitsFrom(
+      actionEditorStyles,
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-select-menu',
       [
         /background:/,
       ],
@@ -779,19 +795,23 @@ describe('action editor styles contract', () => {
 		]);
 		expectNoRule('.pet-action-editor-action-card__preview-trigger:hover .pet-action-editor-action-card__preview-overlay,\n.pet-action-editor-action-card__preview-trigger:focus-visible .pet-action-editor-action-card__preview-overlay');
 		expectNoRule('.pet-action-editor-action-card__preview-stage .pet-playground-action-review__preview-frame');
-		expectRuleContains('.pet-action-editor-action-card__select', [
-			/width:\s*100%;/,
-			/min-height:\s*38px;/,
-			/padding:\s*0\s+12px;/,
-			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-			/border-radius:\s*10px;/,
-			/color:\s*var\(--pet-ui-text\);/,
+		expectRuleContains('.pet-action-editor-select-field', [
+			/position:\s*relative;/,
+			/min-width:\s*0;/,
 		]);
-		// ZP-2026-0133 Slice 4：select 底色由共享 .pet-ui-select 的 --pet-ui-field-bg
-		// 接管，页面层不再重声明 background，负断言锁定不再回流。
-		expectRuleOmits('.pet-action-editor-action-card__select', [
+		// ZP-2026-0108 Wave D：卡片内选择器改为「隐藏原生代理 + 共享紧凑菜单」，
+		// 几何由共享菜单变量承接，页面层不再重声明 select 底色 / 边框 / 排印。
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-select-menu/, [
+			/--pet-ui-select-menu-trigger-height:\s*38px;/,
+			/--pet-ui-select-menu-trigger-radius:\s*10px;/,
+			/--pet-ui-select-menu-trigger-x-padding:\s*12px;/,
+			/--pet-ui-select-menu-font-size:\s*13px;/,
+		]);
+		expectRuleOmitsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-select-menu/, [
 			/background:/,
+			/border:/,
 		]);
+		expectNoRule('.pet-action-editor-action-card__select');
 		// 批次 E：材料菜单入口保留领域 26px 几何与过渡，但 motion 直接消费 canonical token。
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-gallery-row__material-menu-trigger', [
 			/--pet-ui-menu-trigger-size:\s*26px;/,

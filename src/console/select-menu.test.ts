@@ -442,4 +442,47 @@ describe("shared select menu", () => {
 		expect(document.activeElement).toBe(options[3]);
 		controller.dispose();
 	});
+
+	it("keeps a disabled option visible but out of selection and keyboard traversal", () => {
+		const root = document.createElement("div");
+		root.innerHTML = `
+			<select hidden aria-hidden="true" tabindex="-1">
+				<option value="">默认待机</option>
+				<option value="retired" selected disabled>不可用：retired</option>
+				<option value="expression-pop">Pop</option>
+			</select>
+			${renderSelectMenu({
+				options: [
+					{ value: "", label: "默认待机" },
+					{ value: "retired", label: "不可用：retired", disabled: true },
+					{ value: "expression-pop", label: "Pop" },
+				],
+				currentValue: "retired",
+				ariaLabel: "动作模板",
+				menuAttribute: "data-test-menu",
+			})}
+		`;
+		document.body.append(root);
+		const select = root.querySelector<HTMLSelectElement>("select")!;
+		select.value = "retired";
+		const menu = root.querySelector<HTMLElement>("[data-test-menu]")!;
+		const trigger = menu.querySelector<HTMLButtonElement>("[data-select-menu-trigger]")!;
+		const options = Array.from(menu.querySelectorAll<HTMLButtonElement>("[data-select-menu-option]"));
+		const controller = createSelectMenuController({ menus: [menu] });
+		controller.mountSelectMenu({ menu, select });
+		const onChange = vi.fn();
+		select.addEventListener("change", onChange);
+		// 失效项仍如实表达当前值，但不参与点击与键盘序列。
+		expect(trigger.textContent).toContain("不可用：retired");
+		expect(options[1].disabled).toBe(true);
+		expect(options[1].getAttribute("aria-selected")).toBe("true");
+		trigger.click();
+		expect(document.activeElement).toBe(options[0]);
+		key(options[0], "ArrowDown");
+		expect(document.activeElement).toBe(options[2]);
+		options[1].click();
+		expect(select.value).toBe("retired");
+		expect(onChange).not.toHaveBeenCalled();
+		controller.dispose();
+	});
 });

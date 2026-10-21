@@ -1,6 +1,5 @@
 import type {
   PetActionEditorActionGroup,
-  PetActionEditorActionGroupSummary,
   PetActionEditorStateGroupId,
   PetActionGroupMaterialProjection,
 } from "../suite/pet-action-editor-model";
@@ -31,6 +30,7 @@ import {
   renderSelectMenu,
   syncSelectMenuFromSelect,
 } from "./select-menu";
+import { renderActionEditorActionTemplateField } from "./action-editor-template-field";
 
 export type PetActionEditorActionGroupFilter =
   | "all"
@@ -756,39 +756,6 @@ function renderActionEditorActionGroupActions({
 	`.trim();
 }
 
-function renderActionTemplateOptions(
-  summary: PetActionEditorActionGroupSummary,
-): string {
-  const renderOption = (action: { id: string; label: string }): string =>
-    `<option value="${escapeHtml(action.id)}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${escapeHtml(action.label)}</option>`;
-
-  // Keep a stale explicit reference round-trippable while making the repair
-  // path visible. Duration/material edits must not silently clear it.
-  const selectedId = summary.selectedAppliedActionId;
-  const hasSelectedOption = selectedId !== null
-    && selectedId.length > 0
-    && !summary.availableAppliedActions.some((action) => action.id === selectedId);
-  const unavailableOption = hasSelectedOption
-    ? `<option value="${escapeHtml(selectedId)}" selected disabled data-action-editor-unavailable-template="true">不可用：${escapeHtml(selectedId)}</option>`
-    : "";
-
-  if (summary.availableAppliedActions.length === 0) {
-    return unavailableOption || '<option value="" selected>该动作组尚未注册模板</option>';
-  }
-
-  const groups = summary.templateCandidateGroups ?? [];
-  if (groups.length === 0) {
-    return unavailableOption + summary.availableAppliedActions.map(renderOption).join("");
-  }
-
-  return unavailableOption + groups
-    .map(
-      (group) =>
-        `<optgroup label="${escapeHtml(group.label)}">${group.options.map(renderOption).join("")}</optgroup>`,
-    )
-    .join("");
-}
-
 function renderActionEditorAdvancedControls({
   actionGroup,
   triggerBindings,
@@ -819,9 +786,6 @@ function renderActionEditorAdvancedControls({
 									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">播放类型由当前动作模板决定，不在这里单独修改。</span>
 								</label>
 							`.trim();
-  const idleDefaultOption = summary.usesSystemDefault
-    ? '<option value="" selected>默认待机</option>'
-    : "";
 
   return `
 			<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
@@ -833,13 +797,15 @@ function renderActionEditorAdvancedControls({
 						</div>
 						<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
 					</label>
-					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}-trigger">
 						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
 						</div>
-						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-							${idleDefaultOption}${renderActionTemplateOptions(summary)}
-						</select>
+						${renderActionEditorActionTemplateField({
+              actionGroupId: actionGroup.id,
+              summary,
+              disabled: selectDisabled,
+            })}
 					</label>
 					<span class="${PET_CONSOLE_UI_CLASSES.fieldHint} pet-action-editor-action-card__primary-hint">${escapeHtml(`时长会同步保存；${actionFieldHint}`)}</span>
 				</div>

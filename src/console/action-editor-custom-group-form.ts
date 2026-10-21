@@ -27,6 +27,7 @@ import {
   resolveActionEditorPickerDefaultCurrentItemId,
 } from "./action-editor-picker";
 import { renderSelectMenu } from "./select-menu";
+import { renderActionEditorSelectField } from "./action-editor-select-field";
 
 export interface CustomActionGroupDraft {
   name: string;
@@ -49,6 +50,49 @@ function renderActionTemplateAuthoringBlock(baseSlot: PetVisualSlot): string {
 						<span>${escapeHtml(semantic.label)}</span>
 					</label>
 				`.trim()).join("");
+	// 低频 authoring 选择器与页内其它字段共用「隐藏原生 select 代理 + 共享紧凑菜单」形态。
+	const baseSlotField = renderActionEditorSelectField({
+		selectAttributes: 'id="action-template-authoring-base-slot" data-action-template-base-slot',
+		nativeOptions: baseSlotOptions,
+		menuOptions: Object.values(PET_VISUAL_SLOTS).map((slot) => ({
+			value: slot.id,
+			label: slot.label,
+		})),
+		currentValue: baseSlot,
+		ariaLabel: "基准槽位",
+		menuAttribute: "data-action-template-base-slot-menu",
+		menuClassName: "pet-action-editor-create-group-page__select-menu",
+		fieldClassName: "pet-action-editor-create-group-page__control-stack",
+		triggerId: "action-template-authoring-base-slot-trigger",
+	});
+	const playbackField = renderActionEditorSelectField({
+		selectAttributes: 'id="action-template-authoring-playback" data-action-template-playback',
+		nativeOptions: '<option value="once" selected>单次</option><option value="loop">循环</option>',
+		menuOptions: [
+			{ value: "once", label: "单次" },
+			{ value: "loop", label: "循环" },
+		],
+		currentValue: "once",
+		ariaLabel: "播放方式",
+		menuAttribute: "data-action-template-playback-menu",
+		menuClassName: "pet-action-editor-create-group-page__select-menu",
+		fieldClassName: "pet-action-editor-create-group-page__control-stack",
+		triggerId: "action-template-authoring-playback-trigger",
+	});
+	const timingField = renderActionEditorSelectField({
+		selectAttributes: 'id="action-template-authoring-timing" data-action-template-timing-policy',
+		nativeOptions: '<option value="uniform" selected>统一周期</option><option value="preset">预设节奏</option>',
+		menuOptions: [
+			{ value: "uniform", label: "统一周期" },
+			{ value: "preset", label: "预设节奏" },
+		],
+		currentValue: "uniform",
+		ariaLabel: "节奏",
+		menuAttribute: "data-action-template-timing-policy-menu",
+		menuClassName: "pet-action-editor-create-group-page__select-menu",
+		fieldClassName: "pet-action-editor-create-group-page__control-stack",
+		triggerId: "action-template-authoring-timing-trigger",
+	});
 	return `
 				<section class="pet-action-editor-create-group-page__template-authoring" data-action-editor-create-template-section>
 					<div class="pet-action-editor-create-group-page__template-authoring-header">
@@ -76,21 +120,21 @@ function renderActionTemplateAuthoringBlock(baseSlot: PetVisualSlot): string {
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">英文名</span>
 								<input id="action-template-authoring-english" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-template-english type="text" value="" />
 							</label>
-							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-base-slot">
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-base-slot-trigger">
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准槽位</span>
-								<select id="action-template-authoring-base-slot" class="${PET_CONSOLE_UI_CLASSES.select}" data-action-template-base-slot>${baseSlotOptions}</select>
+								${baseSlotField}
 							</label>
 							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__template-description" for="action-template-authoring-description">
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">描述</span>
 								<textarea id="action-template-authoring-description" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-template-description rows="2"></textarea>
 							</label>
-							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-playback">
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-playback-trigger">
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">播放方式</span>
-								<select id="action-template-authoring-playback" class="${PET_CONSOLE_UI_CLASSES.select}" data-action-template-playback><option value="once" selected>单次</option><option value="loop">循环</option></select>
+								${playbackField}
 							</label>
-							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-timing">
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-timing-trigger">
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">节奏</span>
-								<select id="action-template-authoring-timing" class="${PET_CONSOLE_UI_CLASSES.select}" data-action-template-timing-policy><option value="uniform" selected>统一周期</option><option value="preset">预设节奏</option></select>
+								${timingField}
 							</label>
 							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field" for="action-template-authoring-cycle" data-action-template-cycle-field>
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}" data-action-template-cycle-label>统一周期（毫秒）</span>
