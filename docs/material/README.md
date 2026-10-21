@@ -28,6 +28,8 @@ Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、pr
 
 Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x64-acceptance-2026-10-21.md)记录当前 `z-pet-ci` NSIS 安装、随包 Pi/Node、WebView 多实例和卸载检查通过；续测确认旧 Go endpoint 已停用，当前 Go 订阅 endpoint 经 Windows 随包 Pi worker 的 `kimi-k3` 短文本请求成功。该回执不等同于已安装 WebView 内发起的聊天。
 
+[Pi / Responses WebView 全链路 Windows x64 验收](./reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)把 macOS 侧的三进程 WebView 验收在 Windows x64 上跑通：修复宿主 e2e 导航的 `tauri://` scheme、runner 的结果双载体与隔离目录、以及退役引入的自动标题 `missing-credential` 跨平台回归；保存 / 运行 / 冷启动恢复 49 项断言与五次 fixture 请求全通过。仍是 loopback 集成与 debug 产物，不等于安装版内真实 provider 聊天。
+
 - 外部物料尽量保留来源 URL、获取时间、版本或哈希；不具备时不伪造完整元数据。
 - 原始资料与项目解释分离：物料文件本身不改写，项目结论写在任务或 KB 中并链接物料。
 - 个人信息、凭据、未脱敏 token 不入库；只保留脱敏摘要、哈希或安全存储引用。

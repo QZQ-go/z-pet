@@ -99,7 +99,7 @@ Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativ
 
 ## 开发日志与错误归属
 
-2026-10-20 的 operation 诊断、Go / DeepSeek 固定预算 probe、显式 compatible Responses 实网切片和新版 macOS 工件证据见 [切片验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。同日后续 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)补齐 macOS 生产设置保存 → probe → 聊天 → 自动标题及冷启动历史，覆盖真实表情反馈、取消、503 失败和五次请求各一次。该全链路使用真实 SDK / native 与 loopback fixture，Windows、官方账号和默认推广仍是独立门禁。
+2026-10-20 的 operation 诊断、Go / DeepSeek 固定预算 probe、显式 compatible Responses 实网切片和新版 macOS 工件证据见 [切片验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。同日后续 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)补齐 macOS 生产设置保存 → probe → 聊天 → 自动标题及冷启动历史，覆盖真实表情反馈、取消、503 失败和五次请求各一次。该全链路使用真实 SDK / native 与 loopback fixture，Windows、官方账号和默认推广仍是独立门禁；其中 Windows x64 已于 2026-10-21 补验通过（同一 runner 的 win32/x64 分支，见 [Windows WebView 验收报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)）。
 
 2026-10-21 的 Anthropic / Gemini 文本切片以构建产物 worker + 私有 Node 在 macOS 完成用户授权的真实有预算实测（OpenCode Go 原生协议端点，A/G 各 probe 16 / 聊天 128 / 标题 128），证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)；官方 Anthropic / Google 账号端点与 Windows x64 未实测。生产 worker 依赖清单因此扩至 36 个分发包（新增 `@anthropic-ai/sdk`、`@google/genai` 及传递树），资源目录约 12.85 MB。
 
@@ -126,7 +126,7 @@ operation 另外记录 `operation-start` / `operation-end`、worker ready / exit
 - `src-tauri/src/commands/ai/chat_diagnostics.rs`：请求日志身份、stderr 收集和本机详细日志；`ops/read-chat-diagnostics.mjs` 提供只读查询。
 - `ops/pi/build-runtime.mjs`：可复现资源、实际分发依赖和许可输出。
 - `ops/pi/prepare-node-runtime.mjs`、`node-runtime.lock.json`：构建期私有 Node 准备与版本锁。
-- `ops/run-pi-responses-webview-e2e.mjs`、`ops/pi-responses-webview-fixture.mjs`：macOS WebView 隔离三进程验收与真实 SDK loopback，严格核对五次请求、取消时序、终态和诊断结构完整性。
+- `ops/run-pi-responses-webview-e2e.mjs`、`ops/pi-responses-webview-fixture.mjs`：macOS 与 Windows x64 WebView 隔离三进程验收与真实 SDK loopback，严格核对五次请求、取消时序、终态和诊断结构完整性。Windows 的平台差异（WebView2 的 `http://tauri.localhost` 页面 origin、Local / Roaming AppData 分工、引擎缓存作为平台产物）见 [Windows WebView 验收报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)。
 - `src/bootstrap/e2e-pi-responses-view.ts`、`e2e-pi-responses-chat.ts`：驱动生产设置 / 聊天控件并在原生窗口读取持久化结果；仅在专用 profile 和 loopback fixture 下工作。
 
 分发验收与维护者人工审阅结论（2026-09-26 通过）记录在 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
