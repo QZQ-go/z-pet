@@ -34,6 +34,7 @@ import {
 } from "./ai-settings-render-utils";
 import { renderAiServicePresetChooser } from "./ai-settings-provider-picker";
 import { escapeHtml } from "./rendering";
+import { renderPetUiSearchFieldIcon } from "./search-field";
 import { renderSelectMenu } from "./select-menu";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
@@ -384,7 +385,7 @@ function renderAiSettingsModelEditor({
 				<ul class="pet-ai-config-model-list" data-ai-model-list>${modelRows}</ul>
 				${mode !== "edit" ? `<details class="pet-ai-model-sources" data-ai-model-sources open><summary>快速添加</summary>
 				<div class="pet-ai-model-sources__body">
-				<input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-candidate-search type="search" aria-label="搜索模型" placeholder="搜索模型名称或 ID" />
+				<label class="${PET_CONSOLE_UI_CLASSES.searchField}">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" data-ai-model-candidate-search type="search" aria-label="搜索模型" placeholder="搜索模型名称或 ID" /></label>
 				<div class="pet-ai-config-recommended-models" data-ai-recommended-models>
 					<small class="pet-ai-config-model-catalog-note">内置推荐 · 目录 ${escapeHtml(AI_RECOMMENDED_MODEL_CATALOG_REVISION)} · 未逐一验证，以服务端实际可用为准。</small>
 					${renderAiRecommendedModelOptions({

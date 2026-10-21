@@ -77,6 +77,7 @@ window-chrome.css
 稳定 token 语义包括：
 
 - 背景、侧栏背景、surface、strong / soft surface。
+- field 输入域底色：light 与 surface 同白，由 hairline 边框承担控件边界；dark 保持 `#252a27` 内陷（ZP-2026-0133，2026-10-21 维护者定案）。
 - 主文本、弱文本、辅助文本、边框和强调色。
 - danger、阴影、focus ring、focus outline。
 - display / body / mono / system 字体。
@@ -129,9 +130,9 @@ window-chrome.css
 当前共享 primitive 覆盖：
 
 - button、ghost / primary / danger button，以及 `compact`、`header-pill`、`ghost-danger` 具名变体。文字菜单入口使用 ghost button；`aria-haspopup="menu"` 且 `aria-expanded="true"` 时复用共享 hover 状态，键盘焦点继续走共享 focus-visible。三点图标入口使用下述 menu trigger，不与文字按钮叠加视觉类。
-- 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；`pet-ui-compact-controls` 为 AI 设置及同密度工具窗口提供 34px / 7px / 13px 上下文，不影响其他 surface。
+- 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；`pet-ui-compact-controls` 为 AI 设置及同密度工具窗口提供 34px / 7px / 13px 上下文（同步覆盖 `--pet-ui-search-input-*` 密度变量），不影响其他 surface。text input、textarea、select、select-menu trigger 与 search input 的静态底色统一消费 `--pet-ui-field-bg`（light 白 / dark 内陷），页面不再各自调配底色配方。
 - icon button、sidebar action、sidebar row。icon button 提供具名变体 `--quiet`（低对比入口，hover 回到主文本色）与 `--solid`（`action-solid` 实心底 + `on-action` 文字，深色主题不把亮文本当底色）；sidebar row 提供 `--quiet` 变体，收窄当前项底色。
-- search input、field、text input、textarea、select、compact field。textarea 的 `--quiet` 变体默认内嵌浅底，聚焦转为 `surface-raised` 底、强调色细边与共享 focus ring，不写死白底；滚动条保持低噪音——默认透明，仅悬停 / 聚焦且内容溢出时才显形。会触发 DOM 重渲染的文本输入必须复用 `src/text-input.ts` 的组合输入提交、焦点和选区恢复行为，避免输入法组合期间重挂节点或把光标强制移到末尾；仅同步状态且不替换输入节点的表单不需要额外重挂保护。
+- search input、field、text input、textarea、select、compact field。`.pet-ui-search-input` 是搜索框专用 primitive：控制台与工具弹窗的搜索框必须使用它，不再用 `.pet-ui-text-input` 充当；需要放大镜图标时使用共享图标槽 `.pet-ui-search-field` 外壳 + `.pet-ui-search-field__icon`（lucide Search，经 `src/console/search-field.ts` 的 `renderPetUiSearchFieldIcon()` 渲染），图标位置 / 尺寸 / 颜色与输入左内边距走 `--pet-ui-search-field-icon-left / -icon-size / -icon-color / -input-padding-left` 变量，页面只按密度覆盖（ZP-2026-0133）。textarea 的 `--quiet` 变体默认内嵌浅底，聚焦转为 `surface-raised` 底、强调色细边与共享 focus ring，不写死白底；滚动条保持低噪音——默认透明，仅悬停 / 聚焦且内容溢出时才显形。会触发 DOM 重渲染的文本输入必须复用 `src/text-input.ts` 的组合输入提交、焦点和选区恢复行为，避免输入法组合期间重挂节点或把光标强制移到末尾；仅同步状态且不替换输入节点的表单不需要额外重挂保护。
 - list row、description list、status strip、disclosure、segmented control。
 - empty state、compact empty。
 - modal、dialog、secondary window、dialog header / body / footer、toast；footer 的 `actions--comfortable` 变体提供 36px 胶囊按钮的舒适密度；toast 的 action / dismiss 子元素复用共享 button，子元素样式只覆盖按钮几何参数（高度、圆角、字号、padding），不自建独立外壳。`pet-ui-secondary-window--compact` 表达已认可的紧凑二级窗口密度，业务层只覆盖宽度与内容布局。
@@ -149,7 +150,8 @@ window-chrome.css
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
 - `pet-ui-description-list`：概览 / 详情弹窗的键值行（`dl > div > dt + dd`），标签列 + 值列 + 行间 hairline，窄窗口折成单列堆叠；AI 连接概览与套组详情是当前消费者，新只读信息弹窗直接复用，不再自造双列统计网格。
 - `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航；已选项也应保留独立可见的键盘焦点。
-- `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。
+- `pet-ui-search-field`：搜索框图标槽外壳——`.pet-ui-search-field` 容器 + `.pet-ui-search-field__icon` 放大镜 + 内部 `.pet-ui-search-input`，控制台与工具弹窗搜索框的统一形态（ZP-2026-0133）。
+- `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。trigger 静态底色与 field token 一致（light 白）；hover / active / focus / 展开态统一为中性 `--pet-ui-surface-hover` 底 + `--pet-ui-border-strong` 边（ZP-2026-0133），不再有独立的半透明底色配方。
 - `pet-ui-pagination`：结果列表浏览状态的分页控件——hairline 外框 + surface 底的整体容器，chevron 翻页 + 可点击页码（窗口化 + 省略号），当前页用共享选中色；当前消费者是图片库网格状态行，动作编辑器的 `pet-action-editor-pagination` 是历史副本，后续应迁入共享控件而不是继续分叉。
 - `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。紧凑窗口使用 `pet-ui-secondary-window--compact`，不再在多个页面复制同一密度变量。
 

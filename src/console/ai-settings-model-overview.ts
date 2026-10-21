@@ -1,10 +1,11 @@
-import { Search, Pencil, Ellipsis, FlaskConical, Plus } from "lucide";
+import { Pencil, Ellipsis, FlaskConical, Plus } from "lucide";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { describeAiConnectionTestRisk } from "../ai/ai-connection-test-semantics";
 import { getAiCredentialPolicyForSettings, getAiServicePreset } from "../ai/ai-service-preset-catalog";
 import type { AiConnectionModel, AiModelSelection, AiSettingsConfiguration } from "../ai/ai-settings-store";
 import { getAiProviderDisplayName } from "./ai-settings-render-utils";
 import { escapeHtml } from "./rendering";
+import { renderPetUiSearchFieldIcon } from "./search-field";
 import { renderSelectMenu } from "./select-menu";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
@@ -129,8 +130,8 @@ export function filterAiModelOverviewRows(rows: readonly AiModelOverviewRow[], f
 		&& (!query || [row.label, row.modelId, row.connectionName, row.serviceName].some((value) => value.toLocaleLowerCase().includes(query))));
 }
 
-export function renderAiSettingsIcon(name: "Search" | "Pencil" | "Ellipsis" | "FlaskConical" | "Plus"): string {
-	const nodes = { Search, Pencil, Ellipsis, FlaskConical, Plus }[name];
+export function renderAiSettingsIcon(name: "Pencil" | "Ellipsis" | "FlaskConical" | "Plus"): string {
+	const nodes = { Pencil, Ellipsis, FlaskConical, Plus }[name];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(" ")} />`).join("")}</svg>`;
 }
 
@@ -167,7 +168,7 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 	return `<section class="pet-ai-group pet-ai-model-group" data-ai-model-overview>
 		<div class="pet-ai-group__header"><h2>模型池 <span>${rows.length}</span></h2></div>
 		<div class="pet-ai-group__card pet-ai-model-card">
-			<div class="pet-ai-model-toolbar"><label class="pet-ai-model-search">${renderAiSettingsIcon("Search")}<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
+			<div class="pet-ai-model-toolbar"><label class="${PET_CONSOLE_UI_CLASSES.searchField} pet-ai-model-search">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
 				${services.length > 1 ? renderFilter("service", "供应商", [{ value: "", label: "全部供应商" }, ...services], effective.service ?? "") : ""}
 			</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型">${list}</div>
 			<p class="pet-ai-model-test-risk">${escapeHtml(describeAiConnectionTestRisk().summary)}</p>

@@ -153,13 +153,10 @@
   --pet-ui-secondary-window-title-size: 18px;
 }
 
-.console-action-templates__gallery-modal .pet-action-editor-picker .pet-console-field {
-  min-height: 36px;
-  border-radius: 6px;
-  background: var(--pet-ui-surface);
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+/* 弹窗内的选图搜索沿用共享 search-field 槽，只把密度收紧到 36px / 6px。 */
+.console-action-templates__gallery-modal .pet-action-editor-picker .pet-ui-search-field {
+  --pet-ui-search-input-min-height: 36px;
+  --pet-ui-search-input-radius: 6px;
 }
 
 .console-action-templates__gallery-modal [data-action-editor-picker-item] {

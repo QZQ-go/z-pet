@@ -340,24 +340,11 @@
   border-bottom: 1px solid var(--pet-ui-border);
 }
 
+/* 搜索框外壳与放大镜由共享 pet-ui-search-field 槽位提供，这里只保留工具条内的
+   伸缩布局；输入密度继承 AI workspace 的 pet-ui-compact-controls。 */
 .pet-ai-model-search {
-  position: relative;
   flex: 1 1 180px;
   min-width: 140px;
-}
-
-.pet-ai-model-search > svg {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  transform: translateY(-50%);
-  color: var(--pet-ui-content-secondary);
-  pointer-events: none;
-}
-
-.pet-ai-model-search > input {
-  width: 100%;
-  padding-left: 32px;
 }
 
 .pet-ai-model-filter,

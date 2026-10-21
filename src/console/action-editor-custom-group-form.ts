@@ -18,6 +18,7 @@ import {
 } from "./panels";
 import { renderConsolePetStageFrame } from "./pet-preview-stage";
 import { escapeHtml, formatDuration } from "./rendering";
+import { renderPetUiSearchFieldIcon } from "./search-field";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
   createActionEditorPickerItems,
@@ -154,12 +155,9 @@ export function renderCustomActionGroupImagePickerPage({
 					</div>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回新增动作</button>
 				</div>
-				<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-picker-search-${draft.visualSlot}">
-					<svg class="pet-action-editor-picker__search-icon" data-action-editor-picker-search-icon viewBox="0 0 18 18" fill="none" aria-hidden="true">
-						<circle cx="8" cy="8" r="4.75" stroke="currentColor" stroke-width="1.5" />
-						<path d="M11.5 11.5L14.25 14.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-					</svg>
-					<input id="action-editor-create-group-picker-search-${draft.visualSlot}" data-action-editor-picker-search type="search" placeholder="" aria-label="Search images" value="${escapeHtml(searchQuery)}" />
+				<label class="${PET_CONSOLE_UI_CLASSES.searchField}" for="action-editor-create-group-picker-search-${draft.visualSlot}">
+					${renderPetUiSearchFieldIcon({ attributes: "data-action-editor-picker-search-icon" })}
+					<input id="action-editor-create-group-picker-search-${draft.visualSlot}" class="${PET_CONSOLE_UI_CLASSES.searchInput}" data-action-editor-picker-search type="search" placeholder="" aria-label="Search images" value="${escapeHtml(searchQuery)}" />
 				</label>
 				<div class="pet-action-editor-picker__grid">
 					${renderActionEditorPickerItemsMarkup({

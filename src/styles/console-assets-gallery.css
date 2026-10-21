@@ -153,9 +153,9 @@
 }
 
 .pet-gallery-library__search {
-	--pet-ui-control-min-height: 30px;
-	--pet-ui-control-radius: 8px;
-	--pet-ui-control-font-size: 12px;
+	--pet-ui-search-input-min-height: 30px;
+	--pet-ui-search-input-radius: 8px;
+	--pet-ui-search-input-font-size: 12px;
 	width: 190px;
 	min-width: 140px;
 	flex: 0 1 auto;
@@ -172,26 +172,7 @@
 }
 
 /* 原生 select 是隐藏 a11y 代理（pet-ui-native-select-proxy），可视控件为共享
-   pet-ui-select-menu--compact；此处仅保留与选择菜单对齐的尺寸与密度上下文。 */
-.pet-gallery-library__filter-select {
-  --pet-ui-control-font-size: 13px;
-  --pet-ui-control-radius: 7px;
-  width: auto;
-  min-width: 128px;
-  white-space: nowrap;
-  min-height: var(--pet-ui-select-menu-trigger-height, 30px);
-  padding: 0 26px 0 10px;
-  border-color: var(--pet-ui-border);
-  border-radius: 7px;
-  background-color: color-mix(in srgb, var(--pet-ui-surface) 74%, transparent);
-  background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%;
-  background-size: 4px 4px, 4px 4px;
-  color: var(--pet-ui-text);
-  font-size: 13px;
-  line-height: 1.2;
-  box-shadow: none;
-}
-
+   pet-ui-select-menu--compact；此处仅保留可视菜单的尺寸对齐。 */
 .pet-gallery-library__filter-menu {
   min-width: 128px;
   width: auto;
@@ -200,14 +181,6 @@
 
 .pet-gallery-library__filter-menu .pet-ui-select-menu__trigger {
   white-space: nowrap;
-}
-
-.pet-gallery-library__filter-select:hover,
-.pet-gallery-library__filter-select:focus-visible {
-  border-color: var(--pet-ui-border-strong);
-  background-color: var(--pet-ui-surface);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-ui-accent) 9%, transparent);
-  outline: none;
 }
 
 /* 结果摘要与分页固定在网格下方的状态行：左侧摘要、右侧分页控件，与上方工具栏盒

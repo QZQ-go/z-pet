@@ -63,47 +63,17 @@
   font-weight: 600;
 }
 
-.pet-action-editor-picker .pet-console-field {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--pet-ui-surface) 90%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pet-ui-surface) 38%, transparent);
-  backdrop-filter: blur(16px) saturate(145%);
-  -webkit-backdrop-filter: blur(16px) saturate(145%);
-}
-
-.pet-action-editor-picker__search-icon {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  color: var(--pet-ui-text-subtle);
-}
-
-.pet-action-editor-picker [data-action-editor-picker-search] {
-  appearance: none;
-  -webkit-appearance: none;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--pet-ui-text);
-  font-family: var(--pet-ui-font-body);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.pet-action-editor-picker [data-action-editor-picker-search]:focus {
-  outline: none;
+/* 选图搜索壳收敛为共享 pet-ui-search-field + pet-ui-search-input：底色随 field-bg
+   统一，页面只保留 44px / 14px 圆角密度与图标位变量（图标 18px + 左右各 14px，
+   文字起点 42px，与原 label 壳的 14 + 18 + 10 gap 对齐）。 */
+.pet-action-editor-picker .pet-ui-search-field {
+  --pet-ui-search-input-min-height: 44px;
+  --pet-ui-search-input-padding: 0 14px;
+  --pet-ui-search-input-radius: 14px;
+  --pet-ui-search-input-font-size: 14px;
+  --pet-ui-search-field-icon-left: 14px;
+  --pet-ui-search-field-icon-size: 18px;
+  --pet-ui-search-field-input-padding-left: 42px;
 }
 
 .pet-action-editor-picker [data-action-editor-picker-feedback]:empty {

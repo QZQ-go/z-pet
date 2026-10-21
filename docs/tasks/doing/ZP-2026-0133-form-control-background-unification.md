@@ -19,7 +19,9 @@ Related: ZP-2026-0108（原生 select 迁移，Slice 3 与其 Wave B2 / C / D �
 - 方案已与维护者确认方向：浅色主题输入类控件统一白底（维护者明确偏好搜索框白底），一处 token 止血，再分切片收口。
 - 2026-10-21 三个设计决策已由维护者授权定案（见"已定决策"）：深色 field 保持 `#252a27` 内陷、搜索框统一带放大镜图标、select-menu trigger hover 用中性灰底。
 - **Slice 1 已落地**：浅色 `--pet-ui-field-bg` → `var(--pet-ui-surface)`；`.pet-ui-search-input` 与 compact select-menu trigger 底色收敛到同一 token；trigger hover / active / focus / 展开态改为 `--pet-ui-surface-hover` 中性灰底（保留 border-strong 与 focus ring）；样式契约测试同步并加负断言锁定 compact 块不再自设底色。`npm test` 4751 通过、`npm run build` 通过、浏览器浅 / 深 × 三档窗口验收通过（见"证据与回执"）。
-- Slice 2（搜索框收口）与 Slice 4（私造覆盖清理）以子代理并行推进；Slice 3 随 ZP-2026-0108 剩余 Wave 收口，不阻塞本任务其余切片。
+- Slice 2（搜索框收口）与 Slice 4（私造覆盖清理）已完成并通过验收：控制台 5 处搜索框与选图弹窗全部迁入共享 `.pet-ui-search-input`，新增共享图标槽 `.pet-ui-search-field`（lucide Search 放大镜，`renderPetUiSearchFieldIcon()`），`pet-ui-compact-controls` 同步覆盖 search-input 密度变量；动作编辑器 88% / 86% 私造底色与 playground 状态组死规则已删除（死规则实测零消费者，深色不翻转隐患随之消除）。各搜索框迁移前后高度持平（对照表见"证据与回执"）。
+- Slice 3 随 ZP-2026-0108 剩余 Wave 收口，不阻塞本任务其余切片；0108 Wave B2 实施时同步满足白底约束即可。
+- 剩余：原生窗口真机深色验收（浏览器深色已过；0097.5 教训要求真机确认）与维护者最终确认。其后本任务可进 done；Slice 3 核对项随 0108 推进时履行。
 
 ## 目标
 
@@ -124,3 +126,10 @@ Related: ZP-2026-0108（原生 select 迁移，Slice 3 与其 Wave B2 / C / D �
 - 实现：`src/styles/tokens.css`（浅色 field-bg → surface）、`src/styles/ui-primitives.css`（search-input fallback、compact trigger 删 74% 配方、trigger 交互态 → surface-hover）、契约测试 `src/styles-shared-ui.test.ts` / `src/styles-chat.test.ts` 同步，compact 块新增无 background 负断言。
 - 门禁：`npm test -- --maxWorkers=4` 359 文件 4751 通过 1 跳过；`npm run build`（tsc + vite）通过；定向样式契约 77 用例通过。
 - 视觉验收（DPR 2，本机 1420 dev server 实时加载，截图仅会话内留存）：`?view=console-smoke&scenario=ai-overview` 浅色 1100×760 / 820×620 / 560×420——模型池搜索框、来源筛选与默认模型两个原生 select 均为白底、hairline 边界可辨，无横向溢出；`&theme=dark` 1100×760——field 保持 `#252a27` 内陷，卡片对比正常；`scenario=gallery-assets` 浅色 1100×760——过滤栏三控件统一白底；`?view=playground&demo=ui-governance&frame=standalone` 输入 / 字段反馈样本白底正常；select trigger hover 实测为中性灰底 + 边框加深 + 细 ring（局部放大确认）。聊天窗口两处 search-input 消费方改动幅度为近白 → 白，未单独截图，随 Slice 2 统一复核。
+
+### Slice 2 + Slice 4（2026-10-21，两个 coder 子代理并行实现，主会话复核 diff 与验收）
+
+- Slice 2 实现：6 处搜索框（图库 `panels.ts`、模型池 `ai-settings-model-overview.ts`、助理 Skill `assistant-skills-panel.ts`、服务商选择 `ai-settings-provider-picker.ts`、快速添加 `ai-settings-form-dialog.ts`、选图弹窗 `action-editor-picker.ts` 及复用方）全部迁为 `.pet-ui-search-field` + `.pet-ui-search-input`；新增 `src/console/search-field.ts`（lucide Search，复用既有依赖）与 `ui-classes.ts` 三个映射；`pet-ui-compact-controls` 扩展 `--pet-ui-search-input-min-height/radius/font-size: 34/7/13`；选图弹窗自造壳（90% 白 + backdrop-blur + 透明 input）整体删除；图库过滤代理上的 `__filter-select` 死样式与无用 class 一并清除。迁移前后高度对照：图库 30px、模型池 34px、Skill 36px、两个弹窗 34px（compact）、选图弹窗 44px / 模板弹窗 36px，全部持平；有意的细微统一为图标统一 15px（选图弹窗 18px）与右 padding 13px。
+- Slice 4 实现：删除动作编辑器 select 的 88% 白（`action-editor-card.css`）与 advanced 上下文 86% 混合（`action-editor.css`、`action-editor-card.css`）背景配方；playground 状态组 `.pet-action-workflow__state-picker .pet-ui-select` 规则经核实为零消费者死 CSS（真实 select 永久 hidden 且不带 `pet-ui-select`，容器类从未渲染），整条删除；`styles-action-editor.test.ts` 同步改为负断言锁定不回潮。收尾扫描确认无清单外页面级输入控件 background 覆盖；允许保留项：`.pet-ui-textarea--quiet`、traits 名字输入透明态、聊天 borderless、picker 透明 input（底色由共享外壳提供）。
+- 门禁：`npm test -- --maxWorkers=4` 359 文件 4751 通过 1 跳过；`npm run build`（tsc + vite）通过；样式契约 6 文件 104 用例 + 相关页面行为 11 文件 287 用例通过；`npx tsc --noEmit` 通过。
+- 视觉验收（DPR 2，截图仅会话内留存）：图库 `scenario=gallery-assets` 浅色 1100×760 与 560×420——搜索框带放大镜图标、白底、与两个筛选下拉一致，窄窗口换行无溢出；AI 设置 `scenario=ai-overview` 浅色 1100×760——模型池搜索（34px compact + 图标）与来源筛选下拉一致；`scenario=ai-empty` 打开添加模型弹窗——服务商搜索白底 + 图标 + accent focus ring 正常，Escape 关闭正常；动作模板 `scenario=action-templates` 模板库「替换素材」打开选图弹窗——搜索框已是共享白底形态；同路径 `&theme=dark`——选图弹窗搜索框正确落在深色内陷 `#252a27`（修正了旧自造壳强制浅底的问题）；助理 Skill 页在浏览器 fixture 中提示需要桌面运行环境，该搜索框以单元测试覆盖（assistant-skills-panel 相关用例通过）。

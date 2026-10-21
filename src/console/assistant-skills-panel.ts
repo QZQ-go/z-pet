@@ -1,6 +1,7 @@
 import { open as openDirectoryDialog } from '@tauri-apps/plugin-dialog';
 import type { PetConsoleToastController } from './pet-console-toast';
 import { escapeHtml } from './rendering';
+import { renderPetUiSearchFieldIcon } from './search-field';
 import { PET_CONSOLE_UI_CLASSES as ui } from './ui-classes';
 import {
 	type PetSkillImportMode,
@@ -362,10 +363,10 @@ function renderBody(
 						disabled: state.busy,
 					})}
 				</div>
-				<label class="pet-assistant-skills__search">
+				<label class="${ui.searchField} pet-assistant-skills__search">
 					<span class="sr-only">搜索 Skill</span>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
-					<input class="${ui.textInput}" type="search" placeholder="搜索名称或描述" value="${escapeHtml(state.search)}" data-skills-search ${state.busy ? 'disabled' : ''}>
+					${renderPetUiSearchFieldIcon()}
+					<input class="${ui.searchInput}" type="search" placeholder="搜索名称或描述" value="${escapeHtml(state.search)}" data-skills-search ${state.busy ? 'disabled' : ''}>
 				</label>
 			</div>
 		</div>

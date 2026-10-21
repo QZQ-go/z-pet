@@ -59,25 +59,20 @@ describe('gallery styles contract', () => {
 	      /font-family:\s*var\(--pet-ui-font-body\);/,
 	      /font-size:\s*12px;/,
 	    ]);
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select', [
-	      /width:\s*auto;/,
-	      /min-width:\s*128px;/,
-	      /white-space:\s*nowrap;/,
-	      /min-height:\s*var\(--pet-ui-select-menu-trigger-height,\s*30px\);/,
-	      /padding:\s*0\s+26px\s+0\s+10px;/,
-	      /border-color:\s*var\(--pet-ui-border\);/,
-	      /border-radius:\s*7px;/,
-	      /background-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+74%,\s*transparent\);/,
-	      /background-size:\s*4px\s+4px,\s*4px\s+4px;/,
-	      /color:\s*var\(--pet-ui-text\);/,
-	      /font-size:\s*13px;/,
-	      /box-shadow:\s*none;/,
+	    // ZP-2026-0133 Slice 2：图库搜索收敛为共享 pet-ui-search-field + pet-ui-search-input，
+	    // 页面只保留 30px / 8px / 12px 密度变量与工具条内宽度。
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__search', [
+	      /--pet-ui-search-input-min-height:\s*30px;/,
+	      /--pet-ui-search-input-radius:\s*8px;/,
+	      /--pet-ui-search-input-font-size:\s*12px;/,
+	      /width:\s*190px;/,
+	      /min-width:\s*140px;/,
+	      /flex:\s*0\s+1\s+auto;/,
 	    ]);
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select:hover,\n.pet-gallery-library__filter-select:focus-visible', [
-	      /border-color:\s*var\(--pet-ui-border-strong\);/,
-	      /background-color:\s*var\(--pet-ui-surface\);/,
-	      /box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+9%,\s*transparent\);/,
-	    ]);
+	    // 隐藏代理 select（pet-ui-native-select-proxy）上的历史背景 / hover 死样式已删除：
+	    // 可视控件是共享 select-menu trigger，代理不可见也不接收指针。
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select');
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select:hover,\n.pet-gallery-library__filter-select:focus-visible');
 	    // 摘要与分页固定在网格下方状态行：工具栏只留筛选控件，浏览状态不再
 	    // 折回工具栏形成两行割裂；摘要数字用 tabular-nums 保持翻页宽度稳定。
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__footer', [

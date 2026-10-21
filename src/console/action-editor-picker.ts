@@ -14,6 +14,7 @@ import {
   type PetSystemGalleryItem,
 } from "./panels";
 import { escapeHtml } from "./rendering";
+import { renderPetUiSearchFieldIcon } from "./search-field";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 export interface ActionEditorPickerViewModel {
@@ -458,19 +459,11 @@ export function renderActionEditorPicker({
 					返回素材画廊
 				</button>
 			</div>` : ""}
-			<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-picker-search-${slot}">
-				<svg
-					class="pet-action-editor-picker__search-icon"
-					data-action-editor-picker-search-icon
-					viewBox="0 0 18 18"
-					fill="none"
-					aria-hidden="true"
-				>
-					<circle cx="8" cy="8" r="4.75" stroke="currentColor" stroke-width="1.5" />
-					<path d="M11.5 11.5L14.25 14.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-				</svg>
+			<label class="${PET_CONSOLE_UI_CLASSES.searchField}" for="action-editor-picker-search-${slot}">
+				${renderPetUiSearchFieldIcon({ attributes: "data-action-editor-picker-search-icon" })}
 				<input
 					id="action-editor-picker-search-${slot}"
+					class="${PET_CONSOLE_UI_CLASSES.searchInput}"
 					data-action-editor-picker-search
 					type="search"
 					placeholder=""

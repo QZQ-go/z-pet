@@ -221,6 +221,25 @@ describe('shared UI styles contract', () => {
 			/border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
 			/background:\s*var\(--pet-ui-search-input-bg,\s*var\(--pet-ui-field-bg\)\);/,
 		]);
+		// ZP-2026-0133 Slice 2：共享搜索图标槽——外壳相对定位 + 放大镜绝对居中 +
+		// 输入左侧留出图标位，几何全部走 --pet-ui-search-field-* 变量。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-search-field', [
+			/position:\s*relative;/,
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-search-field__icon', [
+			/position:\s*absolute;/,
+			/top:\s*50%;/,
+			/left:\s*var\(--pet-ui-search-field-icon-left,\s*12px\);/,
+			/width:\s*var\(--pet-ui-search-field-icon-size,\s*15px\);/,
+			/height:\s*var\(--pet-ui-search-field-icon-size,\s*15px\);/,
+			/color:\s*var\(--pet-ui-search-field-icon-color,\s*var\(--pet-ui-text-subtle\)\);/,
+			/pointer-events:\s*none;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-search-field .pet-ui-search-input', [
+			/padding-left:\s*var\(--pet-ui-search-field-input-padding-left,\s*34px\);/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-empty', [
 			/margin:\s*0;/,
 			/padding:\s*var\(--pet-ui-compact-empty-padding,\s*12px\);/,
@@ -513,6 +532,9 @@ describe('shared UI styles contract', () => {
 			/--pet-ui-control-min-height:\s*34px;/,
 			/--pet-ui-control-radius:\s*7px;/,
 			/--pet-ui-control-font-size:\s*13px;/,
+			/--pet-ui-search-input-min-height:\s*34px;/,
+			/--pet-ui-search-input-radius:\s*7px;/,
+			/--pet-ui-search-input-font-size:\s*13px;/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window--compact', [
 			/--pet-ui-secondary-window-width:\s*min\(720px,\s*100%\);/,
@@ -767,6 +789,9 @@ describe('shared UI styles contract', () => {
 		expect(PET_CONSOLE_UI_CLASSES.buttonCompact).toBe('pet-ui-button pet-ui-button--compact pet-console-button');
 		expect(PET_CONSOLE_UI_CLASSES.buttonHeaderPill).toBe('pet-ui-button pet-ui-button--header-pill pet-console-button');
 		expect(PET_CONSOLE_UI_CLASSES.compactControls).toBe('pet-ui-compact-controls');
+		expect(PET_CONSOLE_UI_CLASSES.searchField).toBe('pet-ui-search-field');
+		expect(PET_CONSOLE_UI_CLASSES.searchFieldIcon).toBe('pet-ui-search-field__icon');
+		expect(PET_CONSOLE_UI_CLASSES.searchInput).toBe('pet-ui-search-input');
 		expect(PET_CONSOLE_UI_CLASSES.dialogHeader).toBe('pet-ui-dialog__header');
 		expect(PET_CONSOLE_UI_CLASSES.dialogFooter).toBe('pet-ui-dialog__footer');
 		expect(PET_CONSOLE_UI_CLASSES.menuItem).toBe('pet-ui-menu__item');

@@ -167,7 +167,7 @@ const CROSS_SURFACE_ALIAS_PATTERN = /^--pet-(?:console|chat|lab|ai|backup|legacy
 // 随 traits quiet 迁移退役，由下方 adapter 闭合白名单锁定空消费者闭集）。
 const RETIRED_ADAPTER_FAMILY_PATTERN = /^pet-(?:ai|backup|legacy|chat)-|^pet-console-toast(?:$|[-_])|^pet-console-suite-delete-|^pet-console-suite-menu(?:$|[-_])|^pet-gallery-card__menu(?:$|[-_])/;
 const RETIRED_ADAPTER_PROPERTY_PATTERN = /^--pet-(?:ai|backup|legacy|chat)-|^--pet-console-toast[-_]|^--pet-console-suite-delete-|^--pet-console-suite-menu-|^--pet-gallery-card__menu-/;
-const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings|surface-card)(?:$|[-_])/;
+const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|search-field|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings|surface-card)(?:$|[-_])/;
 const BUSINESS_BUTTON_CLASS_PATTERN = /^pet-console-button(?:$|--)/;
 const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|chat|console|backup|legacy)-[a-z0-9-]*(?:dialog|modal)(?:$|__|--)/;
 // ZP-2026-0097.5 已迁移 business chrome。首批：聊天 titlebar 图标按钮、历史
@@ -197,9 +197,9 @@ const THEME_FAMILY_PATTERN = /^--pet-ui-(?:bg|sidebar-bg|surface|border|text|acc
 const COMPONENT_FAMILIES = [
 	'borderless-textarea', 'branch-button', 'button', 'card', 'compact-empty', 'compact-field',
 	'composer-surface', 'control', 'dialog', 'disclosure', 'field-feedback', 'icon-button',
-	'list-row', 'menu-item', 'menu-trigger', 'modal', 'pill-action', 'route-chip', 'search-input',
-	'secondary-window', 'segmented-control', 'select-menu', 'settings-block', 'settings-group',
-	'settings-row', 'sidebar-action', 'sidebar-row', 'status-strip', 'tag',
+	'list-row', 'menu-item', 'menu-trigger', 'modal', 'pill-action', 'route-chip', 'search-field',
+	'search-input', 'secondary-window', 'segmented-control', 'select-menu', 'settings-block',
+	'settings-group', 'settings-row', 'sidebar-action', 'sidebar-row', 'status-strip', 'tag',
 ];
 
 function tokenFamily(key: string): 'scale' | 'theme' | 'component' | 'unknown' {

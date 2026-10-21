@@ -4,6 +4,7 @@ import {
 	type AiServicePresetDescriptor,
 } from "../ai/ai-service-preset-catalog";
 import { escapeHtml } from "./rendering";
+import { renderPetUiSearchFieldIcon } from "./search-field";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
 import { redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
@@ -89,7 +90,7 @@ export function renderAiServicePresetChooser(configurations: readonly AiSettings
 	const remainingCount = presets.length - recommendedPresets.length;
 	return `
 		<section class="pet-ai-provider-picker" data-ai-service-preset-chooser>
-			<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-service-preset-search aria-label="搜索服务商" placeholder="搜索服务、模型或认证方式…" autocomplete="off" />
+			<label class="${PET_CONSOLE_UI_CLASSES.searchField}">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" type="search" data-ai-service-preset-search aria-label="搜索服务商" placeholder="搜索服务、模型或认证方式…" autocomplete="off" /></label>
 			${configurations.length ? `<section class="pet-ai-provider-picker__group" data-ai-service-preset-group data-ai-saved-service-group aria-label="已保存服务"><h4>使用已保存的服务</h4><div class="pet-ai-service-preset-grid">${configurations.map((configuration) => {
 				const baseName = configuration.serviceName || configuration.providerId;
 				const duplicateServices = configurations.filter((candidate) => (candidate.serviceName || candidate.providerId) === baseName);

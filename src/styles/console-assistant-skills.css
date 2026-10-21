@@ -218,28 +218,10 @@
 }
 
 .pet-assistant-skills__search {
-  position: relative;
-  display: flex;
-  align-items: center;
+  --pet-ui-search-input-min-height: 36px;
+  --pet-ui-search-input-radius: 9px;
+  --pet-ui-search-input-font-size: 14px;
   width: min(100%, 280px);
-}
-
-.pet-assistant-skills__search svg {
-  position: absolute;
-  left: 12px;
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: var(--pet-ui-content-low);
-  stroke-linecap: round;
-  stroke-width: 1.8;
-  pointer-events: none;
-}
-
-.pet-assistant-skills__search .pet-console-text-input {
-  min-height: 36px;
-  padding-left: 34px;
-  border-radius: 9px;
 }
 
 .pet-assistant-skills__skill-row {

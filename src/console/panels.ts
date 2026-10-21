@@ -35,6 +35,7 @@ import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-edi
 import { filterPetActionEffectPresets, PET_ACTION_EFFECT_PRESET_SEMANTICS, type PetActionEffectPreset } from "../runtime/pet-motion-contract";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import { escapeHtml } from "./rendering";
+import { renderPetUiSearchFieldIcon } from "./search-field";
 import {
 	formatSuiteSizeLabel,
 	projectPetSuiteCardSummary,
@@ -1373,17 +1374,20 @@ function renderGalleryLibraryToolbar({
 }): string {
 	return `
 		<div class="pet-ui-list-toolbar pet-gallery-library__toolbar" data-gallery-toolbar data-gallery-selectable-ids="${escapeHtml(selectableIds.join(","))}">
-			<input
-				type="search"
-				class="${PET_CONSOLE_UI_CLASSES.textInput} pet-gallery-library__search"
-				data-gallery-search
-				placeholder="搜索名称 / 原始文件名"
-				aria-label="搜索图片"
-				value="${escapeHtml(searchQuery)}"
-			/>
+			<label class="${PET_CONSOLE_UI_CLASSES.searchField} pet-gallery-library__search">
+				${renderPetUiSearchFieldIcon()}
+				<input
+					type="search"
+					class="${PET_CONSOLE_UI_CLASSES.searchInput}"
+					data-gallery-search
+					placeholder="搜索名称 / 原始文件名"
+					aria-label="搜索图片"
+					value="${escapeHtml(searchQuery)}"
+				/>
+			</label>
 			<label class="pet-gallery-library__filter" for="gallery-source-filter">
 				<span>图片来源</span>
-				<select id="gallery-source-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select pet-ui-native-select-proxy" data-gallery-source-filter aria-label="图片来源筛选" aria-hidden="true" tabindex="-1">
+				<select id="gallery-source-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-gallery-source-filter aria-label="图片来源筛选" aria-hidden="true" tabindex="-1">
 					${PET_GALLERY_SOURCE_FILTER_OPTIONS
 						.map(
 							(option) =>
@@ -1401,7 +1405,7 @@ function renderGalleryLibraryToolbar({
 			</label>
 			<label class="pet-gallery-library__filter" for="gallery-usage-filter">
 				<span>引用状态</span>
-				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select pet-ui-native-select-proxy" data-gallery-usage-filter aria-label="引用状态筛选" aria-hidden="true" tabindex="-1">
+				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-gallery-usage-filter aria-label="引用状态筛选" aria-hidden="true" tabindex="-1">
 					${PET_GALLERY_USAGE_FILTER_OPTIONS
 						.map(
 							(option) =>

@@ -302,7 +302,6 @@
 .pet-action-editor-advanced-inspector .pet-action-editor-action-card__trigger-fixed-target {
   min-height: 34px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--pet-ui-surface) 86%, var(--pet-ui-surface-strong));
   font-size: 13px;
 }
 

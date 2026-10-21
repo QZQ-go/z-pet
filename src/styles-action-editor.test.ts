@@ -679,6 +679,15 @@ describe('action editor styles contract', () => {
         /font-size:\s*13px;/,
       ],
     );
+    // ZP-2026-0133 Slice 4：advanced 上下文同样不再重声明 select 底色，
+    // 底色回到共享 .pet-ui-select 的 --pet-ui-field-bg，负断言锁定不再回流。
+    expectRuleOmitsFrom(
+      actionEditorStyles,
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__select,\n.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target',
+      [
+        /background:/,
+      ],
+    );
     expectRuleContains('.pet-console-asset-card__preview-wrap', [
       /padding:\s*12px;/,
     ]);
@@ -776,8 +785,12 @@ describe('action editor styles contract', () => {
 			/padding:\s*0\s+12px;/,
 			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*10px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*88%,\s*transparent\);/,
 			/color:\s*var\(--pet-ui-text\);/,
+		]);
+		// ZP-2026-0133 Slice 4：select 底色由共享 .pet-ui-select 的 --pet-ui-field-bg
+		// 接管，页面层不再重声明 background，负断言锁定不再回流。
+		expectRuleOmits('.pet-action-editor-action-card__select', [
+			/background:/,
 		]);
 		// 批次 E：材料菜单入口保留领域 26px 几何与过渡，但 motion 直接消费 canonical token。
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-gallery-row__material-menu-trigger', [
@@ -826,34 +839,20 @@ describe('action editor styles contract', () => {
 			/backdrop-filter:\s*blur\(24px\)\s+saturate\(160%\);/,
 		]);
 		expect(styles).not.toMatch(/\[data-action-editor-picker-preview\]\s*\{/);
-		expectRuleContains('.pet-action-editor-picker .pet-console-field', [
-			/display:\s*flex;/,
-			/flex-direction:\s*row;/,
-			/align-items:\s*center;/,
-			/gap:\s*10px;/,
-			/width:\s*100%;/,
-			/box-sizing:\s*border-box;/,
-			/min-height:\s*44px;/,
-			/padding:\s*0\s+14px;/,
-			/border-radius:\s*14px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*90%,\s*transparent\);/,
+		// ZP-2026-0133 Slice 2：选图搜索壳收敛为共享 pet-ui-search-field + pet-ui-search-input，
+		// 页面只保留 44px / 14px 密度与图标位变量，底色随共享 field-bg（白）。
+		expectRuleContains('.pet-action-editor-picker .pet-ui-search-field', [
+			/--pet-ui-search-input-min-height:\s*44px;/,
+			/--pet-ui-search-input-padding:\s*0\s+14px;/,
+			/--pet-ui-search-input-radius:\s*14px;/,
+			/--pet-ui-search-input-font-size:\s*14px;/,
+			/--pet-ui-search-field-icon-left:\s*14px;/,
+			/--pet-ui-search-field-icon-size:\s*18px;/,
+			/--pet-ui-search-field-input-padding-left:\s*42px;/,
 		]);
-		expectRuleContains('.pet-action-editor-picker__search-icon', [
-			/flex:\s*0\s+0\s+auto;/,
-			/width:\s*18px;/,
-			/height:\s*18px;/,
-			/color:\s*var\(--pet-ui-text-subtle\);/,
-		]);
-		expectRuleContains('.pet-action-editor-picker [data-action-editor-picker-search]', [
-			/flex:\s*1\s+1\s+auto;/,
-			/min-width:\s*0;/,
-			/min-height:\s*24px;/,
-			/appearance:\s*none;/,
-			/-webkit-appearance:\s*none;/,
-			/padding:\s*0;/,
-			/border:\s*0;/,
-			/background:\s*transparent;/,
-		]);
+		expectNoRule('.pet-action-editor-picker .pet-console-field');
+		expectNoRule('.pet-action-editor-picker__search-icon');
+		expectNoRule('.pet-action-editor-picker [data-action-editor-picker-search]');
 		expectRuleContains('.pet-action-editor-picker [data-action-editor-picker-feedback]:empty', [
 			/display:\s*none;/,
 		]);

@@ -106,6 +106,9 @@
   --pet-ui-control-min-height: 34px;
   --pet-ui-control-radius: 7px;
   --pet-ui-control-font-size: 13px;
+  --pet-ui-search-input-min-height: 34px;
+  --pet-ui-search-input-radius: 7px;
+  --pet-ui-search-input-font-size: 13px;
 }
 .pet-ui-button:disabled,
 .pet-ui-button[aria-disabled="true"] {
@@ -280,6 +283,26 @@
   border-color: var(--pet-ui-search-input-focus-border, color-mix(in srgb, var(--pet-ui-accent) 36%, var(--pet-ui-border)));
   box-shadow: var(--pet-ui-search-input-focus-shadow, var(--pet-ui-focus-ring));
   outline: none;
+}
+/* 搜索框图标槽：外壳挂 .pet-ui-search-field（label 或普通容器），放大镜 svg 挂
+   __icon；图标位与输入左内边距全部走 --pet-ui-search-field-* 变量，页面只按密度覆盖。 */
+.pet-ui-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pet-ui-search-field__icon {
+  position: absolute;
+  top: 50%;
+  left: var(--pet-ui-search-field-icon-left, 12px);
+  width: var(--pet-ui-search-field-icon-size, 15px);
+  height: var(--pet-ui-search-field-icon-size, 15px);
+  color: var(--pet-ui-search-field-icon-color, var(--pet-ui-text-subtle));
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.pet-ui-search-field .pet-ui-search-input {
+  padding-left: var(--pet-ui-search-field-input-padding-left, 34px);
 }
 .pet-ui-compact-empty {
   margin: 0;

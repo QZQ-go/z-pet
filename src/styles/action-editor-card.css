@@ -1188,7 +1188,6 @@
 .pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target {
   min-height: 34px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-ui-surface) 86%, var(--pet-ui-surface-strong));
   font-size: 13px;
 }
 
@@ -1297,7 +1296,6 @@
   padding: 0 12px;
   border: 1px solid var(--pet-ui-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--pet-ui-surface) 88%, transparent);
   color: var(--pet-ui-text);
   font: inherit;
 }
