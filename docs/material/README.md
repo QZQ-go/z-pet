@@ -30,6 +30,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 [Pi / Responses WebView 全链路 Windows x64 验收](./reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)把 macOS 侧的三进程 WebView 验收在 Windows x64 上跑通：修复宿主 e2e 导航的 `tauri://` scheme、runner 的结果双载体与隔离目录、以及退役引入的自动标题 `missing-credential` 跨平台回归；保存 / 运行 / 冷启动恢复 49 项断言与五次 fixture 请求全通过。仍是 loopback 集成与 debug 产物，不等于安装版内真实 provider 聊天。
 
+[Pi 已安装包内真实 provider 聊天验收（Windows x64）](./reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)补齐上一条的缺口：release CI 验收包内经生产设置面板与聊天窗口对真实 OpenCode Go 订阅端点完成 probe / 聊天 / 自动标题三次请求，全部唯一 `completed`，runner 24/24 检查通过；同轮登记 Go 路线 16-token probe 对推理型模型（含默认 `kimi-k3`）必然失败的已知限制，并记录 release 构建无法采集正文时的证据组合方式。
+
 - 外部物料尽量保留来源 URL、获取时间、版本或哈希；不具备时不伪造完整元数据。
 - 原始资料与项目解释分离：物料文件本身不改写，项目结论写在任务或 KB 中并链接物料。
 - 个人信息、凭据、未脱敏 token 不入库；只保留脱敏摘要、哈希或安全存储引用。

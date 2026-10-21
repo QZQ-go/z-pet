@@ -250,4 +250,8 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		const { mountPiResponsesChatE2eObserver } = await import("./e2e-pi-responses-chat");
 		await mountPiResponsesChatE2eObserver(root, mounted.controller);
 	}
+	if (chatUrl.searchParams.get("action") === "pi-live-run" && chatUrl.searchParams.has("liveModel")) {
+		const { mountPiLiveChatE2eObserver } = await import("./e2e-pi-live-chat");
+		await mountPiLiveChatE2eObserver(root, mounted.controller);
+	}
 }

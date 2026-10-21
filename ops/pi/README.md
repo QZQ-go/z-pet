@@ -363,6 +363,37 @@ directory to exercise installed-path resolution; this does not require a system
 Node installation or grant tools permission. The macOS `--app` verification
 script above is not a Windows installer verification command.
 
+### Windows installed-package acceptance
+
+Two Windows-only entry points cover the installed bundle. Both use the isolated CI
+identity (`z-pet-ci` / `com.qzq.zpet.ci`), install and uninstall inside a sandbox,
+and assert that the production identity was not written.
+
+```powershell
+# Installer, bundled runtime, worker handshake and single-instance checks.
+node ops/pi/check-installed-runtime-windows.mjs --bundle-dir src-tauri/target/release/bundle/nsis
+
+# Live provider acceptance inside the installed bundle: one real 16-token probe,
+# one real chat turn and one automatic title through the production settings panel
+# and the production chat window.
+node ops/run-pi-live-webview-e2e.mjs --emit-config local/e2e/pi-live-webview/tauri.live.conf.json
+npm run tauri:build -- --bundles nsis --ci --config local/e2e/pi-live-webview/tauri.live.conf.json
+Get-Content key.txt -Raw | node ops/run-pi-live-webview-e2e.mjs --bundle-dir src-tauri/target/release/bundle/nsis --model <go-model>
+```
+
+The live acceptance generates its own build config: the CI identity plus the
+`core:path:allow-resolve-directory` and `store:*` grants that the production
+settings panel needs in `main` and `pet-chat`. The provider key is read from stdin
+and written only to the isolated `~/.zpet/credentials.json`; it never enters the
+process environment, argv, logs or reports. `pi-live-*` actions are refused in
+release builds unless `ZPET_PI_LIVE_ACCEPTANCE=1` and the CI acceptance identity
+are both present, and the production identity always refuses. A release bundle
+cannot expose wire-level detail (content capture is disabled by design), so the
+runner verifies the low-sensitivity native request lifecycle and the
+connection-probe summary instead. The 16-token probe also requires a model that
+emits text within that budget: reasoning models, including the OpenCode Go default
+`kimi-k3`, fail it by design. See the [Windows x64 live acceptance report](../../docs/material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md).
+
 Windows implementation and acceptance are tracked in
 [ZP-2026-0061](../../docs/tasks/done/ZP-2026-0061-windows-pi-assistant.md).
 Three real SDK / loopback / native-broker integration tests passed. A real WebView

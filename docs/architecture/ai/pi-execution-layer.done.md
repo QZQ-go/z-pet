@@ -83,6 +83,8 @@ Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativ
 
 固定 probe 请求 reasoning off；若精确模型目录声明 `thinkingLevelMap.off == null`，省略显式 reasoning 并记录 `provider-default`，避免 Pi 把 off 自动升级为 low / max。该处理不冒充服务端已关闭推理，不增加预算，不接受空文本；推理模型仍可能耗尽 16 token。详细诊断已连接 operation stderr，但实现与 fixture 通过不等于所有 provider / 平台的 P2a/P2b 闭环。
 
+2026-10-21 在已安装 Windows x64 验收包内实测：OpenCode Go 路线的 16-token probe 对推理型模型（含该预设默认 `kimi-k3`）必然失败——网关 HTTP 200，但整个预算消耗在 `reasoning_tokens`、没有助手文本，probe 以 `missing-final-text` 归一为 `provider-unavailable`。处置候选与官方 Gemini 3.x probe 限制一致：放宽该类模型的 probe 预算，或等上游适配器修复；下一次 Pi SDK 升级 PR 复核。该事实不改变 probe 的 16-token / 非空文本语义，也不把 reasoning-only 响应当作成功，证据见 [Windows x64 live 验收报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)。
+
 单请求的 operation / catalog helper 写完后显式释放 stdin，向 worker 发送 EOF；Tokio Unix `ChildStdin.shutdown()` 本身不关闭管道。无 preset 的旧兼容调用同样遵守显式 `credentialPolicy`，未提供时保留 legacy optional，固定套餐策略保持不受覆盖。2026-10-19 新版 macOS 调试包的 checkout 外自检、Go/DeepSeek 真实短文本及 Go 单次受控 worker 工具往返已通过；该次历史验收中的真实 16-token probe 失败；本次修复不改写旧结果，完整历史证据见 [脱敏验收报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。
 
 受控文件 / 终端 / 搜索工具调用在 native streaming 边界转换为 provider-neutral `chat-execution-started` / `chat-execution-ended`，一轮内使用短 execution ID 配对。聊天事件仅携带 `category: "work"` 与 `succeeded | failed | cancelled`；审批和文件路径通过当前 suite 的独立 assistant 快照展示。授权通过后才发送 started，拒绝与等待不冒充正在工作。每个已开始的调用在 broker 返回或取消后先发唯一 ended，再把脱敏结果送回 worker。`suggest_pet_action` 不产生 working lifecycle；合法参数被净化为带 `source: "pi-pet-feedback"` 的内部 stream chunk，Gateway 再补齐 conversation、message 和 suite identity。
@@ -104,6 +106,8 @@ Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativ
 2026-10-21 的 Anthropic / Gemini 文本切片以构建产物 worker + 私有 Node 在 macOS 完成用户授权的真实有预算实测（OpenCode Go 原生协议端点，A/G 各 probe 16 / 聊天 128 / 标题 128），证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)；官方 Anthropic / Google 账号端点与 Windows x64 未实测。生产 worker 依赖清单因此扩至 36 个分发包（新增 `@anthropic-ai/sdk`、`@google/genai` 及传递树），资源目录约 12.85 MB。
 
 2026-10-22 完成默认切换与退役：openai 家族图片与 openai-compatible 单模型 A/G 覆盖显式迁到 Pi（[图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)），随后全局默认路由到 Pi 并删除 genai / 四种手写 native wire adapter / WebView AI SDK 执行器及其依赖；`ZPET_AI_BACKEND` 与 `backend` 回滚开关同步删除。Windows x64 新版安装包实测、真实 provider 回执（openai 家族图片与单模型 A/G 覆盖路线）与官方 Anthropic / Google 账号端点登记为后续补验项，回滚方式为回退整个已验收应用版本。
+
+2026-10-21 在 release CI 验收包（`com.qzq.zpet.ci`）内完成**已安装应用**的真实 provider 验收：生产设置面板与生产聊天窗口对真实 OpenCode Go 订阅端点发出一次 16-token probe、一次聊天与一次自动标题，全部唯一 `completed`，回复与标题落库并可见，唯一聊天开始、无自动重试。release 构建按边界禁止正文采集，因此该验收的证据由应用内断言、低敏原生请求生命周期与连接 probe 摘要组成，wire 级明细仍由独立 worker harness 回执承接。`pi-live-*` 动作在 release 下需要 `ZPET_PI_LIVE_ACCEPTANCE=1` 与 CI 验收身份同时成立，正式发行身份仍拒绝；证据与边界见 [Windows x64 live 验收报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)。
 
 debug 默认保存原生流式请求及连接测试 / auth-status 的独立请求日志；Pi operation 的 requestId 与 worker 协议身份一致。`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 关闭正文采集，release 不允许开启。宿主捕获启动 / 握手 / 协议 / 执行错误，并将 requestId、causeCode、failureStage 返回低敏 native summary；前端不认识的新内部 code 映射为 `unknown`，仍保留原因及 worker 阶段。
 
@@ -128,6 +132,8 @@ operation 另外记录 `operation-start` / `operation-end`、worker ready / exit
 - `ops/pi/prepare-node-runtime.mjs`、`node-runtime.lock.json`：构建期私有 Node 准备与版本锁。
 - `ops/run-pi-responses-webview-e2e.mjs`、`ops/pi-responses-webview-fixture.mjs`：macOS 与 Windows x64 WebView 隔离三进程验收与真实 SDK loopback，严格核对五次请求、取消时序、终态和诊断结构完整性。Windows 的平台差异（WebView2 的 `http://tauri.localhost` 页面 origin、Local / Roaming AppData 分工、引擎缓存作为平台产物）见 [Windows WebView 验收报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)。
 - `src/bootstrap/e2e-pi-responses-view.ts`、`e2e-pi-responses-chat.ts`：驱动生产设置 / 聊天控件并在原生窗口读取持久化结果；仅在专用 profile 和 loopback fixture 下工作。
+- `ops/run-pi-live-webview-e2e.mjs`：Windows x64 已安装包内的真实 provider 验收编排（生成验收包配置、安装 / 卸载 NSIS、预置隔离凭据、核对低敏诊断与泄漏扫描）；`--emit-config` 只产出验收构建配置。
+- `src/bootstrap/e2e-pi-live-view.ts`、`e2e-pi-live-chat.ts`：live 验收的生产设置面板 / 聊天窗口驱动；只接受隔离验收身份与 OpenCode Go 订阅端点，release 下还需要 `ZPET_PI_LIVE_ACCEPTANCE=1`。
 
 分发验收与维护者人工审阅结论（2026-09-26 通过）记录在 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 

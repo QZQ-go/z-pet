@@ -1795,6 +1795,18 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 		}
 		return;
 	}
+	if (action.startsWith('pi-live-')) {
+		const { runPiLiveWebviewE2e } = await import('./e2e-pi-live-view');
+		try {
+			await runPiLiveWebviewE2e(root, action, params);
+		} catch (error) {
+			const safeError = error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 160) : 'Pi live acceptance failed';
+			await invoke('e2e_report_result', {
+				payload: JSON.stringify({ operation: action, ok: false, checks: [], error: safeError }),
+			});
+		}
+		return;
+	}
 	if (action === 'chat-recovery-seed' || action === 'chat-recovery-reopen') {
 		const { runChatRecoveryE2e } = await import('./e2e-chat-recovery-view');
 		await runChatRecoveryE2e(root, action === 'chat-recovery-seed' ? 'seed' : 'reopen');

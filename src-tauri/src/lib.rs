@@ -64,10 +64,15 @@ fn preferences_e2e_url() -> Url {
     Url::parse(&format!("{}?{}", app_page_base(), query)).expect("preferences e2e URL must be valid")
 }
 
+/// ZP-2026-0129：live provider 验收的隔离验收身份与显式开关。CI 验收包
+/// （`ops/pi/tauri.windows-ci.conf.json`）使用该身份，正式发行身份不使用。
+const PI_LIVE_ACCEPTANCE_IDENTIFIER: &str = "com.qzq.zpet.ci";
+const PI_LIVE_ACCEPTANCE_ENV: &str = "ZPET_PI_LIVE_ACCEPTANCE";
+
 /// ZP-2026-0084：AI 持久化隔离 E2E——`ZPET_AI_PERSISTENCE_E2E=1` 时主窗口
 /// 导航到 e2e-ai-persistence view（save/read → `e2e_report_result`）。
 /// 凭据文件跟随进程 HOME，由编排脚本指向隔离目录。
-fn should_run_ai_persistence_e2e() -> bool {
+fn should_run_ai_persistence_e2e(identifier: &str) -> bool {
     if std::env::var("ZPET_AI_PERSISTENCE_E2E").as_deref() != Ok("1") {
         return false;
     }
@@ -78,6 +83,18 @@ fn should_run_ai_persistence_e2e() -> bool {
         || action.starts_with("chat-recovery-")
         || action.starts_with("pi-responses-"))
         && !cfg!(debug_assertions)
+    {
+        return false;
+    }
+    // ZP-2026-0129：live provider 验收必须能在已安装的 CI 验收包内运行，而该
+    // 包是 release 构建。因此它保持双重显式开关：进程环境变量 + 隔离验收身份
+    // （`com.qzq.zpet.ci`）。正式发行身份（`com.qzq.zpet`）仍然拒绝外部驱动的
+    // 真实 provider 聊天；凭据由编排脚本预置到隔离 HOME 的本机凭据文件，真实
+    // endpoint 白名单由前端验收视图收窄。
+    if action.starts_with("pi-live-")
+        && !cfg!(debug_assertions)
+        && (identifier != PI_LIVE_ACCEPTANCE_IDENTIFIER
+            || std::env::var(PI_LIVE_ACCEPTANCE_ENV).as_deref() != Ok("1"))
     {
         return false;
     }
@@ -92,6 +109,18 @@ fn ai_persistence_e2e_url() -> Url {
     // HOME 下的本机凭据文件。
     if let Ok(fixture_base) = std::env::var("ZPET_AI_E2E_FIXTURE_BASE") {
         query.push_str(&format!("&fixture={}", urlencode(&fixture_base)));
+    }
+    // ZP-2026-0129：live provider 验收目标（真实 endpoint / 模型 / 预置凭据 ref）。
+    // 只透传地址、模型与 ref 本身；凭据值始终留在隔离 HOME 的本机凭据文件里，
+    // 由宿主解析，WebView 不读回明文。
+    for (name, parameter) in [
+        ("ZPET_PI_LIVE_BASE_URL", "liveBase"),
+        ("ZPET_PI_LIVE_MODEL", "liveModel"),
+        ("ZPET_PI_LIVE_CREDENTIAL_REF", "liveCredentialRef"),
+    ] {
+        if let Ok(value) = std::env::var(name) {
+            query.push_str(&format!("&{parameter}={}", urlencode(&value)));
+        }
     }
     if cfg!(debug_assertions) {
         if let Ok(connection) = std::env::var("ZPET_HISTORY_E2E_CONNECTION") {
@@ -240,7 +269,7 @@ pub fn run() {
                     let _ = main_window.show();
                 }
             }
-            if should_run_ai_persistence_e2e() {
+            if should_run_ai_persistence_e2e(app.config().identifier.as_str()) {
                 if let Some(main_window) = app.get_webview_window("main") {
                     main_window.navigate(ai_persistence_e2e_url())?;
                     let _ = main_window.set_always_on_top(false);
