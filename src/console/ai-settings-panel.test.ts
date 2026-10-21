@@ -397,7 +397,7 @@ describe("ai-settings-panel", () => {
 		expect(searchProviderIds("gemini-2.5-pro")).toEqual(["gemini"]);
 		expect(searchProviderIds("claude-haiku-4-5")).toEqual(["anthropic"]);
 		expect(searchProviderIds("ollama")).toEqual(["ollama"]);
-		expect(searchProviderIds("deepseek-v4-pro")).toEqual(["deepseek"]);
+		expect(searchProviderIds("deepseek-v4-pro")).toEqual(["deepseek", "opencode-go"]);
 		// 认证方式。
 		expect(searchProviderIds("无需")).toEqual(expect.arrayContaining([
 			"ollama",
@@ -586,7 +586,7 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "opencode-go",
 			providerId: "openai-compatible",
-			modelId: "deepseek-v4-flash",
+			modelId: "kimi-k3",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: true,
 		},
@@ -1796,7 +1796,7 @@ describe("ai-settings-panel", () => {
 			servicePresetId: "opencode-go",
 			modelId: "deepseek-flash",
 			apiFormat: "openai-chat-completions",
-			baseURL: "https://opencode.ai/zen/go/v1",
+			baseURL: "https://opencode.ai/inference/go/openai/v1",
 		});
 
 		await mountPetConsoleApp(root, {
@@ -1816,13 +1816,13 @@ describe("ai-settings-panel", () => {
 		);
 
 		expect(servicePresetSelect?.value).toBe("opencode-go");
-		expect(baseUrlInput?.value).toBe("https://opencode.ai/zen/go/v1");
+		expect(baseUrlInput?.value).toBe("https://opencode.ai/inference/go/openai/v1");
 		expect(root.textContent).toContain("API 地址");
 		expect(root.textContent).toContain("填写服务地址，留空恢复默认。");
-		expect(root.textContent).toContain("官方标注的视觉实验模型是 deepseek-v4-flash-vision-exp");
-		expect(root.textContent).toContain("远端模型列表可能包含订阅范围外的模型");
-		expect(root.querySelector('a[href="https://opencode.ai/docs/go/"]')?.textContent).toContain("查看服务文档");
-		expect(root.querySelector('a[href="https://opencode.ai/docs/go/"]')?.classList.contains("pet-ui-link-action")).toBe(true);
+		expect(root.textContent).toContain("旧版 /zen/go/v1 地址已停用");
+		expect(root.textContent).toContain("额外用量需在控制台单独启用");
+		expect(root.querySelector('a[href="https://opencode.ai/v2/docs/console/go"]')?.textContent).toContain("查看服务文档");
+		expect(root.querySelector('a[href="https://opencode.ai/v2/docs/console/go"]')?.classList.contains("pet-ui-link-action")).toBe(true);
 		expect(
 			root.querySelector("[data-ai-api-address-row]")?.textContent,
 		).not.toContain("POST /chat/completions");
@@ -3445,15 +3445,15 @@ describe("ai-settings-panel", () => {
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "opencode-go",
-				modelId: "deepseek-v4-flash",
+				modelId: "kimi-k3",
 				apiFormat: "openai-chat-completions",
-				baseURL: "https://opencode.ai/zen/go/v1",
+				baseURL: "https://opencode.ai/inference/go/openai/v1",
 			}),
 		);
-		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1");
+		expect(root.textContent).not.toContain("https://opencode.ai/inference/go/openai/v1");
 		openAdvancedPanel(root);
-		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1");
-		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1/chat/completions");
+		expect(root.textContent).not.toContain("https://opencode.ai/inference/go/openai/v1");
+		expect(root.textContent).not.toContain("https://opencode.ai/inference/go/openai/v1/chat/completions");
 		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
 	});
 
@@ -4449,7 +4449,7 @@ describe("ai-settings-panel", () => {
 			modelId: "deepseek-v4-flash",
 			modelIds: ["deepseek-v4-flash", "glm-5"],
 			apiFormat: "openai-chat-completions",
-			baseURL: "https://opencode.ai/zen/go/v1",
+			baseURL: "https://opencode.ai/inference/go/openai/v1",
 			models: [
 				{
 					id: "deepseek-v4-flash",
@@ -4527,7 +4527,7 @@ describe("ai-settings-panel", () => {
 			servicePresetId: "opencode-go",
 			modelId: "deepseek-v4-flash",
 			apiFormat: "openai-chat-completions",
-			baseURL: "https://opencode.ai/zen/go/v1",
+			baseURL: "https://opencode.ai/inference/go/openai/v1",
 		});
 
 		await mountPetConsoleApp(root, {
@@ -4565,7 +4565,7 @@ describe("ai-settings-panel", () => {
 				servicePresetId: "opencode-go",
 				modelId: "deepseek-v4-flash",
 				apiFormat: "openai-chat-completions",
-				baseURL: "https://opencode.ai/zen/go/v1",
+				baseURL: "https://opencode.ai/inference/go/openai/v1",
 				modelDiscovery: { type: "openai-models" },
 			}),
 		]);

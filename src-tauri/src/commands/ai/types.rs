@@ -15,7 +15,7 @@ pub(crate) const AI_PROVIDER_IDS: [&str; 6] = [
     "opencode-go",
 ];
 pub(crate) const AI_CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
-pub(crate) const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/zen/go/v1";
+pub(crate) const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/inference/go/openai/v1";
 pub(crate) const OPENCODE_GO_SESSION: &str = "z-pet";
 pub(crate) const ANTHROPIC_MESSAGES_BASE_URL: &str = "https://api.anthropic.com/v1";
 pub(crate) const GEMINI_GENERATE_CONTENT_BASE_URL: &str =

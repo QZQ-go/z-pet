@@ -6,7 +6,7 @@ import { validatePetActionResult, validateToolResult } from "./agent.mjs";
 import { MAX_TOOL_READ_BYTES, MAX_TOOL_RESULT_FRAME_BYTES } from "./file-tools.mjs";
 
 const request = (fileTools = true) => ({
-  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "user", content: "Create a file." }],
 });
 const args = { path: "hello.txt", content: "hello" };

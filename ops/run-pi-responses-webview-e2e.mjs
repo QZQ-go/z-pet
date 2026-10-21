@@ -5,7 +5,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { arch, homedir, platform, release, tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
@@ -36,13 +36,16 @@ export function createPiResponsesWebviewOverlay(capabilitiesDirectory, identifie
   return overlay;
 }
 
-export function parsePiResponsesResult(stdout, action) {
+export function parsePiResponsesResult(stdout, action, resultFile) {
   const matches = [];
   let malformed = 0;
   for (const line of stdout.split(/\r?\n/)) {
     const index = line.indexOf(RESULT_PREFIX);
     if (index < 0) continue;
     try { matches.push(JSON.parse(line.slice(index + RESULT_PREFIX.length).trim())); } catch { malformed++; }
+  }
+  if (resultFile && existsSync(resultFile)) {
+    try { matches.push(JSON.parse(readFileSync(resultFile, "utf8"))); } catch { malformed++; }
   }
   const result = matches.length === 1 ? matches[0] : undefined;
   const validChecks = Array.isArray(result?.checks) && result.checks.length > 0
@@ -186,13 +189,29 @@ export function scanPiResponsesSecrets(root, excludedFile) {
   return { scannedFiles, scannedBytes, leakedPaths, unreadablePaths, complete: unreadablePaths.length === 0 };
 }
 
+function mergeSecretScans(scans) {
+  return {
+    scannedFiles: scans.reduce((total, scan) => total + scan.scannedFiles, 0),
+    scannedBytes: scans.reduce((total, scan) => total + scan.scannedBytes, 0),
+    leakedPaths: scans.flatMap((scan) => scan.leakedPaths),
+    unreadablePaths: scans.flatMap((scan) => scan.unreadablePaths),
+    complete: scans.every((scan) => scan.complete),
+  };
+}
+
 function runProcess(command, args, { env, timeoutMs }) {
   return new Promise((resolveRun) => {
     const child = spawn(command, args, { cwd: REPO_ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     activeChildren.add(child);
     let stdout = "", stderr = "", bytes = 0, overflow = false, timedOut = false, spawnError = false;
     const stdoutDecoder = new StringDecoder("utf8"), stderrDecoder = new StringDecoder("utf8");
-    const kill = (signal) => { try { process.kill(-child.pid, signal); } catch { child.kill(signal); } };
+    const kill = (signal) => {
+      if (platform() === "win32" && child.pid) {
+        try { execFileSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }); } catch {}
+        return;
+      }
+      try { process.kill(-child.pid, signal); } catch { child.kill(signal); }
+    };
     const timer = setTimeout(() => { timedOut = true; kill("SIGTERM"); setTimeout(() => kill("SIGKILL"), 2000).unref(); }, timeoutMs);
     const capture = (target, chunk) => {
       bytes += chunk.length; if (bytes > LOG_LIMIT_BYTES) { overflow = true; return; }
@@ -204,29 +223,39 @@ function runProcess(command, args, { env, timeoutMs }) {
   });
 }
 
-function buildEnvironment(home, fixtureOrigin, action) {
+function buildEnvironment(home, fixtureOrigin, action, resultFile) {
   const env = { ...process.env, HOME: home, ZPET_AI_BACKEND: "pi", ZPET_PI_NODE: "",
     ZPET_AI_PERSISTENCE_E2E: "1", ZPET_AI_PERSISTENCE_E2E_ACTION: action, ZPET_AI_E2E_FIXTURE_BASE: fixtureOrigin,
-    ZPET_E2E_EXIT: "1", ZPET_CHAT_DIAGNOSTICS: "detailed", ZPET_PI_PET_FEEDBACK: "", ZPET_PI_FILE_TOOLS: "",
+    ZPET_E2E_EXIT: "1", ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: "detailed", ZPET_PI_PET_FEEDBACK: "", ZPET_PI_FILE_TOOLS: "",
     VITE_ZPET_NATIVE_SURFACE_SPIKE: "", VITE_ZPET_DCOMP_PERSIST: "", VITE_ZPET_DCOMP_FLIP_SMOKE: "",
     ZPET_DCOMP_SOLID_SMOKE: "", ZPET_DCOMP_FLIP_SMOKE: "", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) delete env[name];
+  if (platform() === "win32") {
+    env.USERPROFILE = home;
+    env.APPDATA = join(home, "AppData", "Roaming");
+    env.LOCALAPPDATA = join(home, "AppData", "Local");
+    env.WEBVIEW2_USER_DATA_FOLDER = join(home, "webview2");
+  }
   return env;
 }
 
 export async function main() {
-  if (platform() !== "darwin" || arch() !== "arm64") throw new Error("Pi Responses WebView acceptance currently requires macOS Apple Silicon");
+  if (!((platform() === "darwin" && arch() === "arm64") || (platform() === "win32" && arch() === "x64"))) {
+    throw new Error("Pi Responses WebView acceptance requires macOS Apple Silicon or Windows x64");
+  }
   const stamp = Date.now().toString();
   const identifier = `com.qzq.zpet.pi-responses-${stamp}`;
   const root = mkdtempSync(join(tmpdir(), "zpet-pi-responses-webview-"));
   const home = join(root, "home"); mkdirSync(home);
   const config = join(root, "tauri.e2e.json");
   const reportDir = join(REPO_ROOT, "local", "e2e", "pi-responses-webview", stamp); mkdirSync(reportDir, { recursive: true });
-  const appData = join(home, "Library", "Application Support", identifier);
+  const appData = platform() === "win32"
+    ? join(process.env.LOCALAPPDATA ?? join(home, "AppData", "Local"), identifier)
+    : join(home, "Library", "Application Support", identifier);
   const originalConfigHash = sha256(join(REPO_ROOT, "src-tauri", "tauri.conf.json"));
   const targetDir = process.env.CARGO_TARGET_DIR ? resolve(REPO_ROOT, process.env.CARGO_TARGET_DIR) : join(REPO_ROOT, "src-tauri", "target");
-  const binary = join(targetDir, "debug", "z-pet");
-  const report = { schema: "zpet-pi-responses-webview-e2e/1", meta: { generatedAt: new Date().toISOString(), identifier, platform: platform(), arch: arch(), release: release(), node: process.version, renderer: "WebView", backend: "pi", fixture: "loopback-only" }, outcome: "fail", actions: [], checks: [], fixtureObservations: [], coverage: { notCovered: ["Real provider accounts or paid requests", "Windows, Linux, DComp, installers or release default switching"] } };
+  const binary = join(targetDir, "debug", platform() === "win32" ? "z-pet.exe" : "z-pet");
+  const report = { schema: "zpet-pi-responses-webview-e2e/1", meta: { generatedAt: new Date().toISOString(), identifier, platform: platform(), arch: arch(), release: release(), node: process.version, renderer: "WebView", backend: "pi", fixture: "loopback-only" }, outcome: "fail", actions: [], checks: [], fixtureObservations: [], coverage: { notCovered: ["Real provider accounts or paid requests", "Linux, DComp, installers or release default switching (NSIS installation is covered separately)"] } };
   try { report.meta.commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim(); report.meta.workingTreeDirty = Boolean(execFileSync("git", ["status", "--porcelain"], { cwd: REPO_ROOT, encoding: "utf8" }).trim()); } catch { report.meta.commit = "unavailable"; }
   let fixture;
   let interrupted = false;
@@ -238,9 +267,14 @@ export async function main() {
   };
   process.on("SIGINT", interrupt); process.on("SIGTERM", interrupt);
   try {
+    if (platform() === "win32") {
+      for (const directory of [join(home, "AppData", "Local"), join(home, "AppData", "Roaming"), join(home, "webview2")]) {
+        mkdirSync(directory, { recursive: true });
+      }
+    }
     writeFileSync(config, JSON.stringify(createPiResponsesWebviewOverlay(join(REPO_ROOT, "src-tauri", "capabilities"), identifier)));
     const cargoBin = join(homedir(), ".cargo", "bin");
-    const env = { ...process.env, PATH: `${dirname(process.execPath)}:${cargoBin}:${process.env.PATH ?? ""}`, VITE_ZPET_NATIVE_SURFACE_SPIKE: "", VITE_ZPET_DCOMP_PERSIST: "", VITE_ZPET_DCOMP_FLIP_SMOKE: "" };
+    const env = { ...process.env, PATH: [dirname(process.execPath), cargoBin, process.env.PATH].filter(Boolean).join(delimiter), VITE_ZPET_NATIVE_SURFACE_SPIKE: "", VITE_ZPET_DCOMP_PERSIST: "", VITE_ZPET_DCOMP_FLIP_SMOKE: "" };
     log(`report: ${reportDir}`); log("building isolated debug WebView binary");
     const build = await runProcess(process.execPath, [join(REPO_ROOT, "node_modules", "@tauri-apps", "cli", "tauri.js"), "build", "--debug", "--no-bundle", "--config", config], { env, timeoutMs: BUILD_TIMEOUT_MS });
     writeFileSync(join(reportDir, "build.stdout.log"), redact(build.stdout)); writeFileSync(join(reportDir, "build.stderr.log"), redact(build.stderr));
@@ -256,8 +290,9 @@ export async function main() {
       if (interrupted) throw new Error("runner-interrupted");
       const before = fixture.getObservations().length;
       log(`running ${action}`);
-      const run = await runProcess(binary, [], { env: buildEnvironment(home, fixture.origin, action), timeoutMs: RUN_TIMEOUT_MS });
-      const parsed = parsePiResponsesResult(run.stdout, action);
+      const resultFile = join(reportDir, `${action}.result.json`);
+      const run = await runProcess(binary, [], { env: buildEnvironment(home, fixture.origin, action, resultFile), timeoutMs: RUN_TIMEOUT_MS });
+      const parsed = parsePiResponsesResult(run.stdout, action, resultFile);
       const actionChecks = [
         check("process:clean-exit", run.exitCode === 0 && !run.timedOut && !run.spawnError, 0, run.exitCode),
         check("process:complete-logs", !run.overflow, false, run.overflow),
@@ -274,7 +309,10 @@ export async function main() {
     const detailed = await readChatDiagnostics({ dir: join(appData, "diagnostics", "chat"), details: true });
     report.diagnostics = projectPiResponsesDiagnostics(detailed);
     report.checks.push(...createPiResponsesDiagnosticChecks(report.diagnostics));
-    report.secretScan = scanPiResponsesSecrets(home, join(home, ".zpet", "credentials.json"));
+    report.secretScan = mergeSecretScans([
+      scanPiResponsesSecrets(home, join(home, ".zpet", "credentials.json")),
+      scanPiResponsesSecrets(appData),
+    ]);
     report.checks.push(check("secret:isolated-data-fully-scanned", report.secretScan.complete, true), check("secret:absent-outside-credential-store", report.secretScan.leakedPaths.length === 0, 0, report.secretScan.leakedPaths.length));
     report.checks.push(check("storage:isolated-settings-persisted", existsSync(join(appData, "ai-settings.json")), true), check("storage:isolated-credentials-persisted", existsSync(join(home, ".zpet", "credentials.json")), true));
   } catch (error) {

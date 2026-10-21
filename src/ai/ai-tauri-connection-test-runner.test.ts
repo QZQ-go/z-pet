@@ -143,7 +143,7 @@ describe("Tauri AI connection test runner", () => {
       apiFormat: "openai-chat-completions",
       model: { apiFormat: "anthropic-messages" },
       apiKey: "secret-key-that-must-stay-out-of-tauri-args",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     })).resolves.toMatchObject({
       ok: true,
       apiFormat: "anthropic-messages",
@@ -157,7 +157,7 @@ describe("Tauri AI connection test runner", () => {
           providerId: "openai-compatible",
           modelId: "minimax-m2.7",
           apiFormat: "anthropic-messages",
-          baseUrl: "https://opencode.ai/zen/go/v1",
+          baseUrl: "https://opencode.ai/inference/go/openai/v1",
         },
       ],
     ])

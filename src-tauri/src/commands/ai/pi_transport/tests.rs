@@ -317,19 +317,19 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         "openai-compatible",
         "kimi-k3",
         "openai-chat-completions",
-        Some("https://opencode.ai/zen/go/v1/chat/completions")
+        Some("https://opencode.ai/inference/go/openai/v1/chat/completions")
     ));
     assert!(supports_route(
         "openai-compatible",
         "other",
         "openai-chat-completions",
-        Some("https://opencode.ai/zen/go/v1")
+        Some("https://opencode.ai/inference/go/openai/v1")
     ));
     assert!(supports_route(
         "openai-compatible",
         "kimi-k3",
         "openai-responses",
-        Some("https://opencode.ai/zen/go/v1")
+        Some("https://opencode.ai/inference/go/openai/v1")
     ));
     assert!(supports_route(
         "openai-compatible",
@@ -350,7 +350,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
             false,
             false,
             false,
-            Some("https://opencode.ai/zen/go/v1"),
+            Some("https://opencode.ai/inference/go/openai/v1"),
             "",
             None,
         )
@@ -367,7 +367,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
             false,
             false,
             false,
-            Some("https://opencode.ai/zen/go/v1"),
+            Some("https://opencode.ai/inference/go/openai/v1"),
             "",
             Some("custom-openai-compatible"),
             Some("none"),
@@ -384,7 +384,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         false,
         false,
         false,
-        Some("https://opencode.ai/zen/go/v1"),
+        Some("https://opencode.ai/inference/go/openai/v1"),
         "",
         None,
         Some("invalid"),
@@ -602,7 +602,7 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
         false,
         false,
         false,
-        Some("https://opencode.ai/zen/go/v1"),
+        Some("https://opencode.ai/inference/go/openai/v1"),
         "",
         None,
         None,
@@ -1219,7 +1219,7 @@ async fn live_pi_opencode_go_chat() {
             "openai-compatible",
             "kimi-k3",
             "openai-chat-completions",
-            Some("https://opencode.ai/zen/go/v1")
+            Some("https://opencode.ai/inference/go/openai/v1")
         ),
         "Pi is the default executor on supported platforms"
     );
@@ -1240,7 +1240,7 @@ async fn live_pi_opencode_go_chat() {
             false,
             false,
             false,
-            Some("https://opencode.ai/zen/go/v1"),
+            Some("https://opencode.ai/inference/go/openai/v1"),
             "",
             None,
             None,
@@ -1285,7 +1285,7 @@ async fn live_pi_opencode_go_chat() {
         Some("openai-chat-completions".into()),
         Some(credential_ref),
         Some("required".into()),
-        Some("https://opencode.ai/zen/go/v1".into()),
+        Some("https://opencode.ai/inference/go/openai/v1".into()),
         Some(false),
         vec![message("Reply with exactly OK.")],
         None,

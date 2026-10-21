@@ -15,19 +15,19 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-2026-10-22 本轮完成 **P3 图片消息契约与跨层传递（含真实回执）**。v6 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧预算不含图片数据），Rust `supports_chat_request` 仅对 anthropic / gemini 预设路线放行图片，worker 转 Pi image content 并显式声明模型 `input` 含 image 防 SDK 静默降级；诊断双侧省略图片 payload。macOS 经构建产物 worker + 私有 Node 完成 anthropic / gemini 各一次成功回执（Go 原生协议端点，128 token 预算，模型准确识别合成图色块，证明图片真实到达）。openai 家族与单模型 A/G 覆盖的图片仍走 native / genai。证据见 [图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)。Windows 未实测。
+2026-10-22 本轮完成 **P3 图片消息契约与跨层传递（含真实回执）**。v6 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧预算不含图片数据），Rust `supports_chat_request` 仅对 anthropic / gemini 预设路线放行图片，worker 转 Pi image content 并显式声明模型 `input` 含 image 防 SDK 静默降级；诊断双侧省略图片 payload。macOS 经构建产物 worker + 私有 Node 完成 anthropic / gemini 各一次成功回执（Go 原生协议端点，128 token 预算，模型准确识别合成图色块，证明图片真实到达）。openai 家族与单模型 A/G 覆盖的图片仍走 native / genai。证据见 [图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)。另 Windows x64 当前随包 Pi worker 已通过当前 OpenCode Go endpoint 完成真实短文本验收；该证据不代表 WebView 聊天或图片 provider 验收。
 
 2026-10-21 本轮新增 **P3 首个切片：Anthropic / Gemini 文本接入**。anthropic / gemini 预设的聊天、无工具标题、auth-status 与 16-token probe 共用 Pi resolver、连接认证与公开 Messages / GenerateContent SDK；Rust 路由扩展后连接测试 / auth-status / 聊天 / 标题自动走 Pi，native 回滚保留。修复 Pi 1.3.0 anthropic 显式 reasoning "off" 的 NaN thinking 预算（省略 + provider default）与 google 适配器 per-call fetch 拒绝（模块级 fetch 同引用替换）；anthropic `/v1` 端点 profile 精确转换；A/G 目录元数据合并要求 base 精确匹配；生产 worker 依赖清单扩至 36 个分发包。macOS 用构建产物 worker + 私有 Node 完成用户授权的 Anthropic / Gemini 各三次真实有预算实测（Go 原生协议端点：probe 16 / 聊天 128 / 标题 128），全部唯一终态、exit 0、无泄漏；Gemini 的 workspace 训练授权开关由用户明确要求开启。证据见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)。
 
 此前（2026-10-20）：P2a operation 详细诊断与固定预算 probe 闭环、显式 custom Responses 文本切片、macOS Pi / Responses WebView 全链路验收均已完成，见 [切片报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md) 与 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。
 
-任务保持 doing：官方 Anthropic / Google 账号端点与 Windows x64 未实测（2026-10-22 用户决定暂缓：无官方凭据可用，Go 订阅 key 不能替代；Google 侧后续可用 AI Studio 免费 key 补测，详见父任务 0129 的决定记录）；openai-compatible 单模型 A/G 覆盖（本轮保持 native）、其他协议默认切换、旧 native 退役、OAuth / secure backend 未完成。父任务 0129 继续承接默认执行收敛与上游维护。
+任务保持 doing：官方 Anthropic / Google 账号端点仍未实测（2026-10-22 用户决定暂缓：无官方凭据可用，Go 订阅 key 不能替代；Google 侧后续可用 AI Studio 免费 key 补测，详见父任务 0129 的决定记录）；Windows x64 安装、运行时与 Go 订阅短文本 worker 已验收，但未从已安装 WebView 发起聊天；openai-compatible 单模型 A/G 覆盖、其他协议默认切换、旧 native 退役、OAuth / secure backend 仍有未完成项，由父任务 0129 记录整体迁移状态。
 
 ### 本轮开工前快照
 
 下面保留早期证据的时点；其中“probe 失败 / 详细诊断待接入 / Responses 未完成”已由本轮摘要更新，不作为当前阻塞。
 
-2026-10-20：P1 目录与精确绑定已在共享工作区实现：26 项绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、宿主 request registry/取消清理、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现和安装包快照均已接入并通过针对性测试。P2a 的 operationProtocolVersion 7 契约基础随后已打包：共享 operation worker、auth-status worker、probe worker、窄 Tauri auth-status 命令和 TS runner 已加入；本轮将已保存的 connection-scoped key 仅通过一次性 worker stdin 交给 Pi `checkAuth()`，renderer 仍只收到严格三态 DTO，worker 结果与诊断不含 key。probe 复用协议 6 `runTurn`，固定 16-token、无工具、固定 prompt、非空文本终态和不继承环境 Key；默认 `ai_test_connection` 的 Pi 已支持兼容 Chat 路线已接入同一 protocol-7 probe，聊天与标题、auth-status、probe 已共享 provider/model 解析与认证策略。后续实测已修复 Go provider 身份、无 preset 兼容认证策略和原生 stdin EOF；Go/DeepSeek 文本与 Go 一次受控读取、新版 macOS 调试包验收通过，真实 OpenCode Go `kimi-k3` 16-token probe 仍以 `provider-unavailable` 失败保留，见 [脱敏报告](../../material/reports/pi-convergence-live-acceptance-2026-10-19.md)。任务保持 doing；P2a 的 operation 详细诊断、真实路线矩阵、P2b Responses、P3 多协议与旧 native 退役、OAuth / secure backend 仍未完成。父任务 [ZP-2026-0129](../doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) 继续负责整体减负与上游维护入口。Pi 1.3.0 的升级证据见 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md)。
+2026-10-20：P1 目录与精确绑定已在共享工作区实现：26 项绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、宿主 request registry/取消清理、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现和安装包快照均已接入并通过针对性测试。P2a 的 operationProtocolVersion 7 契约基础随后已打包：共享 operation worker、auth-status worker、probe worker、窄 Tauri auth-status 命令和 TS runner 已加入；本轮将已保存的 connection-scoped key 仅通过一次性 worker stdin 交给 Pi `checkAuth()`，renderer 仍只收到严格三态 DTO，worker 结果与诊断不含 key。probe 复用协议 6 `runTurn`，固定 16-token、无工具、固定 prompt、非空文本终态和不继承环境 Key；默认 `ai_test_connection` 的 Pi 已支持兼容 Chat 路线已接入同一 protocol-7 probe，聊天与标题、auth-status、probe 已共享 provider/model 解析与认证策略。后续实测已修复 Go provider 身份、无 preset 兼容认证策略和原生 stdin EOF；Go/DeepSeek 文本与 Go 一次受控读取、新版 macOS 调试包验收通过。该报告中的 Go 16-token `provider-unavailable` 结果是当前 endpoint 修正前的历史观察；2026-10-21 Windows 随包 worker 使用当前 endpoint 和 `kimi-k3` 获得短文本成功回执，报告见父任务 [Windows 验收](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)。任务保持 doing；operation 详细诊断、真实路线矩阵、P2b Responses、P3 多协议与旧 native 退役、OAuth / secure backend 仍有未完成项。父任务 [ZP-2026-0129](../doing/ZP-2026-0129-ai-upstream-runtime-convergence.md) 继续负责整体减负与上游维护入口。Pi 1.3.0 的升级证据见 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md)。
 
 ## 编号记录
 
@@ -88,7 +88,7 @@ API key 目录、解析和执行先行；下面 typed secret、secure backend �
 - [ ] renderer、聊天数据库、preferences、套组、diagnostics 和日志均不包含 API key、refresh token 或 provider 原始 auth payload。
 - [ ] API key 保存、OAuth 登录 / refresh、删除、旧文件迁移失败和 secure backend 不可用都有可恢复的产品状态。
 - [ ] 聊天、连接测试、auth status 和模型发现使用同一连接绑定，明确区分配置完整、目录候选与实际调用成功；native fallback 只能在迁移期按已记录门控启用。
-- [ ] OpenCode Go 至少完成一次短文本与一次受控 tool smoke，响应走 Go endpoint 且不误用 Zen 按量通道。
+- [x] OpenCode Go 短文本 smoke：Windows x64 随包 Pi worker 经 Go 订阅 endpoint `/inference/go/openai/v1` 使用临时 Go workspace key 对 `kimi-k3` 返回 `OK`；未启用额外用量，未请求 Console 按量 `/inference/openai/v1`。受控 tool smoke 仍未完成。
 - [ ] 相关 Vitest、Rust / worker contract tests、`npm test`、`npm run build`、`npm run docs:check` 和 `git diff --check` 通过；旧 submodule 门禁已随外部素材工具链拆分移除。
 
 ## 首批接口与实现约定
@@ -215,18 +215,18 @@ P1至少运行相关绑定/目录/worker/native contract及`npm test`、`npm run
 | llama-cpp | compat / C / N / D | http://localhost:8080/v1 | 本地Pi1.3无llamacppProvider；README动态示例非当前factory | llamacpp-local-chat：共享C+keyless，P2；保留server alias/端口/D，不要求用户保存假 Key 或改模型名；SDK 内部兼容见后文 |
 | vllm | compat / C / O / D | http://localhost:8000/v1 | 无vLLM factory；可用共享C API | vllm-compatible-chat：共享C+optional auth，P2；无Key不发Authorization，有Key仅用该连接Key，保留D |
 | custom-openai-compatible | compat / R(C) / K(可覆盖N/O) / D | 无默认，用户填写 | 公开createProvider+R/C API；A/G单模型覆盖见文后规则 | custom-compatible：P2 R/C与K/N/O，P3已有A/G单模型/图片；全部保存值包括upstreamModelId、D/path优先，不按域名/ID猜品牌 |
-| opencode-go | compat / C / K / D | https://opencode.ai/zen/go/v1 | opencodeGoProvider为C/R/A/G；C/R/G=https://opencode.ai/inference/go/v1，A=/inference/go；与旧固定C和路径不完全匹配 | opencode-go-legacy-chat：P2保持旧/zen/go/v1+C+公开session header wrapper；缺目录的deepseek-v4-flash仍原样；新/inference/go多协议需明示迁移，绝不绑Zen opencode |
+| opencode-go | compat / C / K / D | https://opencode.ai/inference/go/openai/v1 | Pi `opencode-go` provider；Go Chat Completions 使用该订阅 endpoint 并附加 `x-opencode-session: z-pet`；Pi 其他 Go 协议 route 不代表本 app 已启用多协议 | `opencode-go-chat`：P2 保持 Go 专属 Chat 路线，旧 `/zen/go/v1` 已停用并在本地设置读取时迁移；目录外已保存 model ID 仍保留。Console PAYG `/inference/openai/v1` 是另一条按量路线，不自动替代 Go 订阅 |
 
 ### 共同迁移规则与遗漏风险
 
 1. 已保存优先级：model.apiFormat ?? connection.apiFormat ?? preset/default mapping；model.upstreamModelId?.trim() || model.id 是 wire ID。当前 openai-compatible 单模型覆盖允许 A/G，虽然 preset 宣告的连接级格式通常是 C/R；同时保留 supportsVision、alias、enabled/default、discovery.path、connectionId。P2未覆盖A/G模型继续原路线，P3验收后逐模型切。
 2. OpenAI的F不是Chat：本机@ai-sdk/openai的createOpenAI(...)(id)返回Responses，Pi R保持默认语义。不能顺带重写custom显式C或所有apiFormat。F可由resolver映射而不持久化改写。
 3. OpenRouter旧SDK通常返回Chat，但openai/gpt-3.5-turbo-instruct走旧Completion endpoint；若用户实际保存该ID，需单独兼容记录，Pi openai-completions（Chat）并不天然等价。部分Claude Pi目录走A，不能同ID直接合并完整执行metadata。
-4. 套餐/区域：BigModel通用、BigModel Coding、Z.ai通用、Z.ai Coding四分；DashScope按量≠qwen-token-plan*；Moonshot通用≠Kimi Coding；OpenCode Go≠Zen。opencodeProvider(Zen)、amazonBedrockProvider、Azure、Vertex没有现有preset，不能顺带扩展账号/平台支持。Bedrock实际是bedrock-converse-stream，IAM/profile/role/bearer，与当前26条通用Key配置不同，不注册其ambient credential chain。
-5. endpoint按最终请求地址验收：Anthropic官方/v1与SDK根地址可由明确profile转换，但代理不做字符串猜测。Mistral、MiniMax、OpenRouter、Go差异有真实协议/路径变更，不能只覆盖baseURL就视为兼容。旧端点失效应报告并由用户明示修改，不能默换计费目的地。
+4. 套餐/区域：BigModel通用、BigModel Coding、Z.ai通用、Z.ai Coding四分；DashScope按量≠qwen-token-plan*；Moonshot通用≠Kimi Coding；OpenCode Go 订阅 `/inference/go/openai/v1` ≠ Console PAYG `/inference/openai/v1`。Pi 的 `opencodeProvider`（Zen/PAYG）不代表 Go preset 支持 Zen 路线。amazonBedrockProvider、Azure、Vertex没有现有preset，不能顺带扩展账号/平台支持。Bedrock实际是bedrock-converse-stream，IAM/profile/role/bearer，与当前26条通用Key配置不同，不注册其ambient credential chain。
+5. endpoint按最终请求地址验收：Anthropic官方/v1与SDK根地址可由明确profile转换，但代理不做字符串猜测。Mistral、MiniMax、OpenRouter、Go差异有真实协议/路径变更，不能只覆盖baseURL就视为兼容。旧 Go `/zen/go/v1` 已实测停用（HTTP 410）；代码将保存的旧 Go 地址迁移到官方当前订阅 Chat 根路径，不能迁到按量 `/inference/openai/v1` 或改变计费目的地。
 6. 认证是连接级：K/O由宿主提供Key；factory自带env/OAuth不自动启用。N/O用共享keyless/optional auth adapter，fixture检查无Key无Authorization。checkAuth若使用逐请求Key，需要同连接CredentialStore/auth adapter提供配置状态；checkAuth和/models不证明模型权益。
 7. 目录缺项不能删配置：Pi1.3中deepseek/deepseek-v4-flash与opencode-go/deepseek-v4-flash均不存在。保持原ID的共享compatible model路径，不改alias/猜参数。适配层限额标本地策略，未知价格不显示免费，不再接第二公共目录。
-8. P2可覆盖24个preset默认文本路线，Anthropic/Gemini默认文本在P3；不等于24项全功能迁移。Mistral Conversations、MiniMax A、OpenRouter A、Go新端点均非旧默认协议，保留共享Chat即可达到单SDK执行；不为了原生factory扩大迁移范围。
+8. P2可覆盖24个preset默认文本路线，Anthropic/Gemini默认文本在P3；不等于24项全功能迁移。Mistral Conversations、MiniMax A、OpenRouter A、Go 其他新协议路线并非此 preset 的 Chat 默认协议，保持共享 Chat 即可达到单 SDK 执行；不为了原生 factory 扩大迁移范围。
 
 ### 覆盖校验与证据
 

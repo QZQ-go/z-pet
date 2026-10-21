@@ -177,7 +177,7 @@ describe("Pi Responses text slice", () => {
       expect(body.thinking).toBeUndefined();
       return response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
     });
-    await expect(runProbe(probe({ providerId: "openai-compatible", servicePresetId: "opencode-go", apiFormat: "openai-chat-completions", model: "kimi-k3", baseURL: "https://opencode.ai/zen/go/v1" }), { fetchImpl, catalogData, diagnostic })).resolves.toMatchObject({ status: "completed" });
+    await expect(runProbe(probe({ providerId: "openai-compatible", servicePresetId: "opencode-go", apiFormat: "openai-chat-completions", model: "kimi-k3", baseURL: "https://opencode.ai/inference/go/openai/v1" }), { fetchImpl, catalogData, diagnostic })).resolves.toMatchObject({ status: "completed" });
     expect(lines).toContainEqual({ stage: "agent.reasoning", detail: { requested: "off", applied: "provider-default", reason: "unsupported-off" } });
   });
 });

@@ -753,7 +753,7 @@ describe("Tauri AI text chat runner", () => {
       modelId: "minimax-m2.7",
       apiFormat: "openai-chat-completions",
       model: { apiFormat: "anthropic-messages" },
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     }))).resolves.toEqual(["OpenAI-compatible messages reply"])
 
     expect(calls).toEqual([
@@ -763,7 +763,7 @@ describe("Tauri AI text chat runner", () => {
           providerId: "openai-compatible",
           modelId: "minimax-m2.7",
           apiFormat: "anthropic-messages",
-          baseUrl: "https://opencode.ai/zen/go/v1",
+          baseUrl: "https://opencode.ai/inference/go/openai/v1",
           enablePetActionTools: false,
           messages: [{ role: "user", content: "hello" }],
         },

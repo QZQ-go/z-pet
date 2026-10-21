@@ -37,9 +37,9 @@ export type AiCredentialPolicy = "required" | "optional" | "none"
 /**
  * ZP-2026-0088：内置推荐模型目录的发布版本（随目录内容更新递增）。
  * 推荐项是静态快照，不代表账号当前可用；UI 必须把它展示为"未逐一验证"。
- * ZP-2026-0090：智谱通用 / Coding Plan 预设拆分并刷新推荐快照。
+ * 更新于 ZP-2026-0090（智谱套餐拆分）和 ZP-2026-0129（OpenCode Go endpoint / 推荐模型调整）。
  */
-export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-09-28.2"
+export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-10-21.1"
 
 export function getAiRecommendedModelCatalogRevision(): string {
   return AI_RECOMMENDED_MODEL_CATALOG_REVISION
@@ -78,7 +78,8 @@ export type AiServicePresetDescriptor = {
   note?: string
 }
 
-export const OPENCODE_GO_SERVICE_PRESET_BASE_URL = "https://opencode.ai/zen/go/v1"
+export const OPENCODE_GO_SERVICE_PRESET_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
+const LEGACY_OPENCODE_GO_SERVICE_PRESET_BASE_URL = "https://opencode.ai/zen/go/v1"
 export const DEEPSEEK_SERVICE_PRESET_BASE_URL = "https://api.deepseek.com"
 export const QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 export const MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL = "https://api.moonshot.ai/v1"
@@ -470,12 +471,12 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     displayName: "OpenCode Go",
     providerId: "openai-compatible",
     credentialPolicy: "required",
-    defaultModelId: "deepseek-v4-flash",
+    defaultModelId: "kimi-k3",
     recommendedModelIds: [
-      "deepseek-v4-flash",
-      "deepseek-v4.1-flash",
-      "deepseek-v4-flash-vision-exp",
       "kimi-k3",
+      "kimi-k2.7-code",
+      "deepseek-v4.1-flash",
+      "deepseek-v4-pro",
       "glm-5.3-flash",
     ],
     defaultApiFormat: "openai-chat-completions",
@@ -483,8 +484,8 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     defaultBaseURL: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
     modelDiscovery: { type: "openai-models" },
     baseURLPlaceholder: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
-    helpURL: "https://opencode.ai/docs/go/",
-    note: "默认使用官方模型表中的 deepseek-v4-flash；deepseek-flash 是同代旧别名，已不在官方 Go 模型表中，仅在远端 /models 里保留，遇到间歇性 400 时优先改用 deepseek-v4-flash。官方标注的视觉实验模型是 deepseek-v4-flash-vision-exp，发图前需在模型上勾选“支持视觉”。远端模型列表可能包含订阅范围外的模型，启用前请核对计费通道。",
+    helpURL: "https://opencode.ai/v2/docs/console/go",
+    note: "OpenCode Go 使用单独的订阅端点和官方模型表；当前默认 kimi-k3。旧版 /zen/go/v1 地址已停用，保存的旧 Go 地址会自动迁移到当前 Go Chat Completions 地址。Go 模型列表可能与按量模型不同；额外用量需在控制台单独启用。",
   },
 }
 
@@ -506,10 +507,13 @@ export function normalizeAiServiceBaseURL(baseURL: string | undefined): string |
     return undefined
   }
 
-  return ["/chat/completions", "/responses", "/messages", "/models"].reduce(
+  const normalized = ["/chat/completions", "/responses", "/messages", "/models"].reduce(
     (current, suffix) => current.endsWith(suffix) ? current.slice(0, -suffix.length).replace(/\/+$/, "") : current,
     trimmed,
   )
+  return normalized.replace(/\/+$/, "") === LEGACY_OPENCODE_GO_SERVICE_PRESET_BASE_URL
+    ? OPENCODE_GO_SERVICE_PRESET_BASE_URL
+    : normalized
 }
 
 export function inferAiServicePresetId(input: {

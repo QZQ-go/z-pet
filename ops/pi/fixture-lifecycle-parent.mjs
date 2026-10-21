@@ -9,6 +9,6 @@ process.stdout.write(`${JSON.stringify({ version: 5, event: { type: "worker-pid"
 child.stdout.pipe(process.stdout);
 child.stderr.pipe(process.stderr);
 child.stdin.write(`${JSON.stringify({
-  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "user", content: "Host exit fixture" }],
 })}\n`);

@@ -232,7 +232,7 @@ describe("AI model routing", () => {
       modelIds: ["gpt-5.5", "minimax-m2.7"],
       credentialRef: createAiConnectionCredentialRef("icu"),
       apiFormat: "openai-chat-completions" as const,
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
       models: [
         {
           id: "gpt-5.5",
@@ -261,7 +261,7 @@ describe("AI model routing", () => {
       providerId: "openai-compatible",
       modelId: "minimax-m2.7",
       credentialRef: "ai-connection:icu",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
       apiFormat: "openai-chat-completions",
       model: {
         apiFormat: "anthropic-messages",

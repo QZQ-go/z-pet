@@ -183,7 +183,27 @@ describe("AI settings store", () => {
       servicePresetId: "opencode-go",
       modelId: "deepseek-v4-flash",
       apiFormat: "openai-chat-completions",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
+    })
+
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "opencode-go",
+      modelId: "kimi-k3",
       baseURL: "https://opencode.ai/zen/go/v1",
+    })).toMatchObject({
+      servicePresetId: "opencode-go",
+      modelId: "kimi-k3",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
+    })
+
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      modelId: "kimi-k3",
+      baseURL: "https://opencode.ai/zen/go/v1/",
+    })).toMatchObject({
+      servicePresetId: "opencode-go",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     })
 
     expect(sanitizeAiSettingsSnapshot({
@@ -194,7 +214,7 @@ describe("AI settings store", () => {
       servicePresetId: "opencode-go",
       modelId: "deepseek-v4-flash",
       apiFormat: "openai-chat-completions",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     })
   })
 
@@ -789,7 +809,7 @@ describe("AI settings store", () => {
       serviceName: "OpenCode Go",
       modelId: "minimax-m2.7",
       apiFormat: "openai-chat-completions",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
       models: [
         {
           id: "deepseek-v4-flash",
@@ -831,7 +851,7 @@ describe("AI settings store", () => {
       servicePresetId: "opencode-go",
       modelId: "minimax-m2.7",
       apiFormat: "openai-chat-completions",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     })
   })
 

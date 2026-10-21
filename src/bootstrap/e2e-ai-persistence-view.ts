@@ -1785,7 +1785,14 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 	if (action.startsWith('pi-responses-')) {
 		if (!fixtureBase) throw new Error('Pi Responses loopback fixture is missing');
 		const { runPiResponsesWebviewE2e } = await import('./e2e-pi-responses-view');
-		await runPiResponsesWebviewE2e(root, action, fixtureBase);
+		try {
+			await runPiResponsesWebviewE2e(root, action, fixtureBase);
+		} catch (error) {
+			const safeError = error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 160) : 'Pi Responses acceptance failed';
+			await invoke('e2e_report_result', {
+				payload: JSON.stringify({ operation: action, ok: false, checks: [], error: safeError }),
+			});
+		}
 		return;
 	}
 	if (action === 'chat-recovery-seed' || action === 'chat-recovery-reopen') {

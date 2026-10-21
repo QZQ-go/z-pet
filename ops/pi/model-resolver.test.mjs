@@ -33,14 +33,14 @@ describe("Pi model resolver", () => {
       servicePresetId: "opencode-go",
       providerId: "openai-compatible",
       modelId: "deepseek-v4-flash",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     });
     expect(route.reason).toBeUndefined();
     expect(route).toMatchObject({
       upstreamProviderId: "opencode-go",
       endpointProfile: "opencode-go-legacy-chat",
       api: "openai-completions",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     });
   });
 
@@ -81,7 +81,7 @@ describe("Pi model resolver", () => {
       servicePresetId: "opencode-go",
       providerId: "openai-compatible",
       modelId: "fixture-model",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
       credentialPolicy: "none",
     }).authPolicy).toBe("required");
   });

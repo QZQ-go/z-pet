@@ -12,7 +12,7 @@ import { responsesTextStream } from "./responses-fixture.mjs";
 const fixture = `import assert from "node:assert/strict";
 let calls = 0;
 globalThis.fetch = async (url, init) => {
-  assert.equal(String(url), "https://opencode.ai/zen/go/v1/chat/completions");
+  assert.equal(String(url), "https://opencode.ai/inference/go/openai/v1/chat/completions");
   assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-key");
   const request = JSON.parse(init.body);
   assert.equal(request.messages.at(-1).content, calls ? '{"ok":true,"code":"created","bytes":5}' : "Hello");
@@ -55,7 +55,7 @@ function runWorker(directory, fileTools = false, requestPatch = {}, fixtureName 
         if (frame.event.type === "ready") {
           readyMs = performance.now() - started;
           child.stdin.write(`${JSON.stringify({
-            version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+            version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
             messages: [{ role: "user", content: "Hello" }], ...requestPatch,
           })}\n`);
         }
