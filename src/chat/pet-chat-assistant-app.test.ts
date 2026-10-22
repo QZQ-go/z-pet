@@ -125,8 +125,14 @@ describe('assistant integration in the chat app', () => {
     };
     controllers.push(mountPetChatApp(root, { assistantClient: client, respond, aiSettingsStore: settings, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
     await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('文件助理组件缺失'));
-    expect(root.querySelector('[data-chat-composer] [data-assistant-capability]')).not.toBeNull();
+    // 原因只存在于已关闭的 `+` 菜单内，composer 其他位置没有能力行。
+    const menu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!;
+    expect(menu.hidden).toBe(true);
+    expect(root.querySelector('[data-assistant-capability]')?.closest('[data-chat-attachment-menu]')).toBe(menu);
     expect(root.querySelector('.pet-chat-workspace__heading [data-assistant-capability]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-chat-attach]')!.click();
+    expect(menu.hidden).toBe(false);
+    expect(document.activeElement).toBe(root.querySelector('[data-chat-add-image]'));
     expect(client.capability).toHaveBeenCalledWith(expect.objectContaining({ providerId: 'openai', modelId: 'chat-model' }));
     submit(root);
     await vi.waitFor(() => expect(root.textContent).toContain('可以继续聊天。'));
@@ -137,6 +143,42 @@ describe('assistant integration in the chat app', () => {
     Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]'))
       .find((button) => button.dataset.chatModelOption === JSON.stringify([connection.id, 'other-model']))!.click();
     await vi.waitFor(() => expect(client.capability).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: 'other-model' })));
+  });
+
+  it('navigates the capability reason inside the menu and keeps it open when the check recovers', async () => {
+    const { client } = clientFixture();
+    client.capability = vi.fn(async () => ({ available: false, reason: 'unsupported-route' }));
+    const root = document.createElement('div'); document.body.append(root);
+    const settings = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'chat-model' });
+    controllers.push(mountPetChatApp(root, { assistantClient: client, aiSettingsStore: settings, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+
+    const menu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!;
+    const key = (value: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));
+    root.querySelector<HTMLButtonElement>('[data-chat-attach]')!.click();
+    expect(document.activeElement).toBe(root.querySelector('[data-chat-add-image]'));
+    key('ArrowDown');
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-recheck-capability]'));
+    key('ArrowDown');
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-choose="file"]'));
+    key('End');
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-choose="directory"]'));
+    key('Home');
+    expect(document.activeElement).toBe(root.querySelector('[data-chat-add-image]'));
+
+    client.capability = vi.fn(async () => ({ available: true, reason: null }));
+    const recheck = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    recheck.focus();
+    recheck.click();
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+    expect(menu.hidden).toBe(false);
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-choose="file"]'));
+
+    const imageInput = root.querySelector<HTMLInputElement>('[data-chat-attachment-input]')!;
+    const openPicker = vi.spyOn(imageInput, 'click');
+    root.querySelector<HTMLButtonElement>('[data-chat-add-image]')!.click();
+    expect(openPicker).toHaveBeenCalledOnce();
+    expect(menu.hidden).toBe(true);
   });
 
   it('collapses the rail on entering a short window and keeps the toggle and draft available', () => {

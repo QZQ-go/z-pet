@@ -99,3 +99,26 @@ npx vitest run src/chat/pet-chat-assistant-controller.test.ts src/chat/pet-chat-
 - 演示与浏览器本地模拟身份在模型入口明确披露，不能被会话模型名覆盖；每条演示回复继续保留“【演示回复】”。
 - 上下文提示只关联最近有效用户轮次，插在该轮消息与工作过程之间，流式更新、展开、忽略、重开及滚动行为正确，不增加模型输入或持久化字段。
 - 真实页面三档尺寸、聚焦测试、`npm test`、`npm run build` 与 `npm run docs:check` 全部通过。
+
+## 已完成实现
+
+- composer 只保留就绪阻断类提示：`readiness` 为 `checking` 时按状态分支静默渲染，但保留 `readinessMessage` 数据继续驱动 placeholder 与空态，发送与提交前校验不变；`blocked` 时才显示原因与「配置 AI / 重试」。附件问题与就绪阻断按单一优先级呈现，阻断期间由 layout 让位，草稿 / 附件数据与发送门禁都不受影响。
+- 演示与浏览器本地模拟身份并入模型入口：`演示模式 · 本地离线`、`本地模拟 · 未连接 AI` 优先于已选模型名、会话 `modelSelection` 和 `options.modelLabel`；删除 `isLocalPreview` / `localPreviewText` / `contextBudgetHtml` 插槽与 `.pet-chat-composer__preview` 样式。
+- 文件助理能力状态迁入 `#pet-chat-attachment-menu`：菜单顺序为「添加图片 → 原因与重新检查 → 选择文本文件 → 选择目录」；原因是普通文本（无 `role="status"`），重检项是 `role="menuitem"` 并参与方向键 / Home / End 导航，打开菜单的初始焦点仍是「添加图片」。自动检查与路由切换检查静默且不占位，切换路由立即撤下旧结果，迟到结果仍被 `capabilityRevision` 拒绝。同路由手动重检保留原因与菜单位置，忙碌态用 `aria-disabled` / `aria-busy` 表达并在处理器中阻止重复执行，失败后恢复可操作状态。重检结果变为可用而撤下原因时菜单保持打开并把焦点移到「选择文本文件」，该项不可用时移到首个可用菜单项，菜单已关闭则回到 `+` 触发器。
+- 忙碌态改为就地更新原因文本与重检项属性：替换节点会让点击事件目标脱离菜单，外层「点击外部」判定会把这次点击当成外部点击并关掉 `+` 菜单。
+- 上下文预算提示改为按用户消息 ID 的稳定插槽，插在该轮消息之后、工作过程之前；`onContextBudget` 只按签名更新对应插槽，不重建消息列表。忽略保留占位节点与高度，`expanded` / `dismissed` 仍按轮次窗口内保存；提示位于消息区 `role="log"` / `aria-live="polite"` 内且不再嵌套实时区域，插入一次由该区域播报一次。展开改为用户消息下方的行内区域（不再绝对定位浮层），贴底时继续跟随最新消息，回看历史时保留可见阅读锚点。
+- 开发 fixture 增加 `status-notices`：内存 AI 配置提供有效 route，固定 `capability` 返回不可用，最近有效用户轮次带 `metadata.contextBudget: 'summarized'`，该轮另配一条已完成工作记录用于检查插入位置；不请求真实 provider、不选择真实文件、不读取本机配置。
+
+## 验收证据
+
+2026-10-22 在任务分支 `codex/0134-chat-status-notice-routing`（基线 `dev` 的 `c34d0e1a`）完成实现与验收：
+
+- 聚焦测试：`npx vitest run src/chat/pet-chat-assistant-controller.test.ts src/chat/pet-chat-assistant-app.test.ts src/chat/pet-chat-context-budget-feedback.test.ts src/chat/pet-chat-app.test.ts src/chat/pet-chat-bootstrap.test.ts src/chat/pet-chat-readiness.test.ts src/styles-chat.test.ts src/styles.test.ts` 通过（291 项）。
+- 全量 `npm test`：362 个测试文件通过，4835 项通过、1 项跳过；`npx tsc --noEmit` 通过。
+- 浏览器（本机 Ego Lite，DPR 1，Vite dev `http://127.0.0.1:1420`）。隔离 fixture `?view=chat&assistantFixture=status-notices` 在 1100×760 / 820×620 / 560×420 三档的一致观察：页面与消息区横向溢出均为 0；composer 内就绪 / 附件 / 预览提示为 0 条、无预算插槽；能力原因与重检项都在关闭的 `+` 菜单内且菜单外无同内容行；预算提示计数 1、位于 `role="log"` 内、插槽 ID 等于最近有效用户消息、紧跟该用户消息且位于该轮工作过程之前、右侧与用户气泡对齐、无嵌套实时区域；展开区 `position: static`，不覆盖用户消息与回复，焦点仍在输入框；Escape 收起并聚焦提示入口；忽略后节点保留、高度不变、阅读锚点保持、焦点回到输入框；三档都保持贴底跟随。`+` 菜单键盘顺序为「添加图片 → 重新检查 → 选择文本文件 → 选择目录」（End / Home 到首尾），手动重检期间原因保留、`aria-busy` / `aria-disabled` 生效、焦点留在重检项且菜单保持打开，结果返回后恢复可操作状态；重检变为可用时菜单保持打开、焦点移到「选择文本文件」。
+- 真实 `?view=chat`（浏览器）：就绪阻断显示「尚未配置或启用 AI 连接 + 配置 AI」且为唯一 composer 提示；选择图片并输入文字后草稿与附件保留、附件提示在阻断期间不显示；`+` 菜单图片入口可用、文件 / 目录禁用（仅桌面版），无能力行；三档尺寸下「配置 AI」、发送和模型入口都在视口内且无溢出。`?view=chat&demo=1` 的模型入口显示 `演示模式 · 本地离线`，无预览行。fixture 中在就绪状态下加入不支持的图片草稿时，附件恢复提示成为唯一 composer 提示。
+- 截图仅本机保留：`/tmp/zp-0134-notice-visible-1100.png`、`/tmp/zp-0134-menu-open-1100.png`、`/tmp/zp-0134-fixture-{1100,820,560}.png`、`/tmp/zp-0134-real-blocked-{1100,820,560}.png`、`/tmp/zp-0134-attachment-notice-1100.png`，不入 Git，也不承诺长期可访问。E2E 默认只验 WebView，不增加 DComp 门禁。
+
+## 收尾记录
+
+范围与非目标都与任务一致：未改 readiness 判定、模型路由、发送禁用条件、文件 / 目录权限、上下文裁剪算法、消息 metadata 与持久化格式，未新增状态条、展示页或依赖。长期事实已回填 [聊天窗口 UI 设计](../../design/chat-window-ui-design.md)、[设计索引](../../design/INDEX.md)、[AI 桌宠聊天产品说明](../../product/AI桌宠聊天产品说明.md)、[桌宠助理产品说明](../../product/桌宠助理产品说明.md) 与 [助理空间架构](../../architecture/ai/companion-assistant-workspace.done.md)。

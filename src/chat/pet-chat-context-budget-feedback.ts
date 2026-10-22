@@ -11,6 +11,10 @@ export function getLatestContextBudgetMessage(session: PetChatSession): PetChatM
 	return undefined;
 }
 
+/**
+ * 提示位于消息区 `role="log"` / `aria-live="polite"` 内，插入一次由该区域播报一次；
+ * 这里不再嵌套 `role="status"`，避免同一句话被播报两遍。
+ */
 export function renderContextBudgetFeedback(
 	message: PetChatMessage | undefined,
 	options: { expanded: boolean; dismissed: boolean },
@@ -21,7 +25,7 @@ export function renderContextBudgetFeedback(
 	const icon = (nodes: typeof X) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(' ')} />`).join('')}</svg>`;
 	return `<div class="pet-chat-context-budget" data-chat-context-budget-notice data-chat-context-budget-dismissed="${options.dismissed}"${options.dismissed ? ' aria-hidden="true" inert' : ''}>
 		<details data-chat-context-budget-details${options.expanded && !options.dismissed ? ' open' : ''}>
-			<summary data-chat-context-budget-summary title="查看上下文提示"><span role="status">${label}</span>${icon(ChevronDown)}</summary>
+			<summary data-chat-context-budget-summary title="查看上下文提示">${label}${icon(ChevronDown)}</summary>
 			<div class="pet-chat-context-budget__detail">聊天记录仍保留在窗口中，部分内容可能未完整发送。继续旧话题时，可补充关键背景。</div>
 		</details>
 		<button class="pet-ui-icon-button pet-ui-icon-button--quiet" data-chat-context-budget-dismiss type="button" aria-label="忽略本轮上下文提示" title="忽略本轮上下文提示">${icon(X)}</button>

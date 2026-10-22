@@ -330,9 +330,10 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector(".pet-chat-intro")).toBeNull();
 		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
-		expect(root.querySelector("[data-chat-composer] [data-chat-preview-mode]")?.textContent).toBe(
-			"本地模拟 · 未连接 AI",
-		);
+		expect(root.querySelector("[data-chat-composer] [data-chat-preview-mode]")).toBeNull();
+		expect(root.querySelector("[data-chat-composer-surface] [data-assistant-capability]")).toBeNull();
+		expect(root.querySelector("[data-chat-composer] [data-chat-context-budget-slot]")).toBeNull();
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("本地模拟 · 未连接 AI");
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
 		expect(
@@ -413,6 +414,92 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-composer] [data-chat-readiness]")).not.toBeNull();
 		expect(root.querySelector("[data-chat-configure-ai]")).not.toBeNull();
 		expect(root.querySelector("[data-chat-preview-mode]")).toBeNull();
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("选择模型");
+	});
+
+	it("shows only the readiness block while sending is blocked and restores the attachment error after recovery", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		mountPetChatApp(root, { aiSettingsStore, conversationStore: createMemoryConversationStore() });
+
+		await selectChatAttachment(root, [new File(["blocked"], "blocked.png", { type: "image/png" })]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "图片草稿不能丢";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(root.querySelector("[data-chat-readiness]")?.textContent).toContain("尚未配置");
+		expect(root.querySelector("[data-chat-attachment-notice]")).toBeNull();
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("blocked.png");
+
+		aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "text-only-model" });
+
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-readiness]")).toBeNull());
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("当前模型还不能看图");
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("blocked.png");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("图片草稿不能丢");
+		expect(root.querySelector<HTMLButtonElement>("[data-chat-send]")?.disabled).toBe(true);
+	});
+
+	it("keeps the demo identity ahead of session and host model labels", () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [{
+				id: "session-1",
+				title: "演示会话",
+				titleSource: "user-renamed",
+				createdAt: "2026-05-01T09:00:00.000Z",
+				updatedAt: "2026-05-01T09:00:00.000Z",
+				currentMessageId: "message-1",
+				modelSelection: { configurationId: "saved", modelId: "session-model" },
+				messages: [{
+					id: "message-1",
+					sessionId: "session-1",
+					role: "assistant",
+					content: "先试试看。",
+					createdAt: "2026-05-01T09:00:00.000Z",
+					includeInAiHistory: true,
+				}],
+			}],
+		});
+
+		mountPetChatApp(root, { demoMode: true, modelLabel: "宿主标签", conversationStore });
+
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("演示模式 · 本地离线");
+	});
+
+	it("keeps the browser local simulation identity ahead of session and host model labels", () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [{
+				id: "session-1",
+				title: "本地会话",
+				titleSource: "user-renamed",
+				createdAt: "2026-05-01T09:00:00.000Z",
+				updatedAt: "2026-05-01T09:00:00.000Z",
+				currentMessageId: "message-1",
+				modelSelection: { configurationId: "saved", modelId: "session-model" },
+				messages: [{
+					id: "message-1",
+					sessionId: "session-1",
+					role: "assistant",
+					content: "先试试看。",
+					createdAt: "2026-05-01T09:00:00.000Z",
+					includeInAiHistory: true,
+				}],
+			}],
+		});
+
+		mountPetChatApp(root, { modelLabel: "宿主标签", conversationStore });
+
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("本地模拟 · 未连接 AI");
 	});
 
 	it("shows connection names while keeping endpoint and credentials out of the composer", () => {
@@ -2907,7 +2994,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-composer-context]")).toBeNull();
 		expect(root.querySelector("[data-chat-composer-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
-			"预览模式",
+			"本地模拟 · 未连接 AI",
 		);
 		expect(root.querySelector(".pet-chat-composer__mode-mark")).toBeNull();
 		expect(root.querySelector("[data-chat-attach]")?.getAttribute("aria-label")).toBe(

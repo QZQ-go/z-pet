@@ -32,8 +32,23 @@
   white-space: nowrap;
 }
 
-.pet-chat-assistant__capability-slot { min-width: 0; padding-bottom: 8px; }
+/* ZP-2026-0134：能力状态只在 `+` 菜单内说明，菜单关闭时不占位。 */
+.pet-chat-assistant__capability-slot { min-width: 0; }
 .pet-chat-assistant__capability-slot:empty { display: none; }
+
+.pet-chat-assistant__capability-reason {
+  margin: 0;
+  padding: 4px 9px 2px;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.pet-chat-assistant__capability-recheck[aria-disabled="true"] {
+  cursor: default;
+  opacity: var(--pet-ui-disabled-opacity);
+}
 
 .pet-chat-assistant__permission {
   display: inline-flex;
@@ -63,25 +78,6 @@
   z-index: 12;
   width: max-content;
   min-width: 100%;
-}
-
-.pet-chat-assistant__capability {
-  display: flex;
-  flex: 1 0 100%;
-  align-items: center;
-  gap: 6px;
-  color: var(--pet-ui-text-muted);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.pet-chat-assistant__capability > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.pet-chat-assistant__capability > button {
-  flex-shrink: 0;
 }
 
 .pet-chat-assistant__activity {

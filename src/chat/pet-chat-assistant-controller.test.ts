@@ -33,14 +33,23 @@ function createClient(initial = fixture()) {
 const cleanups: Array<() => void> = [];
 afterEach(() => { cleanups.splice(0).forEach((cleanup) => cleanup()); vi.useRealTimers(); document.body.innerHTML = ''; });
 
-function mount(client?: AssistantClient) {
+function mount(client?: AssistantClient, options: { isMenuOpen?: boolean } = {}) {
   const root = document.createElement('div');
   document.body.append(root);
   const stop = vi.fn();
   const selected = vi.fn();
   const openSpace = vi.fn(async () => {});
   const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onOpenSpace: openSpace, onStopReply: stop, onResourceSelected: selected });
-  root.innerHTML = `${controller.toolbarHtml()}${controller.capabilityHtml()}${controller.activityHtml()}${controller.permissionHtml()}<textarea data-user-draft></textarea>`;
+  // `+` 菜单壳与生产 layout 同构：能力原因和重检项落在"添加图片"与"选择文本文件"之间。
+  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}
+    <button data-chat-attach type="button"></button>
+    <div id="pet-chat-attachment-menu" class="pet-ui-menu" data-chat-attachment-menu role="menu"${options.isMenuOpen ? '' : ' hidden'}>
+      <button class="pet-ui-menu__item" data-chat-add-image role="menuitem" type="button">添加图片</button>
+      ${controller.capabilityHtml()}
+      <button class="pet-ui-menu__item" data-assistant-choose="file" role="menuitem" type="button">选择文本文件</button>
+      <button class="pet-ui-menu__item" data-assistant-choose="directory" role="menuitem" type="button">选择目录</button>
+    </div>
+    <textarea data-user-draft></textarea>`;
   controller.bind(root);
   cleanups.push(() => controller.dispose());
   return { root, controller, stop, selected, openSpace };
@@ -659,6 +668,118 @@ describe('assistant chat state and authorization', () => {
     resolveFirst({ available: false, reason: 'pi-node-missing' });
     await Promise.resolve();
     expect(root.querySelector('[data-assistant-capability]')).toBeNull();
+  });
+
+  it('keeps automatic checks silent and clears the previous route result', async () => {
+    const { client } = createClient();
+    let resolveNext!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'pi-node-missing' }));
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; }));
+    const { root, controller } = mount({ ...client, capability });
+    controller.setRoute({ providerId: 'openai', modelId: 'model-one' });
+
+    // 自动初始检查期间没有文案、没有重检项，也不占位。
+    expect(root.querySelector('[data-chat-assistant-capability]')?.textContent).toBe('');
+    expect(root.querySelector('[data-assistant-capability]')).toBeNull();
+    expect(root.querySelector('[data-assistant-recheck-capability]')).toBeNull();
+
+    resolveNext({ available: false, reason: 'pi-node-missing' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('文件助理组件缺失'));
+    expect(root.querySelector('[data-assistant-recheck-capability]')?.closest('[data-chat-attachment-menu]')).not.toBeNull();
+
+    // 切换路由时立刻撤下旧路由的原因，新检查期间保持静默。
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; }));
+    controller.setRoute({ providerId: 'openai', modelId: 'model-two' });
+    expect(root.querySelector('[data-assistant-capability]')).toBeNull();
+    expect(root.querySelector('[data-assistant-recheck-capability]')).toBeNull();
+    resolveNext({ available: false, reason: 'unsupported-route' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('当前连接不支持文件助理'));
+  });
+
+  it('keeps the reason and focus while a same-route recheck is busy', async () => {
+    const { client } = createClient();
+    let resolveRecheck!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'pi-node-missing' }));
+    const { root, controller } = mount({ ...client, capability }, { isMenuOpen: true });
+    controller.setRoute({ providerId: 'openai', modelId: 'model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveRecheck = resolve; }));
+    const recheck = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    recheck.focus();
+    recheck.click();
+
+    expect(capability).toHaveBeenCalledTimes(2);
+    const busy = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(busy.disabled).toBe(false);
+    expect(document.activeElement).toBe(busy);
+    expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('文件助理组件缺失');
+    expect(capability).toHaveBeenLastCalledWith({ providerId: 'openai', modelId: 'model' });
+
+    busy.click();
+    expect(capability).toHaveBeenCalledTimes(2);
+
+    capability.mockRejectedValueOnce(new Error('check failed'));
+    resolveRecheck({ available: false, reason: 'pi-node-missing' });
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')?.hasAttribute('aria-busy')).toBe(false));
+    expect(root.querySelector('[data-assistant-capability]')).not.toBeNull();
+    click(root, '[data-assistant-recheck-capability]');
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('暂时无法检查文件助理'));
+    const recovered = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    expect(recovered.hasAttribute('aria-disabled')).toBe(false);
+    expect(recovered.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('moves focus to the file entry when an available result removes the reason', async () => {
+    const { client } = createClient();
+    let resolveRecheck!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'unsupported-route' }));
+    const { root, controller } = mount({ ...client, capability }, { isMenuOpen: true });
+    controller.setRoute({ providerId: 'openai', modelId: 'model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveRecheck = resolve; }));
+    const recheck = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    recheck.focus();
+    recheck.click();
+    resolveRecheck({ available: true, reason: null });
+
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+    const menu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!;
+    expect(menu.hidden).toBe(false);
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-choose="file"]'));
+  });
+
+  it('falls back to the first available menu item and to the trigger when the file entry cannot take focus', async () => {
+    const { client } = createClient();
+    let resolveRecheck!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'unsupported-route' }));
+    const { root, controller } = mount({ ...client, capability }, { isMenuOpen: true });
+    controller.setRoute({ providerId: 'openai', modelId: 'model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+    root.querySelector<HTMLButtonElement>('[data-assistant-choose="file"]')!.disabled = true;
+
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveRecheck = resolve; }));
+    const recheck = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    recheck.focus();
+    recheck.click();
+    resolveRecheck({ available: true, reason: null });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+    expect(document.activeElement).toBe(root.querySelector('[data-chat-add-image]'));
+
+    // 菜单已关闭时焦点回到 `+` 触发器，不落到 body。
+    capability.mockResolvedValueOnce({ available: false, reason: 'pi-node-missing' });
+    controller.setRoute({ providerId: 'openai', modelId: 'other-model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+    const reopen = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    reopen.focus();
+    root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!.hidden = true;
+    capability.mockResolvedValueOnce({ available: true, reason: null });
+    reopen.click();
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+    expect(document.activeElement).toBe(root.querySelector('[data-chat-attach]'));
   });
 
   it('keeps failed steps visible in the summary of a completed task without counting in-flight steps', async () => {

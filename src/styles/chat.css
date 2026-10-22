@@ -1177,17 +1177,25 @@
   white-space: nowrap;
 }
 
-[data-chat-context-budget-slot]:empty {
+/* ZP-2026-0134：提示跟随对应用户轮次，落在消息区内、该轮工作过程之前，右侧与用户消息对齐。 */
+.pet-chat-context-budget-slot {
+  align-self: flex-end;
+  width: 100%;
+  max-width: min(680px, 88%);
+  min-width: 0;
+}
+
+.pet-chat-context-budget-slot:empty {
   display: none;
 }
 
 .pet-chat-context-budget {
-  position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 4px;
   min-width: 0;
-  height: 26px;
+  min-height: 24px;
   padding: 0 4px;
   color: var(--pet-ui-text-muted);
   font-size: 12px;
@@ -1206,6 +1214,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 24px;
   cursor: pointer;
   list-style: none;
 }
@@ -1221,18 +1230,13 @@
   flex: 0 0 24px;
 }
 
+/* 行内展开区：与用户轮次同宽，窄窗口自然换行，不覆盖用户消息或回复。 */
 .pet-chat-context-budget__detail {
-  position: absolute;
-  z-index: 8;
-  right: 0;
-  bottom: calc(100% + 4px);
-  left: 0;
-  max-width: 420px;
-  padding: 10px 12px;
+  margin-top: 2px;
+  padding: 8px 10px;
   border: 1px solid var(--pet-ui-border);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--pet-ui-surface);
-  box-shadow: var(--pet-ui-shadow-tooltip);
   overflow-wrap: anywhere;
 }
 
@@ -1714,13 +1718,6 @@
   .pet-chat-shell:has([data-chat-readiness]) .pet-chat-composer__routing {
     width: auto;
   }
-}
-
-.pet-chat-composer__preview {
-  margin: 0 0 8px;
-  color: var(--pet-ui-text-muted);
-  font-size: 12px;
-  line-height: 1.4;
 }
 
 /* The browser fallback keeps these actions in the content header. Desktop

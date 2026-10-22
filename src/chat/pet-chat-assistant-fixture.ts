@@ -1,4 +1,5 @@
 import type { AssistantClient, AssistantSnapshot } from '../assistant/assistant-client';
+import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { mountPetChatApp } from './pet-chat-app';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import { createMemoryConversationStore } from './conversation-memory-store';
@@ -11,6 +12,8 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
   const scenario = new URL(window.location.href).searchParams.get('assistantFixture');
   const commandScenario = scenario === 'command-approval';
   const searchScenario = scenario === 'search-approval';
+  // ZP-2026-0134：只检查状态提示落点——固定不可用能力、有效 route、带 contextBudget 的最近用户轮次。
+  const statusNoticeScenario = scenario === 'status-notices';
   const previewQuery = 'Tauri 2 桌面应用 Web Search 开源实现：免 API Key、结果来源与权限审批';
   const previewCommand = `mv -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/未命名 "配置".md' '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'\nls -l -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'`;
   const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details'].includes(scenario ?? '');
@@ -39,6 +42,15 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       task.operations.push(...Array.from({ length: 12 }, (_, index) => ({ id: `read-${index}`, tool: 'read_text_file', path: `/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/第 ${index + 1} 周的项目记录与问题回顾.md`, ok: scenario !== 'failed' || index !== 11, code: 'ok', at: 1, bytes: 2048, backupPath: null })));
       if (scenario === 'records') task.operations.push({ id: 'write', tool: 'create_text_file', path: '/开发预览/小 Z 的空间/上周问题清单.md', ok: true, code: 'ok', at: 1, bytes: 2048, backupPath: null });
     }
+  } else if (statusNoticeScenario) {
+    // 状态提示只跟随最近有效用户轮次，因此给该轮配一条已完成的工作记录检查插入位置。
+    state.tasks = [{
+      id: 'preview-work', suiteId, conversationId: 'preview-conversation', messageId: 'status-request', title: '开发预览 · 整理本周记录', status: 'completed', startedAt: turnTime + 1000, finishedAt: turnTime + 6000, approval: null,
+      operations: [
+        { id: 'list', tool: 'list_directory', path: '/开发预览/Obsidian', ok: true, code: 'ok', at: turnTime + 2000, bytes: null, backupPath: null },
+        { id: 'write', tool: 'create_text_file', path: '/开发预览/小 Z 的空间/本周清单.md', ok: true, code: 'ok', at: turnTime + 4000, bytes: 1024, backupPath: null },
+      ],
+    }];
   } else if (scenario !== 'approval') state.tasks = [];
   if (scenario === 'workflow' || scenario === 'history' || scenario === 'running') {
     state.tasks[0].operations = [
@@ -64,6 +76,15 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
   }
   let reads = 0;
   const unavailable = async () => { throw new Error('Development UI preview does not open files.'); };
+  const statusHistory = Array.from({ length: 5 }, (_, index) => [
+    { id: `status-history-${index}-q`, sessionId: 'preview-conversation', parentId: index ? `status-history-${index - 1}-a` : undefined, role: 'user' as const, content: `早期问题 ${index + 1}：这段历史用于检查阅读位置。`, includeInAiHistory: true, createdAt: new Date(turnTime - (6 - index) * 60000).toISOString() },
+    { id: `status-history-${index}-a`, sessionId: 'preview-conversation', parentId: `status-history-${index}-q`, role: 'assistant' as const, content: `早期回复 ${index + 1}：没有裁剪标记的轮次不显示上下文提示。`, includeInAiHistory: true, createdAt: new Date(turnTime - (6 - index) * 60000 + 20000).toISOString() },
+  ]).flat();
+  const statusNoticeMessages = [
+    ...statusHistory,
+    { id: 'status-request', sessionId: 'preview-conversation', parentId: 'status-history-4-a', role: 'user' as const, content: '把这一周的记录整理成一份清单，方便我明天复盘。', includeInAiHistory: true, createdAt: new Date(turnTime).toISOString(), metadata: { contextBudget: 'summarized' as const } },
+    { id: 'status-reply', sessionId: 'preview-conversation', parentId: 'status-request', role: 'assistant' as const, content: '整理好了：清单已经放在你的空间里，分记录、命令和问题排查三类。', includeInAiHistory: true, createdAt: new Date(turnTime + 20000).toISOString() },
+  ];
   const client: AssistantClient = {
     snapshot: async () => {
       // Observe a running task first, as the production chat does during a turn.
@@ -73,6 +94,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       }
       return structuredClone(state);
     },
+    ...(statusNoticeScenario ? { capability: async () => ({ available: false, reason: 'pi-node-missing', shell: 'bash' as const, shellIsolation: 'current-user' as const }) } : {}),
     setPermission: async (_id, permission) => { state.permission = permission; return structuredClone(state); },
     resolveApproval: async (_id, _task, _approval, allow) => {
       state.tasks[0].approval = null;
@@ -91,11 +113,13 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
   mountPetChatApp(root, {
     assistantClient: client,
     companionIdentity: { suiteId, name: '猫娘小 Z', avatarSrc: petAvatar },
+    // 状态提示场景需要一条真实 route 才能走到能力检查；仍使用内存配置，不读本机设置。
+    ...(statusNoticeScenario ? { aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'chat-model' }) } : {}),
     conversationStore: createMemoryConversationStore({
       activeSessionId: 'preview-conversation',
       sessions: [{
-        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
-        messages: [
+        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: statusNoticeScenario ? 'status-reply' : scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
+        messages: statusNoticeScenario ? statusNoticeMessages : [
           { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
           ...(executionScenario && scenario !== 'running' ? [{ id: 'preview-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: '找到啦，你的笔记分得很清楚。\n\n- **工作记录**：项目进展、会议纪要和待办\n- **技术笔记**：开发经验、常用命令与问题回顾\n- **生活灵感**：旅行、阅读和随手记下的想法\n\n想先从哪一部分开始？我可以帮你整理最近的记录，也可以找一篇你想回顾的笔记。', includeInAiHistory: true, createdAt: '2026-09-18T07:30:20Z' }] : []),
           ...(scenario === 'history' ? [

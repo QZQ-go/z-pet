@@ -456,6 +456,13 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-composer__mode');
     expectNoRule('.pet-chat-composer__mode-mark');
     expectNoRule('.pet-chat-composer__context');
+    // ZP-2026-0134：输入区不再常驻演示说明；上下文提示跟随用户轮次落在消息区。
+    expectNoRule('.pet-chat-composer__preview');
+    expectRuleContainsFrom(chatStyles, '.pet-chat-context-budget-slot', [
+      /align-self:\s*flex-end;/,
+      /max-width:\s*min\(680px,\s*88%\);/,
+    ]);
+    expectRuleOmitsFrom(chatStyles, '.pet-chat-context-budget__detail', [/position:\s*absolute;/]);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+minmax\(200px,\s*26vh\);/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-history\s*{[\s\S]*?width:\s*100%;[\s\S]*?max-height:\s*min\(292px,\s*36vh\);/);

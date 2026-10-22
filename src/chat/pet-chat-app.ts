@@ -1615,52 +1615,89 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return notices.join('');
   }
 
-  function contextBudgetKey(session: PetChatSession): string {
-    return `${session.id}/${getLatestContextBudgetMessage(session)?.id ?? ''}`;
+  function contextBudgetStateKey(sessionId: string, messageId: string): string {
+    return `${sessionId}/${messageId}`;
   }
 
-  function contextBudgetHtml(session: PetChatSession): string {
-    const key = contextBudgetKey(session);
-    return renderContextBudgetFeedback(getLatestContextBudgetMessage(session), {
-      dismissed: dismissedContextBudgets.has(key),
-      expanded: expandedContextBudgets.has(key),
-    });
+  function contextBudgetFeedbackOptions(session: PetChatSession, message: PetChatMessage): { dismissed: boolean; expanded: boolean } {
+    const key = contextBudgetStateKey(session.id, message.id);
+    return { dismissed: dismissedContextBudgets.has(key), expanded: expandedContextBudgets.has(key) };
   }
 
-  function syncContextBudgetFeedback(): void {
-    const slot = root.querySelector<HTMLElement>('[data-chat-context-budget-slot]');
-    if (!slot) return;
-    const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
-    const scrollTop = messages?.scrollTop;
-    slot.innerHTML = contextBudgetHtml(getActiveSession());
-    bindContextBudgetFeedback();
-    if (messages && scrollTop !== undefined && messages.scrollTop !== scrollTop) {
-      messages.style.scrollBehavior = 'auto';
-      messages.scrollTop = scrollTop;
-      messages.style.removeProperty('scroll-behavior');
+  /**
+   * 插槽签名只在"该轮是最近有效用户轮次且实际发生裁剪或摘要"时非空。
+   * 比较签名而不是重写整段 HTML，展开 / 忽略和流式回复都保持同一提示节点。
+   */
+  function contextBudgetSignature(session: PetChatSession, message: PetChatMessage): string {
+    const budget = message.metadata?.contextBudget;
+    if (!budget || budget === 'full') return '';
+    if (getLatestContextBudgetMessage(session)?.id !== message.id) return '';
+    const key = contextBudgetStateKey(session.id, message.id);
+    return `${budget}:${dismissedContextBudgets.has(key) ? 'dismissed' : 'shown'}:${expandedContextBudgets.has(key) ? 'expanded' : 'collapsed'}`;
+  }
+
+  function contextBudgetSlotHtml(session: PetChatSession, message: PetChatMessage): string {
+    const signature = contextBudgetSignature(session, message);
+    const html = signature ? renderContextBudgetFeedback(message, contextBudgetFeedbackOptions(session, message)) : '';
+    return `<div class="pet-chat-context-budget-slot" data-chat-context-budget-slot="${escapeHtml(message.id)}" data-chat-context-budget-signature="${signature}">${html}</div>`;
+  }
+
+  const boundContextBudgetControls = new WeakSet<Element>();
+
+  function bindContextBudgetSlot(slot: HTMLElement): void {
+    const key = contextBudgetStateKey(getActiveSession().id, slot.dataset.chatContextBudgetSlot ?? '');
+    const details = slot.querySelector<HTMLDetailsElement>('[data-chat-context-budget-details]');
+    if (details && !boundContextBudgetControls.has(details)) {
+      boundContextBudgetControls.add(details);
+      details.addEventListener('toggle', () => {
+        if (details.open) expandedContextBudgets.add(key);
+        else expandedContextBudgets.delete(key);
+      });
+      details.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !details.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        details.open = false;
+        details.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+      });
+    }
+    const dismiss = slot.querySelector<HTMLButtonElement>('[data-chat-context-budget-dismiss]');
+    if (dismiss && !boundContextBudgetControls.has(dismiss)) {
+      boundContextBudgetControls.add(dismiss);
+      dismiss.addEventListener('click', () => {
+        dismissedContextBudgets.add(key);
+        expandedContextBudgets.delete(key);
+        syncContextBudgetFeedback();
+        root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus({ preventScroll: true });
+      });
     }
   }
 
   function bindContextBudgetFeedback(): void {
-    const key = contextBudgetKey(getActiveSession());
-    const details = root.querySelector<HTMLDetailsElement>('[data-chat-context-budget-details]');
-    details?.addEventListener('toggle', () => {
-      if (details.open) expandedContextBudgets.add(key);
-      else expandedContextBudgets.delete(key);
+    root.querySelectorAll<HTMLElement>('[data-chat-context-budget-slot]').forEach((slot) => bindContextBudgetSlot(slot));
+  }
+
+  /** 只更新对应轮次的插槽：贴底时继续跟随最新消息，回看历史时保留可见阅读锚点。 */
+  function syncContextBudgetFeedback(): void {
+    const session = getActiveSession();
+    const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
+    const scrollTop = messages?.scrollTop ?? 0;
+    const shouldFollow = Boolean(messages && messages.scrollHeight - messages.scrollTop - messages.clientHeight <= 48);
+    let changed = false;
+    root.querySelectorAll<HTMLElement>('[data-chat-context-budget-slot]').forEach((slot) => {
+      const messageId = slot.dataset.chatContextBudgetSlot ?? '';
+      const message = session.messages.find((candidate) => candidate.id === messageId && candidate.role === 'user');
+      const signature = message ? contextBudgetSignature(session, message) : '';
+      if (slot.dataset.chatContextBudgetSignature === signature) return;
+      slot.dataset.chatContextBudgetSignature = signature;
+      slot.innerHTML = message && signature ? renderContextBudgetFeedback(message, contextBudgetFeedbackOptions(session, message)) : '';
+      bindContextBudgetSlot(slot);
+      changed = true;
     });
-    details?.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !details.open) return;
-      event.preventDefault();
-      event.stopPropagation();
-      details.open = false;
-      details.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
-    });
-    root.querySelector<HTMLButtonElement>('[data-chat-context-budget-dismiss]')?.addEventListener('click', () => {
-      dismissedContextBudgets.add(key);
-      expandedContextBudgets.delete(key);
-      syncContextBudgetFeedback();
-      root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus({ preventScroll: true });
-    });
+    if (!changed || !messages) return;
+    messages.style.scrollBehavior = 'auto';
+    messages.scrollTop = shouldFollow ? messages.scrollHeight : scrollTop;
+    messages.style.removeProperty('scroll-behavior');
   }
 
   function renderRegenerationNotice(messageId: string): string {
@@ -1855,7 +1892,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const modelOptions = intentConfigurationId ? allModelOptions.filter((option) => option.configurationId === intentConfigurationId) : allModelOptions;
 		const currentModelKey = activeSession.modelSelection ? getChatModelKey(activeSession.modelSelection) : '';
 		const selectedModel = allModelOptions.find((option) => option.key === currentModelKey);
-    const modelLabel = selectedModel ? `${selectedModel.label} · ${selectedModel.connectionName}` : activeSession.modelSelection?.modelId || (requiresConfiguration ? '选择模型' : options.modelLabel?.trim() || (isDemoMode ? PET_CHAT_DEMO_MODE_LABEL : (isAiConnected ? '当前模型' : '预览模式')));
+    // ZP-2026-0134：演示与浏览器本地模拟身份优先于已选模型、会话选择和宿主标签。
+    const modelLabel = isDemoMode
+      ? `${PET_CHAT_DEMO_MODE_LABEL} · 本地离线`
+      : !isAiConnected && !requiresConfiguration
+        ? '本地模拟 · 未连接 AI'
+        : selectedModel ? `${selectedModel.label} · ${selectedModel.connectionName}` : activeSession.modelSelection?.modelId || (requiresConfiguration ? '选择模型' : options.modelLabel?.trim() || '当前模型');
 		const isRoutingDisabled = historyMutation || Boolean(thinkingSessionId) || historyLoadStatus === 'loading' || pendingConnectionIntent?.phase === 'committing' || pendingConnectionIntent?.phase === 'preparing';
     const modelMenuId = 'pet-chat-model-menu';
 		const companionName = companionIdentity.name;
@@ -1887,20 +1929,17 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				searchDialogEmptyText: sessionSearch.query ? '没有找到匹配的会话。' : '还没有更多会话。',
 				historySummary,
 				companionName,
-				isLocalPreview: isDemoMode || (!isAiConnected && !requiresConfiguration),
-				localPreviewText: isDemoMode ? `${PET_CHAT_DEMO_MODE_LABEL} · 本地离线回复` : undefined,
 				assistantToolbarHtml: assistant.toolbarHtml(),
         assistantCapabilityHtml: assistant.capabilityHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
 				shouldShowIntro,
-				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) }) + (message.role === 'user' ? assistant.activityHtml(message.id) : '') + renderRegenerationNotice(message.id)).join(''),
+				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) }) + (message.role === 'user' ? contextBudgetSlotHtml(activeSession, message) + assistant.activityHtml(message.id) : '') + renderRegenerationNotice(message.id)).join(''),
 				typingMessageHtml: isThinking
 					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
 				readinessMessage: readiness.status === 'ready' ? undefined : readiness.message,
-        contextBudgetHtml: contextBudgetHtml(activeSession),
-				isReadinessChecking: readiness.status === 'checking',
+				isReadinessBlocked: readiness.status === 'blocked',
 				isReadinessRetryable: readiness.retryable,
 				isConversationPersistenceUnavailable: Boolean(options.conversationPersistenceFailure),
 				attachmentDraftsHtml: renderAttachmentDrafts(draft.attachments),

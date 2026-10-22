@@ -63,6 +63,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let routeKey = '';
   let capabilityRevision = 0;
   let capabilityChecking = false;
+  let capabilityRechecking = false;
   let capability: AssistantCapability | undefined;
   let conversationId: string | undefined;
   let visibleTaskId: string | undefined;
@@ -72,7 +73,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   const pendingAttempts = new Map<string, string | null>();
   let observedWorkTaskIds = new Set<string>();
   let lastToolbarHtml = '';
-  let lastCapabilityHtml = '';
   let lastActivityKey = '';
   const boundControls = new WeakSet<Element>();
   let permissionDismiss: AbortController | undefined;
@@ -137,9 +137,65 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     </div>`;
   }
 
+  /** 自动初始检查与路由切换检查保持静默；只有当前路由已确认不可用时才说明原因。 */
+  function capabilityMessage(): string {
+    return !capabilityChecking && capability && !capability.available
+      ? CAPABILITY_MESSAGES[capability.reason ?? 'check-failed'] ?? CAPABILITY_MESSAGES['check-failed']
+      : '';
+  }
+
+  function recheckHtml(): string {
+    return `<button class="pet-ui-menu__item pet-chat-assistant__capability-recheck" data-assistant-recheck-capability data-assistant-focus="recheck-capability" type="button" role="menuitem"${capabilityRechecking ? ' aria-disabled="true" aria-busy="true"' : ''}>重新检查</button>`;
+  }
+
+  /** 原因用普通文本呈现，不嵌套实时区域，避免在 role="menu" 中造成重复播报。 */
   function capabilityHtml(): string {
-    const message = capabilityChecking ? '正在检查文件助理…' : capability && !capability.available ? CAPABILITY_MESSAGES[capability.reason ?? 'check-failed'] ?? CAPABILITY_MESSAGES['check-failed'] : '';
-    return `<div class="pet-chat-assistant__capability-slot" data-chat-assistant-capability>${message ? `<div class="pet-chat-assistant__capability" data-assistant-capability role="status"><span>${escapeHtml(message)}</span>${!capabilityChecking && route ? '<button class="pet-ui-button pet-ui-button--ghost" data-assistant-recheck-capability data-assistant-focus="recheck-capability" type="button">重新检查</button>' : ''}</div>` : ''}</div>`;
+    const message = capabilityMessage();
+    if (!message) return `<div class="pet-chat-assistant__capability-slot" data-chat-assistant-capability></div>`;
+    return `<div class="pet-chat-assistant__capability-slot" data-chat-assistant-capability><p class="pet-chat-assistant__capability-reason" data-assistant-capability>${escapeHtml(message)}</p>${recheckHtml()}</div>`;
+  }
+
+  /**
+   * 就地更新菜单内的原因与重检项。忙碌态切换不能替换节点：点击事件目标一旦
+   * 被替换就会脱离菜单，外层点击处理会把 `+` 菜单误当成外部点击关闭。
+   */
+  function syncCapabilitySlot(): void {
+    const slot = root?.querySelector<HTMLElement>('[data-chat-assistant-capability]');
+    if (!slot) return;
+    const message = capabilityMessage();
+    const reason = slot.querySelector<HTMLElement>('[data-assistant-capability]');
+    const recheck = slot.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]');
+    if (!message) {
+      if (!reason && !recheck) return;
+      const focusWasInside = slot.contains(root!.ownerDocument.activeElement);
+      slot.replaceChildren();
+      if (focusWasInside) restoreCapabilityFocus();
+      return;
+    }
+    if (!reason || !recheck) {
+      slot.innerHTML = `<p class="pet-chat-assistant__capability-reason" data-assistant-capability>${escapeHtml(message)}</p>${recheckHtml()}`;
+      return;
+    }
+    if (reason.textContent !== message) reason.textContent = message;
+    if (capabilityRechecking) {
+      recheck.setAttribute('aria-disabled', 'true');
+      recheck.setAttribute('aria-busy', 'true');
+    } else {
+      recheck.removeAttribute('aria-disabled');
+      recheck.removeAttribute('aria-busy');
+    }
+  }
+
+  /** 菜单里的原因和重检项被撤下时，焦点按规则迁移，不落到 body 或隐藏节点。 */
+  function restoreCapabilityFocus(): void {
+    const menu = root?.querySelector<HTMLElement>('[data-chat-attachment-menu]');
+    const trigger = root?.querySelector<HTMLButtonElement>('[data-chat-attach]');
+    if (!menu || menu.hidden) { trigger?.focus({ preventScroll: true }); return; }
+    const file = menu.querySelector<HTMLButtonElement>('[data-assistant-choose="file"]');
+    const first = file && !file.disabled
+      ? file
+      : [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((item) => !item.disabled);
+    (first ?? trigger)?.focus({ preventScroll: true });
   }
 
   function permissionTitle(): string {
@@ -422,11 +478,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       root.querySelector('[data-chat-assistant-toolbar]')?.replaceWith(fragment(toolbar));
       lastToolbarHtml = toolbar;
     }
-    const capabilityMarkup = capabilityHtml();
-    if (capabilityMarkup !== lastCapabilityHtml) {
-      replaceSlot('[data-chat-assistant-capability]', capabilityMarkup);
-      lastCapabilityHtml = capabilityMarkup;
-    }
+    syncCapabilitySlot();
     // Disclosure state lives in the existing DOM. Unchanged native work must not
     // replace a focused summary just because it was opened or space files changed.
     const nextActivityKey = activityKey();
@@ -471,12 +523,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         element.dataset.assistantRenderedOpen = String(element.open);
       }
     });
-  }
-
-  function replaceSlot(selector: string, html: string): void {
-    const previous = root?.querySelector(selector);
-    if (!previous) return;
-    replaceSlotElement(previous, fragment(html));
   }
 
   function replaceSlotElement(previous: Element, next: Node): void {
@@ -551,16 +597,20 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     }
   }
 
-  async function checkCapability(): Promise<void> {
+  /** `manual` 表示从 `+` 菜单手动重检：保留上一次原因与菜单位置，只表达忙碌状态。 */
+  async function checkCapability(manual = false): Promise<void> {
     if (!client?.capability || disposed) return; // Explicitly injected fixtures can supply their own capability contract.
+    if (manual && capabilityRechecking) return;
     const revision = ++capabilityRevision;
+    if (manual) capabilityRechecking = true;
     if (!route) {
       capabilityChecking = false;
+      capabilityRechecking = false;
       capability = { available: false, reason: 'route-missing' };
       renderSlots();
       return;
     }
-    capabilityChecking = true;
+    capabilityChecking = !manual;
     renderSlots();
     try {
       const result = await client.capability(route);
@@ -570,7 +620,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       if (disposed || revision !== capabilityRevision) return;
       capability = { available: false, reason: 'check-failed' };
     } finally {
-      if (!disposed && revision === capabilityRevision) { capabilityChecking = false; renderSlots(); }
+      if (!disposed && revision === capabilityRevision) {
+        capabilityChecking = false;
+        capabilityRechecking = false;
+        renderSlots();
+      }
     }
   }
 
@@ -823,7 +877,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       if (spaceOpenFailed) void openSpace();
       else { actionError = false; void refresh(); }
     });
-    listen(root.querySelector('[data-assistant-recheck-capability]'), 'click', () => { void checkCapability(); });
+    listen(root.querySelector('[data-assistant-recheck-capability]'), 'click', () => { void checkCapability(true); });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-open], [data-assistant-reveal]').forEach((button) => {
       listen(button, 'click', () => { void action((id) => button.dataset.assistantOpen ? client!.openResult(id, button.dataset.assistantOpen) : client!.revealResult(id, button.dataset.assistantReveal!), '文件未能打开，可能已移动或删除。'); });
     });
@@ -867,7 +921,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         focusWindow?.addEventListener('focus', restoreSpaceFocus);
       }
       lastToolbarHtml = toolbarHtml();
-      lastCapabilityHtml = capabilityHtml();
       lastActivityKey = activityKey();
       bindSlots();
       bindPermissionMenu();
@@ -894,8 +947,14 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     setRoute(nextRoute: AssistantRoute | undefined, recheck = false) {
       const nextKey = JSON.stringify(nextRoute ?? null);
       if (nextKey === routeKey && !recheck) return;
+      const routeChanged = nextKey !== routeKey;
       routeKey = nextKey;
       route = nextRoute;
+      // 切换路由时静默清除旧路由结果，避免新检查期间展示错误模型的原因。
+      if (routeChanged) {
+        capability = undefined;
+        capabilityRechecking = false;
+      }
       void checkCapability();
     },
     stopActive,

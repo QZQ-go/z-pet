@@ -8,7 +8,7 @@
 
 [产品说明](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md) 定义自动自有空间和两档工作权限。聊天仍是唯一日常任务入口；前端投影当前 suite 身份，native 拥有权限、文件 IO、持久任务与备份，Pi 只执行模型工具循环。
 
-在 macOS Apple Silicon / Windows x64 的兼容 Chat Completions 纯文本路线且 Node / 资源可用时自动启用。`ai_assistant_capability` 查询与请求选择共享路由和运行环境条件；缺项时聊天显示原因，普通聊天仍可用。Node 与分发契约见 [Pi 执行层](./pi-execution-layer.done.md)。图片输入和其他 API 协议仍使用普通聊天路线。
+在 macOS Apple Silicon / Windows x64 的兼容 Chat Completions 纯文本路线且 Node / 资源可用时自动启用。`ai_assistant_capability` 查询与请求选择共享路由和运行环境条件；缺项时原因与「重新检查」只落在 composer `+` 菜单内（菜单关闭即不可见），同一路由手动重检保留原因与菜单位置，切换路由时静默撤下旧结果，自动检查不显示文案；普通聊天、图片入口和空间入口仍可用。Node 与分发契约见 [Pi 执行层](./pi-execution-layer.done.md)。图片输入和其他 API 协议仍使用普通聊天路线。
 
 ## 本机空间与身份
 

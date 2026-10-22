@@ -868,9 +868,9 @@ describe('pet chat bootstrap', () => {
 
       expect(result.demoModeActive).toBe(true);
       await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
-      expect(root.querySelector('[data-chat-preview-mode]')?.textContent).toContain('演示模式');
+      expect(root.querySelector('[data-chat-preview-mode]')).toBeNull();
       expect(root.querySelector('[data-chat-readiness]')).toBeNull();
-      expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('演示模式');
+      expect(root.querySelector('[data-chat-model-label]')?.textContent).toBe('演示模式 · 本地离线');
 
       const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
       const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');

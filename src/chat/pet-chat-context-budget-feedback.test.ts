@@ -71,17 +71,34 @@ describe('context budget feedback', () => {
     await send(root);
     const notice = root.querySelector('[data-chat-context-budget-notice]')!;
     expect(root.querySelectorAll('[data-chat-context-budget-notice]')).toHaveLength(1);
-    expect(notice.closest('[data-chat-messages]')).toBeNull();
-    expect(root.querySelector('[data-chat-input]')).toBe(document.activeElement);
+    // 提示跟随最近有效用户轮次，插在该轮消息与工作过程之间，且不在 composer。
     const messages = root.querySelector<HTMLElement>('[data-chat-messages]')!;
+    const slot = notice.closest<HTMLElement>('[data-chat-context-budget-slot]')!;
+    expect(messages.contains(slot)).toBe(true);
+    expect(notice.closest('[data-chat-composer]')).toBeNull();
+    expect(root.querySelectorAll('[data-chat-context-budget-slot]:not(:empty)')).toHaveLength(1);
+    const lastUser = [...messages.querySelectorAll<HTMLElement>('article[data-chat-message="user"]')].pop()!;
+    expect(lastUser.nextElementSibling).toBe(slot);
+    expect(slot.nextElementSibling?.getAttribute('data-chat-assistant-activity')).not.toBeNull();
+    expect(root.querySelector('[data-chat-input]')).toBe(document.activeElement);
+    Object.defineProperties(messages, { scrollHeight: { value: 1000 }, clientHeight: { value: 200 } });
     messages.scrollTop = 37;
     root.querySelector<HTMLButtonElement>('[data-chat-context-budget-dismiss]')!.click();
     expect(root.querySelector('[data-chat-context-budget-notice]')?.getAttribute('data-chat-context-budget-dismissed')).toBe('true');
+    // 忽略后保留占位节点，并保留用户回看历史时的阅读锚点。
+    expect(messages.contains(slot)).toBe(true);
     expect(messages.scrollTop).toBe(37);
     expect(root.querySelector('[data-chat-input]')).toBe(document.activeElement);
     await send(root, '下一轮');
     expect(root.querySelectorAll('[data-chat-context-budget-notice]')).toHaveLength(1);
     expect(root.querySelector('[data-chat-context-budget-notice]')?.getAttribute('data-chat-context-budget-dismissed')).toBe('false');
+    // 完整 render 会重建消息区，重新取当前节点再断言提示跟随新的用户轮次。
+    const nextMessages = root.querySelector<HTMLElement>('[data-chat-messages]')!;
+    const nextSlot = root.querySelector('[data-chat-context-budget-notice]')!.closest<HTMLElement>('[data-chat-context-budget-slot]')!;
+    const nextLastUser = [...nextMessages.querySelectorAll<HTMLElement>('article[data-chat-message="user"]')].pop()!;
+    expect(nextSlot).not.toBe(slot);
+    expect(nextLastUser.nextElementSibling).toBe(nextSlot);
+    expect(root.querySelectorAll('[data-chat-context-budget-slot]:not(:empty)')).toHaveLength(1);
     expect(requests).toHaveLength(2);
     expect(JSON.stringify(requests.map((request) => request.messages))).not.toContain('上下文');
     await vi.waitFor(async () => expect((await store.getSession({ sessionId: 'session-1' }))?.messages).toHaveLength(44));
@@ -148,6 +165,39 @@ describe('context budget feedback', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-chat-stop]')).toBeNull());
   });
 
+  it('keeps the reading position pinned to the latest message when the reader is near the bottom', async () => {
+    const store = createMemoryConversationStore({ activeSessionId: 'session-1', sessions: [session(40)] });
+    const root = await mount(store);
+    await send(root);
+    const messages = root.querySelector<HTMLElement>('[data-chat-messages]')!;
+    Object.defineProperties(messages, { scrollHeight: { value: 1000 }, clientHeight: { value: 200 } });
+    // 贴底跟随：同一套判定同时服务提示插入与忽略，避免插入后把最新消息推出视口。
+    messages.scrollTop = 795;
+    root.querySelector<HTMLButtonElement>('[data-chat-context-budget-dismiss]')!.click();
+    expect(messages.scrollTop).toBe(messages.scrollHeight);
+  });
+
+  it('announces the notice once from the message log without a nested live region', async () => {
+    const store = createMemoryConversationStore({ activeSessionId: 'session-1', sessions: [session(40)] });
+    const root = await mount(store);
+    await send(root);
+    const messages = root.querySelector<HTMLElement>('[data-chat-messages]')!;
+    const notice = root.querySelector<HTMLElement>('[data-chat-context-budget-notice]')!;
+    expect(messages.getAttribute('role')).toBe('log');
+    expect(messages.getAttribute('aria-live')).toBe('polite');
+    expect(messages.contains(notice)).toBe(true);
+    expect(notice.querySelector('[role="status"], [aria-live]')).toBeNull();
+  });
+
+  it('restores the notice control focus after a full render', async () => {
+    const store = createMemoryConversationStore({ activeSessionId: 'session-1', sessions: [session(40)] });
+    const root = await mount(store);
+    await send(root);
+    root.querySelector<HTMLElement>('[data-chat-context-budget-summary]')!.focus();
+    controllers[controllers.length - 1].setCompanionIdentity({ name: '当前桌宠' });
+    expect(root.querySelector('[data-chat-context-budget-summary]')).toBe(document.activeElement);
+  });
+
   it('uses only the latest user turn marker and restores it after an unrelated full render', async () => {
     const saved = session(3, 'full');
     saved.messages[0].metadata = { contextBudget: 'trimmed' };
@@ -161,5 +211,6 @@ describe('context budget feedback', () => {
     details.open = true; details.dispatchEvent(new Event('toggle'));
     controllers[controllers.length - 1].setCompanionIdentity({ name: '当前桌宠' });
     expect(next.querySelector<HTMLDetailsElement>('[data-chat-context-budget-details]')?.open).toBe(true);
+    expect(next.querySelector('[data-chat-context-budget-notice]')?.closest('[data-chat-context-budget-slot]')?.getAttribute('data-chat-context-budget-slot')).toBe('m-2');
   });
 });
