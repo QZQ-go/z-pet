@@ -319,6 +319,10 @@ describe('shared UI styles contract', () => {
 			/background:\s*transparent;/,
 			/box-shadow:\s*none;/,
 		]);
+		// quiet chip 闭合态不显示 select caret，避免行内状态控件出现多余下拉标识。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger::after', [
+			/display:\s*none;/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:focus-visible', [
 			/background:\s*var\(--pet-ui-surface-soft\);/,
 			/outline:\s*var\(--pet-ui-focus-outline\);/,

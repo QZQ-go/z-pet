@@ -787,9 +787,10 @@
   color: inherit;
   box-shadow: none;
 }
+/* quiet 是行内状态 chip（当前消费者：聊天 composer 工作权限），闭合态不显示 select caret：
+   可展开性由 aria-haspopup / aria-expanded 与 hover、展开态的弱包裹表达。 */
 .pet-ui-select-menu--quiet .pet-ui-select-menu__trigger::after {
-  border-top-color: currentColor;
-  opacity: 0.6;
+  display: none;
 }
 .pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:hover:not(:disabled),
 .pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:active:not(:disabled),
