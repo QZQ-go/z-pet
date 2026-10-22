@@ -156,7 +156,7 @@ Tauri 2.10.3 / Tao 0.34.8 的无装饰窗口仍走原生边缘 resize、标题�
 
 系统级常驻入口是 Host Shell 的 recovery surface：macOS 对应菜单栏状态图标，Windows 对应系统托盘图标。它解决的是“用户现在看不到主桌宠窗口，但仍要找回或退出应用”的场景，而不是补一个更小的控制台。
 
-2026-10-22 起托盘图标按平台分叉。macOS 以 `icon_as_template(true)` 注册，模板图只取 alpha 通道，而应用图标是一块满幅 squircle 底板，直接复用会在菜单栏画出实心圆角方块；因此 macOS 改用 `src-tauri/icons/tray-icon.png` 这份单色字形（去掉内层电视框，保留双层猫耳、眼睛与猫嘴）。Windows / Linux 不做模板化，继续沿用应用图标。`platform/tray.rs` 的 `tray_template_icon()` 只在 macOS 返回该字形，解码失败时回落到 `default_window_icon()`；为此 `tauri` 依赖新增 `image-png` 特性。字形取舍与重建方式见 [design/app-icon.md](../design/app-icon.md)。
+2026-10-22 起托盘图标按平台分叉。macOS 以 `icon_as_template(true)` 注册，模板图只取 alpha 通道，而应用图标是一块白色 squircle 底板（1024 画布内 824），直接复用会在菜单栏画出实心圆角方块；因此 macOS 改用 `src-tauri/icons/tray-icon.png` 这份单色字形（去掉内层电视框，保留双层猫耳、眼睛与猫嘴）。Windows / Linux 不做模板化，继续沿用应用图标。`platform/tray.rs` 的 `tray_template_icon()` 只在 macOS 返回该字形，解码失败时回落到 `default_window_icon()`；为此 `tauri` 依赖新增 `image-png` 特性。字形取舍与重建方式见 [design/app-icon.md](../design/app-icon.md)。
 
 该入口的长期职责只包含少量全局窗口动作：
 

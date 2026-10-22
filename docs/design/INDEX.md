@@ -82,7 +82,7 @@ ComfyUI 式桌宠动作编排工作区的专门设计空间。
 
 - 记录「猫娘小电视」的图形构成与深墨配色，以及白色 squircle 底板的作用
 - 区分图标美术源、`tauri icon` 打包输入、托盘字形和平台产物各自的职责
-- 固定底板合成参数与托盘字形的子路径取舍
+- 固定 macOS 图标网格（1024 画布内 824）、底板圆角口径与托盘字形的子路径取舍
 - 给出改动图形后重建各平台产物的步骤与已知副作用
 
 ### [history/apple-inspired-design-reference.md](./history/apple-inspired-design-reference.md)

@@ -45,6 +45,17 @@ npm run ops:build-lore-zpet -- lore.txt --persona-name 小火花 --out /tmp/lore
 
 The lore file is plain text: use `# 标题` or blank lines to separate topics so the runtime recall can slice it into excerpts. The script validates the body against the same minimal rules as the app (50,000 char budget, control-character stripping) and refuses overlong input instead of truncating. `ops/build-lore-zpet.test.mjs` cross-checks the produced archive against the real app parser and bundle importer.
 
+## App Icon Builder
+
+Rebuild the packaging input for the application icon from its traced artwork source:
+
+```bash
+npm run ops:build-app-icon            # writes src-tauri/icons/app-icon-1024.png
+npm run ops:build-app-icon -- --check # verifies the committed PNG, writes nothing
+```
+
+The script is plain Node (no SVG renderer dependency): it parses the even-odd path out of `src-tauri/icons/app-icon-source.svg`, rasterizes it with 16 sub-scanlines per row, and composites the traced line art onto the white plate. The plate follows the macOS icon grid (824 of 1024, 100px on each side) with a superellipse corner fitted to system icons, because a full-bleed plate renders about 24% larger than its Dock neighbours. `ops/build-app-icon.test.mjs` pins the grid, the three normalized corner metrics and a byte-for-byte rebuild; the parameters, acceptance table and the platform regeneration steps live in [docs/design/app-icon.md](../docs/design/app-icon.md).
+
 ## Gitea Platform Runners
 
 The repository-level macOS and Windows runner deployment templates live in `ops/gitea-runner/`. They provide native Tauri compile checks for pull requests without exposing signing or deployment credentials. See `ops/gitea-runner/README.md` before installing, upgrading, or troubleshooting either host.

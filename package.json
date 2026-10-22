@@ -37,6 +37,7 @@
     "ops:run-mac-idle-profile-matrix": "node ops/run-mac-idle-profile-matrix.mjs",
     "ops:convert-legacy-zpet": "node ops/convert-legacy-zpet.mjs",
     "ops:build-lore-zpet": "node ops/build-lore-zpet.mjs",
+    "ops:build-app-icon": "node ops/build-app-icon.mjs",
     "ops:zpet-to-directory": "node ops/zpet-to-directory.mjs",
     "ops:prune-empty-chat-sessions": "node ops/prune-empty-chat-sessions.mjs",
     "ops:chat-diagnostics": "node ops/read-chat-diagnostics.mjs",
