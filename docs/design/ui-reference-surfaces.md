@@ -20,7 +20,9 @@
 
 2026-10-21，维护者确认未绑定触发不应整排堆在预览右侧：当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开「待处理事项」，条目进入对应 Inspector；全部解决后入口隐藏。见 [0024](./action-orchestration-workspace/decisions/0024-canvas-pending-notices.md)。
 
-2026-10-22，维护者指出左上角实时预览以白底卡片呈现碍眼，要求透明化；实现后随即否决该形态：预览完全透明后边界感丢失，进入蓝图第一眼无法识别左上角区域是实时预览，已把代码与文档一并撤回，当前参考继续使用白底预览卡（停靠位置、视口固定、折叠与避让规则不变）。见 [0025](./action-orchestration-workspace/decisions/0025-transparent-floating-preview.md)。
+2026-10-22，维护者指出左上角实时预览以白底卡片呈现碍眼，要求透明化；实现后随即否决该形态：预览完全透明后边界感丢失，进入蓝图第一眼无法识别左上角区域是实时预览，已把代码与文档一并撤回。见 [0025](./action-orchestration-workspace/decisions/0025-transparent-floating-preview.md)。
+
+2026-10-22，维护者确认预览卡在保留容器身份前提下的减重形态：实心白底改为 45% 半透 surface 加背景磨砂，画布网格与经过内容以模糊色块透过卡片；边框、圆角、投影、「实时预览」标题栏与停靠 / 折叠 / 避让规则全部保留，容器身份不变。当前参考使用该磨砂预览卡。见 [0026](./action-orchestration-workspace/decisions/0026-frosted-preview-card.md)。
 
 2026-10-12，维护者否决 ZP-2026-0121 新增的常驻触发源列表与端口连线交互，并决定先撤回、MVP 前暂缓。遮挡预览、重复圆圈、点击无反馈以及保存与撤销回归见 [复审报告](../material/reports/blueprint-port-binding-decision-review-2026-10-12.md)。当前参考继续使用原图示、线路试演与 Inspector 绑定；这次端口实现不属于已认可页面，未来重启先按 [0019](./action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md) 验证完整原型。
 

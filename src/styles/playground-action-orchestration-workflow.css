@@ -2045,6 +2045,9 @@ button.pet-action-workflow__node:focus-visible {
 .pet-action-workflow__live-preview {
 	inset: 12px auto auto 12px;
 	overflow: hidden;
+	background: color-mix(in srgb, var(--pet-ui-surface) 45%, transparent);
+	backdrop-filter: blur(10px) saturate(1.1);
+	-webkit-backdrop-filter: blur(10px) saturate(1.1);
 }
 
 .pet-action-workflow__live-header {

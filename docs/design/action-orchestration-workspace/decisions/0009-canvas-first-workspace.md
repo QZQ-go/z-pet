@@ -1,6 +1,6 @@
 # 0009：画布为主的工作区与按需属性卡
 
-> 状态：accepted / partial superseded by [0010](./0010-unified-canvas-input.md)（输入方式菜单约定）、[0011](./0011-blueprint-title-menu.md)（新增动作独立按钮布局）及 [0014](./0014-preview-dock-top-left.md)（预览卡停靠侧与初始适配）
+> 状态：accepted / partial superseded by [0010](./0010-unified-canvas-input.md)（输入方式菜单约定）、[0011](./0011-blueprint-title-menu.md)（新增动作独立按钮布局）、[0014](./0014-preview-dock-top-left.md)（预览卡停靠侧与初始适配）及 [0026](./0026-frosted-preview-card.md)（预览卡实心白底材质）
 > 日期：2026-09-16
 > 影响范围：正式控制台与 standalone 蓝图的工具布局、预览、对象选择及属性可见性
 > 补充：0001 的选择 / 执行区分、0002 的单一 runtime、0004 的子流程连续性与 0008 的两个播放控制继续有效
