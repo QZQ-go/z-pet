@@ -35,6 +35,7 @@ import {
 	syncSelectMenuFromSelect,
 } from "./select-menu";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
+import { syncConsoleMainScrolled } from "./console-main-scroll";
 import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import {
@@ -584,6 +585,17 @@ export function mountActiveConsoleSectionInteractions({
 
 	if (activeSection === "ai") {
 		mounted.aiRootEventsController = new AbortController();
+		// AI 页头是滚动固定的：主滚动域滚动后给页头补一条底边，让滑到页头下方的卡片行
+		// 明确落在页头下面，而不是和页头里的「添加模型」读成重复操作。
+		const mainScrollHost = root.querySelector<HTMLElement>("[data-console-main-scroll]");
+		if (mainScrollHost) {
+			const syncMainScrolled = (): void => syncConsoleMainScrolled(mainScrollHost);
+			mainScrollHost.addEventListener("scroll", syncMainScrolled, {
+				passive: true,
+				signal: mounted.aiRootEventsController.signal,
+			});
+			syncMainScrolled();
+		}
 		if (aiPersistenceFailure || !aiSettingsStore || !aiCredentialStore) {
 			// degraded：AI 设置保持只读，只提供重试，不装配任何编辑交互。
 			const retryAction = root.querySelector<HTMLButtonElement>(

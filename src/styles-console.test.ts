@@ -321,6 +321,33 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-action-editor-action-card__rule-summary');
   });
 
+	it('covers the scroll gap above the sticky AI page header', () => {
+		// sticky 页头只盖住自身盒子，滚动容器顶部还有 12–40px padding；不补一层同色遮罩时，
+		// 滚动中的卡片会露到页头上方并被页头横切（2026-10-22 实机评审确认）。
+		expectRuleContainsFrom(consoleAiSettingsStyles, '[data-console-workspace="ai"] > .pet-console-workspace__header', [
+			/position:\s*sticky;/,
+			/top:\s*0;/,
+			/background:\s*var\(--pet-ui-bg\);/,
+		]);
+		expectRuleContainsFrom(consoleAiSettingsStyles, '[data-console-workspace="ai"] > .pet-console-workspace__header::before', [
+			/content:\s*"";/,
+			/position:\s*absolute;/,
+			/bottom:\s*100%;/,
+			/background:\s*var\(--pet-ui-bg\);/,
+		]);
+		// 滚动后页头补底边与渐隐，把滑过页头的卡片行读成“压到页头下面”，
+		// 而不是与页头的「添加模型」叠成重复按钮。
+		expectRuleContainsFrom(consoleAiSettingsStyles, '[data-console-main-scroll][data-console-main-scrolled="true"] > [data-console-workspace="ai"] > .pet-console-workspace__header', [
+			/box-shadow:\s*0\s+1px\s+0\s+var\(--pet-ui-border\);/,
+		]);
+		expectRuleContainsFrom(consoleAiSettingsStyles, '[data-console-main-scroll][data-console-main-scrolled="true"] > [data-console-workspace="ai"] > .pet-console-workspace__header::after', [
+			/content:\s*"";/,
+			/top:\s*calc\(100%\s*\+\s*1px\);/,
+			/background:\s*linear-gradient\(var\(--pet-ui-bg\),\s*transparent\);/,
+			/pointer-events:\s*none;/,
+		]);
+	});
+
 	it('groups the traits inspector into advanced-style blocks with aligned form controls', () => {
 		expectNoRule('.pet-console-traits-object');
 		expectNoRule('.pet-console-traits-status p');

@@ -17,6 +17,35 @@
   background: var(--pet-ui-bg);
 }
 
+/* sticky 页头只盖住自身盒子，滚动容器顶部还有一截 padding；滚动时卡片会从这截缝里
+   露到页头上方（卡片看起来被页头横切）。用同色遮罩把缝一起盖住，多出的高度由滚动容器裁掉。 */
+[data-console-workspace="ai"] > .pet-console-workspace__header::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 40px;
+  background: var(--pet-ui-bg);
+}
+
+/* 滚动后页头压住正文：给页头补一条底边，并用一小段渐隐把滑到页头下方的卡片行收进去，
+   避免半截卡片行（含它自己的「添加模型」）和页头动作混成重复按钮。 */
+[data-console-main-scroll][data-console-main-scrolled="true"] > [data-console-workspace="ai"] > .pet-console-workspace__header {
+  box-shadow: 0 1px 0 var(--pet-ui-border);
+}
+
+[data-console-main-scroll][data-console-main-scrolled="true"] > [data-console-workspace="ai"] > .pet-console-workspace__header::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 1px);
+  right: 0;
+  left: 0;
+  height: 22px;
+  background: linear-gradient(var(--pet-ui-bg), transparent);
+  pointer-events: none;
+}
+
 /* ZP-2026-0097.3：字段反馈改由 pet-ui-field-feedback 承载，通用 small 说明不再覆盖它。 */
 .pet-ai-config-form-row__control small:not(.pet-ui-field-feedback),
 .pet-ai-config-model-box__header span,
