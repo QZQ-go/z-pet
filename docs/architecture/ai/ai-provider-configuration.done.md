@@ -122,7 +122,7 @@ UI 新建服务生成独立 id 与连接级 `credentialRef`；追加模型必须
 
 `src/ai/ai-settings-store.ts` 的 `resolveAiModelSelection` 按会话的 `{ configurationId, modelId }` 解析聊天配置，并从该连接继承地址、凭据引用和模型 metadata。显式引用的连接被删除、模型被移除或禁用时返回 `undefined`，聊天提示“此会话的模型已不可用，请重新选择”，不得静默改走其他连接或账号。`getActive*` 等旧接口仅作为最近使用选择的兼容入口，不再形成连接激活门禁。`getSnapshot` / `createDefaultAiSettingsSnapshot` 保留为设置表单和旧配置编辑 API 的默认值，不得作为运行时“已配置”的证据；保存表单应使用 `saveConfiguration` 返回的连接刷新自身，不得用该默认快照代替保存结果。
 
-`src/ai/ai-chat-readiness.ts` 统一解析所选连接、已添加且启用的模型、地址与凭据存在性，输出 `ready / checking / blocked` 和用户可修正的短状态。ready 可携带非阻断 `note`：优先读取所选模型的 `modelTests`，兼容匹配 `modelId` 的旧 `connectionTest`；没有成功记录提示“尚未验证”，上次失败给出错误类别。聊天 composer 展示该历史状态但不阻断发送。正式 bootstrap 延迟到请求时创建 responder，失败不回退模拟回复；模型选择器只展示已添加且启用的成员，切换时一起切换凭据和模型 metadata。是否测通不决定候选可见性或聊天就绪状态。
+`src/ai/ai-chat-readiness.ts` 统一解析所选连接、已添加且启用的模型、地址与凭据存在性，输出 `ready / checking / blocked` 和用户可修正的短状态。readiness 只判断结构是否配齐，不读取 `modelTests` / `connectionTest`，也不产出未验证或测试失败提示：测试记录只在 AI 设置中作为历史事实呈现，聊天 composer 仅在不就绪时显示状态行，就绪后不追加验证摘要。正式 bootstrap 延迟到请求时创建 responder，失败不回退模拟回复；模型选择器只展示已添加且启用的成员，切换时一起切换凭据和模型 metadata。是否测通不决定候选可见性或聊天就绪状态。
 
 Native `ai_has_chat_credential` 复用当前聊天的本机连接级凭据 / 旧 provider key fallback 查找，只返回 boolean，读取失败只返回固定错误；不读取其他账号密钥给 UI、不联网测试、不返回 key 或原始异常。当前 native 路径的存在性检查与实际本机凭据解析一致；服务预设 `optional / none` 不要求凭据存在。发送、重试、重新生成和编辑重发共用前置检查，在写入消息与触发 thinking 前阻断已知不可用配置。
 

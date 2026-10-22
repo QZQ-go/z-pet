@@ -1112,7 +1112,6 @@ async function runRestartAction(
 			recorder.equal('restart:readiness-credential', 'available', credentialStatus);
 			const readiness = resolveAiChatReadiness(selection, credentialStatus);
 			recorder.equal('restart:readiness-ready', 'ready', readiness.status);
-			recorder.check('restart:verified-model-no-note', readiness.note === undefined, true, readiness.note ?? 'none');
 			const firstMessage = await streamFirstMessage({
 				providerId: 'openai-compatible',
 				modelId: selection.modelId,

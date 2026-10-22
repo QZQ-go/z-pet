@@ -33,8 +33,6 @@ export interface PetChatLayoutModel {
   attachmentNotice: string | undefined;
   draftText: string;
   readinessMessage?: string;
-  /** ZP-2026-0088：ready 状态下的非阻断模型验证提示（结构已配置 ≠ 已验证可用）。 */
-  readinessNote?: string;
   contextBudgetHtml?: string;
   isReadinessChecking?: boolean;
   isReadinessRetryable?: boolean;
@@ -186,7 +184,6 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             <span>${escapeHtml(model.readinessMessage)}</span>
             ${!model.isReadinessChecking ? `${model.isConversationPersistenceUnavailable ? '' : '<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>'}${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}` : ''}
           </div>` : ''}
-          ${!model.readinessMessage && model.readinessNote ? `<p class="pet-chat-composer__notice" data-chat-model-verification role="status">${escapeHtml(model.readinessNote)}</p>` : ''}
           ${model.assistantCapabilityHtml ?? ''}
           ${model.isLocalPreview ? `<p class="pet-chat-composer__preview" data-chat-preview-mode role="status">${escapeHtml(model.localPreviewText ?? "本地模拟 · 未连接 AI")}</p>` : ''}
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
