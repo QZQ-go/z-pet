@@ -3362,6 +3362,24 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const composerInput = input;
     const composerSend = send;
+    /**
+     * composer 随内容增高；高度上下限由 CSS 的 min/max-height 约束。
+     * 这样共享 primitive 可以关掉原生 resize 拖柄，不在右下角画浏览器自带的斜线。
+     * 增高会压缩消息区：用户原本贴着底部时，同步把消息区滚到新的底部，别把最新一条顶出视口。
+     */
+    function syncComposerHeight(followBottom: boolean): void {
+      const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
+      const stickToBottom = Boolean(
+        followBottom
+        && messages
+        && messages.scrollHeight - messages.scrollTop - messages.clientHeight <= 48,
+      );
+      composerInput.style.height = "auto";
+      const contentHeight = composerInput.scrollHeight;
+      if (contentHeight > 0) composerInput.style.height = `${contentHeight}px`;
+      if (messages && stickToBottom) messages.scrollTop = messages.scrollHeight;
+    }
+    syncComposerHeight(false);
     composerInput.readOnly = isConnectionIntentPending();
     if (attach) attach.disabled = isConnectionIntentPending();
     stop?.addEventListener('click', () => {
@@ -3496,7 +3514,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			button.disabled = getReadiness().status !== 'ready' || Boolean(thinkingSessionId || messageEditing || historyMutation || isCheckingSubmission || isConnectionIntentPending() || connectionIntentFailure)
         || (button.hasAttribute('data-chat-retry-message') && !getChatRecoveryTarget(getActiveSession(), button.dataset.chatMessageId ?? ''));
     });
-    input.addEventListener('input', syncSendState);
+    input.addEventListener('input', () => {
+      syncSendState();
+      syncComposerHeight(true);
+    });
     input.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.shiftKey || isComposingInputText(event)) {
         return;

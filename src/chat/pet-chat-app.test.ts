@@ -417,6 +417,37 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("选择模型");
 	});
 
+	it("grows the composer with its content instead of drawing a native resize grip", () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root, { aiSettingsStore: createMemoryAiSettingsStore(), conversationStore: createMemoryConversationStore() });
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const messages = root.querySelector<HTMLElement>("[data-chat-messages]");
+
+		if (!input || !messages) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		// jsdom 不做布局：用固定 scrollHeight 模拟内容高度，验证自增高、回落与底部跟随。
+		Object.defineProperties(messages, {
+			scrollHeight: { configurable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 200 },
+		});
+
+		messages.scrollTop = 800;
+		Object.defineProperty(input, "scrollHeight", { configurable: true, value: 96 });
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(input.style.height).toBe("96px");
+		// 贴在底部时，输入框增高不能把最新一条顶出视口。
+		expect(messages.scrollTop).toBe(1000);
+
+		// 回看历史时不抢用户的阅读位置。
+		messages.scrollTop = 100;
+		Object.defineProperty(input, "scrollHeight", { configurable: true, value: 0 });
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(input.style.height).toBe("auto");
+		expect(messages.scrollTop).toBe(100);
+	});
+
 	it("shows only the readiness block while sending is blocked and restores the attachment error after recovery", async () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore();

@@ -255,7 +255,7 @@ Composer 是发送消息和查看当前聊天链路的底部表面，不承担 p
 - 会话 rail 使用 `12px-13px` 标题和列表文字；会话标题约 `13px`；顶部动作行高约 `34px`，聊天记录行高约 `38px`，列表行之间保留约 `4px` 间隙，使历史话题列表比工具导航更宽松，但不变成大卡片列表。
 - 顶部为紧凑操作行；仅舞台不可见时显示约 `13px` 的弱文本角色名，不渲染头像或常驻连接摘要。
 - 空会话开场文案可以保留陪伴感，但不使用 hero 级字号；默认约 `24px`。
-- Composer 是底部输入栏，不是大卡片；textarea 默认应呈现接近两行的高度，输入文字约 `14px / 1.4`，发送、附件和 route chip 控件约 `32px`；composer surface 可有轻微玻璃感和阴影，但不应显得像悬浮大卡片。
+- Composer 是底部输入栏，不是大卡片；textarea 默认应呈现接近两行的高度，输入文字约 `14px / 1.4`，发送、附件和 route chip 控件约 `32px`；composer surface 可有轻微玻璃感和阴影，但不应显得像悬浮大卡片。textarea 随内容自增高，高度上下限由 `--pet-ui-borderless-textarea-min-height / -max-height` 约束；不保留浏览器原生 resize 拖柄，右下角不得出现浏览器绘制的缩放斜线。
 - 会话列表滚动条不应深色常驻；默认应隐藏或接近透明，只在 hover / focus / 滚动交互时以低对比浅灰出现。
 
 当前 CSS 变量集中定义在 `.pet-chat-shell`，样式测试位于 `src/styles.test.ts`，其中应约束聊天窗口保持安静、可陪伴、不过度控制台化的 companion surface。

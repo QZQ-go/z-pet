@@ -1081,7 +1081,8 @@
   width: 100%;
   min-height: 72px;
   max-height: min(240px, 30vh);
-  resize: vertical;
+  /* 高度由 JS 随内容自增高，不保留原生 resize 拖柄。 */
+  resize: none;
   border: 0;
   padding: 0;
   outline: none;

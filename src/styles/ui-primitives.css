@@ -339,7 +339,9 @@
   min-height: var(--pet-ui-borderless-textarea-min-height, 78px);
   max-height: var(--pet-ui-borderless-textarea-max-height, 168px);
   padding: var(--pet-ui-borderless-textarea-padding, 8px 8px 4px);
-  resize: vertical;
+  /* 不用原生 resize：浏览器会在右下角画缩放拖柄（与圆角 composer 和发送按钮冲突）。
+     当前消费者（聊天 composer）改为随内容增高，高度上下限仍由上面的 min/max-height 约束。 */
+  resize: none;
   border: 0;
   border-radius: var(--pet-ui-borderless-textarea-radius, var(--pet-ui-radius-card));
   background: transparent;

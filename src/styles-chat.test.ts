@@ -721,4 +721,14 @@ describe('chat styles contract', () => {
       /box-shadow:var\(--pet-ui-shadow-floating\);/,
     ]);
   });
+
+  it('grows chat text fields without drawing a native resize grip', () => {
+    // composer 与消息编辑框都由 JS 自增高，CSS 不能再保留 resize，否则浏览器会在
+    // 输入区右下角画出缩放拖柄（2026-10-22 实机评审确认的视觉缺陷）。
+    expectRuleContainsFrom(chatStyles, '.pet-chat-message-editor textarea', [
+      /resize:\s*none;/,
+      /min-height:\s*72px;/,
+      /max-height:\s*min\(240px,\s*30vh\);/,
+    ]);
+  });
 });

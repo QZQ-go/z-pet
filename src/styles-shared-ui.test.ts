@@ -259,6 +259,8 @@ describe('shared UI styles contract', () => {
 			/box-sizing:\s*border-box;/,
 			/min-height:\s*var\(--pet-ui-borderless-textarea-min-height,\s*78px\);/,
 			/max-height:\s*var\(--pet-ui-borderless-textarea-max-height,\s*168px\);/,
+			// 原生 resize 拖柄会画在输入区右下角；消费方改为随内容自增高。
+			/resize:\s*none;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 			/line-height:\s*var\(--pet-ui-borderless-textarea-line-height,\s*1\.45\);/,
