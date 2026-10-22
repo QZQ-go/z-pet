@@ -41,9 +41,16 @@ describe('app icon generator', () => {
     expect(measured.missingCornerArea).toBeCloseTo(CORNER_REFERENCE.missingCornerArea, 2);
   });
 
-  it('rebuilds the committed packaging input byte for byte', () => {
-    const rebuilt = encodePng(composeAppIcon(readSource()), CANVAS, CANVAS);
-    expect(rebuilt.equals(readFileSync(APP_ICON_PNG))).toBe(true);
+  // IDAT 的 deflate 流取决于运行时 zlib 实现：Node 22 / 24 内嵌 Chromium fork 版
+  // （1.3.x-motley），与上游 zlib 1.2.12 对同一份扫描线会给出不同字节。逐字节比较
+  // 因此只在这两个实现相同时成立，会把验收绑到开发机运行时上。这里改锁真正的产出：
+  // 画布、通道与每个像素，跨环境稳定，仍能拦住产物被别的编码器或手工步骤改写。
+  it('rebuilds the committed packaging input pixel for pixel', () => {
+    const rebuilt = decodePng(encodePng(composeAppIcon(readSource()), CANVAS, CANVAS));
+    const committed = committedIcon();
+    expect(rebuilt).toMatchObject({ width: CANVAS, height: CANVAS, channels: 4 });
+    expect(committed).toMatchObject({ width: CANVAS, height: CANVAS, channels: 4 });
+    expect(rebuilt.data.equals(committed.data)).toBe(true);
   });
 
   it('places the line art at the documented long-edge ratio, centred', () => {

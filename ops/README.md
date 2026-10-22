@@ -54,7 +54,7 @@ npm run ops:build-app-icon            # writes src-tauri/icons/app-icon-1024.png
 npm run ops:build-app-icon -- --check # verifies the committed PNG, writes nothing
 ```
 
-The script is plain Node (no SVG renderer dependency): it parses the even-odd path out of `src-tauri/icons/app-icon-source.svg`, rasterizes it with 16 sub-scanlines per row, and composites the traced line art onto the white plate. The plate follows the macOS icon grid (824 of 1024, 100px on each side) with a superellipse corner fitted to system icons, because a full-bleed plate renders about 24% larger than its Dock neighbours. `ops/build-app-icon.test.mjs` pins the grid, the three normalized corner metrics and a byte-for-byte rebuild; the parameters, acceptance table and the platform regeneration steps live in [docs/design/app-icon.md](../docs/design/app-icon.md).
+The script is plain Node (no SVG renderer dependency): it parses the even-odd path out of `src-tauri/icons/app-icon-source.svg`, rasterizes it with 16 sub-scanlines per row, and composites the traced line art onto the white plate. The plate follows the macOS icon grid (824 of 1024, 100px on each side) with a superellipse corner fitted to system icons, because a full-bleed plate renders about 24% larger than its Dock neighbours. `ops/build-app-icon.test.mjs` pins the grid, the three normalized corner metrics and a pixel-for-pixel rebuild of the decoded image (the IDAT deflate stream varies with the runtime zlib implementation, so the rebuild is not compared as file bytes); the parameters, acceptance table and the platform regeneration steps live in [docs/design/app-icon.md](../docs/design/app-icon.md).
 
 ## Gitea Platform Runners
 
