@@ -11,7 +11,7 @@
 - 点击动作节点只选择 / 检查对象并显示单张 inspector 卡，不触发链路。初次进入与切换状态组无默认选择；关闭、空白轻点或 Escape 清除选择，拖动不误关闭。
 - 预览标题栏保持两个播放控制：节点刚选中且存在可执行绑定时，主按钮播放该节点的第一条线路；完成播放或直接触发线路后，主按钮恢复为重播最近一次试演；停止按钮保持独立。
 - 选中态和执行态是两个独立维度，必须使用不同视觉反馈。
-- 编辑器内常驻一个隔离 runtime；预览卡停靠在画布视口左上角，可折叠，节点仅展示静态状态或封面（见 [0014](./decisions/0014-preview-dock-top-left.md)）。
+- 编辑器内常驻一个隔离 runtime；预览卡停靠在画布视口左上角，可折叠，节点仅展示静态状态或封面（见 [0014](./decisions/0014-preview-dock-top-left.md)）。预览去卡片化的透明悬浮方案已验证并否决，卡片 chrome 继续有效（见 [0025](./decisions/0025-transparent-floating-preview.md)）。
 - 窗口控件行已整体移除，蓝图成为画布全覆盖工作区，macOS 顶部系统行只保留红绿灯与侧栏开关；命令入口为浮动在画布视口右上角的齿轮按钮（白底细边框投影，z-index 高于按需 inspector），承接新增动作、重置和预览折叠命令，inspector 顶部下移为其让位；状态组选择器采用小圆角矩形，固定在齿轮左侧，同高并排组成右上角工具组（见 [0023](./decisions/0023-state-group-picker-canvas-toolbar.md)）；当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开详情，条目进入对应 inspector（见 [0024](./decisions/0024-canvas-pending-notices.md)）；非静息状态组的画布底部另有浅色圆形“添加动作组”入口（见 [0011](./decisions/0011-blueprint-title-menu.md)、[0015](./decisions/0015-title-breadcrumb-and-end-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md)、[0022](./decisions/0022-canvas-floating-gear-menu.md)），缩放和重置保留在画布角落，不提供输入方式选择。画布铺满工作区，初始适配不为预览预留右上角宽度，预览与属性不占布局列、不随画布变换；窄窗口预览默认折叠，属性局部滚动（见 [0009](./decisions/0009-canvas-first-workspace.md)）。
 - 试演使用真实翻牌、动作生命周期和时长；重触发先回落，再执行最新目标。
 - 控制台只保留 `交互蓝图` 一个动作创作一级入口；全量动作独立为节点，多入口共享节点，未连接动作仍可编辑与试演。素材总览退出正式路径。
@@ -56,6 +56,7 @@
 | [decisions/0022-canvas-floating-gear-menu.md](./decisions/0022-canvas-floating-gear-menu.md) | accepted / partial superseded | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 |
 | [decisions/0023-state-group-picker-canvas-toolbar.md](./decisions/0023-state-group-picker-canvas-toolbar.md) | accepted / partial superseded | 状态组选择器移到齿轮左侧，采用同高小圆角下拉框 |
 | [decisions/0024-canvas-pending-notices.md](./decisions/0024-canvas-pending-notices.md) | accepted | 未绑定触发与动作警告收进右下角待处理弹层 |
+| [decisions/0025-transparent-floating-preview.md](./decisions/0025-transparent-floating-preview.md) | rejected | 预览去卡片化的透明悬浮方案（已实现并撤回） |
 
 ## 开放问题
 

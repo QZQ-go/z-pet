@@ -3,7 +3,7 @@
 > 状态：accepted / partial superseded by 0024
 > 日期：2026-10-04
 > 影响范围：正式控制台与 standalone 蓝图预览卡的停靠侧、初始适配、遮挡避让
-> 关系：supersedes [0009](./0009-canvas-first-workspace.md) 中“预览卡固定在视口右上角、初始适配为它预留右侧宽度”的部分；未绑定触发顶部入口由 [0024](./0024-canvas-pending-notices.md) 替代
+> 关系：supersedes [0009](./0009-canvas-first-workspace.md) 中“预览卡固定在视口右上角、初始适配为它预留右侧宽度”的部分；未绑定触发顶部入口由 [0024](./0024-canvas-pending-notices.md) 替代；[0025](./0025-transparent-floating-preview.md) 曾移除本卡的 chrome，该方案实现后已被否决并撤回，本节继续有效
 
 ## 背景
 

@@ -30,6 +30,7 @@
 | [0022](./0022-canvas-floating-gear-menu.md) | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 | accepted / partial superseded by 0023 | 2026-10-20 |
 | [0023](./0023-state-group-picker-canvas-toolbar.md) | 状态组选择器与齿轮并排，采用小圆角下拉框 | accepted / partial superseded by 0024 | 2026-10-20 |
 | [0024](./0024-canvas-pending-notices.md) | 画布待处理事项收进右下角警告弹层 | accepted | 2026-10-21 |
+| [0025](./0025-transparent-floating-preview.md) | 预览去卡片化，桌宠透明悬浮于画布 | rejected（实现后判定丢失边界感，已撤回） | 2026-10-22 |
 
 ## 状态
 

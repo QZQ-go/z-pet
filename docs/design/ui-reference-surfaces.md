@@ -20,6 +20,8 @@
 
 2026-10-21，维护者确认未绑定触发不应整排堆在预览右侧：当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开「待处理事项」，条目进入对应 Inspector；全部解决后入口隐藏。见 [0024](./action-orchestration-workspace/decisions/0024-canvas-pending-notices.md)。
 
+2026-10-22，维护者指出左上角实时预览以白底卡片呈现碍眼，要求透明化；实现后随即否决该形态：预览完全透明后边界感丢失，进入蓝图第一眼无法识别左上角区域是实时预览，已把代码与文档一并撤回，当前参考继续使用白底预览卡（停靠位置、视口固定、折叠与避让规则不变）。见 [0025](./action-orchestration-workspace/decisions/0025-transparent-floating-preview.md)。
+
 2026-10-12，维护者否决 ZP-2026-0121 新增的常驻触发源列表与端口连线交互，并决定先撤回、MVP 前暂缓。遮挡预览、重复圆圈、点击无反馈以及保存与撤销回归见 [复审报告](../material/reports/blueprint-port-binding-decision-review-2026-10-12.md)。当前参考继续使用原图示、线路试演与 Inspector 绑定；这次端口实现不属于已认可页面，未来重启先按 [0019](./action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md) 验证完整原型。
 
 2026-09-27，维护者确认控制台页头文字操作的浅色实心胶囊作为当前 UI 基调：默认 32px 高、999px 圆角、`5px 12px` 内边距。该规则覆盖属性、AI 设置、套组和图片库的页头操作；正文主流程按钮仍按动作语义保留主色。2026-09-29 进一步收敛为共享按钮体系：页头文字操作使用共享 ghost button 的 surface、边界、hover 和 focus 状态；页头只保留尺寸、排列和菜单展开行为的上下文规则。
