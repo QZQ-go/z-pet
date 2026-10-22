@@ -91,6 +91,14 @@ function bounds(left: number, top: number, width: number, height: number): DOMRe
 	return { left, top, right: left + width, bottom: top + height, width, height } as DOMRect;
 }
 
+/** 可变的视口尺寸桩：jsdom 不做布局，画布尺寸需要显式给出。 */
+function stubViewportSize(viewport: HTMLElement, size: { width: number; height: number }): void {
+	Object.defineProperties(viewport, {
+		clientWidth: { configurable: true, get: () => size.width },
+		clientHeight: { configurable: true, get: () => size.height },
+	});
+}
+
 describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('keeps two contextual playback controls', () => {
 		const { root } = mountEditableDemo();
@@ -326,15 +334,74 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		Object.defineProperties(viewport, { clientWidth: { value: 600 }, clientHeight: { value: 400 } });
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-reset]')!.click();
 		const initialScale = graph.style.transform;
+		const pan = (): number[] => graph.parentElement!.style.transform.match(/-?[\d.]+/g)!.map(Number);
+		// 初始平移由内容居中推导，这里只验证每次滚动的增量。
+		const [baseX, baseY] = pan();
 		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: 2, deltaY: 3, deltaMode: 1 }));
-		expect(graph.parentElement!.style.transform).toBe('translate(-32px, -48px)');
+		expect(pan()[0]).toBeCloseTo(baseX - 32);
+		expect(pan()[1]).toBeCloseTo(baseY - 48);
 		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: 1, deltaY: 1, deltaMode: 2 }));
-		expect(graph.parentElement!.style.transform).toBe('translate(-632px, -448px)');
+		expect(pan()[0]).toBeCloseTo(baseX - 632);
+		expect(pan()[1]).toBeCloseTo(baseY - 448);
 		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, shiftKey: true, deltaY: 25 }));
-		expect(graph.parentElement!.style.transform).toBe('translate(-657px, -448px)');
+		expect(pan()[0]).toBeCloseTo(baseX - 657);
+		expect(pan()[1]).toBeCloseTo(baseY - 448);
 		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, shiftKey: true, deltaX: 25 }));
-		expect(graph.parentElement!.style.transform).toBe('translate(-682px, -448px)');
+		expect(pan()[0]).toBeCloseTo(baseX - 682);
+		expect(pan()[1]).toBeCloseTo(baseY - 448);
 		expect(graph.style.transform).toBe(initialScale);
+	});
+
+	it('centers the graph content in the canvas instead of hugging the top-left corner', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const size = root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!;
+		const canvas = { width: 1400, height: 900 };
+		stubViewportSize(viewport, canvas);
+		window.dispatchEvent(new Event('resize'));
+		const pan = (): number[] => size.style.transform.match(/-?[\d.]+/g)!.map(Number);
+		const [panX, panY] = pan();
+		expect(panX).toBeGreaterThan(0);
+		expect(panY).toBeGreaterThan(0);
+		// 居中意味着视口每扩大 1px，内容左右（上下）留白各让出 0.5px。
+		canvas.width = 1600;
+		canvas.height = 1000;
+		window.dispatchEvent(new Event('resize'));
+		expect(pan()[0]).toBeCloseTo(panX + 100);
+		expect(pan()[1]).toBeCloseTo(panY + 50);
+	});
+
+	it('keeps the graph top-aligned once the content fills the canvas height', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const size = root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!;
+		stubViewportSize(viewport, { width: 600, height: 400 });
+		window.dispatchEvent(new Event('resize'));
+		const pan = size.style.transform.match(/-?[\d.]+/g)!.map(Number);
+		expect(pan[1]).toBe(0);
+	});
+
+	it('keeps a manual pan across resizes and restores the centered view on reset', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const size = root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!;
+		const canvas = { width: 1400, height: 900 };
+		stubViewportSize(viewport, canvas);
+		window.dispatchEvent(new Event('resize'));
+		const centered = size.style.transform;
+		expect(centered).not.toBe('translate(0px, 0px)');
+		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: -40, deltaY: 20 }));
+		const panned = size.style.transform;
+		expect(panned).not.toBe(centered);
+		canvas.width = 1500;
+		canvas.height = 950;
+		window.dispatchEvent(new Event('resize'));
+		expect(size.style.transform).toBe(panned);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-reset]')!.click();
+		canvas.width = 1400;
+		canvas.height = 900;
+		window.dispatchEvent(new Event('resize'));
+		expect(size.style.transform).toBe(centered);
 	});
 
 	it('reveals a selected node when resizing puts it behind the floating inspector, without changing manual zoom', () => {

@@ -74,6 +74,8 @@ export interface ActionWorkflowWorkspaceState {
 	autoFitZoom: boolean;
 	canvasPanX: number;
 	canvasPanY: number;
+	/** 平移由视口推导（内容居中）；用户手动平移或缩放后变为 false。 */
+	autoCenterPan?: boolean;
 	inspectorScrollTop: number;
 	previewCollapsed?: boolean;
 	revealSelectedAction?: boolean;
@@ -87,6 +89,7 @@ export function createDefaultActionWorkflowWorkspaceState(): ActionWorkflowWorks
 		autoFitZoom: true,
 		canvasPanX: 0,
 		canvasPanY: 0,
+		autoCenterPan: true,
 		inspectorScrollTop: 0,
 	};
 }
@@ -168,8 +171,12 @@ const GRAPH_WIDTH = 770;
 const GRAPH_PADDING_TOP = 36;
 const GRAPH_ROW_HEIGHT = 148;
 const HUB_NODE = { x: 44, width: 240, height: 88 } as const;
-const ACTION_NODE = { x: 480, width: 260, portY: 57 } as const;
+// height 是动作节点卡的渲染高度（CSS min-height 114 加上下边框），只用于内容包围盒；
+// 行列位置仍由 GRAPH_ROW_HEIGHT 决定。
+const ACTION_NODE = { x: 480, width: 260, height: 118, portY: 57 } as const;
 const GRAPH_FIT_PADDING = 40;
+// viewport 自身的内边距（`padding: 20px 20px 60px`），图内容原点从它开始。
+const GRAPH_CONTENT_ORIGIN = { x: 20, y: 20 } as const;
 const GRAPH_MIN_ZOOM = 0.25;
 const GRAPH_MAX_ZOOM = 2;
 const GRAPH_WHEEL_ZOOM_STEP = 1.12;
@@ -202,6 +209,25 @@ function hubPort(graphHeight: number): { x: number; y: number } {
 
 function actionPort(top: number): { x: number; y: number } {
 	return { x: ACTION_NODE.x, y: top + ACTION_NODE.portY };
+}
+
+/**
+ * 画布内容的包围盒：hub 与动作节点列的并集，行距里的剩余空隙不计入。
+ * 初始视图与重置按它把图放到画布中间，而不是贴住视口左上角。
+ */
+function graphContentBounds(group: WorkflowStateGroup): { left: number; top: number; right: number; bottom: number } {
+	const layout = createGraphLayout(group);
+	const hubTop = hubTopFor(layout.connectedHeight);
+	let bottom = hubTop + HUB_NODE.height;
+	for (const action of layout.nodes) {
+		bottom = Math.max(bottom, (layout.positions.get(action.id) ?? 0) + ACTION_NODE.height);
+	}
+	return {
+		left: HUB_NODE.x,
+		top: Math.min(GRAPH_PADDING_TOP, hubTop),
+		right: ACTION_NODE.x + ACTION_NODE.width,
+		bottom,
+	};
 }
 
 function canPreviewChain(data: ActionWorkflowWorkspaceData, chain: WorkflowChain): boolean {
@@ -931,6 +957,7 @@ function setupActionWorkflowInteraction(
 	let autoFitZoom = workspaceState.autoFitZoom;
 	let panX = workspaceState.canvasPanX;
 	let panY = workspaceState.canvasPanY;
+	let autoCenterPan = workspaceState.autoCenterPan ?? true;
 	let selectedNodeId = initialSelection.selectedActionGroupId;
 	const currentGroup = (): WorkflowStateGroup => data.viewModel.stateGroups.find((group) => group.id === stateGroupId)!;
 	host.innerHTML = renderWorkspace(data, currentGroup(), selectedNodeId, -1, 'idle', 1, editable);
@@ -987,18 +1014,10 @@ function setupActionWorkflowInteraction(
 		toggle.querySelector('span')!.textContent = collapsed ? '⌄' : '⌃';
 		menuContainer.querySelector<HTMLElement>('[data-action-workflow-preview-visibility]')!.textContent = collapsed ? '展开实时预览' : '收起实时预览';
 	};
-	const persistWorkspaceState = (): void => {
-		workspaceState.stateGroupId = stateGroupId;
-		workspaceState.selectedActionGroupId = selectedNodeId || null;
-		workspaceState.zoom = zoom;
-		workspaceState.autoFitZoom = autoFitZoom;
-		workspaceState.canvasPanX = panX;
-		workspaceState.canvasPanY = panY;
-		workspaceState.inspectorScrollTop = inspectorHost.scrollTop;
-	};
 	inspectorHost.scrollTop = workspaceState.inspectorScrollTop;
-	persistWorkspaceState();
 
+	const canvasViewport = (): HTMLElement =>
+		canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
 	const resolveEffectiveZoom = (): number => {
 		if (!autoFitZoom) {
 			return zoom;
@@ -1012,23 +1031,60 @@ function setupActionWorkflowInteraction(
 		}
 		return Math.min(1, Math.max(GRAPH_MIN_ZOOM, Math.floor((available / GRAPH_WIDTH) * 20) / 20));
 	};
+	// 内容居中：左右与上下留白按内容包围盒等分；内容大于视口时退回左上角，让顶部先入镜。
+	const resolveCenteredPan = (viewport: HTMLElement): { x: number; y: number } => {
+		const scale = resolveEffectiveZoom();
+		const bounds = graphContentBounds(currentGroup());
+		const width = (bounds.right - bounds.left) * scale;
+		const height = (bounds.bottom - bounds.top) * scale;
+		return {
+			x: Math.max(0, (viewport.clientWidth - width) / 2 - GRAPH_CONTENT_ORIGIN.x - bounds.left * scale),
+			y: Math.max(0, (viewport.clientHeight - height) / 2 - GRAPH_CONTENT_ORIGIN.y - bounds.top * scale),
+		};
+	};
+	const resolveCanvasPan = (viewport: HTMLElement): { x: number; y: number } =>
+		autoCenterPan ? resolveCenteredPan(viewport) : { x: panX, y: panY };
+	/** 手动平移或缩放前，把推导出来的居中平移落成显式值，之后的增量从它继续。 */
+	const materializeCanvasPan = (viewport: HTMLElement): void => {
+		if (!autoCenterPan) return;
+		const pan = resolveCenteredPan(viewport);
+		panX = pan.x;
+		panY = pan.y;
+		autoCenterPan = false;
+	};
+	const persistWorkspaceState = (): void => {
+		workspaceState.stateGroupId = stateGroupId;
+		workspaceState.selectedActionGroupId = selectedNodeId || null;
+		workspaceState.zoom = zoom;
+		workspaceState.autoFitZoom = autoFitZoom;
+		const viewport = host.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
+		const pan = viewport ? resolveCanvasPan(viewport) : { x: panX, y: panY };
+		workspaceState.canvasPanX = pan.x;
+		workspaceState.canvasPanY = pan.y;
+		workspaceState.autoCenterPan = autoCenterPan;
+		workspaceState.inspectorScrollTop = inspectorHost.scrollTop;
+	};
+	persistWorkspaceState();
+
 	const syncCanvasTransform = (): void => {
-		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const viewport = canvasViewport();
 		const graph = viewport.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
 		const size = graph.parentElement!;
 		const scale = resolveEffectiveZoom();
+		const pan = resolveCanvasPan(viewport);
 		size.style.width = `${GRAPH_WIDTH * scale}px`;
 		size.style.height = `${createGraphLayout(currentGroup()).height * scale}px`;
-		size.style.transform = `translate(${panX}px, ${panY}px)`;
+		size.style.transform = `translate(${pan.x}px, ${pan.y}px)`;
 		graph.style.transform = `scale(${scale})`;
 		viewport.style.backgroundSize = `${16 * scale}px ${16 * scale}px`;
-		viewport.style.backgroundPosition = `${size.offsetLeft + panX}px ${size.offsetTop + panY}px`;
+		viewport.style.backgroundPosition = `${size.offsetLeft + pan.x}px ${size.offsetTop + pan.y}px`;
 		host.querySelector<HTMLElement>('[data-action-workflow-zoom]')!.textContent = `${Math.round(scale * 100)}%`;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.disabled = scale >= GRAPH_MAX_ZOOM;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-out]')!.disabled = scale <= GRAPH_MIN_ZOOM;
 	};
 	const setCanvasZoom = (nextZoom: number, clientX?: number, clientY?: number): void => {
-		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const viewport = canvasViewport();
+		materializeCanvasPan(viewport);
 		const graphRect = viewport.querySelector<HTMLElement>('[data-action-workflow-graph]')!.getBoundingClientRect();
 		const viewportRect = viewport.getBoundingClientRect();
 		const previousZoom = resolveEffectiveZoom();
@@ -1174,7 +1230,7 @@ function setupActionWorkflowInteraction(
 	};
 	mountInspectorSelectMenus();
 	const revealCanvasTarget = (target: HTMLElement): void => {
-		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const viewport = canvasViewport();
 		const bounds = viewport.getBoundingClientRect();
 		if (!bounds.width || !bounds.height) return;
 		const rect = target.getBoundingClientRect();
@@ -1194,6 +1250,7 @@ function setupActionWorkflowInteraction(
 		}
 		const offset = (start: number, end: number, min: number, max: number): number =>
 			start < min ? min - start : end > max ? Math.max(min - start, max - end) : 0;
+		materializeCanvasPan(viewport);
 		panX += offset(rect.left, rect.right, left, right);
 		panY += offset(rect.top, rect.bottom, bounds.top + 12, bounds.bottom - 48);
 		syncCanvasTransform();
@@ -1214,6 +1271,7 @@ function setupActionWorkflowInteraction(
 		if (!card.width || !hubRect.width || hubRect.right <= card.left || hubRect.left >= card.right) return;
 		const nudge = card.bottom + 12 - hubRect.top;
 		if (nudge <= 0) return;
+		materializeCanvasPan(canvasViewport());
 		panY += nudge;
 		syncCanvasTransform();
 		persistWorkspaceState();
@@ -1269,6 +1327,8 @@ function setupActionWorkflowInteraction(
 			createActionFloat.ariaLabel = label;
 			createActionFloat.removeAttribute('title');
 		}
+		// 切换状态组按该组内容重新取景：居中推导重新生效，普通视图也回到它的初始位置。
+		autoCenterPan = true;
 		panX = 0;
 		panY = 0;
 		workspaceState.inspectorScrollTop = 0;
@@ -1627,6 +1687,7 @@ function setupActionWorkflowInteraction(
 			pinch = null;
 			zoom = 1;
 			autoFitZoom = true;
+			autoCenterPan = true;
 			panX = 0;
 			panY = 0;
 			syncCanvasTransform();
@@ -1675,6 +1736,7 @@ function setupActionWorkflowInteraction(
 		if (!drag.active) {
 			drag.active = true;
 			// Playback may replace the viewport during a drag; capture its stable host.
+			materializeCanvasPan(canvasViewport());
 			canvasHost.setPointerCapture?.(event.pointerId);
 			canvasHost.classList.add('is-panning');
 		}
@@ -1743,6 +1805,7 @@ function setupActionWorkflowInteraction(
 		const horizontal = event.shiftKey && event.deltaX === 0;
 		const unitX = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientWidth : 1;
 		const unitY = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+		materializeCanvasPan(viewport);
 		panX -= (horizontal ? event.deltaY : event.deltaX) * unitX;
 		panY -= (horizontal ? 0 : event.deltaY) * unitY;
 		syncCanvasTransform();
@@ -1851,6 +1914,8 @@ function setupActionWorkflowInteraction(
 		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
 		const top = createGraphLayout(currentGroup()).positions.get(selectedNodeId);
 		if (viewport && top !== undefined) {
+			// 显式取景：落到具体平移值后，居中推导不再覆盖它。
+			autoCenterPan = false;
 			panY = viewport.clientHeight / 3 - top * resolveEffectiveZoom();
 			panX = viewport.clientWidth / 2 - (ACTION_NODE.x + ACTION_NODE.width / 2) * resolveEffectiveZoom();
 			syncCanvasTransform();
