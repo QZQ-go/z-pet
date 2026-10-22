@@ -61,7 +61,7 @@ window-chrome.css
 | 侧栏背景 | `--pet-ui-sidebar-bg` | `#fbfbf8` | 设置类 shell 侧栏和低噪音导航区 |
 | Surface | `--pet-ui-surface` | `#ffffff` | 内容面、卡片和表单基础底色 |
 | Strong / soft surface | `--pet-ui-surface-strong` / `--pet-ui-surface-soft` | `#eeeee9` / `#f0f0ec` | hover、inset、选中弱背景和状态 chip |
-| 素材舞台底 | `--pet-ui-surface-media-stage` | 默认 `var(--pet-ui-surface)`（浅色纯白，深色 `#2c302d` 比周围提亮半级） | 角色图片预览、缩略图和画布节点的统一底色；页面不再各自决定素材底 |
+| 素材舞台底 | `--pet-ui-surface-media-stage` | 默认 `var(--pet-ui-surface)`（浅色纯白，深色 `#2c302d` 比周围提亮半级） | 角色图片预览、缩略图、画布节点和聊天态桌宠舞台的统一底色；页面不再各自决定素材底 |
 | 主文本 | `--pet-ui-text` | `#242421` | 标题、正文和主要控件文本 |
 | 弱文本 | `--pet-ui-text-muted` / `--pet-ui-text-subtle` | `rgba(36, 36, 33, 0.66)` / `rgba(36, 36, 33, 0.46)` | 摘要、说明和低频辅助信息 |
 | 边界 | `--pet-ui-border` / `--pet-ui-border-strong` | `rgba(36, 36, 33, 0.09)` / `rgba(36, 36, 33, 0.16)` | hairline、控件边界和 selected 边界 |
@@ -192,7 +192,7 @@ http://localhost:1420/?view=playground&demo=ui-governance&frame=standalone
 - 套组管理保留 active suite toolbar、资源 row list、导入 / 导出和套组状态语义。
 - 动作编辑保留 action group list、preview / inspector、动作字段网格和 picker。
 - 图库保留图片比例、资源 grid / row、preview detail、lock badge 和素材语义。
-- 属性、套组和图库的图片容器共用控制台领域样式 `pet-console-image-preview`，提供轻边界、圆角与右上角操作位置；各页面保留比例和内容布局，菜单按钮沿用 shared primitive。该样式不改变运行时桌宠或动作创作舞台。所有素材舞台（含动作编辑舞台、动作模板详情舞台、Hatch 审阅媒体区、蓝图节点与检查器预览、素材缩略图）的底色统一消费 `--pet-ui-surface-media-stage`，页面不得再各自指定图片底。
+- 属性、套组和图库的图片容器共用控制台领域样式 `pet-console-image-preview`，提供轻边界、圆角与右上角操作位置；各页面保留比例和内容布局，菜单按钮沿用 shared primitive。该样式不改变运行时桌宠或动作创作舞台。所有素材舞台（含动作编辑舞台、动作模板详情舞台、Hatch 审阅媒体区、蓝图节点与检查器预览、素材缩略图）的底色统一消费 `--pet-ui-surface-media-stage`，页面不得再各自指定图片底。同一 token 也覆盖聊天窗口的运行时桌宠舞台（`classic` 右栏与 `rail-stage` 左栏）：舞台与相邻 rail / 工作区分界只靠容器自身 hairline，不再自带灰垫层、顶部渐隐或侧边压暗。
 - 诊断区只保留统一脱敏导出动作；兼容摘要、低频细节和维护信息进入导出物，不作为常驻 UI 模块。
 
 这些真实控制台 section 都应进入统一 workspace scaffold：workspace header 表达当前对象和主操作，status anchor 承接持续状态或空锚点，body 承接 section 自己的业务结构。Scaffold 统一不等于版式统一；各 section 不应重新发明 shell 级 padding、scroll owner、窄窗口导航或大块 summary card，也不应为了套用 lane 把自然的全宽列表或表单硬拆成两栏。

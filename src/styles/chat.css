@@ -420,13 +420,27 @@
 
 /* Always-visible entry to the shared chat-docked pet menu. The classic layout
    shares its top-right corner with the window presence toolbar, so it starts
-   below the titlebar safe area; the rail layout owns that corner itself. */
+   below the titlebar safe area; the rail layout owns that corner itself.
+   图标沿用交互蓝图命令入口的齿轮，默认压成浅色：入口仍然可发现，但不抢舞台重心，
+   hover / focus / 展开时恢复共享 menu-trigger 的对比度。 */
 .pet-chat-companion-stage__menu-trigger {
   position: absolute;
   top: calc(var(--pet-chat-titlebar-safe-top) + 4px);
   right: 12px;
   z-index: 3;
   --pet-ui-menu-trigger-size: 28px;
+  opacity: 0.5;
+}
+
+.pet-chat-companion-stage__menu-trigger:hover:not(:disabled),
+.pet-chat-companion-stage__menu-trigger:focus-visible,
+.pet-chat-companion-stage__menu-trigger[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.pet-chat-companion-stage__menu-trigger svg {
+  width: 16px;
+  height: 16px;
 }
 
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__menu-trigger {
@@ -1610,9 +1624,7 @@
     min-height: 0;
     padding: 12px 16px 16px;
     border-top: 1px solid var(--pet-ui-border);
-    background:
-      linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-text) 3.5%, transparent), transparent 22px),
-      color-mix(in srgb, var(--pet-ui-surface-soft) 76%, var(--pet-ui-bg));
+    background: var(--pet-ui-surface-media-stage);
   }
 
   .pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded {

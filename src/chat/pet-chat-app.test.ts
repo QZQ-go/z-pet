@@ -4214,7 +4214,8 @@ describe("pet-chat-app", () => {
 		expect(menuButton?.getAttribute("aria-haspopup")).toBe("menu");
 		expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
 		expect(menuButton?.hasAttribute("aria-controls")).toBe(false);
-		expect(menuButton?.textContent).toBe("⋯");
+		expect(menuButton?.textContent).toBe("");
+		expect(menuButton?.querySelector("svg")).not.toBeNull();
 
 		// A real pointer click sends mousedown before click; the shell dismiss
 		// handler must not close the menu the button is about to toggle.

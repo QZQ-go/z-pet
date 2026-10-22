@@ -535,7 +535,7 @@ describe('chat styles contract', () => {
       /padding:\s*8px\s+14px\s+16px;/,
       /border-left:\s*0;/,
       /border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+22px\)/,
+      /background:\s*var\(--pet-ui-surface-media-stage\);/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor', [
       /left:\s*var\(--pet-chat-companion-floor-x,\s*50%\);/,
@@ -655,23 +655,22 @@ describe('chat styles contract', () => {
     ]);
   });
 
-  it('derives the companion stage wash, floor and rail-stage chrome from canonical tokens (ZP-2026-0097.5 批次 D)', () => {
-    // companion stage 领域视觉保留：顶部 wash、底部 floor、rail-stage 边线与渐变
-    // 只把 raw 色换成 --pet-ui-* semantic / color-mix，light/dark 自动跟随。
+  it('derives the companion stage surface, floor and rail-stage chrome from canonical tokens (ZP-2026-0097.5 批次 D)', () => {
+    // companion stage 领域视觉保留：底部 floor、rail-stage 边线与舞台底
+    // 只把 raw 色换成 --pet-ui-* semantic / color-mix，light/dark 自动跟随；
+    // 2026-10-22 舞台底与素材舞台统一消费 --pet-ui-surface-media-stage。
     expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage', [
-      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+70%,\s*transparent\),\s*transparent\s+42%\)/,
-      /color-mix\(in srgb,\s*var\(--pet-ui-surface-soft\)\s+76%,\s*var\(--pet-ui-bg\)\)/,
+      /background:\s*var\(--pet-ui-surface-media-stage\);/,
     ]);
-    expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage::before', [
-      /radial-gradient\(180px 130px at 58% 68%,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+58%,\s*transparent\),\s*transparent\s+68%\)/,
-      /linear-gradient\(90deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+28%,\s*transparent\s+72%,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+2\.5%,\s*transparent\)\)/,
-    ]);
+    // 2026-10-22：舞台改用素材舞台白底后，顶部 wash 与侧边压暗垫层一并撤除。
+    expectNoRuleIn(appShellStyles, '.pet-chat-companion-stage::before');
+    expectNoRuleIn(appShellStyles, '.pet-chat-shell[data-chat-companion-presence-folded="true"] .pet-chat-companion-stage::before');
     expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage__floor', [
       /radial-gradient\(ellipse at center,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+16%,\s*transparent\)\s+0%,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+8%,\s*transparent\)\s+42%,\s*transparent\s+72%\)/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage', [
       /border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+22px\)/,
+      /background:\s*var\(--pet-ui-surface-media-stage\);/,
     ]);
     // app-shell 不再携带 raw 色值（布局与 console/chat 外壳 alias 保持不变）。
     expect(appShellStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
