@@ -1,4 +1,4 @@
-import { Pencil, Ellipsis, FlaskConical, Plus } from "lucide";
+import { Pencil, Ellipsis, FlaskConical, Plus, Sparkles } from "lucide";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { describeAiConnectionTestRisk } from "../ai/ai-connection-test-semantics";
 import { getAiCredentialPolicyForSettings, getAiServicePreset } from "../ai/ai-service-preset-catalog";
@@ -130,8 +130,8 @@ export function filterAiModelOverviewRows(rows: readonly AiModelOverviewRow[], f
 		&& (!query || [row.label, row.modelId, row.connectionName, row.serviceName].some((value) => value.toLocaleLowerCase().includes(query))));
 }
 
-export function renderAiSettingsIcon(name: "Pencil" | "Ellipsis" | "FlaskConical" | "Plus"): string {
-	const nodes = { Pencil, Ellipsis, FlaskConical, Plus }[name];
+export function renderAiSettingsIcon(name: "Pencil" | "Ellipsis" | "FlaskConical" | "Plus" | "Sparkles"): string {
+	const nodes = { Pencil, Ellipsis, FlaskConical, Plus, Sparkles }[name];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(" ")} />`).join("")}</svg>`;
 }
 
@@ -140,6 +140,15 @@ function renderFilter(name: string, label: string, options: readonly { value: st
 		<select hidden data-ai-model-filter="${name}" aria-label="${label}">${options.map((option) => `<option value="${escapeHtml(option.value)}" ${option.value === value ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select>
 		${renderSelectMenu({ options, currentValue: value, ariaLabel: label, menuAttribute: `data-ai-model-filter-menu="${name}"` })}
 	</div>`;
+}
+
+function renderAiModelEmpty(filtered: boolean): string {
+	const title = filtered ? "没有匹配的模型" : "尚未添加模型";
+	const hint = filtered ? "调整搜索或来源筛选后再试。" : "把模型加入模型池，聊天时随时切换。";
+	const action = filtered
+		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-model-clear-filters>清除筛选</button>`
+		: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-settings-form-open="create" data-ai-model-empty-add>${renderAiSettingsIcon("Plus")}添加模型</button>`;
+	return `<div class="pet-ui-empty pet-ai-model-empty" data-ai-model-empty>${filtered ? "" : `<span class="pet-ai-model-empty__icon" aria-hidden="true">${renderAiSettingsIcon("Sparkles")}</span>`}<p class="pet-ai-model-empty__title">${title}</p><p class="pet-ai-model-empty__hint">${hint}</p><div class="pet-ai-model-empty__actions">${action}</div></div>`;
 }
 
 export function renderAiModelOverview({ configurations, credentialStore, filters, pending, testing }: {
@@ -164,7 +173,7 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 				<div class="pet-ai-model-more"><button class="pet-ui-icon-button pet-ai-model-tool" type="button" data-ai-model-more ${identity} aria-label="${escapeHtml(`更多操作 ${row.label}`)}" title="更多操作" aria-haspopup="menu" aria-expanded="false">${renderAiSettingsIcon("Ellipsis")}</button><div class="${PET_CONSOLE_UI_CLASSES.menu} pet-ai-model-more__menu" role="menu" hidden><button class="${PET_CONSOLE_UI_CLASSES.menuItem} pet-ui-menu__item--danger" role="menuitem" type="button" data-ai-model-action="delete" ${identity}>删除模型</button></div></div>
 			</div>
 		</div>`;
-	}).join("") : `<div class="pet-ui-empty pet-ai-model-empty" data-ai-model-empty><p><strong>${rows.length ? "没有匹配的模型" : "尚未添加模型"}</strong></p>${rows.length ? '<button class="pet-ui-button pet-ui-button--ghost" type="button" data-ai-model-clear-filters>清除筛选</button>' : "<p>通过右上角「添加模型」把模型加入模型池。</p>"}</div>`;
+	}).join("") : renderAiModelEmpty(rows.length > 0);
 	return `<section class="pet-ai-group pet-ai-model-group" data-ai-model-overview>
 		<div class="pet-ai-group__header"><h2>模型池 <span>${rows.length}</span></h2></div>
 		<div class="pet-ai-group__card pet-ai-model-card">

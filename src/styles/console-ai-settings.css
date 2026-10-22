@@ -399,9 +399,55 @@
   min-width: 0;
 }
 
+/* 模型池空态：卡内居中、零段落边距的紧凑引导；空池时直接承接「添加模型」下一步。 */
 .pet-ai-model-card .pet-ai-model-empty {
+  justify-items: center;
+  gap: 6px;
+  padding: 40px 24px;
   border: 0;
   border-radius: 0;
+  background: transparent;
+  text-align: center;
+}
+
+.pet-ai-model-empty__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-text-subtle);
+}
+
+.pet-ai-model-empty__title {
+  margin: 0;
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pet-ai-model-empty__hint {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pet-ai-model-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pet-ai-model-empty__actions .pet-ui-button {
+  gap: 5px;
 }
 
 .pet-ai-model-row {
