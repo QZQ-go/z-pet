@@ -25,6 +25,7 @@
 - [AI 可触发动作目录与动态 Tool Call 草案](./ai-callable-action-catalog-dynamic-tool-call.md)
 - [AI 动作 Sidecar 双流 Hook 草案](./ai-action-sidecar-dual-stream-hook.md)
 - [聊天窗口外置桌宠陪伴草案](./chat-window-external-pet-companion.md)
+- [z-pet 应用图标概念稿](./app-icon-concepts/README.md)
 
 ## 已提升的方案
 

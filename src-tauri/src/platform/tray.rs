@@ -141,6 +141,28 @@ pub(crate) fn refresh_system_presence_tray_menu<R: Runtime>(
     Ok(())
 }
 
+/// macOS draws the tray icon as a template image, where only the alpha channel
+/// matters. The bundled app icon is a full-bleed squircle, so reusing it here
+/// would paint a solid rounded square into the menu bar; the dedicated glyph
+/// keeps the cat-TV silhouette readable at the 18pt height macOS scales it to.
+#[cfg(target_os = "macos")]
+fn tray_template_icon() -> Option<Image<'static>> {
+    match Image::from_bytes(include_bytes!("../../icons/tray-icon.png")) {
+        Ok(icon) => Some(icon),
+        Err(error) => {
+            eprintln!("Failed to load the tray template icon: {error}");
+            None
+        }
+    }
+}
+
+/// Windows and Linux draw the tray icon as-is, where the app icon is the
+/// conventional and better-contrasting choice on both light and dark taskbars.
+#[cfg(not(target_os = "macos"))]
+fn tray_template_icon() -> Option<Image<'static>> {
+    None
+}
+
 pub(crate) fn setup_system_presence_tray<R: Runtime>(
     manager: &impl Manager<R>,
     default_icon: Option<Image<'_>>,
@@ -164,7 +186,7 @@ pub(crate) fn setup_system_presence_tray<R: Runtime>(
             }
         });
 
-    if let Some(icon) = default_icon {
+    if let Some(icon) = tray_template_icon().or(default_icon) {
         tray = tray.icon(icon);
     }
 

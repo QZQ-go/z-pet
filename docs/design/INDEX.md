@@ -11,6 +11,7 @@
 - 用户认可的 AI 设置、交互蓝图、快捷键风格与代码地图：先看 `ui-reference-surfaces.md`
 - 共享 UI token / shell / primitive / 组件状态检查台：对应 `ui-governance.md`
 - 当前 UI 最高层产品气质、参考组合和逐页治理原则：对应 `ui-north-star.md`
+- 应用图标与系统托盘图标的视觉事实、资产职责和重建方式：对应 `app-icon.md`
 - Agent 做 UI 前的开工契约、现代简约原则、参考选择与交互质量要求：对应 `ui-agent-contract.md`
 - 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
 - 桌宠动作创作入口收敛、编排工作区、线路与节点交互：先进入 `action-orchestration-workspace/README.md`、`action-orchestration-workspace/authoring-convergence-principles.md` 与 `action-orchestration-workspace/INDEX.md`
@@ -72,6 +73,17 @@ ComfyUI 式桌宠动作编排工作区的专门设计空间。
 - 规定色彩和 token 应从 `z-pet` 自身产品气质反推，不再默认继承 Apple Blue
 - 给出控制台、Hatch / 动作编辑、图库 / 套组、聊天窗口、主桌宠 / 右键菜单的 surface 方向
 - 固定逐页治理流程和全局禁止模式
+
+### [app-icon.md](./app-icon.md)
+
+已应用的打包图标与系统托盘图标的资产规范。
+
+主要内容：
+
+- 记录「猫娘小电视」的图形构成与深墨配色，以及白色 squircle 底板的作用
+- 区分图标美术源、`tauri icon` 打包输入、托盘字形和平台产物各自的职责
+- 固定底板合成参数与托盘字形的子路径取舍
+- 给出改动图形后重建各平台产物的步骤与已知副作用
 
 ### [history/apple-inspired-design-reference.md](./history/apple-inspired-design-reference.md)
 
