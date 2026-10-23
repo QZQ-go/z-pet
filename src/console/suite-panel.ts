@@ -1578,12 +1578,18 @@ function renderHatchPackageReviewPersona(
 ): string {
 	const traitsDraft = createPetTraitsDraftFromPersona(persona);
 	const personaName = traitsDraft.name.trim() || suiteName;
-	const identityBrief = traitsDraft.identityBrief.trim();
-	const soulPrompt = traitsDraft.soulPrompt.trim();
+	const shortDescription = traitsDraft.shortDescription.trim();
+	const coreTraits = traitsDraft.coreTraits.trim();
+	const relationshipToUser = traitsDraft.relationshipToUser.trim();
+	const tone = traitsDraft.tone.trim();
+	const catchphrases = traitsDraft.catchphrases.trim();
+	const personaVoiceLength = [coreTraits, relationshipToUser, tone, catchphrases]
+		.join("")
+		.length;
 	const summaryParts = [
 		personaName,
-		identityBrief ? `身份简介 ${identityBrief.length} 字` : "",
-		soulPrompt ? `性格与语气 ${soulPrompt.length} 字` : "",
+		shortDescription ? `身份简介 ${shortDescription.length} 字` : "",
+		personaVoiceLength > 0 ? `性格与语气 ${personaVoiceLength} 字` : "",
 	].filter(Boolean);
 
 	return `
@@ -1603,15 +1609,30 @@ function renderHatchPackageReviewPersona(
 								<dt>名字</dt>
 								<dd>${escapeHtml(personaName)}</dd>
 							</div>
-							${identityBrief ? `
+							${shortDescription ? `
 							<div>
 								<dt>身份简介</dt>
-								<dd>${escapeHtml(identityBrief)}</dd>
+								<dd>${escapeHtml(shortDescription)}</dd>
 							</div>` : ""}
-							${soulPrompt ? `
+							${coreTraits ? `
 							<div class="pet-console-hatch-review__persona-soul">
-								<dt>性格与语气</dt>
-								<dd>${escapeHtml(soulPrompt)}</dd>
+								<dt>性格</dt>
+								<dd>${escapeHtml(coreTraits)}</dd>
+							</div>` : ""}
+							${relationshipToUser ? `
+							<div>
+								<dt>与用户的关系</dt>
+								<dd>${escapeHtml(relationshipToUser)}</dd>
+							</div>` : ""}
+							${tone ? `
+							<div>
+								<dt>语气</dt>
+								<dd>${escapeHtml(tone)}</dd>
+							</div>` : ""}
+							${catchphrases ? `
+							<div>
+								<dt>口癖</dt>
+								<dd>${escapeHtml(catchphrases)}</dd>
 							</div>` : ""}
 						</dl>
 						<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>

@@ -128,10 +128,10 @@ describe("traits-panel", () => {
 			'[data-traits-setting="name"]',
 		);
 		const identityInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="identityBrief"]',
+			'[data-traits-setting="shortDescription"]',
 		);
 		const soulInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="soulPrompt"]',
+			'[data-traits-setting="coreTraits"]',
 		);
 		const preferenceInput = root.querySelector<HTMLTextAreaElement>(
 			'[data-traits-setting="memorySummary"]',
@@ -176,10 +176,10 @@ describe("traits-panel", () => {
 			root.querySelector('[data-traits-read-value="name"]')?.textContent,
 		).toContain("阿桃");
 		expect(
-			root.querySelector('[data-traits-read-value="identityBrief"]')?.textContent,
+			root.querySelector('[data-traits-read-value="shortDescription"]')?.textContent,
 		).toContain("一只桃子味的桌面陪伴者。");
 		expect(
-			root.querySelector('[data-traits-read-value="soulPrompt"]')?.textContent,
+			root.querySelector('[data-traits-read-value="coreTraits"]')?.textContent,
 		).toContain("温柔但会接梗");
 
 		const savedPreferences = readSandboxPreferences(storage);
@@ -243,7 +243,7 @@ describe("traits-panel", () => {
 			expect.stringContaining("名称：猫娘小Z"),
 		);
 		expect(writeText.mock.calls[0]?.[0]).toContain("身份简介：");
-		expect(writeText.mock.calls[0]?.[0]).toContain("灵魂设定：");
+		expect(writeText.mock.calls[0]?.[0]).toContain("性格：");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "已复制人设",
 			message: "可以粘贴到聊天、提示词或备份文档里。",
@@ -283,7 +283,7 @@ describe("traits-panel", () => {
 		openTraitsPanel(root);
 
 		const soulValue = root.querySelector<HTMLElement>(
-			'[data-traits-read-value="soulPrompt"]',
+			'[data-traits-read-value="coreTraits"]',
 		);
 		expect(soulValue?.textContent).not.toMatch(/\.\.\.$/u);
 		expect(soulValue?.textContent).toContain("先给有用结论");
@@ -310,7 +310,7 @@ describe("traits-panel", () => {
 		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')
 			?.click();
 		const soulInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="soulPrompt"]',
+			'[data-traits-setting="coreTraits"]',
 		);
 		if (!soulInput) {
 			throw new Error("Expected soul prompt input to mount");
@@ -466,7 +466,7 @@ describe("traits-panel", () => {
 			.toBeGreaterThanOrEqual(1);
 	});
 
-	it("folds existing sectioned AI persona data into compact editable text", async () => {
+	it("writes only the edited field and keeps author example lines intact", async () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 		await seedSandboxPreferences(storage, {
@@ -477,14 +477,11 @@ describe("traits-panel", () => {
 					schemaVersion: 1,
 					identity: {
 						name: "夜巡狐",
-						species: "狐狸",
-						role: "夜间巡逻员",
 						shortDescription: "总是在夜里守着桌面的机灵小狐狸。",
 					},
 					soul: {
 						coreTraits: ["机灵", "轻微毒舌"],
 						relationshipToUser: "把用户当作一起巡逻的搭档。",
-						boundaries: ["不假装能读取本机文件", "不替用户做危险决定"],
 					},
 					speechStyle: {
 						tone: "轻快、警觉、偶尔吐槽",
@@ -493,11 +490,6 @@ describe("traits-panel", () => {
 							"我刚刚绕桌面巡了一圈，一切安全。",
 							"要不要休息一下？",
 						],
-					},
-					behaviorHints: {
-						preferredEmotions: ["curious", "happy"],
-						actionBiases: ["巡逻时更常看向屏幕", "开心时摇尾巴"],
-						responseLength: "short",
 					},
 					memorySummary: "用户喜欢被叫队长。",
 				},
@@ -511,57 +503,116 @@ describe("traits-panel", () => {
 
 		openTraitsPanel(root);
 
-		const identityInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="identityBrief"]',
-		);
-		const soulInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="soulPrompt"]',
-		);
-		const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="memorySummary"]',
-		);
+		const fieldValue = (field: string): string | undefined =>
+			root.querySelector<HTMLTextAreaElement>(`[data-traits-setting="${field}"]`)?.value;
 
-		if (
-			!identityInput ||
-			!soulInput ||
-			!memorySummaryInput
-		) {
-			throw new Error("Expected compact persona fields to mount");
+		// 每个输入只承载一个字段，不再折叠成带前缀的一段文本。
+		expect(fieldValue("shortDescription")).toBe("总是在夜里守着桌面的机灵小狐狸。");
+		expect(fieldValue("coreTraits")).toBe("机灵\n轻微毒舌");
+		expect(fieldValue("relationshipToUser")).toBe("把用户当作一起巡逻的搭档。");
+		expect(fieldValue("tone")).toBe("轻快、警觉、偶尔吐槽");
+		expect(fieldValue("catchphrases")).toBe("巡逻开始\n尾巴雷达启动");
+		expect(fieldValue("memorySummary")).toBe("用户喜欢被叫队长。");
+		expect(root.querySelector('[data-traits-setting="exampleLines"]')).toBeNull();
+
+		// 作者产出的示例台词在只读折叠区可见。
+		const exampleBodies = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-traits-example-lines]"),
+		);
+		expect(exampleBodies.length).toBeGreaterThan(0);
+		expect(
+			exampleBodies.some((body) =>
+				body.textContent?.includes("我刚刚绕桌面巡了一圈，一切安全。"),
+			),
+		).toBe(true);
+
+		// 只改名称：其余字段与示例台词必须逐字保留。
+		const nameInput = root.querySelector<HTMLInputElement>(
+			'[data-traits-setting="name"]',
+		);
+		if (!nameInput) {
+			throw new Error("Expected traits name input to mount");
 		}
-
-		expect(identityInput.value).toBe(
-			"狐狸；夜间巡逻员；总是在夜里守着桌面的机灵小狐狸。",
-		);
-		expect(soulInput.value).toContain("机灵");
-		expect(soulInput.value).toContain("与用户关系：把用户当作一起巡逻的搭档。");
-		expect(soulInput.value).toContain("边界：不假装能读取本机文件");
-		expect(soulInput.value).toContain("说话风格：轻快、警觉、偶尔吐槽");
-		expect(soulInput.value).toContain("口癖：巡逻开始");
-		expect(soulInput.value).toContain("示例：我刚刚绕桌面巡了一圈，一切安全。");
-		expect(soulInput.value).toContain("偏好情绪：curious");
-		expect(soulInput.value).toContain("动作倾向：开心时摇尾巴");
-		expect(soulInput.value).toContain("回复长短：short");
-		expect(memorySummaryInput.value).toBe("用户喜欢被叫队长。");
-
-		identityInput.value = "一只喜欢巡逻的桌面狐狸。";
-		soulInput.value = "轻快、警觉、偶尔吐槽\n把用户当作巡逻搭档";
-		memorySummaryInput.value = "用户喜欢被叫队长。";
-		identityInput.dispatchEvent(new Event("input", { bubbles: true }));
-		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
-		memorySummaryInput.dispatchEvent(new Event("input", { bubbles: true }));
+		nameInput.value = "夜巡狐!";
+		nameInput.dispatchEvent(new Event("input", { bubbles: true }));
 
 		await flushMicrotasks(12);
-		const savedPreferences = readSandboxPreferences(storage);
-		expect(savedPreferences.aiPersona).toMatchObject({
+		const savedPersona = readSandboxPreferences(storage).aiPersona;
+		expect(savedPersona).toMatchObject({
 			identity: {
-				name: "夜巡狐",
-				shortDescription: "一只喜欢巡逻的桌面狐狸。",
+				name: "夜巡狐!",
+				shortDescription: "总是在夜里守着桌面的机灵小狐狸。",
 			},
-			soul: { coreTraits: ["轻快、警觉、偶尔吐槽", "把用户当作巡逻搭档"] },
+			soul: {
+				coreTraits: ["机灵", "轻微毒舌"],
+				relationshipToUser: "把用户当作一起巡逻的搭档。",
+			},
+			speechStyle: {
+				tone: "轻快、警觉、偶尔吐槽",
+				catchphrases: ["巡逻开始", "尾巴雷达启动"],
+				exampleLines: [
+					"我刚刚绕桌面巡了一圈，一切安全。",
+					"要不要休息一下？",
+				],
+			},
 			memorySummary: "用户喜欢被叫队长。",
 		});
-		expect(savedPreferences.suiteLibrary.suites[0]?.aiPersona).toEqual(
-			savedPreferences.aiPersona,
+		expect(savedPersona).not.toHaveProperty("behaviorHints");
+		expect(readSandboxPreferences(storage).suiteLibrary.suites[0]?.aiPersona).toEqual(
+			savedPersona,
+		);
+	});
+
+	it("refuses an over-limit draft and rolls it back when leaving edit mode", async () => {
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			aiPersona: {
+				schemaVersion: 1,
+				identity: { name: "夜巡狐" },
+				soul: { coreTraits: ["机灵"] },
+				speechStyle: { tone: "" },
+			},
+		});
+		const root = document.createElement("div");
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openTraitsPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
+
+		const soulInput = root.querySelector<HTMLTextAreaElement>(
+			'[data-traits-setting="coreTraits"]',
+		);
+		if (!soulInput) {
+			throw new Error("Expected core traits input to mount");
+		}
+		const soulError = root.querySelector<HTMLElement>(
+			'[data-traits-field-error="coreTraits"]',
+		);
+
+		soulInput.value = "一\n二\n三\n四\n五\n六\n七";
+		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		// 超限拒绝保存：输入保留、就地报错、不写盘。
+		expect(soulInput.value).toContain("七");
+		expect(soulError?.hidden).toBe(false);
+		expect(soulError?.textContent).toContain("最多 6 条");
+		expect(readSandboxPreferences(storage).aiPersona?.soul.coreTraits).toEqual(["机灵"]);
+
+		// 退出编辑模式时非法草稿回滚为已持久化的值。
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="done"]')?.click();
+		await flushMicrotasks(12);
+		expect(soulInput.value).toBe("机灵");
+		expect(soulError?.hidden).toBe(true);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "修改未保存" }),
 		);
 	});
 

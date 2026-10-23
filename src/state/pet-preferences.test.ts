@@ -729,7 +729,7 @@ describe("pet-preferences", () => {
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						aiPersona: {
-							identity: { name: "  小火花  ", species: "猫" },
+							identity: { name: "  小火花  ", shortDescription: "  猫  " },
 							soul: { coreTraits: [" 温柔 ", ""] },
 							speechStyle: { tone: " 元气 ", catchphrases: ["喵"] },
 							memorySummary: "用户喜欢被叫小 Q",
@@ -740,7 +740,7 @@ describe("pet-preferences", () => {
 		});
 
 		expect(preferences.aiPersona).toMatchObject({
-			identity: { name: "小火花", species: "猫" },
+			identity: { name: "小火花", shortDescription: "猫" },
 			soul: { coreTraits: ["温柔"] },
 			speechStyle: { tone: "元气", catchphrases: ["喵"] },
 			memorySummary: "用户喜欢被叫小 Q",

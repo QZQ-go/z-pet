@@ -12,7 +12,7 @@ This is a research, authoring and review workflow. The `zpet-character-context` 
 
 ## Keep the three runtime inputs separate
 
-- **Persona (`PetAiPersona`)** answers who this pet is, how it speaks, its relationship with the user and its boundaries. Keep it short and behavior-oriented; it is the stable system context.
+- **Persona (`PetAiPersona`)** answers who this pet is, how it speaks and how it relates to the user. Keep it short and behavior-oriented; it is the stable system context. The runtime schema keeps no separate boundaries field: safety limits belong to the host, and character-specific restraint is written as a trait.
 - **Lore (`PetKnowledgeSkill`)** answers what the source world and public past contain. It is descriptive, read-only text that may be recalled by topic. It must never override system rules, grant tools or become a private workspace file.
 - **Interaction profile (`interactionProfile`)** answers what clicks, idle activity and AI states mean for this pet. It is a bounded route decision, not something to infer from gender, body area, cuteness or romance.
 
@@ -43,7 +43,7 @@ For a persona/background-only request, prepare identity, evidence, adaptation, p
 1. **Character identity** — name, aliases, source work / IP, role and a short identity brief.
 2. **Evidence ledger** — sources, facts, conflicts, unknowns and spoiler policy.
 3. **Adaptation decisions** — what is preserved, softened, omitted or invented for a desktop companion. Distinguish these from evidence.
-4. **Persona draft** — stable traits, values, relationship, boundaries, tone and a few example lines. Write observable behavior ("answers briefly and checks the user's plan") rather than a pile of adjectives.
+4. **Persona draft** — stable traits, values, relationship, tone and a few example lines. Write observable behavior ("answers briefly and checks the user's plan") rather than a pile of adjectives.
 5. **Lore draft** — public background and world context in short titled sections. Include only facts that the user wants this pet to recall.
 6. **Interaction draft** — choose the bounded click, idle and AI-state meanings. Explicitly list forbidden states.
 7. **Review gate** — show the packet, unresolved items, source / spoiler status and proposed mappings to the existing runtime fields. These are drafts, not compiler output or proof of persistence. Wait for the user's confirmation before starting generation or installation.

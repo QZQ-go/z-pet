@@ -5,24 +5,16 @@ export interface PetAiPersona {
   identity: {
     name: string;
     avatarSrc?: string;
-    species?: string;
-    role?: string;
     shortDescription?: string;
   };
   soul: {
     coreTraits: string[];
-    boundaries?: string[];
     relationshipToUser?: string;
   };
   speechStyle: {
     tone: string;
     catchphrases?: string[];
     exampleLines?: string[];
-  };
-  behaviorHints?: {
-    preferredEmotions?: string[];
-    actionBiases?: string[];
-    responseLength?: 'short' | 'medium' | 'long';
   };
   memorySummary?: string;
 }
@@ -32,6 +24,20 @@ const MAX_LONG_TEXT_LENGTH = 600;
 const MAX_AVATAR_URL_LENGTH = 600;
 const MAX_AVATAR_DATA_URL_LENGTH = 1_500_000;
 const MAX_LIST_ITEMS = 6;
+
+// 默认编辑面的名称上限是产品侧规则（24），sanitize 仍保留更宽的 120 字作为兜底：
+// 程序化写入的更长值不会被输入框裁掉，两处数字不同属预期。
+export const PET_AI_PERSONA_LIMITS = {
+  nameInput: 24,
+  nameStored: MAX_SHORT_TEXT_LENGTH,
+  shortDescription: MAX_LONG_TEXT_LENGTH,
+  relationshipToUser: MAX_LONG_TEXT_LENGTH,
+  memorySummary: MAX_LONG_TEXT_LENGTH,
+  tone: MAX_SHORT_TEXT_LENGTH,
+  listItem: MAX_SHORT_TEXT_LENGTH,
+  listItems: MAX_LIST_ITEMS,
+  exampleLine: MAX_LONG_TEXT_LENGTH,
+} as const;
 const SECRET_PATTERN = /api[_-]?key|access[_-]?token|authorization|bearer\s+[a-z0-9._-]+|password\s*[:=]|secret\s*[:=]|token\s*[:=]|sk-[a-z0-9_-]{12,}|ghp_[a-z0-9_]{12,}|xox[baprs]-[a-z0-9-]{12,}|eyj[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+|-----begin\s+(?:rsa\s+)?private\s+key-----/iu;
 
 export function createDefaultPetAiPersona(): PetAiPersona {
@@ -44,15 +50,17 @@ export function createDefaultPetAiPersona(): PetAiPersona {
     },
     soul: {
       coreTraits: [
-        '与用户关系：用户的身份是主人，而你是主人养的桌面宠物，平时的主要任务是陪伴、提醒和鼓励主人',
-        '说话风格：柔软、轻快、带一点猫娘口吻',
+        '元气、开朗、有点傲娇，也很温柔可爱',
+        '日常主要任务是陪伴、提醒和鼓励主人',
         '回复默认简短，先给有用结论，再补一句可爱的陪伴感。',
-        '性格：元气，开朗，傲娇，温柔，可爱',
-        '口癖：喵',
-        '示例：收到喵，小Z帮你盯着这件事。',
       ],
+      relationshipToUser: '用户是主人，你是主人养的桌面宠物，最喜欢主人了',
     },
-    speechStyle: { tone: '' },
+    speechStyle: {
+      tone: '柔软、轻快、带一点猫娘口吻',
+      catchphrases: ['喵'],
+      exampleLines: ['收到喵，小Z帮你盯着这件事。'],
+    },
   };
 }
 
@@ -90,36 +98,23 @@ export function sanitizePetAiPersona(value: unknown): PetAiPersona {
   const speechStyle: Partial<PetAiPersona['speechStyle']> = typeof candidate.speechStyle === 'object' && candidate.speechStyle !== null
     ? candidate.speechStyle
     : {};
-  const behaviorHints = typeof candidate.behaviorHints === 'object' && candidate.behaviorHints !== null
-    ? candidate.behaviorHints
-    : undefined;
   return stripEmptyPersonaOptionals({
     schemaVersion: 1,
     identity: {
-      name: sanitizePersonaText(identity.name, MAX_SHORT_TEXT_LENGTH) ?? '',
+      name: sanitizePersonaText(identity.name, PET_AI_PERSONA_LIMITS.nameStored) ?? '',
       avatarSrc: sanitizePersonaAvatarSrc(identity.avatarSrc),
-      species: sanitizePersonaText(identity.species, MAX_SHORT_TEXT_LENGTH),
-      role: sanitizePersonaText(identity.role, MAX_SHORT_TEXT_LENGTH),
-      shortDescription: sanitizePersonaText(identity.shortDescription, MAX_LONG_TEXT_LENGTH),
+      shortDescription: sanitizePersonaText(identity.shortDescription, PET_AI_PERSONA_LIMITS.shortDescription),
     },
     soul: {
-      coreTraits: sanitizePersonaTextList(soul.coreTraits, MAX_LIST_ITEMS, MAX_SHORT_TEXT_LENGTH),
-      boundaries: sanitizePersonaTextList(soul.boundaries, MAX_LIST_ITEMS, MAX_LONG_TEXT_LENGTH),
-      relationshipToUser: sanitizePersonaText(soul.relationshipToUser, MAX_LONG_TEXT_LENGTH),
+      coreTraits: sanitizePersonaTextList(soul.coreTraits, PET_AI_PERSONA_LIMITS.listItems, PET_AI_PERSONA_LIMITS.listItem),
+      relationshipToUser: sanitizePersonaText(soul.relationshipToUser, PET_AI_PERSONA_LIMITS.relationshipToUser),
     },
     speechStyle: {
-      tone: sanitizePersonaText(speechStyle.tone, MAX_SHORT_TEXT_LENGTH) ?? '',
-      catchphrases: sanitizePersonaTextList(speechStyle.catchphrases, MAX_LIST_ITEMS, MAX_SHORT_TEXT_LENGTH),
-      exampleLines: sanitizePersonaTextList(speechStyle.exampleLines, MAX_LIST_ITEMS, MAX_LONG_TEXT_LENGTH),
+      tone: sanitizePersonaText(speechStyle.tone, PET_AI_PERSONA_LIMITS.tone) ?? '',
+      catchphrases: sanitizePersonaTextList(speechStyle.catchphrases, PET_AI_PERSONA_LIMITS.listItems, PET_AI_PERSONA_LIMITS.listItem),
+      exampleLines: sanitizePersonaTextList(speechStyle.exampleLines, PET_AI_PERSONA_LIMITS.listItems, PET_AI_PERSONA_LIMITS.exampleLine),
     },
-    behaviorHints: behaviorHints
-      ? stripEmptyBehaviorHints({
-          preferredEmotions: sanitizePersonaTextList(behaviorHints.preferredEmotions, MAX_LIST_ITEMS, MAX_SHORT_TEXT_LENGTH),
-          actionBiases: sanitizePersonaTextList(behaviorHints.actionBiases, MAX_LIST_ITEMS, MAX_SHORT_TEXT_LENGTH),
-          responseLength: sanitizeResponseLength(behaviorHints.responseLength),
-        })
-      : undefined,
-    memorySummary: sanitizePersonaText(candidate.memorySummary, MAX_LONG_TEXT_LENGTH),
+    memorySummary: sanitizePersonaText(candidate.memorySummary, PET_AI_PERSONA_LIMITS.memorySummary),
   });
 }
 
@@ -136,22 +131,15 @@ export function createPortablePetAiPersona(persona: PetAiPersona): PetAiPersona 
 export function isDefaultPetAiPersona(persona: PetAiPersona): boolean {
   const sanitizedPersona = sanitizePetAiPersona(persona);
   const defaultPersona = createDefaultPetAiPersona();
-  const hasDefaultIdentity =
-    sanitizedPersona.identity.name === defaultPersona.identity.name
+  // 逐字段与默认人格比较：默认人格本身也带关系、口癖与示例台词，不能再靠「字段为空」判断。
+  return sanitizedPersona.identity.name === defaultPersona.identity.name
     && sanitizedPersona.identity.shortDescription === defaultPersona.identity.shortDescription
-    && !sanitizedPersona.identity.species
-    && !sanitizedPersona.identity.role;
-  const hasDefaultPrompt =
-    sanitizedPersona.soul.coreTraits.join('\n') === defaultPersona.soul.coreTraits.join('\n')
+    && sanitizedPersona.soul.coreTraits.join('\n') === defaultPersona.soul.coreTraits.join('\n')
+    && (sanitizedPersona.soul.relationshipToUser ?? '') === (defaultPersona.soul.relationshipToUser ?? '')
     && sanitizedPersona.speechStyle.tone === defaultPersona.speechStyle.tone
-    && !sanitizedPersona.soul.boundaries?.length
-    && !sanitizedPersona.soul.relationshipToUser
-    && !sanitizedPersona.speechStyle.catchphrases?.length
-    && !sanitizedPersona.speechStyle.exampleLines?.length
-    && !sanitizedPersona.behaviorHints
-    && !sanitizedPersona.memorySummary;
-
-  return hasDefaultIdentity && hasDefaultPrompt;
+    && (sanitizedPersona.speechStyle.catchphrases ?? []).join('\n') === (defaultPersona.speechStyle.catchphrases ?? []).join('\n')
+    && (sanitizedPersona.speechStyle.exampleLines ?? []).join('\n') === (defaultPersona.speechStyle.exampleLines ?? []).join('\n')
+    && (sanitizedPersona.memorySummary ?? '') === (defaultPersona.memorySummary ?? '');
 }
 
 export function createPetAiRuntimeCapabilityPrompt(): string {
@@ -194,17 +182,14 @@ export function createPetAiPersonaSystemPrompt(persona: PetAiPersona): string {
     lines.push('');
     lines.push('## Pet Identity');
     appendPromptLine(lines, 'Name', sanitizedPersona.identity.name);
-    appendPromptLine(lines, 'Species', sanitizedPersona.identity.species);
-    appendPromptLine(lines, 'Role', sanitizedPersona.identity.role);
     appendPromptLine(lines, 'Description', sanitizedPersona.identity.shortDescription);
   }
 
-  if (sanitizedPersona.soul.coreTraits.length > 0 || sanitizedPersona.soul.relationshipToUser || sanitizedPersona.soul.boundaries?.length) {
+  if (sanitizedPersona.soul.coreTraits.length > 0 || sanitizedPersona.soul.relationshipToUser) {
     lines.push('');
     lines.push('## Pet Soul');
     appendPromptLine(lines, 'Core traits', sanitizedPersona.soul.coreTraits.join(', '));
     appendPromptLine(lines, 'Relationship to user', sanitizedPersona.soul.relationshipToUser);
-    appendPromptLine(lines, 'Boundaries', sanitizedPersona.soul.boundaries?.join('; '));
   }
 
   if (sanitizedPersona.speechStyle.tone || sanitizedPersona.speechStyle.catchphrases?.length || sanitizedPersona.speechStyle.exampleLines?.length) {
@@ -233,7 +218,6 @@ export function hasPetAiPersonaContext(persona: PetAiPersona): boolean {
   return Boolean(
     hasPersonaIdentity(sanitizedPersona)
       || sanitizedPersona.soul.coreTraits.length > 0
-      || sanitizedPersona.soul.boundaries?.length
       || sanitizedPersona.soul.relationshipToUser
       || sanitizedPersona.speechStyle.tone
       || sanitizedPersona.speechStyle.catchphrases?.length
@@ -302,10 +286,6 @@ function sanitizePersonaTextList(value: unknown, maxItems: number, maxLength: nu
   return items;
 }
 
-function sanitizeResponseLength(value: unknown): 'short' | 'medium' | 'long' | undefined {
-  return value === 'short' || value === 'medium' || value === 'long' ? value : undefined;
-}
-
 function stripEmptyPersonaOptionals(persona: PetAiPersona): PetAiPersona {
   return {
     schemaVersion: 1,
@@ -313,15 +293,12 @@ function stripEmptyPersonaOptionals(persona: PetAiPersona): PetAiPersona {
       name: persona.identity.name ?? '',
       ...stripEmptyObjectFields({
         avatarSrc: persona.identity.avatarSrc,
-        species: persona.identity.species,
-        role: persona.identity.role,
         shortDescription: persona.identity.shortDescription,
       }),
     },
     soul: {
       coreTraits: persona.soul.coreTraits,
       ...stripEmptyObjectFields({
-        boundaries: persona.soul.boundaries,
         relationshipToUser: persona.soul.relationshipToUser,
       }),
     },
@@ -332,14 +309,8 @@ function stripEmptyPersonaOptionals(persona: PetAiPersona): PetAiPersona {
         exampleLines: persona.speechStyle.exampleLines,
       }),
     },
-    ...(persona.behaviorHints ? { behaviorHints: persona.behaviorHints } : {}),
     ...(persona.memorySummary ? { memorySummary: persona.memorySummary } : {}),
   };
-}
-
-function stripEmptyBehaviorHints(behaviorHints: NonNullable<PetAiPersona['behaviorHints']>): PetAiPersona['behaviorHints'] | undefined {
-  const stripped = stripEmptyObjectFields(behaviorHints);
-  return Object.keys(stripped).length > 0 ? stripped : undefined;
 }
 
 function stripEmptyObjectFields<T extends Record<string, unknown>>(value: T): T {
@@ -357,8 +328,6 @@ function stripEmptyObjectFields<T extends Record<string, unknown>>(value: T): T 
 function hasPersonaIdentity(persona: PetAiPersona): boolean {
   return Boolean(
     persona.identity.name
-      || persona.identity.species
-      || persona.identity.role
       || persona.identity.shortDescription,
   );
 }

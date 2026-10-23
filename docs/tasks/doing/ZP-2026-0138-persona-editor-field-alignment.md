@@ -13,7 +13,7 @@ Related: ZP-2026-0135, ZP-2026-0130
 
 ## 当前交接摘要
 
-2026-10-23 已确认新的编辑面结构与全部字段处置，产品说明与作者指导的方向表述已同批更新，代码尚未改动。数据前提当天重建并已恢复：原核实读的是 **mymac** 的 canonical；新机 **mbp**（本仓库当前工作机）的 AppLocalData 是迁移后 19:47 新建的空状态，21:10 导入 1.1.2 的两套桌宠后 canonical rev3，「Q版流萤」「Q版甘雨」均带 `species` / `role` / `boundaries` / `behaviorHints` 真实内容与 4 条日常样例。下一步是按「字段处置」实现编辑面与 schema 清理（迁移对象为两个套组），并在实现同批回填架构文档。2026-10-23 另确认两项实现决策：`exampleLines` 只读展示落在属性页折叠区；超限采用「拒绝保存，不禁止输入」模型（见「超限校验模型」）。建议实施顺序：备份 `state/` → 停止破坏性保存 → 迁移 canonical 与字段删除同一批落地 → 编辑面 → 文档回填。
+2026-10-23 已按批准的串行顺序实施：归档旧包 → 备份 `state/` → 代码改动与 canonical 迁移同一批落地 → 文档回填。属性页现为 5 块 / 8 个输入、每输入只写一个字段，`species` / `role` / `boundaries` / `behaviorHints` 已从 schema、sanitize、默认判断、prompt 组装、投影与测试中移除，mbp 两个套组的内容已迁移（`species` / `role` → 身份简介，`boundaries` → 语气），`exampleLines` 进入属性页只读折叠区。`npm test`（365 文件 / 4864 通过）、`npm run build`、`npm run docs:check`、`git diff --check` 均通过。剩余：三档视口的视觉核对与 `exampleLines` 正文人工确认（见验收）。2026-10-23 另确认两项实现决策：`exampleLines` 只读展示落在属性页折叠区；超限采用「拒绝保存，不禁止输入」模型（见「超限校验模型」）。维护者已批准按下列顺序**串行**执行，不并行拆任务（`src/console/persona.ts` 被保存路径与渲染路径共用，并行会在同一批文件互相覆盖）：**归档旧包 → 备份 `state/` → 止血与 schema 清理（迁移同一批落地）→ 编辑面与折叠区 → 文档回填**。折叠区的渲染位置（只读视图与编辑模式都渲染、默认收起）与名称上限方案（UI 24 / sanitize 120 兜底）已按本任务的建议确认。
 
 ## 目标
 
@@ -79,7 +79,7 @@ Related: ZP-2026-0135, ZP-2026-0130
 
 ## 需要一并处理的内容质量
 
-`exampleLines` 字段保留。原先记录的「6 条标志性台词（含战斗口号）」来自 2026-09-24 / 10-01 的 NAS 旧包；ZP-2026-0135 的调优已把打包源推进到 1.1.2，两个角色各 4 条日常样例（流萤 11 / 23 / 19 / 25 字，甘雨 12 / 20 / 21 / 19 字），`catchphrases` 同时清空，mbp 导入的就是这一版。本项因此从「待清理内容」变成「锁定导入来源」：唯一合法来源是 [local/zpet-restore-1.1.2/](../../../local/zpet-restore-1.1.2)（v1.1.2，4 条样例、`catchphrases` 0、`memorySummary` 0）。同机另有两处 6 条样例的旧包：`local/` 根目录的 `Q版流萤.zpet` / `Q版流萤-lore.zpet`（v1.1.1）与 [local/zpet-restore/](../../../local/zpet-restore)（v1.1.0 / v1.1.1，含 26 / 28 字私人 `memorySummary`）；导入它们会把已清理内容回退并把私人记忆带回。建议实现前把这两处移入归档目录或改名标注为不可导入，避免顺手点错。字段保留与内容清理仍是两件事，本任务负责前者，后者已由 1.1.2 打包源承担。
+`exampleLines` 字段保留。原先记录的「6 条标志性台词（含战斗口号）」来自 2026-09-24 / 10-01 的 NAS 旧包；ZP-2026-0135 的调优已把打包源推进到 1.1.2，两个角色各 4 条日常样例（流萤 11 / 23 / 19 / 25 字，甘雨 12 / 20 / 21 / 19 字），`catchphrases` 同时清空，mbp 导入的就是这一版。本项因此从「待清理内容」变成「锁定导入来源」：唯一合法来源是 [local/zpet-restore-1.1.2/](../../../local/zpet-restore-1.1.2)（v1.1.2，4 条样例、`catchphrases` 0、`memorySummary` 0）。同机另有两处 6 条样例的旧包：`local/` 根目录的 `Q版流萤.zpet` / `Q版流萤-lore.zpet`（v1.1.1）与 [local/zpet-archive-do-not-import/zpet-restore/](../../../local/zpet-archive-do-not-import/zpet-restore)（v1.1.0 / v1.1.1，含 26 / 28 字私人 `memorySummary`）；导入它们会把已清理内容回退并把私人记忆带回。建议实现前把这两处移入归档目录或改名标注为不可导入，避免顺手点错。实施第一步即执行该归档，验收项见下。字段保留与内容清理仍是两件事，本任务负责前者，后者已由 1.1.2 打包源承担。
 
 ## 文档回填清单
 
@@ -95,14 +95,16 @@ Related: ZP-2026-0135, ZP-2026-0130
 
 ## 验收标准
 
-- [ ] 属性页为 5 块 / 8 个输入，每个输入只写一个字段；保存不再重建无关字段。
-- [ ] `species` / `role` / `boundaries` / `behaviorHints` 从 schema、sanitize、默认判断、prompt 组装、投影、测试与 fixtures 中移除。
-- [ ] 流萤与甘雨两个套组的内容迁移完成（`species` / `role` → 身份简介，`boundaries` → 语气），均可在新位置读到，无内容丢失。
-- [ ] `exampleLines` 仍按 `## Speech Style` 语义注入；用户侧属性页折叠区只读可见，且该折叠区不参与草稿与保存路径。
-- [ ] 超限拒绝保存：输入保留 + 就地报错 + 不写盘；恢复合法后自动提交；退出编辑模式时非法草稿回滚为已持久化值。
+- [x] 属性页为 5 块 / 8 个输入，每个输入只写一个字段；保存不再重建无关字段。
+- [x] `species` / `role` / `boundaries` / `behaviorHints` 从 schema、sanitize、默认判断、prompt 组装、投影、测试与 fixtures 中移除。
+- [x] 流萤与甘雨两个套组的内容迁移完成（`species` / `role` → 身份简介，`boundaries` → 语气），均可在新位置读到，无内容丢失。
+- [x] `exampleLines` 仍按 `## Speech Style` 语义注入；用户侧属性页折叠区只读可见，且该折叠区不参与草稿与保存路径。
+- [x] 超限拒绝保存：输入保留 + 就地报错 + 不写盘；恢复合法后自动提交；退出编辑模式时非法草稿回滚为已持久化值。
 - [ ] 导入来源锁定为 1.1.2 内容（两个角色各 4 条日常样例、`catchphrases` 为空）；本次核实只测了条目数与长度，是否仍含标志性名词需在实现时人工确认正文。
-- [ ] `npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 通过；属性页在 1100×760 / 820×620 / 560×420 完成视觉与溢出核对。
-- [ ] 回滚：迁移前备份目标机 `state/`（含 `preferences.json` 与资产索引）；字段删除不可逆，需在实现前确认备份可用。
+- [x] `npm test`（365 文件 / 4864 通过 / 1 既有跳过）、`npm run build`、`npm run docs:check`、`git diff --check` 通过。
+- [ ] 属性页在 1100×760 / 820×620 / 560×420 完成视觉与溢出核对（含折叠区展开态与错误提示）。
+- [x] 回滚：迁移前备份目标机 `state/`（含 `preferences.json` 与资产索引）；字段删除不可逆，需在实现前确认备份可用。
+- [x] 旧包归档：`local/` 根目录的 `Q版流萤.zpet` / `Q版流萤-lore.zpet` / `Q版甘雨.zpet`（含 legacy v1 备份）与 `local/zpet-restore/` 已移入 `local/zpet-archive-do-not-import/`，`local/zpet-restore-1.1.2/` 保留为唯一合法导入来源。
 
 ## 非目标
 
@@ -112,13 +114,21 @@ Related: ZP-2026-0135, ZP-2026-0130
 - 不为回复长短、emoji、主动提及等宿主参数新增用户入口。
 - 除新增 `exampleLines` 只读折叠区外，不改变属性页已有的预览、action row 与视觉语言。
 
+## 实施记录（2026-10-23）
+
+- 顺序：归档旧包 → 备份 `state/` + `pet-images/` + `ai-settings.json` 到 `local/backups/2026-10-23-pre-persona-field-migration/`（附 MANIFEST 与 `preferences.json` sha256）→ 停止运行中的 dev 实例（迁移与 schema 变更都不能在有实例写入时进行）→ 代码改动 → canonical 迁移 → 文档回填。
+- 迁移走控制提交：临时 `#[ignore]` 测试调用 `PreferencesStore::commit` 逐套组 CAS 提交（`kind: suite-field`，operationId `zp-2026-0138-persona-fields:<suiteId>`），revision 3 → 6；完成后删除该临时入口，未进入提交。迁移前 canonical 结构：流萤 shortDescription 50 / tone 37 / boundaries 1，甘雨 shortDescription 49 / tone 46 / boundaries 2；迁移后 84 / 65 与 81 / 84，`exampleLines` 各 4 条与关系字段原样保留。
+- 代码：`pet-ai-persona.ts` 删除四个字段并导出 `PET_AI_PERSONA_LIMITS`（编辑器与 sanitize 同源）、`isDefaultPetAiPersona` 改为逐字段比较默认人格；`console/persona.ts` 换成 8 字段草稿、5 块编辑面、只读折叠区与 `validatePetTraitsDraft`；`console/traits-panel.ts` 逐键校验、IME 期间不提交、退出编辑模式时回滚非法草稿；`console/suite-panel.ts` 的包内人格摘要改为按字段展示。
+- 默认人格同步去掉前缀式折入（原 `coreTraits` 里的「与用户关系 / 说话风格 / 口癖 / 示例」改为真实字段），否则默认人格自己就会触发 `isDefaultPetAiPersona` 误判。
+- 未做：mymac 的 canonical 未迁移（需在那台机器重复同一脚本或重新导入清理后的包）；该机 dev 实例在实施前已停止，验证后需重启。
+
 ## 证据
 
 2026-10-23 事实核对（只记录字段存在性、条目数与长度，未读取角色正文）：
 
 - **mymac**（`mac-mini-q1`）是原核实所在机器：`~/Library/Application Support/com.qzq.zpet/state/preferences.json`，2026-10-23 12:28 rev59 / watermark 59，含默认套组与两个角色套组，两角色均带 `species` / `role` / `boundaries` / `behaviorHints`，`exampleLines` 各 4 条，lore 428 / 408 字。
 - **mbp**（新 MacBook Pro，本仓库当前工作机）：AppLocalData 由迁移后的空状态在 19:47 新建（rev0，只有一个模板默认套组）；21:10 导入两个 1.1.2 包后 rev3，两套组字段与 mymac 一致（甘雨 `boundaries` 2 条，取打包源值；mymac 已安装态是 1 条）。两个套组都没有 `avatar`（1.1.2 包内不含），头像需在属性页用 idle 素材手动裁一次。
-- 导入来源是 mymac 10-23 11:19 的 1.1.2 打包源重建的包；导入前先经本仓库导入管线实测，34 资产 / 13 槽位 / 13 动作组 / 9 路由 + lore 全部通过。NAS 旧包（09-24 / 10-01）留在 [local/zpet-restore/](../../../local/zpet-restore) 仅作兜底，本次未使用。
+- 导入来源是 mymac 10-23 11:19 的 1.1.2 打包源重建的包；导入前先经本仓库导入管线实测，34 资产 / 13 槽位 / 13 动作组 / 9 路由 + lore 全部通过。NAS 旧包（09-24 / 10-01）留在 [local/zpet-archive-do-not-import/zpet-restore/](../../../local/zpet-archive-do-not-import/zpet-restore) 仅作兜底，本次未使用。
 - 属性页保存是破坏性的（运行时实测）：在 6 条 `coreTraits` 的 persona 上只改「名称」一个字符，`createPetAiPersonaFromTraitsDraft` 即重建 `soul` / `speechStyle`，结果 `species` / `role` / `soul.boundaries` / `soul.relationshipToUser` / `speechStyle.tone`（被写成 `""`）/ `catchphrases` / `exampleLines` / `behaviorHints` 全部消失；折叠出的 20 行文本按 6 条 × 120 字上限重新解析，超限部分静默丢弃。对 mbp 已安装的两个套组用同一路径复测：折叠文本分别为 21 / 22 行，一键后 `boundaries` / `relationshipToUser` / `tone` / 4 条 `exampleLines` / `behaviorHints` 全部归零，`shortDescription` 因并入 `species` / `role` 反而变长（50 → 84、49 → 81）。现有 `traits-panel.test.ts` 用例用 `toMatchObject` 固化了这一行为。
 
 同批附带发现（不在本任务范围）：

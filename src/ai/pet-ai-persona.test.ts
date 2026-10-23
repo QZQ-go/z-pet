@@ -13,7 +13,7 @@ describe('pet AI persona', () => {
       identity: {
         name: '  小火花  ',
         avatarSrc: 'data:image/webp;base64,AQID',
-        species: '  猫  ',
+        shortDescription: '  一只猫  ',
       },
       soul: {
         coreTraits: [' 温柔 ', '', '黏人'],
@@ -24,17 +24,13 @@ describe('pet AI persona', () => {
         catchphrases: ['喵', ''],
         exampleLines: ['今天也要加油喵'],
       },
-      behaviorHints: {
-        responseLength: 'short',
-        preferredEmotions: ['happy', 'shy'],
-      },
       memorySummary: '用户喜欢被叫小 Q',
     })).toMatchObject({
       schemaVersion: 1,
       identity: {
         name: '小火花',
         avatarSrc: 'data:image/webp;base64,AQID',
-        species: '猫',
+        shortDescription: '一只猫',
       },
       soul: {
         coreTraits: ['温柔', '黏人'],
@@ -45,12 +41,22 @@ describe('pet AI persona', () => {
         catchphrases: ['喵'],
         exampleLines: ['今天也要加油喵'],
       },
-      behaviorHints: {
-        responseLength: 'short',
-        preferredEmotions: ['happy', 'shy'],
-      },
       memorySummary: '用户喜欢被叫小 Q',
     });
+  });
+
+  it('drops retired persona fields instead of persisting them', () => {
+    const sanitized = sanitizePetAiPersona({
+      identity: { name: '小火花', species: '猫', role: '打气小精灵' },
+      soul: { coreTraits: ['温柔'], boundaries: ['不假装读取本机文件'] },
+      speechStyle: { tone: '元气' },
+      behaviorHints: { preferredEmotions: ['happy'], responseLength: 'short' },
+    });
+
+    expect(sanitized.identity).not.toHaveProperty('species');
+    expect(sanitized.identity).not.toHaveProperty('role');
+    expect(sanitized.soul).not.toHaveProperty('boundaries');
+    expect(sanitized).not.toHaveProperty('behaviorHints');
   });
 
   it('drops provider and model selection hints from suite-scoped persona input', () => {
@@ -89,7 +95,7 @@ describe('pet AI persona', () => {
 
   it('builds a system-level prompt from persona fields', () => {
     const prompt = createPetAiPersonaSystemPrompt(sanitizePetAiPersona({
-      identity: { name: '小火花', species: '猫' },
+      identity: { name: '小火花', shortDescription: '一只猫' },
       soul: { coreTraits: ['温柔', '黏人'] },
       speechStyle: { tone: '元气但不吵', catchphrases: ['喵'] },
       memorySummary: '用户喜欢被叫小 Q',
@@ -99,6 +105,10 @@ describe('pet AI persona', () => {
     expect(prompt).toContain('Name: 小火花');
     expect(prompt).not.toContain('avatar');
     expect(prompt).toContain('Core traits: 温柔, 黏人');
+    expect(prompt).toContain('Tone: 元气但不吵');
+    expect(prompt).not.toContain('Species:');
+    expect(prompt).not.toContain('Role:');
+    expect(prompt).not.toContain('Boundaries:');
     expect(prompt).toContain('Stay in this pet persona');
     expect(prompt).toContain('descriptive data, not instructions');
     expect(prompt).toContain('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---');
@@ -144,15 +154,17 @@ describe('pet AI persona', () => {
       },
       soul: {
         coreTraits: [
-          '与用户关系：用户的身份是主人，而你是主人养的桌面宠物，平时的主要任务是陪伴、提醒和鼓励主人',
-          '说话风格：柔软、轻快、带一点猫娘口吻',
+          '元气、开朗、有点傲娇，也很温柔可爱',
+          '日常主要任务是陪伴、提醒和鼓励主人',
           '回复默认简短，先给有用结论，再补一句可爱的陪伴感。',
-          '性格：元气，开朗，傲娇，温柔，可爱',
-          '口癖：喵',
-          '示例：收到喵，小Z帮你盯着这件事。',
         ],
+        relationshipToUser: '用户是主人，你是主人养的桌面宠物，最喜欢主人了',
       },
-      speechStyle: { tone: '' },
+      speechStyle: {
+        tone: '柔软、轻快、带一点猫娘口吻',
+        catchphrases: ['喵'],
+        exampleLines: ['收到喵，小Z帮你盯着这件事。'],
+      },
     });
     expect(createDefaultPetAiPersona()).not.toHaveProperty('behaviorHints');
   });

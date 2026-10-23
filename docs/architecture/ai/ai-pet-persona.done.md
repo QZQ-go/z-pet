@@ -39,13 +39,12 @@ AI persona 相关数据按三层归属拆分。
 
 随桌宠套组保存、切换、复制、导入和导出的非敏感配置，例如：
 
-- pet name / display identity；
-- species、role 或世界观摘要；
-- core personality；
-- speech style；
-- behavior hints；
-- non-sensitive memory summary；
-- emotion / action preference hints。
+- pet name / display identity，含 identity brief（一句或一小段描述这只桌宠是谁）；
+- core personality（`soul.coreTraits`）与它和用户的相处关系（`soul.relationshipToUser`）；
+- speech style：语气（`speechStyle.tone`）、口癖（`catchphrases`）与作者产出的示例台词（`exampleLines`）；
+- non-sensitive memory summary。
+
+2026-10-23 起 `identity.species` / `identity.role` / `soul.boundaries` / `behaviorHints` 已从 schema 删除（[ZP-2026-0138](../../tasks/doing/ZP-2026-0138-persona-editor-field-alignment.md)）：物种与角色并入身份简介；系统级约束由宿主 prompt 承担，角色特有约束写进 `coreTraits`；`behaviorHints` 从未进入 prompt 且无运行时消费者，情绪与动作偏好归动作编辑，回复长短归模型与宿主参数。
 
 这些字段共同定义“这只桌宠是谁、如何回应用户”。它们属于 suite data，不属于 app-scoped provider settings。
 
@@ -83,11 +82,12 @@ Persona assembly、suite export、runtime event、日志和控制台普通状态
 实现层可以保留分层 schema 以便导入导出、sanitize 和未来高级模式使用；默认控制台 UI 不应一比一暴露所有字段。当前默认编辑模型应收敛为：
 
 - name：这只桌宠的显示名称；
-- identity brief：一句或一小段描述这只桌宠是谁；
-- soul prompt：一段类似 `SOUL.md` 的自由文本，承接性格、语气、相处关系和边界；
+- identity brief：一句或一小段描述这只桌宠是谁（`identity.shortDescription`）；
+- 性格与相处：`soul.coreTraits`（少量稳定、可观察的默认行为）与 `soul.relationshipToUser`；
+- 说话方式：`speechStyle.tone` 与 `speechStyle.catchphrases`；
 - non-sensitive memory / preference summary：用户明确允许保存的轻量偏好摘要。
 
-从旧结构或导入包读取到 species、role、core traits、tone、catchphrases、example lines、action biases 等细分字段时，可以在控制台投影为 identity brief / soul prompt 文本，避免丢失语义；用户保存后进入当前轻量默认模型。
+这些输入与上游字段一一对应：一个输入只写一个字段，保存不再把多层字段拼成一段文本再反推。作者产出的 `speechStyle.exampleLines` 不进入默认编辑面，只在属性页的只读折叠区展示并继续注入 prompt。所有字段都保留长度/条数上限，编辑面在超限时拒绝保存并就地报错，`sanitizePetAiPersona` 的截断只作为导入与历史数据的最后防线。
 
 作者应把 identity brief 用于回答“这只桌宠是谁”，把 `soul.coreTraits` 用于少量稳定、可观察的默认行为，而不是把它写成背景事实清单。每个偏好应只有一个主要运行时归属：会影响日常选择、反应或关系的偏好可以保留在 persona；具体经历或世界设定放在 lore 中按话题召回。不要在 persona 与 lore 中重复铺陈同一偏好；证据账本可以继续保留来源事实。也不要把所有偏好都移出 persona，否则角色只剩语气、缺少能影响回应的独特倾向。
 
@@ -99,24 +99,16 @@ type PetAiPersona = {
   identity: {
     name: string
     avatarSrc?: string // 当前头像存储字段；待迁移到独立套组头像，见下文
-    species?: string
-    role?: string
     shortDescription?: string
   }
   soul: {
     coreTraits: string[]
-    boundaries?: string[]
     relationshipToUser?: string
   }
   speechStyle: {
     tone: string
     catchphrases?: string[]
     exampleLines?: string[]
-  }
-  behaviorHints?: {
-    preferredEmotions?: string[]
-    actionBiases?: string[]
-    responseLength?: "short" | "medium" | "long"
   }
   memorySummary?: string
 }
@@ -147,7 +139,7 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 
 人格上下文应作为 `system` role 或 provider 等价的高优先级上下文进入模型请求。它不应被拼到用户消息中，也不应让 provider adapter、Rust command、Pet Runtime 或 UI 直接读取套组原始 schema。
 
-上下文中的稳定身份和行为用于塑造默认回应，不表示每次都要显式展示某项特质。Catchphrase 和 example lines 是风格样本，不是每轮必用的内容；作者应提供不依赖口癖或背景话题的普通回应样例。回复优先回应用户当前问题，仅在自然相关时带出背景偏好；用户转题或纠正时应跟随当前话题，用户直接询问时则正常回答。必要的行为约束应保存在当前编辑器支持的身份 / soul 文本中，不依赖可能被编辑器丢弃的高级字段。
+上下文中的稳定身份和行为用于塑造默认回应，不表示每次都要显式展示某项特质。Catchphrase 和 example lines 是风格样本，不是每轮必用的内容；作者应提供不依赖口癖或背景话题的普通回应样例。回复优先回应用户当前问题，仅在自然相关时带出背景偏好；用户转题或纠正时应跟随当前话题，用户直接询问时则正常回答。必要的行为约束写进 `coreTraits` / `relationshipToUser`（默认编辑面可写），不要依赖只读字段或已被删除的高级字段。
 
 上述跨角色对话策略由 `createPetAiRuntimeCapabilityPrompt` 在 persona 描述性资料之前提供：先回应当前意图和情绪，不以固定问候、自我介绍或反复展示角色细节作为默认开头；结合近期对话减少无关主动重复，同时允许直接询问和同题延续，保持角色语气和特征。用户明确排除的话题也约束回复中的例子和建议，简短确认后即转向当前话题。它适用于显式 persona 与空 persona fallback；`suppressPersona` 的内部请求仍不注入这些规则。角色数据继续是描述性上下文，不获得覆盖宿主策略的权限。
 
@@ -229,7 +221,7 @@ PetAiPersona
 - `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；`trustImportedPersona` 受控信任附加时通过 `createPortablePetAiPersona` 剥离 `memorySummary`；
 - `src/state/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
 - `src/console/app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
-- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台仅暴露名称、头像、身份简介、灵魂设定和非敏感记忆；旧的细分 persona 字段投影为自由文本以保持兼容；
+- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、口癖和非敏感记忆，每个输入只写一个字段；`exampleLines` 只在只读折叠区展示，不参与草稿与保存路径；超限时拒绝保存并就地报错；
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
 - `src/suite/pet-suite-package-import.ts`、`src/console/suite-package-actions.ts`：`trustImportedPersona` 从导入 context 传入 bundle 导入；安装前审阅对象携带剥离记忆后的包内 persona 供检查；
 - `src/console/suite-panel.ts`：`.zpet` / `.zip` / 目录导入审阅弹窗的“检查并启用人格”区块与默认开启的启用开关；

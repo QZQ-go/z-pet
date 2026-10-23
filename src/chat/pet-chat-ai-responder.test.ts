@@ -294,7 +294,7 @@ describe('pet chat AI responder', () => {
       suiteId: 'current-suite',
       aiPersona: {
         schemaVersion: 1,
-        identity: { name: '小火花', species: '猫' },
+        identity: { name: '小火花', shortDescription: '猫' },
         soul: { coreTraits: ['温柔', '黏人'] },
         speechStyle: { tone: '元气但不吵' },
       },

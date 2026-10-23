@@ -7,9 +7,12 @@ import {
 	createPetTraitsDraftFromPersona,
 	formatPetTraitsReadValue,
 	formatPetTraitsCopyText,
+	renderTraitsExampleLinesBody,
 	resolvePetTraitsDisplayAvatarSrc,
 	resolvePetTraitsDisplayName,
+	validatePetTraitsDraft,
 	type PetTraitsDraft,
+	type PetTraitsDraftField,
 } from "./persona";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
@@ -76,11 +79,20 @@ export function mountTraitsPanelInteractions({
 	const avatarControls = root.querySelector<HTMLElement>(
 		"[data-traits-avatar-controls]",
 	);
-	const identityBriefInput = root.querySelector<HTMLTextAreaElement>(
-		'[data-traits-setting="identityBrief"]',
+	const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>(
+		'[data-traits-setting="shortDescription"]',
 	);
-	const soulPromptInput = root.querySelector<HTMLTextAreaElement>(
-		'[data-traits-setting="soulPrompt"]',
+	const coreTraitsInput = root.querySelector<HTMLTextAreaElement>(
+		'[data-traits-setting="coreTraits"]',
+	);
+	const relationshipInput = root.querySelector<HTMLTextAreaElement>(
+		'[data-traits-setting="relationshipToUser"]',
+	);
+	const toneInput = root.querySelector<HTMLTextAreaElement>(
+		'[data-traits-setting="tone"]',
+	);
+	const catchphrasesInput = root.querySelector<HTMLTextAreaElement>(
+		'[data-traits-setting="catchphrases"]',
 	);
 	const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="memorySummary"]',
@@ -103,8 +115,11 @@ export function mountTraitsPanelInteractions({
 		!avatarReset ||
 		!avatarStatus ||
 		!avatarControls ||
-		!identityBriefInput ||
-		!soulPromptInput ||
+		!shortDescriptionInput ||
+		!coreTraitsInput ||
+		!relationshipInput ||
+		!toneInput ||
+		!catchphrasesInput ||
 		!memorySummaryInput ||
 		!traitsInspector ||
 		!traitsReadPanel ||
@@ -173,6 +188,21 @@ export function mountTraitsPanelInteractions({
 	}
 
 
+	// 折叠区是只读展示，不参与草稿与保存路径。
+	const syncTraitsExampleLines = (): void => {
+		const exampleLineCount = traitsDraft.exampleLines
+			.map((line) => line.trim())
+			.filter((line) => line.length > 0)
+			.length;
+
+		root.querySelectorAll<HTMLElement>("[data-traits-example-lines]").forEach((body) => {
+			body.innerHTML = renderTraitsExampleLinesBody(traitsDraft);
+		});
+		root.querySelectorAll<HTMLElement>("[data-traits-example-lines-meta]").forEach((meta) => {
+			meta.textContent = `${exampleLineCount > 0 ? `${exampleLineCount} 条` : "无"} · 作者产出，只读`;
+		});
+	};
+
 	const syncTraitsPanel = (): void => {
 		const avatarPreviews = root.querySelectorAll<HTMLImageElement>(
 			"[data-traits-avatar-preview]",
@@ -188,15 +218,6 @@ export function mountTraitsPanelInteractions({
 		);
 		const readName = root.querySelector<HTMLElement>(
 			'[data-traits-read-value="name"]',
-		);
-		const readIdentityBrief = root.querySelector<HTMLElement>(
-			'[data-traits-read-value="identityBrief"]',
-		);
-		const readSoulPrompt = root.querySelector<HTMLElement>(
-			'[data-traits-read-value="soulPrompt"]',
-		);
-		const readMemorySummary = root.querySelector<HTMLElement>(
-			'[data-traits-read-value="memorySummary"]',
 		);
 		const displayName = resolvePetTraitsDisplayName(traitsDraft);
 		const avatarSrc = resolvePetTraitsDisplayAvatarSrc(traitsDraft);
@@ -234,9 +255,23 @@ export function mountTraitsPanelInteractions({
 			readName.textContent = displayName;
 		}
 
-		setReadValue(readIdentityBrief, traitsDraft.identityBrief);
-		setReadValue(readSoulPrompt, traitsDraft.soulPrompt);
-		setReadValue(readMemorySummary, traitsDraft.memorySummary);
+		const readValues: { field: PetTraitsDraftField; value: string }[] = [
+			{ field: "shortDescription", value: traitsDraft.shortDescription },
+			{ field: "coreTraits", value: traitsDraft.coreTraits },
+			{ field: "relationshipToUser", value: traitsDraft.relationshipToUser },
+			{ field: "tone", value: traitsDraft.tone },
+			{ field: "catchphrases", value: traitsDraft.catchphrases },
+			{ field: "memorySummary", value: traitsDraft.memorySummary },
+		];
+
+		for (const { field, value } of readValues) {
+			setReadValue(
+				root.querySelector<HTMLElement>(`[data-traits-read-value="${field}"]`),
+				value,
+			);
+		}
+
+		syncTraitsExampleLines();
 		syncReadValueClamp();
 	};
 
@@ -245,8 +280,11 @@ export function mountTraitsPanelInteractions({
 			nameInput,
 			avatarReset,
 			avatarEdit,
-			identityBriefInput,
-			soulPromptInput,
+			shortDescriptionInput,
+			coreTraitsInput,
+			relationshipInput,
+			toneInput,
+			catchphrasesInput,
 			memorySummaryInput,
 		];
 
@@ -290,21 +328,96 @@ export function mountTraitsPanelInteractions({
 		});
 	};
 
-	const syncTraitsDraftFromControls = (): void => {
-		avatarStatus.textContent = "";
-		commitTraitsDraft({
-			name: nameInput.value,
-			avatarSrc: traitsDraft.avatarSrc,
-			identityBrief: identityBriefInput.value,
-			soulPrompt: soulPromptInput.value,
-			memorySummary: memorySummaryInput.value,
-		});
+	const fieldInputs: {
+		field: PetTraitsDraftField;
+		input: HTMLInputElement | HTMLTextAreaElement;
+	}[] = [
+		{ field: "shortDescription", input: shortDescriptionInput },
+		{ field: "coreTraits", input: coreTraitsInput },
+		{ field: "relationshipToUser", input: relationshipInput },
+		{ field: "tone", input: toneInput },
+		{ field: "catchphrases", input: catchphrasesInput },
+		{ field: "memorySummary", input: memorySummaryInput },
+	];
+	const fieldErrorElements = new Map<PetTraitsDraftField, HTMLElement>();
+	for (const { field } of fieldInputs) {
+		const element = root.querySelector<HTMLElement>(
+			`[data-traits-field-error="${field}"]`,
+		);
+		if (element) {
+			fieldErrorElements.set(field, element);
+		}
+	}
+	let hasPendingInvalidDraft = false;
+	let isComposingTraitsText = false;
+
+	const setFieldErrors = (
+		errors: { field: PetTraitsDraftField; message: string }[],
+	): void => {
+		const messages = new Map(errors.map((error) => [error.field, error.message]));
+		for (const [field, element] of fieldErrorElements) {
+			const message = messages.get(field);
+			element.textContent = message ?? "";
+			element.hidden = !message;
+		}
 	};
 
-	nameInput.addEventListener("input", syncTraitsDraftFromControls);
-	identityBriefInput.addEventListener("input", syncTraitsDraftFromControls);
-	soulPromptInput.addEventListener("input", syncTraitsDraftFromControls);
-	memorySummaryInput.addEventListener("input", syncTraitsDraftFromControls);
+	const readDraftFromControls = (): PetTraitsDraft => ({
+		name: nameInput.value,
+		avatarSrc: traitsDraft.avatarSrc,
+		shortDescription: shortDescriptionInput.value,
+		coreTraits: coreTraitsInput.value,
+		relationshipToUser: relationshipInput.value,
+		tone: toneInput.value,
+		catchphrases: catchphrasesInput.value,
+		memorySummary: memorySummaryInput.value,
+		exampleLines: traitsDraft.exampleLines,
+	});
+
+	// 超限拒绝保存：保留输入并就地报错，不写盘；下一次合法输入自动恢复提交。
+	const syncTraitsDraftFromControls = (): void => {
+		avatarStatus.textContent = "";
+		const nextTraitsDraft = readDraftFromControls();
+		const errors = validatePetTraitsDraft(nextTraitsDraft);
+		setFieldErrors(errors);
+
+		if (errors.length > 0) {
+			hasPendingInvalidDraft = true;
+			return;
+		}
+
+		hasPendingInvalidDraft = false;
+		commitTraitsDraft(nextTraitsDraft);
+	};
+
+	const restoreControlsFromDraft = (): void => {
+		nameInput.value = traitsDraft.name;
+		shortDescriptionInput.value = traitsDraft.shortDescription;
+		coreTraitsInput.value = traitsDraft.coreTraits;
+		relationshipInput.value = traitsDraft.relationshipToUser;
+		toneInput.value = traitsDraft.tone;
+		catchphrasesInput.value = traitsDraft.catchphrases;
+		memorySummaryInput.value = traitsDraft.memorySummary;
+	};
+
+	// IME 组字期间不提交，避免把候选中的半成品判成超限。
+	const handleTraitsTextInput = (event: Event): void => {
+		if ((event as InputEvent).isComposing || isComposingTraitsText) {
+			return;
+		}
+		syncTraitsDraftFromControls();
+	};
+
+	for (const input of [nameInput, ...fieldInputs.map((entry) => entry.input)]) {
+		input.addEventListener("input", handleTraitsTextInput);
+		input.addEventListener("compositionstart", () => {
+			isComposingTraitsText = true;
+		});
+		input.addEventListener("compositionend", () => {
+			isComposingTraitsText = false;
+			syncTraitsDraftFromControls();
+		});
+	}
 	const getActiveSuite = () => {
 		const preferences = getPreferences();
 		return preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId);
@@ -467,7 +580,21 @@ export function mountTraitsPanelInteractions({
 			});
 	});
 	modeAction.addEventListener("click", () => {
+		const wasEditingTraits = isEditingTraits;
 		isEditingTraits = !isEditingTraits;
+
+		// 非法草稿不能留在界面上：只读视图展示的是已持久化值，不一致会误导。
+		if (wasEditingTraits && hasPendingInvalidDraft) {
+			restoreControlsFromDraft();
+			setFieldErrors([]);
+			hasPendingInvalidDraft = false;
+			toastController.show({
+				title: "修改未保存",
+				message: "超出上限的内容没有保存，已还原为当前套组的设定。",
+				tone: "neutral",
+			});
+		}
+
 		syncTraitsMode();
 
 		if (isEditingTraits) {
