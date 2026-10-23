@@ -281,6 +281,15 @@ export async function mountPetConsoleApp(
 		browserStorage: preferencesStorage,
 	});
 
+	/**
+	 * ZP-2026-0139：进入 AI 设置页时重读设置文件，让外部写入（Agent 脚本或手工编辑）
+	 * 无需重启即可出现在页面上。best-effort：重读失败保留当前内存态，由后续写入路径兜底。
+	 */
+	function refreshAiSettingsOnActivation(section: PetConsoleSection): void {
+		if (section !== "ai") return;
+		void Promise.resolve(aiSettingsStore?.refresh?.()).catch(() => undefined);
+	}
+
 	function applyReadyAiPersistence(ready: {
 		aiSettingsStore: AiSettingsStore;
 		aiCredentialStore: AiCredentialStore;
@@ -479,7 +488,10 @@ export async function mountPetConsoleApp(
 		mountConsoleNavigation({
 			root,
 			getActiveSection: () => surfaceState.getSnapshot().activeSection,
-			setActiveSection: surfaceState.setActiveSection,
+			setActiveSection: (section: PetConsoleSection) => {
+				surfaceState.setActiveSection(section);
+				refreshAiSettingsOnActivation(section);
+			},
 			setOpenGalleryMenuId: surfaceState.setOpenGalleryMenuId,
 			setOpenSuiteMenuId: surfaceState.setOpenSuiteMenuId,
 			setPendingDeleteSuiteId: surfaceState.setPendingDeleteSuiteId,
@@ -660,6 +672,7 @@ export async function mountPetConsoleApp(
 							}
 
 							surfaceState.setActiveSection(section);
+							refreshAiSettingsOnActivation(section);
 							surfaceState.setOpenGalleryMenuId(null);
 							surfaceState.setOpenSuiteMenuId(null);
 							surfaceState.setPendingDeleteSuiteId(null);

@@ -5,6 +5,7 @@ import {
 	type AiFirstRunSetupRecord,
 } from "./ai-first-run-setup"
 import { isTauriRuntime } from "../pet-app/runtime-environment"
+import { withAiSettingsFileLock } from "./ai-settings-file-lock"
 
 /**
  * ZP-2026-0086：首启向导记录的持久化。
@@ -31,6 +32,8 @@ export type AiFirstRunSetupAppStoreLike = {
 	get<T>(key: string): Promise<T | undefined>
 	set(key: string, value: unknown): Promise<void>
 	save(): Promise<void>
+	/** ZP-2026-0139：写入前重读磁盘，避免整文件覆盖掉外部写入的 `state`。 */
+	reload?(options?: { ignoreDefaults?: boolean }): Promise<void>
 }
 
 export type AiFirstRunSetupAppStoreLoader = (
@@ -82,7 +85,14 @@ export async function createTauriAppScopedAiFirstRunSetupRecordStore({
 		() => record,
 		(next) => {
 			record = sanitizeAiFirstRunSetupRecord(next)
-			void appStore.set(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY, record).then(() => appStore.save()).catch(() => undefined)
+			void withAiSettingsFileLock(async () => {
+				// ZP-2026-0139：先重读再写。plugin-store 的 save() 用整个内存缓存
+				// 覆盖文件，缓存里没有的 key（例如 Agent 刚写入的 `state`）会被抹掉；
+				// 重读让本模块只改动自己负责的 key。
+				await appStore.reload?.({ ignoreDefaults: true })
+				await appStore.set(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY, record)
+				await appStore.save()
+			}).catch(() => undefined)
 		},
 	)
 }

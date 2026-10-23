@@ -147,3 +147,56 @@ describe("createDefaultAiFirstRunSetupRecordStore", () => {
 		expect(store.defer().status).toBe("deferred");
 	});
 });
+
+/**
+ * ZP-2026-0139：模拟 plugin-store 的整文件缓存语义——`save()` 用整个内存缓存覆盖文件、
+ * `reload()` 用文件替换缓存、文件只在创建 store 时读过一次。首启记录的写入必须先重读，
+ * 否则会把外部（Agent / 其它进程）写入的 `state` 整块抹掉。
+ */
+function createPluginStoreHarness(seed: Record<string, unknown> = {}) {
+	let file: Record<string, unknown> = structuredClone(seed);
+	let cache: Record<string, unknown> = structuredClone(seed);
+	const loadStore = vi.fn(async (path: string) => {
+		expect(path).toBe(AI_FIRST_RUN_SETUP_APP_STORE_PATH);
+		return {
+			async get<T>(key: string): Promise<T | undefined> {
+				return structuredClone(cache[key]) as T | undefined;
+			},
+			async set(key: string, value: unknown): Promise<void> {
+				cache[key] = structuredClone(value);
+			},
+			async save(): Promise<void> {
+				file = structuredClone(cache);
+			},
+			async reload(): Promise<void> {
+				cache = structuredClone(file);
+			},
+		};
+	});
+
+	return {
+		loadStore,
+		get file() {
+			return file;
+		},
+		/** 模拟外部写入：文件被改，应用内存无感知。 */
+		writeExternally(values: Record<string, unknown>) {
+			file = structuredClone(values);
+		},
+	};
+}
+
+describe("AI 首启记录不覆盖外部写入的 AI 设置（ZP-2026-0139）", () => {
+	it("keeps an externally written state key when it records a deferral", async () => {
+		const harness = createPluginStoreHarness();
+		const store = await createTauriAppScopedAiFirstRunSetupRecordStore({ loadStore: harness.loadStore });
+		harness.writeExternally({ state: { configurations: [{ id: "agent-connection" }] } });
+
+		store.defer();
+
+		await vi.waitFor(() => {
+			expect(harness.file[AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY]).toMatchObject({ status: "deferred" });
+		});
+		expect(harness.file.state).toMatchObject({ configurations: [{ id: "agent-connection" }] });
+	});
+});

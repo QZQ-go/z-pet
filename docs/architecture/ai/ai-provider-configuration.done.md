@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-21（OpenCode Go endpoint 与 Windows worker 实测）
+> 最后更新：2026-10-23（AI 设置外部写入接纳与信号式重载 ZP-2026-0139）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -99,6 +99,16 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 服务商独立维护：模型池的「管理服务商 · 数量」打开逐配置列表；模型来源名称也可直接打开所属服务商编辑。列表显式提供「编辑服务商 / 删除服务商」，同名配置以账号序号区分。服务编辑以名称、凭据和地址为主，关联模型默认折叠；仅修改服务字段保留模型成员与账号身份。服务卡按已添加成员（含停用项）统计，零成员显示 0 个模型；无启用成员时聊天和测试不可用，编辑和删除仍可用。删除确认列出受影响模型，保留现有引用清理与会话重选规则。
 
 连接保存不是跨 store 事务，失败语义在 `src/console/ai-settings-configuration-save-flow.ts` 中收敛：凭据写入失败时回滚本次配置提交；新建失败不残留服务，编辑失败恢复原服务与旧 Key。清除 Key 先暂存在草稿，只有提交后才执行，放弃草稿不修改凭据。设置保存经 `flush()` 等待排队写入完成；落盘失败明确提示当前会话与重启后的差别，不展示成功，并保留可恢复草稿。
+
+### 设置文件的写入与外部接纳（ZP-2026-0139）
+
+`ai-settings.json` 是桌面 AI 设置的事实源文件：`state` 承载连接与模型选择，`firstRunSetup` 承载首启向导记录。底层 `@tauri-apps/plugin-store` 是整文件内存缓存语义——`save()` 用整个缓存覆盖写文件、文件只在创建 store 时读一次、`store://change` 只在进程内写入时发出，因此"以内存为准整块写回"会吞掉外部（Agent 脚本、运维、其它进程）写入的连接。当前实现按三条规则收口：
+
+1. **写入前重读**：每次落盘前 `reload({ ignoreDefaults: true })` 再决定写什么。磁盘版本等于上次基线时直接写内存版本；被外部改过时做三方合并（以连接 `id` 为键）：本次改动过的连接以内存为准，没碰过的以磁盘为准（外部新增保留、外部删除采纳）；本次正在编辑、而磁盘上已被外部删除的连接按内存版本写回，不静默丢用户操作。合并结果再过一遍 sanitize，失效的选择引用按既有规则清理。
+2. **同窗口串行**：`state` 与 `firstRunSetup` 是两个 store 实例、同一个文件，"reload → set → save" 经 `src/ai/ai-settings-file-lock.ts` 排队，避免交错时把对方尚未落盘的改动丢掉。跨窗口仍是非原子的读改写，属已知残余风险。
+3. **显式重载**：进入 AI 设置页时重读；运行中的实例可通过 `z-pet --reload-ai-settings` 收到 `ai-settings-reload-requested` 事件并重读（复用单实例插件的 argv 转发，见 `src-tauri/src/platform/single_instance.rs`），外部写入无需重启即可生效。带该旗标的第二实例只广播事件，不唤起桌宠；启动阶段窗口尚未创建时事件可能丢失，此时启动本身就刚从磁盘读过设置。
+
+凭据不在接纳范围内：`~/.zpet/credentials.json` 本来就按请求现读磁盘（见 [ai-credential-boundary.done.md](./ai-credential-boundary.done.md)）。
 
 兼容模式属于高级设置：默认用户只需要理解服务商、凭据和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。实际请求路径和认证方式也不应在新建连接主层常驻展示，它们属于高级兼容设置或连接诊断。
 
@@ -323,6 +333,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - AI settings / credential store 的解析必须走统一 bootstrap（ZP-2026-0084）：canonical 加载失败或超时进入显式 degraded（只读 + 可重试），不得静默回退 WebView localStorage 或内存实现伪装可用；浏览器 demo 的 browser-local 实现必须显式标记且不是桌面事实源。静态边界检查 `src/ai/ai-persistence-boundary.test.ts` 守住该规则。
 - 连接保存、编辑和测试不得切换已有会话；测试模型、新会话默认、最近使用与会话当前模型必须分离。
 - 聊天模型身份必须包含连接 id 与模型 id；显式引用失效时提示重选，不静默切换连接或账号。
+- AI 设置落盘必须先重读磁盘再合并，不得用内存快照整块覆盖外部写入；外部写入的接纳路径是"写入前重读 + 进入设置页重读 + `--reload-ai-settings` 信号"，不是文件监听（ZP-2026-0139）。
 - 连接测试和聊天失败必须输出脱敏诊断，避免继续用单一“连接设置没有通过验证”掩盖 root cause。
 - Provider 私有协议只能存在于 AI Gateway adapter / transform / native command 内部。
 

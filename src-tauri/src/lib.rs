@@ -171,7 +171,15 @@ pub fn run() {
         // 必须保持为第一个插件：单实例握手发生在其余插件初始化之前，
         // 否则第二实例会把后续插件重复初始化一遍。
         .plugin(tauri_plugin_single_instance::init(
-            move |app, _argv, _cwd| {
+            move |app, argv, _cwd| {
+                // ZP-2026-0139：带 --reload-ai-settings 的第二实例只广播
+                // ai-settings-reload-requested 事件，不唤起桌宠；事件在窗口
+                // 尚未创建时可能丢失——启动阶段本就刚从磁盘读过设置，已知
+                // 且接受，不做缓冲。
+                if platform::single_instance::requests_ai_settings_reload(&argv) {
+                    platform::single_instance::request_ai_settings_reload(app);
+                    return;
+                }
                 if callback_activation.request() {
                     let handle = app.clone();
                     if let Err(error) = app.run_on_main_thread(move || {

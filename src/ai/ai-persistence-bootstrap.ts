@@ -8,6 +8,7 @@ import {
 	createStorageAiSettingsStore,
 } from "./ai-settings-store";
 import { createTauriAppScopedAiSettingsStore } from "./ai-settings-persistence";
+import { listenForAiSettingsReloadRequests } from "./ai-settings-reload-signal";
 import { createTauriLocalFileAiCredentialIntentDriver } from "./ai-tauri-credential-persistence";
 import { isTauriRuntime } from "../pet-app/runtime-environment";
 
@@ -149,6 +150,11 @@ function createDefaultCanonicalStores(): {
 	return {
 		settings: createTauriAppScopedAiSettingsStore({
 			legacyStorage: resolveLegacyStorage(),
+		}).then((store) => {
+			// ZP-2026-0139：`--reload-ai-settings` 信号到达时重读设置文件；
+			// best-effort，监听失败不影响窗口的其它 AI 能力。
+			void listenForAiSettingsReloadRequests(store).catch(() => undefined);
+			return store;
 		}),
 		// ZP-2026-0085：桌面凭据走 intent store——只持有已配置 ref 集合，
 		// 明文只在发起 provider 请求前按单个 ref 原生解析。

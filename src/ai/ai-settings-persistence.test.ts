@@ -412,3 +412,168 @@ describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
     })).resolves.toBe("work-key");
   });
 });
+
+/**
+ * ZP-2026-0139：模拟 @tauri-apps/plugin-store 的真实语义——cache 是权威内存快照、
+ * `save()` 用整个 cache 覆盖写文件、`reload()` 用文件内容替换 cache、文件只在
+ * 创建 store 时读过一次。生产事故正是"外部写文件 + 应用 cache 里没有该 key +
+ * 一次 save"三者叠加。
+ */
+function createPluginStoreStub(seed: Record<string, unknown> = {}) {
+	let file: Record<string, unknown> = structuredClone(seed);
+	let cache: Record<string, unknown> = structuredClone(seed);
+	let saveCount = 0;
+	const store: AiSettingsAppStoreLike = {
+		async get<T>(key: string): Promise<T | undefined> {
+			return structuredClone(cache[key]) as T | undefined;
+		},
+		async set(key: string, value: unknown): Promise<void> {
+			cache[key] = structuredClone(value);
+		},
+		async save(): Promise<void> {
+			saveCount += 1;
+			file = structuredClone(cache);
+		},
+		async reload(): Promise<void> {
+			cache = structuredClone(file);
+		},
+	};
+
+	return {
+		store,
+		get file() {
+			return file;
+		},
+		get saveCount() {
+			return saveCount;
+		},
+		/** 模拟 Agent / 运维脚本在应用运行时直接写文件（应用内存无感知）。 */
+		writeExternally(values: Record<string, unknown>) {
+			file = structuredClone(values);
+		},
+	};
+}
+
+function createConnectionState(configurations: Array<Record<string, unknown>>) {
+	return createStoredAiSettingsState(createMemoryAiSettingsStore({ configurations }));
+}
+
+/**
+ * 现代连接靠 credentialRef 保持身份；没有它时 sanitize 会按服务参数重算 id，
+ * 测试里要的是稳定的 id，所以 seed 一律带上 `ai-connection:<id>`。
+ */
+function connectionSeed(id: string, overrides: Record<string, unknown> = {}) {
+	return {
+		id,
+		providerId: "openai",
+		serviceName: "OpenAI",
+		modelId: "original-model",
+		...overrides,
+		credentialRef: `ai-connection:${id}`,
+	};
+}
+
+function readStoredState(value: unknown) {
+	return createStoredAiSettingsState(createMemoryAiSettingsStore(value));
+}
+
+describe("AI settings external write acceptance (ZP-2026-0139)", () => {
+	test("keeps an externally written connection when the app saves an unrelated one", async () => {
+		const harness = createPluginStoreStub({ firstRunSetup: { status: "deferred" } });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		// 事故复现：应用启动时文件里没有 state，外部（Agent）随后写入连接。
+		const external = createConnectionState([connectionSeed("agent-connection", {
+			providerId: "openai-compatible",
+			serviceName: "DeepSeek",
+			modelId: "deepseek-flash",
+			apiFormat: "openai-chat-completions",
+			baseURL: "https://api.deepseek.com",
+		})]);
+		harness.writeExternally({ firstRunSetup: { status: "deferred" }, state: external });
+
+		const local = store.saveConfiguration({ providerId: "gemini", modelId: "gemini-2.5-flash" });
+		await store.flush!();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual([local.id, "agent-connection"].sort());
+		expect(harness.file.firstRunSetup).toEqual({ status: "deferred" });
+		expect(store.getConfigurations().map((configuration) => configuration.id))
+			.toContain("agent-connection");
+	});
+
+	test("merges an external connection into the same write as a local edit", async () => {
+		const initial = createConnectionState([connectionSeed("existing")]);
+		const harness = createPluginStoreStub({ state: initial });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({
+			state: createConnectionState([
+				connectionSeed("existing"),
+				connectionSeed("agent-connection", {
+					providerId: "anthropic",
+					serviceName: "Anthropic",
+					modelId: "claude-sonnet-4-5",
+				}),
+			]),
+		});
+
+		store.saveConfiguration({ id: "existing", providerId: "openai", serviceName: "OpenAI", modelId: "edited-model" });
+		await store.flush!();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual(["agent-connection", "existing"]);
+		expect(written.configurations.find((configuration) => configuration.id === "existing")?.modelId)
+			.toBe("edited-model");
+	});
+
+	test("adopts an external deletion of a connection the app did not touch", async () => {
+		const initial = createConnectionState([
+			connectionSeed("kept"),
+			connectionSeed("removed-externally", { providerId: "anthropic", serviceName: "Anthropic" }),
+		]);
+		const harness = createPluginStoreStub({ state: initial });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({ state: createConnectionState([connectionSeed("kept")]) });
+
+		const added = store.saveConfiguration({ providerId: "gemini", modelId: "gemini-2.5-flash" });
+		await store.flush!();
+
+		const ids = readStoredState(harness.file.state).configurations.map((configuration) => configuration.id);
+		expect(ids).toContain(added.id);
+		expect(ids).toContain("kept");
+		expect(ids).not.toContain("removed-externally");
+	});
+
+	test("keeps a connection the app is editing even when an external writer removed it", async () => {
+		const initial = createConnectionState([connectionSeed("existing")]);
+		const harness = createPluginStoreStub({ state: initial });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({ state: createConnectionState([]) });
+
+		store.saveConfiguration({ id: "existing", providerId: "openai", serviceName: "OpenAI", modelId: "edited-model" });
+		await store.flush!();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id)).toEqual(["existing"]);
+		expect(written.configurations[0]?.modelId).toBe("edited-model");
+	});
+
+	test("refresh accepts an external write without restarting the app", async () => {
+		const harness = createPluginStoreStub();
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({
+			state: createConnectionState([connectionSeed("agent-connection", {
+				providerId: "openai-compatible",
+				serviceName: "DeepSeek",
+				modelId: "deepseek-flash",
+				apiFormat: "openai-chat-completions",
+				baseURL: "https://api.deepseek.com",
+			})]),
+		});
+
+		await store.refresh!();
+
+		expect(store.getConfigurations().map((configuration) => configuration.id)).toEqual(["agent-connection"]);
+	});
+});

@@ -1113,6 +1113,35 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("re-reads AI settings when the user enters the AI section (ZP-2026-0139)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const refresh = vi.fn(async () => undefined);
+		const aiSettingsStore: AiSettingsStore = {
+			...createMemoryAiSettingsStore(),
+			refresh,
+		};
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=suite",
+		);
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore: createMemoryAiCredentialStore(),
+		});
+		refresh.mockClear();
+
+		root.querySelector<HTMLElement>("[data-console-nav='ai']")?.click();
+
+		expect(refresh).toHaveBeenCalledTimes(1);
+	});
+
 	it("exports one unified diagnostic report from the advanced section", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
