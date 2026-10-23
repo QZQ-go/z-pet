@@ -13,7 +13,7 @@ Related: ZP-2026-0135, ZP-2026-0130
 
 ## 当前交接摘要
 
-2026-10-23 已确认新的编辑面结构与全部字段处置，并在同一批更新了产品说明与作者指导的方向表述。代码尚未改动，本任务停在方案与文档同步阶段。本机数据核实已完成：全机只有「Q版流萤」带 `species` / `role` / `boundaries` / `behaviorHints` 真实内容，迁移目标唯一且明确。下一步是按「字段处置」实现编辑面与 schema 清理，并在实现同批回填架构文档。
+2026-10-23 已确认新的编辑面结构与全部字段处置，产品说明与作者指导的方向表述已同批更新，代码尚未改动。数据前提当天重建并已恢复：原核实读的是 **mymac** 的 canonical；新机 **mbp**（本仓库当前工作机）的 AppLocalData 是迁移后 19:47 新建的空状态，21:10 导入 1.1.2 的两套桌宠后 canonical rev3，「Q版流萤」「Q版甘雨」均带 `species` / `role` / `boundaries` / `behaviorHints` 真实内容与 4 条日常样例。下一步是按「字段处置」实现编辑面与 schema 清理（迁移对象为两个套组），并在实现同批回填架构文档。
 
 ## 目标
 
@@ -37,6 +37,8 @@ Related: ZP-2026-0135, ZP-2026-0130
 4. **每个字段必须有状态**：可编辑 / 只读展示 / 迁移后删除 / 已废弃。没有状态的就是技术债。
 5. **上限在输入时硬校验**（例如性格 6 条 × 120 字），不再出现静默截断。
 
+原则 3 的「高级区只读」目前没有落点：属性页不存在高级区（`src/console` 内查不到该概念，动作编辑页的卡片内高级区可作参考），非目标又要求不改变属性页已有的预览与视觉语言。实现前需要先定 exampleLines 的只读展示放在哪里——属性页折叠区，还是套组导入审阅弹窗（后者已有包内人格只读展示）。
+
 ## 字段处置
 
 | 字段 | 处置 | 理由 |
@@ -48,18 +50,21 @@ Related: ZP-2026-0135, ZP-2026-0130
 | `speechStyle.exampleLines` | 保留为作者字段 | 唯一无法被其他字段替代的形态：多条并列 + 整句示范。继续注入，用户侧高级区只读 |
 | `memorySummary` | 不变 | 用户私有，仍不随分享包迁移 |
 
-删除范围包含 schema、`sanitizePetAiPersona`、`isDefaultPetAiPersona` 判断、`createPetAiPersonaSystemPrompt` 组装、控制台投影、测试与 fixtures。
+删除范围包含 schema、`sanitizePetAiPersona`、`isDefaultPetAiPersona` 判断、`createPetAiPersonaSystemPrompt` 组装、控制台投影、测试与 fixtures。`isDefaultPetAiPersona` 唯一生产调用点是导入时的 `dropDefaultPersona`（`src/state/pet-preferences-suite-library.ts`），删掉这几个字段不改变它的用途，只减少「字段残留让默认人格被误判为自定义」的机会。
 
-## 本机迁移内容
+## 迁移内容
 
-- 目标套组：「Q版流萤」（本机唯一带这些字段真实内容的角色；默认套组与其余套组字段为空）。
-- `species`（16 字）与 `role`（16 字）并入 `identity.shortDescription`（并入后仍远低于 600 字上限）。
-- `boundaries` 的 1 条（27 字，内容是「不便透露时坦诚说明而不说谎」这类沟通方式）改写进 `speechStyle.tone`；`coreTraits` 已满 6 条，不能再并入。
-- 私人原文不入 Git；实施时从 canonical `state/preferences.json` 读取，迁移前保留该文件备份（schema 删除不可逆）。
+- 目标套组：mbp canonical 的「Q版流萤」与「Q版甘雨」，两者都带这四个字段的真实内容；默认套组为空。
+- 流萤：`species`（16 字）与 `role`（16 字）并入 `identity.shortDescription`（并入后仍远低于 600 字上限）。
+- 甘雨：`species`（14 字）与 `role`（16 字）并入 `identity.shortDescription`。
+- 两套组的 `boundaries`（流萤 1 条、甘雨 2 条）改写进各自 `speechStyle.tone`；`coreTraits` 都已满 6 条，不能再并入。
+- 两套组的 `behaviorHints` 直接删除。
+- 私人原文不入 Git；实施时从目标机器 canonical `state/preferences.json` 读取，迁移前备份 `state/`（schema 删除不可逆）。语义迁移只依赖打包源与 canonical 字段，不需要读取角色正文以外的材料。
+- 迁移与验收在 mbp 执行；mymac 的 canonical 仍有同一批字段，若要在那台机器同样生效，需按同一脚本各自执行或重新导入清理后的包。
 
 ## 需要一并处理的内容质量
 
-`exampleLines` 字段保留，但本机现状是 6 条**标志性台词**（含战斗口号），正是 ZP-2026-0135 诊断的重复开场来源。按该任务的结论改为「不依赖标志性名词的日常样例」，约 4 条，覆盖普通问候、无关任务、情绪回应等场景。字段保留与内容清理是两件事，本任务两者都做。
+`exampleLines` 字段保留。原先记录的「6 条标志性台词（含战斗口号）」来自 2026-09-24 / 10-01 的 NAS 旧包；ZP-2026-0135 的调优已把打包源推进到 1.1.2，两个角色各 4 条日常样例（流萤 11 / 23 / 19 / 25 字，甘雨 12 / 20 / 21 / 19 字），`catchphrases` 同时清空，mbp 导入的就是这一版。本项因此从「待清理内容」变成「锁定导入来源」：不要再导入 NAS 旧包（[local/zpet-restore/](../../../local/zpet-restore)，6 条样例），否则会把已清理的内容回退。字段保留与内容清理仍是两件事，本任务负责前者，后者已由 1.1.2 打包源承担。
 
 ## 文档回填清单
 
@@ -68,17 +73,21 @@ Related: ZP-2026-0135, ZP-2026-0130
 | `docs/product/AI桌宠个性产品说明.md` | 第一阶段范围的编辑面表述 | 2026-10-23 已随本任务更新方向并注明实现归属 |
 | `src-tauri/resources/skills/hatch-pet/references/character-context.md` | 136 / 137 行映射规则（`role`、`boundaries` 不再作为映射目标） | 2026-10-23 已更新 |
 | `docs/architecture/ai/ai-pet-persona.done.md` | 83 / 90 / 150 / 223 行（默认编辑面字段范围、投影规则、编辑器支持字段） | **待实现落地后同批回填**：该文为 `.done.md`，按 [architecture/INDEX.md](../../architecture/INDEX.md) 的状态规则，未落地的方案不写入已落地文档 |
+| `docs/architecture/ai/character-context-sidecar.done.md` | 27 行仍把 `boundaries` 当作者折入目标（「折入 `coreTraits` / `boundaries`」） | **待实现落地后同批回填**：字段删除后这里只能折入 `coreTraits` |
+| `src-tauri/resources/skills/hatch-pet/references/character-context.md` | 15 / 46 行正文仍把 boundaries 列为 persona 组成（136 / 137 行映射规则已更新） | **待实现落地后同批回填** |
+
+外部打包源（不在本仓库）：1.1.2 的 `characters/*.json` 与 Node `CHARACTER_CONFIGS` 仍产出这四个字段，字段删除后这些值会在导入 sanitize 时被静默丢弃；是否需要同步清理打包配置，另行决定，不阻塞本任务。
 
 ## 验收标准
 
 - [ ] 属性页为 5 块 / 8 个输入，每个输入只写一个字段；保存不再重建无关字段。
 - [ ] `species` / `role` / `boundaries` / `behaviorHints` 从 schema、sanitize、默认判断、prompt 组装、投影、测试与 fixtures 中移除。
-- [ ] 流萤套组的三段内容迁移完成，均可在新位置读到，无内容丢失。
+- [ ] 流萤与甘雨两个套组的内容迁移完成（`species` / `role` → 身份简介，`boundaries` → 语气），均可在新位置读到，无内容丢失。
 - [ ] `exampleLines` 仍按 `## Speech Style` 语义注入；用户侧高级区只读可见。
 - [ ] 上限为输入时硬校验，超限阻止提交并给出提示。
-- [ ] `exampleLines` 内容清理为日常样例，不含标志性战斗台词。
+- [ ] 导入来源锁定为 1.1.2 内容（两个角色各 4 条日常样例、`catchphrases` 为空）；本次核实只测了条目数与长度，是否仍含标志性名词需在实现时人工确认正文。
 - [ ] `npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 通过；属性页在 1100×760 / 820×620 / 560×420 完成视觉与溢出核对。
-- [ ] 回滚：迁移前保留 `preferences.json` 备份；字段删除不可逆，需在实现前确认备份可用。
+- [ ] 回滚：迁移前备份目标机 `state/`（含 `preferences.json` 与资产索引）；字段删除不可逆，需在实现前确认备份可用。
 
 ## 非目标
 
@@ -90,10 +99,15 @@ Related: ZP-2026-0135, ZP-2026-0130
 
 ## 证据
 
-2026-10-23 本机只读核实（子 agent + 直接读取 canonical）：`~/Library/Application Support/com.qzq.zpet/state/preferences.json`（rev84）；全机仅「Q版流萤」带这些字段的真实内容，其余套组为空；顶层 persona 镜像与活动套组一致；数据中无 schema 外字段。核实只记录字段存在性、条目数与长度，未记录角色正文。
+2026-10-23 事实核对（只记录字段存在性、条目数与长度，未读取角色正文）：
 
-同批附带发现（不在本任务范围，建议单独处置）：
+- **mymac**（`mac-mini-q1`）是原核实所在机器：`~/Library/Application Support/com.qzq.zpet/state/preferences.json`，2026-10-23 12:28 rev59 / watermark 59，含默认套组与两个角色套组，两角色均带 `species` / `role` / `boundaries` / `behaviorHints`，`exampleLines` 各 4 条，lore 428 / 408 字。
+- **mbp**（新 MacBook Pro，本仓库当前工作机）：AppLocalData 由迁移后的空状态在 19:47 新建（rev0，只有一个模板默认套组）；21:10 导入两个 1.1.2 包后 rev3，两套组字段与 mymac 一致（甘雨 `boundaries` 2 条，取打包源值；mymac 已安装态是 1 条）。两个套组都没有 `avatar`（1.1.2 包内不含），头像需在属性页用 idle 素材手动裁一次。
+- 导入来源是 mymac 10-23 11:19 的 1.1.2 打包源重建的包；导入前先经本仓库导入管线实测，34 资产 / 13 槽位 / 13 动作组 / 9 路由 + lore 全部通过。NAS 旧包（09-24 / 10-01）留在 [local/zpet-restore/](../../../local/zpet-restore) 仅作兜底，本次未使用。
+- 属性页保存是破坏性的（运行时实测）：在 6 条 `coreTraits` 的 persona 上只改「名称」一个字符，`createPetAiPersonaFromTraitsDraft` 即重建 `soul` / `speechStyle`，结果 `species` / `role` / `soul.boundaries` / `soul.relationshipToUser` / `speechStyle.tone`（被写成 `""`）/ `catchphrases` / `exampleLines` / `behaviorHints` 全部消失；折叠出的 20 行文本按 6 条 × 120 字上限重新解析，超限部分静默丢弃。现有 `traits-panel.test.ts` 用例用 `toMatchObject` 固化了这一行为。
 
-- 本机两份 `Q版流萤` 的 `.zpet` 包内 `suite.aiPersona.memorySummary` 非空（28 字私人记忆文本）。运行时导入会被剥离，但包文件本身存着该文本，导出链路应改用 `createPortablePetAiPersona`。
-- legacy localStorage（`z-pet:preferences`）仍保留整套旧数据；字段清理不会回收这份磁盘残留。
-- 甘雨套组已不在当前套组库中，与 ZP-2026-0135 记录的「甘雨与流萤」不一致，迁移按单角色进行。
+同批附带发现（不在本任务范围）：
+
+- 带私人 `memorySummary` 的是 09-23 / 09-24 的打包工具产物（甘雨 26 字、流萤 28 字），不是主应用导出：主应用导出链路已经用 `createPortablePetAiPersona` 剥离记忆（`src/suite/pet-suite-package-export.ts`、`src/state/pet-preferences-suite-package.ts`）。1.1.2 打包源 `memorySummary` 为 0，新包不再携带该文本。
+- 「legacy localStorage（`z-pet:preferences`）仍保留整套旧数据」按旧机状态记录；mbp 的 WebKit LocalStorage 目录为空，本次无法复现。
+- 「甘雨已不在套组库」已不成立：mbp 与 mymac 现在都同时有甘雨与流萤。NAS 里的旧甘雨包是 `z-pet-suite` v1，会被当前导入器以 `legacy-package-version` 拒绝，本次用 1.1.2 重建包导入。
