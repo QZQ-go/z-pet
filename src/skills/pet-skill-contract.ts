@@ -106,13 +106,20 @@ export const PET_SKILL_LIMITS = {
 	unknownFieldMaxCount: 32,
 	/** Discovery caps per source directory. */
 	registryMaxSkillsPerSource: 256,
-	/** Chat snapshot caps (send boundary). */
-	chatSnapshotMaxSkills: 16,
+	/** Chat snapshot caps (send boundary). Must stay above what the index can
+	 * hold, otherwise the routing index is cut off upstream (ZP-2026-0137). */
+	chatSnapshotMaxSkills: 48,
 	chatSnapshotBodyMaxBytes: 65_536,
 	chatSnapshotTotalBodyBytes: 262_144,
-	/** Context assembly caps. */
+	/** Context assembly caps. The character budget, not the row cap, is meant
+	 * to bind: per-skill descriptions are compressed to
+	 * `metadataDescriptionMaxChars` so more workflows reach the model inside
+	 * the same budget. Measured at the 2026-10-23 local scale (41 rows:
+	 * 2 builtin + 39 ready global), these values list 34 rows / 3923 chars and
+	 * keep the daily and operations workflows visible (ZP-2026-0137). */
 	bodyContextMaxChars: 16_384,
-	metadataMaxSkills: 8,
+	metadataMaxSkills: 40,
+	metadataDescriptionMaxChars: 100,
 	metadataMaxChars: 4000,
 } as const;
 

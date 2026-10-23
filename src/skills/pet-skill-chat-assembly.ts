@@ -58,6 +58,7 @@ export function assemblePetSkillMetadataSection(
 
 	const budgetChars = PET_SKILL_LIMITS.metadataMaxChars;
 	const maxSkills = PET_SKILL_LIMITS.metadataMaxSkills;
+	const descriptionChars = PET_SKILL_LIMITS.metadataDescriptionMaxChars;
 	const lines: string[] = [];
 	let injectedChars = 0;
 	let truncatedCount = 0;
@@ -68,7 +69,12 @@ export function assemblePetSkillMetadataSection(
 			truncatedCount += 1;
 			continue;
 		}
-		const line = `- ${skill.name}: ${truncateChars(skill.description, Math.max(0, budgetChars - injectedChars))}`;
+		// One bounded line per workflow: each description keeps the smaller of its
+		// own budget and what the section has left, so one verbose Skill cannot
+		// crowd out the rest of the index (ZP-2026-0137).
+		const remainingChars = Math.max(0, budgetChars - injectedChars);
+		const description = truncateChars(skill.description, Math.min(descriptionChars, remainingChars));
+		const line = `- ${skill.name}: ${description}`;
 		if (line.length + injectedChars > budgetChars) {
 			truncatedCount += skills.length - listed;
 			break;

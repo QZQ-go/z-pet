@@ -82,6 +82,8 @@ Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/
 
 Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，绝不改变 `$name` 调用 token 或发送给模型的 canonical metadata。
 
+索引预算（ZP-2026-0137）：每轮 SKILL INDEX 保持 4000 字符上限，只有单条描述预算与条数上限调整——单条 description 在索引内压到 100 字符，条数上限 40 只作迭代上界，字符预算才是实际约束；发送边界快照上限同步提高到 48，避免索引在 `build_chat_snapshot` 上游被截断。2026-10-23 本机规模（2 builtin + 39 ready global）实测装配 34 条 / 3923 字符，日常与运维类 Skill 进入索引。截断依据仍是来源顺序（字母序），没有相关性、使用频率或用户优先级排序，规模继续增长时靠后条目会再次被挤出。索引内压缩只影响路由可读性，`descriptionMaxLength`（1024）仍是 Skill 元数据自身的存储上限，`PET_SKILL_LIMITS` 与 `constants.rs` 的对应值必须同步移动。
+
 `skills_load` 每次重验当前可见快照与 ready 状态，读取并核对正文来源指纹；缓存指纹与实际读取内容不一致时返回 `skill-changed`，不交付旧元数据下的新正文。返回值仅含所选条目的必要元数据、SHA-256 指纹、剥离 frontmatter 的正文和 `bodyTruncated`，正文最多 16 KiB UTF-8 字节，不递归读取 references 文件，也不返回目录字段。`skills_read_reference` 只接受所选 Skill 的 `references/` 下 Markdown/text 相对路径，受行数、单行和总字节预算约束；首次读可从第一行开始，offset 续读或跳读必须携带前次 `hash` 作为 `expectedHash`，资源变更返回 `reference-changed`。结果只包含 canonical Skill ID、相对路径、指纹、内容和 `nextOffset`/`truncated`，不暴露目录、不执行脚本、不授予通用文件权限。指南和 reference 中的路径引用仍是原作者材料，不代表文件访问授权。不可见、不就绪或无法读取时只返回失败码。
 
 Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-frontmatter-parity.v1.json` 冻结：CRLF/CR 统一换行、仅支持非缩进顶层字段、成对引号剥除后保留引号内空白，C0/C1 控制字符（tab 除外）不进入有界文本，description/未知字段预算以 Unicode scalar values 计算。未知字段仅作 opaque metadata；`__proto__` 等合法字段以 own property 保存，绝不参与权限决策。共享矩阵覆盖缺失/未关闭 block、Unicode、quoted whitespace、未知 name token、控制字符和 1024/1025 emoji 的边界。

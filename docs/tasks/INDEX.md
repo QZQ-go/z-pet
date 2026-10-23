@@ -36,7 +36,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0137](./ready/ZP-2026-0137-skill-index-quota-and-description-budget.md) | Skill 自动索引名额分配与描述预算调整 | 2026-10-23 |
 | [ZP-2026-0126](./ready/ZP-2026-0126-gallery-hide-avatar-derived-assets.md) | 图库隐藏头像衍生资产并默认展示全部来源 | 2026-10-18 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-12 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
@@ -66,6 +65,7 @@
 | --- | --- | --- |
 | [ZP-2026-0135](./done/ZP-2026-0135-companion-conversation-relevance.md) | 桌宠自然提及规则与双角色试验 | 2026-10-23 |
 | [ZP-2026-0136](./done/ZP-2026-0136-suite-scoped-chat-history-visibility.md) | 聊天会话列表与搜索按套组隔离 | 2026-10-23 |
+| [ZP-2026-0137](./done/ZP-2026-0137-skill-index-quota-and-description-budget.md) | Skill 自动索引名额分配与描述预算调整 | 2026-10-23 |
 | [ZP-2026-0134](./done/ZP-2026-0134-chat-status-notice-routing.md) | 聊天状态提示按对象分流与输入区降噪 | 2026-10-22 |
 | [ZP-2026-0108](./done/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-21 |
 | [ZP-2026-0129](./done/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-10-21 |

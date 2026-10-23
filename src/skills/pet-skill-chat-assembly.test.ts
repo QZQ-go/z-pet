@@ -23,6 +23,37 @@ function snapshot(skills: PetChatSkillSnapshotSkill[]): PetChatSkillsSnapshot {
 	return { format: 'z-pet-skills-chat-snapshot', version: 1, skills };
 }
 
+/**
+ * Mirrors the measured local discovery scale (2026-10-23): 39 ready external
+ * Skills in source (alphabetical) order, descriptions between 1 and 845
+ * characters with a median of 273. Only the workflows under test are named;
+ * the rest stand in for the creative and tooling clusters that already filled
+ * every index slot when the row cap was 8.
+ */
+const MEASURED_SCALE_SOURCE_ORDER = [
+	'jmcomic-download',
+	'magnet-debrid',
+	'nas',
+	'server-ops',
+	'qzq-mail-api',
+];
+const MEASURED_SCALE_DESCRIPTION_CHARS = [845, 273, 60, 420, 150, 90, 300, 115];
+
+function measuredScaleSample(): PetChatSkillSnapshotSkill[] {
+	return Array.from({ length: 39 }, (_unused, index) => {
+		// Named workflows sit late in the alphabet, where the old row cap cut
+		// the index off before the model could see them.
+		const named = MEASURED_SCALE_SOURCE_ORDER[index - 24];
+		const name = named ?? `workflow-${String(index + 1).padStart(2, '0')}`;
+		const target = MEASURED_SCALE_DESCRIPTION_CHARS[index % MEASURED_SCALE_DESCRIPTION_CHARS.length];
+		return skill({
+			skillId: `global:agents/${name}`,
+			name,
+			description: `${name} workflow. `.padEnd(target, '.'),
+		});
+	});
+}
+
 describe('assemblePetSkillMetadataSection', () => {
 	it('lists all visible skills inside the declared boundaries', () => {
 		const assembly = assemblePetSkillMetadataSection(snapshot([
@@ -60,6 +91,54 @@ describe('assemblePetSkillMetadataSection', () => {
 		expect(assembly!.trace.skillCount).toBe(PET_SKILL_LIMITS.metadataMaxSkills + 3);
 		expect(assembly!.trace.truncatedCount).toBe(3);
 		expect(assembly!.systemPromptSection.match(/^- s\d+:/gmu)).toHaveLength(PET_SKILL_LIMITS.metadataMaxSkills);
+	});
+
+	it('compresses each index line to the per-skill description budget', () => {
+		const description = 'd'.repeat(PET_SKILL_LIMITS.metadataDescriptionMaxChars + 500);
+		const assembly = assemblePetSkillMetadataSection(snapshot([
+			skill({ skillId: 'import/long-description', name: 'long-description', description }),
+		]));
+		expect(assembly!.systemPromptSection).toContain(
+			`- long-description: ${'d'.repeat(PET_SKILL_LIMITS.metadataDescriptionMaxChars)}`,
+		);
+		// The stored metadata budget is a separate, larger boundary.
+		expect(PET_SKILL_LIMITS.descriptionMaxLength).toBeGreaterThan(PET_SKILL_LIMITS.metadataDescriptionMaxChars);
+	});
+
+	it('keeps a workflow with an empty description listed instead of skipping it', () => {
+		const assembly = assemblePetSkillMetadataSection(snapshot([
+			skill({ skillId: 'import/silent', name: 'silent', description: '' }),
+			skill({ skillId: 'import/next', name: 'next', description: 'Next workflow.' }),
+		]));
+		expect(assembly!.systemPromptSection).toContain('- silent: \n');
+		expect(assembly!.systemPromptSection).toContain('- next: Next workflow.');
+	});
+
+	it('routes daily and operations workflows into the unchanged character budget at the measured scale', () => {
+		const assembly = assemblePetSkillMetadataSection(snapshot(measuredScaleSample()));
+		const listed = assembly!.systemPromptSection.match(/^- [^:]+:/gmu) ?? [];
+		// The old 8-row cap exposed only the alphabetically-first cluster.
+		expect(listed.length).toBeGreaterThan(8);
+		expect(assembly!.trace.skillCount).toBe(39);
+		expect(assembly!.trace.truncatedCount).toBe(39 - listed.length);
+		expect(assembly!.trace.injectedChars).toBeLessThanOrEqual(PET_SKILL_LIMITS.metadataMaxChars);
+		for (const name of MEASURED_SCALE_SOURCE_ORDER) {
+			expect(assembly!.systemPromptSection).toContain(`- ${name}: `);
+		}
+	});
+
+	it('stops at the character budget when every description fills its own', () => {
+		const skills = Array.from({ length: PET_SKILL_LIMITS.metadataMaxSkills }, (_unused, index) =>
+			skill({
+				skillId: `import/full${index}`,
+				name: `full-${String(index).padStart(2, '0')}`,
+				description: 'f'.repeat(PET_SKILL_LIMITS.metadataDescriptionMaxChars),
+			}));
+		const assembly = assemblePetSkillMetadataSection(snapshot(skills));
+		const listed = assembly!.systemPromptSection.match(/^- full-\d+:/gmu) ?? [];
+		expect(assembly!.trace.injectedChars).toBeLessThanOrEqual(PET_SKILL_LIMITS.metadataMaxChars);
+		expect(listed.length).toBeLessThan(PET_SKILL_LIMITS.metadataMaxSkills);
+		expect(assembly!.trace.truncatedCount).toBe(PET_SKILL_LIMITS.metadataMaxSkills - listed.length);
 	});
 });
 

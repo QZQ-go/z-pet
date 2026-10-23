@@ -1130,6 +1130,34 @@ fn chat_snapshot_enforces_total_body_budget() {
 }
 
 #[test]
+fn chat_snapshot_skips_non_ready_rows_and_stays_within_the_row_cap() {
+    let base = temp_dir("chat-rows");
+    let builtin_root = base.join("builtin-skills");
+    // Every ready skill is paired with an unparsable one: only ready rows may
+    // reach the sending boundary, and the row cap must stay above what the
+    // WebView index can hold so upstream truncation never decides visibility.
+    for index in 0..CHAT_SNAPSHOT_MAX_SKILLS + 2 {
+        write_skill(
+            &builtin_root.join(format!("ready-{index:02}")),
+            &format!("---\nname: ready-{index:02}\ndescription: R{index}.\n---\nBody {index}"),
+        );
+        write_skill(
+            &builtin_root.join(format!("broken-{index:02}")),
+            "# no frontmatter\n",
+        );
+    }
+    let (_root, env) = env_with(Some(builtin_root), vec![]);
+
+    let state = SkillsState::default();
+    let snapshot = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let skills = snapshot["skills"].as_array().expect("skills");
+    assert_eq!(skills.len(), CHAT_SNAPSHOT_MAX_SKILLS);
+    assert!(skills.iter().all(|skill| skill["name"]
+        .as_str()
+        .is_some_and(|name| name.starts_with("ready-"))));
+}
+
+#[test]
 fn chat_snapshot_without_suite_still_exposes_visible_skills() {
     let base = temp_dir("chat-nosuite");
     let builtin_root = base.join("builtin-skills");
