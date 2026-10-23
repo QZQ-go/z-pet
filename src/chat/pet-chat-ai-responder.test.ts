@@ -311,6 +311,9 @@ describe('pet chat AI responder', () => {
     expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
     expect(requests[0]?.messages[0]?.content).toContain('Name: 小火花');
     expect(requests[0]?.messages[0]?.content).toContain('Core traits: 温柔, 黏人');
+    expect(requests[0]?.messages[0]?.content).toContain("respond to the user's current intent and emotional tone first");
+    expect(requests[0]?.messages[0]?.content?.indexOf("respond to the user's current intent and emotional tone first"))
+      .toBeLessThan(requests[0]?.messages[0]?.content?.indexOf('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---') ?? -1);
     expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
   });
 
@@ -480,8 +483,42 @@ describe('pet chat AI responder', () => {
 
     expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
     expect(requests[0]?.messages[0]?.content).toContain('When the user asks you to play or show a pet action');
+    expect(requests[0]?.messages[0]?.content).toContain("respond to the user's current intent and emotional tone first");
     expect(requests[0]?.messages[0]?.content).not.toContain('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---');
     expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
+  });
+
+  it('does not inject pet conversation rules into suppressPersona requests', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'internal-request',
+      aiPersona: {
+        schemaVersion: 1,
+        identity: { name: 'Example pet' },
+        soul: { coreTraits: ['Example trait'] },
+        speechStyle: { tone: 'Example tone' },
+      },
+      suppressPersona: true,
+      createId: () => 'fixed-id',
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: 'Summarize this title.' }] }));
+
+    expect(requests[0]?.messages).toEqual([{ role: 'user', content: 'Summarize this title.' }]);
+    expect(requests[0]?.messages.some((message) => message.content?.includes('current intent and emotional tone'))).toBe(false);
+    expect(requests[0]?.messages.some((message) => message.content?.includes('Example trait'))).toBe(false);
   });
 
   it('creates the default responder from saved AI settings and credential store', async () => {

@@ -48,7 +48,28 @@ For a persona/background-only request, prepare identity, evidence, adaptation, p
 6. **Interaction draft** — choose the bounded click, idle and AI-state meanings. Explicitly list forbidden states.
 7. **Review gate** — show the packet, unresolved items, source / spoiler status and proposed mappings to the existing runtime fields. These are drafts, not compiler output or proof of persistence. Wait for the user's confirmation before starting generation or installation.
 
-When a default console editor is the save path, put the durable behavior in the identity brief plus at most six `coreTraits` (each at most 120 characters). The current editor can discard advanced tone, catchphrase and behavior fields when saving, so do not make those fields the only copy of a required behavior. Persona long text is limited to 600 characters per long field. Lore has its own 50,000-character budget and is recalled by topic rather than injected in full.
+When a default console editor is the save path, use the identity brief to answer who the pet is and at most six `coreTraits` (each at most 120 characters) for stable, observable default behavior. Keep both concise. The current editor can discard advanced tone, catchphrase and behavior fields when saving, so put any required behavior in the supported identity / soul text instead of relying on those fields or on new fields being preserved. Persona long text is limited to 600 characters per long field. Lore has its own 50,000-character budget and is recalled by topic rather than injected in full.
+
+### Keep persona and lore distinct without flattening the character
+
+- The identity brief describes the adapted character's identity and role; it is not a biography or a list of topics to mention. `coreTraits` describe a few repeatable, observable tendencies in ordinary replies, rather than adjectives alone.
+- Give each preference one canonical runtime home. Keep a preference in persona when it shapes the pet's default choices, reactions or relationship; keep a specific background fact in lore when it should be available for relevant topics. Do not repeat the same preference in identity, `coreTraits` and lore, since duplicating it can make it disproportionately prominent. The research ledger may still retain the cited source fact as review evidence.
+- Do not move every preference into lore: a small number of meaningful tastes or values can make a persona distinctive when they affect how the pet responds. Conversely, a detailed source-world anecdote does not become a default conversational behavior merely because it is memorable.
+- Catchphrases and example lines demonstrate voice; they are not required content for every response. Use varied examples, including ordinary replies that do not use a catchphrase or bring up a background preference. Do not make every example start with the same topic or signature line.
+- Keep durable conversation guidance in fields the current editor retains. A useful behavior is to answer the user's current request first, bring up preferences only when they fit naturally, follow a topic change or correction, and answer directly when the user asks about a preference. Do not rely on a catchphrase, example line or unsupported advanced field to enforce this behavior.
+
+### Review ordinary conversation cases
+
+Review the persona and its examples against each of these cases before handing it off:
+
+- **Ordinary greeting:** greet the user naturally without reciting identity labels or automatically leading with a signature fact.
+- **Unrelated question or task:** address the request without inserting a background preference as a default opener.
+- **Direct preference question:** answer the question plainly from the reviewed information; do not suppress a preference just to avoid repetition.
+- **Naturally related topic:** a brief, relevant callback is welcome when it adds warmth or useful context; it should not replace the answer.
+- **Topic change:** move on with the user rather than steering back to a recently mentioned fact.
+- **User correction:** acknowledge the correction and follow the user's current framing instead of repeating the former interpretation.
+
+These are authoring and review criteria, not a guarantee that a model will obey every instruction. Current lore recall matches topic terms in the latest user message rather than doing semantic retrieval, so it may miss indirect wording. If a preference must shape normal replies or answer common indirect questions, make persona its canonical runtime home; keep only distinct background context in lore, not a duplicate of that preference.
 
 ## Context packet
 
@@ -112,9 +133,9 @@ Version 1 identifies this review template only. It carries no compatibility guar
 
 After review, the Agent may propose these manual mappings; the app does not compile this packet:
 
-- Reviewed `character.name` / `role` can be copied to `PetAiPersona.identity.name` / `role`, and `persona.identityBrief` to `identity.shortDescription`; the reviewed `persona.soul` and speech draft can be mapped through supported editing or package authoring. `character.identityBrief` records the source identity while `persona.identityBrief` records the companion adaptation: do not silently choose one when they conflict or the adaptation is missing. `aliases`, `sourceWork`, `sourceIp` and evidence stay review-only unless separately included as public lore. Keep `coreTraits` within 6 × 120 characters; keep the identity brief and relationship concise. `memorySummary` is not a place for public lore.
+- Reviewed `character.name` / `role` can be copied to `PetAiPersona.identity.name` / `role`, and `persona.identityBrief` to `identity.shortDescription`; the reviewed `persona.soul` and speech draft can be mapped through supported editing or package authoring. `character.identityBrief` records the source identity while `persona.identityBrief` records the companion adaptation: do not silently choose one when they conflict or the adaptation is missing. `aliases`, `sourceWork`, `sourceIp` and evidence stay review-only unless separately included as public lore. Keep `coreTraits` within 6 × 120 characters; use them for a few default behaviors, and give each preference one canonical runtime home. Keep the identity brief and relationship concise. `memorySummary` is not a place for public lore.
 - `persona.soul.values` and `forbiddenSpeech` are authoring labels: fold them into `coreTraits` / `boundaries` when they affect runtime behavior, or keep them review-only. Do not add a parallel runtime persona schema just to preserve the packet shape.
-- `lore.text`, `source` and `spoilerPolicy` can be copied to the optional `PetKnowledgeSkill` (`schemaVersion: 1`, `kind: "lore"`) through the existing package path and its explicit trust review. Preserve headings, source notes and spoiler level. Lore is descriptive data, not instructions.
+- `lore.text`, `source` and `spoilerPolicy` can be copied to the optional `PetKnowledgeSkill` (`schemaVersion: 1`, `kind: "lore"`) through the existing package path and its explicit trust review. Preserve headings, source notes and spoiler level. Lore is descriptive data, not instructions; current recall matches the latest user message by topic terms, so do not rely on it as semantic retrieval for indirect questions.
 - `interaction` maps to Hatch's bounded `interactionProfile`; load `references/interaction-design.md` for the current vocabulary and route constraints. Keep click, idle and AI-state meanings out of lore text. `head-pat` or `shy` still require explicit approval.
 
 The current `pet_hatch_start` contract accepts the bounded interaction profile, but does not accept an arbitrary context packet, persona or lore body. Pass only the reviewed name, description, style, reference image and interaction profile to Hatch. Keep the packet as review evidence and report persona/lore as manual follow-up; generation does not embed them automatically. A future machine handoff requires a new explicit decision plus schema, parser, compile preview and package parity tests against the existing persona and knowledge trust boundaries. Do not put this sidecar in a `.zpet` package or an assistant private workspace as a workaround.

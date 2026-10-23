@@ -63,6 +63,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0135](./done/ZP-2026-0135-companion-conversation-relevance.md) | 桌宠自然提及规则与双角色试验 | 2026-10-23 |
 | [ZP-2026-0134](./done/ZP-2026-0134-chat-status-notice-routing.md) | 聊天状态提示按对象分流与输入区降噪 | 2026-10-22 |
 | [ZP-2026-0108](./done/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-21 |
 | [ZP-2026-0129](./done/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-10-21 |

@@ -46,6 +46,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [桌宠上下文与角色细节自然提及调查](./reports/companion-context-relevance-research-2026-10-23.md)：核对重复开场的 persona 注入路径，对照 SillyTavern / OpenClaw / Hermes，区分人格、背景与本轮对话策略，提出最小修正和多轮验收；未实施。
+
 - [Pi 收敛切片真实调用与随包验收](./reports/pi-convergence-live-acceptance-2026-10-19.md)：Go / DeepSeek 的真实文本、Go 单次受控读取、固定16-token probe负例，以及 resolver 认证策略和原生 EOF 修复；记录 P2a 尚未闭环的范围。
 
 - [聊天操作记录空折叠项调查](./reports/chat-operation-disclosure-investigation-2026-10-19.md)：复现 Skill 成功和失败记录的空详情，定位原生摘要缺失与无条件 disclosure；全工具按内容展开、有限摘要和失败解释已由 [ZP-2026-0132](../tasks/done/ZP-2026-0132-operation-record-disclosure.md) 实施并验收。

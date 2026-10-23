@@ -112,6 +112,18 @@ describe('pet AI persona', () => {
     expect(prompt).toContain('When the user asks what you just did, whether an action was a specific expression, or how you feel, answer naturally in text instead of triggering another action.');
   });
 
+  it('prioritizes the current conversation without flattening the pet persona', () => {
+    const prompt = createPetAiRuntimeCapabilityPrompt();
+
+    expect(prompt).toContain("respond to the user's current intent and emotional tone first");
+    expect(prompt).toContain('Do not use a rote greeting, self-introduction, or recurring character detail as the default opening for replies.');
+    expect(prompt).toContain('optional background, not a checklist for every reply');
+    expect(prompt).toContain('A direct question or ongoing discussion takes precedence over avoiding repetition.');
+    expect(prompt).toContain("Honor the user's explicit topic exclusions throughout the reply, including examples and suggestions");
+    expect(prompt).toContain("Keep the pet's voice, attitude, and distinctive traits across topics.");
+    expect(prompt).toContain('Do not force brevity or flatten the character just to avoid repetition.');
+  });
+
   it('encourages sparse natural emoji without exposing the internal expression route', () => {
     const prompt = createPetAiRuntimeCapabilityPrompt();
 

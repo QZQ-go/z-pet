@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07（明确 research/authoring sidecar 不自动写入 persona）
-> Verified: 2026-10-07
+> 最后更新：2026-10-23（补充宿主对话相关性规则与角色资料归属）
+> Verified: 2026-10-23
 > Code-Anchor: `src/ai/pet-ai-persona.ts#sanitizePetAiPersona`
 > Code-Anchor: `src/ai/pet-ai-persona.ts#createPortablePetAiPersona`
 > 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
@@ -89,6 +89,8 @@ Persona assembly、suite export、runtime event、日志和控制台普通状态
 
 从旧结构或导入包读取到 species、role、core traits、tone、catchphrases、example lines、action biases 等细分字段时，可以在控制台投影为 identity brief / soul prompt 文本，避免丢失语义；用户保存后进入当前轻量默认模型。
 
+作者应把 identity brief 用于回答“这只桌宠是谁”，把 `soul.coreTraits` 用于少量稳定、可观察的默认行为，而不是把它写成背景事实清单。每个偏好应只有一个主要运行时归属：会影响日常选择、反应或关系的偏好可以保留在 persona；具体经历或世界设定放在 lore 中按话题召回。不要在 persona 与 lore 中重复铺陈同一偏好；证据账本可以继续保留来源事实。也不要把所有偏好都移出 persona，否则角色只剩语气、缺少能影响回应的独特倾向。
+
 架构概念如下：
 
 ```ts
@@ -139,11 +141,15 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 3. 当前桌宠身份；
 4. 说话风格和示例；
 5. 非敏感记忆摘要；
-6. 命中的角色知识片段（可选，按需注入并受字符预算限制，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；
+6. 命中的角色知识片段（可选；当前按最新用户消息中的词项匹配召回，不是语义检索；按需注入并受字符预算限制，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；
 7. 当前运行时状态摘要，例如 thinking、sleepy、happy；
 8. 当前用户消息和必要聊天历史。
 
 人格上下文应作为 `system` role 或 provider 等价的高优先级上下文进入模型请求。它不应被拼到用户消息中，也不应让 provider adapter、Rust command、Pet Runtime 或 UI 直接读取套组原始 schema。
+
+上下文中的稳定身份和行为用于塑造默认回应，不表示每次都要显式展示某项特质。Catchphrase 和 example lines 是风格样本，不是每轮必用的内容；作者应提供不依赖口癖或背景话题的普通回应样例。回复优先回应用户当前问题，仅在自然相关时带出背景偏好；用户转题或纠正时应跟随当前话题，用户直接询问时则正常回答。必要的行为约束应保存在当前编辑器支持的身份 / soul 文本中，不依赖可能被编辑器丢弃的高级字段。
+
+上述跨角色对话策略由 `createPetAiRuntimeCapabilityPrompt` 在 persona 描述性资料之前提供：先回应当前意图和情绪，不以固定问候、自我介绍或反复展示角色细节作为默认开头；结合近期对话减少无关主动重复，同时允许直接询问和同题延续，保持角色语气和特征。用户明确排除的话题也约束回复中的例子和建议，简短确认后即转向当前话题。它适用于显式 persona 与空 persona fallback；`suppressPersona` 的内部请求仍不注入这些规则。角色数据继续是描述性上下文，不获得覆盖宿主策略的权限。
 
 ## Context Budget and Sanitization
 
@@ -154,6 +160,8 @@ Persona 注入必须有长度预算和内容清理。
 - identity 和核心性格应短而稳定；
 - `memorySummary` 默认注入摘要，不注入完整聊天记录；
 - catchphrase 和 example lines 应限制数量；
+- 同一具体偏好不要在 identity brief、`coreTraits` 和 lore 中重复作为运行时上下文；保留一个主要归属，避免意外放大它的显著性；
+- catchphrase 与 example lines 只表达语气。不得将它们设计成每轮开场或强制提及某项设定的模板；
 - 超长 persona 字段应在保存或 assembly 时裁剪；
 - 明显包含 API key、token、URL credential 或本机私有路径的内容不得进入可分享 persona；
 - 导入外部 persona 时必须 sanitize schema version、字段长度和未知字段；来自 `.zpet` / manifest 的 persona 默认不应直接成为可信 system prompt，除非用户或受控导入流程显式确认。
