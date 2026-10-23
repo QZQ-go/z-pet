@@ -23,7 +23,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0139](./doing/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-24 |
 | [ZP-2026-0138](./doing/ZP-2026-0138-persona-editor-field-alignment.md) | 桌宠属性页字段对齐与 persona 字段清理 | 2026-10-23 |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-22 |
 | [ZP-2026-0119](./doing/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-14 |
@@ -65,6 +64,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0139](./done/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-24 |
 | [ZP-2026-0135](./done/ZP-2026-0135-companion-conversation-relevance.md) | 桌宠自然提及规则与双角色试验 | 2026-10-23 |
 | [ZP-2026-0136](./done/ZP-2026-0136-suite-scoped-chat-history-visibility.md) | 聊天会话列表与搜索按套组隔离 | 2026-10-23 |
 | [ZP-2026-0137](./done/ZP-2026-0137-skill-index-quota-and-description-budget.md) | Skill 自动索引名额分配与描述预算调整 | 2026-10-23 |

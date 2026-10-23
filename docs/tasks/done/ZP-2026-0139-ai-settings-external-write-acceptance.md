@@ -83,6 +83,7 @@ Related: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086
 - `npx vitest run src/ai/ src/console/`：88 文件 / 1072 用例全通过。新增用例覆盖：外部写入的连接在本应用保存时不被吞（事故复现）、外部新增与本地编辑同一份写回并存、外部删除被采纳、正在编辑的连接被外部删除时按内存版本写回、`refresh()` 无需重启接纳外部写入、首启记录写入保留外部 `state`、信号接线与事件名契约；`src/console/app.test.ts` 另有"进入 AI 分区触发一次重读"（53 用例全通过）。
 - `npm test`：366 文件 / 4874 通过 / 1 既有跳过；`npm run build`、`npm run docs:check` 通过。
 - `cargo test platform::single_instance`：7 passed / 0 failed（含 4 个新增旗标解析用例：精确匹配、缺省不命中、子串与近似值不命中、混合参数命中）。
+
 2026-10-24 双进程实测（本机 mbp，dev 实例 PID 60197，二进制 00:48 编译，已含本次改动）：
 
 - 外部写入素材选用「智谱 GLM Coding Plan（BigModel）」（预设 `zhipu-glm-coding`），由一次性脚本在**运行中**直接改 `ai-settings.json`，写入后 2 条连接（DeepSeek 保留、selection 仍是 `deepseek-flash`）。
@@ -90,3 +91,9 @@ Related: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086
 - 写入内容合法性经真实 sanitize 路径复核：以磁盘 `state` 喂 `createMemoryAiSettingsStore`（内部 `sanitizeAiSettingsState`），hydrate 后 2 条连接完整保留、GLM 的 `id` 与磁盘一致、selection 未受影响 —— 排除「写进去但被 sanitize 丢掉」的假阳性。
 - 端到端即时性由维护者视觉验收：外部写入的连接在设置页**无需重启即出现**。顺带把该连接落到本机可用状态（凭据写入 `~/.zpet/credentials.json`，按 GLM Coding Plan 文档的验证模板 curl 实测 HTTP 200，`glm-5.3` 返回 181 reasoning_tokens）。
 - **未覆盖**：跨平台（Windows / Linux）单实例路径未实测，仅共享插件回调契约。「emit → webview 送达」没有独立于 UI 的外部观测点：`refresh()` 只读不写、无落盘副作用，macOS 上该文件 atime 不更新，`opensnoop`/`fs_usage` 需 root，故以进程级对比 + 视觉验收联合覆盖，不另插日志。
+
+## 收尾记录
+
+2026-10-24 完成并关闭：全部验收项勾选，双进程实测通过（见证据）。提交 `9f169d88`（`feat(ai): accept external ai-settings writes and add signal reload`）已推送 `dev`。长期结论已回填 [ai-provider-configuration.done.md](../../architecture/ai/ai-provider-configuration.done.md) 的「设置文件的写入与外部接纳（ZP-2026-0139）」小节与不变量列表。本轮实测顺带把「智谱 GLM Coding Plan（BigModel）」落到本机可用状态（配置 + 凭据），验证方式见证据。
+
+遗留项不阻塞关闭，转后续评估：跨平台单实例路径实测；「emit → webview 送达」若要独立观测，需接受插日志或 root 级文件追踪；跨窗口非原子读改写仍是已知残余风险（见风险与回滚）。
