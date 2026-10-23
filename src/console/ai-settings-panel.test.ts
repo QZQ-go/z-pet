@@ -312,7 +312,7 @@ describe("ai-settings-panel", () => {
 
 		expect(root.querySelector("[data-ai-service-preset-chooser]")).toBeNull();
 		expect(root.querySelector<HTMLSelectElement>('[data-ai-setting="servicePresetId"]')?.value).toBe("deepseek");
-		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("deepseek-v4-flash");
+		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("deepseek-flash");
 		expect(aiSettingsStore.getConfigurations()).toHaveLength(0);
 	});
 
@@ -439,7 +439,7 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "deepseek",
 			providerId: "openai-compatible",
-			modelId: "deepseek-v4-flash",
+			modelId: "deepseek-flash",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},

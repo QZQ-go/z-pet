@@ -37,9 +37,10 @@ export type AiCredentialPolicy = "required" | "optional" | "none"
 /**
  * ZP-2026-0088：内置推荐模型目录的发布版本（随目录内容更新递增）。
  * 推荐项是静态快照，不代表账号当前可用；UI 必须把它展示为"未逐一验证"。
- * 更新于 ZP-2026-0090（智谱套餐拆分）和 ZP-2026-0129（OpenCode Go endpoint / 推荐模型调整）。
+ * 更新于 ZP-2026-0090（智谱套餐拆分）和 ZP-2026-0129（OpenCode Go endpoint / 推荐模型调整）；
+ * 2026-10-23 更正 DeepSeek 官方 flash 条目：官方 `/models` 实测只有 `deepseek-flash` / `deepseek-v4-pro`。
  */
-export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-10-21.1"
+export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-10-23.1"
 
 export function getAiRecommendedModelCatalogRevision(): string {
   return AI_RECOMMENDED_MODEL_CATALOG_REVISION
@@ -152,8 +153,8 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     displayName: "DeepSeek",
     providerId: "openai-compatible",
     credentialPolicy: "required",
-    defaultModelId: "deepseek-v4-flash",
-    recommendedModelIds: ["deepseek-v4-flash", "deepseek-v4-pro"],
+    defaultModelId: "deepseek-flash",
+    recommendedModelIds: ["deepseek-flash", "deepseek-v4-pro"],
     defaultApiFormat: "openai-chat-completions",
     supportedApiFormats: ["openai-chat-completions"],
     defaultBaseURL: DEEPSEEK_SERVICE_PRESET_BASE_URL,

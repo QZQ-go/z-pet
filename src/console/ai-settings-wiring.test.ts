@@ -45,7 +45,7 @@ describe("ai-settings-wiring", () => {
 			"openai-compatible",
 			"openai-chat-completions",
 			"deepseek",
-		)).toEqual(["deepseek-v4-flash", "deepseek-v4-pro"]);
+		)).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
