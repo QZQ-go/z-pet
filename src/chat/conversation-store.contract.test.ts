@@ -364,6 +364,35 @@ export function runConversationStoreContractTests(
 			expect(await store.searchMessages({ query: '  ' })).toEqual([]);
 		});
 
+		test('scopes session listing and message search to the requested suite while keeping unassigned sessions visible', async () => {
+			const store = createStore();
+
+			await store.createSession({ id: 'session-liuying', suiteId: 'suite-liuying', createdAt: '2026-05-25T01:00:00.000Z' });
+			await store.createSession({ id: 'session-ganyu', suiteId: 'suite-ganyu', createdAt: '2026-05-25T02:00:00.000Z' });
+			await store.createSession({ id: 'session-legacy', createdAt: '2026-05-25T03:00:00.000Z' });
+			await store.appendMessage({
+				id: 'message-liuying', sessionId: 'session-liuying', role: 'user',
+				content: '流萤的星穹列车回忆', createdAt: '2026-05-25T01:01:00.000Z',
+			});
+			await store.appendMessage({
+				id: 'message-ganyu', sessionId: 'session-ganyu', role: 'user',
+				content: '甘雨的月海亭备忘', createdAt: '2026-05-25T02:01:00.000Z',
+			});
+			await store.appendMessage({
+				id: 'message-legacy', sessionId: 'session-legacy', role: 'user',
+				content: '无主的遗留记录', createdAt: '2026-05-25T03:01:00.000Z',
+			});
+
+			expect((await store.listSessions({ suiteId: 'suite-ganyu' })).map((session) => session.id))
+				.toEqual(['session-legacy', 'session-ganyu']);
+			expect((await store.listSessions()).map((session) => session.id)).toHaveLength(3);
+			expect((await store.searchMessages({ query: '回忆', suiteId: 'suite-ganyu' }))).toEqual([]);
+			expect((await store.searchMessages({ query: '记录', suiteId: 'suite-ganyu' })).map((result) => result.sessionId))
+				.toEqual(['session-legacy']);
+			expect((await store.searchMessages({ query: '回忆' })).map((result) => result.sessionId))
+				.toEqual(['session-liuying']);
+		});
+
 		test('summarizes low-sensitivity AI failure metadata without returning message content', async () => {
 			const store = createStore();
 

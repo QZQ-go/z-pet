@@ -310,6 +310,7 @@ fn context_budget_survives_append_upsert_update_search_and_reopen() {
             limit: None,
             offset: None,
             include_archived: None,
+            suite_id: None,
         },
     )
     .unwrap();
@@ -394,6 +395,7 @@ fn context_budget_filters_invalid_values_on_write_update_and_read() {
             limit: None,
             offset: None,
             include_archived: None,
+            suite_id: None,
         },
     )
     .unwrap();

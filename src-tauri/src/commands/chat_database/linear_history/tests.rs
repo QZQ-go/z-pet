@@ -452,6 +452,7 @@ fn linear_sequence_and_attempt_identity_survive_reopen_and_retry_tail_removal() 
             limit: None,
             offset: None,
             include_archived: None,
+            suite_id: None,
         },
     )
     .unwrap();

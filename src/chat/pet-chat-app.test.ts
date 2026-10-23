@@ -706,8 +706,8 @@ describe("pet-chat-app", () => {
 		const sessionIds = [...root.querySelectorAll<HTMLElement>("[data-chat-session-row]")]
 			.map((row) => row.dataset.chatSessionId)
 			.filter((id): id is string => Boolean(id));
-		expect(sessionIds).toHaveLength(2);
-		expect(sessionIds[1]).not.toBe(firstSession);
+		expect(sessionIds).toHaveLength(1);
+		expect(sessionIds[0]).not.toBe(firstSession);
 	});
 
 	it("cancels an active turn on suite change and rejects late text and actions", async () => {
@@ -750,7 +750,13 @@ describe("pet-chat-app", () => {
 			expect(JSON.stringify(saved)).not.toContain("LATE-SUITE-REPLY");
 		}
 		if (observed?.conversationId) {
-			findSessionRowByDataset(root, observed.conversationId).click();
+			const interruptedSessionId = observed.conversationId;
+			// The interrupted session belongs to suite A; its row only returns
+			// when the companion switches back, and the draft must survive both
+			// suite transitions.
+			controller.setCompanionIdentity({ name: "A", suiteId: "suite-a" });
+			await vi.waitFor(() => findSessionRowByDataset(root, interruptedSessionId));
+			findSessionRowByDataset(root, interruptedSessionId).click();
 			expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("before suite switch");
 		}
 		controller.dispose();
@@ -830,7 +836,8 @@ describe("pet-chat-app", () => {
 			}],
 		});
 		mountPetChatApp(root, { conversationStore, companionIdentity: { name: "B", suiteId: "suite-b" } });
-		await vi.waitFor(() => expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("A 套组历史"));
+		await vi.waitFor(() => expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("ready"));
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).not.toContain("A 套组历史");
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("A 的历史");
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain("今天想聊什么？");
 	});

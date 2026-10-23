@@ -1,7 +1,7 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-10-12
+> Verified: 2026-10-23
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
@@ -48,6 +48,8 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 ## 并发与套组
 
 多窗口读写同一 SQLite。native 消息变更通过 `IMMEDIATE` 事务和 parent / history revision 条件串行裁决，冲突要求重新加载，不覆盖另一窗口的成功写入。会话自己的 `suiteId`、模型与 revision 保留在 canonical store；套组切换取消当前轮次并拒绝迟到回复，异套组历史不能成为新轮次的模型上下文。
+
+UI 会话列表与消息搜索同样按套组隔离（ZP-2026-0136）：`chat_list_sessions` / `chat_search_messages` 接受可选 `suiteId` 过滤，SQL 谓词为“匹配当前套组或无 suiteId 的遗留会话”；memory store 与 browser adapter 实现同一契约。聊天窗口加载会话摘要时传入当前 `companionIdentity.suiteId`（无套组身份时不传，等价不过滤）；`setCompanionIdentity` 检测到套组切换时先在内存中过滤侧栏（保留无主会话），再 flush 后把新套组已持久化但不在内存的会话合并进列表——不走全量 hydrate，因为 `hasLocalConversationChanges` 在切换自身排队写入后是粘性的，且整体替换会丢弃未保存的本地状态。定位消息（气泡 locate）对不在当前套组列表中的目标会话保持忽略。
 
 browser adapter 在同一 backing history store 上串行提交完整快照，并在 strict 写失败时拒绝成功结果；这不是跨浏览器窗口的事务保证，browser-only 不承诺 SQLite 的多窗口一致性。动作摘要在 browser adapter 中仅保留于 adapter 内存，桌面 SQLite 才持久化动作摘要。
 

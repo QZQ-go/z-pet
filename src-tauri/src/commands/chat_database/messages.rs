@@ -441,6 +441,7 @@ pub(super) fn search_chat_messages(
     let include_archived = input.include_archived.unwrap_or(false);
     let limit = normalize_limit(input.limit);
     let offset = normalize_offset(input.offset);
+    let suite_id = sanitize_optional_string(input.suite_id.as_deref());
     let pattern = format!("%{}%", escape_like_pattern(&query));
     let mut statement = connection
         .prepare(
@@ -467,6 +468,7 @@ pub(super) fn search_chat_messages(
              FROM chat_messages AS m
              INNER JOIN chat_sessions AS s ON s.id = m.session_id
              WHERE (?1 = 1 OR s.archived_at IS NULL)
+               AND (?5 IS NULL OR s.suite_id = ?5 OR s.suite_id IS NULL)
                AND lower(m.content) LIKE ?2 ESCAPE '\\'
              ORDER BY s.updated_at DESC, m.sequence DESC, m.created_at DESC
              LIMIT ?3 OFFSET ?4",
@@ -474,7 +476,13 @@ pub(super) fn search_chat_messages(
         .map_err(|error| error.to_string())?;
     let rows = statement
         .query_map(
-            params![if include_archived { 1 } else { 0 }, pattern, limit, offset],
+            params![
+                if include_archived { 1 } else { 0 },
+                pattern,
+                limit,
+                offset,
+                suite_id
+            ],
             |row| {
                 Ok(ChatMessageSearchResult {
                     session_id: row.get(0)?,

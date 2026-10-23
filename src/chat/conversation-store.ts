@@ -150,6 +150,8 @@ export type ConversationActionEvent = {
 export type ListSessionsInput = {
 	limit?: number;
 	offset?: number;
+	/** When set, only sessions of this suite (plus unassigned legacy sessions) are listed. */
+	suiteId?: string;
 };
 
 export type GetSessionInput = {
@@ -248,6 +250,8 @@ export type SearchMessagesInput = {
 	query: string;
 	limit?: number;
 	offset?: number;
+	/** When set, only messages of this suite's sessions (plus unassigned legacy sessions) match. */
+	suiteId?: string;
 };
 
 export type GetAiFailureDiagnosticsInput = {

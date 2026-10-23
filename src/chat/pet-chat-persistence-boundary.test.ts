@@ -150,6 +150,33 @@ describe('chat persistence boundary UI contracts with an injected canonical memo
 		expect((await store.listSessions()).map(summary => summary.id).sort()).toEqual([firstA, sessionB, secondA].sort());
 	});
 
+	it('scopes the session sidebar to the current suite across mounts and live suite switches', async () => {
+		const root = rootElement();
+		const unassigned = (id: string, content: string): ConversationSession => ({ ...session(id, 'suite-dropped', content), suiteId: undefined });
+		const store = createMemoryConversationStore({
+			activeSessionId: 'ganyu-1',
+			sessions: [
+				session('liuying-1', 'suite-liuying', '流萤的星穹列车回忆'),
+				session('ganyu-1', 'suite-ganyu', '甘雨的月海亭备忘'),
+				unassigned('legacy-1', '无主的遗留记录'),
+			],
+		});
+		const controller = mount(root, { conversationStore: store, respond: responder(), companionIdentity: { suiteId: 'suite-ganyu' } });
+		await ready(root);
+		const rowIds = () => Array.from(root.querySelectorAll<HTMLElement>('[data-chat-session-row]')).map(row => row.dataset.chatSessionId);
+		expect(rowIds()).toContain('ganyu-1');
+		expect(rowIds()).toContain('legacy-1');
+		expect(rowIds()).not.toContain('liuying-1');
+
+		controller.setCompanionIdentity({ suiteId: 'suite-liuying' });
+		await vi.waitFor(() => {
+			expect(rowIds()).toContain('liuying-1');
+			expect(rowIds()).not.toContain('ganyu-1');
+		});
+		expect(rowIds()).toContain('legacy-1');
+		controller.dispose();
+	});
+
 	it('retains A unsaved warnings after successfully reloading a different session B', async () => {
 		const root = rootElement();
 		const store = createMemoryConversationStore({

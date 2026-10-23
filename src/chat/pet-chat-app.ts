@@ -774,6 +774,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	};
 	const sessionSearch = createPetChatSessionSearchController({
 		conversationStore,
+		getSuiteId: () => companionIdentity.suiteId,
 		onResultsChanged: requestSessionSearchRender,
 	});
 	const companionStageLifecycle = createPetChatCompanionStageLifecycleController({
@@ -1158,9 +1159,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   /**
-   * A historical session remains browseable after a suite switch, but it must
-   * never become the context for a new message. Legacy sessions without a
-   * suite id are treated the same way once they contain history.
+   * Sessions of other suites are filtered out of the sidebar, and this guard
+   * keeps them from ever becoming the context for a new message even when a
+   * stale reference re-enters (late turn, direct locate). Legacy sessions
+   * without a suite id are treated the same way once they contain history.
    */
   function ensureCurrentSuiteSession(session: PetChatSession): PetChatSession {
     if (!hasSessionContent(session)) {
@@ -1294,13 +1296,37 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   async function loadSessionSummaries() {
     const summaries = [];
+    const suiteId = companionIdentity.suiteId;
     for (let offset = 0; conversationStore; offset += 100) {
-      const page = await conversationStore.listSessions({ limit: 100, offset });
+      const page = await conversationStore.listSessions({ limit: 100, offset, ...(suiteId ? { suiteId } : {}) });
       if (readinessDisposed) return [];
       summaries.push(...page);
       if (page.length < 100) break;
     }
     return summaries;
+  }
+
+  /**
+   * Suite switches keep the already-filtered sidebar and only append persisted
+   * sessions of the new suite that are missing from memory. Sessions already
+   * in memory keep their local drafts and unsaved state.
+   */
+  async function mergeMissingSuiteSessionsFromStore(): Promise<void> {
+    if (!conversationStore || readinessDisposed) return;
+    try {
+      const summaries = await loadSessionSummaries();
+      if (readinessDisposed) return;
+      let added = false;
+      for (const summary of summaries) {
+        if (!sessions.some((session) => session.id === summary.id)) {
+          sessions.push(hydrateConversationSessionSummary(summary));
+          added = true;
+        }
+      }
+      if (added) render();
+    } catch {
+      // Reading history is recoverable; the filtered sidebar stays until reload.
+    }
   }
 
   async function hydrateFromConversationStore(): Promise<void> {
@@ -3644,6 +3670,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         void assistant.stopActive();
         feedbackPresentation.interrupt('superseded');
         companionIdentity = nextIdentity;
+        // The sidebar keeps only the new suite's sessions (legacy unassigned
+        // sessions stay visible); other suites' records return with their pet.
+        const visibleSessions = sessions.filter((session) => session.suiteId === undefined || session.suiteId === companionIdentity.suiteId);
+        sessions.splice(0, sessions.length, ...visibleSessions);
         const activeSession = getSessionById(activeSessionId);
         if (activeSession && !hasSessionContent(activeSession) && !activeSession.suiteId) {
           activeSession.suiteId = companionIdentity.suiteId;
@@ -3655,6 +3685,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           persistence.persistSessionCreated(nextSession);
           persistence.persistActiveSession(activeSessionId);
         }
+        // The in-memory filter above only hides stale rows; pull the new
+        // suite's persisted sessions into the sidebar without a window reopen.
+        // A full hydrate is intentionally avoided: hasLocalConversationChanges
+        // is sticky after this switch's own queued writes, and replacing the
+        // whole list could discard unsaved local state.
+        void persistence.flush().catch(() => undefined).then(mergeMissingSuiteSessionsFromStore);
       } else {
         companionIdentity = nextIdentity;
       }

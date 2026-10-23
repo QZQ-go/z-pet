@@ -21,6 +21,8 @@ export interface PetChatSessionSearchController {
 
 export interface CreatePetChatSessionSearchControllerOptions {
 	conversationStore?: ConversationStore;
+	/** Resolves the current suite; when defined, message search stays scoped to that suite's sessions. */
+	getSuiteId?: () => string | undefined;
 	onResultsChanged: () => void;
 }
 
@@ -39,6 +41,7 @@ export interface GetSessionSearchOrderedSessionsInput {
 
 export function createPetChatSessionSearchController({
 	conversationStore,
+	getSuiteId,
 	onResultsChanged,
 }: CreatePetChatSessionSearchControllerOptions): PetChatSessionSearchController {
 	let query = '';
@@ -59,7 +62,8 @@ export function createPetChatSessionSearchController({
 		}
 
 		status = 'loading';
-		void conversationStore.searchMessages({ query: normalizedQuery, limit: 40 }).then((nextResults) => {
+		const suiteId = getSuiteId?.()?.trim() || undefined;
+		void conversationStore.searchMessages({ query: normalizedQuery, limit: 40, ...(suiteId ? { suiteId } : {}) }).then((nextResults) => {
 			if (currentRequestId !== requestId) {
 				return;
 			}

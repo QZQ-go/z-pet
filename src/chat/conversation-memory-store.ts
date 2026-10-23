@@ -631,6 +631,10 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			.sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
 	}
 
+	function isSessionVisibleForSuite(session: ConversationSession, suiteId: string | undefined): boolean {
+		return suiteId === undefined || session.suiteId === undefined || session.suiteId === suiteId;
+	}
+
 	function requireSession(sessionId: string): ConversationSession | undefined {
 		return sessions.get(readString(sessionId));
 	}
@@ -745,7 +749,8 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			return cloneSession(fork);
 		},
 		async listSessions(input = {}) {
-			return applyLimitOffset(getOrderedSessions(), input).map(summarizeSession);
+			const visible = getOrderedSessions().filter((session) => isSessionVisibleForSuite(session, readString(input.suiteId) || undefined));
+			return applyLimitOffset(visible, input).map(summarizeSession);
 		},
 		async getSession(input: GetSessionInput) {
 			const session = requireSession(input.sessionId);
@@ -909,9 +914,13 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 				return [];
 			}
 
+			const suiteId = readString(input.suiteId) || undefined;
 			const results: MessageSearchResult[] = [];
 
 			for (const session of getOrderedSessions()) {
+				if (!isSessionVisibleForSuite(session, suiteId)) {
+					continue;
+				}
 				for (const message of session.messages) {
 					if (message.content.toLocaleLowerCase().includes(query)) {
 						results.push({

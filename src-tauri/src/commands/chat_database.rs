@@ -50,6 +50,7 @@ pub(crate) struct ChatListSessionsInput {
     limit: Option<i64>,
     offset: Option<i64>,
     include_archived: Option<bool>,
+    suite_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -172,6 +173,7 @@ pub(crate) struct ChatSearchMessagesInput {
     limit: Option<i64>,
     offset: Option<i64>,
     include_archived: Option<bool>,
+    suite_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -413,7 +415,8 @@ pub(crate) fn chat_list_sessions(
     let payload = serde_json::json!({
         "limit": input.limit,
         "offset": input.offset,
-        "includeArchived": input.include_archived
+        "includeArchived": input.include_archived,
+        "hasSuiteFilter": input.suite_id.is_some()
     });
     run_chat_database_command("chat_list_sessions", Some(payload), || {
         let connection = open_chat_database_connection(&app_handle)?;
@@ -596,7 +599,8 @@ pub(crate) fn chat_search_messages(
         "queryLength": input.query.len(),
         "limit": input.limit,
         "offset": input.offset,
-        "includeArchived": input.include_archived
+        "includeArchived": input.include_archived,
+        "hasSuiteFilter": input.suite_id.is_some()
     });
     run_chat_database_command("chat_search_messages", Some(payload), || {
         let connection = open_chat_database_connection(&app_handle)?;

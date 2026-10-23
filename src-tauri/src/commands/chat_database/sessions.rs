@@ -21,6 +21,7 @@ pub(super) fn list_chat_sessions(
     let include_archived = input.include_archived.unwrap_or(false);
     let limit = normalize_limit(input.limit);
     let offset = normalize_offset(input.offset);
+    let suite_id = sanitize_optional_string(input.suite_id.as_deref());
     let mut statement = connection
         .prepare(
             "SELECT
@@ -49,6 +50,7 @@ pub(super) fn list_chat_sessions(
              FROM chat_sessions AS s
              LEFT JOIN chat_messages AS m ON m.session_id = s.id
              WHERE (?1 = 1 OR s.archived_at IS NULL)
+               AND (?4 IS NULL OR s.suite_id = ?4 OR s.suite_id IS NULL)
              GROUP BY s.id
              ORDER BY s.updated_at DESC
              LIMIT ?2 OFFSET ?3",
@@ -56,7 +58,12 @@ pub(super) fn list_chat_sessions(
         .map_err(|error| error.to_string())?;
     let rows = statement
         .query_map(
-            params![if include_archived { 1 } else { 0 }, limit, offset],
+            params![
+                if include_archived { 1 } else { 0 },
+                limit,
+                offset,
+                suite_id
+            ],
             read_chat_session_summary,
         )
         .map_err(|error| error.to_string())?;
