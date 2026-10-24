@@ -6,6 +6,7 @@ import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
 	formatPetTraitsReadValue,
+	parseExampleLines,
 	renderTraitsExampleLinesBody,
 	resolvePetTraitsDisplayAvatarSrc,
 	resolvePetTraitsDisplayName,
@@ -87,6 +88,9 @@ export function mountTraitsPanelInteractions({
 	const toneInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="tone"]',
 	);
+	const exampleLinesInput = root.querySelector<HTMLTextAreaElement>(
+		'[data-traits-setting="exampleLines"]',
+	);
 	const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="memorySummary"]',
 	);
@@ -109,6 +113,7 @@ export function mountTraitsPanelInteractions({
 		!coreTraitsInput ||
 		!relationshipInput ||
 		!toneInput ||
+		!exampleLinesInput ||
 		!memorySummaryInput ||
 		!traitsInspector ||
 		!traitsReadPanel ||
@@ -162,18 +167,15 @@ export function mountTraitsPanelInteractions({
 	}
 
 
-	// 折叠区是只读展示，不参与草稿与保存路径。
+	// 读态折叠区展示逐条列表；编辑态的 textarea 由草稿与输入处理器负责，这里不回写。
 	const syncTraitsExampleLines = (): void => {
-		const exampleLineCount = traitsDraft.exampleLines
-			.map((line) => line.trim())
-			.filter((line) => line.length > 0)
-			.length;
+		const exampleLineCount = parseExampleLines(traitsDraft.exampleLines).length;
 
 		root.querySelectorAll<HTMLElement>("[data-traits-example-lines]").forEach((body) => {
 			body.innerHTML = renderTraitsExampleLinesBody(traitsDraft);
 		});
 		root.querySelectorAll<HTMLElement>("[data-traits-example-lines-meta]").forEach((meta) => {
-			meta.textContent = `${exampleLineCount > 0 ? `${exampleLineCount} 条` : "无"} · 作者产出，只读`;
+			meta.textContent = `${exampleLineCount > 0 ? `${exampleLineCount} 条` : "无"} · 可编辑`;
 		});
 	};
 
@@ -257,6 +259,7 @@ export function mountTraitsPanelInteractions({
 			coreTraitsInput,
 			relationshipInput,
 			toneInput,
+			exampleLinesInput,
 			memorySummaryInput,
 		];
 
@@ -303,6 +306,7 @@ export function mountTraitsPanelInteractions({
 		{ field: "coreTraits", input: coreTraitsInput },
 		{ field: "relationshipToUser", input: relationshipInput },
 		{ field: "tone", input: toneInput },
+		{ field: "exampleLines", input: exampleLinesInput },
 		{ field: "memorySummary", input: memorySummaryInput },
 	];
 	const fieldErrorElements = new Map<PetTraitsDraftField, HTMLElement>();
@@ -335,8 +339,8 @@ export function mountTraitsPanelInteractions({
 		coreTraits: coreTraitsInput.value,
 		relationshipToUser: relationshipInput.value,
 		tone: toneInput.value,
+		exampleLines: exampleLinesInput.value,
 		memorySummary: memorySummaryInput.value,
-		exampleLines: traitsDraft.exampleLines,
 	});
 
 	// 超限拒绝保存：保留输入并就地报错，不写盘；下一次合法输入自动恢复提交。
@@ -361,6 +365,7 @@ export function mountTraitsPanelInteractions({
 		coreTraitsInput.value = traitsDraft.coreTraits;
 		relationshipInput.value = traitsDraft.relationshipToUser;
 		toneInput.value = traitsDraft.tone;
+		exampleLinesInput.value = traitsDraft.exampleLines;
 		memorySummaryInput.value = traitsDraft.memorySummary;
 	};
 

@@ -1398,7 +1398,10 @@ describe("suite-panel", () => {
 					shortDescription: "会陪主人赶工的打气小精灵",
 				},
 				soul: { coreTraits: ["温柔", "元气"] },
-				speechStyle: { tone: "元气" },
+				speechStyle: {
+					tone: "元气",
+					exampleLines: ["今天也一起加油吧。", "累了就先靠一会儿。"],
+				},
 			},
 		});
 		const objectUrl = "blob:persona-preview";
@@ -1469,10 +1472,12 @@ describe("suite-panel", () => {
 		expect(personaToggle?.checked).toBe(true);
 		expect(personaSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
 		expect(personaSection?.querySelector("summary")?.textContent).toContain("身份简介 12 字");
+		expect(personaSection?.querySelector("summary")?.textContent).toContain("示例台词 2 条");
 		expect(personaSection?.textContent).toContain("检查并启用人格");
 		expect(personaSection?.textContent).toContain("小火花");
 		expect(personaSection?.textContent).toContain("会陪主人赶工的打气小精灵");
 		expect(personaSection?.textContent).toContain("性格与语气");
+		expect(personaSection?.textContent).toContain("今天也一起加油吧。");
 		expect(personaSection?.textContent).toContain("私人记忆不会随包导入");
 		personaSection?.querySelector<HTMLDetailsElement>("details summary")?.click();
 		expect(personaSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(true);

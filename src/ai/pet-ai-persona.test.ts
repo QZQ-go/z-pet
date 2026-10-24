@@ -96,7 +96,10 @@ describe('pet AI persona', () => {
     const prompt = createPetAiPersonaSystemPrompt(sanitizePetAiPersona({
       identity: { name: '小火花', shortDescription: '一只猫' },
       soul: { coreTraits: ['温柔', '黏人'] },
-      speechStyle: { tone: '元气但不吵' },
+      speechStyle: {
+        tone: '元气但不吵',
+        exampleLines: ['今天也要加油喵', '先喘口气吧'],
+      },
       memorySummary: '用户喜欢被叫小 Q',
     }));
 
@@ -105,6 +108,8 @@ describe('pet AI persona', () => {
     expect(prompt).not.toContain('avatar');
     expect(prompt).toContain('Core traits: 温柔, 黏人');
     expect(prompt).toContain('Tone: 元气但不吵');
+    // 示例台词可由用户编辑，仍以单行样本进入 system prompt。
+    expect(prompt).toContain('Example lines: 今天也要加油喵 / 先喘口气吧');
     expect(prompt).not.toContain('Species:');
     expect(prompt).not.toContain('Role:');
     expect(prompt).not.toContain('Boundaries:');

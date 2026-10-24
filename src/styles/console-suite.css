@@ -116,6 +116,19 @@
   line-height: 1.45;
 }
 
+/* ZP-2026-0145：示例台词会进入 system prompt，审阅弹窗完整列出并跨两列。 */
+.pet-console-hatch-review__persona-examples {
+  grid-column: 1 / -1;
+}
+
+.pet-console-hatch-review__persona-example-list {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0 0 0 16px;
+  list-style: disc;
+}
+
 .pet-console-hatch-review__copy p:not(.pet-console-section__eyebrow) {
   margin: 0;
   color: var(--pet-ui-text-muted);

@@ -418,6 +418,77 @@
   outline: 2px solid color-mix(in srgb, var(--pet-ui-text) 10%, transparent);
   outline-offset: 1px;
 }
+
+/* ZP-2026-0145：示例台词从只读展示改为可编辑，折叠区在属性块内保持行式观感。 */
+.pet-console-traits-examples {
+  margin: 0;
+}
+
+.pet-console-traits-block > .pet-console-traits-examples {
+  --pet-ui-disclosure-summary-padding: 10px 14px;
+  --pet-ui-disclosure-body-padding: 0 14px 12px;
+  border: 0;
+  border-top: 1px solid var(--pet-ui-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.pet-console-traits-examples__title {
+  margin-right: auto;
+  color: var(--pet-ui-text);
+  font-family: var(--pet-ui-font-display);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pet-console-traits-examples__meta {
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.pet-console-traits-examples__body {
+  display: grid;
+  gap: 8px;
+}
+
+.pet-console-traits-examples__list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 16px;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-console-traits-examples__list li {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pet-console-traits-examples__empty,
+.pet-console-traits-examples__hint {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pet-console-traits-examples__empty {
+  font-size: 13px;
+}
+
+.pet-console-traits-examples__textarea {
+  box-sizing: border-box;
+  width: 100%;
+}
 /* The editor is hosted on body, so it uses shared tokens rather than shell aliases. */
 .pet-console-avatar-crop-modal {
   --pet-ui-modal-z-index: 44;

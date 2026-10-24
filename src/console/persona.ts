@@ -11,6 +11,7 @@ export type PetTraitsDraftField =
 	| "coreTraits"
 	| "relationshipToUser"
 	| "tone"
+	| "exampleLines"
 	| "memorySummary";
 
 export interface PetTraitsDraft {
@@ -21,9 +22,9 @@ export interface PetTraitsDraft {
 	coreTraits: string;
 	relationshipToUser: string;
 	tone: string;
+	/** 一行一句；保存时按 `parseExampleLines` 的换行规则还原为 `speechStyle.exampleLines`。 */
+	exampleLines: string;
 	memorySummary: string;
-	/** 作者产出、默认编辑面不写入；仅用于只读展示。 */
-	exampleLines: string[];
 }
 
 export interface PetTraitsDraftFieldError {
@@ -42,6 +43,14 @@ export function parsePersonaList(value: string): string[] {
 		.filter((entry) => entry.length > 0);
 }
 
+// 示例台词是整句样本，只在换行处切分：人设列表的 `；` 规则会把句内分号切开。
+export function parseExampleLines(value: string): string[] {
+	return value
+		.split(/\r?\n/u)
+		.map((entry) => entry.trim())
+		.filter((entry) => entry.length > 0);
+}
+
 export function createPetTraitsDraftFromPersona(
 	aiPersona: PetAiPersona,
 ): PetTraitsDraft {
@@ -52,13 +61,13 @@ export function createPetTraitsDraftFromPersona(
 		coreTraits: joinPersonaList(aiPersona.soul.coreTraits),
 		relationshipToUser: aiPersona.soul.relationshipToUser ?? "",
 		tone: aiPersona.speechStyle.tone,
+		exampleLines: joinPersonaList(aiPersona.speechStyle.exampleLines),
 		memorySummary: aiPersona.memorySummary ?? "",
-		exampleLines: aiPersona.speechStyle.exampleLines ?? [],
 	};
 }
 
-// 保存只写默认编辑面拥有的字段。作者产出（exampleLines）与调用方未编辑的字段
-// 一律来自 previousPersona，不再重建整个 speechStyle，也不再清空无关字段。
+// 保存只写默认编辑面拥有的字段；调用方未编辑的字段一律来自 previousPersona，
+// 不再重建整个 speechStyle，也不再清空无关字段。
 export function createPetAiPersonaFromTraitsDraft(
 	traitsDraft: PetTraitsDraft,
 	previousPersona: PetAiPersona,
@@ -79,6 +88,7 @@ export function createPetAiPersonaFromTraitsDraft(
 		speechStyle: {
 			...previousPersona.speechStyle,
 			tone: traitsDraft.tone,
+			exampleLines: parseExampleLines(traitsDraft.exampleLines),
 		},
 		memorySummary: traitsDraft.memorySummary,
 	});
@@ -142,6 +152,26 @@ export function validatePetTraitsDraft(
 		PET_AI_PERSONA_LIMITS.relationshipToUser,
 	);
 	pushTextError("tone", "语气", traitsDraft.tone, PET_AI_PERSONA_LIMITS.tone);
+
+	const exampleLines = parseExampleLines(traitsDraft.exampleLines);
+	if (exampleLines.length > PET_AI_PERSONA_LIMITS.listItems) {
+		errors.push({
+			field: "exampleLines",
+			message: `示例台词最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，当前 ${exampleLines.length} 条。`,
+		});
+	}
+
+	const longestExampleLine = exampleLines.reduce(
+		(max, line) => Math.max(max, Array.from(line).length),
+		0,
+	);
+	if (longestExampleLine > PET_AI_PERSONA_LIMITS.exampleLine) {
+		errors.push({
+			field: "exampleLines",
+			message: `示例台词每条最多 ${PET_AI_PERSONA_LIMITS.exampleLine} 字，当前最长 ${longestExampleLine} 字。`,
+		});
+	}
+
 	pushTextError(
 		"memorySummary",
 		"记忆 / 偏好",
@@ -270,7 +300,7 @@ export function renderPetTraitsPanel({
 										</div>
 										<p class="pet-console-traits-read__value" data-traits-read-value="tone">${escapeHtml(formatPetTraitsReadValue(traitsDraft.tone))}</p>
 									</div>
-									${renderTraitsExampleLinesDisclosure(traitsDraft)}
+									${renderTraitsExampleLinesDisclosure(traitsDraft, { editable: false })}
 								</div>
 							</section>
 							<section class="pet-console-traits-group">
@@ -378,7 +408,7 @@ export function renderPetTraitsPanel({
 										<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="tone" rows="2" placeholder="例如：轻快、简短、偶尔吐槽。">${escapeHtml(traitsDraft.tone)}</textarea>
 										${renderTraitsFieldError("tone")}
 									</label>
-									${renderTraitsExampleLinesDisclosure(traitsDraft)}
+									${renderTraitsExampleLinesDisclosure(traitsDraft, { editable: true })}
 								</div>
 							</section>
 							<section class="pet-console-traits-group">
@@ -409,32 +439,51 @@ export function renderPetTraitsPanel({
 	`.trim();
 }
 
-// 只读展示，不参与草稿与保存路径：作者产出的 exampleLines 只在这里出现。
-function renderTraitsExampleLinesDisclosure(traitsDraft: PetTraitsDraft): string {
-	const exampleLines = traitsDraft.exampleLines
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0);
+// 读态展示逐条列表，编辑态给出多行输入；两种情况共用同一个折叠容器。
+function renderTraitsExampleLinesDisclosure(
+	traitsDraft: PetTraitsDraft,
+	options: { editable: boolean },
+): string {
+	const exampleLines = parseExampleLines(traitsDraft.exampleLines);
+	const readMeta = `${exampleLines.length > 0 ? `${exampleLines.length} 条` : "无"} · 可编辑`;
+	const editMeta = `一行一句 · 最多 ${PET_AI_PERSONA_LIMITS.listItems} 条`;
+	const metaAttribute = options.editable ? "" : " data-traits-example-lines-meta";
+	const bodyAttribute = options.editable ? "" : " data-traits-example-lines";
 
 	return `
 		<details class="pet-ui-disclosure pet-console-traits-examples">
 			<summary class="pet-ui-disclosure__summary">
 				<span class="pet-console-traits-examples__title">示例台词</span>
-				<span class="pet-console-traits-examples__meta" data-traits-example-lines-meta>${exampleLines.length > 0 ? `${exampleLines.length} 条` : "无"} · 作者产出，只读</span>
+				<span class="pet-console-traits-examples__meta"${metaAttribute}>${options.editable ? editMeta : readMeta}</span>
 			</summary>
-			<div class="pet-ui-disclosure__body pet-console-traits-examples__body" data-traits-example-lines>
-				${renderTraitsExampleLinesBody(traitsDraft)}
+			<div class="pet-ui-disclosure__body pet-console-traits-examples__body"${bodyAttribute}>
+				${options.editable ? renderTraitsExampleLinesEditor(traitsDraft) : renderTraitsExampleLinesBody(traitsDraft)}
 			</div>
 		</details>
 	`.trim();
 }
 
+// 示例台词是整句样本，一行一条直接编辑；条数与单条上限在保存时校验。
+function renderTraitsExampleLinesEditor(traitsDraft: PetTraitsDraft): string {
+	return `
+		<textarea
+			id="console-pet-traits-examples"
+			class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-examples__textarea"
+			data-traits-setting="exampleLines"
+			rows="6"
+			aria-label="示例台词"
+			placeholder="一行一句，写它平时会怎么说。"
+		>${escapeHtml(traitsDraft.exampleLines)}</textarea>
+		${renderTraitsFieldError("exampleLines")}
+		<p class="pet-console-traits-examples__hint">整句示范它平时的说法，不是每轮都要念的口头禅。最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，每条 ${PET_AI_PERSONA_LIMITS.exampleLine} 字。</p>
+	`.trim();
+}
+
 export function renderTraitsExampleLinesBody(traitsDraft: PetTraitsDraft): string {
-	const exampleLines = traitsDraft.exampleLines
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0);
+	const exampleLines = parseExampleLines(traitsDraft.exampleLines);
 
 	if (exampleLines.length === 0) {
-		return '<p class="pet-console-traits-examples__empty">当前套组没有作者示例台词。</p>';
+		return '<p class="pet-console-traits-examples__empty">还没有示例台词。点「编辑」可以写几句它平时会说的话。</p>';
 	}
 
 	return `<ul class="pet-console-traits-examples__list">${exampleLines

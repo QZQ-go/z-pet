@@ -15,7 +15,7 @@ import type { PetPreferencesOperations } from "../state/pet-preferences-service-
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
-import { createPetTraitsDraftFromPersona } from "./persona";
+import { createPetTraitsDraftFromPersona, parseExampleLines } from "./persona";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS } from "../hatch/hatch-generation-task";
@@ -1582,6 +1582,7 @@ function renderHatchPackageReviewPersona(
 	const coreTraits = traitsDraft.coreTraits.trim();
 	const relationshipToUser = traitsDraft.relationshipToUser.trim();
 	const tone = traitsDraft.tone.trim();
+	const exampleLines = parseExampleLines(traitsDraft.exampleLines);
 	const personaVoiceLength = [coreTraits, relationshipToUser, tone]
 		.join("")
 		.length;
@@ -1589,6 +1590,7 @@ function renderHatchPackageReviewPersona(
 		personaName,
 		shortDescription ? `身份简介 ${shortDescription.length} 字` : "",
 		personaVoiceLength > 0 ? `性格与语气 ${personaVoiceLength} 字` : "",
+		exampleLines.length > 0 ? `示例台词 ${exampleLines.length} 条` : "",
 	].filter(Boolean);
 
 	return `
@@ -1627,6 +1629,15 @@ function renderHatchPackageReviewPersona(
 							<div>
 								<dt>语气</dt>
 								<dd>${escapeHtml(tone)}</dd>
+							</div>` : ""}
+							${exampleLines.length > 0 ? `
+							<div class="pet-console-hatch-review__persona-examples">
+								<dt>示例台词</dt>
+								<dd>
+									<ul class="pet-console-hatch-review__persona-example-list">${exampleLines
+										.map((line) => `<li>${escapeHtml(line)}</li>`)
+										.join("")}</ul>
+								</dd>
 							</div>` : ""}
 						</dl>
 						<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>

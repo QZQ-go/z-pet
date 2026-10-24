@@ -52,7 +52,7 @@ describe("preferences-projection", () => {
 			relationshipToUser: "写代码搭子",
 			tone: "轻快",
 			memorySummary: "",
-			exampleLines: [],
+			exampleLines: "",
 		});
 	});
 
@@ -86,7 +86,7 @@ describe("preferences-projection", () => {
 			relationshipToUser: "",
 			tone: "",
 			memorySummary: "",
-			exampleLines: [],
+			exampleLines: "",
 		});
 	});
 
