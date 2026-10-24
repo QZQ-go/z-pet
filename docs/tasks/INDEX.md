@@ -11,6 +11,7 @@
 | --- | --- | --- |
 | [ZP-2026-0145](./verifying/ZP-2026-0145-persona-example-lines-editable.md) | 示例台词开放为用户可编辑（persona 措辞样本完全开放） | 2026-10-24 |
 | [ZP-2026-0147](./verifying/ZP-2026-0147-example-lines-row-editor.md) | 示例台词逐条行内编辑与提交串行化 | 2026-10-24 |
+| [ZP-2026-0149.1](./verifying/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md) | 聊天上下文按块预算与宿主说明精简 | 2026-10-24 |
 | [ZP-2026-0131](./verifying/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-10-19 |
 | [ZP-2026-0125](./verifying/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-18 |
 | [ZP-2026-0128](./verifying/ZP-2026-0128-pi-sdk-upgrade.md) | Pi SDK 升级至 1.3.0 | 2026-10-18 |
@@ -43,7 +44,6 @@
 | --- | --- | --- |
 | [ZP-2026-0126](./ready/ZP-2026-0126-gallery-hide-avatar-derived-assets.md) | 图库隐藏头像衍生资产并默认展示全部来源 | 2026-10-24 |
 | [ZP-2026-0149](./ready/ZP-2026-0149-guided-persona-context-simplification.md) | 桌宠人格分框引导与上下文精简 | 2026-10-24 |
-| [ZP-2026-0149.1](./ready/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md) | 聊天上下文按块预算与宿主说明精简 | 2026-10-24 |
 | [ZP-2026-0150](./ready/ZP-2026-0150-suite-card-idle-motion-preview.md) | 桌宠套组卡片静息动画预览 | 2026-10-24 |
 | [ZP-2026-0151](./ready/ZP-2026-0151-audit-confirmed-code-defects.md) | 架构审查七项确定代码缺陷修复 | 2026-10-24 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-12 |

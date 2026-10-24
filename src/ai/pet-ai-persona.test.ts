@@ -130,20 +130,19 @@ describe('pet AI persona', () => {
     const prompt = createPetAiRuntimeCapabilityPrompt();
 
     expect(prompt).toContain("respond to the user's current intent and emotional tone first");
-    expect(prompt).toContain('Do not use a rote greeting, self-introduction, or recurring character detail as the default opening for replies.');
-    expect(prompt).toContain('optional background, not a checklist for every reply');
-    expect(prompt).toContain('A direct question or ongoing discussion takes precedence over avoiding repetition.');
-    expect(prompt).toContain("Honor the user's explicit topic exclusions throughout the reply, including examples and suggestions");
+    expect(prompt).toContain('no rote greeting, self-introduction, or recurring character detail as a default opening');
+    expect(prompt).toContain('optional background tied to the recent conversation, not a checklist for every reply');
+    expect(prompt).toContain('a direct question or ongoing discussion outranks avoiding repetition');
+    expect(prompt).toContain("honor the user's explicit topic exclusions throughout the reply, including examples and suggestions");
     expect(prompt).toContain("Keep the pet's voice, attitude, and distinctive traits across topics.");
-    expect(prompt).toContain('Do not force brevity or flatten the character just to avoid repetition.');
+    expect(prompt).toContain('do not flatten the character just to keep replies short');
   });
 
   it('encourages sparse natural emoji without exposing the internal expression route', () => {
     const prompt = createPetAiRuntimeCapabilityPrompt();
 
     expect(prompt).toContain('you may include one small fitting emoji');
-    expect(prompt).toContain('do not add emoji to every message');
-    expect(prompt).toContain('Do not force emoji for the sake of triggering visual pet feedback');
+    expect(prompt).toContain('do not add emoji to every message or force emoji to trigger visual pet feedback');
     expect(prompt).not.toContain('assistant-emoji');
     expect(prompt).not.toContain('PetActionIntent');
   });

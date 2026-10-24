@@ -8,7 +8,7 @@
 
 Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Agent loop。z-pet 拥有会话、人格与上下文、凭据、请求身份与取消、工具授权和桌宠表现，不加载完整 coding-agent、Pi 配置、技能或外部会话。
 
-1.3.0 的 stream function 接收 `TranscriptContext`：system prompt 与工具声明位于 `messages` 内。预算过滤使用 Pi 的 `getCurrentTools` 解析当前声明，再添加仅本次请求可见的 system `toolsRemoved` delta；不会丢失人格、历史或其他未耗尽工具，也不向持久历史累积预算提示。旧 `shouldStopAfterTurn` 已迁移为 `finishTurn`，正常停止返回 `{ action: "end" }`；错误和取消继续硬退出。generic Chat Completions 不默认发送 `function.strict`，因此原始参数 JSON 完整性、业务白名单与 SDK schema 校验仍全部保留。
+1.3.0 的 stream function 接收 `TranscriptContext`：system prompt 与工具声明位于 `messages` 内。这些 system 消息由 WebView 的 persona / lore / Skill 块与按能力开关追加的 `FILE_CAPABILITY`、`assistantContext`、`WEB_SEARCH_CAPABILITY`、`PET_ACTION_CAPABILITY`、`APP_CAPABILITY` 依次拼接；通用工具诚实性叙述只在 persona 侧保留一份，能力块只描述各自工具清单、参数、授权与运行环境（ZP-2026-0149.1）。预算过滤使用 Pi 的 `getCurrentTools` 解析当前声明，再添加仅本次请求可见的 system `toolsRemoved` delta；不会丢失人格、历史或其他未耗尽工具，也不向持久历史累积预算提示。旧 `shouldStopAfterTurn` 已迁移为 `finishTurn`，正常停止返回 `{ action: "end" }`；错误和取消继续硬退出。generic Chat Completions 不默认发送 `function.strict`，因此原始参数 JSON 完整性、业务白名单与 SDK schema 校验仍全部保留。
 
 当前支持 macOS 13.5 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 约束 macOS 的芯片范围，不排除 Windows；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。自 ZP-2026-0129（2026-10-22）起，Pi 是全部受支持 AI 路线的唯一默认执行层：普通聊天、标题、图片、连接测试 / probe 与 auth-status 在 Node 与资源自检通过后统一进入 Pi worker，`ZPET_AI_BACKEND` 环境变量与 pi-runtime.json 的 `backend` 回滚开关已删除（旧配置中的 backend 字段被忽略）。某路线出现问题时通过回退整个已验收应用 / worker 版本处理，不再支持按请求切回旧执行器；已开始执行后的失败不会重放到其他执行器。
 
