@@ -226,7 +226,7 @@ PetAiPersona
 - `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；`trustImportedPersona` 受控信任附加时通过 `createPortablePetAiPersona` 剥离 `memorySummary`；
 - `src/state/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
 - `src/console/app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
-- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、示例台词和非敏感记忆，每个输入只写一个字段；属性页采用字段级就地编辑，读值与编辑器位于同一属性行，只展开当前字段，输入沿用自动保存与 IME 保护，页头展示保存状态；示例台词在说话方式块的折叠区内一行一句编辑，保存直接覆写 `speechStyle.exampleLines`；超限或保存失败保留当前草稿与错误位置，只有显式放弃才回滚未保存内容（ZP-2026-0146）；
+- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、示例台词和非敏感记忆，每个输入只写一个字段；属性页采用字段级就地编辑，读值与编辑器位于同一属性行，只展开当前字段，输入沿用自动保存与 IME 保护，页头展示保存状态；示例台词是唯一的多输入字段，在说话方式块的折叠区内逐条行内编辑（读态一行一条、点击进入该条；编辑态一条一个单行输入，行尾删除、底部添加与条数计数，Enter 新建、空行 Backspace 删行、粘贴多行按行拆分），行输入 join 成一行一句的草稿后覆写 `speechStyle.exampleLines`；逐键提交在上一笔完成后才发起，避免并发提交互相冲突而丢盘；超限或保存失败保留当前草稿与错误位置（错误文案指出是第几条），只有显式放弃才回滚未保存内容（ZP-2026-0146）；
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
 - `src/suite/pet-suite-package-import.ts`、`src/console/suite-package-actions.ts`：`trustImportedPersona` 从导入 context 传入 bundle 导入；安装前审阅对象携带剥离记忆后的包内 persona 供检查；
 - `src/console/suite-panel.ts`：`.zpet` / `.zip` / 目录导入审阅弹窗的“检查并启用人格”区块与默认开启的启用开关；区块按字段展示包内人格，包含名称、身份简介、性格、关系、语气与逐条示例台词（示例台词会进入 system prompt，必须可审阅）；

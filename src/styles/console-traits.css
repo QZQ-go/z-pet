@@ -407,7 +407,8 @@
   outline-offset: 1px;
 }
 
-/* ZP-2026-0145：示例台词从只读展示改为可编辑，折叠区在属性块内保持行式观感。 */
+/* ZP-2026-0146：示例台词是逐条数据，读态与编辑态都以行列表承接，一条台词一行。
+   ZP-2026-0145 的整块 textarea 编辑面已由本形态替代。 */
 .pet-console-traits-examples {
   margin: 0;
 }
@@ -451,24 +452,142 @@
   min-width: 0;
 }
 
-.pet-console-traits-examples__edit {
+.pet-console-traits-examples__add-empty {
   justify-self: start;
 }
 
+/* 读态：一行一条，整行就是这条台词的编辑入口。 */
 .pet-console-traits-examples__list {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
-  padding: 0 0 0 16px;
-  color: var(--pet-ui-text-muted);
+  padding: 0;
+  list-style: none;
+}
+
+.pet-console-traits-examples__item {
+  margin: 0;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pet-ui-text);
   font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
 }
 
-.pet-console-traits-examples__list li {
-  margin: 0;
+.pet-console-traits-examples__line:hover {
+  border-color: color-mix(in srgb, var(--pet-ui-border) 70%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface-soft) 60%, transparent);
+}
+
+.pet-console-traits-examples__line:focus-visible {
+  border-color: color-mix(in srgb, var(--pet-ui-text) 24%, var(--pet-ui-border));
+  outline: 2px solid color-mix(in srgb, var(--pet-ui-text) 10%, transparent);
+  outline-offset: 1px;
+}
+
+.pet-console-traits-examples__marker {
+  width: 12px;
+  height: 1px;
+  margin-top: 9px;
+  background: color-mix(in srgb, var(--pet-ui-text) 26%, transparent);
+}
+
+.pet-console-traits-examples__text {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* 编辑态：一条台词一个行输入，行尾删除，底部添加与计数。 */
+.pet-console-traits-examples__rows {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__input {
+  --pet-ui-control-font-size: 13px;
+  --pet-ui-control-min-height: 32px;
+  --pet-ui-control-radius: 8px;
+  padding: 0 10px;
+}
+
+.pet-console-traits-examples__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.pet-console-traits-examples__row:hover .pet-console-traits-examples__remove,
+.pet-console-traits-examples__remove:focus-visible {
+  opacity: 1;
+}
+
+.pet-console-traits-examples__remove:hover {
+  background: color-mix(in srgb, var(--pet-ui-surface-soft) 70%, transparent);
+  color: var(--pet-ui-text);
+}
+
+.pet-console-traits-examples__remove:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pet-ui-text) 10%, transparent);
+  outline-offset: 1px;
+}
+
+.pet-console-traits-examples__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__count {
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .pet-console-traits-examples__empty,
@@ -482,11 +601,6 @@
 
 .pet-console-traits-examples__empty {
   font-size: 13px;
-}
-
-.pet-console-traits-examples__textarea {
-  box-sizing: border-box;
-  width: 100%;
 }
 /* The editor is hosted on body, so it uses shared tokens rather than shell aliases. */
 .pet-console-avatar-crop-modal {

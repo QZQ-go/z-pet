@@ -178,7 +178,22 @@ describe("validatePetTraitsDraft", () => {
 		expect(errors).toEqual([
 			{
 				field: "exampleLines",
-				message: "示例台词每条最多 600 字，当前最长 601 字。",
+				message: "第 1 条示例台词最多 600 字，当前 601 字。",
+			},
+		]);
+	});
+
+	it("names the overlong example line so the row list can point at it", () => {
+		const draft = createPetTraitsDraftFromPersona(createPersona());
+		const errors = validatePetTraitsDraft({
+			...draft,
+			exampleLines: `第一句没问题。\n${"长".repeat(601)}`,
+		});
+
+		expect(errors).toEqual([
+			{
+				field: "exampleLines",
+				message: "第 2 条示例台词最多 600 字，当前 601 字。",
 			},
 		]);
 	});

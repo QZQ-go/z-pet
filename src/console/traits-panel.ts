@@ -1,4 +1,4 @@
-import { createEmptyPetAiPersona } from "../ai/pet-ai-persona";
+import { createEmptyPetAiPersona, PET_AI_PERSONA_LIMITS } from "../ai/pet-ai-persona";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
@@ -8,6 +8,7 @@ import {
 	formatPetTraitsReadValue,
 	getPetTraitsFieldPresentation,
 	parseExampleLines,
+	renderTraitsExampleLineRow,
 	renderTraitsExampleLinesBody,
 	resolvePetTraitsDisplayAvatarSrc,
 	resolvePetTraitsDisplayName,
@@ -66,8 +67,10 @@ export function mountTraitsPanelInteractions({
 	let hasInvalidDraft = false;
 	let hasSaveFailure = false;
 	let isSavingTraits = false;
+	let queuedTraitsDraft: PetTraitsDraft | null = null;
 	let traitsSaveSequence = 0;
 	let isComposingTraitsText = false;
+	let lastExampleLineIndex = 0;
 	const lifetime = new AbortController();
 	let avatarDialogOpen = false;
 
@@ -96,8 +99,13 @@ export function mountTraitsPanelInteractions({
 	const toneInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="tone"]',
 	);
-	const exampleLinesInput = root.querySelector<HTMLTextAreaElement>(
-		'[data-traits-setting="exampleLines"]',
+	const exampleRows = root.querySelector<HTMLElement>("[data-traits-example-rows]");
+	const exampleAddButton = root.querySelector<HTMLButtonElement>(
+		"[data-traits-example-add]",
+	);
+	const exampleCount = root.querySelector<HTMLElement>("[data-traits-example-count]");
+	const exampleDisclosure = root.querySelector<HTMLDetailsElement>(
+		"[data-traits-examples-disclosure]",
 	);
 	const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="memorySummary"]',
@@ -118,7 +126,10 @@ export function mountTraitsPanelInteractions({
 		!coreTraitsInput ||
 		!relationshipInput ||
 		!toneInput ||
-		!exampleLinesInput ||
+		!exampleRows ||
+		!exampleAddButton ||
+		!exampleCount ||
+		!exampleDisclosure ||
 		!memorySummaryInput ||
 		!traitsInspector ||
 		!traitsFields ||
@@ -126,6 +137,19 @@ export function mountTraitsPanelInteractions({
 	) {
 		throw new Error("Console pet traits controls failed to mount");
 	}
+	if (
+		!root.querySelector('[data-traits-setting="exampleLines"]') ||
+		!root.querySelector("[data-traits-example-add]")
+	) {
+		throw new Error("Console pet traits example lines failed to mount");
+	}
+
+	const exampleLineInputs = (): HTMLInputElement[] =>
+		Array.from(
+			root.querySelectorAll<HTMLInputElement>(
+				'[data-traits-setting="exampleLines"]',
+			),
+		);
 
 	const inputByField = new Map<
 		PetTraitsEditableField,
@@ -136,11 +160,10 @@ export function mountTraitsPanelInteractions({
 		["coreTraits", coreTraitsInput],
 		["relationshipToUser", relationshipInput],
 		["tone", toneInput],
-		["exampleLines", exampleLinesInput],
 		["memorySummary", memorySummaryInput],
 	]);
 
-	for (const field of inputByField.keys()) {
+	for (const field of [...inputByField.keys(), "exampleLines" as const]) {
 		if (
 			!root.querySelector(`[data-traits-field-row="${field}"]`) ||
 			!root.querySelector(`[data-traits-field-read="${field}"]`) ||
@@ -189,7 +212,73 @@ export function mountTraitsPanelInteractions({
 	}
 
 
-	// 读态折叠区展示逐条列表；编辑态的 textarea 由草稿与输入处理器负责，这里不回写。
+	// 示例台词是一个字段、多个输入：行输入与删除 / 添加按钮一起跟随字段编辑态。
+	const syncExampleLinesEditorState = (): void => {
+		const editing = activeField === "exampleLines";
+		const inputs = exampleLineInputs();
+
+		exampleDisclosure.dataset.traitsEditing = editing ? "true" : "false";
+		root.querySelectorAll<HTMLElement>('[data-traits-field-read="exampleLines"]').forEach((read) => {
+			read.hidden = editing;
+		});
+		root.querySelectorAll<HTMLElement>('[data-traits-field-editor="exampleLines"]').forEach((editor) => {
+			editor.hidden = !editing;
+		});
+		for (const input of inputs) input.disabled = !editing;
+		root
+			.querySelectorAll<HTMLButtonElement>("[data-traits-example-remove]")
+			.forEach((button) => {
+				button.disabled = !editing;
+			});
+		exampleAddButton.disabled =
+			!editing || inputs.length >= PET_AI_PERSONA_LIMITS.listItems;
+		exampleCount.textContent = `${inputs.length} / ${PET_AI_PERSONA_LIMITS.listItems}`;
+		root
+			.querySelectorAll<HTMLButtonElement>('[data-traits-edit-field="exampleLines"]')
+			.forEach((trigger) => {
+				trigger.setAttribute("aria-expanded", String(editing));
+			});
+	};
+
+	const renderExampleLineRows = (values: string[]): void => {
+		const rows = values.length > 0 ? values : [""];
+		exampleRows.innerHTML = rows
+			.map((line, index) => renderTraitsExampleLineRow(line, index))
+			.join("");
+	};
+
+	const renderExampleLineRowsFromDraft = (): void => {
+		renderExampleLineRows(parseExampleLines(traitsDraft.exampleLines));
+	};
+
+	const focusExampleLineInput = (index: number): void => {
+		const inputs = exampleLineInputs();
+		if (inputs.length === 0) return;
+		const input = inputs[Math.max(0, Math.min(index, inputs.length - 1))];
+		input.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+		input.focus({ preventScroll: true });
+		input.setSelectionRange(input.value.length, input.value.length);
+	};
+
+	const focusExampleReadTrigger = (): void => {
+		const indexed = root.querySelector<HTMLButtonElement>(
+			`[data-traits-edit-field="exampleLines"][data-traits-example-line-index="${lastExampleLineIndex}"]`,
+		);
+		(
+			indexed ??
+			root.querySelector<HTMLButtonElement>('[data-traits-edit-field="exampleLines"]')
+		)?.focus({ preventScroll: true });
+	};
+
+	const scheduleFocus = (run: () => void): void => {
+		if (typeof window.requestAnimationFrame === "function") {
+			window.requestAnimationFrame(run);
+		} else {
+			run();
+		}
+	};
+
+	// 读态折叠区展示逐条列表；编辑态的行输入只由显式操作（进入编辑、添加、删除、放弃）重渲染。
 	const syncTraitsExampleLines = (): void => {
 		const exampleLineCount = parseExampleLines(traitsDraft.exampleLines).length;
 
@@ -199,6 +288,7 @@ export function mountTraitsPanelInteractions({
 		root.querySelectorAll<HTMLElement>("[data-traits-example-lines-meta]").forEach((meta) => {
 			meta.textContent = `${exampleLineCount > 0 ? `${exampleLineCount} 条` : "无"} · 可编辑`;
 		});
+		syncExampleLinesEditorState();
 	};
 
 	const syncTraitsPanel = (): void => {
@@ -260,11 +350,13 @@ export function mountTraitsPanelInteractions({
 		{ field: "coreTraits", input: coreTraitsInput },
 		{ field: "relationshipToUser", input: relationshipInput },
 		{ field: "tone", input: toneInput },
-		{ field: "exampleLines", input: exampleLinesInput },
 		{ field: "memorySummary", input: memorySummaryInput },
 	];
 	const fieldErrorElements = new Map<PetTraitsDraftField, HTMLElement>();
-	for (const { field } of fieldInputs) {
+	for (const field of [
+		...fieldInputs.map(({ field: inputField }) => inputField),
+		"exampleLines" as const,
+	]) {
 		const element = root.querySelector<HTMLElement>(
 			`[data-traits-field-error="${field}"]`,
 		);
@@ -291,7 +383,9 @@ export function mountTraitsPanelInteractions({
 		coreTraits: coreTraitsInput.value,
 		relationshipToUser: relationshipInput.value,
 		tone: toneInput.value,
-		exampleLines: exampleLinesInput.value,
+		exampleLines: exampleLineInputs()
+			.map((input) => input.value)
+			.join("\n"),
 		memorySummary: memorySummaryInput.value,
 	});
 
@@ -326,18 +420,21 @@ export function mountTraitsPanelInteractions({
 		}
 
 		if (activeField === "exampleLines") {
-			const disclosure = root.querySelector<HTMLDetailsElement>(
-				"[data-traits-examples-disclosure]",
-			);
-			if (disclosure) disclosure.open = true;
+			exampleDisclosure.open = true;
 		}
+
+		syncExampleLinesEditorState();
 	};
 
 	const focusField = (field: PetTraitsEditableField): void => {
-		const input = inputByField.get(field);
-		if (!input) return;
 		const focus = (): void => {
 			if (activeField !== field || lifetime.signal.aborted) return;
+			if (field === "exampleLines") {
+				focusExampleLineInput(lastExampleLineIndex);
+				return;
+			}
+			const input = inputByField.get(field);
+			if (!input) return;
 			input.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 			input.focus({ preventScroll: true });
 			if (input instanceof HTMLInputElement) {
@@ -345,11 +442,18 @@ export function mountTraitsPanelInteractions({
 			}
 			syncEditorSize(input);
 		};
-		if (typeof window.requestAnimationFrame === "function") {
-			window.requestAnimationFrame(focus);
-		} else {
-			focus();
+		scheduleFocus(focus);
+	};
+
+	const focusReadTrigger = (field: PetTraitsEditableField, restoreFocus = true): void => {
+		if (!restoreFocus) return;
+		if (field === "exampleLines") {
+			focusExampleReadTrigger();
+			return;
 		}
+		root
+			.querySelector<HTMLButtonElement>(`[data-traits-edit-field="${field}"]`)
+			?.focus({ preventScroll: true });
 	};
 
 	const canLeaveActiveField = (): boolean =>
@@ -380,13 +484,7 @@ export function mountTraitsPanelInteractions({
 		const input = inputByField.get(finishedField);
 		if (input instanceof HTMLTextAreaElement) input.style.height = "";
 		syncActiveField();
-		if (restoreFocus) {
-			root
-				.querySelector<HTMLButtonElement>(
-					`[data-traits-edit-field="${finishedField}"]`,
-				)
-				?.focus({ preventScroll: true });
-		}
+		focusReadTrigger(finishedField, restoreFocus);
 	};
 
 	const requestEditField = (field: PetTraitsEditableField): void => {
@@ -409,11 +507,19 @@ export function mountTraitsPanelInteractions({
 		hasSaveFailure = false;
 		setFieldErrors([]);
 		setSaveStatus("idle");
+		// 行输入只在进入编辑时按草稿重建，编辑期间不被读态同步打断。
+		if (field === "exampleLines") renderExampleLineRowsFromDraft();
 		syncActiveField();
 		focusField(field);
 	};
 
 	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {
+		// 逐键提交必须在上一笔完成后发起：并发提交会因 revision 竞争互相冲突，
+		// 后一笔可能整体落空，行列表这类"每次输入都改变条数"的字段尤其明显。
+		if (isSavingTraits) {
+			queuedTraitsDraft = nextTraitsDraft;
+			return;
+		}
 		const sequence = ++traitsSaveSequence;
 		isSavingTraits = true;
 		hasSaveFailure = false;
@@ -433,6 +539,7 @@ export function mountTraitsPanelInteractions({
 			if (!saved) {
 				hasSaveFailure = true;
 				pendingField = null;
+				queuedTraitsDraft = null;
 				setSaveStatus(
 					"error",
 					activeField ? "保存失败，草稿已保留" : "保存失败",
@@ -449,6 +556,12 @@ export function mountTraitsPanelInteractions({
 				return;
 			}
 			setSaveStatus("saved", "已保存");
+			if (queuedTraitsDraft) {
+				const queued = queuedTraitsDraft;
+				queuedTraitsDraft = null;
+				commitTraitsDraft(queued);
+				return;
+			}
 			if (pendingField) {
 				const nextField = pendingField;
 				pendingField = null;
@@ -459,6 +572,7 @@ export function mountTraitsPanelInteractions({
 			isSavingTraits = false;
 			hasSaveFailure = true;
 			pendingField = null;
+			queuedTraitsDraft = null;
 			setSaveStatus(
 				"error",
 				activeField ? "保存失败，草稿已保留" : "保存失败",
@@ -486,6 +600,7 @@ export function mountTraitsPanelInteractions({
 	const discardActiveDraft = (): void => {
 		if (!activeField) return;
 		pendingField = null;
+		queuedTraitsDraft = null;
 		if (isSavingTraits) {
 			showDraftBlockedFeedback();
 			return;
@@ -495,10 +610,14 @@ export function mountTraitsPanelInteractions({
 			return;
 		}
 		const discardedField = activeField;
-		const input = inputByField.get(discardedField);
-		if (input) {
-			input.value = traitsDraft[discardedField];
-			if (input instanceof HTMLTextAreaElement) input.style.height = "";
+		if (discardedField === "exampleLines") {
+			renderExampleLineRowsFromDraft();
+		} else {
+			const input = inputByField.get(discardedField);
+			if (input) {
+				input.value = traitsDraft[discardedField];
+				if (input instanceof HTMLTextAreaElement) input.style.height = "";
+			}
 		}
 		activeField = null;
 		hasInvalidDraft = false;
@@ -507,11 +626,7 @@ export function mountTraitsPanelInteractions({
 		setSaveStatus("idle");
 		syncTraitsPanel();
 		syncActiveField();
-		root
-			.querySelector<HTMLButtonElement>(
-				`[data-traits-edit-field="${discardedField}"]`,
-			)
-			?.focus({ preventScroll: true });
+		focusReadTrigger(discardedField);
 	};
 
 	const handleTraitsTextInput = (event: Event): void => {
@@ -520,6 +635,224 @@ export function mountTraitsPanelInteractions({
 		if ((event as InputEvent).isComposing || isComposingTraitsText) return;
 		syncTraitsDraftFromControls();
 	};
+
+	// 示例台词行列表：行增删只改行 DOM，实际数据仍由 join 后的草稿同步驱动。
+	const showExampleLineLimitFeedback = (): void => {
+		toastController.show({
+			title: "示例台词已达上限",
+			message: `最多 ${PET_AI_PERSONA_LIMITS.listItems} 条。`,
+			tone: "neutral",
+		});
+	};
+
+	// 行增删只动节点，不做整组重渲染：重建会移除当前聚焦输入，把"仍在编辑"误判成离开字段。
+	const reindexExampleLineRows = (): void => {
+		exampleLineInputs().forEach((input, index) => {
+			input.dataset.traitsExampleLineIndex = String(index);
+			input.setAttribute("aria-label", `第 ${index + 1} 条示例台词`);
+		});
+		root
+			.querySelectorAll<HTMLButtonElement>("[data-traits-example-remove]")
+			.forEach((button, index) => {
+				button.setAttribute("aria-label", `删除第 ${index + 1} 条示例台词`);
+			});
+	};
+
+	const insertExampleLineRow = (insertIndex: number, value: string): void => {
+		const template = document.createElement("template");
+		template.innerHTML = renderTraitsExampleLineRow(value, insertIndex);
+		const row = template.content.firstElementChild;
+		if (!row) return;
+		const anchor = exampleLineInputs()[insertIndex]?.closest(
+			"[data-traits-example-row]",
+		);
+		if (anchor) {
+			anchor.before(row);
+		} else {
+			exampleRows.append(row);
+		}
+		reindexExampleLineRows();
+	};
+
+	const insertExampleLineAfter = (index: number): void => {
+		if (exampleLineInputs().length >= PET_AI_PERSONA_LIMITS.listItems) {
+			showExampleLineLimitFeedback();
+			return;
+		}
+		insertExampleLineRow(index + 1, "");
+		lastExampleLineIndex = index + 1;
+		syncActiveField();
+		focusExampleLineInput(index + 1);
+	};
+
+	const removeExampleLineAt = (index: number): void => {
+		const inputs = exampleLineInputs();
+		const input = inputs[index];
+		const row = input?.closest<HTMLElement>("[data-traits-example-row]");
+		if (!input || !row) return;
+
+		if (inputs.length <= 1) {
+			if (input.value.length === 0) return;
+			input.value = "";
+			syncActiveField();
+			syncTraitsDraftFromControls();
+			return;
+		}
+
+		// 先移焦再移除节点：移除聚焦元素会被当成"离开字段"，把编辑态一起结束掉。
+		const focusIndex = Math.max(0, index - 1);
+		lastExampleLineIndex = focusIndex;
+		focusExampleLineInput(focusIndex);
+		row.remove();
+		reindexExampleLineRows();
+		syncActiveField();
+		focusExampleLineInput(focusIndex);
+		syncTraitsDraftFromControls();
+	};
+
+	const handleExampleLineInput = (event: Event): void => {
+		const input = event.target;
+		if (!(input instanceof HTMLInputElement)) return;
+		if (/[\r\n]/u.test(input.value)) {
+			input.value = input.value.replace(/[\r\n]+/gu, " ");
+		}
+		if ((event as InputEvent).isComposing || isComposingTraitsText) return;
+		syncTraitsDraftFromControls();
+	};
+
+	// 一条台词就是一行：粘贴多行时按行拆成多条，而不是合并进当前行。
+	const handleExampleLinePaste = (event: ClipboardEvent): void => {
+		if (activeField !== "exampleLines") return;
+		const input = event.target;
+		if (!(input instanceof HTMLInputElement)) return;
+		const text = event.clipboardData?.getData("text/plain") ?? "";
+		if (!/[\r\n]/u.test(text)) return;
+		event.preventDefault();
+
+		const incoming = parseExampleLines(text);
+		if (incoming.length === 0) return;
+
+		const inputs = exampleLineInputs();
+		const index = Math.max(0, inputs.indexOf(input));
+		const capacity = PET_AI_PERSONA_LIMITS.listItems - (inputs.length - 1);
+		const accepted = incoming.slice(0, Math.max(capacity, 1));
+
+		input.value = accepted[0];
+		for (let offset = 1; offset < accepted.length; offset += 1) {
+			insertExampleLineRow(index + offset, accepted[offset]);
+		}
+		lastExampleLineIndex = index + accepted.length - 1;
+		syncActiveField();
+		focusExampleLineInput(lastExampleLineIndex);
+		syncTraitsDraftFromControls();
+		if (incoming.length > accepted.length) showExampleLineLimitFeedback();
+	};
+
+	const handleExampleLineKeydown = (event: KeyboardEvent): void => {
+		if (activeField !== "exampleLines") return;
+		if (event.key === "Escape") {
+			event.preventDefault();
+			discardActiveDraft();
+			return;
+		}
+		if (
+			!(event.target instanceof HTMLInputElement) ||
+			event.target.dataset.traitsSetting !== "exampleLines" ||
+			event.isComposing ||
+			isComposingTraitsText
+		) {
+			return;
+		}
+
+		const inputs = exampleLineInputs();
+		const input = event.target;
+		const index = inputs.indexOf(input);
+		if (index < 0) return;
+
+		if (event.key === "Enter") {
+			event.preventDefault();
+			if (event.metaKey || event.ctrlKey) {
+				finishActiveField();
+				return;
+			}
+			insertExampleLineAfter(index);
+			return;
+		}
+		if (event.key === "Backspace" && input.value.length === 0) {
+			event.preventDefault();
+			removeExampleLineAt(index);
+			return;
+		}
+		if (event.key === "ArrowUp" && index > 0) {
+			event.preventDefault();
+			lastExampleLineIndex = index - 1;
+			focusExampleLineInput(index - 1);
+			return;
+		}
+		if (event.key === "ArrowDown" && index < inputs.length - 1) {
+			event.preventDefault();
+			lastExampleLineIndex = index + 1;
+			focusExampleLineInput(index + 1);
+		}
+	};
+
+	exampleRows.addEventListener("input", handleExampleLineInput, {
+		signal: lifetime.signal,
+	});
+	exampleRows.addEventListener(
+		"compositionstart",
+		() => {
+			isComposingTraitsText = true;
+		},
+		{ signal: lifetime.signal },
+	);
+	exampleRows.addEventListener(
+		"compositionend",
+		() => {
+			isComposingTraitsText = false;
+			syncTraitsDraftFromControls();
+		},
+		{ signal: lifetime.signal },
+	);
+	exampleRows.addEventListener(
+		"paste",
+		(event) => handleExampleLinePaste(event as ClipboardEvent),
+		{ signal: lifetime.signal },
+	);
+	exampleRows.addEventListener(
+		"keydown",
+		(event) => handleExampleLineKeydown(event as KeyboardEvent),
+		{ signal: lifetime.signal },
+	);
+	exampleRows.addEventListener(
+		"focusout",
+		(event) => {
+			if (activeField !== "exampleLines") return;
+			const nextTarget = (event as FocusEvent).relatedTarget;
+			if (nextTarget instanceof Node && exampleDisclosure.contains(nextTarget)) return;
+			if (canLeaveActiveField()) finishActiveField(false);
+		},
+		{ signal: lifetime.signal },
+	);
+	exampleRows.addEventListener(
+		"click",
+		(event) => {
+			if (activeField !== "exampleLines" || !(event.target instanceof Element)) return;
+			const button = event.target.closest<HTMLButtonElement>(
+				"[data-traits-example-remove]",
+			);
+			if (!button) return;
+			const row = button.closest<HTMLElement>("[data-traits-example-row]");
+			const index = row ? Array.from(exampleRows.children).indexOf(row) : -1;
+			if (index >= 0) removeExampleLineAt(index);
+		},
+		{ signal: lifetime.signal },
+	);
+	exampleAddButton.addEventListener(
+		"click",
+		() => insertExampleLineAfter(exampleLineInputs().length - 1),
+		{ signal: lifetime.signal },
+	);
 
 	for (const [field, input] of inputByField) {
 		input.addEventListener("input", handleTraitsTextInput);
@@ -561,7 +894,17 @@ export function mountTraitsPanelInteractions({
 		);
 		if (!trigger) return;
 		const field = trigger.dataset.traitsEditField;
-		if (field && inputByField.has(field as PetTraitsEditableField)) {
+		if (!field) return;
+		if (field === "exampleLines") {
+			const rawIndex = trigger.dataset.traitsExampleLineIndex;
+			const triggerIndex = rawIndex === undefined ? Number.NaN : Number(rawIndex);
+			if (Number.isInteger(triggerIndex) && triggerIndex >= 0) {
+				lastExampleLineIndex = triggerIndex;
+			}
+			requestEditField("exampleLines");
+			return;
+		}
+		if (inputByField.has(field as PetTraitsEditableField)) {
 			requestEditField(field as PetTraitsEditableField);
 		}
 	}, { signal: lifetime.signal });

@@ -53,15 +53,30 @@ const TRAITS_FIELDS = [
 
 type TraitsField = (typeof TRAITS_FIELDS)[number];
 
+function getTraitsInputs(
+	root: HTMLElement,
+	field: TraitsField,
+): (HTMLInputElement | HTMLTextAreaElement)[] {
+	const inputs = Array.from(
+		root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+			`[data-traits-setting="${field}"]`,
+		),
+	);
+	if (inputs.length === 0) throw new Error(`Expected traits input to mount: ${field}`);
+	return inputs;
+}
+
 function getTraitsInput(
 	root: HTMLElement,
 	field: TraitsField,
 ): HTMLInputElement | HTMLTextAreaElement {
-	const input = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(
-		`[data-traits-setting="${field}"]`,
+	return getTraitsInputs(root, field)[0];
+}
+
+function getExampleLineInputs(root: HTMLElement): HTMLInputElement[] {
+	return Array.from(
+		root.querySelectorAll<HTMLInputElement>('[data-traits-setting="exampleLines"]'),
 	);
-	if (!input) throw new Error(`Expected traits input to mount: ${field}`);
-	return input;
 }
 
 function getTraitsEditButton(
@@ -97,7 +112,10 @@ function expectTraitsFieldStates(
 		expect(row?.dataset.traitsEditing, `${field} row state`).toBe(String(editing));
 		expect(read?.hidden, `${field} read visibility`).toBe(editing);
 		expect(editor?.hidden, `${field} editor visibility`).toBe(!editing);
-		expect(getTraitsInput(root, field).disabled, `${field} disabled`).toBe(!editing);
+		// 示例台词是一个字段多个行输入：所有行一起跟随字段编辑态。
+		for (const input of getTraitsInputs(root, field)) {
+			expect(input.disabled, `${field} disabled`).toBe(!editing);
+		}
 		const triggers = root.querySelectorAll<HTMLButtonElement>(
 			`[data-traits-edit-field="${field}"]`,
 		);
@@ -214,7 +232,7 @@ describe("traits-panel", () => {
 			},
 			{ field: "relationshipToUser", value: "把用户当作一起熬夜的朋友。" },
 			{ field: "tone", value: "温柔、简短、偶尔接梗" },
-			{ field: "exampleLines", value: "要不要一起发会儿呆？\n我陪你。" },
+			{ field: "exampleLines", value: "要不要一起发会儿呆？" },
 			{ field: "memorySummary", value: "喜欢深夜聊天和夸夸。" },
 		];
 		for (const { field, value } of updates) {
@@ -256,10 +274,13 @@ describe("traits-panel", () => {
 			},
 			speechStyle: {
 				tone: "温柔、简短、偶尔接梗",
-				exampleLines: ["要不要一起发会儿呆？", "我陪你。"],
 			},
 			memorySummary: "喜欢深夜聊天和夸夸。",
 		});
+		// 行列表只改被编辑的那一条，模板里其余示例台词保持原样。
+		expect(savedPreferences.aiPersona?.speechStyle.exampleLines?.[0]).toBe(
+			"要不要一起发会儿呆？",
+		);
 		expect(savedPreferences.suiteLibrary.suites[0]?.aiPersona).toEqual(
 			savedPreferences.aiPersona,
 		);
@@ -517,10 +538,11 @@ describe("traits-panel", () => {
 		expect(fieldValue("relationshipToUser")).toBe("把用户当作一起巡逻的搭档。");
 		expect(fieldValue("tone")).toBe("轻快、警觉、偶尔吐槽");
 		expect(fieldValue("memorySummary")).toBe("用户喜欢被叫队长。");
-		// 示例台词草稿一行一句，与已持久化的值同步。
-		expect(fieldValue("exampleLines")).toBe(
-			"我刚刚绕桌面巡了一圈，一切安全。\n要不要休息一下？",
-		);
+		// 示例台词是逐条行输入，与已持久化的值逐条同步。
+		expect(getExampleLineInputs(root).map((input) => input.value)).toEqual([
+			"我刚刚绕桌面巡了一圈，一切安全。",
+			"要不要休息一下？",
+		]);
 		// 已删除的口癖字段不再有编辑入口，旧数据在保存时被剥离。
 		expect(root.querySelector('[data-traits-setting="catchphrases"]')).toBeNull();
 
@@ -566,7 +588,7 @@ describe("traits-panel", () => {
 		);
 	});
 
-	it("edits example lines in place, auto-opens the disclosure, and drops cleared lines", async () => {
+	it("edits example lines row by row, auto-opens the disclosure, and drops cleared rows", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		await seedSandboxPreferences(storage, {
@@ -584,36 +606,57 @@ describe("traits-panel", () => {
 			},
 		});
 		const root = document.createElement("div");
-
-		await mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
+		document.body.append(root);
 		openTraitsPanel(root);
 
 		const disclosure = root.querySelector<HTMLDetailsElement>(
 			"[data-traits-examples-disclosure]",
 		);
-		const editButton = disclosure?.querySelector<HTMLButtonElement>(
+		const readLine = disclosure?.querySelector<HTMLButtonElement>(
 			'[data-traits-example-lines] [data-traits-edit-field="exampleLines"]',
 		);
-		if (!disclosure || !editButton) {
-			throw new Error("Expected example lines disclosure and edit button to mount");
+		if (!disclosure || !readLine) {
+			throw new Error("Expected example lines disclosure and read line to mount");
 		}
 		expect(disclosure.open).toBe(false);
 		expectTraitsFieldStates(root, null);
-		editButton.click();
+
+		readLine.click();
 		expect(disclosure.open).toBe(true);
 		expectTraitsFieldStates(root, "exampleLines");
+		// 进入编辑的焦点落在被点击的那一行；focusField 走下一帧。
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(document.activeElement).toBe(getExampleLineInputs(root)[0]);
+		expect(getExampleLineInputs(root).map((input) => input.value)).toEqual(["旧的一句。"]);
 
-		const exampleLinesInput = getTraitsInput(root, "exampleLines");
-		expect(exampleLinesInput.value).toBe("旧的一句。");
-
-		// 整句里的分号不切分，空行直接丢弃。
-		setTraitsInputValue(
-			exampleLinesInput,
-			"先看一眼窗外；再看一眼你。\n\n要不要一起发会儿呆？",
+		// 句内的分号不切分：整句就是一条，Enter 在其下方新建空行并聚焦。
+		setTraitsInputValue(getExampleLineInputs(root)[0], "先看一眼窗外；再看一眼你。");
+		await flushMicrotasks(12);
+		getExampleLineInputs(root)[0].dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
 		);
+		expect(getExampleLineInputs(root)).toHaveLength(2);
+		expect(getExampleLineInputs(root).map((input) => input.value)).toEqual([
+			"先看一眼窗外；再看一眼你。",
+			"",
+		]);
+		expect(document.activeElement).toBe(getExampleLineInputs(root)[1]);
+
+		// 空行 Backspace 删除该行，并把焦点移回上一行。
+		getExampleLineInputs(root)[1].dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }),
+		);
+		expect(getExampleLineInputs(root)).toHaveLength(1);
+		expect(document.activeElement).toBe(getExampleLineInputs(root)[0]);
+
+		getExampleLineInputs(root)[0].dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+		);
+		setTraitsInputValue(getExampleLineInputs(root)[1], "要不要一起发会儿呆？");
 		await flushMicrotasks(12);
 
 		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual([
@@ -624,8 +667,22 @@ describe("traits-panel", () => {
 			disclosure.querySelector("[data-traits-example-lines]")?.textContent,
 		).toContain("要不要一起发会儿呆？");
 
-		// 清空后该字段整体退场，prompt 不再注入示例台词。
-		setTraitsInputValue(exampleLinesInput, "");
+		// 行尾删除按钮：删掉一条后数据随之减少，编辑态与焦点保持在行列表内。
+		root
+			.querySelectorAll<HTMLButtonElement>("[data-traits-example-remove]")[0]
+			?.click();
+		await flushMicrotasks(12);
+		expect(getExampleLineInputs(root).map((input) => input.value)).toEqual([
+			"要不要一起发会儿呆？",
+		]);
+		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual([
+			"要不要一起发会儿呆？",
+		]);
+		expectTraitsFieldStates(root, "exampleLines");
+		expect(document.activeElement).toBe(getExampleLineInputs(root)[0]);
+
+		// 清空最后一行后该字段整体退场，prompt 不再注入示例台词。
+		setTraitsInputValue(getExampleLineInputs(root)[0], "");
 		await flushMicrotasks(12);
 
 		expect(readSandboxPreferences(storage).aiPersona?.speechStyle).not.toHaveProperty(
@@ -634,9 +691,12 @@ describe("traits-panel", () => {
 		expect(
 			disclosure.querySelector("[data-traits-example-lines]")?.textContent,
 		).toContain("还没有示例台词");
+
+		cleanup();
+		root.remove();
 	});
 
-	it("refuses example lines beyond the list limit until Escape restores the saved draft", async () => {
+	it("splits pasted multi-line text into one example line per row", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		await seedSandboxPreferences(storage, {
@@ -661,31 +721,109 @@ describe("traits-panel", () => {
 		});
 		openTraitsPanel(root);
 
-		const exampleLinesInput = openTraitsFieldEditor(root, "exampleLines");
+		openTraitsFieldEditor(root, "exampleLines");
+		const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
+		Object.defineProperty(pasteEvent, "clipboardData", {
+			value: {
+				getData: () => "第一句。\n第二句。\n第三句。",
+			},
+		});
+		getExampleLineInputs(root)[0].dispatchEvent(pasteEvent);
+		await flushMicrotasks(16);
+
+		expect(pasteEvent.defaultPrevented).toBe(true);
+		expect(getExampleLineInputs(root).map((input) => input.value)).toEqual([
+			"第一句。",
+			"第二句。",
+			"第三句。",
+		]);
+		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual([
+			"第一句。",
+			"第二句。",
+			"第三句。",
+		]);
+	});
+
+	it("blocks adding past the list limit, rejects an overlong row, and restores the saved draft on Escape", async () => {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			aiPersona: {
+				schemaVersion: 1,
+				identity: { name: "夜巡狐" },
+				soul: { coreTraits: ["机灵"] },
+				speechStyle: {
+					tone: "轻快",
+					exampleLines: ["旧的一句。"],
+				},
+			},
+		});
+		const root = document.createElement("div");
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openTraitsPanel(root);
+
+		openTraitsFieldEditor(root, "exampleLines");
 		const exampleLinesError = root.querySelector<HTMLElement>(
 			'[data-traits-field-error="exampleLines"]',
 		);
-		setTraitsInputValue(exampleLinesInput, "一\n二\n三\n四\n五\n六\n七");
+		const addButton = root.querySelector<HTMLButtonElement>("[data-traits-example-add]");
+
+		// 行数上限就是条数上限：补到 6 行后添加与 Enter 都只提示，不再新建。
+		while (getExampleLineInputs(root).length < 6) {
+			const rows = getExampleLineInputs(root);
+			rows[rows.length - 1].dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+			);
+		}
+		for (const [index, input] of getExampleLineInputs(root).entries()) {
+			setTraitsInputValue(input, `第 ${index + 1} 句。`);
+		}
+		await flushMicrotasks(24);
+
+		const savedLines = ["第 1 句。", "第 2 句。", "第 3 句。", "第 4 句。", "第 5 句。", "第 6 句。"];
+		expect(getExampleLineInputs(root)).toHaveLength(6);
+		expect(addButton?.disabled).toBe(true);
+		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual(
+			savedLines,
+		);
+
+		getExampleLineInputs(root)[5].dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+		);
+		expect(getExampleLineInputs(root)).toHaveLength(6);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "示例台词已达上限" }),
+		);
+
+		// 单条超长：就地指出是第几条，且不写盘。
+		setTraitsInputValue(getExampleLineInputs(root)[0], "长".repeat(601));
 		await flushMicrotasks(12);
 
-		expect(exampleLinesInput.value).toContain("七");
+		expect(getExampleLineInputs(root)[0].value).toBe("长".repeat(601));
 		expect(exampleLinesError?.hidden).toBe(false);
-		expect(exampleLinesError?.textContent).toContain("最多 6 条");
-		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual([
-			"旧的一句。",
-		]);
+		expect(exampleLinesError?.textContent).toContain("第 1 条");
+		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual(
+			savedLines,
+		);
 		expectTraitsFieldStates(root, "exampleLines");
 
-		exampleLinesInput.dispatchEvent(
+		getExampleLineInputs(root)[0].dispatchEvent(
 			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
 		);
 		await flushMicrotasks(12);
-		expect(exampleLinesInput.value).toBe("旧的一句。");
+		expect(getExampleLineInputs(root).map((input) => input.value)).toEqual(savedLines);
 		expect(exampleLinesError?.hidden).toBe(true);
 		expectTraitsFieldStates(root, null);
-		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual([
-			"旧的一句。",
-		]);
+		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual(
+			savedLines,
+		);
 	});
 
 	it("keeps an invalid draft when switching fields or sections until Escape discards it", async () => {

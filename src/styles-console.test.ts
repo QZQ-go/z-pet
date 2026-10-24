@@ -646,7 +646,7 @@ describe('console styles contract', () => {
 			/display:\s*grid;/,
 		]);
 		expect(styles).toMatch(/\.pet-console-traits-examples__read,\s*\.pet-console-traits-examples__editor\s*\{[^}]*min-width:\s*0;/);
-		expectRuleContains('.pet-console-traits-examples__edit', [
+		expectRuleContains('.pet-console-traits-examples__add-empty', [
 			/justify-self:\s*start;/,
 		]);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*\{[\s\S]*?\.pet-console-field--inline\s*\{[^}]*grid-template-columns:\s*1fr;/);

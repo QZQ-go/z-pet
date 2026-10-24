@@ -22,7 +22,7 @@ export interface PetTraitsDraft {
 	coreTraits: string;
 	relationshipToUser: string;
 	tone: string;
-	/** 一行一句；保存时按 `parseExampleLines` 的换行规则还原为 `speechStyle.exampleLines`。 */
+	/** 一行一句；编辑面逐条渲染为行输入，保存时按 `parseExampleLines` 的换行规则还原为 `speechStyle.exampleLines`。 */
 	exampleLines: string;
 	memorySummary: string;
 }
@@ -161,14 +161,14 @@ export function validatePetTraitsDraft(
 		});
 	}
 
-	const longestExampleLine = exampleLines.reduce(
-		(max, line) => Math.max(max, Array.from(line).length),
-		0,
+	const longestExampleLineIndex = exampleLines.findIndex(
+		(line) => Array.from(line).length > PET_AI_PERSONA_LIMITS.exampleLine,
 	);
-	if (longestExampleLine > PET_AI_PERSONA_LIMITS.exampleLine) {
+	if (longestExampleLineIndex >= 0) {
+		const length = Array.from(exampleLines[longestExampleLineIndex]).length;
 		errors.push({
 			field: "exampleLines",
-			message: `示例台词每条最多 ${PET_AI_PERSONA_LIMITS.exampleLine} 字，当前最长 ${longestExampleLine} 字。`,
+			message: `第 ${longestExampleLineIndex + 1} 条示例台词最多 ${PET_AI_PERSONA_LIMITS.exampleLine} 字，当前 ${length} 字。`,
 		});
 	}
 
@@ -433,6 +433,8 @@ export function renderPetTraitsPanel({
 	`.trim();
 }
 
+export const PET_TRAITS_EXAMPLE_ROWS_ID = "console-pet-traits-examples";
+
 function renderTraitsExampleLinesDisclosure(traitsDraft: PetTraitsDraft): string {
 	const exampleLineCount = parseExampleLines(traitsDraft.exampleLines).length;
 	const readMeta = `${exampleLineCount > 0 ? `${exampleLineCount} 条` : "无"} · 可编辑`;
@@ -448,33 +450,74 @@ function renderTraitsExampleLinesDisclosure(traitsDraft: PetTraitsDraft): string
 					${renderTraitsExampleLinesBody(traitsDraft)}
 				</div>
 				<div class="pet-console-traits-field__editor pet-console-traits-examples__editor" data-traits-field-editor="exampleLines" hidden>
-					<textarea
-						id="console-pet-traits-examples"
-						class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-examples__textarea"
-						data-traits-setting="exampleLines"
-						rows="6"
-						aria-label="示例台词"
-						placeholder="一行一句，写它平时会怎么说。"
-						disabled
-					>${escapeHtml(traitsDraft.exampleLines)}</textarea>
-					${renderTraitsFieldError("exampleLines")}
-					<p class="pet-console-traits-examples__hint">整句示范它平时的说法，不是每轮都要念的口头禅。最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，每条 ${PET_AI_PERSONA_LIMITS.exampleLine} 字。</p>
+					${renderTraitsExampleLinesEditor(traitsDraft)}
 				</div>
 			</div>
 		</details>
 	`.trim();
 }
 
+function renderTraitsExampleLinesEditor(traitsDraft: PetTraitsDraft): string {
+	const exampleLines = parseExampleLines(traitsDraft.exampleLines);
+	const rows = exampleLines.length > 0 ? exampleLines : [""];
+
+	return `
+		<div class="pet-console-traits-examples__rows" id="${PET_TRAITS_EXAMPLE_ROWS_ID}" data-traits-example-rows>
+			${rows.map((line, index) => renderTraitsExampleLineRow(line, index)).join("")}
+		</div>
+		<div class="pet-console-traits-examples__footer">
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact} pet-console-traits-examples__add" type="button" data-traits-example-add disabled>添加一条</button>
+			<span class="pet-console-traits-examples__count" data-traits-example-count>${rows.length} / ${PET_AI_PERSONA_LIMITS.listItems}</span>
+		</div>
+		${renderTraitsFieldError("exampleLines")}
+		<p class="pet-console-traits-examples__hint">整句示范它平时的说法，不是每轮都要念的口头禅。最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，每条 ${PET_AI_PERSONA_LIMITS.exampleLine} 字。</p>
+	`.trim();
+}
+
+// 编辑面一行一条：Enter 新建、空行 Backspace 删行都由 traits-panel 的行容器委托处理。
+export function renderTraitsExampleLineRow(line: string, index: number): string {
+	return `
+		<div class="pet-console-traits-examples__row" data-traits-example-row>
+			<input
+				class="${PET_CONSOLE_UI_CLASSES.textInput} pet-console-traits-examples__input"
+				data-traits-setting="exampleLines"
+				data-traits-example-line-index="${index}"
+				type="text"
+				aria-label="第 ${index + 1} 条示例台词"
+				placeholder="写一句它平时会怎么说。"
+				value="${escapeHtml(line)}"
+				disabled
+			/>
+			<button class="pet-console-traits-examples__remove" type="button" data-traits-example-remove aria-label="删除第 ${index + 1} 条示例台词" disabled>×</button>
+		</div>
+	`.trim();
+}
+
 export function renderTraitsExampleLinesBody(traitsDraft: PetTraitsDraft): string {
 	const exampleLines = parseExampleLines(traitsDraft.exampleLines);
-	const content = exampleLines.length === 0
-		? '<p class="pet-console-traits-examples__empty">还没有示例台词。</p>'
-		: `<ul class="pet-console-traits-examples__list">${exampleLines
-			.map((line) => `<li>${escapeHtml(line)}</li>`)
-			.join("")}</ul>`;
-	const actionLabel = exampleLines.length > 0 ? "编辑示例台词" : "添加示例台词";
+	if (exampleLines.length === 0) {
+		return `
+			<p class="pet-console-traits-examples__empty">还没有示例台词。</p>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact} pet-console-traits-examples__add-empty" type="button" data-traits-edit-field="exampleLines" aria-controls="${PET_TRAITS_EXAMPLE_ROWS_ID}" aria-expanded="false">添加示例台词</button>
+		`.trim();
+	}
 
-	return `${content}<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact} pet-console-traits-examples__edit" type="button" data-traits-edit-field="exampleLines" aria-controls="console-pet-traits-examples" aria-expanded="false">${actionLabel}</button>`;
+	return `
+		<ul class="pet-console-traits-examples__list">
+			${exampleLines
+				.map(
+					(line, index) => `
+						<li class="pet-console-traits-examples__item">
+							<button class="pet-console-traits-examples__line" type="button" data-traits-edit-field="exampleLines" data-traits-example-line-index="${index}" aria-controls="${PET_TRAITS_EXAMPLE_ROWS_ID}" aria-expanded="false" title="编辑这条示例台词">
+								<span class="pet-console-traits-examples__marker" aria-hidden="true"></span>
+								<span class="pet-console-traits-examples__text">${escapeHtml(line)}</span>
+							</button>
+						</li>
+					`.trim(),
+				)
+				.join("")}
+		</ul>
+	`.trim();
 }
 
 function renderTraitsFieldError(field: PetTraitsDraftField): string {
