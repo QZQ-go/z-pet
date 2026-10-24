@@ -158,6 +158,13 @@
   overflow: visible;
 }
 
+/* 模型池卡同理（2026-10-24）：工具条里的「供应商」筛选菜单在短窗口下会按共享拟合向上展开，
+   若沿用 .pet-ai-group__card 的 overflow: hidden，弹层上半截会被卡顶裁掉（实测 560×420 首项不可达）。
+   卡内是透明底工具条 / 模型行 / 说明文字，只有 hairline 分隔线，放行溢出不改变静态外观。 */
+.pet-ai-model-card {
+  overflow: visible;
+}
+
 /* 模型服务分组：chip 概览已配置服务，点击 chip 进入该服务编辑表单。 */
 .pet-ai-services-card {
   padding: 12px 14px;
@@ -1191,7 +1198,11 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
   max-width: 100%;
 }
 
-.pet-ai-config-form-select-menu.is-opening-up .pet-ui-select-menu__list {
+/* 同一窗口内的「测试模型」与页面级模型池筛选共用上翻规则：容器下缘空间不足时，
+   JS（fitSelectMenuWithinContainer）会切换 is-opening-up 并写入列表限高。 */
+.pet-ai-config-form-select-menu.is-opening-up .pet-ui-select-menu__list,
+.pet-ai-config-model-select-menu.is-opening-up .pet-ui-select-menu__list,
+.pet-ai-model-filter-menu.is-opening-up .pet-ui-select-menu__list {
   top: auto;
   bottom: calc(100% + 4px);
 }

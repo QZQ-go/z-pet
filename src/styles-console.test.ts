@@ -34,6 +34,15 @@ describe('console styles contract', () => {
 		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-model-tool--danger');
 	});
 
+	// 2026-10-24 缺陷修复：AI 侧三个选择菜单都要有上翻规则，否则 fitSelectMenuWithinContainer
+	// 只限高、不上翻，短窗口下末项会落在视口外。
+	it('provides upward popup rules for the ai select menus that wire the shared fit', () => {
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-form-select-menu.is-opening-up .pet-ui-select-menu__list,\n.pet-ai-config-model-select-menu.is-opening-up .pet-ui-select-menu__list,\n.pet-ai-model-filter-menu.is-opening-up .pet-ui-select-menu__list', [
+			/top:\s*auto;/,
+			/bottom:\s*calc\(100%\s*\+\s*4px\);/,
+		]);
+	});
+
 	it('leaves header text action colors and states to shared buttons', () => {
 		expectRuleOmitsFrom(styles, '.pet-console-workspace-actions__button,\n.pet-console-workspace-actions__trigger--text', [
 			/\bbackground(?:-color)?:/,

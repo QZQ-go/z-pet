@@ -138,7 +138,7 @@ export function renderAiSettingsIcon(name: "Pencil" | "Ellipsis" | "FlaskConical
 function renderFilter(name: string, label: string, options: readonly { value: string; label: string }[], value: string): string {
 	return `<div class="pet-ai-model-filter">
 		<select hidden data-ai-model-filter="${name}" aria-label="${label}">${options.map((option) => `<option value="${escapeHtml(option.value)}" ${option.value === value ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select>
-		${renderSelectMenu({ options, currentValue: value, ariaLabel: label, menuAttribute: `data-ai-model-filter-menu="${name}"` })}
+		${renderSelectMenu({ options, currentValue: value, ariaLabel: label, menuAttribute: `data-ai-model-filter-menu="${name}"`, className: "pet-ai-model-filter-menu" })}
 	</div>`;
 }
 

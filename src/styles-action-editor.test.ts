@@ -378,11 +378,12 @@ describe('action editor styles contract', () => {
       /grid-template-columns:\s*minmax\(220px,\s*0\.95fr\)\s+minmax\(220px,\s*1\.35fr\)\s+minmax\(184px,\s*max-content\);/,
       /align-items:\s*center;/,
       /gap:\s*12px;/,
-      /overflow:\s*hidden;/,
       /padding:\s*10px\s+12px;/,
       /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /border-radius:\s*8px;/,
     ]);
+    // 2026-10-24 缺陷修复：行卡不得用 overflow 裁掉行内 ⋯ 菜单弹层。
+    expectRuleOmits('.pet-action-editor-gallery-row', [/\boverflow\s*:/]);
     expectRuleContains('.pet-action-editor-gallery-row--materials', [
       /grid-template-columns:\s*minmax\(180px,\s*1fr\)\s+minmax\(120px,\s*0\.42fr\)\s+auto;/,
       /align-items:\s*center;/,

@@ -51,6 +51,7 @@ import {
 	createDefaultAiCredentialStorageNoticeReader,
 } from "./ai-credential-storage-notice";
 import { createSelectMenuController } from "./select-menu";
+import { fitSelectMenuWithinContainer } from "./select-menu-fit";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import type { ConsoleAiFirstRunSetupView } from "./ai-settings-state";
@@ -775,22 +776,11 @@ export function mountAiSettingsPanelInteractions({
 	// 菜单按最近的可用容器决定向上展开与限高：二级窗口用 dialog body，主面板
 	// （默认模型分组）用主滚动域；两处都与视口取交集，避免弹层被视口底部裁切。
 	const fitSelectMenuToContainer = (menu: HTMLElement): void => {
-		const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list");
-		if (!list) return;
-		const container = menu.closest<HTMLElement>(".pet-ai-config-dialog__body")
-			?? menu.closest<HTMLElement>("[data-console-main-scroll]");
-		if (!container) return;
-		const bounds = container.getBoundingClientRect();
-		const anchor = menu.getBoundingClientRect();
-		const below = Math.max(0, Math.min(bounds.bottom, window.innerHeight) - anchor.bottom - 6);
-		const above = Math.max(0, Math.min(anchor.top, window.innerHeight) - Math.max(bounds.top, 0) - 6);
-		const wasHidden = list.hidden;
-		list.hidden = false;
-		const preferredHeight = Math.min(220, list.scrollHeight);
-		list.hidden = wasHidden;
-		const openingUp = below < preferredHeight && above > below;
-		menu.classList.toggle("is-opening-up", openingUp);
-		menu.style.setProperty("--pet-ui-select-menu-list-max-height", `${Math.min(220, openingUp ? above : below)}px`);
+		fitSelectMenuWithinContainer(
+			menu,
+			menu.closest<HTMLElement>(".pet-ai-config-dialog__body")
+				?? menu.closest<HTMLElement>("[data-console-main-scroll]"),
+		);
 	};
 	formSelectMenus.forEach((menu) => {
 		const field = menu.dataset.aiFormSelectMenu;
@@ -1831,7 +1821,11 @@ export function mountAiSettingsPanelInteractions({
 		mountSelectMenu({
 			menu: defaultModelMenu,
 			select: defaultModelSelect,
-			onBeforeOpen: () => modelDiscoveryController.trigger("auto"),
+			onBeforeOpen: () => {
+				modelDiscoveryController.trigger("auto");
+				// 「测试模型」是该表单里选项最长的选择器，与同窗口其它字段共用同一套弹层拟合。
+				if (defaultModelMenu) fitSelectMenuToContainer(defaultModelMenu);
+			},
 		});
 		baseUrlInput?.addEventListener("input", () => {
 			modelDiscoveryController.resetForConnectionChange();

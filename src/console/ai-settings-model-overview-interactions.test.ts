@@ -177,6 +177,26 @@ describe("AI model overview console interactions", () => {
 		expect(rows(root)).toHaveLength(3);
 	});
 
+	it("fits the provider filter popup to the scroll domain and flips it up near the bottom", async () => {
+		const { root } = await mountOverview();
+		const menu = filterMenu(root, "service");
+		const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list")!;
+		// 上翻靠菜单类上的 is-opening-up 规则，缺失时拟合只限高。
+		expect(menu.classList.contains("pet-ai-model-filter-menu")).toBe(true);
+		expect(menu.style.getPropertyValue("--pet-ui-select-menu-list-max-height")).toBe("");
+
+		const host = root.querySelector<HTMLElement>("[data-console-main-scroll]")!;
+		vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 400));
+		vi.spyOn(menu, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 330, 200, 30));
+		Object.defineProperty(list, "scrollHeight", { value: 400, configurable: true });
+
+		menu.querySelector<HTMLButtonElement>("[data-select-menu-trigger]")!.click();
+
+		expect(list.hidden).toBe(false);
+		expect(menu.classList.contains("is-opening-up")).toBe(true);
+		expect(menu.style.getPropertyValue("--pet-ui-select-menu-list-max-height")).toBe("220px");
+	});
+
 	it("opens a saved service directly in the same add-model flow", async () => {
 		const { root, configured } = await mountOverview();
 		chooseFilter(root, "service", "ollama");

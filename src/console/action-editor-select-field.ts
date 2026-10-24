@@ -1,29 +1,15 @@
 import { escapeHtml } from "./rendering";
 import { renderSelectMenu, type SelectMenuOption } from "./select-menu";
+import { fitSelectMenuWithinContainer } from "./select-menu-fit";
 
 /**
  * 弹层位于页面滚动域内：按「滚动域 ∩ 视口」的可用空间决定向下 / 向上展开并限高。
  * 与 control-console 的其它滚动容器保持同一策略（ZP-2026-0108 Wave C / D）。
  */
 export function fitActionEditorSelectMenu(menu: HTMLElement): void {
-	const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list");
-	if (!list) return;
-	const scrollHost = menu.closest<HTMLElement>("[data-console-main-scroll]");
-	const bounds = scrollHost?.getBoundingClientRect() ?? null;
-	const anchor = menu.getBoundingClientRect();
-	const bottomLimit = Math.min(bounds?.bottom ?? window.innerHeight, window.innerHeight);
-	const topLimit = Math.max(bounds?.top ?? 0, 0);
-	const below = Math.max(0, bottomLimit - anchor.bottom - 6);
-	const above = Math.max(0, anchor.top - topLimit - 6);
-	const wasHidden = list.hidden;
-	list.hidden = false;
-	const preferredHeight = Math.min(220, list.scrollHeight);
-	list.hidden = wasHidden;
-	const openingUp = below < preferredHeight && above > below;
-	menu.classList.toggle("is-opening-up", openingUp);
-	menu.style.setProperty(
-		"--pet-ui-select-menu-list-max-height",
-		`${Math.min(220, openingUp ? above : below)}px`,
+	fitSelectMenuWithinContainer(
+		menu,
+		menu.closest<HTMLElement>("[data-console-main-scroll]"),
 	);
 }
 

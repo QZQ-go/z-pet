@@ -308,13 +308,16 @@
   --pet-ui-card-gap: 14px;
 }
 
+/* 2026-10-24 缺陷修复：行卡不能用 overflow 裁后代弹层。此前的 overflow: hidden 把行内 ⋯ 菜单
+   （.pet-action-editor-action-card__menu，absolute + top: 38px）截到行底缘——1100×760 实测三项目
+   只有「管理素材」可达，后两项落到下一张行卡与行内按钮上。行有 10px 内边距，圆角只由
+   border + background 表达，去掉裁剪不改变静态外观。 */
 .pet-action-editor-gallery-row {
   display: grid;
   grid-template-columns: minmax(220px, 0.95fr) minmax(220px, 1.35fr) minmax(184px, max-content);
   align-items: center;
   gap: 12px;
   min-width: 0;
-  overflow: hidden;
   padding: 10px 12px;
   border: 1px solid var(--pet-ui-border);
   border-radius: 8px;

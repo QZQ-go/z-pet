@@ -2,6 +2,7 @@ import { openPetChatWindow } from "../shell/pet-chat-window";
 import type { ConsoleAiSettingsStateController, ConsoleAiSettingsPage } from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { createSelectMenuController } from "./select-menu";
+import { fitSelectMenuWithinContainer } from "./select-menu-fit";
 import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
 
 export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toastController, setAiSettingsPage,
@@ -113,7 +114,12 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 	for (const menu of menus) {
 		const name = menu.dataset.aiModelFilterMenu;
 		const select = root.querySelector<HTMLSelectElement>(`[data-ai-model-filter="${name}"]`);
-		controller.mountSelectMenu({ menu, select });
+		controller.mountSelectMenu({
+			menu,
+			select,
+			// 供应商 / 来源筛选位于主滚动域顶部：不拟合时列表会越出视口底部，而滚动又会收起菜单。
+			onBeforeOpen: () => fitSelectMenuWithinContainer(menu, menu.closest<HTMLElement>("[data-console-main-scroll]")),
+		});
 		select?.addEventListener("change", () => {
 			if (name === "service") setAiModelServiceFilter(select.value || null);
 			else if (name === "connection") setAiModelConfigurationFilter(select.value || null);
