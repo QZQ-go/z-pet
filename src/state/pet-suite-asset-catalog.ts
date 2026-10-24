@@ -24,13 +24,30 @@ export type SuiteAssetCatalogDiagnosticCode =
   | 'missing-membership'
   | 'missing-bytes'
   | 'source-only-legacy'
-  | 'invalid-system-ref';
+  | 'invalid-system-ref'
+  /** 形状可疑但缺少污染证据：只诊断，永不据此删除（ZP-2026-0144）。 */
+  | 'contaminated-membership-suspected'
+  | 'contaminated-membership-removal-planned'
+  | 'contaminated-membership-removed'
+  | 'contaminated-membership-already-absent'
+  | 'contaminated-membership-precondition-stale'
+  | 'contaminated-membership-commit-failed';
 
 export interface SuiteAssetCatalogDiagnostic {
   code: SuiteAssetCatalogDiagnosticCode;
   assetId?: string;
   location: string;
   message: string;
+  /** 被判定为错误目的地的套组（成员当前所在套组）。 */
+  suiteId?: string;
+  /** 证据声明的真实归属套组。 */
+  ownerSuiteId?: string;
+  /** 图库成员 id（与 item.location 冗余，便于直接过滤）。 */
+  memberId?: string;
+  /** 修复证据 id；只有经确认的修复计划才携带。 */
+  evidenceId?: string;
+  /** 成功移除后的持久化 revision。 */
+  committedRevision?: number;
 }
 
 export interface SuiteAssetCatalogNormalization {

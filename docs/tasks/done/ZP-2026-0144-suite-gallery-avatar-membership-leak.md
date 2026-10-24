@@ -18,7 +18,7 @@ Related: ZP-2026-0119, ZP-2026-0126, ZP-2026-0071, ZP-2026-0079
 
 ## 当前交接摘要
 
-2026-10-24：根因已定位，维护者确认本轮修 P0 + P1 并补回归测试。审阅后修订了三处边界：不能以「另一套组当前头像 + 本套组零引用」自动删除成员；历史头像残留必须依据污染证据处理，不能只查当前头像；启动修复必须从原始持久化快照规划、经 CAS 提交后发布，并保留诊断。证据不足的候选只诊断，不删除；本机已确认的两条污染通过显式修复清单处理。系统成员被 sanitize 丢弃的问题仍不在本轮范围。本次只修订任务方案，未实现修复、未改本机数据；任务保持 ready，下一步按「实施顺序」落地。
+2026-10-24：根因定位、代码修复、回归测试与本机数据修复同轮完成。写路径打标、归属自愈、旧数据通道收窄与「显式证据 + raw snapshot CAS 提交」的残留修复均已落地；本机两条已核对残留通过本地精确清单清除，回执见「收尾记录」。原始取证与备份保存在 Git 忽略的 `local/preferences-repair-backup/`，私有资产 ID 未进入运行时代码或 Git。
 
 ## 现象
 
@@ -184,3 +184,37 @@ Related: ZP-2026-0119, ZP-2026-0126, ZP-2026-0071, ZP-2026-0079
 ## 已知口径登记（本轮不修）
 
 - `createDefaultSystemSuiteGalleryItems()` 产出的成员是 `assetId: 'default-pet/<slot>'` + `src: ''` + 无 `assetRef`，`sanitizeGalleryItems()` 会整批丢弃，只有成员数组为空时由 `sanitizeSuite()` 重新 backfill。因此默认套组持久化的系统成员实际为空；控制台的「系统」来源不依赖它（`src/console/app-rendering.ts` 只对默认套组按注册表渲染），影响集中在图库计数与导出内容。需要改变时另立任务，并同步 [套组图库空间](../../architecture/state/pet-suite-gallery-space.done.md) 的成员口径。
+
+## 收尾记录
+
+2026-10-24：实现与验收同轮完成。
+
+代码变更：
+
+- `src/state/pet-preferences-service-operations.ts`：`setActiveSuiteAvatar()` 改经 `updateActiveSuiteGalleryItems()` 写入头像成品 / 裁切源成员，成员打上目标 `suiteId`，顶层与 `localAppState` 投影同步为同一批带标签成员。
+- `src/state/pet-preferences-suite-library.ts`：`sanitizeSuite()` 用 `normalizeSuiteGalleryItems()` 按「归属即所在套组」补标；`attachLegacyGalleryItemsToSuites()` 只在候选没有 `suiteLibrary` 时把无主条目迁移进默认套组，迁移成员同时补标。
+- `src/state/pet-preferences-migration.ts`：`sanitizePetPreferences()` 据候选是否存在 `suiteLibrary` 决定是否开放旧通道。
+- `src/state/pet-suite-gallery-contamination-repair.ts`：纯函数规划（逐条证据、重新校验归属与引用、投影重建）、疑似诊断与稳定提交身份。
+- `src/state/pet-preferences-bootstrap.ts`：`suiteGalleryRepairPlan` 选项；在 `convergeSuiteGalleryCatalog()` 之前用 raw repository 快照规划、CAS 提交、reload 回读确认后才发布成功诊断；每次启动输出疑似诊断；`commit-outcome-unknown` 用同一 operationId 重试。
+- `src/state/pet-suite-asset-catalog.ts`：扩展修复用诊断码与套组 / 成员 / 证据 / revision 字段。
+
+回归测试（`npm test` 4903 通过 / 1 skipped）：
+
+- service 级：非默认套组连续保存两次头像、清除头像都不改变其他套组；成品、裁切源与投影均带目标 `suiteId`；复制套组后清除副本头像保留双方候选。
+- 迁移级：无 `suiteLibrary` 的旧数据仍归入默认套组并补标；空 `suiteLibrary`（`{ suites: [] }`）同样迁移；有可用套组库时无主条目不迁移；重复 sanitize 成员与归属稳定。
+- 规划 / 保护级：有证据移除错误套组残留并保留真实归属成员；历史头像、已清除头像、已更换裁切源都能按证据清理；来源套组已删除、前置条件变化、本套组仍有外观 / 动作 / src-only 引用时不删除；无证据只诊断；同一资产在 active 归属套组投影中保留。
+- bootstrap / repository 级：`installedAssetRegistry: {}` + 真实形态 raw snapshot 首次启动修复并提交，第二次启动不重复提交；提交失败保留原快照；revision 冲突后重新校验并保留并发字段与新增引用；未知提交结果同 operationId 取得回执；诊断经 `onDiagnostic` 传出。
+- 展示 / 导出级：污染状态下默认套组导出会带上残留，修复并重新加载后默认套组图库、卡片计数与 `.zpet` 资产清单不再包含；源套组仍可导出当前与历史头像候选；`createSuiteScopedGalleryItems()` 仍只隐藏本套组当前头像派生资产。
+
+本机数据修复（一次性，私有清单不入库）：
+
+- 备份：`local/preferences-repair-backup/zp0144-20261024T134504/`（canonical、last-good、revision watermark 与 `SHA256SUMS`），备份原文未入 Git。
+- 取证：canonical revision 23；`default-suite` 只有两条成员，均为 `user:upload/avatar-*`，且同时存在于「Q版流萤」（`suite-74f27414…`）的图库；流萤当前头像是其中较新一条，另一条为历史头像。默认套组没有外观 / 动作 / 材质引用这两条资产。
+- 提交：显式清单（完整 assetId，逐条带 `evidenceId`、目的套组、归属套组与取证 revision）经 `local/repair/zp0144-repair.ts` 以 repository engine 的 CAS 提交（同一 envelope / 回执 / watermark 语义，不直接覆盖 JSON）。revision 23 → 24，回执 `suite-gallery-repair:fnv1a64:46c2d3f26b0eca8f`（`library-restore`）。
+- 复核：默认套组图库、顶层与 `localAppState` 投影为 0 条；「Q版流萤」保留 36 条成员（含两条头像候选）与当前头像 / 裁切源；`pet-images/` 资产文件未删除。再次执行同一清单只报 `already-absent`，确认无第二次提交。
+
+门禁：`npm test`、`npm run build`、`npm run docs:check` 通过。
+
+长期事实回填：[套组图库空间](../../architecture/state/pet-suite-gallery-space.done.md) 增加成员归属与残留修复口径；[套组包与素材存储](../../architecture/assets/pet-suite-package-and-asset-store.done.md) 注明导出不做跨套组过滤。ZP-2026-0119、ZP-2026-0126 已添加反向引用。
+
+风险提示：修复通过离线脚本写入 canonical，运行中的旧 WebView 不会收到 revision 事件；它在下次提交时会遇到 CAS 冲突并 reload 到修复后快照，界面在重启或下次冲突重载后反映修复。

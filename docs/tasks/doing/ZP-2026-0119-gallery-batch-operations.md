@@ -4,7 +4,7 @@ Priority: P1
 Title: 图片库资产管理重设计与批量操作
 Owner: qzq
 Created: 2026-10-11
-Updated: 2026-10-14
+Updated: 2026-10-24
 Scope: console-gallery
 Source: user-request
 Parent: -
@@ -12,13 +12,15 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/architecture/state/pet-suite-gallery-space.done.md
+Related: docs/architecture/state/pet-suite-gallery-space.done.md, docs/tasks/done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md
 
 # 图片库资产管理重设计与批量操作
 
 ## 当前交接摘要
 
 批量选择、跨页全选、确认删除、目标套组绑定和最新引用重检已经实现；2026-10-13 页面方案经维护者示意稿评审定稿，同天完成 UI 重排实施：页头一级入口（批量选择 / 上传图片）、浏览工具条（搜索 + 来源 segmented + 引用状态 + 数量分页）与选择工具条（已选计数 / 全选 / 清空 / 移出当前套组）分层成行，选择态整卡高亮 + 圆形勾选、隐藏单卡菜单、锁定卡半透可预览，悬浮上传按钮移除，空态带上传 CTA。测试、构建与三档浏览器 QA 均通过，证据见文末。待维护者实机验收后可转入 verifying。
+
+2026-10-24：本任务依赖的「每个套组拥有独立图库空间」曾被 ZP-2026-0144 证明被头像写路径破坏（无 `suiteId` 的成员被旧通道判给默认套组）。该缺陷已修复：写路径打标、归属自愈、旧通道收窄，并按显式证据清理了本机两条残留。本任务的批量移除 / 引用锁定验收可以按恢复后的套组隔离前提继续。
 
 2026-10-13 已确认三项约束：每个桌宠套组拥有独立图库空间；默认查看当前套组的用户资产，系统素材通过来源筛选 / 分组查看；选择态单击选择、双击 / Enter / Space 预览。
 

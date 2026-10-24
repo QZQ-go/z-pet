@@ -837,10 +837,14 @@ export function createPetPreferencesOperations(
           seen.add(key);
           return true;
         });
-        return updateActiveSuite(current, {
-          avatar,
-          ...(memberships.length > 0 ? { galleryItems: [...existing, ...memberships] } : {}),
-        });
+        const withAvatar = updateActiveSuite(current, { avatar });
+
+        // 成员必须经 updateActiveSuiteGalleryItems 写入：它给条目打上目标 suiteId，
+        // 并同步顶层 / localAppState 投影。裸 updateActiveSuite 写出无归属成员，
+        // 会被旧数据通道判给默认套组（ZP-2026-0144）。
+        return memberships.length > 0
+          ? updateActiveSuiteGalleryItems(withAvatar, [...existing, ...memberships])
+          : withAvatar;
       });
     },
 

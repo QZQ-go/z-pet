@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-16（动作模板合并、旧模板 ID 失效边界与 package migration 语义）
+> 最后更新：2026-10-24（图库成员归属标签、导出与跨套组残留边界）
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
@@ -373,6 +373,8 @@ PetVisualSlot
 7. 生成 `.zpet` 文件。
 
 导出包不应包含用户本机全局图库中未加入当前 suite gallery space 的临时资源。图库本身不是 package owner；suite gallery space 才是“哪些候选素材属于这只桌宠”的事实来源。
+
+导出按持久化成员关系收集素材，不做跨套组过滤：同一 `user` asset 可以同时属于多个套组（复制 / 导入后的合法候选），每个套组导出自己 gallery space 内的成员。跨套组泄漏的残留属于持久化数据问题，必须用 `src/state/pet-suite-gallery-contamination-repair.ts` 的显式证据修复，不能靠导出时按 assetId 过滤掩盖；否则真实归属套组激活时同一资产会被误删。
 
 当前 `src/suite/pet-suite-package-export.ts` 会先调用 `exportActivePetSuitePackage()` 生成 portable suite fact，再为 appearance refs、action group refs 和 suite gallery items 中的 user/imported assets 建立 package asset id，并通过同一个 user asset -> package asset map 去重。system asset ref 仍保留稳定 system asset id，不复制进 package。
 

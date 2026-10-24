@@ -628,7 +628,9 @@ function sanitizeSuite(
 
   const appearanceSources = sanitizeAppearanceSources(candidate.appearanceSources);
   const appearanceRefs = sanitizeSuiteAssetRefs(candidate.appearanceRefs);
-  const galleryItems = sanitizeGalleryItems(candidate.galleryItems);
+  // 归属即所在套组：清洗后统一补 suiteId，缺标签的历史成员不会留在规范快照里
+  // （ZP-2026-0144）。归属补标只规范已有成员，不证明其历史写入正确。
+  const galleryItems = normalizeSuiteGalleryItems(candidate.galleryItems, id);
   const localAssetRegistry: InstalledAssetRegistry = {};
   for (const item of galleryItems) {
     const itemRef = item.assetRef ?? (item.assetId?.startsWith('user:')
@@ -831,10 +833,19 @@ function sanitizeSuiteImportedAt(value: unknown): string | undefined {
     : undefined;
 }
 
+/**
+ * 顶层 `galleryItems` / `localAppState.galleryItems` 是旧数据通道（pre-suite-library
+ * 时代的投影）。只有候选**没有 suiteLibrary**时它们才代表唯一的成员事实源；已有
+ * 套组库时无主条目不能再被判给默认套组，否则任意写路径漏打的成员都会泄漏过去
+ * （ZP-2026-0144）。
+ */
 export function attachLegacyGalleryItemsToSuites(
   suiteLibrary: PetSuiteLibrary,
   legacyGalleryItems: PetGalleryItem[],
+  options: { allowUnlabeledItemsForDefaultSuite?: boolean } = {},
 ): PetSuiteLibrary {
+  const allowUnlabeledItemsForDefaultSuite = options.allowUnlabeledItemsForDefaultSuite === true;
+
   return {
     ...suiteLibrary,
     suites: suiteLibrary.suites.map((suite) => {
@@ -845,8 +856,12 @@ export function attachLegacyGalleryItemsToSuites(
           return items;
         }
 
-        if (item.suiteId === suite.id || (!item.suiteId && suite.id === DEFAULT_PET_SUITE_ID)) {
-          items.push({ ...item });
+        if (
+          item.suiteId === suite.id
+          || (allowUnlabeledItemsForDefaultSuite && !item.suiteId && suite.id === DEFAULT_PET_SUITE_ID)
+        ) {
+          // 迁移进套组的成员同样按「归属即所在套组」打标，规范形态不允许无主成员。
+          items.push({ ...item, suiteId: suite.id });
           existingIds.add(item.id);
         }
 

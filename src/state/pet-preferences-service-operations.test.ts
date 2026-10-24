@@ -60,6 +60,44 @@ function addSecondSuite(preferences: PetPreferences): PetPreferences {
   };
 }
 
+function createAvatarFixtures(nonce: string) {
+  const avatarAssetId = `user:upload/avatar-${nonce}`;
+  const sourceAssetId = `user:upload/avatar-source-${nonce}`;
+
+  return {
+    avatarAssetId,
+    sourceAssetId,
+    avatar: {
+      schemaVersion: 1 as const,
+      assetRef: { type: 'user' as const, assetId: avatarAssetId },
+      source: {
+        assetRef: { type: 'user' as const, assetId: sourceAssetId },
+        crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+      },
+    },
+    galleryItems: [
+      {
+        id: avatarAssetId,
+        assetRef: { type: 'user' as const, assetId: avatarAssetId },
+        assetId: avatarAssetId,
+        name: 'Avatar',
+        originalImageName: 'avatar.png',
+        userImageName: '',
+        src: `/assets/${nonce}.webp`,
+      },
+      {
+        id: sourceAssetId,
+        assetRef: { type: 'user' as const, assetId: sourceAssetId },
+        assetId: sourceAssetId,
+        name: 'Avatar source',
+        originalImageName: 'avatar-source.png',
+        userImageName: '',
+        src: `/assets/${nonce}-source.webp`,
+      },
+    ],
+  };
+}
+
 describe('createPetPreferencesOperations', () => {
   it('persists chat stage only on the captured suite and clears it without changing desktop scale', async () => {
     const { repository, operations, service } = await createMountedOperations();
@@ -939,4 +977,95 @@ describe('createPetPreferencesOperations', () => {
       service.unmount();
     }
   });
+});
+
+describe("suite gallery membership scoping (ZP-2026-0144)", () => {
+	it("tags avatar memberships with the saved suite and never leaks them into the default suite", async () => {
+		const { repository, operations, service } = await createMountedOperations();
+		await operations.submitPlan({
+			kind: "library-restore",
+			fingerprintSource: "seed-second-suite",
+			recompute: addSecondSuite,
+		});
+
+		const defaultSuiteId = service.getSnapshot()!.suiteLibrary.suites[0].id;
+		const defaultGalleryBefore = service.getSnapshot()!
+			.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems;
+		await operations.setActiveSuiteId("second-suite");
+
+		const first = createAvatarFixtures("avatar-first-0001");
+		const firstSave = await operations.setActiveSuiteAvatar(first.avatar, first.galleryItems);
+		expect(firstSave.status).toBe("committed");
+
+		const afterFirst = repository.readDecodedEnvelope()!.preferences;
+		const secondSuite = afterFirst.suiteLibrary.suites.find((suite) => suite.id === "second-suite")!;
+		const defaultSuite = afterFirst.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!;
+		expect(secondSuite.galleryItems).toEqual(
+			first.galleryItems.map((item) => ({ ...item, suiteId: "second-suite" })),
+		);
+		expect(defaultSuite.galleryItems).toEqual(defaultGalleryBefore);
+		expect(afterFirst.galleryItems.map((item) => item.suiteId)).toEqual([
+			"second-suite",
+			"second-suite",
+		]);
+		expect(afterFirst.localAppState.galleryItems.map((item) => item.suiteId)).toEqual([
+			"second-suite",
+			"second-suite",
+		]);
+
+		// 第二次保存（替换头像）：新成员仍归属目标套组，历史头像候选不外溢。
+		const second = createAvatarFixtures("avatar-second-0002");
+		expect((await operations.setActiveSuiteAvatar(second.avatar, second.galleryItems)).status).toBe("committed");
+
+		const afterSecond = repository.readDecodedEnvelope()!.preferences;
+		const secondSuiteAfterReplace = afterSecond.suiteLibrary.suites.find((suite) => suite.id === "second-suite")!;
+		expect(secondSuiteAfterReplace.avatar?.assetRef.assetId).toBe(second.avatarAssetId);
+		expect(secondSuiteAfterReplace.galleryItems).toHaveLength(4);
+		expect(
+			secondSuiteAfterReplace.galleryItems.every((item) => item.suiteId === "second-suite"),
+		).toBe(true);
+		expect(afterSecond.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems)
+			.toEqual(defaultGalleryBefore);
+
+		// 清除头像：只清空目标套组的当前头像，其他套组成员不变。
+		expect((await operations.setActiveSuiteAvatar(undefined)).status).toBe("committed");
+
+		const afterClear = repository.readDecodedEnvelope()!.preferences;
+		const secondSuiteAfterClear = afterClear.suiteLibrary.suites.find((suite) => suite.id === "second-suite")!;
+		expect(secondSuiteAfterClear.avatar).toBeUndefined();
+		expect(secondSuiteAfterClear.galleryItems).toEqual(secondSuiteAfterReplace.galleryItems);
+		expect(afterClear.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems)
+			.toEqual(defaultGalleryBefore);
+
+		// 重新加载仍保持归属：清洗不会把无主成员再判给默认套组。
+		const reloaded = createPetPreferencesRepositoryService({ repository });
+		await reloaded.mount();
+		expect(
+			reloaded.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems,
+		).toEqual(defaultGalleryBefore);
+		reloaded.unmount();
+		service.unmount();
+	});
+
+	it("keeps duplicated suite avatar candidates when the copy clears its avatar", async () => {
+		const { repository, operations, service } = await createMountedOperations();
+		const defaultSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+		const fixtures = createAvatarFixtures("avatar-copy-0003");
+		expect((await operations.setActiveSuiteAvatar(fixtures.avatar, fixtures.galleryItems)).status).toBe("committed");
+
+		const duplicated = await operations.duplicateActiveSuite("复制套组");
+		expect(duplicated.status).toBe("committed");
+		if (duplicated.status !== "committed") return;
+		const copy = duplicated.snapshot.suiteLibrary.suites.find((suite) => suite.name === "复制套组")!;
+		expect(copy.avatar?.assetRef.assetId).toBe(fixtures.avatarAssetId);
+		expect(copy.galleryItems.map((item) => item.suiteId)).toEqual([copy.id, copy.id]);
+
+		// 副本清除头像后仍合法拥有候选素材成员，不能因为源套组在用就删除。
+		expect((await operations.setActiveSuiteAvatar(undefined)).status).toBe("committed");
+
+		const stored = repository.readDecodedEnvelope()!.preferences;
+		expect(stored.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems).toHaveLength(2);
+		expect(stored.suiteLibrary.suites.find((suite) => suite.id === copy.id)!.galleryItems).toHaveLength(2);
+		service.unmount();
+	});
 });

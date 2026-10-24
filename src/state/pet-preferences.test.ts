@@ -1132,6 +1132,7 @@ describe("pet-preferences", () => {
 							originalImageName: "quiet-idle.png",
 							userImageName: "安静待机",
 							src: "data:image/png;base64,gallery-idle",
+							suiteId: DEFAULT_PET_SUITE_ID,
 						},
 					],
 				},
@@ -1146,6 +1147,7 @@ describe("pet-preferences", () => {
 					originalImageName: "quiet-idle.png",
 					userImageName: "安静待机",
 					src: "data:image/png;base64,gallery-idle",
+					suiteId: DEFAULT_PET_SUITE_ID,
 				},
 			],
 			gallerySystemItemNames: {
@@ -1602,8 +1604,108 @@ describe("pet-preferences", () => {
 				originalImageName: "Quiet idle",
 				userImageName: "",
 				src: "data:image/png;base64,legacy",
+				suiteId: DEFAULT_PET_SUITE_ID,
 			},
 		]);
+	});
+
+	it("migrates unlabeled legacy items when the suite library has no usable suites", () => {
+		const preferences = sanitizePetPreferences({
+			galleryItems: [
+				{
+					id: "gallery-orphan-library",
+					name: "Quiet idle",
+					src: "data:image/png;base64,orphan",
+				},
+			],
+			suiteLibrary: { activeSuiteId: "default-suite", suites: [] },
+		});
+
+		expect(preferences.suiteLibrary.suites).toHaveLength(1);
+		expect(preferences.suiteLibrary.suites[0].id).toBe(DEFAULT_PET_SUITE_ID);
+		expect(preferences.suiteLibrary.suites[0].galleryItems).toContainEqual({
+			id: "gallery-orphan-library",
+			name: "Quiet idle",
+			originalImageName: "Quiet idle",
+			userImageName: "",
+			src: "data:image/png;base64,orphan",
+			suiteId: DEFAULT_PET_SUITE_ID,
+		});
+	});
+
+	it("does not reassign unlabeled top-level items once a suite library exists", () => {
+		const preferences = sanitizePetPreferences({
+			galleryItems: [
+				{
+					id: "leaked-avatar",
+					name: "Avatar",
+					src: "data:image/png;base64,leaked",
+				},
+			],
+			suiteLibrary: {
+				activeSuiteId: "other-suite",
+				suites: [
+					{
+						id: "other-suite",
+						name: "Other pet",
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		expect(
+			preferences.suiteLibrary.suites.some((suite) =>
+				suite.galleryItems.some((item) => item.id === "leaked-avatar"),
+			),
+		).toBe(false);
+		expect(preferences.suiteLibrary.suites[0].galleryItems).toEqual([]);
+	});
+
+	it("keeps suite gallery membership and ownership stable across repeated sanitize", () => {
+		const base = sanitizePetPreferences({});
+		const baseSuite = base.suiteLibrary.suites[0];
+		const fixture = {
+			...base,
+			suiteLibrary: {
+				activeSuiteId: baseSuite.id,
+				suites: [
+					{
+						...baseSuite,
+						galleryItems: [
+							{
+								id: "user:upload/avatar-history",
+								assetRef: { type: "user" as const, assetId: "user:upload/avatar-history" },
+								assetId: "user:upload/avatar-history",
+								name: "Avatar",
+								originalImageName: "avatar.png",
+								userImageName: "",
+								src: "data:image/png;base64,history",
+							},
+						],
+					},
+				],
+			},
+		};
+
+		const once = sanitizePetPreferences(fixture);
+		expect(once.suiteLibrary.suites[0].galleryItems).toEqual([
+			{
+				id: "user:upload/avatar-history",
+				assetRef: { type: "user", assetId: "user:upload/avatar-history" },
+				assetId: "user:upload/avatar-history",
+				name: "Avatar",
+				originalImageName: "avatar.png",
+				userImageName: "",
+				src: "data:image/png;base64,history",
+				suiteId: baseSuite.id,
+			},
+		]);
+
+		const twice = sanitizePetPreferences(once);
+		expect(twice.suiteLibrary.suites[0].galleryItems).toEqual(once.suiteLibrary.suites[0].galleryItems);
+		expect(twice.galleryItems).toEqual(once.galleryItems);
+		expect(twice.localAppState.galleryItems).toEqual(once.localAppState.galleryItems);
 	});
 
 	it("rejects unsafe persisted image sources", () => {
@@ -1649,6 +1751,7 @@ describe("pet-preferences", () => {
 				originalImageName: "Image",
 				userImageName: "",
 				src: "data:image/png;base64,abc",
+				suiteId: DEFAULT_PET_SUITE_ID,
 			},
 		]);
 	});

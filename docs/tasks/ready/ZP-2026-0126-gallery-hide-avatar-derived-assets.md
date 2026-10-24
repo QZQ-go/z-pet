@@ -4,11 +4,11 @@ Priority: P2
 Title: 图库隐藏头像衍生资产并默认展示全部来源
 Owner: qzq
 Created: 2026-10-18
-Updated: 2026-10-18
+Updated: 2026-10-24
 Scope: console-gallery, suite-assets
 Source: user-request（图库默认只剩一张头像，产品心智混乱）
 Depends-On: -
-Related: docs/tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md
+Related: docs/tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md, docs/tasks/done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md
 
 # 图库隐藏头像衍生资产并默认展示全部来源
 
@@ -29,7 +29,7 @@ Related: docs/tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md
 
 ## 实现要点
 
-- `createSuiteScopedGalleryItems`（`src/console/panels.ts`）按套组 `avatar.assetRef` 与 `avatar.source.assetRef` 过滤掉对应 galleryItems，使图库与动作编辑器素材选择器共用同一隐藏规则。
+- `createSuiteScopedGalleryItems`（`src/console/panels.ts`）按套组 `avatar.assetRef` 与 `avatar.source.assetRef` 过滤掉对应 galleryItems，使图库与动作编辑器素材选择器共用同一隐藏规则。该规则只看本套组当前头像：其他套组里的同名成员不会被隐藏，跨套组污染必须由 ZP-2026-0144 的数据修复处理，不能靠扩展隐藏范围掩盖。
 - `gallerySourceFilter` 初始值改为 `"all"`（`src/console/surface-state.ts`）。
 - 更新受影响测试：`gallery-panel.test.ts` 中「默认来源是用户资产」相关断言改为默认「全部」；为 `createSuiteScopedGalleryItems` 增加头像隐藏断言。
 - 同步更新受影响的长期事实文档（图库/资产目录相关 architecture 文档），并在 ZP-2026-0071 交接摘要追加一条产品行为变更说明。
