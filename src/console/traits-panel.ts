@@ -27,9 +27,6 @@ import { resolveAssetForSlot, type PetAppearanceConfig } from "../asset-store/pe
 import type { PetGalleryItem, PetSuiteAvatar } from "../state/pet-preferences";
 import { openAvatarCropDialog, type AvatarCropResult } from "./avatar-crop-dialog";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
-import { createPetIdleAnimationDriver } from "../runtime/pet-idle-animation-driver";
-import { createPetPerformanceProfile } from "../runtime/pet-performance-profile";
-import { resolvePlatformOs } from "../pet-app/runtime-environment";
 
 export interface MountTraitsPanelInteractionsOptions {
 	root: HTMLElement;
@@ -131,21 +128,7 @@ export function mountTraitsPanelInteractions({
 		throw new Error("Console pet traits controls failed to mount");
 	}
 
-	// 静息预览复用真实桌宠的 idle 动画驱动，保持相同节奏与幅度。
-	const idlePreviewStage = root.querySelector<HTMLElement>(
-		'[data-traits-preview-stage="idle"]',
-	);
-	const idleAnimationDriver = idlePreviewStage
-		? createPetIdleAnimationDriver({
-				stage: idlePreviewStage,
-				policy: createPetPerformanceProfile(resolvePlatformOs(), {
-					powerMode: getPreferences().performancePowerMode,
-				}).idleAnimation,
-			})
-		: null;
-	idleAnimationDriver?.attach();
-	idleAnimationDriver?.sync({ mode: "idle", appliedAction: null });
-
+	// 属性页不再承载常驻预览舞台：这里只读写 persona 字段。
 	const setReadValue = (
 		element: HTMLElement | null,
 		value: string,
@@ -617,7 +600,6 @@ export function mountTraitsPanelInteractions({
 
 	return () => {
 		lifetime.abort();
-		idleAnimationDriver?.detach();
 		if (resizeObserver) {
 			resizeObserver.disconnect();
 		} else {

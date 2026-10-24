@@ -183,7 +183,7 @@ AI Gateway 采用 provider registry + provider transform 路线；provider 私�
 - `src/console/action-editor-create-group-panel.ts`：控制台动作编辑创建动作组支线交互 helper，承接创建动作组入口、表单、create-group picker、提交与偏好写回
 - `src/console/ai-settings.ts`：控制台 AI 设置面板 HTML 聚合入口，保留 `renderAiSettingsPanel` 页面组合，并通过共置模块承接 diagnostics、配置卡片、模型 selector、连接表单 dialog 与渲染共享 helper
 - `src/console/ai-settings-panel.ts`：控制台 AI 设置面板交互装配入口，承接 DOM 事件编排、配置保存 / 激活 / 删除、连接测试与本机 key 写入 glue code；form draft、模型管理、select menu 与连接测试 helper 已下沉到 `src/console/ai-settings-*.ts`
-- `src/console/divider-panel.ts`：控制台高级分割线面板交互 helper，承接预览拖拽、键盘调整、ARIA 标签同步与拖拽清理
+- `src/console/divider-panel.ts`：控制台高级分割线校准 helper，承接 `高级 → 桌宠交互` 设置行渲染、二级窗口生命周期、参照区拖拽、键盘调整、ARIA 标签同步与拖拽清理
 - `src/console/gallery-panel.ts`：控制台图库面板交互 helper，承接图库详情预览、上传、删除与菜单收合
 - `src/console/panels.ts`：控制台套组、图库、导航与动作预览等面板级 HTML / view model helper
 - `src/console/persona.ts`：控制台桌宠属性面板 helper，承接 AI persona 与 traits draft 的双向转换、性格摘要与 traits 面板渲染

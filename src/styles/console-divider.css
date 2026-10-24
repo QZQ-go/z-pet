@@ -1,149 +1,34 @@
-.pet-console-divider-grid {
-  display: grid;
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-}
-
+/* 高级页 → 桌宠交互 → 点击区域划分：校准在共享二级窗口里完成。
+   `__frame` 是不带 border / padding 的参照盒，拖拽换算与 zone / line 的
+   `--divider-percent` 共用它作为同一参照，两者不会错位。 */
 .pet-console-divider-editor {
-  --divider-percent: 50;
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  display: block;
-  overflow: hidden;
-  border-radius: 8px;
-  pointer-events: none;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
 }
 
-.pet-console-divider-editor[hidden] {
-  display: none;
-}
-
-.pet-console-divider-editor__toolbar {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: auto;
+.pet-console-divider-window {
+  --pet-ui-secondary-window-width: min(440px, 100%);
 }
 
 .pet-console-divider-preview {
   --divider-percent: 50;
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface);
-  box-shadow: var(--pet-ui-shadow-surface);
-}
-
-.pet-console-divider-editor .pet-console-divider-preview {
-  position: absolute;
-  inset: 0;
-  display: block;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  width: min(100%, 224px, calc(40vh * 7 / 8));
+  aspect-ratio: 7 / 8;
   overflow: hidden;
-  isolation: isolate;
-  pointer-events: none;
-}
-
-.pet-console-divider-preview__help {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 6;
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--pet-ui-border-strong);
-  border-radius: var(--pet-ui-radius-pill);
-  background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
-  color: var(--pet-ui-text-subtle);
-  font-family: var(--pet-ui-font-display);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: help;
-  box-shadow: var(--pet-ui-shadow-tooltip);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.pet-console-divider-preview__help svg {
-  display: block;
-}
-
-.pet-console-divider-preview__help:hover,
-.pet-console-divider-preview__help:focus-visible {
-  color: var(--pet-ui-accent);
-  border-color: color-mix(in srgb, var(--pet-ui-accent) 28%, transparent);
-  outline: none;
-}
-
-.pet-console-divider-preview__tooltip {
-  position: absolute;
-  top: 42px;
-  right: 12px;
-  z-index: 7;
-  width: min(250px, calc(100% - 24px));
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-ui-code-surface) 88%, transparent);
-  color: var(--pet-ui-code-text);
-  font-family: var(--pet-ui-font-body);
-  font-size: 12px;
-  line-height: 1.5;
-  letter-spacing: -0.01em;
-  box-shadow: var(--pet-ui-shadow-soft);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-4px);
-  transition: opacity 140ms ease, transform 140ms ease;
-}
-
-.pet-console-divider-preview__help:hover + .pet-console-divider-preview__tooltip,
-.pet-console-divider-preview__help:focus-visible + .pet-console-divider-preview__tooltip {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.pet-console-divider-editor__toolbar .pet-console-divider-preview__help {
-  position: static;
-  width: 28px;
-  height: 28px;
-  cursor: help;
-}
-
-.pet-console-divider-editor__toolbar .pet-console-divider-preview__tooltip {
-  top: auto;
-  right: 0;
-  bottom: 42px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 12px;
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-console-divider-preview__frame {
-  position: relative;
-  min-height: 280px;
-  padding: 12px 12px 0;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface-soft);
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   isolation: isolate;
 }
 
-.pet-console-divider-editor[data-divider-dragging="true"],
 .pet-console-divider-preview__frame[data-divider-dragging="true"] {
   cursor: ns-resize;
   user-select: none;
@@ -169,20 +54,26 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-text) 3%, transparent), color-mix(in srgb, var(--pet-ui-text) 10%, transparent));
 }
 
+/* 素材是透明背景 PNG：图片压在分区渐变之上，透明区域自然露出分区底色。 */
 .pet-console-divider-preview__image {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
   width: 100%;
-  height: 262px;
+  height: 100%;
   display: block;
   object-fit: contain;
   object-position: center bottom;
 }
 
+.pet-console-divider-preview__image[hidden] {
+  display: none;
+}
+
 .pet-console-divider-preview__line {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: 10px;
+  right: 10px;
   top: calc(var(--divider-percent) * 1%);
   z-index: 3;
   height: 0;
@@ -226,23 +117,19 @@
   opacity: 1;
 }
 
-.pet-console-divider-editor[data-divider-dragging="true"] .pet-console-divider-preview__line::after {
-  opacity: 1;
-}
-
 .pet-console-divider-preview__line:focus-visible {
   outline: 2px solid var(--pet-ui-accent);
-  outline-offset: 8px;
+  outline-offset: 4px;
 }
 
 .pet-console-divider-preview__copy {
   position: absolute;
-  left: 12px;
+  left: 10px;
   z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 5px 9px;
   border: 1px solid var(--pet-ui-border);
   border-radius: var(--pet-ui-radius-pill);
   background: color-mix(in srgb, var(--pet-ui-surface) 90%, transparent);
@@ -251,8 +138,7 @@
   font-family: var(--pet-ui-font-display);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.08em;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
@@ -262,13 +148,19 @@
 }
 
 .pet-console-divider-preview__copy--head {
-  top: 16px;
+  top: 12px;
 }
 
 .pet-console-divider-preview__copy--body {
-  bottom: 16px;
+  bottom: 12px;
 }
 
-.pet-console-divider-editor .pet-console-divider-preview__copy--body {
-  bottom: 56px;
+.pet-console-divider-preview__hint {
+  max-width: 300px;
+  margin: 0;
+  color: var(--pet-ui-text-subtle);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+  text-align: center;
 }

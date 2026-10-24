@@ -2,7 +2,7 @@ import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
-import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
+import { resolveAssetForSlot, type PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
@@ -415,6 +415,25 @@ export function mountActiveConsoleSectionInteractions({
 				});
 			},
 		});
+		// 点击区域划分是 app 级低频设置：入口留在高级页，校准在二级窗口里完成。
+		let dividerIdlePreviewSrc = "";
+		try {
+			dividerIdlePreviewSrc = resolveAssetForSlot(appearanceConfig, "idle").src;
+		} catch {
+			// 取不到 idle 素材时窗口只显示分区，不阻断校准。
+		}
+		mounted.dividerPanelCleanup = mountDividerPanelInteractions({
+			root,
+			idlePreviewSrc: dividerIdlePreviewSrc,
+			preferencesService,
+			applyLocalPreferenceUpdate,
+			getPreferences,
+			onSaved: () => {
+				syncMarkup();
+				root.querySelector<HTMLButtonElement>("[data-divider-open]")?.focus();
+			},
+			toastController,
+		});
 		const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
 			"[data-performance-power-mode-toggle]",
 		);
@@ -530,56 +549,6 @@ export function mountActiveConsoleSectionInteractions({
 			appDataAssetStoreDriver,
 			appearanceConfig,
 			installedAssetRegistry,
-		});
-		const dividerPreviewFrame = root.querySelector<HTMLElement>(
-			"[data-divider-preview-frame]",
-		);
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
-		const dividerEditor = root.querySelector<HTMLElement>(
-			"[data-divider-editor]",
-		);
-		const menuTrigger = root.querySelector<HTMLButtonElement>(
-			"[data-traits-preview-menu-trigger]",
-		);
-		const menu = root.querySelector<HTMLElement>("[data-traits-preview-menu]");
-		const openAction = root.querySelector<HTMLButtonElement>(
-			"[data-traits-divider-open]",
-		);
-		const cancelAction = root.querySelector<HTMLButtonElement>(
-			"[data-divider-cancel]",
-		);
-		const saveAction = root.querySelector<HTMLButtonElement>(
-			"[data-divider-save]",
-		);
-
-		if (
-			!dividerPreviewFrame ||
-			!dividerHandle ||
-			!dividerEditor ||
-			!menuTrigger ||
-			!menu ||
-			!openAction ||
-			!cancelAction ||
-			!saveAction
-		) {
-			throw new Error("Console divider controls failed to mount");
-		}
-
-		mounted.dividerPanelCleanup = mountDividerPanelInteractions({
-			dividerPreviewFrame,
-			dividerHandle,
-			dividerEditor,
-			menuTrigger,
-			menu,
-			openAction,
-			cancelAction,
-			saveAction,
-			preferencesService,
-			applyLocalPreferenceUpdate,
-			getPreferences,
-			toastController,
 		});
 	}
 

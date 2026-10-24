@@ -69,17 +69,10 @@ describe("traits-panel", () => {
 				?.getAttribute("aria-current"),
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
-		expect(
-			root.querySelector(".pet-console-traits-preview__image"),
-		).not.toBeNull();
-		const idlePreviewStage = root.querySelector<HTMLElement>(
-			'[data-traits-preview-stage="idle"]',
-		);
-		expect(idlePreviewStage?.getAttribute("data-pet-applied-action-id")).toBeNull();
-		expect(idlePreviewStage?.getAttribute("data-pet-playback-mode")).toBeNull();
-		expect(idlePreviewStage?.getAttribute("data-pet-effect-presets")).toBeNull();
-		expect(idlePreviewStage?.getAttribute("data-pet-idle-motion")).toBe("active");
-		expect(idlePreviewStage?.getAttribute("data-pet-idle-motion-mode")).toBe("idle");
+		// ZP-2026-0140：属性页只编辑 persona 字段，预览舞台与分割线入口都不在这里。
+		expect(root.querySelector(".pet-console-traits-preview__stage")).toBeNull();
+		expect(root.querySelector("[data-traits-preview-stage]")).toBeNull();
+		expect(root.querySelector("[data-divider-handle]")).toBeNull();
 		expect(
 			root.querySelector(".pet-console-traits-form"),
 		).not.toBeNull();
@@ -378,11 +371,6 @@ describe("traits-panel", () => {
 
 		openTraitsPanel(root);
 
-		expect(
-			root.querySelector<HTMLImageElement>(
-				".pet-console-traits-preview__image",
-			)?.src,
-		).toContain("/ganyu-idle.webp");
 		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
 		expect(openCrop).toHaveBeenCalledWith(expect.objectContaining({ src: "/ganyu-idle.webp" }));

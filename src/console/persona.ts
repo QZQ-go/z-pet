@@ -3,15 +3,6 @@ import {
 	sanitizePetAiPersona,
 	type PetAiPersona,
 } from "../ai/pet-ai-persona";
-import {
-	resolveAssetForSlot,
-	type PetAppearanceConfig,
-} from "../asset-store/pet-appearance";
-import { renderDividerEditor } from "./divider-panel";
-import {
-	renderConsolePetPreviewStage,
-	renderConsolePetStageFrame,
-} from "./pet-preview-stage";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
@@ -222,13 +213,11 @@ export function renderPetTraitsHeaderActions(): string {
 	`.trim();
 }
 
+// 属性页只编辑桌宠上下文本身：没有常驻预览舞台，也不承接低频校准入口
+// （头身分割线校准在控制台「高级 → 桌宠交互」）。
 export function renderPetTraitsPanel({
-	appearance,
-	dividerPercent,
 	traitsDraft,
 }: {
-	appearance: PetAppearanceConfig;
-	dividerPercent: number;
 	traitsDraft: PetTraitsDraft;
 }): string {
 	const escapedName = escapeHtml(traitsDraft.name);
@@ -237,54 +226,10 @@ export function renderPetTraitsPanel({
 	const escapedDisplayAvatarSrc = escapeHtml(displayAvatarSrc);
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const avatarAlt = `${displayName}头像`;
-	const idlePreviewAsset = resolveAssetForSlot(appearance, "idle");
-	const idlePreviewMarkup = renderConsolePetPreviewStage({
-		slot: "idle",
-		name: `${displayName}静息状态预览`,
-		previewSrc: idlePreviewAsset.src,
-		stageClassName: "pet-console-traits-preview__pet",
-		stageVariant: "object-detail",
-		stageAttributes: {
-			"data-traits-preview-stage": "idle",
-		},
-		imageClassName: "pet-console-traits-preview__image",
-	});
-	const traitsPreviewActionsMarkup = `
-		<button
-			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-image-preview__menu-trigger pet-console-traits-preview__menu-trigger"
-			type="button"
-			data-traits-preview-menu-trigger
-			aria-label="更多操作"
-			aria-haspopup="menu"
-			aria-expanded="false"
-		>
-			⋯
-		</button>
-		<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-traits-preview__menu" data-traits-preview-menu role="menu" hidden>
-			<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
-		</div>
-	`.trim();
-	const traitsPreviewStageMarkup = renderConsolePetStageFrame({
-		content: `
-			${idlePreviewMarkup}
-			${renderDividerEditor({ dividerPercent })}
-		`.trim(),
-		className: "pet-console-image-preview pet-console-traits-preview__stage",
-		variant: "object-detail",
-		actionMarkup: traitsPreviewActionsMarkup,
-	});
 
 	return `
 		<section class="pet-console-panel pet-console-traits-panel" data-console-panel="traits">
-			<div class="pet-console-traits-detail">
-				<aside class="pet-console-traits-preview pet-console-traits-group" data-traits-summary>
-					<div class="pet-console-traits-group__header pet-console-traits-preview__header">
-						<p class="pet-console-traits-group__eyebrow">Preview</p>
-						<h2>预览</h2>
-					</div>
-					${traitsPreviewStageMarkup}
-				</aside>
-				<div class="pet-console-traits-inspector" data-traits-inspector data-traits-mode="read">
+			<div class="pet-console-traits-inspector" data-traits-inspector data-traits-mode="read">
 					<div class="pet-console-traits-fields" data-traits-fields>
 						<div class="pet-console-traits-read" data-traits-read>
 							<section class="pet-console-traits-group">
@@ -498,7 +443,6 @@ export function renderPetTraitsPanel({
 						</div>
 					</div>
 				</div>
-			</div>
 		</section>
 	`.trim();
 }

@@ -166,8 +166,10 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-suite-hero');
 		expectNoRule('.pet-console-suite-hero__actions');
 	});
-	it('stacks the traits preview and inspector before compact console fallback', () => {
-		expect(styles).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-traits-detail\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
+	it('keeps the traits panel single-column with the preview stage retired', () => {
+		// ZP-2026-0140：属性页只留 inspector，两栏 grid 与常驻预览舞台退役。
+		expectNoRule('.pet-console-traits-detail');
+		expectNoRule('.pet-console-traits-preview');
 		expect(styles).not.toMatch(/\.pet-console-traits-inspector\s*\{[^}]*border-left:/);
 	});
 
@@ -351,31 +353,9 @@ describe('console styles contract', () => {
 	it('groups the traits inspector into advanced-style blocks with aligned form controls', () => {
 		expectNoRule('.pet-console-traits-object');
 		expectNoRule('.pet-console-traits-status p');
-		expectRuleContains('.pet-console-traits-detail', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(320px,\s*0\.92fr\)\s+minmax\(380px,\s*1\.08fr\);/,
-			/gap:\s*16px;/,
-			/align-items:\s*start;/,
-		]);
-		expectRuleContains('.pet-console-traits-preview', [
-			/display:\s*grid;/,
-			/gap:\s*8px;/,
-			/justify-items:\s*center;/,
-			/align-content:\s*start;/,
-			/min-height:\s*0;/,
-			/border:\s*0;/,
-			/background:\s*transparent;/,
-			/box-shadow:\s*none;/,
-			/--pet-console-stage-frame-width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,
-			/--pet-console-stage-frame-max-height:\s*min\(640px,\s*calc\(100vh\s*-\s*220px\)\);/,
-		]);
-		expectRuleContains('.pet-console-traits-preview__header', [
-			/width:\s*var\(--pet-console-stage-frame-width\);/,
-		]);
-		expectRuleContains('.pet-console-traits-preview__pet', [
-			/display:\s*grid;/,
-			/place-items:\s*center;/,
-		]);
+		// ZP-2026-0140：预览舞台与其两栏结构退役，属性页只保留 inspector 分组。
+		expectNoRule('.pet-console-traits-detail');
+		expectNoRule('.pet-console-traits-preview');
 		expectNoRule('.pet-console-traits-summary');
 		expectNoRule('.pet-console-traits-summary__headline');
 		expectNoRule('.pet-console-traits-status');
@@ -790,74 +770,35 @@ describe('console styles contract', () => {
     expect(styles).not.toMatch(/\.pet-console-sidebar__highlight\s*\{/);
   });
 
-	it('keeps the divider calibration surface available from the traits preview menu', () => {
-    expectRuleContains('.pet-console-traits-preview__menu-trigger[hidden]', [
-      /display:\s*none;/,
-    ]);
-    expectRuleContains('.pet-console-traits-preview__menu', [
-      /position:\s*absolute;/,
-      /min-width:\s*148px;/,
-      /padding:\s*5px;/,
-      /border-radius:\s*8px;/,
-    ]);
-    // 外壳（border / 背景 / 阴影 / 毛玻璃）由共享 .pet-ui-menu 提供，页面层只保留定位与密度。
-    expectRuleOmitsFrom(styles, '.pet-console-traits-preview__menu', [
-      /\bborder:/,
-      /\bbackground:/,
-      /\bbox-shadow:/,
-      /\bbackdrop-filter:/,
-    ]);
+	it('keeps the divider calibration surface in a compact secondary window', () => {
+    // ZP-2026-0140：入口在高级页设置行，参照区落在共享二级窗口里。
     expectRuleContains('.pet-console-divider-editor', [
+      /display:\s*grid;/,
+      /justify-items:\s*center;/,
+      /gap:\s*12px;/,
+    ]);
+    expectRuleContains('.pet-console-divider-window', [
+      /--pet-ui-secondary-window-width:\s*min\(440px,\s*100%\);/,
+    ]);
+    expectRuleContains('.pet-console-divider-preview', [
+      /position:\s*relative;/,
+      /width:\s*min\(100%,\s*224px,\s*calc\(40vh\s*\*\s*7\s*\/\s*8\)\);/,
+      /aspect-ratio:\s*7\s*\/\s*8;/,
+      /overflow:\s*hidden;/,
+      /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+      /background:\s*var\(--pet-ui-surface-media-stage\);/,
+    ]);
+    // 参照盒不带 border / padding：拖拽换算与 --divider-percent 共用同一参照。
+    expectRuleContains('.pet-console-divider-preview__frame', [
       /position:\s*absolute;/,
       /inset:\s*0;/,
-      /display:\s*block;/,
-      /border-radius:\s*8px;/,
-      /pointer-events:\s*none;/,
-    ]);
-    expectRuleContains('.pet-console-divider-editor[hidden]', [
-      /display:\s*none;/,
-    ]);
-    expectRuleContains('.pet-console-divider-editor__toolbar', [
-      /position:\s*absolute;/,
-      /right:\s*12px;/,
-      /bottom:\s*12px;/,
-      /display:\s*flex;/,
-      /pointer-events:\s*auto;/,
-    ]);
-    expectRuleContains('.pet-console-divider-editor .pet-console-divider-preview', [
-      /position:\s*absolute;/,
-      /inset:\s*0;/,
-      /display:\s*block;/,
+      /overflow:\s*hidden;/,
       /isolation:\s*isolate;/,
-      /pointer-events:\s*none;/,
     ]);
-    expectRuleContains('.pet-console-divider-editor__toolbar .pet-console-divider-preview__help', [
-      /position:\s*static;/,
-      /width:\s*28px;/,
-      /height:\s*28px;/,
-    ]);
-    expectRuleContains('.pet-console-divider-preview__help', [
+    expectRuleContains('.pet-console-divider-preview__image', [
       /position:\s*absolute;/,
-      /top:\s*12px;/,
-      /right:\s*12px;/,
-      /display:\s*inline-grid;/,
-      /place-items:\s*center;/,
-      /cursor:\s*help;/,
-    ]);
-    expectRuleContains('.pet-console-divider-preview__help svg', [
-      /display:\s*block;/,
-    ]);
-    expectRuleContains('.pet-console-divider-preview__tooltip', [
-      /position:\s*absolute;/,
-      /top:\s*42px;/,
-      /right:\s*12px;/,
-      /border-radius:\s*8px;/,
-      /opacity:\s*0;/,
-      /pointer-events:\s*none;/,
-    ]);
-    expectRuleContains(/\.pet-console-divider-preview__help:hover\s\+\s\.pet-console-divider-preview__tooltip,[\s\S]*?\.pet-console-divider-preview__help:focus-visible\s\+\s\.pet-console-divider-preview__tooltip/, [
-      /opacity:\s*1;/,
-      /transform:\s*translateY\(0\);/,
+      /object-fit:\s*contain;/,
+      /object-position:\s*center\s+bottom;/,
     ]);
     expectRuleContains('.pet-console-divider-preview__line', [
       /top:\s*calc\(var\(--divider-percent\)\s*\*\s*1%\);/,
@@ -877,8 +818,18 @@ describe('console styles contract', () => {
       /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+90%,\s*transparent\);/,
       /box-shadow:\s*var\(--pet-ui-shadow-floating\);/,
       /font-size:\s*11px;/,
-      /text-transform:\s*uppercase;/,
     ]);
+    expectRuleContains('.pet-console-divider-preview__hint', [
+      /max-width:\s*300px;/,
+      /color:\s*var\(--pet-ui-text-subtle\);/,
+      /text-align:\s*center;/,
+    ]);
+    // 旧形态退役：属性页舞台覆盖层、⋯ 菜单定位与悬浮帮助提示。
+    expectNoRule('.pet-console-divider-grid');
+    expectNoRule('.pet-console-divider-editor__toolbar');
+    expectNoRule('.pet-console-divider-preview__help');
+    expectNoRule('.pet-console-divider-preview__tooltip');
+    expectNoRule('.pet-console-divider-editor .pet-console-divider-preview');
     expectNoRule('.pet-console-divider-readout');
   });
 

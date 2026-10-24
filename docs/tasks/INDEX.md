@@ -65,6 +65,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0139](./done/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-24 |
+| [ZP-2026-0140](./done/ZP-2026-0140-traits-preview-retirement-divider-to-advanced.md) | 桌宠属性页去预览框并把分割线校准迁入高级页 | 2026-10-24 |
 | [ZP-2026-0135](./done/ZP-2026-0135-companion-conversation-relevance.md) | 桌宠自然提及规则与双角色试验 | 2026-10-23 |
 | [ZP-2026-0136](./done/ZP-2026-0136-suite-scoped-chat-history-visibility.md) | 聊天会话列表与搜索按套组隔离 | 2026-10-23 |
 | [ZP-2026-0137](./done/ZP-2026-0137-skill-index-quota-and-description-budget.md) | Skill 自动索引名额分配与描述预算调整 | 2026-10-23 |

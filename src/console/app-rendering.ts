@@ -61,6 +61,7 @@ import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog
 import { renderAiPersistenceFailureSurface, renderAiSettingsPanel } from "./ai-settings";
 import { renderAssistantSkillsPanel } from "./assistant-skills-panel";
 import { renderBackupSettingsGroup } from "./backup-panel";
+import { renderDividerSettingsGroup } from "./divider-panel";
 import { renderLegacyRecoverySettingsGroup } from "./legacy-recovery-panel";
 import {
 	createSuiteScopedGalleryItems,
@@ -401,6 +402,7 @@ function renderActionTemplatesPanelMarkup({
 function renderAdvancedWorkspace(
 	performancePowerMode: PetPerformancePowerMode,
 	themePreference: PetThemePreference,
+	dividerPercent: number,
 	appUpdateSnapshot?: AppUpdateSnapshot,
 ): string {
 	const isMac = typeof navigator !== "undefined"
@@ -483,6 +485,7 @@ function renderAdvancedWorkspace(
 							</div>
 						</div>
 					</section>
+					${renderDividerSettingsGroup({ dividerPercent })}
 					<section class="pet-ui-settings-group pet-console-advanced-group" data-system-presence-shortcut>
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>快捷键</h2>
@@ -857,7 +860,7 @@ export function renderConsoleMarkup({
 					openMenuId: openSuiteMenuId,
 				})
 			: activeSection === "traits"
-				? renderPetTraitsPanel({ appearance, dividerPercent, traitsDraft })
+				? renderPetTraitsPanel({ traitsDraft })
 				: activeSection === "ai"
 					? aiPersistenceFailureReason
 						? `
@@ -958,7 +961,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"
-										? renderAdvancedWorkspace(performancePowerMode, themePreference, appUpdateSnapshot)
+										? renderAdvancedWorkspace(performancePowerMode, themePreference, dividerPercent, appUpdateSnapshot)
 								: "";
 	const materialManagerModalMarkup =
 		activeSection === "blueprint" &&

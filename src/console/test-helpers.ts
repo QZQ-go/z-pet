@@ -151,23 +151,11 @@ export function chooseAiServicePreset(
 }
 
 export function openDividerPanel(root: HTMLElement): void {
-	openTraitsPanel(root);
-	const menuTrigger = root.querySelector<HTMLButtonElement>(
-		"[data-traits-preview-menu-trigger]",
-	);
-
-	if (!menuTrigger) {
-		throw new Error("Expected traits preview menu trigger to mount");
-	}
-
-	menuTrigger.click();
-
-	const openAction = root.querySelector<HTMLButtonElement>(
-		"[data-traits-divider-open]",
-	);
+	openAdvancedPanel(root);
+	const openAction = root.querySelector<HTMLButtonElement>("[data-divider-open]");
 
 	if (!openAction) {
-		throw new Error("Expected divider menu action to mount");
+		throw new Error("Expected divider calibration action to mount");
 	}
 
 	openAction.click();

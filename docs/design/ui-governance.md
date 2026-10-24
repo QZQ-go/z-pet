@@ -187,7 +187,7 @@ http://localhost:1420/?view=playground&demo=ui-governance&frame=standalone
 
 控制台内部子表面可以复用 shared card、menu、tag、field、button 等基础节奏，但仍保留各自领域结构：
 
-- 桌宠属性保留 selected pet summary、preview stage、persona draft、保存语义和属性字段；inspector 使用与 `高级` 一致的分组 block（group header + hairline surface rows）和顶部 action row。
+- 桌宠属性保留 selected pet summary、persona draft、保存语义和属性字段（ZP-2026-0140 起为全宽单列，不再常驻预览舞台；头身分割线校准落在 `高级 → 桌宠交互`）；inspector 使用与 `高级` 一致的分组 block（group header + hairline surface rows）和顶部 action row。
 - AI 设置保留连接列表、credential section、model manager 和高级诊断分层；只有存在真实选中对象详情时才使用 provider list / detail，不并排渲染 overview 列表和重复详情列表。
 - 套组管理保留 active suite toolbar、资源 row list、导入 / 导出和套组状态语义。
 - 动作编辑保留 action group list、preview / inspector、动作字段网格和 picker。
