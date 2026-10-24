@@ -362,7 +362,7 @@ describe('console styles contract', () => {
 		]);
 	});
 
-	it('groups the traits inspector into advanced-style blocks with aligned form controls', () => {
+	it('groups the traits inspector into field-level inline editors with aligned form controls', () => {
 		expectNoRule('.pet-console-traits-object');
 		expectNoRule('.pet-console-traits-status p');
 		// ZP-2026-0140：预览舞台与其两栏结构退役，属性页只保留 inspector 分组。
@@ -390,13 +390,14 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-traits-inspector__copy');
 		expectNoRule('.pet-console-traits-read__meta');
 		expectNoRule('.pet-console-traits-actions__label');
-		expectRuleContains('.pet-console-traits-read,\n.pet-console-traits-form', [
+		expectRuleContains('.pet-console-traits-fields', [
 			/display:\s*grid;/,
-			/grid-area:\s*1\s+\/\s+1;/,
 			/gap:\s*16px;/,
 			/align-content:\s*start;/,
+			/min-width:\s*0;/,
 			/min-height:\s*0;/,
 		]);
+		expect(styles).not.toMatch(/\.pet-console-traits-read\s*,\s*\.pet-console-traits-form\s*\{/);
 		expectRuleContains('.pet-console-traits-group', [
 			/display:\s*grid;/,
 			/gap:\s*8px;/,
@@ -441,6 +442,33 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-traits-read__row--avatar,\n.pet-console-traits-read__row--name,\n.pet-console-traits-name-field,\n.pet-console-traits-avatar-field', [
 			/align-items:\s*center;/,
 		]);
+		expectRuleContains('.pet-console-traits-field__read', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
+			/min-width:\s*0;/,
+			/border:\s*0;/,
+			/background:\s*transparent;/,
+			/color:\s*inherit;/,
+			/font:\s*inherit;/,
+			/text-align:\s*left;/,
+		]);
+		expectRuleContains('.pet-console-traits-field__read:hover', [
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-soft\)/,
+		]);
+		expectRuleContains('.pet-console-traits-field__read:focus-visible', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+		]);
+		expectRuleContains('.pet-console-traits-field__edit-hint', [
+			/color:\s*var\(--pet-ui-text-muted\);/,
+			/opacity:\s*0;/,
+		]);
+		expectRuleContains('.pet-console-traits-field__read:hover .pet-console-traits-field__edit-hint,\n.pet-console-traits-field__read:focus-visible .pet-console-traits-field__edit-hint', [
+			/opacity:\s*1;/,
+		]);
+		expectRuleContains('.pet-console-traits-field__editor', [
+			/display:\s*grid;/,
+			/min-width:\s*0;/,
+		]);
 		expectRuleContains('.pet-console-traits-read__value', [
 			/white-space:\s*pre-wrap;/,
 		]);
@@ -448,11 +476,10 @@ describe('console styles contract', () => {
 			/color:\s*var\(--pet-ui-text\);/,
 			/font-weight:\s*500;/,
 		]);
-		expectRuleContains('.pet-console-traits-avatar-value', [
-			/display:\s*flex;/,
-			/align-items:\s*center;/,
-			/min-width:\s*0;/,
+		expectRuleContains('.pet-console-traits-read__value--empty', [
+			/color:\s*var\(--pet-ui-accent\);/,
 		]);
+		expectNoRule('.pet-console-traits-avatar-value');
 		expectRuleContains('.pet-console-traits-read__row--identity', [
 			/--pet-console-traits-row-clamp:\s*2;/,
 			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*2\);/,
@@ -479,18 +506,10 @@ describe('console styles contract', () => {
 			/white-space:\s*nowrap;/,
 		]);
 		expect(styles).not.toMatch(/\.pet-console-traits-read__row:not\(\.pet-console-traits-read__row--block\)\s+\.pet-console-traits-read__value\s*\{[^}]*text-align:\s*right;/);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-form,\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-read', [
+		expectRuleContains('.pet-console-traits-panel [data-traits-field-read][hidden],\n.pet-console-traits-panel [data-traits-field-editor][hidden]', [
 			/display:\s*none;/,
-			/opacity:\s*0;/,
-			/pointer-events:\s*none;/,
-			/visibility:\s*hidden;/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-read,\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-form', [
-			/display:\s*grid;/,
-			/opacity:\s*1;/,
-			/pointer-events:\s*auto;/,
-			/visibility:\s*visible;/,
-		]);
+		expect(styles).not.toMatch(/\.pet-console-traits-inspector\[data-traits-mode="(?:read|edit)"\]/);
 		expectRuleContains('.pet-console-field--inline', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(96px,\s*0\.24fr\)\s+minmax\(0,\s*1fr\);/,
@@ -503,15 +522,7 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-field--inline + .pet-console-field--inline', [
 			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]', [
-			/opacity:\s*0;/,
-			/pointer-events:\s*none;/,
-			/visibility:\s*hidden;/,
-			/width:\s*0;/,
-			/max-width:\s*0;/,
-			/max-height:\s*0;/,
-			/overflow:\s*hidden;/,
-		]);
+		expectNoRule('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]');
 		expectRuleContains('.pet-console-traits-name-input', [
 			/border-color:\s*transparent;/,
 			/border-radius:\s*8px;/,
@@ -535,6 +546,19 @@ describe('console styles contract', () => {
 			/justify-content:\s*flex-start;/,
 			/flex-wrap:\s*wrap;/,
 		]);
+		expectRuleContains('.pet-console-traits-save-status', [
+			/display:\s*flex;/,
+			/color:\s*var\(--pet-ui-text-muted\);/,
+		]);
+		expectRuleContains('.pet-console-traits-save-status:empty', [
+			/display:\s*none;/,
+		]);
+		expectRuleContains('.pet-console-traits-save-status[data-state="saved"]', [
+			/color:\s*var\(--pet-ui-accent\);/,
+		]);
+		expectRuleContains('.pet-console-traits-save-status[data-state="invalid"],\n.pet-console-traits-save-status[data-state="error"]', [
+			/color:\s*var\(--pet-ui-danger\);/,
+		]);
 		expectRuleContains('.pet-console-workspace-actions', [
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
@@ -548,12 +572,7 @@ describe('console styles contract', () => {
 			/--pet-ui-button-radius:/,
 			/--pet-ui-button-font-size:/,
 		]);
-		expectRuleContains('.pet-console-traits-actions__controls', [
-			/display:\s*flex;/,
-			/align-items:\s*center;/,
-			/justify-content:\s*flex-end;/,
-			/gap:\s*8px;/,
-		]);
+		expectNoRule('.pet-console-traits-actions__controls');
 		expectNoRule('.pet-console-traits-actions .pet-console-button');
 		expectNoRule('.pet-console-traits-actions [data-traits-mode-action="done"]');
 		expectRuleContains('.pet-console-traits-avatar-editor__controls .pet-console-button', [
@@ -566,10 +585,17 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-traits-avatar-editor__status:empty', [
 			/display:\s*none;/,
 		]);
+		expectRuleContains('.pet-console-traits-form .pet-console-field__hint', [
+			/display:\s*none;/,
+		]);
+		expectRuleContains('.pet-console-traits-form [data-traits-editing="true"] .pet-console-field__hint', [
+			/display:\s*block;/,
+		]);
 		// ZP-2026-0097.5 批次 B：traits textarea 外壳 / hover / focus / placeholder 由共享
-		// pet-ui-textarea--quiet 提供，页面只保留领域几何（min-height / padding / 紧凑密度）与 resize。
+		// pet-ui-textarea--quiet 提供，页面只保留领域几何（min/max height、padding、紧凑密度）与 resize。
 		expectRuleContains('.pet-console-traits-form .pet-console-textarea', [
 			/min-height:\s*var\(--pet-console-traits-editor-min-height,\s*66px\);/,
+			/max-height:\s*240px;/,
 			/padding:\s*8px\s*10px;/,
 			/--pet-ui-control-radius:\s*8px;/,
 			/--pet-ui-control-font-size:\s*13px;/,
@@ -611,6 +637,20 @@ describe('console styles contract', () => {
 		// textarea 尺寸规则随之删除。
 		expect(consoleSuiteStyles).not.toMatch(/pet-console-suite-panel/);
 		expect(styles).not.toMatch(/\.pet-console-traits-form\s+\.pet-console-field--textarea:nth-of-type\([123]\)\s*\{/);
+		expectRuleContains('.pet-console-traits-block > .pet-console-traits-examples', [
+			/border:\s*0;/,
+			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/background:\s*transparent;/,
+		]);
+		expectRuleContains('.pet-console-traits-examples__body,\n.pet-console-traits-examples__read,\n.pet-console-traits-examples__editor', [
+			/display:\s*grid;/,
+		]);
+		expect(styles).toMatch(/\.pet-console-traits-examples__read,\s*\.pet-console-traits-examples__editor\s*\{[^}]*min-width:\s*0;/);
+		expectRuleContains('.pet-console-traits-examples__edit', [
+			/justify-self:\s*start;/,
+		]);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*\{[\s\S]*?\.pet-console-field--inline\s*\{[^}]*grid-template-columns:\s*1fr;/);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*\{[\s\S]*?\.pet-console-traits-read__row\s*\{[^}]*grid-template-columns:\s*1fr;/);
 		expectRuleContains('.pet-ui-text-input,\n.pet-ui-textarea,\n.pet-ui-select', [
 			/box-sizing:\s*border-box;/,
 			/width:\s*100%;/,

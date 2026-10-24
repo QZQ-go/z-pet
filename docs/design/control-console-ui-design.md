@@ -86,7 +86,7 @@
 - 动作创作分组展示 `动作模板`、`交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入全局导航。侧栏改造与验证见 [ZP-2026-0034](../tasks/done/ZP-2026-0034-console-collapsible-navigation.md)。
 - 从蓝图进入内部动作创作子 route 时，普通 workspace 页头必须提供“返回交互蓝图”，全局导航继续高亮交互蓝图。返回后恢复状态组、所选动作、缩放和局部滚动；试演保持静息。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
-- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，使用单一页面标题和同一行的主操作；窗口较小时允许换行。不重复英文 eyebrow 和导航已说明的摘要。属性页的 `编辑 / 完成` 操作也由此承接，正文从统一间距开始。AI 设置页头在主滚动域内吸附（ZP-2026-0127）；吸附时必须用同色遮罩覆盖 `.pet-console-main` 顶部内边距，并在滚动后补 1px 底边与约 22px 渐隐，把滑到页头下方的卡片行收进页头层，滚动中的卡片不得从页头上方露出，也不得与页头的「添加模型」读成重复按钮。
+- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，使用单一页面标题和同一行的主操作；窗口较小时允许换行。不重复英文 eyebrow 和导航已说明的摘要。属性页没有整页编辑主操作，页头只承接轻量自动保存状态，正文从统一间距开始。AI 设置页头在主滚动域内吸附（ZP-2026-0127）；吸附时必须用同色遮罩覆盖 `.pet-console-main` 顶部内边距，并在滚动后补 1px 底边与约 22px 渐隐，把滑到页头下方的卡片行收进页头层，滚动中的卡片不得从页头上方露出，也不得与页头的「添加模型」读成重复按钮。
 - 页头文字操作和文字菜单入口统一使用轻量色块胶囊：默认 32px 高、999px 圆角、`5px 12px` 内边距，操作组间距为 8px；纯图标菜单入口使用 32×32 点击区域。`添加连接`、`编辑`、`完成`、`管理套组` 与 `图片库操作` 等页头动作只通过文案和菜单行为表达语义，统一接入共享 ghost 按钮的 surface、边界、hover 和 focus 状态，不再以页面专属颜色、硬边框、齿轮图标或阴影制造视觉分叉；页头只保留尺寸、排列和菜单展开行为的上下文规则。主色按钮保留给正文主流程和对话框 footer 等需要强调的动作。窗口缩小时保留操作顺序并允许换行。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
 - `.pet-console-workspace__body` 承接 section 自己的业务结构；`preview / inspector`、`list / detail`、`row group / disclosure` 只是可选模式，不能为了统一而把原本自然的全宽列表、表单或资源行硬拆成两半。
@@ -173,16 +173,17 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - Body 在有真实视觉对象时使用 `preview + inspector + field rows`；没有真实预览需求时改成全宽属性行或 selected detail，不强行双栏。
 - Preview 只展示当前对象本身，例如套组静息舞台、资源预览或模型能力摘要；它不是宣传图、缩略图墙或装饰背景。
 - Inspector 优先提供读态摘要，再通过局部编辑态或 dialog 展开可修正字段。
-- Inspector 字段超过一组时使用分组标题 + 轻边界设置行；当前属性 / 新增动作页保留 accent eyebrow + 短标题的 group header，叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）和「人设与记忆」（灵魂设定 / 记忆 / 偏好）两组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
-- Inspector 主操作集中在顶部 action row，例如 `桌宠属性` 顶部的 `编辑 / 完成`；双栏形态下 action row 横跨 preview + inspector 两列顶部并右对齐，让两列主体从同一水平线开始，单列形态下同一组 action 由页头承载；不要把主操作藏进字段行末尾、伪装成字段 label 列，或只放在 inspector 列内导致左右列错位。
+- Inspector 字段超过一组时使用分组标题 + 轻边界设置行；当前属性 / 新增动作页保留 accent eyebrow + 短标题的 group header，叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）、「性格与相处」、「说话方式」和「记忆 / 偏好」四组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
+- 有整页主操作的 Inspector 把操作集中在顶部 action row；双栏形态下 action row 横跨 preview + inspector 两列顶部并右对齐，让两列主体从同一水平线开始，单列形态下同一组 action 由页头承载；不要把主操作藏进字段行末尾、伪装成字段 label 列，或只放在 inspector 列内导致左右列错位。`桌宠属性` 不设置整页编辑主操作，编辑入口贴近各字段，页头只显示自动保存状态（ZP-2026-0146）。
 - 有 preview 列时使用与 inspector 分组一致的 group header（如套组详情的 `Preview / 预览`），让 preview 框体与 inspector 第一个 block 顶边对齐；header 宽度跟随 stage 宽度，窄窗口断点下两者同步收缩。
 
 视觉与交互：
 
 - 主体可以透明或轻 surface，避免每个字段套卡片；分组 block 使用 hairline 边界和 8px 圆角的轻 surface，不算卡片。
 - Preview 与 inspector 之间用间距和各自 surface 边界建立层级，不使用大阴影或额外竖向分隔线。
-- 字段行保持 36px 左右的可扫读密度；长文本用稳定高度、line clamp 或编辑态 textarea，不能把主操作挤出首屏。
-- 编辑态只打开当前对象的可修正字段；复制、重置、校准等低频动作进入 menu、ghost action、disclosure 或独立窗口（`桌宠属性` 的头身分割线校准落在 `高级 → 桌宠交互`，ZP-2026-0140）。
+- 字段行保持 36px 左右的可扫读密度；长文本用稳定高度、line clamp 或有上限的就地 textarea，不能把主要字段与操作挤出首屏。
+- `桌宠属性` 的读值本身就是编辑入口：点击或通过键盘进入后只展开当前字段，其他字段继续保持读态；名称使用单行输入，多行文本保留换行，示例台词在 disclosure 内就地编辑，头像裁剪 / 清除独立可用。编辑结束后焦点回到对应读值入口（ZP-2026-0146）。
+- 属性页沿用自动保存，页头只显示 `保存中… / 已保存 / 保存失败` 等轻量状态。非法或存储失败的草稿不能被字段切换、失焦或导航静默丢弃；Escape 只放弃未保存的当前字段，不回滚已经成功保存的内容。复制、重置、校准等低频动作进入 menu、ghost action、disclosure 或独立窗口（头身分割线校准落在 `高级 → 桌宠交互`，ZP-2026-0140）。
 - `动作编辑`（高级动作编辑卡与素材池 Inspector）的选择器使用共享紧凑选择菜单：隐藏原生 select 只承接值、optgroup 与 change / 保存链路，菜单保留模板候选的分组标题行、空值项（默认待机）与失效模板的禁用展示（原生 `option[disabled]` 与菜单 disabled 行一一对应，trigger 如实显示「不可用：xxx」）；弹层按滚动域与视口可用空间向上展开或限高，提交后焦点回到可见 trigger。创建 / 复制模板表单的基准槽位、播放方式、节奏等低频选择器沿用同一形态（ZP-2026-0108 Wave D）。`新增动作` 页的行内选择器（归属状态组 / 基准动作槽位 / 动作模板）同样把行 label 指向可见 trigger，原生 select 只作 `aria-hidden` 代理，并复用同一套弹层空间拟合；承载它们的 hairline block 只由 border 与 background 表达圆角，不得用 `overflow` 裁剪后代弹层，否则列表会被截到卡片剩余高度、末项不可达；素材池与动作编辑列表的行卡（`.pet-action-editor-gallery-row`）同理，行内 ⋯ 菜单必须能越过行底缘（2026-10-24 缺陷修复）。
 
 禁止：
@@ -190,7 +191,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 把对象详情改成 summary card stack。
 - 在 preview 旁边放与当前对象无关的说明卡。
 - 为了“高级感”使用大圆角、大阴影或装饰渐变。
-- 读态和编辑态同时堆满一屏，导致用户不知道当前是否正在修改。
+- 为同一字段同时展示读值与编辑器，或一次展开全部字段，导致用户不知道当前正在修改哪一项。
 
 ### Provider Settings Workspace
 

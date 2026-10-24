@@ -77,7 +77,7 @@ import {
 } from "./panels";
 import {
 	renderPetTraitsPanel,
-	renderPetTraitsHeaderActions,
+	renderPetTraitsHeaderStatus,
 	type PetTraitsDraft,
 } from "./persona";
 import { escapeHtml } from "./rendering";
@@ -670,7 +670,7 @@ function renderConsoleWorkspaceHeaderActions({
 	gallerySelectionMode: boolean;
 }): string {
 	if (activeSection === "traits") {
-		return renderPetTraitsHeaderActions();
+		return renderPetTraitsHeaderStatus();
 	}
 
 	if (

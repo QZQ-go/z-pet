@@ -41,6 +41,90 @@ function openTraitsPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
 }
 
+const TRAITS_FIELDS = [
+	"name",
+	"shortDescription",
+	"coreTraits",
+	"relationshipToUser",
+	"tone",
+	"exampleLines",
+	"memorySummary",
+] as const;
+
+type TraitsField = (typeof TRAITS_FIELDS)[number];
+
+function getTraitsInput(
+	root: HTMLElement,
+	field: TraitsField,
+): HTMLInputElement | HTMLTextAreaElement {
+	const input = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+		`[data-traits-setting="${field}"]`,
+	);
+	if (!input) throw new Error(`Expected traits input to mount: ${field}`);
+	return input;
+}
+
+function getTraitsEditButton(
+	root: HTMLElement,
+	field: TraitsField,
+): HTMLButtonElement {
+	const button = root.querySelector<HTMLButtonElement>(
+		`[data-traits-edit-field="${field}"]`,
+	);
+	if (!button) throw new Error(`Expected traits edit button to mount: ${field}`);
+	return button;
+}
+
+function expectTraitsFieldStates(
+	root: HTMLElement,
+	activeField: TraitsField | null,
+): void {
+	for (const field of TRAITS_FIELDS) {
+		const editing = field === activeField;
+		const row = root.querySelector<HTMLElement>(
+			`[data-traits-field-row="${field}"]`,
+		);
+		const read = root.querySelector<HTMLElement>(
+			`[data-traits-field-read="${field}"]`,
+		);
+		const editor = root.querySelector<HTMLElement>(
+			`[data-traits-field-editor="${field}"]`,
+		);
+
+		expect(row, `${field} row`).not.toBeNull();
+		expect(read, `${field} read`).not.toBeNull();
+		expect(editor, `${field} editor`).not.toBeNull();
+		expect(row?.dataset.traitsEditing, `${field} row state`).toBe(String(editing));
+		expect(read?.hidden, `${field} read visibility`).toBe(editing);
+		expect(editor?.hidden, `${field} editor visibility`).toBe(!editing);
+		expect(getTraitsInput(root, field).disabled, `${field} disabled`).toBe(!editing);
+		const triggers = root.querySelectorAll<HTMLButtonElement>(
+			`[data-traits-edit-field="${field}"]`,
+		);
+		expect(triggers.length, `${field} edit trigger`).toBeGreaterThan(0);
+		triggers.forEach((trigger) => {
+			expect(trigger.getAttribute("aria-expanded")).toBe(String(editing));
+		});
+	}
+}
+
+function openTraitsFieldEditor(
+	root: HTMLElement,
+	field: TraitsField,
+): HTMLInputElement | HTMLTextAreaElement {
+	getTraitsEditButton(root, field).click();
+	expectTraitsFieldStates(root, field);
+	return getTraitsInput(root, field);
+}
+
+function setTraitsInputValue(
+	input: HTMLInputElement | HTMLTextAreaElement,
+	value: string,
+): void {
+	input.value = value;
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 describe("traits-panel", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
@@ -52,10 +136,10 @@ describe("traits-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("switches to the pet-traits page and saves compact persona inputs to suite persona", async () => {
+	it("switches to the pet-traits page and auto-saves each field to suite persona", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
+		vi.stubGlobal("localStorage", storage);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -74,12 +158,13 @@ describe("traits-panel", () => {
 		expect(root.querySelector(".pet-console-traits-preview__stage")).toBeNull();
 		expect(root.querySelector("[data-traits-preview-stage]")).toBeNull();
 		expect(root.querySelector("[data-divider-handle]")).toBeNull();
-		expect(
-			root.querySelector(".pet-console-traits-form"),
-		).not.toBeNull();
+		expect(root.querySelector(".pet-console-traits-form")).not.toBeNull();
+		expect(root.querySelector("[data-traits-save-status]")).not.toBeNull();
+		expect(root.querySelector("[data-traits-mode-action]")).toBeNull();
 		expect(root.querySelector('[data-traits-setting="avatarSrc"]')).toBeNull();
-		expect(root.querySelector('[data-traits-avatar-edit]')).not.toBeNull();
 		expect(root.querySelector('[data-traits-avatar-use-idle]')).toBeNull();
+		expect(root.querySelectorAll("[data-traits-avatar-preview]")).toHaveLength(1);
+		expect(root.querySelector("[data-traits-read-avatar]")).toBeNull();
 		expect(
 			root
 				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
@@ -92,52 +177,22 @@ describe("traits-panel", () => {
 			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
 		).toBe(true);
 		expect(
-			root
-				.querySelector<HTMLImageElement>("[data-traits-read-avatar]")
-				?.getAttribute("src"),
-		).toContain("pet-xiaoz-avatar");
+			root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.disabled,
+		).toBe(false);
 		expect(
-			root.querySelector<HTMLElement>("[data-traits-read]")?.getAttribute(
-				"aria-hidden",
-			),
-		).toBe("false");
-		expect(
-			root.querySelector<HTMLElement>("[data-traits-form]")?.getAttribute(
-				"aria-hidden",
-			),
-		).toBe("true");
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
-		expect(
-			root.querySelector<HTMLElement>("[data-traits-read]")?.getAttribute(
-				"aria-hidden",
-			),
-		).toBe("true");
-		expect(
-			root.querySelector<HTMLElement>("[data-traits-form]")?.getAttribute(
-				"aria-hidden",
-			),
-		).toBe("false");
+			root.querySelector<HTMLButtonElement>("[data-traits-avatar-reset]")?.disabled,
+		).toBe(false);
+		expectTraitsFieldStates(root, null);
 
-		const nameInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="name"]',
-		);
-		const identityInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="shortDescription"]',
-		);
-		const soulInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="coreTraits"]',
-		);
-		const preferenceInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="memorySummary"]',
-		);
-
+		const identityInput = getTraitsInput(root, "shortDescription");
+		const soulInput = getTraitsInput(root, "coreTraits");
+		const preferenceInput = getTraitsInput(root, "memorySummary");
 		if (
-			!nameInput ||
-			!identityInput ||
-			!soulInput ||
-			!preferenceInput
+			!(identityInput instanceof HTMLTextAreaElement) ||
+			!(soulInput instanceof HTMLTextAreaElement) ||
+			!(preferenceInput instanceof HTMLTextAreaElement)
 		) {
-			throw new Error("Expected pet traits controls to mount");
+			throw new Error("Expected pet traits textareas to mount");
 		}
 		expect(soulInput.rows).toBe(4);
 		// ZP-2026-0097.5 批次 B：traits 编辑 textarea 直接消费共享 quiet 变体，
@@ -150,20 +205,29 @@ describe("traits-panel", () => {
 		expect(soulInput.classList.contains("pet-console-traits-textarea--large")).toBe(true);
 		expect(preferenceInput.classList.contains("pet-console-traits-textarea--compact")).toBe(true);
 
-		nameInput.value = "阿桃";
-		identityInput.value = "一只桃子味的桌面陪伴者。";
-		soulInput.value = "温柔但会接梗\n喜欢深夜聊天\n边界：不假装读取本机文件";
-		preferenceInput.value = "喜欢深夜聊天和夸夸。";
+		const updates: { field: TraitsField; value: string }[] = [
+			{ field: "name", value: "阿桃" },
+			{ field: "shortDescription", value: "一只桃子味的桌面陪伴者。" },
+			{
+				field: "coreTraits",
+				value: "温柔但会接梗\n喜欢深夜聊天\n边界：不假装读取本机文件",
+			},
+			{ field: "relationshipToUser", value: "把用户当作一起熬夜的朋友。" },
+			{ field: "tone", value: "温柔、简短、偶尔接梗" },
+			{ field: "exampleLines", value: "要不要一起发会儿呆？\n我陪你。" },
+			{ field: "memorySummary", value: "喜欢深夜聊天和夸夸。" },
+		];
+		for (const { field, value } of updates) {
+			const input = openTraitsFieldEditor(root, field);
+			setTraitsInputValue(input, value);
+			await flushMicrotasks(12);
+			const saveStatus = root.querySelector<HTMLElement>("[data-traits-save-status]");
+			expect(saveStatus?.dataset.state, `${field} save state`).toBe("saved");
+			expect(saveStatus?.textContent, `${field} save status`).toBe("已保存");
+		}
 
-		nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-		identityInput.dispatchEvent(new Event("input", { bubbles: true }));
-		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
-		preferenceInput.dispatchEvent(new Event("input", { bubbles: true }));
-
-		await flushMicrotasks(12);
 		expect(root.querySelector("[data-traits-object-summary]")).toBeNull();
-		expect(root.querySelector(".pet-console-traits-read .pet-ui-list-row"))
-			.toBeNull();
+		expect(root.querySelector(".pet-console-traits-read .pet-ui-list-row")).toBeNull();
 		expect(root.querySelector("[data-traits-preview-name]")).toBeNull();
 		expect(root.querySelector("[data-traits-object-header]")).toBeNull();
 		expect(
@@ -188,6 +252,11 @@ describe("traits-panel", () => {
 					"喜欢深夜聊天",
 					"边界：不假装读取本机文件",
 				],
+				relationshipToUser: "把用户当作一起熬夜的朋友。",
+			},
+			speechStyle: {
+				tone: "温柔、简短、偶尔接梗",
+				exampleLines: ["要不要一起发会儿呆？", "我陪你。"],
 			},
 			memorySummary: "喜欢深夜聊天和夸夸。",
 		});
@@ -201,11 +270,10 @@ describe("traits-panel", () => {
 			storage,
 		});
 		openTraitsPanel(rerenderedRoot);
-		expect(
-			rerenderedRoot.querySelector<HTMLInputElement>(
-				'[data-traits-setting="name"]',
-			)?.value,
-		).toBe("阿桃");
+		expectTraitsFieldStates(rerenderedRoot, null);
+		for (const { field, value } of updates) {
+			expect(getTraitsInput(rerenderedRoot, field).value, `${field} remounted value`).toBe(value);
+		}
 	});
 
 	it("renders full read-only persona fields and clamps them to the available row height", async () => {
@@ -262,17 +330,8 @@ describe("traits-panel", () => {
 		).toBe("4");
 		expect(getBoundingClientRectSpy).toHaveBeenCalled();
 
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')
-			?.click();
-		const soulInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="coreTraits"]',
-		);
-		if (!soulInput) {
-			throw new Error("Expected soul prompt input to mount");
-		}
-
-		soulInput.value = "短人设";
-		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
+		const soulInput = openTraitsFieldEditor(root, "coreTraits");
+		setTraitsInputValue(soulInput, "短人设");
 
 		await flushMicrotasks(12);
 		expect(soulValue?.textContent).toBe("短人设");
@@ -289,7 +348,6 @@ describe("traits-panel", () => {
 		});
 
 		openTraitsPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 
 		expect(root.querySelector('[data-traits-setting="avatarSrc"]')).toBeNull();
 		expect(root.querySelector('[data-traits-avatar-use-idle]')).toBeNull();
@@ -333,7 +391,6 @@ describe("traits-panel", () => {
 
 		openTraitsPanel(root);
 
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
 		expect(openCrop).toHaveBeenCalledWith(expect.objectContaining({ src: "/ganyu-idle.webp" }));
 	});
@@ -394,7 +451,6 @@ describe("traits-panel", () => {
 		});
 
 		openTraitsPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
 		expect(openCrop).toHaveBeenCalled();
 		await flushMicrotasks(16);
@@ -461,7 +517,7 @@ describe("traits-panel", () => {
 		expect(fieldValue("relationshipToUser")).toBe("把用户当作一起巡逻的搭档。");
 		expect(fieldValue("tone")).toBe("轻快、警觉、偶尔吐槽");
 		expect(fieldValue("memorySummary")).toBe("用户喜欢被叫队长。");
-		// 示例台词是默认编辑面的一部分：一行一句，与已持久化的值同步。
+		// 示例台词草稿一行一句，与已持久化的值同步。
 		expect(fieldValue("exampleLines")).toBe(
 			"我刚刚绕桌面巡了一圈，一切安全。\n要不要休息一下？",
 		);
@@ -480,14 +536,8 @@ describe("traits-panel", () => {
 		).toBe(true);
 
 		// 只改名称：其余字段与示例台词必须逐字保留。
-		const nameInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="name"]',
-		);
-		if (!nameInput) {
-			throw new Error("Expected traits name input to mount");
-		}
-		nameInput.value = "夜巡狐!";
-		nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+		const nameInput = openTraitsFieldEditor(root, "name");
+		setTraitsInputValue(nameInput, "夜巡狐!");
 
 		await flushMicrotasks(12);
 		const savedPersona = readSandboxPreferences(storage).aiPersona;
@@ -516,7 +566,7 @@ describe("traits-panel", () => {
 		);
 	});
 
-	it("saves example lines from the traits editor and drops cleared lines", async () => {
+	it("edits example lines in place, auto-opens the disclosure, and drops cleared lines", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		await seedSandboxPreferences(storage, {
@@ -540,37 +590,53 @@ describe("traits-panel", () => {
 			storage,
 		});
 		openTraitsPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 
-		const exampleLinesInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="exampleLines"]',
+		const disclosure = root.querySelector<HTMLDetailsElement>(
+			"[data-traits-examples-disclosure]",
 		);
-		if (!exampleLinesInput) {
-			throw new Error("Expected example lines input to mount");
+		const editButton = disclosure?.querySelector<HTMLButtonElement>(
+			'[data-traits-example-lines] [data-traits-edit-field="exampleLines"]',
+		);
+		if (!disclosure || !editButton) {
+			throw new Error("Expected example lines disclosure and edit button to mount");
 		}
+		expect(disclosure.open).toBe(false);
+		expectTraitsFieldStates(root, null);
+		editButton.click();
+		expect(disclosure.open).toBe(true);
+		expectTraitsFieldStates(root, "exampleLines");
+
+		const exampleLinesInput = getTraitsInput(root, "exampleLines");
 		expect(exampleLinesInput.value).toBe("旧的一句。");
 
 		// 整句里的分号不切分，空行直接丢弃。
-		exampleLinesInput.value = "先看一眼窗外；再看一眼你。\n\n要不要一起发会儿呆？";
-		exampleLinesInput.dispatchEvent(new Event("input", { bubbles: true }));
+		setTraitsInputValue(
+			exampleLinesInput,
+			"先看一眼窗外；再看一眼你。\n\n要不要一起发会儿呆？",
+		);
 		await flushMicrotasks(12);
 
 		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual([
 			"先看一眼窗外；再看一眼你。",
 			"要不要一起发会儿呆？",
 		]);
+		expect(
+			disclosure.querySelector("[data-traits-example-lines]")?.textContent,
+		).toContain("要不要一起发会儿呆？");
 
 		// 清空后该字段整体退场，prompt 不再注入示例台词。
-		exampleLinesInput.value = "";
-		exampleLinesInput.dispatchEvent(new Event("input", { bubbles: true }));
+		setTraitsInputValue(exampleLinesInput, "");
 		await flushMicrotasks(12);
 
 		expect(readSandboxPreferences(storage).aiPersona?.speechStyle).not.toHaveProperty(
 			"exampleLines",
 		);
+		expect(
+			disclosure.querySelector("[data-traits-example-lines]")?.textContent,
+		).toContain("还没有示例台词");
 	});
 
-	it("refuses example lines beyond the list limit", async () => {
+	it("refuses example lines beyond the list limit until Escape restores the saved draft", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		await seedSandboxPreferences(storage, {
@@ -594,38 +660,37 @@ describe("traits-panel", () => {
 			storage,
 		});
 		openTraitsPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 
-		const exampleLinesInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="exampleLines"]',
-		);
+		const exampleLinesInput = openTraitsFieldEditor(root, "exampleLines");
 		const exampleLinesError = root.querySelector<HTMLElement>(
 			'[data-traits-field-error="exampleLines"]',
 		);
-		if (!exampleLinesInput) {
-			throw new Error("Expected example lines input to mount");
-		}
-
-		exampleLinesInput.value = "一\n二\n三\n四\n五\n六\n七";
-		exampleLinesInput.dispatchEvent(new Event("input", { bubbles: true }));
+		setTraitsInputValue(exampleLinesInput, "一\n二\n三\n四\n五\n六\n七");
 		await flushMicrotasks(12);
 
+		expect(exampleLinesInput.value).toContain("七");
 		expect(exampleLinesError?.hidden).toBe(false);
 		expect(exampleLinesError?.textContent).toContain("最多 6 条");
 		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual([
 			"旧的一句。",
 		]);
+		expectTraitsFieldStates(root, "exampleLines");
 
-		// 退出编辑模式时非法草稿回滚为已持久化的值。
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="done"]')?.click();
+		exampleLinesInput.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
 		await flushMicrotasks(12);
 		expect(exampleLinesInput.value).toBe("旧的一句。");
 		expect(exampleLinesError?.hidden).toBe(true);
+		expectTraitsFieldStates(root, null);
+		expect(readSandboxPreferences(storage).aiPersona?.speechStyle.exampleLines).toEqual([
+			"旧的一句。",
+		]);
 	});
 
-	it("refuses an over-limit draft and rolls it back when leaving edit mode", async () => {
+	it("keeps an invalid draft when switching fields or sections until Escape discards it", async () => {
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
+		vi.stubGlobal("localStorage", storage);
 		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
@@ -638,26 +703,18 @@ describe("traits-panel", () => {
 			},
 		});
 		const root = document.createElement("div");
-
-		await mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
+		document.body.append(root);
 		openTraitsPanel(root);
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 
-		const soulInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="coreTraits"]',
-		);
-		if (!soulInput) {
-			throw new Error("Expected core traits input to mount");
-		}
+		const soulInput = openTraitsFieldEditor(root, "coreTraits");
 		const soulError = root.querySelector<HTMLElement>(
 			'[data-traits-field-error="coreTraits"]',
 		);
-
-		soulInput.value = "一\n二\n三\n四\n五\n六\n七";
-		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
+		setTraitsInputValue(soulInput, "一\n二\n三\n四\n五\n六\n七");
 		await flushMicrotasks(12);
 
 		// 超限拒绝保存：输入保留、就地报错、不写盘。
@@ -666,14 +723,160 @@ describe("traits-panel", () => {
 		expect(soulError?.textContent).toContain("最多 6 条");
 		expect(readSandboxPreferences(storage).aiPersona?.soul.coreTraits).toEqual(["机灵"]);
 
-		// 退出编辑模式时非法草稿回滚为已持久化的值。
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="done"]')?.click();
+		getTraitsEditButton(root, "name").click();
+		expectTraitsFieldStates(root, "coreTraits");
+		expect(soulInput.value).toContain("七");
+		expect(soulError?.hidden).toBe(false);
+		root.querySelector<HTMLButtonElement>('[data-console-nav="ai"]')?.click();
+		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="ai"]')).toBeNull();
+		expect(soulInput.value).toContain("七");
+		expect(readSandboxPreferences(storage).aiPersona?.soul.coreTraits).toEqual(["机灵"]);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "修改尚未保存" }),
+		);
+
+		soulInput.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+		);
 		await flushMicrotasks(12);
 		expect(soulInput.value).toBe("机灵");
 		expect(soulError?.hidden).toBe(true);
-		expect(toastControllerShowMock).toHaveBeenCalledWith(
-			expect.objectContaining({ title: "修改未保存" }),
+		expectTraitsFieldStates(root, null);
+		expect(document.activeElement).toBe(getTraitsEditButton(root, "coreTraits"));
+
+		cleanup();
+		root.remove();
+	});
+
+	it("handles name and multiline keyboard completion and restores focus to the read button", async () => {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			aiPersona: {
+				schemaVersion: 1,
+				identity: { name: "夜巡狐", shortDescription: "第一行" },
+				soul: { coreTraits: ["机灵"] },
+				speechStyle: { tone: "轻快" },
+			},
+		});
+		const root = document.createElement("div");
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		document.body.append(root);
+		openTraitsPanel(root);
+
+		const nameInput = openTraitsFieldEditor(root, "name");
+		setTraitsInputValue(nameInput, "夜巡狐二号");
+		await flushMicrotasks(12);
+		const nameEnter = new KeyboardEvent("keydown", {
+			key: "Enter",
+			bubbles: true,
+			cancelable: true,
+		});
+		expect(nameInput.dispatchEvent(nameEnter)).toBe(false);
+		expect(nameEnter.defaultPrevented).toBe(true);
+		expectTraitsFieldStates(root, null);
+		expect(document.activeElement).toBe(getTraitsEditButton(root, "name"));
+
+		const descriptionInput = openTraitsFieldEditor(root, "shortDescription");
+		const multilineEnter = new KeyboardEvent("keydown", {
+			key: "Enter",
+			bubbles: true,
+			cancelable: true,
+		});
+		expect(descriptionInput.dispatchEvent(multilineEnter)).toBe(true);
+		expect(multilineEnter.defaultPrevented).toBe(false);
+		expectTraitsFieldStates(root, "shortDescription");
+		setTraitsInputValue(descriptionInput, "第一行\n第二行");
+		await flushMicrotasks(12);
+		expect(descriptionInput.value).toBe("第一行\n第二行");
+		expectTraitsFieldStates(root, "shortDescription");
+
+		const commandEnter = new KeyboardEvent("keydown", {
+			key: "Enter",
+			metaKey: true,
+			bubbles: true,
+			cancelable: true,
+		});
+		expect(descriptionInput.dispatchEvent(commandEnter)).toBe(false);
+		expectTraitsFieldStates(root, null);
+		expect(document.activeElement).toBe(getTraitsEditButton(root, "shortDescription"));
+
+		openTraitsFieldEditor(root, "shortDescription");
+		const controlEnter = new KeyboardEvent("keydown", {
+			key: "Enter",
+			ctrlKey: true,
+			bubbles: true,
+			cancelable: true,
+		});
+		expect(descriptionInput.dispatchEvent(controlEnter)).toBe(false);
+		expectTraitsFieldStates(root, null);
+		expect(document.activeElement).toBe(getTraitsEditButton(root, "shortDescription"));
+
+		cleanup();
+		root.remove();
+	});
+
+	it("keeps a draft after a storage failure and retries saving on later input", async () => {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			aiPersona: {
+				schemaVersion: 1,
+				identity: { name: "夜巡狐" },
+				soul: { coreTraits: ["机灵"] },
+				speechStyle: { tone: "轻快" },
+			},
+		});
+		const root = document.createElement("div");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openTraitsPanel(root);
+
+		const nameInput = openTraitsFieldEditor(root, "name");
+		vi.spyOn(storage, "setItem").mockImplementationOnce(() => {
+			throw new Error("disk full");
+		});
+		setTraitsInputValue(nameInput, "尚未落盘的名字");
+		await flushMicrotasks(12);
+
+		expect(readSandboxPreferences(storage).aiPersona?.identity.name).toBe("夜巡狐");
+		expect(nameInput.value).toBe("尚未落盘的名字");
+		expectTraitsFieldStates(root, "name");
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-save-status]")?.dataset.state,
+		).toBe("error");
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-save-status]")?.textContent,
+		).toContain("草稿已保留");
+
+		getTraitsEditButton(root, "tone").click();
+		expectTraitsFieldStates(root, "name");
+		expect(nameInput.value).toBe("尚未落盘的名字");
+
+		setTraitsInputValue(nameInput, "恢复后保存的名字");
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).aiPersona?.identity.name).toBe(
+			"恢复后保存的名字",
 		);
+		expect(nameInput.value).toBe("恢复后保存的名字");
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-save-status]")?.dataset.state,
+		).toBe("saved");
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-save-status]")?.textContent,
+		).toBe("已保存");
 	});
 
 	it("honors the requested pet-traits section from the url", async () => {

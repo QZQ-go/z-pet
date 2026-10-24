@@ -6,6 +6,7 @@ import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
 	formatPetTraitsReadValue,
+	getPetTraitsFieldPresentation,
 	parseExampleLines,
 	renderTraitsExampleLinesBody,
 	resolvePetTraitsDisplayAvatarSrc,
@@ -13,6 +14,7 @@ import {
 	validatePetTraitsDraft,
 	type PetTraitsDraft,
 	type PetTraitsDraftField,
+	type PetTraitsEditableField,
 } from "./persona";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
@@ -59,7 +61,13 @@ export function mountTraitsPanelInteractions({
 	installedAssetRegistry,
 }: MountTraitsPanelInteractionsOptions): () => void {
 	let traitsDraft = initialTraitsDraft;
-	let isEditingTraits = false;
+	let activeField: PetTraitsEditableField | null = null;
+	let pendingField: PetTraitsEditableField | null = null;
+	let hasInvalidDraft = false;
+	let hasSaveFailure = false;
+	let isSavingTraits = false;
+	let traitsSaveSequence = 0;
+	let isComposingTraitsText = false;
 	const lifetime = new AbortController();
 	let avatarDialogOpen = false;
 
@@ -97,16 +105,13 @@ export function mountTraitsPanelInteractions({
 	const traitsInspector = root.querySelector<HTMLElement>(
 		"[data-traits-inspector]",
 	);
-	const traitsReadPanel = root.querySelector<HTMLElement>("[data-traits-read]");
-	const traitsForm = root.querySelector<HTMLElement>("[data-traits-form]");
-	const modeAction = root.querySelector<HTMLButtonElement>(
-		"[data-traits-mode-action]",
-	);
 	const traitsFields = root.querySelector<HTMLElement>("[data-traits-fields]");
+	const saveStatus = root.querySelector<HTMLElement>("[data-traits-save-status]");
 
 	if (
 		!nameInput ||
 		!avatarReset ||
+		!avatarEdit ||
 		!avatarStatus ||
 		!avatarControls ||
 		!shortDescriptionInput ||
@@ -116,24 +121,41 @@ export function mountTraitsPanelInteractions({
 		!exampleLinesInput ||
 		!memorySummaryInput ||
 		!traitsInspector ||
-		!traitsReadPanel ||
-		!traitsForm ||
-		!modeAction ||
-		!traitsFields
+		!traitsFields ||
+		!saveStatus
 	) {
 		throw new Error("Console pet traits controls failed to mount");
 	}
 
-	// 属性页不再承载常驻预览舞台：这里只读写 persona 字段。
-	const setReadValue = (
-		element: HTMLElement | null,
-		value: string,
-	): void => {
-		if (!element) {
-			return;
-		}
+	const inputByField = new Map<
+		PetTraitsEditableField,
+		HTMLInputElement | HTMLTextAreaElement
+	>([
+		["name", nameInput],
+		["shortDescription", shortDescriptionInput],
+		["coreTraits", coreTraitsInput],
+		["relationshipToUser", relationshipInput],
+		["tone", toneInput],
+		["exampleLines", exampleLinesInput],
+		["memorySummary", memorySummaryInput],
+	]);
 
-		element.textContent = formatPetTraitsReadValue(value);
+	for (const field of inputByField.keys()) {
+		if (
+			!root.querySelector(`[data-traits-field-row="${field}"]`) ||
+			!root.querySelector(`[data-traits-field-read="${field}"]`) ||
+			!root.querySelector(`[data-traits-field-editor="${field}"]`)
+		) {
+			throw new Error(`Console pet traits field failed to mount: ${field}`);
+		}
+	}
+
+	const setSaveStatus = (
+		state: "idle" | "saving" | "saved" | "invalid" | "error",
+		text = "",
+	): void => {
+		saveStatus.dataset.state = state;
+		saveStatus.textContent = text;
 	};
 
 	const syncReadValueClamp = (): void => {
@@ -183,17 +205,8 @@ export function mountTraitsPanelInteractions({
 		const avatarPreviews = root.querySelectorAll<HTMLImageElement>(
 			"[data-traits-avatar-preview]",
 		);
-		const readAvatar = root.querySelector<HTMLImageElement>(
-			"[data-traits-read-avatar]",
-		);
-		const readAvatarBlank = root.querySelector<HTMLElement>(
-			"[data-traits-read-avatar-blank]",
-		);
 		const avatarPreviewBlank = root.querySelector<HTMLElement>(
 			"[data-traits-avatar-preview-blank]",
-		);
-		const readName = root.querySelector<HTMLElement>(
-			'[data-traits-read-value="name"]',
 		);
 		const displayName = resolvePetTraitsDisplayName(traitsDraft);
 		const avatarSrc = resolvePetTraitsDisplayAvatarSrc(traitsDraft);
@@ -209,29 +222,12 @@ export function mountTraitsPanelInteractions({
 			preview.hidden = !hasAvatarSrc;
 		});
 
-		if (readAvatar) {
-			if (hasAvatarSrc) {
-				readAvatar.src = avatarSrc;
-			} else {
-				readAvatar.removeAttribute("src");
-			}
-			readAvatar.alt = `${displayName}头像`;
-			readAvatar.hidden = !hasAvatarSrc;
-		}
-
-		if (readAvatarBlank) {
-			readAvatarBlank.hidden = hasAvatarSrc;
-		}
-
 		if (avatarPreviewBlank) {
 			avatarPreviewBlank.hidden = hasAvatarSrc;
 		}
 
-		if (readName) {
-			readName.textContent = displayName;
-		}
-
-		const readValues: { field: PetTraitsDraftField; value: string }[] = [
+		const readValues: { field: PetTraitsEditableField; value: string }[] = [
+			{ field: "name", value: traitsDraft.name },
 			{ field: "shortDescription", value: traitsDraft.shortDescription },
 			{ field: "coreTraits", value: traitsDraft.coreTraits },
 			{ field: "relationshipToUser", value: traitsDraft.relationshipToUser },
@@ -240,62 +236,20 @@ export function mountTraitsPanelInteractions({
 		];
 
 		for (const { field, value } of readValues) {
-			setReadValue(
-				root.querySelector<HTMLElement>(`[data-traits-read-value="${field}"]`),
-				value,
+			const element = root.querySelector<HTMLElement>(
+				`[data-traits-read-value="${field}"]`,
+			);
+			if (!element) continue;
+			const presentation = getPetTraitsFieldPresentation(field);
+			element.textContent = formatPetTraitsReadValue(value, presentation.emptyLabel);
+			element.classList.toggle(
+				"pet-console-traits-read__value--empty",
+				value.trim().length === 0,
 			);
 		}
 
 		syncTraitsExampleLines();
 		syncReadValueClamp();
-	};
-
-	const syncTraitsMode = (): void => {
-		const editableControls = [
-			nameInput,
-			avatarReset,
-			avatarEdit,
-			shortDescriptionInput,
-			coreTraitsInput,
-			relationshipInput,
-			toneInput,
-			exampleLinesInput,
-			memorySummaryInput,
-		];
-
-		traitsInspector.dataset.traitsMode = isEditingTraits ? "edit" : "read";
-		traitsReadPanel.hidden = false;
-		traitsForm.hidden = false;
-		traitsReadPanel.setAttribute("aria-hidden", isEditingTraits ? "true" : "false");
-		traitsForm.setAttribute("aria-hidden", isEditingTraits ? "false" : "true");
-		modeAction.dataset.traitsModeAction = isEditingTraits ? "done" : "edit";
-		modeAction.textContent = isEditingTraits ? "完成" : "编辑";
-		avatarControls.setAttribute(
-			"aria-hidden",
-			isEditingTraits ? "false" : "true",
-		);
-		editableControls.filter((control): control is HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement => Boolean(control)).forEach((control) => {
-			control.disabled = !isEditingTraits;
-		});
-	};
-
-	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {
-		void applyLocalPreferenceUpdate(() =>
-			preferencesService.setActiveSuitePersona(
-				createPetAiPersonaFromTraitsDraft(
-					nextTraitsDraft,
-					getPreferences().aiPersona ?? createEmptyPetAiPersona(),
-				),
-			),
-		).then((outcome) => {
-			const nextPersona =
-				outcome.status === "committed" || outcome.status === "unchanged"
-					? (outcome.snapshot.aiPersona ?? createEmptyPetAiPersona())
-					: (getPreferences().aiPersona ?? createEmptyPetAiPersona());
-			traitsDraft = createPetTraitsDraftFromPersona(nextPersona);
-			setTraitsDraft(traitsDraft);
-			syncTraitsPanel();
-		});
 	};
 
 	const fieldInputs: {
@@ -318,8 +272,6 @@ export function mountTraitsPanelInteractions({
 			fieldErrorElements.set(field, element);
 		}
 	}
-	let hasPendingInvalidDraft = false;
-	let isComposingTraitsText = false;
 
 	const setFieldErrors = (
 		errors: { field: PetTraitsDraftField; message: string }[],
@@ -343,7 +295,177 @@ export function mountTraitsPanelInteractions({
 		memorySummary: memorySummaryInput.value,
 	});
 
-	// 超限拒绝保存：保留输入并就地报错，不写盘；下一次合法输入自动恢复提交。
+	const syncEditorSize = (input: HTMLInputElement | HTMLTextAreaElement): void => {
+		if (!(input instanceof HTMLTextAreaElement)) return;
+		input.style.height = "auto";
+		if (input.scrollHeight > 0) {
+			input.style.height = `${Math.min(input.scrollHeight + 2, 240)}px`;
+		}
+	};
+
+	const syncActiveField = (): void => {
+		traitsInspector.dataset.traitsActiveField = activeField ?? "";
+		for (const [field, input] of inputByField) {
+			const editing = activeField === field;
+			const row = root.querySelector<HTMLElement>(
+				`[data-traits-field-row="${field}"]`,
+			);
+			const read = root.querySelector<HTMLElement>(
+				`[data-traits-field-read="${field}"]`,
+			);
+			const editor = root.querySelector<HTMLElement>(
+				`[data-traits-field-editor="${field}"]`,
+			);
+			if (row) row.dataset.traitsEditing = editing ? "true" : "false";
+			if (read) read.hidden = editing;
+			if (editor) editor.hidden = !editing;
+			input.disabled = !editing;
+			root
+				.querySelectorAll<HTMLButtonElement>(`[data-traits-edit-field="${field}"]`)
+				.forEach((trigger) => trigger.setAttribute("aria-expanded", String(editing)));
+		}
+
+		if (activeField === "exampleLines") {
+			const disclosure = root.querySelector<HTMLDetailsElement>(
+				"[data-traits-examples-disclosure]",
+			);
+			if (disclosure) disclosure.open = true;
+		}
+	};
+
+	const focusField = (field: PetTraitsEditableField): void => {
+		const input = inputByField.get(field);
+		if (!input) return;
+		const focus = (): void => {
+			if (activeField !== field || lifetime.signal.aborted) return;
+			input.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+			input.focus({ preventScroll: true });
+			if (input instanceof HTMLInputElement) {
+				input.setSelectionRange(input.value.length, input.value.length);
+			}
+			syncEditorSize(input);
+		};
+		if (typeof window.requestAnimationFrame === "function") {
+			window.requestAnimationFrame(focus);
+		} else {
+			focus();
+		}
+	};
+
+	const canLeaveActiveField = (): boolean =>
+		!activeField || (!hasInvalidDraft && !hasSaveFailure && !isSavingTraits);
+
+	const showDraftBlockedFeedback = (): void => {
+		toastController.show({
+			title: isSavingTraits ? "正在保存" : "修改尚未保存",
+			message: isSavingTraits
+				? "当前字段保存完成后即可继续。"
+				: hasInvalidDraft
+					? "请先修正当前字段，或按 Escape 放弃未保存修改。"
+					: "保存失败，当前草稿仍保留。请重试，或按 Escape 放弃修改。",
+			tone: "neutral",
+		});
+	};
+
+	const finishActiveField = (restoreFocus = true): void => {
+		if (!activeField) return;
+		if (!canLeaveActiveField()) {
+			showDraftBlockedFeedback();
+			focusField(activeField);
+			return;
+		}
+		const finishedField = activeField;
+		activeField = null;
+		pendingField = null;
+		const input = inputByField.get(finishedField);
+		if (input instanceof HTMLTextAreaElement) input.style.height = "";
+		syncActiveField();
+		if (restoreFocus) {
+			root
+				.querySelector<HTMLButtonElement>(
+					`[data-traits-edit-field="${finishedField}"]`,
+				)
+				?.focus({ preventScroll: true });
+		}
+	};
+
+	const requestEditField = (field: PetTraitsEditableField): void => {
+		if (activeField === field) {
+			focusField(field);
+			return;
+		}
+		if (activeField && isSavingTraits && !hasInvalidDraft && !hasSaveFailure) {
+			pendingField = field;
+			return;
+		}
+		if (activeField && !canLeaveActiveField()) {
+			showDraftBlockedFeedback();
+			focusField(activeField);
+			return;
+		}
+		activeField = field;
+		pendingField = null;
+		hasInvalidDraft = false;
+		hasSaveFailure = false;
+		setFieldErrors([]);
+		setSaveStatus("idle");
+		syncActiveField();
+		focusField(field);
+	};
+
+	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {
+		const sequence = ++traitsSaveSequence;
+		isSavingTraits = true;
+		hasSaveFailure = false;
+		setSaveStatus("saving", "保存中…");
+		void applyLocalPreferenceUpdate(() =>
+			preferencesService.setActiveSuitePersona(
+				createPetAiPersonaFromTraitsDraft(
+					nextTraitsDraft,
+					getPreferences().aiPersona ?? createEmptyPetAiPersona(),
+				),
+			),
+		).then((outcome) => {
+			if (sequence !== traitsSaveSequence || lifetime.signal.aborted) return;
+			isSavingTraits = false;
+			const saved =
+				outcome.status === "committed" || outcome.status === "unchanged";
+			if (!saved) {
+				hasSaveFailure = true;
+				pendingField = null;
+				setSaveStatus(
+					"error",
+					activeField ? "保存失败，草稿已保留" : "保存失败",
+				);
+				return;
+			}
+
+			const nextPersona = outcome.snapshot.aiPersona ?? createEmptyPetAiPersona();
+			traitsDraft = createPetTraitsDraftFromPersona(nextPersona);
+			setTraitsDraft(traitsDraft);
+			syncTraitsPanel();
+			if (hasInvalidDraft) {
+				setSaveStatus("invalid", "有未保存修改");
+				return;
+			}
+			setSaveStatus("saved", "已保存");
+			if (pendingField) {
+				const nextField = pendingField;
+				pendingField = null;
+				requestEditField(nextField);
+			}
+		}).catch(() => {
+			if (sequence !== traitsSaveSequence || lifetime.signal.aborted) return;
+			isSavingTraits = false;
+			hasSaveFailure = true;
+			pendingField = null;
+			setSaveStatus(
+				"error",
+				activeField ? "保存失败，草稿已保留" : "保存失败",
+			);
+		});
+	};
+
 	const syncTraitsDraftFromControls = (): void => {
 		avatarStatus.textContent = "";
 		const nextTraitsDraft = readDraftFromControls();
@@ -351,33 +473,55 @@ export function mountTraitsPanelInteractions({
 		setFieldErrors(errors);
 
 		if (errors.length > 0) {
-			hasPendingInvalidDraft = true;
+			hasInvalidDraft = true;
+			pendingField = null;
+			setSaveStatus("invalid", "有未保存修改");
 			return;
 		}
 
-		hasPendingInvalidDraft = false;
+		hasInvalidDraft = false;
 		commitTraitsDraft(nextTraitsDraft);
 	};
 
-	const restoreControlsFromDraft = (): void => {
-		nameInput.value = traitsDraft.name;
-		shortDescriptionInput.value = traitsDraft.shortDescription;
-		coreTraitsInput.value = traitsDraft.coreTraits;
-		relationshipInput.value = traitsDraft.relationshipToUser;
-		toneInput.value = traitsDraft.tone;
-		exampleLinesInput.value = traitsDraft.exampleLines;
-		memorySummaryInput.value = traitsDraft.memorySummary;
-	};
-
-	// IME 组字期间不提交，避免把候选中的半成品判成超限。
-	const handleTraitsTextInput = (event: Event): void => {
-		if ((event as InputEvent).isComposing || isComposingTraitsText) {
+	const discardActiveDraft = (): void => {
+		if (!activeField) return;
+		pendingField = null;
+		if (isSavingTraits) {
+			showDraftBlockedFeedback();
 			return;
 		}
+		if (!hasInvalidDraft && !hasSaveFailure) {
+			finishActiveField();
+			return;
+		}
+		const discardedField = activeField;
+		const input = inputByField.get(discardedField);
+		if (input) {
+			input.value = traitsDraft[discardedField];
+			if (input instanceof HTMLTextAreaElement) input.style.height = "";
+		}
+		activeField = null;
+		hasInvalidDraft = false;
+		hasSaveFailure = false;
+		setFieldErrors([]);
+		setSaveStatus("idle");
+		syncTraitsPanel();
+		syncActiveField();
+		root
+			.querySelector<HTMLButtonElement>(
+				`[data-traits-edit-field="${discardedField}"]`,
+			)
+			?.focus({ preventScroll: true });
+	};
+
+	const handleTraitsTextInput = (event: Event): void => {
+		const input = event.currentTarget as HTMLInputElement | HTMLTextAreaElement;
+		syncEditorSize(input);
+		if ((event as InputEvent).isComposing || isComposingTraitsText) return;
 		syncTraitsDraftFromControls();
 	};
 
-	for (const input of [nameInput, ...fieldInputs.map((entry) => entry.input)]) {
+	for (const [field, input] of inputByField) {
 		input.addEventListener("input", handleTraitsTextInput);
 		input.addEventListener("compositionstart", () => {
 			isComposingTraitsText = true;
@@ -386,7 +530,61 @@ export function mountTraitsPanelInteractions({
 			isComposingTraitsText = false;
 			syncTraitsDraftFromControls();
 		});
+		input.addEventListener("keydown", (event) => {
+			const keyboardEvent = event as KeyboardEvent;
+			if (keyboardEvent.key === "Escape") {
+				keyboardEvent.preventDefault();
+				discardActiveDraft();
+				return;
+			}
+			if (isComposingTraitsText || keyboardEvent.key !== "Enter") return;
+			if (field === "name" || keyboardEvent.metaKey || keyboardEvent.ctrlKey) {
+				keyboardEvent.preventDefault();
+				finishActiveField();
+			}
+		});
+		input.addEventListener("focusout", (event) => {
+			if (activeField !== field) return;
+			const row = root.querySelector<HTMLElement>(
+				`[data-traits-field-row="${field}"]`,
+			);
+			const nextTarget = (event as FocusEvent).relatedTarget;
+			if (nextTarget instanceof Node && row?.contains(nextTarget)) return;
+			if (canLeaveActiveField()) finishActiveField(false);
+		});
 	}
+
+	root.addEventListener("click", (event) => {
+		if (!(event.target instanceof Element)) return;
+		const trigger = event.target.closest<HTMLButtonElement>(
+			"[data-traits-edit-field]",
+		);
+		if (!trigger) return;
+		const field = trigger.dataset.traitsEditField;
+		if (field && inputByField.has(field as PetTraitsEditableField)) {
+			requestEditField(field as PetTraitsEditableField);
+		}
+	}, { signal: lifetime.signal });
+
+	root.addEventListener("click", (event) => {
+		if (!(event.target instanceof Element)) return;
+		if (
+			activeField === "exampleLines" &&
+			event.target.closest("[data-traits-examples-disclosure] > summary")
+		) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			return;
+		}
+		const navigation = event.target.closest(
+			"[data-console-nav], [data-console-current-suite]",
+		);
+		if (!navigation || canLeaveActiveField()) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		showDraftBlockedFeedback();
+		if (activeField) focusField(activeField);
+	}, { capture: true, signal: lifetime.signal });
 	const getActiveSuite = () => {
 		const preferences = getPreferences();
 		return preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId);
@@ -520,40 +718,8 @@ export function mountTraitsPanelInteractions({
 			commitTraitsDraft({ ...traitsDraft, avatarSrc: "" });
 		}
 	});
-	modeAction.addEventListener("click", () => {
-		const wasEditingTraits = isEditingTraits;
-		isEditingTraits = !isEditingTraits;
-
-		// 非法草稿不能留在界面上：只读视图展示的是已持久化值，不一致会误导。
-		if (wasEditingTraits && hasPendingInvalidDraft) {
-			restoreControlsFromDraft();
-			setFieldErrors([]);
-			hasPendingInvalidDraft = false;
-			toastController.show({
-				title: "修改未保存",
-				message: "超出上限的内容没有保存，已还原为当前套组的设定。",
-				tone: "neutral",
-			});
-		}
-
-		syncTraitsMode();
-
-		if (isEditingTraits) {
-			const focusNameInput = (): void => {
-				nameInput.scrollIntoView?.({ block: "center", inline: "nearest" });
-				nameInput.focus({ preventScroll: true });
-			};
-
-			if (typeof window.requestAnimationFrame === "function") {
-				window.requestAnimationFrame(focusNameInput);
-			} else {
-				focusNameInput();
-			}
-		}
-	});
-
 	syncTraitsPanel();
-	syncTraitsMode();
+	syncActiveField();
 	syncReadValueClamp();
 
 	return () => {

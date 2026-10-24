@@ -199,21 +199,131 @@ export function resolvePetTraitsDisplayAvatarSrc(
 	return resolvePetTraitsAvatarSrc(traitsDraft);
 }
 
-function resolvePetTraitsDetailValue(value: string): string {
+export type PetTraitsEditableField = PetTraitsDraftField | "name";
+
+const PET_TRAITS_FIELD_PRESENTATION: Record<
+	PetTraitsEditableField,
+	{ label: string; emptyLabel: string; inputId: string }
+> = {
+	name: { label: "名称", emptyLabel: "添加名称", inputId: "console-pet-traits-name" },
+	shortDescription: {
+		label: "身份简介",
+		emptyLabel: "添加身份简介",
+		inputId: "console-pet-traits-identity",
+	},
+	coreTraits: {
+		label: "性格",
+		emptyLabel: "添加性格",
+		inputId: "console-pet-traits-soul",
+	},
+	relationshipToUser: {
+		label: "与用户的关系",
+		emptyLabel: "添加与用户的关系",
+		inputId: "console-pet-traits-relationship",
+	},
+	tone: { label: "语气", emptyLabel: "添加语气", inputId: "console-pet-traits-tone" },
+	exampleLines: {
+		label: "示例台词",
+		emptyLabel: "添加示例台词",
+		inputId: "console-pet-traits-examples",
+	},
+	memorySummary: {
+		label: "记忆 / 偏好",
+		emptyLabel: "添加记忆 / 偏好",
+		inputId: "console-pet-traits-memory",
+	},
+};
+
+export function getPetTraitsFieldPresentation(field: PetTraitsEditableField): {
+	label: string;
+	emptyLabel: string;
+	inputId: string;
+} {
+	return PET_TRAITS_FIELD_PRESENTATION[field];
+}
+
+export function formatPetTraitsReadValue(
+	value: string,
+	emptyLabel = "未填写",
+): string {
 	const normalizedValue = value.trim();
-	return normalizedValue.length > 0 ? normalizedValue : "未填写";
+	return normalizedValue.length > 0 ? normalizedValue : emptyLabel;
 }
 
-export function formatPetTraitsReadValue(value: string): string {
-	return resolvePetTraitsDetailValue(value);
-}
-
-export function renderPetTraitsHeaderActions(): string {
+export function renderPetTraitsHeaderStatus(): string {
 	return `
 		<div class="pet-console-workspace-actions pet-console-traits-actions" data-traits-actions data-console-workspace-actions>
-			<div class="pet-console-traits-actions__controls">
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-traits-mode-action="edit">编辑</button>
+			<span class="pet-console-traits-save-status" data-traits-save-status role="status" aria-live="polite" aria-atomic="true"></span>
+		</div>
+	`.trim();
+}
+
+function renderTraitsGroup(eyebrow: string, title: string, content: string): string {
+	return `
+		<section class="pet-console-traits-group">
+			<div class="pet-console-traits-group__header">
+				<p class="pet-console-traits-group__eyebrow">${eyebrow}</p>
+				<h2>${title}</h2>
 			</div>
+			<div class="pet-console-traits-block">${content}</div>
+		</section>
+	`.trim();
+}
+
+function renderTraitsReadButton(
+	field: PetTraitsEditableField,
+	value: string,
+	options: { strong?: boolean } = {},
+): string {
+	const presentation = getPetTraitsFieldPresentation(field);
+	const isEmpty = value.trim().length === 0;
+	const label = `编辑${presentation.label}`;
+
+	return `
+		<button
+			class="pet-console-traits-field__read"
+			type="button"
+			data-traits-edit-field="${field}"
+			data-traits-field-read="${field}"
+			aria-label="${label}"
+			aria-controls="${presentation.inputId}"
+			aria-expanded="false"
+			title="${label}"
+		>
+			<span
+				class="pet-console-traits-read__value${options.strong ? " pet-console-traits-read__value--strong" : ""}${isEmpty ? " pet-console-traits-read__value--empty" : ""}"
+				data-traits-read-value="${field}"
+			>${escapeHtml(formatPetTraitsReadValue(value, presentation.emptyLabel))}</span>
+			<span class="pet-console-traits-field__edit-hint" aria-hidden="true">编辑</span>
+		</button>
+	`.trim();
+}
+
+function renderTraitsFieldRow({
+	field,
+	value,
+	rowClass,
+	editor,
+	hint,
+	strong,
+}: {
+	field: PetTraitsEditableField;
+	value: string;
+	rowClass: string;
+	editor: string;
+	hint?: string;
+	strong?: boolean;
+}): string {
+	const presentation = getPetTraitsFieldPresentation(field);
+
+	return `
+		<div class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-read__row ${rowClass}" data-traits-field-row="${field}">
+			<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+				<label class="${PET_CONSOLE_UI_CLASSES.fieldTitle}" for="${presentation.inputId}">${presentation.label}</label>
+				${hint ? `<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${hint}</span>` : ""}
+			</div>
+			${renderTraitsReadButton(field, value, { strong })}
+			<div class="pet-console-traits-field__editor" data-traits-field-editor="${field}" hidden>${editor}</div>
 		</div>
 	`.trim();
 }
@@ -225,270 +335,146 @@ export function renderPetTraitsPanel({
 }: {
 	traitsDraft: PetTraitsDraft;
 }): string {
-	const escapedName = escapeHtml(traitsDraft.name);
 	const displayAvatarSrc = resolvePetTraitsDisplayAvatarSrc(traitsDraft);
 	const hasDisplayAvatarSrc = displayAvatarSrc.length > 0;
 	const escapedDisplayAvatarSrc = escapeHtml(displayAvatarSrc);
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const avatarAlt = `${displayName}头像`;
+	const identityFields = `
+		<div class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-read__row pet-console-traits-read__row--avatar pet-console-traits-avatar-field">
+			<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+				<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">头像</span>
+			</div>
+			<div class="pet-console-traits-avatar-editor">
+				<div class="pet-console-traits-avatar-editor__preview-frame">
+					<img
+						class="pet-console-traits-avatar-editor__preview"
+						data-traits-avatar-preview
+						${hasDisplayAvatarSrc ? `src="${escapedDisplayAvatarSrc}"` : ""}
+						alt="${avatarAlt}"
+						draggable="false"
+						${hasDisplayAvatarSrc ? "" : "hidden"}
+					/>
+					<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
+				</div>
+				<div class="pet-console-traits-avatar-editor__controls" data-traits-avatar-controls>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-edit>编辑头像</button>
+					<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
+				</div>
+			</div>
+		</div>
+		${renderTraitsFieldRow({
+			field: "name",
+			value: traitsDraft.name,
+			rowClass: "pet-console-traits-read__row--name pet-console-traits-name-field",
+			strong: true,
+			editor: `<input
+				id="console-pet-traits-name"
+				class="${PET_CONSOLE_UI_CLASSES.textInput} pet-console-traits-name-input"
+				data-traits-setting="name"
+				type="text"
+				maxlength="${PET_AI_PERSONA_LIMITS.nameInput}"
+				placeholder="给这只桌宠起个名字"
+				value="${escapeHtml(traitsDraft.name)}"
+				disabled
+			/>`,
+		})}
+		${renderTraitsFieldRow({
+			field: "shortDescription",
+			value: traitsDraft.shortDescription,
+			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--identity pet-console-field--textarea pet-console-traits-field--identity",
+			editor: `<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="shortDescription" rows="2" placeholder="一句话说明它是谁。" disabled>${escapeHtml(traitsDraft.shortDescription)}</textarea>${renderTraitsFieldError("shortDescription")}`,
+		})}
+	`;
+	const personaFields = `
+		${renderTraitsFieldRow({
+			field: "coreTraits",
+			value: traitsDraft.coreTraits,
+			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--soul pet-console-field--textarea pet-console-traits-field--soul",
+			hint: `一行一条，最多 ${PET_AI_PERSONA_LIMITS.listItems} 条、每条 ${PET_AI_PERSONA_LIMITS.listItem} 字。`,
+			editor: `<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--large" data-traits-setting="coreTraits" rows="4" placeholder="每行写一条稳定、看得见的性格或默认行为。" disabled>${escapeHtml(traitsDraft.coreTraits)}</textarea>${renderTraitsFieldError("coreTraits")}`,
+		})}
+		${renderTraitsFieldRow({
+			field: "relationshipToUser",
+			value: traitsDraft.relationshipToUser,
+			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea",
+			editor: `<textarea id="console-pet-traits-relationship" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="relationshipToUser" rows="2" placeholder="它把这台电脑的主人当成谁。" disabled>${escapeHtml(traitsDraft.relationshipToUser)}</textarea>${renderTraitsFieldError("relationshipToUser")}`,
+		})}
+	`;
+	const speechFields = `
+		${renderTraitsFieldRow({
+			field: "tone",
+			value: traitsDraft.tone,
+			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea pet-console-traits-field--tone",
+			hint: "口头禅也可以写在这里，例如「交给我吧」。",
+			editor: `<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="tone" rows="2" placeholder="例如：轻快、简短、偶尔吐槽。" disabled>${escapeHtml(traitsDraft.tone)}</textarea>${renderTraitsFieldError("tone")}`,
+		})}
+		${renderTraitsExampleLinesDisclosure(traitsDraft)}
+	`;
+	const memoryFields = renderTraitsFieldRow({
+		field: "memorySummary",
+		value: traitsDraft.memorySummary,
+		rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--memory pet-console-field--textarea pet-console-traits-field--memory",
+		editor: `<textarea id="console-pet-traits-memory" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="memorySummary" rows="3" placeholder="记录称呼、长期约定或偏好的互动方式。" disabled>${escapeHtml(traitsDraft.memorySummary)}</textarea>${renderTraitsFieldError("memorySummary")}`,
+	});
 
 	return `
 		<section class="pet-console-panel pet-console-traits-panel" data-console-panel="traits">
-			<div class="pet-console-traits-inspector" data-traits-inspector data-traits-mode="read">
-					<div class="pet-console-traits-fields" data-traits-fields>
-						<div class="pet-console-traits-read" data-traits-read>
-							<section class="pet-console-traits-group">
-								<div class="pet-console-traits-group__header">
-									<p class="pet-console-traits-group__eyebrow">Identity</p>
-									<h2>基本资料</h2>
-								</div>
-								<div class="pet-console-traits-block">
-									<div class="pet-console-traits-read__row pet-console-traits-read__row--avatar">
-										<div class="pet-console-traits-read__copy">
-											<span class="pet-console-traits-read__label">头像</span>
-										</div>
-										<div class="pet-console-traits-read__value pet-console-traits-avatar-value">
-											<div class="pet-console-traits-inspector__avatar">
-												<img data-traits-read-avatar${hasDisplayAvatarSrc ? ` src="${escapedDisplayAvatarSrc}"` : ""} alt="${avatarAlt}" draggable="false"${hasDisplayAvatarSrc ? "" : " hidden"} />
-												<span class="pet-console-traits-inspector__avatar-blank" data-traits-read-avatar-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
-											</div>
-										</div>
-									</div>
-									<div class="pet-console-traits-read__row pet-console-traits-read__row--name">
-										<div class="pet-console-traits-read__copy">
-											<span class="pet-console-traits-read__label">名称</span>
-										</div>
-										<p class="pet-console-traits-read__value pet-console-traits-read__value--strong" data-traits-read-value="name">${displayName}</p>
-									</div>
-									<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--identity">
-										<div class="pet-console-traits-read__copy">
-											<span class="pet-console-traits-read__label">身份简介</span>
-										</div>
-										<p class="pet-console-traits-read__value" data-traits-read-value="shortDescription">${escapeHtml(formatPetTraitsReadValue(traitsDraft.shortDescription))}</p>
-									</div>
-								</div>
-							</section>
-							<section class="pet-console-traits-group">
-								<div class="pet-console-traits-group__header">
-									<p class="pet-console-traits-group__eyebrow">Persona</p>
-									<h2>性格与相处</h2>
-								</div>
-								<div class="pet-console-traits-block">
-									<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--soul">
-										<div class="pet-console-traits-read__copy">
-											<span class="pet-console-traits-read__label">性格</span>
-										</div>
-										<p class="pet-console-traits-read__value" data-traits-read-value="coreTraits">${escapeHtml(formatPetTraitsReadValue(traitsDraft.coreTraits))}</p>
-									</div>
-									<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--relationship">
-										<div class="pet-console-traits-read__copy">
-											<span class="pet-console-traits-read__label">与用户的关系</span>
-										</div>
-										<p class="pet-console-traits-read__value" data-traits-read-value="relationshipToUser">${escapeHtml(formatPetTraitsReadValue(traitsDraft.relationshipToUser))}</p>
-									</div>
-								</div>
-							</section>
-							<section class="pet-console-traits-group">
-								<div class="pet-console-traits-group__header">
-									<p class="pet-console-traits-group__eyebrow">Speech</p>
-									<h2>说话方式</h2>
-								</div>
-								<div class="pet-console-traits-block">
-									<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--tone">
-										<div class="pet-console-traits-read__copy">
-											<span class="pet-console-traits-read__label">语气</span>
-										</div>
-										<p class="pet-console-traits-read__value" data-traits-read-value="tone">${escapeHtml(formatPetTraitsReadValue(traitsDraft.tone))}</p>
-									</div>
-									${renderTraitsExampleLinesDisclosure(traitsDraft, { editable: false })}
-								</div>
-							</section>
-							<section class="pet-console-traits-group">
-								<div class="pet-console-traits-group__header">
-									<p class="pet-console-traits-group__eyebrow">Memory</p>
-									<h2>记忆 / 偏好</h2>
-								</div>
-								<div class="pet-console-traits-block">
-									<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--memory">
-										<div class="pet-console-traits-read__copy">
-											<span class="pet-console-traits-read__label">记忆 / 偏好</span>
-										</div>
-										<p class="pet-console-traits-read__value" data-traits-read-value="memorySummary">${escapeHtml(formatPetTraitsReadValue(traitsDraft.memorySummary))}</p>
-									</div>
-								</div>
-							</section>
-						</div>
-						<div class="pet-console-traits-form" data-traits-form aria-label="桌宠属性表单">
-							<section class="pet-console-traits-group">
-								<div class="pet-console-traits-group__header">
-									<p class="pet-console-traits-group__eyebrow">Identity</p>
-									<h2>基本资料</h2>
-								</div>
-								<div class="pet-console-traits-block">
-									<div class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-avatar-field">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">头像</span>
-										</div>
-										<div class="pet-console-traits-avatar-editor">
-											<div class="pet-console-traits-avatar-editor__preview-frame">
-												<img
-													class="pet-console-traits-avatar-editor__preview"
-													data-traits-avatar-preview
-													${hasDisplayAvatarSrc ? `src="${escapedDisplayAvatarSrc}"` : ""}
-													alt="${avatarAlt}"
-													draggable="false"
-													${hasDisplayAvatarSrc ? "" : "hidden"}
-												/>
-												<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
-											</div>
-											<div class="pet-console-traits-avatar-editor__controls" data-traits-avatar-controls>
-												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
-												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-edit>编辑头像</button>
-												<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
-											</div>
-										</div>
-									</div>
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-name-field" for="console-pet-traits-name">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">名称</span>
-										</div>
-										<input
-											id="console-pet-traits-name"
-											class="${PET_CONSOLE_UI_CLASSES.textInput} pet-console-traits-name-input"
-											data-traits-setting="name"
-											type="text"
-											maxlength="${PET_AI_PERSONA_LIMITS.nameInput}"
-											placeholder="给这只桌宠起个名字"
-											value="${escapedName}"
-										/>
-									</label>
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--identity" for="console-pet-traits-identity">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">身份简介</span>
-										</div>
-										<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="shortDescription" rows="2" placeholder="一句话说明它是谁。">${escapeHtml(traitsDraft.shortDescription)}</textarea>
-										${renderTraitsFieldError("shortDescription")}
-									</label>
-								</div>
-							</section>
-							<section class="pet-console-traits-group">
-								<div class="pet-console-traits-group__header">
-									<p class="pet-console-traits-group__eyebrow">Persona</p>
-									<h2>性格与相处</h2>
-								</div>
-								<div class="pet-console-traits-block">
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--soul" for="console-pet-traits-soul">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">性格</span>
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">一行一条，最多 ${PET_AI_PERSONA_LIMITS.listItems} 条、每条 ${PET_AI_PERSONA_LIMITS.listItem} 字。</span>
-										</div>
-										<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--large" data-traits-setting="coreTraits" rows="4" placeholder="每行写一条稳定、看得见的性格或默认行为。">${escapeHtml(traitsDraft.coreTraits)}</textarea>
-										${renderTraitsFieldError("coreTraits")}
-									</label>
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--relationship" for="console-pet-traits-relationship">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">与用户的关系</span>
-										</div>
-										<textarea id="console-pet-traits-relationship" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="relationshipToUser" rows="2" placeholder="它把这台电脑的主人当成谁。">${escapeHtml(traitsDraft.relationshipToUser)}</textarea>
-										${renderTraitsFieldError("relationshipToUser")}
-									</label>
-								</div>
-							</section>
-							<section class="pet-console-traits-group">
-								<div class="pet-console-traits-group__header">
-									<p class="pet-console-traits-group__eyebrow">Speech</p>
-									<h2>说话方式</h2>
-								</div>
-								<div class="pet-console-traits-block">
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--tone" for="console-pet-traits-tone">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">语气</span>
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">口头禅也可以写在这里，例如「交给我吧」。</span>
-										</div>
-										<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="tone" rows="2" placeholder="例如：轻快、简短、偶尔吐槽。">${escapeHtml(traitsDraft.tone)}</textarea>
-										${renderTraitsFieldError("tone")}
-									</label>
-									${renderTraitsExampleLinesDisclosure(traitsDraft, { editable: true })}
-								</div>
-							</section>
-							<section class="pet-console-traits-group">
-								<div class="pet-console-traits-group__header">
-									<p class="pet-console-traits-group__eyebrow">Memory</p>
-									<h2>记忆 / 偏好</h2>
-								</div>
-								<div class="pet-console-traits-block">
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--memory" for="console-pet-traits-memory">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">记忆 / 偏好</span>
-										</div>
-										<textarea
-											id="console-pet-traits-memory"
-											class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact"
-											data-traits-setting="memorySummary"
-											rows="3"
-											placeholder="记录称呼、长期约定或偏好的互动方式。"
-										>${escapeHtml(traitsDraft.memorySummary)}</textarea>
-										${renderTraitsFieldError("memorySummary")}
-									</label>
-								</div>
-							</section>
-						</div>
-					</div>
+			<div class="pet-console-traits-inspector" data-traits-inspector>
+				<div class="pet-console-traits-fields pet-console-traits-form" data-traits-fields data-traits-form aria-label="桌宠属性表单">
+					${renderTraitsGroup("Identity", "基本资料", identityFields)}
+					${renderTraitsGroup("Persona", "性格与相处", personaFields)}
+					${renderTraitsGroup("Speech", "说话方式", speechFields)}
+					${renderTraitsGroup("Memory", "记忆 / 偏好", memoryFields)}
 				</div>
+			</div>
 		</section>
 	`.trim();
 }
 
-// 读态展示逐条列表，编辑态给出多行输入；两种情况共用同一个折叠容器。
-function renderTraitsExampleLinesDisclosure(
-	traitsDraft: PetTraitsDraft,
-	options: { editable: boolean },
-): string {
-	const exampleLines = parseExampleLines(traitsDraft.exampleLines);
-	const readMeta = `${exampleLines.length > 0 ? `${exampleLines.length} 条` : "无"} · 可编辑`;
-	const editMeta = `一行一句 · 最多 ${PET_AI_PERSONA_LIMITS.listItems} 条`;
-	const metaAttribute = options.editable ? "" : " data-traits-example-lines-meta";
-	const bodyAttribute = options.editable ? "" : " data-traits-example-lines";
+function renderTraitsExampleLinesDisclosure(traitsDraft: PetTraitsDraft): string {
+	const exampleLineCount = parseExampleLines(traitsDraft.exampleLines).length;
+	const readMeta = `${exampleLineCount > 0 ? `${exampleLineCount} 条` : "无"} · 可编辑`;
 
 	return `
-		<details class="pet-ui-disclosure pet-console-traits-examples">
+		<details class="pet-ui-disclosure pet-console-traits-examples" data-traits-field-row="exampleLines" data-traits-examples-disclosure>
 			<summary class="pet-ui-disclosure__summary">
 				<span class="pet-console-traits-examples__title">示例台词</span>
-				<span class="pet-console-traits-examples__meta"${metaAttribute}>${options.editable ? editMeta : readMeta}</span>
+				<span class="pet-console-traits-examples__meta" data-traits-example-lines-meta>${readMeta}</span>
 			</summary>
-			<div class="pet-ui-disclosure__body pet-console-traits-examples__body"${bodyAttribute}>
-				${options.editable ? renderTraitsExampleLinesEditor(traitsDraft) : renderTraitsExampleLinesBody(traitsDraft)}
+			<div class="pet-ui-disclosure__body pet-console-traits-examples__body">
+				<div class="pet-console-traits-examples__read" data-traits-field-read="exampleLines" data-traits-example-lines>
+					${renderTraitsExampleLinesBody(traitsDraft)}
+				</div>
+				<div class="pet-console-traits-field__editor pet-console-traits-examples__editor" data-traits-field-editor="exampleLines" hidden>
+					<textarea
+						id="console-pet-traits-examples"
+						class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-examples__textarea"
+						data-traits-setting="exampleLines"
+						rows="6"
+						aria-label="示例台词"
+						placeholder="一行一句，写它平时会怎么说。"
+						disabled
+					>${escapeHtml(traitsDraft.exampleLines)}</textarea>
+					${renderTraitsFieldError("exampleLines")}
+					<p class="pet-console-traits-examples__hint">整句示范它平时的说法，不是每轮都要念的口头禅。最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，每条 ${PET_AI_PERSONA_LIMITS.exampleLine} 字。</p>
+				</div>
 			</div>
 		</details>
 	`.trim();
 }
 
-// 示例台词是整句样本，一行一条直接编辑；条数与单条上限在保存时校验。
-function renderTraitsExampleLinesEditor(traitsDraft: PetTraitsDraft): string {
-	return `
-		<textarea
-			id="console-pet-traits-examples"
-			class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-examples__textarea"
-			data-traits-setting="exampleLines"
-			rows="6"
-			aria-label="示例台词"
-			placeholder="一行一句，写它平时会怎么说。"
-		>${escapeHtml(traitsDraft.exampleLines)}</textarea>
-		${renderTraitsFieldError("exampleLines")}
-		<p class="pet-console-traits-examples__hint">整句示范它平时的说法，不是每轮都要念的口头禅。最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，每条 ${PET_AI_PERSONA_LIMITS.exampleLine} 字。</p>
-	`.trim();
-}
-
 export function renderTraitsExampleLinesBody(traitsDraft: PetTraitsDraft): string {
 	const exampleLines = parseExampleLines(traitsDraft.exampleLines);
+	const content = exampleLines.length === 0
+		? '<p class="pet-console-traits-examples__empty">还没有示例台词。</p>'
+		: `<ul class="pet-console-traits-examples__list">${exampleLines
+			.map((line) => `<li>${escapeHtml(line)}</li>`)
+			.join("")}</ul>`;
+	const actionLabel = exampleLines.length > 0 ? "编辑示例台词" : "添加示例台词";
 
-	if (exampleLines.length === 0) {
-		return '<p class="pet-console-traits-examples__empty">还没有示例台词。点「编辑」可以写几句它平时会说的话。</p>';
-	}
-
-	return `<ul class="pet-console-traits-examples__list">${exampleLines
-		.map((line) => `<li>${escapeHtml(line)}</li>`)
-		.join("")}</ul>`;
+	return `${content}<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact} pet-console-traits-examples__edit" type="button" data-traits-edit-field="exampleLines" aria-controls="console-pet-traits-examples" aria-expanded="false">${actionLabel}</button>`;
 }
 
 function renderTraitsFieldError(field: PetTraitsDraftField): string {

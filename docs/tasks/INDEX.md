@@ -71,6 +71,7 @@
 | [ZP-2026-0140](./done/ZP-2026-0140-traits-preview-retirement-divider-to-advanced.md) | 桌宠属性页去预览框并把分割线校准迁入高级页 | 2026-10-24 |
 | [ZP-2026-0143](./done/ZP-2026-0143-remove-persona-catchphrases.md) | 删除 persona 的独立口癖字段（speechStyle.catchphrases） | 2026-10-24 |
 | [ZP-2026-0144](./done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md) | 套组头像图库成员跨套组泄漏修复与本机数据修复 | 2026-10-24 |
+| [ZP-2026-0146](./done/ZP-2026-0146-traits-inline-editing.md) | 桌宠属性字段级就地编辑与自动保存反馈 | 2026-10-24 |
 | [ZP-2026-0135](./done/ZP-2026-0135-companion-conversation-relevance.md) | 桌宠自然提及规则与双角色试验 | 2026-10-23 |
 | [ZP-2026-0136](./done/ZP-2026-0136-suite-scoped-chat-history-visibility.md) | 聊天会话列表与搜索按套组隔离 | 2026-10-23 |
 | [ZP-2026-0137](./done/ZP-2026-0137-skill-index-quota-and-description-budget.md) | Skill 自动索引名额分配与描述预算调整 | 2026-10-23 |

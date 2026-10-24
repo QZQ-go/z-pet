@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-24（示例台词开放为用户可编辑，ZP-2026-0145；删除独立口癖字段 `speechStyle.catchphrases`，ZP-2026-0143；内置默认人格与作者角色统一判据，模板推进到 v3）
+> 最后更新：2026-10-24（属性页改为字段级就地编辑，ZP-2026-0146；示例台词开放为用户可编辑，ZP-2026-0145；删除独立口癖字段 `speechStyle.catchphrases`，ZP-2026-0143；内置默认人格与作者角色统一判据，模板推进到 v3）
 > Verified: 2026-10-24
 > Code-Anchor: `src/ai/pet-ai-persona.ts#sanitizePetAiPersona`
 > Code-Anchor: `src/ai/pet-ai-persona.ts#createPortablePetAiPersona`
@@ -226,7 +226,7 @@ PetAiPersona
 - `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；`trustImportedPersona` 受控信任附加时通过 `createPortablePetAiPersona` 剥离 `memorySummary`；
 - `src/state/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
 - `src/console/app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
-- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、示例台词和非敏感记忆，每个输入只写一个字段；示例台词在说话方式块的折叠区内一行一句编辑，保存直接覆写 `speechStyle.exampleLines`，超限时拒绝保存并就地报错；
+- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、示例台词和非敏感记忆，每个输入只写一个字段；属性页采用字段级就地编辑，读值与编辑器位于同一属性行，只展开当前字段，输入沿用自动保存与 IME 保护，页头展示保存状态；示例台词在说话方式块的折叠区内一行一句编辑，保存直接覆写 `speechStyle.exampleLines`；超限或保存失败保留当前草稿与错误位置，只有显式放弃才回滚未保存内容（ZP-2026-0146）；
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
 - `src/suite/pet-suite-package-import.ts`、`src/console/suite-package-actions.ts`：`trustImportedPersona` 从导入 context 传入 bundle 导入；安装前审阅对象携带剥离记忆后的包内 persona 供检查；
 - `src/console/suite-panel.ts`：`.zpet` / `.zip` / 目录导入审阅弹窗的“检查并启用人格”区块与默认开启的启用开关；区块按字段展示包内人格，包含名称、身份简介、性格、关系、语气与逐条示例台词（示例台词会进入 system prompt，必须可审阅）；

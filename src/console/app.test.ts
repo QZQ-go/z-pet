@@ -181,8 +181,11 @@ describe("console app", () => {
 			root.querySelector("[data-console-workspace-header] .pet-console-traits-actions.pet-console-workspace-actions"),
 		).not.toBeNull();
 		expect(
-			root.querySelector("[data-console-workspace-header] [data-traits-mode-action]"),
+			root.querySelector("[data-console-workspace-header] [data-traits-save-status]"),
 		).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-traits-mode-action]"),
+		).toBeNull();
 
 		root
 			.querySelector<HTMLElement>("[data-console-nav='gallery']")
@@ -760,7 +763,8 @@ describe("console app", () => {
 
 		expect(root.querySelector("[data-console-current-suite]")?.textContent).toContain("棉花兔");
 		expect(root.querySelectorAll("h1")).toHaveLength(1);
-		expect(root.querySelector("[data-console-workspace-header] [data-traits-mode-action]")).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-header] [data-traits-save-status]")).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-header] [data-traits-mode-action]")).toBeNull();
 		root.querySelector<HTMLButtonElement>("[data-console-current-suite]")?.click();
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
 
