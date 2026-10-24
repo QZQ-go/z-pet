@@ -348,8 +348,11 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			!imageMenu ||
 			imagePickerOpenActions.length === 0 ||
 			!stateGroupSelect ||
+			!stateGroupMenu ||
 			!slotSelect ||
+			!slotMenu ||
 			!templateSelect ||
+			!templateMenu ||
 			!templateAuthoringEditor ||
 			!templateAuthoringCancel ||
 			!templateAuthoringSave ||
@@ -724,14 +727,17 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		mountSelectMenu({
 			menu: stateGroupMenu,
 			select: stateGroupSelect,
+			onBeforeOpen: () => fitActionEditorSelectMenu(stateGroupMenu),
 		});
 		mountSelectMenu({
 			menu: slotMenu,
 			select: slotSelect,
+			onBeforeOpen: () => fitActionEditorSelectMenu(slotMenu),
 		});
 		mountSelectMenu({
 			menu: templateMenu,
 			select: templateSelect,
+			onBeforeOpen: () => fitActionEditorSelectMenu(templateMenu),
 		});
 		mountSelectMenu({
 			menu: templateAuthoringBaseSlotMenu,

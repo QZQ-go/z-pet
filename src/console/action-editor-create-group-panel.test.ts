@@ -274,7 +274,7 @@ describe("action-editor-create-group-panel", () => {
 		).toBe(true);
 		expect(
 			parameterColumn
-				.querySelector('[for="action-editor-create-group-state-group"]')
+				.querySelector('[for="action-editor-create-group-state-group-trigger"]')
 				?.classList.contains("pet-action-editor-create-group-page__field--row"),
 		).toBe(true);
 		expect(
@@ -742,7 +742,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(stateGroupSelect.disabled).toBe(false);
 		expect(stateGroupSelect.value).toBe("free-activity");
 		expect(
-			form.querySelector('[for="action-editor-create-group-state-group"]')
+			form.querySelector('[for="action-editor-create-group-state-group-trigger"]')
 				?.textContent,
 		).toContain("归属状态组");
 		expect(Array.from(stateGroupSelect.options).map((option) => option.value)).toEqual([

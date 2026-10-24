@@ -548,4 +548,61 @@ describe("action editor shared select fields", () => {
       form.querySelector<HTMLElement>("[data-action-template-cycle-label]")?.textContent,
     ).toBe("完成预算（毫秒）");
   });
+
+  it("wires the new action-group row selectors to the shared menu and the popup fit", async () => {
+    const storage = createStorageStub();
+    const root = await mountConsole(storage);
+    const form = openActionEditorCreateGroupForm(root);
+
+    const fields = [
+      {
+        select: "[data-action-editor-create-group-state-group]",
+        menu: "[data-action-editor-create-group-state-group-menu]",
+        triggerId: "action-editor-create-group-state-group-trigger",
+        label: "归属状态组",
+      },
+      {
+        select: "[data-action-editor-create-group-slot]",
+        menu: "[data-action-editor-create-group-slot-menu]",
+        triggerId: "action-editor-create-group-slot-trigger",
+        label: "基准动作槽位",
+      },
+      {
+        select: "[data-action-editor-create-group-template]",
+        menu: "[data-action-editor-create-group-template-menu]",
+        triggerId: "action-editor-create-group-template-trigger",
+        label: "动作模板",
+      },
+    ];
+
+    for (const field of fields) {
+      const select = form.querySelector<HTMLSelectElement>(field.select);
+      const menu = form.querySelector<HTMLElement>(field.menu);
+      const list = menu?.querySelector<HTMLElement>(".pet-ui-select-menu__list");
+
+      if (!select || !menu || !list) {
+        throw new Error(`Expected ${field.label} to mount as a shared select field`);
+      }
+
+      // 行内 label 指向可见 trigger，原生 select 只是 aria-hidden 代理。
+      expect(select.classList.contains("pet-ui-native-select-proxy")).toBe(true);
+      expect(select.getAttribute("aria-hidden")).toBe("true");
+      expect(menu.closest(".pet-action-editor-select-field")?.querySelector("select")).toBe(select);
+      expect(
+        form.querySelector(`[for="${field.triggerId}"]`)?.textContent,
+      ).toContain(field.label);
+
+      const trigger = menu.querySelector<HTMLButtonElement>("[data-select-menu-trigger]");
+      expect(list.hidden).toBe(true);
+
+      trigger?.click();
+      expect(list.hidden).toBe(false);
+      // 展开前走共享的空间拟合：jsdom 无布局，属性被写入即证明接线生效。
+      expect(menu.style.getPropertyValue("--pet-ui-select-menu-list-max-height")).not.toBe("");
+      expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+
+      trigger?.click();
+      expect(list.hidden).toBe(true);
+    }
+  });
 });

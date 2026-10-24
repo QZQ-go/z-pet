@@ -146,6 +146,8 @@ describe('action editor styles contract', () => {
 			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*8px;/,
 		]);
+		// 2026-10-24 缺陷修复：卡片不得用 overflow 裁掉行内共享选择菜单的弹层。
+		expectRuleOmits('.pet-action-editor-create-group-page__block', [/\boverflow\s*:/]);
 		expectRuleContains('.pet-action-editor-create-group-page__field', [
 			/padding:\s*0;/,
 			/border:\s*0;/,
@@ -174,6 +176,11 @@ describe('action editor styles contract', () => {
 			/--pet-ui-select-menu-trigger-height:\s*30px;/,
 			/--pet-ui-select-menu-font-size:\s*13px;/,
 			/--pet-ui-select-menu-trigger-radius:\s*7px;/,
+		]);
+		// 行内选择器位于主滚动域内，下方空间不足时由 JS 切换向上展开。
+		expectRuleContains('.pet-action-editor-create-group-page__select-menu.is-opening-up .pet-ui-select-menu__list', [
+			/top:\s*auto;/,
+			/bottom:\s*calc\(100%\s*\+\s*4px\);/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__duration-control input[type="range"]', [
 			/width:\s*100%;/,

@@ -26,7 +26,6 @@ import {
   resolveActionEditorPickerAppliedItemIdBySrc,
   resolveActionEditorPickerDefaultCurrentItemId,
 } from "./action-editor-picker";
-import { renderSelectMenu } from "./select-menu";
 import { renderActionEditorSelectField } from "./action-editor-select-field";
 
 export interface CustomActionGroupDraft {
@@ -326,6 +325,56 @@ export function renderCustomActionGroupForm({
 			<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-create-group-image-picker-open>替换素材</button>
 		</div>
 	`.trim();
+  // 行内选择器与模板编辑器共用同一形态（ZP-2026-0108 Wave D）：可见 trigger 承接 label，
+  // 隐藏原生代理保留值、选项与 change 链路。
+  const stateGroupField = renderActionEditorSelectField({
+    selectAttributes: 'id="action-editor-create-group-state-group" data-action-editor-create-group-state-group',
+    nativeOptions: stateGroupOptions
+      .map((option) => `
+					<option value="${escapeHtml(option.value)}"${option.value === initialStateGroupId ? " selected" : ""}>${escapeHtml(option.label)}</option>
+				`.trim())
+      .join(""),
+    menuOptions: stateGroupOptions,
+    currentValue: initialStateGroupId,
+    ariaLabel: "归属状态组",
+    menuAttribute: "data-action-editor-create-group-state-group-menu",
+    menuClassName: "pet-action-editor-create-group-page__select-menu",
+    fieldClassName: "pet-action-editor-create-group-page__control-stack",
+    triggerId: "action-editor-create-group-state-group-trigger",
+  });
+  const slotField = renderActionEditorSelectField({
+    selectAttributes: 'id="action-editor-create-group-slot" data-action-editor-create-group-slot',
+    nativeOptions: visibleSlotOptions
+      .map((actionGroup) => `
+					<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
+				`.trim())
+      .join(""),
+    menuOptions: visibleSlotOptions.map((actionGroup) => ({
+      value: actionGroup.slot,
+      label: actionGroup.definition.name,
+    })),
+    currentValue: initialSlot,
+    ariaLabel: "基准动作槽位",
+    menuAttribute: "data-action-editor-create-group-slot-menu",
+    menuClassName: "pet-action-editor-create-group-page__select-menu",
+    fieldClassName: "pet-action-editor-create-group-page__control-stack",
+    triggerId: "action-editor-create-group-slot-trigger",
+  });
+  const templateField = renderActionEditorSelectField({
+    selectAttributes: 'id="action-editor-create-group-template" data-action-editor-create-group-template',
+    nativeOptions: renderCustomActionGroupTemplateOptions(
+      initialSelectedAppliedActionId,
+      actionTemplates,
+    ),
+    menuOptions: templateSelectOptions,
+    currentValue:
+      initialSelectedAppliedActionId ?? templateSelectOptions[0]?.value ?? "",
+    ariaLabel: "动作模板",
+    menuAttribute: "data-action-editor-create-group-template-menu",
+    menuClassName: "pet-action-editor-create-group-page__select-menu",
+    fieldClassName: "pet-action-editor-create-group-page__control-stack",
+    triggerId: "action-editor-create-group-template-trigger",
+  });
   const previewStageMarkup = renderConsolePetStageFrame({
     content: `<span class="pet-action-editor-create-group-page__preview-host" data-action-editor-create-group-preview-host></span>`,
     className: "pet-action-editor-create-group-page__stage",
@@ -384,54 +433,17 @@ export function renderCustomActionGroupForm({
 									<h2>行为身份</h2>
 								</div>
 								<div class="pet-action-editor-create-group-page__block">
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-state-group">
+									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-state-group-trigger">
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">归属状态组</span>
 										</div>
-										<div class="pet-action-editor-create-group-page__control-stack">
-											<select id="action-editor-create-group-state-group" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-state-group aria-hidden="true" tabindex="-1">
-												${stateGroupOptions
-                    .map((option) =>
-                      `
-												<option value="${escapeHtml(option.value)}"${option.value === initialStateGroupId ? " selected" : ""}>${escapeHtml(option.label)}</option>
-											`.trim(),
-                    )
-                    .join("")}
-											</select>
-											${renderSelectMenu({
-                  options: stateGroupOptions,
-                  currentValue: initialStateGroupId,
-                  ariaLabel: "归属状态组",
-                  menuAttribute: "data-action-editor-create-group-state-group-menu",
-                  className: "pet-action-editor-create-group-page__select-menu",
-                })}
-										</div>
+										${stateGroupField}
 									</label>
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot">
+									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot-trigger">
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准动作槽位</span>
 										</div>
-										<div class="pet-action-editor-create-group-page__control-stack">
-											<select id="action-editor-create-group-slot" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-slot aria-hidden="true" tabindex="-1">
-												${visibleSlotOptions
-                    .map((actionGroup) =>
-                      `
-												<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
-											`.trim(),
-                    )
-                    .join("")}
-											</select>
-											${renderSelectMenu({
-                  options: visibleSlotOptions.map((actionGroup) => ({
-                    value: actionGroup.slot,
-                    label: actionGroup.definition.name,
-                  })),
-                  currentValue: initialSlot,
-                  ariaLabel: "基准动作槽位",
-                  menuAttribute: "data-action-editor-create-group-slot-menu",
-                  className: "pet-action-editor-create-group-page__select-menu",
-                })}
-										</div>
+										${slotField}
 									</label>
 								</div>
 							</section>
@@ -441,25 +453,11 @@ export function renderCustomActionGroupForm({
 									<h2>表演参数</h2>
 								</div>
 								<div class="pet-action-editor-create-group-page__block">
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-template">
+									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-template-trigger">
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
 										</div>
-										<div class="pet-action-editor-create-group-page__control-stack">
-											<select id="action-editor-create-group-template" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-template aria-hidden="true" tabindex="-1">
-												${renderCustomActionGroupTemplateOptions(initialSelectedAppliedActionId, actionTemplates)}
-											</select>
-											${renderSelectMenu({
-                  options: templateSelectOptions,
-                  currentValue:
-                    initialSelectedAppliedActionId ??
-                    templateSelectOptions[0]?.value ??
-                    "",
-                  ariaLabel: "动作模板",
-                  menuAttribute: "data-action-editor-create-group-template-menu",
-                  className: "pet-action-editor-create-group-page__select-menu",
-                })}
-										</div>
+										${templateField}
 									</label>
 									${renderActionTemplateAuthoringBlock(initialSlot)}
 									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-duration">

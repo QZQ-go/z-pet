@@ -183,7 +183,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - Preview 与 inspector 之间用间距和各自 surface 边界建立层级，不使用大阴影或额外竖向分隔线。
 - 字段行保持 36px 左右的可扫读密度；长文本用稳定高度、line clamp 或编辑态 textarea，不能把主操作挤出首屏。
 - 编辑态只打开当前对象的可修正字段；复制、重置、校准等低频动作进入 menu、ghost action、disclosure 或独立窗口（`桌宠属性` 的头身分割线校准落在 `高级 → 桌宠交互`，ZP-2026-0140）。
-- `动作编辑`（高级动作编辑卡与素材池 Inspector）的选择器使用共享紧凑选择菜单：隐藏原生 select 只承接值、optgroup 与 change / 保存链路，菜单保留模板候选的分组标题行、空值项（默认待机）与失效模板的禁用展示（原生 `option[disabled]` 与菜单 disabled 行一一对应，trigger 如实显示「不可用：xxx」）；弹层按滚动域与视口可用空间向上展开或限高，提交后焦点回到可见 trigger。创建 / 复制模板表单的基准槽位、播放方式、节奏等低频选择器沿用同一形态（ZP-2026-0108 Wave D）。
+- `动作编辑`（高级动作编辑卡与素材池 Inspector）的选择器使用共享紧凑选择菜单：隐藏原生 select 只承接值、optgroup 与 change / 保存链路，菜单保留模板候选的分组标题行、空值项（默认待机）与失效模板的禁用展示（原生 `option[disabled]` 与菜单 disabled 行一一对应，trigger 如实显示「不可用：xxx」）；弹层按滚动域与视口可用空间向上展开或限高，提交后焦点回到可见 trigger。创建 / 复制模板表单的基准槽位、播放方式、节奏等低频选择器沿用同一形态（ZP-2026-0108 Wave D）。`新增动作` 页的行内选择器（归属状态组 / 基准动作槽位 / 动作模板）同样把行 label 指向可见 trigger，原生 select 只作 `aria-hidden` 代理，并复用同一套弹层空间拟合；承载它们的 hairline block 只由 border 与 background 表达圆角，不得用 `overflow` 裁剪后代弹层，否则列表会被截到卡片剩余高度、末项不可达（2026-10-24 缺陷修复）。
 
 禁止：
 

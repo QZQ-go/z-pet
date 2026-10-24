@@ -148,11 +148,13 @@
   letter-spacing: 0;
 }
 
+/* 2026-10-24 缺陷修复：卡片不能用 overflow 裁后代弹层。此前的 overflow: hidden 把行内共享选择
+   菜单的绝对定位列表截到卡片剩余高度（1100×760 实测 120px 列表只露出 73px，末项不可达，即
+   「下拉列表展不开」）。行本身无底色，圆角只由 border + background 表达，去掉裁剪不改变静态外观。 */
 .pet-action-editor-create-group-page__block {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
   border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
   background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
@@ -242,6 +244,13 @@
   --pet-ui-select-menu-trigger-radius: 7px;
   --pet-ui-select-menu-list-radius: 8px;
   --pet-ui-select-menu-trigger-x-padding: 10px;
+}
+
+/* 弹层位于主滚动域内：下方空间不足时由 JS（fitActionEditorSelectMenu）切换向上展开并限高。
+   行内三个选择器与模板编辑器三个选择器共用本规则；与动作编辑卡 / AI 设置同形。 */
+.pet-action-editor-create-group-page__select-menu.is-opening-up .pet-ui-select-menu__list {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .pet-action-editor-create-group-page__duration-control {
