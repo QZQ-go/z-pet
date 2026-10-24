@@ -15,7 +15,7 @@ Related: ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, ZP-2026-0130
 
 ## 当前交接摘要
 
-2026-10-24 维护者裁决实施方案 A，已全部落地：`catchphrases` 从 schema、sanitize、默认人格判定、prompt 组装、属性页编辑面与只读视图、`.zpet` 导入审阅和复制人设文本中移除；语气字段新增口头禅引导（含样式例外，三档视口已核对）；架构文档、默认模板边界、产品说明与 hatch 作者指南同批回填。无需数据迁移：三套该字段为空，旧值经 sanitize 自愈。代码、测试、构建、文档检查与浏览器视觉核对均已完成，等待维护者在本机应用内确认后收尾。
+2026-10-24 已完成收尾：维护者裁决实施方案 A，并在本机应用内确认效果后把任务移入 `done`。`catchphrases` 从 schema、sanitize、默认人格判定、prompt 组装、属性页编辑面与只读视图、`.zpet` 导入审阅和复制人设文本中移除；语气字段新增口头禅引导（含样式例外，三档视口已核对）；架构文档、默认模板边界、产品说明与 hatch 作者指南同批回填。无需数据迁移：三套该字段为空，旧值经 sanitize 自愈。代码、测试、构建、文档检查与浏览器视觉核对均已完成，交付提交为 `5356e0a9`。
 
 ## 目标
 
@@ -135,5 +135,12 @@ Related: ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, ZP-2026-0130
 - [default-suite-template-and-working-copy.done.md](../../architecture/state/default-suite-template-and-working-copy.done.md)：模板内容代次描述。
 - [AI桌宠个性产品说明.md](../../product/AI桌宠个性产品说明.md)：说话方式一节的字段清单。
 - [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md)：作者判据、映射规则与 sidecar 示例中的字段名。
-- 若最终判定为架构取舍，结论同步到 `docs/KB/decisions/`。
+- KB/decisions：本次是 persona 子域内的字段取舍，结论已回填上述 architecture / product 正文；按 [KB/decisions 口径](../../KB/decisions/README.md)「只有跨越单个子域、需要全局可检索的决策进入本目录」，不新增全局 ADR。
+
+## 收尾记录（2026-10-24）
+
+- 维护者在本机应用内确认效果，任务从 `verifying` 移入 `done`。
+- 交付提交：`5356e0a9` `refactor(persona): 删除独立的 speechStyle.catchphrases 字段 (ZP-2026-0143)`（16 个文件，+184 / −81），已推送到 `origin/dev`。
+- 收尾前复跑门禁：`npm test` 366 文件 / 4879 通过 / 1 跳过；`npm run build`、`npm run docs:check` 通过。
+- 引用同步：三处长期文档链接指向本任务新路径；`npm run docs:index` 重新生成看板。
 +++

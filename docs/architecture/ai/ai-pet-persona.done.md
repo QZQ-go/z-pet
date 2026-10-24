@@ -46,7 +46,7 @@ AI persona 相关数据按三层归属拆分。
 
 2026-10-23 起 `identity.species` / `identity.role` / `soul.boundaries` / `behaviorHints` 已从 schema 删除（[ZP-2026-0138](../../tasks/doing/ZP-2026-0138-persona-editor-field-alignment.md)）：物种与角色并入身份简介；系统级约束由宿主 prompt 承担，角色特有约束写进 `coreTraits`；`behaviorHints` 从未进入 prompt 且无运行时消费者，情绪与动作偏好归动作编辑，回复长短归模型与宿主参数。
 
-2026-10-24 起 `speechStyle.catchphrases` 已从 schema 与默认编辑面删除（[ZP-2026-0143](../../tasks/verifying/ZP-2026-0143-remove-persona-catchphrases.md)）：三套桌宠该字段均为空，具体措辞样本由作者产出的 `exampleLines` 承担，口头禅写进 `tone` 描述即可；删除不需要数据迁移，旧包与旧备份里残留的该字段由 sanitize 静默丢弃。属性页因此从 5 块 / 8 个输入收敛为 5 块 / 7 个输入。
+2026-10-24 起 `speechStyle.catchphrases` 已从 schema 与默认编辑面删除（[ZP-2026-0143](../../tasks/done/ZP-2026-0143-remove-persona-catchphrases.md)）：三套桌宠该字段均为空，具体措辞样本由作者产出的 `exampleLines` 承担，口头禅写进 `tone` 描述即可；删除不需要数据迁移，旧包与旧备份里残留的该字段由 sanitize 静默丢弃。属性页因此从 5 块 / 8 个输入收敛为 5 块 / 7 个输入。
 
 这些字段共同定义“这只桌宠是谁、如何回应用户”。它们属于 suite data，不属于 app-scoped provider settings。
 

@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0143](./verifying/ZP-2026-0143-remove-persona-catchphrases.md) | 删除 persona 的独立口癖字段（speechStyle.catchphrases） | 2026-10-24 |
 | [ZP-2026-0131](./verifying/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-10-19 |
 | [ZP-2026-0125](./verifying/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-18 |
 | [ZP-2026-0128](./verifying/ZP-2026-0128-pi-sdk-upgrade.md) | Pi SDK 升级至 1.3.0 | 2026-10-18 |
@@ -70,6 +69,7 @@
 | --- | --- | --- |
 | [ZP-2026-0139](./done/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-24 |
 | [ZP-2026-0140](./done/ZP-2026-0140-traits-preview-retirement-divider-to-advanced.md) | 桌宠属性页去预览框并把分割线校准迁入高级页 | 2026-10-24 |
+| [ZP-2026-0143](./done/ZP-2026-0143-remove-persona-catchphrases.md) | 删除 persona 的独立口癖字段（speechStyle.catchphrases） | 2026-10-24 |
 | [ZP-2026-0135](./done/ZP-2026-0135-companion-conversation-relevance.md) | 桌宠自然提及规则与双角色试验 | 2026-10-23 |
 | [ZP-2026-0136](./done/ZP-2026-0136-suite-scoped-chat-history-visibility.md) | 聊天会话列表与搜索按套组隔离 | 2026-10-23 |
 | [ZP-2026-0137](./done/ZP-2026-0137-skill-index-quota-and-description-budget.md) | Skill 自动索引名额分配与描述预算调整 | 2026-10-23 |
