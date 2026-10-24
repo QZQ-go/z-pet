@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { mountPetConsoleApp } from "./app";
 import * as avatarCropDialog from "./avatar-crop-dialog";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
@@ -279,7 +280,9 @@ describe("traits-panel", () => {
 			'[data-traits-read-value="coreTraits"]',
 		);
 		expect(soulValue?.textContent).not.toMatch(/\.\.\.$/u);
-		expect(soulValue?.textContent).toContain("先给有用结论");
+		// 绑定默认人格本身，而不是某句固定文案：内容重做时不应顺手改坏只读视图的断言。
+		const defaultTraits = createDefaultPetAiPersona().soul.coreTraits;
+		expect(soulValue?.textContent).toContain(defaultTraits[defaultTraits.length - 1]);
 		expect(soulValue?.classList.contains(
 			"pet-console-traits-read__value--clamped",
 		)).toBe(false);

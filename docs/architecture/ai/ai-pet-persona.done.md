@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-23（补充宿主对话相关性规则与角色资料归属）
-> Verified: 2026-10-23
+> 最后更新：2026-10-24（内置默认人格与作者角色统一判据，模板推进到 v3）
+> Verified: 2026-10-24
 > Code-Anchor: `src/ai/pet-ai-persona.ts#sanitizePetAiPersona`
 > Code-Anchor: `src/ai/pet-ai-persona.ts#createPortablePetAiPersona`
 > 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
@@ -90,6 +90,8 @@ Persona assembly、suite export、runtime event、日志和控制台普通状态
 这些输入与上游字段一一对应：一个输入只写一个字段，保存不再把多层字段拼成一段文本再反推。作者产出的 `speechStyle.exampleLines` 不进入默认编辑面，只在属性页的只读折叠区展示并继续注入 prompt。所有字段都保留长度/条数上限，编辑面在超限时拒绝保存并就地报错，`sanitizePetAiPersona` 的截断只作为导入与历史数据的最后防线。
 
 作者应把 identity brief 用于回答“这只桌宠是谁”，把 `soul.coreTraits` 用于少量稳定、可观察的默认行为，而不是把它写成背景事实清单。每个偏好应只有一个主要运行时归属：会影响日常选择、反应或关系的偏好可以保留在 persona；具体经历或世界设定放在 lore 中按话题召回。不要在 persona 与 lore 中重复铺陈同一偏好；证据账本可以继续保留来源事实。也不要把所有偏好都移出 persona，否则角色只剩语气、缺少能影响回应的独特倾向。
+
+同一套判据约束内置默认人格，它不是例外：[`createDefaultPetAiPersona()`](../../../src/ai/pet-ai-persona.ts) 的身份简介只写“是谁、什么样子”，关系与称呼归 `soul.relationshipToUser`，`coreTraits` 写可观察倾向，`catchphrases` 为空，示例台词示范默认桌宠自己的措辞（口癖最多出现一次）而不是宿主通用的问候、共情或理事情模板。默认人格内容变更属于 System Suite Template 的内容代次变化，需要推进 [模板版本](../../../src/state/pet-preferences-types.ts) 并在 [默认套组模板边界](../state/default-suite-template-and-working-copy.done.md) 记录差异；已安装的 working suite 不会被静默改写（见 [ZP-2026-0142](../../tasks/doing/ZP-2026-0142-default-pet-persona-alignment.md)）。
 
 架构概念如下：
 

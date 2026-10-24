@@ -4,10 +4,10 @@ Priority: P1
 Title: 桌宠属性页字段对齐与 persona 字段清理
 Owner: qzq
 Created: 2026-10-23
-Updated: 2026-10-23
+Updated: 2026-10-24
 Scope: persona, console-ui, schema-cleanup, character-authoring
 Source: 2026-10-23 产品讨论：属性页输入结构与桌宠上下文结构对齐
-Related: ZP-2026-0135, ZP-2026-0130
+Related: ZP-2026-0135, ZP-2026-0130, ZP-2026-0141
 
 # 桌宠属性页字段对齐与 persona 字段清理
 
@@ -75,11 +75,11 @@ Related: ZP-2026-0135, ZP-2026-0130
 - 私人原文不入 Git；实施时从目标机器 canonical `state/preferences.json` 读取，迁移前备份 `state/`（schema 删除不可逆）。语义迁移只依赖打包源与 canonical 字段，不需要读取角色正文以外的材料。
 - 迁移走受控提交（同 ZP-2026-0135 的做法：Rust `PreferencesStore::commit` 离线事务 + 读回确认），不要直接编辑 canonical JSON——store 有 revision / watermark 与 CAS，手改会被运行中的实例覆盖或被拒。
 - 迁移必须与字段删除**同一批落地**：`sanitizePetAiPersona` 一旦不再接受 `boundaries`，其后任何一次写盘都会永久丢掉该字段，分两次提交会漏内容。
-- 迁移与验收在 mbp 执行；mymac 的 canonical 仍有同一批字段，若要在那台机器同样生效，需按同一脚本各自执行或重新导入清理后的包。
+- 迁移与验收在 mbp 执行；mymac 的 canonical 仍有同一批字段，若要在那台机器同样生效，需按同一脚本各自执行或重新导入清理后的包。**2026-10-24 更新**：mymac 已由 [ZP-2026-0142](ZP-2026-0142-default-pet-persona-alignment.md) 按同一受控提交路径迁完。
 
 ## 需要一并处理的内容质量
 
-`exampleLines` 字段保留。原先记录的「6 条标志性台词（含战斗口号）」来自 2026-09-24 / 10-01 的 NAS 旧包；ZP-2026-0135 的调优已把打包源推进到 1.1.2，两个角色各 4 条日常样例（流萤 11 / 23 / 19 / 25 字，甘雨 12 / 20 / 21 / 19 字），`catchphrases` 同时清空，mbp 导入的就是这一版。本项因此从「待清理内容」变成「锁定导入来源」：唯一合法来源是 [local/zpet-restore-1.1.2/](../../../local/zpet-restore-1.1.2)（v1.1.2，4 条样例、`catchphrases` 0、`memorySummary` 0）。同机另有两处 6 条样例的旧包：`local/` 根目录的 `Q版流萤.zpet` / `Q版流萤-lore.zpet`（v1.1.1）与 [local/zpet-archive-do-not-import/zpet-restore/](../../../local/zpet-archive-do-not-import/zpet-restore)（v1.1.0 / v1.1.1，含 26 / 28 字私人 `memorySummary`）；导入它们会把已清理内容回退并把私人记忆带回。建议实现前把这两处移入归档目录或改名标注为不可导入，避免顺手点错。实施第一步即执行该归档，验收项见下。字段保留与内容清理仍是两件事，本任务负责前者，后者已由 1.1.2 打包源承担。
+`exampleLines` 字段保留。原先记录的「6 条标志性台词（含战斗口号）」来自 2026-09-24 / 10-01 的 NAS 旧包；ZP-2026-0135 的调优已把打包源推进到 1.1.2，两个角色各 4 条日常样例（流萤 11 / 23 / 19 / 25 字，甘雨 12 / 20 / 21 / 19 字），`catchphrases` 同时清空，mbp 导入的就是这一版。本项因此从「待清理内容」变成「锁定导入来源」：唯一合法来源是 [local/zpet-restore-1.1.2/](../../../local/zpet-restore-1.1.2)（v1.1.2，4 条样例、`catchphrases` 0、`memorySummary` 0）。同机另有两处 6 条样例的旧包：`local/` 根目录的 `Q版流萤.zpet` / `Q版流萤-lore.zpet`（v1.1.1）与 [local/zpet-archive-do-not-import/zpet-restore/](../../../local/zpet-archive-do-not-import/zpet-restore)（v1.1.0 / v1.1.1，含 26 / 28 字私人 `memorySummary`）；导入它们会把已清理内容回退并把私人记忆带回。建议实现前把这两处移入归档目录或改名标注为不可导入，避免顺手点错。实施第一步即执行该归档，验收项见下。字段保留与内容清理仍是两件事，本任务负责前者，后者已由 1.1.2 打包源承担。**2026-10-24 更新**：1.1.2 的 4 条示例已被 [ZP-2026-0141](ZP-2026-0141-persona-example-lines-content-rework.md) 重做为各 6 条并锁定到 1.1.3，本节「唯一合法导入来源是 1.1.2」的描述随之失效，导入来源以 0141 与打包源当前版本为准。
 
 ## 文档回填清单
 
@@ -91,7 +91,7 @@ Related: ZP-2026-0135, ZP-2026-0130
 | `docs/architecture/ai/character-context-sidecar.done.md` | 27 行仍把 `boundaries` 当作者折入目标（「折入 `coreTraits` / `boundaries`」） | **待实现落地后同批回填**：字段删除后这里只能折入 `coreTraits` |
 | `src-tauri/resources/skills/hatch-pet/references/character-context.md` | 15 / 46 行正文仍把 boundaries 列为 persona 组成（136 / 137 行映射规则已更新） | **待实现落地后同批回填** |
 
-外部打包源（不在本仓库）：1.1.2 的 `characters/*.json` 与 Node `CHARACTER_CONFIGS` 仍产出这四个字段，字段删除后这些值会在导入 sanitize 时被静默丢弃；是否需要同步清理打包配置，另行决定，不阻塞本任务。
+外部打包源（不在本仓库）：1.1.2 的 `characters/*.json` 与 Node `CHARACTER_CONFIGS` 仍产出这四个字段，字段删除后这些值会在导入 sanitize 时被静默丢弃；是否需要同步清理打包配置，另行决定，不阻塞本任务。**2026-10-24 更新**：该项已由 [ZP-2026-0141](ZP-2026-0141-persona-example-lines-content-rework.md) 完成——两处源已删除这四个字段，`shortDescription` / `tone` 对齐到已安装 canonical 的合并值，版本推进到 1.1.3。
 
 ## 验收标准
 
@@ -100,7 +100,7 @@ Related: ZP-2026-0135, ZP-2026-0130
 - [x] 流萤与甘雨两个套组的内容迁移完成（`species` / `role` → 身份简介，`boundaries` → 语气），均可在新位置读到，无内容丢失。
 - [x] `exampleLines` 仍按 `## Speech Style` 语义注入；用户侧属性页折叠区只读可见，且该折叠区不参与草稿与保存路径。
 - [x] 超限拒绝保存：输入保留 + 就地报错 + 不写盘；恢复合法后自动提交；退出编辑模式时非法草稿回滚为已持久化值。
-- [ ] 导入来源锁定为 1.1.2 内容（两个角色各 4 条日常样例、`catchphrases` 为空）；本次核实只测了条目数与长度，是否仍含标志性名词需在实现时人工确认正文。
+- [x] 导入来源与示例内容：1.1.2 的 4 条日常样例已由 [ZP-2026-0141](ZP-2026-0141-persona-example-lines-content-rework.md) 重做为各 6 条并锁定 1.1.3。本任务只负责字段保留，示例正文的复核与真实模型验收移交该任务。
 - [x] `npm test`（365 文件 / 4864 通过 / 1 既有跳过）、`npm run build`、`npm run docs:check`、`git diff --check` 通过。
 - [ ] 属性页在 1100×760 / 820×620 / 560×420 完成视觉与溢出核对（含折叠区展开态与错误提示）。
 - [x] 回滚：迁移前备份目标机 `state/`（含 `preferences.json` 与资产索引）；字段删除不可逆，需在实现前确认备份可用。
@@ -120,7 +120,7 @@ Related: ZP-2026-0135, ZP-2026-0130
 - 迁移走控制提交：临时 `#[ignore]` 测试调用 `PreferencesStore::commit` 逐套组 CAS 提交（`kind: suite-field`，operationId `zp-2026-0138-persona-fields:<suiteId>`），revision 3 → 6；完成后删除该临时入口，未进入提交。迁移前 canonical 结构：流萤 shortDescription 50 / tone 37 / boundaries 1，甘雨 shortDescription 49 / tone 46 / boundaries 2；迁移后 84 / 65 与 81 / 84，`exampleLines` 各 4 条与关系字段原样保留。
 - 代码：`pet-ai-persona.ts` 删除四个字段并导出 `PET_AI_PERSONA_LIMITS`（编辑器与 sanitize 同源）、`isDefaultPetAiPersona` 改为逐字段比较默认人格；`console/persona.ts` 换成 8 字段草稿、5 块编辑面、只读折叠区与 `validatePetTraitsDraft`；`console/traits-panel.ts` 逐键校验、IME 期间不提交、退出编辑模式时回滚非法草稿；`console/suite-panel.ts` 的包内人格摘要改为按字段展示。
 - 默认人格同步去掉前缀式折入（原 `coreTraits` 里的「与用户关系 / 说话风格 / 口癖 / 示例」改为真实字段），否则默认人格自己就会触发 `isDefaultPetAiPersona` 误判。
-- 未做：mymac 的 canonical 未迁移（需在那台机器重复同一脚本或重新导入清理后的包）；该机 dev 实例在实施前已停止，验证后需重启。
+- 未做：mymac 的 canonical 未迁移（需在那台机器重复同一脚本或重新导入清理后的包）；该机 dev 实例在实施前已停止，验证后需重启。**2026-10-24 更新**：mymac 的 canonical 已由 [ZP-2026-0142](ZP-2026-0142-default-pet-persona-alignment.md) 的受控提交迁完（`species` / `role` 并入身份简介、`boundaries` 改写进语气，revision 59 → 60）；该机代码 checkout 仍停在 0138 之前，需另行同步。
 
 ## 证据
 

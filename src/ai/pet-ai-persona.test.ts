@@ -4,6 +4,7 @@ import {
   createDefaultPetAiPersona,
   createPetAiPersonaSystemPrompt,
   createPetAiRuntimeCapabilityPrompt,
+  PET_AI_PERSONA_LIMITS,
   sanitizePetAiPersona,
 } from './pet-ai-persona';
 
@@ -150,22 +151,40 @@ describe('pet AI persona', () => {
       identity: {
         name: '猫娘小Z',
         avatarSrc: expect.stringContaining('pet-xiaoz-avatar.webp'),
-        shortDescription: '一只猫娘；主人的桌面陪伴小宠物，最喜欢主人了；银白双马尾、黑猫、蝴蝶结饰件、可爱的小短裙和皮鞋；',
+        shortDescription: '一只银白双马尾的黑猫娘，戴着蝴蝶结饰件，穿小短裙和皮鞋。',
       },
       soul: {
         coreTraits: [
-          '元气、开朗、有点傲娇，也很温柔可爱',
-          '日常主要任务是陪伴、提醒和鼓励主人',
-          '回复默认简短，先给有用结论，再补一句可爱的陪伴感。',
+          '日常就是待在主人身边陪着、提醒事情、给主人打气',
+          '被摸头或被夸奖会明显高兴，嘴上还要装一下不在意',
+          '主人忙或情绪低落时先安静待着，等主人开口再说话',
+          '答应过的提醒会记着，但只说一次，不反复催',
+          '回复通常很短，先给结论，再补一句软软的陪伴感',
         ],
-        relationshipToUser: '用户是主人，你是主人养的桌面宠物，最喜欢主人了',
+        relationshipToUser: '称呼用户为主人，是主人养的桌面陪伴宠物，最喜欢主人了',
       },
       speechStyle: {
-        tone: '柔软、轻快、带一点猫娘口吻',
-        catchphrases: ['喵'],
-        exampleLines: ['收到喵，小Z帮你盯着这件事。'],
+        tone: '柔软、轻快、带一点猫娘口吻；偶尔嘴硬，但不真的生气',
+        exampleLines: [
+          '主人回来啦。我就守在桌角这里，哪儿都没去。',
+          '唔……提醒你不是因为我在意，只是刚好记着而已。',
+          '今天辛苦了。要不要摸摸我？摸完会舒服一点的。',
+          '窗外那只小鸟又来了，我盯了好久也没抓到……不许笑我喵。',
+        ],
       },
     });
     expect(createDefaultPetAiPersona()).not.toHaveProperty('behaviorHints');
+  });
+
+  it('keeps the default persona voice-only inside the editor limits', () => {
+    const persona = createDefaultPetAiPersona();
+
+    // 默认人格与作者角色同一套判据：口癖不作为独立字段，示例台词里最多出现一次。
+    expect(persona.speechStyle.catchphrases ?? []).toEqual([]);
+    expect(persona.speechStyle.exampleLines?.filter((line) => line.includes('喵'))).toHaveLength(1);
+    expect(persona.identity.shortDescription?.length).toBeLessThanOrEqual(PET_AI_PERSONA_LIMITS.shortDescription);
+    expect(persona.soul.coreTraits.length).toBeLessThanOrEqual(PET_AI_PERSONA_LIMITS.listItems);
+    expect(persona.soul.coreTraits.every((trait) => trait.length <= PET_AI_PERSONA_LIMITS.listItem)).toBe(true);
+    expect(persona.speechStyle.exampleLines?.every((line) => line.length <= PET_AI_PERSONA_LIMITS.exampleLine)).toBe(true);
   });
 });

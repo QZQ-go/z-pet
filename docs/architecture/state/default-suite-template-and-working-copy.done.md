@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-13
+> 最后更新：2026-10-24（模板内容代次推进到 v3：默认 persona 重做）
 > 更新触发：默认桌宠可编辑体验、系统内置套组保护、恢复默认、suite provenance / policy 或 System Registry seed 规则变化
 
 ## 职责
@@ -244,7 +244,9 @@ System Suite Template
 
 这保证用户创作不被升级破坏，同时又允许官方默认体验继续演进。
 
-当前系统默认模板版本为 v2。v2 的差异是系统默认 `template-seeded` working suite 应默认启用本地聊天思考反馈入口：`ai.presence.thinking -> feedback-thinking`。为了修复 v1 默认套组曾经保存为禁用状态的情况，preferences sanitize 会仅对旧版本 `default-suite` / `default-pet` 的 template-seeded working suite 做一次兼容 backfill：当 `ai.presence.thinking` 为 `null` 且 `feedback-thinking` 动作组存在时，恢复为 `feedback-thinking` 并把 provenance 提升到当前模板版本。用户自建套组、导入套组和当前版本模板套组仍然保留用户显式禁用或重定向的触发绑定。
+当前系统默认模板版本为 v3。v3 的差异是模板携带的默认 persona 按 [ZP-2026-0142](../../tasks/doing/ZP-2026-0142-default-pet-persona-alignment.md) 重做：身份简介只写是谁与外貌，关系与称呼归 `soul.relationshipToUser`，`coreTraits` 改为可观察倾向，`speechStyle.catchphrases` 清空，示例台词改为 4 条默认桌宠自己的措辞。与 v2 一致，版本只声明模板内容代次：已存在的 working suite 不被静默改写（两台机器的默认套组由该任务的受控提交迁移并把 provenance 提升到 v3），`getBackupSuites` / `findBundledDefaultSuites` 的「原样内置桌宠」判定因此只对当前版本且内容一致的套组成立。
+
+v2 的差异是系统默认 `template-seeded` working suite 应默认启用本地聊天思考反馈入口：`ai.presence.thinking -> feedback-thinking`。为了修复 v1 默认套组曾经保存为禁用状态的情况，preferences sanitize 会仅对旧版本 `default-suite` / `default-pet` 的 template-seeded working suite 做一次兼容 backfill：当 `ai.presence.thinking` 为 `null` 且 `feedback-thinking` 动作组存在时，恢复为 `feedback-thinking` 并把 provenance 提升到当前模板版本。用户自建套组、导入套组和当前版本模板套组仍然保留用户显式禁用或重定向的触发绑定。
 
 ## 与其他边界的关系
 

@@ -288,7 +288,10 @@ export const MAX_REST_DURATION_MS = 20_000;
 export const DEFAULT_PET_SUITE_ID = 'default-suite';
 export const DEFAULT_PET_SUITE_NAME = '猫娘小Z';
 export const DEFAULT_SYSTEM_SUITE_TEMPLATE_ID = 'default-pet';
-export const DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION = 2;
+// v3 的差异是模板携带的默认 persona 按 ZP-2026-0142 重做（身份只写是谁与外貌、关系独立、
+// coreTraits 改可观察倾向、口癖清空、示例台词 4 条）。与 v2 一样，版本只声明模板内容代次；
+// 已存在的 working suite 不会被静默改写，需要显式迁移或用户执行恢复默认。
+export const DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION = 3;
 export const PREFERENCES_KEY = 'z-pet:preferences';
 
 export const SUPPORTED_PET_VISUAL_SLOTS = [
