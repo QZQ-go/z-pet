@@ -945,7 +945,7 @@ button.pet-action-workflow__node:focus-visible {
 .pet-action-workflow__node--action .pet-action-workflow__node-cover--empty {
 	display: block;
 	border-style: dashed;
-	background: var(--pet-ui-surface-soft);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__preview-empty {

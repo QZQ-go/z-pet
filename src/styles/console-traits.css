@@ -6,7 +6,7 @@
   aspect-ratio: 1;
   object-fit: cover;
   border: 1px solid color-mix(in srgb, var(--pet-ui-text) 10%, transparent);
-  background: var(--pet-ui-surface-strong);
+  background: var(--pet-ui-surface-media-stage);
   box-shadow: none;
 }
 
@@ -33,13 +33,6 @@
 .pet-console-traits-avatar-editor__blank {
   width: 48px;
   border-radius: 8px;
-}
-
-.pet-console-traits-inspector__avatar-blank,
-.pet-console-traits-avatar-editor__blank {
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--pet-ui-text) 4.5%, transparent), color-mix(in srgb, var(--pet-ui-text) 1.5%, transparent)),
-    var(--pet-ui-surface-strong);
 }
 
 .pet-console-traits-inspector__avatar img[hidden],
