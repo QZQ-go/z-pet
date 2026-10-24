@@ -504,6 +504,45 @@ fn chat_image_requests_route_only_on_migrated_ag_presets() {
 }
 
 #[test]
+fn request_keeps_each_frontend_system_block_in_order() {
+    // ZP-2026-0149.1: the WebView sends one system message per retained block
+    // (persona, lore, Skill index, explicit guide). Native projection must keep
+    // every block in order instead of collapsing them.
+    let value: Value = serde_json::from_slice(
+        &anthropic_request_with_messages(vec![
+            AiTextOnlyChatMessage {
+                role: "system".into(),
+                content: "persona block".into(),
+                parts: Vec::new(),
+            },
+            AiTextOnlyChatMessage {
+                role: "system".into(),
+                content: "lore block".into(),
+                parts: Vec::new(),
+            },
+            AiTextOnlyChatMessage {
+                role: "system".into(),
+                content: "skill guide block".into(),
+                parts: Vec::new(),
+            },
+            message("你好"),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        value["messages"],
+        json!([
+            {"role": "system", "content": "persona block"},
+            {"role": "system", "content": "lore block"},
+            {"role": "system", "content": "skill guide block"},
+            {"role": "user", "content": "你好"}
+        ])
+    );
+}
+
+#[test]
 fn request_projects_image_parts_into_the_worker_contract() {
     let mut captioned = image_user_message(vec![
         AiChatMessagePart::Text {

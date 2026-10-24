@@ -76,6 +76,36 @@ describe("Pi executor", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("joins every frontend system block in order before the conversation history", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const systemMessages = body.messages.filter((message) => message.role === "system");
+      expect(systemMessages).toHaveLength(1);
+      const prompt = systemMessages[0].content;
+      // ZP-2026-0149.1: each retained block keeps its own boundary and order;
+      // capability text still follows the WebView's persona and Skill blocks.
+      expect(prompt.indexOf("Persona block")).toBeLessThan(prompt.indexOf("Skill guide block"));
+      expect(prompt.indexOf("Skill guide block")).toBeLessThan(prompt.indexOf("The host provides read, write, edit"));
+      expect(prompt).toContain("END Z-PET SKILL GUIDE");
+      expect(body.messages.filter((message) => message.role !== "system").map((message) => message.content))
+        .toEqual(["Earlier", "History", "Hello"]);
+      return response(delta("Hi") + done);
+    });
+    const result = await runTurn({
+      ...toolInput(),
+      messages: [
+        { role: "system", content: "Persona block" },
+        { role: "system", content: "BEGIN Z-PET SKILL GUIDE\nSkill guide block\nEND Z-PET SKILL GUIDE" },
+        { role: "user", content: "Earlier" },
+        { role: "assistant", content: "History" },
+        { role: "user", content: "Hello" },
+      ],
+    }, () => {}, { fetchImpl, executeTool: async () => ({ ok: true, code: "created", bytes: 5 }) });
+
+    expect(result).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("passes a bounded request-level output budget to the Pi provider", async () => {
     const fetchImpl = vi.fn(async (_url, init) => {
       expect(JSON.parse(init.body).max_tokens).toBe(16);
