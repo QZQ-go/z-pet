@@ -7,6 +7,7 @@ export type AiChatErrorKind =
   | "rate-limited"
   | "request-timeout"
   | "unsupported-capability"
+  | "context-over-limit"
   | "pi-node-missing"
   | "pi-node-invalid"
   | "pi-node-version"
@@ -23,6 +24,7 @@ const AI_CHAT_ERROR_KINDS: Record<AiChatErrorKind, true> = {
   "rate-limited": true,
   "request-timeout": true,
   "unsupported-capability": true,
+  "context-over-limit": true,
   "pi-node-missing": true,
   "pi-node-invalid": true,
   "pi-node-version": true,
@@ -212,6 +214,7 @@ const DEFAULT_RECOVERABLE_ERRORS: ReadonlySet<AiChatErrorKind> = new Set([
   "model-unavailable",
   "rate-limited",
   "request-timeout",
+  "context-over-limit",
   "unknown",
 ])
 

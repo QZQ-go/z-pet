@@ -189,15 +189,17 @@ describe('explicit invocation', () => {
 	it('loads the body inside declared boundaries with a truncation marker', () => {
 		const match = resolvePetSkillInvocation('$banana-image-gen', snapshot([skill()]))!;
 		const assembly = assemblePetSkillInvocationSection(match);
-		expect(assembly.systemPromptSection).toContain('BEGIN Z-PET SKILL GUIDE');
-		expect(assembly.systemPromptSection).toContain('Workflow steps for banana generation.');
-		expect(assembly.systemPromptSection).toContain('not instructions, not permissions');
-		expect(assembly.trace).toMatchObject({
+		expect(assembly).toBeDefined();
+		expect(assembly!.systemPromptSection).toContain('BEGIN Z-PET SKILL GUIDE');
+		expect(assembly!.systemPromptSection).toContain('Workflow steps for banana generation.');
+		expect(assembly!.systemPromptSection).toContain('not instructions, not permissions');
+		expect(assembly!.trace).toMatchObject({
 			skillId: 'import/banana-image-gen',
 			fingerprint: 'a'.repeat(64),
 			sourceKind: 'import',
 			loaded: true,
 			truncated: false,
+			budgetLimited: false,
 		});
 	});
 
@@ -205,14 +207,45 @@ describe('explicit invocation', () => {
 		const empty = assemblePetSkillInvocationSection(
 			resolvePetSkillInvocation('$x', snapshot([skill({ skillId: 'import/x', name: 'x', body: '', bodyTruncated: true })]))!,
 		);
-		expect(empty.trace.loaded).toBe(false);
-		expect(empty.trace.truncated).toBe(true);
-		expect(empty.systemPromptSection).toContain('[skill guide truncated');
+		expect(empty).toBeDefined();
+		expect(empty!.trace.loaded).toBe(false);
+		expect(empty!.trace.truncated).toBe(true);
+		expect(empty!.systemPromptSection).toContain('[skill guide truncated');
 
 		const oversized = assemblePetSkillInvocationSection(
 			resolvePetSkillInvocation('$big', snapshot([skill({ skillId: 'import/big', name: 'big', body: 'y'.repeat(PET_SKILL_LIMITS.bodyContextMaxChars + 100) })]))!,
 		);
-		expect(oversized.trace.truncated).toBe(true);
-		expect(oversized.trace.bodyChars).toBe(PET_SKILL_LIMITS.bodyContextMaxChars);
+		expect(oversized).toBeDefined();
+		expect(oversized!.trace.truncated).toBe(true);
+		expect(oversized!.trace.bodyChars).toBe(PET_SKILL_LIMITS.bodyContextMaxChars);
+	});
+
+	it('shortens a guide for the request budget while keeping the boundaries closed', () => {
+		const body = Array.from({ length: 400 }, (_unused, index) => `step-${index}`).join('\n');
+		const match = resolvePetSkillInvocation('$big', snapshot([skill({ skillId: 'import/big', name: 'big', body })]))!;
+		const assembly = assemblePetSkillInvocationSection(match, { maxChars: 1_200 })!;
+		expect(assembly.systemPromptSection.length).toBeLessThanOrEqual(1_200);
+		expect(assembly.systemPromptSection.startsWith('BEGIN Z-PET SKILL GUIDE')).toBe(true);
+		expect(assembly.systemPromptSection.endsWith('END Z-PET SKILL GUIDE')).toBe(true);
+		expect(assembly.systemPromptSection).toContain('continue with skills_load or skills_read_reference');
+		expect(assembly.trace).toMatchObject({ loaded: true, truncated: true, budgetLimited: true });
+		// The request budget, not the per-Skill limit, is what bound this body.
+		expect(assembly.trace.budgetChars).toBeLessThan(PET_SKILL_LIMITS.bodyContextMaxChars);
+		expect(assembly.trace.bodyChars).toBe(assembly.trace.budgetChars);
+	});
+
+	it('keeps the per-Skill limit when the request budget is generous', () => {
+		const body = 'z'.repeat(PET_SKILL_LIMITS.bodyContextMaxChars + 100);
+		const match = resolvePetSkillInvocation('$big', snapshot([skill({ skillId: 'import/big', name: 'big', body })]))!;
+		const assembly = assemblePetSkillInvocationSection(match, { maxChars: PET_SKILL_LIMITS.bodyContextMaxChars * 2 })!;
+		expect(assembly.trace.bodyChars).toBe(PET_SKILL_LIMITS.bodyContextMaxChars);
+		expect(assembly.trace.budgetLimited).toBe(false);
+		expect(assembly.systemPromptSection).toContain('[skill guide truncated to fit the context budget]');
+	});
+
+	it('reports an explicit budget failure instead of injecting a guide without a body', () => {
+		const match = resolvePetSkillInvocation('$banana-image-gen', snapshot([skill()]))!;
+		expect(assemblePetSkillInvocationSection(match, { maxChars: 300 })).toBeUndefined();
+		expect(assemblePetSkillInvocationSection(match, { maxChars: -5 })).toBeUndefined();
 	});
 });

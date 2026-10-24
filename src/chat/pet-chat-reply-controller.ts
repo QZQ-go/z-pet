@@ -517,7 +517,9 @@ export function createPetChatReplyController({
 			let reportedBudget: ConversationContextBudget | undefined;
 			const reportContextBudget = (budget: ConversationContextBudget) => {
 				if (!isCurrentRun(run) || runController.signal.aborted) return;
-				const combined = budget === 'full' ? projection.contextBudget : budget;
+				const combined = budget === 'over-limit' || projection.contextBudget === 'over-limit'
+					? 'over-limit'
+					: budget === 'full' ? projection.contextBudget : budget;
 				if (reportedBudget === combined) return;
 				reportedBudget = combined;
 				onContextBudget?.(session, messageId, combined);

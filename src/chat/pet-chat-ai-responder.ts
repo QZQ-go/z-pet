@@ -1,4 +1,5 @@
 import { type AiCredentialRef, type AiCredentialStore } from '../ai/ai-credential-store';
+import type { AiChatEvent } from '../ai/ai-chat-events';
 import type { AiChatMessage, AiChatStreamMessage, AiTextStreamRunner } from '../ai/ai-gateway';
 import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-service';
 import { createCompanionAgentBridge } from '../ai/companion-agent-bridge';
@@ -30,11 +31,14 @@ import {
   assemblePetSkillMetadataSection,
   assemblePetSkillInvocationSection,
   resolvePetSkillInvocation,
+  type PetSkillInvocationAssembly,
+  type PetSkillMetadataAssembly,
 } from '../skills/pet-skill-chat-assembly';
 import type { PetChatSkillsSnapshot } from '../skills/pet-skill-contract';
 import type { PetChatResponder } from './pet-chat-app';
 import {
 	assembleAiContextMessages,
+	getAiMessageSize,
 	MAX_AI_CONTEXT_CHARS,
 	MAX_AI_CONTEXT_MESSAGES,
 	MAX_AI_CONTEXT_SUMMARY_CHARS,
@@ -119,96 +123,210 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
   return (responderInput) => {
     const conversationId = responderInput.conversationId ?? createId();
     const messageId = responderInput.messageId ?? createId();
-    let systemPrompt = personaSnapshot && hasPetAiPersonaContext(personaSnapshot)
-      ? createPetAiPersonaSystemPrompt(personaSnapshot)
-      : createPetAiRuntimeCapabilityPrompt();
+    const traceId = responderInput.traceId ?? `chat:${conversationId}:${messageId}`;
+    const appendTrace = responderInput.appendTrace;
+    // Fixed-order system blocks. The persona block carries the host rules and is
+    // retained whole for this turn; lore excerpts and Skill metadata are optional
+    // and keep their boundaries only while recent conversation still fits. An
+    // explicitly invoked guide is required for this turn and is shortened with a
+    // visible marker before history gives way.
+    const systemBlocks: AiChatStreamMessage[] = [];
+    // Internal non-character requests supply their own instructions and never
+    // receive the pet conversation rules.
+    if (!input.suppressPersona) {
+      const personaPrompt = personaSnapshot && hasPetAiPersonaContext(personaSnapshot)
+        ? createPetAiPersonaSystemPrompt(personaSnapshot)
+        : createPetAiRuntimeCapabilityPrompt();
+      systemBlocks.push(createSystemAiChatMessage(personaPrompt));
+    }
+    const personaBlockChars = systemBlocks.length > 0 ? getAiMessageSize(systemBlocks[0]) : 0;
+    const optionalBlockIndices: number[] = [];
+    const latestUserQuery = input.suppressPersona ? undefined : findLatestUserMessageText(responderInput.messages);
+    let loreBlockIndex: number | undefined;
+    let knowledgeAssembly: ReturnType<typeof assemblePetKnowledgeContextForQuery> | undefined;
+    let metadataBlockIndex: number | undefined;
+    let metadataAssembly: PetSkillMetadataAssembly | undefined;
 
     // Lore recall runs per turn against the latest user message; only a
     // small matched excerpt set joins the system prompt, and internal
     // non-character requests never consult the lore skill.
-    if (!input.suppressPersona && knowledgeSkillSnapshot) {
-      const latestUserQuery = findLatestUserMessageText(responderInput.messages);
-      if (latestUserQuery) {
-        const knowledgeAssembly = assemblePetKnowledgeContextForQuery({
-          skill: knowledgeSkillSnapshot,
-          query: latestUserQuery,
-          suiteId: input.suiteId,
-        });
+    if (!input.suppressPersona && knowledgeSkillSnapshot && latestUserQuery) {
+      const loreAssembly = assemblePetKnowledgeContextForQuery({
+        skill: knowledgeSkillSnapshot,
+        query: latestUserQuery,
+        suiteId: input.suiteId,
+      });
 
-        if (knowledgeAssembly) {
-          systemPrompt = `${systemPrompt}\n\n${knowledgeAssembly.systemPromptSection}`;
-          responderInput.appendTrace?.({
-            traceId: responderInput.traceId ?? `chat:${conversationId}:${messageId}`,
-            conversationId,
-            messageId,
-            step: 'knowledge-recall',
-            result: 'ok',
-            payloadSummary: {
-              skillFingerprint: knowledgeAssembly.trace.skillFingerprint,
-              totalChunks: knowledgeAssembly.trace.totalChunks,
-              injectedChars: knowledgeAssembly.trace.injectedChars,
-              budgetChars: knowledgeAssembly.trace.budgetChars,
-              chunkIndexes: knowledgeAssembly.trace.selectedChunks.map((chunk) => chunk.chunkIndex),
-              truncatedCount: knowledgeAssembly.trace.selectedChunks.filter((chunk) => chunk.truncated).length,
-              matchReasons: knowledgeAssembly.trace.selectedChunks.map((chunk) => chunk.matchReason),
-            },
-          });
-        }
+      if (loreAssembly) {
+        knowledgeAssembly = loreAssembly;
+        loreBlockIndex = systemBlocks.length;
+        optionalBlockIndices.push(systemBlocks.length);
+        systemBlocks.push(createSystemAiChatMessage(loreAssembly.systemPromptSection));
       }
     }
 
     // Agent skills follow the same per-turn discipline as lore: visible skills
     // contribute short metadata to the routing context. An explicit `$name`
-    // loads a body here; the agent loop can use skills_load on demand.
-    // Internal
+    // loads a body here; the agent loop can use skills_load on demand. Internal
     // non-character requests never consult skills.
     if (!input.suppressPersona && skillsSnapshot && skillsSnapshot.skills.length > 0) {
-      const latestUserQuery = findLatestUserMessageText(responderInput.messages);
-      const metadataAssembly = assemblePetSkillMetadataSection(skillsSnapshot);
-      if (metadataAssembly) {
-        systemPrompt = `${systemPrompt}\n\n${metadataAssembly.systemPromptSection}`;
-        responderInput.appendTrace?.({
-          traceId: responderInput.traceId ?? `chat:${conversationId}:${messageId}`,
-          conversationId,
-          messageId,
-          step: 'skill-metadata',
-          result: 'ok',
-          payloadSummary: {
-            skillCount: metadataAssembly.trace.skillCount,
-            truncatedCount: metadataAssembly.trace.truncatedCount,
-            injectedChars: metadataAssembly.trace.injectedChars,
-            budgetChars: metadataAssembly.trace.budgetChars,
-          },
-        });
-      }
-
-      if (latestUserQuery) {
-        const invocationMatch = resolvePetSkillInvocation(latestUserQuery, skillsSnapshot);
-        if (invocationMatch) {
-          const invocationAssembly = assemblePetSkillInvocationSection(invocationMatch);
-          systemPrompt = `${systemPrompt}\n\n${invocationAssembly.systemPromptSection}`;
-          responderInput.appendTrace?.({
-            traceId: responderInput.traceId ?? `chat:${conversationId}:${messageId}`,
-            conversationId,
-            messageId,
-            step: 'skill-load',
-            result: invocationAssembly.trace.loaded ? 'ok' : 'skipped',
-            payloadSummary: invocationAssembly.trace,
-          });
-        }
+      const skillMetadataAssembly = assemblePetSkillMetadataSection(skillsSnapshot);
+      if (skillMetadataAssembly) {
+        metadataAssembly = skillMetadataAssembly;
+        metadataBlockIndex = systemBlocks.length;
+        optionalBlockIndices.push(systemBlocks.length);
+        systemBlocks.push(createSystemAiChatMessage(skillMetadataAssembly.systemPromptSection));
       }
     }
 
-    const systemMessage = !input.suppressPersona ? createSystemAiChatMessage(systemPrompt) : undefined;
+    const invocationMatch = latestUserQuery && skillsSnapshot
+      ? resolvePetSkillInvocation(latestUserQuery, skillsSnapshot)
+      : undefined;
+    let invocationAssembly: PetSkillInvocationAssembly | undefined;
+    if (invocationMatch) {
+      // The explicitly invoked guide is required for this turn, so it may use
+      // everything the persona block and the current request leave free; older
+      // history and the optional blocks give way first.
+      const guideBudgetChars = MAX_AI_CONTEXT_CHARS
+        - personaBlockChars
+        - resolveCurrentTurnCharCount(responderInput.messages);
+      invocationAssembly = assemblePetSkillInvocationSection(invocationMatch, { maxChars: guideBudgetChars });
+      if (invocationAssembly) {
+        systemBlocks.push(createSystemAiChatMessage(invocationAssembly.systemPromptSection));
+      }
+    }
+
     const assembledMessages = assembleAiContextMessages(
-      systemMessage ? [systemMessage, ...responderInput.messages] : responderInput.messages,
+      systemBlocks.length > 0 ? [...systemBlocks, ...responderInput.messages] : responderInput.messages,
       {
         maxChars: MAX_AI_CONTEXT_CHARS,
         maxMessages: MAX_AI_CONTEXT_MESSAGES,
         summaryMaxChars: MAX_AI_CONTEXT_SUMMARY_CHARS,
-        ...(systemMessage ? { preserveMessageIndices: [0] } : {}),
+        ...(systemBlocks.length > 0 ? {
+          // Optional blocks are only candidates: the projection keeps them whole
+          // when recent conversation leaves room and drops them whole when not.
+          preserveMessageIndices: systemBlocks
+            .map((_block, index) => index)
+            .filter((index) => !optionalBlockIndices.includes(index)),
+          optionalMessageIndices: optionalBlockIndices,
+        } : {}),
       },
     );
+
+    // Traces describe what this request actually carries: an optional block that
+    // the budget dropped is reported as skipped, never as injected.
+    if (knowledgeAssembly) {
+      const injected = loreBlockIndex !== undefined && assembledMessages.messages.includes(systemBlocks[loreBlockIndex]);
+      appendTrace?.({
+        traceId,
+        conversationId,
+        messageId,
+        step: 'knowledge-recall',
+        result: injected ? 'ok' : 'skipped',
+        ...(injected ? {} : { reason: 'context-budget' }),
+        payloadSummary: {
+          skillFingerprint: knowledgeAssembly.trace.skillFingerprint,
+          totalChunks: knowledgeAssembly.trace.totalChunks,
+          injectedChars: knowledgeAssembly.trace.injectedChars,
+          budgetChars: knowledgeAssembly.trace.budgetChars,
+          chunkIndexes: knowledgeAssembly.trace.selectedChunks.map((chunk) => chunk.chunkIndex),
+          truncatedCount: knowledgeAssembly.trace.selectedChunks.filter((chunk) => chunk.truncated).length,
+          matchReasons: knowledgeAssembly.trace.selectedChunks.map((chunk) => chunk.matchReason),
+          injected,
+        },
+      });
+    }
+
+    if (metadataAssembly) {
+      const injected = metadataBlockIndex !== undefined && assembledMessages.messages.includes(systemBlocks[metadataBlockIndex]);
+      appendTrace?.({
+        traceId,
+        conversationId,
+        messageId,
+        step: 'skill-metadata',
+        result: injected ? 'ok' : 'skipped',
+        ...(injected ? {} : { reason: 'context-budget' }),
+        payloadSummary: {
+          skillCount: metadataAssembly.trace.skillCount,
+          truncatedCount: metadataAssembly.trace.truncatedCount,
+          injectedChars: metadataAssembly.trace.injectedChars,
+          budgetChars: metadataAssembly.trace.budgetChars,
+          injected,
+        },
+      });
+    }
+
+    if (invocationMatch) {
+      appendTrace?.({
+        traceId,
+        conversationId,
+        messageId,
+        step: 'skill-load',
+        result: invocationAssembly?.trace.loaded ? 'ok' : 'skipped',
+        ...(invocationAssembly ? {} : { reason: 'context-budget' }),
+        payloadSummary: invocationAssembly?.trace ?? {
+          skillId: invocationMatch.skill.skillId,
+          fingerprint: invocationMatch.skill.fingerprint,
+          sourceKind: invocationMatch.skill.skillId.split('/')[0] ?? 'unknown',
+          loaded: false,
+          truncated: false,
+          bodyChars: 0,
+          budgetChars: 0,
+          budgetLimited: false,
+        },
+      });
+    }
+
+    // Required blocks and the current request either fit together or the turn is
+    // refused with an explicit over-limit result; the request is never sent with
+    // a shortened question or a silently missing guide.
+    if (assembledMessages.overLimit || (invocationMatch && !invocationAssembly)) {
+      responderInput.onContextBudget?.('over-limit');
+      appendTrace?.({
+        traceId,
+        conversationId,
+        messageId,
+        step: 'request-assembly',
+        result: 'rejected',
+        reason: invocationMatch && !invocationAssembly ? 'skill-guide-budget' : 'context-budget',
+        payloadSummary: {
+          requiredChars: assembledMessages.totalCharCount,
+          maxChars: assembledMessages.maxChars,
+          requiredMessages: assembledMessages.messages.length,
+          guideRequested: Boolean(invocationMatch),
+        },
+      });
+      return createContextOverLimitStream(conversationId, messageId);
+    }
+
+    // A reduced or shortened assembly leaves one record of what actually went
+    // out; an untouched request needs no extra trace.
+    const omittedOptionalBlocks = optionalBlockIndices
+      .filter((index) => !assembledMessages.messages.includes(systemBlocks[index]))
+      .length;
+    const guideTruncated = Boolean(invocationAssembly?.trace.truncated);
+    if (assembledMessages.contextBudget !== 'full' || omittedOptionalBlocks > 0 || guideTruncated) {
+      appendTrace?.({
+        traceId,
+        conversationId,
+        messageId,
+        step: 'request-assembly',
+        result: 'ok',
+        payloadSummary: {
+          contextBudget: assembledMessages.contextBudget,
+          systemBlocks: systemBlocks.length,
+          omittedOptionalBlocks,
+          guideIncluded: Boolean(invocationAssembly),
+          guideTruncated,
+          totalCharCount: assembledMessages.totalCharCount,
+          maxChars: assembledMessages.maxChars,
+          // Scope: the WebView's initial request. Pi appends its own capability
+          // text, dynamic context and tool schemas, and later tool results are
+          // outside this budget as well.
+          budgetScope: 'frontend-initial-request',
+        },
+      });
+    }
 
     responderInput.onContextBudget?.(assembledMessages.contextBudget);
 
@@ -225,6 +343,22 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       messages: assembledMessages.messages,
     });
   };
+}
+
+/**
+ * Character count of the turn the model must answer, resolved with the same rule
+ * as the projection: the newest user message, else the last message.
+ */
+function resolveCurrentTurnCharCount(messages: readonly AiChatStreamMessage[]): number {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'user') return getAiMessageSize(messages[index]);
+  }
+  return messages.length > 0 ? getAiMessageSize(messages[messages.length - 1]) : 0;
+}
+
+/** Refuses the turn locally: the model is never asked a shortened question. */
+async function* createContextOverLimitStream(conversationId: string, messageId: string): AsyncIterable<AiChatEvent> {
+  yield { type: 'chat-failed', conversationId, messageId, error: 'context-over-limit', recoverable: true };
 }
 
 function findLatestUserMessageText(messages: readonly AiChatStreamMessage[]): string | undefined {

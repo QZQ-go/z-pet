@@ -21,8 +21,18 @@ export interface AiContextBudgetOptions {
 	summaryMaxChars?: number;
 	/** Message index that represents the current turn and must be retained. */
 	currentMessageIndex?: number;
-	/** Messages such as the persona system prompt that must be retained. */
+	/**
+	 * Blocks such as the persona system prompt that must be retained whole.
+	 * They are never sliced; together with the current turn they either fit the
+	 * budget or the assembly reports `overLimit` so the caller can refuse to send.
+	 */
 	preserveMessageIndices?: readonly number[];
+	/**
+	 * Optional blocks such as routing metadata or recalled lore. They keep their
+	 * whole boundary only when the retained blocks and the recent conversation
+	 * leave room; otherwise they are dropped whole rather than sliced.
+	 */
+	optionalMessageIndices?: readonly number[];
 }
 
 export interface AiContextAssembly {
@@ -33,6 +43,10 @@ export interface AiContextAssembly {
 	maxMessages: number;
 	summaryIncluded: boolean;
 	summaryCharCount: number;
+	/** Required blocks and the current request exceed the hard budget. */
+	overLimit: boolean;
+	/** Optional blocks kept whole in this request. */
+	optionalIncludedCount: number;
 }
 
 export function createAiMessagesFromSession(
@@ -87,46 +101,51 @@ export function assembleAiContextMessages(
 			maxMessages,
 			summaryIncluded: false,
 			summaryCharCount: 0,
+			overLimit: false,
+			optionalIncludedCount: 0,
 		};
 	}
 
 	const currentIndex = resolveCurrentMessageIndex(messages, options.currentMessageIndex);
-	const preservedIndices = new Set(
-		(options.preserveMessageIndices ?? []).filter((index) => index >= 0 && index < messages.length),
-	);
-	if (currentIndex >= 0) {
-		preservedIndices.add(currentIndex);
-	}
+	const requiredIndices = [
+		...new Set([
+			...(options.preserveMessageIndices ?? []).filter((index) => index >= 0 && index < messages.length),
+			...(currentIndex >= 0 ? [currentIndex] : []),
+		]),
+	].sort((a, b) => a - b);
+	const requiredSet = new Set(requiredIndices);
+	const optionalIndices = [
+		...new Set((options.optionalMessageIndices ?? []).filter((index) => index >= 0 && index < messages.length)),
+	].filter((index) => !requiredSet.has(index)).sort((a, b) => a - b);
+	const optionalSet = new Set(optionalIndices);
 
 	const originalSizes = messages.map(getAiMessageSize);
 	const originalTotal = originalSizes.reduce((sum, size) => sum + size, 0);
 	const charOverflow = originalTotal > maxChars;
+	const requiredChars = requiredIndices.reduce((sum, index) => sum + originalSizes[index], 0);
 
-	// Keep the current turn and explicit system messages first. In ordinary
-	// requests these are small; truncation is only a last-resort guard for a
-	// pathological persona or an oversized current message.
-	const preservedOrder = [...preservedIndices].sort((a, b) => a - b);
-	const allocationOrder = currentIndex >= 0
-		? [...preservedOrder.filter((index) => index !== currentIndex), currentIndex]
-		: preservedOrder;
-	const currentSize = currentIndex >= 0 ? originalSizes[currentIndex] : 0;
-	const currentReserve = currentIndex >= 0 && currentSize > 0
-		? Math.min(currentSize, Math.max(1, Math.floor(maxChars * 0.25)))
-		: 0;
-	const preservedMessages = new Map<number, AiChatStreamMessage>();
-	let preservedChars = 0;
-	for (const index of allocationOrder) {
-		const reserveForCurrent = currentIndex >= 0 && index !== currentIndex ? currentReserve : 0;
-		const remaining = Math.max(0, maxChars - preservedChars - reserveForCurrent);
-		const bounded = truncateAiMessage(messages[index], remaining);
-		preservedMessages.set(index, bounded);
-		preservedChars += getAiMessageSize(bounded);
+	// Required blocks (host rules, persona, an explicitly invoked guide) and the
+	// current request are kept whole. A request that cannot carry them reports an
+	// explicit over-limit result instead of being folded into a different
+	// question; silent character slicing of these blocks is never acceptable.
+	if (requiredChars > maxChars || requiredIndices.length > maxMessages) {
+		return {
+			contextBudget: 'over-limit',
+			messages: requiredIndices.map((index) => messages[index]),
+			totalCharCount: requiredChars,
+			maxChars,
+			maxMessages,
+			summaryIncluded: false,
+			summaryCharCount: 0,
+			overLimit: true,
+			optionalIncludedCount: 0,
+		};
 	}
 
 	const dynamicIndices = messages
 		.map((_, index) => index)
-		.filter((index) => !preservedIndices.has(index));
-	const availableMessageSlots = Math.max(0, maxMessages - preservedMessages.size);
+		.filter((index) => !requiredSet.has(index) && !optionalSet.has(index));
+	const availableMessageSlots = Math.max(0, maxMessages - requiredIndices.length);
 	const summaryWanted = charOverflow && dynamicIndices.length > 0 && summaryMaxChars > 0 && availableMessageSlots > 0;
 	const summarySlot = summaryWanted ? 1 : 0;
 	const recentSlotCount = Math.max(0, availableMessageSlots - summarySlot);
@@ -135,9 +154,9 @@ export function assembleAiContextMessages(
 	// history. This mirrors common agent compaction behavior: recent turns win,
 	// while older turns remain available as a short factual reminder.
 	const summaryBudget = summaryWanted
-		? Math.min(summaryMaxChars, Math.max(0, maxChars - preservedChars))
+		? Math.min(summaryMaxChars, Math.max(0, maxChars - requiredChars))
 		: 0;
-	const recentCharBudget = Math.max(0, maxChars - preservedChars - summaryBudget);
+	const recentCharBudget = Math.max(0, maxChars - requiredChars - summaryBudget);
 	const selectedIndices: number[] = [];
 	let recentChars = 0;
 	for (let cursor = dynamicIndices.length - 1; cursor >= 0 && selectedIndices.length < recentSlotCount; cursor -= 1) {
@@ -164,37 +183,57 @@ export function assembleAiContextMessages(
 
 	// A summary may consume fewer characters than its reservation. Fill the
 	// remaining room with the next most recent messages when possible.
-	if (summary && recentChars + summaryCharCount < maxChars - preservedChars) {
+	if (summary && recentChars + summaryCharCount < maxChars - requiredChars) {
 		for (let cursor = dynamicIndices.length - 1; cursor >= 0 && selectedIndices.length < recentSlotCount; cursor -= 1) {
 			const index = dynamicIndices[cursor];
 			if (selected.has(index)) continue;
 			const size = originalSizes[index];
-			if (recentChars + size + summaryCharCount > maxChars - preservedChars) continue;
+			if (recentChars + size + summaryCharCount > maxChars - requiredChars) continue;
 			selectedIndices.push(index);
 			selected.add(index);
 			recentChars += size;
 		}
 	}
 
-	const orderedIndices = [...new Set([...preservedOrder, ...selectedIndices])].sort((a, b) => a - b);
+	// Optional blocks join only after recent history claimed its room: in
+	// ordinary chat the conversation outranks routing metadata and recalled lore,
+	// and a block that no longer fits is dropped whole instead of being sliced.
+	const includedOptionalIndices: number[] = [];
+	let optionalChars = 0;
+	for (const index of optionalIndices) {
+		const size = originalSizes[index];
+		const withinChars = requiredChars + recentChars + summaryCharCount + optionalChars + size <= maxChars;
+		const withinMessages = requiredIndices.length + selectedIndices.length + (summary ? 1 : 0) + includedOptionalIndices.length + 1 <= maxMessages;
+		if (!withinChars || !withinMessages) continue;
+		includedOptionalIndices.push(index);
+		optionalChars += size;
+	}
+
+	const orderedIndices = [...new Set([...requiredIndices, ...includedOptionalIndices, ...selectedIndices])].sort((a, b) => a - b);
 	const result: AiChatStreamMessage[] = [];
 	let insertedSummary = false;
 	for (const index of orderedIndices) {
 		const shouldInsertBeforeCurrent = summary && !insertedSummary && index === currentIndex;
-		if (summary && !insertedSummary && (!preservedIndices.has(index) || shouldInsertBeforeCurrent)) {
+		if (summary && !insertedSummary && (!requiredSet.has(index) || shouldInsertBeforeCurrent)) {
 			result.push(summary);
 			insertedSummary = true;
 		}
-		result.push(preservedMessages.get(index) ?? messages[index]);
+		result.push(messages[index]);
 	}
 	if (summary && !insertedSummary) {
 		result.push(summary);
 		insertedSummary = true;
 	}
 
-	// Selection above is conservative, but the final pass protects the hard
-	// budget if a message was truncated by a preceding preserved message.
-	const bounded = enforceFinalAiContextBudget(result, maxChars, maxMessages, currentIndex >= 0 ? result.findIndex((message) => message === preservedMessages.get(currentIndex)) : -1);
+	// Selection above already fits the budget. This guard only protects it if a
+	// later change miscounts: it drops whole messages and never slices the
+	// required blocks or the current request.
+	const bounded = enforceFinalAiContextBudget(
+		result,
+		requiredIndices.map((index) => messages[index]),
+		maxChars,
+		maxMessages,
+	);
 	// Identity is retained for every unmodified input message. Compare against
 	// the final request, including the hard guard, without inspecting prompt text.
 	const reduced = messages.some((message) => !bounded.includes(message));
@@ -209,6 +248,8 @@ export function assembleAiContextMessages(
 		summaryCharCount: bounded
 			.filter((message) => getAiChatMessageTextContent(message).startsWith('[Temporary conversation summary]'))
 			.reduce((sum, message) => sum + getAiMessageSize(message), 0),
+		overLimit: false,
+		optionalIncludedCount: includedOptionalIndices.filter((index) => bounded.includes(messages[index])).length,
 	};
 }
 
@@ -257,62 +298,29 @@ function resolveCurrentMessageIndex(messages: readonly AiChatStreamMessage[], re
 	return messages.length - 1;
 }
 
-function truncateAiMessage(message: AiChatStreamMessage, maxChars: number): AiChatStreamMessage {
-	if (getAiMessageSize(message) <= maxChars) return message;
-	if (!('parts' in message)) {
-		return { role: message.role, content: message.content.slice(0, maxChars) };
-	}
-
-	const parts: AiChatMessagePart[] = [];
-	let used = 0;
-	for (const part of message.parts) {
-		if (part.type === 'image') {
-			if (used + 32 <= maxChars) {
-				parts.push(part);
-				used += 32;
-			}
-			continue;
-		}
-		const remaining = Math.max(0, maxChars - used);
-		if (remaining > 0) {
-			const text = part.text.slice(0, remaining);
-			parts.push({ type: 'text', text });
-			used += text.length;
-		}
-	}
-	const content = parts
-		.filter((part): part is Extract<AiChatMessagePart, { type: 'text' }> => part.type === 'text')
-		.map((part) => part.text)
-		.join('');
-	return {
-		role: message.role,
-		content,
-		parts,
-	};
-}
-
+/**
+ * Last-resort guard for the hard budget. It drops whole messages, oldest
+ * droppable first, and never slices a required block or the current request:
+ * a truncated user request would silently change what the model is asked.
+ */
 function enforceFinalAiContextBudget(
 	messages: readonly AiChatStreamMessage[],
+	requiredMessages: readonly AiChatStreamMessage[],
 	maxChars: number,
 	maxMessages: number,
-	currentIndex: number,
 ): AiChatStreamMessage[] {
 	if (messages.length <= maxMessages && messages.reduce((sum, message) => sum + getAiMessageSize(message), 0) <= maxChars) {
 		return [...messages];
 	}
-	const current = currentIndex >= 0 ? messages[currentIndex] : messages[messages.length - 1];
-	const boundedCurrent = current ? truncateAiMessage(current, maxChars) : undefined;
-	const result: AiChatStreamMessage[] = boundedCurrent ? [boundedCurrent] : [];
-	let used = boundedCurrent ? getAiMessageSize(boundedCurrent) : 0;
-	for (let index = messages.length - 1; index >= 0 && result.length < maxMessages; index -= 1) {
-		const message = messages[index];
-		if (message === current) continue;
-		const size = getAiMessageSize(message);
-		if (used + size > maxChars) continue;
-		result.unshift(message);
-		used += size;
+	const required = new Set(requiredMessages);
+	const kept = [...messages];
+	while (kept.length > 0) {
+		if (kept.length <= maxMessages && kept.reduce((sum, message) => sum + getAiMessageSize(message), 0) <= maxChars) break;
+		const droppable = kept.findIndex((message) => !required.has(message));
+		if (droppable < 0) break;
+		kept.splice(droppable, 1);
 	}
-	return result;
+	return kept;
 }
 
 export function summarizeAiRequestAssembly(messages: readonly AiChatStreamMessage[]): AiChatTracePayloadSummary {
@@ -329,6 +337,10 @@ export function summarizeAiRequestAssembly(messages: readonly AiChatStreamMessag
 	return {
 		visibleMessageCount: messages.length,
 		contextCharCount: messages.reduce((sum, message) => sum + getAiMessageSize(message), 0),
+		// Scope of these counts: the WebView's initial request. The Pi runtime
+		// appends its own capability text, dynamic assistant context and tool
+		// schemas, and later tool results are not part of this budget either.
+		budgetScope: 'frontend-initial-request',
 		userImagePartCount: imageParts.length,
 		imageMediaTypes: imageParts.map((part) => part.mediaType),
 		imageSizeBytes: imageParts.map((part) => part.sizeBytes),

@@ -164,7 +164,7 @@ function normalizeOptionalString(value: unknown): string | undefined {
 function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undefined {
   const candidate = readRecord(value);
   const metadata: PetChatHistoryMessageMetadata = {};
-  if (candidate.contextBudget === 'full' || candidate.contextBudget === 'summarized' || candidate.contextBudget === 'trimmed') {
+  if (candidate.contextBudget === 'full' || candidate.contextBudget === 'summarized' || candidate.contextBudget === 'trimmed' || candidate.contextBudget === 'over-limit') {
     metadata.contextBudget = candidate.contextBudget;
   }
   if (candidate.status === 'streaming' || candidate.status === 'completed' || candidate.status === 'failed' || candidate.status === 'cancelled' || candidate.status === 'interrupted') {

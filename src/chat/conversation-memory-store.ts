@@ -132,7 +132,7 @@ function normalizeMetadata(metadata: ConversationMessageMetadata | undefined): C
 	}
 
 	const normalized: ConversationMessageMetadata = {};
-	if (metadata.contextBudget === 'full' || metadata.contextBudget === 'summarized' || metadata.contextBudget === 'trimmed') {
+	if (metadata.contextBudget === 'full' || metadata.contextBudget === 'summarized' || metadata.contextBudget === 'trimmed' || metadata.contextBudget === 'over-limit') {
 		normalized.contextBudget = metadata.contextBudget;
 	}
 	if (metadata.status === 'streaming' || metadata.status === 'completed' || metadata.status === 'failed' || metadata.status === 'cancelled' || metadata.status === 'interrupted') {

@@ -9,7 +9,6 @@ import {
 } from "./pet-chat-ai-message-projection";
 import type { ConversationMessageAttachment } from "./conversation-store";
 import type { PetChatSession } from "./pet-chat-session-state";
-import { toAiTextOnlyChatMessages } from "../ai/ai-gateway";
 
 function createImageAttachment(input: Partial<ConversationMessageAttachment> = {}): ConversationMessageAttachment {
 	return {
@@ -165,6 +164,7 @@ describe("pet-chat-ai-message-projection", () => {
 		])).toEqual({
 				visibleMessageCount: 2,
 				contextCharCount: 36,
+			budgetScope: "frontend-initial-request",
 			userImagePartCount: 1,
 			imageMediaTypes: ["image/png"],
 			imageSizeBytes: [99],
@@ -237,24 +237,59 @@ describe('AI context budget', () => {
     expect(result.messages.some((message) => getAiMessageSize(message) === result.summaryCharCount)).toBe(true);
   });
 
-  it('counts a preserved system prompt in the same total budget and truncates an oversized current turn', () => {
-    const result = assembleAiContextMessages([
-      { role: 'system', content: 'persona '.repeat(20) },
-      { role: 'user', content: 'x'.repeat(90) },
-    ], {
+  it('reports over-limit instead of slicing a required block or the current turn', () => {
+    const persona = { role: 'system' as const, content: 'persona '.repeat(20) };
+    const current = { role: 'user' as const, content: 'x'.repeat(90) };
+    const result = assembleAiContextMessages([persona, current], {
       maxChars: 120,
       maxMessages: 4,
       preserveMessageIndices: [0],
     });
 
-    expect(result.totalCharCount).toBeLessThanOrEqual(120);
-    expect(result.messages[0]?.role).toBe('system');
-    expect(result.messages[result.messages.length - 1]?.role).toBe('user');
-    expect(result.messages[result.messages.length - 1]?.content).toMatch(/^x+$/);
-    expect(result.messages[result.messages.length - 1]?.content).toHaveLength(30);
+    expect(result.overLimit).toBe(true);
+    expect(result.contextBudget).toBe('over-limit');
+    // A request that cannot carry its rules and question whole is refused; the
+    // user's question is never rewritten by a silent character slice.
+    expect(result.messages[0]).toBe(persona);
+    expect(result.messages[result.messages.length - 1]).toBe(current);
   });
 
-  it('keeps truncated text parts and text-only fallback content within the same budget', () => {
+  it('keeps required and optional blocks whole, and lets recent history outrank optional blocks', () => {
+    const persona = { role: 'system' as const, content: 'persona-block' };
+    const lore = { role: 'system' as const, content: 'lore-block' };
+    const metadata = { role: 'system' as const, content: 'metadata-block' };
+    const history = { role: 'assistant' as const, content: 'older'.repeat(10) };
+    const current = { role: 'user' as const, content: 'current' };
+
+    const roomy = assembleAiContextMessages([persona, lore, metadata, history, current], {
+      maxChars: 120,
+      maxMessages: 6,
+      preserveMessageIndices: [0],
+      optionalMessageIndices: [1, 2],
+    });
+    expect(roomy.contextBudget).toBe('full');
+    expect(roomy.overLimit).toBe(false);
+    expect(roomy.optionalIncludedCount).toBe(2);
+    expect(roomy.messages).toEqual([persona, lore, metadata, history, current]);
+
+    // The same blocks under pressure: history wins the room, optional blocks are
+    // dropped whole (never sliced) and the notice reports the reduction.
+    const tight = assembleAiContextMessages([persona, lore, metadata, history, current], {
+      maxChars: 40,
+      maxMessages: 6,
+      preserveMessageIndices: [0],
+      optionalMessageIndices: [1, 2],
+    });
+    expect(tight.overLimit).toBe(false);
+    expect(tight.optionalIncludedCount).toBe(0);
+    expect(tight.contextBudget).toBe('summarized');
+    expect(tight.messages).toContain(persona);
+    expect(tight.messages).toContain(current);
+    expect(tight.messages).not.toContain(lore);
+    expect(tight.messages).not.toContain(metadata);
+  });
+
+  it('refuses an oversized single turn instead of trimming its text parts', () => {
     const result = assembleAiContextMessages([{
       role: 'user',
       content: '原始全文'.repeat(100),
@@ -266,8 +301,10 @@ describe('AI context budget', () => {
       ],
     }], { maxChars: 50, currentMessageIndex: 0 });
 
-    const textOnly = toAiTextOnlyChatMessages(result.messages);
-    expect(result.totalCharCount).toBeLessThanOrEqual(50);
-    expect(textOnly[0]?.content.length).toBeLessThanOrEqual(50);
+    expect(result.overLimit).toBe(true);
+    expect(result.messages).toHaveLength(1);
+    // Text parts and the text-only fallback stay identical to the input.
+    expect(result.messages[0]?.content).toBe('原始全文'.repeat(100));
+    expect(result.totalCharCount).toBe(getAiMessageSize(result.messages[0]!));
   });
 });

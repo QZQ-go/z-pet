@@ -5,7 +5,7 @@ export type ConversationModelSelection = {
 
 export type ConversationMessageRole = 'user' | 'assistant' | 'system';
 
-export type ConversationContextBudget = 'full' | 'summarized' | 'trimmed';
+export type ConversationContextBudget = 'full' | 'summarized' | 'trimmed' | 'over-limit';
 
 export type ConversationMessageStatus = 'streaming' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 

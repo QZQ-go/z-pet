@@ -105,6 +105,22 @@ describe('context budget feedback', () => {
     expect((await store.getSession({ sessionId: 'session-1' }))?.messages.some((message) => message.content.includes('上下文提示'))).toBe(false);
   });
 
+  it('shows the over-limit notice when the turn was refused before sending', async () => {
+    const store = createMemoryConversationStore({ activeSessionId: 'session-1', sessions: [session(2)] });
+    const root = await mount(store, async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      input.onContextBudget?.('over-limit');
+      yield { type: 'chat-failed', ...ids, error: 'context-over-limit', recoverable: true };
+    });
+    await send(root);
+
+    const notice = root.querySelector('[data-chat-context-budget-notice]')!;
+    expect(notice).not.toBeNull();
+    expect(root.querySelector('[data-chat-context-budget-summary]')?.textContent).toContain('未发送');
+    expect(notice.textContent).toContain('模型没有收到请求');
+    await vi.waitFor(async () => expect((await store.getSession({ sessionId: 'session-1' }))?.messages[2]?.metadata?.contextBudget).toBe('over-limit'));
+  });
+
   it('restores the exact final assembly result from the user turn after an assistant reply and reopen', async () => {
     const requests: unknown[] = [];
     const respond = createPetChatAiResponder({
