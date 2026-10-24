@@ -6,7 +6,6 @@ import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
 	formatPetTraitsReadValue,
-	formatPetTraitsCopyText,
 	renderTraitsExampleLinesBody,
 	resolvePetTraitsDisplayAvatarSrc,
 	resolvePetTraitsDisplayName,
@@ -99,9 +98,6 @@ export function mountTraitsPanelInteractions({
 	const modeAction = root.querySelector<HTMLButtonElement>(
 		"[data-traits-mode-action]",
 	);
-	const copyPersonaAction = root.querySelector<HTMLButtonElement>(
-		"[data-traits-copy-persona]",
-	);
 	const traitsFields = root.querySelector<HTMLElement>("[data-traits-fields]");
 
 	if (
@@ -118,7 +114,6 @@ export function mountTraitsPanelInteractions({
 		!traitsReadPanel ||
 		!traitsForm ||
 		!modeAction ||
-		!copyPersonaAction ||
 		!traitsFields
 	) {
 		throw new Error("Console pet traits controls failed to mount");
@@ -272,11 +267,6 @@ export function mountTraitsPanelInteractions({
 		traitsForm.setAttribute("aria-hidden", isEditingTraits ? "false" : "true");
 		modeAction.dataset.traitsModeAction = isEditingTraits ? "done" : "edit";
 		modeAction.textContent = isEditingTraits ? "完成" : "编辑";
-		copyPersonaAction.disabled = isEditingTraits;
-		copyPersonaAction.setAttribute(
-			"aria-hidden",
-			isEditingTraits ? "true" : "false",
-		);
 		avatarControls.setAttribute(
 			"aria-hidden",
 			isEditingTraits ? "false" : "true",
@@ -524,34 +514,6 @@ export function mountTraitsPanelInteractions({
 		} else {
 			commitTraitsDraft({ ...traitsDraft, avatarSrc: "" });
 		}
-	});
-	copyPersonaAction.addEventListener("click", () => {
-		const clipboard = navigator.clipboard;
-
-		if (!clipboard?.writeText) {
-			toastController.show({
-				title: "无法复制人设",
-				message: "当前环境不可用剪贴板写入。",
-				tone: "neutral",
-			});
-			return;
-		}
-
-		void clipboard.writeText(formatPetTraitsCopyText(traitsDraft))
-			.then(() => {
-				toastController.show({
-					title: "已复制人设",
-					message: "可以粘贴到聊天、提示词或备份文档里。",
-					tone: "success",
-				});
-			})
-			.catch(() => {
-				toastController.show({
-					title: "复制人设失败",
-					message: "请检查当前环境的剪贴板权限。",
-					tone: "neutral",
-				});
-			});
 	});
 	modeAction.addEventListener("click", () => {
 		const wasEditingTraits = isEditingTraits;

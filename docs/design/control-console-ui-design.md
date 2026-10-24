@@ -86,8 +86,8 @@
 - 动作创作分组展示 `动作模板`、`交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入全局导航。侧栏改造与验证见 [ZP-2026-0034](../tasks/done/ZP-2026-0034-console-collapsible-navigation.md)。
 - 从蓝图进入内部动作创作子 route 时，普通 workspace 页头必须提供“返回交互蓝图”，全局导航继续高亮交互蓝图。返回后恢复状态组、所选动作、缩放和局部滚动；试演保持静息。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
-- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，使用单一页面标题和同一行的主操作；窗口较小时允许换行。不重复英文 eyebrow 和导航已说明的摘要。属性页的复制人设 / 编辑操作也由此承接，正文从统一间距开始。AI 设置页头在主滚动域内吸附（ZP-2026-0127）；吸附时必须用同色遮罩覆盖 `.pet-console-main` 顶部内边距，并在滚动后补 1px 底边与约 22px 渐隐，把滑到页头下方的卡片行收进页头层，滚动中的卡片不得从页头上方露出，也不得与页头的「添加模型」读成重复按钮。
-- 页头文字操作和文字菜单入口统一使用轻量色块胶囊：默认 32px 高、999px 圆角、`5px 12px` 内边距，操作组间距为 8px；纯图标菜单入口使用 32×32 点击区域。`添加连接`、`复制人设`、`编辑`、`完成`、`管理套组` 与 `图片库操作` 等页头动作只通过文案和菜单行为表达语义，统一接入共享 ghost 按钮的 surface、边界、hover 和 focus 状态，不再以页面专属颜色、硬边框、齿轮图标或阴影制造视觉分叉；页头只保留尺寸、排列和菜单展开行为的上下文规则。主色按钮保留给正文主流程和对话框 footer 等需要强调的动作。窗口缩小时保留操作顺序并允许换行。
+- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，使用单一页面标题和同一行的主操作；窗口较小时允许换行。不重复英文 eyebrow 和导航已说明的摘要。属性页的 `编辑 / 完成` 操作也由此承接，正文从统一间距开始。AI 设置页头在主滚动域内吸附（ZP-2026-0127）；吸附时必须用同色遮罩覆盖 `.pet-console-main` 顶部内边距，并在滚动后补 1px 底边与约 22px 渐隐，把滑到页头下方的卡片行收进页头层，滚动中的卡片不得从页头上方露出，也不得与页头的「添加模型」读成重复按钮。
+- 页头文字操作和文字菜单入口统一使用轻量色块胶囊：默认 32px 高、999px 圆角、`5px 12px` 内边距，操作组间距为 8px；纯图标菜单入口使用 32×32 点击区域。`添加连接`、`编辑`、`完成`、`管理套组` 与 `图片库操作` 等页头动作只通过文案和菜单行为表达语义，统一接入共享 ghost 按钮的 surface、边界、hover 和 focus 状态，不再以页面专属颜色、硬边框、齿轮图标或阴影制造视觉分叉；页头只保留尺寸、排列和菜单展开行为的上下文规则。主色按钮保留给正文主流程和对话框 footer 等需要强调的动作。窗口缩小时保留操作顺序并允许换行。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
 - `.pet-console-workspace__body` 承接 section 自己的业务结构；`preview / inspector`、`list / detail`、`row group / disclosure` 只是可选模式，不能为了统一而把原本自然的全宽列表、表单或资源行硬拆成两半。
 - 所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
@@ -174,7 +174,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - Preview 只展示当前对象本身，例如套组静息舞台、资源预览或模型能力摘要；它不是宣传图、缩略图墙或装饰背景。
 - Inspector 优先提供读态摘要，再通过局部编辑态或 dialog 展开可修正字段。
 - Inspector 字段超过一组时使用分组标题 + 轻边界设置行；当前属性 / 新增动作页保留 accent eyebrow + 短标题的 group header，叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）和「人设与记忆」（灵魂设定 / 记忆 / 偏好）两组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
-- Inspector 主操作集中在顶部 action row，例如 `桌宠属性` 的 `复制人设` + `编辑 / 完成`；双栏形态下 action row 横跨 preview + inspector 两列顶部并右对齐，让两列主体从同一水平线开始，单列形态下同一组 action 由页头承载；不要把主操作藏进字段行末尾、伪装成字段 label 列，或只放在 inspector 列内导致左右列错位。
+- Inspector 主操作集中在顶部 action row，例如 `桌宠属性` 顶部的 `编辑 / 完成`；双栏形态下 action row 横跨 preview + inspector 两列顶部并右对齐，让两列主体从同一水平线开始，单列形态下同一组 action 由页头承载；不要把主操作藏进字段行末尾、伪装成字段 label 列，或只放在 inspector 列内导致左右列错位。
 - 有 preview 列时使用与 inspector 分组一致的 group header（如套组详情的 `Preview / 预览`），让 preview 框体与 inspector 第一个 block 顶边对齐；header 宽度跟随 stage 宽度，窄窗口断点下两者同步收缩。
 
 视觉与交互：

@@ -181,13 +181,8 @@ describe("console app", () => {
 			root.querySelector("[data-console-workspace-header] .pet-console-traits-actions.pet-console-workspace-actions"),
 		).not.toBeNull();
 		expect(
-			root.querySelector("[data-console-workspace-header] [data-traits-copy-persona].pet-console-workspace-actions__button"),
+			root.querySelector("[data-console-workspace-header] [data-traits-mode-action]"),
 		).not.toBeNull();
-		expect(
-			root
-				.querySelector("[data-console-workspace-header] [data-traits-copy-persona]")
-				?.classList.contains("pet-ui-button--header-pill"),
-		).toBe(true);
 
 		root
 			.querySelector<HTMLElement>("[data-console-nav='gallery']")

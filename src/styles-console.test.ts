@@ -503,12 +503,10 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-field--inline + .pet-console-field--inline', [
 			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls],\n[data-traits-copy-persona][aria-hidden="true"]', [
+		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]', [
 			/opacity:\s*0;/,
 			/pointer-events:\s*none;/,
 			/visibility:\s*hidden;/,
-		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]', [
 			/width:\s*0;/,
 			/max-width:\s*0;/,
 			/max-height:\s*0;/,

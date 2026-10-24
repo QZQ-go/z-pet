@@ -42,18 +42,14 @@
   display: none;
 }
 
-.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls],
-[data-traits-copy-persona][aria-hidden="true"] {
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-
 .pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls] {
   width: 0;
   max-width: 0;
   max-height: 0;
   overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
 }
 
 .pet-console-traits-inspector {

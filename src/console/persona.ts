@@ -178,28 +178,10 @@ export function formatPetTraitsReadValue(value: string): string {
 	return resolvePetTraitsDetailValue(value);
 }
 
-export function formatPetTraitsCopyText(traitsDraft: PetTraitsDraft): string {
-	const displayName = resolvePetTraitsDisplayName(traitsDraft);
-	const exampleLines = traitsDraft.exampleLines
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0);
-	return [
-		`名称：${displayName}`,
-		`身份简介：${resolvePetTraitsDetailValue(traitsDraft.shortDescription)}`,
-		"性格：",
-		resolvePetTraitsDetailValue(traitsDraft.coreTraits),
-		`与用户的关系：${resolvePetTraitsDetailValue(traitsDraft.relationshipToUser)}`,
-		`语气：${resolvePetTraitsDetailValue(traitsDraft.tone)}`,
-		...(exampleLines.length > 0 ? ["示例台词：", exampleLines.join("\n")] : []),
-		`记忆 / 偏好：${resolvePetTraitsDetailValue(traitsDraft.memorySummary)}`,
-	].join("\n");
-}
-
 export function renderPetTraitsHeaderActions(): string {
 	return `
 		<div class="pet-console-workspace-actions pet-console-traits-actions" data-traits-actions data-console-workspace-actions>
 			<div class="pet-console-traits-actions__controls">
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-traits-copy-persona>复制人设</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-traits-mode-action="edit">编辑</button>
 			</div>
 		</div>

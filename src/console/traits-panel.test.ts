@@ -208,47 +208,6 @@ describe("traits-panel", () => {
 		).toBe("阿桃");
 	});
 
-	it("copies the current persona text from the traits inspector", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
-			Promise.resolve(),
-		);
-		vi.stubGlobal("navigator", { clipboard: { writeText } });
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		openTraitsPanel(root);
-
-		const copyAction = root.querySelector<HTMLButtonElement>(
-			"[data-traits-copy-persona]",
-		);
-		expect(copyAction).not.toBeNull();
-		expect(copyAction?.disabled).toBe(false);
-
-		copyAction?.click();
-		await flushMicrotasks(12);
-
-		expect(writeText).toHaveBeenCalledWith(
-			expect.stringContaining("名称：猫娘小Z"),
-		);
-		expect(writeText.mock.calls[0]?.[0]).toContain("身份简介：");
-		expect(writeText.mock.calls[0]?.[0]).toContain("性格：");
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "已复制人设",
-			message: "可以粘贴到聊天、提示词或备份文档里。",
-			tone: "success",
-		});
-
-		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')
-			?.click();
-		expect(copyAction?.disabled).toBe(true);
-	});
-
 	it("renders full read-only persona fields and clamps them to the available row height", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
