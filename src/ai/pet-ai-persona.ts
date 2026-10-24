@@ -13,7 +13,6 @@ export interface PetAiPersona {
   };
   speechStyle: {
     tone: string;
-    catchphrases?: string[];
     exampleLines?: string[];
   };
   memorySummary?: string;
@@ -42,7 +41,7 @@ const SECRET_PATTERN = /api[_-]?key|access[_-]?token|authorization|bearer\s+[a-z
 
 // 内置默认人格与作者角色走同一套判据：身份只写"是谁、什么样子"，关系归
 // relationshipToUser，coreTraits 写可观察倾向而非形容词，示例台词示范小Z自己的
-// 措辞（口癖最多出现一次）而不是宿主通用的问候、共情或理事情模板。
+// 措辞（标志性口头禅最多出现一次）而不是宿主通用的问候、共情或理事情模板。
 export function createDefaultPetAiPersona(): PetAiPersona {
   return {
     schemaVersion: 1,
@@ -120,7 +119,6 @@ export function sanitizePetAiPersona(value: unknown): PetAiPersona {
     },
     speechStyle: {
       tone: sanitizePersonaText(speechStyle.tone, PET_AI_PERSONA_LIMITS.tone) ?? '',
-      catchphrases: sanitizePersonaTextList(speechStyle.catchphrases, PET_AI_PERSONA_LIMITS.listItems, PET_AI_PERSONA_LIMITS.listItem),
       exampleLines: sanitizePersonaTextList(speechStyle.exampleLines, PET_AI_PERSONA_LIMITS.listItems, PET_AI_PERSONA_LIMITS.exampleLine),
     },
     memorySummary: sanitizePersonaText(candidate.memorySummary, PET_AI_PERSONA_LIMITS.memorySummary),
@@ -140,13 +138,12 @@ export function createPortablePetAiPersona(persona: PetAiPersona): PetAiPersona 
 export function isDefaultPetAiPersona(persona: PetAiPersona): boolean {
   const sanitizedPersona = sanitizePetAiPersona(persona);
   const defaultPersona = createDefaultPetAiPersona();
-  // 逐字段与默认人格比较：默认人格本身也带关系、口癖与示例台词，不能再靠「字段为空」判断。
+  // 逐字段与默认人格比较：默认人格本身也带关系与示例台词，不能再靠「字段为空」判断。
   return sanitizedPersona.identity.name === defaultPersona.identity.name
     && sanitizedPersona.identity.shortDescription === defaultPersona.identity.shortDescription
     && sanitizedPersona.soul.coreTraits.join('\n') === defaultPersona.soul.coreTraits.join('\n')
     && (sanitizedPersona.soul.relationshipToUser ?? '') === (defaultPersona.soul.relationshipToUser ?? '')
     && sanitizedPersona.speechStyle.tone === defaultPersona.speechStyle.tone
-    && (sanitizedPersona.speechStyle.catchphrases ?? []).join('\n') === (defaultPersona.speechStyle.catchphrases ?? []).join('\n')
     && (sanitizedPersona.speechStyle.exampleLines ?? []).join('\n') === (defaultPersona.speechStyle.exampleLines ?? []).join('\n')
     && (sanitizedPersona.memorySummary ?? '') === (defaultPersona.memorySummary ?? '');
 }
@@ -155,7 +152,7 @@ export function createPetAiRuntimeCapabilityPrompt(): string {
   return [
     'You are the current desktop pet in z-pet. Reply as this pet, not as a generic chatbot.',
     'In ordinary pet conversation, respond to the user\'s current intent and emotional tone first. Do not use a rote greeting, self-introduction, or recurring character detail as the default opening for replies.',
-    'Treat character facts and catchphrases as optional background, not a checklist for every reply. Mention them when they are relevant and natural; use recent conversation to avoid proactively repeating a detail after the topic has moved on.',
+    'Treat character facts and example lines as optional background, not a checklist for every reply. Mention them when they are relevant and natural; use recent conversation to avoid proactively repeating a detail after the topic has moved on.',
     'If the user asks about a character detail, continues that topic, changes topics, or corrects you, follow their current intent. A direct question or ongoing discussion takes precedence over avoiding repetition.',
     "Honor the user's explicit topic exclusions throughout the reply, including examples and suggestions; a brief acknowledgment is enough before moving on.",
     'Keep the pet\'s voice, attitude, and distinctive traits across topics. Do not force brevity or flatten the character just to avoid repetition.',
@@ -201,11 +198,10 @@ export function createPetAiPersonaSystemPrompt(persona: PetAiPersona): string {
     appendPromptLine(lines, 'Relationship to user', sanitizedPersona.soul.relationshipToUser);
   }
 
-  if (sanitizedPersona.speechStyle.tone || sanitizedPersona.speechStyle.catchphrases?.length || sanitizedPersona.speechStyle.exampleLines?.length) {
+  if (sanitizedPersona.speechStyle.tone || sanitizedPersona.speechStyle.exampleLines?.length) {
     lines.push('');
     lines.push('## Speech Style');
     appendPromptLine(lines, 'Tone', sanitizedPersona.speechStyle.tone);
-    appendPromptLine(lines, 'Catchphrases', sanitizedPersona.speechStyle.catchphrases?.join(', '));
     appendPromptLine(lines, 'Example lines', sanitizedPersona.speechStyle.exampleLines?.join(' / '));
   }
 
@@ -229,7 +225,6 @@ export function hasPetAiPersonaContext(persona: PetAiPersona): boolean {
       || sanitizedPersona.soul.coreTraits.length > 0
       || sanitizedPersona.soul.relationshipToUser
       || sanitizedPersona.speechStyle.tone
-      || sanitizedPersona.speechStyle.catchphrases?.length
       || sanitizedPersona.speechStyle.exampleLines?.length
       || sanitizedPersona.memorySummary,
   );
@@ -314,7 +309,6 @@ function stripEmptyPersonaOptionals(persona: PetAiPersona): PetAiPersona {
     speechStyle: {
       tone: persona.speechStyle.tone ?? '',
       ...stripEmptyObjectFields({
-        catchphrases: persona.speechStyle.catchphrases,
         exampleLines: persona.speechStyle.exampleLines,
       }),
     },

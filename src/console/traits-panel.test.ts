@@ -476,7 +476,6 @@ describe("traits-panel", () => {
 					},
 					speechStyle: {
 						tone: "轻快、警觉、偶尔吐槽",
-						catchphrases: ["巡逻开始", "尾巴雷达启动"],
 						exampleLines: [
 							"我刚刚绕桌面巡了一圈，一切安全。",
 							"要不要休息一下？",
@@ -502,9 +501,10 @@ describe("traits-panel", () => {
 		expect(fieldValue("coreTraits")).toBe("机灵\n轻微毒舌");
 		expect(fieldValue("relationshipToUser")).toBe("把用户当作一起巡逻的搭档。");
 		expect(fieldValue("tone")).toBe("轻快、警觉、偶尔吐槽");
-		expect(fieldValue("catchphrases")).toBe("巡逻开始\n尾巴雷达启动");
 		expect(fieldValue("memorySummary")).toBe("用户喜欢被叫队长。");
 		expect(root.querySelector('[data-traits-setting="exampleLines"]')).toBeNull();
+		// 已删除的口癖字段不再有编辑入口，旧数据在保存时被剥离。
+		expect(root.querySelector('[data-traits-setting="catchphrases"]')).toBeNull();
 
 		// 作者产出的示例台词在只读折叠区可见。
 		const exampleBodies = Array.from(
@@ -540,7 +540,6 @@ describe("traits-panel", () => {
 			},
 			speechStyle: {
 				tone: "轻快、警觉、偶尔吐槽",
-				catchphrases: ["巡逻开始", "尾巴雷达启动"],
 				exampleLines: [
 					"我刚刚绕桌面巡了一圈，一切安全。",
 					"要不要休息一下？",
@@ -548,6 +547,7 @@ describe("traits-panel", () => {
 			},
 			memorySummary: "用户喜欢被叫队长。",
 		});
+		expect(Object.keys(savedPersona?.speechStyle ?? {}).sort()).toEqual(["exampleLines", "tone"]);
 		expect(savedPersona).not.toHaveProperty("behaviorHints");
 		expect(readSandboxPreferences(storage).suiteLibrary.suites[0]?.aiPersona).toEqual(
 			savedPersona,

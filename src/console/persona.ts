@@ -11,7 +11,6 @@ export type PetTraitsDraftField =
 	| "coreTraits"
 	| "relationshipToUser"
 	| "tone"
-	| "catchphrases"
 	| "memorySummary";
 
 export interface PetTraitsDraft {
@@ -22,8 +21,6 @@ export interface PetTraitsDraft {
 	coreTraits: string;
 	relationshipToUser: string;
 	tone: string;
-	/** 一行一条；保存时按 `parsePersonaList` 的切分规则还原为 `speechStyle.catchphrases`。 */
-	catchphrases: string;
 	memorySummary: string;
 	/** 作者产出、默认编辑面不写入；仅用于只读展示。 */
 	exampleLines: string[];
@@ -55,7 +52,6 @@ export function createPetTraitsDraftFromPersona(
 		coreTraits: joinPersonaList(aiPersona.soul.coreTraits),
 		relationshipToUser: aiPersona.soul.relationshipToUser ?? "",
 		tone: aiPersona.speechStyle.tone,
-		catchphrases: joinPersonaList(aiPersona.speechStyle.catchphrases),
 		memorySummary: aiPersona.memorySummary ?? "",
 		exampleLines: aiPersona.speechStyle.exampleLines ?? [],
 	};
@@ -83,7 +79,6 @@ export function createPetAiPersonaFromTraitsDraft(
 		speechStyle: {
 			...previousPersona.speechStyle,
 			tone: traitsDraft.tone,
-			catchphrases: parsePersonaList(traitsDraft.catchphrases),
 		},
 		memorySummary: traitsDraft.memorySummary,
 	});
@@ -147,7 +142,6 @@ export function validatePetTraitsDraft(
 		PET_AI_PERSONA_LIMITS.relationshipToUser,
 	);
 	pushTextError("tone", "语气", traitsDraft.tone, PET_AI_PERSONA_LIMITS.tone);
-	pushListErrors("catchphrases", "口癖", traitsDraft.catchphrases);
 	pushTextError(
 		"memorySummary",
 		"记忆 / 偏好",
@@ -196,7 +190,6 @@ export function formatPetTraitsCopyText(traitsDraft: PetTraitsDraft): string {
 		resolvePetTraitsDetailValue(traitsDraft.coreTraits),
 		`与用户的关系：${resolvePetTraitsDetailValue(traitsDraft.relationshipToUser)}`,
 		`语气：${resolvePetTraitsDetailValue(traitsDraft.tone)}`,
-		`口癖：${resolvePetTraitsDetailValue(traitsDraft.catchphrases)}`,
 		...(exampleLines.length > 0 ? ["示例台词：", exampleLines.join("\n")] : []),
 		`记忆 / 偏好：${resolvePetTraitsDetailValue(traitsDraft.memorySummary)}`,
 	].join("\n");
@@ -294,12 +287,6 @@ export function renderPetTraitsPanel({
 											<span class="pet-console-traits-read__label">语气</span>
 										</div>
 										<p class="pet-console-traits-read__value" data-traits-read-value="tone">${escapeHtml(formatPetTraitsReadValue(traitsDraft.tone))}</p>
-									</div>
-									<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--catchphrases">
-										<div class="pet-console-traits-read__copy">
-											<span class="pet-console-traits-read__label">口癖</span>
-										</div>
-										<p class="pet-console-traits-read__value" data-traits-read-value="catchphrases">${escapeHtml(formatPetTraitsReadValue(traitsDraft.catchphrases))}</p>
 									</div>
 									${renderTraitsExampleLinesDisclosure(traitsDraft)}
 								</div>
@@ -404,17 +391,10 @@ export function renderPetTraitsPanel({
 									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--tone" for="console-pet-traits-tone">
 										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">语气</span>
+											<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">口头禅也可以写在这里，例如「交给我吧」。</span>
 										</div>
 										<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="tone" rows="2" placeholder="例如：轻快、简短、偶尔吐槽。">${escapeHtml(traitsDraft.tone)}</textarea>
 										${renderTraitsFieldError("tone")}
-									</label>
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea pet-console-traits-field--catchphrases" for="console-pet-traits-catchphrases">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">口癖</span>
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">一行一条，最多 ${PET_AI_PERSONA_LIMITS.listItems} 条。</span>
-										</div>
-										<textarea id="console-pet-traits-catchphrases" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="catchphrases" rows="2" placeholder="它常挂在嘴边的话。">${escapeHtml(traitsDraft.catchphrases)}</textarea>
-										${renderTraitsFieldError("catchphrases")}
 									</label>
 									${renderTraitsExampleLinesDisclosure(traitsDraft)}
 								</div>

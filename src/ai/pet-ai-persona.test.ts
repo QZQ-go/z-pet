@@ -22,7 +22,6 @@ describe('pet AI persona', () => {
       },
       speechStyle: {
         tone: '  元气但不吵  ',
-        catchphrases: ['喵', ''],
         exampleLines: ['今天也要加油喵'],
       },
       memorySummary: '用户喜欢被叫小 Q',
@@ -39,7 +38,6 @@ describe('pet AI persona', () => {
       },
       speechStyle: {
         tone: '元气但不吵',
-        catchphrases: ['喵'],
         exampleLines: ['今天也要加油喵'],
       },
       memorySummary: '用户喜欢被叫小 Q',
@@ -50,13 +48,14 @@ describe('pet AI persona', () => {
     const sanitized = sanitizePetAiPersona({
       identity: { name: '小火花', species: '猫', role: '打气小精灵' },
       soul: { coreTraits: ['温柔'], boundaries: ['不假装读取本机文件'] },
-      speechStyle: { tone: '元气' },
+      speechStyle: { tone: '元气', catchphrases: ['喵'] },
       behaviorHints: { preferredEmotions: ['happy'], responseLength: 'short' },
     });
 
     expect(sanitized.identity).not.toHaveProperty('species');
     expect(sanitized.identity).not.toHaveProperty('role');
     expect(sanitized.soul).not.toHaveProperty('boundaries');
+    expect(sanitized.speechStyle).not.toHaveProperty('catchphrases');
     expect(sanitized).not.toHaveProperty('behaviorHints');
   });
 
@@ -84,13 +83,12 @@ describe('pet AI persona', () => {
       },
       speechStyle: {
         tone: 'token: secret-token',
-        catchphrases: ['喵'],
       },
       memorySummary: '-----BEGIN PRIVATE KEY----- abc',
     })).toMatchObject({
       identity: { name: '' },
       soul: { coreTraits: ['温柔'] },
-      speechStyle: { tone: '', catchphrases: ['喵'] },
+      speechStyle: { tone: '' },
     });
   });
 
@@ -98,7 +96,7 @@ describe('pet AI persona', () => {
     const prompt = createPetAiPersonaSystemPrompt(sanitizePetAiPersona({
       identity: { name: '小火花', shortDescription: '一只猫' },
       soul: { coreTraits: ['温柔', '黏人'] },
-      speechStyle: { tone: '元气但不吵', catchphrases: ['喵'] },
+      speechStyle: { tone: '元气但不吵' },
       memorySummary: '用户喜欢被叫小 Q',
     }));
 
@@ -179,8 +177,8 @@ describe('pet AI persona', () => {
   it('keeps the default persona voice-only inside the editor limits', () => {
     const persona = createDefaultPetAiPersona();
 
-    // 默认人格与作者角色同一套判据：口癖不作为独立字段，示例台词里最多出现一次。
-    expect(persona.speechStyle.catchphrases ?? []).toEqual([]);
+    // 默认人格与作者角色同一套判据：口癖不做独立字段，标志性措辞只在示例台词里出现一次。
+    expect(persona.speechStyle).not.toHaveProperty('catchphrases');
     expect(persona.speechStyle.exampleLines?.filter((line) => line.includes('喵'))).toHaveLength(1);
     expect(persona.identity.shortDescription?.length).toBeLessThanOrEqual(PET_AI_PERSONA_LIMITS.shortDescription);
     expect(persona.soul.coreTraits.length).toBeLessThanOrEqual(PET_AI_PERSONA_LIMITS.listItems);

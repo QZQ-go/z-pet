@@ -35,7 +35,6 @@ describe("preferences-projection", () => {
 				},
 				speechStyle: {
 					tone: "轻快",
-					catchphrases: ["收到"],
 				},
 			},
 		});
@@ -52,7 +51,6 @@ describe("preferences-projection", () => {
 			coreTraits: "温柔 80\n幽默 65",
 			relationshipToUser: "写代码搭子",
 			tone: "轻快",
-			catchphrases: "收到",
 			memorySummary: "",
 			exampleLines: [],
 		});
@@ -87,7 +85,6 @@ describe("preferences-projection", () => {
 			coreTraits: "",
 			relationshipToUser: "",
 			tone: "",
-			catchphrases: "",
 			memorySummary: "",
 			exampleLines: [],
 		});

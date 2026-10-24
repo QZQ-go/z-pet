@@ -1582,8 +1582,7 @@ function renderHatchPackageReviewPersona(
 	const coreTraits = traitsDraft.coreTraits.trim();
 	const relationshipToUser = traitsDraft.relationshipToUser.trim();
 	const tone = traitsDraft.tone.trim();
-	const catchphrases = traitsDraft.catchphrases.trim();
-	const personaVoiceLength = [coreTraits, relationshipToUser, tone, catchphrases]
+	const personaVoiceLength = [coreTraits, relationshipToUser, tone]
 		.join("")
 		.length;
 	const summaryParts = [
@@ -1628,11 +1627,6 @@ function renderHatchPackageReviewPersona(
 							<div>
 								<dt>语气</dt>
 								<dd>${escapeHtml(tone)}</dd>
-							</div>` : ""}
-							${catchphrases ? `
-							<div>
-								<dt>口癖</dt>
-								<dd>${escapeHtml(catchphrases)}</dd>
 							</div>` : ""}
 						</dl>
 						<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>

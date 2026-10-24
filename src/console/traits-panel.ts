@@ -88,9 +88,6 @@ export function mountTraitsPanelInteractions({
 	const toneInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="tone"]',
 	);
-	const catchphrasesInput = root.querySelector<HTMLTextAreaElement>(
-		'[data-traits-setting="catchphrases"]',
-	);
 	const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="memorySummary"]',
 	);
@@ -116,7 +113,6 @@ export function mountTraitsPanelInteractions({
 		!coreTraitsInput ||
 		!relationshipInput ||
 		!toneInput ||
-		!catchphrasesInput ||
 		!memorySummaryInput ||
 		!traitsInspector ||
 		!traitsReadPanel ||
@@ -243,7 +239,6 @@ export function mountTraitsPanelInteractions({
 			{ field: "coreTraits", value: traitsDraft.coreTraits },
 			{ field: "relationshipToUser", value: traitsDraft.relationshipToUser },
 			{ field: "tone", value: traitsDraft.tone },
-			{ field: "catchphrases", value: traitsDraft.catchphrases },
 			{ field: "memorySummary", value: traitsDraft.memorySummary },
 		];
 
@@ -267,7 +262,6 @@ export function mountTraitsPanelInteractions({
 			coreTraitsInput,
 			relationshipInput,
 			toneInput,
-			catchphrasesInput,
 			memorySummaryInput,
 		];
 
@@ -319,7 +313,6 @@ export function mountTraitsPanelInteractions({
 		{ field: "coreTraits", input: coreTraitsInput },
 		{ field: "relationshipToUser", input: relationshipInput },
 		{ field: "tone", input: toneInput },
-		{ field: "catchphrases", input: catchphrasesInput },
 		{ field: "memorySummary", input: memorySummaryInput },
 	];
 	const fieldErrorElements = new Map<PetTraitsDraftField, HTMLElement>();
@@ -352,7 +345,6 @@ export function mountTraitsPanelInteractions({
 		coreTraits: coreTraitsInput.value,
 		relationshipToUser: relationshipInput.value,
 		tone: toneInput.value,
-		catchphrases: catchphrasesInput.value,
 		memorySummary: memorySummaryInput.value,
 		exampleLines: traitsDraft.exampleLines,
 	});
@@ -379,7 +371,6 @@ export function mountTraitsPanelInteractions({
 		coreTraitsInput.value = traitsDraft.coreTraits;
 		relationshipInput.value = traitsDraft.relationshipToUser;
 		toneInput.value = traitsDraft.tone;
-		catchphrasesInput.value = traitsDraft.catchphrases;
 		memorySummaryInput.value = traitsDraft.memorySummary;
 	};
 
