@@ -39,6 +39,7 @@
     "ops:build-lore-zpet": "node ops/build-lore-zpet.mjs",
     "ops:build-app-icon": "node ops/build-app-icon.mjs",
     "ops:zpet-to-directory": "node ops/zpet-to-directory.mjs",
+    "ops:import-zpet": "node ops/import-zpet.mjs",
     "ops:prune-empty-chat-sessions": "node ops/prune-empty-chat-sessions.mjs",
     "ops:chat-diagnostics": "node ops/read-chat-diagnostics.mjs",
     "ops:chat-history-e2e": "node ops/run-chat-history-e2e.mjs",

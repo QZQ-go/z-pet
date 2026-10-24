@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-17
+> 最后更新：2026-10-24（新增 Node 侧离线写方边界：免 UI 导入脚本按同一提交语义写 canonical）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
 
 ## 职责
@@ -27,6 +27,7 @@
 - 纯浏览器开发页面使用显式标记的 browser sandbox repository（独立 `z-pet:preferences:sandbox*` key），不宣称写入桌面事实。
 - legacy `z-pet:preferences` localStorage **不再被自动采集**（ZP-2026-0070）：canonical 未建立时直接初始化默认值，没有 needs-selection 状态机。存量 legacy 数据经手动运维通道迁移：控制台「高级 → 旧设置」的候选文件导入（`preferences_import_legacy_candidate` 登记 `state/legacy/` 留档）、当前 origin 单 key 导出 helper 与显式恢复（sanitize + CAS 整库替换）；canonical 已存在时新登记候选只留档并记录 `legacy-preferences-conflict`。恢复入口在 `src/console/legacy-recovery-panel.ts` + `src/state/pet-preferences-legacy-recovery.ts`。
 - 静态边界检查（`src/state/preferences-legacy-boundary.test.ts`）保证桌面 runtime（非测试）不再 import Storage 版 `loadPetPreferences` / `savePetPreferences` / `PREFERENCES_KEY`（白名单仅 `src/state/` codec/adapter 与测试）。
+- **Node 侧离线写方（ZP-2026-0148）**：`ops/import-zpet.mjs` 对同一个 canonical 文件按同一语义做离线写入，供套组恢复与跨机搬运使用。它复用 `PreferencesRepositoryEngine`（TS 语义基线）加文件 slot，因此仍是 last-good 先写 → canonical 原子替换 → revision watermark → operationId 回执，不直接改 JSON；前提是**应用未运行**（避免与运行期 CAS 竞争后被静默覆盖），写入前必须备份 `state/` 与 `pet-images/installed-assets.json`。该写方只做套组追加（kind `suite-import`），不切 active suite、不动 AI 设置与凭据。
 
 内联图片迁移：canonical / legacy 候选中的 data URL 图片在 bootstrap 后经 `pet-preferences-inline-image-migration.ts` 安装到 asset store（内容定址 `user:imported/legacy-preferences/<sha256 前 40>`，幂等），重写为稳定 user asset ref 后 CAS 提交；不支持的格式、超限与失败保留原文并记录 violation。persona avatar 当前受 sanitize 契约约束保留 data URL 原文（模型缺口，见任务 ZP-2026-0067 记录）。
 
@@ -233,4 +234,5 @@ Storage 版 `savePetPreferences()` 仅保留给 legacy adapter 与测试：成�
 - 控制台是否仍是主要的长期设置表面
 - 是否仍存在局部 UI 状态被错误并入持久化配置的情况
 - 是否仍能保证敏感 AI 凭据不进入可分享套组
+- 若新增免 UI / 脚本写方（当前为 `ops/import-zpet.mjs`），它是否仍复用本章的提交管线与 CAS 语义、是否仍要求应用停止并先备份，而不是直接覆盖 canonical
 - 运行时是否仍只消费整理后的配置，而没有重新依赖存储结构

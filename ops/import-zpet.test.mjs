@@ -1,0 +1,588 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { strToU8, zipSync } from 'fflate';
+
+import {
+  appDataAssetPathToSrc,
+  createFsAppDataAssetStoreDriver,
+  isSafeAppDataAssetPath,
+} from './zpet-fs-asset-store-driver.mjs';
+import { applyPackage, parseImporterArgs, runImportZpet, summarizePackageBundle } from './import-zpet.mjs';
+import { createPetSuitePackageBundle } from '../src/suite/pet-suite-package-bundle';
+import { serializePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
+import { createPetSuitePackageManifestFixture } from '../src/suite/pet-suite-package-manifest-fixture';
+import { loadAppDataAssetStoreIndex } from '../src/asset-store/pet-app-data-asset-store';
+import {
+  buildInstalledUserAssetRegistry,
+  resolveInstalledUserAssetPath,
+} from '../src/asset-store/pet-installed-asset-store';
+import { normalizeSuiteGalleryCatalog } from '../src/state/pet-suite-asset-catalog';
+import { sanitizePetPreferences } from '../src/state/pet-preferences';
+import { createStoredPetPreferencesValue } from '../src/state/pet-preferences-storage';
+
+const temporaryRoots = [];
+
+function createTemporaryRoot() {
+  const root = mkdtempSync(join(tmpdir(), 'zp0148-'));
+  temporaryRoots.push(root);
+  return root;
+}
+
+afterEach(() => {
+  while (temporaryRoots.length > 0) {
+    rmSync(temporaryRoots.pop(), { recursive: true, force: true });
+  }
+});
+
+function writeUint32(bytes, offset, value) {
+  bytes[offset] = (value >>> 24) & 0xff;
+  bytes[offset + 1] = (value >>> 16) & 0xff;
+  bytes[offset + 2] = (value >>> 8) & 0xff;
+  bytes[offset + 3] = value & 0xff;
+}
+
+/** Header-only PNG payload: the store validates the IHDR dimensions only. */
+function createPngBytes(width = 8, height = 8) {
+  const bytes = new Uint8Array(24);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  bytes.set([0x00, 0x00, 0x00, 0x0d], 8);
+  bytes.set([0x49, 0x48, 0x44, 0x52], 12);
+  writeUint32(bytes, 16, width);
+  writeUint32(bytes, 20, height);
+  return bytes;
+}
+
+const PNG_BYTES = createPngBytes();
+
+async function createFixturePackageBytes({ suiteName = 'Fixture Pet' } = {}) {
+  const manifest = createPetSuitePackageManifestFixture({
+    suiteName,
+    assets: { idle: { path: 'assets/idle.png', mime: 'image/png', size: PNG_BYTES.byteLength } },
+    galleryItems: [
+      {
+        id: 'fixture-gallery-idle',
+        name: 'idle',
+        originalImageName: 'idle.png',
+        assetRef: { type: 'package', assetId: 'idle' },
+      },
+    ],
+  });
+  const bundle = createPetSuitePackageBundle(manifest, {
+    idle: {
+      bytes: PNG_BYTES,
+      mime: 'image/png',
+      path: 'assets/idle.png',
+      size: PNG_BYTES.byteLength,
+    },
+  });
+  if (!bundle) {
+    throw new Error('fixture package bundle is invalid');
+  }
+
+  return { bytes: await serializePetSuitePackageArchive(bundle), bundle };
+}
+
+function createLegacyPackageBytes() {
+  return new Uint8Array(zipSync({
+    'manifest.json': strToU8(JSON.stringify({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: { name: 'Legacy Pet' },
+    })),
+  }));
+}
+
+function writeFixturePackage(directory, name, bytes) {
+  mkdirSync(directory, { recursive: true });
+  const path = join(directory, name);
+  writeFileSync(path, bytes);
+  return path;
+}
+
+function createAppDataFixture({ revision = 12, receipts = [] } = {}) {
+  const appDataRoot = join(createTemporaryRoot(), 'AppLocalData');
+  mkdirSync(join(appDataRoot, 'state'), { recursive: true, mode: 0o700 });
+  mkdirSync(join(appDataRoot, 'pet-images'), { recursive: true, mode: 0o700 });
+
+  const envelope = {
+    schemaVersion: 1,
+    revision,
+    revisionWatermark: revision,
+    updatedAt: '2026-10-24T00:00:00.000Z',
+    preferences: createStoredPetPreferencesValue(sanitizePetPreferences({})),
+    receipts,
+    migration: { version: 1, appliedCandidates: [] },
+  };
+  const raw = JSON.stringify(envelope, null, 2);
+  writeFileSync(join(appDataRoot, 'state', 'preferences.json'), raw, { mode: 0o600 });
+  writeFileSync(join(appDataRoot, 'state', 'preferences.last-good.json'), raw, { mode: 0o600 });
+  writeFileSync(join(appDataRoot, 'state', 'preferences.revision-watermark'), String(revision), { mode: 0o600 });
+
+  return appDataRoot;
+}
+
+function readCanonical(appDataRoot) {
+  return JSON.parse(readFileSync(join(appDataRoot, 'state', 'preferences.json'), 'utf8'));
+}
+
+function readAssetIndex(appDataRoot) {
+  const path = join(appDataRoot, 'pet-images', 'installed-assets.json');
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+}
+
+function listAssetFiles(appDataRoot) {
+  const importedRoot = join(appDataRoot, 'pet-images', 'imported');
+  if (!existsSync(importedRoot)) {
+    return [];
+  }
+
+  return execFileSync('find', [importedRoot, '-type', 'f'], { encoding: 'utf8' })
+    .split('\n')
+    .filter(Boolean);
+}
+
+async function runImporter(appDataRoot, extraArgs, runtime = {}) {
+  const lines = [];
+  const errors = [];
+  const result = await runImportZpet(
+    ['--app-data', appDataRoot, ...extraArgs],
+    {
+      log: (line) => lines.push(line),
+      logError: (line) => errors.push(line),
+      findRunningProcesses: () => [],
+      backupDirectory: join(createTemporaryRoot(), 'backups'),
+      ...runtime,
+    },
+  );
+
+  return { ...result, lines, errors };
+}
+
+describe('import-zpet CLI gates', () => {
+  it('parses flags with the documented defaults', () => {
+    const options = parseImporterArgs(['--app-data', '/tmp/x', 'a.zpet', '--apply', '--trust-lore']);
+
+    expect(options).toMatchObject({
+      apply: true,
+      trustPersona: true,
+      trustLore: true,
+      force: false,
+      appDataRoot: '/tmp/x',
+      packages: ['a.zpet'],
+    });
+  });
+
+  it('refuses to run while a z-pet process appears to be running', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+
+    await expect(runImporter(appDataRoot, [packagePath], {
+      findRunningProcesses: () => ['4242 /Applications/z-pet.app/Contents/MacOS/z-pet'],
+    })).rejects.toThrow(/appears to be running/);
+    expect(readCanonical(appDataRoot).revision).toBe(12);
+  });
+
+  it('refuses an app-data directory that is not a stopped z-pet AppLocalData', async () => {
+    const emptyRoot = createTemporaryRoot();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+
+    await expect(runImporter(emptyRoot, [packagePath]))
+      .rejects.toThrow(/does not look like a z-pet AppLocalData root/);
+  });
+
+  it('refuses packages under a do-not-import path unless explicitly allowed', async () => {
+    const appDataRoot = createAppDataFixture();
+    const archivedDirectory = join(createTemporaryRoot(), 'zpet-archive-do-not-import');
+    const packagePath = writeFixturePackage(archivedDirectory, 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+
+    await expect(runImporter(appDataRoot, [packagePath]))
+      .rejects.toThrow(/refusing to import from a "do-not-import" path/);
+
+    const allowed = await runImporter(appDataRoot, [packagePath, '--allow-archived-content']);
+    expect(allowed.receipt.packages[0].status).toBe('importable');
+  });
+});
+
+describe('import-zpet dry-run', () => {
+  it('reports package facts without writing anything', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+
+    const { exitCode, receipt } = await runImporter(appDataRoot, [packagePath]);
+
+    expect(exitCode).toBe(0);
+    expect(receipt.mode).toBe('dry-run');
+    expect(receipt.backupDirectory).toBeNull();
+    expect(receipt.trust).toEqual({ persona: true, lore: false });
+    expect(receipt.packages[0]).toMatchObject({
+      status: 'importable',
+      byteLength: expect.any(Number),
+      instanceId: expect.stringMatching(/^zpet-[0-9a-f]{16}$/),
+      operationId: expect.stringMatching(/^ops-import-[0-9a-f]{16}$/),
+      summary: {
+        suiteName: 'Fixture Pet',
+        assetCount: 1,
+        slotCount: 2,
+        actionGroupCount: 1,
+        routeCount: 1,
+        galleryItemCount: 1,
+      },
+    });
+
+    expect(readCanonical(appDataRoot).revision).toBe(12);
+    expect(readAssetIndex(appDataRoot)).toBeNull();
+    expect(listAssetFiles(appDataRoot)).toHaveLength(0);
+  });
+
+  it('reports a legacy package as legacy-package-version and exits non-zero', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'legacy.zpet', createLegacyPackageBytes());
+
+    const { exitCode, receipt } = await runImporter(appDataRoot, [packagePath]);
+
+    expect(exitCode).toBe(1);
+    expect(receipt.packages[0]).toMatchObject({ status: 'failed', reason: 'legacy-package-version' });
+    expect(readCanonical(appDataRoot).revision).toBe(12);
+  });
+
+  it('summarizes the reviewable lore block and reports a missing persona as null', async () => {
+    const manifest = createPetSuitePackageManifestFixture({
+      suiteName: 'Lore Pet',
+      assets: { idle: { path: 'assets/idle.png', mime: 'image/png', size: PNG_BYTES.byteLength } },
+      knowledgeSkill: {
+        schemaVersion: 1,
+        kind: 'lore',
+        text: '角色的背景资料。',
+        source: '作者手记',
+        spoilerPolicy: 'safe',
+      },
+    });
+    const bundle = createPetSuitePackageBundle(manifest, {
+      idle: {
+        bytes: PNG_BYTES,
+        mime: 'image/png',
+        path: 'assets/idle.png',
+        size: PNG_BYTES.byteLength,
+      },
+    });
+
+    const summary = summarizePackageBundle(bundle);
+
+    expect(summary.lore).toEqual({
+      kind: 'lore',
+      source: '作者手记',
+      spoilerPolicy: 'safe',
+      textLength: 8,
+    });
+    expect(summary.persona).toBeNull();
+  });
+});
+
+describe('import-zpet apply', () => {
+  it('installs the suite, advances both revisions, and verifies the result', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+
+    const { exitCode, receipt } = await runImporter(appDataRoot, [packagePath, '--apply']);
+
+    expect(exitCode).toBe(0);
+    expect(receipt.backupDirectory).toEqual(expect.any(String));
+
+    const canonical = readCanonical(appDataRoot);
+    expect(canonical.revision).toBe(13);
+    expect(canonical.revisionWatermark).toBe(13);
+    expect(canonical.receipts).toHaveLength(1);
+    expect(canonical.receipts[0]).toMatchObject({
+      operationId: receipt.packages[0].operationId,
+      mutation: { kind: 'suite-import' },
+      committedRevision: 13,
+    });
+    expect(canonical.preferences.suiteLibrary.suites).toHaveLength(2);
+
+    const importedSuite = canonical.preferences.suiteLibrary.suites[1];
+    const packageEntry = receipt.packages[0];
+    expect(importedSuite.galleryItems).toHaveLength(1);
+    expect(importedSuite.galleryItems[0].assetId)
+      .toBe(`user:imported/${packageEntry.instanceId}/idle`);
+    expect(importedSuite.galleryItems[0].src).toMatch(/^asset:\/\/localhost\//);
+
+    const index = readAssetIndex(appDataRoot);
+    expect(index.revision).toBe(1);
+    expect(index.assets).toHaveLength(1);
+    expect(index.assets[0]).toMatchObject({
+      assetId: `user:imported/${packageEntry.instanceId}/idle`,
+      packageId: packageEntry.instanceId,
+      source: 'imported',
+      mime: 'image/png',
+      installedPath: expect.stringMatching(
+        new RegExp(`^imported/${packageEntry.instanceId}/idle\\.[0-9a-f]{32}\\.png$`),
+      ),
+    });
+    expect(index.assets[0].src).toContain(encodeURIComponent(join(appDataRoot, 'pet-images')));
+    expect(listAssetFiles(appDataRoot)).toHaveLength(1);
+
+    expect(receipt.packages[0]).toMatchObject({
+      status: 'imported',
+      commitStatus: 'committed',
+      committedRevision: 13,
+      verification: {
+        committedRevision: 13,
+        watermark: 13,
+        suitePresent: true,
+        assetIndexRevision: 1,
+        unresolvedAssetRefs: [],
+      },
+    });
+
+    const backupDirectory = receipt.backupDirectory;
+    expect(existsSync(join(backupDirectory, 'preferences.json'))).toBe(true);
+    expect(existsSync(join(backupDirectory, 'installed-assets.json'))).toBe(false);
+    expect(existsSync(join(backupDirectory, 'preferences.revision-watermark'))).toBe(true);
+    const sums = readFileSync(join(backupDirectory, 'SHA256SUMS'), 'utf8');
+    expect(sums).toMatch(/^[0-9a-f]{64} {2}preferences\.json$/m);
+    expect(JSON.parse(readFileSync(join(backupDirectory, 'preferences.json'), 'utf8')).revision).toBe(12);
+  });
+
+  it('is idempotent for the same package content', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+
+    await runImporter(appDataRoot, [packagePath, '--apply']);
+    const filesAfterFirstRun = listAssetFiles(appDataRoot);
+
+    const rerun = await runImporter(appDataRoot, [packagePath, '--apply']);
+
+    expect(rerun.exitCode).toBe(0);
+    expect(rerun.receipt.backupDirectory).toBeNull();
+    expect(rerun.receipt.packages[0].status).toBe('already-imported');
+    expect(readCanonical(appDataRoot).revision).toBe(13);
+    expect(readCanonical(appDataRoot).receipts).toHaveLength(1);
+    expect(readAssetIndex(appDataRoot).revision).toBe(1);
+    expect(listAssetFiles(appDataRoot)).toEqual(filesAfterFirstRun);
+  });
+
+  it('re-imports the same content under a new operation id without duplicating assets', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+
+    const first = await runImporter(appDataRoot, [packagePath, '--apply']);
+    const second = await runImporter(appDataRoot, [packagePath, '--apply', '--operation-id', 'ops-import-second']);
+
+    expect(second.exitCode).toBe(0);
+    expect(second.receipt.packages[0].status).toBe('imported');
+    expect(second.receipt.packages[0].instanceId).toBe(first.receipt.packages[0].instanceId);
+    expect(readCanonical(appDataRoot).revision).toBe(14);
+    expect(readCanonical(appDataRoot).preferences.suiteLibrary.suites).toHaveLength(3);
+    expect(readAssetIndex(appDataRoot).assets).toHaveLength(1);
+    expect(listAssetFiles(appDataRoot)).toHaveLength(1);
+  });
+
+  it('changes the asset namespace when the instance id is overridden', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+
+    const { exitCode, receipt } = await runImporter(
+      appDataRoot,
+      [packagePath, '--apply', '--instance-id', 'zpet-custom-namespace'],
+    );
+
+    expect(exitCode).toBe(0);
+    expect(readAssetIndex(appDataRoot).assets[0].assetId).toBe('user:imported/zpet-custom-namespace/idle');
+    expect(receipt.packages[0].verification.unresolvedAssetRefs).toEqual([]);
+  });
+
+  it('leaves every user reference resolvable for the app gallery catalog', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+    await runImporter(appDataRoot, [packagePath, '--apply']);
+
+    const driver = createFsAppDataAssetStoreDriver({ appDataRoot });
+    const index = await loadAppDataAssetStoreIndex(driver);
+    const srcByAssetId = new Map();
+    for (const asset of index.assets) {
+      const relativePath = resolveInstalledUserAssetPath(asset);
+      if (relativePath) {
+        srcByAssetId.set(asset.assetId, driver.assetPathToSrc(await driver.resolveAssetFilePath(relativePath)));
+      }
+    }
+    const installedAssetRegistry = buildInstalledUserAssetRegistry(index, {
+      resolveAssetSrc: (asset) => srcByAssetId.get(asset.assetId),
+    });
+
+    const suites = readCanonical(appDataRoot).preferences.suiteLibrary.suites;
+    expect(suites).toHaveLength(2);
+    for (const suite of suites) {
+      const catalog = normalizeSuiteGalleryCatalog(suite, { installedAssetRegistry });
+      expect(catalog.diagnostics).toEqual([]);
+      expect(catalog.galleryItems.every((item) => item.assetRef?.type !== 'user' || item.src)).toBe(true);
+    }
+  });
+});
+
+describe('import-zpet rollback', () => {
+  it('removes newly installed assets and leaves canonical untouched when the commit fails', async () => {
+    const appDataRoot = createAppDataFixture();
+    const api = await import('./load-zpet-import-api.mjs');
+    const driver = createFsAppDataAssetStoreDriver({ appDataRoot });
+    const { bundle } = await createFixturePackageBytes();
+    const canonicalBefore = readFileSync(join(appDataRoot, 'state', 'preferences.json'), 'utf8');
+
+    const outcome = await applyPackage({
+      api,
+      driver,
+      engine: {
+        load: async () => ({
+          status: 'ready',
+          snapshot: { revision: 12, preferences: sanitizePetPreferences({}) },
+        }),
+        commit: async () => ({ status: 'storage-failure' }),
+      },
+      canonicalPath: join(appDataRoot, 'state', 'preferences.json'),
+      facts: {
+        path: 'fixture.zpet',
+        fileName: 'fixture.zpet',
+        instanceId: 'zpet-rollback-case',
+        operationId: 'ops-import-rollback-case',
+        bundle,
+        status: 'importable',
+      },
+      options: { trustPersona: true, trustLore: false },
+      preRunAssetIds: new Set(),
+    });
+
+    expect(outcome).toMatchObject({ status: 'failed', reason: 'commit-storage-failure' });
+    expect(outcome.rollback.deleted).toEqual(['user:imported/zpet-rollback-case/idle']);
+    expect(outcome.rollback.retained).toEqual([]);
+    expect(readAssetIndex(appDataRoot)?.assets ?? []).toHaveLength(0);
+    expect(listAssetFiles(appDataRoot)).toHaveLength(0);
+    expect(readFileSync(join(appDataRoot, 'state', 'preferences.json'), 'utf8')).toBe(canonicalBefore);
+  });
+
+  it('keeps assets that a previously committed import already owns', async () => {
+    const appDataRoot = createAppDataFixture();
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', (await createFixturePackageBytes()).bytes);
+    const first = await runImporter(appDataRoot, [packagePath, '--apply']);
+
+    const api = await import('./load-zpet-import-api.mjs');
+    const driver = createFsAppDataAssetStoreDriver({ appDataRoot });
+    const { bundle } = await createFixturePackageBytes();
+    const assetId = `user:imported/${first.receipt.packages[0].instanceId}/idle`;
+    const canonical = readCanonical(appDataRoot);
+
+    const outcome = await applyPackage({
+      api,
+      driver,
+      engine: {
+        load: async () => ({ status: 'ready', snapshot: { revision: canonical.revision, preferences: sanitizePetPreferences({}) } }),
+        commit: async () => ({ status: 'revision-conflict', currentRevision: canonical.revision + 1 }),
+      },
+      canonicalPath: join(appDataRoot, 'state', 'preferences.json'),
+      facts: {
+        path: 'fixture.zpet',
+        fileName: 'fixture.zpet',
+        instanceId: first.receipt.packages[0].instanceId,
+        operationId: 'ops-import-second-attempt',
+        bundle,
+        status: 'importable',
+      },
+      options: { trustPersona: true, trustLore: false },
+      preRunAssetIds: new Set([assetId]),
+    });
+
+    expect(outcome).toMatchObject({ status: 'failed', reason: 'commit-revision-conflict' });
+    expect(outcome.rollback.deleted).toEqual([]);
+    expect(outcome.rollback.retained).toEqual([assetId]);
+    expect(readAssetIndex(appDataRoot).assets).toHaveLength(1);
+    expect(listAssetFiles(appDataRoot)).toHaveLength(1);
+  });
+});
+
+describe('zpet-fs-asset-store-driver parity', () => {
+  function createDriver(options = {}) {
+    const appDataRoot = options.appDataRoot ?? createAppDataFixture();
+    return { appDataRoot, driver: createFsAppDataAssetStoreDriver({ appDataRoot }) };
+  }
+
+  it('stamps the next revision and writes sorted, pretty JSON without a trailing newline', async () => {
+    const { appDataRoot, driver } = createDriver();
+
+    await driver.writeIndexJson(JSON.stringify({ version: 1, assets: [{ assetId: 'user:imported/a/x' }] }), 0);
+
+    const raw = readFileSync(join(appDataRoot, 'pet-images', 'installed-assets.json'), 'utf8');
+    expect(raw.indexOf('"assets"')).toBeLessThan(raw.indexOf('"revision"'));
+    expect(raw.endsWith('}')).toBe(true);
+    expect(JSON.parse(raw)).toMatchObject({ version: 1, revision: 1 });
+    expect(lstatSync(join(appDataRoot, 'pet-images', 'installed-assets.json')).mode & 0o777).toBe(0o600);
+  });
+
+  it('rejects a write without a CAS token and reports a revision conflict like the Rust command', async () => {
+    const { driver } = createDriver();
+    await driver.writeIndexJson(JSON.stringify({ version: 1, assets: [] }), 0);
+
+    await expect(driver.writeIndexJson(JSON.stringify({ version: 1, assets: [] })))
+      .rejects.toThrow('App data asset index expected revision is required');
+    await expect(driver.writeIndexJson(JSON.stringify({ version: 1, assets: [] }), 0))
+      .rejects.toThrow('App data asset index revision conflict: current 1');
+  });
+
+  it('refuses an unsupported schema and a symlinked index', async () => {
+    const { appDataRoot, driver } = createDriver();
+    await expect(driver.writeIndexJson(JSON.stringify({ version: 2, assets: [] }), 0))
+      .rejects.toThrow('App data asset index schema is unsupported');
+
+    const externalIndex = join(createTemporaryRoot(), 'external-index.json');
+    writeFileSync(externalIndex, JSON.stringify({ version: 1, assets: [] }));
+    symlinkSync(externalIndex, join(appDataRoot, 'pet-images', 'installed-assets.json'));
+    await expect(driver.readIndexJson())
+      .rejects.toThrow('App data asset index must be a regular file without symlink');
+  });
+
+  it('keeps asset paths inside the asset root', async () => {
+    const { appDataRoot, driver } = createDriver();
+
+    await expect(driver.writeAssetFile('../escape.png', PNG_BYTES)).rejects.toThrow(/Invalid app data asset path/);
+    await expect(driver.writeAssetFile('/tmp/absolute.png', PNG_BYTES)).rejects.toThrow(/Invalid app data asset path/);
+    await expect(driver.writeAssetFile('assets/idle.gif', PNG_BYTES)).rejects.toThrow(/Invalid app data asset path/);
+    await expect(driver.writeAssetFile('assets/idle.webp', new Uint8Array()))
+      .rejects.toThrow(/empty asset payload/);
+
+    expect(isSafeAppDataAssetPath('imported/pkg/idle.webp')).toBe(true);
+    expect(isSafeAppDataAssetPath('imported/pkg/../idle.webp')).toBe(false);
+    expect(isSafeAppDataAssetPath('imported\\pkg\\idle.webp')).toBe(false);
+
+    const absolutePath = await driver.writeAssetFile('imported/pkg/idle.png', PNG_BYTES);
+    expect(absolutePath).toBe(join(appDataRoot, 'pet-images', 'imported', 'pkg', 'idle.png'));
+    expect(driver.assetPathToSrc(absolutePath))
+      .toBe(`asset://localhost/${encodeURIComponent(absolutePath.split('\\').join('/'))}`);
+  });
+
+  it('formats asset sources the way convertFileSrc does', () => {
+    expect(appDataAssetPathToSrc('/Users/qzq/a b.png', 'darwin'))
+      .toBe('asset://localhost/%2FUsers%2Fqzq%2Fa%20b.png');
+    expect(appDataAssetPathToSrc('C:\\Users\\qzq\\a.png', 'win32'))
+      .toBe(`http://asset.localhost/${encodeURIComponent('C:/Users/qzq/a.png')}`);
+  });
+
+  it('removes empty asset directories when an asset is deleted', async () => {
+    const { appDataRoot, driver } = createDriver();
+    await driver.writeAssetFile('imported/pkg/idle.png', PNG_BYTES);
+
+    await driver.deleteAssetFile('imported/pkg/idle.png');
+    await driver.deleteAssetFile('imported/pkg/idle.png');
+
+    expect(existsSync(join(appDataRoot, 'pet-images', 'imported', 'pkg'))).toBe(false);
+    expect(existsSync(join(appDataRoot, 'pet-images'))).toBe(true);
+  });
+});

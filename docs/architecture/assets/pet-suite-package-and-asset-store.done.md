@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-24（图库成员归属标签、导出与跨套组残留边界）
+> 最后更新：2026-10-24（图库成员归属标签、导出与跨套组残留边界；新增免 UI 离线导入 ops 工具边界）
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
@@ -411,6 +411,18 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v1.json` 
 
 异步安装完成后，控制台只把导入结果中的新套组提交到最新 preferences，不用安装开始时的快照覆盖整份偏好。提交时若 suite id 已被并发创建占用，会重新分配 id 并同步图库归属；期间已保存的设置、套组与当前 active suite 均保留。
 
+### 免 UI 离线导入（ops 工具，ZP-2026-0148）
+
+`ops/import-zpet.mjs`（`npm run ops:import-zpet`）把同一套导入与提交语义搬到 Node，用于对**已停止实例**做离线安装：套组恢复、跨机搬运、给隔离 dev 实例或 E2E 准备数据。它不是产品通道，控制台「导入文件/目录」与应用内助理 inbox 仍是用户侧唯一入口。
+
+- 行为边界：只接受停止的实例（检测到 z-pet 进程即拒绝，`--force` 才越过）；默认 dry-run，`--apply` 才写；写入前把 `state/` 与 `pet-images/installed-assets.json` 备份到 `local/backups/<日期>-<slug>/` 并写 SHA256SUMS；不切换 active suite，不碰 `ai-settings.json`、凭据与聊天数据。
+- 复用而非重写：校验与引用重写走 `src/suite/pet-suite-package-archive.ts` / `pet-suite-package-bundle.ts` / `pet-suite-package-import.ts`；套组提交走 `createPetPreferencesSaveCandidate` → `sanitizePetPreferences` → `createStoredPetPreferencesValue` → `PreferencesRepositoryEngine.commit`（kind `suite-import`），因此导入包不会绕过 package validation 直接写 suite library / preferences。
+- 资产落盘走 `ops/zpet-fs-asset-store-driver.mjs`，逐条对齐 Rust 侧 `src-tauri/src/commands/app_data_assets.rs` 的边界：索引 revision CAS（写方自增）、原子写、私有目录、路径与 mime 校验、符号链接拒绝。
+- 幂等：package instance id 由包内容 sha256 派生（`zpet-<sha256 前 16>`），同包重跑复用同一批 `user:imported/<instance-id>/<asset-id>` 资产身份（替换而非追加）；`operationId` 同样由内容派生，命中回执即报 `already-imported` 并跳过写入，需要重复导入时用 `--operation-id` 显式指定。
+- 失败处理：不写 `state/imports/` journal（控制台路径本来也不写）；工具自身回滚本次新装资产与索引条目，且不会删除已被此前提交引用的资产身份，崩溃残留仅可能是孤儿文件（生产没有清理孤儿文件的 GC）。
+- 内容风险闸：默认拒绝含 `do-not-import` 的路径，避免把格式合法但内容已回退的归档包（见 ZP-2026-0138 / ZP-2026-0141）重新导入；越过得用 `--allow-archived-content`。
+- 已知差异：Node 侧透明边界预计算为 no-op（几何计算依赖 `window`/`document`），`transparentBounds` 由运行期几何提供者在需要时补齐。
+
 ## Suite Provenance 与 Capability Policy
 
 由系统模板 seed 出来的默认工作副本、用户新建套组和用户导入套组在架构上应是平级的 `PetSuite`。它们不应发展成三套互相平行的 suite schema、三套路由或三套 runtime 消费模型。
@@ -591,7 +603,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 是否已经引入独立 `AssetRegistry`；若有，代码位置是否补充到本文。
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
 - open package 导入是否仍先 staging、校验、再安装。
-- 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 package validation 直接写 suite library / preferences / runtime。
+- 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 package validation 直接写 suite library / preferences / runtime。免 UI 导入脚本（`ops/import-zpet.mjs`）当前经共享 TS 提交管线写入，属于白名单内的运维通道；若它开始自己解析包、自己改 JSON 或对运行中实例写入，本条即被破坏。
 - suite export 是否仍打包当前 suite gallery space 中的 user/imported assets；历史孤立引用是否只在兼容窗口补收并留下诊断。
 - System Suite Template 与用户 working suite 是否仍保持 seed / reset 关系，而不是把模板本体作为用户日常编辑套组暴露。
 - template-seeded/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。

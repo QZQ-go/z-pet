@@ -45,6 +45,24 @@ npm run ops:build-lore-zpet -- lore.txt --persona-name 小火花 --out /tmp/lore
 
 The lore file is plain text: use `# 标题` or blank lines to separate topics so the runtime recall can slice it into excerpts. The script validates the body against the same minimal rules as the app (50,000 char budget, control-character stripping) and refuses overlong input instead of truncating. `ops/build-lore-zpet.test.mjs` cross-checks the produced archive against the real app parser and bundle importer.
 
+## Headless Zpet Import (ZP-2026-0148)
+
+Install `.zpet` suites into a **stopped** instance's AppLocalData without the native file dialog: suite restore, cross-machine moves, and seeding an isolated dev or E2E instance.
+
+```bash
+# preflight only (default): package facts, persona/lore summary, importability
+npm run ops:import-zpet -- --app-data "<AppLocalData>" local/zpet-restore-1.1.2/*.zpet
+
+# write: backup state/ + installed-assets.json first, then install
+npm run ops:import-zpet -- --app-data "<AppLocalData>" --apply local/zpet-restore-1.1.2/*.zpet
+```
+
+This is an ops channel, not a product one: the console import and the in-app assistant inbox stay the only user-facing entry points. It refuses to run while a z-pet process is detected (`--force` overrides), refuses paths marked `do-not-import` unless `--allow-archived-content` is given, and never switches the active suite or touches AI settings, credentials, or chat data.
+
+Validation, reference rewriting, and the suite commit all reuse the app modules (`parsePetSuitePackageArchive` → `importPetSuitePackageBundleWithResult` → `createPetPreferencesSaveCandidate` / `sanitizePetPreferences` → `PreferencesRepositoryEngine.commit` with kind `suite-import`), so packages cannot bypass package validation. Assets land through `ops/zpet-fs-asset-store-driver.mjs`, which mirrors the Rust asset-store boundaries (index revision CAS, atomic writes, private directory, path and mime rules, symlink refusal). `ops/load-zpet-import-api.mjs` bundles that module graph for Node through esbuild.
+
+Package instance ids and operation ids derive from the package content sha256, so re-running the same package replaces the same `user:imported/<instance-id>/<asset-id>` assets and reports `already-imported` instead of appending a second suite; use `--operation-id`/`--instance-id` when a duplicate copy is intended. A failed run rolls back the assets it just installed and leaves canonical untouched (assets already owned by an earlier commit are kept), and no `state/imports/` journal is written — a crash can only leave orphan files, which nothing collects.
+
 ## App Icon Builder
 
 Rebuild the packaging input for the application icon from its traced artwork source:
