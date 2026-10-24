@@ -295,6 +295,9 @@ describe('console styles contract', () => {
       /transition:[\s\S]*opacity\s+140ms\s+ease,/,
     ]);
     expectRuleContains('.pet-console-floating-action:hover,\n.pet-console-floating-action:focus-visible,\n.pet-console-floating-action:focus-within', [
+      /background:\s*color-mix\(in srgb, var\(--pet-ui-surface\) 92%, transparent\);/,
+      /color:\s*var\(--pet-ui-accent-hover\);/,
+      /box-shadow:[\s\S]*0 0 16px color-mix\(in srgb, var\(--pet-ui-accent\) 26%, transparent\);/,
       /opacity:\s*1;/,
     ]);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s*\{/);
