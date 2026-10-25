@@ -911,22 +911,62 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('shows a compact template summary with technical disclosure and repair direction', () => {
+	it('keeps trigger entries as header chips and derived facts in a collapsed disclosure', () => {
 		const { root, cleanup } = mountDemo();
 		selectAction(root);
 
-		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]');
-		expect(inspector).not.toBeNull();
-		expect(inspector?.getAttribute('aria-label')).toBe('动作模板摘要');
-		expect(inspector?.textContent).toContain('动作模板摘要');
-		expect(inspector?.textContent).toContain('播放类型');
-		expect(inspector?.querySelector('[data-action-workflow-template-details]')).not.toBeNull();
-		expect(inspector?.textContent).toContain('查看动作技术信息');
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+		// 旧的只读摘要段被取消：触发入口在标题 chips，模板与停留时长由行为参数承接。
+		expect(inspector.querySelector('[aria-label="触发摘要"]')).toBeNull();
+		expect(inspector.querySelector('[aria-label="动作模板摘要"]')).toBeNull();
+
+		const chips = inspector.querySelector<HTMLElement>('[data-action-workflow-inspector-triggers]');
+		expect(chips?.getAttribute('aria-label')).toBe('触发入口');
+		expect(chips?.textContent).toContain('摸头');
+
+		const info = inspector.querySelector<HTMLDetailsElement>('[data-action-workflow-blueprint-action-inspector]');
+		expect(info).not.toBeNull();
+		expect(info?.getAttribute('aria-label')).toBe('动作信息');
+		expect(info?.open).toBe(false);
+		expect(info?.textContent).toContain('动作信息');
+		expect(info?.textContent).toContain('播放类型');
+		expect(info?.textContent).toContain('回落目标');
+		expect(info?.textContent).toContain('回到静息');
 
 		cleanup();
 	});
 
-	it('gives a material repair direction when the selected action has no usable materials', () => {
+	it('orders the inspector by action content before derived metadata', () => {
+		const { root, cleanup } = mountDemo();
+		selectAction(root);
+
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+		const materials = inspector.querySelector<HTMLElement>('[aria-label="动作素材"]')!;
+		const behavior = inspector.querySelector<HTMLElement>('[aria-label="行为参数"]')!;
+		const info = inspector.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]')!;
+		const preview = inspector.querySelector<HTMLElement>('[data-action-workflow-preview-action]')!;
+		const precedes = (first: Node, next: Node): boolean =>
+			Boolean(first.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+		expect(precedes(materials, behavior)).toBe(true);
+		expect(precedes(behavior, info)).toBe(true);
+		expect(precedes(info, preview)).toBe(true);
+
+		cleanup();
+	});
+
+	it('does not repeat the playback type inside the info disclosure when the behavior controls already show it', () => {
+		const { root, cleanup } = mountEditableDemo();
+		selectAction(root, 'feedback-shy');
+
+		expect(root.querySelector<HTMLElement>('[aria-label="行为参数"]')?.textContent).toContain('播放类型');
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]')?.textContent)
+			.not.toContain('播放类型');
+
+		cleanup();
+	});
+
+	it('gives a material repair direction above the material pool when no usable material is enabled', () => {
 		const data = createActionWorkflowPreviewData();
 		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
 		const action = group.actions.find((candidate) => candidate.id === 'feedback-head-pat')!;
@@ -940,8 +980,13 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanups.push(cleanup);
 		selectAction(root);
 
-		expect(root.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]')?.textContent)
-			.toContain('请进入“管理素材”启用至少一张可用素材');
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+		const repair = inspector.querySelector<HTMLElement>('[data-action-workflow-inspector-repair]');
+		expect(repair?.textContent).toContain('请进入“管理素材”启用至少一张可用素材');
+		// 异常提示属于最高优先级信息，位于素材区之前，且不再被折叠进动作信息。
+		expect(root.querySelector('[data-action-workflow-blueprint-action-inspector] [data-action-workflow-inspector-repair]')).toBeNull();
+		const materials = inspector.querySelector<HTMLElement>('[aria-label="动作素材"]')!;
+		expect(Boolean(repair!.compareDocumentPosition(materials) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
 
 		cleanup();
 	});
@@ -1675,6 +1720,27 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="free-activity"]')!.click();
 		expect(root.querySelector('[data-action-workflow-edge-context-chain]')).toBeNull();
 		expect(root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(true);
+	});
+
+	it('keeps the unbound trigger inspector focused on binding instead of action metadata', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+
+		openNotices(root);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]')!.click();
+
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+		expect(inspector.getAttribute('data-action-workflow-selected')).toBe('trigger');
+		// 触发属性只保留来源 chip 与绑定控件；动作信息折叠区与修复提示属于动作对象。
+		expect(inspector.querySelector('[data-action-workflow-inspector-triggers]')?.textContent).toBe('用户互动');
+		expect(inspector.querySelector('[data-action-workflow-bind-trigger]')).not.toBeNull();
+		expect(inspector.querySelector('[data-action-workflow-blueprint-action-inspector]')).toBeNull();
+		expect(inspector.querySelector('[data-action-workflow-inspector-repair]')).toBeNull();
+
+		cleanup();
 	});
 
 	it('binds an unbound trigger inline without dispatching a navigation event', () => {

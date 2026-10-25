@@ -1144,15 +1144,39 @@ button.pet-action-workflow__node:focus-visible {
 	color: var(--pet-ui-text-muted);
 }
 
-.pet-action-workflow__blueprint-action-inspector {
-	gap: 8px;
+/* Inspector 层级（ZP-2026-0XXX）：标题下 chips 只承担触发识别，动作信息整体
+   沉到底部 disclosure；模板与停留时长已由可编辑的行为参数承接，不在这里重复。 */
+.pet-action-workflow__inspector-triggers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
 }
 
-.pet-action-workflow__blueprint-action-inspector .pet-action-workflow__section-heading {
+.pet-action-workflow__inspector-triggers li {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
+	min-width: 0;
+}
+
+.pet-action-workflow__blueprint-action-inspector {
+	margin-top: 2px;
+	padding-top: 8px;
+	border-top: 1px solid var(--pet-action-workflow-hairline);
+	--pet-ui-disclosure-border: transparent;
+	--pet-ui-disclosure-bg: transparent;
+	--pet-ui-disclosure-summary-min-height: 30px;
+	--pet-ui-disclosure-summary-padding: 0 2px;
+	--pet-ui-disclosure-summary-font-size: 12px;
+}
+
+.pet-action-workflow__blueprint-action-inspector .pet-ui-disclosure__summary {
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__blueprint-action-inspector .pet-action-workflow__summary-rows {
+	margin-top: 4px;
 }
 
 .pet-action-workflow__inspector-repair {
@@ -1172,15 +1196,6 @@ button.pet-action-workflow__node:focus-visible {
 .pet-action-workflow__inspector-repair strong {
 	color: var(--pet-ui-text);
 	font-size: 11px;
-}
-
-.pet-action-workflow__inspector-technical {
-	font-size: 11px;
-}
-
-.pet-action-workflow__inspector-technical summary {
-	color: var(--pet-ui-text-muted);
-	cursor: pointer;
 }
 
 .pet-action-workflow__summary-rows,

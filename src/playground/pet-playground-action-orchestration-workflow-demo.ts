@@ -31,7 +31,11 @@ import {
 	type PetActionWorkflowTone,
 	type PetActionWorkflowTriggerSourceKey,
 } from './pet-action-orchestration-workflow-view-model';
-import { renderBlueprintActionInspectorSummary } from './blueprint-action-inspector';
+import {
+	renderBlueprintActionInspectorInfo,
+	renderBlueprintActionRepairHint,
+	renderBlueprintActionTemplateBadge,
+} from './blueprint-action-inspector';
 
 const ACTION_WORKFLOW_DATA = createActionWorkflowPreviewData();
 export type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
@@ -842,6 +846,16 @@ function renderInspectorTriggerBinding(
 	`;
 }
 
+/** 选中节点后的识别信息：这个动作由哪些入口触发。回落目标属于状态组常量，留在折叠区。 */
+function renderInspectorTriggerChips(chains: WorkflowChain[], isUnboundAction: boolean): string {
+	const chips = isUnboundAction
+		? chains.slice(0, 1).map((chain) => `<li>${renderWorkflowChip(escapeHtml(chain.trigger.source))}</li>`)
+		: chains.length > 0
+			? chains.map((chain) => `<li>${renderWorkflowChip(escapeHtml(chain.trigger.name))}</li>`)
+			: [`<li>${renderWorkflowChip('未连接')}</li>`];
+	return `<ul class="pet-action-workflow__inspector-triggers" aria-label="触发入口" data-action-workflow-inspector-triggers>${chips.join('')}</ul>`;
+}
+
 function renderInspector(
 	data: ActionWorkflowWorkspaceData,
 	group: WorkflowStateGroup,
@@ -858,34 +872,16 @@ function renderInspector(
 				<div>
 					<p class="pet-action-workflow__kicker">${isUnboundAction ? '触发属性' : '动作属性'} · ${group.navLabel}</p>
 					<h3>${escapeHtml(isUnboundAction ? chains[0]?.trigger.name ?? action.name : action.name)}</h3>
+					${renderInspectorTriggerChips(chains, isUnboundAction)}
 				</div>
 				<div class="pet-action-workflow__inspector-chips">
+					${isUnboundAction ? '' : renderBlueprintActionTemplateBadge(action)}
 					<button type="button" class="pet-ui-icon-button" aria-label="关闭属性" title="关闭属性" data-action-workflow-inspector-close>×</button>
 					${editable && !isUnboundAction && action.canDelete ? `<details class="pet-action-workflow__action-menu" data-action-workflow-action-menu><summary class="pet-ui-menu-trigger" aria-label="动作组更多操作" title="动作组更多操作">⋯</summary><div class="pet-ui-menu"><button class="pet-ui-menu__item pet-ui-menu__item--danger" type="button" data-destructive="true" data-action-workflow-delete="${action.id}">删除动作组</button></div></details>` : ''}
 				</div>
 			</header>
-			<section class="pet-action-workflow__inspector-section" aria-label="触发摘要">
-				<h4>触发摘要</h4>
-				<ul class="pet-action-workflow__summary-rows">
-					${chains.length ? chains.map((chain) => `
-					<li class="pet-ui-list-row">
-						<span class="pet-ui-list-row__copy">
-							<span class="pet-ui-list-row__title">触发入口</span>
-							<span class="pet-ui-list-row__meta">${chain.trigger.source}</span>
-						</span>
-						<span class="pet-ui-list-row__value">${chain.trigger.name}</span>
-					</li>
-					`).join('') : '<li class="pet-ui-list-row"><span class="pet-ui-list-row__title">未连接</span></li>'}
-					<li class="pet-ui-list-row">
-						<span class="pet-ui-list-row__copy">
-							<span class="pet-ui-list-row__title">回落目标</span>
-						</span>
-						<span class="pet-ui-list-row__value">${action.fallback}</span>
-					</li>
-				</ul>
-			</section>
-			${!isUnboundAction ? renderBlueprintActionInspectorSummary(action, group.navLabel) : ''}
 			${isUnboundAction ? renderInspectorTriggerBinding(data, group, chains[0], editable) : `
+				${renderBlueprintActionRepairHint(action)}
 				<section class="pet-action-workflow__inspector-section" aria-label="动作素材">
 					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4><button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button></div>
 					<ul class="pet-action-workflow__material-list">
@@ -893,6 +889,7 @@ function renderInspector(
 					</ul>
 				</section>
 				${renderInspectorBehaviorSection(action, editable)}
+				${renderBlueprintActionInspectorInfo(action, editable)}
 				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作操作">
 					<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-preview-action="${action.id}"${action.enabledCount > 0 ? '' : ' disabled title="没有启用素材"'}>试演动作</button>
 						<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-view-template="${action.id}">查看动作模板</button>

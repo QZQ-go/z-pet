@@ -24,12 +24,12 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
 | [ZP-2026-0119](./doing/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-24 |
 | [ZP-2026-0138](./doing/ZP-2026-0138-persona-editor-field-alignment.md) | 桌宠属性页字段对齐与 persona 字段清理 | 2026-10-24 |
 | [ZP-2026-0141](./doing/ZP-2026-0141-persona-example-lines-content-rework.md) | 示例台词内容重做与打包源字段对齐 | 2026-10-24 |
 | [ZP-2026-0142](./doing/ZP-2026-0142-default-pet-persona-alignment.md) | 内置默认桌宠人格对齐与两台机器 canonical 迁移 | 2026-10-24 |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-22 |
-| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-12 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-08 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-09-04 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-09-04 |

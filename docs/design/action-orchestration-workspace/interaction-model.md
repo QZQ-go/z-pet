@@ -11,7 +11,7 @@ Current object: 当前套组中一个状态组的全部动作与触发关系
 Primary user task: 创建、编辑、试演动作并配置触发关系
 First visual anchor: 独立动作节点及真实触发线路
 Main layout: 标题栏工具 + 全幅线路画布 + 左上角停靠预览卡 + 右上角按需 inspector 卡
-Information hierarchy: 可触发线路 > 当前执行反馈 > 目标动作组 > 行为与素材详情
+Information hierarchy: 可触发线路 > 当前执行反馈 > 目标动作组 > 动作素材与行为参数 > 派生摘要
 State expression: 静止 / hover / selected / triggered / running / returning / unavailable / error
 Action area: 线路本体与预览标题栏的当前节点播放承担试演触发；节点与 inspector 承担对象检查和编辑
 Scroll owner: 画布自由平移，inspector 卡片内部滚动，预览固定于视口左上角
@@ -30,6 +30,8 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 | 动作组节点 | 独立存在的表演对象，允许尚未连接触发；卡面只呈现封面、名字、素材计数与异常状态标记，素材明细、模板、时长、回落目标与常态状态由 inspector 承接（见 [0012](./decisions/0012-node-card-visual-first.md)） | 选择对象、同步 inspector | 点击节点不触发链路 |
 | 预览卡 | 当前试演的真实桌宠、动作阶段与来源 | 按当前选中上下文播放线路或重播最近一次试演、停止、折叠 | 不承担节点选择；不控制主桌宠 |
 | inspector 卡 | 当前所选对象的素材与行为详情 | 按选择出现，检查、受控编辑与关闭 | 不常驻占位；不隐藏线路的主触发入口 |
+
+inspector 内部顺序固定为身份（标题与触发 chips）→ 异常修复提示 → 动作素材 → 行为参数 → 折叠的「动作信息」→ 试演命令。触发入口以标题下一行只读 chips 表达（未连接动作显示「未连接」），与画布边标签、行为参数的触发方式选择器同源，不再单列摘要章节；回落目标、播放类型、模板与姿态槽位、动效与绑定 token 合并进默认收起的 disclosure。模板回退、未选模板、无可用素材的修复提示紧贴标题，属于唯一抢占顶部的派生信息。完整边界见 [0028](./decisions/0028-inspector-action-first-hierarchy.md)。
 
 常驻预览把当前阶段、动作组与运行细节收进舞台左上角的轻量状态 HUD，主播放 / 重播按钮与停止按钮继续留在预览标题栏右侧。HUD 不拦截指针，也不扩散到真实桌宠窗口；窄窗口下保持舞台内叠放并收紧边距，不能重新拆成舞台外的独立状态卡。
 
@@ -100,7 +102,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 点击动作组节点只做对象选择和检查：
 
 - 更新选中节点；
-- 同步 inspector 的素材、时长、模板、触发摘要和异常状态；
+- 同步 inspector 的触发 chips、素材、时长、模板与异常状态；
 - 不启动 preview lifecycle；
 - 不改变真实 runtime 状态；
 - 不把连接到该节点的线路标记为已经触发。

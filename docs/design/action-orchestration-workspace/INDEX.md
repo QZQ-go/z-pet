@@ -20,6 +20,7 @@
 - 正式控制台的普通已绑定线路支持右键“解除触发绑定”，解除关系后保留动作节点与其他绑定；standalone 保持只读（见 [0016](./decisions/0016-edge-binding-context-menu.md)）。
 - MVP 前使用 Inspector 创建或修改触发关系；端口连线实现已经撤回并暂缓。未来须先验证完整交互原型和可靠的保存/撤销边界，不能照搬旧实现重新开工（见 [0019](./decisions/0019-defer-port-binding-before-mvp.md) 与 [复审报告](../../material/reports/blueprint-port-binding-decision-review-2026-10-12.md)）。
 - 动作节点卡只保留封面、名字、素材计数与异常状态标记；素材明细、模板、时长、回落目标与常态状态 chip 统一由 inspector 承接，hub 节点为一行标题加一行角色说明（见 [0012](./decisions/0012-node-card-visual-first.md)）。
+- inspector 内部按「身份与触发 chips → 异常修复提示 → 动作素材 → 行为参数 → 折叠的动作信息 → 试演命令」排序：触发入口不再单列摘要章节，回落目标、播放类型与技术 token 收进默认收起的 `动作信息` disclosure，避免在可编辑控件之前重复陈述同一批事实（见 [0028](./decisions/0028-inspector-action-first-hierarchy.md)）。
 - 画布采用统一输入：滚动平移、Shift＋滚轮横向平移、Ctrl/⌘＋滚动或捏合缩放，均支持左键或中键拖动；不区分设备或平台（见 [0010](./decisions/0010-unified-canvas-input.md)）。缩放围绕指针，拖动结束不触发节点或线路，重置恢复初始视图。
 - 内部编辑子页保持蓝图导航选中并提供返回命令；返回后恢复状态组、所选动作、缩放、画布平移和 inspector 滚动。
 
@@ -58,6 +59,8 @@
 | [decisions/0024-canvas-pending-notices.md](./decisions/0024-canvas-pending-notices.md) | accepted | 未绑定触发与动作警告收进右下角待处理弹层 |
 | [decisions/0025-transparent-floating-preview.md](./decisions/0025-transparent-floating-preview.md) | rejected | 预览去卡片化的透明悬浮方案（已实现并撤回） |
 | [decisions/0026-frosted-preview-card.md](./decisions/0026-frosted-preview-card.md) | accepted | 预览卡实心白底改半透磨砂，容器身份保留 |
+| [decisions/0027-initial-view-centers-content.md](./decisions/0027-initial-view-centers-content.md) | accepted | 初始视图把画布内容居中，预览避让降为兜底 |
+| [decisions/0028-inspector-action-first-hierarchy.md](./decisions/0028-inspector-action-first-hierarchy.md) | accepted | inspector 动作内容优先，触发 / 模板摘要折叠为二级信息 |
 
 ## 开放问题
 

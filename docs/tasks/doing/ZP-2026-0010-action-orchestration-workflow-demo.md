@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-10-12
+Updated: 2026-10-25
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -24,7 +24,16 @@ Related: docs/design/action-orchestration-workspace/README.md
 - 已完成独立切片：[ZP-2026-0037](../done/ZP-2026-0037-blueprint-canvas-workspace.md) 已交付全幅画布、窗口控件行工具、固定预览与按需属性卡，并完成自动检查和三档浏览器验收；下方早期常驻侧区及窄窗口顺序布局记录保留为历史，当前设计依据为 [0009](../../design/action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)。
 - 本次输入适配已验收：2026-09-16，维护者实际操作后确认“手感没问题”，统一输入完成自动检查与人工体验验收。后续继续推进前，先对照当前产品与设计确认剩余范围，再以可独立验收的切片推进。保留 doing 不代表下方早期 Wave 清单全部仍待实现。
 - 节点卡信息层级收敛：2026-10-04 起动作节点只保留封面、名字、素材计数与异常状态标记，素材明细、模板、时长、回落目标与常态状态 chip 统一由 inspector 承接；画布几何收紧后常见控制台宽度下自适应缩放回到 95-100%。设计依据见 [0012](../../design/action-orchestration-workspace/decisions/0012-node-card-visual-first.md)，验收见下方记录。
+- inspector 信息层级收敛：2026-10-25 起选中动作的卡片按身份与触发 chips → 异常修复提示 → 动作素材 → 行为参数 → 折叠的「动作信息」→ 试演命令排序，取消「触发摘要」「动作模板摘要」两个只读章节。设计依据见 [0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)，验收见下方记录。
 - 下方按日期保留探索、实现和验收历史；早期“当前”“待决策”和旧归档路径只描述当时上下文，不作为新的开工指令。
+
+## inspector 信息层级收敛（2026-10-25）
+
+维护者审阅选中「害羞反馈组」的属性卡后指出，顶部「触发摘要」与「动作模板摘要」并不重要，应是二级信息。核对确认这两段是同一批事实的第三遍陈述：触发入口在画布上就是 inbound 线路与边标签，行为参数还有可逐条修改的「触发方式」选择器；回落目标在 view model 里是状态组常量（`STATE_GROUP_FALLBACK_LABEL[stateGroupId]`），画布 hub 已写明；模板 / 播放类型 / 动作组停留正是行为参数控件的只读副本。与此同时「模板回退 / 无可用素材」的修复指引被埋在这两段中段。
+
+实现：`src/playground/blueprint-action-inspector.ts` 拆为修复提示、模板回退 chip 与折叠的「动作信息」三个导出；`renderInspector()` 重排为身份（标题 + 触发 chips + 异常 chip）→ 修复提示 → 动作素材 → 行为参数 → 折叠的动作信息 → 试演命令。触发入口以标题下一行只读 chips 表达（未连接动作显示「未连接」），回落目标、播放类型、动效组成、模板与姿态槽位、动效与绑定 token 合并进默认收起的 disclosure；可编辑态播放类型已由行为参数展示，折叠区不再重复。样式复用 `.pet-ui-disclosure` / `.pet-ui-list-row` / `.pet-ui-tag`，仅新增 chips 容器与折叠区密度、发丝线规则。决策与边界见 [0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)。
+
+浏览器 QA（2026-10-25，ego-browser，DPR 2，选中「害羞反馈组」）：`1100x760` 卡片内容 940px（旧顺序约 1330px，移除的两段实测 153 + 239px），滚动宿主 610px，首屏可见身份、3 条素材与行为参数前两项；折叠区 40px。`820x620` 卡片宽 270px，两枚触发 chip 单行 176px；`560x420` chip 折两行、缩放 65%，三档 `scrollWidth` 均无横向溢出。standalone 审阅帧保持只读，播放类型仍由折叠区承接且无修复提示误报。验证：`npm test`（370 文件 / 4960 项）、`npm run build`、`npm run docs:check` 通过；demo 测试新增旧摘要章节不存在、chips 与折叠区内容、章节顺序、可编辑态不重复播放类型、修复提示前置与未绑定触发只保留来源 chip 六项断言。截图仅本机保存，不提交 Git。
 
 ## 蓝图 playground 默认框架纵向溢出修复（2026-10-12）
 
