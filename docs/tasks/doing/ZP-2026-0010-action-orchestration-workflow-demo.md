@@ -26,7 +26,22 @@ Related: docs/design/action-orchestration-workspace/README.md
 - 节点卡信息层级收敛：2026-10-04 起动作节点只保留封面、名字、素材计数与异常状态标记，素材明细、模板、时长、回落目标与常态状态 chip 统一由 inspector 承接；画布几何收紧后常见控制台宽度下自适应缩放回到 95-100%。设计依据见 [0012](../../design/action-orchestration-workspace/decisions/0012-node-card-visual-first.md)，验收见下方记录。
 - inspector 信息层级收敛：2026-10-25 起选中动作的卡片按身份与触发 chips → 异常修复提示 → 动作素材 → 行为参数 → 折叠的「动作信息」→ 试演命令排序，取消「触发摘要」「动作模板摘要」两个只读章节。设计依据见 [0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)，验收见下方记录。
 - inspector 素材网格：2026-10-25 起动作素材改为三列等宽图卡，正常项只显示图像，封面与禁用保留角标，超过三张自然换行；点击预览与管理素材语义不变。设计依据见 [0029](../../design/action-orchestration-workspace/decisions/0029-inspector-material-thumbnail-grid.md)，验收见下方记录。
+- 素材管理页套组式大图卡片：2026-10-25 起素材池复用桌宠套组卡，媒体区在上、信息与操作在下，默认三列并排（960px 两列、760px 单列），约 3:4 的素材显示约 179×240；点击媒体区打开大图预览，Escape 先关预览并恢复焦点。管理页保留常驻编辑操作，不照搬 inspector 的纯图卡。设计依据见 [0030](../../design/action-orchestration-workspace/decisions/0030-material-pool-suite-style-grid.md)，验收见下方记录。
 - 下方按日期保留探索、实现和验收历史；早期“当前”“待决策”和旧归档路径只描述当时上下文，不作为新的开工指令。
+
+## 素材管理页套组式大图卡片（2026-10-25）
+
+维护者看到 inspector 素材摘要改为一排多张后，指出「管理素材」页同样适合横向铺开。核对确认该页卡片本身已是图左、文案中、按钮右的横条，但每张独占一行：弹窗内容宽约 884px，名称短时中部大片空白，三张素材仍占约 264px 首屏高度。
+
+两列落地后维护者先后指出：72×72 方形媒体框不适合约 3:4 的竖长素材，`contain` 后实际只画出约 37×56；改成 96×120 竖框后仍然无法一眼分辨同一组的三张害羞素材。最终按桌宠套组页的办法改为「上下布局、横向排列」：卡片复用套组卡结构，媒体区通栏高 260px，图片按比例 `contain` 后实测 179×240；名称与状态在图下，停用 / 设为封面 / 移除在卡片底部常驻。列表默认三列，`max-width: 960px` 两列，`max-width: 760px` 单列并限制 340px 居中，与 `.pet-console-suite-list` 的回退一致。
+
+媒体区是按钮，点击打开大图预览（图片区 343×460、带名称脚注、背景模糊、`×` 与背景点击关闭），Escape 先关预览并把焦点还给缩略图。管理页的主要任务是启停、设封面与移除，因此不照搬 inspector 的三列纯图卡（inspector 是只读摘要，管理页操作必须常驻）。素材数据、保存链路、添加与移除流程均未改动；渲染改动在 `src/console/action-editor-material-pool.ts`，预览事件与焦点恢复在 `src/console/action-editor-panel.ts`，样式在 `src/styles/action-editor-material-pool.css`。
+
+浏览器 QA（2026-10-25，ego-browser，DPR 2，真实入口 `http://127.0.0.1:1420/?view=console&section=blueprint`，选中「害羞反馈组」打开「管理素材」）：`1100x760` 弹窗主体 918×601，列表 882、三列各 287、媒体区 285×260、图片 179×240、卡片高 368，操作行单行；`820x620` 两列各 370，图片同为 179×240，列表高 745 需要滚动；`560x420` 单列 340 居中，图片 179×240。三档页面与弹窗 `scrollWidth` 均等于 `clientWidth`，无横向溢出、按钮越界或名称截断。点击「交互反馈 · 害羞」媒体区后预览显示，图片区 343×460、脚注为素材名、焦点进入关闭按钮；Escape 关闭后焦点回到该缩略图，弹窗保持打开；「完成」按钮正常关闭弹窗。Tab 序列覆盖三张素材的操作，封面卡的 disabled「设为封面」被正确跳过。
+
+验证：`npm test`、`npm run build`、`npm run docs:check` 通过；`src/styles-action-editor.test.ts` 锁定三列、960px / 760px 回退、260px 媒体区与预览层规则，`src/console/action-editor-panel.test.ts` 覆盖预览打开、关闭与焦点恢复。截图仅保留本机会话，不提交 Git。
+
+首次验收发现进场时图片会按固有尺寸撑开卡片、hover 后才收缩：flex 容器里的百分比 `max-height` 在图片参与布局前形成循环依赖并被忽略。改为绝对定位 + `calc(100% - 20px)` 固定可用区域后，初始渲染与 hover 后媒体区均为 285×260、图片框 265×240、卡片 368，量测一致。
 
 ## Inspector 动作素材三列网格（2026-10-25）
 

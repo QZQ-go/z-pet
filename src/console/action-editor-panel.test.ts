@@ -240,6 +240,64 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
   });
 
+  it("previews a pool material at full size and restores focus when the preview closes", async () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
+    document.body.append(root);
+    await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    openBlueprintMaterialPool(root, "rest-phone");
+    await flushMicrotasks(12);
+
+    const opener = root.querySelector<HTMLButtonElement>(
+      "[data-action-editor-material-preview-open]",
+    );
+    const preview = root.querySelector<HTMLElement>(
+      "[data-action-editor-material-preview]",
+    );
+    const image = preview?.querySelector<HTMLImageElement>(
+      "[data-action-editor-material-preview-image]",
+    );
+    const label = preview?.querySelector<HTMLElement>(
+      "[data-action-editor-material-preview-label]",
+    );
+    const close = preview?.querySelector<HTMLElement>(
+      "[data-action-editor-material-preview-dismiss]",
+    );
+
+    expect(opener).not.toBeNull();
+    expect(opener?.tagName).toBe("BUTTON");
+    expect(opener?.getAttribute("aria-label")).toContain("预览");
+    expect(preview?.hidden).toBe(true);
+    expect(root.isConnected).toBe(true);
+    expect(preview?.isConnected).toBe(true);
+
+    opener?.focus();
+    opener?.click();
+    expect(preview?.isConnected).toBe(true);
+    expect(preview?.hidden).toBe(false);
+    expect(image?.getAttribute("src")).toBe(
+      opener?.dataset.actionEditorMaterialPreviewSrc,
+    );
+    expect(label?.textContent).toBe(
+      opener?.dataset.actionEditorMaterialPreviewLabel,
+    );
+    expect(document.activeElement).toBe(close);
+
+    close?.click();
+    expect(preview?.hidden).toBe(true);
+    expect(document.activeElement).toBe(opener);
+
+    opener?.click();
+    expect(preview?.hidden).toBe(false);
+    opener?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect(preview?.hidden).toBe(true);
+    expect(document.activeElement).toBe(opener);
+    expect(root.querySelector('[data-action-editor-material-manager="rest-phone"]')).not.toBeNull();
+  });
+
   it("keeps the current pool and menu when restoring materials cannot be saved", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();

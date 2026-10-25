@@ -93,19 +93,20 @@ function renderActionEditorMaterialPoolItem({
   const label = escapeHtml(material.label ?? catalogItem?.title ?? material.assetRef.assetId);
   const previewSrc = catalogItem?.src ?? "";
   const coverActionAttributes = isCover ? " disabled aria-disabled=\"true\"" : "";
+  const thumbMarkup = previewSrc
+    ? `<button class="pet-action-editor-material-pool__thumb" type="button" title="${label}" aria-label="预览 ${label}" data-action-editor-material-preview-open="${escapeHtml(actionGroupId)}" data-action-editor-material-preview-src="${escapeHtml(previewSrc)}" data-action-editor-material-preview-label="${label}">
+					<img src="${escapeHtml(previewSrc)}" alt="${label}" />
+				</button>`
+    : `<div class="pet-action-editor-material-pool__thumb">
+					${renderActionEditorEmptyPreview({
+            slot: actionGroupId as PetVisualSlot,
+            label,
+          })}
+				</div>`;
 
   return `
 		<li class="pet-action-editor-material-pool__item" data-action-editor-material-item="${materialRefId}">
-			<div class="pet-action-editor-material-pool__thumb">
-				${
-          previewSrc
-            ? `<img src="${escapeHtml(previewSrc)}" alt="${label}" />`
-            : renderActionEditorEmptyPreview({
-                slot: actionGroupId as PetVisualSlot,
-                label,
-              })
-        }
-			</div>
+			${thumbMarkup}
 			<div class="pet-action-editor-material-pool__item-copy">
 				<strong>${label}</strong>
 				<span>${isCover ? "封面素材" : material.enabled ? "运行时启用" : "已停用"}</span>
@@ -283,6 +284,14 @@ export function renderActionEditorMaterialPoolPage({
 					</section>
 				</div>
 				${advancedInspectorMarkup}
+			</div>
+			<div class="pet-action-editor-material-pool__preview" data-action-editor-material-preview hidden role="dialog" aria-label="素材预览">
+				<button class="pet-action-editor-material-pool__preview-backdrop" type="button" aria-label="关闭预览" data-action-editor-material-preview-close></button>
+				<figure class="pet-action-editor-material-pool__preview-dialog">
+					<button class="pet-ui-icon-button pet-action-editor-material-pool__preview-close" type="button" aria-label="关闭预览" title="关闭预览" data-action-editor-material-preview-close data-action-editor-material-preview-dismiss>×</button>
+					<img data-action-editor-material-preview-image alt="" />
+					<figcaption data-action-editor-material-preview-label></figcaption>
+				</figure>
 			</div>
 		</div>
 	`.trim();

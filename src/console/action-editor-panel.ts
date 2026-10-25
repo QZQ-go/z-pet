@@ -1209,8 +1209,28 @@ export function mountActionEditorPanelInteractions({
         "[data-action-editor-material-remove]",
       ),
     );
+    const materialPreview = root.querySelector<HTMLElement>(
+      "[data-action-editor-material-preview]",
+    );
+    const materialPreviewImage =
+      materialPreview?.querySelector<HTMLImageElement>(
+        "[data-action-editor-material-preview-image]",
+      ) ?? null;
+    const materialPreviewLabel =
+      materialPreview?.querySelector<HTMLElement>(
+        "[data-action-editor-material-preview-label]",
+      ) ?? null;
+    let materialPreviewTrigger: HTMLButtonElement | null = null;
+    const closeMaterialPreview = (): void => {
+      if (!materialPreview || materialPreview.hidden) {
+        return;
+      }
+      materialPreview.hidden = true;
+      materialPreviewTrigger?.focus();
+      materialPreviewTrigger = null;
+    };
 
-		if ((!backAction && !isMaterialManagerModal && !state.returnToBlueprint) || (isMaterialManagerModal && closeActions.length === 0) || !menuTrigger || !menu || !resetAction) {
+		if ((!backAction && !isMaterialManagerModal && !state.returnToBlueprint) || (isMaterialManagerModal && closeActions.length === 0) || !menuTrigger || !menu || !resetAction || !materialPreview || !materialPreviewImage) {
       throw new Error(
         `Console actionEditor material manager for ${actionGroup.id} failed to mount`,
       );
@@ -1231,6 +1251,58 @@ export function mountActionEditorPanelInteractions({
 		closeActions.forEach((action) => {
 			action.addEventListener("click", closeMaterialManager);
 		});
+
+    root
+      .querySelectorAll<HTMLButtonElement>(
+        "[data-action-editor-material-preview-open]",
+      )
+      .forEach((opener) => {
+        opener.addEventListener("click", () => {
+          const previewSrc = opener.dataset.actionEditorMaterialPreviewSrc;
+
+          if (!materialPreview || !materialPreviewImage || !previewSrc) {
+            return;
+          }
+
+          const previewLabel =
+            opener.dataset.actionEditorMaterialPreviewLabel ?? "";
+          materialPreviewImage.src = previewSrc;
+          materialPreviewImage.alt = previewLabel;
+          if (materialPreviewLabel) {
+            materialPreviewLabel.textContent = previewLabel;
+          }
+          materialPreviewTrigger = opener;
+          materialPreview.hidden = false;
+          materialPreview
+            .querySelector<HTMLElement>(
+              "[data-action-editor-material-preview-dismiss]",
+            )
+            ?.focus();
+        });
+      });
+    root
+      .querySelectorAll<HTMLElement>(
+        "[data-action-editor-material-preview-close]",
+      )
+      .forEach((action) => {
+        action.addEventListener("click", closeMaterialPreview);
+      });
+    root.addEventListener(
+      "keydown",
+      (event) => {
+        if (
+          event.key !== "Escape" ||
+          !materialPreview ||
+          materialPreview.hidden
+        ) {
+          return;
+        }
+        closeMaterialPreview();
+        event.stopPropagation();
+      },
+      { signal, capture: true },
+    );
+
 		if (isMaterialManagerModal) {
 			root.addEventListener(
 				"keydown",

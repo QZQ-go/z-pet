@@ -755,13 +755,17 @@ describe('action editor styles contract', () => {
 			/object-position:\s*center;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-pool__thumb', [
-			/padding:\s*8px;/,
+			/width:\s*100%;/,
+			/height:\s*260px;/,
+			/padding:\s*10px;/,
 			/box-sizing:\s*border-box;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-pool__thumb img', [
-			/width:\s*100%;/,
-			/height:\s*auto;/,
-			/aspect-ratio:\s*1\s*\/\s*1;/,
+			/position:\s*absolute;/,
+			/inset:\s*10px;/,
+			/width:\s*calc\(100%\s*-\s*20px\);/,
+			/height:\s*calc\(100%\s*-\s*20px\);/,
+			/object-fit:\s*contain;/,
 			/object-position:\s*center;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-pool__catalog-item img', [
@@ -780,6 +784,36 @@ describe('action editor styles contract', () => {
 		expectRuleOmitsFrom(actionEditorStyles, '.pet-action-editor-material-pool__catalog-item img', [
 			/object-position:\s*center\s+bottom;/,
 		]);
+	});
+
+	it('lays out the actionEditor material pool as suite-style media cards with narrow fallbacks', () => {
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__list\s*/, [
+			/grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__item\s*/, [
+			/grid-template-rows:\s*auto\s+auto\s+auto;/,
+			/overflow:\s*hidden;/,
+			/padding:\s*0;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__item-copy\s*/, [
+			/text-align:\s*center;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__item-actions\s*/, [
+			/justify-content:\s*center;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__preview\s*/, [
+			/position:\s*fixed;/,
+			/z-index:\s*45;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__preview\[hidden\]\s*/, [
+			/display:\s*none;/,
+		]);
+		expect(actionEditorStyles).toMatch(
+			/@media\s*\(max-width:\s*960px\)\s*{\s*\.pet-action-editor-material-pool__list\s*{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);\s*}\s*}/,
+		);
+		expect(actionEditorStyles).toMatch(
+			/@media\s*\(max-width:\s*760px\)\s*{\s*\.pet-action-editor-material-pool__list\s*{\s*grid-template-columns:\s*minmax\(0,\s*340px\);\s*justify-content:\s*center;\s*}\s*}/,
+		);
 	});
 
 	it('adds a low-noise preview trigger shell and select contract for flat actionEditor action cards', () => {
