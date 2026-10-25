@@ -37,7 +37,7 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 ## 当前基线
 
 - 原目录方案和日期见 [维护调查](../../material/reports/ai-provider-catalog-maintenance-research-2026-10-18.md)。26 个服务预设是产品配置，不等于 26 套协议；当前重复面主要在静态推荐、连接测试 / 发现、native / genai / AI SDK / Pi 路由并存。
-- 当前工作区已锁定 Pi AI / Agent Core 1.3.0，相关升级在 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md) 验收阶段。该任务早期记录 24 项既有失败；2026-10-18 本方案提交前，共享工作区已重跑至 344 个文件、4,396 项通过 / 1 项跳过，构建与文档检查通过。旧失败不再作为本方案当前开工阻塞，但共享树结果不代替目标平台安装包或真实 provider 验收。
+- 当前工作区已锁定 Pi AI / Agent Core 1.3.0，相关升级在 [ZP-2026-0128](ZP-2026-0128-pi-sdk-upgrade.md) 验收阶段。该任务早期记录 24 项既有失败；2026-10-18 本方案提交前，共享工作区已重跑至 344 个文件、4,396 项通过 / 1 项跳过，构建与文档检查通过。旧失败不再作为本方案当前开工阻塞，但共享树结果不代替目标平台安装包或真实 provider 验收。
 - 开工时 Pi worker 固定 Chat Completions，逐请求手工构造模型并传入 Key；2026-10-20 已收敛到共享 resolver / 临时连接认证与 Chat + 显式 Responses 公开 SDK。其余协议、图片和旧调用者仍按路线迁移，不能据此宣称单执行层目标完成。
 - [ADR 0003](../../KB/decisions/0003-pi-provider-and-credential-ownership.md) 已确定把 provider catalog / wire / auth 实现交给 Pi；[ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 仍未完成，需要按 API key 先行、可验收即删除重复实现的方式切片，避免与新方案平行重复建设。
 

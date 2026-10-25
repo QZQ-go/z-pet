@@ -4,7 +4,7 @@ Priority: P2
 Title: Hatch Authoring Pipeline Roadmap
 Owner: qzq
 Created: 2026-05-25
-Updated: 2026-09-04
+Updated: 2026-10-25
 Scope: hatch-authoring
 Source: docs/navigation/2026-05-25-hatch-pet-skill-pipeline-research.md
 Parent: -
@@ -12,9 +12,17 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/tasks/verifying/ZP-2026-0098-z-pet-tool-submodule-removal.md
+Related: docs/tasks/done/ZP-2026-0098-z-pet-tool-submodule-removal.md
 
 # Z-Pet Hatch Authoring Pipeline Roadmap
+
+## 当前交接摘要（2026-10-25）
+
+本任务从 doing 转为 deferred，承接的是已冻结的 App 内 Lab 产品化旧路线。CLI 生成、QA、打包与 `.zpet` 消费边界已有实现；2026-06-10 的 [skill-first 路线决定](../../development/deferred/2026-06-10-hatch-skill-and-mcp-route.md) 已冻结 Lab，2026-10-02 工具链又迁为独立仓库。当前入口与边界以 [authoring pipeline 架构](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md) 为准：bundled `hatch-pet` Skill / typed app tools、Inbox 预览确认和套组导入，不继续扩展 Lab UI。
+
+重启条件：维护者明确重新投入 App 内 Lab 产品化，并先确认其与现有 Skill / Inbox 的职责及独立验收范围；没有该决定时不恢复旧 Phase 5/6。外部工具链维护在 `z-pet-tool` 独立仓库推进，不把本任务挂在主应用 doing 作为代理。
+
+本轮只核对既有文档、实现边界和任务归属，没有重新执行生成或宣称全部长期目标已完成。以下阶段记录保留为历史；末尾旧建议不再作为当前开工指令。
 
 > 2026-10-02 起素材生产工具链迁出主仓库：`z-pet-tool` 不再是 `tools/z-pet-tool` 子模块，改为独立仓库维护（见 Related 任务）。本任务正文中的 `tools/z-pet-tool` 路径为历史写法。
 
@@ -479,7 +487,7 @@ codex-style-atlas
 - `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md` 已补充执行形态决策：当前继续使用 Tauri native 后台线程 + `zpet-hatch` CLI executor，不立即引入长期驻留 sidecar；后续 sidecar 只能替换 executor 位置，不能改变 renderer-facing snapshot / package review contract；
 - App-created run manifest 的 provider id 已从 `pending-sidecar` 收口为 `app-native-cli`，避免把当前执行形态误标为已接入 sidecar。
 
-## 当前建议
+## 历史建议（2026-06，已被 skill-first 路线替代）
 
 Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`，并把 `needs-review` package result 打开为安装前 review，用户确认后复用现有 `.zpet` importer 安装为本机套组。Generate 阶段已经能从本机凭据文件的 Hatch 专用 refs 获取账号密码并只注入子进程 env，Lab 也能保存 / 清除这组 Hatch provider 凭据。
 

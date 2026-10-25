@@ -4,7 +4,7 @@ Priority: P1
 Title: DComp 与高自由度动画双会话总工作计划
 Owner: qzq
 Created: 2026-08-29
-Updated: 2026-09-04
+Updated: 2026-10-25
 Scope: windows-renderer
 Source: dual-session-protocol
 Parent: -
@@ -12,13 +12,22 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md、docs/tasks/proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md
+Related: docs/tasks/deferred/ZP-2026-0006-dcomp-revival-roadmap.md、docs/tasks/proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md
 
 # DComp 与高自由度动画双会话总工作计划
 
+## 当前交接摘要（2026-10-25）
+
+本路线转为 deferred：当前没有正在执行的 DComp 专项批次，保留已有实现、研究与证据，不再用旧会话协议表示正在开发。2026-09-02 的 [DComp Gate 评审与 Windows 验证](../../development/done/2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md) 已记录维护者整体验收达到合并门槛并合入 main；该结论不等于旧稳定性 Gate 的每一细项均有独立证据。
+
+仍保留的边界：托盘 / 快捷键 / 聊天 handoff 显隐、快速拖拽、设备丢失恢复及量化采样在该回执中标为未单独执行；原生菜单和 resize 生命周期改进也没有在本轮验收。不得把它们勾成完成，也不把 DComp 验收重新加入普通 WebView 交付门禁。
+
+重启条件：维护者明确启动 DComp / rig 动画专项，选定 Windows 验证环境、当前代码基线和独立交付范围，先复核既有回执后安排剩余项。现行启动和隔离入口遵守根 `AGENTS.md` 与 [窗口架构](../../architecture/host-shell-windowing.done.md)。以下 2026-08/09 的分支、会话 ID、端口互斥和 Wave 协议仅作历史，不再是当前会话的执行授权或开发命令。
+
+
 本文是 `feature/dcomp-revival` 与动画系统会话共享的总协议，不是任一会话的私有 roadmap。所有实现必须以当前代码、既有 runtime 契约和本文件的边界为准。
 
-## 当前验证记录（2026-08-30）
+## 历史验证记录（2026-08-30）
 
 - 已完成 runtime animation projection、DComp static/once/loop 映射、透明像素命中和直接 runtime click handoff。
 - 已修复 DComp 线程边界：`SurfaceConfig` 不再携带 `AppHandle`；Tauri 宿主窗口查询、移动、置顶和事件发射通过 `run_on_main_thread` 排队；拖动宿主锚点使用异步 generation 保护，避免 DComp 窗口过程阻塞等待 Tauri 主线程。
@@ -219,7 +228,7 @@ docs/development/**
 - Route A 源码保留但不合并进 `main`；DComp 只有经过 `develop` 审计后才考虑进入 `main`。
 - resize editor 生命周期重做与原生右键菜单视觉统一继续作为未来路线，不得为赶当前 Gate 引入高风险竞态修补。
 
-## 当前验收入口
+## 历史验收入口（重新启动时需复核）
 
 最小验收只要求两个动作：
 

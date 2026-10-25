@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 服务预设认证模式与 API 地址灵活性
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-28
+Updated: 2026-10-25
 Scope: ai, console, provider
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084
@@ -12,11 +12,25 @@ Related: ZP-2026-0036
 
 # AI 服务预设认证模式与 API 地址灵活性
 
+## 当前交接摘要（2026-10-25）
+
+- 已完成：连接级 required / optional / none、可修改 endpoint、地址校验、预设切换隔离与表单入口；2026-09-28 的实现和视觉 / 自动化回执保留于历史章节。
+- 当前执行层已由 [ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 统一为 Pi。共享认证适配与 keyless 出站无 Authorization 已有 fixture / 宿主 loopback 证据，见 [Responses 切片报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)；旧 genai 测试只证明当时实现，不能作为当前执行层验收。
+- 当前剩余：在真实无鉴权 Responses 服务上完成桌面保存 → 模型发现 → 聊天闭环，并记录实际地址 / 协议与无认证头证据；区域 / 代理网关按所选受支持连接核对最终 endpoint，优先复用 0129 已记录的真实网关回执，仅补缺项，不要求穷举任意网关。Basic/custom headers 仍不在本任务范围。
+- 下一步：qzq 选定可验收服务后，与 [ZP-2026-0093](../doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 的六动作发行矩阵对齐证据。本轮未访问真实服务、未重跑 E2E，保留 verifying；不存在尚未完成的认证模式表单开发。
+
+## 当前剩余验收
+
+- [ ] 当前 Pi 路线的真实无鉴权 Responses 服务完成保存、发现与聊天，明确 fixture 与真实服务证据边界。
+- [ ] 记录所选区域 / 代理网关与 0129 既有回执的逐项映射；补齐尚无证据的目标地址，明确未覆盖范围。
+
 ## 目标
 
 让服务预设准确表达认证、协议和 endpoint，而不是把所有服务都压缩成“必填 API Key + 隐藏默认地址”。
 
-## 当前事实与入口
+## 初始问题基线（历史，2026-09-27）
+
+以下限制已被本任务实现修复，保留作为需求来源，不是当前表单行为。
 
 - [service preset catalog](../../../src/ai/ai-service-preset-catalog.ts) 将自定义 OpenAI-compatible 固定为 `required` Key。
 - [render utils](../../../src/console/ai-settings-render-utils.ts) 对多数必填 Key 的云服务隐藏 API 地址输入。
@@ -39,14 +53,16 @@ Related: ZP-2026-0036
 - 2026-09-28 步骤 4/5 完成：连接表单字段序为 服务商 → 认证方式 → Key → API 地址 → 模型（高级兼容折叠）；切换 service preset / provider 时清理草稿 credentialRef 与已输入 Key，编辑态下切换预设分离为新建连接（toast 明确说明），原连接与已保存 Key 保持不变；自定义无鉴权服务补齐模型发现断言（credentialPolicy none 全链路）。测试覆盖区域地址、无 Key 本地/代理服务、preset 切换与错误路径。
 - 2026-09-28 实现完成进入 verifying：`npm test`（3207+ 通过）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全绿；架构事实回填 `docs/architecture/ai/ai-provider-configuration.done.md`（自定义服务 authPolicy 覆盖、地址入口与校验、编辑切换预设分离语义、代码位置）与 `docs/product/AI桌宠聊天产品说明.md`（首配流表述）。
 
-## 本轮维护者预验收（2026-09-28）
+## 历史维护者预验收（2026-09-28）
 
 - 已补齐自定义 OpenAI-compatible 无 Key 的 Responses 连接测试、聊天和流式请求，确认不会发送空 `Authorization`。
 - API 地址校验已在前端和 Rust native 层同时拒绝 userinfo、query、fragment，旧配置或导入数据不能绕过 UI 校验进入错误请求。
 - 自动证据：Rust genai transport 23 passed、6 ignored；AI 命令相关 79 passed；前端 console 地址/面板测试 81 passed；完整 `npm test` 283 文件 3214 passed、1 skipped；构建、文档、子模块、持久化 E2E 全通过。
 - 待维护者实机确认：真实无鉴权 Responses 服务上的桌面保存、模型发现和聊天；真实区域/代理网关的可达性。Basic/custom headers 仍属于本任务明确排除的 provider 私有参数范围。
 
-## 验收标准
+## 已有实现与自动化验收（2026-09-28）
+
+以下勾选记录当时的自动化覆盖；当前 Pi 与真实服务验收范围见顶部摘要和剩余清单。
 
 - [x] 自定义无鉴权 OpenAI-compatible 服务可以保存、发现模型和聊天。（面板测试：authPolicy none 保存 + 发现请求 credentialPolicy none + 无 Key 凭据存储为空；readiness 测试：无 Key ready 且不触发凭据读取；聊天链路与 ollama 同走 credentialPolicy none 的 Rust 分支，真机 E2E 留待 ZP-2026-0093 门禁）
 - [x] 用户可以为云服务修改区域、代理或企业网关地址，并看到当前生效地址摘要。（面板测试 + console-smoke 视觉 QA）

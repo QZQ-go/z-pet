@@ -8,7 +8,7 @@ Updated: 2026-10-24
 Scope: console-traits, persona, ui
 Source: 2026-10-24 维护者评审：右上角整页编辑入口反直觉，确认改为字段级就地编辑
 Depends-On: -
-Related: docs/tasks/doing/ZP-2026-0138-persona-editor-field-alignment.md, docs/tasks/done/ZP-2026-0140-traits-preview-retirement-divider-to-advanced.md, docs/tasks/verifying/ZP-2026-0145-persona-example-lines-editable.md
+Related: docs/tasks/done/ZP-2026-0138-persona-editor-field-alignment.md, docs/tasks/done/ZP-2026-0140-traits-preview-retirement-divider-to-advanced.md, docs/tasks/done/ZP-2026-0145-persona-example-lines-editable.md
 
 # 桌宠属性字段级就地编辑与自动保存反馈
 

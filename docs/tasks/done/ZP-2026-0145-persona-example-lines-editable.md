@@ -4,19 +4,19 @@ Priority: P1
 Title: 示例台词开放为用户可编辑（persona 措辞样本完全开放）
 Owner: qzq
 Created: 2026-10-24
-Updated: 2026-10-24
+Updated: 2026-10-25
 Scope: persona, console-traits, character-authoring
 Source: 2026-10-24 讨论：属性页「示例台词」是否开放编辑；维护者裁决桌宠编辑应完全开放、作者原值不保留
 Depends-On: -
-Related: docs/tasks/done/ZP-2026-0143-remove-persona-catchphrases.md, docs/tasks/doing/ZP-2026-0141-persona-example-lines-content-rework.md, docs/tasks/doing/ZP-2026-0142-default-pet-persona-alignment.md, docs/tasks/doing/ZP-2026-0138-persona-editor-field-alignment.md
+Related: docs/tasks/done/ZP-2026-0143-remove-persona-catchphrases.md, docs/tasks/doing/ZP-2026-0141-persona-example-lines-content-rework.md, docs/tasks/done/ZP-2026-0142-default-pet-persona-alignment.md, docs/tasks/done/ZP-2026-0138-persona-editor-field-alignment.md
 
 # 示例台词开放为用户可编辑（persona 措辞样本完全开放）
 
 ## 当前交接摘要
 
-2026-10-24 实现完成，进入 verifying：示例台词已从作者只读改为套组所有者可编辑，保存直接覆写 `speechStyle.exampleLines`；schema、sanitize、prompt 注入形态与导入信任门禁均未改动。代码、测试、构建、五处文档回填与三档视口核对已完成。按 2026-10-24 裁决，本次不做 UI 端到端与真实模型对话验收：链路证据由代码级测试覆盖（草稿 → persona → system prompt 行），不声称模型回复质量已验证。
+2026-10-25 按既有证据收尾为 done：示例台词已从作者只读改为套组所有者可编辑，保存直接覆写 `speechStyle.exampleLines`；schema、sanitize、prompt 注入形态与导入信任门禁均未改动。代码、测试、构建、五处文档回填与三档视口核对已完成。按 2026-10-24 裁决，本次不做 UI 端到端与真实模型对话验收：链路证据由代码级测试覆盖（草稿 → persona → system prompt 行），不声称模型回复质量已验证。
 
-后续 [ZP-2026-0146](../done/ZP-2026-0146-traits-inline-editing.md) 将属性页改为字段级就地编辑：本文所述全局「编辑 / 完成」和退出编辑回滚非法草稿是当时实现基线，由新交互替代；示例台词的编辑权、字段映射、解析与上限不变。再后续 [ZP-2026-0147](./ZP-2026-0147-example-lines-row-editor.md) 把示例台词的编辑面从「一个承载全部台词的 textarea」改为逐条行列表：本文实施记录中「编辑态 textarea」「编辑面 8 个输入」的描述只对当时基线成立，草稿形状（一行一句的 string）与保存路径未变。
+后续 [ZP-2026-0146](ZP-2026-0146-traits-inline-editing.md) 将属性页改为字段级就地编辑：本文所述全局「编辑 / 完成」和退出编辑回滚非法草稿是当时实现基线，由新交互替代；示例台词的编辑权、字段映射、解析与上限不变。再后续 [ZP-2026-0147](../verifying/ZP-2026-0147-example-lines-row-editor.md) 把示例台词的编辑面从「一个承载全部台词的 textarea」改为逐条行列表：本文实施记录中「编辑态 textarea」「编辑面 8 个输入」的描述只对当时基线成立，草稿形状（一行一句的 string）与保存路径未变。
 
 ## 目标
 
@@ -29,7 +29,7 @@ Related: docs/tasks/done/ZP-2026-0143-remove-persona-catchphrases.md, docs/tasks
 - `ZP-2026-0143` 删除 `speechStyle.catchphrases` 的结论不变：具体措辞样本继续只由 `exampleLines` 一处承担，口头禅写进 `tone` 描述。本任务不是恢复 `catchphrases`。
 - 该裁决不自动回溯到 `ZP-2026-0138` / `ZP-2026-0143` 已删除的字段（`species` / `role` / `boundaries` / `behaviorHints` / `catchphrases`）：那些删除针对「字段没有独立状态或没有消费者」，与编辑权无关。若后续要按「完全开放」重新评估这些字段，另开任务。
 
-## 当前事实与入口
+## 实施前基线（历史，2026-10-24）
 
 - 字段本身已存在且已注入 prompt：`speechStyle.exampleLines` 经 `sanitizePetAiPersona` 限流（[pet-ai-persona.ts:29-39](../../../src/ai/pet-ai-persona.ts#L29-L39)，`listItems` 6、`exampleLine` 600），组装为单行 `Example lines: a / b / c`（[pet-ai-persona.ts:201-206](../../../src/ai/pet-ai-persona.ts#L201-L206)）。本任务不改注入形态。
 - 属性页把它当只读：草稿类型注释写明「作者产出、默认编辑面不写入」（[persona.ts:25-26](../../../src/console/persona.ts#L25-L26)），保存函数只写 `tone` 并整体继承 `previousPersona.speechStyle`（[persona.ts:79-82](../../../src/console/persona.ts#L79-L82)），读态与编辑态共用只读折叠区，meta 文案固定为「作者产出，只读」（[persona.ts:430-447](../../../src/console/persona.ts#L430-L447)、[traits-panel.ts:170-183](../../../src/console/traits-panel.ts#L170-L183)）。
@@ -71,7 +71,7 @@ Related: docs/tasks/done/ZP-2026-0143-remove-persona-catchphrases.md, docs/tasks
 - [AI桌宠个性产品说明.md](../../product/AI桌宠个性产品说明.md)：第 60 行字段清单加入示例台词、第 65 行导入审阅描述、第 126 行改写「作者产出的示例台词保留为只读折叠区展示」。
 - [character-context-sidecar.done.md:27](../../architecture/ai/character-context-sidecar.done.md#L27)：「示例台词是只读的作者字段」改为「示例台词是作者产出、套组所有者可编辑的措辞样本，不承担行为约束」。
 - [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md)：作者判据处补一句「示例台词在应用内可由用户改写，作者仍按判据产出起点」。
-- [ZP-2026-0141](../../tasks/doing/ZP-2026-0141-persona-example-lines-content-rework.md) 的「打包源与 canonical 逐字段一致」加注：只对用户未编辑过示例台词的套组成立；用户编辑后出现的差异属预期，不当作打包源漂移。
+- [ZP-2026-0141](../doing/ZP-2026-0141-persona-example-lines-content-rework.md) 的「打包源与 canonical 逐字段一致」加注：只对用户未编辑过示例台词的套组成立；用户编辑后出现的差异属预期，不当作打包源漂移。
 
 ## 非目标
 
@@ -142,3 +142,7 @@ Related: docs/tasks/done/ZP-2026-0143-remove-persona-catchphrases.md, docs/tasks
 - [ZP-2026-0141](../doing/ZP-2026-0141-persona-example-lines-content-rework.md)：追加「源与 canonical 逐字段一致」只对未编辑套组成立的说明。
 - KB/decisions 不新增：本次是 persona 子域内的字段编辑权取舍，结论已回填上述 architecture / product 正文。
 +++
+
+## 收尾记录（2026-10-25）
+
+本任务全部验收已有勾选和回执，且维护者已明确本范围不另做 UI E2E / 真实模型验收；据此关闭，不新增验收或扩大回复质量结论。逐行编辑的后续视觉交互确认仍由 ZP-2026-0147 承接，不将它反算成本任务未完成。

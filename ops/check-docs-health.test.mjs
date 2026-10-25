@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   checkArchitectureFreshness,
   checkDoneTaskHandoffs,
+  checkOpenTaskReviews,
   findDoneTaskHandoffConflicts,
 } from './check-docs-health.mjs';
 
@@ -189,6 +190,55 @@ describe('done task handoff warnings', () => {
     const doing = file(root, 'docs/tasks/doing/ZP-2026-0002-doing.md', '## 当前交接摘要\n待验证。');
     expect(await checkDoneTaskHandoffs(root, [done, doing])).toEqual([
       expect.stringContaining('docs/tasks/done/ZP-2026-0001-done.md:2'),
+    ]);
+  });
+});
+
+describe('open task review warnings', () => {
+  it('warns only beyond the doing and verifying record-age thresholds', async () => {
+    const root = fixture();
+    const paths = [
+      ['doing', '2026-09-25'],
+      ['doing', '2026-09-24'],
+      ['verifying', '2026-10-11'],
+      ['verifying', '2026-10-10'],
+      ['ready', '2026-01-01'],
+      ['done', '2026-01-01'],
+      ['deferred', '2026-01-01'],
+    ].map(([state, updated], index) => file(root,
+      'docs/tasks/' + state + '/ZP-2026-000' + index + '-task.md',
+      'Updated: ' + updated + '\n\n# Task\n'));
+    const warnings = await checkOpenTaskReviews(root, paths, { today: '2026-10-25' });
+    expect(warnings).toEqual([
+      expect.stringContaining('Updated is 31 days old'),
+      expect.stringContaining('Updated is 15 days old'),
+    ]);
+    expect(warnings.every((warning) => warning.includes('record age, not time blocked'))).toBe(true);
+  });
+
+  it('warns about missing, invalid or overdue blocked review dates without treating today as overdue', async () => {
+    const root = fixture();
+    const dates = [undefined, '2026-02-30', '2026-10-24', '2026-10-25', '2026-11-01'];
+    const paths = dates.map((date, index) => file(root,
+      'docs/tasks/blocked/ZP-2026-000' + index + '-task.md',
+      'Updated: 2026-10-25\n' + (date ? 'Review-After: ' + date + '\n' : '') + '\n# Task\n'));
+    const warnings = await checkOpenTaskReviews(root, paths, { today: '2026-10-25' });
+    expect(warnings).toEqual([
+      expect.stringContaining('without a valid top field Review-After'),
+      expect.stringContaining('without a valid top field Review-After'),
+      expect.stringContaining('review is overdue (Review-After: 2026-10-24)'),
+    ]);
+  });
+
+  it('uses top metadata only and accepts CRLF without reading dates from historical examples', async () => {
+    const root = fixture();
+    const blocked = file(root, 'docs/tasks/blocked/ZP-2026-0001-task.md',
+      'Updated: 2026-10-25\r\n\r\n# Task\r\nReview-After: 2026-11-01\r\n');
+    const verifying = file(root, 'docs/tasks/verifying/ZP-2026-0002-task.md',
+      'Updated: 2026-10-10\r\n\r\n# Task\r\nUpdated: 2026-10-25\r\n');
+    expect(await checkOpenTaskReviews(root, [blocked, verifying], { today: '2026-10-25' })).toEqual([
+      expect.stringContaining('without a valid top field Review-After'),
+      expect.stringContaining('Updated is 15 days old'),
     ]);
   });
 });

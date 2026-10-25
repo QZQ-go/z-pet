@@ -4,7 +4,7 @@ Priority: P2
 Title: Windows Resize Slider MVP Roadmap
 Owner: qzq
 Created: 2026-06-05
-Updated: 2026-09-04
+Updated: 2026-10-25
 Scope: resize
 Source: docs/development/deferred/2026-06-05-windows-resize-editor-roadmap.md
 Parent: -
@@ -15,6 +15,14 @@ Depends-On: -
 Related: docs/architecture/host-shell-windowing.done.md、docs/architecture/state/control-surface.done.md、docs/architecture/assets/pet-asset-geometry-boundary.done.md、docs/design/resize-bottom-toolbar-design.md
 
 # Windows Resize Slider MVP Roadmap
+
+## 当前交接摘要（2026-10-25）
+
+Wave 1/2 与 slider 默认入口已经实现，本任务转入 verifying，仅保留 Windows WebView 缩放场景的验收收口，不再安排重复实现。代码核对：`src/resize-editor/app.ts` 默认 `slider`，`resizeMode=corner-handles` 是显式调试入口；`src/resize-editor/scale.ts` 与 `app.test.ts` 固定绝对 configured scale，50%–100% 对应 0.5–1，不能按下文早期方案把 100% 解释成 overlay 可达最大值。
+
+剩余验收：在 Windows WebView 模式确认屏幕边缘 / 副屏 / 不同 DPI 下的控件可见、保存、取消、Esc 与预览锚定，记录环境和结果；本轮没有重跑真机测试。复查责任人 qzq，2026-11-01 检查是否已有可复用回执或安排一次验收；这只是文档复查日期。macOS 是否统一 slider 与编辑器策略继续归 [ZP-2026-0003](../deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md)，不作为 Windows MVP 未实现项。
+
+以下为原始方案及实施记录，其中相对最大值的百分比提案已被上述绝对 scale 契约替代。
 
 > 进展：Wave 1/2 已实现，2026-06-06 根据截图反馈修正菜单样式与定位，并用原生点击穿透处理透明空白区域遮挡
 
@@ -290,9 +298,9 @@ function resolveMaxBottomCenterSliderScale(options: {
 任务：
 
 - [x] 保留 corner-handle mode 测试。
-- [ ] 如果需要调试入口，可用本地常量、query param 或 dev-only flag 打开四角模式。
-- [ ] 不在用户默认入口暴露四角模式。
-- [ ] 后续若统一跨平台策略，再决定 macOS 是否也迁移到 slider overlay。
+- [x] 已提供显式 `resizeMode=corner-handles` 调试入口（2026-10-25 代码核对）。
+- [x] 默认入口使用 slider，四角 handles 隐藏（2026-10-25 代码核对）。
+- 后续跨平台策略由 ZP-2026-0003 承接，不列为本次 MVP 验收项。
 
 建议验收：
 
@@ -341,13 +349,6 @@ macOS：
 - 百分比显示在 slider mode 下已随 `2026-06-08-pet-resize-scale-state-boundary-roadmap` 收敛为绝对 configured scale 语义：当前用户可调范围为 `50%` 到 `100%`，`100%` 表示 `scale = 1`，不再表示 overlay 可达最大 scale。
 - 四角 mode 保留后，测试需要区分 default slider mode 与 debug corner mode，避免互相拉扯。
 
-## 11. 当前建议
+## 11. 当前下一步
 
-下一轮实现 Wave 1 + Wave 2：默认 slider toolbar，隐藏四角 handles，复用现有 overlay / handoff / preview / apply 代码。
-
-理由：
-
-- 最大化复用当前已经稳定的 Windows overlay 基础设施。
-- 避免继续为四角拖拽承担 toolbar 裁切和锚点补偿成本。
-- 更符合 MVP 的轻量桌宠体验。
-- 保留四角代码，为后续 post-MVP 打磨留下回退空间。
+复用已实现的 slider / overlay / handoff / preview / apply 代码，只补本页当前交接摘要列出的 Windows WebView 真机证据。Wave 1 + Wave 2 不再作为下一轮开发计划；历史测试数量和截图不能自动替代当前未覆盖的边缘 / DPI 验收。

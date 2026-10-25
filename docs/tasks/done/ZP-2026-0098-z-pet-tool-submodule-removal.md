@@ -4,7 +4,7 @@ Priority: P1
 Title: 移除 tools/z-pet-tool 子模块，工具链转为独立仓库
 Owner: qzq
 Created: 2026-10-02
-Updated: 2026-10-02
+Updated: 2026-10-25
 Scope: repo-structure
 Source: user-decision-2026-10-02
 Parent: -
@@ -12,11 +12,13 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/tasks/doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md
+Related: docs/tasks/deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md
 
 # 移除 tools/z-pet-tool 子模块，工具链转为独立仓库
 
-> 当前交接摘要：实现与验证已完成（2026-10-02 全部门禁通过，见验收标准），等待 PR 人工验收合并。
+## 当前交接摘要（2026-10-25）
+
+本任务收尾为 done。拆除子模块、独立工具链完整性验证、主仓库门禁和长期边界回填均已有 2026-10-02 记录；本轮通过 `git branch -a --contains e4fc47de` 核对实施提交已进入本地 main / dev 及缓存的 origin/main / origin/dev 引用，本地集成状态已确认。未刷新远端 PR 审核状态，也没有重新执行工具链生成。创作者 CLI 公开化方案 C 明确不属于本任务范围。
 
 ## 目标
 
@@ -58,3 +60,7 @@ Related: docs/tasks/doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md
 ## 证据
 
 见"验收标准"勾选与本 PR 提交内容；工具链完整性证据在迁移执行记录中（HEAD、remote、工作区状态）。
+
+## 收尾记录（2026-10-25）
+
+按已有验收清单、实施提交 `e4fc47de` 的集成状态与 [authoring pipeline 架构](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md) 收尾；本轮仅同步任务状态，不新增正式发布或工具链能力结论。

@@ -8,7 +8,7 @@ Updated: 2026-10-24
 Scope: console-traits, persona, ui
 Source: 2026-10-24 维护者确认草案 [示例台词逐条行内编辑方案](../../draft/traits-example-lines-row-editor.md) 的方向与全部开放问题建议后要求实现并提交
 Depends-On: -
-Related: docs/draft/traits-example-lines-row-editor.md, docs/tasks/verifying/ZP-2026-0145-persona-example-lines-editable.md, docs/tasks/done/ZP-2026-0146-traits-inline-editing.md
+Related: docs/draft/traits-example-lines-row-editor.md, docs/tasks/done/ZP-2026-0145-persona-example-lines-editable.md, docs/tasks/done/ZP-2026-0146-traits-inline-editing.md
 
 # 示例台词逐条行内编辑与提交串行化
 
@@ -82,5 +82,5 @@ Related: docs/draft/traits-example-lines-row-editor.md, docs/tasks/verifying/ZP-
 
 - [control-console-ui-design.md](../../design/control-console-ui-design.md) `桌宠属性` 段落：示例台词改为逐条行内编辑的形态描述。
 - [ai-pet-persona.done.md](../../architecture/ai/ai-pet-persona.done.md)：默认编辑面把示例台词记为唯一的多输入字段，并记录行列表交互与提交串行化。
-- [ZP-2026-0145](../verifying/ZP-2026-0145-persona-example-lines-editable.md)：注明其「编辑态 textarea」只对当时基线成立。
+- [ZP-2026-0145](../done/ZP-2026-0145-persona-example-lines-editable.md)：注明其「编辑态 textarea」只对当时基线成立。
 - [草案](../../draft/traits-example-lines-row-editor.md)：标注已提升为本任务。

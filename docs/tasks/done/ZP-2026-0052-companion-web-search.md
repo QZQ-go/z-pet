@@ -69,4 +69,4 @@ PDF/PNG 均为本机临时 QA 产物，位于 `/tmp/zpet-web-search-research/`�
 
 ## 收尾记录
 
-2026-09-19：本轮实现与上述范围验收完成；长期边界回填 [助理架构](../../architecture/ai/companion-assistant-workspace.done.md#公共网页搜索)、[Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)、[聊天框架](../../architecture/ai/companion-chat-framework.doing.md) 与 [助理产品说明](../../product/桌宠助理产品说明.md#联网搜索)。代码已提交并推送到任务分支，未合并或发布。本轮没有修改 Tauri capabilities、凭据存储或套组导出结构；既有工作区中其他任务的聊天样式/数据库改动保留原状。
+2026-09-19：本轮实现与上述范围验收完成；长期边界回填 [助理架构](../../architecture/ai/companion-assistant-workspace.done.md#公共网页搜索)、[Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)、[聊天框架](../../architecture/ai/companion-chat-framework.done.md) 与 [助理产品说明](../../product/桌宠助理产品说明.md#联网搜索)。代码已提交并推送到任务分支，未合并或发布。本轮没有修改 Tauri capabilities、凭据存储或套组导出结构；既有工作区中其他任务的聊天样式/数据库改动保留原状。

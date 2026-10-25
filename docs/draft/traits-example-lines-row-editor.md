@@ -133,7 +133,7 @@
 
 ## 文档回填（实现时）
 
-- [ZP-2026-0145](../tasks/verifying/ZP-2026-0145-persona-example-lines-editable.md)：「编辑态 textarea」与「编辑面 8 个输入」的记录补注由逐条编辑替代。
+- [ZP-2026-0145](../tasks/done/ZP-2026-0145-persona-example-lines-editable.md)：「编辑态 textarea」与「编辑面 8 个输入」的记录补注由逐条编辑替代。
 - [ZP-2026-0146](../tasks/done/ZP-2026-0146-traits-inline-editing.md)：契约中「示例台词展开后从列表或空态就地编辑」补足为逐条行内编辑的准确形态（或按新任务承接）。
 - [control-console-ui-design.md](../design/control-console-ui-design.md) 的 `桌宠属性` 段落：示例台词在 disclosure 内逐条就地编辑。
 - [ai-pet-persona.done.md](../architecture/ai/ai-pet-persona.done.md)：默认编辑面描述若仍按「8 个输入 / textarea」表述，同步改写。

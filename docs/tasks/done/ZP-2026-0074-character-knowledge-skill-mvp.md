@@ -60,7 +60,7 @@ Related: ZP-2026-0018, ZP-2026-0068
 
 ## 长期结论回填
 
-- 已完成：`docs/architecture/ai/character-knowledge-skill.done.md`（新建，含 Invariants 与代码落点）；`ai-pet-persona.done.md`（分层引用、装配顺序、导入导出边界、memorySummary 导出剥离修正）；`companion-chat-framework.doing.md`（代码职责、状态与数据所有权、尚待实现）；架构索引与产品说明同步。
+- 已完成：`docs/architecture/ai/character-knowledge-skill.done.md`（新建，含 Invariants 与代码落点）；`ai-pet-persona.done.md`（分层引用、装配顺序、导入导出边界、memorySummary 导出剥离修正）；`companion-chat-framework.done.md`（代码职责、状态与数据所有权、尚待实现）；架构索引与产品说明同步。
 - 试玩已通过，任务已移入 `done/`。
 
 ## 收尾记录

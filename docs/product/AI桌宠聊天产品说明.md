@@ -13,7 +13,7 @@
 
 ## 产品定位
 
-2026-09-12 已确认由 z-pet 自行建设桌宠聊天框架，持续拥有会话体验、人格消费、上下文与数据归属、桌宠表现和能力策略。底层模型 SDK 或 Agent 组件可以复用；DeepSeek Harness / 完整 Pi coding-agent 不作为默认产品内核，Pi AI / Agent Core 的采用与集成边界见 [自有框架决策](../KB/decisions/0001-own-companion-chat-framework.md)；当前框架建设见 [ZP-2026-0018](../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)。
+2026-09-12 已确认由 z-pet 自行建设桌宠聊天框架，持续拥有会话体验、人格消费、上下文与数据归属、桌宠表现和能力策略。底层模型 SDK 或 Agent 组件可以复用；DeepSeek Harness / 完整 Pi coding-agent 不作为默认产品内核，Pi AI / Agent Core 的采用与集成边界见 [自有框架决策](../KB/decisions/0001-own-companion-chat-framework.md)；当前框架建设见 [ZP-2026-0018](../tasks/done/ZP-2026-0018-companion-chat-foundation.md)。
 
 2026-09-15 已确认进一步走向桌宠助理：用户在同一聊天入口交代任务，桌宠自动拥有自有空间，可在需审批 / 完全开放两档权限下访问空间外资料并交付结果，不要求先选择项目目录。正式目标与建设顺序由 [桌宠助理产品说明](./桌宠助理产品说明.md) 和 [ADR 0004](../KB/decisions/0004-companion-assistant-workspace-and-permissions.md) 定义；这些工作能力尚待实现，本文的聊天基础阶段范围不能被理解为永久只能陪伴。
 
@@ -259,7 +259,7 @@ AI 桌宠聊天第一阶段产品范围应包括：
 - 支持更细的情绪到动作映射，让不同桌宠套组拥有不同表达习惯；
 - 允许用户在动作编辑中为更多 AI 常用情绪补充专属动作组。
 
-自动长期记忆已于 2026-10-08 由维护者裁决砍掉，不再作为扩展方向（见 [ZP-2026-0018](../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)）；记忆入口保持作者手写 persona 摘要与角色知识 Skill 召回。
+自动长期记忆已于 2026-10-08 由维护者裁决砍掉，不再作为扩展方向（见 [ZP-2026-0018](../tasks/done/ZP-2026-0018-companion-chat-foundation.md)）；记忆入口保持作者手写 persona 摘要与角色知识 Skill 召回。
 
 这些扩展都应建立在同一个前提上：桌宠的 AI 能力服务于“这只桌宠是谁、如何陪伴用户”，而不是把产品重心转移成通用 agent 平台。
 

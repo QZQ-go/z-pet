@@ -4,7 +4,7 @@ Priority: P0
 Title: AI 配置 bootstrap 状态与持久化一致性
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-28
+Updated: 2026-10-25
 Scope: ai, bootstrap, persistence, tauri
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: -
@@ -12,7 +12,14 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 
 # AI 配置 bootstrap 状态与持久化一致性
 
-## 当前交接摘要（2026-09-28，进入 verifying）
+## 当前交接摘要（2026-10-25）
+
+- 已完成：窗口级 bootstrap、显式 degraded / retry / 晚到恢复、生产路径禁止隐式内存回退，以及桌面冷启动持久化闭环；2026-09-28 的实现与回执保留在下方历史记录。
+- 当前剩余：在隔离 Tauri profile 的 console / chat / quick-input 多窗口中注入 AppLocalData 加载超时、读取权限或写入失败，确认失败反馈、重试、晚到恢复和重启后的 settings / credentialRef / model 一致。既有单测与正常冷启动 E2E 不替代故障注入证据。
+- 验收合并：与 [ZP-2026-0093](../doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 的当前 Pi 发行门禁同轮组织，复用同一份带平台 / commit / 覆盖说明的报告；[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已覆盖的双平台安装、WebView 和真实 provider 正常链路不重复作为本任务前置。
+- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。下一步由 qzq 安排上述故障注入验证；本轮只核对记录，没有重跑桌面 E2E，任务保留 verifying。
+
+## 历史实施记录（2026-09-28）
 
 实现已完成并全部自验通过，等待维护者验收。核心交付：
 
@@ -25,7 +32,7 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 
 验证基线（2026-09-28，分支 `ZP-2026-0084-ai-bootstrap`）：`npm test` 279 文件 3147 例零失败；`npm run build`、`npm run docs:check`、`npm run check:submodules`、`cargo check` 通过；E2E 输出 `ALL CHECKS PASSED`。
 
-## 本轮维护者预验收（2026-09-28）
+## 历史维护者预验收（2026-09-28）
 
 - 已补齐 quick-input / story 的 degraded → ready 晚到恢复：恢复后重新绑定 canonical settings、responder 和 coordinator，并清理旧订阅。
 - 已统一 console / chat 默认使用窗口级 bootstrap；聊天 responder 显式复用同一 credential store，注入 bootstrap 时不再回查全局实例。
@@ -37,7 +44,9 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 
 消除 AI 设置、凭据和聊天窗口之间的静默降级。应用必须明确知道配置处于加载中、已持久化、降级或不可用状态；用户不能在只写入内存或 localStorage 时看到正常保存成功。
 
-## 当前事实与入口
+## 初始问题基线（历史，2026-09-27）
+
+以下缺陷已由上述实现修复，保留用于解释改动动机，不作为当前代码事实。
 
 - [console bootstrap](../../../src/bootstrap/console-app.ts) 在凭据和设置加载上使用 1500ms 超时，失败后传入 `undefined`。
 - [console app](../../../src/console/app.ts) 缺失凭据 store 时创建内存 store。
@@ -55,12 +64,16 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 
 ## 验收标准
 
+以下勾选为已有实现与自动化证据；当前未覆盖的实机故障注入另列于末项。
+
 - [x] 任何 Tauri 持久化失败都会显示可修正状态，不能静默回退为正常可用。（console 只读失败表面 + 重试；chat/story readiness 存储级 blocked；备份显式失败；responder fail closed）
 - [x] 控制台保存后，聊天窗口立即读取同一条连接、同一 `credentialRef` 和同一模型。（两窗口同一 canonical 文件；chat 经 `onKeyChange` 订阅、credential store 每次 mutate 前重读文件；`ai-settings-persistence.test.ts` 联合断言）
 - [x] 应用重启后，成功保存的设置和凭据仍可用；未成功落盘的内容不会伪装成已保存。（flush 语义保留；E2E 冷启动读回同 configurationId/credentialRef/模型 + native 凭据可用）
 - [x] bootstrap 超时不会产生“当前窗口可用、聊天窗口不可用”的双状态。（两窗口同一状态机与同一降级语义；晚到 ready 双侧恢复：console 重建 wiring / chat remount）
 - [x] 测试和浏览器 demo 可继续使用显式 memory store，生产代码路径没有隐式 memory fallback。（`ai-persistence-boundary.test.ts` 静态检查零违规；console-smoke fixture 与测试显式注入不变）
 - [x] 新增单元、集成和至少一条桌面重启验收；`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过。（3147 例零失败；E2E `ALL CHECKS PASSED`；四门禁 + `cargo check` 全过）
+
+- [ ] 在当前受支持桌面入口完成隔离故障注入，记录多窗口降级、重试 / 晚到恢复和重启一致性；与 ZP-2026-0093 共用回执。
 
 ## 非目标、风险与回滚
 

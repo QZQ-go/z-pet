@@ -44,11 +44,11 @@ AI persona 相关数据按三层归属拆分。
 - speech style：语气（`speechStyle.tone`）与示例台词（`speechStyle.exampleLines`，一行一句的整句声音样本）；
 - non-sensitive memory summary。
 
-2026-10-23 起 `identity.species` / `identity.role` / `soul.boundaries` / `behaviorHints` 已从 schema 删除（[ZP-2026-0138](../../tasks/doing/ZP-2026-0138-persona-editor-field-alignment.md)）：物种与角色并入身份简介；系统级约束由宿主 prompt 承担，角色特有约束写进 `coreTraits`；`behaviorHints` 从未进入 prompt 且无运行时消费者，情绪与动作偏好归动作编辑，回复长短归模型与宿主参数。
+2026-10-23 起 `identity.species` / `identity.role` / `soul.boundaries` / `behaviorHints` 已从 schema 删除（[ZP-2026-0138](../../tasks/done/ZP-2026-0138-persona-editor-field-alignment.md)）：物种与角色并入身份简介；系统级约束由宿主 prompt 承担，角色特有约束写进 `coreTraits`；`behaviorHints` 从未进入 prompt 且无运行时消费者，情绪与动作偏好归动作编辑，回复长短归模型与宿主参数。
 
 2026-10-24 起 `speechStyle.catchphrases` 已从 schema 与默认编辑面删除（[ZP-2026-0143](../../tasks/done/ZP-2026-0143-remove-persona-catchphrases.md)）：三套桌宠该字段均为空，具体措辞样本由 `exampleLines` 承担，口头禅写进 `tone` 描述即可；删除不需要数据迁移，旧包与旧备份里残留的该字段由 sanitize 静默丢弃。属性页因此从 5 块 / 8 个输入收敛为 5 块 / 7 个输入。
 
-同日 `speechStyle.exampleLines` 从作者只读字段改为用户可编辑字段（[ZP-2026-0145](../../tasks/verifying/ZP-2026-0145-persona-example-lines-editable.md)）：措辞样本的唯一归属既然是 `exampleLines`，套组所有者就应拥有完整编辑权，而不是只能通过 `tone` 描述间接影响措辞。保存直接覆写该字段，不保留作者原值快照，也不新增覆盖层；属性页回到 5 块 / 8 个输入。作者产出的内容因此是起点而不是只读常量。
+同日 `speechStyle.exampleLines` 从作者只读字段改为用户可编辑字段（[ZP-2026-0145](../../tasks/done/ZP-2026-0145-persona-example-lines-editable.md)）：措辞样本的唯一归属既然是 `exampleLines`，套组所有者就应拥有完整编辑权，而不是只能通过 `tone` 描述间接影响措辞。保存直接覆写该字段，不保留作者原值快照，也不新增覆盖层；属性页回到 5 块 / 8 个输入。作者产出的内容因此是起点而不是只读常量。
 
 这些字段共同定义“这只桌宠是谁、如何回应用户”。它们属于 suite data，不属于 app-scoped provider settings。
 
@@ -93,9 +93,9 @@ Persona assembly、suite export、runtime event、日志和控制台普通状态
 
 这些输入与上游字段一一对应：一个输入只写一个字段，保存不再把多层字段拼成一段文本再反推。所有字段都保留长度/条数上限，编辑面在超限时拒绝保存并就地报错，`sanitizePetAiPersona` 的截断只作为导入与历史数据的最后防线。
 
-作者应把 identity brief 用于回答“这只桌宠是谁”，把 `soul.coreTraits` 用于少量稳定、可观察的默认行为，而不是把它写成背景事实清单。每个偏好应只有一个主要运行时归属：会影响日常选择、反应或关系的偏好可以保留在 persona；具体经历或世界设定放在 lore 中按话题召回。不要在 persona 与 lore 中重复铺陈同一偏好；证据账本可以继续保留来源事实。也不要把所有偏好都移出 persona，否则角色只剩语气、缺少能影响回应的独特倾向。示例台词同样只有一个归属，且不再是作者独有：默认编辑面允许套组所有者直接改写它（[ZP-2026-0145](../../tasks/verifying/ZP-2026-0145-persona-example-lines-editable.md)），因此作者产出的是用户看到的起点，不是不可修改的常量。
+作者应把 identity brief 用于回答“这只桌宠是谁”，把 `soul.coreTraits` 用于少量稳定、可观察的默认行为，而不是把它写成背景事实清单。每个偏好应只有一个主要运行时归属：会影响日常选择、反应或关系的偏好可以保留在 persona；具体经历或世界设定放在 lore 中按话题召回。不要在 persona 与 lore 中重复铺陈同一偏好；证据账本可以继续保留来源事实。也不要把所有偏好都移出 persona，否则角色只剩语气、缺少能影响回应的独特倾向。示例台词同样只有一个归属，且不再是作者独有：默认编辑面允许套组所有者直接改写它（[ZP-2026-0145](../../tasks/done/ZP-2026-0145-persona-example-lines-editable.md)），因此作者产出的是用户看到的起点，不是不可修改的常量。
 
-同一套判据约束内置默认人格，它不是例外：[`createDefaultPetAiPersona()`](../../../src/ai/pet-ai-persona.ts) 的身份简介只写“是谁、什么样子”，关系与称呼归 `soul.relationshipToUser`，`coreTraits` 写可观察倾向，示例台词示范默认桌宠自己的措辞（标志性口头禅最多出现一次）而不是宿主通用的问候、共情或理事情模板。默认人格内容变更属于 System Suite Template 的内容代次变化，需要推进 [模板版本](../../../src/state/pet-preferences-types.ts) 并在 [默认套组模板边界](../state/default-suite-template-and-working-copy.done.md) 记录差异；已安装的 working suite 不会被静默改写（见 [ZP-2026-0142](../../tasks/doing/ZP-2026-0142-default-pet-persona-alignment.md)）。
+同一套判据约束内置默认人格，它不是例外：[`createDefaultPetAiPersona()`](../../../src/ai/pet-ai-persona.ts) 的身份简介只写“是谁、什么样子”，关系与称呼归 `soul.relationshipToUser`，`coreTraits` 写可观察倾向，示例台词示范默认桌宠自己的措辞（标志性口头禅最多出现一次）而不是宿主通用的问候、共情或理事情模板。默认人格内容变更属于 System Suite Template 的内容代次变化，需要推进 [模板版本](../../../src/state/pet-preferences-types.ts) 并在 [默认套组模板边界](../state/default-suite-template-and-working-copy.done.md) 记录差异；已安装的 working suite 不会被静默改写（见 [ZP-2026-0142](../../tasks/done/ZP-2026-0142-default-pet-persona-alignment.md)）。
 
 架构概念如下：
 

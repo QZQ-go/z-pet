@@ -54,7 +54,7 @@
 - 完整 `cargo test`：563 passed / 13 ignored，main/doc 各0项；`pi_transport` 私有 Node 回归为 23 passed / 2 ignored。另行显式运行三个原生 `bundled_worker_` loopback（批准/拒绝/取消、七工具与命令失败、搜索生命周期）和跨进程诊断 journal 的 HTTP 失败脱敏用例，四项全部通过。其他 ignored 入口涉及真实凭据、平台或个人环境，本轮没有无差别启用。
 - `npm run docs:check` 与 `git diff --check` 通过；未提交或推送本轮工作区。
 
-macOS 自检复现入口（先按 [ZP-2026-0128](../../tasks/verifying/ZP-2026-0128-pi-sdk-upgrade.md) 构建 debug app）：
+macOS 自检复现入口（先按 [ZP-2026-0128](../../tasks/done/ZP-2026-0128-pi-sdk-upgrade.md) 构建 debug app）：
 
 ```bash
 src-tauri/binaries/zpet-node-aarch64-apple-darwin ops/pi/check-installed-runtime.mjs \

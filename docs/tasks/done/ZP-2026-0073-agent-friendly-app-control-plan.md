@@ -183,7 +183,7 @@ API Key、OAuth 或其他 secret 只能通过前台安全输入、已有 credent
 - [桌宠助理产品说明](../../product/桌宠助理产品说明.md)
 - [助理工作空间与权限架构](../../architecture/ai/companion-assistant-workspace.done.md)
 - [Preferences / App State](../../architecture/state/preferences-state.done.md)
-- [自有聊天框架](../../architecture/ai/companion-chat-framework.doing.md)
+- [自有聊天框架](../../architecture/ai/companion-chat-framework.done.md)
 - [开放桌宠包格式](../../product/开放桌宠包格式.md)
 - [套组与 asset store 架构](../../architecture/assets/pet-suite-package-and-asset-store.done.md)
 - [Hatch skill / MCP 路线](../../development/deferred/2026-06-10-hatch-skill-and-mcp-route.md)

@@ -88,6 +88,6 @@ type PetKnowledgeSkill = {
 ## Related Docs
 
 - [AI 桌宠个性架构](./ai-pet-persona.done.md)：人格层边界与 system prompt 装配
-- [自有桌宠聊天框架](./companion-chat-framework.doing.md)：responder 与上下文预算
+- [自有桌宠聊天框架](./companion-chat-framework.done.md)：responder 与上下文预算
 - [桌宠助理工作空间架构](./companion-assistant-workspace.done.md)：私有空间边界（lore 不属于它）
 - [剧情知识迷雾设计原则](../../product/剧情知识迷雾设计原则.md)：角色知情边界的另一条线

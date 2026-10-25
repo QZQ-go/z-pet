@@ -4,7 +4,8 @@ Priority: P1
 Title: 桌面发行与应用内更新策略
 Owner: qzq
 Created: 2026-10-09
-Updated: 2026-10-10
+Updated: 2026-10-25
+Review-After: 2026-11-01
 Scope: release-updater
 Source: 用户提出开源桌面应用更新体验与发行策略需求
 Parent: -
@@ -20,7 +21,13 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-10，已接入发行清单生成、Tauri updater plugin/config、Rust app-managed update manager、renderer 更新生命周期和“高级 → 关于”操作。首版仍仅发行 stable 的 macOS / Windows，GitHub 优先、不可达或持续低速时转 Gitea；正式 Release 手工发布，Windows 仅用 NSIS `.exe`。浏览器预览返回 `unsupported`，已安装 macOS / Windows 使用签名 updater；自动检查开关保存于 app-scoped storage。
 
-当前进入实现后的验证阶段。代码已包含 GitHub → Gitea 的单次低速切源、响应回收、镜像匹配和安装前活动任务 gate；仍待用静态 fixture 和真实下载确认这些边界，并在受控发布环境落实私钥 secret 与恢复备份，再用真实 macOS / Windows 包完成首次安装、应用内更新、重启和数据连续性验收。Linux 仍不提供官方更新支持。
+2026-10-25 复核：代码已包含 GitHub → Gitea 的单次低速切源、响应回收、镜像匹配和安装前活动任务 gate；静态 fixture 与真实更新链路仍缺验收。本任务转入 blocked，原因是既定签名密钥保管安排尚无落实回执，不能产出可用于双平台真实更新验收的完整签名工件。Linux 仍不提供官方更新支持。
+
+- 当前阻塞：CI 保密配置或 qzq 受控发布环境取用 updater 私钥 / 密码，以及 qzq 安全恢复备份的确认记录。密钥保管方案已于 2026-10-09 确认，本轮不重新要求产品决策，不读取或迁移秘密。
+- 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
+- 解除条件：qzq 提供受控签名环境可用、恢复备份已保留的脱敏确认，并明确用于验收的版本 / 双源资产位置；随后继续静态 fixture 与真实 macOS / Windows 更新链路，不自动创建或发布正式 Release。
+- 独立可推进项：静态 fixture、坏签名拒绝、低速切源 / 请求回收 / 镜像不同步验证可先在隔离环境完成，不必等待正式发行；本轮未执行这些测试。
+- 复查：责任人 qzq，**2026-11-01** 核对签名条件和剩余验收安排；该日期是记录复查点，不是交付承诺，也未创建自动提醒。下方未勾选项保留，按“已实现 / 待证据”的边界复核后再勾选。
 
 ## 已确认的前置决策
 
@@ -30,7 +37,7 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 2026-10-09，qzq 确认全部正式 Release 手工发布，Windows 持续采用手工构建 / 发布路径，不要求恢复 Windows CI runner。维护者选择版本与 commit，并人工决定何时发布；脚本可辅助打包、签名、生成清单和校验，push、合并或 tag 事件不得自动创建正式 Release、上传正式资产或推进更新清单。此前 CI 保密配置的安排保留用于人工触发的签名步骤；手工构建也可由 qzq 在受控发布环境中取用私钥，长期保管和恢复责任不变。
 - 2026-10-09，qzq 确认 Windows 只提供 NSIS `.exe` 安装包，首次安装与应用内更新均使用此渠道，不提供 MSI 安装资产或更新渠道。
 - 2026-10-09，qzq 确认 macOS 首版不购买 Apple 开发者会员，采用免费的 ad-hoc 签名，不要求 Developer ID / notarization / staple，不承诺无系统安全提示的首次安装体验。用户可能需要在系统安全设置中单独允许应用打开，发布说明记录经真实包验证的安装步骤；首次安装、应用内更新和重启仍必须实机验收。此决定不影响强制 updater 包签名与验签。
-- 2026-10-09，qzq 确认 Windows 首版不购买系统代码签名证书，不做 Authenticode 签名，接受首次安装可能出现未知发布者 / SmartScreen 提示及额外确认步骤；updater `.sig` 仍强制生成与验签，安装、更新与重启仍需真实包验收。同日维护者确认上述方案，任务随后进入 `ready`，现已进入 `verifying`。
+- 2026-10-09，qzq 确认 Windows 首版不购买系统代码签名证书，不做 Authenticode 签名，接受首次安装可能出现未知发布者 / SmartScreen 提示及额外确认步骤；updater `.sig` 仍强制生成与验签，安装、更新与重启仍需真实包验收。同日维护者确认上述方案；2026-10-10 实现后进入 verifying，2026-10-25 因签名环境与恢复备份缺回执转入 blocked。
 
 ## 切源实现边界
 
@@ -108,7 +115,7 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 两源发布非原子操作，必须处理清单暂时不同步；切源不得降级，持续低速切源会从头下载，因此要验证取消原请求和避免接近完成时重复下载。
 - Tauri updater 替换的是整包；如果应用把用户数据错误写入安装目录，更新可能丢数据，因此必须继续使用现有 app local data 边界。
 - 首版不做自动回滚；验收必须确认坏签名 / 坏下载在安装前被拒绝，当前版本可继续运行。
-- 维护者已确认方案；当前任务处于 `verifying`，本次状态变更不代表正式发行或双平台实机更新已经完成。
+- 维护者已确认方案；当前阻塞与解除条件见交接摘要。本次记录整理不代表签名环境已配置、正式发行或双平台实机更新已经完成。
 
 ## 外部证据
 

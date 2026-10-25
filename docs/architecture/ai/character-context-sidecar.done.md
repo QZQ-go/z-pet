@@ -24,7 +24,7 @@
 | `interaction` | Hatch `interactionProfile` | 只提交受控词汇，生成包/安装预览的 origin 与 routes 证明实际应用结果 |
 | `research` / `review` | 无对应 suite schema | 留作审阅证据，不注入 prompt，不授权 host 工具，不随包安装 |
 
-`persona.soul.values`、`forbiddenSpeech` 是作者标签；由作者折入 `coreTraits` 或保留为证据，不扩展 persona schema。`characterKnows: false` 不会自动实现角色知情隔离，作者必须在 lore 的选择与表述中处理。默认编辑器的行为要存于身份简介、`relationshipToUser` 与至多六条、每条至多 120 字符的 `coreTraits`；示例台词是措辞样本，不承担行为约束，作者产出后由套组所有者自行改写（[ZP-2026-0145](../../tasks/verifying/ZP-2026-0145-persona-example-lines-editable.md)）。2026-10-23 起运行时 persona schema 不再有 `boundaries` 字段（[ZP-2026-0138](../../tasks/doing/ZP-2026-0138-persona-editor-field-alignment.md)），角色特有的克制写成性格条目。
+`persona.soul.values`、`forbiddenSpeech` 是作者标签；由作者折入 `coreTraits` 或保留为证据，不扩展 persona schema。`characterKnows: false` 不会自动实现角色知情隔离，作者必须在 lore 的选择与表述中处理。默认编辑器的行为要存于身份简介、`relationshipToUser` 与至多六条、每条至多 120 字符的 `coreTraits`；示例台词是措辞样本，不承担行为约束，作者产出后由套组所有者自行改写（[ZP-2026-0145](../../tasks/done/ZP-2026-0145-persona-example-lines-editable.md)）。2026-10-23 起运行时 persona schema 不再有 `boundaries` 字段（[ZP-2026-0138](../../tasks/done/ZP-2026-0138-persona-editor-field-alignment.md)），角色特有的克制写成性格条目。
 
 `character.identityBrief` 留作来源身份证据，`persona.identityBrief` 是映射到 `PetAiPersona.identity.shortDescription` 的适配候选。草案冲突或候选缺失时不自动选优先级，由人工审阅决定。
 

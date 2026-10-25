@@ -5,7 +5,7 @@
 > 状态：done
 > 问题来源：`docs/issue/closed/2026-06-08-pet-resize-scale-config-boundary.md`
 > 相关长期文档：`docs/architecture/state/preferences-state.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`
-> 相关开发文档：`docs/tasks/doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md`
+> 相关开发文档：`docs/tasks/verifying/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md`
 
 ## 完成记录
 

@@ -8,7 +8,7 @@ Updated: 2026-10-22
 Scope: chat-ui, status-feedback, context-budget
 Source: user-request（在 03a237f6 的提示清理基础上统一聊天状态呈现）
 Depends-On: -
-Related: docs/tasks/done/ZP-2026-0118.5-context-budget-user-feedback.md, docs/tasks/doing/ZP-2026-0018-companion-chat-foundation.md
+Related: docs/tasks/done/ZP-2026-0118.5-context-budget-user-feedback.md, docs/tasks/done/ZP-2026-0018-companion-chat-foundation.md
 
 # 聊天状态提示按对象分流与输入区降噪
 

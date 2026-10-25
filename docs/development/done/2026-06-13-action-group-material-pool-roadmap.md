@@ -245,7 +245,7 @@ Hatch 现有边界也不能直接替代这个入口：当前 package builder 只
 
 - `2026-06-13-action-editor-basic-advanced-split-roadmap.md`
 - `../../tasks/done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md`
-- `../../tasks/doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md`
+- `../../tasks/deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md`
 
 ## Related Files
 

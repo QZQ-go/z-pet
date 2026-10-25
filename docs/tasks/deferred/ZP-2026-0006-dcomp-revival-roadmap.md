@@ -4,7 +4,7 @@ Priority: P1
 Title: DComp Revival Roadmap
 Owner: qzq
 Created: 2026-08-28
-Updated: 2026-09-04
+Updated: 2026-10-25
 Scope: windows-renderer
 Source: docs/learning/2026-08-28-dcomp-spike-transparency-unblock.md
 Parent: -
@@ -12,9 +12,18 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/tasks/doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md、docs/tasks/proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md
+Related: docs/tasks/deferred/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md、docs/tasks/proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md
 
 # DComp Revival Roadmap
+
+## 当前交接摘要（2026-10-25）
+
+本路线转为 deferred：当前没有正在执行的 DComp 专项批次，保留已有实现、研究与证据，不再用旧会话协议表示正在开发。2026-09-02 的 [DComp Gate 评审与 Windows 验证](../../development/done/2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md) 已记录维护者整体验收达到合并门槛并合入 main；该结论不等于旧稳定性 Gate 的每一细项均有独立证据。
+
+仍保留的边界：托盘 / 快捷键 / 聊天 handoff 显隐、快速拖拽、设备丢失恢复及量化采样在该回执中标为未单独执行；原生菜单和 resize 生命周期改进也没有在本轮验收。不得把它们勾成完成，也不把 DComp 验收重新加入普通 WebView 交付门禁。
+
+重启条件：维护者明确启动 DComp / rig 动画专项，选定 Windows 验证环境、当前代码基线和独立交付范围，先复核既有回执后安排剩余项。现行启动和隔离入口遵守根 `AGENTS.md` 与 [窗口架构](../../architecture/host-shell-windowing.done.md)。以下 2026-08/09 的分支、会话 ID、端口互斥和 Wave 协议仅作历史，不再是当前会话的执行授权或开发命令。
+
 
 `feature/dcomp-revival` 分支，与主线 `feature/native-frame-baking` 并行推进（双渲染路线分工与实例轮替约定见分支约定；共享文件互不修改，公共契约经 develop 汇合）。
 
@@ -38,7 +47,7 @@ Related: docs/tasks/doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md、do
 
 不设任何标志直接 `npm run tauri dev` 等价于 webview 模式；`VITE_ZPET_NATIVE_SURFACE_SPIKE=idle|flip|dcomp` 与 `?nativePetSurface=` 查询参数仍是底层开关，日常开发一律走上面的显式入口。
 
-## 硬性约束（全程有效）
+## 历史阶段约束（2026-08）
 
 - `dcomp` 模式仍是 dev-only 诊断 companion window，不接管 / 隐藏 WebView 宿主。
 - 不修改共享渲染文件：`native-renderer-controller.ts`、`windows-native-layered-renderer-adapter.ts`、`native-renderer-frame-projection.ts`、`pet-renderer-backend.ts`。DComp 工作限定在 `src-tauri/src/platform/native_pet_dcomp_surface.rs`、`src/shell/native-pet-surface-spike.ts` 的 dcomp 分支、增量命令与 ops 标签。

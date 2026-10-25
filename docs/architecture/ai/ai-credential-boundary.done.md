@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-28（ZP-2026-0093：非设置窗口 bootstrap 对 refs 枚举窗口边界拒绝的容忍语义；此前 2026-09-29 记录 ZP-2026-0092 的 ZCode 账号连接对标边界与 OAuth 非承诺声明）
+> 最后更新：2026-10-25（核对 legacy keychain 移除、Pi-only 凭据调用链与存储健康检查；安全裁决及平台实测缺口仍由 ZP-2026-0085 跟踪）
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -11,7 +11,9 @@
 
 它的核心结论是：**AI 凭据只属于当前用户本机，不属于桌宠套组，也不属于聊天 UI 或运行时。**
 
-这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前默认 Tauri 桌面端把 API key 写入用户目录下的本机凭据文件 `~/.zpet/credentials.json`，并把该文件视为 credential-scoped secret store：它不会触发 macOS Keychain 授权，但文件内包含敏感明文，必须依赖用户目录与文件权限保护。旧的系统 keychain command 仍保留为兼容/迁移能力，不是当前默认后端。
+这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前默认 Tauri 桌面端把 API key 写入用户目录下的本机凭据文件 `~/.zpet/credentials.json`，并把该文件视为 credential-scoped secret store：它不会触发 macOS Keychain 授权，但文件内包含敏感明文，依赖用户目录与文件权限保护。旧的系统 keychain command 与 `keyring` 依赖已移除；当前兼容的是文件内旧 provider id key，不是旧 keychain 后端。
+
+本文的 `done` 仅描述已经落地的凭据归属与调用边界，不代表安全加固任务全部验收通过。[ZP-2026-0085](../../tasks/blocked/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 仍等待默认存储后端、Windows 风险文案和 pet-lab mutation 白名单的可追溯维护者确认，以及 Windows ACL / Linux 权限失败的实机证据；[ZP-2026-0036](../../tasks/doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接 typed secret、secure backend、显式迁移与 OAuth 后续。本次仅核对当前代码和既有记录，没有新增平台实测或安全批准。
 
 ## 数据分类
 
@@ -74,47 +76,49 @@ Tauri 侧本机凭据能力只通过 intent 命令暴露，全部经参数校验
 
 | 命令 | 语义 | 允许窗口 |
 | --- | --- | --- |
-| `ai_save_local_credential` | 单项保存（空白值等价删除该 ref） | pet-console、main（E2E 验收视图）、pet-lab（hatch provider 账号凭据维护，只写不读） |
+| `ai_save_local_credential` | 单项保存（空白值等价删除该 ref） | pet-console、main（E2E 验收视图）、pet-lab（hatch provider 账号凭据维护；不可解析明文） |
 | `ai_delete_local_credential` | 删除连接级 ref，可同时清理旧 provider id fallback key | 同上 |
 | `ai_list_local_credential_refs` | 列出已配置 ref，永不返回明文值 | 同上 |
-| `ai_resolve_local_credential` | 发起 provider 请求前解析单个明文（连接级 ref 优先、provider id fallback） | main、pet-chat、pet-quick-input、pet-story |
+| `ai_resolve_local_credential` | 仍注册的单项明文解析能力（连接级 ref 优先、provider id fallback）；当前 Gateway 聊天 / 连接测试不调用它 | main、pet-chat、pet-quick-input、pet-story |
 | `ai_has_chat_credential` | 存在性 boolean 预检 | 所有窗口 |
-| `ai_get_credential_storage_health` | 只读存储策略 / 权限实测 / 风险提示 key，无 secret | 所有窗口 |
+| `ai_get_credential_storage_health` | 只读存储策略 / Unix 权限位检查 / 风险提示 key，无 secret；Windows 不检测 ACL | 所有窗口 |
 
 已移除的命令（批量明文读取 `ai_read_local_credentials`、整表写入 `ai_write_local_credentials`、legacy keychain `ai_get_credential` / `ai_set_credential` / `ai_delete_credential`）不得回到 invoke handler；`src/ai/ai-provider-runtime-boundary.test.ts` 以静态检查守护，越权窗口调用返回 `ai-credential-window-not-allowed`。
 
-前端桌面路径使用 `createIntentAiCredentialStore`（`src/ai/ai-credential-store.ts`）：只维护"已配置 ref 集合"与写入意图，`getSnapshot` 永不暴露明文；`getCredential` 同步接口恒为 `undefined`，明文只在发起 provider 请求前按单个 ref 经 `resolveCredential`（原生实时读取）解析。AI Gateway 的 native 路径（runner 与 route 都在原生边界内）只用存在性状态，不把明文 key 读进 WebView；仅 sdk fetch 路径（openai / openrouter 预设默认 adapter fallback 等）按需解析单个明文。浏览器 demo 继续走显式 memory store（同上节 browser-local 语义）。
+pet-lab 的当前限制是窗口白名单与通用 ref 格式校验，并非只允许 hatch ref 的独立写权限；它也可枚举 ref，但不在明文 resolve 白名单中。这一 mutation 授权范围仍属于 0085 待维护者确认的安全取舍。
+
+前端桌面路径使用 `createIntentAiCredentialStore`（`src/ai/ai-credential-store.ts`）：只维护“已配置 ref 集合”与写入意图，`getSnapshot` 永不暴露明文；`getCredential` 同步接口恒为 `undefined`。ZP-2026-0129 退役 WebView SDK 后，`createAiGatewayService` 的聊天和连接测试只读取凭据存在性，所有受支持桌面路线跨越原生凭据边界，不再调用 `resolveCredential` 为页面内 SDK fetch 取 key。浏览器 demo 继续使用显式 memory store，不能代表桌面持久化实现。
+
+这不等于所有 secret-return IPC 均已删除：`ai_resolve_local_credential` 仍注册在 `src-tauri/src/lib.rs`，`src/ai/ai-tauri-credential-persistence.ts` 的 driver 也保留 `resolveCredential`，允许窗口仍有解析单个明文的能力。现有窗口边界与 ref 格式校验是代码事实，不能据此宣称 renderer 已无法通过任何 IPC 取得明文；本轮没有扩大或收紧该权限。
 
 ### 存储策略与系统钥匙串评估（ZP-2026-0085）
 
 默认后端维持本机凭据文件 `~/.zpet/credentials.json` + 平台权限：
 
 - macOS / Linux：目录 `0700`、文件 `0600`，每次读写路径强制收紧（含 symlink 拒绝与原子替换写入）；健康检查命令如实报告实测权限。
-- Windows：无 Unix 权限模型，依赖用户 profile 的 NTFS ACL；同一用户下的进程可读取明文，UI（AI 设置 → 更多设置 → 本机凭据存储）明示该风险。
+- Windows：无 Unix 权限模型，依赖用户 profile 的 NTFS ACL；同一用户下的进程可读取明文，UI（AI 设置 → 更多设置 → 本机凭据存储）显示该风险。当前健康检查只报告策略与风险标识，`directory_private` / `file_private` 返回 `None`，没有读取或验证实际 ACL。
 
-系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service）经评估**不作为默认后端**，keyring 依赖已移除：
+系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service）目前未接入，`keyring` 依赖已移除。这是当前实现选择，**不是已经取得维护者安全批准的结论**。0085 历史方案考虑过 Linux 无 Secret Service 的环境和无确认迁移的回滚风险；这些理由不能代替默认明文文件后端的安全裁决，也不能证明文件权限与系统安全存储提供等同保护。
 
-1. Linux 无 Secret Service 的 headless 环境会直接不可用，默认迁移会造成凭据无法保存；
-2. 无用户确认的批量迁移违反本任务"必须保留旧文件备份和可回滚路径、禁止无确认删除用户已有凭据"的约束；
-3. 同一 OS 用户下本地进程的威胁模型中，keychain 与 0600 文件的差距有限（任务非目标已明确不承诺绝对隔离）。
-
-若未来要引入系统钥匙串或加密文件迁移，必须作为用户显式触发的一次性操作（保留原文件备份与回滚路径）单独立项。
+Windows 风险文案、pet-lab mutation 白名单及默认存储选择仍按 0085 的当前剩余验收处理；普通安装包 / WebView 聊天通过不替代 Windows ACL 与 Linux 权限失败验收。0036 已承接 secure backend 和旧文件迁移方案，若实施系统钥匙串或加密文件迁移，必须由用户显式触发并保留原文件备份与回滚路径，禁止无确认删除已有凭据。
 
 ### Bootstrap 与降级语义（ZP-2026-0084）
 
 settings store 与 credential store 的解析统一由 `src/ai/ai-persistence-bootstrap.ts` 承接：Tauri 桌面读取 `AppData/ai-settings.json`（plugin-store 的相对路径根）与 `~/.zpet/credentials.json`；Windows 的 AI 设置位于 roaming AppData，区别于聊天和偏好设置的 AppLocalData。历史 `origin: "app-local-data"` 是桌面持久化模式标签，不代表所有 store 的目录。加载失败或超时进入显式 degraded（`timeout` / `load-failed`），各消费表面（控制台 AI 设置、聊天就绪、故事就绪、备份的 AI 部分）显示只读 / 可重试状态，不得静默回退 WebView localStorage 或内存实现伪装可用；超时后的晚到成功结果会恢复 ready 并通知订阅者。纯浏览器 demo 走显式 browser-local（localStorage 设置 + 内存凭据，易失），不是桌面事实源。生产代码路径禁止隐式创建内存 credential store，由 `src/ai/ai-persistence-boundary.test.ts` 静态边界检查守护。窗口内各消费者通过 `getDefaultAiPersistenceBootstrap()` 共享同一组已解析的 store，不再各自创建第二份持久化实例。
 
-非设置窗口（pet-chat / pet-quick-input / pet-story）按窗口边界拿不到 `ai_list_local_credential_refs` 枚举（该命令只允许设置表面窗口）；ZP-2026-0093 起 intent store 的构造与 refresh 只把这一边界拒绝（`ai-credential-window-not-allowed`）当作预期结果容忍（本地 refs 集合为空），其他枚举失败（如凭据文件不可读）仍然抛出并触发 0084 的显性降级。这些窗口的凭据存在性判断本来就走原生 `ai_has_chat_credential` / 按需 `resolveCredential`，不依赖本地 refs 集合，也没有因此扩大任何 credential IPC 权限；此前无条件 await 枚举会让真实聊天窗口以 `load-failed` 降级（发行 E2E 捕获）。
+非设置窗口（pet-chat / pet-quick-input / pet-story）按窗口边界拿不到 `ai_list_local_credential_refs` 枚举（该命令只允许设置表面窗口）；ZP-2026-0093 起 intent store 的构造与 refresh 只把这一边界拒绝（`ai-credential-window-not-allowed`）当作预期结果容忍（本地 refs 集合为空），其他枚举失败（如凭据文件不可读）仍然抛出并触发 0084 的显性降级。这些窗口的聊天就绪凭据检查走原生 `ai_has_chat_credential`，实际请求再由原生宿主读 key，不依赖本地 refs 集合，也没有因此扩大任何 credential IPC 权限；此前无条件 await 枚举会让真实聊天窗口以 `load-failed` 降级（发行 E2E 捕获）。
 
 Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前端模块只应调用“保存 / 删除 / 列出 ref / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key；legacy keychain command 已随 ZP-2026-0085 移除（见“存储策略与系统钥匙串评估”）。
 
-第一阶段已原生拥有的 provider 请求由 Tauri-side `ai_complete_text_chat` 执行，Rust command 在发起 OpenAI Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 或 Gemini GenerateContent 请求时从 `~/.zpet/credentials.json` 读取当前连接 credential ref 对应的明文 key；如果连接级 key 缺失，才回退读取旧 provider id key。这个风险只在本机桌面应用内接受，不能扩大到 Chat UI、Control Surface、Pet Runtime、日志、套组导出或普通 preferences。Gemini native 路线通过当前连接 credential ref 取 key，并通过 `x-goog-api-key` header 发送。连接诊断和聊天失败诊断都只能返回脱敏 origin、`apiFormat`、endpoint kind、credential source、HTTP status、错误类别和失败阶段；provider 原始 body、Authorization header、API key 和完整请求 payload 不能进入 UI、聊天历史或诊断导出。后续如果 executor 迁移到 sidecar、系统 keychain 或其他隔离执行边界，credential store 的外部契约不应变化。
+当前聊天与连接测试由 Tauri 宿主解析连接级 credential ref，从 `~/.zpet/credentials.json` 读取 key，再经私有 stdin 请求交给 Pi worker。连接级 key 缺失时兼容旧 provider id key；应用备份导入的独立 ref 缺失时禁止借用本机 fallback。Pi worker 只接收当前连接的临时 API-key store / auth adapter，不持久化凭据；宿主清空继承环境，仅保留启动所需变量，不向 worker 传入 provider 环境变量或其他工具的 auth store。旧 Rust/genai provider wire 与 WebView SDK 执行路径已经退役，协议级认证由当前 Pi 执行层承接，详见 [Pi 执行层](./pi-execution-layer.done.md)。
+
+该调用链不把 key 回传 Chat UI、Control Surface 或 Pet Runtime，也不得写入日志、套组导出或普通 preferences。连接诊断和聊天失败诊断只返回脱敏 origin、`apiFormat`、endpoint kind、credential source、HTTP status、错误类别和失败阶段；provider 原始 body、Authorization header、API key 和完整请求 payload 不能进入 UI、聊天历史或诊断导出。后续 secure backend 的实施仍需遵守相同外部契约与独立安全验收。
 
 聊天就绪预检使用 `ai_has_chat_credential`，复用相同连接级 / 旧 provider 本机查找，只返回 boolean；异常统一为 `credential-unavailable`。它不联网、不证明 Key 有效，也不把明文凭据返回聊天 UI。无需 Key 或可选 Key 的服务由预设策略跳过必需凭据判断。
 
 ### 外部账号服务与 OAuth 边界（ZP-2026-0092）
 
-对标资料不自动扩大 credential boundary。智谱 ZCode 的首启账号连接（OAuth 授权窗口、编程套餐绑定、团队席位）是 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 增补的对标事实，不是 z-pet 的当前能力或既定目标：z-pet 的智谱路线当前只有 API key（连接级 credential ref + 本机凭据文件），没有 access token、refresh token 或账号绑定流程。ZCode 源码把账号权益 overlay 与凭据分离（overlay 只保存模型权益约束，Token / API Key / Header 不写入配置）与本文档“返回状态枚举而不是明文”的方向一致，可作为参考；外部事实固定在 [ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。但其账号后端、授权窗口与套餐 / 席位管理不属于 z-pet credential boundary。OAuth 非目标已由已完成的 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 确认；本机凭据文件与环境变量仍是唯一凭据来源，任何对标调查不得把 OAuth 写成已承诺路线。
+对标资料不自动扩大 credential boundary。智谱 ZCode 的首启账号连接（OAuth 授权窗口、编程套餐绑定、团队席位）是 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 增补的对标事实，不是 z-pet 的当前能力或既定目标：z-pet 的智谱路线当前只有 API key（连接级 credential ref + 本机凭据文件），没有 access token、refresh token 或账号绑定流程。ZCode 源码把账号权益 overlay 与凭据分离（overlay 只保存模型权益约束，Token / API Key / Header 不写入配置）与本文档“返回状态枚举而不是明文”的方向一致，可作为参考；外部事实固定在 [ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。但其账号后端、授权窗口与套餐 / 席位管理不属于 z-pet credential boundary。ZCode 账号 OAuth 非目标已由已完成的 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 确认；0036 中通用 OAuth / typed secret 后续仍未实现，不能把对标资料或 SDK 能力写成已经上线的认证路线。
 
 ## Access Rules
 
@@ -122,8 +126,8 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 
 | 模块 | 能否读取明文凭据 | 说明 |
 |---|---:|---|
-| AI Gateway provider adapter / Tauri native command | 可以 | 仅在发起 provider 请求时读取 |
-| AI Gateway executor | 有限制 | TypeScript 侧只输出应用级事件；默认 OpenAI-compatible 请求交给 Tauri command |
+| Tauri 凭据宿主 / Pi worker | 有限制 | 宿主按连接读取；worker 只持有当前请求注入的临时凭据，不落盘 |
+| TypeScript AI Gateway | 不读取本机 key | 当前聊天 / 连接测试只用存在性与原生执行入口；不再有 WebView SDK 取 key 路径 |
 | Credential settings surface | 有限制 | 可以接收用户输入和发起保存，不应持久持有 |
 | 原生应用备份命令 | 有限制 | 用户显式勾选后，只在原生侧加解密所选连接凭据，不向备份 UI 返回明文 |
 | Pet Runtime | 不可以 | 只消费应用级 AI event |
@@ -133,9 +137,11 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 
 如果某个模块需要知道“当前 AI 连接是否可用”，credential store 应返回状态枚举，而不是返回 key 本身。
 
+上表约束当前模块职责，不是完整的 IPC 能力证明；仍注册的单项明文解析命令及其窗口白名单见前文。
+
 ## Environment Variables
 
-开发者或高级用户可以通过环境变量提供凭据，例如：
+provider catalog 与 TypeScript `resolveAiCredential` helper 仍保留环境变量名称及显式注入 `env` 的解析能力，例如：
 
 - `OPENAI_API_KEY`
 - `ANTHROPIC_API_KEY`
@@ -144,9 +150,9 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 - `OPENROUTER_API_KEY`
 - `OPENAI_COMPATIBLE_API_KEY`
 
-环境变量应被视为 credential source，而不是 suite config。应用可以读取它们来建立连接状态，但不得把环境变量值写入套组、导出包、日志或普通 preferences。
+这不是当前桌面聊天的隐式凭据来源。原生宿主的 `ai_get_local_credential_for_ref` 只查本机凭据文件，Pi worker 的启动环境也不继承上述变量；不能把 helper 或测试中注入 `env` 的结果写成桌面请求可从系统环境自动取 key。任何显式注入的环境凭据仍属于 credential source，不得写入套组、导出包、日志或普通 preferences。
 
-如果同一 provider 同时存在连接级本机凭据、旧 provider id 本机凭据和环境变量，具体优先级应由 AI Gateway 固定并保持可解释。当前优先级是：`ai-connection:<connectionId>` 显式保存的凭据优先，其次旧 provider id key 作为迁移 fallback，其次读取 provider catalog 声明的环境变量，最后返回 missing credential。OpenAI-compatible native chat 路径也接收当前连接 credential ref，由 Tauri command 在本机文件中解析连接级 key 并兼容旧 `openai-compatible` key。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
+当前桌面请求的查找顺序为：`ai-connection:<connectionId>` 显式保存的凭据 → 旧 provider id key / 已知 legacy provider id key → missing credential；无 Key / optional 服务遵守各自凭据策略。备份导入的独立 ref 不使用旧 provider fallback。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
 真实 API key 不得明文出现在源码、测试、桌宠套组、导出包、日志或文档中。示例、fixture 和截图也只能展示变量名或脱敏状态，不能包含看起来像真实密钥的占位字符串。用户显式选择的加密应用备份例外见下节。
 
@@ -216,7 +222,7 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 - canonical 加载失败或超时必须显式降级（只读 + 可重试），不得隐式回退内存实现或 WebView localStorage（ZP-2026-0084）
 - 凭据 IPC 只允许单项 intent 命令 + 窗口边界；批量明文读取与整表写入命令不得回归，WebView 侧凭据 store 不得持有全表明文（ZP-2026-0085）
 - 删除连接必须提供“同时删除本机凭据”的显式语义；保留凭据时 UI 必须说明保留原因（ZP-2026-0085）
-- keyring / 系统钥匙串不作为默认凭据后端；引入系统存储或加密文件迁移必须由用户显式触发并保留回滚路径（ZP-2026-0085 评估结论）
+- 默认存储后端的安全裁决与平台实测由 ZP-2026-0085 单独验收，不用当前文件后端实现或本文 `done` 状态代替批准；系统存储或加密文件迁移必须由用户显式触发并保留回滚路径
 
 ## Related Docs
 

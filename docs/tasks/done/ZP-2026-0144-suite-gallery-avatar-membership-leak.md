@@ -174,7 +174,7 @@ Related: ZP-2026-0119, ZP-2026-0126, ZP-2026-0071, ZP-2026-0079
 
 ## 相关任务与文档
 
-- [ZP-2026-0119 图片库资产管理重设计与批量操作](../doing/ZP-2026-0119-gallery-batch-operations.md)（已确认保留跨套组引用锁定；其验收项「套组图库成员独立」被本条违反）
+- [ZP-2026-0119 图片库资产管理重设计与批量操作](../verifying/ZP-2026-0119-gallery-batch-operations.md)（已确认保留跨套组引用锁定；其验收项「套组图库成员独立」被本条违反）
 - [ZP-2026-0126 图库隐藏头像衍生资产并默认展示全部来源](../ready/ZP-2026-0126-gallery-hide-avatar-derived-assets.md)（头像成员写入属其依赖前提，本条修的是归属标签缺失）
 - [ZP-2026-0071 套组头像裁切与可移植](../done/ZP-2026-0071-suite-avatar-crop-and-portability.md)（头像成员写入链路的来源）
 - [ZP-2026-0079 套组人设跨套组污染修复](../done/ZP-2026-0079-suite-persona-projection-leak-repair.md)（同类跨套组污染的先例与本机数据修复做法）

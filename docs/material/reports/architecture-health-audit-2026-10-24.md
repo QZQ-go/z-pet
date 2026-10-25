@@ -284,7 +284,7 @@ UI：src/chat/pet-chat-assistant-controller.ts#L453、826、886-899；客户端 
 - 影响：下载 promise 不完成；native 状态永久停在 Downloading；检查/快照/安装等使用同 manager mutex 的命令同样无法返回。不能靠前端重试恢复，只能结束进程。
 - 证据：源码锁生命周期确定；隔离 Rust/tokio 复现保持完全相同的外层取锁→await 内层取锁结构，100ms timeout 为 true。`/tmp/zpet-audit-native-repro/main.rs`、`results.txt`。这不是通过真实网络/安装调用的 E2E，避免夸大验证范围。
 - 建议归属：native updater owner。把 progress 修改放独立短作用域，释放 guard 后才 await；为成功回退和失败回退都加真实 manager/download abstraction 的 async 测试。
-- 任务覆盖：`docs/tasks/verifying/ZP-2026-0112-desktop-release-and-update-strategy.md` 已列切源/可恢复下载/静态 fixture 未验收。应作为 0112 的验收阻断，不宣称已完成的任务退化；代码在基线后新增。
+- 任务覆盖：`docs/tasks/blocked/ZP-2026-0112-desktop-release-and-update-strategy.md` 已列切源/可恢复下载/静态 fixture 未验收。应作为 0112 的验收阻断，不宣称已完成的任务退化；代码在基线后新增。
 
 #### N2 — P1：恢复期间 canonical 不可读被当作“未引用”，启动清理会删除 last-good 所需资产
 

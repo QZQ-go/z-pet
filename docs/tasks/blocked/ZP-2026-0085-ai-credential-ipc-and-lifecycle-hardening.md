@@ -4,7 +4,8 @@ Priority: P1
 Title: AI 凭据 IPC、存储与生命周期加固
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-09-28
+Updated: 2026-10-25
+Review-After: 2026-11-01
 Scope: ai, tauri, security, persistence
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084
@@ -12,7 +13,21 @@ Related: ZP-2026-0057, ZP-2026-0036
 
 # AI 凭据 IPC、存储与生命周期加固
 
-## 当前交接摘要（2026-09-28，进入 verifying）
+## 当前交接摘要（2026-10-25）
+
+- 已完成：凭据单项 intent IPC、窗口白名单、refs-only 前端状态、删除连接 / 换 Key 生命周期、存储健康提示及自动化防线；既有实现与 2026-09-28 回执见历史记录。
+- 当前阻塞：原预验收列出的安全取舍仍缺本任务可追溯的维护者确认——系统钥匙串 / keyring 不作为默认后端、Windows 明文文件 + ACL 风险文案、pet-lab mutation 白名单；Windows ACL 与 Linux 权限失败的实机证据也未补齐。实现已存在或长期文档已描述，不等于这些人工确认已完成。
+- 已解除的旧等待：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 macOS / Windows 安装运行时、WebView 与真实 provider 验收，且已退役 WebView SDK 和 native/genai 执行层；不再以“缺 Windows 随包 Node / installer smoke”阻塞本任务，也不再要求恢复旧 SDK 明文解析路径。普通安装与聊天通过不替代 ACL / 权限负例。
+- 解除条件：qzq 关联已有安全批准记录或明确接受 / 调整上述三项边界，并安排 Windows ACL 与 Linux 权限负例验收；完成后按验收缺口恢复执行，不因本次整理自动关单。
+- 复查：qzq 于 **2026-11-01** 检查决策记录、平台验证条件及证据归属；这是记录复查日期，不是完成承诺，也未创建自动提醒。本轮只核对文档，任务转入 blocked。
+
+## 当前剩余验收
+
+- [ ] 关联维护者对默认凭据后端、Windows 风险文案与 pet-lab mutation 白名单的明确确认；若选择修改，另记录实现与回滚范围。
+- [ ] 在 Windows 实测凭据文件 / 用户目录 ACL、权限失败和存储健康提示；普通用户进程可读取的威胁边界不误述为加密隔离。
+- [ ] 在 Linux 实测目录 / 文件权限收紧与读取 / 写入失败反馈；不以其他平台测试结果替代。
+
+## 历史实施记录（2026-09-28）
 
 实现已完成并全部自验通过，等待维护者验收。核心交付（dev 分支提交 `85dfdaf4` → `590a3599` → `0d7c29df`）：
 
@@ -25,7 +40,7 @@ Related: ZP-2026-0057, ZP-2026-0036
 
 验证基线（2026-09-28，dev 分支）：`npm test` 282 文件 3200 例零失败；`npm run build`、`npm run docs:check`、`npm run check:submodules`、`cargo test --lib`（424 通过）全绿；桌面重启 E2E `npm run ops:ai-persistence-e2e` 在新 intent 命令路径下 `ALL CHECKS PASSED`（save 进程走 main 窗口单项保存，冷启动读回同一 credentialRef / 模型 / 状态 configured / 原生凭据可用）。
 
-## 本轮维护者预验收（2026-09-28）
+## 历史维护者预验收（2026-09-28）
 
 - 已修复清除旧 Key 与保存新 Key 的异步竞态：清除 pending 期间锁定 save/test-save/clear，锁跨表单重挂载保留，成功、失败和同步异常都会解锁。
 - 已修复 `legacy_provider_id` 可注入任意凭据表 key 的边界漏洞；低层读取现在强制验证 provider id，并有回归测试。
@@ -38,7 +53,9 @@ Related: ZP-2026-0057, ZP-2026-0036
 
 收窄 API Key 的访问边界，补齐连接删除、换 Key、迁移和跨平台存储语义，使开源发行版不会向普通 WebView 暴露全部明文凭据。
 
-## 当前事实与入口
+## 初始问题基线（历史，2026-09-27）
+
+以下为修复前现象；公开批量凭据 IPC 与仅删除 settings 的旧路径已被本任务替代。当前实现入口以 [credential boundary](../../architecture/ai/ai-credential-boundary.done.md) 和顶部摘要为准。
 
 - [Tauri handler](../../../src-tauri/src/lib.rs) 公开注册 `ai_get_credential`、`ai_read_local_credentials`、`ai_write_local_credentials` 等命令。
 - [AI commands](../../../src-tauri/src/commands/ai.rs) 中读取命令会返回明文凭据表。
@@ -53,7 +70,9 @@ Related: ZP-2026-0057, ZP-2026-0036
 4. [x] 评估并实现 macOS Keychain、Windows Credential Manager、Linux Secret Service 或加密文件迁移；在无法使用系统存储时明确提示风险。（评估结论：不默认迁移 keychain（理由见交接摘要与 boundary 文档）；实现存储策略健康检查命令 + 控制台风险提示行 + 三平台策略/权限/迁移测试）
 5. [x] 对保存、删除、迁移、备份和恢复增加 secret 不进入日志、诊断、导出包的静态和运行时检查。（静态边界测试 3 例新增；诊断 payload 只含 ref/布尔；intent store 快照无明文；既有 redaction 测试保留）
 
-## 验收标准
+## 已有实现与自动化验收（2026-09-28）
+
+以下勾选不替代顶部“当前剩余验收”中的安全确认和平台实测。
 
 - [x] 任意普通 renderer 都不能通过 IPC 获取全部 Key 或任意写入凭据表。（批量命令移除 + 窗口边界 + `ai-provider-runtime-boundary.test.ts` 静态检查 + `credential_commands_authorize_only_intended_windows`）
 - [x] 删除连接后，用户选择删除的 credential ref 不再存在；保留凭据时 UI 明确显示保留原因。（`ai-settings-panel.test.ts` 删除语义测试：取消勾选保留 Key + 保留原因 toast；勾选清理连接级与 legacy key）

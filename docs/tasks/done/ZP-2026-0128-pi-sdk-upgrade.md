@@ -2,7 +2,7 @@ ID: ZP-2026-0128
 Kind: maintenance
 Title: Pi SDK 升级至 1.3.0
 Created: 2026-10-18
-Updated: 2026-10-18
+Updated: 2026-10-25
 Scope: pi-execution-layer
 Related: docs/architecture/ai/pi-execution-layer.done.md
 
@@ -12,7 +12,9 @@ Related: docs/architecture/ai/pi-execution-layer.done.md
 
 用户已确认升级并要求提交现有工作。任务分支 `codex/pi-sdk-1.3.0` 已将 Pi AI / Agent Core 从 0.85.1 精确升级至 1.3.0，完成 SDK API、资源清单、native preflight / ready 握手和许可迁移。Pi 专项 250 项、相关 Native 集成、生产前端构建、macOS 应用包 15 项安装自检与文档检查通过。升级阶段的低并发全量曾为 4,312 通过 / 24 失败，失败名单与原 HEAD 基线逐项相同；这是下文保留的历史记录。
 
-2026-10-18 后续事实：ZP-2026-0129 文档提交 `8bc4bc88` 前，共享工作区 `npm test` 已通过（344 个文件、4,396 项通过 / 1 项跳过），`npm run build` 与 `npm run docs:check` 通过，原 24 项失败不再作为当前开发阻塞。该次结果针对当时共享工作树，不能追溯为原升级提交的独立验收。任务暂留 verifying，需把合入基线与既有 Pi / native 证据对应、补齐实际承诺平台的验收记录；Windows 新安装包和真实 provider 验收尚无本任务证据。此状态不阻塞 0129 的目录 / resolver 开发；正式切换、旧路径删除和发行分别遵守其平台及发布门禁，不据此自动发布。
+2026-10-25 收尾复核：后续 [ZP-2026-0129](ZP-2026-0129-ai-upstream-runtime-convergence.md) 已完成集成基线门禁和平台补验。macOS 的退役后 WebView、随包运行时 15 项自检、安装包内真实 provider 回执见 [macOS 报告](../../material/reports/pi-macos-post-retirement-acceptance-2026-10-21.md)；Windows 的 NSIS / 私有 Node 见 [安装验收](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)，WebView 三进程链路和已安装包内真实 provider 分别见 [WebView 报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)、[真实聊天报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)。这些后续证据补齐原升级任务的合入基线、Windows 包和 provider 等待项，任务据此移入 done；不改写 10 月 18 日原升级分支的失败记录。
+
+本轮只核对现有代码、精确 SDK 版本和既有报告，没有重跑上述桌面 / 真网验收。正式发行签名与应用内更新仍由 [ZP-2026-0112](../blocked/ZP-2026-0112-desktop-release-and-update-strategy.md) 承接，不由 SDK 升级收尾自动批准。
 
 ## 验收标准
 
@@ -26,7 +28,7 @@ Related: docs/architecture/ai/pi-execution-layer.done.md
 
 0.87.0 移除旧停止钩子；1.x SDK 及传递依赖可能改变请求构造和工具事件。必须以真实 SDK 和本地可复现 provider fixture 验证，不只改版本字面量。Node 运行时和 JSONL 协议沿用现有版本。
 
-运行时应急回滚使用既有 `ZPET_AI_BACKEND=native`。代码回滚时依赖、lock、worker 和 native SDK 校验必须整体恢复，不能混用新旧 manifest 或 worker。
+0129 已删除 `ZPET_AI_BACKEND` 及旧 native 执行器，不能再按请求回切。应急回滚以整个已验收应用 / worker 版本为单位；依赖、lock、worker 和 native SDK 校验必须整体匹配，不能混用新旧 manifest 或 worker，也不回滚用户连接或聊天数据。
 
 ## 上游依据
 
@@ -93,8 +95,14 @@ src-tauri/binaries/zpet-node-aarch64-apple-darwin ops/pi/check-installed-runtime
 
 命令和原始输出存放于本机忽略目录 `local/pi-sdk-1.3.0-validation/commands.txt`、`macos-debug-app-build.log` 和 `macos-installed-runtime-check.log`，未纳入 Git，不保证跨机器可用。构建使用 `--no-sign` 并仅在命令行关闭 updater 产物；临时副本的 Node ad-hoc 签名只用于验证，不属于正式签名、公证或发布。
 
-### 验证边界
+### 历史验证边界（2026-10-18）
+
+以下只描述升级当日覆盖；Windows 和真实 provider 的后续补验已在当前摘要关联。
 
 - 未运行使用真实 OpenCode Go 订阅凭据/外网额度的 `live_pi_opencode_go_chat`；模型调用验收采用实际 SDK + 本机确定性 HTTP/SSE fixture。
 - 未执行 Windows 新安装包实机验收、正式签名、公证或发布；本次不构成发布批准。
 - `npm audit` 报告 6 个既有开发工具依赖告警（`@vitest/mocker`、`nanoid`、`postcss`、`source-map-js`、`tinypool`、`vitest`），对应版本与原 lock 一致，不属于本次实际分发的 5 个 Pi worker 包；未运行扩大范围的自动修复。
+
+## 收尾记录（2026-10-25）
+
+确认 `package.json` 的 Pi AI / Agent Core 与 `pi_runtime.rs` 的 `SDK_VERSION` 均为 1.3.0；SDK 迁移、资源与许可证据保留于本任务，跨平台集成证据归并到 0129。所有本任务范围内的验收已有对应记录，移入 `done/`；正式签名、公证和发布不属于本任务完成结论。

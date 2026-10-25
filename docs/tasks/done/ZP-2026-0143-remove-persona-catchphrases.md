@@ -37,7 +37,7 @@ Related: ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, ZP-2026-0130
 
 - 代码默认人格 v3 不设 `catchphrases`（[pet-ai-persona.ts](../../../src/ai/pet-ai-persona.ts)）；
 - 打包源 1.1.2 起两套角色的 `catchphrases` 为 0，1.1.3 已对齐；
-- [ZP-2026-0142](../doing/ZP-2026-0142-default-pet-persona-alignment.md) 的决策记录已写明「口癖不再是独立字段」。本任务只是把该内容决策收口到 schema 与编辑面。
+- [ZP-2026-0142](ZP-2026-0142-default-pet-persona-alignment.md) 的决策记录已写明「口癖不再是独立字段」。本任务只是把该内容决策收口到 schema 与编辑面。
 
 代码侧消费者（全仓库 grep，含 `src-tauri/`、`contracts/`、`ops/`）：只有 prompt 组装与编辑面自己；Rust、manifest、backup 均无独立字段表，全部复用 `sanitizePetAiPersona`。
 

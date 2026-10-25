@@ -4,7 +4,7 @@ Priority: P0
 Title: AI 模型配置开源发行 E2E 门禁
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-10-10
+Updated: 2026-10-25
 Scope: ai, tauri, e2e, release
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086, ZP-2026-0087, ZP-2026-0088, ZP-2026-0089, ZP-2026-0090, ZP-2026-0091, ZP-2026-0092
@@ -12,7 +12,22 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 
 # AI 模型配置开源发行 E2E 门禁
 
-## 当前交接摘要（2026-09-28，进入 verifying）
+## 当前交接摘要（2026-10-25）
+
+- 当前返工原因：ops/run-ai-release-e2e.mjs 仍设置 ZPET_AI_BACKEND=native 并声称固定 native/genai；[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已删除该开关及旧执行层，当前 src-tauri/src/commands/ai/pi_runtime.rs 只按受支持平台启用 Pi。旧声明不再能保证测试实际经过所称路径。
+- 已有证据：2026-09-28 与 2026-10-10 六动作回执保留为旧执行层的历史验收；0129 的双平台安装包、WebView 和真实 provider 回执可复用对应断言，但不能代替本门禁完整六动作、失败矩阵和逐 token secret 扫描。
+- 当前剩余：对齐脚本、fixture / 断言和报告中的执行层识别，保证使用随包 Pi / Node；在当前 macOS / Windows 基线上重跑 fresh → configure → restart → cross-window → backup → cleanup，并保留持久脱敏报告。继续补齐 0084 的加载超时 / 权限 / 写入失败注入，安全确认由 0085 承接。
+- 本轮只确认基线漂移并更新文档，没有修改脚本或运行 E2E，不宣称脚本已失败或新门禁已通过。任务由 verifying 退回 doing，下一步先修门禁基线再验证；DComp 仍不作为默认门禁。
+
+## 当前返工与验收清单
+
+- [ ] 去除失效后端选择与 native/genai 固定路线假设，更新脚本、相关契约测试和报告元数据，使实际执行层 / worker 版本可核对。
+- [ ] 对当前 Pi 路线复核 noauth、Key 轮换、模型发现、错误分类、请求预算、终态、跨窗口与备份断言，沿用既有隔离 profile / HOME / 合成 token 边界。
+- [ ] macOS / Windows 分别完成六动作全量重跑和编排检查，报告 commit、平台、执行层、覆盖 / 未覆盖及 secret 扫描范围；0129 的局部报告只按匹配断言引用。
+- [ ] 完成加载超时、凭据权限与磁盘写入失败的实机注入，证据与 ZP-2026-0084 共享；ZP-2026-0085 的安全确认和平台权限缺口独立保留。
+- [ ] 根据当前支持平台与实际覆盖同步发行 checklist / 长期架构，再交付维护者验收。本轮不发布正式 Release。
+
+## 历史实施与验收（2026-09-28 至 2026-10-10）
 
 实现完成并在 macOS 本机全量通过（`ALL CHECKS PASSED`），等待维护者验收。核心交付：
 
@@ -26,7 +41,7 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 
 2026-10-10 [ZP-2026-0113](../done/ZP-2026-0113-native-responses-connection-probe-contract.md) 为本入口补齐原生 Responses 探测覆盖并全量复跑通过：六动作 283/283 检查（configure 238/238、restart 23/23）与编排 23/23。新覆盖包括请求预算、2xx 假成功、headers 后超时、编辑 / 删除后的旧结果拒绝、失败不禁用连接与冷启动 verified；fixture / 编排契约 67 例通过。持久脱敏证据见 [报告](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)，本任务原有维护者验收与跨平台范围保持独立。
 
-## 门禁捕获的基线 bug（本轮修复）
+## 历史门禁捕获的基线 bug（2026-09-28 修复）
 
 1. **`ai_discover_models` IPC wire tag 不匹配**：前端与持久化统一使用 `{type:"openai-models"}`，Rust `AiModelDiscoveryConfig` 的 kebab-case 推导 tag 是 `open-ai-models`，导致真实控制台的模型发现刷新全部被反序列化拒绝（表面为 `provider-unavailable`；Rust loopback 测试直接构造枚举、前端测试 mock runner，均未覆盖 wire 层）。修复：`src-tauri/src/commands/ai/types.rs` 显式 `rename = "openai-models"` + `alias = "open-ai-models"`，新增反序列化测试。
 2. **非设置窗口的 AI 持久化 bootstrap 崩溃**：`createIntentAiCredentialStore` 构造时无条件 `await listRefs()`（`ai_list_local_credential_refs` 仅允许 pet-console / main / pet-lab），真实 `pet-chat` / `pet-quick-input` / `pet-story` 窗口会以 `load-failed` 降级、聊天被存储级错误阻断。修复：`src/ai/ai-credential-store.ts` 只吞窗口边界拒绝（`ai-credential-window-not-allowed`），其他失败仍抛出保持 0084 显性降级语义；这些窗口的凭据存在性本来就走原生 `ai_has_chat_credential` / `resolveCredential`，未扩大任何 credential IPC 权限。
@@ -35,7 +50,9 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 
 用真实安装 / 启动 / 重启 / 多窗口链路验证用户可以从零完成 AI 配置，并且所有失败都能恢复；把模型配置列为开源发行硬门禁。
 
-## 验收矩阵 → 实现映射
+## 验收矩阵 → 历史实现映射
+
+以下勾选表示旧执行层已跑过的场景，供当前 Pi 重跑逐项对照；不表示 2026-10-25 已重新验收。
 
 - [x] 全新安装、无配置、打开聊天和快捷输入。→ `fresh` 动作（bootstrap ready、零连接、零凭据 ref、首启向导 offer、聊天 readiness blocked、无启用模型即演示模式资格）。
 - [x] API Key 推荐路径保存、重启、重新打开聊天并发送首条消息。→ `configure`（错 Key 401 → recent-failure + api-key 修复方向 → 轮换正确 Key → verified）+ `restart`（冷启动读回同一 configurationId / credentialRef / 模型，native 流式首条消息完成）。
@@ -48,7 +65,7 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 - [x] 删除连接、删除凭据、备份 / 恢复和 suite 导入不泄漏 secret。→ `cleanup`（连接 + 凭据删除、refs 清空、原生存在性 false）；`backup`（pet-console 标签真实密封 / 恢复 / 提交，信封不含明文、恢复 ref 在两窗口存在性确认）；suite 导出排除凭据由 0085 既有测试锁定；编排层 secret 扫描（stdout + 隔离 HOME 内除 credentials.json 外全部文件）。
 - [x] IPC 不可读取完整凭据表；诊断和日志只含脱敏字段。→ `configure` IPC 探针（已移除批量命令不可调用、refs 列表无值、`backup_seal_credentials` 窗口边界拒绝）；静态边界测试（`ai-provider-runtime-boundary.test.ts`）继续守护命令面。
 
-## 计划分步交付
+## 历史实现交付（2026-09-28）
 
 1. [x] 建立 loopback provider fixture，覆盖最小响应、流式首块后失败、HTTP 状态和 `/models` 变化。
 2. [x] 建立 Tauri 临时 profile，模拟冷启动、重启、权限、跨 WebView 和文件迁移。（冷启动 / 重启 / 跨 WebView 已实现；权限失败与文件迁移注入未实机覆盖）
@@ -56,7 +73,7 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 4. [x] 输出脱敏验收报告，记录平台、版本、入口、配置状态、失败恢复和测试命令。
 5. [x] 将 E2E 纳入发布 checklist；任何 P0 场景失败都不能进入公开发行。
 
-## 验收标准
+## 历史验收标准与结果（2026-09-28）
 
 - [x] 以上矩阵在支持的平台上有可重放结果，真实 Provider 只作为补充，不作为唯一证据。（macOS 全量通过；真实 Provider 留给维护者显式补充）
 - [x] 每个失败场景都有用户可见的错误类别和修复动作。（视图层逐条断言 `resolveAiConnectionFailureRecovery` / 智谱修复建议）
@@ -67,8 +84,8 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 
 - 默认不在测试中使用真实 API Key、真实账单或真实用户数据。
 - 真实 Provider 验收若因限流不可用，必须记录为未验证，不能用 mock 结果冒充通过。
-- 若某平台无法提供完整桌面 E2E，发布说明中必须明确未覆盖平台和剩余风险（当前：Windows / Linux、安装器链路、GUI 键盘自动化、实机故障注入）。
-- 回滚：删除 `ops/run-ai-release-e2e.mjs` 与 fixture、还原 e2e view / lib.rs / types.rs / credential store 改动即可回到基线；两个 bug 修复独立可回滚（wire tag rename 有 alias 兼容；intent store 边界容忍只影响非设置窗口的构造路径）。
+- 若某平台无法提供完整桌面 E2E，发布说明中必须明确未覆盖平台和剩余风险（本门禁当前缺口：Pi 基线六动作全量重跑、GUI 键盘自动化与实机故障注入；0129 已有双平台安装 / WebView 证据需按断言复用。官方发行支持范围按 ZP-2026-0112，不把 Linux 改列为官方安装包门禁）。
+- 返工回滚只回退本轮门禁脚本 / fixture / 报告契约变更，保留既有凭据安全修复和已退役的执行层边界；不得为重现历史回执恢复 native/genai 或放宽 secret 扫描。
 
 ## 证据与回执（2026-09-28）
 

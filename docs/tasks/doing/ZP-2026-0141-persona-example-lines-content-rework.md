@@ -15,7 +15,7 @@ Related: ZP-2026-0138, ZP-2026-0135
 
 2026-10-24 已完成示例内容重做、打包源同步与本机生效。两套角色的 `speechStyle.exampleLines` 按「只承担角色声音、不重复宿主通用对话规则」重写（各 4 → 6 条），依据是打包源里既有的 `coreTraits` / `speechStyle.tone` / `knowledgeSkill` lore，不新增原作事实，也不使用原作台词。同批把 ZP-2026-0138 的字段迁移回写到打包源（删除 `identity.species` / `identity.role` / `soul.boundaries` / `behaviorHints`，`identity.shortDescription` 与 `speechStyle.tone` 换成已安装 canonical 的值），`metadata.version` 1.1.2 → 1.1.3；Node `CHARACTER_CONFIGS` 与 Python `scripts/characters/<name>.json` 已逐字段校验一致，`node --check` 通过。本机 canonical 已在桌宠实例停止后经 `PreferencesStore::commit` 受控提交（revision 14 → 16，operationId `zp-2026-0141-example-lines:<suiteId>`），读回确认两套均为 6 条新示例、顶层 legacy 投影与 active suite 一致，临时提交入口已删除。
 
-剩余待办：① 1.1.3 包尚未重建（`/Volumes/personal_folder` 素材卷未挂载），也未做导入验证；③ 真实模型对话验收未做（本轮只有静态校验与落盘核对，不声称回复质量已改善）。② 已由 [ZP-2026-0142](ZP-2026-0142-default-pet-persona-alignment.md) 完成：mymac 的 canonical 经受控提交迁到 1.1.3 内容（含 `tone` 标点修正与 6 条示例），该机打包源副本也从 1.1.2 覆盖为 1.1.3。
+剩余待办：① 1.1.3 包尚未重建（`/Volumes/personal_folder` 素材卷未挂载），也未做导入验证；③ 真实模型对话验收未做（本轮只有静态校验与落盘核对，不声称回复质量已改善）。② 已由 [ZP-2026-0142](../done/ZP-2026-0142-default-pet-persona-alignment.md) 完成：mymac 的 canonical 经受控提交迁到 1.1.3 内容（含 `tone` 标点修正与 6 条示例），该机打包源副本也从 1.1.2 覆盖为 1.1.3。
 
 ## 目标
 
@@ -81,7 +81,7 @@ Related: ZP-2026-0138, ZP-2026-0135
 - [ ] 真实模型对话验收（新会话问候 / 无关任务 / 低落 / 直接询问偏好 / 话题延续，参照 ZP-2026-0135 的验收矩阵）；本轮只有静态校验，不声称回复质量已改善。
 - [ ] 1.1.3 包重建与导入验证（待素材卷挂载）。
 
-2026-10-24 追加（[ZP-2026-0145](../verifying/ZP-2026-0145-persona-example-lines-editable.md)）：示例台词改为用户可编辑后，「源与已安装 canonical 逐字段一致」只对用户尚未改写示例台词的套组成立；用户在属性页改写后出现的差异属预期，不当作打包源漂移。重新打包与导入仍以打包源为准。
+2026-10-24 追加（[ZP-2026-0145](../done/ZP-2026-0145-persona-example-lines-editable.md)）：示例台词改为用户可编辑后，「源与已安装 canonical 逐字段一致」只对用户尚未改写示例台词的套组成立；用户在属性页改写后出现的差异属预期，不当作打包源漂移。重新打包与导入仍以打包源为准。
 
 ## 风险与回滚
 

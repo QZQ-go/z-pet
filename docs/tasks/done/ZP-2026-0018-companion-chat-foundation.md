@@ -4,21 +4,29 @@ Priority: P1
 Title: 自有桌宠聊天框架：现状基线与分阶段建设
 Owner: qzq
 Created: 2026-09-12
-Updated: 2026-10-08
+Updated: 2026-10-25
 Scope: product, ai, chat, runtime
 Source: user-request（综合 DeepSeek / Pi Harness 调研，自行构建桌宠聊天框架）
-Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
+Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017, ZP-2026-0129
 
 # 自有桌宠聊天框架：现状基线与分阶段建设
 
-## 当前交接摘要（2026-10-08）
+## 当前交接摘要（2026-10-25）
+
+- 本任务的自有轮次边界、suite 身份、persona / Skill 快照和上下文预算已落地；按已有专项证据完成收尾。当前调用链与所有权见[聊天框架架构](../../architecture/ai/companion-chat-framework.done.md)。
+- 原 F1 剩余项是 native genai 的桌面取消验收。该执行器已由 [ZP-2026-0129](ZP-2026-0129-ai-upstream-runtime-convergence.md) 退役，当前 `streaming/mod.rs` 仅调用 Pi，不支持的路线显式失败；旧验收项因实现退役而失效，不记作 genai 实机验收通过。
+- 当前执行层的取消、套组切换与迟到事件证据沿用 [0022](ZP-2026-0022-pi-integration-readiness.md) / [0024](ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md)；0129 补齐 macOS / Windows 随包运行时、WebView 和真实 provider 回执。上下文后续细化由 [0149.1](ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md) 承接。
+- 文件 / 笔记助理、动作能力与聊天稳定性分别由 0030、0109.x、0118.x 专项承接；持续托付、后台调度及未来记忆方案由独立产品任务定义，不属于本次框架验收范围。
+- 本轮是代码与既有验收记录的文档复核，没有新增 provider 请求或桌面实测，也不构成发行批准。以下历史章节保留原阶段结论，其旧执行器和验收等待不得作为当前开工指令。
+
+## 历史交接（2026-10-08）
 
 - 2026-09-27 新增切片：接入 OpenCode Zen 多协议网关补齐真实 provider 回归。genai transport 新增 `openai-compatible + gemini-generate-content` 单模型覆盖路线（对齐既有 Anthropic 覆盖模式），Rust live 测试新增 `live_anthropic_messages_chat` / `live_gemini_generate_content_chat`；四条格式（Chat Completions / Responses / Anthropic Messages / Gemini GenerateContent）在 `https://opencode.ai/zen/v1` 真实端点的流式 + 非流式回归全部通过，首字 1.5-3.1s。本机 dev 应用已种入 OpenCode Zen 连接（gpt-6-luna + claude-haiku-4-5[anthropic] + gemini-3-flash[gemini]）；桌面窗口关闭与套组切换的实机取消验收仍待执行。
-- 已完成：native 增量与取消、会话 suite 身份、基础上下文预算和 persona 快照已有实现；当前调用链与边界以[聊天框架架构](../../architecture/ai/companion-chat-framework.doing.md)为准。
-- 持久化当前事实（2026-10-07）：[0055](../done/ZP-2026-0055-chat-development-history-reset.md) 已关闭旧历史导入；桌面 SQLite、browser-only history 与演示内存的边界见[聊天持久化架构](../../architecture/ai/chat-persistence-boundary.done.md)。以下 2026-09-12 表格中的旧 localStorage 导入只描述当时实现，已被替代。
+- 已完成：native 增量与取消、会话 suite 身份、基础上下文预算和 persona 快照已有实现；当前调用链与边界以[聊天框架架构](../../architecture/ai/companion-chat-framework.done.md)为准。
+- 持久化当前事实（2026-10-07）：[0055](ZP-2026-0055-chat-development-history-reset.md) 已关闭旧历史导入；桌面 SQLite、browser-only history 与演示内存的边界见[聊天持久化架构](../../architecture/ai/chat-persistence-boundary.done.md)。以下 2026-09-12 表格中的旧 localStorage 导入只描述当时实现，已被替代。
 - 对标：Agent 产品与架构优先参考 OpenBitFun、OpenClaw、OpenCode，具体分工见 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)；Cherry Studio / Open WebUI 只保留为局部聊天密度和设置 IA 参考。
-- 分工：Pi 集成由 [ZP-2026-0022](../done/ZP-2026-0022-pi-integration-readiness.md) 跟踪；文件 / 笔记助理 v1 已实现并通过维护者人工审阅，见 [ZP-2026-0030](../done/ZP-2026-0030-companion-assistant-v1.md)。不能再把 F4 整体理解成“尚未开始”。
-- 证据边界：Pi 的真实桌面、进程回收、窗口 / 宿主取消和套组切换证据以 [ZP-2026-0022](../done/ZP-2026-0022-pi-integration-readiness.md) 与 [ZP-2026-0024](../done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 为准；OpenCode Zen 四协议真网回归只证明 genai transport 的协议层流式 / 非流式可用，不替代 native genai 桌面窗口关闭、套组切换和真实网络停止验收。
+- 分工：Pi 集成由 [ZP-2026-0022](ZP-2026-0022-pi-integration-readiness.md) 跟踪；文件 / 笔记助理 v1 已实现并通过维护者人工审阅，见 [ZP-2026-0030](ZP-2026-0030-companion-assistant-v1.md)。不能再把 F4 整体理解成“尚未开始”。
+- 证据边界：Pi 的真实桌面、进程回收、窗口 / 宿主取消和套组切换证据以 [ZP-2026-0022](ZP-2026-0022-pi-integration-readiness.md) 与 [ZP-2026-0024](ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 为准；OpenCode Zen 四协议真网回归只证明 genai transport 的协议层流式 / 非流式可用，不替代 native genai 桌面窗口关闭、套组切换和真实网络停止验收。
 - 剩余：native genai 桌面窗口关闭 / 套组切换 / 真实网络请求的实机取消验收；本轮已完成上下文摘要与统一预算。持续托付、后台调度和定时任务仍属于产品后续范围，未因完全开放权限自动接入。已有专项验收优先查关联任务，避免重复要求用户确认。
 - 范围裁决（2026-10-08）：维护者决定砍掉自动长期记忆，不再作为本任务的后续切片，也不再规划独立任务；persona 作者手写的 `memorySummary` 与角色知识 Skill 召回不受影响。
 - 取舍裁决（2026-10-08）：Agent 能力优先复用成熟执行组件，参考 OpenBitFun / OpenCode 的边界；会话、人格、上下文、权限、取消和桌宠表现仍由 z-pet 拥有，桌宠体验优先于复刻完整 Agent 产品。
@@ -30,14 +38,14 @@ Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
 用户已确认：z-pet 自己实现桌宠聊天框架。框架拥有会话、轮次、上下文组织、人格消费、行为反馈和产品策略；底层模型 SDK 或 Agent loop 优先复用成熟执行组件。参考 OpenBitFun / OpenCode 的成熟边界，但不复刻完整 Agent 产品；桌宠体验优先，自动长期记忆不做。DeepSeek Harness / Pi 的完整产品不作为默认依赖，也不将接入两个 adapter 设为主线的验收前提。
 
 - 决策：[0001 自有桌宠聊天框架](../../KB/decisions/0001-own-companion-chat-framework.md)。初始授权只确认框架所有权；后续 Pi 采用方向见该 ADR 的补充，2026-09-15 已确认的助理工作方针见 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)。
-- 技术边界与当前接线：[聊天框架架构](../../architecture/ai/companion-chat-framework.doing.md)。
+- 技术边界与当前接线：[聊天框架架构](../../architecture/ai/companion-chat-framework.done.md)。
 - 产品基线：[AI 桌宠聊天](../../product/AI桌宠聊天产品说明.md)、[AI 桌宠个性](../../product/AI桌宠个性产品说明.md)。
 
 2026-09-15：[桌宠助理产品定义](../../product/桌宠助理产品说明.md) 已确认自动自有空间、空间外访问、需审批 / 完全开放和任务范围授权；不要求用户先选项目目录。此轮只记录方针，未开始新的工作能力实现。以下 2026-09-12 的基线与历史判断保留其时间边界，不能替代当前架构与新产品决定。
 
 本次以 2026-09-12 当前分支代码和本机自动测试为实现证据；以下外部结论是对已有调查材料的归纳，未重新验证上游最新版本，也未运行外部 Harness。
 
-## 已有能力与实际缺口
+## 历史基线：已有能力与实际缺口（2026-09-12）
 
 | 领域 | 当前代码事实 | 建设含义 / 缺口 |
 | --- | --- | --- |
@@ -45,12 +53,12 @@ Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
 | 模型与连接 | `src/ai/ai-model-routing.ts`、`ai-gateway-service.ts`、AI settings 已有 route、模型能力、连接测试和凭据引用 | 优先复用已有 provider 层；支持取决于 route 与模型 metadata，不能凭模型名声称支持图片 / 工具 |
 | 原生 transport | `src/ai/ai-tauri-text-chat-runner.ts` 通过 Tauri Channel 接收 native 增量；Rust genai transport 已覆盖四条协议并消费取消信号 | 协议层真网回归已完成；native genai 桌面窗口关闭、套组切换和真实网络停止仍需实机验收，不能用 Pi 证据替代 |
 | 轮次事件 | 已有 `AiChatEvent`、`CompanionAgentBridge`、reply controller、请求 registry 和 AbortController | 请求内身份过滤、终态、WebView / native 取消已接线；跨重启恢复和持久化 run 仍不属于本任务 |
-| 会话存储 | `src/chat/conversation-store.ts` typed API、桌面 SQLite、browser-only history、消息分支、搜索、附件和标题 metadata 已有；旧历史导入由 [ZP-2026-0055](../done/ZP-2026-0055-chat-development-history-reset.md) 关闭 | 无需重新选数据库；通用 run / tool-call / tool-result 仍由各自助理执行记录拥有，不扩进聊天消息 schema |
+| 会话存储 | `src/chat/conversation-store.ts` typed API、桌面 SQLite、browser-only history、消息分支、搜索、附件和标题 metadata 已有；旧历史导入由 [ZP-2026-0055](ZP-2026-0055-chat-development-history-reset.md) 关闭 | 无需重新选数据库；通用 run / tool-call / tool-result 仍由各自助理执行记录拥有，不扩进聊天消息 schema |
 | 套组身份 | `ConversationSession.suiteId` 已贯穿 UI session 的创建、持久化、恢复和切换失效；当前轮次绑定 suite identity | 套组切换和旧 / 新会话隔离已有自动回归；native genai 的桌面实机切换验收仍待补充，旧历史不自动迁移归属 |
 | 人格与上下文 | `pet-ai-persona.ts` 清洗 persona 并编译提示词；responder 在发送边界固定 persona / 角色知识 / Agent Skill 快照；消息投影已有 40 条 / 24,000 字符边界；本轮已补 system、历史、附件和临时摘要的统一预算 | 作者 `memorySummary` 与角色知识 Skill 保留，自动长期记忆不做 |
 | 图片 | 用户图片 metadata / 文件、native vision route 与本轮图片投影已实现；旧轮只投影文本 | 桌面重启后图片解码仍由 ZP-2026-0015 等待验收；本次 mock runner 测试不能替代 native 验收 |
 | 陪伴表现 | lifecycle thinking、本地 presence router、聊天舞台 / main fallback、emoji -> `PetActionIntent` 已有 | 保留 dispatcher、trigger binding、scheduler / orchestrator / runtime 的受控通路 |
-| 结构化动作 | `suggest_pet_action` 受 allowlist、trigger binding 和 Runtime 裁决；Pi debug 路线已有独立验收，通用 provider-native tool policy 默认关闭 | 动态动作目录与动作注册由 [ZP-2026-0109.3](../done/ZP-2026-0109.3-action-capability-and-trigger-registry.md) 等专项维护；本任务不扩大动作能力 |
+| 结构化动作 | `suggest_pet_action` 受 allowlist、trigger binding 和 Runtime 裁决；Pi debug 路线已有独立验收，通用 provider-native tool policy 默认关闭 | 动态动作目录与动作注册由 [ZP-2026-0109.3](ZP-2026-0109.3-action-capability-and-trigger-registry.md) 等专项维护；本任务不扩大动作能力 |
 | 标题与诊断 | 后台条件标题写入、failure diagnostics、action suggestion 摘要已实现 | 不要把旧标题 / SQLite 调查里的“尚未实现”当成今天的待办；通用工具日志仍需单独定义 |
 | 凭据与工具 | 凭据边界是本机文件，legacy keychain 为兼容路径；文件 / 终端 / 搜索与 Skill 已由独立助理工作架构接入 | 保留密钥、suite / history 与工作记录分离；持续托付和后台调度不因复用 Agent 执行器自动获得 |
 
@@ -103,7 +111,7 @@ F1 代码切片已完成，真实 provider 的协议层回归已由 OpenCode Zen
 - 本次不新增持久化 run、重连游标、通用工具循环或外部 adapter；网络取消、跨请求失效和 UI 停止已由 native registry / controller 接线，native genai 的桌面实机证据仍待补齐。
 - 未修改数据库 schema、Tauri 权限、凭据持久化或默认模型路由。
 
-## 待推进项
+## 历史阶段推进项（截至 2026-10-08）
 
 - [x] 梳理当前实现、既有调查与未落地草稿，确立自有框架方向。
 - [x] 现有 Gateway 接入最小轮次边界，保留 persona、图片、历史与诊断。
@@ -144,3 +152,7 @@ F1 代码切片已完成，真实 provider 的协议层回归已由 OpenCode Zen
 ## 变更风险与回退
 
 本次新增一次进程内事件转发；主要回归面是历史消息 / 图片丢失、事件 ID 错配或诊断丢失，已覆盖相应测试。无终态 EOF 现在会显示已有的可恢复失败提示，而不是当作正常结束。需要回退时，将 responder 恢复为直接调用原 Gateway service 并移除 bridge / adapter 即可；不需要数据库迁移或用户数据回滚。F0 作为独立提交保留，后续阶段不改写其历史。
+
+## 收尾记录（2026-10-25）
+
+复核 `src-tauri/src/commands/ai/streaming/mod.rs` 的 Pi-only 分派、`pi_runtime.rs` 已删除的 backend 回滚开关及 0129 收尾记录，核销已经退役的 genai 验收项。F1 现存路线的证据归属见当前摘要，F2 已完成，F3 / F4 按独立专项交付；长期职责和调用链同步回填聊天框架架构，任务移入 `done/`。

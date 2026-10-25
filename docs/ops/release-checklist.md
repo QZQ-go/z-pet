@@ -51,7 +51,7 @@ npm run release:manifests -- \
    - 在隔离 identifier（`com.qzq.zpet.e2e`）+ 隔离 HOME 下，结合仅监听 `127.0.0.1` 的 loopback provider fixture（动态端口，无真实网络 / Key / 账单）运行六组动作：`fresh → configure → restart → cross-window → backup → cleanup`。
    - 任何动作内的检查失败、编排层 fixture / secret 断言失败，脚本以非零码退出并输出 `release gate must block`；此时不得打 tag、不得发布安装包。
    - 通过后把脱敏报告（`local/e2e/ai-release-e2e/<timestamp>/report.md`）的关键结论摘录进发布说明草稿：平台、版本 / commit、入口命令、通过的动作与检查数、未覆盖平台与剩余风险。报告与截图不入 Git。
-   - 覆盖矩阵与边界见 [ZP-2026-0093](../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)；fixture 行为契约见 `ops/ai-loopback-provider-fixture.mjs` 与其测试。
+   - 覆盖矩阵与边界见 [ZP-2026-0093](../tasks/doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)；fixture 行为契约见 `ops/ai-loopback-provider-fixture.mjs` 与其测试。
 
 2. **既有持久化门禁**：
 

@@ -138,7 +138,7 @@ MVP 直接把它放进 `.zpet` 的 `manifest.suite.knowledgeSkill`，随桌宠�
 
 - [AI 桌宠个性架构](../../architecture/ai/ai-pet-persona.done.md)：人格是 suite-scoped system context；当前不引入完整 OpenClaw workspace 或长期检索。
 - [桌宠助理工作空间架构](../../architecture/ai/companion-assistant-workspace.done.md)：每个 `suiteId` 已有独立私有 workspace、权限、任务和备份边界。
-- [自有桌宠聊天框架](../../architecture/ai/companion-chat-framework.doing.md)：当前上下文投影、Pi 工具路线和自动记忆缺口。
+- [自有桌宠聊天框架](../../architecture/ai/companion-chat-framework.done.md)：当前上下文投影、Pi 工具路线和自动记忆缺口。
 - [桌宠助理产品说明](../../product/桌宠助理产品说明.md)：自有空间、外部资料和私密记忆的产品归属。
 - [AI 角色陪伴热门案例机制拆解](../topics/ai-character-companion/2026-09-13-popular-case-mechanics-teardown.md)：world book / lorebook、故事记忆和按需上下文的案例比较。
 - [剧情知识迷雾设计原则](../../product/剧情知识迷雾设计原则.md)：事实来源、知情者、揭露条件和传播边界。

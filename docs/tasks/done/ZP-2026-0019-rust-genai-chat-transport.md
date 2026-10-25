@@ -108,7 +108,7 @@ genai 已承接全部四条 native 聊天格式的纯文本请求（含图片输
 
 ## 长期结论回填
 
-已回填 `ai-provider-integration.done.md`、`ai-gateway.done.md`、`companion-chat-framework.doing.md`，并在 ADR 0001 中补充底层 SDK 复用的落实记录。2026-09-26 第二至五切片后再次回填 Provider Integration（四格式路由、无密钥 override、模型排除、旧实现保留边界、响应体预算）与 companion-chat-framework（genai 现状、预算合并）；旧实现退场裁决由 ZP-2026-0080 承接。
+已回填 `ai-provider-integration.done.md`、`ai-gateway.done.md`、`companion-chat-framework.done.md`，并在 ADR 0001 中补充底层 SDK 复用的落实记录。2026-09-26 第二至五切片后再次回填 Provider Integration（四格式路由、无密钥 override、模型排除、旧实现保留边界、响应体预算）与 companion-chat-framework（genai 现状、预算合并）；旧实现退场裁决由 ZP-2026-0080 承接。
 
 ## 收尾记录（2026-09-26）
 

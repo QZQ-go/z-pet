@@ -27,7 +27,7 @@
 - `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`ops/pi/`：macOS Apple Silicon / Windows x64 的 Pi AI / Agent Core 请求进程，复用凭据与事件边界；安装包自带执行资源与私有 Node，文件助理在受支持路线自动启用。见 [Pi 执行层](./pi-execution-layer.done.md)
 - `src/ai/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 的 responder，组装 persona / 消息并进入自有轮次边界
-- `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`：请求内的事件归属与终态过滤，再调用现有 Gateway service；完整框架建设状态见 [companion-chat-framework.doing.md](./companion-chat-framework.doing.md)
+- `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`：请求内的事件归属与终态过滤，再调用现有 Gateway service；完整框架建设状态见 [companion-chat-framework.done.md](./companion-chat-framework.done.md)
 
 这篇文档的作用是继续约束 AI 逻辑不要散落到：
 

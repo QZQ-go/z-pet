@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-12
 - Deciders: qzq
-- Sources: 本次用户指令、[ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)、[DeepSeek Harness 调查](../../tasks/proposed/ZP-2026-0012-deepseek-harness-integration-decision.md)、[Pi 等轻量架构调查](../../material/reports/ai-chat-agent-lightweight-architecture-research-2026-09.md)
+- Sources: 本次用户指令、[ZP-2026-0018](../../tasks/done/ZP-2026-0018-companion-chat-foundation.md)、[DeepSeek Harness 调查](../../tasks/proposed/ZP-2026-0012-deepseek-harness-integration-decision.md)、[Pi 等轻量架构调查](../../material/reports/ai-chat-agent-lightweight-architecture-research-2026-09.md)
 
 ## Context
 

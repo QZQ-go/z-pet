@@ -89,7 +89,7 @@ npm run dev:pet:dcomp:solid  # dcomp solid-color visibility smoke
 npm run dev:pet:dcomp:flip   # dcomp 3d flip smoke
 ```
 
-Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Mode semantics are documented in `docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md`.
+Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Current mode semantics and host visibility boundaries are documented in `docs/architecture/host-shell-windowing.done.md`; the deferred DComp roadmap preserves historical experiments.
 
 The documented `npm run tauri dev` entry also performs a 1420 preflight before invoking the Tauri CLI. This matters because Tauri starts `beforeDevCommand` and Cargo concurrently; a Vite port error by itself can otherwise still leave `target/debug/z-pet` running.
 

@@ -4,7 +4,7 @@
 
 ## 背景
 
-- PR #2 把 DComp spike 从伴随诊断窗推进为桌宠渲染 gate（计划见 `docs/tasks/doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md`，路线背景见 `docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md`）。
+- PR #2 把 DComp spike 从伴随诊断窗推进为桌宠渲染 gate（计划见 `docs/tasks/deferred/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md`，路线背景见 `docs/tasks/deferred/ZP-2026-0006-dcomp-revival-roadmap.md`）。
 - 2026-09-01 评审发现三个阻塞问题，修复以 `e444bb90` 推送到 PR 分支，并同时合入当日 main（`8686af33`）。修复前的本地派生提交 `80c4cda` 因 worktree 清理丢失，`e444bb90` 是其重建版。
 
 ## 评审发现与修复（`e444bb90`）
@@ -40,7 +40,7 @@
 
 1. 取代码：`git fetch && git checkout feature/dcomp-gate`（基线 `e444bb90` 或更新）。
 2. `npm ci`；`git submodule update --init`。
-3. `src-tauri` 下 `cargo check` 与 `cargo build` 必须通过。注意：`cargo test` 当前在 Windows 编译失败是主线既有缺口（Unix 专属测试断言未做平台门控，跟踪见 `docs/tasks/ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md`），Rust 单测固定在 macOS/Linux 跑，不要在该失败上消耗时间。
+3. `src-tauri` 下 `cargo check` 与 `cargo build` 必须通过。注意：`cargo test` 当前在 Windows 编译失败是主线既有缺口（Unix 专属测试断言未做平台门控，跟踪见 `docs/tasks/done/ZP-2026-0009-windows-rust-tests-unix-only-gating.md`），Rust 单测固定在 macOS/Linux 跑，不要在该失败上消耗时间。
 4. DComp 模式为 dev + Windows 限定。启动入口：`npm run dev:pet:dcomp`（底层开关为 `VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp` 环境变量或 `?nativePetSurface=dcomp` 查询参数）。
 
 ### 逐项验证（记录 Windows 版本、显卡、显示缩放比例）
@@ -70,5 +70,5 @@
 
 ## 已知关联缺口（非本 PR 引入）
 
-- Windows 上 `cargo test` 无法编译：`src-tauri/src/commands/ai/tests.rs`、`src-tauri/src/commands/hatch_tasks/tests.rs` 使用 `std::os::unix` 专属 API 且无 `cfg` 门控，与 origin/main 完全一致。跟踪与修复方向见 `docs/tasks/ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md`。
+- Windows 上 `cargo test` 无法编译：`src-tauri/src/commands/ai/tests.rs`、`src-tauri/src/commands/hatch_tasks/tests.rs` 使用 `std::os::unix` 专属 API 且无 `cfg` 门控，与 origin/main 完全一致。跟踪与修复方向见 `docs/tasks/done/ZP-2026-0009-windows-rust-tests-unix-only-gating.md`。
 - CI 目前只有 jdcloud 上的 Linux runner（`.gitea/workflows/ci.yml` 的 `checks` job，ubuntu-latest）；如需 Windows CI 常态化，需先为 Gitea Actions 接入一台 Windows runner，再在 ci.yml 增加 windows job。

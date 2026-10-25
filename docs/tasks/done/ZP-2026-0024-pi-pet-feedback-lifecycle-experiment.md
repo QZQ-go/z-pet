@@ -411,6 +411,6 @@ Runtime action groups 与 dispatch results:
 - `docs/architecture/ai/pi-execution-layer.done.md`
 - `docs/architecture/ai/ai-chat-runtime-events.done.md`
 - `docs/architecture/ai/ai-pet-action-intents.done.md`
-- `docs/architecture/ai/companion-chat-framework.doing.md`
+- `docs/architecture/ai/companion-chat-framework.done.md`
 
 若实验通过，归档时明确记录“Pi 生命周期只提供事实信号，桌宠表现语义仍由 z-pet 拥有”；若失败，记录最小反例和下一步设计约束，不能只记录 provider 一次未调用工具。

@@ -10,7 +10,7 @@ Source: 用户确认的桌宠产品取舍（2026-10-11）；docs/material/report
 Parent: -
 Children: ZP-2026-0118.1, ZP-2026-0118.2, ZP-2026-0118.3, ZP-2026-0118.4, ZP-2026-0118.5
 Depends-On: ZP-2026-0018
-Related: ZP-2026-0017, ZP-2026-0075, docs/architecture/ai/companion-chat-framework.doing.md, docs/design/chat-window-ui-design.md
+Related: ZP-2026-0017, ZP-2026-0075, docs/architecture/ai/companion-chat-framework.done.md, docs/design/chat-window-ui-design.md
 
 # 桌宠聊天稳定性与表现联动收敛路线
 

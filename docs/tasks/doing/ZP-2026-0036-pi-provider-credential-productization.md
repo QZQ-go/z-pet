@@ -4,7 +4,7 @@ Priority: P1
 Title: Pi provider 与凭据产品化
 Owner: qzq
 Created: 2026-09-14
-Updated: 2026-10-22
+Updated: 2026-10-25
 Scope: ai, settings, credentials, tauri, pi
 Source: follow-up from ZP-2026-0024 and ADR 0003
 Parent: ZP-2026-0129
@@ -13,21 +13,12 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 # Pi provider 与凭据产品化
 
-## 当前交接摘要
+## 当前交接摘要（2026-10-25）
 
-2026-10-22 本轮完成 **P3 图片消息契约与跨层传递（含真实回执）**。v6 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧预算不含图片数据），Rust `supports_chat_request` 仅对 anthropic / gemini 预设路线放行图片，worker 转 Pi image content 并显式声明模型 `input` 含 image 防 SDK 静默降级；诊断双侧省略图片 payload。macOS 经构建产物 worker + 私有 Node 完成 anthropic / gemini 各一次成功回执（Go 原生协议端点，128 token 预算，模型准确识别合成图色块，证明图片真实到达）。openai 家族与单模型 A/G 覆盖的图片仍走 native / genai。证据见 [图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)。另 Windows x64 当前随包 Pi worker 已通过当前 OpenCode Go endpoint 完成真实短文本验收；该证据不代表 WebView 聊天或图片 provider 验收。
-
-2026-10-21 本轮新增 **P3 首个切片：Anthropic / Gemini 文本接入**。anthropic / gemini 预设的聊天、无工具标题、auth-status 与 16-token probe 共用 Pi resolver、连接认证与公开 Messages / GenerateContent SDK；Rust 路由扩展后连接测试 / auth-status / 聊天 / 标题自动走 Pi，native 回滚保留。修复 Pi 1.3.0 anthropic 显式 reasoning "off" 的 NaN thinking 预算（省略 + provider default）与 google 适配器 per-call fetch 拒绝（模块级 fetch 同引用替换）；anthropic `/v1` 端点 profile 精确转换；A/G 目录元数据合并要求 base 精确匹配；生产 worker 依赖清单扩至 36 个分发包。macOS 用构建产物 worker + 私有 Node 完成用户授权的 Anthropic / Gemini 各三次真实有预算实测（Go 原生协议端点：probe 16 / 聊天 128 / 标题 128），全部唯一终态、exit 0、无泄漏；Gemini 的 workspace 训练授权开关由用户明确要求开启。证据见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)。
-
-此前（2026-10-20）：P2a operation 详细诊断与固定预算 probe 闭环、显式 custom Responses 文本切片、macOS Pi / Responses WebView 全链路验收均已完成，见 [切片报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md) 与 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)。
-
-任务保持 doing：官方 Anthropic / Google 账号端点仍未实测（2026-10-22 用户决定暂缓：无官方凭据可用，Go 订阅 key 不能替代；Google 侧后续可用 AI Studio 免费 key 补测，详见父任务 0129 的决定记录）；Windows x64 安装、运行时与 Go 订阅短文本 worker 已验收，但未从已安装 WebView 发起聊天；openai-compatible 单模型 A/G 覆盖、其他协议默认切换、旧 native 退役、OAuth / secure backend 仍有未完成项，由父任务 0129 记录整体迁移状态。
-
-### 本轮开工前快照
-
-下面保留早期证据的时点；其中“probe 失败 / 详细诊断待接入 / Responses 未完成”已由本轮摘要更新，不作为当前阻塞。
-
-2026-10-20：P1 目录与精确绑定已在共享工作区实现：26 项绑定表、纯 resolver、无密钥目录 DTO / 分页 cursor、protocol-7 `catalog-list` 窄 worker、宿主 request registry/取消清理、Tauri `servicePresetId` 贯穿聊天/标题/连接测试/发现和安装包快照均已接入并通过针对性测试。P2a 的 operationProtocolVersion 7 契约基础随后已打包：共享 operation worker、auth-status worker、probe worker、窄 Tauri auth-status 命令和 TS runner 已加入；本轮将已保存的 connection-scoped key 仅通过一次性 worker stdin 交给 Pi `checkAuth()`，renderer 仍只收到严格三态 DTO，worker 结果与诊断不含 key。probe 复用协议 6 `runTurn`，固定 16-token、无工具、固定 prompt、非空文本终态和不继承环境 Key；默认 `ai_test_connection` 的 Pi 已支持兼容 Chat 路线已接入同一 protocol-7 probe，聊天与标题、auth-status、probe 已共享 provider/model 解析与认证策略。后续实测已修复 Go provider 身份、无 preset 兼容认证策略和原生 stdin EOF；Go/DeepSeek 文本与 Go 一次受控读取、新版 macOS 调试包验收通过。该报告中的 Go 16-token `provider-unavailable` 结果是当前 endpoint 修正前的历史观察；2026-10-21 Windows 随包 worker 使用当前 endpoint 和 `kimi-k3` 获得短文本成功回执，报告见父任务 [Windows 验收](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)。父任务 [ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 的整体减负与上游维护入口已于 2026-10-21 完成；operation 详细诊断、真实路线矩阵、P2b Responses、P3 多协议与旧 native 退役随该父任务落地。本任务保持 doing，剩余自有切片为 OAuth 与独立 secure backend / 旧文件迁移。Pi 1.3.0 的升级证据见 [ZP-2026-0128](../verifying/ZP-2026-0128-pi-sdk-upgrade.md)。
+- P1—P3 的目录、连接绑定、resolver、auth / probe、文本与图片执行迁移由 [ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 收尾；Pi 是 macOS Apple Silicon / Windows x64 全部受支持 AI 路线的唯一执行层，旧 genai / native wire / WebView SDK 和按请求回滚开关已删除。
+- Windows 已安装包内的 WebView / 真实 provider、macOS 退役后验收、openai 家族及单模型 A/G 图片、Google 官方端点已有 0129 所关联报告；官方 Anthropic 账号端点已由维护者明确豁免。此前“Windows 尚未聊天”“Google 尚未实测”“图片仍走 genai”等等待均已被替代，不再阻塞本任务。
+- 本任务保留 doing，剩余仅为：connection-scoped typed secret 持久格式、OS secure backend 与旧文件的显式迁移 / 恢复，以及实际需要的 OAuth 登录 / refresh / 重连 / 删除和宿主跨 worker 原子更新。现有临时 API-key adapter 不代表这些能力已上线。
+- 下一步先明确上述 secret / secure backend 的接口与迁移方案，再进入 OAuth 切片；凭据迁移和安全存储取舍遵守既有人工确认与 PR 风险说明要求。本轮没有执行迁移或修改安全决策。下文 P1—P3 设计与切片记录只保留追溯用途，当前执行事实以 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md) 为准。
 
 ## 编号记录
 
@@ -39,8 +30,8 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 
 ## 当前事实
 
-- 当前 Pi worker 使用 `createModels` / `createProvider`、共享 resolver 和临时 connection-scoped 认证，支持 Chat 与显式 Responses 文本；z-pet 仍拥有凭据生命周期。其他协议 / 图片 / 生产调用者尚未全部迁入 Pi。
-- 设置页、连接测试和模型发现仍有 native provider 事实源；若聊天先迁移到 Pi 而这些能力不迁移，会产生连接状态和实际执行不一致。
+- 当前 Pi worker 使用 `createModels` / `createProvider`、共享 resolver 和临时 connection-scoped 认证；全部受支持的聊天、标题、图片、auth-status 与 probe 走 Pi，z-pet 拥有连接与凭据生命周期。
+- 设置页、聊天、认证状态和连接测试共用连接绑定；连接级 `/models` 发现保留 Rust 最小请求，与 Pi 随包公共目录分工，不是第二套聊天执行器。
 - z-pet 已有 connection-scoped `credentialRef`、0600 本机凭据文件和 provider fallback；该文件权限不是加密，也不能直接承担长期 OAuth refresh token 的强隔离承诺。
 - Pi `CredentialStore` 以 provider 为键，而 z-pet 允许同一 provider 多连接；适配器必须绑定当前 `connectionId`，不能把 Pi 的 provider scope 直接升级为应用全局数据模型。
 
@@ -50,7 +41,7 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 - 设计 connection-scoped typed secret record，以及适配 Pi 1.3.0 `CredentialStore` 的 `read` / `list` / 原子 `modify` / `delete` contract；`modify` 是唯一写路径。
 - 在可用平台接入 OS secure credential storage；明确当前本机文件迁移、fallback、恢复和删除语义。
 - 设置页提供用户可理解的 API key / OAuth 配置状态、登录、重连和删除流程；renderer 不读回 secret payload。
-- 让聊天、连接测试、认证状态与模型发现逐步使用同一 Pi provider 绑定，并保留迁移期 native 回滚矩阵；退役后的路线按 ZP-2026-0129 回退应用版本，不永久留存所有旧执行器。
+- 保持聊天、连接测试、认证状态与模型发现的连接绑定一致；退役后的路线按 ZP-2026-0129 回退已验收应用版本。
 - 对 secret 日志脱敏、并发 refresh、连接切换、进程退出、迁移失败和回滚补齐自动化与少量真实 provider smoke。
 
 ## 不包含
@@ -58,21 +49,18 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 - 修改 `PetActionIntent`、thinking / working / expression 生命周期或 Runtime 动作裁决。
 - 直接读取、同步或接管用户的 OpenCode CLI `auth.json`。
 - 因 Pi catalog 存在某 provider 就默认宣布 z-pet 支持它。
-- 在本任务中删除全部 native provider fallback；每条路线须在能力与真实网络验收后逐项退场。
+- 重开已由 ZP-2026-0129 完成的执行器迁移或恢复 native provider fallback。
 - 修改成员权限、CI secret、正式发布设置或自动迁移未确认的第三方凭据。
 
 ## 交付切片
 
 API key 目录、解析和执行先行；下面 typed secret、secure backend 与 OAuth 切片独立推进。Pi `checkAuth()` 只检查配置，静态 provider 的 `refresh()` 不执行在线发现，不能将二者等同于实际调用验收。连接测试须用同一模型 / endpoint / auth 发出有预算的无工具请求；保留连接级通用发现与手填入口。
 
-### 本次开工顺序
+### P1—P3 已完成范围
 
-- [x] **P1**：实现下面的一份共享绑定表、纯 resolver、目录 DTO 与只读查询；补齐 `servicePresetId` 传递。保持旧默认执行和存储格式，P1 验收通过再进入 P2。
-- [ ] **P2a 全路线 / 平台验收**：共享 Chat 文本 / 标题 / auth / probe 与详细诊断已完成；DeepSeek / Go 实际 16-token、keyless loopback 与 macOS 应用包通过。Windows 和其他 provider 默认切换仍按平台门禁验收。
-- [x] **P2a 本轮闭环**：operation trace、实际请求 / 失败证据、取消 / deadline / exit、密钥脱敏和固定预算成功 probe。
-- [ ] **P2b 全 provider 推广**：OpenAI 官方 / xAI / custom Responses 的实现与契约已接入；官方 / xAI 真实账号、默认切换与平台矩阵未完成。OpenRouter 继续原 Chat，单模型 A/G 和图片留原路线。
-- [x] **P2b 本轮完整切片**：显式 custom Responses 的 chat / title / auth / probe、宿主与 UI 配置回归及真实短请求验收；具体边界见报告。
-- [ ] **P3**：**文本与图片契约路线已接入**（2026-10-21 anthropic / gemini 预设 chat / title / auth / probe 走 Pi，macOS 真实回执 + 工程门禁通过；2026-10-22 图片 parts 契约跨层贯通 anthropic / gemini 预设，macOS 真实回执 + 工程门禁通过）；剩余单模型 A/G 覆盖迁移、openai 家族图片路线、官方账号 / Windows 平台矩阵。逐路线验收后在 0129 退役清单登记并删除重复执行，更新受影响的当前架构与配置文档。
+- [x] P1：共享绑定表、resolver、目录 DTO、只读查询与 `servicePresetId` 跨层传递。
+- [x] P2a / P2b：Chat 与 Responses 的聊天 / 标题 / auth / probe、operation 诊断和连接认证；集成及平台证据见 0129。
+- [x] P3：全部受支持文本 / 图片格式、单模型 A/G 覆盖与唯一 Pi 执行层；旧执行器退役、双平台安装包 / WebView / 真实 provider 回执及官方 Anthropic 豁免见 0129。此结论不外推为每一个 provider 账号均已实测。
 
 ### 独立后续（不阻塞 P1—P3）
 
@@ -87,13 +75,13 @@ API key 目录、解析和执行先行；下面 typed secret、secure backend �
 - [ ] Pi refresh 通过宿主 broker 对同连接多个 worker 串行、原子的 `modify` 持久化，崩溃或并发请求不会覆盖较新的 token；单 worker mutex 不足以满足此要求。
 - [ ] renderer、聊天数据库、preferences、套组、diagnostics 和日志均不包含 API key、refresh token 或 provider 原始 auth payload。
 - [ ] API key 保存、OAuth 登录 / refresh、删除、旧文件迁移失败和 secure backend 不可用都有可恢复的产品状态。
-- [ ] 聊天、连接测试、auth status 和模型发现使用同一连接绑定，明确区分配置完整、目录候选与实际调用成功；native fallback 只能在迁移期按已记录门控启用。
-- [x] OpenCode Go 短文本 smoke：Windows x64 随包 Pi worker 经 Go 订阅 endpoint `/inference/go/openai/v1` 使用临时 Go workspace key 对 `kimi-k3` 返回 `OK`；未启用额外用量，未请求 Console 按量 `/inference/openai/v1`。受控 tool smoke 仍未完成。
-- [ ] 相关 Vitest、Rust / worker contract tests、`npm test`、`npm run build`、`npm run docs:check` 和 `git diff --check` 通过；旧 submodule 门禁已随外部素材工具链拆分移除。
+- [x] 聊天、连接测试、auth status 和模型发现使用同一连接绑定，明确区分配置完整、目录候选与实际调用成功；单执行层与平台验收由 0129 完成。
+- [x] OpenCode Go 短文本 smoke：Windows x64 随包 Pi worker 经 Go 订阅 endpoint `/inference/go/openai/v1` 使用临时 Go workspace key 对 `kimi-k3` 返回 `OK`；未启用额外用量，未请求 Console 按量 `/inference/openai/v1`。受控工具真实回执与已安装 WebView 聊天后由 0129 补齐，具体覆盖见其 macOS 退役后验收报告。
+- [ ] OAuth / secure backend 新切片完成后，相关 Vitest、Rust / worker contract tests、`npm test`、`npm run build`、`npm run docs:check` 和 `git diff --check` 通过；P1—P3 的既有门禁由 0129 记录。
 
-## 首批接口与实现约定
+## 历史实施约定（P1—P3，2026-10-18—2026-10-22）
 
-以下为实施约定，不是当前 API。P1 保持执行行为不变；本节集中定义接口，0129 只引用本任务，不在两个任务分别维护 schema。
+以下保留迁移时的接口设计和阶段记录，不再作为当前待办或当前 API。其“计划”“待完成”“保留 native”等表述有阶段边界；落地结果与能力矩阵以 0129 和 Pi 执行层架构为准。
 
 ### A. 一份绑定表与一个内部 resolver
 
@@ -180,7 +168,7 @@ DTO 只含 schemaVersion、sdkVersion、catalogRevision、generatedAt、profileI
 
 P1至少运行相关绑定/目录/worker/native contract及`npm test`、`npm run build`、`npm run docs:check`、`git diff --check`；运行新增设置交互时按repo UI workflow验证。每份P2/P3 PR列明旧runner/probe/wire/依赖的保留调用者。（2026-10-22 已按 ZP-2026-0129 执行完毕：Anthropic/Gemini SDK fallback、OpenRouter旧Completion特殊模型、图片与非目标平台引用全部迁出，旧 runner/probe/wire 分支与测试同 PR 移除，`genai_transport` 测试 helpers 已随 genai 删除一并清理，最后引用清零后删除 `genai`、`futures-util` 与 7 个 WebView AI SDK 依赖包；浏览器验证使用 loopback fixture，不再保留第二套正式执行引擎。）
 
-## 26 个现有预设的 Pi 1.3.0 迁移绑定表（源码核验，非服务实测）
+## 历史迁移绑定表：26 个预设（2026-10-18 源码核验，非服务实测）
 
 核验于 2026-10-18；来源为当前 src/ai/ai-service-preset-catalog.ts、ai-provider-catalog.ts、ai-model-routing.ts、ai-settings-store.ts（当时的 ai-sdk-text-stream-runner.ts 已随 ZP-2026-0129 退役删除）以及已装 pi-ai@1.3.0 的公开 providers/*。下表不代表网络、账号权益、工具或图片已经实测。
 
@@ -246,4 +234,4 @@ Pi1.3 的 openai-completions API 仍要求非空 apiKey 或非空 auth header。
 
 credential migration 和 OAuth refresh 涉及用户长期 secret，必须通过 Pull Request 明确风险并等待维护者人工确认。迁移采用保留旧记录、验证新 backend、再切换读取优先级的顺序；任何一步失败都回到原有 connection ref，不自动删除旧凭据。
 
-Pi 版本升级可能改变 model catalog、auth record 或 refresh 语义。保持版本锁定、contract fixtures 和受支持子集；迁移期若新 Pi 路线回归，在请求开始前按 provider 门控恢复已验收 native fallback；旧路线退役后回退已验收应用 / worker 版本，不重新引入永久双执行层，不回滚用户的连接或聊天数据。
+Pi 版本升级可能改变 model catalog、auth record 或 refresh 语义。保持版本锁定、contract fixtures 和受支持子集；旧执行器已退役；路线回归时回退已验收应用 / worker 版本，不重新引入永久双执行层，不回滚用户的连接或聊天数据。

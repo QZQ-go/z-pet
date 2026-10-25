@@ -369,6 +369,36 @@ export async function checkDoneTaskHandoffs(root, markdownFiles) {
   return result;
 }
 
+export async function checkOpenTaskReviews(root, markdownFiles, {
+  today = new Date().toISOString().slice(0, 10),
+} = {}) {
+  const result = [];
+  const ageThresholds = { doing: 30, verifying: 14 };
+  for (const filePath of markdownFiles) {
+    const relative = toPosixPath(path.relative(root, filePath));
+    const state = relative.match(/^docs\/tasks\/(doing|verifying|blocked)\/[^/]+\.md$/)?.[1];
+    if (!state) continue;
+    const content = await readFile(filePath, 'utf8');
+    const block = content.split(/\r?\n\s*\r?\n/)[0];
+    const updated = block.match(/^Updated:[ \t]*(\S+)[ \t]*$/m)?.[1];
+    if (state in ageThresholds && validDate(updated)) {
+      const age = (Date.parse(today + 'T00:00:00Z') - Date.parse(updated + 'T00:00:00Z')) / 86_400_000;
+      if (age > ageThresholds[state]) {
+        result.push(relative + ' Updated is ' + age + ' days old (' + updated + '); review current facts and remaining work (record age, not time blocked)');
+      }
+    }
+    if (state === 'blocked') {
+      const reviewAfter = block.match(/^Review-After:[ \t]*(\S+)[ \t]*$/m)?.[1];
+      if (!validDate(reviewAfter)) {
+        result.push(relative + ' is blocked without a valid top field Review-After: YYYY-MM-DD; record its release conditions and next review date');
+      } else if (reviewAfter < today) {
+        result.push(relative + ' blocked review is overdue (Review-After: ' + reviewAfter + '); recheck the dependency and release conditions');
+      }
+    }
+  }
+  return result;
+}
+
 async function checkNoDsStore() {
   const entries = await collectAllDocsEntries(docsRoot);
   for (const entry of entries) {
@@ -544,6 +574,7 @@ async function main() {
   const freshness = await checkArchitectureFreshness(repoRoot, uniqueMarkdownFiles);
   failures.push(...freshness.failures);
   warnings.push(...freshness.warnings, ...await checkDoneTaskHandoffs(repoRoot, uniqueMarkdownFiles));
+  warnings.push(...await checkOpenTaskReviews(repoRoot, uniqueMarkdownFiles));
   await checkDevelopmentReadmeGrouping(uniqueMarkdownFiles);
   failures.push(...await checkTaskIndex(repoRoot));
   failures.push(...await checkCharacterContextBoundary(repoRoot));

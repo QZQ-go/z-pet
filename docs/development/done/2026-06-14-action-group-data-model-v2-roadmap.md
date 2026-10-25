@@ -286,7 +286,7 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 - `2026-06-13-action-group-material-pool-roadmap.md`
 - `docs/tasks/done/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md`
 - `2026-06-13-action-editor-basic-advanced-split-roadmap.md`
-- `docs/tasks/doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md`
+- `docs/tasks/deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md`
 
 ## Related Files
 

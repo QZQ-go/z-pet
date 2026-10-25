@@ -8,7 +8,7 @@ Updated: 2026-10-10
 Scope: chat-history-retrieval
 Source: 用户确认以 Skill 指导按需检索旧会话，读取代码放在项目内，要求先建立工作计划
 Depends-On: -
-Related: docs/tasks/doing/ZP-2026-0018-companion-chat-foundation.md, docs/tasks/done/ZP-2026-0081-companion-skill-discovery-and-native-import.md, docs/tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md
+Related: docs/tasks/done/ZP-2026-0018-companion-chat-foundation.md, docs/tasks/done/ZP-2026-0081-companion-skill-discovery-and-native-import.md, docs/tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md
 
 # 桌宠跨会话历史检索 Skill 与只读历史视图
 

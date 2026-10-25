@@ -4,18 +4,18 @@ Priority: P1
 Title: 内置默认桌宠人格对齐与两台机器 canonical 迁移
 Owner: qzq
 Created: 2026-10-24
-Updated: 2026-10-24
+Updated: 2026-10-25
 Scope: persona, character-authoring, state-migration, docs
 Source: 2026-10-24 复核：0138 / 0141 只覆盖了两套导入角色，默认桌宠被漏改
 Related: ZP-2026-0135, ZP-2026-0138, ZP-2026-0141
 
 # 内置默认桌宠人格对齐与两台机器 canonical 迁移
 
-## 当前交接摘要
+## 当前交接摘要（2026-10-25）
 
-2026-10-24 复核发现内置默认桌宠「猫娘小Z」在两层落后于已完成的 persona 治理：`createDefaultPetAiPersona()` 只做了 0138 的「去前缀折入」，内容仍未按 0141 判据复核；本机已安装 `default-suite` 更是停留在 0138 之前的旧形态（6 条前缀式 `coreTraits`，`relationshipToUser` / `tone` / `catchphrases` / `exampleLines` 全空），mymac 同时还是 0138 / 0141 的未迁移机器。维护者已确认：内容与本机状态一起对齐、清空口癖并保留 3–4 条示例、mbp 与 mymac 都处理、mymac 顺手补完 0138 / 0141 遗留、迁移走一次性受控提交（不在 sanitize 里加自动 backfill）。
+本任务收尾为 done：2026-10-24 已完成默认人格内容、模板版本 v3、mbp / mymac canonical 受控迁移与读回、打包源副本同步和全部既定验收，证据见文末实施记录及已勾选清单。长期模板语义已回填 [default-suite-template-and-working-copy](../../architecture/state/default-suite-template-and-working-copy.done.md)。本轮未再次操作两台机器或写入用户数据。
 
-同日已完成：默认人格内容重做、模板版本 v2 → v3、两台机器的受控提交与读回（mbp revision 20 → 21，mymac 59 → 60，两台三套 persona 哈希一致）、mymac 打包源副本同步到 1.1.3、`npm test` / `npm run build` / `npm run docs:check` / `git diff --check` 通过。剩余（本任务范围外，另立任务或由维护者决定）：mymac 的代码 checkout 仍停在 `ae4961db`（0138 之前），未带入本次改动；真实模型对话验收与 1.1.3 包重建仍由 [ZP-2026-0141](ZP-2026-0141-persona-example-lines-content-rework.md) 承接。
+范围外后续：真实模型对话与 1.1.3 包重建由 [ZP-2026-0141](../doing/ZP-2026-0141-persona-example-lines-content-rework.md) 承接；mymac checkout 同步属于本任务明确排除的部署工作，仍需部署负责人处理。2026-10-24 记录的旧 checkout 保存风险继续适用，直到该机同步完成；不能把 canonical 迁移成功解释为代码部署完成。
 
 ## 目标
 
@@ -43,7 +43,7 @@ Related: ZP-2026-0135, ZP-2026-0138, ZP-2026-0141
 | `speechStyle.exampleLines` | 1 条通用代办句 | 4 条小Z自己的措辞：桌角守候、嘴硬式提醒、把安慰落到「摸摸我」、日常闲聊 |
 | `DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION` | 2 | 3（模板携带的默认 persona 内容变更的代次声明） |
 
-判据沿用 [ZP-2026-0141](ZP-2026-0141-persona-example-lines-content-rework.md)：示例只示范角色特有措辞、不复述宿主通用对话规则、标志性偏好最多出现一次、不引入原作事实；并遵守 [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md) 的身份 / 关系 / 性格归属与去重规则。
+判据沿用 [ZP-2026-0141](../doing/ZP-2026-0141-persona-example-lines-content-rework.md)：示例只示范角色特有措辞、不复述宿主通用对话规则、标志性偏好最多出现一次、不引入原作事实；并遵守 [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md) 的身份 / 关系 / 性格归属与去重规则。
 
 ## 迁移做法
 
@@ -89,7 +89,7 @@ Related: ZP-2026-0135, ZP-2026-0138, ZP-2026-0141
 - mymac：revision 59 → 60；默认套组同上；流萤 / 甘雨按打包源 1.1.3 迁移（`identity.species` / `identity.role` / `soul.boundaries` 删除，示例 4 → 6 条，`tone` 换成含标点修正的合并值）；两套 lore 与源本就一致、未改动；三套 `memorySummary` 均为空，迁移只按字段组替换，保留策略为「存在即原样保留」。
 - 一致性核对：两台机器三套 persona 的受管字段（name / shortDescription / coreTraits / relationshipToUser / tone / catchphrases / exampleLines）规范化哈希相同——猫娘小Z `68c9cf2201a0`、Q版流萤 `82af7104e2e4`、Q版甘雨 `563bc057d6d9`（sha256 前 12 位，sort_keys + 紧凑分隔符；只比对字段值，不记录正文）。
 - 备份：`local/backups/2026-10-24-pre-default-persona-alignment/`（两台各自目录，含 `preferences.json` / `preferences.last-good.json` / `preferences.revision-watermark` / `ai-settings.json` + SHA256SUMS；mymac 另外包含迁移前的打包源副本 1.1.2）。
-- mymac 追加：`~/.agents/skills/zpet-personal-ops/scripts/characters/{firefly,ganyu}.json` 由 1.1.2 覆盖为 1.1.3（对应 [ZP-2026-0141](ZP-2026-0141-persona-example-lines-content-rework.md) 的遗留项）。
+- mymac 追加：`~/.agents/skills/zpet-personal-ops/scripts/characters/{firefly,ganyu}.json` 由 1.1.2 覆盖为 1.1.3（对应 [ZP-2026-0141](../doing/ZP-2026-0141-persona-example-lines-content-rework.md) 的遗留项）。
 - 门禁：`npm test`（366 文件 / 4877 通过 / 1 既有跳过）、`npm run build`、`npm run docs:check`、`git diff --check` 通过。UI 无改动，未做视觉验收。
 - 未做与后续：mymac 的代码 checkout 仍停在 `ae4961db`（0138 之前），其 `isDefaultPetAiPersona` / 模板版本语义要等该 checkout 同步后才与 canonical 一致；在那之前不建议在该机属性页保存人格（旧保存路径会重建 persona，见 0138 的破坏性保存记录）。真实模型对话验收与 1.1.3 包重建仍属 0141。
 
@@ -97,3 +97,7 @@ Related: ZP-2026-0135, ZP-2026-0138, ZP-2026-0141
 
 - mbp revision 20、mymac revision 59 的默认套组字段结构与长度见「事实与受影响入口」；两台的默认套组 `coreTraits` 中 5 条带 0138 已删除的前缀。
 - 代码侧没有第二份默认人格文本：`src-tauri` 未定义 persona 默认值，`createDefaultPetAiPersona()` 是唯一来源。
+
+## 收尾记录（2026-10-25）
+
+复核本任务六项验收全部有 2026-10-24 回执，范围外工作已给出归属，因此不再停留 doing。历史内容按当时字段结构保留；后续 catchphrases 退役和示例台词编辑权分别以 ZP-2026-0143 / ZP-2026-0145 为准。
