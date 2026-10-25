@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { EMOJI_EMOTION_REGISTRY } from './emoji-emotion-router';
 import {
   createDefaultPetAiPersona,
   createPetAiPersonaSystemPrompt,
@@ -138,13 +139,23 @@ describe('pet AI persona', () => {
     expect(prompt).toContain('do not flatten the character just to keep replies short');
   });
 
-  it('encourages sparse natural emoji without exposing the internal expression route', () => {
+  it('keeps the sparse emoji allowlist aligned with the emoji emotion registry', () => {
     const prompt = createPetAiRuntimeCapabilityPrompt();
 
-    expect(prompt).toContain('you may include one small fitting emoji');
-    expect(prompt).toContain('do not add emoji to every message or force emoji to trigger visual pet feedback');
+    expect(prompt).toContain('only from the host-supported set');
+    expect(prompt).toContain('Never use any other emoji character');
+    expect(prompt).toContain('Do not add emoji to every message or force emoji to trigger visual pet feedback');
     expect(prompt).not.toContain('assistant-emoji');
     expect(prompt).not.toContain('PetActionIntent');
+
+    const promptEmoji = new Set(prompt.match(/\p{Extended_Pictographic}/gu) ?? []);
+    const registryEmoji = new Set(EMOJI_EMOTION_REGISTRY.map((entry) => entry.emoji));
+
+    expect([...promptEmoji].sort()).toEqual([...registryEmoji].sort());
+
+    for (const emotion of new Set(EMOJI_EMOTION_REGISTRY.map((entry) => entry.emotion))) {
+      expect(prompt).toContain(`${emotion} `);
+    }
   });
 
   it('provides the default 猫娘小Z persona without unsafe capabilities', () => {

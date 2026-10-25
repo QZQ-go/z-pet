@@ -21,37 +21,54 @@ describe('emoji emotion router', () => {
       { emoji: '😆', emotion: 'happy', actionToken: 'expression-happy', fallbackEmotion: 'happy' },
       { emoji: '🥰', emotion: 'happy', actionToken: 'expression-happy', fallbackEmotion: 'happy' },
       { emoji: '😂', emotion: 'happy', actionToken: 'expression-happy', fallbackEmotion: 'happy' },
+      { emoji: '😌', emotion: 'happy', actionToken: 'expression-happy', fallbackEmotion: 'happy' },
+      { emoji: '😋', emotion: 'happy', actionToken: 'expression-happy', fallbackEmotion: 'happy' },
+      { emoji: '✨', emotion: 'happy', actionToken: 'expression-happy', fallbackEmotion: 'happy' },
+      { emoji: '💕', emotion: 'happy', actionToken: 'expression-happy', fallbackEmotion: 'happy' },
+      { emoji: '🤗', emotion: 'happy', actionToken: 'expression-happy', fallbackEmotion: 'happy' },
       { emoji: '😢', emotion: 'sad', actionToken: 'expression-crying', fallbackEmotion: 'sad' },
       { emoji: '😭', emotion: 'sad', actionToken: 'expression-crying', fallbackEmotion: 'sad' },
       { emoji: '🥺', emotion: 'sad', actionToken: 'expression-crying', fallbackEmotion: 'sad' },
       { emoji: '😡', emotion: 'angry', actionToken: 'expression-angry', fallbackEmotion: 'confused' },
       { emoji: '😠', emotion: 'angry', actionToken: 'expression-angry', fallbackEmotion: 'confused' },
       { emoji: '💢', emotion: 'angry', actionToken: 'expression-angry', fallbackEmotion: 'confused' },
+      { emoji: '😤', emotion: 'angry', actionToken: 'expression-angry', fallbackEmotion: 'confused' },
       { emoji: '🤔', emotion: 'confused', actionToken: 'expression-confused', fallbackEmotion: 'confused' },
       { emoji: '🧐', emotion: 'confused', actionToken: 'expression-confused', fallbackEmotion: 'confused' },
       { emoji: '😕', emotion: 'confused', actionToken: 'expression-confused', fallbackEmotion: 'confused' },
       { emoji: '❓', emotion: 'confused', actionToken: 'expression-confused', fallbackEmotion: 'confused' },
+      { emoji: '🙃', emotion: 'confused', actionToken: 'expression-confused', fallbackEmotion: 'confused' },
       { emoji: '😮', emotion: 'surprised', actionToken: 'expression', fallbackEmotion: 'confused' },
       { emoji: '😲', emotion: 'surprised', actionToken: 'expression', fallbackEmotion: 'confused' },
       { emoji: '🤯', emotion: 'surprised', actionToken: 'expression-confused', fallbackEmotion: 'confused' },
+      { emoji: '😯', emotion: 'surprised', actionToken: 'expression', fallbackEmotion: 'confused' },
       { emoji: '😴', emotion: 'sleepy', actionToken: 'expression-sleepy', fallbackEmotion: 'sleepy' },
       { emoji: '🥱', emotion: 'sleepy', actionToken: 'expression-sleepy', fallbackEmotion: 'sleepy' },
       { emoji: '💤', emotion: 'sleepy', actionToken: 'expression-sleepy', fallbackEmotion: 'sleepy' },
       { emoji: '😳', emotion: 'shy', actionToken: 'feedback-shy', fallbackEmotion: 'shy' },
       { emoji: '🙈', emotion: 'shy', actionToken: 'feedback-shy', fallbackEmotion: 'shy' },
+      { emoji: '🤭', emotion: 'shy', actionToken: 'feedback-shy', fallbackEmotion: 'shy' },
+      { emoji: '😚', emotion: 'shy', actionToken: 'feedback-shy', fallbackEmotion: 'shy' },
       { emoji: '😎', emotion: 'smug', actionToken: 'expression-smug', fallbackEmotion: 'happy' },
       { emoji: '😏', emotion: 'smug', actionToken: 'expression-smug', fallbackEmotion: 'happy' },
+      { emoji: '😜', emotion: 'smug', actionToken: 'expression-smug', fallbackEmotion: 'happy' },
+      { emoji: '😝', emotion: 'smug', actionToken: 'expression-smug', fallbackEmotion: 'happy' },
     ]);
   });
 
   it.each([
     ['happy', '今天也一起努力呀 😊', '😊', 'expression-happy', 'happy'],
+    ['happy', '今天终于把事做完了 😌', '😌', 'expression-happy', 'happy'],
     ['sad', '呜，听起来有点委屈 😢', '😢', 'expression-crying', 'sad'],
     ['angry', '这就有点过分了 😡', '😡', 'expression-angry', 'confused'],
+    ['angry', '哼，才不是特意等你呢 😤', '😤', 'expression-angry', 'confused'],
     ['confused', '咦，我再想想 🤔', '🤔', 'expression-confused', 'confused'],
+    ['surprised', '诶，真的吗 😯', '😯', 'expression', 'confused'],
     ['sleepy', '我有一点困啦 😴', '😴', 'expression-sleepy', 'sleepy'],
     ['shy', '被夸得有点不好意思 😳', '😳', 'feedback-shy', 'shy'],
+    ['shy', '被发现了，偷偷笑一下 🤭', '🤭', 'feedback-shy', 'shy'],
     ['smug', '哼哼，我就知道 😎', '😎', 'expression-smug', 'happy'],
+    ['smug', '嘿嘿，我早就知道了 😜', '😜', 'expression-smug', 'happy'],
   ])('extracts %s emoji signals from assistant replies', (_, text, emoji, actionToken, fallbackEmotion) => {
     expect(extractEmojiEmotionSignal(text)).toMatchObject({
       emoji,
@@ -61,7 +78,7 @@ describe('emoji emotion router', () => {
   });
 
   it('returns null for unknown emoji', () => {
-    expect(extractEmojiEmotionSignal('收到，我先记下来 ✨')).toBeNull();
+    expect(extractEmojiEmotionSignal('收到，我先记下来 🐾')).toBeNull();
   });
 
   it('uses the last matching emoji when priorities tie', () => {
@@ -73,6 +90,14 @@ describe('emoji emotion router', () => {
 
   it('prefers a stronger explicit emotion over a later lower-priority emoji', () => {
     expect(extractEmojiEmotionSignal('我真的有点生气了 😡 但会冷静说明 😊')).toMatchObject({
+      emoji: '😡',
+      emotion: 'angry',
+      actionToken: 'expression-angry',
+    });
+  });
+
+  it('keeps low-priority affection symbols behind explicit emotions', () => {
+    expect(extractEmojiEmotionSignal('有点心动 💕 但这件事真的让我生气 😡')).toMatchObject({
       emoji: '😡',
       emotion: 'angry',
       actionToken: 'expression-angry',
