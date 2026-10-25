@@ -4,7 +4,7 @@ Priority: P1
 Title: 动作模板按模板聚合与当前动作素材浏览
 Owner: qzq
 Created: 2026-10-17
-Updated: 2026-10-18
+Updated: 2026-10-25
 Scope: action-template-viewer,current-pet-actions,preview-material-browser,console
 Source: user-confirmation-2026-10-17
 Parent: -
@@ -16,11 +16,12 @@ Related: ZP-2026-0109.2, ZP-2026-0123, ZP-2026-0124, docs/draft/action-template-
 
 # 动作模板按模板聚合与当前动作素材浏览
 
-## 当前交接摘要
+## 当前交接摘要（2026-10-25 收尾）
 
-2026-10-18 已完成实现、自动化回归、浏览器视觉与键盘验收，以及产品 / 设计 / 架构事实回填。当前桌宠左列按有效模板聚合，右侧仅通过使用场景下拉浏览动作组，并自动采用当前组默认可预览素材。默认数据从 17 个动作组行收敛为 8 个模板行，“弹起回落”为 1 行、4 处使用。
-
-分支 `codex/zp-2026-0125-action-template-browser` 的实现已提交，并按维护者指示并入本地 `dev`（未推送远程、未创建 PR）；同工作区原有的 ZP-2026-0124 改动作为独立提交一起并入。实现没有修改主 runtime 调度、动作组 schema、启用素材池或持久化路径。339 个测试文件全绿，4333 项通过、1 项跳过；构建通过。任务按维护者决定继续停留 `verifying/`，仅剩对最终页面的人工验收，验收后可移入 `done/`。可复验入口为 `?view=console-smoke&scenario=action-templates`，使用内存测试套组，不写用户配置。
+- 实现、自动化回归、浏览器视觉与键盘验收，以及产品 / 设计 / 架构事实回填均已完成。当前桌宠左列按有效模板聚合，右侧仅通过使用场景下拉浏览动作组，并自动采用当前组默认可预览素材。默认数据从 17 个动作组行收敛为 8 个模板，“弹起回落”为 1 项、4 处使用。
+- 分支 `codex/zp-2026-0125-action-template-browser` 的实现已按维护者指示并入本地 `dev`（未推送远程、未创建 PR）；同工作区原有的 ZP-2026-0124 改动作为独立提交一起并入。实现没有修改主 runtime 调度、动作组 schema、启用素材池或持久化路径。
+- 2026-10-25 维护者完成最终页面人工验收并通过，任务移入 `done/`。验收对象是当时的左列聚合版式；其后维护者确认的「两列动作小卡」版式迭代由独立提交 `ead10fbe` 落地，属于本任务交付页面之上的视觉细化，不改变本任务的聚合、usage 浏览与隔离预览语义。
+- 可复验入口为 `?view=console-smoke&scenario=action-templates`，使用内存测试套组，不写用户配置。
 
 ## 目标与边界
 
@@ -108,7 +109,7 @@ Related: ZP-2026-0109.2, ZP-2026-0123, ZP-2026-0124, docs/draft/action-template-
 - [x] 用浏览器验证 current-pet 聚合、重复模板 usage 切换、停用素材预览、模板库不回归和响应式布局。
 - [x] 更新 `docs/product/动作编辑产品说明.md`、`docs/product/桌宠动作开发控制台.md`、`docs/design/control-console-ui-design.md` 及需要变更的架构事实，移除“当前桌宠按 action group 重复列出”的过时描述。
 - [x] 生成 `docs/tasks/INDEX.md`，附测试与浏览器证据后移入 `verifying/`。
-- [ ] 维护者完成人工验收后移入 `done/`。
+- [x] 维护者完成人工验收后移入 `done/`（2026-10-25 验收通过）。
 
 ## 非目标、风险与回滚
 
@@ -164,4 +165,4 @@ Related: ZP-2026-0109.2, ZP-2026-0123, ZP-2026-0124, docs/draft/action-template-
 
 ## 收尾回执
 
-开发与浏览器验收完成，`npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 全部通过，实现已按维护者指示并入本地 `dev`。等待维护者人工验收最终页面，任务停留 `verifying/`，不将 Agent 检查冒充维护者确认。
+开发与浏览器验收完成，`npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 全部通过，实现已按维护者指示并入本地 `dev`。2026-10-25 维护者完成最终页面人工验收并通过，任务移入 `done/`；自动化检查与维护者确认分别记录，未把 Agent 结果冒充人工验收。

@@ -12,7 +12,6 @@
 | [ZP-2026-0145](./verifying/ZP-2026-0145-persona-example-lines-editable.md) | 示例台词开放为用户可编辑（persona 措辞样本完全开放） | 2026-10-24 |
 | [ZP-2026-0147](./verifying/ZP-2026-0147-example-lines-row-editor.md) | 示例台词逐条行内编辑与提交串行化 | 2026-10-24 |
 | [ZP-2026-0131](./verifying/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-10-19 |
-| [ZP-2026-0125](./verifying/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-18 |
 | [ZP-2026-0128](./verifying/ZP-2026-0128-pi-sdk-upgrade.md) | Pi SDK 升级至 1.3.0 | 2026-10-18 |
 | [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-10 |
 | [ZP-2026-0112](./verifying/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-10 |
@@ -71,6 +70,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0125](./done/ZP-2026-0125-action-template-aggregation-material-browser.md) | 动作模板按模板聚合与当前动作素材浏览 | 2026-10-25 |
 | [ZP-2026-0149.1](./done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md) | 聊天上下文按块预算与宿主说明精简 | 2026-10-25 |
 | [ZP-2026-0139](./done/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-24 |
 | [ZP-2026-0140](./done/ZP-2026-0140-traits-preview-retirement-divider-to-advanced.md) | 桌宠属性页去预览框并把分割线校准迁入高级页 | 2026-10-24 |
