@@ -29,6 +29,7 @@
     "dialog:allow-save",
     "opener:allow-reveal-item-in-dir",
     "store:allow-load",
+    "store:allow-reload",
     "store:allow-get",
     "store:allow-set",
     "store:allow-save"

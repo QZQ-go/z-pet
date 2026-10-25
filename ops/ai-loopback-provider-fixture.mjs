@@ -214,6 +214,37 @@ function responsesScenarioBody(model, scenario) {
 	return body;
 }
 
+/** Pi consumes Responses SSE; retain JSON for callers explicitly requesting it. */
+function responsesStreamBody(body, { omitTerminal = false } = {}) {
+	const events = [{ type: "response.created", response: { id: body.id, status: "in_progress" } }];
+	for (const [index, item] of (body.output ?? []).entries()) {
+		events.push({ type: "response.output_item.added", output_index: index, item: { ...item, content: [] } });
+		for (const [contentIndex, part] of (item.content ?? []).entries()) {
+			if (part.type === "output_text") {
+				events.push({ type: "response.output_text.delta", output_index: index, content_index: contentIndex, delta: part.text });
+			}
+		}
+		events.push({ type: "response.output_item.done", output_index: index, item });
+	}
+	if (!omitTerminal) {
+		const type = body.status === "incomplete" ? "response.incomplete"
+			: body.status === "failed" ? "response.failed" : "response.completed";
+		events.push({ type, response: body });
+	}
+	return events.map(sseChunk).join("");
+}
+
+function isMinimalPiProbe(body, endpoint) {
+	if (body?.tools !== undefined || body?.instructions !== undefined) return false;
+	const messages = endpoint === "responses" ? body?.input : body?.messages;
+	if (!Array.isArray(messages) || messages.length !== 1 || messages[0]?.role !== "user") return false;
+	const content = messages[0].content;
+	return content === "Reply with a short confirmation."
+		|| (Array.isArray(content) && content.length === 1
+			&& content[0]?.type === (endpoint === "responses" ? "input_text" : "text")
+			&& content[0]?.text === "Reply with a short confirmation.");
+}
+
 function modelsBody(ids) {
 	return { object: "list", data: ids.map((id) => ({ id, object: "model", owned_by: "loopback" })) };
 }
@@ -261,14 +292,16 @@ function classifyEndpoint(rest, method) {
 export function startAiLoopbackProviderFixture(options = {}) {
 	const token = options.token ?? AI_LOOPBACK_FIXTURE_TOKEN;
 	const observations = [];
+	let droppedObservations = 0;
 	let closed = false;
 
 	function record(entry) {
 		if (observations.length >= MAX_OBSERVATIONS) {
 			observations.shift();
+			droppedObservations += 1;
 		}
 		observations.push({
-			index: observations.length,
+			index: observations.length + droppedObservations,
 			...entry,
 		});
 	}
@@ -315,6 +348,12 @@ export function startAiLoopbackProviderFixture(options = {}) {
 		response.end();
 	}
 
+	function sendResponsesReply(response, body, stream) {
+		if (!stream) return sendJson(response, 200, body);
+		response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+		response.end(responsesStreamBody(body));
+	}
+
 	/** SSE 首块后中断：先发一个正常增量，再写半截事件并直接断开连接。 */
 	function sendStreamFlap(response, model) {
 		response.writeHead(200, {
@@ -334,6 +373,7 @@ export function startAiLoopbackProviderFixture(options = {}) {
 		const method = request.method ?? "GET";
 		const endpoint = classifyEndpoint(rest, method);
 		const authorization = request.headers.authorization;
+		const hasAuthorization = Object.hasOwn(request.headers, "authorization");
 		const rawBody = method === "POST" ? await readRequestBody(request) : null;
 		let body = null;
 		if (rawBody) {
@@ -350,24 +390,20 @@ export function startAiLoopbackProviderFixture(options = {}) {
 			scenario,
 			method,
 			path: rest,
-			authorization: authorization ? "present" : "absent",
+			authorization: hasAuthorization ? "present" : "absent",
 			...(modelId ? { modelId } : {}),
 			...(typeof body?.stream === "boolean" ? { stream: body.stream } : {}),
 			...(typeof body?.max_output_tokens === "number" ? { maxOutputTokens: body.max_output_tokens } : {}),
+			...(typeof body?.max_tokens === "number" ? { maxTokens: body.max_tokens } : {}),
 			...(typeof body?.store === "boolean" ? { store: body.store } : {}),
 			...(options.captureSyntheticUser && syntheticUserTexts.length > 0 ? {
 				userMessageCount: syntheticUserTexts.length,
 				userTextSha256: hashSyntheticUserText(syntheticUserTexts.at(-1)),
 				userTextScalarCount: [...syntheticUserTexts.at(-1)].length,
 			} : {}),
-			...(endpoint === "responses" ? {
-				minimalProbeInput: body?.instructions === "You are a z-pet connection test responder."
-					&& Array.isArray(body?.input) && body.input.length === 1
-					&& body.input[0]?.role === "user"
-					&& Array.isArray(body.input[0]?.content) && body.input[0].content.length === 1
-					&& body.input[0].content[0]?.type === "input_text"
-					&& body.input[0].content[0]?.text === "z-pet connection test"
-					&& body?.tools === undefined,
+			...(endpoint === "responses" || endpoint === "chat-completions" ? {
+				minimalProbeInput: isMinimalPiProbe(body, endpoint),
+				toolsPresent: body?.tools !== undefined,
 			} : {}),
 		};
 
@@ -380,7 +416,7 @@ export function startAiLoopbackProviderFixture(options = {}) {
 			if (authorization === `Bearer ${token}`) {
 				return true;
 			}
-			finish(401, { note: authorization ? "wrong-token" : "missing-token" });
+			finish(401, { note: hasAuthorization ? "wrong-token" : "missing-token" });
 			sendJson(response, 401, errorBody("Invalid API key provided", "1002"));
 			return false;
 		};
@@ -397,7 +433,7 @@ export function startAiLoopbackProviderFixture(options = {}) {
 						sendJson(response, 200, chatCompletionBody(modelId ?? "loopback-primary", false));
 					}
 				} else if (endpoint === "responses") {
-					sendJson(response, 200, responsesBody(modelId ?? "loopback-primary"));
+					sendResponsesReply(response, responsesBody(modelId ?? "loopback-primary"), stream);
 				} else {
 					sendJson(response, 404, errorBody("Unknown endpoint"));
 				}
@@ -417,14 +453,14 @@ export function startAiLoopbackProviderFixture(options = {}) {
 						sendJson(response, 200, chatCompletionBody(modelId ?? "loopback-primary", false));
 					}
 				} else if (endpoint === "responses") {
-					sendJson(response, 200, responsesBody(modelId ?? "loopback-primary"));
+					sendResponsesReply(response, responsesBody(modelId ?? "loopback-primary"), stream);
 				} else {
 					sendJson(response, 404, errorBody("Unknown endpoint"));
 				}
 				return;
 			}
 			case "noauth": {
-				if (authorization) {
+				if (hasAuthorization) {
 					// 无 Key 本地服务不应收到（空）Authorization 头。
 					finish(401, { note: "unexpected-authorization" });
 					sendJson(response, 401, errorBody("This endpoint does not accept Authorization headers"));
@@ -440,7 +476,7 @@ export function startAiLoopbackProviderFixture(options = {}) {
 						sendJson(response, 200, chatCompletionBody(modelId ?? "local-model-a", false));
 					}
 				} else if (endpoint === "responses") {
-					sendJson(response, 200, responsesBody(modelId ?? "local-model-a"));
+					sendResponsesReply(response, responsesBody(modelId ?? "local-model-a"), stream);
 				} else {
 					sendJson(response, 404, errorBody("Unknown endpoint"));
 				}
@@ -459,28 +495,33 @@ export function startAiLoopbackProviderFixture(options = {}) {
 			case "responses-unknown-status":
 			case "responses-generation-error": {
 				finish(200);
-				sendJson(response, 200, responsesScenarioBody(modelId ?? "loopback-primary", scenario));
+				sendResponsesReply(response, responsesScenarioBody(modelId ?? "loopback-primary", scenario), stream);
 				return;
 			}
 			case "responses-budget-unsupported": {
 				const status = body?.max_output_tokens === undefined ? 200 : 400;
 				finish(status);
-				sendJson(response, status, status === 200
-					? responsesBody(modelId ?? "loopback-primary")
-					: errorBody("Unsupported parameter: max_output_tokens"));
+				if (status === 200) sendResponsesReply(response, responsesBody(modelId ?? "loopback-primary"), stream);
+				else sendJson(response, status, errorBody("Unsupported parameter: max_output_tokens"));
 				return;
 			}
 			case "responses-headers-hang": {
 				finish(200, { outcome: "body-hung" });
-				response.writeHead(200, { "content-type": "application/json" });
+				response.writeHead(200, { "content-type": stream ? "text/event-stream" : "application/json" });
 				response.flushHeaders();
 				response.on("close", () => record({ ...base, status: 200, outcome: "client-aborted" }));
 				return;
 			}
 			case "responses-truncated": {
 				finish(200, { outcome: "body-truncated" });
-				response.writeHead(200, { "content-type": "application/json", "content-length": 256 });
-				response.write('{"status":"completed","output":');
+				if (stream) {
+					response.writeHead(200, { "content-type": "text/event-stream" });
+					response.write(responsesStreamBody(responsesBody(modelId ?? "loopback-primary"), { omitTerminal: true }));
+					response.write('data: {"type":"response.completed","response":');
+				} else {
+					response.writeHead(200, { "content-type": "application/json", "content-length": 256 });
+					response.write('{"status":"completed","output":');
+				}
 				setTimeout(() => response.destroy(), 20);
 				return;
 			}
@@ -635,10 +676,11 @@ export function startAiLoopbackProviderFixture(options = {}) {
 		if (url.pathname === "/__fixture/observations") {
 			if (request.method === "DELETE") {
 				observations.length = 0;
+			droppedObservations = 0;
 				sendJson(response, 200, { cleared: true });
 				return;
 			}
-			sendJson(response, 200, { observations });
+			sendJson(response, 200, { observations, droppedObservations });
 			return;
 		}
 		const { scenario, rest } = parseScenarioPath(url.pathname);
@@ -673,8 +715,12 @@ export function startAiLoopbackProviderFixture(options = {}) {
 		observations() {
 			return [...observations];
 		},
+		observationCoverage() {
+			return { complete: droppedObservations === 0, dropped: droppedObservations };
+		},
 		clearObservations() {
 			observations.length = 0;
+			droppedObservations = 0;
 		},
 		async close() {
 			if (closed) {

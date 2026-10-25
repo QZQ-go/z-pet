@@ -145,6 +145,15 @@ async function loadDefaultTauriStore(
 	return load(path, options);
 }
 
+/** plugin-store 2.4 serializes native IO errors as strings, not error objects. */
+function isMissingNativeStoreFile(error: unknown): boolean {
+	// Accept only the complete Rust ENOENT / ERROR_FILE_NOT_FOUND shape. In
+	// particular, JSON parse errors and ACL denials must never become fresh data.
+	return typeof error === "string"
+		&& !/^Failed to (?:deserialize|serialize) store\./.test(error)
+		&& /^[^\r\n]+ \(os error 2\)$/.test(error);
+}
+
 export async function createTauriAppScopedAiSettingsStore({
 	legacyStorage,
 	loadStore = loadDefaultTauriStore,
@@ -153,7 +162,30 @@ export async function createTauriAppScopedAiSettingsStore({
 		defaults: {},
 		autoSave: false,
 	});
-	const storedState = await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY);
+	let canonicalFileObserved = false;
+	let initiallyAbsent = false;
+	async function reloadCanonical(allowInitialMissing = false): Promise<boolean> {
+		if (!appStore.reload) return true; // Explicit legacy/test adapters lack disk reload.
+		try {
+			await appStore.reload({ ignoreDefaults: true });
+			canonicalFileObserved = true;
+			return true;
+		} catch (error) {
+			if (!canonicalFileObserved && isMissingNativeStoreFile(error)
+				&& (initiallyAbsent || (allowInitialMissing
+					&& await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY) === undefined))) {
+				initiallyAbsent = true;
+				return false;
+			}
+			throw error;
+		}
+	}
+	// StoreBuilder::load ignores its first IO/JSON error. A successful load/get
+	// alone therefore cannot prove that the canonical file was readable.
+	const storedState = await withAiSettingsFileLock(async () => {
+		const present = await reloadCanonical(true);
+		return present ? appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY) : undefined;
+	});
 	let memoryStore = createMemoryAiSettingsStore(storedState);
 
 	if (storedState === undefined) {
@@ -164,6 +196,7 @@ export async function createTauriAppScopedAiSettingsStore({
 			memoryStore = legacyStore;
 			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, createStoredState(memoryStore));
 			await appStore.save();
+			canonicalFileObserved = true;
 		}
 	}
 
@@ -181,8 +214,8 @@ export async function createTauriAppScopedAiSettingsStore({
 	}
 	/** 重读磁盘；底层无 reload 能力时返回当前缓存（等于没有接纳外部写入）。 */
 	async function readDiskState(): Promise<StoredAiSettingsState> {
-		await appStore.reload?.({ ignoreDefaults: true });
-		return normalizeStoredState(await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY));
+		const present = await reloadCanonical();
+		return normalizeStoredState(present ? await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY) : undefined);
 	}
 	/**
 	 * ZP-2026-0139：写入前把磁盘重读一遍。没有外部改动时原样返回内存版本；
@@ -195,14 +228,19 @@ export async function createTauriAppScopedAiSettingsStore({
 	}
 	// Ignore echoes of queued local writes; refresh reads the latest state after saving.
 	function persistBestEffort(): void {
-		const state = createStoredState(memoryStore);
 		pendingWrites += 1;
 		pendingPersist = pendingPersist.then(() => withAiSettingsFileLock(async () => {
+			// Earlier writes may have accepted external changes while this task was
+			// queued. Capture the current state only once this write can execute.
+			const state = createStoredState(memoryStore);
 			const merged = await reconcileBeforeWrite(state);
 			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, merged);
 			await appStore.save();
+			canonicalFileObserved = true;
 			diskBaseline = merged;
-			acceptState(merged);
+			// Native IO yields to later local edits. Rebase those changes onto the
+			// committed state rather than publishing an older snapshot over them.
+			acceptState(mergeAiSettingsStates(state, createStoredState(memoryStore), merged));
 			lastPersistError = undefined;
 		})).catch((error) => {
 			lastPersistError = error ?? new Error("AI settings could not be saved");
@@ -225,10 +263,12 @@ export async function createTauriAppScopedAiSettingsStore({
 					try {
 						await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, next);
 						await appStore.save();
+						canonicalFileObserved = true;
 					} catch {
 						try {
 							await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, current);
 							await appStore.save();
+							canonicalFileObserved = true;
 						} catch {
 							throw new Error("AI settings rollback failed");
 						}

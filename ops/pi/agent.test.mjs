@@ -155,10 +155,79 @@ describe("Pi executor", () => {
     expect(await runTurn(input(), () => {}, { fetchImpl: async () => response(body) })).toEqual({ type: "error", kind: "provider-unavailable" });
   });
 
-  it.each([[401, "invalid-credential"], [403, "invalid-credential"], [404, "model-unavailable"], [429, "rate-limited"], [500, "provider-unavailable"]])("sanitizes HTTP %i errors without retries", async (status, kind) => {
+  it.each([[401, "invalid-credential"], [402, "invalid-credential"], [403, "invalid-credential"], [404, "model-unavailable"], [429, "rate-limited"], [500, "provider-unavailable"]])("sanitizes HTTP %i errors without retries", async (status, kind) => {
     const fetchImpl = vi.fn(async () => new Response("private provider details and test-key", { status }));
     expect(await runTurn(input(), () => {}, { fetchImpl })).toEqual({ type: "error", kind, status });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["zhipu-glm", "zhipu-glm-coding", "zai-glm", "zai-glm-coding"])("classifies only structured known provider codes for %s", async (servicePresetId) => {
+    for (const [code, kind] of [["1113", "invalid-credential"], [1214, "model-unavailable"]]) {
+      const events = [];
+      const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+        error: { code, message: "private provider details and test-key" },
+      }), { status: 400, headers: { "content-type": "application/json" } }));
+      const result = await runTurn({ ...input(), servicePresetId }, (event) => events.push(event), { fetchImpl });
+      expect(result).toEqual({ type: "error", kind, status: 400 });
+      expect(events).toEqual([]);
+      expect(JSON.stringify(result)).not.toContain("test-key");
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each([
+    { body: JSON.stringify({ error: { code: "1113" } }), servicePresetId: "custom-openai-compatible", status: 400 },
+    { body: JSON.stringify({ error: { code: "1214" } }), servicePresetId: undefined, status: 400 },
+    { body: JSON.stringify({ error: { code: "1113" } }), servicePresetId: "zhipu-glm", status: 500 },
+    { body: JSON.stringify({ error: { message: "余额不足，model test-key" } }), servicePresetId: "zhipu-glm", status: 400 },
+    { body: JSON.stringify({ error: { code: "9999" } }), servicePresetId: "zhipu-glm", status: 400 },
+    { body: 'private text {"error":{"code":"1113"}}', servicePresetId: "zhipu-glm", status: 400 },
+    { body: JSON.stringify({ error: { code: "1113", message: "x".repeat(9000) } }), servicePresetId: "zhipu-glm", status: 400 },
+  ])("does not infer a provider-specific kind from unrelated or partial evidence %#", async ({ body, servicePresetId, status }) => {
+    const fetchImpl = vi.fn(async () => new Response(body, { status, headers: { "content-type": "application/json" } }));
+    expect(await runTurn({ ...input(), ...(servicePresetId ? { servicePresetId } : {}) }, () => {}, { fetchImpl }))
+      .toEqual({ type: "error", kind: "provider-unavailable", status });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [400, { error: { param: "max_output_tokens", message: "private test-key" } }],
+    [422, { error: { param: "max_output_tokens" } }],
+    [400, { error: { message: "Unsupported parameter: max_output_tokens" } }],
+    [400, { error: "Unknown parameter: 'max_output_tokens'." }],
+  ])("preserves an explicit Responses output-budget rejection on HTTP %i", async (status, body) => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_output_tokens).toBe(16);
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    });
+    expect(await runTurn({ ...input(), apiFormat: "openai-responses", maxOutputTokens: 16 }, () => {}, { fetchImpl }))
+      .toEqual({ type: "error", kind: "unsupported-capability", status });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not classify a recognized error prefix when the body read fails", async () => {
+    let sent = false;
+    const fetchImpl = vi.fn(async () => new Response(new ReadableStream({
+      pull(controller) {
+        if (sent) { controller.error(new Error("private test-key transport failure")); return; }
+        sent = true;
+        controller.enqueue(new TextEncoder().encode('{"error":{"code":"1113"}}'));
+      },
+    }), { status: 400, headers: { "content-type": "application/json" } }));
+    expect(await runTurn({ ...input(), servicePresetId: "zhipu-glm" }, () => {}, { fetchImpl }))
+      .toEqual({ type: "error", kind: "provider-unavailable", status: 400 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { apiFormat: "openai-chat-completions", status: 400, body: { error: { param: "max_output_tokens" } } },
+    { apiFormat: "openai-responses", status: 400, body: { error: { param: "messages" } } },
+    { apiFormat: "openai-responses", status: 400, body: { error: { message: "Failure while logging max_output_tokens" } } },
+    { apiFormat: "openai-responses", status: 500, body: { error: { param: "max_output_tokens" } } },
+  ])("does not generalize a budget rejection beyond its route and explicit evidence %#", async ({ apiFormat, status, body }) => {
+    expect(await runTurn({ ...input(), apiFormat }, () => {}, {
+      fetchImpl: async () => new Response(JSON.stringify(body), { status }),
+    })).toEqual({ type: "error", kind: "provider-unavailable", status });
   });
 
   it("delivers the first delta before completion and aborts a silent response", async () => {

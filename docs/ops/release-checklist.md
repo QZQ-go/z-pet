@@ -1,7 +1,7 @@
 # 开源发行 Release Checklist
 
 > 维护人：qzq
-> 最后更新：2026-10-10（ZP-2026-0112：新增桌面发行与应用内更新硬门禁）
+> 最后更新：2026-10-26（ZP-2026-0093：Pi 随包运行时与完整扫描门禁；当前实测进度见任务）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
 ## 桌面 updater 发行门禁（ZP-2026-0112）
@@ -48,9 +48,10 @@ npm run release:manifests -- \
    npm run ops:ai-release-e2e
    ```
 
-   - 在隔离 identifier（`com.qzq.zpet.e2e`）+ 隔离 HOME 下，结合仅监听 `127.0.0.1` 的 loopback provider fixture（动态端口，无真实网络 / Key / 账单）运行六组动作：`fresh → configure → restart → cross-window → backup → cleanup`。
-   - 任何动作内的检查失败、编排层 fixture / secret 断言失败，脚本以非零码退出并输出 `release gate must block`；此时不得打 tag、不得发布安装包。
-   - 通过后把脱敏报告（`local/e2e/ai-release-e2e/<timestamp>/report.md`）的关键结论摘录进发布说明草稿：平台、版本 / commit、入口命令、通过的动作与检查数、未覆盖平台与剩余风险。报告与截图不入 Git。
+   - 在每次运行唯一的隔离 identifier + 隔离 HOME 下，结合仅监听 `127.0.0.1` 的 loopback provider fixture（动态端口，无真实网络 / Key / 账单）运行核心六组动作（完整运行还包含模型池四阶段与 connection-entry）：`fresh → configure → restart → cross-window → backup → cleanup`。
+   - macOS Apple Silicon 与 Windows x64 各跑一次当前工件；先校验随包 Node / Pi manifest、全部文件哈希和真实 worker ready。系统 Node、自定义运行时覆盖和源码资源回退不能作为通过证据。
+   - 任何动作内的检查失败、回执缺失 / 格式错误、进程异常、编排层 fixture / secret 断言失败或扫描不完整，脚本以非零码退出并输出 `release gate must block`；此时不得打 tag、不得发布安装包。
+   - 通过后把脱敏报告（`local/e2e/ai-release-e2e/<timestamp>/report.md`）的关键结论摘录进发布说明草稿：平台、版本 / commit、入口命令、通过的动作与检查数、未覆盖平台与剩余风险。原始报告与截图不入 Git；持久脱敏摘要可按 material 规则入库。
    - 覆盖矩阵与边界见 [ZP-2026-0093](../tasks/doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)；fixture 行为契约见 `ops/ai-loopback-provider-fixture.mjs` 与其测试。
 
 2. **既有持久化门禁**：
@@ -77,13 +78,13 @@ npm run release:manifests -- \
 ## 报告要求
 
 - 每次发行保留一份脱敏 E2E 报告（本地 `local/`，不入库），发布说明只引用结论摘要。
-- 报告必须记录：平台与架构、应用版本 / commit、入口命令、各动作状态、失败恢复路径、未覆盖平台 / 场景与剩余风险。
+- 报告必须记录：平台与架构、应用版本 / commit / dirty 状态、Pi SDK / Node / worker 协议与工件哈希、入口命令、各动作状态、失败恢复路径、逐 token 扫描完整性（含 WebView 持久网页存储）及唯一 credentials.json 排除项、未覆盖平台 / 场景与剩余风险。筛选运行最多为 partial-pass，不能作为完整门禁回执。
 - 任何 P0 场景失败：先修复再重跑全量门禁；不允许以单项重跑通过替代全量。
 
 ## 当前已知边界（发布说明需如实声明）
 
-- 发行 E2E 目前仅 macOS（AppLocalData 布局与权限路径）；Windows / Linux 桌面链路未在本门禁覆盖。
+- 2026-10-26 的 macOS Apple Silicon / Windows x64 当前 Pi 路线均已完整通过 11 动作；版本、工作区状态与剩余范围见[持久报告](../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。此回执不替代候选发行 commit 的重新构建与验收。Linux 不在官方发行安装包范围。
 - DComp 渲染模式按仓库约定不作为默认发行门禁。
-- 安装器级安装 → 卸载 → 重装链路未纳入本门禁（使用 debug 二进制 + 隔离 identifier）。
-- 聊天窗口 GUI 级键盘输入自动化未纳入（消息经真实 native streaming 命令发送）。
+- 安装器级安装 → 卸载 → 重装链路未纳入本门禁（使用隔离 debug .app / 独立 Windows 工件布局）。
+- 聊天窗口 GUI 级键盘输入自动化未纳入（消息经生产 DOM composer 与 Pi streaming 发送）。
 - 持久化加载超时 / 凭据文件权限失败 / 磁盘写入失败的实机注入由单元与 bootstrap 测试覆盖，未在桌面 E2E 注入。

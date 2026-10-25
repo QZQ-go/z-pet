@@ -168,11 +168,28 @@ export function validateRequest(value) {
   return value;
 }
 
-function errorKind(status) {
-  if (status === 401 || status === 403) return "invalid-credential";
+const ZHIPU_ERROR_PRESETS = new Set(["zhipu-glm", "zhipu-glm-coding", "zai-glm", "zai-glm-coding"]);
+
+function errorKind(status, body, route) {
+  if (status === 401 || status === 402 || status === 403) return "invalid-credential";
   if (status === 404) return "model-unavailable";
   if (status === 429) return "rate-limited";
   if (status === 408 || status === 504) return "request-timeout";
+  // Only a complete bounded JSON error envelope may refine an HTTP failure.
+  // Arbitrary prose or unrelated 400s must not guess a credential/model problem.
+  const error = body && typeof body === "object" && !Array.isArray(body) ? body.error : undefined;
+  const structured = error && typeof error === "object" && !Array.isArray(error) ? error : undefined;
+  if (status === 400 && ZHIPU_ERROR_PRESETS.has(route?.servicePresetId)) {
+    if (structured?.code === "1113" || structured?.code === 1113) return "invalid-credential";
+    if (structured?.code === "1214" || structured?.code === 1214) return "model-unavailable";
+  }
+  if ((status === 400 || status === 422) && route?.api === "openai-responses") {
+    const message = typeof error === "string" ? error : structured?.message;
+    const rejectsBudget = structured?.param === "max_output_tokens"
+      || (typeof message === "string" && message.length <= 512
+        && /^(?:unsupported|unknown|unrecognized) parameter:?\s*['"]?max_output_tokens['"]?\.?$/i.test(message.trim()));
+    if (rejectsBudget) return "unsupported-capability";
+  }
   return "provider-unavailable";
 }
 
@@ -226,6 +243,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const capture = typeof diagnostic === "function" && diagnostic.enabled !== false;
   const request = validateRequest(input);
   let status;
+  let responseFailureKind;
   let finalText = false;
   let failed = false;
   let failureReason;
@@ -339,11 +357,17 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     try {
       const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
       status = response.status;
+      responseFailureKind = undefined;
       diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
-      return boundedResponse(response, MAX_RESPONSE_BYTES, capture && !response.ok
-        ? (detail) => diagnose("provider.response.error_body", {
-          modelTurn: turn, status: response.status, responseHeaders: diagnosticResponseHeaders(response.headers), ...detail,
-        }) : undefined);
+      return boundedResponse(response, MAX_RESPONSE_BYTES, !response.ok
+        ? (detail) => {
+          // Reuse the 8 KiB stream tap; never clone or accumulate a second body.
+          // Partial/cancelled/oversized evidence cannot refine the public kind.
+          if (!detail.truncated && !detail.error) responseFailureKind = errorKind(response.status, detail.body, route);
+          if (capture) diagnose("provider.response.error_body", {
+            modelTurn: turn, status: response.status, responseHeaders: diagnosticResponseHeaders(response.headers), ...detail,
+          });
+        } : undefined);
     } catch (error) {
       diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
       throw error;
@@ -588,13 +612,13 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     await agent.prompt(messages.at(-1));
     if (failed || !finalText || signal?.aborted || agent.state.errorMessage) {
       diagnose("agent.failed", { reason: signal?.aborted ? "cancelled" : failureReason ?? (agent.state.errorMessage ? "sdk-error" : "missing-final-text"), modelTurns, status, errorMessage: agent.state.errorMessage });
-      return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
+      return { type: "error", kind: responseFailureKind ?? errorKind(status), ...(status >= 400 ? { status } : {}) };
     }
     diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls, appToolCalls });
     return { type: "completed" };
   } catch (error) {
     diagnose("agent.exception", { modelTurns, status, error });
-    return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
+    return { type: "error", kind: responseFailureKind ?? errorKind(status), ...(status >= 400 ? { status } : {}) };
   } finally {
     signal?.removeEventListener("abort", abort);
     agent.abort();

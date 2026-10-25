@@ -22,6 +22,7 @@
     "core:window:allow-set-position",
     "core:window:allow-set-size",
     "store:allow-load",
+    "store:allow-reload",
     "store:allow-get",
     "store:allow-set",
     "store:allow-save"

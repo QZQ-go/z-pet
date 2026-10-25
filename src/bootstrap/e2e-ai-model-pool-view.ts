@@ -3,12 +3,14 @@ import { listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type { AiCredentialStore } from '../ai/ai-credential-store';
 import type { AiSettingsConfiguration, AiSettingsStore } from '../ai/ai-settings-store';
+import { isAiChatErrorKind } from '../ai/ai-chat-events';
 import { hasEnabledAiChatModel } from '../ai/ai-first-run-setup';
 
 const SERVICE_NAME = 'zpet-e2e-model-pool';
 const PRIMARY = 'loopback-primary';
 const SECONDARY = 'loopback-secondary';
-const TOKEN = 'zpet-e2e-loopback-token';
+// Construct only the synthetic fixture input at runtime, outside V8 code cache.
+const TOKEN = ['zpet', 'e2e', 'loopback', 'token'].join('-');
 const TIMEOUT = 60_000;
 const READY_EVENT = 'z-pet://e2e/connection-entry-ready';
 const COMMAND_EVENT = 'z-pet://e2e/connection-entry-command';
@@ -16,10 +18,11 @@ const RESULT_EVENT = 'z-pet://e2e/connection-entry-result';
 
 type Check = { id: string; ok: boolean; expected?: string | number | boolean; actual?: string | number | boolean };
 
-async function waitFor<T>(read: () => T | Promise<T>, ready: (value: T) => boolean, label: string): Promise<T> {
+async function waitFor<T>(read: () => T | Promise<T>, ready: (value: T) => boolean, label: string, observe?: () => void): Promise<T> {
 	const deadline = Date.now() + TIMEOUT;
 	while (Date.now() < deadline) {
 		const value = await read();
+		observe?.();
 		if (ready(value)) return value;
 		await new Promise<void>((resolve) => setTimeout(resolve, 80));
 	}
@@ -89,12 +92,16 @@ function addManualModel(root: HTMLElement, modelId: string, retainedModels: stri
 	}
 }
 
-function eventOnce<T>(name: string): Promise<T> {
-	return new Promise((resolve, reject) => {
-		let stop: (() => void) | undefined;
-		const timer = setTimeout(() => { stop?.(); reject(new Error(`model pool E2E event timed out: ${name}`)); }, TIMEOUT);
-		void listen<T>(name, (event) => { clearTimeout(timer); stop?.(); resolve(event.payload); }).then((unlisten) => { stop = unlisten; });
-	});
+async function eventOnce<T>(name: string, timeout = TIMEOUT): Promise<{ result: Promise<T> }> {
+	let resolveResult!: (value: T) => void;
+	let rejectResult!: (reason: Error) => void;
+	const result = new Promise<T>((resolve, reject) => { resolveResult = resolve; rejectResult = reject; });
+	let stop: (() => void) | undefined;
+	const timer = setTimeout(() => { stop?.(); rejectResult(new Error("model pool E2E event timed out: " + name)); }, timeout);
+	try {
+		stop = await listen<T>(name, (event) => { clearTimeout(timer); stop?.(); resolveResult(event.payload); });
+	} catch (error) { clearTimeout(timer); throw error; }
+	return { result };
 }
 
 /** Exercises the production renderer; only reads canonical state for assertions. */
@@ -106,6 +113,25 @@ export async function runAiModelPoolE2e(
 	fixtureBase: string,
 ): Promise<void> {
 	const checks: Check[] = [];
+	// Only retain known application-owned feedback, never arbitrary toast text,
+	// form values or credential input. Toasts disappear before the timeout.
+	const feedback = new Set<string>();
+	const saveFeedback = new Map([
+		['配置无法保存', 'save-validation-failed'],
+		['AI 配置未能写入本机磁盘', 'save-persistence-failed'],
+		['AI 配置保存失败', 'save-failed'],
+		['AI 配置已保存', 'save-completed'],
+	]);
+	const observeSaveFeedback = (): void => {
+		for (const title of root.querySelectorAll<HTMLElement>('[data-console-toast-item] .pet-console-toast__title')) {
+			const code = saveFeedback.get(title.textContent?.trim() ?? '');
+			if (code) feedback.add(code);
+		}
+		for (const field of ['credential', 'baseURL', 'modelId']) {
+			const message = root.querySelector<HTMLElement>(`[data-ai-field-feedback="${field}"]`);
+			if (message && !message.closest('[hidden]') && message.textContent?.trim()) feedback.add(`field-feedback:${field}`);
+		}
+	};
 	const equal = (id: string, expected: string | number | boolean, actual: string | number | boolean): void => {
 		checks.push({ id, ok: expected === actual, expected, actual });
 	};
@@ -136,7 +162,7 @@ export async function runAiModelPoolE2e(
 			choose(root, 'apiFormat', 'openai-chat-completions');
 			addManualModel(root, SECONDARY, []);
 			click(root, '[data-ai-configuration-save]');
-			await waitFor(() => root.querySelector('[data-ai-settings-dialog]'), (dialog) => !dialog, 'only-save completion');
+			await waitFor(() => root.querySelector('[data-ai-settings-dialog]'), (dialog) => !dialog, 'only-save completion', observeSaveFeedback);
 			await store.flush?.();
 			const saved = service(store);
 			equal('pool:first-add-saved-one-service', 1, store.getConfigurations().length);
@@ -153,7 +179,9 @@ export async function runAiModelPoolE2e(
 			equal('pool:reuse-does-not-require-key', '', root.querySelector<HTMLInputElement>('[data-ai-credential-input]')?.value ?? '');
 			addManualModel(root, PRIMARY, [SECONDARY]);
 			click(root, '[data-ai-configuration-test-save]');
-			await waitFor(() => service(store), (saved) => saved?.modelTests?.some((record) => record.modelId === PRIMARY && record.ok) === true, 'save and verify completion');
+			const verified = await waitFor(() => service(store)?.modelTests?.find((record) => record.modelId === PRIMARY), (record) => Boolean(record), 'save and verify completion', observeSaveFeedback);
+			equal('pool:added-model-verification-succeeded', true, verified?.ok === true);
+			if (!verified?.ok) throw new Error('model pool verification failed: ' + (isAiChatErrorKind(verified?.errorKind) ? verified.errorKind : 'unknown'));
 			await waitFor(() => root.querySelector('[data-ai-settings-dialog]'), (dialog) => !dialog, 'verify editor completion');
 			await store.flush?.();
 			const saved = service(store)!;
@@ -167,14 +195,14 @@ export async function runAiModelPoolE2e(
 			defaultModel.dispatchEvent(new Event('change', { bubbles: true }));
 			await store.flush?.();
 			equal('pool:explicit-default-is-primary', PRIMARY, store.getDefaultChatModel()?.modelId ?? '');
-			const ready = eventOnce(READY_EVENT);
+			const ready = await eventOnce(READY_EVENT);
 			modelAction(root, saved.id, SECONDARY, 'chat');
-			await ready;
+			await ready.result;
 			chat = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
 			if (!chat) throw new Error('model pool chat entry did not open the native WebView');
-			const response = eventOnce<{ id: string; configurationId: string; modelId: string; messageCount: number; replyCompleted: boolean; menuOpen: boolean; error?: string }>(RESULT_EVENT);
+			const response = await eventOnce<{ id: string; configurationId: string; modelId: string; messageCount: number; replyCompleted: boolean; menuOpen: boolean; error?: string }>(RESULT_EVENT, TIMEOUT + 5_000);
 			await chat.emit(COMMAND_EVENT, { id: 'pool-first-send', action: 'send', configurationId: saved.id, modelId: SECONDARY });
-			const sent = await response;
+			const sent = await response.result;
 			if (sent.error) throw new Error(sent.error);
 			equal('pool:chat-exact-service', saved.id, sent.configurationId);
 			equal('pool:chat-exact-model', SECONDARY, sent.modelId);
@@ -213,7 +241,7 @@ export async function runAiModelPoolE2e(
 			click(root, `[data-ai-saved-service-choose="${saved.id}"]`);
 			addManualModel(root, PRIMARY, []);
 			click(root, '[data-ai-configuration-save]');
-			await waitFor(() => root.querySelector('[data-ai-settings-dialog]'), (dialog) => !dialog, 'readd only-save completion');
+			await waitFor(() => root.querySelector('[data-ai-settings-dialog]'), (dialog) => !dialog, 'readd only-save completion', observeSaveFeedback);
 			await store.flush?.();
 			equal('pool:explicit-readd-only-one-member', PRIMARY, members(service(store)).join(','));
 			equal('pool:explicit-readd-reuses-saved-service', 1, store.getConfigurations().length);
@@ -228,8 +256,16 @@ export async function runAiModelPoolE2e(
 		unmount = undefined;
 		await invoke('e2e_report_result', { payload: JSON.stringify({ status: `${action}-${checks.every((check) => check.ok) ? 'ok' : 'failed'}`, operation: action, checks }) });
 	} catch (error) {
+		observeSaveFeedback();
+		const facts = {
+			dialogOpen: Boolean(root.querySelector('[data-ai-settings-dialog]')),
+			formPending: root.querySelector('[data-ai-settings-form]')?.getAttribute('aria-busy') === 'true',
+			serviceCount: store.getConfigurations().length,
+			modelRowCount: root.querySelectorAll('[data-ai-model-row]').length,
+			saveFeedback: [...feedback].join(','),
+		};
 		try { await chat?.close(); } catch { /* The window may already be closing. */ }
 		unmount?.();
-		await invoke('e2e_report_result', { payload: JSON.stringify({ status: `${action}-error`, operation: action, checks, error: error instanceof Error ? error.message : String(error) }) });
+		await invoke('e2e_report_result', { payload: JSON.stringify({ status: `${action}-error`, operation: action, checks, facts, error: error instanceof Error ? error.message : String(error) }) });
 	}
 }

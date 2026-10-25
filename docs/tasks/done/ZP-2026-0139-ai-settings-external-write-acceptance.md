@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 设置外部写入接纳与信号式重载
 Owner: qzq
 Created: 2026-10-23
-Updated: 2026-10-24
+Updated: 2026-10-26
 Scope: ai-settings, persistence, tauri-shell, agent-operation
 Source: 2026-10-23 事故：Agent 写入 ai-settings.json 的连接被运行中实例的内存状态整块覆盖；同日调研 OpenBitFun 配置语义后由维护者裁决范围
 Related: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086
@@ -14,6 +14,8 @@ Related: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086
 ## 当前交接摘要
 
 2026-10-23 维护者确认范围为「地基 + 信号式 reload」：①写入前重读磁盘并把本次变更重放到磁盘版本上（消灭被吞）；②打开 AI 设置页时重读；③新增 `--reload-ai-settings` 信号，让外部进程（Agent 脚本）能要求运行中的实例重读设置。**不做文件监听**（不引入 notify 依赖）。实现完成，2026-10-24 双进程实测通过（见证据）。
+
+2026-10-26 后续回归修复由 [ZP-2026-0093](../doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 承接：补真实窗口 reload 权限、严格初读 / 首次保存和写队列旧结果覆盖新修改问题，双平台 11 动作已通过。当前实现语义以 [AI 配置架构](../../architecture/ai/ai-provider-configuration.done.md) 为准；本任务历史回执不扩展为这些新修复的验收。
 
 ## 目标
 
@@ -32,7 +34,7 @@ Related: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086
 
 调研结论（2026-10-23，OpenBitFun `GCWing/OpenBitFun` main@3c4ca28 = 1.0.7）：OpenBitFun **也没有**做运行期外部写入接纳——它同样是启动读一次进内存、保存前不重读磁盘、无 app.json 文件监听。它让"开着也能配 key"靠的是另外三条通道：Agent 走应用内 config API（`set_config` 带 `expectedModels` 快照）、显式 `reload_config` 命令（云同步/peer 设备/后端流程触发，无用户按钮）、安装器 `installer-config-handoff.json` 预置通道。本任务取其中可复用的两条精神：**显式 reload 通道**与**写入不覆盖外部改动**，但不复制它的"Agent 写应用内 API"那条（z-pet 没有等价的 Agent 常驻进程）。
 
-## 当前事实与入口
+## 实施前问题与入口（历史，2026-10-23）
 
 - `src/ai/ai-settings-persistence.ts`：桌面设置 store。`persistBestEffort()` 目前是"以内存快照整块写 `state` key"，这是被吞的直接原因。
 - 底层 `@tauri-apps/plugin-store` 2.4.2：整文件内存缓存、`save()` 用整个缓存覆盖写文件、文件只在创建 store 时读一次、`store://change` 只在进程内 set/delete 时发；JS 侧 `reload({ ignoreDefaults: true })` 可用（`node_modules/@tauri-apps/plugin-store/dist-js/index.d.ts:92`），此前从未被调用。

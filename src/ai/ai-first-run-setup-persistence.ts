@@ -50,6 +50,14 @@ async function loadDefaultTauriStore(
 	return load(path, options)
 }
 
+function isMissingNativeStoreFile(error: unknown): boolean {
+	// plugin-store serializes Rust IO errors as plain strings. Other failures,
+	// including a missing Windows parent (os error 3), are not fresh records.
+	return typeof error === "string"
+		&& !/^Failed to (?:deserialize|serialize) store\./.test(error)
+		&& /^[^\r\n]+ \(os error 2\)$/.test(error)
+}
+
 function createRecordStoreApi(
 	readRecord: () => AiFirstRunSetupRecord,
 	writeRecord: (record: AiFirstRunSetupRecord) => void,
@@ -78,7 +86,31 @@ export async function createTauriAppScopedAiFirstRunSetupRecordStore({
 		defaults: {},
 		autoSave: false,
 	})
-	const stored = await appStore.get<unknown>(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY)
+	let canonicalFileObserved = false
+	let initiallyAbsent = false
+	async function reloadCanonical(allowInitialMissing = false): Promise<boolean> {
+		if (!appStore.reload) return true
+		try {
+			await appStore.reload({ ignoreDefaults: true })
+			canonicalFileObserved = true
+			return true
+		} catch (error) {
+			if (!canonicalFileObserved && isMissingNativeStoreFile(error)
+				&& (initiallyAbsent || (allowInitialMissing
+					&& await appStore.get<unknown>(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY) === undefined
+					&& await appStore.get<unknown>("state") === undefined))) {
+				initiallyAbsent = true
+				return false
+			}
+			throw error
+		}
+	}
+	// Initial plugin load ignores IO/JSON errors. Verify disk before treating
+	// the cache as a record; the default record factory remains fail-open.
+	const stored = await withAiSettingsFileLock(async () => {
+		const present = await reloadCanonical(true)
+		return present ? appStore.get<unknown>(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY) : undefined
+	})
 	let record = sanitizeAiFirstRunSetupRecord(stored)
 
 	return createRecordStoreApi(
@@ -89,9 +121,10 @@ export async function createTauriAppScopedAiFirstRunSetupRecordStore({
 				// ZP-2026-0139：先重读再写。plugin-store 的 save() 用整个内存缓存
 				// 覆盖文件，缓存里没有的 key（例如 Agent 刚写入的 `state`）会被抹掉；
 				// 重读让本模块只改动自己负责的 key。
-				await appStore.reload?.({ ignoreDefaults: true })
+				await reloadCanonical()
 				await appStore.set(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY, record)
 				await appStore.save()
+				canonicalFileObserved = true
 			}).catch(() => undefined)
 		},
 	)

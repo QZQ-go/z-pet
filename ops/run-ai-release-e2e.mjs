@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 // ZP-2026-0093：AI 模型配置开源发行 E2E 门禁（编排脚本）。
 //
-// 在隔离 identifier（com.qzq.zpet.e2e，与 preferences / persistence e2e 共用
-// 隔离 AppLocalData 但各自清理）+ 隔离 HOME 下，结合本机 loopback provider
+// 在隔离 identifier（每次运行唯一）+ 隔离 HOME 下，结合本机 loopback provider
 // fixture（ops/ai-loopback-provider-fixture.mjs，仅 127.0.0.1、动态端口）多次
-// 启动 debug 二进制，覆盖发行矩阵：
+// 启动含私有 Node / Pi worker 的隔离 debug 应用工件，覆盖发行矩阵：
 //   1. fresh      全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked。
 //      model-pool-* 真实添加 / 仅保存 / 保存验证 / 精确模型聊天；冷启动删除
 //                   最后模型，再次冷启动确认空池并复用服务重新添加。
@@ -26,10 +25,12 @@
 // 用法：npm run ops:ai-release-e2e
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, platform, release, arch } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
+import { inspectAiReleaseRuntime } from "./ai-release-runtime.mjs";
 import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
 import {
 	AI_LOOPBACK_FIXTURE_SECRET_TOKENS,
@@ -40,20 +41,22 @@ import {
 // cargo 不在默认 PATH 时（常见安装位置）补上，避免 tauri CLI 找不到工具链。
 const cargoBin = join(homedir(), ".cargo", "bin");
 if (cargoBin && !process.env.PATH?.includes(cargoBin)) {
-	process.env.PATH = `${cargoBin}:${process.env.PATH ?? ""}`;
+	process.env.PATH = `${cargoBin}${delimiter}${process.env.PATH ?? ""}`;
 }
 
-const REPO_ROOT = resolve(new URL(".", import.meta.url).pathname, "..");
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TAURI_CONF = join(REPO_ROOT, "src-tauri", "tauri.conf.json");
-const E2E_IDENTIFIER = "com.qzq.zpet.e2e";
-const E2E_APP_DATA = join(homedir(), "Library", "Application Support", E2E_IDENTIFIER);
+const E2E_IDENTIFIER = "com.qzq.zpet.ai-release-" + Date.now();
 const CARGO_TARGET_DIR = process.env.CARGO_TARGET_DIR
 	? resolve(REPO_ROOT, process.env.CARGO_TARGET_DIR)
 	: join(REPO_ROOT, "src-tauri", "target");
-const DEBUG_BINARY = join(CARGO_TARGET_DIR, "debug", "z-pet");
+const DEBUG_BINARY = join(CARGO_TARGET_DIR, "debug", platform() === "win32" ? "z-pet.exe" : "z-pet");
 const RESULT_PREFIX = "ZPET_E2E_RESULT:";
 const BUILD_TIMEOUT_MS = 15 * 60 * 1000;
 const RUN_TIMEOUT_MS = 240_000;
+const PROCESS_CLEANUP_GRACE_MS = 2_000;
+const activeChildren = new Set();
+const childTerminations = new WeakMap();
 const REPORT_ROOT = join(REPO_ROOT, "local", "e2e", "ai-release-e2e");
 /** 发行 E2E 的 app 动作顺序；fresh 必须先于 configure，restart 依赖 configure。 */
 export const AI_RELEASE_E2E_ACTIONS = [
@@ -61,94 +64,173 @@ export const AI_RELEASE_E2E_ACTIONS = [
 	"configure", "restart", "cross-window", "backup", "connection-entry", "cleanup",
 ];
 
+export function createAiReleaseTemporaryDirectory(prefix, base = tmpdir()) {
+	return realpathSync(mkdtempSync(join(base, prefix)));
+}
+
+export function prepareAiReleaseProfile(home, targetPlatform = platform()) {
+	if (targetPlatform !== "win32") return;
+	// SHGetKnownFolderPath verifies user-level roots. A real logged-in profile
+	// already has these; the app-specific identifier directory remains absent.
+	for (const kind of ["Roaming", "Local"]) mkdirSync(join(home, "AppData", kind), { recursive: true });
+}
+
+function redactFixtureSecrets(value) {
+	let text = String(value);
+	for (const token of AI_LOOPBACK_FIXTURE_SECRET_TOKENS) text = text.replaceAll(token.value, "[fixture-token-redacted]");
+	return text;
+}
+
 function log(message) {
+	message = redactFixtureSecrets(message);
 	console.log(`[ai-release-e2e] ${message}`);
 }
 
-function run(command, args, options = {}) {
+export async function run(command, args, options = {}) {
 	return new Promise((resolveRun, rejectRun) => {
-		const child = spawn(command, args, {
-			cwd: REPO_ROOT,
-			stdio: ["ignore", "pipe", "pipe"],
-			env: { ...process.env, ...options.env },
-		});
-		let stdout = "";
-		let stderr = "";
+		const child = (options.spawnProcess ?? spawn)(command, args, { cwd: REPO_ROOT, stdio: ["ignore", "pipe", "pipe"],
+			env: { ...process.env, ...options.env }, detached: platform() !== "win32", windowsHide: true });
+		activeChildren.add(child);
+		let stdout = "", stderr = "", timedOut = false, settled = false;
+		const settle = (code, error) => {
+			if (settled) return;
+			settled = true; clearTimeout(timer); activeChildren.delete(child);
+			if (error) rejectRun(error);
+			else if (!timedOut && (code === 0 || options.acceptAnyExit)) resolveRun({ stdout, stderr });
+			else rejectRun(new Error("command failed (" + (timedOut ? "timeout" : code) + "): " + command + "\n" + stdout.slice(-2000) + "\n" + stderr.slice(-2000)));
+		};
 		const timer = setTimeout(() => {
-			child.kill("SIGKILL");
-			rejectRun(new Error(`command timed out: ${command} ${args.join(" ")}`));
+			timedOut = true;
+			void killProcessGroup(child, options.killOptions).then(() => settle(child.exitCode), () => settle(child.exitCode));
 		}, options.timeoutMs ?? RUN_TIMEOUT_MS);
-		child.stdout.on("data", (chunk) => { stdout += chunk; });
-		child.stderr.on("data", (chunk) => { stderr += chunk; });
-		child.on("error", (error) => {
-			clearTimeout(timer);
-			rejectRun(error);
-		});
-		child.on("close", (code) => {
-			clearTimeout(timer);
-			if (code === 0 || options.acceptAnyExit) {
-				resolveRun({ stdout, stderr });
-			} else {
-				rejectRun(new Error(`command failed (${code}): ${command} ${args.join(" ")}\n${stdout.slice(-2000)}\n${stderr.slice(-2000)}`));
-			}
-		});
+		child.stdout.setEncoding("utf8"); child.stderr.setEncoding("utf8");
+		child.stdout.on("data", (chunk) => { stdout = (stdout + chunk).slice(-4 * 1024 * 1024); });
+		child.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-4 * 1024 * 1024); });
+		child.on("error", (error) => settle(undefined, error));
+		child.on("close", (code) => settle(code));
 	});
 }
 
-function killProcessGroup(child) {
-	try {
-		process.kill(-child.pid, "SIGTERM");
-	} catch {
-		child.kill("SIGTERM");
+export function createAiReleaseEnvironment(home, fixtureOrigin, action, resultFile, parent = process.env, targetPlatform = platform()) {
+	const env = { ...parent, HOME: home, ZPET_AI_PERSISTENCE_E2E: "1",
+		ZPET_AI_PERSISTENCE_E2E_ACTION: action, ZPET_AI_E2E_FIXTURE_BASE: fixtureOrigin,
+		ZPET_E2E_EXIT: "1", ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: "off",
+		NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost",
+	};
+	for (const name of Object.keys(env)) {
+		if (/^(?:ZPET_PI_|ZPET_AI_BACKEND$|NODE_OPTIONS$|NODE_PATH$|(?:https?|all)_proxy$)/i.test(name)
+			|| /(?:_API_KEY|_ACCESS_TOKEN|_AUTH_TOKEN|_OAUTH_TOKEN|_APPLICATION_CREDENTIALS)$/i.test(name)
+			|| /^(?:VITE_ZPET_(?:NATIVE_SURFACE|DCOMP)|ZPET_DCOMP)/.test(name)) delete env[name];
 	}
+	if (targetPlatform === "win32") {
+		env.USERPROFILE = home;
+		env.APPDATA = join(home, "AppData", "Roaming");
+		env.LOCALAPPDATA = join(home, "AppData", "Local");
+		env.WEBVIEW2_USER_DATA_FOLDER = join(home, "webview2");
+	} else {
+		env.PATH = "/usr/bin:/bin";
+	}
+	return env;
 }
 
-/** 启动一次 E2E app 进程并捕获全部 ZPET_E2E_RESULT 行（可能多行）。 */
-function runE2eBinary(action, e2eHome, fixtureOrigin) {
-	const env = {
-		ZPET_AI_PERSISTENCE_E2E: "1",
-		ZPET_AI_PERSISTENCE_E2E_ACTION: action,
-		ZPET_AI_E2E_FIXTURE_BASE: fixtureOrigin,
-		ZPET_E2E_EXIT: "1",
-		// 发行 E2E 固定 native / genai 路线，避免 Pi 资源自检差异引入非确定性。
-		ZPET_AI_BACKEND: "native",
-		HOME: e2eHome,
-	};
-	return new Promise((resolveRun, rejectRun) => {
-		const results = [];
-		let stdout = "";
-		const child = spawn(DEBUG_BINARY, [], {
-			cwd: REPO_ROOT,
-			stdio: ["ignore", "pipe", "pipe"],
-			env: { ...process.env, ...env },
-		});
-		const timer = setTimeout(() => {
-			killProcessGroup(child);
-			rejectRun(new Error(`e2e run timed out: action=${action}`));
-		}, RUN_TIMEOUT_MS);
-		child.stdout.on("data", (chunk) => {
-			stdout += chunk;
-			for (const line of String(chunk).split("\n")) {
-				const marker = line.indexOf(RESULT_PREFIX);
-				if (marker >= 0) {
-					try {
-						results.push(JSON.parse(line.slice(marker + RESULT_PREFIX.length).trim()));
-					} catch {
-						// 结果行解析失败时跳过，最终按结果数断言。
-					}
+export function parseAiReleaseResult(stdout, resultFile) {
+	const frames = [];
+	let malformed = false;
+	for (const line of stdout.split(/\r?\n/)) {
+		const marker = line.indexOf(RESULT_PREFIX);
+		if (marker < 0) continue;
+		try { frames.push(JSON.parse(line.slice(marker + RESULT_PREFIX.length).trim())); } catch { malformed = true; }
+	}
+	let fileFrame;
+	if (resultFile && existsSync(resultFile)) {
+		try { fileFrame = JSON.parse(readFileSync(resultFile, "utf8")); } catch { malformed = true; }
+	}
+	const mainFrames = frames.filter((frame) => frame?.operation !== "observe" && !String(frame?.status).startsWith("observe-"));
+	const agrees = !mainFrames.length || fileFrame === undefined || JSON.stringify(mainFrames[0]) === JSON.stringify(fileFrame);
+	const result = !malformed && agrees && mainFrames.length <= 1 && fileFrame?.operation !== "observe" && !String(fileFrame?.status).startsWith("observe-") ? (mainFrames[0] ?? fileFrame) : undefined;
+	const valid = !!result && typeof result === "object" && !Array.isArray(result)
+		&& typeof result.operation === "string" && typeof result.status === "string"
+		&& Array.isArray(result.checks) && result.checks.length > 0
+		&& result.checks.every((check) => check && typeof check.id === "string" && typeof check.ok === "boolean");
+	return { result, valid, frames };
+}
+
+export function killProcessGroup(child, {
+	targetPlatform = platform(), spawnKill = spawn, killGroup = (pid, signal) => process.kill(pid, signal),
+	graceMs = PROCESS_CLEANUP_GRACE_MS,
+} = {}) {
+	if (!child.pid) return Promise.resolve({ closed: true, cleanupTimedOut: false });
+	if (childTerminations.has(child)) return childTerminations.get(child);
+	const termination = new Promise((resolveKill) => {
+		let closed = false, killerClosed = targetPlatform !== "win32", settled = false, killer;
+		const tryKill = (processToKill, signal = "SIGKILL") => { try { processToKill.kill(signal); } catch {} };
+		const finish = (cleanupTimedOut) => {
+			if (settled) return;
+			settled = true; clearTimeout(timer);
+			child.removeListener("close", onClose);
+			if (cleanupTimedOut) {
+				if (killer && !killerClosed) { tryKill(killer); killer.unref(); }
+				if (!closed) {
+					// exitCode is insufficient: descendants can retain inherited pipes.
+					// Detach only this invocation's handles; never kill by process name.
+					tryKill(child);
+					child.stdout?.destroy(); child.stderr?.destroy(); child.unref();
 				}
 			}
+			resolveKill({ closed, cleanupTimedOut });
+		};
+		const maybeFinish = () => { if (closed && killerClosed) finish(false); };
+		const onClose = () => { closed = true; maybeFinish(); };
+		// One deadline covers both taskkill and target close, including exited parents.
+		const timer = setTimeout(() => finish(true), graceMs);
+		child.once("close", onClose);
+		if (targetPlatform === "win32") {
+			try {
+				killer = spawnKill("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+				killer.on("error", () => { if (!settled) { killerClosed = true; tryKill(child); maybeFinish(); } });
+				killer.once("close", () => { killerClosed = true; maybeFinish(); });
+			} catch { killerClosed = true; tryKill(child); maybeFinish(); }
+		} else {
+			try { killGroup(-child.pid, "SIGKILL"); } catch { tryKill(child); }
+		}
+	});
+	childTerminations.set(child, termination);
+	return termination;
+}
+
+/** Parse complete stdout after exit, retaining UTF-8 and JSON across chunks. */
+export function runE2eBinary(binary, action, e2eHome, fixtureOrigin, resultFile, options = {}) {
+	return new Promise((resolveRun, rejectRun) => {
+		let stdout = "", stderr = "", bytes = 0, overflow = false, timedOut = false, settled = false, terminating = false;
+		const child = (options.spawnProcess ?? spawn)(binary, [], {
+			cwd: dirname(binary), stdio: ["ignore", "pipe", "pipe"],
+			env: createAiReleaseEnvironment(e2eHome, fixtureOrigin, action, resultFile),
+			detached: platform() !== "win32", windowsHide: true,
 		});
-		let stderr = "";
-		child.stderr.on("data", (chunk) => { stderr += chunk; });
-		child.on("error", (error) => {
-			clearTimeout(timer);
-			rejectRun(error);
-		});
-		child.on("close", () => {
-			clearTimeout(timer);
-			resolveRun({ results, stdout, stderr });
-		});
+		activeChildren.add(child);
+		const settle = (exitCode, error) => {
+			if (settled) return;
+			settled = true; activeChildren.delete(child); clearTimeout(timer);
+			if (error) rejectRun(error);
+			else resolveRun({ ...parseAiReleaseResult(stdout, resultFile), stdout, stderr, exitCode, timedOut, overflow });
+		};
+		const terminate = () => {
+			if (terminating || settled) return;
+			terminating = true; clearTimeout(timer);
+			void killProcessGroup(child, options.killOptions).then(() => settle(child.exitCode), () => settle(child.exitCode));
+		};
+		const timer = setTimeout(() => { timedOut = true; terminate(); }, options.timeoutMs ?? RUN_TIMEOUT_MS);
+		const capture = (kind, chunk) => {
+			if (settled || terminating) return;
+			bytes += Buffer.byteLength(chunk);
+			if (bytes > 16 * 1024 * 1024) { overflow = true; terminate(); return; }
+			if (kind === "stdout") stdout += chunk; else stderr += chunk;
+		};
+		child.stdout.setEncoding("utf8"); child.stderr.setEncoding("utf8");
+		child.stdout.on("data", (chunk) => capture("stdout", chunk));
+		child.stderr.on("data", (chunk) => capture("stderr", chunk));
+		child.on("error", (error) => settle(undefined, error));
+		child.on("close", (exitCode) => settle(exitCode));
 	});
 }
 
@@ -162,31 +244,73 @@ function assertCheck(checks, id, ok, expected, actual) {
 	return ok;
 }
 
-function collectFilesRecursively(root, files = [], depth = 0) {
-	if (depth > 8) {
-		return files;
-	}
-	let entries;
-	try {
-		entries = readdirSync(root, { withFileTypes: true });
-	} catch {
-		return files;
-	}
-	for (const entry of entries) {
-		const entryPath = join(root, entry.name);
-		if (entry.isDirectory()) {
-			collectFilesRecursively(entryPath, files, depth + 1);
-		} else if (entry.isFile()) {
-			try {
-				if (statSync(entryPath).size <= 8 * 1024 * 1024) {
-					files.push(entryPath);
-				}
-			} catch {
-				// 不可读文件跳过扫描。
+export function scanAiReleaseSecrets(roots, credentialsFile, tokens = AI_LOOPBACK_FIXTURE_SECRET_TOKENS, targetPlatform = platform()) {
+	const summary = { complete: true, filesScanned: 0, bytesScanned: 0, skipped: [], errors: [], leaks: [] };
+	const visited = new Set();
+	const patterns = tokens.flatMap((token) => ["utf8", "utf16le"].map((encoding) => ({ id: token.id, bytes: Buffer.from(token.value, encoding) })));
+	const overlap = Math.max(...patterns.map((pattern) => pattern.bytes.length), 1) - 1;
+	function visit(file, root, label) {
+		const resolved = resolve(file);
+		if (visited.has(resolved)) return;
+		visited.add(resolved);
+		const display = label + "/" + relative(root, file).split("\\").join("/");
+		if (resolved === resolve(credentialsFile)) { summary.skipped.push({ path: display, reason: "credential-store" }); return; }
+		try {
+			const info = lstatSync(file);
+			if (info.isSymbolicLink()) {
+				const suffix = "/AppData/Local/Microsoft/Windows/INetCache/Content.IE5";
+				if (targetPlatform !== "win32" || !resolved.split("\\").join("/").endsWith(suffix)) throw new Error("symlink-not-scanned");
+				const expectedTarget = join(dirname(resolved), "IE");
+				const actualTarget = realpathSync(resolved);
+				if (actualTarget !== expectedTarget || realpathSync(expectedTarget) !== expectedTarget
+					|| !lstatSync(expectedTarget).isDirectory() || lstatSync(expectedTarget).isSymbolicLink()
+					|| relative(root, actualTarget).startsWith("..") || resolve(actualTarget) === resolve(credentialsFile)) throw new Error("unsafe-cache-alias");
+				// Windows' compatibility junction denies directory enumeration; its
+				// verified same-profile target is scanned normally and deduplicated.
+				visit(actualTarget, root, label);
+				return;
 			}
-		}
+			if (info.isDirectory()) { for (const name of readdirSync(file)) visit(join(file, name), root, label); return; }
+			if (!info.isFile()) throw new Error("unsupported-file");
+			const descriptor = openSync(file, "r");
+			const buffer = Buffer.alloc(64 * 1024);
+			let tail = Buffer.alloc(0);
+			const found = new Set();
+			try {
+				for (;;) {
+					const size = readSync(descriptor, buffer, 0, buffer.length, null);
+					if (!size) break;
+					summary.bytesScanned += size;
+					const chunk = Buffer.concat([tail, buffer.subarray(0, size)]);
+					for (const pattern of patterns) if (chunk.includes(pattern.bytes)) found.add(pattern.id);
+					tail = Buffer.from(chunk.subarray(Math.max(0, chunk.length - overlap)));
+				}
+			} finally { closeSync(descriptor); }
+			summary.filesScanned++;
+			for (const tokenId of found) summary.leaks.push({ path: display, tokenId });
+		} catch { summary.complete = false; summary.errors.push(display); }
 	}
-	return files;
+	for (const [index, root] of roots.entries()) {
+		try { lstatSync(root); visit(root, root, "<isolated-" + index + ">"); }
+		catch (error) { if (error.code !== "ENOENT") { summary.complete = false; summary.errors.push("<isolated-" + index + ">"); } }
+	}
+	return summary;
+}
+
+export async function scanAiReleaseSecretsWhenSettled(roots, credentialsFile, {
+	scan = scanAiReleaseSecrets,
+	wait = (milliseconds) => new Promise((resolveWait) => setTimeout(resolveWait, milliseconds)),
+	maxAttempts = 21,
+} = {}) {
+	const leaks = new Map();
+	for (let attempt = 1; ; attempt++) {
+		const result = scan(roots, credentialsFile);
+		for (const leak of result.leaks) leaks.set(JSON.stringify(leak), leak);
+		if (result.complete || attempt >= maxAttempts) return { ...result, leaks: [...leaks.values()], attempts: attempt };
+		// WebView2 may release profile locks just after the host exits. Wait at
+		// most five seconds, then retain the incomplete scan as a gate failure.
+		await wait(250);
+	}
 }
 
 function gitCommit() {
@@ -215,7 +339,26 @@ function summarizeObservations(observations) {
 }
 
 export function createResponsesProbeObservationChecks(observations) {
-	const responses = observations.filter((entry) => entry.method === "POST" && entry.path.endsWith("/responses") && !entry.outcome?.includes("aborted"));
+	const allResponses = observations.filter((entry) => entry.method === "POST" && entry.path.endsWith("/responses"));
+	const abortedHang = allResponses.filter((entry) => entry.scenario === "responses-headers-hang" && entry.outcome === "client-aborted");
+	const responses = allResponses.filter((entry) => !(entry.scenario === "responses-headers-hang" && entry.outcome === "client-aborted"));
+	// configure runs the 18-case matrix once, then four guarded probes for
+	// recovery, stale edit, the edited model and stale deletion. Other actions
+	// have their own observations and must not satisfy this matrix.
+	const expectedCounts = {
+		guarded: 5, noauth: 1,
+		"responses-incomplete-budget": 1, "responses-failed": 1,
+		"responses-cancelled": 1, "responses-queued": 1, "responses-in-progress": 1,
+		"responses-incomplete-filter": 1, "responses-reasoning-only": 1,
+		"responses-empty": 1, "responses-refusal": 1, "responses-missing-status": 1,
+		"responses-unknown-status": 1, "responses-generation-error": 1,
+		"bad-json": 1, "responses-truncated": 1,
+		"responses-headers-hang": 1, "responses-budget-unsupported": 1,
+	};
+	const scenarioChecks = Object.entries(expectedCounts).map(([scenario, expected]) => {
+		const actual = responses.filter((entry) => entry.scenario === scenario).length;
+		return { id: `fixture:responses-scenario-count:${scenario}`, ok: actual === expected, expected, actual };
+	});
 	const every = (field, expected) => ({
 		id: `fixture:responses-${field}`,
 		ok: responses.length > 0 && responses.every((entry) => entry[field] === expected),
@@ -223,18 +366,48 @@ export function createResponsesProbeObservationChecks(observations) {
 		actual: [...new Set(responses.map((entry) => entry[field] ?? "missing"))].join(","),
 	});
 	const authenticated = responses.filter((entry) => entry.scenario !== "noauth");
+	const noauth = responses.filter((entry) => entry.scenario === "noauth");
+	const guarded = responses.filter((entry) => entry.scenario === "guarded");
 	const unsupported = responses.filter((entry) => entry.scenario === "responses-budget-unsupported");
-	const hangAborted = observations.some((entry) => entry.scenario === "responses-headers-hang" && entry.outcome === "client-aborted");
+	const hangAborted = abortedHang.length === 1 && abortedHang[0].status === 200;
 	return [
-		{ id: "fixture:responses-probes-observed", ok: responses.length > 0, expected: ">0", actual: responses.length },
+		{ id: "fixture:responses-probes-observed", ok: responses.length === 22, expected: 22, actual: responses.length },
+		...scenarioChecks,
+		{ id: "fixture:responses-scenario-set", ok: responses.every((entry) => Object.hasOwn(expectedCounts, entry.scenario)), expected: "only configured matrix scenarios" },
+		{ id: "fixture:responses-models", ok: guarded.filter((entry) => entry.modelId === "loopback-primary").length === 4
+			&& guarded.filter((entry) => entry.modelId === "loopback-secondary").length === 1
+			&& responses.filter((entry) => entry.scenario !== "guarded").every((entry) => entry.modelId === "loopback-primary"),
+			expected: "guarded primary x4 / secondary x1; matrix primary" },
 		every("maxOutputTokens", 16),
 		every("store", false),
-		every("stream", false),
+		every("stream", true),
 		every("minimalProbeInput", true),
+		every("toolsPresent", false),
+		{ id: "fixture:responses-http-status", ok: responses.every((entry) => entry.status === (entry.scenario === "responses-budget-unsupported" ? 400 : 200)), expected: "scenario HTTP status retained" },
 		{ id: "fixture:responses-synthetic-credential-used", ok: authenticated.length > 0 && authenticated.every((entry) => entry.authorization === "present"), expected: "present", actual: authenticated.length },
+		{ id: "fixture:responses-noauth-bounded-keyless-probe", ok: noauth.length === 1 && noauth[0].authorization === "absent"
+			&& noauth[0].maxOutputTokens === 16 && noauth[0].toolsPresent === false
+			&& noauth[0].minimalProbeInput === true && noauth[0].stream === true && noauth[0].store === false, expected: true },
 		{ id: "fixture:responses-budget-rejection-not-retried", ok: unsupported.length === 1 && unsupported[0].maxOutputTokens === 16, expected: 1, actual: unsupported.length },
 		{ id: "fixture:responses-headers-hang-request-released", ok: hangAborted, expected: true, actual: hangAborted },
 	];
+}
+
+export function restrictAiReleaseCoverage(coverage, actions, orchestratorChecks, overallOk) {
+	if (overallOk) return coverage;
+	const actionPassed = (entry) => String(entry.status).endsWith("-ok")
+		&& !entry.error && (entry.failedChecks ?? []).length === 0;
+	const failedActions = actions.filter((entry) => !actionPassed(entry)).map((entry) => entry.action);
+	const failedChecks = orchestratorChecks.filter((check) => !check.ok).map((check) => check.id);
+	return {
+		covered: actions.filter(actionPassed).map((entry) => `${entry.action}：${entry.checkCount ?? 0} 项 renderer / native 局部检查`),
+		notCovered: [
+			"完整发行门禁未通过；局部检查不代表 wire 请求矩阵、输出预算或 secret 扫描通过。",
+			...(failedActions.length ? [`未完整通过的动作：${failedActions.join("、")}`] : []),
+			...(failedChecks.length ? [`未通过的编排检查：${failedChecks.join("、")}`] : []),
+			...coverage.notCovered,
+		],
+	};
 }
 
 export function createConnectionEntryObservationChecks(accountAObservations, accountBObservations) {
@@ -276,7 +449,7 @@ export function createModelPoolObservationChecks(action, observations) {
 	}
 	if (action !== "model-pool-verify-chat") return [];
 	const generated = observations.filter((entry) => entry.method === "POST" && entry.path.endsWith("/chat/completions"));
-	const verified = generated.filter((entry) => entry.modelId === "loopback-primary" && entry.stream === false);
+	const verified = generated.filter((entry) => entry.modelId === "loopback-primary" && entry.stream === true && entry.maxTokens === 16 && entry.minimalProbeInput === true);
 	const chatted = generated.filter((entry) => entry.modelId === "loopback-secondary" && entry.stream === true);
 	return [
 		{ id: "fixture:model-pool-save-verified-added-model", ok: verified.length === 1 && verified[0].status === 200, expected: 1, actual: verified.length },
@@ -297,15 +470,21 @@ function renderMarkdownReport(report) {
 	lines.push(`- 构建时工作树：${report.meta.workingTreeDirty === null ? "未知" : report.meta.workingTreeDirty ? "dirty（包含尚未提交的修改）" : "clean"}`);
 	lines.push(`- 隔离 identifier：${report.meta.identifier}`);
 	lines.push(`- fixture：${report.meta.fixture}（仅 127.0.0.1，动态端口）`);
-	lines.push(`- 已扫描的合成 token：${report.meta.secretsScanned.join(", ")}（stdout / 报告 / credentials.json 之外的隔离文件）`);
+	lines.push(`- 已扫描的合成 token：${report.meta.secretsScanned.join(", ")}（stdout / 报告 / credentials.json 之外的隔离文件（含 WebView 持久网页存储；唯一凭据文件排除见 secretScan.skipped））`);
 	lines.push(`- 命令：\`${report.meta.entry}\``);
 	lines.push(`- 总体结果：**${report.outcome}**`);
+	lines.push("");
+	lines.push("- 随包 Pi SDK：" + report.meta.runtime.sdkVersion + "；Node：" + report.meta.runtime.node.version + "；协议：" + [report.meta.runtime.protocolVersion, report.meta.runtime.catalogProtocolVersion, report.meta.runtime.operationProtocolVersion].join("/"));
+	lines.push("- Secret 扫描：complete=" + report.secretScan.complete + "，文件=" + report.secretScan.filesScanned + "，字节=" + report.secretScan.bytesScanned + "；跳过项及工件 hash 见 JSON。");
 	lines.push("");
 	lines.push("## App 动作结果");
 	lines.push("");
 	for (const action of report.actions) {
 		const failed = (action.failedChecks ?? []).length > 0;
-		lines.push(`### ${action.action}: ${action.status}${failed ? `（${action.failedChecks.length} 项失败）` : "（全部通过）"}`);
+		const passed = String(action.status).endsWith("-ok") && !failed && !action.error;
+		lines.push(`### ${action.action}: ${action.status}${failed ? `（${action.failedChecks.length} 项失败）` : passed ? "（全部通过）" : action.status === "skipped" ? "（未执行）" : "（动作失败）"}`);
+		if (action.error) lines.push("- Error: " + redactFixtureSecrets(action.error));
+		if (action.facts && !passed) lines.push("- Facts: " + redactFixtureSecrets(JSON.stringify(action.facts)));
 		if (failed) {
 			for (const check of action.failedChecks) {
 				lines.push(`- FAIL \`${check.id}\` expected=${JSON.stringify(check.expected)} actual=${JSON.stringify(check.actual)}`);
@@ -353,12 +532,13 @@ async function main() {
 		: undefined;
 	if (process.argv.includes("--help")) {
 		console.log("usage: npm run ops:ai-release-e2e [--action <a1,a2,...>]");
-		console.log("       --action 只运行列出的动作（不重置隔离数据，供调试复用）；完整门禁必须全量运行。");
+		console.log("       --action 只运行列出的动作（新隔离目录，须包含所需前置动作）；完整门禁必须全量运行。");
 		return;
 	}
-	if (platform() !== "darwin") {
-		throw new Error("ai release e2e currently targets macOS (AppLocalData layout + loopback fixture)");
+	if (!((platform() === "darwin" && arch() === "arm64") || (platform() === "win32" && arch() === "x64"))) {
+		throw new Error("ai release e2e requires macOS Apple Silicon or Windows x64");
 	}
+	if (filterActions && (!filterActions.length || filterActions.some((action) => !AI_RELEASE_E2E_ACTIONS.includes(action)))) throw new Error("unknown or empty action filter");
 
 	const fixture = startAiLoopbackProviderFixture();
 	const { host, port } = await fixture.address();
@@ -369,8 +549,14 @@ async function main() {
 	const accountBOrigin = `http://${accountBAddress.host}:${accountBAddress.port}`;
 
 	const originalConf = readFileSync(TAURI_CONF, "utf8");
-	const configRoot = mkdtempSync(join(tmpdir(), "zpet-ai-release-e2e-config-"));
+	// Tauri rejects executable paths with symlink ancestors (macOS /var).
+	const configRoot = createAiReleaseTemporaryDirectory("zpet-ai-release-e2e-config-");
 	const configOverlay = join(configRoot, "tauri.e2e.json");
+	const externalData = platform() === "win32"
+		? [join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), E2E_IDENTIFIER), join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), E2E_IDENTIFIER)]
+		: [join(homedir(), "Library", "Application Support", E2E_IDENTIFIER)];
+	if (externalData.some((directory) => existsSync(directory))) throw new Error("isolated identifier collision");
+	let binary, runtimeReceipt, secretScan;
 	let restored = false;
 	let e2eHome = null;
 	const restoreConf = () => {
@@ -382,32 +568,36 @@ async function main() {
 	const cleanup = () => {
 		restoreConf();
 		if (e2eHome && existsSync(e2eHome)) {
-			rmSync(e2eHome, { recursive: true, force: true });
+			rmSync(e2eHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
 		}
-		if (existsSync(E2E_APP_DATA)) {
-			rmSync(E2E_APP_DATA, { recursive: true, force: true });
-		}
+		for (const directory of externalData) rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
 	};
-	process.on("exit", () => { cleanup(); void fixture.close(); void accountBFixture.close(); });
-	process.on("SIGINT", () => { cleanup(); void fixture.close(); void accountBFixture.close(); process.exit(130); });
-	process.on("SIGTERM", () => { cleanup(); void fixture.close(); void accountBFixture.close(); process.exit(143); });
+	const interrupt = async (code) => {
+		await Promise.all([...activeChildren].map(killProcessGroup));
+		cleanup(); await fixture.close(); await accountBFixture.close(); process.exit(code);
+	};
+	process.on("exit", cleanup);
+	process.on("SIGINT", () => { void interrupt(130); });
+	process.on("SIGTERM", () => { void interrupt(143); });
 
 	const conf = JSON.parse(originalConf);
 	if (conf.identifier !== "com.qzq.zpet") {
 		throw new Error(`unexpected production identifier snapshot: ${conf.identifier}`);
 	}
-	writeFileSync(configOverlay, JSON.stringify(createE2eCapabilityOverlay({
-		capabilitiesDirectory: join(REPO_ROOT, "src-tauri", "capabilities"),
-		identifier: E2E_IDENTIFIER,
-		aiStoreMain: true,
-	}), null, 2));
+	const overlay = createE2eCapabilityOverlay({
+		capabilitiesDirectory: join(REPO_ROOT, "src-tauri", "capabilities"), identifier: E2E_IDENTIFIER, aiStoreMain: true,
+	});
+	overlay.bundle = { createUpdaterArtifacts: false };
+	if (platform() === "darwin") {
+		// The harness orchestrates long probes in a window that can be covered
+		// by other apps. Keep only this isolated test WebView running offscreen.
+		overlay.app.windows = conf.app.windows.map((window) => ({ ...window, backgroundThrottling: "disabled" }));
+	}
+	writeFileSync(configOverlay, JSON.stringify(overlay, null, 2));
 	log(`identifier switched to ${E2E_IDENTIFIER}`);
 
-	if (existsSync(E2E_APP_DATA)) {
-		rmSync(E2E_APP_DATA, { recursive: true, force: true });
-		log("isolated AppLocalData cleaned");
-	}
-	e2eHome = mkdtempSync(join(tmpdir(), "zpet-ai-release-e2e-home-"));
+	e2eHome = createAiReleaseTemporaryDirectory("zpet-ai-release-e2e-home-");
+	prepareAiReleaseProfile(e2eHome);
 	log(`isolated credentials HOME: ${e2eHome}`);
 
 	const actionReports = [];
@@ -421,13 +611,26 @@ async function main() {
 		if (!existsSync(DEBUG_BINARY)) {
 			log("building debug binary (first run may take a while)...");
 		}
-		await run("npx", ["tauri", "build", "--debug", "--no-bundle", "--config", configOverlay], {
+		await run(process.execPath, [join(REPO_ROOT, "node_modules", "@tauri-apps", "cli", "tauri.js"), "build", "--debug",
+			...(platform() === "darwin" ? ["--bundles", "app"] : ["--no-bundle"]), "--config", configOverlay], {
 			timeoutMs: BUILD_TIMEOUT_MS,
-			env: { CARGO_TARGET_DIR },
+			env: { CARGO_TARGET_DIR, VITE_ZPET_NATIVE_SURFACE_SPIKE: "", VITE_ZPET_DCOMP_PERSIST: "", VITE_ZPET_DCOMP_FLIP_SMOKE: "" },
 		});
-		if (!existsSync(DEBUG_BINARY)) {
-			throw new Error("debug binary missing after build");
+		if (platform() === "darwin") {
+			const app = join(configRoot, "installed", "z-pet.app");
+			mkdirSync(dirname(app), { recursive: true });
+			cpSync(join(CARGO_TARGET_DIR, "debug", "bundle", "macos", "z-pet.app"), app, { recursive: true });
+			binary = join(app, "Contents", "MacOS", "z-pet");
+		} else {
+			const installed = join(configRoot, "installed");
+			mkdirSync(installed);
+			binary = join(installed, "z-pet.exe");
+			cpSync(DEBUG_BINARY, binary);
+			cpSync(join(REPO_ROOT, "src-tauri", "binaries", "zpet-node-x86_64-pc-windows-msvc.exe"), join(installed, "zpet-node.exe"));
+			for (const name of ["pi", "skills"]) cpSync(join(REPO_ROOT, "src-tauri", "resources", name), join(installed, name), { recursive: true });
 		}
+		runtimeReceipt = await inspectAiReleaseRuntime({ binary, env: createAiReleaseEnvironment(e2eHome, fixtureOrigin, "fresh", join(configRoot, "runtime-result.json")) });
+		assertCheck(orchestratorChecks, "runtime:bundled-pi-ready", runtimeReceipt.selfCheck.ok, true, runtimeReceipt.selfCheck.ok);
 
 		for (const action of AI_RELEASE_E2E_ACTIONS) {
 			if (filterActions && !filterActions.includes(action)) {
@@ -443,22 +646,27 @@ async function main() {
 			const actionFixtureOrigin = action === "connection-entry"
 				? `${fixtureOrigin}?account-b=${encodeURIComponent(accountBOrigin)}`
 				: fixtureOrigin;
-			const { results, stdout, stderr } = await runE2eBinary(action, e2eHome, actionFixtureOrigin);
-			allStdout.push(stdout, stderr);
-			const report = results[results.length - 1];
-			for (const trace of results.slice(0, -1)) {
-				log(`  observe line: ${trace.status} ${JSON.stringify(trace.facts ?? {})}`);
+			const resultFile = join(e2eHome, "result-" + action + ".json");
+			const runResult = await runE2eBinary(binary, action, e2eHome, actionFixtureOrigin, resultFile);
+			const { result: report, stdout, stderr } = runResult;
+			for (const [label, source] of [["A", fixture], ["B", accountBFixture]]) {
+				const coverage = source.observationCoverage();
+				assertCheck(orchestratorChecks, "fixture:" + action + ":account-" + label + "-complete", coverage.complete, 0, coverage.dropped);
 			}
-			if (!report || typeof report.status !== "string") {
-				actionReports.push({
-					action,
-					status: "missing-result",
-					checks: [],
-					failedChecks: [{ id: `${action}:result-line`, ok: false, expected: "ZPET_E2E_RESULT json", actual: "missing" }],
-				});
+			allStdout.push(stdout, stderr);
+			const validChecks = Array.isArray(report?.checks) && report.checks.length > 0
+				&& report.checks.every((check) => typeof check?.id === "string" && typeof check?.ok === "boolean");
+			if (!runResult.valid || runResult.exitCode !== 0 || runResult.timedOut || runResult.overflow
+				|| report?.operation !== action || !validChecks) {
+				actionReports.push({ action, status: "invalid-result", checks: [], failedChecks: [{ id: action + ":complete-result", ok: false,
+					expected: "matching complete result and clean exit", actual: { exitCode: runResult.exitCode, timedOut: runResult.timedOut, overflow: runResult.overflow, validChecks } }] });
+				log("action " + action + ": invalid-result (exit " + runResult.exitCode + ")");
+				if (stderr.trim()) log("action " + action + " stderr tail:\n" + stderr.slice(-3000));
+				actionReports.at(-1).facts = { stderrTail: redactFixtureSecrets(stderr.slice(-3000)) };
 				aborted = true;
 				continue;
 			}
+
 			const failedChecks = (report.checks ?? []).filter((check) => !check.ok);
 			actionReports.push({
 				action,
@@ -467,7 +675,7 @@ async function main() {
 				checkCount: (report.checks ?? []).length,
 				failedChecks,
 				error: report.error,
-				...(action === "connection-entry" ? { checks: report.checks ?? [] } : {}),
+				checks: report.checks ?? [],
 			});
 			log(`action ${action}: ${report.status} (${(report.checks ?? []).length - failedChecks.length}/${(report.checks ?? []).length} checks ok)`);
 			if (report.error) {
@@ -552,28 +760,16 @@ async function main() {
 				allStdoutText.includes(secret.value) === false, false,
 				allStdoutText.includes(secret.value));
 		}
-		const homeFiles = collectFilesRecursively(e2eHome)
-			.filter((file) => file !== join(e2eHome, ".zpet", "credentials.json"));
+		// Browser profiles contain business Local Storage / IndexedDB; scan them too.
+		secretScan = await scanAiReleaseSecretsWhenSettled([e2eHome, ...externalData], join(e2eHome, ".zpet", "credentials.json"));
+		assertCheck(orchestratorChecks, "secret:all-business-files-scanned", secretScan.complete, true, secretScan.complete);
 		for (const secret of AI_LOOPBACK_FIXTURE_SECRET_TOKENS) {
-			const leakedFiles = [];
-			for (const file of homeFiles) {
-				try {
-					if (readFileSync(file).includes(secret.value)) {
-						leakedFiles.push(file.replace(e2eHome, "<e2e-home>"));
-					}
-				} catch {
-					// 不可读文件跳过。
-				}
-			}
-			assertCheck(orchestratorChecks, `secret:not-in-isolated-home-outside-credentials-file[${secret.id}]`,
-				leakedFiles.length === 0, 0, leakedFiles.length);
-			if (leakedFiles.length > 0) {
-				log(`leaked files for ${secret.id} (paths sanitized): ${leakedFiles.join(", ")}`);
-			}
+			const leaks = secretScan.leaks.filter((entry) => entry.tokenId === secret.id);
+			assertCheck(orchestratorChecks, "secret:not-in-isolated-home-outside-credentials-file[" + secret.id + "]", leaks.length === 0, 0, leaks.length);
 		}
 
 		const report = {
-			schema: "zpet-ai-release-e2e/1",
+			schema: "zpet-ai-release-e2e/2",
 			meta: {
 				generatedAt: new Date().toISOString(),
 				platform: platform(),
@@ -582,7 +778,9 @@ async function main() {
 				node: process.version,
 				...buildSnapshot,
 				identifier: E2E_IDENTIFIER,
-				binary: DEBUG_BINARY,
+				binary: "<isolated-installed-app>",
+				runtime: runtimeReceipt,
+				runMode: filterActions ? "subset" : "full",
 				fixture: fixtureOrigin,
 				...(actionReports.some((entry) => entry.action === "connection-entry") ? { connectionEntryAccountBFixture: accountBOrigin } : {}),
 				entry: `npm run ops:ai-release-e2e${filterActions ? ` -- --action ${filterActions.join(",")}` : ""}`,
@@ -591,6 +789,7 @@ async function main() {
 				secretsScanned: AI_LOOPBACK_FIXTURE_SECRET_TOKENS.map((secret) => secret.id),
 			},
 			outcome: "pending",
+			secretScan,
 			actions: actionReports,
 			orchestratorChecks,
 			fixtureObservationSummary: summarizeObservations(allFixtureObservations),
@@ -605,7 +804,7 @@ async function main() {
 					"智谱 BigModel / Z.ai 通用与 Coding Plan endpoint、/models 发现与套餐外模型（configure）",
 					"HTTP 401 / 402 / 403 / 429 / 5xx / 超时 / DNS / 连接拒绝 / 坏响应（configure 失败矩阵）",
 					"原生 Responses completed / 预算耗尽但有文本通过；failed / cancelled / queued / in_progress / 过滤 / reasoning-only / refusal / 空文本 / 缺失或未知状态 / error / 坏 JSON / 提前 EOF 失败（configure）",
-					"Responses 每次 wire 请求为 max_output_tokens=16、store=false、stream=false 与固定合成输入；预算不支持时不去掉预算重试；headers 后挂起超时并释放请求（configure）",
+					"Responses 每次 wire 请求为 max_output_tokens=16、store=false、stream=true 与固定合成输入；预算不支持时不去掉预算重试；headers 后挂起超时并释放请求（configure）",
 					"Responses 验证状态、失败后模型保留与修复；编辑 / 删除后的在途旧结果拒绝；冷启动读回有效验证记录（configure / restart）",
 					"保存后旧测试结果失效（testRevision）与旧 Key 不被误用（configure）",
 					"流式首块后失败→修复后完成（configure）",
@@ -615,19 +814,19 @@ async function main() {
 					"真实模型池 -> 新 / 已有聊天窗口 -> 非默认模型无需选模 -> composer/native streaming 双 loopback 账号发送，旧历史保留与关闭重开（connection-entry）",
 					"删除连接与本机凭据（cleanup）",
 					"IPC 边界：批量明文命令不可调用、refs 列表无值、备份命令窗口边界（configure）",
-					"全部合成 token（当前 Key 与轮换旧 Key）不出现在 stdout / 报告 / credentials.json 之外的隔离文件",
+					"全部合成 token（当前 Key 与轮换旧 Key）不出现在 stdout / 报告 / credentials.json 之外的隔离文件（含 WebView 持久网页存储；唯一凭据文件排除见 secretScan.skipped）",
 				],
 				notCovered: [
 					"真实 Provider（真实账号 / 真实账单）——按任务约束只可作为显式补充，未在本门禁中执行",
-					"Windows / Linux 桌面 E2E（脚本当前仅 macOS；AppLocalData 布局与权限路径未在其他平台复验）",
+					"非本次运行平台的桌面 E2E；各支持平台需分别保存完整回执，Linux 不在官方发行范围",
 					"DComp 渲染模式（按仓库约定不作为默认发行门禁）",
-					"安装器（dmg / nsis）级安装→卸载→重装链路（本门禁使用 debug 二进制 + 隔离 identifier）",
+					"安装器（dmg / nsis）级安装→卸载→重装链路（本门禁使用隔离 debug 安装布局；macOS 为构建 .app，Windows 为独立暂存工件，均非安装器验收）",
 					"操作系统 Accessibility 层输入；connection-entry 经真实 DOM composer 触发发送与 native streaming",
 					"持久化加载超时 / 凭据文件权限失败 / 磁盘写入失败的实机注入（由单元与 bootstrap 测试覆盖，未在桌面 E2E 中注入）",
 				],
 			},
 		};
-		if (filterActions?.length === 1 && filterActions[0] === "connection-entry") {
+		if (filterActions?.length === 1 && filterActions[0] === "connection-entry" && actionReports[0]?.status === "connection-entry-ok") {
 			report.coverage.covered = [
 				"真实模型池 -> shell 新建 WebView pet-chat -> 显式模型 -> 实际 composer/native streaming 发送",
 				"已有 pet-chat -> 第二服务的同名模型 -> 精确模型无需选模 -> 不同 loopback endpoint 和不同合成凭据真实发送",
@@ -639,13 +838,13 @@ async function main() {
 			];
 			report.coverage.notCovered = [
 				"完整 ZP-2026-0093 发行矩阵；本次仅运行 connection-entry 动作",
-				"真实 Provider / 真实账号、Windows / Linux、DComp、安装器级验收",
+				"真实 Provider / 真实账号、其他平台、DComp、安装器级验收",
 				"草稿 / 附件 / streaming 忙碌竞态、bootstrap 晚到与存储失败由定向自动测试和 UI 验收覆盖",
 			];
-		} else if (filterActions) {
-			report.coverage.covered = actionReports.filter((entry) => entry.status.endsWith("-ok"))
+		} else if (filterActions || aborted) {
+			report.coverage.covered = actionReports.filter((entry) => String(entry.status).endsWith("-ok"))
 				.map((entry) => `${entry.action}：${entry.checkCount ?? 0} 项 renderer / native 检查`);
-			report.coverage.notCovered.unshift(`本次为筛选运行，未执行动作：${AI_RELEASE_E2E_ACTIONS.filter((action) => !filterActions.includes(action)).join("、")}`);
+			report.coverage.notCovered.unshift(`本次未完整通过的动作：${AI_RELEASE_E2E_ACTIONS.filter((action) => !actionReports.some((entry) => entry.action === action && String(entry.status).endsWith("-ok"))).join("、")}`);
 		}
 
 		// 报告本身也要过 secret 扫描：序列化初版 → 并入检查 → 计算终态 → 重新序列化写盘。
@@ -656,23 +855,34 @@ async function main() {
 				serializedReportForScan.includes(secret.value));
 		}
 
-		const overallOk = actionReports.every((entry) => (entry.failedChecks ?? []).length === 0 && String(entry.status).endsWith("-ok"))
+		const overallOk = actionReports.length === (filterActions ? new Set(filterActions).size : AI_RELEASE_E2E_ACTIONS.length) && actionReports.every((entry) => (entry.failedChecks ?? []).length === 0 && String(entry.status).endsWith("-ok"))
 			&& orchestratorChecks.every((check) => check.ok);
-		report.outcome = overallOk ? "pass" : "fail";
+		report.outcome = overallOk ? (filterActions ? "partial-pass" : "pass") : "fail";
+		report.coverage = restrictAiReleaseCoverage(report.coverage, actionReports, orchestratorChecks, overallOk);
 
 		const reportDir = join(REPORT_ROOT, report.meta.generatedAt.replace(/[:.]/g, "-"));
 		mkdirSync(reportDir, { recursive: true });
-		writeFileSync(join(reportDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-		writeFileSync(join(reportDir, "report.md"), `${renderMarkdownReport(report)}\n`);
+		writeFileSync(join(reportDir, "report.json"), redactFixtureSecrets( `${JSON.stringify(report, null, 2)}\n`));
+		writeFileSync(join(reportDir, "report.md"), redactFixtureSecrets( `${renderMarkdownReport(report)}\n`));
 		log(`report written to ${reportDir.replace(REPO_ROOT + "/", "")}`);
 
 		if (!overallOk) {
 			log("FAILED: P0 scenario checks did not all pass; release gate must block");
 			process.exitCode = 1;
 		} else {
-			log("ALL CHECKS PASSED");
+			log(filterActions ? "SUBSET CHECKS PASSED — full release gate not verified" : "ALL CHECKS PASSED");
 		}
+	} catch (error) {
+		const generatedAt = new Date().toISOString();
+		const failedReport = { schema: "zpet-ai-release-e2e/2", outcome: "fail", meta: { generatedAt, ...buildSnapshot, platform: platform(), arch: arch(), runtime: runtimeReceipt ?? null },
+			actions: actionReports, orchestratorChecks, error: redactFixtureSecrets(error.message), coverage: { covered: [], notCovered: ["run aborted before complete acceptance"] } };
+		const failureDirectory = join(REPORT_ROOT, generatedAt.replace(/[:.]/g, "-"));
+		mkdirSync(failureDirectory, { recursive: true });
+		writeFileSync(join(failureDirectory, "report.json"), redactFixtureSecrets(JSON.stringify(failedReport, null, 2)) + "\n");
+		log("FAILED: " + failedReport.error + "; failure report: " + failureDirectory);
+		process.exitCode = 1;
 	} finally {
+		await Promise.all([...activeChildren].map(killProcessGroup));
 		cleanup();
 		await fixture.close();
 		await accountBFixture.close();
@@ -680,7 +890,7 @@ async function main() {
 	}
 }
 
-const isDirectRun = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isDirectRun) {
 	main().catch((error) => {
 		console.error(`[ai-release-e2e] FAILED: ${error.message}`);

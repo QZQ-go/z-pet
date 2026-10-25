@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0139](./done/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-26 |
 | [ZP-2026-0009](./done/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-10-25 |
 | [ZP-2026-0018](./done/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-25 |
 | [ZP-2026-0098](./done/ZP-2026-0098-z-pet-tool-submodule-removal.md) | 移除 tools/z-pet-tool 子模块，工具链转为独立仓库 | 2026-10-25 |
@@ -17,7 +18,6 @@
 | [ZP-2026-0142](./done/ZP-2026-0142-default-pet-persona-alignment.md) | 内置默认桌宠人格对齐与两台机器 canonical 迁移 | 2026-10-25 |
 | [ZP-2026-0145](./done/ZP-2026-0145-persona-example-lines-editable.md) | 示例台词开放为用户可编辑（persona 措辞样本完全开放） | 2026-10-25 |
 | [ZP-2026-0149.1](./done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md) | 聊天上下文按块预算与宿主说明精简 | 2026-10-25 |
-| [ZP-2026-0139](./done/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-24 |
 | [ZP-2026-0140](./done/ZP-2026-0140-traits-preview-retirement-divider-to-advanced.md) | 桌宠属性页去预览框并把分割线校准迁入高级页 | 2026-10-24 |
 | [ZP-2026-0143](./done/ZP-2026-0143-remove-persona-catchphrases.md) | 删除 persona 的独立口癖字段（speechStyle.catchphrases） | 2026-10-24 |
 | [ZP-2026-0144](./done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md) | 套组头像图库成员跨套组泄漏修复与本机数据修复 | 2026-10-24 |

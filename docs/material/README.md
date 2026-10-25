@@ -22,6 +22,8 @@
 
 Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、provider 设置 IA 和管理界面等局部问题，但报告必须写明适用表面，不得将局部 UI 参考扩张为整体 Agent 架构结论。各对标对象的不可照搬边界见 ADR 0006 Decision 一节；ZCode 的细化边界见 [ZCode 连接与 Provider 配置调查](./reports/zcode-provider-connection-research-2026-09-28.md)。
 
+当前 Pi 发布门禁返工与双平台实机证据见 [2026-10-26 报告](./reports/pi-ai-release-gate-repair-2026-10-26.md)。
+
 ## 入库规则
 
 本轮运行时收敛证据：[Pi 诊断 / probe 闭环与 Responses 文本切片验收](./reports/pi-responses-slice-acceptance-2026-10-20.md)，记录固定 16-token 实网 probe、三次有预算 Responses 请求及 macOS 工件；同日后续 [Pi / Responses WebView 全链路验收](./reports/pi-responses-webview-acceptance-2026-10-20.md)补齐 macOS 保存、probe、聊天、自动标题、表情、取消 / 失败不重放与冷启动。后者是 SDK / native loopback 集成，未扩大为 Windows 或真实官方账号验收。

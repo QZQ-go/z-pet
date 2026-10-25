@@ -13,6 +13,13 @@ pub fn check_pi_runtime() -> bool {
     ai::check_pi_runtime()
 }
 
+fn prepare_app_data_directory(path: &std::path::Path) -> Result<(), &'static str> {
+    std::fs::create_dir_all(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::PermissionDenied => "app-data-directory-permission-denied",
+        _ => "app-data-directory-create-failed",
+    })
+}
+
 fn should_run_chat_transport_smoke() -> bool {
     std::env::var("Z_PET_CHAT_TRANSPORT_SMOKE").as_deref() == Ok("1")
 }
@@ -61,7 +68,8 @@ fn preferences_e2e_url() -> Url {
         query.push_str(&format!("&value={}", urlencode(&value)));
     }
 
-    Url::parse(&format!("{}?{}", app_page_base(), query)).expect("preferences e2e URL must be valid")
+    Url::parse(&format!("{}?{}", app_page_base(), query))
+        .expect("preferences e2e URL must be valid")
 }
 
 /// ZP-2026-0129：live provider 验收的隔离验收身份与显式开关。CI 验收包
@@ -205,6 +213,15 @@ pub fn run() {
             platform::windowing::handle_window_event(window, event);
         })
         .setup(|app| {
+            // plugin-store reads AppData before its first save. On Windows this
+            // is Roaming, separate from the diagnostics/WebView LocalData root.
+            // Create only our directory; leave missing/invalid settings to the
+            // renderer's strict bootstrap and keep a failed startup recoverable.
+            let app_data_directory_result = app
+                .path()
+                .app_data_dir()
+                .map_err(|_| "app-data-directory-path-unavailable")
+                .and_then(|path| prepare_app_data_directory(&path));
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -217,6 +234,14 @@ pub fn run() {
                     &error,
                 );
                 eprintln!("Failed to initialize diagnostics database: {error}");
+            }
+            if let Err(code) = app_data_directory_result {
+                diagnostics::append_native_diagnostic_event(
+                    "startup-app-data-directory",
+                    "warn",
+                    code,
+                );
+                eprintln!("Failed to initialize application data directory: {code}");
             }
             platform::windowing::init_visibility_state(app);
             // 诊断库初始化之后启动 dev server 看门狗：孤儿 dev 实例会在
@@ -454,4 +479,51 @@ pub fn run() {
                 ai::cancel_all_streams();
             }
         });
+}
+
+#[cfg(test)]
+mod app_data_directory_tests {
+    use super::prepare_app_data_directory;
+
+    #[test]
+    fn creates_the_separate_app_data_root_without_creating_settings() {
+        let temporary = tempfile::tempdir().unwrap();
+        let local_data = temporary.path().join("Local").join("com.example.test");
+        std::fs::create_dir_all(&local_data).unwrap();
+        let app_data = temporary.path().join("Roaming").join("com.example.test");
+
+        prepare_app_data_directory(&app_data).unwrap();
+
+        assert!(app_data.is_dir());
+        assert!(local_data.is_dir());
+        assert!(!app_data.join("ai-settings.json").exists());
+        let settings = app_data.join("ai-settings.json");
+        std::fs::write(&settings, b"preserve existing settings bytes").unwrap();
+        prepare_app_data_directory(&app_data).unwrap();
+        assert_eq!(
+            std::fs::read(settings).unwrap(),
+            b"preserve existing settings bytes"
+        );
+    }
+
+    #[test]
+    fn reports_an_obstruction_without_disclosing_paths_and_can_retry_after_repair() {
+        let temporary = tempfile::tempdir().unwrap();
+        let app_data = temporary
+            .path()
+            .join("private-profile")
+            .join("com.example.test");
+        std::fs::create_dir_all(app_data.parent().unwrap()).unwrap();
+        std::fs::write(&app_data, b"keep obstruction").unwrap();
+
+        assert_eq!(
+            prepare_app_data_directory(&app_data),
+            Err("app-data-directory-create-failed"),
+        );
+        assert_eq!(std::fs::read(&app_data).unwrap(), b"keep obstruction");
+        std::fs::remove_file(&app_data).unwrap();
+        prepare_app_data_directory(&app_data).unwrap();
+        assert!(app_data.is_dir());
+        assert!(!app_data.join("ai-settings.json").exists());
+    }
 }

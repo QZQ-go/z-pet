@@ -4,7 +4,7 @@ Priority: P0
 Title: AI 配置 bootstrap 状态与持久化一致性
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-10-25
+Updated: 2026-10-26
 Scope: ai, bootstrap, persistence, tauri
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: -
@@ -12,12 +12,13 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 
 # AI 配置 bootstrap 状态与持久化一致性
 
-## 当前交接摘要（2026-10-25）
+## 当前交接摘要（2026-10-26）
 
 - 已完成：窗口级 bootstrap、显式 degraded / retry / 晚到恢复、生产路径禁止隐式内存回退，以及桌面冷启动持久化闭环；2026-09-28 的实现与回执保留在下方历史记录。
 - 当前剩余：在隔离 Tauri profile 的 console / chat / quick-input 多窗口中注入 AppLocalData 加载超时、读取权限或写入失败，确认失败反馈、重试、晚到恢复和重启后的 settings / credentialRef / model 一致。既有单测与正常冷启动 E2E 不替代故障注入证据。
 - 验收合并：与 [ZP-2026-0093](../doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 的当前 Pi 发行门禁同轮组织，复用同一份带平台 / commit / 覆盖说明的报告；[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已覆盖的双平台安装、WebView 和真实 provider 正常链路不重复作为本任务前置。
-- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。下一步由 qzq 安排上述故障注入验证；本轮只核对记录，没有重跑桌面 E2E，任务保留 verifying。
+- 最新证据：2026-10-26 的 0093 双平台完整 11 动作已通过，并修复严格 store 初读、首次缺文件保存、AppData 初始化与同窗口写队列回退；见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。正常配置、重启与清理通过仍不满足本任务的故障注入项。
+- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。下一步仍为上述故障注入验证；本轮正常链路已重跑，故障路径实机证据仍缺，任务保留 verifying。
 
 ## 历史实施记录（2026-09-28）
 

@@ -27,7 +27,7 @@ function permissionsFor(label: string, platform = 'macOS'): Set<string> {
     .flatMap((profile) => profile.permissions));
 }
 
-const aiStorePermissions = ['store:allow-load', 'store:allow-get', 'store:allow-set', 'store:allow-save'];
+const aiStorePermissions = ['store:allow-load', 'store:allow-reload', 'store:allow-get', 'store:allow-set', 'store:allow-save'];
 
 describe('tauri capability isolation', () => {
   it('gives every formal surface its own local profile and denies unknown labels', () => {

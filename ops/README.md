@@ -18,13 +18,17 @@ Use `npm run ops:desktop-input-e2e -- --request-permissions` to explicitly reque
 
 ## AI Release E2E Gate (ZP-2026-0093)
 
-The open-source release hard gate for AI model configuration. It starts a loopback-only provider fixture (dynamic port on `127.0.0.1`, no real network, keys, or billing), builds the debug binary with an isolated identifier, and drives six app actions (`fresh → configure → restart → cross-window → backup → cleanup`) against it:
+The release gate uses a loopback-only provider fixture (dynamic port on 127.0.0.1, synthetic keys, no billing) and a unique identifier / isolated HOME for every run. On macOS Apple Silicon it builds and copies a debug .app into a canonical temporary path and disables background throttling only in the isolated harness overlay; on Windows x64 it stages the debug executable with its private Node and Pi resources outside the Cargo checkout. The isolated Windows profile prepares only the user-level Local and Roaming roots, leaving app-specific initialization to the application. Before UI actions it checks every manifest file, Node version, and the real Pi worker ready handshake; system Node and runtime overrides cannot satisfy this gate.
 
-```bash
+The complete run executes fresh, four model-pool lifecycle actions, configure, restart, cross-window, backup, connection-entry, and cleanup. Run:
+
+~~~bash
 npm run ops:ai-release-e2e
-```
+~~~
 
-Any failed check exits non-zero (`release gate must block`); a sanitized report is written under `local/e2e/ai-release-e2e/<timestamp>/` (gitignored). Release requirements live in [docs/ops/release-checklist.md](../docs/ops/release-checklist.md). `--action configure,cross-window` re-runs a subset for debugging only — it does not reset isolated data and never replaces a full run as the gate. Every synthetic fixture token exported by the fixture module (current and rotated-stale) is scanned across app stdout, the report itself, and all isolated-HOME files except `credentials.json`.
+Any missing or failed check, malformed result, bad exit, or incomplete secret scan exits non-zero. Sanitized reports under local/e2e/ai-release-e2e/<timestamp>/ include the commit / dirty state, SDK / Node / protocol versions, artifact hashes, action results, scan coverage and exclusions. A filtered run such as --action fresh,configure,restart uses a new isolated profile, must include its own prerequisites, and can only report partial-pass. It never replaces a complete gate. All isolated files, including Windows WebView Local Storage / IndexedDB, stdout and reports are scanned for both current and rotated synthetic tokens; file scans include UTF-8 and UTF-16LE encodings. Only the exact credential-store file is excluded. Unreadable files and unexpected symlinks fail scan completeness. The Windows Content.IE5 compatibility junction is accepted only when its canonical target is the real IE directory in the same isolated profile; that target is scanned normally. WebView shutdown locks receive at most five seconds of retries; persistent errors still fail the gate.
+
+The runner supports both platforms, but support is not evidence that either has passed at the current revision. Current receipts and outstanding persistence fault injections remain in [ZP-2026-0093](../docs/tasks/doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md); release requirements are in the [release checklist](../docs/ops/release-checklist.md). Debug package execution does not prove installer, signing or updater behavior.
 
 The fixture itself is `ops/ai-loopback-provider-fixture.mjs` (scenario is the first URL path segment, e.g. `http://127.0.0.1:<port>/guarded/v1`); it covers minimal/streaming responses, first-chunk-then-fail SSE, 401/402/403/429/5xx, `/models` variations, model-not-found, out-of-plan models, balance errors, hangs, and bad JSON. The DNS-failure scenario uses the RFC 6761 reserved `.invalid` TLD, which is guaranteed never to resolve. Observations are redacted (method, path, status, Authorization presence, model id) and never contain secrets or chat bodies. `node ops/ai-loopback-provider-fixture.mjs --self-check` verifies it standalone.
 
