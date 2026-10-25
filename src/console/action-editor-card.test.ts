@@ -580,14 +580,14 @@ describe("action-editor-card", () => {
           summary: {
             availableAppliedActions: [
               { id: "smug-tilt", label: "轻轻歪头" },
-              { id: "expression-angry-pop", label: "强力回弹歪头" },
+              { id: "expression-angry-pop", label: "强力回弹" },
             ],
             defaultAppliedActionId: "smug-tilt",
             selectedAppliedActionId: "expression-angry-pop",
             previewAppliedActionId: "expression-angry-pop",
-            selectedAppliedActionLabel: "强力回弹歪头",
-            runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
-            runtimeActionSummary: "当前动作：强力回弹歪头",
+            selectedAppliedActionLabel: "强力回弹",
+            runtimeActionLabels: ["轻轻歪头", "强力回弹"],
+            runtimeActionSummary: "当前动作：强力回弹",
             canSwitchAction: true,
             selectedTemplatePlaybackType: "once",
             selectedTemplatePlaybackLabel: "单次播放",
@@ -641,7 +641,7 @@ describe("action-editor-card", () => {
     expect(pickerModal).not.toBeNull();
     expect(pickerModal?.querySelector(".pet-ui-secondary-window__title")?.textContent).toBe("害羞反馈组");
     expect(pickerModal?.textContent).toContain("Action Material");
-    expect(pickerModal?.textContent).toContain("当前动作：强力回弹歪头");
+    expect(pickerModal?.textContent).toContain("当前动作：强力回弹");
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 

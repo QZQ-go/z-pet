@@ -296,11 +296,11 @@ describe('pet-runtime-renderer', () => {
 				reviewActionId: 'expression-angry-pop',
 				mode: 'feedback-shy',
 				triggerType: 'manual',
-				label: '强力回弹歪头',
+				label: '强力回弹',
 				effectPresets: ['alert-pop', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: createTestTemplateDefinition({
-					id: 'expression-angry-pop', label: '强力回弹歪头', englishName: 'alert tilt expression pop',
+					id: 'expression-angry-pop', label: '强力回弹', englishName: 'alert tilt expression pop',
 					description: '用警觉弹起和细小歪头表达不满或强烈反应。', baseSlot: 'expression-angry',
 					effectPresets: ['alert-pop', 'micro-tilt'], motionCycleMs: 1200, playbackType: 'once',
 					notes: '代表性组合：警觉弹起 + 细小歪头；保留一组更强的情绪强调。',
@@ -309,7 +309,7 @@ describe('pet-runtime-renderer', () => {
 		});
 
 		expect(harness.stage.dataset.petAppliedActionId).toBe('expression-angry-pop');
-		expect(harness.stage.dataset.petAppliedActionLabel).toBe('强力回弹歪头');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('强力回弹');
 		expect(harness.stage.dataset.petEffectPresets).toBe('alert-pop micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('once');
 

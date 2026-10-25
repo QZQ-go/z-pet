@@ -84,7 +84,7 @@ describe('createPetOrchestrator', () => {
 			returnTo: null,
 			appliedAction: expect.objectContaining({
 				reviewActionId: 'expression-angry-pop',
-				label: '强力回弹歪头',
+				label: '强力回弹',
 			}),
 		});
     expect(orchestrator.getMode()).toBe('working');
@@ -101,7 +101,7 @@ describe('createPetOrchestrator', () => {
 			returnTo: null,
 			appliedAction: expect.objectContaining({
 				reviewActionId: 'expression-angry-pop',
-				label: '强力回弹歪头',
+				label: '强力回弹',
 			}),
 		});
     expect(orchestrator.getMode()).toBe('working');
@@ -152,7 +152,7 @@ describe('createPetOrchestrator', () => {
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
 				reviewActionId: 'expression-angry-pop',
-				label: '强力回弹歪头',
+				label: '强力回弹',
 			}),
 		});
     expect(orchestrator.getMode()).toBe('rest-phone');
@@ -237,7 +237,7 @@ describe('createPetOrchestrator', () => {
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
 				reviewActionId: 'expression-angry-pop',
-				label: '强力回弹歪头',
+				label: '强力回弹',
 			}),
 		});
 	});
@@ -300,7 +300,7 @@ describe('createPetOrchestrator', () => {
 			appliedAction: expect.objectContaining({
 				reviewActionId: 'expression-angry-pop',
 				mode: 'rest-phone',
-				label: '强力回弹歪头',
+				label: '强力回弹',
 			}),
 		});
 		expect(orchestrator.getMode()).toBe('rest-phone');
@@ -321,7 +321,7 @@ describe('createPetOrchestrator', () => {
 			appliedAction: expect.objectContaining({
 				reviewActionId: 'expression-angry-pop',
 				mode: 'working',
-				label: '强力回弹歪头',
+				label: '强力回弹',
 			}),
 		});
 	});

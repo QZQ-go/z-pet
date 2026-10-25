@@ -216,7 +216,7 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 				options: [
 					{
 						id: 'expression-angry-pop',
-						label: '强力回弹歪头',
+						label: '强力回弹',
 						baseSlot: 'expression-angry',
 					},
 				],

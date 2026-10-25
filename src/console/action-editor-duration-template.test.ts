@@ -125,7 +125,7 @@ describe("action-editor-duration-template", () => {
 			Array.from(actionTemplateSelect.options).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["强力回弹歪头", "静息", "强力回弹歪头"]));
+		).toEqual(expect.arrayContaining(["强力回弹", "静息", "强力回弹"]));
 
 		durationInput.value = "6500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -153,7 +153,7 @@ describe("action-editor-duration-template", () => {
 		});
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(2, {
 			title: "动作模板已保存",
-			message: "强力回弹歪头",
+			message: "强力回弹",
 			tone: "success",
 		});
 	});
@@ -267,8 +267,8 @@ describe("action-editor-duration-template", () => {
 		expect(restPhoneCard.textContent).not.toContain("当前没有可选动作");
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["强力回弹歪头", "静息", "强力回弹歪头"]));
-		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("强力回弹歪头");
+		).toEqual(expect.arrayContaining(["强力回弹", "静息", "强力回弹"]));
+		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("强力回弹");
 		expect(select.disabled).toBe(false);
 	});
 
@@ -296,7 +296,7 @@ describe("action-editor-duration-template", () => {
 			Array.from(select?.options ?? []).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹歪头", "静息"]));
+		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹", "静息"]));
 
 		if (!select) {
 			throw new Error("Expected feedback-shy select to mount");
@@ -343,13 +343,13 @@ describe("action-editor-duration-template", () => {
 					summary: {
 						availableAppliedActions: [
 							{ id: "smug-tilt", label: "轻轻歪头" },
-							{ id: "expression-angry-pop", label: "强力回弹歪头" },
+							{ id: "expression-angry-pop", label: "强力回弹" },
 						],
 						defaultAppliedActionId: "smug-tilt",
 						selectedAppliedActionId: "smug-tilt",
 						previewAppliedActionId: "smug-tilt",
 						selectedAppliedActionLabel: "轻轻歪头",
-						runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
+						runtimeActionLabels: ["轻轻歪头", "强力回弹"],
 						runtimeActionSummary: "当前模板：轻轻歪头",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "loop",
@@ -613,7 +613,7 @@ describe("action-editor-duration-template", () => {
 		expect(select.disabled).toBe(false);
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹歪头", "静息"]));
+		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹", "静息"]));
 	});
 
 
@@ -694,14 +694,14 @@ describe("action-editor-duration-template", () => {
 					summary: {
 						availableAppliedActions: [
 							{ id: "smug-tilt", label: "轻轻歪头" },
-							{ id: "expression-angry-pop", label: "强力回弹歪头" },
+							{ id: "expression-angry-pop", label: "强力回弹" },
 						],
 						defaultAppliedActionId: "smug-tilt",
 						selectedAppliedActionId: "expression-angry-pop",
 						previewAppliedActionId: "expression-angry-pop",
-						selectedAppliedActionLabel: "强力回弹歪头",
-						runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
-						runtimeActionSummary: "当前动作：强力回弹歪头",
+						selectedAppliedActionLabel: "强力回弹",
+						runtimeActionLabels: ["轻轻歪头", "强力回弹"],
+						runtimeActionSummary: "当前动作：强力回弹",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "once",
 						selectedTemplatePlaybackLabel: "单次播放",

@@ -37,7 +37,7 @@
 
 动作模板跨动作组复用不改变模板轨迹；动作组仍保留各自的触发、素材、停留和回落。`docs/architecture/runtime/pet-action-group-contract.done.md` 还明确：运行时先选择动作组，再在该动作组的启用素材池内选择具体图片；增加素材不会增加 scheduler 候选或改变动作组被选择的概率。
 
-默认动作目录已经存在高频复用：`expression-pop / 弹起回落` 当前绑定 `expression`、`expression-happy`、`rest-tiptoe`、`feedback-phone-call`；`expression-singing-pop / 探头显现` 绑定 `expression-singing`、`expression-smug`，另作为 `rest-looking` 默认模板；`expression-angry-pop / 强力回弹歪头` 绑定 `expression-angry`，也复用到 `working`、`rest-phone` 和 `feedback-shy`。这说明重复是模型中的常见关系，不是单一套组数据异常。
+默认动作目录已经存在高频复用：`expression-pop / 弹起回落` 当前绑定 `expression`、`expression-happy`、`rest-tiptoe`、`feedback-phone-call`；`expression-singing-pop / 探头显现` 绑定 `expression-singing`、`expression-smug`，另作为 `rest-looking` 默认模板；`expression-angry-pop / 强力回弹` 绑定 `expression-angry`，也复用到 `working`、`rest-phone` 和 `feedback-shy`。这说明重复是模型中的常见关系，不是单一套组数据异常。
 
 ### 当前页面约定 [当前事实]
 

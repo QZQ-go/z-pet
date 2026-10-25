@@ -190,7 +190,7 @@ describe('pet-applied-actions', () => {
 		expect(adaptedAction).toMatchObject({
 			reviewActionId: 'expression-angry-pop',
 			mode: 'rest-phone',
-			label: '强力回弹歪头',
+			label: '强力回弹',
 			playbackMode: 'once',
 			effectPresets: ['alert-pop', 'micro-tilt'],
 		});
@@ -198,7 +198,7 @@ describe('pet-applied-actions', () => {
 		expect(workingAction).toMatchObject({
 			reviewActionId: 'expression-angry-pop',
 			mode: 'working',
-			label: '强力回弹歪头',
+			label: '强力回弹',
 		});
 		expect(workingAction?.definition.baseSlot).toBe('expression-angry');
 		expect(adaptAppliedPetActionForMode('missing-template', 'rest-phone')).toBeNull();

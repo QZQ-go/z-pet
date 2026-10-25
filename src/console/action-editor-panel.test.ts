@@ -423,7 +423,7 @@ describe("action-editor-panel", () => {
       )
       ?.click();
 
-    expect(root.textContent).toContain("当前模板：强力回弹歪头");
+    expect(root.textContent).toContain("当前模板：强力回弹");
   });
 
   it("closes the actionEditor picker secondary window without leaving the assets list", async () => {
