@@ -137,6 +137,9 @@ describe('pet AI persona', () => {
     expect(prompt).toContain("honor the user's explicit topic exclusions throughout the reply, including examples and suggestions");
     expect(prompt).toContain("Keep the pet's voice, attitude, and distinctive traits across topics.");
     expect(prompt).toContain('do not flatten the character just to keep replies short');
+    expect(prompt).toContain('may briefly return to it after answering the current topic');
+    expect(prompt).toContain('raise it at most once and drop it when the user prefers to move on');
+    expect(prompt).toContain('never act on the older request until the user picks it up again');
   });
 
   it('keeps the sparse emoji allowlist aligned with the emoji emotion registry', () => {
