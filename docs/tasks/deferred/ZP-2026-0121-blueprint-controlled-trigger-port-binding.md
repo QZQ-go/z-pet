@@ -137,7 +137,7 @@ Related: docs/design/action-orchestration-workspace/interaction-model.md, docs/d
 - `docs/design/action-orchestration-workspace/interaction-model.md`
 - `docs/design/action-orchestration-workspace/INDEX.md`
 - `docs/product/动作编辑产品说明.md`
-- `docs/tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md`
+- `docs/tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md`
 
 任务完成前不得把“支持受控拖线”写成“支持任意图编辑”。
 

@@ -34,4 +34,4 @@
 - [0028：inspector 以动作内容优先](./0028-inspector-action-first-hierarchy.md)
 - [交互模型](../interaction-model.md)
 - [控制台 UI 设计](../../control-console-ui-design.md)
-- [开发路线](../../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md)
+- [开发路线](../../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)

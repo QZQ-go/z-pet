@@ -32,4 +32,4 @@
 - [交互模型](../interaction-model.md)
 - [0005：行为与触发就地编辑](./0005-inline-behavior-and-trigger-editing.md)
 - [0009：画布为主的工作区](./0009-canvas-first-workspace.md)
-- [实现及验收记录](../../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md)
+- [实现及验收记录](../../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)

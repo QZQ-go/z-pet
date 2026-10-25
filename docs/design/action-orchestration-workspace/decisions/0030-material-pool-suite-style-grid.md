@@ -40,4 +40,4 @@
 - [0029：inspector 动作素材使用三列图像网格](./0029-inspector-material-thumbnail-grid.md)
 - [动作编排交互模型](../interaction-model.md)
 - [控制台 UI 设计](../../control-console-ui-design.md)
-- [开发路线](../../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md)
+- [开发路线](../../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)
