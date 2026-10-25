@@ -50,7 +50,7 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 - [桌宠上下文与角色细节自然提及调查](./reports/companion-context-relevance-research-2026-10-23.md)：核对重复开场的 persona 注入路径，对照 SillyTavern / OpenClaw / Hermes，区分人格、背景与本轮对话策略，提出最小修正和多轮验收；未实施。
 - [桌宠上下文剪枝调查](./reports/companion-context-pruning-research-2026-10-24.md)：复核字段往返、分块边界与最终装配预算，对照 Character.AI / SillyTavern 官方资料；结合新用户模仿创作目标，推荐保留浅层分框、简化填写规则，全文迁移作为备选。含合成复现和作者/聊天质量验收建议，未实施运行时改造。
-- [宿主说明精简的多轮聊天最小对照](./reports/host-prompt-trimming-multiturn-comparison-2026-10-24.md)：用 DeepSeek 官方模型对 ZP-2026-0149.1 切片 B 的改前/改后宿主说明做 8 个位置 × 2 版本共 16 条对照；记录无能力/转题回归、未复现无关重复，以及单次采样与 Agent 初筛的限制。人工复核待做。
+- [宿主说明精简的多轮聊天最小对照](./reports/host-prompt-trimming-multiturn-comparison-2026-10-24.md)：用 DeepSeek 官方模型对 ZP-2026-0149.1 切片 B 的改前/改后宿主说明做 8 个位置 × 2 版本共 16 条对照；记录无能力/转题回归、未复现无关重复，以及单次采样与 Agent 初筛的限制。维护者复核结论为两版差别不大，并要求保留 A 版的悬置请求延续性，结论与后续调整见报告末尾。
 
 - [Pi 收敛切片真实调用与随包验收](./reports/pi-convergence-live-acceptance-2026-10-19.md)：Go / DeepSeek 的真实文本、Go 单次受控读取、固定16-token probe负例，以及 resolver 认证策略和原生 EOF 修复；记录 P2a 尚未闭环的范围。
 

@@ -4,7 +4,7 @@
 > 状态：研究与建议；未批准新的产品/存储契约，未修改运行时代码或已安装角色
 > 代码基线：`ba121e924a389c2be91d533f702a9afc1b5f27ac`，`dev`
 > 问题：为尽快完成开源产品，哪些上下文结构可以删除、合并或降为可选，同时避免角色重复提及某个喜好、丢失个性或忘记背景？
-> 后续计划：[ZP-2026-0149：桌宠人格分框引导与上下文精简](../../tasks/ready/ZP-2026-0149-guided-persona-context-simplification.md) 负责分框引导与性格字段契约，装配层已拆为 [ZP-2026-0149.1](../../tasks/verifying/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)（装配层两切片已实施，多轮对照待跑）；父任务仍在 ready。
+> 后续计划：[ZP-2026-0149：桌宠人格分框引导与上下文精简](../../tasks/ready/ZP-2026-0149-guided-persona-context-simplification.md) 负责分框引导与性格字段契约，装配层已拆为 [ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)（装配层两切片已实施，多轮对照与人工复核均已记录）；父任务仍在 ready。
 
 ## 1. 推荐结论
 

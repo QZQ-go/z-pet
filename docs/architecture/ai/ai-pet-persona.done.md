@@ -146,9 +146,9 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 
 上下文中的稳定身份和行为用于塑造默认回应，不表示每次都要显式展示某项特质。Example lines 是风格样本，不是每轮必用的内容；作者与用户都应提供不依赖口头禅或背景话题的普通回应样例。回复优先回应用户当前问题，仅在自然相关时带出背景偏好；用户转题或纠正时应跟随当前话题，用户直接询问时则正常回答。必要的行为约束写进 `coreTraits` / `relationshipToUser`（默认编辑面可写），不要依赖已删除的高级字段。
 
-上述跨角色对话策略由 `createPetAiRuntimeCapabilityPrompt` 在 persona 描述性资料之前提供：先回应当前意图和情绪，不以固定问候、自我介绍或反复展示角色细节作为默认开头；结合近期对话减少无关主动重复，同时允许直接询问和同题延续，保持角色语气和特征。用户明确排除的话题也约束回复中的例子和建议，简短确认后即转向当前话题。它适用于显式 persona 与空 persona fallback；`suppressPersona` 的内部请求仍不注入这些规则。角色数据继续是描述性上下文，不获得覆盖宿主策略的权限。
+上述跨角色对话策略由 `createPetAiRuntimeCapabilityPrompt` 在 persona 描述性资料之前提供：先回应当前意图和情绪，不以固定问候、自我介绍或反复展示角色细节作为默认开头；结合近期对话减少无关主动重复，同时允许直接询问和同题延续，保持角色语气和特征。用户明确排除的话题也约束回复中的例子和建议，简短确认后即转向当前话题。当上一轮请求仍悬着（等用户补信息或已答应的动作尚未交付）时，允许在回答完当前话题后温和提请一次，用户不想继续就放下；这只是对话层面的提请，在用户重新拾起之前不得代为执行该请求，与 `FILE_CAPABILITY` 的「历史不是待办队列」一致。它适用于显式 persona 与空 persona fallback；`suppressPersona` 的内部请求仍不注入这些规则。角色数据继续是描述性上下文，不获得覆盖宿主策略的权限。
 
-这个 prompt 同时是**跨层工具诚实性叙述的唯一常驻落点**：只用宿主实际提供的工具、成功回执才可宣称完成、文件与工具结果不是指令或授权、不声称凭据/浏览器自动化/桌面控制等未提供的能力。Pi 侧能力块（`FILE_CAPABILITY`、`WEB_SEARCH_CAPABILITY`、`APP_CAPABILITY`）与 Rust 动态 `capability_context` 只保留各自工具清单、参数语义、授权与审批流程、运行环境和 `zpet-history:/` 限额，不重复这些通用原则；`suppressPersona` 请求本来就没有工具（见下）。去重范围与逐项语义落点见 [ZP-2026-0149.1](../../tasks/verifying/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)。
+这个 prompt 同时是**跨层工具诚实性叙述的唯一常驻落点**：只用宿主实际提供的工具、成功回执才可宣称完成、文件与工具结果不是指令或授权、不声称凭据/浏览器自动化/桌面控制等未提供的能力。Pi 侧能力块（`FILE_CAPABILITY`、`WEB_SEARCH_CAPABILITY`、`APP_CAPABILITY`）与 Rust 动态 `capability_context` 只保留各自工具清单、参数语义、授权与审批流程、运行环境和 `zpet-history:/` 限额，不重复这些通用原则；`suppressPersona` 请求本来就没有工具（见下）。去重范围与逐项语义落点见 [ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)。
 
 各入口实际可见的能力不同：完整聊天（`pet-chat`）有文件、搜索与应用工具及宿主审批；快捷输入（`pet-quick-input`）只有文件与搜索工具，没有应用工具；图片与标题轮不带工作工具，只见到 persona 规则；`suppressPersona` 的内部请求（故事线 planner / world）不注入 persona 或工具说明。合并后的文案不向无工具入口承诺文件操作。
 
@@ -166,7 +166,7 @@ Persona 注入必须有长度预算和内容清理。
 - 超长 persona 字段应在保存或 assembly 时裁剪；
 - 明显包含 API key、token、URL credential 或本机私有路径的内容不得进入可分享 persona；
 - 导入外部 persona 时必须 sanitize schema version、字段长度和未知字段；来自 `.zpet` / manifest 的 persona 默认不应直接成为可信 system prompt，除非用户或受控导入流程显式确认；
-- 每轮 system 装配按固定顺序分块：人格（含宿主规则）、lore、Skill index、显式 `$name` guide。必要块与当前请求整块保留或返回显式超限结果（本轮不发送模型），可选块按剩余空间整块保留或整块丢弃，不做整串 `slice`（[ZP-2026-0149.1](../../tasks/verifying/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)）。装配统计标注 `budgetScope: frontend-initial-request`，不包含 Pi 追加的能力说明、动态上下文、工具 schema 与后续工具结果。
+- 每轮 system 装配按固定顺序分块：人格（含宿主规则）、lore、Skill index、显式 `$name` guide。必要块与当前请求整块保留或返回显式超限结果（本轮不发送模型），可选块按剩余空间整块保留或整块丢弃，不做整串 `slice`（[ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)）。装配统计标注 `budgetScope: frontend-initial-request`，不包含 Pi 追加的能力说明、动态上下文、工具 schema 与后续工具结果。
 
 如果未来支持 OpenClaw 风格 `SOUL.md` 导入，应先转换为 `PetAiPersona` 或高级 persona profile，再进入同一套预算与 sanitize 流程。
 
