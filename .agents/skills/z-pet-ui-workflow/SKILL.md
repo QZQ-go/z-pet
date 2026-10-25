@@ -9,12 +9,11 @@ Use this skill for UI-facing z-pet changes. It complements `$z-pet-doc-routing`;
 
 ## Required Reading
 
-1. Read `docs/README.md`.
-2. Read `docs/design/INDEX.md`.
-3. Read `docs/design/ui-reference-surfaces.md` and `docs/design/ui-agent-contract.md`; choose the closest user-approved live surface and inspect its UI and source. Use `ui-north-star.md` for product character and `ui-governance.md` for shared-layer boundaries.
-4. For control console work, also read `docs/design/modern-desktop-tool-ui-design.md` and `docs/design/control-console-ui-design.md`.
-5. For desktop pet card or stage work, read `docs/design/desktop-pet-ui-design.md`.
-6. For context menu or resize controls, read the matching documents listed in `docs/AGENT_NAV.md`.
+1. Read `docs/README.md`, then `docs/design/ui-reference-surfaces.md` and `docs/design/ui-agent-contract.md`; choose the closest user-approved live surface and inspect its UI and source.
+2. Read the relevant surface document directly: for example, `docs/design/control-console-ui-design.md` for the console or `docs/design/desktop-pet-ui-design.md` for the pet card / stage. Use `docs/design/INDEX.md` only when locating a document or checking its scope.
+3. Add `ui-north-star.md` when changing product character or global visual direction, and `modern-desktop-tool-ui-design.md` when changing a settings / authoring window's structure or density. Read `ui-governance.md` for changes involving shared tokens, shell, primitives or adapters. These files are under `docs/design/`.
+
+Do not repeat unchanged reading already available in the session or follow a full index-to-index chain.
 
 ## Implementation Rules
 

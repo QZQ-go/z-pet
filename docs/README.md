@@ -1,6 +1,6 @@
 # Docs 目录说明
 
-`docs/` 是 z-pet 的项目记忆入口：任务记录意图和进度，长期文档记录当前事实，证据保留发生过什么。2026-09-04 起采用《AI 协作项目文档范式 v2.0》。
+`docs/` 保存当前规范、任务进度和历史证据；2026-09-04 起采用《AI 协作项目文档范式 v2.0》。
 
 ## 从哪里开始
 
@@ -19,7 +19,7 @@
 - **外部系统怎么约定**：实测结果与带版本的官方资料共同判断，冲突必须登记。
 - **为什么这样做、发生过什么**：任务、material、records 与 Git 历史用于追溯，不能冒充当前实现。
 
-Agent 应在同一工作单元中同步代码位置、已验证行为和失效说明；产品方向、权限与重大架构取舍由人类裁决，已确认范围内的事实同步不另求批准。出现冲突先核对代码与运行证据；需要后续行动时创建或更新任务。分工见 [KB/README.md](./KB/README.md)。
+Agent 在当前工作中同步代码位置、已验证行为和失效说明；产品方向、权限与重大架构取舍由人类裁决，已确认范围内的事实同步不另求批准。出现冲突先核对代码与运行证据，需要独立跟进时再创建或更新任务。
 
 高风险动作必须记录事实来源、假设、验证、决策人和回滚条件；具体权限与提交门禁以根 `AGENTS.md` 为准。
 
@@ -51,12 +51,13 @@ Agent 应在同一工作单元中同步代码位置、已验证行为和失效�
 - 在当前工作中更新受影响的长期事实、代码入口和导航；跨会话或有独立验收的工作更新任务及证据，低风险小修复可由提交或简短记录承接。
 - 任务状态变化时移动原文件并更新看板和引用，不复制正文；只有实际通过验收且必要结论已回填，才进入 `done/`。
 - 新的产品或架构取舍记录依据与确认结果；外部研究和未验证建议留在证据或草案层。
+- 同一条当前规则只在所属规范中展开；索引和上层文档保留范围说明与链接，不复制参数或验收记录。任务保存进度与验收，决策保存取舍理由，已有主记录载体时不另抄一份。
 
 ## UI 工作流与证据
 
-UI 改动使用 [z-pet-ui-workflow](../.agents/skills/z-pet-ui-workflow/SKILL.md)。先从 [真实参考页面](./design/ui-reference-surfaces.md) 选择相近表面，再读 [UI north star](./design/ui-north-star.md) 和具体 surface 规范；控制台补充 [控制台设计](./design/control-console-ui-design.md)。旧 Apple-inspired 资料仅作历史参考。
+UI 改动按 [z-pet-ui-workflow](../.agents/skills/z-pet-ui-workflow/SKILL.md) 选择真实参考、相关规范并验收；本页不再维护另一套阅读顺序。旧 Apple-inspired 资料仅作历史参考。
 
-本地视觉 QA 截图、baseline PNG 和浏览器截图不提交 Git。任务记录入口、尺寸、DPR、日期、度量和观察结论；关键不可重放验收保留持久脱敏报告，需原始证据时使用有保留期的 CI artifact 或受控存储。普通截图可临时保留，`/tmp` 路径不作为长期原始证据，详见 [material 入库规则](./material/README.md#入库规则)。
+本地视觉 QA 截图、baseline PNG 和浏览器截图不提交 Git；任务保留入口、尺寸、DPR、日期、度量和观察结论。关键不可重放验收的持久脱敏报告、原始证据保留期和临时路径限制统一见 [material 入库规则](./material/README.md#入库规则)。
 
 ## 本机参考资料
 
@@ -64,7 +65,7 @@ UI 改动使用 [z-pet-ui-workflow](../.agents/skills/z-pet-ui-workflow/SKILL.md
 
 ## 素材生产工具链边界
 
-`z-pet-tool`（生图调用、批量抠图、`.zpet` 打包 / 校验、`zpet-hatch` 产线）是独立外部仓库，2026-10 起不再以 Git 子模块挂载在本仓库。它不是 Tauri 运行时依赖；`src/runtime/` 与素材解析代码不能直接依赖它，主应用只通过既有 `.zpet` 导入链路消费其产物。当前边界见 [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)。
+`z-pet-tool` 自 2026-10 起是独立外部仓库，不再以子模块挂载；它承接生图、抠图、打包 / 校验和 `zpet-hatch` 产线，不是 Tauri 运行时依赖。`src/runtime/` 与素材解析代码不能直接依赖它，主应用只通过 `.zpet` 导入消费产物；详见 [authoring pipeline 边界](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)。
 
 ## 使用建议
 

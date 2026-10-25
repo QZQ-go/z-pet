@@ -46,4 +46,6 @@
 
 ## 新增或替代决策
 
-每条 decision 至少包含状态、日期、背景、决定、影响和关联文档。若新决定改变既有 accepted decision，应新增编号，并在新旧两份文档中互相标明 `supersedes` / `superseded by`，同时更新 [../INDEX.md](../INDEX.md) 和 [../interaction-model.md](../interaction-model.md)。
+- 只有长期交互、产品或迁移边界的取舍需要独立 decision；普通视觉参数直接修改对应规范，验证留在任务或提交中。
+- 新 decision 保留状态、日期、背景、决定、影响和关联文档。改变既有长期取舍或重启被否决方案时，新旧文档互标 `supersedes` / `superseded by`，保留原决定及理由；既有记录不因本规则精简而删除。
+- 同步受影响的规范正文与本页决策表；[工作区索引](../INDEX.md) 仅在入口变化时更新，不复制参数、决策表或验收记录。

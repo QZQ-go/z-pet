@@ -1,29 +1,10 @@
 # Agent 快速导航
 
-这份文档给 Agent 开工前快速定位用。它不替代长期事实源，只把常见任务映射到应该先读的文档和代码区域。
-
-代码工作前仍须读 [docs/README.md](./README.md)。已有明确任务或文档链接时，可直接读相关正文；需要定位时使用下表，不要求每次全文读本页。只有领域归属或维护规则不清楚时，再读对应 `INDEX.md` / `README.md`。
-
-进入代码前确认相关产品、架构或视觉边界；不要从 `learning/` 等历史排障材料直接推断当前实现。
+代码工作前先读 [docs/README.md](./README.md)，已知目标文档时直接进入正文。本页只用于定位；表中多个入口按问题选读，不是逐篇必读清单。
 
 ## 默认搜索建议
 
-Agent 做全仓库检索时，默认排除生成物、本机临时目录和已完成历史任务正文；只有追溯历史、排查旧问题或明确需要验证完成记录时，才主动打开这些范围。
-
-推荐命令形态：
-
-```bash
-rg "关键词" \
-  --glob '!dist/**' \
-  --glob '!src-tauri/target/**' \
-  --glob '!src-tauri/gen/schemas/**' \
-  --glob '!.worktrees/**' \
-  --glob '!docs/development/done/**' \
-  --glob '!docs/tasks/done/**' \
-  --glob '!local/reference/**'
-```
-
-如果需要搜索所有当前事实文档，优先查 `docs/README.md`、`docs/AGENT_NAV.md`、`docs/tasks/INDEX.md`、`docs/architecture/`、`docs/product/`、`docs/design/`、`docs/KB/`、`docs/issue/README.md` 和 `docs/learning/README.md`。
+全仓检索默认排除生成物、本机临时目录和已完成任务正文；排除命令统一见 [文档路由 skill](../.agents/skills/z-pet-doc-routing/SKILL.md#default-search-hygiene)。当前事实优先查 `architecture/`、`product/`、`design/`、`KB/`，历史资料按需追溯。
 
 ## 通用入口
 
@@ -46,7 +27,7 @@ rg "关键词" \
 | 主桌宠窗口、首屏装配、窗口事件、控制入口接线 | [architecture/overview.md](./architecture/overview.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md)、[design/desktop-pet-ui-design.md](./design/desktop-pet-ui-design.md) | [src/pet-app.ts](../src/pet-app.ts)、[src/pet-app/](../src/pet-app/)、[src/shell/](../src/shell/) |
 | runtime mode、动作切换、scheduler、orchestrator | [architecture/runtime/pet-runtime.done.md](./architecture/runtime/pet-runtime.done.md)、[architecture/runtime/pet-scheduler-design.done.md](./architecture/runtime/pet-scheduler-design.done.md)、[architecture/runtime/pet-orchestrator-design.done.md](./architecture/runtime/pet-orchestrator-design.done.md) | [src/runtime/](../src/runtime/) |
 | 动作组 contract、动作编辑、动作 preview | [product/动作编辑产品说明.md](./product/动作编辑产品说明.md)、[architecture/runtime/pet-action-group-contract.done.md](./architecture/runtime/pet-action-group-contract.done.md)、[architecture/runtime/action-editor-once-preview-lifecycle.done.md](./architecture/runtime/action-editor-once-preview-lifecycle.done.md) | [src/console/](../src/console/)、[src/suite/](../src/suite/)、[src/styles/action-editor.css](../src/styles/action-editor.css) |
-| 动作编排工作区、ComfyUI 式画布、线路 / 节点交互 | [design/action-orchestration-workspace/README.md](./design/action-orchestration-workspace/README.md)、[design/action-orchestration-workspace/INDEX.md](./design/action-orchestration-workspace/INDEX.md)、[design/action-orchestration-workspace/interaction-model.md](./design/action-orchestration-workspace/interaction-model.md)、[tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md](./tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | [src/playground/pet-playground-action-orchestration-workflow-demo.ts](../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[src/playground/pet-action-orchestration-workflow-view-model.ts](../src/playground/pet-action-orchestration-workflow-view-model.ts)、[src/styles/playground-action-orchestration-workflow.css](../src/styles/playground-action-orchestration-workflow.css) |
+| 动作编排工作区、ComfyUI 式画布、线路 / 节点交互 | [交互模型](./design/action-orchestration-workspace/interaction-model.md)；入口 / 子流程见 [收敛纲领](./design/action-orchestration-workspace/authoring-convergence-principles.md)，查进度见 [当前任务](./tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md)，其他问题按 [设计索引](./design/action-orchestration-workspace/INDEX.md) 定位 | [src/playground/pet-playground-action-orchestration-workflow-demo.ts](../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[src/playground/pet-action-orchestration-workflow-view-model.ts](../src/playground/pet-action-orchestration-workflow-view-model.ts)、[src/styles/playground-action-orchestration-workflow.css](../src/styles/playground-action-orchestration-workflow.css) |
 | 素材解析、图片槽位、命中几何 | [architecture/assets/pet-image-manager-design.done.md](./architecture/assets/pet-image-manager-design.done.md)、[architecture/assets/pet-asset-geometry-boundary.done.md](./architecture/assets/pet-asset-geometry-boundary.done.md) | [src/asset-store/](../src/asset-store/)、[src/runtime/](../src/runtime/) |
 | 桌宠套组、`.zpet`、动作链路、导入导出、默认套组 | [product/桌宠套组产品说明.md](./product/桌宠套组产品说明.md)、[architecture/INDEX.md](./architecture/INDEX.md)、[architecture/assets/pet-suite-package-and-asset-store.done.md](./architecture/assets/pet-suite-package-and-asset-store.done.md)、[architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)、[architecture/state/default-suite-template-and-working-copy.done.md](./architecture/state/default-suite-template-and-working-copy.done.md) | [src/suite/](../src/suite/)、[src/state/](../src/state/)、[src/pet-app/](../src/pet-app/)、[src/runtime/](../src/runtime/)、[src-tauri/src/commands/suite_package.rs](../src-tauri/src/commands/suite_package.rs)、[ops/](../ops/) |
 | 套组图库空间、本机素材安装 | [architecture/state/pet-suite-gallery-space.done.md](./architecture/state/pet-suite-gallery-space.done.md)、[architecture/assets/pet-suite-package-and-asset-store.done.md](./architecture/assets/pet-suite-package-and-asset-store.done.md) | [src/gallery/](../src/gallery/)、[src/asset-store/](../src/asset-store/)、[src-tauri/src/commands/app_data_assets.rs](../src-tauri/src/commands/app_data_assets.rs) |
@@ -61,15 +42,11 @@ rg "关键词" \
 | Pi 执行器、Node 环境、许可与打包 | [architecture/ai/pi-execution-layer.done.md](./architecture/ai/pi-execution-layer.done.md)、[tasks/done/ZP-2026-0022-pi-integration-readiness.md](./tasks/done/ZP-2026-0022-pi-integration-readiness.md) | `ops/pi/`、`src-tauri/src/commands/ai/pi_runtime.rs`、`pi_transport.rs` |
 | 剧本设计、共同探索、剧情续写、信息揭露与知识迷雾（产品线已冻结，[ADR 0007](./KB/decisions/0007-freeze-story-product-line.md)） | [KB/decisions/0007-freeze-story-product-line.md](./KB/decisions/0007-freeze-story-product-line.md)、[tasks/done/ZP-2026-0099-story-product-line-freeze.md](./tasks/done/ZP-2026-0099-story-product-line-freeze.md)、[product/剧情知识迷雾设计原则.md](./product/剧情知识迷雾设计原则.md)、[product/小Z剧情体验.md](./product/小Z剧情体验.md)、[architecture/ai/companion-adventure-v2.done.md](./architecture/ai/companion-adventure-v2.done.md) | [src/story/](../src/story/)（封存保留，入口开关 `src/story/pet-story-feature.ts`）；除解冻工作外不接受新增剧情需求 |
 | AI 角色陪伴、角色卡、剧情模式、世界书与行业调查 | [material/topics/ai-character-companion/README.md](./material/topics/ai-character-companion/README.md) | 调查阶段先核对 [product/AI桌宠聊天产品说明.md](./product/AI桌宠聊天产品说明.md) 与当前 `src/ai/`、`src/chat/`、`src/suite/` 事实；形成承诺后再进入 product / architecture / tasks |
-| 控制台 UI、设置面板、视觉语言 | [design/ui-reference-surfaces.md](./design/ui-reference-surfaces.md)、[design/INDEX.md](./design/INDEX.md)、[design/ui-north-star.md](./design/ui-north-star.md)、[design/ui-agent-contract.md](./design/ui-agent-contract.md)、[design/ui-governance.md](./design/ui-governance.md)、[design/modern-desktop-tool-ui-design.md](./design/modern-desktop-tool-ui-design.md)、[design/control-console-ui-design.md](./design/control-console-ui-design.md) | [src/console/](../src/console/)、[src/styles/console.css](../src/styles/console.css)、[src/styles/console-*.css](../src/styles/) |
+| 控制台 UI、设置面板、视觉语言 | [真实参考页面](./design/ui-reference-surfaces.md)、[控制台设计](./design/control-console-ui-design.md)；阅读与验收按 [UI workflow](../.agents/skills/z-pet-ui-workflow/SKILL.md)，其他表面按 [设计索引](./design/INDEX.md) 定位 | [src/console/](../src/console/)、[src/styles/console.css](../src/styles/console.css)、[src/styles/console-*.css](../src/styles/) |
 | Hatch / 桌宠生成路线、`.zpet` 安装前审阅 | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)、[development/deferred/2026-06-10-hatch-skill-and-mcp-route.md](./development/deferred/2026-06-10-hatch-skill-and-mcp-route.md)、[design/hatch-generation-ui-design.md](./design/hatch-generation-ui-design.md) | 外部仓库 `QZQ/z-pet-tool`、[src/console/suite-panel.ts](../src/console/suite-panel.ts)、[src/suite/](../src/suite/)；`src/lab/` 仅保留为冻结的开发 fallback |
 | 右键菜单、缩放编辑入口 | [design/context-menu-ui-design.md](./design/context-menu-ui-design.md)、[design/resize-bottom-toolbar-design.md](./design/resize-bottom-toolbar-design.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md) | [src/pet-app/control-surface.ts](../src/pet-app/control-surface.ts)、[src/styles/pet-stage.css](../src/styles/pet-stage.css) |
 | Tauri 窗口、权限、原生命令、asset protocol | [architecture/host-shell-windowing.done.md](./architecture/host-shell-windowing.done.md) | [src/shell/](../src/shell/)、[src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json)、[src-tauri/src/commands/](../src-tauri/src/commands/) |
 
 ## 避免误读
 
-- `docs/learning/` 是排障经验，适合找线索；当前代码位置仍以 architecture 与 codebase organization 为准。
-- `docs/tasks/` 是任务生命周期（状态目录是唯一权威）；结论稳定后回填 product / architecture / design / KB，完成文档移入 `docs/tasks/done/`。
-- `docs/development/` 与 `docs/issue/` 是 v2.0 治理前的历史区；新任务一律进 `docs/tasks/`，不要在两套目录写双份正文。
-- `docs/records/` 是事件账本（2026-09-09 前名为 `docs/logs/`），不是事实源；稳定结论应提纯到 KB 侧文档。
-- 素材生产工具链 `z-pet-tool` 是独立外部仓库（Gitea `QZQ/z-pet-tool`），不是当前 Tauri 运行时依赖，也不随本仓库分发。
+历史区与当前事实的区别见 [总入口](./README.md#子目录职责)，任务状态与回填见 [任务规则](./tasks/README.md)。`learning/`、旧任务和事件记录只提供追溯线索；`z-pet-tool` 的独立工具链边界见上表，不属于当前运行时，也不随本仓库分发。
