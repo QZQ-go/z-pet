@@ -5,6 +5,7 @@ import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { ActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { openActionTemplateGalleryPicker } from "./action-template-gallery-picker";
+import { renderActionTemplateIcon } from "./action-template-icons";
 import { resolveGalleryItemLabel } from "./panels";
 import {
 	createActionPreviewSession,
@@ -179,14 +180,25 @@ function renderPlaybackBadge(playbackType: ActionTemplateView["playbackType"]): 
 	return `<span class="pet-ui-tag console-action-templates__tag console-action-templates__tag--${playbackType}">${escapeHtml(getPetActionPlaybackSemantics(playbackType).label)}</span>`;
 }
 
+function renderTemplateItemContent(template: ActionTemplateView, meta: string): string {
+	const unavailable = template.runtime.availability.status === "unavailable"
+		? '<small class="console-action-templates__item-status is-warning">不可用</small>' : "";
+	return `
+		<span class="console-action-templates__item-symbol" aria-hidden="true">${renderActionTemplateIcon(template.id)}</span>
+		<span class="console-action-templates__item-copy">
+			<span class="console-action-templates__item-title"><span class="console-action-templates__item-name">${escapeHtml(template.displayLabel)}</span>${unavailable}</span>
+			<span class="console-action-templates__item-meta">${escapeHtml(meta)}</span>
+		</span>
+	`.trim();
+}
+
 function renderTemplateListItem(template: ActionTemplateView, selectedTemplateId: string): string {
 	const selected = template.id === selectedTemplateId;
 	return `
 		<button class="console-action-templates__item${selected ? " is-selected" : ""}" type="button"
 			data-action-templates-template="${escapeHtml(template.id)}"
 			aria-pressed="${selected}">
-			<span class="console-action-templates__item-title">${escapeHtml(template.displayLabel)}</span>
-			<span class="console-action-templates__item-meta">${escapeHtml(template.playback.label)}</span>
+			${renderTemplateItemContent(template, template.playback.label)}
 		</button>
 	`.trim();
 }
@@ -198,8 +210,7 @@ function renderCurrentSuiteTemplateListItem(entry: ActionTemplateCurrentSuiteTem
 	return `<button class="console-action-templates__item${selected ? " is-selected" : ""}" type="button"
 		data-action-templates-current-template="${escapeHtml(entry.templateId)}"
 		data-action-templates-template="${escapeHtml(entry.templateId)}" aria-pressed="${selected}">
-		<span class="console-action-templates__item-title">${escapeHtml(entry.template.displayLabel)}${entry.template.runtime.availability.status === "unavailable" ? '<small class="console-action-templates__item-status is-warning">不可用</small>' : ""}</span>
-		<span class="console-action-templates__item-meta">${count}</span>
+		${renderTemplateItemContent(entry.template, count)}
 	</button>`;
 }
 

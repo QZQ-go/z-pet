@@ -51,19 +51,25 @@
 
   .console-action-templates {
     display: grid;
-    grid-template-columns: 224px minmax(0, 1fr);
+    grid-template-columns: 280px minmax(0, 1fr);
     gap: 20px;
     flex: 1;
     min-height: 0;
   }
+
+  .console-action-templates__browser {
+    align-self: start;
+    max-height: 100%;
+  }
 }
 
-/* 浏览列：视图切换 + 状态组筛选 + 独立滚动模板列表 */
+/* 浏览列：文字标签、状态组筛选与两列动作小卡。
+   不设置整列实心底，让卡片承担对象边界；筛选弹层保持不被裁剪。 */
 
 .console-action-templates__browser {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
   min-width: 0;
   min-height: 0;
 }
@@ -72,13 +78,13 @@
   display: grid;
   gap: 8px;
   flex: 0 0 auto;
+  padding: 0 0 10px;
 }
 
 /* 范围切换是文字级 tab：只有状态组筛选保留框状控件，避免“双胶囊”叠在列表上。 */
 .console-action-templates__view-switch {
   display: flex;
   gap: 2px;
-  border-bottom: 1px solid var(--console-action-templates-line);
 }
 
 .console-action-templates__view-tab {
@@ -202,60 +208,102 @@
 }
 
 .console-action-templates__list {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  flex: 0 1 auto;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding: 2px;
+  background: transparent;
   scrollbar-width: thin;
 }
 
 .console-action-templates__item {
+  position: relative;
   display: grid;
-  flex: 0 0 auto;
-  gap: 2px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  padding: 8px 10px;
+  min-height: 64px;
+  padding: 8px;
   overflow: hidden;
-  border: 0;
+  border: 1px solid var(--pet-ui-border);
   border-radius: var(--pet-ui-radius-control);
-  background: transparent;
+  background: var(--pet-ui-surface);
   color: var(--pet-ui-text);
   text-align: left;
-  transition: background-color 140ms ease;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .console-action-templates__item:hover {
+  border-color: var(--pet-ui-border-strong);
   background: var(--pet-ui-surface-hover);
 }
 
 .console-action-templates__item:focus-visible {
   outline: var(--pet-ui-focus-outline);
-  outline-offset: 2px;
+  outline-offset: -2px;
   box-shadow: var(--pet-ui-focus-quiet-ring);
 }
 
 .console-action-templates__item.is-selected,
 .console-action-templates__item.is-selected:hover {
-  background: var(--console-action-templates-selected);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 42%, var(--pet-ui-border));
+  background: color-mix(in srgb, var(--pet-ui-accent) 7%, var(--pet-ui-surface));
+}
+
+.console-action-templates__item-symbol {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--pet-ui-text-muted);
+}
+
+.console-action-templates__item-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.console-action-templates__item.is-selected .console-action-templates__item-symbol {
+  color: var(--pet-ui-accent);
+}
+
+.console-action-templates__item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
 .console-action-templates__item-title {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
   font-size: 13px;
   font-weight: 600;
-  white-space: normal;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.console-action-templates__item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .console-action-templates__item.is-selected .console-action-templates__item-title {
-  color: var(--pet-ui-accent);
+  color: var(--pet-ui-accent-hover);
 }
 
 .console-action-templates__item-status {
@@ -263,6 +311,7 @@
   color: var(--pet-ui-text-subtle);
   font-size: 10px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .console-action-templates__item-status.is-warning {
@@ -271,14 +320,18 @@
 
 .console-action-templates__item-meta {
   overflow: hidden;
-  color: var(--pet-ui-text-subtle);
+  color: var(--pet-ui-text-muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .console-action-templates__empty {
-  width: 100%;
+  grid-column: 1 / -1;
+  width: auto;
+  margin: 12px 0;
 }
 
 /* 查看器：标题行 + 舞台 + 状态/控制行 + 一行注解 */
@@ -519,7 +572,7 @@
 @media (max-width: 900px) {
   .console-action-templates__list {
     flex: 0 0 auto;
-    max-height: 196px;
+    max-height: 216px;
   }
 
   .console-action-templates__viewer {

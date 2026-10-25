@@ -441,7 +441,7 @@ describe("action-templates-page", () => {
 		expect(tabs[0]?.getAttribute("aria-pressed")).toBe("true");
 		expect(tabs[1]?.getAttribute("aria-pressed")).toBe("false");
 		expect(host.querySelector("[data-action-templates-current-template]")).not.toBeNull();
-		// 当前桌宠按模板聚合，轨道内每一行都是一个模板。
+		// 当前桌宠按模板聚合，浏览区内每张卡片都对应一个模板。
 		const railItems = Array.from(host.querySelectorAll<HTMLElement>("[data-action-templates-rail] .console-action-templates__item"));
 		expect(railItems.length).toBeGreaterThan(0);
 		expect(railItems.every((item) => item.matches("[data-action-templates-current-template]"))).toBe(true);
