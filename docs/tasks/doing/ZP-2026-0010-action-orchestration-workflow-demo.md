@@ -25,7 +25,16 @@ Related: docs/design/action-orchestration-workspace/README.md
 - 本次输入适配已验收：2026-09-16，维护者实际操作后确认“手感没问题”，统一输入完成自动检查与人工体验验收。后续继续推进前，先对照当前产品与设计确认剩余范围，再以可独立验收的切片推进。保留 doing 不代表下方早期 Wave 清单全部仍待实现。
 - 节点卡信息层级收敛：2026-10-04 起动作节点只保留封面、名字、素材计数与异常状态标记，素材明细、模板、时长、回落目标与常态状态 chip 统一由 inspector 承接；画布几何收紧后常见控制台宽度下自适应缩放回到 95-100%。设计依据见 [0012](../../design/action-orchestration-workspace/decisions/0012-node-card-visual-first.md)，验收见下方记录。
 - inspector 信息层级收敛：2026-10-25 起选中动作的卡片按身份与触发 chips → 异常修复提示 → 动作素材 → 行为参数 → 折叠的「动作信息」→ 试演命令排序，取消「触发摘要」「动作模板摘要」两个只读章节。设计依据见 [0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)，验收见下方记录。
+- inspector 素材网格：2026-10-25 起动作素材改为三列等宽图卡，正常项只显示图像，封面与禁用保留角标，超过三张自然换行；点击预览与管理素材语义不变。设计依据见 [0029](../../design/action-orchestration-workspace/decisions/0029-inspector-material-thumbnail-grid.md)，验收见下方记录。
 - 下方按日期保留探索、实现和验收历史；早期“当前”“待决策”和旧归档路径只描述当时上下文，不作为新的开工指令。
+
+## Inspector 动作素材三列网格（2026-10-25）
+
+维护者确认 3 / 3 素材纵向列表浪费横向空间，并批准按图片库的媒体优先方式改为三列图卡。实现保留现有 `renderMaterialThumb` 和大图预览，正常素材不再重复可见的「素材 N / 已启用」；素材名进入悬停提示、无障碍名称与预览标题，封面、禁用、无图和空态仍有明确表达。网格完整渲染全部素材，第四张起自然换行，不引入横滚或 `+N` 截断；管理素材及保存链路不变。长期规则见 [0029](../../design/action-orchestration-workspace/decisions/0029-inspector-material-thumbnail-grid.md)。
+
+浏览器 QA（2026-10-25，Kimi Code 内置浏览器，DPR 2，真实入口 `http://127.0.0.1:1420/?view=console&section=blueprint`）：设置 `1100x760` 时实际 CSS viewport 为 `1034x714`，另验证 `820x620`、`560x420`；三档截图未见页面级横向溢出、卡片重叠或图片裁切，三张图卡保持一排，行为参数前移，单素材靠左。大图点击、素材名标题、Escape 关闭与焦点轮廓正常。第四张、封面加禁用、无图组合由 jsdom 覆盖，不冒充本机套组状态。
+
+验证：蓝图 demo 84 项通过；`npm test`（370 文件 / 4963 项通过、1 项跳过）与 `npm run build` 通过。截图仅保留本机会话，不提交 Git。
 
 ## inspector 信息层级收敛（2026-10-25）
 

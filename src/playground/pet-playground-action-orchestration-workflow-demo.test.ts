@@ -891,14 +891,18 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('shows the material pool in context with thumbnails and an inline preview', () => {
+	it('shows the material pool as image-first cards with an inline preview', () => {
 		const { root, cleanup } = mountDemo();
-		selectAction(root);
+		selectAction(root, 'feedback-shy');
 		const materialSection = root.querySelector<HTMLElement>('[aria-label="动作素材"]');
 		expect(materialSection).not.toBeNull();
 		expect(materialSection?.querySelector('[data-action-workflow-edit-assets]')).not.toBeNull();
 		expect(root.querySelectorAll('[data-action-workflow-edit-assets]')).toHaveLength(1);
-		expect(materialSection?.querySelectorAll('.pet-action-workflow__material-thumb').length).toBeGreaterThan(0);
+		expect(materialSection?.querySelectorAll('.pet-action-workflow__material-item')).toHaveLength(3);
+		expect(materialSection?.textContent).not.toContain('已启用');
+		const ordinaryItem = Array.from(materialSection?.querySelectorAll<HTMLElement>('.pet-action-workflow__material-item') ?? [])
+			.find((item) => !item.querySelector('.is-disabled') && !item.querySelector('.pet-action-workflow__material-badge--cover'));
+		expect(ordinaryItem?.textContent).toBe('');
 
 		const thumb = materialSection?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb:not([disabled])');
 		expect(thumb).not.toBeNull();
@@ -909,6 +913,40 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		root.querySelector<HTMLElement>('[data-action-workflow-material-preview-close]')?.click();
 		expect(root.querySelector<HTMLElement>('[data-action-workflow-material-preview]')?.hidden).toBe(true);
 		cleanup();
+	});
+
+	it('keeps cover, disabled, missing and additional materials visible in the material grid', () => {
+		const data = createActionWorkflowPreviewData();
+		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
+		const action = group.actions.find((candidate) => candidate.id === 'feedback-shy')!;
+		const first = action.materials[0]!;
+		const second = action.materials[1]!;
+		const third = action.materials[2]!;
+		action.materialCount = 4;
+		action.enabledCount = 2;
+		action.materials = [
+			{ ...first, name: '封面素材', enabled: false, isCover: true },
+			{ ...second, name: '普通素材', enabled: true, isCover: false },
+			{ ...third, name: '缺图素材', enabled: false, isCover: false, src: null },
+			{ ...second, name: '第四张素材', enabled: true, isCover: false },
+		];
+		const state = { ...createDefaultActionWorkflowWorkspaceState(), selectedActionGroupId: action.id };
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(data, state, { behaviorEditable: true });
+
+		const materialSection = root.querySelector<HTMLElement>('[aria-label="动作素材"]')!;
+		const items = materialSection.querySelectorAll<HTMLElement>('.pet-action-workflow__material-item');
+		expect(materialSection.querySelector('h4')?.textContent).toContain('2 / 4 启用');
+		expect(items).toHaveLength(4);
+		expect(items[0]?.textContent).toContain('封面');
+		expect(items[0]?.textContent).toContain('已禁用');
+		expect(items[0]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.title).toContain('封面素材');
+		expect(items[0]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.title).toContain('已禁用');
+		expect(items[1]?.textContent).toBe('');
+		expect(items[1]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.getAttribute('aria-label')).toContain('普通素材');
+		expect(items[2]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.disabled).toBe(true);
+		expect(items[2]?.textContent).toContain('无图');
+		expect(items[3]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.title).toContain('第四张素材');
 	});
 
 	it('keeps trigger entries as header chips and derived facts in a collapsed disclosure', () => {

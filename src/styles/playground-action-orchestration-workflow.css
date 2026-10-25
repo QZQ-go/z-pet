@@ -975,14 +975,20 @@ button.pet-action-workflow__node:focus-visible {
 	position: relative;
 	display: grid;
 	place-items: center;
-	width: 42px;
-	height: 42px;
-	padding: 2px;
+	box-sizing: border-box;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 1 / 1;
+	padding: 4px;
 	border: 1px solid var(--pet-ui-border);
 	border-radius: 6px;
 	background: var(--pet-ui-surface-media-stage);
 	cursor: pointer;
 	overflow: hidden;
+}
+
+.pet-action-workflow__material-thumb:disabled {
+	cursor: default;
 }
 
 .pet-action-workflow__material-thumb:hover,
@@ -993,26 +999,45 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__material-thumb img {
+	display: block;
 	width: 100%;
 	height: 100%;
 	border: 0;
 	border-radius: 4px;
 	object-fit: contain;
+	object-position: center;
 }
 
-.pet-action-workflow__material-thumb.is-disabled {
+.pet-action-workflow__material-thumb.is-disabled img {
 	opacity: .45;
 }
 
-.pet-action-workflow__material-thumb small {
+.pet-action-workflow__material-missing {
+	color: var(--pet-ui-text-subtle);
+	font-size: 11px;
+	line-height: 1.2;
+}
+
+.pet-action-workflow__material-badge {
 	position: absolute;
-	right: 2px;
-	bottom: 2px;
-	padding: 1px 3px;
+	z-index: 1;
+	padding: 2px 4px;
 	border-radius: 3px;
 	background: color-mix(in srgb, #20201d 72%, transparent);
 	color: #fff;
 	font-size: 8px;
+	line-height: 1.2;
+	pointer-events: none;
+}
+
+.pet-action-workflow__material-badge--cover {
+	right: 3px;
+	bottom: 3px;
+}
+
+.pet-action-workflow__material-badge--disabled {
+	top: 3px;
+	left: 3px;
 }
 
 .pet-action-workflow__section-heading {
@@ -1028,8 +1053,12 @@ button.pet-action-workflow__node:focus-visible {
 	font-size: 11px;
 }
 
-.pet-action-workflow__material-row {
-	gap: 8px;
+.pet-action-workflow__material-item {
+	min-width: 0;
+}
+
+.pet-action-workflow__material-empty {
+	grid-column: 1 / -1;
 }
 
 .pet-action-workflow__material-preview[hidden] {
@@ -1200,15 +1229,20 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__summary-rows,
 .pet-action-workflow__material-list {
-	display: flex;
-	flex-direction: column;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
+.pet-action-workflow__summary-rows {
+	display: flex;
+	flex-direction: column;
+}
+
 .pet-action-workflow__material-list {
-	gap: 2px;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
 }
 
 @media (max-width: 960px) {

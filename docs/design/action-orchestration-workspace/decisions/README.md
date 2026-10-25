@@ -34,6 +34,7 @@
 | [0026](./0026-frosted-preview-card.md) | 预览卡实心白底改半透磨砂，容器身份保留 | accepted | 2026-10-22 |
 | [0027](./0027-initial-view-centers-content.md) | 初始视图把画布内容居中，预览避让降为兜底 | accepted | 2026-10-22 |
 | [0028](./0028-inspector-action-first-hierarchy.md) | inspector 以动作内容优先，派生摘要折叠为二级信息 | accepted | 2026-10-25 |
+| [0029](./0029-inspector-material-thumbnail-grid.md) | inspector 动作素材使用三列图像网格 | accepted | 2026-10-25 |
 
 ## 状态
 

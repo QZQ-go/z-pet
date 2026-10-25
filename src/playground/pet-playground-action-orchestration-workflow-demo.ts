@@ -139,8 +139,9 @@ function renderActionNodeCover(coverSrc: string | null, name: string): string {
 }
 
 function renderMaterialThumb(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number): string {
-	const label = material.isCover ? `${actionName}封面` : `${actionName}素材 ${index + 1}`;
-	return `<button class="pet-action-workflow__material-thumb${material.enabled ? '' : ' is-disabled'}" type="button" data-action-workflow-preview-material="${escapeHtml(material.src ?? '')}" data-action-workflow-preview-material-label="${escapeHtml(label)}" aria-label="预览${escapeHtml(label)}"${material.src ? '' : ' disabled'}>${material.src ? `<img src="${escapeHtml(material.src)}" alt="${escapeHtml(label)}" />` : '<span aria-hidden="true"></span>'}${material.isCover ? '<small>封面</small>' : ''}</button>`;
+	const materialName = material.name || `素材 ${index + 1}`;
+	const label = `${actionName} · ${materialName}${material.isCover ? ' · 封面' : ''}${material.enabled ? '' : ' · 已禁用'}`;
+	return `<button class="pet-action-workflow__material-thumb${material.enabled ? '' : ' is-disabled'}" type="button" data-action-workflow-preview-material="${escapeHtml(material.src ?? '')}" data-action-workflow-preview-material-label="${escapeHtml(label)}" aria-label="预览${escapeHtml(label)}" title="${escapeHtml(label)}"${material.src ? '' : ' disabled'}>${material.src ? `<img src="${escapeHtml(material.src)}" alt="${escapeHtml(label)}" />` : '<span class="pet-action-workflow__material-missing" aria-hidden="true">无图</span>'}${material.isCover ? '<small class="pet-action-workflow__material-badge pet-action-workflow__material-badge--cover" aria-hidden="true">封面</small>' : ''}${material.enabled ? '' : '<small class="pet-action-workflow__material-badge pet-action-workflow__material-badge--disabled" aria-hidden="true">已禁用</small>'}</button>`;
 }
 
 function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: string, current: boolean): string {
@@ -522,16 +523,8 @@ function renderRouteOverview(data: ActionWorkflowWorkspaceData, currentGroupId: 
 	`;
 }
 
-function renderInspectorMaterialRow(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number): string {
-	return `
-		<li class="pet-ui-list-row pet-action-workflow__material-row">
-			${renderMaterialThumb(material, actionName, index)}
-			<span class="pet-ui-list-row__copy">
-				<span class="pet-ui-list-row__title">${escapeHtml(material.name)}</span>
-			</span>
-			<span class="pet-ui-list-row__value">${material.enabled ? '已启用' : '已禁用'}</span>
-		</li>
-	`;
+function renderInspectorMaterialCard(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number): string {
+	return `<li class="pet-action-workflow__material-item">${renderMaterialThumb(material, actionName, index)}</li>`;
 }
 
 function renderMaterialPreviewOverlay(): string {
@@ -539,7 +532,7 @@ function renderMaterialPreviewOverlay(): string {
 }
 
 function renderInspectorEmptyMaterials(): string {
-	return `<li class="pet-ui-list-row pet-action-workflow__material-row">
+	return `<li class="pet-ui-list-row pet-action-workflow__material-empty">
 		<span class="pet-ui-list-row__copy">
 			<span class="pet-ui-list-row__title">暂无动作素材</span>
 		</span>
@@ -885,7 +878,7 @@ function renderInspector(
 				<section class="pet-action-workflow__inspector-section" aria-label="动作素材">
 					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4><button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button></div>
 					<ul class="pet-action-workflow__material-list">
-						${action.materials.length > 0 ? action.materials.map((material, index) => renderInspectorMaterialRow(material, action.name, index)).join('') : renderInspectorEmptyMaterials()}
+						${action.materials.length > 0 ? action.materials.map((material, index) => renderInspectorMaterialCard(material, action.name, index)).join('') : renderInspectorEmptyMaterials()}
 					</ul>
 				</section>
 				${renderInspectorBehaviorSection(action, editable)}
