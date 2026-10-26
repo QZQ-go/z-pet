@@ -10,7 +10,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0084](./verifying/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-10-26 |
-| [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-26 |
 | [ZP-2026-0002](./verifying/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-10-25 |
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-10-25 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |
@@ -40,7 +39,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0085](./blocked/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-10-25 |
 | [ZP-2026-0112](./blocked/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-25 |
 
 ## proposed

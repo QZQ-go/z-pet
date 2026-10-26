@@ -8,6 +8,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0085](./done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-10-26 |
+| [ZP-2026-0093](./done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-26 |
 | [ZP-2026-0139](./done/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-26 |
 | [ZP-2026-0009](./done/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-10-25 |
 | [ZP-2026-0018](./done/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-10-25 |

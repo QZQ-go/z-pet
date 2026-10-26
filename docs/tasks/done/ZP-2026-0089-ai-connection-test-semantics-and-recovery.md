@@ -53,7 +53,7 @@ Related: ZP-2026-0026, ZP-2026-0035, ZP-2026-0113
 - 保留现有“测试失败不自动禁用连接”的产品决策，但必须让未验证状态可见。
 - 当前所有路线的连接测试都是最小生成 probe（固定一句话）；SDK fallback 请求级 `maxOutputTokens` 16、排空时限 30s；native 路线使用各协议 16 token 请求预算，每个候选 HTTP 请求时限 10s。原生 Responses 的预算和合法终态 + assistant 文本判定独立来自 ZP-2026-0113，预算包含 reasoning、不保证可见 token 数量或实际账单；本任务只交付 SDK fallback 终态修复。Messages / GenerateContent 当前仍只按成功状态码判定，不能将非流式等同于生成终态校验。廉价 `/models` probe 只用于模型发现，不能证明所选模型可生成，因此未作为连接测试终态证据。契约以 `AiConnectionTestProbeKind` 预留免生成 probe 扩展。
 - 控制台 UI 改动限于契约接线（表单页脚披露行、卡片状态标签 / tooltip、触发 toast 文案），未改布局与 CSS；未做视觉 QA 截图（无布局变更，jsdom 断言覆盖文案存在性）。0091 重构连接列表时应直接消费 verification / recovery 契约。
-- 发行级 loopback E2E（真实安装、跨窗口、流式首块后失败的端到端复放）归 [ZP-2026-0093](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。
+- 发行级 loopback E2E（真实安装、跨窗口、流式首块后失败的端到端复放）归 [ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。
 
 ## 证据与回执
 

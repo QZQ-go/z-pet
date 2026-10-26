@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-25（核对 legacy keychain 移除、Pi-only 凭据调用链与存储健康检查；安全裁决及平台实测缺口仍由 ZP-2026-0085 跟踪）
+> 最后更新：2026-10-26（ZP-2026-0085 安全裁决与 Windows ACL 实测闭环：文件后端、Windows 风险文案、pet-lab 白名单获接受，Linux 认定为不支持平台）
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -13,7 +13,7 @@
 
 这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前默认 Tauri 桌面端把 API key 写入用户目录下的本机凭据文件 `~/.zpet/credentials.json`，并把该文件视为 credential-scoped secret store：它不会触发 macOS Keychain 授权，但文件内包含敏感明文，依赖用户目录与文件权限保护。旧的系统 keychain command 与 `keyring` 依赖已移除；当前兼容的是文件内旧 provider id key，不是旧 keychain 后端。
 
-本文的 `done` 仅描述已经落地的凭据归属与调用边界，不代表安全加固任务全部验收通过。[ZP-2026-0085](../../tasks/blocked/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 仍等待默认存储后端、Windows 风险文案和 pet-lab mutation 白名单的可追溯维护者确认，以及 Windows ACL / Linux 权限失败的实机证据；[ZP-2026-0036](../../tasks/doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接 typed secret、secure backend、显式迁移与 OAuth 后续。本次仅核对当前代码和既有记录，没有新增平台实测或安全批准。
+本文的 `done` 描述已经落地的凭据归属与调用边界。配套的 [ZP-2026-0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 已于 2026-10-26 完成维护者安全裁决：默认文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单三项均获接受，Windows ACL 与存储策略已实机核对，Linux 由维护者认定为不支持平台、不设权限门禁。同一 Windows 用户下的进程仍可读取明文，该边界由风险文案表达，不声称加密隔离。[ZP-2026-0036](../../tasks/doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接 typed secret、secure backend、显式迁移与 OAuth 后续。
 
 ## 数据分类
 
@@ -222,7 +222,7 @@ provider catalog 与 TypeScript `resolveAiCredential` helper 仍保留环境变�
 - canonical 加载失败或超时必须显式降级（只读 + 可重试），不得隐式回退内存实现或 WebView localStorage（ZP-2026-0084）
 - 凭据 IPC 只允许单项 intent 命令 + 窗口边界；批量明文读取与整表写入命令不得回归，WebView 侧凭据 store 不得持有全表明文（ZP-2026-0085）
 - 删除连接必须提供“同时删除本机凭据”的显式语义；保留凭据时 UI 必须说明保留原因（ZP-2026-0085）
-- 默认存储后端的安全裁决与平台实测由 ZP-2026-0085 单独验收，不用当前文件后端实现或本文 `done` 状态代替批准；系统存储或加密文件迁移必须由用户显式触发并保留回滚路径
+- 默认存储后端的安全裁决与平台边界已由 ZP-2026-0085 于 2026-10-26 验收（文件后端 + 用户目录权限，明确不使用系统钥匙串）；系统存储或加密文件迁移若要引入，必须由用户显式触发并保留回滚路径
 
 ## Related Docs
 

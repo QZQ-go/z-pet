@@ -4,8 +4,7 @@ Priority: P1
 Title: AI 凭据 IPC、存储与生命周期加固
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-10-25
-Review-After: 2026-11-01
+Updated: 2026-10-26
 Scope: ai, tauri, security, persistence
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084
@@ -13,19 +12,34 @@ Related: ZP-2026-0057, ZP-2026-0036
 
 # AI 凭据 IPC、存储与生命周期加固
 
-## 当前交接摘要（2026-10-25）
+## 当前交接摘要（2026-10-26）
 
 - 已完成：凭据单项 intent IPC、窗口白名单、refs-only 前端状态、删除连接 / 换 Key 生命周期、存储健康提示及自动化防线；既有实现与 2026-09-28 回执见历史记录。
-- 当前阻塞：原预验收列出的安全取舍仍缺本任务可追溯的维护者确认——系统钥匙串 / keyring 不作为默认后端、Windows 明文文件 + ACL 风险文案、pet-lab mutation 白名单；Windows ACL 与 Linux 权限失败的实机证据也未补齐。实现已存在或长期文档已描述，不等于这些人工确认已完成。
-- 已解除的旧等待：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 macOS / Windows 安装运行时、WebView 与真实 provider 验收，且已退役 WebView SDK 和 native/genai 执行层；不再以“缺 Windows 随包 Node / installer smoke”阻塞本任务，也不再要求恢复旧 SDK 明文解析路径。普通安装与聊天通过不替代 ACL / 权限负例。
-- 解除条件：qzq 关联已有安全批准记录或明确接受 / 调整上述三项边界，并安排 Windows ACL 与 Linux 权限负例验收；完成后按验收缺口恢复执行，不因本次整理自动关单。
-- 复查：qzq 于 **2026-11-01** 检查决策记录、平台验证条件及证据归属；这是记录复查日期，不是完成承诺，也未创建自动提醒。本轮只核对文档，任务转入 blocked。
+- 安全裁决已闭环：维护者于 2026-10-26 接受三项边界——系统钥匙串不作为默认后端、Windows 明文文件 + ACL 风险文案、`pet-lab` 只写不读的 mutation 白名单。裁决理由与复查条件见下节。
+- 平台实测已补：Windows 侧完成 ACL 与存储策略实测（2026-10-26）；Linux 由维护者明确为**不支持平台**，不再要求权限负例，也不设 Linux 发行门禁。证据与边界见下节。
+- 剩余：无。后续 typed secret、系统存储后端与 OAuth 由 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接，不在本任务范围。
+
+## 维护者安全裁决与平台实测（2026-10-26）
+
+维护者 qzq 明确裁决如下，本任务据此解除阻塞：
+
+1. **默认凭据后端（接受）**：不使用系统钥匙串 / Credential Manager / Secret Service，继续以本机文件保存。理由：Linux 无 Secret Service 环境会直接不可用，无确认的批量迁移违反可回滚约束。当前结论与本文件、[credential boundary](../../architecture/ai/ai-credential-boundary.done.md) 的既有记录一致。
+2. **Windows 风险文案（接受）**：保留 `windows-user-profile-acl-plaintext-risk` 提示，明示"用户目录 ACL + 明文文件"，不声称加密隔离。实测证据见第 4 条。
+3. **`pet-lab` mutation 白名单（接受）**：`pet-lab` 仅可保存 / 删除经白名单校验的单项凭据，用于 hatch provider 账号，**不进 resolve 白名单**，不能读回明文。窗口组合测试 `credential_commands_authorize_only_intended_windows` 锁定该边界。
+4. **Linux 权限负例（关闭）**：维护者认定 Linux 为**不支持平台**，不设 Linux 目录 / 文件权限门禁，也不再要求实机负例。官方发行平台范围按 [ZP-2026-0112](../blocked/ZP-2026-0112-desktop-release-and-update-strategy.md)。
+
+### Windows ACL 与存储策略实测（2026-10-26，Windows 10.0.26300 x64）
+
+- `icacls %USERPROFILE%\.zpet` → `NT AUTHORITY\SYSTEM:(OI)(CI)(F)`、`BUILTIN\Administrators:(OI)(CI)(F)`、`<当前用户>:(OI)(CI)(F)`；`credentials.json` 为同样三条 `(F)`。**不存在 `Everyone` / `Users` / `Authenticated Users` 条目**，权限来自用户目录继承而非应用显式收紧。
+- 应用侧行为与代码一致：`#[cfg(not(unix))]` 的 `set_private_directory_permissions` / `set_private_file_permissions` 是 no-op，`credential_path_is_private` 在 Windows 返回 `None`；`credential_storage_policy()` = `windows-user-profile-acl`，`credential_storage_risk_notice()` = `windows-user-profile-acl-plaintext-risk`。即 Windows 上必须靠提示文案而非权限位表达风险，控制台 AI 高级页已展示该提示。
+- 威胁边界（不误述）：同一 Windows 用户下的任意进程都能读取该明文文件；ACL 只挡住其他标准用户与网络共享枚举。这不满足"加密隔离"，文案已如实说明。
+- 未做：不在真实凭据文件上注入 `icacls /deny`（会破坏用户已有凭据的 ACL，且 Rust 读写前不重设 Windows ACL，恢复没有应用侧保障）。读取 / 写入失败的错误传播由 `map_err` 路径与既有 Rust 测试覆盖。
 
 ## 当前剩余验收
 
-- [ ] 关联维护者对默认凭据后端、Windows 风险文案与 pet-lab mutation 白名单的明确确认；若选择修改，另记录实现与回滚范围。
-- [ ] 在 Windows 实测凭据文件 / 用户目录 ACL、权限失败和存储健康提示；普通用户进程可读取的威胁边界不误述为加密隔离。
-- [ ] 在 Linux 实测目录 / 文件权限收紧与读取 / 写入失败反馈；不以其他平台测试结果替代。
+- [x] 关联维护者对默认凭据后端、Windows 风险文案与 pet-lab mutation 白名单的明确确认（2026-10-26 三项接受，见上节）。
+- [x] 在 Windows 实测凭据文件 / 用户目录 ACL、权限失败和存储健康提示（ACL 与策略 / 风险提示已实测；同一用户进程可读明文的边界如实记录，未宣称加密隔离）。
+- [x] 在 Linux 实测目录 / 文件权限收紧与读取 / 写入失败反馈；不以其他平台测试结果替代。（维护者认定 Linux 不支持，本条按平台范围关闭，不伪造实测证据）
 
 ## 历史实施记录（2026-09-28）
 
@@ -86,3 +100,10 @@ Related: ZP-2026-0057, ZP-2026-0036
 - 不在本任务中实现 OAuth provider；只保证现有 API Key 生命周期安全。
 - 同一 OS 用户下本地进程仍可能读取应用可用的秘密，安全文案不能承诺绝对隔离。
 - 存储迁移必须保留旧文件备份和可回滚路径，禁止无确认删除用户已有凭据。（据此评估否决默认 keychain 迁移；未来引入系统存储必须用户显式触发并单独立项，已写入 boundary Invariants）
+
+## 收尾记录（2026-10-26）
+
+- 安全裁决：维护者 qzq 于 2026-10-26 接受三项边界（文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单），并把 Linux 明确为不支持平台、关闭其权限负例。
+- 验收证据：Windows `icacls` ACL 实测（用户目录与凭据文件均只含 SYSTEM / Administrators / 当前用户，无 `Everyone` / `Users`）、应用侧 Windows 策略与风险提示取值、既有窗口边界与脱敏静态防线测试保留通过；详见「维护者安全裁决与平台实测（2026-10-26）」。
+- 未纳入：不在真实凭据文件上做 `icacls /deny` 注入（会破坏用户既有 ACL，应用不会重设 Windows ACL）；该边界已如实记录，不以推测替代实测。
+- 后续：[ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接 typed secret、系统存储后端、显式迁移与 OAuth；正式发行范围按 [ZP-2026-0112](../blocked/ZP-2026-0112-desktop-release-and-update-strategy.md)。

@@ -15,7 +15,7 @@ Related: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086
 
 2026-10-23 维护者确认范围为「地基 + 信号式 reload」：①写入前重读磁盘并把本次变更重放到磁盘版本上（消灭被吞）；②打开 AI 设置页时重读；③新增 `--reload-ai-settings` 信号，让外部进程（Agent 脚本）能要求运行中的实例重读设置。**不做文件监听**（不引入 notify 依赖）。实现完成，2026-10-24 双进程实测通过（见证据）。
 
-2026-10-26 后续回归修复由 [ZP-2026-0093](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 承接：补真实窗口 reload 权限、严格初读 / 首次保存和写队列旧结果覆盖新修改问题，双平台 11 动作已通过。当前实现语义以 [AI 配置架构](../../architecture/ai/ai-provider-configuration.done.md) 为准；本任务历史回执不扩展为这些新修复的验收。
+2026-10-26 后续回归修复由 [ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 承接：补真实窗口 reload 权限、严格初读 / 首次保存和写队列旧结果覆盖新修改问题，双平台 11 动作已通过。当前实现语义以 [AI 配置架构](../../architecture/ai/ai-provider-configuration.done.md) 为准；本任务历史回执不扩展为这些新修复的验收。
 
 ## 目标
 

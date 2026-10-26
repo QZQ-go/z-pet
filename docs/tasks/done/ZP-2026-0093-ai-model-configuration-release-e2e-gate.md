@@ -19,7 +19,7 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 - 故障注入已落地（ZP-2026-0084 最后一项）：门禁新增 5 个动作 `fault-seed` / `fault-load-timeout` / `fault-settings-read-denied` / `fault-settings-write-denied` / `fault-restart-consistent`。读 / 写失败是隔离 profile 上的真实文件权限故障（自检"同一用户已被拒绝"，无效注入判失败）；加载超时走 canonical store seam。
 - **双平台门禁已闭环**：macOS arm64 与 Windows x64 各跑一次完整 16 动作，均为 439 项 renderer / native 检查 + 107 项编排检查全通过、secret 扫描 0 泄漏。Windows 回执是干净提交 `fa7adfab` 构建（`workingTreeDirty=false`），包括真实 `icacls` / `attrib` 读 / 写权限注入与原生 `os error 5` 写失败。证据见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。
 - macOS / Windows 历史 11 动作全量通过（修复轮）的版本、检查数、证据哈希和限制见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。该轮基线为文档治理提交加工作区修复，不冒充干净提交构建；故障注入轮的 Windows 回执补上了干净提交构建这一项。
-- 任务转 verifying 等待维护者验收：门禁自身的实现与双平台证据已齐；[ZP-2026-0085](../blocked/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 的安全边界确认（默认凭据后端、Windows 风险文案、pet-lab mutation 白名单、Windows ACL / Linux 权限负例）仍独立挂在 blocked，不由本任务代替裁决。本轮不发布正式 Release，DComp 不在默认门禁。
+- 任务已验收（2026-10-26 维护者接受）：门禁自身的实现与双平台证据已齐；配套的 [ZP-2026-0085](../done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 安全边界三项全部签收，Linux 由维护者认定为不支持平台、不设权限门禁。本轮不发布正式 Release，DComp 不在默认门禁。
 
 ## 当前返工与验收清单
 
@@ -39,7 +39,7 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 - **调试与实现边界**：`--action <a1,a2>` 子集仅用于调试复用（不重置隔离数据），完整门禁必须全量运行；DNS 失败场景使用 RFC 6761 保留的 `.invalid` TLD（保证永不解析）模拟。
 - **门禁捕获并修复两个真实基线 bug**（见下节）。
 
-剩余：维护者验收（凭据安全边界的确认归属 [ZP-2026-0085](../blocked/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md)，不在本任务内裁决）；真实 Provider 显式补充验收（可选，不作唯一证据）；安装器级链路未覆盖（发布说明须声明）。故障注入的 Windows 回执已于 2026-10-26 补齐。
+剩余：无阻塞项。真实 Provider 显式补充验收（可选，不作唯一证据）与安装器级链路仍不覆盖，发行说明须声明；凭据安全边界的裁决已由 [ZP-2026-0085](../done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 于 2026-10-26 完成。
 
 2026-10-10 [ZP-2026-0113](../done/ZP-2026-0113-native-responses-connection-probe-contract.md) 为本入口补齐原生 Responses 探测覆盖并全量复跑通过：六动作 283/283 检查（configure 238/238、restart 23/23）与编排 23/23。新覆盖包括请求预算、2xx 假成功、headers 后超时、编辑 / 删除后的旧结果拒绝、失败不禁用连接与冷启动 verified；fixture / 编排契约 67 例通过。持久脱敏证据见 [报告](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)，本任务原有维护者验收与跨平台范围保持独立。
 
@@ -97,6 +97,16 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 - 编排脚本新增能力：`--action` 子集可只跑故障组；注入后若自检未生效（如 root 运行）直接判失败而不放行；每个注入动作结束后恢复并再次自检，`meta.faultInjection` 记录 seam / file 两组注入的事实（不含路径以外的敏感信息）。
 - 失败回执也包含进程 stdout 尾部（脱敏），便于区分"结果帧未生成"与"动作内断言失败"。
 
+## 维护者验收（2026-10-26）
+
+维护者 qzq 接受本任务交付，验收口径：
+
+- **门禁证据**：认可 macOS arm64 与 Windows x64 两份完整回执（各 16 动作 439 项 + 107 项编排检查，secret 扫描 0 泄漏），其中 Windows 为干净提交 `fa7adfab` 构建。
+- **覆盖声明**：安装器级安装 → 卸载 → 重装、GUI 键盘自动化、真实 Provider 三项不计入本门禁；真实 Provider 只作可选补充证据，前三项按"发布说明须声明"处理。
+- **配套安全裁决**：[ZP-2026-0085](../done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 三项边界（无 keyring 的明文凭据、Windows ACL 风险文案、`pet-lab` 只写不读白名单）全部接受，Linux 认定为不支持平台、不设权限门禁。
+- **本轮权限扩张**：接受 `store:allow-reload` 加入 pet-chat / pet-console / pet-quick-input / pet-story 四个 capability。这四个窗口原本已持有 `store` 的 load / get / set / save，`reload` 只增加"内存与磁盘重新对齐"，不扩大可读数据面；`cross-window` 动作的跨窗口刷新断言依赖它。
+- 后续若要收窄该权限，需把跨窗口刷新改为事件推送并重写 `cross-window` 断言，属独立任务，不在本轮回滚。
+
 ## 证据与回执（2026-09-28）
 
 - 桌面发行 E2E（macOS, aarch64, debug 二进制 + 隔离 profile，WebView）：`npm run ops:ai-release-e2e` → `ALL CHECKS PASSED`；fresh 6/6、configure 82/82、restart 19/19、cross-window 6/6、backup 7/7、cleanup 3/3，外加编排层检查（fixture Authorization 存在性 / 旧 Key 拒绝 / Coding 发现路径 / 逐 token secret 扫描 stdout、报告与隔离 HOME 等）。脱敏报告：`local/e2e/ai-release-e2e/<timestamp>/report.{json,md}`（本机保留，不入库）。
@@ -111,3 +121,10 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 - [ai-provider-configuration.done.md](../../architecture/ai/ai-provider-configuration.done.md)：`/models` 发现 wire tag 修复与发行门禁现状。
 - [ai-credential-boundary.done.md](../../architecture/ai/ai-credential-boundary.done.md)：非设置窗口 bootstrap 对 refs 枚举边界拒绝的容忍语义。
 - [docs/ops/release-checklist.md](../../ops/release-checklist.md)：发行硬门禁与报告要求。
+
+## 收尾记录（2026-10-26）
+
+- 验收证据：macOS arm64 与 Windows x64 两份完整回执（各 16 动作 439 项 + 107 项编排检查，secret 扫描 0 泄漏），Windows 回执 SHA-256 `4f3928aa…2c287` 且为干净提交 `fa7adfab` 构建；摘要见「证据与回执（2026-10-26 故障注入轮）」与[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。
+- 维护者接受交付，并一并签收 [ZP-2026-0085](./ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 的安全边界与 `store:allow-reload` 权限扩张。
+- 不在本任务范围、发布说明须声明的：安装器级安装 → 卸载 → 重装链路、GUI 键盘自动化、真实 Provider（后者只作可选补充证据）。
+- 后续：正式发行按 [release-checklist](../../ops/release-checklist.md) 执行；DComp 不在默认门禁。

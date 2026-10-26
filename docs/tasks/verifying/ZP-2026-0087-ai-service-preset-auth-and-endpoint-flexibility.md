@@ -17,7 +17,7 @@ Related: ZP-2026-0036
 - 已完成：连接级 required / optional / none、可修改 endpoint、地址校验、预设切换隔离与表单入口；2026-09-28 的实现和视觉 / 自动化回执保留于历史章节。
 - 当前执行层已由 [ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 统一为 Pi。共享认证适配与 keyless 出站无 Authorization 已有 fixture / 宿主 loopback 证据，见 [Responses 切片报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)；旧 genai 测试只证明当时实现，不能作为当前执行层验收。
 - 当前剩余：在真实无鉴权 Responses 服务上完成桌面保存 → 模型发现 → 聊天闭环，并记录实际地址 / 协议与无认证头证据；区域 / 代理网关按所选受支持连接核对最终 endpoint，优先复用 0129 已记录的真实网关回执，仅补缺项，不要求穷举任意网关。Basic/custom headers 仍不在本任务范围。
-- 下一步：qzq 选定可验收服务后，与 [ZP-2026-0093](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 的六动作发行矩阵对齐证据。本轮未访问真实服务、未重跑 E2E，保留 verifying；不存在尚未完成的认证模式表单开发。
+- 下一步：qzq 选定可验收服务后，与 [ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 的六动作发行矩阵对齐证据。本轮未访问真实服务、未重跑 E2E，保留 verifying；不存在尚未完成的认证模式表单开发。
 
 ## 当前剩余验收
 

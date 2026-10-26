@@ -1,7 +1,7 @@
 # 开源发行 Release Checklist
 
 > 维护人：qzq
-> 最后更新：2026-10-26（ZP-2026-0093：Pi 随包运行时与完整扫描门禁；当前实测进度见任务）
+> 最后更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
 ## 桌面 updater 发行门禁（ZP-2026-0112）
@@ -53,7 +53,7 @@ npm run release:manifests -- \
    - macOS Apple Silicon 与 Windows x64 各跑一次当前工件；先校验随包 Node / Pi manifest、全部文件哈希和真实 worker ready。系统 Node、自定义运行时覆盖和源码资源回退不能作为通过证据。
    - 任何动作内的检查失败、回执缺失 / 格式错误、进程异常、编排层 fixture / secret 断言失败或扫描不完整，脚本以非零码退出并输出 `release gate must block`；此时不得打 tag、不得发布安装包。
    - 通过后把脱敏报告（`local/e2e/ai-release-e2e/<timestamp>/report.md`）的关键结论摘录进发布说明草稿：平台、版本 / commit、入口命令、通过的动作与检查数、未覆盖平台与剩余风险。原始报告与截图不入 Git；持久脱敏摘要可按 material 规则入库。
-   - 覆盖矩阵与边界见 [ZP-2026-0093](../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)；fixture 行为契约见 `ops/ai-loopback-provider-fixture.mjs` 与其测试。
+   - 覆盖矩阵与边界见 [ZP-2026-0093](../tasks/done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)；fixture 行为契约见 `ops/ai-loopback-provider-fixture.mjs` 与其测试。
 
 2. **既有持久化门禁**：
 

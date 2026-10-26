@@ -19,7 +19,7 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 - 注入边界：读 / 写失败是隔离 profile 上的真实文件权限故障（POSIX chmod / Windows icacls、attrib，注入后自检"同一用户已被拒绝"）；加载超时无文件系统手段，改在 canonical store seam 上延迟 / 挂起首个 attempt（真实 store 照常构造，生产状态机不改）。凭据文件权限故障不注入——Rust 层读写前会重设 0700 / 0600，chmod 会被应用自己治好。
 - macOS 与 Windows x64 完整发行门禁各跑一次 16 动作，均为 439 项检查与 107 项编排检查全通过（故障组 76 项）；Windows 回执来自干净提交 `fa7adfab`，注入走真实 `icacls /deny` 与 `attrib +R`，写失败为原生 `os error 5`。双平台门禁已完成，剩余为维护者人工验收。
 - 最新证据：2026-10-26 的 0093 双平台完整 11 动作已通过，并修复严格 store 初读、首次缺文件保存、AppData 初始化与同窗口写队列回退；见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。
-- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。任务保留 verifying，等待维护者对故障注入回执的人工验收。
+- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。验收项已全部满足，故障注入回执于 2026-10-26 由维护者通过 [ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 一并接受；本任务自身的人工验收签收仍单独保留。
 
 ## 历史实施记录（2026-09-28）
 

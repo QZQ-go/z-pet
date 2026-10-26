@@ -1,6 +1,6 @@
 # AI 配置持久化故障注入验收（2026-10-26）
 
-关联：[ZP-2026-0084](../../tasks/verifying/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md)（bootstrap 降级 / 重试 / 晚到恢复 / 重启一致）、[ZP-2026-0093](../../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)（发行 E2E 门禁的最后一项）。本报告是两任务共用的脱敏回执，不替代维护者验收。
+关联：[ZP-2026-0084](../../tasks/verifying/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md)（bootstrap 降级 / 重试 / 晚到恢复 / 重启一致）、[ZP-2026-0093](../../tasks/done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)（发行 E2E 门禁的最后一项）。本报告是两任务共用的脱敏回执，不替代维护者验收。
 
 本报告包含两个受支持平台的完整回执：macOS arm64（2026-10-26 11:00，工作区构建）与 Windows x64（2026-10-26 13:36，干净提交 `fa7adfab` 构建）。两者动作与检查数一致（16 动作 / 439 项 / 107 项编排检查）。
 

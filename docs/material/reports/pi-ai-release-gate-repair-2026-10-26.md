@@ -1,6 +1,6 @@
 # Pi AI 发布门禁修复与实机验收（2026-10-26）
 
-关联：[ZP-2026-0093](../../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。本报告记录当前 Pi 路线返工，不替代 2026-09/10 的历史 native/genai 验收。
+关联：[ZP-2026-0093](../../tasks/done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。本报告记录当前 Pi 路线返工，不替代 2026-09/10 的历史 native/genai 验收。
 
 ## 基线与方法
 
@@ -55,8 +55,8 @@ Windows 完整 JSON 回执 SHA-256：d7040f94aae52f9bd5d32eecdfc111ef2ca32dcb7e8
 
 ## 保留的未覆盖项
 
-- ZP-2026-0084 的实机加载超时、凭据 ACL 读取失败、设置 / 凭据磁盘写失败注入；目前对应单元与 bootstrap 证据不能替代实机注入。
-- ZP-2026-0085 的安全确认及本轮 store 权限变更人工审核。
+- ZP-2026-0084 的实机加载超时、凭据 ACL 读取失败、设置 / 凭据磁盘写失败注入；目前对应单元与 bootstrap 证据不能替代实机注入。（2026-10-26 已由[故障注入轮](ai-persistence-fault-injection-2026-10-26.md)在 macOS / Windows 双平台补齐设置文件的读 / 写权限与加载超时注入；凭据文件权限故障按注入边界不纳入，原因见该报告）
+- ZP-2026-0085 的安全确认及本轮 store 权限变更人工审核。（2026-10-26 维护者已接受三项安全边界与 `store:allow-reload` 四窗口权限扩张，Linux 认定为不支持平台；见 [0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 与 [0093](../../tasks/done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 的验收记录）
 - 真实 provider / 真实账单、操作系统 Accessibility 键盘输入、DComp，以及安装器安装 / 卸载 / 重装。
 - 跨窗口非原子读改写的既有残余风险独立保留；本轮队列修复只解决同一 store 内旧写完成覆盖新修改。
 
