@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "z-pet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.qzq.zpet",
   "build": {
     "beforeDevCommand": "npm run build:pi && npm run dev",
@@ -58,7 +58,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY1NEY4REY4NEQ2OUQxNDcKUldSSDBXbE4rSTFQWmJ1cXJJNjNXeFdQRG1SSjZTQVd6L1poV3lYakNVMExhTWxYL1M0MHBCQVQK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkgREE0QTdFMTIzQTBBRTZDOApSV1RJNWdvNkVuNUsybTFkU3VQNXVGQ2YzclBpdzZCSzdFbTdTVXowVXFMeDNhMTlYUHV1LzJ5ZAo=",
       "endpoints": [
         "https://github.com/QZQ/z-pet/releases/latest/download/latest.json",
         "https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json"

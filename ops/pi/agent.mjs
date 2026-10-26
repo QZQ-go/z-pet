@@ -479,7 +479,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         headers: { ...(model.provider === "opencode-go" || request.baseUrl?.startsWith("https://opencode.ai/")
           // The Go gateway requires a session header on every endpoint family,
           // including the native-protocol inference routes used by A/G bases.
-          ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
+          ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.2.0" },
         ...(route.api === "openai-responses" ? { onProviderStreamEvent: (event) => {
           // Observe Pi's public event hook; wire parsing stays in the SDK.
           // A terminal is final and its event type must agree with its status.

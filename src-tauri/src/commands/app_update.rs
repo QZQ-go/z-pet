@@ -1307,6 +1307,14 @@ mod tests {
         fn embedded_config_points_at_the_shipping_public_key() {
             let trust = embedded_updater_trust().unwrap();
             assert!(!trust.pubkey.trim().is_empty());
+            let key_text = String::from_utf8(
+                base64::engine::general_purpose::STANDARD
+                    .decode(&trust.pubkey)
+                    .unwrap(),
+            )
+            .unwrap();
+            minisign_verify::PublicKey::decode(&key_text)
+                .expect("tauri.conf.json must carry a decodable minisign public key");
             let error = failure(verify_artifact_signature(
                 &trust.pubkey,
                 SIGNED,

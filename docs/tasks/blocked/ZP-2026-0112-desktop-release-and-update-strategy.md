@@ -25,6 +25,8 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-26 复核：已补静态 fixture 层（本地清单契约校验 + 真实 minisign 签名/下载判定 fixture），覆盖版本矩阵、坏签名、失效 JSON、持续低速和镜像不同步的判定逻辑；仍缺 socket 级取消回收、真实切源循环和双平台真实包验收，任务保持 blocked。同日核实两点：`requireSignedVersion` 是 updater plugin 2.13.2 认可的配置键（camelCase），当前配置未开启；该开关依赖 CLI 把 `version:` 写进签名 trusted comment，本机 `@tauri-apps/cli` 2.10.1 是否已具备该行为未验证，不能在出包前直接开启。
 
+2026-10-26 续：签名基线与版本号已推进。仓库从未发布过 tag / Release，GitHub 源 `QZQ/z-pet` 与 Gitea 匿名访问均无可用发行，因此轮换 keypair 不影响任何已安装用户；已重新生成带密码的 updater keypair、替换 `tauri.conf.json` 公钥，并把版本基线统一为 `0.2.0`。CI secret 与恢复备份仍未落实，任务保持 blocked。
+
 - 当前阻塞：CI 保密配置或 qzq 受控发布环境取用 updater 私钥 / 密码，以及 qzq 安全恢复备份的确认记录。密钥保管方案已于 2026-10-09 确认，本轮不重新要求产品决策，不读取或迁移秘密。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
 - 解除条件：qzq 提供受控签名环境可用、恢复备份已保留的脱敏确认，并明确用于验收的版本 / 双源资产位置；随后继续静态 fixture 与真实 macOS / Windows 更新链路，不自动创建或发布正式 Release。
@@ -42,9 +44,17 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 仍未覆盖（不能据本轮声称通过）：低速切源时底层连接真正中止与资源回收、`download_internal` 的完整切源循环（依赖 `AppHandle` 与 release profile）、真实 HTTP 端点到客户端的端到端拉取、真实 macOS / Windows 包安装与重启。这些仍按下方验收标准等待真实工件。
 - 同日发现：updater plugin 2.13.2 支持 `requireSignedVersion`（camelCase）/ `require-signed-version`，用于把签名 trusted comment 里的 `version:` 绑定到清单版本，防御“新版本号 + 旧签名包”的降级组合；当前 `tauri.conf.json` 未开启。开启前提是签发 CLI 会把 `version:` 写入 trusted comment，本机 `@tauri-apps/cli` 2.10.1 未验证，需在首次出包时用真实 `.sig` 确认后再决定。
 
+## 签名密钥轮换与版本基线（2026-10-26）
+
+- 轮换依据：仓库无 tag、无正式 Release；`api.github.com/repos/QZQ/z-pet` 返回 404，Gitea 匿名访问仓库与 `latest.json` 均为 404，确认不存在依赖旧公钥的已安装用户。因此重建 keypair 不构成断更，也不必保留或迁移旧私钥。
+- 新 keypair：minisign 带密码 keypair，公钥文件 SHA-256 `b46fa6ac78ef59fb4598ecc59ca61c6288fca839e139ab8dd5974cd3ff95567d`，key id 前缀 `RWTI5go6En5K2m1dSuP5uFCf`；公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`（base64 编码的 minisign 公钥文本），并由 `embedded_config_points_at_the_shipping_public_key` 断言可被 `minisign_verify` 解码。私钥与密码只保存在 qzq 受控本机目录 `~/.config/z-pet-release/updater/`（`updater.key`、`updater.key.password` 权限 0600，目录 0700），未进入仓库、提交或文档。
+- 已实测：用密码可签名、错误密码被拒绝、`minisign -V` 可验证签名；密码为 48 位随机字母数字，未出现在任何提交、日志或本任务正文。
+- 版本基线：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src-tauri/tauri.conf.json` 统一为 `0.2.0`。`0.1.0` 从未对外发布，bump 后避免与任何历史工件混淆；静态 fixture 与发行清单样例同样以 `0.2.0` 为公告版本。
+- 仍缺：CI secret / 发布环境取用记录，以及 qzq 完成安全恢复备份的回执（把 `~/.config/z-pet-release/updater/` 复制到受控加密介质或密码管理器，并确认可还原）。备份回执到位前，解除条件不成立。
+
 ## 已确认的前置决策
 
-- 2026-10-09，qzq 确认 updater 签名密钥保管安排：qzq 为长期保管责任人；CI 保存私钥及密码的保密配置，用于自动签署发布产物；另在 qzq 控制的安全位置保留恢复备份。2026-10-10 已在受控本机生成带密码的 keypair，公钥已写入应用配置，私钥未入仓库；CI secret 和 qzq 安全恢复备份仍待落实。
+- 2026-10-09，qzq 确认 updater 签名密钥保管安排：qzq 为长期保管责任人；CI 保存私钥及密码的保密配置，用于自动签署发布产物；另在 qzq 控制的安全位置保留恢复备份。2026-10-10 已在受控本机生成带密码的 keypair，公钥已写入应用配置，私钥未入仓库；CI secret 和 qzq 安全恢复备份仍待落实。2026-10-26 已重新生成 keypair 并替换公钥；旧钥未用于任何发行，见「签名密钥轮换与版本基线」。
 - 2026-10-09，qzq 选择 GitHub Release 与自建 Gitea 双源托管，GitHub 优先，不可达或持续低速时自动切到 Gitea。预期首版用户较少，自建服务器标称带宽 5M（按 5 Mbps 估算，尚未实测）。同版本、同平台两端复用同一次构建和签名的产物，包内容与签名一致，清单中的下载 URL 可各自指向本源。具体 endpoint 和低速判断参数在实施时落实；本次未创建远端 Release 或配置发布凭据。
 - 2026-10-09，qzq 确认官方发行仅做 stable、macOS 与 Windows；Linux 留给感兴趣者自行打包，不提供官方 Linux 包、更新 feed 或实机更新验收承诺，beta 不在本任务范围内。
 - 2026-10-09，qzq 确认全部正式 Release 手工发布，Windows 持续采用手工构建 / 发布路径，不要求恢复 Windows CI runner。维护者选择版本与 commit，并人工决定何时发布；脚本可辅助打包、签名、生成清单和校验，push、合并或 tag 事件不得自动创建正式 Release、上传正式资产或推进更新清单。此前 CI 保密配置的安排保留用于人工触发的签名步骤；手工构建也可由 qzq 在受控发布环境中取用私钥，长期保管和恢复责任不变。

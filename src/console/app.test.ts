@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import packageMetadata from "../../package.json";
 import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
@@ -1306,7 +1307,7 @@ describe("console app", () => {
 		});
 
 		const workspace = root.querySelector<HTMLElement>("[data-license-notices-workspace]");
-		expect(workspace?.textContent).toContain("版本 0.1.0");
+		expect(workspace?.textContent).toContain(`版本 ${packageMetadata.version}`);
 		expect(workspace?.textContent).toContain("MIT");
 		expect(workspace?.textContent).toContain("CC BY-NC-SA 4.0");
 		expect(workspace?.textContent).toContain("qzq / z-pet");
