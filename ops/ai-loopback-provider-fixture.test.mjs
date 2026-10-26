@@ -548,6 +548,7 @@ describe("loopback fixture: 脱敏观察", () => {
 
 
 describe("bounded observation evidence", () => {
+	// 501 次串行请求在 Windows 上单次 fetch 更慢（每请求都要建连），默认 5s 会误判超时。
 	test("overflow is explicit and clear resets both evidence and completeness", async () => {
 		const isolated = startAiLoopbackProviderFixture();
 		try {
@@ -564,5 +565,5 @@ describe("bounded observation evidence", () => {
 			expect(isolated.observations()).toEqual([]);
 			expect(isolated.observationCoverage()).toEqual({ complete: true, dropped: 0 });
 		} finally { await isolated.close(); }
-	});
+	}, 30000);
 });

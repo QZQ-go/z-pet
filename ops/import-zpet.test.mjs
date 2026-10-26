@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -142,15 +142,45 @@ function readAssetIndex(appDataRoot) {
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
 }
 
+const IS_WINDOWS = process.platform === 'win32';
+/** Tauri `convertFileSrc` 在 Windows 走 http://asset.localhost，其余平台走 asset://。 */
+const ASSET_SRC_PREFIX = IS_WINDOWS ? 'http://asset.localhost/' : 'asset://localhost/';
+
+/**
+ * 普通用户进程在 Windows 上没有 SeCreateSymbolicLinkPrivilege，创建文件符号链接会
+ * 抛 EPERM。这里先探测能力，再决定是否运行依赖 symlink 的负例，避免把环境缺失
+ * 当成被测行为通过。
+ */
+const CAN_CREATE_FILE_SYMLINK = (() => {
+  const probeRoot = mkdtempSync(join(tmpdir(), 'zpet-symlink-probe-'));
+  try {
+    const target = join(probeRoot, 'target.txt');
+    writeFileSync(target, 'probe');
+    symlinkSync(target, join(probeRoot, 'link.txt'));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probeRoot, { recursive: true, force: true });
+  }
+})();
+
 function listAssetFiles(appDataRoot) {
   const importedRoot = join(appDataRoot, 'pet-images', 'imported');
   if (!existsSync(importedRoot)) {
     return [];
   }
 
-  return execFileSync('find', [importedRoot, '-type', 'f'], { encoding: 'utf8' })
-    .split('\n')
-    .filter(Boolean);
+  const found = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const entryPath = join(directory, entry.name);
+      if (entry.isDirectory()) walk(entryPath);
+      else if (entry.isFile()) found.push(entryPath);
+    }
+  };
+  walk(importedRoot);
+  return found.sort();
 }
 
 async function runImporter(appDataRoot, extraArgs, runtime = {}) {
@@ -316,7 +346,7 @@ describe('import-zpet apply', () => {
     expect(importedSuite.galleryItems).toHaveLength(1);
     expect(importedSuite.galleryItems[0].assetId)
       .toBe(`user:imported/${packageEntry.instanceId}/idle`);
-    expect(importedSuite.galleryItems[0].src).toMatch(/^asset:\/\/localhost\//);
+    expect(importedSuite.galleryItems[0].src.startsWith(ASSET_SRC_PREFIX)).toBe(true);
 
     const index = readAssetIndex(appDataRoot);
     expect(index.revision).toBe(1);
@@ -330,7 +360,9 @@ describe('import-zpet apply', () => {
         new RegExp(`^imported/${packageEntry.instanceId}/idle\\.[0-9a-f]{32}\\.png$`),
       ),
     });
-    expect(index.assets[0].src).toContain(encodeURIComponent(join(appDataRoot, 'pet-images')));
+    // src 里的绝对路径先按 convertFileSrc 语义规范成正斜杠，再整体百分号编码。
+    expect(index.assets[0].src)
+      .toContain(encodeURIComponent(join(appDataRoot, 'pet-images').split('\\').join('/')));
     expect(listAssetFiles(appDataRoot)).toHaveLength(1);
 
     expect(receipt.packages[0]).toMatchObject({
@@ -524,7 +556,10 @@ describe('zpet-fs-asset-store-driver parity', () => {
     expect(raw.indexOf('"assets"')).toBeLessThan(raw.indexOf('"revision"'));
     expect(raw.endsWith('}')).toBe(true);
     expect(JSON.parse(raw)).toMatchObject({ version: 1, revision: 1 });
-    expect(lstatSync(join(appDataRoot, 'pet-images', 'installed-assets.json')).mode & 0o777).toBe(0o600);
+    // Windows 没有 POSIX 权限位，writeFileSync 的 mode 参数被忽略；该平台靠用户目录 ACL。
+    if (!IS_WINDOWS) {
+      expect(lstatSync(join(appDataRoot, 'pet-images', 'installed-assets.json')).mode & 0o777).toBe(0o600);
+    }
   });
 
   it('rejects a write without a CAS token and reports a revision conflict like the Rust command', async () => {
@@ -537,11 +572,14 @@ describe('zpet-fs-asset-store-driver parity', () => {
       .rejects.toThrow('App data asset index revision conflict: current 1');
   });
 
-  it('refuses an unsupported schema and a symlinked index', async () => {
-    const { appDataRoot, driver } = createDriver();
+  it('refuses an unsupported schema', async () => {
+    const { driver } = createDriver();
     await expect(driver.writeIndexJson(JSON.stringify({ version: 2, assets: [] }), 0))
       .rejects.toThrow('App data asset index schema is unsupported');
+  });
 
+  it.skipIf(!CAN_CREATE_FILE_SYMLINK)('refuses a symlinked index', async () => {
+    const { appDataRoot, driver } = createDriver();
     const externalIndex = join(createTemporaryRoot(), 'external-index.json');
     writeFileSync(externalIndex, JSON.stringify({ version: 1, assets: [] }));
     symlinkSync(externalIndex, join(appDataRoot, 'pet-images', 'installed-assets.json'));
@@ -565,7 +603,7 @@ describe('zpet-fs-asset-store-driver parity', () => {
     const absolutePath = await driver.writeAssetFile('imported/pkg/idle.png', PNG_BYTES);
     expect(absolutePath).toBe(join(appDataRoot, 'pet-images', 'imported', 'pkg', 'idle.png'));
     expect(driver.assetPathToSrc(absolutePath))
-      .toBe(`asset://localhost/${encodeURIComponent(absolutePath.split('\\').join('/'))}`);
+      .toBe(`${ASSET_SRC_PREFIX}${encodeURIComponent(absolutePath.split('\\').join('/'))}`);
   });
 
   it('formats asset sources the way convertFileSrc does', () => {

@@ -23,7 +23,8 @@ async function runPoolAction(store: AiSettingsStore, action = 'model-pool-only-s
 	await import('../console/app');
 	vi.useFakeTimers();
 	const run = runAiModelPoolE2e(root, action, store, credentials, 'http://127.0.0.1:65530');
-	await vi.waitFor(() => expect(Boolean(root.querySelector('[data-ai-settings-dialog]')) || native.invoke.mock.calls.some(([command]) => command === 'e2e_report_result')).toBe(true));
+	// 真实控制台首帧要跑完整个 app 渲染；全量并发下默认 1000ms 的 waitFor 会先于首帧耗尽。
+	await vi.waitFor(() => expect(Boolean(root.querySelector('[data-ai-settings-dialog]')) || native.invoke.mock.calls.some(([command]) => command === 'e2e_report_result')).toBe(true), { timeout: 10_000 });
 	await vi.advanceTimersByTimeAsync(60_100);
 	await run;
 	const report = native.invoke.mock.calls.find(([command]) => command === 'e2e_report_result');
@@ -54,13 +55,14 @@ describe('model pool release E2E renderer driver', () => {
 		localStorage.clear();
 	});
 
+	// 这条要走真实编辑器 + store 保存 / reload 链路，Windows 全量并发下会超过默认 5s。
 	it('saves exactly one selected model through the actual editor', async () => {
 		const store = createMemoryAiSettingsStore();
 		const payload = await runOnlySave(store);
 		expect(payload).toMatchObject({ status: 'model-pool-only-save-ok' });
 		expect(payload.checks).toHaveLength(7);
 		expect(payload.checks.every((check: { ok: boolean }) => check.ok)).toBe(true);
-	});
+	}, 20000);
 
 	it('waits for canonical persistence and retains the exact renderer assertions', async () => {
 		const { store, appStore } = await canonicalStore();
