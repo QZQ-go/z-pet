@@ -39,6 +39,13 @@ export interface PetPreferencesMutationPlan {
    */
   operationId?: string;
   /**
+   * 候选所基于的 revision（ZP-2026-0151 R4）：携带时提交必须 CAS 到这个 revision，
+   * 已发布的 revision 已推进就返回 conflict，不再按新 snapshot 重算。
+   * 适用于「候选只对某一次读取有效」的整库替换（备份恢复），避免用旧候选覆盖
+   * 其他窗口已提交的设置。
+   */
+  expectedRevision?: number;
+  /**
    * 基于最新 snapshot 的局部重算。返回同一引用表示无变化（不提交）；
    * 抛出 `PetPreferencesMutationConflictError` 表示字段级冲突（整库恢复等不自动 rebase 的
    * mutation 应直接抛出）。
@@ -66,6 +73,12 @@ export interface PetPreferencesRepositoryService {
   getSnapshot(): PetPreferences | null;
   /** 当前已发布 revision；mount 完成前为 null。补偿事务用它绑定提交结果。 */
   getRevision(): number | null;
+  /**
+   * 原子读取已发布 snapshot 与它对应的 revision（ZP-2026-0151 R4）。
+   * 需要「候选 + expectedRevision 同源」的调用方（备份恢复）必须用它，
+   * 不能分别调 `getSnapshot()` / `getRevision()` 再配对。
+   */
+  readSnapshot(): { preferences: PetPreferences; revision: number } | null;
   subscribe(listener: (snapshot: PetPreferences) => void): () => void;
   /** 完成 loadAndSubscribe（必要时 initialize），随后才允许挂载消费者。 */
   mount(): Promise<PetPreferencesMountOutcome>;
@@ -204,6 +217,11 @@ export function createPetPreferencesRepositoryService(
     getRevision() {
       return snapshot ? snapshot.revision : null;
     },
+    readSnapshot() {
+      return snapshot
+        ? { preferences: clonePetPreferences(snapshot.preferences), revision: snapshot.revision }
+        : null;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -219,6 +237,12 @@ export function createPetPreferencesRepositoryService(
     reload: reloadInternal,
     async submit(plan) {
       const operationId = plan.operationId ?? createOperationId();
+      const pinnedRevision = plan.expectedRevision;
+      const conflict = (current: PreferencesSnapshot): PetPreferencesSubmitOutcome => ({
+        status: 'conflict',
+        snapshot: clonePetPreferences(current.preferences),
+        reason: 'revision-conflict',
+      });
       let attemptsRemaining = maxConflictRetries + 2;
 
       while (attemptsRemaining > 0) {
@@ -227,6 +251,12 @@ export function createPetPreferencesRepositoryService(
         const current = snapshot;
         if (!current) {
           return { status: 'not-ready', snapshot: null };
+        }
+
+        // ZP-2026-0151 R4：候选只对发起时的 revision 有效。已发布 revision 推进后
+        // 不能再拿旧候选去匹配新 revision，否则会覆盖其他窗口已提交的设置。
+        if (pinnedRevision !== undefined && current.revision !== pinnedRevision) {
+          return conflict(current);
         }
 
         let next: PetPreferences;
@@ -251,7 +281,7 @@ export function createPetPreferencesRepositoryService(
         }
 
         const result = await repository.commit({
-          expectedRevision: current.revision,
+          expectedRevision: pinnedRevision ?? current.revision,
           operationId,
           mutation: {
             kind: plan.kind,
@@ -279,6 +309,10 @@ export function createPetPreferencesRepositoryService(
               : { status: 'storage-failure', snapshot: clonePetPreferences(current.preferences) };
           }
           case 'revision-conflict': {
+            // 绑定 revision 的候选不 rebase：直接按冲突失败，交调用方重新读取后重建。
+            if (pinnedRevision !== undefined) {
+              return conflict(current);
+            }
             await reloadInternal();
             break;
           }

@@ -3,6 +3,7 @@ import { createFakePreferencesRepository } from './pet-preferences-repository-fa
 import { encodePreferencesEnvelope } from './pet-preferences-envelope';
 import {
   createPetPreferencesRepositoryService,
+  type PetPreferencesSubmitOutcome,
 } from './pet-preferences-repository-service';
 import {
   createPetPreferencesOperations,
@@ -10,6 +11,11 @@ import {
 } from './pet-preferences-service-operations';
 import type { PetPreferences, PetSuite } from './pet-preferences-types';
 import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
+import {
+  createDefaultPetActionEditorSuiteActionGroups,
+  isRemovableBuiltInActionEditorActionGroupId,
+} from '../suite/pet-action-editor-model';
+import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   materializePetSuiteActionGroupsV2,
   projectPetSuiteActionGroupsV2,
@@ -1067,5 +1073,249 @@ describe("suite gallery membership scoping (ZP-2026-0144)", () => {
 		expect(stored.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems).toHaveLength(2);
 		expect(stored.suiteLibrary.suites.find((suite) => suite.id === copy.id)!.galleryItems).toHaveLength(2);
 		service.unmount();
+	});
+});
+
+describe('suite mutation target binding across CAS retry (ZP-2026-0151 R1)', () => {
+	const OTHER_SUITE_ID = 'second-suite';
+
+	function suiteOf(preferences: PetPreferences, suiteId: string): PetSuite {
+		return preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId)!;
+	}
+
+	/**
+	 * 模拟另一窗口已把 active 套组切到 second-suite、revision 事件尚未送达：
+	 * 直接推进 canonical 并让本窗口在提交冲突后 reload 到新状态。
+	 */
+	function switchActiveSuiteOnDisk(
+		repository: ReturnType<typeof createFakePreferencesRepository>,
+	): PetPreferences {
+		const envelope = repository.readDecodedEnvelope()!;
+		const switched = setActiveSuiteInPreferences(envelope.preferences, OTHER_SUITE_ID);
+		repository.writeCanonicalRaw(
+			encodePreferencesEnvelope({
+				...envelope,
+				revision: envelope.revision + 1,
+				revisionWatermark: envelope.revision + 1,
+				updatedAt: '2026-09-22T00:00:01Z',
+				preferences: switched,
+			}),
+		);
+		return switched;
+	}
+
+	/**
+	 * 发起时 target 仍是 active；提交前外部切宠，重算必须仍落在发起时的 target。
+	 */
+	async function runWithExternalActiveSwitch(
+		action: (
+			operations: PetPreferencesOperations,
+			targetSuiteId: string,
+		) => Promise<PetPreferencesSubmitOutcome>,
+		seed?: (operations: PetPreferencesOperations, targetSuiteId: string) => Promise<void>,
+	): Promise<{
+		outcome: PetPreferencesSubmitOutcome;
+		stored: PetPreferences;
+		/** 外部窗口切宠后的一致状态：B 侧字段必须与它完全一致。 */
+		external: PetPreferences;
+		targetSuiteId: string;
+	}> {
+		const { repository, operations, service } = await createMountedOperations();
+		const seeded = await operations.submitPlan({
+			kind: 'library-restore',
+			fingerprintSource: 'seed-second-suite',
+			recompute: addSecondSuite,
+		});
+		expect(seeded.status).toBe('committed');
+		const targetSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+		expect(targetSuiteId).not.toBe(OTHER_SUITE_ID);
+
+		if (seed) {
+			await seed(operations, targetSuiteId);
+		}
+
+		const external = switchActiveSuiteOnDisk(repository);
+		const outcome = await action(operations, targetSuiteId);
+		const stored = repository.readDecodedEnvelope()!.preferences;
+		service.unmount();
+
+		return { outcome, stored, external, targetSuiteId };
+	}
+
+	/** 外部窗口的套组 B 不能被本窗口捕获的 mutation 改动。 */
+	function expectOtherSuiteUnchanged(stored: PetPreferences, external: PetPreferences): PetSuite {
+		const other = suiteOf(stored, OTHER_SUITE_ID);
+		expect(other).toEqual(suiteOf(external, OTHER_SUITE_ID));
+		return other;
+	}
+
+	it('renames the captured suite instead of the suite that became active', async () => {
+		const { outcome, stored, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.renameActiveSuite('发起时的那只'),
+		);
+
+		expect(outcome.status).toBe('committed');
+		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
+		expect(suiteOf(stored, targetSuiteId).name).toBe('发起时的那只');
+		expect(suiteOf(stored, OTHER_SUITE_ID).name).toBe('第二套组');
+	});
+
+	it('writes persona only to the captured suite and keeps the active projection', async () => {
+		const persona = {
+			schemaVersion: 1 as const,
+			identity: { name: '流萤' },
+			soul: { coreTraits: ['温柔'] },
+			speechStyle: { tone: '柔软' },
+		};
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.setActiveSuitePersona(persona),
+		);
+
+		expect(outcome.status).toBe('committed');
+		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
+		expect(suiteOf(stored, targetSuiteId).aiPersona?.identity.name).toBe('流萤');
+		const other = expectOtherSuiteUnchanged(stored, external);
+		// 顶层投影仍属于 active 套组，而不是被捕获的 target。
+		expect(stored.aiPersona).toEqual(other.aiPersona);
+	});
+
+	it('writes avatar and its gallery memberships only to the captured suite', async () => {
+		const fixtures = createAvatarFixtures('r1-avatar-0151');
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.setActiveSuiteAvatar(fixtures.avatar, fixtures.galleryItems),
+		);
+
+		expect(outcome.status).toBe('committed');
+		const target = suiteOf(stored, targetSuiteId);
+		expect(target.avatar?.assetRef.assetId).toBe(fixtures.avatarAssetId);
+		expect(target.galleryItems.map((item) => item.assetRef?.assetId)).toEqual([
+			fixtures.avatarAssetId,
+			fixtures.sourceAssetId,
+		]);
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.galleryItems).toEqual(other.galleryItems);
+		expect(stored.galleryItems.some((item) => item.assetRef?.assetId === fixtures.avatarAssetId))
+			.toBe(false);
+	});
+
+	it('applies appearance source edits to the captured suite', async () => {
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.setAppearanceSource('idle', '/captured-idle.webp'),
+		);
+
+		expect(outcome.status).toBe('committed');
+		expect(suiteOf(stored, targetSuiteId).appearanceSources.idle).toBe('/captured-idle.webp');
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.appearanceSources.idle).toBe(other.appearanceSources.idle);
+		expect(stored.appearanceSources.idle).not.toBe('/captured-idle.webp');
+	});
+
+	it('applies gallery replacement to the captured suite', async () => {
+		const item = (id: string) => ({
+			id,
+			name: id,
+			originalImageName: `${id}.webp`,
+			userImageName: '',
+			src: `/${id}.webp`,
+			assetId: `user:gallery/${id}`,
+		});
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations, capturedSuiteId) => operations.setGalleryItems([
+				{ ...item('captured'), suiteId: capturedSuiteId },
+			]),
+		);
+
+		expect(outcome.status).toBe('committed');
+		expect(suiteOf(stored, targetSuiteId).galleryItems.map((entry) => entry.id)).toEqual(['captured']);
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.galleryItems.map((entry) => entry.id))
+			.toEqual(other.galleryItems.map((entry) => entry.id));
+		expect(stored.galleryItems.some((entry) => entry.id === 'captured')).toBe(false);
+	});
+
+	it('applies action group setting edits and resets to the captured suite', async () => {
+		const slot = createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} })[0]
+			.visualSlot;
+		const setting = { durationMs: 1234, selectedAppliedActionId: null };
+		const seedSetting = async (operations: PetPreferencesOperations) => {
+			await operations.setActionEditorActionGroupSetting(slot, {
+				durationMs: 999,
+				selectedAppliedActionId: null,
+			});
+		};
+		const edited = await runWithExternalActiveSwitch(
+			(operations) => operations.setActionEditorActionGroupSetting(slot, setting),
+			seedSetting,
+		);
+
+		expect(edited.outcome.status).toBe('committed');
+		expect(suiteOf(edited.stored, edited.targetSuiteId).actionEditorActionGroupSettings[slot])
+			.toEqual(setting);
+		const editedOther = expectOtherSuiteUnchanged(edited.stored, edited.external);
+		expect(editedOther.actionEditorActionGroupSettings[slot]).toBeUndefined();
+
+		const reset = await runWithExternalActiveSwitch(
+			(operations) => operations.resetActionEditorActionGroupSetting(slot),
+			seedSetting,
+		);
+
+		expect(reset.outcome.status).toBe('committed');
+		expect(suiteOf(reset.stored, reset.targetSuiteId).actionEditorActionGroupSettings[slot])
+			.toBeUndefined();
+		expectOtherSuiteUnchanged(reset.stored, reset.external);
+	});
+
+	it('deletes a built-in action group only from the captured suite', async () => {
+		const removable = createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} })
+			.find((group) => isRemovableBuiltInActionEditorActionGroupId(group.id))!;
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.deleteActionEditorActionGroup(removable.id),
+		);
+
+		expect(outcome.status).toBe('committed');
+		const target = suiteOf(stored, targetSuiteId);
+		expect(target.removedActionEditorActionGroupIds).toContain(removable.id);
+		expect(target.actionGroups?.some((group) => group.id === removable.id)).toBe(false);
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(other.removedActionEditorActionGroupIds ?? []).not.toContain(removable.id);
+		expect(other.actionGroups?.some((group) => group.id === removable.id)).toBe(true);
+	});
+
+	it('resets surface settings of the captured suite without touching the active one', async () => {
+		const schedulerConfig = {
+			freeActivityDelayMs: 12000,
+			freeActivityDelayJitterMs: 12,
+		};
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.resetSurfaceEditablePreferences(),
+			async (operations) => {
+				await operations.setSchedulerConfig(schedulerConfig);
+			},
+		);
+
+		expect(outcome.status).toBe('committed');
+		// 重置前的 seed 值必须被模板默认值替换掉。
+		expect(suiteOf(external, targetSuiteId).schedulerConfig).toEqual(schedulerConfig);
+		expect(suiteOf(stored, targetSuiteId).schedulerConfig).toEqual(DEFAULT_PET_SCHEDULER_CONFIG);
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.schedulerConfig).toEqual(other.schedulerConfig);
+		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
+	});
+
+	it('resets the captured suite from its template without projecting onto the active suite', async () => {
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.resetActiveSuiteFromTemplate(),
+			async (operations) => {
+				await operations.setAppearanceSource('idle', '/reset-me.webp');
+			},
+		);
+
+		expect(outcome.status).toBe('committed');
+		const target = suiteOf(stored, targetSuiteId);
+		expect(target.appearanceSources.idle).not.toBe('/reset-me.webp');
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.appearanceSources.idle).toBe(other.appearanceSources.idle);
+		expect(stored.appearanceSources.idle).not.toBe('/reset-me.webp');
+		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
 	});
 });

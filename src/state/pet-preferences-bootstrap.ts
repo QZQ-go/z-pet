@@ -167,17 +167,28 @@ export async function bootstrapPetPreferences(options: {
     onDiagnostic: options.onDiagnostic,
   });
 
-  // 启动 reconciliation 先于新导入与 GC（Wave 4）。
-  await reconcileImportTransactionsOnBootstrap({ assetStoreDriver, onDiagnostic: options.onDiagnostic });
-
+  // 启动 reconciliation（Wave 4）先于新导入与 GC，但必须在 repository mount
+  // ready 之后执行（ZP-2026-0151 N2）：canonical 需要恢复 / 不可读时引用状态
+  // 未知，stale-with-assets 的清理授权只能基于确认可读的有效状态。
   const mount = await service.mount();
 
   if (mount.status !== 'ready') {
+    // 清理链路保留现场：journal 与资产原样保留，恢复完成后的下一次 bootstrap
+    // 再基于可读的 canonical 判断（native 侧同样不会把未知分类成可删除）。
+    if (assetStoreDriver) {
+      options.onDiagnostic?.({
+        category: 'preferences-repository',
+        message: 'preferences imports reconciliation deferred until the repository is ready',
+        detail: { status: mount.status },
+      });
+    }
     return {
       status: mount.status,
       repositoryKind: repository.kind,
     };
   }
+
+  await reconcileImportTransactionsOnBootstrap({ assetStoreDriver, onDiagnostic: options.onDiagnostic });
 
   const operations = createPetPreferencesOperations(service, {
     installedAssetRegistry: options.installedAssetRegistry,
@@ -468,7 +479,8 @@ async function convergeSuiteGalleryCatalog({
 }
 
 /**
- * 启动 reconciliation（Wave 4）：先于新导入与 GC 处理遗留 imports 事务。
+ * 启动 reconciliation（Wave 4）：先于新导入与 GC 处理遗留 imports 事务，
+ * 且只在 repository mount ready（canonical 确认可读）后调用（ZP-2026-0151 N2）。
  * committed → finish 闭环；stale-with-assets → asset store 管线清理后 finish；
  * recovery-required → 保留现场记低敏诊断。清理失败保留事务，下轮重试
  * （删除幂等）。非 Tauri 环境为 no-op。

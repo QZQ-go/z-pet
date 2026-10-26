@@ -541,6 +541,223 @@ describe('import-zpet rollback', () => {
   });
 });
 
+function collectSuiteUserAssetIds(value, collected = new Set()) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectSuiteUserAssetIds(item, collected);
+    }
+    return collected;
+  }
+  if (value === null || typeof value !== 'object') {
+    return collected;
+  }
+  if (value.type === 'user' && typeof value.assetId === 'string') {
+    collected.add(value.assetId);
+  }
+  for (const nested of Object.values(value)) {
+    collectSuiteUserAssetIds(nested, collected);
+  }
+  return collected;
+}
+
+/**
+ * 重新读取 canonical / asset index / 磁盘 bytes，检查所有有效 user asset 引用
+ * 都能解析且内容存在（ZP-2026-0151 N3 验收口径，与回执内的声明无关）。
+ */
+async function verifyAllUserAssetReferencesResolve(appDataRoot) {
+  const driver = createFsAppDataAssetStoreDriver({ appDataRoot });
+  const index = await loadAppDataAssetStoreIndex(driver);
+  const problems = [];
+
+  for (const suite of readCanonical(appDataRoot).preferences.suiteLibrary.suites) {
+    for (const assetId of collectSuiteUserAssetIds(suite)) {
+      const entry = index.assets.find((asset) => asset.assetId === assetId);
+      if (!entry) {
+        problems.push({ assetId, suiteId: suite.id, kind: 'unresolved-in-index' });
+        continue;
+      }
+      const relativePath = resolveInstalledUserAssetPath(entry);
+      if (!relativePath) {
+        problems.push({ assetId, suiteId: suite.id, kind: 'unresolvable-path' });
+        continue;
+      }
+      let absolutePath;
+      try {
+        absolutePath = await driver.resolveAssetFilePath(relativePath);
+      } catch {
+        problems.push({ assetId, suiteId: suite.id, kind: 'missing-bytes' });
+        continue;
+      }
+      if (readFileSync(absolutePath).byteLength === 0) {
+        problems.push({ assetId, suiteId: suite.id, kind: 'empty-bytes' });
+      }
+    }
+  }
+
+  return problems;
+}
+
+describe('import-zpet same-batch duplicates and rollback ownership (ZP-2026-0151 N3)', () => {
+  it('imports a repeated same-path package once and keeps the committed suite usable', async () => {
+    const appDataRoot = createAppDataFixture();
+    const bytes = (await createFixturePackageBytes()).bytes;
+    const packagePath = writeFixturePackage(createTemporaryRoot(), 'fixture.zpet', bytes);
+
+    const { exitCode, receipt } = await runImporter(appDataRoot, [packagePath, packagePath, '--apply']);
+
+    expect(exitCode).toBe(0);
+    expect(receipt.packages).toHaveLength(2);
+    expect(receipt.packages[0]).toMatchObject({ status: 'imported', commitStatus: 'committed' });
+    expect(receipt.packages[1]).toMatchObject({
+      status: 'already-imported',
+      duplicateOf: packagePath,
+      suiteId: receipt.packages[0].suiteId,
+    });
+
+    const canonical = readCanonical(appDataRoot);
+    expect(canonical.revision).toBe(13);
+    expect(canonical.receipts).toHaveLength(1);
+    expect(canonical.preferences.suiteLibrary.suites).toHaveLength(2);
+    expect(readAssetIndex(appDataRoot).assets).toHaveLength(1);
+    expect(listAssetFiles(appDataRoot)).toHaveLength(1);
+    expect(await verifyAllUserAssetReferencesResolve(appDataRoot)).toEqual([]);
+    expect(receipt.finalState).toMatchObject({
+      consistent: true,
+      unresolvedUserAssetRefs: [],
+      assetIdsWithMissingBytes: [],
+    });
+  });
+
+  it('treats identical content under a different path as the same batch identity', async () => {
+    const appDataRoot = createAppDataFixture();
+    const directory = createTemporaryRoot();
+    const bytes = (await createFixturePackageBytes()).bytes;
+    const firstPath = writeFixturePackage(directory, 'fixture.zpet', bytes);
+    const secondPath = writeFixturePackage(directory, 'fixture-copy.zpet', bytes);
+
+    const dryRun = await runImporter(appDataRoot, [firstPath, secondPath]);
+    expect(dryRun.exitCode).toBe(0);
+    expect(dryRun.receipt.packages[1]).toMatchObject({
+      status: 'duplicate-package',
+      duplicateOf: firstPath,
+    });
+    expect(readAssetIndex(appDataRoot)).toBeNull();
+    expect(listAssetFiles(appDataRoot)).toHaveLength(0);
+
+    const { exitCode, receipt } = await runImporter(appDataRoot, [firstPath, secondPath, '--apply']);
+
+    expect(exitCode).toBe(0);
+    expect(receipt.packages[0]).toMatchObject({ status: 'imported', commitStatus: 'committed' });
+    expect(receipt.packages[1]).toMatchObject({
+      status: 'already-imported',
+      duplicateOf: firstPath,
+      suiteId: receipt.packages[0].suiteId,
+    });
+
+    expect(readCanonical(appDataRoot).revision).toBe(13);
+    expect(readCanonical(appDataRoot).receipts).toHaveLength(1);
+    expect(readAssetIndex(appDataRoot).assets).toHaveLength(1);
+    expect(listAssetFiles(appDataRoot)).toHaveLength(1);
+    expect(await verifyAllUserAssetReferencesResolve(appDataRoot)).toEqual([]);
+    expect(receipt.finalState.consistent).toBe(true);
+
+    const rerun = await runImporter(appDataRoot, [firstPath, '--apply']);
+    expect(rerun.exitCode).toBe(0);
+    expect(rerun.receipt.packages[0].status).toBe('already-imported');
+    expect(rerun.receipt.packages[0].duplicateOf).toBeUndefined();
+    expect(readCanonical(appDataRoot).revision).toBe(13);
+    expect(readAssetIndex(appDataRoot).revision).toBe(1);
+    expect(listAssetFiles(appDataRoot)).toHaveLength(1);
+  });
+
+  it('keeps the earlier committed suite when a later package fails on a shared operation id', async () => {
+    const appDataRoot = createAppDataFixture();
+    const directory = createTemporaryRoot();
+    const firstPath = writeFixturePackage(directory, 'first.zpet', (await createFixturePackageBytes({ suiteName: 'First Pet' })).bytes);
+    const secondPath = writeFixturePackage(directory, 'second.zpet', (await createFixturePackageBytes({ suiteName: 'Second Pet' })).bytes);
+    const thirdPath = writeFixturePackage(directory, 'third.zpet', (await createFixturePackageBytes({ suiteName: 'Third Pet' })).bytes);
+
+    const { exitCode, receipt } = await runImporter(
+      appDataRoot,
+      [firstPath, secondPath, thirdPath, '--apply', '--operation-id', 'ops-import-shared'],
+    );
+
+    expect(exitCode).toBe(1);
+    expect(receipt.packages[0]).toMatchObject({ status: 'imported', commitStatus: 'committed' });
+    expect(receipt.packages[1]).toMatchObject({ status: 'failed', reason: 'commit-invalid-request' });
+    expect(receipt.rollback).toMatchObject({
+      packagePath: secondPath,
+      deleted: [`user:imported/${receipt.packages[1].instanceId}/idle`],
+      retained: [],
+    });
+    expect(receipt.packages[2]).toMatchObject({
+      status: 'not-attempted',
+      reason: expect.stringContaining('batch-stopped-after-failure'),
+    });
+
+    const canonical = readCanonical(appDataRoot);
+    expect(canonical.revision).toBe(13);
+    expect(canonical.preferences.suiteLibrary.suites).toHaveLength(2);
+    expect(canonical.preferences.suiteLibrary.suites[1].name).toBe('First Pet');
+    expect(readAssetIndex(appDataRoot).assets.map((asset) => asset.assetId))
+      .toEqual([`user:imported/${receipt.packages[0].instanceId}/idle`]);
+    expect(listAssetFiles(appDataRoot)).toHaveLength(1);
+    expect(await verifyAllUserAssetReferencesResolve(appDataRoot)).toEqual([]);
+    expect(receipt.finalState).toMatchObject({ consistent: true, unresolvedUserAssetRefs: [] });
+  });
+
+  it('retains assets a committed canonical references when a shared-namespace item rolls back', async () => {
+    const appDataRoot = createAppDataFixture();
+    const directory = createTemporaryRoot();
+    const firstPath = writeFixturePackage(directory, 'first.zpet', (await createFixturePackageBytes({ suiteName: 'Namespace Owner' })).bytes);
+    const first = await runImporter(appDataRoot, [firstPath, '--apply', '--instance-id', 'shared-ns']);
+    expect(first.exitCode).toBe(0);
+
+    const api = await import('./load-zpet-import-api.mjs');
+    const driver = createFsAppDataAssetStoreDriver({ appDataRoot });
+    const canonicalPath = join(appDataRoot, 'state', 'preferences.json');
+    const { bundle } = await createFixturePackageBytes({ suiteName: 'Namespace Sharer' });
+
+    const outcome = await applyPackage({
+      api,
+      driver,
+      engine: {
+        load: async () => {
+          const decoded = api.decodePreferencesEnvelope(readFileSync(canonicalPath, 'utf8'));
+          if (decoded.status !== 'ok') {
+            return { status: 'storage-failure', snapshot: null };
+          }
+          return {
+            status: 'ready',
+            snapshot: { revision: decoded.envelope.revision, preferences: decoded.envelope.preferences },
+          };
+        },
+        commit: async () => ({ status: 'revision-conflict', currentRevision: 99 }),
+      },
+      canonicalPath,
+      facts: {
+        path: 'second.zpet',
+        fileName: 'second.zpet',
+        instanceId: 'shared-ns',
+        operationId: 'ops-import-shared-ns-second',
+        bundle,
+        status: 'importable',
+      },
+      options: { trustPersona: true, trustLore: false },
+      preRunAssetIds: new Set(),
+    });
+
+    const sharedAssetId = 'user:imported/shared-ns/idle';
+    expect(outcome).toMatchObject({ status: 'failed', reason: 'commit-revision-conflict' });
+    expect(outcome.rollback.deleted).toEqual([]);
+    expect(outcome.rollback.retained).toEqual([sharedAssetId]);
+    expect(outcome.rollback.retainedReasons[sharedAssetId]).toBe('referenced-by-committed-preferences');
+    expect(readAssetIndex(appDataRoot).assets.map((asset) => asset.assetId)).toEqual([sharedAssetId]);
+    expect(listAssetFiles(appDataRoot)).toHaveLength(1);
+    expect(await verifyAllUserAssetReferencesResolve(appDataRoot)).toEqual([]);
+  });
+});
+
 describe('zpet-fs-asset-store-driver parity', () => {
   function createDriver(options = {}) {
     const appDataRoot = options.appDataRoot ?? createAppDataFixture();

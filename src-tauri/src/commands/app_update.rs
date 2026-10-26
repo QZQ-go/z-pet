@@ -7,6 +7,7 @@
 
 use std::{
     fs,
+    future::Future,
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -85,7 +86,7 @@ pub(crate) struct AppUpdateSnapshot {
     pub(crate) auto_check_enabled: bool,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct UpdateFailure {
     code: &'static str,
     stage: &'static str,
@@ -136,9 +137,50 @@ struct InstalledUpdate {
     installed_at: i64,
 }
 
+/// The manifest identity the download path needs: what was announced, the
+/// signature to verify against, and where the package comes from.
+///
+/// This is deliberately free of plugin runtime state so the download state
+/// machine (and its regression fixtures) can run without a live app handle.
+/// The plugin `Update` handle required for installation is retained
+/// separately in [`PendingUpdate::installer`].
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[derive(Clone, Debug)]
+struct UpdateManifest {
+    version: String,
+    target: String,
+    signature: String,
+    download_url: tauri::Url,
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl UpdateManifest {
+    fn of(update: &Update) -> Self {
+        Self {
+            version: update.version.clone(),
+            target: update.target.clone(),
+            signature: update.signature.clone(),
+            download_url: update.download_url.clone(),
+        }
+    }
+
+    /// Mirror identity contract: version, target and signature must all match.
+    fn matches(&self, other: &UpdateManifest) -> bool {
+        mirror_identity_matches(
+            (&self.version, &self.target, &self.signature),
+            (&other.version, &other.target, &other.signature),
+        )
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 struct PendingUpdate {
-    update: Update,
+    /// Announcement the download path validates mirrors against.
+    manifest: UpdateManifest,
+    /// Plugin update handle needed to install the package. Only check results
+    /// coming from the live updater environment carry one; download-state
+    /// fixtures seed a manifest without an installer.
+    installer: Option<Update>,
     bytes: Vec<u8>,
     source: usize,
 }
@@ -467,11 +509,12 @@ async fn check_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
     state.snapshot.progress = None;
     state.snapshot.last_checked_at = Some(now_unix_seconds());
     state.snapshot.error = None;
-    // Keep the source index in the snapshot-free manager by retaining the
-    // manifest as a zero-byte pending value only after download begins.
-    // The next download rechecks this endpoint and validates the mirror.
+    // Keep the announcement and source index in the snapshot-free manager as
+    // a pending value. The next download rechecks the mirror endpoint and
+    // validates it against this manifest before switching sources.
     state.pending_update = Some(PendingUpdate {
-        update,
+        manifest: UpdateManifest::of(&update),
+        installer: Some(update),
         bytes: Vec::new(),
         source,
     });
@@ -498,14 +541,6 @@ async fn fail_check(app: &AppHandle, error: UpdateFailure) -> Result<AppUpdateSn
     let snapshot = state_snapshot(&state);
     emit_snapshot(app, &snapshot);
     Err(error.command_error())
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn mirror_matches(primary: &Update, mirror: &Update) -> bool {
-    mirror_identity_matches(
-        (&primary.version, &primary.target, &primary.signature),
-        (&mirror.version, &mirror.target, &mirror.signature),
-    )
 }
 
 fn mirror_identity_matches(
@@ -600,8 +635,146 @@ fn is_secure_download_url(url: &tauri::Url) -> bool {
     url.scheme() == "https"
 }
 
+/// Manager state and snapshot sink bound to one download run.
+///
+/// Production wires `manager` to the managed Tauri state and `emit` to app
+/// events. Tests wire an owned manager and a recorder so [`download_update`]
+/// runs the real state machine, including its lock discipline, without a live
+/// app handle.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn download_stream(app: &AppHandle, url: &tauri::Url) -> Result<Vec<u8>, UpdateFailure> {
+struct UpdateEnv<'a> {
+    manager: &'a tauri::async_runtime::Mutex<AppUpdateManager>,
+    emit: &'a (dyn Fn(&AppUpdateSnapshot) + Sync),
+}
+
+/// One package transfer opened by an [`UpdateEnvironment`].
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+trait PackageStream: Send {
+    fn content_length(&self) -> Option<u64>;
+    fn next_chunk(
+        &mut self,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, UpdateFailure>> + Send;
+}
+
+/// Every side effect of the download path except manager state and events:
+/// manifest checks, package transfers and the trust decision for a downloaded
+/// package. Production talks to live endpoints and the embedded updater key;
+/// tests script sources and verify against fixture keys. The state machine in
+/// [`download_update`] is shared by both.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+trait UpdateEnvironment: Send {
+    type Stream: PackageStream;
+
+    fn check_manifest(
+        &mut self,
+        endpoint: &str,
+    ) -> impl Future<Output = Result<Option<UpdateManifest>, UpdateFailure>> + Send;
+
+    fn open_stream(
+        &mut self,
+        url: &tauri::Url,
+    ) -> impl Future<Output = Result<Self::Stream, UpdateFailure>> + Send;
+
+    fn verify_package(
+        &self,
+        manifest: &UpdateManifest,
+        bytes: &[u8],
+    ) -> Result<(), UpdateFailure>;
+}
+
+/// Live updater environment backed by the updater plugin and HTTPS transfers.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+struct LiveUpdateEnvironment<'a> {
+    app: &'a AppHandle,
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl UpdateEnvironment for LiveUpdateEnvironment<'_> {
+    type Stream = HttpPackageStream;
+
+    fn check_manifest(
+        &mut self,
+        endpoint: &str,
+    ) -> impl Future<Output = Result<Option<UpdateManifest>, UpdateFailure>> + Send {
+        async move {
+            check_source(self.app, endpoint)
+                .await
+                .map(|found| found.map(|update| UpdateManifest::of(&update)))
+        }
+    }
+
+    fn open_stream(
+        &mut self,
+        url: &tauri::Url,
+    ) -> impl Future<Output = Result<HttpPackageStream, UpdateFailure>> + Send {
+        open_http_stream(url)
+    }
+
+    fn verify_package(
+        &self,
+        manifest: &UpdateManifest,
+        bytes: &[u8],
+    ) -> Result<(), UpdateFailure> {
+        verify_manifest_package(manifest, bytes)
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+struct HttpPackageStream {
+    response: reqwest::Response,
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl PackageStream for HttpPackageStream {
+    fn content_length(&self) -> Option<u64> {
+        self.response.content_length()
+    }
+
+    fn next_chunk(
+        &mut self,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, UpdateFailure>> + Send {
+        async move {
+            Ok(self
+                .response
+                .chunk()
+                .await
+                .map_err(|error| {
+                    UpdateFailure::new("download-request", "download", true, error.to_string())
+                })?
+                .map(|chunk| chunk.to_vec()))
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+async fn open_http_stream(url: &tauri::Url) -> Result<HttpPackageStream, UpdateFailure> {
+    let client = reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .build()
+        .map_err(|error| {
+            UpdateFailure::new("download-request", "download", true, error.to_string())
+        })?;
+    let response = client.get(url.as_str()).send().await.map_err(|error| {
+        UpdateFailure::new("download-request", "download", true, error.to_string())
+    })?;
+    if !response.status().is_success() {
+        let status = response.status();
+        return Err(UpdateFailure::new(
+            "download-request",
+            "download",
+            true,
+            format!("Update package request failed with HTTP {status}"),
+        ));
+    }
+    Ok(HttpPackageStream { response })
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+async fn download_stream<E: UpdateEnvironment>(
+    env: &UpdateEnv<'_>,
+    environment: &mut E,
+    url: &tauri::Url,
+) -> Result<Vec<u8>, UpdateFailure> {
     if !is_secure_download_url(url) {
         return Err(UpdateFailure::new(
             "download-insecure",
@@ -610,31 +783,12 @@ async fn download_stream(app: &AppHandle, url: &tauri::Url) -> Result<Vec<u8>, U
             "Update package URL must use HTTPS",
         ));
     }
-    let client = reqwest::Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .build()
-        .map_err(|error| {
-            UpdateFailure::new("download-request", "download", true, error.to_string())
-        })?;
-    let mut response = client.get(url.as_str()).send().await.map_err(|error| {
-        UpdateFailure::new("download-request", "download", true, error.to_string())
-    })?;
-    if !response.status().is_success() {
-        let status = response.status();
-        drop(response);
-        return Err(UpdateFailure::new(
-            "download-request",
-            "download",
-            true,
-            format!("Update package request failed with HTTP {status}"),
-        ));
-    }
-
+    let mut response = environment.open_stream(url).await?;
     let total = response.content_length();
     let mut governor = DownloadGovernor::new();
     let mut bytes = Vec::new();
     loop {
-        let chunk = tokio::time::timeout(Duration::from_secs(30), response.chunk())
+        let chunk = tokio::time::timeout(Duration::from_secs(30), response.next_chunk())
             .await
             .map_err(|_| {
                 UpdateFailure::new(
@@ -643,14 +797,13 @@ async fn download_stream(app: &AppHandle, url: &tauri::Url) -> Result<Vec<u8>, U
                     true,
                     "Update package stalled",
                 )
-            })?
-            .map_err(|error| {
-                UpdateFailure::new("download-request", "download", true, error.to_string())
-            })?;
+            })??;
         let Some(chunk) = chunk else { break };
         bytes.extend_from_slice(&chunk);
         let downloaded = bytes.len() as u64;
         if let DownloadVerdict::SwitchToMirror { rate } = governor.observe(downloaded, total) {
+            // Abandon the current transfer before the caller retries the
+            // mirror; dropping the stream recycles the original request.
             drop(response);
             return Err(UpdateFailure::new(
                 "download-low-speed",
@@ -659,14 +812,18 @@ async fn download_stream(app: &AppHandle, url: &tauri::Url) -> Result<Vec<u8>, U
                 format!("Update package throughput is {rate} bytes/s"),
             ));
         }
-        let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-        let mut state = state.lock().await;
-        state.snapshot.progress = Some(AppUpdateProgress {
-            downloaded_bytes: downloaded,
-            total_bytes: total,
-        });
-        let snapshot = state_snapshot(&state);
-        emit_snapshot(app, &snapshot);
+        {
+            // Short lock scope: the guard is released before the next chunk
+            // is awaited so manager reads and writes never queue behind a
+            // transfer (see the mirror fallback in download_update).
+            let mut state = env.manager.lock().await;
+            state.snapshot.progress = Some(AppUpdateProgress {
+                downloaded_bytes: downloaded,
+                total_bytes: total,
+            });
+            let snapshot = state_snapshot(&state);
+            (env.emit)(&snapshot);
+        }
     }
     Ok(bytes)
 }
@@ -757,13 +914,16 @@ fn verify_artifact_signature(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn verify_bytes(update: &Update, bytes: &[u8]) -> Result<(), UpdateFailure> {
+fn verify_manifest_package(
+    manifest: &UpdateManifest,
+    bytes: &[u8],
+) -> Result<(), UpdateFailure> {
     let trust = embedded_updater_trust()?;
     verify_artifact_signature(
         &trust.pubkey,
-        &update.signature,
+        &manifest.signature,
         bytes,
-        &update.version,
+        &manifest.version,
         trust.require_signed_version,
     )
 }
@@ -771,10 +931,26 @@ fn verify_bytes(update: &Update, bytes: &[u8]) -> Result<(), UpdateFailure> {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 async fn download_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
     let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
+    let emit = |snapshot: &AppUpdateSnapshot| emit_snapshot(app, snapshot);
+    let env = UpdateEnv {
+        manager: state.inner(),
+        emit: &emit,
+    };
+    let mut environment = LiveUpdateEnvironment { app };
+    download_update(&env, &mut environment).await
+}
+
+/// The download state machine: one primary transfer, at most one switch to a
+/// matching mirror, signature verification and the Ready/Error transitions.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+async fn download_update<E: UpdateEnvironment>(
+    env: &UpdateEnv<'_>,
+    environment: &mut E,
+) -> Result<AppUpdateSnapshot, String> {
     let (primary, source) = {
-        let mut state = state.lock().await;
-        let (primary, source) = match state.pending_update.as_ref() {
-            Some(pending) => (pending.update.clone(), pending.source),
+        let mut state = env.manager.lock().await;
+        let (manifest, source) = match state.pending_update.as_ref() {
+            Some(pending) => (pending.manifest.clone(), pending.source),
             None => {
                 return Err(UpdateFailure::new(
                     "no-update",
@@ -804,19 +980,18 @@ async fn download_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String>
             total_bytes: None,
         });
         let snapshot = state_snapshot(&state);
-        emit_snapshot(app, &snapshot);
-        (primary, source)
+        (env.emit)(&snapshot);
+        (manifest, source)
     };
 
-    let mut update = primary.clone();
-    let mut bytes = match download_stream(app, &primary.download_url).await {
+    let mut bytes = match download_stream(env, environment, &primary.download_url).await {
         Ok(bytes) => bytes,
         Err(primary_error) if source == 0 => {
-            let mirror = match check_source(app, GITEA_ENDPOINT).await {
-                Ok(Some(update)) => update,
+            let mirror = match environment.check_manifest(GITEA_ENDPOINT).await {
+                Ok(Some(mirror)) => mirror,
                 Ok(None) => {
                     return fail_download(
-                        app,
+                        env,
                         UpdateFailure::new(
                             "mirror-mismatch",
                             "download",
@@ -826,11 +1001,11 @@ async fn download_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String>
                     )
                     .await
                 }
-                Err(error) => return fail_download(app, error).await,
+                Err(error) => return fail_download(env, error).await,
             };
-            if !mirror_matches(&primary, &mirror) {
+            if !mirror.matches(&primary) {
                 return fail_download(
-                    app,
+                    env,
                     UpdateFailure::new(
                         "mirror-mismatch",
                         "download",
@@ -840,38 +1015,42 @@ async fn download_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String>
                 )
                 .await;
             }
-            update = mirror;
-            let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-            let mut state = state.lock().await;
-            state.snapshot.progress = Some(AppUpdateProgress {
-                downloaded_bytes: 0,
-                total_bytes: None,
-            });
-            let snapshot = state_snapshot(&state);
-            emit_snapshot(app, &snapshot);
+            // Reset the progress in a short lock scope. The guard must be
+            // released before the mirror transfer starts: chunk progress and
+            // failure handling below both lock the same non-reentrant mutex,
+            // so holding it across the await would deadlock the updater and
+            // every other manager command (audit finding N1).
+            {
+                let mut state = env.manager.lock().await;
+                state.snapshot.progress = Some(AppUpdateProgress {
+                    downloaded_bytes: 0,
+                    total_bytes: None,
+                });
+                let snapshot = state_snapshot(&state);
+                (env.emit)(&snapshot);
+            }
             let _ = primary_error;
-            match download_stream(app, &update.download_url).await {
+            match download_stream(env, environment, &mirror.download_url).await {
                 Ok(bytes) => bytes,
-                Err(error) => return fail_download(app, error).await,
+                Err(error) => return fail_download(env, error).await,
             }
         }
-        Err(error) => return fail_download(app, error).await,
+        Err(error) => return fail_download(env, error).await,
     };
-    if let Err(error) = verify_bytes(&update, &bytes) {
-        return fail_download(app, error).await;
+    if let Err(error) = environment.verify_package(&primary, &bytes) {
+        return fail_download(env, error).await;
     }
 
-    let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-    let mut state = state.lock().await;
-    state.pending_update = Some(PendingUpdate {
-        update,
-        bytes: std::mem::take(&mut bytes),
-        source,
-    });
+    let mut state = env.manager.lock().await;
+    // Nothing can replace the pending update while a download holds the
+    // Downloading status, so the transferred bytes are committed in place.
+    if let Some(pending) = state.pending_update.as_mut() {
+        pending.bytes = std::mem::take(&mut bytes);
+    }
     state.snapshot.status = AppUpdateStatus::Ready;
     state.snapshot.progress = None;
     let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
+    (env.emit)(&snapshot);
     Ok(snapshot)
 }
 
@@ -886,14 +1065,16 @@ async fn download_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String>
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn fail_download(app: &AppHandle, error: UpdateFailure) -> Result<AppUpdateSnapshot, String> {
-    let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-    let mut state = state.lock().await;
+async fn fail_download(
+    env: &UpdateEnv<'_>,
+    error: UpdateFailure,
+) -> Result<AppUpdateSnapshot, String> {
+    let mut state = env.manager.lock().await;
     state.snapshot.status = AppUpdateStatus::Error;
     state.snapshot.error = Some(error.error());
     state.snapshot.progress = None;
     let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
+    (env.emit)(&snapshot);
     Err(error.command_error())
 }
 
@@ -911,7 +1092,16 @@ async fn install_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> 
             )
             .command_error());
         };
-        let update = pending.update.clone();
+        let Some(update) = pending.installer.as_ref() else {
+            return Err(UpdateFailure::new(
+                "not-ready",
+                "install",
+                false,
+                "Update installer handle is unavailable",
+            )
+            .command_error());
+        };
+        let update = update.clone();
         let bytes = pending.bytes.clone();
         if !matches!(state.snapshot.status, AppUpdateStatus::Ready) {
             return Err(UpdateFailure::new(
@@ -1323,6 +1513,530 @@ mod tests {
                 false,
             ));
             assert_eq!(error.code, "signature-invalid");
+        }
+    }
+
+    /// Regression for the updater mirror fallback holding the manager mutex
+    /// across the mirror transfer (N1 in the 2026-10-24 architecture audit).
+    ///
+    /// These tests drive the real `download_update` state machine over a real
+    /// `AppUpdateManager`. Only the network endpoints and the signing trust
+    /// are scripted; progress updates, mirror matching, single-source
+    /// switching, failure handling and all lock acquisition run through the
+    /// production implementation.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    mod mirror_fallback {
+        use super::*;
+        use std::collections::VecDeque;
+        use std::sync::{Arc, Mutex as StdMutex};
+
+        const PACKAGE: &[u8] = include_bytes!("../../tests/fixtures/updater/package.bin");
+        const FIXTURE_PUBKEY: &str = include_str!("../../tests/fixtures/updater/pubkey.b64");
+        const FIXTURE_SIGNATURE: &str =
+            include_str!("../../tests/fixtures/updater/package.sig.b64");
+        const PRIMARY_URL: &str =
+            "https://github.example/QZQ/z-pet/releases/download/v0.2.0/z-pet.dmg";
+        const MIRROR_URL: &str =
+            "https://gitea.example/QZQ/z-pet/releases/download/v0.2.0/z-pet.dmg";
+        const FIRST_CHUNK: usize = 1024;
+        /// Every wait has a deadline so a re-introduced lock cycle fails fast
+        /// instead of hanging the suite.
+        const BOUNDED: Duration = Duration::from_secs(2);
+        const OUTCOME_BOUND: Duration = Duration::from_secs(5);
+
+        fn primary_manifest() -> UpdateManifest {
+            UpdateManifest {
+                version: "0.2.0".into(),
+                target: "darwin-aarch64".into(),
+                signature: FIXTURE_SIGNATURE.into(),
+                download_url: tauri::Url::parse(PRIMARY_URL).unwrap(),
+            }
+        }
+
+        fn matching_mirror(primary: &UpdateManifest) -> UpdateManifest {
+            let mut mirror = primary.clone();
+            mirror.download_url = tauri::Url::parse(MIRROR_URL).unwrap();
+            mirror
+        }
+
+        fn request_failure(message: &str) -> UpdateFailure {
+            UpdateFailure::new("download-request", "download", true, message)
+        }
+
+        enum StreamStep {
+            Bytes(Vec<u8>),
+            Fail(UpdateFailure),
+            /// Holds the transfer until the test releases it, so observations
+            /// can be made while the download is genuinely mid-flight.
+            Gate(tokio::sync::oneshot::Receiver<()>),
+        }
+
+        struct ScriptedStream {
+            total: Option<u64>,
+            steps: VecDeque<StreamStep>,
+        }
+
+        impl PackageStream for ScriptedStream {
+            fn content_length(&self) -> Option<u64> {
+                self.total
+            }
+
+            fn next_chunk(
+                &mut self,
+            ) -> impl Future<Output = Result<Option<Vec<u8>>, UpdateFailure>> + Send {
+                async move {
+                    loop {
+                        match self.steps.pop_front() {
+                            None => return Ok(None),
+                            Some(StreamStep::Bytes(bytes)) => return Ok(Some(bytes)),
+                            Some(StreamStep::Fail(error)) => return Err(error),
+                            Some(StreamStep::Gate(receiver)) => {
+                                receiver.await.map_err(|_| {
+                                    request_failure("scripted transfer gate was dropped")
+                                })?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        struct ScriptedEnvironment {
+            primary_url: tauri::Url,
+            primary_failure: UpdateFailure,
+            mirror_check_failure: Option<UpdateFailure>,
+            mirror: Option<UpdateManifest>,
+            mirror_open_failure: Option<UpdateFailure>,
+            mirror_stream: Option<ScriptedStream>,
+            checked_endpoints: StdMutex<Vec<String>>,
+            opened_urls: StdMutex<Vec<String>>,
+        }
+
+        impl ScriptedEnvironment {
+            fn primary_fails_to_mirror(mirror: UpdateManifest, stream: ScriptedStream) -> Self {
+                Self {
+                    primary_url: tauri::Url::parse(PRIMARY_URL).unwrap(),
+                    primary_failure: request_failure("primary transfer failed"),
+                    mirror_check_failure: None,
+                    mirror: Some(mirror),
+                    mirror_open_failure: None,
+                    mirror_stream: Some(stream),
+                    checked_endpoints: StdMutex::default(),
+                    opened_urls: StdMutex::default(),
+                }
+            }
+
+            fn mirror_manifest_fails(error: UpdateFailure) -> Self {
+                Self {
+                    mirror_check_failure: Some(error),
+                    mirror: None,
+                    mirror_stream: None,
+                    ..Self::primary_fails_to_mirror(
+                        matching_mirror(&primary_manifest()),
+                        complete_mirror_stream(),
+                    )
+                }
+            }
+
+            fn mirror_open_fails(error: UpdateFailure) -> Self {
+                Self {
+                    mirror_open_failure: Some(error),
+                    mirror_stream: None,
+                    ..Self::primary_fails_to_mirror(
+                        matching_mirror(&primary_manifest()),
+                        complete_mirror_stream(),
+                    )
+                }
+            }
+
+            fn mirror_midstream_fails(first_chunk: Vec<u8>, error: UpdateFailure) -> Self {
+                Self::primary_fails_to_mirror(
+                    matching_mirror(&primary_manifest()),
+                    ScriptedStream {
+                        total: Some(PACKAGE.len() as u64),
+                        steps: vec![StreamStep::Bytes(first_chunk), StreamStep::Fail(error)]
+                            .into(),
+                    },
+                )
+            }
+        }
+
+        impl UpdateEnvironment for ScriptedEnvironment {
+            type Stream = ScriptedStream;
+
+            fn check_manifest(
+                &mut self,
+                endpoint: &str,
+            ) -> impl Future<Output = Result<Option<UpdateManifest>, UpdateFailure>> + Send {
+                async move {
+                    self.checked_endpoints
+                        .lock()
+                        .unwrap()
+                        .push(endpoint.to_string());
+                    if let Some(error) = &self.mirror_check_failure {
+                        return Err(error.clone());
+                    }
+                    Ok(self.mirror.clone())
+                }
+            }
+
+            fn open_stream(
+                &mut self,
+                url: &tauri::Url,
+            ) -> impl Future<Output = Result<ScriptedStream, UpdateFailure>> + Send {
+                async move {
+                    self.opened_urls.lock().unwrap().push(url.to_string());
+                    if *url == self.primary_url {
+                        return Err(self.primary_failure.clone());
+                    }
+                    if let Some(error) = &self.mirror_open_failure {
+                        return Err(error.clone());
+                    }
+                    self.mirror_stream.take().ok_or_else(|| {
+                        UpdateFailure::new(
+                            "download-request",
+                            "download",
+                            true,
+                            "scripted mirror transfer was already consumed",
+                        )
+                    })
+                }
+            }
+
+            fn verify_package(
+                &self,
+                manifest: &UpdateManifest,
+                bytes: &[u8],
+            ) -> Result<(), UpdateFailure> {
+                // Real minisign verification against the fixture key, so the
+                // success path still proves signature handling end to end.
+                verify_artifact_signature(
+                    FIXTURE_PUBKEY,
+                    &manifest.signature,
+                    bytes,
+                    &manifest.version,
+                    false,
+                )
+            }
+        }
+
+        fn complete_mirror_stream() -> ScriptedStream {
+            ScriptedStream {
+                total: Some(PACKAGE.len() as u64),
+                steps: vec![StreamStep::Bytes(PACKAGE.to_vec())].into(),
+            }
+        }
+
+        fn manager_with_pending(primary: &UpdateManifest, source: usize) -> AppUpdateManager {
+            let mut manager = AppUpdateManager::default();
+            manager.snapshot.status = AppUpdateStatus::Available;
+            manager.snapshot.available = Some(AppUpdateInfo {
+                version: primary.version.clone(),
+                date: None,
+                notes: None,
+            });
+            manager.pending_update = Some(PendingUpdate {
+                manifest: primary.clone(),
+                installer: None,
+                bytes: Vec::new(),
+                source,
+            });
+            manager
+        }
+
+        async fn snapshot_with_deadline(
+            manager: &tauri::async_runtime::Mutex<AppUpdateManager>,
+        ) -> AppUpdateSnapshot {
+            let state = tokio::time::timeout(BOUNDED, manager.lock())
+                .await
+                .expect("manager reads must answer while updater state settles");
+            state_snapshot(&state)
+        }
+
+        struct Harness {
+            manager: Arc<tauri::async_runtime::Mutex<AppUpdateManager>>,
+            events: Arc<StdMutex<Vec<AppUpdateSnapshot>>>,
+        }
+
+        impl Harness {
+            fn new(primary: &UpdateManifest) -> Self {
+                Self {
+                    manager: Arc::new(tauri::async_runtime::Mutex::new(
+                        manager_with_pending(primary, 0),
+                    )),
+                    events: Arc::new(StdMutex::new(Vec::new())),
+                }
+            }
+
+            async fn run(
+                &self,
+                environment: &mut ScriptedEnvironment,
+            ) -> Result<AppUpdateSnapshot, String> {
+                let events = self.events.clone();
+                let sink =
+                    move |snapshot: &AppUpdateSnapshot| events.lock().unwrap().push(snapshot.clone());
+                let outcome = tokio::time::timeout(OUTCOME_BOUND, async {
+                    let env = UpdateEnv {
+                        manager: self.manager.as_ref(),
+                        emit: &sink,
+                    };
+                    download_update(&env, environment).await
+                })
+                .await;
+                outcome.expect("the download state machine must terminate within the bounded window")
+            }
+
+            async fn snapshot(&self) -> AppUpdateSnapshot {
+                snapshot_with_deadline(&self.manager).await
+            }
+
+            fn emitted(&self) -> Vec<AppUpdateSnapshot> {
+                self.events.lock().unwrap().clone()
+            }
+        }
+
+        #[tokio::test]
+        async fn matching_mirror_download_completes_and_keeps_manager_answerable() {
+            let primary = primary_manifest();
+            let mirror = matching_mirror(&primary);
+            let manager = Arc::new(tauri::async_runtime::Mutex::new(manager_with_pending(
+                &primary, 0,
+            )));
+
+            let (gate_tx, gate_rx) = tokio::sync::oneshot::channel::<()>();
+            let (first_chunk_tx, mut first_chunk_rx) =
+                tokio::sync::mpsc::unbounded_channel::<AppUpdateSnapshot>();
+            let mut environment = ScriptedEnvironment::primary_fails_to_mirror(
+                mirror,
+                ScriptedStream {
+                    total: Some(PACKAGE.len() as u64),
+                    steps: vec![
+                        StreamStep::Bytes(PACKAGE[..FIRST_CHUNK].to_vec()),
+                        StreamStep::Gate(gate_rx),
+                        StreamStep::Bytes(PACKAGE[FIRST_CHUNK..].to_vec()),
+                    ]
+                    .into(),
+                },
+            );
+
+            let events: Arc<StdMutex<Vec<AppUpdateSnapshot>>> = Arc::new(StdMutex::new(Vec::new()));
+            let recorded = events.clone();
+            let sink = move |snapshot: &AppUpdateSnapshot| {
+                if snapshot
+                    .progress
+                    .as_ref()
+                    .is_some_and(|progress| progress.downloaded_bytes == FIRST_CHUNK as u64)
+                {
+                    let _ = first_chunk_tx.send(snapshot.clone());
+                }
+                recorded.lock().unwrap().push(snapshot.clone());
+            };
+
+            let outcome = tokio::time::timeout(OUTCOME_BOUND, async {
+                let env = UpdateEnv {
+                    manager: manager.as_ref(),
+                    emit: &sink,
+                };
+                let observer_manager = manager.clone();
+                let download = download_update(&env, &mut environment);
+                let observe_first_chunk = async move {
+                    let first_chunk = tokio::time::timeout(BOUNDED, first_chunk_rx.recv())
+                        .await
+                        .expect(
+                            "timed out waiting for the first mirror chunk progress; \
+                             the manager lock is likely held across the transfer",
+                        )
+                        .expect("the progress channel must stay open");
+                    assert_eq!(first_chunk.status, AppUpdateStatus::Downloading);
+                    // The manager must answer reads while the mirror transfer
+                    // is parked between chunks.
+                    let snapshot = snapshot_with_deadline(&observer_manager).await;
+                    assert_eq!(snapshot.status, AppUpdateStatus::Downloading);
+                    assert_eq!(
+                        snapshot.progress,
+                        Some(AppUpdateProgress {
+                            downloaded_bytes: FIRST_CHUNK as u64,
+                            total_bytes: Some(PACKAGE.len() as u64),
+                        })
+                    );
+                    gate_tx.send(()).expect("the mirror transfer must be gated");
+                };
+                let (result, ()) = tokio::join!(download, observe_first_chunk);
+                result
+            })
+            .await
+            .expect("the mirrored download must finish within the bounded window");
+
+            let snapshot = outcome.expect("a matching mirror download must succeed");
+            assert_eq!(snapshot.status, AppUpdateStatus::Ready);
+            assert!(snapshot.progress.is_none());
+
+            let state = tokio::time::timeout(BOUNDED, manager.lock())
+                .await
+                .expect("the manager must stay answerable after a mirrored download");
+            assert_eq!(state.snapshot.status, AppUpdateStatus::Ready);
+            let pending = state.pending_update.as_ref().expect("pending update");
+            assert_eq!(pending.bytes.as_slice(), &PACKAGE[..]);
+            assert_eq!(pending.manifest.version, primary.version);
+
+            let emitted = events.lock().unwrap().clone();
+            let progress: Vec<AppUpdateProgress> = emitted
+                .iter()
+                .filter_map(|snapshot| snapshot.progress.clone())
+                .collect();
+            assert_eq!(
+                progress,
+                vec![
+                    AppUpdateProgress {
+                        downloaded_bytes: 0,
+                        total_bytes: None,
+                    },
+                    AppUpdateProgress {
+                        downloaded_bytes: 0,
+                        total_bytes: None,
+                    },
+                    AppUpdateProgress {
+                        downloaded_bytes: FIRST_CHUNK as u64,
+                        total_bytes: Some(PACKAGE.len() as u64),
+                    },
+                    AppUpdateProgress {
+                        downloaded_bytes: PACKAGE.len() as u64,
+                        total_bytes: Some(PACKAGE.len() as u64),
+                    },
+                ]
+            );
+            assert_eq!(
+                emitted.last().map(|snapshot| snapshot.status.clone()),
+                Some(AppUpdateStatus::Ready)
+            );
+
+            // One mirror manifest check and exactly two package transfers.
+            assert_eq!(
+                environment.checked_endpoints.lock().unwrap().as_slice(),
+                [GITEA_ENDPOINT]
+            );
+            assert_eq!(
+                environment.opened_urls.lock().unwrap().as_slice(),
+                [PRIMARY_URL, MIRROR_URL]
+            );
+        }
+
+        #[tokio::test]
+        async fn failing_mirror_manifest_is_bounded_retryable_and_then_retries() {
+            let primary = primary_manifest();
+            let harness = Harness::new(&primary);
+            let mut environment = ScriptedEnvironment::mirror_manifest_fails(
+                UpdateFailure::new("manifest-request", "check", true, "mirror manifest unreachable"),
+            );
+
+            let error_json = harness
+                .run(&mut environment)
+                .await
+                .expect_err("a failing mirror manifest must fail the download");
+            assert!(error_json.contains("manifest-request"));
+
+            let snapshot = harness.snapshot().await;
+            assert_eq!(snapshot.status, AppUpdateStatus::Error);
+            let error = snapshot.error.expect("error state recorded");
+            assert_eq!(error.code, "manifest-request");
+            assert!(error.retryable);
+            assert!(snapshot.progress.is_none());
+
+            // The same manager accepts a retry, which now succeeds.
+            let mut retry = ScriptedEnvironment::primary_fails_to_mirror(
+                matching_mirror(&primary),
+                complete_mirror_stream(),
+            );
+            let snapshot = harness.run(&mut retry).await.expect("retry must succeed");
+            assert_eq!(snapshot.status, AppUpdateStatus::Ready);
+        }
+
+        #[tokio::test]
+        async fn failing_mirror_request_is_bounded_retryable_and_then_retries() {
+            let primary = primary_manifest();
+            let harness = Harness::new(&primary);
+            let mut environment =
+                ScriptedEnvironment::mirror_open_fails(request_failure("mirror request rejected"));
+
+            let error_json = harness
+                .run(&mut environment)
+                .await
+                .expect_err("a failing mirror request must fail the download");
+            assert!(error_json.contains("download-request"));
+
+            let snapshot = harness.snapshot().await;
+            assert_eq!(snapshot.status, AppUpdateStatus::Error);
+            let error = snapshot.error.expect("error state recorded");
+            assert_eq!(error.code, "download-request");
+            assert!(error.retryable);
+            assert!(snapshot.progress.is_none());
+
+            let mut retry = ScriptedEnvironment::primary_fails_to_mirror(
+                matching_mirror(&primary),
+                complete_mirror_stream(),
+            );
+            let snapshot = harness.run(&mut retry).await.expect("retry must succeed");
+            assert_eq!(snapshot.status, AppUpdateStatus::Ready);
+        }
+
+        #[tokio::test]
+        async fn mirror_midstream_failure_is_bounded_retryable_and_then_retries() {
+            let primary = primary_manifest();
+            let harness = Harness::new(&primary);
+            let mut environment = ScriptedEnvironment::mirror_midstream_fails(
+                PACKAGE[..FIRST_CHUNK].to_vec(),
+                request_failure("mirror connection reset mid transfer"),
+            );
+
+            let error_json = harness
+                .run(&mut environment)
+                .await
+                .expect_err("a mid-mirror failure must fail the download");
+            assert!(error_json.contains("download-request"));
+
+            let snapshot = harness.snapshot().await;
+            assert_eq!(snapshot.status, AppUpdateStatus::Error);
+            let error = snapshot.error.expect("error state recorded");
+            assert_eq!(error.code, "download-request");
+            assert!(error.retryable);
+            assert!(snapshot.progress.is_none());
+            // The first chunk was reported before the transfer broke.
+            assert!(harness.emitted().iter().any(|snapshot| snapshot
+                .progress
+                .as_ref()
+                .is_some_and(|progress| progress.downloaded_bytes == FIRST_CHUNK as u64)));
+
+            let mut retry = ScriptedEnvironment::primary_fails_to_mirror(
+                matching_mirror(&primary),
+                complete_mirror_stream(),
+            );
+            let snapshot = harness.run(&mut retry).await.expect("retry must succeed");
+            assert_eq!(snapshot.status, AppUpdateStatus::Ready);
+        }
+
+        #[tokio::test]
+        async fn mismatched_mirror_is_rejected_without_being_downloaded() {
+            let primary = primary_manifest();
+            let harness = Harness::new(&primary);
+            let mut mismatched = matching_mirror(&primary);
+            mismatched.version = "0.2.1".into();
+            let mut environment =
+                ScriptedEnvironment::primary_fails_to_mirror(mismatched, complete_mirror_stream());
+
+            let error_json = harness
+                .run(&mut environment)
+                .await
+                .expect_err("a mismatched mirror must not be installed");
+            assert!(error_json.contains("mirror-mismatch"));
+
+            let snapshot = harness.snapshot().await;
+            assert_eq!(snapshot.status, AppUpdateStatus::Error);
+            let error = snapshot.error.expect("error state recorded");
+            assert_eq!(error.code, "mirror-mismatch");
+            assert!(!error.retryable);
+            // Only the primary transfer was opened; the mirror package was
+            // never requested.
+            assert_eq!(environment.opened_urls.lock().unwrap().as_slice(), [PRIMARY_URL]);
         }
     }
 }

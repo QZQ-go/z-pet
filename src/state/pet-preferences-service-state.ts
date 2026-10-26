@@ -68,11 +68,30 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
   };
 }
 
+/**
+ * suite 归属：plan 侧必须传入发起时捕获的套组 ID（ZP-2026-0151 R1）；
+ * 缺省仍按当前 active 套组，供未绑定目标的调用方使用。
+ */
+function findTargetSuite(
+  preferences: PetPreferences,
+  suiteId: string | undefined,
+): PetSuite | undefined {
+  return preferences.suiteLibrary.suites.find(
+    (suite) => suite.id === (suiteId ?? preferences.suiteLibrary.activeSuiteId),
+  );
+}
+
 export function deleteCreatedActionGroupFromPreferences(
   preferences: PetPreferences,
   actionGroupId: string,
+  suiteId?: string,
 ): PetPreferences {
-  const activeSuite = getActiveSuite(preferences);
+  const activeSuite = findTargetSuite(preferences, suiteId);
+
+  if (!activeSuite) {
+    return preferences;
+  }
+
   const nextCreatedActionGroups = activeSuite.createdActionGroups.filter(
     (actionGroup) => actionGroup.id !== actionGroupId,
   );
@@ -81,7 +100,7 @@ export function deleteCreatedActionGroupFromPreferences(
     return preferences;
   }
 
-  return updateActiveSuite(preferences, {
+  return updateSuiteById(preferences, activeSuite.id, {
     createdActionGroups: nextCreatedActionGroups,
     actionGroups: (activeSuite.actionGroups ?? []).filter(
       (actionGroup) => actionGroup.id !== actionGroupId,
@@ -97,8 +116,14 @@ export function setCreatedActionGroupAssetInPreferences(
   preferences: PetPreferences,
   actionGroupId: string,
   selection: PetCreatedActionGroupAssetSelection,
+  suiteId?: string,
 ): PetPreferences {
-  const activeSuite = getActiveSuite(preferences);
+  const activeSuite = findTargetSuite(preferences, suiteId);
+
+  if (!activeSuite) {
+    return preferences;
+  }
+
   const hasCreatedActionGroup = activeSuite.createdActionGroups.some(
     (actionGroup) => actionGroup.id === actionGroupId,
   );
@@ -121,11 +146,12 @@ export function setCreatedActionGroupAssetInPreferences(
     ? appendMissingGalleryItem(activeSuite.galleryItems, selection.galleryItem)
     : activeSuite.galleryItems;
 
-  return updateActiveSuiteGalleryItems(
-    updateActiveSuite(preferences, {
+  return updateSuiteGalleryItemsById(
+    updateSuiteById(preferences, activeSuite.id, {
       createdActionGroups: nextCreatedActionGroups,
       actionGroups: nextActionGroups,
     }),
+    activeSuite.id,
     nextGalleryItems,
   );
 }
@@ -133,8 +159,13 @@ export function setCreatedActionGroupAssetInPreferences(
 export function deleteActionEditorActionGroupFromPreferences(
   preferences: PetPreferences,
   actionGroupId: string,
+  suiteId?: string,
 ): PetPreferences {
-  const afterCreatedDelete = deleteCreatedActionGroupFromPreferences(preferences, actionGroupId);
+  const afterCreatedDelete = deleteCreatedActionGroupFromPreferences(
+    preferences,
+    actionGroupId,
+    suiteId,
+  );
 
   if (afterCreatedDelete !== preferences) {
     return afterCreatedDelete;
@@ -144,13 +175,17 @@ export function deleteActionEditorActionGroupFromPreferences(
     return preferences;
   }
 
-  const activeSuite = getActiveSuite(preferences);
+  const activeSuite = findTargetSuite(preferences, suiteId);
+
+  if (!activeSuite) {
+    return preferences;
+  }
 
   if ((activeSuite.removedActionEditorActionGroupIds ?? []).includes(actionGroupId)) {
     return preferences;
   }
 
-  return updateActiveSuite(preferences, {
+  return updateSuiteById(preferences, activeSuite.id, {
     removedActionEditorActionGroupIds: [
       ...(activeSuite.removedActionEditorActionGroupIds ?? []),
       actionGroupId,
@@ -320,42 +355,72 @@ export function setActiveSuiteInPreferences(
   };
 }
 
-export function updateActiveSuite(
+function applySuitePatch(
   preferences: PetPreferences,
+  suite: PetSuite,
   suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,
 ): PetPreferences {
-  const actionState = updatePetActionGroupState(getActiveSuite(preferences), suitePatch);
-  suitePatch = { ...suitePatch, ...actionState };
-  const activeSuiteId = preferences.suiteLibrary.activeSuiteId;
+  const actionState = updatePetActionGroupState(suite, suitePatch);
+  const mergedPatch = { ...suitePatch, ...actionState };
+  // 顶层字段只是 active 套组的投影：修改非 active 套组不能把它写进当前激活项。
+  const isActive = preferences.suiteLibrary.activeSuiteId === suite.id;
   const suiteLibrary = {
     ...preferences.suiteLibrary,
-    suites: preferences.suiteLibrary.suites.map((suite) =>
-      suite.id === activeSuiteId
+    suites: preferences.suiteLibrary.suites.map((candidate) =>
+      candidate.id === suite.id
         ? {
-            ...suite,
-            ...suitePatch,
+            ...candidate,
+            ...mergedPatch,
           }
-        : suite,
+        : candidate,
     ),
   };
 
   return {
     ...preferences,
-    ...suitePatch,
+    ...(isActive ? mergedPatch : {}),
     suiteLibrary,
   };
 }
 
-export function updateActiveSuiteGalleryItems(
+/**
+ * 按 ID 编辑指定套组（ZP-2026-0151 R1）。
+ *
+ * mutation plan 在发起时固定目标套组；CAS 冲突重算后仍必须修改同一目标，
+ * 不能退回提交时的 active 套组。目标不存在时返回原引用，由调用方显式报冲突。
+ */
+export function updateSuiteById(
   preferences: PetPreferences,
+  suiteId: string,
+  suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,
+): PetPreferences {
+  const suite = preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
+  return suite ? applySuitePatch(preferences, suite, suitePatch) : preferences;
+}
+
+export function updateActiveSuite(
+  preferences: PetPreferences,
+  suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,
+): PetPreferences {
+  return applySuitePatch(preferences, getActiveSuite(preferences), suitePatch);
+}
+
+export function updateSuiteGalleryItemsById(
+  preferences: PetPreferences,
+  suiteId: string,
   galleryItems: PetGalleryItem[],
 ): PetPreferences {
-  const activeSuiteId = preferences.suiteLibrary.activeSuiteId;
-  const nextPreferences = updateActiveSuite(preferences, {
-    galleryItems: galleryItems.map((item) => ({ ...item, suiteId: activeSuiteId })),
+  const nextPreferences = updateSuiteById(preferences, suiteId, {
+    galleryItems: galleryItems.map((item) => ({ ...item, suiteId })),
   });
-  const activeSuite = getActiveSuite(nextPreferences);
-  const projectedGalleryItems = activeSuite.galleryItems.map((item) => ({ ...item, suiteId: activeSuite.id }));
+
+  if (nextPreferences === preferences || preferences.suiteLibrary.activeSuiteId !== suiteId) {
+    return nextPreferences;
+  }
+
+  const projectedGalleryItems = nextPreferences.suiteLibrary.suites
+    .find((suite) => suite.id === suiteId)!
+    .galleryItems.map((item) => ({ ...item, suiteId }));
 
   return {
     ...nextPreferences,
@@ -365,6 +430,17 @@ export function updateActiveSuiteGalleryItems(
       galleryItems: projectedGalleryItems,
     },
   };
+}
+
+export function updateActiveSuiteGalleryItems(
+  preferences: PetPreferences,
+  galleryItems: PetGalleryItem[],
+): PetPreferences {
+  return updateSuiteGalleryItemsById(
+    preferences,
+    preferences.suiteLibrary.activeSuiteId,
+    galleryItems,
+  );
 }
 
 export function clonePreferences(preferences: PetPreferences): PetPreferences {

@@ -48,7 +48,21 @@ export interface PetChatResponderInput {
 }
 
 export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<AiChatEvent>;
-export type PetChatResponderFactory = (aiSettings: AiSettingsSnapshot) => Promise<PetChatResponder>;
+
+/**
+ * Immutable identity context captured when a turn was submitted (suite,
+ * persona, knowledge skill, preferences snapshot, installed asset registry).
+ * The reply controller only stores it on the run and hands it verbatim to the
+ * responder factory after its persistence / import awaits; it never re-reads
+ * ambient state and never falls back to a "current" identity when it is
+ * missing (ZP-2026-0151 A2). `suiteId` is the one field coordinators read to
+ * reject a context that belongs to another suite.
+ */
+export interface PetChatResponderTurnContext {
+	readonly suiteId?: string;
+}
+
+export type PetChatResponderFactory = (aiSettings: AiSettingsSnapshot, turnContext?: PetChatResponderTurnContext) => Promise<PetChatResponder>;
 
 export type PetChatReplyControllerEffect =
 	| {
@@ -358,7 +372,7 @@ export interface CreatePetChatReplyControllerOptions {
 }
 
 export interface PetChatReplyController {
-	queueAiReply(sessionId: string, turnId?: string, userMessageId?: string): Promise<void>;
+	queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void>;
 	queueSimulatedReply(sessionId: string, turnId?: string, userMessageId?: string): void;
 	cancelReply(sessionId?: string, reason?: AiChatCancellationReason): void;
 	dispose(): void;
@@ -393,6 +407,8 @@ export function createPetChatReplyController({
 		session: PetChatSession;
 		messageId: string;
 		state: PetChatReplyControllerState;
+		/** Submit-bound identity context; lives and dies with this run only. */
+		turnContext: PetChatResponderTurnContext | undefined;
 	};
 	const activeRuns = new Map<string, ActiveRun>();
 	let disposed = false;
@@ -465,7 +481,7 @@ export function createPetChatReplyController({
 			messageId: run.messageId, turnId: run.turnId, reason });
 	}
 
-	function beginRun(session: PetChatSession, turnId = `turn-${crypto.randomUUID()}`, userMessageId?: string): ActiveRun {
+	function beginRun(session: PetChatSession, turnId = `turn-${crypto.randomUUID()}`, userMessageId?: string, turnContext?: PetChatResponderTurnContext): ActiveRun {
 		const previous = activeRuns.get(session.id);
 		if (previous) cancelRun(previous, 'superseded');
 		const messageId = userMessageId ?? [...session.messages].reverse().find(message => message.role === 'user')?.id ?? session.id;
@@ -475,13 +491,14 @@ export function createPetChatReplyController({
 			controller: new AbortController(), turnId, session,
 			messageId,
 			state: { phase: 'starting', isThinking: true, runtimeStatus: getRuntimeStatus(), assistantMessage: message },
+			turnContext,
 		};
 		activeRuns.set(session.id, run);
 		applyEffects(session, [{ type: 'append-message', message }]);
 		return run;
 	}
 
-	async function queueAiReply(sessionId: string, turnId?: string, userMessageId?: string): Promise<void> {
+	async function queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void> {
 		if (disposed || (!respond && !createResponder)) {
 			return;
 		}
@@ -491,7 +508,7 @@ export function createPetChatReplyController({
 			return;
 		}
 
-		const run = beginRun(session, turnId, userMessageId);
+		const run = beginRun(session, turnId, userMessageId, turnContext);
 		const { controller: runController, messageId } = run;
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
 		const userIndex = session.messages.findIndex((message) => message.id === messageId);
@@ -503,8 +520,10 @@ export function createPetChatReplyController({
 		try {
 			if (prepareReply) await prepareReply(session);
 			if (!isCurrentRun(run) || runController.signal.aborted) return;
+			// The responder is built from the context bound to this submission;
+			// anything awaited above cannot rebind the turn to another identity.
 			const activeRespond = createResponder && aiSettings
-				? await createResponder(aiSettings)
+				? await createResponder(aiSettings, run.turnContext)
 				: respond;
 			if (!isCurrentRun(run) || runController.signal.aborted) {
 				return;

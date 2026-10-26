@@ -20,7 +20,7 @@ import {
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { formatDuration } from "./rendering";
 import { syncSelectMenuFromSelect } from "./select-menu";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
 
 export function syncActionEditorActionGroupPanel({
   root,
@@ -172,7 +172,7 @@ export function createPersistCreatedActionGroup({
           if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
             throw new PetPreferencesMutationConflictError("target-suite-missing");
           }
-          return updateActiveSuite(current, {
+          return updateSuiteById(current, targetSuiteId, {
             createdActionGroups: nextCreatedActionGroups,
           });
         },

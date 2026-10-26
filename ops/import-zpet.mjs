@@ -13,6 +13,12 @@
  * assistant inbox stay the only user-facing entry points, and nothing here
  * switches the active suite or touches AI settings, credentials, or chat data.
  *
+ * Batch semantics (ZP-2026-0151): packages sharing a content/operation identity
+ * within one run are applied once; a failing item rolls back only the assets it
+ * installed itself that no committed canonical references, so it never undoes
+ * an earlier successful item or pre-existing material; the receipt ends with a
+ * re-read canonical / asset index / disk consistency check.
+ *
  * Usage:
  *   node ops/import-zpet.mjs --app-data <dir> <package.zpet> [more.zpet ...]
  *   node ops/import-zpet.mjs --app-data <dir> --apply <package.zpet>
@@ -447,21 +453,170 @@ function collectUserAssetIds(value, collected = new Set()) {
   return collected;
 }
 
-async function rollbackNewAssets({ api, driver, instanceId, preRunAssetIds }) {
-  const index = await api.loadAppDataAssetStoreIndex(driver).catch(() => null);
-  const installedIds = index
-    ? index.assets
-      .filter((asset) => asset.packageId === instanceId)
-      .map((asset) => asset.assetId)
-    : [];
+/** Content/operation identity of a package within one batch (instance + operation id). */
+function packageBatchIdentity(facts) {
+  return `${facts.instanceId}\n${facts.operationId}`;
+}
 
+/**
+ * Re-read the canonical preferences, the asset index, and the asset files, and
+ * report whether every user asset reference still resolves with bytes on disk.
+ * The receipt carries this instead of only the per-package verification each
+ * item observed at its own commit time (ZP-2026-0151 N3).
+ */
+async function collectFinalConsistencyState({ api, driver, engine }) {
+  const state = {
+    canonicalStatus: 'load-error',
+    canonicalRevision: null,
+    assetIndexStatus: 'unreadable',
+    assetIndexRevision: null,
+    assetIndexAssetCount: null,
+    suiteCount: null,
+    unresolvedUserAssetRefs: [],
+    assetIdsWithMissingBytes: [],
+    consistent: false,
+  };
+
+  let canonical = null;
+  try {
+    canonical = await engine.load();
+  } catch {
+    canonical = null;
+  }
+  if (!canonical || canonical.status !== 'ready') {
+    state.canonicalStatus = canonical ? canonical.status : 'load-error';
+    return state;
+  }
+  state.canonicalStatus = 'ready';
+  state.canonicalRevision = canonical.snapshot.revision;
+
+  let index = null;
+  try {
+    index = await api.loadAppDataAssetStoreIndex(driver);
+  } catch {
+    index = null;
+  }
+  if (!index) {
+    return state;
+  }
+  state.assetIndexStatus = 'ok';
+  state.assetIndexRevision = index.revision ?? 0;
+  state.assetIndexAssetCount = index.assets.length;
+
+  const suites = canonical.snapshot.preferences.suiteLibrary?.suites ?? [];
+  state.suiteCount = suites.length;
+  const unresolved = new Map();
+  const missingBytes = new Map();
+  const record = (map, assetId, suiteId) => {
+    const suiteIds = map.get(assetId) ?? new Set();
+    suiteIds.add(suiteId);
+    map.set(assetId, suiteIds);
+  };
+
+  for (const suite of suites) {
+    for (const assetId of collectUserAssetIds(suite)) {
+      const entry = index.assets.find((asset) => asset.assetId === assetId);
+      if (!entry) {
+        record(unresolved, assetId, suite.id);
+        continue;
+      }
+
+      const relativePath = api.resolveInstalledUserAssetPath(entry);
+      let bytesPresent = false;
+      if (relativePath) {
+        try {
+          await driver.resolveAssetFilePath(relativePath);
+          bytesPresent = true;
+        } catch {
+          bytesPresent = false;
+        }
+      }
+      if (!bytesPresent) {
+        record(missingBytes, assetId, suite.id);
+      }
+    }
+  }
+
+  state.unresolvedUserAssetRefs = [...unresolved]
+    .map(([assetId, suiteIds]) => ({ assetId, suiteIds: [...suiteIds] }));
+  state.assetIdsWithMissingBytes = [...missingBytes]
+    .map(([assetId, suiteIds]) => ({ assetId, suiteIds: [...suiteIds] }));
+  state.consistent = unresolved.size === 0 && missingBytes.size === 0;
+  return state;
+}
+
+async function appendFinalStateToReceipt({ api, driver, engine, receipt, logError }) {
+  const finalState = await collectFinalConsistencyState({ api, driver, engine });
+  receipt.finalState = finalState;
+  if (!finalState.consistent) {
+    const unresolved = finalState.unresolvedUserAssetRefs.map((entry) => entry.assetId);
+    const missing = finalState.assetIdsWithMissingBytes.map((entry) => entry.assetId);
+    logError(
+      '[import-zpet] final state is not consistent '
+      + `(canonical ${finalState.canonicalStatus}, asset index ${finalState.assetIndexStatus}`
+      + `${unresolved.length > 0 ? `, unresolved: ${unresolved.join(', ')}` : ''}`
+      + `${missing.length > 0 ? `, missing bytes: ${missing.join(', ')}` : ''})`,
+    );
+  }
+  return finalState.consistent;
+}
+
+/**
+ * Roll back only the assets this item actually installed under its own package
+ * namespace. An asset is removable only when it was absent before the batch
+ * started AND the currently committed canonical does not reference it — the
+ * canonical is re-read here, so assets an earlier successful item of the same
+ * batch committed stay protected. An unreadable index or canonical means the
+ * cleanup decision is unknown, which never authorizes deletion (ZP-2026-0151
+ * N3); such assets are retained and reported with a reason.
+ */
+async function rollbackNewAssets({ api, driver, engine, instanceId, preRunAssetIds }) {
   const deleted = [];
   const retained = [];
+  const retainedReasons = {};
+
+  let index = null;
+  try {
+    index = await api.loadAppDataAssetStoreIndex(driver);
+  } catch {
+    index = null;
+  }
+  if (!index) {
+    return { deleted, retained, retainedReasons, assetIndexStatus: 'unreadable' };
+  }
+
+  const installedIds = index.assets
+    .filter((asset) => asset.packageId === instanceId)
+    .map((asset) => asset.assetId);
+
+  let canonical = null;
+  try {
+    canonical = await engine.load();
+  } catch {
+    canonical = null;
+  }
+  const referencedAssetIds = canonical && canonical.status === 'ready'
+    ? collectUserAssetIds(canonical.snapshot.preferences)
+    : null;
+
   for (const assetId of installedIds) {
     if (preRunAssetIds.has(assetId)) {
       // A previously committed import owns this identity; deleting it would
       // break that suite, so the replacement stays.
       retained.push(assetId);
+      retainedReasons[assetId] = 'present-before-run';
+      continue;
+    }
+    if (referencedAssetIds === null) {
+      retained.push(assetId);
+      retainedReasons[assetId] = 'canonical-reference-unknown';
+      continue;
+    }
+    if (referencedAssetIds.has(assetId)) {
+      // Committed preferences still reference this asset (an earlier item of
+      // this batch may own it); an uncommitted later item must not delete it.
+      retained.push(assetId);
+      retainedReasons[assetId] = 'referenced-by-committed-preferences';
       continue;
     }
 
@@ -471,13 +626,20 @@ async function rollbackNewAssets({ api, driver, instanceId, preRunAssetIds }) {
         deleted.push(assetId);
       } else {
         retained.push(assetId);
+        retainedReasons[assetId] = 'not-found-in-index';
       }
     } catch {
       retained.push(assetId);
+      retainedReasons[assetId] = 'delete-failed';
     }
   }
 
-  return { deleted, retained };
+  return {
+    deleted,
+    retained,
+    retainedReasons,
+    canonicalStatus: canonical ? canonical.status : 'load-error',
+  };
 }
 
 export async function applyPackage({
@@ -513,6 +675,7 @@ export async function applyPackage({
     const rollback = await rollbackNewAssets({
       api,
       driver,
+      engine,
       instanceId: facts.instanceId,
       preRunAssetIds,
     });
@@ -526,6 +689,7 @@ export async function applyPackage({
     const rollback = await rollbackNewAssets({
       api,
       driver,
+      engine,
       instanceId: facts.instanceId,
       preRunAssetIds,
     });
@@ -574,6 +738,7 @@ export async function applyPackage({
     const rollback = await rollbackNewAssets({
       api,
       driver,
+      engine,
       instanceId: facts.instanceId,
       preRunAssetIds,
     });
@@ -666,11 +831,29 @@ export async function runImportZpet(argv, runtime = {}) {
   );
 
   const packages = [];
+  // Same-batch duplicates share the content-derived (or overridden) instance and
+  // operation identity. The first occurrence is applied; later ones must never
+  // reinstall the same assets, because a commit under an already-used
+  // operationId with a different fingerprint is rejected and the old rollback
+  // would then delete what the first item committed (ZP-2026-0151 N3).
+  const firstIdentityIndex = new Map();
   for (const packagePath of options.packages) {
     const facts = await collectPackageFacts(api, packagePath, options);
     if (facts.status === 'importable' && knownOperationIds.has(facts.operationId)) {
-      packages.push({ ...facts, status: 'already-imported' });
-      continue;
+      facts.status = 'already-imported';
+    }
+    if (facts.status === 'importable' || facts.status === 'already-imported') {
+      const identity = packageBatchIdentity(facts);
+      const firstIndex = firstIdentityIndex.get(identity);
+      if (firstIndex !== undefined) {
+        packages.push({
+          ...facts,
+          status: 'duplicate-package',
+          duplicateOf: packages[firstIndex].path,
+        });
+        continue;
+      }
+      firstIdentityIndex.set(identity, packages.length);
     }
     packages.push(facts);
   }
@@ -692,12 +875,16 @@ export async function runImportZpet(argv, runtime = {}) {
     }
 
     const failed = packages.filter((facts) => facts.status === 'failed');
+    const duplicates = packages.filter((facts) => facts.status === 'duplicate-package');
     emitReceipt(log, options, receipt, {
       title: 'dry-run: no files were written',
       notes: [
         `trust switches: persona=${options.trustPersona ? 'on' : 'off'}, lore=${options.trustLore ? 'on' : 'off'}`,
         failed.length > 0 ? `${failed.length} package(s) cannot be imported` : 'every package is importable',
-      ],
+        duplicates.length > 0
+          ? `${duplicates.length} duplicate package(s) share an earlier package's content/operation identity and are imported once`
+          : null,
+      ].filter((note) => note !== null),
     });
 
     return { exitCode: failed.length > 0 ? 1 : 0, receipt };
@@ -708,8 +895,12 @@ export async function runImportZpet(argv, runtime = {}) {
     for (const facts of packages) {
       receipt.packages.push(describePackageResult(facts, { applied: false }));
     }
+    const consistent = await appendFinalStateToReceipt({ api, driver, engine, receipt, logError });
     emitReceipt(log, options, receipt, { title: 'apply: nothing to import' });
-    return { exitCode: packages.some((facts) => facts.status === 'failed') ? 1 : 0, receipt };
+    return {
+      exitCode: (packages.some((facts) => facts.status === 'failed') || !consistent) ? 1 : 0,
+      receipt,
+    };
   }
 
   const backup = explicitBackupDirectory
@@ -723,13 +914,52 @@ export async function runImportZpet(argv, runtime = {}) {
 
   let exitCode = 0;
   let rollbackReport = null;
+  let stoppedReason = null;
+  // Identity -> outcome of the first occurrence that is already committed in
+  // canonical preferences. Updated after every success so a later duplicate or
+  // rollback knows which assets and suites the committed state owns.
+  const committedIdentities = new Map();
 
   for (const facts of packages) {
+    if (facts.status === 'duplicate-package') {
+      const committed = committedIdentities.get(packageBatchIdentity(facts));
+      if (committed) {
+        receipt.packages.push({
+          ...describePackageResult(facts, { applied: false }),
+          status: 'already-imported',
+          suiteId: committed.suiteId,
+          committedRevision: committed.committedRevision,
+        });
+      } else {
+        exitCode = 1;
+        receipt.packages.push({
+          ...describePackageResult(facts, { applied: false }),
+          status: 'not-attempted',
+          reason: stoppedReason
+            ? `batch-stopped-after-failure:${stoppedReason}`
+            : `duplicate-of-unimported-package:${facts.duplicateOf}`,
+        });
+      }
+      continue;
+    }
+
     if (facts.status !== 'importable') {
       receipt.packages.push(describePackageResult(facts, { applied: false }));
-      if (facts.status === 'failed') {
+      if (facts.status === 'already-imported') {
+        committedIdentities.set(packageBatchIdentity(facts), { suiteId: null, committedRevision: null });
+      } else if (facts.status === 'failed') {
         exitCode = 1;
       }
+      continue;
+    }
+
+    if (stoppedReason !== null) {
+      exitCode = 1;
+      receipt.packages.push({
+        ...describePackageResult(facts, { applied: false }),
+        status: 'not-attempted',
+        reason: `batch-stopped-after-failure:${stoppedReason}`,
+      });
       continue;
     }
 
@@ -745,14 +975,19 @@ export async function runImportZpet(argv, runtime = {}) {
 
     if (outcome.status !== 'imported') {
       exitCode = 1;
+      stoppedReason = outcome.reason;
       receipt.packages.push(describePackageResult(facts, { applied: false, outcome }));
       if (outcome.rollback) {
         rollbackReport = { packagePath: facts.path, ...outcome.rollback };
       }
-      logError(`[import-zpet] ${facts.fileName}: import failed (${outcome.reason})`);
-      break;
+      logError(`[import-zpet] ${facts.fileName}: import failed (${outcome.reason}); later packages are not attempted`);
+      continue;
     }
 
+    committedIdentities.set(packageBatchIdentity(facts), {
+      suiteId: outcome.suiteId,
+      committedRevision: outcome.verification.committedRevision,
+    });
     receipt.packages.push(describePackageResult(facts, { applied: true, outcome }));
     log(
       `[import-zpet] ${facts.fileName}: imported suite ${outcome.suiteId} `
@@ -771,6 +1006,11 @@ export async function runImportZpet(argv, runtime = {}) {
     receipt.rollback = rollbackReport;
   }
 
+  const consistent = await appendFinalStateToReceipt({ api, driver, engine, receipt, logError });
+  if (!consistent) {
+    exitCode = 1;
+  }
+
   emitReceipt(log, options, receipt, { title: 'apply: finished' });
   return { exitCode, receipt };
 }
@@ -785,14 +1025,26 @@ function describePackageResult(facts, { applied, outcome }) {
     operationId: facts.operationId,
     status: facts.status,
   };
+  if (facts.duplicateOf) {
+    result.duplicateOf = facts.duplicateOf;
+  }
 
   if (facts.status === 'failed') {
     return { ...result, reason: facts.reason };
   }
-  if (facts.status === 'already-imported') {
-    return { ...result, summary: facts.summary };
-  }
   if (!applied) {
+    if (outcome) {
+      // A real apply attempt failed: report it as failed with its reason.
+      // Leaving the classification status ("importable") next to a broken
+      // result would overstate what the run achieved.
+      return {
+        ...result,
+        status: 'failed',
+        reason: outcome.reason,
+        summary: facts.summary,
+        commitStatus: outcome.commitStatus ?? null,
+      };
+    }
     return { ...result, summary: facts.summary };
   }
 
@@ -829,6 +1081,22 @@ function emitReceipt(log, options, receipt, { title, notes = [] }) {
     if (entry.summary?.lore) {
       log(`[import-zpet]     lore: ${JSON.stringify(entry.summary.lore)}`);
     }
+  }
+  if (receipt.rollback) {
+    const retained = receipt.rollback.retained ?? [];
+    log(
+      `[import-zpet] rollback for ${receipt.rollback.packagePath}: deleted ${receipt.rollback.deleted.length}, `
+      + `retained ${retained.length}${retained.length > 0 ? ` (${retained.join(', ')})` : ''}`,
+    );
+  }
+  if (receipt.finalState) {
+    const finalState = receipt.finalState;
+    log(
+      `[import-zpet] final state: ${finalState.consistent ? 'consistent' : 'INCONSISTENT'} `
+      + `(canonical ${finalState.canonicalStatus} revision ${finalState.canonicalRevision}, `
+      + `asset index ${finalState.assetIndexStatus} revision ${finalState.assetIndexRevision}, `
+      + `${finalState.assetIndexAssetCount} asset(s), ${finalState.suiteCount} suite(s))`,
+    );
   }
   for (const note of notes) {
     log(`[import-zpet] ${note}`);

@@ -27,6 +27,11 @@ export interface BackupPreview {
   hasCredentials: boolean;
 }
 
+export interface BackupPreferencesSnapshot {
+  preferences: PetPreferences;
+  revision: number;
+}
+
 /**
  * ZP-2026-0067 Wave 4：备份的 preferences 读写端口。
  * 读取走 repository snapshot；导入提交与补偿回滚走 CAS 整库替换
@@ -34,10 +39,17 @@ export interface BackupPreview {
  * `getRevision` 绑定导入提交结果，外部提交后不覆盖并报告部分恢复。
  */
 export interface BackupPreferencesPort {
-  getSnapshot(): PetPreferences | null;
+  /**
+   * 原子读取已发布 snapshot 与其 revision（ZP-2026-0151 R4）：候选 preferences
+   * 和提交时的 expectedRevision 必须来自同一次读取，否则旧候选会覆盖并发提交。
+   */
+  readSnapshot(): BackupPreferencesSnapshot | null;
   getRevision(): number | null;
-  replacePreferences(next: PetPreferences, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
-  reload(): Promise<PetPreferences>;
+  replacePreferences(
+    next: PetPreferences,
+    options?: { operationId?: string; expectedRevision?: number },
+  ): Promise<PetPreferencesSubmitOutcome>;
+  reload(): Promise<void>;
 }
 interface CredentialSource { id: string; credentialRef: string; providerId: string; legacyProviderId?: string }
 interface CredentialMapping { id: string; credentialRef: string }
@@ -77,9 +89,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
     } finally { busy = false; }
   }
   function preferences(): PetPreferences {
-    const snapshot = preferencesPortOption.getSnapshot();
+    const snapshot = preferencesPortOption.readSnapshot();
     if (!snapshot) throw new BackupError("偏好设置尚未就绪，请稍后重试。");
-    return snapshot;
+    return snapshot.preferences;
   }
   return {
     credentialsSupported: Boolean(credentials),
@@ -182,9 +194,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           // Authenticate before installing any assets or publishing connections.
           if (backup.envelope) credentialTransaction = await credentials!.restore(backup.envelope, password, backup.context,
             sourceAi.connections.map((connection) => ({ id: connection.id, credentialRef: `ai-connection:${idMap.get(connection.id)!}` })));
-          const stagedPreferences = preferences();
-          previousPreferences = stagedPreferences;
-          for (const [index, bundle] of backup.bundles.entries()) {
+          const stagedPreferences = preferences();          for (const [index, bundle] of backup.bundles.entries()) {
             if (skippedSuites.has(index)) continue;
             const packageId = `${restoreId}-${index}`;
             packageIds.add(packageId);
@@ -206,7 +216,14 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           await aiStore.refresh?.();
           previousAi = createStoredAiSettingsState(aiStore);
           // Asset installation can take a while: re-read the canonical state before merging.
-          const latest = await preferencesPortOption.reload();
+          // 候选与 expectedRevision 必须同源（ZP-2026-0151 R4）：先追平外部 revision，
+          // 再用一次原子读取拿到「快照 + 它对应的 revision」。
+          await preferencesPortOption.reload();
+          const base = preferencesPortOption.readSnapshot();
+          if (!base) throw new BackupError("偏好设置尚未就绪，请稍后重试。");
+          const latest = base.preferences;
+          // 补偿前像必须是候选所基于的那份快照；更早的 staged 状态不能作为回退目标。
+          previousPreferences = latest;
           const assetIndex = await loadAppDataAssetStoreIndex(driver);
           const registry = buildInstalledUserAssetRegistry(assetIndex);
           const installedAssetIds = [...new Set(
@@ -229,7 +246,11 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           });
           await aiStore.replaceState(writtenAi, previousAi);
           // CAS commit: a concurrent change during import fails instead of overwriting.
-          const outcome = await preferencesPortOption.replacePreferences(nextPreferences, { operationId: journalOperationId });
+          // expectedRevision 绑定候选读取时的 revision（ZP-2026-0151 R4）。
+          const outcome = await preferencesPortOption.replacePreferences(nextPreferences, {
+            operationId: journalOperationId,
+            expectedRevision: base.revision,
+          });
           if (outcome.status !== "committed" && outcome.status !== "unchanged") {
             throw new BackupError(outcome.status === "conflict"
               ? "配置在导入期间发生变化，请重新导入。"
@@ -250,12 +271,13 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             // 补偿回滚绑定导入提交产生的 revision：外部提交后不覆盖其更改，
             // 保留资产并报告部分恢复。
             try {
-              if (preferencesPortOption.getRevision() !== committedRevision) {
+              if (committedRevision === null || preferencesPortOption.getRevision() !== committedRevision) {
                 rollbackFailed = true;
                 canDeleteAssets = false;
               } else {
                 const rollback = await preferencesPortOption.replacePreferences(
                   previousPreferences ?? createDefaultPetPreferences(),
+                  { expectedRevision: committedRevision },
                 );
                 if (rollback.status !== "committed" && rollback.status !== "unchanged") {
                   rollbackFailed = true;

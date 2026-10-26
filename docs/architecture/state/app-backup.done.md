@@ -36,7 +36,7 @@
 
 先验证整个包与凭据，再安装带唯一 packageId 的素材；随后经 preferences repository reload 读取最新 canonical，通过 `AiSettingsStore.replaceState(next, expected)` 显式等待 AI 设置保存，再以 CAS 整库替换提交套组与偏好，最后完成凭据事务。空白安装才接管当前选择与应用偏好。
 
-偏好读写经 `BackupPreferencesPort`（`getSnapshot` / `getRevision` / `replacePreferences` / `reload`，ZP-2026-0067 Wave 4）：导出读 repository snapshot；导入提交走 revision CAS，导入期间的并发修改以 conflict 失败并要求重新导入；补偿回滚绑定导入提交产生的 revision，外部提交后保留其更改、保留资产并报告部分恢复。
+偏好读写经 `BackupPreferencesPort`（`readSnapshot` / `getRevision` / `replacePreferences` / `reload`，ZP-2026-0067 Wave 4，ZP-2026-0151 R4 收紧）：导出与导入候选都用 `readSnapshot()` 原子取得「snapshot + 它对应的 revision」，提交时把该 revision 作为 `expectedRevision` 显式传给 repository CAS——revision 已推进即 conflict 失败并要求重新导入，不再按当前 revision 匹配旧候选。补偿回滚同样绑定导入提交产生的 revision，且 before-image 取候选所基于的那份快照（而不是更早的 staged 状态）；外部提交后保留其更改、保留资产并报告部分恢复。
 
 失败时尝试撤回 AI/偏好、本次素材和凭据；回滚前比较 revision 与 AI 状态，避免覆盖其他窗口的新修改。AI 与凭据存储新增显式刷新/持久化能力，防止导入后下一次凭据编辑用旧内存快照抹掉新 Key。固定错误文案阻止原始路径、Key 或底层异常进入 UI。
 

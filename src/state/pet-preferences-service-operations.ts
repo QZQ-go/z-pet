@@ -11,7 +11,6 @@ import {
   type PetGalleryBatchDeleteSummary,
 } from '../gallery/pet-gallery-batch-deletion';
 import { type PetActionGroupSetting, createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
-import { updatePetActionGroupState } from '../suite/pet-action-group-updates';
 import {
   DEFAULT_PET_REST_CONFIG,
   DEFAULT_PET_SCHEDULER_CONFIG,
@@ -37,14 +36,13 @@ import {
   createNextSuiteId,
   deleteActionEditorActionGroupFromPreferences,
   deleteCreatedActionGroupFromPreferences,
-  getActiveSuite,
   normalizeSuiteName,
   resetSuiteFromTemplateInPreferences,
   setActiveSuiteInPreferences,
   setCreatedActionGroupAssetInPreferences,
   type PetCreatedActionGroupAssetSelection,
-  updateActiveSuite,
-  updateActiveSuiteGalleryItems,
+  updateSuiteById,
+  updateSuiteGalleryItemsById,
 } from './pet-preferences-service-state';
 import type {
   PetGalleryItem,
@@ -72,12 +70,17 @@ interface RawMutationPlan {
   kind: PreferencesMutationKind;
   targetSuiteId?: string;
   fingerprintSource: unknown;
+  /** 候选绑定的 revision；携带时 CAS 失败即返回冲突，不重算（备份恢复）。 */
+  expectedRevision?: number;
   recompute(current: PetPreferences): PetPreferences;
 }
 
 export interface PetPreferencesOperations {
   submitPlan(plan: PetPreferencesMutationPlan): Promise<PetPreferencesSubmitOutcome>;
-  replacePreferences(preferences: PetPreferences, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
+  replacePreferences(
+    preferences: PetPreferences,
+    options?: { operationId?: string; expectedRevision?: number },
+  ): Promise<PetPreferencesSubmitOutcome>;
   appendImportedSuite(suite: PetSuite, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuiteId(suiteId: string): Promise<PetPreferencesSubmitOutcome>;
   createSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
@@ -141,68 +144,24 @@ export function createPetPreferencesOperations(
     return requireSnapshot().suiteLibrary.activeSuiteId;
   }
 
-  /**
-   * 按 ID 编辑指定套组；目标套组被删除时抛出显式冲突。
-   * 编辑 active suite 时同步顶层投影（与旧 updateActiveSuite 行为一致），
-   * 编辑非 active 套组时只更新套组自身。
-   */
-  function updateSuiteById(
-    preferences: PetPreferences,
-    suiteId: string,
-    suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,
-  ): PetPreferences {
+  /** 取 plan 捕获的目标套组记录；套组已被删除时报显式冲突。 */
+  function requireSuiteById(preferences: PetPreferences, suiteId: string): PetSuite {
     const suite = preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
 
     if (!suite) {
       throw new PetPreferencesMutationConflictError('target-suite-missing');
     }
 
-    const actionState = updatePetActionGroupState(suite, suitePatch);
-    const mergedPatch = { ...suitePatch, ...actionState };
-    const isActive = preferences.suiteLibrary.activeSuiteId === suiteId;
-
-    return {
-      ...preferences,
-      ...(isActive ? mergedPatch : {}),
-      suiteLibrary: {
-        ...preferences.suiteLibrary,
-        suites: preferences.suiteLibrary.suites.map((candidate) =>
-          candidate.id === suiteId ? { ...candidate, ...mergedPatch } : candidate,
-        ),
-      },
-    };
-  }
-
-  function updateSuiteGalleryItemsById(
-    preferences: PetPreferences,
-    suiteId: string,
-    galleryItems: PetGalleryItem[],
-  ): PetPreferences {
-    const next = updateSuiteById(preferences, suiteId, {
-      galleryItems: galleryItems.map((item) => ({ ...item, suiteId })),
-    });
-
-    if (suiteId !== preferences.suiteLibrary.activeSuiteId) {
-      return next;
-    }
-
-    // active suite：同步顶层 gallery 投影与 localAppState（旧 updateActiveSuiteGalleryItems 行为）。
-    const projectedGalleryItems = galleryItems.map((item) => ({ ...item, suiteId }));
-
-    return {
-      ...next,
-      galleryItems: projectedGalleryItems,
-      localAppState: {
-        ...next.localAppState,
-        galleryItems: projectedGalleryItems,
-      },
-    };
+    return suite;
   }
 
   function submit(rawPlan: RawMutationPlan): Promise<PetPreferencesSubmitOutcome> {
     return service.submit({
       kind: rawPlan.kind,
       ...(rawPlan.targetSuiteId !== undefined ? { targetSuiteId: rawPlan.targetSuiteId } : {}),
+      ...(rawPlan.expectedRevision !== undefined
+        ? { expectedRevision: rawPlan.expectedRevision }
+        : {}),
       fingerprintSource: rawPlan.fingerprintSource,
       recompute(current) {
         const next = rawPlan.recompute(current);
@@ -219,10 +178,18 @@ export function createPetPreferencesOperations(
     });
   }
 
+  /**
+   * active 套组域的 mutation plan（ZP-2026-0151 R1）。
+   *
+   * 发起时捕获 `targetSuiteId`，并把捕获值显式传给 `update`：CAS 冲突 → reload
+   * → 重算期间若外部窗口切了宠，重算仍必须落到同一个套组。`update` 读取套组
+   * 自有字段时必须用这个 ID 取记录，不能读 `current` 的顶层投影（那是新的
+   * active 套组的值）。
+   */
   function activeSuitePlan(
     operation: string,
     fingerprintPayload: Record<string, unknown>,
-    update: (current: PetPreferences) => PetPreferences,
+    update: (current: PetPreferences, targetSuiteId: string) => PetPreferences,
   ): Promise<PetPreferencesSubmitOutcome> {
     const targetSuiteId = requireActiveSuiteId();
 
@@ -235,7 +202,7 @@ export function createPetPreferencesOperations(
           throw new PetPreferencesMutationConflictError('target-suite-missing');
         }
 
-        return update(current);
+        return update(current, targetSuiteId);
       },
     });
   }
@@ -249,12 +216,15 @@ export function createPetPreferencesOperations(
     submitPlan: (plan) => submit(plan),
 
     replacePreferences(preferences, options) {
-      // 整库恢复：提交候选绑定发起时的 revision，冲突不自动 rebase。
+      // 整库恢复：候选绑定发起时的 revision，冲突不自动 rebase。
       let boundToFirstCompute = false;
 
       return submit({
         kind: 'library-restore',
         ...(options?.operationId ? { operationId: options.operationId } : {}),
+        ...(options?.expectedRevision !== undefined
+          ? { expectedRevision: options.expectedRevision }
+          : {}),
         fingerprintSource: {
           operation: 'replace-preferences',
           activeSuiteId: preferences.suiteLibrary.activeSuiteId,
@@ -382,12 +352,12 @@ export function createPetPreferencesOperations(
     },
 
     renameActiveSuite(name) {
-      return activeSuitePlan('rename-suite', { name }, (current) => ({
+      return activeSuitePlan('rename-suite', { name }, (current, targetSuiteId) => ({
         ...current,
         suiteLibrary: {
           ...current.suiteLibrary,
           suites: current.suiteLibrary.suites.map((suite) =>
-            suite.id === current.suiteLibrary.activeSuiteId
+            suite.id === targetSuiteId
               ? { ...suite, name: normalizeSuiteName(name) }
               : suite,
           ),
@@ -481,15 +451,15 @@ export function createPetPreferencesOperations(
       return activeSuitePlan(
         'set-scheduler-config',
         { schedulerConfig },
-        (current) => updateSuiteById(current, current.suiteLibrary.activeSuiteId, {
+        (current, targetSuiteId) => updateSuiteById(current, targetSuiteId, {
           schedulerConfig: { ...schedulerConfig },
         }),
       );
     },
 
     setRestConfig(restConfig) {
-      return activeSuitePlan('set-rest-config', { restConfig }, (current) =>
-        updateSuiteById(current, current.suiteLibrary.activeSuiteId, {
+      return activeSuitePlan('set-rest-config', { restConfig }, (current, targetSuiteId) =>
+        updateSuiteById(current, targetSuiteId, {
           schedulerConfig: {
             freeActivityDelayMs: restConfig.idleRestDelayMs,
             freeActivityDelayJitterMs: restConfig.idleRestDelayJitterMs,
@@ -500,21 +470,23 @@ export function createPetPreferencesOperations(
     },
 
     setAppearanceSource(slot, source) {
-      return activeSuitePlan('set-appearance-source', { slot, source }, (current) => {
-        const { [slot]: _removed, ...appearanceRefs } = current.appearanceRefs;
+      return activeSuitePlan('set-appearance-source', { slot, source }, (current, targetSuiteId) => {
+        const suite = requireSuiteById(current, targetSuiteId);
+        const { [slot]: _removed, ...appearanceRefs } = suite.appearanceRefs;
 
-        return updateSuiteById(current, current.suiteLibrary.activeSuiteId, {
-          appearanceSources: { ...current.appearanceSources, [slot]: source },
+        return updateSuiteById(current, targetSuiteId, {
+          appearanceSources: { ...suite.appearanceSources, [slot]: source },
           appearanceRefs,
         });
       });
     },
 
     resetAppearanceSource(slot) {
-      return activeSuitePlan('reset-appearance-source', { slot }, (current) => {
-        const { [slot]: _removed, ...appearanceSources } = current.appearanceSources;
+      return activeSuitePlan('reset-appearance-source', { slot }, (current, targetSuiteId) => {
+        const suite = requireSuiteById(current, targetSuiteId);
+        const { [slot]: _removed, ...appearanceSources } = suite.appearanceSources;
 
-        return updateSuiteById(current, current.suiteLibrary.activeSuiteId, {
+        return updateSuiteById(current, targetSuiteId, {
           appearanceSources,
         });
       });
@@ -533,15 +505,15 @@ export function createPetPreferencesOperations(
     },
 
     setActionEditorActionGroupSetting(slot, setting) {
-      return activeSuitePlan('set-action-group-setting', { slot, setting }, (current) => {
-        const activeSuite = getActiveSuite(current);
+      return activeSuitePlan('set-action-group-setting', { slot, setting }, (current, targetSuiteId) => {
+        const suite = requireSuiteById(current, targetSuiteId);
 
-        return updateSuiteById(current, current.suiteLibrary.activeSuiteId, {
+        return updateSuiteById(current, targetSuiteId, {
           actionEditorActionGroupSettings: {
-            ...current.actionEditorActionGroupSettings,
+            ...suite.actionEditorActionGroupSettings,
             [slot]: setting,
           },
-          actionGroups: (activeSuite.actionGroups ?? []).map((actionGroup) =>
+          actionGroups: (suite.actionGroups ?? []).map((actionGroup) =>
             actionGroup.visualSlot === slot && actionGroup.source !== 'user'
               ? {
                   ...actionGroup,
@@ -555,26 +527,26 @@ export function createPetPreferencesOperations(
     },
 
     resetActionEditorActionGroupSetting(slot) {
-      return activeSuitePlan('reset-action-group-setting', { slot }, (current) => {
+      return activeSuitePlan('reset-action-group-setting', { slot }, (current, targetSuiteId) => {
+        const suite = requireSuiteById(current, targetSuiteId);
         const { [slot]: _removed, ...actionEditorActionGroupSettings } =
-          current.actionEditorActionGroupSettings;
+          suite.actionEditorActionGroupSettings;
         const defaultActionGroups = createDefaultPetActionEditorSuiteActionGroups({
           actionGroupSettings: {},
         });
         const defaultActionGroup = defaultActionGroups.find(
           (actionGroup) => actionGroup.visualSlot === slot && actionGroup.source !== 'user',
         );
-        const activeSuite = getActiveSuite(current);
 
-        return updateSuiteById(current, current.suiteLibrary.activeSuiteId, {
+        return updateSuiteById(current, targetSuiteId, {
           actionEditorActionGroupSettings,
           actionGroups: defaultActionGroup
-            ? (activeSuite.actionGroups ?? []).map((actionGroup) =>
+            ? (suite.actionGroups ?? []).map((actionGroup) =>
                 actionGroup.visualSlot === slot && actionGroup.source !== 'user'
                   ? { ...defaultActionGroup }
                   : actionGroup,
               )
-            : (activeSuite.actionGroups ?? []),
+            : (suite.actionGroups ?? []),
         });
       });
     },
@@ -600,7 +572,8 @@ export function createPetPreferencesOperations(
       return activeSuitePlan(
         'set-created-action-group-asset',
         { actionGroupId, assetRef: selection.assetRef ?? null },
-        (current) => setCreatedActionGroupAssetInPreferences(current, actionGroupId, selection),
+        (current, targetSuiteId) =>
+          setCreatedActionGroupAssetInPreferences(current, actionGroupId, selection, targetSuiteId),
       );
     },
 
@@ -608,7 +581,8 @@ export function createPetPreferencesOperations(
       return activeSuitePlan(
         'delete-action-editor-action-group',
         { actionGroupId },
-        (current) => deleteActionEditorActionGroupFromPreferences(current, actionGroupId),
+        (current, targetSuiteId) =>
+          deleteActionEditorActionGroupFromPreferences(current, actionGroupId, targetSuiteId),
       );
     },
 
@@ -616,13 +590,14 @@ export function createPetPreferencesOperations(
       return activeSuitePlan(
         'delete-created-action-group',
         { actionGroupId },
-        (current) => deleteCreatedActionGroupFromPreferences(current, actionGroupId),
+        (current, targetSuiteId) =>
+          deleteCreatedActionGroupFromPreferences(current, actionGroupId, targetSuiteId),
       );
     },
 
     setGalleryItems(galleryItems) {
-      return activeSuitePlan('set-gallery-items', { count: galleryItems.length }, (current) =>
-        updateActiveSuiteGalleryItems(current, galleryItems),
+      return activeSuitePlan('set-gallery-items', { count: galleryItems.length }, (current, targetSuiteId) =>
+        updateSuiteGalleryItemsById(current, targetSuiteId, galleryItems),
       );
     },
 
@@ -758,12 +733,13 @@ export function createPetPreferencesOperations(
     },
 
     setGalleryItemUserImageName(itemId, userImageName) {
-      return activeSuitePlan('set-gallery-item-name', { itemId, userImageName }, (current) => {
-        const activeSuite = getActiveSuite(current);
+      return activeSuitePlan('set-gallery-item-name', { itemId, userImageName }, (current, targetSuiteId) => {
+        const suite = requireSuiteById(current, targetSuiteId);
 
-        return updateActiveSuiteGalleryItems(
+        return updateSuiteGalleryItemsById(
           current,
-          activeSuite.galleryItems.map((item) =>
+          targetSuiteId,
+          suite.galleryItems.map((item) =>
             item.id === itemId ? { ...item, userImageName } : item,
           ),
         );
@@ -771,9 +747,9 @@ export function createPetPreferencesOperations(
     },
 
     deleteGalleryItem(itemId) {
-      return activeSuitePlan('delete-gallery-item', { itemId }, (current) => {
-        const activeSuite = getActiveSuite(current);
-        const item = activeSuite.galleryItems.find((galleryItem) => galleryItem.id === itemId);
+      return activeSuitePlan('delete-gallery-item', { itemId }, (current, targetSuiteId) => {
+        const suite = requireSuiteById(current, targetSuiteId);
+        const item = suite.galleryItems.find((galleryItem) => galleryItem.id === itemId);
 
         if (!item) {
           return current;
@@ -785,9 +761,10 @@ export function createPetPreferencesOperations(
           return current;
         }
 
-        return updateActiveSuiteGalleryItems(
+        return updateSuiteGalleryItemsById(
           current,
-          activeSuite.galleryItems.filter((galleryItem) => galleryItem.id !== itemId),
+          targetSuiteId,
+          suite.galleryItems.filter((galleryItem) => galleryItem.id !== itemId),
         );
       });
     },
@@ -819,13 +796,14 @@ export function createPetPreferencesOperations(
     },
 
     setActiveSuitePersona(aiPersona) {
-      return activeSuitePlan('set-active-suite-persona', { aiPersona }, (current) =>
-        updateActiveSuite(current, { aiPersona }),
+      return activeSuitePlan('set-active-suite-persona', { aiPersona }, (current, targetSuiteId) =>
+        updateSuiteById(current, targetSuiteId, { aiPersona }),
       );
     },
     setActiveSuiteAvatar(avatar, galleryItems = []) {
-      return activeSuitePlan('set-active-suite-avatar', { avatar: avatar ?? null }, (current) => {
-        const existing = getActiveSuite(current).galleryItems;
+      return activeSuitePlan('set-active-suite-avatar', { avatar: avatar ?? null }, (current, targetSuiteId) => {
+        const suite = requireSuiteById(current, targetSuiteId);
+        const existing = suite.galleryItems;
         const seen = new Set(existing.map((item) => item.assetRef
           ? `${item.assetRef.type}:${item.assetRef.assetId}`
           : item.assetId ?? item.id));
@@ -837,13 +815,13 @@ export function createPetPreferencesOperations(
           seen.add(key);
           return true;
         });
-        const withAvatar = updateActiveSuite(current, { avatar });
+        const withAvatar = updateSuiteById(current, targetSuiteId, { avatar });
 
-        // 成员必须经 updateActiveSuiteGalleryItems 写入：它给条目打上目标 suiteId，
-        // 并同步顶层 / localAppState 投影。裸 updateActiveSuite 写出无归属成员，
-        // 会被旧数据通道判给默认套组（ZP-2026-0144）。
+        // 成员必须经 updateSuiteGalleryItemsById 写入：它给条目打上目标 suiteId，
+        // 并（目标仍是 active 时）同步顶层 / localAppState 投影。裸 updateSuiteById
+        // 写出无归属成员，会被旧数据通道判给默认套组（ZP-2026-0144）。
         return memberships.length > 0
-          ? updateActiveSuiteGalleryItems(withAvatar, [...existing, ...memberships])
+          ? updateSuiteGalleryItemsById(withAvatar, targetSuiteId, [...existing, ...memberships])
           : withAvatar;
       });
     },
@@ -855,14 +833,15 @@ export function createPetPreferencesOperations(
         targetSuiteId: suiteId,
         fingerprintSource: { operation: 'set-active-suite-chat-stage', suiteId, chatStage: profile ?? null },
         recompute(current) {
+          requireSuiteById(current, suiteId);
           return updateSuiteById(current, suiteId, { chatStage: profile });
         },
       });
     },
 
     resetSurfaceEditablePreferences() {
-      return activeSuitePlan('reset-surface-editable-preferences', {}, (current) =>
-        updateActiveSuite(current, {
+      return activeSuitePlan('reset-surface-editable-preferences', {}, (current, targetSuiteId) =>
+        updateSuiteById(current, targetSuiteId, {
           schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
           restConfig: { ...DEFAULT_PET_REST_CONFIG },
           appearanceSources: {},

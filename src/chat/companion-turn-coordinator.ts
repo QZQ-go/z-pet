@@ -26,6 +26,7 @@ import {
 	type PetChatReplyControllerEffect,
 	type PetChatResponder,
 	type PetChatResponderFactory,
+	type PetChatResponderTurnContext,
 } from './pet-chat-reply-controller';
 import { getIdleRuntimeStatus } from './pet-chat-runtime-status';
 import {
@@ -75,11 +76,20 @@ export type CompanionTurnBusySource = 'coordinator-turn' | 'work-task' | 'submis
 export type CompanionTurnSubmission =
 	| { status: 'submitted'; turn: CompanionTurnDescriptor }
 	| { status: 'busy'; source: CompanionTurnBusySource; activeTurn?: CompanionTurnDescriptor }
-	| { status: 'blocked'; reason: 'empty-text' | 'no-responder' | 'store-unavailable' | 'append-failed' };
+	| { status: 'blocked'; reason: 'empty-text' | 'no-responder' | 'store-unavailable' | 'append-failed' | 'identity-mismatch' };
 
 export interface SubmitCompanionTurnInput {
 	text: string;
 	entryPoint?: CompanionTurnEntryPoint;
+	/**
+	 * Immutable identity context captured at the submit boundary (suite /
+	 * persona / knowledge / preferences snapshot / installed asset registry).
+	 * It travels with this turn only and is handed to the responder factory
+	 * after the reply controller's persistence awaits; it is never re-derived
+	 * from ambient state, and a context bound to another suite is rejected
+	 * instead of entering that suite's session (ZP-2026-0151 A2).
+	 */
+	responderContext?: PetChatResponderTurnContext;
 }
 
 export interface CreateCompanionTurnCoordinatorOptions {
@@ -321,7 +331,7 @@ export function createCompanionTurnCoordinator({
 	}
 
 	const wrappedCreateResponder: PetChatResponderFactory | undefined = createResponder
-		? async (aiSettings) => wrapResponderForTurnTracking(await createResponder(aiSettings))
+		? async (aiSettings, turnContext) => wrapResponderForTurnTracking(await createResponder(aiSettings, turnContext))
 		: undefined;
 	const wrappedRespond: PetChatResponder | undefined = respond
 		? wrapResponderForTurnTracking(respond)
@@ -419,7 +429,7 @@ export function createCompanionTurnCoordinator({
 		}
 	}
 
-	async function submit({ text, entryPoint }: SubmitCompanionTurnInput): Promise<CompanionTurnSubmission> {
+	async function submit({ text, entryPoint, responderContext }: SubmitCompanionTurnInput): Promise<CompanionTurnSubmission> {
 		const trimmed = text.trim();
 		if (!trimmed) {
 			return { status: 'blocked', reason: 'empty-text' };
@@ -432,6 +442,12 @@ export function createCompanionTurnCoordinator({
 		}
 
 		const suiteId = getSuiteId();
+		if (responderContext?.suiteId !== undefined && responderContext.suiteId !== suiteId) {
+			// The submission identity and the ambient suite disagree; fail the
+			// submission instead of letting one suite's context run in another
+			// suite's session.
+			return { status: 'blocked', reason: 'identity-mismatch' };
+		}
 		const activeEntry = activeTurns.get(suiteKey(suiteId));
 		if (activeEntry && activeEntry.terminal === undefined) {
 			return { status: 'busy', source: 'coordinator-turn', activeTurn: activeEntry.turn };
@@ -500,7 +516,7 @@ export function createCompanionTurnCoordinator({
 			traceChatLifecycleEvent(localThinkingEvent);
 			routePresenceFeedback(localThinkingEvent);
 			onTurnStarted?.(turn);
-			void replyController.queueAiReply(session.id, turn.turnId);
+			void replyController.queueAiReply(session.id, turn.turnId, undefined, responderContext);
 
 			return { status: 'submitted', turn };
 		} finally {

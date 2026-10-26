@@ -8,6 +8,7 @@ import {
 	handlePetChatReplyEvent,
 	type PetChatReplyControllerEffect,
 	type PetChatReplyControllerState,
+	type PetChatResponderTurnContext,
 } from './pet-chat-reply-controller';
 import {
 	getEmotionRuntimeStatus,
@@ -569,7 +570,7 @@ describe('pet-chat-reply-controller', () => {
 			modelId: 'gpt-5.5',
 			apiFormat: 'openai-chat-completions',
 			baseURL: 'https://api.example.test/v1',
-		});
+		}, undefined);
 		expect(responder).toHaveBeenCalledTimes(1);
 	});
 
@@ -894,5 +895,84 @@ describe('pet-chat-reply-controller', () => {
 		expect(effects).toHaveLength(2);
 		expect(session.messages[1]).toMatchObject({ text: '', includeInAiHistory: false, metadata: { status: 'cancelled' } });
 		controller.dispose();
+	});
+
+	describe('turn context delivery (ZP-2026-0151 A2)', () => {
+		function createTurnContextHarness() {
+			const session = createSession();
+			const contexts: Array<PetChatResponderTurnContext | undefined> = [];
+			let prepareReplyCalls = 0;
+			let releasePrepareReply: (() => void) | undefined;
+			const controller = createPetChatReplyController({
+				createResponder: async (_settings, turnContext) => {
+					contexts.push(turnContext);
+					return () => streamEvents([
+						{ type: 'chat-text-delta', conversationId: session.id, messageId: 'message-1', delta: '收到' },
+						{ type: 'chat-completed', conversationId: session.id, messageId: 'message-1' },
+					]);
+				},
+				getAiSettings: () => ({ providerId: 'openai-compatible', modelId: 'gpt-5.5' }),
+				getSessionById: () => session,
+				createMessageId: createMessageIdFactory(),
+				getRuntimeStatus: () => createState().runtimeStatus,
+				setRuntimeStatus: vi.fn(),
+				setThinkingSessionId: vi.fn(),
+				hasTitleGenerator: () => false,
+				resetRuntimeStatus: () => createState().runtimeStatus,
+				traceChatLifecycleEvent: vi.fn(),
+				routePresenceFeedback: vi.fn(),
+				appendTrace: vi.fn(),
+				applyEffects: vi.fn(),
+				prepareReply: async () => {
+					prepareReplyCalls += 1;
+					await new Promise<void>((resolve) => { releasePrepareReply = resolve; });
+				},
+				render: vi.fn(),
+			});
+			return {
+				session,
+				contexts,
+				get prepareReplyCalls() { return prepareReplyCalls; },
+				releasePrepareReply: () => releasePrepareReply?.(),
+				controller,
+			};
+		}
+
+		it('delivers the submit-bound turn context to createResponder after the prepareReply wait', async () => {
+			const harness = createTurnContextHarness();
+			const pending = harness.controller.queueAiReply('session-1', 'turn-a', undefined, { suiteId: 'suite-a' });
+			await vi.waitFor(() => expect(harness.prepareReplyCalls).toBe(1));
+			harness.releasePrepareReply();
+			await pending;
+
+			expect(harness.contexts).toEqual([{ suiteId: 'suite-a' }]);
+		});
+
+		it('drops a cancelled run context and delivers only the next turn context', async () => {
+			const harness = createTurnContextHarness();
+			const cancelled = harness.controller.queueAiReply('session-1', 'turn-a', undefined, { suiteId: 'suite-a' });
+			await vi.waitFor(() => expect(harness.prepareReplyCalls).toBe(1));
+			harness.controller.cancelReply('session-1', 'user-stop');
+			harness.releasePrepareReply();
+			await cancelled;
+			expect(harness.contexts).toEqual([]);
+
+			const next = harness.controller.queueAiReply('session-1', 'turn-b', undefined, { suiteId: 'suite-b' });
+			await vi.waitFor(() => expect(harness.prepareReplyCalls).toBe(2));
+			harness.releasePrepareReply();
+			await next;
+
+			expect(harness.contexts).toEqual([{ suiteId: 'suite-b' }]);
+		});
+
+		it('passes undefined context to factories when the caller supplies none', async () => {
+			const harness = createTurnContextHarness();
+			const pending = harness.controller.queueAiReply('session-1');
+			await vi.waitFor(() => expect(harness.prepareReplyCalls).toBe(1));
+			harness.releasePrepareReply();
+			await pending;
+
+			expect(harness.contexts).toEqual([undefined]);
+		});
 	});
 });

@@ -43,7 +43,7 @@ import {
 import type { PetSystemGalleryItem } from "./panels";
 import type { ActionEditorBlueprintSelection } from "./action-editor-assets-state";
 import { formatDuration } from "./rendering";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
 import {
 	createSelectMenuController,
 	syncSelectMenuFromSelect,
@@ -220,7 +220,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 					if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
 						throw new PetPreferencesMutationConflictError("target-suite-missing");
 					}
-					return updateActiveSuite(current, {
+					return updateSuiteById(current, targetSuiteId, {
 						createdActionGroups: nextCreatedActionGroups,
 					});
 				},

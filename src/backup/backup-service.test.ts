@@ -10,6 +10,10 @@ import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { installUploadedAppDataAsset } from "../asset-store/pet-app-data-asset-store";
 import { resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asset-store";
 import { resolvePetStoryCompanion } from "../story/pet-story-availability";
+import { createFakePreferencesRepository } from "../state/pet-preferences-repository-fake";
+import { createPetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import { createPetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import { encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
 
 function fixture() {
   const stored = new Map<string, string>();
@@ -33,11 +37,14 @@ function fixture() {
     if (raw !== seenRaw) { revision += 1; seenRaw = raw; }
   };
   const preferencesPort: BackupServiceOptions["preferencesPort"] = {
-    getSnapshot: () => { syncRevision(); return loadPetPreferences(storage); },
+    readSnapshot: () => { syncRevision(); return { preferences: loadPetPreferences(storage), revision }; },
     getRevision: () => { syncRevision(); return revision; },
-    reload: async () => { syncRevision(); return loadPetPreferences(storage); },
-    async replacePreferences(next) {
+    reload: async () => { syncRevision(); },
+    async replacePreferences(next, options) {
       syncRevision();
+      if (options?.expectedRevision !== undefined && options.expectedRevision !== revision) {
+        return { status: "conflict", snapshot: loadPetPreferences(storage), reason: "revision-conflict" };
+      }
       savePetPreferences(storage, next);
       syncRevision();
       return { status: "committed", snapshot: loadPetPreferences(storage) };
@@ -373,9 +380,9 @@ describe("application backup", () => {
   it("does not expose native paths or raw errors on export or file open", async () => {
     const source = fixture();
     const service = createBackupService({ preferencesPort: {
-        getSnapshot: () => loadPetPreferences(source.storage),
+        readSnapshot: () => ({ preferences: loadPetPreferences(source.storage), revision: 0 }),
         getRevision: () => 0,
-        reload: async () => loadPetPreferences(source.storage),
+        reload: async () => undefined,
         replacePreferences: async (next) => { savePetPreferences(source.storage, next); return { status: "committed" as const, snapshot: loadPetPreferences(source.storage) }; },
       }, aiSettingsStore: source.aiStore,
       assetDriver: source.driver,
@@ -421,5 +428,212 @@ describe("application backup", () => {
     await expect(service.importBackup((await service.openBackup())!, "test-password")).rejects.toThrow("未能清理");
     expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
     expect(target.files.size).toBe(1);
+  });
+});
+
+/**
+ * ZP-2026-0151 R4：真实 backup service → operations → repository CAS。
+ * 端口只做转发，不模拟冲突；revision 与 CAS 判定都落在 repository engine 上。
+ */
+async function repositoryFixture() {
+  const repository = createFakePreferencesRepository();
+  const service = createPetPreferencesRepositoryService({ repository });
+  expect((await service.mount()).status).toBe("ready");
+  const operations = createPetPreferencesOperations(service);
+  const otherService = createPetPreferencesRepositoryService({ repository });
+  expect((await otherService.mount()).status).toBe("ready");
+  const otherOperations = createPetPreferencesOperations(otherService);
+
+  const files = new Map<string, Uint8Array>();
+  let index: string | null = null;
+  let driver: BackupServiceOptions["assetDriver"] = {
+    readIndexJson: async () => index,
+    writeIndexJson: async (value) => { index = value; },
+    writeAssetFile: async (path, bytes) => { files.set(path, bytes); return path; },
+    deleteAssetFile: async (path) => { files.delete(path); },
+    assetPathToSrc: (path) => `asset://local/${path}`,
+    readAssetBytes: async (asset) => files.get(resolveInstalledUserAssetPath(asset)!) ?? null,
+  };
+  let aiStore = createMemoryAiSettingsStore();
+  let archive = new Uint8Array();
+  let credentials: BackupCredentials | undefined;
+  const createService = () => createBackupService({
+    preferencesPort: {
+      readSnapshot: () => service.readSnapshot(),
+      getRevision: () => service.getRevision(),
+      replacePreferences: (next, options) => operations.replacePreferences(next, options),
+      reload: async () => { await service.reload(); },
+    },
+    aiSettingsStore: aiStore,
+    assetDriver: driver,
+    credentials,
+    open: async () => archive,
+    save: async (bytes) => { archive = bytes; return "saved"; },
+  });
+
+  return {
+    repository, service, operations, otherOperations,
+    get aiStore() { return aiStore; },
+    set aiStore(value: typeof aiStore) { aiStore = value; },
+    get driver() { return driver; },
+    set driver(value: BackupServiceOptions["assetDriver"]) { driver = value; },
+    get archive() { return archive; },
+    set archive(bytes: Uint8Array) { archive = bytes; },
+    get credentials() { return credentials; },
+    set credentials(value: BackupCredentials | undefined) { credentials = value; },
+    createService,
+  };
+}
+
+/** 把 AI store 的某个写入方法挂住，用来在备份流程中间插入外部提交。 */
+function gateAiReplaceState(store: ReturnType<typeof createMemoryAiSettingsStore>) {
+  let reach!: () => void;
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => { reach = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let armed = true;
+  const gated = {
+    ...store,
+    async replaceState(next: Parameters<NonNullable<typeof store.replaceState>>[0],
+      expected: Parameters<NonNullable<typeof store.replaceState>>[1]) {
+      if (armed) {
+        armed = false;
+        reach();
+        await gate;
+      }
+      return store.replaceState!(next, expected);
+    },
+  };
+  return { store: gated, reached, release };
+}
+
+/** 挂住素材写入：备份已读过 preferences 早期快照，但还没到最终 reload。 */
+function gateAssetWrite(driver: BackupServiceOptions["assetDriver"]) {
+  let reach!: () => void;
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => { reach = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let armed = true;
+  const gated: BackupServiceOptions["assetDriver"] = {
+    ...driver,
+    async writeAssetFile(path, bytes) {
+      if (armed) {
+        armed = false;
+        reach();
+        await gate;
+      }
+      return driver.writeAssetFile(path, bytes);
+    },
+  };
+  return { driver: gated, reached, release };
+}
+
+describe("application backup against repository CAS (ZP-2026-0151 R4)", () => {
+  async function openImport(service: ReturnType<typeof createBackupService>) {
+    const preview = (await service.openBackup())!;
+    return service.importBackup(preview);
+  }
+
+  it("rejects the restore and keeps another window's committed change", async () => {
+    const source = fixture(); addConnection(source);
+    await source.service().exportBackup({ includeCredentials: false });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const gate = gateAiReplaceState(target.aiStore);
+    target.aiStore = gate.store;
+
+    const importing = openImport(target.createService());
+    await gate.reached;
+    // 另一窗口在候选读取之后、提交之前提交了设置，并已发布到当前 service。
+    expect((await target.otherOperations.setThemePreference("dark")).status).toBe("committed");
+    await target.service.reload();
+    gate.release();
+
+    await expect(importing).rejects.toThrow("配置在导入期间发生变化");
+    expect(target.service.getSnapshot()!.themePreference).toBe("dark");
+    expect(target.repository.readDecodedEnvelope()!.preferences.themePreference).toBe("dark");
+  });
+
+  it("fails closed when the canonical revision advanced without a delivered event", async () => {
+    const source = fixture();
+    await source.service().exportBackup({ includeCredentials: false });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const gate = gateAiReplaceState(target.aiStore);
+    target.aiStore = gate.store;
+
+    const importing = openImport(target.createService());
+    await gate.reached;
+    // 事件未送达：只推进 canonical，本窗口仍持有旧 revision 的候选。
+    const envelope = target.repository.readDecodedEnvelope()!;
+    target.repository.writeCanonicalRaw(encodePreferencesEnvelope({
+      ...envelope,
+      revision: envelope.revision + 1,
+      revisionWatermark: envelope.revision + 1,
+      updatedAt: "2026-09-22T00:00:02Z",
+      preferences: { ...envelope.preferences, themePreference: "dark" },
+    }));
+    gate.release();
+
+    await expect(importing).rejects.toThrow("配置在导入期间发生变化");
+    expect(target.repository.readDecodedEnvelope()!.preferences.themePreference).toBe("dark");
+  });
+
+  it("keeps a change committed before the final reload when credential finalization fails", async () => {
+    const source = fixture();
+    createPetPreferencesService({ storage: source.storage }).setConfiguredPetScale(0.8);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await addImage(source);
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) throw new Error("finish failed");
+      },
+    };
+    const gate = gateAssetWrite(target.driver);
+    target.driver = gate.driver;
+
+    const importing = openImport(target.createService());
+    await gate.reached;
+    // 导入开始后、候选读取前的外部提交：补偿前像必须与候选同源。
+    expect((await target.otherOperations.setThemePreference("dark")).status).toBe("committed");
+    await target.service.reload();
+    gate.release();
+
+    await expect(importing).rejects.toThrow("更改已撤回");
+    const stored = target.repository.readDecodedEnvelope()!.preferences;
+    expect(stored.themePreference).toBe("dark");
+    expect(stored.petScale).toBe(1);
+  });
+
+  it("does not overwrite a change committed after the import CAS when compensation runs", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) {
+          await target.otherOperations.setThemePreference("dark");
+          throw new Error("finish failed");
+        }
+      },
+    };
+
+    await expect(openImport(target.createService())).rejects.toThrow("未能清理");
+    const stored = target.repository.readDecodedEnvelope()!.preferences;
+    expect(stored.themePreference).toBe("dark");
+    expect(stored.suiteLibrary.suites.length).toBeGreaterThan(1);
   });
 });

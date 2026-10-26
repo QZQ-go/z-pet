@@ -683,3 +683,164 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 	});
 });
 
+describe("bootstrapPetPreferences imports stale cleanup (ZP-2026-0151 N2)", () => {
+	/** 记录型 asset store：index 含一条 journal 待清理资产与一条无关资产。 */
+	function createRecordingAssetStoreDriver() {
+		let indexJson = JSON.stringify({
+			version: 1,
+			assets: [
+				{
+					assetId: "user:imported/pkg-1/asset",
+					src: "asset://localhost/imported/pkg-1/asset.png",
+					mime: "image/png",
+					size: 4,
+					source: "imported",
+					packageId: "pkg-1",
+				},
+				{
+					assetId: "user:upload/keeper",
+					src: "asset://localhost/uploads/keeper.png",
+					mime: "image/png",
+					size: 4,
+					source: "upload",
+				},
+			],
+		});
+		const deletedAssetFiles: string[] = [];
+		const writtenIndexes: string[] = [];
+		const driver = {
+			readIndexJson: async () => indexJson,
+			writeIndexJson: async (json: string) => {
+				indexJson = json;
+				writtenIndexes.push(json);
+			},
+			writeAssetFile: async () => {
+				throw new Error("writeAssetFile is not used in these scenarios");
+			},
+			deleteAssetFile: async (path: string) => {
+				deletedAssetFiles.push(path);
+			},
+			assetPathToSrc: (path: string) => `asset://localhost/${path}`,
+		};
+		const indexedAssetIds = () =>
+			(JSON.parse(indexJson).assets as { assetId: string }[]).map((asset) => asset.assetId);
+		return {
+			driver: driver as unknown as AppDataAssetStoreDriver,
+			deletedAssetFiles,
+			writtenIndexes,
+			indexedAssetIds,
+		};
+	}
+
+	/** canonical 需要恢复（load 报 recovery-required）的 repository。 */
+	function createRecoveryPendingRepository(): PetPreferencesRepository {
+		return {
+			kind: "test-fake",
+			load: async () => ({ status: "recovery-required", snapshot: null }),
+			initializeDefault: async () => ({ status: "storage-failure" }),
+			commit: async () => ({ status: "storage-failure" }),
+			loadAndSubscribe: async () => ({ status: "recovery-required", unsubscribe: () => undefined }),
+		};
+	}
+
+	it("keeps journal assets untouched while the repository still needs recovery", async () => {
+		const invokedCommands: string[] = [];
+		// 即使 reconciliation 结果宣称 stale-with-assets（缺陷分类 / 分类后 canonical
+		// 又损坏），repository 未 ready 前执行删除会毁掉 last-good 仍引用的素材。
+		invokeMock.mockImplementation((command: string) => {
+			invokedCommands.push(command);
+			if (command === "preferences_imports_reconcile") {
+				return Promise.resolve([
+					{ outcome: "stale-with-assets", transactionId: "txn-recovery", assetIds: ["user:imported/pkg-1/asset"] },
+				]);
+			}
+			return Promise.resolve(undefined);
+		});
+
+		const { driver, deletedAssetFiles, writtenIndexes, indexedAssetIds } = createRecordingAssetStoreDriver();
+		const onDiagnostic = vi.fn();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createRecoveryPendingRepository(),
+			assetStoreDriver: driver,
+			onDiagnostic,
+		});
+
+		expect(bootstrap.status).toBe("recovery-required");
+		// index / bytes 均未改写，journal 未 finish，清理链路整体未启动。
+		expect(deletedAssetFiles).toEqual([]);
+		expect(writtenIndexes).toEqual([]);
+		expect(indexedAssetIds()).toEqual(["user:imported/pkg-1/asset", "user:upload/keeper"]);
+		expect(invokedCommands).not.toContain("preferences_imports_reconcile");
+		expect(invokedCommands).not.toContain("preferences_imports_finish");
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			category: "preferences-repository",
+			message: "preferences imports reconciliation deferred until the repository is ready",
+			detail: { status: "recovery-required" },
+		}));
+	});
+
+	it("still deletes confirmed stale assets and finishes the transaction once mounted ready", async () => {
+		const finishCalls: string[] = [];
+		invokeMock.mockImplementation((command: string, payload?: { transactionId?: string }) => {
+			if (command === "preferences_imports_reconcile") {
+				return Promise.resolve([
+					{ outcome: "stale-with-assets", transactionId: "txn-stale", assetIds: ["user:imported/pkg-1/asset"] },
+				]);
+			}
+			if (command === "preferences_imports_finish") {
+				finishCalls.push(payload?.transactionId ?? "");
+				return Promise.resolve(undefined);
+			}
+			return Promise.resolve(undefined);
+		});
+
+		const { driver, deletedAssetFiles, writtenIndexes, indexedAssetIds } = createRecordingAssetStoreDriver();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createReadyRepository({ revision: 3, preferences: createDefaultPetPreferences() }),
+			assetStoreDriver: driver,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		// 实际删除分支仍生效：bytes 删除、index 移除该条目并保留无关资产，再 finish。
+		expect(deletedAssetFiles).toEqual(["imported/pkg-1/asset.png"]);
+		expect(writtenIndexes).toHaveLength(1);
+		expect(indexedAssetIds()).toEqual(["user:upload/keeper"]);
+		expect(finishCalls).toEqual(["txn-stale"]);
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+
+	it("closes recovered transactions as committed without touching their assets", async () => {
+		const finishCalls: string[] = [];
+		invokeMock.mockImplementation((command: string, payload?: { transactionId?: string }) => {
+			if (command === "preferences_imports_reconcile") {
+				return Promise.resolve([
+					{ outcome: "committed", transactionId: "txn-recovered", operationId: "op-imports-n2" },
+				]);
+			}
+			if (command === "preferences_imports_finish") {
+				finishCalls.push(payload?.transactionId ?? "");
+				return Promise.resolve(undefined);
+			}
+			return Promise.resolve(undefined);
+		});
+
+		const { driver, deletedAssetFiles, writtenIndexes, indexedAssetIds } = createRecordingAssetStoreDriver();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createReadyRepository({ revision: 3, preferences: createDefaultPetPreferences() }),
+			assetStoreDriver: driver,
+		});
+
+		// 恢复 last-good 后（repository ready，native 依据回执分类 committed）：
+		// journal 闭环，素材 index / bytes 原样保留。
+		expect(bootstrap.status).toBe("ready");
+		expect(finishCalls).toEqual(["txn-recovered"]);
+		expect(deletedAssetFiles).toEqual([]);
+		expect(writtenIndexes).toEqual([]);
+		expect(indexedAssetIds()).toEqual(["user:imported/pkg-1/asset", "user:upload/keeper"]);
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+});
+

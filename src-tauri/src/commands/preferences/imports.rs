@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
-use super::store::PreferencesStore;
+use super::store::{CanonicalEvidence, PreferencesStore};
 
 /// ZP-2026-0067 Wave 4：`state/imports/` 事务 journal。
 ///
@@ -198,27 +198,54 @@ impl ImportTransactionStore {
     }
 
     fn reconcile_one(&self, transaction: ImportTransaction) -> ImportReconciliationResult {
-        // 已确认 preferences-committed，或 envelope 回执已含 operationId
-        // （"CAS 后、通知前"强杀）：metadata 已落盘，保留资产。
-        if transaction.stage == ImportTransactionStage::PreferencesCommitted
-            || self
-                .preferences
-                .has_committed_operation(&transaction.operation_id)
-        {
+        // 已确认 preferences-committed：journal 阶段本身就是 metadata 已落盘的
+        // 证据，保留资产（不依赖 canonical 可读）。
+        if transaction.stage == ImportTransactionStage::PreferencesCommitted {
             return ImportReconciliationResult::Committed {
                 transaction_id: transaction.transaction_id,
                 operation_id: transaction.operation_id,
             };
         }
 
-        // 未提交：判断本事务资产是否被 canonical 引用。引用检查失败
-        // （canonical 损坏等）按结果未知处理，保留现场。
-        for asset_id in &transaction.asset_ids {
-            if self.preferences.canonical_references_asset(asset_id) {
+        // envelope 回执已含 operationId（"CAS 后、通知前"强杀）：已提交，保留资产。
+        // ZP-2026-0151 N2：canonical 损坏 / I/O 失败 / 不支持 schema / 缺失但仍有
+        // 恢复材料时提交状态未知，不得当作未提交进入清理路径。
+        match self
+            .preferences
+            .has_committed_operation(&transaction.operation_id)
+        {
+            CanonicalEvidence::Confirmed => {
+                return ImportReconciliationResult::Committed {
+                    transaction_id: transaction.transaction_id,
+                    operation_id: transaction.operation_id,
+                };
+            }
+            CanonicalEvidence::Unknown => {
                 return ImportReconciliationResult::RecoveryRequired {
                     transaction_id: transaction.transaction_id,
-                    reason: "assets-referenced-without-commit".to_string(),
+                    reason: "canonical-unreadable".to_string(),
                 };
+            }
+            CanonicalEvidence::Absent => {}
+        }
+
+        // 确认未提交：判断本事务资产是否被 canonical 引用。已被引用，或引用
+        // 状态未知（读取失败等），都保留现场，不得进入可删除分类。
+        for asset_id in &transaction.asset_ids {
+            match self.preferences.canonical_references_asset(asset_id) {
+                CanonicalEvidence::Confirmed => {
+                    return ImportReconciliationResult::RecoveryRequired {
+                        transaction_id: transaction.transaction_id,
+                        reason: "assets-referenced-without-commit".to_string(),
+                    };
+                }
+                CanonicalEvidence::Unknown => {
+                    return ImportReconciliationResult::RecoveryRequired {
+                        transaction_id: transaction.transaction_id,
+                        reason: "asset-reference-status-unknown".to_string(),
+                    };
+                }
+                CanonicalEvidence::Absent => {}
             }
         }
 

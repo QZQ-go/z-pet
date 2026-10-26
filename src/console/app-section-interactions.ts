@@ -14,7 +14,7 @@ import {
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
@@ -259,7 +259,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExportingSuitePackage: boolean) => void;
 	refreshPreferences: () => Promise<PetPreferences>;
-	preferencesRepositoryService?: Pick<PetPreferencesRepositoryService, "getRevision">;
+	preferencesRepositoryService?: Pick<PetPreferencesRepositoryService, "getRevision" | "readSnapshot">;
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 }
@@ -387,10 +387,13 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			service: createDefaultBackupService({
 				preferencesPort: {
-					getSnapshot: () => getPreferences(),
+					readSnapshot: () => preferencesRepositoryService?.readSnapshot() ?? null,
 					getRevision: () => preferencesRepositoryService?.getRevision() ?? null,
-					replacePreferences: (next) => preferencesService.replacePreferences(next),
-					reload: refreshPreferences,
+					replacePreferences: (next, options) =>
+						preferencesService.replacePreferences(next, options),
+					reload: async () => {
+						await refreshPreferences();
+					},
 				},
 				aiSettingsStore,
 				aiCredentialStore,
@@ -988,17 +991,22 @@ export function mountActiveConsoleSectionInteractions({
 							nextActionGroupId: detail.nextActionGroupId,
 						},
 						recompute(current) {
-							if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+							const suite = current.suiteLibrary.suites.find(
+								(candidate) => candidate.id === targetSuiteId,
+							);
+							if (!suite) {
 								throw new PetPreferencesMutationConflictError("target-suite-missing");
 							}
-							const nextTriggerBindings = { ...current.triggerBindings };
+							const nextTriggerBindings = {
+								...(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
+							};
 							if (detail.previousToken) {
 								nextTriggerBindings[detail.previousToken] = null;
 							}
 							if (detail.nextToken) {
 								nextTriggerBindings[detail.nextToken] = detail.nextActionGroupId;
 							}
-							return updateActiveSuite(current, {
+							return updateSuiteById(current, targetSuiteId, {
 								triggerBindings: nextTriggerBindings,
 							});
 						},

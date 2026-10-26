@@ -2,8 +2,9 @@ use super::imports::{
     ImportReconciliationResult, ImportTransaction, ImportTransactionStage, ImportTransactionStore,
 };
 use super::store::{
-    CommitOutcome, CommitRequest, InitializeDefaultOutcome, InitializeDefaultRequest, LoadStatus,
-    ManualImportOutcome, PreferencesLimits, PreferencesMutationIdentity, PreferencesStore,
+    CanonicalEvidence, CommitOutcome, CommitRequest, InitializeDefaultOutcome,
+    InitializeDefaultRequest, LoadStatus, ManualImportOutcome, PreferencesLimits,
+    PreferencesMutationIdentity, PreferencesStore,
 };
 use serde_json::{json, Value};
 
@@ -910,6 +911,310 @@ fn referenced_assets_without_commit_are_recovery_required() {
     }
     // 保留现场：journal 条目仍在。
     assert!(imports.find("txn-4").is_some());
+}
+
+// ---------------------------------------------------------------------------
+// ZP-2026-0151 N2：恢复期「引用未知」不得被当作「无引用」。
+// canonical 损坏 / 读取失败 / 不支持 schema / 缺失但仍有恢复材料时，
+// reconcile 不得给出可删除分类；恢复完成后基于可读状态重新判断。
+// ---------------------------------------------------------------------------
+
+fn preferences_referencing_import_asset() -> Value {
+    json!({
+        "petScale": 1,
+        "dividerPercent": 50,
+        "suiteLibrary": {
+            "activeSuiteId": "imported-suite",
+            "suites": [
+                {
+                    "id": "imported-suite",
+                    "name": "导入套组",
+                    "galleryItems": [
+                        { "id": "user:imported/pkg-1/asset", "assetId": "user:imported/pkg-1/asset" }
+                    ]
+                }
+            ]
+        }
+    })
+}
+
+#[test]
+fn reconcile_keeps_scene_when_canonical_corrupt_but_last_good_holds_the_import() {
+    // 审查 N2 原始复现：assets-installed journal 保留、canonical 损坏、
+    // last-good 仍引用该素材。修复前 reconcile 落入 StaleWithAssets，
+    // 启动清理会删掉恢复后仍需要的 index / bytes。
+    let root = tempfile::tempdir().expect("tempdir");
+    let preferences = PreferencesStore::new(root.path());
+    initialize_default(&preferences);
+
+    let imports = ImportTransactionStore::new(root.path());
+    begin_import(&imports, "txn-n2", "op-imports-n2");
+    imports
+        .mark_assets_installed("txn-n2", vec!["user:imported/pkg-1/asset".to_string()])
+        .expect("mark assets");
+
+    // 先提交导入（envelope 含素材引用与回执），再提交一次使 last-good 也含引用。
+    let with_asset = preferences_referencing_import_asset();
+    match preferences.commit(&commit_request(0, "op-imports-n2", "fp-import", &with_asset)) {
+        CommitOutcome::Committed { revision, .. } => assert_eq!(revision, 1),
+        other => panic!("expected committed import, got {other:?}"),
+    }
+    commit_ok(&preferences, 1, "op-after-import");
+
+    // 损坏 canonical：load 报需恢复（last-good 可读）。
+    std::fs::write(
+        root.path().join("state/preferences.json"),
+        "{\"schemaVersion\":1,",
+    )
+    .expect("corrupt canonical");
+    assert!(matches!(preferences.load(), LoadStatus::RecoveryRequired));
+
+    // 引用/回执状态未知：保留现场，不得进入可删除分类。
+    let results = imports.reconcile();
+    assert_eq!(results.len(), 1);
+    match &results[0] {
+        ImportReconciliationResult::RecoveryRequired {
+            reason,
+            transaction_id,
+        } => {
+            assert_eq!(transaction_id, "txn-n2");
+            assert_eq!(reason, "canonical-unreadable");
+        }
+        other => panic!("expected recovery-required, got {other:?}"),
+    }
+    assert!(imports.find("txn-n2").is_some());
+
+    // 恢复 last-good：原套组的素材引用仍能解析（envelope 原样保留），
+    // 且恢复后的回执让同一事务闭环为 Committed 而不是清理。
+    match preferences.restore_backup() {
+        LoadStatus::Ready {
+            revision,
+            preferences: restored,
+        } => {
+            assert_eq!(revision, 3);
+            let raw = serde_json::to_string(&restored).expect("encode restored");
+            assert!(raw.contains("user:imported/pkg-1/asset"));
+        }
+        other => panic!("expected restored ready, got {other:?}"),
+    }
+    match &imports.reconcile()[0] {
+        ImportReconciliationResult::Committed {
+            operation_id,
+            transaction_id,
+        } => {
+            assert_eq!(transaction_id, "txn-n2");
+            assert_eq!(operation_id, "op-imports-n2");
+        }
+        other => panic!("expected committed after restore, got {other:?}"),
+    }
+}
+
+#[test]
+fn reconcile_keeps_scene_when_canonical_has_unsupported_schema() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let preferences = PreferencesStore::new(root.path());
+    initialize_default(&preferences);
+
+    let imports = ImportTransactionStore::new(root.path());
+    begin_import(&imports, "txn-schema", "op-imports-schema");
+    imports
+        .mark_assets_installed("txn-schema", vec!["user:imported/pkg-1/asset".to_string()])
+        .expect("mark assets");
+
+    let future = json!({
+        "schemaVersion": 99,
+        "revision": 0,
+        "updatedAt": "2026-10-24T00:00:00Z",
+        "preferences": {},
+        "receipts": [],
+        "migration": { "version": 1, "appliedCandidates": [] }
+    });
+    std::fs::write(
+        root.path().join("state/preferences.json"),
+        serde_json::to_string(&future).expect("encode"),
+    )
+    .expect("write future canonical");
+
+    assert!(matches!(
+        preferences.load(),
+        LoadStatus::UnsupportedSchema { schema_version: 99 }
+    ));
+
+    // 不支持 schema 同样是未知状态：不得清理（也不得用 last-good 覆盖）。
+    let results = imports.reconcile();
+    assert_eq!(results.len(), 1);
+    match &results[0] {
+        ImportReconciliationResult::RecoveryRequired { reason, .. } => {
+            assert_eq!(reason, "canonical-unreadable");
+        }
+        other => panic!("expected recovery-required, got {other:?}"),
+    }
+    assert!(imports.find("txn-schema").is_some());
+}
+
+#[test]
+fn reconcile_keeps_scene_when_canonical_missing_but_recovery_material_remains() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let preferences = PreferencesStore::new(root.path());
+    initialize_default(&preferences);
+
+    let imports = ImportTransactionStore::new(root.path());
+    begin_import(&imports, "txn-missing", "op-imports-missing");
+    imports
+        .mark_assets_installed("txn-missing", vec!["user:imported/pkg-1/asset".to_string()])
+        .expect("mark assets");
+    // stage 证据不受 canonical 影响：已推到 preferences-committed 的事务
+    // 即使 canonical 缺失也应闭环为 Committed。
+    begin_import(&imports, "txn-committed", "op-imports-committed");
+    imports
+        .mark_assets_installed("txn-committed", vec![])
+        .expect("mark assets");
+    imports
+        .mark_preferences_committed("txn-committed")
+        .expect("mark committed");
+
+    commit_ok(&preferences, 0, "op-1");
+    std::fs::remove_file(root.path().join("state/preferences.json"))
+        .expect("remove canonical");
+
+    let results = imports.reconcile();
+    assert_eq!(results.len(), 2);
+    for result in &results {
+        match result {
+            ImportReconciliationResult::RecoveryRequired {
+                reason,
+                transaction_id,
+            } => {
+                assert_eq!(transaction_id, "txn-missing");
+                assert_eq!(reason, "canonical-unreadable");
+            }
+            ImportReconciliationResult::Committed {
+                transaction_id, ..
+            } => {
+                assert_eq!(transaction_id, "txn-committed");
+            }
+            other => panic!("unexpected outcome {other:?}"),
+        }
+    }
+    assert!(imports.find("txn-missing").is_some());
+}
+
+#[test]
+#[cfg(unix)]
+fn reconcile_keeps_scene_when_canonical_read_fails() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().expect("tempdir");
+    let preferences = PreferencesStore::new(root.path());
+    initialize_default(&preferences);
+    commit_ok(&preferences, 0, "op-1");
+
+    let imports = ImportTransactionStore::new(root.path());
+    begin_import(&imports, "txn-io", "op-imports-io");
+    imports
+        .mark_assets_installed("txn-io", vec!["user:imported/pkg-1/asset".to_string()])
+        .expect("mark assets");
+
+    // canonical 读取失败（权限）：读取失败不得解释为“未提交且无引用”。
+    let canonical = root.path().join("state/preferences.json");
+    std::fs::set_permissions(&canonical, std::fs::Permissions::from_mode(0o000))
+        .expect("deny read");
+
+    let load_status = preferences.load();
+    let results = imports.reconcile();
+
+    std::fs::set_permissions(&canonical, std::fs::Permissions::from_mode(0o600))
+        .expect("restore perm");
+
+    assert!(matches!(load_status, LoadStatus::RecoveryRequired));
+    assert_eq!(results.len(), 1);
+    match &results[0] {
+        ImportReconciliationResult::RecoveryRequired { reason, .. } => {
+            assert_eq!(reason, "canonical-unreadable");
+        }
+        other => panic!("expected recovery-required, got {other:?}"),
+    }
+    assert!(imports.find("txn-io").is_some());
+}
+
+#[test]
+fn reconcile_evidence_checks_distinguish_confirmed_absent_and_unknown() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let preferences = PreferencesStore::new(root.path());
+
+    // canonical 未建立且无任何恢复材料：可作确定性否定（正常 stale 清理的依据）。
+    assert_eq!(
+        preferences.has_committed_operation("op-imports-n2"),
+        CanonicalEvidence::Absent
+    );
+    assert_eq!(
+        preferences.canonical_references_asset("user:imported/pkg-1/asset"),
+        CanonicalEvidence::Absent
+    );
+
+    initialize_default(&preferences);
+    let with_asset = preferences_referencing_import_asset();
+    match preferences.commit(&commit_request(0, "op-imports-n2", "fp-import", &with_asset)) {
+        CommitOutcome::Committed { .. } => {}
+        other => panic!("expected committed import, got {other:?}"),
+    }
+
+    // canonical 可读：回执与引用都给出确定结论。
+    assert_eq!(
+        preferences.has_committed_operation("op-imports-n2"),
+        CanonicalEvidence::Confirmed
+    );
+    assert_eq!(
+        preferences.has_committed_operation("op-other"),
+        CanonicalEvidence::Absent
+    );
+    assert_eq!(
+        preferences.canonical_references_asset("user:imported/pkg-1/asset"),
+        CanonicalEvidence::Confirmed
+    );
+    assert_eq!(
+        preferences.canonical_references_asset("user:imported/pkg-9/none"),
+        CanonicalEvidence::Absent
+    );
+
+    // canonical 损坏：一律 Unknown，不得当作否定。
+    std::fs::write(
+        root.path().join("state/preferences.json"),
+        "{\"schemaVersion\":1,",
+    )
+    .expect("corrupt canonical");
+    assert_eq!(
+        preferences.has_committed_operation("op-imports-n2"),
+        CanonicalEvidence::Unknown
+    );
+    assert_eq!(
+        preferences.canonical_references_asset("user:imported/pkg-1/asset"),
+        CanonicalEvidence::Unknown
+    );
+
+    // canonical 缺失但 last-good 仍在：恢复材料可能取回引用与回执，仍为 Unknown。
+    std::fs::remove_file(root.path().join("state/preferences.json"))
+        .expect("remove canonical");
+    assert_eq!(
+        preferences.has_committed_operation("op-imports-n2"),
+        CanonicalEvidence::Unknown
+    );
+    assert_eq!(
+        preferences.canonical_references_asset("user:imported/pkg-1/asset"),
+        CanonicalEvidence::Unknown
+    );
+
+    // 连 last-good 也移除后：没有任何已提交状态存在过，恢复为确定否定。
+    std::fs::remove_file(root.path().join("state/preferences.last-good.json"))
+        .expect("remove last-good");
+    assert_eq!(
+        preferences.has_committed_operation("op-imports-n2"),
+        CanonicalEvidence::Absent
+    );
+    assert_eq!(
+        preferences.canonical_references_asset("user:imported/pkg-1/asset"),
+        CanonicalEvidence::Absent
+    );
 }
 
 #[test]

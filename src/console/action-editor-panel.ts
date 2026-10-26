@@ -19,7 +19,8 @@ import {
 } from "../state/pet-preferences";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
+import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
 import {
   resolveGalleryItemLabel,
   type PetSystemGalleryItem,
@@ -52,7 +53,7 @@ import {
   formatSuiteAssetRefKey,
   parseSuiteAssetRefKey,
   resolveActionGroupMaterialPoolCoverAssetRef,
-  updateActiveSuiteActionGroupMaterialPools,
+  updateSuiteActionGroupMaterialPools,
   withActionGroupMaterialPoolResolvedSource,
   type ActionGroupInitialSlotMaterial,
 } from "./action-editor-material-pool-actions";
@@ -172,16 +173,20 @@ export function mountActionEditorPanelInteractions({
         targetSuiteId,
         fingerprintSource: { operation: "set-action-group-material-pools" },
         recompute(current) {
-          if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+          const suite = current.suiteLibrary.suites.find(
+            (candidate) => candidate.id === targetSuiteId,
+          );
+          if (!suite) {
             throw new PetPreferencesMutationConflictError("target-suite-missing");
           }
           const nextActionGroupMaterialPools = updatePools(
-            (current.actionGroupMaterialPools ?? []).map(
+            (suite.actionGroupMaterialPools ?? []).map(
               cloneActionGroupMaterialPool,
             ),
           );
-          return updateActiveSuiteActionGroupMaterialPools({
+          return updateSuiteActionGroupMaterialPools({
             preferences: current,
+            suiteId: targetSuiteId,
             actionGroupMaterialPools: nextActionGroupMaterialPools,
           });
         },
@@ -411,18 +416,21 @@ export function mountActionEditorPanelInteractions({
           actionGroupId: actionGroup.id,
         },
         recompute(current) {
-          if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+          const suite = current.suiteLibrary.suites.find(
+            (candidate) => candidate.id === targetSuiteId,
+          );
+          if (!suite) {
             throw new PetPreferencesMutationConflictError("target-suite-missing");
           }
           const { [actionGroup.slot]: _removedSource, ...appearanceSources } =
-            current.appearanceSources;
-          return updateActiveSuite(current, {
-            actionGroupMaterialPools: (current.actionGroupMaterialPools ?? []).filter(
+            suite.appearanceSources;
+          return updateSuiteById(current, targetSuiteId, {
+            actionGroupMaterialPools: (suite.actionGroupMaterialPools ?? []).filter(
               (pool) => pool.actionGroupId !== actionGroup.id,
             ),
             ...(actionGroup.source === "user"
               ? {
-                  createdActionGroups: current.createdActionGroups.map((created) => {
+                  createdActionGroups: suite.createdActionGroups.map((created) => {
                     if (created.id !== actionGroup.id) return created;
                     const { assetRef: _removedRef, imageSrc: _removedImage, ...restored } = created;
                     return restored;
@@ -590,11 +598,14 @@ export function mountActionEditorPanelInteractions({
           nextActionGroupId,
         },
         recompute(current) {
-          if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+          const suite = current.suiteLibrary.suites.find(
+            (candidate) => candidate.id === targetSuiteId,
+          );
+          if (!suite) {
             throw new PetPreferencesMutationConflictError("target-suite-missing");
           }
           const nextTriggerBindings = {
-            ...current.triggerBindings,
+            ...(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
           };
 
           for (const token of Object.keys(
@@ -613,7 +624,7 @@ export function mountActionEditorPanelInteractions({
             nextTriggerBindings[nextToken] = nextActionGroupId;
           }
 
-          return updateActiveSuite(current, {
+          return updateSuiteById(current, targetSuiteId, {
             triggerBindings: nextTriggerBindings,
           });
         },

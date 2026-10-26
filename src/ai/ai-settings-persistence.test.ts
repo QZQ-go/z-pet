@@ -752,3 +752,146 @@ describe("AI settings external write acceptance (ZP-2026-0139)", () => {
 		expect(store.getConfigurations().map((configuration) => configuration.id)).toEqual(["agent-connection"]);
 	});
 });
+
+describe("AI settings save queue rebasing (ZP-2026-0151 A1)", () => {
+	/**
+	 * 定向交错控制：前 count 次 `save()` 各自停在独立闸门上，测试得以在精确的
+	 * 写入间隙观察内存与磁盘，不靠任意 sleep 碰概率。
+	 */
+	function deferSaves(appStore: AiSettingsAppStoreLike, count: number) {
+		const save = appStore.save.bind(appStore);
+		const gates = Array.from({ length: count }, () => {
+			let release!: () => void;
+			let entered!: () => void;
+			return {
+				started: new Promise<void>((resolve) => { entered = resolve; }),
+				gate: new Promise<void>((resolve) => { release = resolve; }),
+				release: () => { release(); },
+				enter: () => { entered(); },
+			};
+		});
+		let calls = 0;
+		appStore.save = async () => {
+			const gate = gates[calls];
+			calls += 1;
+			gate?.enter();
+			await gate?.gate;
+			await save();
+		};
+		return gates;
+	}
+
+	test("keeps an externally added connection through back-to-back saves and a title model change", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("existing")]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		// 外部磁盘（Agent / 其它窗口）在应用启动后新增连接 B。
+		harness.writeExternally({
+			state: createConnectionState([connectionSeed("existing"), connectionSeed("external-b")]),
+		});
+
+		// 同一 tick 连续两个持久化动作：保存连接 A、修改标题模型。
+		const local = store.saveConfiguration(connectionSeed("local-a", {
+			modelId: "local-a-model",
+			models: [{ id: "local-a-model", enabled: true, source: "manual" }],
+		}));
+		store.setTitleTaskModel({ configurationId: local.id, modelId: "local-a-model" });
+		await store.flush!();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual(["existing", "external-b", "local-a"]);
+		expect(written.titleTaskModel).toEqual({ configurationId: local.id, modelId: "local-a-model" });
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
+
+	test("a parked earlier save cannot erase a later local addition from memory or the following disk write", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("existing")]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		const [saveA, saveB] = deferSaves(harness.store, 2);
+
+		const local = store.saveConfiguration(connectionSeed("local-a", {
+			modelId: "a-model",
+			models: [{ id: "a-model", enabled: true, source: "manual" }],
+		}));
+		await saveA.started;
+		// 保存 A 挂起期间本地新增 B，其写入排在 A 之后。
+		store.saveConfiguration(connectionSeed("local-b", {
+			modelId: "b-model",
+			models: [{ id: "b-model", enabled: true, source: "manual" }],
+		}));
+		saveA.release();
+		await saveB.started;
+		// 旧保存完成只能确认对应版本：B 不能从内存消失。
+		const memoryAfterEarlierSave = store.getConfigurations().map((configuration) => configuration.id);
+		// 挂起中的下一项写盘期间再执行本地 setter，随后排空队列。
+		store.setTitleTaskModel({ configurationId: local.id, modelId: "a-model" });
+		saveB.release();
+		await store.flush!();
+
+		expect(memoryAfterEarlierSave).toEqual(["existing", local.id, "local-b"]);
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual(["existing", "local-a", "local-b"]);
+		expect(written.titleTaskModel).toEqual({ configurationId: local.id, modelId: "a-model" });
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
+
+	test("a parked earlier save honors an explicit deletion while merging an external addition", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([
+			connectionSeed("keep"), connectionSeed("doomed"),
+		]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		// 外部磁盘新增连接（在本次保存的磁盘重读之前，合并必须接纳它）。
+		harness.writeExternally({ state: createConnectionState([
+			connectionSeed("keep"), connectionSeed("doomed"), connectionSeed("external"),
+		]) });
+		const [saveEdit, saveDelete] = deferSaves(harness.store, 2);
+
+		store.saveConfiguration({ ...store.getConfigurations()[0], modelId: "edited-model" });
+		await saveEdit.started;
+		// 保存挂起期间本地显式删除 doomed。
+		store.deleteConfiguration("doomed");
+		saveEdit.release();
+		await saveDelete.started;
+		// 不能为了保留外部新增而把真实删除复活进内存。
+		const memoryAfterEarlierSave = store.getConfigurations().map((configuration) => configuration.id);
+		saveDelete.release();
+		await store.flush!();
+
+		expect(memoryAfterEarlierSave).toEqual(["keep", "external"]);
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id)).toEqual(["keep", "external"]);
+		expect(written.configurations.find((configuration) => configuration.id === "keep")?.modelId)
+			.toBe("edited-model");
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
+
+	test("a failed save is not recorded as persisted and its retry still accepts external additions", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("existing")]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({
+			state: createConnectionState([connectionSeed("existing"), connectionSeed("external")]),
+		});
+		const failure = "Permission denied (os error 13)";
+		const save = harness.store.save.bind(harness.store);
+		harness.store.save = vi.fn().mockRejectedValueOnce(failure).mockImplementation(save);
+
+		const local = store.saveConfiguration(connectionSeed("local", {
+			modelId: "local-model",
+			models: [{ id: "local-model", enabled: true, source: "manual" }],
+		}));
+		// 失败必须暴露给调用方，且不能被当作已保存推进磁盘基线。
+		await expect(store.flush!()).rejects.toBe(failure);
+		expect(readStoredState(harness.file.state).configurations.map((configuration) => configuration.id))
+			.toEqual(["existing", "external"]);
+
+		store.setTitleTaskModel({ configurationId: local.id, modelId: "local-model" });
+		await expect(store.flush!()).resolves.toBeUndefined();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual(["existing", "external", "local"]);
+		expect(written.titleTaskModel).toEqual({ configurationId: local.id, modelId: "local-model" });
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
+});

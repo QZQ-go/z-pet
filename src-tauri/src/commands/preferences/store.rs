@@ -195,6 +195,18 @@ enum CanonicalReadError {
     Io,
 }
 
+/// imports 事务 reconciliation 用的三态证据（ZP-2026-0151 N2）。
+/// `Confirmed` / `Absent` 只在 canonical 可读（或确认磁盘上没有任何恢复
+/// 材料）时给出；canonical 损坏、I/O 失败、schema 不支持，或缺失但仍留有
+/// last-good 时返回 `Unknown`。调用方不得把 `Unknown` 当作否定结论授权
+/// 清理：last-good 恢复后引用与回执都可能重新成立。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CanonicalEvidence {
+    Confirmed,
+    Absent,
+    Unknown,
+}
+
 pub(crate) struct PreferencesStore {
     state_dir: PathBuf,
     limits: PreferencesLimits,
@@ -396,24 +408,52 @@ impl PreferencesStore {
     }
 
     /// imports 事务 reconciliation 用：canonical envelope 是否已含该 operationId
-    /// 的成功回执（metadata 是否已落盘的证据）。canonical 未建立或损坏视为未提交。
-    pub(crate) fn has_committed_operation(&self, operation_id: &str) -> bool {
+    /// 的成功回执（metadata 是否已落盘的证据）。canonical 未建立、损坏或不支持
+    /// 时无法确认：缺失但仍有恢复材料或读取失败返回 `Unknown`，不得解释为未提交。
+    pub(crate) fn has_committed_operation(&self, operation_id: &str) -> CanonicalEvidence {
         match self.read_canonical() {
-            Ok(Some((envelope, _))) => envelope
-                .receipts
-                .iter()
-                .any(|receipt| receipt.operation_id == operation_id),
-            _ => false,
+            Ok(Some((envelope, _))) => {
+                if envelope
+                    .receipts
+                    .iter()
+                    .any(|receipt| receipt.operation_id == operation_id)
+                {
+                    CanonicalEvidence::Confirmed
+                } else {
+                    CanonicalEvidence::Absent
+                }
+            }
+            // canonical 未建立：当前没有回执；但 last-good 仍在时，过去的有效
+            // 状态可能已含回执并可经恢复通道取回，按未知处理。
+            Ok(None) if self.last_good_exists() => CanonicalEvidence::Unknown,
+            Ok(None) => CanonicalEvidence::Absent,
+            Err(_) => CanonicalEvidence::Unknown,
         }
     }
 
     /// imports 事务 reconciliation 用：canonical preferences 中出现的 user asset ID
-    /// 集合（引用检查的近似下界，正文 JSON 包含即视为被引用）。
-    pub(crate) fn canonical_references_asset(&self, asset_id: &str) -> bool {
+    /// 集合（引用检查的近似下界，正文 JSON 包含即视为被引用）。canonical 未建立、
+    /// 损坏或不支持时无法确认；缺失但仍有恢复材料或读取失败返回 `Unknown`，
+    /// 不得解释为无引用。
+    pub(crate) fn canonical_references_asset(&self, asset_id: &str) -> CanonicalEvidence {
         match self.read_canonical() {
-            Ok(Some((_, raw))) => raw.contains(asset_id),
-            _ => false,
+            Ok(Some((_, raw))) => {
+                if raw.contains(asset_id) {
+                    CanonicalEvidence::Confirmed
+                } else {
+                    CanonicalEvidence::Absent
+                }
+            }
+            Ok(None) if self.last_good_exists() => CanonicalEvidence::Unknown,
+            Ok(None) => CanonicalEvidence::Absent,
+            Err(_) => CanonicalEvidence::Unknown,
         }
+    }
+
+    /// 恢复材料（last-good 备份文件）是否仍在磁盘上。以文件存在性判断：
+    /// 内容损坏的 last-good 同样意味着存在历史有效状态，不能当作不存在。
+    fn last_good_exists(&self) -> bool {
+        fs::symlink_metadata(self.last_good_path()).is_ok()
     }
 
     fn read_revision_watermark_file(&self) -> Option<u64> {
