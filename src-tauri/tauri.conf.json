@@ -41,6 +41,9 @@
     "active": true,
     "createUpdaterArtifacts": true,
     "targets": ["app", "dmg", "nsis"],
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "resources": {
       "resources/pi/": "pi/",
       "resources/skills/": "skills/",

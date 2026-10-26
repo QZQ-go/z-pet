@@ -36,6 +36,18 @@ npm run release:verify-feed -- \
 
 校验器检查平台范围（仅 `darwin-aarch64` / `windows-x86_64`）、HTTPS endpoint、非 MSI 资产、资源名含版本号、签名结构与 signed version、两源版本 / 签名 / 资源名一致，以及 `current-version` 到公告版本的更新判定。它不替代 minisign 密码学验签：签名验签仍由客户端下载路径和真实包验收负责。
 
+### 本机签名构建
+
+macOS 使用 `bundle.macOS.signingIdentity: "-"`（ad-hoc）。`@tauri-apps/cli` 2.10.1 的 build 流程只认 `TAURI_SIGNING_PRIVATE_KEY` 的 base64 内容，不读 `TAURI_SIGNING_PRIVATE_KEY_PATH`：
+
+```bash
+export TAURI_SIGNING_PRIVATE_KEY="$(base64 -i "$HOME/.config/z-pet-release/updater/updater.key" | tr -d '\n')"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$HOME/.config/z-pet-release/updater/updater.key.password")"
+npm run tauri:build:macos
+```
+
+产物在 `src-tauri/target/release/bundle/`：`macos/z-pet.app`、`macos/z-pet.app.tar.gz` 与 `.sig`、`dmg/z-pet_<version>_aarch64.dmg`。发行构建不得使用 `--no-sign`；构建后必须确认 `.sig` 非空、`codesign -dv` 为 `Signature=adhoc`，并用 `plugins.updater.pubkey` 对 `.app.tar.gz` 验签。CLI 2.10.1 的 `.sig` trusted comment 不含 `version:`，因此 `requireSignedVersion` 目前不能开启。
+
 ### 发布前与产物
 
 - 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。

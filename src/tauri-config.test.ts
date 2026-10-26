@@ -72,12 +72,13 @@ describe('tauri window config', () => {
 describe('tauri updater config', () => {
   it('ships signed macOS/Windows updater artifacts and stable HTTPS feeds', () => {
     const config = tauriConfig as {
-      bundle: { createUpdaterArtifacts?: boolean; targets: string[] };
+      bundle: { createUpdaterArtifacts?: boolean; targets: string[]; macOS?: { signingIdentity?: string } };
       plugins?: { updater?: { pubkey?: string; endpoints?: string[]; windows?: { installMode?: string } } };
     };
 
     expect(config.bundle.createUpdaterArtifacts).toBe(true);
     expect(config.bundle.targets).toEqual(['app', 'dmg', 'nsis']);
+    expect(config.bundle.macOS?.signingIdentity).toBe('-');
     expect(config.plugins?.updater?.pubkey).toMatch(/^dW50cnVzdGVkIGNvbW1lbnQ6/);
     expect(config.plugins?.updater?.endpoints).toEqual([
       'https://github.com/QZQ/z-pet/releases/latest/download/latest.json',
