@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { AI_LOOPBACK_FIXTURE_SECRET_TOKENS, AI_LOOPBACK_FIXTURE_SCENARIO_IDS } from "./ai-loopback-provider-fixture.mjs";
-import { AI_RELEASE_E2E_ACTIONS, createAiReleaseEnvironment, createAiReleaseTemporaryDirectory, createConnectionEntryObservationChecks, createModelPoolObservationChecks, createResponsesProbeObservationChecks, killProcessGroup, parseAiReleaseResult, prepareAiReleaseProfile, restrictAiReleaseCoverage, run, runE2eBinary, scanAiReleaseSecrets, scanAiReleaseSecretsWhenSettled } from "./run-ai-release-e2e.mjs";
+import { AI_RELEASE_E2E_ACTIONS, AI_RELEASE_FAULT_FILE_INJECTIONS, AI_RELEASE_FAULT_SEAM_ENV, createAiReleaseEnvironment, createAiReleaseTemporaryDirectory, createConnectionEntryObservationChecks, createFaultInjectionActionChecks, createModelPoolObservationChecks, createResponsesProbeObservationChecks, killProcessGroup, parseAiReleaseResult, prepareAiReleaseProfile, restrictAiReleaseCoverage, run, runE2eBinary, scanAiReleaseSecrets, scanAiReleaseSecretsWhenSettled } from "./run-ai-release-e2e.mjs";
 import { createE2eFailureMatrix, createE2eResponsesProbeMatrix } from "../src/bootstrap/e2e-ai-persistence-view";
 import { resolveAiConnectionFailureRecovery } from "../src/ai/ai-connection-test-semantics";
 
@@ -182,6 +182,123 @@ describe("发行 E2E 动作顺序", () => {
 		const lifecycle = ["model-pool-only-save", "model-pool-verify-chat", "model-pool-restart-delete", "model-pool-empty-readd"];
 		expect(AI_RELEASE_E2E_ACTIONS.slice(1, 5)).toEqual(lifecycle);
 		expect(AI_RELEASE_E2E_ACTIONS.indexOf(lifecycle.at(-1))).toBeLessThan(AI_RELEASE_E2E_ACTIONS.indexOf("configure"));
+	});
+
+	test("故障注入在正常链路之后、cleanup 之前，且 seed 先于所有注入", () => {
+		const indexOf = (action) => AI_RELEASE_E2E_ACTIONS.indexOf(action);
+		const order = [
+			"connection-entry", "fault-seed", "fault-load-timeout",
+			"fault-settings-read-denied", "fault-settings-write-denied", "fault-restart-consistent", "cleanup",
+		];
+		for (const [index, action] of order.entries()) {
+			expect(indexOf(action), action).toBeGreaterThan(-1);
+			if (index > 0) expect(indexOf(order[index - 1]), `${order[index - 1]} < ${action}`).toBeLessThan(indexOf(action));
+		}
+	});
+});
+
+describe("故障注入手段", () => {
+	test("读 / 写权限走隔离 profile 真实文件注入，加载超时走 canonical seam", () => {
+		expect(AI_RELEASE_FAULT_FILE_INJECTIONS).toEqual({
+			"fault-settings-read-denied": "read-denied",
+			"fault-settings-write-denied": "write-denied",
+		});
+		expect(AI_RELEASE_FAULT_SEAM_ENV).toEqual({ "fault-load-timeout": "load-hang" });
+		for (const action of [...Object.keys(AI_RELEASE_FAULT_FILE_INJECTIONS), ...Object.keys(AI_RELEASE_FAULT_SEAM_ENV)]) {
+			expect(AI_RELEASE_E2E_ACTIONS, action).toContain(action);
+		}
+	});
+
+	test("故障动作与 seam 注入参数在 release 构建中被拒绝", () => {
+		const libSource = readFileSync(join(import.meta.dirname, "..", "src-tauri", "src", "lib.rs"), "utf8");
+		// 故障动作与 desktop-input 等外部驱动入口同属 debug-only 验收面。
+		expect(libSource).toContain('action.starts_with("fault-")');
+		// seam 注入参数只在 debug 分支里透传给验收视图。
+		expect(libSource).toMatch(/if cfg!\(debug_assertions\) \{[\s\S]*ZPET_AI_PERSISTENCE_E2E_FAULT/);
+	});
+});
+
+describe("故障注入跨动作断言", () => {
+	const baseline = {
+		serviceName: "zpet-e2e-fault-baseline",
+		configurationId: "ai-connection:fault-baseline",
+		credentialRef: "ai-connection:fault-baseline",
+		modelId: "fault-model",
+		lastUsedConfigurationId: "ai-connection:fault-baseline",
+		defaultChatConfigurationId: "ai-connection:fault-baseline",
+		configurationCount: 12,
+	};
+	function facts(overrides = {}) {
+		return {
+			"fault-seed": { ...baseline },
+			"fault-load-timeout": { ...baseline, transitions: "degraded:timeout,ready", attempts: 2, lateRecoveryMs: 2500 },
+			"fault-settings-read-denied": { transitions: "degraded:load-failed", attempts: 2 },
+			"fault-settings-write-denied": { ...baseline, writeError: "Permission denied (os error 13)" },
+			"fault-restart-consistent": { ...baseline },
+			...overrides,
+		};
+	}
+	function reports(overrides = {}) {
+		const byAction = facts(overrides);
+		return AI_RELEASE_E2E_ACTIONS
+			.filter((action) => byAction[action])
+			.map((action) => ({ action, status: action + "-ok", facts: byAction[action], checkCount: 1, failedChecks: [] }));
+	}
+	const check = (entries, id) => entries.find((entry) => entry.id === id);
+
+	test("正常注入事实全部通过（身份、晚到窗口、原生写错误）", () => {
+		const checks = createFaultInjectionActionChecks(reports());
+		expect(checks.every((entry) => entry.ok)).toBe(true);
+		expect(checks.map((entry) => entry.id)).toContain("fault:restart-identity:configurationId");
+		expect(checks.map((entry) => entry.id)).toContain("fault:load-timeout-late-recovery-beyond-timeout");
+	});
+
+	test.each(["configurationId", "credentialRef", "modelId"])("重启后 %s 与注入前不一致即阻断", (key) => {
+		const checks = createFaultInjectionActionChecks(reports({
+			"fault-restart-consistent": { ...baseline, [key]: "ai-connection:other" },
+		}));
+		expect(check(checks, `fault:restart-identity:${key}`).ok).toBe(false);
+	});
+
+	test("重启后选模漂移或失败的写入复活都阻断", () => {
+		const selectionDrift = createFaultInjectionActionChecks(reports({
+			"fault-restart-consistent": { ...baseline, lastUsedConfigurationId: "ai-connection:other" },
+		}));
+		expect(check(selectionDrift, "fault:restart-keeps-selection").ok).toBe(false);
+
+		const revived = createFaultInjectionActionChecks(reports({
+			"fault-restart-consistent": { ...baseline, modelId: "missing", configurationId: "missing" },
+		}));
+		expect(check(revived, "fault:restart-identity:configurationId").ok).toBe(false);
+	});
+
+	test("重试没产生第二次尝试、晚到恢复早于超时、写错误非原生 IO 都阻断", () => {
+		const noRetry = createFaultInjectionActionChecks(reports({
+			"fault-load-timeout": { ...baseline, transitions: "degraded:timeout,ready", attempts: 1, lateRecoveryMs: 2500 },
+		}));
+		expect(check(noRetry, "fault:load-timeout-degraded-then-ready").ok).toBe(false);
+
+		const earlyLate = createFaultInjectionActionChecks(reports({
+			"fault-load-timeout": { ...baseline, transitions: "degraded:timeout,ready", attempts: 2, lateRecoveryMs: 800 },
+		}));
+		expect(check(earlyLate, "fault:load-timeout-late-recovery-beyond-timeout").ok).toBe(false);
+
+		const syntheticError = createFaultInjectionActionChecks(reports({
+			"fault-settings-write-denied": { ...baseline, writeError: "simulated failure" },
+		}));
+		expect(check(syntheticError, "fault:write-denied-native-io-error").ok).toBe(false);
+
+		const changedCount = createFaultInjectionActionChecks(reports({
+			"fault-settings-write-denied": { ...baseline, configurationCount: 13, writeError: "Access is denied. (os error 5)" },
+		}));
+		expect(check(changedCount, "fault:write-denied-kept-canonical-record-count").ok).toBe(false);
+	});
+
+	test("读权限失败重试后如果出现第二种状态（伪装恢复）即阻断", () => {
+		const checks = createFaultInjectionActionChecks(reports({
+			"fault-settings-read-denied": { transitions: "degraded:load-failed,ready", attempts: 2 },
+		}));
+		expect(check(checks, "fault:read-denied-retry-stayed-degraded").ok).toBe(false);
 	});
 });
 
@@ -604,6 +721,27 @@ describe("bounded E2E child cleanup", () => {
 		expect(spawnKill).not.toHaveBeenCalled();
 		expect(child.stdout.destroyed).toBe(false);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	test("fault seam env only reaches the action that requests it", async () => {
+		vi.useFakeTimers();
+		const seen = [];
+		const launchWithEnv = async (action, env) => {
+			const child = fakeChild();
+			const pending = runE2eBinary("/isolated/app", action, "/isolated/home", "http://127.0.0.1:1", undefined, {
+				timeoutMs: 100, spawnProcess: (_command, _args, options) => { seen.push(options.env); return child; },
+				...(env ? { env } : {}),
+			});
+			captureReceipt(child); close(child);
+			await pending;
+		};
+		await launchWithEnv("fault-load-timeout", { ZPET_AI_PERSISTENCE_E2E_FAULT: "load-hang" });
+		await launchWithEnv("fault-settings-read-denied");
+		expect(seen[0].ZPET_AI_PERSISTENCE_E2E_FAULT).toBe("load-hang");
+		expect(seen[0].ZPET_AI_PERSISTENCE_E2E_ACTION).toBe("fault-load-timeout");
+		expect(seen[0].HOME).toBe("/isolated/home");
+		expect(seen[1].ZPET_AI_PERSISTENCE_E2E_FAULT).toBeUndefined();
+		expect(seen[1].ZPET_AI_PERSISTENCE_E2E_ACTION).toBe("fault-settings-read-denied");
 	});
 
 	test.each(["parent-already-gone", "taskkill-never-closes"])("exited parent with inherited output pipes settles as timeout: %s", async (mode) => {

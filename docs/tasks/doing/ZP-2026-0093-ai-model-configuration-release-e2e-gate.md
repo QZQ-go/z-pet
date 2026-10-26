@@ -16,16 +16,17 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 
 - 当前 Pi 路线已完成门禁返工：随包 Node / manifest / 哈希及真实 ready 预检、流式 fixture、完整观察与 secret 扫描、11 动作回执均接入；保留原负例、16-token 预算与凭据边界。
 - 实机捕获并修复 store.reload 权限缺口、首次缺文件保存失败、同窗口写队列旧结果覆盖新删除，以及验收临时路径 / Windows profile / 聊天会话就绪竞态。生产 Pi 路径安全检查未放宽。
-- macOS / Windows 当前 11 动作全量通过，secret 扫描均 0 泄漏、0 错误；已核验的版本、检查数、证据哈希和限制见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。报告基线为文档治理提交加工作区修复，不冒充干净提交构建。
-- 任务仍为 doing：ZP-2026-0084 实机加载超时、凭据 ACL 与磁盘写入失败注入尚未实现；ZP-2026-0085 安全确认及本轮 store 权限变更需维护者人工审核。本轮不发布正式 Release，DComp 不在默认门禁。
+- 故障注入已落地（ZP-2026-0084 最后一项）：门禁新增 5 个动作 `fault-seed` / `fault-load-timeout` / `fault-settings-read-denied` / `fault-settings-write-denied` / `fault-restart-consistent`。读 / 写失败是隔离 profile 上的真实文件权限故障（自检"同一用户已被拒绝"，无效注入判失败）；加载超时走 canonical store seam。macOS 完整 16 动作 439 项检查 + 107 项编排检查全通过、secret 扫描 0 泄漏；证据见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。Windows 需在宿主机补跑同一入口后才能声称双平台门禁。
+- macOS / Windows 历史 11 动作全量通过（修复轮）的版本、检查数、证据哈希和限制见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。报告基线为文档治理提交加工作区修复，不冒充干净提交构建。
+- 任务仍为 doing：Windows 故障注入回执待宿主机补跑；ZP-2026-0085 安全确认及本轮 store 权限变更需维护者人工审核。本轮不发布正式 Release，DComp 不在默认门禁。
 
 ## 当前返工与验收清单
 
 - [x] 去除失效后端选择与 native/genai 固定路线假设，更新脚本、相关契约测试和报告元数据，使实际执行层 / worker 版本可核对。
 - [x] 对当前 Pi 路线复核 noauth、Key 轮换、模型发现、错误分类、请求预算、终态、跨窗口与备份断言，沿用既有隔离 profile / HOME / 合成 token 边界。
 - [x] macOS / Windows 分别完成当前 11 动作全量重跑和编排检查，报告 commit、平台、执行层、覆盖 / 未覆盖及 secret 扫描范围；0129 的局部报告只按匹配断言引用。
-- [ ] 完成加载超时、凭据权限与磁盘写入失败的实机注入，证据与 ZP-2026-0084 共享；ZP-2026-0085 的安全确认和平台权限缺口独立保留。
-- [x] 根据当前支持平台与实际覆盖同步发行 checklist / 长期架构；维护者安全审核与故障注入仍按上一项保留，本轮不发布正式 Release。
+- [x] 完成加载超时、凭据权限与磁盘写入失败的实机注入，证据与 ZP-2026-0084 共享；ZP-2026-0085 的安全确认和平台权限缺口独立保留。（macOS：真实 chmod 读 / 写故障 + canonical seam 加载超时，5 动作 76 项 + 9 项跨动作断言全通过。凭据文件权限不注入，原因与边界见报告：Rust 层读写前重设 0700 / 0600，注入会被应用自愈。Windows 宿主机补跑是发布前剩余步骤，命令与关注点见报告末节）
+- [x] 根据当前支持平台与实际覆盖同步发行 checklist / 长期架构；维护者安全审核仍独立保留。
 
 ## 历史实施与验收（2026-09-28 至 2026-10-10）
 
@@ -37,7 +38,7 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 - **调试与实现边界**：`--action <a1,a2>` 子集仅用于调试复用（不重置隔离数据），完整门禁必须全量运行；DNS 失败场景使用 RFC 6761 保留的 `.invalid` TLD（保证永不解析）模拟。
 - **门禁捕获并修复两个真实基线 bug**（见下节）。
 
-剩余：维护者审核与真实 Provider 显式补充验收（可选，不作唯一证据）；Windows / Linux 平台与安装器级链路未覆盖（发布说明须声明）。
+剩余：维护者审核与真实 Provider 显式补充验收（可选，不作唯一证据）；Windows 故障注入回执需宿主机补跑；安装器级链路未覆盖（发布说明须声明）。
 
 2026-10-10 [ZP-2026-0113](../done/ZP-2026-0113-native-responses-connection-probe-contract.md) 为本入口补齐原生 Responses 探测覆盖并全量复跑通过：六动作 283/283 检查（configure 238/238、restart 23/23）与编排 23/23。新覆盖包括请求预算、2xx 假成功、headers 后超时、编辑 / 删除后的旧结果拒绝、失败不禁用连接与冷启动 verified；fixture / 编排契约 67 例通过。持久脱敏证据见 [报告](../../material/reports/native-responses-probe-acceptance-2026-10-10.md)，本任务原有维护者验收与跨平台范围保持独立。
 
@@ -60,7 +61,7 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 - [x] 智谱通用 API、Coding Plan endpoint 和模型发现路径。→ `configure`：四预设保存 + 路线 descriptor（region/mode）、Coding `/api/coding/paas/v4` `/models` 发现（套餐内 + 套餐外候选 + 目录版本记录）、Coding / 通用 endpoint 连接测试、官方 URL 端点错配检测与自定义地址不误报。
 - [x] Key 缺失、无效、过期、无权限、限流、超时、DNS 和错误 endpoint。→ `configure` 失败矩阵（401/402/403/429/500/503、模型不存在、坏 JSON、挂起→request-timeout、127.0.0.1:9 连接拒绝、`.invalid` DNS），每条映射 `resolveAiConnectionFailureRecovery` 的主要修复方向。
 - [x] 模型不存在、模型列表为空、远端返回额外模型和能力未知。→ 失败矩阵 model-not-found；发现场景空列表（可恢复）、额外模型（候选不自动启用由 0088 契约与单测锁定）、`/models` 401 / 404。
-- [ ] 持久化加载超时、凭据文件权限失败、磁盘写入失败、跨窗口设置刷新。→ 跨窗口刷新已覆盖（`cross-window`：pet-chat 标签第二窗口 refresh 读到主窗口的新选模 + 原生凭据存在 + 从该窗口连接测试）；加载超时 / 权限失败 / 磁盘写入失败由 0084 bootstrap 单测与控制台降级测试覆盖，未在桌面 E2E 实机注入（记为部分覆盖，见未覆盖清单）。
+- [ ] 持久化加载超时、凭据文件权限失败、磁盘写入失败、跨窗口设置刷新。→ 跨窗口刷新已覆盖（`cross-window`：pet-chat 标签第二窗口 refresh 读到主窗口的新选模 + 原生凭据存在 + 从该窗口连接测试）；加载超时 / 读权限失败 / 磁盘写入失败已由故障注入动作实机覆盖（`fault-*`，macOS 16 动作全通过），其中凭据文件权限故障按注入边界不纳入（应用自愈，见报告）。
 - [x] 修改 Provider、endpoint、模型和 Key 后旧测试结果与旧凭据不会被误用。→ `configure`：重保存递增 testRevision 清除旧记录（unverified）、凭据轮换后旧 Key 被 fixture 拒绝（wrong-token 观察）、智谱套餐外模型不误用。
 - [x] 删除连接、删除凭据、备份 / 恢复和 suite 导入不泄漏 secret。→ `cleanup`（连接 + 凭据删除、refs 清空、原生存在性 false）；`backup`（pet-console 标签真实密封 / 恢复 / 提交，信封不含明文、恢复 ref 在两窗口存在性确认）；suite 导出排除凭据由 0085 既有测试锁定；编排层 secret 扫描（stdout + 隔离 HOME 内除 credentials.json 外全部文件）。
 - [x] IPC 不可读取完整凭据表；诊断和日志只含脱敏字段。→ `configure` IPC 探针（已移除批量命令不可调用、refs 列表无值、`backup_seal_credentials` 窗口边界拒绝）；静态边界测试（`ai-provider-runtime-boundary.test.ts`）继续守护命令面。
@@ -84,8 +85,15 @@ Related: ZP-2026-0023, ZP-2026-0069, ZP-2026-0113
 
 - 默认不在测试中使用真实 API Key、真实账单或真实用户数据。
 - 真实 Provider 验收若因限流不可用，必须记录为未验证，不能用 mock 结果冒充通过。
-- 若某平台无法提供完整桌面 E2E，发布说明中必须明确未覆盖平台和剩余风险（本门禁当前缺口：GUI 键盘自动化与实机故障注入；0129 已有双平台安装 / WebView 证据需按断言复用。官方发行支持范围按 ZP-2026-0112，不把 Linux 改列为官方安装包门禁）。
+- 若某平台无法提供完整桌面 E2E，发布说明中必须明确未覆盖平台和剩余风险（本门禁当前缺口：GUI 键盘自动化；Windows 故障注入回执待补跑；0129 已有双平台安装 / WebView 证据需按断言复用。官方发行支持范围按 ZP-2026-0112，不把 Linux 改列为官方安装包门禁）。
 - 本轮还包含严格 store 初读、首次写入 / AppData 初始化与同窗口写队列修复；如需回滚，按这些独立变更点及回归测试评估，不把缺失 reload 权限恢复为可发行状态。保留既有凭据安全修复和已退役的执行层边界，不得为重现历史回执恢复 native/genai 或放宽 secret 扫描。
+
+## 证据与回执（2026-10-26 故障注入轮）
+
+- macOS arm64 完整门禁 `npm run ops:ai-release-e2e` → `ALL CHECKS PASSED`：16 动作 439 项 renderer / native 检查（`configure` 238、`connection-entry` 44、`fault-load-timeout` 26、`restart` 22、`fault-settings-read-denied` 16、`model-pool-verify-chat` 15、`fault-settings-write-denied` 13、`fault-restart-consistent` 12、其余 6–9 项），107 项编排检查零失败，secret 扫描 22 文件 / 655,422 字节 / 0 泄漏 0 错误。回执 SHA-256 `cdf538ccc9c56249eb29b86ab230c36defe46a439cc2766745f5a373950e3d23`（基线提交 `65b5615`，workspace dirty）。持久脱敏摘要见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。
+- 新注入手段：`ops/e2e-ai-fault-injection.mjs`（隔离 profile 真实权限故障 + 注入自检 + 恢复自检）、`src/bootstrap/e2e-ai-persistence-fault.ts`（canonical store seam 的延迟 / 挂起，仅验收视图导入）。契约测试：`ops/e2e-ai-fault-injection.test.mjs` 6 例、`src/bootstrap/e2e-ai-persistence-fault.test.ts` 7 例，编排脚本契约新增故障动作顺序 / 手段映射 / release 门禁 / 跨动作断言与 fault env 透传用例。
+- 编排脚本新增能力：`--action` 子集可只跑故障组；注入后若自检未生效（如 root 运行）直接判失败而不放行；每个注入动作结束后恢复并再次自检，`meta.faultInjection` 记录 seam / file 两组注入的事实（不含路径以外的敏感信息）。
+- 失败回执也包含进程 stdout 尾部（脱敏），便于区分"结果帧未生成"与"动作内断言失败"。
 
 ## 证据与回执（2026-09-28）
 

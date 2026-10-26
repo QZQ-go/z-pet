@@ -15,7 +15,9 @@
 //   4. cross-window 主窗口改设置后 pet-chat 标签第二窗口 refresh 读到新状态。
 //   5. backup     pet-console 标签第二窗口执行凭据密封 / 恢复（脱敏摘要）。
 //   6. connection-entry 真实模型池进入聊天，指定非默认模型和双账号发送与重开。
-//   7. cleanup    删除全部 e2e 连接与本机凭据。
+//   7. fault-*     隔离 profile 故障注入（ZP-2026-0084）：加载超时 / 读权限失败 /
+//                  磁盘写入失败 → degraded → 重试 → 晚到恢复 → 重启一致。
+//   8. cleanup    删除全部 e2e 连接与本机凭据。
 //
 // 全程不使用真实网络、真实 Key 或真实账单；app stdout 与隔离 HOME 内除
 // credentials.json 外的文件都会做 secret 泄漏扫描。结果写入脱敏报告
@@ -32,6 +34,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { inspectAiReleaseRuntime } from "./ai-release-runtime.mjs";
 import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
+import {
+	applyAiSettingsFault,
+	clearAiSettingsFault,
+	findAiSettingsFile,
+	verifyAiSettingsFault,
+} from "./e2e-ai-fault-injection.mjs";
 import {
 	AI_LOOPBACK_FIXTURE_SECRET_TOKENS,
 	AI_LOOPBACK_FIXTURE_STALE_TOKEN,
@@ -61,8 +69,28 @@ const REPORT_ROOT = join(REPO_ROOT, "local", "e2e", "ai-release-e2e");
 /** 发行 E2E 的 app 动作顺序；fresh 必须先于 configure，restart 依赖 configure。 */
 export const AI_RELEASE_E2E_ACTIONS = [
 	"fresh", "model-pool-only-save", "model-pool-verify-chat", "model-pool-restart-delete", "model-pool-empty-readd",
-	"configure", "restart", "cross-window", "backup", "connection-entry", "cleanup",
+	"configure", "restart", "cross-window", "backup", "connection-entry",
+	// ZP-2026-0084 / ZP-2026-0093：隔离 profile 故障注入（降级 → 重试 → 晚到恢复 → 重启一致）。
+	"fault-seed", "fault-load-timeout", "fault-settings-read-denied", "fault-settings-write-denied", "fault-restart-consistent",
+	"cleanup",
 ];
+
+/**
+ * 真实文件系统注入：动作启动前把隔离 AppLocalData 的 `ai-settings.json`
+ * 改成不可读 / 不可写，动作结束后恢复。需要先由 `fault-seed` 建好该文件。
+ */
+export const AI_RELEASE_FAULT_FILE_INJECTIONS = {
+	"fault-settings-read-denied": "read-denied",
+	"fault-settings-write-denied": "write-denied",
+};
+
+/**
+ * 无文件系统手段的故障（加载超时）走验收视图的 seam 注入：首个 canonical 加载
+ * 永久挂起，只有重试能恢复。二级窗口另行使用 `load-timeout:<ms>` 走晚到恢复。
+ */
+export const AI_RELEASE_FAULT_SEAM_ENV = {
+	"fault-load-timeout": "load-hang",
+};
 
 export function createAiReleaseTemporaryDirectory(prefix, base = tmpdir()) {
 	return realpathSync(mkdtempSync(join(base, prefix)));
@@ -204,7 +232,7 @@ export function runE2eBinary(binary, action, e2eHome, fixtureOrigin, resultFile,
 		let stdout = "", stderr = "", bytes = 0, overflow = false, timedOut = false, settled = false, terminating = false;
 		const child = (options.spawnProcess ?? spawn)(binary, [], {
 			cwd: dirname(binary), stdio: ["ignore", "pipe", "pipe"],
-			env: createAiReleaseEnvironment(e2eHome, fixtureOrigin, action, resultFile),
+			env: { ...createAiReleaseEnvironment(e2eHome, fixtureOrigin, action, resultFile), ...(options.env ?? {}) },
 			detached: platform() !== "win32", windowsHide: true,
 		});
 		activeChildren.add(child);
@@ -458,6 +486,73 @@ export function createModelPoolObservationChecks(action, observations) {
 	];
 }
 
+/**
+ * ZP-2026-0084 / ZP-2026-0093：故障注入动作之间的交叉断言。
+ *
+ * renderer 已经逐条断言了降级 / 重试 / 晚到恢复 / 写失败；编排层在此独立核对
+ * facts：重启读回的身份必须与注入前 seed 完全一致，晚到恢复必须真的晚于超时，
+ * 写失败必须是原生 IO 错误且没有改变 canonical 记录数量。
+ */
+export function createFaultInjectionActionChecks(actionReports) {
+	const factsFor = (action) => actionReports.find((entry) => entry.action === action)?.facts ?? {};
+	const seed = factsFor("fault-seed");
+	const loadTimeout = factsFor("fault-load-timeout");
+	const readDenied = factsFor("fault-settings-read-denied");
+	const writeDenied = factsFor("fault-settings-write-denied");
+	const restart = factsFor("fault-restart-consistent");
+	const checks = [];
+	const present = (value) => typeof value === "string" && value.length > 0 && value !== "missing";
+
+	for (const key of ["configurationId", "credentialRef", "modelId"]) {
+		const expected = seed[key];
+		const actual = restart[key];
+		checks.push({
+			id: `fault:restart-identity:${key}`,
+			ok: present(expected) && expected === actual,
+			expected: expected ?? "missing",
+			actual: actual ?? "missing",
+		});
+	}
+	checks.push({
+		id: "fault:restart-keeps-selection",
+		ok: present(restart.configurationId) && restart.lastUsedConfigurationId === restart.configurationId
+			&& restart.defaultChatConfigurationId === restart.configurationId,
+		expected: restart.configurationId ?? "missing",
+		actual: `${restart.lastUsedConfigurationId ?? "missing"}/${restart.defaultChatConfigurationId ?? "missing"}`,
+	});
+	checks.push({
+		id: "fault:load-timeout-degraded-then-ready",
+		ok: loadTimeout.transitions === "degraded:timeout,ready" && (loadTimeout.attempts ?? 0) === 2,
+		expected: "degraded:timeout,ready with 2 attempts",
+		actual: `${loadTimeout.transitions ?? "missing"} / ${loadTimeout.attempts ?? 0}`,
+	});
+	checks.push({
+		id: "fault:load-timeout-late-recovery-beyond-timeout",
+		ok: (loadTimeout.lateRecoveryMs ?? -1) >= 2000,
+		expected: ">=2000",
+		actual: loadTimeout.lateRecoveryMs ?? -1,
+	});
+	checks.push({
+		id: "fault:read-denied-retry-stayed-degraded",
+		ok: readDenied.transitions === "degraded:load-failed" && readDenied.attempts === 2,
+		expected: "degraded:load-failed after 2 attempts",
+		actual: `${readDenied.transitions ?? "missing"} / ${readDenied.attempts ?? 0}`,
+	});
+	checks.push({
+		id: "fault:write-denied-native-io-error",
+		ok: /os error \d+|denied/i.test(String(writeDenied.writeError ?? "")),
+		expected: "native io error",
+		actual: writeDenied.writeError ?? "missing",
+	});
+	checks.push({
+		id: "fault:write-denied-kept-canonical-record-count",
+		ok: typeof seed.configurationCount === "number" && writeDenied.configurationCount === seed.configurationCount,
+		expected: seed.configurationCount ?? "missing",
+		actual: writeDenied.configurationCount ?? "missing",
+	});
+	return checks;
+}
+
 function renderMarkdownReport(report) {
 	const lines = [];
 	lines.push(`# AI 模型配置发行 E2E 报告（${report.meta.generatedAt}）`);
@@ -476,6 +571,12 @@ function renderMarkdownReport(report) {
 	lines.push("");
 	lines.push("- 随包 Pi SDK：" + report.meta.runtime.sdkVersion + "；Node：" + report.meta.runtime.node.version + "；协议：" + [report.meta.runtime.protocolVersion, report.meta.runtime.catalogProtocolVersion, report.meta.runtime.operationProtocolVersion].join("/"));
 	lines.push("- Secret 扫描：complete=" + report.secretScan.complete + "，文件=" + report.secretScan.filesScanned + "，字节=" + report.secretScan.bytesScanned + "；跳过项及工件 hash 见 JSON。");
+	if (report.meta.faultInjection) {
+		const injections = report.meta.faultInjection;
+		lines.push("- 故障注入：目标 " + injections.settingsFile
+			+ "；seam=" + (injections.seam.map((entry) => `${entry.action}:${entry.fault}`).join("、") || "无")
+			+ "；file=" + (injections.file.map((entry) => `${entry.action}:${entry.mode}(${entry.detail})`).join("、") || "无"));
+	}
 	lines.push("");
 	lines.push("## App 动作结果");
 	lines.push("");
@@ -556,6 +657,19 @@ async function main() {
 		? [join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), E2E_IDENTIFIER), join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), E2E_IDENTIFIER)]
 		: [join(homedir(), "Library", "Application Support", E2E_IDENTIFIER)];
 	if (externalData.some((directory) => existsSync(directory))) throw new Error("isolated identifier collision");
+	/**
+	 * canonical AI 设置文件的候选根目录：
+	 * - 隔离 HOME 下的 AppLocalData（macOS `Library/Application Support`，
+	 *   Windows `AppData/Local` 与 `AppData/Roaming`）——进程 HOME 被改写时的实际位置；
+	 * - `externalData`——若平台忽略 HOME（Windows known folder），文件会落到真实
+	 *   用户目录，注入必须同样命中。
+	 */
+	const appDataCandidates = (home) => platform() === "win32"
+		? [
+			join(home, "AppData", "Local", E2E_IDENTIFIER), join(home, "AppData", "Roaming", E2E_IDENTIFIER),
+			...externalData,
+		]
+		: [join(home, "Library", "Application Support", E2E_IDENTIFIER), ...externalData];
 	let binary, runtimeReceipt, secretScan;
 	let restored = false;
 	let e2eHome = null;
@@ -606,6 +720,9 @@ async function main() {
 	const allFixtureObservations = [];
 	let aborted = false;
 	const buildSnapshot = { commit: gitCommit(), workingTreeDirty: gitWorkingTreeDirty() };
+	/** 隔离 AppLocalData 里的 canonical AI 设置文件；由 fault-seed 建好后定位。 */
+	let faultTargetFile = null;
+	const faultInjections = [];
 
 	try {
 		if (!existsSync(DEBUG_BINARY)) {
@@ -647,7 +764,42 @@ async function main() {
 				? `${fixtureOrigin}?account-b=${encodeURIComponent(accountBOrigin)}`
 				: fixtureOrigin;
 			const resultFile = join(e2eHome, "result-" + action + ".json");
-			const runResult = await runE2eBinary(binary, action, e2eHome, actionFixtureOrigin, resultFile);
+			// ---- 真实文件系统故障注入（读 / 写权限） ----------------------
+			const injectionMode = AI_RELEASE_FAULT_FILE_INJECTIONS[action];
+			let activePreviousMode;
+			if (injectionMode) {
+				if (!faultTargetFile) {
+					assertCheck(orchestratorChecks, "fault:" + action + ":target-file", false, "located canonical ai-settings.json", "missing");
+					actionReports.push({ action, status: "skipped", checks: [], failedChecks: [{ id: action + ":fault-target", ok: false }] });
+					aborted = true;
+					continue;
+				}
+				const applied = applyAiSettingsFault(faultTargetFile, injectionMode);
+				assertCheck(orchestratorChecks, "fault:" + action + ":fs-injection-effective", applied.effective, true, applied.detail);
+				faultInjections.push({ action, mode: injectionMode, effective: applied.effective, detail: applied.detail });
+				activePreviousMode = applied.previousMode;
+				if (!applied.effective) {
+					// 注入无效（例如以 root 运行）时不能把"没注入"当成通过。
+					clearAiSettingsFault(faultTargetFile, { previousMode: applied.previousMode });
+					actionReports.push({ action, status: "skipped", checks: [], failedChecks: [{ id: action + ":fault-ineffective", ok: false }] });
+					aborted = true;
+					continue;
+				}
+			}
+			const seamFault = AI_RELEASE_FAULT_SEAM_ENV[action];
+			let runResult;
+			try {
+				runResult = await runE2eBinary(binary, action, e2eHome, actionFixtureOrigin, resultFile,
+					seamFault ? { env: { ZPET_AI_PERSISTENCE_E2E_FAULT: seamFault } } : {});
+			} finally {
+				if (injectionMode && faultTargetFile) {
+					clearAiSettingsFault(faultTargetFile, { previousMode: activePreviousMode });
+					// 恢复本身也要验证：一次没恢复干净的注入会污染后续动作。
+					const restored = verifyAiSettingsFault(faultTargetFile, injectionMode);
+					assertCheck(orchestratorChecks, "fault:" + action + ":fs-injection-cleared", restored.effective === false,
+						"read and write permitted again", restored.detail);
+				}
+			}
 			const { result: report, stdout, stderr } = runResult;
 			for (const [label, source] of [["A", fixture], ["B", accountBFixture]]) {
 				const coverage = source.observationCoverage();
@@ -662,7 +814,11 @@ async function main() {
 					expected: "matching complete result and clean exit", actual: { exitCode: runResult.exitCode, timedOut: runResult.timedOut, overflow: runResult.overflow, validChecks } }] });
 				log("action " + action + ": invalid-result (exit " + runResult.exitCode + ")");
 				if (stderr.trim()) log("action " + action + " stderr tail:\n" + stderr.slice(-3000));
-				actionReports.at(-1).facts = { stderrTail: redactFixtureSecrets(stderr.slice(-3000)) };
+				actionReports.at(-1).facts = {
+					stderrTail: redactFixtureSecrets(stderr.slice(-3000)),
+					stdoutTail: redactFixtureSecrets(stdout.slice(-3000)),
+					frames: runResult.frames?.length ?? 0,
+				};
 				aborted = true;
 				continue;
 			}
@@ -694,6 +850,14 @@ async function main() {
 
 			// ---- 编排层 fixture 观察 / secret 断言 -----------------------
 			const observations = fixture.observations();
+			// fault-seed 之后才能定位 canonical 设置文件（由该动作真实落盘）。
+			if (action === "fault-seed" && !aborted) {
+				const located = findAiSettingsFile(appDataCandidates(e2eHome));
+				assertCheck(orchestratorChecks, "fault:canonical-settings-file-located", Boolean(located.file), 1,
+					located.file ? "<isolated-app-local-data>/ai-settings.json" : located.error);
+				if (located.file) faultTargetFile = located.file;
+				else aborted = true;
+			}
 			allFixtureObservations.push(...observations.map((entry) => ({ action, ...(action === "connection-entry" ? { fixtureAccount: "A" } : {}), ...entry })));
 			for (const check of createModelPoolObservationChecks(action, observations)) {
 				assertCheck(orchestratorChecks, check.id, check.ok, check.expected, check.actual);
@@ -750,6 +914,11 @@ async function main() {
 			}
 		}
 
+		// ---- 故障注入的跨动作一致性（重启读回 / 晚到窗口 / 写失败） ------
+		for (const check of createFaultInjectionActionChecks(actionReports)) {
+			assertCheck(orchestratorChecks, check.id, check.ok, check.expected, check.actual);
+		}
+
 		// ---- secret 泄漏扫描 -------------------------------------------
 		// 逐一扫描 fixture 导出的全部合成 token：轮换场景里的“旧 Key”与
 		// “当前 Key”一样，都不能进入 stdout、报告或 credentials.json 之外的
@@ -787,6 +956,12 @@ async function main() {
 				renderer: "WebView（DComp 不在默认门禁内）",
 				/** 已扫描的合成 token 清单（只含 id，绝不写入值）。 */
 				secretsScanned: AI_LOOPBACK_FIXTURE_SECRET_TOKENS.map((secret) => secret.id),
+				/** 故障注入手段：seam = 验收视图注入，file = 隔离 profile 真实权限注入。 */
+				faultInjection: {
+					settingsFile: "<isolated-app-local-data>/ai-settings.json",
+					seam: Object.entries(AI_RELEASE_FAULT_SEAM_ENV).map(([action, fault]) => ({ action, fault, mechanism: "canonical-store-seam" })),
+					file: faultInjections,
+				},
 			},
 			outcome: "pending",
 			secretScan,
@@ -812,6 +987,11 @@ async function main() {
 					"跨窗口设置刷新（pet-chat 标签第二窗口 refresh，cross-window）",
 					"凭据密封 / 恢复（pet-console 标签第二窗口，脱敏摘要，backup）",
 					"真实模型池 -> 新 / 已有聊天窗口 -> 非默认模型无需选模 -> composer/native streaming 双 loopback 账号发送，旧历史保留与关闭重开（connection-entry）",
+					"隔离 profile 加载超时：canonical 加载挂起 → degraded(timeout) → 真实控制台只读失败表面（重试按钮、隐藏添加模型）→ 点击重试恢复 → 旧 attempt 晚到结果不覆盖已就绪实例（fault-load-timeout）",
+					"隔离 profile 晚到恢复：第二 pet-chat 窗口同一超时故障、不重试，靠晚到 ready 自行恢复并读到同一 canonical 记录（fault-load-timeout 二级窗口）",
+					"隔离 profile 读权限失败：真实 EACCES → degraded(load-failed)（非 timeout）→ 重试仍降级、控制台保持只读失败表面 → 第二 pet-chat 窗口同因降级（无主/从窗口双状态，fault-settings-read-denied）",
+					"隔离 profile 磁盘写入失败：canonical 文件只读 → 保存后 flush 抛原生 IO 错误 → 草稿保留在内存 → 磁盘重读后失败记录不存在、基线与计数不变（fault-settings-write-denied）",
+					"故障恢复后冷启动一致：读回与注入前相同的 configurationId / credentialRef / model 与选模，且失败的写入仍不存在（fault-restart-consistent）",
 					"删除连接与本机凭据（cleanup）",
 					"IPC 边界：批量明文命令不可调用、refs 列表无值、备份命令窗口边界（configure）",
 					"全部合成 token（当前 Key 与轮换旧 Key）不出现在 stdout / 报告 / credentials.json 之外的隔离文件（含 WebView 持久网页存储；唯一凭据文件排除见 secretScan.skipped）",
@@ -822,7 +1002,9 @@ async function main() {
 					"DComp 渲染模式（按仓库约定不作为默认发行门禁）",
 					"安装器（dmg / nsis）级安装→卸载→重装链路（本门禁使用隔离 debug 安装布局；macOS 为构建 .app，Windows 为独立暂存工件，均非安装器验收）",
 					"操作系统 Accessibility 层输入；connection-entry 经真实 DOM composer 触发发送与 native streaming",
-					"持久化加载超时 / 凭据文件权限失败 / 磁盘写入失败的实机注入（由单元与 bootstrap 测试覆盖，未在桌面 E2E 中注入）",
+					"加载超时以 canonical store seam 注入（真实 store + 生产状态机，延迟 / 挂起首个 attempt）；文件系统权限只能制造立即失败、无法制造慢加载",
+					"本机凭据文件（`~/.zpet/credentials.json`）的读 / 写权限故障未注入：Rust 侧在读写前会把目录 / 文件权限重设为 0700 / 0600，chmod 类注入会被应用自身治好，不能作为有效故障证据",
+					"崩溃 / 掉电导致的部分写入与文件损坏（非权限类磁盘故障）",
 				],
 			},
 		};

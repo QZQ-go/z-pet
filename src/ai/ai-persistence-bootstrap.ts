@@ -143,7 +143,14 @@ function resolveLegacyStorage(): Pick<Storage, "getItem" | "setItem"> | undefine
 	return storage;
 }
 
-function createDefaultCanonicalStores(): {
+/**
+ * 生产 canonical store 工厂（ZP-2026-0084）。
+ *
+ * 导出供隔离 E2E 的故障注入层复用它构造 **真实** store，再在同一 seam 上
+ * 注入延迟 / 挂起（`src/bootstrap/e2e-ai-persistence-fault.ts`）。导出本身
+ * 不改变默认行为：`bootstrapAiPersistence` 的缺省实现仍是本函数。
+ */
+export function createDefaultAiPersistenceStores(): {
 	settings: Promise<AiSettingsStore>;
 	credentials: Promise<AiCredentialStore>;
 } {
@@ -204,7 +211,7 @@ export function bootstrapAiPersistence(
 	const listeners = new Set<(outcome: AiPersistenceOutcome) => void>();
 	const settled = createDeferred<AiPersistenceOutcome>();
 	const ready = createDeferred<AiPersistenceReady>();
-	const createCanonicalStores = options.createCanonicalStores ?? createDefaultCanonicalStores;
+	const createCanonicalStores = options.createCanonicalStores ?? createDefaultAiPersistenceStores;
 	const timeoutMs = options.timeoutMs ?? AI_PERSISTENCE_BOOTSTRAP_TIMEOUT_MS;
 	let outcome: AiPersistenceOutcome | undefined;
 	let attempt = 0;

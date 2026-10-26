@@ -87,9 +87,11 @@ fn should_run_ai_persistence_e2e(identifier: &str) -> bool {
     let action = std::env::var("ZPET_AI_PERSISTENCE_E2E_ACTION").unwrap_or_default();
     // The native desktop-input preparation route is a debug-only test surface;
     // production bundles must never open an externally driven chat fixture.
+    // ZP-2026-0084 / ZP-2026-0093 的故障注入动作同样只属于 debug 验收面。
     if (action == "desktop-input"
         || action.starts_with("chat-recovery-")
-        || action.starts_with("pi-responses-"))
+        || action.starts_with("pi-responses-")
+        || action.starts_with("fault-"))
         && !cfg!(debug_assertions)
     {
         return false;
@@ -133,6 +135,12 @@ fn ai_persistence_e2e_url() -> Url {
     if cfg!(debug_assertions) {
         if let Ok(connection) = std::env::var("ZPET_HISTORY_E2E_CONNECTION") {
             query.push_str(&format!("&historyConnection={}", urlencode(&connection)));
+        }
+        // ZP-2026-0084 / ZP-2026-0093：故障注入只接受 debug 构建的显式参数。
+        // 数值本身是验收视图里的注入描述（如 `load-hang` / `load-timeout:2500`），
+        // 不是可执行配置；release 构建永不透传。
+        if let Ok(fault) = std::env::var("ZPET_AI_PERSISTENCE_E2E_FAULT") {
+            query.push_str(&format!("&fault={}", urlencode(&fault)));
         }
     }
 

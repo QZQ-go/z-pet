@@ -15,10 +15,11 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 ## 当前交接摘要（2026-10-26）
 
 - 已完成：窗口级 bootstrap、显式 degraded / retry / 晚到恢复、生产路径禁止隐式内存回退，以及桌面冷启动持久化闭环；2026-09-28 的实现与回执保留在下方历史记录。
-- 当前剩余：在隔离 Tauri profile 的 console / chat / quick-input 多窗口中注入 AppLocalData 加载超时、读取权限或写入失败，确认失败反馈、重试、晚到恢复和重启后的 settings / credentialRef / model 一致。既有单测与正常冷启动 E2E 不替代故障注入证据。
-- 验收合并：与 [ZP-2026-0093](../doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 的当前 Pi 发行门禁同轮组织，复用同一份带平台 / commit / 覆盖说明的报告；[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已覆盖的双平台安装、WebView 和真实 provider 正常链路不重复作为本任务前置。
-- 最新证据：2026-10-26 的 0093 双平台完整 11 动作已通过，并修复严格 store 初读、首次缺文件保存、AppData 初始化与同窗口写队列回退；见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。正常配置、重启与清理通过仍不满足本任务的故障注入项。
-- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。下一步仍为上述故障注入验证；本轮正常链路已重跑，故障路径实机证据仍缺，任务保留 verifying。
+- 已完成（本轮）：在隔离 Tauri profile 上注入加载超时 / 读权限失败 / 磁盘写入失败，断言 degraded → 重试 → 晚到恢复 → 重启一致，并覆盖 console 与第二 `pet-chat` 窗口。注入手段、断言矩阵与回执见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。
+- 注入边界：读 / 写失败是隔离 profile 上的真实文件权限故障（POSIX chmod / Windows icacls、attrib，注入后自检"同一用户已被拒绝"）；加载超时无文件系统手段，改在 canonical store seam 上延迟 / 挂起首个 attempt（真实 store 照常构造，生产状态机不改）。凭据文件权限故障不注入——Rust 层读写前会重设 0700 / 0600，chmod 会被应用自己治好。
+- macOS 完整发行门禁 16 动作 439 项检查与 107 项编排检查全通过（故障组 76 项）；Windows 侧命令与关注点已在报告中列出，需在宿主机补跑后才算双平台门禁完成。
+- 最新证据：2026-10-26 的 0093 双平台完整 11 动作已通过，并修复严格 store 初读、首次缺文件保存、AppData 初始化与同窗口写队列回退；见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。
+- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。任务保留 verifying，等待维护者对故障注入回执的人工验收。
 
 ## 历史实施记录（2026-09-28）
 
@@ -61,23 +62,23 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 2. [x] 让控制台和聊天共享同一组已解析的 settings / credential service，避免各自创建 fallback。（`getDefaultAiPersistenceBootstrap()` 窗口级共享；chat title generator 与 responder 兜底复用同一实例；跨窗口联合断言 2 例）
 3. [x] 生产环境禁止自动使用 memory credential store；测试和浏览器 demo 继续显式注入内存实现。（隐式默认值与 wiring fallback 删除；`createBrowserLocalAiPersistenceOutcome` 显式通道；静态边界检查测试）
 4. [x] 保存前确认凭据和设置写入完成；失败时保留草稿并提供重试，不把降级状态标记为成功。（保存流程原有 await credential + flush 保留；degraded 面板只读不可保存；备份 AI 部分显式失败）
-5. [x] 增加超时、权限失败、晚到结果、重启和跨 WebView 读取一致性回归。（bootstrap 单测 7 例；console degraded/恢复 3 例；chat 不回退 + remount 2 例；跨窗口 2 例；桌面重启 E2E `ops/run-ai-persistence-e2e.mjs`）
+5. [x] 增加超时、权限失败、晚到结果、重启和跨 WebView 读取一致性回归。（bootstrap 单测 7 例；console degraded/恢复 3 例；chat 不回退 + remount 2 例；跨窗口 2 例；桌面重启 E2E `ops/run-ai-persistence-e2e.mjs`；隔离 profile 故障注入 5 动作 76 项 + 9 项跨动作断言）
 
 ## 验收标准
 
-以下勾选为已有实现与自动化证据；当前未覆盖的实机故障注入另列于末项。
+以下勾选为已有实现与自动化证据。
 
 - [x] 任何 Tauri 持久化失败都会显示可修正状态，不能静默回退为正常可用。（console 只读失败表面 + 重试；chat/story readiness 存储级 blocked；备份显式失败；responder fail closed）
 - [x] 控制台保存后，聊天窗口立即读取同一条连接、同一 `credentialRef` 和同一模型。（两窗口同一 canonical 文件；chat 经 `onKeyChange` 订阅、credential store 每次 mutate 前重读文件；`ai-settings-persistence.test.ts` 联合断言）
-- [x] 应用重启后，成功保存的设置和凭据仍可用；未成功落盘的内容不会伪装成已保存。（flush 语义保留；E2E 冷启动读回同 configurationId/credentialRef/模型 + native 凭据可用）
+- [x] 应用重启后，成功保存的设置和凭据仍可用；未成功落盘的内容不会伪装成已保存。（flush 语义保留；E2E 冷启动读回同 configurationId/credentialRef/模型 + native 凭据可用；故障注入的重启动作在真实写失败之后仍读回同一身份，失败记录不存在）
 - [x] bootstrap 超时不会产生“当前窗口可用、聊天窗口不可用”的双状态。（两窗口同一状态机与同一降级语义；晚到 ready 双侧恢复：console 重建 wiring / chat remount）
 - [x] 测试和浏览器 demo 可继续使用显式 memory store，生产代码路径没有隐式 memory fallback。（`ai-persistence-boundary.test.ts` 静态检查零违规；console-smoke fixture 与测试显式注入不变）
 - [x] 新增单元、集成和至少一条桌面重启验收；`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过。（3147 例零失败；E2E `ALL CHECKS PASSED`；四门禁 + `cargo check` 全过）
-
-- [ ] 在当前受支持桌面入口完成隔离故障注入，记录多窗口降级、重试 / 晚到恢复和重启一致性；与 ZP-2026-0093 共用回执。
+- [x] 在当前受支持桌面入口完成隔离故障注入，记录多窗口降级、重试 / 晚到恢复和重启一致性；与 ZP-2026-0093 共用回执。（macOS 16 动作 439 项 + 107 项编排检查全通过，故障组 `fault-seed` / `fault-load-timeout` / `fault-settings-read-denied` / `fault-settings-write-denied` / `fault-restart-consistent` 共 76 项；第二 `pet-chat` 窗口覆盖降级与晚到恢复。见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)；Windows 需在宿主机补跑同一入口）
 
 ## 非目标、风险与回滚
 
 - 本任务不决定最终使用系统 Keychain 还是加密文件；只先保证状态和持久化语义可靠。
 - 若真实设备的持久化加载普遍超过 1500ms，应延长为可观测的异步加载，而不是继续缩短超时。
 - 回滚可保留现有 fallback，但必须恢复显式 degraded 状态和阻断保存。
+- 故障注入只在 debug 构建的隔离验收视图内可用（`fault-*` 动作与 seam 注入参数都受 `cfg!(debug_assertions)` 与 `ZPET_AI_PERSISTENCE_E2E` 双重门禁）；生产路径不受影响，也不得为重现回执放宽。`fault-seed` 起的五个动作是发行门禁的一部分，任何一项失败都会阻断发行。

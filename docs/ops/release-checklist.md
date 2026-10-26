@@ -48,7 +48,8 @@ npm run release:manifests -- \
    npm run ops:ai-release-e2e
    ```
 
-   - 在每次运行唯一的隔离 identifier + 隔离 HOME 下，结合仅监听 `127.0.0.1` 的 loopback provider fixture（动态端口，无真实网络 / Key / 账单）运行核心六组动作（完整运行还包含模型池四阶段与 connection-entry）：`fresh → configure → restart → cross-window → backup → cleanup`。
+   - 在每次运行唯一的隔离 identifier + 隔离 HOME 下，结合仅监听 `127.0.0.1` 的 loopback provider fixture（动态端口，无真实网络 / Key / 账单）运行核心六组动作（完整运行还包含模型池四阶段、connection-entry 与五个故障注入动作）：`fresh → configure → restart → cross-window → backup → cleanup`。
+   - 故障注入（ZP-2026-0084）是同一入口的一部分：`fault-seed → fault-load-timeout → fault-settings-read-denied → fault-settings-write-denied → fault-restart-consistent`。读 / 写失败是隔离 profile 上的真实文件权限故障（POSIX chmod / Windows icacls、attrib），注入后必须自检"同一用户已被拒绝"，无效注入（如 root 运行）直接判失败；加载超时无文件系统手段，改在 canonical store seam 上延迟 / 挂起首个 attempt。断言覆盖 degraded → 重试 → 晚到恢复 → 冷启动一致，以及写失败必须抛原生 IO 错误且不落盘。凭据文件权限故障不注入（Rust 层读写前会重设 0700 / 0600，chmod 会被应用自己治好）。
    - macOS Apple Silicon 与 Windows x64 各跑一次当前工件；先校验随包 Node / Pi manifest、全部文件哈希和真实 worker ready。系统 Node、自定义运行时覆盖和源码资源回退不能作为通过证据。
    - 任何动作内的检查失败、回执缺失 / 格式错误、进程异常、编排层 fixture / secret 断言失败或扫描不完整，脚本以非零码退出并输出 `release gate must block`；此时不得打 tag、不得发布安装包。
    - 通过后把脱敏报告（`local/e2e/ai-release-e2e/<timestamp>/report.md`）的关键结论摘录进发布说明草稿：平台、版本 / commit、入口命令、通过的动作与检查数、未覆盖平台与剩余风险。原始报告与截图不入 Git；持久脱敏摘要可按 material 规则入库。
