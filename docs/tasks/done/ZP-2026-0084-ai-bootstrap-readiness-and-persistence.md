@@ -17,9 +17,10 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 - 已完成：窗口级 bootstrap、显式 degraded / retry / 晚到恢复、生产路径禁止隐式内存回退，以及桌面冷启动持久化闭环；2026-09-28 的实现与回执保留在下方历史记录。
 - 已完成（本轮）：在隔离 Tauri profile 上注入加载超时 / 读权限失败 / 磁盘写入失败，断言 degraded → 重试 → 晚到恢复 → 重启一致，并覆盖 console 与第二 `pet-chat` 窗口。注入手段、断言矩阵与回执见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。
 - 注入边界：读 / 写失败是隔离 profile 上的真实文件权限故障（POSIX chmod / Windows icacls、attrib，注入后自检"同一用户已被拒绝"）；加载超时无文件系统手段，改在 canonical store seam 上延迟 / 挂起首个 attempt（真实 store 照常构造，生产状态机不改）。凭据文件权限故障不注入——Rust 层读写前会重设 0700 / 0600，chmod 会被应用自己治好。
-- macOS 与 Windows x64 完整发行门禁各跑一次 16 动作，均为 439 项检查与 107 项编排检查全通过（故障组 76 项）；Windows 回执来自干净提交 `fa7adfab`，注入走真实 `icacls /deny` 与 `attrib +R`，写失败为原生 `os error 5`。双平台门禁已完成，剩余为维护者人工验收。
+- macOS 与 Windows x64 完整发行门禁各跑一次 16 动作，均为 439 项检查与 107 项编排检查全通过（故障组 76 项）；Windows 回执来自干净提交 `fa7adfab`，注入走真实 `icacls /deny` 与 `attrib +R`，写失败为原生 `os error 5`。
 - 最新证据：2026-10-26 的 0093 双平台完整 11 动作已通过，并修复严格 store 初读、首次缺文件保存、AppData 初始化与同窗口写队列回退；见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。
-- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。验收项已全部满足，故障注入回执于 2026-10-26 由维护者通过 [ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 一并接受；本任务自身的人工验收签收仍单独保留。
+- 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。
+- 维护者于 2026-10-26 接受本任务交付（与 [ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 共用同一份故障注入回执），验收项全部满足，任务收尾。
 
 ## 历史实施记录（2026-09-28）
 
@@ -82,3 +83,10 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 - 若真实设备的持久化加载普遍超过 1500ms，应延长为可观测的异步加载，而不是继续缩短超时。
 - 回滚可保留现有 fallback，但必须恢复显式 degraded 状态和阻断保存。
 - 故障注入只在 debug 构建的隔离验收视图内可用（`fault-*` 动作与 seam 注入参数都受 `cfg!(debug_assertions)` 与 `ZPET_AI_PERSISTENCE_E2E` 双重门禁）；生产路径不受影响，也不得为重现回执放宽。`fault-seed` 起的五个动作是发行门禁的一部分，任何一项失败都会阻断发行。
+
+## 收尾记录（2026-10-26）
+
+- 验收证据：macOS arm64 与 Windows x64 各 16 动作 439 项 + 107 项编排检查全通过（故障组 76 项），Windows 回执为干净提交 `fa7adfab` 构建，secret 扫描 0 泄漏；摘要见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。
+- 维护者 qzq 于 2026-10-26 接受交付，并在同一轮签收共用的故障注入回执；本任务验收项全部满足。
+- 未纳入本任务的：加密存储 / 系统钥匙串（由 [ZP-2026-0085](./ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 裁决为不使用，后续归 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)）、崩溃 / 掉电导致的部分写入（已知残余风险，未覆盖）。
+- 后续：正式发行按 [release-checklist](../../ops/release-checklist.md)；`fault-*` 五个动作继续作为发行硬门禁的一部分。
