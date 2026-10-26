@@ -19,6 +19,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0112](./doing/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-26 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-25 |
 | [ZP-2026-0141](./doing/ZP-2026-0141-persona-example-lines-content-rework.md) | 示例台词内容重做与打包源字段对齐 | 2026-10-24 |
@@ -33,12 +34,6 @@
 | [ZP-2026-0151](./ready/ZP-2026-0151-audit-confirmed-code-defects.md) | 架构审查七项确定代码缺陷修复 | 2026-10-24 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-12 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
-
-## blocked
-
-| ID | 任务 | 更新 |
-| --- | --- | --- |
-| [ZP-2026-0112](./blocked/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-26 |
 
 ## proposed
 

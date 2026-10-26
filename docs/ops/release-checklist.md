@@ -41,7 +41,7 @@ npm run release:verify-feed -- \
 - 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。
 - 在受控环境按固定 commit 完成 macOS Apple Silicon 与 Windows x64 构建，并保留构建日志、版本、架构和产物文件名。Windows 构建不依赖已下线的 CI runner。
 - 首版官方渠道为 macOS `.app` / `.dmg` 与 Windows NSIS `.exe`；不上传 MSI，不承诺 Linux 官方更新。macOS 使用 ad-hoc 签名，Windows 不做 Authenticode 签名；这些平台签名边界不能替代 updater `.sig` 硬门禁。
-- 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致；私钥、密码和上传凭据只能从 qzq 控制的 CI secret 或受控发布环境取用，工作区、构建产物和发布说明不得出现私钥或密码。当前受控环境为 qzq 本机 `~/.config/z-pet-release/updater/`（仓库外，目录 0700、密钥与密码 0600），加密备份位于 NAS `/home/qzq/backups/z-pet-release/` 并于 2026-10-26 完成恢复演练；归档口令仍需另存到 qzq 密码管理器，CI secret 未配置（正式发布为手工流程，不依赖 CI 签名）。
+- 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致；私钥、密码和上传凭据只能从 qzq 控制的 CI secret 或受控发布环境取用，工作区、构建产物和发布说明不得出现私钥或密码。当前受控环境为 qzq 本机 `~/.config/z-pet-release/updater/`（仓库外，目录 0700、密钥与密码 0600）；NAS 权限副本位于 `/home/qzq/backups/z-pet-release/`（目录 0700、文件 0600，`MANIFEST.sha256` 校验，2026-10-26 完成恢复演练）。该副本与私钥同目录保存口令，信任边界即 Mac 与 NAS 两台机器；不要把该目录纳入云同步或对外分享。CI secret 未配置，手工发布流程不依赖 CI 签名。
 - 该 gate 强制使用 HTTPS，拒绝 MSI，并生成 `github/latest.json`、`gitea/latest.json` 与 `artifacts.sha256.json`。先核对 SHA-256 后把同一份 artifact 和对应签名上传到两个源；确认两个源资产齐全、版本相同且签名一致后，分别发布对应的 `latest.json`。缺包、缺签名、镜像不同步或校验不一致时不得推进任一源清单。
 
 ### 客户端和真实包验收

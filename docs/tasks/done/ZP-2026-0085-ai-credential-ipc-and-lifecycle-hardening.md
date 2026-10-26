@@ -26,7 +26,7 @@ Related: ZP-2026-0057, ZP-2026-0036
 1. **默认凭据后端（接受）**：不使用系统钥匙串 / Credential Manager / Secret Service，继续以本机文件保存。理由：Linux 无 Secret Service 环境会直接不可用，无确认的批量迁移违反可回滚约束。当前结论与本文件、[credential boundary](../../architecture/ai/ai-credential-boundary.done.md) 的既有记录一致。
 2. **Windows 风险文案（接受）**：保留 `windows-user-profile-acl-plaintext-risk` 提示，明示"用户目录 ACL + 明文文件"，不声称加密隔离。实测证据见第 4 条。
 3. **`pet-lab` mutation 白名单（接受）**：`pet-lab` 仅可保存 / 删除经白名单校验的单项凭据，用于 hatch provider 账号，**不进 resolve 白名单**，不能读回明文。窗口组合测试 `credential_commands_authorize_only_intended_windows` 锁定该边界。
-4. **Linux 权限负例（关闭）**：维护者认定 Linux 为**不支持平台**，不设 Linux 目录 / 文件权限门禁，也不再要求实机负例。官方发行平台范围按 [ZP-2026-0112](../blocked/ZP-2026-0112-desktop-release-and-update-strategy.md)。
+4. **Linux 权限负例（关闭）**：维护者认定 Linux 为**不支持平台**，不设 Linux 目录 / 文件权限门禁，也不再要求实机负例。官方发行平台范围按 [ZP-2026-0112](../doing/ZP-2026-0112-desktop-release-and-update-strategy.md)。
 
 ### Windows ACL 与存储策略实测（2026-10-26，Windows 10.0.26300 x64）
 
@@ -106,4 +106,4 @@ Related: ZP-2026-0057, ZP-2026-0036
 - 安全裁决：维护者 qzq 于 2026-10-26 接受三项边界（文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单），并把 Linux 明确为不支持平台、关闭其权限负例。
 - 验收证据：Windows `icacls` ACL 实测（用户目录与凭据文件均只含 SYSTEM / Administrators / 当前用户，无 `Everyone` / `Users`）、应用侧 Windows 策略与风险提示取值、既有窗口边界与脱敏静态防线测试保留通过；详见「维护者安全裁决与平台实测（2026-10-26）」。
 - 未纳入：不在真实凭据文件上做 `icacls /deny` 注入（会破坏用户既有 ACL，应用不会重设 Windows ACL）；该边界已如实记录，不以推测替代实测。
-- 后续：[ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接 typed secret、系统存储后端、显式迁移与 OAuth；正式发行范围按 [ZP-2026-0112](../blocked/ZP-2026-0112-desktop-release-and-update-strategy.md)。
+- 后续：[ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接 typed secret、系统存储后端、显式迁移与 OAuth；正式发行范围按 [ZP-2026-0112](../doing/ZP-2026-0112-desktop-release-and-update-strategy.md)。

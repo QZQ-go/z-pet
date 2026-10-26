@@ -25,12 +25,12 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-26 复核：已补静态 fixture 层（本地清单契约校验 + 真实 minisign 签名/下载判定 fixture），覆盖版本矩阵、坏签名、失效 JSON、持续低速和镜像不同步的判定逻辑；仍缺 socket 级取消回收、真实切源循环和双平台真实包验收，任务保持 blocked。同日核实两点：`requireSignedVersion` 是 updater plugin 2.13.2 认可的配置键（camelCase），当前配置未开启；该开关依赖 CLI 把 `version:` 写进签名 trusted comment，本机 `@tauri-apps/cli` 2.10.1 是否已具备该行为未验证，不能在出包前直接开启。
 
-2026-10-26 续：签名基线与版本号已推进。仓库从未发布过 tag / Release，GitHub 源 `QZQ/z-pet` 与 Gitea 匿名访问均无可用发行，因此轮换 keypair 不影响任何已安装用户；已重新生成带密码的 updater keypair、替换 `tauri.conf.json` 公钥，并把版本基线统一为 `0.2.0`。CI secret 与恢复备份仍未落实，任务保持 blocked。
+2026-10-26 续：签名基线与版本号已推进。仓库从未发布过 tag / Release，GitHub 源 `QZQ/z-pet` 与 Gitea 匿名访问均无可用发行，因此轮换 keypair 不影响任何已安装用户；已重新生成带密码的 updater keypair、替换 `tauri.conf.json` 公钥，并把版本基线统一为 `0.2.0`。NAS 权限副本备份与恢复演练完成，CI secret 未配置但正式发布为手工流程、不依赖 CI。外部阻塞清零，任务转入 doing，下一步产出双平台签名包。
 
-- 当前阻塞：归档口令尚未托管到 Mac 与 NAS 之外的密码管理器（灾难恢复单点），以及尚未产出可用于真实更新验收的双平台签名包。签名材料本身已就绪：受控环境为 qzq 本机目录，加密备份已在 NAS 完成并通过恢复演练。
+- 当前状态：签名材料、备份与恢复演练已就绪；剩余为受控构建 macOS / Windows 签名包并完成真实安装 / 应用内更新 / 重启 / 数据连续性验收。公开发布仍需维护者手工决定，不由提交或 tag 触发。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
-- 解除条件：① qzq 把归档口令写入密码管理器或纸质保险位置并回执；② 产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。静态 fixture 判定层已完成；真实 socket 取消回收与切源循环随真实包一并验证，不自动创建或发布正式 Release。
-- 独立可推进项：静态 fixture 判定层已于 2026-10-26 完成（见下节）；socket 级取消回收与真实切源循环仍需真实或本机环回包，未执行。
+- 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。静态 fixture 判定层已完成；真实 socket 取消回收与切源循环随真实包一并验证。
+- 独立可推进项：静态 fixture 判定层已于 2026-10-26 完成（见下节）；下一步是本机 macOS 构建与 Windows 主机 NSIS 构建。
 - 复查：责任人 qzq，**2026-11-01** 核对签名条件和剩余验收安排；该日期是记录复查点，不是交付承诺，也未创建自动提醒。下方未勾选项保留，按“已实现 / 待证据”的边界复核后再勾选。
 
 ## 静态 fixture 验收（2026-10-26）
@@ -50,12 +50,12 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 新 keypair：minisign 带密码 keypair，公钥文件 SHA-256 `b46fa6ac78ef59fb4598ecc59ca61c6288fca839e139ab8dd5974cd3ff95567d`，key id 前缀 `RWTI5go6En5K2m1dSuP5uFCf`；公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`（base64 编码的 minisign 公钥文本），并由 `embedded_config_points_at_the_shipping_public_key` 断言可被 `minisign_verify` 解码。私钥与密码只保存在 qzq 受控本机目录 `~/.config/z-pet-release/updater/`（`updater.key`、`updater.key.password` 权限 0600，目录 0700），未进入仓库、提交或文档。
 - 已实测：用密码可签名、错误密码被拒绝、`minisign -V` 可验证签名；密码为 48 位随机字母数字，未出现在任何提交、日志或本任务正文。
 - 版本基线：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src-tauri/tauri.conf.json` 统一为 `0.2.0`。`0.1.0` 从未对外发布，bump 后避免与任何历史工件混淆；静态 fixture 与发行清单样例同样以 `0.2.0` 为公告版本。
-- 加密备份与恢复演练（2026-10-26）：NAS `/home/qzq/backups/z-pet-release/z-pet-updater-keys-2026-10-26.tar.gz.enc`（目录 0700、文件 0600、已剥离扩展 ACL），AES-256-CBC + PBKDF2-SHA256 300000 轮，归档口令即密钥口令；归档 SHA-256 `41f059b45b756d4222e79e938df1447b6c017089bc5ea6a897ef84edcdcd0014`，NAS 侧与取回后校验一致。恢复演练：从 NAS 取回归档 → 解密 → `updater.key` / `updater.pub` / `updater.key.password` 与在役文件逐字节一致 → 用恢复出的私钥签探针并由 `tauri.conf.json` 公钥验签通过；错误口令解密被拒绝。
-- 仍缺：归档口令须另存到 Mac 与 NAS 之外（qzq 密码管理器或纸质保险位置）。当前口令只在本机 `~/.config/z-pet-release/updater/updater.key.password`，Mac 与 NAS 同时失效时归档不可恢复。
+- NAS 备份与恢复演练（2026-10-26）：备份位于 NAS `/home/qzq/backups/z-pet-release/`，含 `updater.key`、`updater.key.password`、`updater.pub`、`MANIFEST.sha256` 与 `RESTORE.md`；目录 0700、文件 0600、已剥离扩展 ACL，`sha256sum -c` 通过。恢复演练：从 NAS 取回三份材料 → 与在役文件逐字节一致 → 恢复私钥签探针并由 `tauri.conf.json` 公钥验签通过。
+- 备份安全边界（2026-10-26 维护者取舍）：私钥与口令放在同一目录，因为当前没有 Mac / NAS 之外的密码托管位置；能读到该目录即可签名，信任边界收在“这两台机器”上。已知代价：家目录经 SMB `personal_folder` 以 qzq 身份可读同一路径；磁盘被物理取走且卷未加密时可读出密钥；Mac 与 NAS 同时损坏没有第三份，只能重新生成 keypair（当前无已发布版本，代价可接受；正式发版后必须补异地离线副本）。原 AES 归档需要一份无处可存的口令，已于同日替换为上述权限副本并删除。
 
 ## 已确认的前置决策
 
-- 2026-10-09，qzq 确认 updater 签名密钥保管安排：qzq 为长期保管责任人；CI 保存私钥及密码的保密配置，用于自动签署发布产物；另在 qzq 控制的安全位置保留恢复备份。2026-10-10 已在受控本机生成带密码的 keypair，公钥已写入应用配置，私钥未入仓库；CI secret 和 qzq 安全恢复备份仍待落实。2026-10-26 已重新生成 keypair 并替换公钥；旧钥未用于任何发行，见「签名密钥轮换与版本基线」。
+- 2026-10-09，qzq 确认 updater 签名密钥保管安排：qzq 为长期保管责任人；CI 保存私钥及密码的保密配置，用于自动签署发布产物；另在 qzq 控制的安全位置保留恢复备份。2026-10-10 已在受控本机生成带密码的 keypair，公钥已写入应用配置，私钥未入仓库；CI secret 和 qzq 安全恢复备份仍待落实。2026-10-26 已重新生成 keypair 并替换公钥，恢复备份落到 NAS 权限副本并完成演练；旧钥未用于任何发行，见「签名密钥轮换与版本基线」。
 - 2026-10-09，qzq 选择 GitHub Release 与自建 Gitea 双源托管，GitHub 优先，不可达或持续低速时自动切到 Gitea。预期首版用户较少，自建服务器标称带宽 5M（按 5 Mbps 估算，尚未实测）。同版本、同平台两端复用同一次构建和签名的产物，包内容与签名一致，清单中的下载 URL 可各自指向本源。具体 endpoint 和低速判断参数在实施时落实；本次未创建远端 Release 或配置发布凭据。
 - 2026-10-09，qzq 确认官方发行仅做 stable、macOS 与 Windows；Linux 留给感兴趣者自行打包，不提供官方 Linux 包、更新 feed 或实机更新验收承诺，beta 不在本任务范围内。
 - 2026-10-09，qzq 确认全部正式 Release 手工发布，Windows 持续采用手工构建 / 发布路径，不要求恢复 Windows CI runner。维护者选择版本与 commit，并人工决定何时发布；脚本可辅助打包、签名、生成清单和校验，push、合并或 tag 事件不得自动创建正式 Release、上传正式资产或推进更新清单。此前 CI 保密配置的安排保留用于人工触发的签名步骤；手工构建也可由 qzq 在受控发布环境中取用私钥，长期保管和恢复责任不变。

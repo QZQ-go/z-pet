@@ -8,7 +8,7 @@ Updated: 2026-10-24
 Scope: ai-settings-persistence, preferences-mutations, quick-input-context, import-recovery, backup-cas, updater-download
 Source: 用户要求从 2026-10-24 架构审查优先七项中提取无需产品取舍的代码错误，交由 Agent 修复
 Depends-On: -
-Related: docs/material/reports/architecture-health-audit-2026-10-24.md, docs/tasks/done/ZP-2026-0109-architecture-health-convergence-roadmap.md, docs/tasks/done/ZP-2026-0139-ai-settings-external-write-acceptance.md, docs/tasks/done/ZP-2026-0148-headless-zpet-importer.md, docs/tasks/blocked/ZP-2026-0112-desktop-release-and-update-strategy.md
+Related: docs/material/reports/architecture-health-audit-2026-10-24.md, docs/tasks/done/ZP-2026-0109-architecture-health-convergence-roadmap.md, docs/tasks/done/ZP-2026-0139-ai-settings-external-write-acceptance.md, docs/tasks/done/ZP-2026-0148-headless-zpet-importer.md, docs/tasks/doing/ZP-2026-0112-desktop-release-and-update-strategy.md
 
 # 架构审查七项确定代码缺陷修复
 
@@ -176,7 +176,7 @@ Related: docs/material/reports/architecture-health-audit-2026-10-24.md, docs/tas
 - [ ] 主源失败 → 镜像请求失败 / 中途失败，也在有界时间内完成错误状态；snapshot / check 等 manager 读写仍可返回，后续重试可执行。
 - [ ] 回归不是另写一个等价 mutex 小例子，也不是断言源码含 `drop`；测试应能让修复前的生产路径稳定失败。
 
-关联：[ZP-2026-0112](../blocked/ZP-2026-0112-desktop-release-and-update-strategy.md)。N1 是该任务的局部验收阻断；此项通过不代表真实发行 / 双平台安装验收完成，不自动将 0112 移入 `done/`。
+关联：[ZP-2026-0112](../doing/ZP-2026-0112-desktop-release-and-update-strategy.md)。N1 是该任务的局部验收阻断；此项通过不代表真实发行 / 双平台安装验收完成，不自动将 0112 移入 `done/`。
 
 ## 实施与统一验收
 

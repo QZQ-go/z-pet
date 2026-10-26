@@ -14,7 +14,7 @@ Related: docs/architecture/ai/pi-execution-layer.done.md
 
 2026-10-25 收尾复核：后续 [ZP-2026-0129](ZP-2026-0129-ai-upstream-runtime-convergence.md) 已完成集成基线门禁和平台补验。macOS 的退役后 WebView、随包运行时 15 项自检、安装包内真实 provider 回执见 [macOS 报告](../../material/reports/pi-macos-post-retirement-acceptance-2026-10-21.md)；Windows 的 NSIS / 私有 Node 见 [安装验收](../../material/reports/pi-windows-x64-acceptance-2026-10-21.md)，WebView 三进程链路和已安装包内真实 provider 分别见 [WebView 报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)、[真实聊天报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)。这些后续证据补齐原升级任务的合入基线、Windows 包和 provider 等待项，任务据此移入 done；不改写 10 月 18 日原升级分支的失败记录。
 
-本轮只核对现有代码、精确 SDK 版本和既有报告，没有重跑上述桌面 / 真网验收。正式发行签名与应用内更新仍由 [ZP-2026-0112](../blocked/ZP-2026-0112-desktop-release-and-update-strategy.md) 承接，不由 SDK 升级收尾自动批准。
+本轮只核对现有代码、精确 SDK 版本和既有报告，没有重跑上述桌面 / 真网验收。正式发行签名与应用内更新仍由 [ZP-2026-0112](../doing/ZP-2026-0112-desktop-release-and-update-strategy.md) 承接，不由 SDK 升级收尾自动批准。
 
 ## 验收标准
 
