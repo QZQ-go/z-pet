@@ -27,9 +27,9 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-26 续：签名基线与版本号已推进。仓库从未发布过 tag / Release，GitHub 源 `QZQ/z-pet` 与 Gitea 匿名访问均无可用发行，因此轮换 keypair 不影响任何已安装用户；已重新生成带密码的 updater keypair、替换 `tauri.conf.json` 公钥，并把版本基线统一为 `0.2.0`。CI secret 与恢复备份仍未落实，任务保持 blocked。
 
-- 当前阻塞：CI 保密配置或 qzq 受控发布环境取用 updater 私钥 / 密码，以及 qzq 安全恢复备份的确认记录。密钥保管方案已于 2026-10-09 确认，本轮不重新要求产品决策，不读取或迁移秘密。
+- 当前阻塞：归档口令尚未托管到 Mac 与 NAS 之外的密码管理器（灾难恢复单点），以及尚未产出可用于真实更新验收的双平台签名包。签名材料本身已就绪：受控环境为 qzq 本机目录，加密备份已在 NAS 完成并通过恢复演练。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
-- 解除条件：qzq 提供受控签名环境可用、恢复备份已保留的脱敏确认，并明确用于验收的版本 / 双源资产位置；随后继续静态 fixture 与真实 macOS / Windows 更新链路，不自动创建或发布正式 Release。
+- 解除条件：① qzq 把归档口令写入密码管理器或纸质保险位置并回执；② 产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。静态 fixture 判定层已完成；真实 socket 取消回收与切源循环随真实包一并验证，不自动创建或发布正式 Release。
 - 独立可推进项：静态 fixture 判定层已于 2026-10-26 完成（见下节）；socket 级取消回收与真实切源循环仍需真实或本机环回包，未执行。
 - 复查：责任人 qzq，**2026-11-01** 核对签名条件和剩余验收安排；该日期是记录复查点，不是交付承诺，也未创建自动提醒。下方未勾选项保留，按“已实现 / 待证据”的边界复核后再勾选。
 
@@ -50,7 +50,8 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 新 keypair：minisign 带密码 keypair，公钥文件 SHA-256 `b46fa6ac78ef59fb4598ecc59ca61c6288fca839e139ab8dd5974cd3ff95567d`，key id 前缀 `RWTI5go6En5K2m1dSuP5uFCf`；公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`（base64 编码的 minisign 公钥文本），并由 `embedded_config_points_at_the_shipping_public_key` 断言可被 `minisign_verify` 解码。私钥与密码只保存在 qzq 受控本机目录 `~/.config/z-pet-release/updater/`（`updater.key`、`updater.key.password` 权限 0600，目录 0700），未进入仓库、提交或文档。
 - 已实测：用密码可签名、错误密码被拒绝、`minisign -V` 可验证签名；密码为 48 位随机字母数字，未出现在任何提交、日志或本任务正文。
 - 版本基线：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src-tauri/tauri.conf.json` 统一为 `0.2.0`。`0.1.0` 从未对外发布，bump 后避免与任何历史工件混淆；静态 fixture 与发行清单样例同样以 `0.2.0` 为公告版本。
-- 仍缺：CI secret / 发布环境取用记录，以及 qzq 完成安全恢复备份的回执（把 `~/.config/z-pet-release/updater/` 复制到受控加密介质或密码管理器，并确认可还原）。备份回执到位前，解除条件不成立。
+- 加密备份与恢复演练（2026-10-26）：NAS `/home/qzq/backups/z-pet-release/z-pet-updater-keys-2026-10-26.tar.gz.enc`（目录 0700、文件 0600、已剥离扩展 ACL），AES-256-CBC + PBKDF2-SHA256 300000 轮，归档口令即密钥口令；归档 SHA-256 `41f059b45b756d4222e79e938df1447b6c017089bc5ea6a897ef84edcdcd0014`，NAS 侧与取回后校验一致。恢复演练：从 NAS 取回归档 → 解密 → `updater.key` / `updater.pub` / `updater.key.password` 与在役文件逐字节一致 → 用恢复出的私钥签探针并由 `tauri.conf.json` 公钥验签通过；错误口令解密被拒绝。
+- 仍缺：归档口令须另存到 Mac 与 NAS 之外（qzq 密码管理器或纸质保险位置）。当前口令只在本机 `~/.config/z-pet-release/updater/updater.key.password`，Mac 与 NAS 同时失效时归档不可恢复。
 
 ## 已确认的前置决策
 
