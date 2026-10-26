@@ -128,7 +128,7 @@ Related: ZP-2026-0135, ZP-2026-0130, ZP-2026-0141, ZP-2026-0142, ZP-2026-0143, Z
 
 - **mymac**（`mac-mini-q1`）是原核实所在机器：`~/Library/Application Support/com.qzq.zpet/state/preferences.json`，2026-10-23 12:28 rev59 / watermark 59，含默认套组与两个角色套组，两角色均带 `species` / `role` / `boundaries` / `behaviorHints`，`exampleLines` 各 4 条，lore 428 / 408 字。
 - **mbp**（新 MacBook Pro，本仓库当前工作机）：AppLocalData 由迁移后的空状态在 19:47 新建（rev0，只有一个模板默认套组）；21:10 导入两个 1.1.2 包后 rev3，两套组字段与 mymac 一致（甘雨 `boundaries` 2 条，取打包源值；mymac 已安装态是 1 条）。两个套组都没有 `avatar`（1.1.2 包内不含），头像需在属性页用 idle 素材手动裁一次。
-- 导入来源是 mymac 10-23 11:19 的 1.1.2 打包源重建的包；导入前先经本仓库导入管线实测，34 资产 / 13 槽位 / 13 动作组 / 9 路由 + lore 全部通过。NAS 旧包（09-24 / 10-01）留在 [local/zpet-archive-do-not-import/zpet-restore/](../../../local/zpet-archive-do-not-import/zpet-restore) 仅作兜底，本次未使用。
+- 导入来源是 mymac 10-23 11:19 的 1.1.2 打包源重建的包；导入前先经本仓库导入管线实测，34 资产 / 13 槽位 / 13 动作组 / 9 路由 + lore 全部通过。NAS 旧包（09-24 / 10-01）留在本机未入库路径 `local/zpet-archive-do-not-import/zpet-restore/`（`local/` 不入 Git，故不提供仓库内链接）仅作兜底，本次未使用。
 - 属性页保存是破坏性的（运行时实测）：在 6 条 `coreTraits` 的 persona 上只改「名称」一个字符，`createPetAiPersonaFromTraitsDraft` 即重建 `soul` / `speechStyle`，结果 `species` / `role` / `soul.boundaries` / `soul.relationshipToUser` / `speechStyle.tone`（被写成 `""`）/ `catchphrases` / `exampleLines` / `behaviorHints` 全部消失；折叠出的 20 行文本按 6 条 × 120 字上限重新解析，超限部分静默丢弃。对 mbp 已安装的两个套组用同一路径复测：折叠文本分别为 21 / 22 行，一键后 `boundaries` / `relationshipToUser` / `tone` / 4 条 `exampleLines` / `behaviorHints` 全部归零，`shortDescription` 因并入 `species` / `role` 反而变长（50 → 84、49 → 81）。现有 `traits-panel.test.ts` 用例用 `toMatchObject` 固化了这一行为。
 
 同批附带发现（2026-10-23 历史状态，不在本任务范围）：

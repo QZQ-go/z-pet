@@ -10,6 +10,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0084](./verifying/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-10-26 |
+| [ZP-2026-0093](./verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-26 |
 | [ZP-2026-0002](./verifying/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-10-25 |
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-10-25 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |
@@ -20,7 +21,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0093](./doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-26 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-25 |
 | [ZP-2026-0141](./doing/ZP-2026-0141-persona-example-lines-content-rework.md) | 示例台词内容重做与打包源字段对齐 | 2026-10-24 |

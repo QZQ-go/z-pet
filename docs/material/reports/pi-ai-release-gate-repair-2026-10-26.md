@@ -1,6 +1,6 @@
 # Pi AI 发布门禁修复与实机验收（2026-10-26）
 
-关联：[ZP-2026-0093](../../tasks/doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。本报告记录当前 Pi 路线返工，不替代 2026-09/10 的历史 native/genai 验收。
+关联：[ZP-2026-0093](../../tasks/verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。本报告记录当前 Pi 路线返工，不替代 2026-09/10 的历史 native/genai 验收。
 
 ## 基线与方法
 

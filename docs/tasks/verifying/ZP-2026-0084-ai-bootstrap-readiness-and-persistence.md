@@ -17,7 +17,7 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 - 已完成：窗口级 bootstrap、显式 degraded / retry / 晚到恢复、生产路径禁止隐式内存回退，以及桌面冷启动持久化闭环；2026-09-28 的实现与回执保留在下方历史记录。
 - 已完成（本轮）：在隔离 Tauri profile 上注入加载超时 / 读权限失败 / 磁盘写入失败，断言 degraded → 重试 → 晚到恢复 → 重启一致，并覆盖 console 与第二 `pet-chat` 窗口。注入手段、断言矩阵与回执见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。
 - 注入边界：读 / 写失败是隔离 profile 上的真实文件权限故障（POSIX chmod / Windows icacls、attrib，注入后自检"同一用户已被拒绝"）；加载超时无文件系统手段，改在 canonical store seam 上延迟 / 挂起首个 attempt（真实 store 照常构造，生产状态机不改）。凭据文件权限故障不注入——Rust 层读写前会重设 0700 / 0600，chmod 会被应用自己治好。
-- macOS 完整发行门禁 16 动作 439 项检查与 107 项编排检查全通过（故障组 76 项）；Windows 侧命令与关注点已在报告中列出，需在宿主机补跑后才算双平台门禁完成。
+- macOS 与 Windows x64 完整发行门禁各跑一次 16 动作，均为 439 项检查与 107 项编排检查全通过（故障组 76 项）；Windows 回执来自干净提交 `fa7adfab`，注入走真实 `icacls /deny` 与 `attrib +R`，写失败为原生 `os error 5`。双平台门禁已完成，剩余为维护者人工验收。
 - 最新证据：2026-10-26 的 0093 双平台完整 11 动作已通过，并修复严格 store 初读、首次缺文件保存、AppData 初始化与同窗口写队列回退；见[持久报告](../../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。
 - 范围变化：[ZP-2026-0099](../done/ZP-2026-0099-story-product-line-freeze.md) 已冻结 story 产品入口，不为本次验收重新启用；story 历史测试保留，解冻时复核。任务保留 verifying，等待维护者对故障注入回执的人工验收。
 
@@ -74,7 +74,7 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 - [x] bootstrap 超时不会产生“当前窗口可用、聊天窗口不可用”的双状态。（两窗口同一状态机与同一降级语义；晚到 ready 双侧恢复：console 重建 wiring / chat remount）
 - [x] 测试和浏览器 demo 可继续使用显式 memory store，生产代码路径没有隐式 memory fallback。（`ai-persistence-boundary.test.ts` 静态检查零违规；console-smoke fixture 与测试显式注入不变）
 - [x] 新增单元、集成和至少一条桌面重启验收；`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过。（3147 例零失败；E2E `ALL CHECKS PASSED`；四门禁 + `cargo check` 全过）
-- [x] 在当前受支持桌面入口完成隔离故障注入，记录多窗口降级、重试 / 晚到恢复和重启一致性；与 ZP-2026-0093 共用回执。（macOS 16 动作 439 项 + 107 项编排检查全通过，故障组 `fault-seed` / `fault-load-timeout` / `fault-settings-read-denied` / `fault-settings-write-denied` / `fault-restart-consistent` 共 76 项；第二 `pet-chat` 窗口覆盖降级与晚到恢复。见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)；Windows 需在宿主机补跑同一入口）
+- [x] 在当前受支持桌面入口完成隔离故障注入，记录多窗口降级、重试 / 晚到恢复和重启一致性；与 ZP-2026-0093 共用回执。（macOS 与 Windows x64 各 16 动作 439 项 + 107 项编排检查全通过，故障组 `fault-seed` / `fault-load-timeout` / `fault-settings-read-denied` / `fault-settings-write-denied` / `fault-restart-consistent` 共 76 项；第二 `pet-chat` 窗口覆盖降级与晚到恢复。见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)）
 
 ## 非目标、风险与回滚
 

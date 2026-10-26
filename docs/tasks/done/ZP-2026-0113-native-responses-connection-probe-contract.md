@@ -59,7 +59,7 @@ Related: ZP-2026-0089, ZP-2026-0093, ZP-2026-0017, ZP-2026-0114
 - probe 使用独立请求 / 响应类型，正式聊天预算与解析保持原契约。标准 `output` 要求 `type: message`、`role: assistant`、`content.type: output_text`；顶层兼容 `output_text` 也需合法终态且无 `error`。completed 携带非空 incomplete reason 时拒绝矛盾状态。
 - `response_budget` 仍在底层产生字节超限原因；probe 使用已有脱敏 `provider-unavailable` 表达成功正文超限与无有效生成证据，无需扩展 Rust / TS 错误枚举。非 2xx 超限正文保留 HTTP 分类与明确模型不可用的候选兼容重试，读取超时则保留状态码并返回 `request-timeout`。
 - 400 / 422 明确拒绝 `max_output_tokens` 时归 `unsupported-capability`，不会去预算或改候选来伪造成功；每个实际候选有独立 10s 请求时限，并非整次探测共用 10s。
-- [AI 配置架构](../../architecture/ai/ai-provider-configuration.done.md)、[0089 边界](./ZP-2026-0089-ai-connection-test-semantics-and-recovery.md)、[0093 补充证据](../doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 已同步；0093 原有维护者验收和跨平台范围继续由其任务承接。
+- [AI 配置架构](../../architecture/ai/ai-provider-configuration.done.md)、[0089 边界](./ZP-2026-0089-ai-connection-test-semantics-and-recovery.md)、[0093 补充证据](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) 已同步；0093 原有维护者验收和跨平台范围继续由其任务承接。
 
 ## 范围与收尾
 
