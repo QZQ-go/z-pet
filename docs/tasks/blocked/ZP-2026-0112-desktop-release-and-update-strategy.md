@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌面发行与应用内更新策略
 Owner: qzq
 Created: 2026-10-09
-Updated: 2026-10-25
+Updated: 2026-10-26
 Review-After: 2026-11-01
 Scope: release-updater
 Source: 用户提出开源桌面应用更新体验与发行策略需求
@@ -23,11 +23,24 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-25 复核：代码已包含 GitHub → Gitea 的单次低速切源、响应回收、镜像匹配和安装前活动任务 gate；静态 fixture 与真实更新链路仍缺验收。本任务转入 blocked，原因是既定签名密钥保管安排尚无落实回执，不能产出可用于双平台真实更新验收的完整签名工件。Linux 仍不提供官方更新支持。
 
+2026-10-26 复核：已补静态 fixture 层（本地清单契约校验 + 真实 minisign 签名/下载判定 fixture），覆盖版本矩阵、坏签名、失效 JSON、持续低速和镜像不同步的判定逻辑；仍缺 socket 级取消回收、真实切源循环和双平台真实包验收，任务保持 blocked。同日核实两点：`requireSignedVersion` 是 updater plugin 2.13.2 认可的配置键（camelCase），当前配置未开启；该开关依赖 CLI 把 `version:` 写进签名 trusted comment，本机 `@tauri-apps/cli` 2.10.1 是否已具备该行为未验证，不能在出包前直接开启。
+
 - 当前阻塞：CI 保密配置或 qzq 受控发布环境取用 updater 私钥 / 密码，以及 qzq 安全恢复备份的确认记录。密钥保管方案已于 2026-10-09 确认，本轮不重新要求产品决策，不读取或迁移秘密。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
 - 解除条件：qzq 提供受控签名环境可用、恢复备份已保留的脱敏确认，并明确用于验收的版本 / 双源资产位置；随后继续静态 fixture 与真实 macOS / Windows 更新链路，不自动创建或发布正式 Release。
-- 独立可推进项：静态 fixture、坏签名拒绝、低速切源 / 请求回收 / 镜像不同步验证可先在隔离环境完成，不必等待正式发行；本轮未执行这些测试。
+- 独立可推进项：静态 fixture 判定层已于 2026-10-26 完成（见下节）；socket 级取消回收与真实切源循环仍需真实或本机环回包，未执行。
 - 复查：责任人 qzq，**2026-11-01** 核对签名条件和剩余验收安排；该日期是记录复查点，不是交付承诺，也未创建自动提醒。下方未勾选项保留，按“已实现 / 待证据”的边界复核后再勾选。
+
+## 静态 fixture 验收（2026-10-26）
+
+本轮把可离线验证的判定层补成可重复执行的 fixture，不依赖签名私钥、真实发行或网络。
+
+- 签名 fixture：[app_update.rs](../../../src-tauri/src/commands/app_update.rs) 把验签抽成 `verify_artifact_signature`，入参为公钥 / 签名 / 包字节 / 公告版本；测试数据在 `src-tauri/tests/fixtures/updater/`，仅含测试公钥、载荷和签名，私钥未入库。覆盖：可信钥签名的包被接受；篡改包被拒绝且不可重试；异钥签名被拒绝；`requireSignedVersion` 开启时签名的 `version:` 与公告版本不符或缺省均拒绝，关闭时只校验签名本体；非法 base64 / 空签名拒绝；内嵌 `tauri.conf.json` 公钥与测试钥不同，验证的是发布公钥而非 fixture。
+- 下载判定 fixture：`DownloadGovernor` 抽出后由 `src-tauri/tests/fixtures/updater/download-timelines.json` 驱动，覆盖预热期不判定、快速传输不切源、持续低速在 30 秒窗口关闭后切源一次并报告速率、接近完成时不切源、未知长度按速率判定、窗口边界（29999ms / 30000ms），以及切源后重新开始必须重建 governor、不能复用被放弃尝试的预热字节。
+- Feed fixture：`ops/release/verify-updater-feed.mjs` 校验两个源已发布的 `latest.json`，静态样例在 `ops/release/fixtures/updater/valid/`；覆盖失效 JSON、缺清单、平台缺失 / 越界（Linux 等）、签名字段缺失或非 minisign 结构、签名版本与清单不符、http endpoint、MSI 与错误后缀、资源名不含版本号、镜像版本 / 签名 / 资源名不同步，以及 `currentVersion` 与公告版本的更新判定矩阵（含 prerelease）。
+- 复现：`cargo test --lib --manifest-path src-tauri/Cargo.toml app_update`、`npx vitest run ops/release/verify-updater-feed.test.mjs ops/release/generate-updater-manifests.test.mjs`、`npm run release:verify-feed:fixture`。
+- 仍未覆盖（不能据本轮声称通过）：低速切源时底层连接真正中止与资源回收、`download_internal` 的完整切源循环（依赖 `AppHandle` 与 release profile）、真实 HTTP 端点到客户端的端到端拉取、真实 macOS / Windows 包安装与重启。这些仍按下方验收标准等待真实工件。
+- 同日发现：updater plugin 2.13.2 支持 `requireSignedVersion`（camelCase）/ `require-signed-version`，用于把签名 trusted comment 里的 `version:` 绑定到清单版本，防御“新版本号 + 旧签名包”的降级组合；当前 `tauri.conf.json` 未开启。开启前提是签发 CLI 会把 `version:` 写入 trusted comment，本机 `@tauri-apps/cli` 2.10.1 未验证，需在首次出包时用真实 `.sig` 确认后再决定。
 
 ## 已确认的前置决策
 

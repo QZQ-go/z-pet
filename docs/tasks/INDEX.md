@@ -38,7 +38,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0112](./blocked/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-25 |
+| [ZP-2026-0112](./blocked/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-26 |
 
 ## proposed
 

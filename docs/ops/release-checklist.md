@@ -19,6 +19,23 @@ npm run release:manifests -- \
 
 命令中的 `--github-base-url` / `--gitea-base-url` 是当前版本 artifact 的下载基址，只用于填充 `latest.json` 中的包 URL；它们不是客户端长期访问的 feed endpoint。生成的两个清单在各自源的全部资产上传完成后，还必须发布到稳定的 `latest.json` 地址（例如 `releases/latest/download/latest.json` 或受控静态路径），应用配置只指向这些稳定 HTTPS endpoint。
 
+发布前先跑一次静态 fixture 自检，确认校验器本身可用：
+
+```bash
+npm run release:verify-feed:fixture
+```
+
+两个源都上传并发布清单后，用校验器核对已发布内容（缺少该步骤时不得把清单视为已推进）：
+
+```bash
+npm run release:verify-feed -- \
+  --github-dir <published-github-manifest-dir> \
+  --gitea-dir <published-gitea-manifest-dir> \
+  --current-version <current-version>
+```
+
+校验器检查平台范围（仅 `darwin-aarch64` / `windows-x86_64`）、HTTPS endpoint、非 MSI 资产、资源名含版本号、签名结构与 signed version、两源版本 / 签名 / 资源名一致，以及 `current-version` 到公告版本的更新判定。它不替代 minisign 密码学验签：签名验签仍由客户端下载路径和真实包验收负责。
+
 ### 发布前与产物
 
 - 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。

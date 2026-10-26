@@ -538,6 +538,64 @@ fn should_switch_for_low_speed(
     ) < LOW_SPEED_THRESHOLD
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DownloadVerdict {
+    Continue,
+    /// The current transfer must be abandoned before the caller retries the mirror.
+    SwitchToMirror {
+        rate: u64,
+    },
+}
+
+/// Tracks one package transfer so the low-speed cutoff only ever looks at the
+/// post-warmup window.
+///
+/// A governor only describes the transfer it was created for. Restarting after
+/// a failed or low-speed attempt builds a new governor, which is what keeps a
+/// restart from inheriting the abandoned attempt's warmup bytes.
+#[derive(Debug)]
+struct DownloadGovernor {
+    started: Instant,
+    warmup_downloaded: Option<u64>,
+}
+
+impl DownloadGovernor {
+    fn new() -> Self {
+        Self {
+            started: Instant::now(),
+            warmup_downloaded: None,
+        }
+    }
+
+    fn observe(&mut self, downloaded: u64, total: Option<u64>) -> DownloadVerdict {
+        self.observe_at(downloaded, total, self.started.elapsed())
+    }
+
+    fn observe_at(
+        &mut self,
+        downloaded: u64,
+        total: Option<u64>,
+        elapsed: Duration,
+    ) -> DownloadVerdict {
+        if self.warmup_downloaded.is_none() && elapsed >= LOW_SPEED_WARMUP {
+            self.warmup_downloaded = Some(downloaded);
+        }
+        let Some(warmup_downloaded) = self.warmup_downloaded else {
+            return DownloadVerdict::Continue;
+        };
+        if !should_switch_for_low_speed(total, downloaded, warmup_downloaded, elapsed) {
+            return DownloadVerdict::Continue;
+        }
+        DownloadVerdict::SwitchToMirror {
+            rate: observed_rate(
+                downloaded,
+                warmup_downloaded,
+                elapsed.saturating_sub(LOW_SPEED_WARMUP),
+            ),
+        }
+    }
+}
+
 fn is_secure_download_url(url: &tauri::Url) -> bool {
     url.scheme() == "https"
 }
@@ -573,9 +631,8 @@ async fn download_stream(app: &AppHandle, url: &tauri::Url) -> Result<Vec<u8>, U
     }
 
     let total = response.content_length();
-    let started = Instant::now();
+    let mut governor = DownloadGovernor::new();
     let mut bytes = Vec::new();
-    let mut warmup_downloaded = None;
     loop {
         let chunk = tokio::time::timeout(Duration::from_secs(30), response.chunk())
             .await
@@ -593,25 +650,14 @@ async fn download_stream(app: &AppHandle, url: &tauri::Url) -> Result<Vec<u8>, U
         let Some(chunk) = chunk else { break };
         bytes.extend_from_slice(&chunk);
         let downloaded = bytes.len() as u64;
-        let elapsed = started.elapsed();
-        if warmup_downloaded.is_none() && elapsed >= LOW_SPEED_WARMUP {
-            warmup_downloaded = Some(downloaded);
-        }
-        if let Some(warmup_downloaded) = warmup_downloaded {
-            if should_switch_for_low_speed(total, downloaded, warmup_downloaded, elapsed) {
-                let rate = observed_rate(
-                    downloaded,
-                    warmup_downloaded,
-                    elapsed.saturating_sub(LOW_SPEED_WARMUP),
-                );
-                drop(response);
-                return Err(UpdateFailure::new(
-                    "download-low-speed",
-                    "download",
-                    true,
-                    format!("Update package throughput is {rate} bytes/s"),
-                ));
-            }
+        if let DownloadVerdict::SwitchToMirror { rate } = governor.observe(downloaded, total) {
+            drop(response);
+            return Err(UpdateFailure::new(
+                "download-low-speed",
+                "download",
+                true,
+                format!("Update package throughput is {rate} bytes/s"),
+            ));
         }
         let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
         let mut state = state.lock().await;
@@ -630,7 +676,13 @@ fn near_completion(total: Option<u64>, downloaded: u64) -> bool {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn verify_bytes(update: &Update, bytes: &[u8]) -> Result<(), UpdateFailure> {
+struct UpdaterTrust {
+    pubkey: String,
+    require_signed_version: bool,
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn embedded_updater_trust() -> Result<UpdaterTrust, UpdateFailure> {
     let config: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json"))
         .map_err(|error| {
             UpdateFailure::new("signature-invalid", "verify", false, error.to_string())
@@ -644,40 +696,54 @@ fn verify_bytes(update: &Update, bytes: &[u8]) -> Result<(), UpdateFailure> {
             "Updater public key is missing",
         )
     })?;
+    Ok(UpdaterTrust {
+        pubkey: pubkey.to_string(),
+        require_signed_version: updater["requireSignedVersion"].as_bool().unwrap_or(false),
+    })
+}
+
+/// Verifies a downloaded package against the updater public key.
+///
+/// `pubkey` and `signature` use the same base64-of-minisign-text encoding as
+/// `tauri.conf.json` and the `latest.json` manifest. The signed version is read
+/// from the signature's trusted comment, which is covered by the signature
+/// itself; it is only enforced when `require_signed_version` is set.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn verify_artifact_signature(
+    pubkey: &str,
+    signature_text_b64: &str,
+    bytes: &[u8],
+    announced_version: &str,
+    require_signed_version: bool,
+) -> Result<(), UpdateFailure> {
+    let invalid =
+        |message: String| UpdateFailure::new("signature-invalid", "verify", false, message);
     let key_text = String::from_utf8(
         base64::engine::general_purpose::STANDARD
             .decode(pubkey)
-            .map_err(|error| {
-                UpdateFailure::new("signature-invalid", "verify", false, error.to_string())
-            })?,
+            .map_err(|error| invalid(error.to_string()))?,
     )
-    .map_err(|error| UpdateFailure::new("signature-invalid", "verify", false, error.to_string()))?;
+    .map_err(|error| invalid(error.to_string()))?;
     let signature_text = String::from_utf8(
         base64::engine::general_purpose::STANDARD
-            .decode(&update.signature)
-            .map_err(|error| {
-                UpdateFailure::new("signature-invalid", "verify", false, error.to_string())
-            })?,
+            .decode(signature_text_b64)
+            .map_err(|error| invalid(error.to_string()))?,
     )
-    .map_err(|error| UpdateFailure::new("signature-invalid", "verify", false, error.to_string()))?;
-    let public_key = minisign_verify::PublicKey::decode(&key_text).map_err(|error| {
-        UpdateFailure::new("signature-invalid", "verify", false, error.to_string())
-    })?;
-    let signature = minisign_verify::Signature::decode(&signature_text).map_err(|error| {
-        UpdateFailure::new("signature-invalid", "verify", false, error.to_string())
-    })?;
+    .map_err(|error| invalid(error.to_string()))?;
+    let public_key = minisign_verify::PublicKey::decode(&key_text)
+        .map_err(|error| invalid(error.to_string()))?;
+    let signature = minisign_verify::Signature::decode(&signature_text)
+        .map_err(|error| invalid(error.to_string()))?;
     public_key
         .verify(bytes, &signature, true)
-        .map_err(|error| {
-            UpdateFailure::new("signature-invalid", "verify", false, error.to_string())
-        })?;
-    if updater["requireSignedVersion"].as_bool().unwrap_or(false) {
+        .map_err(|error| invalid(error.to_string()))?;
+    if require_signed_version {
         let signed = signature
             .trusted_comment()
             .split('\t')
             .find_map(|field| field.strip_prefix("version:"));
         if signed.is_none_or(|version| {
-            version.trim_start_matches('v') != update.version.trim_start_matches('v')
+            version.trim_start_matches('v') != announced_version.trim_start_matches('v')
         }) {
             return Err(UpdateFailure::new(
                 "signature-version-mismatch",
@@ -688,6 +754,18 @@ fn verify_bytes(update: &Update, bytes: &[u8]) -> Result<(), UpdateFailure> {
         }
     }
     Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn verify_bytes(update: &Update, bytes: &[u8]) -> Result<(), UpdateFailure> {
+    let trust = embedded_updater_trust()?;
+    verify_artifact_signature(
+        &trust.pubkey,
+        &update.signature,
+        bytes,
+        &update.version,
+        trust.require_signed_version,
+    )
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -1049,5 +1127,194 @@ mod tests {
         assert_eq!(error.stage, "verify");
         assert!(!error.retryable);
         assert_eq!(error.message, "bad signature");
+    }
+
+    #[derive(serde::Deserialize)]
+    struct TimelineFixture {
+        cases: Vec<TimelineCase>,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct TimelineCase {
+        name: String,
+        total_bytes: Option<u64>,
+        steps: Vec<TimelineStep>,
+        expected: TimelineExpectation,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct TimelineStep {
+        downloaded_bytes: u64,
+        elapsed_ms: u64,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct TimelineExpectation {
+        #[serde(rename = "switch")]
+        switch_to_mirror: bool,
+        rate: Option<u64>,
+    }
+
+    #[test]
+    fn download_governor_follows_recorded_timelines() {
+        let fixture: TimelineFixture = serde_json::from_str(include_str!(
+            "../../tests/fixtures/updater/download-timelines.json"
+        ))
+        .unwrap();
+        assert!(!fixture.cases.is_empty());
+        for case in fixture.cases {
+            let mut governor = DownloadGovernor::new();
+            let mut switches: Vec<(usize, u64)> = Vec::new();
+            for (index, step) in case.steps.iter().enumerate() {
+                if let DownloadVerdict::SwitchToMirror { rate } = governor.observe_at(
+                    step.downloaded_bytes,
+                    case.total_bytes,
+                    Duration::from_millis(step.elapsed_ms),
+                ) {
+                    switches.push((index, rate));
+                }
+            }
+            let last = case.steps.len() - 1;
+            if case.expected.switch_to_mirror {
+                assert_eq!(
+                    switches.len(),
+                    1,
+                    "case {} must switch exactly once, got {switches:?}",
+                    case.name
+                );
+                assert_eq!(
+                    switches[0].0, last,
+                    "case {} switched before the observation window closed",
+                    case.name
+                );
+                assert_eq!(
+                    Some(switches[0].1),
+                    case.expected.rate,
+                    "case {} reported an unexpected rate",
+                    case.name
+                );
+            } else {
+                assert!(
+                    switches.is_empty(),
+                    "case {} switched unexpectedly: {switches:?}",
+                    case.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_restarted_transfer_cannot_reuse_the_abandoned_attempt() {
+        let total = Some(41_943_040u64);
+        let mut first = DownloadGovernor::new();
+        assert_eq!(
+            first.observe_at(10_485_760, total, Duration::from_secs(10)),
+            DownloadVerdict::Continue
+        );
+        assert_eq!(
+            first.observe_at(10_588_160, total, Duration::from_secs(30)),
+            DownloadVerdict::SwitchToMirror { rate: 5120 }
+        );
+
+        let mut restarted = DownloadGovernor::new();
+        assert_eq!(
+            restarted.observe_at(200_000, total, Duration::from_secs(25)),
+            DownloadVerdict::Continue
+        );
+        assert_eq!(
+            restarted.observe_at(210_000, total, Duration::from_secs(30)),
+            DownloadVerdict::SwitchToMirror { rate: 500 }
+        );
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    mod artifact_signature {
+        use super::*;
+
+        const PACKAGE: &[u8] = include_bytes!("../../tests/fixtures/updater/package.bin");
+        const TAMPERED: &[u8] = include_bytes!("../../tests/fixtures/updater/package.tampered.bin");
+        const PUBKEY: &str = include_str!("../../tests/fixtures/updater/pubkey.b64");
+        const SIGNED: &str = include_str!("../../tests/fixtures/updater/package.sig.b64");
+        const FOREIGN_KEY: &str =
+            include_str!("../../tests/fixtures/updater/package.foreign-key.sig.b64");
+        const VERSION_MISMATCH: &str =
+            include_str!("../../tests/fixtures/updater/package.version-mismatch.sig.b64");
+        const NO_VERSION: &str =
+            include_str!("../../tests/fixtures/updater/package.no-version.sig.b64");
+
+        fn failure(result: Result<(), UpdateFailure>) -> UpdateFailure {
+            result.expect_err("signature verification should fail")
+        }
+
+        #[test]
+        fn accepts_a_package_signed_by_the_trusted_key() {
+            verify_artifact_signature(PUBKEY, SIGNED, PACKAGE, "0.2.0", true).unwrap();
+            verify_artifact_signature(PUBKEY, SIGNED, PACKAGE, "0.2.0", false).unwrap();
+        }
+
+        #[test]
+        fn rejects_tampered_package_bytes() {
+            let error = failure(verify_artifact_signature(
+                PUBKEY, SIGNED, TAMPERED, "0.2.0", false,
+            ));
+            assert_eq!(error.code, "signature-invalid");
+            assert!(!error.retryable, "a bad signature must not be retried");
+        }
+
+        #[test]
+        fn rejects_a_signature_from_another_key() {
+            let error = failure(verify_artifact_signature(
+                PUBKEY, FOREIGN_KEY, PACKAGE, "0.2.0", false,
+            ));
+            assert_eq!(error.code, "signature-invalid");
+            assert!(!error.retryable);
+        }
+
+        #[test]
+        fn binds_the_signed_version_only_when_required() {
+            let error = failure(verify_artifact_signature(
+                PUBKEY,
+                VERSION_MISMATCH,
+                PACKAGE,
+                "0.2.0",
+                true,
+            ));
+            assert_eq!(error.code, "signature-version-mismatch");
+            assert!(!error.retryable);
+            verify_artifact_signature(PUBKEY, VERSION_MISMATCH, PACKAGE, "0.2.0", false).unwrap();
+
+            let error = failure(verify_artifact_signature(
+                PUBKEY, NO_VERSION, PACKAGE, "0.2.0", true,
+            ));
+            assert_eq!(error.code, "signature-version-mismatch");
+            verify_artifact_signature(PUBKEY, NO_VERSION, PACKAGE, "0.2.0", false).unwrap();
+        }
+
+        #[test]
+        fn rejects_malformed_signature_encodings() {
+            for signature in ["not base64!", "aGVsbG8=", ""] {
+                let error = failure(verify_artifact_signature(
+                    PUBKEY, signature, PACKAGE, "0.2.0", false,
+                ));
+                assert_eq!(error.code, "signature-invalid", "signature {signature:?}");
+                assert!(!error.retryable);
+            }
+        }
+
+        #[test]
+        fn embedded_config_points_at_the_shipping_public_key() {
+            let trust = embedded_updater_trust().unwrap();
+            assert!(!trust.pubkey.trim().is_empty());
+            let error = failure(verify_artifact_signature(
+                &trust.pubkey,
+                SIGNED,
+                PACKAGE,
+                "0.2.0",
+                false,
+            ));
+            assert_eq!(error.code, "signature-invalid");
+        }
     }
 }

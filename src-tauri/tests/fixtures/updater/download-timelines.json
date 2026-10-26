@@ -1,0 +1,70 @@
+{
+  "description": "Chunk timelines observed by DownloadGovernor. downloadedBytes is cumulative; elapsedMs is time since the transfer started.",
+  "cases": [
+    {
+      "name": "warmup-suppresses-cutoff",
+      "totalBytes": 33554432,
+      "steps": [
+        { "downloadedBytes": 65536, "elapsedMs": 5000 },
+        { "downloadedBytes": 131072, "elapsedMs": 9999 },
+        { "downloadedBytes": 131072, "elapsedMs": 10000 }
+      ],
+      "expected": { "switch": false }
+    },
+    {
+      "name": "fast-transfer-never-switches",
+      "totalBytes": 41943040,
+      "steps": [
+        { "downloadedBytes": 10485760, "elapsedMs": 10000 },
+        { "downloadedBytes": 41943040, "elapsedMs": 30000 }
+      ],
+      "expected": { "switch": false }
+    },
+    {
+      "name": "slow-steady-after-warmup-switches-once",
+      "totalBytes": 41943040,
+      "steps": [
+        { "downloadedBytes": 10485760, "elapsedMs": 10000 },
+        { "downloadedBytes": 10588160, "elapsedMs": 30000 }
+      ],
+      "expected": { "switch": true, "rate": 5120 }
+    },
+    {
+      "name": "slow-but-near-completion-keeps-going",
+      "totalBytes": 10485760,
+      "steps": [
+        { "downloadedBytes": 9437184, "elapsedMs": 10000 },
+        { "downloadedBytes": 9502720, "elapsedMs": 30000 }
+      ],
+      "expected": { "switch": false }
+    },
+    {
+      "name": "unknown-length-slow-switches",
+      "totalBytes": null,
+      "steps": [
+        { "downloadedBytes": 1048576, "elapsedMs": 10000 },
+        { "downloadedBytes": 1114112, "elapsedMs": 30000 }
+      ],
+      "expected": { "switch": true, "rate": 3276 }
+    },
+    {
+      "name": "unknown-length-fast-keeps-going",
+      "totalBytes": null,
+      "steps": [
+        { "downloadedBytes": 10485760, "elapsedMs": 10000 },
+        { "downloadedBytes": 52428800, "elapsedMs": 30000 }
+      ],
+      "expected": { "switch": false }
+    },
+    {
+      "name": "window-boundary-is-exclusive",
+      "totalBytes": 41943040,
+      "steps": [
+        { "downloadedBytes": 10485760, "elapsedMs": 10000 },
+        { "downloadedBytes": 10485900, "elapsedMs": 29999 },
+        { "downloadedBytes": 10485900, "elapsedMs": 30000 }
+      ],
+      "expected": { "switch": true, "rate": 7 }
+    }
+  ]
+}
