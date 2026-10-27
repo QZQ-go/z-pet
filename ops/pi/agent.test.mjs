@@ -697,7 +697,7 @@ describe("Pi app tool loop", () => {
   it.each([
     ["unknown app tool", "app.restart", "{}"],
     ["extra fields", "suite_activate", '{"suiteId":"firefly","force":true}'],
-    ["missing fingerprint", "suite_package_install", '{"requestId":"req-1"}'],
+    ["install without request or path", "suite_package_install", "{}"],
     ["bad workflow", "app_explain_workflow", '{"workflow":"delete-everything"}'],
   ])("never executes %s", async (_label, name, args) => {
     const executeTool = vi.fn();
@@ -717,7 +717,7 @@ describe("Pi app tool loop", () => {
 
   it("returns a denied app tool result to the model as a failed operation", async () => {
     const fetchImpl = vi.fn(async (_url, init) => {
-      if (fetchImpl.mock.calls.length === 1) return appResponse("suite_package_install", { requestId: "req-1", previewFingerprint: "a".repeat(64) });
+      if (fetchImpl.mock.calls.length === 1) return appResponse("suite_package_install", { requestId: "req-1" });
       expect(JSON.parse(init.body).messages.at(-1)).toMatchObject({ role: "tool", content: "user-declined" });
       return response(delta("The user declined this install; nothing was changed.") + done);
     });

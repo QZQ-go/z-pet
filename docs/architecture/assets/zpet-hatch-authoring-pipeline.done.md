@@ -2,17 +2,19 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07（共享 interaction 契约与跨语言执行前校验）
+> 最后更新：2026-10-27（生成产物的安装改由 app-owned 安装 job 自动完成，无最终确认）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
-> Verified: 2026-10-07
+> Verified: 2026-10-27
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
 > Code-Anchor: `src/assistant/assistant-app-tools.ts#createAssistantAppToolExecutor`
 > Code-Anchor: `src/suite/pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson`
+> Code-Anchor: `src/suite/pet-suite-package-install-service.ts#createPackageInstallService`
+> Code-Anchor: `src-tauri/src/commands/install_jobs.rs#submit`
 
 ## 职责
 
-> 2026-10-27 已确认的消费侧变更：生成并安装任务将自动入库，无最终安装确认，且不切换当前桌宠。实现见 [ZP-2026-0153](../../tasks/ready/ZP-2026-0153-live-zpet-install-service.md)，决定见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)。本文其余确认流描述仍是实施前代码基线；authoring 工具链与运行时的分工不变。
+> 2026-10-27 消费侧已落地：生成并安装的任务经 `suite_package_install` 提交 app-owned 安装 job 自动入库，无最终安装确认，也不切换当前桌宠；`pet_hatch_prepare_install` 只负责把成品投递到 inbox。实现见 [ZP-2026-0153](../../tasks/verifying/ZP-2026-0153-live-zpet-install-service.md)，决定见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)。authoring 工具链与运行时的分工不变：包仍是唯一产物边界，安装只做校验、资产落盘与套组追加。
 
 `Z-Pet Hatch Authoring Pipeline` 负责把“用户想生成一只桌宠”的素材生产过程整理成可恢复、可检查、可打包的离线 authoring 工作流。
 

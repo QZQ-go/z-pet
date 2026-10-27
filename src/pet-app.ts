@@ -7,6 +7,7 @@ import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import { mountPetTheme } from "./pet-theme";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { createPetAppInitialMountState, PetAppPreferencesBootstrapError, type PetAppInitialMountState } from "./pet-app/initial-mount-state";
+import { startMainInstallExecutor } from "./pet-app/install-executor";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
@@ -740,6 +741,14 @@ export async function mountPetApp(
 
 	preferencesService.subscribe((nextPreferences) => {
 		preferencesSnapshotController.applySnapshot(nextPreferences);
+	});
+
+	// ZP-2026-0153：main WebView 是唯一在线安装执行器。注册时机在偏好与资产
+	// registry 就绪之后，安装提交只写 app-scoped job，不依赖聊天窗口存活。
+	startMainInstallExecutor({
+		preferencesService,
+		preferencesOperations,
+		installedAssetRegistry,
 	});
 
 	attachPetChatActionRuntimeBridge({

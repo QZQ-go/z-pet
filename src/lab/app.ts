@@ -796,12 +796,13 @@ export async function mountPetLabApp(
 			return;
 		}
 		if (target.closest("[data-lab-install-package]")) {
-			const openedPackage = openedTaskPackage;
-			if (!openedPackage) {
+			const snapshot = currentSnapshot;
+			if (!snapshot) {
 				return;
 			}
 			void runLabPackageInstallAction({
-				openedPackage,
+				taskId: snapshot.taskId,
+				openedPackage: openedTaskPackage,
 				readPreferencesSnapshot,
 				preferencesContext,
 				suitePackageImporter,
@@ -914,6 +915,7 @@ async function runLabPackageOpenAction({
 }
 
 async function runLabPackageInstallAction({
+	taskId,
 	openedPackage,
 	readPreferencesSnapshot,
 	preferencesContext,
@@ -923,7 +925,8 @@ async function runLabPackageInstallAction({
 	setPending,
 	syncTaskStatus,
 }: {
-	openedPackage: OpenedPetSuitePackageReview;
+	taskId: string;
+	openedPackage: OpenedPetSuitePackageReview | null;
 	readPreferencesSnapshot: () => ReturnType<typeof createDefaultPetPreferences>;
 	preferencesContext: PetLabPreferencesContext;
 	suitePackageImporter: PetSuitePackageImporter;
@@ -932,21 +935,23 @@ async function runLabPackageInstallAction({
 	setPending: (pending: boolean) => void;
 	syncTaskStatus: () => void;
 }): Promise<void> {
-	if (!suitePackageImporter.importOpenedSuitePackage) {
+	if (!suitePackageImporter.installHatchTask) {
 		setMessage({
 			tone: "error",
-			text: "当前环境暂不支持安装已审阅的 Hatch .zpet。",
+			text: "当前环境暂不支持安装已生成的桌宠包。",
 		});
 		syncTaskStatus();
 		return;
 	}
 
+	// One app-owned job: the same service the console and chat submit to, so the
+	// lab never commits a second copy of the suite.
 	setMessage({ tone: "info", text: "正在安装为本机桌宠套组…" });
 	setPending(true);
 	try {
-		const result = await suitePackageImporter.importOpenedSuitePackage(
+		const result = await suitePackageImporter.installHatchTask(
 			readPreferencesSnapshot(),
-			openedPackage,
+			taskId,
 			{
 				refreshPreferences: async () => {
 					await preferencesContext.repositoryService.reload();
@@ -958,7 +963,9 @@ async function runLabPackageInstallAction({
 		if (result.status === "failed") {
 			setMessage({
 				tone: "error",
-				text: resolveLabPackageInstallFailureMessage(result.reason),
+				text: result.reason === "install-pending"
+					? "已提交安装，应用正在后台完成；稍后可回到控制台查看新套组。"
+					: resolveLabPackageInstallFailureMessage(result.reason),
 			});
 			return;
 		}
@@ -969,7 +976,7 @@ async function runLabPackageInstallAction({
 		await preferencesContext.operations.replacePreferences(result.preferences);
 		setMessage({
 			tone: "success",
-			text: `已安装 ${result.summary?.suiteName ?? openedPackage.summary.suiteName}，可回到控制台继续编辑。`,
+			text: `已安装 ${result.summary?.suiteName ?? openedPackage?.summary.suiteName ?? "新桌宠套组"}，可回到控制台继续编辑。`,
 		});
 		onInstalled();
 	} catch {

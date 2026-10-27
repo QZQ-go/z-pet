@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-24（新增 Node 侧离线写方边界：免 UI 导入脚本按同一提交语义写 canonical）
+> 最后更新：2026-10-27（在线安装提交追加安装证据，提交事实不再依赖滚动 mutation 回执）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
 
 ## 职责
@@ -22,6 +22,7 @@
 
 - canonical 文件位于 Tauri `AppLocalData/state/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一应用标识的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。
 - 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口 reload 追平。
+- 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `AppLocalData/install-jobs/evidence/<operationId>.json`（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
 - TS 侧经 `PetPreferencesRepository` 边界（`load` / `initializeDefault` / `commit` / `loadAndSubscribe`）访问；`src/state/pet-preferences-tauri-repository.ts` 是 Tauri 实现，`pet-preferences-repository-engine.ts` 是纯函数语义基线（fake / browser sandbox 共用）。
 - 各窗口统一经 `bootstrapPetPreferences()`（`pet-preferences-bootstrap.ts`）完成 loadAndSubscribe（canonical 未建立时以默认值初始化，revision 0），再挂载消费者；bootstrap 失败渲染只读失败表面，不静默退回 localStorage。
 - 纯浏览器开发页面使用显式标记的 browser sandbox repository（独立 `z-pet:preferences:sandbox*` key），不宣称写入桌面事实。

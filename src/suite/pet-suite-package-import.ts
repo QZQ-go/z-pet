@@ -38,8 +38,15 @@ export interface ImportPetSuitePackageBundleOptions {
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	sourceKind?: "zpet" | "zip" | "directory";
+	/**
+	 * Unified online install policy (ZP-2026-0153): every entry point imports
+	 * the validated persona/lore with the same sanitize rules. The flags stay
+	 * for the offline importer only and must not gate online installs.
+	 */
 	trustImportedPersona?: boolean;
 	trustImportedKnowledgeSkill?: boolean;
+	/** Stable suite identity planned before side effects; retries reuse it. */
+	suiteId?: string;
 }
 
 export interface ImportPetSuitePackageArchiveOptions extends ImportPetSuitePackageBundleOptions {}
@@ -312,6 +319,7 @@ export async function importPetSuitePackageBundleWithResult(
 				createImportedInstalledAssetRegistry(installedAssets),
 			trustImportedPersona: options.trustImportedPersona,
 			trustImportedKnowledgeSkill: options.trustImportedKnowledgeSkill,
+			...(options.suiteId ? { suiteId: options.suiteId } : {}),
 		},
 	);
 

@@ -14,11 +14,11 @@ Related: docs/tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.m
 
 ## 当前交接摘要
 
-2026-10-27：维护者确认统一在线安装方案，并明确取消最终安装确认，MVP 不建设导入审批或操作控制。方案已从[调研草案](../../draft/live-zpet-install-service.md)提升为本 ready 任务；目标、范围、契约和验收已明确，可以开工。当前只完成代码调查、方案复核与文档晋升，没有修改运行时代码、导入用户数据、执行生成或完成真机验收。
+2026-10-27：维护者确认统一在线安装方案，并明确取消最终安装确认，MVP 不建设导入审批或操作控制。方案已从[调研草案](../../draft/live-zpet-install-service.md)提升为本任务。目标、范围、契约和验收已明确。
 
 目标流程：用户要求制作并安装，或提交已有包 → 应用自动校验并安装 → 套组库热刷新、原 AI 会话报告结果。全程不要求重启、手动找文件或点击最终确认；安装不切换当前桌宠。用户明确只生成文件、只检查、不安装的请求仍须遵守。
 
-下一步：先建立原生安装 job 和可恢复提交结果，抽出共享 TS 安装服务并由 main WebView 唯一承载，再接控制台、内置 AI/Hatch 与外部客户端。不得只把现有聊天 runInstall 包一层就宣称已具备独立生命周期与完整幂等。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，后续不再重问安装确认问题。
+实现已完成并通过自动化门禁（见「实施记录」），任务现处于 verifying：剩余工作是验收矩阵里的真机与跨平台场景。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，后续不再重问安装确认问题。
 
 ## 目标、依赖与非目标
 
@@ -112,22 +112,22 @@ flowchart LR
 
 ### 1. 安装事务与共享服务
 
-- [ ] 定义 job/request/result 契约、操作身份与持久提交关联，建立隔离目录 fixture。
-- [ ] 抽出 TS 解析/计划/安装服务；统一 persona/lore、稳定 suiteId 和每 operation 资产空间。
-- [ ] 接入 journal、canonical commit 结果、回执补写、失败回收与同 ID 重试。
+- [x] 定义 job/request/result 契约、操作身份与持久提交关联，建立隔离目录 fixture。
+- [x] 抽出 TS 解析/计划/安装服务；统一 persona/lore、稳定 suiteId 和每 operation 资产空间。
+- [x] 接入 journal、canonical commit 结果、回执补写、失败回收与同 ID 重试。
 
 ### 2. 常驻执行与各入口收敛
 
-- [ ] main 注册执行器，原生负责串行调度、唤醒、恢复与实例信息。
-- [ ] 控制台、AI/Hatch 全部提交统一服务；删除导入确认卡、信任勾选及 preview 强制前置契约，保留可选摘要。
-- [ ] 增加外部客户端 instances/install/status、目标实例核验和 JSON 回执。
-- [ ] 接入 revision / registry 热刷新及各入口结果展示，更新 bundled Skill 和 ops 说明。
+- [x] main 注册执行器，原生负责串行调度、唤醒、恢复与实例信息。
+- [x] 控制台、AI/Hatch 全部提交统一服务；删除导入确认卡、信任勾选及 preview 强制前置契约，保留可选摘要。
+- [x] 增加外部客户端 instances/install/status、目标实例核验和 JSON 回执。
+- [x] 接入 revision / registry 热刷新及各入口结果展示，更新 bundled Skill 和 ops 说明。
 
 ### 3. 验证与事实回填
 
-- [ ] 按下表完成定向 TS/Rust 测试与真实 WebView 隔离实例验收。
-- [ ] 运行 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 及受影响 Rust 测试。
-- [ ] 按 UI 工作流核对改动的安装进度/结果面；回填 product/architecture 的已确认目标与实际实现差异。
+- [ ] 按下表完成定向 TS/Rust 测试与真实 WebView 隔离实例验收。**（只完成自动化部分；真机场景未验收，见下节）**
+- [x] 运行 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 及受影响 Rust 测试。
+- [ ] 按 UI 工作流核对改动的安装进度/结果面；回填 product/architecture 的已确认目标与实际实现差异。**（文档已回填；控制台安装进度/结果面尚未做真机视觉验收）**
 - [ ] 提交 PR 时说明新增原生 caller 边界、去掉确认的已接受决策、持久结果结构和回滚方法；不重新请求产品层安装确认裁决。
 
 ## 验收矩阵
@@ -157,6 +157,19 @@ flowchart LR
 - 回滚时先暂停接收新 job、排空或明确登记未完成项，保留 committed 关联与日志；恢复旧导入入口不能删掉已安装套组或重放未识别请求。涉及在用状态结构升级时依 ADR 0009 先备份并验证回读。
 - 产品规则以 ADR 0010 与桌宠套组产品说明为准；实施后回填 assistant workspace、preferences-state、package/asset-store、Hatch pipeline 架构与入口指引。0148 原有停机边界不变。
 
-## 本次计划交付
+## 实施记录（2026-10-27）
+
+实现切片已落地，任务转入 `verifying/` 等待真机验收。本轮改动：
+
+- 原生：新增 `src-tauri/src/commands/install_jobs.rs`（app-scoped `install-jobs/`，状态机 `received → validating → queued → installing → committed|failed`，最多 16 个非终态任务、attempt 上限 3、执行器 epoch 校验、外部 drop 投递与 ready marker、启动对账、投递唤醒），注册 7 个安装命令与 `suite_package_source_kind`；`preferences_commit` 在 `committed` / `already-committed` 后追加安装证据 `install-jobs/evidence/<operationId>.json`；单实例回调支持 `--install-wake`；契约文件新增 `install-jobs`（main/pet-console/pet-chat/pet-lab）与 `install-executor`（main）两组。
+- TS：新增 `src/suite/pet-install-job-client.ts`、`src/suite/pet-suite-package-install-service.ts`（统一内容策略、首个副作用前必写 journal、commit 后只补结果、失败回收本 operation 未引用资产、稳定 suiteId/packageInstanceId）、`src/pet-app/install-executor.ts`（`main` 唯一执行器）。
+- 入口收敛：控制台三个导入按钮直接提交 job 并靠 revision 事件刷新；`suite_package_install` 改为 auto 工具，返回值 `{ok,code,operationId,requestId,status,suiteId,suiteName,assetCount}`，只有 `committed` 才写 installed 回执；聊天删除安装确认卡与 persona/lore 信任勾选；Hatch lab 走 `installHatchTask`；新增外部 CLI `ops/install-zpet.mjs`（`instances` / `install` / `status`，实例核验 + 持久投递 + `--wait` 超时返回 pending），注册 `npm run ops:install-zpet`。
+- 文案：`ops/pi` worker 契约与 README、bundled `hatch-pet` / `zpet-guide` 参考文档同步去掉确认与 fingerprint，改为 `committed` / `pending` / `failed` 语义。
+
+自动化验证（本机 macOS Apple Silicon）：`npm test` 377 文件 / 5264 通过 / 1 跳过、`npx tsc --noEmit`、`npm run build`、`cargo test`（526 通过 / 7 忽略）、`npm run docs:check`、`git diff --check` 全部通过。
+
+未完成的验收：真机场景全部未实测——隐藏/最小化 `main` 后任务是否继续、真实安装后 AI 是否不中断、单实例多 profile 隔离、外部 CLI 对真实运行实例的投递与唤醒、Windows x64 路径（中文/空格）与执行宿主行为、控制台安装进度与结果面视觉验收。因此不能据单元测试宣称跨平台完成，也不能把本任务视为已验收。
+
+## 本次计划交付（初次 ready 记录）
 
 2026-10-27：用户确认方案并要求 ready；记录无最终确认的产品决定，完成实现切片、依赖和验收定义。独立只读方案复核未发现开工阻断，未引入替代审批。`npm run docs:index` 已生成任务看板，`npm run docs:check` 与 `git diff --check` 通过。本轮仅修改文档，未运行 `npm test` / `npm run build`；功能实现、真机验收、提交与推送均未执行，不能将文档校验视为功能已实现。

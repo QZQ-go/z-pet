@@ -5,9 +5,7 @@ fn arguments(name: &str) -> Value {
         "app_explain_workflow" => json!({"workflow": "import-pet-package"}),
         "suite_package_select" => json!({}),
         "suite_package_inspect" | "suite_package_preview_install" => json!({"requestId": "req-1"}),
-        "suite_package_install" => {
-            json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)})
-        }
+        "suite_package_install" => json!({"requestId": "req-1"}),
         "suite_activate" => json!({"suiteId": "firefly"}),
         "skills_load" => json!({"skillId": "builtin/zpet-guide"}),
         "skills_read_reference" => {
@@ -34,10 +32,15 @@ fn parses_every_application_tool_strictly() {
     assert!(ParsedAppTool::new("suite_list", &json!({"extra": 1})).is_err());
     assert!(ParsedAppTool::new("suite_activate", &json!({"suiteId": ""})).is_err());
     assert!(ParsedAppTool::new("suite_activate", &json!({})).is_err());
-    assert!(ParsedAppTool::new("suite_package_install", &json!({"requestId": "req-1"})).is_err());
+    assert!(ParsedAppTool::new("suite_package_install", &json!({})).is_err());
     assert!(ParsedAppTool::new(
         "suite_package_install",
-        &json!({"requestId": "req-1", "previewFingerprint": "xyz"})
+        &json!({"path": "/tmp/pet.zpet"})
+    )
+    .is_ok());
+    assert!(ParsedAppTool::new(
+        "suite_package_install",
+        &json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)})
     )
     .is_err());
     assert!(ParsedAppTool::new("app_explain_workflow", &json!({"workflow": "reset"})).is_err());
@@ -191,7 +194,23 @@ fn validates_success_and_failure_result_contracts() {
     ));
     assert!(valid_result(
         "suite_package_preview_install",
-        &json!({"ok": true, "code": "ok", "requestId": "req-1", "suiteId": "imported-1", "suiteName": "F", "assetCount": 1, "routeCount": 1, "personaImported": false, "knowledgeSkillImported": false, "interactionOrigin": "hatch-profile", "interactionRoutes": [{"token": "pet-click.body", "actionGroupId": null}], "risks": ["new-suite"], "previewFingerprint": "b".repeat(64)})
+        &json!({"ok": true, "code": "ok", "requestId": "req-1", "suiteId": null, "suiteName": "F", "assetCount": 1, "routeCount": 1, "personaImported": true, "knowledgeSkillImported": false, "interactionOrigin": "hatch-profile", "interactionRoutes": [{"token": "pet-click.body", "actionGroupId": null}], "risks": ["new-suite"]})
+    ));
+    assert!(!valid_result(
+        "suite_package_preview_install",
+        &json!({"ok": true, "code": "ok", "requestId": "req-1", "suiteId": null, "suiteName": "F", "assetCount": 1, "routeCount": 1, "personaImported": true, "knowledgeSkillImported": false, "interactionOrigin": null, "interactionRoutes": [], "risks": [], "previewFingerprint": "b".repeat(64)})
+    ));
+    assert!(valid_result(
+        "suite_package_install",
+        &json!({"ok": true, "code": "ok", "operationId": "op-1", "requestId": "req-1", "status": "committed", "suiteId": "suite-1", "suiteName": "F", "assetCount": 2})
+    ));
+    assert!(valid_result(
+        "suite_package_install",
+        &json!({"ok": true, "code": "ok", "operationId": "op-1", "requestId": null, "status": "pending", "suiteId": null, "suiteName": null, "assetCount": null})
+    ));
+    assert!(!valid_result(
+        "suite_package_install",
+        &json!({"ok": true, "code": "ok", "operationId": "op-1", "requestId": null, "status": "pending", "suiteId": "suite-1", "suiteName": "F", "assetCount": 2})
     ));
     assert!(valid_result(
         "suite_package_inspect",
@@ -315,7 +334,7 @@ fn classifies_side_effects_and_host_execution() {
     assert!(!is_host_tool("skills_read_reference"));
     assert!(!is_host_tool("pet_hatch_status"));
     assert_eq!(host_kind("suite_package_select"), "confirm");
-    assert_eq!(host_kind("suite_package_install"), "confirm");
+    assert_eq!(host_kind("suite_package_install"), "auto");
     assert_eq!(host_kind("suite_activate"), "confirm");
     assert_eq!(host_kind("skills_set_external_discovery"), "confirm");
     assert_eq!(host_kind("pet_hatch_start"), "confirm");
@@ -370,7 +389,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(5));
+    assert_eq!(capabilities["toolVersion"], json!(6));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -667,10 +686,10 @@ fn successful_audit_result(tool: &str) -> Value {
             json!({"requestId": "req-1", "packageName": "小宠", "packageId": "package-1", "author": "author-marker", "version": "1", "assetCount": 2, "routeCount": 3, "personaSummary": "private-persona-marker", "interactionOrigin": null, "interactionRoutes": [], "warnings": ["raw-warning-marker"]})
         }
         "suite_package_preview_install" => {
-            json!({"requestId": "req-1", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2, "routeCount": 3, "personaImported": true, "knowledgeSkillImported": true, "interactionOrigin": null, "interactionRoutes": [], "risks": ["raw-risk-marker"], "previewFingerprint": "a".repeat(64)})
+            json!({"requestId": "req-1", "suiteId": null, "suiteName": "小宠", "assetCount": 2, "routeCount": 3, "personaImported": true, "knowledgeSkillImported": true, "interactionOrigin": null, "interactionRoutes": [], "risks": ["raw-risk-marker"]})
         }
         "suite_package_install" => {
-            json!({"requestId": "req-1", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2})
+            json!({"operationId": "op-1", "requestId": "req-1", "status": "committed", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2})
         }
         "suite_activate" => json!({"suiteId": "firefly", "previousSuiteId": "old-suite-marker"}),
         "skills_list" => {
@@ -712,7 +731,7 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
         json!({"target": "req-1", "sourceKind": "zpet"}),
         json!({"target": "小宠", "assetCount": 2, "routeCount": 3}),
         json!({"target": "小宠", "assetCount": 2, "routeCount": 3}),
-        json!({"target": "小宠", "assetCount": 2}),
+        json!({"target": "小宠", "assetCount": 2, "status": "committed"}),
         json!({"target": "firefly"}),
         json!({"itemCount": 1, "externalDiscovery": false}),
         json!({"target": "zpet-guide", "sourceKind": "builtin", "truncated": true}),
@@ -1204,7 +1223,7 @@ async fn install_requires_an_existing_verified_inbox_request() {
         .guard()
         .authorize_app_tool(
             "suite_package_install",
-            &json!({"requestId": "req-none", "previewFingerprint": "a".repeat(64)}),
+            &json!({"requestId": "req-none"}),
             &mut cancel,
         )
         .await;
@@ -1235,8 +1254,7 @@ async fn install_verifies_payload_bytes_against_the_ready_request() {
     let delivered = inbox::deliver(&task_workspace, &package).unwrap();
 
     let (_send, mut cancel) = tokio::sync::watch::channel(false);
-    let arguments =
-        json!({"requestId": delivered.request_id, "previewFingerprint": "a".repeat(64)});
+    let arguments = json!({"requestId": delivered.request_id});
     let mut guard = fixture.guard.take().unwrap();
     let job = {
         let mut cancel = cancel.clone();

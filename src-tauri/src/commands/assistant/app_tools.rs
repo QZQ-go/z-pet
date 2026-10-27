@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tokio::sync::oneshot;
 
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 5;
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 6;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -53,8 +53,6 @@ pub(crate) struct HostRequest {
     pub suite_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preview_fingerprint: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,7 +117,6 @@ pub(crate) struct ParsedAppTool {
     pub request_id: Option<String>,
     pub suite_id: Option<String>,
     pub payload_path: Option<String>,
-    pub preview_fingerprint: Option<String>,
     pub workflow: Option<&'static str>,
     pub skill_id: Option<String>,
     pub enabled: Option<bool>,
@@ -179,7 +176,7 @@ impl ParsedAppTool {
             "app_explain_workflow" => &["workflow"],
             "suite_package_select" => &["path"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
-            "suite_package_install" => &["requestId", "previewFingerprint"],
+            "suite_package_install" => &["requestId", "path"],
             "suite_activate" => &["suiteId"],
             "skills_load" => &["skillId"],
             "skills_read_reference" => &["skillId", "path", "offset", "limit", "expectedHash"],
@@ -321,15 +318,6 @@ impl ParsedAppTool {
                     .map_err(|_| "invalid-arguments")?,
             ),
         };
-        let preview_fingerprint = match args.get("previewFingerprint") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value))
-                if value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()) =>
-            {
-                Some(value.to_ascii_lowercase())
-            }
-            _ => return Err("invalid-arguments"),
-        };
         let enabled = match args.get("enabled") {
             None | Some(Value::Null) => None,
             Some(Value::Bool(value)) => Some(*value),
@@ -352,7 +340,9 @@ impl ParsedAppTool {
                 }
             }
             "suite_package_install" => {
-                if request_id.is_none() || preview_fingerprint.is_none() {
+                // Either an already delivered inbox request or a user-approved
+                // absolute path; the host delivers paths through the inbox.
+                if request_id.is_none() && payload_path.is_none() {
                     return Err("invalid-arguments");
                 }
             }
@@ -393,7 +383,6 @@ impl ParsedAppTool {
             request_id,
             suite_id,
             payload_path,
-            preview_fingerprint,
             workflow,
             skill_id,
             enabled,
@@ -473,8 +462,9 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
 
 pub(crate) fn host_kind(name: &str) -> &'static str {
     match name {
+        // ADR 0010: submitting an install is the request; only path delivery and
+        // unrelated side effects still show a host card.
         "suite_package_select"
-        | "suite_package_install"
         | "suite_activate"
         | "skills_set_external_discovery"
         | "pet_hatch_start" => "confirm",
@@ -523,7 +513,6 @@ fn host_request(
         request_id: parsed.request_id.clone(),
         suite_id: parsed.suite_id.clone(),
         payload_path: parsed.payload_path.clone(),
-        preview_fingerprint: parsed.preview_fingerprint.clone(),
         skill_id: parsed.skill_id.clone(),
         enabled: parsed.enabled,
         pet_name: parsed.pet_name.clone(),
@@ -603,15 +592,13 @@ pub(super) fn plan(
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_install" => {
-            let request_id = parsed
-                .request_id
-                .clone()
-                .ok_or_else(|| fail("invalid-arguments"))?;
-            if parsed.preview_fingerprint.is_none() {
-                return Err(fail("invalid-arguments"));
-            }
-            let facts = inbox_facts(state, &request_id, true, preferences_root)?;
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
+            // Verifies the delivered payload before the host submits the job;
+            // a bare path is delivered by the host through the same inbox.
+            let facts = match parsed.request_id.as_deref() {
+                Some(request_id) => Some(inbox_facts(state, request_id, true, preferences_root)?),
+                None => None,
+            };
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, facts);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_activate" => {
@@ -853,9 +840,9 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("suite_package_preview_install", "none", "none", false, true),
         capability_entry(
             "suite_package_install",
-            "approval",
+            "none",
             "install-new-suite",
-            true,
+            false,
             true,
         ),
         capability_entry(
@@ -910,8 +897,8 @@ fn workflow_steps(workflow: &str) -> Vec<Value> {
         _ => vec![
             json!({"name": "select", "description": "Call suite_package_select; the user picks a .zpet/.zip file or package directory in a host dialog, or approves a supplied path.", "userAction": "Pick or approve the package file."}),
             json!({"name": "inspect", "description": "Call suite_package_inspect with the returned requestId for a low-sensitive package summary.", "userAction": null}),
-            json!({"name": "preview", "description": "Call suite_package_preview_install to get the install plan, risks and previewFingerprint.", "userAction": null}),
-            json!({"name": "install", "description": "Call suite_package_install with the requestId and previewFingerprint; the host shows an install confirmation card.", "userAction": "Confirm the install in the chat card."}),
+            json!({"name": "preview", "description": "Optionally call suite_package_preview_install for the install plan and risks; it is informational and not required.", "userAction": null}),
+            json!({"name": "install", "description": "Call suite_package_install with the requestId (or an approved package path). The host validates and installs a NEW suite without a confirmation card; the result is committed or pending.", "userAction": null}),
             json!({"name": "activate", "description": "Optionally call suite_activate separately; installing never switches the active pet by itself.", "userAction": "Confirm the switch in another chat card."}),
         ],
     }
@@ -1000,12 +987,13 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "interactionOrigin",
             "interactionRoutes",
             "risks",
-            "previewFingerprint",
         ],
         "suite_package_install" => &[
             "ok",
             "code",
+            "operationId",
             "requestId",
+            "status",
             "suiteId",
             "suiteName",
             "assetCount",
@@ -1116,7 +1104,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         }
         "suite_package_preview_install" => {
             value["requestId"].is_string()
-                && value["suiteId"].is_string()
+                && (value["suiteId"].is_null() || value["suiteId"].is_string())
                 && value["suiteName"].is_string()
                 && value["personaImported"].is_boolean()
                 && value["knowledgeSkillImported"].is_boolean()
@@ -1127,15 +1115,26 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                     &value["interactionRoutes"],
                 )
                 && array("risks", 16)
-                && value["previewFingerprint"].as_str().is_some_and(|hash| {
-                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
-                })
         }
         "suite_package_install" => {
-            value["requestId"].is_string()
-                && value["suiteId"].is_string()
-                && value["suiteName"].is_string()
-                && count("assetCount")
+            // `committed` carries the real suite facts; `pending` only carries
+            // the accepted operation identity and must never be reported as a
+            // finished install.
+            value["operationId"].as_str().is_some_and(valid_id)
+                && (value["requestId"].is_null() || value["requestId"].is_string())
+                && match value["status"].as_str() {
+                    Some("committed") => {
+                        value["suiteId"].as_str().is_some_and(valid_id)
+                            && bounded("suiteName", 200)
+                            && count("assetCount")
+                    }
+                    Some("pending") => {
+                        value["suiteId"].is_null()
+                            && value["suiteName"].is_null()
+                            && value["assetCount"].is_null()
+                    }
+                    _ => false,
+                }
         }
         "suite_activate" => value["suiteId"].is_string() && value["previousSuiteId"].is_string(),
         "skills_list" => {
@@ -1368,10 +1367,17 @@ fn app_operation_summary(
         "suite_package_preview_install" | "suite_package_install" => {
             summary.target = label("suiteName")
                 .or_else(|| identifier("suiteId"))
+                .or_else(|| identifier("operationId"))
                 .or(summary.target);
             summary.asset_count = result["assetCount"].as_u64();
             if tool == "suite_package_preview_install" {
                 summary.route_count = result["routeCount"].as_u64();
+            }
+            if tool == "suite_package_install" {
+                summary.status = result["status"]
+                    .as_str()
+                    .filter(|status| matches!(*status, "committed" | "pending"))
+                    .map(str::to_owned);
             }
         }
         "suite_activate" => {} // The validated requested suite identity is authoritative.

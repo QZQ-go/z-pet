@@ -12,26 +12,24 @@ import {
 
 const {
 	exportActivePetSuitePackageArchiveMock,
-	importPetSuitePackageArchiveWithResultMock,
-	importPetSuitePackageBundleWithResultMock,
-	diagnosePetSuitePackageBundleEntriesFailureReasonMock,
 	openPetSuitePackageArchiveMock,
 	openPetSuitePackageDirectoryMock,
 	parsePetSuitePackageArchiveMock,
 	createPetSuitePackageBundleFromEntriesMock,
 	savePetSuitePackageArchiveMock,
 	recordRendererDiagnosticMock,
+	createPackageInstallServiceMock,
+	createTauriInstallJobClientMock,
 } = vi.hoisted(() => ({
 	exportActivePetSuitePackageArchiveMock: vi.fn(),
-	importPetSuitePackageArchiveWithResultMock: vi.fn(),
-	importPetSuitePackageBundleWithResultMock: vi.fn(),
-	diagnosePetSuitePackageBundleEntriesFailureReasonMock: vi.fn(),
 	openPetSuitePackageArchiveMock: vi.fn(),
 	openPetSuitePackageDirectoryMock: vi.fn(),
 	parsePetSuitePackageArchiveMock: vi.fn(),
 	createPetSuitePackageBundleFromEntriesMock: vi.fn(),
 	savePetSuitePackageArchiveMock: vi.fn(),
 	recordRendererDiagnosticMock: vi.fn(),
+	createPackageInstallServiceMock: vi.fn(),
+	createTauriInstallJobClientMock: vi.fn(() => ({})),
 }));
 
 function createParsedReviewBundle() {
@@ -111,14 +109,32 @@ function createParsedReviewBundle() {
 	};
 }
 
+function createJobSummary(overrides: Record<string, unknown> = {}) {
+	return {
+		operationId: "op-1",
+		requestId: "install-abcdef0123456789",
+		instanceId: "instance-1",
+		origin: "console",
+		sourceKind: "zpet" as const,
+		payloadSha256: "a".repeat(64),
+		payloadBytes: 12,
+		contentPolicyVersion: 1,
+		plannedSuiteId: "suite-2",
+		packageInstanceId: "install-op-1",
+		status: "queued" as const,
+		attempt: 0,
+		createdAt: 1,
+		updatedAt: 1,
+		...overrides,
+	};
+}
+
+function createInstallService(outcome: unknown) {
+	return { submit: vi.fn(async () => outcome) };
+}
+
 vi.mock("../suite/pet-suite-package-export", () => ({
 	exportActivePetSuitePackageArchive: exportActivePetSuitePackageArchiveMock,
-}));
-
-vi.mock("../suite/pet-suite-package-import", () => ({
-	importPetSuitePackageArchiveWithResult: importPetSuitePackageArchiveWithResultMock,
-	importPetSuitePackageBundleWithResult: importPetSuitePackageBundleWithResultMock,
-	diagnosePetSuitePackageBundleEntriesFailureReason: diagnosePetSuitePackageBundleEntriesFailureReasonMock,
 }));
 
 vi.mock("../suite/pet-suite-package-open", () => ({
@@ -145,6 +161,14 @@ vi.mock("../asset-store/pet-tauri-app-data-asset-store", () => ({
 	createTauriAppDataAssetStoreDriver: () => ({}),
 }));
 
+vi.mock("../suite/pet-install-job-client", () => ({
+	createTauriInstallJobClient: createTauriInstallJobClientMock,
+}));
+
+vi.mock("../suite/pet-suite-package-install-service", () => ({
+	createPackageInstallService: createPackageInstallServiceMock,
+}));
+
 vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 	recordRendererDiagnostic: recordRendererDiagnosticMock,
 }));
@@ -152,6 +176,8 @@ vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 import {
 	createDefaultSuitePackageExporter,
 	createDefaultSuitePackageImporter,
+	createOpenedPetSuitePackageReviewFromArchive,
+	createOpenedPetSuitePackageReviewFromEntries,
 	downloadSuitePackageArchive,
 } from "./suite-package-actions";
 
@@ -288,13 +314,13 @@ describe("suite-package-actions", () => {
 			reason: "empty-archive",
 			packageId: "imported-123-secret",
 		});
+		const service = createInstallService({ status: "failed", reason: "invalid-manifest" });
 
-		const result = await createDefaultSuitePackageImporter().importSuitePackage(
-			createDefaultPetPreferences(),
-		);
+		const result = await createDefaultSuitePackageImporter({ installService: service as never })
+			.importSuitePackage(createDefaultPetPreferences());
 
 		expect(result).toEqual({ status: "failed", reason: "open-failed" });
-		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
+		expect(service.submit).not.toHaveBeenCalled();
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
 			category: "suite-package-import-open-failed",
@@ -310,95 +336,216 @@ describe("suite-package-actions", () => {
 		);
 	});
 
-	it("records a low-sensitivity diagnostic when suite import fails", async () => {
+	it("submits the selected archive to the app-owned install job and reports the committed suite", async () => {
 		const preferences = createDefaultPetPreferences();
+		const latestPreferences = { ...preferences, petScale: 1.4 };
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
 			path: "/Users/example/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
-			packageId: "imported-123-secret",
-		});
-		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({ status: "failed" });
-
-		const result = await createDefaultSuitePackageImporter().importSuitePackage(
-			preferences,
-		);
-
-		expect(result).toEqual({ status: "failed", reason: "archive-invalid" });
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-import-failed",
-			severity: "warn",
-			message: "failed to import pet suite package archive",
-			payload: {
-				packageId: "imported-123-secret",
-				reason: "archive-invalid",
-			},
-		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
-	});
-
-	it("passes through required appearance failures from package import", async () => {
-		const preferences = createDefaultPetPreferences();
-		openPetSuitePackageArchiveMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/secret.zpet",
-			bytes: new Uint8Array([1]),
-			packageId: "imported-123-secret",
-		});
-		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
-			status: "failed",
-			reason: "required-appearance-missing",
-		});
-
-		const result = await createDefaultSuitePackageImporter().importSuitePackage(
-			preferences,
-			{
-				requiredAppearanceSlots: ["idle", "working"],
-			},
-		);
-
-		expect(result).toEqual({
-			status: "failed",
-			reason: "required-appearance-missing",
-		});
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-import-failed",
-			severity: "warn",
-			message: "failed to import pet suite package archive",
-			payload: {
-				packageId: "imported-123-secret",
-				reason: "required-appearance-missing",
-			},
-		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
-	});
-
-	it("opens suite packages for review with preview summaries", async () => {
-		const archiveBytes = new Uint8Array([1, 2, 3]);
-		openPetSuitePackageArchiveMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/secret.zpet",
-			bytes: archiveBytes,
 			packageId: "imported-123-secret",
 			sourceKind: "zpet",
 		});
+		const service = createInstallService({
+			status: "committed",
+			job: createJobSummary({ status: "committed" }),
+			suiteId: "suite-2",
+			suiteName: "Hatch 小Z",
+			assetCount: 2,
+			committedRevision: 7,
+		});
+
+		const result = await createDefaultSuitePackageImporter({ installService: service as never })
+			.importSuitePackage(preferences, {
+				refreshPreferences: async () => latestPreferences,
+				requiredAppearanceSlots: ["idle", "working"],
+			});
+
+		expect(service.submit).toHaveBeenCalledWith(
+			{ path: "/Users/example/Desktop/secret.zpet" },
+			{ origin: "console", requiredAppearanceSlots: ["idle", "working"] },
+		);
+		expect(result).toEqual({
+			status: "imported",
+			importedSuiteId: "suite-2",
+			preferences: latestPreferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 2,
+				galleryItemCount: 2,
+				sourceKind: "zpet",
+				hasPreview: false,
+			},
+		});
+		// The console never commits locally: the executor's preferences are only re-read.
+		expect(preferences.suiteLibrary.suites).toHaveLength(1);
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-imported",
+			severity: "info",
+			message: "pet suite package import installed a new suite",
+			payload: {
+				packageId: "install-op-1",
+				suiteName: "Hatch 小Z",
+				assetCount: 2,
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/example",
+		);
+	});
+
+	it("reports an accepted but unfinished install as pending with its job id", async () => {
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/example/Desktop/secret.zpet",
+			bytes: new Uint8Array([1]),
+			packageId: "imported-123-secret",
+			sourceKind: "zpet",
+		});
+		const service = createInstallService({
+			status: "pending",
+			job: createJobSummary({ status: "installing", operationId: "op-42" }),
+		});
+
+		const result = await createDefaultSuitePackageImporter({ installService: service as never })
+			.importSuitePackage(createDefaultPetPreferences());
+
+		expect(result).toEqual({ status: "failed", reason: "install-pending", jobId: "op-42" });
+	});
+
+	it("maps install failures to bounded reasons", async () => {
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/example/Desktop/secret.zpet",
+			bytes: new Uint8Array([1]),
+			packageId: "imported-123-secret",
+			sourceKind: "zpet",
+		});
+		const queueFull = createInstallService({ status: "failed", reason: "install-queue-full" });
+
+		const queued = await createDefaultSuitePackageImporter({ installService: queueFull as never })
+			.importSuitePackage(createDefaultPetPreferences());
+		expect(queued).toEqual({ status: "failed", reason: "install-queue-full" });
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-failed",
+			severity: "warn",
+			message: "pet suite package install failed",
+			payload: { reason: "install-queue-full" },
+		});
+
+		const unknown = createInstallService({ status: "failed", reason: "something-new" });
+		const fallback = await createDefaultSuitePackageImporter({ installService: unknown as never })
+			.importSuitePackage(createDefaultPetPreferences());
+		expect(fallback).toEqual({ status: "failed", reason: "archive-invalid" });
+	});
+
+	it("submits package directories through the same install job", async () => {
+		openPetSuitePackageDirectoryMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/example/Desktop/source-pet",
+			entries: { "manifest.json": new Uint8Array([1, 2, 3]) },
+			packageId: "imported-123-source-pet",
+		});
+		const service = createInstallService({
+			status: "committed",
+			job: createJobSummary({ status: "committed", sourceKind: "directory", packageInstanceId: "install-op-dir" }),
+			suiteId: "suite-3",
+			suiteName: "Hatch 小Z",
+			assetCount: 2,
+			committedRevision: 8,
+		});
+
+		const result = await createDefaultSuitePackageImporter({ installService: service as never })
+			.importSuitePackageDirectory?.(createDefaultPetPreferences(), {
+				requiredAppearanceSlots: ["idle"],
+			});
+
+		expect(service.submit).toHaveBeenCalledWith(
+			{ path: "/Users/example/Desktop/source-pet" },
+			{ origin: "console", requiredAppearanceSlots: ["idle"] },
+		);
+		expect(result).toMatchObject({ status: "imported", importedSuiteId: "suite-3" });
+		expect(createPetSuitePackageBundleFromEntriesMock).not.toHaveBeenCalled();
+		expect(parsePetSuitePackageArchiveMock).not.toHaveBeenCalled();
+	});
+
+	it("reports failed package directory opens without leaking paths", async () => {
+		openPetSuitePackageDirectoryMock.mockResolvedValue({
+			status: "failed",
+			reason: "read-failed",
+			packageId: "imported-123-source-pet",
+		});
+		const service = createInstallService({ status: "failed", reason: "invalid-manifest" });
+
+		const result = await createDefaultSuitePackageImporter({ installService: service as never })
+			.importSuitePackageDirectory?.(createDefaultPetPreferences());
+
+		expect(result).toEqual({ status: "failed", reason: "open-failed" });
+		expect(service.submit).not.toHaveBeenCalled();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-open-failed",
+			severity: "warn",
+			message: "failed to open pet suite package directory",
+			payload: {
+				packageId: "imported-123-source-pet",
+				reason: "read-failed",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/example",
+		);
+	});
+
+	it("installs a hatch task through the same job with the hatch origin", async () => {
+		const service = createInstallService({
+			status: "committed",
+			job: createJobSummary({ status: "committed", origin: "hatch" }),
+			suiteId: "suite-4",
+			suiteName: "Hatch 小Z",
+			assetCount: 2,
+			committedRevision: 9,
+		});
+
+		const result = await createDefaultSuitePackageImporter({ installService: service as never })
+			.installHatchTask?.(createDefaultPetPreferences(), "hatch-abc123", {
+				requiredAppearanceSlots: ["idle", "working"],
+			});
+
+		expect(service.submit).toHaveBeenCalledWith(
+			{ hatchTaskId: "hatch-abc123" },
+			{ origin: "hatch", requiredAppearanceSlots: ["idle", "working"] },
+		);
+		expect(result).toMatchObject({ status: "imported", importedSuiteId: "suite-4" });
+	});
+
+	it("never creates a second install service when one is injected", async () => {
+		await createDefaultSuitePackageImporter({ installService: createInstallService({ status: "failed", reason: "x" }) as never })
+			.installHatchTask?.(createDefaultPetPreferences(), "hatch-abc123");
+		expect(createPackageInstallServiceMock).not.toHaveBeenCalled();
+	});
+});
+
+describe("suite package review helpers", () => {
+	afterEach(() => {
+		vi.resetAllMocks();
+	});
+
+	it("opens suite packages for review with preview summaries", async () => {
 		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
 
-		const result = await createDefaultSuitePackageImporter().openSuitePackageForReview?.({
-			requiredAppearanceSlots: ["idle", "working"],
-		});
+		const result = await createOpenedPetSuitePackageReviewFromArchive(
+			{ packageId: "hatch-package-abc123", bytes: new Uint8Array([1, 2, 3]), sourceKind: "zpet" },
+			{ requiredAppearanceSlots: ["idle", "working"] },
+		);
 
 		expect(result).toEqual({
 			status: "opened",
 			package: {
-				packageId: "imported-123-secret",
-				bytes: archiveBytes,
+				packageId: "hatch-package-abc123",
+				bytes: new Uint8Array([1, 2, 3]),
 				summary: {
 					sourceKind: "zpet",
 					packageName: "Hatch 小Z",
@@ -419,33 +566,22 @@ describe("suite-package-actions", () => {
 				},
 			},
 		});
-		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
 	});
 
-	it("opens suite package reviews with the first package asset when no preview thumbnail exists", async () => {
-		const archiveBytes = new Uint8Array([1, 2, 3]);
+	it("falls back to the first package asset when no preview thumbnail exists", async () => {
 		const { preview: _preview, ...bundleWithoutPreview } = createParsedReviewBundle();
-		openPetSuitePackageArchiveMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/secret.zpet",
-			bytes: archiveBytes,
-			packageId: "imported-123-secret",
-			sourceKind: "zpet",
-		});
 		parsePetSuitePackageArchiveMock.mockResolvedValue(bundleWithoutPreview);
 
-		const result = await createDefaultSuitePackageImporter().openSuitePackageForReview?.();
+		const result = await createOpenedPetSuitePackageReviewFromArchive({
+			packageId: "hatch-package-abc123",
+			bytes: new Uint8Array([1, 2, 3]),
+		});
 
 		expect(result).toEqual(
 			expect.objectContaining({
 				status: "opened",
 				package: expect.objectContaining({
-					summary: expect.objectContaining({
-						hasPreview: false,
-					}),
+					summary: expect.objectContaining({ hasPreview: false }),
 					preview: {
 						kind: "asset-fallback",
 						mime: "image/webp",
@@ -458,302 +594,49 @@ describe("suite-package-actions", () => {
 		);
 	});
 
-	it("opens zip suite packages for review with source metadata", async () => {
-		const archiveBytes = new Uint8Array([1, 2, 3]);
-		openPetSuitePackageArchiveMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/pet.zip",
-			bytes: archiveBytes,
-			packageId: "imported-123-pet",
-			sourceKind: "zip",
-		});
+	it("rejects incomplete packages before a hatch review", async () => {
 		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
 
-		const result = await createDefaultSuitePackageImporter().openSuitePackageForReview?.();
-
-		expect(result).toEqual(
-			expect.objectContaining({
-				status: "opened",
-				package: expect.objectContaining({
-					bytes: archiveBytes,
-					summary: expect.objectContaining({
-						sourceKind: "zip",
-						packageName: "Hatch 小Z",
-						author: "Z-Pet",
-						version: "1.0.0",
-					}),
-				}),
-			}),
+		const result = await createOpenedPetSuitePackageReviewFromArchive(
+			{ packageId: "hatch-package-abc123", bytes: new Uint8Array([1, 2, 3]) },
+			{ requiredAppearanceSlots: ["idle", "expression-confused"] },
 		);
-	});
 
-	it("rejects incomplete suite packages before hatch review", async () => {
-		openPetSuitePackageArchiveMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/secret.zpet",
-			bytes: new Uint8Array([1, 2, 3]),
-			packageId: "imported-123-secret",
-			sourceKind: "zpet",
-		});
-		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
-
-		const result = await createDefaultSuitePackageImporter().openSuitePackageForReview?.({
-			requiredAppearanceSlots: ["idle", "expression-confused"],
-		});
-
-		expect(result).toEqual({
-			status: "failed",
-			reason: "required-appearance-missing",
-		});
-		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
+		expect(result).toEqual({ status: "failed", reason: "required-appearance-missing" });
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
 			category: "suite-package-import-failed",
 			severity: "warn",
 			message: "failed to inspect pet suite package archive",
 			payload: {
-				packageId: "imported-123-secret",
+				packageId: "hatch-package-abc123",
 				reason: "required-appearance-missing",
 			},
 		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
 	});
 
-	it("imports an opened suite package after review confirmation", async () => {
-		const preferences = createDefaultPetPreferences();
-		const latestPreferences = {
-			...preferences,
-			petScale: 1.4,
-		};
-		const archiveBytes = new Uint8Array([1, 2, 3]);
-		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
-			status: "imported",
-			preferences,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 2,
-				galleryItemCount: 2,
-				hasPreview: true,
-			},
-		});
+	it("rejects an unreadable archive", async () => {
+		parsePetSuitePackageArchiveMock.mockResolvedValue(null);
 
-		const result = await createDefaultSuitePackageImporter().importOpenedSuitePackage?.(
-			preferences,
-			{
-				packageId: "imported-123-secret",
-				bytes: archiveBytes,
-				summary: {
-					suiteName: "Hatch 小Z",
-					assetCount: 2,
-					galleryItemCount: 2,
-					hasPreview: true,
-				},
-			},
-			{
-				refreshPreferences: async () => latestPreferences,
-				requiredAppearanceSlots: ["idle", "working"],
-			},
-		);
-
-		expect(importPetSuitePackageArchiveWithResultMock).toHaveBeenCalledWith(
-			latestPreferences,
-			archiveBytes,
-			expect.anything(),
-			expect.objectContaining({
-				createPackageInstanceId: expect.any(Function),
-				requiredAppearanceSlots: ["idle", "working"],
-			}),
-		);
-		expect(result).toEqual({
-			status: "imported",
-			preferences,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 2,
-				galleryItemCount: 2,
-				hasPreview: true,
-			},
-		});
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-imported",
-			severity: "info",
-			message: "pet suite package import installed a new suite",
-			payload: {
-				packageId: "imported-123-secret",
-				suiteName: "Hatch 小Z",
-				assetCount: 2,
-				galleryItemCount: 2,
-				hasPreview: true,
-			},
-		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
-	});
-
-	it("passes through imported package summaries", async () => {
-		const preferences = createDefaultPetPreferences();
-		const latestPreferences = {
-			...preferences,
-			petScale: 1.4,
-		};
-		openPetSuitePackageArchiveMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/secret.zpet",
+		const result = await createOpenedPetSuitePackageReviewFromArchive({
+			packageId: "hatch-package-abc123",
 			bytes: new Uint8Array([1]),
-			packageId: "imported-123-secret",
-		});
-		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
-			status: "imported",
-			preferences,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 17,
-				galleryItemCount: 18,
-				hasPreview: true,
-			},
 		});
 
-		const result = await createDefaultSuitePackageImporter().importSuitePackage(
-			preferences,
-			{
-				refreshPreferences: async () => latestPreferences,
-				requiredAppearanceSlots: ["idle", "working"],
-			},
-		);
-
-		expect(importPetSuitePackageArchiveWithResultMock).toHaveBeenCalledWith(
-			latestPreferences,
-			new Uint8Array([1]),
-			expect.anything(),
-			expect.objectContaining({
-				createPackageInstanceId: expect.any(Function),
-				requiredAppearanceSlots: ["idle", "working"],
-			}),
-		);
-		expect(result).toEqual({
-			status: "imported",
-			preferences,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 17,
-				galleryItemCount: 18,
-				hasPreview: true,
-			},
-		});
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-imported",
-			severity: "info",
-			message: "pet suite package import installed a new suite",
-			payload: {
-				packageId: "imported-123-secret",
-				suiteName: "Hatch 小Z",
-				assetCount: 17,
-				galleryItemCount: 18,
-				hasPreview: true,
-			},
-		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
+		expect(result).toEqual({ status: "failed", reason: "archive-invalid" });
 	});
 
-	it("imports package directories through the shared bundle import service", async () => {
-		const preferences = createDefaultPetPreferences();
-		const latestPreferences = {
-			...preferences,
-			petScale: 1.3,
-		};
+	it("opens package directories for review with source metadata", () => {
 		const entries = {
 			"manifest.json": new Uint8Array([1, 2, 3]),
 			"assets/idle.webp": new Uint8Array([4, 5, 6]),
 		};
-		const bundle = createParsedReviewBundle();
-		openPetSuitePackageDirectoryMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/source-pet",
-			entries,
-			packageId: "imported-123-source-pet",
-		});
-		createPetSuitePackageBundleFromEntriesMock.mockReturnValue(bundle);
-		importPetSuitePackageBundleWithResultMock.mockResolvedValue({
-			status: "imported",
-			preferences,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 2,
-				galleryItemCount: 2,
-				hasPreview: true,
-			},
-		});
-
-		const result = await createDefaultSuitePackageImporter().importSuitePackageDirectory?.(
-			preferences,
-			{
-				refreshPreferences: async () => latestPreferences,
-				requiredAppearanceSlots: ["idle"],
-			},
-		);
-
-		expect(createPetSuitePackageBundleFromEntriesMock).toHaveBeenCalledWith(entries);
-		expect(importPetSuitePackageBundleWithResultMock).toHaveBeenCalledWith(
-			latestPreferences,
-			bundle,
-			expect.anything(),
-			expect.objectContaining({
-				createPackageInstanceId: expect.any(Function),
-				requiredAppearanceSlots: ["idle"],
-				sourceKind: "directory",
-			}),
-		);
-		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
-		expect(parsePetSuitePackageArchiveMock).not.toHaveBeenCalled();
-		expect(result).toEqual({
-			status: "imported",
-			preferences,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 2,
-				galleryItemCount: 2,
-				hasPreview: true,
-			},
-		});
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-imported",
-			severity: "info",
-			message: "pet suite package import installed a new suite",
-			payload: {
-				packageId: "imported-123-source-pet",
-				suiteName: "Hatch 小Z",
-				assetCount: 2,
-				galleryItemCount: 2,
-				hasPreview: true,
-			},
-		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
-	});
-
-	it("opens package directories for review with source metadata", async () => {
-		const entries = {
-			"manifest.json": new Uint8Array([1, 2, 3]),
-			"assets/idle.webp": new Uint8Array([4, 5, 6]),
-		};
-		openPetSuitePackageDirectoryMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/source-pet",
-			entries,
-			packageId: "imported-123-source-pet",
-		});
 		createPetSuitePackageBundleFromEntriesMock.mockReturnValue(createParsedReviewBundle());
 
-		const result = await createDefaultSuitePackageImporter().openSuitePackageDirectoryForReview?.();
+		const result = createOpenedPetSuitePackageReviewFromEntries({
+			packageId: "imported-123-source-pet",
+			entries,
+		});
 
 		expect(createPetSuitePackageBundleFromEntriesMock).toHaveBeenCalledWith(entries);
 		expect(result).toEqual(
@@ -764,57 +647,21 @@ describe("suite-package-actions", () => {
 					summary: expect.objectContaining({
 						sourceKind: "directory",
 						packageName: "Hatch 小Z",
-						author: "Z-Pet",
-						version: "1.0.0",
 					}),
 				}),
 			}),
 		);
 	});
 
-	it("reports failed package directory opens without leaking paths", async () => {
-		openPetSuitePackageDirectoryMock.mockResolvedValue({
-			status: "failed",
-			reason: "read-failed",
-			packageId: "imported-123-source-pet",
-		});
-
-		const result = await createDefaultSuitePackageImporter().importSuitePackageDirectory?.(
-			createDefaultPetPreferences(),
-		);
-
-		expect(result).toEqual({ status: "failed", reason: "open-failed" });
-		expect(createPetSuitePackageBundleFromEntriesMock).not.toHaveBeenCalled();
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-import-open-failed",
-			severity: "warn",
-			message: "failed to open pet suite package directory",
-			payload: {
-				packageId: "imported-123-source-pet",
-				reason: "read-failed",
-			},
-		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
-	});
-
-	it("rejects invalid package directory entries before installing assets", async () => {
-		openPetSuitePackageDirectoryMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/source-pet",
-			entries: { "manifest.json": new Uint8Array([1]) },
-			packageId: "imported-123-source-pet",
-		});
+	it("rejects invalid package directory entries", () => {
 		createPetSuitePackageBundleFromEntriesMock.mockReturnValue(null);
 
-		const result = await createDefaultSuitePackageImporter().importSuitePackageDirectory?.(
-			createDefaultPetPreferences(),
-		);
+		const result = createOpenedPetSuitePackageReviewFromEntries({
+			packageId: "imported-123-source-pet",
+			entries: { "manifest.json": new Uint8Array([1]) },
+		});
 
 		expect(result).toEqual({ status: "failed", reason: "archive-invalid" });
-		expect(importPetSuitePackageBundleWithResultMock).not.toHaveBeenCalled();
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
 			category: "suite-package-import-failed",
@@ -825,56 +672,5 @@ describe("suite-package-actions", () => {
 				reason: "archive-invalid",
 			},
 		});
-	});
-
-	it("records a low-sensitivity diagnostic when repeated suite imports create a new copy", async () => {
-		const preferences = createDefaultPetPreferences();
-		openPetSuitePackageArchiveMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/secret.zpet",
-			bytes: new Uint8Array([1]),
-			packageId: "imported-123-secret",
-		});
-		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
-			status: "imported",
-			preferences,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 17,
-				galleryItemCount: 18,
-				hasPreview: true,
-			},
-		});
-
-		const result = await createDefaultSuitePackageImporter().importSuitePackage(
-			preferences,
-		);
-
-		expect(result).toEqual({
-			status: "imported",
-			preferences,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 17,
-				galleryItemCount: 18,
-				hasPreview: true,
-			},
-		});
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-imported",
-			severity: "info",
-			message: "pet suite package import installed a new suite",
-			payload: {
-				packageId: "imported-123-secret",
-				suiteName: "Hatch 小Z",
-				assetCount: 17,
-				galleryItemCount: 18,
-				hasPreview: true,
-			},
-		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
 	});
 });

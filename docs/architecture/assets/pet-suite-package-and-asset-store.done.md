@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-24（图库成员归属标签、导出与跨套组残留边界；新增免 UI 离线导入 ops 工具边界）
+> 最后更新：2026-10-27（在线安装 job、每 operation 资产命名空间与提交证据边界）
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
@@ -331,6 +331,16 @@ AppLocalData/
   pet-suites/
     suites.json
 ```
+
+### 在线安装边界
+
+在线安装（控制台、内置 AI/Hatch、外部客户端）不再由各窗口各自 commit，而是走同一 app-owned 安装 job：
+
+- job 根为 `AppLocalData/install-jobs/`：`jobs/<operationId>.json`（身份、状态、结果）、`payloads/<operationId>/`（不可变快照）、`evidence/<operationId>.json`（已提交证据）、`drop/<operationId>/`（外部投递区）、`instance.json`（实例描述）与 `executor.json`（执行器代次）。
+- 只有 `main` WebView 注册执行器并 claim job；控制台与聊天只提交和投影状态。外部客户端只能写 `drop/<operationId>/`（先写 payload，最后写 `request.json` ready marker 并唤醒实例），不能写 job、canonical、asset index 或成功回执。
+- 提交约束为 `operationId → payloadSha256 + contentPolicyVersion + plannedSuiteId + packageInstanceId`；同 ID 不同输入返回身份冲突，重试不产生副本，新 operation 才允许复制同一包。
+- 每个 operation 独占 `packageInstanceId`，资产仍落在 `user:imported/<package-instance-id>/…`；commit 前失败只回收本 operation 未被引用的资产，commit 后只补写回执。
+- 提交证据 `install-jobs/evidence/<operationId>.json` 记录 operationId、实际 suiteId 与 committed revision，使 256 条滚动 mutation 回执淘汰后仍能对账“已提交但 job/回执未更新”。
 
 ### Asset ID
 

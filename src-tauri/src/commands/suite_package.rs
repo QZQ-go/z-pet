@@ -92,7 +92,7 @@ pub(crate) fn read_suite_package_directory(
 ) -> Result<Vec<SuitePackageDirectoryEntry>, String> {
     policy::require_window_label(
         &window,
-        &["pet-console", "pet-chat"],
+        &["main", "pet-console", "pet-chat"],
         "read_suite_package_directory",
     )?;
     authorize_package_read_path(&window, &path)?;
@@ -114,11 +114,40 @@ pub(crate) fn read_suite_package_directory(
     result
 }
 
+/// ZP-2026-0153：安装入口需要区分文件包与目录包，而不必先读取整个载荷。
+#[tauri::command]
+pub(crate) fn suite_package_source_kind(
+    window: WebviewWindow,
+    path: String,
+) -> Result<String, String> {
+    policy::require_window_label(
+        &window,
+        &["main", "pet-console", "pet-chat", "pet-lab"],
+        "suite_package_source_kind",
+    )?;
+    authorize_package_read_path(&window, &path)?;
+    if path.is_empty() || path.contains('\0') {
+        return Err("Invalid suite package path".to_string());
+    }
+    let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
+    if metadata.is_dir() {
+        Ok("directory".to_string())
+    } else if metadata.is_file() {
+        Ok("file".to_string())
+    } else {
+        Err("Invalid suite package path".to_string())
+    }
+}
+
 fn authorize_package_read_path(window: &WebviewWindow, path: &str) -> Result<(), String> {
     let candidate = Path::new(path);
     if window.label() == "pet-chat"
         && super::assistant::verify_inbox_package_path(window.app_handle(), candidate).is_ok()
     {
+        return Ok(());
+    }
+    // ZP-2026-0153：安装 job 的不可变快照由 main 执行器读取。
+    if super::install_jobs::verify_job_payload_path(window.app_handle(), candidate).is_ok() {
         return Ok(());
     }
     policy::require_selected_path(window, candidate)

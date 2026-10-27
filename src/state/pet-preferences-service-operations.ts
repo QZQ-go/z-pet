@@ -81,7 +81,7 @@ export interface PetPreferencesOperations {
     preferences: PetPreferences,
     options?: { operationId?: string; expectedRevision?: number },
   ): Promise<PetPreferencesSubmitOutcome>;
-  appendImportedSuite(suite: PetSuite, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
+  appendImportedSuite(suite: PetSuite, options?: { operationId?: string; suiteId?: string }): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuiteId(suiteId: string): Promise<PetPreferencesSubmitOutcome>;
   createSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
   addDefaultSuiteFromTemplate(): Promise<PetPreferencesSubmitOutcome>;
@@ -249,16 +249,43 @@ export function createPetPreferencesOperations(
     },
 
     appendImportedSuite(suite, options) {
+      const plannedSuiteId = options?.suiteId;
       return submit({
         kind: 'suite-import',
         ...(options?.operationId ? { operationId: options.operationId } : {}),
+        // ZP-2026-0153：安装 job 在产生副作用前固定 suiteId；提交回执通过
+        // targetSuiteId 把 operationId、实际套组与 committed revision 关联起来。
+        ...(plannedSuiteId ? { targetSuiteId: plannedSuiteId } : {}),
         fingerprintSource: {
           operation: 'append-imported-suite',
-          suiteId: suite.id,
+          suiteId: plannedSuiteId ?? suite.id,
           suiteName: suite.name,
           galleryItemCount: suite.galleryItems.length,
         },
         recompute: (current) => {
+          if (plannedSuiteId) {
+            // A previous attempt already committed this exact operation. Nothing
+            // to append; the caller reconciles against the committed snapshot.
+            if (current.suiteLibrary.suites.some((existing) => existing.id === plannedSuiteId)) {
+              return current;
+            }
+
+            return {
+              ...current,
+              suiteLibrary: {
+                ...current.suiteLibrary,
+                suites: [
+                  ...current.suiteLibrary.suites,
+                  {
+                    ...suite,
+                    id: plannedSuiteId,
+                    galleryItems: suite.galleryItems.map((item) => ({ ...item, suiteId: plannedSuiteId })),
+                  },
+                ],
+              },
+            };
+          }
+
           const id = current.suiteLibrary.suites.some((existing) => existing.id === suite.id)
             ? createNextImportedSuiteId(current.suiteLibrary.suites)
             : suite.id;

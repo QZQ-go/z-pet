@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-10-10（跨会话只读历史视图与 bundled Skill reference 路由）
+> 最后更新：2026-10-27（统一在线安装服务实施：安装脱离聊天回合与最终确认）
 
 ## 所有权与入口
 
@@ -66,13 +66,13 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 ## 应用工具与桌宠包导入
 
-> 2026-10-27 方向已确认：按 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)移除安装最终确认，并建立独立于聊天的自动安装服务；[ZP-2026-0153](../../tasks/ready/ZP-2026-0153-live-zpet-install-service.md)处于 ready。以下仍描述现有代码，不将确认卡、preview 前置与聊天生命周期依赖作为后续要求；实施后同步实际边界。
+> 2026-10-27 已实施：按 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)移除安装最终确认，安装由 app-owned job 承载并由 `main` 唯一执行（[ZP-2026-0153](../../tasks/verifying/ZP-2026-0153-live-zpet-install-service.md)）。本节以下文字已按实现更新；preview 指纹、信任勾选与聊天生命周期依赖不再是契约。
 
-协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十八个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行，`suite_package_select`、`suite_package_inspect`、`suite_package_preview_install`、`suite_package_install`、`suite_activate`、`skills_set_external_discovery` 与 `pet_hatch_start` 产生副作用或需用户确认。应用工具契约在 `skills_load` 后增加只读 `skills_read_reference`，worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
+协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十八个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行；`suite_package_install`、`suite_package_select`、`pet_hatch_start`、`skills_set_external_discovery` 由宿主自动执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 仍需用户确认。契约版本随安装语义升到 v6（应用工具 `toolVersion` 6），worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
 
 只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 的 Skill 条目只回 id、名称、描述、来源与诊断，来源摘要另含已知源路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
 
-桌宠包导入走 workspace inbox 数据面：`workspace/inbox/<requestId>/payload.zpet|payload.zip|package/` 加 Agent 最后写入的 `request.json` ready marker 和应用写入的 `receipt.json` 持久回执。`assistant/inbox.rs` 负责投递、hash / 大小 / ready 校验、状态查询与回执；上限 16 个并发 request，满则 `inbox-full`。install 前端先复验 file 类 payload hash，Rust 安装前再次 `verify_payload`；preview 指纹绑定 payloadSha256、requestId、operationId、preferencesRevision 与计划套组身份，revision 变化报 `preview-expired`，hash 不符报 `preview-mismatch`。安装复用既有 importer 与 `appendImportedSuite({operationId})` 接入 `state/imports` journal，默认不覆盖既有套组、不切换当前桌宠、不导入凭据；`suite_activate` 是单独确认的显式切换。Inbox 是输入队列不是第二份应用状态：preferences、asset index、聊天库与凭据不经过 inbox，仍由各自唯一写入者拥有。
+桌宠包投递有两个输入面：聊天内的 `workspace/inbox/<requestId>/payload.zpet|payload.zip|package/` 加 Agent 最后写入的 `request.json` ready marker 和应用写入的 `receipt.json` 持久回执（`assistant/inbox.rs`，上限 16 个并发 request，满则 `inbox-full`），以及外部客户端使用的持久投递区 `install-jobs/drop/<operationId>/`。两者都只是输入：`suite_package_install` 把合法 payload 交给 app-owned 安装 job（`commands/install_jobs.rs`，状态 received → validating → queued → installing → committed|failed），由 `main` 执行器唯一 claim、写入 canonical 并回写 `install-jobs/evidence/<operationId>.json` 提交证据。安装不再有 preview 指纹、`preview-expired` / `preview-mismatch` 契约或最终确认，也没有 `awaiting-approval` 分支；同 operationId 的输入必须匹配 payloadSha256、内容策略版本与计划套组身份，否则 `operation-identity-mismatch`。Inbox 与投递区都不是第二份应用状态：preferences、asset index、聊天库与凭据不经过它们，仍由各自唯一写入者拥有。
 
 ## Agent Skill 注册表（ZP-2026-0081）
 
@@ -90,7 +90,7 @@ Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 fron
 
 Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-frontmatter-parity.v1.json` 冻结：CRLF/CR 统一换行、仅支持非缩进顶层字段、成对引号剥除后保留引号内空白，C0/C1 控制字符（tab 除外）不进入有界文本，description/未知字段预算以 Unicode scalar values 计算。未知字段仅作 opaque metadata；`__proto__` 等合法字段以 own property 保存，绝不参与权限决策。共享矩阵覆盖缺失/未关闭 block、Unicode、quoted whitespace、未知 name token、控制字符和 1024/1025 emoji 的边界。
 
-`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流。随应用发布的内置 Skill 只有两个总纲入口：`src-tauri/resources/skills/zpet-guide/SKILL.md` 与 `src-tauri/resources/skills/hatch-pet/SKILL.md`，均独立于外部源开关并随注册表进入统一 metadata 上下文。`zpet-guide` 按需读取操作、存储或历史 reference；历史问题由 `$chat-history` 兼容 token 回退到 `builtin/zpet-guide`。`hatch-pet` 按需读取 canonical `references/character-context.md`、互动设计或生成安装 reference；`$character-context` 兼容 token 回退到 `builtin/hatch-pet`。指南随版本维护，不依赖安装版存在开发仓库 `docs/`。项目指南实现与验证见 [ZP-2026-0110](../../tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md)。
+`pet_hatch_*` 工具复用既有 Hatch facade（root-explicit 桥接助手，含任务目录逃逸防护）：`pet_hatch_start` 经确认卡由前端执行器调 `hatch_task_create` + `hatch_task_start_pipeline`，只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` 本地执行回低敏快照投影；`pet_hatch_prepare_install` 校验 `package.zpet` 后经 inbox 投递并返回 `requestId` / SHA-256，随后由 `suite_package_install` 提交同一安装 job 完成入库，没有确认流。随应用发布的内置 Skill 只有两个总纲入口：`src-tauri/resources/skills/zpet-guide/SKILL.md` 与 `src-tauri/resources/skills/hatch-pet/SKILL.md`，均独立于外部源开关并随注册表进入统一 metadata 上下文。`zpet-guide` 按需读取操作、存储或历史 reference；历史问题由 `$chat-history` 兼容 token 回退到 `builtin/zpet-guide`。`hatch-pet` 按需读取 canonical `references/character-context.md`、互动设计或生成安装 reference；`$character-context` 兼容 token 回退到 `builtin/hatch-pet`。指南随版本维护，不依赖安装版存在开发仓库 `docs/`。项目指南实现与验证见 [ZP-2026-0110](../../tasks/done/ZP-2026-0110-project-guide-and-on-demand-skill-loading.md)。
 
 错误码统一 kebab-case。设计边界与验收见 [ZP-2026-0073](../../tasks/done/ZP-2026-0073-agent-friendly-app-control-plan.md)（P2 AI 配置导入与 P3 外部 skill / MCP 中的 skill 部分由 ZP-2026-0081 落地）；MCP 导入仍为后续独立切片。
 

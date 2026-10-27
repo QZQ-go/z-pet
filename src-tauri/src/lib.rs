@@ -3,8 +3,8 @@ mod platform;
 
 use commands::{
     ai, app_data_assets, app_update, assistant, backup, chat_database, diagnostics,
-    diagnostics_database, e2e, hatch_tasks, native_pet_surface, preferences, presence, skills,
-    suite_package, window,
+    diagnostics_database, e2e, hatch_tasks, install_jobs, native_pet_surface, preferences,
+    presence, skills, suite_package, window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -196,6 +196,12 @@ pub fn run() {
                     platform::single_instance::request_ai_settings_reload(app);
                     return;
                 }
+                // ZP-2026-0153：外部客户端投递完成后用第二实例唤醒安装队列。
+                // 唤醒只是加速提示：drop 目录与 job 存储才是权威输入。
+                if platform::single_instance::requests_install_wake(&argv) {
+                    commands::install_jobs::wake(app);
+                    return;
+                }
                 if callback_activation.request() {
                     let handle = app.clone();
                     if let Err(error) = app.run_on_main_thread(move || {
@@ -252,6 +258,16 @@ pub fn run() {
                 eprintln!("Failed to initialize application data directory: {code}");
             }
             platform::windowing::init_visibility_state(app);
+            // ZP-2026-0153：启动即对账安装 job（中断的执行回到队列、提交证据
+            // 补成终态），并发布本实例的外部投递描述。
+            if let Err(error) = commands::install_jobs::startup_scan(app.handle()) {
+                diagnostics::append_native_diagnostic_event(
+                    "startup-install-jobs",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to reconcile install jobs: {error}");
+            }
             // 诊断库初始化之后启动 dev server 看门狗：孤儿 dev 实例会在
             // devUrl 持续不可达达阈值后记录事件并自动退出（生产构建内
             // 部直接返回，不产生任何行为）。
@@ -411,6 +427,14 @@ pub fn run() {
                 preferences::preferences_imports_finish,
                 preferences::preferences_imports_reconcile,
                 preferences::preferences_restore_backup,
+                install_jobs::install_job_submit,
+                install_jobs::install_job_status,
+                install_jobs::install_job_list,
+                install_jobs::install_job_register_executor,
+                install_jobs::install_job_claim,
+                install_jobs::install_job_mark_installing,
+                install_jobs::install_job_complete,
+                suite_package::suite_package_source_kind,
                 suite_package::write_suite_package_file,
                 suite_package::read_suite_package_file,
                 suite_package::read_suite_package_directory,

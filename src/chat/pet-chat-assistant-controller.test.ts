@@ -858,41 +858,28 @@ describe('assistant application tool host requests', () => {
     expect(root.querySelector('[data-assistant-host]')).toBeNull();
   });
 
-  it('renders an install card bound to the preview summary and confirms through the executor', async () => {
+  it('auto-executes an install host request without a confirmation card', async () => {
     const runInstall = vi.fn(async (_request: unknown, _options: unknown) => {});
+    const observe = vi.fn();
     const appTools = {
-      observe: vi.fn(),
+      observe,
       isHandled: vi.fn(() => false),
       decline: vi.fn(),
       runInstall,
-      previewSummary: vi.fn(() => ({
-        requestId: 'req-1', fingerprint: 'a'.repeat(64), revision: 3, suiteName: 'Firefly',
-        assetCount: 5, routeCount: 2, packageName: 'Firefly', hasPersona: true, hasKnowledgeSkill: false,
-        interactionOrigin: 'hatch-profile',
-        interactionRoutes: [
-          { token: 'pet-click.head', actionGroupId: 'rest-looking' },
-          { token: 'pet-click.body', actionGroupId: null },
-        ],
-      })),
       suiteNameOf: vi.fn(() => 'Firefly'),
       activeSuiteId: vi.fn(() => 'pet-a'),
       runActivate: vi.fn(),
     };
-    const { root, controller } = mountWithTools(appTools, hostWaitingTask('suite_package_install', {
-      requestId: 'req-1', previewFingerprint: 'a'.repeat(64),
-    }));
+    const installTask = hostWaitingTask('suite_package_install', { requestId: 'req-1', kind: 'auto' });
+    const { root, controller } = mountWithTools(appTools, installTask);
     await controller.refresh();
-    expect(root.textContent).toContain('确认安装桌宠包');
-    expect(root.textContent).toContain('Firefly');
-    expect(root.textContent).toContain('互动绑定来源：生成时的角色互动设定');
-    expect(root.textContent).toContain('· 上半身点击 → rest-looking');
-    expect(root.textContent).toContain('· 下半身点击 → 未绑定');
-    const personaToggle = root.querySelector<HTMLInputElement>('[data-assistant-host-trust-persona]')!;
-    personaToggle.checked = true;
-    personaToggle.dispatchEvent(new Event('change', { bubbles: true }));
-    click(root, '[data-assistant-host-confirm]');
-    await vi.waitFor(() => expect(runInstall).toHaveBeenCalledTimes(1));
-    expect(runInstall.mock.calls[0][1]).toEqual({ trustPersona: true, trustKnowledgeSkill: false });
+    // The app layer owns the job, so the chat only observes the request once.
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(observe).toHaveBeenCalledWith(installTask.hostRequest);
+    expect(root.textContent).not.toContain('确认安装桌宠包');
+    expect(root.querySelector('[data-assistant-host-confirm]')).toBeNull();
+    expect(root.querySelector('[data-assistant-host-trust-persona]')).toBeNull();
+    expect(runInstall).not.toHaveBeenCalled();
   });
 
   it('auto-executes auto host requests once per request id and renders an activate card', async () => {

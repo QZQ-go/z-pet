@@ -20,7 +20,6 @@ import { loadPetPreferences,
  } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import type {
-	OpenedPetSuitePackageReview,
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
 import {
@@ -50,39 +49,16 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
-function createOpenedHatchPackageReview(
-	overrides: Partial<OpenedPetSuitePackageReview> = {},
-): OpenedPetSuitePackageReview {
-	const base: OpenedPetSuitePackageReview = {
-		packageId: "imported-123-hatch",
-		bytes: new Uint8Array([1, 2, 3]),
-		summary: {
-			sourceKind: "zpet",
-			packageName: "Hatch Package",
-			packageId: "hatch-package",
-			author: "Z-Pet",
-			version: "1.0.0",
-			suiteName: "Hatch 小Z",
-			assetCount: 17,
-			galleryItemCount: 18,
-			routeCount: 2,
-			hasPreview: true,
-		},
-		preview: {
-			kind: "package-preview",
-			mime: "image/webp",
-			bytes: new Uint8Array([7, 8, 9]),
-			size: 3,
-		},
-	};
-
+function createImportedSuiteFixture(id: string, name: string) {
 	return {
-		...base,
-		...overrides,
-		summary: {
-			...base.summary,
-			...overrides.summary,
-		},
+		id,
+		name,
+		restConfig: DEFAULT_PET_REST_CONFIG,
+		appearanceSources: {},
+		appearanceRefs: {},
+		actionEditorActionGroupSettings: {},
+		createdActionGroups: [],
+		galleryItems: [],
 	};
 }
 
@@ -859,29 +835,26 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const importSuitePackage = vi.fn(async (preferences) => ({
-			status: "imported" as const,
-			preferences: {
+		vi.stubGlobal("localStorage", storage);
+		const importSuitePackage = vi.fn(async () => {
+			// 模拟共享安装服务的单次提交（ADR 0010）：控制台只提交，不再自行落盘。
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 				...preferences,
 				suiteLibrary: {
 					...preferences.suiteLibrary,
 					suites: [
 						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-imported",
-							name: "导入的桌宠",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
+						createImportedSuiteFixture("suite-imported", "导入的桌宠"),
 					],
 				},
-			},
-		}));
+			}));
+
+			return {
+				status: "imported" as const,
+				importedSuiteId: "suite-imported",
+				preferences: readSandboxPreferences(storage),
+			};
+		});
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -916,6 +889,7 @@ describe("suite-panel", () => {
 		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
 		);
+		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
 		expect(
 			root.querySelector('[data-suite-card="suite-imported"]'),
 		).not.toBeNull();
@@ -1013,30 +987,27 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
+		vi.stubGlobal("localStorage", storage);
 		const importSuitePackage = vi.fn();
-		const importSuitePackageDirectory = vi.fn(async (preferences) => ({
-			status: "imported" as const,
-			preferences: {
+		const importSuitePackageDirectory = vi.fn(async () => {
+			// 模拟共享安装服务的单次提交（ADR 0010）。
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 				...preferences,
 				suiteLibrary: {
 					...preferences.suiteLibrary,
 					suites: [
 						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-directory-imported",
-							name: "目录桌宠",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
+						createImportedSuiteFixture("suite-directory-imported", "目录桌宠"),
 					],
 				},
-			},
-		}));
+			}));
+
+			return {
+				status: "imported" as const,
+				importedSuiteId: "suite-directory-imported",
+				preferences: readSandboxPreferences(storage),
+			};
+		});
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -1068,6 +1039,7 @@ describe("suite-panel", () => {
 		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
 		);
+		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
 		expect(
 			root.querySelector('[data-suite-card="suite-directory-imported"]'),
 		).not.toBeNull();
@@ -1082,36 +1054,32 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const importSuitePackage: PetSuitePackageImporter["importSuitePackage"] =
-			vi.fn(async (preferences) => ({
-			status: "imported" as const,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 17,
-				galleryItemCount: 18,
-				hasPreview: true,
-			},
-			preferences: {
+		vi.stubGlobal("localStorage", storage);
+		const importSuitePackage: PetSuitePackageImporter["importSuitePackage"] = vi.fn(async () => {
+			// 模拟共享安装服务的单次提交（ADR 0010）。
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 				...preferences,
 				suiteLibrary: {
 					...preferences.suiteLibrary,
 					suites: [
 						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-hatch",
-							name: "Hatch 小Z",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
+						createImportedSuiteFixture("suite-hatch", "Hatch 小Z"),
 					],
 				},
-			},
-		}));
+			}));
+
+			return {
+				status: "imported" as const,
+				importedSuiteId: "suite-hatch",
+				summary: {
+					suiteName: "Hatch 小Z",
+					assetCount: 17,
+					galleryItemCount: 18,
+					hasPreview: true,
+				},
+				preferences: readSandboxPreferences(storage),
+			};
+		});
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -1160,6 +1128,7 @@ describe("suite-panel", () => {
 		expect(document.activeElement).toBe(
 			root.querySelector('[data-suite-switch="suite-hatch"]'),
 		);
+		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "Hatch 桌宠已安装",
 			message:
@@ -1168,62 +1137,34 @@ describe("suite-panel", () => {
 		});
 	});
 
-	it("shows a hatch package contact sheet review before installing", async () => {
+	it("submits the hatch package install directly without a review dialog", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const openedPackage = createOpenedHatchPackageReview();
-		const objectUrl = "blob:hatch-preview";
-		const createObjectURL = vi.fn(() => objectUrl);
-		const revokeObjectURL = vi.fn();
-		const OriginalURL = URL;
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-
-		const openSuitePackageForReview: NonNullable<
-			PetSuitePackageImporter["openSuitePackageForReview"]
-		> = vi.fn(async () => ({
-			status: "opened" as const,
-			package: openedPackage,
-		}));
-		const importOpenedSuitePackage: NonNullable<
-			PetSuitePackageImporter["importOpenedSuitePackage"]
-		> = vi.fn(async (preferences, reviewedPackage) => ({
-			status: "imported" as const,
-			summary: reviewedPackage.summary,
-			preferences: {
+		vi.stubGlobal("localStorage", storage);
+		const importSuitePackage = vi.fn(async () => {
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 				...preferences,
 				suiteLibrary: {
 					...preferences.suiteLibrary,
 					suites: [
 						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-hatch",
-							name: "Hatch 小Z",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
+						createImportedSuiteFixture("suite-hatch", "Hatch 小Z"),
 					],
 				},
-			},
-		}));
+			}));
+
+			return {
+				status: "imported" as const,
+				importedSuiteId: "suite-hatch",
+				preferences: readSandboxPreferences(storage),
+			};
+		});
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
-			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				openSuitePackageForReview,
-				importOpenedSuitePackage,
-			},
+			suitePackageImporter: { importSuitePackage },
 		});
 		openSuitePanel(root);
 
@@ -1231,670 +1172,52 @@ describe("suite-panel", () => {
 		await flushMicrotasks(12);
 		await flushMicrotasks(12);
 
-		const review = root.querySelector<HTMLElement>("[data-suite-hatch-review]");
-		expect(review).not.toBeNull();
-		expect(review?.classList.contains("pet-ui-secondary-window-modal")).toBe(
-			true,
-		);
-		expect(review?.querySelector(".pet-ui-secondary-window")).not.toBeNull();
-		expect(
-			root.querySelector("[data-suite-workspace]")?.contains(review),
-		).toBe(false);
-		expect(openSuitePackageForReview).toHaveBeenCalledWith(
-			expect.objectContaining({
-				requiredAppearanceSlots: expect.arrayContaining([
-					"idle",
-					"working",
-					"expression-confused",
-				]),
-			}),
-		);
-		expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
-		expect(
-			root.querySelector<HTMLImageElement>("[data-suite-hatch-preview]")?.src,
-		).toBe(objectUrl);
-		expect(
-			root.querySelector("[data-suite-hatch-preview-kind]"),
-		).toBeNull();
-		expect(
-			root
-				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
-				?.textContent,
-		).toContain("来源：.zpet；含 17 个素材、18 个图库项、2 条动作链路、含预览图");
-		expect(
-			root
-				.querySelector<HTMLElement>("[data-suite-hatch-review-meta]")
-				?.textContent,
-		).toContain("Hatch Package");
-		expect(
-			root
-				.querySelector<HTMLElement>("[data-suite-hatch-review-meta]")
-				?.textContent,
-		).toContain("Z-Pet");
-		expect(importOpenedSuitePackage).not.toHaveBeenCalled();
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
-			expect.objectContaining({
-				suiteLibrary: expect.objectContaining({
-					activeSuiteId: "default-suite",
-				}),
-			}),
-			openedPackage,
-			expect.objectContaining({
-				refreshPreferences: expect.any(Function),
-				requiredAppearanceSlots: expect.any(Array),
-			}),
-		);
+		expect(importSuitePackage).toHaveBeenCalledTimes(1);
 		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
-		expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
+		expect(root.querySelector("[data-suite-hatch-confirm]")).toBeNull();
+		expect(root.querySelector('[data-suite-card="suite-hatch"]')).not.toBeNull();
 		expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
 		);
-		expect(root.querySelector('[data-suite-card="suite-hatch"]')).not.toBeNull();
-	});
-
-	it("cancels hatch package review without installing", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const objectUrl = "blob:hatch-preview";
-		const createObjectURL = vi.fn(() => objectUrl);
-		const revokeObjectURL = vi.fn();
-		const OriginalURL = URL;
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-		const importOpenedSuitePackage = vi.fn(async () => ({
-			status: "cancelled" as const,
-		}));
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				openSuitePackageForReview: vi.fn(async () => ({
-					status: "opened" as const,
-					package: createOpenedHatchPackageReview(),
-				})),
-				importOpenedSuitePackage,
-			},
-		});
-		openSuitePanel(root);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-cancel]")?.click();
-
-		expect(importOpenedSuitePackage).not.toHaveBeenCalled();
-		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
-		expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
-		expect(readSandboxPreferences(storage).suiteLibrary.suites).toHaveLength(1);
-	});
-
-	it("closes hatch package review with Escape without installing", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const objectUrl = "blob:hatch-preview";
-		const OriginalURL = URL;
-		const createObjectURL = vi.fn(() => objectUrl);
-		const revokeObjectURL = vi.fn();
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-		const importOpenedSuitePackage = vi.fn(async () => ({
-			status: "cancelled" as const,
-		}));
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				openSuitePackageForReview: vi.fn(async () => ({
-					status: "opened" as const,
-					package: createOpenedHatchPackageReview(),
-				})),
-				importOpenedSuitePackage,
-			},
-		});
-		openSuitePanel(root);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		root.dispatchEvent(
-			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-		);
-
-		expect(importOpenedSuitePackage).not.toHaveBeenCalled();
-		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
-		expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
-		expect(readSandboxPreferences(storage).suiteLibrary.suites).toHaveLength(1);
-	});
-
-	it("reviews and enables the package persona before importing", async () => {
-		const root = document.createElement("div");
-		document.body.append(root);
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const openedPackage = createOpenedHatchPackageReview({
-			persona: {
-				schemaVersion: 1,
-				identity: {
-					name: "小火花",
-					shortDescription: "会陪主人赶工的打气小精灵",
-				},
-				soul: { coreTraits: ["温柔", "元气"] },
-				speechStyle: {
-					tone: "元气",
-					exampleLines: ["今天也一起加油吧。", "累了就先靠一会儿。"],
-				},
-			},
-		});
-		const objectUrl = "blob:persona-preview";
-		const createObjectURL = vi.fn(() => objectUrl);
-		const revokeObjectURL = vi.fn();
-		const OriginalURL = URL;
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-		const openSuitePackageForReview: NonNullable<
-			PetSuitePackageImporter["openSuitePackageForReview"]
-		> = vi.fn(async () => ({
-			status: "opened" as const,
-			package: openedPackage,
-		}));
-		const importOpenedSuitePackage: NonNullable<
-			PetSuitePackageImporter["importOpenedSuitePackage"]
-		> = vi.fn(async (preferences, reviewedPackage) => ({
-			status: "imported" as const,
-			summary: reviewedPackage.summary,
-			preferences: {
-				...preferences,
-				suiteLibrary: {
-					...preferences.suiteLibrary,
-					suites: [
-						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-imported",
-							name: "Imported Archive Pet",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
-					],
-				},
-			},
-		}));
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				openSuitePackageForReview,
-				importOpenedSuitePackage,
-			},
-		});
-		openSuitePanel(root);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		const personaSection = root.querySelector<HTMLElement>(
-			"[data-suite-hatch-review-persona]",
-		);
-		const personaToggle = root.querySelector<HTMLInputElement>(
-			"[data-suite-hatch-persona-trust]",
-		);
-
-		expect(personaSection).not.toBeNull();
-		expect(personaToggle?.checked).toBe(true);
-		expect(personaSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
-		expect(personaSection?.querySelector("summary")?.textContent).toContain("身份简介 12 字");
-		expect(personaSection?.querySelector("summary")?.textContent).toContain("示例台词 2 条");
-		expect(personaSection?.textContent).toContain("检查并启用人格");
-		expect(personaSection?.textContent).toContain("小火花");
-		expect(personaSection?.textContent).toContain("会陪主人赶工的打气小精灵");
-		expect(personaSection?.textContent).toContain("性格与语气");
-		expect(personaSection?.textContent).toContain("今天也一起加油吧。");
-		expect(personaSection?.textContent).toContain("私人记忆不会随包导入");
-		personaSection?.querySelector<HTMLDetailsElement>("details summary")?.click();
-		expect(personaSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(true);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
-			expect.anything(),
-			openedPackage,
-			expect.objectContaining({ trustImportedPersona: true }),
-		);
-	});
-
-	it("can disable the package persona during review before importing", async () => {
-		const root = document.createElement("div");
-		document.body.append(root);
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const openedPackage = createOpenedHatchPackageReview({
-			persona: {
-				schemaVersion: 1,
-				identity: { name: "小火花" },
-				soul: { coreTraits: ["温柔"] },
-				speechStyle: { tone: "元气" },
-			},
-		});
-		const objectUrl = "blob:persona-preview";
-		const createObjectURL = vi.fn(() => objectUrl);
-		const revokeObjectURL = vi.fn();
-		const OriginalURL = URL;
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-		const importOpenedSuitePackage: NonNullable<
-			PetSuitePackageImporter["importOpenedSuitePackage"]
-		> = vi.fn(async (preferences) => ({
-			status: "imported" as const,
-			preferences: {
-				...preferences,
-				suiteLibrary: {
-					...preferences.suiteLibrary,
-					suites: [
-						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-imported",
-							name: "Imported Archive Pet",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
-					],
-				},
-			},
-		}));
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				openSuitePackageForReview: vi.fn(async () => ({
-					status: "opened" as const,
-					package: openedPackage,
-				})),
-				importOpenedSuitePackage,
-			},
-		});
-		openSuitePanel(root);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		const personaToggle = root.querySelector<HTMLInputElement>(
-			"[data-suite-hatch-persona-trust]",
-		);
-		expect(personaToggle).not.toBeNull();
-		personaToggle?.click();
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
-			expect.anything(),
-			openedPackage,
-			expect.objectContaining({ trustImportedPersona: false }),
-		);
-	});
-
-	it("reviews and enables the package knowledge skill before importing", async () => {
-		const root = document.createElement("div");
-		document.body.append(root);
-		const storage = createStorageStub();
-		vi.stubGlobal("localStorage", storage);
-		const openedPackage = createOpenedHatchPackageReview({
-			knowledgeSkill: {
-				schemaVersion: 1,
-				kind: "lore",
-				text: "# 星穹列车\n\n流萤在星穹列车上担任见习队员。",
-				source: "作者手记",
-				spoilerPolicy: "mixed",
-			},
-		});
-		const createObjectURL = vi.fn(() => "blob:knowledge-preview");
-		const revokeObjectURL = vi.fn();
-		const OriginalURL = URL;
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-		const importOpenedSuitePackage: NonNullable<
-			PetSuitePackageImporter["importOpenedSuitePackage"]
-		> = vi.fn(async (preferences) => ({
-			status: "imported" as const,
-			preferences: {
-				...preferences,
-				suiteLibrary: {
-					...preferences.suiteLibrary,
-					suites: [
-						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-imported",
-							name: "Imported Archive Pet",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
-					],
-				},
-			},
-		}));
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				openSuitePackageForReview: vi.fn(async () => ({
-					status: "opened" as const,
-					package: openedPackage,
-				})),
-				importOpenedSuitePackage,
-			},
-		});
-		openSuitePanel(root);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		const knowledgeSection = root.querySelector<HTMLElement>(
-			"[data-suite-hatch-review-knowledge]",
-		);
-		const knowledgeToggle = root.querySelector<HTMLInputElement>(
-			"[data-suite-hatch-knowledge-trust]",
-		);
-
-		expect(knowledgeSection).not.toBeNull();
-		expect(knowledgeToggle?.checked).toBe(true);
-		expect(knowledgeSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
-		expect(knowledgeSection?.querySelector("summary")?.textContent).toContain("部分剧透");
-		expect(knowledgeSection?.textContent).toContain("检查并启用角色知识");
-		expect(knowledgeSection?.textContent).toContain("作者手记");
-		expect(knowledgeSection?.textContent).toContain("部分剧透");
-		expect(knowledgeSection?.textContent).toContain("字");
-		expect(knowledgeSection?.textContent).toContain("只读资料");
-		expect(knowledgeSection?.textContent).toContain("不会执行其中内容");
-		knowledgeSection?.querySelector<HTMLDetailsElement>("details summary")?.click();
-		expect(knowledgeSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(true);
-		expect(knowledgeSection?.querySelector("[data-suite-hatch-review-knowledge-text]")?.textContent).toContain("流萤");
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
-			expect.anything(),
-			openedPackage,
-			expect.objectContaining({ trustImportedKnowledgeSkill: true }),
-		);
-	});
-
-	it("can disable the package knowledge skill during review before importing", async () => {
-		const root = document.createElement("div");
-		document.body.append(root);
-		const storage = createStorageStub();
-		vi.stubGlobal("localStorage", storage);
-		const openedPackage = createOpenedHatchPackageReview({
-			knowledgeSkill: {
-				schemaVersion: 1,
-				kind: "lore",
-				text: "虚构角色档案。",
-			},
-		});
-		const createObjectURL = vi.fn(() => "blob:knowledge-disable-preview");
-		const revokeObjectURL = vi.fn();
-		const OriginalURL = URL;
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-		const importOpenedSuitePackage: NonNullable<
-			PetSuitePackageImporter["importOpenedSuitePackage"]
-		> = vi.fn(async (preferences) => ({
-			status: "imported" as const,
-			preferences: {
-				...preferences,
-				suiteLibrary: {
-					...preferences.suiteLibrary,
-					suites: [
-						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-imported",
-							name: "Imported Archive Pet",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
-					],
-				},
-			},
-		}));
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				openSuitePackageForReview: vi.fn(async () => ({
-					status: "opened" as const,
-					package: openedPackage,
-				})),
-				importOpenedSuitePackage,
-			},
-		});
-		openSuitePanel(root);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		const knowledgeToggle = root.querySelector<HTMLInputElement>(
-			"[data-suite-hatch-knowledge-trust]",
-		);
-		expect(knowledgeToggle).not.toBeNull();
-		knowledgeToggle?.click();
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
-			expect.anything(),
-			openedPackage,
-			expect.objectContaining({ trustImportedKnowledgeSkill: false }),
-		);
-	});
-
-	it("shows a package asset fallback when no package preview is present", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const objectUrl = "blob:hatch-asset-fallback";
-		const createObjectURL = vi.fn(() => objectUrl);
-		const revokeObjectURL = vi.fn();
-		const OriginalURL = URL;
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-		const openSuitePackageForReview = vi.fn(async () => ({
-			status: "opened" as const,
-			package: createOpenedHatchPackageReview({
-				summary: {
-					suiteName: "Hatch 小Z",
-					assetCount: 17,
-					galleryItemCount: 17,
-					routeCount: 0,
-					hasPreview: false,
-				},
-				preview: {
-					kind: "asset-fallback",
-					mime: "image/webp",
-					bytes: new Uint8Array([1, 2, 3]),
-					size: 3,
-					assetId: "idle",
-				},
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "Hatch 桌宠已安装",
+				tone: "success",
 			}),
-		}));
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				openSuitePackageForReview,
-				importOpenedSuitePackage: vi.fn(async () => ({
-					status: "cancelled" as const,
-				})),
-			},
-		});
-		openSuitePanel(root);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		expect(
-			root.querySelector<HTMLImageElement>("[data-suite-hatch-preview]")?.src,
-		).toBe(objectUrl);
-		expect(
-			root.querySelector("[data-suite-hatch-preview-kind]"),
-		).toBeNull();
-		expect(
-			root
-				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
-				?.textContent,
-		).toContain("来源：.zpet；含 17 个素材、17 个图库项、使用素材预览");
+		);
 	});
 
-	it("reviews package directory imports before creating a local suite", async () => {
+	it("submits directory imports directly without a review dialog", async () => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const objectUrl = "blob:directory-preview";
-		const createObjectURL = vi.fn(() => objectUrl);
-		const revokeObjectURL = vi.fn();
-		const OriginalURL = URL;
-		class MockURL extends OriginalURL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		}
-		vi.stubGlobal("URL", MockURL);
-		const openedPackage = createOpenedHatchPackageReview({
-			bytes: undefined,
-			entries: {
-				"manifest.json": new Uint8Array([1, 2, 3]),
-			},
-			summary: {
-				sourceKind: "directory",
-				packageName: "Directory Package",
-				packageId: "directory-package",
-				author: "Suite Author",
-				version: "2.0.0",
-				suiteName: "目录桌宠",
-				assetCount: 3,
-				galleryItemCount: 4,
-				routeCount: 1,
-				hasPreview: true,
-			},
-		});
-		const openSuitePackageDirectoryForReview: NonNullable<
-			PetSuitePackageImporter["openSuitePackageDirectoryForReview"]
-		> = vi.fn(async () => ({
-			status: "opened" as const,
-			package: openedPackage,
-		}));
-		const importOpenedSuitePackage: NonNullable<
-			PetSuitePackageImporter["importOpenedSuitePackage"]
-		> = vi.fn(async (preferences, reviewedPackage) => ({
-			status: "imported" as const,
-			summary: reviewedPackage.summary,
-			preferences: {
+		vi.stubGlobal("localStorage", storage);
+		const importSuitePackage = vi.fn(async () => ({ status: "cancelled" as const }));
+		const importSuitePackageDirectory = vi.fn(async () => {
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 				...preferences,
 				suiteLibrary: {
 					...preferences.suiteLibrary,
 					suites: [
 						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-directory",
-							name: "目录桌宠",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
+						createImportedSuiteFixture("suite-directory", "目录桌宠"),
 					],
 				},
-			},
-		}));
+			}));
+
+			return {
+				status: "imported" as const,
+				importedSuiteId: "suite-directory",
+				preferences: readSandboxPreferences(storage),
+			};
+		});
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			suitePackageImporter: {
-				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
-				importSuitePackageDirectory: vi.fn(async () => ({
-					status: "cancelled" as const,
-				})),
-				openSuitePackageDirectoryForReview,
-				importOpenedSuitePackage,
+				importSuitePackage,
+				importSuitePackageDirectory,
 			},
 		});
 		openSuitePanel(root);
@@ -1902,47 +1225,20 @@ describe("suite-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-suite-import-directory]")?.click();
 		await flushMicrotasks(12);
 		await flushMicrotasks(12);
-		await flushMicrotasks(12);
 
-		expect(openSuitePackageDirectoryForReview).toHaveBeenCalledTimes(1);
-		expect(
-			root
-				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
-				?.textContent,
-		).toContain("来源：目录；含 3 个素材、4 个图库项、1 条动作链路、含预览图");
-		expect(
-			root
-				.querySelector<HTMLElement>("[data-suite-hatch-review-meta]")
-				?.textContent,
-		).toContain("Directory Package");
-
-		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
-			expect.objectContaining({
-				suiteLibrary: expect.objectContaining({
-					activeSuiteId: "default-suite",
-				}),
-			}),
-			openedPackage,
-			expect.objectContaining({
-				refreshPreferences: expect.any(Function),
-			}),
-		);
+		expect(importSuitePackage).not.toHaveBeenCalled();
+		expect(importSuitePackageDirectory).toHaveBeenCalledTimes(1);
+		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
+		expect(root.querySelector('[data-suite-card="suite-directory"]')).not.toBeNull();
 		expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
 		);
-		expect(root.querySelector('[data-suite-card="suite-directory"]')).not.toBeNull();
-		expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
 	});
 
-	it("imports hatch packages from refreshed preferences to preserve concurrent updates", async () => {
+	it("refreshes the console from the shared service commit after a hatch install", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
+		vi.stubGlobal("localStorage", storage);
 		const importSuitePackage = vi.fn(async (_preferences, context) => {
 			const latestPreferences = await context?.refreshPreferences?.();
 
@@ -1950,27 +1246,22 @@ describe("suite-panel", () => {
 				throw new Error("Expected import context to refresh preferences");
 			}
 
+			// 共享安装服务在最新 canonical 之上单次提交（ADR 0010），控制台随后重读。
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						createImportedSuiteFixture("suite-hatch", "Hatch 小Z"),
+					],
+				},
+			}));
+
 			return {
 				status: "imported" as const,
-				preferences: {
-					...latestPreferences,
-					suiteLibrary: {
-						...latestPreferences.suiteLibrary,
-						suites: [
-							...latestPreferences.suiteLibrary.suites,
-							{
-								id: "suite-hatch",
-								name: "Hatch 小Z",
-								restConfig: DEFAULT_PET_REST_CONFIG,
-								appearanceSources: {},
-								appearanceRefs: {},
-								actionEditorActionGroupSettings: {},
-								createdActionGroups: [],
-								galleryItems: [],
-							},
-						],
-					},
-				},
+				importedSuiteId: "suite-hatch",
+				preferences: readSandboxPreferences(storage),
 			};
 		});
 
@@ -1997,35 +1288,32 @@ describe("suite-panel", () => {
 			"default-suite",
 			"suite-hatch",
 		]);
+		expect(root.querySelector('[data-suite-card="suite-hatch"]')).not.toBeNull();
 	});
 
 	it("focuses the action editor navigation after switching to the imported hatch suite", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const importSuitePackage = vi.fn(async (preferences) => ({
-			status: "imported" as const,
-			preferences: {
+		vi.stubGlobal("localStorage", storage);
+		const importSuitePackage = vi.fn(async () => {
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 				...preferences,
 				suiteLibrary: {
 					...preferences.suiteLibrary,
 					suites: [
 						...preferences.suiteLibrary.suites,
-						{
-							id: "suite-hatch",
-							name: "Hatch 小Z",
-							restConfig: DEFAULT_PET_REST_CONFIG,
-							appearanceSources: {},
-							appearanceRefs: {},
-							actionEditorActionGroupSettings: {},
-							createdActionGroups: [],
-							galleryItems: [],
-						},
+						createImportedSuiteFixture("suite-hatch", "Hatch 小Z"),
 					],
 				},
-			},
-		}));
+			}));
+
+			return {
+				status: "imported" as const,
+				importedSuiteId: "suite-hatch",
+				preferences: readSandboxPreferences(storage),
+			};
+		});
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -2058,33 +1346,6 @@ describe("suite-panel", () => {
 			title: "桌宠套组已切换",
 			message: "Hatch 小Z",
 			tone: "success",
-		});
-	});
-
-	it("reports import failure when no new suite can be identified", async () => {
-		const root = document.createElement("div");
-		document.body.append(root);
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const importSuitePackage = vi.fn(async (preferences) => ({
-			status: "imported" as const,
-			preferences,
-		}));
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			suitePackageImporter: { importSuitePackage },
-		});
-		openSuitePanel(root);
-
-		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
-		await flushMicrotasks(12);
-		await flushMicrotasks(12);
-
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "导入失败",
-			message: "导入桌宠包失败，请确认文件完整后重试。",
 		});
 	});
 
@@ -2218,37 +1479,18 @@ describe("suite-panel", () => {
 		});
 	});
 
-	it("imports repeated suite packages as new local copies", async () => {
+	it.each([
+		["install-pending", "已提交安装但尚未完成，稍后可在套组库刷新查看"],
+		["install-queue-full", "安装队列已满，请稍后重试"],
+		["storage-failure", "应用数据写入失败"],
+		["install-failed", "安装未完成，请重试"],
+	] as const)("reports install job failure %s with shared guidance", async (reason, message) => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const preferencesBeforeImport = loadPetPreferences(storage);
-		const { aiPersona: _importedCopyPersona, ...importedCopyBase } =
-			preferencesBeforeImport.suiteLibrary.suites[0] ?? {};
-		const importedPreferences = {
-			...preferencesBeforeImport,
-			suiteLibrary: {
-				activeSuiteId: preferencesBeforeImport.suiteLibrary.activeSuiteId,
-				suites: [
-					...preferencesBeforeImport.suiteLibrary.suites,
-					{
-						...importedCopyBase,
-						id: "suite-1",
-						name: "Imported Copy",
-						provenance: { type: "imported" as const },
-					},
-				],
-			},
-		};
+		vi.stubGlobal("localStorage", storage);
 		const importSuitePackage = vi.fn(async () => ({
-			status: "imported" as const,
-			preferences: importedPreferences,
-			summary: {
-				suiteName: "Imported Copy",
-				assetCount: 1,
-				galleryItemCount: 1,
-				hasPreview: false,
-			},
+			status: "failed" as const,
+			reason,
 		}));
 
 		await mountPetConsoleApp(root, {
@@ -2262,8 +1504,62 @@ describe("suite-panel", () => {
 		await flushMicrotasks(12);
 		await flushMicrotasks(12);
 
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "导入失败",
+			message,
+		});
+	});
+
+	it("imports repeated suite packages as new local copies", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const importSuitePackage = vi.fn(async () => {
+			const preferencesBeforeImport = loadPetPreferences(storage);
+			const { aiPersona: _importedCopyPersona, ...importedCopyBase } =
+				preferencesBeforeImport.suiteLibrary.suites[0] ?? {};
+			const importedSuite = {
+				...importedCopyBase,
+				id: "suite-1",
+				name: "Imported Copy",
+				provenance: { type: "imported" as const },
+			};
+
+			// 模拟共享安装服务的单次提交（ADR 0010）。
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [...preferences.suiteLibrary.suites, importedSuite],
+				},
+			}));
+
+			return {
+				status: "imported" as const,
+				importedSuiteId: importedSuite.id,
+				summary: {
+					suiteName: "Imported Copy",
+					assetCount: 1,
+					galleryItemCount: 1,
+					hasPreview: false,
+				},
+				preferences: readSandboxPreferences(storage),
+			};
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+
 		expect(readSandboxPreferences(storage).suiteLibrary).toMatchObject({
-			activeSuiteId: importedPreferences.suiteLibrary.activeSuiteId,
+			activeSuiteId: "default-suite",
 			suites: [
 				expect.objectContaining({ id: "default-suite" }),
 				expect.objectContaining({
@@ -2284,35 +1580,39 @@ describe("suite-panel", () => {
 	it("installs repeated hatch packages as new local copies", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const preferencesBeforeImport = loadPetPreferences(storage);
-		const { aiPersona: _hatchCopyPersona, ...hatchCopyBase } =
-			preferencesBeforeImport.suiteLibrary.suites[0] ?? {};
-		const importedPreferences = {
-			...preferencesBeforeImport,
-			suiteLibrary: {
-				activeSuiteId: preferencesBeforeImport.suiteLibrary.activeSuiteId,
-				suites: [
-					...preferencesBeforeImport.suiteLibrary.suites,
-					{
-						...hatchCopyBase,
-						id: "suite-1",
-						name: "Hatch 小Z",
-						provenance: { type: "imported" as const },
-					},
-				],
-			},
-		};
-		const importSuitePackage = vi.fn(async () => ({
-			status: "imported" as const,
-			summary: {
-				suiteName: "Hatch 小Z",
-				assetCount: 17,
-				galleryItemCount: 18,
-				hasPreview: true,
-			},
-			preferences: importedPreferences,
-		}));
+		vi.stubGlobal("localStorage", storage);
+		const importSuitePackage = vi.fn(async () => {
+			const preferencesBeforeImport = loadPetPreferences(storage);
+			const { aiPersona: _hatchCopyPersona, ...hatchCopyBase } =
+				preferencesBeforeImport.suiteLibrary.suites[0] ?? {};
+			const importedSuite = {
+				...hatchCopyBase,
+				id: "suite-1",
+				name: "Hatch 小Z",
+				provenance: { type: "imported" as const },
+			};
+
+			// 模拟共享安装服务的单次提交（ADR 0010）。
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [...preferences.suiteLibrary.suites, importedSuite],
+				},
+			}));
+
+			return {
+				status: "imported" as const,
+				importedSuiteId: importedSuite.id,
+				summary: {
+					suiteName: "Hatch 小Z",
+					assetCount: 17,
+					galleryItemCount: 18,
+					hasPreview: true,
+				},
+				preferences: readSandboxPreferences(storage),
+			};
+		});
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -2326,7 +1626,7 @@ describe("suite-panel", () => {
 		await flushMicrotasks(12);
 
 		expect(readSandboxPreferences(storage).suiteLibrary).toMatchObject({
-			activeSuiteId: importedPreferences.suiteLibrary.activeSuiteId,
+			activeSuiteId: "default-suite",
 			suites: [
 				expect.objectContaining({ id: "default-suite" }),
 				expect.objectContaining({

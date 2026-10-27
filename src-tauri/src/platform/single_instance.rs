@@ -54,6 +54,15 @@ pub(crate) fn requests_ai_settings_reload(argv: &[String]) -> bool {
         .any(|argument| argument == AI_SETTINGS_RELOAD_FLAG)
 }
 
+/// Second-instance flag used by the external install client after it wrote a
+/// complete delivery into the app-scoped drop directory (ZP-2026-0153). The
+/// flag carries no payload: the persistent drop directory is authoritative.
+pub(crate) const INSTALL_WAKE_FLAG: &str = "--install-wake";
+
+pub(crate) fn requests_install_wake(argv: &[String]) -> bool {
+    argv.iter().any(|argument| argument == INSTALL_WAKE_FLAG)
+}
+
 /// Ask every window to re-read AI settings. Unlike a plain second launch this
 /// never wakes the pet: the sender only wants settings refreshed. If the event
 /// fires before any window exists it is simply lost; startup has just read the
@@ -252,6 +261,19 @@ mod tests {
         // ops/pi/inspect-installed-windows.ps1 posts this ID to the CI process's
         // shortcut HWND to exercise a real shell hide without global keystrokes.
         assert_eq!(shortcut.id(), 0x90022);
+    }
+
+    #[test]
+    fn install_wake_flag_matches_exact_argv_element() {
+        let argv = vec![
+            "/Applications/z-pet.app/Contents/MacOS/z-pet".to_string(),
+            "--install-wake".to_string(),
+        ];
+        assert!(requests_install_wake(&argv));
+        assert!(!requests_install_wake(&[
+            "--install-wake=req-1".to_string()
+        ]));
+        assert!(!requests_install_wake(&[]));
     }
 
     #[test]

@@ -24,10 +24,34 @@ describe('suite import concurrency', () => {
       dividerPercent: 50,
     });
     let beforeImport: PetPreferences | undefined;
-    let finishImport!: (result: PetSuitePackageImportResult) => void;
+    let finishImport!: () => void;
     const importSuitePackage = vi.fn((preferences: PetPreferences) => {
       beforeImport = preferences;
-      return new Promise<PetSuitePackageImportResult>((resolve) => { finishImport = resolve; });
+      return new Promise<PetSuitePackageImportResult>((resolve) => {
+        finishImport = () => {
+          // 模拟共享安装服务的单次提交（ADR 0010）：在最新 canonical 之上追加
+          // 已安装套组；控制台只提交，不再用导入前的旧快照回写。
+          commitSandboxPreferencesFromAnotherWindow(storage, (latest) => ({
+            ...latest,
+            suiteLibrary: {
+              ...latest.suiteLibrary,
+              suites: [...latest.suiteLibrary.suites, {
+                ...latest.suiteLibrary.suites[0],
+                id: 'imported-suite', name: 'Imported suite', provenance: { type: 'imported' },
+                galleryItems: [{
+                  id: 'imported-image', suiteId: 'imported-suite', name: 'Imported image',
+                  originalImageName: 'imported.png', userImageName: '',
+                  src: 'data:image/png;base64,imported',
+                }],
+              }],
+            },
+          }));
+          resolve({
+            status: 'imported', importedSuiteId: 'imported-suite',
+            preferences: readSandboxPreferences(storage),
+          });
+        };
+      });
     });
     const cleanup = await mountPetConsoleApp(root, {
       appearance: createTestAppearance(), storage,
@@ -39,7 +63,7 @@ describe('suite import concurrency', () => {
         : kind === 'hatch' ? '[data-suite-hatch-import]' : '[data-suite-import]';
       root.querySelector<HTMLButtonElement>(selector)!.click();
       expect(importSuitePackage).toHaveBeenCalledOnce();
-      const snapshot = beforeImport!;
+      expect(beforeImport!.suiteLibrary.suites).toHaveLength(1);
       // 模拟另一窗口的并发编辑：rename、缩放与新建套组都推进 canonical。
       commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
         ...preferences,
@@ -69,24 +93,7 @@ describe('suite import concurrency', () => {
           }],
         },
       }));
-      finishImport({
-        status: 'imported', importedSuiteId: occupiedId,
-        preferences: {
-          ...snapshot,
-          suiteLibrary: {
-            ...snapshot.suiteLibrary,
-            suites: [...snapshot.suiteLibrary.suites, {
-              ...snapshot.suiteLibrary.suites[0],
-              id: occupiedId, name: 'Imported suite', provenance: { type: 'imported' },
-              galleryItems: [{
-                id: 'imported-image', suiteId: occupiedId, name: 'Imported image',
-                originalImageName: 'imported.png', userImageName: '',
-                src: 'data:image/png;base64,imported',
-              }],
-            }],
-          },
-        },
-      });
+      finishImport();
       await vi.waitFor(() => expect(readSandboxPreferences(storage).suiteLibrary.suites).toHaveLength(3));
       const saved = readSandboxPreferences(storage);
       expect(saved.petScale).toBe(0.75);
@@ -97,6 +104,10 @@ describe('suite import concurrency', () => {
       expect(new Set(saved.suiteLibrary.suites.map((suite) => suite.id)).size).toBe(3);
       expect(saved.suiteLibrary.suites[2].provenance?.type).toBe('imported');
       expect(saved.suiteLibrary.suites[2].galleryItems[0].suiteId).toBe(saved.suiteLibrary.suites[2].id);
+      // 控制台刷新表面：安装结果出现在套组卡片列表中。
+      await vi.waitFor(() => expect(
+        root.querySelector('[data-suite-card="imported-suite"]'),
+      ).not.toBeNull());
     } finally {
       cleanup();
     }

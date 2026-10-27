@@ -32,7 +32,8 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("suite_package_select", { path: "/Downloads/foo.zpet" })).toEqual({ path: "/Downloads/foo.zpet" });
     expect(validateAppToolArguments("suite_package_inspect", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite_package_preview_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
-    expect(validateAppToolArguments("suite_package_install", { requestId: "req-1", previewFingerprint: HEX64 })).toEqual({ requestId: "req-1", previewFingerprint: HEX64 });
+    expect(validateAppToolArguments("suite_package_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
+    expect(validateAppToolArguments("suite_package_install", { path: "/Downloads/foo.zpet" })).toEqual({ path: "/Downloads/foo.zpet" });
     expect(validateAppToolArguments("suite_activate", { suiteId: "firefly" })).toEqual({ suiteId: "firefly" });
     expect(validateAppToolArguments("skills_list", {})).toEqual({});
     expect(validateAppToolArguments("skills_load", { skillId: "builtin/zpet-guide" })).toEqual({ skillId: "builtin/zpet-guide" });
@@ -55,7 +56,8 @@ describe("app tool arguments", () => {
     ["unknown field", "suite_list", { includeSecrets: true }],
     ["empty request id", "suite_package_inspect", { requestId: "" }],
     ["oversized request id", "suite_package_inspect", { requestId: "x".repeat(161) }],
-    ["bad fingerprint", "suite_package_install", { requestId: "req-1", previewFingerprint: "XYZ" }],
+    ["install with neither request nor path", "suite_package_install", {}],
+    ["install with empty path", "suite_package_install", { path: "  " }],
     ["empty path", "suite_package_select", { path: "  " }],
     ["nul in path", "suite_package_select", { path: "/tmp/\0.zpet" }],
     ["null args", "suite_list", null],
@@ -112,8 +114,16 @@ describe("app tool results", () => {
       ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2,
       personaImported: false, knowledgeSkillImported: false, interactionOrigin: "hatch-profile",
       interactionRoutes: [{ token: "pet-click.body", actionGroupId: null }],
-      risks: ["new-suite"], previewFingerprint: HEX64,
-    })).toMatchObject({ previewFingerprint: HEX64 });
+      risks: ["new-suite"],
+    })).toMatchObject({ suiteId: "imported-1" });
+    expect(validateAppToolResult("suite_package_install", {
+      ok: true, code: "ok", operationId: "op-1", requestId: "req-1", status: "committed",
+      suiteId: "imported-1", suiteName: "Firefly", assetCount: 3,
+    })).toMatchObject({ status: "committed" });
+    expect(validateAppToolResult("suite_package_install", {
+      ok: true, code: "ok", operationId: "op-1", requestId: null, status: "pending",
+      suiteId: null, suiteName: null, assetCount: null,
+    })).toMatchObject({ status: "pending" });
     expect(validateAppToolResult("suite_package_inspect", {
       ok: true, code: "ok", requestId: "req-1", packageName: "Firefly", packageId: "sha256-abc", author: "Z-Pet Hatch", version: null,
       assetCount: 17, routeCount: 14, personaSummary: null, interactionOrigin: "hatch-default", interactionRoutes: [], warnings: [],
@@ -171,7 +181,9 @@ describe("app tool results", () => {
     ["hatch start with non-hatch task id", "pet_hatch_start", { ok: true, code: "ok", taskId: "task-1", status: "queued", phase: "prepare", petName: "x" }],
     ["hatch status with thin task", "pet_hatch_status", { ok: true, code: "ok", task: { taskId: "hatch-a" } }],
     ["hatch status with bad interaction origin", "pet_hatch_status", { ok: true, code: "ok", task: { taskId: "hatch-a", status: "running", phase: "qa", interaction: { origin: "user-profile" } } }],
-    ["preview without interaction fields", "suite_package_preview_install", { ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2, personaImported: false, knowledgeSkillImported: false, risks: [], previewFingerprint: HEX64 }],
+    ["preview without interaction fields", "suite_package_preview_install", { ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2, personaImported: false, knowledgeSkillImported: false, risks: [] }],
+    ["committed install without suite", "suite_package_install", { ok: true, code: "ok", operationId: "op-1", requestId: "req-1", status: "committed", suiteId: null, suiteName: null, assetCount: null }],
+    ["pending install with suite", "suite_package_install", { ok: true, code: "ok", operationId: "op-1", requestId: "req-1", status: "pending", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3 }],
     ["inspect with bad interaction route entry", "suite_package_inspect", { ok: true, code: "ok", requestId: "req-1", packageName: null, packageId: "sha256-abc", author: null, version: null, assetCount: 1, routeCount: 1, personaSummary: null, interactionOrigin: null, interactionRoutes: [{ token: "pet-click.head" }], warnings: [] }],
     ["hatch prepare with wrong kind", "pet_hatch_prepare_install", { ok: true, code: "ok", requestId: "r", sourceKind: "zip", payloadBytes: 1, payloadSha256: HEX64 }],
   ])("rejects %s", (_label, name, value) => {

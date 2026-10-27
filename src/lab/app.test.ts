@@ -600,7 +600,7 @@ describe("pet lab app", () => {
 		const openedPackage = createOpenedPackageReview();
 		const importer: PetSuitePackageImporter = {
 			importSuitePackage: vi.fn(),
-			importOpenedSuitePackage: vi.fn(async () => ({
+			installHatchTask: vi.fn(async () => ({
 				status: "imported" as const,
 				preferences: importedPreferences,
 				summary: openedPackage.summary,
@@ -633,9 +633,9 @@ describe("pet lab app", () => {
 		root.querySelector<HTMLButtonElement>("[data-lab-install-package]")?.click();
 		await flushLabPromises();
 
-		expect(importer.importOpenedSuitePackage).toHaveBeenCalledWith(
+		expect(importer.installHatchTask).toHaveBeenCalledWith(
 			expect.objectContaining({ suiteLibrary: preferences.suiteLibrary }),
-			openedPackage,
+			"hatch-abc123",
 			{
 				refreshPreferences: expect.any(Function),
 				requiredAppearanceSlots: expect.arrayContaining(["idle", "working"]),

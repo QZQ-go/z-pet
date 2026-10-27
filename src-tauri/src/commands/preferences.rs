@@ -133,6 +133,37 @@ fn preferences_store_root(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|_| "preferences-data-dir-unavailable".to_string())
 }
 
+/// ZP-2026-0153：canonical 提交就是安装完成事实。套组导入提交成功后写一份
+/// 与安装生命周期同寿的证据（operationId → suiteId + committedRevision），
+/// 不随 envelope 的 256 条滚动回执淘汰，供安装 job 在终态写失败后对账。
+fn record_install_evidence(root: &std::path::Path, receipt: &store::PreferencesEnvelopeReceipt) {
+    if receipt.mutation.kind != "suite-import" {
+        return;
+    }
+    let Some(suite_id) = receipt.mutation.target_suite_id.as_deref() else {
+        return;
+    };
+    let job_root = super::install_jobs::job_root(root);
+    let instance_id = super::install_jobs::read_instance_id(&job_root);
+    if let Err(error) = super::install_jobs::write_evidence(
+        &job_root,
+        &receipt.operation_id,
+        &instance_id,
+        suite_id,
+        receipt.committed_revision,
+    ) {
+        diagnostics::append_native_command_failure_diagnostic(
+            "native-preferences-command",
+            "install commit evidence write failed",
+            "preferences_commit",
+            Instant::now(),
+            &error,
+            "io",
+            Some(serde_json::json!({ "committedRevision": receipt.committed_revision })),
+        );
+    }
+}
+
 fn emit_revision_changed(app_handle: &AppHandle, command: &str, revision: u64) {
     // 广播失败只记诊断，不把已落盘提交报告为写盘失败。
     if let Err(error) = app_handle.emit(
@@ -278,10 +309,12 @@ pub(crate) async fn preferences_commit(
 
         Ok(match store.commit(&request) {
             CommitOutcome::Committed { receipt, revision } => {
+                record_install_evidence(&root, &receipt);
                 emit_revision_changed(&app_handle, "preferences_commit", revision);
                 PreferencesCommitOutcomeDto::Committed { receipt, revision }
             }
             CommitOutcome::AlreadyCommitted { receipt, revision } => {
+                record_install_evidence(&root, &receipt);
                 PreferencesCommitOutcomeDto::AlreadyCommitted { receipt, revision }
             }
             CommitOutcome::RevisionConflict { current_revision } => {

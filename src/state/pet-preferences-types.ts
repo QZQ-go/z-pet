@@ -270,6 +270,11 @@ export interface ImportPetSuitePackageOptions {
   trustImportedPersona?: boolean;
   /** Only the reviewed import flow sets this after the user inspects the package lore. */
   trustImportedKnowledgeSkill?: boolean;
+  /**
+   * Stable suite identity planned before side effects (ZP-2026-0153). Install
+   * jobs persist it so retries and recovery never invent a new identity.
+   */
+  suiteId?: string;
 }
 
 export const DEFAULT_PET_SCALE = 1;

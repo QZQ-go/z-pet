@@ -24,7 +24,7 @@
 | 动作编排工作区 | [interaction-model.md](./action-orchestration-workspace/interaction-model.md) | 画布、线路、节点、inspector 与试演交互；入口与迁移边界见 [收敛纲领](./action-orchestration-workspace/authoring-convergence-principles.md)，其他问题见 [工作区索引](./action-orchestration-workspace/INDEX.md) |
 | 工作区文档职责与维护 | [action-orchestration-workspace/README.md](./action-orchestration-workspace/README.md) | 领域规则与决策、任务之间的边界 |
 | 独立控制面板 | [control-console-ui-design.md](./control-console-ui-design.md) | 右键菜单 `Settings` 打开的窗口；视觉与信息组织，不负责偏好设置持久化 |
-| Hatch 结果导入与安装前审阅 | [hatch-generation-ui-design.md](./hatch-generation-ui-design.md) | 当前有效 UI 为控制台套组面板的 `.zpet` / Hatch 结果导入与审阅；App 内 Lab 产品入口已冻结 |
+| Hatch 结果导入与安装展示 | [hatch-generation-ui-design.md](./hatch-generation-ui-design.md) | 当前有效 UI 为控制台套组面板的 `.zpet` / Hatch 结果直接导入与状态展示（无审阅门禁）；App 内 Lab 产品入口已冻结 |
 | 桌宠卡片与舞台 | [desktop-pet-ui-design.md](./desktop-pet-ui-design.md) | 翻牌、双面结构与命中区域的视觉一致性 |
 | 聊天窗口 | [chat-window-ui-design.md](./chat-window-ui-design.md) | companion chat 布局、消息、输入与状态反馈 |
 | 主桌宠右键菜单 | [context-menu-ui-design.md](./context-menu-ui-design.md) | 快捷操作、开关与编辑态衔接 |

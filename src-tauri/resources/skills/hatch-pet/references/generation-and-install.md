@@ -16,10 +16,12 @@ Poll `pet_hatch_status` patiently until `needs-review` or `failed`; statuses pro
 
 At `needs-review`, compare the package preview with the accepted role and interaction plan. Flag blush, head-pat, flirtation or other default reactions that conflict with it. Also flag frames that rendered as 3D or with realistic proportions when the style guardrail called for 2D chibi (Q版); passing QA per frame does not excuse a style mismatch. Verify actual `interaction`, `interactionOrigin` and `interactionRoutes` from the status and install preview, not from prompt prose. `pet_hatch_prepare_install(taskId)` delivers the finished package to the inbox and returns its `requestId` and SHA-256.
 
-## Preview, install, activate
+## Install and activate
 
-Use `suite_package_inspect` and `suite_package_preview_install` to show the new suite, assets, interaction routes and preview fingerprint. `suite_package_install` requires that fingerprint and a separate user confirmation; it never switches the active pet. `suite_activate` is optional and requires another explicit confirmation.
+`suite_package_install` for the delivered `requestId` submits the app-owned install job and installs the package as a NEW suite; there is no fingerprint and no final confirmation card. It never switches the active pet. The app validates, imports persona and lore under the one shared content policy and writes the suite in the background, so report a completed install only when the result `status` is `committed`. A `pending` result means the app accepted the job and is still installing: keep its `operationId`, do not resubmit with a changed payload, and check later. A `failed` result carries the reason and changes nothing.
 
-The character-context packet remains research evidence. Hatch does not automatically embed persona or lore; those use their existing editor/package schemas and trust review. A visually complete package or successful generation does not prove those fields were saved.
+`suite_package_inspect` and `suite_package_preview_install` stay available as an optional read-only summary (name, assets, interaction routes, risks). They are information for the user, not an approval gate, and skipping them never blocks an install. `suite_activate` is optional and still requires its own explicit confirmation.
+
+The character-context packet remains research evidence. Hatch does not automatically embed persona or lore; those use their existing editor/package schemas and the shared package content policy. A visually complete package or successful generation does not prove those fields were saved.
 
 Use only typed `pet_hatch_*`, `suite_package_*` and `suite_activate` tools. Never read or write hatch run directories, task state or package files directly. Keep the review evidence in conversation or authoring files; it cannot authorize direct app-private writes or sidecar import.

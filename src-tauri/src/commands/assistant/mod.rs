@@ -7,7 +7,7 @@ mod history;
 mod history_integration_tests;
 #[cfg(test)]
 mod history_tests;
-mod inbox;
+pub(crate) mod inbox;
 mod native;
 mod shell;
 #[cfg(test)]
