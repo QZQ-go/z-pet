@@ -29,6 +29,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0153](./ready/ZP-2026-0153-live-zpet-install-service.md) | 桌宠包在线自动安装与统一安装服务 | 2026-10-27 |
 | [ZP-2026-0126](./ready/ZP-2026-0126-gallery-hide-avatar-derived-assets.md) | 图库隐藏头像衍生资产并默认展示全部来源 | 2026-10-24 |
 | [ZP-2026-0149](./ready/ZP-2026-0149-guided-persona-context-simplification.md) | 桌宠人格分框引导与上下文精简 | 2026-10-24 |
 | [ZP-2026-0150](./ready/ZP-2026-0150-suite-card-idle-motion-preview.md) | 桌宠套组卡片静息动画预览 | 2026-10-24 |
@@ -39,7 +40,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0152](./proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | zpet v2 包组装与导入流程收敛 | 2026-10-26 |
+| [ZP-2026-0152](./proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | zpet v2 包组装与导入流程收敛 | 2026-10-27 |
 | [ZP-2026-0130](./proposed/ZP-2026-0130-companion-memory-markdown-context.md) | 桌宠长期记忆与 Markdown 上下文开发计划 | 2026-10-18 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |

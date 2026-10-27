@@ -1,0 +1,162 @@
+ID: ZP-2026-0153
+Kind: feature
+Priority: P1
+Title: 桌宠包在线自动安装与统一安装服务
+Owner: qzq
+Created: 2026-10-27
+Updated: 2026-10-27
+Scope: suite-import, assistant-app-tools, native-install-jobs, external-client
+Source: 维护者确认运行中安装方案，并明确 MVP 不做最终确认或导入操作控制
+Depends-On: -
+Related: docs/tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md, docs/tasks/done/ZP-2026-0148-headless-zpet-importer.md, docs/KB/decisions/0010-live-zpet-install-without-confirmation.md
+
+# 桌宠包在线自动安装与统一安装服务
+
+## 当前交接摘要
+
+2026-10-27：维护者确认统一在线安装方案，并明确取消最终安装确认，MVP 不建设导入审批或操作控制。方案已从[调研草案](../../draft/live-zpet-install-service.md)提升为本 ready 任务；目标、范围、契约和验收已明确，可以开工。当前只完成代码调查、方案复核与文档晋升，没有修改运行时代码、导入用户数据、执行生成或完成真机验收。
+
+目标流程：用户要求制作并安装，或提交已有包 → 应用自动校验并安装 → 套组库热刷新、原 AI 会话报告结果。全程不要求重启、手动找文件或点击最终确认；安装不切换当前桌宠。用户明确只生成文件、只检查、不安装的请求仍须遵守。
+
+下一步：先建立原生安装 job 和可恢复提交结果，抽出共享 TS 安装服务并由 main WebView 唯一承载，再接控制台、内置 AI/Hatch 与外部客户端。不得只把现有聊天 runInstall 包一层就宣称已具备独立生命周期与完整幂等。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，后续不再重问安装确认问题。
+
+## 目标、依赖与非目标
+
+- 运行中的指定实例执行安装；控制台、聊天 Agent、Hatch 和外部客户端走同一服务。
+- 安装任务独立于聊天回合、当前 suite 和可见窗口；原 AI 继续工作，客户端断连后结果仍可查询。
+- 用户选择文件/目录或 Agent 递交产物就是本次安装入口；没有确认卡、信任勾选、awaiting-approval 状态或额外自动安装开关。预览是可选展示，不是前置操作。
+- 合法包内 persona 与 lore 默认一并导入新套组，继续按既有字段白名单和内容净化规则处理；不引入凭据、私人记忆、工作空间、Skill 执行权限或套组外部访问授权。调用端不再维持不同的信任默认值。
+- 接受现有 `.zpet`、`.zip` 和合法包目录；完整复用应用当前 canonical v2 解析/校验，不另写宽松解析器。
+- 不依赖 0152 完成：可用合法 fixture / 已有包独立验收。0152 负责制作侧外部素材、槽位、provider 和统一 v2 工具入口，仍是独立 proposed 任务；未来按相同包契约联调。
+
+非目标：在线覆盖已有套组、自动激活新宠、跨套组无缝接管 AI、重写全部 importer 为 Rust、通用本地 HTTP/MCP 控制服务、全局命令分发、新的权限管理页、客户端配对审批、正式发布、改动独立 z-pet-tool 仓库或为旧版客户端做兼容层。0148 离线脚本继续服务停机恢复，不增加在线强写入口。一般助理的外部文件/终端权限及生成费用控制不在本任务内全局重做，已经进入合法安装入口的包不会再弹导入审批。
+
+## 当前事实与代码入口
+
+| 入口 | 已核实事实 / 实施责任 |
+| --- | --- |
+| `src/assistant/assistant-app-tools.ts` | 当前聊天 runInstall 调用 importer、appendImportedSuite，preview 为内存 Map，journal/receipt 为 best-effort；抽出解析、计划、安装和结果逻辑，移除聊天窗口对安装事务的所有权。 |
+| `src/console/suite-panel.ts`、`suite-package-actions.ts` | 当前控制台有独立安装和提交编排；改为提交同一 job，不能留下第二个执行器。 |
+| `src-tauri/src/commands/assistant/inbox.rs`、`app_tools.rs` | 当前 inbox 归属 suite workspace，是被动目录；HostRequest 绑定活跃聊天，16 项限制计算全部目录，清理无生产调用；新安装 job 归属 app，不依赖这条聊天请求等待链。 |
+| `src/suite/pet-suite-package-archive.ts`、`src/suite/pet-suite-package-source.ts`、`src/suite/pet-suite-package-bundle.ts`、`src/suite/pet-suite-package-import.ts` | 现有包解析/校验与资产安装复用点；包目录、zip、zpet 使用同一语义。 |
+| `src/state/pet-preferences-service-operations.ts` | appendImportedSuite 追加到最新状态、保持 activeSuiteId；需让安装 operation 在冲突/恢复后仍关联稳定 suiteId 和实际提交结果。 |
+| `src-tauri/src/commands/preferences/store.rs`、`src-tauri/src/commands/preferences/imports.rs`、`src-tauri/src/commands/app_data_assets.rs` | 原生 commit、journal、资产索引锁和原子落盘；这些锁是进程内互斥，不能让外部 Node 直接写 canonical/index。 |
+| `src/bootstrap/main-pet-view.ts`、`src-tauri/src/platform/windowing.rs` | main WebView 在聊天打开时可隐藏，生命周期覆盖应用；承载唯一 TS 安装执行器，隐藏运行和重载需实测。 |
+| `src-tauri/src/lib.rs`、`platform/single_instance.rs`、`ops/launch-dev-pet.mjs` | 已有第二实例 argv 与 profile identifier；唤醒传 requestId，目标核验不能依赖进程名。 |
+| `src/chat/pet-chat-app.ts` | setCompanionIdentity 的 suiteChanged 分支会 cancelReply / stopActive；安装必须保持 active suite 不变。 |
+| `ops/pi/app-tools.mjs`、`src/chat/pet-chat-assistant-controller.ts`、bundled `hatch-pet` / `zpet-guide` | 仍描述预览指纹、安装确认与信任勾选；实现时同步工具 schema、指引、失败语义及 UI。 |
+
+上述为 2026-10-27 静态核查结果，不代表本任务在线服务已实现。
+
+## 已确定的实现方案
+
+```mermaid
+flowchart LR
+  A[控制台 / 内置 AI / Hatch] --> J[原生安装 job]
+  B[外部客户端] --> Q[持久投递与实例核验]
+  Q --> J
+  J --> V[自动校验与安装计划]
+  V --> E[main 唯一执行器]
+  E --> C[资产安装与 canonical 提交]
+  C --> R[热刷新 / 持久回执 / 结果展示]
+```
+
+### 1. 应用拥有任务与写入
+
+- 原生 `PackageInstallJobStore`（建议名）管理输入快照、operation、状态、执行身份与结果；TS `PackageInstallService`（建议名）复用现有包逻辑。主应用是 canonical 与 asset index 的唯一在线写方。
+- job 使用 app-scoped 根目录，和 `assistant/<suite>/workspace/inbox` 分离；source suite/conversation 只作为可选结果路由信息，在创建时捕获，不按当前 active suite 重解释。
+- 原生完成 job 持久化后才返回 accepted；调用方保存 operationId，后续查询无需活跃 AI 回合。关闭聊天或停止模型等待不撤销已接受安装；应用退出会停止执行，下次启动先对账再恢复。
+- main 注册 readiness 与唯一执行身份，原生调度同一实例串行安装；控制台/聊天只投影状态，不各自再次执行。原生启动扫描、投递唤醒与低频兜底扫描负责发现请求，不靠隐藏页面定时器保证任务送达。
+- 默认不增加独立执行窗口；若 macOS/Windows 隐藏 main 的真实 WebView 验收表明无法稳定执行，则在本任务记录证据后替换为最小专用执行宿主，保留同一服务契约，不引入新产品选择或网络后台服务。
+- 不能因等待超时就把仍可能恢复的 executor 任务重派。重载/崩溃恢复前须确认旧执行器终止、其已发出的 native 副作用已经完成或拒绝，再对账。若无法满足，原生副作用调用必须带 execution epoch 并拒绝旧代次；不能用单次 CAS 代替整段执行所有权。
+
+### 2. 外部投递与实例发现
+
+- 原生发布协议版本、实例会话 ID、identifier/profile、有限投递和结果查询位置的实例描述；不发布凭据或完整应用状态。客户端必须指定实例并核验身份，不能用同名进程或最后启动实例猜测。
+- 外部只向投递区写 payload 和 request ready marker，不能写内部 job、canonical、asset index 或成功回执。宿主按既有文件类型/路径/大小限制接收不可变快照，重新计算 hash 后排队；目录输入使用确定性路径+内容摘要。
+- 在写完 payload 后原子发布 ready marker；未完成或损坏投递不安装。唤醒只是加速提示，丢失可由扫描恢复。外部同用户客户端可直接提交，不增加配对、审批或信任管理流程；操作系统文件权限与现有包结构校验继续生效。
+- 第一版外部工具放主仓库 `ops/install-zpet.mjs`，注册 `ops:install-zpet`；不与独立工具链现有 `zpet` CLI 抢命名。约定 `instances --json`、`install <path> --instance <id> [--operation-id <id>] [--wait] --json`、`status <operation-id> --instance <id> --json` 三类操作。它们是待实现命令，不是现有能力。
+- 缺省生成新的 operationId 并返回；重试必须复用已有 operationId。`--wait` 超时返回 pending 和原身份，不是失败；退出等待不取消 job。无匹配运行实例返回 `instance-unavailable`，不启动猜测的 profile、不退回离线改数据。
+- 对已运行实例优先复用单实例 argv 传 requestId；只有目标 identifier/profile 可核实一致才发送。否则保留持久投递并由原生扫描处理，不为唤醒误启另一个实例。
+
+### 3. 自动校验、内容策略与并发
+
+- install 一步完成读取、校验、生成计划和排队；不要求 caller 先调用 preview，也不要求外部提供 previewFingerprint。inspect/preview 如保留，只是可选只读摘要。
+- 安装服务内部显式采用统一内容策略：persona/lore 导入开，继续 sanitize 和既有私密字段剥离；所有入口结果一致。不新增人格/lore 信任勾选或按来源分支的默认值。
+- 自动安装只消费明确提交的 payload，不扫描用户任意目录或自动下载链接，也不执行包内脚本。仅生成文件/只读检查路径不提交安装 job。
+- 包内容或计划校验失败返回具体原因；没有人工放行损坏包的旁路。格式校验是完整性要求，不是操作审批。
+- preferences revision 变化由内部重新读取、重算和既有 CAS 有界重试处理，不要求用户重新确认；重试仍使用同一 operation、suiteId 和独立资产命名空间。冲突耗尽返回可重试结果。名称冲突可按现有规则改显示名，不能改变安装操作身份。
+- 结果必须区分 accepted / pending / committed / failed，AI 仅在 committed 后报告“安装完成”，不得把投递成功当成安装成功。
+
+### 4. 幂等、恢复与清理
+
+- 固定映射 `operationId → payloadSha256 + 内容策略版本 + plannedSuiteId + packageInstanceId`，在副作用之前持久化；同 ID 同输入查询/重试复用原操作，不同输入返回 identity mismatch。用户再次执行导入产生新 operation，可合法创建副本。
+- 每个 operation 独立资产命名空间；同包不同 operation 不能互相覆盖资源。重试和恢复不得每次生成新 suiteId，发生身份冲突应明确失败或在无副作用时重新计划，不能提交后靠猜测找套组。
+- 状态最小集合：received → validating → queued → installing → committed / failed。没有 awaiting-approval/rejected 审批分支；同 operation 可重试失败在 job 内更新 attempt，不制造副本。
+- canonical commit 是安装完成事实。其持久提交证据必须包含或可可靠关联 operationId、实际 suiteId 和 committed revision；恢复能识别“已提交但 job/receipt 尚未更新”。不能只依赖现有 256 条滚动 mutation receipt，回执淘汰后仍要能对账；实现需补与安装生命周期一致的持久关联，并在契约测试中覆盖。
+- journal、资产清单和计划是恢复依据，不能全部 best-effort；在不可恢复的持久记录写入失败时禁止开启下一段副作用。commit 前失败只清理本 operation 未被已提交套组引用的资源；commit 后通知/回执失败只补结果，不回滚已安装套组。
+- 成功结果含 operationId、requestId、payloadSha256、suiteId、suiteName、committedRevision、实际导入的内容摘要；重复查询返回同一结果。
+- 首期最多 16 个非终态任务，终态不占排队名额。成功/终态失败且不需要恢复的 payload 可清理；失败重试需要重新投递时明确返回该原因并要求相同 hash。低体积 operation/结果关联随应用数据保留，不为 MVP 新增定期淘汰协议；未来清理不能让旧 ID 静默重新安装。
+- 历史回执仍在但套组已被用户删除时返回原提交事实与当前缺失状态，不因查询或重放偷偷重新创建。
+
+### 5. 入口与结果呈现
+
+- 控制台：选择文件/目录后直接提交，展示进度和结果；移除最终安装按钮及人格/lore 信任确认，保留文件选择本身。
+- 内置 AI：`suite_package_install` 变为自动宿主 job 调用；提供路径时的 select/deliver 不再额外弹安装路径确认，缺少输入时才调用文件选择器。生产工具不要求模型拼 previewFingerprint。
+- Hatch：用户要求制作并安装时，完成包经同一服务自动入库；已有 `pet_hatch_prepare_install` 可作为投递适配，不能另开手动安装流程。只制作文件的请求保留产物而不提交。
+- UI 展示预览、名称、素材/动作和内容摘要都不阻塞安装。聊天关闭后可从控制台结果或客户端 status 查到；不新增单独安装管理中心。
+- 安装不调用 setActiveSuiteId，不改当前 AI 人格和会话。切换保留独立用户动作；本任务不设计切换审批，也不把新宠预览实现为切换 active suite。
+- app tools capability、workflow 文案、worker/native/TS schema、bundled Skill 和相关测试统一更新；只去掉界面按钮但保留 native confirm 分类不算完成。安装仍标为有副作用，不因免确认而误标 read-only。同步 hatch-pet 的 generation-and-install 与 character-context reference 中安装确认措辞，保持 ADR 0008 的研究 sidecar 非机器输入边界。
+
+## 分步实施
+
+### 1. 安装事务与共享服务
+
+- [ ] 定义 job/request/result 契约、操作身份与持久提交关联，建立隔离目录 fixture。
+- [ ] 抽出 TS 解析/计划/安装服务；统一 persona/lore、稳定 suiteId 和每 operation 资产空间。
+- [ ] 接入 journal、canonical commit 结果、回执补写、失败回收与同 ID 重试。
+
+### 2. 常驻执行与各入口收敛
+
+- [ ] main 注册执行器，原生负责串行调度、唤醒、恢复与实例信息。
+- [ ] 控制台、AI/Hatch 全部提交统一服务；删除导入确认卡、信任勾选及 preview 强制前置契约，保留可选摘要。
+- [ ] 增加外部客户端 instances/install/status、目标实例核验和 JSON 回执。
+- [ ] 接入 revision / registry 热刷新及各入口结果展示，更新 bundled Skill 和 ops 说明。
+
+### 3. 验证与事实回填
+
+- [ ] 按下表完成定向 TS/Rust 测试与真实 WebView 隔离实例验收。
+- [ ] 运行 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 及受影响 Rust 测试。
+- [ ] 按 UI 工作流核对改动的安装进度/结果面；回填 product/architecture 的已确认目标与实际实现差异。
+- [ ] 提交 PR 时说明新增原生 caller 边界、去掉确认的已接受决策、持久结果结构和回滚方法；不重新请求产品层安装确认裁决。
+
+## 验收矩阵
+
+| 场景 | 必须满足 |
+| --- | --- |
+| 原 AI 正在工作时安装另一宠 | 原 PID、active suite 和 AI 轮次不因安装中断；无需控制台打开，新宠入库并可解析所有资产。 |
+| 三类入口 / 三类载体 | 控制台、内置 AI/Hatch、外部 CLI 均走同一服务；zpet/zip/目录结果一致，不弹最终确认。 |
+| approval / full 与内容 | 安装在两种模式都无二次审批；persona/lore 默认完整导入新 suite，既有私密字段剥离继续成立；不扩大其他工具权限。 |
+| 不安装意图 / 只预览 | 不产生 job、canonical 或资产副作用；只预览不能切 active suite。 |
+| 无 preview / 并发编辑 | 一步 install 成功；过期 preview 不是阻断条件；其他设置不丢失，冲突处理保持同一 operation。 |
+| 重试与副本 | 同 operation 重试/断连不追加；新 operation 可创建同包副本且资产相互独立。 |
+| 响应丢失 / 回执窗口滚动 | commit 后模拟 job 写失败，经过超过 256 次其他提交仍能对账 suiteId/revision；不误删、不重装。 |
+| 窗口与执行器生命周期 | 关闭聊天/控制台、隐藏 main 后已接受任务继续；执行器中断或应用崩溃后安全对账；超时不产生双执行器写入。 |
+| 实例隔离 | 正式版和隔离 profile 同时运行只写显式目标；失效实例描述不误投或误启动。 |
+| 失败和投递不完整 | 无 ready marker/hash 错/格式非法/磁盘失败不生成半成品 suite；旧套组与旧资产不受破坏。 |
+| 队列和资源 | 连续超过 16 次安装正常，终态不挤占名额；payload 清理后结果仍可查，同 ID 不重新安装。 |
+| 安装后用户删除套组 | status 如实返回已提交但当前套组不存在，重放不会偷偷恢复。 |
+
+默认验收 WebView，DComp 不作为门禁。macOS Apple Silicon 完成完整场景；Windows x64 至少覆盖外部投递/中文空格路径、目标实例、隐藏执行、不中断 AI、重试与恢复关键流程。未验证的平台如实登记，不能只凭单元测试宣称跨平台完成。普通截图留本地，任务记录构建版本、profile、操作/回执和观测结论，不提交私有包。
+
+## 风险、回滚与长期回填
+
+- 去掉安装确认后，已接入入口提交的合法包会自动增加新套组；这是维护者接受的 MVP 行为。输入解析与实例核验仍保留，不建设替代审批体系。
+- TS 执行器可能被隐藏 WebView 节流；须原生调度并真实验证，不能把浏览器可见窗口测试当宿主生命周期证据。
+- canonical 与资产跨文件提交不是一次数据库事务；以 journal/稳定身份/提交证据完成恢复，尤其覆盖提交成功而结果丢失的窗口。
+- 回滚时先暂停接收新 job、排空或明确登记未完成项，保留 committed 关联与日志；恢复旧导入入口不能删掉已安装套组或重放未识别请求。涉及在用状态结构升级时依 ADR 0009 先备份并验证回读。
+- 产品规则以 ADR 0010 与桌宠套组产品说明为准；实施后回填 assistant workspace、preferences-state、package/asset-store、Hatch pipeline 架构与入口指引。0148 原有停机边界不变。
+
+## 本次计划交付
+
+2026-10-27：用户确认方案并要求 ready；记录无最终确认的产品决定，完成实现切片、依赖和验收定义。独立只读方案复核未发现开工阻断，未引入替代审批。`npm run docs:index` 已生成任务看板，`npm run docs:check` 与 `git diff --check` 通过。本轮仅修改文档，未运行 `npm test` / `npm run build`；功能实现、真机验收、提交与推送均未执行，不能将文档校验视为功能已实现。
