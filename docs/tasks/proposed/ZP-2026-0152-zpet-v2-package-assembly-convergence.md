@@ -4,7 +4,7 @@ Priority: P2
 Title: zpet v2 包组装与导入流程收敛
 Owner: qzq
 Created: 2026-10-26
-Updated: 2026-10-26
+Updated: 2026-10-27
 Scope: assets, authoring, packaging, tooling
 Source: 手工组装 v2 包时的实测记录（香奈美基础套组）
 Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/architecture/assets/pet-suite-package-and-asset-store.done.md
@@ -14,6 +14,8 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 ## 当前交接摘要
 
 2026-10-26 制作香奈美基础套组（7 槽位）时，本地 aigc-platform 未运行，`zpet-hatch generate` 不可用，因此绕开hatch 手工组装 v2 包并成功导入。过程暴露下列工具链缺口；本次产物可用，但该路径不应成为常规做法。待排期收敛。
+
+2026-10-27 只读复核补充：应用已有运行中导入链路，停机要求属于 0148 离线运维脚本；外部 Agent 缺少独立于聊天回合的公共安装服务。消费侧已获维护者确认并提升为 [ZP-2026-0153](../ready/ZP-2026-0153-live-zpet-install-service.md)：运行中自动校验/入库，取消最终确认，不自动切宠。本任务继续聚焦制作侧，维持 proposed；两者通过包契约衔接，在线安装可先用合法包独立验收。独立工具链本地 checkout `eabfbf6` 与原记录有部分出入：Hatch builder 已为 v2，通用 zpet CLI 仍为 v1；默认 18 槽为 17 required + 1 optional，但不支持自定义 profile。以下历史制作步骤保留，缺口按该复核区分。未运行生成或端到端兼容验收。
 
 ## 现状
 
@@ -29,11 +31,12 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 ## 缺口
 
 - `zpet-hatch generate` 强依赖本地 aigc-platform；服务不在时整条产线不可用，也没有"外部图片导入"入口。
-- hatch 的 slot profile 固定 18 个槽位且 required 全开，做不出 7 槽位的最小套组；qa 的 `required_missing > 0` 会直接判 fail，package 阶段无法通过。
-- hatch 打包写出 legacy v1 manifest，v2 需要 `ops/convert-legacy-zpet.mjs` 转换；而 v2 自身没有构造入口。
+- hatch 的 slot profile 固定 18 个槽位（2026-10-27 本地源码核对为 17 required + 1 optional），不接受自定义 profile，做不出受支持的 7 槽位最小套组；qa 的 `required_missing > 0` 会直接判 fail，package 阶段无法通过。
+- 打包入口版本分裂：2026-10-27 核对独立工具链 checkout `eabfbf6` 的 `bgremove/hatch.py` 已构造 v2 manifest，原记录“hatch 只写 legacy v1”不适用于该源码；通用 `bgremove/zpet.py` / `zpet_cli.py` 仍以 v1 为基线。需核对实际执行版本并统一受支持入口，不能把存在 v2 builder 等同于完整路径已验收。
 - `zpet` CLI 只覆盖 v1（package / validate / preview / convert-legacy），没有 v2 的构造与校验命令。
 - v2 契约里 `manifest.assets` 必须与 action group 的 material 引用严格一一对应（多一个或少一个都拒绝）、route target 不能悬空、token 必须命中白名单，这些只能靠读源码获知，手写极易出错。
 - `diagnosePetSuitePackageManifest` 在全部检查通过后仍返回 `invalid-manifest`（该函数只用于包被拒后的原因分类），容易被误读成"包不合法"；缺少一个语义明确的 v2 结构校验入口。
+- 工具就绪检查不足：2026-10-27 发现本机默认 editable CLI 的源码路径仍指向已移除的旧子目录，独立源码迁出后 `bgremove` 无法从该环境解析；运行实例可能使用命令覆盖，尚未核验。本机安装事实应推动明确的入口/版本/依赖诊断，不作为所有用户都遇到的故障。
 
 ## 目标
 
@@ -44,7 +47,8 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 - 为 `zpet` 增加 v2 的 `package` / `validate` 子命令，复用应用内的 sanitize + bundle 校验。
 - 让 hatch 接受外部 provider 产出的图片目录（跳过 generate 阶段，从 bgremove 或 package 接入）。
 - 让 hatch 支持自定义 slot profile 与 `required` 覆盖，使最小套组不必凑满 18 槽。
-- 评估把 alpha 归一化并入 `bgremove` 导出，避免每个使用者各写一份脚本。
+- 评估补齐 alpha 归一化：2026-10-27 核对 `bgremove/core.py` 已将低 alpha（≤8）归零，主体 250–254 → 255 仍需单独评估，避免重复实现已有处理。
+- 提供执行入口、版本与依赖就绪检查，并与 [ZP-2026-0153 在线安装服务](../ready/ZP-2026-0153-live-zpet-install-service.md)按产物协议衔接。
 
 ## 非目标
 
