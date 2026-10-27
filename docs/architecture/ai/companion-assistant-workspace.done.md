@@ -66,6 +66,8 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 ## 应用工具与桌宠包导入
 
+> 2026-10-27 方向已确认：按 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)移除安装最终确认，并建立独立于聊天的自动安装服务；[ZP-2026-0153](../../tasks/ready/ZP-2026-0153-live-zpet-install-service.md)处于 ready。以下仍描述现有代码，不将确认卡、preview 前置与聊天生命周期依赖作为后续要求；实施后同步实际边界。
+
 协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十八个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行，`suite_package_select`、`suite_package_inspect`、`suite_package_preview_install`、`suite_package_install`、`suite_activate`、`skills_set_external_discovery` 与 `pet_hatch_start` 产生副作用或需用户确认。应用工具契约在 `skills_load` 后增加只读 `skills_read_reference`，worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
 
 只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 的 Skill 条目只回 id、名称、描述、来源与诊断，来源摘要另含已知源路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。

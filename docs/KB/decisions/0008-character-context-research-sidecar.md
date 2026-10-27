@@ -7,6 +7,8 @@
 
 ## Context
 
+> 2026-10-27 局部后续决定：[ADR 0010](./0010-live-zpet-install-without-confirmation.md)取消合法桌宠包的最终安装确认与人格/lore 信任勾选。本文相关安装信任措辞按该决定解释；研究 sidecar、作者映射、字段校验和私密内容排除边界不变。新安装行为尚待 ZP-2026-0153 实现。
+
 `hatch-pet` 的 canonical `references/character-context.md` 已规定 `character-context.json` 是 authoring sidecar，但“compile”措辞容易让人误以为稳定模板已有机器编译和安装能力。当前 TypeScript / Rust / Pi 工具都没有此格式的 parser 或 compiler；`pet_hatch_start` 只接收名称、简述、风格、参考图和受控 `interactionProfile`。已有 persona、lore 与交互契约分别承担不同的运行时职责，不能由一个研究包替代。该 reference 经 `skills_read_reference` 由 `hatch-pet` 路由，不是独立可发现入口。
 
 ## Decision

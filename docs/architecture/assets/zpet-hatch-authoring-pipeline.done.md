@@ -12,6 +12,8 @@
 
 ## 职责
 
+> 2026-10-27 已确认的消费侧变更：生成并安装任务将自动入库，无最终安装确认，且不切换当前桌宠。实现见 [ZP-2026-0153](../../tasks/ready/ZP-2026-0153-live-zpet-install-service.md)，决定见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)。本文其余确认流描述仍是实施前代码基线；authoring 工具链与运行时的分工不变。
+
 `Z-Pet Hatch Authoring Pipeline` 负责把“用户想生成一只桌宠”的素材生产过程整理成可恢复、可检查、可打包的离线 authoring 工作流。
 
 当前已落地的边界是：
