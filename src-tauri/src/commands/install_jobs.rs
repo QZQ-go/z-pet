@@ -202,9 +202,9 @@ fn valid_suite_id(value: &str) -> bool {
 fn valid_package_instance_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '~' | '_' | '-'))
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '~' | '_' | '-')
+        })
         && value.starts_with(|character: char| character.is_ascii_alphanumeric())
 }
 
@@ -228,7 +228,8 @@ fn read_job(root: &Path, operation_id: &str) -> Option<InstallJob> {
 }
 
 fn write_job(root: &Path, job: &InstallJob) -> Result<(), String> {
-    let path = job_path(root, &job.operation_id).ok_or_else(|| "invalid-operation-id".to_owned())?;
+    let path =
+        job_path(root, &job.operation_id).ok_or_else(|| "invalid-operation-id".to_owned())?;
     write_json_atomic(&path, job)
 }
 
@@ -316,7 +317,8 @@ pub(crate) fn write_evidence(
         committed_revision,
         committed_at: now_rfc3339(),
     };
-    let path = evidence_path(root, operation_id).ok_or_else(|| "invalid-operation-id".to_owned())?;
+    let path =
+        evidence_path(root, operation_id).ok_or_else(|| "invalid-operation-id".to_owned())?;
     write_json_atomic(&path, &evidence)
 }
 
@@ -330,7 +332,10 @@ fn apply_evidence(job: &mut InstallJob, evidence: &InstallEvidence) {
             .as_ref()
             .map(|result| result.suite_name.clone())
             .unwrap_or_else(|| evidence.suite_id.clone()),
-        asset_count: existing.as_ref().map(|result| result.asset_count).unwrap_or(0),
+        asset_count: existing
+            .as_ref()
+            .map(|result| result.asset_count)
+            .unwrap_or(0),
         committed_revision: evidence.committed_revision,
         content_summary: existing.and_then(|result| result.content_summary),
     });
@@ -447,7 +452,10 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
                 write_job(root, &job)?;
             }
         }
-        return Ok(SubmittedJob { job, created: false });
+        return Ok(SubmittedJob {
+            job,
+            created: false,
+        });
     }
 
     if pending_count(root) >= MAX_PENDING_JOBS {
@@ -480,7 +488,8 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
     // bytes that are really on disk.
     let payload_path = directory.join(&payload_name);
     let (copied_kind, copied_hash, copied_bytes) = hash_source(&payload_path)?;
-    if copied_kind != source_kind || copied_hash != expected_hash || copied_bytes != expected_bytes {
+    if copied_kind != source_kind || copied_hash != expected_hash || copied_bytes != expected_bytes
+    {
         let _ = fs::remove_dir_all(&directory);
         return Err("payload-changed-during-submit".to_owned());
     }
@@ -588,10 +597,7 @@ pub(crate) fn register_executor(
     Ok(registration)
 }
 
-pub(crate) fn claim(
-    root: &Path,
-    executor_id: &str,
-) -> Result<Option<InstallJobSnapshot>, String> {
+pub(crate) fn claim(root: &Path, executor_id: &str) -> Result<Option<InstallJobSnapshot>, String> {
     let registration = read_executor(root).ok_or_else(|| "executor-not-registered".to_owned())?;
     if registration.executor_id != executor_id {
         return Err("executor-not-registered".to_owned());
@@ -812,7 +818,8 @@ fn install_root(app: &AppHandle) -> Result<PathBuf, String> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct InstallJobSubmitInput {    #[serde(default)]
+pub(crate) struct InstallJobSubmitInput {
+    #[serde(default)]
     pub path: Option<String>,
     #[serde(default)]
     pub hatch_task_id: Option<String>,
@@ -883,7 +890,10 @@ pub(crate) fn install_job_submit(
         (None, None) => return Err("invalid-arguments".to_owned()),
     };
     let origin = input.origin.unwrap_or_else(|| "console".to_owned());
-    if !matches!(origin.as_str(), "console" | "assistant" | "hatch" | "external") {
+    if !matches!(
+        origin.as_str(),
+        "console" | "assistant" | "hatch" | "external"
+    ) {
         return Err("invalid-arguments".to_owned());
     }
     let root = install_root(&app)?;
@@ -1005,7 +1015,9 @@ pub(crate) fn install_job_complete(
     let root = install_root(&app)?;
     let completion = match input.status.as_str() {
         "committed" => Completion::Committed(InstallJobResult {
-            suite_id: input.suite_id.ok_or_else(|| "invalid-arguments".to_owned())?,
+            suite_id: input
+                .suite_id
+                .ok_or_else(|| "invalid-arguments".to_owned())?,
             suite_name: input.suite_name.unwrap_or_default(),
             asset_count: input.asset_count.unwrap_or(0),
             committed_revision: input
@@ -1014,7 +1026,9 @@ pub(crate) fn install_job_complete(
             content_summary: input.content_summary,
         }),
         "failed" => Completion::Failed {
-            error_code: input.error_code.unwrap_or_else(|| "install-failed".to_owned()),
+            error_code: input
+                .error_code
+                .unwrap_or_else(|| "install-failed".to_owned()),
             retryable_payload_removed: true,
         },
         _ => return Err("invalid-arguments".to_owned()),
@@ -1065,11 +1079,12 @@ pub(crate) fn startup_scan(app: &AppHandle) -> Result<(), String> {
             write_job(&root, &job)?;
         }
     }
-    if all_jobs(&root)
-        .iter()
-        .any(|job| !is_terminal(&job.status))
-    {
-        let _ = app.emit_to("main", INSTALL_JOB_WAKE_EVENT, json!({ "reason": "startup" }));
+    if all_jobs(&root).iter().any(|job| !is_terminal(&job.status)) {
+        let _ = app.emit_to(
+            "main",
+            INSTALL_JOB_WAKE_EVENT,
+            json!({ "reason": "startup" }),
+        );
     }
     Ok(())
 }
@@ -1133,7 +1148,10 @@ fn accept_drop(root: &Path, directory: &Path) -> Result<(), String> {
         || request.payload.contains('/')
         || request.payload.contains('\\')
         || request.payload_sha256.len() != 64
-        || !request.payload_sha256.chars().all(|character| character.is_ascii_hexdigit())
+        || !request
+            .payload_sha256
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
         || request.payload_bytes == 0
         || request.created_at == 0
     {
@@ -1229,7 +1247,10 @@ mod tests {
                 source: &other,
             },
         );
-        assert_eq!(mismatch.err().as_deref(), Some("operation-identity-mismatch"));
+        assert_eq!(
+            mismatch.err().as_deref(),
+            Some("operation-identity-mismatch")
+        );
     }
 
     #[test]
@@ -1348,8 +1369,14 @@ mod tests {
         // Simulate the job write failing: the stored job still says validating.
         let summary = status(&root, "op-1").expect("status");
         assert_eq!(summary.status, "committed");
-        assert_eq!(summary.result.as_ref().expect("result").suite_id, "suite-planned");
-        assert_eq!(summary.result.as_ref().expect("result").committed_revision, 12);
+        assert_eq!(
+            summary.result.as_ref().expect("result").suite_id,
+            "suite-planned"
+        );
+        assert_eq!(
+            summary.result.as_ref().expect("result").committed_revision,
+            12
+        );
 
         // Evidence survives even when the job file is unreadable.
         fs::remove_file(job_path(&root, "op-1").expect("path")).expect("remove job");
@@ -1400,9 +1427,7 @@ mod tests {
         fs::write(drop.join("request.json"), request.to_string()).expect("marker");
 
         accept_drop(&root, &drop).expect("accept");
-        assert_eq!(
-            read_job(&root, "op-drop").expect("job").origin, "external"
-        );
+        assert_eq!(read_job(&root, "op-drop").expect("job").origin, "external");
         assert!(!drop.exists());
     }
 
