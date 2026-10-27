@@ -14,7 +14,7 @@ Related: docs/material/reports/architecture-health-audit-2026-10-24.md, docs/tas
 
 ## 当前交接摘要
 
-2026-10-27：七项修复全部完成并通过统一门禁，已具备人工验收条件。七项都留下可稳定失败的真实路径反例；A1 经当前代码复核确认由 `65b56150` 修复，本任务只补回归、不改产品代码。逐项证据、敏感性验证和 R1 覆盖矩阵见「验收记录（2026-10-27）」。
+2026-10-27：七项修复经用户授权的验收复核完成，已通过定向反例、统一门禁及任务状态检查，收尾移入 `done/`。七项都留下可稳定失败的真实路径反例；A1 经当前代码复核确认由 `65b56150` 修复，本任务只补回归、不改产品代码。逐项证据、敏感性验证和 R1 覆盖矩阵见「验收记录（2026-10-27）」。
 
 2026-10-24：完成问题筛选、证据交叉复核和修复验收定义，尚未修改产品代码。本任务可直接开工，由后续 Agent 实施；开工时移动到 `doing/` 并更新任务看板。
 
@@ -279,6 +279,8 @@ Related: docs/material/reports/architecture-health-audit-2026-10-24.md, docs/tas
 
 ## 证据与回执
 
+2026-10-27 验收复核（按用户请求由 Codex 执行）：复核本任务七项修复范围和反例证据；定向 Vitest 9 个文件 / 216 项通过；`npm test` 376 files / 5234 passed / 1 skipped；`npm run build`、`cargo test --manifest-path src-tauri/Cargo.toml --lib`（514 passed / 0 failed / 7 ignored）、`npm run docs:check`、`git diff --check` 全部通过。GUI E2E 与七项的 CAS、导入回滚、恢复清理及 updater 锁不变量没有覆盖关系，且本任务没有 UI 改动，因此以真实代码路径的集成反例和 Rust fixture 作为验收依据；未声称真实模型、发布包或双平台安装验收。
+
 2026-10-24 建任务：筛选结论为上述七项全部纳入，任务定义已交叉复核；本次仅建立任务文档及索引，`npm run docs:check`、本地链接检查和 `git diff --check` 通过，尚无修复或修复后测试结果。后续 Agent 在此追加七项验收记录，并清楚区分单测 / 集成 fixture / 桌面实机的证据范围。
 
-2026-10-27 修复与统一验收完成：七项均为「真实路径 fixture / 引擎 + 可稳定失败的反例」。A1 复核为既有提交已修复；其余六项改动见上节各入口。证据范围说明：A1 / R1 / A2 / N3 / R4 为 Vitest 单测与集成 fixture（fake repository、隔离 app-data、受控下载 fixture），N2 / N1 除 Vitest 外包含 `cargo test --lib` 的 Rust 单元与 store / journal / updater 集成 fixture；**不含**真实模型请求、真实发布包或双平台安装验收，N1 的实机链路仍由 0112 承接。本轮改动以单个提交落在 `dev` 分支，未推送；状态移入 `verifying/` 等待人工验收。
+2026-10-27 修复与统一验收完成：七项均为「真实路径 fixture / 引擎 + 可稳定失败的反例」。A1 复核为既有提交已修复；其余六项改动见上节各入口。证据范围说明：A1 / R1 / A2 / N3 / R4 为 Vitest 单测与集成 fixture（fake repository、隔离 app-data、受控下载 fixture），N2 / N1 除 Vitest 外包含 `cargo test --lib` 的 Rust 单元与 store / journal / updater 集成 fixture；**不含**真实模型请求、真实发布包或双平台安装验收，N1 的实机链路仍由 0112 承接。本轮改动以单个提交落在 `dev` 分支，未推送；完成开发后曾移入 `verifying/`。

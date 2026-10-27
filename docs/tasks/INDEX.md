@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0151](./verifying/ZP-2026-0151-audit-confirmed-code-defects.md) | 架构审查七项确定代码缺陷修复 | 2026-10-27 |
 | [ZP-2026-0153](./verifying/ZP-2026-0153-live-zpet-install-service.md) | 桌宠包在线自动安装与统一安装服务 | 2026-10-27 |
 | [ZP-2026-0002](./verifying/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-10-25 |
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-10-25 |
