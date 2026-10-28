@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠包在线自动安装与统一安装服务
 Owner: qzq
 Created: 2026-10-27
-Updated: 2026-10-27
+Updated: 2026-10-28
 Scope: suite-import, assistant-app-tools, native-install-jobs, external-client
 Source: 维护者确认运行中安装方案，并明确 MVP 不做最终确认或导入操作控制
 Depends-On: -
@@ -166,9 +166,23 @@ flowchart LR
 - 入口收敛：控制台三个导入按钮直接提交 job 并靠 revision 事件刷新；`suite_package_install` 改为 auto 工具，返回值 `{ok,code,operationId,requestId,status,suiteId,suiteName,assetCount}`，只有 `committed` 才写 installed 回执；聊天删除安装确认卡与 persona/lore 信任勾选；Hatch lab 走 `installHatchTask`；新增外部 CLI `ops/install-zpet.mjs`（`instances` / `install` / `status`，实例核验 + 持久投递 + `--wait` 超时返回 pending），注册 `npm run ops:install-zpet`。
 - 文案：`ops/pi` worker 契约与 README、bundled `hatch-pet` / `zpet-guide` 参考文档同步去掉确认与 fingerprint，改为 `committed` / `pending` / `failed` 语义。
 
-自动化验证（本机 macOS Apple Silicon）：`npm test` 377 文件 / 5264 通过 / 1 跳过、`npx tsc --noEmit`、`npm run build`、`cargo test`（526 通过 / 7 忽略）、`npm run docs:check`、`git diff --check` 全部通过。
+## 真机实测记录（2026-10-28）
 
-未完成的验收：真机场景全部未实测——隐藏/最小化 `main` 后任务是否继续、真实安装后 AI 是否不中断、单实例多 profile 隔离、外部 CLI 对真实运行实例的投递与唤醒、Windows x64 路径（中文/空格）与执行宿主行为、控制台安装进度与结果面视觉验收。因此不能据单元测试宣称跨平台完成，也不能把本任务视为已验收。
+macOS Apple Silicon / WebView 隔离实例完成一轮真实外部 CLI 安装：
+
+- 启动：`npm run dev:pet:agent -- --open-chat`；identifier `com.qzq.zpet.agent.53441d718b`，动态端口 `1421`。
+- 载体：合法 v2 `.zpet` fixture，路径含中文与空格；payload 974 bytes，SHA-256 `21a5b9c41d361c10f2169d5303a0071cad1d417679a588a8e79dc1b3119d463f`。
+- 入口：`instances --json` 发现并核验运行实例；`install <path> --instance <instanceId> --wait --json` 返回 `committed`；随后 `status` 独立查询仍为 `committed`。
+- 结果：suite `Live Install 中文 Pet`，suiteId `ext-80420f2f4d00fa35`，1 个资产，committed revision `1`，attempt `1`。
+- 幂等：复用 operation `op-mvrio1ww-82003814011b` 重试，返回同一 suiteId/revision，未追加副本。
+- 关联与激活：该 operationId 同时出现在 `install-jobs/jobs`、`install-jobs/evidence` 和 preferences receipt；`activeSuiteId` 保持 `default-suite`。
+- 首轮发现并修复一个契约缺口：原生 descriptor 实际位于 `install-jobs/instance.json` / `instance-id`，CLI 曾按 AppLocalData 根目录读取导致 `instances` 为空；CLI 已改为读取实际 app-scoped job 根，并增加回归测试。另发现 `appendImportedSuite` 未转发 operationId，已修复并增加回归测试。
+
+本轮未覆盖隐藏/最小化 main 生命周期、AI 正在工作时不中断、DComp、Windows x64、多实例 profile 隔离和控制台视觉验收；任务继续保持 `verifying`，不能据此宣称全矩阵完成。
+
+自动化验证（本机 macOS Apple Silicon）：`npm test` 377 文件 / 5265 通过 / 1 跳过、`npx tsc --noEmit`、`npm run build`、`cargo test`（526 通过 / 7 忽略）、`npm run docs:check`、`git diff --check` 全部通过。
+
+剩余验收：隐藏/最小化 `main` 后任务是否继续、真实安装后 AI 是否不中断、单实例多 profile 隔离、Windows x64 路径（中文/空格）与执行宿主行为、控制台安装进度与结果面视觉验收仍未覆盖。因此不能据本轮 macOS WebView 结果宣称跨平台完成，也不能把本任务视为已验收。
 
 ## 本次计划交付（初次 ready 记录）
 
