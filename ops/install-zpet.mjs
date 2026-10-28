@@ -293,9 +293,54 @@ export async function publishDrop({ instance, payloadPath, operationId, now = Da
   if (source.bytes === 0) throw new Error("invalid-payload");
   const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId);
   const directory = path.join(instance.dropDirectory, operationId);
+  const requestPath = path.join(directory, "request.json");
+  const existingRequest = await fs.readFile(requestPath, "utf8").catch((error) => {
+    if (error?.code === "ENOENT") return undefined;
+    throw error;
+  });
+  let existing;
+  if (existingRequest !== undefined) {
+    try {
+      existing = JSON.parse(existingRequest);
+    } catch {
+      throw new Error("existing-request-invalid");
+    }
+    if (existing.operationId !== operationId
+      || existing.plannedSuiteId !== plannedSuiteId
+      || existing.packageInstanceId !== packageInstanceId
+      || existing.payloadSha256 !== source.hash
+      || existing.payloadBytes !== source.bytes) {
+      throw new Error("operation-identity-mismatch");
+    }
+  }
   const payloadName = source.sourceKind === "directory"
     ? "package"
     : `payload.${source.sourceKind}`;
+  if (existingRequest !== undefined) {
+    let existingPayload;
+    try {
+      existingPayload = await hashSource(path.join(directory, payloadName));
+    } catch {
+      throw new Error("existing-request-invalid");
+    }
+    if (existing.payload !== payloadName
+      || existingPayload.sourceKind !== source.sourceKind
+      || existingPayload.hash !== source.hash
+      || existingPayload.bytes !== source.bytes) {
+      throw new Error("operation-identity-mismatch");
+    }
+    const wake = await wakeInstance(instance, spawn);
+    return {
+      operationId,
+      plannedSuiteId,
+      packageInstanceId,
+      sourceKind: source.sourceKind,
+      payloadSha256: source.hash,
+      payloadBytes: source.bytes,
+      dropDirectory: directory,
+      wake,
+    };
+  }
   const target = path.join(directory, payloadName);
   await fs.rm(directory, { recursive: true, force: true });
   await fs.mkdir(directory, { recursive: true });
@@ -477,11 +522,51 @@ export async function runCommand(argv, deps = {}) {
     }
   }
   const operationId = options.operationId ?? newOperationId();
+  const readJob = deps.readJob ?? readJobRecord;
+  let existingJob;
+  try {
+    existingJob = await readJob({ instance, operationId });
+  } catch (error) {
+    if (error?.message !== "job-not-found") {
+      return { ok: false, code: "job-unreadable", exitCode: 1 };
+    }
+  }
+  if (existingJob) {
+    let source;
+    try {
+      source = await hashSource(path.resolve(options.target));
+    } catch (error) {
+      return { ok: false, code: error?.message || "install-failed", exitCode: 1 };
+    }
+    const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId);
+    if (existingJob.sourceKind !== source.sourceKind
+      || existingJob.payloadSha256 !== source.hash
+      || existingJob.payloadBytes !== source.bytes
+      || existingJob.plannedSuiteId !== plannedSuiteId
+      || existingJob.packageInstanceId !== packageInstanceId) {
+      return { ok: false, code: "operation-identity-mismatch", exitCode: 1 };
+    }
+  }
   let published;
   try {
-    published = await publishDrop({
-      instance, payloadPath: path.resolve(options.target), operationId, spawn: deps.spawn,
-    });
+    if (existingJob) {
+      const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId);
+      published = {
+        operationId,
+        plannedSuiteId,
+        packageInstanceId,
+        sourceKind: existingJob.sourceKind,
+        payloadSha256: existingJob.payloadSha256,
+        payloadBytes: existingJob.payloadBytes,
+        wake: TERMINAL_STATUSES.has(existingJob.status)
+          ? "not-needed"
+          : await wakeInstance(instance, deps.spawn ?? nodeSpawn),
+      };
+    } else {
+      published = await publishDrop({
+        instance, payloadPath: path.resolve(options.target), operationId, spawn: deps.spawn,
+      });
+    }
   } catch (error) {
     return { ok: false, code: error?.message || "install-failed", exitCode: 1 };
   }
@@ -493,12 +578,22 @@ export async function runCommand(argv, deps = {}) {
     wake: published.wake, requestId: null, status: "pending", timedOut: false,
     suiteId: null, suiteName: null, assetCount: null, committedRevision: null, errorCode: null,
   };
-  if (!options.wait) return { ...report, exitCode: 0 };
+  if (!options.wait) {
+    if (!existingJob) return { ...report, exitCode: 0 };
+    const summary = summarizeJob(existingJob);
+    return {
+      ...report,
+      ...summary,
+      ok: summary.status !== "failed",
+      code: summary.status === "failed" ? "install-failed" : "ok",
+      exitCode: summary.status === "failed" ? 1 : 0,
+    };
+  }
   let outcome;
   try {
     outcome = await waitForJob({
       instance, operationId, timeoutMs: options.timeoutSeconds * 1000,
-      readJob: deps.readJob ?? readJobRecord, pollMs: deps.pollMs, pause: deps.pause,
+      readJob, pollMs: deps.pollMs, pause: deps.pause,
     });
   } catch (error) {
     return { ...report, code: error?.message || "job-unreadable", ok: false, exitCode: 1 };
@@ -507,6 +602,16 @@ export async function runCommand(argv, deps = {}) {
   // identity and report pending instead of inventing a failure.
   if (!outcome.job) return { ...report, timedOut: outcome.timedOut, exitCode: 0 };
   const summary = summarizeJob(outcome.job);
+  if (summary.operationId !== operationId
+    || summary.plannedSuiteId !== published.plannedSuiteId
+    || summary.packageInstanceId !== published.packageInstanceId
+    || (summary.status !== "failed" && (
+      summary.sourceKind !== published.sourceKind
+      || summary.payloadSha256 !== published.payloadSha256
+      || summary.payloadBytes !== published.payloadBytes
+    ))) {
+    return { ok: false, code: "operation-identity-mismatch", exitCode: 1 };
+  }
   return {
     ...report, ...summary, ok: summary.status !== "failed",
     code: summary.status === "failed" ? "install-failed" : "ok",

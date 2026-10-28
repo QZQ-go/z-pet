@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import crypto from 'node:crypto';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,6 +22,19 @@ import {
 
 const run = promisify(execFile);
 const temporary = [];
+const CAN_CREATE_FILE_SYMLINK = (() => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'zpet-install-symlink-probe-'));
+  try {
+    const target = path.join(root, 'target');
+    writeFileSync(target, 'probe');
+    symlinkSync(target, path.join(root, 'link'));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+})();
 
 afterEach(async () => {
   await Promise.all(temporary.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
@@ -166,7 +180,7 @@ describe('drop delivery', () => {
     });
   });
 
-  test('reuses the same identity for a retried operation and replaces the stale drop', async () => {
+  test('reuses the same ready drop and identity without replacing its payload', async () => {
     const { dir, base } = await workspace();
     await instanceFixture(base);
     const file = await packageFixture(dir);
@@ -175,7 +189,23 @@ describe('drop delivery', () => {
     await fs.writeFile(path.join(first.dropDirectory, 'leftover.tmp'), 'x');
     const second = await publishDrop({ instance, payloadPath: file, operationId: 'op-1', spawn: () => undefined });
     expect(second.plannedSuiteId).toBe(first.plannedSuiteId);
-    expect((await fs.readdir(second.dropDirectory)).sort()).toEqual(['payload.zpet', 'request.json']);
+    expect((await fs.readdir(second.dropDirectory)).sort()).toEqual(['leftover.tmp', 'payload.zpet', 'request.json']);
+    expect(await fs.readFile(path.join(second.dropDirectory, 'payload.zpet'), 'utf8')).toBe('package-bytes');
+  });
+
+  test('does not overwrite a ready delivery when an operation id is reused with another payload', async () => {
+    const { dir, base } = await workspace();
+    const fixture = await instanceFixture(base);
+    const file = await packageFixture(dir);
+    const replacement = await packageFixture(dir, 'replacement.zpet');
+    await fs.writeFile(replacement, 'different-package-bytes');
+    const [instance] = await scanInstances({ base, platform: 'linux', home: '/home/test', env: {} });
+    const first = await publishDrop({ instance, payloadPath: file, operationId: 'op-1', spawn: () => undefined });
+
+    await expect(publishDrop({ instance, payloadPath: replacement, operationId: 'op-1', spawn: () => undefined }))
+      .rejects.toThrow('operation-identity-mismatch');
+    expect(await fs.readFile(path.join(first.dropDirectory, 'payload.zpet'), 'utf8')).toBe('package-bytes');
+    expect(await fs.readdir(fixture.dropDirectory)).toEqual(['op-1']);
   });
 
   test('accepts a directory package with the native deterministic digest', async () => {
@@ -220,7 +250,7 @@ describe('drop delivery', () => {
     await expect(publishDrop({ instance, payloadPath: file, operationId: 'op-1', spawn: () => undefined })).rejects.toThrow(code);
   });
 
-  test('refuses a symlinked payload', async () => {
+  test.skipIf(!CAN_CREATE_FILE_SYMLINK)('refuses a symlinked payload', async () => {
     const { dir, base } = await workspace();
     await instanceFixture(base);
     const file = await packageFixture(dir);
@@ -280,16 +310,45 @@ describe('install and status reports', () => {
     const { file, base, instance } = await prepared();
     const report = await runCommand(['install', file, '--instance', instance.instanceId, '--wait', '--json'], {
       base, platform: 'linux', home: '/home/test', env: {}, spawn: () => undefined,
-      readJob: async ({ operationId }) => committedJob(operationId, instance.instanceId),
+      readJob: async ({ operationId }) => ({
+        ...committedJob(operationId, instance.instanceId),
+        plannedSuiteId: plannedIdentity(operationId).plannedSuiteId,
+        packageInstanceId: plannedIdentity(operationId).packageInstanceId,
+      }),
     });
     expect(report).toMatchObject({ ok: true, code: 'ok', status: 'committed', suiteId: 'ext-1', suiteName: 'Firefly', assetCount: 4, committedRevision: 12, timedOut: false, exitCode: 0 });
+  });
+
+  test('rejects a different payload for an existing operation without publishing it', async () => {
+    const { dir, base, instance } = await prepared();
+    const replacement = await packageFixture(dir, 'replacement.zpet');
+    await fs.writeFile(replacement, 'different-package-bytes');
+    let spawnCalls = 0;
+    const report = await runCommand(['install', replacement, '--instance', instance.instanceId, '--operation-id', 'op-retry', '--wait', '--json'], {
+      base, platform: 'linux', home: '/home/test', env: {},
+      spawn: () => { spawnCalls += 1; return undefined; },
+      readJob: async ({ operationId }) => ({
+        ...committedJob(operationId, instance.instanceId),
+        plannedSuiteId: plannedIdentity(operationId).plannedSuiteId,
+        packageInstanceId: plannedIdentity(operationId).packageInstanceId,
+      }),
+    });
+
+    expect(report).toEqual({ ok: false, code: 'operation-identity-mismatch', exitCode: 1 });
+    expect(spawnCalls).toBe(0);
+    expect(await fs.readdir(instance.dropDirectory)).toEqual([]);
   });
 
   test('reports a waited failure as a failure', async () => {
     const { file, base, instance } = await prepared();
     const report = await runCommand(['install', file, '--instance', instance.instanceId, '--operation-id', 'op-retry', '--wait', '--json'], {
       base, platform: 'linux', home: '/home/test', env: {}, spawn: () => undefined,
-      readJob: async ({ operationId }) => ({ ...committedJob(operationId, instance.instanceId), status: 'failed', result: undefined, errorCode: 'invalid-extension' }),
+      readJob: async ({ operationId }) => ({
+        ...committedJob(operationId, instance.instanceId),
+        plannedSuiteId: plannedIdentity(operationId).plannedSuiteId,
+        packageInstanceId: plannedIdentity(operationId).packageInstanceId,
+        status: 'failed', result: undefined, errorCode: 'invalid-extension',
+      }),
     });
     expect(report).toMatchObject({ ok: false, code: 'install-failed', errorCode: 'invalid-extension', exitCode: 1 });
   });
