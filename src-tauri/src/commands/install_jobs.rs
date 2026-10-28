@@ -783,10 +783,17 @@ pub(crate) fn verify_job_payload_path(app: &AppHandle, path: &Path) -> Result<()
         .app_local_data_dir()
         .map_err(|_| "install-root-unavailable".to_owned())?;
     let root = payloads_directory(&job_root(&local_data));
-    let canonical = path
+    verify_path_within_root(&root, path)
+}
+
+fn verify_path_within_root(root: &Path, path: &Path) -> Result<(), String> {
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|_| "install-root-unavailable".to_owned())?;
+    let canonical_path = path
         .canonicalize()
         .map_err(|_| "payload-missing".to_owned())?;
-    if canonical.starts_with(&root) {
+    if canonical_path.starts_with(&canonical_root) {
         Ok(())
     } else {
         Err("path-not-authorized".to_owned())
@@ -1195,6 +1202,18 @@ mod tests {
         let path = root.join(name);
         fs::write(&path, bytes).expect("package");
         path
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn canonicalized_payload_and_root_match_for_windows_paths() {
+        let root = test_root("windows-path-authorization");
+        let payload_root = root.join("payloads");
+        let payload_dir = payload_root.join("op-1");
+        fs::create_dir_all(&payload_dir).expect("payload directory");
+        let payload = write_package(&payload_dir, "pet.zpet", b"package-bytes");
+
+        assert_eq!(verify_path_within_root(&payload_root, &payload), Ok(()));
     }
 
     fn submit_package(root: &Path, source: &Path, operation_id: &str) -> InstallJob {
