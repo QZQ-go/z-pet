@@ -18,7 +18,7 @@ Related: docs/tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.m
 
 目标流程：用户要求制作并安装，或提交已有包 → 应用自动校验并安装 → 套组库热刷新、原 AI 会话报告结果。全程不要求重启、手动找文件或点击最终确认；安装不切换当前桌宠。用户明确只生成文件、只检查、不安装的请求仍须遵守。
 
-实现已完成并通过自动化门禁（见「实施记录」），任务现处于 verifying：剩余工作是验收矩阵里的真机与跨平台场景。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，后续不再重问安装确认问题。
+实现已完成并通过自动化门禁（见「实施记录」），任务现处于 verifying。2026-10-28 已有 macOS Apple Silicon 一轮真机验收，并新增 Windows x64 WebView 实测；Windows 实测发现并修复 payload 路径授权问题，也补强了外部 CLI 同 operation 身份校验。已覆盖隐藏 main 执行、本机回环 fixture 与真实 DeepSeek 请求、真实模型语义上下文连续性、fixture 生成期间并发安装，以及隔离 profile 同时运行和任务隔离；真实模型生成期间并发安装、控制台逐步进度面、快捷键冲突影响及崩溃/执行器恢复仍待验收。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，后续不再重问安装确认问题。
 
 ## 目标、依赖与非目标
 
@@ -127,7 +127,7 @@ flowchart LR
 
 - [ ] 按下表完成定向 TS/Rust 测试与真实 WebView 隔离实例验收。**（只完成自动化部分；真机场景未验收，见下节）**
 - [x] 运行 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 及受影响 Rust 测试。
-- [ ] 按 UI 工作流核对改动的安装进度/结果面；回填 product/architecture 的已确认目标与实际实现差异。**（文档已回填；控制台安装进度/结果面尚未做真机视觉验收）**
+- [ ] 按 UI 工作流核对改动的安装进度/结果面；回填 product/architecture 的已确认目标与实际实现差异。**（控制台套组列表已做真机视觉验收；逐步安装进度面与其余产品/架构文档回填仍待核对）**
 - [ ] 提交 PR 时说明新增原生 caller 边界、去掉确认的已接受决策、持久结果结构和回滚方法；不重新请求产品层安装确认裁决。
 
 ## 验收矩阵
@@ -178,11 +178,28 @@ macOS Apple Silicon / WebView 隔离实例完成一轮真实外部 CLI 安装：
 - 关联与激活：该 operationId 同时出现在 `install-jobs/jobs`、`install-jobs/evidence` 和 preferences receipt；`activeSuiteId` 保持 `default-suite`。
 - 首轮发现并修复一个契约缺口：原生 descriptor 实际位于 `install-jobs/instance.json` / `instance-id`，CLI 曾按 AppLocalData 根目录读取导致 `instances` 为空；CLI 已改为读取实际 app-scoped job 根，并增加回归测试。另发现 `appendImportedSuite` 未转发 operationId，已修复并增加回归测试。
 
-本轮未覆盖隐藏/最小化 main 生命周期、AI 正在工作时不中断、DComp、Windows x64、多实例 profile 隔离和控制台视觉验收；任务继续保持 `verifying`，不能据此宣称全矩阵完成。
+macOS 该轮未覆盖隐藏/最小化 main 生命周期、AI 正在工作时不中断、DComp、Windows x64、多实例 profile 隔离和控制台视觉验收；任务继续保持 `verifying`，不能据此宣称全矩阵完成。
 
 自动化验证（本机 macOS Apple Silicon）：`npm test` 377 文件 / 5265 通过 / 1 跳过、`npx tsc --noEmit`、`npm run build`、`cargo test`（526 通过 / 7 忽略）、`npm run docs:check`、`git diff --check` 全部通过。
 
-剩余验收：隐藏/最小化 `main` 后任务是否继续、真实安装后 AI 是否不中断、单实例多 profile 隔离、Windows x64 路径（中文/空格）与执行宿主行为、控制台安装进度与结果面视觉验收仍未覆盖。因此不能据本轮 macOS WebView 结果宣称跨平台完成，也不能把本任务视为已验收。
+Windows x64 / WebView 隔离实例复测（profile `qa0153`，identifier `com.qzq.zpet.qa0153.3532b1c193`，instanceId `instance-724bf6841589305c`，端口 `1421`）：
+
+- 首轮 `.zpet` / `.zip` / 目录投递均在 job 执行时失败。隔离实例诊断确认 `read_suite_package_file` 对 payload 快照返回 `path-not-authorized`；Windows canonical path 的 `\\?\` 前缀使原实现拿 canonical payload 与非 canonical job root 比较失败。修复 `verify_job_payload_path`：先 canonicalize root 和 candidate 再比较，并新增 Windows 原生回归测试。`cargo test install_jobs`：12 passed。
+- 修复后新 operation `qa0153-capture` 经外部 CLI 将中文空格路径 `.zpet` 提交为 `committed`：payload 306,008 bytes，SHA-256 `7890684d7ecdc1c445005e03ace69db519da873887859178b70e24fc9ea1b3d2`，suiteId `ext-6083ffcdc4aadf6e`，revision `1`，1 asset。
+- 同一 fixture 的 `.zip`（operation `win-zip-28b`，revision `6`）、合法包目录（`win-dir-28b`，revision `7`）与 `.zpet`（`win-zpet-28b`，revision `8`）均成功提交。`win-zpet-28b` 重复安装与独立 `status` 查询均返回相同 suiteId `ext-e0bd3cc7874d98e9`、revision `8`、attempt `1`；preferences 的 `suiteLibrary.activeSuiteId` 保持 `default-suite`。
+- 非法包 `win-invalid-28b` 以 `invalid-manifest` 失败，未生成 suite。另发现 CLI 对已存在的 operation ID 不同 payload 会返回旧的 committed 状态，且可能覆盖尚未处理的 drop。修正后 CLI 在发布前比对原 job 的 hash/size/source kind/计划身份，并保护 ready drop；用 `win-zpet-28b` 配合非法包复测返回 `operation-identity-mismatch`，未改变已提交结果。新增 CLI 回归测试覆盖该拒绝和 ready drop 不被覆盖。
+- 模拟投递时不触发 wake 后，关闭并重启隔离应用；启动扫描将 `win-lostwake-28a` 自动恢复为 `committed`（revision `5`），随后外部 `status` 可查询。所有写入仅位于该隔离 profile。
+- 隐藏 main 实测：关闭聊天窗口后用 `Ctrl+Alt+P` 隐藏桌宠主窗，再提交 `qa0153-hidden-20261028`；job 最终 `committed`，suite `ext-1d56f05551fbf2a7`、revision `9`、attempt `1`，提交期间实例进程仍运行。该桌宠主窗提供隐藏操作而无最小化 chrome，因此这是隐藏验收，不记作最小化验收。
+- AI 请求链路与上下文：隔离 profile 的无鉴权 `127.0.0.1` loopback fixture 模型探测成功，界面显示两轮合成固定回复；第二轮请求携带同会话历史、stream/tools 开启且 `droppedObservations=0`。在第二轮生成期间提交 operation `qa0153-ai-running-install-20261028`，最终 `committed`、revision `11`；两轮回复完整显示，当前桌宠仍为「猫娘小Z」，新套组只进入列表。这只验证协议、上下文传送和流式 UI，不代表真实模型语义。
+- 真实模型语义连续性：在默认 profile 使用既有 DeepSeek Flash 配置与本机凭据完成两轮真实服务请求；诊断记录 backend `pi`、model `deepseek-flash`，两次 outcome 均为 `completed`。模型第一轮按提示精确回复“DeepSeek Windows 实测正常”；第二轮正确复述该句，并给出与安装提交状态、套组信息及不自动激活相符的验收建议。以同一会话可见消息核对语义连续性。诊断正文有省略标记；此轮会产生少量真实服务用量。
+- 真实模型测试时的独立 CLI 安装：测试期间另提交合法 `.zpet`，operation `qa0153-real-ai-concurrent-20261028` 返回 `committed`，status 再查一致，suite `ext-7ac2e7d014bb181b`、revision `2`、1 asset；默认 `activeSuiteId` 保持 `default-suite`。核对诊断时间戳后确认安装提交晚于模型回合完成，因此本项不证明真实模型生成中并发安装。
+- 控制台视觉验收：通过「管理套组 → 导入文件」和 Windows 文件选择器导入同一 `.zpet`，控制台列表新增「Windows 实测 Pet（9）」，显示 3 张图片、1 个动作组；当前套组仍为「猫娘小Z」。job `op-mvrmybwz61fa2bf862a04fe9` 返回 `committed`，suiteId `suite-24f0efd5-f5e4-4e44-9ab7-35bbeb22d6eb`、revision `10`、attempt `1`。已确认导入后的结果列表和摘要可见；逐步进度状态面未单独截取/验收。
+- 顺序 profile 隔离：A=`qa0153` / `instance-724bf6841589305c`，B=`qa0153-other` / `instance-aee85836ef3c88d5`，identifier 与 AppLocalData 根各自不同。B 对同一 fixture 另行提交 `qa0153-other-isolation-20261028`，返回 `committed`、suite `ext-46a330ce13a75d89`、revision `1`；B 上查询 A 的隐藏任务、A 恢复运行后查询 B 的任务都返回 `job-not-found`，A 自身仍可读到隐藏任务 committed revision `9`。
+- profile 同时运行隔离：给 B 配置独立 `CARGO_TARGET_DIR` 和端口 `1422` 后，A=`instance-724bf6841589305c`、B=`instance-aee85836ef3c88d5` 两个 WebView 进程同时运行；A 的 `qa0153-ai-running-install-20261028` 与 B 的 `qa0153-profileB-live-20261028` 均提交为 `committed`。交叉查询另一 profile 的 operation 均返回 `job-not-found`，`instances` 显示不同 identifier、AppLocalData 与 PID。B 启动时 Windows 全局快捷键 `Alt+Ctrl+P` / `Ctrl+Shift+Space` 已被 A 占用并注册失败；双实例核心安装隔离通过，但快捷键冲突的用户影响未验收。此前共用 Rust target 的启动尝试因 Windows 文件占用失败，不再作为并发验收结论。
+
+Windows 定向验证：`npm run build`、更新后 `npm run docs:check`、`cargo test install_jobs` 通过；`ops/install-zpet.test.mjs` 31 passed、1 skipped（文件 symlink 创建能力探测失败，机器未开放普通用户 symlink 权限）。全量 `npm test` 串行重跑通过：376 文件 passed、1 skipped，5247 passed、21 skipped。首次与构建并行时有字符上下文边界测试超时；该文件单独重跑 14/14 通过。
+
+剩余验收：Windows 中文/空格路径、三类包载体、重试与启动扫描恢复、隐藏 main 执行、loopback 与真实 DeepSeek 请求、真实模型语义连续性、fixture 生成期间并发安装、双 profile 同时运行及安装任务隔离、控制台安装后结果展示已有实测。仍未覆盖真实模型生成期间并发安装、崩溃/执行器恢复、控制台逐步进度面，以及双实例快捷键冲突对交互的实际影响。DComp 仍按项目门禁不要求验收。因此不能据现有 WebView 结果宣称全矩阵完成，也不能把本任务视为已验收。
 
 ## 本次计划交付（初次 ready 记录）
 
