@@ -36,12 +36,13 @@ async function workspace() {
 
 async function instanceFixture(base, { identifier = 'com.qzq.zpet', instanceId = 'instance-0123456789abcdef', pid = process.pid } = {}) {
   const root = path.join(base, identifier);
-  const dropDirectory = path.join(root, 'install-jobs', 'drop');
-  const jobsDirectory = path.join(root, 'install-jobs', 'jobs');
+  const jobRoot = path.join(root, 'install-jobs');
+  const dropDirectory = path.join(jobRoot, 'drop');
+  const jobsDirectory = path.join(jobRoot, 'jobs');
   await fs.mkdir(dropDirectory, { recursive: true });
   await fs.mkdir(jobsDirectory, { recursive: true });
-  await fs.writeFile(path.join(root, 'instance-id'), instanceId);
-  await fs.writeFile(path.join(root, 'instance.json'), JSON.stringify({
+  await fs.writeFile(path.join(jobRoot, 'instance-id'), instanceId);
+  await fs.writeFile(path.join(jobRoot, 'instance.json'), JSON.stringify({
     schemaVersion: INSTALL_SCHEMA_VERSION,
     protocolVersion: 1,
     instanceId,
@@ -121,12 +122,12 @@ describe('instance discovery', () => {
   test('drops descriptors whose stored identity or published paths disagree', async () => {
     const { base } = await workspace();
     const fixture = await instanceFixture(base);
-    await fs.writeFile(path.join(fixture.root, 'instance-id'), 'instance-other');
+    await fs.writeFile(path.join(fixture.root, 'install-jobs', 'instance-id'), 'instance-other');
     expect(await scanInstances({ base, platform: 'linux', home: '/home/test', env: {} })).toEqual([]);
 
-    await fs.writeFile(path.join(fixture.root, 'instance-id'), fixture.instanceId);
-    const descriptor = JSON.parse(await fs.readFile(path.join(fixture.root, 'instance.json'), 'utf8'));
-    await fs.writeFile(path.join(fixture.root, 'instance.json'), JSON.stringify({ ...descriptor, dropDirectory: '/tmp/elsewhere' }));
+    await fs.writeFile(path.join(fixture.root, 'install-jobs', 'instance-id'), fixture.instanceId);
+    const descriptor = JSON.parse(await fs.readFile(path.join(fixture.root, 'install-jobs', 'instance.json'), 'utf8'));
+    await fs.writeFile(path.join(fixture.root, 'install-jobs', 'instance.json'), JSON.stringify({ ...descriptor, dropDirectory: '/tmp/elsewhere' }));
     expect(await scanInstances({ base, platform: 'linux', home: '/home/test', env: {} })).toEqual([]);
   });
 

@@ -160,9 +160,10 @@ export async function scanInstances(options = {}) {
 }
 
 async function readInstanceDescriptor(root, identifier) {
+  const jobRoot = path.join(root, "install-jobs");
   const [descriptorBytes, storedId] = await Promise.all([
-    fs.readFile(path.join(root, "instance.json")),
-    fs.readFile(path.join(root, "instance-id"), "utf8"),
+    fs.readFile(path.join(jobRoot, "instance.json")),
+    fs.readFile(path.join(jobRoot, "instance-id"), "utf8"),
   ]);
   const value = JSON.parse(descriptorBytes.toString("utf8"));
   if (!value || typeof value !== "object") throw new Error("invalid-instance");

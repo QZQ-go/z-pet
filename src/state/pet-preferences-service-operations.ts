@@ -68,6 +68,7 @@ import type { PetChatStageProfile } from './pet-chat-stage-profile';
 
 interface RawMutationPlan {
   kind: PreferencesMutationKind;
+  operationId?: string;
   targetSuiteId?: string;
   fingerprintSource: unknown;
   /** 候选绑定的 revision；携带时 CAS 失败即返回冲突，不重算（备份恢复）。 */
@@ -158,6 +159,7 @@ export function createPetPreferencesOperations(
   function submit(rawPlan: RawMutationPlan): Promise<PetPreferencesSubmitOutcome> {
     return service.submit({
       kind: rawPlan.kind,
+      ...(rawPlan.operationId ? { operationId: rawPlan.operationId } : {}),
       ...(rawPlan.targetSuiteId !== undefined ? { targetSuiteId: rawPlan.targetSuiteId } : {}),
       ...(rawPlan.expectedRevision !== undefined
         ? { expectedRevision: rawPlan.expectedRevision }

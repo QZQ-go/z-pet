@@ -707,6 +707,22 @@ describe('createPetPreferencesOperations', () => {
     expect(ids.length).toBe(2);
   });
 
+  it('forwards an imported suite operation id to the repository commit', async () => {
+    const { operations, service, repository } = await createMountedOperations();
+    const commitSpy = vi.spyOn(repository, 'commit');
+    const suite = service.getSnapshot()!.suiteLibrary.suites[0];
+
+    const outcome = await operations.appendImportedSuite(
+      { ...suite, id: 'forwarded-suite', name: 'Forwarded operation', galleryItems: [] },
+      { operationId: 'install-forwarded-operation', suiteId: 'forwarded-suite' },
+    );
+
+    expect(outcome.status).toBe('committed');
+    expect(commitSpy).toHaveBeenCalledWith(expect.objectContaining({
+      operationId: 'install-forwarded-operation',
+    }));
+  });
+
   it('keeps state unchanged when deleting the last remaining suite', async () => {
     const { operations, repository } = await createMountedOperations();
     const suiteId = operations
