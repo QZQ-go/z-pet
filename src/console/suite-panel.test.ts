@@ -14,6 +14,7 @@ vi.mock('../state/pet-suite-local-id', () => ({
 }));
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import type { InstallJobSummary } from "../suite/pet-install-job-client";
 import { sanitizeRestConfig } from "../state/pet-preferences-sanitizers";
 import { loadPetPreferences,
 	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
@@ -1480,7 +1481,6 @@ describe("suite-panel", () => {
 	});
 
 	it.each([
-		["install-pending", "已提交安装但尚未完成，稍后可在套组库刷新查看"],
 		["install-queue-full", "安装队列已满，请稍后重试"],
 		["storage-failure", "应用数据写入失败"],
 		["install-failed", "安装未完成，请重试"],
@@ -1771,6 +1771,125 @@ describe("suite-panel", () => {
 				.querySelector<HTMLElement>('[data-console-panel="suite"]')
 				?.getAttribute("aria-busy"),
 		).toBeNull();
+	});
+
+	it("shows persisted install stages and reports a terminal failure only after the job fails", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		let job: InstallJobSummary = {
+			operationId: "op-progress",
+			requestId: "request-progress",
+			instanceId: "instance-progress",
+			origin: "console",
+			sourceKind: "zpet",
+			payloadSha256: "a".repeat(64),
+			payloadBytes: 128,
+			contentPolicyVersion: 1,
+			plannedSuiteId: "suite-progress",
+			packageInstanceId: "install-progress",
+			status: "received",
+			attempt: 0,
+			createdAt: 1,
+			updatedAt: 1,
+		};
+		let onChanged: ((event: { operationId: string; status: string }) => void) | undefined;
+		const dispose = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "pending" as const, job })),
+				listActiveInstallJobs: vi.fn(async () => []),
+				getInstallJobStatus: vi.fn(async () => job),
+				listenForInstallJobChanges: vi.fn(async (listener) => {
+					onChanged = listener;
+					return () => undefined;
+				}),
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await flushMicrotasks(20);
+		const status = root.querySelector<HTMLElement>(
+			'[data-console-workspace="suite"] [data-console-workspace-status]',
+		);
+		expect(status?.getAttribute("aria-live")).toBe("polite");
+		expect(status?.textContent).toContain("已接收，等待处理");
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({ title: "导入失败" }),
+		);
+
+		job = { ...job, status: "installing", updatedAt: 2 };
+		onChanged?.({ operationId: job.operationId, status: job.status });
+		await flushMicrotasks(16);
+		expect(status?.textContent).toContain("正在安装素材并加入套组");
+
+		job = { ...job, status: "failed", errorCode: "invalid-manifest", updatedAt: 3 };
+		onChanged?.({ operationId: job.operationId, status: job.status });
+		await flushMicrotasks(20);
+		expect(status?.classList.contains("pet-console-workspace__status--empty")).toBe(true);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组导入失败",
+			message: "桌宠包内容无法识别或缺少必需素材，未加入套组。",
+		});
+		dispose();
+	});
+
+	it("hydrates active jobs once when re-entering the suite panel and cleans up one poll timer", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		let resolveActiveJobs!: (jobs: InstallJobSummary[]) => void;
+		const activeJobs = new Promise<InstallJobSummary[]>((resolve) => {
+			resolveActiveJobs = resolve;
+		});
+		const job: InstallJobSummary = {
+			operationId: "op-reenter",
+			requestId: "request-reenter",
+			instanceId: "instance-reenter",
+			origin: "console",
+			sourceKind: "zpet",
+			payloadSha256: "b".repeat(64),
+			payloadBytes: 128,
+			contentPolicyVersion: 1,
+			plannedSuiteId: "suite-reenter",
+			packageInstanceId: "install-reenter",
+			status: "queued",
+			attempt: 0,
+			createdAt: 1,
+			updatedAt: 1,
+		};
+		const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+		const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+		const dispose = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "pending" as const, job })),
+				listActiveInstallJobs: vi.fn(() => activeJobs),
+				getInstallJobStatus: vi.fn(async () => job),
+				listenForInstallJobChanges: vi.fn(async () => () => undefined),
+			},
+		});
+		openSuitePanel(root);
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await flushMicrotasks(20);
+
+		resolveActiveJobs([job]);
+		await flushMicrotasks(20);
+		const status = root.querySelector<HTMLElement>(
+			'[data-console-workspace="suite"] [data-console-workspace-status]',
+		);
+		expect(status?.textContent).toContain("校验完成，等待安装");
+		const pollIntervalCalls = setIntervalSpy.mock.calls
+			.map((call, index) => ({ call, result: setIntervalSpy.mock.results[index]?.value }))
+			.filter(({ call }) => call[1] === 900);
+		expect(pollIntervalCalls).toHaveLength(1);
+
+		const pollTimer = pollIntervalCalls[0]?.result;
+		dispose();
+		expect(clearIntervalSpy.mock.calls.some(([timer]) => timer === pollTimer)).toBe(true);
 	});
 
 	it("renders a pet suite module that lists the active suite and switches through preferences service", async () => {

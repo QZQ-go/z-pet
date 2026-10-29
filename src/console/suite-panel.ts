@@ -15,6 +15,10 @@ import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
 import { HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS } from "../hatch/hatch-generation-task";
+import {
+	isInstallJobTerminal,
+	type InstallJobSummary,
+} from "../suite/pet-install-job-client";
 import type {
 	PetSuitePackageImportFailureReason,
 	PetSuitePackageExporter,
@@ -132,6 +136,151 @@ export function mountSuitePanelInteractions({
 }: MountSuitePanelInteractionsOptions): void {
 	let isToolbarMenuOpen = false;
 	let openSuiteDetailsId: string | null = null;
+	const activeInstallJobs = new Map<string, InstallJobSummary>();
+	const handledInstallJobs = new Set<string>();
+	let installJobPollTimer: ReturnType<typeof setInterval> | undefined;
+	let isPollingInstallJobs = false;
+
+	const renderInstallJobStatus = (): void => {
+		const status = root.querySelector<HTMLElement>(
+			'[data-console-workspace="suite"] [data-console-workspace-status]',
+		);
+		if (!status) return;
+
+		const jobs = [...activeInstallJobs.values()].sort((left, right) => left.createdAt - right.createdAt);
+		if (jobs.length === 0) {
+			status.replaceChildren();
+			status.classList.add("pet-console-workspace__status--empty");
+			status.setAttribute("aria-hidden", "true");
+			status.removeAttribute("aria-live");
+			return;
+		}
+
+		status.classList.remove("pet-console-workspace__status--empty");
+		status.removeAttribute("aria-hidden");
+		status.setAttribute("aria-live", "polite");
+		const list = document.createElement("div");
+		list.className = "pet-console-suite-install-jobs";
+		list.dataset.suiteInstallJobs = "";
+		for (const job of jobs) {
+			const row = document.createElement("div");
+			row.className = "pet-ui-status-strip pet-console-suite-install-status";
+			row.dataset.suiteInstallStatus = job.operationId;
+			const label = document.createElement("span");
+			label.className = "pet-ui-status-strip__label";
+			label.textContent = installOriginLabel(job.origin);
+			const meta = document.createElement("span");
+			meta.className = "pet-ui-status-strip__meta";
+			meta.textContent = installJobStatusLabel(job.status);
+			row.append(label, meta);
+			list.append(row);
+		}
+		status.replaceChildren(list);
+	};
+
+	const showInstallJobTerminalResult = async (job: InstallJobSummary): Promise<void> => {
+		if (handledInstallJobs.has(job.operationId)) return;
+		handledInstallJobs.add(job.operationId);
+		if (job.status === "committed") {
+			try {
+				await refreshPreferences();
+				await refreshPreferences();
+				const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
+				if (installedAssetRegistry && refreshDriver) {
+					await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
+				}
+				setRecentlyImportedSuiteId(job.result?.suiteId ?? null);
+				syncMarkup();
+				focusImportedSuiteSwitchAction(root, job.result?.suiteId ?? null);
+			} catch {
+				// The native job is already committed; a delayed view refresh must not
+				// turn the install result into a failure or trigger a second import.
+			}
+			const suiteName = job.result?.suiteName;
+			toastController.show({
+				title: job.origin === "hatch" ? "Hatch 桌宠已安装" : "套组已导入",
+				message: suiteName
+					? `已加入 ${suiteName}，当前桌宠未切换。`
+					: "已加入套组库，当前桌宠未切换。",
+				tone: "success",
+			});
+			return;
+		}
+
+		toastController.show({
+			title: job.origin === "hatch" ? "Hatch 安装失败" : "套组导入失败",
+			message: resolveInstallJobFailureMessage(job.errorCode),
+		});
+	};
+
+	const refreshInstallJob = async (operationId: string): Promise<void> => {
+		try {
+			if (!suitePackageImporter.getInstallJobStatus) return;
+			const job = await suitePackageImporter.getInstallJobStatus(operationId);
+			if (!job || handledInstallJobs.has(operationId)) return;
+			if (isInstallJobTerminal(job.status)) {
+				activeInstallJobs.delete(operationId);
+				renderInstallJobStatus();
+				await showInstallJobTerminalResult(job);
+				return;
+			}
+			const current = activeInstallJobs.get(operationId);
+			if (!current || job.updatedAt > current.updatedAt || job.status !== current.status) {
+				activeInstallJobs.set(operationId, job);
+				renderInstallJobStatus();
+			}
+		} catch {
+			// Keep the last persisted stage visible while the app is temporarily busy.
+		}
+	};
+
+	const pollInstallJobs = async (): Promise<void> => {
+		if (isPollingInstallJobs) return;
+		isPollingInstallJobs = true;
+		try {
+			await Promise.all([...activeInstallJobs.keys()].map((operationId) => refreshInstallJob(operationId)));
+		} finally {
+			isPollingInstallJobs = false;
+			if (activeInstallJobs.size === 0 && installJobPollTimer) {
+				clearInterval(installJobPollTimer);
+				installJobPollTimer = undefined;
+			}
+		}
+	};
+
+	const ensureInstallJobPolling = (): void => {
+		if (installJobPollTimer || !suitePackageImporter.getInstallJobStatus) return;
+		installJobPollTimer = setInterval(() => void pollInstallJobs(), 900);
+	};
+
+	const trackInstallJob = (job: InstallJobSummary): void => {
+		activeInstallJobs.set(job.operationId, job);
+		renderInstallJobStatus();
+		ensureInstallJobPolling();
+		void pollInstallJobs();
+	};
+
+	void suitePackageImporter.listActiveInstallJobs?.().then((jobs) => {
+		if (signal.aborted) return;
+		jobs.forEach((job) => activeInstallJobs.set(job.operationId, job));
+		renderInstallJobStatus();
+		if (activeInstallJobs.size > 0) {
+			ensureInstallJobPolling();
+			void pollInstallJobs();
+		}
+	}).catch(() => undefined);
+
+	void suitePackageImporter.listenForInstallJobChanges?.((event) => {
+		void refreshInstallJob(event.operationId);
+	}).then((unlisten) => {
+		if (signal.aborted) unlisten();
+		else signal.addEventListener("abort", unlisten, { once: true });
+	}).catch(() => undefined);
+
+	signal.addEventListener("abort", () => {
+		if (installJobPollTimer) clearInterval(installJobPollTimer);
+		installJobPollTimer = undefined;
+	}, { once: true });
 
 	const updateSuiteMenuPosition = (): void => {
 		suiteMenus.forEach((menu) => {
@@ -504,6 +653,10 @@ export function mountSuitePanelInteractions({
 					);
 
 			if (importResult.status === "cancelled") {
+				return;
+			}
+			if (importResult.status === "pending") {
+				trackInstallJob(importResult.job);
 				return;
 			}
 
@@ -961,6 +1114,37 @@ function clamp(value: number, min: number, max: number): number {
 	return Math.min(Math.max(value, min), max);
 }
 
+function installOriginLabel(origin: string): string {
+	if (origin === "hatch") return "Hatch 桌宠安装";
+	if (origin === "assistant") return "助理桌宠安装";
+	if (origin === "external") return "外部桌宠安装";
+	return "桌宠包导入";
+}
+
+function installJobStatusLabel(status: string): string {
+	if (status === "received") return "已接收，等待处理";
+	if (status === "validating") return "正在校验桌宠包";
+	if (status === "queued") return "校验完成，等待安装";
+	if (status === "installing") return "正在安装素材并加入套组";
+	return "正在处理安装任务";
+}
+
+function resolveInstallJobFailureMessage(code: string | undefined): string {
+	if (code === "invalid-manifest" || code === "required-appearance-missing") {
+		return "桌宠包内容无法识别或缺少必需素材，未加入套组。";
+	}
+	if (code === "revision-conflict") {
+		return "本机设置刚有更新，安装未完成；请重新提交。";
+	}
+	if (code === "storage-failure") {
+		return "本机数据保存失败，安装未完成。";
+	}
+	if (code === "install-queue-full") {
+		return "安装队列已满，请稍后重试。";
+	}
+	return "桌宠包安装失败，当前桌宠未切换。";
+}
+
 function resolveImportedPetSuite(
 	preferences: PetPreferences,
 	importedSuiteId: string | undefined,
@@ -1143,10 +1327,6 @@ function resolveSuitePackageImportFailureMessage(
 	if (reason === "legacy-package-version") {
 		return copy.failedLegacyPackageVersionMessage ??
 			"这份桌宠包是旧版格式（v1），已不再支持直接导入。请使用 ops/convert-legacy-zpet.mjs 转换为 v2 后再导入。";
-	}
-
-	if (reason === "install-pending") {
-		return "已提交安装但尚未完成，稍后可在套组库刷新查看";
 	}
 
 	if (reason === "install-queue-full") {

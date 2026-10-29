@@ -30,6 +30,8 @@ import {
 import {
 	createTauriInstallJobClient,
 	type InstallJobClient,
+	isInstallJobTerminal,
+	type InstallJobSummary,
 } from "../suite/pet-install-job-client";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 
@@ -48,7 +50,6 @@ export type PetSuitePackageImportFailureReason =
 	| "invalid-action-templates"
 	| "invalid-manifest"
 	| "install-queue-full"
-	| "install-pending"
 	| "storage-failure"
 	| "install-failed"
 	| "invalid-extension"
@@ -69,6 +70,7 @@ export type PetSuitePackageImportResult =
 			preferences: PetPreferences;
 			summary?: ImportedPetSuitePackageSummary;
 	  }
+	| { status: "pending"; job: InstallJobSummary }
 	| { status: "cancelled" }
 	| {
 			status: "failed";
@@ -144,6 +146,11 @@ export interface PetSuitePackageImporter {
 		taskId: string,
 		context?: PetSuitePackageImportContext,
 	): Promise<PetSuitePackageImportResult>;
+	listActiveInstallJobs?(): Promise<InstallJobSummary[]>;
+	getInstallJobStatus?(operationId: string): Promise<InstallJobSummary | null>;
+	listenForInstallJobChanges?(
+		listener: (event: { operationId: string; status: string }) => void,
+	): Promise<() => void>;
 }
 
 export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
@@ -225,16 +232,19 @@ export function createDefaultSuitePackageImporter(
 	} = {},
 ): PetSuitePackageImporter {
 	const client = options.client ?? createTauriInstallJobClient();
+	let currentPreferences: PetPreferences | null = null;
+	const installService = options.installService ?? createPackageInstallService({
+		client,
+		preferences: {
+			getSnapshot: () => currentPreferences,
+			getRevision: () => null,
+			reload: async () => undefined,
+		},
+	});
 
 	function createSubmitOnlyService(preferences: PetPreferences): PackageInstallService {
-		return options.installService ?? createPackageInstallService({
-			client,
-			preferences: {
-				getSnapshot: () => preferences,
-				getRevision: () => null,
-				reload: async () => undefined,
-			},
-		});
+		currentPreferences = preferences;
+		return installService;
 	}
 
 	async function submitPackage(
@@ -246,6 +256,7 @@ export function createDefaultSuitePackageImporter(
 		const service = createSubmitOnlyService(preferences);
 		const outcome = await service.submit(input, {
 			origin,
+			waitMs: 0,
 			requiredAppearanceSlots: context?.requiredAppearanceSlots,
 		});
 
@@ -264,9 +275,7 @@ export function createDefaultSuitePackageImporter(
 		}
 
 		if (outcome.status === "pending") {
-			// Accepted by the app but not committed yet: the console shows the
-			// queued state instead of pretending the suite exists.
-			return { status: "failed", reason: "install-pending", jobId: outcome.job.operationId };
+			return { status: "pending", job: outcome.job };
 		}
 
 		const refreshed = (await context?.refreshPreferences?.()) ?? preferences;
@@ -300,6 +309,18 @@ export function createDefaultSuitePackageImporter(
 	}
 
 	return {
+		async listActiveInstallJobs() {
+			if (typeof installService.list !== "function") return [];
+			return (await installService.list()).filter((job) => !isInstallJobTerminal(job.status));
+		},
+		async getInstallJobStatus(operationId) {
+			if (typeof installService.status !== "function") return null;
+			const outcome = await installService.status(operationId);
+			return "job" in outcome ? outcome.job ?? null : null;
+		},
+		async listenForInstallJobChanges(listener) {
+			return client.onChanged(listener);
+		},
 		async importSuitePackage(preferences, context) {
 			const openedPackage = await openPetSuitePackageArchiveForImport();
 
@@ -604,7 +625,6 @@ function resolvePackageImportFailureReason(
 		"invalid-action-templates",
 		"invalid-manifest",
 		"install-queue-full",
-		"install-pending",
 		"storage-failure",
 		"install-failed",
 		"invalid-extension",

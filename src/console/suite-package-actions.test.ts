@@ -363,7 +363,7 @@ describe("suite-package-actions", () => {
 
 		expect(service.submit).toHaveBeenCalledWith(
 			{ path: "/Users/example/Desktop/secret.zpet" },
-			{ origin: "console", requiredAppearanceSlots: ["idle", "working"] },
+			{ origin: "console", waitMs: 0, requiredAppearanceSlots: ["idle", "working"] },
 		);
 		expect(result).toEqual({
 			status: "imported",
@@ -411,7 +411,7 @@ describe("suite-package-actions", () => {
 		const result = await createDefaultSuitePackageImporter({ installService: service as never })
 			.importSuitePackage(createDefaultPetPreferences());
 
-		expect(result).toEqual({ status: "failed", reason: "install-pending", jobId: "op-42" });
+		expect(result).toEqual({ status: "pending", job: createJobSummary({ status: "installing", operationId: "op-42" }) });
 	});
 
 	it("maps install failures to bounded reasons", async () => {
@@ -464,7 +464,7 @@ describe("suite-package-actions", () => {
 
 		expect(service.submit).toHaveBeenCalledWith(
 			{ path: "/Users/example/Desktop/source-pet" },
-			{ origin: "console", requiredAppearanceSlots: ["idle"] },
+			{ origin: "console", waitMs: 0, requiredAppearanceSlots: ["idle"] },
 		);
 		expect(result).toMatchObject({ status: "imported", importedSuiteId: "suite-3" });
 		expect(createPetSuitePackageBundleFromEntriesMock).not.toHaveBeenCalled();
@@ -516,7 +516,7 @@ describe("suite-package-actions", () => {
 
 		expect(service.submit).toHaveBeenCalledWith(
 			{ hatchTaskId: "hatch-abc123" },
-			{ origin: "hatch", requiredAppearanceSlots: ["idle", "working"] },
+			{ origin: "hatch", waitMs: 0, requiredAppearanceSlots: ["idle", "working"] },
 		);
 		expect(result).toMatchObject({ status: "imported", importedSuiteId: "suite-4" });
 	});

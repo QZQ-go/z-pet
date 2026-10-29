@@ -960,12 +960,17 @@ async function runLabPackageInstallAction({
 				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
 			},
 		);
+		if (result.status === "pending") {
+			setMessage({
+				tone: "info",
+				text: "已提交安装，应用正在后台处理；可回到套组库查看进度。",
+			});
+			return;
+		}
 		if (result.status === "failed") {
 			setMessage({
 				tone: "error",
-				text: result.reason === "install-pending"
-					? "已提交安装，应用正在后台完成；稍后可回到控制台查看新套组。"
-					: resolveLabPackageInstallFailureMessage(result.reason),
+				text: resolveLabPackageInstallFailureMessage(result.reason),
 			});
 			return;
 		}

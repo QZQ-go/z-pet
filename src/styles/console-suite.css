@@ -20,6 +20,32 @@
   min-width: 0;
 }
 
+.pet-console-suite-install-jobs {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 1080px);
+  min-width: 0;
+}
+
+.pet-console-suite-install-status {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  min-height: 34px;
+  padding: 6px 10px;
+}
+
+.pet-console-suite-install-status .pet-ui-status-strip__label {
+  flex: 0 0 auto;
+  overflow: visible;
+  white-space: normal;
+}
+
+.pet-console-suite-install-status .pet-ui-status-strip__meta {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .pet-console-suite-list {
   width: min(100%, 1080px);
   display: grid;
