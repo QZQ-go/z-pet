@@ -29,7 +29,7 @@
 
 ## 已提升的方案
 
-- [运行中实例的桌宠包安装服务](./live-zpet-install-service.md)：2026-10-27 维护者确认自动入库、取消最终确认，已提升为 [ZP-2026-0153](../tasks/ready/ZP-2026-0153-live-zpet-install-service.md)；产品决定见 ADR 0010。
+- [运行中实例的桌宠包安装服务](./live-zpet-install-service.md)：2026-10-27 维护者确认自动入库、取消最终确认，已提升为 [ZP-2026-0153](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)；产品决定见 ADR 0010。
 
 - [桌宠助理：自有空间与两档权限草案](./companion-assistant-workspace-and-permissions.md)：2026-09-15 方针已确认，长期事实源为 [桌宠助理产品说明](../product/桌宠助理产品说明.md) 与 [ADR 0004](../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)。
 - [动作模板展览页与蓝图 Inspector 开发方案](./action-template-effect-viewer-proposal.md)：2026-10-03 已提升为正式任务，持续落实见 [ZP-2026-0100](../tasks/done/ZP-2026-0100-action-template-effect-viewer.md)。

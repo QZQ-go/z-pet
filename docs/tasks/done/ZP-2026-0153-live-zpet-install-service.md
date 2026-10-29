@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠包在线自动安装与统一安装服务
 Owner: qzq
 Created: 2026-10-27
-Updated: 2026-10-28
+Updated: 2026-10-29
 Scope: suite-import, assistant-app-tools, native-install-jobs, external-client
 Source: 维护者确认运行中安装方案，并明确 MVP 不做最终确认或导入操作控制
 Depends-On: -
@@ -18,7 +18,7 @@ Related: docs/tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.m
 
 目标流程：用户要求制作并安装，或提交已有包 → 应用自动校验并安装 → 套组库热刷新、原 AI 会话报告结果。全程不要求重启、手动找文件或点击最终确认；安装不切换当前桌宠。用户明确只生成文件、只检查、不安装的请求仍须遵守。
 
-实现已完成并通过自动化门禁（见「实施记录」），任务现处于 verifying。2026-10-28 已有 macOS Apple Silicon 一轮真机验收，并新增 Windows x64 WebView 实测；Windows 实测发现并修复 payload 路径授权问题，也补强了外部 CLI 同 operation 身份校验。已覆盖隐藏 main 执行、本机回环 fixture 与真实 DeepSeek 请求、真实模型语义上下文连续性、fixture 生成期间并发安装，以及隔离 profile 同时运行和任务隔离；真实模型生成期间并发安装、控制台逐步进度面及崩溃/执行器恢复仍待验收。双实例同时运行时的全局快捷键冲突已判定为隔离验收环境限制，移出验收门禁（见[双实例快捷键判定](#双实例快捷键判定2026-10-28)）。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，后续不再重问安装确认问题。
+实现切片、自动化门禁与必需实机验收均已完成。本轮为控制台补上持久安装状态面，并在隔离 Mac Tauri WebView 中实际观察到校验、安装中和 terminal 结果；离开套组页再返回时活跃阶段仍然显示。另在默认 profile 使用已配置的 DeepSeek Flash 实际请求期间完成安装，确认 AI 回合继续完成。2026-10-28 的 macOS Apple Silicon 与 Windows x64 WebView 证据仍有效：Windows 已覆盖隐藏 main、回环 fixture、真实 DeepSeek 连续性、fixture 并发安装及隔离 profile 同时运行；Mac 已覆盖外部 CLI 基本提交及安装中强制终止 Tauri 宿主后由启动扫描恢复为单次 committed。双实例同时运行时的全局快捷键冲突已按隔离验收环境限制移出门禁（见[双实例快捷键判定](#双实例快捷键判定2026-10-28)）。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)。
 
 ## 目标、依赖与非目标
 
@@ -125,10 +125,11 @@ flowchart LR
 
 ### 3. 验证与事实回填
 
-- [ ] 按下表完成定向 TS/Rust 测试与真实 WebView 隔离实例验收。**（只完成自动化部分；真机场景未验收，见下节）**
+- [x] 完成真实 DeepSeek 生成期间并发安装，以及状态面在真实 Tauri WebView 中的阶段展示、离开后恢复和安装期间不切断 AI；证据见下节。
 - [x] 运行 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check` 及受影响 Rust 测试。
-- [ ] 按 UI 工作流核对改动的安装进度/结果面；回填 product/architecture 的已确认目标与实际实现差异。**（控制台套组列表已做真机视觉验收；逐步安装进度面与其余产品/架构文档回填仍待核对）**
-- [ ] 提交 PR 时说明新增原生 caller 边界、去掉确认的已接受决策、持久结果结构和回滚方法；不重新请求产品层安装确认裁决。
+- [x] 按 UI 工作流核对安装进度/结果面；完成状态行、轮询 / 事件刷新、重新进入恢复及三档浏览器布局检查，并以真实 Tauri WebView 验收补齐。受影响 Hatch 架构与产品文档已回填。
+
+提交 PR 时说明新增原生 caller 边界、去掉确认的已接受决策、持久结果结构和回滚方法；不重新请求产品层安装确认裁决。
 
 ## 验收矩阵
 
@@ -199,7 +200,7 @@ Windows x64 / WebView 隔离实例复测（profile `qa0153`，identifier `com.qz
 
 Windows 定向验证：`npm run build`、更新后 `npm run docs:check`、`cargo test install_jobs` 通过；`ops/install-zpet.test.mjs` 31 passed、1 skipped（文件 symlink 创建能力探测失败，机器未开放普通用户 symlink 权限）。全量 `npm test` 串行重跑通过：376 文件 passed、1 skipped，5247 passed、21 skipped。首次与构建并行时有字符上下文边界测试超时；该文件单独重跑 14/14 通过。
 
-剩余验收：Windows 中文/空格路径、三类包载体、重试与启动扫描恢复、隐藏 main 执行、loopback 与真实 DeepSeek 请求、真实模型语义连续性、fixture 生成期间并发安装、双 profile 同时运行及安装任务隔离、控制台安装后结果展示已有实测。仍未覆盖真实模型生成期间并发安装、崩溃/执行器恢复、控制台逐步进度面；双实例快捷键冲突不在此列，已按下节判定移出门禁。DComp 仍按项目门禁不要求验收。因此不能据现有 WebView 结果宣称全矩阵完成，也不能把本任务视为已验收。
+验收已覆盖 Windows 中文/空格路径、三类包载体、重试与启动扫描恢复、隐藏 main 执行、loopback 与真实 DeepSeek 请求、真实模型语义连续性、fixture 和真实 DeepSeek 生成期间并发安装、双 profile 同时运行及安装任务隔离、控制台安装后结果展示，以及 Mac 隔离 profile 进程崩溃恢复。新控制台状态面已完成真实 Tauri WebView 阶段、离开后返回及 terminal 刷新的实机验收。双实例快捷键冲突按下节判定移出门禁；DComp 按项目门禁不要求验收。无剩余必需验收项。
 
 ## 双实例快捷键判定（2026-10-28）
 
@@ -208,6 +209,17 @@ Windows 定向验证：`npm run build`、更新后 `npm run docs:check`、`cargo
 - 事实：`CommandOrControl+Alt+P`（系统存在感切换）与 `CommandOrControl+Shift+Space`（快捷输入）经 `app.global_shortcut()` 注册为系统级独占快捷键（`src-tauri/src/platform/shortcuts.rs`）。两个实例并行时后启动者注册失败，只写 `system-presence-shortcut-register` / `quick-input-shortcut-register` warn 诊断与 eprintln，启动、安装隔离、桌宠和聊天继续（`src-tauri/src/lib.rs`）。可见后果是按键由先启动实例响应，而不是本实例崩溃或功能损坏。
 - 依据：产品运行态是单实例。同 identifier 的第二进程由 `tauri-plugin-single-instance` 转发 argv 后退出，`docs/development/deferred/system-presence-entry-roadmap.md` 把多实例列为非目标；可并行的只有按 profile 与 checkout 路径派生 identifier 的隔离 dev 实例（`ops/launch-dev-pet.mjs`），属开发/QA 通道而非用户路径。因此单实例真实路径上不产生该冲突，无需在任务内补验收。
 - 保留边界：若将来发布不同 identifier 的并行通道（例如 beta 与 stable 同时安装并运行），快捷键共存会成为真实产品问题，须重新决策（非主实例不注册，或按通道分配组合），不能沿用本条判定。
+
+## 控制台安装状态面（2026-10-29）
+
+发现控制台导入在等待 20 秒后把 native job 的 `pending` 结果映射为 `failed/install-pending`，且没有持久阶段展示。本轮将提交等待改为立即返回，并在套组 workspace status slot 显示真实 `received / validating / queued / installing` 阶段；通过 native changed 事件和持久 status 查询刷新，重新进入套组页时从 active job 列表恢复，terminal 结果才发送成功 / 失败通知。Hatch Lab 同步将 accepted pending 显示为后台处理，不再报失败。复核后另外修复了重复 live-region 播报和并发恢复时 interval 遗漏清理，并补入重新进入恢复 / 单 timer 的回归测试。
+
+- 自动化：`npx vitest run src/console/suite-panel.test.ts src/console/suite-package-actions.test.ts src/lab/app.test.ts`，69 passed；`npx tsc --noEmit` 通过。
+- 本轮全量收尾检查：`npm test` 377 files / 5268 passed / 1 skipped；`npm run build`、`npm run docs:check`、`git diff --check` 通过；`cargo test --manifest-path src-tauri/Cargo.toml install_jobs` 11 passed。
+- 浏览器布局检查：`http://127.0.0.1:1420/?view=console&section=suite`，DPR 2；`1100x760`、`820x620`、`560x420` 均无页面横向溢出，状态行内容完整可换行。为隔离检查样式，状态数据由浏览器内临时合成，不是 native job / Tauri WebView 实测；临时截图已清理。
+- 隔离 Mac WebView profile `instance-eb49163933d469e7`：合法 `.zpet` 测试包（51,381,980 bytes，7 assets）在 operation `op-0153-crash-recovery-20261029` 到达 `installing` 后强制终止唯一目标 PID `18735`。重启后的 PID `26589` 启动扫描使同 operation 成为 `committed`，`attempt=2`、suiteId `ext-a9b275c86b1c2e57`、revision `1`、7 assets；重复 status 查询仍返回同一结果。期间只有隔离 profile 写入。
+- 新增回归覆盖 active-job hydration、`received / queued / installing` 状态文案和单轮询 timer。默认 profile 使用 `openai-compatible / deepseek / deepseek-flash`；真实请求 `chat-3917b588-5219-4f13-87cc-97e58b694cce` 于 `2026-10-29T10:34:17.808Z` 开始、`10:34:46.699Z` 完成，outcome `completed`。该请求进行期间，operation `op-0153-deepseek-overlap-20261029` 于 `10:34:18.273Z` 创建，并于 `10:34:18.535Z` 提交为 `committed`，attempt `1`、suiteId `ext-8d8c7ffb581653b7`、revision `62`、1 asset；时间区间重叠，独立 CLI status 与诊断事件核对一致。测试输入为虚构故事文本，没有把聊天诊断正文用于计时。
+- 隔离 Mac Tauri WebView profile `instance-eb49163933d469e7`：控制台文件选择器导入测试包，operation `op-mvtf52zqa9706de070da4cc5`（51,381,821 bytes）期间，真实界面显示“正在校验桌宠包”，最终列表与成功通知刷新。随后 operation `op-mvtf832nb1ec0fa895514b92` 导入 67,110,591 bytes、8 assets；界面显示“正在安装素材并加入套组”，切换到“桌宠属性”再返回“桌宠套组”后该活跃状态仍显示。任务最终 `committed`，suiteId `suite-8b9d30ac-b6ba-4979-a431-f6652cb52cde`，revision `5`，attempt `1`；控制台列表出现新套组并显示“当前桌宠未切换”。
 
 ## 本次计划交付（初次 ready 记录）
 

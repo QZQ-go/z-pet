@@ -66,7 +66,7 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 ## 应用工具与桌宠包导入
 
-> 2026-10-27 已实施：按 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)移除安装最终确认，安装由 app-owned job 承载并由 `main` 唯一执行（[ZP-2026-0153](../../tasks/verifying/ZP-2026-0153-live-zpet-install-service.md)）。本节以下文字已按实现更新；preview 指纹、信任勾选与聊天生命周期依赖不再是契约。
+> 2026-10-27 已实施：按 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)移除安装最终确认，安装由 app-owned job 承载并由 `main` 唯一执行（[ZP-2026-0153](../../tasks/done/ZP-2026-0153-live-zpet-install-service.md)）。本节以下文字已按实现更新；preview 指纹、信任勾选与聊天生命周期依赖不再是契约。
 
 协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十八个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行；`suite_package_install`、`suite_package_select`、`pet_hatch_start`、`skills_set_external_discovery` 由宿主自动执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 仍需用户确认。契约版本随安装语义升到 v6（应用工具 `toolVersion` 6），worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
 

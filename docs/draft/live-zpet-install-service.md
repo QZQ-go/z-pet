@@ -1,6 +1,6 @@
 # 运行中实例的桌宠包安装服务（已提升）
 
-2026-10-27：维护者确认在线安装方向，并明确取消最终安装确认，MVP 不做导入操作控制。本方案已提升为 [ZP-2026-0153](../tasks/ready/ZP-2026-0153-live-zpet-install-service.md)，产品决定见 [ADR 0010](../KB/decisions/0010-live-zpet-install-without-confirmation.md)。后续范围、实现与验收以任务为准；本文保留调查脉络，不再承担开工计划。
+2026-10-27：维护者确认在线安装方向，并明确取消最终安装确认，MVP 不做导入操作控制。本方案已提升为 [ZP-2026-0153](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)，产品决定见 [ADR 0010](../KB/decisions/0010-live-zpet-install-without-confirmation.md)。后续范围、实现与验收以任务为准；本文保留调查脉络，不再承担开工计划。
 
 ## 调查结论
 

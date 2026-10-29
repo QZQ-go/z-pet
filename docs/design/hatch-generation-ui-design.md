@@ -4,7 +4,7 @@
 
 这份文档保留 Hatch / Lab authoring UI 的历史设计边界，并继续约束 `.zpet` / Hatch 结果的展示面。App 内控制台 Lab section 产品入口已冻结，不再作为当前长期界面继续开发。
 
-> 2026-10-27 起不再有安装前审阅门禁：Hatch 结果与普通包一样自动入库（[ADR 0010](../KB/decisions/0010-live-zpet-install-without-confirmation.md)、[ZP-2026-0153](../tasks/verifying/ZP-2026-0153-live-zpet-install-service.md)）。下文「安装前审阅」章节按历史设计保留，其展示项（名称、素材数量、required slot 覆盖、contact sheet preview、安装进度与结果）现在作为提交后的状态展示，不再是批准前置。
+> 2026-10-27 起不再有安装前审阅门禁：Hatch 结果与普通包一样自动入库（[ADR 0010](../KB/decisions/0010-live-zpet-install-without-confirmation.md)、[ZP-2026-0153](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)）。下文「安装前审阅」章节按历史设计保留，其展示项（名称、素材数量、required slot 覆盖、contact sheet preview、安装进度与结果）现在作为提交后的状态展示，不再是批准前置。
 
 它只负责用户界面如何组织信息、反馈状态和承接安装结果，不定义 task snapshot、Tauri command、CLI run folder、provider 协议或 `.zpet` manifest。内部职责以 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md` 为准，产品定位以 `docs/product/Hatch一键生成桌宠产品说明.md` 为准。
 

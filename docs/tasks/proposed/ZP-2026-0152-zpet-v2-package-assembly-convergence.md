@@ -15,7 +15,7 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 
 2026-10-26 制作香奈美基础套组（7 槽位）时，本地 aigc-platform 未运行，`zpet-hatch generate` 不可用，因此绕开hatch 手工组装 v2 包并成功导入。过程暴露下列工具链缺口；本次产物可用，但该路径不应成为常规做法。待排期收敛。
 
-2026-10-27 只读复核补充：应用已有运行中导入链路，停机要求属于 0148 离线运维脚本；外部 Agent 缺少独立于聊天回合的公共安装服务。消费侧已获维护者确认并提升为 [ZP-2026-0153](../verifying/ZP-2026-0153-live-zpet-install-service.md)：运行中自动校验/入库，取消最终确认，不自动切宠。本任务继续聚焦制作侧，维持 proposed；两者通过包契约衔接，在线安装可先用合法包独立验收。独立工具链本地 checkout `eabfbf6` 与原记录有部分出入：Hatch builder 已为 v2，通用 zpet CLI 仍为 v1；默认 18 槽为 17 required + 1 optional，但不支持自定义 profile。以下历史制作步骤保留，缺口按该复核区分。未运行生成或端到端兼容验收。
+2026-10-27 只读复核补充：应用已有运行中导入链路，停机要求属于 0148 离线运维脚本；外部 Agent 缺少独立于聊天回合的公共安装服务。消费侧已获维护者确认并提升为 [ZP-2026-0153](../done/ZP-2026-0153-live-zpet-install-service.md)：运行中自动校验/入库，取消最终确认，不自动切宠。本任务继续聚焦制作侧，维持 proposed；两者通过包契约衔接，在线安装可先用合法包独立验收。独立工具链本地 checkout `eabfbf6` 与原记录有部分出入：Hatch builder 已为 v2，通用 zpet CLI 仍为 v1；默认 18 槽为 17 required + 1 optional，但不支持自定义 profile。以下历史制作步骤保留，缺口按该复核区分。未运行生成或端到端兼容验收。
 
 ## 现状
 
@@ -48,7 +48,7 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 - 让 hatch 接受外部 provider 产出的图片目录（跳过 generate 阶段，从 bgremove 或 package 接入）。
 - 让 hatch 支持自定义 slot profile 与 `required` 覆盖，使最小套组不必凑满 18 槽。
 - 评估补齐 alpha 归一化：2026-10-27 核对 `bgremove/core.py` 已将低 alpha（≤8）归零，主体 250–254 → 255 仍需单独评估，避免重复实现已有处理。
-- 提供执行入口、版本与依赖就绪检查，并与 [ZP-2026-0153 在线安装服务](../verifying/ZP-2026-0153-live-zpet-install-service.md)按产物协议衔接。
+- 提供执行入口、版本与依赖就绪检查，并与 [ZP-2026-0153 在线安装服务](../done/ZP-2026-0153-live-zpet-install-service.md)按产物协议衔接。
 
 ## 非目标
 

@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0153](./done/ZP-2026-0153-live-zpet-install-service.md) | 桌宠包在线自动安装与统一安装服务 | 2026-10-29 |
 | [ZP-2026-0151](./done/ZP-2026-0151-audit-confirmed-code-defects.md) | 架构审查七项确定代码缺陷修复 | 2026-10-27 |
 | [ZP-2026-0084](./done/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-10-26 |
 | [ZP-2026-0085](./done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-10-26 |
