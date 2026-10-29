@@ -18,7 +18,7 @@ Related: docs/tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.m
 
 目标流程：用户要求制作并安装，或提交已有包 → 应用自动校验并安装 → 套组库热刷新、原 AI 会话报告结果。全程不要求重启、手动找文件或点击最终确认；安装不切换当前桌宠。用户明确只生成文件、只检查、不安装的请求仍须遵守。
 
-实现已完成并通过自动化门禁（见「实施记录」），任务现处于 verifying。2026-10-28 已有 macOS Apple Silicon 一轮真机验收，并新增 Windows x64 WebView 实测；Windows 实测发现并修复 payload 路径授权问题，也补强了外部 CLI 同 operation 身份校验。已覆盖隐藏 main 执行、本机回环 fixture 与真实 DeepSeek 请求、真实模型语义上下文连续性、fixture 生成期间并发安装，以及隔离 profile 同时运行和任务隔离；真实模型生成期间并发安装、控制台逐步进度面、快捷键冲突影响及崩溃/执行器恢复仍待验收。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，后续不再重问安装确认问题。
+实现已完成并通过自动化门禁（见「实施记录」），任务现处于 verifying。2026-10-28 已有 macOS Apple Silicon 一轮真机验收，并新增 Windows x64 WebView 实测；Windows 实测发现并修复 payload 路径授权问题，也补强了外部 CLI 同 operation 身份校验。已覆盖隐藏 main 执行、本机回环 fixture 与真实 DeepSeek 请求、真实模型语义上下文连续性、fixture 生成期间并发安装，以及隔离 profile 同时运行和任务隔离；真实模型生成期间并发安装、控制台逐步进度面及崩溃/执行器恢复仍待验收。双实例同时运行时的全局快捷键冲突已判定为隔离验收环境限制，移出验收门禁（见[双实例快捷键判定](#双实例快捷键判定2026-10-28)）。用户已裁决的产品边界见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，后续不再重问安装确认问题。
 
 ## 目标、依赖与非目标
 
@@ -142,7 +142,7 @@ flowchart LR
 | 重试与副本 | 同 operation 重试/断连不追加；新 operation 可创建同包副本且资产相互独立。 |
 | 响应丢失 / 回执窗口滚动 | commit 后模拟 job 写失败，经过超过 256 次其他提交仍能对账 suiteId/revision；不误删、不重装。 |
 | 窗口与执行器生命周期 | 关闭聊天/控制台、隐藏 main 后已接受任务继续；执行器中断或应用崩溃后安全对账；超时不产生双执行器写入。 |
-| 实例隔离 | 正式版和隔离 profile 同时运行只写显式目标；失效实例描述不误投或误启动。 |
+| 实例隔离 | 正式版和隔离 profile 同时运行只写显式目标；失效实例描述不误投或误启动。全局快捷键不要求在两个实例间共存，注册失败只须降级并留诊断（见[双实例快捷键判定](#双实例快捷键判定2026-10-28)）。 |
 | 失败和投递不完整 | 无 ready marker/hash 错/格式非法/磁盘失败不生成半成品 suite；旧套组与旧资产不受破坏。 |
 | 队列和资源 | 连续超过 16 次安装正常，终态不挤占名额；payload 清理后结果仍可查，同 ID 不重新安装。 |
 | 安装后用户删除套组 | status 如实返回已提交但当前套组不存在，重放不会偷偷恢复。 |
@@ -195,11 +195,19 @@ Windows x64 / WebView 隔离实例复测（profile `qa0153`，identifier `com.qz
 - 真实模型测试时的独立 CLI 安装：测试期间另提交合法 `.zpet`，operation `qa0153-real-ai-concurrent-20261028` 返回 `committed`，status 再查一致，suite `ext-7ac2e7d014bb181b`、revision `2`、1 asset；默认 `activeSuiteId` 保持 `default-suite`。核对诊断时间戳后确认安装提交晚于模型回合完成，因此本项不证明真实模型生成中并发安装。
 - 控制台视觉验收：通过「管理套组 → 导入文件」和 Windows 文件选择器导入同一 `.zpet`，控制台列表新增「Windows 实测 Pet（9）」，显示 3 张图片、1 个动作组；当前套组仍为「猫娘小Z」。job `op-mvrmybwz61fa2bf862a04fe9` 返回 `committed`，suiteId `suite-24f0efd5-f5e4-4e44-9ab7-35bbeb22d6eb`、revision `10`、attempt `1`。已确认导入后的结果列表和摘要可见；逐步进度状态面未单独截取/验收。
 - 顺序 profile 隔离：A=`qa0153` / `instance-724bf6841589305c`，B=`qa0153-other` / `instance-aee85836ef3c88d5`，identifier 与 AppLocalData 根各自不同。B 对同一 fixture 另行提交 `qa0153-other-isolation-20261028`，返回 `committed`、suite `ext-46a330ce13a75d89`、revision `1`；B 上查询 A 的隐藏任务、A 恢复运行后查询 B 的任务都返回 `job-not-found`，A 自身仍可读到隐藏任务 committed revision `9`。
-- profile 同时运行隔离：给 B 配置独立 `CARGO_TARGET_DIR` 和端口 `1422` 后，A=`instance-724bf6841589305c`、B=`instance-aee85836ef3c88d5` 两个 WebView 进程同时运行；A 的 `qa0153-ai-running-install-20261028` 与 B 的 `qa0153-profileB-live-20261028` 均提交为 `committed`。交叉查询另一 profile 的 operation 均返回 `job-not-found`，`instances` 显示不同 identifier、AppLocalData 与 PID。B 启动时 Windows 全局快捷键 `Alt+Ctrl+P` / `Ctrl+Shift+Space` 已被 A 占用并注册失败；双实例核心安装隔离通过，但快捷键冲突的用户影响未验收。此前共用 Rust target 的启动尝试因 Windows 文件占用失败，不再作为并发验收结论。
+- profile 同时运行隔离：给 B 配置独立 `CARGO_TARGET_DIR` 和端口 `1422` 后，A=`instance-724bf6841589305c`、B=`instance-aee85836ef3c88d5` 两个 WebView 进程同时运行；A 的 `qa0153-ai-running-install-20261028` 与 B 的 `qa0153-profileB-live-20261028` 均提交为 `committed`。交叉查询另一 profile 的 operation 均返回 `job-not-found`，`instances` 显示不同 identifier、AppLocalData 与 PID。B 启动时 Windows 全局快捷键 `Alt+Ctrl+P` / `Ctrl+Shift+Space` 已被 A 占用并注册失败；双实例核心安装隔离通过，注册失败的降级行为与门禁处置见下节判定。此前共用 Rust target 的启动尝试因 Windows 文件占用失败，不再作为并发验收结论。
 
 Windows 定向验证：`npm run build`、更新后 `npm run docs:check`、`cargo test install_jobs` 通过；`ops/install-zpet.test.mjs` 31 passed、1 skipped（文件 symlink 创建能力探测失败，机器未开放普通用户 symlink 权限）。全量 `npm test` 串行重跑通过：376 文件 passed、1 skipped，5247 passed、21 skipped。首次与构建并行时有字符上下文边界测试超时；该文件单独重跑 14/14 通过。
 
-剩余验收：Windows 中文/空格路径、三类包载体、重试与启动扫描恢复、隐藏 main 执行、loopback 与真实 DeepSeek 请求、真实模型语义连续性、fixture 生成期间并发安装、双 profile 同时运行及安装任务隔离、控制台安装后结果展示已有实测。仍未覆盖真实模型生成期间并发安装、崩溃/执行器恢复、控制台逐步进度面，以及双实例快捷键冲突对交互的实际影响。DComp 仍按项目门禁不要求验收。因此不能据现有 WebView 结果宣称全矩阵完成，也不能把本任务视为已验收。
+剩余验收：Windows 中文/空格路径、三类包载体、重试与启动扫描恢复、隐藏 main 执行、loopback 与真实 DeepSeek 请求、真实模型语义连续性、fixture 生成期间并发安装、双 profile 同时运行及安装任务隔离、控制台安装后结果展示已有实测。仍未覆盖真实模型生成期间并发安装、崩溃/执行器恢复、控制台逐步进度面；双实例快捷键冲突不在此列，已按下节判定移出门禁。DComp 仍按项目门禁不要求验收。因此不能据现有 WebView 结果宣称全矩阵完成，也不能把本任务视为已验收。
+
+## 双实例快捷键判定（2026-10-28）
+
+2026-10-28 维护者根据本轮验收反馈确认：双实例同时运行时的全局快捷键冲突**不列入验收门禁**，也不为多实例并行设计快捷键共存方案。
+
+- 事实：`CommandOrControl+Alt+P`（系统存在感切换）与 `CommandOrControl+Shift+Space`（快捷输入）经 `app.global_shortcut()` 注册为系统级独占快捷键（`src-tauri/src/platform/shortcuts.rs`）。两个实例并行时后启动者注册失败，只写 `system-presence-shortcut-register` / `quick-input-shortcut-register` warn 诊断与 eprintln，启动、安装隔离、桌宠和聊天继续（`src-tauri/src/lib.rs`）。可见后果是按键由先启动实例响应，而不是本实例崩溃或功能损坏。
+- 依据：产品运行态是单实例。同 identifier 的第二进程由 `tauri-plugin-single-instance` 转发 argv 后退出，`docs/development/deferred/system-presence-entry-roadmap.md` 把多实例列为非目标；可并行的只有按 profile 与 checkout 路径派生 identifier 的隔离 dev 实例（`ops/launch-dev-pet.mjs`），属开发/QA 通道而非用户路径。因此单实例真实路径上不产生该冲突，无需在任务内补验收。
+- 保留边界：若将来发布不同 identifier 的并行通道（例如 beta 与 stable 同时安装并运行），快捷键共存会成为真实产品问题，须重新决策（非主实例不注册，或按通道分配组合），不能沿用本条判定。
 
 ## 本次计划交付（初次 ready 记录）
 
