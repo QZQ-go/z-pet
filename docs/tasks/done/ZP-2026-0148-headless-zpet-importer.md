@@ -8,7 +8,7 @@ Updated: 2026-10-24
 Scope: ops, app-data-assets, preferences-state
 Source: 会话方案草案 headless-zpet-importer（2026-10-24 评审修正后转入任务）
 Depends-On: -
-Related: docs/tasks/done/ZP-2026-0138-persona-editor-field-alignment.md, docs/tasks/doing/ZP-2026-0141-persona-example-lines-content-rework.md, docs/tasks/done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md
+Related: docs/tasks/done/ZP-2026-0138-persona-editor-field-alignment.md, docs/tasks/done/ZP-2026-0141-persona-example-lines-content-rework.md, docs/tasks/done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md
 
 # Headless `.zpet` 导入器（对已停止实例做免 UI 离线安装）
 

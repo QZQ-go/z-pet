@@ -22,7 +22,6 @@
 | [ZP-2026-0112](./doing/ZP-2026-0112-desktop-release-and-update-strategy.md) | 桌面发行与应用内更新策略 | 2026-10-26 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-25 |
-| [ZP-2026-0141](./doing/ZP-2026-0141-persona-example-lines-content-rework.md) | 示例台词内容重做与打包源字段对齐 | 2026-10-24 |
 
 ## ready
 
