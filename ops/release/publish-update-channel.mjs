@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -76,6 +76,10 @@ function parseArgs(argv) {
   if (values.apply && (!values.ssh || !values['remote-dir'])) {
     throw new Error('--apply requires both --ssh and --remote-dir');
   }
+  if (values.apply) {
+    validateSshDestination(values.ssh);
+    validateRemoteDirectory(values['remote-dir']);
+  }
   return values;
 }
 
@@ -87,12 +91,37 @@ export function normaliseFeedBaseUrl(value) {
     throw new Error('feed-base-url must be an absolute URL');
   }
   if (url.protocol !== 'https:') throw new Error('feed-base-url must use https');
+  if (url.username || url.password) throw new Error('feed-base-url must not contain credentials');
   if (url.search || url.hash) throw new Error('feed-base-url must not carry a query or fragment');
   return url.toString().replace(/\/$/, '');
 }
 
 function assertVersion(version) {
   if (!parseVersion(version)) throw new Error(`version must be a semver value, received ${version}`);
+}
+
+export function redactChannelUrl(value) {
+  return String(value).replace(/(\/test\/)[^/?#]+/i, '$1[redacted]');
+}
+
+export function validateSshDestination(value) {
+  if (!/^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
+    throw new Error('ssh destination must be a host alias or user@host value');
+  }
+}
+
+export function validateRemoteDirectory(value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || value === '/'
+    || value.endsWith('/') || value.includes('//')
+    || value.split('/').some((part) => part === '.' || part === '..')
+    || !/^\/[A-Za-z0-9._/-]+$/.test(value)) {
+    throw new Error('remote-dir must be a normalized absolute POSIX path without shell characters');
+  }
+  return value;
+}
+
+function shellQuote(value) {
+  return `'${String(value).replaceAll("'", "'\\''")}'`;
 }
 
 /**
@@ -204,21 +233,118 @@ export function assertUpgradeDirection(currentVersion, announcedVersion) {
   return decision;
 }
 
-function upload(stagingDir, ssh, remoteDir) {
-  execFileSync('ssh', [ssh, 'mkdir', '-p', remoteDir], { stdio: 'inherit' });
-  // macOS ships openrsync, which has no --chmod; fix readability in a separate step so the
-  // same code path works against both the local rsync and a GNU rsync on Linux hosts.
-  execFileSync('rsync', ['-a', `${stagingDir}/`, `${ssh}:${remoteDir}/`], { stdio: 'inherit' });
-  execFileSync('ssh', [ssh, `chmod -R a+rX ${remoteDir}`], { stdio: 'inherit' });
+export function buildRemotePublishScript({ remoteDir, remoteStage, token, version, assets, manifestHash }) {
+  validateRemoteDirectory(remoteDir);
+  if (!/^[a-f0-9]{32}$/.test(token)) throw new Error('publish token must be 32 lowercase hex characters');
+  if (remoteStage !== `${remoteDir}/.z-pet-publish-${token}`) throw new Error('remote staging directory does not match this transaction');
+  if (!/^[a-f0-9]{64}$/.test(manifestHash)) throw new Error('manifest hash must be a SHA-256 digest');
+  assertVersion(version);
+  if (!assets.length) throw new Error('at least one asset is required');
+  for (const asset of assets) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(asset.name)) throw new Error('asset name is not safe for remote publication');
+    if (!/^[a-f0-9]{64}$/.test(asset.hash)) throw new Error(`asset hash is invalid for ${asset.name}`);
+  }
+  const preflight = assets.map(({ name, hash }) => `
+name=${shellQuote(name)}
+expected=${shellQuote(hash)}
+target="$live/$name"
+if [ -L "$target" ]; then
+  echo "immutable asset collision: $name is a symlink" >&2
+  exit 1
+fi
+if [ -e "$target" ]; then
+  if [ ! -f "$target" ]; then
+    echo "immutable asset collision: $name is not a regular file" >&2
+    exit 1
+  fi
+  existing=$(sha256sum -- "$target" | cut -d ' ' -f 1)
+  if [ "$existing" != "$expected" ]; then
+    echo "immutable asset collision: $name has different content" >&2
+    exit 1
+  fi
+fi`).join('\n');
+  const publishAssets = assets.map(({ name, hash }) => `
+name=${shellQuote(name)}
+expected=${shellQuote(hash)}
+target="$live/$name"
+chmod 0644 -- "$stage/$name"
+if [ ! -e "$target" ]; then
+  if ! ln -- "$stage/$name" "$target" 2>/dev/null; then
+    if [ ! -f "$target" ] || [ -L "$target" ] || [ "$(sha256sum -- "$target" | cut -d ' ' -f 1)" != "$expected" ]; then
+      echo "could not publish immutable asset: $name" >&2
+      exit 1
+    fi
+  fi
+fi`).join('\n');
+  return `set -eu
+umask 077
+stage=${shellQuote(remoteStage)}
+live=${shellQuote(remoteDir)}
+manifest_temp="$live/.latest.json.${token}"
+cleanup() {
+  rm -rf -- "$stage"
+  rm -f -- "$manifest_temp"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+(cd "$stage" && sha256sum --check SHA256SUMS)
+manifest_actual=$(sha256sum -- "$stage/latest.json" | cut -d ' ' -f 1)
+if [ "$manifest_actual" != ${shellQuote(manifestHash)} ]; then
+  echo "uploaded manifest checksum mismatch" >&2
+  exit 1
+fi
+if [ -L "$live" ] || [ -d "$live/latest.json" ]; then
+  echo "unsafe live feed directory or manifest destination" >&2
+  exit 1
+fi
+exec 9>"$live/.publish.lock"
+flock -x 9
+${preflight}
+
+chmod a+rx -- "$live"
+${publishAssets}
+
+chmod 0644 -- "$stage/latest.json"
+mv -- "$stage/latest.json" "$manifest_temp"
+mv -f -- "$manifest_temp" "$live/latest.json"
+printf 'published %s\\n' ${shellQuote(version)}
+`;
 }
 
-function verifyRemote({ ssh, remoteDir, version }) {
-  execFileSync('ssh', [ssh, `cd ${remoteDir} && sha256sum -c SHA256SUMS`], { stdio: 'inherit' });
-  const remoteManifest = JSON.parse(execFileSync('ssh', [ssh, `cat ${remoteDir}/latest.json`], { encoding: 'utf8' }));
-  if (remoteManifest.version !== version) {
-    throw new Error(`remote manifest announces ${remoteManifest.version}, expected ${version}`);
+function runRemote(ssh, script, run = execFileSync) {
+  try {
+    return run('ssh', [ssh, 'sh -s'], { input: script, encoding: 'utf8' });
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? `exit ${error.status}` : 'transport error';
+    throw new Error(`remote update-channel publication failed (${status})`);
   }
-  console.log(`remote ${remoteDir} verified for ${version}`);
+}
+
+export function upload(stagingDir, ssh, remoteDir, result, version, run = execFileSync) {
+  validateSshDestination(ssh);
+  validateRemoteDirectory(remoteDir);
+  const token = randomBytes(16).toString('hex');
+  const remoteStage = `${remoteDir}/.z-pet-publish-${token}`;
+  runRemote(ssh, `set -eu\nmkdir -p -- ${shellQuote(remoteDir)}\n[ ! -L ${shellQuote(remoteDir)} ]\nmkdir -m 700 -- ${shellQuote(remoteStage)}\n`, run);
+  const assetNames = result.planned.flatMap((item) => [item.artifact, item.signature]);
+  const uploadNames = [...assetNames, 'SHA256SUMS', 'latest.json'];
+  try {
+    run('scp', [...uploadNames.map((name) => path.join(stagingDir, name)), `${ssh}:${remoteStage}/`], { stdio: 'ignore' });
+    const assets = assetNames.map((name) => ({ name, hash: result.checksums[name] }));
+    const manifestHash = sha256(path.join(stagingDir, 'latest.json'));
+    runRemote(ssh, buildRemotePublishScript({ remoteDir, remoteStage, token, version, assets, manifestHash }), run);
+  } catch (error) {
+    try {
+      runRemote(ssh, `rm -rf -- ${shellQuote(remoteStage)}\n`, run);
+    } catch {
+      // An unreachable host can leave only the private staging directory.
+    }
+    if (error instanceof Error && error.message.startsWith('remote update-channel')) throw error;
+    const status = Number.isInteger(error?.status) ? `exit ${error.status}` : 'transport error';
+    throw new Error(`secure file transfer failed (${status})`);
+  }
+  console.log(`remote feed verified and manifest published for ${version}`);
 }
 
 function httpGetJson(url) {
@@ -227,7 +353,7 @@ function httpGetJson(url) {
     module
       .get(url, (response) => {
         if (response.statusCode !== 200) {
-          reject(new Error(`GET ${url} returned ${response.statusCode}`));
+          reject(new Error(`GET ${redactChannelUrl(url)} returned ${response.statusCode}`));
           response.resume();
           return;
         }
@@ -240,7 +366,7 @@ function httpGetJson(url) {
           try {
             resolve(JSON.parse(body));
           } catch (error) {
-            reject(new Error(`GET ${url} did not return JSON: ${error instanceof Error ? error.message : String(error)}`));
+            reject(new Error(`GET ${redactChannelUrl(url)} did not return JSON`));
           }
         });
       })
@@ -248,14 +374,14 @@ function httpGetJson(url) {
   }));
 }
 
-function report(result, options) {
+export function report(result, options) {
   const { manifest, planned, stagingDir } = result;
   console.log(`channel ${options.channel} version ${manifest.version}`);
   for (const item of planned) {
     console.log(`  ${item.platform.padEnd(16)} ${item.artifact}  sha256 ${item.sha256}`);
   }
   console.log(`  latest.json -> ${stagingDir}/latest.json`);
-  console.log(`  feed base   ${options['feed-base-url']}`);
+  console.log(`  feed base   ${redactChannelUrl(options['feed-base-url'])}`);
   if (options['current-version']) {
     console.log(`  decision    ${options['current-version']} -> ${manifest.version}: update-available`);
   }
@@ -263,7 +389,7 @@ function report(result, options) {
     console.log('');
     console.log('dry run: nothing uploaded. Re-run with --apply --ssh <host> --remote-dir <dir> to publish.');
     if (options.ssh && options['remote-dir']) {
-      console.log(`planned upload: rsync -a ${stagingDir}/ ${options.ssh}:${options['remote-dir']}/`);
+      console.log(`planned upload: scp with SSH to ${options.ssh} (remote directory configured)`);
     }
   }
 }
@@ -289,19 +415,14 @@ async function main() {
   });
   report(result, options);
   if (options.apply) {
-    upload(result.stagingDir, options.ssh, options['remote-dir']);
-    verifyRemote({
-      ssh: options.ssh,
-      remoteDir: options['remote-dir'],
-      version: options.version,
-    });
+    upload(result.stagingDir, options.ssh, options['remote-dir'], result, options.version);
   }
   if (options['verify-url']) {
     const published = await httpGetJson(options['verify-url']);
     if (published.version !== options.version) {
-      throw new Error(`${options['verify-url']} announces ${published.version}, expected ${options.version}`);
+      throw new Error(`${redactChannelUrl(options['verify-url'])} announces ${published.version}, expected ${options.version}`);
     }
-    console.log(`verified ${options['verify-url']} -> ${published.version}`);
+    console.log(`verified ${redactChannelUrl(options['verify-url'])} -> ${published.version}`);
   }
 }
 
