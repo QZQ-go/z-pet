@@ -1,0 +1,9 @@
+{
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://qzq.zone/z-pet-updates/test/<channel-secret>/latest.json"
+      ]
+    }
+  }
+}

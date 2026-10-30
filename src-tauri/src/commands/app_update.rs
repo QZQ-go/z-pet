@@ -38,7 +38,7 @@ const NEAR_COMPLETION_BYTES: u64 = 1024 * 1024;
 /// missing the list entirely.
 const DEFAULT_UPDATE_ENDPOINTS: [&str; 2] = [
     "https://github.com/QZQ/z-pet/releases/latest/download/latest.json",
-    "https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json",
+    "https://qzq.zone/z-pet-updates/stable/latest.json",
 ];
 
 /// Ordered update sources: index 0 is the primary, index 1 the mirror used for

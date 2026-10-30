@@ -47,6 +47,7 @@
     "ops:pi-upstream-check": "node ops/pi/upstream-check.mjs",
     "release:manifests": "node ops/release/generate-updater-manifests.mjs",
     "release:verify-feed": "node ops/release/verify-updater-feed.mjs",
+    "release:publish-channel": "node ops/release/publish-update-channel.mjs",
     "release:verify-feed:fixture": "node ops/release/verify-updater-feed.mjs --github-dir ops/release/fixtures/updater/valid/github --gitea-dir ops/release/fixtures/updater/valid/gitea --current-version 0.1.0",
     "ops:prune-old-chat-sessions": "node ops/prune-old-chat-sessions.mjs",
     "test": "vitest run"

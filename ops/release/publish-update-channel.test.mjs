@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {
+  assertUpgradeDirection,
+  normaliseFeedBaseUrl,
+  selectArtifacts,
+  stageChannel,
+} from './publish-update-channel.mjs';
+
+const roots = [];
+afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
+
+function tempDir() {
+  const root = mkdtempSync(path.join(tmpdir(), 'z-pet-channel-'));
+  roots.push(root);
+  return root;
+}
+
+function buildSignature(comment) {
+  return Buffer.from([
+    'untrusted comment: signature from z-pet test key',
+    'RWSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
+    `trusted comment: ${comment}`,
+    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
+    '',
+  ].join('\n'), 'utf8').toString('base64');
+}
+
+const VERSION = '0.2.2-test.1';
+
+function artifactDir({ macos = true, windows = true, macosSignature = buildSignature('timestamp:1') } = {}) {
+  const root = tempDir();
+  if (macos) {
+    writeFileSync(path.join(root, 'z-pet.app.tar.gz'), 'mac artifact');
+    writeFileSync(path.join(root, 'z-pet.app.tar.gz.sig'), macosSignature);
+  }
+  if (windows) {
+    writeFileSync(path.join(root, 'z-pet_0.2.2-test.1_x64-setup.exe'), 'windows artifact');
+    writeFileSync(path.join(root, 'z-pet_0.2.2-test.1_x64-setup.exe.sig'), buildSignature('timestamp:1'));
+  }
+  return root;
+}
+
+describe('selectArtifacts', () => {
+  it('picks one artifact per platform and keeps the source paths', () => {
+    const selected = selectArtifacts(artifactDir());
+    expect(selected.map((item) => item.key)).toEqual(['darwin-aarch64', 'windows-x86_64']);
+    expect(selected[0].artifact).toBe('z-pet.app.tar.gz');
+  });
+
+  it('allows a single platform only when the caller opts in', () => {
+    const root = artifactDir({ windows: false });
+    expect(() => selectArtifacts(root)).toThrow(/Windows x64 NSIS artifact is missing/);
+    const selected = selectArtifacts(root, { allowPartialPlatforms: true });
+    expect(selected.map((item) => item.key)).toEqual(['darwin-aarch64']);
+  });
+
+  it('refuses an ambiguous directory holding two builds of the same platform', () => {
+    const root = artifactDir();
+    writeFileSync(path.join(root, 'z-pet_0.2.3_aarch64.app.tar.gz'), 'other build');
+    expect(() => selectArtifacts(root)).toThrow(/macOS Apple Silicon is ambiguous/);
+  });
+
+  it('refuses MSI assets, an empty signature and a missing signature', () => {
+    const withMsi = artifactDir();
+    writeFileSync(path.join(withMsi, 'z-pet_0.2.2-test.1_x64-setup.msi'), 'msi');
+    expect(() => selectArtifacts(withMsi)).toThrow(/NSIS only/);
+
+    const emptySignature = artifactDir();
+    writeFileSync(path.join(emptySignature, 'z-pet.app.tar.gz.sig'), '  \n');
+    expect(() => selectArtifacts(emptySignature)).toThrow(/is empty/);
+
+    const missingSignature = artifactDir();
+    rmSync(path.join(missingSignature, 'z-pet_0.2.2-test.1_x64-setup.exe.sig'));
+    expect(() => selectArtifacts(missingSignature)).toThrow(/missing updater signature/);
+  });
+});
+
+describe('normaliseFeedBaseUrl', () => {
+  it('accepts an https channel directory and strips the trailing slash', () => {
+    expect(normaliseFeedBaseUrl('https://qzq.zone/z-pet-updates/stable/')).toBe('https://qzq.zone/z-pet-updates/stable');
+  });
+
+  it('rejects plain http and query-carrying feed bases', () => {
+    expect(() => normaliseFeedBaseUrl('http://qzq.zone/z-pet-updates/stable')).toThrow(/must use https/);
+    expect(() => normaliseFeedBaseUrl('https://qzq.zone/z-pet-updates/stable?token=1')).toThrow(/query or fragment/);
+  });
+});
+
+describe('assertUpgradeDirection', () => {
+  it('accepts a prerelease of the next patch as an upgrade from the released baseline', () => {
+    expect(assertUpgradeDirection('0.2.1', VERSION)).toBe('update-available');
+  });
+
+  it('rejects a prerelease of the current patch, which semver ranks below the release', () => {
+    expect(() => assertUpgradeDirection('0.2.1', '0.2.1-test.1')).toThrow(/not newer/);
+  });
+
+  it('reports an unknown baseline instead of inventing a direction', () => {
+    expect(assertUpgradeDirection(null, VERSION)).toBe('unknown-baseline');
+  });
+});
+
+describe('stageChannel', () => {
+  it('stages versioned names, a channel manifest and checksums', () => {
+    const stagingDir = path.join(tempDir(), 'stage');
+    const result = stageChannel({
+      version: VERSION,
+      artifacts: selectArtifacts(artifactDir()),
+      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      stagingDir,
+      notes: 'controlled channel',
+      publishedAt: '2026-10-30T00:00:00.000Z',
+    });
+
+    expect(result.manifest.version).toBe(VERSION);
+    expect(result.manifest.pub_date).toBe('2026-10-30T00:00:00.000Z');
+    expect(result.manifest.platforms['darwin-aarch64'].url)
+      .toBe(`https://qzq.zone/z-pet-updates/test/secret/z-pet_${VERSION}_aarch64.app.tar.gz`);
+    expect(result.manifest.platforms['windows-x86_64'].url)
+      .toBe(`https://qzq.zone/z-pet-updates/test/secret/z-pet_${VERSION}_x64-setup.exe`);
+    expect(readFileSync(path.join(stagingDir, `z-pet_${VERSION}_aarch64.app.tar.gz`), 'utf8')).toBe('mac artifact');
+    expect(readFileSync(path.join(stagingDir, 'SHA256SUMS'), 'utf8')).toContain(`z-pet_${VERSION}_aarch64.app.tar.gz`);
+    expect(readFileSync(path.join(stagingDir, 'latest.json'), 'utf8')).toContain(VERSION);
+  });
+
+  it('refuses a signature issued for another version', () => {
+    const stagingDir = path.join(tempDir(), 'stage');
+    expect(() => stageChannel({
+      version: VERSION,
+      artifacts: selectArtifacts(artifactDir({ macosSignature: buildSignature('version:0.2.0') })),
+      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      stagingDir,
+    })).toThrow(/signature is not publishable/);
+  });
+
+  it('accepts a signature without a signed version, which current CLI builds still produce', () => {
+    const stagingDir = path.join(tempDir(), 'stage');
+    const result = stageChannel({
+      version: VERSION,
+      artifacts: selectArtifacts(artifactDir()),
+      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      stagingDir,
+    });
+    expect(Object.keys(result.manifest.platforms)).toEqual(['darwin-aarch64', 'windows-x86_64']);
+  });
+});

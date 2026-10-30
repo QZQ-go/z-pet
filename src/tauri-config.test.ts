@@ -82,7 +82,7 @@ describe('tauri updater config', () => {
     expect(config.plugins?.updater?.pubkey).toMatch(/^dW50cnVzdGVkIGNvbW1lbnQ6/);
     expect(config.plugins?.updater?.endpoints).toEqual([
       'https://github.com/QZQ/z-pet/releases/latest/download/latest.json',
-      'https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json',
+      'https://qzq.zone/z-pet-updates/stable/latest.json',
     ]);
     expect(config.plugins?.updater?.endpoints?.every((endpoint) => endpoint.startsWith('https://'))).toBe(true);
     expect(config.plugins?.updater?.windows?.installMode).toBe('passive');

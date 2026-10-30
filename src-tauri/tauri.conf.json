@@ -64,7 +64,7 @@
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkgREE0QTdFMTIzQTBBRTZDOApSV1RJNWdvNkVuNUsybTFkU3VQNXVGQ2YzclBpdzZCSzdFbTdTVXowVXFMeDNhMTlYUHV1LzJ5ZAo=",
       "endpoints": [
         "https://github.com/QZQ/z-pet/releases/latest/download/latest.json",
-        "https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json"
+        "https://qzq.zone/z-pet-updates/stable/latest.json"
       ],
       "windows": {
         "installMode": "passive"

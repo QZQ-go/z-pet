@@ -37,7 +37,9 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-30 修复验收缺陷：更新快照不再触发控制台整页重绘——“检查更新”不会再把“高级”页打回顶部，下载进度期间页面可以正常滚动；同根因的 F-UI-01（后台通知清除未保存草稿）一并收敛，详见「验收缺陷：更新通知整页重绘」。
 
-- 当前状态：macOS 侧签名出包、DMG 安装与**应用内更新（低速切源 → 验签 → 重启 → 数据连续性）**均已通过；Windows 侧已有 0.2.0 签名 NSIS 与隔离身份安装 smoke，但真实应用内更新、重启与数据连续性未验收，且当前候选提交缺同提交 Windows 产物。剩余为 Windows 侧同链路验收与正式发布决策。公开发布仍需维护者手工决定，不由提交或 tag 触发。
+2026-10-30 受控测试通道：维护者确认不再让 Gitea Release 承担更新源（`releases/latest/download` 路由缺失且源码仓私有），把 `stable` 与 `test` 两个通道统一改为 qzq.zone 上的静态目录，并把客户端 index 1 改为 `https://qzq.zone/z-pet-updates/stable/latest.json`。服务器侧通道、发布脚本与首次真实拉取已落地，见「受控更新测试通道」。仍未验收：应用内点击下载 / 安装 / 重启、Windows 全链路、`stable` 通道（尚无正式清单）。
+
+- 当前状态：macOS 侧签名出包、DMG 安装与**应用内更新（低速切源 → 验签 → 重启 → 数据连续性）**均已通过，并于同日 13:29 在自有 qzq.zone 静态通道（真实 TLS，无危险开关）完成第二次全链路；Windows 侧已有 0.2.0 签名 NSIS 与隔离身份安装 smoke，但真实应用内更新、重启与数据连续性未验收，且当前候选提交缺同提交 Windows 产物。更新源形态已于 2026-10-30 改为 GitHub Release + qzq.zone 静态目录，受控测试通道可用于后续双平台验收。剩余为 Windows 侧同链路验收与正式发布决策。公开发布仍需维护者手工决定，不由提交或 tag 触发。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
 - 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。macOS 已全部满足（feed 为本地受控测试源，见下节）；Windows 已完成签名出包与隔离安装 smoke，剩余真实应用内更新链路与同提交双平台匹配产物。
 - 独立可推进项：静态 fixture 判定层（2026-10-26）、macOS 签名包 + DMG 安装（2026-10-30）、应用内更新链路（2026-10-30）、Windows 签名 NSIS + 隔离安装 smoke（2026-10-30）已完成；下一步是选定固定候选提交，补齐同一提交的 macOS / Windows 匹配产物，再验 Windows 侧真实更新与数据连续性。
@@ -114,6 +116,22 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 当前代码复核：`download_update` 已把下载状态机从 `AppHandle` 中抽出，现有 mirror fallback 测试可驱动真实 manager 的状态转换，但流与清单来自 `ScriptedEnvironment`，仍缺真实 HTTP / socket 与已安装应用证据；上方 2026-10-26 的未覆盖说明保留为历史。真实更新需要同一身份 / 公钥的一对不同版本 release 工件；不能用相同版本的正式包和 CI 包互相更新。manager 的两个 endpoint 在 `app_update.rs` 中固定，单改 Tauri updater config 不会覆盖其实际路由，需要受控验收入口或独立测试环境（2026-10-30 后续已改为读 `plugins.updater.endpoints`，见上节）。另需核对方案中的“失败退避”：当前 scheduler 在每轮检查后固定等待 12 小时，未观察到按失败次数调整间隔的实现。
 - 不覆盖：生产身份真实下载包首次安装与 SmartScreen / 来源标记体验、从旧版到新版的应用内更新 / 重启 / 用户数据连续性、活动任务安装 gate、双源真实 HTTPS 拉取、socket 级取消回收及切源循环、当前候选提交的 Windows 包。已有签名和 CI 安装 smoke 不满足这些复合验收项，任务保持 doing。
 
+## 受控更新测试通道（2026-10-30）
+
+维护者确认：把基础建设提前建起来，用自有服务器的真实 HTTPS 承载受控测试通道，替代每次验收都起本地自签 feed。
+
+- 取舍：Gitea Release 不再作为更新源。两条硬事实叠加——Gitea 1.27.3 未实现 `releases/latest/download/<asset>`（10-30 已探测），`QZQ/z-pet` 是私有仓（本轮匿名实测 `/gitea/api/v1/repos/QZQ/z-pet` → 404，匿名只能看到 `QZQ/test`）。因此 `stable` 与 `test` 都是 qzq.zone 上的静态目录，GitHub 仍走 Release。顺带核实 Gitea 容器内 `app.ini` 的 `ROOT_URL` 已是 `https://qzq.zone/gitea/`（宿主机 `/root/deploy/gitea/app.ini` 只是旧模板，不生效），无需改动。
+- 客户端：`plugins.updater.endpoints` 的 index 1 改为 `https://qzq.zone/z-pet-updates/stable/latest.json`，[app_update.rs](../../../src-tauri/src/commands/app_update.rs) 的 `DEFAULT_UPDATE_ENDPOINTS` 同步；fallback 一致性测试仍通过。
+- 服务器（jdcloud / qzq.zone，117.72.92.98，nginx 1.18.0，Let's Encrypt 真实证书）：`/var/www/z-pet-updates/{stable,test/<32位随机段>}/`，新增 `/etc/nginx/conf.d/z-pet-updates-location.inc`（`alias` + `autoindex off` + `Cache-Control: no-store` + `nosniff`）与 `/robots.txt` 排除，由 `qzq.zone.conf` include。改动前配置备份在 `/root/deploy/backups/nginx-z-pet-feed-20261030-124805/`。验证：清单 200 且 `Content-Type: application/json`，目录列表 403（不再回落到 SPA），站点首页与 Gitea API 无回归。
+- 工具：[publish-update-channel.mjs](../../../ops/release/publish-update-channel.mjs) 默认 dry run，按平台选唯一产物、规范化成 `z-pet_<version>_aarch64.app.tar.gz` / `z-pet_<version>_x64-setup.exe`、拒绝 MSI 与签名版本不符、公告版本必须严格高于 `--current-version`，上传走 rsync + 远端 `sha256sum -c` + 清单版本回读，再用 HTTPS 回读一次。新增 12 项单测（`ops/release/publish-update-channel.test.mjs`）。正式通道不接受单平台，测试通道可用 `--allow-partial-platforms`。
+- 首次实跑：基线包 A = 0.2.1 + 测试通道 endpoints（`--config local/release/test-channel.config.json`，未开启 `dangerousAcceptInvalidCerts`），装到 `/Applications/z-pet.app`；目标包 B = `0.2.2-test.1`，`z-pet.app.tar.gz` SHA-256 `3ca9e760bef053e3b7f8e9371029261d4c309bc02777e984584dc49d1cd6f8d5`，`.sig` `0eb8d4e4…`，用配置公钥 `minisign -V` 验签通过，按 dry run → `--apply` 发布到测试通道。
+- 真实链路证据：A 启动 30 秒后，服务器访问日志出现 `GET /z-pet-updates/test/<段>/latest.json` → 200，agent 为 `tauri-plugin-updater/2.13.2`（12:57:31 CST）。这是已安装包在真实证书、无危险 TLS 开关条件下读取自有 feed 的直接证据；资产完整下载 72,880,519 字节且 SHA-256 与发布值一致。
+- 完整更新验收（同日 13:04–13:29）：维护者在“高级 → 关于”点击下载，13:04:44 服务器记录 `GET …/z-pet_0.2.2-test.1_aarch64.app.tar.gz` → 200 且 **agent 为空**——这正好区分出清单由插件客户端拉取、包由自建 reqwest 下载器拉取（10-30 修复 TLS 策略的那个客户端）。13:29:28 安装完成并自行重启：`/Applications/z-pet.app` 版本 `0.2.2-test.1`、adhoc、arm64，`app-update-installed.json` 为 `{"version":"0.2.2-test.1","installedAt":1793338168}`（`date -r` = 13:29:28，与进程启动时间同秒）。更新后的包仍只指向测试通道（`strings` 可见 test 段 endpoint，正式常量仍是 `stable/latest.json`）。
+- 本轮数据连续性用 mtime 与内容结构判定，未重做逐文件哈希（更新前没有对 app local data 做快照）：`chat/chat.sqlite`（1 会话 / 2 消息）保持 10-23 22:00、`state/preferences.json` 保持 12:31、`skills/registry.json` 保持 10-25、`pet-images` 78 个文件在 13:00 后零改动；13:29 只改写 `ai-settings.json`（2 个模型配置与默认模型仍在）、`pet-window-state.json`、`diagnostics.sqlite`、`install-jobs/*` 与安装标记。上午那轮的逐文件哈希证据仍然有效，但不覆盖本轮。
+- 实测带宽：qzq.zone 下行约 440 KiB/s（72.9 MB 用时约 165 秒），高于 128 KiB/s 切源阈值，作为镜像不会自我触发切源；也说明它适合做镜像而非主源。
+- 未覆盖：Windows 侧全链路（下载 / 安装 / 重启 / 数据连续性）；`stable` 通道尚无正式清单，正式双源发布流程仍未实跑；本轮没有更新前数据快照，哈希级对比缺一次。
+- 恢复：正式 0.2.1 应用备份在 `local/verify/20261030-125006/z-pet-0.2.1-production.app`；`/Applications/z-pet.app` 当前是测试基线包（0.2.1 + 测试通道 endpoints），需要回到正式更新源时用该备份覆盖安装。
+
 ## 验收缺陷：更新通知整页重绘（2026-10-30 修复）
 
 维护者验收时发现两处真实缺陷：点“检查更新”会把“高级”页强制滚回顶部；更新期间（下载中）页面完全无法滚动。
@@ -167,13 +185,13 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 ### 发行基础设施
 
-- [ ] 落实 GitHub / Gitea 双源的 stable endpoint 和资产布局，并实现 GitHub 优先、不可达 / 持续低速转 Gitea。
-- [ ] macOS、Windows 受控构建环境可生成目标包，手工构建 / 发布步骤可复现；不依赖 Windows CI runner 恢复。
+- [ ] 落实 GitHub / qzq.zone 双源的 stable endpoint 和资产布局，并实现 GitHub 优先、不可达 / 持续低速转 Gitea。（2026-10-30：形态改为 GitHub Release + `https://qzq.zone/z-pet-updates/stable/latest.json` 静态目录，客户端 endpoint 与发布脚本已就位，测试通道同机制已实测；`stable` 通道尚无正式清单，未实跑。）
+- [ ] macOS、Windows 受控构建环境可生成目标包，手工构建 / 发布步骤可复现；不依赖 Windows CI runner 恢复。（macOS 侧已可复现；发布脚本的 Windows 分支只有单测覆盖。）
 - [ ] CI 保密配置或受控发布环境可安全取用 updater 私钥和密码，恢复责任明确；仓库不出现私钥。
 - [ ] 人工发布流程产出 updater 包、`.sig` 和完整 `latest.json`；缺资产或必需签名凭据时 release gate 失败。
 - [ ] Windows 发布 NSIS `.exe` 与对应 updater `.sig`，首次安装和应用内更新均使用 NSIS，发行清单不包含 MSI 渠道。
 - [ ] Windows 无 Authenticode 签名的真实下载包完成首次安装、应用内更新和重启验收，发布说明记录实际系统提示及额外确认步骤，不以付费系统证书为首版发布依赖。
-- [x] macOS 产物具有有效 ad-hoc 签名和独立的 updater `.sig`；用真实下载包验证首次安装允许步骤、更新与重启，并在发布说明中记录安装边界，不承诺 Developer ID / notarization。（2026-10-30：0.2.1 DMG 首次安装与 0.2.1 → 0.2.2 应用内更新均在实机完成；更新来自本地受控 feed，工件与签名链路为真实产物。）
+- [x] macOS 产物具有有效 ad-hoc 签名和独立的 updater `.sig`；用真实下载包验证首次安装允许步骤、更新与重启，并在发布说明中记录安装边界，不承诺 Developer ID / notarization。（2026-10-30：0.2.1 DMG 首次安装与 0.2.1 → 0.2.2 应用内更新均在实机完成；同日 13:29 又在自有 qzq.zone 静态通道完成 0.2.1 → 0.2.2-test.1 的第二次全链路，真实 TLS、无 `dangerousAcceptInvalidCerts`。）
 - [ ] 代码提交、合并和 tag 不自动创建正式 Release、上传正式资产或推进清单，最终发布由维护者手工决定。
 - [ ] 两源同版本包内容和签名一致，发布流程以 SHA-256 核对；各源资产上传齐备后才能推进该源清单，缺包或镜像不同步有明确处理。
 

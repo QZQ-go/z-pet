@@ -1,7 +1,8 @@
 # 开源发行 Release Checklist
 
 > 维护人：qzq
-> 最后更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
+> 最后更新：2026-10-30（更新源改为 GitHub Release + qzq.zone 静态目录；新增受控测试通道，见 [update-test-channel.md](./update-test-channel.md)）
+> 上次更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
 ## 桌面 updater 发行门禁（ZP-2026-0112）
@@ -13,11 +14,11 @@ npm run release:manifests -- \
   --version <version> \
   --artifact-dir <artifact-dir> \
   --github-base-url https://github.com/QZQ/z-pet/releases/download/v<version> \
-  --gitea-base-url https://qzq.zone/gitea/QZQ/z-pet/releases/download/v<version> \
+  --gitea-base-url https://qzq.zone/z-pet-updates/stable \
   --output-dir <manifest-dir>
 ```
 
-命令中的 `--github-base-url` / `--gitea-base-url` 是当前版本 artifact 的下载基址，只用于填充 `latest.json` 中的包 URL；它们不是客户端长期访问的 feed endpoint。生成的两个清单在各自源的全部资产上传完成后，还必须发布到稳定的 `latest.json` 地址（例如 `releases/latest/download/latest.json` 或受控静态路径），应用配置只指向这些稳定 HTTPS endpoint。
+命令中的 `--github-base-url` / `--gitea-base-url` 是当前版本 artifact 的下载基址，只用于填充 `latest.json` 中的包 URL；它们不是客户端长期访问的 feed endpoint。正式通道的 qzq.zone 侧是静态目录 `/var/www/z-pet-updates/stable/`（Gitea 1.27.3 没有 `releases/latest/download` 路由，且源码仓私有，不能作为更新源）。两个源的全部资产上传完成后，再分别发布对应的 `latest.json`：GitHub 走 Release 资产，qzq.zone 走该静态目录。应用配置只指向 `releases/latest/download/latest.json` 与 `https://qzq.zone/z-pet-updates/stable/latest.json` 这两个稳定 HTTPS endpoint。
 
 发布前先跑一次静态 fixture 自检，确认校验器本身可用：
 
@@ -38,8 +39,9 @@ npm run release:verify-feed -- \
 
 ### 更新源配置与测试包
 
-- 客户端更新源以 `src-tauri/tauri.conf.json` 的 `plugins.updater.endpoints` 为唯一事实来源：index 0 是主源，index 1 是下载失败或持续低速时唯一一次切换的镜像。`src-tauri/src/commands/app_update.rs` 只保留同值的 `DEFAULT_UPDATE_ENDPOINTS` 兜底，配置缺失或为空时才生效，并由 `updater_endpoints_come_from_the_shipped_config_with_a_documented_fallback` 断言与配置一致。
-- 验收测试包可以临时指向受控 feed，不必先发 Release：`npm run tauri -- build --bundles app --config '{"plugins":{"updater":{"endpoints":["https://127.0.0.1:8443/primary/latest.json","https://127.0.0.1:8443/mirror/latest.json"],"dangerousAcceptInvalidCerts":true}}}'`。这类包只允许在本机验收，不得上传到任何源，也不得计入发行资产；正式配置禁止开启 `dangerousAcceptInvalidCerts`。
+- 客户端更新源以 `src-tauri/tauri.conf.json` 的 `plugins.updater.endpoints` 为唯一事实来源：index 0 是主源（GitHub Release），index 1 是下载失败或持续低速时唯一一次切换的镜像（`https://qzq.zone/z-pet-updates/stable/latest.json`，qzq.zone 上的静态目录）。`src-tauri/src/commands/app_update.rs` 只保留同值的 `DEFAULT_UPDATE_ENDPOINTS` 兜底，配置缺失或为空时才生效，并由 `updater_endpoints_come_from_the_shipped_config_with_a_documented_fallback` 断言与配置一致。
+- 正式资产不再上传到 Gitea Release：Gitea 1.27.3 未实现 `releases/latest/download/<asset>` 路由，`QZQ/z-pet` 也是私有仓，匿名客户端取不到。qzq.zone 侧的清单与资产由 [受控更新测试通道](./update-test-channel.md) 描述的静态目录承载。
+- 验收测试包指向受控测试通道，不必先发 Release，也不需要本地 HTTPS feed 或 `dangerousAcceptInvalidCerts`：复制 `ops/release/channels/test.example.json` 到 `local/release/test-channel.config.json`，填入通道随机段后用 `npm run tauri -- build --bundles app --config local/release/test-channel.config.json` 出包。完整流程、版本号规则与故障注入见 [受控更新测试通道](./update-test-channel.md)。这类包只允许装在验收机器上，不得上传到任何正式源，也不得计入发行资产。
 - `.sig` 是 base64 包裹的 minisign 文本，`minisign -V` 之前必须先 `base64 -d`（直接传原文件会报 `Untrusted signature comment too long`）；清单里的 `signature` 字段用的仍是这层 base64 文本。
 
 ### 本机签名构建
