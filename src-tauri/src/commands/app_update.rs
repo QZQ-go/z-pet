@@ -48,6 +48,21 @@ fn configured_endpoints(app: &AppHandle) -> Vec<String> {
     endpoints_from_updater_config(app.config().plugins.0.get("updater"))
 }
 
+/// The package download client is separate from the plugin's manifest client,
+/// so it has to honor the same updater TLS policy. The shipped config keeps
+/// every dangerous flag off; only a locally overridden acceptance build turns
+/// this on, and `shipping_config_does_not_disable_update_tls_validation`
+/// guards that.
+fn accepts_invalid_update_certs(app: &AppHandle) -> bool {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|updater| updater.get("dangerousAcceptInvalidCerts"))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+}
+
 fn endpoints_from_updater_config(updater: Option<&serde_json::Value>) -> Vec<String> {
     let configured = updater
         .and_then(|updater| updater.get("endpoints"))
@@ -745,7 +760,8 @@ impl UpdateEnvironment for LiveUpdateEnvironment<'_> {
         &mut self,
         url: &tauri::Url,
     ) -> impl Future<Output = Result<HttpPackageStream, UpdateFailure>> + Send {
-        open_http_stream(url)
+        let accept_invalid_certs = accepts_invalid_update_certs(self.app);
+        async move { open_http_stream(url, accept_invalid_certs).await }
     }
 
     fn verify_package(
@@ -785,9 +801,13 @@ impl PackageStream for HttpPackageStream {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn open_http_stream(url: &tauri::Url) -> Result<HttpPackageStream, UpdateFailure> {
+async fn open_http_stream(
+    url: &tauri::Url,
+    accept_invalid_certs: bool,
+) -> Result<HttpPackageStream, UpdateFailure> {
     let client = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
+        .danger_accept_invalid_certs(accept_invalid_certs)
         .build()
         .map_err(|error| {
             UpdateFailure::new("download-request", "download", true, error.to_string())
@@ -1348,6 +1368,26 @@ mod tests {
             endpoints_from_updater_config(Some(&serde_json::json!({"endpoints": []}))),
             DEFAULT_UPDATE_ENDPOINTS.map(str::to_owned).to_vec()
         );
+    }
+
+    #[test]
+    fn shipping_config_does_not_disable_update_tls_validation() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let updater = config
+            .get("plugins")
+            .and_then(|plugins| plugins.get("updater"))
+            .expect("updater config present");
+        for flag in [
+            "dangerousAcceptInvalidCerts",
+            "dangerousAcceptInvalidHostnames",
+            "dangerousInsecureTransportProtocol",
+        ] {
+            assert!(
+                !updater.get(flag).and_then(|value| value.as_bool()).unwrap_or(false),
+                "{flag} must stay off in the shipping configuration"
+            );
+        }
     }
 
     #[test]
