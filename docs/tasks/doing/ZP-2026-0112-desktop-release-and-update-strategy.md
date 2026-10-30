@@ -95,7 +95,8 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
   - 安装结果：`/Applications/z-pet.app` 版本 0.2.2、adhoc、arm64，进程启动时间与 `installedAt` 一致。
   - 数据连续性：更新前快照 230 文件 → 更新后 231 文件，唯一新增 `app-update-installed.json`；`ai-settings.json`、`state/`、`chat/`、`skills/` 逐文件 SHA-256 与快照完全一致，chat 1 条、pet-images 3 项、skills `registry.json` 可读。
 - 仍未覆盖：镜像「版本 / 签名不匹配」与「镜像清单不可达」只有 fixture 与脚本化状态机测试覆盖，真实网络只验证了「主源低速 → 单次切镜像」；`requireSignedVersion` 仍因 CLI 2.10.1 不写 `version:` 而关闭；Windows 侧全链路未做。
-- 边界与收尾：`dangerousAcceptInvalidCerts` 只存在于测试包，正式配置关闭（有守卫测试），`endpoints` 仍是两源生产地址；0.2.2 是验收工件，不进入任何 Release。验收后 `/Applications` 应装回 0.2.1 正式构建（待维护者确认时机）。
+- 边界与收尾：`dangerousAcceptInvalidCerts` 只存在于测试包，正式配置关闭（有守卫测试），`endpoints` 仍是两源生产地址；0.2.2 是验收工件，不进入任何 Release。验收后 `/Applications` 已装回 0.2.1 正式构建，本地 feed 已停止。
+- 分支收尾（2026-10-30）：`release/0.2.1` 与 `test/update-acceptance` 已从本地和远程删除，0.2.1 基线就是 `dev` 的 `69366e26`（fast-forward 合并，无 merge commit）；0.2.2 验收提交 `5090ce57` 随之不可达，工件只保留在本机 `local/verify/2026-10-30-update/`。正式发版时按 `dev` 重新拉 `release/x.y.z` 分支。
 
 ## 已确认的前置决策
 
