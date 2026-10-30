@@ -22,6 +22,7 @@ Read `docs/README.md` before code work, as required by `AGENTS.md`. If the task 
 - Event trail / audit: read `docs/records/` (append-only ledger, renamed from `docs/logs/` on 2026-09-09; conclusions must be distilled into KB-side docs, records are not a source of truth).
 - Draft ideas: treat `docs/draft/` as uncommitted collaboration notes until promoted to product, architecture, design docs, or a `docs/tasks/` task.
 - Troubleshooting history: use `docs/learning/` for clues, then verify against current code and architecture docs.
+- Release, updater, or release-infrastructure work: read `docs/ops/release-checklist.md` for the release gate and `docs/ops/update-test-channel.md` for the controlled update channels. These are runbooks and gates, not product specs; the update source list lives in `src-tauri/tauri.conf.json`.
 - Legacy task history: `docs/development/` and `docs/issue/` are frozen migration-era archives (pre 2026-09-04); do not add new task bodies there — create tasks under `docs/tasks/` instead.
 
 ## Default Search Hygiene
