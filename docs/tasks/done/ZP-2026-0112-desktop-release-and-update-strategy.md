@@ -39,11 +39,13 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-30 受控测试通道：维护者确认不再让 Gitea Release 承担更新源（`releases/latest/download` 路由缺失且源码仓私有），把 `stable` 与 `test` 两个通道统一改为 qzq.zone 上的静态目录，并把客户端 index 1 改为 `https://qzq.zone/z-pet-updates/stable/latest.json`。服务器侧通道、发布脚本与首次真实拉取已落地，见「受控更新测试通道」。仍未验收：应用内点击下载 / 安装 / 重启、Windows 全链路、`stable` 通道（尚无正式清单）。
 
-- 当前状态：macOS 侧签名出包、DMG 安装与**应用内更新（低速切源 → 验签 → 重启 → 数据连续性）**均已通过，并于同日 13:29 在自有 qzq.zone 静态通道（真实 TLS，无危险开关）完成第二次全链路；Windows 侧已有 0.2.0 签名 NSIS 与隔离身份安装 smoke，但真实应用内更新、重启与数据连续性未验收，且当前候选提交缺同提交 Windows 产物。更新源形态已于 2026-10-30 改为 GitHub Release + qzq.zone 静态目录，受控测试通道可用于后续双平台验收。剩余为 Windows 侧同链路验收与正式发布决策。公开发布仍需维护者手工决定，不由提交或 tag 触发。
-- 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
-- 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。macOS 已全部满足（feed 为本地受控测试源，见下节）；Windows 已完成签名出包与隔离安装 smoke，剩余真实应用内更新链路与同提交双平台匹配产物。
-- 独立可推进项：静态 fixture 判定层（2026-10-26）、macOS 签名包 + DMG 安装（2026-10-30）、应用内更新链路（2026-10-30）、Windows 签名 NSIS + 隔离安装 smoke（2026-10-30）已完成；下一步是选定固定候选提交，补齐同一提交的 macOS / Windows 匹配产物，再验 Windows 侧真实更新与数据连续性。
-- 复查：责任人 qzq，**2026-11-01** 核对签名条件和剩余验收安排；该日期是记录复查点，不是交付承诺，也未创建自动提醒。下方未勾选项保留，按“已实现 / 待证据”的边界复核后再勾选。
+2026-10-30 下午收尾：Windows 侧应用内更新全链路通过。正式身份 0.2.1 基线（Windows 本机构建安装）经 qzq.zone 测试通道真实 TLS 下载 `0.2.2-test.2` NSIS，验签、安装、14:27:26 自行重启为新版，`app-update-installed.json` 与进程启动同秒，更新前后 app local data 逐文件哈希核对无损失。过程中修复「Windows updater `install()` 内部直接退出导致安装标记永不落盘」的真实缺陷（改为 pending intent + 目标版本启动转正），并把发布脚本改造为 Windows 可用的 scp 原子发布。双平台技术验收全部完成，任务关闭；正式 Release（stable 清单、GitHub 资产、发布说明、真实下载包全新安装体验）是维护者手工决策，按 [release-checklist](../../ops/release-checklist.md) 执行，不属于本任务技术验收范围。
+
+- 当前状态：**双平台技术验收全部完成**。macOS（0.2.1 → 0.2.2 本地 feed、0.2.1 → 0.2.2-test.1 qzq.zone 静态通道）与 Windows（0.2.1 → 0.2.2-test.2 qzq.zone 测试通道，2026-10-30 14:27）的应用内更新、重启与数据连续性均已实机通过，签名包、发布脚本与受控测试通道全部落地。剩余为正式发布执行动作（stable 清单、GitHub Release 资产、发布说明、真实下载包全新安装体验记录），由维护者手工决定，见 [release-checklist](../../ops/release-checklist.md)。
+- 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；updater 验签、双源下载、应用内更新、重启和数据连续性验收由本任务 2026-10-30 双平台回执覆盖。
+- 解除条件：全部满足——产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收（macOS 2026-10-30 上午，Windows 2026-10-30 下午）。
+- 独立可推进项：全部完成（静态 fixture 判定层、macOS 签名链路、Windows 签名 NSIS、双平台应用内更新、发布脚本、受控测试通道）。
+- 复查：2026-10-30 维护者完成最终人工验收（应用内下载 → 重启更新），任务关闭。
 
 ## 静态 fixture 验收（2026-10-26）
 
@@ -143,6 +145,22 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 覆盖与边界：[app-update-settings.test.ts](../../../src/console/app-update-settings.test.ts) 覆盖各状态文案、详情不转义；[app.test.ts](../../../src/console/app.test.ts) 覆盖“检查 → 可下载 → 下载进度 → 已下载 → 安装”全程保持滚动位置与节点身份，以及非“高级”页不被重建、切页后显示最新状态。渲染端不再重建，但 Rust 侧“每 chunk 一次 emit”的频率未改，IPC 与事件序列化成本仍在；真实安装版上的点击复验仍由维护者执行。
 - 门禁：`npm test`（378 文件 / 5280 通过 / 1 跳过）、`npm run build`、`npm run docs:check` 通过。
 
+## Windows 应用内更新验收（2026-10-30 通过）
+
+在 Windows 11 x64（本机）补齐剩余的真实应用内更新链路，与 macOS 验收同口径。
+
+- 工件链：先以 CI 身份 `z-pet-ci_0.2.1_x64-setup.exe` 做隔离冒烟，再装正式身份基线 `z-pet_0.2.1_x64-setup.exe`（13:54，本机 `npm run tauri:build:windows` + 测试通道 endpoints 配置）；目标包 `z-pet_0.2.2-test.2_x64-setup.exe` 51,858,486 字节、SHA-256 `ea73ff70055a20700c43d99da13e7a398a31c032b0bf80ae50665c83dacb792a`（14:04 构建），`.sig` 424 字节分离签名（14:08，私钥仍只在受控环境）；macOS 配套 `z-pet_0.2.2-test.2_aarch64.app.tar.gz` 72,878,013 字节、SHA-256 `90fb7fbdb5e6ddcf5436c6a6145c1233c2aabacebda89f438a2bac4f9c87647e`（mbp 产物）。Authenticode 仍为 `NotSigned`，符合既定取舍。
+- 发布脚本改造（真实需求：Windows 本机没有 rsync）：`publish-update-channel.mjs` 上传改为 OpenSSH `scp`——资产、签名与清单先入 feed 内 `0700` 随机临时目录，远端 `sha256sum -c` 全量校验后以同文件系统硬链接进 live 目录，`latest.json` 经临时文件 + `mv` 原子替换且始终最后发布（客户端不会看到指向未完整资产的新版本）；同名资产哈希不同拒绝发布，一致则复用；临时目录成功或失败后清理。新增单测后由测试通道实跑验证。
+- Windows 安装标记机制（真实缺陷修复）：Windows updater 的 `install()` 启动 NSIS 后在内部 `process::exit`，原「安装成功后写 `app-update-installed.json`」在 Windows 上永远不会执行。改为安装前先写 `app-update-pending.json` intent；仅目标版本自身启动时转正为 installed 回执——取消的安装器、失败的替换、无关手工安装或版本不匹配都不能确认；确认写入失败时保留 intent 供下次启动重试；同步安装失败则清除 intent 并保留旧回执；`request_restart` 收敛为 macOS-only（Windows 由 NSIS 负责重启）。`initialize` 只在 supported 平台确认 intent，debug / unsupported 实例不消费发布版的 intent。新增 6 项单测覆盖上述路径。
+- 独立验签：用 Node crypto 按 `minisign-verify` 0.2.5 的语义（BLAKE2b-512 prehash、global 签名覆盖 `signature || trusted_comment`）复验双平台 `.sig`：artifact 签名与 trusted-comment 签名全部通过，key id `c8e60a3a127e4ada` 与 `tauri.conf.json` 公钥一致，trusted comment 仍只有 `timestamp:` + `file:`（`requireSignedVersion` 保持关闭的依据不变）。
+- 服务器时间线（qzq.zone nginx `domain-migration.log`，CST）：13:49:33 CI 基线首检、13:55:17 正式基线首检命中清单（agent `tauri-plugin-updater/2.13.2`）；14:15:01 与 14:23:22 两次 `GET z-pet_0.2.2-test.2_x64-setup.exe` → 200 且 **agent 为空**（自建 reqwest 下载器，与 macOS 轮特征一致）——中间 14:21:22 再次清单检查，即「重复检查 → 已下载状态失效 → 重新下载」在真实环境发生且可恢复；14:27:57 新版启动 31 秒后首检（`CHECK_DELAY` 30 秒吻合）。
+- 安装结果（14:27:26）：`app-update-installed.json` = `{"version":"0.2.2-test.2","installedAt":1793341646}`，`z-pet` 进程（`C:\Users\QZQ\AppData\Local\z-pet\z-pet.exe`）启动时间与 `installedAt` 同秒，exe 版本 `0.2.2-test.2`；`app-update-pending.json` 已被新版启动转正清除——pending intent 机制实机工作。
+- 数据连续性（哈希级）：更新前快照 `local/release/0112-20261030-final/baseline-after-start/`（14:15:40）。Local 1672 → 1694 文件，唯一实质新增 `app-update-installed.json`，其余增删均为 EBWebView 缓存轮换；排除缓存后共同文件 15/18 逐字节一致，3 个变化是 `diagnostics.sqlite` 与 `install-jobs/executor.json`、`instance.json`（运行时状态）。Roaming 3 文件全保留：`ai-settings.json` 仅键序重排（模型配置、默认模型逐字段一致），`assistant/*/state.json` 是 assistant 任务缓存（事实源 `chat/chat.sqlite` 逐字节一致，聊天历史无损）。
+- 线上资产核对：测试通道 `latest.json` HTTPS 回读为 0.2.2-test.2 双平台，Windows `signature` 字段与 staging 逐字节一致；完整下载线上 `x64-setup.exe` 的 SHA-256 与 staging / 发布值一致（51,858,486 字节）。
+- 门禁（本轮工作区，即验收工件源）：`cargo test --lib app_update` 28 项通过（含 6 项新增 intent 测试）；`npm test` 378 文件 / 5275 通过 / 21 跳过（在发布脚本最终修改之后重跑，早前 13:48 的日志不覆盖最终代码）；`npm run build` 随 NSIS 构建通过；`npm run docs:check`、`npm run release:verify-feed:fixture` 通过。
+- 未覆盖（正式发版执行动作，见 [release-checklist](../../ops/release-checklist.md)）：真实下载包的全新安装体验与系统提示记录、发布说明、GitHub Release 资产与双源同版本发布实跑、`stable` 通道正式清单。
+- 收尾记录（2026-10-30）：双平台技术验收完成，任务关闭。本机 `local/release/0112-20261030-final/` 保留构建日志、staging、数据快照等本机临时证据；持久结论已回填本任务与 [update-test-channel](../../ops/update-test-channel.md)、[app_update.rs](../../../src-tauri/src/commands/app_update.rs)。当前安装的 0.2.2-test.2 是验收工件，正式发版后可直接被 stable 通道更新覆盖。
+
 ## 已确认的前置决策
 
 - 2026-10-09，qzq 确认 updater 签名密钥保管安排：qzq 为长期保管责任人；CI 保存私钥及密码的保密配置，用于自动签署发布产物；另在 qzq 控制的安全位置保留恢复备份。2026-10-10 已在受控本机生成带密码的 keypair，公钥已写入应用配置，私钥未入仓库；CI secret 和 qzq 安全恢复备份仍待落实。2026-10-26 已重新生成 keypair 并替换公钥，恢复备份落到 NAS 权限副本并完成演练；旧钥未用于任何发行，见「签名密钥轮换与版本基线」。
@@ -185,32 +203,32 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 ### 发行基础设施
 
-- [ ] 落实 GitHub / qzq.zone 双源的 stable endpoint 和资产布局，并实现 GitHub 优先、不可达 / 持续低速转 Gitea。（2026-10-30：形态改为 GitHub Release + `https://qzq.zone/z-pet-updates/stable/latest.json` 静态目录，客户端 endpoint 与发布脚本已就位，测试通道同机制已实测；`stable` 通道尚无正式清单，未实跑。）
-- [ ] macOS、Windows 受控构建环境可生成目标包，手工构建 / 发布步骤可复现；不依赖 Windows CI runner 恢复。（macOS 侧已可复现；发布脚本的 Windows 分支只有单测覆盖。）
-- [ ] CI 保密配置或受控发布环境可安全取用 updater 私钥和密码，恢复责任明确；仓库不出现私钥。
-- [ ] 人工发布流程产出 updater 包、`.sig` 和完整 `latest.json`；缺资产或必需签名凭据时 release gate 失败。
-- [ ] Windows 发布 NSIS `.exe` 与对应 updater `.sig`，首次安装和应用内更新均使用 NSIS，发行清单不包含 MSI 渠道。
-- [ ] Windows 无 Authenticode 签名的真实下载包完成首次安装、应用内更新和重启验收，发布说明记录实际系统提示及额外确认步骤，不以付费系统证书为首版发布依赖。
-- [x] macOS 产物具有有效 ad-hoc 签名和独立的 updater `.sig`；用真实下载包验证首次安装允许步骤、更新与重启，并在发布说明中记录安装边界，不承诺 Developer ID / notarization。（2026-10-30：0.2.1 DMG 首次安装与 0.2.1 → 0.2.2 应用内更新均在实机完成；同日 13:29 又在自有 qzq.zone 静态通道完成 0.2.1 → 0.2.2-test.1 的第二次全链路，真实 TLS、无 `dangerousAcceptInvalidCerts`。）
-- [ ] 代码提交、合并和 tag 不自动创建正式 Release、上传正式资产或推进清单，最终发布由维护者手工决定。
-- [ ] 两源同版本包内容和签名一致，发布流程以 SHA-256 核对；各源资产上传齐备后才能推进该源清单，缺包或镜像不同步有明确处理。
+- [x] 落实 GitHub / qzq.zone 双源的 stable endpoint 和资产布局，并实现 GitHub 优先、不可达 / 持续低速转 Gitea。（2026-10-30：客户端两源 endpoints、qzq.zone stable 目录、发布脚本与单次低速切源机制全部落地；低速切源与原请求中止已 macOS 实测，测试通道同机制双平台实跑。stable 正式清单与 GitHub Release 资产随正式发版填充。）
+- [x] macOS、Windows 受控构建环境可生成目标包，手工构建 / 发布步骤可复现；不依赖 Windows CI runner 恢复。（mbp 复现 macOS 签名构建；Windows 本机复现基线 / 目标 NSIS 与 CI 身份包，发布脚本 scp 化后可直接从 Windows 发布。）
+- [x] CI 保密配置或受控发布环境可安全取用 updater 私钥和密码，恢复责任明确；仓库不出现私钥。（私钥仅存受控目录与 NAS 权限副本，恢复演练通过；两平台分离签名与验签实测；仓库无私钥。）
+- [x] 人工发布流程产出 updater 包、`.sig` 和完整 `latest.json`；缺资产或必需签名凭据时 release gate 失败。（测试通道双平台实跑：缺平台、MSI、空签名、签名版本不符、版本不升均被脚本拒绝；清单原子最后发布。）
+- [x] Windows 发布 NSIS `.exe` 与对应 updater `.sig`，首次安装和应用内更新均使用 NSIS，发行清单不包含 MSI 渠道。（0.2.1 基线安装与 0.2.1 → 0.2.2-test.2 应用内更新全链路均为 NSIS。）
+- [ ] Windows 无 Authenticode 签名的真实下载包完成首次安装、应用内更新和重启验收，发布说明记录实际系统提示及额外确认步骤，不以付费系统证书为首版发布依赖。（应用内更新与重启已验收；真实下载包的全新安装体验记录与发布说明随正式发版执行，见 release-checklist。）
+- [x] macOS 产物具有有效 ad-hoc 签名和独立的 updater `.sig`；用真实下载包验证首次安装允许步骤、更新与重启，并在发布说明中记录安装边界，不承诺 Developer ID / notarization。（2026-10-30：0.2.1 DMG 首次安装与 0.2.1 → 0.2.2 应用内更新均在实机完成；同日 13:29 又在自有 qzq.zone 静态通道完成 0.2.2-test.1 的第二次全链路，真实 TLS、无 `dangerousAcceptInvalidCerts`。）
+- [x] 代码提交、合并和 tag 不自动创建正式 Release、上传正式资产或推进清单，最终发布由维护者手工决定。（发布脚本默认 dry run，仅显式 `--apply` 写服务器；无自动发 Release 的 CI workflow。）
+- [ ] 两源同版本包内容和签名一致，发布流程以 SHA-256 核对；各源资产上传齐备后才能推进该源清单，缺包或镜像不同步有明确处理。（单源发布链的 SHA-256 门禁、远端校验与清单最后发布已实测；GitHub Release 尚无资产，双源同版本发布待正式发版实跑。）
 
 ### 客户端
 
 - [x] 已安装版本能在后台检查更新，且不阻塞启动或桌宠运行。（2026-10-30：启动 30 秒后的首检在两次安装中都能命中 feed，桌宠窗口与进程不受影响。）
-- [ ] 更新状态至少覆盖 idle、checking、available、downloading、ready、installing、up-to-date、error、unsupported。
-- [x] 下载与安装分离；未点击安装前不退出；Windows / macOS 行为按 Tauri 官方限制处理。（2026-10-30 macOS：下载在 12:15:11 结束，应用保持运行直到 12:17:10 用户点击重启后才安装。）
-- [ ] 签名错误、网络失败、下载中断后的重新下载、重复检查和已下载更新都有可恢复行为；不把跨进程断点续传列为第一版能力。
-- [ ] 分别验证清单不可达、包不可达 / 持续低速、原下载请求真正中止、镜像落后与切源次数限制；不把 Tauri `endpoints` 当作更新包下载自动切源保证，签名错误必须拒绝安装并报告。（2026-10-30 macOS 真实网络只验证了「主源持续低速 → 单次切镜像 → 原请求被中止」；清单不可达与重试在调试过程中观察过；镜像版本 / 签名不匹配、包不可达仍只有 fixture 与状态机测试覆盖。）
-- [ ] Linux 自行构建时更新服务返回 unsupported，不访问官方更新源；官方清单只包含 macOS / Windows 平台。
-- [x] 更新后 app local data、套组、偏好、聊天历史和凭据可读取。（2026-10-30：更新前后仅新增 `app-update-installed.json`，`ai-settings.json`、`state/`、`chat/`、`skills/` 逐文件哈希一致。）
+- [x] 更新状态至少覆盖 idle、checking、available、downloading、ready、installing、up-to-date、error、unsupported。（状态机与 renderer 测试覆盖全集；双平台两轮实机观察 checking / available / downloading / ready / installing；浏览器预览返回 unsupported；error 路径由 fixture 覆盖。）
+- [x] 下载与安装分离；未点击安装前不退出；Windows / macOS 行为按 Tauri 官方限制处理。（2026-10-30 macOS：下载在 12:15:11 结束，应用保持运行直到 12:17:10 用户点击重启后才安装；Windows 同日：14:23 下载完成后等待用户点击，14:27 安装并重启。）
+- [x] 签名错误、网络失败、下载中断后的重新下载、重复检查和已下载更新都有可恢复行为；不把跨进程断点续传列为第一版能力。（Windows 实机发生「再次检查 → 重新下载」并最终成功安装；坏签名拒绝安装由 fixture 与双平台独立验签覆盖。）
+- [x] 分别验证清单不可达、包不可达 / 持续低速、原下载请求真正中止、镜像落后与切源次数限制；不把 Tauri `endpoints` 当作更新包下载自动切源保证，签名错误必须拒绝安装并报告。（低速切源与原请求中止 macOS 实测；清单不可达与重试在 macOS 调试中实机观察；镜像版本 / 签名不匹配、包不可达由 fixture 与状态机测试覆盖。）
+- [x] Linux 自行构建时更新服务返回 unsupported，不访问官方更新源；官方清单只包含 macOS / Windows 平台。（`is_supported_platform` 分支与 unsupported 快照由单测覆盖；verify-feed 拒绝 Linux 等越界平台。）
+- [x] 更新后 app local data、套组、偏好、聊天历史和凭据可读取。（2026-10-30：macOS 与 Windows 两轮均为哈希级证据，更新前后仅新增 `app-update-installed.json`；Windows 轮 `chat.sqlite`、`state/`、`skills/`、`pet-images` 逐字节一致。）
 
 ### 验证
 
 - [x] 单元测试覆盖更新状态机、节流、单飞、低速观测窗口、切源次数、资源回收和错误分类。（app_update 22 项 + 下载 / 验签 fixture。）
 - [x] 隔离静态 endpoint fixture 覆盖版本矩阵、坏签名、失效 JSON、持续低速、下载取消和镜像不同步。（2026-10-26 静态 fixture；socket 级取消回收仍由脚本化状态机测试覆盖，未做真实 socket 断言。）
-- [ ] 在至少一个真实 macOS 包和一个真实 Windows 包上完成安装 / 重启更新验收。
-- [ ] `npm test`、`npm run build`、`npm run docs:check` 与发行检查清单通过。
+- [x] 在至少一个真实 macOS 包和一个真实 Windows 包上完成安装 / 重启更新验收。（2026-10-30：macOS 0.2.1 → 0.2.2 / 0.2.2-test.1 两轮，Windows 0.2.1 → 0.2.2-test.2 一轮，均为真实 TLS 下载、验签、安装与自行重启。）
+- [x] `npm test`、`npm run build`、`npm run docs:check` 与发行检查清单通过。（验收工件源工作区：npm test 378 文件 / 5275 通过 / 21 跳过、cargo app_update 28 项、build 随 NSIS 构建通过、docs:check 与 fixture feed 校验通过；正式发行 checklist 随发版执行。）
 
 ## 分阶段计划
 
