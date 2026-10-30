@@ -64,6 +64,17 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 安装连续性：本机先装 0.2.0（DMG + `ditto`，无 quarantine），再覆盖安装 0.2.1，两次启动都是 1 进程 / 1 窗口正常、退出干净；`~/Library/Application Support/com.qzq.zpet` 在安装与启动前后文件数（230）、`ai-settings.json` 哈希与 chat 条目不变，安装前快照留在 `local/verify/2026-10-30-macos-0.2.0/appdata-before.tgz`。未出现 `app-update-installed.json`，与“从未走过应用内安装”一致。
 - 仍缺（本轮未做，不随本轮勾选验收项）：应用内更新全链路。客户端 `GITHUB_ENDPOINT` / `GITEA_ENDPOINT` 是 [app_update.rs](../../../src-tauri/src/commands/app_update.rs) 里的编译期常量，两源 `latest.json` 仍 404，因此真实下载 / 安装 / 重启 / 切源中止只能等可达 feed；可选路径为把 endpoint 改为读 `plugins.updater.endpoints`（消除重复事实源）后用 `tauri build --config` 出测试包，或直接发一次正式 Release。该取舍需维护者决定。Windows NSIS 包与 `release:manifests` 门禁同样未动。
 
+## feed 探测：Gitea 不支持 latest/download 路由（2026-10-30）
+
+用 Gitea 代替 GitHub 做验收前，先在公开测试仓 `QZQ/test` 建临时 release + `latest.json` 资产做匿名探测（探测后已删除，releases 恢复为空）：
+
+- `/gitea/QZQ/test/releases/latest/download/latest.json` → **404**，说明 Gitea 1.27.3 未实现 GitHub 的 `releases/latest/download/<asset>` 路由（上游 PR go-gitea/gitea#26748 未合并）。
+- `/gitea/QZQ/test/releases/download/<tag>/latest.json` → 200；`/gitea/QZQ/test/releases/latest` → 303（页面跳转，不是资产直链）。
+
+因此当前 `GITEA_ENDPOINT` 常量在自家 Gitea 上**永远拿不到清单**，即使发了正式 Release 也 404；这不是“还没发布”，而是端点设计与 Gitea 路由能力不符。另核实 `QZQ/z-pet` 为私有仓（匿名 404，token 下有 admin），客户端匿名拉取也拿不到资产。
+
+可采用的三条路径：① endpoint 改为读 `plugins.updater.endpoints`，配公开的发行仓（源码仓可保持私有）；② 在 qzq.zone 用 nginx 把该路径重写到固定 tag 资产或静态清单（零 Rust 改动，但清单地址随版本变化要改服务器）；③ 仅公开仓库不成立——路由缺失仍需 ①/②。选 ① 还可用现存 0.2.0 安装包 + 0.2.1 包直接做一次真实更新验收，无需额外出新版本。
+
 ## 已确认的前置决策
 
 - 2026-10-09，qzq 确认 updater 签名密钥保管安排：qzq 为长期保管责任人；CI 保存私钥及密码的保密配置，用于自动签署发布产物；另在 qzq 控制的安全位置保留恢复备份。2026-10-10 已在受控本机生成带密码的 keypair，公钥已写入应用配置，私钥未入仓库；CI secret 和 qzq 安全恢复备份仍待落实。2026-10-26 已重新生成 keypair 并替换公钥，恢复备份落到 NAS 权限副本并完成演练；旧钥未用于任何发行，见「签名密钥轮换与版本基线」。
