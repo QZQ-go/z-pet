@@ -33,10 +33,12 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-30 结果：macOS 应用内更新全链路通过——限速主源在 30.4 秒 / 1.24 MB 处被客户端主动中止，单次切镜像后 201 ms 内取完 72.9 MB，验签通过，应用下载后不自动退出，12:17:10 安装并自行重启为 0.2.2，`app-update-installed.json` 与进程启动时间一致，更新前后 app local data 仅多出该标记文件、其余逐文件哈希不变。过程中发现并修复了「包下载客户端不遵循 updater TLS 配置」的真实缺陷。
 
-- 当前状态：macOS 侧签名出包、DMG 安装与**应用内更新（低速切源 → 验签 → 重启 → 数据连续性）**均已通过；剩余为 Windows NSIS 签名包与 Windows 侧同链路验收，以及正式发布决策。公开发布仍需维护者手工决定，不由提交或 tag 触发。
+2026-10-30 Windows：在 Windows 11 x64 上基于干净提交 `93fb3759`（0.2.0 基线）构建正式身份 NSIS，51,861,009 字节、Authenticode `NotSigned`（符合首版不做系统签名的取舍），把包传到既有受控签名主机用 Tauri CLI `signer sign` 分离签名，并用应用配置公钥 `minisign -V` 复验通过（`.sig` 416 字节，trusted comment 仍不含 `version:`）；同一提交另出临时改为 `com.qzq.zpet.ci` 的未签包，静默安装 / 随包 Pi 运行时 / 单实例 / 卸载共 7 项 smoke 全过，本机正式 profile 未被安装。Windows 侧真实应用内更新 / 重启 / 数据连续性未验收，当前候选提交（0.2.1）也还没有配套 Windows 产物。
+
+- 当前状态：macOS 侧签名出包、DMG 安装与**应用内更新（低速切源 → 验签 → 重启 → 数据连续性）**均已通过；Windows 侧已有 0.2.0 签名 NSIS 与隔离身份安装 smoke，但真实应用内更新、重启与数据连续性未验收，且当前候选提交缺同提交 Windows 产物。剩余为 Windows 侧同链路验收与正式发布决策。公开发布仍需维护者手工决定，不由提交或 tag 触发。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
-- 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。macOS 已全部满足（feed 为本地受控测试源，见下节）；剩余 Windows 侧。
-- 独立可推进项：静态 fixture 判定层（2026-10-26）、macOS 签名包 + DMG 安装（2026-10-30）、应用内更新链路（2026-10-30）已完成；下一步是 Windows 主机 NSIS 构建与同链路验收。
+- 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。macOS 已全部满足（feed 为本地受控测试源，见下节）；Windows 已完成签名出包与隔离安装 smoke，剩余真实应用内更新链路与同提交双平台匹配产物。
+- 独立可推进项：静态 fixture 判定层（2026-10-26）、macOS 签名包 + DMG 安装（2026-10-30）、应用内更新链路（2026-10-30）、Windows 签名 NSIS + 隔离安装 smoke（2026-10-30）已完成；下一步是选定固定候选提交，补齐同一提交的 macOS / Windows 匹配产物，再验 Windows 侧真实更新与数据连续性。
 - 复查：责任人 qzq，**2026-11-01** 核对签名条件和剩余验收安排；该日期是记录复查点，不是交付承诺，也未创建自动提醒。下方未勾选项保留，按“已实现 / 待证据”的边界复核后再勾选。
 
 ## 静态 fixture 验收（2026-10-26）
@@ -97,6 +99,18 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 仍未覆盖：镜像「版本 / 签名不匹配」与「镜像清单不可达」只有 fixture 与脚本化状态机测试覆盖，真实网络只验证了「主源低速 → 单次切镜像」；`requireSignedVersion` 仍因 CLI 2.10.1 不写 `version:` 而关闭；Windows 侧全链路未做。
 - 边界与收尾：`dangerousAcceptInvalidCerts` 只存在于测试包，正式配置关闭（有守卫测试），`endpoints` 仍是两源生产地址；0.2.2 是验收工件，不进入任何 Release。验收后 `/Applications` 已装回 0.2.1 正式构建，本地 feed 已停止。
 - 分支收尾（2026-10-30）：`release/0.2.1` 与 `test/update-acceptance` 已从本地和远程删除，0.2.1 基线就是 `dev` 的 `69366e26`（fast-forward 合并，无 merge commit）；0.2.2 验收提交 `5090ce57` 随之不可达，工件只保留在本机 `local/verify/2026-10-30-update/`。正式发版时按 `dev` 重新拉 `release/x.y.z` 分支。
+
+## Windows 签名与隔离安装验收（2026-10-30）
+
+- 范围：Windows 11 x64（Build 26300），Rust `stable-x86_64-pc-windows-msvc`、MSVC / Windows SDK、`@tauri-apps/cli` 2.10.1、WebView2 Runtime 156.0.4314.50。构建基于干净提交 `93fb3759eea5cfe214583ea41f1e1b96ea3c4d53`（当时版本基线 0.2.0，早于 0.2.1 版本提交 `01a95001`），仅为本任务准备验收工件，未创建 tag / Release、上传正式资产或推进更新清单。
+- 正式身份包：`npm run tauri:build:windows` 完成前端 / Rust release 编译与 NSIS 打包，初次命令在 updater 签名阶段因 Windows 无私钥而非零退出；留下的 `z-pet_0.2.0_x64-setup.exe` 为 51,861,009 字节，SHA-256 `80ce4732e7eeb18d54cebd7040a073c6792b60d04170de6dd5a21a6797f171b0`，Authenticode 状态 `NotSigned`（符合首版取舍）。不能把该次 build 命令本身记为全流程成功。
+- 分离签名：将上述 NSIS 传到既有受控签名主机，核对同一 SHA-256 后用 Tauri CLI `signer sign` 生成 updater `.sig`。CLI 2.10.1 的 `--private-key-path` 直接读取原始 minisign key 文件未成功；改为在签名进程环境内注入 key 文件的 base64 与口令后成功。私钥与口令未复制到 Windows、未进入仓库或输出。用当前应用配置公钥执行 `minisign -V` 通过，取回 `.sig` 为 416 字节、SHA-256 `d91bbf1bd5ab3a32c0ac234cd7618df12f6d3aedc0bac719525709e4cb40c9ef`；Windows Node crypto 独立复核包签名、trusted-comment 签名和改动字节拒绝均通过。签名仍不含 `version:`，因此未开启 `requireSignedVersion`。
+- 安装隔离：本机 `com.qzq.zpet` 的 Local / Roaming 数据目录已存在，未安装或运行正式身份包。另执行 `npm run tauri:build:windows -- --config ops/pi/tauri.windows-ci.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}'`，仅在该验收构建临时关闭 updater artifacts，生成 `com.qzq.zpet.ci` / `z-pet-ci_0.2.0_x64-setup.exe`（51,881,965 字节；SHA-256 `a1df457a18336d23a19c42645ed607f5c3e3677e320fc6ef6e1cb99402808fcf`）。该未签 CI 包只用于安装运行时检查，不能冒充正式更新包。
+- 安装 smoke：把当前 CI 安装包单独放入 staging 后运行 `node ops/pi/check-installed-runtime-windows.mjs --bundle-dir <absolute-staging-dir>`，全部 7 项通过：含空格路径静默安装、随包 Pi manifest 与私有 Node 校验、无系统 Node 自检、重复启动恢复原窗口、运行中自检、四进程并发冷启动收敛单实例、同步卸载。随包 Node `24.21.0`、36 packages；运行后 CI 安装登记和 Local / Roaming 数据目录均不存在，无遗留 z-pet 进程。
+- 原始工件：Windows `src-tauri/target/release/bundle/nsis/` 保留正式 `.exe` / `.exe.sig` 与 CI `.exe`；ignored `local/e2e/updater-windows-20261030/nsis-ci/` 保留 CI staging 包。它们是本机临时工件，清理 target / local 时可删除，不作为长期原始证据；本节哈希、命令和结果为持久摘要。
+- 验证（在该提交上执行）：`npm test` 376 文件通过 / 1 文件跳过，5248 tests 通过 / 21 跳过；`npm run build` 已随隔离 NSIS 构建通过；`cargo test --offline --lib --manifest-path src-tauri/Cargo.toml app_update` 20 项通过；`npm run release:verify-feed:fixture`、`npm run docs:check` 与 `git diff --check` 通过。静态 feed fixture 结果不代表线上 feed 已发布或验收；这些数字早于 0.2.1 的更新源配置化与 TLS 修复，不能直接引用为当前候选的测试回执。
+- 当前代码复核：`download_update` 已把下载状态机从 `AppHandle` 中抽出，现有 mirror fallback 测试可驱动真实 manager 的状态转换，但流与清单来自 `ScriptedEnvironment`，仍缺真实 HTTP / socket 与已安装应用证据；上方 2026-10-26 的未覆盖说明保留为历史。真实更新需要同一身份 / 公钥的一对不同版本 release 工件；不能用相同版本的正式包和 CI 包互相更新。manager 的两个 endpoint 在 `app_update.rs` 中固定，单改 Tauri updater config 不会覆盖其实际路由，需要受控验收入口或独立测试环境（2026-10-30 后续已改为读 `plugins.updater.endpoints`，见上节）。另需核对方案中的“失败退避”：当前 scheduler 在每轮检查后固定等待 12 小时，未观察到按失败次数调整间隔的实现。
+- 不覆盖：生产身份真实下载包首次安装与 SmartScreen / 来源标记体验、从旧版到新版的应用内更新 / 重启 / 用户数据连续性、活动任务安装 gate、双源真实 HTTPS 拉取、socket 级取消回收及切源循环、当前候选提交的 Windows 包。已有签名和 CI 安装 smoke 不满足这些复合验收项，任务保持 doing。
 
 ## 已确认的前置决策
 

@@ -54,6 +54,17 @@ npm run tauri:build:macos
 
 产物在 `src-tauri/target/release/bundle/`：`macos/z-pet.app`、`macos/z-pet.app.tar.gz` 与 `.sig`、`dmg/z-pet_<version>_aarch64.dmg`。发行构建不得使用 `--no-sign`；构建后必须确认 `.sig` 非空、`codesign -dv` 为 `Signature=adhoc`，并用 `plugins.updater.pubkey` 对 `.app.tar.gz` 验签。CLI 2.10.1 的 `.sig` trusted comment 不含 `version:`，因此 `requireSignedVersion` 目前不能开启。
 
+Windows 发布机不持有私钥，签名在 Mac 上分离完成，不要把私钥复制到 Windows：
+
+```bash
+# 在持钥机器上，对从 Windows 取回的 .exe 签名（先用 SHA-256 核对同一个文件）
+export TAURI_SIGNING_PRIVATE_KEY="$(base64 -i "$HOME/.config/z-pet-release/updater/updater.key" | tr -d '\n')"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$HOME/.config/z-pet-release/updater/updater.key.password")"
+npm run tauri -- signer sign -f <z-pet_x.y.z_x64-setup.exe>
+```
+
+CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文件不生效，必须走上面的 base64 环境变量；签名后把 `.sig` 与 `.exe` 一起取回，并用 `plugins.updater.pubkey` 验签。Windows 构建若在本机触发 updater artifacts 而无私钥，`tauri build` 会以非零退出，但可复用的 NSIS 包已落盘；不能把这次 build 当作全流程成功。
+
 ### 发布前与产物
 
 - 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。
