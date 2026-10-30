@@ -2,7 +2,7 @@
 //!
 //! The renderer only observes snapshots and asks this module to perform an
 //! operation.  Update manifests are checked one endpoint at a time so that a
-//! failed GitHub request can be retried against the Gitea mirror without
+//! failed primary request can be retried against the configured mirror without
 //! allowing the updater plugin to silently select a different source.
 
 use std::{
@@ -32,9 +32,45 @@ const LOW_SPEED_WARMUP: Duration = Duration::from_secs(10);
 const LOW_SPEED_WINDOW: Duration = Duration::from_secs(20);
 const LOW_SPEED_THRESHOLD: u64 = 128 * 1024;
 const NEAR_COMPLETION_BYTES: u64 = 1024 * 1024;
-const GITHUB_ENDPOINT: &str = "https://github.com/QZQ/z-pet/releases/latest/download/latest.json";
-const GITEA_ENDPOINT: &str =
-    "https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json";
+/// Fallback only: the shipped source list lives in `plugins.updater.endpoints`
+/// of `tauri.conf.json` so the client and the release checklist share one
+/// source of truth. These constants keep the manager usable if a config is
+/// missing the list entirely.
+const DEFAULT_UPDATE_ENDPOINTS: [&str; 2] = [
+    "https://github.com/QZQ/z-pet/releases/latest/download/latest.json",
+    "https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json",
+];
+
+/// Ordered update sources: index 0 is the primary, index 1 the mirror used for
+/// the single low-speed/failure switch. Reads the same keys the updater plugin
+/// itself consumes, so a build override (`tauri build --config`) changes both.
+fn configured_endpoints(app: &AppHandle) -> Vec<String> {
+    endpoints_from_updater_config(app.config().plugins.0.get("updater"))
+}
+
+fn endpoints_from_updater_config(updater: Option<&serde_json::Value>) -> Vec<String> {
+    let configured = updater
+        .and_then(|updater| updater.get("endpoints"))
+        .and_then(|endpoints| endpoints.as_array())
+        .map(|endpoints| {
+            endpoints
+                .iter()
+                .filter_map(|endpoint| endpoint.as_str())
+                .map(str::trim)
+                .filter(|endpoint| !endpoint.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if configured.is_empty() {
+        DEFAULT_UPDATE_ENDPOINTS
+            .iter()
+            .map(|endpoint| (*endpoint).to_owned())
+            .collect()
+    } else {
+        configured
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -183,6 +219,9 @@ struct PendingUpdate {
     installer: Option<Update>,
     bytes: Vec<u8>,
     source: usize,
+    /// Mirror source resolved from the same configured endpoint list at check
+    /// time. `None` when the announcement already came from the last source.
+    mirror_endpoint: Option<String>,
 }
 
 pub(crate) struct AppUpdateManager {
@@ -467,7 +506,7 @@ async fn check_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
         emit_snapshot(app, &snapshot);
     }
 
-    let endpoints = [GITHUB_ENDPOINT, GITEA_ENDPOINT];
+    let endpoints = configured_endpoints(app);
     let mut last_error: Option<UpdateFailure> = None;
     let mut found: Option<(Update, usize)> = None;
     for (index, endpoint) in endpoints.iter().enumerate() {
@@ -517,6 +556,7 @@ async fn check_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
         installer: Some(update),
         bytes: Vec::new(),
         source,
+        mirror_endpoint: endpoints.get(source + 1).cloned(),
     });
     let snapshot = state_snapshot(&state);
     emit_snapshot(app, &snapshot);
@@ -947,10 +987,10 @@ async fn download_update<E: UpdateEnvironment>(
     env: &UpdateEnv<'_>,
     environment: &mut E,
 ) -> Result<AppUpdateSnapshot, String> {
-    let (primary, source) = {
+    let (primary, mirror_endpoint) = {
         let mut state = env.manager.lock().await;
-        let (manifest, source) = match state.pending_update.as_ref() {
-            Some(pending) => (pending.manifest.clone(), pending.source),
+        let (manifest, mirror_endpoint) = match state.pending_update.as_ref() {
+            Some(pending) => (pending.manifest.clone(), pending.mirror_endpoint.clone()),
             None => {
                 return Err(UpdateFailure::new(
                     "no-update",
@@ -981,13 +1021,14 @@ async fn download_update<E: UpdateEnvironment>(
         });
         let snapshot = state_snapshot(&state);
         (env.emit)(&snapshot);
-        (manifest, source)
+        (manifest, mirror_endpoint)
     };
 
     let mut bytes = match download_stream(env, environment, &primary.download_url).await {
         Ok(bytes) => bytes,
-        Err(primary_error) if source == 0 => {
-            let mirror = match environment.check_manifest(GITEA_ENDPOINT).await {
+        Err(primary_error) if mirror_endpoint.is_some() => {
+            let mirror_endpoint = mirror_endpoint.expect("guard checked the mirror endpoint");
+            let mirror = match environment.check_manifest(&mirror_endpoint).await {
                 Ok(Some(mirror)) => mirror,
                 Ok(None) => {
                     return fail_download(
@@ -996,7 +1037,7 @@ async fn download_update<E: UpdateEnvironment>(
                             "mirror-mismatch",
                             "download",
                             false,
-                            "Gitea mirror has no matching update",
+                            "the configured mirror has no matching update",
                         ),
                     )
                     .await
@@ -1010,7 +1051,7 @@ async fn download_update<E: UpdateEnvironment>(
                         "mirror-mismatch",
                         "download",
                         false,
-                        "Gitea mirror version, target, or signature differs from GitHub",
+                        "the configured mirror version, target, or signature differs from the primary",
                     ),
                 )
                 .await;
@@ -1276,6 +1317,42 @@ mod tests {
     }
 
     #[test]
+    fn updater_endpoints_come_from_the_shipped_config_with_a_documented_fallback() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let shipped = endpoints_from_updater_config(
+            config.get("plugins").and_then(|plugins| plugins.get("updater")),
+        );
+        assert_eq!(
+            shipped,
+            DEFAULT_UPDATE_ENDPOINTS.map(str::to_owned).to_vec(),
+            "tauri.conf.json must stay the single source of truth for update sources"
+        );
+
+        let overridden: serde_json::Value = serde_json::from_str(
+            r#"{"endpoints":[" https://primary.test/latest.json ", "", 7, "https://mirror.test/latest.json"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            endpoints_from_updater_config(Some(&overridden)),
+            vec![
+                "https://primary.test/latest.json".to_owned(),
+                "https://mirror.test/latest.json".to_owned(),
+            ],
+            "a build override must reach the manager, with blanks and non-strings dropped"
+        );
+
+        assert_eq!(
+            endpoints_from_updater_config(None),
+            DEFAULT_UPDATE_ENDPOINTS.map(str::to_owned).to_vec()
+        );
+        assert_eq!(
+            endpoints_from_updater_config(Some(&serde_json::json!({"endpoints": []}))),
+            DEFAULT_UPDATE_ENDPOINTS.map(str::to_owned).to_vec()
+        );
+    }
+
+    #[test]
     fn low_speed_uses_only_the_post_warmup_window_and_allows_near_completion() {
         let twenty_seconds = Duration::from_secs(20);
         assert_eq!(observed_rate(2_560_000, 0, twenty_seconds), 128_000);
@@ -1538,6 +1615,10 @@ mod tests {
             "https://github.example/QZQ/z-pet/releases/download/v0.2.0/z-pet.dmg";
         const MIRROR_URL: &str =
             "https://gitea.example/QZQ/z-pet/releases/download/v0.2.0/z-pet.dmg";
+        /// Mirror manifest endpoint the scripted harness hands the download
+        /// state machine; production resolves this from the app config.
+        const MIRROR_ENDPOINT: &str =
+            "https://gitea.example/QZQ/z-pet/releases/latest/download/latest.json";
         const FIRST_CHUNK: usize = 1024;
         /// Every wait has a deadline so a re-introduced lock cycle fails fast
         /// instead of hanging the suite.
@@ -1740,6 +1821,7 @@ mod tests {
                 installer: None,
                 bytes: Vec::new(),
                 source,
+                mirror_endpoint: (source == 0).then(|| MIRROR_ENDPOINT.to_owned()),
             });
             manager
         }
@@ -1913,7 +1995,7 @@ mod tests {
             // One mirror manifest check and exactly two package transfers.
             assert_eq!(
                 environment.checked_endpoints.lock().unwrap().as_slice(),
-                [GITEA_ENDPOINT]
+                [MIRROR_ENDPOINT]
             );
             assert_eq!(
                 environment.opened_urls.lock().unwrap().as_slice(),
