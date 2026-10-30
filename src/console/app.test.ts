@@ -6,6 +6,7 @@ import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
+import { createAppUpdateService } from "../update/app-update-service";
 import { loadPetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { resolveActivePetSuite } from "./panels";
@@ -1320,6 +1321,140 @@ describe("console app", () => {
 			title: "许可证目录已打开",
 			message: "已定位分发声明，完整授权文本位于同一目录。",
 			tone: "success",
+		});
+	});
+
+	describe("app update settings (ZP-2026-0112)", () => {
+		function createUpdateHarness() {
+			let resolveCheck: ((value: { version: string } | null) => void) | undefined;
+			let progressSink:
+				| ((progress: { downloaded: number; total?: number }) => void)
+				| undefined;
+			let finishDownload: (() => void) | undefined;
+			const install = vi.fn(async () => undefined);
+			const service = createAppUpdateService({
+				currentVersion: "0.2.1",
+				adapter: {
+					supported: true,
+					loadSnapshot: async () => ({ autoCheckEnabled: true }),
+					check: () =>
+						new Promise<{ version: string } | null>((resolve) => {
+							resolveCheck = resolve;
+						}),
+					download: (_update, onProgress) =>
+						new Promise<void>((resolve) => {
+							progressSink = onProgress;
+							finishDownload = resolve;
+						}),
+					install,
+				},
+			});
+			return {
+				service,
+				install,
+				resolveCheck: (value: { version: string } | null) => resolveCheck?.(value),
+				emitProgress: (progress: { downloaded: number; total?: number }) =>
+					progressSink?.(progress),
+				finishDownload: () => finishDownload?.(),
+			};
+		}
+
+		it("refreshes the update rows in place so the advanced page keeps its scroll position", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const harness = createUpdateHarness();
+
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+				appUpdateService: harness.service,
+			});
+
+			const main = root.querySelector<HTMLElement>("[data-console-main-scroll]")!;
+			const updateRow = root.querySelector<HTMLElement>("[data-app-update-workspace]")!;
+			const autoCheckAction = root.querySelector<HTMLButtonElement>("[data-app-update-auto-check]")!;
+			main.scrollTop = 480;
+
+			root.querySelector<HTMLButtonElement>("[data-app-update-check]")!.click();
+			expect(harness.service.getSnapshot().status).toBe("checking");
+			expect(root.querySelector("[data-app-update-workspace]")).toBe(updateRow);
+			expect(main.scrollTop).toBe(480);
+			expect(updateRow.querySelector("[data-app-update-status]")?.textContent).toBe("正在检查更新");
+			expect(updateRow.querySelector("[data-app-update-actions]")?.childElementCount).toBe(0);
+
+			harness.resolveCheck({ version: "0.2.2" });
+			await flushMicrotasks();
+			expect(harness.service.getSnapshot().status).toBe("available");
+			expect(root.querySelector("[data-console-main-scroll]")).toBe(main);
+			expect(main.scrollTop).toBe(480);
+			expect(updateRow.querySelector("[data-app-update-status]")?.textContent).toBe("可更新至 0.2.2");
+			root.querySelector<HTMLButtonElement>("[data-app-update-download]")!.click();
+			await flushMicrotasks();
+			expect(harness.service.getSnapshot().status).toBe("downloading");
+
+			main.scrollTop = 320;
+			for (let index = 1; index <= 4; index += 1) {
+				harness.emitProgress({ downloaded: index * 45, total: 180 });
+				await flushMicrotasks();
+			}
+			expect(root.querySelector("[data-console-main-scroll]")).toBe(main);
+			expect(main.scrollTop).toBe(320);
+			expect(updateRow.querySelector("[data-app-update-status]")?.textContent).toBe("正在下载 100%");
+			expect(root.querySelector("[data-app-update-auto-check]")).toBe(autoCheckAction);
+
+			harness.finishDownload();
+			await flushMicrotasks();
+			expect(harness.service.getSnapshot().status).toBe("ready");
+			expect(main.scrollTop).toBe(320);
+			const installAction = root.querySelector<HTMLButtonElement>("[data-app-update-install]")!;
+			expect(installAction.textContent).toBe("重启更新");
+			installAction.click();
+			await flushMicrotasks();
+			expect(harness.install).toHaveBeenCalledOnce();
+			expect(main.scrollTop).toBe(320);
+
+			autoCheckAction.click();
+			expect(harness.service.getSnapshot().autoCheckEnabled).toBe(false);
+			expect(root.querySelector("[data-app-update-auto-check]")).toBe(autoCheckAction);
+			expect(autoCheckAction.getAttribute("aria-checked")).toBe("false");
+			expect(autoCheckAction.textContent).toBe("已关闭");
+
+			cleanup();
+		});
+
+		it("leaves other sections untouched and applies the latest state when advanced opens", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=traits");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const harness = createUpdateHarness();
+
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+				appUpdateService: harness.service,
+			});
+
+			const main = root.querySelector<HTMLElement>("[data-console-main-scroll]")!;
+			const workspaceMarkup = root.querySelector("[data-console-workspace]")?.innerHTML;
+
+			void harness.service.checkForUpdates({ force: true });
+			await flushMicrotasks();
+			expect(harness.service.getSnapshot().status).toBe("checking");
+			harness.resolveCheck({ version: "0.2.2" });
+			await flushMicrotasks();
+			expect(root.querySelector("[data-console-workspace]")?.innerHTML).toBe(workspaceMarkup);
+			expect(root.querySelector("[data-console-main-scroll]")).toBe(main);
+
+			root.querySelector<HTMLElement>('[data-console-nav="advanced"]')!.click();
+			expect(
+				root.querySelector("[data-app-update-workspace] [data-app-update-status]")?.textContent,
+			).toBe("可更新至 0.2.2");
+			expect(root.querySelector("[data-app-update-download]")).not.toBeNull();
+
+			cleanup();
 		});
 	});
 

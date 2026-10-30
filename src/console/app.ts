@@ -82,6 +82,7 @@ import {
 	createAppUpdateService,
 	type AppUpdateService,
 } from "../update/app-update-service";
+import { syncAppUpdateSettingsMarkup } from "./app-update-settings";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
@@ -542,18 +543,26 @@ export async function mountPetConsoleApp(
 		mountAppUpdateActions();
 	}
 
+	let appUpdateActionsBinding: AbortController | undefined;
+
 	function mountAppUpdateActions(): void {
+		// 可重复调用：原位刷新只替换动作按钮节点，重新绑定前先撤销旧监听，
+		// 避免自动检查开关被叠加绑定。
+		appUpdateActionsBinding?.abort();
+		const controller = new AbortController();
+		appUpdateActionsBinding = controller;
+		const { signal } = controller;
 		const checkAction = root.querySelector<HTMLButtonElement>("[data-app-update-check]");
 		const downloadAction = root.querySelector<HTMLButtonElement>("[data-app-update-download]");
 		const installAction = root.querySelector<HTMLButtonElement>("[data-app-update-install]");
 		const autoCheckAction = root.querySelector<HTMLButtonElement>("[data-app-update-auto-check]");
-		checkAction?.addEventListener("click", () => { void appUpdateService.checkForUpdates({ force: true }); });
-		downloadAction?.addEventListener("click", () => { void appUpdateService.downloadUpdate(); });
-		installAction?.addEventListener("click", () => { void appUpdateService.installUpdate(); });
+		checkAction?.addEventListener("click", () => { void appUpdateService.checkForUpdates({ force: true }); }, { signal });
+		downloadAction?.addEventListener("click", () => { void appUpdateService.downloadUpdate(); }, { signal });
+		installAction?.addEventListener("click", () => { void appUpdateService.installUpdate(); }, { signal });
 		autoCheckAction?.addEventListener("click", () => {
 			const enabled = autoCheckAction.getAttribute("aria-checked") !== "true";
 			appUpdateService.setAutoCheckEnabled(enabled);
-		});
+		}, { signal });
 	}
 
 	function mountLicenseNoticesAction(): void {
@@ -644,7 +653,16 @@ export async function mountPetConsoleApp(
 	}
 
 	syncActionEditorPageForSection(surfaceState.getSnapshot().activeSection);
-	const unsubscribeAppUpdate = appUpdateService.subscribe(() => syncMarkup());
+	// 更新快照是后台推送：整页 syncMarkup() 会替换主滚动域和已挂载交互，
+	// 让“检查更新”把页面打回顶部、下载期间每块进度都清空滚动位置，
+	// 还会丢掉未保存草稿（ZP-2026-0112 验收缺陷）。这里只在“关于”可见时
+	// 原位刷新更新的两行；其他页面不渲染，切换页面时按当前快照重新渲染。
+	const unsubscribeAppUpdate = appUpdateService.subscribe(() => {
+		if (consoleDisposed) return;
+		if (surfaceState.getSnapshot().activeSection !== "advanced") return;
+		if (!syncAppUpdateSettingsMarkup(root, appUpdateService.getSnapshot())) return;
+		mountAppUpdateActions();
+	});
 	appUpdateService.start();
 	aiSettingsMounted = true;
 	syncMarkup();
@@ -705,6 +723,7 @@ export async function mountPetConsoleApp(
 		unsubscribeAiPersistence?.();
 		unsubscribePreferences();
 		unsubscribeAppUpdate();
+		appUpdateActionsBinding?.abort();
 		appUpdateService.dispose();
 		unmountPetTheme();
 		preferencesRepositoryService.unmount();

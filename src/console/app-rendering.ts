@@ -58,6 +58,10 @@ import type { ActionTemplatePanelState } from "./action-editor-assets-state";
 import { renderActionTemplatesPage } from "./action-templates-page";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
+import {
+	APP_UPDATE_ACTION_ATTRIBUTES,
+	describeAppUpdateSettings,
+} from "./app-update-settings";
 import { renderAiPersistenceFailureSurface, renderAiSettingsPanel } from "./ai-settings";
 import { renderAssistantSkillsPanel } from "./assistant-skills-panel";
 import { renderBackupSettingsGroup } from "./backup-panel";
@@ -412,43 +416,10 @@ function renderAdvancedWorkspace(
 	const quickInputKeys = isMac ? ["⌘", "⇧", "Space"] : ["Ctrl", "Shift", "Space"];
 	const quickInputLabel = isMac ? "Command + Shift + Space" : "Ctrl + Shift + Space";
 	const isLowPower = performancePowerMode === "low-power";
-	const updateStatus = appUpdateSnapshot?.status ?? "unsupported";
-	const updateVersion = appUpdateSnapshot?.available?.version;
-	const updateProgress = appUpdateSnapshot?.progress;
-	const updateError = appUpdateSnapshot?.error;
-	const autoCheckEnabled = appUpdateSnapshot?.autoCheckEnabled ?? true;
-	const safeUpdateVersion = escapeHtml(updateVersion ?? "新版本");
-	const safeUpdateError = escapeHtml(updateError?.message ?? "检查更新失败");
-	const updateDetails = appUpdateSnapshot?.available
-		? [
-			appUpdateSnapshot.available.date?.trim(),
-			appUpdateSnapshot.available.notes?.trim(),
-		].filter((value): value is string => Boolean(value)).map(escapeHtml).join(" · ")
+	const updateModel = describeAppUpdateSettings(appUpdateSnapshot);
+	const updateAction = updateModel.actionKind
+		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" ${APP_UPDATE_ACTION_ATTRIBUTES[updateModel.actionKind]}>${escapeHtml(updateModel.actionLabel)}</button>`
 		: "";
-	const updateStatusLabel = updateStatus === "available"
-		? `可更新至 ${safeUpdateVersion}`
-		: updateStatus === "downloading"
-			? `正在下载${updateProgress?.total ? ` ${Math.round((updateProgress.downloaded / updateProgress.total) * 100)}%` : ""}`
-			: updateStatus === "ready"
-				? `已下载 ${safeUpdateVersion}`
-				: updateStatus === "checking"
-					? "正在检查更新"
-					: updateStatus === "up-to-date"
-						? "已是最新版本"
-						: updateStatus === "error"
-							? safeUpdateError
-							: updateStatus === "installing"
-								? "正在安装，应用即将重启"
-								: "浏览器预览不提供应用内更新";
-	const updateAction = updateStatus === "available"
-		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-download>下载更新</button>`
-		: updateStatus === "ready"
-			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-install>重启更新</button>`
-			: updateStatus === "downloading" || updateStatus === "checking" || updateStatus === "installing"
-				? ""
-				: updateStatus === "unsupported"
-					? ""
-					: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-check>${updateStatus === "error" ? "重试" : "检查更新"}</button>`;
 
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
@@ -578,20 +549,20 @@ function renderAdvancedWorkspace(
 							<div class="pet-ui-settings-row pet-console-advanced-row" data-app-update-workspace>
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>应用更新</strong>
-									<span>${updateStatusLabel}</span>
-									${updateDetails ? `<span data-app-update-details>${updateDetails}</span>` : ""}
+									<span data-app-update-status>${escapeHtml(updateModel.statusLabel)}</span>
+									${updateModel.details ? `<span data-app-update-details>${escapeHtml(updateModel.details)}</span>` : ""}
 								</div>
-								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions" data-app-update-actions>
 									${updateAction}
 								</div>
 							</div>
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>自动检查更新</strong>
-									<span>${updateStatus === "unsupported" ? "仅已安装发行版支持后台检查" : "启动后延迟检查，之后按周期检查"}</span>
+									<span data-app-update-auto-check-hint>${escapeHtml(updateModel.autoCheckHint)}</span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" role="switch" data-app-update-auto-check aria-label="自动检查更新" aria-checked="${autoCheckEnabled ? "true" : "false"}"${updateStatus === "unsupported" ? " disabled" : ""}>${autoCheckEnabled ? "已开启" : "已关闭"}</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" role="switch" data-app-update-auto-check aria-label="自动检查更新" aria-checked="${updateModel.autoCheckEnabled ? "true" : "false"}"${updateModel.autoCheckDisabled ? " disabled" : ""}>${escapeHtml(updateModel.autoCheckLabel)}</button>
 								</div>
 							</div>
 						</div>

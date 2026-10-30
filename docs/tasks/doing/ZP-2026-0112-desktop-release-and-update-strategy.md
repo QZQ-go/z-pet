@@ -35,6 +35,8 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-30 Windows：在 Windows 11 x64 上基于干净提交 `93fb3759`（0.2.0 基线）构建正式身份 NSIS，51,861,009 字节、Authenticode `NotSigned`（符合首版不做系统签名的取舍），把包传到既有受控签名主机用 Tauri CLI `signer sign` 分离签名，并用应用配置公钥 `minisign -V` 复验通过（`.sig` 416 字节，trusted comment 仍不含 `version:`）；同一提交另出临时改为 `com.qzq.zpet.ci` 的未签包，静默安装 / 随包 Pi 运行时 / 单实例 / 卸载共 7 项 smoke 全过，本机正式 profile 未被安装。Windows 侧真实应用内更新 / 重启 / 数据连续性未验收，当前候选提交（0.2.1）也还没有配套 Windows 产物。
 
+2026-10-30 修复验收缺陷：更新快照不再触发控制台整页重绘——“检查更新”不会再把“高级”页打回顶部，下载进度期间页面可以正常滚动；同根因的 F-UI-01（后台通知清除未保存草稿）一并收敛，详见「验收缺陷：更新通知整页重绘」。
+
 - 当前状态：macOS 侧签名出包、DMG 安装与**应用内更新（低速切源 → 验签 → 重启 → 数据连续性）**均已通过；Windows 侧已有 0.2.0 签名 NSIS 与隔离身份安装 smoke，但真实应用内更新、重启与数据连续性未验收，且当前候选提交缺同提交 Windows 产物。剩余为 Windows 侧同链路验收与正式发布决策。公开发布仍需维护者手工决定，不由提交或 tag 触发。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
 - 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。macOS 已全部满足（feed 为本地受控测试源，见下节）；Windows 已完成签名出包与隔离安装 smoke，剩余真实应用内更新链路与同提交双平台匹配产物。
@@ -111,6 +113,17 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - 验证（在该提交上执行）：`npm test` 376 文件通过 / 1 文件跳过，5248 tests 通过 / 21 跳过；`npm run build` 已随隔离 NSIS 构建通过；`cargo test --offline --lib --manifest-path src-tauri/Cargo.toml app_update` 20 项通过；`npm run release:verify-feed:fixture`、`npm run docs:check` 与 `git diff --check` 通过。静态 feed fixture 结果不代表线上 feed 已发布或验收；这些数字早于 0.2.1 的更新源配置化与 TLS 修复，不能直接引用为当前候选的测试回执。
 - 当前代码复核：`download_update` 已把下载状态机从 `AppHandle` 中抽出，现有 mirror fallback 测试可驱动真实 manager 的状态转换，但流与清单来自 `ScriptedEnvironment`，仍缺真实 HTTP / socket 与已安装应用证据；上方 2026-10-26 的未覆盖说明保留为历史。真实更新需要同一身份 / 公钥的一对不同版本 release 工件；不能用相同版本的正式包和 CI 包互相更新。manager 的两个 endpoint 在 `app_update.rs` 中固定，单改 Tauri updater config 不会覆盖其实际路由，需要受控验收入口或独立测试环境（2026-10-30 后续已改为读 `plugins.updater.endpoints`，见上节）。另需核对方案中的“失败退避”：当前 scheduler 在每轮检查后固定等待 12 小时，未观察到按失败次数调整间隔的实现。
 - 不覆盖：生产身份真实下载包首次安装与 SmartScreen / 来源标记体验、从旧版到新版的应用内更新 / 重启 / 用户数据连续性、活动任务安装 gate、双源真实 HTTPS 拉取、socket 级取消回收及切源循环、当前候选提交的 Windows 包。已有签名和 CI 安装 smoke 不满足这些复合验收项，任务保持 doing。
+
+## 验收缺陷：更新通知整页重绘（2026-10-30 修复）
+
+维护者验收时发现两处真实缺陷：点“检查更新”会把“高级”页强制滚回顶部；更新期间（下载中）页面完全无法滚动。
+
+- 根因：[app.ts](../../../src/console/app.ts) 的更新订阅是 `appUpdateService.subscribe(() => syncMarkup())`。`syncMarkup()` 用 `consoleMarkupHost.innerHTML = ...` 全量重建，主滚动域 `.pet-console-main`（`overflow: auto`，见 [app-shell.css](../../../src/styles/app-shell.css)）也随之换成新节点，`scrollTop` 归零；Rust manager 对每个下载 chunk 都 emit 一次 `app-update-snapshot`（[app_update.rs](../../../src-tauri/src/commands/app_update.rs) 的 `download_internal`），渲染端每次进度都整页重建，滚动容器在滚动过程中被反复替换，滚轮与惯性滚动的目标随之消失，所以表现为“没法滚动”。同一条调用链也是架构审查 F-UI-01（[architecture-health-audit-2026-10-24.md](../../material/reports/architecture-health-audit-2026-10-24.md)）报告“后台更新通知清除未保存草稿”的原因，本次一并收敛。
+- 修复前复现（jsdom + 真实 `mountPetConsoleApp`）：`[data-console-main-scroll].scrollTop = 480` 后发布一次 `checking`，主滚动域换成新节点且 `scrollTop = 0`；连续 60 次进度发布产生 60 个不同滚动域节点，累计 326 ms。
+- 修复：新增 [app-update-settings.ts](../../../src/console/app-update-settings.ts)，把“应用更新 / 自动检查更新”两行文案收敛为唯一视图模型（`describeAppUpdateSettings`），并提供只改这两行的原地刷新（`syncAppUpdateSettingsMarkup`）。订阅回调仅在“高级”可见时原位刷新，其他页面不渲染、切页时按当前快照重绘；动作按钮绑定改为可重复调用（先 `abort` 旧监听再绑定），自动检查开关只改属性与文本、不换节点，焦点保留。
+- 修复后同一复现：滚动位置保持 480 / 320，60 次进度发布始终是同一个滚动域节点，累计 33 ms。
+- 覆盖与边界：[app-update-settings.test.ts](../../../src/console/app-update-settings.test.ts) 覆盖各状态文案、详情不转义；[app.test.ts](../../../src/console/app.test.ts) 覆盖“检查 → 可下载 → 下载进度 → 已下载 → 安装”全程保持滚动位置与节点身份，以及非“高级”页不被重建、切页后显示最新状态。渲染端不再重建，但 Rust 侧“每 chunk 一次 emit”的频率未改，IPC 与事件序列化成本仍在；真实安装版上的点击复验仍由维护者执行。
+- 门禁：`npm test`（378 文件 / 5280 通过 / 1 跳过）、`npm run build`、`npm run docs:check` 通过。
 
 ## 已确认的前置决策
 
