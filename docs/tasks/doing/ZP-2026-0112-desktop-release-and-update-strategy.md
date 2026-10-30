@@ -31,10 +31,12 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-30 续：维护者选择测试包路径。endpoint 已改为读 `plugins.updater.endpoints`，并用 `--config` 覆盖出 0.2.1 基线包与 0.2.2 目标包，本地 HTTPS feed 已让基线包真实读到清单。剩余只有人工点击的三步（下载 → 重启更新 → 复核），以及 Windows NSIS 与正式发布决策。
 
-- 当前状态：macOS 侧出包、验签与 DMG 安装 / 数据连续性已通过（0.2.1）；剩余为应用内更新全链路（需可达 feed）与 Windows NSIS 签名包。公开发布仍需维护者手工决定，不由提交或 tag 触发。
+2026-10-30 结果：macOS 应用内更新全链路通过——限速主源在 30.4 秒 / 1.24 MB 处被客户端主动中止，单次切镜像后 201 ms 内取完 72.9 MB，验签通过，应用下载后不自动退出，12:17:10 安装并自行重启为 0.2.2，`app-update-installed.json` 与进程启动时间一致，更新前后 app local data 仅多出该标记文件、其余逐文件哈希不变。过程中发现并修复了「包下载客户端不遵循 updater TLS 配置」的真实缺陷。
+
+- 当前状态：macOS 侧签名出包、DMG 安装与**应用内更新（低速切源 → 验签 → 重启 → 数据连续性）**均已通过；剩余为 Windows NSIS 签名包与 Windows 侧同链路验收，以及正式发布决策。公开发布仍需维护者手工决定，不由提交或 tag 触发。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
-- 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。静态 fixture 判定层与 macOS 签名出包已完成；真实 socket 取消回收与切源循环随可达 feed 一并验证。
-- 独立可推进项：静态 fixture 判定层（2026-10-26）与 macOS 0.2.1 签名包 + DMG 安装（2026-10-30）已完成；下一步是应用内更新 feed 取舍与 Windows 主机 NSIS 构建。
+- 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。macOS 已全部满足（feed 为本地受控测试源，见下节）；剩余 Windows 侧。
+- 独立可推进项：静态 fixture 判定层（2026-10-26）、macOS 签名包 + DMG 安装（2026-10-30）、应用内更新链路（2026-10-30）已完成；下一步是 Windows 主机 NSIS 构建与同链路验收。
 - 复查：责任人 qzq，**2026-11-01** 核对签名条件和剩余验收安排；该日期是记录复查点，不是交付承诺，也未创建自动提醒。下方未勾选项保留，按“已实现 / 待证据”的边界复核后再勾选。
 
 ## 静态 fixture 验收（2026-10-26）
@@ -77,16 +79,23 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 可采用的三条路径：① endpoint 改为读 `plugins.updater.endpoints`，配公开的发行仓（源码仓可保持私有）；② 在 qzq.zone 用 nginx 把该路径重写到固定 tag 资产或静态清单（零 Rust 改动，但清单地址随版本变化要改服务器）；③ 仅公开仓库不成立——路由缺失仍需 ①/②。选 ① 还可用现存 0.2.0 安装包 + 0.2.1 包直接做一次真实更新验收，无需额外出新版本。
 
-## 应用内更新验收（2026-10-30，进行中）
+## 应用内更新验收（2026-10-30，macOS 通过）
 
 维护者选择「endpoint 改读配置 + 测试包」路径，不再等正式发版才能跑更新链路。
 
 - 实现：更新源改为读 `plugins.updater.endpoints`（index 0 主源、index 1 唯一一次切源的镜像），`app_update.rs` 保留同值 `DEFAULT_UPDATE_ENDPOINTS` 仅在配置缺失/为空时兜底；`PendingUpdate` 记录检查时解析出的镜像地址，下载阶段的切源不再引用编译期常量，`source` 索引字段随之删除。新增单测 `updater_endpoints_come_from_the_shipped_config_with_a_documented_fallback`（读取真实 `tauri.conf.json` 且与兜底一致、`--config` 覆盖生效、空白与非字符串项被丢弃）。
-- 门禁：`cargo test --lib`（527 通过 / 7 忽略，其中 app_update 21 项）、`npm test`（377 文件 / 5268 通过 / 1 跳过）、`npm run build`、`npm run docs:check` 全绿。提交 `6eb88ac3`、`a027e558`（`release/0.2.1`）。
-- 测试包：`release/0.2.1` 出基线 0.2.1，分支 `test/update-acceptance`（`4361aa51`，版本 0.2.2，**不会发布**）出更新目标，两者都用 `--bundles app --config '{"plugins":{"updater":{"endpoints":[本地 primary/mirror],"dangerousAcceptInvalidCerts":true}}}'` 构建；本机 `local/verify/2026-10-30-update/` 起本地 HTTPS feed：primary 清单可达但包按 ~40 KiB/s 限速（低于 128 KiB/s 阈值，用于触发 30 秒窗口后的切源），mirror 全速。目标包 `.sig` 用配置公钥 `minisign -V` 验签通过，两个 .app 均为 adhoc + arm64，`codesign --verify --deep --strict` 通过。
-- 已取证：基线 0.2.1 测试包启动 30 秒后请求 `https://127.0.0.1:8443/primary/latest.json`（服务端日志），证明配置覆盖确实进入 native manager，静态清单与签名契约对真实客户端可用。
-- 待完成（需人工点击，当前进程无辅助功能权限，脚本无法驱动 GUI）：控制台「高级 → 关于」的「下载」→ 观察限速主源 30 秒后单次切 mirror → `Ready` → 「重启更新」→ 应用重启为 0.2.2 → 复核 app local data、套组、偏好、聊天记录与凭据连续性。数据快照在 `local/verify/2026-10-30-update/appdata-before.tgz`（230 文件 / 99M）。
-- 边界：`dangerousAcceptInvalidCerts` 仅存在于测试包；正式配置保持关闭，`endpoints` 仍是两源生产地址。0.2.2 只是验收工件，不进入任何 Release；验收结束后 `/Applications` 应装回 0.2.1 正式构建。
+- 门禁：`cargo test --lib`（528 通过 / 7 忽略，其中 app_update 22 项）、`npm test`（377 文件 / 5268 通过 / 1 跳过）、`npm run build`、`npm run docs:check` 全绿。提交 `6eb88ac3`、`a027e558`、`f91a10a4`（`release/0.2.1`）。
+- 首轮失败与修复：首次下载在包请求上直接报 `error sending request`，服务端只收到清单请求、没有包请求——`open_http_stream` 自建 reqwest 客户端（`rustls-tls` + 内置根证书）既不读系统钥匙串也不遵循 updater 的 TLS 开关，与插件清单客户端策略不一致。已让下载客户端读取 `dangerousAcceptInvalidCerts` 并加 `shipping_config_does_not_disable_update_tls_validation` 守卫正式配置恒为关。这是真实缺陷（自签名 / 企业代理环境下会出现「能查更新但不能下包」），不只是测试环境问题。
+- 测试包（修复后重建）：`release/0.2.1` 出基线 0.2.1（`.app.tar.gz` `636a6471…`、`.sig` `0b0b43f8…`），分支 `test/update-acceptance`（`5090ce57`，版本 0.2.2，**不会发布**）出更新目标（`.app.tar.gz` `9930744a…`、`.sig` `59d4e6c6…`），两者都用 `--bundles app --config '{"plugins":{"updater":{"endpoints":[本地 primary/mirror],"dangerousAcceptInvalidCerts":true}}}'` 构建；本机 `local/verify/2026-10-30-update/` 起本地 HTTPS feed：primary 清单可达但包限速 ~40 KiB/s（低于 128 KiB/s 阈值），mirror 全速。两个 `.app` 均 adhoc + arm64、`codesign --verify --deep --strict` 通过，目标包 `.sig` 用配置公钥 `minisign -V` 验签通过。
+- 实测链路（2026-10-30 12:14:39 – 12:17:10 CST，服务端日志 + 本机状态）：
+  - 12:14:39 清单检查命中 primary；12:14:40.907 开始下载主源包，服务端按 ~40 KiB/s 限速。
+  - 12:15:11.273 主源传输在 1,236,992 / 72,878,904 字节处被客户端主动关闭——耗时约 30.4 秒，正好落在 10 秒预热 + 20 秒观测窗口之后，且远未接近完成，符合「单次低速切源、真正中止原请求」的契约。
+  - 12:15:11.277 校验镜像清单；12:15:11.286 请求镜像包；12:15:11.487 全量 72,878,904 字节传完（201 ms），未再切回主源。
+  - 下载完成后应用保持运行（未自动退出）；12:17:10 安装完成并自行重启，`app-update-installed.json` 为 `{"version":"0.2.2","installedAt":1793333830}`（= 12:17:10）。
+  - 安装结果：`/Applications/z-pet.app` 版本 0.2.2、adhoc、arm64，进程启动时间与 `installedAt` 一致。
+  - 数据连续性：更新前快照 230 文件 → 更新后 231 文件，唯一新增 `app-update-installed.json`；`ai-settings.json`、`state/`、`chat/`、`skills/` 逐文件 SHA-256 与快照完全一致，chat 1 条、pet-images 3 项、skills `registry.json` 可读。
+- 仍未覆盖：镜像「版本 / 签名不匹配」与「镜像清单不可达」只有 fixture 与脚本化状态机测试覆盖，真实网络只验证了「主源低速 → 单次切镜像」；`requireSignedVersion` 仍因 CLI 2.10.1 不写 `version:` 而关闭；Windows 侧全链路未做。
+- 边界与收尾：`dangerousAcceptInvalidCerts` 只存在于测试包，正式配置关闭（有守卫测试），`endpoints` 仍是两源生产地址；0.2.2 是验收工件，不进入任何 Release。验收后 `/Applications` 应装回 0.2.1 正式构建（待维护者确认时机）。
 
 ## 已确认的前置决策
 
@@ -136,24 +145,24 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 - [ ] 人工发布流程产出 updater 包、`.sig` 和完整 `latest.json`；缺资产或必需签名凭据时 release gate 失败。
 - [ ] Windows 发布 NSIS `.exe` 与对应 updater `.sig`，首次安装和应用内更新均使用 NSIS，发行清单不包含 MSI 渠道。
 - [ ] Windows 无 Authenticode 签名的真实下载包完成首次安装、应用内更新和重启验收，发布说明记录实际系统提示及额外确认步骤，不以付费系统证书为首版发布依赖。
-- [ ] macOS 产物具有有效 ad-hoc 签名和独立的 updater `.sig`；用真实下载包验证首次安装允许步骤、更新与重启，并在发布说明中记录安装边界，不承诺 Developer ID / notarization。
+- [x] macOS 产物具有有效 ad-hoc 签名和独立的 updater `.sig`；用真实下载包验证首次安装允许步骤、更新与重启，并在发布说明中记录安装边界，不承诺 Developer ID / notarization。（2026-10-30：0.2.1 DMG 首次安装与 0.2.1 → 0.2.2 应用内更新均在实机完成；更新来自本地受控 feed，工件与签名链路为真实产物。）
 - [ ] 代码提交、合并和 tag 不自动创建正式 Release、上传正式资产或推进清单，最终发布由维护者手工决定。
 - [ ] 两源同版本包内容和签名一致，发布流程以 SHA-256 核对；各源资产上传齐备后才能推进该源清单，缺包或镜像不同步有明确处理。
 
 ### 客户端
 
-- [ ] 已安装版本能在后台检查更新，且不阻塞启动或桌宠运行。
+- [x] 已安装版本能在后台检查更新，且不阻塞启动或桌宠运行。（2026-10-30：启动 30 秒后的首检在两次安装中都能命中 feed，桌宠窗口与进程不受影响。）
 - [ ] 更新状态至少覆盖 idle、checking、available、downloading、ready、installing、up-to-date、error、unsupported。
-- [ ] 下载与安装分离；未点击安装前不退出；Windows / macOS 行为按 Tauri 官方限制处理。
+- [x] 下载与安装分离；未点击安装前不退出；Windows / macOS 行为按 Tauri 官方限制处理。（2026-10-30 macOS：下载在 12:15:11 结束，应用保持运行直到 12:17:10 用户点击重启后才安装。）
 - [ ] 签名错误、网络失败、下载中断后的重新下载、重复检查和已下载更新都有可恢复行为；不把跨进程断点续传列为第一版能力。
-- [ ] 分别验证清单不可达、包不可达 / 持续低速、原下载请求真正中止、镜像落后与切源次数限制；不把 Tauri `endpoints` 当作更新包下载自动切源保证，签名错误必须拒绝安装并报告。
+- [ ] 分别验证清单不可达、包不可达 / 持续低速、原下载请求真正中止、镜像落后与切源次数限制；不把 Tauri `endpoints` 当作更新包下载自动切源保证，签名错误必须拒绝安装并报告。（2026-10-30 macOS 真实网络只验证了「主源持续低速 → 单次切镜像 → 原请求被中止」；清单不可达与重试在调试过程中观察过；镜像版本 / 签名不匹配、包不可达仍只有 fixture 与状态机测试覆盖。）
 - [ ] Linux 自行构建时更新服务返回 unsupported，不访问官方更新源；官方清单只包含 macOS / Windows 平台。
-- [ ] 更新后 app local data、套组、偏好、聊天历史和凭据可读取。
+- [x] 更新后 app local data、套组、偏好、聊天历史和凭据可读取。（2026-10-30：更新前后仅新增 `app-update-installed.json`，`ai-settings.json`、`state/`、`chat/`、`skills/` 逐文件哈希一致。）
 
 ### 验证
 
-- [ ] 单元测试覆盖更新状态机、节流、单飞、低速观测窗口、切源次数、资源回收和错误分类。
-- [ ] 隔离静态 endpoint fixture 覆盖版本矩阵、坏签名、失效 JSON、持续低速、下载取消和镜像不同步。
+- [x] 单元测试覆盖更新状态机、节流、单飞、低速观测窗口、切源次数、资源回收和错误分类。（app_update 22 项 + 下载 / 验签 fixture。）
+- [x] 隔离静态 endpoint fixture 覆盖版本矩阵、坏签名、失效 JSON、持续低速、下载取消和镜像不同步。（2026-10-26 静态 fixture；socket 级取消回收仍由脚本化状态机测试覆盖，未做真实 socket 断言。）
 - [ ] 在至少一个真实 macOS 包和一个真实 Windows 包上完成安装 / 重启更新验收。
 - [ ] `npm test`、`npm run build`、`npm run docs:check` 与发行检查清单通过。
 
