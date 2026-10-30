@@ -36,6 +36,12 @@ npm run release:verify-feed -- \
 
 校验器检查平台范围（仅 `darwin-aarch64` / `windows-x86_64`）、HTTPS endpoint、非 MSI 资产、资源名含版本号、签名结构与 signed version、两源版本 / 签名 / 资源名一致，以及 `current-version` 到公告版本的更新判定。它不替代 minisign 密码学验签：签名验签仍由客户端下载路径和真实包验收负责。
 
+### 更新源配置与测试包
+
+- 客户端更新源以 `src-tauri/tauri.conf.json` 的 `plugins.updater.endpoints` 为唯一事实来源：index 0 是主源，index 1 是下载失败或持续低速时唯一一次切换的镜像。`src-tauri/src/commands/app_update.rs` 只保留同值的 `DEFAULT_UPDATE_ENDPOINTS` 兜底，配置缺失或为空时才生效，并由 `updater_endpoints_come_from_the_shipped_config_with_a_documented_fallback` 断言与配置一致。
+- 验收测试包可以临时指向受控 feed，不必先发 Release：`npm run tauri -- build --bundles app --config '{"plugins":{"updater":{"endpoints":["https://127.0.0.1:8443/primary/latest.json","https://127.0.0.1:8443/mirror/latest.json"],"dangerousAcceptInvalidCerts":true}}}'`。这类包只允许在本机验收，不得上传到任何源，也不得计入发行资产；正式配置禁止开启 `dangerousAcceptInvalidCerts`。
+- `.sig` 是 base64 包裹的 minisign 文本，`minisign -V` 之前必须先 `base64 -d`（直接传原文件会报 `Untrusted signature comment too long`）；清单里的 `signature` 字段用的仍是这层 base64 文本。
+
 ### 本机签名构建
 
 macOS 使用 `bundle.macOS.signingIdentity: "-"`（ad-hoc）。`@tauri-apps/cli` 2.10.1 的 build 流程只认 `TAURI_SIGNING_PRIVATE_KEY` 的 base64 内容，不读 `TAURI_SIGNING_PRIVATE_KEY_PATH`：

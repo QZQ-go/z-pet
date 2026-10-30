@@ -29,6 +29,8 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-30 推进：0.2.1 macOS 签名包在持钥机器 mbp 上复现产出并通过验签，本机完成 0.2.0 → 0.2.1 的 DMG 安装与数据连续性核对。应用内更新仍未验收，原因是客户端 endpoint 为编译期常量且两源无清单，需先决定“endpoint 改读配置后用测试包验收”还是“真发一次 Release”。
 
+2026-10-30 续：维护者选择测试包路径。endpoint 已改为读 `plugins.updater.endpoints`，并用 `--config` 覆盖出 0.2.1 基线包与 0.2.2 目标包，本地 HTTPS feed 已让基线包真实读到清单。剩余只有人工点击的三步（下载 → 重启更新 → 复核），以及 Windows NSIS 与正式发布决策。
+
 - 当前状态：macOS 侧出包、验签与 DMG 安装 / 数据连续性已通过（0.2.1）；剩余为应用内更新全链路（需可达 feed）与 Windows NSIS 签名包。公开发布仍需维护者手工决定，不由提交或 tag 触发。
 - 后续证据：[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 已记录 2026-10-21 macOS app / Windows NSIS 安装运行时验收；两平台仍在 updater 签名步骤报告缺私钥。这些安装回执可复用，不能替代 updater .sig、双源下载、应用内更新、重启和数据连续性验收。
 - 解除条件：产出 macOS 与 Windows 签名包，完成首次安装、应用内更新、重启与数据连续性验收。静态 fixture 判定层与 macOS 签名出包已完成；真实 socket 取消回收与切源循环随可达 feed 一并验证。
@@ -74,6 +76,17 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 因此当前 `GITEA_ENDPOINT` 常量在自家 Gitea 上**永远拿不到清单**，即使发了正式 Release 也 404；这不是“还没发布”，而是端点设计与 Gitea 路由能力不符。另核实 `QZQ/z-pet` 为私有仓（匿名 404，token 下有 admin），客户端匿名拉取也拿不到资产。
 
 可采用的三条路径：① endpoint 改为读 `plugins.updater.endpoints`，配公开的发行仓（源码仓可保持私有）；② 在 qzq.zone 用 nginx 把该路径重写到固定 tag 资产或静态清单（零 Rust 改动，但清单地址随版本变化要改服务器）；③ 仅公开仓库不成立——路由缺失仍需 ①/②。选 ① 还可用现存 0.2.0 安装包 + 0.2.1 包直接做一次真实更新验收，无需额外出新版本。
+
+## 应用内更新验收（2026-10-30，进行中）
+
+维护者选择「endpoint 改读配置 + 测试包」路径，不再等正式发版才能跑更新链路。
+
+- 实现：更新源改为读 `plugins.updater.endpoints`（index 0 主源、index 1 唯一一次切源的镜像），`app_update.rs` 保留同值 `DEFAULT_UPDATE_ENDPOINTS` 仅在配置缺失/为空时兜底；`PendingUpdate` 记录检查时解析出的镜像地址，下载阶段的切源不再引用编译期常量，`source` 索引字段随之删除。新增单测 `updater_endpoints_come_from_the_shipped_config_with_a_documented_fallback`（读取真实 `tauri.conf.json` 且与兜底一致、`--config` 覆盖生效、空白与非字符串项被丢弃）。
+- 门禁：`cargo test --lib`（527 通过 / 7 忽略，其中 app_update 21 项）、`npm test`（377 文件 / 5268 通过 / 1 跳过）、`npm run build`、`npm run docs:check` 全绿。提交 `6eb88ac3`、`a027e558`（`release/0.2.1`）。
+- 测试包：`release/0.2.1` 出基线 0.2.1，分支 `test/update-acceptance`（`4361aa51`，版本 0.2.2，**不会发布**）出更新目标，两者都用 `--bundles app --config '{"plugins":{"updater":{"endpoints":[本地 primary/mirror],"dangerousAcceptInvalidCerts":true}}}'` 构建；本机 `local/verify/2026-10-30-update/` 起本地 HTTPS feed：primary 清单可达但包按 ~40 KiB/s 限速（低于 128 KiB/s 阈值，用于触发 30 秒窗口后的切源），mirror 全速。目标包 `.sig` 用配置公钥 `minisign -V` 验签通过，两个 .app 均为 adhoc + arm64，`codesign --verify --deep --strict` 通过。
+- 已取证：基线 0.2.1 测试包启动 30 秒后请求 `https://127.0.0.1:8443/primary/latest.json`（服务端日志），证明配置覆盖确实进入 native manager，静态清单与签名契约对真实客户端可用。
+- 待完成（需人工点击，当前进程无辅助功能权限，脚本无法驱动 GUI）：控制台「高级 → 关于」的「下载」→ 观察限速主源 30 秒后单次切 mirror → `Ready` → 「重启更新」→ 应用重启为 0.2.2 → 复核 app local data、套组、偏好、聊天记录与凭据连续性。数据快照在 `local/verify/2026-10-30-update/appdata-before.tgz`（230 文件 / 99M）。
+- 边界：`dangerousAcceptInvalidCerts` 仅存在于测试包；正式配置保持关闭，`endpoints` 仍是两源生产地址。0.2.2 只是验收工件，不进入任何 Release；验收结束后 `/Applications` 应装回 0.2.1 正式构建。
 
 ## 已确认的前置决策
 
