@@ -218,7 +218,6 @@ struct PendingUpdate {
     /// fixtures seed a manifest without an installer.
     installer: Option<Update>,
     bytes: Vec<u8>,
-    source: usize,
     /// Mirror source resolved from the same configured endpoint list at check
     /// time. `None` when the announcement already came from the last source.
     mirror_endpoint: Option<String>,
@@ -530,7 +529,7 @@ async fn check_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
         }
     }
 
-    let Some((update, source)) = found else {
+    let Some((update, source_index)) = found else {
         let error = last_error.unwrap_or_else(|| {
             UpdateFailure::new(
                 "manifest-not-found",
@@ -548,15 +547,14 @@ async fn check_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
     state.snapshot.progress = None;
     state.snapshot.last_checked_at = Some(now_unix_seconds());
     state.snapshot.error = None;
-    // Keep the announcement and source index in the snapshot-free manager as
-    // a pending value. The next download rechecks the mirror endpoint and
+    // Keep the announcement and its mirror in the snapshot-free manager as a
+    // pending value. The next download rechecks that mirror endpoint and
     // validates it against this manifest before switching sources.
     state.pending_update = Some(PendingUpdate {
         manifest: UpdateManifest::of(&update),
         installer: Some(update),
         bytes: Vec::new(),
-        source,
-        mirror_endpoint: endpoints.get(source + 1).cloned(),
+        mirror_endpoint: endpoints.get(source_index + 1).cloned(),
     });
     let snapshot = state_snapshot(&state);
     emit_snapshot(app, &snapshot);
@@ -1808,7 +1806,7 @@ mod tests {
             }
         }
 
-        fn manager_with_pending(primary: &UpdateManifest, source: usize) -> AppUpdateManager {
+        fn manager_with_pending(primary: &UpdateManifest, mirror: Option<&str>) -> AppUpdateManager {
             let mut manager = AppUpdateManager::default();
             manager.snapshot.status = AppUpdateStatus::Available;
             manager.snapshot.available = Some(AppUpdateInfo {
@@ -1820,8 +1818,7 @@ mod tests {
                 manifest: primary.clone(),
                 installer: None,
                 bytes: Vec::new(),
-                source,
-                mirror_endpoint: (source == 0).then(|| MIRROR_ENDPOINT.to_owned()),
+                mirror_endpoint: mirror.map(str::to_owned),
             });
             manager
         }
@@ -1844,7 +1841,7 @@ mod tests {
             fn new(primary: &UpdateManifest) -> Self {
                 Self {
                     manager: Arc::new(tauri::async_runtime::Mutex::new(
-                        manager_with_pending(primary, 0),
+                        manager_with_pending(primary, Some(MIRROR_ENDPOINT)),
                     )),
                     events: Arc::new(StdMutex::new(Vec::new())),
                 }
@@ -1882,7 +1879,8 @@ mod tests {
             let primary = primary_manifest();
             let mirror = matching_mirror(&primary);
             let manager = Arc::new(tauri::async_runtime::Mutex::new(manager_with_pending(
-                &primary, 0,
+                &primary,
+                Some(MIRROR_ENDPOINT),
             )));
 
             let (gate_tx, gate_rx) = tokio::sync::oneshot::channel::<()>();
